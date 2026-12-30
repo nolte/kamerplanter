@@ -63,6 +63,8 @@ export default function TenantSwitcher() {
     // exception: the previous garden's unsent entries stay bound to it and are sent when the user returns
     // there (UI-NFR-012 R-050/R-051) — nothing is lost, nothing is shown in the new garden.
     await clearOfflineData();
+    // REQ-045 §3.10: the other garden has no dashboard at the address of this one's.
+    if (window.location.pathname.startsWith('/dashboard/')) window.history.replaceState(null, '', '/dashboard');
     window.location.reload();
   };
 

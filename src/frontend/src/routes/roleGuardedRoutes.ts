@@ -172,7 +172,7 @@ export const ACTION_GATED_ROUTES: readonly string[] = [
   'durchlaeufe/planting-runs/:key',
   'durchlaeufe/succession-plans',
   'durchlaeufe/succession-plans/:key',
-  'dashboard',
+  'dashboard/:dashboardKey?/:viewId?',
 ];
 
 /**

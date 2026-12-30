@@ -50,6 +50,8 @@ const SELF_NAVIGATING_KEYS: ReadonlySet<string> = new Set([
 
 interface WidgetFrameProps {
   instance: DashboardWidgetInstance;
+  /** What the widget is called when that is more than its kind: numbered when the view holds several of the same. */
+  label?: string;
   editMode: boolean;
   /** i18n key of the reason the widget is not available; edit mode then shows a placeholder (REQ-045 §3.6). */
   unavailableReasonKey?: string | null;
@@ -77,6 +79,7 @@ interface WidgetFrameProps {
  */
 export default function WidgetFrame({
   instance,
+  label: givenLabel,
   editMode,
   unavailableReasonKey = null,
   hasConfig,
@@ -93,7 +96,10 @@ export default function WidgetFrame({
   const { isPathVisible } = useModuleVisibility();
   const [anchor, setAnchor] = useState<null | HTMLElement>(null);
   const open = Boolean(anchor);
-  const label = t(widgetLabelKey(instance.widget_key));
+  const kind = t(widgetLabelKey(instance.widget_key));
+  const label = givenLabel ?? kind;
+  // A widget heads itself with its kind; what tells it from its likes has to stand above it.
+  const isNumbered = label !== kind;
   const Component = getWidgetComponent(instance.widget_key);
 
   const close = () => setAnchor(null);
@@ -178,7 +184,15 @@ export default function WidgetFrame({
     );
 
   return (
-    <Box sx={{ position: 'relative', height: '100%' }} data-testid={`widget-frame-${instance.widget_key}`}>
+    <Box
+      sx={{ position: 'relative', height: '100%', ...(isNumbered && { display: 'flex', flexDirection: 'column' }) }}
+      data-testid={`widget-frame-${instance.widget_key}`}
+    >
+      {isNumbered && (
+        <Typography variant="caption" color="text.secondary" sx={{ px: 1, overflowWrap: 'anywhere' }}>
+          {label}
+        </Typography>
+      )}
       {editMode && (
         <Box
           // The tile content is the grid's drag handle; the kebab must not start
@@ -360,7 +374,7 @@ export default function WidgetFrame({
             accessibility tree in one step. A pointer-down on it lands on this
             frame instead, which lies inside the grid's drag handle — so a tile
             can still be grabbed anywhere, also on one of its buttons. */
-        <Box inert={editMode} sx={{ height: '100%' }} data-testid={`widget-body-${instance.widget_key}`}>
+        <Box inert={editMode} sx={isNumbered ? { flex: 1, minHeight: 0 } : { height: '100%' }} data-testid={`widget-body-${instance.widget_key}`}>
           <ErrorBoundary
             title={t('dashboard.widgetError.title')}
             hint={t('dashboard.widgetError.hint')}

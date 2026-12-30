@@ -206,7 +206,7 @@ describe('dashboardLayoutStorage', () => {
       expect(code(() => changeLocalDashboards({ type: 'delete', key: 'local' }))).toBe('LAST_DASHBOARD');
       const lastView = { type: 'deleteView', key: 'local', viewId: 'view-1' } as const;
       expect(code(() => changeLocalDashboards(lastView))).toBe('LAST_DASHBOARD_VIEW');
-      expect(code(() => changeLocalDashboards({ type: 'reset', key: 'gone' }))).toBe('NOT_FOUND');
+      expect(code(() => changeLocalDashboards({ type: 'reset', key: 'gone' }))).toBe('ENTITY_NOT_FOUND');
       for (const keys of [[], ['local', 'local'], ['x']]) {
         expect(code(() => changeLocalDashboards({ type: 'order', keys }))).toBe('DASHBOARD_STRUCTURE_CONFLICT');
       }

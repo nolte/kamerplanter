@@ -15,12 +15,15 @@ import { configValueError } from '@/lib/widgetConfig';
 export default function WidgetConfigDialog({
   open,
   widgetKey,
+  label,
   config,
   onClose,
   onSave,
 }: {
   open: boolean;
   widgetKey: string;
+  /** What the widget is called when that is more than its kind: numbered when the view holds several of the same. */
+  label?: string;
   config: Record<string, unknown>;
   onClose: () => void;
   onSave: (config: Record<string, unknown>) => void;
@@ -64,7 +67,7 @@ export default function WidgetConfigDialog({
       data-testid="widget-config-dialog"
     >
       <DialogTitle id="widget-config-dialog-title">
-        {t('dashboard.config.title', { widget: t(widgetLabelKey(widgetKey)) })}
+        {t('dashboard.config.title', { widget: label ?? t(widgetLabelKey(widgetKey)) })}
       </DialogTitle>
       <DialogContent>
         <Stack spacing={2} sx={{ mt: 1 }}>

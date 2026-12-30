@@ -2,7 +2,7 @@
 req_id: REQ-045
 title: Dashboard-Personalisierung
 category: Visualisierung
-test_count: 6
+test_count: 9
 coverage_areas:
   - Bearbeiten-Modus — Resize-Handle als Touch-Ziel
   - Bearbeiten-Modus — Sichtbarkeit des Resize-Handles ohne Hover
@@ -10,8 +10,10 @@ coverage_areas:
   - Bearbeiten-Modus — Kachel-Menü per Touch
   - Bearbeiten-Modus — Klick ohne Verschieben ist keine Änderung
   - Bearbeiten-Modus — Schaltflächen im Widget sind nicht bedienbar
-generated: 2026-12-26
-version: "1.3"
+  - Dashboards und Ansichten — Verwaltung per Tastatur, eigene Adressen, 404-Seite
+  - Widget-Katalog — Suche, dasselbe Widget mehrfach
+generated: 2026-12-30
+version: "1.4"
 ---
 
 # TC-REQ-045 — Dashboard-Personalisierung
@@ -21,8 +23,8 @@ version: "1.3"
 > Erwartete Ergebnisse beschreiben ausschliesslich sichtbare UI-Zustände.
 
 Diese Datei deckt bisher nur die Fälle ab, die mit #3352, #3359, #3360, #3362,
-#3363, #3371 und #3375 entstanden sind. Die übrigen Bereiche von REQ-045 (Widgets hinzufügen,
-verschieben, entfernen, Breakpoints, Tastaturbedienung) haben noch keine
+#3363, #3371 und #3375 sowie mit mehreren Dashboards und Ansichten (#2502) entstanden sind. Die
+übrigen Bereiche von REQ-045 (Widgets verschieben, entfernen, Breakpoints) haben noch keine
 Testfälle.
 
 ---
@@ -141,7 +143,7 @@ Testfälle.
 2. Nutzer wählt "Bearbeiten"
 3. Nutzer wartet, bis die Kacheln ihre Position eingenommen haben
 4. Nutzer klickt auf die Überschrift einer Kachel, ohne sie zu bewegen
-5. Nutzer wählt "Widgets verwalten" (Zahnrad-Symbol)
+5. Nutzer wählt "Einstellungen" in der Seitenleiste
 
 **Expected Results**:
 - Die Anwendung wechselt ohne Rückfrage zu den Einstellungen
@@ -198,3 +200,88 @@ Testfälle.
 > (UI-NFR-008 R-009, #3371). Solange das Speichern läuft, nehmen "Speichern" und
 > "Abbrechen" keinen Klick an, und die Kacheln lassen sich nicht ändern. Ein fehlgeschlagenes Speichern lässt sich im E2E-Lauf
 > nicht herbeiführen, ohne den Server zu stören (`DashboardPageEditSave.test.tsx`).
+
+---
+
+## Abschnitt B — Dashboards und Ansichten
+
+### TC-045-007: Dashboards und Ansichten nur mit der Tastatur verwalten
+
+**Requirement**: REQ-045 §3.10 — Anlegen, Umbenennen, Sortieren und Löschen über Menüs in jeder Breite, eigene Adresse je Ansicht; UI-NFR-001 R-011 (Touch-Ziele mindestens 48 px); UI-NFR-002 (Tastaturbedienung)
+**Priority**: High
+**Category**: Bedienbarkeit / Tastatur
+**Preconditions**:
+- Nutzer ist eingeloggt und hat höchstens 9 Dashboards
+- Die Bildschirmbreite beträgt 390 px (Smartphone, 390 × 844)
+
+**Test Steps**:
+1. Nutzer öffnet `/dashboard`
+2. Nutzer öffnet das Menü "Dashboard" mit der Eingabetaste, geht mit den Pfeiltasten auf "Neues Dashboard" und bestätigt mit der Eingabetaste
+3. Nutzer gibt einen Namen ein und bestätigt mit der Eingabetaste
+4. Nutzer benennt über das Menü "Ansicht" die Ansicht in "Erste" um und legt eine Ansicht "Zweite" an
+5. Nutzer wählt im Menü "Ansicht" den Eintrag "Nach links"
+6. Nutzer lädt die Adresse der Ansicht "Zweite" neu, wie aus einem Lesezeichen
+7. Nutzer öffnet das neue Dashboard, wählt im Menü "Dashboard" den Eintrag "Löschen" und bestätigt die Rückfrage
+
+**Expected Results**:
+- Nach dem Anlegen zeigt die Seite das neue Dashboard unter einer eigenen Adresse
+- Die Namensfelder haben beim Öffnen des Dialogs den Fokus
+- Die Tabs zeigen erst "Erste", "Zweite", nach dem Verschieben "Zweite", "Erste"
+- Die Adresse öffnet direkt die Ansicht "Zweite"
+- Die Menü-Knöpfe und die Tabs sind mindestens 48 × 48 px gross
+- Nach dem Löschen zeigt die Seite ein anderes Dashboard
+
+**Postconditions**: Das angelegte Dashboard ist wieder gelöscht
+
+**Tags**: [req-045, dashboard, views, keyboard, mobile, touch-target]
+
+### TC-045-008: Unbekannte Dashboard-Adresse zeigt die 404-Seite
+
+**Requirement**: REQ-045 §3.10 — unbekannte, gelöschte oder fremde Adresse; UI-NFR-005 R-018
+**Priority**: Medium
+**Category**: Navigation
+**Preconditions**:
+- Nutzer ist eingeloggt
+
+**Test Steps**:
+1. Nutzer öffnet die Adresse eines Dashboards, das es nicht gibt
+2. Nutzer folgt dem Link zum Dashboard
+
+**Expected Results**:
+- Die Seite "nicht gefunden" erscheint mit dem Hinweis, dass das Dashboard gelöscht wurde oder zu einem anderen Garten gehört
+- Der ausgewählte Garten bleibt derselbe
+- Der Link führt zum Standard-Dashboard
+
+**Postconditions**: Keine Änderung
+
+**Tags**: [req-045, dashboard, views, not-found]
+
+---
+
+## Abschnitt C — Widget-Katalog
+
+### TC-045-009: Widget aus dem Katalog mehrfach hinzufügen
+
+**Requirement**: REQ-045 §3.8 — Hinzufügen auf dem Dashboard ab 600 px aus einem durchsuchbaren Katalog, dasselbe Widget auch mehrfach
+**Priority**: High
+**Category**: Bedienbarkeit
+**Preconditions**:
+- Nutzer ist eingeloggt
+- Das Dashboard zeigt mindestens ein Widget
+- Die Bildschirmbreite beträgt 1280 px
+
+**Test Steps**:
+1. Nutzer öffnet `/dashboard`
+2. Nutzer wählt das Zahnrad-Symbol "Widgets verwalten"
+3. Nutzer sucht nach "Schnellzugriff"
+4. Nutzer wählt zweimal "Hinzufügen"
+5. Nutzer schließt den Katalog und wählt "Abbrechen"
+
+**Expected Results**:
+- Der Katalog öffnet sich auf dem Dashboard; die Suche lässt nur "Schnellzugriff" übrig
+- Nach dem Schließen ist der Bearbeiten-Modus aktiv, und die Widgets stehen auf dem Dashboard
+- Die gleichen Widgets sind durchnummeriert und haben unterschiedliche Namen
+
+**Postconditions**: Es wurde nichts gespeichert
+
+**Tags**: [req-045, dashboard, catalog, edit-mode]

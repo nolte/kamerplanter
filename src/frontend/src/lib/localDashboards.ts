@@ -6,6 +6,8 @@ import { captureHandledError } from '@/observability/errorTracking';
 export const LOCAL_DASHBOARDS_KEY = 'kp-dashboards';
 /** The single layout of before REQ-045 v2.0. Only read, and removed once an account has taken the dashboards over. */
 export const LEGACY_LAYOUT_KEY = 'kp-dashboard-layout';
+/** The view opened last, per garden (`lastDashboardView.ts`). Ends with the session. */
+export const LAST_VIEW_KEY = 'kp-dashboard-last-view';
 
 function hasLocalDashboards(): boolean {
   try {

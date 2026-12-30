@@ -9051,7 +9051,7 @@
       "left_other": "{{count}} Dashboards aus dem Light-Modus konnten nicht übernommen werden, meist weil der Garten schon 10 Dashboards hat. Diese bleiben in diesem Browser gespeichert."
     },
     "manageWidgets": "Widgets verwalten",
-    "coachmark": "Du kannst dein Dashboard anpassen: Widgets hinzufügen, anordnen und in der Größe ändern — über „Bearbeiten“ oder in den Einstellungen.",
+    "coachmark": "Du kannst dein Dashboard anpassen: Über „Bearbeiten“ fügst du Widgets hinzu, ordnest sie an und änderst ihre Größe.",
     "loading": {
       "announcement": "Dashboard wird geladen..."
     },
@@ -9059,7 +9059,9 @@
       "title": "Dein Dashboard ist leer",
       "hint": "Füge Widgets aus dem Katalog hinzu, um deine Startseite zu gestalten.",
       "chooseWidgets": "Widgets auswählen",
-      "restoreDefault": "Standard wiederherstellen"
+      "restoreDefault": "Standard wiederherstellen",
+      "unavailableTitle": "Gerade ist kein Widget verfügbar",
+      "unavailableHint": "Die Widgets dieser Ansicht sind noch gespeichert, aber gerade nicht nutzbar, zum Beispiel weil ihr Modul ausgeblendet ist. Sobald sie wieder verfügbar sind, siehst du sie hier."
     },
     "widgetError": {
       "title": "Widget konnte nicht geladen werden",
@@ -9104,13 +9106,15 @@
       "mobile": "Mobil",
       "applyToAll": "Aktuelle Anordnung für alle Breakpoints übernehmen",
       "applyToAllShort": "Für alle übernehmen",
-      "phoneHint": "Reihenfolge und Größe deiner Widgets änderst du auf dem Smartphone in den Einstellungen – über „Widgets verwalten“ (Zahnrad-Symbol). Das Anordnen per Ziehen gibt es ab 600 px Bildschirmbreite.",
+      "phoneHint": "Welche Widgets diese Ansicht zeigt, ihre Reihenfolge und ihre Größe änderst du auf dem Smartphone in den Einstellungen – über „Widgets verwalten“ (Zahnrad-Symbol). Das Anordnen per Ziehen gibt es ab 600 px Bildschirmbreite.",
       "pausedOnPhone": "Auf diesem schmalen Bildschirm kannst du das Dashboard nicht bearbeiten. Deine Änderungen sind noch nicht gespeichert: Speichere oder verwirf sie – oder mach das Fenster breiter, um weiterzuarbeiten.",
       "saveFailed": "Dein Layout konnte nicht gespeichert werden. Deine Änderungen sind noch da: Versuch es noch einmal oder verwirf sie mit „Abbrechen“.",
       "removeOf": "{{widget}} entfernen",
       "saveAnyway": "Trotzdem speichern",
       "saveConflict": "Dieses Dashboard wurde inzwischen woanders geändert, zum Beispiel auf einem anderen Gerät. Mit „Trotzdem speichern“ ersetzt du den dortigen Stand durch deinen; mit „Abbrechen“ behältst du den dortigen.",
-      "endedByGardenChange": "Der Garten hat gewechselt. Deine nicht gespeicherten Änderungen am Dashboard des vorigen Gartens wurden nicht übernommen."
+      "endedByGardenChange": "Der Garten hat gewechselt. Deine nicht gespeicherten Änderungen am Dashboard des vorigen Gartens wurden nicht übernommen.",
+      "viewGone": "Diese Ansicht gibt es nicht mehr, weil sie woanders gelöscht wurde, zum Beispiel auf einem anderen Gerät. Deine Änderungen lassen sich hier nicht mehr speichern; mit „Abbrechen“ verwirfst du sie.",
+      "endedByOtherView": "Die Ansicht, die du bearbeitet hast, ist hier nicht mehr zu sehen: Deine Dashboards wurden woanders geändert, zum Beispiel auf einem anderen Gerät. Deine nicht gespeicherten Änderungen wurden nicht übernommen."
     },
     "config": {
       "title": "{{widget}} konfigurieren",
@@ -9128,13 +9132,20 @@
     },
     "settings": {
       "title": "Dashboard-Widgets",
-      "subtitle": "Wähle aus, welche Widgets auf deiner Startseite erscheinen, ordne sie an und passe ihre Größe an.",
+      "subtitle": "Wähle aus, welche Widgets diese Ansicht zeigt, ordne sie an und passe ihre Größe an.",
       "reset": "Auf Standard zurücksetzen",
       "arrange": "Anordnen & Größe",
-      "noActive": "Keine aktiven Widgets. Aktiviere unten Widgets aus dem Katalog.",
+      "noActive": "Keine aktiven Widgets. Füge unten Widgets aus dem Katalog hinzu.",
       "saveConflict": "Dein Dashboard wurde inzwischen woanders geändert. Du siehst jetzt den gespeicherten Stand – deine letzte Änderung wurde nicht übernommen. Nimm sie bei Bedarf noch einmal vor.",
       "saveFailed": "Deine Änderung konnte nicht gespeichert werden. Bitte versuch es noch einmal.",
-      "gardenChanged": "Der Garten hat inzwischen gewechselt. Deine letzte Änderung wurde nicht übernommen. Prüfe, welcher Garten ausgewählt ist, und nimm sie bei Bedarf noch einmal vor."
+      "gardenChanged": "Der Garten hat inzwischen gewechselt. Deine letzte Änderung wurde nicht übernommen. Prüfe, welcher Garten ausgewählt ist, und nimm sie bei Bedarf noch einmal vor.",
+      "viewGone": "Diese Ansicht wurde inzwischen woanders gelöscht. Deine letzte Änderung wurde nicht übernommen.",
+      "onTheDashboard": "Dashboards, Ansichten und Widgets bearbeitest du direkt auf dem Dashboard.",
+      "editDashboards": "Dashboards bearbeiten",
+      "editing": "Du bearbeitest die Ansicht „{{view}}“ im Dashboard „{{dashboard}}“.",
+      "isOnDashboard": "Auf dem Dashboard",
+      "added": "{{widget}} hinzugefügt",
+      "wasReset": "Auf den Standard zurückgesetzt"
     },
     "events": {
       "none": "In den nächsten 7 Tagen steht nichts an.",
@@ -9268,7 +9279,91 @@
     },
     "unknownWidget": "Unbekanntes Widget",
     "unavailable": "Nicht verfügbar",
-    "loadFailed": "Dein Dashboard konnte nicht geladen werden."
+    "loadFailed": "Dein Dashboard konnte nicht geladen werden.",
+    "views": {
+      "unnamedDashboard": "Mein Dashboard",
+      "unnamedView": "Ansicht {{number}}",
+      "title": "{{dashboard}} – {{view}}",
+      "dashboard": "Dashboard",
+      "tabs": "Ansichten",
+      "notFoundHint": "Das Dashboard oder die Ansicht wurde vielleicht gelöscht oder gehört zu einem anderen Garten.",
+      "view": "Ansicht",
+      "manageOf": "{{what}} verwalten: {{name}}",
+      "create": {
+        "dashboard": "Neues Dashboard",
+        "view": "Neue Ansicht"
+      },
+      "newDashboard": "Dashboard {{number}}",
+      "rename": "Umbenennen",
+      "renameTitle": {
+        "dashboard": "Dashboard umbenennen",
+        "view": "Ansicht umbenennen"
+      },
+      "duplicate": "Duplizieren",
+      "copyOf": "{{name}} (Kopie)",
+      "setDefault": "Als Standard festlegen",
+      "reset": "Zurücksetzen",
+      "resetTitle": {
+        "dashboard": "Dashboard zurücksetzen?",
+        "view": "Ansicht zurücksetzen?"
+      },
+      "deleteTitle": {
+        "dashboard": "Dashboard löschen?",
+        "view": "Ansicht löschen?"
+      },
+      "limit": {
+        "dashboard": "Mehr als {{max}} Dashboards je Garten sind nicht möglich. Lösche eins, um Platz zu schaffen.",
+        "view": "Mehr als {{max}} Ansichten je Dashboard sind nicht möglich. Lösche eine, um Platz zu schaffen."
+      },
+      "startsWith": "Womit beginnen?",
+      "starts": {
+        "default": {
+          "label": "Mit dem Standard",
+          "description": "Eine Kopie der Widgets, die zu deiner Erfahrungsstufe passen."
+        },
+        "empty": {
+          "label": "Leer",
+          "description": "Ohne Widgets. Du fügst sie danach selbst hinzu."
+        }
+      },
+      "confirm": {
+        "deleteDashboard_one": "„{{name}}“ wird mit seiner Ansicht gelöscht. Das lässt sich nicht rückgängig machen.",
+        "deleteDashboard_other": "„{{name}}“ wird mit seinen {{count}} Ansichten gelöscht. Das lässt sich nicht rückgängig machen.",
+        "deleteView": "„{{name}}“ wird gelöscht. Das lässt sich nicht rückgängig machen.",
+        "reset": "„{{name}}“ zeigt danach wieder den Standard deiner Erfahrungsstufe. Deine Widgets und ihre Anordnung gehen dabei verloren. Das lässt sich nicht rückgängig machen.",
+        "resetDashboard_one": "„{{name}}“ zeigt danach wieder den Standard deiner Erfahrungsstufe. Deine Widgets und ihre Anordnung gehen dabei verloren, und eine weitere Ansicht wird gelöscht. Das lässt sich nicht rückgängig machen.",
+        "resetDashboard_other": "„{{name}}“ zeigt danach wieder den Standard deiner Erfahrungsstufe. Deine Widgets und ihre Anordnung gehen dabei verloren, und {{count}} weitere Ansichten werden gelöscht. Das lässt sich nicht rückgängig machen."
+      },
+      "done": {
+        "created": "„{{name}}“ angelegt",
+        "renamed": "In „{{name}}“ umbenannt",
+        "default": "„{{name}}“ ist jetzt dein Standard-Dashboard",
+        "moved": "„{{name}}“ steht jetzt an Position {{position}} von {{total}}",
+        "reset": "„{{name}}“ zurückgesetzt",
+        "deleted": "„{{name}}“ gelöscht"
+      },
+      "forward": {
+        "view": "Nach links",
+        "dashboard": "Nach oben"
+      },
+      "back": {
+        "view": "Nach rechts",
+        "dashboard": "Nach unten"
+      },
+      "locked": "Während du Widgets bearbeitest, lassen sich Dashboards und Ansichten nicht verwalten.",
+      "dialogClosed": "„{{name}}“ ist hier nicht mehr zu sehen, weil deine Dashboards anderswo geändert wurden. Der Dialog wurde geschlossen und nichts übernommen."
+    },
+    "numberedWidget": "{{widget}} ({{number}})",
+    "catalog": {
+      "title": "Widget hinzufügen",
+      "intro": "Du kannst dasselbe Widget auch mehrfach hinzufügen. Gespeichert wird erst, wenn du das Dashboard speicherst.",
+      "search": "Widgets suchen",
+      "noMatch": "Kein Widget passt zu „{{search}}“.",
+      "full": "Mehr als {{max}} Widgets je Ansicht sind nicht möglich. Entferne eins, um Platz zu schaffen.",
+      "addOf": "{{widget}} hinzufügen",
+      "onDashboard": "Auf dem Dashboard: {{count}}",
+      "added": "{{widget}} hinzugefügt. Auf dem Dashboard: {{count}}"
+    }
   },
   "storageSettings": {
     "title": "Speicher",

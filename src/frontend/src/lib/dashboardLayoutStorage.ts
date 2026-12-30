@@ -2,6 +2,7 @@ import { nanoid } from '@reduxjs/toolkit';
 import type { DashboardChange, DashboardChangeResult, NewDashboardView } from '@/api/endpoints/dashboards';
 import type { DashboardLayout, DashboardView, UserDashboard } from '@/api/types';
 import { migrateLayout } from '@/config/dashboardWidgetCatalog';
+import { MAX_DASHBOARDS, MAX_VIEWS } from '@/lib/dashboardAddress';
 import { LEGACY_LAYOUT_KEY as LEGACY_KEY, LOCAL_DASHBOARDS_KEY as KEY } from '@/lib/localDashboards';
 import { validWidgetConfig } from '@/lib/widgetConfig';
 
@@ -78,8 +79,6 @@ export function writeLocalDashboardView(
 }
 
 /** The limits of an account (REQ-045 §2.1), so everything made here can be taken over. */
-const MAX_DASHBOARDS = 10;
-const MAX_VIEWS = 10;
 
 /** A refusal with the server's `error_code`, which `errorKey` turns into the same text. */
 function refusal(code: string): Error {
@@ -107,12 +106,12 @@ export function changeLocalDashboards(change: DashboardChange): DashboardChangeR
   let dashboards = readLocalDashboards();
   const find = (key: string) => {
     const dashboard = dashboards.find((d) => d.key === key);
-    if (!dashboard) throw refusal('NOT_FOUND');
+    if (!dashboard) throw refusal('ENTITY_NOT_FOUND');
     return dashboard;
   };
   const findView = (dashboard: UserDashboard, viewId: string) => {
     const view = dashboard.views.find((v) => v.view_id === viewId);
-    if (!view) throw refusal('NOT_FOUND');
+    if (!view) throw refusal('ENTITY_NOT_FOUND');
     return view;
   };
   const append = (name: string | null, views: NewDashboardView[]) => {

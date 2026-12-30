@@ -7,6 +7,7 @@ import {
   GRID_COLS_BY_BREAKPOINT,
   widgetDefinition,
 } from '@/config/dashboardWidgetCatalog';
+import { useWidgetLabel } from '@/hooks/useWidgetLabel';
 import { sortByReadingOrder, deriveBreakpointPlacements } from '@/lib/dashboardLayoutOps';
 import type { DashboardLayout, DashboardWidgetInstance } from '@/api/types';
 
@@ -32,6 +33,7 @@ export default function DashboardReadonlyGrid({
   layout: DashboardLayout;
   renderableKeys: (key: string) => boolean;
 }) {
+  const labelOf = useWidgetLabel(layout.widgets);
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
   const isTablet = useMediaQuery(theme.breakpoints.between('sm', 'lg'));
@@ -82,6 +84,7 @@ export default function DashboardReadonlyGrid({
         >
           <WidgetFrame
             instance={widget}
+            label={labelOf(widget)}
             editMode={false}
             hasConfig={widgetDefinition(widget.widget_key)?.hasConfig ?? false}
             isFirst

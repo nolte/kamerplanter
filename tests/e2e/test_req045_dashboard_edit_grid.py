@@ -273,7 +273,7 @@ class TestDashboardEditGridTileMenu:
             full_page=False,
         )
 
-        outcome = dashboard.leave_through_manage_link()
+        outcome = dashboard.leave_through_settings()
 
         if outcome == "asked":
             dashboard.stay_on_page()
