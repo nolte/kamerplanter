@@ -33,7 +33,10 @@ def smart_home_enabled(e2e_seed_data: dict, base_url: str) -> Generator[None]:
         f"could not enable the smart-home functions: {status} {after}"
     )
     yield
-    _api_patch(url, {"smart_home_enabled": before["smart_home_enabled"]}, token)
+    status, restored = _api_patch(url, {"smart_home_enabled": before["smart_home_enabled"]}, token)
+    assert status == 200 and restored["smart_home_enabled"] == before["smart_home_enabled"], (
+        f"could not restore the smart-home setting: {status} {restored}"
+    )
 
 
 @pytest.mark.smoke
