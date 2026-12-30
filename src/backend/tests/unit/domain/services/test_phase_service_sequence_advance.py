@@ -121,6 +121,21 @@ class TestPhaseKeyLookups:
         svc = _service(_seq_repo())
         assert svc.resolve_cycle_restart_phase_key("sp-1") == "e-1"  # order 1 = sprouting
 
+    def test_cycle_restart_passes_over_a_rest_phase(self) -> None:
+        """#3446 — an anchor that is itself a rest phase leads to the next growing phase in sequence order."""
+        rows = [("dormancy", 0, 90, False, True), ("flowering", 1, 30, False, True), ("senescence", 2, 30, True, True)]
+        svc = _service(_seq_repo(rows=rows, cycle_restart_entry_order=0))
+        assert svc.resolve_cycle_restart_phase_key("sp-1") == "e-1"
+
+    def test_cycle_restart_from_a_rest_phase_at_the_end_begins_at_the_front(self) -> None:
+        rows = [("sprout_formation", 0, 30, False, True), ("dry_storage", 1, 90, True, True)]
+        svc = _service(_seq_repo(rows=rows, cycle_restart_entry_order=1))
+        assert svc.resolve_cycle_restart_phase_key("sp-1") == "e-0"
+
+    def test_a_sequence_of_rest_phases_has_no_growing_phase_to_restart_in(self) -> None:
+        svc = _service(_seq_repo(rows=[("dormancy", 0, 90, True, True)], cycle_restart_entry_order=0))
+        assert svc.resolve_cycle_restart_phase_key("sp-1") is None
+
     def test_resolve_cycle_restart_phase_key_none(self) -> None:
         svc = _service(_seq_repo(cycle_restart_entry_order=None))
         assert svc.resolve_cycle_restart_phase_key("sp-1") is None

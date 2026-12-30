@@ -65,6 +65,7 @@ def _service(task_repo) -> CareReminderService:
         plant_name="Basil",
         instance_id="P-1",
         tenant_key="tenant-a",
+        current_phase_key=None,
     )
     return CareReminderService(
         care_repo,
