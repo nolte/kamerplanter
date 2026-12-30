@@ -32,8 +32,13 @@ _SPECIES: dict[str, tuple[dict[str, str], bool]] = {
     "shippedAsTenant": ({"tenant_key": "", "origin": "tenant"}, False),
 }
 
-#: Names the seed files carry. ``tenantOwn`` ships as a name, but its row belongs to a garden.
+#: Rows whose name the seed files carry. ``tenantOwn`` ships as a name, but its row belongs to a garden.
 _SHIPPED = {"global", "globalNoFields", "globalMapped", "shippedAsTenant", "tenantOwn", "tenantOwnMapped"}
+
+
+def _name(key: str) -> str:
+    """A valid binomial for the row: the enrichment writes through the ``Species`` model."""
+    return f"Planta {key.lower()}"
 
 
 class RecordingAdapter(ExternalSourceAdapter):
@@ -64,7 +69,7 @@ def db():
     col.ensure_collections(database)
     for key, (fields, mapped) in _SPECIES.items():
         database.collection(col.SPECIES).insert(
-            {"_key": key, "scientific_name": key, "scientific_name_normalized": key.lower(), **fields}
+            {"_key": key, "scientific_name": _name(key), "scientific_name_normalized": _name(key).lower(), **fields}
         )
         if mapped:
             database.collection(col.EXTERNAL_MAPPINGS).insert(
@@ -95,7 +100,7 @@ def _engine(db):
         ArangoSpeciesRepository(db),
         ArangoExternalMappingRepository(db),
         ArangoSyncRunRepository(db),
-        is_shipped=lambda name: name in _SHIPPED,
+        is_shipped=lambda name: name in {_name(key) for key in _SHIPPED},
     )
 
 
@@ -114,7 +119,7 @@ def test_only_shipped_species_reach_the_source(db, full_sync: bool, expected: se
 
     run = _engine(db).sync_source(adapter, full_sync=full_sync)
 
-    assert set(adapter.sent) == expected
+    assert set(adapter.sent) == {_name(key) for key in expected}
     assert run.errors == []
     # Shipped species are enriched as before …
     assert db.collection(col.SPECIES).get("global")["description"] == "from outside"
