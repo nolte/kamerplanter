@@ -190,7 +190,7 @@ LATE_RISK = {
 
 @dataclass(frozen=True)
 class _Addition:
-    """One product that goes into the water. ``segment`` and ``row`` are missing when no dose was calculated."""
+    """One product that goes into the water. Without a dose it has no ``row``, without EC no ``segment``."""
 
     name: str
     fertilizer_type: FertilizerType
@@ -291,30 +291,26 @@ class EcBudgetCalculator:
         # ── pH reserve ────────────────────────────────────────────
         ph_reserve = ph_reserve_for_alkalinity(inp.alkalinity_ppm)
 
+        # ── One entry per product ─────────────────────────────────
+        silicate_dose, calmag_dose = self._slot_doses(inp, warnings)
+        slot_keys = {
+            key for key, dose in ((inp.silicate_key, silicate_dose), (inp.calmag_key, calmag_dose)) if key and dose > 0
+        }
+        # Sorted before the split as well, so that doses and warnings do not depend on the order of the request.
+        listed = sorted(self._listed_once(inp.fertilizers, warnings), key=lambda f: f.mixing_priority)
+
         # ── Silicate pre-deduction ────────────────────────────────
         ec_silicate = 0.0
-        if inp.silicate_key and inp.silicate_dose_ml_per_liter and inp.silicate_ec_per_ml > 0:
+        if inp.silicate_key and silicate_dose > 0:
             dose = cap_dose(
                 "Silicate",
-                inp.silicate_dose_ml_per_liter,
+                silicate_dose,
                 inp.silicate_max_dose_ml_per_liter,
                 warnings,
                 origin="requested",
             )
             ec_silicate = dose * inp.silicate_ec_per_ml
             remaining -= ec_silicate
-
-            # Check for uncertain EC
-            si_fert = next(
-                (f for f in inp.fertilizers if f.key == inp.silicate_key),
-                None,
-            )
-            if si_fert and si_fert.ec_contribution_uncertain:
-                remaining -= UNCERTAIN_EC_RESERVE
-                warnings.append(
-                    f"{si_fert.product_name}: EC contribution is uncertain. "
-                    f"Extra {UNCERTAIN_EC_RESERVE} mS reserve applied. Measure EC after adding."
-                )
 
             name = inp.silicate_name or inp.silicate_key
             total_ml = round(dose * inp.volume_liters, 1)
@@ -330,7 +326,9 @@ class EcBudgetCalculator:
                         color_hint="teal",
                         ml_per_liter=dose,
                         total_ml=total_ml,
-                    ),
+                    )
+                    if ec_silicate > 0
+                    else None,
                     row={
                         "key": inp.silicate_key,
                         "product_name": name,
@@ -343,8 +341,8 @@ class EcBudgetCalculator:
 
         # ── CalMag pre-deduction ──────────────────────────────────
         ec_calmag = 0.0
-        if inp.calmag_key and inp.calmag_dose_ml_per_liter and inp.calmag_ec_per_ml > 0:
-            dose = inp.calmag_dose_ml_per_liter
+        if inp.calmag_key and calmag_dose > 0:
+            dose = calmag_dose
 
             # Fresh coco boost
             if (
@@ -379,7 +377,9 @@ class EcBudgetCalculator:
                         color_hint="orange",
                         ml_per_liter=dose,
                         total_ml=total_ml,
-                    ),
+                    )
+                    if ec_calmag > 0
+                    else None,
                     row={
                         "key": inp.calmag_key,
                         "product_name": name,
@@ -395,12 +395,11 @@ class EcBudgetCalculator:
 
         # ── Fertilizer dosing (recipe scaling or equal share) ─────
         ec_fertilizers = 0.0
-        # Sorted before the split as well, so that doses and warnings do not depend on the order of the request.
-        ferts = sorted((f for f in inp.fertilizers if f.ec_contribution_per_ml > 0), key=lambda f: f.mixing_priority)
-        slot_keys = {inp.silicate_key, inp.calmag_key}
+        with_ec = [f for f in listed if f.ec_contribution_per_ml > 0]
+        ferts = [f for f in with_ec if f.key not in slot_keys]
 
-        # Track uncertain fertilizers for reserve
-        uncertain_ferts = [f for f in ferts if f.ec_contribution_uncertain]
+        # Track uncertain fertilizers for reserve, including a listed product that its slot doses
+        uncertain_ferts = [f for f in with_ec if f.ec_contribution_uncertain]
         uncertain_reserve_total = UNCERTAIN_EC_RESERVE * len(uncertain_ferts)
         remaining -= uncertain_reserve_total
 
@@ -429,22 +428,30 @@ class EcBudgetCalculator:
                     ec_contrib = ml_per_liter * f.ec_contribution_per_ml
                     ec_fertilizers += ec_contrib
                     additions.append(self._dosed(f, ml_per_liter, ec_contrib, inp.volume_liters))
-                elif f.key not in slot_keys and f.fertilizer_type not in (
-                    FertilizerType.BASE,
-                    FertilizerType.PH_ADJUSTER,
-                ):
-                    # The warning asks for the manufacturer's dose; the step says when it goes in.
-                    additions.append(
-                        _Addition(
-                            name=f.product_name,
-                            fertilizer_type=f.fertilizer_type,
-                            mixing_priority=f.mixing_priority,
-                            instruction=(
-                                f"Add {f.product_name}: use the manufacturer's dose (not calculated here) — "
-                                f"mix thoroughly"
-                            ),
-                        )
-                    )
+                elif f.fertilizer_type != FertilizerType.BASE:
+                    additions.extend(self._undosed(f))
+        elif ferts:
+            # The budget warnings above speak of the base fertilizers; an additive needs its own.
+            warnings.extend(
+                f"{f.product_name}: not dosed, because no EC budget is left for it."
+                for f in ferts
+                if f.fertilizer_type != FertilizerType.BASE
+            )
+
+        # ── Products without EC: the budget cannot dose them, but they are in the solution (§5.4) ──
+        for f in listed:
+            if f.ec_contribution_per_ml > 0 or f.key in slot_keys:
+                continue
+            entered = inp.recipe_ml_per_liter.get(f.key, 0.0)
+            if entered > 0:
+                dose = cap_dose(f.product_name, entered, f.max_dose_ml_per_liter, warnings, origin="entered")
+                additions.append(self._dosed(f, dose, 0.0, inp.volume_liters))
+            else:
+                warnings.append(
+                    f"{f.product_name}: not dosed. Its stored EC contribution is 0, so no dose can be calculated. "
+                    f"Add it at the manufacturer's dose; its EC is not part of this result."
+                )
+                additions.extend(self._undosed(f))
 
         # ── Mixing order: the stored priority decides, for pre-deducted products too (REQ-004-A §5.4) ──
         # Stable: at the same priority silicate, CalMag and then the products in the given order.
@@ -510,6 +517,73 @@ class EcBudgetCalculator:
         )
 
     @staticmethod
+    def _slot_doses(inp: EcBudgetInput, warnings: list[str]) -> tuple[float, float]:
+        """The dose of the silicate and the CalMag slot, 0 for a slot that is not used.
+
+        A product entered twice is dosed once, with the lower dose: too little is the safer side, and the form fills
+        in a slot dose by itself, so the slot is not always what the user meant.
+        """
+        recipe = inp.recipe_ml_per_liter
+        listed = {f.key for f in inp.fertilizers}
+        silicate = (inp.silicate_dose_ml_per_liter or 0.0) if inp.silicate_key else 0.0
+        calmag = (inp.calmag_dose_ml_per_liter or 0.0) if inp.calmag_key else 0.0
+
+        if inp.silicate_key == inp.calmag_key and silicate > 0 and calmag > 0:
+            name = inp.silicate_name or inp.silicate_key
+            silicate, calmag = min(silicate, calmag), 0.0
+            warnings.append(
+                f"{name}: entered as both silicate and CalMag. It is dosed once, with the lower dose ({silicate} ml/L)."
+            )
+
+        def reconciled(label: str, key: str | None, name: str | None, dose: float) -> float:
+            if key is None or dose <= 0 or key not in listed:
+                return dose
+            text = f"{name or key}: the list entry was skipped, because the {label} field already doses this product."
+            entered = recipe.get(key, 0.0)
+            if entered > 0 and entered != dose:
+                text += f" The doses differ ({dose} and {entered} ml/L); the lower one counts."
+                dose = min(dose, entered)
+            warnings.append(text)
+            return dose
+
+        return (
+            reconciled("silicate", inp.silicate_key, inp.silicate_name, silicate),
+            reconciled("CalMag", inp.calmag_key, inp.calmag_name, calmag),
+        )
+
+    @staticmethod
+    def _listed_once(ferts: list[EcBudgetFertilizerInput], warnings: list[str]) -> list[EcBudgetFertilizerInput]:
+        """The listed products without repetitions; a repeated one would be dosed once per entry."""
+        once: dict[str, EcBudgetFertilizerInput] = {}
+        repeated: dict[str, str] = {}
+        for f in ferts:
+            if f.key in once:
+                repeated[f.key] = f.product_name
+            once.setdefault(f.key, f)
+        warnings.extend(
+            f"{name}: listed more than once. It is dosed once, with the lowest dose entered."
+            for name in repeated.values()
+        )
+        return list(once.values())
+
+    @staticmethod
+    def _undosed(f: EcBudgetFertilizerInput) -> list[_Addition]:
+        """The step of a product without a dose: its warning asks to add it, the step says when it goes in.
+
+        None for a pH adjuster, which belongs in the pH step.
+        """
+        if f.fertilizer_type == FertilizerType.PH_ADJUSTER:
+            return []
+        return [
+            _Addition(
+                name=f.product_name,
+                fertilizer_type=f.fertilizer_type,
+                mixing_priority=f.mixing_priority,
+                instruction=f"Add {f.product_name}: use the manufacturer's dose (not calculated here) — mix thoroughly",
+            )
+        ]
+
+    @staticmethod
     def _dosed(f: EcBudgetFertilizerInput, ml_per_liter: float, ec_contrib: float, volume_liters: float) -> _Addition:
         """The segment, table row and step of a product with a calculated dose."""
         total_ml = round(ml_per_liter * volume_liters, 1)
@@ -524,7 +598,9 @@ class EcBudgetCalculator:
                 color_hint="green",
                 ml_per_liter=round(ml_per_liter, 2),
                 total_ml=total_ml,
-            ),
+            )
+            if ec_contrib > 0
+            else None,
             row={
                 "key": f.key,
                 "product_name": f.product_name,

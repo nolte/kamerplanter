@@ -312,6 +312,28 @@ class TestMixingOrder:
         assert [r["key"] for r in swapped["dosage_table"]] == ["silica", "calmag", "sulfate"]
         assert [r["product_name"] for r in swapped["dosage_table"]] == ["Silica", "CalMag", "Sulfate B"]
 
+    def test_ec_budget_doses_a_double_entry_once_with_the_lower_dose(self, client):
+        response = client.post(
+            "/api/v1/t/personal/nutrient-calculations/ec-budget",
+            json={
+                "base_water_ec": 0.3,
+                "target_ec": 1.8,
+                "volume_liters": 10.0,
+                "fertilizer_keys": [
+                    {"key": "capped", "recipe_ml_per_liter": 1.0},
+                    {"key": "silica", "recipe_ml_per_liter": 0.2},
+                    {"key": "silica", "recipe_ml_per_liter": 0.5},
+                    {"key": "silica"},
+                    {"key": "fert-a", "recipe_ml_per_liter": 8.0},
+                ],
+                "calmag_key": "capped",
+                "calmag_dose_ml_per_liter": 1.0,
+            },
+        )
+        assert response.status_code == 200
+        doses = [(r["key"], r["ml_per_liter"]) for r in response.json()["dosage_table"] if r["key"] != "fert-a"]
+        assert doses == [("silica", 0.2), ("capped", 1.0)]
+
 
 # ── Area dosing (AP-11) ──────────────────────────────────────────────
 

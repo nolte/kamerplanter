@@ -302,8 +302,11 @@ def ec_budget(
                 mixing_priority=fert.mixing_priority,
             )
         )
-        if fert_req.recipe_ml_per_liter is not None:
-            recipe_map[fert_req.key] = fert_req.recipe_ml_per_liter
+        if fert_req.recipe_ml_per_liter:
+            # A product listed twice is dosed once, with the lowest dose entered (REQ-004-A §5.4).
+            recipe_map[fert_req.key] = min(
+                fert_req.recipe_ml_per_liter, recipe_map.get(fert_req.key, fert_req.recipe_ml_per_liter)
+            )
 
     # Resolve CalMag EC if provided
     calmag_ec_per_ml = 0.0
