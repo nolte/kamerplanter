@@ -275,10 +275,9 @@ class PhaseTransitionEngine:
                 # ``model_copy`` and not a re-listed ``PhaseHistory(...)``: the
                 # re-listing carried ten of the model's twelve fields and had already
                 # drifted — ``performance_score`` was absent from it. That was harmless
-                # only while ``phase_histories`` merged every ``None`` away; since #1516
-                # the repository is full-replace, so an unmentioned field would be
-                # *erased* rather than silently preserved (see
-                # ``_PhaseHistoryRepository``).
+                # only while ``phase_histories`` merged every ``None`` away; the repository
+                # writes what differs from ``before`` (#3440), so an unmentioned field
+                # would be *erased* rather than silently preserved.
                 updated = h.model_copy(
                     update={
                         "exited_at": exited_at,
@@ -286,7 +285,7 @@ class PhaseTransitionEngine:
                         "transition_reason": reason,
                     }
                 )
-                self._phase_repo.update_phase_history(h.key or "", updated)
+                self._phase_repo.update_phase_history(h.key or "", updated, before=h)
 
         # Create new history entry — flag a stress-induced premature transition (E6)
         # so it is distinguishable from a planned bolting in the history/analytics.
@@ -355,6 +354,7 @@ class PhaseTransitionEngine:
                             "transition_reason": termination_type.value,
                         }
                     ),
+                    before=h,
                 )
 
         plant.termination_type = termination_type

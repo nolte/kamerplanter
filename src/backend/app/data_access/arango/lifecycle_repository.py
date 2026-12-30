@@ -1,12 +1,15 @@
 from collections.abc import Collection
-from typing import ClassVar, cast
+from typing import Any, ClassVar, cast
 
 from arango.cursor import Cursor
 from arango.database import StandardDatabase
+from arango.exceptions import AQLQueryExecuteError
 
+from app.common.exceptions import WriteConflictError
 from app.common.types import PhaseKey, PlantID, ProfileKey
 from app.data_access.arango import collections as col
 from app.data_access.arango.base_repository import BaseArangoRepository
+from app.data_access.arango.conflicts import conflict_error_for
 from app.domain.interfaces.phase_repository import IPhaseRepository
 from app.domain.models.lifecycle import GrowthPhase, LifecycleConfig
 from app.domain.models.phase import (
@@ -38,6 +41,9 @@ class _PhaseHistoryRepository(BaseArangoRepository[PhaseHistory]):
       ``actual_duration_days`` when the exit date is removed — the duration
       computed from the deleted exit date stayed.
 
+    **Since #3440 an update goes through** :meth:`write_changes`, which writes only what the caller changed, a cleared
+    field as an explicit ``null``. The flag still holds for the inherited :meth:`update`.
+
     **Every writer starts from the stored entry**, so none can lose a field it
     never mentioned (measured 2026-09-18 over all five ``update_phase_history``
     call sites): the three above load through ``get_phase_history`` and mutate
@@ -59,6 +65,39 @@ class _PhaseHistoryRepository(BaseArangoRepository[PhaseHistory]):
 
     def __init__(self, db: StandardDatabase) -> None:
         super().__init__(db, col.PHASE_HISTORIES)
+
+    def write_changes(self, key: str, history: PhaseHistory, *, before: PhaseHistory) -> PhaseHistory:
+        """Write the fields that differ from ``before``, if the entry is still open or closed as it was read (#3440).
+
+        One statement decides and writes, so a run transition undone in between is seen or conflicts.
+        """
+        read = before.model_dump(by_alias=True, mode="json")
+        changed = {
+            name: value for name, value in self._to_doc(history, exclude_none=False).items() if value != read[name]
+        }
+        query = """
+        FOR entry IN @@histories
+          FILTER entry._key == @key AND entry.undone_at == null AND (entry.exited_at == null) == @was_open
+          UPDATE entry WITH @changed IN @@histories
+          RETURN NEW
+        """
+        bind_vars: dict[str, Any] = {
+            "@histories": col.PHASE_HISTORIES,
+            "key": key,
+            "was_open": before.exited_at is None,
+            "changed": {**changed, "updated_at": self._now()},
+        }
+        try:
+            stored = next(cast(Cursor, self._db.aql.execute(query, bind_vars=bind_vars)), None)
+        except AQLQueryExecuteError as error:
+            conflict = conflict_error_for(error, entity=col.PHASE_HISTORIES)
+            if conflict is None:
+                raise
+            raise conflict from error
+        if stored is None:
+            self.get_or_raise(key)
+            raise WriteConflictError(col.PHASE_HISTORIES, "the entry was closed, reopened or undone concurrently")
+        return PhaseHistory(**self._from_doc(stored))
 
 
 class _RequirementProfileRepository(BaseArangoRepository[RequirementProfile]):
@@ -380,8 +419,8 @@ class ArangoLifecycleRepository(BaseArangoRepository[LifecycleConfig], IPhaseRep
             self.create_edge(col.PHASE_HISTORY_EDGE, plant_id, history_id)
         return created
 
-    def update_phase_history(self, key: str, history: PhaseHistory) -> PhaseHistory:
-        return self._phase_histories.update(key, history)
+    def update_phase_history(self, key: str, history: PhaseHistory, *, before: PhaseHistory) -> PhaseHistory:
+        return self._phase_histories.write_changes(key, history, before=before)
 
     def delete_phase_history(self, key: str) -> bool:
         history_id = f"{col.PHASE_HISTORIES}/{key}"

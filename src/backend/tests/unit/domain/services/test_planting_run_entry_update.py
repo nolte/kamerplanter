@@ -55,7 +55,7 @@ def _service(existing: PlantingRunEntry, run: PlantingRun | None = None):
 
     repo.update_entry.side_effect = _update_entry
     repo.get_entries.side_effect = lambda _key: [captured.get("merged", existing)]
-    repo.update.side_effect = lambda _key, r: r
+    repo.write_fields.side_effect = lambda _key, r, _fields: r
 
     service = PlantingRunService(
         run_repo=repo,
@@ -76,8 +76,9 @@ class TestPartialEntryUpdate:
         assert updated.quantity == 5
         assert captured["merged"].id_prefix == "TO"
         # planned_quantity resummed from the (single) merged entry.
-        persisted_run = repo.update.call_args.args[1]
+        _key, persisted_run, fields = repo.write_fields.call_args.args
         assert persisted_run.planned_quantity == 5
+        assert fields == ("planned_quantity",)
 
     def test_partial_update_never_writes_placeholder(self):
         service, repo, captured = _service(_entry())

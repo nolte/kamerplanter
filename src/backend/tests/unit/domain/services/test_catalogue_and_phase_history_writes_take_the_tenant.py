@@ -325,7 +325,7 @@ def _phase_service() -> tuple[PhaseService, MagicMock, MagicMock]:
     phase_repo.get_phase_history.return_value = [
         PhaseHistory(_key="h1", phase_key="veg", entered_at=datetime(2026, 1, 1, tzinfo=UTC)),
     ]
-    phase_repo.update_phase_history.side_effect = lambda _key, h: h
+    phase_repo.update_phase_history.side_effect = lambda _key, h, **_: h
     plant_repo = MagicMock()
     plant_repo.get_or_raise.side_effect = _raise_missing("PlantInstance", plants)
     return PhaseService(phase_repo, plant_repo), phase_repo, plant_repo

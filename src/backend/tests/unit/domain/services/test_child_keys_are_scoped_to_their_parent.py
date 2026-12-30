@@ -18,6 +18,8 @@ services are the real ones.
 
 from __future__ import annotations
 
+from collections.abc import Collection
+
 import pytest
 
 from app.common.enums import FertilizerType, MaintenanceType, PlantingRunStatus, PlantingRunType, TankType
@@ -70,7 +72,7 @@ class _RunRepo:
     def get_entries(self, run_key: str) -> list[PlantingRunEntry]:
         return [e for e in self.entries.values() if e.run_key == run_key]
 
-    def update(self, key: str, run: PlantingRun) -> PlantingRun:
+    def write_fields(self, key: str, run: PlantingRun, fields: Collection[str]) -> PlantingRun:
         return run
 
 
