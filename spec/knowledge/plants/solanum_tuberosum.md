@@ -47,7 +47,7 @@
 
 | Feld | Wert | KA-Feld |
 |------|------|---------|
-| Vorkultur (Wochen vor letztem Frost) | 4–6 (Vorkeimen ab März) | `species.sowing_indoor_weeks_before_last_frost` |
+| Vorkultur (Wochen vor letztem Frost) | — (keine Voranzucht; Pflanzknollen ab März 4–6 Wochen vorkeimen, Pflanzung ab April) | `species.sowing_indoor_weeks_before_last_frost` |
 | Direktsaat nach letztem Frost (Tage) | 0–14 (Bodentemperatur mind. 8 °C) | `species.sowing_outdoor_after_last_frost_days` |
 | Direktsaat-Monate | 3, 4, 5 | `species.direct_sow_months` |
 | Erntemonate | 6, 7, 8, 9, 10 (Frühkartoffel ab Juni, Spätkartoffel Oktober) | `species.harvest_months` |

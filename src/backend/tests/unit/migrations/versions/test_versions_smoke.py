@@ -321,8 +321,9 @@ class TestVersionSmoke:
     #: 09 §4) removes the ``legacy`` / ``unknown_legacy`` values only it writes; v0111 (09 §5) removes the key
     #: fields that are still ``null`` and the labels that are still copies of their source (09 §11); v0112 (#2952)
     #: removes the ``placed_in`` edges it marked ``backfilled_by = "v0112"``; v0118 (#3465) removes the two fields
-    #: that did not exist before it.
-    _REVERSIBLE_BESIDES_BASELINE = frozenset({"0104", "0110", "0111", "0112", "0118"})
+    #: that did not exist before it; v0119 (#3467) puts the one retired seed value back into the seed row that has
+    #: none; v0120 (#3468) removes the ``descended_from`` edges it marked.
+    _REVERSIBLE_BESIDES_BASELINE = frozenset({"0104", "0110", "0111", "0112", "0118", "0119", "0120"})
 
     def test_baseline_and_the_declared_marker_migrations_are_the_only_reversible(self):
         migrations = _migrations()
