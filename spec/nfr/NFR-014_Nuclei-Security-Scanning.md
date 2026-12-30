@@ -7,7 +7,7 @@ Fokus: Beides (Zierpflanze & Nutzpflanze)
 Technologie: Nuclei (ProjectDiscovery), GitHub Actions, SARIF, OpenAPI
 Status: Genehmigt
 Priorität: Hoch
-Version: 1.14
+Version: 1.15
 Autor: QA / Security Engineering
 Datum: 2026-04-28
 Tags: [security, dast, nuclei, vulnerability-scanning, cve, misconfiguration, exposures, ci-gate, sarif]
@@ -19,6 +19,7 @@ Betroffene Module: [src/backend, src/frontend, helm, .github/workflows]
 
 | Version | Datum | Änderungen |
 |---------|-------|-----------|
+| 1.15 | 2026-12-30 | §4.3: Der OpenAPI-Scan lässt `POST /api/v1/tenants/{tenant_slug}/leave` aus. Im Lauf 52628708251 verließ der Fixture-Nutzer darüber nach 17 Sekunden den eigenen Tenant (17 statt mindestens 1 300 Tenant-2xx). |
 | 1.14 | 2026-12-14 | §4.1: Die Regel `publishing-job-restores-actions-cache` erfasst auch Jobs mit Schreibrecht auf `checks`, `statuses`, `security-events` oder `actions` (#3290): Code, der aus einem womöglich untergeschobenen Cache-Eintrag gebaut wurde oder läuft, darf kein Token halten, mit dem er ein Urteil meldet — Check-Run, Commit-Status, SARIF, Cache-Löschung oder Dispatch. Dafür meldet in `e2e-nightly.yml` ein eigener `report`-Job ohne Cache die Check-Runs `E2E nightly — <profile>`; der Job `e2e` ist nur noch lesend. Der Inhalt des Berichts bleibt das JUnit-XML dieses Jobs: Die Regel verfolgt keine Artefakte. `issues`, `pull-requests` und `discussions` zählen weiterhin nicht. Offen: Der wiederverwendbare Trivy-Workflow (`build-static-tests.yaml`, Job `security`, `security-events: write`) stellt die Trivy-DB per Default aus dem Actions-Cache wieder her (`aquasecurity/trivy-action` `cache: 'true'`); der Guard liest wiederverwendbare Workflows nicht. |
 | 1.13 | 2026-12-13 | §2.3/§4.1/§4.3: Der OpenAPI-Scan des Merge-Scans liest seine Fixtures und läuft **authentifiziert** (Betreiberentscheidung 2026-12-13, #3273). `required_openapi_params.yaml` steht in Nucleis `var:`-Form (`name=value`); die flache Map davor las Nuclei v3.11.1 kommentarlos als nichts, jeder Durchgang prüfte den Platzhalter-Tenant `string`. Das Token des Fixture-Nutzers geht per `-H <datei>` mit, weil Nuclei aus dem `BearerAuth`-Schema des Dokuments keinen Header erzeugt; der Scan-Stack stellt Zugriffstoken auf 60 Minuten. Positivkontrolle je Durchgang: 2xx-Antworten auf Tenant-Routen aus dem Request-Zähler des Backends und ein nach dem Durchgang noch gültiges Token. Seeding-Schritt mit eigenem Limit, das Token wird aus allen archivierten Ausgaben geschwärzt, Nucleis Platzhalter-Tenant `string` gehört vor dem Scan einem zweiten Nutzer; Messwerte der ersten authentifizierten Läufe (49154676008, 49158461390): Der schnelle Durchgang erreichte 2 632 bzw. 2 610 Tenant-2xx bei null 401, der zeitbasierte 271 bzw. 296; die Token-Probe antwortete beide Male 200. Bei `-rate-limit 120` staute sich das Backend jedoch wieder (5,2 % Fehler im ersten Lauf, Budgetüberschreitung im zweiten). Daher läuft der schnelle Durchgang jetzt mit `-rate-limit 75` und einem Budget von 1800 s (Schritt-Limit 22 → 32 Minuten); das Job-Limit steigt von 55 auf 69 Minuten. Die Reach-Untergrenzen liegen bei 1 300 (schnell) und 135 (zeitbasiert). Der Verifikationslauf 49163006923 misst Rate und Budget: 1 462 s, keine Fehler, keine Schlange. Er zeigt aber auch, dass der Fuzzer den Tenant eines Leads per `PATCH /tenants/{slug}` umbenennt und ihn damit verliert (9 Tenant-2xx, Probe 403). Daher scannt der Fixture-Nutzer jetzt als `grower` ohne Admin-Scope in einer Organisation, die ein zweiter Nutzer besitzt (Betreiberentscheidung „Grower statt Lead“). Verwaltungs- und Lead-Routen prüft der Scan nur noch als Abweisung. Eine 403 der Probe nennt jetzt ihre Ursache. Die Reach-Untergrenzen bestätigt der nächste Lauf. |
 | 1.12 | 2026-12-13 | §4.1: Die Vorbedingung für den Einweg-Branch eines Fork-Scans ist genauer gefasst: `gh cache list --ref <ref>` zeigt vor dem Dispatch höchstens Einträge der Push-Läufe mit dem Code von `develop`, nicht „nichts“. Der Lauf von `backend-guards.yml`, den das Anlegen des Branches startet, kann einen setup-uv-Eintrag speichern, wenn der von `develop` verdrängt wurde; die alte Formulierung hätte einen korrekt vorbereiteten Branch als unbrauchbar erscheinen lassen (Nachtrag aus dem Review von #3291, #3273). |
@@ -721,6 +722,12 @@ Stub, der seine Antworten selbst zählt, lag dessen Zahl jedes Mal 1 bis 8
   401 auf Tenant-Routen; von den Anfragen auf Tenant-Routen (73 188 bzw. 73 322
   schnell, 5 626 bzw. 5 579 zeitbasiert) antwortete der Rest mit 4xx auf die
   gefuzzten Eingaben. Auch der zeitbasierte Durchgang erreicht also Handler.
+- **Ausgelassene Route:** `POST /api/v1/tenants/{tenant_slug}/leave` wird vor
+  dem Scan aus dem Dokument entfernt. Die Route braucht weder Rolle noch Body;
+  eine einzige Anfrage nimmt dem Fixture-Nutzer die Mitgliedschaft, und jede
+  spätere Antwort auf Routen dieses Tenants ist 403. Ob Nuclei sie sendet, schwankt von Lauf zu Lauf.
+  Preis: Der Scan prüft diese Route nicht. Fehlt sie im Dokument, bricht die
+  Konvertierung ab, statt eine umbenannte Route durchzulassen.
 - `test_nuclei_openapi_scan_reaches_fixtures.py` hält die Verdrahtung: jeder
   `-input-mode openapi`-Scan sendet `-H` mit der Datei aus `$RUNNER_TEMP`, die
   ein früherer Schritt desselben Jobs schreibt, ist von Basislinie und
@@ -756,17 +763,12 @@ Stub, der seine Antworten selbst zählt, lag dessen Zahl jedes Mal 1 bis 8
   vorbehalten. Lesen und Schreiben der Fachdaten bleibt dem Scanner offen.
   **Bewusst in Kauf genommen:** Verwaltungs-, Lösch- und Lead-Routen prüft der
   Scan nur noch als Abweisung (403), nicht ihre Handler-Logik.
-  Verbleibendes Risiko: `POST /api/v1/tenants/{tenant_slug}/leave` steht jedem
-  Mitglied ohne Management-Scope offen, also auch dem Grower, und würde die
-  Mitgliedschaft beenden. Dass sie bisher unberührt blieb, ist **beobachtet,
-  nicht gesichert**: In den vier authentifizierten Läufen bisher (49154676008,
-  49158461390, 49163006923, 49171961340) schickte Nuclei an diese Route keine
-  POST-Anfrage, nur GET (405). Sie hat keinen Body und keinen
-  Query-Parameter, an dem die DAST-Templates ansetzen. Das hängt am Pin der
-  Templates. Ein Template, das Header variiert, ließe den Pfad unverändert,
-  und `-H` gibt jeder solchen Anfrage das gültige Token mit. Ein neuer Pin
-  kann die Route also treffen. Fällt die Probe mit „Mitgliedschaft weg“ aus,
-  ist diese Route der erste Verdacht. Die Diagnose trennt das von einer
+  `POST /api/v1/tenants/{tenant_slug}/leave` steht jedem Mitglied ohne
+  Management-Scope offen, also auch dem Grower. Bis zum 2026-12-29 galt das als
+  verbleibendes Risiko, weil Nuclei dort nur GET (405) geschickt hatte; im Lauf
+  52628708251 trat es ein. Seither fehlt die Route im gescannten Dokument (siehe
+  „Ausgelassene Route“). Fällt die Probe dennoch mit „Mitgliedschaft weg“ aus,
+  hat der Scanner eine andere Route gefunden, die sie beendet. Die Diagnose trennt das von einer
   Umbenennung über die Rolle: Eine Organisation, in der der Scanner `lead`
   ist, hat der Fuzzer mit seinem Token gegründet (`string-2`, `string-3` …);
   sie wird als solche genannt und gilt nicht als umbenannter Fixture-Tenant.
