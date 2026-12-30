@@ -103,6 +103,19 @@ _LEGACY_READINGS_GAP = (
 )
 
 
+def _notification_references(data: object) -> dict[str, str]:
+    """``task_key`` and ``plant_key`` of a notification's ``data``, as far as it names them (#3426).
+
+    A care notification names its plant as ``plant_key``, a task notification as the task's ``entity_key`` when that
+    task is about a plant.
+    """
+    if not isinstance(data, dict):
+        return {}
+    plant = data.get("plant_key") or (data.get("entity_key") if data.get("entity_type") == "plant_instance" else None)
+    references = {"task_key": data.get("task_key"), "plant_key": plant}
+    return {name: key for name, key in references.items() if isinstance(key, str) and key}
+
+
 class DataExportEngine:
     """Defines the manifest of all user-related data sources for export.
 
@@ -439,7 +452,19 @@ class DataExportEngine:
             collection="notifications",
             filter_field="user_key",
             label="Notifications",
-            fields=["tenant_key", "notification_type", "title", "body", "status", "read_at", "created_at"],
+            # #3426 — ``data`` is reduced to the task and the plant it names (``disclosable_record``).
+            fields=[
+                "tenant_key",
+                "notification_type",
+                "title",
+                "body",
+                "status",
+                "read_at",
+                "acted_at",
+                "acted_action_id",
+                "data",
+                "created_at",
+            ],
         ),
         DataSourceDefinition(
             collection="notification_preferences",
@@ -1409,7 +1434,10 @@ class DataExportEngine:
 
     @staticmethod
     def disclosable_record(collection: str, record: dict[str, Any]) -> dict[str, Any]:
-        """The form of one collected row the bundle may carry (#2113).
+        """The form of one collected row the bundle may carry (#2113, #3426).
+
+        The ``data`` of a notification is a free-form payload of its sender. The bundle names the task and the plant
+        it is about and nothing else of it (operator decision 2026-12-30).
 
         A ``notification_preferences`` row carries the Apprise URLs — credentials,
         stored as Fernet ciphertext (or, before migration v0083, in clear). The
@@ -1418,6 +1446,8 @@ class DataExportEngine:
         credential. Every other row is returned as collected; the input is never
         mutated.
         """
+        if collection == "notifications":
+            return {**record, "data": _notification_references(record.get("data"))}
         if collection != "notification_preferences":
             return record
         channels = record.get("channels")
