@@ -2,7 +2,7 @@
 
 # Personalizing Your Dashboard
 
-You build your own [dashboard](dashboard.md): choose widgets from a catalog, arrange them via drag-and-drop, resize them, and configure individual widgets — exactly to your own needs. <!-- REQ-045 -->
+You build your own [dashboard](dashboard.md): create a dashboard or a view of its own for each area you want to keep an eye on, choose widgets from a catalog, arrange them via drag-and-drop, resize them, and configure individual widgets — exactly to your own needs. <!-- REQ-045 -->
 
 ---
 
@@ -13,51 +13,74 @@ You build your own [dashboard](dashboard.md): choose widgets from a catalog, arr
 
 ---
 
-## Two Ways to Personalize
+## Where You Change What
 
-You can adjust your dashboard in two equivalent ways:
-
-| Surface | Where | Highlight |
-|---------|-------|-----------|
-| **Settings → Display & behaviour → Dashboard** | Settings, "Display & behaviour" group, "Dashboard" section | Fully keyboard-accessible: add/remove widgets, reorder and resize via buttons, configure, reset |
-| **Edit mode** | Directly on the dashboard page | Move and resize widgets with the mouse or touch (drag-and-drop) |
-
-Both surfaces save the same setting — changes made on one surface appear immediately on the other.
-
-!!! tip "Quick access from the dashboard"
-    Click the gear icon **"Manage widgets"** in the dashboard header to jump directly to the "Dashboard" section in settings.
+| What | On a computer or tablet (from 600 pixels wide) | On a phone (below 600 pixels) |
+|------|------|------|
+| Manage dashboards and views | On the dashboard, **"Dashboard"** and **"View"** menus | On the dashboard, the same menus |
+| Add, remove, configure, arrange and resize widgets | On the dashboard, in [edit mode](#edit-mode) | In the settings, via the gear icon **"Manage widgets"** |
 
 The very first time you visit the dashboard, a one-time notice tells you that you can personalize your dashboard. You can dismiss it via the close icon — it will not reappear afterwards.
 
 ---
 
-## Adding and Removing Widgets in Settings
+## Several Dashboards and Views {#several-dashboards}
 
-### Step 1: Open Settings
+You can create up to 10 dashboards per garden, for example one for the living room and one for the greenhouse. Each dashboard has up to 10 views, shown as tabs as soon as there is more than one.
 
-1. Click your **profile picture** or user icon in the top-right corner.
-2. Select **Settings**.
-3. Open the **Display & behaviour** group and its **Dashboard** section.
+### Switch and bookmark
 
-### Step 2: Choose a widget
+- If you have several dashboards, choose the **dashboard** at the top of the page.
+- Switch between the views of a dashboard with the **tabs** below it.
+- Every view has its own address. You can bookmark it, and your browser's back button leads to the previous view.
 
-The available widgets are grouped by category (see [Widget Catalog](#widget-catalog) below). Turn on the switch next to a widget to show it on your dashboard — turn it off to remove it again.
+If you open the dashboard without an address of its own, for example from the sidebar, you see the first view of your default dashboard.
 
-Unavailable widgets appear greyed out with a lock icon and a reason, for example "Module hidden" or "Not available in Light mode". Such a widget can only be enabled once the underlying condition is met (e.g. once the associated module is shown again).
+!!! note "The address leads nowhere?"
+    Dashboards belong to a garden. If a dashboard was deleted, or your bookmark belongs to another garden, you see the "Not found" page. Kamerplanter does not switch the garden by itself: select it at the top and open the bookmark again.
 
-### Step 3: Change order and size (accessible)
+### Create, rename, sort, delete
 
-In the **"Arrange & size"** section you see your active widgets as a list. Each widget has buttons for:
+Next to the selection are the **"Dashboard"** and **"View"** menus. Both work on every screen size and entirely with the keyboard:
 
+- **New dashboard** / **New view** — enter a name and choose what it starts with: **The default** (a copy of the widgets that match your experience level) or **Empty**.
+- **Rename** and **Duplicate**
+- **Make default** (dashboards only) — this dashboard then opens first.
+- **Move forward** / **Move back** — changes the order in the selection or in the tabs.
+- **Reset** — restores the default of your experience level after a confirmation. For a dashboard with several views, the other views are deleted; the confirmation tells you how many.
+- **Delete** — after a confirmation. The last dashboard and the last view can only be reset. If you delete your default dashboard, the first remaining one becomes the default.
+
+Once the limit of 10 is reached, the reason is shown right at the menu entry. While you are editing widgets, both menus are locked.
+
+---
+
+## Managing Widgets on a Phone {#settings}
+
+Below 600 pixels wide, you edit the widgets in the settings.
+
+### Step 1: Open the section
+
+Tap the gear icon **"Manage widgets"** on the dashboard. The section edits the view you came from and names it. If you open it via **Settings → Display & behaviour → Dashboard**, you edit the view you opened last on this device.
+
+From 600 pixels wide, only the **"Edit dashboards"** link is shown here, because you edit everything directly on the dashboard there.
+
+### Step 2: Add a widget
+
+The available widgets are grouped by category (see [Widget Catalog](#widget-catalog) below). Tap **"Add"** next to a widget. If it is already in the view, it says "On the dashboard" there. Adding the same widget a second time is only possible on a wider screen.
+
+Unavailable widgets appear greyed out with a lock icon and a reason, for example "Module hidden" or "Not available in Light mode". Such a widget can only be added once the underlying condition is met (e.g. once the associated module is shown again).
+
+### Step 3: Remove, arrange and resize
+
+In the **"Arrange & size"** section you see the widgets of the view as a list. Each has buttons for:
+
+- **Remove** — takes exactly this widget out of the view
 - **Move up** / **Move down** — moves the widget in the order
 - **Smaller** / **Larger** — changes the size within the limits allowed for that widget
 - **Configure** (only for widgets with their own settings) — opens a configuration dialog
-- **Remove** (only for widgets that are currently [not available](#unavailable-widgets)) — takes the widget off your dashboard
-
-These buttons are fully keyboard-operable and work identically to drag-and-drop in edit mode.
 
 !!! tip "Changes are saved immediately"
-    Every change in the settings tab is applied immediately — there is no separate save button for this section.
+    Every change in the settings is applied immediately — there is no separate save button for this section.
 
 ### Step 4: Adjust separately for desktop, tablet, and mobile
 
@@ -67,40 +90,47 @@ If you have not yet adjusted a smaller device, Kamerplanter automatically takes 
 
 ---
 
-## Arranging Widgets Directly on the Dashboard (Edit Mode)
-
-Besides the settings, you can also adjust your dashboard directly:
+## Editing Widgets on the Dashboard (Edit Mode) {#edit-mode}
 
 ### Step 1: Start edit mode
 
-Click **"Edit"** at the top right of the dashboard page.
+Click **"Edit"** at the top right of the dashboard page. You edit the view you are looking at.
 
-### Step 2: Move and resize widgets
+### Step 2: Add widgets
+
+1. Click **"Add widget"**. The gear icon **"Manage widgets"** starts edit mode and opens the catalog in one step.
+2. Search for a widget or browse the categories.
+3. Click **"Add"** — more than once if you need the same widget several times. Widgets of the same kind are numbered so you can tell them apart.
+4. Close the catalog with **"Done"**.
+
+Unavailable widgets show the reason. A view holds up to 100 widgets.
+
+### Step 3: Move and resize widgets
 
 - Drag a widget with your mouse or finger to a new position.
 - Drag the edge of a widget to resize it.
 - Use the Desktop / Tablet / Mobile switch to decide which screen size the change applies to.
 
-Every widget also has a **menu icon (⋮)** with the same actions available in the settings tab: move up/down, larger/smaller, configure, remove. This menu is the full keyboard alternative to dragging with the mouse.
+Every widget also has a **menu icon (⋮)** with all actions: move up/down, larger/smaller, configure, remove. This menu is the full keyboard alternative to dragging with the mouse.
 
 The buttons and links inside a widget are switched off in edit mode. You can grab a widget anywhere, also on one of its buttons, without opening another page by accident.
 
 !!! note "No edit mode on smartphones"
-    On small screens (below 600 pixels wide) there is no edit mode – the **"Edit"** button is not shown there, and a hint points to the settings. On a phone you change the order and size of the widgets in the settings tab, which you reach via the gear icon **"Manage widgets"**.
+    On small screens (below 600 pixels wide) there is no edit mode – the **"Edit"** button is not shown there, and a hint points to the settings. How to change your widgets there is described under [Managing Widgets on a Phone](#settings).
 
     If the window becomes narrower than 600 pixels while you are editing (for example because you rotate the device), your changes are not lost: the dashboard shows them as a preview, and you decide with **"Save"** or **"Cancel"**. Widen the window again and you continue where you left off.
 
-### Step 3: Save or discard
+### Step 4: Save or discard
 
 Click **"Save"** to apply your changes, or **"Cancel"** to discard them and return to the last saved state.
 
 Edit mode ends only once your arrangement is saved. If saving fails, for example without an internet connection, you see an error message and your changes stay: try again, or discard them with **"Cancel"**.
 
-If you changed your dashboard on another device in the meantime, Kamerplanter does not simply overwrite that change. A notice tells you, and you choose: **"Save anyway"** replaces the other version with yours, **"Cancel"** keeps the other one. In the settings you then see the saved version and make your last change again.
+If you changed the view on another device in the meantime, Kamerplanter does not simply overwrite that change. A notice tells you, and you choose: **"Save anyway"** replaces the other version with yours, **"Cancel"** keeps the other one. In the settings you then see the saved version and make your last change again.
 
-If you switch the garden while you are editing, edit mode ends. Unsaved changes are then lost; a notice tells you.
+If you switch the garden while you are editing, or the view is deleted on another device, edit mode ends. Unsaved changes are then lost; a notice tells you.
 
-If you leave the dashboard while changes are still unsaved, Kamerplanter asks first. That way a new arrangement is not lost just because you tapped a menu item by accident.
+If you leave the view while changes are still unsaved, Kamerplanter asks first. That way a new arrangement is not lost just because you tapped a menu item by accident.
 
 ---
 
@@ -163,7 +193,7 @@ Many widget panels are also destinations: outside of edit mode, clicking a panel
 | Tank status | Fill levels of your nutrient tanks. |
 
 !!! example "Example: a widget with its own configuration"
-    The **Harvest forecast** widget offers a configuration dialog where you set the forecast timeframe in days. Click the gear icon next to the widget in the settings tab (or in the edit-mode menu) to open it. The dialog does not accept a value outside the allowed range; emptying a field restores the default.
+    The **Harvest forecast** widget offers a configuration dialog where you set the forecast timeframe in days. Choose **Configure** in the widget's menu to open it (on a phone: the gear icon next to the widget in the settings). The dialog does not accept a value outside the allowed range; emptying a field restores the default.
 
 ---
 
@@ -177,7 +207,7 @@ Without a personal adjustment, your dashboard shows a sensible base selection th
 
 ### Restoring the default
 
-Use the **"Restore default"** button (in the settings tab) to discard your personal adjustment and get back the base selection matching your experience level.
+**"Reset"** in the **"View"** menu discards your personal adjustment of this view after a confirmation and gives you back the base selection matching your experience level. On a phone you also find **"Restore default"** for this in the settings.
 
 ---
 
@@ -185,26 +215,26 @@ Use the **"Restore default"** button (in the settings tab) to discard your perso
 
 If you remove all widgets, the dashboard does not show a blank page but a notice with two options:
 
-- **"Choose widgets"** — takes you directly to the settings tab
+- **"Choose widgets"** — opens the widget catalog, on a phone the settings
 - **"Restore default"** — restores the base selection for your experience level
 
 ---
 
 ## Persistence and Tenants
 
-Your dashboard layout is stored per user and per [tenant](tenants.md). If you switch between multiple gardens, each garden has its own, independent layout. This applies to every role: as a Viewer, too, you put your dashboard together yourself.
+Your dashboards are stored per user and per [tenant](tenants.md). If you switch between multiple gardens, each garden has its own, independent dashboards. This applies to every role: as a Viewer, too, you put your dashboard together yourself.
 
 If you had already personalized your dashboard when it was still the same for all gardens, that layout first appears in every garden. From your first change in a garden on, it goes its own way there.
 
 When you leave a garden, your dashboard there is deleted. Your dashboards are part of your [data export](privacy.md), but not of a garden's archive.
 
-In [Light Mode](light-mode.md) — without registration — your layout is instead stored in your device's browser storage (localStorage). If you register later, Kamerplanter automatically moves your local dashboards into your account. If you already have dashboards of your own there, the local ones are added. A garden holds at most 10 dashboards; what does not fit stays saved in this browser, and Kamerplanter tells you how many. As soon as there is room again, they move at the next start. If Kamerplanter asks you after the switch whether you take over the previous garden, the local dashboards wait for your decision and move into that garden with you.
+In [Light Mode](light-mode.md) — without registration — your dashboards are instead stored in your device's browser storage (localStorage). If you register later, Kamerplanter automatically moves your local dashboards into your account. If you already have dashboards of your own there, the local ones are added. A garden holds at most 10 dashboards; what does not fit stays saved in this browser, and Kamerplanter tells you how many. As soon as there is room again, they move at the next start. If Kamerplanter asks you after the switch whether you take over the previous garden, the local dashboards wait for your decision and move into that garden with you.
 
 ---
 
 ## Accessibility
 
-- All actions (adding/removing widgets, reordering, resizing, configuring) are fully keyboard-operable — both in the settings tab and via the menu icon in edit mode.
+- All actions (managing dashboards and views; adding, removing, arranging, resizing and configuring widgets) are fully keyboard-operable — none of them requires dragging.
 - Changes to order or size are announced for screen readers (e.g. "Tank status moved up").
 - The order in which screen readers and keyboard navigation read or jump between widgets always follows the visible arrangement on screen — on every screen size.
 - If you prefer reduced motion (system setting "Reduce motion"), edit mode skips animations when moving widgets.
@@ -220,7 +250,7 @@ In [Light Mode](light-mode.md) — without registration — your layout is inste
     No. Once you have personalized your dashboard yourself, your selection is kept regardless of your experience level. Only without a personal adjustment does the dashboard automatically follow the base selection for your current experience level.
 
 ??? question "Can I choose a completely different set of widgets for each screen size?"
-    No. Which widgets are shown is the same across all screen sizes — only the arrangement and size of the widgets can be set separately for desktop, tablet, and mobile.
+    Not within a view: there the selection is the same across all screen sizes, only arrangement and size are set separately for desktop, tablet, and mobile. But feel free to create a view of its own for your phone and bookmark it there.
 
 ??? question "Can another user in the same garden see my dashboard layout?"
     No. Your dashboard layout is a personal setting per user and tenant. Other members in your garden have their own, independent arrangement.

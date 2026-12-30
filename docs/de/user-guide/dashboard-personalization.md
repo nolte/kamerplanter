@@ -2,7 +2,7 @@
 
 # Dashboard personalisieren
 
-Du stellst dir dein [Dashboard](dashboard.md) selbst zusammen: Wähle aus einem Katalog von Widgets aus, ordne sie per Drag-and-Drop an, ändere ihre Größe und konfiguriere einzelne Widgets — ganz nach deinem eigenen Bedarf. <!-- REQ-045 -->
+Du stellst dir dein [Dashboard](dashboard.md) selbst zusammen: Lege für jeden Bereich, den du im Blick haben willst, ein eigenes Dashboard oder eine eigene Ansicht an, wähle Widgets aus einem Katalog, ordne sie per Drag-and-Drop an, ändere ihre Größe und konfiguriere einzelne Widgets — ganz nach deinem eigenen Bedarf. <!-- REQ-045 -->
 
 ---
 
@@ -13,51 +13,74 @@ Du stellst dir dein [Dashboard](dashboard.md) selbst zusammen: Wähle aus einem 
 
 ---
 
-## Zwei Wege zur Personalisierung
+## Wo du was änderst
 
-Du kannst dein Dashboard auf zwei gleichwertigen Wegen anpassen:
-
-| Fläche | Wo | Besonderheit |
-|--------|-----|-------------|
-| **Einstellungen → Anzeige & Verhalten → Dashboard** | Einstellungen, Gruppe „Anzeige & Verhalten", Abschnitt „Dashboard" | Vollständig tastaturbedienbar: Widgets an-/abwählen, per Buttons anordnen und in der Größe ändern, konfigurieren, zurücksetzen |
-| **Bearbeiten-Modus** | Direkt auf der Dashboard-Seite | Widgets per Maus oder Touch verschieben und in der Größe ändern (Drag-and-Drop) |
-
-Beide Flächen speichern dieselbe Einstellung — Änderungen aus der einen Fläche siehst du sofort in der anderen.
-
-!!! tip "Direkter Einstieg vom Dashboard aus"
-    Klicke im Dashboard-Header auf das Zahnradsymbol **„Widgets verwalten"**, um direkt zum Abschnitt „Dashboard" in den Einstellungen zu springen.
+| Was | Am Computer und Tablet (ab 600 Pixel Breite) | Auf dem Smartphone (unter 600 Pixel) |
+|-----|------|------|
+| Dashboards und Ansichten verwalten | Auf dem Dashboard, Menüs **„Dashboard"** und **„Ansicht"** | Auf dem Dashboard, dieselben Menüs |
+| Widgets hinzufügen, entfernen, konfigurieren, anordnen und in der Größe ändern | Auf dem Dashboard, im [Bearbeiten-Modus](#bearbeiten-modus) | In den Einstellungen, über das Zahnrad-Symbol **„Widgets verwalten"** |
 
 Beim allerersten Besuch des Dashboards zeigt dir ein einmaliger Hinweis, dass du dein Dashboard anpassen kannst. Du kannst ihn über das Schließen-Symbol ausblenden — er erscheint danach nicht mehr.
 
 ---
 
-## Widgets in den Einstellungen an- und abwählen
+## Mehrere Dashboards und Ansichten {#mehrere-dashboards}
 
-### Schritt 1: Einstellungen öffnen
+Du kannst je Garten bis zu 10 Dashboards anlegen, zum Beispiel eins für das Wohnzimmer und eins für das Gewächshaus. Jedes Dashboard hat bis zu 10 Ansichten, die du als Tabs siehst, sobald es mehr als eine gibt.
 
-1. Klicke oben rechts auf dein **Profilbild** oder das Nutzer-Symbol.
-2. Wähle **Einstellungen**.
-3. Öffne die Gruppe **Anzeige & Verhalten** und dort den Abschnitt **Dashboard**.
+### Wechseln und als Lesezeichen speichern
 
-### Schritt 2: Widget auswählen
+- Hast du mehrere Dashboards, wählst du oben auf der Seite das **Dashboard** aus.
+- Die Ansichten eines Dashboards wechselst du über die **Tabs** darunter.
+- Jede Ansicht hat eine eigene Adresse. Du kannst sie als Lesezeichen speichern, und der Zurück-Knopf deines Browsers führt zur vorigen Ansicht.
 
-Die verfügbaren Widgets sind nach Kategorien gruppiert (siehe [Widget-Katalog](#widget-katalog) unten). Aktiviere den Schalter neben einem Widget, um es auf deinem Dashboard anzuzeigen — deaktiviere ihn, um es wieder zu entfernen.
+Öffnest du das Dashboard ohne eigene Adresse, etwa über die Seitenleiste, siehst du die erste Ansicht deines Standard-Dashboards.
 
-Nicht verfügbare Widgets erscheinen ausgegraut mit einem Schloss-Symbol und einer Begründung, zum Beispiel „Modul ausgeblendet" oder „Im Light-Modus nicht verfügbar". Ein solches Widget lässt sich erst aktivieren, sobald die Voraussetzung erfüllt ist (z.B. das zugehörige Modul wieder eingeblendet wird).
+!!! note "Die Adresse führt nirgendwohin?"
+    Dashboards gehören zu einem Garten. Wurde ein Dashboard gelöscht, oder gehört dein Lesezeichen zu einem anderen Garten, siehst du die Seite „Nicht gefunden". Kamerplanter wechselt den Garten nicht von selbst: Wähle ihn oben aus und öffne das Lesezeichen noch einmal.
 
-### Schritt 3: Anordnung und Größe ändern (barrierefrei)
+### Anlegen, umbenennen, sortieren, löschen
 
-Im Bereich **„Anordnen & Größe"** siehst du deine aktiven Widgets als Liste. Zu jedem Widget stehen Buttons zur Verfügung:
+Neben der Auswahl stehen die Menüs **„Dashboard"** und **„Ansicht"**. Beide funktionieren auf jeder Bildschirmgröße und vollständig mit der Tastatur:
 
+- **Neues Dashboard** / **Neue Ansicht** — vergib einen Namen und wähle, womit es beginnt: **Mit dem Standard** (eine Kopie der Widgets, die zu deiner Erfahrungsstufe passen) oder **Leer**.
+- **Umbenennen** und **Duplizieren**
+- **Als Standard festlegen** (nur Dashboards) — dieses Dashboard öffnet sich dann zuerst.
+- **Nach vorn** / **Nach hinten** — ändert die Reihenfolge in der Auswahl oder in den Tabs.
+- **Zurücksetzen** — stellt nach einer Rückfrage den Standard deiner Erfahrungsstufe wieder her. Bei einem Dashboard mit mehreren Ansichten werden dabei die übrigen Ansichten gelöscht; die Rückfrage nennt dir, wie viele.
+- **Löschen** — nach einer Rückfrage. Das letzte Dashboard und die letzte Ansicht lassen sich nur zurücksetzen. Löschst du dein Standard-Dashboard, wird das erste verbleibende zum Standard.
+
+Ist die Grenze von 10 erreicht, steht der Grund direkt beim Menüeintrag. Solange du Widgets bearbeitest, sind beide Menüs gesperrt.
+
+---
+
+## Widgets auf dem Smartphone verwalten {#einstellungen}
+
+Unter 600 Pixel Breite bearbeitest du die Widgets in den Einstellungen.
+
+### Schritt 1: Abschnitt öffnen
+
+Tippe auf dem Dashboard auf das Zahnrad-Symbol **„Widgets verwalten"**. Der Abschnitt bearbeitet die Ansicht, aus der du kommst, und nennt sie beim Namen. Öffnest du ihn über **Einstellungen → Anzeige & Verhalten → Dashboard**, bearbeitest du die Ansicht, die du auf diesem Gerät zuletzt geöffnet hast.
+
+Ab 600 Pixel Breite steht an dieser Stelle nur der Link **„Dashboards bearbeiten"**, denn dort bearbeitest du alles direkt auf dem Dashboard.
+
+### Schritt 2: Widget hinzufügen
+
+Die verfügbaren Widgets sind nach Kategorien gruppiert (siehe [Widget-Katalog](#widget-katalog) unten). Tippe neben einem Widget auf **„Hinzufügen"**. Steht es schon in der Ansicht, liest du dort „Auf dem Dashboard". Dasselbe Widget ein zweites Mal hinzufügen kannst du nur auf einem breiteren Bildschirm.
+
+Nicht verfügbare Widgets erscheinen ausgegraut mit einem Schloss-Symbol und einer Begründung, zum Beispiel „Modul ausgeblendet" oder „Im Light-Modus nicht verfügbar". Ein solches Widget lässt sich erst hinzufügen, sobald die Voraussetzung erfüllt ist (z.B. das zugehörige Modul wieder eingeblendet wird).
+
+### Schritt 3: Entfernen, anordnen und Größe ändern
+
+Im Bereich **„Anordnen & Größe"** siehst du die Widgets der Ansicht als Liste. Zu jedem stehen Buttons zur Verfügung:
+
+- **Entfernen** — nimmt genau dieses Widget aus der Ansicht
 - **Nach oben** / **Nach unten** — verschiebt das Widget in der Reihenfolge
 - **Kleiner** / **Größer** — ändert die Größe innerhalb der für das Widget zulässigen Grenzen
 - **Konfigurieren** (nur bei Widgets mit eigenen Einstellungen) — öffnet einen Konfigurationsdialog
-- **Entfernen** (nur bei Widgets, die gerade [nicht verfügbar](#nicht-verfuegbare-widgets) sind) — nimmt das Widget aus deinem Dashboard
-
-Diese Buttons sind vollständig mit der Tastatur bedienbar und funktionieren identisch zum Drag-and-Drop im Bearbeiten-Modus.
 
 !!! tip "Änderungen werden sofort gespeichert"
-    Jede Änderung im Einstellungen-Tab wird sofort übernommen — es gibt keinen separaten Speichern-Button für diesen Bereich.
+    Jede Änderung in den Einstellungen wird sofort übernommen — es gibt keinen separaten Speichern-Button für diesen Bereich.
 
 ### Schritt 4: Für Desktop, Tablet und Mobil getrennt anpassen
 
@@ -67,40 +90,47 @@ Hast du für ein kleineres Gerät noch nichts angepasst, übernimmt Kamerplanter
 
 ---
 
-## Widgets direkt auf dem Dashboard anordnen (Bearbeiten-Modus)
-
-Neben den Einstellungen kannst du dein Dashboard auch direkt anpassen:
+## Widgets auf dem Dashboard bearbeiten (Bearbeiten-Modus) {#bearbeiten-modus}
 
 ### Schritt 1: Bearbeiten-Modus starten
 
-Klicke auf der Dashboard-Seite oben rechts auf **„Bearbeiten"**.
+Klicke auf der Dashboard-Seite oben rechts auf **„Bearbeiten"**. Bearbeitet wird die Ansicht, die du gerade siehst.
 
-### Schritt 2: Widgets verschieben und in der Größe ändern
+### Schritt 2: Widgets hinzufügen
+
+1. Klicke auf **„Widget hinzufügen"**. Das Zahnrad-Symbol **„Widgets verwalten"** startet den Bearbeiten-Modus und öffnet den Katalog in einem Schritt.
+2. Suche nach einem Widget oder blättere durch die Kategorien.
+3. Klicke auf **„Hinzufügen"** — auch mehrfach, wenn du dasselbe Widget öfter brauchst. Gleiche Widgets sind durchnummeriert, damit du sie auseinanderhalten kannst.
+4. Schließe den Katalog mit **„Fertig"**.
+
+Bei nicht verfügbaren Widgets steht der Grund dabei. Eine Ansicht fasst bis zu 100 Widgets.
+
+### Schritt 3: Widgets verschieben und in der Größe ändern
 
 - Ziehe ein Widget per Maus oder Touch an eine neue Position.
 - Ziehe am Rand eines Widgets, um seine Größe zu ändern.
 - Über den Umschalter **Desktop / Tablet / Mobil** legst du fest, für welche Bildschirmgröße die Änderung gilt.
 
-Jedes Widget hat außerdem ein **Menü-Symbol (⋮)** mit denselben Aktionen wie im Einstellungen-Tab: Nach oben/unten, Größer/Kleiner, Konfigurieren, Entfernen. Dieses Menü ist die vollständige Tastaturalternative zum Ziehen mit der Maus.
+Jedes Widget hat außerdem ein **Menü-Symbol (⋮)** mit allen Aktionen: Nach oben/unten, Größer/Kleiner, Konfigurieren, Entfernen. Dieses Menü ist die vollständige Tastaturalternative zum Ziehen mit der Maus.
 
 Die Schaltflächen und Links im Inneren eines Widgets sind im Bearbeiten-Modus abgeschaltet. Du kannst ein Widget also überall anfassen, auch auf einer seiner Schaltflächen, ohne versehentlich eine andere Seite zu öffnen.
 
 !!! note "Auf dem Smartphone kein Bearbeiten-Modus"
-    Auf kleinen Bildschirmen (unter 600 Pixel Breite) gibt es den Bearbeiten-Modus nicht – der Knopf **„Bearbeiten"** fehlt dort, und ein Hinweis verweist auf die Einstellungen. Reihenfolge und Größe der Widgets änderst du auf dem Smartphone im Einstellungen-Tab, den du über das Zahnrad-Symbol **„Widgets verwalten"** erreichst.
+    Auf kleinen Bildschirmen (unter 600 Pixel Breite) gibt es den Bearbeiten-Modus nicht – der Knopf **„Bearbeiten"** fehlt dort, und ein Hinweis verweist auf die Einstellungen. Wie du deine Widgets dort änderst, steht unter [Widgets auf dem Smartphone verwalten](#einstellungen).
 
     Wird das Fenster schmaler als 600 Pixel, während du gerade bearbeitest (zum Beispiel, weil du das Gerät drehst), gehen deine Änderungen nicht verloren: Das Dashboard zeigt sie als Vorschau, und du entscheidest mit **„Speichern"** oder **„Abbrechen"**. Machst du das Fenster wieder breiter, arbeitest du dort weiter, wo du warst.
 
-### Schritt 3: Speichern oder verwerfen
+### Schritt 4: Speichern oder verwerfen
 
 Klicke auf **„Speichern"**, um deine Änderungen zu übernehmen, oder auf **„Abbrechen"**, um sie zu verwerfen und zum zuletzt gespeicherten Zustand zurückzukehren.
 
 Der Bearbeiten-Modus endet erst, wenn deine Anordnung gespeichert ist. Klappt das Speichern nicht, zum Beispiel ohne Internetverbindung, siehst du eine Fehlermeldung und deine Änderungen bleiben erhalten: Versuch es noch einmal oder verwirf sie mit **„Abbrechen"**.
 
-Hast du dein Dashboard inzwischen auf einem anderen Gerät geändert, überschreibt Kamerplanter diese Änderung nicht einfach. Ein Hinweis sagt dir das, und du wählst: **„Trotzdem speichern"** ersetzt den anderen Stand durch deinen, **„Abbrechen"** behält den anderen. In den Einstellungen siehst du in diesem Fall den gespeicherten Stand und machst deine letzte Änderung noch einmal.
+Hast du die Ansicht inzwischen auf einem anderen Gerät geändert, überschreibt Kamerplanter diese Änderung nicht einfach. Ein Hinweis sagt dir das, und du wählst: **„Trotzdem speichern"** ersetzt den anderen Stand durch deinen, **„Abbrechen"** behält den anderen. In den Einstellungen siehst du in diesem Fall den gespeicherten Stand und machst deine letzte Änderung noch einmal.
 
-Wechselst du den Garten, während du bearbeitest, endet der Bearbeiten-Modus. Ungespeicherte Änderungen gehen dann verloren; ein Hinweis sagt es dir.
+Wechselst du den Garten, während du bearbeitest, oder wird die Ansicht auf einem anderen Gerät gelöscht, endet der Bearbeiten-Modus. Ungespeicherte Änderungen gehen dann verloren; ein Hinweis sagt es dir.
 
-Verlässt du das Dashboard, solange noch ungespeicherte Änderungen offen sind, fragt Kamerplanter vorher nach. So geht eine neue Anordnung nicht verloren, nur weil du versehentlich einen Menüpunkt antippst.
+Verlässt du die Ansicht, solange noch ungespeicherte Änderungen offen sind, fragt Kamerplanter vorher nach. So geht eine neue Anordnung nicht verloren, nur weil du versehentlich einen Menüpunkt antippst.
 
 ---
 
@@ -163,7 +193,7 @@ Viele Widget-Panels sind zugleich Sprungziele: Außerhalb des Bearbeiten-Modus �
 | Tankstatus | Füllstände deiner Nährlösungstanks. |
 
 !!! example "Beispiel: Widget mit eigener Konfiguration"
-    Das Widget **Ernteprognose** bietet einen Konfigurationsdialog, in dem du den Vorhersage-Zeitraum in Tagen einstellst. Klicke dazu im Einstellungen-Tab (oder im Bearbeiten-Modus-Menü) auf das Zahnrad-Symbol neben dem Widget. Einen Wert außerhalb des erlaubten Bereichs nimmt der Dialog nicht an; ein geleertes Feld stellt die Vorgabe wieder her.
+    Das Widget **Ernteprognose** bietet einen Konfigurationsdialog, in dem du den Vorhersage-Zeitraum in Tagen einstellst. Wähle dazu **Konfigurieren** im Menü des Widgets (auf dem Smartphone: das Zahnrad-Symbol neben dem Widget in den Einstellungen). Einen Wert außerhalb des erlaubten Bereichs nimmt der Dialog nicht an; ein geleertes Feld stellt die Vorgabe wieder her.
 
 ---
 
@@ -177,7 +207,7 @@ Ohne eigene Anpassung zeigt dein Dashboard eine sinnvolle Grundauswahl, die von 
 
 ### Auf Standard zurücksetzen
 
-Über den Button **„Auf Standard zurücksetzen"** (im Einstellungen-Tab) verwirfst du deine eigene Anpassung und erhältst wieder die zu deiner Erfahrungsstufe passende Grundauswahl.
+Über **„Zurücksetzen"** im Menü **„Ansicht"** verwirfst du nach einer Rückfrage deine eigene Anpassung dieser Ansicht und erhältst wieder die zu deiner Erfahrungsstufe passende Grundauswahl. Auf dem Smartphone findest du dafür auch **„Auf Standard zurücksetzen"** in den Einstellungen.
 
 ---
 
@@ -185,26 +215,26 @@ Ohne eigene Anpassung zeigt dein Dashboard eine sinnvolle Grundauswahl, die von 
 
 Entfernst du alle Widgets, zeigt dir das Dashboard keine leere Seite, sondern einen Hinweis mit zwei Optionen:
 
-- **„Widgets auswählen"** — führt dich direkt zum Einstellungen-Tab
+- **„Widgets auswählen"** — öffnet den Widget-Katalog, auf dem Smartphone die Einstellungen
 - **„Standard wiederherstellen"** — stellt die Erfahrungsstufen-Grundauswahl wieder her
 
 ---
 
 ## Persistenz und Mandanten
 
-Dein Dashboard-Layout wird pro Nutzer und pro [Mandant](tenants.md) gespeichert. Wechselst du zwischen mehreren Gärten, hat jeder Garten sein eigenes, unabhängiges Layout. Das gilt in jeder Rolle: Auch als Beobachter stellst du dir dein Dashboard selbst zusammen.
+Deine Dashboards werden pro Nutzer und pro [Mandant](tenants.md) gespeichert. Wechselst du zwischen mehreren Gärten, hat jeder Garten seine eigenen, unabhängigen Dashboards. Das gilt in jeder Rolle: Auch als Beobachter stellst du dir dein Dashboard selbst zusammen.
 
 Hattest du dein Dashboard schon angepasst, als es noch für alle Gärten gleich war, erscheint dieses Layout zunächst in jedem Garten. Ab deiner ersten Änderung in einem Garten geht es dort seinen eigenen Weg.
 
 Verlässt du einen Garten, wird dein Dashboard dort gelöscht. In deiner [Datenauskunft](privacy.md) sind deine Dashboards enthalten, im Archiv eines Gartens nicht.
 
-Im [Light-Modus](light-mode.md) — ohne Registrierung — wird dein Layout stattdessen im Browser-Speicher (localStorage) deines Geräts gesichert. Registrierst du dich später, übernimmt Kamerplanter deine lokalen Dashboards automatisch in deinen Account. Hast du dort schon eigene, kommen die lokalen dazu. Je Garten sind höchstens 10 Dashboards möglich; was nicht mehr passt, bleibt in diesem Browser gespeichert, und Kamerplanter sagt dir, wie viele es sind. Sobald wieder Platz ist, ziehen sie beim nächsten Start um. Fragt dich Kamerplanter nach dem Umstieg, ob du den bisherigen Garten übernimmst, warten die lokalen Dashboards auf deine Entscheidung und ziehen mit in diesen Garten um.
+Im [Light-Modus](light-mode.md) — ohne Registrierung — werden deine Dashboards stattdessen im Browser-Speicher (localStorage) deines Geräts gesichert. Registrierst du dich später, übernimmt Kamerplanter deine lokalen Dashboards automatisch in deinen Account. Hast du dort schon eigene, kommen die lokalen dazu. Je Garten sind höchstens 10 Dashboards möglich; was nicht mehr passt, bleibt in diesem Browser gespeichert, und Kamerplanter sagt dir, wie viele es sind. Sobald wieder Platz ist, ziehen sie beim nächsten Start um. Fragt dich Kamerplanter nach dem Umstieg, ob du den bisherigen Garten übernimmst, warten die lokalen Dashboards auf deine Entscheidung und ziehen mit in diesen Garten um.
 
 ---
 
 ## Barrierefreiheit
 
-- Alle Aktionen (Widget an-/abwählen, Anordnen, Größe ändern, Konfigurieren) sind vollständig mit der Tastatur bedienbar — sowohl im Einstellungen-Tab als auch über das Menü-Symbol im Bearbeiten-Modus.
+- Alle Aktionen (Dashboards und Ansichten verwalten, Widgets hinzufügen, entfernen, anordnen, in der Größe ändern und konfigurieren) sind vollständig mit der Tastatur bedienbar — keine setzt Ziehen voraus.
 - Änderungen an der Reihenfolge oder Größe werden für Screenreader angesagt (z.B. „Tankstatus nach oben verschoben").
 - Die Reihenfolge, in der Screenreader und Tastaturnavigation die Widgets vorlesen bzw. anspringen, folgt immer der sichtbaren Anordnung auf dem Bildschirm — auf jeder Bildschirmgröße.
 - Bevorzugst du reduzierte Bewegungseffekte (Systemeinstellung „Bewegung reduzieren"), verzichtet der Bearbeiten-Modus auf Animationen beim Verschieben.
@@ -220,7 +250,7 @@ Im [Light-Modus](light-mode.md) — ohne Registrierung — wird dein Layout stat
     Nein. Sobald du dein Dashboard einmal selbst angepasst hast, bleibt deine Auswahl unabhängig von der Erfahrungsstufe erhalten. Nur ohne eigene Anpassung folgt das Dashboard automatisch der Grundauswahl deiner aktuellen Erfahrungsstufe.
 
 ??? question "Kann ich für jede Bildschirmgröße eine komplett andere Widget-Auswahl treffen?"
-    Nein. Welche Widgets angezeigt werden, ist für alle Bildschirmgrößen gleich — nur die Anordnung und Größe der Widgets kannst du für Desktop, Tablet und Mobil getrennt festlegen.
+    Nicht innerhalb einer Ansicht: Dort ist die Auswahl für alle Bildschirmgrößen gleich, nur Anordnung und Größe legst du für Desktop, Tablet und Mobil getrennt fest. Lege dir aber gern eine eigene Ansicht für das Smartphone an und speichere sie dort als Lesezeichen.
 
 ??? question "Sieht ein anderer Nutzer im selben Garten mein Dashboard-Layout?"
     Nein. Dein Dashboard-Layout ist eine persönliche Einstellung pro Nutzer und Mandant. Andere Mitglieder in deinem Garten haben ihre eigene, unabhängige Anordnung.

@@ -170,7 +170,7 @@ Das Dashboard passt sich deiner Erfahrungsstufe an (einstellbar unter **Einstell
     Sensordaten erscheinen nur im Dashboard, wenn mindestens ein Sensor konfiguriert und aktiv ist. Falls du keine Smart-Home-Integration hast, nutze manuelle Messungen — diese erscheinen ebenfalls im Dashboard, sind aber mit einem "Manuell"-Label versehen.
 
 ??? question "Kann ich das Dashboard anpassen oder Widgets neu anordnen?"
-    Ja. Über **Einstellungen → Anzeige & Verhalten → Dashboard** oder den **Bearbeiten**-Modus direkt auf dem Dashboard kannst du Widgets auswählen, per Drag-and-Drop (oder tastaturbedienbar über Buttons) anordnen und in der Größe ändern. Details dazu findest du unter [Dashboard personalisieren](dashboard-personalization.md).
+    Ja. Du kannst mehrere Dashboards und Ansichten anlegen und im **Bearbeiten**-Modus direkt auf dem Dashboard Widgets hinzufügen, per Drag-and-Drop (oder tastaturbedienbar über Menüs) anordnen und in der Größe ändern. Auf dem Smartphone bearbeitest du die Widgets in den Einstellungen. Details dazu findest du unter [Dashboard personalisieren](dashboard-personalization.md).
 
 ??? question "Warum erscheinen manche Pflanzen nicht im Dashboard?"
     Das Dashboard zeigt nur **aktive** Pflanzen (nicht abgeschlossene, nicht entfernte). Pflanzen in einem abgeschlossenen Pflanzdurchlauf erscheinen nicht mehr. Falls eine aktive Pflanze nicht erscheint, prüfe, ob sie im richtigen Mandanten ist.
