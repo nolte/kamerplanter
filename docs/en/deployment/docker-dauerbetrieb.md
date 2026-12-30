@@ -159,16 +159,23 @@ To update Kamerplanter to a new version:
 ```bash
 cd ~/kamerplanter
 
-# 1. Update version in the Compose file
-sed -i 's/old-version/new-version/g' docker-compose.release.yml
+# 1. Keep the previous Compose file and download the current one
+cp docker-compose.release.yml docker-compose.release.yml.bak
+curl -O https://raw.githubusercontent.com/nolte/kamerplanter/main/docker-compose.release.yml
 
-# 2. Pull new images and restart services
+# 2. Enter the version you want
+sed -i 's/__VERSION__/new-version/g' docker-compose.release.yml
+
+# 3. Pull new images and restart services
 docker compose -f docker-compose.release.yml pull
 docker compose -f docker-compose.release.yml up -d
 
-# 3. Clean up old, unused images (optional)
+# 4. Clean up old, unused images (optional)
 docker image prune -f
 ```
+
+!!! warning "The Compose file is part of the update"
+    Don't just change the version number in your old file. Ports, new variables and security fixes live in the Compose file itself and otherwise never reach you. If you customised the file, carry your changes over from `docker-compose.release.yml.bak`. Your `.env` stays as it is.
 
 !!! tip "Data is preserved"
     Your plants, locations, and all other data are stored in Docker volumes and survive updates without issues.
@@ -245,6 +252,8 @@ By default, Kamerplanter is only accessible from the server itself: `docker-comp
     APP_BASE_URL=http://192.168.1.100:8080
     ```
 
+    Calendar subscriptions (iCal) do not work over a plain `http` address on your home network: outside `localhost`, Kamerplanter always issues subscription links with `https`. You need a reverse proxy with HTTPS in front for that.
+
 5. Restart the services after the change:
 
     ```bash
@@ -253,7 +262,15 @@ By default, Kamerplanter is only accessible from the server itself: `docker-comp
 
 ### Port 8000 stays closed
 
-Up to version 0.6.1, `KAMERPLANTER_BIND_ADDRESS` also opened the backend port 8000. It no longer does: a device that has been using `http://<IP-address>:8000` gets "connection refused" after the update. Replace `8000` with `8080` there; the rest of the address stays the same.
+Up to version 0.6.1, `KAMERPLANTER_BIND_ADDRESS` also opened the backend port 8000. With the current Compose file it no longer does: a device that has been using `http://<IP-address>:8000` gets "connection refused" after the update. Replace `8000` with `8080` there; the rest of the address stays the same.
+
+To check whether the port is closed on your server, look for `127.0.0.1:8000` in front of `8000/tcp`, not `0.0.0.0:8000`:
+
+```bash
+docker compose -f docker-compose.release.yml ps backend
+```
+
+If it says `0.0.0.0`, you are still using the old Compose file. Download it again as described under [Performing updates](#performing-updates).
 
 !!! danger "Open port 8000 only if you know the consequences"
     `KAMERPLANTER_BACKEND_BIND_ADDRESS=0.0.0.0` opens port 8000 again. On this path a device can tell the backend any sender address it likes. Three protections then no longer stop it:
