@@ -474,8 +474,17 @@ Die Engine sortiert alle Zugaben einmal aufsteigend nach der hinterlegten `Ferti
 Jedes Produkt wird höchstens einmal dosiert, und sein EC zählt einmal. Sind für ein Produkt mehrere Dosen eingetragen, gilt die **niedrigere** (Grundsatz in §5.6), höchstens das Produktmaximum. Eine Warnung nennt jede doppelte Eingabe.
 
 - **Feld und Liste:** Dosiert das Silizium- oder CalMag-Feld ein Produkt, entfällt sein Eintrag in der Liste. Die niedrigere Dosis gilt auch dann, wenn sie in der Liste steht: Das Formular belegt die Dosis im Feld vor, sie ist also nicht immer eine bewusste Eingabe. Der Zuschlag für frisches Coco kommt wie sonst auf die geltende CalMag-Dosis.
-- **Feld ohne Dosis** (leer oder 0): Der Eintrag in der Liste gilt unverändert.
+- **Eine eingetragene 0 ist eine Dosis**, und zwar die niedrigste: Das Produkt wird nicht dosiert und bekommt keinen Schritt, eine Warnung nennt die 0. Das gilt im Feld wie in der Liste, auch gegen eine höhere zweite Angabe: Feld 0 und Liste 0,4 ergibt keine Dosis, ebenso Feld 1 und Liste 0.
+- **Feld ohne Dosis** (leer): Leer ist keine Angabe. Der Eintrag in der Liste gilt unverändert; fehlt er, sagt eine Warnung, dass dem Feld die Dosis fehlt. Die Oberfläche sendet für ein geleertes Feld keinen Wert.
 - **Beide Felder mit demselben Produkt** oder **mehrfach in der Liste:** ebenso einmal, mit der niedrigsten Dosis.
+
+**Wirkung auf die übrigen Produkte:** Der entfallene Eintrag behält seinen Platz im Rezept und in der Gleichverteilung, ausgefüllt durch den EC aus dem Feld. Hat er eine Rezeptdosis und den Typ `base`, gilt Option A, und Basisdünger ohne Rezeptdosis bleiben undosiert. Die Skalierung ist die kleinere aus zwei Rechnungen:
+
+```
+k = min( EC_rest / EC_rezept,  (EC_rest + EC_feld) / (EC_rezept + EC_entfallen) )
+```
+
+`EC_rest` ist das Budget nach allen Abzügen, `EC_feld` der EC der entfallenen Produkte aus ihrem Feld (0 bei eingetragener 0), `EC_entfallen` ihr Rezeptanteil. Die Gleichverteilung rechnet entsprechend mit der Zahl der Basisdünger. Andere Produkte steigen dadurch höchstens um den EC, der vorher doppelt gezählt wurde.
 
 Bis Version 1.4 wurden solche Produkte je Eintrag dosiert (CalMag mit 2 ml/L im Feld und in der Liste: 4 ml/L bei einem Maximum von 2).
 
@@ -522,7 +531,7 @@ Wenn ein pH-Adjuster als `Fertilizer` mit `type = 'ph_adjuster'` und definiertem
 
 <!-- Quelle: Agrarbiologie-Review U-005 -->
 
-Biologische Zusätze (Mykorrhiza, Trichoderma, Enzyme) tragen nicht messbar zum EC bei (`ec_contribution_per_ml = 0`) und werden nach Herstellerangabe dosiert (Festdosierung statt EC-basiert). Eine eingetragene Dosis (Liste, Silizium- oder CalMag-Feld) wird unskaliert übernommen, höchstens das Produktmaximum, und steht mit EC-Beitrag 0 in Tabelle und Mischanleitung. Ohne Dosis gibt es einen Schritt ohne Menge und eine Warnung, die auf die Dosis des Herstellers verweist. Diese Produkte nehmen nicht an der Verteilung des EC-Budgets teil und ändern keine andere Dosis; im EC-Balken fehlen sie.
+Biologische Zusätze (Mykorrhiza, Trichoderma, Enzyme) tragen nicht messbar zum EC bei (`ec_contribution_per_ml = 0`) und werden nach Herstellerangabe dosiert (Festdosierung statt EC-basiert). Eine eingetragene Dosis (Liste, Silizium- oder CalMag-Feld) wird unskaliert übernommen, höchstens das Produktmaximum, und steht mit EC-Beitrag 0 in Tabelle und Mischanleitung. Ohne Dosis gibt es einen Schritt ohne Menge und eine Warnung, die auf die Dosis des Herstellers verweist; bei pH-Adjustern, mit und ohne EC-Beitrag, verweist die Warnung stattdessen auf den pH-Schritt. Diese Produkte nehmen nicht an der Verteilung des EC-Budgets teil und ändern keine andere Dosis; im EC-Balken fehlen sie.
 
 **Organische Flüssigdünger mit unbekanntem EC-Beitrag:**
 
@@ -1077,7 +1086,10 @@ Mischprotokoll und EC-Budget zeigen die nummerierten Schritte und sagen dazu, da
 | Hinterlegte Reihenfolge riskant | Basis 10, CalMag 15, Silizium 50 | Reihenfolge wie hinterlegt, je eine Warnung für CalMag und Silizium, EC unverändert |
 | Produkt in Feld und Liste | CalMag-Feld 2, Liste 2, max_dose=2 | Einmal 2 ml/L, eine Warnung, EC einmal gezählt |
 | Verschiedene Dosen in Feld und Liste | 1.0 und 0.4 | 0.4 ml/L, die Warnung nennt beide |
-| Feld ohne Dosis | CalMag-Feld 0, Produkt in der Liste | Listeneintrag gilt |
+| Feld ohne Dosis | CalMag-Feld leer, Produkt in der Liste | Listeneintrag gilt |
+| Eingetragene 0 | Feld 1 und Liste 0; Feld 0 und Liste 0.4; Liste 0.5 und 0 | Keine Dosis, kein Schritt, die Warnung nennt die 0 |
+| CalMag vom Typ `base` in Feld und Liste | Feld 1, Liste 1, zweiter Basisdünger ohne Rezeptdosis | Zweiter Basisdünger bleibt undosiert + Warnung |
+| Entfallener Eintrag im Rezept | Feld 0 oder 1, Liste 1, Basis mit Rezeptdosis | Basis nicht höher als beim Listeneintrag allein |
 | EC-Beitrag 0 mit Dosis | Rhino Skin 1 ml/L | Zeile und Schritt mit 1 ml/L, EC 0, andere Dosen unverändert |
 | EC-Beitrag 0 ohne Dosis | Rhino Skin | Schritt ohne Menge vor dem Basisdünger + Warnung |
 | Zusatz ohne Dosis im Ablauf | CalMag (8) ohne Dosis, Basis (10) | Schritt für CalMag ohne Menge vor dem Basisdünger |
