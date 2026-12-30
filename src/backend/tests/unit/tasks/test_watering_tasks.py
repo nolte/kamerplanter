@@ -13,6 +13,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from app.domain.engines.nutrient_plan_engine import PlanPosition
+from app.domain.engines.watering_schedule_engine import DryRest
 from app.domain.models.nutrient_plan import DeliveryChannel, NutrientPlanPhaseEntry
 
 
@@ -31,6 +32,7 @@ def _mock_dependencies(monkeypatch):
     # #3450 — only the entry that applies today is watered; the runs here stand in their first vegetative week.
     mock_deps.get_planting_run_service = MagicMock()  # type: ignore[attr-defined]
     mock_deps.get_planting_run_service.return_value.get_plan_position.return_value = PlanPosition("vegetative")
+    mock_deps.get_planting_run_service.return_value.get_dry_rest.return_value = DryRest()
 
     monkeypatch.setitem(sys.modules, "app.common.dependencies", mock_deps)
 

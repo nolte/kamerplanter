@@ -1,4 +1,4 @@
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 
@@ -18,6 +18,16 @@ class AppliedWatering:
     phase_name: str = ""
 
 
+@dataclass(frozen=True)
+class DryRest:
+    """The plants of a run that get no water now: their phase and winter care silence the watering (REQ-022)."""
+
+    #: Plant key -> the name a user knows the plant by.
+    plants: Mapping[str, str] = field(default_factory=dict)
+    #: Every plant in the phase that selects the plan entry rests dry: the plan waters nobody today.
+    stops_the_plan: bool = False
+
+
 def applied_watering(
     entries: Sequence[NutrientPlanPhaseEntry],
     position: PlanPosition | None,
@@ -25,12 +35,16 @@ def applied_watering(
     cycle_restart_from_sequence: int | None,
     *,
     today: date,
+    dry_rest: DryRest,
 ) -> AppliedWatering | None:
     """The watering of the entry that applies today (REQ-004 §4.7, #3450); ``None`` when the plan waters nothing.
 
     The entry comes from :func:`resolve_plan_entry`, the rule of the dosages. One thing is stricter here: a resting
     plant is not watered by a growing entry that only the week selected. Its care reminders know the winter care.
+    Whatever the plan says, it waters nothing while ``dry_rest`` stops it.
     """
+    if dry_rest.stops_the_plan:
+        return None
     if not entries:
         return AppliedWatering(schedule=plan_schedule) if plan_schedule is not None else None
     match = (

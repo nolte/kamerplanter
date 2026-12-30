@@ -1,5 +1,5 @@
 from abc import ABC, abstractmethod
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from datetime import date
 
 from app.common.enums import ApplicationMethod
@@ -83,11 +83,12 @@ class IWateringRepository(ABC):
         channel_id: str | None = None,
         methods: Sequence[ApplicationMethod] | None = None,
         since: date | None = None,
+        leaving_out: Collection[str] = (),
     ) -> date | None:
         """The last day at least half of the run's plants were watered, from watering events and logs (#3450).
 
         A run follows most of its plants here as elsewhere: a single plant watered by hand does not postpone the
         others. With ``channel_id`` a record counts that names this channel or none; ``methods`` limits the kind of
-        application; ``since`` is the first day that is read. Without them every record counts, except a supplemental
-        watering, which comes on top of the plan (REQ-014).
+        application; ``since`` is the first day that is read; the plants in ``leaving_out`` do not count. Without
+        them every record counts, except a supplemental watering, which comes on top of the plan (REQ-014).
         """

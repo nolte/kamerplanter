@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import functools
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Collection, Iterator
 from typing import TYPE_CHECKING, Any, Protocol, cast
 
 from arango.database import StandardDatabase
@@ -1050,6 +1050,7 @@ def get_planting_run_service() -> PlantingRunService:
         reservation_repo=get_planting_reservation_repo(),
         plant_phase_callbacks=_plant_phase_callbacks,
         task_repo=get_task_repo(),
+        care_repo=get_care_reminder_repo(),
     )
 
 
@@ -1109,6 +1110,12 @@ def _run_plan_position(run_key: str, tenant_key: str) -> PlanPosition | None:
     """Where the plants of a run stand for its plan; the run service is built only when a tank asks."""
     runs = get_planting_run_service()
     return runs.get_plan_position(runs.get_run(run_key, tenant_key=tenant_key), tenant_key=tenant_key)
+
+
+def _resting_plants(run_key: str, *, tenant_key: str) -> Collection[str]:
+    """The plants of a run its plan leaves dry; the run service is built only when a watering is confirmed."""
+    runs = get_planting_run_service()
+    return runs.get_dry_rest(runs.get_run(run_key, tenant_key=tenant_key), tenant_key=tenant_key).plants
 
 
 def _planned_application_method(run_key: str, channel_id: str | None, *, tenant_key: str) -> ApplicationMethod | None:
@@ -1191,6 +1198,7 @@ def get_watering_service() -> WateringService:
         fertilizer_repo=get_fertilizer_repo(),
         fill_event_anchors=get_tank_repo(),
         planned_method=_planned_application_method,
+        resting_plants=_resting_plants,
     )
 
 
@@ -1212,6 +1220,7 @@ def get_watering_log_service() -> WateringLogService:
         fertilizer_repo=get_fertilizer_repo(),
         fill_event_anchors=get_tank_repo(),
         planned_method=_planned_application_method,
+        resting_plants=_resting_plants,
     )
 
 

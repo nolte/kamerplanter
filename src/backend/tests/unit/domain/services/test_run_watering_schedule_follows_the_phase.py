@@ -107,8 +107,8 @@ def test_the_dates_count_from_the_last_watering_of_each_channel(plans: MagicMock
     )
     yesterday, before = today_utc() - timedelta(days=1), today_utc() - timedelta(days=2)
     records = MagicMock()
-    records.get_last_watering_date_for_run.side_effect = lambda run, *, tenant_key, channel_id, methods, since: (
-        yesterday if channel_id == "tank" else None
+    records.get_last_watering_date_for_run.side_effect = (
+        lambda run, *, tenant_key, channel_id, methods, since, leaving_out: yesterday if channel_id == "tank" else None
     )
     tasks = MagicMock()
     tasks.find_by_field.return_value = [

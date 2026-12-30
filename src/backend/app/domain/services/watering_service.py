@@ -14,6 +14,7 @@ from app.domain.interfaces.fertilizer_repository import IFertilizerRepository
 from app.domain.interfaces.phase_repository import IPhaseRepository
 from app.domain.interfaces.phase_sequence_repository import IPhaseSequenceRepository
 from app.domain.interfaces.site_repository import ISiteRepository
+from app.domain.interfaces.task_repository import ITaskRepository
 from app.domain.interfaces.watering_repository import IWateringRepository
 from app.domain.models.care_reminder import CareConfirmation
 from app.domain.models.feeding_event import FeedingEvent
@@ -28,6 +29,7 @@ from app.domain.services.run_watering_history import close_answered_plan_tasks
 from app.domain.services.species_visibility import readable_cultivar, readable_species
 from app.domain.services.watering_confirmation_scope import (
     PlannedMethod,
+    RestingPlants,
     confirmed_channel,
     confirmed_method,
     own_run_plants,
@@ -35,6 +37,7 @@ from app.domain.services.watering_confirmation_scope import (
     readable_run_plan,
     require_channel_of_the_plan,
     require_confirmable_run,
+    watered_run_plants,
 )
 from app.domain.services.watering_deferral_service import answers_deferred_reminder
 
@@ -59,7 +62,7 @@ class WateringService:
         engine: WateringEngine,
         site_repo: ISiteRepository,
         run_repo=None,
-        task_repo=None,
+        task_repo: ITaskRepository | None = None,
         feeding_repo=None,
         nutrient_plan_repo=None,
         care_repo=None,
@@ -74,8 +77,11 @@ class WateringService:
         fertilizer_repo: IFertilizerRepository | None = None,
         fill_event_anchors: FillEventAnchors | None = None,
         planned_method: PlannedMethod | None = None,
+        resting_plants: RestingPlants | None = None,
     ) -> None:
         self._repo = repo
+        # The plants of the run no plan waters now (#3450).
+        self._resting_plants = resting_plants
         # How the run's plan applies what is confirmed (#3450).
         self._planned_method = planned_method
         # #1872 C6: a fill event's tenant is its tank's.
@@ -258,6 +264,7 @@ class WateringService:
         # The run's own plants only: a legacy edge to another tenant's plant is
         # left out of the event/log and of every derived write (SEC-001 sweep).
         plants = own_run_plants(self._run_repo, self._plant_repo, run_key, tenant_key=tenant_key)
+        plants = watered_run_plants(plants, self._resting_plants, run_key, tenant_key=tenant_key)
         plant_keys = [p["_key"] for p in plants if p.get("_key")]
         if not plant_keys:
             raise ValueError("No active plants found in run")

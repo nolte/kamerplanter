@@ -36,8 +36,12 @@ def last_recorded_watering(
     method: ApplicationMethod,
     *,
     tenant_key: str,
+    leaving_out: Collection[str],
 ) -> date | None:
-    """The last day most plants of the run were watered this way, from both record collections."""
+    """The last day most plants of the run were watered this way, from both record collections.
+
+    ``leaving_out`` are the plants the plan does not water now; they do not count among the plants of the run.
+    """
     if watering_repo is None or not tenant_key:
         return None
     return watering_repo.get_last_watering_date_for_run(
@@ -46,6 +50,7 @@ def last_recorded_watering(
         channel_id=channel_id,
         methods=applications_of_the_same_kind(method),
         since=today_utc() - _LONGEST_INTERVAL,
+        leaving_out=leaving_out,
     )
 
 

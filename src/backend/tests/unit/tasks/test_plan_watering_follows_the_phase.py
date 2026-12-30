@@ -16,6 +16,7 @@ import pytest
 
 from app.common.enums import PhaseName, TaskCategory, TaskStatus
 from app.domain.engines.nutrient_plan_engine import PlanPosition
+from app.domain.engines.watering_schedule_engine import DryRest
 from app.domain.models.nutrient_plan import DeliveryChannel, NutrientPlanPhaseEntry, WateringSchedule
 from app.domain.models.task import Task
 
@@ -61,6 +62,7 @@ class _World:
             "watering_schedule": dict(DAILY),
             "cycle_restart_from_sequence": None,
         }
+        self.rests(DryRest())
         runs = deps.get_planting_run_repo.return_value
         runs.get_active_runs_with_schedule.return_value = [self.row]
         # The query answers for the runs it is asked about; before #3450 it took no argument and answered for all.
@@ -84,6 +86,10 @@ class _World:
             None if phase is None else PlanPosition(phase, phase_started_on=start, growing_since=start)
         )
         self.deps.get_nutrient_plan_repo.return_value.get_phase_entries.return_value = entries
+        return self
+
+    def rests(self, dry_rest: DryRest) -> _World:
+        self.deps.get_planting_run_service.return_value.get_dry_rest.return_value = dry_rest
         return self
 
     def watered(self, days_ago: int, channel: str = "", status: TaskStatus = TaskStatus.COMPLETED) -> _World:
@@ -374,3 +380,25 @@ def test_a_request_evaluates_only_the_runs_of_its_tenant(world: _World, tenant: 
 
     runs = world.deps.get_planting_run_repo.return_value
     runs.get_active_runs_with_schedule.assert_called_once_with(tenant_key=tenant)
+
+
+REST = _entry(PhaseName.DORMANCY, 1, (1, 4), _channel("rest", DAILY))
+
+
+@pytest.mark.parametrize("entries", [[REST], []], ids=["an entry for the rest", "a plan without entries"])
+def test_a_plan_does_not_water_a_run_at_dry_rest(world: _World, entries: list[NutrientPlanPhaseEntry]) -> None:
+    world.stands("dormancy", entries=entries).rests(DryRest({"plant": "D-1"}, stops_the_plan=True))
+
+    assert world.new_tasks() == []
+    assert world.care_reminder_runs()
+
+
+def test_the_task_of_a_mixed_run_names_the_plants_that_stay_dry(world: _World) -> None:
+    """The dry plant keeps the reminders of its own phase; the plan does not count it as watered."""
+    world.stands("vegetative", entries=[GROW]).rests(DryRest({"plant": "D-1"}))
+
+    assert world.new_tasks() == ["grow"]
+    assert world.tasks[-1].instruction.endswith(". Do not water, at dry rest: D-1")
+    (call,) = world.deps.get_watering_repo.return_value.get_last_watering_date_for_run.call_args_list
+    assert set(call.kwargs["leaving_out"]) == {"plant"}
+    assert world.care_reminder_runs()

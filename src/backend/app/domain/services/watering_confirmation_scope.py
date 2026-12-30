@@ -28,12 +28,13 @@ One predicate for both services, so the two confirmation paths cannot drift
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from typing import Any, Protocol
 
 from app.common.enums import ApplicationMethod
 from app.common.exceptions import NotFoundError, ValidationError
 from app.domain.engines.watering_task_purity import plan_task_channel
-from app.domain.models.nutrient_plan import WateringSchedule
+from app.domain.models.nutrient_plan import NutrientPlanPhaseEntry, WateringSchedule
 from app.domain.services.feeding_references import require_readable_nutrient_plan
 
 
@@ -43,6 +44,18 @@ class PlannedMethod(Protocol):
     def __call__(self, run_key: str, channel_id: str | None, *, tenant_key: str) -> ApplicationMethod | None: ...
 
 
+class RestingPlants(Protocol):
+    """The keys of ``PlantingRunService.get_dry_rest``."""
+
+    def __call__(self, run_key: str, *, tenant_key: str) -> Collection[str]: ...
+
+
+class PhaseEntrySource(Protocol):
+    """The one read of the nutrient plan repository the channel check needs."""
+
+    def get_phase_entries(self, plan_key: str) -> list[NutrientPlanPhaseEntry]: ...
+
+
 def confirmed_channel(task: Any, run_key: str) -> str | None:
     """The channel a confirmed task of this run's plan names in its name; ``None`` for any other task."""
     if task is None or getattr(task, "planting_run_key", None) != run_key:
@@ -50,7 +63,7 @@ def confirmed_channel(task: Any, run_key: str) -> str | None:
     return plan_task_channel(task)[1]
 
 
-def require_channel_of_the_plan(plan_repo: Any, plan_key: str | None, channel_id: str) -> None:
+def require_channel_of_the_plan(plan_repo: PhaseEntrySource | None, plan_key: str | None, channel_id: str) -> None:
     """Refuse a channel no entry of the run's plan has: a watering recorded for it would answer no task (#3450).
 
     Raises:
@@ -118,3 +131,14 @@ def own_run_plants(run_repo: Any, plant_repo: Any, run_key: str, *, tenant_key: 
         if plant is not None and tenant_key and getattr(plant, "tenant_key", None) == tenant_key:
             rows.append(row)
     return rows
+
+
+def watered_run_plants(
+    rows: list[dict[str, Any]], resting: RestingPlants | None, run_key: str, *, tenant_key: str
+) -> list[dict[str, Any]]:
+    """The plants a confirmed watering of the run reached: those at dry rest are left out (REQ-004 §4.7, #3450).
+
+    When every plant rests dry, all of them count: the user says that the run was watered.
+    """
+    dry = resting(run_key, tenant_key=tenant_key) if resting is not None and rows else ()
+    return [row for row in rows if row.get("_key") not in dry] or rows

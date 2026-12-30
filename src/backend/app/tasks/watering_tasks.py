@@ -12,9 +12,22 @@ from app.tasks.morning_chain import morning_chain_enabled
 if TYPE_CHECKING:
     from app.common.enums import ApplicationMethod
     from app.data_access.arango.task_repository import ArangoTaskRepository
+    from app.domain.engines.watering_schedule_engine import DryRest
     from app.domain.models.nutrient_plan import WateringSchedule
 
 logger = structlog.get_logger()
+
+#: How many plants at dry rest a task names before it only counts them.
+_NAMED_DRY_PLANTS = 10
+
+
+def _leave_dry(dry_rest: DryRest) -> str:
+    """The part of the instruction that names the plants of the run which stay dry; empty without any."""
+    if not dry_rest.plants:
+        return ""
+    names = sorted(dry_rest.plants.values())
+    more = f" and {len(names) - _NAMED_DRY_PLANTS} more" if len(names) > _NAMED_DRY_PLANTS else ""
+    return f". Do not water, at dry rest: {', '.join(names[:_NAMED_DRY_PLANTS])}{more}"
 
 
 @celery_app.task(name="app.tasks.watering_tasks.generate_watering_tasks")
@@ -96,18 +109,19 @@ def generate_watering_tasks() -> dict:
             if ch.schedule is not None
         ]
         if applied.schedule is not None:
-            due.append(
-                (
-                    None,
-                    applied.schedule,
-                    applied.schedule.application_method,
-                    f"Scheduled watering for run {run_name}",
-                )
-            )
+            method = applied.schedule.application_method
+            due = [*due, (None, applied.schedule, method, f"Scheduled watering for run {run_name}")]
 
         for channel_id, schedule, method, instruction in due:
             prefix = plan_task_prefix(run_key, channel_id)
-            recorded = last_recorded_watering(watering_repo, run_key, channel_id, method, tenant_key=run_tenant_key)
+            recorded = last_recorded_watering(
+                watering_repo,
+                run_key,
+                channel_id,
+                method,
+                tenant_key=run_tenant_key,
+                leaving_out=watering.dry_rest.plants,
+            )
             if recorded is not None:
                 # Midnight of that day: a task the user opened again since then stays open.
                 watered_at = datetime(recorded.year, recorded.month, recorded.day, tzinfo=UTC)
@@ -148,7 +162,7 @@ def generate_watering_tasks() -> dict:
             created = task_repo.create_plan_task(
                 Task(
                     name=task_name,
-                    instruction=instruction,
+                    instruction=instruction + _leave_dry(watering.dry_rest),
                     category=TaskCategory.FEEDING,
                     planting_run_key=run_key,
                     tenant_key=run_tenant_key,

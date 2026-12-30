@@ -661,6 +661,13 @@ class TestLastWateringOfARun:
         water(db, run[2], at="2026-09-03T08:00:00+00:00")
         assert self._last(db) == date(2026, 9, 1)
 
+    def test_a_plant_that_is_left_out_does_not_count(self, db, run) -> None:
+        water(db, run[0], at="2026-09-01T08:00:00+00:00")
+
+        assert self._last(db) is None  # one of three
+        assert self._last(db, leaving_out=[run[2]]) == date(2026, 9, 1)  # one of two
+        assert self._last(db, leaving_out=[run[0]]) is None
+
     def test_only_records_since_the_given_day_are_read(self, db, run) -> None:
         water(db, *run, at="2026-09-01T00:00:00+00:00")
 

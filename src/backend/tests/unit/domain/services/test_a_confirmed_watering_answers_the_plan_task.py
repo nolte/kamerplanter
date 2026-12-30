@@ -66,14 +66,16 @@ class _Tasks:
 
 
 class _World:
-    def __init__(self, path: str, *tasks: Task, method: ApplicationMethod | None = None) -> None:
+    def __init__(
+        self, path: str, *tasks: Task, method: ApplicationMethod | None = None, dry: set[str] | None = None
+    ) -> None:
         self.tasks, self.written, self.fed = _Tasks(*tasks), [], []
         runs = MagicMock()
         runs.get_by_key.return_value = SimpleNamespace(key="run", tenant_key=TENANT)
         runs.get_run_nutrient_plan_key.return_value = "plan"
-        runs.get_run_plants.return_value = [{"_key": "plant", "slot_key": "slot"}]
+        runs.get_run_plants.return_value = [{"_key": "plant", "slot_key": "slot"}, {"_key": "bulb"}]
         plants = MagicMock()
-        plants.get_by_key.return_value = SimpleNamespace(key="plant", tenant_key=TENANT)
+        plants.get_by_key.side_effect = lambda key: SimpleNamespace(key=key, tenant_key=TENANT)
         plans = MagicMock()
         plans.get_readable_or_raise.return_value = plans.get_by_key.return_value = NutrientPlan(
             name="Plan", tenant_key=TENANT, watering_schedule={"schedule_mode": "interval", "interval_days": 3}
@@ -93,6 +95,8 @@ class _World:
         ]
         shared: dict[str, Any] = {"run_repo": runs, "task_repo": self.tasks, "plant_repo": plants}
         shared["nutrient_plan_repo"] = plans
+        if dry is not None:
+            shared["resting_plants"] = lambda run, *, tenant_key: dry
         if method is not None:
             shared["planned_method"] = lambda run, channel, *, tenant_key: method
         store = SimpleNamespace(create=self._keep(self.written))
@@ -213,3 +217,19 @@ def test_a_task_skipped_meanwhile_stays_skipped(path: str, named: str) -> None:
 
     assert world.tasks.tasks["open"].status == TaskStatus.SKIPPED
     assert result["task_completed"] is False
+
+
+@pytest.mark.parametrize(
+    ("dry", "reached"),
+    [(None, ["plant", "bulb"]), ({"bulb"}, ["plant"]), ({"plant", "bulb"}, ["plant", "bulb"])],
+    ids=["nobody rests", "the bulb rests dry", "all rest dry, watered all the same"],
+)
+def test_a_confirmed_watering_is_not_recorded_for_a_plant_at_dry_rest(
+    path: str, dry: set[str] | None, reached: list[str]
+) -> None:
+    world = _World(path, dry=dry)
+
+    world.service.confirm_watering("run", "2026-12-30", tenant_key=TENANT)
+
+    assert world.written[0].plant_keys == reached
+    assert [feeding.plant_key for feeding in world.fed] == (reached if path == "events" else [])

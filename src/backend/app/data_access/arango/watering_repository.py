@@ -1,4 +1,4 @@
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
@@ -206,6 +206,7 @@ class ArangoWateringRepository(BaseArangoRepository[WateringEvent], IWateringRep
         channel_id: str | None = None,
         methods: Sequence[ApplicationMethod] | None = None,
         since: date | None = None,
+        leaving_out: Collection[str] = (),
     ) -> date | None:
         """See the interface; every record and every plant is read **inside one tenant** (#927)."""
         self._require_tenant_key(tenant_key, "get_last_watering_date_for_run")
@@ -217,6 +218,7 @@ class ArangoWateringRepository(BaseArangoRepository[WateringEvent], IWateringRep
             FILTER rc.detached_at == null
             LET plant = DOCUMENT(rc._to)
             FILTER plant != null AND plant.tenant_key == @tenant_key AND plant.removed_on == null
+            FILTER plant._key NOT IN @leaving_out
             RETURN { key: plant._key, slot_key: plant.slot_key }
         )
         LET events = (
@@ -261,6 +263,7 @@ class ArangoWateringRepository(BaseArangoRepository[WateringEvent], IWateringRep
                 "tenant_key": tenant_key,
                 "channel_id": channel_id,
                 "methods": [method.value for method in methods] if methods is not None else None,
+                "leaving_out": sorted(leaving_out),
                 "since": first_day.isoformat(),
                 # A raw bound one day earlier keeps the index on the timestamp usable (query_builder, #1809).
                 "since_slack": (first_day - timedelta(days=1)).isoformat(),
