@@ -441,6 +441,18 @@ Die Regen-Überschreibung eines Beets (`rain_exposed` in `locations[]`) steht eb
 
 ---
 
+### Frosttermine eines Standorts (REQ-015-A)
+
+`POST /api/v1/t/{slug}/sites` und `PUT /api/v1/t/{slug}/sites/{key}` nehmen `last_frost_date_avg`, `first_frost_date_avg` und `eisheilige_date` als Datum. Nur Tag und Monat zählen, das Jahr ist beliebig. Beim Ändern gilt:
+
+- Schlüssel weggelassen: Der gespeicherte Termin bleibt.
+- Datum: Der Termin wird gespeichert, bei geändertem Tag oder Monat mit der Herkunft `manual`.
+- `null`: Der Termin wird gelöscht. Letzter und erster Frost fallen auf den Richtwert der Winterhärtezone zurück (Herkunft `zone`), sofern es einen gibt. Bisher behielt `null` den gespeicherten Termin.
+
+Die Antwort nennt die Herkunft in `last_frost_date_source` und `first_frost_date_source`: `manual`, `zone` oder `null` (kein Termin oder unbekannte Herkunft). Im Body wird sie ignoriert.
+
+`GET /api/v1/t/{slug}/calendar/sowing` liefert in `frost_config` zusätzlich `last_frost_source` (`manual`, `zone`, `unknown`, `default` = angenommen), `eisheilige_assumed` und `protected_site`. Ein Eintrag mit `notes: ["sowing_months_before_frost_end"]` hat keinen Auspflanz-Balken, weil seine Direktsaat-Monate vor dem frostsicheren Tag enden.
+
 ### Bodenwasser-Bilanz: Standardwert und Regen-Überschreibung (REQ-037)
 
 Zwei Felder steuern die Bodenwasser-Bilanz des Gießbedarfs; beide ändert nur die Rolle `lead`. Der Gießbedarf selbst hat keinen eigenen Endpunkt, er fließt über die Pflegeerinnerungen und den Gießmengen-Vorschlag ein.

@@ -441,6 +441,18 @@ The rain override of a bed (`rain_exposed` in `locations[]`) is also in the file
 
 ---
 
+### Frost dates of a site (REQ-015-A)
+
+`POST /api/v1/t/{slug}/sites` and `PUT /api/v1/t/{slug}/sites/{key}` take `last_frost_date_avg`, `first_frost_date_avg` and `eisheilige_date` as dates. Only day and month count, the year is arbitrary. On update:
+
+- Key left out: the stored date stays.
+- Date: the date is stored, with the origin `manual` if day or month changed.
+- `null`: the date is cleared. Last and first frost fall back to the reference value of the hardiness zone (origin `zone`), if there is one. Until now `null` kept the stored date.
+
+The response names the origin in `last_frost_date_source` and `first_frost_date_source`: `manual`, `zone` or `null` (no date, or unknown origin). In the body it is ignored.
+
+`GET /api/v1/t/{slug}/calendar/sowing` additionally returns `last_frost_source` (`manual`, `zone`, `unknown`, `default` = assumed), `eisheilige_assumed` and `protected_site` in `frost_config`. An entry with `notes: ["sowing_months_before_frost_end"]` has no planting-out bar because its direct-sow months end before the frost-safe day.
+
 ### Soil-water balance: default and rain override (REQ-037)
 
 Two fields control the soil-water balance of the watering demand; only the `lead` role changes either. The watering demand itself has no endpoint of its own; it flows in through the care reminders and the suggested watering volume.

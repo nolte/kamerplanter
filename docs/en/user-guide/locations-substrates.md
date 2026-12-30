@@ -118,10 +118,24 @@ If you use tap water or a reverse osmosis system, enter the water values. The sy
 Click **Save**. The site appears in the overview.
 
 !!! info "For technical users"
-    Besides name, type, GPS coordinates, climate zone, area, and timezone, a site also tracks average frost dates (last spring frost, first autumn frost, and the German "Eisheilige" date) in the background. This setting is currently only available via the API — it is not yet editable in the site form. The benefit: once a site has a GPS position, Kamerplanter can calculate the actual day length at your location and correctly evaluate automatic, photoperiod-triggered phase transitions (e.g. flower onset for outdoor short-day plants) — see [Automatic Phase Transitions](growth-phases.md#automatic-phase-transitions). Frost dates also feed into the sowing calendar.
+    A GPS position is useful beyond the weather: Kamerplanter can calculate the actual day length at your location and correctly evaluate automatic, photoperiod-triggered phase transitions (e.g. flower onset for outdoor short-day plants) — see [Automatic Phase Transitions](growth-phases.md#automatic-phase-transitions).
 
 !!! tip "GPS coordinates unlock weather sources"
     For sites of type Outdoor, Greenhouse, or Balcony, a stored GPS position also unlocks the **Weather Source** section on the site detail page — there you select and prioritize public weather services or a Home Assistant source, see [Weather Sources per Location](weather-sources.md).
+
+### Entering frost dates {#entering-frost-dates}
+
+For sites of type Outdoor, Balcony, and Greenhouse, the detail page has the section **Frost dates**. When you create a site, you see it from the Intermediate level upward. You only enter day and month; the dates apply to every year.
+
+| Date | Effect | Without a value |
+|------|--------|-----------------|
+| Last frost in spring | Start of planting out and indoor sowing in the [sowing calendar](calendar.md#sowing-calendar-outdoor), [season automation](season-automation.md) | 15 May in the sowing calendar |
+| First frost in autumn | [Season automation](season-automation.md) | no assumption in the sowing calendar |
+| Ice Saints (last day) | Frost-sensitive plants only go outside on the day after | 15 May |
+
+Below each date you see where it comes from: entered by you or your team, reference value of the climate zone, or stored earlier with unknown origin. Kamerplanter never overwrites entered dates or dates of unknown origin; a reference value follows the climate zone.
+
+Choose **Clear** and save to return to the reference value of the climate zone. If there is none, the sowing calendar uses 15 May.
 
 ### Sun and reach for garden planning {#setting-sun-and-reach}
 

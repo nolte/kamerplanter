@@ -209,7 +209,7 @@ Weil die Rolle je Garten gilt, kann derselbe Key in deinem eigenen Garten schrei
 | `list_nutrient_plans` | Verfügbare Nährstoffpläne — eigene plus globale Vorlagen |
 | `get_nutrient_plan` | Ein Plan mit allen Phasen: NPK-Verhältnis, Ziel-EC, Nährstoffe, Wochenfenster |
 | `get_plant_nutrient_plan` | Der Plan, der für eine bestimmte Pflanze gilt |
-| `get_sowing_calendar` | Aussaat-, Auspflanz- und Erntefenster je Art, verschoben gegen die Frostdaten deines Standorts |
+| `get_sowing_calendar` | Aussaat-, Auspflanz- und Erntefenster je Art, verschoben gegen die Frostdaten deines Standorts; nennt angenommene Frosttermine und Arten ohne frostsicheres Aussaatfenster |
 | `list_pests` / `get_pest` | Schädlinge suchen — auch nach Schadbild. Das Detail zeigt Gegenmaßnahmen (sanfteste zuerst) **und passende Nützlinge**, Spezialisten zuerst |
 | `list_diseases` / `get_disease` | Krankheiten: Erreger, Inkubationszeit, auslösende Bedingungen, betroffene Pflanzenteile |
 | `get_treatment` | Eine Behandlung im Detail — mit **Karenzzeit** vor der Ernte, Schutzausrüstung und Anwendung |
