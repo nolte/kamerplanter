@@ -9,7 +9,7 @@ from app.domain.engines.enrichment_engine import EnrichmentEngine
 from app.domain.models.enrichment import ExternalMapping, ExternalSpeciesData, FieldMapping, SyncRun
 from app.domain.models.species import Species
 
-SHIPPED = frozenset({"rosa canina", "unknown plantae"})
+SHIPPED = {"Rosa canina", "Unknown plantae"}
 
 
 @pytest.fixture
@@ -39,13 +39,19 @@ def mock_family_repo():
 
 @pytest.fixture
 def engine(mock_species_repo, mock_mapping_repo, mock_sync_run_repo):
-    return EnrichmentEngine(mock_species_repo, mock_mapping_repo, mock_sync_run_repo, shipped_names=lambda: SHIPPED)
+    return EnrichmentEngine(
+        mock_species_repo, mock_mapping_repo, mock_sync_run_repo, is_shipped=lambda name: name in SHIPPED
+    )
 
 
 @pytest.fixture
 def engine_with_family(mock_species_repo, mock_mapping_repo, mock_sync_run_repo, mock_family_repo):
     return EnrichmentEngine(
-        mock_species_repo, mock_mapping_repo, mock_sync_run_repo, mock_family_repo, shipped_names=lambda: SHIPPED
+        mock_species_repo,
+        mock_mapping_repo,
+        mock_sync_run_repo,
+        mock_family_repo,
+        is_shipped=lambda name: name in SHIPPED,
     )
 
 

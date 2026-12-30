@@ -50,6 +50,10 @@ SPECIES = [
     _species("s5", "Imported without an owner", "", DataOrigin.IMPORT),
     # A CSV import before #1110 is stored exactly like a shipped row; only the name tells them apart.
     _species("s6", "Old CSV import", "", DataOrigin.SYSTEM),
+    # v0006 did not read adventskalender.yaml: old installations carry shipped species as ``tenant``.
+    _species("s7", "Shipped but marked tenant", "", DataOrigin.TENANT),
+    # The name ships, the row belongs to a garden.
+    _species("s8", "Shipped name of a tenant", "tenant-a", DataOrigin.TENANT),
 ]
 
 
@@ -70,8 +74,7 @@ def engine() -> EnrichmentEngine:
     mappings.find_unmapped_species.return_value = [
         {"_key": s.key, "scientific_name": s.scientific_name} for s in SPECIES if s.key in ("s1", "s6")
     ]
-    shipped = frozenset({"shipped one", "shipped enriched", "private without an owner"})
-    return EnrichmentEngine(CatalogueRepo(), mappings, runs, shipped_names=lambda: shipped)
+    return EnrichmentEngine(CatalogueRepo(), mappings, runs, is_shipped=lambda name: name.startswith("Shipped"))
 
 
 def test_the_incremental_sync_skips_a_name_that_does_not_ship(engine):
@@ -88,10 +91,10 @@ def test_the_full_sync_sends_shipped_species_only(engine):
 
     run = engine.sync_source(adapter, full_sync=True, triggered_by=SyncTrigger.CELERY_SCHEDULE)
 
-    assert adapter.sent == ["Shipped one", "Shipped enriched"]
+    assert adapter.sent == ["Shipped one", "Shipped enriched", "Shipped but marked tenant"]
     # A species that is not part of the sync is not a failure of the sync either.
     assert run.errors == []
-    assert run.total_processed == 2
+    assert run.total_processed == 3
 
 
 def test_the_sync_an_admin_starts_follows_the_same_rule(engine):
@@ -102,7 +105,7 @@ def test_the_sync_an_admin_starts_follows_the_same_rule(engine):
         registry.get.return_value = adapter
         service.trigger_sync("recorder", full_sync=True)
 
-    assert adapter.sent == ["Shipped one", "Shipped enriched"]
+    assert adapter.sent == ["Shipped one", "Shipped enriched", "Shipped but marked tenant"]
 
 
 def test_the_candidates_of_the_incremental_sync_are_filtered_in_the_query():
@@ -114,9 +117,8 @@ def test_the_candidates_of_the_incremental_sync_are_filtered_in_the_query():
     query = db.aql.execute.call_args.args[0]
     bind_vars = db.aql.execute.call_args.kwargs["bind_vars"]
     assert 's.tenant_key == @tenant_key OR s.tenant_key == "" OR s.tenant_key == null' in query
-    assert "s.origin NOT IN @user_origins" in query
+    assert "origin" not in query  # the seed names decide, in the engine
     assert bind_vars["tenant_key"] == ""
-    assert set(bind_vars["user_origins"]) == {"tenant", "import"}
 
 
 def test_every_seed_file_that_creates_species_is_part_of_the_shipped_names():
@@ -139,11 +141,28 @@ def test_every_seed_file_that_creates_species_is_part_of_the_shipped_names():
     assert "old csv import" not in names
 
 
+@pytest.mark.parametrize(
+    ("name", "ships"),
+    [
+        ("Allium porrum", True),
+        ("Beta vulgaris subsp. vulgaris", True),
+        ("Brassica oleracea var. gemmifera", True),
+        ("  solanum   LYCOPERSICUM ", True),
+        ("Typed by a user", False),
+        ("", False),
+    ],
+)
+def test_a_name_ships_when_the_seed_files_carry_it(name, ships):
+    from app.migrations.shipped_species import is_shipped_species_name
+
+    assert is_shipped_species_name(name) is ships
+
+
 def test_the_wired_engine_compares_with_the_seed_files(monkeypatch):
     from app.common import dependencies as deps
-    from app.migrations.shipped_species import shipped_species_names
+    from app.migrations.shipped_species import is_shipped_species_name
 
     for getter in ("get_species_repo", "get_mapping_repo", "get_sync_run_repo", "get_family_repo"):
         monkeypatch.setattr(deps, getter, MagicMock())
 
-    assert deps.get_enrichment_engine()._shipped_names is shipped_species_names
+    assert deps.get_enrichment_engine()._is_shipped is is_shipped_species_name

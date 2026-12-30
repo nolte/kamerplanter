@@ -76,13 +76,13 @@ Diese Aktionen eines Plattform-Admins senden weiterhin Anfragen, unabhängig vom
 |--------|-------------------|
 | Abgleich starten (`POST …/enrichment/sources/{source_key}/sync`) | Namen der mitgelieferten Arten |
 | Externe Suche (`POST …/enrichment/search`) | der eingegebene Suchbegriff |
-| Referenzbilder für alle Arten beschaffen (`POST …/admin/reference-images/acquire`) | Namen aus dem gemeinsamen Artenkatalog an GBIF und Wikimedia Commons, ohne Arten, die Nutzer angelegt haben |
+| Referenzbilder für alle Arten beschaffen (`POST …/admin/reference-images/acquire`) | Namen der mitgelieferten Arten, an GBIF und Wikimedia Commons |
 | Referenzbilder für eine Art beschaffen (`POST …/admin/reference-images/acquire/{species_key}`) | der Name genau dieser Art. Arten eines Gartens lehnt der Server ab. |
 
 Die Statusprüfung der Quellen (`GET …/enrichment/health`) fragt ebenfalls bei den Anbietern an, sendet aber keinen Namen aus deiner Installation.
 
 !!! note "Arten aus alten CSV-Importen"
-    Arten, die eine ältere Version per CSV in den gemeinsamen Katalog importiert hat, sind dort nicht als Import gekennzeichnet. Der Abgleich sendet sie trotzdem nicht, weil er jeden Namen mit der Liste der mitgelieferten Arten vergleicht. Die Beschaffung von Referenzbildern für alle Arten vergleicht nicht mit dieser Liste und sendet auch diese Namen.
+    Arten, die eine ältere Version per CSV in den gemeinsamen Katalog importiert hat, sind dort nicht als Import gekennzeichnet. Ihre Namen werden trotzdem nicht gesendet: Der Abgleich und die Beschaffung von Referenzbildern für alle Arten vergleichen jeden Namen mit der Liste der mitgelieferten Arten.
 
 ### Perenual-Schlüssel einrichten
 
@@ -104,14 +104,14 @@ curl -H "Authorization: Bearer <JWT>" \
 
 ### Abgleich manuell auslösen
 
-Statt auf den nächsten geplanten Lauf zu warten, kannst du einen Abgleich sofort anstoßen — etwa nach dem Anlegen mehrerer neuer Arten:
+Statt auf den nächsten geplanten Lauf zu warten, kannst du einen Abgleich sofort anstoßen, etwa nach einem Update, das neue Arten mitbringt. Arten, die du selbst angelegt hast, gehören nicht dazu:
 
 ```bash
 curl -X POST -H "Authorization: Bearer <JWT>" \
   http://localhost:8000/api/v1/enrichment/sources/gbif/sync
 ```
 
-Für einen vollständigen Abgleich aller Arten (nicht nur der noch nicht angereicherten) den Parameter `full_sync` setzen:
+Für einen vollständigen Abgleich aller mitgelieferten Arten (nicht nur der noch nicht angereicherten) den Parameter `full_sync` setzen:
 
 ```bash
 curl -X POST -H "Authorization: Bearer <JWT>" -H "Content-Type: application/json" \

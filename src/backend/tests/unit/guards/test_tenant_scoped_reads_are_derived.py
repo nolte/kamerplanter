@@ -1090,9 +1090,6 @@ EXCLUSIONS: dict[tuple[str, str], Exclusion] = {
     ("ArangoSpeciesRepository", "get_by_normalized_scientific_name"): Exclusion(
         "system", "the unscoped dedup lookup kept for migrations and reports (#1162); no route calls it"
     ),
-    ("ArangoSpeciesRepository", "list_ownerless_user_species_keys"): Exclusion(
-        "platform", "global rows only (tenant_key empty); keys for the platform admin's recognition coverage (#3472)"
-    ),
     ("ArangoSpeciesRepository", "list_all_species"): Exclusion(
         "system", "backs the operator shadow-pair report (#975), a cross-comparison of every record"
     ),

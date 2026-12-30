@@ -7,7 +7,7 @@ from app.api.v1.admin.recognition import router as mod
 
 
 def _patch_common(
-    monkeypatch, *, enabled, ready, model_info, coverage_rows, local_configured, total_species=0, ownerless=()
+    monkeypatch, *, enabled, ready, model_info, coverage_rows, local_configured, total_species=0, not_shipped=()
 ):
     monkeypatch.setattr(mod.settings, "inference_service_enabled", enabled)
 
@@ -23,15 +23,21 @@ def _patch_common(
     # Models the hybrid catalogue: ``total_species`` global seeds plus tenant-owned
     # rows that only the unscoped (``tenant_key=None``) read counts. The index is
     # built from global species only (#2173), so the coverage denominator is too.
-    tenant_owned = 7
+    # ``not_shipped`` are global rows whose name is not in the seed files (#3472).
+    rows = [SimpleNamespace(key=f"s{i}", scientific_name=f"Shipped {i}") for i in range(total_species)]
+    rows += [SimpleNamespace(key=key, scientific_name="Typed by a user") for key in not_shipped]
+    tenant_owned = [SimpleNamespace(key=f"t{i}", scientific_name=f"Shipped {i}") for i in range(7)]
+    monkeypatch.setattr(
+        "app.migrations.shipped_species.is_shipped_species_name", lambda name: name.startswith("Shipped")
+    )
 
     def _get_all(offset=0, limit=50, *, tenant_key=None):
-        return [], total_species if tenant_key == "" else total_species + tenant_owned
+        visible = rows if tenant_key == "" else rows + tenant_owned
+        return visible[offset : offset + limit], len(visible)
 
     species_repo = MagicMock()
     species_repo.get_all.side_effect = _get_all
-    species_repo.list_ownerless_user_species_keys.return_value = set(ownerless)
-    monkeypatch.setattr(mod, "get_species_repo", lambda: species_repo)
+    monkeypatch.setattr("app.common.dependencies.get_species_repo", lambda: species_repo)
 
     registry = MagicMock()
     registry.get.return_value = SimpleNamespace(is_configured=lambda: local_configured)
@@ -48,9 +54,9 @@ def test_status_feature_enabled_service_ready(monkeypatch):
         ready=True,
         model_info={"model": "dinov2_vits14", "dim": 384, "license": "Apache-2.0"},
         coverage_rows=[
-            {"usable_for_recognition": True},
-            {"usable_for_recognition": True},
-            {"usable_for_recognition": False},
+            {"species_key": "s0", "usable_for_recognition": True},
+            {"species_key": "s1", "usable_for_recognition": True},
+            {"species_key": "s2", "usable_for_recognition": False},
         ],
         local_configured=True,
         total_species=210,
@@ -70,19 +76,19 @@ def test_status_feature_enabled_service_ready(monkeypatch):
 
 
 def test_species_the_bulk_run_skips_do_not_keep_the_coverage_short(monkeypatch):
-    """#3472 — a user's ownerless species is never acquired in bulk; one fetched explicitly does not overshoot."""
+    """#3472 — a species that does not ship is never acquired in bulk; one fetched explicitly does not overshoot."""
     _patch_common(
         monkeypatch,
         enabled=False,
         ready=False,
         model_info=None,
         coverage_rows=[
-            {"species_key": "seed", "usable_for_recognition": True},
+            {"species_key": "s0", "usable_for_recognition": True},
             {"species_key": "u1", "usable_for_recognition": True},
         ],
         local_configured=False,
-        total_species=3,
-        ownerless=("u1", "u2"),
+        total_species=1,
+        not_shipped=("u1", "u2"),
     )
 
     coverage = mod.get_recognition_status(_user=None).coverage

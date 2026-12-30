@@ -5,11 +5,10 @@ from datetime import UTC, datetime
 
 import structlog
 
-from app.common.enums import USER_DATA_ORIGINS, DataOrigin, SyncStatus, SyncTrigger
+from app.common.enums import DataOrigin, SyncStatus, SyncTrigger
 from app.common.log_privacy import loggable_error
 from app.data_access.arango.base_repository import get_all_pages
 from app.data_access.arango.botanical_family_repository import ArangoBotanicalFamilyRepository
-from app.domain.calculators.scientific_name import normalize_scientific_name
 from app.domain.interfaces.enrichment_repository import IExternalMappingRepository, ISyncRunRepository
 from app.domain.interfaces.external_source_adapter import ExternalSourceAdapter
 from app.domain.interfaces.species_repository import ISpeciesRepository
@@ -42,8 +41,8 @@ class EnrichmentEngine:
     Every sync, scheduled or started by an admin, sends the names of the shipped
     species only (#3472, REQ-011 §1.3). A species a user created is a free text field:
     its name never leaves the installation through a sync, and data it was enriched
-    with earlier stays as it is. ``shipped_names`` supplies the normalized names from the
-    seed files; a name that is not among them is never sent, whatever the row says.
+    with earlier stays as it is. ``is_shipped`` answers from the seed files; for a
+    global row it decides alone, because the stored ``origin`` is wrong in both directions.
     """
 
     def __init__(
@@ -53,16 +52,13 @@ class EnrichmentEngine:
         sync_run_repo: ISyncRunRepository,
         family_repo: ArangoBotanicalFamilyRepository | None = None,
         *,
-        shipped_names: Callable[[], frozenset[str]],
+        is_shipped: Callable[[str], bool],
     ) -> None:
         self._species_repo = species_repo
         self._mapping_repo = mapping_repo
         self._sync_run_repo = sync_run_repo
         self._family_repo = family_repo
-        self._shipped_names = shipped_names
-
-    def _ships(self, scientific_name: str) -> bool:
-        return normalize_scientific_name(scientific_name) in self._shipped_names()
+        self._is_shipped = is_shipped
 
     def sync_source(
         self,
@@ -107,7 +103,7 @@ class EnrichmentEngine:
         for item in unmapped:
             species_key = item["_key"]
             scientific_name = item["scientific_name"]
-            if not self._ships(scientific_name):
+            if not self._is_shipped(scientific_name):
                 continue
             try:
                 enriched = adapter.enrich_species(scientific_name, full_sync=False)
@@ -125,12 +121,11 @@ class EnrichmentEngine:
     def _full_sync(self, adapter: ExternalSourceAdapter) -> SyncResult:
         result = SyncResult()
         # Every page, not the first 10000 (#2012); ``tenant_key=""`` is the global-only read. Rows of users that
-        # carry no owner (v0036) are part of the global catalogue and told apart by their origin.
-        # ``find_unmapped_species`` applies the same rule to the incremental sync.
+        # carry no owner (v0036, CSV imports before #1110) are part of it; the seed names tell them apart.
         species_list = get_all_pages(self._species_repo, tenant_key="")
 
         for species in species_list:
-            if species.origin in USER_DATA_ORIGINS or not self._ships(species.scientific_name):
+            if not self._is_shipped(species.scientific_name):
                 continue
             assert species.key is not None
             try:

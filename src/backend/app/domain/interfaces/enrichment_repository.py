@@ -41,7 +41,7 @@ class IExternalMappingRepository(ABC):
 
     @abstractmethod
     def find_unmapped_species(self, source_key: str) -> list[dict[str, str]]:
-        """Shipped species without a mapping for ``source_key``; never a species a user created (#3472)."""
+        """Global species without a mapping for ``source_key``; the caller drops those that do not ship (#3472)."""
         ...
 
 

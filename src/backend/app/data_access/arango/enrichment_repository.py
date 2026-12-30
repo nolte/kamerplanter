@@ -1,6 +1,5 @@
 from arango.database import StandardDatabase
 
-from app.common.enums import USER_DATA_ORIGINS
 from app.data_access.arango import collections as col
 from app.data_access.arango.base_repository import BaseArangoRepository
 from app.data_access.arango.tenant_scope import tenant_union_predicate
@@ -59,12 +58,12 @@ class ArangoExternalMappingRepository(BaseArangoRepository[ExternalMapping], IEx
         return [ExternalMapping(**self._from_doc(doc)) for doc in cursor]
 
     def find_unmapped_species(self, source_key: str) -> list[dict[str, str]]:
-        # The names leave the installation: global rows only, and of those none a user
-        # created before ownership was recorded (v0036 left them global, origin tenant).
+        # The names leave the installation: never a row a tenant owns. Which global rows
+        # ship is not stored reliably; the engine compares their names with the seed files.
         predicate, scope_vars = tenant_union_predicate("", doc_var="s")
         query = f"""
         FOR s IN species
-            FILTER {predicate} AND s.origin NOT IN @user_origins
+            FILTER {predicate}
             LET has_mapping = LENGTH(
                 FOR em IN external_mappings
                     FILTER em.internal_collection == "species"
@@ -80,7 +79,6 @@ class ArangoExternalMappingRepository(BaseArangoRepository[ExternalMapping], IEx
             bind_vars={
                 **scope_vars,
                 "source_key": source_key,
-                "user_origins": sorted(USER_DATA_ORIGINS),
             },
         )
         return [dict(doc) for doc in cursor]  # type: ignore[arg-type]

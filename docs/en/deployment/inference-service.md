@@ -57,13 +57,13 @@ curl http://localhost:8090/modelinfo
 
 ### Step 2: Populate the Reference Index
 
-The reference index contains embedding vectors for all global plant species from the master data. The run for all species leaves out species that users created: the index is the same for every garden, and a match only names species the asking garden may see. It is populated by a Celery task that fetches reference images from GBIF and Wikimedia Commons (CC0/CC-BY licences only), embeds them, and stores the vectors in pgvector. **Original images are not stored.**
+The reference index contains embedding vectors for the shipped plant species. The run for all species leaves out species that users created: the index is the same for every garden, and a match only names species the asking garden may see. It is populated by a Celery task that fetches reference images from GBIF and Wikimedia Commons (CC0/CC-BY licences only), embeds them, and stores the vectors in pgvector. **Original images are not stored.**
 
 !!! info "This step also populates the UI images in the species view"
     After the task completes, thumbnails appear in the **species list** and a full **reference image gallery** appears on each **species detail page**. Before the first acquisition run, both views show a placeholder notice. Licence attribution (CC-BY) is stored automatically in the metadata and displayed in the UI. For more information: [Reference Images in the Species View](../user-guide/plant-management.md#reference-images-in-the-species-view).
 
 ```bash
-# Start the Celery task for all global species (one-time run; takes several hours):
+# Start the Celery task for all shipped species (one-time run; takes several hours):
 kubectl exec -it deploy/kamerplanter-backend -n default -- \
   celery -A app.tasks call \
   app.tasks.reference_image_tasks.acquire_all_reference_images_task
@@ -107,7 +107,7 @@ The response shows per species how many reference images were accepted and wheth
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| `POST` | `/api/v1/admin/reference-images/acquire` | Start an acquisition run for all global species |
+| `POST` | `/api/v1/admin/reference-images/acquire` | Start an acquisition run for all shipped species |
 | `POST` | `/api/v1/admin/reference-images/acquire/{species_key}` | Start or repeat the acquisition run for a single global species (a garden's species: `404`) |
 | `GET` | `/api/v1/admin/reference-images/coverage` | Coverage report: identifiable species, species below threshold |
 
@@ -310,7 +310,7 @@ Like every non-probe endpoint, all four erasure endpoints require the shared `IN
     Check whether the reference index is populated (`/api/v1/admin/reference-images/coverage`). An empty index produces no matches. Run `acquire_all_reference_images_task` (Step 2).
 
 ??? question "The Celery task runs for a very long time — is that normal?"
-    Yes. Fetching GBIF data for all configured species — with up to 40 image candidates each, computing embeddings, and building the index — can take several hours depending on the number of species, hardware, and network speed. The task is idempotent — you can restart it if interrupted.
+    Yes. Fetching GBIF data for all shipped species — with up to 40 image candidates each, computing embeddings, and building the index — can take several hours depending on the number of species, hardware, and network speed. The task is idempotent — you can restart it if interrupted.
 
 ??? question "How do I update the reference index for a single species?"
     Use the admin endpoint `POST /api/v1/admin/reference-images/acquire/{species_key}` — it triggers the `acquire_reference_images_task` Celery task for that species internally.

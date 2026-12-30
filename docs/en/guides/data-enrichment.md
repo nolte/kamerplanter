@@ -76,13 +76,13 @@ These actions of a platform admin still send requests, whatever the switch says:
 |--------|--------------|
 | Start a sync (`POST …/enrichment/sources/{source_key}/sync`) | names of the shipped species |
 | External search (`POST …/enrichment/search`) | the search term entered |
-| Acquire reference images for all species (`POST …/admin/reference-images/acquire`) | names from the shared species catalogue to GBIF and Wikimedia Commons, without species that users created |
+| Acquire reference images for all species (`POST …/admin/reference-images/acquire`) | names of the shipped species, to GBIF and Wikimedia Commons |
 | Acquire reference images for one species (`POST …/admin/reference-images/acquire/{species_key}`) | the name of exactly this species. The server refuses species of a garden. |
 
 The status check of the sources (`GET …/enrichment/health`) also calls the providers, but sends no name from your installation.
 
 !!! note "Species from old CSV imports"
-    Species that an older version imported into the shared catalogue by CSV are not marked as an import there. The sync still does not send them, because it compares every name with the list of shipped species. Acquiring reference images for all species does not compare with this list and sends these names too.
+    Species that an older version imported into the shared catalogue by CSV are not marked as an import there. Their names are still not sent: the sync and the acquisition of reference images for all species compare every name with the list of shipped species.
 
 ### Setting up the Perenual key
 
@@ -104,14 +104,14 @@ curl -H "Authorization: Bearer <JWT>" \
 
 ### Triggering a sync manually
 
-Instead of waiting for the next scheduled run, you can trigger a sync immediately — for example after adding several new species:
+Instead of waiting for the next scheduled run, you can trigger a sync immediately, for example after an update that brings new species. Species you created yourself are not part of it:
 
 ```bash
 curl -X POST -H "Authorization: Bearer <JWT>" \
   http://localhost:8000/api/v1/enrichment/sources/gbif/sync
 ```
 
-For a full sync of all species (not just those not yet enriched), set the `full_sync` parameter:
+For a full sync of all shipped species (not just those not yet enriched), set the `full_sync` parameter:
 
 ```bash
 curl -X POST -H "Authorization: Bearer <JWT>" -H "Content-Type: application/json" \

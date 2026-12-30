@@ -16,10 +16,6 @@ class DataOrigin(StrEnum):
     TENANT = "tenant"
 
 
-#: Provenance of master data a user typed in or uploaded, as opposed to shipped rows.
-USER_DATA_ORIGINS: frozenset[DataOrigin] = frozenset({DataOrigin.TENANT, DataOrigin.IMPORT})
-
-
 class PlantCategory(StrEnum):
     INDOOR_HOUSEPLANT = "indoor_houseplant"
     OUTDOOR_ORNAMENTAL = "outdoor_ornamental"

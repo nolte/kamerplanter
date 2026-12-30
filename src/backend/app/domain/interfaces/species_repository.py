@@ -85,11 +85,6 @@ class ISpeciesRepository(ABC):
     def find_synonym_match_candidates(self, species: Species, *, tenant_key: str) -> list[Species]: ...
 
     @abstractmethod
-    def list_ownerless_user_species_keys(self) -> set[str]:
-        """Global rows a user created before ownership was recorded (v0036); no bulk job sends them (#3472)."""
-        ...
-
-    @abstractmethod
     def list_all_species(self) -> list[Species]: ...
 
     @abstractmethod

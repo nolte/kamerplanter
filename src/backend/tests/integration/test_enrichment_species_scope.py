@@ -29,7 +29,11 @@ _SPECIES: dict[str, tuple[dict[str, str], bool]] = {
     "legacyUser": ({"tenant_key": "", "origin": "tenant"}, False),
     "legacyImport": ({"tenant_key": "", "origin": "import"}, False),
     "oldCsvImport": ({"tenant_key": "", "origin": "system"}, False),
+    "shippedAsTenant": ({"tenant_key": "", "origin": "tenant"}, False),
 }
+
+#: Names the seed files carry. ``tenantOwn`` ships as a name, but its row belongs to a garden.
+_SHIPPED = {"global", "globalNoFields", "globalMapped", "shippedAsTenant", "tenantOwn", "tenantOwnMapped"}
 
 
 class RecordingAdapter(ExternalSourceAdapter):
@@ -91,13 +95,16 @@ def _engine(db):
         ArangoSpeciesRepository(db),
         ArangoExternalMappingRepository(db),
         ArangoSyncRunRepository(db),
-        shipped_names=lambda: frozenset(key.lower() for key in _SPECIES if key != "oldCsvImport"),
+        is_shipped=lambda name: name in _SHIPPED,
     )
 
 
 @pytest.mark.parametrize(
     ("full_sync", "expected"),
-    [(False, {"global", "globalNoFields"}), (True, {"global", "globalNoFields", "globalMapped"})],
+    [
+        (False, {"global", "globalNoFields", "shippedAsTenant"}),
+        (True, {"global", "globalNoFields", "globalMapped", "shippedAsTenant"}),
+    ],
 )
 def test_only_shipped_species_reach_the_source(db, full_sync: bool, expected: set[str]) -> None:
     from app.data_access.arango import collections as col
@@ -114,9 +121,3 @@ def test_only_shipped_species_reach_the_source(db, full_sync: bool, expected: se
     # … and nothing of the others is touched, neither the species nor its stored mapping.
     assert {key: db.collection(col.SPECIES).get(key) for key in before} == before
     assert db.collection(col.EXTERNAL_MAPPINGS).get("m-tenantOwnMapped")["checksum"] == "old"
-
-
-def test_the_ownerless_species_of_users_are_found_by_their_origin(db) -> None:
-    from app.data_access.arango.species_repository import ArangoSpeciesRepository
-
-    assert ArangoSpeciesRepository(db).list_ownerless_user_species_keys() == {"legacyUser", "legacyImport"}
