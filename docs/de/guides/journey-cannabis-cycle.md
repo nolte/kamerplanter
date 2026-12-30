@@ -70,8 +70,8 @@ Nach dem Schnitt dokumentierst du Nassgewicht, Erntetyp und später die Qualitä
 
 Willst du eine gut gelaufene Mutterpflanze für den nächsten Zyklus klonen oder die genetische Abstammung deiner Pflanzen nachvollziehbar dokumentieren, ist das im Guide [Vermehrungsmanagement](../user-guide/propagation.md) beschrieben.
 
-!!! warning "Noch nicht implementiert"
-    Der dort beschriebene Abstammungsgraph (Mutterpflanze → Klon-Generationen, Kreuzungen, Veredelungen) ist spezifiziert, aber noch nicht umgesetzt. Willst du heute schon nachvollziehen, woher eine Pflanze stammt, legst du die neue Pflanze als eigenständige Pflanzinstanz an und notierst die Herkunft (z. B. Mutterpflanze, Entnahmedatum) vorerst im Freitext-Notizfeld.
+!!! tip "Erst anlegen, dann verknüpfen"
+    Lege die neue Pflanze an und dokumentiere dann die Vermehrung mit der Mutterpflanze als **Quell-Pflanze** und der neuen als **Ergebnis-Pflanze**. Im Tab **Abstammung & Veredelung** siehst du danach, woher eine Pflanze stammt und was aus ihr entstanden ist.
 
 ---
 

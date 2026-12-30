@@ -70,8 +70,8 @@ After cutting, you document fresh weight, harvest type, and later the quality as
 
 If you want to clone a mother plant that performed well for the next cycle, or document the genetic lineage of your plants in a traceable way, this is described in [Propagation Management](../user-guide/propagation.md).
 
-!!! warning "Not yet implemented"
-    The lineage graph described there (mother plant → clone generations, crosses, grafts) is specified but not yet built. If you want to trace where a plant came from today, create the new plant as a standalone plant instance and note its origin (e.g. mother plant, cutting date) in the free-text notes field for now.
+!!! tip "Create first, then link"
+    Create the new plant, then record the propagation with the mother as the **source plant** and the new one as the **result plant**. The **Lineage & Grafting** tab then shows where a plant came from and what descended from it.
 
 ---
 
