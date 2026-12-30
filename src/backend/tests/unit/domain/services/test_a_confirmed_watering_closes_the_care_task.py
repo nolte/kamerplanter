@@ -199,6 +199,7 @@ def test_a_task_that_cannot_be_closed_does_not_fail_the_stored_watering(path: st
 
 def test_the_next_daily_run_counts_from_the_confirmed_watering(path: str) -> None:
     world = _World(path, _care_task(days=2))
+    watered_on = datetime.now(UTC).date()
     world.confirm()
     # The run of tomorrow, seen from today: everything the confirmation wrote is one day old.
     yesterday = timedelta(days=1)
@@ -212,5 +213,5 @@ def test_the_next_daily_run_counts_from_the_confirmed_watering(path: str) -> Non
     world.care.ensure_next_watering_task(profile, tenant_key=TENANT)
 
     (following,) = world.tasks.created
-    watered_on = world.confirmations[0].confirmed_at.date()
-    assert following.due_date is not None and following.due_date.date() == watered_on + timedelta(days=7)
+    assert following.due_date is not None
+    assert following.due_date.date() == watered_on - yesterday + timedelta(days=7)
