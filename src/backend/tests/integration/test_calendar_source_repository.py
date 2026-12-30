@@ -34,6 +34,9 @@ _DOCUMENT_COLLECTIONS = (
     col.PLANT_INSTANCES,
     col.PHASE_HISTORIES,
     col.GROWTH_PHASES,
+    col.PHASE_SEQUENCES,
+    col.PHASE_SEQUENCE_ENTRIES,
+    col.PHASE_DEFINITIONS,
     col.LIFECYCLE_CONFIGS,
     col.PLANTING_RUNS,
     col.SPECIES,
@@ -48,7 +51,14 @@ _DOCUMENT_COLLECTIONS = (
     col.FERTILIZERS,
 )
 # ``tenant_has_access``: the watering forecast reads a plant's cultivar under the #1092 grants (#3254).
-_EDGE_COLLECTIONS = (col.RUN_CONTAINS, col.HAS_LIFECYCLE, col.CONSISTS_OF, col.FOLLOWS_PLAN, col.TENANT_HAS_ACCESS)
+_EDGE_COLLECTIONS = (
+    col.RUN_CONTAINS,
+    col.HAS_PHASE_SEQUENCE,
+    col.HAS_LIFECYCLE,
+    col.CONSISTS_OF,
+    col.FOLLOWS_PLAN,
+    col.TENANT_HAS_ACCESS,
+)
 
 
 @pytest.fixture(scope="module")

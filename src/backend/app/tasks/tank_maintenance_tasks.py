@@ -304,6 +304,7 @@ def check_runoff_trends() -> dict:
 
     from app.common.dependencies import get_feeding_repo, get_task_repo, get_tenant_repo
     from app.common.enums import PhaseName, TaskCategory, TaskPriority, TaskStatus
+    from app.data_access.arango.species_phases import phase_name_of
     from app.domain.models.task import Task
     from app.tasks.tenant_gate import ActiveTenants
 
@@ -320,12 +321,14 @@ def check_runoff_trends() -> dict:
     # consumer on the same row. It also replaces the per-plant
     # ``get_plant_repo().get_by_key()`` round-trip this task used to make just to
     # stamp the resulting task with a tenant.
-    query = """
+    #
+    # The phase name is read in both key spaces (#3433): looked up in ``growth_phases``
+    # alone, a plant driven by a phase sequence matched nothing and was never checked.
+    query = f"""
     FOR doc IN plant_instances
       FILTER doc.removed_on == null
-      LET gp = DOCUMENT(CONCAT('growth_phases/', doc.current_phase_key))
-      FILTER gp != null AND gp.name IN @phases
-      RETURN { key: doc._key, tenant_key: doc.tenant_key }
+      FILTER {phase_name_of("doc")} IN @phases
+      RETURN {{ key: doc._key, tenant_key: doc.tenant_key }}
     """
     from app.common.dependencies import get_db
 
