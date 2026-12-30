@@ -71,8 +71,10 @@ Kamerplanter räumt das Center jede Nacht auf: Gelesene Benachrichtigungen versc
 
 Zwei Ausnahmen sorgen dafür, dass keine Erinnerung verloren geht:
 
-- Die Pflegeerinnerung einer Pflanze bleibt, bis du die Pflanze entfernst. Kamerplanter verwendet sie für den nächsten Termin wieder, auch wenn der erst in einem Jahr ist.
+- Die Pflegeerinnerung einer Pflanze bleibt, bis du die Pflanze entfernst. Kamerplanter verwendet sie für den nächsten Termin wieder, auch nach einer langen Gießpause im Winter.
 - Die Benachrichtigung einer offenen Aufgabe bleibt, bis die Aufgabe erledigt oder übersprungen ist.
+
+Beide bleiben auch dann gespeichert, wenn du den Garten verlässt. Löschst du dein Konto, werden sie gelöscht.
 
 ---
 

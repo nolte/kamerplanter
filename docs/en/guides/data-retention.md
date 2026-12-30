@@ -128,16 +128,21 @@ knows that it has already warned about a frost night.
 Two kinds of rows stay regardless of their age, because they carry a running reminder:
 
 - **The care reminder of a plant**, as long as the plant is not removed. Every due date reuses the
-  same row, and only that row says who is reminded. Without it, the next yearly repotting reminder,
-  for example, would no longer reach the center.
+  same row, and only that row says who is reminded. Without it, the first watering
+  reminder in spring, for example, would no longer reach the center after a long winter watering pause.
 - **The notification of a task**, as long as the task is not completed, skipped or failed.
   Otherwise it would come back as unread after the next change to the task.
+
+When somebody leaves a garden, these rows stay nevertheless: on leaving, Kamerplanter removes only
+task assignments and calendar feeds. The account key and the times of reading and acting of a former
+member can therefore remain stored as long as the plant exists or the task is open. Deleting the
+account removes them.
 
 A row without a readable timestamp is not deleted but reported as `held_undated`.
 
 !!! warning "First run after the update"
     The first nightly run deletes every notification whose period is already over, up to 100,000 per
-    night. If you want to keep them, back up the database before the update.
+    night. A larger backlog takes several nights. If you want to keep them, back up the database before the update.
 
 ---
 

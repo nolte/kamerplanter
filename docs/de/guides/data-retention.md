@@ -133,15 +133,21 @@ Unabhängig vom Alter bleiben zwei Arten von Zeilen, weil sie eine laufende Erin
 
 - **Pflegeerinnerung einer Pflanze**, solange die Pflanze nicht entfernt ist. Jede Fälligkeit
   verwendet dieselbe Zeile wieder, und nur dort steht, wer erinnert wird. Ohne sie käme zum
-  Beispiel die nächste jährliche Umtopf-Erinnerung nicht mehr im Center an.
+  Beispiel nach einer langen Gießpause im Winter die erste Gieß-Erinnerung im Frühjahr nicht mehr
+  im Center an.
 - **Benachrichtigung einer Aufgabe**, solange die Aufgabe nicht abgeschlossen, übersprungen oder
   fehlgeschlagen ist. Sonst erschiene sie nach der nächsten Änderung der Aufgabe wieder als ungelesen.
+
+Verlässt jemand einen Garten, bleiben diese Zeilen trotzdem: Beim Austritt entfernt Kamerplanter nur
+Aufgabenzuweisungen und Kalender-Feeds. Kontoschlüssel, Lese- und Aktionszeitpunkt eines ehemaligen
+Mitglieds können also gespeichert bleiben, solange die Pflanze besteht oder die Aufgabe offen ist.
+Wird das Konto gelöscht, verschwinden sie mit.
 
 Eine Zeile ohne lesbaren Zeitstempel wird nicht gelöscht, sondern als `held_undated` gemeldet.
 
 !!! warning "Erster Lauf nach dem Update"
     Der erste nächtliche Lauf löscht alle Benachrichtigungen, deren Frist schon abgelaufen ist, bis
-    zu 100.000 je Nacht. Willst du sie behalten, sichere die Datenbank vor dem Update.
+    zu 100.000 je Nacht. Ein größerer Rückstand braucht mehrere Nächte. Willst du sie behalten, sichere die Datenbank vor dem Update.
 
 ---
 

@@ -1705,7 +1705,7 @@ wird als `care.reminder` ohne Bestaetigungs-Aktion zugestellt.
 **HA → Backend Kommunikation:**
 Die HA-Integration nutzt den bestehenden **Service Account** (REQ-023 v1.7) oder **API-Key** fuer Rueckkanal-Calls (Actionable Button Callbacks → CareConfirmation). Der Rueckruf aus Abschnitt 4.2 laeuft ueber denselben Endpunkt und unterliegt damit derselben Rangbedingung.
 
-**Aufbewahrung (#3426, NFR-011 R-48).** `retention.purge_notifications` löscht täglich um 05:35 UTC gelesene Benachrichtigungen 90 Tage nach `read_at` und ungelesene 180 Tage nach `created_at`. Eine Löschung darf keine Erinnerung verlieren, wiederholen oder wieder öffnen. Deshalb bleiben:
+**Aufbewahrung (#3426, NFR-011 R-48).** `retention.purge_notifications` löscht täglich um 05:35 UTC gelesene Benachrichtigungen 90 Tage nach `read_at` und ungelesene 180 Tage nach `created_at`. Eine Löschung darf keine Erinnerung verlieren, wiederholen oder wieder öffnen. Deshalb bleiben (Betreiberentscheidung 2026-12-30), auch wenn die Person den Mandanten verlassen hat:
 
 - die Erinnerungszeile einer Pflanze (`care.<Art>:<Pflanze>`), solange die Pflanze nicht entfernt ist: Die nächste Fälligkeit verwendet sie wieder und findet nur über sie die Empfängerin oder den Empfänger;
 - die Zeilen einer Aufgabe (`task.due:<Aufgabe>`, `task.assigned:<Aufgabe>`), solange die Aufgabe nicht abgeschlossen, übersprungen oder fehlgeschlagen ist: Die nächste Änderung legte sie sonst ungelesen neu an.

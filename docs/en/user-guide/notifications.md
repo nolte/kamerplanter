@@ -71,8 +71,10 @@ Kamerplanter tidies the center every night: read notifications disappear 90 days
 
 Two exceptions make sure no reminder is lost:
 
-- The care reminder of a plant stays until you remove the plant. Kamerplanter reuses it for the next date, even if that is a year away.
+- The care reminder of a plant stays until you remove the plant. Kamerplanter reuses it for the next date, even after a long watering pause in winter.
 - The notification of an open task stays until the task is completed or skipped.
+
+Both remain stored even if you leave the garden. If you delete your account, they are deleted.
 
 ---
 
