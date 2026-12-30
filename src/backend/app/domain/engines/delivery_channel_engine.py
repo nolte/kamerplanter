@@ -104,6 +104,20 @@ class DeliveryChannelValidator:
                         )
                     issues.append(issue)
 
+            # Maximum dose of the product. Top dress is dosed in grams, its ml/L value carries no meaning.
+            if channel.application_method != ApplicationMethod.TOP_DRESS:
+                for dosage in channel.fertilizer_dosages:
+                    fert = fertilizers.get(dosage.fertilizer_key)
+                    if (
+                        fert is not None
+                        and fert.max_dose_ml_per_liter is not None
+                        and dosage.ml_per_liter > fert.max_dose_ml_per_liter
+                    ):
+                        issues.append(
+                            f"{fert.product_name}: {dosage.ml_per_liter} ml/L is above the product's maximum "
+                            f"of {fert.max_dose_ml_per_liter} ml/L"
+                        )
+
             # Tank-safe check for fertigation channels
             if channel.application_method == ApplicationMethod.FERTIGATION:
                 for dosage in channel.fertilizer_dosages:

@@ -422,3 +422,44 @@ class TestEqualShareFallback:
         doses = {d["key"]: d["ml_per_liter"] for d in result.dosage_table}
         # A has 2x EC/ml → needs half the dose for same EC share
         assert doses["a"] == pytest.approx(doses["b"] / 2, abs=0.1)
+
+
+class TestAdditivesNeverFillTheBudget:
+    """An additive carries a dose, not nutrients to scale (REQ-004-A 5.2, #3450)."""
+
+    BASE = _fert("terra", "Terra Grow", 0.24, max_dose_ml_per_liter=5.0)
+    ZYM = _fert("zym", "Pure Zym", 0.01, fertilizer_type=FertilizerType.BIOLOGICAL)
+
+    def _calculate(self, **kw):
+        return EcBudgetCalculator().calculate(
+            _input(substrate=SubstrateType.SOIL, base_water_ec=0.4, target_ec=1.8, alkalinity_ppm=0, **kw)
+        )
+
+    def test_without_a_recipe_the_base_takes_the_whole_budget(self):
+        result = self._calculate(fertilizers=[self.BASE, self.ZYM], recipe_ml_per_liter={})
+
+        # (1.8 - 0.4 - 0.02) / 0.24 is above the maximum of 5 ml/L; Pure Zym used to come out at 20 ml/L.
+        assert {d["key"]: d["ml_per_liter"] for d in result.dosage_table} == {"terra": 5.0}
+        assert any("Pure Zym" in w and "no recipe dose" in w for w in result.warnings)
+
+    @pytest.mark.parametrize("kind", [t for t in FertilizerType if t is not FertilizerType.BASE])
+    def test_no_other_type_is_a_base(self, kind):
+        additive = _fert("x", "X", 0.4, fertilizer_type=kind)
+
+        result = self._calculate(fertilizers=[additive], recipe_ml_per_liter={})
+
+        assert result.dosage_table == []
+        assert result.valid is False
+
+    def test_a_recipe_scales_the_base_but_not_the_additive(self):
+        result = self._calculate(fertilizers=[self.BASE, self.ZYM], recipe_ml_per_liter={"terra": 2.0, "zym": 1.0})
+
+        doses = {d["key"]: d["ml_per_liter"] for d in result.dosage_table}
+        assert doses["terra"] > 2.0
+        assert doses["zym"] == 1.0
+        assert any("Pure Zym" in w and "kept at the recipe dose" in w for w in result.warnings)
+
+    def test_a_tight_budget_lowers_both(self):
+        result = self._calculate(fertilizers=[self.BASE, self.ZYM], recipe_ml_per_liter={"terra": 5.0, "zym": 100.0})
+
+        assert all(d["ml_per_liter"] < {"terra": 5.0, "zym": 100.0}[d["key"]] for d in result.dosage_table)

@@ -247,6 +247,22 @@ class TestDeliveryChannelValidator:
         assert result["channel_results"][0]["issues"] == []
         assert len(result["channel_results"][1]["issues"]) > 0
 
+    def test_a_dose_above_the_products_maximum_is_reported(self):
+        fert = _make_fert(key="f1", name="Terra Bloom", ec=0.24).model_copy(update={"max_dose_ml_per_liter": 5.0})
+
+        def issues(dose: float, method: ApplicationMethod = ApplicationMethod.DRENCH) -> list[str]:
+            channel = DeliveryChannel(
+                channel_id="ch1",
+                application_method=method,
+                fertilizer_dosages=[FertilizerDosage(fertilizer_key="f1", ml_per_liter=dose)],
+            )
+            return self.validator.validate_channels([channel], {"f1": fert})["channel_results"][0]["issues"]
+
+        assert issues(7.0) == ["Terra Bloom: 7.0 ml/L is above the product's maximum of 5.0 ml/L"]
+        assert issues(5.0) == []
+        # Top dress is dosed in grams; its ml/L value means nothing.
+        assert issues(7.0, ApplicationMethod.TOP_DRESS) == []
+
 
 class TestMixingSafetyValidatorChannel:
     def test_validate_channel_tank_safe(self):

@@ -71,6 +71,16 @@ def ph_reserve_for_alkalinity(alkalinity_ppm: float) -> float:
     return PH_RESERVE["hard"]
 
 
+def scaling_factor_for(fertilizer_type: FertilizerType, factor: float) -> float:
+    """The factor a product's recipe dose is scaled by (REQ-004-A §5.2).
+
+    Only the base fertilizer follows the EC budget upwards. Every other type (additive, booster, CalMag, ...) has a
+    dose of its own: it is lowered with the rest but never raised above the recipe. The base does not make up for it,
+    so the solution then ends below the target - too little is the safer side.
+    """
+    return factor if fertilizer_type == FertilizerType.BASE else min(factor, 1.0)
+
+
 # ── Input / output models ────────────────────────────────────────────
 
 
@@ -342,89 +352,67 @@ class EcBudgetCalculator:
             recipe = inp.recipe_ml_per_liter
             ec_recipe = sum(recipe.get(f.key, 0.0) * f.ec_contribution_per_ml for f in ferts)
 
-            use_recipe_scaling = ec_recipe > 0
-
-            if use_recipe_scaling:
+            computed: list[tuple[EcBudgetFertilizerInput, float]] = []
+            if ec_recipe > 0:
                 k = remaining / ec_recipe
                 for f in ferts:
                     recipe_dose = recipe.get(f.key, 0.0)
-                    ml_per_liter = k * recipe_dose
-
-                    # Cap at max dose
-                    max_dose = f.max_dose_ml_per_liter or SYSTEM_MAX_ML_PER_LITER
-                    if ml_per_liter > max_dose:
+                    factor = scaling_factor_for(f.fertilizer_type, k)
+                    if factor < k and recipe_dose > 0:
                         warnings.append(
-                            f"{f.product_name}: dose capped at {max_dose} ml/L (calculated {ml_per_liter:.2f} ml/L)"
+                            f"{f.product_name}: kept at the recipe dose of {recipe_dose:.2f} ml/L; "
+                            f"only the base fertilizer is raised to reach the target EC."
                         )
-                        ml_per_liter = max_dose
-
-                    ec_contrib = ml_per_liter * f.ec_contribution_per_ml
-                    ec_fertilizers += ec_contrib
-                    total_ml = ml_per_liter * inp.volume_liters
-
-                    segments.append(
-                        EcSegment(
-                            label=f.product_name,
-                            ec_contribution=round(ec_contrib, 3),
-                            color_hint="green",
-                            ml_per_liter=round(ml_per_liter, 2),
-                            total_ml=round(total_ml, 1),
-                        )
-                    )
-                    dosage_table.append(
-                        {
-                            "key": f.key,
-                            "product_name": f.product_name,
-                            "ml_per_liter": round(ml_per_liter, 2),
-                            "total_ml": round(total_ml, 1),
-                            "ec_contribution": round(ec_contrib, 3),
-                        }
-                    )
-                    instructions.append(
-                        f"{step}. Add {f.product_name}: "
-                        f"{round(total_ml, 1)}ml ({round(ml_per_liter, 2)} ml/L) — mix thoroughly"
-                    )
-                    step += 1
+                    computed.append((f, factor * recipe_dose))
             else:
-                # Equal share fallback
-                equal_share = remaining / len(ferts)
+                # Equal share fallback. An additive with a small EC would swallow its share by the decilitre
+                # (Pure Zym: 20 ml/L instead of 1), so only the base fertilizers share the budget.
+                bases = [f for f in ferts if f.fertilizer_type == FertilizerType.BASE]
                 for f in ferts:
-                    ml_per_liter = equal_share / f.ec_contribution_per_ml
-
-                    max_dose = f.max_dose_ml_per_liter or SYSTEM_MAX_ML_PER_LITER
-                    if ml_per_liter > max_dose:
+                    if f.fertilizer_type == FertilizerType.BASE:
+                        computed.append((f, remaining / len(bases) / f.ec_contribution_per_ml))
+                    else:
                         warnings.append(
-                            f"{f.product_name}: dose capped at {max_dose} ml/L (calculated {ml_per_liter:.2f} ml/L)"
+                            f"{f.product_name}: no recipe dose given, so it is not dosed. "
+                            f"Enter the manufacturer's dose for it."
                         )
-                        ml_per_liter = max_dose
 
-                    ec_contrib = ml_per_liter * f.ec_contribution_per_ml
-                    ec_fertilizers += ec_contrib
-                    total_ml = ml_per_liter * inp.volume_liters
+            for f, ml_per_liter in computed:
+                # Cap at max dose
+                max_dose = f.max_dose_ml_per_liter or SYSTEM_MAX_ML_PER_LITER
+                if ml_per_liter > max_dose:
+                    warnings.append(
+                        f"{f.product_name}: dose capped at {max_dose} ml/L (calculated {ml_per_liter:.2f} ml/L)"
+                    )
+                    ml_per_liter = max_dose
 
-                    segments.append(
-                        EcSegment(
-                            label=f.product_name,
-                            ec_contribution=round(ec_contrib, 3),
-                            color_hint="green",
-                            ml_per_liter=round(ml_per_liter, 2),
-                            total_ml=round(total_ml, 1),
-                        )
+                ec_contrib = ml_per_liter * f.ec_contribution_per_ml
+                ec_fertilizers += ec_contrib
+                total_ml = ml_per_liter * inp.volume_liters
+
+                segments.append(
+                    EcSegment(
+                        label=f.product_name,
+                        ec_contribution=round(ec_contrib, 3),
+                        color_hint="green",
+                        ml_per_liter=round(ml_per_liter, 2),
+                        total_ml=round(total_ml, 1),
                     )
-                    dosage_table.append(
-                        {
-                            "key": f.key,
-                            "product_name": f.product_name,
-                            "ml_per_liter": round(ml_per_liter, 2),
-                            "total_ml": round(total_ml, 1),
-                            "ec_contribution": round(ec_contrib, 3),
-                        }
-                    )
-                    instructions.append(
-                        f"{step}. Add {f.product_name}: "
-                        f"{round(total_ml, 1)}ml ({round(ml_per_liter, 2)} ml/L) — mix thoroughly"
-                    )
-                    step += 1
+                )
+                dosage_table.append(
+                    {
+                        "key": f.key,
+                        "product_name": f.product_name,
+                        "ml_per_liter": round(ml_per_liter, 2),
+                        "total_ml": round(total_ml, 1),
+                        "ec_contribution": round(ec_contrib, 3),
+                    }
+                )
+                instructions.append(
+                    f"{step}. Add {f.product_name}: "
+                    f"{round(total_ml, 1)}ml ({round(ml_per_liter, 2)} ml/L) — mix thoroughly"
+                )
+                step += 1
 
         # ── pH reserve segment ────────────────────────────────────
         segments.append(
