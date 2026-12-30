@@ -33,7 +33,7 @@ from app.common.dependencies import (
     get_plant_instance_service,
     get_planting_run_service,
 )
-from app.common.openapi_responses import NOT_FOUND_RESPONSE
+from app.common.openapi_responses import CONFLICT_RESPONSE, NOT_FOUND_RESPONSE
 from app.common.pagination import CursorPaginationParams, get_cursor_pagination
 from app.core.permissions import Action, ResourceType
 from app.domain.models.failure_cause import TerminationOptions
@@ -283,7 +283,7 @@ def patch_plant(
     return _to_response(updated, service, ctx.tenant_key)
 
 
-@router.post("/{key}/remove", response_model=RemovePlantResponse)
+@router.post("/{key}/remove", response_model=RemovePlantResponse, responses=CONFLICT_RESPONSE)
 def remove_plant(
     key: Annotated[str, Path(description="Document key of the plant instance.")],
     body: RemovePlantRequest | None = None,

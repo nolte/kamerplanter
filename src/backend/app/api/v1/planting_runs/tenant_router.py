@@ -310,7 +310,9 @@ def delete_entry(
     service.delete_entry(key, entry_key, tenant_key=ctx.tenant_key)
 
 
-@router.post("/{key}/create-plants", response_model=BatchCreatePlantsResponse, status_code=201)
+@router.post(
+    "/{key}/create-plants", response_model=BatchCreatePlantsResponse, status_code=201, responses=CONFLICT_RESPONSE
+)
 def batch_create_plants(
     key: Annotated[str, Path(description="Document key of the planting run.")],
     body: BatchCreatePlantsRequest | None = None,
@@ -374,7 +376,7 @@ def release_plan_slot(
     service.release_slot(key, slot_key, tenant_key=ctx.tenant_key, role=ctx.role)
 
 
-@router.post("/{key}/adopt-plants", response_model=AdoptPlantsResponse)
+@router.post("/{key}/adopt-plants", response_model=AdoptPlantsResponse, responses=CONFLICT_RESPONSE)
 def adopt_plants(
     key: Annotated[str, Path(description="Document key of the planting run.")],
     body: AdoptPlantsRequest,
@@ -403,7 +405,7 @@ def get_phase_timeline(
     return timelines
 
 
-@router.post("/{key}/transition", response_model=RunTransitionResponse)
+@router.post("/{key}/transition", response_model=RunTransitionResponse, responses=CONFLICT_RESPONSE)
 def transition_run(
     key: Annotated[str, Path(description="Document key of the planting run.")],
     body: RunTransitionRequest,
@@ -433,7 +435,9 @@ def undo_run_transition(
     return to_response(service.undo(key, tenant_key=ctx.tenant_key, user_key=ctx.user_key), RunPhaseUndoResponse)
 
 
-@router.patch("/{key}/batch-update-phase-dates", response_model=BatchUpdatePhaseDatesResponse)
+@router.patch(
+    "/{key}/batch-update-phase-dates", response_model=BatchUpdatePhaseDatesResponse, responses=CONFLICT_RESPONSE
+)
 def batch_update_phase_dates(
     key: Annotated[str, Path(description="Document key of the planting run.")],
     body: BatchUpdatePhaseDatesRequest,
@@ -452,7 +456,7 @@ def batch_update_phase_dates(
     return BatchUpdatePhaseDatesResponse(**result)
 
 
-@router.post("/{key}/batch-remove", response_model=BatchRemoveResponse)
+@router.post("/{key}/batch-remove", response_model=BatchRemoveResponse, responses=CONFLICT_RESPONSE)
 def batch_remove(
     key: Annotated[str, Path(description="Document key of the planting run.")],
     body: BatchRemoveRequest,
@@ -505,7 +509,7 @@ def list_plants(
     ]
 
 
-@router.post("/{key}/plants/{plant_key}/detach", response_model=DetachPlantResponse)
+@router.post("/{key}/plants/{plant_key}/detach", response_model=DetachPlantResponse, responses=CONFLICT_RESPONSE)
 def detach_plant(
     key: Annotated[str, Path(description="Document key of the planting run.")],
     plant_key: Annotated[str, Path(description="Document key of the plant instance to detach.")],

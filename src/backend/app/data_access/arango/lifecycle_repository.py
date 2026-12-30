@@ -1,12 +1,17 @@
 from collections.abc import Collection
-from typing import ClassVar, cast
+from typing import Any, ClassVar, cast
 
+from arango.aql import AQL
 from arango.cursor import Cursor
 from arango.database import StandardDatabase
+from arango.exceptions import AQLQueryExecuteError
 
+from app.common.exceptions import WriteConflictError
 from app.common.types import PhaseKey, PlantID, ProfileKey
 from app.data_access.arango import collections as col
 from app.data_access.arango.base_repository import BaseArangoRepository
+from app.data_access.arango.conflicts import conflict_error_for
+from app.data_access.arango.transactions import TransactionAql, stream_transaction
 from app.domain.interfaces.phase_repository import IPhaseRepository
 from app.domain.models.lifecycle import GrowthPhase, LifecycleConfig
 from app.domain.models.phase import (
@@ -38,6 +43,9 @@ class _PhaseHistoryRepository(BaseArangoRepository[PhaseHistory]):
       ``actual_duration_days`` when the exit date is removed — the duration
       computed from the deleted exit date stayed.
 
+    **Since #3440 an update goes through** :meth:`write_changes`, which writes only what the caller changed, a cleared
+    field as an explicit ``null``. The flag still holds for the inherited :meth:`update`.
+
     **Every writer starts from the stored entry**, so none can lose a field it
     never mentioned (measured 2026-09-18 over all five ``update_phase_history``
     call sites): the three above load through ``get_phase_history`` and mutate
@@ -59,6 +67,59 @@ class _PhaseHistoryRepository(BaseArangoRepository[PhaseHistory]):
 
     def __init__(self, db: StandardDatabase) -> None:
         super().__init__(db, col.PHASE_HISTORIES)
+
+    def write_changes(
+        self, key: str, history: PhaseHistory, *, before: PhaseHistory, aql: AQL | TransactionAql | None = None
+    ) -> PhaseHistory:
+        """Write the fields that differ from ``before``, if the entry is still open or closed as it was read (#3440).
+
+        One statement decides and writes, so a run transition undone in between is seen or conflicts. ``aql`` runs it
+        inside the transaction of the caller. A cleared field is removed, as the full write of the repository does.
+        """
+        read = before.model_dump(by_alias=True, mode="json")
+        changed = {
+            name: value for name, value in self._to_doc(history, exclude_none=False).items() if value != read[name]
+        }
+        query = """
+        FOR entry IN @@histories
+          FILTER entry._key == @key AND entry.undone_at == null AND (entry.exited_at == null) == @was_open
+          UPDATE entry WITH @changed IN @@histories OPTIONS {keepNull: false}
+          RETURN NEW
+        """
+        changes = {**changed, "updated_at": self._now()}
+        return PhaseHistory(**self._from_doc(self._unchanged_row(aql, query, key, before, changed=changes)))
+
+    def delete_unchanged(self, key: str, *, before: PhaseHistory, aql: AQL | TransactionAql) -> None:
+        """Remove the entry under the condition of :meth:`write_changes`."""
+        query = """
+        FOR entry IN @@histories
+          FILTER entry._key == @key AND entry.undone_at == null AND (entry.exited_at == null) == @was_open
+          REMOVE entry IN @@histories
+          RETURN OLD
+        """
+        self._unchanged_row(aql, query, key, before)
+
+    def _unchanged_row(
+        self, aql: AQL | TransactionAql | None, query: str, key: str, before: PhaseHistory, **values: Any
+    ) -> dict[str, Any]:
+        """Run a statement that writes the entry only as it was read; the row it answers, else 409 or 404."""
+        bind_vars: dict[str, Any] = {
+            "@histories": col.PHASE_HISTORIES,
+            "key": key,
+            "was_open": before.exited_at is None,
+            **values,
+        }
+        try:
+            stored = next(cast(Cursor, (aql or self._db.aql).execute(query, bind_vars=bind_vars)), None)
+        except AQLQueryExecuteError as error:
+            conflict = conflict_error_for(error, entity=col.PHASE_HISTORIES)
+            if conflict is None:
+                raise
+            raise conflict from error
+        if stored is None:
+            self.get_or_raise(key)
+            raise WriteConflictError(col.PHASE_HISTORIES, "the entry was closed, reopened or undone concurrently")
+        return cast(dict[str, Any], stored)
 
 
 class _RequirementProfileRepository(BaseArangoRepository[RequirementProfile]):
@@ -380,17 +441,22 @@ class ArangoLifecycleRepository(BaseArangoRepository[LifecycleConfig], IPhaseRep
             self.create_edge(col.PHASE_HISTORY_EDGE, plant_id, history_id)
         return created
 
-    def update_phase_history(self, key: str, history: PhaseHistory) -> PhaseHistory:
-        return self._phase_histories.update(key, history)
+    def update_phase_history(self, key: str, history: PhaseHistory, *, before: PhaseHistory) -> PhaseHistory:
+        return self._phase_histories.write_changes(key, history, before=before)
 
-    def delete_phase_history(self, key: str) -> bool:
+    def delete_phase_history(
+        self, key: str, *, before: PhaseHistory, reopened: tuple[PhaseHistory, PhaseHistory] | None = None
+    ) -> None:
         history_id = f"{col.PHASE_HISTORIES}/{key}"
         # The edge points *at* the history entry (plant → history), so the vertex to
-        # detach is the inbound end. Spelled `to_id=` alone since #346, which is the
-        # one combination `delete_edges` rejects outright ("requires from_id or
-        # vertex_id") — so this method raised `ValueError` before it ever deleted
-        # anything, and with it every `DELETE .../phase-history/{key}`. Measured
-        # 2026-09-18 against a real ArangoDB: it is the write path #1516's
-        # `phase_service.delete_phase_history` entry names, and it could not run.
-        self.delete_edges(col.PHASE_HISTORY_EDGE, vertex_id=history_id, direction="inbound")
-        return self._phase_histories.delete(key)
+        # detach is the inbound end. The entry itself goes first: refused, nothing else is written (#3440).
+        written = [col.PHASE_HISTORIES, col.PHASE_HISTORY_EDGE]
+        with stream_transaction(self._db, write=written, entity=col.PHASE_HISTORIES) as txn:
+            self._phase_histories.delete_unchanged(key, before=before, aql=txn.aql)
+            if reopened is not None:
+                read, history = reopened
+                self._phase_histories.write_changes(read.key or "", history, before=read, aql=txn.aql)
+            txn.aql.execute(
+                "FOR edge IN @@edge FILTER edge._to == @history REMOVE edge IN @@edge",
+                bind_vars={"@edge": col.PHASE_HISTORY_EDGE, "history": history_id},
+            )

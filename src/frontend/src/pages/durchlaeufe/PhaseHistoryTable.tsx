@@ -12,7 +12,7 @@ import CloseIcon from '@mui/icons-material/Close';
 import DeleteIcon from '@mui/icons-material/Delete';
 import EmptyState from '@/components/common/EmptyState';
 import ErrorDisplay from '@/components/common/ErrorDisplay';
-import { errorKey } from '@/api/errors';
+import { errorKey, isApiError } from '@/api/errors';
 import { captureHandledError } from '@/observability/errorTracking';
 import MobileCard from '@/components/common/MobileCard';
 import DataTable, { type Column } from '@/components/common/DataTable';
@@ -80,6 +80,15 @@ export default function PhaseHistoryTable({ plantKey, onChanged }: Props) {
     setEditExitedAt('');
   };
 
+  /** A 409 means somebody else changed the entry: show the state the user has to decide on now (#3440). */
+  const reloadAfterConflict = (err: unknown) => {
+    if (!isApiError(err) || err.statusCode !== 409) return;
+    cancelEdit();
+    setDeleteKey(null);
+    loadHistory();
+    onChanged?.();
+  };
+
   const saveEdit = async () => {
     if (!editingKey) return;
     try {
@@ -94,6 +103,7 @@ export default function PhaseHistoryTable({ plantKey, onChanged }: Props) {
       onChanged?.();
     } catch (err) {
       handleError(err);
+      reloadAfterConflict(err);
     } finally {
       setSaving(false);
     }
@@ -110,6 +120,7 @@ export default function PhaseHistoryTable({ plantKey, onChanged }: Props) {
       onChanged?.();
     } catch (err) {
       handleError(err);
+      reloadAfterConflict(err);
     } finally {
       setDeleting(false);
     }

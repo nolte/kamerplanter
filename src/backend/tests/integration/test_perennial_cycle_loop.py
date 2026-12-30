@@ -144,7 +144,7 @@ class _FakePhaseRepo:
         self._histories.append(history)
         return history
 
-    def update_phase_history(self, key: str, history: PhaseHistory) -> PhaseHistory:
+    def update_phase_history(self, key: str, history: PhaseHistory, *, before: PhaseHistory) -> PhaseHistory:
         for i, h in enumerate(self._histories):
             if h.key == key:
                 history.key = key
