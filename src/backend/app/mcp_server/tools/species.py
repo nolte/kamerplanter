@@ -114,7 +114,7 @@ class ListSpecies(ToolBase):
 
 @mcp_tool(name="get_species_info", permission=McpPermission.READ)
 class GetSpeciesInfo(ToolBase):
-    """Full stammdaten for one species: timing, hardiness, toxicity, companions, cultivars."""
+    """Full stammdaten for one species: timing, hardiness, toxicity (null = unknown), companions, cultivars."""
 
     class Input(CatalogueToolInput):
         species_key: str
@@ -182,8 +182,10 @@ class GetSpeciesInfo(ToolBase):
                 # These three and ``allows_harvest`` below are the
                 # SAFETY_CRITICAL_FIELDS carve-out: they stay in the payload as
                 # explicit nulls when unpopulated, so "we have no toxicity data"
-                # cannot be mistaken for "this species is not toxic" (#1005).
-                "toxicity": get("toxicity"),
+                # cannot be mistaken for "this species is not toxic" (#1005). Inside
+                # ``toxicity`` each group follows the same rule: null = unknown (#3456).
+                # Dumped here: the payload drops the null fields of a nested model.
+                "toxicity": toxicity.model_dump(mode="json") if (toxicity := get("toxicity")) is not None else None,
                 "toxicity_severity": get("toxicity_severity"),
                 "allergen_info": get("allergen_info"),
                 # ── Cultivation ("allows_harvest" is safety-critical, see above)

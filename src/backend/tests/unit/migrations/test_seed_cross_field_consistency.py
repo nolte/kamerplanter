@@ -370,8 +370,8 @@ def _has_explicit_toxicity(fields: dict[str, Any]) -> bool:
       claim, not a placeholder) and mark it. Rejecting it here would fail the first
       author who follows that instruction.
 
-    An absent block, a non-dict, or ``toxicity: {}`` do not count: they say nothing,
-    and the domain then reads the ``Toxicity`` model defaults — all ``False``.
+    An absent block, a non-dict, or ``toxicity: {}`` do not count: they say nothing.
+    Since #3456 the domain reads that as unknown, no longer as "not toxic".
 
     **Named limitation.** The normative unknown-form pairs ``severity: null`` with a
     ``# TOXICITY-UNKNOWN:`` comment carrying the reason, and ``yaml.safe_load`` drops

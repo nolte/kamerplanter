@@ -337,12 +337,13 @@ $defs:
 
   # Canonical toxicity object (REQ-001). Do not confuse with the flat
   # `toxicity_severity` passthrough on species, which uses a different scale.
+  # Per group: true = toxic, false = not toxic (a sourced claim), null or absent = unknown (#3456).
   toxicity:
     type: object
     properties:
-      is_toxic_cats: { type: boolean }
-      is_toxic_dogs: { type: boolean }
-      is_toxic_children: { type: boolean }
+      is_toxic_cats: { type: [boolean, "null"] }
+      is_toxic_dogs: { type: [boolean, "null"] }
+      is_toxic_children: { type: [boolean, "null"] }
       toxic_parts:
         type: array
         items: { type: string }
@@ -350,7 +351,9 @@ $defs:
         type: array
         items: { type: string }
       severity:
-        $ref: "#/$defs/toxicity_severity"
+        anyOf:
+          - $ref: "#/$defs/toxicity_severity"
+          - type: "null"
     additionalProperties: false
 
   allergen_info:

@@ -311,6 +311,21 @@ async def test_an_unresearched_toxicity_is_reported_as_null_rather_than_omitted(
 
 
 @pytest.mark.asyncio
+async def test_an_unknown_toxicity_group_is_reported_as_null_beside_a_known_one():
+    class _PartlyResearched(_UnresearchedSpeciesService):
+        def get_species(self, key, *, tenant_key=None):
+            return Species(_key="1", scientific_name="Aloe vera", genus="Aloe", toxicity=Toxicity(is_toxic_cats=True))
+
+    resp = await GetSpeciesInfo().run(_ctx(species_service=_PartlyResearched()), GetSpeciesInfo.Input(species_key="1"))
+
+    # ``to_payload`` is what the client gets, and it drops the empty fields of a nested model.
+    toxicity = resp.to_payload()["data"]["toxicity"]
+    assert toxicity["is_toxic_cats"] is True
+    assert "is_toxic_dogs" in toxicity and toxicity["is_toxic_dogs"] is None
+    assert "is_toxic_children" in toxicity and toxicity["is_toxic_children"] is None
+
+
+@pytest.mark.asyncio
 async def test_the_safety_carve_out_leaves_the_rest_of_the_record_sparse():
     # The #949 property: a sparse record reads as sparse, and that is itself the
     # answer to "is this record complete?". Turning every field into an explicit

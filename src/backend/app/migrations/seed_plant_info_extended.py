@@ -280,19 +280,23 @@ def _flat_toxicity_to_model(source: dict[str, Any]) -> Toxicity:
     """Fold the flat toxicity convention of one enrichment entry into a ``Toxicity``.
 
     ``is_toxic: false`` (no ``toxic_to``) becomes a verified-non-toxic profile with
-    all booleans False and empty lists. ``toxicity_severity`` is deliberately NOT
+    all booleans False and empty lists. ``toxic_to`` names the groups known to be
+    affected; a group it leaves out is unknown, not cleared (#3456). ``toxicity_severity`` is deliberately NOT
     mapped onto ``Toxicity.severity`` — the two use different scales (see
     ``Species.toxicity_severity`` / ``ToxicitySeverity``), so ``severity`` stays None.
     """
-    if not source.get("is_toxic"):
+    is_toxic = source.get("is_toxic")
+    if is_toxic is False:
+        return Toxicity(is_toxic_cats=False, is_toxic_dogs=False, is_toxic_children=False)
+    if is_toxic is None:
         return Toxicity()
 
     toxic_to = source.get("toxic_to") or []
     toxin = source.get("toxin")
     return Toxicity(
-        is_toxic_cats="cats" in toxic_to,
-        is_toxic_dogs="dogs" in toxic_to,
-        is_toxic_children=("humans" in toxic_to) or ("children" in toxic_to),
+        is_toxic_cats="cats" in toxic_to or None,
+        is_toxic_dogs="dogs" in toxic_to or None,
+        is_toxic_children="humans" in toxic_to or "children" in toxic_to or None,
         toxic_parts=source.get("toxic_parts") or [],
         toxic_compounds=[toxin] if toxin else [],
         severity=None,
