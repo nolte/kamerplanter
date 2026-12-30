@@ -7,13 +7,14 @@ Kategorie: Automatisierung
 Fokus: Beides
 Technologie: Python, FastAPI, ArangoDB, Celery, Home Assistant, MQTT
 Status: Entwurf
-Version: 1.4 (#2112 / MT-015: Single-Household-Instanz, Aktor-Entitäten nur mit Freigabe); 1.3 (Rechte-Tabelle auf REQ-049 §3.3/§3.4 umgestellt)
+Version: 1.5 (#3463: Erfolg nur bei Übergabe an das Gerätesystem, MQTT noch nicht verfügbar, Notabschaltung nennt nicht erreichte Geräte); 1.4 (#2112 / MT-015: Single-Household-Instanz, Aktor-Entitäten nur mit Freigabe); 1.3 (Rechte-Tabelle auf REQ-049 §3.3/§3.4 umgestellt)
 ```
 
 ### Changelog
 
 | Version | Datum | Änderungen |
 |---------|-------|-----------|
+| 1.5 | 2026-12-30 | **#3463: Ein Befehl gilt nur als erfolgreich, wenn er an das System des Geräts übergeben wurde.** §1 „Wahrheit der Rückmeldung“ neu; Notabschaltung führt jedes nicht erreichte Gerät in `failed` und jedes davon mit angelegter Aufgabe zusätzlich in `task_created` (Szenario 11). Es gibt noch keinen MQTT-Broker-Client: MQTT-Befehle schlagen fehl, der Zustand bleibt, es entsteht eine manuelle Aufgabe (Szenario 12); die automatische Regelschleife wiederholt denselben Befehl höchstens einmal in 24 Stunden. DoD-Punkt „MQTT-Steuerung“ bleibt offen. |
 | 1.4 | 2026-10-05 | **#2112 / MT-015 umgesetzt (Betreiberentscheidung Modell A, 2026-10-04).** §4: Kamerplanter steuert über **eine** Home-Assistant-Instanz (die des Betreibers) für alle Mandanten — Single-Household-Instanz, Einzelheiten REQ-005 §4c. Ein Aktor darf nur eine Entität binden, die der Plattform-Admin dem Mandanten freigegeben hat (`tenant_ha_entity_grants`): Anlegen und Ändern von `ha_entity_id` sonst `422 HA_ENTITY_NOT_GRANTED`. Ein Aktor ohne Freigabe (zurückgezogen oder vor dem Upgrade ohne Seed) wird nicht geschaltet — Befehl, Regel, Zeitplan und Not-Aus fallen auf die manuelle Aufgabe zurück wie bei einem HA-Ausfall —, der Status-Sync fragt ihn nicht ab, und der Regelkreis liest nur freigegebene Sensoren der Location. Die Entity-Liste `GET …/actuators/integrations/home-assistant/entities` bleibt `technical` und liefert jetzt nur die dem Mandanten freigegebenen Entitäten. Bestehende Aktoren gibt Migration v0084 frei. |
 
 ## 1. Business Case
@@ -33,7 +34,7 @@ Das System schließt den Regelkreis zwischen Sensorik (REQ-005, Input) und Aktor
 Ein Aktor (Actuator) ist ein steuerbares Gerät — Lampe, Lüfter, Heizung, Befeuchter, CO₂-Doser, Bewässerungsventil, Abluftventilator. Jeder Aktor wird einer Location zugeordnet und kann über verschiedene Protokolle angesprochen werden:
 
 - **Home Assistant (primär):** Service-Calls über REST API (z.B. `light.turn_on`, `switch.turn_off`, `climate.set_temperature`)
-- **MQTT (direkt):** Publish-Commands an MQTT-Topics für IoT-Geräte ohne HA-Integration
+- **MQTT (direkt):** Publish-Commands an MQTT-Topics für IoT-Geräte ohne HA-Integration. **Noch nicht verfügbar:** Es gibt keinen Broker-Client, siehe „Wahrheit der Rückmeldung“
 - **Manuell (Fallback):** Aktor existiert im System, wird aber physisch von Hand gesteuert — System erzeugt Tasks (REQ-006) statt direkte Befehle
 
 **Steuerungsebenen:**
@@ -125,6 +126,23 @@ Für jeden Aktor muss ein physischer Fail-Safe-Zustand definiert sein, der bei K
 - **CO₂-Leck:** CO₂-Doser OFF, Abluft 100%
 - **Brand-Alarm:** Alle Stromverbraucher OFF
 
+Die Antwort trennt, was geschaltet wurde, von dem, was der Nutzer von Hand schalten muss:
+
+| Feld | Bedeutung |
+|------|-----------|
+| `stopped` / `forced_on` | Der Befehl wurde an das System des Geräts übergeben |
+| `failed` | Das Gerät wurde **nicht** erreicht: HA nicht erreichbar, MQTT, manueller Aktor, abgelehnter Wert oder interner Fehler |
+| `task_created` | Teilmenge von `failed`: Für dieses Gerät liegt eine manuelle Aufgabe vor. Für die übrigen in `failed` ist nichts geschehen |
+
+Die Oberfläche nennt jedes Gerät aus `failed` namentlich in einer Meldung, die stehen bleibt, bis der Nutzer sie schließt.
+
+**Wahrheit der Rückmeldung:**
+- Ein Befehl ist nur dann erfolgreich (`success=true`, neuer Zustand, `is_online=true`), wenn er an das System des Geräts übergeben wurde. Sonst bleibt der bisherige Zustand bestehen.
+- **MQTT:** Bis ein Broker-Client existiert, schlägt jeder MQTT-Befehl fehl (`success=false`) und erzeugt eine manuelle Aufgabe wie bei einem HA-Ausfall. Bestehende MQTT-Aktoren bleiben erhalten und änderbar; Formular und Aktor-Karte sagen, dass die MQTT-Steuerung noch nicht verfügbar ist.
+- **Keine Wiederholung im 30-Sekunden-Takt:** Weil der Zustand eines MQTT-Aktors gleich bleibt, würde die Regelschleife denselben Befehl bei jedem Lauf senden. Sie wiederholt denselben Befehl (Kommando und Wert) für einen MQTT-Aktor frühestens 24 Stunden nach dem letzten Fehlschlag.
+- **Manuelle Aktoren** führen außerhalb der Notabschaltung den Soll-Zustand weiter: Mit der Aufgabe gilt der Befehl als erteilt. In einer Notabschaltung gilt das nicht — der bisherige Zustand bleibt, das Gerät steht in `failed`.
+- Gesperrte und geschlossene Mandanten (REQ-056 SEC-003) bekommen auch für MQTT-Aktoren keine Aufgabe, nur das fehlgeschlagene Ereignis.
+
 ## 2. ArangoDB-Modellierung
 
 ### Document-Collections:
@@ -187,7 +205,7 @@ Für jeden Aktor muss ein physischer Fail-Safe-Zustand definiert sein, der bei K
     - `value: Optional[float]` (z.B. 75.0 für Dimmer)
     - `previous_state: Optional[str]` (Zustand vorher)
     - `new_state: str` (Zustand nachher)
-    - `success: bool` (HA-Bestätigung oder MQTT-ACK)
+    - `success: bool` (Befehl an das System des Geräts übergeben; MQTT bis zum Broker-Client immer `false`)
     - `error_message: Optional[str]` (bei Fehler)
     - `triggered_by_rule_key: Optional[str]` (Referenz auf ControlRule)
     - `triggered_by_schedule_key: Optional[str]` (Referenz auf ControlSchedule)
@@ -1526,7 +1544,7 @@ adressierten Mandanten, sofern nicht anders angegeben.
 - [ ] **Home Assistant Integration:** Service-Calls (turn_on, turn_off, set_value) über REST API
 - [ ] **HA Entity-Mapping:** Kamerplanter-Aktoren auf HA-Entities gemappt
 - [ ] **HA Graceful Degradation:** Bei HA-Ausfall → Fallback-Task (REQ-006) statt Steuerungsbefehl
-- [ ] **MQTT-Steuerung:** Publish an command_topic, State von state_topic
+- [ ] **MQTT-Steuerung:** Publish an command_topic, State von state_topic (**nicht umgesetzt**; bis dahin schlägt der Befehl fehl und erzeugt eine Aufgabe)
 - [ ] **Manuelle Aktoren:** System erzeugt Tasks statt Befehle
 - [ ] **Phasen-Profile:** PhaseControlProfile mit Zielwerten pro Phase
 - [ ] **Phasen-Trigger:** Automatische Profil-Anwendung bei Phasenwechsel (REQ-003)
@@ -1542,6 +1560,7 @@ adressierten Mandanten, sofern nicht anders angegeben.
 - [ ] **Konfliktgruppen:** CO₂/Abluft-Koordination, Heizung/Kühlung-Exklusion
 - [ ] **Fail-Safe-States:** Default-Zustand pro Aktor bei Kommunikationsverlust
 - [ ] **Notabschaltung:** Emergency-Stop-Endpoint mit Szenarien
+- [ ] **Notabschaltung ehrlich:** Nicht erreichte Geräte (HA-Ausfall, MQTT, manuell, abgelehnter Wert) stehen in `failed`, nie in `stopped`/`forced_on`; die Oberfläche nennt sie namentlich
 - [ ] **Photoperiod-Schutz:** Dunkelphase bei Kurztagspflanzen nicht durch Licht-Aktoren unterbrechen
 - [ ] **Lichtspektrum-Steuerung:** Mehrkanallampen-Kanalsteuerung bei spectrum_control-Capability
 
@@ -1691,6 +1710,27 @@ THEN:
                 current_sensor_value: 16.5, threshold: 18,
                 note: "Temperatur 16.5°C < 18°C → Heizung würde eingeschaltet" }
   - KEIN Service-Call, KEIN ControlEvent, KEIN State-Update
+```
+
+**Szenario 11: Notabschaltung erreicht nicht alle Geräte**
+```
+GIVEN: Pumpe A (home_assistant, HA nicht erreichbar), Pumpe B (mqtt),
+       Pumpe C (manual), alle Zustand "on"
+WHEN: POST /emergency-stop { "scenario": "water_leak" }
+THEN:
+  - stopped = [], failed = [A, B, C], task_created = [A, B, C]
+  - Zustand aller drei bleibt "on", je ein ControlEvent mit success=false
+  - Die Oberfläche nennt alle drei Geräte und fordert zum Schalten von Hand auf
+```
+
+**Szenario 12: MQTT-Befehl ohne Broker-Client**
+```
+GIVEN: Licht mit protocol="mqtt", Zustand "off", Zeitplan 06:00–22:00
+WHEN: Die Regelschleife läuft um 06:00 und danach alle 30 Sekunden
+THEN:
+  - Genau ein ControlEvent (success=false) und eine Aufgabe um 06:00
+  - Zustand bleibt "off", is_online=false
+  - Am nächsten Tag um 06:00 wieder ein Ereignis und eine Aufgabe
 ```
 
 ---

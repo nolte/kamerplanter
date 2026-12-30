@@ -1942,7 +1942,7 @@ REQ-018 schliesst den Regelkreis zwischen Sensorik (REQ-005, Input) und Aktorik 
 - Nutzer ist eingeloggt
 
 **Testschritte**:
-1. Nutzer navigiert zur Umgebungssteuerungs-Einstiegsseite (`/environment-control`)
+1. Nutzer navigiert zur Umgebungssteuerungs-Einstiegsseite (`/umgebungssteuerung`)
 
 **Erwartete Ergebnisse**:
 - Die Seite laedt ohne Fehler
