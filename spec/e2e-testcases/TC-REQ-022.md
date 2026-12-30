@@ -885,9 +885,9 @@ prominenten Ein-Tap-Bestaetigen-Button und einen dezenten Snooze-Link.
 
 ---
 
-### TC-022-032: Dashboard zeigt keine Duenge-Erinnerung in Dormanz-Phase
+### TC-022-032: Dashboard zeigt in der Dormanz-Phase nur Kontroll-Erinnerungen
 
-**Requirement**: REQ-022 § 1 — Dünge-Guard, DORMANCY_PHASES
+**Requirement**: REQ-022 § 3 — Ruhephasen (dormancy)
 **Priority**: Critical
 **Category**: Zustandswechsel
 **Vorbedingungen**:
@@ -901,7 +901,7 @@ prominenten Ein-Tap-Bestaetigen-Button und einen dezenten Snooze-Link.
 
 **Erwartete Ergebnisse**:
 - Keine Duenge-Erinnerung fuer Pflanze A erscheint (Dormanz-Phase blockiert)
-- Falls Gieß-Erinnerungen faellig sind, erscheinen diese weiterhin
+- Auch keine Gieß- und keine Umtopf-Erinnerung erscheint (dormancy laesst nur Kontrollen zu)
 - Die Schädlingskontroll-Erinnerung erscheint weiterhin (nicht durch Dormanz unterdrueckt)
 
 **Nachbedingungen**:
@@ -911,14 +911,15 @@ prominenten Ein-Tap-Bestaetigen-Button und einen dezenten Snooze-Link.
 
 ---
 
-### TC-022-033: Dashboard unterdrueckt Duenge-Erinnerung in acclimatization-Phase
+### TC-022-033: Dashboard zeigt Duenge-Erinnerung in acclimatization-Phase
 
-**Requirement**: REQ-022 § 1 — Dünge-Guard, DORMANCY_PHASES (acclimatization)
+**Requirement**: REQ-022 § 3 — Ruhephasen (acclimatization)
 **Priority**: High
 **Category**: Zustandswechsel
 **Vorbedingungen**:
 - Aktueller Monat ist Mai (innerhalb Aktivmonate)
 - Pflanze A wurde gerade gekauft und befindet sich in der Phase "acclimatization"
+- Pflanze A hat einen Naehrstoffplan
 - Das Duenge-Intervall ist rechnerisch abgelaufen
 
 **Testschritte**:
@@ -926,7 +927,7 @@ prominenten Ein-Tap-Bestaetigen-Button und einen dezenten Snooze-Link.
 2. Nutzer sucht nach einer Duenge-Erinnerung fuer Pflanze A
 
 **Erwartete Ergebnisse**:
-- Keine Duenge-Erinnerung fuer Pflanze A erscheint (acclimatization ist eine DORMANCY_PHASE)
+- Eine Duenge-Erinnerung fuer Pflanze A erscheint (acclimatization schaltet nichts stumm)
 - Eine Gieß-Erinnerung kann erscheinen, aber mit laengerem Intervall (×1.3 Faktor — naechster Testfall)
 
 **Nachbedingungen**:
@@ -938,7 +939,7 @@ prominenten Ein-Tap-Bestaetigen-Button und einen dezenten Snooze-Link.
 
 ### TC-022-034: Dashboard unterdrueckt Duenge-Erinnerung in repotting_recovery-Phase
 
-**Requirement**: REQ-022 § 1 — Dünge-Guard, DORMANCY_PHASES (repotting_recovery)
+**Requirement**: REQ-022 § 3 — Ruhephasen (repotting_recovery)
 **Priority**: High
 **Category**: Zustandswechsel
 **Vorbedingungen**:
