@@ -46,6 +46,12 @@ The **EC budget** is the difference between the EC target for the current phase 
 - Tap water EC: 0.4 mS/cm
 - EC budget for nutrients: 1.4 mS/cm
 
+The EC target is the value your meter should show in the finished solution. Your water is already part of it.
+
+Some manufacturers publish no EC, Gardol and Advanced Nutrients among them. The plans that come with Kamerplanter for these fertilizers therefore have no EC target. The dosage calculator then gives you exactly the dose of the plan and says so. It cannot adapt that dose to your water: if yours is harder than the water named in the plan's description, use less.
+
+Only the base fertilizer is scaled up. Additives such as enzymes, root stimulators or PK boosters are never given above the dose of the plan. If a fertilizer has a maximum dose, it always applies, for CalMag and silicon and in your own plans too: the calculator cuts the dose to it and warns, and the plan check reports every higher dose.
+
 !!! tip "RO water has virtually no base EC"
     With pure reverse osmosis water (EC ≈ 0) the entire EC budget is available for nutrients. This gives more control but also more responsibility — especially regarding calcium and magnesium.
 
@@ -229,6 +235,11 @@ From the **Intermediate** experience level upward, you can define multiple **del
 ### Channel validation
 
 Kamerplanter checks the channels against the phase's EC budget and shows on the **Validation** tab whether all channels are valid or whether there are issues (including the tolerance range).
+
+The check counts the water the plan is written for and all fertilizers of the channel. Which water that is stands in the phase entry under **EC of the water planned for**: 0.4 mS/cm for tap water, 0 for RO water. Your own water plays no part here; the dosage calculator works with it.
+
+!!! tip "Your own plans with tap water"
+    In your own plans the value is 0 until you enter it. The check then counts no water and may report an EC that is too low. If your target is meant for tap water, enter its EC in the phase entry.
 
 ### Logging a watering from a channel
 

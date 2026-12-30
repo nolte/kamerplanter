@@ -331,6 +331,9 @@ class CalculateDosagesRequest(BaseModel):
 class DosageEntryResponse(BaseModel):
     product_name: str
     fertilizer_key: str | None = None
+    plan_ml_per_liter: float | None = Field(
+        default=None, description="Dose the plan names; null for automatic CalMag and area dosing."
+    )
     ml_per_liter: float
     total_ml: float
     ec_contribution: float

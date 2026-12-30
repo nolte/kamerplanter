@@ -10,7 +10,7 @@
 
 Pure Zym ist ein Bodenverbesserer auf Basis natuerlicher Enzyme. Das Produkt beschleunigt den Abbau von abgestorbenem Pflanzenmaterial (Wurzelreste, Zellulose) im Substrat und setzt dabei zusaetzliche Naehrstoffe frei, die das Bodenleben stimulieren. Die enthaltenen Enzyme -- primaer Cellulase und Pectinase -- sind keine Naehrstoffe im eigentlichen Sinne, sondern Biokatalysatoren, die organische Substanz in pflanzenverfuegbare Naehrstoffe umwandeln.
 
-Pure Zym wird waehrend des gesamten Lebenszyklus bei jeder Bewaesserung eingesetzt. Es hat keinen messbaren EC-Beitrag und beeinflusst die Naehrloesung nicht. Das Produkt ist organisch zertifizierbar und enthaelt keine Hormone, Gentechnik oder tierische Bestandteile.
+Pure Zym wird waehrend des gesamten Lebenszyklus bei jeder Bewaesserung eingesetzt. Sein EC-Beitrag ist mit 0,01 mS/cm pro ml/L vernachlaessigbar. Das Produkt ist organisch zertifizierbar und enthaelt keine Hormone, Gentechnik oder tierische Bestandteile.
 
 ## 2. Zusammensetzung & Naehrstoffanalyse
 
@@ -49,7 +49,7 @@ Pure Zym ist kein Duengemittel und liefert keine Makro- oder Mikronaehrstoffe di
 | pH (Konzentrat) | <!-- DATEN FEHLEN --> |
 | pH (Wirkbereich) | breiter pH-Bereich (5,0--7,0) |
 | Dichte | <!-- DATEN FEHLEN --> |
-| EC-Beitrag | 0,0 mS/cm (kein messbarer Beitrag) |
+| EC-Beitrag | 0,01 mS/cm je ml/L |
 | Grundstoffe | Wasser, Sorbitol, Zucker, Cellulase, Pectinase |
 
 ## 3. Anwendung
@@ -58,10 +58,12 @@ Pure Zym ist kein Duengemittel und liefert keine Makro- oder Mikronaehrstoffe di
 
 | Phase | ml/L | EC-Beitrag (mS/cm) | Frequenz | Hinweise |
 |---|---|---|---|---|
-| Saemling / Steckling | 1,0 | 0,0 | jede Bewaesserung | Ab Beginn |
-| Wachstum Woche 1--4 | 1,0 | 0,0 | jede Bewaesserung | Durchgaengig |
-| Bluete Woche 1--8+ | 1,0 | 0,0 | jede Bewaesserung | Durchgaengig |
-| Spuelphase | 1,0 | 0,0 | jede Bewaesserung | Kann auch in der Spuelphase verwendet werden |
+| Saemling / Steckling | 1,0 | ~0,01 | jede Bewaesserung | Ab Beginn |
+| Wachstum Woche 1--4 | 1,0 | ~0,01 | jede Bewaesserung | Durchgaengig |
+| Bluete Woche 1--8+ | 1,0 | ~0,01 | jede Bewaesserung | Durchgaengig |
+| Spuelphase | 1,0 | ~0,01 | jede Bewaesserung | Kann auch in der Spuelphase verwendet werden |
+
+EC-Beitrag ohne Ausgangswasser: 0,01 mS/cm je ml/L. Quelle: Rechner des Herstellers (https://plagron.com/grow-schedule/, Datenstand 2026-09-14, abgerufen 2026-12-30).
 
 **Standarddosierung:** 1 ml pro Liter Wasser (1:1000)
 
@@ -197,7 +199,7 @@ Pure Zym:                    |================================= ANWENDUNG ======
 
 **Vorteile Pure Zym:**
 - Niedrigste Dosierung (1 ml/L) = sehr ergiebig
-- Kein EC-Beitrag
+- Kaum EC-Beitrag (0,01 mS/cm pro ml/L)
 - Einfache, unkomplizierte Anwendung (jede Bewaesserung, gleiche Dosis)
 - Preiswert im Vergleich zur Konkurrenz
 
@@ -217,14 +219,15 @@ Pure Zym:                    |================================= ANWENDUNG ======
 | `tank_safe` | `true` |
 | `recommended_application` | `ApplicationMethod.FERTIGATION` |
 | `npk_ratio` | `(0.0, 0.0, 0.0)` |
-| `ec_contribution_per_ml` | `0.0` |
+| `ec_contribution_per_ml` | `0.01` |
+| `max_dose_ml_per_liter` | `1.0` (Dosis der Duengetabelle des Herstellers; ein Maximum veroeffentlicht er nicht) |
 | `mixing_priority` | `70` |
 | `ph_effect` | `PhEffect.NEUTRAL` |
 | `bioavailability` | `Bioavailability.MICROBIAL_DEPENDENT` |
 | `shelf_life_days` | `null` |
 | `storage_temp_min` | `0.0` |
 | `storage_temp_max` | `30.0` |
-| `notes` | `"Enzympräparat (Cellulase 25 BPU, Pectinase 2 FBG, Beta-Glucanase). 1ml/L bei jeder Bewässerung, gesamter Lebenszyklus inkl. Spülphase. Kein EC-Beitrag, keine Nährstoffe."` |
+| `notes` | `"Enzympräparat (Cellulase 25 BPU, Pectinase 2 FBG, Beta-Glucanase). 1ml/L bei jeder Bewässerung, gesamter Lebenszyklus inkl. Spülphase. EC-Beitrag vernachlässigbar, keine Nährstoffe."` |
 
 ## Quellenverzeichnis
 
@@ -238,5 +241,5 @@ Pure Zym:                    |================================= ANWENDUNG ======
 
 ---
 
-**Dokumentversion:** 1.0
+**Dokumentversion:** 1.1 (2026-12-30: EC-Beitrag nach Herstellerrechner, #3450)
 **Erstellt:** 2026-03-01

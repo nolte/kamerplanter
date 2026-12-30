@@ -138,7 +138,13 @@ class NutrientPlanPhaseEntry(BaseModel):
     )
     target_calcium_ppm: float | None = Field(default=None, ge=0)
     target_magnesium_ppm: float | None = Field(default=None, ge=0)
-    reference_base_ec: float = Field(default=0.0, ge=0, le=5)
+    reference_base_ec: float = Field(
+        default=0.0,
+        ge=0,
+        le=5,
+        description="EC (mS/cm) of the water this phase is written for; the EC target includes it. 0.0 = RO water or "
+        "not stated. Used by the plan check; the dosage calculator takes the water of the site (REQ-004-A 5.6).",
+    )
     notes: str | None = None
     delivery_channels: list[DeliveryChannel] = Field(default_factory=list)
     watering_schedule_override: WateringSchedule | None = None

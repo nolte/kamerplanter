@@ -188,7 +188,22 @@ $defs:
         type: number
         minimum: 0
         maximum: 10
-        description: "EC target in context of plan's reference_substrate_type"
+        description: >-
+          EC target in context of plan's reference_substrate_type, including the water in reference_base_ec.
+          Absent when the manufacturer publishes no EC: the plan's dose then applies unscaled (#3450).
+      reference_base_ec:
+        type: number
+        minimum: 0
+        maximum: 5
+        description: >-
+          EC (mS/cm) of the water this phase is written for: 0.4 = tap water as Plagron assumes it, 0.0 = RO water
+          (REQ-004-A 5.6).
+      calcium_ppm:
+        type: number
+        minimum: 0
+      magnesium_ppm:
+        type: number
+        minimum: 0
       notes:
         type: string
       watering_schedule_override:
@@ -214,8 +229,11 @@ $defs:
         type: string
         enum: [fertigation, drench, foliar, top_dress, any]
       target_ec_ms:
-        type: number
+        type: [number, "null"]
         minimum: 0
+        description: >-
+          Includes the water in the phase's reference_base_ec. 0.0 = water only; absent = no published EC, the dose
+          applies unscaled (#3450).
       target_ph:
         type: number
         minimum: 0
@@ -232,8 +250,7 @@ $defs:
         type: array
         items:
           $ref: "#/$defs/fertilizer_dosage"
-    required: [channel_id, label, application_method, target_ec_ms, target_ph,
-               fertilizer_dosages]
+    required: [channel_id, label, application_method, target_ph, fertilizer_dosages]
     additionalProperties: false
 
   drench_params:
@@ -259,12 +276,15 @@ $defs:
   fertilizer_dosage:
     type: object
     properties:
-      fertilizer_product_name:
+      product_name:
         type: string
+        description: "The product the loader resolves to a fertilizer key"
       ml_per_liter:
         type: number
         minimum: 0
+      optional:
+        type: boolean
       notes:
         type: string
-    required: [fertilizer_product_name, ml_per_liter]
+    required: [product_name, ml_per_liter]
     additionalProperties: false

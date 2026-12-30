@@ -345,6 +345,9 @@ fertilizers:
 
 # ── Nutrient Plans ────────────────────────────────────────────────────────────
 
+# Advanced Nutrients veröffentlicht keinen EC, weder als Ziel noch je ml/L (geprüft 2026-12-30, #3450). Diese Pläne tragen deshalb
+# keinen Ziel-EC: Die Dosis des Plans gilt unverändert (REQ-004-A 5.6).
+# Der Basisdünger steht nie höher, als der Dosierungsrechner vor #3450 beim Wasser des Plans (reference_base_ec) ergab.
 nutrient_plans:
   # ── Advanced Nutrients pH Perfect Sensi — Cannabis ──────────────────────────
   # Based on: https://www.advancednutrients.com/feeding/
@@ -354,12 +357,12 @@ nutrient_plans:
     # exactly one Cannabis species (species.yaml: "Cannabis sativa").
     species_names: ["Cannabis sativa"]
     description: >-
-      Vollständiges Düngeprogramm für Cannabis mit der pH Perfect Sensi-Serie
-      von Advanced Nutrients. Enthält Basis A+B, Booster (Big Bud, Overdrive),
-      Supplements (B-52, Bud Candy, Nirvana, Rhino Skin), Biologicals
-      (Voodoo Juice, Piranha, Tarantula, Sensizym) und Flush (Flawless Finish).
-      Ergänzt durch H&G Drip Clean (Systemreiniger) und Bio Nova Free Flow.
-      Für Coco/Hydro optimiert.
+      Vollständiges Düngeprogramm für Cannabis mit der pH Perfect Sensi-Serie von Advanced Nutrients. Enthält
+      Basis A+B, Booster (Big Bud, Overdrive), Supplements (B-52, Bud Candy, Nirvana, Rhino Skin), Biologicals
+      (Voodoo Juice, Piranha, Tarantula, Sensizym) und Flush (Flawless Finish). Ergänzt durch H&G Drip Clean
+      (Systemreiniger) und Bio Nova Free Flow. Für Coco/Hydro optimiert. Die Dosis gilt für Leitungswasser mit
+      etwa 0.4 mS/cm. Bei härterem Wasser weniger geben; der Hersteller nennt keinen Ziel-EC, der
+      Dosierungsrechner kann sie deshalb nicht anpassen.
     recommended_substrate_type: coco
     author: "Advanced Nutrients"
     is_template: true
@@ -384,9 +387,8 @@ nutrient_plans:
         sequence_order: 2
         week_start: 2
         week_end: 3
+        reference_base_ec: 0.4
         npk_ratio: [2.0, 1.0, 3.0]
-        target_ec_ms: 0.6
-        reference_base_ec: 0.0
         target_calcium_ppm: 80.0
         target_magnesium_ppm: 30.0
         target_ph: 5.9
@@ -423,27 +425,26 @@ nutrient_plans:
         sequence_order: 3
         week_start: 4
         week_end: 7
+        reference_base_ec: 0.4
         npk_ratio: [4.0, 2.0, 6.0]
-        target_ec_ms: 1.4
-        reference_base_ec: 0.0
         target_calcium_ppm: 150.0
         target_magnesium_ppm: 50.0
         target_ph: 5.9
         feeding_frequency_per_week: 3
         volume_per_feeding_liters: 0.5
         notes: >-
-          Volle Dosis Sensi Grow A+B. Rhino Skin für starke Stängel.
-          B-52 durchgehend. Sensizym für Wurzelzonen-Hygiene.
-          Voodoo Juice in Woche 3-4.
+          Sensi Grow A+B. Rhino Skin für starke Stängel. B-52 durchgehend. Sensizym für Wurzelzonen-Hygiene.
+          Voodoo Juice in Woche 3-4. Dosis gesenkt (ml/L): Sensi Grow A 1.5 statt 4, Sensi Grow B 1.5 statt 4.
+          Mehr hat der Dosierungsrechner bei Leitungswasser schon bisher nicht empfohlen.
         dosages:
           - product_name: "Rhino Skin"
             ml_per_liter: 2.0
           - product_name: "Drip Clean"
             ml_per_liter: 0.1
           - product_name: "pH Perfect Sensi Grow A"
-            ml_per_liter: 4.0
+            ml_per_liter: 1.5
           - product_name: "pH Perfect Sensi Grow B"
-            ml_per_liter: 4.0
+            ml_per_liter: 1.5
           - product_name: "B-52"
             ml_per_liter: 2.0
           - product_name: "Voodoo Juice"
@@ -459,9 +460,8 @@ nutrient_plans:
         sequence_order: 4
         week_start: 8
         week_end: 10
+        reference_base_ec: 0.4
         npk_ratio: [5.0, 4.0, 8.0]
-        target_ec_ms: 1.6
-        reference_base_ec: 0.0
         target_calcium_ppm: 200.0
         target_magnesium_ppm: 60.0
         target_ph: 5.9
@@ -470,19 +470,20 @@ nutrient_plans:
         feeding_frequency_per_week: 3
         volume_per_feeding_liters: 0.8
         notes: >-
-          Umstellung auf Sensi Bloom A+B. Big Bud für Blütenbildung.
-          Bud Candy + Nirvana für Aroma. Voodoo Juice in Woche 7-8.
+          Umstellung auf Sensi Bloom A+B. Big Bud für Blütenbildung. Bud Candy + Nirvana für Aroma. Voodoo
+          Juice in Woche 7-8. Dosis gesenkt (ml/L): Sensi Bloom A 1.3 statt 4, Sensi Bloom B 1.3 statt 4, Big
+          Bud 0.6 statt 2. Mehr hat der Dosierungsrechner bei Leitungswasser schon bisher nicht empfohlen.
         dosages:
           - product_name: "Rhino Skin"
             ml_per_liter: 2.0
           - product_name: "Drip Clean"
             ml_per_liter: 0.1
           - product_name: "pH Perfect Sensi Bloom A"
-            ml_per_liter: 4.0
+            ml_per_liter: 1.3
           - product_name: "pH Perfect Sensi Bloom B"
-            ml_per_liter: 4.0
+            ml_per_liter: 1.3
           - product_name: "Big Bud"
-            ml_per_liter: 2.0
+            ml_per_liter: 0.6
           - product_name: "B-52"
             ml_per_liter: 2.0
           - product_name: "Bud Candy"
@@ -502,9 +503,8 @@ nutrient_plans:
         sequence_order: 5
         week_start: 11
         week_end: 14
+        reference_base_ec: 0.4
         npk_ratio: [6.0, 9.0, 12.0]
-        target_ec_ms: 1.8
-        reference_base_ec: 0.0
         target_calcium_ppm: 200.0
         target_magnesium_ppm: 60.0
         target_ph: 5.9
@@ -513,20 +513,21 @@ nutrient_plans:
         feeding_frequency_per_week: 3
         volume_per_feeding_liters: 1.0
         notes: >-
-          Overdrive ersetzt Big Bud für maximale Blütendichte.
-          Sensi Bloom A+B volle Dosis. Bud Candy + Nirvana weiter.
-          Sensizym durchgehend für Wurzelzonen-Hygiene.
+          Overdrive ersetzt Big Bud für maximale Blütendichte. Sensi Bloom A+B weiter. Bud Candy + Nirvana
+          weiter. Sensizym durchgehend für Wurzelzonen-Hygiene. Dosis gesenkt (ml/L): Sensi Bloom A 1.7 statt
+          4, Sensi Bloom B 1.7 statt 4, Overdrive 0.8 statt 2. Mehr hat der Dosierungsrechner bei
+          Leitungswasser schon bisher nicht empfohlen.
         dosages:
           - product_name: "Rhino Skin"
             ml_per_liter: 2.0
           - product_name: "Drip Clean"
             ml_per_liter: 0.1
           - product_name: "pH Perfect Sensi Bloom A"
-            ml_per_liter: 4.0
+            ml_per_liter: 1.7
           - product_name: "pH Perfect Sensi Bloom B"
-            ml_per_liter: 4.0
+            ml_per_liter: 1.7
           - product_name: "Overdrive"
-            ml_per_liter: 2.0
+            ml_per_liter: 0.8
           - product_name: "B-52"
             ml_per_liter: 2.0
           - product_name: "Bud Candy"
@@ -544,8 +545,6 @@ nutrient_plans:
         week_start: 15
         week_end: 16
         npk_ratio: [0.0, 0.0, 0.0]
-        target_ec_ms: 0.0
-        reference_base_ec: 0.0
         target_ph: 6.0
         feeding_frequency_per_week: 7
         volume_per_feeding_liters: 1.0
@@ -573,14 +572,12 @@ nutrient_plans:
     # exactly one Cannabis species (species.yaml: "Cannabis sativa").
     species_names: ["Cannabis sativa"]
     description: >-
-      Vollständiges Düngeprogramm für Cannabis mit der pH Perfect
-      Grow-Micro-Bloom 3-Part-Serie von Advanced Nutrients.
-      Enthält Basis Micro+Grow+Bloom, Booster (Big Bud, Overdrive),
-      Supplements (B-52, Bud Candy, Nirvana, Rhino Skin), Biologicals
-      (Voodoo Juice, Piranha, Tarantula, Sensizym) und Flush
-      (Flawless Finish). Ergänzt durch H&G Drip Clean
-      (Systemreiniger) und Bio Nova Free Flow (Enzympräparat).
-      Für Coco/Hydro optimiert.
+      Vollständiges Düngeprogramm für Cannabis mit der pH Perfect Grow-Micro-Bloom 3-Part-Serie von Advanced
+      Nutrients. Enthält Basis Micro+Grow+Bloom, Booster (Big Bud, Overdrive), Supplements (B-52, Bud Candy,
+      Nirvana, Rhino Skin), Biologicals (Voodoo Juice, Piranha, Tarantula, Sensizym) und Flush (Flawless
+      Finish). Ergänzt durch H&G Drip Clean (Systemreiniger) und Bio Nova Free Flow (Enzympräparat). Für
+      Coco/Hydro optimiert. Die Dosis gilt für Leitungswasser mit etwa 0.4 mS/cm. Bei härterem Wasser weniger
+      geben; der Hersteller nennt keinen Ziel-EC, der Dosierungsrechner kann sie deshalb nicht anpassen.
     recommended_substrate_type: coco
     author: "Advanced Nutrients"
     is_template: true
@@ -605,9 +602,8 @@ nutrient_plans:
         sequence_order: 2
         week_start: 2
         week_end: 3
+        reference_base_ec: 0.4
         npk_ratio: [1.3, 1.0, 2.7]
-        target_ec_ms: 0.6
-        reference_base_ec: 0.0
         target_calcium_ppm: 80.0
         target_magnesium_ppm: 30.0
         target_ph: 5.9
@@ -647,29 +643,29 @@ nutrient_plans:
         sequence_order: 3
         week_start: 4
         week_end: 7
+        reference_base_ec: 0.4
         npk_ratio: [4.0, 3.0, 8.0]
-        target_ec_ms: 1.4
-        reference_base_ec: 0.0
         target_calcium_ppm: 150.0
         target_magnesium_ppm: 50.0
         target_ph: 5.9
         feeding_frequency_per_week: 3
         volume_per_feeding_liters: 0.5
         notes: >-
-          Volle Dosis GMB (je 4 ml/L). Micro -> Grow -> Bloom.
-          Rhino Skin für starke Stängel. B-52 durchgehend.
-          Sensizym für Wurzelzonen-Hygiene.
+          GMB, alle drei Teile gleich dosiert. Micro -> Grow -> Bloom. Rhino Skin für starke Stängel. B-52
+          durchgehend. Sensizym für Wurzelzonen-Hygiene. Dosis gesenkt (ml/L): Micro 1.3 statt 4, Grow 1.3
+          statt 4, Bloom 1.3 statt 4. Mehr hat der Dosierungsrechner bei Leitungswasser schon bisher nicht
+          empfohlen.
         dosages:
           - product_name: "Rhino Skin"
             ml_per_liter: 2.0
           - product_name: "Drip Clean"
             ml_per_liter: 0.1
           - product_name: "pH Perfect Micro"
-            ml_per_liter: 4.0
+            ml_per_liter: 1.3
           - product_name: "pH Perfect Grow"
-            ml_per_liter: 4.0
+            ml_per_liter: 1.3
           - product_name: "pH Perfect Bloom"
-            ml_per_liter: 4.0
+            ml_per_liter: 1.3
           - product_name: "B-52"
             ml_per_liter: 2.0
           - product_name: "Voodoo Juice"
@@ -685,9 +681,8 @@ nutrient_plans:
         sequence_order: 4
         week_start: 8
         week_end: 10
+        reference_base_ec: 0.4
         npk_ratio: [4.0, 3.0, 8.0]
-        target_ec_ms: 1.6
-        reference_base_ec: 0.0
         target_calcium_ppm: 200.0
         target_magnesium_ppm: 60.0
         target_ph: 5.9
@@ -696,21 +691,22 @@ nutrient_plans:
         feeding_frequency_per_week: 3
         volume_per_feeding_liters: 0.8
         notes: >-
-          GMB volle Dosis (je 4 ml/L). Alle drei Teile gleich dosiert.
-          Big Bud für Blütenbildung. Bud Candy + Nirvana für Aroma.
+          GMB, alle drei Teile gleich dosiert. Big Bud für Blütenbildung. Bud Candy + Nirvana für Aroma. Dosis
+          gesenkt (ml/L): Micro 1.3 statt 4, Grow 1.3 statt 4, Bloom 1.3 statt 4, Big Bud 0.6 statt 2. Mehr
+          hat der Dosierungsrechner bei Leitungswasser schon bisher nicht empfohlen.
         dosages:
           - product_name: "Rhino Skin"
             ml_per_liter: 2.0
           - product_name: "Drip Clean"
             ml_per_liter: 0.1
           - product_name: "pH Perfect Micro"
-            ml_per_liter: 4.0
+            ml_per_liter: 1.3
           - product_name: "pH Perfect Grow"
-            ml_per_liter: 4.0
+            ml_per_liter: 1.3
           - product_name: "pH Perfect Bloom"
-            ml_per_liter: 4.0
+            ml_per_liter: 1.3
           - product_name: "Big Bud"
-            ml_per_liter: 2.0
+            ml_per_liter: 0.6
           - product_name: "B-52"
             ml_per_liter: 2.0
           - product_name: "Bud Candy"
@@ -730,9 +726,8 @@ nutrient_plans:
         sequence_order: 5
         week_start: 11
         week_end: 14
+        reference_base_ec: 0.4
         npk_ratio: [4.0, 3.0, 8.0]
-        target_ec_ms: 1.8
-        reference_base_ec: 0.0
         target_calcium_ppm: 200.0
         target_magnesium_ppm: 60.0
         target_ph: 5.9
@@ -741,22 +736,23 @@ nutrient_plans:
         feeding_frequency_per_week: 3
         volume_per_feeding_liters: 1.0
         notes: >-
-          Overdrive ersetzt Big Bud für maximale Blütendichte.
-          GMB volle Dosis (je 4 ml/L). Bud Candy + Nirvana weiter.
-          Sensizym durchgehend für Wurzelzonen-Hygiene.
+          Overdrive ersetzt Big Bud für maximale Blütendichte. GMB weiter. Bud Candy + Nirvana weiter.
+          Sensizym durchgehend für Wurzelzonen-Hygiene. Dosis gesenkt (ml/L): Micro 1.7 statt 4, Grow 1.7
+          statt 4, Bloom 1.7 statt 4, Overdrive 0.8 statt 2. Mehr hat der Dosierungsrechner bei Leitungswasser
+          schon bisher nicht empfohlen.
         dosages:
           - product_name: "Rhino Skin"
             ml_per_liter: 2.0
           - product_name: "Drip Clean"
             ml_per_liter: 0.1
           - product_name: "pH Perfect Micro"
-            ml_per_liter: 4.0
+            ml_per_liter: 1.7
           - product_name: "pH Perfect Grow"
-            ml_per_liter: 4.0
+            ml_per_liter: 1.7
           - product_name: "pH Perfect Bloom"
-            ml_per_liter: 4.0
+            ml_per_liter: 1.7
           - product_name: "Overdrive"
-            ml_per_liter: 2.0
+            ml_per_liter: 0.8
           - product_name: "B-52"
             ml_per_liter: 2.0
           - product_name: "Bud Candy"
@@ -774,8 +770,6 @@ nutrient_plans:
         week_start: 15
         week_end: 16
         npk_ratio: [0.0, 0.0, 0.0]
-        target_ec_ms: 0.0
-        reference_base_ec: 0.0
         target_ph: 6.0
         feeding_frequency_per_week: 7
         volume_per_feeding_liters: 1.0
@@ -806,21 +800,17 @@ nutrient_plans:
     # exactly one Cannabis species (species.yaml: "Cannabis sativa").
     species_names: ["Cannabis sativa"]
     description: >-
-      Drei-Kanal-Düngeprogramm für Cannabis mit pH Perfect GMB 3-Part als Basis,
-      erweitert um Ertragssteigerungs-Supplements.
-      Kanal 1 (Tank/Fertigation): mineralische Produkte —
-      H&G Drip Clean, Rhino Skin (Silikat), GMB Micro+Grow+Bloom,
-      B-52 (Vitamine), Overdrive (Spätblüte-Finisher),
-      PK 13-14 (PK-Booster Spätblüte).
-      Kanal 2 (Gießkanne A — Woche A): AN Sensizym (Enzympräparat) +
-      Wurzel-Trio (Voodoo Juice, Piranha, Tarantula) in Aufbauphasen.
-      Kanal 3 (Gießkanne B — Woche B): Bio Nova Free Flow (Enzympräparat) +
-      Nirvana (organischer Bloom-Supplement) + Bud Candy (Kohlenhydrate/Aroma)
-      ab Blüte. Bud Candy enthält Zucker/Melasse (organisch) und gehört
-      NICHT in den Tank (Biofilmgefahr).
-      Sensizym und Free Flow ABWECHSELND — nie gleichzeitig.
-      Biologicals/Organics NICHT in den Tank (Biofilmgefahr).
-      Für Erde mit Reservoir-System optimiert.
+      Drei-Kanal-Düngeprogramm für Cannabis mit pH Perfect GMB 3-Part als Basis, erweitert um
+      Ertragssteigerungs-Supplements. Kanal 1 (Tank/Fertigation): mineralische Produkte — H&G Drip Clean,
+      Rhino Skin (Silikat), GMB Micro+Grow+Bloom, B-52 (Vitamine), Overdrive (Spätblüte-Finisher), PK 13-14
+      (PK-Booster Spätblüte). Kanal 2 (Gießkanne A — Woche A): AN Sensizym (Enzympräparat) + Wurzel-Trio
+      (Voodoo Juice, Piranha, Tarantula) in Aufbauphasen. Kanal 3 (Gießkanne B — Woche B): Bio Nova Free Flow
+      (Enzympräparat) + Nirvana (organischer Bloom-Supplement) + Bud Candy (Kohlenhydrate/Aroma) ab Blüte. Bud
+      Candy enthält Zucker/Melasse (organisch) und gehört NICHT in den Tank (Biofilmgefahr). Sensizym und Free
+      Flow ABWECHSELND — nie gleichzeitig. Biologicals/Organics NICHT in den Tank (Biofilmgefahr). Für Erde
+      mit Reservoir-System optimiert. Die Dosis gilt für Leitungswasser mit etwa 0.4 mS/cm. Bei härterem
+      Wasser weniger geben; der Hersteller nennt keinen Ziel-EC, der Dosierungsrechner kann sie deshalb nicht
+      anpassen.
     recommended_substrate_type: soil
     author: "Kamerplanter Referenzdaten"
     is_template: true
@@ -868,9 +858,8 @@ nutrient_plans:
         sequence_order: 2
         week_start: 2
         week_end: 3
+        reference_base_ec: 0.4
         npk_ratio: [1.3, 1.0, 2.7]
-        target_ec_ms: 0.7
-        reference_base_ec: 0.0
         target_calcium_ppm: 80.0
         target_magnesium_ppm: 30.0
         notes: >-
@@ -884,7 +873,6 @@ nutrient_plans:
           - channel_id: tank-fertigation
             label: "Tank (mineralisch)"
             application_method: fertigation
-            target_ec_ms: 0.7
             target_ph: 6.3
             drench_params: null
             fertigation_params: {}
@@ -902,7 +890,6 @@ nutrient_plans:
           - channel_id: giesskanne-sensizym
             label: "Gießkanne A — Sensizym + Wurzel-Trio + B-52 (Woche A)"
             application_method: drench
-            target_ec_ms: 0.0
             target_ph: 6.3
             drench_params:
               volume_per_feeding_liters: 0.3
@@ -921,7 +908,6 @@ nutrient_plans:
           - channel_id: giesskanne-freeflow
             label: "Gießkanne B — Free Flow (Woche B)"
             application_method: drench
-            target_ec_ms: 0.0
             target_ph: 6.3
             drench_params:
               volume_per_feeding_liters: 0.3
@@ -935,23 +921,20 @@ nutrient_plans:
         sequence_order: 3
         week_start: 4
         week_end: 7
+        reference_base_ec: 0.4
         npk_ratio: [3.5, 2.6, 7.0]
-        target_ec_ms: 1.3
-        reference_base_ec: 0.0
         target_calcium_ppm: 130.0
         target_magnesium_ppm: 45.0
         notes: >-
-          Tank: Rhino Skin (2 ml/L) + GMB (je 3.5 ml/L) +
-          Drip Clean. Rhino Skin stärkt Stängel für schwere Blüten.
-          B-52 NICHT in den Tank (Huminsäure/Kelp = Biofilmgefahr).
-          Gießkanne A (Woche A): Sensizym + Wurzel-Trio (nur Woche 4-5,
-          danach nur noch Sensizym).
-          Gießkanne B (Woche B): Free Flow.
+          Tank: Rhino Skin (2 ml/L) + GMB + Drip Clean. Rhino Skin stärkt Stängel für schwere Blüten. B-52
+          NICHT in den Tank (Huminsäure/Kelp = Biofilmgefahr). Gießkanne A (Woche A): Sensizym + Wurzel-Trio
+          (nur Woche 4-5, danach nur noch Sensizym). Gießkanne B (Woche B): Free Flow. Dosis gesenkt (ml/L):
+          Micro 1.3 statt 3.5, Grow 1.3 statt 3.5, Bloom 1.3 statt 3.5. Mehr hat der Dosierungsrechner bei
+          Leitungswasser schon bisher nicht empfohlen.
         delivery_channels:
           - channel_id: tank-fertigation
             label: "Tank (mineralisch)"
             application_method: fertigation
-            target_ec_ms: 1.3
             target_ph: 6.3
             drench_params: null
             fertigation_params: {}
@@ -961,15 +944,14 @@ nutrient_plans:
               - product_name: "Drip Clean"
                 ml_per_liter: 0.1
               - product_name: "pH Perfect Micro"
-                ml_per_liter: 3.5
+                ml_per_liter: 1.3
               - product_name: "pH Perfect Grow"
-                ml_per_liter: 3.5
+                ml_per_liter: 1.3
               - product_name: "pH Perfect Bloom"
-                ml_per_liter: 3.5
+                ml_per_liter: 1.3
           - channel_id: giesskanne-sensizym
             label: "Gießkanne A — Sensizym + Wurzel-Trio + B-52 (Woche A)"
             application_method: drench
-            target_ec_ms: 0.0
             target_ph: 6.3
             drench_params:
               volume_per_feeding_liters: 0.5
@@ -991,7 +973,6 @@ nutrient_plans:
           - channel_id: giesskanne-freeflow
             label: "Gießkanne B — Free Flow (Woche B)"
             application_method: drench
-            target_ec_ms: 0.0
             target_ph: 6.3
             drench_params:
               volume_per_feeding_liters: 0.5
@@ -1005,25 +986,22 @@ nutrient_plans:
         sequence_order: 4
         week_start: 8
         week_end: 10
+        reference_base_ec: 0.4
         npk_ratio: [3.5, 2.6, 7.0]
-        target_ec_ms: 1.5
-        reference_base_ec: 0.0
         target_calcium_ppm: 180.0
         target_magnesium_ppm: 55.0
         calcium_ppm: 180.0
         magnesium_ppm: 55.0
         notes: >-
-          Tank: Rhino Skin (2 ml/L) + GMB (je 3.5 ml/L) +
-          Drip Clean. Kein PK-Booster —
-          GMB liefert ausreichend PK in dieser Phase.
-          Gießkanne A (Woche A): Sensizym (kein Wurzel-Trio mehr).
-          Gießkanne B (Woche B): Free Flow + Nirvana + Bud Candy
-          (organische Bloom-Supplements — Kohlenhydrate/Aroma).
+          Tank: Rhino Skin (2 ml/L) + GMB + Drip Clean. Kein PK-Booster — GMB liefert ausreichend PK in dieser
+          Phase. Gießkanne A (Woche A): Sensizym (kein Wurzel-Trio mehr). Gießkanne B (Woche B): Free Flow +
+          Nirvana + Bud Candy (organische Bloom-Supplements — Kohlenhydrate/Aroma). Dosis gesenkt (ml/L):
+          Micro 1.4 statt 3.5, Grow 1.4 statt 3.5, Bloom 1.4 statt 3.5. Mehr hat der Dosierungsrechner bei
+          Leitungswasser schon bisher nicht empfohlen.
         delivery_channels:
           - channel_id: tank-fertigation
             label: "Tank (mineralisch)"
             application_method: fertigation
-            target_ec_ms: 1.5
             target_ph: 6.3
             drench_params: null
             fertigation_params: {}
@@ -1033,15 +1011,14 @@ nutrient_plans:
               - product_name: "Drip Clean"
                 ml_per_liter: 0.1
               - product_name: "pH Perfect Micro"
-                ml_per_liter: 3.5
+                ml_per_liter: 1.4
               - product_name: "pH Perfect Grow"
-                ml_per_liter: 3.5
+                ml_per_liter: 1.4
               - product_name: "pH Perfect Bloom"
-                ml_per_liter: 3.5
+                ml_per_liter: 1.4
           - channel_id: giesskanne-sensizym
             label: "Gießkanne A — Sensizym + B-52 (Woche A)"
             application_method: drench
-            target_ec_ms: 0.0
             target_ph: 6.3
             drench_params:
               volume_per_feeding_liters: 0.8
@@ -1054,7 +1031,6 @@ nutrient_plans:
           - channel_id: giesskanne-freeflow
             label: "Gießkanne B — Free Flow + Bloom-Organics (Woche B)"
             application_method: drench
-            target_ec_ms: 0.0
             target_ph: 6.3
             drench_params:
               volume_per_feeding_liters: 0.8
@@ -1072,30 +1048,25 @@ nutrient_plans:
         sequence_order: 5
         week_start: 11
         week_end: 14
+        reference_base_ec: 0.4
         npk_ratio: [3.0, 14.0, 19.0]
-        target_ec_ms: 1.8
-        reference_base_ec: 0.0
         target_calcium_ppm: 180.0
         target_magnesium_ppm: 55.0
         calcium_ppm: 180.0
         magnesium_ppm: 55.0
         notes: >-
-          Tank: Rhino Skin + GMB mit reduziertem Grow
-          (Micro 3.0/Grow 2.0/Bloom 3.5 ml/L) +
-          PK 13-14 (0.5 ml/L, Woche 11-12) +
-          Overdrive (1.5 ml/L, Woche 13-14, Spätblüte-Finisher) +
-          Drip Clean. N-Reduktion in Spätblüte für besseren Geschmack
-          und Blütengewicht. pH-Korrektur ggf. manuell mit pH-Down
-          nachsteuern. PK 13-14 und Overdrive NICHT gleichzeitig —
-          PK 13-14 zuerst (Woche 11-12), dann Overdrive (Woche 13-14).
-          EC-Peak ~1.8 mS/cm.
-          Gießkanne A (Woche A): Sensizym.
-          Gießkanne B (Woche B): Free Flow + Nirvana.
+          Tank: Rhino Skin + GMB mit reduziertem Grow (Micro 1.9/Grow 1.3/Bloom 2.2 ml/L) + PK 13-14 (0.3
+          ml/L, Woche 11-12) + Overdrive (0.9 ml/L, Woche 13-14, Spätblüte-Finisher) + Drip Clean. N-Reduktion
+          in Spätblüte für besseren Geschmack und Blütengewicht. pH-Korrektur ggf. manuell mit pH-Down
+          nachsteuern. PK 13-14 und Overdrive NICHT gleichzeitig — PK 13-14 zuerst (Woche 11-12), dann
+          Overdrive (Woche 13-14). Gießkanne A (Woche A): Sensizym. Gießkanne B (Woche B): Free Flow +
+          Nirvana. Dosis gesenkt (ml/L): Micro 1.9 statt 3, Grow 1.3 statt 2, Bloom 2.2 statt 3.5, PK 13-14
+          0.3 statt 0.5, Overdrive 0.9 statt 1.5. Mehr hat der Dosierungsrechner bei Leitungswasser schon
+          bisher nicht empfohlen.
         delivery_channels:
           - channel_id: tank-fertigation
             label: "Tank (mineralisch + PK-Booster + Overdrive)"
             application_method: fertigation
-            target_ec_ms: 1.8
             target_ph: 6.2
             drench_params: null
             fertigation_params: {}
@@ -1105,20 +1076,19 @@ nutrient_plans:
               - product_name: "Drip Clean"
                 ml_per_liter: 0.1
               - product_name: "pH Perfect Micro"
-                ml_per_liter: 3.0
+                ml_per_liter: 1.9
               - product_name: "pH Perfect Grow"
-                ml_per_liter: 2.0
+                ml_per_liter: 1.3
               - product_name: "pH Perfect Bloom"
-                ml_per_liter: 3.5
+                ml_per_liter: 2.2
               - product_name: "PK 13-14"
-                ml_per_liter: 0.5
+                ml_per_liter: 0.3
               - product_name: "Overdrive"
-                ml_per_liter: 1.5
+                ml_per_liter: 0.9
                 optional: true
           - channel_id: giesskanne-sensizym
             label: "Gießkanne A — Sensizym + B-52 (Woche A)"
             application_method: drench
-            target_ec_ms: 0.0
             target_ph: 6.2
             drench_params:
               volume_per_feeding_liters: 1.0
@@ -1131,7 +1101,6 @@ nutrient_plans:
           - channel_id: giesskanne-freeflow
             label: "Gießkanne B — Free Flow + Bloom-Organics (Woche B)"
             application_method: drench
-            target_ec_ms: 0.0
             target_ph: 6.2
             drench_params:
               volume_per_feeding_liters: 1.0
@@ -1150,8 +1119,6 @@ nutrient_plans:
         week_start: 15
         week_end: 16
         npk_ratio: [0.0, 0.0, 0.0]
-        target_ec_ms: 0.0
-        reference_base_ec: 0.0
         notes: >-
           Tank: Nur Drip Clean in reinem Wasser — löst Salzablagerungen in
           Leitungen und Substrat. Kein GMB, kein PK 13-14.
@@ -1163,7 +1130,6 @@ nutrient_plans:
           - channel_id: tank-fertigation
             label: "Tank (Flush + Reinigung)"
             application_method: fertigation
-            target_ec_ms: 0.0
             target_ph: 6.5
             drench_params: null
             fertigation_params: {}
@@ -1173,7 +1139,6 @@ nutrient_plans:
           - channel_id: giesskanne-sensizym
             label: "Gießkanne A — Sensizym (Woche A)"
             application_method: drench
-            target_ec_ms: 0.0
             target_ph: 6.5
             drench_params:
               volume_per_feeding_liters: 1.0
@@ -1184,7 +1149,6 @@ nutrient_plans:
           - channel_id: giesskanne-freeflow
             label: "Gießkanne B — Free Flow (Woche B)"
             application_method: drench
-            target_ec_ms: 0.0
             target_ph: 6.5
             drench_params:
               volume_per_feeding_liters: 1.0

@@ -303,15 +303,19 @@ def ec_budget(
 
     # Resolve CalMag EC if provided
     calmag_ec_per_ml = 0.0
+    calmag_max_dose: float | None = None
     if body.calmag_key:
         calmag_fert = service.get_fertilizer(body.calmag_key, tenant_key=ctx.tenant_key)
         calmag_ec_per_ml = calmag_fert.ec_contribution_per_ml
+        calmag_max_dose = calmag_fert.max_dose_ml_per_liter
 
     # Resolve Silicate EC if provided
     silicate_ec_per_ml = 0.0
+    silicate_max_dose: float | None = None
     if body.silicate_key:
         silicate_fert = service.get_fertilizer(body.silicate_key, tenant_key=ctx.tenant_key)
         silicate_ec_per_ml = silicate_fert.ec_contribution_per_ml
+        silicate_max_dose = silicate_fert.max_dose_ml_per_liter
 
     inp = EcBudgetInput(
         base_water_ec=body.base_water_ec,
@@ -325,9 +329,11 @@ def ec_budget(
         calmag_key=body.calmag_key,
         calmag_dose_ml_per_liter=body.calmag_dose_ml_per_liter,
         calmag_ec_per_ml=calmag_ec_per_ml,
+        calmag_max_dose_ml_per_liter=calmag_max_dose,
         silicate_key=body.silicate_key,
         silicate_dose_ml_per_liter=body.silicate_dose_ml_per_liter,
         silicate_ec_per_ml=silicate_ec_per_ml,
+        silicate_max_dose_ml_per_liter=silicate_max_dose,
         substrate_cycles_used=body.substrate_cycles_used,
         measured_ec=body.measured_ec,
         measured_temp_celsius=body.measured_temp_celsius,
