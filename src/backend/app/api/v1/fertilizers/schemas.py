@@ -2,7 +2,7 @@ from datetime import date, datetime
 
 from pydantic import BaseModel, Field
 
-from app.common.enums import DataOrigin
+from app.common.enums import DataOrigin, PlanTimeBase
 
 # ── Fertilizer schemas ──────────────────────────────────────────────
 
@@ -145,6 +145,7 @@ class FertilizerPhaseUsage(BaseModel):
     phase_name: str
     week_start: int
     week_end: int
+    time_base: PlanTimeBase = PlanTimeBase.FROM_PLANTING
     channels: list[FertilizerChannelUsage]
 
 

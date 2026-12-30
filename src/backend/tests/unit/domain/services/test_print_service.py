@@ -7,6 +7,7 @@ import pytest
 
 from app.common.enums import ApplicationMethod, PhaseName, ReminderType, SubstrateType
 from app.common.exceptions import NotFoundError
+from app.domain.engines.print_engine import PrintEngine
 from app.domain.models.care_reminder import CareDashboardEntry
 from app.domain.models.location_type import LocationType
 from app.domain.models.nutrient_plan import (
@@ -844,3 +845,32 @@ class TestGenerateLocationLabelPdf:
 
         with pytest.raises(NotFoundError):
             bare.generate_location_label_pdf("bed1", tenant_key="t1")
+
+
+class TestTheNutrientPlanSaysWhatItsWeeksCount:
+    """#3427: "9-43" is a calendar week in one row and the age of the plant in the next."""
+
+    @pytest.mark.parametrize(
+        ("locale", "calendar", "planted"),
+        [
+            ("de", "Kalenderwochen 9–43", "Wochen 1–4 ab Pflanzung"),
+            ("en", "Calendar weeks 9–43", "Weeks 1–4 from planting"),
+        ],
+    )
+    def test_the_table_and_the_headings_name_the_count(
+        self, service, mock_nutrient_plan_service, mock_fertilizer_repo, mock_print_engine, locale, calendar, planted
+    ):
+        entry = _make_phase_entry()
+        mock_nutrient_plan_service.get_plan.return_value = _make_plan()
+        mock_nutrient_plan_service.get_phase_entries.return_value = [
+            entry,
+            NutrientPlanPhaseEntry.model_validate(
+                {**entry.model_dump(), "week_start": 9, "week_end": 43, "time_base": "calendar_year"}
+            ),
+        ]
+        mock_fertilizer_repo.get_by_key.return_value = None
+
+        service.generate_nutrient_plan_pdf("plan1", "t1", locale=locale)
+        html = PrintEngine().render_html("nutrient_plan.html", mock_print_engine.render_pdf.call_args[0][1], locale)
+
+        assert (html.count(calendar), html.count(planted)) == (2, 2)

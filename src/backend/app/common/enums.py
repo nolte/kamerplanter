@@ -953,6 +953,13 @@ class PhaseName(StrEnum):
     DORMANCY = "dormancy"
 
 
+class PlanTimeBase(StrEnum):
+    """What the weeks of a nutrient-plan phase entry are counted from (REQ-004 v3.11, #3427)."""
+
+    FROM_PLANTING = "from_planting"
+    CALENDAR_YEAR = "calendar_year"
+
+
 # ── REQ-010 IPM ──
 
 

@@ -388,3 +388,70 @@ def test_a_stored_plan_with_shared_weeks_stays_editable(client, db) -> None:
         assert response.status_code == 200, response.text
 
     assert client.get(f"{PREFIX}/nutrient-plans/shared/validate").json()["completeness"]["issues"] == []
+
+
+# ── #3427: entries from planting and entries over the calendar year in one plan ──
+
+HOUSEPLANT = "Monstera deliciosa — Gardol Grünpflanzendünger"
+
+
+def _seeded_houseplant_plan(db) -> str:
+    from app.migrations.seed_gardol import run_seed_gardol
+
+    run_seed_gardol()
+    return next(db.collection(col.NUTRIENT_PLANS).find({"name": HOUSEPLANT}))["_key"]
+
+
+@pytest.mark.parametrize("planted_days", [150, 400, 1500])
+def test_an_established_houseplant_is_fed_by_the_date_on_every_route(client, db, planted_days: int) -> None:
+    """Plant, run and calendar answer the entry of today's calendar week, whatever the plant's age."""
+    from app.domain.engines.nutrient_plan_engine import plan_calendar_week
+
+    plan = _seeded_houseplant_plan(db)
+    _plant(db, "p1", "bolting", phase_days=8, planted_days=planted_days, plan=plan)
+    _run(db, "r1", ["p1"], started_days=planted_days)
+    _follow(client, "r1", plan)
+    week = plan_calendar_week(datetime.now(UTC).date())
+    phase = "vegetative" if 9 <= week <= 43 else "dormancy"
+
+    answers = [client.get(f"{PREFIX}/{p}/current-dosages").json() for p in ("plant-instances/p1", "planting-runs/r1")]
+    for answer in [*answers, *_forecasts(client, db)]:
+        assert (answer["phase_name"], answer["plan_week"], answer["time_base"]) == (phase, week, "calendar_year")
+
+
+def test_a_new_houseplant_starts_with_the_entries_from_planting(client, db) -> None:
+    plan = _seeded_houseplant_plan(db)
+    _plant(db, "p1", "bolting", phase_days=8, planted_days=8, plan=plan)
+
+    answer = _dosages(client, "p1")
+
+    assert (answer["phase_name"], answer["plan_week"], answer["time_base"]) == ("germination", 2, "from_planting")
+
+
+def test_the_seeded_houseplant_plan_has_no_week_finding_and_its_copy_keeps_the_count(client, db) -> None:
+    plan = _seeded_houseplant_plan(db)
+    copy = client.post(f"{PREFIX}/nutrient-plans/{plan}/clone", json={"new_name": "Mine"}).json()
+
+    for key in (plan, copy["key"]):
+        assert client.get(f"{PREFIX}/nutrient-plans/{key}/validate").json()["completeness"]["issues"] == []
+    ignored = ("key", "plan_key", "created_at", "updated_at")
+    source, copied = (
+        [
+            {k: v for k, v in e.items() if k not in ignored}
+            for e in client.get(f"{PREFIX}/nutrient-plans/{k}/entries").json()
+        ]
+        for k in (plan, copy["key"])
+    )
+    assert copied == source
+    assert copy["cycle_restart_from_sequence"] == 3
+
+
+def test_the_time_base_is_written_read_and_checked_by_the_api(client, db) -> None:
+    base = f"{PREFIX}/nutrient-plans/adjacent/entries"
+    assert {e["time_base"] for e in client.get(base).json()} == {"from_planting"}
+
+    changed = client.put(f"{base}/adjacent-seedling", json={"time_base": "calendar_year"})
+    kept = client.put(f"{base}/adjacent-seedling", json={"notes": "x"})
+
+    assert (changed.json()["time_base"], kept.json()["time_base"]) == ("calendar_year", "calendar_year")
+    assert client.put(f"{base}/adjacent-seedling", json={"time_base": "moon"}).status_code == 422

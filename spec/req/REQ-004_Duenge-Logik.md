@@ -7,7 +7,7 @@ Kategorie: Bewässerung & Düngung
 Fokus: Nutzpflanze (Indoor/Hydro)
 Technologie: Python, ArangoDB, Regelbasierte Logik
 Status: Entwurf
-Version: 3.10 (Eine Wochen-Konvention: Phasen-Einträge grenzen aneinander, beide Grenzen inklusive; Planwoche einmal im Backend ab Phasenstart, `current_week` optional, Überlauf und leere Antwort typisiert — #3399, #3401); 3.9 (Freiland-Düngetabelle auf `nutrient_demand` + `nitrogen_fixing` umgestellt, `nitrogen_fixer` entfällt als Zehrerstufe, Mengen als „Beispiel, unverifiziert“ gekennzeichnet — REQ-053 K-001/§16.3, WP 8.6, #2649); 3.8 (Enum-Werte `application_method`/`phase_name` an das Modell angeglichen — `ApplicationMethod` inkl. `any`, `PhaseName` mit `ripening` statt `harvest`, Fertigation-Verbot des Plan-Gießplans am `NutrientPlan` verortet, #2183); 3.7 (NutrientPlan.species_keys — Art↔Plan-Relation, #1618)
+Version: 3.11 (Zeitbasis je Phasen-Eintrag: `time_base` = `from_planting` | `calendar_year`; Einträge des Kalenderjahrs werden nur mit der Kalenderwoche verglichen, Validierung getrennt je Zeitbasis; acht Hydro-/Coco-Pläne mit ihren neun Düngern im Seed, vier ungeklärte Pläne bleiben draußen — #3427); 3.10 (Eine Wochen-Konvention: Phasen-Einträge grenzen aneinander, beide Grenzen inklusive; Planwoche einmal im Backend ab Phasenstart, `current_week` optional, Überlauf und leere Antwort typisiert — #3399, #3401); 3.9 (Freiland-Düngetabelle auf `nutrient_demand` + `nitrogen_fixing` umgestellt, `nitrogen_fixer` entfällt als Zehrerstufe, Mengen als „Beispiel, unverifiziert“ gekennzeichnet — REQ-053 K-001/§16.3, WP 8.6, #2649); 3.8 (Enum-Werte `application_method`/`phase_name` an das Modell angeglichen — `ApplicationMethod` inkl. `any`, `PhaseName` mit `ripening` statt `harvest`, Fertigation-Verbot des Plan-Gießplans am `NutrientPlan` verortet, #2183); 3.7 (NutrientPlan.species_keys — Art↔Plan-Relation, #1618)
 ```
 
 ## 1. Business Case
@@ -243,6 +243,22 @@ Gilt für den Fallback, für eine ausdrücklich genannte Woche und für die Wahl
 - `effectiveWeek = cycleStart + ((plan_week - cycleEnd - 1) % cycleLen)`
 - Der aktive Phase-Entry wird über `effectiveWeek` im Zyklus-Bereich gesucht
 
+**Zeitbasis der Einträge (`time_base`, #3427):**
+Jeder Phasen-Eintrag sagt, was seine Wochen zählen:
+
+| Wert | Woche 1 | Beispiel |
+|------|---------|----------|
+| `from_planting` (Standard, auch für gespeicherte Einträge ohne Feld) | Woche der Pflanzung | Bewurzelung 1–4 |
+| `calendar_year` | erste Kalenderwoche des Jahres | Ruhephase 1–8, Wachstum 9–43 |
+
+- Die Regeln oben gelten für die `from_planting`-Einträge eines Plans. Ein `calendar_year`-Eintrag wird **nur** mit der Kalenderwoche verglichen, nie mit Wochen seit der Pflanzung oder seit Phasenstart.
+- **Kalenderwoche des Plans:** ISO-Woche in UTC, Woche 53 zählt als 52. Pläne sind für die Nordhalbkugel geschrieben; steht die Pflanze an einem Standort der Südhalbkugel (Breitengrad des Standorts, wie REQ-022), verschiebt sich die Woche um 26. Ein Eintrag darf über den Jahreswechsel laufen (44–60).
+- **Plan mit beiden Zeitbasen** (Zimmerpflanzenpläne: Bewurzelung und Jungpflanze ab Pflanzung, danach das Jahr): Nennt nur einer der beiden Teile die aktuelle Phase, gilt dieser Teil. Nennen beide oder keiner die Phase, entscheiden die Wochen seit der Pflanzung: Nach der letzten Woche des `from_planting`-Teils gilt das Kalenderjahr. Nennen beide die Phase, zählt dafür die Woche, in der sie begann.
+- Bei einem `calendar_year`-Eintrag ist `plan_week` die Kalenderwoche des Plans, und es gibt keinen Überlauf: Das Datum wählt den Eintrag. `matched_by` ist `"phase"`, wenn der Eintrag die aktuelle Phase nennt, sonst `"week"`. Die Antwort nennt `time_base`.
+- `current_week` zählt ab Pflanzung; hinter der letzten Woche des `from_planting`-Teils gilt der Eintrag der heutigen Kalenderwoche.
+- **Validierung:** Beide Teile werden getrennt geprüft. Der Kalenderteil muss das Jahr einschließlich des Jahreswechsels lückenlos und ohne Überlappung füllen; Wochen außerhalb des Jahres meldet sie ebenfalls.
+- **Anzeige:** Wochenbereiche nennen ihre Zeitbasis in Worten („Wochen 1–4 ab Pflanzung“, „Kalenderwochen 9–43“), auch im PDF. Die beiden Teile teilen sich nie eine Zeitachse; Monatsnamen und die „Heute“-Linie des Kalenders gibt es nur für den Kalenderteil.
+
 **Ausdrücklich genannte Woche (`current_week`):**
 Der Parameter ist optional und meint eine **Woche des Plans**, durchgezählt über alle Phasen — nicht die Woche innerhalb der Phase und nicht die Kalenderwoche. Es gilt der Eintrag der aktuellen Phase für diese Woche, mit derselben Überlauf-Regel. Beginnt die Phase im Plan erst später oder kommt sie nicht vor, gilt der Eintrag, der die Woche abdeckt; die Antwort kennzeichnet das mit `matched_by: "week"` (sonst `"phase"`).
 
@@ -372,6 +388,7 @@ Der Parameter ist optional und meint eine **Woche des Plans**, durchgezählt üb
     - `sequence_order: int` (Reihenfolge innerhalb des Plans)
     - `week_start: int` (erste Planwoche der Phase, 1-basiert, inklusive)
     - `week_end: int` (letzte Planwoche der Phase, inklusive; `>= week_start`. Der nächste Eintrag beginnt in der Woche danach.)
+    - `time_base: Literal['from_planting', 'calendar_year']` (Enum `PlanTimeBase`, Default `from_planting`. Was `week_start`/`week_end` zählen, siehe §1 „Aktuelle-Woche-Berechnung“, #3427.)
     - `is_recurring: bool` (Default: `false`. Wenn `true`, wiederholt sich diese Phase zyklisch — für saisonale Pläne perennialer Pflanzen. Siehe `cycle_restart_from_sequence` auf NutrientPlan.)
     - `npk_ratio: tuple[float, float, float]` (Ziel-NPK-Verhältnis)
     - `target_ec_ms: Optional[float]` (Ziel-EC für diese Phase — **Deprecated zugunsten DeliveryChannel.target_ec_ms** (Abschnitt 4). Bei vorhandenen `delivery_channels` wird dieses Feld ignoriert. Bleibt für Legacy-Kompatibilität und als Fallback bei `delivery_channels=[]` erhalten.)
@@ -1645,8 +1662,9 @@ class NutrientPlanPhaseEntry(BaseModel):
 
     phase_name: PhaseNameType
     sequence_order: int = Field(ge=1, le=10)
-    week_start: int = Field(ge=0, le=52)
-    week_end: int = Field(ge=1, le=52)
+    week_start: int = Field(ge=1)
+    week_end: int = Field(ge=1)
+    time_base: PlanTimeBase = PlanTimeBase.FROM_PLANTING  # was die Wochen zählen (#3427)
     # Quelle: Nährstoffplan-Review Monstera 2026-03
     is_recurring: bool = Field(default=False, description="Phase wiederholt sich zyklisch (saisonale Pläne)")
     npk_ratio: Tuple[float, float, float] = Field(description="Ziel-NPK-Verhältnis")
@@ -1824,7 +1842,9 @@ class NutrientPlanValidator:
             warnings.append(f"Fehlende Pflichtphasen: {', '.join(missing)}")
 
         # Prüfe auf Lücken in der Wochenabdeckung
-        entries_sorted = sorted(plan.phase_entries, key=lambda e: e.week_start)
+        # Je Zeitbasis getrennt (#3427); hier der from_planting-Teil. Der Kalenderteil schließt zusätzlich W52 → W1.
+        planted = [e for e in plan.phase_entries if e.time_base == PlanTimeBase.FROM_PLANTING]
+        entries_sorted = sorted(planted, key=lambda e: e.week_start)
         for i in range(len(entries_sorted) - 1):
             current_end = entries_sorted[i].week_end
             next_start = entries_sorted[i + 1].week_start
@@ -2032,6 +2052,7 @@ class PhaseEntryCreateRequest(BaseModel):
     sequence_order: int
     week_start: int
     week_end: int
+    time_base: PlanTimeBase = PlanTimeBase.FROM_PLANTING
     # Quelle: Nährstoffplan-Review Monstera 2026-03
     is_recurring: bool = False
     npk_ratio: tuple[float, float, float]
@@ -2051,6 +2072,7 @@ class PhaseEntryResponse(BaseModel):
     sequence_order: int
     week_start: int
     week_end: int
+    time_base: PlanTimeBase
     is_recurring: bool
     npk_ratio: tuple[float, float, float]
     target_ec_ms: Optional[float]  # Deprecated
@@ -2176,7 +2198,7 @@ GET    /api/v1/plant-instances/{plant_key}/current-dosages # Aktuelle Dosierunge
 GET    /api/v1/plant-instances/{plant_key}/active-channels # Aktive Kanäle aus Plan + Phase (optional: current_week)
 GET    /api/v1/planting-runs/{run_key}/current-dosages     # Dosierungen eines Durchlaufs, auch bei Eintrag ohne Kanal (optional: current_week)
 GET    /api/v1/planting-runs/{run_key}/active-channels     # Aktive Kanäle eines Durchlaufs (optional: current_week)
-# Jede Antwort nennt plan_week, matched_by, phase_overrun, overrun_weeks (§1 „Aktuelle-Woche-Berechnung").
+# Jede Antwort nennt time_base, plan_week, matched_by, phase_overrun, overrun_weeks (§1 „Aktuelle-Woche-Berechnung").
 # current-dosages ohne passenden Eintrag: {message, reason: 'no_plan' | 'no_matching_entry'}; nur diese Antwort hat `message`.
 # plan_key wertet einen lesbaren Plan aus, dem die Pflanze nicht folgt (Standardplan der Art).
 GET    /api/v1/nutrient-plans/{key}/validate               # Vollständigkeits- + EC-Budget-Check
@@ -3198,6 +3220,7 @@ Die bestehenden Seed-Pläne werden wie folgt migriert:
 2. **`target_calcium_ppm` / `target_magnesium_ppm`:** Werden ergänzt (Cannabis-Defaults: Seedling 80/30, Vegetative 150/50, Flowering 200/60)
 3. **`reference_base_ec: 0.0`:** Wird auf alle Phase-Entries gesetzt
 4. **RO-Plan-Varianten (`nutrient_plans_ro.yaml`):** Werden als separate Dateien **beibehalten** (Abwärtskompatibilität), aber als `deprecated` getaggt. Langfristig werden sie durch die Runtime-Berechnung ersetzt.
+5. **Hydro-/Coco-Pläne (`nutrient_plans_hydro.yaml`, #3427):** Geladen werden die acht Pläne, deren Titel, Text und Wochen übereinstimmen, samt der neun Dünger, die sie dosieren. Vier Pläne, die sich selbst widersprechen, stehen mit Widerspruch und benötigter Herstellertabelle in `nutrient_plans_hydro_unverified.yaml`; keine Installation lädt sie. Ein Plan zieht erst um, wenn die veröffentlichte Tabelle des Herstellers seine Werte belegt (Betreiberentscheidung 2026-12-30). Geschätzte Werte sind nicht erlaubt.
 
 #### 4b.7 UI-Integration
 
@@ -3490,6 +3513,16 @@ WHEN: GET /api/v1/plant-instances/{plant_key}/current-dosages (ohne current_week
 THEN:
   - Rückgabe des vegetative-Eintrags, nicht des flowering-Eintrags
   - plan_week: 8, matched_by: "phase", phase_overrun: true, overrun_weeks: 2
+```
+
+**Szenario 7b: Zimmerpflanzenplan folgt dem Kalender**
+```
+GIVEN: Plan mit germination 1–4 und seedling 5–12 (from_planting), dormancy 1–8, vegetative 9–43, dormancy 44–52 (calendar_year);
+       Pflanze vor 400 Tagen gepflanzt, Phase kommt im Plan nicht vor; heute ist Kalenderwoche 22
+WHEN: GET /api/v1/plant-instances/{plant_key}/current-dosages
+THEN:
+  - Rückgabe des vegetative-Eintrags 9–43
+  - time_base: "calendar_year", plan_week: 22, matched_by: "week", phase_overrun: false
 ```
 
 **Szenario 8: Plan klonen und unabhängig anpassen**
