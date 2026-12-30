@@ -80,7 +80,10 @@ k = EC_net / EC_full_recipe
 dose_i = k × recipe_dose_i
 ```
 
-Without recipe data: the EC budget is distributed equally across all base fertilizers.
+Without recipe data, Kamerplanter splits the EC budget equally between all base fertilizers and tells you so.
+
+!!! warning "An equal split is not the manufacturer's ratio"
+    Many A/B products have a fixed ratio that may differ from an equal split. The mixing protocol has no field for recipe doses. Compare the amounts with the label, or enter the manufacturer's doses in the EC budget calculator.
 
 ---
 
@@ -97,6 +100,11 @@ The mixing sequence is critical. Kamerplanter automatically generates a numbered
 6. Adjust pH to target — stir, wait 5 minutes
 7. Verify final EC reading
 ```
+
+The order comes only from the **mixing priority** stored for each fertilizer: the lowest number goes into the water first. The order in which you select the fertilizers does not matter. The example above matches the fertilizers that come with Kamerplanter.
+
+- **Additives without a dose**, such as CalMag in the mixing protocol, are listed as their own step without an amount. Use the manufacturer's dose for them.
+- **Your own fertilizers** have the priority you enter. If that puts CalMag after a base fertilizer, or silica after CalMag, Kamerplanter warns you. This works if the fertilizer has the type CalMag or silicate, or if you choose it in the matching field of the EC budget calculator.
 
 !!! warning "Why silica before CalMag?"
     Silicate ions (SiO₄²⁻) form poorly soluble calcium silicate (CaSiO₃) with calcium ions (Ca²⁺). Therefore silica must go into the water before CalMag — otherwise the active ingredient precipitates out.

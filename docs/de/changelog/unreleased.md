@@ -159,6 +159,11 @@ Grafische Garten- und Beetplanung (REQ-053), Dokumentation unter [Gartenplan](..
 
 ### Backend
 
+- **Mischprotokoll: Dünger stehen in Mischreihenfolge** (Issue #3464, REQ-004-A v1.5). Bisher standen sie in der Reihenfolge deiner Auswahl. So konnte ein sulfathaltiger Dünger vor CalMag stehen, und das kann ausfällen. Jetzt gilt im Mischprotokoll, im EC-Budget und im MCP-Werkzeug `calculate_mixing_protocol` die hinterlegte Mischpriorität, auch für Silikat und CalMag. Die Dosen ändern sich nicht.
+    - **Warnung bei riskanter Reihenfolge:** Liegt die Priorität von CalMag oder Silikat hinter der eines Basisdüngers, nennt eine Warnung die Dünger. Prüfe die Priorität deiner eigenen Dünger; ohne Angabe ist sie 50.
+    - **Zusätze ohne Dosis** bekommen einen eigenen Schritt an der richtigen Stelle.
+    - **Gleich verteiltes EC-Budget:** Ohne Rezeptdosis sagt die Seite jetzt, dass das Verhältnis des Herstellers abweichen kann. Die API liefert dafür das neue Feld `equal_split`.
+    - **Doppelte Nummern** vor den Schritten im Mischprotokoll sind weg, und das EC-Budget zeigt bei CalMag und Silikat den Produktnamen statt der internen Kennung.
 - **Upgrade-Hinweis: Gießaufgaben folgen der aktuellen Phase** (Issue #3450, REQ-004 v3.13). Ein Durchlauf mit Nährstoffplan bekam Aufgaben für die Kanäle aller Phasen. Jetzt zählt nur der Eintrag, der heute gilt.
     - **Mitgelieferte Pläne legen erstmals Gießaufgaben an.** Bisher bekamen Pflanzen in einem aktiven Durchlauf mit so einem Plan weder eine Gießaufgabe noch eine Gieß-Erinnerung, wenn der Plan einen Gießplan hat. Die erste Aufgabe entsteht mit dem ersten täglichen Lauf nach dem Update, eine je Durchlauf. Hast du seit kürzerer Zeit als dem Intervall gegossen, wartet sie, bis das Intervall um ist. Danach gilt der Abstand, den der Plan für die Phase nennt.
     - **Ohne passenden Eintrag**, etwa in einer Ruhephase, die der Plan nicht kennt, bekommst du die Pflegeerinnerungen der Phase. Gießt der Plan wieder, schließt Kamerplanter die offenen, automatisch erstellten Gieß- und Düngeaufgaben. **Pflegeaufgaben von vor dem Update** tragen keine Kennzeichnung und bleiben offen; überspringe sie selbst.

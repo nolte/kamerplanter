@@ -80,7 +80,10 @@ k = EC_netto / EC_rezept_voll
 Dosis_i = k × Rezeptdosis_i
 ```
 
-Ohne Rezeptangaben: Gleichmäßige Verteilung des EC-Budgets auf alle Basisdünger.
+Ohne Rezeptangaben teilt Kamerplanter das EC-Budget gleichmäßig auf alle Basisdünger auf und weist darauf hin.
+
+!!! warning "Gleich verteilt heißt nicht: im Verhältnis des Herstellers"
+    Viele A/B-Dünger haben ein festes Verhältnis, das von der gleichmäßigen Verteilung abweichen kann. Das Mischprotokoll hat kein Feld für Rezeptdosen. Vergleiche die Mengen mit dem Etikett oder trage die Dosen des Herstellers im EC-Budget-Rechner ein.
 
 ---
 
@@ -97,6 +100,11 @@ Die Reihenfolge beim Mischen ist kritisch. Kamerplanter generiert automatisch ei
 6. pH anpassen (Ziel: [X]) — rühren, 5 Min. warten
 7. Endwert EC messen und bestätigen
 ```
+
+Die Reihenfolge kommt allein aus der **Mischpriorität**, die bei jedem Dünger hinterlegt ist: Die kleinste Zahl kommt zuerst ins Wasser. In welcher Reihenfolge du die Dünger auswählst, spielt keine Rolle. Das Beispiel oben entspricht den mitgelieferten Düngern.
+
+- **Zusätze ohne Dosis**, etwa CalMag im Mischprotokoll, stehen als eigener Schritt ohne Menge in der Liste. Nimm dafür die Dosis des Herstellers.
+- **Eigene Dünger** haben die Priorität, die du einträgst. Käme CalMag dadurch erst nach einem Basisdünger ins Wasser oder Silikat erst nach CalMag, warnt dich Kamerplanter. Das klappt, wenn der Dünger den Typ CalMag oder Silikat hat oder du ihn im EC-Budget-Rechner im passenden Feld wählst.
 
 !!! warning "Warum Silikat vor CalMag?"
     Silikat (SiO₄²⁻) bildet mit Calcium-Ionen (Ca²⁺) schwerlösliches Calciumsilikat (CaSiO₃). Daher muss Silikat zuerst ins Wasser, bevor CalMag zugegeben wird — sonst fällt der Wirkstoff aus.

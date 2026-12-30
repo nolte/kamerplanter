@@ -73,6 +73,8 @@ Das Mischprotokoll zeigt dir nach der Berechnung drei transparente Kennwerte:
 - **pH-Reserve** (`ec_ph_reserve`): der davon abgezogene, für die pH-Korrektur reservierte Anteil (siehe Tabelle oben).
 - **Rezept gültig**: ob die berechnete End-EC innerhalb der Obergrenze für Substrat und Phase liegt.
 
+Darunter steht die **Mischanleitung** mit nummerierten Schritten. Gib die Dünger genau in dieser Reihenfolge ins Wasser; sie folgt der Mischpriorität der Dünger, nicht deiner Auswahl. Wählst du mehrere Basisdünger, verteilt das Mischprotokoll das EC-Budget gleichmäßig und weist darauf hin, dass der Hersteller ein anderes Verhältnis vorgeben kann. Mehr dazu: [Mischfolge](../guides/nutrient-mixing.md#mischfolge-schritt-fur-schritt).
+
 !!! note "Warum die berechneten Dosierungen manchmal niedriger ausfallen als früher"
     Kamerplanter zieht die pH-Reserve jetzt korrekt vom verfügbaren EC-Budget ab, bevor die Dünger-Dosierungen berechnet werden. Früher blieb dieser Puffer unberücksichtigt, wodurch die End-EC nach der pH-Korrektur das eigentliche Ziel leicht überschreiten konnte. Die neuen ml/L-Werte sind dadurch etwas niedriger, aber genauer — deine Nährlösung trifft ihr EC-Ziel jetzt zuverlässiger.
 
