@@ -103,7 +103,7 @@ export function useDashboardEditSession({ layout, viewKey, place, isPhone, stagi
       await store(working);
       end();
     } catch (error) {
-      if (now.current.viewKey === null && error === 'otherDashboard') return; // The page says that the view is gone.
+      if (now.current.viewKey === null && (error === 'gone' || error === 'otherDashboard')) return; // The page says that the view is gone.
       if (now.current.viewKey !== started.viewKey && now.current.viewKey !== null) {
         setEnded(now.current.garden !== started.garden ? 'garden' : 'view');
       } else setSaveFailed(error === 'conflict' ? 'conflict' : 'failed');

@@ -9136,7 +9136,8 @@
       "noActive": "Keine aktiven Widgets. Aktiviere unten Widgets aus dem Katalog.",
       "saveConflict": "Dein Dashboard wurde inzwischen woanders geändert. Du siehst jetzt den gespeicherten Stand – deine letzte Änderung wurde nicht übernommen. Nimm sie bei Bedarf noch einmal vor.",
       "saveFailed": "Deine Änderung konnte nicht gespeichert werden. Bitte versuch es noch einmal.",
-      "gardenChanged": "Der Garten hat inzwischen gewechselt. Deine letzte Änderung wurde nicht übernommen. Prüfe, welcher Garten ausgewählt ist, und nimm sie bei Bedarf noch einmal vor."
+      "gardenChanged": "Der Garten hat inzwischen gewechselt. Deine letzte Änderung wurde nicht übernommen. Prüfe, welcher Garten ausgewählt ist, und nimm sie bei Bedarf noch einmal vor.",
+      "viewGone": "Diese Ansicht wurde inzwischen woanders gelöscht. Deine letzte Änderung wurde nicht übernommen."
     },
     "events": {
       "none": "In den nächsten 7 Tagen steht nichts an.",
@@ -9277,7 +9278,64 @@
       "title": "{{dashboard}} – {{view}}",
       "dashboard": "Dashboard",
       "tabs": "Ansichten",
-      "notFoundHint": "Das Dashboard oder die Ansicht wurde vielleicht gelöscht oder gehört zu einem anderen Garten."
+      "notFoundHint": "Das Dashboard oder die Ansicht wurde vielleicht gelöscht oder gehört zu einem anderen Garten.",
+      "view": "Ansicht",
+      "manageOf": "{{what}} verwalten: {{name}}",
+      "create": {
+        "dashboard": "Neues Dashboard",
+        "view": "Neue Ansicht"
+      },
+      "newDashboard": "Dashboard {{number}}",
+      "rename": "Umbenennen",
+      "renameTitle": {
+        "dashboard": "Dashboard umbenennen",
+        "view": "Ansicht umbenennen"
+      },
+      "duplicate": "Duplizieren",
+      "copyOf": "{{name}} (Kopie)",
+      "setDefault": "Als Standard festlegen",
+      "forward": "Nach vorn",
+      "back": "Nach hinten",
+      "reset": "Zurücksetzen",
+      "resetTitle": {
+        "dashboard": "Dashboard zurücksetzen?",
+        "view": "Ansicht zurücksetzen?"
+      },
+      "deleteTitle": {
+        "dashboard": "Dashboard löschen?",
+        "view": "Ansicht löschen?"
+      },
+      "limit": {
+        "dashboard": "Mehr als {{max}} Dashboards je Garten sind nicht möglich. Lösche eins, um Platz zu schaffen.",
+        "view": "Mehr als {{max}} Ansichten je Dashboard sind nicht möglich. Lösche eine, um Platz zu schaffen."
+      },
+      "startsWith": "Womit beginnen?",
+      "starts": {
+        "default": {
+          "label": "Mit dem Standard",
+          "description": "Eine Kopie der Widgets, die zu deiner Erfahrungsstufe passen."
+        },
+        "empty": {
+          "label": "Leer",
+          "description": "Ohne Widgets. Du fügst sie danach selbst hinzu."
+        }
+      },
+      "confirm": {
+        "deleteDashboard_one": "„{{name}}“ wird mit seiner Ansicht gelöscht. Das lässt sich nicht rückgängig machen.",
+        "deleteDashboard_other": "„{{name}}“ wird mit seinen {{count}} Ansichten gelöscht. Das lässt sich nicht rückgängig machen.",
+        "deleteView": "„{{name}}“ wird gelöscht. Das lässt sich nicht rückgängig machen.",
+        "reset": "„{{name}}“ zeigt danach wieder den Standard deiner Erfahrungsstufe. Deine Widgets und ihre Anordnung gehen dabei verloren.",
+        "resetDashboard_one": "„{{name}}“ zeigt danach wieder den Standard deiner Erfahrungsstufe. Deine Widgets und ihre Anordnung gehen dabei verloren, und eine weitere Ansicht wird gelöscht. Das lässt sich nicht rückgängig machen.",
+        "resetDashboard_other": "„{{name}}“ zeigt danach wieder den Standard deiner Erfahrungsstufe. Deine Widgets und ihre Anordnung gehen dabei verloren, und {{count}} weitere Ansichten werden gelöscht. Das lässt sich nicht rückgängig machen."
+      },
+      "done": {
+        "created": "„{{name}}“ angelegt",
+        "renamed": "In „{{name}}“ umbenannt",
+        "default": "„{{name}}“ ist jetzt dein Standard-Dashboard",
+        "moved": "„{{name}}“ steht jetzt an Position {{position}} von {{total}}",
+        "reset": "„{{name}}“ zurückgesetzt",
+        "deleted": "„{{name}}“ gelöscht"
+      }
     }
   },
   "storageSettings": {

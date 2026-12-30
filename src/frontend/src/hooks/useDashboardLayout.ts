@@ -116,8 +116,8 @@ export function useDashboardLayout(address: DashboardAddress = {}) {
     );
 
     const isCustomized = stored != null;
-    const layout: DashboardLayout =
-      migrateLayout(stored) ?? resolveDefaultLayout(level, catalogLoaded ? availableKeys : undefined);
+    const levelDefault = resolveDefaultLayout(level, catalogLoaded ? availableKeys : undefined);
+    const layout: DashboardLayout = migrateLayout(stored) ?? levelDefault;
 
     /** Why a widget is not available (i18n key), or `null` when it is: this
      *  version does not know it, the server refuses it, smart home is off (#587)
@@ -138,6 +138,8 @@ export function useDashboardLayout(address: DashboardAddress = {}) {
 
     return {
       layout,
+      /** The experience level's default, which a view without a layout of its own shows. */
+      levelDefault,
       isCustomized,
       catalog,
       catalogByKey,

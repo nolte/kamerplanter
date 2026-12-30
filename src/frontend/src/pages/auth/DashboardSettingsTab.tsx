@@ -31,7 +31,6 @@ import ErrorDisplay from '@/components/common/ErrorDisplay';
 import LoadingSkeleton from '@/components/common/LoadingSkeleton';
 import WidgetConfigDialog from '@/components/dashboard/WidgetConfigDialog';
 import { useAppDispatch } from '@/store/hooks';
-import type { DashboardSaveRefusal } from '@/store/slices/dashboardsSlice';
 import { fetchWidgetCatalog } from '@/store/slices/dashboardSlice';
 import { useDashboardLayout } from '@/hooks/useDashboardLayout';
 import { useSmartHomeEnabled } from '@/hooks/useSmartHomeEnabled';
@@ -52,6 +51,7 @@ import {
   copyPlacementsToAllBreakpoints,
   sortByReadingOrder,
 } from '@/lib/dashboardLayoutOps';
+import { dashboardSaveErrorKey } from '@/lib/dashboardErrors';
 import type { DashboardLayout, DashboardWidgetInstance } from '@/api/types';
 
 type Breakpoint = 'lg' | 'md' | 'sm';
@@ -105,10 +105,7 @@ export default function DashboardSettingsTab() {
     try {
       await saveLayout(next);
     } catch (error) {
-      const refusal = error as DashboardSaveRefusal;
-      if (refusal === 'conflict') notification.error(t('dashboard.settings.saveConflict'));
-      else if (refusal === 'otherDashboard') notification.error(t('dashboard.settings.gardenChanged'));
-      else notification.error(t('dashboard.settings.saveFailed'));
+      notification.error(t(dashboardSaveErrorKey(error)));
       return;
     }
     if (announce) setAnnouncement(announce);

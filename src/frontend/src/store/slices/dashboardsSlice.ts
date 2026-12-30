@@ -102,10 +102,10 @@ export interface DashboardLayoutChange {
 }
 
 /**
- * Why a save was not made: the view was changed elsewhere, or the view the layout was made for is not among the
- * loaded ones any more (the garden changed, it was deleted).
+ * Why a save was not made: the view was changed elsewhere, it was deleted there, or the view the layout was made for
+ * is not among the loaded ones any more (the garden changed).
  */
-export type DashboardSaveRefusal = 'conflict' | 'otherDashboard';
+export type DashboardSaveRefusal = 'conflict' | 'gone' | 'otherDashboard';
 
 function findView(items: UserDashboard[], dashboardKey: string, viewId: string): DashboardView | undefined {
   return items.find((d) => d.key === dashboardKey)?.views.find((v) => v.view_id === viewId);
@@ -140,9 +140,8 @@ export const saveDashboardLayout = createAsyncThunk<
       }
     } catch (error) {
       if (isApiError(error) && error.statusCode === 404) {
-        // Deleted elsewhere. What is stored now shows whether the view or the whole dashboard is gone.
         await dispatch(fetchDashboards());
-        return rejectWithValue('otherDashboard');
+        return rejectWithValue('gone');
       }
       if (!isDashboardConflict(error)) throw error;
     }
@@ -155,7 +154,7 @@ export const saveDashboardLayout = createAsyncThunk<
 function isOutdated(error: unknown): boolean {
   if (isApiError(error)) return error.statusCode === 409 || error.statusCode === 404;
   const { code } = error as { code?: unknown };
-  return code === 'DASHBOARD_STRUCTURE_CONFLICT' || code === 'NOT_FOUND';
+  return code === 'DASHBOARD_STRUCTURE_CONFLICT' || code === 'ENTITY_NOT_FOUND';
 }
 
 /**

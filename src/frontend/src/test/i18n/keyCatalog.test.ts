@@ -78,7 +78,7 @@ const NOT_A_KEY: Record<string, string> = {
 /** A key variable: `labelKey`, `def.descriptionKey`, `field.helperI18nKey`, or a bare `key` parameter. */
 const KEY_VARIABLE = /^(?:(?:[\w$]+(?:\?\.|\.))*[\w$]+Key|key)$/;
 /** A function whose body returns key literals. */
-const KEY_FUNCTION = /^(?:errorKey|refusalKey|fieldLabelKey|widgetLabelKey)\([\s\S]*\)$/;
+const KEY_FUNCTION = /^(?:errorKey|dashboardChangeErrorKey|dashboardSaveErrorKey|refusalKey|fieldLabelKey|widgetLabelKey)\([\s\S]*\)$/;
 
 function stripParens(expression: string): string {
   let e = expression.trim();

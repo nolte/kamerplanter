@@ -9136,7 +9136,8 @@
       "noActive": "No active widgets. Enable widgets from the catalog below.",
       "saveConflict": "Your dashboard has been changed elsewhere in the meantime. You now see the saved version – your last change was not applied. Make it again if you still want it.",
       "saveFailed": "Your change could not be saved. Please try again.",
-      "gardenChanged": "The garden has changed in the meantime. Your last change was not applied. Check which garden is selected and make the change again if you still want it."
+      "gardenChanged": "The garden has changed in the meantime. Your last change was not applied. Check which garden is selected and make the change again if you still want it.",
+      "viewGone": "This view was deleted elsewhere in the meantime. Your last change was not applied."
     },
     "events": {
       "none": "Nothing scheduled in the next 7 days.",
@@ -9277,7 +9278,64 @@
       "title": "{{dashboard}} – {{view}}",
       "dashboard": "Dashboard",
       "tabs": "Views",
-      "notFoundHint": "The dashboard or the view may have been deleted, or it belongs to another garden."
+      "notFoundHint": "The dashboard or the view may have been deleted, or it belongs to another garden.",
+      "view": "View",
+      "manageOf": "Manage {{what}}: {{name}}",
+      "create": {
+        "dashboard": "New dashboard",
+        "view": "New view"
+      },
+      "newDashboard": "Dashboard {{number}}",
+      "rename": "Rename",
+      "renameTitle": {
+        "dashboard": "Rename dashboard",
+        "view": "Rename view"
+      },
+      "duplicate": "Duplicate",
+      "copyOf": "{{name}} (copy)",
+      "setDefault": "Make default",
+      "forward": "Move forward",
+      "back": "Move back",
+      "reset": "Reset",
+      "resetTitle": {
+        "dashboard": "Reset dashboard?",
+        "view": "Reset view?"
+      },
+      "deleteTitle": {
+        "dashboard": "Delete dashboard?",
+        "view": "Delete view?"
+      },
+      "limit": {
+        "dashboard": "A garden can have no more than {{max}} dashboards. Delete one to make room.",
+        "view": "A dashboard can have no more than {{max}} views. Delete one to make room."
+      },
+      "startsWith": "What should it start with?",
+      "starts": {
+        "default": {
+          "label": "The default",
+          "description": "A copy of the widgets that match your experience level."
+        },
+        "empty": {
+          "label": "Empty",
+          "description": "No widgets. You add them yourself afterwards."
+        }
+      },
+      "confirm": {
+        "deleteDashboard_one": "“{{name}}” is deleted with its view. This cannot be undone.",
+        "deleteDashboard_other": "“{{name}}” is deleted with its {{count}} views. This cannot be undone.",
+        "deleteView": "“{{name}}” is deleted. This cannot be undone.",
+        "reset": "“{{name}}” then shows the default of your experience level again. Your widgets and their arrangement are lost.",
+        "resetDashboard_one": "“{{name}}” then shows the default of your experience level again. Your widgets and their arrangement are lost, and one other view is deleted. This cannot be undone.",
+        "resetDashboard_other": "“{{name}}” then shows the default of your experience level again. Your widgets and their arrangement are lost, and {{count}} other views are deleted. This cannot be undone."
+      },
+      "done": {
+        "created": "“{{name}}” created",
+        "renamed": "Renamed to “{{name}}”",
+        "default": "“{{name}}” is now your default dashboard",
+        "moved": "“{{name}}” is now at position {{position}} of {{total}}",
+        "reset": "“{{name}}” reset",
+        "deleted": "“{{name}}” deleted"
+      }
     }
   },
   "storageSettings": {

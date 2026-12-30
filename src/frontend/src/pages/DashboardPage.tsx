@@ -114,6 +114,7 @@ export default function DashboardPage() {
     status,
     reload,
     layout,
+    levelDefault,
     widgetUnavailableReason,
     isWidgetRenderable,
     catalogLoaded,
@@ -166,7 +167,14 @@ export default function DashboardPage() {
     if (dashboardKey !== undefined) navigate(DEFAULT_DASHBOARD_PATH, { replace: true, state: GARDEN_CHANGED });
   }, [garden, dashboardKey, navigate]);
 
-  const title = shown ? dashboardTitle(t, shown.dashboard, shown.view) : t('pages.dashboard.title');
+  // The view the user is just deleting at its own address: it is gone a moment before the page is somewhere else. Until
+  // then the navigation stays, which knows where to go and where to put the focus.
+  const [leaving, setLeaving] = useState<string | null>(null);
+  const [lastShown, setLastShown] = useState(shown);
+  if (shown !== null && shown !== lastShown) setLastShown(shown);
+  const navigated = shown ?? (leaving === place ? lastShown : null);
+
+  const title = navigated ? dashboardTitle(t, navigated.dashboard, navigated.view) : t('pages.dashboard.title');
   useEffect(() => {
     if (!shown || dashboardKey === undefined) return;
     dispatch(setBreadcrumbs([{ label: 'nav.dashboard', path: DEFAULT_DASHBOARD_PATH }, { label: title }]));
@@ -311,7 +319,7 @@ export default function DashboardPage() {
   // The edit surface shows unavailable widgets as well, so they can be removed there (REQ-045 §3.6).
   const isEmpty = !effectiveLayout.widgets.some((w) => gridEditable || isWidgetRenderable(w.widget_key));
 
-  if (loaded && !shown && !editMode) {
+  if (loaded && !shown && !editMode && leaving !== place) {
     return (
       <Suspense fallback={<LoadingSkeleton variant="card" />}>
         <NotFoundPage hint={t('dashboard.views.notFoundHint')} />
@@ -441,7 +449,16 @@ export default function DashboardPage() {
         </Stack>
       </Box>
 
-      {shown && <DashboardViewNav shown={shown} dashboards={dashboards} />}
+      {navigated && (
+        <DashboardViewNav
+          shown={navigated}
+          dashboards={dashboards}
+          levelDefault={levelDefault}
+          locked={editMode}
+          onLeaving={(isLeaving) => setLeaving(isLeaving ? place : null)}
+          focusTitle={focusTitle}
+        />
+      )}
 
       {!editMode && isPhone && (
         <Typography
