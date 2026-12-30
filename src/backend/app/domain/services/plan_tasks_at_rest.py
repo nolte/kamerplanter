@@ -20,9 +20,11 @@ if TYPE_CHECKING:
 
 #: A run can hold hundreds of plants; the instruction names this many of a kind.
 _NAMED_PLANTS = 10
-_NO_WATER = ". Do not water, at dry rest: "
-_NO_FERTILIZER = ". Plain water only, no fertilizer: "
-_NOTE = re.compile(f"(?:{re.escape(_NO_WATER)}|{re.escape(_NO_FERTILIZER)}).*", re.DOTALL)
+_NO_WATER = "Do not water, at dry rest"
+_NO_FERTILIZER = "Plain water only, no fertilizer"
+#: The brackets mark where a note ends: the user may have written before and after it.
+_NOTE = re.compile(rf" \[(?:{_NO_WATER}|{_NO_FERTILIZER}): [^\[\]]*\]")
+_NO_BRACKETS = str.maketrans("[]", "()")
 
 
 def with_rest_note(instruction: str, rest: RunRest, *, feeds: bool) -> str:
@@ -36,7 +38,7 @@ def _names(lead: str, plants: Collection[str]) -> str:
     if not names:
         return ""
     more = f" and {len(names) - _NAMED_PLANTS} more" if len(names) > _NAMED_PLANTS else ""
-    return f"{lead}{', '.join(names[:_NAMED_PLANTS])}{more}"
+    return f" [{lead}: {', '.join(names[:_NAMED_PLANTS]).translate(_NO_BRACKETS)}{more}]"
 
 
 def adapt_open_plan_tasks(

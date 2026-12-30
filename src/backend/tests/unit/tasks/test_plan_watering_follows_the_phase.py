@@ -19,6 +19,7 @@ from app.domain.engines.nutrient_plan_engine import PlanPosition
 from app.domain.engines.watering_schedule_engine import RunRest
 from app.domain.models.nutrient_plan import DeliveryChannel, NutrientPlanPhaseEntry, WateringSchedule
 from app.domain.models.task import Task
+from app.domain.services.plan_tasks_at_rest import with_rest_note
 
 DAILY = {"schedule_mode": "interval", "interval_days": 1}
 WEEKLY = {"schedule_mode": "interval", "interval_days": 7}
@@ -417,7 +418,7 @@ def test_the_task_of_a_mixed_run_names_the_plants_that_stay_dry(world: _World) -
     world.stands("vegetative", entries=[GROW]).rests(RunRest({"plant": "D-1"}))
 
     assert world.new_tasks() == ["grow"]
-    assert world.tasks[-1].instruction.endswith(". Do not water, at dry rest: D-1")
+    assert world.tasks[-1].instruction.endswith(" [Do not water, at dry rest: D-1]")
     (call,) = world.deps.get_watering_repo.return_value.get_last_watering_date_for_run.call_args_list
     assert set(call.kwargs["leaving_out"]) == {"plant"}
     assert world.care_reminder_runs()
@@ -482,13 +483,32 @@ def test_an_open_task_of_a_mixed_run_names_the_plants_that_went_dry_since(world:
     world.stands("vegetative", entries=[GROW]).has_open_task(3, "grow", instruction="Scheduled drench. My own words")
 
     world.rests(RunRest({"plant": "D-1"})).new_tasks()
-    assert world.tasks[0].instruction == "Scheduled drench. My own words. Do not water, at dry rest: D-1"
+    assert world.tasks[0].instruction == "Scheduled drench. My own words [Do not water, at dry rest: D-1]"
 
     world.rests(RunRest({"plant": "D-1", "p2": "D-2"})).new_tasks()
-    assert world.tasks[0].instruction == "Scheduled drench. My own words. Do not water, at dry rest: D-1, D-2"
+    assert world.tasks[0].instruction == "Scheduled drench. My own words [Do not water, at dry rest: D-1, D-2]"
 
     world.rests(RunRest()).new_tasks()
     assert world.tasks[0].instruction == "Scheduled drench. My own words"
+
+
+def test_what_the_user_wrote_around_the_note_stays() -> None:
+    noted = with_rest_note("Scheduled drench. Slowly", RunRest({"p": "D-1"}, unfed={"q": "Rose cv. Bob"}), feeds=True)
+    edited = f"{noted} Take the small can.\nThen the bed. "
+
+    assert (
+        with_rest_note(edited, RunRest(), feeds=True) == "Scheduled drench. Slowly Take the small can.\nThen the bed. "
+    )
+    renamed = with_rest_note(edited, RunRest({"p": "D-2"}), feeds=True)
+    assert "D-2" in renamed and "D-1" not in renamed and "Bob" not in renamed
+    assert "Take the small can.\nThen the bed. " in renamed
+    assert with_rest_note(renamed, RunRest({"p": "D-2"}), feeds=True) == renamed
+
+
+def test_a_plant_name_cannot_end_the_note_early() -> None:
+    noted = with_rest_note("Scheduled drench", RunRest({"p": "D [old] 1"}), feeds=False)
+
+    assert with_rest_note(noted, RunRest(), feeds=False) == "Scheduled drench"
 
 
 def test_an_instruction_that_is_right_is_not_written_again(world: _World) -> None:
@@ -529,7 +549,7 @@ def test_a_feeding_task_leaves_a_resting_plant_to_its_watering_reminder(
     world.stands("vegetative", entries=[entry]).rests(ONE_RESTS)
 
     assert world.new_tasks() == [channel]
-    assert world.tasks[-1].instruction.endswith(". Plain water only, no fertilizer: R-1")
+    assert world.tasks[-1].instruction.endswith(" [Plain water only, no fertilizer: R-1]")
     assert _left_out(world) == {channel or None: {"plant"}}
     assert world.care_reminder_runs()
 
@@ -549,7 +569,17 @@ def test_beside_a_feeding_channel_the_water_channel_serves_the_resting_plant(wor
     assert world.new_tasks() == ["feed", "water"]
     assert ["R-1" in task.instruction for task in world.tasks] == [True, False]
     assert _left_out(world) == {"feed": {"plant"}, "water": set()}
-    assert not world.care_reminder_runs()
+
+
+@pytest.mark.parametrize("rest", ["ONE_RESTS", "ALL_REST"])
+def test_a_rare_flush_does_not_replace_the_watering_reminder_of_an_unfed_plant(world: _World, rest: str) -> None:
+    """The plan counts on the feed for the days between; without it the plant would get water every 14 days only."""
+    flush = _channel("flush", {"schedule_mode": "interval", "interval_days": 14})
+    entry = _entry(PhaseName.VEGETATIVE, 1, (1, 4), _feeding("feed"), flush)
+
+    world.stands("vegetative", entries=[entry]).rests({"ONE_RESTS": ONE_RESTS, "ALL_REST": ALL_REST}[rest])
+
+    assert world.care_reminder_runs()
 
 
 @pytest.mark.parametrize("entry", [FEED, FEED_THE_RUN], ids=["channel", "whole run"])
@@ -566,7 +596,6 @@ def test_a_run_nobody_may_feed_keeps_its_plain_water(world: _World) -> None:
 
     assert world.new_tasks() == []
     assert _statuses(world) == [TaskStatus.PENDING]
-    assert not world.care_reminder_runs()
 
 
 # ── A plan or a rest that cannot be read ───────────────────────────────
@@ -583,7 +612,7 @@ def test_an_unreadable_plan_waters_no_plant_at_dry_rest(world: _World) -> None:
     assert world.care_reminder_runs()
 
     assert world.rests(RunRest({"plant": "D-1"})).new_tasks() == [""]
-    assert world.tasks[-1].instruction.endswith(". Do not water, at dry rest: D-1")
+    assert world.tasks[-1].instruction.endswith(" [Do not water, at dry rest: D-1]")
     assert world.care_reminder_runs()
 
 
@@ -597,7 +626,7 @@ def test_an_unreadable_plan_counts_as_feeding(world: _World) -> None:
 
 def test_with_unreadable_phases_the_care_reminders_take_over(world: _World) -> None:
     """The plan cannot know who rests; the reminder of each plant does. The names in an open task stay."""
-    text = "Scheduled drench. Do not water, at dry rest: D-1"
+    text = "Scheduled drench [Do not water, at dry rest: D-1]"
     world.stands("vegetative", entries=[GROW]).has_open_task(3, "grow", instruction=text)
     runs = world.deps.get_planting_run_service.return_value
     runs.get_plan_standing.side_effect = RuntimeError("unreadable")

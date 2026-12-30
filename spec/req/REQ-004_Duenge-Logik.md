@@ -2823,12 +2823,12 @@ Der bestehende Celery-Beat-Task `watering-generate-tasks-daily` wird erweitert:
 - **Ruhen alle Pflanzen dieser Phase trocken**, gießt der Plan den Run heute nicht: keine Aufgabe, keine Termine. Die übrigen Pflanzen bekommen ihre Pflegeerinnerungen.
 - **Sonst** entsteht die Aufgabe für den Run. Sie nennt die Pflanzen, die trocken bleiben. Diese zählen nicht für das letzte Gießen, und die Bestätigung schreibt für sie weder Gieß- noch Düngeeintrag noch Pflegebestätigung.
 - **Bestätigt der Nutzer ein Gießen, obwohl alle Pflanzen trocken ruhen**, wird es für alle erfasst: Er hat gegossen. Entfernte Pflanzen und solche ohne Phase ändern daran nichts.
-- **Offene Aufgaben:** Gießt der Plan den Run nicht mehr, schließt der nächste Lauf des Erzeugers die offenen Planaufgaben (`PENDING`) als `skipped`, und ihre Benachrichtigungen gelten als erledigt. Aufgaben in Bearbeitung, wieder geöffnete und wiederkehrende bleiben offen. Im gemischten Run ergänzt oder entfernt der Lauf die Namen der ruhenden Pflanzen in der Anweisung offener Aufgaben; der übrige Text bleibt.
+- **Offene Aufgaben:** Gießt der Plan den Run nicht mehr, schließt der nächste Lauf des Erzeugers die offenen Planaufgaben (`PENDING`) als `skipped`, und ihre Benachrichtigungen gelten als erledigt. Aufgaben in Bearbeitung, wieder geöffnete und wiederkehrende bleiben offen. Im gemischten Run ergänzt oder entfernt der Lauf die Namen der ruhenden Pflanzen in der Anweisung offener Aufgaben, in eckigen Klammern; der Text davor und dahinter bleibt.
 
 **Kein Dünger in der Ruhe:** Schaltet die Phase einer Pflanze das Düngen stumm (Regel „Ruhephasen“, also auch `maintenance` und `repotting_recovery`), bekommt sie den Dünger des Runs nicht. Überdüngen schadet mehr als eine ausgelassene Düngung.
 
 - **Düngt die Aufgabe**, versorgt der Plan diese Pflanze nicht: Die Aufgabe nennt sie („nur Wasser“), sie zählt nicht für das letzte Gießen, die Bestätigung schreibt nichts für sie, und ihre eigene Gieß-Erinnerung läuft weiter. So wird sie gegossen, aber nicht gedüngt.
-- **Eine Aufgabe mit reinem Wasser** versorgt sie wie jede andere Pflanze. Gibt es daneben einen düngenden Kanal, gilt die Ausnahme nur für diesen.
+- **Eine Aufgabe mit reinem Wasser** versorgt sie wie jede andere Pflanze. Düngt daneben ein anderer Kanal, nennt nur dessen Aufgabe sie, und sie behält ihre eigene Gieß-Erinnerung: Ein seltener Klarwasser-Kanal ersetzt das Wasser nicht, das ihr zwischen den Düngungen fehlt.
 - **Ob eine Aufgabe düngt**, entscheidet die Regel aus REQ-037 §3.4 (F-30) am geltenden Eintrag; im Zweifel düngt sie.
 - **Ist keine Pflanze übrig, die gedüngt werden darf**, entsteht keine düngende Aufgabe, und offene werden wie oben geschlossen. Die Pflegeerinnerungen übernehmen das Gießen.
 

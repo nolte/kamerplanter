@@ -19,7 +19,8 @@ class AppliedWatering:
     schedule: WateringSchedule | None = None
     #: Phase of the entry that applies; empty for a plan without entries.
     phase_name: str = ""
-    #: The tasks that give fertilizer: channel ids, ``None`` for the one task of the whole run.
+    #: What gives fertilizer today, also where it is dropped because nobody may be fed: channel ids, ``None`` for the
+    #: one task of the whole run.
     feeds: frozenset[str | None] = frozenset()
 
     def task_feeds(
@@ -34,8 +35,11 @@ class AppliedWatering:
         return not is_plain_watering(channel_id, entries, schedule=plan_schedule)
 
     def left_to_reminders(self, rest: RunRest) -> set[str]:
-        """The plants no task of today serves: they keep the care reminders of their phase."""
-        return set(rest.left_out(feeds=self._tasks() <= self.feeds))
+        """The plants that keep the care reminders of their phase, because the plan does not water them as intended.
+
+        One feeding task is enough: a rare flush beside it does not replace the water the plant misses.
+        """
+        return set(rest.left_out(feeds=bool(self.feeds)))
 
     def _tasks(self) -> set[str | None]:
         whole_run: set[str | None] = {None} if self.schedule is not None else set()
