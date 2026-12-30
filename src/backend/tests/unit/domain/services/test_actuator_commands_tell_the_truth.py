@@ -3,8 +3,9 @@
 * An emergency stop lists every device it did not reach in ``failed`` — an
   unreachable Home Assistant, MQTT (no broker client), a manual actuator, a refused
   value — and names in ``task_created`` those a manual task exists for.
-* An MQTT command fails, keeps the stored state and creates a fallback task; the
-  30-second control loop does not repeat it on every tick.
+* An MQTT command fails, keeps the stored state and creates a fallback task.
+* The 30-second control loop asks once per change for a device it cannot reach: one
+  task for "on", one for "off", none for a repeat.
 """
 
 from __future__ import annotations
@@ -13,8 +14,24 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from app.common.enums import ActuatorType, ControlEventSource, ScheduleType
-from app.domain.models.actuator import Actuator, ControlSchedule, ManualOverride, ScheduleEntry
+from app.common.enums import (
+    ActionCommand,
+    ActuatorType,
+    ConditionOperator,
+    ControlEventSource,
+    ScheduleType,
+    TaskStatus,
+)
+from app.domain.models.actuator import (
+    Actuator,
+    ControlRule,
+    ControlSchedule,
+    HysteresisConfig,
+    ManualOverride,
+    RuleAction,
+    RuleCondition,
+    ScheduleEntry,
+)
 from tests.unit.domain.services.test_actuator_service import (
     FakeActuatorRepo,
     FakeHaClient,
@@ -139,89 +156,280 @@ class TestMqttCommand:
         assert created.is_online is False
 
 
-def _always_on(value: float | None = None) -> ControlSchedule:
-    entries = [
-        ScheduleEntry(time_on="00:00", time_off="12:00", value=value),
-        ScheduleEntry(time_on="12:00", time_off="00:00", value=value),
-    ]
+NOON = datetime(2026, 12, 30, 12, 0, tzinfo=UTC)
+
+
+def _windows(*windows: tuple[str, str], value: float | None = None) -> ControlSchedule:
     return ControlSchedule(
-        tenant_key="t1", actuator_key="mq", name="on", schedule_type=ScheduleType.DAILY, entries=entries
+        tenant_key="t1",
+        actuator_key="mq",
+        name="windows",
+        schedule_type=ScheduleType.DAILY,
+        entries=[ScheduleEntry(time_on=on, time_off=off, value=value) for on, off in windows],
     )
 
 
-class TestTheLoopDoesNotRepeatAnMqttCommandEveryTick:
-    def _tick(self, service, repo, count: int = 1, readings: dict[str, float] | None = None):
-        return [service.evaluate_actuator(repo.actuators["mq"], readings or {}) for _ in range(count)]
+def _rule(on: float, off: float, *, safety: bool = False) -> ControlRule:
+    return ControlRule(
+        tenant_key="t1",
+        actuator_key="mq",
+        name="dry air",
+        sensor_parameter="vpd",
+        condition=RuleCondition(operator=ConditionOperator.GT, threshold=on),
+        action=RuleAction(command=ActionCommand.TURN_ON),
+        hysteresis=HysteresisConfig(
+            on_threshold=on, off_threshold=off, min_on_duration_seconds=0, min_off_duration_seconds=0
+        ),
+        is_safety_rule=safety,
+    )
 
-    def test_a_schedule_leaves_one_event_and_one_task(self, repo):
-        _add(repo, _device("mq", "mqtt", state="off"))
-        repo.active_schedules = [_always_on()]
-        tasks = FakeTaskRepo()
 
-        events = self._tick(_service(repo, task_repo=tasks), repo, count=5)
+class Loop:
+    """Drives the control loop over one device at chosen times of a day."""
 
-        assert [event is not None for event in events] == [True, False, False, False, False]
-        assert (len(repo.events), len(tasks.tasks)) == (1, 1)
+    def __init__(self, repo: FakeActuatorRepo, monkeypatch, *, ha: FakeHaClient | None = None, tasks=None) -> None:
+        self.repo = repo
+        self.tasks = tasks if tasks is not None else FakeTaskRepo()
+        self.service = _service(repo, ha=ha, task_repo=self.tasks)
+        self._now = NOON
+        monkeypatch.setattr(self.service, "_now", lambda: self._now)
 
-    def test_a_numeric_value_above_the_envelope_is_recognised_as_the_same_command(self, repo):
-        _add(repo, _device("mq", "mqtt", state="off", min_value=0.0, max_value=80.0))
-        repo.active_schedules = [_always_on(value=100.0)]
+    def at(self, clock: str, *, ticks: int = 3, vpd: float | None = None) -> None:
+        hour, minute = clock.split(":")
+        self._now = NOON.replace(hour=int(hour), minute=int(minute))
+        for _ in range(ticks):
+            self.service.evaluate_actuator(self.repo.actuators["mq"], {} if vpd is None else {"vpd": vpd})
+            self._now += timedelta(seconds=30)
 
-        self._tick(_service(repo, task_repo=FakeTaskRepo()), repo, count=3)
+    def finish_tasks(self) -> None:
+        for task in self.tasks.tasks:
+            task.status = TaskStatus.COMPLETED
 
-        assert [event.value for event in repo.events] == [80.0]
+    @property
+    def commands(self) -> list[str]:
+        return [event.command for event in self.repo.events]
 
-    def test_it_is_repeated_after_a_day(self, repo, monkeypatch):
-        _add(repo, _device("mq", "mqtt", state="off"))
-        repo.active_schedules = [_always_on()]
-        service = _service(repo, task_repo=FakeTaskRepo())
-        self._tick(service, repo)
+    @property
+    def task_names(self) -> list[str]:
+        return [task.name for task in self.tasks.tasks]
 
-        later = datetime.now(UTC) + timedelta(hours=24)
-        monkeypatch.setattr(service, "_now", lambda: later)
-        self._tick(service, repo, count=2)
 
-        assert len(repo.events) == 2
+@pytest.fixture(params=["mqtt", "home_assistant"])
+def unreachable_loop(request, repo, monkeypatch) -> Loop:
+    """A device nothing reaches: MQTT, or Home Assistant during an outage."""
+    _add(repo, _device("mq", request.param, state="off"))
+    return Loop(repo, monkeypatch, ha=FakeHaClient(fail=True))
 
-    def test_an_override_is_not_repeated_after_its_first_attempt(self, repo):
-        _add(repo, _device("mq", "mqtt", state="off"))
-        tasks = FakeTaskRepo()
-        service = _service(repo, task_repo=tasks)
-        now = datetime.now(UTC)
+
+class TestTheLoopAsksOncePerChange:
+    """The loop decides against what it last asked for, because the stored state never changes."""
+
+    def test_a_window_asks_for_on_and_for_off(self, unreachable_loop, repo):
+        repo.active_schedules = [_windows(("06:00", "08:00"))]
+        unreachable_loop.at("05:00")
+        assert repo.events == []  # never asked for anything and off: nothing to switch off
+
+        unreachable_loop.at("06:00")
+        unreachable_loop.at("07:30")
+        unreachable_loop.at("08:00")
+        unreachable_loop.at("12:00")
+
+        assert unreachable_loop.commands == ["turn_on", "turn_off"]
+        assert unreachable_loop.task_names == ["Manual: turn on Device mq", "Manual: turn off Device mq"]
+        assert repo.actuators["mq"].current_state == "off"  # the stored state claims nothing
+
+    def test_two_windows_a_day_ask_four_times(self, unreachable_loop, repo):
+        repo.active_schedules = [_windows(("06:00", "08:00"), ("18:00", "20:00"))]
+
+        for clock in ("06:00", "08:00", "18:00", "20:00"):
+            unreachable_loop.at(clock)
+            unreachable_loop.finish_tasks()
+
+        assert unreachable_loop.commands == ["turn_on", "turn_off", "turn_on", "turn_off"]
+        assert len(unreachable_loop.tasks.tasks) == 4
+
+    def test_a_finished_task_is_not_created_again_within_the_window(self, unreachable_loop, repo):
+        repo.active_schedules = [_windows(("06:00", "08:00"))]
+        unreachable_loop.at("06:00")
+        unreachable_loop.finish_tasks()
+
+        unreachable_loop.at("06:10")
+
+        assert len(unreachable_loop.tasks.tasks) == 1
+
+    def test_a_rule_follows_its_on_and_off_threshold(self, unreachable_loop, repo):
+        repo.active_rules = [_rule(1.5, 1.2)]
+
+        for clock, vpd in (("06:00", 1.4), ("06:10", 1.6), ("06:20", 1.4), ("06:30", 1.1), ("06:40", 1.4)):
+            unreachable_loop.at(clock, vpd=vpd)
+
+        assert unreachable_loop.commands == ["turn_on", "turn_off"]
+
+    def test_a_safety_rule_asks_again_after_the_schedule_did(self, unreachable_loop, repo):
+        repo.active_schedules = [_windows(("06:00", "08:00"))]
+        repo.active_rules = [_rule(1.5, 1.2, safety=True)]
+        # 1.3 lies inside the band: the rule says nothing and the schedule decides.
+        unreachable_loop.at("06:00", vpd=1.3)
+        unreachable_loop.at("08:00", vpd=1.3)
+        unreachable_loop.finish_tasks()
+
+        unreachable_loop.at("09:00", vpd=1.6)
+
+        assert unreachable_loop.commands == ["turn_on", "turn_off", "turn_on"]
+        assert repo.events[-1].event_source == ControlEventSource.FALLBACK_TASK
+        assert len(unreachable_loop.tasks.tasks) == 3
+
+    def test_an_override_does_not_repeat_its_first_attempt(self, unreachable_loop, repo):
         override = ManualOverride(
-            started_at=now, expires_at=now + timedelta(hours=1), override_state="on", created_by="u1"
+            started_at=NOON, expires_at=NOON + timedelta(hours=1), override_state="on", created_by="u1"
         )
-        service.set_override("mq", override, "u1", tenant_key="t1")
+        unreachable_loop.service.set_override("mq", override, "u1", tenant_key="t1")
         repo.active_override = override
 
-        self._tick(service, repo, count=3)
+        unreachable_loop.at("12:01")
 
-        assert (len(repo.events), len(tasks.tasks)) == (1, 1)
+        assert unreachable_loop.commands == ["turn_on"]
 
-    def test_a_different_command_is_still_attempted(self, repo):
-        _add(repo, _device("mq", "mqtt", state="on"))
-        service = _service(repo, task_repo=FakeTaskRepo())
-        service.send_command("mq", "turn_on", tenant_key="t1")
-        repo.active_schedules = [
-            ControlSchedule(name="never", entries=[ScheduleEntry(time_on="00:00", time_off="00:00")])
+    def test_a_task_that_could_not_be_stored_is_retried_without_new_events(self, repo, monkeypatch):
+        _add(repo, _device("mq", "mqtt", state="off"))
+        repo.active_schedules = [_windows(("06:00", "08:00"))]
+        tasks = RejectingTaskRepo()
+        loop = Loop(repo, monkeypatch, tasks=tasks)
+        loop.at("06:00")
+        assert (len(repo.events), tasks.tasks) == (1, [])
+
+        monkeypatch.setattr(RejectingTaskRepo, "create_task", FakeTaskRepo.create_task)
+        loop.at("06:10")
+
+        assert len(tasks.tasks) == 1
+        assert [event.event_source for event in repo.events] == [
+            ControlEventSource.SCHEDULE,
+            ControlEventSource.FALLBACK_TASK,
         ]
 
-        self._tick(service, repo, count=2)
 
-        assert [event.command for event in repo.events] == ["turn_on", "turn_off"]
+@pytest.mark.parametrize("value", [100.0, 0.0])
+@pytest.mark.parametrize("protocol", ["mqtt", "home_assistant"])
+def test_a_clamped_or_zero_value_is_recognised_as_the_same_command(repo, monkeypatch, protocol, value):
+    _add(repo, _device("mq", protocol, state="on", min_value=0.0, max_value=80.0))
+    repo.active_schedules = [_windows(("06:00", "08:00"), value=value)]
+    loop = Loop(repo, monkeypatch, ha=FakeHaClient())
 
-    def test_home_assistant_is_still_retried_on_every_tick(self, repo):
-        """A Home Assistant that comes back must get the command; only MQTT has nothing to come back."""
+    loop.at("06:00")
+
+    assert [event.value for event in repo.events] == [min(value, 80.0)]
+
+
+class TestHomeAssistantComesBack:
+    def _loop(self, repo, monkeypatch) -> tuple[Loop, FakeHaClient]:
         _add(repo, _device("mq", "home_assistant", state="off"))
-        repo.active_schedules = [_always_on()]
+        repo.active_schedules = [_windows(("06:00", "08:00"))]
         ha = FakeHaClient(fail=True)
-        service = _service(repo, ha=ha, task_repo=FakeTaskRepo())
-        self._tick(service, repo, count=2)
+        return Loop(repo, monkeypatch, ha=ha), ha
 
+    def test_it_gets_the_pending_on(self, repo, monkeypatch):
+        loop, ha = self._loop(repo, monkeypatch)
+        loop.at("06:00")
         ha.fail = False
-        self._tick(service, repo)
 
+        loop.at("06:10")
+
+        assert [call[1] for call in ha.calls] == ["turn_on"]
+        assert [event.success for event in repo.events] == [False, True]
         assert repo.actuators["mq"].current_state == "on"
+
+    def test_it_gets_the_pending_off_of_a_device_switched_on_by_hand(self, repo, monkeypatch):
+        loop, ha = self._loop(repo, monkeypatch)
+        loop.at("06:00")
+        loop.at("08:00")
+        ha.fail = False
+
+        loop.at("08:10")
+
+        assert [call[1] for call in ha.calls] == ["turn_off"]
+        assert loop.commands == ["turn_on", "turn_off", "turn_off"]
+
+
+@pytest.mark.parametrize("protocol", ["home_assistant", "mqtt", "manual"])
+def test_a_second_emergency_stop_does_not_duplicate_an_open_task(repo, protocol):
+    # Same name on purpose: an open task belongs to its actuator, not to a name.
+    _add(repo, _device("p1", protocol), _device("p2", protocol).model_copy(update={"name": "Device p1"}))
+    tasks = FakeTaskRepo()
+    service = _service(repo, ha=FakeHaClient(fail=True), task_repo=tasks)
+    service.emergency_stop("water_leak", "u1", tenant_key="t1")
+
+    result = service.emergency_stop("water_leak", "u1", tenant_key="t1")
+
+    assert result["task_created"] == ["p1", "p2"]
+    assert [task.entity_key for task in tasks.tasks] == ["p1", "p2"]
+
+
+class TestEmergencyStopStorageErrors:
+    def _broken(self, repo, method: str) -> None:
+        def broken(*args, **kwargs):
+            raise RuntimeError("arango down")
+
+        setattr(repo, method, broken)
+
+    @pytest.mark.parametrize("method", ["update_actuator", "create_event"])
+    def test_a_switched_device_is_stopped_although_it_could_not_be_recorded(self, repo, method):
+        _add(repo, _device("ha", "home_assistant"))
+        self._broken(repo, method)
+
+        result = _service(repo, ha=FakeHaClient(), task_repo=FakeTaskRepo()).emergency_stop(
+            "water_leak", "u1", tenant_key="t1"
+        )
+
+        assert (result["stopped"], result["failed"]) == (["ha"], [])
+
+    @pytest.mark.parametrize("method", ["update_actuator", "create_event"])
+    def test_a_stored_task_is_named_although_the_event_could_not_be_recorded(self, repo, method):
+        _add(repo, _device("mq", "mqtt"))
+        self._broken(repo, method)
+
+        result = _service(repo, task_repo=FakeTaskRepo()).emergency_stop("water_leak", "u1", tenant_key="t1")
+
+        assert (result["failed"], result["task_created"]) == (["mq"], ["mq"])
+
+    def test_a_dispatch_that_breaks_before_the_command_is_failed(self, repo, monkeypatch):
+        _add(repo, _device("p1", "home_assistant"), _device("p2", "home_assistant"))
+        service = _service(repo, ha=FakeHaClient(), task_repo=FakeTaskRepo())
+        original = service._dispatch_home_assistant
+
+        def breaks_for_p1(actuator, command, value):
+            if actuator.key == "p1":
+                raise RuntimeError("grant lookup failed")
+            return original(actuator, command, value)
+
+        monkeypatch.setattr(service, "_dispatch_home_assistant", breaks_for_p1)
+
+        result = service.emergency_stop("water_leak", "u1", tenant_key="t1")
+
+        assert (result["stopped"], result["failed"], result["task_created"]) == (["p2"], ["p1"], [])
+
+
+def test_the_fire_alarm_switches_a_generic_switch_off(repo):
+    _add(repo, _device("sw", "home_assistant", kind=ActuatorType.GENERIC_SWITCH))
+
+    result = _service(repo, ha=FakeHaClient(), task_repo=FakeTaskRepo()).emergency_stop(
+        "fire_alarm", "u1", tenant_key="t1"
+    )
+
+    assert result["stopped"] == ["sw"]
+
+
+def test_the_task_of_a_manual_device_says_to_report_the_switch_back(repo):
+    _add(repo, _device("man", "manual"))
+    tasks = FakeTaskRepo()
+    service = _service(repo, task_repo=tasks)
+    service.emergency_stop("water_leak", "u1", tenant_key="t1")
+    assert "„Ausschalten“" in tasks.tasks[0].instruction_de
+    assert "“Turn off”" in tasks.tasks[0].instruction
+
+    service.send_command("man", "turn_off", tenant_key="t1")  # what the text tells the user to press
+
+    assert repo.actuators["man"].current_state == "off"
+    assert len(tasks.tasks) == 1
 
 
 class TestClosedTenant:
@@ -246,6 +454,19 @@ class TestClosedTenant:
             service.drive_to_safe_state(repo.actuators["mq"], {"temperature": 38.0})
 
         assert [(event.command, event.success) for event in repo.events] == [("turn_on", False)]
+
+    def test_a_safety_rule_is_retried_until_home_assistant_is_back(self, repo):
+        _add(repo, _device("mq", "home_assistant", kind=ActuatorType.COOLER, state="off"))
+        repo.active_rules = [_overheat_cooler_rule()]
+        ha = FakeHaClient(fail=True)
+        service = _service(repo, ha=ha, task_repo=FakeTaskRepo())
+        for _ in range(3):
+            service.drive_to_safe_state(repo.actuators["mq"], {"temperature": 38.0})
+        ha.fail = False
+
+        service.drive_to_safe_state(repo.actuators["mq"], {"temperature": 38.0})
+
+        assert [event.success for event in repo.events] == [False, True]
 
 
 def test_a_manual_command_whose_task_could_not_be_stored_is_not_a_success(repo):

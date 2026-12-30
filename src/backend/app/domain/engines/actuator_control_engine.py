@@ -71,6 +71,11 @@ def clamp_to_bounds(value: float | None, min_value: float | None, max_value: flo
     return value
 
 
+def target_state(command: str, value: float | None) -> str:
+    """The state a command drives the device to: ``off`` for ``turn_off`` and for the value ``0``."""
+    return "off" if command == ActionCommand.TURN_OFF.value or value == 0 else "on"
+
+
 def derive_actuator_command(
     override_value: float | None,
     override_state: str | None,
@@ -141,6 +146,8 @@ class ControlEngine:
             if result is not None:
                 result.priority = PRIORITY_RULE + rule.priority
                 candidates.append(result)
+
+        candidates.extend(self._firing_rule_claims(active_rules, sensor_readings, actuator))
 
         for schedule in active_schedules:
             if not schedule.is_active:
@@ -278,6 +285,41 @@ class ControlEngine:
             )
         return None
 
+    def _firing_rule_claims(
+        self, active_rules: list[ControlRule], sensor_readings: dict[str, float], actuator: Actuator
+    ) -> list[DesiredState]:
+        """Claims of the rules that switched a device on and still fire: keep it as it is (#3463).
+
+        ``_evaluate_rule`` is edge-triggered and says nothing about a device that is already on. A
+        lower priority — a schedule outside its window — then won, and the next tick the rule switched
+        the device on again. Inside the hysteresis band no claim is made: there the reading does not
+        tell whether the rule or the schedule switched the device on.
+        """
+        if (actuator.current_state or "off") == "off":
+            return []
+        claims: list[DesiredState] = []
+        for rule in active_rules:
+            reading = sensor_readings.get(rule.sensor_parameter)
+            if not rule.is_active or reading is None:
+                continue
+            if target_state(rule.action.command.value, rule.action.value) == "off":
+                continue
+            if not self._check_condition(rule.condition, reading, rule.hysteresis.on_threshold):
+                continue
+            band = PRIORITY_SAFETY_RULE if rule.is_safety_rule else PRIORITY_RULE
+            claims.append(
+                DesiredState(
+                    command=rule.action.command.value,
+                    value=actuator.current_value,
+                    state="on",
+                    source=ControlEventSource.SAFETY if rule.is_safety_rule else ControlEventSource.RULE,
+                    source_key=rule.key,
+                    priority=band + rule.priority,
+                    sensor_reading=reading,
+                )
+            )
+        return claims
+
     def _check_condition(self, condition: RuleCondition, value: float, threshold: float) -> bool:
         op = condition.operator
         if op == ConditionOperator.GT:
@@ -359,34 +401,31 @@ class ControlEngine:
 
 
 class HomeAssistantCommandMapper:
-    """Translates a Kamerplanter command into an HA ``(domain, service, data)``."""
+    """Translates a Kamerplanter command into an HA ``(domain, service, data)``.
 
-    _MAPPING: dict[str, dict[str, tuple[str, str, str | None]]] = {
-        "light": {
-            "turn_on": ("light", "turn_on", None),
-            "turn_off": ("light", "turn_off", None),
-            "set_value": ("light", "turn_on", "brightness_pct"),
-        },
-        "exhaust_fan": {
-            "turn_on": ("fan", "turn_on", None),
-            "turn_off": ("fan", "turn_off", None),
-            "set_value": ("fan", "set_percentage", "percentage"),
-        },
-        "circulation_fan": {
-            "turn_on": ("fan", "turn_on", None),
-            "turn_off": ("fan", "turn_off", None),
-            "set_value": ("fan", "set_percentage", "percentage"),
-        },
-        "heater": {
-            "turn_on": ("climate", "turn_on", None),
-            "turn_off": ("climate", "turn_off", None),
-            "set_value": ("climate", "set_temperature", "temperature"),
-        },
-        "humidifier": {
-            "turn_on": ("humidifier", "turn_on", None),
-            "turn_off": ("humidifier", "turn_off", None),
-            "set_value": ("humidifier", "set_humidity", "humidity"),
-        },
+    The service domain is the entity's own: Home Assistant answers ``fan.turn_off`` for
+    ``switch.exhaust_fan`` with 200 and switches nothing (#3463). A domain without the service
+    (``cover.turn_on``) is refused by Home Assistant, and the command fails visibly.
+    """
+
+    #: ``set_value`` service and data key per entity domain that takes a numeric level.
+    _VALUE_SERVICES: dict[str, tuple[str, str]] = {
+        "light": ("turn_on", "brightness_pct"),
+        "fan": ("set_percentage", "percentage"),
+        "climate": ("set_temperature", "temperature"),
+        "humidifier": ("set_humidity", "humidity"),
+    }
+    #: On/off services of domains that do not call them ``turn_on`` / ``turn_off``.
+    _ON_OFF_SERVICES: dict[str, tuple[str, str]] = {"valve": ("open_valve", "close_valve")}
+    #: Domains whose entities are switched through another domain's service.
+    _SERVICE_DOMAIN: dict[str, str] = {"group": "homeassistant"}
+    #: Domain per device type for a stored entity id without one.
+    _TYPE_DOMAIN: dict[str, str] = {
+        "light": "light",
+        "exhaust_fan": "fan",
+        "circulation_fan": "fan",
+        "heater": "climate",
+        "humidifier": "humidifier",
     }
 
     def map_command(
@@ -396,24 +435,19 @@ class HomeAssistantCommandMapper:
         command: str,
         value: float | None,
     ) -> tuple[str, str, dict]:
-        """Return ``(domain, service, service_data)`` for an HA service call."""
-        type_map = self._MAPPING.get(actuator_type)
-        if type_map is None:
-            # Fallback: treat as a generic switch.
-            service = "turn_off" if command == "turn_off" else "turn_on"
-            return ("switch", service, {"entity_id": entity_id})
+        """Return ``(domain, service, service_data)`` for an HA service call.
 
-        entry = type_map.get(command)
-        if entry is None:
-            service = "turn_off" if command == "turn_off" else "turn_on"
-            domain = type_map.get("turn_on", ("switch", "turn_on", None))[0]
-            return (domain, service, {"entity_id": entity_id})
-
-        domain, service, data_key = entry
+        A numeric level for an entity that only knows on and off becomes on, or off for ``0``.
+        """
+        prefix, dot, _ = entity_id.partition(".")
+        domain = prefix if dot else self._TYPE_DOMAIN.get(actuator_type, "switch")
         data: dict = {"entity_id": entity_id}
-        if data_key is not None and value is not None:
-            data[data_key] = value
-        return (domain, service, data)
+        if command == ActionCommand.SET_VALUE.value and value is not None and domain in self._VALUE_SERVICES:
+            service, data_key = self._VALUE_SERVICES[domain]
+            return (domain, service, {**data, data_key: value})
+        on, off = self._ON_OFF_SERVICES.get(domain, ("turn_on", "turn_off"))
+        service = off if target_state(command, value) == "off" else on
+        return (self._SERVICE_DOMAIN.get(domain, domain), service, data)
 
 
 class PhaseTransitionHandler:

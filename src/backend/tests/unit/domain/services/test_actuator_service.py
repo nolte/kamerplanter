@@ -89,7 +89,8 @@ class FakeActuatorRepo:
         return event
 
     def list_events(self, actuator_key, tenant_key, offset=0, limit=50):
-        matches = [e for e in self.events if e.actuator_key == actuator_key]
+        # Newest first, like the repository (#3463: the double answered oldest first).
+        matches = [e for e in reversed(self.events) if e.actuator_key == actuator_key]
         return matches[offset : offset + limit]
 
     def count_events(self, actuator_key, *, tenant_key):
@@ -223,6 +224,15 @@ class FakeTaskRepo:
     def create_task(self, task):
         self.tasks.append(task)
         return task
+
+    def get_tasks_for_entity(self, entity_type, entity_key, tenant_key, status=None, *, category=None):
+        return [
+            t
+            for t in self.tasks
+            if (t.entity_type, t.entity_key, t.tenant_key) == (entity_type, entity_key, tenant_key)
+            and status in (None, t.status)
+            and category in (None, t.category)
+        ]
 
 
 def _ha_actuator(key="act1", state="off"):
@@ -594,7 +604,9 @@ class TestEmergencyStop:
 
     def test_one_failing_actuator_does_not_abort_the_rest(self, repo):
         # Per-actuator isolation: a repository failure while stopping one pump must
-        # not prevent the other safety-relevant devices from being stopped.
+        # not prevent the other safety-relevant devices from being stopped. The pump
+        # itself was switched by Home Assistant before the write failed, and the
+        # result says what the device did (#3463).
         repo.actuators["p1"] = Actuator(
             _key="p1",
             tenant_key="t1",
@@ -627,8 +639,9 @@ class TestEmergencyStop:
 
         repo.update_actuator = flaky_update  # type: ignore[method-assign]
         result = service.emergency_stop("water_leak", "u1", tenant_key="t1")
-        assert "p1" in result["failed"]
-        assert "p2" in result["stopped"]  # the second pump was still stopped
+        assert result["stopped"] == ["p1", "p2"]  # the second pump was still stopped
+        assert result["failed"] == []
+        assert [event.actuator_key for event in repo.events] == ["p1", "p2"]
 
     def test_forced_on_without_bounds_uses_turn_on(self, repo):
         # SEC-001 under emergency: an exhaust fan with no envelope must still be

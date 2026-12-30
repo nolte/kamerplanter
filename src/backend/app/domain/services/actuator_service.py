@@ -21,7 +21,8 @@ from __future__ import annotations
 
 import math
 from collections.abc import Callable
-from datetime import UTC, datetime, timedelta
+from dataclasses import replace
+from datetime import UTC, datetime
 from typing import Any, Literal
 
 import structlog
@@ -32,6 +33,7 @@ from app.common.enums import (
     ControlEventSource,
     TaskCategory,
     TaskPriority,
+    TaskStatus,
 )
 from app.common.exceptions import NotFoundError, ValidationError
 from app.common.log_privacy import loggable_error
@@ -43,6 +45,7 @@ from app.domain.engines.actuator_control_engine import (
     HomeAssistantCommandMapper,
     clamp_to_bounds,
     derive_actuator_command,
+    target_state,
 )
 from app.domain.interfaces.site_repository import ISiteRepository
 from app.domain.interfaces.task_repository import ITaskRepository
@@ -65,11 +68,12 @@ from app.domain.services.location_ownership import require_owned_site
 
 logger = structlog.get_logger(__name__)
 
-#: How long the automatic control does not repeat a failed MQTT command (REQ-018 §1, #3463). The state of an
-#: MQTT actuator never changes, so every 30 s tick would write the same event and the same manual task again.
-MQTT_REPEAT_AFTER = timedelta(hours=24)
-#: Newest events searched for that attempt. MQTT writes no more than one per distinct command and day.
-_MQTT_REPEAT_LOOKBACK = 20
+#: Newest events searched for the last request of a device that was not reached. Repeats are not stored, so
+#: the request is the newest event unless storing a manual task failed in between.
+_REQUEST_LOOKBACK = 5
+
+#: A manual task in one of these states still tells somebody to switch the device.
+_OPEN_TASK_STATUSES = (TaskStatus.PENDING, TaskStatus.IN_PROGRESS)
 
 #: ``(English, German)`` instruction of the manual task, per reason the device was not switched.
 _FALLBACK_INSTRUCTIONS: dict[str, tuple[str, str]] = {
@@ -84,6 +88,19 @@ _FALLBACK_INSTRUCTIONS: dict[str, tuple[str, str]] = {
     "manual_actuator": (
         "This actuator is manually operated — perform the action by hand.",
         "Dieser Aktor wird manuell bedient — Aktion bitte von Hand ausführen.",
+    ),
+    # Emergency stop: the stored state stays, so the user has to report the switch back (REQ-018 §1).
+    "manual_emergency_off": (
+        "Emergency stop: switch this device off by hand now. Then press “Turn off” on its card under "
+        "Environment Control, and complete this task last.",
+        "Notabschaltung: Schalte dieses Gerät jetzt von Hand aus. Drücke danach unter Umgebungssteuerung auf "
+        "seiner Karte „Ausschalten“ und schließe diese Aufgabe erst dann ab.",
+    ),
+    "manual_emergency_on": (
+        "Emergency stop: switch this device on by hand now. Then press “Turn on” on its card under "
+        "Environment Control, and complete this task last.",
+        "Notabschaltung: Schalte dieses Gerät jetzt von Hand ein. Drücke danach unter Umgebungssteuerung auf "
+        "seiner Karte „Einschalten“ und schließe diese Aufgabe erst dann ab.",
     ),
 }
 
@@ -209,13 +226,20 @@ class ActuatorService:
         sensor_reading: float | None = None,
         on_unsafe_value: Literal["raise", "skip"] = "raise",
         fallback_task: bool = True,
-        manual_task_is_done: bool = True,
+        emergency: bool = False,
+        already_asked: bool = False,
+        newest: ControlEvent | None = None,
     ) -> ControlEvent | None:
         """Send one command and log its event; ``success`` only when the device's system took it over.
 
         A manual actuator is the exception: its task *is* the command, so the event succeeds and the
-        target state is carried on. ``manual_task_is_done=False`` (emergency stop) turns that off —
-        there a device somebody still has to switch is not switched.
+        target state is carried on. In an ``emergency`` that does not hold — a device somebody still
+        has to switch is not switched — and an event or state that cannot be stored is logged
+        instead of raised: the caller must learn what the device did.
+
+        The control loop passes ``already_asked`` when it repeats a command a manual task was already
+        created for, and ``newest``, the device's newest event: a repeated identical failure is not
+        stored again and returns ``None``.
         """
         # SEC (REQ-018): single chokepoint for every command path (direct, rule,
         # schedule, override, emergency). The safety invariant enforced here is:
@@ -247,7 +271,7 @@ class ActuatorService:
         value = clamp_to_bounds(value, actuator.min_value, actuator.max_value)
 
         previous_state = actuator.current_state
-        new_state = "off" if command == "turn_off" or value == 0 else "on"
+        new_state = target_state(command, value)
 
         success = True
         error_message: str | None = None
@@ -255,9 +279,10 @@ class ActuatorService:
 
         if actuator.protocol == ActuatorProtocol.MANUAL:
             # Manual actuator: never a direct command — always a task (§6 scenario 7).
-            if self._create_fallback_task(actuator, command, value, reason="manual_actuator"):
+            manual_reason = f"manual_emergency_{new_state}" if emergency else "manual_actuator"
+            if self._ensure_fallback_task(actuator, command, value, reason=manual_reason):
                 effective_source = ControlEventSource.FALLBACK_TASK
-                if not manual_task_is_done:
+                if emergency:
                     success, error_message = False, "Manual actuator: it must be switched by hand"
             else:
                 success, error_message = False, "The manual task could not be created"
@@ -271,8 +296,20 @@ class ActuatorService:
                 reason = "mqtt_unavailable"
             # Graceful degradation: device not reached -> manual task (§6 scenarios 6/12). Not for a closed
             # tenant (REQ-056 SEC-003): nobody can open the task; the failed event records the attempt.
-            if not success and fallback_task and self._create_fallback_task(actuator, command, value, reason=reason):
+            if (
+                not success
+                and fallback_task
+                and (already_asked or self._ensure_fallback_task(actuator, command, value, reason=reason))
+            ):
                 effective_source = ControlEventSource.FALLBACK_TASK
+
+        if (
+            not success
+            and newest is not None
+            and not newest.success
+            and (newest.command, newest.value, newest.event_source) == (command, value, effective_source)
+        ):
+            return None
 
         now = self._now()
         if success:
@@ -290,7 +327,6 @@ class ActuatorService:
             # stop says nothing about whether a manual actuator is "online".
             offline = actuator.protocol != ActuatorProtocol.MANUAL
             updated = actuator.model_copy(update={"is_online": False}) if offline else actuator
-        self._repo.update_actuator(actuator.key or "", updated)
 
         event = ControlEvent(
             tenant_key=actuator.tenant_key,
@@ -309,7 +345,18 @@ class ActuatorService:
             triggered_by_user=triggered_by_user,
             sensor_reading_at_trigger=sensor_reading,
         )
-        return self._repo.create_event(event)
+        if not emergency:
+            self._repo.update_actuator(actuator.key or "", updated)
+            return self._repo.create_event(event)
+        try:
+            self._repo.update_actuator(actuator.key or "", updated)
+        except Exception as exc:  # noqa: BLE001 — the command is out; report it, not the write
+            logger.error("actuator_emergency_state_not_stored", actuator=actuator.key, error=loggable_error(exc))
+        try:
+            return self._repo.create_event(event)
+        except Exception as exc:  # noqa: BLE001 — see above
+            logger.error("actuator_emergency_event_not_stored", actuator=actuator.key, error=loggable_error(exc))
+            return event
 
     def _refuse_unsafe_value(
         self,
@@ -369,8 +416,11 @@ class ActuatorService:
             )
             return False, f"Home Assistant call failed: {exc}"
 
-    def _create_fallback_task(self, actuator: Actuator, command: str, value: float | None, *, reason: str) -> bool:
-        """Create the manual task; ``False`` when there is none now (no repository or the write failed)."""
+    def _ensure_fallback_task(self, actuator: Actuator, command: str, value: float | None, *, reason: str) -> bool:
+        """Make sure an open manual task for this command exists; ``False`` when there is none now.
+
+        An open task of the same actuator for the same command is kept instead of adding a second one.
+        """
         if self._task_repo is None:
             return False
         instruction, instruction_de = _FALLBACK_INSTRUCTIONS[reason]
@@ -387,6 +437,8 @@ class ActuatorService:
             entity_type="actuator",
             priority=TaskPriority.HIGH,
         )
+        if self._has_open_task(actuator, task.name):
+            return True
         try:
             self._task_repo.create_task(task)
         except Exception as exc:  # noqa: BLE001 — a failed fallback task must not break dispatch
@@ -394,24 +446,25 @@ class ActuatorService:
             return False
         return True
 
-    def _mqtt_attempt_is_recent(self, actuator: Actuator, decision: DesiredState) -> bool:
-        """Whether the automatic control already tried exactly this command on an MQTT actuator (#3463).
-
-        Only for MQTT: a Home Assistant that comes back must get the command on the next tick.
-        """
-        if actuator.protocol != ActuatorProtocol.MQTT:
+    def _has_open_task(self, actuator: Actuator, name: str) -> bool:
+        """Whether the actuator has an open manual task for the command and value ``name`` spells out."""
+        if self._task_repo is None:
             return False
-        value = clamp_to_bounds(decision.value, actuator.min_value, actuator.max_value)
-        since = self._now() - MQTT_REPEAT_AFTER
-        events = self._repo.list_events(actuator.key or "", actuator.tenant_key, 0, _MQTT_REPEAT_LOOKBACK)
-        return any(
-            not event.success
-            and event.command == decision.command
-            and event.value == value
-            and event.timestamp is not None
-            and event.timestamp > since
-            for event in events
-        )
+        try:
+            return any(
+                task.name == name
+                for status in _OPEN_TASK_STATUSES
+                for task in self._task_repo.get_tasks_for_entity(
+                    "actuator",
+                    actuator.key or "",
+                    actuator.tenant_key,
+                    status.value,
+                    category=TaskCategory.MAINTENANCE.value,
+                )
+            )
+        except Exception as exc:  # noqa: BLE001 — a second task is better than none
+            logger.warning("actuator_open_task_lookup_failed", actuator=actuator.key, error=loggable_error(exc))
+            return False
 
     # ── Manual override ──────────────────────────────────────────────────
 
@@ -559,13 +612,23 @@ class ActuatorService:
 
     def evaluate_actuator(self, actuator: Actuator, sensor_readings: dict[str, float]) -> ControlEvent | None:
         """Evaluate one actuator against its inputs and dispatch the winner."""
-        rules = self._repo.list_active_rules(actuator.key or "")
-        schedules = self._repo.list_active_schedules(actuator.key or "")
-        override = self._repo.get_active_override(actuator.key or "")
-        decision: DesiredState | None = self._engine.evaluate_actuator_state(
-            actuator, rules, schedules, override, sensor_readings, self._now()
+        # A manual actuator carries the target state itself; for the others, the last events tell what
+        # was asked of a device that was not reached.
+        events = (
+            []
+            if actuator.protocol == ActuatorProtocol.MANUAL
+            else self._repo.list_events(actuator.key or "", actuator.tenant_key, 0, _REQUEST_LOOKBACK)
         )
-        if decision is None or self._mqtt_attempt_is_recent(actuator, decision):
+        asked = self._pending_request(events)
+        decide = self._decider(actuator, sensor_readings)
+        decision = decide(actuator if asked is None else self._as_requested(actuator, asked))
+        already_asked = False
+        if decision is None and asked is not None and actuator.protocol == ActuatorProtocol.HOME_ASSISTANT:
+            # Nothing new to ask for, but Home Assistant may be back: send the command again as long as
+            # the automation still wants it.
+            decision = self._still_wanted(actuator, asked, decide)
+            already_asked = decision is not None
+        if decision is None:
             return None
         is_rule = decision.source in (ControlEventSource.RULE, ControlEventSource.SAFETY)
         is_schedule = decision.source == ControlEventSource.SCHEDULE
@@ -580,7 +643,73 @@ class ActuatorService:
             triggered_by_schedule_key=decision.source_key if is_schedule else None,
             sensor_reading=decision.sensor_reading,
             on_unsafe_value="skip",
+            already_asked=already_asked,
+            newest=events[0] if events else None,
         )
+
+    def _decider(
+        self, actuator: Actuator, sensor_readings: dict[str, float]
+    ) -> Callable[[Actuator], DesiredState | None]:
+        """The automation's decision for a view of the actuator; ``None`` when that view already fits."""
+        rules = self._repo.list_active_rules(actuator.key or "")
+        schedules = self._repo.list_active_schedules(actuator.key or "")
+        override = self._repo.get_active_override(actuator.key or "")
+        now = self._now()
+
+        def decide(view: Actuator) -> DesiredState | None:
+            decision = self._engine.evaluate_actuator_state(view, rules, schedules, override, sensor_readings, now)
+            if decision is None:
+                return None
+            # Compare what would be sent: the value is clamped on dispatch, and 0 means off. The raw
+            # decision is returned, so that the dispatch still refuses a non-finite value.
+            value = clamp_to_bounds(decision.value, view.min_value, view.max_value)
+            sent = replace(decision, value=value, state=target_state(decision.command, value))
+            return None if self._engine.is_same_state(view, sent) else decision
+
+        return decide
+
+    @staticmethod
+    def _pending_request(events: list[ControlEvent]) -> ControlEvent | None:
+        """The last command a person was asked to carry out, unless a later one reached the device.
+
+        A failed command nobody was told about (its task could not be stored, or the tenant was closed)
+        asked for nothing. ``events``: newest first.
+        """
+        for event in events:
+            if event.success:
+                return None
+            if event.event_source == ControlEventSource.FALLBACK_TASK:
+                return event
+        return None
+
+    @staticmethod
+    def _as_requested(actuator: Actuator, asked: ControlEvent) -> Actuator:
+        """The actuator as if ``asked`` had been carried out — for deciding only, never stored (REQ-018 §1).
+
+        The stored state of a device that was not reached never changes. Compared with it, the end of a
+        schedule window or a rule's off threshold would look like "already off", and nobody would be
+        told to switch off what they switched on by hand.
+        """
+        return actuator.model_copy(
+            update={
+                "current_state": target_state(asked.command, asked.value),
+                "current_value": asked.value,
+                "last_state_change": asked.timestamp,
+            }
+        )
+
+    @staticmethod
+    def _still_wanted(
+        actuator: Actuator, asked: ControlEvent, decide: Callable[[Actuator], DesiredState | None]
+    ) -> DesiredState | None:
+        """The automation's decision for a device in the opposite state, if that is ``asked`` again."""
+        opposite = "off" if target_state(asked.command, asked.value) == "on" else "on"
+        view = actuator.model_copy(update={"current_state": opposite, "current_value": None, "last_state_change": None})
+        decision = decide(view)
+        if decision is None:
+            return None
+        value = clamp_to_bounds(decision.value, actuator.min_value, actuator.max_value)
+        return decision if (decision.command, value) == (asked.command, asked.value) else None
 
     def drive_to_safe_state(self, actuator: Actuator, sensor_readings: dict[str, float]) -> ControlEvent | None:
         """Leave the device of a closed tenant in a safe state, never latched (REQ-056 §5.2, SEC-003).
@@ -605,9 +734,10 @@ class ActuatorService:
         if actuator.protocol == ActuatorProtocol.MANUAL:
             return None
         rules = [rule for rule in self._repo.list_active_rules(actuator.key or "") if rule.is_safety_rule]
+        newest = next(iter(self._repo.list_events(actuator.key or "", actuator.tenant_key, 0, 1)), None)
         safety = self._engine.winning_safety_state(actuator, rules, sensor_readings, self._now())
         if safety is not None:
-            if self._engine.is_same_state(actuator, safety) or self._mqtt_attempt_is_recent(actuator, safety):
+            if self._engine.is_same_state(actuator, safety):
                 return None
             return self._dispatch(
                 actuator,
@@ -618,6 +748,7 @@ class ActuatorService:
                 sensor_reading=safety.sensor_reading,
                 on_unsafe_value="skip",
                 fallback_task=False,
+                newest=newest,
             )
         if self._engine.a_safety_rule_holds(actuator, rules, sensor_readings):
             return None  # a safety rule switched it on and the reading still calls for it
@@ -626,8 +757,7 @@ class ActuatorService:
         switches_off = actuator.fail_safe_state == "off" or actuator.actuator_type.value in CLOSED_TENANT_OFF_TYPES
         if not switches_off or actuator.current_state == "off":
             return None
-        newest = self._repo.list_events(actuator.key or "", actuator.tenant_key, 0, 1)
-        if newest and newest[0].command == "turn_off":
+        if newest is not None and newest.command == "turn_off":
             return None  # the off was sent (and, if it failed, recorded); not again every tick
         return self._dispatch(
             actuator, "turn_off", None, ControlEventSource.SAFETY, on_unsafe_value="skip", fallback_task=False
@@ -782,7 +912,7 @@ class ActuatorService:
                     ControlEventSource.SAFETY,
                     triggered_by_user=user,
                     on_unsafe_value="skip",
-                    manual_task_is_done=False,
+                    emergency=True,
                 )
             except Exception as exc:  # noqa: BLE001 — isolate one device's failure from the rest
                 logger.warning(
@@ -827,6 +957,7 @@ _EMERGENCY_SCENARIOS: dict[str, dict[str, tuple[str, ...]]] = {
             "air_pump",
             "uv_sterilizer",
             "fogger",
+            "generic_switch",
             "exhaust_fan",
             "circulation_fan",
         )
