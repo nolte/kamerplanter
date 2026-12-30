@@ -40,6 +40,7 @@ from app.domain.engines.nutrient_engine import (
     _ph_adjustment,
 )
 from app.domain.engines.water_mix_engine import WaterMixCalculator, WaterSourceValidator
+from app.domain.models.fertilizer import DEFAULT_MIXING_PRIORITY
 from app.domain.models.site import RoWaterProfile, TapWaterProfile
 from app.domain.models.tenant_context import TenantContext
 from app.domain.services.fertilizer_service import FertilizerService
@@ -93,6 +94,7 @@ def mixing_protocol(
                 ec_contribution_uncertain=fert.ec_contribution_uncertain,
                 max_dose_ml_per_liter=fert.max_dose_ml_per_liter,
                 fertilizer_type=fert.fertilizer_type,
+                mixing_priority=fert.mixing_priority,
             )
         )
 
@@ -130,6 +132,7 @@ def mixing_protocol(
         ec_net=result.ec_net,
         ec_ph_reserve=result.ec_ph_reserve,
         valid=result.valid,
+        equal_split=result.equal_split,
     )
 
 
@@ -296,6 +299,7 @@ def ec_budget(
                 ec_contribution_uncertain=fert.ec_contribution_uncertain,
                 max_dose_ml_per_liter=fert.max_dose_ml_per_liter,
                 fertilizer_type=fert.fertilizer_type,
+                mixing_priority=fert.mixing_priority,
             )
         )
         if fert_req.recipe_ml_per_liter is not None:
@@ -304,18 +308,26 @@ def ec_budget(
     # Resolve CalMag EC if provided
     calmag_ec_per_ml = 0.0
     calmag_max_dose: float | None = None
+    calmag_name: str | None = None
+    calmag_priority = DEFAULT_MIXING_PRIORITY
     if body.calmag_key:
         calmag_fert = service.get_fertilizer(body.calmag_key, tenant_key=ctx.tenant_key)
         calmag_ec_per_ml = calmag_fert.ec_contribution_per_ml
         calmag_max_dose = calmag_fert.max_dose_ml_per_liter
+        calmag_name = calmag_fert.product_name
+        calmag_priority = calmag_fert.mixing_priority
 
     # Resolve Silicate EC if provided
     silicate_ec_per_ml = 0.0
     silicate_max_dose: float | None = None
+    silicate_name: str | None = None
+    silicate_priority = DEFAULT_MIXING_PRIORITY
     if body.silicate_key:
         silicate_fert = service.get_fertilizer(body.silicate_key, tenant_key=ctx.tenant_key)
         silicate_ec_per_ml = silicate_fert.ec_contribution_per_ml
         silicate_max_dose = silicate_fert.max_dose_ml_per_liter
+        silicate_name = silicate_fert.product_name
+        silicate_priority = silicate_fert.mixing_priority
 
     inp = EcBudgetInput(
         base_water_ec=body.base_water_ec,
@@ -330,10 +342,14 @@ def ec_budget(
         calmag_dose_ml_per_liter=body.calmag_dose_ml_per_liter,
         calmag_ec_per_ml=calmag_ec_per_ml,
         calmag_max_dose_ml_per_liter=calmag_max_dose,
+        calmag_name=calmag_name,
+        calmag_mixing_priority=calmag_priority,
         silicate_key=body.silicate_key,
         silicate_dose_ml_per_liter=body.silicate_dose_ml_per_liter,
         silicate_ec_per_ml=silicate_ec_per_ml,
         silicate_max_dose_ml_per_liter=silicate_max_dose,
+        silicate_name=silicate_name,
+        silicate_mixing_priority=silicate_priority,
         substrate_cycles_used=body.substrate_cycles_used,
         measured_ec=body.measured_ec,
         measured_temp_celsius=body.measured_temp_celsius,
@@ -355,6 +371,7 @@ def ec_budget(
         ec_at_25_corrected=result.ec_at_25_corrected,
         tolerance=result.tolerance,
         valid=result.valid,
+        equal_split=result.equal_split,
         living_soil_bypass=result.living_soil_bypass,
         segments=[EcSegmentResponse(**s.model_dump()) for s in result.segments],
         warnings=result.warnings,

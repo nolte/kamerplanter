@@ -351,9 +351,10 @@ async def test_plant_inspections_verify_ownership_first():
 
 # ── Fertiliser calculator ─────────────────────────────────────────────────────
 class _Fert:
-    def __init__(self, key, name, *, uncertain=False, tenant="home"):
+    def __init__(self, key, name, *, uncertain=False, tenant="home", priority=50):
         self.key = key
         self.product_name = name
+        self.mixing_priority = priority
         self.brand = "ACME"
         self.fertilizer_type = "base"
         self.is_organic = False
@@ -407,6 +408,18 @@ async def test_mixing_protocol_computes_doses_and_reports_ec_net():
     assert resp.data["ec_net"] == pytest.approx(1.2, abs=0.01)
     assert resp.data["dosages"]
     assert "instructions" in resp.data
+
+
+@pytest.mark.asyncio
+async def test_mixing_protocol_follows_the_stored_priority_not_the_order_of_the_keys():
+    svc = _FertService([_Fert("b", "Sulfate B", priority=20), _Fert("cm", "CalMag", priority=8)])
+    resp = await CalculateMixingProtocol().run(
+        _ctx(fertilizer_service=svc),
+        CalculateMixingProtocol.Input(fertilizer_keys=["b", "cm"], target_volume_liters=10, target_ec_ms=1.5),
+    )
+    assert [d["fertilizer_key"] for d in resp.data["dosages"]] == ["cm", "b"]
+    assert resp.data["instructions"][1].startswith("2. Add CalMag")
+    assert resp.data["equal_split"] is True
 
 
 @pytest.mark.asyncio

@@ -5,9 +5,12 @@ Calculates how to distribute available EC headroom among silicate, CalMag,
 base fertilizers, and pH reserve.
 """
 
+from dataclasses import dataclass
+
 from pydantic import BaseModel, Field
 
 from app.common.enums import FertilizerType, PhaseName, SubstrateType
+from app.domain.models.fertilizer import DEFAULT_MIXING_PRIORITY
 
 # ── Constants ────────────────────────────────────────────────────────
 
@@ -103,6 +106,7 @@ class EcBudgetFertilizerInput(BaseModel):
     ec_contribution_uncertain: bool = False
     max_dose_ml_per_liter: float | None = None
     fertilizer_type: FertilizerType = FertilizerType.BASE
+    mixing_priority: int = DEFAULT_MIXING_PRIORITY
 
 
 class EcBudgetInput(BaseModel):
@@ -124,10 +128,14 @@ class EcBudgetInput(BaseModel):
     calmag_dose_ml_per_liter: float | None = Field(default=None, ge=0)
     calmag_ec_per_ml: float = Field(default=0, ge=0)
     calmag_max_dose_ml_per_liter: float | None = None
+    calmag_name: str | None = None
+    calmag_mixing_priority: int = DEFAULT_MIXING_PRIORITY
     silicate_key: str | None = None
     silicate_dose_ml_per_liter: float | None = Field(default=None, ge=0)
     silicate_ec_per_ml: float = Field(default=0, ge=0)
     silicate_max_dose_ml_per_liter: float | None = None
+    silicate_name: str | None = None
+    silicate_mixing_priority: int = DEFAULT_MIXING_PRIORITY
     # Substrate cycles
     substrate_cycles_used: int | None = None
     # Temperature correction
@@ -162,10 +170,51 @@ class EcBudgetResult(BaseModel):
     tolerance: float
     valid: bool = True
     living_soil_bypass: bool = False
+    equal_split: bool = Field(default=False, description="No recipe: several base fertilizers got equal EC shares")
     segments: list[EcSegment] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
     dosage_table: list[dict] = Field(default_factory=list)
     dosage_instructions: list[str] = Field(default_factory=list)
+
+
+# ── Mixing order ─────────────────────────────────────────────────────
+
+# Goes into the water before everything listed after it. Only used to WARN: the order itself comes from the stored
+# priorities and nothing else (REQ-004).
+EXPECTED_ORDER = (FertilizerType.SILICATE, FertilizerType.CALMAG, FertilizerType.BASE)
+LATE_RISK = {
+    FertilizerType.SILICATE: "Silicate can precipitate with calcium and magnesium",
+    FertilizerType.CALMAG: "Calcium can precipitate with sulfate and phosphate",
+}
+
+
+@dataclass(frozen=True)
+class _Addition:
+    """One product that goes into the water. ``segment`` and ``row`` are missing when no dose was calculated."""
+
+    name: str
+    fertilizer_type: FertilizerType
+    mixing_priority: int
+    instruction: str
+    segment: EcSegment | None = None
+    row: dict[str, object] | None = None
+
+
+def mixing_order_warnings(additions: list[_Addition]) -> list[str]:
+    """Name each silicate or CalMag whose stored priority puts it after a product it has to precede."""
+    warnings: list[str] = []
+    for position, late in enumerate(additions):
+        if late.fertilizer_type not in LATE_RISK:
+            continue
+        rank = EXPECTED_ORDER.index(late.fertilizer_type)
+        before = [a for a in additions[:position] if a.fertilizer_type in EXPECTED_ORDER[rank + 1 :]]
+        if before:
+            names = ", ".join(f"{a.name} (priority {a.mixing_priority})" for a in before)
+            warnings.append(
+                f"Mixing order: {late.name} (priority {late.mixing_priority}) comes after {names}. "
+                f"{LATE_RISK[late.fertilizer_type]}. Check the mixing priorities of these products before you mix."
+            )
+    return warnings
 
 
 # ── Engine ────────────────────────────────────────────────────────────
@@ -189,8 +238,7 @@ class EcBudgetCalculator:
         """Run the full EC budget pipeline."""
         warnings: list[str] = []
         segments: list[EcSegment] = []
-        dosage_table: list[dict] = []
-        instructions: list[str] = []
+        additions: list[_Addition] = []
 
         # ── Living Soil bypass ────────────────────────────────────
         if inp.substrate == SubstrateType.LIVING_SOIL:
@@ -229,7 +277,6 @@ class EcBudgetCalculator:
                 color_hint="bluegrey",
             )
         )
-        instructions.append(f"1. Fill container with {inp.volume_liters}L of blended water (EC {ec_mix} mS)")
 
         # ── EC net ────────────────────────────────────────────────
         ec_net = compute_ec_net(inp.target_ec, ec_mix)
@@ -240,7 +287,6 @@ class EcBudgetCalculator:
             )
 
         remaining = ec_net
-        step = 2
 
         # ── pH reserve ────────────────────────────────────────────
         ph_reserve = ph_reserve_for_alkalinity(inp.alkalinity_ppm)
@@ -270,29 +316,30 @@ class EcBudgetCalculator:
                     f"Extra {UNCERTAIN_EC_RESERVE} mS reserve applied. Measure EC after adding."
                 )
 
-            segments.append(
-                EcSegment(
-                    label="Silicate",
-                    ec_contribution=ec_silicate,
-                    color_hint="teal",
-                    ml_per_liter=dose,
-                    total_ml=round(dose * inp.volume_liters, 1),
+            name = inp.silicate_name or inp.silicate_key
+            total_ml = round(dose * inp.volume_liters, 1)
+            additions.append(
+                _Addition(
+                    name=name,
+                    fertilizer_type=FertilizerType.SILICATE,
+                    mixing_priority=inp.silicate_mixing_priority,
+                    instruction=f"Add silicate ({name}): {total_ml}ml ({dose} ml/L) — stir well, wait 5 min",
+                    segment=EcSegment(
+                        label="Silicate",
+                        ec_contribution=ec_silicate,
+                        color_hint="teal",
+                        ml_per_liter=dose,
+                        total_ml=total_ml,
+                    ),
+                    row={
+                        "key": inp.silicate_key,
+                        "product_name": name,
+                        "ml_per_liter": round(dose, 2),
+                        "total_ml": total_ml,
+                        "ec_contribution": round(ec_silicate, 3),
+                    },
                 )
             )
-            dosage_table.append(
-                {
-                    "key": inp.silicate_key,
-                    "product_name": inp.silicate_key,
-                    "ml_per_liter": round(dose, 2),
-                    "total_ml": round(dose * inp.volume_liters, 1),
-                    "ec_contribution": round(ec_silicate, 3),
-                }
-            )
-            instructions.append(
-                f"{step}. Add silicate ({inp.silicate_key}): "
-                f"{round(dose * inp.volume_liters, 1)}ml ({dose} ml/L) — stir well, wait 5 min"
-            )
-            step += 1
 
         # ── CalMag pre-deduction ──────────────────────────────────
         ec_calmag = 0.0
@@ -318,36 +365,39 @@ class EcBudgetCalculator:
             ec_calmag = dose * inp.calmag_ec_per_ml
             remaining -= ec_calmag
 
-            segments.append(
-                EcSegment(
-                    label="CalMag",
-                    ec_contribution=ec_calmag,
-                    color_hint="orange",
-                    ml_per_liter=dose,
-                    total_ml=round(dose * inp.volume_liters, 1),
+            name = inp.calmag_name or inp.calmag_key
+            total_ml = round(dose * inp.volume_liters, 1)
+            additions.append(
+                _Addition(
+                    name=name,
+                    fertilizer_type=FertilizerType.CALMAG,
+                    mixing_priority=inp.calmag_mixing_priority,
+                    instruction=f"Add CalMag ({name}): {total_ml}ml ({dose} ml/L) — mix thoroughly",
+                    segment=EcSegment(
+                        label="CalMag",
+                        ec_contribution=ec_calmag,
+                        color_hint="orange",
+                        ml_per_liter=dose,
+                        total_ml=total_ml,
+                    ),
+                    row={
+                        "key": inp.calmag_key,
+                        "product_name": name,
+                        "ml_per_liter": round(dose, 2),
+                        "total_ml": total_ml,
+                        "ec_contribution": round(ec_calmag, 3),
+                    },
                 )
             )
-            dosage_table.append(
-                {
-                    "key": inp.calmag_key,
-                    "product_name": inp.calmag_key,
-                    "ml_per_liter": round(dose, 2),
-                    "total_ml": round(dose * inp.volume_liters, 1),
-                    "ec_contribution": round(ec_calmag, 3),
-                }
-            )
-            instructions.append(
-                f"{step}. Add CalMag ({inp.calmag_key}): "
-                f"{round(dose * inp.volume_liters, 1)}ml ({dose} ml/L) — mix thoroughly"
-            )
-            step += 1
 
         # ── Subtract pH reserve from remaining ────────────────────
         remaining -= ph_reserve
 
         # ── Fertilizer dosing (recipe scaling or equal share) ─────
         ec_fertilizers = 0.0
-        ferts = [f for f in inp.fertilizers if f.ec_contribution_per_ml > 0]
+        # Sorted before the split as well, so that doses and warnings do not depend on the order of the request.
+        ferts = sorted((f for f in inp.fertilizers if f.ec_contribution_per_ml > 0), key=lambda f: f.mixing_priority)
+        slot_keys = {inp.silicate_key, inp.calmag_key}
 
         # Track uncertain fertilizers for reserve
         uncertain_ferts = [f for f in ferts if f.ec_contribution_uncertain]
@@ -370,35 +420,43 @@ class EcBudgetCalculator:
                 f"dose or raise target EC."
             )
 
+        equal_split = False
         if remaining > 0 and ferts:
-            for f, ml_per_liter in self._distribute(ferts, inp.recipe_ml_per_liter, remaining, warnings):
-                ec_contrib = ml_per_liter * f.ec_contribution_per_ml
-                ec_fertilizers += ec_contrib
-                total_ml = ml_per_liter * inp.volume_liters
-
-                segments.append(
-                    EcSegment(
-                        label=f.product_name,
-                        ec_contribution=round(ec_contrib, 3),
-                        color_hint="green",
-                        ml_per_liter=round(ml_per_liter, 2),
-                        total_ml=round(total_ml, 1),
+            doses, equal_split = self._distribute(ferts, inp.recipe_ml_per_liter, remaining, warnings)
+            for f in ferts:
+                if f.key in doses:
+                    ml_per_liter = doses[f.key]
+                    ec_contrib = ml_per_liter * f.ec_contribution_per_ml
+                    ec_fertilizers += ec_contrib
+                    additions.append(self._dosed(f, ml_per_liter, ec_contrib, inp.volume_liters))
+                elif f.key not in slot_keys and f.fertilizer_type not in (
+                    FertilizerType.BASE,
+                    FertilizerType.PH_ADJUSTER,
+                ):
+                    # The warning asks for the manufacturer's dose; the step says when it goes in.
+                    additions.append(
+                        _Addition(
+                            name=f.product_name,
+                            fertilizer_type=f.fertilizer_type,
+                            mixing_priority=f.mixing_priority,
+                            instruction=(
+                                f"Add {f.product_name}: use the manufacturer's dose (not calculated here) — "
+                                f"mix thoroughly"
+                            ),
+                        )
                     )
-                )
-                dosage_table.append(
-                    {
-                        "key": f.key,
-                        "product_name": f.product_name,
-                        "ml_per_liter": round(ml_per_liter, 2),
-                        "total_ml": round(total_ml, 1),
-                        "ec_contribution": round(ec_contrib, 3),
-                    }
-                )
-                instructions.append(
-                    f"{step}. Add {f.product_name}: "
-                    f"{round(total_ml, 1)}ml ({round(ml_per_liter, 2)} ml/L) — mix thoroughly"
-                )
-                step += 1
+
+        # ── Mixing order: the stored priority decides, for pre-deducted products too (REQ-004-A §5.4) ──
+        # Stable: at the same priority silicate, CalMag and then the products in the given order.
+        additions.sort(key=lambda a: a.mixing_priority)
+        warnings.extend(mixing_order_warnings(additions))
+        segments.extend(a.segment for a in additions if a.segment is not None)
+        steps = [
+            f"Fill container with {inp.volume_liters}L of blended water (EC {ec_mix} mS)",
+            *(a.instruction for a in additions),
+            "Adjust pH to target — stir and wait 5 min",
+            "Verify final EC reading",
+        ]
 
         # ── pH reserve segment ────────────────────────────────────
         segments.append(
@@ -408,9 +466,6 @@ class EcBudgetCalculator:
                 color_hint="grey",
             )
         )
-        instructions.append(f"{step}. Adjust pH to target — stir and wait 5 min")
-        step += 1
-        instructions.append(f"{step}. Verify final EC reading")
 
         # ── Final EC ──────────────────────────────────────────────
         ec_final = ec_mix + ec_silicate + ec_calmag + ec_fertilizers + ph_reserve
@@ -447,17 +502,45 @@ class EcBudgetCalculator:
             tolerance=tolerance,
             valid=valid,
             living_soil_bypass=False,
+            equal_split=equal_split,
             segments=segments,
             warnings=warnings,
-            dosage_table=dosage_table,
-            dosage_instructions=instructions,
+            dosage_table=[a.row for a in additions if a.row is not None],
+            dosage_instructions=[f"{number}. {step}" for number, step in enumerate(steps, start=1)],
+        )
+
+    @staticmethod
+    def _dosed(f: EcBudgetFertilizerInput, ml_per_liter: float, ec_contrib: float, volume_liters: float) -> _Addition:
+        """The segment, table row and step of a product with a calculated dose."""
+        total_ml = round(ml_per_liter * volume_liters, 1)
+        return _Addition(
+            name=f.product_name,
+            fertilizer_type=f.fertilizer_type,
+            mixing_priority=f.mixing_priority,
+            instruction=f"Add {f.product_name}: {total_ml}ml ({round(ml_per_liter, 2)} ml/L) — mix thoroughly",
+            segment=EcSegment(
+                label=f.product_name,
+                ec_contribution=round(ec_contrib, 3),
+                color_hint="green",
+                ml_per_liter=round(ml_per_liter, 2),
+                total_ml=total_ml,
+            ),
+            row={
+                "key": f.key,
+                "product_name": f.product_name,
+                "ml_per_liter": round(ml_per_liter, 2),
+                "total_ml": total_ml,
+                "ec_contribution": round(ec_contrib, 3),
+            },
         )
 
     @staticmethod
     def _distribute(
         ferts: list[EcBudgetFertilizerInput], recipe: dict[str, float], budget: float, warnings: list[str]
-    ) -> list[tuple[EcBudgetFertilizerInput, float]]:
+    ) -> tuple[dict[str, float], bool]:
         """Split the EC budget among the products (REQ-004-A §5.2), each dose held to its maximum.
+
+        Returns the dose per product key, and whether several base fertilizers got equal shares for want of a recipe.
 
         A recipe that names a base fertilizer is scaled as a whole. Without one the base fertilizers share what the
         additives leave: an entered additive must not turn them off, and an additive never fills the budget itself.
@@ -483,6 +566,7 @@ class EcBudgetCalculator:
                 )
             doses[f.key] = capped(f, factor * entered)
 
+        shares = 0
         rest = budget - sum(doses[f.key] * f.ec_contribution_per_ml for f in dosed)
         for f in ferts:
             if f.key in doses:
@@ -496,7 +580,8 @@ class EcBudgetCalculator:
                 warnings.append(f"{f.product_name}: not dosed, because the recipe has no dose for it.")
             elif rest > 1e-9:
                 doses[f.key] = capped(f, rest / len(bases) / f.ec_contribution_per_ml)
+                shares += 1
             else:
                 warnings.append(f"{f.product_name}: not dosed, the additives already use the whole EC budget.")
 
-        return [(f, doses[f.key]) for f in ferts if f.key in doses]
+        return doses, shares > 1

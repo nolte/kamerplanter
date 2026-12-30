@@ -1,3 +1,5 @@
+from itertools import permutations
+
 import pytest
 
 from app.common.enums import FertilizerType, PhaseName, SubstrateType
@@ -542,3 +544,148 @@ class TestPreDeductionsRespectTheMaximum:
 
         assert result.ec_calmag == pytest.approx(0.1)
         assert any("remains incomplete" in w for w in result.warnings)
+
+
+# ── Mixing order (#3464, REQ-004-A §5.4) ─────────────────────────────
+
+
+def _names(result) -> list[str]:
+    return [row["product_name"] for row in result.dosage_table]
+
+
+class TestMixingOrder:
+    """The stored priority decides the order of rows, segments and steps, and nothing else."""
+
+    CALMAG = _fert("cm", "CalMag", 0.15, fertilizer_type=FertilizerType.CALMAG, mixing_priority=8)
+    BASE_A = _fert("a", "Base A", 0.12, mixing_priority=10)
+    BASE_B = _fert("b", "Base B", 0.09, mixing_priority=20, max_dose_ml_per_liter=2.0)
+    BOOST = _fert(
+        "pk", "PK", 0.2, fertilizer_type=FertilizerType.BOOSTER, mixing_priority=30, ec_contribution_uncertain=True
+    )
+    ALL = (CALMAG, BASE_A, BASE_B, BOOST)
+
+    @pytest.mark.parametrize(
+        "recipe",
+        [{"cm": 1.0, "a": 2.0, "b": 2.0, "pk": 0.3}, {"cm": 1.0}, {}, {"cm": 9.0, "pk": 9.0}, {"a": 9.0, "pk": 1.0}],
+    )
+    def test_the_order_of_the_request_changes_nothing(self, recipe):
+        results = [
+            EcBudgetCalculator().calculate(_input(fertilizers=list(order), recipe_ml_per_liter=recipe))
+            for order in permutations(self.ALL)
+        ]
+
+        assert all(result == results[0] for result in results)
+
+    def test_the_sorting_leaves_the_doses_alone(self):
+        """Doses, EC and warnings as the engine returned them before it sorted, for the request B, PK, A, CalMag."""
+        result = EcBudgetCalculator().calculate(
+            _input(
+                fertilizers=[self.BASE_B, self.BOOST, self.BASE_A, self.CALMAG],
+                recipe_ml_per_liter={"cm": 1.0, "a": 2.0, "b": 2.0, "pk": 0.3},
+            )
+        )
+
+        assert {r["key"]: r["ml_per_liter"] for r in result.dosage_table} == {"b": 2.0, "pk": 0.3, "a": 4.67, "cm": 1.0}
+        assert result.ec_final == 1.13
+        assert sorted(result.warnings) == [
+            "Base B: dose capped at 2.0 ml/L (calculated 4.67 ml/L)",
+            "CalMag: kept at the recipe dose of 1.00 ml/L; only the base fertilizer is raised to reach the target EC.",
+            "Final EC (1.13 mS) deviates from target (1.80 mS) by 0.67 mS (tolerance ±0.18 mS).",
+            "PK: EC contribution is uncertain. Extra 0.15 mS reserve applied. Measure EC after adding.",
+            "PK: kept at the recipe dose of 0.30 ml/L; only the base fertilizer is raised to reach the target EC.",
+        ]
+
+    def test_rows_segments_and_steps_share_the_order(self):
+        result = EcBudgetCalculator().calculate(
+            _input(
+                fertilizers=[self.BOOST, self.BASE_B, self.BASE_A, self.CALMAG],
+                recipe_ml_per_liter={"cm": 1.0, "a": 2.0, "b": 2.0, "pk": 0.3},
+            )
+        )
+
+        assert _names(result) == ["CalMag", "Base A", "Base B", "PK"]
+        assert [s.label for s in result.segments] == ["Base water", "CalMag", "Base A", "Base B", "PK", "pH reserve"]
+        starts = (
+            "1. Fill",
+            "2. Add CalMag",
+            "3. Add Base A",
+            "4. Add Base B",
+            "5. Add PK",
+            "6. Adjust pH",
+            "7. Verify",
+        )
+        assert len(result.dosage_instructions) == len(starts)
+        assert all(step.startswith(start) for step, start in zip(result.dosage_instructions, starts, strict=True))
+
+    def test_the_same_priority_keeps_the_given_order(self):
+        ferts = [_fert(k, k, 0.1, mixing_priority=20) for k in ("z", "a", "m")]
+
+        assert _names(EcBudgetCalculator().calculate(_input(fertilizers=ferts, recipe_ml_per_liter={}))) == [
+            "z",
+            "a",
+            "m",
+        ]
+
+    def test_an_additive_without_a_dose_still_has_its_step(self):
+        """Its warning says to add it; without a step it would go in after the base fertilizers."""
+        result = EcBudgetCalculator().calculate(_input(fertilizers=[self.BASE_A, self.CALMAG], recipe_ml_per_liter={}))
+
+        assert _names(result) == ["Base A"]
+        assert result.dosage_instructions[1].startswith("2. Add CalMag: use the manufacturer's dose")
+        assert result.dosage_instructions[2].startswith("3. Add Base A")
+
+    def _with_slots(self, silicate: int, calmag: int):
+        return EcBudgetCalculator().calculate(
+            _input(
+                fertilizers=[self.BASE_B, self.BASE_A],
+                recipe_ml_per_liter={"a": 2.0, "b": 2.0},
+                silicate_key="si",
+                silicate_name="Silica",
+                silicate_dose_ml_per_liter=0.5,
+                silicate_ec_per_ml=0.04,
+                silicate_mixing_priority=silicate,
+                calmag_key="cm",
+                calmag_name="CalMag",
+                calmag_dose_ml_per_liter=1.0,
+                calmag_ec_per_ml=0.15,
+                calmag_mixing_priority=calmag,
+            )
+        )
+
+    def test_pre_deducted_products_follow_the_convention_with_the_shipped_priorities(self):
+        result = self._with_slots(5, 8)
+
+        assert _names(result) == ["Silica", "CalMag", "Base A", "Base B"]
+        assert not any("Mixing order" in w for w in result.warnings)
+
+    def test_a_stored_order_that_can_precipitate_is_followed_and_named(self):
+        usual, late = self._with_slots(5, 8), self._with_slots(50, 15)
+
+        assert _names(late) == ["Base A", "CalMag", "Base B", "Silica"]
+        order = [w for w in late.warnings if w.startswith("Mixing order")]
+        assert len(order) == 2
+        assert "CalMag (priority 15) comes after Base A (priority 10)" in order[0]
+        assert "Silica (priority 50) comes after Base A (priority 10), CalMag (priority 15), Base B" in order[1]
+        # Only the sequence differs: the EC is taken off the budget in the same way.
+        assert late.ec_final == usual.ec_final
+        assert {r["key"]: r for r in late.dosage_table} == {r["key"]: r for r in usual.dosage_table}
+
+
+class TestEqualSplitIsReported:
+    A, B = _fert("a", "A", 0.1), _fert("b", "B", 0.2)
+    ADDITIVE = _fert("z", "Z", 0.1, fertilizer_type=FertilizerType.SUPPLEMENT)
+
+    @pytest.mark.parametrize(
+        ("ferts", "recipe", "expected"),
+        [
+            ([A, B], {}, True),
+            ([A, B, ADDITIVE], {"z": 1.0}, True),
+            ([A, B], {"a": 1.0, "b": 1.0}, False),
+            ([A, B], {"a": 1.0}, False),
+            ([A, ADDITIVE], {}, False),
+        ],
+    )
+    def test_only_when_several_bases_share_without_a_recipe(self, ferts, recipe, expected):
+        result = EcBudgetCalculator().calculate(_input(fertilizers=ferts, recipe_ml_per_liter=recipe))
+
+        assert result.equal_split is expected

@@ -176,6 +176,9 @@ class EcBudgetResponse(BaseModel):
     tolerance: float
     valid: bool
     living_soil_bypass: bool = False
+    equal_split: bool = Field(
+        default=False, description="No recipe dose: several base fertilizers got equal shares of the EC budget."
+    )
     segments: list[EcSegmentResponse] = []
     warnings: list[str] = []
     dosage_table: list[dict] = []
@@ -209,6 +212,9 @@ class MixingProtocolResponse(BaseModel):
     ec_net: float
     ec_ph_reserve: float
     valid: bool
+    equal_split: bool = Field(
+        default=False, description="No recipe dose: several base fertilizers got equal shares of the EC budget."
+    )
 
 
 # ── Area-based dosing schemas (REQ-004 W-013, AP-11) ─────────────────
