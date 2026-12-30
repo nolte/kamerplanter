@@ -9095,7 +9095,8 @@
         "text": "Please enter a text.",
         "maxLength": "At most {{max}} characters.",
         "integer": "Please enter a whole number from {{min}} to {{max}}."
-      }
+      },
+      "range": "Whole number from {{min}} to {{max}}"
     },
     "settings": {
       "title": "Dashboard widgets",

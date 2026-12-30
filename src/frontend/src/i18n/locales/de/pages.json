@@ -9095,7 +9095,8 @@
         "text": "Bitte gib einen Text ein.",
         "maxLength": "Höchstens {{max}} Zeichen.",
         "integer": "Bitte gib eine ganze Zahl von {{min}} bis {{max}} ein."
-      }
+      },
+      "range": "Ganze Zahl von {{min}} bis {{max}}"
     },
     "settings": {
       "title": "Dashboard-Widgets",

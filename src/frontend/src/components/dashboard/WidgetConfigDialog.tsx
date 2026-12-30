@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import Dialog from '@mui/material/Dialog';
 import DialogTitle from '@mui/material/DialogTitle';
@@ -31,6 +31,9 @@ export default function WidgetConfigDialog({
   // The same rules the server applies (REQ-045 §3.3a). Every setting is optional: an empty field removes it.
   const fields = Object.entries(widgetDefinition(widgetKey)?.configSchema ?? {});
   const [draft, setDraft] = useState<Record<string, unknown>>({ ...config });
+  // Number fields holding text that is no number ("1e"). The browser reports their value as empty, which would read
+  // as "remove this setting" (`badInput` is the only sign of it).
+  const [unreadable, setUnreadable] = useState<Record<string, boolean>>({});
 
   const change = (name: string, isNumber: boolean, text: string) =>
     setDraft((prev) => {
@@ -39,8 +42,10 @@ export default function WidgetConfigDialog({
       else next[name] = isNumber ? Number(text) : text;
       return next;
     });
-  const errorOf = ([name, rule]: (typeof fields)[number]) =>
-    draft[name] === undefined ? null : configValueError(rule, draft[name]);
+  const errorOf = ([name, rule]: (typeof fields)[number]) => {
+    const value = unreadable[name] ? NaN : draft[name];
+    return value === undefined ? null : configValueError(rule, value);
+  };
   const invalid = fields.some((field) => errorOf(field) !== null);
 
   const handleSave = () => {
@@ -75,6 +80,7 @@ export default function WidgetConfigDialog({
             const [name, rule] = field;
             const isNumber = rule.type === 'integer';
             const error = errorOf(field);
+            const range = isNumber && t('dashboard.config.range', { min: rule.minimum, max: rule.maximum });
             return (
               <TextField
                 key={name}
@@ -84,10 +90,13 @@ export default function WidgetConfigDialog({
                 value={(draft[name] as string | number | undefined) ?? ''}
                 onChange={(e) => change(name, isNumber, e.target.value)}
                 error={error !== null}
-                helperText={error && t(error.messageKey, { ...error.values })}
+                helperText={error ? t(error.messageKey, { ...error.values }) : range}
                 fullWidth
                 slotProps={{
                   htmlInput: {
+                    // Not `onChange`: React leaves it out while the reported value stays empty.
+                    onInput: ({ currentTarget }: FormEvent<HTMLInputElement>) =>
+                      setUnreadable((prev) => ({ ...prev, [name]: currentTarget.validity.badInput })),
                     'data-testid': `config-field-${name}`,
                     ...(isNumber ? { inputMode: 'numeric', min: rule.minimum, max: rule.maximum } : {}),
                   },

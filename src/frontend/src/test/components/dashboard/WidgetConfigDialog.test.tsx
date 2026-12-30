@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { screen } from '@testing-library/react';
+import { fireEvent, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import i18n from 'i18next';
 import WidgetConfigDialog from '@/components/dashboard/WidgetConfigDialog';
@@ -138,5 +138,48 @@ describe('WidgetConfigDialog', () => {
     await user.click(screen.getByTestId('widget-config-save'));
 
     expect(onSave).toHaveBeenCalledWith({});
+  });
+
+  it('keeps the dialog open with the error while the number field holds text the browser cannot read', async () => {
+    const onSave = vi.fn();
+    const onClose = vi.fn();
+    const user = userEvent.setup();
+    renderWithProviders(
+      <WidgetConfigDialog
+        open
+        widgetKey="harvest_forecast"
+        config={{ timeframe_days: 14 }}
+        onSave={onSave}
+        onClose={onClose}
+      />,
+    );
+    const input = screen.getByTestId('config-field-timeframe_days') as HTMLInputElement;
+    // "1e" in a number field: the browser reports an empty value and `badInput`, which jsdom does not implement.
+    let badInput = true;
+    Object.defineProperty(input, 'validity', { get: () => ({ badInput }) });
+
+    fireEvent.input(input, { target: { value: '' } });
+
+    expect(screen.getByText(i18n.t('dashboard.config.errors.integer', { min: 1, max: 365 }))).toBeInTheDocument();
+    expect(input).toBeInvalid();
+    expect(screen.getByTestId('widget-config-save')).toBeDisabled();
+    await user.type(input, '{Enter}');
+    expect(onSave).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+
+    badInput = false;
+    fireEvent.input(input, { target: { value: '30' } });
+    await user.click(screen.getByTestId('widget-config-save'));
+    expect(onSave).toHaveBeenCalledWith({ timeframe_days: 30 });
+  });
+
+  it('names the allowed range before anything is wrong', () => {
+    renderWithProviders(
+      <WidgetConfigDialog open widgetKey="harvest_forecast" config={{}} onSave={vi.fn()} onClose={vi.fn()} />,
+    );
+    const input = screen.getByTestId('config-field-timeframe_days');
+    expect(input).toHaveAccessibleDescription(i18n.t('dashboard.config.range', { min: 1, max: 365 }));
+    expect(input).toHaveAccessibleDescription(/365/);
+    expect(input).toBeValid();
   });
 });
