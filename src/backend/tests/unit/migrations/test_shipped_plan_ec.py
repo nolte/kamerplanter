@@ -8,8 +8,10 @@ from typing import Any
 
 import pytest
 
+from app.common.enums import PhaseName, SubstrateType
 from app.domain.engines.delivery_channel_engine import DeliveryChannelValidator, ec_tolerance
 from app.domain.engines.dosage_calculation_engine import DosageCalculationEngine, DosageCalculationInput
+from app.domain.engines.ec_budget_engine import EcBudgetCalculator, EcBudgetFertilizerInput, EcBudgetInput
 from app.domain.models.nutrient_plan import DeliveryChannel, NutrientPlanPhaseEntry
 from app.domain.models.site import TapWaterProfile
 from app.migrations import (
@@ -62,15 +64,17 @@ each_dosed_channel = pytest.mark.parametrize(
     ("raw", "entry", "channel"), DOSED, ids=[f"{r['name']}/{e.sequence_order}/{c.channel_id}" for r, e, c in DOSED]
 )
 
-#: Phases in which water, additives and pH reserve use up the target, so the rule leaves no dose. They keep dose and
-#: target from before #3450 until somebody decides; the plan check reports them. REQ-004-A 5.6 lists them.
-NO_ROOM_FOR_A_DOSE = {
-    ("Erdbeere (einmaltragend) — Plagron Terra", 2),
-    ("Dill (Direktsaat) — Plagron Terra", 2),
-    ("Mangold — Plagron Terra", 2),
+#: Seedlings whose low target water and additives reach by themselves. The operator removed the base fertilizer there
+#: (2026-12-30, REQ-004-A 5.6): seedling phase -> what is left.
+WITHOUT_BASE_FERTILIZER: dict[tuple[str, int], dict[str, float]] = {
+    ("Erdbeere (einmaltragend) — Plagron Terra", 2): {"Power Roots": 1.0, "Pure Zym": 1.0},
+    ("Dill (Direktsaat) — Plagron Terra", 2): {},
+    ("Mangold — Plagron Terra", 2): {"Power Roots": 1.0},
 }
-#: No EC target, and the old calculator gave (almost) nothing at the plan's water. The plan's dose stays, also open.
-OLD_CALCULATOR_GAVE_NOTHING = {
+#: The operator's exception from the rule (2026-12-30, REQ-004-A 5.6): the old calculator gave (almost) nothing at the
+#: plan's water, which would leave these phases without fertilizer. They keep 1 ml/L, a quarter of the maximum stored
+#: for Gardol and the manufacturer's dose for the first week of growth for Advanced Nutrients.
+KEEPS_ONE_ML = {
     ("Chlorophytum comosum — Gardol Grünpflanzendünger", 2),
     ("Yucca elephantipes — Gardol Grünpflanzendünger", 2),
     ("Yucca elephantipes — Gardol Grünpflanzendünger", 4),
@@ -90,6 +94,7 @@ OLD_SEQUENCE = {
     TERRA_RO: {2: 2, 3: 3, 4: 4, 5: 5, 6: 5, 7: 5},
     COCO: {2: 2, 3: 3, 4: 4, 5: 4, 6: 4, 7: 5, 8: 5},
 }
+BUDGET_FIELDS = ("product_name", "ec_contribution_per_ml", "max_dose_ml_per_liter", "fertilizer_type")
 READABLE = 0.05  # ml/L; below what a syringe resolves
 
 GARDOL = "Gardol Grünpflanzendünger"
@@ -101,7 +106,7 @@ GIVES_MORE_THAN_BEFORE = {
         ("Advanced Nutrients pH Perfect Sensi — Cannabis", 2),
         ("Advanced Nutrients pH Perfect GMB — Cannabis", 2),
     },
-    0.4: OLD_CALCULATOR_GAVE_NOTHING
+    0.4: KEEPS_ONE_ML
     | {
         (f"Guzmania lingulata — {GARDOL}", 2),
         (f"Guzmania lingulata — {GARDOL}", 3),
@@ -215,7 +220,7 @@ def test_the_plan_check_raises_no_alert_about_a_dose() -> None:
         if issue.startswith("EC mismatch") or "maximum" in issue
     }
 
-    assert alerts == NO_ROOM_FOR_A_DOSE
+    assert alerts == set()
 
 
 @each_dosed_channel
@@ -227,8 +232,6 @@ def test_the_calculator_returns_the_dose_of_the_plan_for_the_water_of_the_plan(r
     if channel.target_ec_ms is None:
         assert computed == planned
         assert result.scaling_factor == 1.0
-    elif (raw["name"], entry.sequence_order) in NO_ROOM_FOR_A_DOSE:
-        assert result.scaling_factor < 0.2  # next to nothing rather than too much
     elif raw["name"] in OLD_SEQUENCE:
         assert computed == planned  # computed doses: plan and calculator show the same amount
     else:
@@ -241,8 +244,6 @@ def test_targets_of_vegetables_and_ornamentals_are_water_plus_dose(raw, entry, c
     """Either the target follows from the dose, or a lowered dose from the target; neither can drift."""
     if _brands(channel) != {"Plagron"} or raw["name"] in (TERRA, COCO) or channel.target_ec_ms is None:
         pytest.skip("target from the manufacturer's table, or none")
-    if (raw["name"], entry.sequence_order) in NO_ROOM_FOR_A_DOSE:
-        pytest.skip("open phase")
 
     total = TAP + _recipe_ec(channel)
     lowered = _base(channel) != _before(raw, entry, channel)["plan"]
@@ -261,6 +262,76 @@ def test_targets_of_vegetables_and_ornamentals_are_water_plus_dose(raw, entry, c
         assert channel.target_ec_ms == round(total, 2)
 
 
+@pytest.mark.parametrize(("name", "sequence", "left"), [(*key, left) for key, left in WITHOUT_BASE_FERTILIZER.items()])
+def test_a_seedling_without_base_fertilizer_stays_without_it(name, sequence, left) -> None:
+    ((raw, entry),) = [
+        (r, e) for r, entries in PLANS for e in entries if (r["name"], e.sequence_order) == (name, sequence)
+    ]
+    (channel,) = entry.delivery_channels
+
+    assert {d.fertilizer_key: d.ml_per_liter for d in channel.fertilizer_dosages} == left
+    assert "Kein Basisdünger" in entry.notes
+    for water in (0.0, 0.4, 0.8):
+        doses = {d.fertilizer_key: d.ml_per_liter for d in _calculate(raw, entry, channel, water).dosages}
+        assert doses == left
+
+    # The EC budget gets the products of the phase from the user: without a base there is nothing to fill it with.
+    budget = EcBudgetCalculator().calculate(
+        EcBudgetInput(
+            base_water_ec=TAP,
+            target_ec=0.6,
+            substrate=SubstrateType.SOIL,
+            phase=PhaseName.SEEDLING,
+            volume_liters=10,
+            fertilizers=[
+                EcBudgetFertilizerInput(key=key, **FERTILIZERS[key].model_dump(include=set(BUDGET_FIELDS)))
+                for key in left
+            ],
+            recipe_ml_per_liter=left,
+        )
+    )
+    assert all(row["ml_per_liter"] <= left[row["key"]] for row in budget.dosage_table)
+
+
+def test_the_exceptions_keep_one_ml_as_decided() -> None:
+    kept = [
+        (raw["name"], channel) for raw, entry, channel in DOSED if (raw["name"], entry.sequence_order) in KEEPS_ONE_ML
+    ]
+    kept = [(name, _base(channel)) for name, channel in kept if _base(channel)]
+
+    assert len(kept) == len(KEEPS_ONE_ML)
+    assert all(set(base.values()) == {1.0} for _, base in kept)
+    assert FERTILIZERS["Grünpflanzendünger"].max_dose_ml_per_liter == 4.0
+
+
+def _boosters(channel: DeliveryChannel) -> dict[str, float]:
+    return {
+        d.fertilizer_key: d.ml_per_liter
+        for d in channel.fertilizer_dosages
+        if FERTILIZERS[d.fertilizer_key].fertilizer_type == "booster"
+    }
+
+
+@pytest.mark.parametrize(
+    ("raw", "entry", "channel"),
+    [case for case in DOSED if _boosters(case[2])],
+    ids=[f"{r['name']}/{e.sequence_order}" for r, e, c in DOSED if _boosters(c)],
+)
+def test_a_booster_is_lowered_with_the_base(raw, entry, channel) -> None:
+    """Otherwise it outweighs the base (dahlia: PK 13-14 0.75 beside Terra Bloom 0.71)."""
+    before = _before(raw, entry, channel)
+    base = sum(_base(channel).values()) / len(_base(channel))
+    old_base = sum(before["plan"].values()) / len(before["plan"])
+    weeks = (entry.week_start, entry.week_end)
+    published = {TERRA: SOIL_DOSES, TERRA_RO: SOIL_DOSES, COCO: COCO_DOSES}.get(raw["name"], {}).get(weeks, old_base)
+    cut = min(1.0, base / min(old_base, published))
+    computed = {d.fertilizer_key: d.ml_per_liter for d in _calculate(raw, entry, channel).dosages}
+
+    for key, dose in _boosters(channel).items():
+        assert dose <= before["boosters"]["plan"][key] * cut + 0.01
+        assert computed[key] <= before["boosters"][str(entry.reference_base_ec)][key] + 0.01
+
+
 def _exceeded(raw, entry, channel, water: float, limits: dict[str, float]) -> bool:
     doses = {d.fertilizer_key: d.ml_per_liter for d in _calculate(raw, entry, channel, water).dosages}
     # Soil plans changed Terra Grow for Terra Bloom at other weeks; the single base of old and new correspond.
@@ -276,7 +347,7 @@ def test_at_the_plans_water_no_more_base_fertilizer_than_before(raw, entry, chan
 
     assert not _exceeded(raw, entry, channel, water, before["plan"])
     exceeds_calculator = _exceeded(raw, entry, channel, water, before[str(water)])
-    assert exceeds_calculator == ((raw["name"], entry.sequence_order) in OLD_CALCULATOR_GAVE_NOTHING)
+    assert exceeds_calculator == ((raw["name"], entry.sequence_order) in KEEPS_ONE_ML)
 
 
 @pytest.mark.parametrize("water", [0.0, 0.4, 0.8])
@@ -358,7 +429,7 @@ COCO_DOSES = {(2, 3): 1.5, (4, 5): 2.0, (6, 6): 2.5, (7, 7): 3.0, (8, 8): 3.5, (
 def test_cannabis_on_soil_meets_the_targets_of_the_manufacturer() -> None:
     """Schedule 100% Terra, PL-23-083/04/EN: W1 -> plan weeks 2-3, W2 (repeatable) -> 4-5, W3-W11 -> 6-14.
 
-    Targets and additives are the table's. The base dose is lowered until it meets the target (operator, 2026-12-30).
+    Targets are the table's. Base and booster are lowered in proportion until they meet it (operator, 2026-12-30).
     """
     young = ROOTS | ZYM | SUGAR
     assert _table(TERRA) == {
@@ -366,8 +437,8 @@ def test_cannabis_on_soil_meets_the_targets_of_the_manufacturer() -> None:
         (2, 3): ({"Terra Grow": 1.58} | young, 1.0),
         (4, 5): ({"Terra Grow": 4.08} | young, 1.6),
         (6, 8): ({"Terra Bloom": 4.08} | young, 1.6),
-        (9, 9): ({"Terra Bloom": 3.67} | ZYM | SUGAR | GREEN, 1.8),
-        (10, 10): ({"Terra Bloom": 4.12} | SUGAR | GREEN, 1.9),
+        (9, 9): ({"Terra Bloom": 3.77, "Green Sensation": 0.94} | ZYM | SUGAR, 1.8),
+        (10, 10): ({"Terra Bloom": 4.22, "Green Sensation": 0.94} | SUGAR, 1.9),
         (11, 13): ({"Terra Bloom": 4.54} | SUGAR | GREEN, 2.0),
         (14, 14): ({}, 0.0),
     }
@@ -388,8 +459,8 @@ def test_cannabis_on_coco_meets_the_targets_of_the_manufacturer() -> None:
         (6, 6): (base(1.96) | young, 1.7),
         (7, 7): (base(2.33) | young, 1.9),
         (8, 8): (base(2.69) | young, 2.1),
-        (9, 9): (base(2.87) | ZYM | SUGAR | GREEN, 2.5),
-        (10, 13): (base(2.89) | SUGAR | GREEN, 2.5),
+        (9, 9): (base(2.98) | ZYM | SUGAR | {"Green Sensation": 0.85}, 2.5),
+        (10, 13): (base(2.99) | SUGAR | {"Green Sensation": 0.86}, 2.5),
         (14, 14): ({}, 0.0),
     }
     _assert_note_names_the_dose_of_the_manufacturer(COCO, COCO_DOSES)
@@ -404,7 +475,7 @@ def test_the_osmosis_plan_has_the_targets_of_the_soil_plan_without_the_tap_water
         assert ro_target == (round(target - TAP, 2) if doses else 0.0)
         assert ro_doses.keys() - {"CalMag"} == doses.keys()
         for key, dose in doses.items():
-            if FERTILIZERS[key].fertilizer_type == "base":
+            if FERTILIZERS[key].fertilizer_type in ("base", "booster"):
                 assert ro_doses[key] < dose  # CalMag takes part of the target
             else:
                 assert ro_doses[key] == dose

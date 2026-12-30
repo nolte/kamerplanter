@@ -198,6 +198,30 @@ def test_a_second_start_brings_the_shipped_values_and_leaves_a_tenants_copy_alon
     assert db.collection("fertilizers").get(own_product)["ec_contribution_per_ml"] == 0.08
 
 
+def test_a_second_start_removes_a_dose_the_seed_no_longer_has(db) -> None:
+    """#3450: the strawberry seedlings lost their base fertilizer; an existing installation must lose it too."""
+    _boot()
+    query = (
+        "FOR p IN nutrient_plans FILTER p.name == 'Erdbeere (einmaltragend) — Plagron Terra' "
+        "FOR e IN nutrient_plan_phase_entries FILTER e.plan_key == p._key AND e.sequence_order == 2 RETURN e"
+    )
+    (entry,) = list(db.aql.execute(query))
+    channels = entry["delivery_channels"]
+    channels[0]["target_ec_ms"] = 0.5
+    channels[0]["fertilizer_dosages"].insert(0, {"fertilizer_key": "terra-grow", "ml_per_liter": 2.5})
+    db.collection("nutrient_plan_phase_entries").update(
+        {"_key": entry["_key"], "delivery_channels": channels, "reference_ec_ms": 0.5}
+    )
+
+    _boot()
+
+    (entry,) = list(db.aql.execute(query))
+    (channel,) = entry["delivery_channels"]
+    assert len(channel["fertilizer_dosages"]) == 2
+    assert all(d["ml_per_liter"] == 1.0 for d in channel["fertilizer_dosages"])
+    assert (entry.get("reference_ec_ms"), channel.get("target_ec_ms")) == (None, None)
+
+
 def test_paging_over_equal_product_names_returns_every_row_once(db) -> None:
     """``SORT product_name, _key``: equal names split across pages are neither repeated nor skipped."""
     db.collection("fertilizers").insert_many(

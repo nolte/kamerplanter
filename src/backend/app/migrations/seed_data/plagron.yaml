@@ -335,8 +335,9 @@ nutrient_plans:
         magnesium_ppm: 40.0
         notes: >-
           Woche 6 der Herstellertabelle: Green Sensation (1 ml/L) kommt dazu, Terra Bloom sinkt auf 4 ml/L.
-          Pure Zym zum letzten Mal. Berechnete Dosis: 3.67 ml/L statt 4 ml/L aus der Tabelle des Herstellers,
-          damit Dünger und Wasser zusammen den Ziel-EC der Tabelle treffen.
+          Pure Zym zum letzten Mal. Berechnete Dosis: 3.77 ml/L statt 4 ml/L aus der Tabelle des Herstellers,
+          Green Sensation entsprechend 0.94 ml/L statt 1 ml/L, damit Dünger und Wasser zusammen den Ziel-EC
+          der Tabelle treffen.
         delivery_channels:
           - channel_id: drench
             label: "Gießen"
@@ -348,11 +349,11 @@ nutrient_plans:
             fertigation_params: null
             fertilizer_dosages:
               - product_name: "Terra Bloom"
-                ml_per_liter: 3.67
+                ml_per_liter: 3.77
               - product_name: "Pure Zym"
                 ml_per_liter: 1.0
               - product_name: "Green Sensation"
-                ml_per_liter: 1.0
+                ml_per_liter: 0.94
               - product_name: "Sugar Royal"
                 ml_per_liter: 1.0
 
@@ -367,8 +368,9 @@ nutrient_plans:
         calcium_ppm: 150.0
         magnesium_ppm: 40.0
         notes: >-
-          Woche 7 der Herstellertabelle: Terra Bloom 4.5 ml/L. Berechnete Dosis: 4.12 ml/L statt 4.5 ml/L aus
-          der Tabelle des Herstellers, damit Dünger und Wasser zusammen den Ziel-EC der Tabelle treffen.
+          Woche 7 der Herstellertabelle: Terra Bloom 4.5 ml/L. Berechnete Dosis: 4.22 ml/L statt 4.5 ml/L aus
+          der Tabelle des Herstellers, Green Sensation entsprechend 0.94 ml/L statt 1 ml/L, damit Dünger und
+          Wasser zusammen den Ziel-EC der Tabelle treffen.
         delivery_channels:
           - channel_id: drench
             label: "Gießen"
@@ -380,9 +382,9 @@ nutrient_plans:
             fertigation_params: null
             fertilizer_dosages:
               - product_name: "Terra Bloom"
-                ml_per_liter: 4.12
+                ml_per_liter: 4.22
               - product_name: "Green Sensation"
-                ml_per_liter: 1.0
+                ml_per_liter: 0.94
               - product_name: "Sugar Royal"
                 ml_per_liter: 1.0
 
@@ -413,7 +415,7 @@ nutrient_plans:
               - product_name: "Terra Bloom"
                 ml_per_liter: 4.54
               - product_name: "Green Sensation"
-                ml_per_liter: 1.0
+                ml_per_liter: 1
               - product_name: "Sugar Royal"
                 ml_per_liter: 1.0
 
@@ -652,8 +654,9 @@ nutrient_plans:
         magnesium_ppm: 50.0
         notes: >-
           Woche 6 der Herstellertabelle: Green Sensation (1 ml/L) kommt dazu. Pure Zym zum letzten Mal.
-          Berechnete Dosis: je 2.87 ml/L statt 3.5 ml/L aus der Tabelle des Herstellers, damit Dünger und
-          Wasser zusammen den Ziel-EC der Tabelle treffen.
+          Berechnete Dosis: je 2.98 ml/L statt 3.5 ml/L aus der Tabelle des Herstellers, Green Sensation
+          entsprechend 0.85 ml/L statt 1 ml/L, damit Dünger und Wasser zusammen den Ziel-EC der Tabelle
+          treffen.
         delivery_channels:
           - channel_id: fertigation
             label: "Fertigation"
@@ -664,13 +667,13 @@ nutrient_plans:
             fertigation_params: {}
             fertilizer_dosages:
               - product_name: "Cocos A"
-                ml_per_liter: 2.87
+                ml_per_liter: 2.98
               - product_name: "Cocos B"
-                ml_per_liter: 2.87
+                ml_per_liter: 2.98
               - product_name: "Pure Zym"
                 ml_per_liter: 1.0
               - product_name: "Green Sensation"
-                ml_per_liter: 1.0
+                ml_per_liter: 0.85
               - product_name: "Sugar Royal"
                 ml_per_liter: 1.0
 
@@ -685,9 +688,9 @@ nutrient_plans:
         calcium_ppm: 180.0
         magnesium_ppm: 50.0
         notes: >-
-          Wochen 7–10 der Herstellertabelle: Dosis bleibt bis zum Spülen gleich. Berechnete Dosis: je 2.89
-          ml/L statt 3.5 ml/L aus der Tabelle des Herstellers, damit Dünger und Wasser zusammen den Ziel-EC
-          der Tabelle treffen.
+          Wochen 7–10 der Herstellertabelle: Dosis bleibt bis zum Spülen gleich. Berechnete Dosis: je 2.99
+          ml/L statt 3.5 ml/L aus der Tabelle des Herstellers, Green Sensation entsprechend 0.86 ml/L statt 1
+          ml/L, damit Dünger und Wasser zusammen den Ziel-EC der Tabelle treffen.
         delivery_channels:
           - channel_id: fertigation
             label: "Fertigation"
@@ -698,11 +701,11 @@ nutrient_plans:
             fertigation_params: {}
             fertilizer_dosages:
               - product_name: "Cocos A"
-                ml_per_liter: 2.89
+                ml_per_liter: 2.99
               - product_name: "Cocos B"
-                ml_per_liter: 2.89
+                ml_per_liter: 2.99
               - product_name: "Green Sensation"
-                ml_per_liter: 1.0
+                ml_per_liter: 0.86
               - product_name: "Sugar Royal"
                 ml_per_liter: 1.0
 
@@ -780,24 +783,21 @@ nutrient_plans:
         sequence_order: 2
         week_start: 4
         week_end: 8
-        npk_ratio: [3.0, 1.0, 3.0]
-        reference_ec_ms: 0.5
+        npk_ratio: [0.0, 0.0, 0.0]
         reference_base_ec: 0.4
         notes: >-
-          Halbe Dosis Terra Grow. Blattmasse aufbauen. Offen: Der Ziel-EC lässt neben dem Leitungswasser (0.4
-          mS/cm) keinen Raum für diese Dosis. Der Dosierungsrechner empfiehlt deshalb fast keinen Dünger.
+          Blattmasse aufbauen, nur mit Wurzelstimulator und Enzymen. Kein Basisdünger: Das Gießwasser (0.4
+          mS/cm) und die Zusätze erreichen den niedrigen Ziel-EC dieser Phase schon.
         delivery_channels:
           - channel_id: naehrloesung-wachstum
-            label: "Nährlösung Wachstum"
+            label: "Wasser + Zusätze"
             application_method: drench
-            target_ec_ms: 0.5  # offen: 0.4 Wasser + 0.71 Dünger liegen darüber (REQ-004-A 5.6)
+            # Kein Ziel-EC: nur Zusätze, die Dosis gilt unverändert.
             target_ph: 6.0
             drench_params:
               volume_per_feeding_liters: 0.3
             fertigation_params: null
             fertilizer_dosages:
-              - product_name: "Terra Grow"
-                ml_per_liter: 2.5
               - product_name: "Power Roots"
                 ml_per_liter: 1.0
               - product_name: "Pure Zym"
@@ -1416,7 +1416,8 @@ nutrient_plans:
         reference_base_ec: 0.4
         notes: >-
           Samenfüllung. Green Sensation für PK-Booster, dann Düngung reduzieren. Dosis berechnet (vorher 3
-          ml/L), damit Wasser und Dünger zusammen den Ziel-EC treffen.
+          ml/L, Green Sensation entsprechend 0.51 statt 1 ml/L), damit Wasser und Dünger zusammen den Ziel-EC
+          treffen.
         watering_schedule_override:
           schedule_mode: interval
           interval_days: 3
@@ -1433,9 +1434,9 @@ nutrient_plans:
             fertigation_params: null
             fertilizer_dosages:
               - product_name: "Terra Bloom"
-                ml_per_liter: 0.71
+                ml_per_liter: 1.52
               - product_name: "Green Sensation"
-                ml_per_liter: 1.0
+                ml_per_liter: 0.51
               - product_name: "Pure Zym"
                 ml_per_liter: 1.0
 
@@ -1566,7 +1567,8 @@ nutrient_plans:
         magnesium_ppm: 50.0
         notes: >-
           Umstellung auf Terra Bloom. PK 13-14 nur in Woche 15–16 (Peak Blüte). Starkzehrer. Dosis berechnet
-          (vorher 5 ml/L), damit Wasser und Dünger zusammen den Ziel-EC treffen.
+          (vorher 5 ml/L, PK 13-14 entsprechend 0.46 statt 0.5 ml/L), damit Wasser und Dünger zusammen den
+          Ziel-EC treffen.
         delivery_channels:
           - channel_id: naehrloesung-bluete
             label: "Nährlösung Blüte"
@@ -1578,14 +1580,14 @@ nutrient_plans:
             fertigation_params: null
             fertilizer_dosages:
               - product_name: "Terra Bloom"
-                ml_per_liter: 4.5
+                ml_per_liter: 4.57
               - product_name: "Pure Zym"
                 ml_per_liter: 1.0
               - product_name: "Sugar Royal"
                 ml_per_liter: 1.0
                 optional: true
               - product_name: "PK 13-14"
-                ml_per_liter: 0.5
+                ml_per_liter: 0.46
                 optional: true
 
       - phase_name: ripening

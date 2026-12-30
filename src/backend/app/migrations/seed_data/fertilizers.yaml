@@ -471,8 +471,8 @@ nutrient_plans:
         volume_per_feeding_liters: 0.8
         notes: >-
           Umstellung auf Sensi Bloom A+B. Big Bud für Blütenbildung. Bud Candy + Nirvana für Aroma. Voodoo
-          Juice in Woche 7-8. Dosis gesenkt (ml/L): Sensi Bloom A 1.3 statt 4, Sensi Bloom B 1.3 statt 4. Mehr
-          hat der Dosierungsrechner bei Leitungswasser schon bisher nicht empfohlen.
+          Juice in Woche 7-8. Dosis gesenkt (ml/L): Sensi Bloom A 1.3 statt 4, Sensi Bloom B 1.3 statt 4, Big
+          Bud 0.6 statt 2. Mehr hat der Dosierungsrechner bei Leitungswasser schon bisher nicht empfohlen.
         dosages:
           - product_name: "Rhino Skin"
             ml_per_liter: 2.0
@@ -483,7 +483,7 @@ nutrient_plans:
           - product_name: "pH Perfect Sensi Bloom B"
             ml_per_liter: 1.3
           - product_name: "Big Bud"
-            ml_per_liter: 2.0
+            ml_per_liter: 0.6
           - product_name: "B-52"
             ml_per_liter: 2.0
           - product_name: "Bud Candy"
@@ -515,8 +515,8 @@ nutrient_plans:
         notes: >-
           Overdrive ersetzt Big Bud für maximale Blütendichte. Sensi Bloom A+B weiter. Bud Candy + Nirvana
           weiter. Sensizym durchgehend für Wurzelzonen-Hygiene. Dosis gesenkt (ml/L): Sensi Bloom A 1.7 statt
-          4, Sensi Bloom B 1.7 statt 4. Mehr hat der Dosierungsrechner bei Leitungswasser schon bisher nicht
-          empfohlen.
+          4, Sensi Bloom B 1.7 statt 4, Overdrive 0.8 statt 2. Mehr hat der Dosierungsrechner bei
+          Leitungswasser schon bisher nicht empfohlen.
         dosages:
           - product_name: "Rhino Skin"
             ml_per_liter: 2.0
@@ -527,7 +527,7 @@ nutrient_plans:
           - product_name: "pH Perfect Sensi Bloom B"
             ml_per_liter: 1.7
           - product_name: "Overdrive"
-            ml_per_liter: 2.0
+            ml_per_liter: 0.8
           - product_name: "B-52"
             ml_per_liter: 2.0
           - product_name: "Bud Candy"
@@ -692,8 +692,8 @@ nutrient_plans:
         volume_per_feeding_liters: 0.8
         notes: >-
           GMB, alle drei Teile gleich dosiert. Big Bud für Blütenbildung. Bud Candy + Nirvana für Aroma. Dosis
-          gesenkt (ml/L): Micro 1.3 statt 4, Grow 1.3 statt 4, Bloom 1.3 statt 4. Mehr hat der
-          Dosierungsrechner bei Leitungswasser schon bisher nicht empfohlen.
+          gesenkt (ml/L): Micro 1.3 statt 4, Grow 1.3 statt 4, Bloom 1.3 statt 4, Big Bud 0.6 statt 2. Mehr
+          hat der Dosierungsrechner bei Leitungswasser schon bisher nicht empfohlen.
         dosages:
           - product_name: "Rhino Skin"
             ml_per_liter: 2.0
@@ -706,7 +706,7 @@ nutrient_plans:
           - product_name: "pH Perfect Bloom"
             ml_per_liter: 1.3
           - product_name: "Big Bud"
-            ml_per_liter: 2.0
+            ml_per_liter: 0.6
           - product_name: "B-52"
             ml_per_liter: 2.0
           - product_name: "Bud Candy"
@@ -738,8 +738,8 @@ nutrient_plans:
         notes: >-
           Overdrive ersetzt Big Bud für maximale Blütendichte. GMB weiter. Bud Candy + Nirvana weiter.
           Sensizym durchgehend für Wurzelzonen-Hygiene. Dosis gesenkt (ml/L): Micro 1.7 statt 4, Grow 1.7
-          statt 4, Bloom 1.7 statt 4. Mehr hat der Dosierungsrechner bei Leitungswasser schon bisher nicht
-          empfohlen.
+          statt 4, Bloom 1.7 statt 4, Overdrive 0.8 statt 2. Mehr hat der Dosierungsrechner bei Leitungswasser
+          schon bisher nicht empfohlen.
         dosages:
           - product_name: "Rhino Skin"
             ml_per_liter: 2.0
@@ -752,7 +752,7 @@ nutrient_plans:
           - product_name: "pH Perfect Bloom"
             ml_per_liter: 1.7
           - product_name: "Overdrive"
-            ml_per_liter: 2.0
+            ml_per_liter: 0.8
           - product_name: "B-52"
             ml_per_liter: 2.0
           - product_name: "Bud Candy"
@@ -1055,13 +1055,14 @@ nutrient_plans:
         calcium_ppm: 180.0
         magnesium_ppm: 55.0
         notes: >-
-          Tank: Rhino Skin + GMB mit reduziertem Grow (Micro 1.9/Grow 1.3/Bloom 2.2 ml/L) + PK 13-14 (0.5
-          ml/L, Woche 11-12) + Overdrive (1.5 ml/L, Woche 13-14, Spätblüte-Finisher) + Drip Clean. N-Reduktion
+          Tank: Rhino Skin + GMB mit reduziertem Grow (Micro 1.9/Grow 1.3/Bloom 2.2 ml/L) + PK 13-14 (0.3
+          ml/L, Woche 11-12) + Overdrive (0.9 ml/L, Woche 13-14, Spätblüte-Finisher) + Drip Clean. N-Reduktion
           in Spätblüte für besseren Geschmack und Blütengewicht. pH-Korrektur ggf. manuell mit pH-Down
           nachsteuern. PK 13-14 und Overdrive NICHT gleichzeitig — PK 13-14 zuerst (Woche 11-12), dann
           Overdrive (Woche 13-14). Gießkanne A (Woche A): Sensizym. Gießkanne B (Woche B): Free Flow +
-          Nirvana. Dosis gesenkt (ml/L): Micro 1.9 statt 3, Grow 1.3 statt 2, Bloom 2.2 statt 3.5. Mehr hat
-          der Dosierungsrechner bei Leitungswasser schon bisher nicht empfohlen.
+          Nirvana. Dosis gesenkt (ml/L): Micro 1.9 statt 3, Grow 1.3 statt 2, Bloom 2.2 statt 3.5, PK 13-14
+          0.3 statt 0.5, Overdrive 0.9 statt 1.5. Mehr hat der Dosierungsrechner bei Leitungswasser schon
+          bisher nicht empfohlen.
         delivery_channels:
           - channel_id: tank-fertigation
             label: "Tank (mineralisch + PK-Booster + Overdrive)"
@@ -1081,9 +1082,9 @@ nutrient_plans:
               - product_name: "pH Perfect Bloom"
                 ml_per_liter: 2.2
               - product_name: "PK 13-14"
-                ml_per_liter: 0.5
+                ml_per_liter: 0.3
               - product_name: "Overdrive"
-                ml_per_liter: 1.5
+                ml_per_liter: 0.9
                 optional: true
           - channel_id: giesskanne-sensizym
             label: "Gießkanne A — Sensizym + B-52 (Woche A)"

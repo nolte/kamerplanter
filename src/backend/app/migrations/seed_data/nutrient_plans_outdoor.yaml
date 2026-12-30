@@ -431,10 +431,10 @@ nutrient_plans:
     calcium_ppm: 100.0
     magnesium_ppm: 40.0
     notes: >-
-      Umstellung auf Terra Bloom (0.71 ml/L). Power Roots absetzen. PK 13-14 (0.75 ml/L) NUR in Woche 15–16
+      Umstellung auf Terra Bloom (1.57 ml/L). Power Roots absetzen. PK 13-14 (0.23 ml/L) NUR in Woche 15–16
       als Knospenansatz-Boost. Danach sofort absetzen! Kein Sugar Royal (N-Überschuss hemmt Blüte).
-      Deadheading konsequent durchführen. Alle 7–10 Tage düngen. Dosis berechnet (vorher 5 ml/L), damit Wasser
-      und Dünger zusammen den Ziel-EC treffen.
+      Deadheading konsequent durchführen. Alle 7–10 Tage düngen. Dosis berechnet (vorher 5 ml/L, PK 13-14
+      entsprechend 0.23 statt 0.75 ml/L), damit Wasser und Dünger zusammen den Ziel-EC treffen.
     delivery_channels:
     - channel_id: naehrloesung-bluete
       label: Blütendüngung (Gießkanne)
@@ -445,11 +445,11 @@ nutrient_plans:
         volume_per_feeding_liters: 1.5
       fertilizer_dosages:
       - product_name: Terra Bloom
-        ml_per_liter: 0.71
+        ml_per_liter: 1.57
       - product_name: Pure Zym
         ml_per_liter: 1.0
       - product_name: PK 13-14
-        ml_per_liter: 0.75
+        ml_per_liter: 0.23
         optional: true
   - phase_name: flushing
     sequence_order: 4
@@ -561,26 +561,21 @@ nutrient_plans:
     week_start: 3
     week_end: 4
     npk_ratio:
-    - 3.0
-    - 1.0
-    - 3.0
-    reference_ec_ms: 0.4
-    reference_base_ec: 0.4
+    - 0.0
+    - 0.0
+    - 0.0
     notes: >-
-      Viertel-Dosis Terra Grow (1.5 ml/L). Vereinzeln auf 15–20 cm. Nur bei Nährstoffmangel düngen — Kompost
-      im Boden genügt oft. Max. 1x düngen. Offen: Der Ziel-EC lässt neben dem Leitungswasser (0.4 mS/cm)
-      keinen Raum für diese Dosis. Der Dosierungsrechner empfiehlt deshalb fast keinen Dünger.
+      Nur gießen. Vereinzeln auf 15–20 cm. Kompost im Boden genügt. Kein Basisdünger: Das Gießwasser (0.4
+      mS/cm) erreicht den niedrigen Ziel-EC dieser Phase schon.
     delivery_channels:
     - channel_id: naehrloesung-wachstum
-      label: Wachstumsdüngung (Gießkanne)
+      label: "Gießwasser"
       application_method: drench
-      target_ec_ms: 0.4  # offen: 0.4 Wasser + 0.36 Dünger liegen darüber (REQ-004-A 5.6)
+      target_ec_ms: 0.0
       target_ph: 6.0
       drench_params:
         volume_per_feeding_liters: 0.2
-      fertilizer_dosages:
-      - product_name: Terra Grow
-        ml_per_liter: 1.5
+      fertilizer_dosages: []
   - phase_name: vegetative
     sequence_order: 3
     week_start: 5
@@ -942,10 +937,10 @@ nutrient_plans:
     calcium_ppm: 165.0
     magnesium_ppm: 50.0
     notes: >-
-      Umstellung auf Terra Bloom (4.5 ml/L). Power Roots absetzen. PK 13-14 (0.5 ml/L) NUR in Woche 10–11 als
-      einmaliger Fruchtansatz-Boost. Danach sofort absetzen! Ausgeizen bei Gewächshaus-Schlangengurken.
-      Calcium gleichmäßig sicherstellen. Dosis berechnet (vorher 5 ml/L), damit Wasser und Dünger zusammen den
-      Ziel-EC treffen.
+      Umstellung auf Terra Bloom (4.57 ml/L). Power Roots absetzen. PK 13-14 (0.46 ml/L) NUR in Woche 10–11
+      als einmaliger Fruchtansatz-Boost. Danach sofort absetzen! Ausgeizen bei Gewächshaus-Schlangengurken.
+      Calcium gleichmäßig sicherstellen. Dosis berechnet (vorher 5 ml/L, PK 13-14 entsprechend 0.46 statt 0.5
+      ml/L), damit Wasser und Dünger zusammen den Ziel-EC treffen.
     delivery_channels:
     - channel_id: naehrloesung-bluete
       label: Blütendüngung (Gießkanne)
@@ -956,14 +951,14 @@ nutrient_plans:
         volume_per_feeding_liters: 1.5
       fertilizer_dosages:
       - product_name: Terra Bloom
-        ml_per_liter: 4.5
+        ml_per_liter: 4.57
       - product_name: Pure Zym
         ml_per_liter: 1.0
       - product_name: Sugar Royal
         ml_per_liter: 1.0
         optional: true
       - product_name: PK 13-14
-        ml_per_liter: 0.5
+        ml_per_liter: 0.46
         optional: true
   - phase_name: ripening
     sequence_order: 5
@@ -1252,15 +1247,13 @@ nutrient_plans:
     week_start: 3
     week_end: 5
     npk_ratio:
-    - 3.0
-    - 1.0
-    - 3.0
-    reference_ec_ms: 0.5
+    - 0.0
+    - 0.0
+    - 0.0
     reference_base_ec: 0.4
     notes: >-
-      Viertel-Dosis Terra Grow (1.5 ml/L). Vereinzeln auf 25–30 cm Abstand. Power Roots fördert
-      Wurzelentwicklung. Offen: Der Ziel-EC lässt neben dem Leitungswasser (0.4 mS/cm) keinen Raum für diese
-      Dosis. Der Dosierungsrechner empfiehlt deshalb fast keinen Dünger.
+      Vereinzeln auf 25–30 cm Abstand. Power Roots fördert Wurzelentwicklung. Kein Basisdünger: Das Gießwasser
+      (0.4 mS/cm) und die Zusätze erreichen den niedrigen Ziel-EC dieser Phase schon.
     watering_schedule_override:
       schedule_mode: interval
       interval_days: 3
@@ -1270,15 +1263,13 @@ nutrient_plans:
       times_per_day: 1
     delivery_channels:
     - channel_id: naehrloesung-wachstum
-      label: Wachstumsdüngung Sämling (Gießkanne)
+      label: "Wasser + Zusätze"
       application_method: drench
-      target_ec_ms: 0.5  # offen: 0.4 Wasser + 0.46 Dünger liegen darüber (REQ-004-A 5.6)
+      # Kein Ziel-EC: nur Zusätze, die Dosis gilt unverändert.
       target_ph: 6.5
       drench_params:
         volume_per_feeding_liters: 0.3
       fertilizer_dosages:
-      - product_name: Terra Grow
-        ml_per_liter: 1.5
       - product_name: Power Roots
         ml_per_liter: 1.0
   - phase_name: vegetative
@@ -1638,9 +1629,10 @@ nutrient_plans:
     calcium_ppm: 165.0
     magnesium_ppm: 50.0
     notes: >-
-      Umstellung auf Terra Bloom (4.5 ml/L). Power Roots absetzen. PK 13-14 (0.5 ml/L) NUR in Woche 19–20 als
-      Fruchtansatz-Boost. Königsblüte bei Gemüsepaprika ausbrechen. Calcium sicherstellen. Blütenabwurf bei
-      >32°C oder <15°C. Dosis berechnet (vorher 5 ml/L), damit Wasser und Dünger zusammen den Ziel-EC treffen.
+      Umstellung auf Terra Bloom (4.57 ml/L). Power Roots absetzen. PK 13-14 (0.46 ml/L) NUR in Woche 19–20
+      als Fruchtansatz-Boost. Königsblüte bei Gemüsepaprika ausbrechen. Calcium sicherstellen. Blütenabwurf
+      bei >32°C oder <15°C. Dosis berechnet (vorher 5 ml/L, PK 13-14 entsprechend 0.46 statt 0.5 ml/L), damit
+      Wasser und Dünger zusammen den Ziel-EC treffen.
     delivery_channels:
     - channel_id: naehrloesung-bluete
       label: Blütendüngung (Gießkanne)
@@ -1651,14 +1643,14 @@ nutrient_plans:
         volume_per_feeding_liters: 1.0
       fertilizer_dosages:
       - product_name: Terra Bloom
-        ml_per_liter: 4.5
+        ml_per_liter: 4.57
       - product_name: Pure Zym
         ml_per_liter: 1.0
       - product_name: Sugar Royal
         ml_per_liter: 1.0
         optional: true
       - product_name: PK 13-14
-        ml_per_liter: 0.5
+        ml_per_liter: 0.46
         optional: true
   - phase_name: ripening
     sequence_order: 5
