@@ -59,21 +59,21 @@ Ende der Mitgliedschaft und gehören zur eigenen Datenauskunft.
 
 - [ ] **acceptance-1** Dashboards gehören einem Nutzer in einem Mandanten; jedes Mitglied (auch mit Leserechten) verwaltet seine eigenen, und niemand sonst kann sie lesen oder ändern.
 - [ ] **acceptance-2** Beim ersten Aufruf in einem Mandanten erscheint das bisherige Layout unverändert als erstes Dashboard mit einer Ansicht; ein nie angepasstes Layout folgt weiter der Erfahrungsstufe.
-- [ ] **acceptance-3** Ein gemeinsamer Katalog legt für jedes Widget Größen, Modul-Bindung und Einstellungsschema fest; ungültige Einstellungen eines bekannten Widgets lehnt der Server mit 422 ab, und Frontend und Backend weichen nicht mehr voneinander ab.
-- [ ] **acceptance-4** Ein unbekanntes oder modul-ausgeblendetes Widget bleibt beim Speichern erhalten, ist in der normalen Ansicht unsichtbar und erscheint im Bearbeitungsmodus als Platzhalter „nicht verfügbar“ mit „Entfernen“; unter 600 px Breite, wo es keinen Bearbeitungsmodus gibt, lässt es sich in der Einstellungssektion des Dashboards entfernen.
-- [ ] **acceptance-5** Im light-Modus ohne Anmeldung gilt dasselbe Modell lokal und wird nach der Registrierung übernommen.
-- [ ] **acceptance-6** REQ-045 (v2: mehrere Dashboards, Mandantenbezug, Einstellungsschema, Szenarien 3/5, Rollen) und REQ-009 beschreiben das neue Verhalten.
+- [x] **acceptance-3** Ein gemeinsamer Katalog legt für jedes Widget Größen, Modul-Bindung und Einstellungsschema fest; ungültige Einstellungen eines bekannten Widgets lehnt der Server mit 422 ab, und Frontend und Backend weichen nicht mehr voneinander ab.
+- [x] **acceptance-4** Ein unbekanntes oder modul-ausgeblendetes Widget bleibt beim Speichern erhalten, ist in der normalen Ansicht unsichtbar und erscheint im Bearbeitungsmodus als Platzhalter „nicht verfügbar“ mit „Entfernen“; unter 600 px Breite, wo es keinen Bearbeitungsmodus gibt, lässt es sich in der Einstellungssektion des Dashboards entfernen.
+- [x] **acceptance-5** Im light-Modus ohne Anmeldung gilt dasselbe Modell lokal und wird nach der Registrierung übernommen.
+- [x] **acceptance-6** REQ-045 (v2: mehrere Dashboards, Mandantenbezug, Einstellungsschema, Szenarien 3/5, Rollen) und REQ-009 beschreiben das neue Verhalten.
 - [ ] **acceptance-7** Dashboards sind nicht Teil des Mandanten-Archivs, werden mit dem Mandanten und mit dem Ende der Mitgliedschaft gelöscht und erscheinen in der Datenauskunft des Nutzers.
 
 ## Test hooks
 
-- **acceptance-1** — router tests: owner 200; other user same/other tenant 404; viewer can write own; API key refused — pending
-- **acceptance-2** — service tests: GET derives without write; first PATCH materialises; `null` layout follows level change — pending
-- **acceptance-3** — contract test on the shared catalog (sizes, modules, schema) FE == BE; 422 for invalid config — pending
-- **acceptance-4** — service + vitest: unknown key kept, hidden in read mode, placeholder in edit mode; below 600 px removable in the settings section — pending
-- **acceptance-5** — `userPreferencesSlice` migration test extended to v3 — pending
-- **acceptance-6** — spec diff review — pending
-- **acceptance-7** — `test_tenant_erasure_inventory_is_complete.py` classification, membership-end cascade test, GDPR export test — pending
+- **acceptance-1** — router tests: owner 200; other user same/other tenant 404; viewer can write own; API key refused — local 2026-12-30: `src/backend/tests/api/test_dashboards_api.py`, `src/backend/tests/unit/domain/services/test_user_dashboard_service.py` pass against a fake repository; the statements behind them (`src/backend/tests/integration/test_user_dashboard_repository.py`) need ArangoDB — pending CI
+- **acceptance-2** — service tests: GET derives without write; first PATCH materialises; `null` layout follows level change — local 2026-12-30: `src/backend/tests/unit/domain/services/test_user_dashboard_service.py` passes against a fake repository; storing the first dashboard (`src/backend/tests/integration/test_user_dashboard_repository.py`) — pending CI
+- **acceptance-3** — contract test on the shared catalog (sizes, modules, schema) FE == BE; 422 for invalid config — passing (2026-12-30, local: `src/backend/tests/contracts/test_dashboard_widgets_contract.py`, `src/frontend/src/test/contracts/dashboardWidgets.contract.test.ts`; 422: `src/backend/tests/unit/domain/services/test_user_dashboard_service.py`, `src/backend/tests/api/test_dashboards_api.py`)
+- **acceptance-4** — service + vitest: unknown key kept, hidden in read mode, placeholder in edit mode; below 600 px removable in the settings section — passing (2026-12-30, local: `src/frontend/src/test/pages/DashboardPageEditSave.test.tsx`, `src/frontend/src/test/components/dashboard/WidgetFrame.test.tsx`, `src/frontend/src/test/pages/DashboardSettingsTab.test.tsx`, `src/backend/tests/unit/domain/services/test_user_dashboard_service.py`)
+- **acceptance-5** — `userPreferencesSlice` migration test extended to v3 — passing (2026-12-30, local: `src/frontend/src/test/lib/dashboardLayoutStorage.test.ts`, `src/frontend/src/test/store/userPreferencesSliceThunks.test.ts`, wiring `src/frontend/src/test/auth/AuthProvider.test.tsx`)
+- **acceptance-6** — spec diff review — passing (2026-12-30, read, not run: REQ-045 v2.0 §2–§4.1 and scenarios 3/5, REQ-009 v2.4, commit `2f7805b43`)
+- **acceptance-7** — `test_tenant_erasure_inventory_is_complete.py` classification, membership-end cascade test, GDPR export test — local 2026-12-30: `src/backend/tests/unit/guards/test_tenant_erasure_inventory_is_complete.py`, `src/backend/tests/unit/guards/test_tenant_export_covers_the_inventory.py`, `src/backend/tests/unit/domain/services/test_membership_end_deletes_dashboards.py`, `src/backend/tests/unit/domain/engines/test_privacy_engines.py` pass; `src/backend/tests/integration/test_privacy_export_walk.py` and the delete statement — pending CI
 
 ## Consistency notes
 
