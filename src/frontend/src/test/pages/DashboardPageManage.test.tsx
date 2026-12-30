@@ -463,6 +463,20 @@ describe('a dialog belongs to what it was opened for', () => {
     await waitFor(() => expect(screen.queryByTestId('confirm-dialog')).not.toBeInTheDocument());
   });
 
+  it('closes without a word about changes elsewhere when the user went back', async () => {
+    const user = userEvent.setup();
+    const { router } = renderAt('/dashboard/dash-home', [HOME, BALCONY]);
+    await act(() => router.navigate('/dashboard/dash-balcony'));
+    await choose(user, 'dashboard', 'rename');
+    expect(await screen.findByTestId('dashboard-name-dialog')).toBeInTheDocument();
+
+    await act(() => router.navigate(-1));
+
+    await waitFor(() => expect(screen.queryByTestId('dashboard-name-dialog')).not.toBeInTheDocument());
+    expect(title()).toContain('Zuhause');
+    expect(screen.queryByText(/anderswo geändert/)).not.toBeInTheDocument();
+  });
+
   it('a new dashboard belongs to none: its dialog stays', async () => {
     const user = userEvent.setup();
     const { store } = renderAt('/dashboard', [HOME, BALCONY]);
@@ -510,5 +524,49 @@ describe('after the user is done with it', () => {
     await screen.findByTestId('dashboard-layout-loading');
     expect(title()).toBe(i18n.t('pages.dashboard.title'));
     expect(screen.queryByTestId('dashboard-manage-dashboard')).not.toBeInTheDocument();
+  });
+
+  /** Holds the answer to the next change back until the returned function is called. */
+  function holdChange() {
+    let answer: () => void = () => {};
+    apiMock.changeDashboards.mockImplementationOnce(
+      (change) => new Promise((resolve) => (answer = () => resolve(changeLocalDashboards(change)))),
+    );
+    return () => act(async () => answer());
+  }
+
+  it('staying for unsaved changes when a copy is ready does not hide a later deletion', async () => {
+    const user = userEvent.setup();
+    const { store } = renderAt('/dashboard/dash-home', [HOME, BALCONY]);
+    const answer = holdChange();
+    await choose(user, 'dashboard', 'duplicate');
+    await user.click(screen.getByTestId('dashboard-manage-link'));
+    await user.click(await screen.findByTestId('widget-catalog-add-quick_actions'));
+    await user.click(screen.getByTestId('widget-catalog-close'));
+    await answer();
+    await user.click(await screen.findByTestId('confirm-dialog-cancel'));
+    await waitFor(() => expect(screen.queryByTestId('confirm-dialog')).not.toBeInTheDocument());
+    await user.click(screen.getByTestId('dashboard-edit-cancel'));
+
+    act(() => {
+      store.dispatch(fetchDashboards.pending('later'));
+      store.dispatch(fetchDashboards.fulfilled([{ ...BALCONY, is_default: true }], 'later'));
+    });
+
+    expect(await screen.findByTestId('not-found-page')).toBeInTheDocument();
+  });
+
+  it('no edit starts on a dashboard that is being deleted', async () => {
+    const user = userEvent.setup();
+    renderAt('/dashboard/dash-home', [HOME, BALCONY]);
+    const answer = holdChange();
+    await choose(user, 'dashboard', 'delete');
+    await confirm(user);
+
+    expect(screen.getByTestId('dashboard-edit-toggle')).toBeDisabled();
+
+    await answer();
+    await waitFor(() => expect(title()).toBe('Balkon'));
+    await waitFor(() => expect(screen.getByTestId('dashboard-edit-toggle')).toBeEnabled());
   });
 });

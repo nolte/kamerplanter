@@ -97,14 +97,18 @@ export default function DashboardManagement({
     if (step === 'create') return scope === 'dashboard' ? null : dashboard.key;
     return scope === 'dashboard' ? dashboard.key : viewKey;
   };
-  // Something else is shown than what the dialog was opened for: the dashboards were changed elsewhere. Its next
+  // Something else is shown than what the dialog was opened for: it was deleted elsewhere, or the user went back. Its next
   // "Save" would be a change to this one. While its own change is on the way, that change may be the reason.
   const orphaned = dialog !== null && !busy && targetOf(dialog.scope, dialog.step) !== dialog.target;
   useEffect(() => {
     if (!orphaned || dialog === null) return;
-    notification.warning(t('dashboard.views.dialogClosed', { name: dialog.name }));
+    const { target } = dialog;
+    const isThere = dashboards.some(
+      (d) => d.key === target || d.views.some((v) => `${d.key}/${v.view_id}` === target),
+    );
+    if (!isThere) notification.warning(t('dashboard.views.dialogClosed', { name: dialog.name }));
     setDialog(null);
-  }, [orphaned, dialog, notification, t]);
+  }, [orphaned, dialog, dashboards, notification, t]);
   const openDialog = orphaned ? null : dialog;
 
   /** The end of a change made from a dialog, which stays open only to try the same name again. */
@@ -130,7 +134,9 @@ export default function DashboardManagement({
     if (busyRef.current) return;
     busyRef.current = true;
     setBusy(true);
-    if (goTo) onLeaving(true);
+    // Only these take away what is shown.
+    const leaves = change.type.startsWith('delete') || change.type === 'reset';
+    if (leaves) onLeaving(true);
     let succeeded = false;
     try {
       const result = await dispatch(changeDashboards(change)).unwrap();
@@ -138,12 +144,12 @@ export default function DashboardManagement({
         const kept = change.type === 'reset' && result.dashboard?.views[0].view_id === view.view_id;
         if (!kept) leftView.current = viewKey;
         // Not a step back to an address that no longer exists.
-        navigate(goTo(result), { replace: change.type.startsWith('delete') || change.type === 'reset' });
+        navigate(goTo(result), { replace: leaves });
       }
       notification.success(message);
       succeeded = true;
     } catch (error) {
-      if (goTo) onLeaving(false);
+      if (leaves) onLeaving(false);
       notification.error(t(dashboardChangeErrorKey(error)));
     } finally {
       finish(succeeded);

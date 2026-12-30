@@ -276,8 +276,8 @@ export default function DashboardPage() {
 
   // A save that outlived its session (#3360 ends a session without
   // changes below 600px) must not close the next one when it lands.
-  // Nor may an edit start on a dashboard that is not loaded.
-  const canEdit = loaded && !saving;
+  // Nor may an edit start on a dashboard that is not loaded, or is just being deleted or reset.
+  const canEdit = loaded && !saving && leaving !== visit;
   const labelOf = useWidgetLabel(effectiveLayout.widgets);
   const addWidgets = () => {
     if (isPhone) {
