@@ -853,6 +853,7 @@ def get_phase_service() -> PhaseService:
         phase_seq_repo=get_phase_sequence_repo(),
         # REQ-003 §3 1a: a plant of an active run changes phase through its run.
         run_repo=get_planting_run_repo(),
+        species_repo=get_species_repo(),
     )
     for callback in _plant_phase_callbacks():
         service.register_on_transition(callback)
