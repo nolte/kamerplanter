@@ -19,6 +19,7 @@ from app.common.exceptions import InvalidRunStateError, WriteConflictError
 from app.domain.models.phase import PhaseHistory
 from app.domain.models.plant_instance import PlantInstance
 from app.domain.models.planting_run import PlantingRun, PlantingRunEntry
+from app.domain.services.phase_service import PhaseService
 from app.domain.services.planting_run_service import PlantingRunService
 
 TENANT = "t"
@@ -272,3 +273,84 @@ def test_a_refused_detach_leaves_the_plant_in_the_run() -> None:
     with pytest.raises(WriteConflictError):
         service.detach_plant(RUN, "p1", "sold", tenant_key=TENANT)
     runs.detach_plant.assert_not_called()  # type: ignore[attr-defined]
+
+
+# ── Deleting the current phase of a plant ────────────────────────────────
+
+
+class _Histories:
+    """The entries of one plant. ``meanwhile`` is a phase change that commits after the entries were read."""
+
+    def __init__(self) -> None:
+        ended = {"exited_at": datetime(2026, 6, 1, tzinfo=UTC), "actual_duration_days": 31}
+        self.stored = {
+            "y": PhaseHistory(_key="y", plant_instance_key="p1", phase_key="veg", entered_at=STARTED, **ended),
+            "x": self._open("x", "ripening"),
+        }
+        self.meanwhile = True
+
+    @staticmethod
+    def _open(key: str, phase: str) -> PhaseHistory:
+        return PhaseHistory(
+            _key=key, plant_instance_key="p1", phase_key=phase, entered_at=datetime(2026, 6, 1, tzinfo=UTC)
+        )
+
+    def get_phase_history(self, plant_key: str) -> list[PhaseHistory]:
+        read = [self.stored[key].model_copy() for key in ("y", "x")]
+        if self.meanwhile:
+            self.stored["x"] = self.stored["x"].model_copy(update={"exited_at": datetime(2026, 7, 1, tzinfo=UTC)})
+            self.stored["z"] = self._open("z", "senescence")
+        return read
+
+    def _check(self, before: PhaseHistory) -> None:
+        if (self.stored[before.key or ""].exited_at is None) != (before.exited_at is None):
+            raise WriteConflictError("phase_histories")
+
+    def update_phase_history(self, key: str, history: PhaseHistory, *, before: PhaseHistory) -> PhaseHistory:
+        self._check(before)
+        self.stored[key] = history.model_copy()
+        return history
+
+    def delete_phase_history(
+        self,
+        key: str,
+        *,
+        before: PhaseHistory | None = None,
+        reopened: tuple[PhaseHistory, PhaseHistory] | None = None,
+    ) -> None:
+        if before is not None:
+            self._check(before)
+        if reopened is not None:
+            self.update_phase_history(reopened[1].key or "", reopened[1], before=reopened[0])
+        del self.stored[key]
+
+
+def _delete_current(histories: _Histories) -> MagicMock:
+    plants = MagicMock()
+    plants.get_or_raise.return_value = PlantInstance(
+        _key="p1",
+        instance_id="p1",
+        species_key="sp",
+        planted_on=date(2026, 5, 1),
+        tenant_key=TENANT,
+        current_phase_key="ripening",
+    )
+    PhaseService(histories, plants).delete_phase_history("p1", "x", tenant_key=TENANT)  # type: ignore[arg-type]
+    return plants
+
+
+def test_deleting_an_entry_a_phase_change_closed_in_between_is_refused() -> None:
+    histories = _Histories()
+    with pytest.raises(WriteConflictError):
+        _delete_current(histories)
+    assert sorted(histories.stored) == ["x", "y", "z"]
+    assert [key for key, entry in histories.stored.items() if entry.exited_at is None] == ["z"]
+
+
+def test_deleting_the_current_entry_reopens_the_one_before() -> None:
+    histories = _Histories()
+    histories.meanwhile = False
+    plants = _delete_current(histories)
+    assert [(key, entry.exited_at) for key, entry in histories.stored.items()] == [("y", None)]
+    _key, plant = plants.update.call_args.args
+    assert (plant.current_phase_key, plant.current_phase_started_at) == ("veg", STARTED)

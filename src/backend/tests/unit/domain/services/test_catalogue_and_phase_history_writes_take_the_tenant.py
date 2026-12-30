@@ -379,5 +379,6 @@ def test_the_own_plants_history_is_written() -> None:
     service.delete_phase_history("p_own", "h1", tenant_key=OWN)
     service.update_phase_history_dates("p_own", "h1", datetime(2026, 1, 2, tzinfo=UTC), tenant_key=OWN)
 
-    phase_repo.delete_phase_history.assert_called_once_with("h1")
+    phase_repo.delete_phase_history.assert_called_once()
+    assert phase_repo.delete_phase_history.call_args.args == ("h1",)
     assert phase_repo.update_phase_history.call_count == 1

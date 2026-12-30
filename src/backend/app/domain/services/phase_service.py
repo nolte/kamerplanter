@@ -704,8 +704,8 @@ class PhaseService:
 
         is_current = history.exited_at is None
 
-        # If deleted entry was the current (open) phase, revert to previous phase. That one is reopened first: refused
-        # because it changed since it was read, it leaves everything as it was.
+        # If deleted entry was the current (open) phase, revert to previous phase.
+        reopened = None
         if is_current:
             remaining = [h for h in all_history if h.key != history_key]
             if remaining:
@@ -714,13 +714,13 @@ class PhaseService:
                 before = copy(prev)
                 prev.exited_at = None
                 prev.actual_duration_days = None
-                self._repo.update_phase_history(prev.key or "", prev, before=before)
+                reopened = (before, prev)
                 plant.current_phase_key = prev.phase_key
                 plant.current_phase_started_at = prev.entered_at
             else:
                 plant.current_phase_key = None
                 plant.current_phase_started_at = None
-        self._repo.delete_phase_history(history_key)
+        self._repo.delete_phase_history(history_key, before=history, reopened=reopened)
         if is_current:
             self._plant_repo.update(plant_key, plant)
 

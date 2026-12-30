@@ -104,4 +104,11 @@ class IPhaseRepository(ABC):
         """
 
     @abstractmethod
-    def delete_phase_history(self, key: str) -> bool: ...
+    def delete_phase_history(
+        self, key: str, *, before: PhaseHistory, reopened: tuple[PhaseHistory, PhaseHistory] | None = None
+    ) -> None:
+        """Delete the entry and store the one that runs again in its place: both or neither.
+
+        ``before`` is the entry as it was read, ``reopened`` the other one as it was read and as it is to be stored.
+        Refused like :meth:`update_phase_history` when either was closed, reopened or undone since then.
+        """

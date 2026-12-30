@@ -137,6 +137,38 @@ def test_an_entry_that_changed_or_went_is_told_apart(there: bool, error: type[Ex
         ArangoLifecycleRepository(db).update_phase_history("h1", _closed(), before=_entry())
 
 
+def _transaction(*answers: list[dict]) -> tuple[MagicMock, MagicMock]:
+    db = MagicMock()
+    raw = db.begin_transaction.return_value
+    raw.aql.execute.side_effect = [iter(answer) for answer in answers]
+    return db, raw
+
+
+def test_deleting_the_current_entry_and_reopening_the_one_before_is_one_transaction() -> None:
+    row = _entry().model_dump(by_alias=True, mode="json")
+    db, raw = _transaction([row], [row], [])
+    ended = _closed().model_copy(update={"key": "h0"})
+    reopened = ended.model_copy(update={"exited_at": None, "actual_duration_days": None})
+    ArangoLifecycleRepository(db).delete_phase_history("h1", before=_entry(), reopened=(ended, reopened))
+    removed, updated, edges = [call.kwargs["bind_vars"] for call in raw.aql.execute.call_args_list]
+    assert (removed["key"], removed["was_open"]) == ("h1", True)
+    assert (updated["key"], updated["was_open"], updated["changed"]["exited_at"]) == ("h0", False, None)
+    assert edges == {"@edge": col.PHASE_HISTORY_EDGE, "history": f"{col.PHASE_HISTORIES}/h1"}
+    raw.commit_transaction.assert_called_once()
+    db.aql.execute.assert_not_called()
+
+
+@pytest.mark.parametrize("changed", ["deleted", "reopened"])
+def test_a_delete_is_refused_as_a_whole(changed: str) -> None:
+    row = _entry().model_dump(by_alias=True, mode="json")
+    db, raw = _transaction(*([[]] if changed == "deleted" else [[row], []]))
+    db.collection.return_value.get.return_value = row
+    with pytest.raises(WriteConflictError):
+        ArangoLifecycleRepository(db).delete_phase_history("h1", before=_entry(), reopened=(_closed(), _entry()))
+    raw.commit_transaction.assert_not_called()
+    raw.abort_transaction.assert_called_once()
+
+
 def test_a_write_write_conflict_on_an_entry_is_a_conflict() -> None:
     db = MagicMock()
     db.aql.execute.side_effect = AQLQueryExecuteError(_Response(1200, "conflict"), _Request())

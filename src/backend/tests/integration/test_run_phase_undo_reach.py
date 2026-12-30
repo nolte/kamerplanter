@@ -852,24 +852,49 @@ def test_an_undo_inside_a_plants_change_leaves_one_open_entry(client: TestClient
         assert _open_phases(db, owner) == [_phase(db, "senescence")]
 
 
+@pytest.mark.parametrize("other", ["undo", "transition"])
 @pytest.mark.parametrize("edit", ["date", "delete"])
-def test_an_edit_of_an_entry_does_not_take_back_an_undo(client: TestClient, db: Any, edit: str) -> None:
-    run = Run(client, db, f"undo-w-{edit}")
+def test_an_edit_of_an_entry_does_not_take_back_a_phase_change(
+    client: TestClient, db: Any, edit: str, other: str
+) -> None:
+    run = Run(client, db, f"undo-w-{edit}-{other}")
     run.advance()
     plant = run.plants[0]
     (current,) = [entry for entry in _entries(db, plant) if entry.get("exited_at") is None]
     url = f"/api/v1/plant-instances/{plant}/phases/history/{current['_key']}"
+    read, answers = ArangoLifecycleRepository.get_phase_history, []
+
+    def interleaved(self: ArangoLifecycleRepository, *args: Any, **kwargs: Any) -> Any:
+        history = read(self, *args, **kwargs)
+        if not answers:
+            # Marks the slot first: the phase change reads histories as well.
+            answers.append(Response(0))
+            answers[0] = run.undo() if other == "undo" else _transition(run, "senescence")
+        return history
+
     with pytest.MonkeyPatch.context() as patch:
-        undone = _during(patch, ArangoLifecycleRepository, "update_phase_history", run.undo)
-        started = datetime.now(UTC) - timedelta(hours=1)
-        response = (
-            client.delete(url) if edit == "delete" else client.patch(url, json={"entered_at": started.isoformat()})
-        )
-    assert (undone[0].status_code, response.status_code) == (200, 409), response.text
-    vegetative = _phase(db, "vegetative")
-    assert _open_phases(db, plant) == [vegetative]
-    assert db.collection("phase_histories").get(current["_key"])["undone_at"]
-    assert db.collection("plant_instances").get(plant)["current_phase_key"] == vegetative
+        patch.setattr(ArangoLifecycleRepository, "get_phase_history", interleaved)
+        body = {"entered_at": (datetime.now(UTC) - timedelta(hours=1)).isoformat()}
+        response = client.delete(url) if edit == "delete" else client.patch(url, json=body)
+    assert (answers[0].status_code, response.status_code) == (200, 409), response.text
+    phase = _phase(db, "vegetative" if other == "undo" else "senescence")
+    assert _open_phases(db, plant) == [phase]
+    assert db.collection("phase_histories").get(current["_key"])["exited_at"]
+    assert db.collection("plant_instances").get(plant)["current_phase_key"] == phase
+
+
+def test_deleting_the_current_entry_reopens_the_one_before(client: TestClient, db: Any) -> None:
+    run = Run(client, db, "undo-w-deleted")
+    run.advance()
+    plant = run.plants[0]
+    (current,) = [entry for entry in _entries(db, plant) if entry.get("exited_at") is None]
+    response = client.delete(f"/api/v1/plant-instances/{plant}/phases/history/{current['_key']}")
+    assert response.status_code == 204, response.text
+    assert [entry["phase_key"] for entry in _entries(db, plant)] == [_phase(db, "vegetative")]
+    assert _open_phases(db, plant) == [_phase(db, "vegetative")]
+    assert db.collection("phase_histories").get(current["_key"]) is None
+    edges = db.collection("phase_history_edge").find({"_to": current["_id"]})
+    assert list(edges) == []
 
 
 def test_a_run_deleted_during_a_transition_is_not_found(client: TestClient, db: Any) -> None:
