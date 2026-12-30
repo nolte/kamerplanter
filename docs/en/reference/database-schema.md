@@ -175,7 +175,7 @@ planned → active → harvesting → completed
 
 | Collection | Description | Key fields |
 |-----------|-------------|-----------|
-| `propagation_events` | Propagation events — currently only the automatic pup-clone case (D10) | `method` (`clone`), `parent_plant_keys[]`, `child_plant_keys[]`, `happened_at` |
+| `propagation_events` | Propagation events — recorded by you or by the automatic pup (D10) | `method`, `parent_plant_keys[]`, `child_plant_keys[]`, `happened_at` |
 
 ### Miscellaneous
 
@@ -227,7 +227,7 @@ planned → active → harvesting → completed
 | `current_phase` | `plant_instances` | `growth_phases` | Current phase of plant |
 | `phase_history_edge` | `plant_instances` | `phase_histories` | Plant's phase history |
 | `follows_plan` | `plant_instances` | `nutrient_plans` | Plant follows nutrient plan |
-| `descended_from` | `plant_instances` (pup) | `plant_instances` (mother) | Genetic lineage — currently only the automatic pup-clone case for monocarpic plants (REQ-017) |
+| `descended_from` | `plant_instances` (descendant) | `plant_instances` (parent) | Genetic lineage from propagation events and automatic pups. `relationship`: `clone`, `seed_mother`, `seed_father`, `rootstock` or `division`; `propagation_event_key`: the event that created the edge (REQ-017) |
 
 ### Planting Run Graph
 

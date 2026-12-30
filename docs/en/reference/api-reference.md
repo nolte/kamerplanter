@@ -1271,7 +1271,7 @@ The authoritative ancestry relationship is additionally stored as a `descended_f
 ### Trigger and Behaviour
 
 - The automatic pup spawn is triggered as soon as a plant species configured as monocarpic (`flowering_strategy: "monocarpic"`) automatically transitions into one of its terminal reproductive phases (flowering, fruiting, or ripening).
-- Exactly one new plant instance is created; re-evaluating the same transition does **not** create a second pup (idempotent — guarded by the existence of an inbound `descended_from` edge on the mother).
+- Exactly one new plant instance is created; re-evaluating the same transition does **not** create a second pup (idempotent — guarded by the pup's `descended_from` edge; cuttings of the mother recorded by hand do not count).
 - The pup inherits `tenant_key`, `species_key`, `cultivar_key`, and the mother's location, **but no slot** (`slot_key: null`) — the mother plant keeps its slot while it senesces. Its `planted_on` is set to the transition date.
 - In addition to the edge, a `PropagationEvent` with `method: "clone"` is persisted (mother → pup).
 

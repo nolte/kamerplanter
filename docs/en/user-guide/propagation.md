@@ -72,6 +72,11 @@ Pick the plants involved via the **name search** — you can select several. Typ
 | Source plants | Rootstock(s) | The plant(s) the action starts from |
 | Result plants | Scion | The plant(s) produced or used in the action |
 
+If you name both sides, Kamerplanter links every result plant to every source plant in the [lineage](#abstammung-erkunden). The event **does not create plants**: add the new plants first, then record the propagation. For a **sowing**, pick the mother plant first and, for a cross, the father plant second. If you don't know the father, the mother is enough.
+
+!!! warning "No plant descends from itself"
+    If a result plant is already an ancestor of a source plant, or is on both sides, Kamerplanter refuses the event with a message on the **Result plants** field.
+
 !!! tip "You no longer need to type the internal key"
     You used to have to copy the technical plant key from the detail page — that's gone now: the name search finds the plant by its name or ID, and Kamerplanter fills in the matching key automatically in the background.
 
@@ -80,7 +85,7 @@ Pick the plants involved via the **name search** — you can select several. Typ
 Optionally enter notes (e.g. substrate, rooting hormone, cutting technique) and click **Save**. The event then appears on the **Events** tab with the status **"In progress"**.
 
 !!! tip "Tracking clone generations"
-    If you pick the plant that just resulted from a cutting as the source plant for the next one, a traceable chain builds up across several events in the event list — this is not, however, yet an automatic link in the lineage graph (see below).
+    If you pick the plant that just resulted from a cutting as the source plant for the next one, a chain builds up across several events that you can trace back to the first mother plant on the **Lineage & Grafting** tab.
 
 <!-- Source: src/frontend/src/pages/propagation/PropagationEventDialog.tsx, PropagationPage.tsx, src/frontend/src/components/form/PlantInstanceAutocompleteField.tsx, src/backend/app/api/v1/propagation/tenant_router.py, src/backend/app/domain/services/propagation_service.py -->
 
@@ -106,7 +111,7 @@ The **Events** tab lists all propagation events documented for your tenant:
 
 ---
 
-## Exploring Lineage (Tab "Lineage & Grafting")
+## Exploring Lineage (Tab "Lineage & Grafting") {#abstammung-erkunden}
 
 On the **Lineage & Grafting** tab you can look up the ancestors and descendants of any plant:
 
@@ -131,8 +136,8 @@ flowchart TB
     K2 -->|descended_from| K2_1
 ```
 
-!!! note "Partially available: Linking to a documented propagation event"
-    The plants you pick under "Plants involved" on a propagation event currently serve only your own propagation record and the success statistics (see above) — they do **not yet** automatically create a link in this lineage graph. So far, the only fully automatic link is the [pup continuation for monocarpic plants](#automatische-kindel-fortfuehrung). For all other methods, the event list is your propagation record; a direct link in the lineage graph is planned. <!-- REQ-017 -->
+!!! note "Where the links come from"
+    A link is created by every propagation event with source and result plants, and by the [pup continuation for monocarpic plants](#automatische-kindel-fortfuehrung). Two plants are linked at most once, even if several events name them. Kamerplanter links older events during the update, as long as the plants still exist. If you delete a plant, its links go with it. <!-- REQ-017 -->
 
 ---
 
@@ -194,7 +199,7 @@ flowchart TD
     No. Propagation events are an optional record-keeping and statistics tool — you can continue to create plants without an accompanying event. Documenting them is useful when you want to compare success rates over time (e.g. which substrate roots better).
 
 ??? question "Does a propagation event automatically link the plants involved in the lineage graph?"
-    No, not yet. The plants picked on the event currently serve only your own record. So far, the only method that links automatically in the lineage graph is the pup continuation for monocarpic plants. See [above](#automatische-kindel-fortfuehrung) for details.
+    Yes, if you pick source **and** result plants. The plants must already exist; the event creates no new ones. See [above](#abstammung-erkunden) for details.
 
 ??? question "Can I record the outcome (survived/discarded) of an event afterwards?"
     Yes, the data model already supports this — but currently only through the technical API, not yet via a button in the interface.

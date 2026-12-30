@@ -72,6 +72,11 @@ Wähle die beteiligten Pflanzen über die **Namenssuche** aus — du kannst mehr
 | Quell-Pflanzen | Unterlage(n) | Die Pflanze(n), von der die Aktion ausgeht |
 | Ergebnis-Pflanzen | Edelreis | Die dabei entstehende(n) bzw. verwendete(n) Pflanze(n) |
 
+Gibst du beide Seiten an, verknüpft Kamerplanter jede Ergebnis-Pflanze mit jeder Quell-Pflanze in der [Abstammung](#abstammung-erkunden). Das Ereignis **legt keine Pflanzen an**: Lege die neuen Pflanzen zuerst an und dokumentiere dann die Vermehrung. Bei einer **Aussaat** wählst du zuerst die Mutterpflanze, bei einer Kreuzung danach die Vaterpflanze. Kennst du den Vater nicht, genügt die Mutter.
+
+!!! warning "Keine Pflanze stammt von sich selbst ab"
+    Ist eine Ergebnis-Pflanze schon Vorfahre einer Quell-Pflanze oder steht sie auf beiden Seiten, lehnt Kamerplanter das Ereignis mit einem Hinweis am Feld **Ergebnis-Pflanzen** ab.
+
 !!! tip "Interne Schlüssel eingeben ist nicht mehr nötig"
     Früher musstest du den technischen Pflanzen-Schlüssel von der Detailseite abtippen — das entfällt jetzt: Die Namenssuche findet die Pflanze anhand ihres Namens oder ihrer Kennung, den passenden Schlüssel trägt Kamerplanter im Hintergrund automatisch ein.
 
@@ -80,7 +85,7 @@ Wähle die beteiligten Pflanzen über die **Namenssuche** aus — du kannst mehr
 Trage optional Notizen ein (z.B. Substrat, Bewurzelungshormon, Schnitttechnik) und klicke auf **Speichern**. Das Ereignis erscheint danach im Tab **Ereignisse** mit dem Status **„In Bearbeitung"**.
 
 !!! tip "Klon-Generationen nachvollziehen"
-    Wählst du beim nächsten Steckling die zuvor entstandene Pflanze als Quell-Pflanze aus, entsteht über mehrere Ereignisse hinweg eine nachvollziehbare Kette in der Ereignisliste — das ist allerdings noch keine automatische Verknüpfung im Abstammungsgraphen (siehe unten).
+    Wählst du beim nächsten Steckling die zuvor entstandene Pflanze als Quell-Pflanze aus, entsteht über mehrere Ereignisse hinweg eine Kette, die du im Tab **Abstammung & Veredelung** bis zur ersten Mutterpflanze zurückverfolgst.
 
 <!-- Quelle: src/frontend/src/pages/propagation/PropagationEventDialog.tsx, PropagationPage.tsx, src/frontend/src/components/form/PlantInstanceAutocompleteField.tsx, src/backend/app/api/v1/propagation/tenant_router.py, src/backend/app/domain/services/propagation_service.py -->
 
@@ -106,7 +111,7 @@ Der Tab **Ereignisse** listet alle dokumentierten Vermehrungsereignisse deines M
 
 ---
 
-## Die Abstammung erkunden (Tab „Abstammung & Veredelung")
+## Die Abstammung erkunden (Tab „Abstammung & Veredelung") {#abstammung-erkunden}
 
 Im Tab **Abstammung & Veredelung** kannst du für eine beliebige Pflanze ihre Vorfahren und Nachkommen nachschlagen:
 
@@ -131,8 +136,8 @@ flowchart TB
     K2 -->|descended_from| K2_1
 ```
 
-!!! note "Teilweise verfügbar: Verknüpfung mit einem dokumentierten Vermehrungsereignis"
-    Die Pflanzen, die du bei einem Vermehrungsereignis unter „Beteiligte Pflanzen" auswählst, dienen aktuell nur deinem eigenen Vermehrungsprotokoll und der Erfolgsstatistik (siehe oben) — sie erzeugen noch **keine** automatische Verknüpfung in diesem Abstammungsgraphen. Vollständig automatisch verknüpft ist bislang ausschließlich die [Kindel-Fortführung bei monokarpischen Pflanzen](#automatische-kindel-fortfuehrung). Für alle anderen Methoden ist die Ereignisliste dein Vermehrungsprotokoll; eine direkte Verknüpfung im Abstammungsgraphen ist geplant. <!-- REQ-017 -->
+!!! note "Woher die Verbindungen kommen"
+    Eine Verbindung entsteht aus jedem Vermehrungsereignis mit Quell- und Ergebnis-Pflanzen und aus der [Kindel-Fortführung bei monokarpischen Pflanzen](#automatische-kindel-fortfuehrung). Zwei Pflanzen sind höchstens einmal verbunden, auch wenn mehrere Ereignisse sie nennen. Ältere Ereignisse verknüpft Kamerplanter beim Update nachträglich, soweit die Pflanzen noch vorhanden sind. Löschst du eine Pflanze, verschwinden auch ihre Verbindungen. <!-- REQ-017 -->
 
 ---
 
@@ -194,7 +199,7 @@ flowchart TD
     Nein. Vermehrungsereignisse sind ein optionales Protokoll- und Statistikwerkzeug — du kannst Pflanzen weiterhin ohne begleitendes Ereignis anlegen. Sinnvoll ist die Dokumentation, wenn du Erfolgsraten über die Zeit vergleichen möchtest (z.B. welches Substrat besser bewurzelt).
 
 ??? question "Verknüpft ein Vermehrungsereignis die beteiligten Pflanzen automatisch im Abstammungsgraphen?"
-    Nein, noch nicht. Die im Ereignis ausgewählten Pflanzen dienen aktuell nur deinem eigenen Protokoll. Automatisch verknüpft im Abstammungsgraphen wird bislang ausschließlich die Kindel-Fortführung bei monokarpischen Pflanzen. Details siehe [oben](#automatische-kindel-fortfuehrung).
+    Ja, wenn du Quell- **und** Ergebnis-Pflanzen auswählst. Die Pflanzen müssen schon angelegt sein, das Ereignis legt keine neuen an. Details siehe [oben](#abstammung-erkunden).
 
 ??? question "Kann ich das Ergebnis (überlebt/verworfen) eines Ereignisses nachträglich eintragen?"
     Ja, das Datenmodell unterstützt das bereits — aktuell aber nur über die technische API, noch nicht über eine Schaltfläche in der Oberfläche.
