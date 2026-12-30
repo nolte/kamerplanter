@@ -207,7 +207,7 @@ nutrient_plans:
   # Ohne Herstellerangabe: Wochen, Ziel-EC, NPK-Verhältnis der Phasen und Gießmengen. T-FAQ: Die Tabelle nennt seit 2017
   # keine Wochen mehr.
   # Ziel-EC im Wachstum (vorher 0.9): aus den Dosen berechnet, 4.0 ml/L TriPart × 0.29 = 1.16, gerundet 1.2. Das ist die
-  # Obergrenze aus dem Plantext, kein Herstellerwert für Salat (Betreiberentscheidung 2026-12-30).
+  # Obergrenze aus dem Plantext, kein Herstellerwert für Salat.
   - name: "Salat & Kräuter NFT — TriPart (Low EC)"
     description: >-
       Niedrig-EC-Plan für Blattgemüse und Kräuter in NFT-Systemen.
