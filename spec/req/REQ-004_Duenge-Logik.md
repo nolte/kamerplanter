@@ -7,7 +7,7 @@ Kategorie: Bewässerung & Düngung
 Fokus: Nutzpflanze (Indoor/Hydro)
 Technologie: Python, ArangoDB, Regelbasierte Logik
 Status: Entwurf
-Version: 3.12 (Ziel-EC schließt das Ausgangswasser ein, `reference_base_ec` ist das Wasser, für das der Plan geschrieben ist, Planprüfung rechnet es mit; Ziel-EC optional — ohne ihn gilt die Dosis des Plans unverändert; Plagron-Werte aus dem aktuellen Rechner des Herstellers, Zielwerte je Plan-Gruppe in REQ-004-A §5.6 — #3450); 3.11 (Zeitbasis je Phasen-Eintrag: `time_base` = `from_planting` | `calendar_year`; Einträge des Kalenderjahrs werden nur mit der Kalenderwoche verglichen, Validierung getrennt je Zeitbasis; zwei Hydro-/Coco-Pläne mit ihren acht Düngern im Seed, zehn nicht belegte Pläne bleiben draußen — #3427); 3.10 (Eine Wochen-Konvention: Phasen-Einträge grenzen aneinander, beide Grenzen inklusive; Planwoche einmal im Backend ab Phasenstart, `current_week` optional, Überlauf und leere Antwort typisiert — #3399, #3401); 3.9 (Freiland-Düngetabelle auf `nutrient_demand` + `nitrogen_fixing` umgestellt, `nitrogen_fixer` entfällt als Zehrerstufe, Mengen als „Beispiel, unverifiziert“ gekennzeichnet — REQ-053 K-001/§16.3, WP 8.6, #2649); 3.8 (Enum-Werte `application_method`/`phase_name` an das Modell angeglichen — `ApplicationMethod` inkl. `any`, `PhaseName` mit `ripening` statt `harvest`, Fertigation-Verbot des Plan-Gießplans am `NutrientPlan` verortet, #2183); 3.7 (NutrientPlan.species_keys — Art↔Plan-Relation, #1618)
+Version: 3.13 (Grundsatz „im Zweifel die niedrigere Dosis“: Zusätze nie über der Plandosis, Produktmaximum auch ohne Skalierung und in der Planprüfung, Dosen der mitgelieferten Pläne entsprechend gesenkt, REQ-004-A §5.2/§5.5/§5.6 — #3450); 3.12 (Ziel-EC schließt das Ausgangswasser ein, `reference_base_ec` ist das Wasser, für das der Plan geschrieben ist, Planprüfung rechnet es mit; Ziel-EC optional — ohne ihn gilt die Dosis des Plans unverändert; Plagron-Werte aus dem aktuellen Rechner des Herstellers, Zielwerte je Plan-Gruppe in REQ-004-A §5.6 — #3450); 3.11 (Zeitbasis je Phasen-Eintrag: `time_base` = `from_planting` | `calendar_year`; Einträge des Kalenderjahrs werden nur mit der Kalenderwoche verglichen, Validierung getrennt je Zeitbasis; zwei Hydro-/Coco-Pläne mit ihren acht Düngern im Seed, zehn nicht belegte Pläne bleiben draußen — #3427); 3.10 (Eine Wochen-Konvention: Phasen-Einträge grenzen aneinander, beide Grenzen inklusive; Planwoche einmal im Backend ab Phasenstart, `current_week` optional, Überlauf und leere Antwort typisiert — #3399, #3401); 3.9 (Freiland-Düngetabelle auf `nutrient_demand` + `nitrogen_fixing` umgestellt, `nitrogen_fixer` entfällt als Zehrerstufe, Mengen als „Beispiel, unverifiziert“ gekennzeichnet — REQ-053 K-001/§16.3, WP 8.6, #2649); 3.8 (Enum-Werte `application_method`/`phase_name` an das Modell angeglichen — `ApplicationMethod` inkl. `any`, `PhaseName` mit `ripening` statt `harvest`, Fertigation-Verbot des Plan-Gießplans am `NutrientPlan` verortet, #2183); 3.7 (NutrientPlan.species_keys — Art↔Plan-Relation, #1618)
 ```
 
 ## 1. Business Case
@@ -3320,7 +3320,7 @@ adressierten Mandanten, sofern nicht anders angegeben.
 - [ ] **Plan-Klonen (Deep Copy):** Plan mit allen Entries und Dünger-Zuweisungen als unabhängige Kopie
 - [ ] **Vollständigkeits-Validierung:** Warnung bei fehlenden Pflichtphasen (seedling, vegetative, flowering)
 - [ ] **EC-Budget-Validierung:** Abgleich Wasser des Plans plus Dünger-EC-Summe vs. Ziel-EC pro Kanal (Toleranz: REQ-004-A §5.5, Wasser: §5.6)
-- [ ] **Mitgelieferte Pläne (#3450):** Kein EC-Hinweis in der Planprüfung, keine Dosis über dem Maximum des Produkts; der Dosierungsrechner gibt mit dem Wasser des Plans dessen Dosis zurück. Die in REQ-004-A §5.6 genannten Abweichungen sind einzeln festgehalten
+- [ ] **Mitgelieferte Pläne (#3450):** Kein EC-Hinweis in der Planprüfung, keine Dosis über dem Maximum des Produkts; der Dosierungsrechner gibt mit dem Wasser des Plans dessen Dosis zurück und nie mehr Basisdünger als vor #3450. Ausgenommen sind nur die offenen Phasen in REQ-004-A §5.6
 - [ ] **Plan-Filterung:** Filter nach Substrattyp, Tags und Template-Status
 - [ ] **Düngemittel-Filterung:** Düngemittel-Tabelle filterbar nach Dünger-Typ (`fertilizer_type`), Hersteller (`brand`, Teilstring-Suche), Tank-Sicherheit (`tank_safe`) und Bio-Zertifizierung (`is_organic`). Alle Filter optional und kombinierbar (AND-Verknüpfung). Filter als Chip-Gruppe oberhalb der Tabelle dargestellt (UI-NFR-010 §7.1).
 <!-- Quelle: Tabellen-Analyse UI-NFR-010 §7.2, §8.1, §9.2 -->
@@ -3389,12 +3389,12 @@ adressierten Mandanten, sofern nicht anders angegeben.
 - [ ] **Calculate-Dosages Endpoint (NED-04):** `POST /t/{slug}/nutrient-plans/{key}/calculate-dosages` liefert skalierte Dosierungen basierend auf Site-Wasserprofil
 - [ ] **3-Stufen-Pipeline (NED-05):** WaterMix → CalMag-Korrektur → EC-Budget-Skalierung in korrekter Reihenfolge
 - [ ] **CalMag-Automatik (NED-06):** Bei Ca/Mg-Defizit wird CalMag automatisch injiziert, EC vom Budget abgezogen
-- [ ] **Proportionserhaltung (NED-07):** Basisdünger-Verhältnisse bleiben bei Skalierung identisch (Skalierungsfaktor k einheitlich)
-- [ ] **Kein-Wasser-Fallback (NED-08):** Ohne Site/Wasserprofil werden unveränderte Referenzdosierungen zurückgegeben
+- [ ] **Proportionserhaltung (NED-07):** Basisdünger-Verhältnisse bleiben bei Skalierung identisch (Skalierungsfaktor k einheitlich); Zusätze (alle Typen außer `base`) nie über der Plandosis (REQ-004-A §5.2)
+- [ ] **Kein-Wasser-Fallback (NED-08):** Ohne Site/Wasserprofil werden unveränderte Referenzdosierungen zurückgegeben; ein hinterlegtes Produktmaximum kürzt auch sie, mit Warnung
 - [ ] **RO-Warnung (NED-09):** Bei RO-Anteil >= 80% Warnung bezüglich fehlender pH-Pufferkapazität
 - [ ] **Dosage-Source-Feld (NED-10):** Jede Dosierung enthält `source` (reference/scaled/auto_calmag) zur Nachvollziehbarkeit
 - [ ] **Misch-Anleitung (NED-11):** Step-by-Step `mixing_instructions` werden generiert (Reihenfolge nach `mixing_priority`)
-- [ ] **Abwärtskompatibilität (NED-12):** Pläne ohne Ziel-EC geben die Dosis des Plans unverändert aus (ml/L = Enddosis)
+- [ ] **Abwärtskompatibilität (NED-12):** Pläne ohne Ziel-EC geben die Dosis des Plans unverändert aus (ml/L = Enddosis); ein hinterlegtes Produktmaximum kürzt auch sie, mit Warnung
 - [ ] **UI Dosierungsrechner (NED-13):** NutrientPlanDetailPage zeigt berechnete Dosierungen mit Site-Auswahl und EC-Budget-Visualisierung
 
 ### Testszenarien:

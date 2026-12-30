@@ -7,7 +7,7 @@ Kategorie: Bewässerung & Düngung
 Bezug: REQ-004 (Dünge-Logik), REQ-002 (Standort/WaterSource), REQ-014 (Tankmanagement)
 Technologie: Python, Pydantic, ArangoDB
 Status: Entwurf
-Version: 1.3 (#3450: Ziel-EC schließt das Ausgangswasser ein — auch in der Planprüfung; Bedeutung von `reference_base_ec` und eines fehlenden Ziel-EC festgelegt, §5.6); 1.2 (#3433: Spülaufgabe gilt auch für Pflanzen mit Phasensequenz, zählt nur Messwerte der letzten 14 Tage nach der letzten Spülung, §4.5); 1.1 (Agrarbiologie-Review eingearbeitet)
+Version: 1.4 (#3450: Im Zweifel die niedrigere Dosis — Zusätze werden nie über die Plandosis skaliert und füllen kein EC-Budget, das Produktmaximum gilt auch ohne Skalierung und in der Planprüfung, Dosis und Ziel der mitgelieferten Pläne danach festgelegt, §5.2, §5.5, §5.6); 1.3 (#3450: Ziel-EC schließt das Ausgangswasser ein — auch in der Planprüfung; Bedeutung von `reference_base_ec` und eines fehlenden Ziel-EC festgelegt, §5.6); 1.2 (#3433: Spülaufgabe gilt auch für Pflanzen mit Phasensequenz, zählt nur Messwerte der letzten 14 Tage nach der letzten Spülung, §4.5); 1.1 (Agrarbiologie-Review eingearbeitet)
 ```
 
 <!-- Quelle: Agrarbiologie-Review spec/analysis/agrobiology-review-REQ-004-A.md -->
@@ -393,8 +393,11 @@ k = EC_net / EC_rezept
 **Schritt 3 — Skalierte Dosierungen:**
 
 ```
-d_i = k × r_i
+d_i = k × r_i            // Basisdünger (fertilizer_type = base)
+d_i = min(k, 1) × r_i    // alle anderen Typen: Zusätze, Booster, CalMag, Biologisches
 ```
+
+Zusätze werden also mitgekürzt, aber nie über die Dosis des Rezepts angehoben. Der Basisdünger gleicht den Rest nicht aus: Bei `k > 1` bleibt die Lösung unter dem Ziel-EC, und eine Warnung nennt den Zusatz (Grundsatz in §5.6).
 
 **Schritt 4 — Gesamtvolumen:**
 
@@ -406,13 +409,15 @@ total_ml_i = d_i × V
 
 #### Option B — Gleichverteilung ohne Rezept (Fallback)
 
-Wenn keine Dosierungsverhältnisse vorgegeben sind (ad-hoc-Berechnung ohne NutrientPlan), wird das EC-Budget gleichmäßig auf alle Dünger mit `ec_contribution_per_ml > 0` verteilt:
+Wenn keine Dosierungsverhältnisse vorgegeben sind (ad-hoc-Berechnung ohne NutrientPlan), wird das EC-Budget gleichmäßig auf alle **Basisdünger** (`fertilizer_type = base`) mit `ec_contribution_per_ml > 0` verteilt:
 
 ```
-n = Anzahl Dünger mit ec_i > 0
+n = Anzahl Basisdünger mit ec_i > 0
 ec_allocation_i = EC_net / n
 d_i = ec_allocation_i / ec_i
 ```
+
+**Zusätze ohne Rezeptdosis werden nicht dosiert.** Eine Warnung nennt sie und bittet um die Dosis des Herstellers. Ein Zusatz mit kleinem EC-Beitrag würde als Füllmasse sonst bis zum Sicherheitslimit steigen (Pure Zym: 20 ml/L statt 1 ml/L).
 
 **Hinweis:** Option B ist eine Notfall-Näherung. In der Praxis sollte immer ein Rezept (Option A) verwendet werden, da Gleichverteilung NPK-Ungleichgewichte erzeugt.
 
@@ -545,6 +550,8 @@ EC_tolerance = max(0.1, EC_target × 0.10)   // ±10% des Zielwerts, mindestens 
 
 **Produktspezifisches Dosierungslimit:**
 
+Ein hinterlegtes Maximum gilt immer: beim Skalieren, wenn der Rechner die Dosen des Plans unverändert ausgibt (kein Ziel-EC, kein Wasserprofil), für Produkte ohne EC-Beitrag und für eigene Pläne. Der Rechner kürzt auf das Maximum und warnt. Die Planprüfung meldet jede Plandosis über dem Maximum. Das System-Maximum von 20 ml/L begrenzt nur skalierte Dosen; eine selbst eingetragene Plandosis ohne Produktmaximum bleibt unverändert.
+
 Das Feld `Fertilizer.max_dose_ml_per_liter: Optional[float]` enthält die Herstellerangabe für die maximale Dosierung. Gängige Hochkonzentrat-Produkte werden mit 2–8 ml/L dosiert — 20 ml/L wäre bei den meisten Produkten eine schwere Überdosierung (osmotischer Stress). Das System-Maximum von 20 ml/L dient nur als Catchall für Produkte ohne Herstellerangabe (z.B. verdünnte Jauchen, Enzyme).
 
 ### 5.6 Wasser im Ziel-EC und in der Planprüfung
@@ -572,16 +579,34 @@ Hinweis, wenn |EC_target − EC_calculated| > EC_tolerance   // §5.5
 
 **Fehlender Ziel-EC:** Veröffentlicht der Hersteller keinen EC-Wert, trägt der Plan keinen Ziel-EC (Gardol, Advanced Nutrients). Dann entfällt der EC-Vergleich der Planprüfung, und der Dosierungsrechner gibt die Dosen des Plans unverändert aus und sagt, warum. Ein Ziel-EC von 0.0 bedeutet dagegen: nur Wasser, keine Düngung. Kanäle, die nur Zusätze ohne nennenswerten EC dosieren (z.B. Pure Zym beim Spülen), tragen ebenfalls keinen Ziel-EC, weil der Rechner die Zusätze sonst gegen ein Budget von 0 auf 0 kürzen würde.
 
-**Herkunft der Zielwerte in mitgelieferten Plänen:**
+**Grundsatz für mitgelieferte Pläne** (Betreiberentscheidung 2026-12-30): Überdüngen ist schlimmer als unterdüngen. Widersprechen sich Quellen, gilt die niedrigere Dosis. Beim Wasser, für das der Plan geschrieben ist, empfiehlt der Dosierungsrechner nie mehr Basisdünger als vor #3450 und nie mehr als die damalige Dosis des Plans (Ablesegenauigkeit 0.05 ml/L).
 
-| Pläne | Dosis und Ziel-EC |
-|-------|-------------------|
-| Cannabis mit Plagron (Erde, Coco) | Tabellen des Herstellers (100% Terra, 100% Coco), einschließlich 0.4 mS/cm Leitungswasser |
-| Cannabis mit Plagron auf Osmosewasser | wie Erde, Zielwerte ohne die 0.4 mS/cm; CalMag ist eine Ergänzung von Kamerplanter |
-| Gemüse und Zierpflanzen mit Plagron | Dosis des Plans, höchstens das Maximum des Produkts; Ziel-EC = 0.4 + Σ(d_i × ec_i), als berechnet gekennzeichnet |
-| Gardol, Advanced Nutrients | Dosis des Plans, kein Ziel-EC |
+| Pläne | Ziel-EC | Dosis des Basisdüngers |
+|-------|---------|------------------------|
+| Cannabis mit Plagron (Erde, Coco) | Tabelle des Herstellers (100% Terra, 100% Coco), einschließlich 0.4 mS/cm Leitungswasser | Tabelle, gesenkt bis Wasser + Dünger das Ziel treffen; berechnet, die Dosis des Herstellers steht in der Notiz |
+| Cannabis mit Plagron auf Osmosewasser | wie Erde ohne die 0.4 mS/cm | ebenso; CalMag ist eine Ergänzung von Kamerplanter und zählt mit |
+| Gemüse und Zierpflanzen mit Plagron | das niedrigere aus bisherigem Ziel und 0.4 + Σ(d_i × ec_i) | bisherige Dosis; war das bisherige Ziel niedriger, gesenkt bis sie dazu passt |
+| Gardol, Advanced Nutrients | keiner | das niedrigere aus bisheriger Dosis und bisherigem Ergebnis des Rechners beim Wasser des Plans (0.4, Osmose-Pläne 0.0); bei Grow/Micro/Bloom zusätzlich höchstens die Stufen 1/2/3/4 ml/L des Herstellers |
 
-**Bekannte Abweichung:** Die Tabellen von Plagron rechnen die Zusätze in ihre EC-Werte ein; der aktuelle Rechner desselben Herstellers nennt fast dieselben Zahlen für den Basisdünger allein. Zielwert (Tabelle) und Produktwert (Rechner) passen deshalb in neun Phasen der Cannabis-Pläne nicht innerhalb der Toleranz zusammen: Erde Planwochen 2–8, Osmosewasser Planwochen 2–13. Kein Wert wurde angepasst, um das zu verdecken.
+Eine gesenkte Dosis ist genau die, die der Rechner beim Wasser des Plans ausgibt, die pH-Reserve (§4.4) ist also schon abgezogen:
+
+```
+d_base = (EC_target − EC_plan_water − pH_reserve − Σ(d_zusatz × ec_zusatz)) / Σ ec_base     // abgerundet auf 0.01
+```
+
+Die Tabellen von Plagron rechnen die Zusätze in ihren EC ein, der aktuelle Rechner desselben Herstellers nennt fast dieselben Zahlen für den Basisdünger allein. Deshalb liegt die Dosis in allen düngenden Phasen der Cannabis-Pläne unter der Tabelle.
+
+**Cocos A und B** zählen je Flasche 0.275 mS/cm je ml/L, das obere Ende der Spanne im Rechner des Herstellers. **Zusätze von Plagron** tragen als Maximum 1.0 ml/L. Das ist die Dosis der Düngetabelle; ein eigenes Maximum veröffentlicht der Hersteller nicht.
+
+**Pläne ohne Ziel-EC** können sich dem Wasser nicht anpassen. Ihre Notiz sagt deshalb, für welches Wasser die Dosis gilt und dass härteres Wasser weniger braucht.
+
+**Offene Phasen:** In diesen Phasen lässt die Regel keine Dosis übrig. Sie behalten Dosis und Ziel von vor #3450, bis entschieden ist, was dort gelten soll.
+
+| Plan | Planwochen | Grund |
+|------|-----------|-------|
+| Erdbeere; Mangold; Dill (Plagron) | 4–8; 3–5; 3–4 | Ziel 0.5 bzw. 0.4 bei 0.4 Wasser: Zusätze und pH-Reserve brauchen den Rest auf. Die Planprüfung meldet die Abweichung, der Rechner empfiehlt fast nichts |
+| Grünlilie; Guzmania; Yucca (Gardol, Leitungswasser) | 4–12; 9–60 und 61–76; 5–16 und 14–39 | der Rechner gab 0 ml/L aus; die Plandosis (0.5–1 ml/L) bleibt |
+| Advanced Nutrients (alle drei Pläne) | 2–3 | der Rechner gab 0 bis 0.07 ml/L aus; die Plandosis (1 ml/L, erste Stufe des Herstellers) bleibt |
 
 ---
 
@@ -1028,7 +1053,11 @@ Ein horizontaler Balken, der das EC-Budget visualisiert:
 | Planprüfung mit Wasser | EC_target=1.8, EC_plan_water=0.4, Σ Dünger=1.4 | Kein Hinweis; ohne Wasser gerechnet wäre die Abweichung 0.4 |
 | Planprüfung ohne Wasserangabe | EC_target=1.8, EC_plan_water=0.0, Σ Dünger=1.4 | Hinweis nennt das angenommene Wasser 0.0 und fordert zur Angabe auf |
 | Fehlender Ziel-EC | kein EC_target, Dosis 4 ml/L | Dosis unverändert 4 ml/L, Skalierung 1.0, Warnung nennt den fehlenden Ziel-EC |
-| Mitgelieferte Pläne | jede Phase, Wasser des Plans | Kein EC-Hinweis, keine Dosis über dem Maximum, Skalierung nahe 1 (Ausnahmen: §5.6) |
+| Mitgelieferte Pläne | jede Phase, Wasser des Plans | Kein EC-Hinweis, keine Dosis über dem Maximum, der Rechner nennt die Dosis des Plans; ausgenommen die offenen Phasen in §5.6 |
+| Mitgelieferte Pläne, Grundsatz | jede Phase, Wasser 0 / 0.4 / 0.8 | Basisdünger nicht über dem eingefrorenen Ergebnis von vor #3450; beim Wasser des Plans auch nicht über der alten Plandosis |
+| Zusatz bei k > 1 | Rezept Basis 2 ml/L, Zusatz 1 ml/L, k=1.5 | Basis 3 ml/L, Zusatz 1 ml/L + Warnung |
+| Zusatz ohne Rezeptdosis | Basis und Zusatz, kein Rezept | Budget geht an die Basis, Zusatz nicht dosiert + Warnung |
+| Maximum ohne Skalierung | kein EC_target, Plandosis 7, max_dose=5 | 5 ml/L + Warnung; Planprüfung meldet die Dosis |
 
 ### 13.2 Integrationstests (API-Level)
 
