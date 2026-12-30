@@ -62,6 +62,7 @@ from app.domain.models.site import Location, Slot
 from app.domain.models.task import Task
 from app.domain.services.location_ownership import resolve_owned_location, resolve_owned_slot
 from app.domain.services.phase_service import notify_phase_change
+from app.domain.services.plant_hemisphere import hemisphere_of_placement
 from app.domain.services.planting_reservation_service import FreePlacement, PlantingReservationService, PreparedLayout
 from app.domain.services.slot_occupancy import plants_standing_on
 
@@ -1966,6 +1967,9 @@ class PlantingRunService:
             phase_name=phase_name,
             phase_started_on=median_low(starts) if starts else None,
             growing_since=run_start.date() if run_start else None,
+            hemisphere=hemisphere_of_placement(
+                self._site_repo, tenant_key=tenant_key, site_key=None, location_key=run.location_key
+            ),
         )
 
     # ── Phase timeline ─────────────────────────────────────────────────

@@ -80,6 +80,8 @@ def _entry_summary(entry: Any) -> dict[str, Any]:
         "sequence_order": entry.sequence_order,
         "week_start": entry.week_start,
         "week_end": entry.week_end,
+        # `from_planting` or `calendar_year`: without it "weeks 9-43" reads as the plant's age (#3427).
+        "time_base": entry.time_base,
         "is_recurring": entry.is_recurring,
         "npk_ratio": list(entry.npk_ratio) if entry.npk_ratio else None,
         "target_ec_ms": getattr(entry, "target_ec_ms", None),

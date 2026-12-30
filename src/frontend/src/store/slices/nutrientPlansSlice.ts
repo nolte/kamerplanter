@@ -5,10 +5,8 @@ import { createListSlice } from '@/store/createListSlice';
 // domain-named state fields (`plans`/`currentPlan`) so page selectors stay
 // unchanged (FR-002 §B1).
 //
-// The slice holds the **complete** catalogue (#995): 38 plans are seeded against
-// a single-page default of 50, under it today but not at rest — plus the 12 in
-// `nutrient_plans_hydro.yaml` that no seeder loads, which would put the
-// catalogue exactly at the limit the day that file is wired up.
+// The slice holds the **complete** catalogue (#995): 40 plans are seeded against
+// a single-page default of 50, so eleven plans of a tenant's own exceed one page.
 const { reducer, fetchList, fetchOne, actions } = createListSlice({
   name: 'nutrientPlans',
   list: ({ isTemplate }: { isTemplate?: boolean } = {}) =>

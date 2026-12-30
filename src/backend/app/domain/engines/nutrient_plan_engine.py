@@ -1,4 +1,4 @@
-"""The week rule of nutrient plans (REQ-004 v3.10 §"Aktuelle-Woche-Berechnung", #3399 / #3401).
+"""The week rule of nutrient plans (REQ-004 v3.11 §"Aktuelle-Woche-Berechnung", #3399 / #3401 / #3427).
 
 One module states which entry covers week *w* of phase *p*; the plan validator, the dosage routes of
 plants and runs and the calendar read it from here:
@@ -13,17 +13,23 @@ plants and runs and the calendar read it from here:
   the plan gives that phase. Where the plan gives it twice, the week the plant entered it - counted from
   planting - selects the occurrence.
 * A phase that outlasts its weeks keeps its last entry, and the match says by how many weeks.
+* An entry marked ``calendar_year`` numbers the weeks of the calendar year instead, and is only ever compared
+  with today's calendar week. A plan may hold both: the entries from planting come first, the calendar takes
+  over after the last of them (:func:`_follows_the_calendar`).
 """
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from typing import Literal, Protocol
 
-from app.common.enums import PhaseName
+from app.common.enums import PhaseName, PlanTimeBase
 from app.domain.models.nutrient_plan import NutrientPlanPhaseEntry
 
 ALL_PHASES = [p for p in PhaseName]
+
+#: The calendar part of a plan is laid out over 52 weeks; ISO week 53 counts as the last of them.
+CALENDAR_YEAR_WEEKS = 52
 
 
 class PlanEntry(Protocol):
@@ -37,6 +43,8 @@ class PlanEntry(Protocol):
     def week_start(self) -> int: ...
     @property
     def week_end(self) -> int: ...
+    @property
+    def time_base(self) -> PlanTimeBase: ...
 
 
 @dataclass(frozen=True)
@@ -47,6 +55,8 @@ class PlanPosition:
     phase_started_on: date | None = None
     #: Planting date of a plant, start of a run: the count when the plan does not know the phase.
     growing_since: date | None = None
+    #: Of the site. A plan's calendar year is written for the north; the south reads it half a year shifted.
+    hemisphere: Literal["north", "south"] = "north"
 
 
 @dataclass(frozen=True)
@@ -54,7 +64,8 @@ class PlanEntryMatch[E: PlanEntry]:
     """The entry that applies, and how it was found."""
 
     entry: E
-    #: The week of the plan; it lies past the entry's ``week_end`` when the phase overran.
+    #: The week of the plan; it lies past the entry's ``week_end`` when the phase overran. For a
+    #: ``calendar_year`` entry it is the week of the plan's calendar year.
     plan_week: int
     #: ``week``: the entry covers the week but belongs to another phase than the current one.
     matched_by: Literal["phase", "week"]
@@ -83,6 +94,12 @@ class _Window[E: PlanEntry]:
 def whole_weeks_since(start: date | None, today: date) -> int:
     """The 1-based count of weeks since ``start``; week 1 without a start or before it."""
     return 1 if start is None else max(1, (today - start).days // 7 + 1)
+
+
+def plan_calendar_week(today: date, hemisphere: Literal["north", "south"] = "north") -> int:
+    """The week 1-52 of a plan's calendar year; in the south week 1 is the first week of July."""
+    week = min(today.isocalendar().week, CALENDAR_YEAR_WEEKS)
+    return week if hemisphere == "north" else (week - 1 + CALENDAR_YEAR_WEEKS // 2) % CALENDAR_YEAR_WEEKS + 1
 
 
 def is_shared_boundary(earlier: PlanEntry, later: PlanEntry) -> bool:
@@ -214,6 +231,44 @@ def _match_plan_week[E: PlanEntry](
     return None
 
 
+def _match_calendar_week[E: PlanEntry](entries: Sequence[E], phase: str, week: int) -> PlanEntryMatch[E] | None:
+    """The ``calendar_year`` entry for a calendar week. The date decides; a phase cannot outlast it."""
+    windows = _windows(entries)
+    # An entry may run across the turn of the year (44-60): its weeks past 52 are the first of the next one.
+    window = _covering(windows, week) or _covering(windows, week + CALENDAR_YEAR_WEEKS)
+    if window is None:
+        return None
+    return PlanEntryMatch(
+        entry=window.entry, plan_week=week, matched_by="phase" if window.entry.phase_name == phase else "week"
+    )
+
+
+def _follows_the_calendar(
+    planted: Sequence[PlanEntry],
+    seasonal: Sequence[PlanEntry],
+    position: PlanPosition,
+    *,
+    today: date,
+    plan_week: int | None,
+) -> bool:
+    """Whether a plant on a plan with both counts has left the entries that count from planting.
+
+    A phase only one part names decides by itself. Otherwise - the houseplant sequences name none of the
+    phases of their plans - the weeks since planting do: past the last of the planted entries, the calendar
+    applies. For a phase both parts name it is the week the phase began that counts, as for any phase a
+    plan gives twice.
+    """
+    last_week = max(e.week_end for e in planted)
+    if plan_week is not None:
+        return plan_week > last_week
+    in_planted = any(e.phase_name == position.phase_name for e in planted)
+    in_seasonal = any(e.phase_name == position.phase_name for e in seasonal)
+    if in_planted != in_seasonal:
+        return in_seasonal
+    reference = position.phase_started_on or today if in_planted else today
+    return whole_weeks_since(position.growing_since, reference) > last_week
+
+
 def resolve_plan_entry[E: PlanEntry](
     entries: Sequence[E],
     position: PlanPosition,
@@ -227,7 +282,21 @@ def resolve_plan_entry[E: PlanEntry](
     Without ``plan_week`` the week is counted from the start of the current phase and stays inside that
     phase's entries. Only when the plan does not name the phase, or its start is unknown, the weeks since
     planting select the entry. ``None`` when no entry covers the week.
+
+    ``calendar_year`` entries are compared with the calendar week of ``today`` only; ``plan_week`` counts
+    from planting and past the last such entry leaves the choice to the calendar.
     """
+    seasonal = [e for e in entries if e.time_base == PlanTimeBase.CALENDAR_YEAR]
+    if seasonal:
+        # A run counts from its own start, which its plants may be older than: a phase that began earlier
+        # says so. Without this, established houseplants in a new run were fed as cuttings.
+        known = [d for d in (position.growing_since, position.phase_started_on) if d is not None]
+        position = replace(position, growing_since=min(known, default=None))
+        planted = [e for e in entries if e.time_base != PlanTimeBase.CALENDAR_YEAR]
+        if not planted or _follows_the_calendar(planted, seasonal, position, today=today, plan_week=plan_week):
+            week = plan_calendar_week(today, position.hemisphere)
+            return _match_calendar_week(seasonal, position.phase_name, week)
+        entries = planted
     windows = _windows(entries)
     if plan_week is None:
         stretches = _phase_stretches(windows, position.phase_name, cycle_restart_from_sequence)
@@ -246,6 +315,49 @@ def _weeks(entry: PlanEntry) -> str:
     return f"{entry.phase_name} (W{entry.week_start}-{entry.week_end})"
 
 
+def _adjacency_issues(entries: Sequence[PlanEntry]) -> list[str]:
+    """Gaps, shared boundary weeks and overlaps of entries that number their weeks on one count."""
+    # Both bounds are inclusive: the next entry starts in the week after the previous one ends.
+    issues: list[str] = []
+    by_week = sorted(entries, key=lambda e: (e.week_start, e.week_end, e.sequence_order))
+    for prev, curr in zip(by_week, by_week[1:], strict=False):
+        if curr.week_start > prev.week_end + 1:
+            issues.append(f"Week gap: no entry covers W{prev.week_end + 1}-{curr.week_start - 1}")
+        elif is_shared_boundary(prev, curr):
+            issues.append(
+                f"Shared boundary week W{curr.week_start}: {_weeks(prev)} and {_weeks(curr)}; "
+                f"end the first entry in W{curr.week_start - 1}"
+            )
+        elif curr.week_start <= prev.week_end:
+            issues.append(f"Overlapping weeks: {_weeks(prev)} and {_weeks(curr)}")
+    return issues
+
+
+def _calendar_issues(entries: Sequence[PlanEntry]) -> list[str]:
+    """The findings of the ``calendar_year`` part, which must also close the year: 52 is followed by 1."""
+    if not entries:
+        return []
+    issues = [
+        f"Calendar week out of range: {_weeks(e)}; a year has {CALENDAR_YEAR_WEEKS} weeks"
+        for e in entries
+        if e.week_start > CALENDAR_YEAR_WEEKS
+    ]
+    issues += _adjacency_issues(entries)
+    first = min(entries, key=lambda e: e.week_start)
+    last = max(entries, key=lambda e: e.week_end)
+    uncovered = first.week_start + CALENDAR_YEAR_WEEKS - last.week_end - 1
+    if uncovered > 0:
+        start, end = last.week_end + 1, last.week_end + uncovered
+        if start > CALENDAR_YEAR_WEEKS:
+            start, end = start - CALENDAR_YEAR_WEEKS, end - CALENDAR_YEAR_WEEKS
+        elif end > CALENDAR_YEAR_WEEKS:
+            end -= CALENDAR_YEAR_WEEKS
+        issues.append(f"Week gap: no entry covers W{start}-{end}")
+    elif uncovered < 0:
+        issues.append(f"Overlapping weeks: {_weeks(last)} and {_weeks(first)} of the next year")
+    return [f"{issue} (calendar year)" for issue in issues]
+
+
 class NutrientPlanValidator:
     """Validates nutrient plan completeness."""
 
@@ -259,18 +371,8 @@ class NutrientPlanValidator:
         covered_phases = {e.phase_name for e in entries}
         hints = [f"Phase not used: {phase.value}" for phase in ALL_PHASES if phase not in covered_phases]
 
-        # Both bounds are inclusive: the next entry starts in the week after the previous one ends.
-        issues: list[str] = []
-        by_week = sorted(entries, key=lambda e: (e.week_start, e.week_end, e.sequence_order))
-        for prev, curr in zip(by_week, by_week[1:], strict=False):
-            if curr.week_start > prev.week_end + 1:
-                issues.append(f"Week gap: no entry covers W{prev.week_end + 1}-{curr.week_start - 1}")
-            elif is_shared_boundary(prev, curr):
-                issues.append(
-                    f"Shared boundary week W{curr.week_start}: {_weeks(prev)} and {_weeks(curr)}; "
-                    f"end the first entry in W{curr.week_start - 1}"
-                )
-            elif curr.week_start <= prev.week_end:
-                issues.append(f"Overlapping weeks: {_weeks(prev)} and {_weeks(curr)}")
+        # Two counts, two checks: week 9 from planting and calendar week 9 are different weeks (#3427).
+        issues = _adjacency_issues([e for e in entries if e.time_base != PlanTimeBase.CALENDAR_YEAR])
+        issues += _calendar_issues([e for e in entries if e.time_base == PlanTimeBase.CALENDAR_YEAR])
 
         return {"complete": not issues, "issues": issues, "hints": hints}

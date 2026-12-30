@@ -1,4 +1,4 @@
-# JSON Schema for fertilizer YAML files (fertilizers.yaml, plagron.yaml, gardol.yaml)
+# JSON Schema for fertilizer YAML files (fertilizers.yaml, plagron.yaml, gardol.yaml, nutrient_plans_*.yaml)
 $schema: "https://json-schema.org/draft/2020-12/schema"
 $id: "fertilizers.schema.yaml"
 title: "Fertilizers & Nutrient Plans Seed Data"
@@ -169,6 +169,12 @@ $defs:
       week_end:
         type: integer
         minimum: 1
+      time_base:
+        type: string
+        enum: [from_planting, calendar_year]
+        description: >-
+          What week_start/week_end count from (#3427): from_planting (default) or calendar_year
+          (calendar weeks 1-52, written for the northern hemisphere).
       is_recurring:
         type: boolean
       npk_ratio:

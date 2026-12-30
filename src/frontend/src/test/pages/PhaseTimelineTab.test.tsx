@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, it, expect, beforeEach, afterAll, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, afterAll, vi } from 'vitest';
 import i18n from 'i18next';
 import type {
   NutrientPlan,
@@ -16,7 +16,13 @@ import { renderWithProviders, createStoreWithExpertise } from '../helpers';
 vi.mock('@/pages/duengung/PhaseGanttChart', () => ({
   __esModule: true,
   default: (props: any) => (
-    <button data-testid="stub-gantt" onClick={() => props.onEditEntry?.(props.entries[0])}>
+    <button
+      data-testid="stub-gantt"
+      data-entries={props.entries.map((e: any) => e.key).join(',')}
+      data-week={props.currentWeek ?? ''}
+      data-months={String(!!props.showMonthHeaders)}
+      onClick={() => props.onEditEntry?.(props.entries[0])}
+    >
       gantt:{props.title}
     </button>
   ),
@@ -86,6 +92,7 @@ function makeEntry(overrides: Partial<NutrientPlanPhaseEntry> = {}): NutrientPla
     sequence_order: 1,
     week_start: 1,
     week_end: 4,
+    time_base: 'from_planting',
     is_recurring: false,
     npk_ratio: [3, 1, 2],
     calcium_ppm: null,
@@ -296,18 +303,18 @@ describe('PhaseTimelineTab', () => {
 
   it('selects a phase card on click', async () => {
     const user = userEvent.setup();
-    const e1 = makeEntry({ key: 'e1', phase_name: 'harvest', sequence_order: 1 });
+    const e1 = makeEntry({ key: 'e1', phase_name: 'ripening', sequence_order: 1 });
     render([e1]);
-    await user.click(screen.getByText(i18n.t('enums.phaseName.harvest')));
+    await user.click(screen.getByText(i18n.t('enums.phaseName.ripening')));
     // re-render with the selection highlight applied (no throw = branch covered)
-    expect(screen.getByText(i18n.t('enums.phaseName.harvest'))).toBeInTheDocument();
+    expect(screen.getByText(i18n.t('enums.phaseName.ripening'))).toBeInTheDocument();
   });
 
   it('renders a perennial plan splitting initial and seasonal cycles with year-wrap mapping', () => {
     const initial = makeEntry({ key: 'i1', phase_name: 'vegetative', sequence_order: 1, is_recurring: false, week_start: 1, week_end: 4 });
     const s0 = makeEntry({ key: 's0', phase_name: 'flowering', sequence_order: 2, is_recurring: true, week_start: 40, week_end: 48 });
     const s1 = makeEntry({ key: 's1', phase_name: 'flushing', sequence_order: 3, is_recurring: true, week_start: 49, week_end: 66 });
-    const s2 = makeEntry({ key: 's2', phase_name: 'harvest', sequence_order: 4, is_recurring: true, week_start: 67, week_end: 70 });
+    const s2 = makeEntry({ key: 's2', phase_name: 'ripening', sequence_order: 4, is_recurring: true, week_start: 67, week_end: 70 });
 
     render([initial, s0, s1, s2], baseHandlers(), { planOverride: perennialPlan });
 
@@ -322,5 +329,41 @@ describe('PhaseTimelineTab', () => {
     const s1 = makeEntry({ key: 's1', phase_name: 'flushing', sequence_order: 2, is_recurring: true, week_start: 7, week_end: 10 });
     render([s0, s1], baseHandlers(), { planOverride: perennialPlan });
     expect(screen.getAllByText(i18n.t('pages.nutrientPlans.seasonalCycleSection')).length).toBeGreaterThan(0);
+  });
+});
+
+describe('PhaseTimelineTab — weeks from planting and calendar weeks (#3427)', () => {
+  const rooting = makeEntry({ key: 'p1', phase_name: 'germination', sequence_order: 1, week_start: 1, week_end: 4 });
+  const rest = makeEntry({ key: 'c1', phase_name: 'dormancy', sequence_order: 2, week_start: 1, week_end: 8, time_base: 'calendar_year', is_recurring: true });
+  const growth = makeEntry({ key: 'c2', phase_name: 'vegetative', sequence_order: 3, week_start: 9, week_end: 43, time_base: 'calendar_year', is_recurring: true });
+  const charts = () => screen.getAllByTestId('stub-gantt').map((el) => ({ ...el.dataset }));
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-30T12:00:00Z')); // ISO week 53
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it.each([['a plain', plan], ['a perennial', perennialPlan]])('never puts both counts of %s plan on one axis', (_, planOverride) => {
+    render([rooting, rest, growth], baseHandlers(), { planOverride });
+
+    expect(charts()).toMatchObject([
+      { entries: 'p1', week: '', months: 'false' },
+      { entries: 'c1,c2', week: '52', months: 'true' },
+    ]);
+  });
+
+  it('states what the weeks of each entry count', () => {
+    render([rooting, growth]);
+
+    expect(screen.getByText(new RegExp(i18n.t('pages.nutrientPlans.weekRange.from_planting', { start: 1, end: 4 })))).toBeInTheDocument();
+    expect(screen.getByText(new RegExp(i18n.t('pages.nutrientPlans.weekRange.calendar_year', { start: 9, end: 43 })))).toBeInTheDocument();
+  });
+
+  it('shows no months and no "today" for a yearly cycle counted from planting', () => {
+    const autumn = makeEntry({ key: 's1', phase_name: 'vegetative', sequence_order: 5, week_start: 31, week_end: 40, is_recurring: true });
+    render([rooting, autumn], baseHandlers(), { planOverride: perennialPlan });
+
+    expect(charts()[1]).toMatchObject({ entries: 's1', week: '', months: 'false' });
   });
 });

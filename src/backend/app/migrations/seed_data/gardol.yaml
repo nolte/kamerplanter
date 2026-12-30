@@ -59,6 +59,7 @@ nutrient_plans:
         sequence_order: 1
         week_start: 1
         week_end: 4
+        time_base: from_planting
         is_recurring: false
         npk_ratio: [0.0, 0.0, 0.0]
         notes: >-
@@ -88,6 +89,7 @@ nutrient_plans:
         sequence_order: 2
         week_start: 5
         week_end: 16
+        time_base: from_planting
         is_recurring: false
         npk_ratio: [1.0, 1.0, 1.0]
         reference_ec_ms: 0.6
@@ -121,6 +123,7 @@ nutrient_plans:
         sequence_order: 3
         week_start: 1
         week_end: 8
+        time_base: calendar_year
         is_recurring: true
         npk_ratio: [0.0, 0.0, 0.0]
         notes: >-
@@ -149,6 +152,7 @@ nutrient_plans:
         sequence_order: 4
         week_start: 9
         week_end: 43
+        time_base: calendar_year
         is_recurring: true
         npk_ratio: [1.5, 1.0, 1.5]
         reference_ec_ms: 1.0
@@ -176,6 +180,7 @@ nutrient_plans:
         sequence_order: 5
         week_start: 44
         week_end: 52
+        time_base: calendar_year
         is_recurring: true
         npk_ratio: [0.0, 0.0, 0.0]
         notes: >-
@@ -240,6 +245,7 @@ nutrient_plans:
         sequence_order: 1
         week_start: 1
         week_end: 3
+        time_base: from_planting
         is_recurring: false
         npk_ratio: [0.0, 0.0, 0.0]
         notes: >-
@@ -269,6 +275,7 @@ nutrient_plans:
         sequence_order: 2
         week_start: 4
         week_end: 12
+        time_base: from_planting
         is_recurring: false
         npk_ratio: [1.0, 1.0, 1.0]
         reference_ec_ms: 0.4
@@ -303,6 +310,7 @@ nutrient_plans:
         sequence_order: 3
         week_start: 1
         week_end: 8
+        time_base: calendar_year
         is_recurring: true
         npk_ratio: [0.0, 0.0, 0.0]
         notes: >-
@@ -332,6 +340,7 @@ nutrient_plans:
         sequence_order: 4
         week_start: 9
         week_end: 43
+        time_base: calendar_year
         is_recurring: true
         npk_ratio: [1.5, 1.0, 1.5]
         reference_ec_ms: 0.6
@@ -367,6 +376,7 @@ nutrient_plans:
         sequence_order: 5
         week_start: 44
         week_end: 52
+        time_base: calendar_year
         is_recurring: true
         npk_ratio: [0.0, 0.0, 0.0]
         notes: >-
@@ -434,6 +444,7 @@ nutrient_plans:
         sequence_order: 1
         week_start: 1
         week_end: 4
+        time_base: from_planting
         is_recurring: false
         npk_ratio: [0.0, 0.0, 0.0]
         notes: >-
@@ -463,6 +474,7 @@ nutrient_plans:
         sequence_order: 2
         week_start: 1
         week_end: 8
+        time_base: calendar_year
         is_recurring: true
         npk_ratio: [0.0, 0.0, 0.0]
         notes: >-
@@ -491,6 +503,7 @@ nutrient_plans:
         sequence_order: 3
         week_start: 9
         week_end: 35
+        time_base: calendar_year
         is_recurring: true
         npk_ratio: [1.5, 1.0, 1.5]
         reference_ec_ms: 0.5
@@ -519,6 +532,7 @@ nutrient_plans:
         sequence_order: 4
         week_start: 36
         week_end: 43
+        time_base: calendar_year
         is_recurring: true
         npk_ratio: [1.5, 1.0, 1.5]
         reference_ec_ms: 0.5
@@ -546,6 +560,7 @@ nutrient_plans:
         sequence_order: 5
         week_start: 44
         week_end: 52
+        time_base: calendar_year
         is_recurring: true
         npk_ratio: [0.0, 0.0, 0.0]
         notes: >-
@@ -778,6 +793,7 @@ nutrient_plans:
         sequence_order: 1
         week_start: 1
         week_end: 4
+        time_base: from_planting
         is_recurring: false
         npk_ratio: [0.0, 0.0, 0.0]
         notes: >-
@@ -809,6 +825,7 @@ nutrient_plans:
         sequence_order: 2
         week_start: 5
         week_end: 16
+        time_base: from_planting
         is_recurring: false
         npk_ratio: [1.0, 1.0, 1.0]
         reference_ec_ms: 0.3
@@ -845,6 +862,7 @@ nutrient_plans:
         sequence_order: 3
         week_start: 1
         week_end: 13
+        time_base: calendar_year
         is_recurring: true
         npk_ratio: [0.0, 0.0, 0.0]
         notes: >-
@@ -876,6 +894,7 @@ nutrient_plans:
         sequence_order: 4
         week_start: 14
         week_end: 39
+        time_base: calendar_year
         is_recurring: true
         npk_ratio: [1.5, 1.0, 1.5]
         reference_ec_ms: 0.4
@@ -907,6 +926,7 @@ nutrient_plans:
         sequence_order: 5
         week_start: 40
         week_end: 52
+        time_base: calendar_year
         is_recurring: true
         npk_ratio: [0.0, 0.0, 0.0]
         notes: >-

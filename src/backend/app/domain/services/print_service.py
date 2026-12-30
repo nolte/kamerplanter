@@ -128,6 +128,7 @@ class PrintService:
                     "phase_name": entry.phase_name.value,
                     "week_start": entry.week_start,
                     "week_end": entry.week_end,
+                    "time_base": entry.time_base.value,
                     "target_ec_ms": entry.target_ec_ms,
                     "npk_ratio": list(entry.npk_ratio),
                     "calcium_ppm": entry.calcium_ppm,

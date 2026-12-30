@@ -106,6 +106,7 @@ class TestItCanFail:
                     self._notification_repo.mark_acted(n.key, now)
                     self._notification_repo.claim_escalation_level(n.key, tenant_key="t", escalation_level=1)
                     self._notification_repo.reset_escalation_level(n.key, tenant_key="t")
+                    self._notification_repo.purge_expired(read_before=now, unread_before=now, batch=10)
             """
         )
         assert {site.method for site in sites} == set(checker.MUTATING_METHODS)
@@ -355,7 +356,7 @@ class TestTheRatchet:
     """The ADR-008 phase-0 (b) count, held at zero after F-8."""
 
     def test_no_undeclared_notification_write_exists_outside_the_owner(self) -> None:
-        """Every write outside the owner declares ``event`` / ``user-action`` — or it is red.
+        """Every write outside the owner declares ``event`` / ``user-action`` / ``retention`` — or it is red.
 
         The same set the scanner's gate mode reports, so a stale or unknown-class
         declaration fails here too, not only a bare write.
@@ -366,7 +367,7 @@ class TestTheRatchet:
             f"(ADR-008 boundary 3, ceiling {_CEILING}): "
             + "; ".join(f"{site.relative()}:{site.line} [{site.kind}] {site.identity()}" for site in open_sites)
             + ". Route the write through the propagation service, or declare its class at the "
-            "site ('# notification-write-ok: event|user-action: <reason>'). Run "
+            "site ('# notification-write-ok: event|user-action|retention: <reason>'). Run "
             "`task check:notification-write-boundary -- --inventory` to see the full picture."
         )
 

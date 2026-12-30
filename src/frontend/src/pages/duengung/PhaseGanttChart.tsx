@@ -81,7 +81,8 @@ export default function PhaseGanttChart({ entries, fertilizers, currentWeek, wee
   // null = phase exists but no EC target (hatched), number > 0 = show value
   const weekEcMap = useMemo(() => {
     const map = new Map<number, number | null>();
-    const calSize = totalWeeksOverride ?? 52;
+    // Only a 52-week calendar axis wraps; a cycle from planting may run past week 52 (#3427).
+    const calSize = totalWeeks + weekOffset;
     const setWeeks = (ws: number, we: number, val: number | null) => {
       if (we <= calSize) {
         for (let w = ws; w <= we; w++) {
@@ -112,7 +113,7 @@ export default function PhaseGanttChart({ entries, fertilizers, currentWeek, wee
       }
     }
     return map;
-  }, [sorted, totalWeeksOverride]);
+  }, [sorted, totalWeeks, weekOffset]);
 
   if (sorted.length === 0 || totalWeeks === 0) return null;
 

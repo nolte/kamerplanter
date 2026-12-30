@@ -684,6 +684,10 @@
       "warning": "Warnung",
       "minor": "Gering"
     },
+    "planTimeBase": {
+      "from_planting": "Ab Pflanzung",
+      "calendar_year": "Kalenderjahr"
+    },
     "phaseName": {
       "germination": "Keimung",
       "seedling": "Sämling",

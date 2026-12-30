@@ -39,6 +39,7 @@ function makeEntry(overrides: Partial<NutrientPlanPhaseEntry> = {}): NutrientPla
     sequence_order: 1,
     week_start: 1,
     week_end: 4,
+    time_base: 'from_planting',
     is_recurring: false,
     npk_ratio: [3, 1, 2],
     calcium_ppm: null,
@@ -115,6 +116,19 @@ describe('PhaseGanttChart', () => {
     );
     expect(screen.getByText('Mein Plan')).toBeInTheDocument();
     expect(screen.getByText('KW2')).toBeInTheDocument();
+  });
+
+  it('keeps the EC target of a cycle past week 52 under its own weeks (#3427)', () => {
+    const channel = { target_ec_ms: 1.7 };
+    const entries = [
+      makeEntry({ key: 'a', sequence_order: 1, week_start: 49, week_end: 60, delivery_channels: [channel] as never }),
+      makeEntry({ key: 'b', sequence_order: 2, week_start: 61, week_end: 70, delivery_channels: [] }),
+    ];
+    renderWithProviders(<PhaseGanttChart entries={entries} fertilizers={[]} weekOffset={48} />);
+
+    // One run over all twelve weeks of the entry; it used to end at week 52 and continue in weeks 1-8.
+    const cell = screen.getByText('1.7').parentElement?.parentElement as HTMLElement;
+    expect(getComputedStyle(cell).gridColumn.replace(/\s/g, '')).toBe('2/span12');
   });
 
   it('renders month headers when showMonthHeaders is set', () => {

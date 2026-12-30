@@ -17,6 +17,7 @@ from typing import Any
 import structlog
 
 from app.common.dependencies import get_db, get_fertilizer_repo, get_nutrient_plan_repo
+from app.common.enums import PlanTimeBase
 from app.domain.models.fertilizer import Fertilizer
 from app.domain.models.nutrient_plan import (
     DeliveryChannel,
@@ -104,6 +105,7 @@ def _build_phase_entries(
                 week_start=entry_data["week_start"],
                 week_end=entry_data["week_end"],
                 is_recurring=entry_data.get("is_recurring", False),
+                time_base=entry_data.get("time_base", PlanTimeBase.FROM_PLANTING),
                 npk_ratio=tuple(entry_data["npk_ratio"]),
                 calcium_ppm=entry_data.get("calcium_ppm"),
                 magnesium_ppm=entry_data.get("magnesium_ppm"),

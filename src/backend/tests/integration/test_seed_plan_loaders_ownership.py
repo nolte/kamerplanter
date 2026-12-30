@@ -1,6 +1,6 @@
 """#1957 — the nutrient-plan seed loaders only ever match a *global* plan, and see all of them.
 
-The five loaders matched a seed to a row through ``{p.name: p}`` over
+The loaders matched a seed to a row through ``{p.name: p}`` over
 ``get_all(limit=100|200, all_tenants=True)``. ``nutrient_plans.name`` is not
 unique, so a tenant's plan named like a seed was found by name and rewritten from
 the seed model as global (its own phase entries outside the YAML deleted), and a
@@ -14,10 +14,12 @@ import pytest
 
 from app.migrations.seed_fertilizers import run_seed_fertilizers
 from app.migrations.seed_gardol import run_seed_gardol
+from app.migrations.seed_nutrient_plans_hydro import run_seed_nutrient_plans_hydro
 from app.migrations.seed_nutrient_plans_outdoor import run_seed_nutrient_plans_outdoor
 from app.migrations.seed_nutrient_plans_ro import run_seed_nutrient_plans_ro
 from app.migrations.seed_plagron import run_seed_plagron
 from app.migrations.versions.v0066_reset_legacy_seed_tenant_stamps import seed_identities
+from app.migrations.yaml_loader import load_yaml
 from tests.support.arango_integration import run_database_name
 from tests.support.seed_boot import bind_database, create_database
 
@@ -33,6 +35,7 @@ _LOADERS = (
     run_seed_gardol,
     run_seed_nutrient_plans_outdoor,
     run_seed_nutrient_plans_ro,
+    run_seed_nutrient_plans_hydro,
 )
 _TENANT = "t-grower"
 #: More than the largest ``limit`` any loader used (200), all sorting before every real name.
@@ -157,3 +160,37 @@ def test_a_boot_moves_a_seeded_plan_to_adjacent_weeks_and_leaves_a_tenants_copy_
     assert weeks(plan_key) == [(1, 1), (2, 3), (4, 5), (6, 8), (9, 11), (12, 12)]
     assert {e["_key"] for e in entries.find({"plan_key": plan_key})} == keys
     assert weeks(copy) == before
+
+
+def test_an_upgrade_adds_the_hydro_plans_once_and_marks_the_houseplants(db) -> None:
+    """#3427: an installation seeded before holds neither the plans nor the marker, and a tenant's edits stay."""
+    _boot()
+    hydro = {p["name"] for p in load_yaml("nutrient_plans_hydro.yaml")["nutrient_plans"]}
+    entries = db.collection("nutrient_plan_phase_entries")
+    for name in hydro:
+        (plan,) = _global_plans(db, name)
+        entries.delete_match({"plan_key": plan["_key"]})
+        db.collection("nutrient_plans").delete(plan["_key"])
+    houseplant = _global_plans(db, "Monstera deliciosa — Gardol Grünpflanzendünger")[0]["_key"]
+    db.aql.execute(
+        "FOR e IN nutrient_plan_phase_entries REPLACE e WITH UNSET(e, 'time_base') IN nutrient_plan_phase_entries"
+    )
+    dosages = (
+        "FOR e IN nutrient_plan_phase_entries FILTER e.plan_key == @p SORT e.sequence_order RETURN e.delivery_channels"
+    )
+    before = list(db.aql.execute(dosages, bind_vars={"p": houseplant}))
+    mine = db.collection("nutrient_plans").insert({"name": sorted(hydro)[0], "tenant_key": _TENANT, "description": "x"})
+    copied = entries.insert({"plan_key": mine["_key"], "phase_name": "dormancy", "sequence_order": 1, "week_start": 1})
+    kept = _snapshot(db, "nutrient_plan_phase_entries", [copied["_key"]])
+
+    _boot()
+    _boot()
+
+    for name in hydro:
+        (plan,) = _global_plans(db, name)
+        assert list(entries.find({"plan_key": plan["_key"]})), name
+    marks = sorted(entries.find({"plan_key": houseplant}), key=lambda e: e["sequence_order"])
+    assert [e["time_base"] for e in marks] == ["from_planting"] * 2 + ["calendar_year"] * 3
+    assert list(db.aql.execute(dosages, bind_vars={"p": houseplant})) == before
+    assert _snapshot(db, "nutrient_plan_phase_entries", [copied["_key"]]) == kept
+    assert db.collection("nutrient_plans").get(mine["_key"])["description"] == "x"

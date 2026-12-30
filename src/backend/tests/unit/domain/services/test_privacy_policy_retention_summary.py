@@ -14,6 +14,7 @@ from unittest.mock import MagicMock
 
 from app.domain.engines.consent_engine import ConsentEngine
 from app.domain.models.privacy import PrivacyPolicyInfo
+from app.domain.services.notification_retention_service import BATCH_SIZE, MAX_BATCHES
 from app.domain.services.privacy_service import PrivacyService
 from app.domain.services.retention_service import RetentionService
 
@@ -115,6 +116,33 @@ class TestTheConsentRecordsEntry:
         assert "session" in entry.description.lower()
 
 
+class TestTheNotificationsEntry:
+    """#3426 — the notifications have a period, and the text says which of them stay longer."""
+
+    def test_the_periods_follow_the_configuration(self):
+        summary = _policy(RetentionService(notification_read_days=30, notification_unread_days=60))
+
+        assert summary["notifications"] == (
+            "Deleted 30 days after being read, unread ones 60 days after creation (NFR-011 R-48)."
+        )
+
+    def test_the_latest_point_names_what_stays(self):
+        policy = _full_policy(RetentionService(notification_read_days=30, notification_unread_days=60))
+        row = next(e for e in policy.retention_summary if e.category == "notifications")
+
+        assert "31 days" in row.latest_deletion_point
+        assert "61 days" in row.latest_deletion_point
+        assert "still open" in row.latest_deletion_point
+        assert "until the plant is removed" in row.latest_deletion_point
+        assert "even after its recipient has left the garden" in row.latest_deletion_point
+
+    def test_the_latest_point_does_not_promise_a_day_while_a_backlog_drains(self):
+        row = next(e for e in _full_policy(RetentionService()).retention_summary if e.category == "notifications")
+
+        assert f"at most {BATCH_SIZE * MAX_BATCHES:,} notifications" in row.latest_deletion_point
+        assert "several nights" in row.latest_deletion_point
+
+
 class TestThePeriodsWiredIn1782:
     """#1782 — R-03 and R-05 are read from the service the tasks use, like R-02/R-06."""
 
@@ -173,6 +201,7 @@ class TestTheLatestMomentAndTheRuleStatus:
         daily = {
             "unverified_accounts": "app.tasks.auth_tasks.cleanup_unverified_accounts",
             "ip_addresses": "app.tasks.auth_tasks.anonymize_old_ips",
+            "notifications": "retention.purge_notifications",
         }
         for category, task in daily.items():
             schedule = beat(task)
@@ -243,6 +272,7 @@ class TestTheLatestMomentAndTheRuleStatus:
             "R-06": "retention.purge_expired_erasure_records",
             "R-07": "retention.expire_email_change_requests",
             "R-11": "app.tasks.auth_tasks.cleanup_expired_tokens",
+            "R-48": "retention.purge_notifications",
         }
         for row in self._rows().values():
             if row.enforcement_status == "enforced":

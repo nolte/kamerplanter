@@ -20,7 +20,7 @@ from app.migrations.yaml_loader import load_yaml
 logger = structlog.get_logger()
 
 #: The seed files that ship fertilizer products (the plan-only files carry none).
-_FERTILIZER_SEED_FILES = ("fertilizers.yaml", "plagron.yaml", "gardol.yaml")
+_FERTILIZER_SEED_FILES = ("fertilizers.yaml", "plagron.yaml", "gardol.yaml", "nutrient_plans_hydro.yaml")
 
 
 def global_fertilizer_map(fert_repo: ArangoFertilizerRepository) -> dict[tuple[str, str], Fertilizer]:
@@ -48,8 +48,8 @@ def global_fertilizer_keys(fert_repo: ArangoFertilizerRepository) -> dict[str, s
 
     A plan's dosage names a product by ``product_name`` alone, and two global products
     may share a name under different brands. The product the seed files themselves
-    ship under that name wins — ``(product_name, brand)`` as ``fertilizers.yaml``,
-    ``plagron.yaml`` and ``gardol.yaml`` give it; only a name no seed file ships falls
+    ship under that name wins — ``(product_name, brand)`` as the files in
+    ``_FERTILIZER_SEED_FILES`` give it; only a name no seed file ships falls
     back to the first row by ``_key``. Without that, a global "CalMag" of another brand
     with a lower ``_key`` (one created before the seed product) took the dosage.
     """

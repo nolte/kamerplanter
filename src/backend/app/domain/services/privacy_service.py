@@ -85,6 +85,7 @@ from app.domain.models.privacy import (
     RightInfo,
 )
 from app.domain.models.user import User, is_tombstone_email
+from app.domain.services.notification_retention_service import BATCH_SIZE, MAX_BATCHES
 from app.domain.services.retention_service import RetentionService
 from app.domain.services.step_up_service import (
     StepUpConfirmation,
@@ -2170,6 +2171,26 @@ class PrivacyService:
                 rule_id="R-11",
                 latest_deletion_point=(
                     "At the hourly cleanup run (minute 10): at the latest 1 hour after expiry or revocation."
+                ),
+                enforcement_status="enforced",
+            ),
+            RetentionCategoryInfo(
+                category="notifications",
+                description="Notifications in the notification centre, read or unread",
+                retention_period=(
+                    f"Deleted {self._retention.notification_read_days} days after being read, unread ones "
+                    f"{self._retention.notification_unread_days} days after creation (NFR-011 R-48)."
+                ),
+                rule_id="R-48",
+                latest_deletion_point=(
+                    "At the daily 05:35 UTC run: normally at the latest "
+                    f"{self._retention.notification_read_days + 1} days after it was read, or "
+                    f"{self._retention.notification_unread_days + 1} days after creation. One run deletes at most "
+                    f"{BATCH_SIZE * MAX_BATCHES:,} notifications, so a larger backlog, as after the first start, "
+                    "takes several nights. The notification of a task that is still open stays until the task is "
+                    "finished, and the one care notification a plant has per reminder type stays until the plant is "
+                    "removed, even after its recipient has left the garden; then the next run deletes it once its "
+                    "period is over."
                 ),
                 enforcement_status="enforced",
             ),

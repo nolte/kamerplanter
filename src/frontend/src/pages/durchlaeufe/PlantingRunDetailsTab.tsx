@@ -310,7 +310,7 @@ export default function PlantingRunDetailsTab({
               </Typography>
               <Chip label={currentDosages.phaseName} size="small" color="primary" />
               <Typography variant="body2" color="text.secondary">
-                ({t('pages.wateringSchedule.week')} {currentWeek}
+                ({t(`pages.nutrientPlans.currentWeek.${planWeek?.time_base ?? 'from_planting'}`, { week: currentWeek })}
                 {currentDosages.floweringWeek != null && (
                   <> &middot; {t('pages.wateringSchedule.floweringWeek', { week: currentDosages.floweringWeek })}</>
                 )})
