@@ -29,6 +29,7 @@ from app.common.enums import CycleType, TransitionTrigger
 from app.common.exceptions import NotFoundError, PhaseTransitionError
 from app.common.log_privacy import loggable_error
 from app.domain.engines.cycle_resolver import resolve_effective_cycle
+from app.domain.engines.phase_key_resolver import PhaseKeyResolver
 from app.domain.engines.phase_role_map import is_rest_phase
 
 if TYPE_CHECKING:
@@ -109,10 +110,14 @@ class SeasonPhaseCoupler:
     def _has_left_this_winters_rest(self, plant: PlantInstance) -> bool:
         """Whether the plant grows again after a rest that ended this winter (#3446).
 
-        The history carries no season, so the end of the rest dates it: last year's rest ended about a year ago.
+        The history carries no season, so the end of the rest dates it: last year's rest ended about a year ago. A
+        terminal phase is no growth: a run that goes on to ``senescence`` pulls its resting plants along.
         """
         history = list(self._lifecycle_repo.get_phase_history(plant.key or ""))
-        if not history or is_rest_phase(history[-1].phase_name):
+        if not history:
+            return False
+        current = PhaseKeyResolver(self._lifecycle_repo, self._phase_seq_repo).resolve(plant.current_phase_key)
+        if current is None or current.is_terminal or is_rest_phase(current.name):
             return False
         rest_key = self._phase_service.find_phase_key_by_role(plant.species_key, _DORMANCY_ROLE)
         winter_began = datetime.now(UTC) - _THIS_WINTER

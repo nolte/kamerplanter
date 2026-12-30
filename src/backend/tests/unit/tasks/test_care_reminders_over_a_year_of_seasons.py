@@ -28,6 +28,7 @@ from app.domain.models.site import Site
 from app.domain.services.care_reminder_service import CareReminderService, PlantInPhase
 from app.domain.services.dormancy_care_activator import DormancyCareActivator
 from app.domain.services.phase_service import PhaseService
+from app.domain.services.planting_run_service import RUN_TRANSITION_REASON
 from app.domain.services.season_phase_coupler import SeasonPhaseCoupler
 from app.domain.services.season_state_service import SeasonStateService
 from tests.support.care_daily_run import run_care_reminders
@@ -128,13 +129,22 @@ class _Garden:
         self.profile = profile
         return profile
 
-    def move(self, phase: str | int, on: str) -> None:
+    def move(self, phase: str, on: str) -> None:
         """The user changes the phase by hand."""
-        order = phase if isinstance(phase, int) else _order(self.name, phase)
+        order = _order(self.name, phase)
         with freeze_time(on):
             self.phase_service.transition_phase(
                 PLANT, self.phases.entry_key(self.name, order), tenant_key=TENANT, force=True
             )
+
+    def move_with_run(self, phase: str, on: str) -> None:
+        """The planting run of the plant changes its phase and takes the plant along."""
+        self.phase_service._transition_engine.move_with_run(
+            self.plant,
+            self.phases.entry_key(self.name, _order(self.name, phase)),
+            reason=RUN_TRANSITION_REASON,
+            at=datetime.fromisoformat(on).replace(tzinfo=UTC),
+        )
 
     def season(self, to_phase: SeasonPhase, on: str, setting: WinterWatering | None) -> None:
         """The site changes its season: the real side effects of the season service."""
@@ -274,24 +284,65 @@ def test_each_winter_counts_one_cycle(name: str, start: int) -> None:
     assert all(earlier.exited_at == later.entered_at for earlier, later in zip(history, history[1:], strict=False))
 
 
-@pytest.mark.parametrize("position", [1, -1], ids=["second growing phase", "last growing phase"])
-@pytest.mark.parametrize("name", RESTING)
-def test_ending_the_rest_by_hand_counts_the_cycle_and_spring_leaves_the_plant_there(name: str, position: int) -> None:
-    """The user skips ``sprouting``: any growing phase begins the new cycle, and spring does not lead back."""
-    growing = _growing(name)
-    garden = _Garden(name, growing[0])
+def _growing_entries(*, terminal: bool) -> list[tuple[str, str]]:
+    """Every growing phase of the resting sequences that is, or is not, the end of its sequence."""
+    return [
+        (name, e["phase_name"])
+        for name in RESTING
+        for e in SEQUENCES[name]
+        if not is_rest_phase(e["phase_name"]) and bool(e.get("is_terminal")) is terminal
+    ]
+
+
+@pytest.mark.parametrize(("name", "phase"), _growing_entries(terminal=False))
+def test_ending_the_rest_by_hand_counts_the_cycle_and_spring_leaves_the_plant_there(name: str, phase: str) -> None:
+    """The user may skip ``sprouting``: any phase that grows on begins the new cycle, and spring does not lead back."""
+    garden = _Garden(name, _growing(name)[0])
     garden.winter(2026, None)
-    garden.move(growing[position] if len(growing) > 1 else growing[0], "2027-02-10")
+    garden.move(phase, "2027-02-10")
     assert garden.cycles() == [1, 1, 2]
-    chosen = garden.phase
 
     assert not garden.spring(2027)
-    assert garden.phase == chosen
+    assert garden.phase == phase
     assert garden.cycles() == [1, 1, 2]
 
     garden.winter(2027, None)
     assert garden.spring(2028)
     assert max(garden.cycles()) == 3
+
+
+@pytest.mark.parametrize("back_to_rest", [False, True], ids=["spring at once", "rest again first"])
+@pytest.mark.parametrize(("name", "phase"), _growing_entries(terminal=True))
+def test_a_run_that_pulls_a_resting_plant_into_the_last_phase_ends_no_rest(
+    name: str, phase: str, back_to_rest: bool
+) -> None:
+    """The season put the plant to rest, its run was still in summer and now goes on to ``senescence``."""
+    garden = _Garden(name, _growing(name)[0])
+    garden.winter(2026, None)
+    rest = garden.phase
+    garden.move_with_run(phase, "2026-12-20")
+    assert garden.cycles() == [1, 1, 1]
+    if back_to_rest:
+        garden.move_with_run(rest, "2027-01-10")
+
+    assert garden.spring(2027)
+    assert garden.phase not in (phase, rest)
+    assert garden.cycles()[-1] == 2
+
+    garden.winter(2027, None)
+    assert garden.spring(2028)
+    assert max(garden.cycles()) == 3
+
+
+def test_a_run_that_pulls_a_plant_back_out_of_its_new_rest_counts_nothing() -> None:
+    """``senescence -> dormancy`` began the cycle; going back to ``senescence`` and on again begins no other."""
+    garden = _Garden("perennial_standard", _order("perennial_standard", "senescence"))
+    garden.winter(2026, None)
+    garden.move_with_run("senescence", "2026-12-20")
+    garden.move_with_run("dormancy", "2027-01-10")
+    assert garden.spring(2027)
+
+    assert garden.cycles() == [1, 2, 2, 2, 2]
 
 
 def test_a_second_rest_inside_the_cycle_counts_no_cycle() -> None:

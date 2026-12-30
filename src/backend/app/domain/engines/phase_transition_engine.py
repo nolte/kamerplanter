@@ -21,6 +21,13 @@ class _SeasonCycle(NamedTuple):
 
     anchor: int
     phases: list[tuple[int, str]]
+    #: The phases that end the path, by name.
+    terminal: frozenset[str]
+
+    def winds_down(self, name: str) -> bool:
+        """Whether a phase only ends the cycle (``senescence``): terminal, no rest and not where growth restarts."""
+        restart = growing_restart_order(self.phases, self.anchor)
+        return name in self.terminal and not is_rest_phase(name) and (restart, name) not in self.phases
 
 
 class PhaseTransitionEngine:
@@ -73,27 +80,29 @@ class PhaseTransitionEngine:
 
         Out of a rest phase, any growing phase begins the new cycle, provided the current one has grown and then
         reached the rest that closes it: not after ``senescence -> dormancy``, which raised the number already, not
-        for a new plant that started at rest, and not for a second rest inside the cycle. Out of any other phase it is
-        the restart itself. Read from the history on every change, so an undone entry leaves no trace in the number.
+        for a new plant that started at rest, and not for a second rest inside the cycle. Going on to the phase that
+        ends the path (a run that pulls a resting plant into ``senescence``) is no growth. Out of any other phase it is
+        the restart itself, unless the cycle has only rested so far. Read from the history on every change, so an
+        undone entry leaves no trace in the number.
         """
         current = self._resolver.resolve(plant.current_phase_key)
         cycle = self._season_cycle(plant, current)
         if current is None or cycle is None:
             return False
-        if not is_rest_phase(current.name) or is_rest_phase(target.name):
-            return self._is_perennial_cycle_restart(plant, current.key, target.sequence_order)
         closing = closing_rest_name(cycle.phases, cycle.anchor)
         latest = max((h.cycle_number for h in history), default=1)
-        grown = not history
-        for entry in history:
-            if entry.cycle_number != latest:
-                continue
-            name = entry.phase_name or self._resolver.resolve_name(entry.phase_key)
-            if not is_rest_phase(name):
+        names = [h.phase_name or self._resolver.resolve_name(h.phase_key) for h in history if h.cycle_number == latest]
+        # A plant without history, or whose cycle opens with its last phase, has grown before.
+        grown = not names or cycle.winds_down(names[0])
+        closed = False
+        for name in names:
+            if is_rest_phase(name):
+                closed = closed or (grown and name == closing)
+            elif not cycle.winds_down(name):
                 grown = True
-            elif grown and name == closing:
-                return True
-        return grown and current.name == closing
+        if not is_rest_phase(current.name) or is_rest_phase(target.name):
+            return grown and self._is_perennial_cycle_restart(plant, current.key, target.sequence_order)
+        return not cycle.winds_down(target.name) and (closed or (grown and current.name == closing))
 
     def _season_cycle(self, plant: PlantInstance, current_phase: ResolvedPhase | None) -> _SeasonCycle | None:
         """The cycle a perennial plant can restart from ``current_phase``; ``None`` where it cannot.
@@ -153,16 +162,23 @@ class PhaseTransitionEngine:
             return None
 
         phases = self._phase_repo.get_phases_by_lifecycle(lifecycle.key or "")
-        return _SeasonCycle(lifecycle.cycle_restart_phase_order, [(p.sequence_order, p.name) for p in phases])
+        return _SeasonCycle(
+            lifecycle.cycle_restart_phase_order,
+            [(p.sequence_order, p.name) for p in phases],
+            frozenset(p.name for p in phases if p.is_terminal),
+        )
 
     def _cycle_of(self, sequence: PhaseSequence) -> _SeasonCycle | None:
         if self._phase_seq_repo is None or sequence.cycle_restart_entry_order is None:
             return None
-        phases = []
+        phases, terminal = [], set()
         for entry in linear_path(self._phase_seq_repo.get_entries_for_sequence(sequence.key or "")):
             definition = self._phase_seq_repo.get_definition_by_key(entry.phase_definition_key)
-            phases.append((entry.sequence_order, definition.name if definition else ""))
-        return _SeasonCycle(sequence.cycle_restart_entry_order, phases)
+            name = definition.name if definition else ""
+            phases.append((entry.sequence_order, name))
+            if entry.is_terminal:
+                terminal.add(name)
+        return _SeasonCycle(sequence.cycle_restart_entry_order, phases, frozenset(terminal))
 
     def _is_reversion(self, current_phase_key: str | None, target_phase_key: str) -> bool:
         """E3: a controlled backward transition explicitly allowed by a transition
