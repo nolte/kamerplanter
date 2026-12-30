@@ -718,8 +718,8 @@ class ActuatorService:
             on_unsafe_value="skip",
             automatic=True,
             already_asked=already_asked,
-            # The stop's "off" does not answer for the loop's: unrecorded, that one would be asked for again.
-            newest=next((event for event in events if event.notes != _EMERGENCY_NOTE), None),
+            # A failed stop does not answer for the same request of the loop, which has to be recorded itself.
+            newest=next((event for event in events if event.success or event.notes != _EMERGENCY_NOTE), None),
         )
 
     def _decider(
