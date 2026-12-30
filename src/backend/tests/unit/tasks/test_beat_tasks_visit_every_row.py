@@ -451,7 +451,7 @@ class TestBeatCalledReads:
     def test_full_enrichment_sync_visits_every_species(self):
         from app.domain.engines.enrichment_engine import EnrichmentEngine
 
-        species = [SimpleNamespace(key=k, scientific_name=k) for k in _keys(10001, "sp")]
+        species = [SimpleNamespace(key=k, scientific_name=k, origin="system") for k in _keys(10001, "sp")]
         adapter = MagicMock()
         adapter.enrich_species.return_value = None
         engine = EnrichmentEngine(PagingRepo(species, tenant_scoped=False), MagicMock(), MagicMock())

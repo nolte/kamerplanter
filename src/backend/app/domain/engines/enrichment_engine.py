@@ -4,7 +4,7 @@ from datetime import UTC, datetime
 
 import structlog
 
-from app.common.enums import DataOrigin, SyncStatus, SyncTrigger
+from app.common.enums import USER_DATA_ORIGINS, DataOrigin, SyncStatus, SyncTrigger
 from app.common.log_privacy import loggable_error
 from app.data_access.arango.base_repository import get_all_pages
 from app.data_access.arango.botanical_family_repository import ArangoBotanicalFamilyRepository
@@ -35,6 +35,14 @@ ENRICHABLE_FIELDS = [
 
 
 class EnrichmentEngine:
+    """Sync external sources into the species catalogue (REQ-011).
+
+    Every sync, scheduled or started by an admin, sends the names of the shipped
+    species only (#3472, REQ-011 §1.3). A species a user created is a free text field:
+    its name never leaves the installation through a sync, and data it was enriched
+    with earlier stays as it is.
+    """
+
     def __init__(
         self,
         species_repo: ISpeciesRepository,
@@ -105,9 +113,14 @@ class EnrichmentEngine:
 
     def _full_sync(self, adapter: ExternalSourceAdapter) -> SyncResult:
         result = SyncResult()
-        species_list = get_all_pages(self._species_repo)  # every species, not the first 10000 (#2012)
+        # Every page, not the first 10000 (#2012); ``tenant_key=""`` is the global-only read. Rows of users that
+        # carry no owner (v0036) are part of the global catalogue and told apart by their origin.
+        # ``find_unmapped_species`` applies the same rule to the incremental sync.
+        species_list = get_all_pages(self._species_repo, tenant_key="")
 
         for species in species_list:
+            if species.origin in USER_DATA_ORIGINS:
+                continue
             assert species.key is not None
             try:
                 enriched = adapter.enrich_species(species.scientific_name, full_sync=True)

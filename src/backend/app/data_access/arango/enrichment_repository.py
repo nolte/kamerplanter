@@ -1,7 +1,9 @@
 from arango.database import StandardDatabase
 
+from app.common.enums import USER_DATA_ORIGINS
 from app.data_access.arango import collections as col
 from app.data_access.arango.base_repository import BaseArangoRepository
+from app.data_access.arango.tenant_scope import tenant_union_predicate
 from app.domain.interfaces.enrichment_repository import (
     IExternalMappingRepository,
     IExternalSourceRepository,
@@ -57,8 +59,12 @@ class ArangoExternalMappingRepository(BaseArangoRepository[ExternalMapping], IEx
         return [ExternalMapping(**self._from_doc(doc)) for doc in cursor]
 
     def find_unmapped_species(self, source_key: str) -> list[dict[str, str]]:
-        query = """
+        # The names leave the installation: global rows only, and of those none a user
+        # created before ownership was recorded (v0036 left them global, origin tenant).
+        predicate, scope_vars = tenant_union_predicate("", doc_var="s")
+        query = f"""
         FOR s IN species
+            FILTER {predicate} AND s.origin NOT IN @user_origins
             LET has_mapping = LENGTH(
                 FOR em IN external_mappings
                     FILTER em.internal_collection == "species"
@@ -67,9 +73,16 @@ class ArangoExternalMappingRepository(BaseArangoRepository[ExternalMapping], IEx
                     LIMIT 1 RETURN 1
             )
             FILTER has_mapping == 0
-            RETURN { _key: s._key, scientific_name: s.scientific_name }
+            RETURN {{ _key: s._key, scientific_name: s.scientific_name }}
         """
-        cursor = self._db.aql.execute(query, bind_vars={"source_key": source_key})
+        cursor = self._db.aql.execute(
+            query,
+            bind_vars={
+                **scope_vars,
+                "source_key": source_key,
+                "user_origins": sorted(USER_DATA_ORIGINS),
+            },
+        )
         return [dict(doc) for doc in cursor]  # type: ignore[arg-type]
 
 
