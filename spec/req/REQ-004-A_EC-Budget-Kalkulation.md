@@ -7,7 +7,7 @@ Kategorie: Bewässerung & Düngung
 Bezug: REQ-004 (Dünge-Logik), REQ-002 (Standort/WaterSource), REQ-014 (Tankmanagement)
 Technologie: Python, Pydantic, ArangoDB
 Status: Entwurf
-Version: 1.2 (#3433: Spülaufgabe gilt auch für Pflanzen mit Phasensequenz, zählt nur Messwerte der letzten 14 Tage nach der letzten Spülung, §4.5); 1.1 (Agrarbiologie-Review eingearbeitet)
+Version: 1.3 (#3450: Ziel-EC schließt das Ausgangswasser ein — auch in der Planprüfung; Bedeutung von `reference_base_ec` und eines fehlenden Ziel-EC festgelegt, §5.6); 1.2 (#3433: Spülaufgabe gilt auch für Pflanzen mit Phasensequenz, zählt nur Messwerte der letzten 14 Tage nach der letzten Spülung, §4.5); 1.1 (Agrarbiologie-Review eingearbeitet)
 ```
 
 <!-- Quelle: Agrarbiologie-Review spec/analysis/agrobiology-review-REQ-004-A.md -->
@@ -39,7 +39,8 @@ Dieses Dokument formalisiert die mathematische Berechnungspipeline, die den gesa
 | `EC_tap` | mS/cm | EC-Wert des Leitungswassers (aus `TapWaterProfile.ec_ms`, REQ-002) |
 | `EC_ro` | mS/cm | EC-Wert des Osmosewassers (aus `RoWaterProfile.ec_ms`, REQ-002; typisch 0.02–0.05) |
 | `EC_mix` | mS/cm | EC-Wert des gemischten Ausgangswassers (Ergebnis Stufe 1) |
-| `EC_target` | mS/cm | Ziel-EC der fertigen Nährlösung inkl. Dünger (aus `DeliveryChannel.target_ec_ms` oder `NutrientPlanPhaseEntry`) |
+| `EC_target` | mS/cm | Ziel-EC der fertigen Nährlösung: Ausgangswasser **plus** Dünger, so wie das Messgerät im Tank ihn anzeigt (aus `DeliveryChannel.target_ec_ms` oder `NutrientPlanPhaseEntry`). Fehlt er, gilt §5.6 |
+| `EC_plan_water` | mS/cm | EC des Wassers, für das der Plan geschrieben ist (`NutrientPlanPhaseEntry.reference_base_ec`, §5.6) |
 | `EC_net` | mS/cm | Verfügbares EC-Budget für Düngerdosierung (= `EC_target − EC_mix`) |
 | `EC_max` | mS/cm | Absolute EC-Obergrenze der aktuellen Phase/Substrat-Kombination |
 | `r` | % (0–100) | Osmose-Anteil im Mischwasser (`water_mix_ratio_ro_percent`) |
@@ -546,6 +547,42 @@ EC_tolerance = max(0.1, EC_target × 0.10)   // ±10% des Zielwerts, mindestens 
 
 Das Feld `Fertilizer.max_dose_ml_per_liter: Optional[float]` enthält die Herstellerangabe für die maximale Dosierung. Gängige Hochkonzentrat-Produkte werden mit 2–8 ml/L dosiert — 20 ml/L wäre bei den meisten Produkten eine schwere Überdosierung (osmotischer Stress). Das System-Maximum von 20 ml/L dient nur als Catchall für Produkte ohne Herstellerangabe (z.B. verdünnte Jauchen, Enzyme).
 
+### 5.6 Wasser im Ziel-EC und in der Planprüfung
+
+<!-- Quelle: Betreiberentscheidung 2026-12-30, #3450 -->
+
+**Ein Ziel-EC schließt das Ausgangswasser immer ein.** Das gilt für `target_ec_ms` am Ausbringungskanal, für `target_ec_ms` und `reference_ec_ms` am Phasen-Eintrag, für den Soll-Wert am Tank und für die Anzeige im Kalender. Einen Netto-Zielwert (nur Dünger) speichert kein Feld.
+
+**`reference_base_ec`** am Phasen-Eintrag sagt, **für welches Wasser der Plan geschrieben ist**: den EC, den das Ausgangswasser zum Ziel-EC beiträgt, wenn die Dosen des Plans unverändert gelten. Mitgelieferte Pläne nennen 0.4 mS/cm (die Annahme von Plagron für Leitungswasser) oder 0.0 (reines Osmosewasser). Das Wasser der Nutzer:innen ist etwas anderes; es steht am Standort.
+
+| Leser | Wasser, mit dem er rechnet |
+|-------|----------------------------|
+| Planprüfung (`DeliveryChannelValidator`) | `reference_base_ec` des Phasen-Eintrags |
+| Dosierungsrechner, EC-Budget (§4) | Wasserprofil des Standorts bzw. eingegebener Basis-EC — nie `reference_base_ec` |
+| Tank-Alarme | keines: Messwert und Ziel enthalten beide das Wasser |
+
+Die Planprüfung vergleicht:
+
+```
+EC_calculated = EC_plan_water + Σ(d_i × ec_i)
+Hinweis, wenn |EC_target − EC_calculated| > EC_tolerance   // §5.5
+```
+
+**Eigene Pläne ohne Wasserangabe:** `reference_base_ec` hat den Standardwert 0.0 und lässt „Osmosewasser“ und „nicht angegeben“ ungetrennt. Solche Pläne werden wie bisher ohne Wasser geprüft; das Ergebnis ändert sich für sie nicht. Damit die Annahme sichtbar ist, nennt das Prüfergebnis das eingerechnete Wasser (`ec_budget.base_water`), und ein Hinweis, der einen zu niedrigen EC meldet, fordert bei 0.0 zur Angabe auf. Eintragen lässt sich der Wert im Dialog des Phasen-Eintrags. Kein Bestandsplan wird automatisch umgeschrieben: Ob sein Ziel das Wasser enthält, weiß nur, wer ihn geschrieben hat.
+
+**Fehlender Ziel-EC:** Veröffentlicht der Hersteller keinen EC-Wert, trägt der Plan keinen Ziel-EC (Gardol, Advanced Nutrients). Dann entfällt der EC-Vergleich der Planprüfung, und der Dosierungsrechner gibt die Dosen des Plans unverändert aus und sagt, warum. Ein Ziel-EC von 0.0 bedeutet dagegen: nur Wasser, keine Düngung. Kanäle, die nur Zusätze ohne nennenswerten EC dosieren (z.B. Pure Zym beim Spülen), tragen ebenfalls keinen Ziel-EC, weil der Rechner die Zusätze sonst gegen ein Budget von 0 auf 0 kürzen würde.
+
+**Herkunft der Zielwerte in mitgelieferten Plänen:**
+
+| Pläne | Dosis und Ziel-EC |
+|-------|-------------------|
+| Cannabis mit Plagron (Erde, Coco) | Tabellen des Herstellers (100% Terra, 100% Coco), einschließlich 0.4 mS/cm Leitungswasser |
+| Cannabis mit Plagron auf Osmosewasser | wie Erde, Zielwerte ohne die 0.4 mS/cm; CalMag ist eine Ergänzung von Kamerplanter |
+| Gemüse und Zierpflanzen mit Plagron | Dosis des Plans, höchstens das Maximum des Produkts; Ziel-EC = 0.4 + Σ(d_i × ec_i), als berechnet gekennzeichnet |
+| Gardol, Advanced Nutrients | Dosis des Plans, kein Ziel-EC |
+
+**Bekannte Abweichung:** Die Tabellen von Plagron rechnen die Zusätze in ihre EC-Werte ein; der aktuelle Rechner desselben Herstellers nennt fast dieselben Zahlen für den Basisdünger allein. Zielwert (Tabelle) und Produktwert (Rechner) passen deshalb in neun Phasen der Cannabis-Pläne nicht innerhalb der Toleranz zusammen: Erde Planwochen 2–8, Osmosewasser Planwochen 2–13. Kein Wert wurde angepasst, um das zu verdecken.
+
 ---
 
 ## 6. Gesamtformel — Zusammenfassung
@@ -988,6 +1025,10 @@ Ein horizontaler Balken, der das EC-Budget visualisiert:
 | Frisches Coco | reuse_count=0, Coco | CalMag-Empfehlung +20% erhöht |
 | Organisch uncertain | ec_contribution_uncertain=true | EC-Reserve +0.15 mS, Messaufforderung im Protokoll |
 | Phasenabhängige Toleranz | EC_target=0.8 (Seedling) | Toleranz = 0.10 mS (nicht 0.3) |
+| Planprüfung mit Wasser | EC_target=1.8, EC_plan_water=0.4, Σ Dünger=1.4 | Kein Hinweis; ohne Wasser gerechnet wäre die Abweichung 0.4 |
+| Planprüfung ohne Wasserangabe | EC_target=1.8, EC_plan_water=0.0, Σ Dünger=1.4 | Hinweis nennt das angenommene Wasser 0.0 und fordert zur Angabe auf |
+| Fehlender Ziel-EC | kein EC_target, Dosis 4 ml/L | Dosis unverändert 4 ml/L, Skalierung 1.0, Warnung nennt den fehlenden Ziel-EC |
+| Mitgelieferte Pläne | jede Phase, Wasser des Plans | Kein EC-Hinweis, keine Dosis über dem Maximum, Skalierung nahe 1 (Ausnahmen: §5.6) |
 
 ### 13.2 Integrationstests (API-Level)
 
