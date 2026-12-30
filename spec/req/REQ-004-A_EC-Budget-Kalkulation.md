@@ -484,7 +484,7 @@ Jedes Produkt wird höchstens einmal dosiert, und sein EC zählt einmal. Sind f�
 k = min( EC_rest / EC_rezept,  (EC_rest + EC_feld) / (EC_rezept + EC_entfallen) )
 ```
 
-`EC_rest` ist das Budget nach allen Abzügen, `EC_feld` der EC der entfallenen Produkte aus ihrem Feld (0 bei eingetragener 0), `EC_entfallen` ihr Rezeptanteil. Die Gleichverteilung rechnet entsprechend mit der Zahl der Basisdünger. Andere Produkte steigen dadurch höchstens um den EC, der vorher doppelt gezählt wurde.
+`EC_rest` ist das Budget nach allen Abzügen, `EC_feld` der EC der entfallenen Produkte aus ihrem Feld (0 bei eingetragener 0), `EC_entfallen` ihr Rezeptanteil. Die Gleichverteilung rechnet entsprechend mit der Zahl der Basisdünger. Andere Produkte steigen dadurch höchstens um den EC und die Reserve für unsichere EC-Angaben (0,15 mS), die vorher doppelt gezählt wurden.
 
 Bis Version 1.4 wurden solche Produkte je Eintrag dosiert (CalMag mit 2 ml/L im Feld und in der Liste: 4 ml/L bei einem Maximum von 2).
 
