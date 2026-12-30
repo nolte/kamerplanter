@@ -430,9 +430,9 @@ class TestAdditivesNeverFillTheBudget:
     BASE = _fert("terra", "Terra Grow", 0.24, max_dose_ml_per_liter=5.0)
     ZYM = _fert("zym", "Pure Zym", 0.01, fertilizer_type=FertilizerType.BIOLOGICAL)
 
-    def _calculate(self, **kw):
+    def _calculate(self, target_ec=1.8, **kw):
         return EcBudgetCalculator().calculate(
-            _input(substrate=SubstrateType.SOIL, base_water_ec=0.4, target_ec=1.8, alkalinity_ppm=0, **kw)
+            _input(substrate=SubstrateType.SOIL, base_water_ec=0.4, target_ec=target_ec, alkalinity_ppm=0, **kw)
         )
 
     def test_without_a_recipe_the_base_takes_the_whole_budget(self):
@@ -463,3 +463,82 @@ class TestAdditivesNeverFillTheBudget:
         result = self._calculate(fertilizers=[self.BASE, self.ZYM], recipe_ml_per_liter={"terra": 5.0, "zym": 100.0})
 
         assert all(d["ml_per_liter"] < {"terra": 5.0, "zym": 100.0}[d["key"]] for d in result.dosage_table)
+
+    def test_an_entered_additive_leaves_the_rest_to_the_base(self):
+        """Entering the dose the warning asks for must not turn the base off."""
+        result = self._calculate(fertilizers=[self.BASE, self.ZYM], recipe_ml_per_liter={"zym": 1.0}, target_ec=1.4)
+
+        doses = {d["key"]: d["ml_per_liter"] for d in result.dosage_table}
+        assert doses == {"terra": round((1.4 - 0.4 - 0.02 - 0.01) / 0.24, 2), "zym": 1.0}
+        assert result.valid is True
+
+    def test_an_entered_additive_is_held_to_its_maximum_before_the_base_gets_the_rest(self):
+        green = _fert("gs", "Green", 0.4, fertilizer_type=FertilizerType.BOOSTER, max_dose_ml_per_liter=1.0)
+
+        result = self._calculate(fertilizers=[self.BASE, green], recipe_ml_per_liter={"gs": 2.0}, target_ec=1.4)
+
+        doses = {d["key"]: d["ml_per_liter"] for d in result.dosage_table}
+        assert doses == {"terra": round((1.4 - 0.4 - 0.02 - 0.4) / 0.24, 2), "gs": 1.0}
+        assert any("Green" in w and "capped at 1.0" in w for w in result.warnings)
+
+    def test_an_additive_above_the_budget_is_lowered_and_the_base_says_why_it_is_missing(self):
+        green = _fert("gs", "Green", 0.4, fertilizer_type=FertilizerType.BOOSTER)
+
+        result = self._calculate(fertilizers=[self.BASE, green], recipe_ml_per_liter={"gs": 5.0}, target_ec=1.4)
+
+        assert {d["key"]: d["ml_per_liter"] for d in result.dosage_table} == {"gs": round(0.98 / 0.4, 2)}
+        assert any("Terra Grow" in w and "not dosed" in w for w in result.warnings)
+
+    def test_in_a_recipe_a_product_without_a_dose_is_named(self):
+        second = _fert("bloom", "Terra Bloom", 0.24)
+
+        result = self._calculate(fertilizers=[self.BASE, second, self.ZYM], recipe_ml_per_liter={"terra": 2.0})
+
+        assert [d["key"] for d in result.dosage_table] == ["terra"]
+        for name in ("Terra Bloom", "Pure Zym"):
+            assert any(name in w and "not dosed" in w for w in result.warnings)
+
+    def test_the_warning_names_the_type_and_asks_for_no_field(self):
+        """The mixing protocol has no input for a recipe dose."""
+        result = self._calculate(fertilizers=[self.BASE, self.ZYM], recipe_ml_per_liter={})
+
+        (warning,) = [w for w in result.warnings if w.startswith("Pure Zym")]
+        assert "biological" in warning
+        assert "Enter" not in warning
+
+
+class TestPreDeductionsRespectTheMaximum:
+    """The maximum of a product also holds for CalMag and silicate (REQ-004-A 5.5)."""
+
+    @pytest.mark.parametrize(("product", "label"), [("calmag", "CalMag"), ("silicate", "Silicate")])
+    def test_the_dose_is_capped_with_a_warning(self, product, label):
+        result = EcBudgetCalculator().calculate(
+            _input(
+                **{
+                    f"{product}_key": "p",
+                    f"{product}_dose_ml_per_liter": 4.0,
+                    f"{product}_ec_per_ml": 0.1,
+                    f"{product}_max_dose_ml_per_liter": 1.0,
+                }
+            )
+        )
+
+        (row,) = [d for d in result.dosage_table if d["key"] == "p"]
+        assert row["ml_per_liter"] == 1.0
+        assert getattr(result, f"ec_{product}") == pytest.approx(0.1)
+        assert any(label in w and "capped at 1.0 ml/L" in w and "4.00" in w for w in result.warnings)
+
+    def test_the_boost_for_fresh_coco_ends_at_the_maximum(self):
+        result = EcBudgetCalculator().calculate(
+            _input(
+                substrate=SubstrateType.COCO,
+                substrate_cycles_used=0,
+                calmag_key="p",
+                calmag_dose_ml_per_liter=1.0,
+                calmag_ec_per_ml=0.1,
+                calmag_max_dose_ml_per_liter=1.0,
+            )
+        )
+
+        assert result.ec_calmag == pytest.approx(0.1)
+        assert any("remains incomplete" in w for w in result.warnings)

@@ -932,3 +932,22 @@ class TestMaximumAppliesWithoutScaling:
 
         assert {d.fertilizer_key: d.ml_per_liter for d in result.dosages}["enzyme"] == 1.0
         assert any("Enzyme: dose capped at 1.0" in w for w in result.warnings)
+
+    def test_the_automatic_calmag_dose_is_capped_and_named_incomplete(self):
+        result = DosageCalculationEngine().calculate(
+            DosageCalculationInput(
+                phase_entry=_make_phase_entry(target_ec=1.5),
+                volume_liters=10.0,
+                tap_water=TAP_WATER,
+                ro_water=RO_WATER,
+                ro_percent_override=100,
+                calmag_product=_with_max(_make_calmag(), 1.0),
+                fertilizer_lookup=_make_fert_lookup(),
+            )
+        )
+
+        assert result.calmag_dosage is not None
+        assert (result.calmag_dosage.ml_per_liter, result.calmag_dosage.total_ml) == (1.0, 10.0)
+        assert result.ec_budget.ec_calmag == pytest.approx(result.calmag_dosage.ec_contribution)
+        (warning,) = [w for w in result.warnings if "dose capped at 1.0 ml/L" in w]
+        assert "remains incomplete" in warning

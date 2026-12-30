@@ -18,6 +18,7 @@ from app.common.enums import ApplicationMethod
 from app.domain.engines.ec_budget_engine import (
     FRESH_COCO_CALMAG_BOOST,
     SYSTEM_MAX_ML_PER_LITER,
+    cap_dose,
     compute_ec_net,
     ph_reserve_for_alkalinity,
     scaling_factor_for,
@@ -488,7 +489,14 @@ class DosageCalculationEngine:
                 f"{FRESH_COCO_CALMAG_BOOST:.0%} to {calmag_ml_per_liter:.2f} ml/L."
             )
 
-        calmag_ml_per_liter = round(calmag_ml_per_liter, 2)
+        wanted = round(calmag_ml_per_liter, 2)
+        max_dose = (calmag_product.max_dose_ml_per_liter if calmag_product else None) or SYSTEM_MAX_ML_PER_LITER
+        calmag_ml_per_liter = cap_dose(calmag_name, wanted, max_dose, warnings)
+        if calmag_ml_per_liter < wanted:
+            warnings[-1] += (
+                f". The correction remains incomplete: it covers {calmag_ml_per_liter / wanted:.0%} "
+                f"of the calcium and magnesium the plan asks for on top of the water."
+            )
         ec_contribution = round(calmag_ml_per_liter * calmag_ec_per_ml, 4)
         total_ml = round(calmag_ml_per_liter * volume_liters, 1)
 
@@ -538,9 +546,7 @@ class DosageCalculationEngine:
                 # Cap at the product's max dose (fallback to system limit) so the
                 # scaling factor cannot run away (parity with EcBudgetCalculator).
                 max_dose = fert.max_dose_ml_per_liter or SYSTEM_MAX_ML_PER_LITER
-                if ml_per_liter > max_dose:
-                    warnings.append(f"{fert_name}: dose capped at {max_dose} ml/L (calculated {ml_per_liter:.2f} ml/L)")
-                    ml_per_liter = round(max_dose, 2)
+                ml_per_liter = cap_dose(fert_name, ml_per_liter, max_dose, warnings)
 
             ec_contribution = round(ml_per_liter * ec_per_ml, 4)
             total_ml = round(ml_per_liter * volume_liters, 1)
@@ -565,13 +571,11 @@ class DosageCalculationEngine:
 
         Without a stored maximum the dose stays: ``SYSTEM_MAX_ML_PER_LITER`` bounds a computed dose, not an entered one.
         """
-        max_dose = fertilizer.max_dose_ml_per_liter if fertilizer else None
-        if fertilizer is None or max_dose is None or ml_per_liter <= max_dose:
+        if fertilizer is None:
             return ml_per_liter
-        warnings.append(
-            f"{fertilizer.product_name}: dose capped at {max_dose} ml/L (the plan says {ml_per_liter:.2f} ml/L)"
+        return cap_dose(
+            fertilizer.product_name, ml_per_liter, fertilizer.max_dose_ml_per_liter, warnings, origin="the plan says"
         )
-        return max_dose
 
     def _build_reference_result(
         self,
