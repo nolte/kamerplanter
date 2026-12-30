@@ -37,6 +37,7 @@ from app.data_access.arango.base_repository import get_all_pages
 from app.data_access.arango.fertilizer_repository import ArangoFertilizerRepository
 from app.migrations.seed_fertilizers import run_seed_fertilizers
 from app.migrations.seed_gardol import run_seed_gardol
+from app.migrations.seed_nutrient_plans_hydro import run_seed_nutrient_plans_hydro
 from app.migrations.seed_nutrient_plans_outdoor import run_seed_nutrient_plans_outdoor
 from app.migrations.seed_nutrient_plans_ro import run_seed_nutrient_plans_ro
 from app.migrations.seed_plagron import run_seed_plagron
@@ -56,6 +57,7 @@ _LOADERS = (
     run_seed_gardol,
     run_seed_nutrient_plans_outdoor,
     run_seed_nutrient_plans_ro,
+    run_seed_nutrient_plans_hydro,
 )
 #: One more than the old window; every filler sorts before every real product name.
 _FILLER = 1001
@@ -85,7 +87,7 @@ def _insert_filler(db, n: int) -> None:
 
 def _seed_fertilizer_identities() -> set[tuple[str, str]]:
     identities: set[tuple[str, str]] = set()
-    for name in ("fertilizers.yaml", "plagron.yaml", "gardol.yaml"):
+    for name in ("fertilizers.yaml", "plagron.yaml", "gardol.yaml", "nutrient_plans_hydro.yaml"):
         for fert in load_yaml(name)["fertilizers"]:
             identities.add((fert["product_name"], fert.get("brand", "")))
     return identities
@@ -126,6 +128,7 @@ def test_outdoor_and_ro_plans_are_seeded_when_their_products_sort_past_the_old_w
     present = _global_plan_names(db)
     assert _yaml_plan_names("nutrient_plans_outdoor.yaml") <= present
     assert _yaml_plan_names("nutrient_plans_ro.yaml") <= present
+    assert _yaml_plan_names("nutrient_plans_hydro.yaml") <= present
 
 
 def test_cross_file_reference_resolves_past_the_old_window(db) -> None:

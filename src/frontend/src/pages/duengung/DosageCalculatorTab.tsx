@@ -34,6 +34,7 @@ import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
 import { useApiError } from '@/hooks/useApiError';
 import * as planApi from '@/api/endpoints/nutrient-plans';
 import * as siteApi from '@/api/endpoints/sites';
+import { formatPlanWeeks } from '@/utils/planTimeBase';
 import type {
   CalculateDosagesResponse,
   EcBudgetSummary,
@@ -540,7 +541,7 @@ export default function DosageCalculatorTab({ plan, entries }: Props) {
                       {t(`enums.phaseName.${entry.phase_name}`)}
                     </Typography>
                     <Typography variant="body2" color="text.secondary">
-                      W{entry.week_start}–{entry.week_end} ({duration} {t('pages.nutrientPlans.weeks')})
+                      {formatPlanWeeks(t, entry)} ({duration} {t('pages.nutrientPlans.weeks')})
                     </Typography>
                     {entry.target_ec_ms != null && (
                       <Chip

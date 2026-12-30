@@ -103,6 +103,7 @@ def _build_jobs() -> list[SeedJob]:
     from app.migrations.seed_harvest_indicators import run_seed_harvest_indicators
     from app.migrations.seed_lifecycles_outdoor import run_seed_lifecycles_outdoor
     from app.migrations.seed_location_types import seed_location_types
+    from app.migrations.seed_nutrient_plans_hydro import run_seed_nutrient_plans_hydro
     from app.migrations.seed_nutrient_plans_outdoor import run_seed_nutrient_plans_outdoor
     from app.migrations.seed_nutrient_plans_ro import run_seed_nutrient_plans_ro
     from app.migrations.seed_overwintering_profiles import run_seed_overwintering_profiles
@@ -143,6 +144,7 @@ def _build_jobs() -> list[SeedJob]:
         SeedJob("gardol", lambda db: run_seed_gardol()),
         SeedJob("nutrient_plans_outdoor", lambda db: run_seed_nutrient_plans_outdoor()),
         SeedJob("nutrient_plans_ro", lambda db: run_seed_nutrient_plans_ro()),
+        SeedJob("nutrient_plans_hydro", lambda db: run_seed_nutrient_plans_hydro()),
         SeedJob("activities", lambda db: run_seed_activities()),
         SeedJob("phase_sequences", lambda db: run_seed_phase_sequences()),
         SeedJob("lifecycles_outdoor", lambda db: run_seed_lifecycles_outdoor()),

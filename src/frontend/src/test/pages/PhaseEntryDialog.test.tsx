@@ -38,6 +38,7 @@ function entry(overrides: Partial<NutrientPlanPhaseEntry> = {}): NutrientPlanPha
     sequence_order: 2,
     week_start: 3,
     week_end: 6,
+    time_base: 'from_planting',
     is_recurring: true,
     npk_ratio: [3, 1, 2],
     calcium_ppm: 40,
@@ -193,5 +194,32 @@ describe('PhaseEntryDialog — site recommendation & errors', () => {
     await user.click(screen.getByTestId('form-submit-button'));
     await waitFor(() => expect(createPhaseEntry).toHaveBeenCalledTimes(1));
     expect(onSaved).not.toHaveBeenCalled();
+  });
+});
+
+describe('PhaseEntryDialog — what the weeks count (#3427)', () => {
+  it('counts a new entry from planting and lets the user choose the calendar year', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<PhaseEntryDialog open onClose={vi.fn()} planKey="plan-1" onSaved={vi.fn()} />);
+
+    const select = within(screen.getByTestId('form-field-time_base')).getByRole('combobox');
+    expect(select).toHaveTextContent('Ab Pflanzung');
+    await user.click(select);
+    await user.click(screen.getByRole('option', { name: 'Kalenderjahr' }));
+    await user.click(screen.getByTestId('form-submit-button'));
+
+    await waitFor(() => expect(createPhaseEntry).toHaveBeenCalledTimes(1));
+    expect(createPhaseEntry.mock.calls[0][1].time_base).toBe('calendar_year');
+  });
+
+  it('keeps the count of an edited entry, and can save a ripening entry', async () => {
+    const user = userEvent.setup();
+    const existing = entry({ phase_name: 'ripening', time_base: 'calendar_year' });
+    renderWithProviders(<PhaseEntryDialog open onClose={vi.fn()} planKey="plan-1" entry={existing} onSaved={vi.fn()} />);
+
+    await user.click(screen.getByTestId('form-submit-button'));
+
+    await waitFor(() => expect(updatePhaseEntry).toHaveBeenCalledTimes(1));
+    expect(updatePhaseEntry.mock.calls[0][2]).toMatchObject({ phase_name: 'ripening', time_base: 'calendar_year' });
   });
 });

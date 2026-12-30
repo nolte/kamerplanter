@@ -21,6 +21,18 @@ export function computeCurrentDay(epoch: string, now: Date = new Date()): number
   return days + 1;
 }
 
+/**
+ * Calendar week (UTC, ISO 8601) on the 52-week year of a `calendar_year` plan entry; week 53 counts as 52,
+ * like the server's `plan_calendar_week`. For a page without a plant: with one, the server's `plan_week`
+ * applies, which also knows the hemisphere.
+ */
+export function planCalendarWeek(now: Date = new Date()): number {
+  const thursday = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  thursday.setUTCDate(thursday.getUTCDate() + 4 - (thursday.getUTCDay() || 7));
+  const yearStart = Date.UTC(thursday.getUTCFullYear(), 0, 1);
+  return Math.min(52, Math.floor((thursday.getTime() - yearStart) / MS_PER_WEEK) + 1);
+}
+
 /** Approximate mapping of ISO calendar weeks to months (sums to 52). */
 export interface MonthWeekSpan {
   /** 0-based month index (0=Jan, 11=Dec) */

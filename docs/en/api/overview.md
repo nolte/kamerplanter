@@ -245,9 +245,12 @@ Without parameters the server derives the plan week from the start of the curren
 
 | Field | Meaning |
 |---|---|
-| `plan_week` | The plan week the answer is for |
+| `time_base` | What the weeks of the entry count: `from_planting` (since planting) or `calendar_year` (calendar weeks) |
+| `plan_week` | The plan week the answer is for; for `calendar_year` the calendar week of the plan |
 | `matched_by` | `phase`: entry of the current phase; `week`: entry of another phase that covers this week |
 | `phase_overrun`, `overrun_weeks` | The phase lasts longer than planned; its last entry stays in effect |
+
+Phase entries of a nutrient plan accept `time_base` on create and update and return it. Without it, `from_planting` applies.
 
 If there is no dosage, `current-dosages` answers `200` with `{"message": "...", "reason": "no_plan"}` or `"no_matching_entry"`. Only this answer contains `message`. `active-channels` then returns an empty list, as it does for an entry without a channel; `current-dosages` still names phase and week in that case.
 

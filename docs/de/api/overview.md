@@ -245,9 +245,12 @@ Ohne Parameter leitet der Server die Planwoche aus dem Beginn der aktuellen Phas
 
 | Feld | Bedeutung |
 |---|---|
-| `plan_week` | Die Planwoche, für die geantwortet wird |
+| `time_base` | Was die Wochen des Eintrags zählen: `from_planting` (seit der Pflanzung) oder `calendar_year` (Kalenderwochen) |
+| `plan_week` | Die Planwoche, für die geantwortet wird; bei `calendar_year` die Kalenderwoche des Plans |
 | `matched_by` | `phase`: Eintrag der aktuellen Phase; `week`: Eintrag einer anderen Phase, der diese Woche abdeckt |
 | `phase_overrun`, `overrun_weeks` | Die Phase dauert länger als geplant; ihr letzter Eintrag gilt weiter |
+
+Phasen-Einträge eines Nährstoffplans nehmen `time_base` beim Anlegen und Ändern an und liefern es zurück. Ohne Angabe gilt `from_planting`.
 
 Gibt es keine Dosierung, antwortet `current-dosages` mit `200` und `{"message": "...", "reason": "no_plan"}` oder `"no_matching_entry"`. Nur diese Antwort enthält `message`. `active-channels` liefert dann eine leere Liste, ebenso für einen Eintrag ohne Kanal; `current-dosages` nennt in diesem Fall trotzdem Phase und Woche.
 

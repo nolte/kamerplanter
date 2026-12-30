@@ -34,6 +34,7 @@ function makeEntry(): NutrientPlanPhaseEntry {
     sequence_order: 1,
     week_start: 1,
     week_end: 4,
+    time_base: 'from_planting',
     is_recurring: false,
     npk_ratio: [3, 1, 2],
     calcium_ppm: null,

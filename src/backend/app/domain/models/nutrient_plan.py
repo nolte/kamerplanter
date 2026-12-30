@@ -3,7 +3,7 @@ from typing import Annotated, Literal, Self
 
 from pydantic import BaseModel, Discriminator, Field, field_validator, model_validator
 
-from app.common.enums import ApplicationMethod, PhaseName, ScheduleMode, SubstrateType
+from app.common.enums import ApplicationMethod, PhaseName, PlanTimeBase, ScheduleMode, SubstrateType
 from app.domain.models.privacy import PERSON_LABEL_MAX_LENGTH
 
 
@@ -96,6 +96,9 @@ class NutrientPlanPhaseEntry(BaseModel):
     sequence_order: int = Field(ge=1)
     week_start: int = Field(ge=1)
     week_end: int = Field(ge=1)
+    #: What ``week_start``/``week_end`` count from (#3427). A stored entry without the field counts from planting,
+    #: as every entry did before; nothing guesses the calendar from a plan's shape.
+    time_base: PlanTimeBase = PlanTimeBase.FROM_PLANTING
     is_recurring: bool = False
     npk_ratio: tuple[float, float, float] = (0.0, 0.0, 0.0)
     calcium_ppm: float | None = Field(default=None, ge=0)

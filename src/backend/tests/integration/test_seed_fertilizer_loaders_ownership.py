@@ -20,6 +20,7 @@ import pytest
 from app.common.dependencies import get_fertilizer_repo
 from app.migrations.seed_fertilizers import _build_fertilizer, run_seed_fertilizers
 from app.migrations.seed_gardol import run_seed_gardol
+from app.migrations.seed_nutrient_plans_hydro import run_seed_nutrient_plans_hydro
 from app.migrations.seed_nutrient_plans_outdoor import run_seed_nutrient_plans_outdoor
 from app.migrations.seed_nutrient_plans_ro import run_seed_nutrient_plans_ro
 from app.migrations.seed_plagron import run_seed_plagron
@@ -40,6 +41,7 @@ _LOADERS = (
     run_seed_gardol,
     run_seed_nutrient_plans_outdoor,
     run_seed_nutrient_plans_ro,
+    run_seed_nutrient_plans_hydro,
 )
 _TENANT = "t-grower"
 #: More than the old fixed window (1000), all sorting before every real product name.
@@ -61,7 +63,7 @@ def _boot() -> None:
 
 def _seed_entries() -> list[dict[str, Any]]:
     entries: list[dict[str, Any]] = []
-    for name in ("fertilizers.yaml", "plagron.yaml", "gardol.yaml"):
+    for name in ("fertilizers.yaml", "plagron.yaml", "gardol.yaml", "nutrient_plans_hydro.yaml"):
         entries.extend(load_yaml(name).get("fertilizers", []))
     return entries
 

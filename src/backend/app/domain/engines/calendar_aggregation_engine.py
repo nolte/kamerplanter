@@ -7,6 +7,7 @@ from app.common.enums import (
     CATEGORY_COLORS,
     CalendarEventCategory,
     CalendarEventSource,
+    PlanTimeBase,
     ReminderType,
 )
 from app.domain.engines.care_reminder_engine import silenced_reminder_types
@@ -47,6 +48,7 @@ class _PlanEntryRow:
     sequence_order: int
     week_start: int
     week_end: int
+    time_base: PlanTimeBase
     row: dict[str, Any]
 
     @classmethod
@@ -56,6 +58,8 @@ class _PlanEntryRow:
             sequence_order=row.get("sequence_order", 0),
             week_start=row.get("week_start", 0),
             week_end=row.get("week_end", 0),
+            # Read raw: an entry stored before the field existed counts from planting (#3427).
+            time_base=row.get("time_base") or PlanTimeBase.FROM_PLANTING,
             row=row,
         )
 
@@ -408,6 +412,7 @@ class CalendarAggregationEngine:
             "phase_name": active_entry.get("phase_name", ""),
             "plan_name": doc.get("plan_name", ""),
             "plan_week": match.plan_week,
+            "time_base": active_entry.get("time_base") or PlanTimeBase.FROM_PLANTING.value,
             "matched_by": match.matched_by,
             "phase_overrun": match.phase_overrun,
             "overrun_weeks": match.overrun_weeks,
@@ -449,6 +454,7 @@ class CalendarAggregationEngine:
             phase_name=(active or {}).get("phase_name") or doc.get("current_phase") or "",
             phase_started_on=started_on,
             growing_since=planted_on,
+            hemisphere=doc.get("hemisphere") or "north",
         )
 
     def _phase_spans(self, doc: dict[str, Any], now: datetime) -> list[_PhaseSpan]:

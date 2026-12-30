@@ -36,9 +36,8 @@ export async function fetchNutrientPlans(
  * Loads the complete nutrient-plan catalogue by paging until a short page is
  * returned. The list view uses this: its search, sort and pagination all run
  * client-side, so a bounded first page makes the search deny plans that exist
- * (#995). 38 plans are seeded today against a single-page default of 50 — plus
- * 12 more that `nutrient_plans_hydro.yaml` declares and no seeder loads, which
- * would put the catalogue exactly at the limit the moment that file is wired up.
+ * (#995). 40 plans are seeded today against a single-page default of 50, so
+ * eleven plans of a tenant's own exceed one page.
  */
 export async function fetchAllNutrientPlans(
   pageSize = CATALOGUE_PAGE_SIZE,

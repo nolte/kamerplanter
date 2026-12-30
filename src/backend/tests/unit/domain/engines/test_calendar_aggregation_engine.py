@@ -354,6 +354,38 @@ class TestTheForecastDosageFollowsThePhase:
     def test_a_plant_without_a_past_planting_date_announces_no_dosage(self, planted_on):
         assert self._meta(planted_on=planted_on, current_phase="vegetative") == {}
 
+    YEAR = [
+        {"phase_name": "germination", "sequence_order": 1, "week_start": 1, "week_end": 4},
+        {
+            "phase_name": "dormancy",
+            "sequence_order": 2,
+            "week_start": 1,
+            "week_end": 8,
+            "time_base": "calendar_year",
+        },
+        {
+            "phase_name": "vegetative",
+            "sequence_order": 3,
+            "week_start": 9,
+            "week_end": 52,
+            "time_base": "calendar_year",
+        },
+    ]
+
+    @pytest.mark.parametrize(
+        ("hemisphere", "expected"),
+        [("north", ("vegetative", 22)), ("south", ("vegetative", 48)), (None, ("vegetative", 22))],
+    )
+    def test_a_calendar_entry_follows_the_date_and_the_site(self, hemisphere, expected):
+        """Planted 8 weeks ago: counted from planting that is the last week of the winter rest (#3427)."""
+        meta = self._meta(plan_entries=self.YEAR, current_phase="winter_rest", hemisphere=hemisphere)
+
+        assert (meta["phase_name"], meta["plan_week"]) == expected
+        assert meta["time_base"] == "calendar_year"
+
+    def test_a_stored_entry_without_the_field_counts_from_planting(self):
+        assert self._meta(current_phase="seedling")["time_base"] == "from_planting"
+
 
 class TestTheServiceLoadsThroughTheRepository:
     def test_a_failing_forecast_read_degrades_to_no_forecast(self):

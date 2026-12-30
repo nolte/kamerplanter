@@ -41,6 +41,7 @@ def _week_fields(match: PlanEntryMatch[NutrientPlanPhaseEntry]) -> dict[str, Any
     """How the entry was found, as both dosage answers report it (#3399)."""
     return {
         "plan_week": match.plan_week,
+        "time_base": match.entry.time_base,
         "matched_by": match.matched_by,
         "phase_overrun": match.phase_overrun,
         "overrun_weeks": match.overrun_weeks,
@@ -249,6 +250,7 @@ class NutrientPlanService:
             "notes",
             "delivery_channels",
             "is_recurring",
+            "time_base",
             "watering_schedule_override",
             "water_mix_ratio_ro_percent",
         }

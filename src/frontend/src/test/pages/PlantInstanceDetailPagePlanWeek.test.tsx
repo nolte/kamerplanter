@@ -141,6 +141,7 @@ function entry(phase: string, sequence: number, start: number, end: number, npk:
   };
 }
 const ENTRIES = [entry('vegetative', 1, 1, 4, [3, 1, 2]), entry('flowering', 2, 5, 9, [1, 3, 4])];
+const YEARLY = { ...entry('dormancy', 3, 1, 52, [0, 0, 0]), time_base: 'calendar_year' };
 
 function dosages(overrides: Partial<CurrentDosages> = {}): CurrentDosages {
   return {
@@ -150,6 +151,7 @@ function dosages(overrides: Partial<CurrentDosages> = {}): CurrentDosages {
     phase_name: 'vegetative',
     week_start: 1,
     week_end: 4,
+    time_base: 'from_planting',
     plan_week: 2,
     matched_by: 'phase',
     phase_overrun: false,
@@ -160,7 +162,7 @@ function dosages(overrides: Partial<CurrentDosages> = {}): CurrentDosages {
 }
 
 /** Serves the page; returns the query strings `/current-dosages` was asked with. */
-function seed(answer: CurrentDosages | NoCurrentDosages | null, options: { assigned: boolean } = { assigned: true }) {
+function seed(answer: CurrentDosages | NoCurrentDosages | null, options: { assigned: boolean; entries?: unknown[] } = { assigned: true }) {
   const asked: string[] = [];
   server.use(
     http.get('*/plant-instances/:key', () => HttpResponse.json(makePlant())),
@@ -181,7 +183,7 @@ function seed(answer: CurrentDosages | NoCurrentDosages | null, options: { assig
       return answer ? HttpResponse.json(answer) : HttpResponse.json(ERROR_BODY, { status: 500 });
     }),
     http.get('*/nutrient-plans/np-default', () => HttpResponse.json({ ...PLAN, key: 'np-default' })),
-    http.get('*/nutrient-plans/:key/entries', () => HttpResponse.json(ENTRIES)),
+    http.get('*/nutrient-plans/:key/entries', () => HttpResponse.json(options.entries ?? ENTRIES)),
     http.get('*/fertilizers', () => HttpResponse.json([])),
   );
   return asked;
@@ -240,6 +242,22 @@ describe('PlantInstanceDetailPage — the plan week comes from the server', () =
 
     const notice = await screen.findByTestId('plan-week-other-phase', {}, { timeout: WAIT_BUDGET });
     expect(notice).toHaveTextContent('Planwoche 5 (Phase „Blüte“)');
+  });
+
+  it('marks the calendar chart only and says that the date decides (#3427)', async () => {
+    const answer = dosages({
+      entry_key: 'e-dormancy', phase_name: 'dormancy', week_start: 1, week_end: 52,
+      time_base: 'calendar_year', plan_week: 22, matched_by: 'week',
+    });
+    seed(answer, { assigned: true, entries: [...ENTRIES, YEARLY] });
+    renderPage();
+    const notice = await screen.findByTestId('plan-week-other-phase', {}, { timeout: WAIT_BUDGET });
+    expect(notice).toHaveTextContent('Kalenderwoche 22 im Plan (Phase „Ruhephase“)');
+
+    await userEvent.setup().click(screen.getByRole('tab', { name: i18n.t('entities.nutrientPlan') }));
+
+    await screen.findByTestId('calendar-year-gantt', {}, { timeout: WAIT_BUDGET });
+    expect(new Set(ganttWeeks)).toEqual(new Set([undefined, 22]));
   });
 
   it("names the species' default plan when the plant follows none", async () => {
