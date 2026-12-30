@@ -7,8 +7,15 @@ Kategorie: Stammdaten
 Fokus: Backend
 Technologie: Python, Celery, ArangoDB, REST-APIs
 Status: Entwurf
-Version: 1.1 (Rechte-Tabelle auf REQ-049 §3.3/§3.4 umgestellt)
+Version: 1.2 (Abgleich nur für mitgelieferte Arten, Schalter für den automatischen Abgleich, #3472)
 ```
+
+### Changelog
+
+| Version | Datum | Änderungen |
+|---------|-------|-----------|
+| 1.2 | 2026-12-30 | **#3472 (Betreiberentscheidung 2026-12-30):** Neuer §1.3: Der Abgleich sendet nur Namen mitgelieferter Arten, nie Namen, die Nutzer eingegeben haben. Der Betreiber kann den automatischen Abgleich mit `ENRICHMENT_SCHEDULED_SYNC_ENABLED` abschalten. §2 (Sync-Kandidaten), §3.6 und §6 angepasst. |
+| 1.1 | (vorher) | Rechte-Tabelle auf REQ-049 §3.3/§3.4 umgestellt. |
 
 ## 1. Business Case
 
@@ -63,6 +70,25 @@ Die externen Quellen reichern die bestehenden Stammdaten-Entitäten aus REQ-001 
 | Cannabis-Genetik | `Cultivar` | `genetic_lineage` | Otreeba | — |
 | Cannabis-Blütezeit | `Cultivar` | `flowering_time_days` | Otreeba | — |
 | Cannabis-Typ | `Cultivar` | `strain_type` | Otreeba | — |
+
+### 1.3 Was das System sendet, und wann (#3472)
+
+**Umfang.** Jeder Abgleich — täglich, wöchentlich und vom Plattform-Admin gestartet — umfasst nur **mitgelieferte Arten**: `tenant_key` ist leer oder fehlt, **und** `origin` ist weder `tenant` noch `import`. Die zweite Bedingung ist nötig, weil v0036 von Nutzern angelegte Arten ohne bekannten Eigentümer im gemeinsamen Katalog belassen hat. Der wissenschaftliche Name ist ein Freitextfeld; er kann alles enthalten, was jemand eingegeben hat.
+
+- Die Regel liegt im `EnrichmentEngine` (Vollabgleich) und in `find_unmapped_species` (inkrementell), nicht am Beat-Eintrag, und gilt für alle Quellen.
+- Vorhandene Anreicherungsdaten von Nutzer-Arten bleiben unverändert. Eine solche Art gilt nicht als Fehler eines Laufs, und die Oberfläche warnt nicht.
+- **Grenze:** Arten, die vor #1110 per CSV-Import in den gemeinsamen Katalog gelangt sind, tragen `origin = system` und sind von mitgelieferten nicht zu unterscheiden.
+
+**Schalter.** `ENRICHMENT_SCHEDULED_SYNC_ENABLED` (Standard `true`). Bei `false` entfallen beide Beat-Einträge, und bereits eingereihte Läufe enden ohne Anfrage. Kein geplanter Lauf erreicht dann eine Anreicherungsquelle. Der vom Plattform-Admin gestartete Abgleich bleibt möglich.
+
+| Auslöser | Was gesendet wird | Empfänger |
+|----------|-------------------|-----------|
+| Täglicher und wöchentlicher Abgleich | wissenschaftlicher Name mitgelieferter Arten | GBIF; Perenual nur mit API-Key |
+| Abgleich durch den Plattform-Admin | wie oben | die gewählte Quelle |
+| Externe Suche durch den Plattform-Admin | der eingegebene Suchbegriff | die gewählte Quelle |
+| Zustandsprüfung der Quellen | kein Name aus der Installation | GBIF, Perenual |
+
+Eine Route, mit der ein Nutzer eine einzelne Art anreichern lässt, gibt es nicht. Referenzbilder (REQ-029-A) sind kein Teil des Abgleichs; ihre Beschaffung startet nur ein Plattform-Admin.
 
 ## 2. Datenmodell-Erweiterung (ArangoDB)
 
@@ -161,6 +187,7 @@ FOR s IN species
 **Nicht-angereicherte Spezies ermitteln (Sync-Kandidaten):**
 ```aql
 FOR s IN species
+  FILTER (s.tenant_key == "" OR s.tenant_key == null) AND s.origin NOT IN ["tenant", "import"]
   LET mapping_count = LENGTH(
     FOR em IN external_mappings
       FILTER em.internal_collection == "species"
@@ -726,6 +753,8 @@ def sync_all_sources_task(full_sync: bool = False) -> dict:
 
 ### 3.6 Celery-Beat Schedule
 
+Beide Einträge werden nur registriert, wenn `ENRICHMENT_SCHEDULED_SYNC_ENABLED` gesetzt ist (Standard, §1.3).
+
 ```python
 # In app/celery_config.py
 
@@ -897,6 +926,8 @@ adressierten Mandanten, sofern nicht anders angegeben.
 - [ ] **Lokale Hoheit:** Manuell gepflegte Felder werden nicht automatisch überschrieben
 - [ ] **Accept/Reject:** Vorgeschlagene Werte können per API akzeptiert oder abgelehnt werden
 - [ ] **Celery-Schedule:** Täglicher inkrementeller + wöchentlicher Full-Sync konfiguriert
+- [x] **Umfang:** Kein Abgleich sendet den Namen einer Art, die ein Nutzer angelegt hat (§1.3)
+- [x] **Schalter:** Bei `ENRICHMENT_SCHEDULED_SYNC_ENABLED=false` erreicht kein geplanter Lauf eine Quelle (§1.3)
 - [ ] **Rate-Limiting:** API-Limits aller Quellen werden eingehalten
 - [ ] **Fehlertoleranz:** Ausfall einer Quelle bricht nicht den gesamten Sync ab
 - [ ] **Sync-Historie:** Alle Sync-Läufe mit Statistiken protokolliert

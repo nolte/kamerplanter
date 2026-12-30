@@ -17,6 +17,7 @@ Nachtrag #3229 (2026-12-09): `tenant_import_requests.member_grants[]` (Zuordnung
 Nachtrag #3426 (2026-12-30): `notifications` — Frist R-48 umgesetzt (Betreiberentscheidung 2026-12-30; Prüfung DSB offen);
 Auskunft zusätzlich `acted_at`, `acted_action_id`, `data` reduziert auf `task_key`/`plant_key` (REQ-025 v1.45)
 Nachtrag #3420 (2026-12-29): `phase_histories.undone_by_user_key` (Marker-Regel, Art.-15-Quelle)
+Nachtrag #3472 (2026-12-30): Der Artdaten-Abgleich sendet nur Namen mitgelieferter Arten (06 §2.3, REQ-011 v1.2)
 Nachtrag #2502 (2026-12-30, F-22): `dashboards` (eigene Dashboards je Mandant, REQ-045 v2.0)
 Anforderungs-IDs: PRIV-030 … PRIV-049 (Inventarregeln)
 Änderung v1.1: `erasure_mirror` statt Raw-Key-Ledger, `migration_reports`, Ableitungswege jenseits der statischen
@@ -314,7 +315,7 @@ Telemetrie trägt keine Klarnamen, aber stabile Pseudonyme; sie ist damit eine p
 | Prometheus-Metriken | keine Personenlabels | `observability/*.py` | Betreiber | Betrieb | — |
 | Rate-Limit-Schlüssel je Konto | Kontoschlüssel im Valkey-Schlüssel (`user_rate_limit_key`) | `api/v1/care_events/tenant_router.py:55` | — (Valkey intern, ohne Authentifizierung, LEG-59 → `01`) | Fenster des Limiters | Ablauf |
 | Celery-Nachrichten | Konto-/Mandantenschlüssel als Task-Argumente [INFERRED, Strang E] | Celery-Broker Valkey | — (intern) | bis Abarbeitung | — |
-| Externe Empfänger | E-Mail (SMTP/Resend), Web-Push-Dienste, Apprise-Ziele, Wetter-APIs (**ungerundete** Koordinaten, LEG-49), OIDC-Provider, Home Assistant/MCP-Clients (Service-Accounts, Ü8), KI/LLM (Knowledge-Service, LEG-31), Pl@ntNet/Kindwise (§3.10), Medien-/Katalogdienste ohne Personenbezug (GBIF, Perenual, iNaturalist, iDigBio, Wikimedia), Backup-S3 | `data_access/external/*`, `src/knowledge-service/app/llm/*`, `helm/kamerplanter/values.yaml:593` (vollständige Liste in LEG-33) | wie genannt | je Dienst | **Register mit Rolle, Sitz, Drittlandgrundlage fehlt** → `06` (LEG-33, PRA-1.03) |
+| Externe Empfänger | E-Mail (SMTP/Resend), Web-Push-Dienste, Apprise-Ziele, Wetter-APIs (**ungerundete** Koordinaten, LEG-49), OIDC-Provider, Home Assistant/MCP-Clients (Service-Accounts, Ü8), KI/LLM (Knowledge-Service, LEG-31), Pl@ntNet/Kindwise (§3.10), Medien-/Katalogdienste (GBIF, Perenual, iNaturalist, iDigBio, Wikimedia; erhalten Artnamen, Umfang in 06 §2.3), Backup-S3 | `data_access/external/*`, `src/knowledge-service/app/llm/*`, `helm/kamerplanter/values.yaml:593` (vollständige Liste in LEG-33) | wie genannt | je Dienst | **Register mit Rolle, Sitz, Drittlandgrundlage fehlt** → `06` (LEG-33, PRA-1.03) |
 
 ---
 

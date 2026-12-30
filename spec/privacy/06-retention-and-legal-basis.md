@@ -3,6 +3,7 @@
 ```
 Paket: spec/privacy · Version 1.2 · 2026-11-22 · Gemessen gegen: develop 007a4ea90 (Audit 2026-11-22)
 Nachtrag #3025 (2026-11-28): Zweck `browser_error_reports` für Browser-Fehlerberichte (UI-NFR-013 v1.3, REQ-025 v1.41)
+Nachtrag #3472 (2026-12-30): Empfängerzeile GBIF/Perenual/Medienquellen — Auslöser und Umfang berichtigt (§2.3, REQ-011 v1.2)
 (v1.1: develop 24d1c2988; Nachtrag #2839 develop 343afbb97)
 Anforderungs-IDs: PRIV-400 … PRIV-449
 Hängt ab von: NFR-011 (Aufbewahrungsregeln R-nn), REQ-025 §3, 02 (Inventar), 03/04 (Verhalten),
@@ -210,7 +211,8 @@ eine Drittlandprüfung (Art. 44 ff.) gibt es für keinen Dienst. Das maschinenle
 | S3-Backup | `helm/kamerplanter/values.yaml:593` | `backup.enabled` | Vollkopie | Betreiber | Unter-AV | je Anbieter | — |
 | OAuth-Provider (Google, GitHub, Apple, OIDC) | Authlib | Konfiguration | Identität beim Login | Betreiber | eigener Verantwortlicher | USA (Google, GitHub, Apple) | nein (funktional) |
 | Home Assistant | REQ-005/REQ-018 | Betreiber-Token | Sensorwerte | Betreiber | Teil der eigenen Infrastruktur | — | — |
-| GBIF, Perenual, iNaturalist, iDigBio, Wikimedia | `gbif_adapter.py`, `perenual_adapter.py`, `*_media_client.py` | Admin-Jobs | keine (Artnamen, Katalogbilder) | Betreiber | nicht einschlägig | — | — |
+| GBIF, Perenual (Artdaten-Abgleich) | `gbif_adapter.py`, `perenual_adapter.py` | täglich und wöchentlich, abschaltbar mit `ENRICHMENT_SCHEDULED_SYNC_ENABLED`; Admin-Job; Perenual nur mit API-Key | Namen mitgelieferter Arten; keine von Nutzern eingegebenen Namen (seit #3472, vorher auch diese); Suchbegriff des Plattform-Admins | Betreiber | nicht einschlägig | — | — |
+| GBIF, iNaturalist, iDigBio, Wikimedia (Bildbeschaffung) | `*_media_client.py`, `gbif_adapter.py` | nur Admin-Jobs | Namen von Arten des gemeinsamen Katalogs ohne Arten eines Mandanten (enthält Alt-Arten von Nutzern ohne erfassten Eigentümer, v0036), feste Schädlings-Taxa | Betreiber | nicht einschlägig | — | — |
 | GHCR, Renovate, Cloudflare | CI und Bild-Pipeline | — | keine Endnutzerdaten zur Laufzeit | — | nicht einschlägig | — | — |
 | Kamerplanter-Projekt (Hersteller) | — | — | **keine** (keine Telemetrie, kein Update-Check) | — | keine Verarbeitungsrolle | — | — |
 
