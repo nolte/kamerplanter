@@ -9059,7 +9059,9 @@
       "title": "Dein Dashboard ist leer",
       "hint": "Füge Widgets aus dem Katalog hinzu, um deine Startseite zu gestalten.",
       "chooseWidgets": "Widgets auswählen",
-      "restoreDefault": "Standard wiederherstellen"
+      "restoreDefault": "Standard wiederherstellen",
+      "unavailableTitle": "Gerade ist kein Widget verfügbar",
+      "unavailableHint": "Die Widgets dieser Ansicht sind noch gespeichert, aber gerade nicht nutzbar, zum Beispiel weil ihr Modul ausgeblendet ist. Sobald sie wieder verfügbar sind, siehst du sie hier."
     },
     "widgetError": {
       "title": "Widget konnte nicht geladen werden",
@@ -9300,8 +9302,6 @@
       "duplicate": "Duplizieren",
       "copyOf": "{{name}} (Kopie)",
       "setDefault": "Als Standard festlegen",
-      "forward": "Nach vorn",
-      "back": "Nach hinten",
       "reset": "Zurücksetzen",
       "resetTitle": {
         "dashboard": "Dashboard zurücksetzen?",
@@ -9330,7 +9330,7 @@
         "deleteDashboard_one": "„{{name}}“ wird mit seiner Ansicht gelöscht. Das lässt sich nicht rückgängig machen.",
         "deleteDashboard_other": "„{{name}}“ wird mit seinen {{count}} Ansichten gelöscht. Das lässt sich nicht rückgängig machen.",
         "deleteView": "„{{name}}“ wird gelöscht. Das lässt sich nicht rückgängig machen.",
-        "reset": "„{{name}}“ zeigt danach wieder den Standard deiner Erfahrungsstufe. Deine Widgets und ihre Anordnung gehen dabei verloren.",
+        "reset": "„{{name}}“ zeigt danach wieder den Standard deiner Erfahrungsstufe. Deine Widgets und ihre Anordnung gehen dabei verloren. Das lässt sich nicht rückgängig machen.",
         "resetDashboard_one": "„{{name}}“ zeigt danach wieder den Standard deiner Erfahrungsstufe. Deine Widgets und ihre Anordnung gehen dabei verloren, und eine weitere Ansicht wird gelöscht. Das lässt sich nicht rückgängig machen.",
         "resetDashboard_other": "„{{name}}“ zeigt danach wieder den Standard deiner Erfahrungsstufe. Deine Widgets und ihre Anordnung gehen dabei verloren, und {{count}} weitere Ansichten werden gelöscht. Das lässt sich nicht rückgängig machen."
       },
@@ -9341,7 +9341,17 @@
         "moved": "„{{name}}“ steht jetzt an Position {{position}} von {{total}}",
         "reset": "„{{name}}“ zurückgesetzt",
         "deleted": "„{{name}}“ gelöscht"
-      }
+      },
+      "forward": {
+        "view": "Nach links",
+        "dashboard": "Nach oben"
+      },
+      "back": {
+        "view": "Nach rechts",
+        "dashboard": "Nach unten"
+      },
+      "locked": "Während du Widgets bearbeitest, lassen sich Dashboards und Ansichten nicht verwalten.",
+      "dialogClosed": "„{{name}}“ ist hier nicht mehr zu sehen, weil deine Dashboards anderswo geändert wurden. Der Dialog wurde geschlossen und nichts übernommen."
     },
     "numberedWidget": "{{widget}} ({{number}})",
     "catalog": {

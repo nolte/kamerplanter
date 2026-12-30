@@ -3,12 +3,15 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import AddIcon from '@mui/icons-material/Add';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
+import ArrowDownwardIcon from '@mui/icons-material/ArrowDownward';
 import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
+import ArrowUpwardIcon from '@mui/icons-material/ArrowUpward';
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import DeleteIcon from '@mui/icons-material/Delete';
 import DriveFileRenameOutlineIcon from '@mui/icons-material/DriveFileRenameOutline';
 import RestartAltIcon from '@mui/icons-material/RestartAlt';
 import StarBorderIcon from '@mui/icons-material/StarBorder';
+import Typography from '@mui/material/Typography';
 import type { DashboardLayout, UserDashboard } from '@/api/types';
 import type { DashboardChange, DashboardChangeResult } from '@/api/endpoints/dashboards';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
@@ -38,6 +41,14 @@ function moved<Item>(list: Item[], index: number, by: -1 | 1): Item[] {
 }
 
 type Scope = 'dashboard' | 'view';
+
+interface OpenDialog {
+  scope: Scope;
+  step: 'create' | 'rename' | 'reset' | 'delete';
+  /** What it was opened for (`targetOf`), and what that was called. */
+  target: string | null;
+  name: string;
+}
 
 interface ChangeOutcome {
   message: string;
@@ -72,7 +83,7 @@ export default function DashboardManagement({
   const navigate = useNavigate();
   const dispatch = useAppDispatch();
   const notification = useNotification();
-  const [dialog, setDialog] = useState<{ scope: Scope; step: 'create' | 'rename' | 'reset' | 'delete' } | null>(null);
+  const [dialog, setDialog] = useState<OpenDialog | null>(null);
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
 
@@ -80,6 +91,30 @@ export default function DashboardManagement({
   const { views } = dashboard;
   const viewKey = `${dashboard.key}/${view.view_id}`;
   const names = { dashboard: dashboardName(t, dashboard), view: viewName(t, dashboard, view) };
+
+  /** What a dialog acts on. A new dashboard belongs to nothing that is there. */
+  const targetOf = (scope: Scope, step: OpenDialog['step']) => {
+    if (step === 'create') return scope === 'dashboard' ? null : dashboard.key;
+    return scope === 'dashboard' ? dashboard.key : viewKey;
+  };
+  // Something else is shown than what the dialog was opened for: the dashboards were changed elsewhere. Its next
+  // "Save" would be a change to this one. While its own change is on the way, that change may be the reason.
+  const orphaned = dialog !== null && !busy && targetOf(dialog.scope, dialog.step) !== dialog.target;
+  useEffect(() => {
+    if (!orphaned || dialog === null) return;
+    notification.warning(t('dashboard.views.dialogClosed', { name: dialog.name }));
+    setDialog(null);
+  }, [orphaned, dialog, notification, t]);
+  const openDialog = orphaned ? null : dialog;
+
+  /** The end of a change made from a dialog, which stays open only to try the same name again. */
+  const finish = (succeeded: boolean) => {
+    busyRef.current = false;
+    setBusy(false);
+    const canRetry = dialog?.step === 'create' || dialog?.step === 'rename';
+    // Not one opened meanwhile, over a change from the menu.
+    if (succeeded || !canRetry) setDialog((current) => (current === dialog ? null : current));
+  };
 
   // UI-NFR-002 — after another view took the place of the shown one, the focus goes to it. Otherwise it returns to the
   // menu button by itself.
@@ -90,12 +125,13 @@ export default function DashboardManagement({
     focusShown();
   }, [dialog, viewKey, focusShown]);
 
-  /** Resolves to whether it was done. A failure is told, and what is stored is shown (`changeDashboards`). */
-  const apply = async (change: DashboardChange, { message, goTo }: ChangeOutcome): Promise<boolean> => {
-    if (busyRef.current) return false;
+  /** A failure is told, and what is stored is shown (`changeDashboards`). */
+  const apply = async (change: DashboardChange, { message, goTo }: ChangeOutcome): Promise<void> => {
+    if (busyRef.current) return;
     busyRef.current = true;
     setBusy(true);
     if (goTo) onLeaving(true);
+    let succeeded = false;
     try {
       const result = await dispatch(changeDashboards(change)).unwrap();
       if (goTo) {
@@ -105,14 +141,12 @@ export default function DashboardManagement({
         navigate(goTo(result), { replace: change.type.startsWith('delete') || change.type === 'reset' });
       }
       notification.success(message);
-      return true;
+      succeeded = true;
     } catch (error) {
       if (goTo) onLeaving(false);
       notification.error(t(dashboardChangeErrorKey(error)));
-      return false;
     } finally {
-      busyRef.current = false;
-      setBusy(false);
+      finish(succeeded);
     }
   };
 
@@ -190,8 +224,7 @@ export default function DashboardManagement({
     } catch (error) {
       notification.error(t(dashboardSaveErrorKey(error)));
     } finally {
-      busyRef.current = false;
-      setBusy(false);
+      finish(true);
     }
   };
 
@@ -212,7 +245,8 @@ export default function DashboardManagement({
     const count = isDashboard ? dashboards.length : views.length;
     const max = isDashboard ? MAX_DASHBOARDS : MAX_VIEWS;
     const full = count >= max ? t(`dashboard.views.limit.${scope}`, { max }) : undefined;
-    const open = (step: 'create' | 'rename' | 'reset' | 'delete') => () => setDialog({ scope, step });
+    const open = (step: OpenDialog['step']) => () =>
+      setDialog({ scope, step, target: targetOf(scope, step), name: names[scope] });
     return [
       {
         key: 'create',
@@ -250,15 +284,15 @@ export default function DashboardManagement({
         : []),
       {
         key: 'forward',
-        label: t('dashboard.views.forward'),
-        icon: <ArrowBackIcon fontSize="small" />,
+        label: t(`dashboard.views.forward.${scope}`),
+        icon: isDashboard ? <ArrowUpwardIcon fontSize="small" /> : <ArrowBackIcon fontSize="small" />,
         disabled: index === 0,
         run: () => void move(scope, index, -1),
       },
       {
         key: 'back',
-        label: t('dashboard.views.back'),
-        icon: <ArrowForwardIcon fontSize="small" />,
+        label: t(`dashboard.views.back.${scope}`),
+        icon: isDashboard ? <ArrowDownwardIcon fontSize="small" /> : <ArrowForwardIcon fontSize="small" />,
         disabled: index === count - 1,
         run: () => void move(scope, index, 1),
       },
@@ -283,11 +317,8 @@ export default function DashboardManagement({
   };
 
   const close = () => setDialog(null);
-  const closeWhen = async (outcome: Promise<boolean>) => {
-    if (await outcome) close();
-  };
   const otherViews = views.length - 1;
-  const confirmMessage = ({ scope, step }: NonNullable<typeof dialog>) => {
+  const confirmMessage = ({ scope, step }: OpenDialog) => {
     const name = names[scope];
     if (step === 'delete') {
       return scope === 'dashboard'
@@ -311,35 +342,40 @@ export default function DashboardManagement({
           disabled={locked}
         />
       ))}
-      {dialog && (dialog.step === 'create' || dialog.step === 'rename') && (
+      {locked && (
+        <Typography variant="body2" color="text.secondary">
+          {t('dashboard.views.locked')}
+        </Typography>
+      )}
+      {openDialog && (openDialog.step === 'create' || openDialog.step === 'rename') && (
         <Suspense fallback={null}>
           <DashboardNameDialog
-            title={t(`dashboard.views.${dialog.step === 'create' ? 'create' : 'renameTitle'}.${dialog.scope}`)}
+            title={t(`dashboard.views.${openDialog.step === 'create' ? 'create' : 'renameTitle'}.${openDialog.scope}`)}
             name={
-              dialog.step === 'rename'
-                ? names[dialog.scope]
-                : dialog.scope === 'dashboard'
+              openDialog.step === 'rename'
+                ? names[openDialog.scope]
+                : openDialog.scope === 'dashboard'
                   ? t('dashboard.views.newDashboard', { number: dashboards.length + 1 })
                   : t('dashboard.views.unnamedView', { number: views.length + 1 })
             }
-            withStart={dialog.step === 'create'}
+            withStart={openDialog.step === 'create'}
             saving={busy}
             onClose={close}
             onSubmit={(name, start) =>
-              void closeWhen(dialog.step === 'create' ? create(dialog.scope, name, start) : rename(dialog.scope, name))
+              void (openDialog.step === 'create' ? create(openDialog.scope, name, start) : rename(openDialog.scope, name))
             }
           />
         </Suspense>
       )}
-      {dialog && (dialog.step === 'reset' || dialog.step === 'delete') && (
+      {openDialog && (openDialog.step === 'reset' || openDialog.step === 'delete') && (
         <ConfirmDialog
           open
           destructive
-          title={t(`dashboard.views.${dialog.step}Title.${dialog.scope}`)}
-          message={confirmMessage(dialog)}
-          confirmLabel={dialog.step === 'delete' ? t('common.delete') : t('dashboard.views.reset')}
+          title={t(`dashboard.views.${openDialog.step}Title.${openDialog.scope}`)}
+          message={confirmMessage(openDialog)}
+          confirmLabel={openDialog.step === 'delete' ? t('common.delete') : t('dashboard.views.reset')}
           loading={busy}
-          onConfirm={() => void (dialog.step === 'delete' ? remove(dialog.scope) : reset(dialog.scope)).then(close)}
+          onConfirm={() => void (openDialog.step === 'delete' ? remove(openDialog.scope) : reset(openDialog.scope))}
           onCancel={close}
         />
       )}

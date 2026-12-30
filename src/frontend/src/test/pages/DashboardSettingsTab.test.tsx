@@ -108,6 +108,30 @@ describe('DashboardSettingsTab', () => {
       i18n.t('dashboard.settings.isOnDashboard'),
     );
     expect(status).toHaveFocus();
+    // Read out on its own, it has to say what is on the dashboard.
+    expect(status).toHaveTextContent(i18n.t('dashboard.widgets.quick_actions.label'));
+  });
+
+  it('gives the focus back to "Add" when that was not saved', async () => {
+    server.use(
+      http.patch('/api/v1/t/:tenant/dashboards/:key/views/:view', () => HttpResponse.json({}, { status: 500 })),
+    );
+    const user = userEvent.setup();
+    renderWithProviders(<DashboardSettingsTab />, { store: storeShowing(['tasks_today']) });
+
+    await user.click(screen.getByTestId('dashboard-add-quick_actions'));
+
+    expect(await screen.findByText(i18n.t('dashboard.settings.saveFailed'))).toBeInTheDocument();
+    expect(screen.getByTestId('dashboard-add-quick_actions')).toHaveFocus();
+  });
+
+  it('fits a width of 360px: the reason stands below the name, the breakpoint buttons wrap', () => {
+    renderWithProviders(<DashboardSettingsTab />, { store: createStoreWithExpertise('beginner') });
+
+    const reason = screen.getAllByTestId('dashboard-widget-reason')[0];
+    expect(reason.parentElement).toHaveStyle({ flexDirection: 'column' });
+    const apply = screen.getByRole('button', { name: i18n.t('dashboard.edit.applyToAllShort') });
+    expect(apply.parentElement).toHaveStyle({ flexWrap: 'wrap' });
   });
 
   it('should show widget descriptions and lock icons for gated widgets', () => {

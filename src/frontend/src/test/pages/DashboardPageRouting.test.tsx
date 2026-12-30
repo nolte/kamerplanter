@@ -215,6 +215,8 @@ describe('an address that leads nowhere', () => {
     expect(screen.getByTestId('dashboard-edit-save')).toBeDisabled();
     await user.click(screen.getByTestId('dashboard-edit-cancel'));
     expect(await screen.findByTestId('not-found-page')).toBeInTheDocument();
+    // What the user pressed is gone with the page it was on (UI-NFR-002).
+    await waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toHaveFocus());
   });
 });
 

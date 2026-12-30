@@ -82,7 +82,7 @@ export default function DashboardViewNav({
           variant="scrollable"
           allowScrollButtonsMobile
           aria-label={t('dashboard.views.tabs')}
-          sx={{ mt: 1, borderBottom: 1, borderColor: 'divider' }}
+          sx={{ mt: 1, borderBottom: 1, borderColor: 'divider', '& .MuiTabs-scrollButtons': { width: 48 } }}
           data-testid="dashboard-tabs"
         >
           {views.map((v) => (

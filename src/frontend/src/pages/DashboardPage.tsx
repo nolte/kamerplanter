@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, lazy, Suspense } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate, useParams, type Location } from 'react-router-dom';
+import { useLocation, useNavigate, useParams, type Location } from 'react-router-dom';
 import Box from '@mui/material/Box';
 import Stack from '@mui/material/Stack';
 import Button from '@mui/material/Button';
@@ -22,6 +22,7 @@ import DesktopWindowsIcon from '@mui/icons-material/DesktopWindows';
 import TabletIcon from '@mui/icons-material/Tablet';
 import SmartphoneIcon from '@mui/icons-material/Smartphone';
 import DashboardCustomizeIcon from '@mui/icons-material/DashboardCustomize';
+import ConfirmDialog from '@/components/common/ConfirmDialog';
 import ErrorDisplay from '@/components/common/ErrorDisplay';
 import LoadingSkeleton from '@/components/common/LoadingSkeleton';
 import LoadingStatus from '@/components/common/LoadingStatus';
@@ -36,6 +37,7 @@ import { fetchWidgetCatalog, fetchAggregated } from '@/store/slices/dashboardSli
 import { setBreadcrumbs } from '@/store/slices/uiSlice';
 import { useDashboardEditSession } from '@/hooks/useDashboardEditSession';
 import { useDashboardLayout } from '@/hooks/useDashboardLayout';
+import { useNotification } from '@/hooks/useNotification';
 import { useWidgetLabel } from '@/hooks/useWidgetLabel';
 import { useRequestLanguage } from '@/hooks/useRequestLanguage';
 import {
@@ -59,7 +61,8 @@ import {
   isPersonalizationHintDismissed,
   dismissPersonalizationHint,
 } from '@/lib/dashboardLayoutStorage';
-import { DEFAULT_DASHBOARD_PATH, dashboardTitle } from '@/lib/dashboardAddress';
+import { DEFAULT_DASHBOARD_PATH, dashboardTitle, viewName } from '@/lib/dashboardAddress';
+import { dashboardSaveErrorKey } from '@/lib/dashboardErrors';
 import { rememberDashboardView } from '@/lib/lastDashboardView';
 import type { DashboardLayout, DashboardWidgetInstance, WidgetPlacement } from '@/api/types';
 import { settingsSectionPath } from '@/config/settingsGroups';
@@ -107,10 +110,12 @@ export default function DashboardPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const dispatch = useAppDispatch();
+  const notification = useNotification();
   // The plant grid's species names are worded by the server in the UI language: reload on a switch (#2902).
   const requestLanguage = useRequestLanguage();
   // REQ-045 §3.10 — `/dashboard/<dashboard>/<view>`; without them the first view of the default dashboard.
   const { dashboardKey, viewId } = useParams();
+  const { key: visit } = useLocation();
   const place = `${dashboardKey ?? ''}/${viewId ?? ''}`;
   const {
     viewKey,
@@ -125,7 +130,6 @@ export default function DashboardPage() {
     catalogLoaded,
     persist,
     save,
-    reset,
   } = useDashboardLayout({ dashboardKey, viewId });
   const loaded = status === 'ready';
   const aggregated = useAppSelector((s) => s.dashboard.aggregated);
@@ -143,6 +147,7 @@ export default function DashboardPage() {
   const [hintDismissed, setHintDismissed] = useState(isPersonalizationHintDismissed());
   const [configTarget, setConfigTarget] = useState<DashboardWidgetInstance | null>(null);
   const [catalogOpen, setCatalogOpen] = useState(false);
+  const [confirmReset, setConfirmReset] = useState(false);
   const session = useDashboardEditSession({
     layout,
     viewKey,
@@ -154,6 +159,7 @@ export default function DashboardPage() {
   const { editing: editMode, working, dirty, saving, saveFailed, garden } = session;
   const pageRef = useRef<HTMLDivElement>(null);
   const saveButtonRef = useRef<HTMLButtonElement>(null);
+  const editButtonRef = useRef<HTMLButtonElement>(null);
   const addButtonRef = useRef<HTMLButtonElement>(null);
   const editSurfaceRef = useRef<HTMLDivElement>(null);
   const tileRemovedRef = useRef(false);
@@ -163,6 +169,7 @@ export default function DashboardPage() {
   if (viewKey !== null && viewKey !== shownViewKey) {
     setShownViewKey(viewKey);
     setConfigTarget(null);
+    setConfirmReset(false);
   }
   // REQ-045 §3.8 — nothing is added on the dashboard below 600px, and nothing outside an edit session.
   if (catalogOpen && (isPhone || !editMode)) setCatalogOpen(false);
@@ -177,12 +184,12 @@ export default function DashboardPage() {
   }, [garden, dashboardKey, navigate]);
 
   // The view the user is just deleting at its own address: it is gone a moment before the page is somewhere else. Until
-  // then the navigation stays, which knows where to go and where to put the focus.
+  // then the navigation stays, which knows where to go and where to put the focus. It counts for this visit only, and
+  // every navigation begins another one, also to the same address.
   const [leaving, setLeaving] = useState<string | null>(null);
-  if (leaving !== null && leaving !== place) setLeaving(null);
   const [lastShown, setLastShown] = useState(shown);
   if (shown !== null && shown !== lastShown) setLastShown(shown);
-  const navigated = shown ?? (leaving === place ? lastShown : null);
+  const navigated = shown ?? (leaving === visit ? lastShown : null);
 
   // REQ-045 §3.8 — what the settings section edits on a phone when it is opened directly.
   const shownDashboard = shown?.dashboard.key;
@@ -237,6 +244,16 @@ export default function DashboardPage() {
       saveButtonRef.current?.focus();
     }
   }, [saveFailed, saving]);
+
+  // UI-NFR-002 — "Save" and "Cancel" leave with the session.
+  const wasEditing = useRef(false);
+  useEffect(() => {
+    if (wasEditing.current && !editMode && document.activeElement === document.body) {
+      if (editButtonRef.current) editButtonRef.current.focus();
+      else focusTitle();
+    }
+    wasEditing.current = editMode;
+  }, [editMode, focusTitle]);
 
   // UI-NFR-002 — a removed tile takes the focus with it (its button, or the menu that opened from it): keep a
   // keyboard user on the edit surface, or on "Save" when nothing is left to arrange.
@@ -355,6 +372,16 @@ export default function DashboardPage() {
     else persist(next);
   };
 
+  const restoreDefault = async () => {
+    setConfirmReset(false);
+    focusTitle();
+    try {
+      await save(null);
+    } catch (error) {
+      notification.error(t(dashboardSaveErrorKey(error)));
+    }
+  };
+
   const dismissHint = () => {
     dismissPersonalizationHint();
     setHintDismissed(true);
@@ -362,12 +389,14 @@ export default function DashboardPage() {
   };
 
   // The edit surface shows unavailable widgets as well, so they can be removed there (REQ-045 §3.6).
+  // Without them a view may show nothing and still not be empty: its widgets come back.
+  const isUnavailable = effectiveLayout.widgets.length > 0;
   const isEmpty = !effectiveLayout.widgets.some((w) => gridEditable || isWidgetRenderable(w.widget_key));
 
-  if (loaded && !shown && !editMode && leaving !== place) {
+  if (loaded && !shown && !editMode && leaving !== visit) {
     return (
       <Suspense fallback={<LoadingSkeleton variant="card" />}>
-        <NotFoundPage hint={t('dashboard.views.notFoundHint')} />
+        <NotFoundPage hint={t('dashboard.views.notFoundHint')} takesFocus />
       </Suspense>
     );
   }
@@ -394,7 +423,7 @@ export default function DashboardPage() {
         }}
       >
         <PageTitle title={title} />
-        <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+        <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
           {gridEditable && (
             <ToggleButtonGroup
               size="small"
@@ -492,6 +521,7 @@ export default function DashboardPage() {
             // #3360 — not offered below 600px; the hint below says where to go.
             !isPhone && (
               <Button
+                ref={editButtonRef}
                 variant="outlined"
                 startIcon={<EditIcon />}
                 disabled={!canEdit}
@@ -512,7 +542,7 @@ export default function DashboardPage() {
           dashboards={dashboards}
           levelDefault={levelDefault}
           locked={editMode}
-          onLeaving={(isLeaving) => setLeaving(isLeaving ? place : null)}
+          onLeaving={(isLeaving) => setLeaving(isLeaving ? visit : null)}
           focusTitle={focusTitle}
         />
       )}
@@ -606,10 +636,10 @@ export default function DashboardPage() {
               sx={{ maxHeight: 180, maxWidth: '100%', objectFit: 'contain', mb: 2, opacity: 0.85 }}
             />
             <Typography variant="h6" component="h2" gutterBottom>
-              {t('dashboard.empty.title')}
+              {t(isUnavailable ? 'dashboard.empty.unavailableTitle' : 'dashboard.empty.title')}
             </Typography>
             <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
-              {t('dashboard.empty.hint')}
+              {t(isUnavailable ? 'dashboard.empty.unavailableHint' : 'dashboard.empty.hint')}
             </Typography>
             <Stack
               direction={{ xs: 'column', sm: 'row' }}
@@ -624,10 +654,10 @@ export default function DashboardPage() {
               >
                 {t('dashboard.empty.chooseWidgets')}
               </Button>
-              {!editMode && (
+              {!editMode && !isUnavailable && (
                 <Button
                   variant="outlined"
-                  onClick={reset}
+                  onClick={() => setConfirmReset(true)}
                   sx={{ minHeight: 48 }}
                   data-testid="dashboard-empty-reset"
                 >
@@ -692,6 +722,17 @@ export default function DashboardPage() {
         )}
       </Box>
 
+      {confirmReset && shown && (
+        <ConfirmDialog
+          open
+          destructive
+          title={t('dashboard.views.resetTitle.view')}
+          message={t('dashboard.views.confirm.reset', { name: viewName(t, shown.dashboard, shown.view) })}
+          confirmLabel={t('dashboard.views.reset')}
+          onConfirm={() => void restoreDefault()}
+          onCancel={() => setConfirmReset(false)}
+        />
+      )}
       <Suspense fallback={null}>
         {configTarget && (
           <WidgetConfigDialog

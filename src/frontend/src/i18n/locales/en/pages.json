@@ -9059,7 +9059,9 @@
       "title": "Your dashboard is empty",
       "hint": "Add widgets from the catalog to build your start page.",
       "chooseWidgets": "Choose widgets",
-      "restoreDefault": "Restore default"
+      "restoreDefault": "Restore default",
+      "unavailableTitle": "No widget is available right now",
+      "unavailableHint": "The widgets of this view are still stored but cannot be used right now, for example because their module is hidden. They reappear as soon as they are available."
     },
     "widgetError": {
       "title": "Widget could not be loaded",
@@ -9300,8 +9302,6 @@
       "duplicate": "Duplicate",
       "copyOf": "{{name}} (copy)",
       "setDefault": "Make default",
-      "forward": "Move forward",
-      "back": "Move back",
       "reset": "Reset",
       "resetTitle": {
         "dashboard": "Reset dashboard?",
@@ -9330,7 +9330,7 @@
         "deleteDashboard_one": "“{{name}}” is deleted with its view. This cannot be undone.",
         "deleteDashboard_other": "“{{name}}” is deleted with its {{count}} views. This cannot be undone.",
         "deleteView": "“{{name}}” is deleted. This cannot be undone.",
-        "reset": "“{{name}}” then shows the default of your experience level again. Your widgets and their arrangement are lost.",
+        "reset": "“{{name}}” then shows the default of your experience level again. Your widgets and their arrangement are lost. This cannot be undone.",
         "resetDashboard_one": "“{{name}}” then shows the default of your experience level again. Your widgets and their arrangement are lost, and one other view is deleted. This cannot be undone.",
         "resetDashboard_other": "“{{name}}” then shows the default of your experience level again. Your widgets and their arrangement are lost, and {{count}} other views are deleted. This cannot be undone."
       },
@@ -9341,7 +9341,17 @@
         "moved": "“{{name}}” is now at position {{position}} of {{total}}",
         "reset": "“{{name}}” reset",
         "deleted": "“{{name}}” deleted"
-      }
+      },
+      "forward": {
+        "view": "Move left",
+        "dashboard": "Move up"
+      },
+      "back": {
+        "view": "Move right",
+        "dashboard": "Move down"
+      },
+      "locked": "While you are editing widgets, dashboards and views cannot be managed.",
+      "dialogClosed": "“{{name}}” is no longer shown here because your dashboards were changed elsewhere. The dialog was closed and nothing was applied."
     },
     "numberedWidget": "{{widget}} ({{number}})",
     "catalog": {

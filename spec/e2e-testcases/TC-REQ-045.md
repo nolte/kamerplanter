@@ -219,7 +219,7 @@ Testfälle.
 2. Nutzer öffnet das Menü "Dashboard" mit der Eingabetaste, geht mit den Pfeiltasten auf "Neues Dashboard" und bestätigt mit der Eingabetaste
 3. Nutzer gibt einen Namen ein und bestätigt mit der Eingabetaste
 4. Nutzer benennt über das Menü "Ansicht" die Ansicht in "Erste" um und legt eine Ansicht "Zweite" an
-5. Nutzer wählt im Menü "Ansicht" den Eintrag "Nach vorn"
+5. Nutzer wählt im Menü "Ansicht" den Eintrag "Nach links"
 6. Nutzer lädt die Adresse der Ansicht "Zweite" neu, wie aus einem Lesezeichen
 7. Nutzer öffnet das neue Dashboard, wählt im Menü "Dashboard" den Eintrag "Löschen" und bestätigt die Rückfrage
 

@@ -63,6 +63,7 @@ import type { DashboardLayout, DashboardWidgetInstance } from '@/api/types';
 
 type Breakpoint = 'lg' | 'md' | 'sm';
 
+const addId = (widgetKey: WidgetKey) => `dashboard-widget-add-${widgetKey}`;
 const statusId = (widgetKey: WidgetKey) => `dashboard-widget-status-${widgetKey}`;
 
 /**
@@ -165,24 +166,28 @@ function DashboardViewSettings({ onConfiguring }: { onConfiguring: (configuring:
       await saveLayout(next);
     } catch (error) {
       notification.error(t(dashboardSaveErrorKey(error)));
-      return;
+      return false;
     }
     if (announce) setAnnouncement(announce);
     notification.success(t('common.saved'));
+    return true;
   };
 
-  // UI-NFR-002 — "Add" gives way to "On the dashboard"; the focus stays in the row.
+  // UI-NFR-002 — "Add" gives way to "On the dashboard", and comes back when that is not stored; the focus stays in the
+  // row, unless the user has moved it meanwhile.
   const added = useRef<WidgetKey | null>(null);
   useEffect(() => {
-    if (added.current === null || !activeKeys.has(added.current)) return;
-    document.getElementById(statusId(added.current))?.focus();
-    added.current = null;
+    if (added.current === null || document.activeElement !== document.body) return;
+    const id = activeKeys.has(added.current) ? statusId(added.current) : addId(added.current);
+    document.getElementById(id)?.focus();
   }, [activeKeys]);
   const isFull = layout.widgets.length >= MAX_WIDGETS;
   const handleAdd = (widgetKey: WidgetKey, label: string) => {
     if (isFull) return;
     added.current = widgetKey;
-    void save(addWidget(layout, widgetKey), t('dashboard.settings.added', { widget: label }));
+    void save(addWidget(layout, widgetKey), t('dashboard.settings.added', { widget: label })).then((saved) => {
+      if (saved && added.current === widgetKey) added.current = null;
+    });
   };
 
   const handleConfigSave = (config: Record<string, unknown>) => {
@@ -247,7 +252,7 @@ function DashboardViewSettings({ onConfiguring }: { onConfiguring: (configuring:
             <Typography ref={arrangeHeadingRef} tabIndex={-1} variant="subtitle1">
               {t('dashboard.settings.arrange')}
             </Typography>
-            <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+            <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
               <ToggleButtonGroup
                 size="small"
                 exclusive
@@ -449,14 +454,17 @@ function DashboardViewSettings({ onConfiguring }: { onConfiguring: (configuring:
                       data-testid={`dashboard-widget-row-${def.key}`}
                     >
                       <Box sx={{ flexGrow: 1, minWidth: 0 }}>
-                        <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+                        {/* Below the name: next to it, neither fits a width of 360px. */}
+                        <Stack spacing={0.5} sx={{ alignItems: 'flex-start', overflowWrap: 'anywhere' }}>
                           <Typography variant="body1">{label}</Typography>
                           {reasonKey && (
                             <Chip
+                              data-testid="dashboard-widget-reason"
                               size="small"
                               icon={<LockIcon />}
                               label={t(reasonKey)}
                               color="default"
+                              sx={{ maxWidth: '100%', height: 'auto', minHeight: 24, '& .MuiChip-label': { whiteSpace: 'normal' } }}
                             />
                           )}
                         </Stack>
@@ -472,10 +480,14 @@ function DashboardViewSettings({ onConfiguring }: { onConfiguring: (configuring:
                           color="text.secondary"
                           sx={{ flexShrink: 0, maxWidth: 110, textAlign: 'right' }}
                         >
+                          <Box component="span" sx={visuallyHidden}>
+                            {`${label}: `}
+                          </Box>
                           {t('dashboard.settings.isOnDashboard')}
                         </Typography>
                       ) : (
                         <Button
+                          id={addId(def.key)}
                           variant="outlined"
                           startIcon={<AddIcon />}
                           disabled={reasonKey !== null}

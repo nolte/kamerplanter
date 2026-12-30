@@ -133,10 +133,23 @@ describe('DashboardPage — empty state', () => {
     expect(screen.getByTestId('dashboard-empty-reset')).toBeInTheDocument();
   });
 
-  it('restore-default dispatches a layout reset', async () => {
+  it('widgets that are only not available now are no empty dashboard: nothing offers to drop them', async () => {
+    const widgets = [{ instance_id: 'w-x', widget_key: 'experimental_x', config: {} }];
+    renderWithProviders(<DashboardPage />, { store: storeWithLayout({ ...EMPTY_LAYOUT, widgets }) });
+
+    const state = await screen.findByTestId('dashboard-empty-state');
+    expect(state).toHaveTextContent(i18n.t('dashboard.empty.unavailableTitle'));
+    expect(state).not.toHaveTextContent(i18n.t('dashboard.empty.title'));
+    expect(screen.queryByTestId('dashboard-empty-reset')).not.toBeInTheDocument();
+  });
+
+  it('restore-default asks, and dispatches a layout reset', async () => {
     const user = userEvent.setup();
     renderWithProviders(<DashboardPage />, { store: storeWithLayout(EMPTY_LAYOUT) });
     await user.click(await screen.findByTestId('dashboard-empty-reset'));
+    expect(await screen.findByTestId('confirm-dialog')).toBeInTheDocument();
+    expect(screen.getByTestId('dashboard-empty-state')).toBeInTheDocument();
+    await user.click(screen.getByTestId('confirm-dialog-confirm'));
     // reset() → saveDashboardLayout(null) → the experience-level default layout
     // takes over, so the empty state gives way to the rendered dashboard.
     await waitFor(() =>
@@ -147,6 +160,17 @@ describe('DashboardPage — empty state', () => {
 });
 
 describe('DashboardPage — edit mode', () => {
+  it('its buttons wrap instead of leaving a narrow page, and the focus is not lost on "Cancel"', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<DashboardPage />, { store: storeWithLayout(LAYOUT) });
+    await user.click(await screen.findByTestId('dashboard-edit-toggle'));
+    expect(screen.getByTestId('dashboard-edit-save').parentElement).toHaveStyle({ flexWrap: 'wrap' });
+
+    await user.click(screen.getByTestId('dashboard-edit-cancel'));
+
+    expect(screen.getByTestId('dashboard-edit-toggle')).toHaveFocus();
+  });
+
   it('enters edit mode, switches breakpoints and applies to all, then cancels', async () => {
     const user = userEvent.setup();
     renderWithProviders(<DashboardPage />, { store: storeWithLayout(LAYOUT) });

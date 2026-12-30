@@ -567,10 +567,13 @@ Beide Flächen mutieren denselben `DashboardLayout` (`widgets` + `placements[bre
 - **Gartenwechsel:** führt von einer Ansichtsadresse zu `/dashboard`; die alte Adresse gibt es im neuen Garten nicht.
 - **Auswahl:** oben das Dashboard, darunter die Ansichten als Tabs (mobil scrollbar), jeder Tab ein Link. Bei nur einem
   Dashboard steht sein Name, bei nur einer Ansicht entfallen die Tabs.
-- **Verwalten auf jeder Breite:** je ein Menü für Dashboard und Ansicht mit Anlegen, Umbenennen, Duplizieren, „Nach
-  vorn"/„Nach hinten", Zurücksetzen und Löschen; am Dashboard zusätzlich „Als Standard festlegen". Kein Schritt braucht
+- **Verwalten auf jeder Breite:** je ein Menü für Dashboard und Ansicht mit Anlegen, Umbenennen, Duplizieren,
+  Verschieben (Dashboards „Nach oben"/„Nach unten", Ansichten „Nach links"/„Nach rechts"), Zurücksetzen und Löschen; am Dashboard zusätzlich „Als Standard festlegen". Kein Schritt braucht
   Ziehen, jedes Ziel misst mindestens 48 px.
-- **Rückfragen:** vor Löschen und Zurücksetzen. Das Zurücksetzen eines Dashboards nennt, wie viele weitere Ansichten es
+- **Dialoge gehören zu dem, wofür sie geöffnet wurden:** Zeigt die Seite inzwischen etwas anderes, weil die Dashboards
+  anderswo geändert wurden, schließt sich der Dialog mit einem Hinweis; er ändert nie das, was stattdessen gezeigt wird.
+- **Rückfragen:** vor Löschen und Zurücksetzen, auch bei „Standard wiederherstellen" im leeren Dashboard. Eine Ansicht,
+  deren Widgets nur gerade nicht verfügbar sind, gilt nicht als leer und bietet das nicht an. Das Zurücksetzen eines Dashboards nennt, wie viele weitere Ansichten es
   löscht. Beim letzten Dashboard und bei der letzten Ansicht gibt es nur Zurücksetzen.
 - **Anlegen:** Name und Start: leer oder Standard der Erfahrungsstufe. Die Auswahl ist eine Liste, damit weitere Starts
   (F-53) ohne Umbau dazukommen. Eine neue Ansicht bietet dieselbe Wahl.

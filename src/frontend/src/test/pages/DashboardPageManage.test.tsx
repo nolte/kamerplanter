@@ -7,7 +7,7 @@ import type { UserDashboard } from '@/api/types';
 import { resolveDefaultLayout } from '@/config/dashboardWidgetCatalog';
 import { changeLocalDashboards, readLocalDashboards, writeLocalDashboardView } from '@/lib/dashboardLayoutStorage';
 import { LOCAL_DASHBOARDS_KEY } from '@/lib/localDashboards';
-import { saveDashboardLayout } from '@/store/slices/dashboardsSlice';
+import { fetchDashboards, saveDashboardLayout } from '@/store/slices/dashboardsSlice';
 import { switchTenant } from '@/store/slices/tenantSlice';
 import {
   createStoreWithExpertise,
@@ -62,6 +62,9 @@ async function submitName(user: ReturnType<typeof userEvent.setup>, name: string
   if (start) await user.click(within(within(dialog).getByTestId(`dashboard-start-${start}`)).getByRole('radio'));
   await user.click(within(dialog).getByTestId('form-submit-button'));
 }
+
+const confirm = async (user: ReturnType<typeof userEvent.setup>) =>
+  user.click(within(await screen.findByTestId('confirm-dialog')).getByTestId('confirm-dialog-confirm'));
 
 const title = () => screen.getByTestId('page-title').textContent;
 
@@ -248,9 +251,6 @@ describe('renaming, copying, ordering', () => {
 });
 
 describe('resetting and deleting', () => {
-  const confirm = async (user: ReturnType<typeof userEvent.setup>) =>
-    user.click(within(await screen.findByTestId('confirm-dialog')).getByTestId('confirm-dialog-confirm'));
-
   it('the last dashboard and the last view can only be reset', async () => {
     const user = userEvent.setup();
     renderAt('/dashboard', [BALCONY]);
@@ -333,6 +333,7 @@ describe('resetting and deleting', () => {
     renderAt('/dashboard/dash-home/v2', [HOME]);
 
     await choose(user, 'view', 'reset');
+    expect(await screen.findByTestId('confirm-dialog')).toHaveTextContent('nicht rückgängig');
     await confirm(user);
 
     await waitFor(() => expect(viewsOf('dash-home')[1].layout).toBeNull());
@@ -375,4 +376,139 @@ it('nothing is managed while a view is being edited', async () => {
 
   expect(await screen.findByTestId('dashboard-manage-dashboard')).toBeDisabled();
   expect(screen.getByTestId('dashboard-manage-view')).toBeDisabled();
+});
+
+it('says why nothing can be managed while editing', async () => {
+  const user = userEvent.setup();
+  renderAt('/dashboard', [HOME, BALCONY]);
+  expect(screen.queryByText(i18n.t('dashboard.views.locked'))).not.toBeInTheDocument();
+
+  await user.click(screen.getByTestId('dashboard-edit-toggle'));
+
+  expect(await screen.findByText(i18n.t('dashboard.views.locked'))).toBeInTheDocument();
+});
+
+it('the steps are called after the direction the list runs in: the tabs across, the dashboards down', async () => {
+  const user = userEvent.setup();
+  renderAt('/dashboard', [HOME, BALCONY]);
+
+  await user.click(await screen.findByTestId('dashboard-manage-view'));
+  expect(await screen.findByTestId('dashboard-manage-view-forward')).toHaveTextContent('Nach links');
+  expect(screen.getByTestId('dashboard-manage-view-back')).toHaveTextContent('Nach rechts');
+  await user.keyboard('{Escape}');
+  await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument());
+
+  await user.click(screen.getByTestId('dashboard-manage-dashboard'));
+  expect(await screen.findByTestId('dashboard-manage-dashboard-forward')).toHaveTextContent('Nach oben');
+  expect(screen.getByTestId('dashboard-manage-dashboard-back')).toHaveTextContent('Nach unten');
+});
+
+describe('a dialog belongs to what it was opened for', () => {
+  const elsewhere = (items: UserDashboard[]) => localStorage.setItem(LOCAL_DASHBOARDS_KEY, JSON.stringify(items));
+  const closed = async () => {
+    await waitFor(() => expect(screen.queryByTestId('dashboard-name-dialog')).not.toBeInTheDocument());
+    expect(screen.getByText(/anderswo geändert/)).toBeInTheDocument();
+  };
+
+  it('renaming a dashboard that was deleted elsewhere does not go on with the next one', async () => {
+    const user = userEvent.setup();
+    renderAt('/dashboard', [HOME, BALCONY]);
+    elsewhere([{ ...BALCONY, is_default: true }]);
+
+    await choose(user, 'dashboard', 'rename');
+    await submitName(user, 'Gewächshaus');
+
+    await closed();
+    expect(title()).toBe('Balkon');
+    expect(names()).toEqual(['Balkon']);
+  });
+
+  it('renaming a view that was deleted elsewhere does not go on with the next one', async () => {
+    const user = userEvent.setup();
+    renderAt('/dashboard', [HOME]);
+    elsewhere([{ ...HOME, views: [HOME.views[1]] }]);
+
+    await choose(user, 'view', 'rename');
+    await submitName(user, 'Ernte');
+
+    await closed();
+    expect(viewsOf('dash-home').map((v) => v.name)).toEqual(['Pflege']);
+  });
+
+  it('a new view is not created in another dashboard', async () => {
+    const user = userEvent.setup();
+    const { store } = renderAt('/dashboard', [HOME, BALCONY]);
+    await choose(user, 'view', 'create');
+    expect(await screen.findByTestId('dashboard-name-dialog')).toBeInTheDocument();
+
+    act(() => {
+      store.dispatch(fetchDashboards.pending('later'));
+      store.dispatch(fetchDashboards.fulfilled([{ ...BALCONY, is_default: true }], 'later'));
+    });
+
+    await closed();
+  });
+
+  it('a question about deleting is not asked again about another one', async () => {
+    const user = userEvent.setup();
+    const { store } = renderAt('/dashboard', [HOME, BALCONY]);
+    await choose(user, 'dashboard', 'delete');
+    expect(await screen.findByTestId('confirm-dialog')).toHaveTextContent('Zuhause');
+
+    act(() => {
+      store.dispatch(fetchDashboards.pending('later'));
+      store.dispatch(fetchDashboards.fulfilled([{ ...BALCONY, is_default: true }], 'later'));
+    });
+
+    await waitFor(() => expect(screen.queryByTestId('confirm-dialog')).not.toBeInTheDocument());
+  });
+
+  it('a new dashboard belongs to none: its dialog stays', async () => {
+    const user = userEvent.setup();
+    const { store } = renderAt('/dashboard', [HOME, BALCONY]);
+    await choose(user, 'dashboard', 'create');
+    expect(await screen.findByTestId('dashboard-name-dialog')).toBeInTheDocument();
+
+    act(() => {
+      store.dispatch(fetchDashboards.pending('later'));
+      store.dispatch(fetchDashboards.fulfilled([{ ...BALCONY, is_default: true }], 'later'));
+    });
+
+    await waitFor(() => expect(title()).toBe('Balkon'));
+    expect(screen.getByTestId('dashboard-name-dialog')).toBeInTheDocument();
+  });
+});
+
+describe('after the user is done with it', () => {
+  it('a dashboard that was reset, and later deleted elsewhere, is not found', async () => {
+    const user = userEvent.setup();
+    const { store } = renderAt('/dashboard/dash-home', [HOME, BALCONY]);
+    await choose(user, 'dashboard', 'reset');
+    await confirm(user);
+    await waitFor(() => expect(viewsOf('dash-home')).toHaveLength(1));
+    await waitFor(() => expect(screen.queryByTestId('confirm-dialog')).not.toBeInTheDocument());
+
+    act(() => {
+      store.dispatch(fetchDashboards.pending('later'));
+      store.dispatch(fetchDashboards.fulfilled([{ ...BALCONY, is_default: true }], 'later'));
+    });
+
+    expect(await screen.findByTestId('not-found-page')).toBeInTheDocument();
+  });
+
+  it('the garden changed next does not load under the name of the deleted dashboard', async () => {
+    const user = userEvent.setup();
+    const { store } = renderAt('/dashboard', [HOME, BALCONY]);
+    await choose(user, 'dashboard', 'delete');
+    await confirm(user);
+    await waitFor(() => expect(title()).toBe('Balkon'));
+    await waitFor(() => expect(screen.queryByTestId('confirm-dialog')).not.toBeInTheDocument());
+    apiMock.listDashboards.mockReturnValue(new Promise(() => {}));
+
+    act(() => void store.dispatch(switchTenant('b')));
+
+    await screen.findByTestId('dashboard-layout-loading');
+    expect(title()).toBe(i18n.t('pages.dashboard.title'));
+    expect(screen.queryByTestId('dashboard-manage-dashboard')).not.toBeInTheDocument();
+  });
 });

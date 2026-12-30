@@ -46,7 +46,7 @@ Neben der Auswahl stehen die Menüs **„Dashboard"** und **„Ansicht"**. Beide
 - **Neues Dashboard** / **Neue Ansicht** — vergib einen Namen und wähle, womit es beginnt: **Mit dem Standard** (eine Kopie der Widgets, die zu deiner Erfahrungsstufe passen) oder **Leer**.
 - **Umbenennen** und **Duplizieren**
 - **Als Standard festlegen** (nur Dashboards) — dieses Dashboard öffnet sich dann zuerst.
-- **Nach vorn** / **Nach hinten** — ändert die Reihenfolge in der Auswahl oder in den Tabs.
+- **Nach oben** / **Nach unten** (Dashboards) und **Nach links** / **Nach rechts** (Ansichten) — ändert die Reihenfolge in der Auswahl oder in den Tabs.
 - **Zurücksetzen** — stellt nach einer Rückfrage den Standard deiner Erfahrungsstufe wieder her. Bei einem Dashboard mit mehreren Ansichten werden dabei die übrigen Ansichten gelöscht; die Rückfrage nennt dir, wie viele.
 - **Löschen** — nach einer Rückfrage. Das letzte Dashboard und die letzte Ansicht lassen sich nur zurücksetzen. Löschst du dein Standard-Dashboard, wird das erste verbleibende zum Standard.
 
@@ -128,7 +128,9 @@ Der Bearbeiten-Modus endet erst, wenn deine Anordnung gespeichert ist. Klappt da
 
 Hast du die Ansicht inzwischen auf einem anderen Gerät geändert, überschreibt Kamerplanter diese Änderung nicht einfach. Ein Hinweis sagt dir das, und du wählst: **„Trotzdem speichern"** ersetzt den anderen Stand durch deinen, **„Abbrechen"** behält den anderen. In den Einstellungen siehst du in diesem Fall den gespeicherten Stand und machst deine letzte Änderung noch einmal.
 
-Wechselst du den Garten, während du bearbeitest, oder wird die Ansicht auf einem anderen Gerät gelöscht, endet der Bearbeiten-Modus. Ungespeicherte Änderungen gehen dann verloren; ein Hinweis sagt es dir.
+Wechselst du den Garten, während du bearbeitest, endet der Bearbeiten-Modus. Ungespeicherte Änderungen gehen dann verloren; ein Hinweis sagt es dir.
+
+Wird die Ansicht auf einem anderen Gerät gelöscht, während du sie bearbeitest, kannst du sie nicht mehr speichern. Hast du sie über ihre eigene Adresse geöffnet, zum Beispiel per Tab oder Lesezeichen, bleibt dein Entwurf sichtbar, bis du **„Abbrechen"** wählst. Bearbeitest du die Ansicht, die sich ohne eigene Adresse öffnet, zeigt Kamerplanter stattdessen die nächste und sagt dir, dass deine Änderungen verloren sind.
 
 Verlässt du die Ansicht, solange noch ungespeicherte Änderungen offen sind, fragt Kamerplanter vorher nach. So geht eine neue Anordnung nicht verloren, nur weil du versehentlich einen Menüpunkt antippst.
 
@@ -216,7 +218,9 @@ Ohne eigene Anpassung zeigt dein Dashboard eine sinnvolle Grundauswahl, die von 
 Entfernst du alle Widgets, zeigt dir das Dashboard keine leere Seite, sondern einen Hinweis mit zwei Optionen:
 
 - **„Widgets auswählen"** — öffnet den Widget-Katalog, auf dem Smartphone die Einstellungen
-- **„Standard wiederherstellen"** — stellt die Erfahrungsstufen-Grundauswahl wieder her
+- **„Standard wiederherstellen"** — stellt nach einer Rückfrage die Erfahrungsstufen-Grundauswahl wieder her
+
+Sind die Widgets einer Ansicht nur gerade [nicht verfügbar](#nicht-verfuegbare-widgets), sagt dir das Dashboard das. Deine Widgets bleiben gespeichert.
 
 ---
 

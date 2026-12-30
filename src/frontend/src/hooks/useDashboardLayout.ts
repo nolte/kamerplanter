@@ -107,8 +107,6 @@ export function useDashboardLayout(address: DashboardAddress = {}) {
     [store],
   );
 
-  const reset = useCallback(() => persist(null), [persist]);
-
   return useMemo(() => {
     const catalogByKey = new Map<string, DashboardWidgetCatalogEntry>(catalog.map((e) => [e.widget_key, e]));
     const availableKeys = new Set(
@@ -157,7 +155,6 @@ export function useDashboardLayout(address: DashboardAddress = {}) {
       activeWidgets,
       persist,
       save,
-      reset,
     };
-  }, [shown, items, dashboardKey, viewId, status, reload, stored, catalog, catalogLoaded, level, isModuleVisible, isSmartHomeEnabled, persist, save, reset]);
+  }, [shown, items, dashboardKey, viewId, status, reload, stored, catalog, catalogLoaded, level, isModuleVisible, isSmartHomeEnabled, persist, save]);
 }

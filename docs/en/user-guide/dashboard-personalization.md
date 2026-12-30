@@ -46,7 +46,7 @@ Next to the selection are the **"Dashboard"** and **"View"** menus. Both work on
 - **New dashboard** / **New view** — enter a name and choose what it starts with: **The default** (a copy of the widgets that match your experience level) or **Empty**.
 - **Rename** and **Duplicate**
 - **Make default** (dashboards only) — this dashboard then opens first.
-- **Move forward** / **Move back** — changes the order in the selection or in the tabs.
+- **Move up** / **Move down** (dashboards) and **Move left** / **Move right** (views) — changes the order in the selection or in the tabs.
 - **Reset** — restores the default of your experience level after a confirmation. For a dashboard with several views, the other views are deleted; the confirmation tells you how many.
 - **Delete** — after a confirmation. The last dashboard and the last view can only be reset. If you delete your default dashboard, the first remaining one becomes the default.
 
@@ -128,7 +128,9 @@ Edit mode ends only once your arrangement is saved. If saving fails, for example
 
 If you changed the view on another device in the meantime, Kamerplanter does not simply overwrite that change. A notice tells you, and you choose: **"Save anyway"** replaces the other version with yours, **"Cancel"** keeps the other one. In the settings you then see the saved version and make your last change again.
 
-If you switch the garden while you are editing, or the view is deleted on another device, edit mode ends. Unsaved changes are then lost; a notice tells you.
+If you switch the garden while you are editing, edit mode ends. Unsaved changes are then lost; a notice tells you.
+
+If the view is deleted on another device while you are editing it, you can no longer save it. If you opened it at its own address, for example with a tab or a bookmark, your draft stays visible until you choose **"Cancel"**. If you are editing the view that opens without an address of its own, Kamerplanter shows the next one instead and tells you that your changes are lost.
 
 If you leave the view while changes are still unsaved, Kamerplanter asks first. That way a new arrangement is not lost just because you tapped a menu item by accident.
 
@@ -216,7 +218,9 @@ Without a personal adjustment, your dashboard shows a sensible base selection th
 If you remove all widgets, the dashboard does not show a blank page but a notice with two options:
 
 - **"Choose widgets"** — opens the widget catalog, on a phone the settings
-- **"Restore default"** — restores the base selection for your experience level
+- **"Restore default"** — restores the base selection for your experience level after a confirmation
+
+If the widgets of a view are only [not available](#unavailable-widgets) right now, the dashboard tells you so. Your widgets stay saved.
 
 ---
 
