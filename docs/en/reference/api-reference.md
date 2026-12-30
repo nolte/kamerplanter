@@ -5,8 +5,8 @@
 
 For interactive API docs with a running backend:
 
-- **Swagger UI**: `http://localhost:8000/docs`
-- **ReDoc**: `http://localhost:8000/redoc`
+- **Swagger UI**: `http://localhost:8000/api/v1/docs`
+- **ReDoc**: `http://localhost:8000/api/v1/redoc`
 
 ---
 

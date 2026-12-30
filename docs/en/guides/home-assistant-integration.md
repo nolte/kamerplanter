@@ -123,22 +123,24 @@ Create a file on that machine; Avahi picks it up without a restart:
 - **`instance_id`:** your choice, but unique on the network and unchanged afterwards. Home Assistant recognises the server by it.
 - **`mode`:** `light` or `full`, matching `KAMERPLANTER_MODE`. Home Assistant asks for the API key only with `full`.
 
-With Docker Compose, `KAMERPLANTER_BIND_ADDRESS` opens port 8000 as well as 8080. Home Assistant does not need it this way: bind it to `127.0.0.1:8000:8000` in the Compose file.
+With Docker Compose you open port 8080 with `KAMERPLANTER_BIND_ADDRESS`, see [step 1 below](#step-1-kamerplanter-url). Port 8000 stays closed; Home Assistant does not need it.
 
 ### Enabling in the backend (only without Avahi)
 
 With `MDNS_ENABLED=true` the backend announces itself, with the address of the machine and port 8000. This only works when it runs directly on the LAN without a container or pod network of its own (bare metal). You do not need to set an `INSTANCE_ID`: the backend generates it once and stores it in the database. A value you set yourself takes precedence.
 
+If the nginx of the user interface, or another proxy that passes `/api` on over HTTP, runs on the same machine, set `MDNS_PORT` to its port, e.g. `MDNS_PORT=8080`. Home Assistant then goes through the proxy, and port 8000 can stay blocked for other devices.
+
 !!! danger "A backend that is reachable directly can be deceived about the sender address"
     Normally the nginx in front of the backend writes the caller's real address into `X-Forwarded-For`. A device that reaches port 8000 directly sets this header itself and can give itself any address. That bypasses the rate limits, the device pairing lockout and the IP allowlist of API keys.
 
-    **No value of `TRUSTED_PROXY_HOPS` prevents this.** Leave the variable at the value that matches your proxy chain and block the port instead: in the machine's firewall, allow port 8000 only for the frontend or the proxy and for the Home Assistant machine. You then have to trust that machine.
+    **No value of `TRUSTED_PROXY_HOPS` prevents this.** Leave the variable at the value that matches your proxy chain and block the port instead: in the machine's firewall, allow port 8000 only for the frontend or the proxy. If the backend announces port 8000, the Home Assistant machine needs it too; you then have to trust that machine.
 
 !!! danger "Host network for containers and pods: not recommended, not tested"
     The network mode `host` (Docker Compose) or `hostNetwork: true` (Kubernetes) brings the announcement to the LAN, but also opens port 8000 on all network interfaces of the machine. The warning above applies; do not use it without a firewall rule.
 
     - **Kubernetes:** NetworkPolicies generally do not apply to a pod on the host network. The chart's rule that admits only the frontend to the backend is then gone. Conversely, the rules of the other pods no longer recognise the backend by its labels: with the policies we ship, the paths frontend → backend and backend → ArangoDB, Valkey and other services are very likely blocked. You would need rules of your own there with the address of the node (`ipBlock`).
-    - **Docker Compose:** `KAMERPLANTER_BIND_ADDRESS` no longer applies to the backend. It no longer resolves the names of the other services (`ARANGODB_HOST`, `REDIS_URL`), and the frontend no longer finds it as `backend`.
+    - **Docker Compose:** `KAMERPLANTER_BACKEND_BIND_ADDRESS` has no effect there: port 8000 is open whatever you set. The backend no longer resolves the names of the other services (`ARANGODB_HOST`, `REDIS_URL`), and the frontend no longer finds it as `backend`.
 
 !!! warning "mDNS compatibility by deployment"
     mDNS only works on the local network (multicast). Standard Kubernetes clusters and cloud deployments drop the announcements via overlay networks or lack of a LAN altogether. See the decision matrix: [Environment Variables — mDNS/Zeroconf](../reference/environment-variables.md#mdns-zeroconf-discovery).
@@ -161,13 +163,16 @@ When auto-discovery is not available (cloud, segmented networks, no machine on t
 
 Enter the URL of your Kamerplanter instance:
 
-- Local: `http://raspberry:8000` or `http://192.168.1.50:8000`
+- Local: `http://raspberry:8080` or `http://192.168.1.50:8080`
 - External: `https://kamerplanter.example.com`
 
-The integration automatically checks reachability via `/api/health`.
+It is the address you open in your browser. The form still suggests `http://localhost:8000`; replace the suggestion. The integration automatically checks reachability via `/api/health`.
 
 !!! note "Kamerplanter on Docker Compose"
-    Docker Compose binds port 8000 to `127.0.0.1` by default, so a Home Assistant on another machine cannot reach it. Set `KAMERPLANTER_BIND_ADDRESS=0.0.0.0` in the Kamerplanter server's `.env` and restart the services. The Compose stack runs in Light mode without a login, so this opens your data to every device on the network, not only to Home Assistant — see [Permanent operation — Accessing from other devices](../deployment/docker-dauerbetrieb.md#accessing-from-other-devices).
+    Docker Compose binds port 8080 to `127.0.0.1` by default, so a Home Assistant on another machine cannot reach it. Set `KAMERPLANTER_BIND_ADDRESS=0.0.0.0` in the Kamerplanter server's `.env` and restart the services. The Compose stack runs in Light mode without a login, so this opens your data to every device on the network, not only to Home Assistant — see [Permanent operation — Accessing from other devices](../deployment/docker-dauerbetrieb.md#accessing-from-other-devices).
+
+!!! warning "Entered `http://…:8000` before?"
+    Since the two ports were separated, `KAMERPLANTER_BIND_ADDRESS` no longer opens port 8000. After the update Home Assistant then reports that it cannot reach Kamerplanter. Open the Kamerplanter entry under **Settings** > **Devices & Services**, choose **Reconfigure** and replace `8000` with `8080`. Your entities and automations are kept. <!-- Issue #3425 -->
 
 ### Step 2: Authentication
 
