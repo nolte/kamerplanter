@@ -269,6 +269,8 @@ Nach jedem Gießen oder Düngen dokumentierst du den Vorgang im **Gießprotokoll
 !!! tip "Runoff-EC messen"
     Bei Topf- und Coco-Kulturen gibt die Abfluss-EC (das Wasser, das unten aus dem Topf läuft) Auskunft über die Salzakkumulation im Substrat. Ist die Abfluss-EC deutlich höher als die Eingabe-EC, ist es Zeit für einen Spülgang.
 
+    Steht die Pflanze in der Phase **Vegetativ** oder **Blüte**, prüft Kamerplanter das täglich für dich: Liegen mindestens drei der letzten fünf Messungen über dem 1,3-Fachen der Eingabe-EC, legt es eine Spülaufgabe an. Es zählen nur Messungen der letzten 14 Tage, die nach der letzten erledigten oder übersprungenen Spülaufgabe liegen.
+
 ---
 
 ## Spülung berechnen (Flushing) {#spulung-berechnen-flushing}

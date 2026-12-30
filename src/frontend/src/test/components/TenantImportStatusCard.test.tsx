@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { act, cleanup, screen, within } from '@testing-library/react';
+import { act, cleanup, screen, within, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import i18n from 'i18next';
 import { ApiError } from '@/api/errors';
@@ -443,7 +443,7 @@ describe('TenantImportStatusCard (REQ-056 §8.4, #2138)', () => {
     expect(expired).toHaveTextContent('Lade das Archiv erneut hoch');
     expect(screen.queryByTestId('tenant-import-plan')).toBeNull();
     expect(screen.getByTestId('tenant-import-dismiss')).toBeInTheDocument();
-    expect(onStatusChange).toHaveBeenCalledWith('expired');
+    await waitFor(() => expect(onStatusChange).toHaveBeenCalledWith('expired'));
   });
 
   it('explains the failure of the last started run and says the record can be started again (F-17)', async () => {

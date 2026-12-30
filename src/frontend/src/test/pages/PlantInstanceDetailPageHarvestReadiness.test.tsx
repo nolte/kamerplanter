@@ -155,10 +155,10 @@ function makeSpecies(overrides: Partial<Species> = {}): Species {
 }
 
 /**
- * Serve one species record, plus a lifecycle whose phase sequence *does* contain
- * a harvest phase. The lifecycle matters: it makes the estimated-harvest-date row
- * renderable, so a suppression observed there can only come from the species
- * axis — which is the second call site of the shared predicate (#963).
+ * Serve one species record, plus a lifecycle whose phases *do* contain a harvest
+ * phase. The date of the estimated-harvest row is the server's (#3433): it names
+ * none for a species that yields nothing (`PhaseService._yields_a_harvest`) and
+ * one otherwise, so the row and the panel answer the species axis alike (#963).
  *
  * `payload` is deliberately typed as a *partial* species so a test can serve a
  * record with `allows_harvest` absent entirely — the tri-state the wire allows
@@ -173,6 +173,20 @@ function seedSpecies(payload: Partial<Species> & { key: string }) {
             { error_id: 'e', error_code: 'ENTITY_NOT_FOUND', message: 'Not found', details: [], timestamp: '', path: '', method: '' },
             { status: 404 },
           ),
+    ),
+    http.get('*/plant-instances/:key/phases/current', () =>
+      HttpResponse.json({
+        phase: 'vegetative',
+        phase_key: 'gp-veg',
+        days_in_phase: 3,
+        next_phase: 'harvest',
+        cycle_type: 'annual',
+        cycle_number: 1,
+        has_harvest_phase: true,
+        is_off_path: false,
+        expected_harvest_date: payload.allows_harvest === false ? null : '2099-01-01',
+        is_harvest_open: false,
+      }),
     ),
     http.get('/api/v1/species/:key/lifecycle', ({ params }) =>
       HttpResponse.json({

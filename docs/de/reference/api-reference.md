@@ -2157,6 +2157,19 @@ Weicht die Art in einer Phase vom gemeinsamen Ablauf ab, enthalten `override_dur
 
 `null` in `duration_days` oder `allows_harvest` heißt: wie im gemeinsamen Ablauf. `harvest_from_day` nennt die Tage in der Phase, nach denen die Ernte öffnet (der erste Tag der Phase ist Tag 0); `null` heißt: ab Phasenbeginn. `allows_harvest: true` allein bedeutet also nicht, dass heute geerntet werden darf. `GET /api/v1/phase-sequences/{key}` liefert weiter die gemeinsamen Werte, dort ist `species_override` immer `null`.
 
+### Aktuelle Phase und erwarteter Erntebeginn einer Pflanze {#aktuelle-phase-einer-pflanze}
+
+```
+GET /api/v1/plant-instances/{plant_key}/phases/current
+```
+
+Neben Phase, Tagen in der Phase und nächster Phase nennt die Antwort den erwarteten Erntebeginn:
+
+| Feld | Typ | Bedeutung |
+|------|-----|----------|
+| `expected_harvest_date` | date \| null | Tag, an dem die Ernte voraussichtlich öffnet: Beginn der laufenden Phase plus die Dauern bis zur Erntephase, mit den eigenen Werten der Art. `null`, wenn es kein einzelnes Datum gibt (mehrjährig geführte Pflanze, vorzeitiges Schossen, Art ohne Ernte, entfernte Pflanze) |
+| `is_harvest_open` | boolean | Die Pflanze steht in einer Phase, deren Ernte geöffnet hat. `false` bei vergangenem Datum heißt: Der Phasenwechsel ist fällig |
+
 ### Aktive Pflanzinstanzen des Mandanten in einer Phasendefinition auflisten
 
 Liefert die **aktiven** Pflanzinstanzen des aufrufenden Mandanten, deren aktuelle Phase auf die angegebene Phasendefinition aufgelöst wird. Mandantengescopt (SEC-001) — ein leerer Mandanten-Kontext wird serverseitig abgelehnt, statt fremde Daten zu liefern.

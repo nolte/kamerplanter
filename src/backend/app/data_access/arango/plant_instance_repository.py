@@ -259,9 +259,13 @@ class ArangoPlantInstanceRepository(BaseArangoRepository[PlantInstance], IPlantI
         return next(cursor, None) is not None
 
     def resolve_phase_name(self, phase_key: str) -> str:
-        """Resolve a GrowthPhase key to its name."""
+        """The phase name behind a sequence-entry key or a growth-phase key; empty when unknown (#3433)."""
         if not phase_key:
             return ""
+        entry = get_document(self._db.collection(col.PHASE_SEQUENCE_ENTRIES), phase_key)
+        if entry:
+            definition = get_document(self._db.collection(col.PHASE_DEFINITIONS), entry["phase_definition_key"])
+            return definition.get("name", "") if definition else ""
         doc = get_document(self._db.collection(col.GROWTH_PHASES), phase_key)
         return doc.get("name", "") if doc else ""
 

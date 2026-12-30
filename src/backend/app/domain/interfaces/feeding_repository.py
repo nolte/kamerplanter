@@ -1,4 +1,5 @@
 from abc import ABC, abstractmethod
+from datetime import datetime
 
 from app.common.types import FeedingEventKey
 from app.domain.models.feeding_event import FeedingEvent
@@ -66,6 +67,8 @@ class IFeedingRepository(ABC):
     def get_latest_by_plant(self, plant_key: str, *, tenant_key: str) -> FeedingEvent | None: ...
 
     @abstractmethod
-    def get_recent_runoff_events(self, plant_key: str, limit: int = 5, *, tenant_key: str) -> list[FeedingEvent]:
-        """Return last N FeedingEvents with non-null runoff_ec, ordered by timestamp desc."""
+    def get_recent_runoff_events(
+        self, plant_key: str, limit: int = 5, *, tenant_key: str, since: datetime | None = None
+    ) -> list[FeedingEvent]:
+        """Return last N FeedingEvents with non-null runoff_ec, taken after ``since``, ordered by timestamp desc."""
         ...
