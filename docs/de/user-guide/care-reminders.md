@@ -35,7 +35,7 @@ Jede Pflegekarte bietet drei Aktionen:
 3. **Später** (Schlummer-Symbol) — verschiebt die Erinnerung standardmäßig um einen Tag, ohne den Zeitpunkt der letzten Bestätigung zu verändern.
 
 !!! tip "Adaptives Lernen"
-    Wenn du eine Pflanze konsequent 8 statt 7 Tage nach der letzten Bestätigung gießt, passt das System das Intervall nach 3 aufeinanderfolgenden Bestätigungen automatisch an. Der Lerneffekt ist auf ±1 Tag pro Schritt begrenzt und kann das Intervall maximal um ±30 % gegenüber dem Basisintervall verändern.
+    Wenn du eine Pflanze konsequent 8 statt 7 Tage nach der letzten Bestätigung gießt, passt das System das Intervall nach 3 aufeinanderfolgenden Bestätigungen automatisch an. Der Lerneffekt ist auf ±1 Tag pro Schritt begrenzt und kann das Intervall maximal um ±30 % gegenüber dem Basisintervall verändern. Ein Gießintervall, das du selbst eingestellt hast, ändert das System nicht.
 
 ### Die nächste Gieß-Aufgabe entsteht sofort {#naechste-giess-aufgabe}
 
@@ -95,6 +95,23 @@ Jede Pflanze hat ein **Care Profile** (Pflegeprofil) mit den Pflegeintervallen f
 
 Im Bearbeiten-Dialog aktivierst oder deaktivierst du jeden Erinnerungstyp einzeln (Schalter) und passt sein Intervall über einen Schieberegler an; für Gießen wählst du zusätzlich die Gießmethode, für Düngen die Aktivmonate.
 
+### Welches Gießintervall gilt {#giessintervall-vorrang}
+
+Für das Gießintervall gibt es mehrere Quellen. Es gilt die erste, die einen Wert hat:
+
+1. **Dein Wert:** das Intervall, das du im Pflegeprofil geändert hast
+2. **Gelernt:** das Intervall, das sich aus deinen Bestätigungen ergeben hat
+3. **Art oder Sorte:** der Wert aus den Stammdaten der Pflanze, zum Beispiel 17 Tage für eine Zamioculcas
+4. **Phase:** der Wert der aktuellen Wachstumsphase
+5. **Pflegestil:** der Wert aus der Tabelle unten
+
+In Ruhephasen gilt weiter das Intervall der Ruhephase, auch wenn du ein eigenes eingestellt hast. Wird die Pflanze von einem [Nährstoffplan](planting-runs.md) gegossen, gibt der Plan die Termine vor. Im Winter kommt der [Winter-Faktor](#saisonale-anpassung) dazu.
+
+Übersicht, Aufgaben und Kalender zeigen denselben Termin. Mit **Auf Standard zurücksetzen** im Pflegeprofil verwirfst du deinen Wert und das gelernte Intervall.
+
+!!! note "Bei älteren Profilen"
+    Bei manchen älteren Profilen lässt sich nicht mehr feststellen, ob du das Intervall selbst eingestellt hast. Kamerplanter nimmt dann den längeren Abstand, denn zu viel Wasser schadet mehr als zu wenig. Stimmt er nicht, ändere das Intervall im Pflegeprofil.
+
 ### Pflegestil-Presets
 
 Das System kennt vordefinierte Pflegestile für typische Zimmerpflanzengruppen. Über das Feld **Pflegestil** im Bearbeiten-Dialog wählst du einen der folgenden zehn Presets — die Basiswerte gelten für den Sommer, im Winter wird das Gießintervall mit dem Winter-Faktor multipliziert:
@@ -119,7 +136,7 @@ Kamerplanter generiert Erinnerungen für die folgenden sechs Pflegeaufgaben:
 
 | Erinnerungstyp | Auslöser |
 |----------------|---------|
-| **Gießen** | Intervall seit letzter Bestätigung, saisonal angepasst |
+| **Gießen** | [Intervall](#giessintervall-vorrang) seit letzter Bestätigung, saisonal angepasst |
 | **Düngen** | Intervall + nur in Aktivmonaten des Pflegestils, nur wenn ein Nährstoffplan zugewiesen ist |
 | **Umtopfen** | Monate seit letztem Umtopfen |
 | **Schädlingskontrolle** | Festes Intervall (je nach Pflegestil, Standard 14 Tage) |
@@ -222,7 +239,7 @@ Für alle nicht gelisteten Familien greift der Fallback-Stil `tropical`, sofern 
 ## Häufige Fragen
 
 ??? question "Die Erinnerung erscheint zu spät — kann ich das anpassen?"
-    Ja. Öffne das Pflegeprofil der Pflanze und reduziere das Intervall über den Schieberegler. Alternativ wird das System nach ein paar Bestätigungen das Muster erkennen und das Intervall automatisch anpassen.
+    Ja. Öffne das Pflegeprofil der Pflanze und reduziere das Intervall über den Schieberegler. Dein Wert gilt ab der nächsten Erinnerung in jeder Phase, die keine Ruhephase ist. Hast du kein Gießintervall eingestellt, erkennt das System nach ein paar Bestätigungen das Muster und passt es automatisch an.
 
 ??? question "Ich habe eine Pflanze vergessen zu gießen — wie setze ich den Zähler zurück?"
     Bestätige die Pflege manuell über **Erledigt** in der Aufgaben-Übersicht (Quelle „Pflege"). Das System setzt den Zeitpunkt auf „jetzt" zurück, egal wie lange die letzte Bestätigung zurückliegt.
