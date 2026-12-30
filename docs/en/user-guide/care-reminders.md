@@ -135,9 +135,25 @@ The most common reason for a "missing" reminder is one of the following:
 - **Active watering schedule**: If the plant already has an active automatic watering schedule via a planting run, Kamerplanter suppresses additional manual watering and fertilizing reminders for that plant.
 - **Soil still moist enough**: If it has rained or you have already watered, Kamerplanter postpones the watering reminder — see [Watering Reminder After Rain](#giess-erinnerung-nach-regen).
 - **Nutrient plan requirement**: Fertilizing reminders only occur if a nutrient plan is assigned to the plant — regardless of care style.
-- **Dormant phase**: If the plant is in a dormant phase (winter dormancy, senescence, hardening-off, acclimatization, repotting recovery), all reminders except pest check are suppressed.
+- **Rest phase**: Some phases silence reminders — see [Reminders in Rest Phases](#erinnerungen-in-ruhephasen).
 - **Active months**: If the current month is outside the care style's active months (e.g. November–February for most houseplants), no fertilizing reminder is generated.
 - **On/off toggles**: Each reminder type can be individually disabled in the care profile.
+
+### Reminders in Rest Phases {#erinnerungen-in-ruhephasen}
+
+Which reminders you get depends on the plant's current phase. This applies to the due reminders, to the automatically created care tasks and to the watering forecast in the [calendar](calendar.md).
+
+| Phase | What you get |
+|-------|--------------|
+| Dormancy, dry storage (`dormancy`, `dry_storage`) | Checks only (for example for pests) and the tasks of the [season automation](season-automation.md). No watering, fertilizing or repotting. |
+| Winter rest, rest phase, maintenance, repotting recovery (`winter_rest`, `rest_phase`, `maintenance`, `repotting_recovery`) | Everything except fertilizing. |
+| All other phases, including senescence, hardening-off and acclimatization | Everything. |
+
+- **When the plant enters such a phase**, Kamerplanter closes its open care tasks that no longer fit as **Skipped** with the next daily planning run. This does not count as watering or fertilizing. Tasks in progress and tasks you reopened yourself stay open.
+- **When it leaves the phase**, due reminders appear again. The next daily planning run creates the tasks for them.
+
+!!! warning "Dormant in a pot: please check the substrate yourself"
+    In the dormancy phase Kamerplanter does not remind you to water even if the overwintering plan says "minimal" or "reduced". For container plants in their winter quarter, check now and then that the root ball does not dry out completely.
 
 !!! tip "Why no fertiliser in winter?"
     With reduced light in winter, the photosynthesis rate drops. Houseplants cannot absorb nutrients — fertiliser accumulates as salt in the substrate and damages the roots.

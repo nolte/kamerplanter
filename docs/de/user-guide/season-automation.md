@@ -69,7 +69,7 @@ Bei **Live-Wetter** zeigt dir Kamerplanter zusätzlich einen Frost-Countdown (�
 
 Sobald ein Standort in die Winterruhe wechselt, schaltet Kamerplanter für alle betroffenen Pflanzen automatisch einen eigenen Pflegeplan ein:
 
-- **Gießen** folgt der Gießvorgabe aus dem [Überwinterungsplan](overwintering.md) der jeweiligen Pflanze — von „gar nicht" (trocken gelagerte Knollen) bis „normal" (Pflanzen im hellen, frostfreien Winterquartier). Lautet die Vorgabe „gar nicht", schließt Kamerplanter eine noch offene Gießaufgabe der Pflanze als **Übersprungen**, und ihre Benachrichtigung verschwindet aus deinen offenen Meldungen, statt den ganzen Winter als überfällig zu eskalieren. Als Gießen zählt das nicht.
+- **Gießen** folgt der Gießvorgabe aus dem [Überwinterungsplan](overwintering.md) der jeweiligen Pflanze — von „gar nicht" (trocken gelagerte Knollen) bis „normal" (Pflanzen im hellen, frostfreien Winterquartier). Lautet die Vorgabe „gar nicht", schließt Kamerplanter eine noch offene Gießaufgabe der Pflanze als **Übersprungen**, und ihre Benachrichtigung verschwindet aus deinen offenen Meldungen, statt den ganzen Winter als überfällig zu eskalieren. Als Gießen zählt das nicht. Steht die Pflanze in der Phase Dormanz oder Trockenlagerung, gibt es unabhängig von der Vorgabe keine Gieß-Erinnerung (siehe [Erinnerungen in Ruhephasen](care-reminders.md#erinnerungen-in-ruhephasen)).
 - **Düngen** pausiert vollständig.
 - Zwei neue Kontroll-Erinnerungen erscheinen bei Bedarf zusammen mit deinen übrigen [Aufgaben](tasks.md) (Quelle „Pflege"):
 

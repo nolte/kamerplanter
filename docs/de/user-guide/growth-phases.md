@@ -322,7 +322,7 @@ Mehrjährige Pflanzen (Zimmerpflanzen, Beerensträucher, Obstbäume) nutzen eine
 
 Während der Winterruhe:
 - Werden Düngempfehlungen ausgesetzt
-- Werden Bewässerungs-Intervalle verlängert
+- Entstehen keine Gieß- und Düngeerinnerungen, nur Kontrollen (siehe [Erinnerungen in Ruhephasen](care-reminders.md#erinnerungen-in-ruhephasen))
 - Erscheinen saisonale Aufgaben (z.B. "Überwinterungsschutz anbringen")
 
 ### Aus der Dormanz zurückkehren

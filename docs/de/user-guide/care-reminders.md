@@ -135,9 +135,25 @@ Die häufigste Ursache für eine „fehlende" Erinnerung ist einer der folgenden
 - **Aktiver Gießplan**: Hat die Pflanze über einen Pflanzdurchlauf bereits einen aktiven automatischen Gießplan, unterdrückt Kamerplanter zusätzliche manuelle Gieß- und Düngeerinnerungen für diese Pflanze.
 - **Boden noch feucht genug**: Hat es geregnet oder hast du schon gegossen, verschiebt Kamerplanter die Gieß-Erinnerung — siehe [Gieß-Erinnerung nach Regen](#giess-erinnerung-nach-regen).
 - **Nährstoffplan-Voraussetzung**: Düngeerinnerungen entstehen nur, wenn der Pflanze ein Nährstoffplan zugewiesen ist — unabhängig vom Pflegestil.
-- **Ruhephase (Dormanz)**: Befindet sich die Pflanze in einer Ruhephase (Winterruhe, Seneszenz, Abhärtungsphase, Akklimatisierung, Umtopf-Erholung), werden alle Erinnerungen außer der Schädlingskontrolle unterdrückt.
+- **Ruhephase**: Manche Phasen schalten Erinnerungen stumm — siehe [Erinnerungen in Ruhephasen](#erinnerungen-in-ruhephasen).
 - **Aktivmonate**: Liegt der aktuelle Monat außerhalb der Aktivmonate des Pflegestils (z.B. November–Februar bei den meisten Zimmerpflanzen), entsteht keine Düngeerinnerung.
 - **Ein-/Aus-Schalter**: Jeder Erinnerungstyp lässt sich im Pflegeprofil einzeln deaktivieren.
+
+### Erinnerungen in Ruhephasen {#erinnerungen-in-ruhephasen}
+
+Welche Erinnerungen du bekommst, hängt von der aktuellen Phase der Pflanze ab. Das gilt für die fälligen Erinnerungen, für die automatisch erstellten Pflegeaufgaben und für die Gießvorschau im [Kalender](calendar.md).
+
+| Phase | Was du bekommst |
+|-------|-----------------|
+| Dormanz, Trockenlagerung (`dormancy`, `dry_storage`) | Nur Kontrollen (zum Beispiel auf Schädlinge) und die Aufgaben der [Saison-Automatik](season-automation.md). Kein Gießen, Düngen oder Umtopfen. |
+| Winterruhe, Ruhephase, Erhaltungsphase, Umtopf-Erholung (`winter_rest`, `rest_phase`, `maintenance`, `repotting_recovery`) | Alles außer Düngen. |
+| Alle anderen Phasen, auch Seneszenz, Abhärtung und Eingewöhnung | Alles. |
+
+- **Wechselt die Pflanze in eine solche Phase**, schließt Kamerplanter ihre offenen, jetzt unpassenden Pflegeaufgaben bei der nächsten täglichen Planung als **Übersprungen**. Als Gießen oder Düngen zählt das nicht. Aufgaben in Bearbeitung und solche, die du selbst wieder geöffnet hast, bleiben offen.
+- **Verlässt sie die Phase**, erscheinen fällige Erinnerungen wieder. Die Aufgaben dazu legt die nächste tägliche Planung an.
+
+!!! warning "Dormanz im Topf: bitte selbst nach dem Substrat sehen"
+    In der Phase Dormanz erinnert dich Kamerplanter auch dann nicht ans Gießen, wenn im Überwinterungsplan „minimal" oder „reduziert" steht. Prüfe bei Kübelpflanzen im Winterquartier ab und zu, ob der Ballen ganz austrocknet.
 
 !!! tip "Warum kein Dünger im Winter?"
     Bei reduziertem Licht im Winter sinkt die Photosynthese-Rate. Zimmerpflanzen können die Nährstoffe nicht verwerten — Dünger akkumuliert als Salz im Substrat und schädigt die Wurzeln.

@@ -322,7 +322,7 @@ Perennial plants (houseplants, berry bushes, fruit trees) use a recurring phase 
 
 During dormancy:
 - Fertilization recommendations are suspended
-- Watering intervals are extended
+- There are no watering or fertilizing reminders, only checks (see [Reminders in Rest Phases](care-reminders.md#erinnerungen-in-ruhephasen))
 - Seasonal tasks appear (e.g. "Apply winter protection")
 
 ### Returning from Dormancy
