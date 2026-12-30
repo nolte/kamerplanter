@@ -105,7 +105,7 @@ Die Reihenfolge kommt allein aus der **Mischpriorität**, die bei jedem Dünger 
 
 - **Zusätze ohne Dosis**, etwa CalMag im Mischprotokoll, stehen als eigener Schritt ohne Menge in der Liste. Nimm dafür die Dosis des Herstellers.
 - **Produkte mit EC-Beitrag 0**, etwa Rhino Skin oder Enzyme, kann das EC-Budget nicht dosieren. Trägst du eine Dosis ein, steht genau sie in der Anleitung, höchstens das hinterlegte Maximum. Sonst gilt auch hier die Dosis des Herstellers.
-- **Doppelt eingetragene Dünger** werden nur einmal dosiert. Hast du CalMag im CalMag-Feld und in der Düngerliste stehen, gilt die niedrigere Dosis, und eine Warnung sagt es dir.
+- **Doppelt eingetragene Dünger** werden nur einmal dosiert. Hast du CalMag im CalMag-Feld und in der Düngerliste stehen, gilt die niedrigere Dosis, und eine Warnung sagt es dir. Eine eingetragene **0** heißt: nicht dosieren, auch wenn an der anderen Stelle eine Dosis steht. Lässt du das Feld leer, zählt nur der andere Eintrag.
 - **Eigene Dünger** haben die Priorität, die du einträgst. Käme CalMag dadurch erst nach einem Basisdünger ins Wasser oder Silikat erst nach CalMag, warnt dich Kamerplanter. Das klappt, wenn der Dünger den Typ CalMag oder Silikat hat oder du ihn im EC-Budget-Rechner im passenden Feld wählst.
 
 !!! warning "Warum Silikat vor CalMag?"
