@@ -16,6 +16,7 @@ import { useTheme } from '@mui/material/styles';
 import { visuallyHidden } from '@mui/utils';
 import EditIcon from '@mui/icons-material/Edit';
 import CloseIcon from '@mui/icons-material/Close';
+import AddIcon from '@mui/icons-material/Add';
 import SettingsIcon from '@mui/icons-material/Settings';
 import DesktopWindowsIcon from '@mui/icons-material/DesktopWindows';
 import TabletIcon from '@mui/icons-material/Tablet';
@@ -30,20 +31,21 @@ import { kamiStateDashboardWelcome } from '@/assets/brand/illustrations';
 import DashboardViewNav, { DASHBOARD_PANEL_ID, dashboardTabId } from '@/components/dashboard/DashboardViewNav';
 import DashboardReadonlyGrid from '@/components/dashboard/DashboardReadonlyGrid';
 import { DashboardDataProvider, useDashboardPending } from '@/components/dashboard/DashboardDataContext';
-import WidgetConfigDialog from '@/components/dashboard/WidgetConfigDialog';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import { fetchWidgetCatalog, fetchAggregated } from '@/store/slices/dashboardSlice';
 import { setBreadcrumbs } from '@/store/slices/uiSlice';
 import { useDashboardEditSession } from '@/hooks/useDashboardEditSession';
 import { useDashboardLayout } from '@/hooks/useDashboardLayout';
+import { useWidgetLabel } from '@/hooks/useWidgetLabel';
 import { useRequestLanguage } from '@/hooks/useRequestLanguage';
 import {
   GRID_COLS_BY_BREAKPOINT,
   placementsForBreakpoint,
   widgetDefinition,
-  widgetLabelKey,
+  type WidgetKey,
 } from '@/config/dashboardWidgetCatalog';
 import {
+  addWidget,
   moveWidget,
   resizeWidget,
   removeWidget,
@@ -62,6 +64,8 @@ import type { DashboardLayout, DashboardWidgetInstance, WidgetPlacement } from '
 import { settingsSectionPath } from '@/config/settingsGroups';
 
 const DashboardEditGrid = lazy(() => import('@/components/dashboard/DashboardEditGrid'));
+const WidgetCatalogDialog = lazy(() => import('@/components/dashboard/WidgetCatalogDialog'));
+const WidgetConfigDialog = lazy(() => import('@/components/dashboard/WidgetConfigDialog'));
 const NotFoundPage = lazy(() => import('@/pages/NotFoundPage'));
 
 type Breakpoint = 'lg' | 'md' | 'sm';
@@ -137,17 +141,19 @@ export default function DashboardPage() {
   const [announcement, setAnnouncement] = useState('');
   const [hintDismissed, setHintDismissed] = useState(isPersonalizationHintDismissed());
   const [configTarget, setConfigTarget] = useState<DashboardWidgetInstance | null>(null);
+  const [catalogOpen, setCatalogOpen] = useState(false);
   const session = useDashboardEditSession({
     layout,
     viewKey,
     place,
     isPhone,
-    staging: configTarget !== null,
+    staging: configTarget !== null || catalogOpen,
     save,
   });
   const { editing: editMode, working, dirty, saving, saveFailed, garden } = session;
   const pageRef = useRef<HTMLDivElement>(null);
   const saveButtonRef = useRef<HTMLButtonElement>(null);
+  const addButtonRef = useRef<HTMLButtonElement>(null);
   const editSurfaceRef = useRef<HTMLDivElement>(null);
   const tileRemovedRef = useRef(false);
 
@@ -157,6 +163,8 @@ export default function DashboardPage() {
     setShownViewKey(viewKey);
     setConfigTarget(null);
   }
+  // REQ-045 §3.8 — nothing is added on the dashboard below 600px, and nothing outside an edit session.
+  if (catalogOpen && (isPhone || !editMode)) setCatalogOpen(false);
 
   // REQ-045 §3.10 — the other garden does not have the address of this one's view.
   const shownGarden = useRef(garden);
@@ -170,6 +178,7 @@ export default function DashboardPage() {
   // The view the user is just deleting at its own address: it is gone a moment before the page is somewhere else. Until
   // then the navigation stays, which knows where to go and where to put the focus.
   const [leaving, setLeaving] = useState<string | null>(null);
+  if (leaving !== null && leaving !== place) setLeaving(null);
   const [lastShown, setLastShown] = useState(shown);
   if (shown !== null && shown !== lastShown) setLastShown(shown);
   const navigated = shown ?? (leaving === place ? lastShown : null);
@@ -197,7 +206,11 @@ export default function DashboardPage() {
     if (!catalogLoaded) void dispatch(fetchWidgetCatalog());
   }, [dispatch, catalogLoaded]);
 
-  const activeWidgetKeys = useMemo(() => layout.widgets.map((w) => w.widget_key), [layout.widgets]);
+  // Those of the working copy too, so a widget just added shows its data while it is arranged.
+  const activeWidgetKeys = useMemo(
+    () => [...new Set([...layout.widgets, ...(working?.widgets ?? [])].map((w) => w.widget_key))],
+    [layout.widgets, working?.widgets],
+  );
   useEffect(() => {
     if (loaded && activeWidgetKeys.length) void dispatch(fetchAggregated(activeWidgetKeys));
   }, [dispatch, loaded, activeWidgetKeys.join(','), requestLanguage]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -229,6 +242,29 @@ export default function DashboardPage() {
     if (session.change(next) && announce) setAnnouncement(announce);
   };
 
+  // UI-NFR-002 — what opened the catalog may be gone (the gear, the button of the empty dashboard).
+  const catalogWasOpen = useRef(false);
+  useEffect(() => {
+    if (catalogWasOpen.current && !catalogOpen) addButtonRef.current?.focus();
+    catalogWasOpen.current = catalogOpen;
+  }, [catalogOpen]);
+
+  // A save that outlived its session (#3360 ends a session without
+  // changes below 600px) must not close the next one when it lands.
+  // Nor may an edit start on a dashboard that is not loaded.
+  const canEdit = loaded && !saving;
+  const labelOf = useWidgetLabel(effectiveLayout.widgets);
+  const addWidgets = () => {
+    if (isPhone) {
+      const state = shown && { dashboardView: { dashboardKey: shown.dashboard.key, viewId: shown.view.view_id } };
+      navigate(settingsSectionPath('dashboard'), { state });
+      return;
+    }
+    if (!canEdit || session.isSaving()) return;
+    if (!editMode) session.enter();
+    setCatalogOpen(true);
+  };
+
   const orderedInstances = useMemo(() => {
     const placements = placementsForBreakpoint(effectiveLayout, breakpoint);
     const byId = new Map(effectiveLayout.widgets.map((w) => [w.instance_id, w]));
@@ -239,8 +275,9 @@ export default function DashboardPage() {
 
   const widgetProps = (instance: DashboardWidgetInstance) => {
     const idx = orderedInstances.findIndex((w) => w.instance_id === instance.instance_id);
-    const label = t(widgetLabelKey(instance.widget_key));
+    const label = labelOf(instance);
     return {
+      label,
       isFirst: idx <= 0,
       isLast: idx === orderedInstances.length - 1,
       unavailableReasonKey: widgetUnavailableReason(instance.widget_key),
@@ -396,16 +433,31 @@ export default function DashboardPage() {
               </Button>
             </Tooltip>
           )}
-          <Tooltip title={t('dashboard.manageWidgets')}>
-            <IconButton
-              aria-label={t('dashboard.manageWidgets')}
-              onClick={() => navigate(settingsSectionPath('dashboard'))}
-              sx={{ minWidth: 48, minHeight: 48 }}
-              data-testid="dashboard-manage-link"
+          {gridEditable ? (
+            <Button
+              ref={addButtonRef}
+              variant="outlined"
+              startIcon={<AddIcon />}
+              disabled={saving}
+              onClick={addWidgets}
+              sx={{ minHeight: 48 }}
+              data-testid="dashboard-add-widget"
             >
-              <SettingsIcon />
-            </IconButton>
-          </Tooltip>
+              {t('dashboard.catalog.title')}
+            </Button>
+          ) : (
+            <Tooltip title={t('dashboard.manageWidgets')}>
+              <IconButton
+                aria-label={t('dashboard.manageWidgets')}
+                aria-disabled={(!isPhone && !canEdit) || undefined}
+                onClick={addWidgets}
+                sx={{ minWidth: 48, minHeight: 48 }}
+                data-testid="dashboard-manage-link"
+              >
+                <SettingsIcon />
+              </IconButton>
+            </Tooltip>
+          )}
           {editMode ? (
             <>
               <Button
@@ -434,10 +486,7 @@ export default function DashboardPage() {
               <Button
                 variant="outlined"
                 startIcon={<EditIcon />}
-                // A save that outlived its session (#3360 ends a session without
-                // changes below 600px) must not close the next one when it lands.
-                // Nor may an edit start on a dashboard that is not loaded.
-                disabled={saving || !loaded}
+                disabled={!canEdit}
                 onClick={session.enter}
                 sx={{ minHeight: 48 }}
                 data-testid="dashboard-edit-toggle"
@@ -561,19 +610,22 @@ export default function DashboardPage() {
             >
               <Button
                 variant="contained"
-                onClick={() => navigate(settingsSectionPath('dashboard'))}
+                onClick={addWidgets}
                 sx={{ minHeight: 48 }}
+                data-testid="dashboard-empty-choose"
               >
                 {t('dashboard.empty.chooseWidgets')}
               </Button>
-              <Button
-                variant="outlined"
-                onClick={reset}
-                sx={{ minHeight: 48 }}
-                data-testid="dashboard-empty-reset"
-              >
-                {t('dashboard.empty.restoreDefault')}
-              </Button>
+              {!editMode && (
+                <Button
+                  variant="outlined"
+                  onClick={reset}
+                  sx={{ minHeight: 48 }}
+                  data-testid="dashboard-empty-reset"
+                >
+                  {t('dashboard.empty.restoreDefault')}
+                </Button>
+              )}
             </Stack>
           </Box>
         ) : (
@@ -632,15 +684,26 @@ export default function DashboardPage() {
         )}
       </Box>
 
-      {configTarget && (
-        <WidgetConfigDialog
-          open
-          widgetKey={configTarget.widget_key}
-          config={configTarget.config ?? {}}
-          onClose={() => setConfigTarget(null)}
-          onSave={handleConfigSave}
-        />
-      )}
+      <Suspense fallback={null}>
+        {configTarget && (
+          <WidgetConfigDialog
+            open
+            widgetKey={configTarget.widget_key}
+            label={labelOf(configTarget)}
+            config={configTarget.config ?? {}}
+            onClose={() => setConfigTarget(null)}
+            onSave={handleConfigSave}
+          />
+        )}
+        {catalogOpen && (
+          <WidgetCatalogDialog
+            widgets={effectiveLayout.widgets}
+            unavailableReason={widgetUnavailableReason}
+            onAdd={(key: WidgetKey) => mutate(addWidget(working ?? layout, key))}
+            onClose={() => setCatalogOpen(false)}
+          />
+        )}
+      </Suspense>
     </Box>
   );
 }

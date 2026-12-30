@@ -34,24 +34,33 @@ describe('Managing dashboards a11y', () => {
 
   it('the choice of dashboard and view', async () => {
     const { container } = renderPage();
-    await screen.findByRole('tablist');
+    await screen.findByTestId('dashboard-manage-view');
     await expectNoA11yViolations(container, { minImpact: 'serious', minElements: 30 });
   });
 
   it('an open menu', async () => {
     renderPage();
-    await userEvent.setup().click(screen.getByTestId('dashboard-manage-dashboard'));
+    await userEvent.setup().click(await screen.findByTestId('dashboard-manage-dashboard'));
     await expectNoA11yViolations(await screen.findByRole('menu'), { minImpact: 'serious', minElements: 15 });
   });
 
   it.each(['create', 'rename'])('the name dialog (%s)', async (action) => {
     const user = userEvent.setup();
     renderPage();
-    await user.click(screen.getByTestId('dashboard-manage-view'));
+    await user.click(await screen.findByTestId('dashboard-manage-view'));
     await user.click(await screen.findByTestId(`dashboard-manage-view-${action}`));
     await expectNoA11yViolations(await screen.findByTestId('dashboard-name-dialog'), {
       minImpact: 'serious',
       minElements: 12,
+    });
+  });
+
+  it('the widget catalog', async () => {
+    renderPage();
+    await userEvent.setup().click(screen.getByTestId('dashboard-manage-link'));
+    await expectNoA11yViolations(await screen.findByTestId('widget-catalog-dialog'), {
+      minImpact: 'serious',
+      minElements: 60,
     });
   });
 });

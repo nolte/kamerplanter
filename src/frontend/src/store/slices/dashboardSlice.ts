@@ -33,6 +33,8 @@ interface DashboardState {
    * optimistic `true` would leave it announcing a load that never happens.
    */
   aggregatedLoading: boolean;
+  /** The latest `fetchAggregated`: a slower answer of an earlier one is the data of a view shown before. */
+  aggregatedRequest?: string;
   error: string | null;
 }
 
@@ -80,14 +82,17 @@ const dashboardSlice = createSlice({
       .addCase(saveModuleVisibility.fulfilled, (state) => {
         state.catalogLoaded = false;
       })
-      .addCase(fetchAggregated.pending, (state) => {
+      .addCase(fetchAggregated.pending, (state, action) => {
         state.aggregatedLoading = true;
+        state.aggregatedRequest = action.meta?.requestId;
       })
       .addCase(fetchAggregated.fulfilled, (state, action) => {
+        if (state.aggregatedRequest !== action.meta?.requestId) return;
         state.aggregatedLoading = false;
         state.aggregated = action.payload;
       })
-      .addCase(fetchAggregated.rejected, (state) => {
+      .addCase(fetchAggregated.rejected, (state, action) => {
+        if (state.aggregatedRequest !== action.meta?.requestId) return;
         // Without this case the flag would stay true forever on a failed fetch,
         // and the announcement would claim a load that has already given up.
         // `error` is deliberately left alone: it is the catalogue's, it is the

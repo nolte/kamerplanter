@@ -9051,7 +9051,7 @@
       "left_other": "{{count}} Dashboards aus dem Light-Modus konnten nicht übernommen werden, meist weil der Garten schon 10 Dashboards hat. Diese bleiben in diesem Browser gespeichert."
     },
     "manageWidgets": "Widgets verwalten",
-    "coachmark": "Du kannst dein Dashboard anpassen: Widgets hinzufügen, anordnen und in der Größe ändern — über „Bearbeiten“ oder in den Einstellungen.",
+    "coachmark": "Du kannst dein Dashboard anpassen: Über „Bearbeiten“ fügst du Widgets hinzu, ordnest sie an und änderst ihre Größe.",
     "loading": {
       "announcement": "Dashboard wird geladen..."
     },
@@ -9104,7 +9104,7 @@
       "mobile": "Mobil",
       "applyToAll": "Aktuelle Anordnung für alle Breakpoints übernehmen",
       "applyToAllShort": "Für alle übernehmen",
-      "phoneHint": "Reihenfolge und Größe deiner Widgets änderst du auf dem Smartphone in den Einstellungen – über „Widgets verwalten“ (Zahnrad-Symbol). Das Anordnen per Ziehen gibt es ab 600 px Bildschirmbreite.",
+      "phoneHint": "Welche Widgets diese Ansicht zeigt, ihre Reihenfolge und ihre Größe änderst du auf dem Smartphone in den Einstellungen – über „Widgets verwalten“ (Zahnrad-Symbol). Das Anordnen per Ziehen gibt es ab 600 px Bildschirmbreite.",
       "pausedOnPhone": "Auf diesem schmalen Bildschirm kannst du das Dashboard nicht bearbeiten. Deine Änderungen sind noch nicht gespeichert: Speichere oder verwirf sie – oder mach das Fenster breiter, um weiterzuarbeiten.",
       "saveFailed": "Dein Layout konnte nicht gespeichert werden. Deine Änderungen sind noch da: Versuch es noch einmal oder verwirf sie mit „Abbrechen“.",
       "removeOf": "{{widget}} entfernen",
@@ -9336,6 +9336,17 @@
         "reset": "„{{name}}“ zurückgesetzt",
         "deleted": "„{{name}}“ gelöscht"
       }
+    },
+    "numberedWidget": "{{widget}} ({{number}})",
+    "catalog": {
+      "title": "Widget hinzufügen",
+      "intro": "Du kannst dasselbe Widget auch mehrfach hinzufügen. Gespeichert wird erst, wenn du das Dashboard speicherst.",
+      "search": "Widgets suchen",
+      "noMatch": "Kein Widget passt zu „{{search}}“.",
+      "full": "Mehr als {{max}} Widgets je Ansicht sind nicht möglich. Entferne eins, um Platz zu schaffen.",
+      "addOf": "{{widget}} hinzufügen",
+      "onDashboard": "Auf dem Dashboard: {{count}}",
+      "added": "{{widget}} hinzugefügt. Auf dem Dashboard: {{count}}"
     }
   },
   "storageSettings": {

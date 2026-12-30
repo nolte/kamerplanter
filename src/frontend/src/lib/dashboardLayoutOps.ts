@@ -9,6 +9,9 @@ import {
 
 type Breakpoint = 'lg' | 'md' | 'sm';
 
+/** The widgets a view can hold; the server refuses more (REQ-045 §2.1). */
+export const MAX_WIDGETS = 100;
+
 /** Sort placements into reading order (y then x) — the DOM/screenreader order
  *  (UI-NFR-002 R-026 / WCAG 1.3.2). */
 export function sortByReadingOrder(placements: WidgetPlacement[]): WidgetPlacement[] {

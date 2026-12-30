@@ -50,7 +50,7 @@ const HOME = dashboardWithViews('dash-home', 'Zuhause', { v1: 'Alles', v2: 'Pfle
 const BALCONY = dashboardWithViews('dash-balcony', 'Balkon', { b1: null });
 
 async function choose(user: ReturnType<typeof userEvent.setup>, scope: 'dashboard' | 'view', action: string) {
-  await user.click(screen.getByTestId(`dashboard-manage-${scope}`));
+  await user.click(await screen.findByTestId(`dashboard-manage-${scope}`));
   await user.click(await screen.findByTestId(`dashboard-manage-${scope}-${action}`));
 }
 
@@ -149,7 +149,7 @@ describe('at the limit', () => {
     const user = userEvent.setup();
     renderAt('/dashboard', dashboards);
 
-    await user.click(screen.getByTestId(`dashboard-manage-${scope}`));
+    await user.click(await screen.findByTestId(`dashboard-manage-${scope}`));
 
     for (const action of ['create', 'duplicate']) {
       const item = await screen.findByTestId(`dashboard-manage-${scope}-${action}`);
@@ -227,7 +227,7 @@ describe('renaming, copying, ordering', () => {
     const user = userEvent.setup();
     renderAt('/dashboard', [HOME, BALCONY]);
 
-    await user.click(screen.getByTestId('dashboard-manage-dashboard'));
+    await user.click(await screen.findByTestId('dashboard-manage-dashboard'));
     expect(await screen.findByTestId('dashboard-manage-dashboard-forward')).toHaveClass('Mui-disabled');
     await user.click(screen.getByTestId('dashboard-manage-dashboard-back'));
 
@@ -241,7 +241,7 @@ describe('renaming, copying, ordering', () => {
     await choose(user, 'dashboard', 'default');
 
     await waitFor(() => expect(stored().map((d) => d.is_default)).toEqual([false, true]));
-    await user.click(screen.getByTestId('dashboard-manage-dashboard'));
+    await user.click(await screen.findByTestId('dashboard-manage-dashboard'));
     await screen.findByTestId('dashboard-manage-dashboard-rename');
     expect(screen.queryByTestId('dashboard-manage-dashboard-default')).not.toBeInTheDocument();
   });
@@ -256,7 +256,7 @@ describe('resetting and deleting', () => {
     renderAt('/dashboard', [BALCONY]);
 
     for (const scope of ['dashboard', 'view']) {
-      await user.click(screen.getByTestId(`dashboard-manage-${scope}`));
+      await user.click(await screen.findByTestId(`dashboard-manage-${scope}`));
       expect(await screen.findByTestId(`dashboard-manage-${scope}-reset`)).toBeInTheDocument();
       expect(screen.queryByTestId(`dashboard-manage-${scope}-delete`)).not.toBeInTheDocument();
       await user.keyboard('{Escape}');
@@ -295,6 +295,10 @@ describe('resetting and deleting', () => {
     expect(seen).toEqual([]);
     observer.disconnect();
     await waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toHaveFocus());
+
+    // Opened again later, the old address is a dead end like any other.
+    await act(() => router.navigate('/dashboard/dash-home/v2'));
+    expect(await screen.findByTestId('not-found-page')).toBeInTheDocument();
   });
 
   it('deleting a view shows the first one of its dashboard', async () => {
@@ -369,6 +373,6 @@ it('nothing is managed while a view is being edited', async () => {
 
   await user.click(screen.getByTestId('dashboard-edit-toggle'));
 
-  expect(screen.getByTestId('dashboard-manage-dashboard')).toBeDisabled();
+  expect(await screen.findByTestId('dashboard-manage-dashboard')).toBeDisabled();
   expect(screen.getByTestId('dashboard-manage-view')).toBeDisabled();
 });
