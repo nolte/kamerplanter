@@ -104,6 +104,7 @@ def _build_phase_entries(
 ) -> list[NutrientPlanPhaseEntry]:
     """Build NutrientPlanPhaseEntry list from YAML phase data."""
     entries: list[NutrientPlanPhaseEntry] = []
+    entry_data: dict[str, Any]
     for entry_data in raw_entries:
         npk = entry_data.get("npk_ratio", [0.0, 0.0, 0.0])
 

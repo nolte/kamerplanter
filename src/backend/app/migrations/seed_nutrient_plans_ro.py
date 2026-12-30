@@ -108,6 +108,7 @@ def _build_phase_entries(
     fert_keys: dict[str, str],
 ) -> list[NutrientPlanPhaseEntry]:
     entries: list[NutrientPlanPhaseEntry] = []
+    entry_data: dict[str, Any]
     for entry_data in raw_entries:
         npk = entry_data.get("npk_ratio", [0.0, 0.0, 0.0])
 

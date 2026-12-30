@@ -85,6 +85,7 @@ def _build_phase_entries(
 ) -> list[NutrientPlanPhaseEntry]:
     """Construct NutrientPlanPhaseEntry list from YAML data."""
     entries: list[NutrientPlanPhaseEntry] = []
+    entry_data: dict[str, Any]
     for entry_data in entries_data:
         watering_override = None
         if entry_data.get("watering_schedule_override"):
