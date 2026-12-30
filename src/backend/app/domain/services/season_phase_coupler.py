@@ -19,14 +19,17 @@ species IS driven through the dormancy/restart cycle.
 
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
 import structlog
 
+from app.common.datetimes import as_utc
 from app.common.enums import CycleType, TransitionTrigger
 from app.common.exceptions import NotFoundError, PhaseTransitionError
 from app.common.log_privacy import loggable_error
 from app.domain.engines.cycle_resolver import resolve_effective_cycle
+from app.domain.engines.phase_role_map import is_rest_phase
 
 if TYPE_CHECKING:
     from app.domain.interfaces.phase_repository import IPhaseRepository
@@ -42,6 +45,9 @@ logger = structlog.get_logger(__name__)
 _DORMANCY_ROLE = "dormancy"
 # Literal fallback phase name for legacy sequences without a role-typed rest phase.
 _DORMANCY_PHASE = "dormancy"
+# How far back the end of a rest still belongs to the winter that ``pre_spring`` closes: more than any winter lasts,
+# less than the time since the previous spring.
+_THIS_WINTER = timedelta(days=183)
 
 
 class SeasonPhaseCoupler:
@@ -89,15 +95,31 @@ class SeasonPhaseCoupler:
         Transitions to the first growing phase after the rest (#3446): the species'
         cycle-restart anchor (E4), or the next phase that is no rest where the anchor
         is one. The transition engine records a perennial cycle restart; the cycle
-        number goes up unless entering the rest phase already raised it. Returns
-        ``True`` when the restart fired.
+        number goes up unless entering the rest phase already raised it. A plant whose
+        rest somebody ended by hand this winter stays where it is. Returns ``True``
+        when the restart fired.
         """
-        if not self._is_effective_perennial(plant):
+        if not self._is_effective_perennial(plant) or self._has_left_this_winters_rest(plant):
             return False
         target = self._phase_service.resolve_cycle_restart_phase_key(plant.species_key)
         if target is None:
             return False
         return self._transition(plant, target, "season_cycle_restart")
+
+    def _has_left_this_winters_rest(self, plant: PlantInstance) -> bool:
+        """Whether the plant grows again after a rest that ended this winter (#3446).
+
+        The history carries no season, so the end of the rest dates it: last year's rest ended about a year ago.
+        """
+        history = list(self._lifecycle_repo.get_phase_history(plant.key or ""))
+        if not history or is_rest_phase(history[-1].phase_name):
+            return False
+        rest_key = self._phase_service.find_phase_key_by_role(plant.species_key, _DORMANCY_ROLE)
+        winter_began = datetime.now(UTC) - _THIS_WINTER
+        return any(
+            entry.phase_key == rest_key and (ended := as_utc(entry.exited_at)) is not None and ended >= winter_began
+            for entry in history
+        )
 
     # ── Internals ───────────────────────────────────────────────────────
 

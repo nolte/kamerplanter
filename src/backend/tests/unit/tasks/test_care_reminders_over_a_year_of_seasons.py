@@ -1,6 +1,7 @@
 """#3446 — autumn, winter rest and spring over every seeded perennial sequence: the reminders have to come back.
 
-The real season coupler, phase service, transition engine, care service and care engine. The sequences are read from
+The real season coupler, phase service, transition engine, care service and care engine; the last test also runs the
+real season service, care activator and daily task. The sequences are read from
 the seed file, so a new one is covered as soon as it is added.
 """
 
@@ -15,19 +16,26 @@ import yaml
 from freezegun import freeze_time
 
 import app.migrations
-from app.common.enums import CycleType, ReminderType, TaskStatus
+from app.common.enums import CycleType, ReminderType, SeasonPhase, SiteType, TaskStatus, WinterWatering
 from app.domain.engines.care_reminder_engine import CareReminderEngine
 from app.domain.engines.phase_role_map import is_rest_phase
+from app.domain.engines.season_state_engine import SeasonStateTransition
 from app.domain.models.care_reminder import CareProfile
+from app.domain.models.overwintering_profile import OverwinteringProfile
 from app.domain.models.phase import PhaseHistory
 from app.domain.models.plant_instance import PlantInstance
+from app.domain.models.site import Site
 from app.domain.services.care_reminder_service import CareReminderService, PlantInPhase
+from app.domain.services.dormancy_care_activator import DormancyCareActivator
 from app.domain.services.phase_service import PhaseService
 from app.domain.services.season_phase_coupler import SeasonPhaseCoupler
+from app.domain.services.season_state_service import SeasonStateService
+from tests.support.care_daily_run import run_care_reminders
 from tests.support.perennial_cycle_fakes import FakePhaseRepo, FakePhaseSequenceRepo, FakePlantRepo
 from tests.unit.domain.services.care_task_fakes import FakeTaskRepo
 
 TENANT, PLANT, SPECIES = "tenant-1", "plant-1", "species-1"
+SITE = Site(key="site-1", tenant_key=TENANT, name="Garden", type=SiteType.OUTDOOR)
 _SEED = yaml.safe_load(
     (Path(app.migrations.__file__).parent / "seed_data" / "phase_sequences.yaml").read_text(encoding="utf-8")
 )
@@ -45,6 +53,10 @@ _NEVER_WATERED = {"dry_storage", "winter_hull_change"}
 
 def _growing(name: str) -> list[int]:
     return [e["sequence_order"] for e in SEQUENCES[name] if not is_rest_phase(e["phase_name"])]
+
+
+def _order(name: str, phase: str) -> int:
+    return next(e["sequence_order"] for e in SEQUENCES[name] if e["phase_name"] == phase)
 
 
 class _Garden:
@@ -73,6 +85,7 @@ class _Garden:
             instance_id="P-1",
             species_key=SPECIES,
             planted_on=date(2025, 4, 1),
+            site_key=SITE.key,
             current_phase_key=phases.entry_key(name, start_order),
             current_phase_started_at=started,
         )
@@ -88,13 +101,20 @@ class _Garden:
                 cycle_number=1,
             )
         )
-        self.coupler = SeasonPhaseCoupler(PhaseService(self.histories, self.plants, phases), self.histories, phases)
+        self.name = name
+        self.phases = phases
+        self.phase_service = PhaseService(self.histories, self.plants, phases)
+        self.coupler = SeasonPhaseCoupler(self.phase_service, self.histories, phases)
         self.tasks = FakeTaskRepo()
         self.engine = CareReminderEngine()
         self.profile = CareProfile(_key="cp", plant_key=PLANT, auto_create_watering_task=True, created_at=started)
         care = MagicMock()
         care.get_last_confirmation.return_value = None
         care.get_profile_by_plant_key.side_effect = lambda _key: self.profile
+        care.get_all_profiles.side_effect = lambda: [self.profile]
+        care.update_profile.side_effect = self._store_profile
+        care.count_plants_without_profile.return_value = 0
+        self.care_repo = care
         self.care = CareReminderService(
             care,
             self.engine,
@@ -103,6 +123,67 @@ class _Garden:
             lifecycle_repo=self.histories,
             phase_seq_repo=phases,
         )
+
+    def _store_profile(self, _key: str, profile: CareProfile) -> CareProfile:
+        self.profile = profile
+        return profile
+
+    def move(self, phase: str | int, on: str) -> None:
+        """The user changes the phase by hand."""
+        order = phase if isinstance(phase, int) else _order(self.name, phase)
+        with freeze_time(on):
+            self.phase_service.transition_phase(
+                PLANT, self.phases.entry_key(self.name, order), tenant_key=TENANT, force=True
+            )
+
+    def season(self, to_phase: SeasonPhase, on: str, setting: WinterWatering | None) -> None:
+        """The site changes its season: the real side effects of the season service."""
+        overwintering = MagicMock()
+        overwintering.get_profile_by_plant_key.return_value = OverwinteringProfile.model_construct(
+            key="ow-1",
+            plant_key=PLANT,
+            winter_watering=setting,
+            storage_check_interval_days=None,
+            dormancy_care_active=self.profile.dormancy_care_mode,
+        )
+        service = SeasonStateService(
+            MagicMock(),
+            MagicMock(),
+            MagicMock(),
+            MagicMock(),
+            DormancyCareActivator(self.care_repo),
+            self.care,
+            overwintering,
+            self.plants,
+            MagicMock(get_locations_by_site=MagicMock(return_value=[])),
+            phase_coupler=self.coupler,
+        )
+        with freeze_time(on):
+            service._apply_side_effects(
+                SITE,
+                SeasonStateTransition(
+                    changed=True,
+                    from_phase=SeasonPhase.GROWING,
+                    to_phase=to_phase,
+                    season_year=2026,
+                    consecutive_signal_days=0,
+                    reason_i18n_key="pages.season.trigger.frostForecast",
+                ),
+            )
+
+    def run_daily(self, monkeypatch: pytest.MonkeyPatch, on: str) -> set[ReminderType | None]:
+        """The open watering and fertilizing tasks after the real daily run."""
+        with freeze_time(on):
+            run_care_reminders(
+                monkeypatch,
+                care_service=self.care,
+                plant_repo=self.plants,
+                lifecycle_repo=self.histories,
+                phase_seq_repo=self.phases,
+                nutrient_plan_repo=MagicMock(),
+                task_repo=self.tasks,
+            )
+        return {t.reminder_type for t in self.tasks.store if t.status == TaskStatus.PENDING} & BOTH
 
     @property
     def plant(self) -> PlantInstance:
@@ -191,3 +272,85 @@ def test_each_winter_counts_one_cycle(name: str, start: int) -> None:
     history = garden.histories.get_phase_history(PLANT)
     assert [h.phase_key for h in history if h.exited_at is None] == [garden.plant.current_phase_key]
     assert all(earlier.exited_at == later.entered_at for earlier, later in zip(history, history[1:], strict=False))
+
+
+@pytest.mark.parametrize("position", [1, -1], ids=["second growing phase", "last growing phase"])
+@pytest.mark.parametrize("name", RESTING)
+def test_ending_the_rest_by_hand_counts_the_cycle_and_spring_leaves_the_plant_there(name: str, position: int) -> None:
+    """The user skips ``sprouting``: any growing phase begins the new cycle, and spring does not lead back."""
+    growing = _growing(name)
+    garden = _Garden(name, growing[0])
+    garden.winter(2026, None)
+    garden.move(growing[position] if len(growing) > 1 else growing[0], "2027-02-10")
+    assert garden.cycles() == [1, 1, 2]
+    chosen = garden.phase
+
+    assert not garden.spring(2027)
+    assert garden.phase == chosen
+    assert garden.cycles() == [1, 1, 2]
+
+    garden.winter(2027, None)
+    assert garden.spring(2028)
+    assert max(garden.cycles()) == 3
+
+
+def test_a_second_rest_inside_the_cycle_counts_no_cycle() -> None:
+    garden = _Garden("cam_double_rest", 0)
+    for year in (2026, 2027):
+        garden.winter(year, None)
+        garden.spring(year + 1)
+        assert max(garden.cycles()) == year - 2024
+
+        garden.move("flowering", f"{year + 1}-05-01")
+        garden.move("summer_rest", f"{year + 1}-06-15")
+        garden.move("active_growth", f"{year + 1}-09-01")
+        assert max(garden.cycles()) == year - 2024
+
+
+def test_two_rests_in_a_row_count_one_cycle() -> None:
+    """Without a season signal the plant runs through both rests in sequence order."""
+    garden = _Garden("cam_double_rest", 0)
+    garden.move("winter_hull_change", "2026-12-01")
+    garden.move("summer_rest", "2027-03-01")
+    garden.move("active_growth", "2027-08-01")
+
+    assert garden.cycles() == [1, 1, 1, 2]
+
+
+def test_undoing_the_end_of_the_rest_restores_the_cycle_number() -> None:
+    """The undo of a run transition marks the new entry undone and reopens the closed one (REQ-013 §4.3b)."""
+    garden = _Garden("perennial_standard", _order("perennial_standard", "vegetative"))
+    garden.winter(2026, None)
+    before = garden.plant.model_copy()
+    garden.move("vegetative", "2027-02-10")
+    assert garden.cycles() == [1, 1, 2]
+
+    rest, growth = garden.histories.get_phase_history(PLANT)[-2:]
+    growth.undone_at = growth.exited_at = datetime(2027, 2, 10, 1, tzinfo=UTC)
+    rest.exited_at = None
+    garden.plants.update(PLANT, before)
+    assert garden.cycles() == [1, 1]
+
+    # An undone end of the rest neither counts nor keeps spring from moving the plant.
+    assert garden.spring(2027)
+    assert garden.phase == "sprouting"
+    assert garden.cycles() == [1, 1, 2]
+
+
+@pytest.mark.parametrize("setting", [None, WinterWatering.NONE, WinterWatering.MINIMAL])
+def test_the_season_service_and_the_daily_run_take_a_plant_through_autumn_and_spring(
+    setting: WinterWatering | None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    garden = _Garden("perennial_standard", _order("perennial_standard", "vegetative"))
+    assert garden.run_daily(monkeypatch, "2026-09-15") == BOTH
+
+    garden.season(SeasonPhase.WINTER_DORMANCY, "2026-12-01", setting)
+    assert garden.phase == "dormancy"
+    assert garden.profile.dormancy_care_mode is True
+    in_winter = set() if setting == WinterWatering.NONE else {ReminderType.WATERING}
+    assert garden.run_daily(monkeypatch, "2026-12-02") == in_winter
+
+    garden.season(SeasonPhase.PRE_SPRING, "2027-04-01", setting)
+    assert garden.phase == "sprouting"
+    assert garden.profile.dormancy_care_mode is False
+    assert garden.run_daily(monkeypatch, "2027-04-02") == BOTH

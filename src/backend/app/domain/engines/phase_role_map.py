@@ -286,3 +286,13 @@ def growing_restart_order(phases: Iterable[tuple[int, str]], anchor: int) -> int
     if start is None:
         return None
     return next((order for order, name in ordered[start:] + ordered[:start] if not is_rest_phase(name)), None)
+
+
+def closing_rest_name(phases: Iterable[tuple[int, str]], anchor: int) -> str | None:
+    """The rest phase whose end begins a new cycle: the restart entry itself, or the first rest of the path (#3446).
+
+    The first rest is the one the season signal leads into. A further rest inside the cycle (``summer_rest`` of
+    ``cam_double_rest``) closes nothing. ``None`` for a path without a rest phase.
+    """
+    rests = [(order, name) for order, name in sorted(phases) if is_rest_phase(name)]
+    return next((name for order, name in rests if order == anchor), rests[0][1] if rests else None)

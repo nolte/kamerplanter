@@ -10,9 +10,8 @@ once as an entry of a phase sequence and once as an older growth phase.
 
 from __future__ import annotations
 
-import sys
 from datetime import UTC, date, datetime, timedelta
-from types import ModuleType, SimpleNamespace
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import MagicMock
 
@@ -27,6 +26,7 @@ from app.domain.models.plant_instance import PlantInstance
 from app.domain.models.task import Task
 from app.domain.services.care_reminder_service import CareReminderService, PlantInPhase
 from app.domain.services.notification_propagation_service import NotificationPropagationService
+from tests.support.care_daily_run import run_care_reminders
 from tests.unit.domain.services.care_task_fakes import FakeTaskRepo
 from tests.unit.domain.services.notification_fakes import FakeNotificationRepo
 
@@ -170,25 +170,15 @@ class _World:
         return {entry.reminder_type for entry in self.service.get_care_dashboard_for_tenant(tenant_key=TENANT)}
 
     def run_daily(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        run_repo = MagicMock()
-        run_repo.get_plant_keys_with_active_schedule.return_value = set()
-        dependencies: Any = ModuleType("app.common.dependencies")
-        dependencies.get_care_reminder_service = lambda: self.service
-        dependencies.get_lifecycle_repo = lambda: self.lifecycle_repo
-        dependencies.get_membership_repo = MagicMock()
-        dependencies.get_nutrient_plan_repo = lambda: self.nutrient_plans
-        dependencies.get_phase_sequence_repo = lambda: self.sequence_repo
-        dependencies.get_plant_repo = lambda: self.plant_repo
-        dependencies.get_planting_run_repo = lambda: run_repo
-        dependencies.get_season_state_repo = MagicMock()
-        dependencies.get_task_repo = lambda: self.tasks
-        dependencies.get_tenant_repo = MagicMock()
-        monkeypatch.setitem(sys.modules, "app.common.dependencies", dependencies)
-        monkeypatch.setattr("app.tasks.tenant_gate.ActiveTenants", lambda _repo: lambda _tenant: True)
-
-        from app.tasks.care_tasks import generate_due_care_reminders
-
-        generate_due_care_reminders()
+        run_care_reminders(
+            monkeypatch,
+            care_service=self.service,
+            plant_repo=self.plant_repo,
+            lifecycle_repo=self.lifecycle_repo,
+            phase_seq_repo=self.sequence_repo,
+            nutrient_plan_repo=self.nutrient_plans,
+            task_repo=self.tasks,
+        )
 
     def open_types(self) -> set[ReminderType | None]:
         return {t.reminder_type for t in self.tasks.store if t.status in (TaskStatus.PENDING, TaskStatus.IN_PROGRESS)}

@@ -90,7 +90,7 @@ class FakePhaseRepo:
         self._seq = 0
 
     def get_phase_history(self, plant_key: str) -> list[PhaseHistory]:
-        return [h for h in self._histories if h.plant_instance_key == plant_key]
+        return [h for h in self._histories if h.plant_instance_key == plant_key and h.undone_at is None]
 
     def get_active_phase_histories(self, plant_keys: Collection[str]) -> dict[str, PhaseHistory]:
         """The batched read the scan uses (MT-032, #2128): the earliest open entry per plant."""
@@ -144,6 +144,11 @@ class FakePlantRepo:
 
     def get_or_raise(self, key: str) -> PlantInstance:
         return self._plants[key]
+
+    def find_by_field(self, field: str, value: object, *, extra_filters: list[tuple[str, str, object]]) -> list:
+        assert all(op == "==" for _, op, _ in extra_filters)
+        wanted = [(field, value), *((name, expected) for name, _, expected in extra_filters)]
+        return [p for p in self._plants.values() if all(getattr(p, name) == expected for name, expected in wanted)]
 
     def update(self, key: str, plant: PlantInstance) -> PlantInstance:
         self._plants[key] = plant

@@ -411,7 +411,9 @@ Die #616 eingeführten fein-getypten Sequenzen (REQ-003 §D14) verwenden **botan
 
 - **Wachstumsphasen-Kopplung aus der Ruhe (`SeasonPhaseCoupler.restart_cycle`, #3446).** Beim Übergang → `pre_spring` kommt die Pflanze in die **erste Wachstumsphase nach der Ruhe** (`resolve_cycle_restart_phase_key`): in den Neustart-Eintrag der Sequenz (`cycle_restart_entry_order`) oder, wenn dieser selbst eine Ruhephase ist (`is_rest_phase`), in den nächsten Eintrag in Sequenzreihenfolge, der keine ist. Steht die Ruhe am Ende der Sequenz (`geophyte_fine`: `dry_storage`), beginnt die Suche wieder vorn. Folgt auf die Ruhe die Blüte (`perennial_fruit_early`, `perennial_winter_flower`), ist die Blüte das Ziel. Vorher blieb eine Pflanze mit `dormancy` als Neustart-Eintrag dauerhaft in der Ruhe.
 
-- **Zykluszähler.** Je Winter steigt `cycle_number` genau einmal: beim Wechsel aus der letzten Phase in den Neustart-Eintrag oder, wenn dieser Wechsel nicht stattfand, beim Verlassen der Ruhe. Verlässt eine neue Pflanze die Ruhephase, in der sie begonnen hat, bleibt sie in ihrem ersten Zyklus.
+- **Zykluszähler.** Je Umlauf steigt `cycle_number` genau einmal. Beim Wechsel aus der letzten Phase in den Neustart-Eintrag steigt er sofort. Fand dieser Wechsel nicht statt, steigt er beim Verlassen der Ruhe, die den Umlauf schließt, gleich in welche Wachstumsphase. Diese Ruhe ist der Neustart-Eintrag selbst oder, wenn er keine Ruhephase ist, die erste Ruhephase der Sequenz (die, in die auch das Wintersignal führt). Eine weitere Ruhe im Umlauf zählt nicht (`cam_double_rest`: `winter_hull_change` zählt, ein späteres `summer_rest` nicht). Verlässt eine neue Pflanze die Ruhephase, in der sie begonnen hat, bleibt sie in ihrem ersten Zyklus. Die Zahl wird aus der Historie bestimmt; ein rückgängig gemachter Wechsel zählt nicht.
+
+- **Von Hand beendete Ruhe.** Wächst die Pflanze beim Übergang → `pre_spring` schon wieder, weil jemand ihre Ruhe in diesem Winter beendet hat (Ende der Ruhe höchstens 183 Tage her), bleibt sie in ihrer Phase.
 
 ### 3.6 Celery-Task-Einreihung
 
