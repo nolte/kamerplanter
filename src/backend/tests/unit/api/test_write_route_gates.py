@@ -3166,7 +3166,8 @@ class TestAnUnknownAnnotationIsUntyped:
 
 _EMERGENCY_STOP = ("POST", "/api/v1/t/{tenant_slug}/emergency-stop")
 _TASK_INSERT = "app.data_access.arango.task_repository::ArangoTaskRepository.create_task"
-_FALLBACK_TASK = "app.domain.services.actuator_service::ActuatorService._create_fallback_task"
+#: Named `_create_fallback_task` until #3463.
+_FALLBACK_TASK = "app.domain.services.actuator_service::ActuatorService._ensure_fallback_task"
 
 
 class TestTheActuatorFallbackTaskIsAWrite:
@@ -3174,7 +3175,7 @@ class TestTheActuatorFallbackTaskIsAWrite:
 
     `ActuatorService._task_repo` was annotated `Any | None`, so
     `self._task_repo.create_task(task)` neither resolved nor fell back, and
-    `_create_fallback_task` did not read as a writer. It is now annotated with
+    `_ensure_fallback_task` did not read as a writer. It is now annotated with
     `ITaskRepository` and resolves by TYPE — not by the name fallback, which
     reaches every `create_task` of the tree (``TaskService.create_task`` among
     them) and so names sinks the real path never touches.
