@@ -179,7 +179,7 @@ Im unteren Bereich des Dialogs siehst du eine schematische Vorschau einer Karte 
     Derzeit kannst du aus den acht vordefinierten Feldern wählen und ein freies Kurzhinweis-Textfeld nutzen. Vollständig benutzerdefinierte Felder sind für eine zukünftige Version geplant.
 
 ??? question "Kann ich den Nährstoffplan auch als CSV exportieren?"
-    Der CSV-Export ist in Planung. Aktuell ist nur der PDF-Export für Nährstoffpläne verfügbar. Über die interaktive API-Dokumentation (`/docs`) kannst du bereits jetzt die Rohdaten des Plans als JSON abrufen.
+    Der CSV-Export ist in Planung. Aktuell ist nur der PDF-Export für Nährstoffpläne verfügbar. Über die interaktive API-Dokumentation (`/api/v1/docs`) kannst du bereits jetzt die Rohdaten des Plans als JSON abrufen.
 
 ??? question "Sind die PDFs barrierefrei?"
     Ja. Alle generierten PDFs enthalten ein Dokumenttitel-Tag, das Sprachattribut und sind als Tagged PDF strukturiert, was die Lesbarkeit für Screenreader verbessert.

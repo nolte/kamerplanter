@@ -4,8 +4,8 @@ The Kamerplanter REST API follows OpenAPI 3.0. All endpoints are available under
 
 ## Interactive API Docs (with running backend)
 
-- **Swagger UI**: `http://localhost:8000/docs`
-- **ReDoc**: `http://localhost:8000/redoc`
+- **Swagger UI**: `http://localhost:8000/api/v1/docs`
+- **ReDoc**: `http://localhost:8000/api/v1/redoc`
 
 ## In This Section
 

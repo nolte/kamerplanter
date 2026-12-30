@@ -179,7 +179,7 @@ The lower part of the dialog shows a schematic preview of one card with the chos
     Currently you can choose from eight predefined fields and use a free short-note text field. Fully user-defined fields are planned for a future release.
 
 ??? question "Can I also export the nutrient plan as CSV?"
-    CSV export is planned. Currently only PDF export is available for nutrient plans. Via the interactive API documentation (`/docs`) you can already retrieve the raw plan data as JSON.
+    CSV export is planned. Currently only PDF export is available for nutrient plans. Via the interactive API documentation (`/api/v1/docs`) you can already retrieve the raw plan data as JSON.
 
 ??? question "Are the PDFs accessible?"
     Yes. All generated PDFs include a document title tag, the language attribute, and are structured as tagged PDFs, which improves readability for screen readers.
