@@ -19,6 +19,7 @@ from app.api.v1.calendar.tenant_router import router as tenant_calendar_router
 from app.api.v1.care_events.tenant_router import router as tenant_care_events_router
 from app.api.v1.care_reminders.tenant_router import router as tenant_care_reminders_router
 from app.api.v1.dashboard.tenant_router import router as tenant_dashboard_router
+from app.api.v1.dashboards.tenant_router import router as tenant_dashboards_router
 from app.api.v1.diagnose.tenant_router import router as tenant_diagnosis_router
 from app.api.v1.diary.tenant_router import router as tenant_diary_router
 from app.api.v1.equipment.tenant_router import router as tenant_equipment_router
@@ -134,6 +135,7 @@ tenant_scoped_router.include_router(tenant_pest_detection_router)
 tenant_scoped_router.include_router(tenant_calendar_router)
 tenant_scoped_router.include_router(tenant_care_reminders_router)
 tenant_scoped_router.include_router(tenant_dashboard_router)
+tenant_scoped_router.include_router(tenant_dashboards_router)
 tenant_scoped_router.include_router(tenant_overwintering_profiles_router)
 tenant_scoped_router.include_router(tenant_season_router)
 # REQ-031 KI-Assistent — /t/{slug}/ai/* (three-stage toggle enforced in-router)

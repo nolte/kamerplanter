@@ -216,6 +216,7 @@ class TenantExportEngine:
             "a platform admin's grant of the operator's own Home Assistant entities; meaningless elsewhere"
         ),
         "notifications": "notification delivery state of this installation's accounts (§8.3)",
+        "dashboards": "personal views of this installation's accounts, not the tenant's data (REQ-045 §4.1)",
         "calendar_feeds": "iCal subscription tokens of this installation's accounts are credentials",
         "ai_conversations": "an account's chat transcripts with a provider configuration that is not exported",
         "ai_tip_cache": "a cache, regenerated on demand",

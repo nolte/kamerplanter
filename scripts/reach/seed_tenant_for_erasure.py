@@ -66,6 +66,8 @@ SHAPE_OVERRIDES: dict[str, Any] = {
     "actuators": lambda: {"protocol": "manual"},
     # The feed stores only the SHA-256 of its iCal token since #2171 (#2229), never the token.
     "calendar_feeds": lambda: {"token_hash": secrets.token_hex(32)},
+    # A dashboard has at least one view (REQ-045 v2.0).
+    "dashboards": lambda: {"views": [{"view_id": "view-1"}]},
     # A grant names a real Home Assistant entity id (#2112), never a marker string.
     "tenant_ha_entity_grants": lambda: {"entity_id": f"sensor.reach_{secrets.token_hex(4)}"},
     "control_rules": lambda: {

@@ -172,6 +172,8 @@ def test_the_cascade_attribution_still_covers_every_account_owned_artefact():
         col.REFRESH_TOKENS,
         col.API_KEYS,
         col.USER_PREFERENCES,
+        # REQ-045 v2.0 (F-22) — the account's dashboards in every tenant.
+        col.DASHBOARDS,
         col.ONBOARDING_STATES,
         # #1700 — the registration membership and what hangs off it.
         col.HAS_MEMBERSHIP,

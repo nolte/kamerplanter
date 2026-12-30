@@ -9058,7 +9058,9 @@
     "gate": {
       "moduleHidden": "Modul ausgeblendet",
       "lightMode": "Im Light-Modus nicht verfügbar",
-      "aiDisabled": "KI-Funktion — erst nach Registrierung verfügbar"
+      "aiDisabled": "KI-Funktion — erst nach Registrierung verfügbar",
+      "unknownWidget": "Dieses Widget gibt es in dieser Version nicht",
+      "smartHomeOff": "Smart Home ist ausgeschaltet"
     },
     "categories": {
       "essentials": "Wesentliches",
@@ -9093,7 +9095,11 @@
       "applyToAllShort": "Für alle übernehmen",
       "phoneHint": "Reihenfolge und Größe deiner Widgets änderst du auf dem Smartphone in den Einstellungen – über „Widgets verwalten“ (Zahnrad-Symbol). Das Anordnen per Ziehen gibt es ab 600 px Bildschirmbreite.",
       "pausedOnPhone": "Auf diesem schmalen Bildschirm kannst du das Dashboard nicht bearbeiten. Deine Änderungen sind noch nicht gespeichert: Speichere oder verwirf sie – oder mach das Fenster breiter, um weiterzuarbeiten.",
-      "saveFailed": "Dein Layout konnte nicht gespeichert werden. Deine Änderungen sind noch da: Versuch es noch einmal oder verwirf sie mit „Abbrechen“."
+      "saveFailed": "Dein Layout konnte nicht gespeichert werden. Deine Änderungen sind noch da: Versuch es noch einmal oder verwirf sie mit „Abbrechen“.",
+      "removeOf": "{{widget}} entfernen",
+      "saveAnyway": "Trotzdem speichern",
+      "saveConflict": "Dieses Dashboard wurde inzwischen woanders geändert, zum Beispiel auf einem anderen Gerät. Mit „Trotzdem speichern“ ersetzt du den dortigen Stand durch deinen; mit „Abbrechen“ behältst du den dortigen.",
+      "endedByGardenChange": "Der Garten hat gewechselt. Deine nicht gespeicherten Änderungen am Dashboard des vorigen Gartens wurden nicht übernommen."
     },
     "config": {
       "title": "{{widget}} konfigurieren",
@@ -9101,7 +9107,13 @@
       "fields": {
         "location": "Standort",
         "timeframe_days": "Zeitraum (Tage)"
-      }
+      },
+      "errors": {
+        "text": "Bitte gib einen Text ein.",
+        "maxLength": "Höchstens {{max}} Zeichen.",
+        "integer": "Bitte gib eine ganze Zahl von {{min}} bis {{max}} ein."
+      },
+      "range": "Ganze Zahl von {{min}} bis {{max}}"
     },
     "settings": {
       "title": "Dashboard-Widgets",
@@ -9109,7 +9121,9 @@
       "reset": "Auf Standard zurücksetzen",
       "arrange": "Anordnen & Größe",
       "noActive": "Keine aktiven Widgets. Aktiviere unten Widgets aus dem Katalog.",
-      "inactiveModuleHidden": "inaktiv (Modul ausgeblendet)"
+      "saveConflict": "Dein Dashboard wurde inzwischen woanders geändert. Du siehst jetzt den gespeicherten Stand – deine letzte Änderung wurde nicht übernommen. Nimm sie bei Bedarf noch einmal vor.",
+      "saveFailed": "Deine Änderung konnte nicht gespeichert werden. Bitte versuch es noch einmal.",
+      "gardenChanged": "Der Garten hat inzwischen gewechselt. Deine letzte Änderung wurde nicht übernommen. Prüfe, welcher Garten ausgewählt ist, und nimm sie bei Bedarf noch einmal vor."
     },
     "events": {
       "none": "In den nächsten 7 Tagen steht nichts an.",
@@ -9240,7 +9254,10 @@
         "label": "Pflanzenübersicht",
         "description": "Kachelübersicht all deiner Pflanzen."
       }
-    }
+    },
+    "unknownWidget": "Unbekanntes Widget",
+    "unavailable": "Nicht verfügbar",
+    "loadFailed": "Dein Dashboard konnte nicht geladen werden."
   },
   "storageSettings": {
     "title": "Speicher",

@@ -787,6 +787,8 @@ class ErasureEngine:
         ErasureStep(collection="refresh_tokens", kind="document", executor="account_cascade", user_field="user_key"),
         ErasureStep(collection="api_keys", kind="document", executor="account_cascade", user_field="user_key"),
         ErasureStep(collection="user_preferences", kind="document", executor="account_cascade", user_field="user_key"),
+        # REQ-045 §4.1 (F-22) — the account's own dashboards in every tenant.
+        ErasureStep(collection="dashboards", kind="document", executor="account_cascade", user_field="user_key"),
         ErasureStep(collection="onboarding_states", kind="document", executor="account_cascade", user_field="user_key"),
         ErasureStep(
             collection="identification_requests",

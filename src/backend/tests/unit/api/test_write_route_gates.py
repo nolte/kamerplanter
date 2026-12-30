@@ -391,6 +391,10 @@ _INTENTIONAL_PERSISTING_READS: dict[str, tuple[str, frozenset[str]]] = {
                 # query) and the join is written to the security audit (``via: oidc_auto_join``).
                 "module-level query write _ROLLBACK_UNCLAIMED_AQL in app.data_access.arango.membership_repository"
                 "::ArangoMembershipRepository.delete_while_tenant_frozen",
+                # #2502 (REQ-045 §4.1) — that same join then clears the joining account's OWN dashboards left in the
+                # tenant by an earlier membership: matched on user and tenant, only after the membership is stored.
+                "raw query write in app.data_access.arango.user_dashboard_repository"
+                "::ArangoUserDashboardRepository.delete_by_user",
                 "self._db.collection(col.SECURITY_AUDIT_LOG).insert() in "
                 "app.data_access.arango.security_audit_repository::ArangoSecurityAuditRepository.record",
                 "self.collection.delete() in app.data_access.arango.base_repository::BaseArangoRepository._delete_doc",
@@ -527,6 +531,10 @@ _TENANT_ALLOWLIST: dict[str, tuple[Reason, str]] = {
     # ── Per-user state. The row belongs to the caller, not to the tenant, so a
     # domain role is the wrong axis: a viewer manages their own favourites,
     # notifications and onboarding exactly as a lead does.
+    "dashboards.tenant_router.update_view_layout": (
+        Reason.PER_USER,
+        "the caller's own dashboard: a viewer arranges theirs as a lead does (REQ-045 §4, F-22)",
+    ),
     "favorites.tenant_router.add_favorite": (
         Reason.PER_USER,
         "per-user favourite",
@@ -828,6 +836,11 @@ _NOT_AUTHORISATION: dict[str, str] = {
         "service dependency; its step-up (#1883) confirms, the route's require_platform_admin authorises"
     ),
     "get_user_preference_service": "service dependency",
+    "get_user_dashboard_service": "service dependency (REQ-045 v2.0)",
+    "refuse_api_key": (
+        "refuses a credential kind (an API key) on routes for a signed-in person, never a role; the membership is "
+        "`get_current_tenant`'s (REQ-045 §4)"
+    ),
     "get_oauth_engine": "engine dependency",
     "get_active_tenant_key": "resolves the header slug; the refusal is the get_current_user beneath it",
     "get_active_tenant_context": "same - authorisation is the get_current_user it depends on",
