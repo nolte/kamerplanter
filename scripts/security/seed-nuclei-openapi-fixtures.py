@@ -270,8 +270,9 @@ def join_as_grower(owner_token: str, scanner_token: str, slug: str) -> None:
     in a pass that reached 2632 the run before. A grower is refused on every
     route that can take the tenant away from it: rename and deletion, member
     roles and removal, invitations, tenant exports and erasure need the
-    management scope, deletes of domain resources the lead role. Domain reads and
-    writes stay open to it. The accepted loss (operator decision 2026-12-13):
+    management scope, deletes of domain resources the lead role. The one exception,
+    leaving the tenant, is dropped from the scanned OpenAPI document by the
+    workflow (run 52628708251). Domain reads and writes stay open to it. The accepted loss (operator decision 2026-12-13):
     those management and lead-only routes are probed only as refusals.
 
     The membership is made the way a person gets one: the owner creates a
