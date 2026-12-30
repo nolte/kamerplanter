@@ -272,6 +272,11 @@ but not deleted (Art. 17(3)(b)):
     Account deletion therefore does not delete these records; it only removes the
     personal reference. The record itself remains until the statutory period has elapsed.
 
+!!! note "Who the duty applies to"
+    The duty applies to cultivation associations (KCanG section 26) and professional users of
+    plant protection products (PflSchG section 11). There is none for private home growing.
+    Kamerplanter does not make this distinction yet and applies the periods to every garden.
+
 ### When the period ends after a tenant deletion
 
 The period counts from the date the record itself carries — `harvest_date` (harvest),

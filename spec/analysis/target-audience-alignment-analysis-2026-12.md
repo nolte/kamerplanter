@@ -122,7 +122,7 @@ Die Angaben stammen vom 2026-03-30. Stichprobe im Code vom 2026-12-30, ohne Prü
 | K2 | Im Winter nichts falsch machen | D | N2 | Tägliche Flut einzelner Erinnerungen statt Bündelung | A |
 | K3 | Probleme früh erkennen und beheben | D | N3 | Bestätigen kostet mehr als einen Tap | D |
 | K4 | Passend umtopfen | D | N4 | Profi-Funktionen verdecken die Pflege | D |
-| K5 | Pflanzen vermehren und verschenken | D | N5 | Giftigkeit für Kind oder Haustier ist unbekannt, wird aber wie „ungiftig" dargestellt | S |
+| K5 | Pflanzen vermehren und verschenken | D | N5 | Giftigkeit für Kind oder Haustier ist unbekannt, wird aber wie „ungiftig" dargestellt | A |
 
 ### ZG-004 Gemeinschaftsgarten (Tom, Aisha)
 
@@ -258,8 +258,8 @@ Die Angaben stammen vom 2026-03-30. Stichprobe im Code vom 2026-12-30, ohne Prü
 
 1. **Entschieden (2026-12-30):** Aktiv sind ZG-001, ZG-002 und ZG-003; alle übrigen werden beobachtet.
 2. **Vom Betreiber bestätigt (2026-12-30):** die mit `A` markierten No-Gos der aktiven Gruppen. Offen bleibt der Abgleich mit je zwei bis drei echten Personen.
-3. **Übernehmen:** Bedürfnisse und No-Gos in die Zielgruppen-Dokumente eintragen. Die bisherigen Funktionslisten bleiben als „Lösungsansätze" darunter.
-4. **Korrigieren:** Widersprüche W-1 bis W-8 und die veralteten Abdeckungsangaben.
+3. **Übernehmen (für die aktiven Gruppen erledigt):** Bedürfnisse und No-Gos in die Zielgruppen-Dokumente eintragen. Die bisherigen Funktionslisten bleiben als „Lösungsansätze" darunter.
+4. **Korrigieren:** Widersprüche W-1, W-2 und W-5 bis W-8 (W-3 und W-4 sind erledigt) und die veralteten Abdeckungsangaben.
 5. **Verbinden:** Zielgruppen-Kennung in Features aufnehmen und die Persona-Agenten auf die Kennungen verweisen.
 6. **Ersten Review durchführen** und damit eine Ausgangslage schaffen.
 

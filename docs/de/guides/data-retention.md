@@ -280,6 +280,11 @@ aber nicht gelöscht (Art. 17 Abs. 3 lit. b):
     sondern entfernt nur den Personenbezug. Der Datensatz selbst bleibt bis zum Ablauf
     der Frist erhalten.
 
+!!! note "Für wen die Pflicht gilt"
+    Die Pflicht trifft Anbauvereinigungen (§ 26 KCanG) und berufliche Anwender von
+    Pflanzenschutzmitteln (§ 11 PflSchG). Für den privaten Eigenanbau gibt es keine.
+    Kamerplanter unterscheidet das bisher nicht und wendet die Fristen auf alle Gärten an.
+
 ### Ablauf der Frist nach einer Mandantenlöschung
 
 Die Frist zählt ab dem Datum, das der Datensatz selbst trägt — `harvest_date` (Ernte),

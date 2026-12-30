@@ -150,7 +150,7 @@
 | Merkmal | ZG-005 (Social Club) | ZG-001 (Cannabis Solo) | ZG-004 (Gemeinschaftsgarten) |
 |---------|:-:|:-:|:-:|
 | Team-Betrieb | Kritisch | Nein (Einzelperson) | Ja (lockerer) |
-| Compliance | Kritisch (CanG) | Mittel | Nein |
+| Compliance | Kritisch (CanG) | Gering | Nein |
 | RBAC | Kritisch | Irrelevant | Einfach |
 | Chargen-Tracking | Kritisch | Nice-to-have | Irrelevant |
 | OIDC/SSO | Kritisch | Nein | Nein |

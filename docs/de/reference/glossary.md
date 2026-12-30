@@ -17,7 +17,7 @@ Abkürzung für einen Calcium-Magnesium-Zusatzdünger. Er ist besonders wichtig,
 
 ### CanG (Cannabisgesetz)
 
-Deutsches Gesetz zur kontrollierten Verwendung von Cannabis. Es schreibt unter anderem vor, dass bestimmte Ernte- und Anbaudaten für Nachweiszwecke aufbewahrt werden müssen, auch wenn ein Konto gelöscht wird. Kamerplanter berücksichtigt das CanG bei den Aufbewahrungsfristen für Ernte- und Behandlungsdaten.
+Deutsches Gesetz zur kontrollierten Verwendung von Cannabis. Den Anbau regelt darin das Konsumcannabisgesetz (KCanG). Es verpflichtet Anbauvereinigungen, bestimmte Anbaudaten fünf Jahre aufzubewahren (§ 26). Für den privaten Eigenanbau mit höchstens drei Pflanzen je Erwachsenem (§ 9) gibt es diese Pflicht nicht. Kamerplanter wendet die Frist für Erntedaten bisher auf alle Gärten an.
 
 → [Datenschutz & DSGVO: Datenspeicherung und Aufbewahrungsfristen](../user-guide/privacy.md#datenspeicherung-und-aufbewahrungsfristen)
 
