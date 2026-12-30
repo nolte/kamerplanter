@@ -1,7 +1,9 @@
 from abc import ABC, abstractmethod
+from collections.abc import Sequence
 from typing import Any
 
 from app.common.types import LocationKey, PlantID, PlantingRunEntryKey, PlantingRunKey
+from app.domain.models.phase import PhaseHistory
 from app.domain.models.planting_run import PlantingRun, PlantingRunEntry
 
 
@@ -41,6 +43,26 @@ class IPlantingRunRepository(ABC):
 
     @abstractmethod
     def update(self, key: PlantingRunKey, run: PlantingRun) -> PlantingRun: ...
+
+    @abstractmethod
+    def revision(self, key: PlantingRunKey) -> str:
+        """The stored revision of the run, for :meth:`enter_phase`; ``NotFoundError`` when there is none."""
+
+    @abstractmethod
+    def enter_phase(
+        self,
+        key: PlantingRunKey,
+        run: PlantingRun,
+        *,
+        revision: str,
+        closed: Sequence[PhaseHistory] = (),
+        opened: PhaseHistory | None = None,
+    ) -> None:
+        """Store the phase of ``run`` and its start together with its history: all of it or nothing.
+
+        ``closed`` are the run's entries that end, ``opened`` the one that begins. Refused with 409 when the run was
+        written since ``revision``.
+        """
 
     @abstractmethod
     def delete(self, key: PlantingRunKey) -> bool: ...

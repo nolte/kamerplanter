@@ -47,6 +47,7 @@ from app.data_access.arango.planting_run_repository import ArangoPlantingRunRepo
 from app.data_access.arango.post_harvest_repository import ArangoPostHarvestRepository
 from app.data_access.arango.refresh_token_repository import ArangoRefreshTokenRepository
 from app.data_access.arango.rotation_history_repository import ArangoRotationHistoryRepository
+from app.data_access.arango.run_phase_undo_repository import ArangoRunPhaseUndoRepository
 from app.data_access.arango.site_repository import ArangoSiteRepository
 from app.data_access.arango.species_repository import ArangoSpeciesRepository
 from app.data_access.arango.substrate_repository import ArangoSubstrateRepository
@@ -78,6 +79,7 @@ from app.domain.engines.login_throttle_engine import LoginThrottleEngine
 from app.domain.engines.membership_engine import MembershipEngine
 from app.domain.engines.nutrient_plan_engine import NutrientPlanValidator
 from app.domain.engines.password_engine import PasswordEngine
+from app.domain.engines.phase_key_resolver import PhaseKeyResolver
 from app.domain.engines.phase_transition_engine import PhaseTransitionEngine
 from app.domain.engines.planting_run_engine import PlantingRunEngine
 from app.domain.engines.quality_scoring_engine import QualityScoringEngine
@@ -85,6 +87,7 @@ from app.domain.engines.readiness_engine import ReadinessEngine
 from app.domain.engines.recurrence_engine import RecurrenceEngine
 from app.domain.engines.registration_engine import RegistrationPolicy
 from app.domain.engines.resistance_engine import ResistanceManager
+from app.domain.engines.run_phase_undo_engine import RunPhaseUndoEngine
 from app.domain.engines.safety_interval_engine import SafetyIntervalValidator
 from app.domain.engines.tank_engine import TankEngine
 from app.domain.engines.tenant_engine import TenantEngine
@@ -136,6 +139,7 @@ from app.domain.services.planting_run_service import PlantingRunService
 from app.domain.services.post_harvest_service import PostHarvestService
 from app.domain.services.propagation_service import PropagationService
 from app.domain.services.rotation_matrix_service import RotationMatrixService
+from app.domain.services.run_phase_undo_service import RunPhaseUndoService
 from app.domain.services.site_service import SiteService
 from app.domain.services.slot_thinning_service import SlotThinningService
 from app.domain.services.soil_analysis_service import SoilAnalysisService
@@ -1040,6 +1044,17 @@ def get_planting_run_service() -> PlantingRunService:
         reservations=get_planting_reservation_service(),
         reservation_repo=get_planting_reservation_repo(),
         plant_phase_callbacks=_plant_phase_callbacks,
+        task_repo=get_task_repo(),
+    )
+
+
+def get_run_phase_undo_service() -> RunPhaseUndoService:
+    """REQ-013 §4.3b — undo of the last phase change of a planting run."""
+    return RunPhaseUndoService(
+        ArangoRunPhaseUndoRepository(get_db()),
+        RunPhaseUndoEngine(),
+        PhaseKeyResolver(get_lifecycle_repo(), get_phase_sequence_repo()),
+        get_user_repo(),
     )
 
 

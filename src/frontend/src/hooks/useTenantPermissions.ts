@@ -31,6 +31,8 @@ interface TenantPermissions {
    * only (REQ-037 v1.6 Autorisierung, F-29). A grower sees the values but does not change them.
    */
   canChangeSoilWaterSettings: boolean;
+  /** Undo the last phase change of a planting run — lead only (REQ-013 §4.3b, #3420). */
+  canUndoRunTransition: boolean;
   /** Members, invitations, tenant settings — the `management` scope. */
   canManageMembers: boolean;
   /** The same scope: issuing an invitation is member management. */
@@ -47,6 +49,7 @@ const NO_PERMISSIONS: TenantPermissions = {
   canDelete: false,
   canSelectWeatherSource: false,
   canChangeSoilWaterSettings: false,
+  canUndoRunTransition: false,
   canManageMembers: false,
   canInvite: false,
   canConfigureIntegrations: false,
@@ -72,6 +75,7 @@ export function useTenantPermissions(): TenantPermissions {
       canDelete: role === 'lead',
       canSelectWeatherSource: role === 'lead',
       canChangeSoilWaterSettings: role === 'lead',
+      canUndoRunTransition: role === 'lead',
       canManageMembers: hasManagement,
       canInvite: hasManagement,
       canConfigureIntegrations: adminScopes.includes('technical'),

@@ -177,7 +177,12 @@ class TenantErasureEngine:
         _delete("phenotype_notes"),
         _delete("care_profiles", _parent("plant_key", "plant_instances")),
         _delete("care_confirmations", _parent("plant_key", "plant_instances")),
-        _delete("phase_histories", _parent("plant_instance_key", "plant_instances")),
+        # The history of a run carries the run's key in the same field (``PlantingRunService.create_plants``).
+        _delete(
+            "phase_histories",
+            _parent("plant_instance_key", "plant_instances"),
+            _parent("plant_instance_key", "planting_runs"),
+        ),
         _delete("harvest_observations", _parent("plant_key", "plant_instances")),
         _delete("plant_diary_entries"),
         _delete("feeding_events"),

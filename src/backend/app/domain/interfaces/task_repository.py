@@ -447,7 +447,8 @@ class ITaskRepository(ABC):
 
     # ── Dormant ──
     @abstractmethod
-    def get_dormant_tasks_for_phase(self, plant_key: str, phase_name: str) -> list[Task]: ...
+    def get_dormant_tasks_for_phase(self, plant_key: str, phase_name: str) -> list[Task]:
+        """The tasks of the plant's own tenant that wait for ``phase_name``; a task of another one is not started."""
 
     # ── Activity edge ──
     @abstractmethod

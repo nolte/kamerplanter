@@ -50,7 +50,7 @@ export default function PhaseHistoryTable({ plantKey, onChanged }: Props) {
   const loadHistory = () => {
     setLoading(true);
     phasesApi
-      .getPhaseHistory(plantKey)
+      .getPhaseHistoryWithUndone(plantKey)
       .then((data) => {
         setHistory(data);
         setLoadError(null);
@@ -115,12 +115,21 @@ export default function PhaseHistoryTable({ plantKey, onChanged }: Props) {
     }
   };
 
+  const undoneLabel = t('pages.plantingRuns.undoneEntry');
+
   const columns: Column<PhaseHistoryEntry>[] = [
     {
       id: 'phase',
       label: t('entities.phase'),
-      render: (r) => <Chip label={r.phase_name} size="small" color="primary" />,
-      searchValue: (r) => r.phase_name,
+      render: (r) => (
+        <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap' }}>
+          <Chip label={r.phase_name} size="small" color={r.undone_at ? 'default' : 'primary'} />
+          {r.undone_at && (
+            <Chip label={undoneLabel} size="small" variant="outlined" data-testid={`phase-undone-${r.key}`} />
+          )}
+        </Box>
+      ),
+      searchValue: (r) => (r.undone_at ? `${r.phase_name} ${undoneLabel}` : r.phase_name),
     },
     {
       id: 'enteredAt',
@@ -178,6 +187,8 @@ export default function PhaseHistoryTable({ plantKey, onChanged }: Props) {
       sortable: false,
       searchable: false,
       render: (r) => {
+        // The record of an undone run transition is neither edited nor deleted (REQ-013 §4.3b).
+        if (r.undone_at) return null;
         if (editingKey === r.key) {
           return (
             <Box sx={{ display: 'flex', gap: 0.5 }}>
@@ -274,7 +285,13 @@ export default function PhaseHistoryTable({ plantKey, onChanged }: Props) {
             subtitle={formatDateTime(r.entered_at)}
             subtitleId="enteredAt"
             chips={[
-              { id: 'phaseChip', content: <Chip label={r.phase_name} size="small" color="primary" /> },
+              {
+                id: 'phaseChip',
+                content: <Chip label={r.phase_name} size="small" color={r.undone_at ? 'default' : 'primary'} />,
+              },
+              ...(r.undone_at
+                ? [{ id: 'undoneChip', content: <Chip label={undoneLabel} size="small" variant="outlined" /> }]
+                : []),
             ]}
             fields={[
               ...(r.actual_duration_days != null ? [{ id: 'duration', label: t('pages.plantingRuns.duration'), value: `${r.actual_duration_days}d` }] : []),

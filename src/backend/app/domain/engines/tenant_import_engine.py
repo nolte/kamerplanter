@@ -66,6 +66,7 @@ from app.domain.engines.tenant_document_check import DOCUMENT_INVALID, DOCUMENT_
 from app.domain.engines.tenant_erasure_engine import TenantErasureEngine
 from app.domain.engines.tenant_export_engine import (
     ANONYMIZED_ACCOUNT,
+    RUN_HISTORY_OWNER,
     TenantArchiveError,
     TenantExportEngine,
     TenantReference,
@@ -378,7 +379,14 @@ class TenantImportEngine:
         collection, _, key = document_id.partition("/")
         if collection == "tenants":
             return key == self._source
-        return key in self._table(collection)
+        return self._new_key(collection, key) is not None
+
+    def _new_key(self, collection: str, key: str) -> str | None:
+        """The target's key of an edge end; the end ``plant_instances/<run key>`` of a run's history is the run's."""
+        mapped = self._table(collection).get(key)
+        if mapped is None and collection == RUN_HISTORY_OWNER:
+            return self._table("planting_runs").get(key)
+        return mapped
 
     def rewrite_storage_key(self, value: str) -> str:
         """``t/<source>/…`` → ``t/<new>/…``; anything else (or a ``..`` / empty segment) refuses (SEC-004)."""
@@ -486,7 +494,7 @@ class TenantImportEngine:
         collection, _, key = document_id.partition("/")
         if collection == "tenants":
             return f"tenants/{self._target}" if key == self._source else None
-        mapped = self.mapping.get(collection, {}).get(key)
+        mapped = self._new_key(collection, key)
         if mapped is not None:
             return f"{collection}/{mapped}"
         if document_id in existing_global:

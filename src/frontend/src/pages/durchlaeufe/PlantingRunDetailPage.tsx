@@ -39,6 +39,7 @@ import type { Column } from '@/components/common/DataTable';
 import UnsavedChangesGuard from '@/components/form/UnsavedChangesGuard';
 import BatchPhaseTransitionDialog from './BatchPhaseTransitionDialog';
 import RunPhaseEditor from './RunPhaseEditor';
+import RunPhaseUndo from './RunPhaseUndo';
 import PhaseKamiTimeline from './PhaseKamiTimeline';
 import WateringConfirmDialog from './WateringConfirmDialog';
 import ActivityPlanTab from './ActivityPlanTab';
@@ -712,6 +713,8 @@ export default function PlantingRunDetailPage() {
           )}
         </Box>
       </Box>
+
+      {run?.phase_undo && <RunPhaseUndo runKey={run.key} status={run.phase_undo} onChanged={() => void load()} />}
 
       {/* ── Tabs (5 instead of 7) ── */}
       <Tabs

@@ -180,7 +180,7 @@ In the dialog you can optionally enter:
 Click **Save**. The phase changes immediately. Recommendations in the app adjust automatically.
 
 !!! warning "Phase transitions are irreversible"
-    Once a plant has moved to the next phase, this transition cannot be undone. Check carefully whether the plant is genuinely ready before confirming.
+    Once a plant has moved to the next phase, this transition cannot be undone. Check carefully whether the plant is genuinely ready before confirming. Only the last phase change of a whole planting run can be [undone by a lead for 24 hours](planting-runs.md#undo-phase-change).
 
 ---
 

@@ -57,6 +57,7 @@ from app.common.async_bridge import run_async
 from app.common.exceptions import TenantImportRefusedError
 from app.config.settings import Settings
 from app.data_access.arango.invitation_repository import ArangoInvitationRepository
+from app.data_access.arango.lifecycle_repository import ArangoLifecycleRepository
 from app.data_access.arango.location_assignment_repository import ArangoLocationAssignmentRepository
 from app.data_access.arango.membership_repository import ArangoMembershipRepository
 from app.data_access.arango.security_audit_repository import ArangoSecurityAuditRepository
@@ -75,6 +76,7 @@ from app.domain.engines.membership_engine import MembershipEngine
 from app.domain.engines.tenant_engine import TenantEngine
 from app.domain.engines.tenant_export_engine import TenantArchiveWriter, read_tenant_archive
 from app.domain.engines.tenant_import_engine import TenantImportEngine
+from app.domain.models.phase import PhaseHistory
 from app.domain.models.site import Location
 from app.domain.models.tenant_export import TenantImportMemberGrant, TenantImportRequest
 from app.domain.models.user import User
@@ -1672,3 +1674,38 @@ def test_a_run_whose_mapped_account_was_erased_is_refused_as_member_not_found(so
         [],
     )
     assert finished.target_tenant_key is None
+
+
+def _run_history(db: Any, run_key: str) -> list[tuple[Any, ...]]:
+    entries = ArangoLifecycleRepository(db).get_phase_history(run_key, include_undone=True)
+    return [(e.phase_name, e.entered_at, e.exited_at, e.undone_at, e.transition_reason) for e in entries]
+
+
+def test_the_history_of_a_planting_run_survives_the_trip(source, target, tmp_path) -> None:
+    """#3420: the history hangs off ``plant_instances/<run key>``, an end that names the run and no plant."""
+    seeded = _seed_tenant(source, A)
+    source.collection("planting_runs").insert(
+        {"_key": f"{A}-run", "tenant_key": A, "name": "Run", "run_type": "monoculture", "status": "active"}
+    )
+    lifecycle = ArangoLifecycleRepository(source)
+    start = datetime(2026, 5, 1, tzinfo=UTC)
+    for name, days in (("vegetative", 0), ("ripening", 30)):
+        undone = {"exited_at": start, "undone_at": start, "undone_by_user_key": f"{A}-{LEAD}"} if days else {}
+        lifecycle.create_phase_history(
+            PhaseHistory(plant_instance_key=f"{A}-run", phase_name=name, entered_at=start, **undone)
+        )
+    expected = _run_history(source, f"{A}-run")
+    assert len(expected) == 2
+    src = _service(source, tmp_path / "src-store")
+    run_async(_put(src._storage, f"t/{A}/plant/2026/10/{seeded['att']}.jpg", PHOTO))
+    archive = _export(src, source, A)
+
+    finished = _request_and_run(_service(target, tmp_path / "dst-store"), archive, {})
+    assert finished.status == "completed", finished
+    (run,) = target.collection("planting_runs").all()
+    assert run["tenant_key"] == finished.target_tenant_key and run["_key"] != f"{A}-run"
+    assert _run_history(target, run["_key"]) == expected
+    rows = list(target.collection("phase_histories").all())
+    assert {row["plant_instance_key"] for row in rows} == {run["_key"]}
+    # The account of the source installation is not carried into the target.
+    assert {row.get("undone_by_user_key") for row in rows} == {None, "_anonymized"}

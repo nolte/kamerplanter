@@ -670,7 +670,10 @@ class PhaseService:
         sequence = self._phase_seq_repo.get_sequence_by_species(plant.species_key)
         return sequence is not None and target.sequence_key == sequence.key
 
-    def get_phase_history(self, plant_key: PlantID) -> list[PhaseHistory]:
+    def get_phase_history(self, plant_key: PlantID, *, include_undone: bool = False) -> list[PhaseHistory]:
+        """The plant's phases; with ``include_undone`` also the entries of undone run transitions (REQ-013 §4.3b)."""
+        if include_undone:
+            return self._repo.get_phase_history(plant_key, include_undone=True)
         return self._repo.get_phase_history(plant_key)
 
     def _owned_plant(self, plant_key: PlantID, *, tenant_key: str) -> PlantInstance:

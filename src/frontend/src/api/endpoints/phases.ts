@@ -42,6 +42,15 @@ export async function getPhaseHistory(plantKey: string): Promise<PhaseHistoryEnt
   return data;
 }
 
+/** The history with the entries of undone planting-run transitions, which are no phase of the plant (REQ-013 §4.3b). */
+export async function getPhaseHistoryWithUndone(plantKey: string): Promise<PhaseHistoryEntry[]> {
+  const { data } = await client.get<PhaseHistoryEntry[]>(
+    `/plant-instances/${plantKey}/phases/history`,
+    { params: { include_undone: true } },
+  );
+  return data;
+}
+
 export async function updatePhaseHistoryDates(
   plantKey: string,
   historyKey: string,
