@@ -98,6 +98,8 @@ Der Bearbeiten-Modus endet erst, wenn deine Anordnung gespeichert ist. Klappt da
 
 Hast du dein Dashboard inzwischen auf einem anderen Gerät geändert, überschreibt Kamerplanter diese Änderung nicht einfach. Ein Hinweis sagt dir das, und du wählst: **„Trotzdem speichern"** ersetzt den anderen Stand durch deinen, **„Abbrechen"** behält den anderen. In den Einstellungen siehst du in diesem Fall den gespeicherten Stand und machst deine letzte Änderung noch einmal.
 
+Wechselst du den Garten, während du bearbeitest, endet der Bearbeiten-Modus. Ungespeicherte Änderungen gehen dann verloren; ein Hinweis sagt es dir.
+
 Verlässt du das Dashboard, solange noch ungespeicherte Änderungen offen sind, fragt Kamerplanter vorher nach. So geht eine neue Anordnung nicht verloren, nur weil du versehentlich einen Menüpunkt antippst.
 
 ---
@@ -196,7 +198,7 @@ Hattest du dein Dashboard schon angepasst, als es noch für alle Gärten gleich 
 
 Verlässt du einen Garten, wird dein Dashboard dort gelöscht. In deiner [Datenauskunft](privacy.md) sind deine Dashboards enthalten, im Archiv eines Gartens nicht.
 
-Im [Light-Modus](light-mode.md) — ohne Registrierung — wird dein Layout stattdessen im Browser-Speicher (localStorage) deines Geräts gesichert. Registrierst du dich später, übernimmt Kamerplanter dein lokales Layout einmalig automatisch in deinen Account. Hast du dort schon ein eigenes Dashboard, bleibt dieses, und das lokale wird verworfen.
+Im [Light-Modus](light-mode.md) — ohne Registrierung — wird dein Layout stattdessen im Browser-Speicher (localStorage) deines Geräts gesichert. Registrierst du dich später, übernimmt Kamerplanter dein lokales Layout einmalig automatisch in deinen Account. Hast du dort schon ein eigenes Dashboard, bleibt dieses, und das lokale wird verworfen. Fragt dich Kamerplanter nach dem Umstieg, ob du den bisherigen Garten übernimmst, wartet das lokale Layout auf deine Entscheidung und zieht mit in diesen Garten um.
 
 ---
 

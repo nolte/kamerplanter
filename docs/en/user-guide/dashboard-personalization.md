@@ -98,6 +98,8 @@ Edit mode ends only once your arrangement is saved. If saving fails, for example
 
 If you changed your dashboard on another device in the meantime, Kamerplanter does not simply overwrite that change. A notice tells you, and you choose: **"Save anyway"** replaces the other version with yours, **"Cancel"** keeps the other one. In the settings you then see the saved version and make your last change again.
 
+If you switch the garden while you are editing, edit mode ends. Unsaved changes are then lost; a notice tells you.
+
 If you leave the dashboard while changes are still unsaved, Kamerplanter asks first. That way a new arrangement is not lost just because you tapped a menu item by accident.
 
 ---
@@ -196,7 +198,7 @@ If you had already personalized your dashboard when it was still the same for al
 
 When you leave a garden, your dashboard there is deleted. Your dashboards are part of your [data export](privacy.md), but not of a garden's archive.
 
-In [Light Mode](light-mode.md) — without registration — your layout is instead stored in your device's browser storage (localStorage). If you register later, Kamerplanter automatically migrates your local layout into your account once. If you already have a dashboard of your own there, that one stays and the local one is discarded.
+In [Light Mode](light-mode.md) — without registration — your layout is instead stored in your device's browser storage (localStorage). If you register later, Kamerplanter automatically migrates your local layout into your account once. If you already have a dashboard of your own there, that one stays and the local one is discarded. If Kamerplanter asks you after the switch whether you take over the previous garden, the local layout waits for your decision and moves into that garden with you.
 
 ---
 
