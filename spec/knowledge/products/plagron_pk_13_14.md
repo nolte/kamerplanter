@@ -172,8 +172,9 @@
 **Woche 3 MIT PK 13-14:**
 
 - EC: 2,0-2,4 (deutliche Erhöhung!)
-- Bei 1,5 ml/L PK: EC steigt um ~0,4-0,6 Punkte
-- Bei 2,0 ml/L PK: EC steigt um ~0,6-0,8 Punkte
+- Bei 1,5 ml/L PK: EC steigt um ~0,60
+- Bei 2,0 ml/L PK: EC steigt um ~0,80
+- Grundlage: 0,40 mS/cm je ml/L (`ec_contribution_per_ml`), Rechner des Herstellers (https://plagron.com/grow-schedule/, Datenstand 2026-09-14, abgerufen 2026-12-30)
 
 **Strategie für EC-Kontrolle:**
 

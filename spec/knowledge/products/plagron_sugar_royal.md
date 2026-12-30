@@ -69,10 +69,12 @@ Sugar Royal enthaelt 18 verschiedene Aminosaeuren:
 | Phase | ml/L | EC-Beitrag (mS/cm) | Frequenz | Hinweise |
 |---|---|---|---|---|
 | Saemling / Steckling | 0 | -- | -- | Noch nicht verwenden |
-| Wachstum ab Woche 2 | 1,0 | ~0,02 | jede Bewaesserung | Durchgaengig |
-| Bluete Woche 1--3 | 1,0 | ~0,02 | jede Bewaesserung | Durchgaengig |
-| Bluete Woche 4+ (mit Green Sensation) | 1,0 | ~0,02 | jede Bewaesserung | "Best Buds" Kombination |
+| Wachstum ab Woche 2 | 1,0 | ~0,09 | jede Bewaesserung | Durchgaengig |
+| Bluete Woche 1--3 | 1,0 | ~0,09 | jede Bewaesserung | Durchgaengig |
+| Bluete Woche 4+ (mit Green Sensation) | 1,0 | ~0,09 | jede Bewaesserung | "Best Buds" Kombination |
 | Spuelphase | 0 | -- | -- | Absetzen |
+
+EC-Beitrag ohne Ausgangswasser: 0,09 mS/cm je ml/L. Quelle: Rechner des Herstellers (https://plagron.com/grow-schedule/, Datenstand 2026-09-14, abgerufen 2026-12-30).
 
 **Standarddosierung:** 1 ml pro Liter Wasser (1:1000)
 
@@ -232,7 +234,7 @@ Sugar Royal:                               |========= ANWENDUNG ================
 | `tank_safe` | `false` |
 | `recommended_application` | `ApplicationMethod.FERTIGATION` |
 | `npk_ratio` | `(9.0, 0.0, 0.0)` |
-| `ec_contribution_per_ml` | `0.02` |
+| `ec_contribution_per_ml` | `0.09` |
 | `mixing_priority` | `65` |
 | `ph_effect` | `PhEffect.NEUTRAL` |
 | `bioavailability` | `Bioavailability.MICROBIAL_DEPENDENT` |
@@ -254,5 +256,5 @@ Sugar Royal:                               |========= ANWENDUNG ================
 
 ---
 
-**Dokumentversion:** 1.0
+**Dokumentversion:** 1.1 (2026-12-30: EC-Beitrag nach Herstellerrechner, #3450)
 **Erstellt:** 2026-03-01

@@ -53,14 +53,16 @@ Power Roots wird waehrend der Wachstumsphase und den ersten Wochen der Bluete ei
 
 | Phase | ml/L | EC-Beitrag (mS/cm) | Frequenz | Hinweise |
 |---|---|---|---|---|
-| Saemling / Steckling | 1,0 | ~0,01 | jede Bewaesserung | Ab erstem Blattpaar |
-| Wachstum Woche 1--4 | 1,0 | ~0,01 | jede Bewaesserung | Durchgaengig |
-| Bluete Woche 1--3 | 1,0 | ~0,01 | jede Bewaesserung | Bis Ende Woche 3 Bluete |
+| Saemling / Steckling | 1,0 | ~0,10 | jede Bewaesserung | Ab erstem Blattpaar |
+| Wachstum Woche 1--4 | 1,0 | ~0,10 | jede Bewaesserung | Durchgaengig |
+| Bluete Woche 1--3 | 1,0 | ~0,10 | jede Bewaesserung | Bis Ende Woche 3 Bluete |
 | Bluete Woche 4+ | 0 | -- | -- | Absetzen |
+
+EC-Beitrag ohne Ausgangswasser: 0,1 mS/cm je ml/L. Quelle: Rechner des Herstellers (https://plagron.com/grow-schedule/, Datenstand 2026-09-14, abgerufen 2026-12-30).
 
 **Standarddosierung:** 1 ml pro Liter Wasser (1:1000)
 
-**EC-Beitrag:** Vernachlaessigbar (ca. 0,01 mS/cm pro ml) -- Power Roots kann den EC-Wert der Naehrloesung praktisch nicht beeinflussen.
+**EC-Beitrag:** 0,10 mS/cm pro ml/L -- gering, aber im EC-Budget mitrechnen.
 
 ### 3.2 Anwendungsmethode
 
@@ -175,7 +177,7 @@ Power Roots:                 |=================== ANWENDUNG ===================|
 **Vorteile Power Roots:**
 - Umfassende Formulierung (Huminsaeuren + Algen + Vitamine + Aminosaeuren)
 - Niedrige Dosierung (1 ml/L) = ergiebig
-- Geringer EC-Beitrag -- beeinflusst die Naehrloesung nicht
+- Geringer EC-Beitrag (0,10 mS/cm pro ml/L)
 - Universell einsetzbar (Erde, Coco, Hydro)
 
 **Nachteile:**
@@ -194,7 +196,7 @@ Power Roots:                 |=================== ANWENDUNG ===================|
 | `tank_safe` | `false` |
 | `recommended_application` | `ApplicationMethod.DRENCH` |
 | `npk_ratio` | `(0.0, 0.0, 2.0)` |
-| `ec_contribution_per_ml` | `0.01` |
+| `ec_contribution_per_ml` | `0.10` |
 | `mixing_priority` | `60` |
 | `ph_effect` | `PhEffect.ACIDIC` |
 | `bioavailability` | `Bioavailability.IMMEDIATE` |
@@ -215,5 +217,5 @@ Power Roots:                 |=================== ANWENDUNG ===================|
 
 ---
 
-**Dokumentversion:** 1.0
+**Dokumentversion:** 1.1 (2026-12-30: EC-Beitrag nach Herstellerrechner, #3450)
 **Erstellt:** 2026-03-01
