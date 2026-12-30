@@ -18,9 +18,11 @@ from app.common.datetimes import today_utc
 from app.common.enums import CalendarEventCategory
 from app.data_access.arango import collections as col
 from app.data_access.arango.calendar_source_repository import ArangoCalendarSourceRepository
+from app.data_access.arango.feeding_repository import ArangoFeedingRepository
 from app.data_access.arango.phase_sequence_repository import ArangoPhaseSequenceRepository
 from app.data_access.arango.plant_instance_repository import ArangoPlantInstanceRepository
 from app.data_access.arango.tank_repository import ArangoTankRepository
+from app.data_access.arango.task_repository import ArangoTaskRepository
 from app.domain.engines.calendar_aggregation_engine import CalendarAggregationEngine
 from app.domain.models.calendar import CalendarEventsQuery
 from app.domain.services.calendar_service import CalendarService
@@ -246,8 +248,56 @@ def test_a_plant_on_a_sequence_gets_its_flush_task(db: Any) -> None:
             ]
         )
     assert check_runoff_trends()["created"] == 1
-    names = [task["name"] for task in db.collection(col.TASKS).all()]
-    assert names == ["flush:runoff_trend:p_veg"]
+    (task,) = db.collection(col.TASKS).all()
+    assert (task["name"], task["entity_type"], task["entity_key"]) == (
+        "flush:runoff_trend:p_veg",
+        "plant_instance",
+        "p_veg",
+    )
+    assert check_runoff_trends()["created"] == 0
+
+    # Completed: the readings it answered bring back no task, whatever offset their timestamps are written with.
+    db.collection(col.TASKS).update(
+        {"_key": task["_key"], "status": "completed", "completed_at": datetime.now(UTC).isoformat()}
+    )
+    assert check_runoff_trends()["created"] == 0
+
+
+def test_the_salt_check_reads_only_readings_of_the_window(db: Any) -> None:
+    """Instants, not text: ``…Z`` and ``…+02:00`` of the same day sort differently as strings."""
+    since = datetime(2026, 6, 10, 12, tzinfo=UTC)
+    readings = {
+        "before": "2026-06-10T13:59:00+02:00",
+        "at": "2026-06-10T12:00:00Z",
+        "after": "2026-06-10T10:01:00-02:00",
+        "undated": None,
+    }
+    db.collection(col.FEEDING_EVENTS).insert_many(
+        [
+            {"_key": key, "plant_key": "p", "tenant_key": tenant, "timestamp": at, "runoff_ec": 1.5}
+            for tenant in (TENANT, OTHER)
+            for key, at in ((f"{name}-{tenant}", at) for name, at in readings.items())
+        ]
+    )
+    events = ArangoFeedingRepository(db).get_recent_runoff_events("p", tenant_key=TENANT, since=since)
+    assert [event.key for event in events] == [f"after-{TENANT}"]
+
+
+def test_the_last_settled_task_is_the_tenants_newest_completed_or_skipped_one(db: Any) -> None:
+    rows = {
+        "older": (TENANT, "completed", "2026-06-10T13:00:00+02:00"),
+        "newest": (TENANT, "skipped", "2026-06-10T12:00:00Z"),
+        "open": (TENANT, "pending", None),
+        "foreign": (OTHER, "completed", "2026-06-11T12:00:00Z"),
+    }
+    db.collection(col.TASKS).insert_many(
+        [
+            {"_key": key, "name": "flush:x", "tenant_key": tenant, "status": status, "completed_at": at}
+            for key, (tenant, status, at) in rows.items()
+        ]
+    )
+    found = ArangoTaskRepository(db).find_last_settled_task_by_name("flush:x", tenant_key=TENANT)
+    assert found is not None and found.key == "newest"
 
 
 def test_a_tanks_plan_names_the_phase_of_its_sequence_driven_plants(db: Any) -> None:
