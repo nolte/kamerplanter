@@ -1613,6 +1613,50 @@ Erfordert ein gültiges JWT-Token und mindestens die Mandanten-Rolle **grower**.
 
 ---
 
+## Dashboards <!-- REQ-045 --> {#dashboards}
+
+Jedes Mitglied hat in jedem Mandanten eigene Dashboards. Ein Dashboard besteht aus Ansichten, jede Ansicht hat ihr eigenes Layout. Eine Mindestrolle gibt es nicht, auch Beobachter schreiben ihre eigenen. API-Schlüssel werden mit `403` abgelehnt.
+
+| Methode | Pfad | Zweck |
+|---------|------|-------|
+| `GET` | `/api/v1/t/{slug}/dashboards` | Deine Dashboards in diesem Mandanten |
+| `GET` | `/api/v1/t/{slug}/dashboards/{key}` | Eines davon |
+| `PATCH` | `/api/v1/t/{slug}/dashboards/{key}/views/{view_id}` | Layout einer Ansicht schreiben |
+
+Solange du nichts gespeichert hast, liefert der Server ein abgeleitetes erstes Dashboard: mit deinem bisherigen `dashboard_layout` aus den Einstellungen oder mit `layout: null`, wenn du nie etwas angepasst hast (dann gilt die Grundauswahl deiner Erfahrungsstufe). Erst dein erstes `PATCH` legt es an; der `key` bleibt dabei gleich.
+
+```json title="PATCH …/views/view-1"
+{
+  "base_revision": 0,
+  "layout": {
+    "schema_version": 2,
+    "widgets": [
+      {"instance_id": "w-1", "widget_key": "harvest_forecast", "config": {"timeframe_days": 30}}
+    ],
+    "placements": {"lg": [{"instance_id": "w-1", "x": 0, "y": 0, "w": 4, "h": 4}]}
+  }
+}
+```
+
+`base_revision` ist die `revision` der Ansicht, auf der deine Änderung beruht. `layout: null` stellt die Grundauswahl wieder her. Die Antwort ist das ganze Dashboard mit der neuen Revision.
+
+| Status | Bedeutung |
+|--------|-----------|
+| `403` | Aufruf mit einem API-Schlüssel, oder kein Mitglied des Mandanten |
+| `404` | Dashboard oder Ansicht gibt es für dich in diesem Mandanten nicht |
+| `409` `DASHBOARD_REVISION_CONFLICT` | Die Ansicht wurde inzwischen geändert; es wurde nichts geschrieben. Lies neu und entscheide |
+| `422` | Ungültige Einstellung eines bekannten Widgets oder ein zu großes Layout. Ein unbekanntes Widget ist kein Fehler, es bleibt erhalten |
+
+!!! note "Das Feld `dashboard_layout` der Einstellungen"
+    `GET`/`PATCH /api/v1/t/{slug}/user-preferences` kennt `dashboard_layout` für ältere Clients weiter. Die Oberfläche schreibt es nicht mehr. Nach deinem ersten Speichern in einem Mandanten wirkt eine Änderung an diesem Feld dort nicht mehr.
+
+### Siehe auch
+
+- [Dashboard personalisieren — Benutzerhandbuch](../user-guide/dashboard-personalization.md)
+- [Fehlerbehandlung](../api/error-handling.md)
+
+---
+
 ## KI-Assistent <!-- REQ-031 --> {#ki-assistent}
 
 !!! note "Teilweise verfügbar"

@@ -52,6 +52,7 @@ Im Bereich **„Anordnen & Größe"** siehst du deine aktiven Widgets als Liste.
 - **Nach oben** / **Nach unten** — verschiebt das Widget in der Reihenfolge
 - **Kleiner** / **Größer** — ändert die Größe innerhalb der für das Widget zulässigen Grenzen
 - **Konfigurieren** (nur bei Widgets mit eigenen Einstellungen) — öffnet einen Konfigurationsdialog
+- **Entfernen** (nur bei Widgets, die gerade [nicht verfügbar](#nicht-verfuegbare-widgets) sind) — nimmt das Widget aus deinem Dashboard
 
 Diese Buttons sind vollständig mit der Tastatur bedienbar und funktionieren identisch zum Drag-and-Drop im Bearbeiten-Modus.
 
@@ -95,7 +96,21 @@ Klicke auf **„Speichern"**, um deine Änderungen zu übernehmen, oder auf **�
 
 Der Bearbeiten-Modus endet erst, wenn deine Anordnung gespeichert ist. Klappt das Speichern nicht, zum Beispiel ohne Internetverbindung, siehst du eine Fehlermeldung und deine Änderungen bleiben erhalten: Versuch es noch einmal oder verwirf sie mit **„Abbrechen"**.
 
+Hast du dein Dashboard inzwischen auf einem anderen Gerät geändert, überschreibt Kamerplanter diese Änderung nicht einfach. Ein Hinweis sagt dir das, und du wählst: **„Trotzdem speichern"** ersetzt den anderen Stand durch deinen, **„Abbrechen"** behält den anderen. In den Einstellungen siehst du in diesem Fall den gespeicherten Stand und machst deine letzte Änderung noch einmal.
+
 Verlässt du das Dashboard, solange noch ungespeicherte Änderungen offen sind, fragt Kamerplanter vorher nach. So geht eine neue Anordnung nicht verloren, nur weil du versehentlich einen Menüpunkt antippst.
+
+---
+
+## Nicht verfügbare Widgets {#nicht-verfuegbare-widgets}
+
+Ein Widget kann in deinem Dashboard stehen, ohne dass es gerade nutzbar ist: Du hast sein Modul ausgeblendet, Smart Home ist ausgeschaltet, oder deine Version von Kamerplanter kennt es nicht. Ein solches Widget geht nicht verloren.
+
+- **Beim Ansehen** siehst du es nicht.
+- **Im Bearbeiten-Modus** steht an seiner Stelle ein Platzhalter „Nicht verfügbar" mit dem Grund und dem Knopf **„Entfernen"**.
+- **In den Einstellungen** steht der Grund beim Widget in der Liste „Anordnen & Größe", daneben das Symbol zum Entfernen. Auf dem Smartphone ist das der Weg zum Aufräumen.
+
+Sobald das Widget wieder verfügbar ist, zum Beispiel weil du sein Modul einblendest, erscheint es an seinem alten Platz.
 
 ---
 
@@ -146,7 +161,7 @@ Viele Widget-Panels sind zugleich Sprungziele: Außerhalb des Bearbeiten-Modus �
 | Tankstatus | Füllstände deiner Nährlösungstanks. |
 
 !!! example "Beispiel: Widget mit eigener Konfiguration"
-    Das Widget **Ernteprognose** bietet einen Konfigurationsdialog, in dem du den Vorhersage-Zeitraum in Tagen einstellst. Klicke dazu im Einstellungen-Tab (oder im Bearbeiten-Modus-Menü) auf das Zahnrad-Symbol neben dem Widget.
+    Das Widget **Ernteprognose** bietet einen Konfigurationsdialog, in dem du den Vorhersage-Zeitraum in Tagen einstellst. Klicke dazu im Einstellungen-Tab (oder im Bearbeiten-Modus-Menü) auf das Zahnrad-Symbol neben dem Widget. Einen Wert außerhalb des erlaubten Bereichs nimmt der Dialog nicht an; ein geleertes Feld stellt die Vorgabe wieder her.
 
 ---
 
@@ -175,9 +190,13 @@ Entfernst du alle Widgets, zeigt dir das Dashboard keine leere Seite, sondern ei
 
 ## Persistenz und Mandanten
 
-Dein Dashboard-Layout wird pro Nutzer und pro [Mandant](tenants.md) gespeichert. Wechselst du zwischen mehreren Gärten, sieht jeder Mandant sein eigenes, unabhängiges Layout.
+Dein Dashboard-Layout wird pro Nutzer und pro [Mandant](tenants.md) gespeichert. Wechselst du zwischen mehreren Gärten, hat jeder Garten sein eigenes, unabhängiges Layout. Das gilt in jeder Rolle: Auch als Beobachter stellst du dir dein Dashboard selbst zusammen.
 
-Im [Light-Modus](light-mode.md) — ohne Registrierung — wird dein Layout stattdessen im Browser-Speicher (localStorage) deines Geräts gesichert. Registrierst du dich später, übernimmt Kamerplanter dein lokales Layout einmalig automatisch in deinen Account.
+Hattest du dein Dashboard schon angepasst, als es noch für alle Gärten gleich war, erscheint dieses Layout zunächst in jedem Garten. Ab deiner ersten Änderung in einem Garten geht es dort seinen eigenen Weg.
+
+Verlässt du einen Garten, wird dein Dashboard dort gelöscht. In deiner [Datenauskunft](privacy.md) sind deine Dashboards enthalten, im Archiv eines Gartens nicht.
+
+Im [Light-Modus](light-mode.md) — ohne Registrierung — wird dein Layout stattdessen im Browser-Speicher (localStorage) deines Geräts gesichert. Registrierst du dich später, übernimmt Kamerplanter dein lokales Layout einmalig automatisch in deinen Account. Hast du dort schon ein eigenes Dashboard, bleibt dieses, und das lokale wird verworfen.
 
 ---
 

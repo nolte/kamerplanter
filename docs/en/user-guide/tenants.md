@@ -58,11 +58,10 @@ Creating a new species or cultivar requires at least the Grower role in the acti
 
 Some settings belong to you, not to a garden. They apply in every tenant you are a member of and do **not** change with the tenant selector:
 
-- your **dashboard layout** — which widgets sit where;
 - your **notification settings** — channels, quiet hours, batching and escalation;
 - which **modules** you show, your onboarding progress and your **favorites**.
 
-What a widget shows, by contrast, always comes from the currently active garden: the same dashboard shows the community garden's plants and tasks there, and your own in your personal garden. A notification through Home Assistant only goes to destinations that are granted for the notification's garden.
+Your **[dashboard](dashboard-personalization.md)**, by contrast, belongs to the garden: you put it together separately in every garden, and what the widgets show comes from the currently active garden. A notification through Home Assistant only goes to destinations that are granted for the notification's garden.
 
 ---
 

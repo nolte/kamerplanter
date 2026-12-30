@@ -106,6 +106,7 @@ Alle API-Fehler folgen einem einheitlichen JSON-Format. Jede Fehlerantwort enth�
 |-----------|------|-------------|
 | `PHASE_TRANSITION_INVALID` | 422 | Ungültiger Übergang im Phasenstatus (z.B. Rückwärtsübergang) |
 | `INVALID_STATUS_TRANSITION` | 422 | Ungültiger Statuswechsel eines Objekts |
+| `DASHBOARD_REVISION_CONFLICT` | 409 | Die Ansicht des Dashboards wurde inzwischen geändert; nichts wurde geschrieben |
 | `INVALID_RUN_STATE` | 409 | Operation im aktuellen Zustand nicht erlaubt |
 
 ### Pflanzenschutz- und Erntefehler

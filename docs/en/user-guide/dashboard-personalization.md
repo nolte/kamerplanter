@@ -52,6 +52,7 @@ In the **"Arrange & size"** section you see your active widgets as a list. Each 
 - **Move up** / **Move down** — moves the widget in the order
 - **Smaller** / **Larger** — changes the size within the limits allowed for that widget
 - **Configure** (only for widgets with their own settings) — opens a configuration dialog
+- **Remove** (only for widgets that are currently [not available](#unavailable-widgets)) — takes the widget off your dashboard
 
 These buttons are fully keyboard-operable and work identically to drag-and-drop in edit mode.
 
@@ -95,7 +96,21 @@ Click **"Save"** to apply your changes, or **"Cancel"** to discard them and retu
 
 Edit mode ends only once your arrangement is saved. If saving fails, for example without an internet connection, you see an error message and your changes stay: try again, or discard them with **"Cancel"**.
 
+If you changed your dashboard on another device in the meantime, Kamerplanter does not simply overwrite that change. A notice tells you, and you choose: **"Save anyway"** replaces the other version with yours, **"Cancel"** keeps the other one. In the settings you then see the saved version and make your last change again.
+
 If you leave the dashboard while changes are still unsaved, Kamerplanter asks first. That way a new arrangement is not lost just because you tapped a menu item by accident.
+
+---
+
+## Unavailable Widgets {#unavailable-widgets}
+
+A widget can be on your dashboard without being usable right now: you have hidden its module, smart home is switched off, or your version of Kamerplanter does not know it. Such a widget is not lost.
+
+- **When viewing** the dashboard, you do not see it.
+- **In edit mode**, a placeholder "Not available" takes its place, with the reason and a **"Remove"** button.
+- **In the settings**, the reason is shown next to the widget in the "Arrange & size" list, together with an icon to remove it. On a phone this is the way to clean up.
+
+As soon as the widget is available again, for example because you show its module, it reappears in its old place.
 
 ---
 
@@ -146,7 +161,7 @@ Many widget panels are also destinations: outside of edit mode, clicking a panel
 | Tank status | Fill levels of your nutrient tanks. |
 
 !!! example "Example: a widget with its own configuration"
-    The **Harvest forecast** widget offers a configuration dialog where you set the forecast timeframe in days. Click the gear icon next to the widget in the settings tab (or in the edit-mode menu) to open it.
+    The **Harvest forecast** widget offers a configuration dialog where you set the forecast timeframe in days. Click the gear icon next to the widget in the settings tab (or in the edit-mode menu) to open it. The dialog does not accept a value outside the allowed range; emptying a field restores the default.
 
 ---
 
@@ -175,9 +190,13 @@ If you remove all widgets, the dashboard does not show a blank page but a notice
 
 ## Persistence and Tenants
 
-Your dashboard layout is stored per user and per [tenant](tenants.md). If you switch between multiple gardens, each tenant shows its own, independent layout.
+Your dashboard layout is stored per user and per [tenant](tenants.md). If you switch between multiple gardens, each garden has its own, independent layout. This applies to every role: as a Viewer, too, you put your dashboard together yourself.
 
-In [Light Mode](light-mode.md) — without registration — your layout is instead stored in your device's browser storage (localStorage). If you register later, Kamerplanter automatically migrates your local layout into your account once.
+If you had already personalized your dashboard when it was still the same for all gardens, that layout first appears in every garden. From your first change in a garden on, it goes its own way there.
+
+When you leave a garden, your dashboard there is deleted. Your dashboards are part of your [data export](privacy.md), but not of a garden's archive.
+
+In [Light Mode](light-mode.md) — without registration — your layout is instead stored in your device's browser storage (localStorage). If you register later, Kamerplanter automatically migrates your local layout into your account once. If you already have a dashboard of your own there, that one stays and the local one is discarded.
 
 ---
 
