@@ -1,6 +1,8 @@
 from datetime import UTC, date, datetime, timedelta
 from unittest.mock import patch
 
+import pytest
+
 from app.common.datetimes import today_utc
 from app.common.enums import CareStyleType, ConfirmAction, ReminderType, WateringMethod
 from app.domain.engines.care_reminder_engine import (
@@ -9,6 +11,17 @@ from app.domain.engines.care_reminder_engine import (
     CareReminderEngine,
 )
 from app.domain.models.care_reminder import CareConfirmation, CareProfile
+
+#: The reminders a profile generates by itself; the winter types depend on the season instead.
+_CARE_TYPES = (
+    ReminderType.WATERING,
+    ReminderType.FERTILIZING,
+    ReminderType.REPOTTING,
+    ReminderType.PEST_CHECK,
+    ReminderType.LOCATION_CHECK,
+    ReminderType.HUMIDITY_CHECK,
+    ReminderType.DEADHEADING,
+)
 
 
 def _make_profile(**overrides) -> CareProfile:
@@ -149,7 +162,7 @@ class TestShouldGenerateReminder:
     engine = CareReminderEngine()
 
     def test_dormancy_suppresses_watering(self):
-        profile = _make_profile()
+        profile = _make_profile(dormancy_care_mode=True, dormancy_watering="none")
         assert (
             self.engine.should_generate_reminder(
                 profile,
@@ -169,6 +182,34 @@ class TestShouldGenerateReminder:
             )
             is True
         )
+
+    @pytest.mark.parametrize(
+        ("phases", "silenced"),
+        [
+            (("dry_storage", "Dry_Storage", "winter_hull_change"), {t.value for t in _CARE_TYPES} - {"pest_check"}),
+            (("dormancy",), {t.value for t in _CARE_TYPES} - {"pest_check", "watering"}),
+            (("winter_rest", "rest_phase", "maintenance", "repotting_recovery"), {"fertilizing"}),
+            (("summer_rest", "cool_rest", "rest_after_bloom", "summer_dormancy", "winter_dormancy"), {"fertilizing"}),
+            (("senescence", "hardening_off", "acclimatization", "vegetative", None), set()),
+        ],
+        ids=["inspection only", "dormancy", "no fertilizing", "other rests", "nothing silenced"],
+    )
+    def test_the_phase_silences_exactly_its_reminders(self, phases, silenced):
+        """#3446 — operator decisions 2026-12-30, REQ-022 "Ruhephasen"; a plant without winter care."""
+        profile = _make_profile(
+            care_style=CareStyleType.OUTDOOR_ANNUAL_ORNAMENTAL,
+            fertilizing_active_months=[6],
+            location_check_enabled=True,
+            location_check_months=[6],
+            humidity_check_enabled=True,
+        )
+        for phase in phases:
+            generated = {
+                t.value
+                for t in _CARE_TYPES
+                if self.engine.should_generate_reminder(profile, t, phase, month=6, has_nutrient_plan=True)
+            }
+            assert generated == {t.value for t in _CARE_TYPES} - silenced, phase
 
     def test_fertilizing_guard_inactive_month(self):
         profile = _make_profile(fertilizing_active_months=[4, 5, 6, 7, 8])

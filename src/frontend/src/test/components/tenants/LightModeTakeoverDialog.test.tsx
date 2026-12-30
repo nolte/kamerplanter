@@ -1,10 +1,12 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest';
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import i18n from 'i18next';
-import type { TakeoverStatus, TenantWithRole } from '@/api/types';
+import type { DashboardLayout, TakeoverStatus, TenantWithRole } from '@/api/types';
 import LightModeTakeoverDialog from '@/components/tenants/LightModeTakeoverDialog';
-import { authState, createTestStore, renderWithProviders } from '@/test/helpers';
+import { getActiveTenantSlug, setActiveTenantSlug } from '@/api/client';
+import { migrateLocalDashboardLayout } from '@/store/slices/userPreferencesSlice';
+import { authState, createTestStore, renderWithProviders, userDashboard } from '@/test/helpers';
 
 /**
  * REQ-027 Szenario 5/6 (#1855) — after the switch from light to full mode the platform admin (or the
@@ -24,6 +26,12 @@ vi.mock('@/api/endpoints/auth', async () => ({
 vi.mock('@/api/endpoints/tenants', async () => ({
   ...(await vi.importActual<typeof import('@/api/endpoints/tenants')>('@/api/endpoints/tenants')),
   listMyTenants: vi.fn(),
+}));
+
+const dashboardsApi = vi.hoisted(() => ({ listDashboards: vi.fn(), updateDashboardView: vi.fn() }));
+vi.mock('@/api/endpoints/dashboards', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/api/endpoints/dashboards')>()),
+  ...dashboardsApi,
 }));
 
 const systemApi = await import('@/api/endpoints/system');
@@ -150,5 +158,81 @@ describe('LightModeTakeoverDialog (REQ-027 §7a, #1855)', () => {
     renderDialog();
     await waitFor(() => expect(getStatus).toHaveBeenCalled());
     expect(screen.queryByTestId('light-mode-takeover-dialog')).toBeNull();
+  });
+});
+
+describe('the dashboard this browser kept in light mode (REQ-045 §3.7)', () => {
+  const layout: DashboardLayout = {
+    schema_version: 2,
+    widgets: [{ instance_id: 'w-1', widget_key: 'tasks_today', config: {} }],
+    placements: {},
+  };
+  const PERSONAL = { ...TAKEN_OVER, key: 'personal', slug: 'tester' };
+  let values: Map<string, string>;
+  let writtenTo: (string | null)[];
+
+  beforeEach(() => {
+    values = new Map([['kp-dashboard-layout', JSON.stringify(layout)]]);
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => void values.set(key, value),
+      removeItem: (key: string) => void values.delete(key),
+    });
+    writtenTo = [];
+    dashboardsApi.listDashboards.mockReset().mockResolvedValue([userDashboard(null, 0)]);
+    dashboardsApi.updateDashboardView.mockReset().mockImplementation(async (_key, _view, sent) => {
+      writtenTo.push(getActiveTenantSlug());
+      return userDashboard(sent, 1);
+    });
+    setActiveTenantSlug('tester');
+    (tenantApi.listMyTenants as ReturnType<typeof vi.fn>).mockResolvedValue([PERSONAL, TAKEN_OVER]);
+    getStatus.mockReset().mockResolvedValue(OPEN);
+    decide.mockReset();
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  function renderInPersonalGarden() {
+    const store = createTestStore({
+      ...authState(),
+      tenants: { myTenants: [PERSONAL], activeTenant: PERSONAL, isLoading: false, error: null },
+    });
+    renderWithProviders(<LightModeTakeoverDialog />, { store });
+    return store;
+  }
+
+  it('waits for the decision instead of going to the personal garden', async () => {
+    const store = renderInPersonalGarden();
+
+    await store.dispatch(migrateLocalDashboardLayout());
+
+    expect(writtenTo).toEqual([]);
+    expect(values.has('kp-dashboard-layout')).toBe(true);
+  });
+
+  it('goes to the garden taken over', async () => {
+    decide.mockImplementation(async () => {
+      getStatus.mockResolvedValue({ ...OPEN, pending: false });
+      return { accepted: true, tenant_slug: 'mein-garten', platform_admin_granted: true };
+    });
+    renderInPersonalGarden();
+
+    await userEvent.click(await screen.findByTestId('light-mode-takeover-accept'));
+    await confirmWithPassword();
+
+    await waitFor(() => expect(writtenTo).toEqual(['mein-garten']));
+    await waitFor(() => expect(values.has('kp-dashboard-layout')).toBe(false));
+  });
+
+  it('goes to the active garden when the take-over is declined', async () => {
+    decide.mockImplementation(async () => {
+      getStatus.mockResolvedValue({ ...OPEN, pending: false });
+      return { accepted: false, tenant_slug: null, platform_admin_granted: true };
+    });
+    renderInPersonalGarden();
+
+    await userEvent.click(await screen.findByTestId('light-mode-takeover-decline'));
+    await confirmWithPassword();
+
+    await waitFor(() => expect(writtenTo).toEqual(['tester']));
   });
 });

@@ -339,6 +339,8 @@ def test_the_running_application_wires_the_task_store() -> None:
     assert any(kw.arg == "task_repo" for kw in call.keywords)
     # #2226 review SEC-001 — and the feed store the ending deletes the member's iCal feeds from.
     assert any(kw.arg == "calendar_feed_repo" for kw in call.keywords)
+    # REQ-045 §4.1 (F-22) — and the store of the member's own dashboards.
+    assert any(kw.arg == "dashboard_repo" for kw in call.keywords)
 
 
 def _attribute_calls(helper_name: str) -> set[str]:

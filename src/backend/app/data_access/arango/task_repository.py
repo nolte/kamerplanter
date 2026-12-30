@@ -1229,8 +1229,8 @@ class ArangoTaskRepository(BaseArangoRepository[Task], ITaskRepository):
         cursor = cast(Cursor, self._db.aql.execute(query, bind_vars=bind_vars))
         return [Task(**self._from_doc(doc)) for doc in cursor]
 
-    def skip_superseded_watering_task(self, task: Task, *, tenant_key: str) -> Task | None:
-        self._require_tenant_key(tenant_key, "skip_superseded_watering_task")
+    def skip_pending_task(self, task: Task, *, tenant_key: str) -> Task | None:
+        self._require_tenant_key(tenant_key, "skip_pending_task")
         now = self._now()
         return self._write_while_pending(
             task, tenant_key=tenant_key, changes={"status": TaskStatus.SKIPPED.value, "completed_at": now}, now=now

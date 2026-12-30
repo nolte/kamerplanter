@@ -1616,6 +1616,50 @@ Requires a valid JWT token and at least the tenant role **grower**. Only availab
 
 ---
 
+## Dashboards <!-- REQ-045 --> {#dashboards}
+
+Every member has their own dashboards in every tenant. A dashboard consists of views, and each view has its own layout. There is no minimum role; Viewers write their own as well. API keys are refused with `403`.
+
+| Method | Path | Purpose |
+|--------|------|---------|
+| `GET` | `/api/v1/t/{slug}/dashboards` | Your dashboards in this tenant |
+| `GET` | `/api/v1/t/{slug}/dashboards/{key}` | One of them |
+| `PATCH` | `/api/v1/t/{slug}/dashboards/{key}/views/{view_id}` | Write the layout of a view |
+
+As long as you have not saved anything, the server returns a derived first dashboard: with your former `dashboard_layout` from the preferences, or with `layout: null` if you never personalized anything (the base selection of your experience level then applies). Only your first `PATCH` creates it; the `key` stays the same.
+
+```json title="PATCH …/views/view-1"
+{
+  "base_revision": 0,
+  "layout": {
+    "schema_version": 2,
+    "widgets": [
+      {"instance_id": "w-1", "widget_key": "harvest_forecast", "config": {"timeframe_days": 30}}
+    ],
+    "placements": {"lg": [{"instance_id": "w-1", "x": 0, "y": 0, "w": 4, "h": 4}]}
+  }
+}
+```
+
+`base_revision` is the `revision` of the view your change is based on. `layout: null` restores the base selection. The response is the whole dashboard with the new revision.
+
+| Status | Meaning |
+|--------|---------|
+| `403` | Called with an API key, or not a member of the tenant |
+| `404` | The dashboard or view does not exist for you in this tenant |
+| `409` `DASHBOARD_REVISION_CONFLICT` | The view was changed in the meantime; nothing was written. Read again and decide |
+| `422` | Invalid setting of a known widget, or a layout that is too large. An unknown widget is not an error, it is kept |
+
+!!! note "The `dashboard_layout` field of the preferences"
+    `GET`/`PATCH /api/v1/t/{slug}/user-preferences` still knows `dashboard_layout` for older clients. The user interface no longer writes it. After your first save in a tenant, a change to this field no longer has an effect there.
+
+### See Also
+
+- [Personalizing the Dashboard — User Guide](../user-guide/dashboard-personalization.md)
+- [Error Handling](../api/error-handling.md)
+
+---
+
 ## AI Assistant <!-- REQ-031 --> {#ki-assistent}
 
 !!! note "Partially available"

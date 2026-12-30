@@ -1,20 +1,196 @@
 {
-  "$comment": "REQ-045 consumer-driven contract. Frontend dashboardWidgetCatalog keys and backend KNOWN_WIDGET_KEYS MUST both equal this set. See src/backend/tests/contracts/test_dashboard_widgets_contract.py and src/frontend/src/test/contracts/dashboardWidgets.contract.test.ts.",
-  "widget_keys": [
-    "quick_actions",
-    "active_plants_summary",
-    "tasks_today",
-    "care_reminders",
-    "daily_tip",
-    "weather_forecast",
-    "onboarding_progress",
-    "winter_protection",
-    "ipm_alerts",
-    "harvest_forecast",
-    "next_calendar_events",
-    "community_activity",
-    "tank_status",
-    "phase_timeline",
-    "plant_grid"
-  ]
+  "$comment": "REQ-045 §3.3a - the one source of every dashboard widget's metadata. The frontend reads it (config/dashboardWidgetCatalog.ts); the backend keeps the same values in domain/services/dashboard_widget_catalog.py, because its image does not contain the frontend. Both contract tests compare every field: src/backend/tests/contracts/test_dashboard_widgets_contract.py, src/frontend/src/test/contracts/dashboardWidgets.contract.test.ts.",
+  "widgets": {
+    "quick_actions": {
+      "category": "essentials",
+      "default_level": "beginner",
+      "default_size": { "w": 12, "h": 4 },
+      "min_size": { "w": 4, "h": 2 },
+      "max_size": { "w": 12, "h": 4 },
+      "required_module": null,
+      "requires_smart_home": false,
+      "light_gated": false,
+      "requires_ai": false,
+      "config_schema": {}
+    },
+    "tasks_today": {
+      "category": "essentials",
+      "default_level": "beginner",
+      "default_size": { "w": 4, "h": 4 },
+      "min_size": { "w": 2, "h": 3 },
+      "max_size": { "w": 8, "h": 8 },
+      "required_module": "tasks",
+      "requires_smart_home": false,
+      "light_gated": false,
+      "requires_ai": false,
+      "config_schema": {}
+    },
+    "care_reminders": {
+      "category": "essentials",
+      "default_level": "beginner",
+      "default_size": { "w": 4, "h": 4 },
+      "min_size": { "w": 2, "h": 3 },
+      "max_size": { "w": 8, "h": 8 },
+      "required_module": "tasks",
+      "requires_smart_home": false,
+      "light_gated": false,
+      "requires_ai": false,
+      "config_schema": {}
+    },
+    "active_plants_summary": {
+      "category": "essentials",
+      "default_level": "beginner",
+      "default_size": { "w": 4, "h": 3 },
+      "min_size": { "w": 2, "h": 2 },
+      "max_size": { "w": 8, "h": 6 },
+      "required_module": "plants",
+      "requires_smart_home": false,
+      "light_gated": false,
+      "requires_ai": false,
+      "config_schema": {}
+    },
+    "onboarding_progress": {
+      "category": "essentials",
+      "default_level": "beginner",
+      "default_size": { "w": 4, "h": 3 },
+      "min_size": { "w": 2, "h": 2 },
+      "max_size": { "w": 12, "h": 4 },
+      "required_module": null,
+      "requires_smart_home": false,
+      "light_gated": false,
+      "requires_ai": false,
+      "config_schema": {}
+    },
+    "daily_tip": {
+      "category": "insights",
+      "default_level": "beginner",
+      "default_size": { "w": 4, "h": 4 },
+      "min_size": { "w": 2, "h": 3 },
+      "max_size": { "w": 8, "h": 8 },
+      "required_module": "ai",
+      "requires_smart_home": false,
+      "light_gated": false,
+      "requires_ai": true,
+      "config_schema": {}
+    },
+    "weather_forecast": {
+      "category": "insights",
+      "default_level": "beginner",
+      "default_size": { "w": 4, "h": 3 },
+      "min_size": { "w": 2, "h": 2 },
+      "max_size": { "w": 8, "h": 6 },
+      "required_module": null,
+      "requires_smart_home": false,
+      "light_gated": false,
+      "requires_ai": false,
+      "config_schema": {
+        "location": {
+          "type": "string",
+          "max_length": 200
+        }
+      }
+    },
+    "harvest_forecast": {
+      "category": "insights",
+      "default_level": "intermediate",
+      "default_size": { "w": 4, "h": 4 },
+      "min_size": { "w": 2, "h": 3 },
+      "max_size": { "w": 8, "h": 8 },
+      "required_module": "harvest",
+      "requires_smart_home": false,
+      "light_gated": false,
+      "requires_ai": false,
+      "config_schema": {
+        "timeframe_days": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 365
+        }
+      }
+    },
+    "community_activity": {
+      "category": "insights",
+      "default_level": "intermediate",
+      "default_size": { "w": 4, "h": 4 },
+      "min_size": { "w": 2, "h": 3 },
+      "max_size": { "w": 8, "h": 8 },
+      "required_module": null,
+      "requires_smart_home": false,
+      "light_gated": true,
+      "requires_ai": false,
+      "config_schema": {}
+    },
+    "winter_protection": {
+      "category": "cultivation",
+      "default_level": "beginner",
+      "default_size": { "w": 6, "h": 4 },
+      "min_size": { "w": 3, "h": 3 },
+      "max_size": { "w": 12, "h": 8 },
+      "required_module": "overwintering",
+      "requires_smart_home": false,
+      "light_gated": false,
+      "requires_ai": false,
+      "config_schema": {}
+    },
+    "ipm_alerts": {
+      "category": "cultivation",
+      "default_level": "intermediate",
+      "default_size": { "w": 4, "h": 4 },
+      "min_size": { "w": 2, "h": 3 },
+      "max_size": { "w": 8, "h": 8 },
+      "required_module": "ipm",
+      "requires_smart_home": false,
+      "light_gated": false,
+      "requires_ai": false,
+      "config_schema": {}
+    },
+    "next_calendar_events": {
+      "category": "cultivation",
+      "default_level": "intermediate",
+      "default_size": { "w": 4, "h": 4 },
+      "min_size": { "w": 2, "h": 3 },
+      "max_size": { "w": 8, "h": 8 },
+      "required_module": "calendar",
+      "requires_smart_home": false,
+      "light_gated": false,
+      "requires_ai": false,
+      "config_schema": {}
+    },
+    "phase_timeline": {
+      "category": "cultivation",
+      "default_level": "expert",
+      "default_size": { "w": 8, "h": 4 },
+      "min_size": { "w": 3, "h": 3 },
+      "max_size": { "w": 12, "h": 8 },
+      "required_module": "plants",
+      "requires_smart_home": false,
+      "light_gated": false,
+      "requires_ai": false,
+      "config_schema": {}
+    },
+    "plant_grid": {
+      "category": "cultivation",
+      "default_level": "expert",
+      "default_size": { "w": 8, "h": 5 },
+      "min_size": { "w": 4, "h": 3 },
+      "max_size": { "w": 12, "h": 10 },
+      "required_module": "plants",
+      "requires_smart_home": false,
+      "light_gated": false,
+      "requires_ai": false,
+      "config_schema": {}
+    },
+    "tank_status": {
+      "category": "monitoring",
+      "default_level": "expert",
+      "default_size": { "w": 4, "h": 4 },
+      "min_size": { "w": 2, "h": 3 },
+      "max_size": { "w": 8, "h": 8 },
+      "required_module": "tanks",
+      "requires_smart_home": true,
+      "light_gated": false,
+      "requires_ai": false,
+      "config_schema": {}
+    }
+  }
 }

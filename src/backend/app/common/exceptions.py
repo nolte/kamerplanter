@@ -302,6 +302,25 @@ class PlanRevisionConflictError(PlanError):
         self.current_revision = current_revision
 
 
+class DashboardRevisionConflictError(KamerplanterError):
+    """409: the dashboard view was changed since the revision this write was made on (REQ-045 §3.2)."""
+
+    def __init__(self, *, current_revision: int) -> None:
+        super().__init__(
+            message="The dashboard view was changed elsewhere; reload it and apply your changes again.",
+            error_code="DASHBOARD_REVISION_CONFLICT",
+            status_code=409,
+            details=[
+                {
+                    "field": "base_revision",
+                    "reason": "Not the current revision of the view.",
+                    "code": "DASHBOARD_REVISION_CONFLICT",
+                    "current_revision": current_revision,
+                }
+            ],
+        )
+
+
 class PlanValidationError(KamerplanterError):
     """422: one or more operations of a plan request violate a validation rule (§22.2).
 

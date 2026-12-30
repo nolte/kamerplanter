@@ -162,6 +162,8 @@ class TestTheFrozenValues:
         }
         #: #3420: the field did not exist at the freeze, so it needs no correction either.
         added_later.add(("phase_histories", "undone_by_user_key"))
+        #: REQ-045 v2.0 (#2502, F-22): a collection of after the freeze; its rows are deleted, never tombstoned.
+        added_later.add(("dashboards", "user_key"))
         assert set(v0109.UNDECLARED_CELLS) == set(ErasureEngine.tombstone_watch_fields()) - corrected - added_later
         assert not set(v0109.UNDECLARED_CELLS) & ErasureEngine.tombstone_allowlist()
 

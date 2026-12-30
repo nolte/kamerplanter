@@ -216,7 +216,7 @@ const ALLOWLIST: Readonly<Record<string, { count: number; reason: string }>> = {
       'deliberate: browser storage unavailable (private mode, quota) — the in-memory state applies; logging every blocked storage access would flood error tracking',
   },
   '/src/lib/dashboardLayoutStorage.ts': {
-    count: 3,
+    count: 2,
     reason:
       'deliberate: browser storage unavailable (private mode, quota) — the in-memory state applies; logging every blocked storage access would flood error tracking',
   },

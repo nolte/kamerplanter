@@ -7,7 +7,7 @@ Kategorie: Pflege & Erinnerungen
 Fokus: Beides
 Technologie: Python, FastAPI, ArangoDB, Celery, React, TypeScript, MUI
 Status: Entwurf
-Version: 3.2 (Gießplan-Guard nur, solange der Plan den Run heute wirklich gießt, #3450); 3.1 (F-30: Verschieben der Gieß-Erinnerung nach REQ-037 §3.4, Lernsperre `closes_deferred_task`); 3.0 (ADR-008 Accepted: Zuständigkeitsgrenzen übernommen — Intervall-Autorität bleibt hier, Terminmechanik in der `RecurrenceEngine` als RRULE; Verweis auf REQ-053 §12/§13 `care_events`); 2.9 (Rechte-Tabelle auf REQ-049 §3.3/§3.4 umgestellt)
+Version: 3.3 (Gießplan-Guard nur, solange der Plan die Pflanze heute wirklich gießt, #3450); 3.2 (#3446: Ruhephasen-Regel für alle Pflegeerinnerungen); 3.1 (F-30: Verschieben der Gieß-Erinnerung nach REQ-037 §3.4, Lernsperre `closes_deferred_task`); 3.0 (ADR-008 Accepted: Zuständigkeitsgrenzen übernommen — Intervall-Autorität bleibt hier, Terminmechanik in der `RecurrenceEngine` als RRULE; Verweis auf REQ-053 §12/§13 `care_events`); 2.9 (Rechte-Tabelle auf REQ-049 §3.3/§3.4 umgestellt)
 ```
 
 ## Versionshistorie
@@ -21,7 +21,8 @@ Version: 3.2 (Gießplan-Guard nur, solange der Plan den Run heute wirklich gieß
 | 2.9 | — | Rechte-Tabelle auf REQ-049 §3.3/§3.4 umgestellt (nicht tabellarisch erfasst). |
 | 3.0 | 2026-10-15 | **ADR-008 Accepted (REQ-053 E-02):** neuer Abschnitt „Zuständigkeitsgrenzen (ADR-008)" in §3 Logik-Anforderungen. Die `CareReminderEngine` bleibt **Intervall-Autorität** (Grenze 2: Saison/Phase/Substrat/adaptiv → „alle 6 Tage"), drückt das Ergebnis aber als iCal-`RRULE` aus und lässt den Termin ausschließlich von der `RecurrenceEngine` fortschreiben (Grenze 1); kein eigener `timedelta`-Vorschub. Notification-Nachzug nur über den `NotificationPropagationService` (Grenze 3, REQ-030 §3.8a). Der Task-Abschluss einer Care-Reminder-Task läuft über den einen Abschluss-Übergang (Grenze 4) und schreibt atomar einen `care_event` (REQ-053 §12.3 GP-FR-083, §13); `care_confirmations` bleiben das adaptive Lern-Log, ihr `care_event`-Spiegel ist REQ-053 GP-FR-106 (SHOULD, nicht MVP). Die bestehenden Kadenz-Vorschübe der Care-Pfade außerhalb der `RecurrenceEngine` (Phase-0-Inventar 2026-09-01) sind ein eigener ADR-008-Strang, nicht Teil von REQ-053. Keine Modell-/Feld-Änderung. |
 | 3.1 | 2026-12-26 | **F-30 (#3266):** §3 „Zuständigkeitsgrenzen“ verweist auf das Verschieben der Gieß-Erinnerung nach der Bodenwasser-Bilanz (REQ-037 §3.4) und grenzt es vom Schlummern ab; neues Feld `closes_deferred_task` an `care_confirmations` als Lernsperre. |
-| 3.2 | 2026-12-30 | **Gießplan-Guard (#3450):** Er greift nur, solange der Plan den Run heute gießt. Gilt für die Phase kein Eintrag, laufen Gieß- und Dünge-Erinnerung weiter. Gilt wieder einer, schließt die tägliche Planung die offenen Gieß- und Düngeaufgaben, die sie selbst erzeugt hat, als `skipped`. |
+| 3.2 | 2026-12-30 | **Ruhephasen (#3446, zwei Betreiberentscheidungen 2026-12-30):** `DORMANCY_PHASES` ist durch eine Regel aus Phase und Pflegeprofil ersetzt (§3 „Ruhephasen"): `dry_storage`/`winter_hull_change` nur Kontrolle; `dormancy` ebenso, das Gießen richtet sich dort nach der Winterpflege (`dormancy_watering`); die übrigen Ruhephasen und `maintenance` ohne Düngen; `senescence`/`hardening_off`/`acclimatization` ohne Einschränkung. Sie gilt für Dashboard, erzeugte Aufgaben, Saisonwechsel und Gießvorschau; Verhalten beim Eintritt und beim Verlassen festgelegt. |
+| 3.3 | 2026-12-30 | **Gießplan-Guard (#3450):** Er greift nur, solange der Plan den Run heute gießt. Gilt für die Phase kein Eintrag, laufen Gieß- und Dünge-Erinnerung weiter. Gilt wieder einer, schließt die tägliche Planung die offenen Gieß- und Düngeaufgaben, die sie selbst erzeugt hat, als `skipped`. |
 
 ## 1. Business Case
 
@@ -176,17 +177,29 @@ Ergänzende Presets für Freilandpflanzen, die nicht unter die Zimmerpflanzen-Pr
 **Dünge-Guard:**
 Dünge-Erinnerungen werden nur generiert, wenn **beide** Bedingungen erfüllt sind:
 1. Aktueller Monat liegt innerhalb der `fertilizing_active_months` des CareProfile
-2. `PlantInstance.current_phase` ist NICHT in `DORMANCY_PHASES` (siehe unten)
+2. Die aktuelle Phase der Pflanze schaltet das Düngen nicht stumm (siehe „Ruhephasen")
 
-**DORMANCY_PHASES** (Phasen ohne Dünge-Erinnerungen):
-- `dormancy` — Winterruhe (REQ-003)
-- `senescence` — Alterungsphase (REQ-003)
-- `hardening_off` — Abhärtung (REQ-003 Stress-Phase)
-- `maintenance` — Winter-Erhaltungspflege bei Zimmerpflanzen (REQ-020)
-- `acclimatization` — Eingewöhnungsphase nach Kauf/Transport (REQ-020)
-- `repotting_recovery` — Erholungsphase nach Umtopfen (REQ-020)
+<!-- Quelle: Issue #3446, Betreiberentscheidungen 2026-12-30 -->
+**Ruhephasen — welche Phase welche Erinnerung stumm schaltet:**
 
-Biologische Begründung: Düngung während Dormanz kann Salzstress verursachen, da die Pflanze keine aktive Nährstoffaufnahme betreibt. Die Wurzelaktivität ist auf Erhaltungsniveau, überschüssige Ionen akkumulieren im Substrat und können osmotischen Stress auslösen. Bei `acclimatization` und `repotting_recovery` sind die Wurzeln noch nicht etabliert — Dünger würde osmotischen Stress auf geschädigtes Wurzelgewebe ausüben.
+| Phase | Erinnerungen |
+|-------|--------------|
+| `dry_storage`, `winter_hull_change` | nur Kontrolle: `pest_check` sowie die Winter-Typen nach REQ-047 (`winter_protection`, `spring_uncover`, `tuber_dig`, `storage_check`, `dormancy_health_check`, `quarter_climate_check`). Stumm: `watering`, `fertilizing`, `repotting`, `location_check`, `humidity_check`, `deadheading` |
+| `dormancy` | wie oben, aber `watering` richtet sich nach der Winterpflege: Bei aktiver Winterpflege (`dormancy_care_mode`) schaltet `dormancy_watering = "none"` es stumm; `minimal`, `reduced` und `normal` lassen es im Intervall aus REQ-047 §3.5 laufen. Ohne aktive Winterpflege oder ohne Vorgabe bleibt es an |
+| `winter_rest`, `rest_phase`, `summer_rest`, `cool_rest`, `rest_after_bloom`, `summer_dormancy`, `winter_dormancy`, `maintenance`, `repotting_recovery` | Gießen bleibt, `fertilizing` ist stumm |
+| `senescence`, `hardening_off`, `acclimatization` | nichts ist stumm |
+| jede andere Phase | nichts ist stumm |
+
+- **Eine Regel, alle Wege:** Pflege-Dashboard, erzeugte Aufgaben (tägliche Planung und Folgeaufgabe nach dem Gießen), Saisonwechsel und Gießvorschau im Kalender lesen dieselbe Regel (`silenced_reminder_types` in der `CareReminderEngine`). Die Rolle aus REQ-003 §D8 entscheidet hier nicht: `dry_storage` und `winter_rest` haben dort dieselbe Rolle.
+- **Herkunft der Phase:** Die Phase kommt aus dem Phasenablauf der Pflanze, ersatzweise aus den älteren Wachstumsphasen.
+- **Vorrang:** Nur in `dormancy` entscheidet die Gießvorgabe `dormancy_watering` (REQ-047 §3.5) über die Gieß-Erinnerung. In `dry_storage` und `winter_hull_change` bleibt sie stumm, gleich was die Vorgabe sagt.
+- **Gießvorschau:** Bei aktiver Winterpflege rechnet sie mit dem Intervall der Gießvorgabe bis zum Ende der laufenden Phase; bei `none` zeigt sie bis dahin keinen Termin.
+- **Eintritt in die Phase:** Offene Aufgaben (`PENDING`) stumm geschalteter Typen, die die Pflege-Automatik erzeugt hat, schließt die nächste tägliche Planung als `SKIPPED`, ihre Benachrichtigung gilt als erledigt; bei einem Saisonwechsel, der die Gießvorgabe umschaltet, geschieht das für die Gießaufgabe sofort. Es entsteht keine Pflegebestätigung. Erkannt werden erzeugte Aufgaben an `source = "care_automation"` bei `origin = "user"`: Dieses Paar setzt nur der Server, über die API ist es nicht erreichbar. Andere Aufgaben bleiben offen, auch die vor Version 3.2 erzeugten. Ausnahme wie bisher (#1061): Gibt der Saisonwechsel `dormancy_watering = "none"` vor, wird die offene Gießaufgabe unabhängig von ihrer Herkunft geschlossen. Offen bleiben Aufgaben in Bearbeitung, wieder geöffnete Aufgaben und Aufgaben mit Wiederholungsregel (die Pflege-Automatik legt keine an; das Überspringen würde die Serie beenden). Erledigt oder startet jemand die Aufgabe im selben Moment, gilt dessen Änderung.
+- **Verlassen der Phase:** Die geschlossene Aufgabe lebt nicht wieder auf. Die nächste tägliche Planung legt den nächsten fälligen Termin neu an, gerechnet ab der letzten echten Pflege.
+- `repotting_recovery` steht nicht in der Entscheidung; hier gilt weiter die Regel „keine Düngung" dieses Abschnitts.
+- **Nicht entschieden:** Die Startphase einer neuen Pflanze und Pflanzen, die schon in `dormancy` stehen, ändert diese Regel nicht. Sie werden ans Gießen erinnert und behalten die Kontrollen. `fertilizing`, `repotting`, `location_check`, `humidity_check` und `deadheading` bleiben stumm, bis die Pflanze die Phase wechselt. Das trifft auch eine neue mehrjährige Pflanze, deren Phasenablauf mit `dormancy` beginnt, gleich zu welcher Jahreszeit.
+
+Biologische Begründung: Eine ruhende Knolle verbraucht kein Wasser und fault in nassem Substrat. Düngung während der Ruhe kann Salzstress verursachen, da die Pflanze keine aktive Nährstoffaufnahme betreibt: Überschüssige Ionen akkumulieren im Substrat und können osmotischen Stress auslösen. Bei `repotting_recovery` sind die Wurzeln noch nicht etabliert.
 
 **Adaptive Learning (Intervallanpassung):**
 Das System lernt aus dem tatsächlichen Bestätigungsmuster des Nutzers:
@@ -462,8 +475,10 @@ FOR entity IN UNION_DISTINCT(
     ? DATE_DIFF(last_fertilizing.confirmed_at, DATE_NOW(), 'day')
     : 999
   LET fertilizing_in_season = current_month IN profile.fertilizing_active_months
-  LET dormancy_phases = ['dormancy', 'senescence', 'hardening_off', 'maintenance', 'acclimatization', 'repotting_recovery']
-  LET phase_allows_fertilizing = phase == null OR phase.name NOT IN dormancy_phases
+  // Zuordnung: §"Ruhephasen"
+  LET no_fertilizing_phases = ['dormancy', 'dry_storage', 'winter_rest', 'rest_phase', 'maintenance', 'repotting_recovery',
+    'winter_hull_change', 'summer_rest', 'cool_rest', 'rest_after_bloom', 'summer_dormancy', 'winter_dormancy']
+  LET phase_allows_fertilizing = phase == null OR phase.name NOT IN no_fertilizing_phases
   LET fertilizing_due = days_since_fertilizing >= fertilizing_interval
     AND fertilizing_in_season
     AND phase_allows_fertilizing
@@ -814,16 +829,7 @@ ReminderType = Literal[
 ]
 ConfirmAction = Literal['confirmed', 'snoozed', 'skipped']
 
-# --- Dormancy Phases (no fertilizing) ---
-
-DORMANCY_PHASES = frozenset([
-    'dormancy',             # Winterruhe (REQ-003)
-    'senescence',           # Alterungsphase (REQ-003)
-    'hardening_off',        # Abhärtung (REQ-003)
-    'maintenance',          # Winter-Erhaltungspflege Zimmerpflanzen (REQ-020)
-    'acclimatization',      # Eingewöhnung nach Kauf/Transport (REQ-020)
-    'repotting_recovery',   # Erholung nach Umtopfen (REQ-020)
-])
+# --- Phases that silence reminders: §"Ruhephasen", silenced_reminder_types(phase_name, profile) ---
 
 
 WateringMethod = Literal['soak', 'drench_and_drain', 'top_water', 'bottom_water']
@@ -1163,7 +1169,7 @@ class CareReminderEngine:
         current_month = date.today().month
         if current_month not in profile.fertilizing_active_months:
             return False
-        if current_phase and current_phase in DORMANCY_PHASES:
+        if 'fertilizing' in silenced_reminder_types(current_phase):
             return False
         return True
 
@@ -1858,7 +1864,8 @@ Bedarf Aufgaben von Pflege-Erinnerungen.
 - [ ] Gieß-Erinnerungen erscheinen nach Ablauf des konfigurierten Intervalls (saisonal angepasst via `winter_watering_multiplier` in Nov–Feb)
 - [ ] Winter-Multiplikator verhindert Überwässerung: Kaktus 3×, Sukkulente 2.5×, Mediterran 2×, Tropical 1.5×, Calathea/Farn 1.3×
 - [ ] Dünge-Erinnerungen erscheinen NUR in den konfigurierten Aktivmonaten
-- [ ] Dünge-Erinnerungen erscheinen NICHT wenn `current_phase` in DORMANCY_PHASES (inkl. `maintenance`, `acclimatization`, `repotting_recovery`)
+- [ ] Ruhephasen: Dashboard, erzeugte Aufgaben und Gießvorschau schalten je Phase genau die Erinnerungen der Tabelle „Ruhephasen" stumm, bei Phasenablauf und bei älteren Wachstumsphasen
+- [ ] Beim Eintritt in eine Ruhephase schließt die tägliche Planung offene stumm geschaltete Aufgaben als `SKIPPED`; nach dem Verlassen entstehen die Erinnerungen wieder
 - [ ] Umtopf-Erinnerungen erscheinen basierend auf dem Monatsintervall seit letztem Umtopfen
 - [ ] Schädlingskontroll-Erinnerungen erscheinen im konfigurierten Intervall
 - [ ] Standort-Check-Erinnerungen erscheinen in den konfigurierbaren Monaten (Default: Oktober/März NH, April/September SH, jeweils erste 15 Tage)
@@ -1931,7 +1938,7 @@ adressierten Mandanten, sofern nicht anders angegeben.
 | REQ-001 | Liest | Species + BotanicalFamily für CareProfile-Auto-Generierung (care_style-Mapping) |
 | REQ-003 | Liest | PlantInstance.current_phase für Dünge-Guard (Dormanz-Check) + RequirementProfile für Species-Defaults; `dormancy`-GrowthPhase + `LifecycleConfig.dormancy_required` + `chill_hours_accumulated` für die Winter-Pfad-Konsistenz (Invariante D5) <!-- Spec-Audit 2026-07-02 D5 --> |
 | REQ-039 | Liest | Winterhärtezone des Standorts + `evaluate_winter_hardiness` (Ampel) als Ableitungsbasis für den Winter-Pfad (Invariante D5) und die Winterhärte-Ampel <!-- Spec-Audit 2026-07-02 D5 --> |
-| REQ-020 | Liest | Zimmerpflanzen-Phasen (acclimatization, active_growth, maintenance, repotting_recovery) für DORMANCY_PHASES |
+| REQ-020 | Liest | Zimmerpflanzen-Phasen (acclimatization, active_growth, maintenance, repotting_recovery) für die Ruhephasen-Regel |
 | REQ-021 | Erweitert | Einsteiger-Pflegekarte: "Nächste Aktion"-Zeile + Navigations-Tiering |
 | REQ-004 | Liest | NutrientPlan.watering_schedule für Gießplan-Guard (Duplikat-Vermeidung: Pflanzen mit aktivem Schedule erhalten keine WATERING/FERTILIZING Reminders) |
 | REQ-013 | Liest | PlantingRun + run_contains-Edge für Gießplan-Guard (Prüfung ob Pflanze in aktivem Run mit NutrientPlan ist) |

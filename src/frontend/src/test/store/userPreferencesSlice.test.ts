@@ -7,8 +7,10 @@ import reducer, {
   saveModuleVisibility,
   saveDashboardLayout,
   migrateLocalModuleVisibility,
-  migrateLocalDashboardLayout,
+  dashboardStored,
+  fetchDashboards,
 } from '@/store/slices/userPreferencesSlice';
+import { loadedDashboards, userDashboard } from '../helpers';
 import type { UserPreference, DashboardLayout } from '@/api/types';
 
 const prefWith = (over: Partial<UserPreference> = {}): UserPreference =>
@@ -146,53 +148,56 @@ describe('userPreferencesSlice', () => {
     });
   });
 
-  // REQ-045 dashboard layout
+  // REQ-045 dashboards
   describe('saveDashboardLayout', () => {
     const layout = { widgets: [{ id: 'w1' }] } as unknown as DashboardLayout;
+    const change = { layout, dashboardKey: 'dash-1', viewId: 'view-1' };
+    const withLayout = (stored: DashboardLayout | null) => ({
+      ...stateWith(prefWith()),
+      dashboards: loadedDashboards(stored),
+    });
+    const shown = (state: ReturnType<typeof reducer>) => state.dashboards?.items[0]?.views[0].layout;
 
     it('optimistically applies the arg layout on pending', () => {
-      const next = reducer(stateWith(prefWith()), {
-        type: saveDashboardLayout.pending.type,
-        meta: { arg: layout },
-      });
-      expect(next.preferences?.dashboard_layout).toEqual(layout);
+      const next = reducer(withLayout(null), saveDashboardLayout.pending('r1', change));
+      expect(shown(next)).toEqual(layout);
     });
 
-    it('reconciles with the server-sanitized layout on fulfilled', () => {
-      const sanitized = { widgets: [] } as unknown as DashboardLayout;
-      const next = reducer(stateWith(prefWith({ dashboard_layout: layout })), {
-        type: saveDashboardLayout.fulfilled.type,
-        payload: sanitized,
-      });
-      expect(next.preferences?.dashboard_layout).toEqual(sanitized);
+    it('reconciles with the layout the server stored on fulfilled', () => {
+      const stored = userDashboard({ widgets: [] } as unknown as DashboardLayout, 2);
+      let next = reducer(withLayout(null), saveDashboardLayout.pending('r1', change));
+      next = reducer(next, dashboardStored(stored));
+      next = reducer(next, saveDashboardLayout.fulfilled(stored, 'r1', change));
+      expect(next.dashboards?.items[0].views[0]).toEqual(stored.views[0]);
     });
 
-    it('pending is a no-op without loaded preferences', () => {
-      const next = reducer(stateWith(null), {
-        type: saveDashboardLayout.pending.type,
-        meta: { arg: layout },
-      });
-      expect(next.preferences).toBeNull();
+    it('pending is a no-op without loaded dashboards', () => {
+      const next = reducer(stateWith(null), saveDashboardLayout.pending('r1', change));
+      expect(next.dashboards?.items).toEqual([]);
+      expect(next.dashboards?.saving).toEqual([]);
     });
   });
 
-  describe('migrateLocalDashboardLayout.fulfilled', () => {
-    it('adopts the migrated preference when present', () => {
-      const migrated = prefWith({ dashboard_layout: { widgets: [] } as unknown as DashboardLayout });
-      const next = reducer(stateWith(null), {
-        type: migrateLocalDashboardLayout.fulfilled.type,
-        payload: migrated,
-      });
-      expect(next.preferences).toEqual(migrated);
+  describe('fetchDashboards', () => {
+    it('drops the answer of an earlier load', () => {
+      const late = { ...userDashboard(null), key: 'late' };
+      let next = reducer(undefined, fetchDashboards.pending('load-1'));
+      next = reducer(next, fetchDashboards.pending('load-2'));
+      next = reducer(next, fetchDashboards.fulfilled([late], 'load-1'));
+      expect(next.dashboards).toMatchObject({ status: 'loading', items: [] });
+      next = reducer(next, fetchDashboards.fulfilled([userDashboard(null)], 'load-2'));
+      expect(next.dashboards).toMatchObject({ status: 'ready', items: [{ key: 'dash-1' }] });
     });
 
-    it('is a no-op when the migration yields null', () => {
-      const existing = prefWith();
-      const next = reducer(stateWith(existing), {
-        type: migrateLocalDashboardLayout.fulfilled.type,
-        payload: null,
-      });
-      expect(next.preferences).toEqual(existing);
+    it('says so when it fails, and keeps what a reload could not replace', () => {
+      let next = reducer(undefined, fetchDashboards.pending('load-1'));
+      next = reducer(next, fetchDashboards.rejected(new Error('down'), 'load-1'));
+      expect(next.dashboards?.status).toBe('failed');
+
+      next = { ...stateWith(null), dashboards: loadedDashboards(null) };
+      next = reducer(next, fetchDashboards.pending('load-2'));
+      next = reducer(next, fetchDashboards.rejected(new Error('down'), 'load-2'));
+      expect(next.dashboards).toMatchObject({ status: 'ready', items: [{ key: 'dash-1' }] });
     });
   });
 });

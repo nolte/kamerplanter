@@ -4,6 +4,7 @@ from datetime import date, timedelta
 
 from pydantic import BaseModel, Field
 
+from app.domain.engines.care_reminder_engine import watering_interval_days, winter_care_stops_watering
 from app.domain.engines.season_state_engine import is_calendar_winter
 from app.domain.models.care_reminder import CareProfile
 
@@ -38,8 +39,13 @@ class WateringForecastEngine:
         forecast_end: date,
         hemisphere: str = "north",
         phase_intervals: list[PhaseInterval] | None = None,
+        winter_care_until: date = date.max,
     ) -> list[date]:
-        """Generate projected watering dates within the date range."""
+        """Generate projected watering dates within the date range.
+
+        Active winter care of the profile (REQ-047 §3.5) governs the days before ``winter_care_until`` the way it
+        governs the reminder: its setting is the interval, and ``none`` names no day.
+        """
         if forecast_start > forecast_end:
             return []
 
@@ -54,11 +60,14 @@ class WateringForecastEngine:
                 current,
                 hemisphere,
                 phase_intervals,
+                winter_care=current < winter_care_until,
             )
             current = current + timedelta(days=interval)
 
             if current > forecast_end:
                 break
+            if current < winter_care_until and winter_care_stops_watering(profile):
+                continue
             if current >= forecast_start:
                 dates.append(current)
 
@@ -70,11 +79,14 @@ class WateringForecastEngine:
         ref_date: date,
         hemisphere: str,
         phase_intervals: list[PhaseInterval] | None = None,
+        *,
+        winter_care: bool = False,
     ) -> int:
         """Get the watering interval applicable at a given date.
 
         Priority: phase-specific interval > learned interval > base interval.
-        Winter multiplier is applied to whatever base is resolved.
+        Winter multiplier, or the winter care setting, is applied to whatever base is resolved; where winter care
+        stops the watering, the base keeps the walk going and the caller leaves the day out.
         """
         # Check phase-specific interval
         phase_base: int | None = None
@@ -85,6 +97,5 @@ class WateringForecastEngine:
                     break
 
         base = phase_base or profile.watering_interval_learned or profile.watering_interval_days
-        if is_calendar_winter(ref_date.month, hemisphere):
-            return max(1, int(base * profile.winter_watering_multiplier))
-        return base
+        is_winter = is_calendar_winter(ref_date.month, hemisphere)
+        return watering_interval_days(profile, base, is_winter=is_winter, winter_care=winter_care) or base
