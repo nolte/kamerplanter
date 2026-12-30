@@ -1,16 +1,18 @@
 # yaml-language-server: $schema=./schemas/fertilizers.schema.yaml
 # Plagron-Dosen; Produktwerte und Quellen in plagron.yaml. Für diese Kulturen nennt der Hersteller keinen Ziel-EC.
-# target_ec_ms ist berechnet: 0.4 Wasser (reference_base_ec) + Dosis x ec_contribution_per_ml (#3450).
+# target_ec_ms: das niedrigere aus dem Ziel vor #3450 und 0.4 Wasser (reference_base_ec) + Dosis x ec_contribution_per_ml.
+# War das alte Ziel niedriger, ist die Dosis des Basisdüngers gesenkt, bis sie dazu passt.
 # tests/unit/migrations/test_shipped_plan_ec.py rechnet nach.
 
 nutrient_plans:
 - name: Buschbohne — Plagron Terra (Leguminose)
   # #1618 species relation — source: spec/knowledge/nutrient-plans/bohne_plagron_terra.md ("Pflanze:")
   species_names: ["Phaseolus vulgaris"]
-  description: 'Minimaldüngungs-Plan für Buschbohne (Phaseolus vulgaris) als N-Fixierer. KEIN Terra Grow! Nur Terra Bloom
-    (P+K) in niedriger Dosis. Rhizobium-Symbiose liefert Stickstoff. Direktsaat nach Eisheiligen, 10–14 Wochen Kulturzeit.
-    WARNUNG: Rohe Bohnen sind giftig (Phasin)!
-    Ziel-EC aus den Dosen berechnet (Wasser 0.4 mS/cm plus Dünger); kein Herstellerwert für diese Kultur.'
+  description: >-
+    Minimaldüngungs-Plan für Buschbohne (Phaseolus vulgaris) als N-Fixierer. KEIN Terra Grow! Nur Terra Bloom
+    (P+K) in niedriger Dosis. Rhizobium-Symbiose liefert Stickstoff. Direktsaat nach Eisheiligen, 10–14 Wochen
+    Kulturzeit. WARNUNG: Rohe Bohnen sind giftig (Phasin)! Ziel-EC und Dosis sind berechnet (0.4 mS/cm Wasser
+    plus Dünger), bei Widerspruch gilt der niedrigere Wert; der Hersteller nennt für diese Kultur keinen.
   recommended_substrate_type: soil
   reference_substrate_type: soil
   author: Kamerplanter Referenzdaten
@@ -90,21 +92,23 @@ nutrient_plans:
     - 0.0
     - 1.0
     - 2.0
-    reference_ec_ms: 0.77
+    reference_ec_ms: 0.5
     reference_base_ec: 0.4
-    notes: 'Terra Bloom Viertel-Dosis (1.5 ml/L) + Pure Zym. Nur P+K-Versorgung — Rhizobium liefert N. Anhäufelung: 5–8 cm
-      Erde an Stängelbasis. Alle 14 Tage düngen.'
+    notes: >-
+      Terra Bloom (0.29 ml/L) + Pure Zym. Nur P+K-Versorgung — Rhizobium liefert N. Anhäufelung: 5–8 cm Erde
+      an Stängelbasis. Alle 14 Tage düngen. Dosis berechnet (vorher 1.5 ml/L), damit Wasser und Dünger
+      zusammen den Ziel-EC treffen.
     delivery_channels:
     - channel_id: naehrloesung-pk
       label: P+K-Düngung (Gießkanne)
       application_method: drench
-      target_ec_ms: 0.77  # berechnet: 0.4 Wasser + 0.37 Dünger
+      target_ec_ms: 0.5  # 0.4 Wasser + 0.08 Dünger + 0.02 pH-Reserve
       target_ph: 6.5
       drench_params:
         volume_per_feeding_liters: 0.1
       fertilizer_dosages:
       - product_name: Terra Bloom
-        ml_per_liter: 1.5
+        ml_per_liter: 0.29
       - product_name: Pure Zym
         ml_per_liter: 1.0
   - phase_name: flowering
@@ -115,21 +119,23 @@ nutrient_plans:
     - 0.0
     - 2.0
     - 3.0
-    reference_ec_ms: 0.89
+    reference_ec_ms: 0.6
     reference_base_ec: 0.4
-    notes: Terra Bloom niedrige Dosis (2 ml/L) + Pure Zym. P+K für Blüte und Hülsenbildung. Hitze über 30°C = Blütenabwurf!
-      Gleichmäßig gießen (alle 2 Tage). Alle 14 Tage düngen.
+    notes: >-
+      Terra Bloom (0.71 ml/L) + Pure Zym. P+K für Blüte und Hülsenbildung. Hitze über 30°C = Blütenabwurf!
+      Gleichmäßig gießen (alle 2 Tage). Alle 14 Tage düngen. Dosis berechnet (vorher 2 ml/L), damit Wasser und
+      Dünger zusammen den Ziel-EC treffen.
     delivery_channels:
     - channel_id: naehrloesung-pk
       label: P+K-Düngung (Gießkanne)
       application_method: drench
-      target_ec_ms: 0.89  # berechnet: 0.4 Wasser + 0.49 Dünger
+      target_ec_ms: 0.6  # 0.4 Wasser + 0.18 Dünger + 0.02 pH-Reserve
       target_ph: 6.5
       drench_params:
         volume_per_feeding_liters: 0.1
       fertilizer_dosages:
       - product_name: Terra Bloom
-        ml_per_liter: 2.0
+        ml_per_liter: 0.71
       - product_name: Pure Zym
         ml_per_liter: 1.0
   - phase_name: flushing
@@ -154,9 +160,11 @@ nutrient_plans:
 - name: Chicorée (Freiland + Treiberei) — Plagron Terra
   # #1618 species relation — source: spec/knowledge/nutrient-plans/chicoree_plagron_terra.md ("Pflanze:")
   species_names: ["Cichorium intybus"]
-  description: 'Zweiteiliger Plan: Freiland-Wurzelaufbau (Mai–Oktober) + Treiberei im Dunkeln (Nov–Dez). Plagron Terra-Linie,
-    3 Produkte. Mittelzehrer. 28 Wochen Gesamtdauer.
-    Ziel-EC aus den Dosen berechnet (Wasser 0.4 mS/cm plus Dünger); kein Herstellerwert für diese Kultur.'
+  description: >-
+    Zweiteiliger Plan: Freiland-Wurzelaufbau (Mai–Oktober) + Treiberei im Dunkeln (Nov–Dez). Plagron
+    Terra-Linie, 3 Produkte. Mittelzehrer. 28 Wochen Gesamtdauer. Ziel-EC und Dosis sind berechnet (0.4 mS/cm
+    Wasser plus Dünger), bei Widerspruch gilt der niedrigere Wert; der Hersteller nennt für diese Kultur
+    keinen.
   recommended_substrate_type: soil
   reference_substrate_type: soil
   author: Kamerplanter Referenzdaten
@@ -216,20 +224,22 @@ nutrient_plans:
     - 3.0
     - 1.0
     - 3.0
-    reference_ec_ms: 0.76
+    reference_ec_ms: 0.5
     reference_base_ec: 0.4
-    notes: Vereinzeln auf 25–30 cm. Viertel-Dosis Terra Grow (1.5 ml/L). Alle 14 Tage düngen.
+    notes: >-
+      Vereinzeln auf 25–30 cm. Terra Grow (0.33 ml/L). Alle 14 Tage düngen. Dosis berechnet (vorher 1.5 ml/L),
+      damit Wasser und Dünger zusammen den Ziel-EC treffen.
     delivery_channels:
     - channel_id: naehrloesung-wachstum
       label: Wachstumsdüngung Sämling (Gießkanne)
       application_method: drench
-      target_ec_ms: 0.76  # berechnet: 0.4 Wasser + 0.36 Dünger
+      target_ec_ms: 0.5  # 0.4 Wasser + 0.08 Dünger + 0.02 pH-Reserve
       target_ph: 6.5
       drench_params:
         volume_per_feeding_liters: 0.4
       fertilizer_dosages:
       - product_name: Terra Grow
-        ml_per_liter: 1.5
+        ml_per_liter: 0.33
   - phase_name: vegetative
     sequence_order: 3
     week_start: 8
@@ -238,21 +248,24 @@ nutrient_plans:
     - 2.0
     - 2.0
     - 4.0
-    reference_ec_ms: 1.01
+    reference_ec_ms: 0.65
     reference_base_ec: 0.4
-    notes: 'W8–12: Terra Grow 2.5 ml/L + Pure Zym. Ab W13: Umstellung auf Terra Bloom 2.5 ml/L (K-betont für Wurzeleinlagerung)
-      + Pure Zym. Alle 14 Tage düngen. Ab W18 Düngung einstellen (4 Wochen vor Rodung). Blütenstängel sofort entfernen!'
+    notes: >-
+      W8–12: Terra Grow 0.92 ml/L + Pure Zym. Ab W13: Umstellung auf Terra Bloom 0.92 ml/L (K-betont für
+      Wurzeleinlagerung) + Pure Zym. Alle 14 Tage düngen. Ab W18 Düngung einstellen (4 Wochen vor Rodung).
+      Blütenstängel sofort entfernen! Dosis berechnet (vorher 2.5 ml/L), damit Wasser und Dünger zusammen den
+      Ziel-EC treffen.
     delivery_channels:
     - channel_id: naehrloesung-wachstum
       label: Wachstumsdüngung (Gießkanne)
       application_method: drench
-      target_ec_ms: 1.01  # berechnet: 0.4 Wasser + 0.61 Dünger
+      target_ec_ms: 0.65  # 0.4 Wasser + 0.23 Dünger + 0.02 pH-Reserve
       target_ph: 6.5
       drench_params:
         volume_per_feeding_liters: 0.4
       fertilizer_dosages:
       - product_name: Terra Bloom
-        ml_per_liter: 2.5
+        ml_per_liter: 0.92
       - product_name: Pure Zym
         ml_per_liter: 1.0
   - phase_name: dormancy
@@ -310,11 +323,13 @@ nutrient_plans:
 - name: Dahlie — Plagron Terra + PK 13-14
   # #1618 species relation — source: spec/knowledge/nutrient-plans/dahlie_plagron_terra.md ("Pflanze:")
   species_names: ["Dahlia pinnata"]
-  description: 'Saisonplan für Dahlien (dekorative, halbgefüllte und Kaktus-Typen) mit Knollen-Vorkultur ab März und Freilandkultur
-    ab Mai. Plagron Terra-Linie mit 5 Produkten inkl. PK 13-14 Blütebooster. Starkzehrer, perennierend via Knolle. 32 Wochen
-    aktive Saison + 20 Wochen Dormanz. Geeignet für Cultivare: Armateras, Hapet Daydream, Lavender Perfection, Great Silence,
-    Embassy.
-    Ziel-EC aus den Dosen berechnet (Wasser 0.4 mS/cm plus Dünger); kein Herstellerwert für diese Kultur.'
+  description: >-
+    Saisonplan für Dahlien (dekorative, halbgefüllte und Kaktus-Typen) mit Knollen-Vorkultur ab März und
+    Freilandkultur ab Mai. Plagron Terra-Linie mit 5 Produkten inkl. PK 13-14 Blütebooster. Starkzehrer,
+    perennierend via Knolle. 32 Wochen aktive Saison + 20 Wochen Dormanz. Geeignet für Cultivare: Armateras,
+    Hapet Daydream, Lavender Perfection, Great Silence, Embassy. Ziel-EC und Dosis sind berechnet (0.4 mS/cm
+    Wasser plus Dünger), bei Widerspruch gilt der niedrigere Wert; der Hersteller nennt für diese Kultur
+    keinen.
   recommended_substrate_type: soil
   reference_substrate_type: soil
   author: Kamerplanter Referenzdaten
@@ -377,25 +392,27 @@ nutrient_plans:
     - 3.0
     - 1.0
     - 3.0
-    reference_ec_ms: 1.71
+    reference_ec_ms: 0.8
     reference_base_ec: 0.4
     is_recurring: true
     calcium_ppm: 100.0
     magnesium_ppm: 40.0
-    notes: Volle Dosis Terra Grow (5 ml/L) + Power Roots + Pure Zym. Kräftiger Laub- und Stängelaufbau. Calcium für Stängelstabilität.
-      Entspitzen bei 30–40 cm. Abhärtung ab Woche 9. Auspflanzen nach Eisheiligen (Mitte Mai). Stützstäbe einschlagen. Alle
-      7 Tage düngen.
+    notes: >-
+      Terra Grow (1.13 ml/L) + Power Roots + Pure Zym. Kräftiger Laub- und Stängelaufbau. Calcium für
+      Stängelstabilität. Entspitzen bei 30–40 cm. Abhärtung ab Woche 9. Auspflanzen nach Eisheiligen (Mitte
+      Mai). Stützstäbe einschlagen. Alle 7 Tage düngen. Dosis berechnet (vorher 5 ml/L), damit Wasser und
+      Dünger zusammen den Ziel-EC treffen.
     delivery_channels:
     - channel_id: naehrloesung-wachstum
       label: Wachstumsdüngung (Gießkanne)
       application_method: drench
-      target_ec_ms: 1.71  # berechnet: 0.4 Wasser + 1.31 Dünger
+      target_ec_ms: 0.8  # 0.4 Wasser + 0.38 Dünger + 0.02 pH-Reserve
       target_ph: 6.5
       drench_params:
         volume_per_feeding_liters: 1.0
       fertilizer_dosages:
       - product_name: Terra Grow
-        ml_per_liter: 5.0
+        ml_per_liter: 1.13
       - product_name: Power Roots
         ml_per_liter: 1.0
       - product_name: Pure Zym
@@ -408,25 +425,27 @@ nutrient_plans:
     - 2.0
     - 2.0
     - 4.0
-    reference_ec_ms: 1.91
+    reference_ec_ms: 0.9
     reference_base_ec: 0.4
     is_recurring: true
     calcium_ppm: 100.0
     magnesium_ppm: 40.0
-    notes: Umstellung auf Terra Bloom (5 ml/L). Power Roots absetzen. PK 13-14 (0.75 ml/L) NUR in Woche 15–16 als Knospenansatz-Boost.
-      Danach sofort absetzen! Kein Sugar Royal (N-Überschuss hemmt Blüte). Deadheading konsequent durchführen. Ab September
-      (W23–26) Terra Bloom auf 3 ml/L reduzieren. Alle 7–10 Tage düngen.
+    notes: >-
+      Umstellung auf Terra Bloom (0.71 ml/L). Power Roots absetzen. PK 13-14 (0.75 ml/L) NUR in Woche 15–16
+      als Knospenansatz-Boost. Danach sofort absetzen! Kein Sugar Royal (N-Überschuss hemmt Blüte).
+      Deadheading konsequent durchführen. Alle 7–10 Tage düngen. Dosis berechnet (vorher 5 ml/L), damit Wasser
+      und Dünger zusammen den Ziel-EC treffen.
     delivery_channels:
     - channel_id: naehrloesung-bluete
       label: Blütendüngung (Gießkanne)
       application_method: drench
-      target_ec_ms: 1.91  # berechnet: 0.4 Wasser + 1.51 Dünger
+      target_ec_ms: 0.9  # 0.4 Wasser + 0.48 Dünger + 0.02 pH-Reserve
       target_ph: 6.5
       drench_params:
         volume_per_feeding_liters: 1.5
       fertilizer_dosages:
       - product_name: Terra Bloom
-        ml_per_liter: 5.0
+        ml_per_liter: 0.71
       - product_name: Pure Zym
         ml_per_liter: 1.0
       - product_name: PK 13-14
@@ -481,10 +500,11 @@ nutrient_plans:
 - name: Dill (Direktsaat) — Plagron Terra
   # #1618 species relation — source: spec/knowledge/nutrient-plans/dill_plagron_terra.md ("Pflanze:")
   species_names: ["Anethum graveolens"]
-  description: Minimalistischer Nährstoffplan für Dill (Schwachzehrer). Schnelle Kultur (12 Wochen). Direktsaat, kein Pikieren
-    (Pfahlwurzel). Staffelsaat alle 3–4 Wochen. Nur Terra Grow + Pure Zym. Bewusst niedrige Dosierung — überdüngter Dill schmeckt
-    fad.
-    Ziel-EC aus den Dosen berechnet (Wasser 0.4 mS/cm plus Dünger); kein Herstellerwert für diese Kultur.
+  description: >-
+    Minimalistischer Nährstoffplan für Dill (Schwachzehrer). Schnelle Kultur (12 Wochen). Direktsaat, kein
+    Pikieren (Pfahlwurzel). Staffelsaat alle 3–4 Wochen. Nur Terra Grow + Pure Zym. Bewusst niedrige Dosierung
+    — überdüngter Dill schmeckt fad. Ziel-EC und Dosis sind berechnet (0.4 mS/cm Wasser plus Dünger), bei
+    Widerspruch gilt der niedrigere Wert; der Hersteller nennt für diese Kultur keinen.
   recommended_substrate_type: soil
   reference_substrate_type: soil
   author: Kamerplanter Referenzdaten
@@ -544,15 +564,17 @@ nutrient_plans:
     - 3.0
     - 1.0
     - 3.0
-    reference_ec_ms: 0.76
+    reference_ec_ms: 0.4
     reference_base_ec: 0.4
-    notes: Viertel-Dosis Terra Grow (1.5 ml/L). Vereinzeln auf 15–20 cm. Nur bei Nährstoffmangel düngen — Kompost im Boden
-      genügt oft. Max. 1x düngen.
+    notes: >-
+      Viertel-Dosis Terra Grow (1.5 ml/L). Vereinzeln auf 15–20 cm. Nur bei Nährstoffmangel düngen — Kompost
+      im Boden genügt oft. Max. 1x düngen. Offen: Der Ziel-EC lässt neben dem Leitungswasser (0.4 mS/cm)
+      keinen Raum für diese Dosis. Der Dosierungsrechner empfiehlt deshalb fast keinen Dünger.
     delivery_channels:
     - channel_id: naehrloesung-wachstum
       label: Wachstumsdüngung (Gießkanne)
       application_method: drench
-      target_ec_ms: 0.76  # berechnet: 0.4 Wasser + 0.36 Dünger
+      target_ec_ms: 0.4  # offen: 0.4 Wasser + 0.36 Dünger liegen darüber (REQ-004-A 5.6)
       target_ph: 6.0
       drench_params:
         volume_per_feeding_liters: 0.2
@@ -567,21 +589,23 @@ nutrient_plans:
     - 3.0
     - 1.0
     - 3.0
-    reference_ec_ms: 0.89
+    reference_ec_ms: 0.5
     reference_base_ec: 0.4
-    notes: Haupterntephase. Halbe Dosis Terra Grow (2.0 ml/L) + Pure Zym. Blattspitzen ernten verzögert Schossen. NICHT überdosieren
-      — überdüngter Dill schmeckt fad! Alle 3 Wochen 1x düngen.
+    notes: >-
+      Haupterntephase. Terra Grow (0.29 ml/L) + Pure Zym. Blattspitzen ernten verzögert Schossen. NICHT
+      überdosieren — überdüngter Dill schmeckt fad! Alle 3 Wochen 1x düngen. Dosis berechnet (vorher 2 ml/L),
+      damit Wasser und Dünger zusammen den Ziel-EC treffen.
     delivery_channels:
     - channel_id: naehrloesung-wachstum
       label: Wachstumsdüngung (Gießkanne)
       application_method: drench
-      target_ec_ms: 0.89  # berechnet: 0.4 Wasser + 0.49 Dünger
+      target_ec_ms: 0.5  # 0.4 Wasser + 0.08 Dünger + 0.02 pH-Reserve
       target_ph: 6.0
       drench_params:
         volume_per_feeding_liters: 0.2
       fertilizer_dosages:
       - product_name: Terra Grow
-        ml_per_liter: 2.0
+        ml_per_liter: 0.29
       - product_name: Pure Zym
         ml_per_liter: 1.0
   - phase_name: flowering
@@ -631,10 +655,11 @@ nutrient_plans:
 - name: Erbse — Plagron Terra (Leguminose)
   # #1618 species relation — source: spec/knowledge/nutrient-plans/erbse_plagron_terra.md ("Pflanze:")
   species_names: ["Pisum sativum"]
-  description: Minimaldüngungs-Plan für Erbse (Pisum sativum) als N-Fixierer und Kühle-Liebhaber. KEIN Terra Grow! Nur Terra
-    Bloom (P+K) in Viertel-Dosis. Rhizobium-Symbiose liefert Stickstoff. Direktsaat ab März, 12–16 Wochen Kulturzeit. Leidet
-    ab 25°C.
-    Ziel-EC aus den Dosen berechnet (Wasser 0.4 mS/cm plus Dünger); kein Herstellerwert für diese Kultur.
+  description: >-
+    Minimaldüngungs-Plan für Erbse (Pisum sativum) als N-Fixierer und Kühle-Liebhaber. KEIN Terra Grow! Nur
+    Terra Bloom (P+K) in Viertel-Dosis. Rhizobium-Symbiose liefert Stickstoff. Direktsaat ab März, 12–16
+    Wochen Kulturzeit. Leidet ab 25°C. Ziel-EC und Dosis sind berechnet (0.4 mS/cm Wasser plus Dünger), bei
+    Widerspruch gilt der niedrigere Wert; der Hersteller nennt für diese Kultur keinen.
   recommended_substrate_type: soil
   reference_substrate_type: soil
   author: Kamerplanter Referenzdaten
@@ -714,21 +739,23 @@ nutrient_plans:
     - 0.0
     - 1.0
     - 2.0
-    reference_ec_ms: 0.71
+    reference_ec_ms: 0.5
     reference_base_ec: 0.4
-    notes: Terra Bloom Viertel-Dosis (1.25 ml/L) + Pure Zym. Minimale P+K-Versorgung — Rhizobium liefert N. Aktives Rankenwachstum.
-      Alle 14 Tage düngen. Optimale Temperatur 14–20°C.
+    notes: >-
+      Terra Bloom (0.29 ml/L) + Pure Zym. Minimale P+K-Versorgung — Rhizobium liefert N. Aktives
+      Rankenwachstum. Alle 14 Tage düngen. Optimale Temperatur 14–20°C. Dosis berechnet (vorher 1.25 ml/L),
+      damit Wasser und Dünger zusammen den Ziel-EC treffen.
     delivery_channels:
     - channel_id: naehrloesung-pk
       label: P+K-Düngung (Gießkanne)
       application_method: drench
-      target_ec_ms: 0.71  # berechnet: 0.4 Wasser + 0.31 Dünger
+      target_ec_ms: 0.5  # 0.4 Wasser + 0.08 Dünger + 0.02 pH-Reserve
       target_ph: 6.5
       drench_params:
         volume_per_feeding_liters: 0.15
       fertilizer_dosages:
       - product_name: Terra Bloom
-        ml_per_liter: 1.25
+        ml_per_liter: 0.29
       - product_name: Pure Zym
         ml_per_liter: 1.0
   - phase_name: flowering
@@ -739,21 +766,23 @@ nutrient_plans:
     - 0.0
     - 2.0
     - 3.0
-    reference_ec_ms: 0.71
+    reference_ec_ms: 0.5
     reference_base_ec: 0.4
-    notes: 'Terra Bloom Viertel-Dosis (1.25 ml/L) + Pure Zym. P+K für Blüte und Hülsenbildung. Hitze über 25°C = Blütenabwurf!
-      Gleichmäßig gießen. Alle 14 Tage düngen. Bei Hitze: Mulch 5 cm.'
+    notes: >-
+      Terra Bloom (0.29 ml/L) + Pure Zym. P+K für Blüte und Hülsenbildung. Hitze über 25°C = Blütenabwurf!
+      Gleichmäßig gießen. Alle 14 Tage düngen. Bei Hitze: Mulch 5 cm. Dosis berechnet (vorher 1.25 ml/L),
+      damit Wasser und Dünger zusammen den Ziel-EC treffen.
     delivery_channels:
     - channel_id: naehrloesung-pk
       label: P+K-Düngung (Gießkanne)
       application_method: drench
-      target_ec_ms: 0.71  # berechnet: 0.4 Wasser + 0.31 Dünger
+      target_ec_ms: 0.5  # 0.4 Wasser + 0.08 Dünger + 0.02 pH-Reserve
       target_ph: 6.5
       drench_params:
         volume_per_feeding_liters: 0.15
       fertilizer_dosages:
       - product_name: Terra Bloom
-        ml_per_liter: 1.25
+        ml_per_liter: 0.29
       - product_name: Pure Zym
         ml_per_liter: 1.0
   - phase_name: flushing
@@ -778,9 +807,11 @@ nutrient_plans:
 - name: Gurke — Plagron Terra + PK 13-14
   # #1618 species relation — source: spec/knowledge/nutrient-plans/gurke_plagron_terra.md ("Pflanze:")
   species_names: ["Cucumis sativus"]
-  description: Saisonplan für Salatgurken und Einlegegurken mit Indoor-Vorkultur ab April und Gewächshaus-/Freilandkultur
-    ab Mitte Mai. Plagron Terra-Linie mit 6 Produkten inkl. PK 13-14 Fruchtbooster. Starkzehrer, 22 Wochen (April–September).
-    Ziel-EC aus den Dosen berechnet (Wasser 0.4 mS/cm plus Dünger); kein Herstellerwert für diese Kultur.
+  description: >-
+    Saisonplan für Salatgurken und Einlegegurken mit Indoor-Vorkultur ab April und Gewächshaus-/Freilandkultur
+    ab Mitte Mai. Plagron Terra-Linie mit 6 Produkten inkl. PK 13-14 Fruchtbooster. Starkzehrer, 22 Wochen
+    (April–September). Ziel-EC und Dosis sind berechnet (0.4 mS/cm Wasser plus Dünger), bei Widerspruch gilt
+    der niedrigere Wert; der Hersteller nennt für diese Kultur keinen.
   recommended_substrate_type: soil
   reference_substrate_type: soil
   author: Kamerplanter Referenzdaten
@@ -840,10 +871,12 @@ nutrient_plans:
     - 3.0
     - 1.0
     - 3.0
-    reference_ec_ms: 0.86
+    reference_ec_ms: 0.6
     reference_base_ec: 0.4
-    notes: Viertel-Dosis Terra Grow (1.5 ml/L). NICHT pikieren – empfindliche Wurzeln! Power Roots fördert Wurzelentwicklung.
-      EC zügig steigern (Starkzehrer).
+    notes: >-
+      Terra Grow (0.33 ml/L). NICHT pikieren – empfindliche Wurzeln! Power Roots fördert Wurzelentwicklung. EC
+      zügig steigern (Starkzehrer). Dosis berechnet (vorher 1.5 ml/L), damit Wasser und Dünger zusammen den
+      Ziel-EC treffen.
     watering_schedule_override:
       schedule_mode: interval
       interval_days: 2
@@ -855,13 +888,13 @@ nutrient_plans:
     - channel_id: naehrloesung-wachstum
       label: Wachstumsdüngung Sämling (Gießkanne)
       application_method: drench
-      target_ec_ms: 0.86  # berechnet: 0.4 Wasser + 0.46 Dünger
+      target_ec_ms: 0.6  # 0.4 Wasser + 0.18 Dünger + 0.02 pH-Reserve
       target_ph: 6.0
       drench_params:
         volume_per_feeding_liters: 0.5
       fertilizer_dosages:
       - product_name: Terra Grow
-        ml_per_liter: 1.5
+        ml_per_liter: 0.33
       - product_name: Power Roots
         ml_per_liter: 1.0
   - phase_name: vegetative
@@ -872,21 +905,23 @@ nutrient_plans:
     - 3.0
     - 1.0
     - 3.0
-    reference_ec_ms: 1.8
+    reference_ec_ms: 1.5
     reference_base_ec: 0.4
-    notes: Volle Dosis Terra Grow (5 ml/L). Kräftiger Blatt- und Rankenaufbau. Abhärtung ab Woche 7. Auspflanzen nach Eisheiligen
-      (ca. 15. Mai). Rankhilfe aufstellen, Mulch ausbringen.
+    notes: >-
+      Terra Grow (3.67 ml/L). Kräftiger Blatt- und Rankenaufbau. Abhärtung ab Woche 7. Auspflanzen nach
+      Eisheiligen (ca. 15. Mai). Rankhilfe aufstellen, Mulch ausbringen. Dosis berechnet (vorher 5 ml/L),
+      damit Wasser und Dünger zusammen den Ziel-EC treffen.
     delivery_channels:
     - channel_id: naehrloesung-wachstum
       label: Wachstumsdüngung (Gießkanne)
       application_method: drench
-      target_ec_ms: 1.8  # berechnet: 0.4 Wasser + 1.4 Dünger
+      target_ec_ms: 1.5  # 0.4 Wasser + 1.08 Dünger + 0.02 pH-Reserve
       target_ph: 6.0
       drench_params:
         volume_per_feeding_liters: 1.0
       fertilizer_dosages:
       - product_name: Terra Grow
-        ml_per_liter: 5.0
+        ml_per_liter: 3.67
       - product_name: Power Roots
         ml_per_liter: 1.0
       - product_name: Pure Zym
@@ -902,23 +937,26 @@ nutrient_plans:
     - 2.0
     - 2.0
     - 4.0
-    reference_ec_ms: 1.9
+    reference_ec_ms: 1.8
     reference_base_ec: 0.4
     calcium_ppm: 165.0
     magnesium_ppm: 50.0
-    notes: Umstellung auf Terra Bloom (5 ml/L). Power Roots absetzen. PK 13-14 (0.5 ml/L) NUR in Woche 10–11 als einmaliger
-      Fruchtansatz-Boost. Danach sofort absetzen! Ausgeizen bei Gewächshaus-Schlangengurken. Calcium gleichmäßig sicherstellen.
+    notes: >-
+      Umstellung auf Terra Bloom (4.5 ml/L). Power Roots absetzen. PK 13-14 (0.5 ml/L) NUR in Woche 10–11 als
+      einmaliger Fruchtansatz-Boost. Danach sofort absetzen! Ausgeizen bei Gewächshaus-Schlangengurken.
+      Calcium gleichmäßig sicherstellen. Dosis berechnet (vorher 5 ml/L), damit Wasser und Dünger zusammen den
+      Ziel-EC treffen.
     delivery_channels:
     - channel_id: naehrloesung-bluete
       label: Blütendüngung (Gießkanne)
       application_method: drench
-      target_ec_ms: 1.9  # berechnet: 0.4 Wasser + 1.5 Dünger
+      target_ec_ms: 1.8  # 0.4 Wasser + 1.38 Dünger + 0.02 pH-Reserve
       target_ph: 6.0
       drench_params:
         volume_per_feeding_liters: 1.5
       fertilizer_dosages:
       - product_name: Terra Bloom
-        ml_per_liter: 5.0
+        ml_per_liter: 4.5
       - product_name: Pure Zym
         ml_per_liter: 1.0
       - product_name: Sugar Royal
@@ -985,9 +1023,11 @@ nutrient_plans:
 - name: Lauch (Porree) — Plagron Terra
   # #1618 species relation — source: spec/knowledge/nutrient-plans/lauch_plagron_terra.md ("Pflanze:")
   species_names: ["Allium porrum"]
-  description: Saisonplan für Winterlauch mit langer Vorkultur ab Februar und Freilandpflanzung ab Mai/Juni. Plagron Terra-Linie
-    mit 5 Produkten. Starkzehrer, 34 Wochen (Februar–Oktober, Ernte bis März). K-betonte Düngung ab August für Winterhärte.
-    Ziel-EC aus den Dosen berechnet (Wasser 0.4 mS/cm plus Dünger); kein Herstellerwert für diese Kultur.
+  description: >-
+    Saisonplan für Winterlauch mit langer Vorkultur ab Februar und Freilandpflanzung ab Mai/Juni. Plagron
+    Terra-Linie mit 5 Produkten. Starkzehrer, 34 Wochen (Februar–Oktober, Ernte bis März). K-betonte Düngung
+    ab August für Winterhärte. Ziel-EC und Dosis sind berechnet (0.4 mS/cm Wasser plus Dünger), bei
+    Widerspruch gilt der niedrigere Wert; der Hersteller nennt für diese Kultur keinen.
   recommended_substrate_type: soil
   reference_substrate_type: soil
   author: Kamerplanter Referenzdaten
@@ -1048,10 +1088,12 @@ nutrient_plans:
     - 3.0
     - 1.0
     - 3.0
-    reference_ec_ms: 0.86
+    reference_ec_ms: 0.6
     reference_base_ec: 0.4
-    notes: Viertel-Dosis Terra Grow (1.5 ml/L), alle 2 Wochen. Lange Voranzucht (8 Wochen). Power Roots fördert Wurzelentwicklung.
-      Abhärtung ab April. Pflanzung wenn Sämling bleistiftdick (6–8 mm, 15–20 cm).
+    notes: >-
+      Terra Grow (0.33 ml/L), alle 2 Wochen. Lange Voranzucht (8 Wochen). Power Roots fördert
+      Wurzelentwicklung. Abhärtung ab April. Pflanzung wenn Sämling bleistiftdick (6–8 mm, 15–20 cm). Dosis
+      berechnet (vorher 1.5 ml/L), damit Wasser und Dünger zusammen den Ziel-EC treffen.
     watering_schedule_override:
       schedule_mode: interval
       interval_days: 14
@@ -1063,13 +1105,13 @@ nutrient_plans:
     - channel_id: naehrloesung-wachstum
       label: Wachstumsdüngung Sämling (Gießkanne)
       application_method: drench
-      target_ec_ms: 0.86  # berechnet: 0.4 Wasser + 0.46 Dünger
+      target_ec_ms: 0.6  # 0.4 Wasser + 0.18 Dünger + 0.02 pH-Reserve
       target_ph: 6.5
       drench_params:
         volume_per_feeding_liters: 0.2
       fertilizer_dosages:
       - product_name: Terra Grow
-        ml_per_liter: 1.5
+        ml_per_liter: 0.33
       - product_name: Power Roots
         ml_per_liter: 1.0
   - phase_name: vegetative
@@ -1082,20 +1124,23 @@ nutrient_plans:
     - 3.0
     # Kein reference_ec_ms: Der Eintrag hat zwei Kanäle mit eigenem Ziel-EC.
     reference_base_ec: 0.4
-    notes: 'Phase 1 (W12–19, Mai–Juli): Volle Dosis Terra Grow (5 ml/L), N-betont für Schaftwachstum. Power Roots bis W14.
-      Pure Zym + Sugar Royal ab W14. Anhäufeln 1. Etappe Juli. Phase 2 (W20–26, Aug–Sep): Wechsel auf Terra Bloom (4 ml/L),
-      K-betont für Winterhärte. Sugar Royal absetzen (kein N mehr!). Anhäufeln 2. + 3. Etappe. Kulturschutznetze kontrollieren.'
+    notes: >-
+      Phase 1 (W12–19, Mai–Juli): Terra Grow (3.67 ml/L), N-betont für Schaftwachstum. Power Roots bis W14.
+      Pure Zym + Sugar Royal ab W14. Anhäufeln 1. Etappe Juli. Phase 2 (W20–26, Aug–Sep): Wechsel auf Terra
+      Bloom (3.21 ml/L), K-betont für Winterhärte. Sugar Royal absetzen (kein N mehr!). Anhäufeln 2. + 3.
+      Etappe. Kulturschutznetze kontrollieren. Dosis berechnet (vorher 5 und 4 ml/L), damit Wasser und Dünger
+      zusammen den Ziel-EC treffen.
     delivery_channels:
     - channel_id: naehrloesung-wachstum
       label: Wachstumsdüngung N-betont (Gießkanne) – W12–19
       application_method: drench
-      target_ec_ms: 1.8  # berechnet: 0.4 Wasser + 1.4 Dünger
+      target_ec_ms: 1.5  # 0.4 Wasser + 1.08 Dünger + 0.02 pH-Reserve
       target_ph: 6.5
       drench_params:
         volume_per_feeding_liters: 0.5
       fertilizer_dosages:
       - product_name: Terra Grow
-        ml_per_liter: 5.0
+        ml_per_liter: 3.67
       - product_name: Power Roots
         ml_per_liter: 1.0
         optional: true
@@ -1107,13 +1152,13 @@ nutrient_plans:
     - channel_id: naehrloesung-winterhaerte
       label: K-betonte Düngung Winterhärte (Gießkanne) – W20–26
       application_method: drench
-      target_ec_ms: 1.37  # berechnet: 0.4 Wasser + 0.97 Dünger
+      target_ec_ms: 1.2  # 0.4 Wasser + 0.78 Dünger + 0.02 pH-Reserve
       target_ph: 6.5
       drench_params:
         volume_per_feeding_liters: 0.5
       fertilizer_dosages:
       - product_name: Terra Bloom
-        ml_per_liter: 4.0
+        ml_per_liter: 3.21
       - product_name: Pure Zym
         ml_per_liter: 1.0
   - phase_name: flushing
@@ -1145,9 +1190,11 @@ nutrient_plans:
 - name: Mangold — Plagron Terra
   # #1618 species relation — source: spec/knowledge/nutrient-plans/mangold_plagron_terra.md ("Pflanze:")
   species_names: ["Beta vulgaris subsp. vulgaris"]
-  description: Saisonplan für Mangold (Schnitt-/Stielmangold) mit Vorkultur ab Ende März oder Direktsaat ab Mitte April. Plagron
-    Terra-Linie mit 5 Produkten. Mittelzehrer, 18 Wochen (April–September). Kontinuierliche Blatternte.
-    Ziel-EC aus den Dosen berechnet (Wasser 0.4 mS/cm plus Dünger); kein Herstellerwert für diese Kultur.
+  description: >-
+    Saisonplan für Mangold (Schnitt-/Stielmangold) mit Vorkultur ab Ende März oder Direktsaat ab Mitte April.
+    Plagron Terra-Linie mit 5 Produkten. Mittelzehrer, 18 Wochen (April–September). Kontinuierliche
+    Blatternte. Ziel-EC und Dosis sind berechnet (0.4 mS/cm Wasser plus Dünger), bei Widerspruch gilt der
+    niedrigere Wert; der Hersteller nennt für diese Kultur keinen.
   recommended_substrate_type: soil
   reference_substrate_type: soil
   author: Kamerplanter Referenzdaten
@@ -1208,9 +1255,12 @@ nutrient_plans:
     - 3.0
     - 1.0
     - 3.0
-    reference_ec_ms: 0.86
+    reference_ec_ms: 0.5
     reference_base_ec: 0.4
-    notes: Viertel-Dosis Terra Grow (1.5 ml/L). Vereinzeln auf 25–30 cm Abstand. Power Roots fördert Wurzelentwicklung.
+    notes: >-
+      Viertel-Dosis Terra Grow (1.5 ml/L). Vereinzeln auf 25–30 cm Abstand. Power Roots fördert
+      Wurzelentwicklung. Offen: Der Ziel-EC lässt neben dem Leitungswasser (0.4 mS/cm) keinen Raum für diese
+      Dosis. Der Dosierungsrechner empfiehlt deshalb fast keinen Dünger.
     watering_schedule_override:
       schedule_mode: interval
       interval_days: 3
@@ -1222,7 +1272,7 @@ nutrient_plans:
     - channel_id: naehrloesung-wachstum
       label: Wachstumsdüngung Sämling (Gießkanne)
       application_method: drench
-      target_ec_ms: 0.86  # berechnet: 0.4 Wasser + 0.46 Dünger
+      target_ec_ms: 0.5  # offen: 0.4 Wasser + 0.46 Dünger liegen darüber (REQ-004-A 5.6)
       target_ph: 6.5
       drench_params:
         volume_per_feeding_liters: 0.3
@@ -1239,21 +1289,23 @@ nutrient_plans:
     - 3.0
     - 1.0
     - 3.0
-    reference_ec_ms: 1.52
+    reference_ec_ms: 1.2
     reference_base_ec: 0.4
-    notes: Moderate Dosis Terra Grow (4 ml/L) – Mittelzehrer, nicht überdosieren! Pure Zym + Sugar Royal (halbe Dosis 0.5
-      ml/L). Power Roots bis W8. Erste Blatternte ab W8–9 möglich. Mulchen empfohlen.
+    notes: >-
+      Terra Grow (2.6 ml/L) – Mittelzehrer, nicht überdosieren! Pure Zym + Sugar Royal (halbe Dosis 0.5 ml/L).
+      Power Roots bis W8. Erste Blatternte ab W8–9 möglich. Mulchen empfohlen. Dosis berechnet (vorher 4
+      ml/L), damit Wasser und Dünger zusammen den Ziel-EC treffen.
     delivery_channels:
     - channel_id: naehrloesung-wachstum
       label: Wachstumsdüngung (Gießkanne)
       application_method: drench
-      target_ec_ms: 1.52  # berechnet: 0.4 Wasser + 1.11 Dünger
+      target_ec_ms: 1.2  # 0.4 Wasser + 0.78 Dünger + 0.02 pH-Reserve
       target_ph: 6.5
       drench_params:
         volume_per_feeding_liters: 0.4
       fertilizer_dosages:
       - product_name: Terra Grow
-        ml_per_liter: 4.0
+        ml_per_liter: 2.6
       - product_name: Power Roots
         ml_per_liter: 1.0
         optional: true
@@ -1270,21 +1322,23 @@ nutrient_plans:
     - 2.0
     - 2.0
     - 4.0
-    reference_ec_ms: 1.13
+    reference_ec_ms: 1.0
     reference_base_ec: 0.4
-    notes: 'Terra Bloom reduziert (3 ml/L). K-betont für Blattqualität. Kein Sugar Royal (N-Reduktion). Kontinuierliche Blatternte:
-      max. 2–3 äußere Blätter, Herz stehen lassen. Alle 7–10 Tage ernten. Schosser sofort entfernen.'
+    notes: >-
+      Terra Bloom reduziert (2.38 ml/L). K-betont für Blattqualität. Kein Sugar Royal (N-Reduktion).
+      Kontinuierliche Blatternte: max. 2–3 äußere Blätter, Herz stehen lassen. Alle 7–10 Tage ernten. Schosser
+      sofort entfernen. Dosis berechnet (vorher 3 ml/L), damit Wasser und Dünger zusammen den Ziel-EC treffen.
     delivery_channels:
     - channel_id: naehrloesung-ernte
       label: Ernte-Düngung K-betont (Gießkanne)
       application_method: drench
-      target_ec_ms: 1.13  # berechnet: 0.4 Wasser + 0.73 Dünger
+      target_ec_ms: 1.0  # 0.4 Wasser + 0.58 Dünger + 0.02 pH-Reserve
       target_ph: 6.5
       drench_params:
         volume_per_feeding_liters: 0.4
       fertilizer_dosages:
       - product_name: Terra Bloom
-        ml_per_liter: 3.0
+        ml_per_liter: 2.38
       - product_name: Pure Zym
         ml_per_liter: 1.0
   - phase_name: flushing
@@ -1319,9 +1373,11 @@ nutrient_plans:
   # #1618 species relation — source: spec/knowledge/nutrient-plans/moehre_plagron_terra.md ("Pflanze: Daucus carota subsp. sativus")
   #   -> catalogue species of spec/knowledge/plants/daucus_carota.md, which that document links
   species_names: ["Daucus carota"]
-  description: Saisonplan für Möhren (Nantes-Typ) bei Direktsaat. Plagron Terra-Linie, 2 Produkte. K-betonte Schwachzehrer-Strategie
-    (Terra Bloom statt Terra Grow). KEIN frischer organischer Dünger. 18 Wochen (März–August).
-    Ziel-EC aus den Dosen berechnet (Wasser 0.4 mS/cm plus Dünger); kein Herstellerwert für diese Kultur.
+  description: >-
+    Saisonplan für Möhren (Nantes-Typ) bei Direktsaat. Plagron Terra-Linie, 2 Produkte. K-betonte
+    Schwachzehrer-Strategie (Terra Bloom statt Terra Grow). KEIN frischer organischer Dünger. 18 Wochen
+    (März–August). Ziel-EC und Dosis sind berechnet (0.4 mS/cm Wasser plus Dünger), bei Widerspruch gilt der
+    niedrigere Wert; der Hersteller nennt für diese Kultur keinen.
   recommended_substrate_type: soil
   reference_substrate_type: soil
   author: Kamerplanter Referenzdaten
@@ -1399,21 +1455,23 @@ nutrient_plans:
     - 2.0
     - 2.0
     - 4.0
-    reference_ec_ms: 0.89
+    reference_ec_ms: 0.6
     reference_base_ec: 0.4
-    notes: Terra Bloom 2 ml/L (K-betont für Wurzelbildung) + Pure Zym. Alle 14 Tage düngen. N bewusst niedrig — üppiges Kraut
-      auf Kosten der Wurzel vermeiden! Anhäufeln bei sichtbarer Wurzelschulter. Gleichmäßig gießen.
+    notes: >-
+      Terra Bloom 0.71 ml/L (K-betont für Wurzelbildung) + Pure Zym. Alle 14 Tage düngen. N bewusst niedrig —
+      üppiges Kraut auf Kosten der Wurzel vermeiden! Anhäufeln bei sichtbarer Wurzelschulter. Gleichmäßig
+      gießen. Dosis berechnet (vorher 2 ml/L), damit Wasser und Dünger zusammen den Ziel-EC treffen.
     delivery_channels:
     - channel_id: naehrloesung-wachstum-k
       label: Wachstumsdüngung K-betont (Gießkanne)
       application_method: drench
-      target_ec_ms: 0.89  # berechnet: 0.4 Wasser + 0.49 Dünger
+      target_ec_ms: 0.6  # 0.4 Wasser + 0.18 Dünger + 0.02 pH-Reserve
       target_ph: 6.5
       drench_params:
         volume_per_feeding_liters: 0.5
       fertilizer_dosages:
       - product_name: Terra Bloom
-        ml_per_liter: 2.0
+        ml_per_liter: 0.71
       - product_name: Pure Zym
         ml_per_liter: 1.0
   - phase_name: flushing
@@ -1445,9 +1503,11 @@ nutrient_plans:
 - name: Paprika — Plagron Terra + PK 13-14
   # #1618 species relation — source: spec/knowledge/nutrient-plans/paprika_plagron_terra.md ("Pflanze:")
   species_names: ["Capsicum annuum"]
-  description: Saisonplan für Paprika (Gemüse-Paprika) mit Indoor-Vorkultur ab Februar und Freilandkultur ab Mitte Mai. Plagron
-    Terra-Linie mit 6 Produkten inkl. PK 13-14 Blütebooster. Starkzehrer (Solanaceae), 30 Wochen (Februar–September).
-    Ziel-EC aus den Dosen berechnet (Wasser 0.4 mS/cm plus Dünger); kein Herstellerwert für diese Kultur.
+  description: >-
+    Saisonplan für Paprika (Gemüse-Paprika) mit Indoor-Vorkultur ab Februar und Freilandkultur ab Mitte Mai.
+    Plagron Terra-Linie mit 6 Produkten inkl. PK 13-14 Blütebooster. Starkzehrer (Solanaceae), 30 Wochen
+    (Februar–September). Ziel-EC und Dosis sind berechnet (0.4 mS/cm Wasser plus Dünger), bei Widerspruch gilt
+    der niedrigere Wert; der Hersteller nennt für diese Kultur keinen.
   recommended_substrate_type: soil
   reference_substrate_type: soil
   author: Kamerplanter Referenzdaten
@@ -1507,10 +1567,12 @@ nutrient_plans:
     - 3.0
     - 1.0
     - 3.0
-    reference_ec_ms: 0.86
+    reference_ec_ms: 0.6
     reference_base_ec: 0.4
-    notes: Viertel-Dosis Terra Grow (1.5 ml/L). Pikieren nach 2. Blattpaar. Paprika wächst langsam – Geduld! Kühlere Nachttemperaturen
-      (16–18°C) fördern stöckigen Wuchs. Power Roots fördert Wurzelentwicklung.
+    notes: >-
+      Terra Grow (0.33 ml/L). Pikieren nach 2. Blattpaar. Paprika wächst langsam – Geduld! Kühlere
+      Nachttemperaturen (16–18°C) fördern stöckigen Wuchs. Power Roots fördert Wurzelentwicklung. Dosis
+      berechnet (vorher 1.5 ml/L), damit Wasser und Dünger zusammen den Ziel-EC treffen.
     watering_schedule_override:
       schedule_mode: interval
       interval_days: 2
@@ -1522,13 +1584,13 @@ nutrient_plans:
     - channel_id: naehrloesung-wachstum
       label: Wachstumsdüngung Sämling (Gießkanne)
       application_method: drench
-      target_ec_ms: 0.86  # berechnet: 0.4 Wasser + 0.46 Dünger
+      target_ec_ms: 0.6  # 0.4 Wasser + 0.18 Dünger + 0.02 pH-Reserve
       target_ph: 6.0
       drench_params:
         volume_per_feeding_liters: 0.3
       fertilizer_dosages:
       - product_name: Terra Grow
-        ml_per_liter: 1.5
+        ml_per_liter: 0.33
       - product_name: Power Roots
         ml_per_liter: 1.0
   - phase_name: vegetative
@@ -1539,21 +1601,23 @@ nutrient_plans:
     - 3.0
     - 1.0
     - 3.0
-    reference_ec_ms: 1.8
+    reference_ec_ms: 1.5
     reference_base_ec: 0.4
-    notes: Volle Dosis Terra Grow (5 ml/L). Kräftiger Stamm- und Blattaufbau. Abhärtung ab Woche 14. Auspflanzen nach Eisheiligen
-      (ca. 15. Mai), Stützstab setzen, Pflanzabstand 40–50 cm.
+    notes: >-
+      Terra Grow (3.67 ml/L). Kräftiger Stamm- und Blattaufbau. Abhärtung ab Woche 14. Auspflanzen nach
+      Eisheiligen (ca. 15. Mai), Stützstab setzen, Pflanzabstand 40–50 cm. Dosis berechnet (vorher 5 ml/L),
+      damit Wasser und Dünger zusammen den Ziel-EC treffen.
     delivery_channels:
     - channel_id: naehrloesung-wachstum
       label: Wachstumsdüngung (Gießkanne)
       application_method: drench
-      target_ec_ms: 1.8  # berechnet: 0.4 Wasser + 1.4 Dünger
+      target_ec_ms: 1.5  # 0.4 Wasser + 1.08 Dünger + 0.02 pH-Reserve
       target_ph: 6.0
       drench_params:
         volume_per_feeding_liters: 0.8
       fertilizer_dosages:
       - product_name: Terra Grow
-        ml_per_liter: 5.0
+        ml_per_liter: 3.67
       - product_name: Power Roots
         ml_per_liter: 1.0
       - product_name: Pure Zym
@@ -1569,23 +1633,25 @@ nutrient_plans:
     - 2.0
     - 2.0
     - 4.0
-    reference_ec_ms: 1.9
+    reference_ec_ms: 1.8
     reference_base_ec: 0.4
     calcium_ppm: 165.0
     magnesium_ppm: 50.0
-    notes: Umstellung auf Terra Bloom (5 ml/L). Power Roots absetzen. PK 13-14 (0.5 ml/L) NUR in Woche 19–20 als Fruchtansatz-Boost.
-      Königsblüte bei Gemüsepaprika ausbrechen. Calcium sicherstellen. Blütenabwurf bei >32°C oder <15°C.
+    notes: >-
+      Umstellung auf Terra Bloom (4.5 ml/L). Power Roots absetzen. PK 13-14 (0.5 ml/L) NUR in Woche 19–20 als
+      Fruchtansatz-Boost. Königsblüte bei Gemüsepaprika ausbrechen. Calcium sicherstellen. Blütenabwurf bei
+      >32°C oder <15°C. Dosis berechnet (vorher 5 ml/L), damit Wasser und Dünger zusammen den Ziel-EC treffen.
     delivery_channels:
     - channel_id: naehrloesung-bluete
       label: Blütendüngung (Gießkanne)
       application_method: drench
-      target_ec_ms: 1.9  # berechnet: 0.4 Wasser + 1.5 Dünger
+      target_ec_ms: 1.8  # 0.4 Wasser + 1.38 Dünger + 0.02 pH-Reserve
       target_ph: 6.0
       drench_params:
         volume_per_feeding_liters: 1.0
       fertilizer_dosages:
       - product_name: Terra Bloom
-        ml_per_liter: 5.0
+        ml_per_liter: 4.5
       - product_name: Pure Zym
         ml_per_liter: 1.0
       - product_name: Sugar Royal
@@ -1652,10 +1718,12 @@ nutrient_plans:
 - name: Petersilie (1. Jahr Blattkultur) — Plagron Terra
   # #1618 species relation — source: spec/knowledge/nutrient-plans/petersilie_plagron_terra.md ("Pflanze:")
   species_names: ["Petroselinum crispum"]
-  description: Saisonplan für Petersilie (Petroselinum crispum) im 1. Anbaujahr (Blattkultur). Plagron Terra-Linie mit 2 Produkten.
-    Mittelzehrer mit halber Herstellerdosis. Zweijährig, aber nur 1. Jahr nutzbar — im 2. Jahr schießt die Pflanze. Bedeckt
-    säen (Furanocumarine in Samenschale), langsame Keimung (3–4 Wochen). Kontinuierliche Blatternte Mai–November.
-    Ziel-EC aus den Dosen berechnet (Wasser 0.4 mS/cm plus Dünger); kein Herstellerwert für diese Kultur.
+  description: >-
+    Saisonplan für Petersilie (Petroselinum crispum) im 1. Anbaujahr (Blattkultur). Plagron Terra-Linie mit 2
+    Produkten. Mittelzehrer mit halber Herstellerdosis. Zweijährig, aber nur 1. Jahr nutzbar — im 2. Jahr
+    schießt die Pflanze. Bedeckt säen (Furanocumarine in Samenschale), langsame Keimung (3–4 Wochen).
+    Kontinuierliche Blatternte Mai–November. Ziel-EC und Dosis sind berechnet (0.4 mS/cm Wasser plus Dünger),
+    bei Widerspruch gilt der niedrigere Wert; der Hersteller nennt für diese Kultur keinen.
   recommended_substrate_type: soil
   reference_substrate_type: soil
   author: Kamerplanter Referenzdaten
@@ -1715,21 +1783,23 @@ nutrient_plans:
     - 3.0
     - 1.0
     - 3.0
-    reference_ec_ms: 0.76
+    reference_ec_ms: 0.5
     reference_base_ec: 0.4
-    notes: Viertel-Dosis Terra Grow (1.5 ml/L). Pikieren ab 2. echtem Blattpaar. Tiefe Töpfe wegen Pfahlwurzel. Ab Mitte April
-      Abhärtung. Alle 14 Tage düngen. Pure Zym erst ab VEGETATIVE.
+    notes: >-
+      Terra Grow (0.33 ml/L). Pikieren ab 2. echtem Blattpaar. Tiefe Töpfe wegen Pfahlwurzel. Ab Mitte April
+      Abhärtung. Alle 14 Tage düngen. Pure Zym erst ab VEGETATIVE. Dosis berechnet (vorher 1.5 ml/L), damit
+      Wasser und Dünger zusammen den Ziel-EC treffen.
     delivery_channels:
     - channel_id: naehrloesung-wachstum
       label: Wachstumsdüngung (Gießkanne)
       application_method: drench
-      target_ec_ms: 0.76  # berechnet: 0.4 Wasser + 0.36 Dünger
+      target_ec_ms: 0.5  # 0.4 Wasser + 0.08 Dünger + 0.02 pH-Reserve
       target_ph: 6.0
       drench_params:
         volume_per_feeding_liters: 0.3
       fertilizer_dosages:
       - product_name: Terra Grow
-        ml_per_liter: 1.5
+        ml_per_liter: 0.33
   - phase_name: vegetative
     sequence_order: 3
     week_start: 11
@@ -1738,21 +1808,23 @@ nutrient_plans:
     - 3.0
     - 1.0
     - 3.0
-    reference_ec_ms: 1.01
+    reference_ec_ms: 0.6
     reference_base_ec: 0.4
-    notes: 'Halbe Dosis Terra Grow (2.5 ml/L) + Pure Zym. Hauptwachstum der Blattrosette. Kontinuierliche Blatternte: äußere
-      Blätter von außen nach innen, Herzblätter stehen lassen. Alle 14 Tage düngen.'
+    notes: >-
+      Terra Grow (0.71 ml/L) + Pure Zym. Hauptwachstum der Blattrosette. Kontinuierliche Blatternte: äußere
+      Blätter von außen nach innen, Herzblätter stehen lassen. Alle 14 Tage düngen. Dosis berechnet (vorher
+      2.5 ml/L), damit Wasser und Dünger zusammen den Ziel-EC treffen.
     delivery_channels:
     - channel_id: naehrloesung-wachstum
       label: Wachstumsdüngung (Gießkanne)
       application_method: drench
-      target_ec_ms: 1.01  # berechnet: 0.4 Wasser + 0.61 Dünger
+      target_ec_ms: 0.6  # 0.4 Wasser + 0.18 Dünger + 0.02 pH-Reserve
       target_ph: 6.0
       drench_params:
         volume_per_feeding_liters: 0.3
       fertilizer_dosages:
       - product_name: Terra Grow
-        ml_per_liter: 2.5
+        ml_per_liter: 0.71
       - product_name: Pure Zym
         ml_per_liter: 1.0
   - phase_name: ripening
@@ -1763,21 +1835,23 @@ nutrient_plans:
     - 3.0
     - 1.0
     - 3.0
-    reference_ec_ms: 0.89
+    reference_ec_ms: 0.5
     reference_base_ec: 0.4
-    notes: Reduzierter Terra Grow (2.0 ml/L) + Pure Zym. Fortgesetzte Blatternte bei nachlassendem Wachstum. Ab September
-      alle 3 Wochen düngen. Petersilie verträgt leichte Fröste bis -8 °C — Ernteperiode mit Vlies verlängerbar.
+    notes: >-
+      Reduzierter Terra Grow (0.29 ml/L) + Pure Zym. Fortgesetzte Blatternte bei nachlassendem Wachstum. Ab
+      September alle 3 Wochen düngen. Petersilie verträgt leichte Fröste bis -8 °C — Ernteperiode mit Vlies
+      verlängerbar. Dosis berechnet (vorher 2 ml/L), damit Wasser und Dünger zusammen den Ziel-EC treffen.
     delivery_channels:
     - channel_id: naehrloesung-wachstum
       label: Wachstumsdüngung reduziert (Gießkanne)
       application_method: drench
-      target_ec_ms: 0.89  # berechnet: 0.4 Wasser + 0.49 Dünger
+      target_ec_ms: 0.5  # 0.4 Wasser + 0.08 Dünger + 0.02 pH-Reserve
       target_ph: 6.0
       drench_params:
         volume_per_feeding_liters: 0.3
       fertilizer_dosages:
       - product_name: Terra Grow
-        ml_per_liter: 2.0
+        ml_per_liter: 0.29
       - product_name: Pure Zym
         ml_per_liter: 1.0
   - phase_name: dormancy
@@ -1809,10 +1883,11 @@ nutrient_plans:
 - name: Petunie — Plagron Terra
   # #1618 species relation — source: spec/knowledge/nutrient-plans/petunie_plagron_terra.md ("Pflanze:")
   species_names: ["Petunia x hybrida"]
-  description: Saisonplan für Garten-Petunien (Petunia × hybrida) mit Indoor-Voranzucht ab Februar. Plagron Terra-Linie mit
-    4 Produkten. Mittelzehrer bis Starkzehrer mit kritischem Eisenbedarf. Dauerblüte Mai–Oktober. Annuell in Mitteleuropa.
-    Balkonkasten, Ampel und Beet.
-    Ziel-EC aus den Dosen berechnet (Wasser 0.4 mS/cm plus Dünger); kein Herstellerwert für diese Kultur.
+  description: >-
+    Saisonplan für Garten-Petunien (Petunia × hybrida) mit Indoor-Voranzucht ab Februar. Plagron Terra-Linie
+    mit 4 Produkten. Mittelzehrer bis Starkzehrer mit kritischem Eisenbedarf. Dauerblüte Mai–Oktober. Annuell
+    in Mitteleuropa. Balkonkasten, Ampel und Beet. Ziel-EC und Dosis sind berechnet (0.4 mS/cm Wasser plus
+    Dünger), bei Widerspruch gilt der niedrigere Wert; der Hersteller nennt für diese Kultur keinen.
   recommended_substrate_type: soil
   reference_substrate_type: soil
   author: Kamerplanter Referenzdaten
@@ -1874,23 +1949,25 @@ nutrient_plans:
     - 3.0
     - 1.0
     - 3.0
-    reference_ec_ms: 1.0
+    reference_ec_ms: 0.6
     reference_base_ec: 0.4
     calcium_ppm: 60.0
     magnesium_ppm: 25.0
-    notes: Halbe Dosis Terra Grow (2.5 ml/L). Pikieren nach 1. Laubblattpaar in 7–9 cm Töpfe. Kühle Nächte 15–18°C für kompakten
-      Wuchs. Alle 14 Tage düngen. Pure Zym und Sugar Royal erst ab VEGETATIVE.
+    notes: >-
+      Terra Grow (0.75 ml/L). Pikieren nach 1. Laubblattpaar in 7–9 cm Töpfe. Kühle Nächte 15–18°C für
+      kompakten Wuchs. Alle 14 Tage düngen. Pure Zym und Sugar Royal erst ab VEGETATIVE. Dosis berechnet
+      (vorher 2.5 ml/L), damit Wasser und Dünger zusammen den Ziel-EC treffen.
     delivery_channels:
     - channel_id: naehrloesung-wachstum
       label: Wachstumsdüngung (Gießkanne)
       application_method: drench
-      target_ec_ms: 1.0  # berechnet: 0.4 Wasser + 0.6 Dünger
+      target_ec_ms: 0.6  # 0.4 Wasser + 0.18 Dünger + 0.02 pH-Reserve
       target_ph: 5.8
       drench_params:
         volume_per_feeding_liters: 0.3
       fertilizer_dosages:
       - product_name: Terra Grow
-        ml_per_liter: 2.5
+        ml_per_liter: 0.75
   - phase_name: vegetative
     sequence_order: 3
     week_start: 9
@@ -1899,23 +1976,25 @@ nutrient_plans:
     - 2.0
     - 1.0
     - 2.0
-    reference_ec_ms: 1.7
+    reference_ec_ms: 0.8
     reference_base_ec: 0.4
     calcium_ppm: 100.0
     magnesium_ppm: 40.0
-    notes: Volle Dosis Terra Grow (5 ml/L) + Pure Zym + Sugar Royal. Umtopfen in Endgefäße. Abhärtung ab Mitte April, Auspflanzen
-      nach Eisheiligen (Mitte Mai). Pflanzabstand 25–40 cm. Alle 7–14 Tage düngen.
+    notes: >-
+      Terra Grow (1.17 ml/L) + Pure Zym + Sugar Royal. Umtopfen in Endgefäße. Abhärtung ab Mitte April,
+      Auspflanzen nach Eisheiligen (Mitte Mai). Pflanzabstand 25–40 cm. Alle 7–14 Tage düngen. Dosis berechnet
+      (vorher 5 ml/L), damit Wasser und Dünger zusammen den Ziel-EC treffen.
     delivery_channels:
     - channel_id: naehrloesung-wachstum
       label: Wachstumsdüngung (Gießkanne)
       application_method: drench
-      target_ec_ms: 1.7  # berechnet: 0.4 Wasser + 1.3 Dünger
+      target_ec_ms: 0.8  # 0.4 Wasser + 0.38 Dünger + 0.02 pH-Reserve
       target_ph: 5.8
       drench_params:
         volume_per_feeding_liters: 0.4
       fertilizer_dosages:
       - product_name: Terra Grow
-        ml_per_liter: 5.0
+        ml_per_liter: 1.17
       - product_name: Pure Zym
         ml_per_liter: 1.0
       - product_name: Sugar Royal
@@ -1928,24 +2007,25 @@ nutrient_plans:
     - 1.0
     - 2.0
     - 3.0
-    reference_ec_ms: 1.7
+    reference_ec_ms: 0.9
     reference_base_ec: 0.4
     calcium_ppm: 120.0
     magnesium_ppm: 50.0
-    notes: Terra Bloom 5 ml/L + Pure Zym + Sugar Royal. K-betonte Düngung für Blütenansatz und Farbintensität. Wöchentlich
-      düngen! Eisenchelat bei Chlorose supplementieren. Mitte Juli Rückschnitt um 1/3 für zweite Blütenwelle. Ab Oktober auf
-      3 ml/L reduzieren.
+    notes: >-
+      Terra Bloom 1.58 ml/L + Pure Zym + Sugar Royal. K-betonte Düngung für Blütenansatz und Farbintensität.
+      Wöchentlich düngen! Eisenchelat bei Chlorose supplementieren. Mitte Juli Rückschnitt um 1/3 für zweite
+      Blütenwelle. Dosis berechnet (vorher 5 ml/L), damit Wasser und Dünger zusammen den Ziel-EC treffen.
     delivery_channels:
     - channel_id: naehrloesung-bluete
       label: Blütendüngung (Gießkanne)
       application_method: drench
-      target_ec_ms: 1.7  # berechnet: 0.4 Wasser + 1.3 Dünger
+      target_ec_ms: 0.9  # 0.4 Wasser + 0.48 Dünger + 0.02 pH-Reserve
       target_ph: 5.8
       drench_params:
         volume_per_feeding_liters: 0.5
       fertilizer_dosages:
       - product_name: Terra Bloom
-        ml_per_liter: 5.0
+        ml_per_liter: 1.58
       - product_name: Pure Zym
         ml_per_liter: 1.0
       - product_name: Sugar Royal
@@ -1980,9 +2060,11 @@ nutrient_plans:
   # #1618 species relation — source: spec/knowledge/nutrient-plans/radieschen_plagron_terra.md ("Pflanze: Raphanus sativus var. sativus")
   #   -> catalogue species of spec/knowledge/plants/raphanus_sativus_var_sativus.md, which that document links
   species_names: ["Raphanus sativus"]
-  description: Minimalplan für Radieschen. 5 Wochen Gesamtkultur, fast keine Düngung. Optional 1x Terra Bloom halbe Dosis.
-    Einfachster Plan im System. Sukzessionskultur März–September.
-    Ziel-EC aus den Dosen berechnet (Wasser 0.4 mS/cm plus Dünger); kein Herstellerwert für diese Kultur.
+  description: >-
+    Minimalplan für Radieschen. 5 Wochen Gesamtkultur, fast keine Düngung. Optional 1x Terra Bloom halbe
+    Dosis. Einfachster Plan im System. Sukzessionskultur März–September. Ziel-EC und Dosis sind berechnet (0.4
+    mS/cm Wasser plus Dünger), bei Widerspruch gilt der niedrigere Wert; der Hersteller nennt für diese Kultur
+    keinen.
   recommended_substrate_type: soil
   reference_substrate_type: soil
   author: Kamerplanter Referenzdaten
@@ -2041,21 +2123,23 @@ nutrient_plans:
     - 2.0
     - 2.0
     - 4.0
-    reference_ec_ms: 0.76
+    reference_ec_ms: 0.5
     reference_base_ec: 0.4
-    notes: Optional 1x Terra Bloom 1.5 ml/L (halbe Dosis) in Woche 3 — NUR bei magerem Boden. Normalerweise keine Düngung
-      nötig. Vereinzeln auf 3–5 cm. Gleichmäßig gießen!
+    notes: >-
+      Optional 1x Terra Bloom 0.33 ml/L in Woche 3 — NUR bei magerem Boden. Normalerweise keine Düngung nötig.
+      Vereinzeln auf 3–5 cm. Gleichmäßig gießen! Dosis berechnet (vorher 1.5 ml/L), damit Wasser und Dünger
+      zusammen den Ziel-EC treffen.
     delivery_channels:
     - channel_id: naehrloesung-knolle
       label: Knollendüngung optional (Gießkanne)
       application_method: drench
-      target_ec_ms: 0.76  # berechnet: 0.4 Wasser + 0.36 Dünger
+      target_ec_ms: 0.5  # 0.4 Wasser + 0.08 Dünger + 0.02 pH-Reserve
       target_ph: 6.5
       drench_params:
         volume_per_feeding_liters: 0.2
       fertilizer_dosages:
       - product_name: Terra Bloom
-        ml_per_liter: 1.5
+        ml_per_liter: 0.33
         optional: true
   - phase_name: flushing
     sequence_order: 3
@@ -2079,10 +2163,11 @@ nutrient_plans:
 - name: Rosenkohl — Plagron Terra
   # #1618 species relation — source: spec/knowledge/nutrient-plans/rosenkohl_plagron_terra.md ("Pflanze:")
   species_names: ["Brassica oleracea var. gemmifera"]
-  description: Saisonplan für Rosenkohl mit Indoor-Vorkultur ab März und Freilandkultur ab Mai. Plagron Terra-Linie mit 5
-    Produkten (kein PK 13-14). Starkzehrer mit sehr langer Kulturdauer, 30 Wochen (März–November). N-Stopp ab August für kompakte
-    Röschen.
-    Ziel-EC aus den Dosen berechnet (Wasser 0.4 mS/cm plus Dünger); kein Herstellerwert für diese Kultur.
+  description: >-
+    Saisonplan für Rosenkohl mit Indoor-Vorkultur ab März und Freilandkultur ab Mai. Plagron Terra-Linie mit 5
+    Produkten (kein PK 13-14). Starkzehrer mit sehr langer Kulturdauer, 30 Wochen (März–November). N-Stopp ab
+    August für kompakte Röschen. Ziel-EC und Dosis sind berechnet (0.4 mS/cm Wasser plus Dünger), bei
+    Widerspruch gilt der niedrigere Wert; der Hersteller nennt für diese Kultur keinen.
   recommended_substrate_type: soil
   reference_substrate_type: soil
   author: Kamerplanter Referenzdaten
@@ -2140,10 +2225,12 @@ nutrient_plans:
     - 3.0
     - 1.0
     - 3.0
-    reference_ec_ms: 0.86
+    reference_ec_ms: 0.6
     reference_base_ec: 0.4
-    notes: Viertel-Dosis Terra Grow (1.5 ml/L). Pikieren nach 2. Blattpaar. Kühlere Temperaturen (12–18°C). Power Roots fördert
-      Wurzelentwicklung.
+    notes: >-
+      Terra Grow (0.33 ml/L). Pikieren nach 2. Blattpaar. Kühlere Temperaturen (12–18°C). Power Roots fördert
+      Wurzelentwicklung. Dosis berechnet (vorher 1.5 ml/L), damit Wasser und Dünger zusammen den Ziel-EC
+      treffen.
     watering_schedule_override:
       schedule_mode: interval
       interval_days: 3
@@ -2155,13 +2242,13 @@ nutrient_plans:
     - channel_id: naehrloesung-wachstum
       label: Wachstumsdüngung Sämling (Gießkanne)
       application_method: drench
-      target_ec_ms: 0.86  # berechnet: 0.4 Wasser + 0.46 Dünger
+      target_ec_ms: 0.6  # 0.4 Wasser + 0.18 Dünger + 0.02 pH-Reserve
       target_ph: 6.5
       drench_params:
         volume_per_feeding_liters: 0.5
       fertilizer_dosages:
       - product_name: Terra Grow
-        ml_per_liter: 1.5
+        ml_per_liter: 0.33
       - product_name: Power Roots
         ml_per_liter: 1.0
   - phase_name: vegetative
@@ -2174,20 +2261,22 @@ nutrient_plans:
     - 2.0
     # Kein reference_ec_ms: Der Eintrag hat zwei Kanäle mit eigenem Ziel-EC.
     reference_base_ec: 0.4
-    notes: 'Volle Dosis Terra Grow (5 ml/L) bis W19. Auspflanzen nach Eisheiligen (60×60 cm). Köpfen W18–20 (Triebspitze entfernen).
-      N-STOPP ab W20: Terra Grow + Sugar Royal absetzen, Umstellung auf Terra Bloom (3 ml/L). Zu viel N → lockere, bittere
-      Röschen.'
+    notes: >-
+      Terra Grow (3.67 ml/L) bis W19. Auspflanzen nach Eisheiligen (60×60 cm). Köpfen W18–20 (Triebspitze
+      entfernen). N-STOPP ab W20: Terra Grow + Sugar Royal absetzen, Umstellung auf Terra Bloom (2.38 ml/L).
+      Zu viel N → lockere, bittere Röschen. Dosis berechnet (vorher 5 und 3 ml/L), damit Wasser und Dünger
+      zusammen den Ziel-EC treffen.
     delivery_channels:
     - channel_id: naehrloesung-wachstum
       label: Wachstumsdüngung (Gießkanne)
       application_method: drench
-      target_ec_ms: 1.8  # berechnet: 0.4 Wasser + 1.4 Dünger
+      target_ec_ms: 1.5  # 0.4 Wasser + 1.08 Dünger + 0.02 pH-Reserve
       target_ph: 6.5
       drench_params:
         volume_per_feeding_liters: 1.0
       fertilizer_dosages:
       - product_name: Terra Grow
-        ml_per_liter: 5.0
+        ml_per_liter: 3.67
       - product_name: Power Roots
         ml_per_liter: 1.0
       - product_name: Pure Zym
@@ -2198,13 +2287,13 @@ nutrient_plans:
     - channel_id: naehrloesung-reife
       label: N-Stopp-Düngung (Gießkanne)
       application_method: drench
-      target_ec_ms: 1.13  # berechnet: 0.4 Wasser + 0.73 Dünger
+      target_ec_ms: 1.0  # 0.4 Wasser + 0.58 Dünger + 0.02 pH-Reserve
       target_ph: 6.5
       drench_params:
         volume_per_feeding_liters: 1.0
       fertilizer_dosages:
       - product_name: Terra Bloom
-        ml_per_liter: 3.0
+        ml_per_liter: 2.38
       - product_name: Pure Zym
         ml_per_liter: 1.0
   - phase_name: ripening
@@ -2215,21 +2304,24 @@ nutrient_plans:
     - 2.0
     - 2.0
     - 3.0
-    reference_ec_ms: 1.13
+    reference_ec_ms: 1.0
     reference_base_ec: 0.4
-    notes: Reduzierter Terra Bloom (3 ml/L). Röschen reifen von unten nach oben. Frost verbessert Geschmack (Stärke → Zucker).
-      Ernte bei 2–3 cm Durchmesser, fest geschlossen. Untere Blätter sukzessive entfernen. Rosenkohl verträgt bis -15°C.
+    notes: >-
+      Reduzierter Terra Bloom (2.38 ml/L). Röschen reifen von unten nach oben. Frost verbessert Geschmack
+      (Stärke → Zucker). Ernte bei 2–3 cm Durchmesser, fest geschlossen. Untere Blätter sukzessive entfernen.
+      Rosenkohl verträgt bis -15°C. Dosis berechnet (vorher 3 ml/L), damit Wasser und Dünger zusammen den
+      Ziel-EC treffen.
     delivery_channels:
     - channel_id: naehrloesung-reife
       label: Ernte-Düngung reduziert (Gießkanne)
       application_method: drench
-      target_ec_ms: 1.13  # berechnet: 0.4 Wasser + 0.73 Dünger
+      target_ec_ms: 1.0  # 0.4 Wasser + 0.58 Dünger + 0.02 pH-Reserve
       target_ph: 6.5
       drench_params:
         volume_per_feeding_liters: 1.5
       fertilizer_dosages:
       - product_name: Terra Bloom
-        ml_per_liter: 3.0
+        ml_per_liter: 2.38
       - product_name: Pure Zym
         ml_per_liter: 1.0
   - phase_name: flushing
@@ -2263,10 +2355,11 @@ nutrient_plans:
 - name: Kopfsalat / Pfluecksalat — Plagron Terra
   # #1618 species relation — source: spec/knowledge/nutrient-plans/salat_plagron_terra.md ("Pflanze:")
   species_names: ["Lactuca sativa"]
-  description: 'Saisonplan fuer Kopfsalat und Pfluecksalat (Lactuca sativa) bei Fruehjahrsaussaat. Plagron Terra-Linie mit
-    2 Produkten. Indoor-Vorkultur Maerz, Auspflanzen April, Ernte Mai–Juni. Mittelzehrer, 10 Wochen. Nitratakkumulation vermeiden:
-    N-Reduktion vor Ernte.
-    Ziel-EC aus den Dosen berechnet (Wasser 0.4 mS/cm plus Dünger); kein Herstellerwert für diese Kultur.'
+  description: >-
+    Saisonplan fuer Kopfsalat und Pfluecksalat (Lactuca sativa) bei Fruehjahrsaussaat. Plagron Terra-Linie mit
+    2 Produkten. Indoor-Vorkultur Maerz, Auspflanzen April, Ernte Mai–Juni. Mittelzehrer, 10 Wochen.
+    Nitratakkumulation vermeiden: N-Reduktion vor Ernte. Ziel-EC und Dosis sind berechnet (0.4 mS/cm Wasser
+    plus Dünger), bei Widerspruch gilt der niedrigere Wert; der Hersteller nennt für diese Kultur keinen.
   recommended_substrate_type: soil
   reference_substrate_type: soil
   author: Kamerplanter Referenzdaten
@@ -2325,20 +2418,22 @@ nutrient_plans:
     - 3.0
     - 1.0
     - 3.0
-    reference_ec_ms: 0.76
+    reference_ec_ms: 0.5
     reference_base_ec: 0.4
-    notes: Viertel-Dosis Terra Grow. Pikierte Jungpflanzen bei kühlen 14–18 °C. Alle 14 Tage düngen. Pure Zym erst ab VEGETATIVE.
+    notes: >-
+      Terra Grow. Pikierte Jungpflanzen bei kühlen 14–18 °C. Alle 14 Tage düngen. Pure Zym erst ab VEGETATIVE.
+      Dosis berechnet (vorher 1.5 ml/L), damit Wasser und Dünger zusammen den Ziel-EC treffen.
     delivery_channels:
     - channel_id: naehrloesung-wachstum
       label: Wachstumsdüngung Sämling (Gießkanne)
       application_method: drench
-      target_ec_ms: 0.76  # berechnet: 0.4 Wasser + 0.36 Dünger
+      target_ec_ms: 0.5  # 0.4 Wasser + 0.08 Dünger + 0.02 pH-Reserve
       target_ph: 6.0
       drench_params:
         volume_per_feeding_liters: 0.15
       fertilizer_dosages:
       - product_name: Terra Grow
-        ml_per_liter: 1.5
+        ml_per_liter: 0.33
   - phase_name: vegetative
     sequence_order: 3
     week_start: 5
@@ -2347,21 +2442,23 @@ nutrient_plans:
     - 3.0
     - 1.0
     - 2.0
-    reference_ec_ms: 1.01
+    reference_ec_ms: 0.6
     reference_base_ec: 0.4
-    notes: 'Halbe Dosis Terra Grow + Pure Zym. Aktiver Blattaufbau, Kopfbildung. Auspflanzen ins Freiland ab April. Tipburn-Prävention:
-      Luftzirkulation sicherstellen. Alle 14 Tage düngen.'
+    notes: >-
+      Terra Grow + Pure Zym. Aktiver Blattaufbau, Kopfbildung. Auspflanzen ins Freiland ab April.
+      Tipburn-Prävention: Luftzirkulation sicherstellen. Alle 14 Tage düngen. Dosis berechnet (vorher 2.5
+      ml/L), damit Wasser und Dünger zusammen den Ziel-EC treffen.
     delivery_channels:
     - channel_id: naehrloesung-wachstum
       label: Wachstumsdüngung (Gießkanne)
       application_method: drench
-      target_ec_ms: 1.01  # berechnet: 0.4 Wasser + 0.61 Dünger
+      target_ec_ms: 0.6  # 0.4 Wasser + 0.18 Dünger + 0.02 pH-Reserve
       target_ph: 6.0
       drench_params:
         volume_per_feeding_liters: 0.15
       fertilizer_dosages:
       - product_name: Terra Grow
-        ml_per_liter: 2.5
+        ml_per_liter: 0.71
       - product_name: Pure Zym
         ml_per_liter: 1.0
   - phase_name: ripening
@@ -2372,29 +2469,33 @@ nutrient_plans:
     - 2.0
     - 1.0
     - 2.0
-    reference_ec_ms: 0.77
+    reference_ec_ms: 0.5
     reference_base_ec: 0.4
-    notes: 'Reduzierte Terra Grow Dosis (Viertel-Dosis). Nitrat-Reduktion vor Ernte! Letzte Düngung mind. 7 Tage vor Ernte.
-      Kopfsalat morgens ernten. Pflücksalat: äußere Blätter laufend ernten.'
+    notes: >-
+      Terra Grow bleibt niedrig. Nitrat-Reduktion vor Ernte! Letzte Düngung mind. 7 Tage vor Ernte. Kopfsalat
+      morgens ernten. Pflücksalat: äußere Blätter laufend ernten. Dosis berechnet (vorher 1.5 ml/L), damit
+      Wasser und Dünger zusammen den Ziel-EC treffen.
     delivery_channels:
     - channel_id: naehrloesung-ernte
       label: Ernte-Düngung reduziert (Gießkanne)
       application_method: drench
-      target_ec_ms: 0.77  # berechnet: 0.4 Wasser + 0.37 Dünger
+      target_ec_ms: 0.5  # 0.4 Wasser + 0.08 Dünger + 0.02 pH-Reserve
       target_ph: 6.0
       drench_params:
         volume_per_feeding_liters: 0.15
       fertilizer_dosages:
       - product_name: Terra Grow
-        ml_per_liter: 1.5
+        ml_per_liter: 0.29
       - product_name: Pure Zym
         ml_per_liter: 1.0
 - name: Schnittlauch (perennierend) — Plagron Terra
   # #1618 species relation — source: spec/knowledge/nutrient-plans/schnittlauch_plagron_terra.md ("Pflanze:")
   species_names: ["Allium schoenoprasum"]
-  description: 'Perennierend-zyklischer Nährstoffplan für Schnittlauch (Allium schoenoprasum). Schwachzehrer, winterhart bis
-    −30°C. Jährlicher Zyklus: Vegetativ → Blüte → Dormanz. Zyklus-Neustart ab VEGETATIVE. Nur Terra Grow + Pure Zym.
-    Ziel-EC aus den Dosen berechnet (Wasser 0.4 mS/cm plus Dünger); kein Herstellerwert für diese Kultur.'
+  description: >-
+    Perennierend-zyklischer Nährstoffplan für Schnittlauch (Allium schoenoprasum). Schwachzehrer, winterhart
+    bis −30°C. Jährlicher Zyklus: Vegetativ → Blüte → Dormanz. Zyklus-Neustart ab VEGETATIVE. Nur Terra Grow +
+    Pure Zym. Ziel-EC und Dosis sind berechnet (0.4 mS/cm Wasser plus Dünger), bei Widerspruch gilt der
+    niedrigere Wert; der Hersteller nennt für diese Kultur keinen.
   recommended_substrate_type: soil
   reference_substrate_type: soil
   author: Kamerplanter Referenzdaten
@@ -2455,21 +2556,22 @@ nutrient_plans:
     - 3.0
     - 1.0
     - 3.0
-    reference_ec_ms: 0.76
+    reference_ec_ms: 0.5
     reference_base_ec: 0.4
-    notes: Nur bei Erstaussaat. Viertel-Dosis Terra Grow (1.5 ml/L). Junge Halme 3–5 cm. Noch keine Ernte. Alle 3–4 Wochen
-      düngen.
+    notes: >-
+      Nur bei Erstaussaat. Terra Grow (0.33 ml/L). Junge Halme 3–5 cm. Noch keine Ernte. Alle 3–4 Wochen
+      düngen. Dosis berechnet (vorher 1.5 ml/L), damit Wasser und Dünger zusammen den Ziel-EC treffen.
     delivery_channels:
     - channel_id: naehrloesung-wachstum
       label: Wachstumsdüngung (Gießkanne)
       application_method: drench
-      target_ec_ms: 0.76  # berechnet: 0.4 Wasser + 0.36 Dünger
+      target_ec_ms: 0.5  # 0.4 Wasser + 0.08 Dünger + 0.02 pH-Reserve
       target_ph: 6.0
       drench_params:
         volume_per_feeding_liters: 0.2
       fertilizer_dosages:
       - product_name: Terra Grow
-        ml_per_liter: 1.5
+        ml_per_liter: 0.33
   - phase_name: vegetative
     sequence_order: 3
     week_start: 9
@@ -2478,22 +2580,25 @@ nutrient_plans:
     - 3.0
     - 1.0
     - 3.0
-    reference_ec_ms: 0.89
+    reference_ec_ms: 0.6
     reference_base_ec: 0.4
     is_recurring: true
-    notes: Haupterntephase. Halbe Dosis Terra Grow (2.0 ml/L) + Pure Zym. Ernteschnitt 3 cm über Boden. Nach jedem Schnitt
-      leicht nachdüngen. 2–3 Schnitte pro Saison. Alle 3–4 Wochen düngen. Wiederholt sich jährlich nach Dormanz (Zyklus-Neustart).
+    notes: >-
+      Haupterntephase. Terra Grow (0.71 ml/L) + Pure Zym. Ernteschnitt 3 cm über Boden. Nach jedem Schnitt
+      leicht nachdüngen. 2–3 Schnitte pro Saison. Alle 3–4 Wochen düngen. Wiederholt sich jährlich nach
+      Dormanz (Zyklus-Neustart). Dosis berechnet (vorher 2 ml/L), damit Wasser und Dünger zusammen den Ziel-EC
+      treffen.
     delivery_channels:
     - channel_id: naehrloesung-wachstum
       label: Wachstumsdüngung (Gießkanne)
       application_method: drench
-      target_ec_ms: 0.89  # berechnet: 0.4 Wasser + 0.49 Dünger
+      target_ec_ms: 0.6  # 0.4 Wasser + 0.18 Dünger + 0.02 pH-Reserve
       target_ph: 6.0
       drench_params:
         volume_per_feeding_liters: 0.2
       fertilizer_dosages:
       - product_name: Terra Grow
-        ml_per_liter: 2.0
+        ml_per_liter: 0.71
       - product_name: Pure Zym
         ml_per_liter: 1.0
   - phase_name: flowering
@@ -2546,10 +2651,11 @@ nutrient_plans:
 - name: Knollensellerie — Plagron Terra
   # #1618 species relation — source: spec/knowledge/nutrient-plans/sellerie_plagron_terra.md ("Pflanze:")
   species_names: ["Apium graveolens var. rapaceum"]
-  description: Saisonplan für Knollensellerie mit Indoor-Vorkultur ab Mitte Februar und Freilandkultur ab Mitte Mai. Plagron
-    Terra-Linie mit 5 Produkten. Starkzehrer mit sehr langer Kulturzeit, hohem Ca/K-Bedarf und Bor-Empfindlichkeit. 32 Wochen
-    (Februar–Oktober).
-    Ziel-EC aus den Dosen berechnet (Wasser 0.4 mS/cm plus Dünger); kein Herstellerwert für diese Kultur.
+  description: >-
+    Saisonplan für Knollensellerie mit Indoor-Vorkultur ab Mitte Februar und Freilandkultur ab Mitte Mai.
+    Plagron Terra-Linie mit 5 Produkten. Starkzehrer mit sehr langer Kulturzeit, hohem Ca/K-Bedarf und
+    Bor-Empfindlichkeit. 32 Wochen (Februar–Oktober). Ziel-EC und Dosis sind berechnet (0.4 mS/cm Wasser plus
+    Dünger), bei Widerspruch gilt der niedrigere Wert; der Hersteller nennt für diese Kultur keinen.
   recommended_substrate_type: soil
   reference_substrate_type: soil
   author: Kamerplanter Referenzdaten
@@ -2609,12 +2715,14 @@ nutrient_plans:
     - 3.0
     - 1.0
     - 3.0
-    reference_ec_ms: 0.86
+    reference_ec_ms: 0.6
     reference_base_ec: 0.4
     calcium_ppm: 80.0
     magnesium_ppm: 30.0
-    notes: Viertel-Dosis Terra Grow (1.5 ml/L). Pikieren nach 2. Blattpaar. Temperaturen NIE unter 10°C (Vernalisation/Schoss-Gefahr!).
-      Abhärtung ab Woche 9 vorsichtig, nie unter 12°C.
+    notes: >-
+      Terra Grow (0.33 ml/L). Pikieren nach 2. Blattpaar. Temperaturen NIE unter 10°C
+      (Vernalisation/Schoss-Gefahr!). Abhärtung ab Woche 9 vorsichtig, nie unter 12°C. Dosis berechnet (vorher
+      1.5 ml/L), damit Wasser und Dünger zusammen den Ziel-EC treffen.
     watering_schedule_override:
       schedule_mode: interval
       interval_days: 2
@@ -2626,13 +2734,13 @@ nutrient_plans:
     - channel_id: naehrloesung-wachstum
       label: Wachstumsdüngung Sämling (Gießkanne)
       application_method: drench
-      target_ec_ms: 0.86  # berechnet: 0.4 Wasser + 0.46 Dünger
+      target_ec_ms: 0.6  # 0.4 Wasser + 0.18 Dünger + 0.02 pH-Reserve
       target_ph: 6.2
       drench_params:
         volume_per_feeding_liters: 0.3
       fertilizer_dosages:
       - product_name: Terra Grow
-        ml_per_liter: 1.5
+        ml_per_liter: 0.33
       - product_name: Power Roots
         ml_per_liter: 1.0
   - phase_name: vegetative
@@ -2643,23 +2751,25 @@ nutrient_plans:
     - 3.0
     - 1.0
     - 3.0
-    reference_ec_ms: 1.8
+    reference_ec_ms: 1.5
     reference_base_ec: 0.4
     calcium_ppm: 150.0
     magnesium_ppm: 50.0
-    notes: Volle Dosis Terra Grow (5 ml/L). Auspflanzung nach Eisheiligen (ca. 15. Mai), flach pflanzen. Kräftiger Blattrosetten-Aufbau.
-      Gleichmäßig gießen, mulchen. Bei sehr wüchsigen Pflanzen auf 6–7 ml/L steigern.
+    notes: >-
+      Terra Grow (3.67 ml/L). Auspflanzung nach Eisheiligen (ca. 15. Mai), flach pflanzen. Kräftiger
+      Blattrosetten-Aufbau. Gleichmäßig gießen, mulchen. Dosis berechnet (vorher 5 ml/L), damit Wasser und
+      Dünger zusammen den Ziel-EC treffen.
     delivery_channels:
     - channel_id: naehrloesung-wachstum
       label: Wachstumsdüngung (Gießkanne)
       application_method: drench
-      target_ec_ms: 1.8  # berechnet: 0.4 Wasser + 1.4 Dünger
+      target_ec_ms: 1.5  # 0.4 Wasser + 1.08 Dünger + 0.02 pH-Reserve
       target_ph: 6.2
       drench_params:
         volume_per_feeding_liters: 0.5
       fertilizer_dosages:
       - product_name: Terra Grow
-        ml_per_liter: 5.0
+        ml_per_liter: 3.67
       - product_name: Power Roots
         ml_per_liter: 1.0
       - product_name: Pure Zym
@@ -2756,10 +2866,12 @@ nutrient_plans:
 - name: Tigerblume — Plagron Terra
   # #1618 species relation — source: spec/knowledge/nutrient-plans/tigerblume_plagron_terra.md ("Pflanze:")
   species_names: ["Tigridia pavonia"]
-  description: Saisonplan für Tigerblume (Tigridia pavonia) mit Knollen-Vorkultur ab März und Freilandkultur ab Mai. Plagron
-    Terra-Linie mit 3 Produkten. Schwach-/Mittelzehrer, perennierend via Knolle. 22 Wochen aktive Saison + 30 Wochen Dormanz.
-    Kormen bei 10–13°C lagern (nicht 4–8°C).
-    Ziel-EC aus den Dosen berechnet (Wasser 0.4 mS/cm plus Dünger); kein Herstellerwert für diese Kultur.
+  description: >-
+    Saisonplan für Tigerblume (Tigridia pavonia) mit Knollen-Vorkultur ab März und Freilandkultur ab Mai.
+    Plagron Terra-Linie mit 3 Produkten. Schwach-/Mittelzehrer, perennierend via Knolle. 22 Wochen aktive
+    Saison + 30 Wochen Dormanz. Kormen bei 10–13°C lagern (nicht 4–8°C). Ziel-EC und Dosis sind berechnet (0.4
+    mS/cm Wasser plus Dünger), bei Widerspruch gilt der niedrigere Wert; der Hersteller nennt für diese Kultur
+    keinen.
   recommended_substrate_type: soil
   reference_substrate_type: soil
   author: Kamerplanter Referenzdaten
@@ -2821,24 +2933,26 @@ nutrient_plans:
     - 3.0
     - 1.0
     - 3.0
-    reference_ec_ms: 0.89
+    reference_ec_ms: 0.6
     reference_base_ec: 0.4
     is_recurring: true
     calcium_ppm: 60.0
     magnesium_ppm: 20.0
-    notes: Niedrige Dosis Terra Grow (2 ml/L) + Pure Zym. Schwachzehrer! Schwertförmige Blätter entfalten sich. Abhärtung
-      ab Woche 8. Auspflanzen nach Eisheiligen (Mitte Mai). Gruppen von 5–10 Knollen. Alle 14 Tage düngen.
+    notes: >-
+      Terra Grow (0.71 ml/L) + Pure Zym. Schwachzehrer! Schwertförmige Blätter entfalten sich. Abhärtung ab
+      Woche 8. Auspflanzen nach Eisheiligen (Mitte Mai). Gruppen von 5–10 Knollen. Alle 14 Tage düngen. Dosis
+      berechnet (vorher 2 ml/L), damit Wasser und Dünger zusammen den Ziel-EC treffen.
     delivery_channels:
     - channel_id: naehrloesung-wachstum
       label: Wachstumsdüngung (Gießkanne)
       application_method: drench
-      target_ec_ms: 0.89  # berechnet: 0.4 Wasser + 0.49 Dünger
+      target_ec_ms: 0.6  # 0.4 Wasser + 0.18 Dünger + 0.02 pH-Reserve
       target_ph: 6.3
       drench_params:
         volume_per_feeding_liters: 0.3
       fertilizer_dosages:
       - product_name: Terra Grow
-        ml_per_liter: 2.0
+        ml_per_liter: 0.71
       - product_name: Pure Zym
         ml_per_liter: 1.0
   - phase_name: flowering
@@ -2849,24 +2963,26 @@ nutrient_plans:
     - 2.0
     - 2.0
     - 4.0
-    reference_ec_ms: 1.01
+    reference_ec_ms: 0.7
     reference_base_ec: 0.4
     is_recurring: true
     calcium_ppm: 60.0
     magnesium_ppm: 30.0
-    notes: Umstellung auf Terra Bloom (2.5 ml/L). P+K-betont für Blütenbildung und Knollenaufbau. N minimal halten! Jede Einzelblüte
-      öffnet nur 1 Tag. Ab September auf 1.5 ml/L reduzieren. Alle 14 Tage düngen.
+    notes: >-
+      Umstellung auf Terra Bloom (1.12 ml/L). P+K-betont für Blütenbildung und Knollenaufbau. N minimal
+      halten! Jede Einzelblüte öffnet nur 1 Tag. Alle 14 Tage düngen. Dosis berechnet (vorher 2.5 ml/L), damit
+      Wasser und Dünger zusammen den Ziel-EC treffen.
     delivery_channels:
     - channel_id: naehrloesung-bluete
       label: Blütendüngung (Gießkanne)
       application_method: drench
-      target_ec_ms: 1.01  # berechnet: 0.4 Wasser + 0.61 Dünger
+      target_ec_ms: 0.7  # 0.4 Wasser + 0.28 Dünger + 0.02 pH-Reserve
       target_ph: 6.3
       drench_params:
         volume_per_feeding_liters: 0.3
       fertilizer_dosages:
       - product_name: Terra Bloom
-        ml_per_liter: 2.5
+        ml_per_liter: 1.12
       - product_name: Pure Zym
         ml_per_liter: 1.0
   - phase_name: flushing
@@ -2919,9 +3035,11 @@ nutrient_plans:
 - name: Zucchini — Plagron Terra
   # #1618 species relation — source: spec/knowledge/nutrient-plans/zucchini_plagron_terra.md ("Pflanze:")
   species_names: ["Cucurbita pepo"]
-  description: Saisonplan für Zucchini (Buschtyp) mit Indoor-Vorkultur ab Mitte April und Freilandkultur ab Mitte Mai. Plagron
-    Terra-Linie mit 5 Produkten. Starkzehrer, 22 Wochen (April–September).
-    Ziel-EC aus den Dosen berechnet (Wasser 0.4 mS/cm plus Dünger); kein Herstellerwert für diese Kultur.
+  description: >-
+    Saisonplan für Zucchini (Buschtyp) mit Indoor-Vorkultur ab Mitte April und Freilandkultur ab Mitte Mai.
+    Plagron Terra-Linie mit 5 Produkten. Starkzehrer, 22 Wochen (April–September). Ziel-EC und Dosis sind
+    berechnet (0.4 mS/cm Wasser plus Dünger), bei Widerspruch gilt der niedrigere Wert; der Hersteller nennt
+    für diese Kultur keinen.
   recommended_substrate_type: soil
   reference_substrate_type: soil
   author: Kamerplanter Referenzdaten
@@ -2980,10 +3098,12 @@ nutrient_plans:
     - 3.0
     - 1.0
     - 3.0
-    reference_ec_ms: 0.86
+    reference_ec_ms: 0.6
     reference_base_ec: 0.4
-    notes: Viertel-Dosis Terra Grow (1.5 ml/L). Nicht pikieren (empfindliche Wurzeln). Power Roots fördert Wurzelentwicklung.
-      Abhärtung beginnt Ende Woche 4.
+    notes: >-
+      Terra Grow (0.33 ml/L). Nicht pikieren (empfindliche Wurzeln). Power Roots fördert Wurzelentwicklung.
+      Abhärtung beginnt Ende Woche 4. Dosis berechnet (vorher 1.5 ml/L), damit Wasser und Dünger zusammen den
+      Ziel-EC treffen.
     watering_schedule_override:
       schedule_mode: interval
       interval_days: 2
@@ -2995,13 +3115,13 @@ nutrient_plans:
     - channel_id: naehrloesung-wachstum
       label: Wachstumsdüngung Sämling (Gießkanne)
       application_method: drench
-      target_ec_ms: 0.86  # berechnet: 0.4 Wasser + 0.46 Dünger
+      target_ec_ms: 0.6  # 0.4 Wasser + 0.18 Dünger + 0.02 pH-Reserve
       target_ph: 6.2
       drench_params:
         volume_per_feeding_liters: 0.5
       fertilizer_dosages:
       - product_name: Terra Grow
-        ml_per_liter: 1.5
+        ml_per_liter: 0.33
       - product_name: Power Roots
         ml_per_liter: 1.0
   - phase_name: vegetative
@@ -3012,21 +3132,23 @@ nutrient_plans:
     - 3.0
     - 1.0
     - 3.0
-    reference_ec_ms: 1.8
+    reference_ec_ms: 1.5
     reference_base_ec: 0.4
-    notes: Volle Dosis Terra Grow (5 ml/L). Extrem schnelles Blattwachstum. Auspflanzen nach Eisheiligen (ca. 15. Mai). Pflanzabstand
-      mind. 80–100 cm. Bei sehr wüchsigen Pflanzen auf 6–7 ml/L steigern.
+    notes: >-
+      Terra Grow (3.67 ml/L). Extrem schnelles Blattwachstum. Auspflanzen nach Eisheiligen (ca. 15. Mai).
+      Pflanzabstand mind. 80–100 cm. Dosis berechnet (vorher 5 ml/L), damit Wasser und Dünger zusammen den
+      Ziel-EC treffen.
     delivery_channels:
     - channel_id: naehrloesung-wachstum
       label: Wachstumsdüngung (Gießkanne)
       application_method: drench
-      target_ec_ms: 1.8  # berechnet: 0.4 Wasser + 1.4 Dünger
+      target_ec_ms: 1.5  # 0.4 Wasser + 1.08 Dünger + 0.02 pH-Reserve
       target_ph: 6.2
       drench_params:
         volume_per_feeding_liters: 1.0
       fertilizer_dosages:
       - product_name: Terra Grow
-        ml_per_liter: 5.0
+        ml_per_liter: 3.67
       - product_name: Power Roots
         ml_per_liter: 1.0
       - product_name: Pure Zym
@@ -3076,9 +3198,9 @@ nutrient_plans:
     reference_base_ec: 0.4
     calcium_ppm: 165.0
     magnesium_ppm: 50.0
-    notes: 'Reduzierter Terra Bloom (4 ml/L). Kein Sugar Royal. Kontinuierliche Ernte alle 2–3 Tage bei 15–25 cm Fruchtlänge.
-      Mehltau-Management: befallene Blätter entfernen, Kaliumbicarbonat 0.5% sprühen. Bei großen Pflanzen Terra Bloom auf
-      5 ml/L erhöhen.'
+    notes: >-
+      Reduzierter Terra Bloom (4 ml/L). Kein Sugar Royal. Kontinuierliche Ernte alle 2–3 Tage bei 15–25 cm
+      Fruchtlänge. Mehltau-Management: befallene Blätter entfernen, Kaliumbicarbonat 0.5% sprühen.
     delivery_channels:
     - channel_id: naehrloesung-bluete
       label: Ernte-Düngung reduziert (Gießkanne)

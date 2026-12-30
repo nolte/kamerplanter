@@ -14,8 +14,7 @@
 #   CalMag-Produkt: fertilizers.yaml (Terra Aquatica CalMag)
 
 # reference_base_ec 0.0 = reines Osmosewasser. Plagron: Ziel-EC = Tabelle des Herstellers minus 0.4 mS/cm Leitungswasser.
-# CalMag kommt von uns dazu; Tabelle und Rechner von Plagron weichen zudem voneinander ab. Die Summe der Produkte liegt
-# deshalb in jeder düngenden Phase 0.2 bis 0.35 über dem Ziel (#3450). Gardol: kein veröffentlichter EC, kein Ziel.
+# CalMag kommt von uns dazu und zählt mit; der Basisdünger ist gesenkt, bis die Summe das Ziel trifft (#3450). Gardol: kein veröffentlichter EC, kein Ziel.
 
 nutrient_plans:
   # ── Plagron 100% Terra — Cannabis (Osmosewasser) ────────────────────────────
@@ -25,7 +24,7 @@ nutrient_plans:
     species_names: ["Cannabis sativa"]
     description: >-
       RO-Wasser-Variante des Plagron 100% Terra Cannabis-Plans.
-      Identische Basisdüngung, ergänzt durch Terra Aquatica CalMag
+      Gleiche Produkte und Wochen, ergänzt durch Terra Aquatica CalMag
       in allen düngenden Phasen. Ca/Mg via CalMag-Supplement,
       nicht aus Leitungswasser. EC-Ziele des Herstellers ohne die
       0.4 mS/cm, die er für Leitungswasser ansetzt. ACHTUNG: RO-Wasser hat keine
@@ -70,9 +69,10 @@ nutrient_plans:
         reference_ec_ms: 0.6
         reference_base_ec: 0.0
         notes: >-
-          Woche 1 der Herstellertabelle: halbe Dosis Terra Grow (2.5 ml/L).
-          Power Roots, Pure Zym und Sugar Royal je 1 ml/L.
-          CalMag 1.0 ml/L ergänzt Ca/Mg; der Hersteller sieht es nicht vor.
+          Woche 1 der Herstellertabelle: halbe Dosis Terra Grow (2.5 ml/L). Power Roots, Pure Zym und Sugar
+          Royal je 1 ml/L. CalMag 1.0 ml/L ergänzt Ca/Mg; der Hersteller sieht es nicht vor. Berechnete Dosis:
+          1.17 ml/L statt 2.5 ml/L aus der Tabelle des Herstellers, damit Dünger und Wasser zusammen den
+          Ziel-EC der Tabelle treffen.
         delivery_channels:
           - channel_id: drench
             label: "Gießen"
@@ -86,7 +86,7 @@ nutrient_plans:
               - product_name: "CalMag"
                 ml_per_liter: 1.0
               - product_name: "Terra Grow"
-                ml_per_liter: 2.5
+                ml_per_liter: 1.17
               - product_name: "Power Roots"
                 ml_per_liter: 1.0
               - product_name: "Pure Zym"
@@ -103,9 +103,10 @@ nutrient_plans:
         reference_ec_ms: 1.2
         reference_base_ec: 0.0
         notes: >-
-          Woche 2 der Herstellertabelle: volle Dosis Terra Grow (5 ml/L).
-          Für ein längeres Wachstum diese Woche wiederholen.
-          CalMag 1.5 ml/L ergänzt Ca/Mg; der Hersteller sieht es nicht vor.
+          Woche 2 der Herstellertabelle: volle Dosis Terra Grow (5 ml/L). Für ein längeres Wachstum diese
+          Woche wiederholen. CalMag 1.5 ml/L ergänzt Ca/Mg; der Hersteller sieht es nicht vor. Berechnete
+          Dosis: 3.46 ml/L statt 5 ml/L aus der Tabelle des Herstellers, damit Dünger und Wasser zusammen den
+          Ziel-EC der Tabelle treffen.
         delivery_channels:
           - channel_id: drench
             label: "Gießen"
@@ -119,7 +120,7 @@ nutrient_plans:
               - product_name: "CalMag"
                 ml_per_liter: 1.5
               - product_name: "Terra Grow"
-                ml_per_liter: 5.0
+                ml_per_liter: 3.46
               - product_name: "Power Roots"
                 ml_per_liter: 1.0
               - product_name: "Pure Zym"
@@ -138,9 +139,10 @@ nutrient_plans:
         calcium_ppm: 150.0
         magnesium_ppm: 40.0
         notes: >-
-          Wochen 3–5 der Herstellertabelle: Umstellung auf Terra Bloom (5 ml/L).
-          Power Roots in dieser Phase zum letzten Mal.
-          CalMag 1.5 ml/L ergänzt Ca/Mg; der Hersteller sieht es nicht vor.
+          Wochen 3–5 der Herstellertabelle: Umstellung auf Terra Bloom (5 ml/L). Power Roots in dieser Phase
+          zum letzten Mal. CalMag 1.5 ml/L ergänzt Ca/Mg; der Hersteller sieht es nicht vor. Berechnete Dosis:
+          3.46 ml/L statt 5 ml/L aus der Tabelle des Herstellers, damit Dünger und Wasser zusammen den Ziel-EC
+          der Tabelle treffen.
         delivery_channels:
           - channel_id: drench
             label: "Gießen"
@@ -154,7 +156,7 @@ nutrient_plans:
               - product_name: "CalMag"
                 ml_per_liter: 1.5
               - product_name: "Terra Bloom"
-                ml_per_liter: 5.0
+                ml_per_liter: 3.46
               - product_name: "Power Roots"
                 ml_per_liter: 1.0
               - product_name: "Pure Zym"
@@ -173,9 +175,10 @@ nutrient_plans:
         calcium_ppm: 150.0
         magnesium_ppm: 40.0
         notes: >-
-          Woche 6 der Herstellertabelle: Green Sensation (1 ml/L) kommt dazu,
-          Terra Bloom sinkt auf 4 ml/L. Pure Zym zum letzten Mal.
-          CalMag 1.5 ml/L ergänzt Ca/Mg; der Hersteller sieht es nicht vor.
+          Woche 6 der Herstellertabelle: Green Sensation (1 ml/L) kommt dazu, Terra Bloom sinkt auf 4 ml/L.
+          Pure Zym zum letzten Mal. CalMag 1.5 ml/L ergänzt Ca/Mg; der Hersteller sieht es nicht vor.
+          Berechnete Dosis: 3.04 ml/L statt 4 ml/L aus der Tabelle des Herstellers, damit Dünger und Wasser
+          zusammen den Ziel-EC der Tabelle treffen.
         delivery_channels:
           - channel_id: drench
             label: "Gießen"
@@ -189,7 +192,7 @@ nutrient_plans:
               - product_name: "CalMag"
                 ml_per_liter: 1.5
               - product_name: "Terra Bloom"
-                ml_per_liter: 4.0
+                ml_per_liter: 3.04
               - product_name: "Pure Zym"
                 ml_per_liter: 1.0
               - product_name: "Green Sensation"
@@ -208,8 +211,9 @@ nutrient_plans:
         calcium_ppm: 150.0
         magnesium_ppm: 40.0
         notes: >-
-          Woche 7 der Herstellertabelle: Terra Bloom 4.5 ml/L.
-          CalMag 1.5 ml/L ergänzt Ca/Mg; der Hersteller sieht es nicht vor.
+          Woche 7 der Herstellertabelle: Terra Bloom 4.5 ml/L. CalMag 1.5 ml/L ergänzt Ca/Mg; der Hersteller
+          sieht es nicht vor. Berechnete Dosis: 3.5 ml/L statt 4.5 ml/L aus der Tabelle des Herstellers, damit
+          Dünger und Wasser zusammen den Ziel-EC der Tabelle treffen.
         delivery_channels:
           - channel_id: drench
             label: "Gießen"
@@ -223,7 +227,7 @@ nutrient_plans:
               - product_name: "CalMag"
                 ml_per_liter: 1.5
               - product_name: "Terra Bloom"
-                ml_per_liter: 4.5
+                ml_per_liter: 3.5
               - product_name: "Green Sensation"
                 ml_per_liter: 1.0
               - product_name: "Sugar Royal"
@@ -240,8 +244,9 @@ nutrient_plans:
         calcium_ppm: 150.0
         magnesium_ppm: 40.0
         notes: >-
-          Wochen 8–10 der Herstellertabelle: Terra Bloom wieder 5 ml/L.
-          CalMag 1.5 ml/L ergänzt Ca/Mg; der Hersteller sieht es nicht vor.
+          Wochen 8–10 der Herstellertabelle: Terra Bloom wieder 5 ml/L. CalMag 1.5 ml/L ergänzt Ca/Mg; der
+          Hersteller sieht es nicht vor. Berechnete Dosis: 3.92 ml/L statt 5 ml/L aus der Tabelle des
+          Herstellers, damit Dünger und Wasser zusammen den Ziel-EC der Tabelle treffen.
         delivery_channels:
           - channel_id: drench
             label: "Gießen"
@@ -255,7 +260,7 @@ nutrient_plans:
               - product_name: "CalMag"
                 ml_per_liter: 1.5
               - product_name: "Terra Bloom"
-                ml_per_liter: 5.0
+                ml_per_liter: 3.92
               - product_name: "Green Sensation"
                 ml_per_liter: 1.0
               - product_name: "Sugar Royal"
@@ -285,11 +290,11 @@ nutrient_plans:
     # #1618 species relation — source: spec/knowledge/nutrient-plans/monstera_deliciosa_gardol.md ("Pflanze:")
     species_names: ["Monstera deliciosa"]
     description: >-
-      RO-Wasser-Variante des Monstera-Gardol-Plans.
-      Identische Basisdüngung, ergänzt durch Terra Aquatica CalMag.
-      Ca/Mg via CalMag-Supplement, nicht aus Leitungswasser.
-      ACHTUNG: RO-Wasser hat keine pH-Pufferkapazität (KH ~0) —
-      pH NACH dem Mischen messen und ggf. korrigieren.
+      RO-Wasser-Variante des Monstera-Gardol-Plans. Identische Basisdüngung, ergänzt durch Terra Aquatica
+      CalMag. Ca/Mg via CalMag-Supplement, nicht aus Leitungswasser. ACHTUNG: RO-Wasser hat keine
+      pH-Pufferkapazität (KH ~0) — pH NACH dem Mischen messen und ggf. korrigieren. Die Dosis gilt für
+      Osmosewasser. Bei härterem Wasser weniger geben; der Hersteller nennt keinen Ziel-EC, der
+      Dosierungsrechner kann sie deshalb nicht anpassen.
     recommended_substrate_type: soil
     reference_substrate_type: soil
     author: Kamerplanter Referenzdaten
@@ -464,13 +469,12 @@ nutrient_plans:
     # #1618 species relation — source: spec/knowledge/nutrient-plans/gruenlilie_gardol.md ("Pflanze:")
     species_names: ["Chlorophytum comosum"]
     description: >-
-      RO-Wasser-Variante des Chlorophytum-Gardol-Plans.
-      Osmosewasser EMPFOHLEN — Chlorophytum ist fluorid-empfindlich,
-      RO-Wasser entfernt Fluorid. Identische Basisdüngung, ergänzt durch
-      Terra Aquatica CalMag (0.5 ml/L, erhöht gegenüber Leitungswasser-Variante).
-      Ca/Mg via CalMag-Supplement, nicht aus Leitungswasser.
-      ACHTUNG: RO-Wasser hat keine pH-Pufferkapazität (KH ~0) —
-      pH NACH dem Mischen messen und ggf. korrigieren.
+      RO-Wasser-Variante des Chlorophytum-Gardol-Plans. Osmosewasser EMPFOHLEN — Chlorophytum ist
+      fluorid-empfindlich, RO-Wasser entfernt Fluorid. Identische Basisdüngung, ergänzt durch Terra Aquatica
+      CalMag (0.5 ml/L, erhöht gegenüber Leitungswasser-Variante). Ca/Mg via CalMag-Supplement, nicht aus
+      Leitungswasser. ACHTUNG: RO-Wasser hat keine pH-Pufferkapazität (KH ~0) — pH NACH dem Mischen messen und
+      ggf. korrigieren. Die Dosis gilt für Osmosewasser. Bei härterem Wasser weniger geben; der Hersteller
+      nennt keinen Ziel-EC, der Dosierungsrechner kann sie deshalb nicht anpassen.
     recommended_substrate_type: soil
     reference_substrate_type: soil
     author: Kamerplanter Referenzdaten
@@ -666,12 +670,12 @@ nutrient_plans:
     # #1618 species relation — source: spec/knowledge/nutrient-plans/einblatt_gardol.md ("Pflanze:")
     species_names: ["Spathiphyllum wallisii"]
     description: >-
-      RO-Wasser-Variante des Spathiphyllum-Gardol-Plans.
-      Identische Basisdüngung (halbe Dosis), ergänzt durch Terra Aquatica
-      CalMag in Vegetativ- und Blütephase. Ca/Mg via CalMag-Supplement,
-      nicht aus Leitungswasser. GIFTIG für Katzen, Hunde und Kinder.
-      ACHTUNG: RO-Wasser hat keine pH-Pufferkapazität (KH ~0) —
-      pH NACH dem Mischen messen und ggf. korrigieren.
+      RO-Wasser-Variante des Spathiphyllum-Gardol-Plans. Identische Basisdüngung (halbe Dosis), ergänzt durch
+      Terra Aquatica CalMag in Vegetativ- und Blütephase. Ca/Mg via CalMag-Supplement, nicht aus
+      Leitungswasser. GIFTIG für Katzen, Hunde und Kinder. ACHTUNG: RO-Wasser hat keine pH-Pufferkapazität (KH
+      ~0) — pH NACH dem Mischen messen und ggf. korrigieren. Die Dosis gilt für Osmosewasser. Bei härterem
+      Wasser weniger geben; der Hersteller nennt keinen Ziel-EC, der Dosierungsrechner kann sie deshalb nicht
+      anpassen.
     recommended_substrate_type: soil
     reference_substrate_type: soil
     author: Kamerplanter Referenzdaten

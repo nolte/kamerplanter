@@ -13,16 +13,19 @@
 #   P-R   Calculator of the manufacturer, table built 2026-09-14, "EC is the sum of the products; add your tap water's
 #         own EC on top": https://plagron.com/grow-schedule/ -> ec_contribution_per_ml
 #   P-DB  Data sheets 2024-12-03 (Terra Grow), 2024-09-19 (Terra Bloom, Cocos A), 2024-09-27 (Cocos B)
-#         https://plagron.com/wp-content/uploads/2026/11/ -> max_dose_ml_per_liter. For the additives no maximum is
-#         documented there, so none is stored.
+#         https://plagron.com/wp-content/uploads/2026/11/ -> max_dose_ml_per_liter. They name no maximum for
+#         the additives; stored is the dose of P-T / P-C (PK 13-14: P-R), 1 ml/L.
 #   P-T   Schedule 100% Terra, PL-23-083/04/EN, PDF of 2023-05-08, targets include 0.4 mS/cm tap water
 #         https://web.archive.org/web/20260121220745id_/https://plagron.com/downloads/en/grow-schedule-100-terra
 #   P-C   Schedule 100% Coco, PDF of 2023-05-02, same water
 #         https://web.archive.org/web/20230929101440id_/https://plagron.com/downloads/en/grow-schedule-100-coco
 #
-# target_ec_ms / reference_ec_ms always include the water in reference_base_ec (REQ-004-A 5.6). The cannabis plans take
-# dose and target from P-T / P-C; the plans for vegetables and ornamentals have no target of the manufacturer, theirs is
-# computed: 0.4 water + dose x ec_contribution_per_ml. tests/unit/migrations/test_shipped_plan_ec.py pins both.
+# target_ec_ms / reference_ec_ms always include the water in reference_base_ec (REQ-004-A 5.6). Where sources
+# conflict, the lower dose wins (operator, 2026-12-30): too much fertilizer does more harm than too little.
+#   Cannabis: target from P-T / P-C; the base dose is lowered until water + products + 0.02 pH reserve meet it.
+#   Vegetables, ornamentals: no target of the manufacturer. Target = the lower of the one before #3450 and
+#   0.4 water + dose x ec_contribution_per_ml; where the former was lower, the base dose is lowered to fit it.
+# tests/unit/migrations/test_shipped_plan_ec.py pins all of it.
 
 # ── Product Catalog ───────────────────────────────────────────────────────────
 
@@ -68,7 +71,7 @@ fertilizers:
     tank_safe: true
     recommended_application: fertigation
     npk_ratio: [4.0, 0.0, 1.0]
-    ec_contribution_per_ml: 0.243  # P-R: 3.5 ml/L A + 3.5 ml/L B = 1.7; Hälfte je Flasche ist unsere Aufteilung
+    ec_contribution_per_ml: 0.275  # P-R: oberes Ende der Spanne im Rechner, halbiert auf A und B
     max_dose_ml_per_liter: 4.0  # P-DB
     mixing_priority: 10
     ph_effect: neutral
@@ -84,7 +87,7 @@ fertilizers:
     tank_safe: true
     recommended_application: fertigation
     npk_ratio: [1.0, 4.0, 2.0]
-    ec_contribution_per_ml: 0.243  # P-R: 3.5 ml/L A + 3.5 ml/L B = 1.7; Hälfte je Flasche ist unsere Aufteilung
+    ec_contribution_per_ml: 0.275  # P-R: oberes Ende der Spanne im Rechner, halbiert auf A und B
     max_dose_ml_per_liter: 4.0  # P-DB
     mixing_priority: 20
     ph_effect: neutral
@@ -102,6 +105,7 @@ fertilizers:
     recommended_application: any
     npk_ratio: [0.0, 0.0, 2.0]
     ec_contribution_per_ml: 0.10  # P-R
+    max_dose_ml_per_liter: 1.0  # P-T / P-C: Dosis der Düngetabelle; ein Maximum nennt der Hersteller nicht
     mixing_priority: 30
     ph_effect: neutral
     bioavailability: immediate
@@ -117,6 +121,7 @@ fertilizers:
     recommended_application: any
     npk_ratio: [0.0, 0.0, 0.0]
     ec_contribution_per_ml: 0.01  # P-R
+    max_dose_ml_per_liter: 1.0  # P-T / P-C: Dosis der Düngetabelle; ein Maximum nennt der Hersteller nicht
     mixing_priority: 40
     ph_effect: neutral
     bioavailability: microbial_dependent
@@ -132,6 +137,7 @@ fertilizers:
     recommended_application: any
     npk_ratio: [0.0, 8.0, 9.0]
     ec_contribution_per_ml: 0.40  # P-R
+    max_dose_ml_per_liter: 1.0  # P-T / P-C: Dosis der Düngetabelle; ein Maximum nennt der Hersteller nicht
     mixing_priority: 25
     ph_effect: acidic
     bioavailability: immediate
@@ -147,6 +153,7 @@ fertilizers:
     recommended_application: any
     npk_ratio: [9.0, 0.0, 0.0]
     ec_contribution_per_ml: 0.09  # P-R
+    max_dose_ml_per_liter: 1.0  # P-T / P-C: Dosis der Düngetabelle; ein Maximum nennt der Hersteller nicht
     mixing_priority: 65
     ph_effect: neutral
     bioavailability: immediate
@@ -164,6 +171,7 @@ fertilizers:
     recommended_application: any
     npk_ratio: [0.0, 13.0, 14.0]
     ec_contribution_per_ml: 0.40  # P-R
+    max_dose_ml_per_liter: 1.0  # P-R: Dosis im Rechner; ein Maximum nennt der Hersteller nicht
     mixing_priority: 30
     ph_effect: acidic
     bioavailability: immediate
@@ -177,9 +185,10 @@ fertilizers:
 
 nutrient_plans:
   # ── Plagron 100% Terra — Cannabis ─────────────────────────────────────
-  # Dose and target: P-T. Its week 1 covers plan weeks 2-3, its week 2 plan weeks 4-5 (the manufacturer allows
-  # repeating it), weeks 3-11 are plan weeks 6-14. Power Buds of the table is not in the catalogue and left out.
-  # Table (P-T) and calculator (P-R) of the manufacturer disagree: weeks 2-8 add up to 0.2 more than the target.
+  # Target: P-T; its dose stands in the notes. Its week 1 covers plan weeks 2-3, its week 2 plan weeks 4-5 (the
+  # manufacturer allows repeating it), weeks 3-11 are plan weeks 6-14. Power Buds of the table is not in the
+  # catalogue and left out. The table has 11 weeks: germination and running its week 1 twice are our arrangement.
+  # Table (P-T) and calculator (P-R) of the manufacturer disagree, hence the computed doses.
   - name: "Plagron 100% Terra — Cannabis"
     # #1618 species relation — the plan name targets Cannabis, and the catalogue holds
     # exactly one Cannabis species (species.yaml: "Cannabis sativa").
@@ -228,8 +237,9 @@ nutrient_plans:
         reference_ec_ms: 1.0
         reference_base_ec: 0.4
         notes: >-
-          Woche 1 der Herstellertabelle: halbe Dosis Terra Grow (2.5 ml/L).
-          Power Roots, Pure Zym und Sugar Royal je 1 ml/L.
+          Woche 1 der Herstellertabelle: halbe Dosis Terra Grow (2.5 ml/L). Power Roots, Pure Zym und Sugar
+          Royal je 1 ml/L. Berechnete Dosis: 1.58 ml/L statt 2.5 ml/L aus der Tabelle des Herstellers, damit
+          Dünger und Wasser zusammen den Ziel-EC der Tabelle treffen.
         delivery_channels:
           - channel_id: drench
             label: "Gießen"
@@ -241,7 +251,7 @@ nutrient_plans:
             fertigation_params: null
             fertilizer_dosages:
               - product_name: "Terra Grow"
-                ml_per_liter: 2.5
+                ml_per_liter: 1.58
               - product_name: "Power Roots"
                 ml_per_liter: 1.0
               - product_name: "Pure Zym"
@@ -258,8 +268,9 @@ nutrient_plans:
         reference_ec_ms: 1.6
         reference_base_ec: 0.4
         notes: >-
-          Woche 2 der Herstellertabelle: volle Dosis Terra Grow (5 ml/L).
-          Für ein längeres Wachstum diese Woche wiederholen.
+          Woche 2 der Herstellertabelle: volle Dosis Terra Grow (5 ml/L). Für ein längeres Wachstum diese
+          Woche wiederholen. Berechnete Dosis: 4.08 ml/L statt 5 ml/L aus der Tabelle des Herstellers, damit
+          Dünger und Wasser zusammen den Ziel-EC der Tabelle treffen.
         delivery_channels:
           - channel_id: drench
             label: "Gießen"
@@ -271,7 +282,7 @@ nutrient_plans:
             fertigation_params: null
             fertilizer_dosages:
               - product_name: "Terra Grow"
-                ml_per_liter: 5.0
+                ml_per_liter: 4.08
               - product_name: "Power Roots"
                 ml_per_liter: 1.0
               - product_name: "Pure Zym"
@@ -290,8 +301,9 @@ nutrient_plans:
         calcium_ppm: 150.0
         magnesium_ppm: 40.0
         notes: >-
-          Wochen 3–5 der Herstellertabelle: Umstellung auf Terra Bloom (5 ml/L).
-          Power Roots in dieser Phase zum letzten Mal.
+          Wochen 3–5 der Herstellertabelle: Umstellung auf Terra Bloom (5 ml/L). Power Roots in dieser Phase
+          zum letzten Mal. Berechnete Dosis: 4.08 ml/L statt 5 ml/L aus der Tabelle des Herstellers, damit
+          Dünger und Wasser zusammen den Ziel-EC der Tabelle treffen.
         delivery_channels:
           - channel_id: drench
             label: "Gießen"
@@ -303,7 +315,7 @@ nutrient_plans:
             fertigation_params: null
             fertilizer_dosages:
               - product_name: "Terra Bloom"
-                ml_per_liter: 5.0
+                ml_per_liter: 4.08
               - product_name: "Power Roots"
                 ml_per_liter: 1.0
               - product_name: "Pure Zym"
@@ -322,8 +334,9 @@ nutrient_plans:
         calcium_ppm: 150.0
         magnesium_ppm: 40.0
         notes: >-
-          Woche 6 der Herstellertabelle: Green Sensation (1 ml/L) kommt dazu,
-          Terra Bloom sinkt auf 4 ml/L. Pure Zym zum letzten Mal.
+          Woche 6 der Herstellertabelle: Green Sensation (1 ml/L) kommt dazu, Terra Bloom sinkt auf 4 ml/L.
+          Pure Zym zum letzten Mal. Berechnete Dosis: 3.67 ml/L statt 4 ml/L aus der Tabelle des Herstellers,
+          damit Dünger und Wasser zusammen den Ziel-EC der Tabelle treffen.
         delivery_channels:
           - channel_id: drench
             label: "Gießen"
@@ -335,7 +348,7 @@ nutrient_plans:
             fertigation_params: null
             fertilizer_dosages:
               - product_name: "Terra Bloom"
-                ml_per_liter: 4.0
+                ml_per_liter: 3.67
               - product_name: "Pure Zym"
                 ml_per_liter: 1.0
               - product_name: "Green Sensation"
@@ -354,7 +367,8 @@ nutrient_plans:
         calcium_ppm: 150.0
         magnesium_ppm: 40.0
         notes: >-
-          Woche 7 der Herstellertabelle: Terra Bloom 4.5 ml/L.
+          Woche 7 der Herstellertabelle: Terra Bloom 4.5 ml/L. Berechnete Dosis: 4.12 ml/L statt 4.5 ml/L aus
+          der Tabelle des Herstellers, damit Dünger und Wasser zusammen den Ziel-EC der Tabelle treffen.
         delivery_channels:
           - channel_id: drench
             label: "Gießen"
@@ -366,7 +380,7 @@ nutrient_plans:
             fertigation_params: null
             fertilizer_dosages:
               - product_name: "Terra Bloom"
-                ml_per_liter: 4.5
+                ml_per_liter: 4.12
               - product_name: "Green Sensation"
                 ml_per_liter: 1.0
               - product_name: "Sugar Royal"
@@ -383,7 +397,9 @@ nutrient_plans:
         calcium_ppm: 150.0
         magnesium_ppm: 40.0
         notes: >-
-          Wochen 8–10 der Herstellertabelle: Terra Bloom wieder 5 ml/L.
+          Wochen 8–10 der Herstellertabelle: Terra Bloom wieder 5 ml/L. Berechnete Dosis: 4.54 ml/L statt 5
+          ml/L aus der Tabelle des Herstellers, damit Dünger und Wasser zusammen den Ziel-EC der Tabelle
+          treffen.
         delivery_channels:
           - channel_id: drench
             label: "Gießen"
@@ -395,7 +411,7 @@ nutrient_plans:
             fertigation_params: null
             fertilizer_dosages:
               - product_name: "Terra Bloom"
-                ml_per_liter: 5.0
+                ml_per_liter: 4.54
               - product_name: "Green Sensation"
                 ml_per_liter: 1.0
               - product_name: "Sugar Royal"
@@ -421,7 +437,7 @@ nutrient_plans:
             fertilizer_dosages: []
 
   # ── Plagron 100% Coco — Cannabis ─────────────────────────────────────
-  # Dose and target: P-C, weeks as in the Terra plan. Power Buds is left out.
+  # Target: P-C; its dose stands in the notes. Weeks as in the Terra plan. Power Buds is left out.
   - name: "Plagron 100% Coco — Cannabis"
     # #1618 species relation — the plan name targets Cannabis, and the catalogue holds
     # exactly one Cannabis species (species.yaml: "Cannabis sativa").
@@ -469,8 +485,9 @@ nutrient_plans:
         reference_ec_ms: 1.3
         reference_base_ec: 0.4
         notes: >-
-          Woche 1 der Herstellertabelle: Cocos A+B je 1.5 ml/L.
-          Power Roots, Pure Zym und Sugar Royal je 1 ml/L.
+          Woche 1 der Herstellertabelle: Cocos A+B je 1.5 ml/L. Power Roots, Pure Zym und Sugar Royal je 1
+          ml/L. Berechnete Dosis: je 1.24 ml/L statt 1.5 ml/L aus der Tabelle des Herstellers, damit Dünger
+          und Wasser zusammen den Ziel-EC der Tabelle treffen.
         delivery_channels:
           - channel_id: fertigation
             label: "Fertigation"
@@ -481,9 +498,9 @@ nutrient_plans:
             fertigation_params: {}
             fertilizer_dosages:
               - product_name: "Cocos A"
-                ml_per_liter: 1.5
+                ml_per_liter: 1.24
               - product_name: "Cocos B"
-                ml_per_liter: 1.5
+                ml_per_liter: 1.24
               - product_name: "Power Roots"
                 ml_per_liter: 1.0
               - product_name: "Pure Zym"
@@ -500,8 +517,9 @@ nutrient_plans:
         reference_ec_ms: 1.5
         reference_base_ec: 0.4
         notes: >-
-          Woche 2 der Herstellertabelle: Cocos A+B je 2 ml/L.
-          Für ein längeres Wachstum diese Woche wiederholen.
+          Woche 2 der Herstellertabelle: Cocos A+B je 2 ml/L. Für ein längeres Wachstum diese Woche
+          wiederholen. Berechnete Dosis: je 1.6 ml/L statt 2 ml/L aus der Tabelle des Herstellers, damit
+          Dünger und Wasser zusammen den Ziel-EC der Tabelle treffen.
         delivery_channels:
           - channel_id: fertigation
             label: "Fertigation"
@@ -512,9 +530,9 @@ nutrient_plans:
             fertigation_params: {}
             fertilizer_dosages:
               - product_name: "Cocos A"
-                ml_per_liter: 2.0
+                ml_per_liter: 1.6
               - product_name: "Cocos B"
-                ml_per_liter: 2.0
+                ml_per_liter: 1.6
               - product_name: "Power Roots"
                 ml_per_liter: 1.0
               - product_name: "Pure Zym"
@@ -533,7 +551,8 @@ nutrient_plans:
         calcium_ppm: 180.0
         magnesium_ppm: 50.0
         notes: >-
-          Woche 3 der Herstellertabelle: Cocos A+B je 2.5 ml/L.
+          Woche 3 der Herstellertabelle: Cocos A+B je 2.5 ml/L. Berechnete Dosis: je 1.96 ml/L statt 2.5 ml/L
+          aus der Tabelle des Herstellers, damit Dünger und Wasser zusammen den Ziel-EC der Tabelle treffen.
         delivery_channels:
           - channel_id: fertigation
             label: "Fertigation"
@@ -544,9 +563,9 @@ nutrient_plans:
             fertigation_params: {}
             fertilizer_dosages:
               - product_name: "Cocos A"
-                ml_per_liter: 2.5
+                ml_per_liter: 1.96
               - product_name: "Cocos B"
-                ml_per_liter: 2.5
+                ml_per_liter: 1.96
               - product_name: "Power Roots"
                 ml_per_liter: 1.0
               - product_name: "Pure Zym"
@@ -565,7 +584,8 @@ nutrient_plans:
         calcium_ppm: 180.0
         magnesium_ppm: 50.0
         notes: >-
-          Woche 4 der Herstellertabelle: Cocos A+B je 3 ml/L.
+          Woche 4 der Herstellertabelle: Cocos A+B je 3 ml/L. Berechnete Dosis: je 2.33 ml/L statt 3 ml/L aus
+          der Tabelle des Herstellers, damit Dünger und Wasser zusammen den Ziel-EC der Tabelle treffen.
         delivery_channels:
           - channel_id: fertigation
             label: "Fertigation"
@@ -576,9 +596,9 @@ nutrient_plans:
             fertigation_params: {}
             fertilizer_dosages:
               - product_name: "Cocos A"
-                ml_per_liter: 3.0
+                ml_per_liter: 2.33
               - product_name: "Cocos B"
-                ml_per_liter: 3.0
+                ml_per_liter: 2.33
               - product_name: "Power Roots"
                 ml_per_liter: 1.0
               - product_name: "Pure Zym"
@@ -597,8 +617,9 @@ nutrient_plans:
         calcium_ppm: 180.0
         magnesium_ppm: 50.0
         notes: >-
-          Woche 5 der Herstellertabelle: Cocos A+B je 3.5 ml/L.
-          Power Roots zum letzten Mal.
+          Woche 5 der Herstellertabelle: Cocos A+B je 3.5 ml/L. Power Roots zum letzten Mal. Berechnete Dosis:
+          je 2.69 ml/L statt 3.5 ml/L aus der Tabelle des Herstellers, damit Dünger und Wasser zusammen den
+          Ziel-EC der Tabelle treffen.
         delivery_channels:
           - channel_id: fertigation
             label: "Fertigation"
@@ -609,9 +630,9 @@ nutrient_plans:
             fertigation_params: {}
             fertilizer_dosages:
               - product_name: "Cocos A"
-                ml_per_liter: 3.5
+                ml_per_liter: 2.69
               - product_name: "Cocos B"
-                ml_per_liter: 3.5
+                ml_per_liter: 2.69
               - product_name: "Power Roots"
                 ml_per_liter: 1.0
               - product_name: "Pure Zym"
@@ -630,8 +651,9 @@ nutrient_plans:
         calcium_ppm: 180.0
         magnesium_ppm: 50.0
         notes: >-
-          Woche 6 der Herstellertabelle: Green Sensation (1 ml/L) kommt dazu.
-          Pure Zym zum letzten Mal.
+          Woche 6 der Herstellertabelle: Green Sensation (1 ml/L) kommt dazu. Pure Zym zum letzten Mal.
+          Berechnete Dosis: je 2.87 ml/L statt 3.5 ml/L aus der Tabelle des Herstellers, damit Dünger und
+          Wasser zusammen den Ziel-EC der Tabelle treffen.
         delivery_channels:
           - channel_id: fertigation
             label: "Fertigation"
@@ -642,9 +664,9 @@ nutrient_plans:
             fertigation_params: {}
             fertilizer_dosages:
               - product_name: "Cocos A"
-                ml_per_liter: 3.5
+                ml_per_liter: 2.87
               - product_name: "Cocos B"
-                ml_per_liter: 3.5
+                ml_per_liter: 2.87
               - product_name: "Pure Zym"
                 ml_per_liter: 1.0
               - product_name: "Green Sensation"
@@ -663,7 +685,9 @@ nutrient_plans:
         calcium_ppm: 180.0
         magnesium_ppm: 50.0
         notes: >-
-          Wochen 7–10 der Herstellertabelle: Dosis bleibt bis zum Spülen gleich.
+          Wochen 7–10 der Herstellertabelle: Dosis bleibt bis zum Spülen gleich. Berechnete Dosis: je 2.89
+          ml/L statt 3.5 ml/L aus der Tabelle des Herstellers, damit Dünger und Wasser zusammen den Ziel-EC
+          der Tabelle treffen.
         delivery_channels:
           - channel_id: fertigation
             label: "Fertigation"
@@ -674,9 +698,9 @@ nutrient_plans:
             fertigation_params: {}
             fertilizer_dosages:
               - product_name: "Cocos A"
-                ml_per_liter: 3.5
+                ml_per_liter: 2.89
               - product_name: "Cocos B"
-                ml_per_liter: 3.5
+                ml_per_liter: 2.89
               - product_name: "Green Sensation"
                 ml_per_liter: 1.0
               - product_name: "Sugar Royal"
@@ -706,10 +730,10 @@ nutrient_plans:
     # #1618 species relation — source: spec/knowledge/nutrient-plans/erdbeere_einmaltragend_plagron_terra.md ("Pflanze:")
     species_names: ["Fragaria x ananassa"]
     description: >-
-      Jahresplan für einmaltragende Erdbeeren im Topf/Kübel.
-      Plagron Terra-Linie mit 5 Produkten. Saisonaler Zyklus:
-      März–Oktober Düngung, November–Februar Winterruhe.
-      Ziel-EC aus den Dosen berechnet (Wasser 0.4 mS/cm plus Dünger); kein Herstellerwert für diese Kultur.
+      Jahresplan für einmaltragende Erdbeeren im Topf/Kübel. Plagron Terra-Linie mit 5 Produkten. Saisonaler
+      Zyklus: März–Oktober Düngung, November–Februar Winterruhe. Ziel-EC und Dosis sind berechnet (0.4 mS/cm
+      Wasser plus Dünger), bei Widerspruch gilt der niedrigere Wert; der Hersteller nennt für diese Kultur
+      keinen.
     recommended_substrate_type: soil
     reference_substrate_type: soil
     author: "Kamerplanter Referenzdaten"
@@ -757,14 +781,16 @@ nutrient_plans:
         week_start: 4
         week_end: 8
         npk_ratio: [3.0, 1.0, 3.0]
-        reference_ec_ms: 1.11
+        reference_ec_ms: 0.5
         reference_base_ec: 0.4
-        notes: "Halbe Dosis Terra Grow. Blattmasse aufbauen."
+        notes: >-
+          Halbe Dosis Terra Grow. Blattmasse aufbauen. Offen: Der Ziel-EC lässt neben dem Leitungswasser (0.4
+          mS/cm) keinen Raum für diese Dosis. Der Dosierungsrechner empfiehlt deshalb fast keinen Dünger.
         delivery_channels:
           - channel_id: naehrloesung-wachstum
             label: "Nährlösung Wachstum"
             application_method: drench
-            target_ec_ms: 1.11  # berechnet: 0.4 Wasser + 0.71 Dünger
+            target_ec_ms: 0.5  # offen: 0.4 Wasser + 0.71 Dünger liegen darüber (REQ-004-A 5.6)
             target_ph: 6.0
             drench_params:
               volume_per_feeding_liters: 0.3
@@ -782,22 +808,24 @@ nutrient_plans:
         week_start: 9
         week_end: 16
         npk_ratio: [3.0, 1.0, 3.0]
-        reference_ec_ms: 1.56
+        reference_ec_ms: 0.8
         reference_base_ec: 0.4
         is_recurring: true
-        notes: "Volle Dosis Terra Grow. Hauptwachstum Frühjahr."
+        notes: >-
+          Terra Grow. Hauptwachstum Frühjahr. Dosis berechnet (vorher 4 ml/L), damit Wasser und Dünger
+          zusammen den Ziel-EC treffen.
         delivery_channels:
           - channel_id: naehrloesung-wachstum
             label: "Nährlösung Wachstum"
             application_method: drench
-            target_ec_ms: 1.56  # berechnet: 0.4 Wasser + 1.16 Dünger
+            target_ec_ms: 0.8  # 0.4 Wasser + 0.38 Dünger + 0.02 pH-Reserve
             target_ph: 6.0
             drench_params:
               volume_per_feeding_liters: 0.5
             fertigation_params: null
             fertilizer_dosages:
               - product_name: "Terra Grow"
-                ml_per_liter: 4.0
+                ml_per_liter: 0.75
               - product_name: "Power Roots"
                 ml_per_liter: 1.0
               - product_name: "Pure Zym"
@@ -811,23 +839,25 @@ nutrient_plans:
         week_start: 17
         week_end: 22
         npk_ratio: [2.0, 2.0, 4.0]
-        reference_ec_ms: 1.46
+        reference_ec_ms: 0.9
         reference_base_ec: 0.4
         is_recurring: true
         calcium_ppm: 100.0
-        notes: "Umstellung auf Terra Bloom. Blüte und Fruchtansatz."
+        notes: >-
+          Umstellung auf Terra Bloom. Blüte und Fruchtansatz. Dosis berechnet (vorher 4 ml/L), damit Wasser
+          und Dünger zusammen den Ziel-EC treffen.
         delivery_channels:
           - channel_id: naehrloesung-bluete
             label: "Nährlösung Blüte"
             application_method: drench
-            target_ec_ms: 1.46  # berechnet: 0.4 Wasser + 1.06 Dünger
+            target_ec_ms: 0.9  # 0.4 Wasser + 0.48 Dünger + 0.02 pH-Reserve
             target_ph: 5.8
             drench_params:
               volume_per_feeding_liters: 0.5
             fertigation_params: null
             fertilizer_dosages:
               - product_name: "Terra Bloom"
-                ml_per_liter: 4.0
+                ml_per_liter: 1.58
               - product_name: "Pure Zym"
                 ml_per_liter: 1.0
               - product_name: "Sugar Royal"
@@ -839,23 +869,25 @@ nutrient_plans:
         week_start: 23
         week_end: 28
         npk_ratio: [2.0, 2.0, 4.0]
-        reference_ec_ms: 1.13
+        reference_ec_ms: 0.7
         reference_base_ec: 0.4
         is_recurring: true
         calcium_ppm: 100.0
-        notes: "Erntephase. Reduzierte Düngung, Terra Bloom beibehalten."
+        notes: >-
+          Erntephase. Reduzierte Düngung, Terra Bloom beibehalten. Dosis berechnet (vorher 3 ml/L), damit
+          Wasser und Dünger zusammen den Ziel-EC treffen.
         delivery_channels:
           - channel_id: naehrloesung-bluete
             label: "Nährlösung Blüte"
             application_method: drench
-            target_ec_ms: 1.13  # berechnet: 0.4 Wasser + 0.73 Dünger
+            target_ec_ms: 0.7  # 0.4 Wasser + 0.28 Dünger + 0.02 pH-Reserve
             target_ph: 5.8
             drench_params:
               volume_per_feeding_liters: 0.5
             fertigation_params: null
             fertilizer_dosages:
               - product_name: "Terra Bloom"
-                ml_per_liter: 3.0
+                ml_per_liter: 1.12
               - product_name: "Pure Zym"
                 ml_per_liter: 1.0
 
@@ -889,10 +921,12 @@ nutrient_plans:
         week_start: 31
         week_end: 40
         npk_ratio: [3.0, 1.0, 3.0]
-        reference_ec_ms: 1.13
+        reference_ec_ms: 0.6
         reference_base_ec: 0.4
         is_recurring: true
-        notes: "Herbst-Vegetativ. Reduzierte Düngung für Wintervorbereitung."
+        notes: >-
+          Herbst-Vegetativ. Reduzierte Düngung für Wintervorbereitung. Dosis berechnet (vorher 3 ml/L), damit
+          Wasser und Dünger zusammen den Ziel-EC treffen.
         watering_schedule_override:
           schedule_mode: interval
           interval_days: 5
@@ -902,14 +936,14 @@ nutrient_plans:
           - channel_id: naehrloesung-wachstum
             label: "Nährlösung Wachstum"
             application_method: drench
-            target_ec_ms: 1.13  # berechnet: 0.4 Wasser + 0.73 Dünger
+            target_ec_ms: 0.6  # 0.4 Wasser + 0.18 Dünger + 0.02 pH-Reserve
             target_ph: 6.0
             drench_params:
               volume_per_feeding_liters: 0.3
             fertigation_params: null
             fertilizer_dosages:
               - product_name: "Terra Grow"
-                ml_per_liter: 3.0
+                ml_per_liter: 0.71
               - product_name: "Pure Zym"
                 ml_per_liter: 1.0
 
@@ -941,10 +975,10 @@ nutrient_plans:
     # #1618 species relation — source: spec/knowledge/nutrient-plans/basilikum_plagron_terra.md ("Pflanze:")
     species_names: ["Ocimum basilicum"]
     description: >-
-      Minimalistischer Nährstoffplan für Basilikum (Schwachzehrer).
-      Nur 2 Produkte: Terra Grow + Pure Zym. Bewusst niedrige Dosierung —
-      Überdüngung reduziert ätherische Öle. Einjährig, 18-Wochen-Zyklus.
-      Ziel-EC aus den Dosen berechnet (Wasser 0.4 mS/cm plus Dünger); kein Herstellerwert für diese Kultur.
+      Minimalistischer Nährstoffplan für Basilikum (Schwachzehrer). Nur 2 Produkte: Terra Grow + Pure Zym.
+      Bewusst niedrige Dosierung — Überdüngung reduziert ätherische Öle. Einjährig, 18-Wochen-Zyklus. Ziel-EC
+      und Dosis sind berechnet (0.4 mS/cm Wasser plus Dünger), bei Widerspruch gilt der niedrigere Wert; der
+      Hersteller nennt für diese Kultur keinen.
     recommended_substrate_type: soil
     reference_substrate_type: soil
     author: "Kamerplanter Referenzdaten"
@@ -997,21 +1031,23 @@ nutrient_plans:
         week_start: 3
         week_end: 5
         npk_ratio: [1.0, 1.0, 1.0]
-        reference_ec_ms: 0.77
+        reference_ec_ms: 0.5
         reference_base_ec: 0.4
-        notes: "Halbe Dosis Terra Grow + Pure Zym. Erstes echtes Blattpaar."
+        notes: >-
+          Terra Grow + Pure Zym. Erstes echtes Blattpaar. Dosis berechnet (vorher 1.5 ml/L), damit Wasser und
+          Dünger zusammen den Ziel-EC treffen.
         delivery_channels:
           - channel_id: naehrloesung-wachstum
             label: "Nährlösung Wachstum"
             application_method: drench
-            target_ec_ms: 0.77  # berechnet: 0.4 Wasser + 0.37 Dünger
+            target_ec_ms: 0.5  # 0.4 Wasser + 0.08 Dünger + 0.02 pH-Reserve
             target_ph: 6.0
             drench_params:
               volume_per_feeding_liters: 0.2
             fertigation_params: null
             fertilizer_dosages:
               - product_name: "Terra Grow"
-                ml_per_liter: 1.5
+                ml_per_liter: 0.29
               - product_name: "Pure Zym"
                 ml_per_liter: 1.0
 
@@ -1020,21 +1056,23 @@ nutrient_plans:
         week_start: 6
         week_end: 12
         npk_ratio: [3.0, 1.0, 3.0]
-        reference_ec_ms: 1.01
+        reference_ec_ms: 0.6
         reference_base_ec: 0.4
-        notes: "Hauptwachstum. Regelmäßig ernten für buschiges Wachstum."
+        notes: >-
+          Hauptwachstum. Regelmäßig ernten für buschiges Wachstum. Dosis berechnet (vorher 2.5 ml/L), damit
+          Wasser und Dünger zusammen den Ziel-EC treffen.
         delivery_channels:
           - channel_id: naehrloesung-wachstum
             label: "Nährlösung Wachstum"
             application_method: drench
-            target_ec_ms: 1.01  # berechnet: 0.4 Wasser + 0.61 Dünger
+            target_ec_ms: 0.6  # 0.4 Wasser + 0.18 Dünger + 0.02 pH-Reserve
             target_ph: 6.0
             drench_params:
               volume_per_feeding_liters: 0.3
             fertigation_params: null
             fertilizer_dosages:
               - product_name: "Terra Grow"
-                ml_per_liter: 2.5
+                ml_per_liter: 0.71
               - product_name: "Pure Zym"
                 ml_per_liter: 1.0
 
@@ -1043,21 +1081,23 @@ nutrient_plans:
         week_start: 13
         week_end: 16
         npk_ratio: [3.0, 1.0, 3.0]
-        reference_ec_ms: 0.89
+        reference_ec_ms: 0.5
         reference_base_ec: 0.4
-        notes: "Blütenbildung. Blüten ausbrechen für Blattqualität, oder blühen lassen."
+        notes: >-
+          Blütenbildung. Blüten ausbrechen für Blattqualität, oder blühen lassen. Dosis berechnet (vorher 2
+          ml/L), damit Wasser und Dünger zusammen den Ziel-EC treffen.
         delivery_channels:
           - channel_id: naehrloesung-wachstum
             label: "Nährlösung Wachstum"
             application_method: drench
-            target_ec_ms: 0.89  # berechnet: 0.4 Wasser + 0.49 Dünger
+            target_ec_ms: 0.5  # 0.4 Wasser + 0.08 Dünger + 0.02 pH-Reserve
             target_ph: 6.0
             drench_params:
               volume_per_feeding_liters: 0.3
             fertigation_params: null
             fertilizer_dosages:
               - product_name: "Terra Grow"
-                ml_per_liter: 2.0
+                ml_per_liter: 0.29
               - product_name: "Pure Zym"
                 ml_per_liter: 1.0
 
@@ -1083,10 +1123,10 @@ nutrient_plans:
     # #1618 species relation — source: spec/knowledge/nutrient-plans/stiefmuetterchen_plagron_terra.md ("Pflanze:")
     species_names: ["Viola x wittrockiana"]
     description: >-
-      Saisonplan für Stiefmütterchen (Viola x wittrockiana). Plagron Terra-Linie
-      mit 3 Produkten. Indoor-Aussaat Feb/März, Hauptblüte Mai–Juli.
-      Schwachzehrer, annuell kultiviert. Blüten essbar.
-      Ziel-EC aus den Dosen berechnet (Wasser 0.4 mS/cm plus Dünger); kein Herstellerwert für diese Kultur.
+      Saisonplan für Stiefmütterchen (Viola x wittrockiana). Plagron Terra-Linie mit 3 Produkten.
+      Indoor-Aussaat Feb/März, Hauptblüte Mai–Juli. Schwachzehrer, annuell kultiviert. Blüten essbar. Ziel-EC
+      und Dosis sind berechnet (0.4 mS/cm Wasser plus Dünger), bei Widerspruch gilt der niedrigere Wert; der
+      Hersteller nennt für diese Kultur keinen.
     recommended_substrate_type: soil
     reference_substrate_type: soil
     author: "Kamerplanter Referenzdaten"
@@ -1138,42 +1178,46 @@ nutrient_plans:
         week_start: 3
         week_end: 8
         npk_ratio: [3.0, 1.0, 3.0]
-        reference_ec_ms: 0.76
+        reference_ec_ms: 0.5
         reference_base_ec: 0.4
-        notes: "Schwache Düngung mit Terra Grow. Jungpflanzen pikieren."
+        notes: >-
+          Schwache Düngung mit Terra Grow. Jungpflanzen pikieren. Dosis berechnet (vorher 1.5 ml/L), damit
+          Wasser und Dünger zusammen den Ziel-EC treffen.
         delivery_channels:
           - channel_id: naehrloesung-wachstum
             label: "Nährlösung Wachstum"
             application_method: drench
-            target_ec_ms: 0.76  # berechnet: 0.4 Wasser + 0.36 Dünger
+            target_ec_ms: 0.5  # 0.4 Wasser + 0.08 Dünger + 0.02 pH-Reserve
             target_ph: 5.8
             drench_params:
               volume_per_feeding_liters: 0.2
             fertigation_params: null
             fertilizer_dosages:
               - product_name: "Terra Grow"
-                ml_per_liter: 1.5
+                ml_per_liter: 0.33
 
       - phase_name: vegetative
         sequence_order: 3
         week_start: 9
         week_end: 14
         npk_ratio: [2.0, 1.0, 2.0]
-        reference_ec_ms: 1.01
+        reference_ec_ms: 0.6
         reference_base_ec: 0.4
-        notes: "Blattmasse aufbauen. Pure Zym für Bodengesundheit."
+        notes: >-
+          Blattmasse aufbauen. Pure Zym für Bodengesundheit. Dosis berechnet (vorher 2.5 ml/L), damit Wasser
+          und Dünger zusammen den Ziel-EC treffen.
         delivery_channels:
           - channel_id: naehrloesung-wachstum
             label: "Nährlösung Wachstum"
             application_method: drench
-            target_ec_ms: 1.01  # berechnet: 0.4 Wasser + 0.61 Dünger
+            target_ec_ms: 0.6  # 0.4 Wasser + 0.18 Dünger + 0.02 pH-Reserve
             target_ph: 5.8
             drench_params:
               volume_per_feeding_liters: 0.3
             fertigation_params: null
             fertilizer_dosages:
               - product_name: "Terra Grow"
-                ml_per_liter: 2.5
+                ml_per_liter: 0.71
               - product_name: "Pure Zym"
                 ml_per_liter: 1.0
 
@@ -1182,21 +1226,23 @@ nutrient_plans:
         week_start: 15
         week_end: 28
         npk_ratio: [2.0, 2.0, 4.0]
-        reference_ec_ms: 1.13
+        reference_ec_ms: 0.7
         reference_base_ec: 0.4
-        notes: "Umstellung auf Terra Bloom. Hauptblüte Mai–Juli."
+        notes: >-
+          Umstellung auf Terra Bloom. Hauptblüte Mai–Juli. Dosis berechnet (vorher 3 ml/L), damit Wasser und
+          Dünger zusammen den Ziel-EC treffen.
         delivery_channels:
           - channel_id: naehrloesung-bluete
             label: "Nährlösung Blüte"
             application_method: drench
-            target_ec_ms: 1.13  # berechnet: 0.4 Wasser + 0.73 Dünger
+            target_ec_ms: 0.7  # 0.4 Wasser + 0.28 Dünger + 0.02 pH-Reserve
             target_ph: 5.8
             drench_params:
               volume_per_feeding_liters: 0.3
             fertigation_params: null
             fertilizer_dosages:
               - product_name: "Terra Bloom"
-                ml_per_liter: 3.0
+                ml_per_liter: 1.12
               - product_name: "Pure Zym"
                 ml_per_liter: 1.0
 
@@ -1227,10 +1273,9 @@ nutrient_plans:
     # #1618 species relation — source: spec/knowledge/nutrient-plans/sonnenblume_plagron_terra.md ("Pflanze:")
     species_names: ["Helianthus annuus"]
     description: >-
-      Saisonplan für Sonnenblumen (Helianthus annuus) im Freiland.
-      Plagron Terra-Linie mit 6 Produkten inkl. Green Sensation.
-      Starkzehrer. Einjährig.
-      Ziel-EC aus den Dosen berechnet (Wasser 0.4 mS/cm plus Dünger); kein Herstellerwert für diese Kultur.
+      Saisonplan für Sonnenblumen (Helianthus annuus) im Freiland. Plagron Terra-Linie mit 6 Produkten inkl.
+      Green Sensation. Starkzehrer. Einjährig. Ziel-EC und Dosis sind berechnet (0.4 mS/cm Wasser plus
+      Dünger), bei Widerspruch gilt der niedrigere Wert; der Hersteller nennt für diese Kultur keinen.
     recommended_substrate_type: soil
     reference_substrate_type: soil
     author: "Kamerplanter Referenzdaten"
@@ -1282,21 +1327,23 @@ nutrient_plans:
         week_start: 3
         week_end: 5
         npk_ratio: [2.0, 1.0, 1.0]
-        reference_ec_ms: 1.11
+        reference_ec_ms: 0.8
         reference_base_ec: 0.4
-        notes: "Halbe Dosis Terra Grow + Power Roots. Schnelles Jugendwachstum."
+        notes: >-
+          Terra Grow + Power Roots. Schnelles Jugendwachstum. Dosis berechnet (vorher 2.5 ml/L), damit Wasser
+          und Dünger zusammen den Ziel-EC treffen.
         delivery_channels:
           - channel_id: naehrloesung-wachstum
             label: "Nährlösung Wachstum"
             application_method: drench
-            target_ec_ms: 1.11  # berechnet: 0.4 Wasser + 0.71 Dünger
+            target_ec_ms: 0.8  # 0.4 Wasser + 0.38 Dünger + 0.02 pH-Reserve
             target_ph: 6.5
             drench_params:
               volume_per_feeding_liters: 0.5
             fertigation_params: null
             fertilizer_dosages:
               - product_name: "Terra Grow"
-                ml_per_liter: 2.5
+                ml_per_liter: 1.13
               - product_name: "Power Roots"
                 ml_per_liter: 1.0
               - product_name: "Pure Zym"
@@ -1307,21 +1354,23 @@ nutrient_plans:
         week_start: 6
         week_end: 12
         npk_ratio: [3.0, 1.0, 2.0]
-        reference_ec_ms: 1.8
+        reference_ec_ms: 1.5
         reference_base_ec: 0.4
-        notes: "Volle Dosis Terra Grow. Starkzehrer."
+        notes: >-
+          Terra Grow. Starkzehrer. Dosis berechnet (vorher 5 ml/L), damit Wasser und Dünger zusammen den
+          Ziel-EC treffen.
         delivery_channels:
           - channel_id: naehrloesung-wachstum
             label: "Nährlösung Wachstum"
             application_method: drench
-            target_ec_ms: 1.8  # berechnet: 0.4 Wasser + 1.4 Dünger
+            target_ec_ms: 1.5  # 0.4 Wasser + 1.08 Dünger + 0.02 pH-Reserve
             target_ph: 6.5
             drench_params:
               volume_per_feeding_liters: 1.0
             fertigation_params: null
             fertilizer_dosages:
               - product_name: "Terra Grow"
-                ml_per_liter: 5.0
+                ml_per_liter: 3.67
               - product_name: "Power Roots"
                 ml_per_liter: 1.0
               - product_name: "Pure Zym"
@@ -1335,21 +1384,23 @@ nutrient_plans:
         week_start: 13
         week_end: 16
         npk_ratio: [1.0, 2.0, 3.0]
-        reference_ec_ms: 1.7
+        reference_ec_ms: 1.5
         reference_base_ec: 0.4
-        notes: "Umstellung auf Terra Bloom. Blütenentwicklung, hoher K-Bedarf."
+        notes: >-
+          Umstellung auf Terra Bloom. Blütenentwicklung, hoher K-Bedarf. Dosis berechnet (vorher 5 ml/L),
+          damit Wasser und Dünger zusammen den Ziel-EC treffen.
         delivery_channels:
           - channel_id: naehrloesung-bluete
             label: "Nährlösung Blüte"
             application_method: drench
-            target_ec_ms: 1.7  # berechnet: 0.4 Wasser + 1.3 Dünger
+            target_ec_ms: 1.5  # 0.4 Wasser + 1.08 Dünger + 0.02 pH-Reserve
             target_ph: 6.3
             drench_params:
               volume_per_feeding_liters: 1.0
             fertigation_params: null
             fertilizer_dosages:
               - product_name: "Terra Bloom"
-                ml_per_liter: 5.0
+                ml_per_liter: 4.08
               - product_name: "Pure Zym"
                 ml_per_liter: 1.0
               - product_name: "Sugar Royal"
@@ -1361,9 +1412,11 @@ nutrient_plans:
         week_start: 17
         week_end: 22
         npk_ratio: [0.0, 1.0, 3.0]
-        reference_ec_ms: 1.53
+        reference_ec_ms: 1.0
         reference_base_ec: 0.4
-        notes: "Samenfüllung. Green Sensation für PK-Booster, dann Düngung reduzieren."
+        notes: >-
+          Samenfüllung. Green Sensation für PK-Booster, dann Düngung reduzieren. Dosis berechnet (vorher 3
+          ml/L), damit Wasser und Dünger zusammen den Ziel-EC treffen.
         watering_schedule_override:
           schedule_mode: interval
           interval_days: 3
@@ -1373,14 +1426,14 @@ nutrient_plans:
           - channel_id: naehrloesung-bluete
             label: "Nährlösung Blüte + PK"
             application_method: drench
-            target_ec_ms: 1.53  # berechnet: 0.4 Wasser + 1.13 Dünger
+            target_ec_ms: 1.0  # 0.4 Wasser + 0.58 Dünger + 0.02 pH-Reserve
             target_ph: 6.3
             drench_params:
               volume_per_feeding_liters: 0.5
             fertigation_params: null
             fertilizer_dosages:
               - product_name: "Terra Bloom"
-                ml_per_liter: 3.0
+                ml_per_liter: 0.71
               - product_name: "Green Sensation"
                 ml_per_liter: 1.0
               - product_name: "Pure Zym"
@@ -1391,10 +1444,10 @@ nutrient_plans:
     # #1618 species relation — source: spec/knowledge/nutrient-plans/tomate_plagron_terra.md ("Pflanze:")
     species_names: ["Solanum lycopersicum"]
     description: >-
-      Saisonplan für Tomaten (indeterminiert) mit Indoor-Vorkultur ab März.
-      Plagron Terra-Linie mit 6 Produkten inkl. PK 13-14 Blütebooster.
-      Starkzehrer, 28 Wochen (März–Oktober).
-      Ziel-EC aus den Dosen berechnet (Wasser 0.4 mS/cm plus Dünger); kein Herstellerwert für diese Kultur.
+      Saisonplan für Tomaten (indeterminiert) mit Indoor-Vorkultur ab März. Plagron Terra-Linie mit 6
+      Produkten inkl. PK 13-14 Blütebooster. Starkzehrer, 28 Wochen (März–Oktober). Ziel-EC und Dosis sind
+      berechnet (0.4 mS/cm Wasser plus Dünger), bei Widerspruch gilt der niedrigere Wert; der Hersteller nennt
+      für diese Kultur keinen.
     recommended_substrate_type: soil
     reference_substrate_type: soil
     author: "Kamerplanter Referenzdaten"
@@ -1447,9 +1500,11 @@ nutrient_plans:
         week_start: 3
         week_end: 6
         npk_ratio: [3.0, 1.0, 3.0]
-        reference_ec_ms: 0.86
+        reference_ec_ms: 0.6
         reference_base_ec: 0.4
-        notes: "Halbe Dosis Terra Grow + Power Roots. Indoor-Vorkultur."
+        notes: >-
+          Terra Grow + Power Roots. Indoor-Vorkultur. Dosis berechnet (vorher 1.5 ml/L), damit Wasser und
+          Dünger zusammen den Ziel-EC treffen.
         watering_schedule_override:
           schedule_mode: interval
           interval_days: 2
@@ -1459,14 +1514,14 @@ nutrient_plans:
           - channel_id: naehrloesung-wachstum
             label: "Nährlösung Wachstum"
             application_method: drench
-            target_ec_ms: 0.86  # berechnet: 0.4 Wasser + 0.46 Dünger
+            target_ec_ms: 0.6  # 0.4 Wasser + 0.18 Dünger + 0.02 pH-Reserve
             target_ph: 6.0
             drench_params:
               volume_per_feeding_liters: 0.2
             fertigation_params: null
             fertilizer_dosages:
               - product_name: "Terra Grow"
-                ml_per_liter: 1.5
+                ml_per_liter: 0.33
               - product_name: "Power Roots"
                 ml_per_liter: 1.0
 
@@ -1475,21 +1530,23 @@ nutrient_plans:
         week_start: 7
         week_end: 12
         npk_ratio: [3.0, 1.0, 3.0]
-        reference_ec_ms: 1.8
+        reference_ec_ms: 1.5
         reference_base_ec: 0.4
-        notes: "Volle Dosis Terra Grow. Starkzehrer. Ausgeizen beginnen."
+        notes: >-
+          Terra Grow. Starkzehrer. Ausgeizen beginnen. Dosis berechnet (vorher 5 ml/L), damit Wasser und
+          Dünger zusammen den Ziel-EC treffen.
         delivery_channels:
           - channel_id: naehrloesung-wachstum
             label: "Nährlösung Wachstum"
             application_method: drench
-            target_ec_ms: 1.8  # berechnet: 0.4 Wasser + 1.4 Dünger
+            target_ec_ms: 1.5  # 0.4 Wasser + 1.08 Dünger + 0.02 pH-Reserve
             target_ph: 6.0
             drench_params:
               volume_per_feeding_liters: 1.0
             fertigation_params: null
             fertilizer_dosages:
               - product_name: "Terra Grow"
-                ml_per_liter: 5.0
+                ml_per_liter: 3.67
               - product_name: "Power Roots"
                 ml_per_liter: 1.0
               - product_name: "Pure Zym"
@@ -1503,25 +1560,25 @@ nutrient_plans:
         week_start: 13
         week_end: 17
         npk_ratio: [2.0, 2.0, 4.0]
-        reference_ec_ms: 1.9
+        reference_ec_ms: 1.8
         reference_base_ec: 0.4
         calcium_ppm: 175.0
         magnesium_ppm: 50.0
         notes: >-
-          Umstellung auf Terra Bloom. PK 13-14 nur in Woche 15–16
-          (Peak Blüte). Starkzehrer.
+          Umstellung auf Terra Bloom. PK 13-14 nur in Woche 15–16 (Peak Blüte). Starkzehrer. Dosis berechnet
+          (vorher 5 ml/L), damit Wasser und Dünger zusammen den Ziel-EC treffen.
         delivery_channels:
           - channel_id: naehrloesung-bluete
             label: "Nährlösung Blüte"
             application_method: drench
-            target_ec_ms: 1.9  # berechnet: 0.4 Wasser + 1.5 Dünger
+            target_ec_ms: 1.8  # 0.4 Wasser + 1.38 Dünger + 0.02 pH-Reserve
             target_ph: 6.0
             drench_params:
               volume_per_feeding_liters: 1.0
             fertigation_params: null
             fertilizer_dosages:
               - product_name: "Terra Bloom"
-                ml_per_liter: 5.0
+                ml_per_liter: 4.5
               - product_name: "Pure Zym"
                 ml_per_liter: 1.0
               - product_name: "Sugar Royal"

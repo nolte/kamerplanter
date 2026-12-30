@@ -586,17 +586,17 @@ Hinweis, wenn |EC_target − EC_calculated| > EC_tolerance   // §5.5
 | Cannabis mit Plagron (Erde, Coco) | Tabelle des Herstellers (100% Terra, 100% Coco), einschließlich 0.4 mS/cm Leitungswasser | Tabelle, gesenkt bis Wasser + Dünger das Ziel treffen; berechnet, die Dosis des Herstellers steht in der Notiz |
 | Cannabis mit Plagron auf Osmosewasser | wie Erde ohne die 0.4 mS/cm | ebenso; CalMag ist eine Ergänzung von Kamerplanter und zählt mit |
 | Gemüse und Zierpflanzen mit Plagron | das niedrigere aus bisherigem Ziel und 0.4 + Σ(d_i × ec_i) | bisherige Dosis; war das bisherige Ziel niedriger, gesenkt bis sie dazu passt |
-| Gardol, Advanced Nutrients | keiner | das niedrigere aus bisheriger Dosis und bisherigem Ergebnis des Rechners beim Wasser des Plans (0.4, Osmose-Pläne 0.0); bei Grow/Micro/Bloom zusätzlich höchstens die Stufen 1/2/3/4 ml/L des Herstellers |
+| Gardol, Advanced Nutrients | keiner | das niedrigere aus bisheriger Dosis und bisherigem Ergebnis des Rechners beim Wasser des Plans (0.4; Osmose-Pläne und Guzmania, die nur weiches Wasser verträgt, 0.0), abgerundet auf 0.1; bei Grow/Micro/Bloom zusätzlich höchstens die Stufen 1/2/3/4 ml/L des Herstellers |
 
 Eine gesenkte Dosis ist genau die, die der Rechner beim Wasser des Plans ausgibt, die pH-Reserve (§4.4) ist also schon abgezogen:
 
 ```
-d_base = (EC_target − EC_plan_water − pH_reserve − Σ(d_zusatz × ec_zusatz)) / Σ ec_base     // abgerundet auf 0.01
+d_base = (EC_target − EC_plan_water − pH_reserve − Σ(d_zusatz × ec_zusatz)) / Σ ec_base     // gerundet auf 0.01
 ```
 
 Die Tabellen von Plagron rechnen die Zusätze in ihren EC ein, der aktuelle Rechner desselben Herstellers nennt fast dieselben Zahlen für den Basisdünger allein. Deshalb liegt die Dosis in allen düngenden Phasen der Cannabis-Pläne unter der Tabelle.
 
-**Cocos A und B** zählen je Flasche 0.275 mS/cm je ml/L, das obere Ende der Spanne im Rechner des Herstellers. **Zusätze von Plagron** tragen als Maximum 1.0 ml/L. Das ist die Dosis der Düngetabelle; ein eigenes Maximum veröffentlicht der Hersteller nicht.
+**Cocos A und B** zählen je Flasche 0.275 mS/cm je ml/L, das obere Ende der Spanne im Rechner des Herstellers. **Zusätze von Plagron** tragen als Maximum 1.0 ml/L. Das ist die Dosis der Düngetabelle, bei PK 13-14 die des Rechners; ein eigenes Maximum veröffentlicht der Hersteller nicht.
 
 **Pläne ohne Ziel-EC** können sich dem Wasser nicht anpassen. Ihre Notiz sagt deshalb, für welches Wasser die Dosis gilt und dass härteres Wasser weniger braucht.
 
@@ -605,7 +605,7 @@ Die Tabellen von Plagron rechnen die Zusätze in ihren EC ein, der aktuelle Rech
 | Plan | Planwochen | Grund |
 |------|-----------|-------|
 | Erdbeere; Mangold; Dill (Plagron) | 4–8; 3–5; 3–4 | Ziel 0.5 bzw. 0.4 bei 0.4 Wasser: Zusätze und pH-Reserve brauchen den Rest auf. Die Planprüfung meldet die Abweichung, der Rechner empfiehlt fast nichts |
-| Grünlilie; Guzmania; Yucca (Gardol, Leitungswasser) | 4–12; 9–60 und 61–76; 5–16 und 14–39 | der Rechner gab 0 ml/L aus; die Plandosis (0.5–1 ml/L) bleibt |
+| Grünlilie; Yucca (Gardol, Leitungswasser) | 4–12; 5–16 und 14–39 | der Rechner gab 0 ml/L aus; die Plandosis (1 ml/L) bleibt |
 | Advanced Nutrients (alle drei Pläne) | 2–3 | der Rechner gab 0 bis 0.07 ml/L aus; die Plandosis (1 ml/L, erste Stufe des Herstellers) bleibt |
 
 ---
