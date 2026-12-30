@@ -174,7 +174,7 @@ Grafische Garten- und Beetplanung (REQ-053), Dokumentation unter [Gartenplan](..
     - **Home-Assistant-Entitäten:** Ein Aktor wird jetzt über die Domäne seiner Entität geschaltet. Ein Abluftventilator an `switch.…` bekam bisher einen Ventilator-Befehl, den Home Assistant annahm, ohne zu schalten.
     - **Brand-Alarm:** schaltet jetzt auch Aktoren vom Typ „Allgemeiner Schalter“ ab.
     - **Regeln und Zeitpläne:** Solange eine Regel auslöst, schaltet ein Zeitplan das Gerät nicht mehr dazwischen aus. Läuft das Gerät mit einem anderen Wert, gilt der Wert der Regel.
-    - **Bekannte Lücke:** Die Notabschaltung hält die Automatik noch nicht an; Zeitpläne, Regeln und Overrides können Geräte wieder einschalten.
+    - **Bekannte Lücke:** Die Notabschaltung hält die Automatik noch nicht an; Zeitpläne, Regeln und Overrides können Geräte wieder einschalten. Eine fehlgeschlagene Notabschaltung wird nicht erneut gesendet; ihre Aufgabe bleibt offen, bis du sie erledigst, das Gerät selbst schaltest oder es erfolgreich ausgeschaltet wird. Die Sperre mit Freigabe folgt mit Issue #3471.
     - **Bewässerungszonen** mit einem MQTT-Aktor zeigen keinen Verbrauch aus dessen Laufzeit mehr, weil er nie geschaltet wurde.
     - **API:** `POST /emergency-stop` liefert zusätzlich `task_created`, die Aktoren aus `failed`, für die eine Aufgabe angelegt wurde.
 - **Upgrade-Hinweis: Gießaufgaben folgen der aktuellen Phase** (Issue #3450, REQ-004 v3.13). Ein Durchlauf mit Nährstoffplan bekam Aufgaben für die Kanäle aller Phasen. Jetzt zählt nur der Eintrag, der heute gilt.

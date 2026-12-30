@@ -190,7 +190,13 @@ Jeder betroffene Aktor wird **einzeln** angesteuert: Scheitert das Abschalten ei
     Der angezeigte Zustand dieser Geräte bleibt unverändert. Hast du einen **manuellen Aktor** ausgeschaltet, drücke auf seiner Karte **Ausschalten** und schließe erst danach die Aufgabe ab. Sonst zeigt Kamerplanter ihn weiter als eingeschaltet.
 
 !!! warning "Die Notabschaltung hält die Automatik nicht an"
-    Ist die automatische Regelschleife aktiv, können Zeitpläne, Regeln und Overrides ein Gerät schon beim nächsten Durchlauf (nach höchstens 30 Sekunden) wieder einschalten. Trenne die Geräte im Notfall vom Strom, oder schalte Zeitpläne und Regeln über die API ab und hebe Overrides auf. Eine Sperre nach der Notabschaltung ist geplant.
+    Ist die automatische Regelschleife aktiv, können Zeitpläne, Regeln und Overrides ein Gerät schon beim nächsten Durchlauf (nach höchstens 30 Sekunden) wieder einschalten. Trenne die Geräte im Notfall vom Strom, oder schalte Zeitpläne und Regeln über die API ab und hebe Overrides auf. Eine Sperre mit ausdrücklicher Freigabe ist geplant (Issue #3471).
+
+    Für ein Gerät, das die Notabschaltung **nicht erreicht** hat, gilt:
+
+    - Kamerplanter sendet die Notabschaltung nicht erneut, auch wenn Home Assistant wieder da ist. Schalte das Gerät von Hand aus.
+    - Ein älterer Einschaltbefehl wird nicht nachgeholt, bis Zeitplan oder Regel etwas Neues verlangen oder du das Gerät selbst einschaltest. Die Aufgabe abzuschließen gibt ihn nicht frei.
+    - Solange die Aufgabe zum Ausschalten offen ist, legt die Automatik keine Aufgabe zum Einschalten an. Ein erreichbares Gerät kann sie trotzdem einschalten.
 
 ---
 

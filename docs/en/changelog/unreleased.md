@@ -174,7 +174,7 @@ Graphical garden and bed planning (REQ-053), documented under [Garden Plan](../u
     - **Home Assistant entities:** an actuator is now switched through the domain of its entity. An exhaust fan on `switch.…` used to get a fan command that Home Assistant accepted without switching anything.
     - **Fire alarm:** now also switches off actuators of the type "Generic switch".
     - **Rules and schedules:** while a rule fires, a schedule no longer switches the device off in between. If the device runs at another level, the level of the rule applies.
-    - **Known gap:** the emergency stop does not pause the automation yet; schedules, rules and overrides can switch devices back on.
+    - **Known gap:** the emergency stop does not pause the automation yet; schedules, rules and overrides can switch devices back on. A failed emergency stop is not sent again; its task stays open until you complete it, switch the device yourself or it is switched off successfully. The lock with a release follows with issue #3471.
     - **Irrigation zones** with an MQTT actuator no longer show consumption from its runtime, because it was never switched.
     - **API:** `POST /emergency-stop` additionally returns `task_created`, the actuators in `failed` for which a task was created.
 - **Upgrade note: watering tasks follow the current phase** (issue #3450, REQ-004 v3.13). A run with a nutrient plan got tasks for the channels of every phase. Now only the entry that applies today counts.

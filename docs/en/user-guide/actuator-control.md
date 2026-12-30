@@ -190,7 +190,13 @@ Every affected actuator is addressed **individually**: if switching off a single
     The state shown for these devices does not change. After you have switched off a **manual actuator**, press **Turn off** on its card and complete the task only after that. Otherwise Kamerplanter keeps showing it as on.
 
 !!! warning "The emergency stop does not pause the automation"
-    If the automatic control loop is active, schedules, rules and overrides can switch a device back on at the next run (after 30 seconds at most). In an emergency, disconnect the devices from power, or disable schedules and rules through the API and clear overrides. A lock after an emergency stop is planned.
+    If the automatic control loop is active, schedules, rules and overrides can switch a device back on at the next run (after 30 seconds at most). In an emergency, disconnect the devices from power, or disable schedules and rules through the API and clear overrides. A lock with an explicit release is planned (issue #3471).
+
+    For a device the emergency stop did **not reach**:
+
+    - Kamerplanter does not send the emergency stop again, even when Home Assistant is back. Switch the device off by hand.
+    - An older switch-on command is not made up for until a schedule or rule asks for something new or you switch the device on yourself. Completing the task does not release it.
+    - While the switch-off task is open, the automation creates no switch-on task. It can still switch on a device it reaches.
 
 ---
 
