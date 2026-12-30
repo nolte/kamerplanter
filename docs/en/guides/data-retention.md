@@ -257,20 +257,26 @@ SELECT add_retention_policy('sensor_daily',    INTERVAL '5 years');
 
 ## Statutory Minimum Retention Periods
 
-These records **must not** be deleted before the statutory period has elapsed.
-For a GDPR erasure request (Art. 17), they are **anonymized** (user reference removed)
-but not deleted (Art. 17(3)(b)):
+Kamerplanter does not delete these records before the period has elapsed, in any garden, even
+though the legal duty applies only to some operators. For a GDPR erasure request (Art. 17),
+they are **anonymized** (user reference removed) but not deleted:
 
 | Ref | Data Category | Minimum Period | Legal Basis |
 |-----|--------------|---------------|------------|
-| R-16 | Harvest data (HarvestBatch, QualityAssessment, YieldMetric) | 5 years | CanG (German Cannabis Act) |
-| R-17 | Treatment applications (TreatmentApplication) | 3 years | PflSchG §11 (German Plant Protection Act) |
-| R-18 | Inspection records | 3 years | PflSchG §11 (German Plant Protection Act) |
+| R-16 | Harvest data (HarvestBatch, QualityAssessment, YieldMetric) | 5 years | KCanG section 26, cultivation associations only |
+| R-17 | Treatment applications (TreatmentApplication) | 3 years | PflSchG section 11, professional users only |
+| R-18 | Inspection records | 3 years | Set by the project; no legal duty is established |
 
 !!! danger "Deletion lock"
-    Deleting an active harvest or treatment record would violate the CanG (German Cannabis Act) or PflSchG (German Plant Protection Act).
-    Account deletion therefore does not delete these records; it only removes the
+    An operator with a retention duty violates the KCanG or PflSchG by deleting them early.
+    Account deletion therefore does not delete these records in any garden; it only removes the
     personal reference. The record itself remains until the statutory period has elapsed.
+
+!!! note "Who the duty applies to"
+    The duty applies to cultivation associations (KCanG section 26) and professional users of
+    plant protection products (PflSchG section 11). Only for them is GDPR Art. 17(3)(b) the
+    basis. There is no such duty for private home growing.
+    Kamerplanter does not make this distinction yet and applies the periods to every garden.
 
 ### When the period ends after a tenant deletion
 
@@ -347,8 +353,9 @@ is **always deleted with the account** — even when other members are in it. It
 deleted through the [tenant-erasure inventory](#tenant-deletion): sites, plants,
 planting runs, diary, tasks, tanks and everything else in it is gone afterward. Only
 harvest, quality, treatment and inspection records remain — as with any account
-deletion — under your tombstone hash, because the CanG (5 years) and PflSchG
-(3 years) require it; their free-text name fields are emptied. This garden deletion
+deletion — under your tombstone hash (harvest 5 years, treatment and inspection 3 years);
+their free-text name fields are emptied. The law does not require this for private gardens,
+but Kamerplanter [treats every garden the same](#statutory-minimum-retention-periods). This garden deletion
 gets its own deletion record, and your erasure request states in the end what
 happened to the garden.
 
@@ -815,7 +822,7 @@ checks the same floor again:
 | `RETENTION_TENANT_ERASURE_GRACE_DAYS` | R-01b | 90 | 0 | 90 | — |
 | `RETENTION_HARVEST_DATA_MIN_RETENTION_YEARS` | R-16 | 5 | 5 (CanG) | — | — |
 | `RETENTION_TREATMENT_MIN_RETENTION_YEARS` | R-17 | 3 | 3 (PflSchG §11) | — | — |
-| `RETENTION_INSPECTION_MIN_RETENTION_YEARS` | R-18 | 3 | 3 (PflSchG §11) | — | — |
+| `RETENTION_INSPECTION_MIN_RETENTION_YEARS` | R-18 | 3 | 3 (set by the project) | — | — |
 
 If both names of a row are set, the `RETENTION_*` name wins. The older names were
 documented before this change but had no effect — the code used fixed values; they now
@@ -838,13 +845,13 @@ actually apply.
 When a data subject submits an erasure request under GDPR Art. 17, the following
 procedure applies:
 
-<!-- diagram-source: user-described — decision flow for a GDPR Art. 17 erasure request under statutory retention -->
+<!-- diagram-source: user-described — decision flow for a GDPR Art. 17 erasure request for retained records -->
 ```mermaid
 flowchart TD
-    A["Erasure request Art. 17"] --> B{"Statutory retention<br/>obligation?"}
+    A["Erasure request Art. 17"] --> B{"Harvest, treatment or<br/>inspection record?"}
     B -- "No" --> C["Immediately: Hard-delete<br/>or Soft-delete + 90d"]
-    B -- "Yes (CanG, PflSchG)" --> D["Anonymization:<br/>account key → anon_… hash<br/>name fields emptied<br/>Record remains"]
-    D --> E["After period elapses:<br/>Automatic hard-delete<br/>via Celery task"]
+    B -- "Yes (every garden)" --> D["Anonymization:<br/>account key → anon_… hash<br/>name fields emptied<br/>Record remains"]
+    D --> E["Garden deleted and<br/>period elapsed:<br/>Automatic hard-delete<br/>via Celery task"]
 ```
 
 | Data category | Procedure |
@@ -852,7 +859,7 @@ flowchart TD
 | User account | Soft-delete → hard-delete after 90 days |
 | Consent records | Delete immediately (on revocation) |
 | Export files | Delete immediately |
-| Harvest data, quality assessments, treatments, inspections | Anonymize (tombstone hash `anon_…`, name fields emptied), do not delete (Art. 17(3)) |
+| Harvest data, quality assessments, treatments, inspections | Anonymize (tombstone hash `anon_…`, name fields emptied), do not delete ([in every garden](#statutory-minimum-retention-periods)) |
 | Tasks, task comments, diary entries, files, import jobs, settings and overrides in a (possibly shared) garden | Replace the account reference with `_anonymized`, content remains |
 | The garden plan's underlay (photo, sketch or aerial view, category `garden_plan_underlay`) in a (possibly shared) garden | Like the garden's other files: **anonymise, do not delete** — the account reference is replaced, the picture and its calibration stay for the other members. An aerial view can reveal where someone lives; whoever does not want it kept removes the underlay in the plan editor (the file is deleted with it), or it goes with the garden |
 | Bed photos (category `location`) in a (possibly shared) garden | Like the garden's other files: **replace the account reference, do not delete** — the photo stays on the bed for the other members. A garden photo can show people or a house; the upload already removes EXIF and GPS data unless the operator has switched the strip off (`STORAGE_STRIP_EXIF`, on by default). Whoever does not want a photo kept removes it from the bed (the file is deleted unless another bed shows it). A bed's photos also go with the bed or the site; if deleting the file fails afterwards, the nightly cleanup task catches up on it (see [Never-linked bed photos](#never-linked-bed-photos)) |
