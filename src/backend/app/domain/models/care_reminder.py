@@ -47,7 +47,12 @@ class CareProfile(BaseModel):
     auto_create_fertilizing_task: bool = True
     auto_create_repotting_task: bool = True
     auto_create_pest_check_task: bool = True
+    #: Where ``watering_interval_days`` comes from (#3465): set by the user, generated from the watering guide of the
+    #: species or cultivar, or from the template of the care style. ``None``: stored before this was recorded.
+    watering_interval_source: Literal["user", "species", "template"] | None = None
     watering_interval_learned: int | None = None
+    #: The interval the learned one was learned from; it counts only while that is still the plant's interval.
+    watering_interval_learned_base: int | None = None
     fertilizing_interval_learned: int | None = None
     # ── REQ-047 §2.4 dormancy-care mode (additive) ──
     #: Active winter-rest care plan. Toggled by the season state machine, not the
@@ -80,6 +85,9 @@ class CareConfirmation(BaseModel):
     watering_log_key: str | None = None
     notes: str | None = None
     interval_at_time: int | None = None
+    #: The unlearned watering interval that applies from this confirmation on (#3465). The next confirmation is
+    #: learned from only if it answers a reminder of the same base.
+    interval_base_days: int | None = None
     #: ``True`` when the watering reminder this confirmation answers had been deferred (F-30): the interval that ends
     #: here was stretched by the deferral and is left out of the adaptive learning, on every path that confirms.
     closes_deferred_task: bool = False

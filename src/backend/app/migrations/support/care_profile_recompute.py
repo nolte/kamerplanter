@@ -89,8 +89,11 @@ PRESERVED_FIELDS: frozenset[str] = frozenset({"key", "plant_key", "created_at"})
 #: and ``update_profile`` already resets them when the base is edited (#622).
 LEARNED_FIELDS: frozenset[str] = frozenset({"watering_interval_learned", "fertilizing_interval_learned"})
 
-#: Never part of the comparison: assigned by the repository on write.
-VOLATILE_FIELDS: frozenset[str] = frozenset({"updated_at"})
+#: Never part of the comparison: assigned by the repository on write, or added to the model after the migrations that
+#: use this module (#3465); a profile they read cannot hold the latter, and v0118 fills them.
+VOLATILE_FIELDS: frozenset[str] = frozenset(
+    {"updated_at", "watering_interval_source", "watering_interval_learned_base"}
+)
 
 #: The report categories. ``repaired``, ``skipped_user_edited``, ``already_correct``,
 #: ``plant_missing`` and ``unreadable`` are **exclusive** — every scanned profile

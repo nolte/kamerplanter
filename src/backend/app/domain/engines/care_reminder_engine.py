@@ -14,6 +14,13 @@ from app.common.enums import (
     WateringMethod,
 )
 from app.domain.engines.season_state_engine import calendar_winter_months, is_calendar_winter
+from app.domain.engines.watering_interval_resolver import (
+    NO_PHASE,
+    PhaseWatering,
+    resolve_watering_interval,
+    rest_interval,
+    unlearned_interval,
+)
 from app.domain.engines.winter_hardiness_engine import map_frost_sensitivity
 from app.domain.models.care_reminder import CareConfirmation, CareProfile
 from app.domain.models.overwintering_profile import OverwinteringProfile
@@ -649,7 +656,7 @@ class CareReminderEngine:
         last_confirmation: CareConfirmation | None,
         current_phase: str | None = None,
         hemisphere: str = "north",
-        phase_watering_interval: int | None = None,
+        phase: PhaseWatering = NO_PHASE,
         overwintering_profile: OverwinteringProfile | None = None,
     ) -> date | None:
         """Calculate the next due date for a specific reminder type."""
@@ -657,7 +664,7 @@ class CareReminderEngine:
             profile,
             reminder_type,
             hemisphere,
-            phase_watering_interval=phase_watering_interval,
+            phase=phase,
             overwintering_profile=overwintering_profile,
         )
         if interval is None:
@@ -798,6 +805,7 @@ class CareReminderEngine:
         profile: CareProfile,
         reminder_type: ReminderType,
         confirmations: list[CareConfirmation],
+        phase: PhaseWatering = NO_PHASE,
     ) -> int | None:
         """Compute a learned interval from confirmation history.
 
@@ -806,13 +814,18 @@ class CareReminderEngine:
 
         An interval that ends at the confirmation of a deferred task is left out (F-30 acceptance-4): the soil-water
         balance stretched it, not the user. That confirmation still starts the next interval.
+
+        Watering learns from the interval that applies to the plant (#3465), not from the stored one. It does not learn
+        around an interval the user set, nor in a rest phase, whose interval is not a habit of the user.
         """
         if not profile.adaptive_learning_enabled:
             return None
 
         # Only watering and fertilizing support adaptive learning
         if reminder_type == ReminderType.WATERING:
-            base_interval = profile.watering_interval_days
+            if profile.watering_interval_source == "user" or rest_interval(phase) is not None:
+                return None
+            base_interval = unlearned_interval(profile, phase)
         elif reminder_type == ReminderType.FERTILIZING:
             base_interval = profile.fertilizing_interval_days
         else:
@@ -849,7 +862,7 @@ class CareReminderEngine:
 
         # Only adjust by ±1 day at a time
         if reminder_type == ReminderType.WATERING:
-            current = profile.watering_interval_learned or base_interval
+            current = resolve_watering_interval(profile, phase)
         else:
             current = profile.fertilizing_interval_learned or base_interval
 
@@ -949,6 +962,7 @@ class CareReminderEngine:
             care_style=care_style,
             plant_key=plant_key,
             auto_generated=True,
+            watering_interval_source="species" if watering_guide is not None else "template",
             notes=watering_guide.practical_tip if watering_guide else None,
             **preset,
         )
@@ -1031,7 +1045,7 @@ class CareReminderEngine:
         profile: CareProfile,
         reminder_type: ReminderType,
         hemisphere: str = "north",
-        phase_watering_interval: int | None = None,
+        phase: PhaseWatering = NO_PHASE,
         overwintering_profile: OverwinteringProfile | None = None,
     ) -> int | None:
         """Get the interval in days for a reminder type, season-adjusted."""
@@ -1062,9 +1076,7 @@ class CareReminderEngine:
             return 365
 
         if reminder_type == ReminderType.WATERING:
-            # Phase-specific interval takes priority over care profile
-            base = phase_watering_interval or profile.watering_interval_learned or profile.watering_interval_days
-            return watering_interval_days(profile, base, is_winter=is_winter)
+            return watering_interval_days(profile, resolve_watering_interval(profile, phase), is_winter=is_winter)
 
         if reminder_type == ReminderType.FERTILIZING:
             return profile.fertilizing_interval_learned or profile.fertilizing_interval_days

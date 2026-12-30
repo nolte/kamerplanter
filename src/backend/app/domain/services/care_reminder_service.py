@@ -2,6 +2,7 @@ import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
+from itertools import takewhile
 from typing import Any, NamedTuple
 
 import structlog
@@ -24,6 +25,13 @@ from app.domain.engines.care_event_backfill_mapper import CARE_CONFIRMATIONS, TR
 from app.domain.engines.care_reminder_engine import CareReminderEngine, silenced_reminder_types
 from app.domain.engines.phase_key_resolver import PhaseKeyResolver
 from app.domain.engines.recurrence_engine import RecurrenceEngine
+from app.domain.engines.watering_interval_resolver import (
+    NO_PHASE,
+    OwnPhase,
+    PhaseWatering,
+    phase_watering,
+    unlearned_interval,
+)
 from app.domain.interfaces.care_reminder_repository import ICareReminderRepository
 from app.domain.interfaces.fertilizer_repository import IFertilizerRepository
 from app.domain.interfaces.nutrient_plan_repository import INutrientPlanRepository
@@ -71,6 +79,8 @@ logger = structlog.get_logger()
 #: Key under which a dashboard row carries the hemisphere of its plant's site (REQ-022, #3201).
 #: Stamped by this service for every row it verified; a caller-supplied value is overwritten.
 _ROW_HEMISPHERE = "hemisphere"
+#: Likewise what the plant's phase and species say about its watering interval (#3465).
+_ROW_WATERING = "phase_watering"
 
 _SEASON_PHASE_REMINDERS: dict[SeasonPhase, tuple[ReminderType, ...]] = {
     SeasonPhase.PRE_WINTER: (ReminderType.WINTER_PROTECTION, ReminderType.TUBER_DIG),
@@ -375,6 +385,15 @@ def _NO_EVENT(_confirmation_key: str) -> CareEvent | None:  # noqa: N802 - a con
     return None
 
 
+class _PhaseValue(NamedTuple):
+    """The watering interval a phase states, whichever key space the phase lives in."""
+
+    name: str | None = None
+    days: int | None = None
+    #: Set when the phase is defined for this species alone.
+    species_key: str | None = None
+
+
 class PlantInPhase(NamedTuple):
     """A plant a caller has already read, with the name of its current phase, so that neither is read again."""
 
@@ -440,6 +459,10 @@ class CareReminderService:
         #: on the tenant asking, so the key alone would hand one tenant's answer to
         #: another within a service lifetime (#2082).
         self._species_cache: dict[tuple[str, str], Species | None] = {}
+        #: Phase key → its name, interval and the species it is defined for alone (#3465); many plants share a phase.
+        self._phase_values: dict[str, _PhaseValue] = {}
+        #: Species key → the phases of its own lifecycle. Filled only for a species the plant's tenant may read.
+        self._own_phases: dict[str, list[OwnPhase]] = {}
 
     # ── the care inputs (#1489/#1481) ────────────────────────────────────────
 
@@ -596,12 +619,7 @@ class CareReminderService:
         if profile is not None:
             return profile
 
-        inputs = self.care_inputs_for_plant(plant_key)
-        new_profile = self._engine.auto_generate_profile(
-            botanical_family=inputs.family_name,
-            plant_key=plant_key,
-            watering_guide=inputs.watering_guide,
-        )
+        new_profile = self._generate_profile(plant_key)
         if not may_create:
             # Generated, not stored. The caller is reading.
             return new_profile
@@ -624,6 +642,15 @@ class CareReminderService:
                 # The conflict was not a lost race — keep it propagating (409).
                 raise
             return winner
+
+    def _generate_profile(self, plant_key: str) -> CareProfile:
+        """The profile the presets give the plant, not stored."""
+        inputs = self.care_inputs_for_plant(plant_key)
+        return self._engine.auto_generate_profile(
+            botanical_family=inputs.family_name,
+            plant_key=plant_key,
+            watering_guide=inputs.watering_guide,
+        )
 
     def _resolve_lost_profile_race(self, plant_key: str, *, attempts: int) -> CareProfile | None:
         """Answer a profile-creation race this caller lost, or re-raise (#1292).
@@ -779,8 +806,12 @@ class CareReminderService:
         # An explicit interval edit takes precedence over the adaptive-learned
         # value: reset the learned interval (unless the caller set it in the same
         # request) so the freshly edited base interval drives scheduling (#622).
-        if ReminderType.WATERING in changed_reminders and "watering_interval_learned" not in updates:
-            data["watering_interval_learned"] = None
+        if ReminderType.WATERING in changed_reminders:
+            # Only a changed interval becomes the user's (#3465): the dialog sends the whole form back.
+            data["watering_interval_source"] = "user"
+            if "watering_interval_learned" not in updates:
+                data["watering_interval_learned"] = None
+                data["watering_interval_learned_base"] = None
         if ReminderType.FERTILIZING in changed_reminders and "fertilizing_interval_learned" not in updates:
             data["fertilizing_interval_learned"] = None
 
@@ -844,8 +875,7 @@ class CareReminderService:
         """
         if not profile.auto_create_watering_task:
             return None
-        phase_interval = self._get_phase_watering_interval(profile.plant_key)
-        created = self.ensure_next_watering_task(profile, phase_watering_interval=phase_interval, tenant_key=tenant_key)
+        created = self.ensure_next_watering_task(profile, tenant_key=tenant_key)
         if created is not None:
             # A brand-new occurrence, not a retiming — it must reach the badge once it is due (#769).
             self._propagate_care_reschedule(
@@ -880,11 +910,8 @@ class CareReminderService:
                 that changed for another reason does not lift a deferral (acceptance-5); only the soil-water
                 balance or the user moves it.
             only_if_changed: Skip both writes when the recomputed due date equals
-                the stored one. The comparison is on the date only: the
-                instruction text is built differently by the producer
-                (:meth:`ensure_next_watering_task` ignores the phase interval) and
-                by this path, so comparing it would report a change that is not a
-                cadence change. An explicit interval edit always writes (its prior
+                the stored one. The comparison is on the date only: a text that
+                differs is no cadence change. An explicit interval edit always writes (its prior
                 behaviour).
 
         Returns:
@@ -1013,11 +1040,15 @@ class CareReminderService:
 
     def _watering_interval_now(self, profile: CareProfile) -> int | None:
         """The watering interval the engine answers for *profile* now; ``None`` means no watering cadence."""
+        return self._interval_now(profile, ReminderType.WATERING)
+
+    def _interval_now(self, profile: CareProfile, reminder_type: ReminderType) -> int | None:
+        """The interval the reminder of this type uses for the plant today, season and winter care included."""
         return self._engine._get_interval_days(
             profile,
-            ReminderType.WATERING,
+            reminder_type,
             self._hemisphere_for_plant_key(profile.plant_key),
-            phase_watering_interval=self._get_phase_watering_interval(profile.plant_key),
+            phase=self._phase_watering_of(profile.plant_key) if reminder_type == ReminderType.WATERING else NO_PHASE,
         )
 
     def close_care_tasks_replaced_by_the_plan(self, plant_key: str, *, tenant_key: str) -> list[Task]:
@@ -1136,19 +1167,19 @@ class CareReminderService:
         plant_label = self._resolve_plant_label(plant_key)
 
         if reminder_type == ReminderType.WATERING:
-            phase_interval = self._get_phase_watering_interval(plant_key)
+            phase = self._phase_watering_of(plant_key)
             hemisphere = self._hemisphere_for_plant_key(plant_key)
             due_dt = self._next_watering_due_date(
                 profile,
                 last,
                 hemisphere=hemisphere,
-                phase_watering_interval=phase_interval,
+                phase=phase,
             )
             interval = self._engine._get_interval_days(
                 profile,
                 ReminderType.WATERING,
                 hemisphere,
-                phase_watering_interval=phase_interval,
+                phase=phase,
             )
             instruction = f"Water {plant_label} (every {interval} days)." if interval is not None else None
             return due_dt, instruction
@@ -1321,7 +1352,8 @@ class CareReminderService:
             confirmed_at=now,
             watering_log_key=watering_log_key,
             notes=notes,
-            interval_at_time=self._get_current_interval(profile, reminder_type),
+            interval_at_time=self._interval_now(profile, reminder_type),
+            interval_base_days=self._base_to_record(profile, reminder_type),
             closes_deferred_task=answers_deferred_reminder(
                 self._task_repo, plant_key, reminder_type, tenant_key=tenant_key
             ),
@@ -1343,13 +1375,17 @@ class CareReminderService:
         # Apply adaptive learning — never from the confirmation of a deferred task (F-30 acceptance-4).
         if profile.adaptive_learning_enabled and not confirmation.closes_deferred_task:
             history = self._repo.get_confirmations_by_plant(plant_key, reminder_type, limit=10)
-            learned = self._engine.apply_adaptive_learning(profile, reminder_type, history)
+            learned = self._learned_interval(profile, reminder_type, history, confirmation.interval_base_days)
             if learned is not None:
                 if reminder_type == ReminderType.WATERING:
                     self._repo.update_profile(
                         profile.key or "",
                         CareProfile(
-                            **{**profile.model_dump(), "watering_interval_learned": learned},
+                            **{
+                                **profile.model_dump(),
+                                "watering_interval_learned": learned,
+                                "watering_interval_learned_base": confirmation.interval_base_days,
+                            },
                         ),
                     )
                 elif reminder_type == ReminderType.FERTILIZING:
@@ -1394,6 +1430,28 @@ class CareReminderService:
                 )
 
         return created
+
+    def _learned_interval(
+        self,
+        profile: CareProfile,
+        reminder_type: ReminderType,
+        history: Sequence[CareConfirmation],
+        base_days: int | None,
+    ) -> int | None:
+        """The interval learned from the plant's confirmations, ``None`` when they teach nothing.
+
+        Watering counts the latest confirmations that followed the interval in force (#3465). One from another phase,
+        or from before the base was recorded, answered a reminder that came at another rhythm; learning from it would
+        carry the short interval of a phase over into the species' own.
+        """
+        phase = NO_PHASE
+        if reminder_type == ReminderType.WATERING:
+            phase = self._phase_watering_of(profile.plant_key)
+            confirmed = sorted(
+                (c for c in history if c.action == ConfirmAction.CONFIRMED), key=lambda c: c.confirmed_at, reverse=True
+            )
+            history = list(takewhile(lambda c: c.interval_base_days == base_days, confirmed))
+        return self._engine.apply_adaptive_learning(profile, reminder_type, list(history), phase=phase)
 
     def confirm_announced_reminder(
         self,
@@ -1622,11 +1680,9 @@ class CareReminderService:
         if not profile.auto_create_watering_task:
             return None
 
-        phase_interval = self._get_phase_watering_interval(profile.plant_key)
         return self.ensure_next_watering_task(
             profile,
             last_confirmation,
-            phase_watering_interval=phase_interval,
             just_completed_task=just_completed_task,
             tenant_key=tenant_key,
         )
@@ -1682,9 +1738,8 @@ class CareReminderService:
             confirmed_at=datetime.now(UTC),
             task_key=task.key,
             notes=task.completion_notes,
-            interval_at_time=self._engine._get_interval_days(
-                profile, reminder_type, self._hemisphere_for_plant_key(plant_key)
-            ),
+            interval_at_time=self._interval_now(profile, reminder_type),
+            interval_base_days=self._base_to_record(profile, reminder_type),
             completion_client_event_id=completion_id,
             closes_deferred_task=task.was_deferred,
         )
@@ -1763,41 +1818,82 @@ class CareReminderService:
             action=ConfirmAction.SKIPPED,
             confirmed_at=datetime.now(UTC),
             task_key=task.key,
-            interval_at_time=self._engine._get_interval_days(
-                profile, reminder_type, self._hemisphere_for_plant_key(plant_key)
-            ),
+            interval_at_time=self._interval_now(profile, reminder_type),
+            interval_base_days=self._base_to_record(profile, reminder_type),
         )
         created = self._repo.create_confirmation(confirmation)
         if created.key and profile.key:
             self._repo.create_confirmation_edges(created.key, profile.key, plant_key)
         return created
 
-    def _get_phase_watering_interval(self, plant_key: str) -> int | None:
-        """Look up watering_interval_days from the plant's current growth phase.
+    def _phase_watering_of(self, plant_key: str) -> PhaseWatering:
+        """:meth:`_phase_watering` for a caller that holds the plant's key only."""
+        plant = self._plant_repo.get_by_key(plant_key) if self._plant_repo is not None and plant_key else None
+        return self._phase_watering(plant) if plant is not None else NO_PHASE
 
-        Tries PhaseSequence (via entry -> definition) first, falls back to LifecycleConfig.
+    def _phase_watering(self, plant: PlantInstance) -> PhaseWatering:
+        """What the plant's current phase, its species and its cultivar say about the watering interval (#3465).
+
+        Species and cultivar only as far as the plant's tenant may read them, as everywhere in this service.
         """
-        if not self._plant_repo:
-            return None
-        plant = self._plant_repo.get_by_key(plant_key)
-        if not plant or not plant.current_phase_key:
-            return None
+        phase = self._phase_value(plant.current_phase_key)
+        species = self._resolve_species(plant.species_key, self._species_cache, plant.tenant_key)
+        cultivar = (
+            readable_cultivar(self._species_repo, plant.cultivar_key, plant.tenant_key)
+            if plant.cultivar_key and self._species_repo is not None
+            else None
+        )
+        return phase_watering(
+            phase.name,
+            phase.days,
+            is_species_phase=phase.species_key is not None and phase.species_key == plant.species_key,
+            own_phases=self._phases_of_the_species(species.key) if species is not None and species.key else (),
+            cultivar_overrides=cultivar.phase_watering_overrides if cultivar is not None else None,
+        )
 
-        # Try PhaseSequence first: current_phase_key may be a PhaseSequenceEntry key
-        if self._phase_seq_repo:
-            entry = self._phase_seq_repo.get_entry_by_key(plant.current_phase_key)
-            if entry:
-                defn = self._phase_seq_repo.get_definition_by_key(entry.phase_definition_key)
-                if defn and defn.watering_interval_days:
-                    return defn.watering_interval_days
+    def _phase_value(self, phase_key: str | None) -> _PhaseValue:
+        """Name and interval of a phase: the entry of a phase sequence, else a growth phase of a lifecycle."""
+        if not phase_key:
+            return _PhaseValue()
+        if phase_key not in self._phase_values:
+            self._phase_values[phase_key] = self._read_phase_value(phase_key)
+        return self._phase_values[phase_key]
 
-        # Fallback to LifecycleConfig
-        if self._lifecycle_repo:
-            phase = self._lifecycle_repo.get_phase_by_key(plant.current_phase_key)
-            if phase and phase.watering_interval_days:
-                return phase.watering_interval_days
+    def _read_phase_value(self, phase_key: str) -> _PhaseValue:
+        sequences = self._phase_seq_repo
+        entry = sequences.get_entry_by_key(phase_key) if sequences is not None else None
+        if sequences is not None and entry is not None:
+            definition = sequences.get_definition_by_key(entry.phase_definition_key)
+            if definition is None:
+                return _PhaseValue()
+            species_key = None
+            if not definition.is_system:
+                sequence = sequences.get_sequence_by_key(entry.phase_sequence_key)
+                if sequence is not None and not sequence.is_system:
+                    species_key = sequence.species_key or None
+            return _PhaseValue(definition.name, definition.watering_interval_days, species_key)
+        phase = self._lifecycle_repo.get_phase_by_key(phase_key) if self._lifecycle_repo is not None else None
+        return _PhaseValue(phase.name, phase.watering_interval_days) if phase is not None else _PhaseValue()
 
-        return None
+    def _phases_of_the_species(self, species_key: str) -> list[OwnPhase]:
+        if self._lifecycle_repo is None:
+            return []
+        if species_key not in self._own_phases:
+            lifecycle = self._lifecycle_repo.get_lifecycle_by_species(species_key)
+            phases = (
+                self._lifecycle_repo.get_phases_by_lifecycle(lifecycle.key)
+                if lifecycle is not None and lifecycle.key
+                else []
+            )
+            self._own_phases[species_key] = [(phase.name, phase.watering_interval_days) for phase in phases]
+        return self._own_phases[species_key]
+
+    def watering_base_days(self, profile: CareProfile) -> int:
+        """The unlearned interval that applies to the plant now; a watering confirmation records it (#3465)."""
+        return unlearned_interval(profile, self._phase_watering_of(profile.plant_key))
+
+    def _base_to_record(self, profile: CareProfile, reminder_type: ReminderType) -> int | None:
+        return self.watering_base_days(profile) if reminder_type == ReminderType.WATERING else None
 
     def _resolve_slot_keys(self, plant_key: str) -> list[str]:
         """Look up the slot_key for a plant instance."""
@@ -1971,7 +2067,13 @@ class CareReminderService:
         for row in plant_data:
             plant = self._owned_plant(row["plant_key"], tenant_key)
             if plant is not None:
-                owned.append({**row, _ROW_HEMISPHERE: self._hemisphere_of(plant, site_hemispheres)})
+                owned.append(
+                    {
+                        **row,
+                        _ROW_HEMISPHERE: self._hemisphere_of(plant, site_hemispheres),
+                        _ROW_WATERING: self._phase_watering(plant),
+                    }
+                )
         return self._dashboard_entries(owned, tenant_key=tenant_key)
 
     def _deferred_watering_dates(self, tenant_key: str) -> dict[str, date]:
@@ -2034,6 +2136,7 @@ class CareReminderService:
                     last,
                     plant.get("current_phase"),
                     hemisphere,
+                    phase=plant[_ROW_WATERING],
                     overwintering_profile=overwintering_profile,
                 )
                 if rt == ReminderType.WATERING:
@@ -2137,6 +2240,7 @@ class CareReminderService:
                         plant.cultivar_key, cultivar_traits_cache, tenant_key
                     ),
                     _ROW_HEMISPHERE: self._hemisphere_of(plant, site_hemispheres),
+                    _ROW_WATERING: self._phase_watering(plant),
                 }
             )
 
@@ -2329,15 +2433,14 @@ class CareReminderService:
         if profile is None:
             profile = self._get_or_create_profile(plant_key, may_create=True)
 
-        inputs = self.care_inputs_for_plant(plant_key)
-        new_profile = self._engine.auto_generate_profile(
-            botanical_family=inputs.family_name,
-            plant_key=plant_key,
-            watering_guide=inputs.watering_guide,
-        )
+        new_profile = self._generate_profile(plant_key)
         new_data = new_profile.model_dump(exclude={"key", "created_at", "updated_at"} | SEASON_STATE_FIELDS)
-        reset = CareProfile(**{**profile.model_dump(), **new_data})
-        return self._repo.update_profile(profile.key or "", reset)
+        saved = self._repo.update_profile(profile.key or "", CareProfile(**{**profile.model_dump(), **new_data}))
+        # The open tasks follow, as after an edit (#622): the interval they were dated with is gone.
+        for reminder_type in _INTERVAL_FIELD_REMINDERS.values():
+            if self._interval_now(saved, reminder_type) != self._interval_now(profile, reminder_type):
+                self._reschedule_pending_care_task(saved, reminder_type, tenant_key=tenant_key)
+        return saved
 
     def get_confirmation_history(
         self,
@@ -2351,7 +2454,6 @@ class CareReminderService:
         self,
         profile: CareProfile,
         last_confirmation: CareConfirmation | None = None,
-        phase_watering_interval: int | None = None,
         *,
         tenant_key: str,
         just_completed_task: Task | None = None,
@@ -2365,7 +2467,6 @@ class CareReminderService:
             profile: The plant's care profile (supplies the watering cadence).
             last_confirmation: Confirmation the next due date is measured from;
                 looked up when omitted.
-            phase_watering_interval: Growth-phase override of the interval.
             tenant_key: The tenant that must own the profile's plant (#2107,
                 keyword-only, no default). A foreign or unknown plant gets no
                 task; the daily producer passes the tenant of the plant it loaded.
@@ -2436,6 +2537,7 @@ class CareReminderService:
 
         # The season of the interval is the season at the plant's site (#3201).
         hemisphere = self._hemisphere_of(plant)
+        phase = self._phase_watering(plant)
 
         # Calculate next due date
         if last_confirmation is None:
@@ -2448,12 +2550,12 @@ class CareReminderService:
             profile,
             last_confirmation,
             hemisphere=hemisphere,
-            phase_watering_interval=phase_watering_interval,
+            phase=phase,
         )
         if due_dt is None:
             return None
 
-        interval = self._engine._get_interval_days(profile, ReminderType.WATERING, hemisphere)
+        interval = self._engine._get_interval_days(profile, ReminderType.WATERING, hemisphere, phase=phase)
 
         task = build_care_reminder_task(
             plant_key=plant_key,
@@ -2469,7 +2571,6 @@ class CareReminderService:
         self,
         profile: CareProfile,
         *,
-        phase_watering_interval: int | None,
         tenant_key: str,
         is_active_member: Callable[[str, str], bool],
         current: PlantInPhase | None = None,
@@ -2492,7 +2593,6 @@ class CareReminderService:
         """
         created = self.ensure_next_watering_task(
             profile,
-            phase_watering_interval=phase_watering_interval,
             tenant_key=tenant_key,
             current=current,
         )
@@ -2612,7 +2712,7 @@ class CareReminderService:
         last_confirmation: CareConfirmation | None,
         *,
         hemisphere: str,
-        phase_watering_interval: int | None,
+        phase: PhaseWatering,
     ) -> datetime | None:
         """Compute the next watering due date, reusing the Task recurrence engine.
 
@@ -2637,7 +2737,7 @@ class CareReminderService:
                 profile,
                 ReminderType.WATERING,
                 hemisphere,
-                phase_watering_interval=phase_watering_interval,
+                phase=phase,
             )
             rule = self._recurrence.fixed_interval_rule(interval_days)
             if rule is None:
@@ -2652,15 +2752,8 @@ class CareReminderService:
             ReminderType.WATERING,
             last_confirmation,
             hemisphere=hemisphere,
-            phase_watering_interval=phase_watering_interval,
+            phase=phase,
         )
         if due_date is None:
             return None
         return datetime(due_date.year, due_date.month, due_date.day, tzinfo=UTC)
-
-    def _get_current_interval(self, profile: CareProfile, reminder_type: ReminderType) -> int | None:
-        if reminder_type == ReminderType.WATERING:
-            return profile.watering_interval_learned or profile.watering_interval_days
-        if reminder_type == ReminderType.FERTILIZING:
-            return profile.fertilizing_interval_learned or profile.fertilizing_interval_days
-        return None

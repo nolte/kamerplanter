@@ -122,7 +122,7 @@ class _World:
             else None
         )
         self.sequence_repo.get_definition_by_key.side_effect = lambda _key: SimpleNamespace(
-            name=self.phase, watering_interval_days=14
+            name=self.phase, watering_interval_days=14, is_system=True
         )
         self.lifecycle_repo = MagicMock()
         self.lifecycle_repo.get_phase_by_key.side_effect = lambda _key: (
@@ -389,8 +389,8 @@ def test_the_daily_run_reads_each_plant_and_phase_once(monkeypatch: pytest.Monke
     world.run_daily(monkeypatch)
 
     assert world.plant_repo.get_by_key.call_count == 1
-    # Once for the watering interval, once for the name.
-    assert world.sequence_repo.get_definition_by_key.call_count == 2
+    # For the name; a silenced watering reminder reads no interval.
+    assert world.sequence_repo.get_definition_by_key.call_count == 1
 
 
 # ── whose task it is ────────────────────────────────────────────────────────

@@ -38,6 +38,9 @@ SPECIES_PHASES = f"""
               FILTER DOCUMENT(b._to) != null
               RETURN b
           ) : null
+          LET phase_sequence = phase_binding != null ? DOCUMENT(phase_binding._to) : null
+          LET is_species_sequence = phase_sequence != null AND phase_sequence.is_system != true
+            AND phase_sequence.species_key == species._key
           LET sequence_phases = phase_binding != null ? (
             FOR entry IN {col.PHASE_SEQUENCE_ENTRIES}
               FILTER entry.phase_sequence_key == PARSE_IDENTIFIER(phase_binding._to).key
@@ -52,7 +55,8 @@ SPECIES_PHASES = f"""
                 definition_duration_days: definition.typical_duration_days,
                 allows_harvest: entry.allows_harvest,
                 is_off_path: entry.is_off_path,
-                watering_interval_days: definition.watering_interval_days
+                watering_interval_days: definition.watering_interval_days,
+                is_species_phase: is_species_sequence AND definition.is_system != true
               }}
           ) : []
           LET lc_edge = species != null ? FIRST(
@@ -79,12 +83,14 @@ def with_effective_phases(row: dict[str, Any]) -> dict[str, Any]:
     """The row with the phases its plant runs through under ``growth_phases``.
 
     The entries of the species' phase sequence with the species' own durations (#3402) when it has any, the growth
-    phases otherwise.
+    phases otherwise. A row whose sequence leads keeps the growth phases under ``species_phases``: they still say
+    how often the species is watered (#3465).
     """
     result = dict(row)
     entries = result.pop("sequence_phases", None) or []
     overrides = result.pop("phase_overrides", None) or {}
     if entries:
+        result["species_phases"] = result.get("growth_phases") or []
         result["growth_phases"] = [_effective_phase(entry, overrides.get(entry["name"])) for entry in entries]
     return result
 
@@ -104,4 +110,5 @@ def _effective_phase(entry: dict[str, Any], override: dict[str, Any] | None) -> 
         "harvest_from_day": own.harvest_from_day,
         "is_off_path": bool(entry["is_off_path"]),
         "watering_interval_days": entry["watering_interval_days"],
+        "is_species_phase": bool(entry.get("is_species_phase")),
     }

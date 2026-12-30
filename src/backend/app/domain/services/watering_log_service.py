@@ -160,6 +160,9 @@ class WateringLogService:
                     action=ConfirmAction.CONFIRMED,
                     confirmed_at=now,
                     watering_log_key=created.key,
+                    interval_base_days=(
+                        self._care_service.watering_base_days(profile) if self._care_service is not None else None
+                    ),
                     closes_deferred_task=answers_deferred_reminder(
                         self._task_repo, plant_key, ReminderType.WATERING, tenant_key=log.tenant_key
                     ),

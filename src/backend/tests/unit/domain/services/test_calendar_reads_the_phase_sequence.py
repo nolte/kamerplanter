@@ -137,7 +137,12 @@ def test_the_watering_preview_takes_the_interval_of_the_phase_the_plant_will_be_
     row = _row(
         "e1",
         [_history("e1", today - timedelta(days=4))],
-        care_profile={"plant_key": "p1", "watering_interval_days": 11, "winter_watering_multiplier": 1.0},
+        care_profile={
+            "plant_key": "p1",
+            "watering_interval_days": 11,
+            "watering_interval_source": "template",
+            "winter_watering_multiplier": 1.0,
+        },
         last_watering=datetime(today.year, today.month, today.day, tzinfo=UTC).isoformat(),
         planted_on=(today - timedelta(days=10)).isoformat(),
     )
@@ -289,3 +294,49 @@ def test_the_rest_that_follows_under_winter_care_stays_dry_in_the_preview() -> N
     days = _no_watering_preview(("senescence", 10), ("winter_rest", 20), ("vegetative", 30))
 
     assert min(days) >= 30
+
+
+# ── #3465: the preview uses the interval the reminder uses ───────────────────
+
+
+def _previewed(row: dict[str, Any]) -> tuple[list[int], set[int]]:
+    """Days from today the preview names, and the interval it states."""
+    events = [e for e in _events(forecast=[row]) if e.category == CalendarEventCategory.WATERING_FORECAST]
+    return [(e.start.date() - today_utc()).days for e in events], {e.metadata["interval_days"] for e in events}
+
+
+def _forecast_row(entered: date, **extra: Any) -> dict[str, Any]:
+    row = _row(
+        "e1",
+        [{**_history("e1", entered), "phase_name": "active_growth"}],
+        current_phase="active_growth",
+        sequence_phases=[_entry("e1", "active_growth", 1, 180, watering_interval_days=5)],
+        phase_overrides=None,
+        last_watering=datetime.combine(today_utc(), datetime.min.time(), tzinfo=UTC).isoformat(),
+        care_profile={
+            "_key": "cp",
+            "plant_key": "p1",
+            "winter_watering_multiplier": 1.0,
+            "watering_interval_source": "template",
+        },
+    )
+    growth_phases = [{"_key": "gp1", "name": "vegetative", "watering_interval_days": 17}]
+    return row | {"growth_phases": growth_phases} | extra
+
+
+def test_the_preview_uses_the_species_interval_before_the_shared_phase() -> None:
+    assert _previewed(_forecast_row(today_utc())) == ([17, 34, 51], {17})
+
+
+def test_the_preview_uses_the_interval_the_user_set() -> None:
+    row = _forecast_row(today_utc())
+    row["care_profile"] |= {"watering_interval_days": 25, "watering_interval_source": "user"}
+    assert _previewed(row) == ([25, 50], {25})
+
+
+def test_a_phase_that_outlasts_its_duration_keeps_its_interval_in_the_preview() -> None:
+    row = _forecast_row(today_utc() - timedelta(days=200), growth_phases=[])
+    row["care_profile"]["watering_interval_days"] = 7
+    days, stated = _previewed(row)
+    assert days[:3] == [5, 10, 15]
+    assert stated == {5}
