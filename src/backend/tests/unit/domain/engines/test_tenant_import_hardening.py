@@ -136,7 +136,8 @@ class TestEdgesStayInsideTheTenant:
         unknown = engine.remap_edge({**edge, "propagation_event_key": "nowhere"}, existing_global=set())
         event = engine.remap_document("propagation_events", {"_key": "e1", "tenant_key": SOURCE}, existing_global=set())
         assert known is not None and known["propagation_event_key"] == event["_key"] != "e1"
-        assert unknown is not None and "propagation_event_key" not in unknown
+        # Still marked as an event's edge: without the attribute it would read as the clonal-pup spawn's.
+        assert unknown is not None and unknown["propagation_event_key"] == ""
 
     def test_the_importable_and_excluded_edges_do_not_overlap(self) -> None:
         assert TenantExportEngine.IMPORTABLE_EDGES.isdisjoint(TenantExportEngine.EXCLUDED_EDGES)

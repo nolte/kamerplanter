@@ -11,7 +11,8 @@ asked, so those edges carry none.
 
 * ``pairs_without_plant``: a plant is gone, or belongs to another tenant than the event (or the event names no tenant).
 * ``cycles``: with this event a plant would become its own ancestor, through edges that exist or that an earlier event
-  gets here. The whole event is skipped, logged and listed (first :attr:`PropagationLineageEdgesMigration.LISTED` keys).
+  gets here. The whole event is skipped; report and log name the total and the first
+  :attr:`PropagationLineageEdgesMigration.LISTED` event keys.
 
 Events are taken in the order they were created, so the earlier of two contradicting ones wins.
 
@@ -178,6 +179,17 @@ class PropagationLineageEdgesMigration(Migration):
         edges = cast(Cursor, reader.aql.execute(self.SCAN_EDGES, bind_vars={"@edges": self.EDGES}))
         return self.plan(list(events), list(edges), datetime.now(UTC))
 
+    def _log(self, event: str, scanned: int, details: dict[str, Any]) -> None:
+        cycles = details["cycles"]
+        logger.info(event, scanned=scanned, **{name: value for name, value in details.items() if name != "cycles"})
+        if cycles["count"]:
+            logger.warning(
+                "propagation_lineage_edges_cycles_skipped",
+                total=cycles["count"],
+                first_event_keys=cycles["listed"],
+                not_listed=cycles["count"] - len(cycles["listed"]),
+            )
+
     def _report(self, *, scanned: int, changed: int, dry_run: bool, details: dict[str, Any]) -> MigrationReport:
         return MigrationReport(
             version=self.version, name=self.name, scanned=scanned, changed=changed, dry_run=dry_run, details=details
@@ -189,7 +201,7 @@ class PropagationLineageEdgesMigration(Migration):
         if dry_run:
             rows, counts = self._read_plan(db)
             details = {**counts["details"], "will_insert": len(rows)}
-            logger.info("propagation_lineage_edges_dry_run", scanned=counts["scanned"], **details)
+            self._log("propagation_lineage_edges_dry_run", counts["scanned"], details)
             return self._report(scanned=counts["scanned"], changed=0, dry_run=True, details=details)
         with stream_transaction(
             db,
@@ -202,7 +214,7 @@ class PropagationLineageEdgesMigration(Migration):
             for start in range(0, len(rows), self.BATCH_SIZE):
                 txn.collection(self.EDGES).insert_many(rows[start : start + self.BATCH_SIZE])
         details = {**counts["details"], "inserted": len(rows)}
-        logger.info("propagation_lineage_edges_applied", scanned=counts["scanned"], **details)
+        self._log("propagation_lineage_edges_applied", counts["scanned"], details)
         return self._report(scanned=counts["scanned"], changed=len(rows), dry_run=False, details=details)
 
     def down(self, db: StandardDatabase, *, dry_run: bool = False) -> MigrationReport:

@@ -11,7 +11,7 @@ from app.data_access.arango.base_repository import BaseArangoRepository, FilterT
 from app.data_access.arango.document_reads import get_document
 from app.data_access.arango.graph_edges import edges_touching, remove_edges
 from app.data_access.arango.tenant_scope import readable_or_null
-from app.data_access.arango.transactions import stream_transaction
+from app.data_access.arango.transactions import lock_timeout_as_conflict, stream_transaction
 from app.domain.interfaces.plant_instance_repository import IPlantInstanceRepository
 from app.domain.models.plant_instance import PHASE_FIELDS, PlantInstance
 from app.domain.models.species_names import CANONICAL_NAME_LANGUAGE, localized_vernacular_name
@@ -161,7 +161,10 @@ class ArangoPlantInstanceRepository(BaseArangoRepository[PlantInstance], IPlantI
             ``True`` when the plant was removed, ``False`` when it did not exist (nothing is written then).
         """
         plant_id = f"{col.PLANT_INSTANCES}/{key}"
-        with stream_transaction(self._db, write=_PLANT_DELETE_WRITE, entity="plant_instance") as txn:
+        with (
+            lock_timeout_as_conflict("plant_instance"),
+            stream_transaction(self._db, write=_PLANT_DELETE_WRITE, entity="plant_instance") as txn,
+        ):
             if not list(txn.aql.execute("LET p = DOCUMENT(@id) FILTER p != null RETURN 1", bind_vars={"id": plant_id})):
                 return False
             for edge, field_name in _PLANT_EDGES:

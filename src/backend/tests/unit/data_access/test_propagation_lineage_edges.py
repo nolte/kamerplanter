@@ -8,11 +8,13 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from contextlib import contextmanager
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from arango.exceptions import TransactionInitError
 
-from app.common.exceptions import KamerplanterError, NotFoundError
+from app.common.exceptions import KamerplanterError, NotFoundError, WriteConflictError
 from app.data_access.arango import collections as col
 from app.data_access.arango.plant_instance_repository import ArangoPlantInstanceRepository
 from app.data_access.repositories import propagation_repository
@@ -216,3 +218,28 @@ def test_the_pup_guard_does_not_count_cuttings_recorded_by_hand() -> None:
 
     assert ArangoPlantInstanceRepository(db).has_clonal_pup("m") is False  # type: ignore[arg-type]
     assert "e.propagation_event_key == null OR v.mother_key == @mother_key" in seen[0]
+
+
+@pytest.mark.parametrize(("code", "raised"), [(18, WriteConflictError), (1203, TransactionInitError)])
+@pytest.mark.parametrize("write", ["record", "delete"])
+def test_a_lock_that_is_not_granted_in_time_is_a_conflict(write: str, code: int, raised: type[Exception]) -> None:
+    """The exclusive lock makes a plant's delete and a second event wait; a wait that runs out is a 409, no 500."""
+
+    class _Db:
+        def begin_transaction(self, **_: Any) -> Any:
+            response = SimpleNamespace(
+                error_code=code,
+                error_message="refused",
+                status_text="",
+                status_code=500,
+                method="post",
+                url="",
+                headers={},
+            )
+            raise TransactionInitError(response, SimpleNamespace())  # type: ignore[arg-type]
+
+    with pytest.raises(raised):
+        if write == "record":
+            PropagationRepository(_Db()).create_event(_event(parents=["m"], children=["a"]))  # type: ignore[arg-type]
+        else:
+            ArangoPlantInstanceRepository(_Db()).delete("m")  # type: ignore[arg-type]

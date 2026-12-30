@@ -22,7 +22,11 @@ from app.common.exceptions import LineageCycleError, NotFoundError
 from app.data_access.arango import collections as col
 from app.data_access.arango.base_repository import BaseArangoRepository
 from app.data_access.arango.document_reads import get_document
-from app.data_access.arango.transactions import StreamTransaction, stream_transaction
+from app.data_access.arango.transactions import (
+    StreamTransaction,
+    lock_timeout_as_conflict,
+    stream_transaction,
+)
 from app.domain.models.plant_instance import PlantInstance
 from app.domain.models.propagation import (
     LineageLink,
@@ -93,18 +97,22 @@ class PropagationRepository:
         Raises:
             NotFoundError: a named plant is not one of the event's tenant.
             LineageCycleError: a plant would become its own ancestor.
+            WriteConflictError: another writer held the lineage for the whole lock wait.
         """
         links = event.lineage_links()
         if not links:
             return self._events.create(event)
         self._events._verify_owned_references(event)
-        with stream_transaction(
-            self._db,
-            write=[col.PROPAGATION_EVENTS, col.DESCENDED_FROM],
-            exclusive=[col.DESCENDED_FROM],
-            read=[col.PLANT_INSTANCES],
-            entity=col.PROPAGATION_EVENTS,
-        ) as txn:
+        with (
+            lock_timeout_as_conflict(col.PROPAGATION_EVENTS),
+            stream_transaction(
+                self._db,
+                write=[col.PROPAGATION_EVENTS, col.DESCENDED_FROM],
+                exclusive=[col.DESCENDED_FROM],
+                read=[col.PLANT_INSTANCES],
+                entity=col.PROPAGATION_EVENTS,
+            ) as txn,
+        ):
             self._require_plants(txn, links, event.tenant_key)
             self._require_acyclic(txn, links)
             stored = txn.collection(col.PROPAGATION_EVENTS).insert(self._events.insert_payload(event), return_new=True)[

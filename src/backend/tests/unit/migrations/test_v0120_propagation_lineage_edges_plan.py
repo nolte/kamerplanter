@@ -6,6 +6,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 import pytest
+import structlog
 
 from app.migrations.versions.v0120_propagation_lineage_edges import PropagationLineageEdgesMigration as Migration
 
@@ -91,3 +92,13 @@ def test_an_event_that_closes_a_cycle_is_skipped_and_listed(events: list, edges:
 )
 def test_the_role_is_only_stated_where_the_event_tells(method: str, parents: int, expected: str | None) -> None:
     assert Migration.relationship(method, parents) == expected
+
+
+def test_the_log_says_how_many_skipped_events_it_does_not_name() -> None:
+    _, counts = Migration.plan([_event(f"e{n:02}", ["m"], ["m"]) for n in range(30)], [], NOW)
+
+    with structlog.testing.capture_logs() as logs:
+        Migration()._log("applied", 30, {**counts["details"], "inserted": 0})
+
+    skipped = logs[1]
+    assert (skipped["total"], len(skipped["first_event_keys"]), skipped["not_listed"]) == (30, 25, 5)
