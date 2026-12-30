@@ -4,8 +4,8 @@ Die Kamerplanter REST-API folgt OpenAPI 3.0. Alle Endpunkte sind unter `/api/v1/
 
 ## Interaktive API-Docs (mit laufendem Backend)
 
-- **Swagger UI**: `http://localhost:8000/docs`
-- **ReDoc**: `http://localhost:8000/redoc`
+- **Swagger UI**: `http://localhost:8000/api/v1/docs`
+- **ReDoc**: `http://localhost:8000/api/v1/redoc`
 
 ## In diesem Abschnitt
 

@@ -158,7 +158,7 @@ Skaffold automatically forwards the following ports when `--port-forward` is set
 | Embedding Service | `8080` | Embedding Service on `8080` | ki |
 
 !!! tip "API documentation"
-    Once running, the auto-generated Swagger UI is available at [http://localhost:8000/docs](http://localhost:8000/docs). ReDoc is at [http://localhost:8000/redoc](http://localhost:8000/redoc).
+    Once running, the auto-generated Swagger UI is available at [http://localhost:8000/api/v1/docs](http://localhost:8000/api/v1/docs). ReDoc is at [http://localhost:8000/api/v1/redoc](http://localhost:8000/api/v1/redoc).
 
 ---
 

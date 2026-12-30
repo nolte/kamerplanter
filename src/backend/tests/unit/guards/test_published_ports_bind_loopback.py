@@ -68,7 +68,11 @@ variable unset (``${VAR:-default}`` → ``default``), so ``"${PORT:-8000}:8000"`
 is the unbound ``8000:8000`` it starts as. A host address that is itself
 interpolated can be widened by whoever sets the variable; it is accepted only
 when its default is loopback AND the entry is named in :data:`ALLOWED_OVERRIDABLE`
-with the reason remote reach is wanted.
+with the reason remote reach is wanted. One such variable opens one port of one
+service (#3425): until 2026-12-30 ``KAMERPLANTER_BIND_ADDRESS`` opened the web UI
+and the backend behind it together, and the allow-list named both entries as
+correct. A list says which spellings were reviewed; :func:`doors_by_variable`
+says what a variable opens, whoever extends the list.
 
 **Fail closed.** A spelling this module cannot resolve — an interpolation
 without a default in the host field, ``${VAR:?…}`` there, a nested default, a
@@ -116,18 +120,24 @@ if _REPO_ROOT is None:  # pragma: no cover — only outside a full checkout
 _FRONT_DOOR_WEB = (
     "The web UI is the application's one front door. It stays on 127.0.0.1 unless the operator sets "
     "KAMERPLANTER_BIND_ADDRESS (e.g. 0.0.0.0) to open it to phones and tablets on the home network — "
-    "the documented 'Accessing from other devices' workflow (docs/*/deployment/docker-dauerbetrieb.md)."
+    "the documented 'Accessing from other devices' workflow (docs/*/deployment/docker-dauerbetrieb.md). "
+    "Other clients (Home Assistant, scripts) use it too: its nginx proxies /api."
 )
-_FRONT_DOOR_API = (
-    "The API port is what a Home Assistant host elsewhere on the network addresses "
-    "(docs/*/guides/home-assistant-integration.md, 'http://raspberry:8000'). Same opt-in as the web UI: "
-    "127.0.0.1 unless the operator sets KAMERPLANTER_BIND_ADDRESS."
+_BACKEND_DIRECT = (
+    "The backend port behind that nginx (#3425). Whoever reaches it directly writes their own X-Forwarded-For, so "
+    "the rate limits, the pairing lockout and the API-key IP allowlists do not hold for them. It has a variable of "
+    "its own, KAMERPLANTER_BACKEND_BIND_ADDRESS, so that opening the web UI never opens it; setting that variable "
+    "is a separate, documented decision (docs/*/reference/environment-variables.md)."
 )
 ALLOWED_OVERRIDABLE: dict[tuple[str, str, str], str] = {
     ("docker-compose.yml", "frontend", "${KAMERPLANTER_BIND_ADDRESS:-127.0.0.1}:8080:8080"): _FRONT_DOOR_WEB,
-    ("docker-compose.yml", "backend", "${KAMERPLANTER_BIND_ADDRESS:-127.0.0.1}:8000:8000"): _FRONT_DOOR_API,
+    ("docker-compose.yml", "backend", "${KAMERPLANTER_BACKEND_BIND_ADDRESS:-127.0.0.1}:8000:8000"): _BACKEND_DIRECT,
     ("docker-compose.release.yml", "frontend", "${KAMERPLANTER_BIND_ADDRESS:-127.0.0.1}:8080:8080"): _FRONT_DOOR_WEB,
-    ("docker-compose.release.yml", "backend", "${KAMERPLANTER_BIND_ADDRESS:-127.0.0.1}:8000:8000"): _FRONT_DOOR_API,
+    (
+        "docker-compose.release.yml",
+        "backend",
+        "${KAMERPLANTER_BACKEND_BIND_ADDRESS:-127.0.0.1}:8000:8000",
+    ): _BACKEND_DIRECT,
 }
 
 # Publishes that stay on every interface, keyed (file, where, the entry as
@@ -492,6 +502,43 @@ def sweep_compose(files: list[YamlFile]) -> tuple[list[Finding], set]:
             findings += found
             seen |= keys
     return findings, seen
+
+
+def _split_outside_braces(mapping: str) -> list[str]:
+    """The colon-separated fields of a short-syntax entry, ``${…}`` left whole."""
+    fields, depth = [""], 0
+    for char in mapping:
+        depth += (char == "{") - (char == "}")
+        if char == ":" and depth == 0:
+            fields.append("")
+        else:
+            fields[-1] += char
+    return fields
+
+
+def bind_variables(entry: Any) -> tuple[set[str], str]:
+    """The variables an entry's host address is read from, and the container port it publishes."""
+    if isinstance(entry, dict):
+        host, target = str(entry.get("host_ip", "")), str(entry.get("target", ""))
+    else:
+        fields = _split_outside_braces(str(entry))
+        host, target = ":".join(fields[:-2]), fields[-1]
+    names = {match["name"] for pattern in (_INTERPOLATION, _BARE_VARIABLE) for match in pattern.finditer(host)}
+    return names, resolve(target, placeholder="1")[0].partition("/")[0]
+
+
+def doors_by_variable(files: list[YamlFile]) -> dict[str, set[tuple[str, str]]]:
+    """Every host-address variable of the Compose files -> the (service, container port) pairs it opens."""
+    doors: dict[str, set[tuple[str, str]]] = {}
+    for item in files:
+        services = item.document.get("services") if isinstance(item.document, dict) else None
+        for name, service in (services if isinstance(services, dict) else {}).items():
+            ports = service.get("ports") if isinstance(service, dict) else None
+            for entry in ports if isinstance(ports, list) else []:
+                variables, target = bind_variables(entry)
+                for variable in variables:
+                    doors.setdefault(variable, set()).add((str(name), target))
+    return doors
 
 
 def sweep_workflows(files: list[YamlFile]) -> tuple[list[Finding], set]:
@@ -1110,6 +1157,23 @@ class TestEveryPublishBindsLoopback:
             assert reason.strip()
             assert judge_short(raw).bound, raw
 
+    def test_a_bind_variable_opens_one_port_only(self, all_yaml: list[YamlFile]) -> None:
+        """#3425 — opening the web UI to the network must not open the backend behind it."""
+        doors = doors_by_variable(compose_files(all_yaml)[0])
+
+        assert doors.get("KAMERPLANTER_BIND_ADDRESS") == {("frontend", "8080")}, doors
+        assert {name: opened for name, opened in doors.items() if len(opened) > 1} == {}
+
+    def test_the_env_example_opens_nothing(self) -> None:
+        """Copied to ``.env`` as it is, with or without its commented lines switched on."""
+        assert _REPO_ROOT is not None
+        text = (_REPO_ROOT / ".env.example").read_text(encoding="utf-8")
+        # prose-permeable: the commented-out lines are the subject, they are what an operator switches on
+        shown = re.findall(r"^#?[ \t]*(\w+_BIND_ADDRESS)=(\S*)", text, re.MULTILINE)
+
+        assert {"KAMERPLANTER_BIND_ADDRESS", "KAMERPLANTER_BACKEND_BIND_ADDRESS"} <= {name for name, _ in shown}
+        assert [(name, value) for name, value in shown if not judge_host(value, False).bound] == []
+
 
 # ------------------------------------------------------------------ the parser itself
 
@@ -1190,6 +1254,29 @@ def test_unquoted_yaml_port_stays_a_string() -> None:
     document = load_yaml("services:\n  web:\n    image: x\n    ports:\n      - 8080:80\n      - 8080\n")
 
     assert document["services"]["web"]["ports"] == ["8080:80", "8080"]
+
+
+@pytest.mark.parametrize(
+    "backend_entry",
+    [
+        "${UI_BIND:-127.0.0.1}:8000:8000",
+        "$UI_BIND:9000:8000/tcp",
+        "${UI_BIND:-127.0.0.1}:${PORT:-8000}:8000",
+        {"target": 8000, "published": "8000", "host_ip": "${UI_BIND:-127.0.0.1}"},
+    ],
+)
+def test_a_variable_shared_by_two_services_is_seen(backend_entry: Any) -> None:
+    services = {"web": {"ports": ["${UI_BIND:-127.0.0.1}:8080:8080"]}, "api": {"ports": [backend_entry]}}
+
+    assert doors_by_variable([YamlFile("compose.yaml", {"services": services}, "")]) == {
+        "UI_BIND": {("web", "8080"), ("api", "8000")}
+    }
+
+
+def test_a_port_variable_is_not_a_bind_variable() -> None:
+    assert bind_variables("127.0.0.1:${PORT:-8000}:8000") == (set(), "8000")
+    assert bind_variables("${PORT:-8000}:8000") == (set(), "8000")
+    assert bind_variables("8000") == (set(), "8000")
 
 
 def test_compose_sweep_reports_network_mode_host_and_non_list_ports() -> None:
