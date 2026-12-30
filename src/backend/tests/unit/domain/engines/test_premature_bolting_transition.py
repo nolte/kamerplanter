@@ -63,7 +63,7 @@ class _Plants:
     def get_by_key(self, key: str) -> PlantInstance:
         return self.plant.model_copy()
 
-    def update(self, key: str, plant: PlantInstance) -> PlantInstance:
+    def write_phase(self, key: str, plant: PlantInstance) -> PlantInstance:
         self.plant = plant
         return plant
 

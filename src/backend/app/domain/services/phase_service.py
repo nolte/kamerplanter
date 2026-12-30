@@ -754,7 +754,7 @@ class PhaseService:
         return plant
 
     def delete_phase_history(self, plant_key: PlantID, history_key: str, *, tenant_key: str) -> None:
-        plant = self._owned_plant(plant_key, tenant_key=tenant_key)
+        self._owned_plant(plant_key, tenant_key=tenant_key)
 
         all_history = self._repo.get_phase_history(plant_key)
         history = None
@@ -778,14 +778,9 @@ class PhaseService:
                 prev.exited_at = None
                 prev.actual_duration_days = None
                 reopened = (before, prev)
-                plant.current_phase_key = prev.phase_key
-                plant.current_phase_started_at = prev.entered_at
-            else:
-                plant.current_phase_key = None
-                plant.current_phase_started_at = None
-        self._repo.delete_phase_history(history_key, before=history, reopened=reopened)
-        if is_current:
-            self._plant_repo.update(plant_key, plant)
+        self._repo.delete_phase_history(
+            history_key, before=history, reopened=reopened, plant_key=plant_key if is_current else None
+        )
 
     def update_phase_history_dates(
         self,
@@ -796,7 +791,7 @@ class PhaseService:
         *,
         tenant_key: str,
     ) -> PhaseHistory:
-        plant = self._owned_plant(plant_key, tenant_key=tenant_key)
+        self._owned_plant(plant_key, tenant_key=tenant_key)
 
         # Find the history entry
         all_history = self._repo.get_phase_history(plant_key)
@@ -825,11 +820,8 @@ class PhaseService:
         else:
             history.actual_duration_days = None
 
-        updated = self._repo.update_phase_history(history_key, history, before=before)
-
-        # If this is the current (open) phase entry, update plant's current_phase_started_at
-        if history.exited_at is None and entered_at is not None:
-            plant.current_phase_started_at = entered_at
-            self._plant_repo.update(plant_key, plant)
-
-        return updated
+        # The start of the current (open) phase is also the plant's current_phase_started_at.
+        starts_plant = history.exited_at is None and entered_at is not None
+        return self._repo.update_phase_history(
+            history_key, history, before=before, plant_key=plant_key if starts_plant else None
+        )

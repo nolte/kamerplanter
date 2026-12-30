@@ -2,9 +2,9 @@ from abc import ABC, abstractmethod
 from collections.abc import Collection, Sequence
 from typing import Any
 
-from app.common.types import LocationKey, PlantID, PlantingRunEntryKey, PlantingRunKey
+from app.common.types import PlantID, PlantingRunEntryKey, PlantingRunKey
 from app.domain.models.phase import PhaseHistory
-from app.domain.models.planting_run import PlantingRun, PlantingRunEntry
+from app.domain.models.planting_run import PlantDraft, PlantingRun, PlantingRunEntry
 
 
 class IPlantingRunRepository(ABC):
@@ -83,6 +83,24 @@ class IPlantingRunRepository(ABC):
         """:meth:`write_at_revision` for the phase of ``run`` and its start alone."""
 
     @abstractmethod
+    def start_with_plants(
+        self,
+        key: PlantingRunKey,
+        run: PlantingRun,
+        fields: Collection[str],
+        *,
+        revision: str,
+        plants: Sequence[PlantDraft],
+        opened: PhaseHistory | None = None,
+    ) -> list[PlantID]:
+        """:meth:`write_at_revision` together with the plants the run starts with: all of it or nothing.
+
+        Stores the plants with their history entries, attaches them to the run and marks their slots occupied.
+        Refused with 409 when the run was written since ``revision`` or an ``instance_id`` is taken. The keys of the
+        plants, in the order of ``plants``.
+        """
+
+    @abstractmethod
     def delete(self, key: PlantingRunKey) -> bool: ...
 
     # ── Entry CRUD ────────────────────────────────────────────────────
@@ -117,7 +135,8 @@ class IPlantingRunRepository(ABC):
     def link_run_to_substrate(self, run_key: PlantingRunKey, batch_key: str) -> None: ...
 
     @abstractmethod
-    def link_run_to_plant(self, run_key: PlantingRunKey, plant_key: PlantID) -> None: ...
+    def link_run_to_plant(self, run_key: PlantingRunKey, plant_key: PlantID) -> bool:
+        """Attach the plant to the run, again if it had been detached from it; whether the run never had it before."""
 
     @abstractmethod
     def link_run_to_entry(self, run_key: PlantingRunKey, entry_key: PlantingRunEntryKey) -> None: ...
@@ -134,7 +153,12 @@ class IPlantingRunRepository(ABC):
     def detach_plant(self, run_key: PlantingRunKey, plant_key: PlantID, reason: str) -> None: ...
 
     @abstractmethod
-    def get_existing_ids_at_location(self, location_key: LocationKey) -> set[str]: ...
+    def get_taken_instance_ids(self, prefixes: Collection[str], *, tenant_key: str) -> set[str]:
+        """The ``instance_id``s of the tenant that begin with one of ``prefixes``, removed plants included.
+
+        An id is unique per tenant (#2065), wherever the plant stands. ``generate_plant_ids`` must know all of them:
+        one it reissues is refused by the unique index.
+        """
 
     # ── Nutrient plan assignment ───────────────────────────────────────
 
@@ -151,7 +175,8 @@ class IPlantingRunRepository(ABC):
     def get_batch_phase_summaries(self, run_keys: list[str]) -> dict[str, list[dict]]: ...
 
     @abstractmethod
-    def get_runs_for_plant(self, plant_key: PlantID) -> list[PlantingRun]: ...
+    def get_runs_for_plant(self, plant_key: PlantID, *, include_detached: bool) -> list[PlantingRun]:
+        """The runs of a plant, newest first; ``include_detached`` adds the ones it was detached from."""
 
     @abstractmethod
     def get_run_refs_for_plants(self, plant_keys: list[PlantID], *, tenant_key: str) -> dict[str, list[dict[str, str]]]:

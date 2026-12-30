@@ -64,7 +64,7 @@ class TestControlledReversion:
     def test_execute_reversion_increments_count(self) -> None:
         plant = _plant("ph-flr")
         self.plant_repo.get_by_key.return_value = plant
-        self.plant_repo.update.side_effect = lambda _k, p: p
+        self.plant_repo.write_phase.side_effect = lambda _k, p: p
         self.phase_repo.get_phase_history.return_value = []
         self.phase_repo.get_transition_rules.return_value = [
             PhaseTransitionRule(from_phase_key="ph-flr", to_phase_key="ph-veg", is_reversion=True)
@@ -81,7 +81,7 @@ class TestTermination:
         self.phase_repo = MagicMock()
         self.plant_repo = MagicMock()
         self.engine = PhaseTransitionEngine(self.phase_repo, self.plant_repo)
-        self.plant_repo.update.side_effect = lambda _k, p: p
+        self.plant_repo.write_fields.side_effect = lambda _k, p, _fields: p
 
     def test_died_freezes_open_phase_and_sets_cause(self) -> None:
         plant = _plant("ph-flr")

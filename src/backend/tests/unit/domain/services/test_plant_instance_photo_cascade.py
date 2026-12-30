@@ -29,7 +29,7 @@ def _service(plant: PlantInstance, cleanup):
     plant_repo = MagicMock()
     plant_repo.get_by_key.return_value = plant
     wire_get_or_raise(plant_repo, "PlantInstance")
-    plant_repo.update.side_effect = lambda _key, p: p
+    plant_repo.write_fields.side_effect = lambda _key, p, _fields: p
     return PlantInstanceService(
         plant_repo,
         MagicMock(),

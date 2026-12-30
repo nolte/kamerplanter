@@ -45,7 +45,7 @@ class _FakePlantRepo:
             raise NotFoundError("PlantInstance", key)
         return plant
 
-    def update(self, key, plant):
+    def write_fields(self, key, plant, fields):
         self._plant = plant
         return plant
 

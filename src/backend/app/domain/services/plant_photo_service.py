@@ -53,6 +53,9 @@ from app.domain.services.species_visibility import readable_species
 
 logger = structlog.get_logger()
 
+#: The fields of a plant this service writes.
+_GALLERY = ("photo_refs", "cover_photo_ref")
+
 
 class PlantPhotoService:
     """Link / unlink / cover / list gallery photos of a plant instance."""
@@ -164,7 +167,7 @@ class PlantPhotoService:
         if plant.cover_photo_ref is None:
             plant.cover_photo_ref = attachment_id
 
-        updated = self._plants.update(key, plant)
+        updated = self._plants.write_fields(key, plant, _GALLERY)
         logger.info(
             "plant_photo_linked",
             tenant=log_tenant(tenant_key),
@@ -194,7 +197,7 @@ class PlantPhotoService:
                 ],
             )
         plant.cover_photo_ref = attachment_id
-        updated = self._plants.update(key, plant)
+        updated = self._plants.write_fields(key, plant, ("cover_photo_ref",))
         logger.info(
             "plant_photo_cover_set",
             tenant=log_tenant(tenant_key),
@@ -451,7 +454,7 @@ class PlantPhotoService:
         if plant.cover_photo_ref == attachment_id:
             plant.cover_photo_ref = plant.photo_refs[0] if plant.photo_refs else None
 
-        updated = self._plants.update(key, plant)
+        updated = self._plants.write_fields(key, plant, _GALLERY)
         logger.info(
             "plant_photo_deleted",
             tenant=log_tenant(tenant_key),

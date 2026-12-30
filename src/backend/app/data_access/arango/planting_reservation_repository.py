@@ -426,8 +426,8 @@ class ArangoPlantingReservationRepository(IPlantingReservationRepository):
             raise ValueError("list_plantings needs a tenant_key (an empty tenant is no tenant, #2107).")
         plants = self._plant_rows(location_key, tenant_key)
         rows: list[PlantingRow] = []
-        planted_pairs = {(row.run_key, row.slot_key) for row in plants if row.run_key and row.slot_key}
-        for row in plants:
+        planted_pairs = {(run_key, row.slot_key) for row, runs in plants if row.slot_key for run_key in runs}
+        for row, _ in plants:
             if year is None or intersects_year(row.planted_on, row.removed_on, year):
                 rows.append(row)
         for row in self._planned_rows(location_key, tenant_key):
@@ -492,8 +492,11 @@ class ArangoPlantingReservationRepository(IPlantingReservationRepository):
             for row in cursor
         ]
 
-    def _plant_rows(self, location_key: str, tenant_key: str) -> list[PlantingRow]:
+    def _plant_rows(self, location_key: str, tenant_key: str) -> list[tuple[PlantingRow, list[str]]]:
         """The bed's plants: those placed in its slots, and the unplaced ones that name the bed.
+
+        The row names the run the plant is in now. With it go all its runs, also those it was detached from: the run
+        that planted a slot has used its reservation there, whoever has the plant today (#3444).
 
         A plant is listed on the slot its own ``slot_key`` names, selected by it and not through ``placed_in``: that
         edge stays on a slot a plant left, and a plant moved before #2948 has none to its current slot (#2774).
@@ -516,7 +519,11 @@ class ArangoPlantingReservationRepository(IPlantingReservationRepository):
             )
             FOR item IN APPEND(placed, loose)
                 FILTER item.plant != null AND item.plant.tenant_key == @tenant_key
-                LET link = FIRST(FOR r IN @@run_contains FILTER r._to == item.plant._id RETURN r)
+                LET links = (
+                    FOR r IN @@run_contains
+                        FILTER r._to == item.plant._id
+                        RETURN {run_key: PARSE_IDENTIFIER(r._from).key, attached: r.detached_at == null}
+                )
                 RETURN {
                     slot_key: item.slot_key,
                     slot_id: item.slot_id,
@@ -527,7 +534,8 @@ class ArangoPlantingReservationRepository(IPlantingReservationRepository):
                     planted_on: item.plant.planted_on,
                     removed_on: item.plant.removed_on,
                     termination_type: item.plant.termination_type,
-                    run_key: link == null ? null : PARSE_IDENTIFIER(link._from).key
+                    run_key: FIRST(links[* FILTER CURRENT.attached].run_key),
+                    run_keys: links[*].run_key
                 }
             """,
                 bind_vars={
@@ -539,24 +547,23 @@ class ArangoPlantingReservationRepository(IPlantingReservationRepository):
                 },
             ),
         )
-        rows: list[PlantingRow] = []
+        rows: list[tuple[PlantingRow, list[str]]] = []
         for row in cursor:
             removed_on = _date(row.get("removed_on"))
-            rows.append(
-                PlantingRow(
-                    state=plant_state(removed_on, row.get("termination_type")),
-                    slot_key=row["slot_key"],
-                    slot_id=row["slot_id"],
-                    species_key=row["species_key"],
-                    cultivar_key=row.get("cultivar_key"),
-                    plant_key=row["plant_key"],
-                    instance_id=row["instance_id"],
-                    run_key=row["run_key"],
-                    planted_on=_date(row.get("planted_on")),
-                    removed_on=removed_on,
-                    termination_type=row.get("termination_type"),
-                )
+            planting = PlantingRow(
+                state=plant_state(removed_on, row.get("termination_type")),
+                slot_key=row["slot_key"],
+                slot_id=row["slot_id"],
+                species_key=row["species_key"],
+                cultivar_key=row.get("cultivar_key"),
+                plant_key=row["plant_key"],
+                instance_id=row["instance_id"],
+                run_key=row["run_key"],
+                planted_on=_date(row.get("planted_on")),
+                removed_on=removed_on,
+                termination_type=row.get("termination_type"),
             )
+            rows.append((planting, row["run_keys"]))
         return rows
 
     # ── Locking ───────────────────────────────────────────────────────

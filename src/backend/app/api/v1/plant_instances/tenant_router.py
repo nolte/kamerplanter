@@ -277,9 +277,10 @@ def patch_plant(
     the schema name, also erase the plant's location and its batch reference.
     """
     existing = service.get_plant(key, tenant_key=ctx.tenant_key)
-    for field, value in body.model_dump(exclude_unset=True).items():
+    changes = body.model_dump(exclude_unset=True)
+    for field, value in changes.items():
         setattr(existing, field, value)
-    updated = service.update_plant(key, existing, tenant_key=ctx.tenant_key)
+    updated = service.update_plant(key, existing, tenant_key=ctx.tenant_key, fields=changes)
     return _to_response(updated, service, ctx.tenant_key)
 
 

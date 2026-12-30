@@ -113,7 +113,7 @@ class TestCompleteHarvestSinglePlant:
         plant_repo = MagicMock()
         store = {"plant_1": plant}
         plant_repo.get_by_key.side_effect = lambda k: store.get(k)
-        plant_repo.update.side_effect = lambda k, p: store.__setitem__(k, p) or p
+        plant_repo.write_fields.side_effect = lambda k, p, _fields: store.__setitem__(k, p) or p
 
         phase_repo = MagicMock()
         phase_repo.get_phase_history.return_value = history
