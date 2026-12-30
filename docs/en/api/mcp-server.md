@@ -323,7 +323,7 @@ If a species is not explicitly bound, Kamerplanter derives the sequence from its
 Which data feeds that decision — and what happens when a field is missing — is what `get_species_info` shows: it returns `plant_category`, `photosynthesis_type`, `growth_habit`, `indoor_suitable`, `mature_height_cm` and `frost_sensitivity`. Empty fields are omitted, so a sparse record also reads as sparse — which is itself the answer to "is this record complete enough for a reliable assignment?".
 
 !!! warning "Exception: safety fields are never omitted"
-    `toxicity`, `toxicity_severity`, `allergen_info` and `allows_harvest` are always part of the response — as `null` when nothing has been recorded. Otherwise "we hold no toxicity data on this species" would be indistinguishable from "this species is not toxic", and an agent would read the gap as an all-clear nobody gave. Only these four fields are exempt; everything else is still omitted when empty.
+    `toxicity`, `toxicity_severity`, `allergen_info` and `allows_harvest` are always part of the response — as `null` when nothing has been recorded. Otherwise "we hold no toxicity data on this species" would be indistinguishable from "this species is not toxic", and an agent would read the gap as an all-clear nobody gave. The same holds inside `toxicity`: `is_toxic_cats`, `is_toxic_dogs` and `is_toxic_children` are each `true`, `false` (confirmed not toxic) or `null` (unknown). Only these four fields are exempt; everything else is still omitted when empty.
 
 You correct a wrong assignment with `assign_species_phase_sequence`; `list_species_by_phase_sequence` tells you which other species sit on the same sequence.
 

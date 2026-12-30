@@ -323,7 +323,7 @@ Ist eine Art nicht ausdrücklich gebunden, leitet Kamerplanter die Abfolge aus i
 Welche Angaben in diese Entscheidung eingehen — und was passiert, wenn eine davon fehlt — zeigt `get_species_info`: Es liefert `plant_category`, `photosynthesis_type`, `growth_habit`, `indoor_suitable`, `mature_height_cm` und `frost_sensitivity`. Leere Felder werden weggelassen; ein dünn besetzter Datensatz sieht also auch dünn aus — was selbst schon die Antwort auf „reicht dieser Datensatz für eine verlässliche Zuordnung?" ist.
 
 !!! warning "Ausnahme: Sicherheitsfelder werden nie weggelassen"
-    `toxicity`, `toxicity_severity`, `allergen_info` und `allows_harvest` stehen immer in der Antwort — ist nichts erfasst, als `null`. Sonst wäre „zu dieser Art liegen keine Giftigkeitsdaten vor" nicht von „diese Art ist nicht giftig" zu unterscheiden, und ein Agent läse die Lücke als Entwarnung, die niemand gegeben hat. Ausgenommen sind nur diese vier Felder; alle übrigen werden weiterhin weggelassen.
+    `toxicity`, `toxicity_severity`, `allergen_info` und `allows_harvest` stehen immer in der Antwort — ist nichts erfasst, als `null`. Sonst wäre „zu dieser Art liegen keine Giftigkeitsdaten vor" nicht von „diese Art ist nicht giftig" zu unterscheiden, und ein Agent läse die Lücke als Entwarnung, die niemand gegeben hat. Dasselbe gilt innerhalb von `toxicity`: `is_toxic_cats`, `is_toxic_dogs` und `is_toxic_children` sind je `true`, `false` (belegt nicht giftig) oder `null` (unbekannt). Ausgenommen sind nur diese vier Felder; alle übrigen werden weiterhin weggelassen.
 
 Eine falsche Zuordnung korrigierst du mit `assign_species_phase_sequence`; welche Arten sonst noch auf derselben Abfolge sitzen, verrät `list_species_by_phase_sequence`.
 

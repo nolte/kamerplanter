@@ -51,7 +51,7 @@ The array is optional in `SpeciesCreate` (default: empty list) and always presen
 
 #### Species — field `toxicity` / `allergen_info`
 
-The `toxicity` object field captures a species' toxicity separately for cats, dogs and children (`is_toxic_cats`/`is_toxic_dogs`/`is_toxic_children`), the affected plant parts (`toxic_parts`), the responsible compounds (`toxic_compounds`) and the severity (`severity`: `none`/`mild`/`moderate`/`severe`). `allergen_info` adds contact- and pollen-allergen flags. The flat passthrough field `toxicity_severity` (`low`/`moderate`/`high`) is preserved from historical data and is **not** mapped onto `toxicity.severity`. All fields are optional (`null` when not maintained).
+The `toxicity` object field captures a species' toxicity separately for cats, dogs and children (`is_toxic_cats`/`is_toxic_dogs`/`is_toxic_children`), the affected plant parts (`toxic_parts`), the responsible compounds (`toxic_compounds`) and the severity (`severity`: `none`/`mild`/`moderate`/`severe`). `allergen_info` adds contact- and pollen-allergen flags. Each of the three groups is `true` (toxic), `false` (confirmed not toxic) or `null`/absent (unknown, the default); never read unknown as "not toxic". Migration v0121 keeps the values it turned into unknown in `toxicity_before_v0121`. The flat passthrough field `toxicity_severity` (`low`/`moderate`/`high`) is preserved from historical data and is **not** mapped onto `toxicity.severity`. All fields are optional (`null` when not maintained).
 
 #### Species — field `seed_profile`
 

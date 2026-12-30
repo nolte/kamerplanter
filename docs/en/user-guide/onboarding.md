@@ -76,7 +76,7 @@ You see all starter kits that match your environment. Each card shows:
 - **Toxicity warning** if any plants may be harmful to pets or children
 
 !!! warning "Toxicity Warning"
-    Starter kits that contain plants with toxicity notes are clearly marked. Read the warning before selecting such a kit.
+    Starter kits that contain plants with toxicity notes are clearly marked. Read the warning before selecting such a kit. A kit without a warning is not an all-clear: what is known about the toxicity of a plant is on its species page.
 
 Choose the kit that suits you best. You cannot automatically switch it after the wizard, but you can always add more plants manually.
 
