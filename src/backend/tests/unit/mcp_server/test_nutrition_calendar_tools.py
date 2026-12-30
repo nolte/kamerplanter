@@ -11,7 +11,7 @@ from datetime import date
 
 import pytest
 
-from app.common.enums import TenantRole
+from app.common.enums import PlanTimeBase, TenantRole
 from app.common.exceptions import NotFoundError, ValidationError
 from app.mcp_server.context import ToolContext
 from app.mcp_server.principal import McpPrincipal, McpTenantMembership
@@ -47,6 +47,7 @@ class _Entry:
         self.week_start = order
         self.week_end = order + 1
         self.is_recurring = False
+        self.time_base = PlanTimeBase.FROM_PLANTING
         self.npk_ratio = npk
         self.target_ec_ms = ec
         self.calcium_ppm = None
@@ -132,6 +133,7 @@ async def test_get_nutrient_plan_returns_phases_in_sequence_order():
     first = resp.data["phases"][0]
     assert first["npk_ratio"] == [3.0, 1.0, 2.0]
     assert first["target_ec_ms"] == 1.2
+    assert first["time_base"] == "from_planting"
     # Unset secondary nutrients are omitted rather than returned as nulls.
     assert "magnesium_ppm" in first
     assert "calcium_ppm" not in first
