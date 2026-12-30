@@ -79,14 +79,18 @@ Several species share one sequence but do not need the same time. Radishes are r
 
 For the species whose harvest starts in the middle of the phase, the phase list of the species says, for example, "Harvest from day 14 of the phase". The days are averages; variety, weather and season shift them. You find the times of a species on its master data page in the lifecycle section. The sequence itself still shows the shared values. A species' own times cannot be changed in the interface.
 
-!!! note "Views with other times"
-    These views still use the species' older growth phases and can show other durations or dates than the garden plan ([issue #3433](https://github.com/nolte/kamerplanter/issues/3433)):
+**Estimated Harvest.** The plant detail page shows the first day you can expect to harvest. It counts from the start of the current phase and moves when you change the phase earlier or later.
 
-    - the **Estimated Harvest** value and the **Typical Duration** value on the plant detail page,
-    - the phase bar and the watering preview in the calendar,
-    - the phase table on the cultivar page.
+- **Days remaining:** the harvest is still ahead.
+- **Days overdue:** the date has passed, but the plant is not in its harvest phase yet. Check the plant and change the phase.
+- **Ready for … days:** the harvest is open.
 
-    An **activity plan** that has already been generated keeps the old durations as well. It is not recalculated.
+There is no date for plants you keep as perennials, after premature bolting, for species without a harvest and for removed plants. If a species has no phase sequence, Kamerplanter adds up all phase durations from the planting date.
+
+The phase bar and the watering preview in the calendar and the phase table on the cultivar page show the same times.
+
+!!! note "Activity plans that already exist"
+    An **activity plan** that has already been generated keeps the old durations. It is not recalculated.
 
 <!-- Source: spec/analysis/agrobiology-harvest-windows-research-3402.md; src/backend/app/migrations/seed_data/species.yaml (phase_entry_overrides) -->
 
@@ -488,7 +492,7 @@ Plants without an ending type set (simply removed, without classification) still
     Yes. Under **Phases → Phase Definitions** (`/phasen/definitionen`) you create your own phase types, and under **Phases → Phase Sequences** (`/phasen/ablaeufe`) you combine them into a custom sequence for one or more species.
 
 ??? question "Does Kamerplanter show when a plant is ready to harvest?"
-    Kamerplanter does not calculate an automatic harvest date itself. Instead, you record ripeness observations (e.g. trichome colour, pistil colour, estimated days to harvest) — the app collects these in the plant's ripeness history as a decision aid. The final decision is yours. More information: [Harvest](harvest.md).
+    The plant detail page names under **Estimated Harvest** the day on which the harvest starts according to the usual phase durations. Whether the plant is really ripe is for you to observe: you record ripeness observations (e.g. trichome colour, pistil colour, estimated days to harvest) — the app collects these in the plant's ripeness history as a decision aid. The final decision is yours. More information: [Harvest](harvest.md).
 
 ??? question "What is the difference between flushing and dormancy?"
     **Flushing** is a pre-harvest phase where nutrient supply is reduced before the plant is harvested. **Dormancy** is the natural rest phase of perennial plants in winter. Both are distinct phase types and are mutually exclusive within a sequence.

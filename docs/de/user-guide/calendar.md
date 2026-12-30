@@ -89,6 +89,8 @@ Klicke auf einen Tag mit mehreren Ereignissen, um alle Ereignisse dieses Tages i
 
 Die Phasen-Timeline zeigt für jeden Pflanzdurchlauf und jede Einzelpflanze eine Zeile mit farbigen Balken pro Wachstumsphase im aktuell angezeigten Monat. Balken werden je nach Status unterschiedlich dargestellt (abgeschlossen / aktuell / geplant). Über die Filter **Durchläufe filtern** und **Pflanzen filtern** blendest du einzelne Gruppen aus.
 
+Geplante Balken folgen dem Phasenablauf der Art mit ihren eigenen Dauern, siehe [Wachstumsphasen](growth-phases.md). Sie setzen voraus, dass du jede Phase an ihrem Termin wechselst.
+
 ---
 
 ## Aussaatkalender (Freiland)
