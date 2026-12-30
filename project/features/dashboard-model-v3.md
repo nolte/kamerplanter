@@ -1,7 +1,7 @@
 ---
 id: F-22
 title: Dashboard-Modell v3 pro Nutzer und Mandant
-status: ready
+status: in_progress
 roadmap_item: R-21
 sprint: 9
 created: 2026-11-17
