@@ -7,6 +7,7 @@ from app.common.enums import (
     CycleType,
     FailureCauseClass,
     PathogenConfirmationSource,
+    PlanTimeBase,
     SoilHazard,
     SoilHazardFollowUpKind,
     SubstrateType,
@@ -476,7 +477,15 @@ class PlanWeekFields(BaseModel):
     phase_name: str = Field(description="Phase of the selected entry.", examples=["vegetative"])
     week_start: int = Field(description="First plan week of the entry, inclusive.", examples=[2])
     week_end: int = Field(description="Last plan week of the entry, inclusive.", examples=[3])
-    plan_week: int = Field(description="1-based week of the plan the entry was selected for.", examples=[3])
+    plan_week: int = Field(
+        description="1-based week the entry was selected for, on the count `time_base` names.", examples=[3]
+    )
+    time_base: PlanTimeBase = Field(
+        default=PlanTimeBase.FROM_PLANTING,
+        description="`from_planting`: `week_start`, `week_end` and `plan_week` count from planting. `calendar_year`: "
+        "they are weeks 1-52 of the calendar year; a site in the southern hemisphere reads the year shifted by "
+        "26 weeks.",
+    )
     matched_by: Literal["phase", "week"] = Field(
         description="`phase`: the entry belongs to the current phase. `week`: the plan has no entry for the current "
         "phase in or before this week; the entry covers the plan week but belongs to another phase."

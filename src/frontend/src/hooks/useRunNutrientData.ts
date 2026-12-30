@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { computeCurrentWeek } from '@/utils/weekCalculation';
 import { utcCalendarDaysBetween } from '@/utils/calendarDay';
+import { splitByTimeBase } from '@/utils/planTimeBase';
 import type { CurrentDosages, NutrientPlanPhaseEntry, PhaseName, PlanWeek, SpeciesPhaseTimeline } from '@/api/types';
 
 // ── Gantt adaptation helpers ──────────────────────────────────────────
@@ -15,7 +16,7 @@ export function findGanttEpoch(
   runStartedAt: string | null,
 ): string | null {
   if (timelines.length > 0 && planEntries.length > 0) {
-    const planPhaseNames = new Set<string>(planEntries.map((e) => e.phase_name));
+    const planPhaseNames = new Set<string>(splitByTimeBase(planEntries).planted.map((e) => e.phase_name));
     const phases = timelines[0].phases;
     for (const phase of phases) {
       if (planPhaseNames.has(phase.phase_name) && phase.actual_entered_at) {
@@ -36,6 +37,8 @@ export function findGanttEpoch(
  *
  * Phases that don't exist in the timeline (e.g. "flushing") inherit the
  * cumulative shift from the previous matched phase.
+ *
+ * Entries over the calendar year keep their weeks: the date moves them, not the phases of the run (#3427).
  */
 export function adaptEntriesToRun(
   planEntries: NutrientPlanPhaseEntry[],
@@ -60,7 +63,7 @@ export function adaptEntriesToRun(
 
   // 2. Plan phase start weeks from entries (min week_start per phase)
   const planStartWeek = new Map<string, number>();
-  for (const entry of planEntries) {
+  for (const entry of splitByTimeBase(planEntries).planted) {
     const cur = planStartWeek.get(entry.phase_name);
     if (cur === undefined || entry.week_start < cur) {
       planStartWeek.set(entry.phase_name, entry.week_start);
@@ -82,6 +85,7 @@ export function adaptEntriesToRun(
 
   // 4. Apply shift — preserves relative position within each phase
   return planEntries.map((entry) => {
+    if (entry.time_base === 'calendar_year') return entry;
     const shift = shiftMap.get(entry.phase_name) ?? 0;
     if (shift === 0) return entry;
     return { ...entry, week_start: entry.week_start + shift, week_end: entry.week_end + shift };
@@ -116,6 +120,7 @@ export interface RunNutrientData {
   /**
    * Today's week on the Gantt axis: weeks since `ganttEpoch`, the coordinate system of `adaptedEntries`.
    * Presentational only — it positions the marker over the shifted bars and never selects a dosage.
+   * `undefined` while an entry over the calendar year applies, which has its own axis.
    */
   ganttWeek: number | undefined;
   adaptedEntries: NutrientPlanPhaseEntry[];
@@ -213,6 +218,7 @@ export function useRunNutrientData(
   );
 
   const ganttWeek = useMemo(() => {
+    if (applied?.time_base === 'calendar_year') return undefined;
     const week = ganttEpoch ? computeCurrentWeek(ganttEpoch) : undefined;
     // A phase that outlasted the plan keeps its last entry: the marker stays at the end of that bar.
     const held = applied?.phase_overrun ? adaptedEntries.find((e) => e.key === applied.entry_key) : undefined;

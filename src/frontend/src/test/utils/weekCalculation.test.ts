@@ -3,6 +3,7 @@ import i18n from '@/i18n/i18n';
 import {
   MS_PER_WEEK,
   computeCurrentWeek,
+  planCalendarWeek,
   computeCurrentDay,
   getShortMonthName,
   MONTH_WEEK_SPANS,
@@ -77,5 +78,17 @@ describe('weekCalculation', () => {
 
   it('MS_PER_WEEK is seven days in milliseconds', () => {
     expect(MS_PER_WEEK).toBe(7 * 24 * 60 * 60 * 1000);
+  });
+});
+
+describe('planCalendarWeek (#3427)', () => {
+  it.each([
+    ['2026-05-30T12:00:00Z', 22],
+    ['2026-12-30T12:00:00Z', 52], // ISO week 53
+    ['2027-01-01T00:30:00Z', 52], // still ISO week 53 of 2026
+    ['2027-01-04T00:00:00Z', 1],
+    ['2024-12-30T00:00:00Z', 1],
+  ])('reads %s as week %i', (now, week) => {
+    expect(planCalendarWeek(new Date(now))).toBe(week);
   });
 });

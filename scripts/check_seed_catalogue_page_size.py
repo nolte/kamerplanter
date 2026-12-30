@@ -42,10 +42,9 @@ Per registered catalogue, one of two contracts:
 
 Plus one precondition without which the counts are fiction: **every seed file
 that declares rows for a registered catalogue must be loaded by some seeder.**
-``fertilizers_supplement.yaml`` (22 fertilizers) and ``nutrient_plans_hydro.yaml``
-(12 plans) fail this — they have been in ``seed_data/`` since #8 and no code path
-reads them, so the products in them reach no database and no browser. That is why
-the fertilizer count here is 31 and not the 53 a naive ``grep`` of the seed
+``fertilizers_supplement.yaml`` and ``nutrient_plans_hydro_unverified.yaml`` fail
+this — no code path reads them, so the rows in them reach no database and no
+browser. That is why the counts here are lower than a naive ``grep`` of the seed
 directory reports; counting the orphans would demand a page-size fix for rows
 that do not exist, and a check with false positives gets suppressed.
 
@@ -159,14 +158,13 @@ NON_SEED_SUBDIRS = ("schemas",)
 #: frontend fix.
 KNOWN_UNLOADED_SEED_FILES: dict[str, str] = {
     "fertilizers_supplement.yaml": (
-        "22 Canna/BioBizz/Hesi/Terra-Aquatica products, unreferenced since #8. Wiring "
-        "them in adds 22 rows to every installation's global catalogue and takes the "
-        "fertilizer catalogue to 53 — a product-data decision, raised in #995."
+        "14 Canna/BioBizz/Hesi/Terra-Aquatica products no shipped plan doses. Wiring them in adds rows to every "
+        "installation's global catalogue — a product-data decision, raised in #995. The eight products the hydro "
+        "plans dose moved into nutrient_plans_hydro.yaml with #3427."
     ),
-    "nutrient_plans_hydro.yaml": (
-        "12 hydro/coco plans, unreferenced since #8. They dose the products in "
-        "fertilizers_supplement.yaml by name, so the two files are one decision: "
-        "loading these without those would log fertilizer_not_found for every dosage."
+    "nutrient_plans_hydro_unverified.yaml": (
+        "10 hydro/coco plans whose doses the manufacturers' tables do not support (#3427). Operator decision "
+        "2026-12-30: only sourced plans are loaded; the file names the reason and the source per plan."
     ),
 }
 

@@ -3172,6 +3172,20 @@
       "weekStart": "Woche Start",
       "weekEnd": "Woche Ende",
       "weekEndHelper": "Letzte Woche der Phase, einschließlich. Die nächste Phase beginnt in der Woche danach.",
+      "weekRange": {
+        "from_planting": "Wochen {{start}}–{{end}} ab Pflanzung",
+        "calendar_year": "Kalenderwochen {{start}}–{{end}}"
+      },
+      "currentWeek": {
+        "from_planting": "Woche {{week}}",
+        "calendar_year": "Kalenderwoche {{week}} im Plan"
+      },
+      "weekRangeAcrossNewYear": "Kalenderwochen {{start}}–{{end}} (über den Jahreswechsel)",
+      "timeBase": "Wochen zählen",
+      "timeBaseHelper": "„Ab Pflanzung“: Woche 1 ist die Woche, in der du gepflanzt hast. „Kalenderjahr“: Woche 1 ist die erste Januarwoche, der Eintrag gilt jedes Jahr zur selben Zeit (Wochen 1 bis 52). Geht er über den Jahreswechsel, zähle nach 52 weiter: 44 bis 60 heißt Kalenderwoche 44 bis 8.",
+      "calendarYearSection": "Kalenderjahr",
+      "calendarYearDescription": "Diese Einträge gelten jedes Jahr zur selben Zeit, unabhängig vom Alter der Pflanze.",
+      "followsCalendarYear": "Der Nährstoffplan richtet sich jetzt nach dem Kalenderjahr, nicht nach der Phase der Pflanze. Angezeigt werden die Werte für Kalenderwoche {{week}} im Plan (Phase „{{phase}}“).",
       "phaseOverrun_one": "Die Phase „{{phase}}“ dauert schon {{count}} Woche länger, als der Nährstoffplan vorsieht. Die letzten Werte dieser Phase gelten weiter. Stelle auf die nächste Phase um oder verlängere die Phase im Plan.",
       "phaseOverrun_other": "Die Phase „{{phase}}“ dauert schon {{count}} Wochen länger, als der Nährstoffplan vorsieht. Die letzten Werte dieser Phase gelten weiter. Stelle auf die nächste Phase um oder verlängere die Phase im Plan.",
       "phaseNotInPlan": "Der Nährstoffplan hat für die aktuelle Phase keinen passenden Eintrag. Angezeigt werden die Werte für Planwoche {{week}} (Phase „{{phase}}“).",

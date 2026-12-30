@@ -51,6 +51,7 @@ from app.domain.models.survival_stats import (
     TerminationTypeCount,
 )
 from app.domain.services.location_ownership import require_owned_site
+from app.domain.services.plant_hemisphere import hemisphere_of_plant
 from app.domain.services.propagation_service import PropagationService
 from app.domain.services.slot_occupancy import plants_standing_on, require_free_position
 from app.domain.services.species_visibility import readable_cultivar, readable_species
@@ -1246,6 +1247,7 @@ class PlantInstanceService:
             phase_name=phase_name,
             phase_started_on=started_at.date() if started_at else None,
             growing_since=plant.planted_on,
+            hemisphere=hemisphere_of_plant(self._site_repo, plant),
         )
 
     def _family_name(self, species_key: SpeciesKey) -> str | None:

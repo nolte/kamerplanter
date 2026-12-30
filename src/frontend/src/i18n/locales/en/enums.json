@@ -684,6 +684,10 @@
       "warning": "Warning",
       "minor": "Minor"
     },
+    "planTimeBase": {
+      "from_planting": "From planting",
+      "calendar_year": "Calendar year"
+    },
     "phaseName": {
       "germination": "Germination",
       "seedling": "Seedling",

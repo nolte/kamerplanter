@@ -5,7 +5,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.common.enums import DataOrigin, SubstrateType
+from app.common.enums import DataOrigin, PlanTimeBase, SubstrateType
 
 # ── WateringSchedule schema ─────────────────────────────────────────
 
@@ -190,6 +190,11 @@ class PhaseEntryCreate(BaseModel):
     sequence_order: int = Field(ge=1)
     week_start: int = Field(ge=1)
     week_end: int = Field(ge=1)
+    time_base: PlanTimeBase = Field(
+        default=PlanTimeBase.FROM_PLANTING,
+        description="What the weeks count from: `from_planting` (week 1 is the week of planting) or `calendar_year` "
+        "(calendar weeks 1-52, repeated every year).",
+    )
     is_recurring: bool = False
     npk_ratio: tuple[float, float, float] = (0.0, 0.0, 0.0)
     calcium_ppm: float | None = Field(default=None, ge=0)
@@ -210,6 +215,7 @@ class PhaseEntryUpdate(BaseModel):
     sequence_order: int | None = Field(default=None, ge=1)
     week_start: int | None = Field(default=None, ge=1)
     week_end: int | None = Field(default=None, ge=1)
+    time_base: PlanTimeBase | None = Field(default=None, description="Omit to leave unchanged.")
     is_recurring: bool | None = None
     npk_ratio: tuple[float, float, float] | None = None
     calcium_ppm: float | None = Field(default=None, ge=0)
@@ -232,6 +238,7 @@ class PhaseEntryResponse(BaseModel):
     sequence_order: int
     week_start: int
     week_end: int
+    time_base: PlanTimeBase = PlanTimeBase.FROM_PLANTING
     is_recurring: bool = False
     npk_ratio: tuple[float, float, float]
     calcium_ppm: float | None
