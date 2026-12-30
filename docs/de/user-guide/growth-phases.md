@@ -145,7 +145,7 @@ Beide Seiten findest du in der Navigation unter **Phasen**. Da hier grundlegende
 
 ## Automatische Phasenübergänge {#automatische-phasenuebergaenge}
 
-Von selbst wechselt Kamerplanter die Phase nur in einem Fall: bei **mehrjährigen Pflanzen** mit dem Verlauf der Saison. Beginnt am Standort die Winterruhe, kommt die Pflanze in ihre Ruhephase, sofern ihr Ablauf eine hat. Im Vorfrühling startet ihr Zyklus neu. Die Prüfung läuft einmal am Tag; dein Betreiber kann sie abschalten.
+Von selbst wechselt Kamerplanter die Phase nur in einem Fall: bei **mehrjährigen Pflanzen** mit dem Verlauf der Saison. Beginnt am Standort die Winterruhe, kommt die Pflanze in ihre Ruhephase, sofern ihr Ablauf eine hat. Im Vorfrühling startet ihr Zyklus neu, mit der ersten Wachstumsphase nach der Ruhe. Die Prüfung läuft einmal am Tag; dein Betreiber kann sie abschalten.
 
 **Alle anderen Wechsel machst du selbst** (siehe unten). Ist die Dauer einer Phase um, zeigt Kamerplanter nur, dass die nächste Phase fällig ist: Der Fortschritt steht bei 100 %, und der nächste Phasentermin ist erreicht. Die Pflanze bleibt in ihrer Phase, bis du sie änderst.
 
@@ -322,7 +322,7 @@ Mehrjährige Pflanzen (Zimmerpflanzen, Beerensträucher, Obstbäume) nutzen eine
 
 Während der Winterruhe:
 - Werden Düngempfehlungen ausgesetzt
-- Entstehen keine Gieß- und Düngeerinnerungen, nur Kontrollen (siehe [Erinnerungen in Ruhephasen](care-reminders.md#erinnerungen-in-ruhephasen))
+- Entstehen keine Düngeerinnerungen; ans Gießen erinnert Kamerplanter weiter, sofern die Winterpflege es nicht ausschließt (siehe [Erinnerungen in Ruhephasen](care-reminders.md#erinnerungen-in-ruhephasen))
 - Erscheinen saisonale Aufgaben (z.B. "Überwinterungsschutz anbringen")
 
 ### Aus der Dormanz zurückkehren

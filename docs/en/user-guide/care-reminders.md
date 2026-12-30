@@ -145,15 +145,14 @@ Which reminders you get depends on the plant's current phase. This applies to th
 
 | Phase | What you get |
 |-------|--------------|
-| Dormancy, dry storage (`dormancy`, `dry_storage`) | Checks only (for example for pests) and the tasks of the [season automation](season-automation.md). No watering, fertilizing or repotting. |
-| Winter rest, rest phase, maintenance, repotting recovery (`winter_rest`, `rest_phase`, `maintenance`, `repotting_recovery`) | Everything except fertilizing. |
+| Dry storage, hull change (`dry_storage`, `winter_hull_change`) | Checks only (for example for pests) and the tasks of the [season automation](season-automation.md). No watering, fertilizing or repotting. |
+| Dormancy (`dormancy`) | Checks, the tasks of the season automation, and watering. During the [winter dormancy of the site](season-automation.md) the watering setting of the overwintering plan applies: "none" silences watering, otherwise the interval of the setting applies. |
+| Winter rest, rest phase and other rests, maintenance, repotting recovery (`winter_rest`, `rest_phase`, `summer_rest`, `cool_rest`, `rest_after_bloom`, `summer_dormancy`, `winter_dormancy`, `maintenance`, `repotting_recovery`) | Everything except fertilizing. |
 | All other phases, including senescence, hardening-off and acclimatization | Everything. |
 
 - **When the plant enters such a phase**, Kamerplanter closes its open, automatically created care tasks that no longer fit as **Skipped** with the next daily planning run. This does not count as watering or fertilizing. Tasks you created yourself, tasks in progress, recurring tasks and tasks you reopened yourself stay open.
 - **When it leaves the phase**, due reminders appear again. The next daily planning run creates the tasks for them.
-
-!!! warning "Dormant in a pot: please check the substrate yourself"
-    In the dormancy phase Kamerplanter does not remind you to water even if the overwintering plan says "minimal" or "reduced". For container plants in their winter quarter, check now and then that the root ball does not dry out completely.
+- **If a plant has been in the dormancy phase for a while**, or started there, Kamerplanter reminds you to water it. It reminds you to fertilize again only once the plant changes its phase.
 
 !!! tip "Why no fertiliser in winter?"
     With reduced light in winter, the photosynthesis rate drops. Houseplants cannot absorb nutrients — fertiliser accumulates as salt in the substrate and damages the roots.

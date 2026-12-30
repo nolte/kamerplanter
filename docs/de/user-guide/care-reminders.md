@@ -145,15 +145,14 @@ Welche Erinnerungen du bekommst, hängt von der aktuellen Phase der Pflanze ab. 
 
 | Phase | Was du bekommst |
 |-------|-----------------|
-| Dormanz, Trockenlagerung (`dormancy`, `dry_storage`) | Nur Kontrollen (zum Beispiel auf Schädlinge) und die Aufgaben der [Saison-Automatik](season-automation.md). Kein Gießen, Düngen oder Umtopfen. |
-| Winterruhe, Ruhephase, Erhaltungsphase, Umtopf-Erholung (`winter_rest`, `rest_phase`, `maintenance`, `repotting_recovery`) | Alles außer Düngen. |
+| Trockenlagerung, Hüllblattwechsel (`dry_storage`, `winter_hull_change`) | Nur Kontrollen (zum Beispiel auf Schädlinge) und die Aufgaben der [Saison-Automatik](season-automation.md). Kein Gießen, Düngen oder Umtopfen. |
+| Dormanz (`dormancy`) | Kontrollen, die Aufgaben der Saison-Automatik und das Gießen. Während der [Winterruhe des Standorts](season-automation.md#was-sich-wahrend-der-winterruhe-andert) gilt die Gießvorgabe aus dem Überwinterungsplan: „gar nicht" schaltet das Gießen stumm, sonst gilt der Abstand der Vorgabe. |
+| Winterruhe, Ruhephase und andere Ruhezeiten, Erhaltungsphase, Umtopf-Erholung (`winter_rest`, `rest_phase`, `summer_rest`, `cool_rest`, `rest_after_bloom`, `summer_dormancy`, `winter_dormancy`, `maintenance`, `repotting_recovery`) | Alles außer Düngen. |
 | Alle anderen Phasen, auch Seneszenz, Abhärtung und Eingewöhnung | Alles. |
 
 - **Wechselt die Pflanze in eine solche Phase**, schließt Kamerplanter ihre offenen, automatisch erstellten und jetzt unpassenden Pflegeaufgaben bei der nächsten täglichen Planung als **Übersprungen**. Als Gießen oder Düngen zählt das nicht. Selbst angelegte Aufgaben, Aufgaben in Bearbeitung, wiederkehrende Aufgaben und solche, die du selbst wieder geöffnet hast, bleiben offen.
 - **Verlässt sie die Phase**, erscheinen fällige Erinnerungen wieder. Die Aufgaben dazu legt die nächste tägliche Planung an.
-
-!!! warning "Dormanz im Topf: bitte selbst nach dem Substrat sehen"
-    In der Phase Dormanz erinnert dich Kamerplanter auch dann nicht ans Gießen, wenn im Überwinterungsplan „minimal" oder „reduziert" steht. Prüfe bei Kübelpflanzen im Winterquartier ab und zu, ob der Ballen ganz austrocknet.
+- **Steht eine Pflanze schon länger in der Phase Dormanz** oder hat sie dort begonnen, erinnert dich Kamerplanter ans Gießen. Ans Düngen erinnert es erst wieder, wenn sie die Phase wechselt.
 
 !!! tip "Warum kein Dünger im Winter?"
     Bei reduziertem Licht im Winter sinkt die Photosynthese-Rate. Zimmerpflanzen können die Nährstoffe nicht verwerten — Dünger akkumuliert als Salz im Substrat und schädigt die Wurzeln.
