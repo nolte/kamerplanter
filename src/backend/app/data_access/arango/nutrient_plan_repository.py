@@ -531,6 +531,10 @@ class ArangoNutrientPlanRepository(BaseArangoRepository[NutrientPlan], INutrient
             tenant_key=tenant_key,
             description=source.description,
             recommended_substrate_type=source.recommended_substrate_type,
+            # The copied entries refer to both: ``reference_ec_ms`` is calibrated for this substrate, and the
+            # recurring entries start at this sequence.
+            reference_substrate_type=source.reference_substrate_type,
+            cycle_restart_from_sequence=source.cycle_restart_from_sequence,
             author=author,
             is_template=False,
             version="1.0",
@@ -549,17 +553,11 @@ class ArangoNutrientPlanRepository(BaseArangoRepository[NutrientPlan], INutrient
         # Clone phase entries
         entries = self.get_phase_entries(source_key)
         for entry in entries:
-            new_entry = NutrientPlanPhaseEntry(
-                plan_key=created_plan.key or "",
-                phase_name=entry.phase_name,
-                sequence_order=entry.sequence_order,
-                week_start=entry.week_start,
-                week_end=entry.week_end,
-                npk_ratio=entry.npk_ratio,
-                calcium_ppm=entry.calcium_ppm,
-                magnesium_ppm=entry.magnesium_ppm,
-                notes=entry.notes,
-                delivery_channels=[ch.model_copy(deep=True) for ch in entry.delivery_channels],
+            # The whole entry, not a list of fields: the list had lost the recurrence, the EC targets and most
+            # trace elements, and would have lost the time base as well (#3427).
+            new_entry = entry.model_copy(
+                update={"key": None, "plan_key": created_plan.key or "", "created_at": None, "updated_at": None},
+                deep=True,
             )
             self.create_phase_entry(new_entry)
 
