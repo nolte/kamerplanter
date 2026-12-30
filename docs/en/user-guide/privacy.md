@@ -355,17 +355,17 @@ Immediately:
 Personal data (GDPR Art. 17):
 - Anonymised immediately or deleted after 90 days
 
-Legally protected data (GDPR Art. 17(3)(b)):
+Retained documentation:
 - Harvest documentation and IPM treatment records:
   Are anonymised (user reference removed),
-  the data itself is retained (CanG, PflSchG)
+  the data itself is retained (reasons: see below)
 
 After 90 days:
 - Hard-delete of all remaining personal data
 ```
 
 !!! note "Why are harvest records not fully deleted?"
-    Some operators must keep harvest and treatment data for audits: cultivation associations under the German Consumer Cannabis Act (KCanG section 26) and professional users of plant protection products under the German Plant Protection Act (PflSchG section 11). For them, GDPR Art. 17(3)(b) permits keeping the data. **No such duty applies to your private home growing.** Kamerplanter does not make this distinction yet and treats every garden the same: your name and contact details are removed, and the quantity and treatment data remains as anonymized records until the period ends.
+    Some operators must keep harvest and treatment data for audits: cultivation associations under the German Consumer Cannabis Act (KCanG section 26) and professional users of plant protection products under the German Plant Protection Act (PflSchG section 11). For them, GDPR Art. 17(3)(b) permits keeping the data. **No such duty applies to your private home growing.** Kamerplanter does not make this distinction yet and treats every garden the same: your name and contact details are removed, and the quantity and treatment data remains as anonymized records. Once the garden is deleted too, they disappear when the period ends.
 
 !!! danger "Your personal garden is deleted with it"
     Your personal garden is irreversibly deleted with everything in it — even when other members are in it; their entries go with it. Those members get an email as soon as you request the deletion and can secure their data until the final deletion. The email names neither you nor your address. Only if someone newly joins after your request is the garden kept for that person, without your name. Details: [Data Retention — What happens to your personal garden](../guides/data-retention.md#what-happens-to-your-personal-garden).
@@ -398,7 +398,7 @@ When you delete your account, the system distinguishes between two photo types:
 | **Personal photos** (profile picture, private notes) | Hard deleted — the original file, its generated preview images (WebP, 128/512/1280 px) and the metadata entry are removed |
 | **Documentary photos** (diary entries, IPM inspections, harvest photos, plant photos) | Retained but decoupled from your account — `created by` is set to `_anonymized`. If EXIF data is present, it is stripped at this step. |
 
-Files are retained because they belong to the plant record and may be subject to statutory retention obligations (CanG, PflSchG). Your name is no longer linked to the photos after anonymization.
+Files are retained because they belong to the plant record and, for cultivation associations or professional users of plant protection products, may be part of records they have to keep. Your name is no longer linked to the photos after anonymization.
 
 !!! note "When another member uploaded the identical file"
     If another member of your garden uploads exactly the same file (identical byte content), each person gets their own entry — but the file itself is stored once and shared. If you delete your account, only your own entry is affected: the stored file and its preview images remain in place as long as at least one other member's entry still points to them, and are only removed once the last entry pointing to them is deleted. Your own entries are always reached by account deletion — regardless of who uploaded the file first.
@@ -416,7 +416,7 @@ When a tenant is deleted (by the platform admin or by a member with the Manageme
 
 Several small database transactions (at most 1000 records each, one collection after the other) then remove every domain record the tenant holds: sites, plants, planting runs, diary entries, tasks, tanks, sensors, feeding and watering logs, notifications, calendar feeds, its own master-data entries (e.g. species, fertilizers or nutrient plans it created itself), memberships, invitations, location assignments and API keys restricted to the tenant — together with every link to a deleted record — and finally the tenant record itself.
 
-One exception applies: harvest and treatment documentation (harvest batches, quality assessments, treatments, inspections) is kept. By law, cultivation associations (KCanG section 26) and professional users of plant protection products (PflSchG section 11) must keep them for several years, and Kamerplanter applies that period to every garden, including private ones (see [Statutory Minimum Retention Periods](../guides/data-retention.md#statutory-minimum-retention-periods)). On these records, each member's account reference is replaced by the same tombstone hash account erasure uses, and name fields (harvester, applicator, inspector, assessor) are emptied — the records themselves remain. The AI call log and the MCP call log are likewise retained until their own retention window expires.
+One exception applies: harvest and treatment documentation (harvest batches, quality assessments, treatments, inspections) is kept for several years in every garden, including private ones. The law requires this only for certain records of cultivation associations (KCanG section 26) and professional users of plant protection products (PflSchG section 11) (see [Statutory Minimum Retention Periods](../guides/data-retention.md#statutory-minimum-retention-periods)). On these records, each member's account reference is replaced by the same tombstone hash account erasure uses, and name fields (harvester, applicator, inspector, assessor) are emptied — the records themselves remain. The AI call log and the MCP call log are likewise retained until their own retention window expires.
 
 Between the batches the worker reports a heartbeat on the deletion record; a worker that crashes is replaced by the daily run after six hours without a heartbeat, a slow but living one is not. After the last batch, the system checks that nothing still references the tenant. If not everything could be removed, or a step failed (e.g. an external service was unreachable), the deletion stays recorded and is retried automatically every day with a growing delay, until it completes fully; the third unsuccessful attempt already raises an operator alert (log event `tenant_erasure.escalated`, timestamp `escalated_at` on the record). The result is documented in the deletion record.
 
@@ -470,7 +470,7 @@ Kamerplanter stores different data categories with different retention periods:
 | Sensor data (hourly aggregate) | 2 years | Storage limitation |
 | Sensor data (daily aggregate) | 5 years | Storage limitation |
 | IP addresses | 7 days, then anonymized | Data minimization |
-| Harvest/treatment data | Legal minimum period | CanG / PflSchG |
+| Harvest/treatment data | Harvest 5 years, treatment 3 years; then deleted if the garden no longer exists | Duty only for cultivation associations (KCanG) and professional users (PflSchG), applied to every garden |
 | Consent log | 3 years after revocation | Accountability |
 | Erasure audit log | 3 years after completion | Accountability |
 | Notifications | Read: 90 days after being read; unread: 180 days. [Running reminders stay](notifications.md#how-long-notifications-stay), even if you leave the garden | Storage limitation — daily cleanup |

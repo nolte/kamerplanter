@@ -355,17 +355,17 @@ Sofort:
 Persoenliche Daten (Art. 17 DSGVO):
 - Werden sofort anonymisiert oder nach 90 Tagen geloescht
 
-Gesetzlich geschuetzte Daten (Art. 17 Abs. 3 lit. b):
+Aufbewahrte Dokumentation:
 - Ernte-Dokumentation und IPM-Behandlungsnachweise:
   Werden anonymisiert (Nutzer-Referenz entfernt),
-  die Daten selbst bleiben erhalten (CanG, PflSchG)
+  die Daten selbst bleiben erhalten (Gruende: siehe unten)
 
 Nach 90 Tagen:
 - Hard-Delete aller verbleibenden persoenlichen Daten
 ```
 
 !!! note "Warum werden Erntedaten nicht vollständig gelöscht?"
-    Manche Betreiber müssen Ernte- und Behandlungsdaten für Prüfungen aufbewahren: Anbauvereinigungen nach dem Konsumcannabisgesetz (§ 26 KCanG) und berufliche Anwender von Pflanzenschutzmitteln nach dem Pflanzenschutzgesetz (§ 11 PflSchG). Für sie erlaubt Art. 17 Abs. 3 lit. b DSGVO die Aufbewahrung. **Für deinen privaten Eigenanbau gilt keine solche Pflicht.** Kamerplanter unterscheidet das bisher nicht und behandelt alle Gärten gleich: Dein Name und deine Kontaktdaten werden entfernt, die Mengen- und Behandlungsdaten bleiben bis zum Ende der Frist als anonymisierte Einträge erhalten.
+    Manche Betreiber müssen Ernte- und Behandlungsdaten für Prüfungen aufbewahren: Anbauvereinigungen nach dem Konsumcannabisgesetz (§ 26 KCanG) und berufliche Anwender von Pflanzenschutzmitteln nach dem Pflanzenschutzgesetz (§ 11 PflSchG). Für sie erlaubt Art. 17 Abs. 3 lit. b DSGVO die Aufbewahrung. **Für deinen privaten Eigenanbau gilt keine solche Pflicht.** Kamerplanter unterscheidet das bisher nicht und behandelt alle Gärten gleich: Dein Name und deine Kontaktdaten werden entfernt, die Mengen- und Behandlungsdaten bleiben als anonymisierte Einträge erhalten. Ist auch der Garten gelöscht, verschwinden sie nach Ablauf der Frist.
 
 !!! danger "Dein persönlicher Garten geht mit"
     Dein persönlicher Garten wird mit allem, was darin ist, unwiderruflich gelöscht — auch wenn weitere Mitglieder darin sind; ihre Einträge gehen dann mit. Diese Mitglieder bekommen eine E-Mail, sobald du die Löschung beantragst, und können bis zur endgültigen Löschung ihre Daten sichern. Die E-Mail nennt weder deinen Namen noch deine Adresse. Nur wenn nach deinem Antrag noch jemand neu beitritt, bleibt der Garten für diese Person erhalten, ohne deinen Namen. Details dazu: [Datenaufbewahrung — Was mit deinem persönlichen Garten passiert](../guides/data-retention.md#was-mit-deinem-personlichen-garten-passiert).
@@ -398,7 +398,7 @@ Wenn du deinen Account löschst, unterscheidet das System zwischen zwei Foto-Typ
 | **Persönliche Fotos** (Profilbild, private Notizen) | Hart gelöscht — die Originaldatei, ihre erzeugten Vorschaubilder (WebP, 128/512/1280 px) und der Metadateneintrag werden entfernt |
 | **Dokumentierende Fotos** (Tagebucheinträge, IPM-Inspektionen, Erntefotos, Pflanzenfotos) | Bleiben erhalten, werden aber von deinem Account entkoppelt — `erstellt von` wird auf `_anonymized` gesetzt. Sind EXIF-Daten vorhanden, werden sie in diesem Schritt ebenfalls entfernt. |
 
-Die Dateien verbleiben, weil sie zum Pflanzendatensatz gehören und ggf. gesetzlichen Aufbewahrungspflichten (CanG, PflSchG) unterliegen. Dein Name ist nach der Anonymisierung nicht mehr mit den Fotos verknüpft.
+Die Dateien verbleiben, weil sie zum Pflanzendatensatz gehören und bei Anbauvereinigungen oder beruflichen Anwendern von Pflanzenschutzmitteln zu aufbewahrungspflichtigen Unterlagen gehören können. Dein Name ist nach der Anonymisierung nicht mehr mit den Fotos verknüpft.
 
 !!! note "Wenn ein anderes Mitglied dieselbe Datei hochgeladen hat"
     Lädt ein anderes Mitglied deines Gartens exakt dieselbe Datei hoch (identischer Byte-Inhalt), bekommt jede Person einen eigenen Eintrag — gespeichert wird die Datei aber nur einmal und geteilt. Löschst du deinen Account, geht nur dein eigener Eintrag: Die gespeicherte Datei samt Vorschaubildern bleibt erhalten, solange noch mindestens ein Eintrag eines anderen Mitglieds darauf zeigt, und wird erst entfernt, wenn der letzte darauf zeigende Eintrag gelöscht wird. Deine eigenen Einträge erreicht die Account-Löschung dabei immer — unabhängig davon, wer die Datei zuerst hochgeladen hat.
@@ -416,7 +416,7 @@ Wenn ein Mandant gelöscht wird (durch den Platform-Admin oder durch ein Mitglie
 
 Danach entfernen mehrere kleine Datenbank-Transaktionen (höchstens 1000 Datensätze je Transaktion, pro Collection nacheinander) sämtliche fachlichen Daten des Mandanten: Standorte, Pflanzen, Pflanzdurchläufe, Tagebucheinträge, Aufgaben, Tanks, Sensoren, Dünge- und Gießprotokolle, Benachrichtigungen, Kalender-Feeds, eigene Stammdaten-Einträge (z. B. selbst angelegte Pflanzenarten, Dünger, Nährstoffpläne), Mitgliedschaften, Einladungen, Standort-Zuweisungen und auf den Mandanten beschränkte API-Schlüssel — zusammen mit jeder Verknüpfung zu einem gelöschten Datensatz — und zuletzt der Mandanten-Datensatz selbst.
 
-Eine Ausnahme gilt für Ernte- und Behandlungsdokumentation (Erntechargen, Qualitätsbewertungen, Behandlungen, Inspektionen): Anbauvereinigungen (§ 26 KCanG) und berufliche Anwender von Pflanzenschutzmitteln (§ 11 PflSchG) müssen sie einige Jahre aufbewahren, und Kamerplanter wendet diese Frist auf alle Gärten an, auch auf private (siehe [Gesetzliche Mindestaufbewahrungsfristen](../guides/data-retention.md#gesetzliche-mindestaufbewahrungsfristen)). Auf diesen Datensätzen wird die Kontenreferenz jedes Mitglieds durch denselben Tombstone-Hash ersetzt, den auch die Konto-Löschung verwendet, und Namensfelder (Ernter, Anwender, Inspektor, Bewerter) werden geleert — die Datensätze selbst bleiben bestehen. Ebenfalls erhalten bleiben das KI-Aufruf-Protokoll und das MCP-Aufruf-Protokoll, bis ihre eigene Aufbewahrungsfrist abläuft.
+Eine Ausnahme gilt für Ernte- und Behandlungsdokumentation (Erntechargen, Qualitätsbewertungen, Behandlungen, Inspektionen): Kamerplanter behält sie in allen Gärten einige Jahre, auch in privaten. Gesetzlich verlangt ist das nur für bestimmte Angaben von Anbauvereinigungen (§ 26 KCanG) und beruflichen Anwendern von Pflanzenschutzmitteln (§ 11 PflSchG) (siehe [Gesetzliche Mindestaufbewahrungsfristen](../guides/data-retention.md#gesetzliche-mindestaufbewahrungsfristen)). Auf diesen Datensätzen wird die Kontenreferenz jedes Mitglieds durch denselben Tombstone-Hash ersetzt, den auch die Konto-Löschung verwendet, und Namensfelder (Ernter, Anwender, Inspektor, Bewerter) werden geleert — die Datensätze selbst bleiben bestehen. Ebenfalls erhalten bleiben das KI-Aufruf-Protokoll und das MCP-Aufruf-Protokoll, bis ihre eigene Aufbewahrungsfrist abläuft.
 
 Der Worker meldet zwischen den Stapeln ein Lebenszeichen am Löschungs-Datensatz; ein Worker, der abstürzt, wird nach sechs Stunden ohne Lebenszeichen vom täglichen Lauf abgelöst, ein langsamer, aber lebender nicht. Nach dem letzten Stapel prüft das System, ob wirklich nichts mehr auf den Mandanten verweist. Konnte nicht alles entfernt werden oder ist ein Schritt fehlgeschlagen (z. B. weil ein externer Dienst nicht erreichbar war), bleibt die Löschung vorgemerkt und wird automatisch täglich mit wachsendem Abstand erneut versucht, bis sie vollständig abgeschlossen ist; schon der dritte erfolglose Versuch löst einen Betreiber-Alarm aus (Log-Ereignis `tenant_erasure.escalated`, Zeitstempel `escalated_at` am Datensatz). Das Ergebnis wird im Löschungs-Datensatz dokumentiert.
 
@@ -470,7 +470,7 @@ Kamerplanter speichert verschiedene Datenkategorien mit unterschiedlichen Aufbew
 | Sensordaten (stündlich aggregiert) | 2 Jahre | Speicherbegrenzung |
 | Sensordaten (täglich aggregiert) | 5 Jahre | Speicherbegrenzung |
 | IP-Adressen | 7 Tage, dann anonymisiert | Datensparsamkeit |
-| Ernte-/Behandlungsdaten | Gesetzliche Mindestfrist | CanG / PflSchG |
+| Ernte-/Behandlungsdaten | Ernte 5 Jahre, Behandlung 3 Jahre; danach gelöscht, wenn der Garten nicht mehr besteht | Pflicht nur für Anbauvereinigungen (KCanG) und berufliche Anwender (PflSchG), angewendet auf alle Gärten |
 | Einwilligungs-Log | 3 Jahre nach Widerruf | Nachweispflicht |
 | Löschungs-Audit-Log | 3 Jahre nach Abschluss | Nachweispflicht |
 | Benachrichtigungen | Gelesen: 90 Tage nach dem Lesen; ungelesen: 180 Tage. [Laufende Erinnerungen bleiben](notifications.md#wie-lange-benachrichtigungen-bleiben), auch wenn du den Garten verlässt | Speicherbegrenzung — täglicher Cleanup |
