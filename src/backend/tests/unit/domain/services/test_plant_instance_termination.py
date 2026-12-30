@@ -68,7 +68,7 @@ class TestTermination:
         self.plant = _plant()
         self.plant_repo.get_or_raise.return_value = self.plant
         self.plant_repo.get_by_key.return_value = self.plant
-        self.plant_repo.update.side_effect = lambda _key, p: p
+        self.plant_repo.write_fields.side_effect = lambda _key, p, _fields: p
         self.task_repo.get_tasks_for_plant.return_value = [_care_task()]
 
     def _service(self, *, with_phase_repo: bool = True) -> PlantInstanceService:
@@ -124,7 +124,7 @@ class TestTermination:
         with pytest.raises(NotFoundError):
             service.remove_plant("plant-1", termination_type=TerminationType.HARVESTED, tenant_key="tenant-a")
 
-        self.plant_repo.update.assert_not_called()
+        self.plant_repo.write_fields.assert_not_called()
         self.task_repo.get_tasks_for_plant.assert_not_called()
         self.task_repo.delete_task.assert_not_called()
 

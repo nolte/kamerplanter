@@ -49,10 +49,9 @@ def _build_service(*, slots: list, plant_specs: list[dict], run: PlantingRun | N
     run_repo.get_by_key.return_value = run if run is not None else _planned_run()
     wire_get_or_raise(run_repo, "PlantingRun")
     run_repo.get_entries.return_value = _entries()
-    run_repo.get_existing_ids_at_location.return_value = set()
+    run_repo.start_with_plants.side_effect = lambda *_args, plants, **_kwargs: [d.plant.instance_id for d in plants]
 
     plant_repo = MagicMock()
-    plant_repo.create.side_effect = lambda plant: plant.model_copy(update={"key": plant.instance_id})
 
     site_repo = MagicMock()
     site_repo.get_slots_by_location.return_value = slots
@@ -76,7 +75,7 @@ def _build_service(*, slots: list, plant_specs: list[dict], run: PlantingRun | N
         rotation_validator=rotation,
         companion_engine=companion,
     )
-    return service, plant_repo, rotation, companion
+    return service, run_repo, rotation, companion
 
 
 def _specs(count: int) -> list[dict]:
@@ -85,7 +84,7 @@ def _specs(count: int) -> list[dict]:
 
 class TestCreatePlantsChecks:
     def test_incompatible_companion_raises_and_creates_nothing(self):
-        service, plant_repo, _rotation, companion = _build_service(
+        service, run_repo, _rotation, companion = _build_service(
             slots=[_fake_slot("A1", "slot_a1"), _fake_slot("A2", "slot_a2")],
             plant_specs=_specs(2),
         )
@@ -95,10 +94,10 @@ class TestCreatePlantsChecks:
             service.create_plants(RUN_KEY, tenant_key=TENANT_KEY)
 
         # Validated up-front — no partial batch is written on a conflict.
-        plant_repo.create.assert_not_called()
+        run_repo.start_with_plants.assert_not_called()
 
     def test_rotation_violation_raises_and_creates_nothing(self):
-        service, plant_repo, rotation, _companion = _build_service(
+        service, run_repo, rotation, _companion = _build_service(
             slots=[_fake_slot("A1", "slot_a1"), _fake_slot("A2", "slot_a2")],
             plant_specs=_specs(2),
         )
@@ -107,10 +106,10 @@ class TestCreatePlantsChecks:
         with pytest.raises(RotationViolationError):
             service.create_plants(RUN_KEY, tenant_key=TENANT_KEY)
 
-        plant_repo.create.assert_not_called()
+        run_repo.start_with_plants.assert_not_called()
 
     def test_compatible_batch_creates_plants_and_runs_checks_per_slot(self):
-        service, plant_repo, rotation, companion = _build_service(
+        service, run_repo, rotation, companion = _build_service(
             slots=[_fake_slot("A1", "slot_a1"), _fake_slot("A2", "slot_a2")],
             plant_specs=_specs(2),
         )
@@ -118,7 +117,7 @@ class TestCreatePlantsChecks:
         result = service.create_plants(RUN_KEY, tenant_key=TENANT_KEY)
 
         assert result["created_count"] == 2
-        assert plant_repo.create.call_count == 2
+        assert len(run_repo.start_with_plants.call_args.kwargs["plants"]) == 2
         # Same argument order as the single-plant path.
         rotation.validate_or_raise.assert_any_call("slot_a1", SPECIES_KEY, tenant_key=TENANT_KEY)
         rotation.validate_or_raise.assert_any_call("slot_a2", SPECIES_KEY, tenant_key=TENANT_KEY)
@@ -128,7 +127,7 @@ class TestCreatePlantsChecks:
     def test_instance_without_slot_skips_checks_without_crashing(self):
         # Two plants, but only one available slot -> the second instance has no
         # slot_key and must skip the checks (mirror the ``if plant.slot_key`` guard).
-        service, plant_repo, rotation, companion = _build_service(
+        service, run_repo, rotation, companion = _build_service(
             slots=[_fake_slot("A1", "slot_a1")],
             plant_specs=_specs(2),
         )
@@ -136,7 +135,7 @@ class TestCreatePlantsChecks:
         result = service.create_plants(RUN_KEY, tenant_key=TENANT_KEY)
 
         assert result["created_count"] == 2
-        assert plant_repo.create.call_count == 2
+        assert len(run_repo.start_with_plants.call_args.kwargs["plants"]) == 2
         # Checks ran only for the single slot-assigned instance.
         rotation.validate_or_raise.assert_called_once_with("slot_a1", SPECIES_KEY, tenant_key=TENANT_KEY)
         companion.check_or_raise.assert_called_once_with(SPECIES_KEY, "slot_a1", tenant_key=TENANT_KEY)
@@ -154,7 +153,7 @@ class TestCreatePlantsChecks:
         tenantless run is no tenant's: 404 before any check runs. The #952
         branch in ``_validate_batch_planting`` stays as defence in depth.
         """
-        service, plant_repo, rotation, companion = _build_service(
+        service, run_repo, rotation, companion = _build_service(
             slots=[_fake_slot("A1", "slot_a1")],
             plant_specs=_specs(1),
             run=_planned_run(tenant_key=""),
@@ -166,7 +165,7 @@ class TestCreatePlantsChecks:
         # Neither validated nor written — no half-planted batch is left behind.
         rotation.validate_or_raise.assert_not_called()
         companion.check_or_raise.assert_not_called()
-        plant_repo.create.assert_not_called()
+        run_repo.start_with_plants.assert_not_called()
 
     def test_checks_skipped_when_engines_unwired(self):
         # Backward-compat: a service built without the engines still creates plants.
@@ -174,10 +173,9 @@ class TestCreatePlantsChecks:
         run_repo.get_by_key.return_value = _planned_run()
         wire_get_or_raise(run_repo, "PlantingRun")
         run_repo.get_entries.return_value = _entries()
-        run_repo.get_existing_ids_at_location.return_value = set()
+        run_repo.start_with_plants.side_effect = lambda *_args, plants, **_kwargs: [d.plant.instance_id for d in plants]
 
         plant_repo = MagicMock()
-        plant_repo.create.side_effect = lambda plant: plant.model_copy(update={"key": plant.instance_id})
 
         site_repo = MagicMock()
         site_repo.get_slots_by_location.return_value = [_fake_slot("A1", "slot_a1")]

@@ -15,10 +15,11 @@ from unittest.mock import MagicMock
 import pytest
 
 from app.common.enums import PlantingRunStatus, PlantingRunType
-from app.common.exceptions import InvalidRunStateError, WriteConflictError
+from app.common.exceptions import DuplicateError, InvalidRunStateError, WriteConflictError
+from app.domain.engines.planting_run_engine import PlantingRunEngine
 from app.domain.models.phase import PhaseHistory
 from app.domain.models.plant_instance import PlantInstance
-from app.domain.models.planting_run import PlantingRun, PlantingRunEntry
+from app.domain.models.planting_run import PlantDraft, PlantingRun, PlantingRunEntry
 from app.domain.services.phase_service import PhaseService
 from app.domain.services.planting_run_service import PlantingRunService
 
@@ -46,6 +47,10 @@ class _Runs:
         self.entries = [PlantingRunEntry(_key="e1", run_key=RUN, species_key="sp", quantity=2, id_prefix="SAL")]
         self.history: list[PhaseHistory] = []
         self.lost: Exception | None = None
+        #: The plants of the run, the ids other plants of the tenant hold, and what the next starts are refused with.
+        self.plants: list[str] = []
+        self.taken: set[str] = set()
+        self.refused: list[Exception] = []
 
     def _write(self, fields: dict[str, Any]) -> PlantingRun:
         self.stored = self.stored.model_copy(update=fields)
@@ -91,6 +96,27 @@ class _Runs:
         if opened is not None:
             self.history.append(opened)
 
+    def start_with_plants(
+        self,
+        key: str,
+        run: PlantingRun,
+        fields: Collection[str],
+        *,
+        revision: str,
+        plants: Sequence[PlantDraft],
+        opened: PhaseHistory | None = None,
+    ) -> list[str]:
+        """All or nothing, as the transaction of the repository is."""
+        if self.refused:
+            raise self.refused.pop(0)
+        self.write_at_revision(key, run, fields, revision=revision, opened=opened)
+        self.plants += [draft.plant.instance_id for draft in plants]
+        return [draft.plant.instance_id for draft in plants]
+
+    def get_taken_instance_ids(self, prefixes: Collection[str], *, tenant_key: str) -> set[str]:
+        assert tenant_key == TENANT
+        return {taken for taken in self.taken if taken.startswith(tuple(prefixes))}
+
     def get_entries(self, key: str) -> list[PlantingRunEntry]:
         return list(self.entries)
 
@@ -108,8 +134,12 @@ class _Runs:
     def delete_entry(self, key: str) -> bool:
         return bool(self.entries.pop())
 
-    def get_runs_for_plant(self, key: str) -> list[PlantingRun]:
-        return []
+    def get_runs_for_plant(self, key: str, *, include_detached: bool = True) -> list[PlantingRun]:
+        """``p_left`` was detached from a run that is still active; without the flag the runs it left count too."""
+        former = PlantingRun(
+            _key="former", tenant_key=TENANT, name="A", run_type="monoculture", status=PlantingRunStatus.ACTIVE
+        )
+        return [former] if key == "p_in" or (key == "p_left" and include_detached) else []
 
     def get_run_plants(self, key: str, include_detached: bool = False) -> list[dict[str, Any]]:
         return []
@@ -119,7 +149,13 @@ class _Runs:
 
 def _service(runs: _Runs) -> PlantingRunService:
     plants, phases, engine = MagicMock(), MagicMock(), MagicMock()
-    plants.create.side_effect = lambda plant: plant.model_copy(update={"key": plant.instance_id})
+
+    def create(plant: PlantInstance) -> PlantInstance:
+        """The write of one plant after the other ``create-plants`` must not use any more."""
+        runs.plants.append(plant.instance_id)
+        return plant.model_copy(update={"key": plant.instance_id})
+
+    plants.create.side_effect = create
     plants.get_by_key.side_effect = lambda key: PlantInstance(
         _key=key,
         instance_id=key,
@@ -133,7 +169,8 @@ def _service(runs: _Runs) -> PlantingRunService:
     phases.get_phase_by_key.side_effect = _growth_phase
     phases.create_phase_history.side_effect = runs.history.append
     engine.validate_run_type_constraints.return_value = None
-    engine.generate_plant_ids.return_value = [{"instance_id": f"SAL_{i}", "species_key": "sp"} for i in range(2)]
+    engine.id_prefix.side_effect = PlantingRunEngine.id_prefix
+    engine.generate_plant_ids.side_effect = PlantingRunEngine().generate_plant_ids
     return PlantingRunService(
         run_repo=runs,  # type: ignore[arg-type]
         plant_repo=plants,
@@ -226,7 +263,7 @@ def test_a_run_starts_together_with_its_first_history_entry() -> None:
     assert (entry.phase_key, entry.entered_at) == ("germination", runs.stored.current_phase_started_at)
 
 
-def test_a_run_does_not_start_when_its_first_history_entry_is_lost() -> None:
+def test_a_run_whose_start_is_lost_stays_planned_without_plants() -> None:
     runs = _Runs(PlantingRunStatus.PLANNED)
     service = _service(runs)
     runs.lost = RuntimeError("write lost")
@@ -240,15 +277,62 @@ def test_a_run_does_not_start_when_its_first_history_entry_is_lost() -> None:
         service.create_plants(RUN, tenant_key=TENANT)
     assert runs.stored.status == PlantingRunStatus.PLANNED
     assert runs.stored.current_phase_key is None
+    assert runs.plants == []
+
+    runs.lost = None
+    assert service.create_plants(RUN, tenant_key=TENANT)["created_count"] == 2
+    assert (len(runs.plants), runs.stored.status) == (2, PlantingRunStatus.ACTIVE)
 
 
-def test_plants_created_for_a_run_that_started_in_between_are_counted_and_leave_its_phase() -> None:
+def test_plants_for_a_run_that_started_in_between_are_refused_and_not_stored() -> None:
+    """The second of two requests: the first one's plants are the run's plants (#3444)."""
     runs = _Runs(PlantingRunStatus.PLANNED)
     runs.meanwhile = {"status": PlantingRunStatus.ACTIVE, "started_at": STARTED, "actual_quantity": 1, **UNDONE}
-    _service(runs).create_plants(RUN, tenant_key=TENANT)
-    assert (runs.stored.actual_quantity, runs.stored.current_phase_key) == (3, "veg")
+    with pytest.raises(InvalidRunStateError):
+        _service(runs).create_plants(RUN, tenant_key=TENANT)
+    assert (runs.stored.actual_quantity, runs.stored.current_phase_key) == (1, "veg")
     assert runs.stored.started_at == STARTED
-    assert [entry for entry in runs.history if entry.plant_instance_key == RUN] == []
+    assert (runs.plants, runs.history) == ([], [])
+
+
+def test_an_id_another_planting_took_in_between_is_numbered_past() -> None:
+    runs = _Runs(PlantingRunStatus.PLANNED)
+    service = _service(runs)
+    numbered = service._engine.generate_plant_ids.side_effect
+
+    def taken_after_the_first_read(*args: Any) -> Any:
+        ids = numbered(*args)
+        if not runs.taken:
+            runs.taken = {"LOC_SAL_01"}
+            runs.refused = [DuplicateError("PlantInstance", "instance_id", "LOC_SAL_01")]
+        return ids
+
+    service._engine.generate_plant_ids.side_effect = taken_after_the_first_read  # type: ignore[method-assign]
+    assert service.create_plants(RUN, tenant_key=TENANT)["instance_ids"] == ["LOC_SAL_02", "LOC_SAL_03"]
+
+
+def test_a_start_that_is_refused_every_time_ends_with_the_conflict() -> None:
+    runs = _Runs(PlantingRunStatus.PLANNED)
+    runs.refused = [WriteConflictError("planting_runs") for _ in range(3)]
+    with pytest.raises(WriteConflictError):
+        _service(runs).create_plants(RUN, tenant_key=TENANT)
+    assert (runs.refused, runs.plants, runs.stored.status) == ([], [], PlantingRunStatus.PLANNED)
+
+
+def test_a_second_run_without_a_location_numbers_past_the_first() -> None:
+    runs = _Runs(PlantingRunStatus.PLANNED)
+    runs.taken = {"LOC_SAL_01", "LOC_SAL_02", "LOC_SALT_03", "bed_SAL_03"}
+    assert _service(runs).create_plants(RUN, tenant_key=TENANT)["instance_ids"] == ["LOC_SAL_03", "LOC_SAL_04"]
+
+
+# ── Adopting a plant that left another run ───────────────────────────────
+
+
+def test_a_plant_detached_from_an_active_run_can_be_adopted() -> None:
+    runs = _Runs(actual_quantity=0)
+    result = _service(runs).adopt_plants(RUN, ["p_left", "p_in"], tenant_key=TENANT)
+    assert result["adopted_keys"] == ["p_left"]
+    assert result["skipped"] == [{"plant_key": "p_in", "reason": "Already in an active run"}]
 
 
 def test_a_run_that_keeps_changing_answers_a_conflict() -> None:
@@ -306,7 +390,9 @@ class _Histories:
         if (self.stored[before.key or ""].exited_at is None) != (before.exited_at is None):
             raise WriteConflictError("phase_histories")
 
-    def update_phase_history(self, key: str, history: PhaseHistory, *, before: PhaseHistory) -> PhaseHistory:
+    def update_phase_history(
+        self, key: str, history: PhaseHistory, *, before: PhaseHistory, plant_key: str | None = None
+    ) -> PhaseHistory:
         self._check(before)
         self.stored[key] = history.model_copy()
         return history
@@ -317,7 +403,9 @@ class _Histories:
         *,
         before: PhaseHistory | None = None,
         reopened: tuple[PhaseHistory, PhaseHistory] | None = None,
+        plant_key: str | None = None,
     ) -> None:
+        self.plant_key = plant_key
         if before is not None:
             self._check(before)
         if reopened is not None:
@@ -352,5 +440,7 @@ def test_deleting_the_current_entry_reopens_the_one_before() -> None:
     histories.meanwhile = False
     plants = _delete_current(histories)
     assert [(key, entry.exited_at) for key, entry in histories.stored.items()] == [("y", None)]
-    _key, plant = plants.update.call_args.args
-    assert (plant.current_phase_key, plant.current_phase_started_at) == ("veg", STARTED)
+    # The repository writes the phase of the plant with it (`test_run_and_history_checked_writes.py`).
+    assert histories.plant_key == "p1"
+    plants.update.assert_not_called()
+    plants.write_phase.assert_not_called()

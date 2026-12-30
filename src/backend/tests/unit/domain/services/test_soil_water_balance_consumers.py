@@ -97,7 +97,7 @@ class TestZoneStatus:
 
 
 class _RunRepo:
-    def get_runs_for_plant(self, plant_key):  # noqa: ANN001, ANN202, ARG002
+    def get_runs_for_plant(self, plant_key, *, include_detached):  # noqa: ANN001, ANN202, ARG002
         return [SimpleNamespace(key="run1")]
 
     def get_run_plants(self, run_key, include_detached=False):  # noqa: ANN001, ANN202, ARG002

@@ -1,4 +1,5 @@
-from typing import Any
+from collections.abc import Collection
+from typing import Any, cast
 
 from arango.database import StandardDatabase
 
@@ -12,7 +13,7 @@ from app.data_access.arango.graph_edges import edges_touching, remove_edges
 from app.data_access.arango.tenant_scope import readable_or_null
 from app.data_access.arango.transactions import stream_transaction
 from app.domain.interfaces.plant_instance_repository import IPlantInstanceRepository
-from app.domain.models.plant_instance import PlantInstance
+from app.domain.models.plant_instance import PHASE_FIELDS, PlantInstance
 from app.domain.models.species_names import CANONICAL_NAME_LANGUAGE, localized_vernacular_name
 
 #: The stored species a plant names, when its tenant may read it (own, global or granted), else ``null``.
@@ -107,23 +108,8 @@ class ArangoPlantInstanceRepository(BaseArangoRepository[PlantInstance], IPlantI
         """The owned-reference check :meth:`create` runs before its write, alone (MCP dry run, #2719)."""
         self._verify_owned_references(plant)
 
-    def update(self, key: PlantID, plant: PlantInstance) -> PlantInstance:
-        """Full-replace update, on the shared base path (#968 §2).
-
-        This used to hand-roll the whole write — ``model_dump``, strip ``_key``
-        and the timestamps, ``collection.update(..., keep_none=False)`` — which
-        meant a ``PlantInstance`` reached ArangoDB without passing the base
-        class's re-validation, on one of the two most central entities in the
-        system. The null-clearing semantics that motivated the hand-rolling are
-        now :attr:`_update_is_full_replace` on the class, so the write itself is
-        the inherited one.
-
-        The override survives only to keep the ``IPlantInstanceRepository``
-        signature (``plant``, ``PlantID``). Two things also changed for the
-        better and are worth naming rather than discovering later: the model is
-        now re-validated before the write, and a missing document now raises
-        :class:`NotFoundError` instead of surfacing the raw
-        ``DocumentUpdateError`` — the hand-rolled version never mapped 1202.
+    def write_fields(self, key: PlantID, plant: PlantInstance, fields: Collection[str]) -> PlantInstance:
+        """See the interface. The model is validated as a whole (#968); a field set to ``None`` is removed.
 
         A plant that stood on a slot has a ``placed_in`` edge to it, whichever write put it there: crop-rotation
         history (``get_history_by_slot``) reads the edge, and only ``create`` wrote one - a plant *moved* onto a
@@ -131,10 +117,23 @@ class ArangoPlantInstanceRepository(BaseArangoRepository[PlantInstance], IPlantI
         left stays: it is that slot's history. Where a plant stands *now* is its own ``slot_key``, which the
         occupancy reads select by (``get_active_by_slot``, #2774).
         """
-        updated = super().update(key, plant)
-        if plant.slot_key:
+        if phase := sorted(set(PHASE_FIELDS).intersection(fields)):
+            raise ValueError(f"{', '.join(phase)} of a plant are written with write_phase")
+        if not self._owned_reference_fields.keys().isdisjoint(fields):
+            self._verify_changed_owned_references(key, plant)
+        updated = self._write_only(key, plant, fields)
+        if plant.slot_key and "slot_key" in fields:
             self.create_edge_if_absent(col.PLACED_IN, f"{col.PLANT_INSTANCES}/{key}", f"{col.SLOTS}/{plant.slot_key}")
         return updated
+
+    def write_phase(self, key: PlantID, plant: PlantInstance) -> PlantInstance:
+        return self._write_only(key, plant, PHASE_FIELDS)
+
+    def _write_only(self, key: PlantID, plant: PlantInstance, fields: Collection[str]) -> PlantInstance:
+        if unknown := sorted(set(fields).difference(PlantInstance.model_fields)):
+            raise ValueError(f"PlantInstance has no field {', '.join(unknown)}")
+        untouched = PlantInstance.model_fields.keys() - set(fields)
+        return cast(PlantInstance, self._wrap(self._update_doc(key, plant, untouched=untouched)))
 
     def increment_chill_days(self, key: PlantID) -> int | None:
         """One AQL statement: the liveness check and the increment cannot be interleaved (#1970)."""

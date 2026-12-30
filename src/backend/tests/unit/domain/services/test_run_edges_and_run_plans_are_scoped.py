@@ -78,7 +78,7 @@ def _run_repo(status: PlantingRunStatus = PlantingRunStatus.ACTIVE) -> MagicMock
 
 
 def _updated_plants(plant_repo: MagicMock) -> list[str]:
-    return [call.args[0] for call in plant_repo.update.call_args_list]
+    return [call.args[0] for call in plant_repo.write_fields.call_args_list]
 
 
 # ── SEC-001 sweep: PlantingRunService walks run edges ───────────────────────
@@ -102,7 +102,9 @@ def test_batch_phase_dates_never_touch_another_tenants_phase_history() -> None:
     service.batch_update_phase_dates(RUN, "veg", entered_at=datetime(2026, 2, 1, tzinfo=UTC), tenant_key=OWN)
     assert [c.args[0] for c in phase_repo.get_phase_history.call_args_list] == ["p_own"]
     assert [c.args[0] for c in phase_repo.update_phase_history.call_args_list] == ["h_p_own"]
-    assert _updated_plants(plant_repo) == ["p_own"]
+    # The phase of the plant goes along with its own entry and is no write of its own (#3444).
+    assert [c.kwargs["plant_key"] for c in phase_repo.update_phase_history.call_args_list] == ["p_own"]
+    assert _updated_plants(plant_repo) == []
 
 
 def test_reslotting_a_run_moves_only_the_tenants_own_plants() -> None:
@@ -117,7 +119,7 @@ def test_reslotting_a_run_moves_only_the_tenants_own_plants() -> None:
 def test_reslotting_reads_plants_through_the_repository_interface() -> None:
     """The release loop called ``plant_repo.get``, which the real repository does not have."""
     # ``get_active_by_slot``: the release frees a slot only once no plant is left on it (#2727 review).
-    plant_repo = MagicMock(spec=["get_by_key", "update", "get_active_by_slot"])
+    plant_repo = MagicMock(spec=["get_by_key", "write_fields", "get_active_by_slot"])
     plant_repo.get_by_key.side_effect = _plants().get_by_key.side_effect
     plant_repo.get_active_by_slot.return_value = []
     service = PlantingRunService(run_repo=_run_repo(), plant_repo=plant_repo, engine=MagicMock(), site_repo=_Sites())

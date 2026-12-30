@@ -187,23 +187,23 @@ def test_gp_acc_020_the_plants_stand_on_the_planned_slots_in_sequence_order(worl
 
 def test_a_slot_patch_between_the_read_and_the_occupation_survives_2727(world, monkeypatch) -> None:
     """#2727: ``create_plants`` reads the planned slots, then marks each occupied. A ``PATCH /slots`` that lands in
-    between (here: right as the first plant is created, after the read) used to be reverted by the occupation
+    between (here: right before the plants are stored, after the read) used to be reverted by the occupation
     write, which wrote the whole slot it had read back. The occupation now writes the flag alone."""
     run = world.service.create_run(run_of(), [entry_of(quantity=1)], tenant_key=A)
     (slot_key,) = [e["_to"].split("/")[1] for e in edges(world, col.RUN_PLANNED_AT)]
     moved = {"kind": "point", "origin": [1.25, 0.75]}
-    create = world.service._plant_repo.create
+    start = world.service._repo.start_with_plants
 
-    def patch_then_create(plant):
+    def patch_then_start(*args, **kwargs):
         ArangoGardenPlanRepository(world.db).update_slot_fields(  # the columns PATCH /slots writes
             slot_key,
             {"geometry": moved, "geometry_source": "editor", "capacity_plants": 3},
             read=ArangoSiteRepository(world.db).get_slot_by_key(slot_key),
             slot_rules=None,  # no geometry rule in play: the capacity and the point stay in the bed
         )
-        return create(plant)
+        return start(*args, **kwargs)
 
-    monkeypatch.setattr(world.service._plant_repo, "create", patch_then_create)
+    monkeypatch.setattr(world.service._repo, "start_with_plants", patch_then_start)
 
     world.service.create_plants(run.key, tenant_key=A)
 
@@ -515,3 +515,26 @@ def test_a_quick_planting_on_a_bed_that_lost_its_frame_is_a_409_not_plants_witho
 
     assert edges(world, col.PLANTING_RUNS) == [] and edges(world, col.PLANT_INSTANCES) == []
     assert edges(world, col.SLOTS) == []
+
+
+@pytest.mark.parametrize("location_key", [None, "bed"])
+def test_a_second_run_with_the_same_prefix_numbers_past_the_first_3444(world, location_key) -> None:
+    """Without a location, or without a slot, no plant was found by its bed and every run began at 01."""
+    ids = []
+    for name in ("First", "Second"):
+        run = world.service.create_run(
+            run_of(name=name, location_key=location_key, planned_until=None),
+            [entry_of(quantity=2, layout_strategy=None)],
+            tenant_key=A,
+        )
+        ids += world.service.create_plants(run.key, tenant_key=A, assign_to_slots=False)["instance_ids"]
+    prefix = location_key or "LOC"
+    assert ids == [f"{prefix}_TOM_0{number}" for number in (1, 2, 3, 4)]
+
+
+def test_a_second_quick_planting_in_a_bed_numbers_past_the_first_3444(world) -> None:
+    def plant() -> list[str]:
+        request = QuickPlantingInput(species_key="sp", quantity=2, planted_on=D(2026, 5, 20))
+        return world.service.quick_plant("bed", tenant_key=A, role=TenantRole.GROWER, request=request).plant_keys
+
+    assert len({*plant(), *plant()}) == 4

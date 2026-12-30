@@ -13,6 +13,37 @@ from app.common.enums import (
 )
 from app.domain.models.site import MAX_CONTAINER_VOLUME_L
 
+#: Where a plant stands in its life. Only a phase change writes them (REQ-013 §4.3c): together, or with its history.
+PHASE_FIELDS = ("current_phase_key", "current_phase_started_at", "reversion_count")
+
+#: How a plant ended (REQ-003 E5).
+END_FIELDS = (
+    "termination_type",
+    "termination_cause",
+    "failure_cause_class",
+    "failure_pathogen",
+    "failure_pathogen_confirmed",
+    "failure_pathogen_source",
+    "removed_on",
+)
+
+#: What a gardener edits on a plant: the body of ``PUT``/``PATCH /plant-instances/{key}``.
+EDITABLE_FIELDS = (
+    "instance_id",
+    "species_key",
+    "cultivar_key",
+    "site_key",
+    "location_key",
+    "slot_key",
+    "substrate_batch_key",
+    "substrate_key",
+    "plant_name",
+    "planted_on",
+    "container_volume_liters",
+    "substrate_type_override",
+    "cultivation_cycle_type",
+)
+
 
 class PlantInstance(BaseModel):
     key: str | None = Field(default=None, alias="_key")

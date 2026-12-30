@@ -4,8 +4,8 @@ The bootstrap added in round 3 sat on `PlantInstanceService.create_plant` only, 
 two paths write a `PlantInstance` without going through it — both of them named in
 `plant_instance_service`'s own module docstring since #1349:
 
-* `PlantingRunService.create_plants` writes each batch instance straight to the
-  repository, so a run of forty plants produced forty plants that would never have
+* `PlantingRunService.create_plants` hands its batch straight to the repository
+  (`start_with_plants` since #3444), so a run of forty plants produced forty plants that would never have
   received a care reminder;
 * `_spawn_pup` does the same for the D10 pup.
 
@@ -52,7 +52,7 @@ _EXEMPT: dict[str, str] = {}
 
 
 def _plant_writing_methods() -> dict[str, ast.FunctionDef]:
-    """Methods that call ``<plant repo>.create(...)``, by ``file::method``."""
+    """Methods that call ``<plant repo>.create(...)`` or ``start_with_plants(...)``, by ``file::method``."""
     found: dict[str, ast.FunctionDef] = {}
     for path in sorted(_SERVICES.glob("*.py")):
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
@@ -62,6 +62,8 @@ def _plant_writing_methods() -> dict[str, ast.FunctionDef]:
             for call in ast.walk(node):
                 if not (isinstance(call, ast.Call) and isinstance(call.func, ast.Attribute)):
                     continue
+                if call.func.attr == "start_with_plants":
+                    found[f"{path.name}::{node.name}"] = node
                 if call.func.attr != "create":
                     continue
                 target = call.func.value
@@ -101,7 +103,7 @@ def test_the_scan_finds_the_known_plant_writers():
 
     assert "plant_instance_service.py::create_plant" in found, found
     assert "plant_instance_service.py::_spawn_pup" in found, found
-    assert "planting_run_service.py::create_plants" in found, found
+    assert "planting_run_service.py::_start_with_new_plants" in found, found
 
 
 @pytest.mark.parametrize("qualified", sorted(_plant_writing_methods()))

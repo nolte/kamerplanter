@@ -87,7 +87,7 @@ _DRAFT_ONLY: dict[str, str] = {
 }
 
 #: Calls that store a plant row, for the draft-only check.
-_PERSISTING_CALLS = frozenset({"create", "create_plant", "create_plants", "insert"})
+_PERSISTING_CALLS = frozenset({"create", "create_plant", "create_plants", "start_with_plants", "insert"})
 
 
 def _module_files() -> list[Path]:
@@ -244,12 +244,12 @@ class TestEveryCreationPathBootstrapsTheCareProfile:
         [
             # The three real writers of a `plant_instances` row, measured 2026-09-17
             # (`plant_instance_service.create_plant` / `_spawn_pup`,
-            # `planting_run_service.create_plants`), plus the wizard that reaches one
+            # `planting_run_service._start_with_new_plants`), plus the wizard that reaches one
             # of them. A floor, not a list: if the scan stops finding these it has
             # stopped finding anything, and the assertion above would pass over a tree
             # full of unbootstrapped paths.
             "create_plant",
-            "create_plants",
+            "_start_with_new_plants",
             "_spawn_pup",
             "_create_plants",
         ],

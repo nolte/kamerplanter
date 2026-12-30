@@ -179,7 +179,7 @@ class _RunRepo:
         self._run_key = run_key
         self._plant_count = plant_count
 
-    def get_runs_for_plant(self, plant_key):  # noqa: ARG002
+    def get_runs_for_plant(self, plant_key, *, include_detached):  # noqa: ARG002
         if self._run_key is None:
             return []
         return [SimpleNamespace(key=self._run_key)]
