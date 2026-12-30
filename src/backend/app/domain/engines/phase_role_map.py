@@ -14,7 +14,7 @@ no explicit flags.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 
 from app.common.enums import KcPlantType, KcStage
 
@@ -271,3 +271,18 @@ def thinned_start_index(names: list[str]) -> int | None:
     if "seedling" in roles:
         return roles.index("seedling")
     return next((index for index, role in enumerate(roles) if role != "germination"), 0)
+
+
+def growing_restart_order(phases: Iterable[tuple[int, str]], anchor: int) -> int | None:
+    """The ``sequence_order`` of the phase a perennial grows on in once its rest is over (#3446).
+
+    ``phases`` are the ``(sequence_order, name)`` pairs of the linear path, ``anchor`` is the restart entry of the
+    sequence. An anchor that is itself a rest phase opens the cycle with the rest: growth goes on in the next phase
+    that is none, from the front again where the rest closes the sequence. ``None`` when the anchor is no phase of the
+    path or every phase rests.
+    """
+    ordered = sorted(phases)
+    start = next((i for i, (order, _) in enumerate(ordered) if order == anchor), None)
+    if start is None:
+        return None
+    return next((order for order, name in ordered[start:] + ordered[:start] if not is_rest_phase(name)), None)

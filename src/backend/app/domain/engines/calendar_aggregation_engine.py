@@ -295,14 +295,19 @@ class CalendarAggregationEngine:
 
             # No preview for days on which the plant's phase silences the watering reminder (REQ-022, #3446).
             spans = self._phase_spans(doc, now)
-            if not spans and ReminderType.WATERING in silenced_reminder_types(doc.get("current_phase")):
+            if not spans and ReminderType.WATERING in silenced_reminder_types(doc.get("current_phase"), profile):
                 continue
+            # A phase that outlasts its typical duration goes on until the plant leaves it.
+            ends = [date.max if span.status == "current" and span.end <= now else span.end.date() for span in spans]
             silenced = [
-                # A phase that outlasts its typical duration goes on until the plant leaves it.
-                (span.start.date(), date.max if span.status == "current" and span.end <= now else span.end.date())
-                for span in spans
-                if ReminderType.WATERING in silenced_reminder_types(span.name)
+                (span.start.date(), end)
+                for span, end in zip(spans, ends, strict=True)
+                if ReminderType.WATERING in silenced_reminder_types(span.name, profile)
             ]
+            # Winter care is a state of today; the preview lets it end with the phase the plant is in.
+            winter_care_until = next(
+                (end for span, end in zip(spans, ends, strict=True) if span.status == "current"), date.max
+            )
 
             # Build phase intervals from lifecycle + cultivar overrides
             phase_intervals = self._build_phase_intervals(spans, doc.get("cultivar_phase_overrides"))
@@ -316,6 +321,7 @@ class CalendarAggregationEngine:
                 # (REQ-022, #3201); a row without one is read as northern.
                 hemisphere=doc.get("hemisphere") or "north",
                 phase_intervals=phase_intervals or None,
+                winter_care_until=winter_care_until,
             )
 
             plant_label = doc.get("plant_name") or doc.get("instance_id") or ""

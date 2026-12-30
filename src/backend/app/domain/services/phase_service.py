@@ -20,7 +20,7 @@ from app.domain.engines.expected_harvest import (
 )
 from app.domain.engines.phase_entry_overrides import effective_entry_values, entries_of_species
 from app.domain.engines.phase_key_resolver import PhaseKeyResolver, ResolvedPhase
-from app.domain.engines.phase_role_map import core_phase
+from app.domain.engines.phase_role_map import core_phase, growing_restart_order
 from app.domain.engines.phase_transition_engine import PhaseTransitionEngine
 from app.domain.engines.resource_profile_generator import ResourceProfileGenerator
 from app.domain.interfaces.phase_repository import IPhaseRepository
@@ -31,7 +31,7 @@ from app.domain.interfaces.species_repository import ISpeciesRepository
 from app.domain.models.failure_cause import BOLTING_PHASE_NAME
 from app.domain.models.lifecycle import GrowthPhase, LifecycleConfig
 from app.domain.models.phase import NutrientProfile, PhaseHistory, PhaseTransitionRule, RequirementProfile
-from app.domain.models.phase_sequence import linear_path
+from app.domain.models.phase_sequence import PhaseSequenceEntry, linear_path
 from app.domain.models.plant_instance import PlantInstance
 from app.domain.services.fields_kept_on_edit import keep_stored_fields
 from app.domain.services.species_visibility import readable_species
@@ -608,7 +608,13 @@ class PhaseService:
             # anchor → the lifecycle terminates rather than looping.
             if not seq.is_repeating or seq.cycle_restart_entry_order is None:
                 return None
-            target = next((e for e in entries_sorted if e.sequence_order == seq.cycle_restart_entry_order), None)
+            restart_order: int | None = seq.cycle_restart_entry_order
+            if current.sequence_order == restart_order:
+                # The rest phase that closes the cycle is its own restart entry (#3446).
+                restart_order = growing_restart_order(
+                    ((e.sequence_order, self._entry_name(e)) for e in entries_sorted), restart_order
+                )
+            target = next((e for e in entries_sorted if e.sequence_order == restart_order), None)
             if target is None or not target.key:
                 return None
             return SequenceAutoTarget(target.key, duration, is_restart=True, current_is_terminal=True)
@@ -617,6 +623,12 @@ class PhaseService:
         if not forward:
             return None
         return SequenceAutoTarget(forward[0].key or "", duration, is_restart=False, current_is_terminal=False)
+
+    def _entry_name(self, entry: PhaseSequenceEntry) -> str:
+        definition = (
+            self._phase_seq_repo.get_definition_by_key(entry.phase_definition_key) if self._phase_seq_repo else None
+        )
+        return definition.name if definition else ""
 
     def _entry_duration_days(self, entry) -> int:  # noqa: ANN001 — PhaseSequenceEntry (avoid import churn)
         """Duration of a sequence entry: its override, else the definition default."""
@@ -657,21 +669,22 @@ class PhaseService:
         return None
 
     def resolve_cycle_restart_phase_key(self, species_key: str) -> str | None:
-        """Resolve the phase key of a species' cycle-restart anchor (ADR-006 E3/E4).
+        """Resolve the phase a species grows on in when its cycle restarts (ADR-006 E3/E4).
 
         The anchor is the phase whose ``sequence_order`` equals the sequence's
         ``cycle_restart_entry_order`` (Weg B) / the LifecycleConfig's
-        ``cycle_restart_phase_order`` (legacy). Returns ``None`` when the species
-        defines no restart anchor.
+        ``cycle_restart_phase_order`` (legacy). An anchor that is itself a rest phase
+        leads to the next growing phase in sequence order (#3446,
+        :func:`growing_restart_order`). Returns ``None`` when the species defines no
+        restart anchor.
         """
         phases, _cycle, meta = self._resolve_phases_for_species(species_key)
         restart_order = meta.get("cycle_restart_entry_order")
         if restart_order is None:
             return None
-        for phase in phases:
-            if phase.get("sequence_order") == restart_order and phase.get("key"):
-                return phase["key"]
-        return None
+        path = [phase for phase in phases if phase.get("key") and not phase.get("is_off_path")]
+        order = growing_restart_order(((phase["sequence_order"], phase["name"]) for phase in path), restart_order)
+        return next((phase["key"] for phase in path if phase["sequence_order"] == order), None)
 
     def transition_phase(
         self,

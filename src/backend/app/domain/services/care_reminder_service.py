@@ -965,7 +965,7 @@ class CareReminderService:
         )
         if reminder_type == ReminderType.WATERING and (
             self._watering_interval_now(profile) is None
-            or (task is not None and task.is_from_care_automation and self._phase_silences_watering(plant))
+            or (task is not None and task.is_from_care_automation and self._phase_silences_watering(plant, profile))
         ):
             if task is None or task.status != TaskStatus.PENDING:
                 return None
@@ -981,7 +981,7 @@ class CareReminderService:
         )
         return task if retimed else None
 
-    def close_silenced_care_tasks(self, current: PlantInPhase, *, tenant_key: str) -> list[Task]:
+    def close_silenced_care_tasks(self, current: PlantInPhase, profile: CareProfile, *, tenant_key: str) -> list[Task]:
         """Close the plant's open care tasks its current phase silences (REQ-022 "Ruhephasen", #3446).
 
         The #1061 rule for every silenced type: a task whose reminder no longer applies ends as ``SKIPPED`` with its
@@ -995,7 +995,7 @@ class CareReminderService:
         if self._task_repo is None or not plant_key or not tenant_key or current.plant.tenant_key != tenant_key:
             return []
         closed: list[Task] = []
-        for reminder_type in silenced_reminder_types(current.phase_name):
+        for reminder_type in silenced_reminder_types(current.phase_name, profile):
             task = self._task_repo.find_open_care_task(
                 plant_key, reminder_type, tenant_key, include_completed_today=False
             )
@@ -1008,8 +1008,8 @@ class CareReminderService:
                 closed.append(skipped)
         return closed
 
-    def _phase_silences_watering(self, plant: PlantInstance) -> bool:
-        return ReminderType.WATERING in silenced_reminder_types(self.current_phase_name(plant))
+    def _phase_silences_watering(self, plant: PlantInstance, profile: CareProfile) -> bool:
+        return ReminderType.WATERING in silenced_reminder_types(self.current_phase_name(plant), profile)
 
     def _watering_interval_now(self, profile: CareProfile) -> int | None:
         """The watering interval the engine answers for *profile* now; ``None`` means no watering cadence."""
@@ -2359,7 +2359,9 @@ class CareReminderService:
         if current is None or not tenant_key:
             return None
         plant = current.plant
-        if plant.tenant_key != tenant_key or ReminderType.WATERING in silenced_reminder_types(current.phase_name):
+        if plant.tenant_key != tenant_key:
+            return None
+        if ReminderType.WATERING in silenced_reminder_types(current.phase_name, profile):
             return None
         plant_label = plant.plant_name or plant.instance_id or plant_key
 

@@ -5,8 +5,8 @@ switched only the *care* mode (``dormancy_care_activator``) and the overwinterin
 materialisation, never the biological growth phase — while the growth-phase cycle
 restart (REQ-003) was never driven at all. This coupler closes that gap: on the
 season transition into ``winter_dormancy`` the affected plants' growth phase is
-driven to ``dormancy``, and on ``pre_spring`` the perennial cycle is restarted at
-its restart anchor.
+driven to ``dormancy``, and on ``pre_spring`` the perennial cycle is restarted in
+its first growing phase after the rest.
 
 Instance gating (ADR-006 E3) reads the central ``resolve_effective_cycle`` cascade
 (Phase 2 / E1): an instance is treated as perennial only when its EFFECTIVE cycle
@@ -86,9 +86,11 @@ class SeasonPhaseCoupler:
     def restart_cycle(self, plant: PlantInstance) -> bool:
         """On ``pre_spring``: restart an effectively-perennial plant's cycle.
 
-        Transitions to the species' cycle-restart anchor (sprouting/vegetative, E4),
-        which the transition engine records as a perennial cycle restart (cycle number
-        increments). Returns ``True`` when the restart fired.
+        Transitions to the first growing phase after the rest (#3446): the species'
+        cycle-restart anchor (E4), or the next phase that is no rest where the anchor
+        is one. The transition engine records a perennial cycle restart; the cycle
+        number goes up unless entering the rest phase already raised it. Returns
+        ``True`` when the restart fired.
         """
         if not self._is_effective_perennial(plant):
             return False

@@ -84,22 +84,58 @@ _ALL_BUT_INSPECTION: frozenset[ReminderType] = frozenset(
     }
 )
 
-#: REQ-022 "Ruhephasen" (operator decision 2026-12-30, #3446): which reminders a phase silences, by phase name. The one
-#: owner of the rule. Not derived from ``phase_role_map``: there ``winter_rest`` and ``dormancy`` share one role, while
-#: a plant in ``winter_rest`` is still watered. A phase that is not listed silences nothing.
+#: REQ-022 "Ruhephasen" (operator decisions 2026-12-30, #3446): which reminders a phase silences, by phase name. Not
+#: derived from ``phase_role_map``: there ``winter_rest`` and ``dry_storage`` share one role, while a plant in
+#: ``winter_rest`` is still watered. A phase that is not listed silences nothing. Read only through
+#: :func:`silenced_reminder_types`, the one owner of the rule.
 _SILENCED_BY_PHASE: dict[str, frozenset[ReminderType]] = {
-    "dormancy": _ALL_BUT_INSPECTION,
+    "dormancy": _ALL_BUT_INSPECTION,  # watering: see _WATERED_AS_WINTER_CARE_SAYS
     "dry_storage": _ALL_BUT_INSPECTION,
+    "winter_hull_change": _ALL_BUT_INSPECTION,
     "winter_rest": _FERTILIZING_ONLY,
     "rest_phase": _FERTILIZING_ONLY,
     "maintenance": _FERTILIZING_ONLY,
     "repotting_recovery": _FERTILIZING_ONLY,
+    "summer_rest": _FERTILIZING_ONLY,
+    "cool_rest": _FERTILIZING_ONLY,
+    "rest_after_bloom": _FERTILIZING_ONLY,
+    "summer_dormancy": _FERTILIZING_ONLY,
+    "winter_dormancy": _FERTILIZING_ONLY,
 }
+#: Rest phases in which the winter care of the plant decides about watering.
+_WATERED_AS_WINTER_CARE_SAYS: frozenset[str] = frozenset({"dormancy"})
 
 
-def silenced_reminder_types(phase_name: str | None) -> frozenset[ReminderType]:
-    """The care reminders a plant does not get while it is in the phase of this name."""
-    return _SILENCED_BY_PHASE.get(phase_name.lower(), frozenset()) if phase_name else frozenset()
+def winter_care_stops_watering(profile: CareProfile) -> bool:
+    """Whether active winter care (REQ-047 §3.5) sets the watering to ``none``."""
+    return profile.dormancy_care_mode and profile.dormancy_watering == "none"
+
+
+def silenced_reminder_types(phase_name: str | None, profile: CareProfile) -> frozenset[ReminderType]:
+    """The care reminders a plant with this care profile does not get while it is in the phase of this name."""
+    phase = (phase_name or "").lower()
+    silenced = _SILENCED_BY_PHASE.get(phase, frozenset())
+    if phase in _WATERED_AS_WINTER_CARE_SAYS and not winter_care_stops_watering(profile):
+        return silenced - {ReminderType.WATERING}
+    return silenced
+
+
+def watering_interval_days(profile: CareProfile, base: int, *, is_winter: bool, winter_care: bool = True) -> int | None:
+    """The watering interval that follows from ``base``; ``None`` when winter care stops the watering.
+
+    While winter care is active and has a setting, the setting replaces the seasonal winter multiplier (REQ-047 §3.5):
+    ``none`` no watering, ``minimal`` about 38 days, ``reduced`` ``winter_watering_multiplier x 1.5`` of the base,
+    ``normal`` the base. ``winter_care=False`` answers for a day on which winter care is over.
+    """
+    if winter_care and profile.dormancy_care_mode and profile.dormancy_watering is not None:
+        if winter_care_stops_watering(profile):
+            return None
+        if profile.dormancy_watering == "minimal":
+            return 38
+        if profile.dormancy_watering == "reduced":
+            return max(1, int(base * profile.winter_watering_multiplier * 1.5))
+        return base
+    return max(1, int(base * profile.winter_watering_multiplier)) if is_winter else base
 
 
 # ── Care style presets ─────────────────────────────────────────────────
@@ -702,7 +738,7 @@ class CareReminderEngine:
             return winter_quarter_has_livedata
 
         # The plant's phase: the dashboard, the generated tasks and the calendar preview read the same rule.
-        if reminder_type in silenced_reminder_types(current_phase):
+        if reminder_type in silenced_reminder_types(current_phase, profile):
             return False
 
         # Deadheading (REQ-022 §3.2 / AB-016) — blooming ornamentals only, and
@@ -1016,15 +1052,7 @@ class CareReminderEngine:
         if reminder_type == ReminderType.WATERING:
             # Phase-specific interval takes priority over care profile
             base = phase_watering_interval or profile.watering_interval_learned or profile.watering_interval_days
-            # REQ-047 §3.5 dormancy-care mode replaces the seasonal multiplier with
-            # the discrete dormancy_watering regime.
-            if profile.dormancy_care_mode and profile.dormancy_watering is not None:
-                dormant = self._dormancy_watering_interval(profile, base)
-                if dormant is not None or profile.dormancy_watering == "none":
-                    return dormant
-            if is_winter:
-                return int(base * profile.winter_watering_multiplier)
-            return base
+            return watering_interval_days(profile, base, is_winter=is_winter)
 
         if reminder_type == ReminderType.FERTILIZING:
             return profile.fertilizing_interval_learned or profile.fertilizing_interval_days
@@ -1042,23 +1070,6 @@ class CareReminderEngine:
             return profile.humidity_check_interval_days
 
         return None
-
-    @staticmethod
-    def _dormancy_watering_interval(profile: CareProfile, base: int) -> int | None:
-        """REQ-047 §3.5 — discrete dormancy watering interval (days).
-
-        ``none`` → no watering reminder; ``minimal`` → ~38 days; ``reduced`` →
-        ``winter_watering_multiplier × 1.5`` of the base; ``normal`` → the plain
-        seasonal interval.
-        """
-        regime = profile.dormancy_watering
-        if regime == "none":
-            return None
-        if regime == "minimal":
-            return 38
-        if regime == "reduced":
-            return max(1, int(base * profile.winter_watering_multiplier * 1.5))
-        return base
 
     @staticmethod
     def _is_winter(month: int, hemisphere: str) -> bool:

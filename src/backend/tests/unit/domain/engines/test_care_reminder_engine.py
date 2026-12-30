@@ -162,7 +162,7 @@ class TestShouldGenerateReminder:
     engine = CareReminderEngine()
 
     def test_dormancy_suppresses_watering(self):
-        profile = _make_profile()
+        profile = _make_profile(dormancy_care_mode=True, dormancy_watering="none")
         assert (
             self.engine.should_generate_reminder(
                 profile,
@@ -186,14 +186,16 @@ class TestShouldGenerateReminder:
     @pytest.mark.parametrize(
         ("phases", "silenced"),
         [
-            (("dormancy", "Dormancy", "dry_storage"), {t.value for t in _CARE_TYPES} - {"pest_check"}),
+            (("dry_storage", "Dry_Storage", "winter_hull_change"), {t.value for t in _CARE_TYPES} - {"pest_check"}),
+            (("dormancy",), {t.value for t in _CARE_TYPES} - {"pest_check", "watering"}),
             (("winter_rest", "rest_phase", "maintenance", "repotting_recovery"), {"fertilizing"}),
+            (("summer_rest", "cool_rest", "rest_after_bloom", "summer_dormancy", "winter_dormancy"), {"fertilizing"}),
             (("senescence", "hardening_off", "acclimatization", "vegetative", None), set()),
         ],
-        ids=["inspection only", "no fertilizing", "nothing silenced"],
+        ids=["inspection only", "dormancy", "no fertilizing", "other rests", "nothing silenced"],
     )
     def test_the_phase_silences_exactly_its_reminders(self, phases, silenced):
-        """#3446 — operator decision 2026-12-30, REQ-022 "Ruhephasen"."""
+        """#3446 — operator decisions 2026-12-30, REQ-022 "Ruhephasen"; a plant without winter care."""
         profile = _make_profile(
             care_style=CareStyleType.OUTDOOR_ANNUAL_ORNAMENTAL,
             fertilizing_active_months=[6],

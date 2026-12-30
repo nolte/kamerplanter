@@ -1,8 +1,8 @@
 """#3446 — a plant's rest phase silences the same care reminders on the dashboard and in the generated tasks.
 
-Operator decision 2026-12-30 (REQ-022 §3, "Ruhephasen"): ``dormancy``/``dry_storage`` leave inspection only,
-``winter_rest``/``rest_phase``/``maintenance`` silence fertilizing, ``senescence``/``hardening_off``/
-``acclimatization`` silence nothing.
+Operator decisions 2026-12-30 (REQ-022 §3, "Ruhephasen"): ``dry_storage``/``winter_hull_change`` leave inspection only;
+``dormancy`` as well, but there the winter care of the plant decides about watering; the other rest phases silence
+fertilizing; ``senescence``/``hardening_off``/``acclimatization`` silence nothing.
 
 The service, the engine and the daily task are the real ones; only the repositories are doubles. The phase is stored
 once as an entry of a phase sequence and once as an older growth phase.
@@ -40,11 +40,17 @@ W, F, P = ReminderType.WATERING, ReminderType.FERTILIZING, ReminderType.PEST_CHE
 EVERYTHING = {W, F, P, ReminderType.REPOTTING, ReminderType.HUMIDITY_CHECK}
 
 EXPECTED = {
-    "dormancy": {P},
+    "dormancy": {P, W},
     "dry_storage": {P},
+    "winter_hull_change": {P},
     "winter_rest": EVERYTHING - {F},
     "rest_phase": EVERYTHING - {F},
     "maintenance": EVERYTHING - {F},
+    "summer_rest": EVERYTHING - {F},
+    "cool_rest": EVERYTHING - {F},
+    "rest_after_bloom": EVERYTHING - {F},
+    "summer_dormancy": EVERYTHING - {F},
+    "winter_dormancy": EVERYTHING - {F},
     "senescence": EVERYTHING,
     "hardening_off": EVERYTHING,
     "acclimatization": EVERYTHING,
@@ -93,6 +99,7 @@ class _World:
             created_at=datetime(2024, 1, 1, tzinfo=UTC),
             **profile,
         )
+        self.profile = care_profile
         self.care_repo = MagicMock()
         self.care_repo.get_profile_by_plant_key.return_value = care_profile
         self.care_repo.get_all_profiles.return_value = [care_profile]
@@ -215,17 +222,43 @@ def test_the_daily_run_generates_what_the_phase_leaves(phase: str, space: str, m
     assert world.open_types() == EXPECTED[phase]
 
 
-def test_no_path_creates_a_watering_task_for_a_dormant_plant() -> None:
-    """A watering logged in dormancy is recorded; it does not schedule the next one."""
-    world = _World("dormancy")
+def test_no_path_creates_a_watering_task_for_a_plant_in_dry_storage() -> None:
+    """A watering logged in dry storage is recorded; it does not schedule the next one."""
+    world = _World("dry_storage")
 
     assert world.service.advance_watering_task_after_log(PLANT, tenant_key=TENANT) is None
     assert world.tasks.store == []
 
 
-def test_the_phase_wins_over_the_winter_quarter_watering_setting(monkeypatch: pytest.MonkeyPatch) -> None:
-    world = _World("dormancy", dormancy_care_mode=True, dormancy_watering=WinterWatering.MINIMAL.value)
+#: Winter care off, on without a setting, and each setting; whether a dormant plant is reminded of watering.
+_WINTER_CARE = {
+    "no winter care": ({}, True),
+    "a setting left over after winter care": ({"dormancy_watering": "none"}, True),
+    "no setting": ({"dormancy_care_mode": True}, True),
+    "none": ({"dormancy_care_mode": True, "dormancy_watering": "none"}, False),
+    "minimal": ({"dormancy_care_mode": True, "dormancy_watering": "minimal"}, True),
+    "reduced": ({"dormancy_care_mode": True, "dormancy_watering": "reduced"}, True),
+    "normal": ({"dormancy_care_mode": True, "dormancy_watering": "normal"}, True),
+}
 
+
+@pytest.mark.parametrize("case", _WINTER_CARE)
+def test_winter_care_decides_whether_a_dormant_plant_is_watered(case: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    profile, watered = _WINTER_CARE[case]
+    world = _World("dormancy", tasks=[_open_task(W), _open_task(F)], **profile)
+
+    assert (W in world.dashboard()) is watered
+    world.run_daily(monkeypatch)
+
+    assert (W in world.open_types()) is watered
+    assert F not in world.open_types()
+    assert P in world.open_types()
+
+
+def test_dry_storage_is_never_watered_whatever_winter_care_says(monkeypatch: pytest.MonkeyPatch) -> None:
+    world = _World("dry_storage", dormancy_care_mode=True, dormancy_watering=WinterWatering.NORMAL.value)
+
+    assert W not in world.dashboard()
     world.run_daily(monkeypatch)
 
     assert W not in world.open_types()
@@ -236,8 +269,8 @@ def test_the_phase_wins_over_the_winter_quarter_watering_setting(monkeypatch: py
 # ── tasks that are open when the plant enters or leaves the phase ───────────
 
 
-def test_entering_dormancy_closes_the_open_tasks_it_silences(monkeypatch: pytest.MonkeyPatch) -> None:
-    world = _World("dormancy", tasks=[_open_task(W), _open_task(F), _open_task(P)])
+def test_entering_dry_storage_closes_the_open_tasks_it_silences(monkeypatch: pytest.MonkeyPatch) -> None:
+    world = _World("dry_storage", tasks=[_open_task(W), _open_task(F), _open_task(P)])
 
     world.run_daily(monkeypatch)
 
@@ -257,8 +290,8 @@ def test_entering_winter_rest_closes_fertilizing_and_keeps_watering(monkeypatch:
     assert [t.status for t in world.stored(F)] == [TaskStatus.SKIPPED]
 
 
-def test_leaving_dormancy_brings_the_reminders_back(monkeypatch: pytest.MonkeyPatch) -> None:
-    world = _World("dormancy", tasks=[_open_task(W), _open_task(F)])
+def test_leaving_dry_storage_brings_the_reminders_back(monkeypatch: pytest.MonkeyPatch) -> None:
+    world = _World("dry_storage", tasks=[_open_task(W), _open_task(F)])
     world.run_daily(monkeypatch)
     assert world.open_types() == {P}
 
@@ -275,7 +308,7 @@ def test_leaving_dormancy_brings_the_reminders_back(monkeypatch: pytest.MonkeyPa
     ids=["in progress", "reopened by the user"],
 )
 def test_a_task_somebody_works_on_is_left_open(task: Task, monkeypatch: pytest.MonkeyPatch) -> None:
-    world = _World("dormancy", tasks=[task])
+    world = _World("dry_storage", tasks=[task])
 
     world.run_daily(monkeypatch)
 
@@ -283,9 +316,9 @@ def test_a_task_somebody_works_on_is_left_open(task: Task, monkeypatch: pytest.M
 
 
 def test_the_season_switch_closes_the_watering_task_at_once() -> None:
-    """The season moves the plant into dormancy and re-determines its task in the same pass (#1061)."""
+    """The season moves the plant into its rest phase and re-determines its task in the same pass (#1061)."""
     world = _World(
-        "dormancy", tasks=[_open_task(W)], dormancy_care_mode=True, dormancy_watering=WinterWatering.MINIMAL.value
+        "dry_storage", tasks=[_open_task(W)], dormancy_care_mode=True, dormancy_watering=WinterWatering.MINIMAL.value
     )
 
     world.service.redetermine_open_care_task(PLANT, W, tenant_key=TENANT)
@@ -308,9 +341,11 @@ def test_closing_a_silenced_task_ends_its_notification_and_no_other(monkeypatch:
 def test_only_the_plants_own_tenant_closes_its_tasks(tenant: str) -> None:
     """Nor does a tenant close a task of its own on the strength of another tenant's plant and phase."""
     theirs = _open_task(W).model_copy(update={"key": "task-theirs", "tenant_key": tenant})
-    world = _World("dormancy", tasks=[_open_task(W), theirs])
+    world = _World("dry_storage", tasks=[_open_task(W), theirs])
 
-    closed = world.service.close_silenced_care_tasks(PlantInPhase(world.plant, "dormancy"), tenant_key=tenant)
+    closed = world.service.close_silenced_care_tasks(
+        PlantInPhase(world.plant, "dry_storage"), world.profile, tenant_key=tenant
+    )
 
     assert closed == []
     assert [t.status for t in world.stored(W)] == [TaskStatus.PENDING, TaskStatus.PENDING]
@@ -322,7 +357,7 @@ def test_a_task_the_user_changes_meanwhile_keeps_the_users_state(
     path: str, theirs: TaskStatus, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The user completes or starts the task between the read and the write of the closing."""
-    world = _World("dormancy", tasks=[_open_task(W)])
+    world = _World("dry_storage", tasks=[_open_task(W)])
     world.note_for(W)
     read = world.tasks.find_open_care_task
 
@@ -335,7 +370,9 @@ def test_a_task_the_user_changes_meanwhile_keeps_the_users_state(
     monkeypatch.setattr(world.tasks, "find_open_care_task", read_then_the_user_acts)
 
     if path == "daily run":
-        world.service.close_silenced_care_tasks(PlantInPhase(world.plant, "dormancy"), tenant_key=TENANT)
+        world.service.close_silenced_care_tasks(
+            PlantInPhase(world.plant, "dry_storage"), world.profile, tenant_key=TENANT
+        )
     else:
         assert world.service.redetermine_open_care_task(PLANT, W, tenant_key=TENANT) is None
 
@@ -346,7 +383,7 @@ def test_a_task_the_user_changes_meanwhile_keeps_the_users_state(
 @pytest.mark.parametrize("path", ["daily run", "season switch"])
 def test_a_recurring_task_is_not_ended(path: str, monkeypatch: pytest.MonkeyPatch) -> None:
     """The care automation writes no recurrence rule; closing the task would end the user's series."""
-    world = _World("dormancy", tasks=[_open_task(W, recurrence_rule="FREQ=WEEKLY")])
+    world = _World("dry_storage", tasks=[_open_task(W, recurrence_rule="FREQ=WEEKLY")])
 
     if path == "daily run":
         world.run_daily(monkeypatch)
@@ -357,7 +394,7 @@ def test_a_recurring_task_is_not_ended(path: str, monkeypatch: pytest.MonkeyPatc
 
 
 def test_the_daily_run_reads_each_plant_and_phase_once(monkeypatch: pytest.MonkeyPatch) -> None:
-    world = _World("dormancy")
+    world = _World("dry_storage")
 
     world.run_daily(monkeypatch)
 
@@ -380,7 +417,7 @@ def test_a_generated_task_is_marked_and_closed_later(monkeypatch: pytest.MonkeyP
     world.run_daily(monkeypatch)
     assert world.open_types() == EVERYTHING
 
-    world.phase = "dormancy"
+    world.phase = "dry_storage"
     world.run_daily(monkeypatch)
 
     assert world.open_types() == {P}
@@ -389,7 +426,7 @@ def test_a_generated_task_is_marked_and_closed_later(monkeypatch: pytest.MonkeyP
 @pytest.mark.parametrize("made", _NOT_GENERATED)
 def test_a_task_the_automation_did_not_create_stays_open(made: dict[str, Any], monkeypatch: pytest.MonkeyPatch) -> None:
     repotting = ReminderType.REPOTTING
-    world = _World("dormancy", tasks=[_open_task(W, **made), _open_task(repotting, **made)])
+    world = _World("dry_storage", tasks=[_open_task(W, **made), _open_task(repotting, **made)])
 
     world.run_daily(monkeypatch)
 
@@ -401,7 +438,7 @@ def test_a_task_the_automation_did_not_create_stays_open(made: dict[str, Any], m
 def test_the_season_switch_retimes_a_watering_task_the_automation_did_not_create(made: dict[str, Any]) -> None:
     """The phase alone does not close it; it follows the cadence as before."""
     world = _World(
-        "dormancy",
+        "dry_storage",
         tasks=[_open_task(W, **made)],
         dormancy_care_mode=True,
         dormancy_watering=WinterWatering.MINIMAL.value,
@@ -418,7 +455,7 @@ def test_the_season_switch_retimes_a_watering_task_the_automation_did_not_create
 def test_the_season_switch_to_no_watering_closes_the_task_whoever_created_it() -> None:
     """#1061 — ``dormancy_watering="none"`` leaves no cadence at all; this rule never asked for the creator."""
     world = _World(
-        "dormancy",
+        "dry_storage",
         tasks=[_open_task(W, source="")],
         dormancy_care_mode=True,
         dormancy_watering=WinterWatering.NONE.value,

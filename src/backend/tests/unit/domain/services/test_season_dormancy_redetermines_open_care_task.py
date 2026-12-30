@@ -227,8 +227,7 @@ class _World:
         lifecycle_repo.get_phase_by_key.side_effect = lambda key: (
             SimpleNamespace(
                 key=key,
-                # A rest phase that is still watered; ``dormancy`` itself silences watering (#3446).
-                name="winter_rest" if key == dormancy_phase_key else "vegetative",
+                name="dormancy" if key == dormancy_phase_key else "vegetative",
                 watering_interval_days=intervals[key],
                 sequence_order=1,
                 is_terminal=False,

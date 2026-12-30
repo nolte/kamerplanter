@@ -187,7 +187,7 @@ def generate_due_care_reminders(tenant_key: str | None = None) -> dict:
         if plant.current_phase_key not in phase_names:
             phase_names[plant.current_phase_key] = care_service.current_phase_name(plant)
         current = PlantInPhase(plant, phase_names[plant.current_phase_key])
-        care_service.close_silenced_care_tasks(current, tenant_key=plant.tenant_key)
+        care_service.close_silenced_care_tasks(current, profile, tenant_key=plant.tenant_key)
 
         # Always ensure next watering task exists (unless plant has active run schedule)
         if not has_plan:
