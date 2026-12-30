@@ -14,7 +14,7 @@ Version: 1.5 (#3463: Erfolg nur bei Übergabe an das Gerätesystem, MQTT noch ni
 
 | Version | Datum | Änderungen |
 |---------|-------|-----------|
-| 1.5 | 2026-12-30 | **#3463: Ein Befehl gilt nur als erfolgreich, wenn er an das System des Geräts übergeben wurde.** §1 „Wahrheit der Rückmeldung“ neu; Notabschaltung führt jedes nicht erreichte Gerät in `failed` und jedes davon mit angelegter Aufgabe zusätzlich in `task_created` (Szenario 11). Es gibt noch keinen MQTT-Broker-Client: MQTT-Befehle schlagen fehl, der Zustand bleibt, es entsteht eine manuelle Aufgabe (Szenario 12); die Regelschleife entscheidet bei nicht erreichten Geräten gegen den zuletzt **angeforderten** Zustand, sodass jeder Wechsel genau eine Aufgabe ergibt (Szenario 12). Eine offene Aufgabe wird nicht verdoppelt. HA-Service-Calls richten sich nach der Domäne der Entität. Eine feuernde Regel behält ihr Gerät gegenüber dem Zeitplan. Brand-Alarm schaltet auch `generic_switch` ab. DoD-Punkt „MQTT-Steuerung“ bleibt offen. |
+| 1.5 | 2026-12-30 | **#3463: Ein Befehl gilt nur als erfolgreich, wenn er an das System des Geräts übergeben wurde.** §1 „Wahrheit der Rückmeldung“ neu; Notabschaltung führt jedes nicht erreichte Gerät in `failed` und jedes davon mit angelegter Aufgabe zusätzlich in `task_created` (Szenario 11). Es gibt noch keinen MQTT-Broker-Client: MQTT-Befehle schlagen fehl, der Zustand bleibt, es entsteht eine manuelle Aufgabe (Szenario 12); die Regelschleife entscheidet bei nicht erreichten Geräten gegen den zuletzt **angeforderten** Zustand, sodass jeder Wechsel genau eine Aufgabe ergibt (Szenario 12). Eine offene Aufgabe wird nicht verdoppelt, eine überholte geschlossen. HA-Service-Calls richten sich nach der Domäne der Entität. Eine feuernde Regel behält ihr Gerät gegenüber dem Zeitplan. Eine Notabschaltung zählt nicht als Anforderung der Regelschleife. Brand-Alarm schaltet auch `generic_switch` ab, die Sperrung eines Mandanten nur mit `fail_safe_state="off"`. DoD-Punkt „MQTT-Steuerung“ bleibt offen. |
 | 1.4 | 2026-10-05 | **#2112 / MT-015 umgesetzt (Betreiberentscheidung Modell A, 2026-10-04).** §4: Kamerplanter steuert über **eine** Home-Assistant-Instanz (die des Betreibers) für alle Mandanten — Single-Household-Instanz, Einzelheiten REQ-005 §4c. Ein Aktor darf nur eine Entität binden, die der Plattform-Admin dem Mandanten freigegeben hat (`tenant_ha_entity_grants`): Anlegen und Ändern von `ha_entity_id` sonst `422 HA_ENTITY_NOT_GRANTED`. Ein Aktor ohne Freigabe (zurückgezogen oder vor dem Upgrade ohne Seed) wird nicht geschaltet — Befehl, Regel, Zeitplan und Not-Aus fallen auf die manuelle Aufgabe zurück wie bei einem HA-Ausfall —, der Status-Sync fragt ihn nicht ab, und der Regelkreis liest nur freigegebene Sensoren der Location. Die Entity-Liste `GET …/actuators/integrations/home-assistant/entities` bleibt `technical` und liefert jetzt nur die dem Mandanten freigegebenen Entitäten. Bestehende Aktoren gibt Migration v0084 frei. |
 
 ## 1. Business Case
@@ -141,11 +141,14 @@ Die Oberfläche nennt jedes Gerät aus `failed` namentlich in einer Meldung, die
 - Ein Befehl ist nur dann erfolgreich (`success=true`, neuer Zustand, `is_online=true`), wenn er an das System des Geräts übergeben wurde. Sonst bleibt der bisherige Zustand bestehen.
 - **MQTT:** Bis ein Broker-Client existiert, schlägt jeder MQTT-Befehl fehl (`success=false`) und erzeugt eine manuelle Aufgabe wie bei einem HA-Ausfall. Bestehende MQTT-Aktoren bleiben erhalten und änderbar; Formular und Aktor-Karte sagen, dass die MQTT-Steuerung noch nicht verfügbar ist.
 - **Eine Aufgabe je Wechsel:** Der gespeicherte Zustand eines nicht erreichten Geräts (MQTT oder HA-Ausfall) ändert sich nicht. Die Regelschleife entscheidet dort gegen den zuletzt angeforderten Zustand — das letzte Ereignis, zu dem es eine manuelle Aufgabe gab —, auch für Hysterese und Mindestlaufzeiten. So fordert das Ende eines Zeitfensters zum Ausschalten auf, wenn vorher zum Einschalten aufgefordert wurde, und ein gleicher Befehl erzeugt weder Ereignis noch Aufgabe. Der angeforderte Zustand wird nirgends als Zustand gespeichert oder angezeigt.
-- **HA-Ausfall:** Der Befehl wird weiter alle 30 Sekunden versucht, solange die Automatik ihn will; der erste Erfolg wird wieder als Ereignis gespeichert.
+- **HA-Ausfall:** Der Befehl wird weiter alle 30 Sekunden versucht, solange die Automatik ihn will; der Befehl einer Regel auch dann, wenn der Messwert inzwischen in ihrem Hysterese-Band liegt. Der erste Erfolg wird wieder als Ereignis gespeichert.
 - **Offene Aufgabe:** Gibt es für denselben Aktor und denselben Befehl schon eine offene Aufgabe, entsteht keine zweite.
+- **Überholte Aufgabe:** Jede neue Anforderung an ein Gerät schließt dessen übrige offene Schalt-Aufgaben als übersprungen, mit Grund. Schaltet HA das Gerät selbst, werden alle geschlossen. Sonst würde eine liegen gebliebene Aufgabe „einschalten“ nach dem „ausschalten“ abgearbeitet. Das gilt nur für Aufgaben, die die Umgebungssteuerung angelegt hat.
+- **Notabschaltung und Regelschleife:** Eine fehlgeschlagene Notabschaltung zählt nicht als letzte Anforderung. Sonst würde ein aktiver Zeitplan 30 Sekunden später wieder zum Einschalten auffordern. Ein älteres „einschalten“ wird danach auch nicht mehr an HA nachgesendet.
+- **Regel gegen Zeitplan bei nicht erreichten Geräten:** Will der Zeitplan „ein“ und liegt der Messwert jenseits der Ausschaltschwelle einer Regel, gilt die Regel, ohne abwechselnde Aufforderungen.
 - **HA-Domäne:** Der Service-Call richtet sich nach der Domäne der `ha_entity_id`, nicht nach dem Aktor-Typ (`switch.exhaust_fan` → `switch.turn_off`). HA beantwortet einen Aufruf mit falscher Domäne mit 200, ohne zu schalten.
 - **Manuelle Aktoren** führen außerhalb der Notabschaltung den Soll-Zustand weiter: Mit der Aufgabe gilt der Befehl als erteilt. In einer Notabschaltung gilt das nicht — der bisherige Zustand bleibt, das Gerät steht in `failed`. Meldung und Aufgabe sagen dem Nutzer, dass er nach dem Schalten auf der Karte „Ausschalten“ drückt.
-- Gesperrte und geschlossene Mandanten (REQ-056 SEC-003) bekommen auch für MQTT-Aktoren keine Aufgabe, nur das fehlgeschlagene Ereignis.
+- Gesperrte und geschlossene Mandanten (REQ-056 SEC-003) bekommen auch für MQTT-Aktoren keine Aufgabe, nur das fehlgeschlagene Ereignis. Ein `generic_switch` wird dort nur mit `fail_safe_state="off"` ausgeschaltet: Die Last ist unbekannt und kann ein Kühlschrank oder eine Aquarienpumpe sein.
 
 ## 2. ArangoDB-Modellierung
 
@@ -1733,7 +1736,8 @@ GIVEN: Licht mit protocol="mqtt", Zustand "off", Zeitplan 06:00–22:00
 WHEN: Die Regelschleife läuft um 06:00 und danach alle 30 Sekunden
 THEN:
   - Um 06:00 genau ein ControlEvent (turn_on, success=false) und die Aufgabe "einschalten"
-  - Um 22:00 genau ein ControlEvent (turn_off, success=false) und die Aufgabe "ausschalten"
+  - Um 22:00 genau ein ControlEvent (turn_off, success=false) und die Aufgabe "ausschalten";
+    eine noch offene Aufgabe "einschalten" wird übersprungen
   - Dazwischen weder Ereignis noch Aufgabe, auch wenn die erste Aufgabe erledigt ist
   - Zustand bleibt "off", is_online=false
 ```

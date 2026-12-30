@@ -170,9 +170,10 @@ Grafische Garten- und Beetplanung (REQ-053), Dokumentation unter [Gartenplan](..
     - **Notabschaltung:** Geräte an einem nicht erreichbaren Home Assistant, MQTT-Aktoren und manuelle Aktoren stehen jetzt namentlich in einer Meldung, die bleibt, bis du sie schließt. Sie sagt auch, ob es eine Aufgabe dafür gibt. Schalte diese Geräte von Hand aus.
     - **MQTT-Aktoren:** Ein Befehl schlägt fehl, lässt den Zustand unverändert und legt eine Aufgabe an; Regeln und Zeitpläne legen je Wechsel eine Aufgabe an, auch zum Ausschalten. Formular und Karte weisen darauf hin. Bestehende MQTT-Aktoren bleiben erhalten; ihr gespeicherter Zustand kann noch von früher stammen.
     - **Ausfall von Home Assistant:** Je Wechsel entsteht nur noch ein Ereignis und eine Aufgabe statt alle 30 Sekunden eine neue. Der Befehl wird weiter versucht.
+    - **Überholte Aufgaben:** Kommt ein neuer Befehl für ein Gerät oder schaltet Home Assistant es selbst, wird die alte Schalt-Aufgabe geschlossen. So arbeitest du nach dem Ausschalten nicht versehentlich eine alte Aufgabe zum Einschalten ab.
     - **Home-Assistant-Entitäten:** Ein Aktor wird jetzt über die Domäne seiner Entität geschaltet. Ein Abluftventilator an `switch.…` bekam bisher einen Ventilator-Befehl, den Home Assistant annahm, ohne zu schalten.
-    - **Brand-Alarm:** schaltet jetzt auch Aktoren vom Typ „Allgemeiner Schalter“ ab. In einem gesperrten Garten werden sie ebenfalls ausgeschaltet.
-    - **Regeln und Zeitpläne:** Solange eine Regel auslöst, schaltet ein Zeitplan das Gerät nicht mehr dazwischen aus.
+    - **Brand-Alarm:** schaltet jetzt auch Aktoren vom Typ „Allgemeiner Schalter“ ab.
+    - **Regeln und Zeitpläne:** Solange eine Regel auslöst, schaltet ein Zeitplan das Gerät nicht mehr dazwischen aus. Läuft das Gerät mit einem anderen Wert, gilt der Wert der Regel.
     - **Bekannte Lücke:** Die Notabschaltung hält die Automatik noch nicht an; Zeitpläne, Regeln und Overrides können Geräte wieder einschalten.
     - **Bewässerungszonen** mit einem MQTT-Aktor zeigen keinen Verbrauch aus dessen Laufzeit mehr, weil er nie geschaltet wurde.
     - **API:** `POST /emergency-stop` liefert zusätzlich `task_created`, die Aktoren aus `failed`, für die eine Aufgabe angelegt wurde.

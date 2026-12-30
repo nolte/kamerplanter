@@ -170,9 +170,10 @@ Graphical garden and bed planning (REQ-053), documented under [Garden Plan](../u
     - **Emergency stop:** devices behind an unreachable Home Assistant, MQTT actuators and manual actuators are now named in a message that stays until you close it. It also says whether a task exists for them. Switch these devices off by hand.
     - **MQTT actuators:** a command fails, leaves the state unchanged and creates a task; rules and schedules create one task per change, also for switching off. The form and the card say so. Existing MQTT actuators are kept; their stored state may still date from before.
     - **Home Assistant outage:** there is one event and one task per change instead of a new one every 30 seconds. The command is still retried.
+    - **Outdated tasks:** when a new command for a device follows, or Home Assistant switches it itself, the old switching task is closed. You no longer work off an old "switch on" after the "switch off".
     - **Home Assistant entities:** an actuator is now switched through the domain of its entity. An exhaust fan on `switch.…` used to get a fan command that Home Assistant accepted without switching anything.
-    - **Fire alarm:** now also switches off actuators of the type "Generic switch". They are switched off in a suspended garden as well.
-    - **Rules and schedules:** while a rule fires, a schedule no longer switches the device off in between.
+    - **Fire alarm:** now also switches off actuators of the type "Generic switch".
+    - **Rules and schedules:** while a rule fires, a schedule no longer switches the device off in between. If the device runs at another level, the level of the rule applies.
     - **Known gap:** the emergency stop does not pause the automation yet; schedules, rules and overrides can switch devices back on.
     - **Irrigation zones** with an MQTT actuator no longer show consumption from its runtime, because it was never switched.
     - **API:** `POST /emergency-stop` additionally returns `task_created`, the actuators in `failed` for which a task was created.
