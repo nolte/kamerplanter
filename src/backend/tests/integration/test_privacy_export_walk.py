@@ -35,6 +35,7 @@ from __future__ import annotations
 
 import ast
 import json
+from collections.abc import Iterator
 from pathlib import Path
 from unittest.mock import MagicMock
 
@@ -541,6 +542,17 @@ def _service_under_test(database, storage_root):
     return service, export_repo
 
 
+def _leaves(value: object) -> Iterator[object]:
+    """Every scalar in a JSON value, nested ones included: a notification's ``data`` is an object (#3426)."""
+    if isinstance(value, dict):
+        value = list(value.values())
+    if isinstance(value, list):
+        for item in value:
+            yield from _leaves(item)
+    else:
+        yield value
+
+
 @pytest.mark.asyncio
 async def test_the_data_subject_receives_a_bundle_carrying_their_records(db, tmp_path):
     """The acceptance for #1645: content reaching the user, not a status field.
@@ -563,7 +575,7 @@ async def test_the_data_subject_receives_a_bundle_carrying_their_records(db, tmp
     payload = b"".join([chunk async for chunk in stream]).decode("utf-8")
     bundle = json.loads(payload)
 
-    delivered = {value for section in bundle["sections"] for row in section["records"] for value in row.values()}
+    delivered = {leaf for section in bundle["sections"] for leaf in _leaves(section["records"])}
     missing = [source.collection for source in DISCLOSED if _marker(source.collection, SUBJECT) not in delivered]
     assert not missing, f"the delivered bundle carries no record for: {missing}"
 
@@ -589,8 +601,7 @@ async def test_the_data_subject_receives_a_bundle_carrying_their_records(db, tmp
         section = sections[collection]
         assert section["disclosed"] is True, collection
         assert section["record_count"] == 1, collection
-        values = {value for row in section["records"] for value in row.values()}
-        assert _marker(collection, SUBJECT) in values, collection
+        assert _marker(collection, SUBJECT) in set(_leaves(section["records"])), collection
     favourite = sections["user_favorites"]["records"][0]
     assert favourite["_to"] == _edge_row_target(next(s for s in DISCLOSED if s.collection == "user_favorites"), SUBJECT)
     assert "key_hash" not in sections["api_keys"]["records"][0]

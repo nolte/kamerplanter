@@ -13,8 +13,8 @@ import pytest
 
 from app.config.settings import Settings, SettingsError, load_settings
 
-# (environment variable, ceiling) — NFR-011 §4, the fourteen settings with a ceiling
-# (the seven of Q-R9 plus R-04 / R-04a / R-12, #1946, R-01a, #1960, R-01b, #2123, and R-25 / R-26, REQ-053).
+# (environment variable, ceiling) — NFR-011 §4, the settings with a ceiling (the seven of Q-R9
+# plus R-04 / R-04a / R-12, #1946, R-01a, #1960, R-01b, #2123, R-25 / R-26, REQ-053, and R-48, #3426).
 CEILINGS = [
     ("RETENTION_SOFT_DELETE_RETENTION_DAYS", 90),
     ("RETENTION_UNVERIFIED_ACCOUNT_DAYS", 7),
@@ -32,6 +32,9 @@ CEILINGS = [
     # REQ-053 GP-NFR-055 — the care log (R-25, floor and ceiling both five) and the plan audit (R-26).
     ("RETENTION_CARE_EVENT_RETENTION_YEARS", 5),
     ("RETENTION_GARDEN_PLAN_AUDIT_RETENTION_DAYS", 365),
+    # #3426 — notifications (R-48): read 90 days, unread 180 days (operator decision 2026-12-30).
+    ("RETENTION_NOTIFICATION_READ_DAYS", 90),
+    ("RETENTION_NOTIFICATION_UNREAD_DAYS", 180),
 ]
 # The pre-#1782 names still accepted as aliases (NFR-011 §4 last column).
 ALIAS_CEILINGS = [
@@ -69,10 +72,14 @@ def test_a_value_at_the_ceiling_still_loads(monkeypatch, variable, ceiling):
 PINNED_PERIODS = {"RETENTION_CARE_EVENT_RETENTION_YEARS"}
 
 
+#: Settings that may be shortened, but not to a day (R-48: a period must outlast every forecast horizon, #3426).
+SHORTEST = {"RETENTION_NOTIFICATION_READ_DAYS": "30", "RETENTION_NOTIFICATION_UNREAD_DAYS": "30"}
+
+
 @pytest.mark.parametrize(("variable", "ceiling"), [c for c in CEILINGS if c[0] not in PINNED_PERIODS])
 def test_a_shorter_period_still_loads(monkeypatch, variable, ceiling):
     # More minimisation than the NFR asks for is the operator's call.
-    monkeypatch.setenv(variable, "1")
+    monkeypatch.setenv(variable, SHORTEST.get(variable, "1"))
     load_settings()
 
 
@@ -118,6 +125,8 @@ class TestTheServiceRepeatsTheCeilings:
             ("erasure_member_notice_days", 7, "R-01a"),
             ("care_event_retention_years", 5, "R-25"),
             ("garden_plan_audit_retention_days", 365, "R-26"),
+            ("notification_read_days", 90, "R-48"),
+            ("notification_unread_days", 180, "R-48"),
         ],
     )
     def test_an_explicit_period_above_the_ceiling_is_refused(self, keyword, ceiling, rule):

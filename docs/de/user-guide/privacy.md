@@ -74,7 +74,7 @@ Der Export enthält die Daten, die Kamerplanter dir als Person zuordnet:
 - deine Datenschutz-Vorgänge: Einwilligungen, Einschränkungen, Lösch-, Export- und E-Mail-Änderungsanfragen
 - was du erfasst hast: Aufgaben und Kommentare, Tagebucheinträge, Ernten und Qualitätsbewertungen, Inspektionen und Behandlungen, Pflanzenbestimmungen und Diagnosen, Schädlingserkennungen, Anhänge und beigetragene Referenzbilder, Importe
 - deine Gespräche mit dem KI-Assistenten, ausgeblendete Tipps und die zugehörigen Protokolle
-- Benachrichtigungen und deren Einstellungen, Kalender-Feeds, Wetterquellen und manuelle Eingriffe in Geräte
+- Benachrichtigungen — auch, was du damit gemacht hast (zum Beispiel **Erledigt**), wann, und zu welcher Aufgabe und Pflanze sie gehören — und deren Einstellungen, Kalender-Feeds, Wetterquellen und manuelle Eingriffe in Geräte
 - **dein persönlicher Garten**: Standorte mit ihren GPS-Koordinaten, Beete und Stellplätze, Pflanzen, Pflanzdurchläufe, alle Aufgaben, das Tagebuch und die Angaben zu Fotos und Dateien (ohne die Dateien selbst) — auch Einträge, die andere Mitglieder in deinem persönlichen Garten angelegt haben, aber ohne deren Kontokennungen. <!-- Issue #2135 -->
 - **Messwerte und Protokolle deines persönlichen Gartens**: Tanks mit ihren Messungen, Befüllungen und Wartungen, Gieß- und Düngeprotokolle, deine Sensoren und ihre Messwerte — die einzelnen Werte der letzten 90 Tage, Stundenmittel der letzten 2 Jahre und Tagesmittel der letzten 5 Jahre. Hat ein Abschnitt mehr als 100.000 Messwerte, enthält er die neuesten und nennt die Zahl der ausgelassenen älteren; die Stunden- und Tagesmittel decken denselben Sensor über den längeren Zeitraum ab. Messwerte, die die Home-Assistant-Anbindung vor dem 4. Oktober 2026 gespeichert hat, kommen mit, solange der Sensor noch in deinem Garten existiert. Notizen und Zusatzangaben, die eingeladene Mitglieder an diesen Einträgen hinterlassen haben, stehen unverändert darin — du siehst sie in der App ohnehin; wer sie geschrieben hat, nennt der Export nicht. <!-- Issue #2165 -->
 
@@ -472,7 +472,8 @@ Kamerplanter speichert verschiedene Datenkategorien mit unterschiedlichen Aufbew
 | IP-Adressen | 7 Tage, dann anonymisiert | Datensparsamkeit |
 | Ernte-/Behandlungsdaten | Gesetzliche Mindestfrist | CanG / PflSchG |
 | Einwilligungs-Log | 3 Jahre nach Widerruf | Nachweispflicht |
-| Löschungs-Audit-Log | 1 Jahr | Nachweispflicht |
+| Löschungs-Audit-Log | 3 Jahre nach Abschluss | Nachweispflicht |
+| Benachrichtigungen | Gelesen: 90 Tage nach dem Lesen; ungelesen: 180 Tage. [Laufende Erinnerungen bleiben](notifications.md#wie-lange-benachrichtigungen-bleiben), auch wenn du den Garten verlässt | Speicherbegrenzung — täglicher Cleanup |
 | KI-Chatverläufe | 90 Tage | Speicherbegrenzung — täglicher Cleanup |
 | KI-Tipp-Karten (Cache) | 7 Tage | Speicherbegrenzung |
 | KI-Aufruf-Protokoll (gehasht, kein Klartext) | 30 Tage | Speicherbegrenzung — täglicher Cleanup |

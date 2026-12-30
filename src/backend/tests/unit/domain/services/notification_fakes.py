@@ -41,6 +41,9 @@ class FakeNotificationRepo:
     def __init__(self) -> None:
         self._store: dict[str, Notification] = {}
         self._seq = 0
+        #: What ``purge_expired`` looks up beside the rows: the tasks not finished and the plants not removed.
+        self.unfinished_tasks: set[str] = set()
+        self.living_plants: set[str] = set()
 
     # ── writes ──
     def create(self, notification: Notification) -> Notification:
@@ -123,6 +126,29 @@ class FakeNotificationRepo:
         if row is not None and row.acted_at == claimed_at:
             row.read_at, row.acted_at = notification.read_at, notification.acted_at
             row.acted_action_id = notification.acted_action_id
+
+    def purge_expired(self, *, read_before: datetime, unread_before: datetime, batch: int) -> int:
+        """The rule of ``ArangoNotificationRepository.purge_expired``, held to the same case table (#3426)."""
+
+        def expired(row: Notification) -> bool:
+            since, cutoff = (row.read_at, read_before) if row.read_at else (row.created_at, unread_before)
+            return since is not None and since < cutoff and not self._follows_a_live_source(row)
+
+        keys = [key for key, row in self._store.items() if expired(row)][:batch]
+        for key in keys:
+            del self._store[key]
+        return len(keys)
+
+    def _follows_a_live_source(self, row: Notification) -> bool:
+        kind, _, source = (row.group_key or "").partition(":")
+        if row.parent_notification_key is not None or kind != row.notification_type:
+            return False
+        if kind in ("task.due", "task.assigned"):
+            return source in self.unfinished_tasks
+        return kind.startswith("care.") and source in self.living_plants
+
+    def count_undated(self) -> int:
+        return sum(row.read_at is None and row.created_at is None for row in self._store.values())
 
     # ── reads ──
     def get(self, key: str) -> Notification | None:

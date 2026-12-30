@@ -74,7 +74,7 @@ The export contains the data Kamerplanter attributes to you as a person:
 - your privacy requests: consents, restrictions, erasure, export and email-change requests
 - what you recorded: tasks and comments, diary entries, harvests and quality assessments, inspections and treatments, plant identifications and diagnoses, pest detections, attachments and contributed reference images, imports
 - your conversations with the AI assistant, dismissed tips and the related logs
-- notifications and their settings, calendar feeds, weather sources and manual device overrides
+- notifications — including what you did with them (for example **Done**), when, and which task and plant they belong to — and their settings, calendar feeds, weather sources and manual device overrides
 - **your personal garden**: sites with their GPS coordinates, beds and slots, plants, planting runs, all tasks, the diary and the details of photos and files (not the files themselves) — including entries other members created in your personal garden, but without their account identifiers. <!-- Issue #2135 -->
 - **readings and logs of your personal garden**: tanks with their measurements, fills and maintenance, watering and feeding logs, your sensors and their readings — the individual values of the last 90 days, hourly averages of the last 2 years and daily averages of the last 5 years. If a section holds more than 100,000 readings, it contains the newest and states how many older ones it leaves out; the hourly and daily averages cover the same sensor over the longer period. Readings the Home Assistant connection stored before 4 October 2026 are included as long as the sensor still exists in your garden. Notes and additional details that invited members left on these entries are included unchanged — you already see them in the app; the export does not name who wrote them. <!-- Issue #2165 -->
 
@@ -472,7 +472,8 @@ Kamerplanter stores different data categories with different retention periods:
 | IP addresses | 7 days, then anonymized | Data minimization |
 | Harvest/treatment data | Legal minimum period | CanG / PflSchG |
 | Consent log | 3 years after revocation | Accountability |
-| Erasure audit log | 1 year | Accountability |
+| Erasure audit log | 3 years after completion | Accountability |
+| Notifications | Read: 90 days after being read; unread: 180 days. [Running reminders stay](notifications.md#how-long-notifications-stay), even if you leave the garden | Storage limitation — daily cleanup |
 | AI chat conversations | 90 days | Storage limitation — daily cleanup |
 | AI tip cards (cache) | 7 days | Storage limitation |
 | AI call log (hashed, no plain text) | 30 days | Storage limitation — daily cleanup |

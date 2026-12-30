@@ -24,6 +24,7 @@ Grundlage: DSGVO Art. 5 Abs. 1 lit. e. <!-- NFR-011 -->
 | R-11 | Abgelaufene Refresh Tokens | Sofort nach Ablauf | Hard-Delete (TTL-Index) | Zweckentfall |
 | R-12 | Abgelaufene Einladungen | 30 Tage nach Ablauf | Status auf `expired` setzen, nach 30 Tagen Hard-Delete (`app.tasks.tenant_tasks.cleanup_expired_invitations`, täglich 02:00 UTC) | Zweckentfall |
 | R-38 | Sicherheits-Audit (Mitgliedschafts-, Rollen- und Scope-Änderungen; Deaktivierung und E-Mail-Bestätigung eines Kontos durch Platform-Admins; Sperre, Reaktivierung und Löschauftrag eines Mandanten) | 730 Tage (2 Jahre) nach Anlage, fest | Hard-Delete (`security_audit.purge_expired`, täglich 02:55 UTC); bei einer Kontolöschung werden die Kontoschlüssel der Zeile zu Tombstone-Hashes, bei einer Mandantenlöschung bleibt sie bestehen | Art. 32 DSGVO (Nachweis von Zugriffsänderungen), Art. 5(2) |
+| R-48 | Benachrichtigungen im Benachrichtigungs-Center | Gelesen: 90 Tage nach dem Lesen. Ungelesen: 180 Tage nach dem Anlegen | Hard-Delete (`retention.purge_notifications`, täglich 05:35 UTC); Zeilen einer laufenden Erinnerung bleiben, siehe [Benachrichtigungen (R-48)](#benachrichtigungen-r-48) | Art. 5(1)(c), (e) |
 
 Jede Frist außer R-11 (TTL-Index), R-06a und R-38 (fest) wird über genau eine Einstellung gelesen (siehe
 [Umgebungsvariablen](../reference/environment-variables.md#datenschutz-dsgvo-req-025-nfr-011)
@@ -117,6 +118,36 @@ alle drei Felder — konservativ, ein Datensatz mit unlesbarem Ablaufzeitpunkt g
 abgelaufen. Der Rückgängig-Link funktioniert danach nicht mehr; das Restdokument
 (`new_email`, Zeitstempel) löscht derselbe Lauf als R-07b hart, sobald das gespeicherte
 `revert_expires_at` abgelaufen ist.
+
+---
+
+### Benachrichtigungen (R-48) {#benachrichtigungen-r-48}
+
+`retention.purge_notifications` löscht täglich um 05:35 UTC gelesene Benachrichtigungen 90 Tage
+nach dem Lesen und ungelesene 180 Tage nach dem Anlegen. Die Löschung ist endgültig.
+Kürzen kannst du die Fristen mit `RETENTION_NOTIFICATION_READ_DAYS` und
+`RETENTION_NOTIFICATION_UNREAD_DAYS`, aber nicht unter 30 Tage: An der vorhandenen Zeile erkennt
+Kamerplanter, dass es vor einer Frostnacht schon gewarnt hat.
+
+Unabhängig vom Alter bleiben zwei Arten von Zeilen, weil sie eine laufende Erinnerung tragen:
+
+- **Pflegeerinnerung einer Pflanze**, solange die Pflanze nicht entfernt ist. Jede Fälligkeit
+  verwendet dieselbe Zeile wieder, und nur dort steht, wer erinnert wird. Ohne sie käme zum
+  Beispiel nach einer langen Gießpause im Winter die erste Gieß-Erinnerung im Frühjahr nicht mehr
+  im Center an.
+- **Benachrichtigung einer Aufgabe**, solange die Aufgabe nicht abgeschlossen, übersprungen oder
+  fehlgeschlagen ist. Sonst erschiene sie nach der nächsten Änderung der Aufgabe wieder als ungelesen.
+
+Verlässt jemand einen Garten, bleiben diese Zeilen trotzdem: Beim Austritt entfernt Kamerplanter nur
+Aufgabenzuweisungen und Kalender-Feeds. Kontoschlüssel, Lese- und Aktionszeitpunkt eines ehemaligen
+Mitglieds können also gespeichert bleiben, solange die Pflanze besteht oder die Aufgabe offen ist.
+Wird das Konto gelöscht, verschwinden sie mit.
+
+Eine Zeile ohne lesbaren Zeitstempel wird nicht gelöscht, sondern als `held_undated` gemeldet.
+
+!!! warning "Erster Lauf nach dem Update"
+    Der erste nächtliche Lauf löscht alle Benachrichtigungen, deren Frist schon abgelaufen ist, bis
+    zu 100.000 je Nacht. Ein größerer Rückstand braucht mehrere Nächte. Willst du sie behalten, sichere die Datenbank vor dem Update.
 
 ---
 
@@ -734,6 +765,7 @@ bis zu einen Tag überziehen, also länger speichern als deklariert.
 | R-16, R-17, R-18 | `retention.purge_expired_legal_retention_rows` | täglich, 04:45 | `RETENTION_HARVEST_DATA_MIN_RETENTION_YEARS`, `RETENTION_TREATMENT_MIN_RETENTION_YEARS`, `RETENTION_INSPECTION_MIN_RETENTION_YEARS` |
 | R-06a | `retention.purge_expired_tenant_erasure_records` | täglich, 04:50 | fest 5 Jahre (Deckelung) bzw. Ende der aufbewahrten Daten des Mandanten |
 | R-38 | `security_audit.purge_expired` | täglich, 02:55 | fest 730 Tage ab Anlage der Zeile |
+| R-48 | `retention.purge_notifications` | täglich, 05:35 | `RETENTION_NOTIFICATION_READ_DAYS`, `RETENTION_NOTIFICATION_UNREAD_DAYS` |
 
 Jeder Task protokolliert seinen Lauf strukturiert (structlog) unter seinem eigenen
 Ereignisnamen mit Zählern, zum Beispiel:
@@ -748,6 +780,7 @@ Ereignisnamen mit Zählern, zum Beispiel:
 - `expired_invitations_cleaned` (`count`)
 - `retention.purge_expired_legal_retention_rows.completed` (`purged` je Regel: `rows`, `children`, `edges`)
 - `retention.purge_expired_tenant_erasure_records.completed` (`purged`)
+- `retention.purge_notifications.completed` (`purged`, `held_undated`)
 
 Eine gemeinsame Ereigniszeile, die alle Regeln zusammenfasst, gibt es nicht.
 
@@ -760,7 +793,7 @@ Wo ein Altersfilter einen Datensatz ohne lesbaren Zeitstempel nicht beurteilen k
 löscht er ihn nicht, sondern zählt ihn und meldet den Zähler als `held_undated` im
 Lauf-Ereignis: beim Konto-Bereinigungs-Task (R-02), bei den Aufrufprotokollen, bei den
 verwaisten Aufgaben- und Beetfotos und Plan-Unterlagen, bei den Consent Records (R-04, `purge_expired_consent_records`),
-bei den bestätigten E-Mail-Änderungen (R-07b, `expire_email_change_requests`) und beim
+bei den bestätigten E-Mail-Änderungen (R-07b, `expire_email_change_requests`), bei den Benachrichtigungen (R-48) und beim
 Glossar-Cache (`glossary_cleanup_cache`).
 
 ### Nie verknüpfte Beetfotos
@@ -823,6 +856,8 @@ Konstruktor prüft dieselben Unter- und Obergrenzen noch einmal (NFR-011 AK-14):
 | `RETENTION_CONSENT_RETENTION_YEARS` | R-04 | 3 | 1 | 3 | — |
 | `RETENTION_CONSENT_IP_ANONYMIZATION_DAYS` | R-04a | 7 | 1 | 7 | — |
 | `RETENTION_INVITATION_RETENTION_DAYS` | R-12 | 30 | 1 | 30 | — |
+| `RETENTION_NOTIFICATION_READ_DAYS` | R-48 | 90 | 30 | 90 | — |
+| `RETENTION_NOTIFICATION_UNREAD_DAYS` | R-48 | 180 | 30 | 180 | — |
 | `RETENTION_ERASURE_MEMBER_NOTICE_DAYS` | R-01a | 7 | 1 | 7 | — |
 | `RETENTION_TENANT_ERASURE_GRACE_DAYS` | R-01b | 90 | 0 | 90 | — |
 | `RETENTION_HARVEST_DATA_MIN_RETENTION_YEARS` | R-16 | 5 | 5 (CanG) | — | — |
