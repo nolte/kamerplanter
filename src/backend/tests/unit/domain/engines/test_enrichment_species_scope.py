@@ -48,6 +48,8 @@ SPECIES = [
     # v0036 left user-created species of unknown ownership in the shared catalogue.
     _species("s4", "Private without an owner", "", DataOrigin.TENANT),
     _species("s5", "Imported without an owner", "", DataOrigin.IMPORT),
+    # A CSV import before #1110 is stored exactly like a shipped row; only the name tells them apart.
+    _species("s6", "Old CSV import", "", DataOrigin.SYSTEM),
 ]
 
 
@@ -64,7 +66,21 @@ def engine() -> EnrichmentEngine:
     runs = MagicMock()
     runs.create.side_effect = lambda run: SyncRun(**{**run.model_dump(), "_key": "run"})
     runs.update.side_effect = lambda _key, run: run
-    return EnrichmentEngine(CatalogueRepo(), MagicMock(), runs)
+    mappings = MagicMock()
+    mappings.find_unmapped_species.return_value = [
+        {"_key": s.key, "scientific_name": s.scientific_name} for s in SPECIES if s.key in ("s1", "s6")
+    ]
+    shipped = frozenset({"shipped one", "shipped enriched", "private without an owner"})
+    return EnrichmentEngine(CatalogueRepo(), mappings, runs, shipped_names=lambda: shipped)
+
+
+def test_the_incremental_sync_skips_a_name_that_does_not_ship(engine):
+    adapter = RecordingAdapter()
+
+    run = engine.sync_source(adapter, full_sync=False)
+
+    assert adapter.sent == ["Shipped one"]
+    assert run.errors == []
 
 
 def test_the_full_sync_sends_shipped_species_only(engine):
@@ -101,3 +117,33 @@ def test_the_candidates_of_the_incremental_sync_are_filtered_in_the_query():
     assert "s.origin NOT IN @user_origins" in query
     assert bind_vars["tenant_key"] == ""
     assert set(bind_vars["user_origins"]) == {"tenant", "import"}
+
+
+def test_every_seed_file_that_creates_species_is_part_of_the_shipped_names():
+    from app.domain.calculators.scientific_name import normalize_scientific_name
+    from app.migrations.shipped_species import shipped_species_names
+    from app.migrations.yaml_loader import SEED_DATA_DIR, load_yaml_path
+
+    creating = [p for p in SEED_DATA_DIR.glob("*.yaml") if "\nnew_species:" in "\n" + p.read_text(encoding="utf-8")]
+    assert len(creating) > 5  # the scan sees the files at all
+    expected = {
+        normalize_scientific_name(entry["scientific_name"])
+        for path in creating
+        for entry in load_yaml_path(path)["new_species"]
+    }
+
+    names = shipped_species_names()
+
+    assert expected <= names
+    assert normalize_scientific_name("Solanum lycopersicum") in names  # species.yaml
+    assert "old csv import" not in names
+
+
+def test_the_wired_engine_compares_with_the_seed_files(monkeypatch):
+    from app.common import dependencies as deps
+    from app.migrations.shipped_species import shipped_species_names
+
+    for getter in ("get_species_repo", "get_mapping_repo", "get_sync_run_repo", "get_family_repo"):
+        monkeypatch.setattr(deps, getter, MagicMock())
+
+    assert deps.get_enrichment_engine()._shipped_names is shipped_species_names

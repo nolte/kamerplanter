@@ -6,7 +6,9 @@ from unittest.mock import MagicMock
 from app.api.v1.admin.recognition import router as mod
 
 
-def _patch_common(monkeypatch, *, enabled, ready, model_info, coverage_rows, local_configured, total_species=0):
+def _patch_common(
+    monkeypatch, *, enabled, ready, model_info, coverage_rows, local_configured, total_species=0, ownerless=()
+):
     monkeypatch.setattr(mod.settings, "inference_service_enabled", enabled)
 
     client = MagicMock()
@@ -28,6 +30,7 @@ def _patch_common(monkeypatch, *, enabled, ready, model_info, coverage_rows, loc
 
     species_repo = MagicMock()
     species_repo.get_all.side_effect = _get_all
+    species_repo.list_ownerless_user_species_keys.return_value = set(ownerless)
     monkeypatch.setattr(mod, "get_species_repo", lambda: species_repo)
 
     registry = MagicMock()
@@ -64,6 +67,27 @@ def test_status_feature_enabled_service_ready(monkeypatch):
     assert resp.coverage.processed_species == 3  # species with an acquisition job
     assert resp.coverage.usable_species == 2
     assert resp.config.primary_adapter  # populated from settings
+
+
+def test_species_the_bulk_run_skips_do_not_keep_the_coverage_short(monkeypatch):
+    """#3472 — a user's ownerless species is never acquired in bulk; one fetched explicitly does not overshoot."""
+    _patch_common(
+        monkeypatch,
+        enabled=False,
+        ready=False,
+        model_info=None,
+        coverage_rows=[
+            {"species_key": "seed", "usable_for_recognition": True},
+            {"species_key": "u1", "usable_for_recognition": True},
+        ],
+        local_configured=False,
+        total_species=3,
+        ownerless=("u1", "u2"),
+    )
+
+    coverage = mod.get_recognition_status(_user=None).coverage
+
+    assert (coverage.total_species, coverage.processed_species, coverage.usable_species) == (1, 1, 1)
 
 
 def test_start_acquisition_dispatches_task(monkeypatch):

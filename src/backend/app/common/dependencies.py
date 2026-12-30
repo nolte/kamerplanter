@@ -892,7 +892,15 @@ def get_sync_run_repo() -> ArangoSyncRunRepository:
 
 
 def get_enrichment_engine() -> EnrichmentEngine:
-    return EnrichmentEngine(get_species_repo(), get_mapping_repo(), get_sync_run_repo(), get_family_repo())
+    from app.migrations.shipped_species import shipped_species_names
+
+    return EnrichmentEngine(
+        get_species_repo(),
+        get_mapping_repo(),
+        get_sync_run_repo(),
+        get_family_repo(),
+        shipped_names=shipped_species_names,
+    )
 
 
 def get_enrichment_service() -> EnrichmentService:

@@ -18,6 +18,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from app.common.enums import DataOrigin
 from app.domain.models.species import Species
 from app.tasks import reference_image_tasks as mod
 
@@ -77,3 +78,21 @@ def test_every_global_species_is_still_dispatched_across_pages(monkeypatch, disp
 
     assert [call.args[0] for call in dispatched.call_args_list] == [s.key for s in globals_]
     assert out == {"dispatched": 5}
+
+
+def test_a_species_a_user_created_without_an_owner_is_not_part_of_the_bulk_run(monkeypatch, dispatched):
+    """#3472 — v0036 left user-created species in the global catalogue; their origin tells them apart."""
+    _install(
+        monkeypatch,
+        [
+            Species(_key="sp_seed", scientific_name="Ocimum basilicum", origin=DataOrigin.SYSTEM),
+            Species(_key="sp_enriched", scientific_name="Rosa canina", origin=DataOrigin.ENRICHMENT),
+            Species(_key="sp_user", scientific_name="Typed by a user", origin=DataOrigin.TENANT),
+            Species(_key="sp_import", scientific_name="Uploaded by a user", origin=DataOrigin.IMPORT),
+        ],
+    )
+
+    out = mod.acquire_all_reference_images_task.run(batch_size=2)
+
+    assert [call.args[0] for call in dispatched.call_args_list] == ["sp_seed", "sp_enriched"]
+    assert out == {"dispatched": 2}

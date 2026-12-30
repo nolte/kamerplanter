@@ -43,7 +43,10 @@ def get_recognition_status(_user: User = Depends(require_platform_admin)) -> Rec
     ready = client.is_ready() if settings.inference_service_enabled else False
     info = client.modelinfo() if ready else None
 
-    rows = get_reference_image_repo().coverage_report()
+    # Species a user created without an owner are no part of the bulk run (#3472), so
+    # they count on neither side of the coverage.
+    skipped = get_species_repo().list_ownerless_user_species_keys()
+    rows = [r for r in get_reference_image_repo().coverage_report() if r.get("species_key") not in skipped]
     usable = sum(1 for r in rows if r.get("usable_for_recognition"))
     # Total = all global species (not just those already acquired), so the
     # coverage reads "0 of 210" before the first acquisition run, not "0 of 0".
@@ -72,7 +75,7 @@ def get_recognition_status(_user: User = Depends(require_platform_admin)) -> Rec
             license=(info or {}).get("license"),
         ),
         coverage=CoverageSummary(
-            total_species=total_species,
+            total_species=total_species - len(skipped),
             processed_species=len(rows),
             usable_species=usable,
         ),

@@ -82,3 +82,15 @@ class TestGetAllTenantScope:
 
         query, _vars = _list_query_and_vars(mock_db)
         assert "tenant_key" not in query
+
+
+def test_ownerless_user_species_are_the_global_rows_with_a_user_origin(repo, mock_db):
+    """#3472 — v0036 left these in the global catalogue; a tenant's own rows are not among them."""
+    mock_db.aql.execute.return_value = iter(["a"])
+
+    assert repo.list_ownerless_user_species_keys() == {"a"}
+
+    query, bind_vars = _list_query_and_vars(mock_db)
+    assert "doc.origin IN @user_origins" in query
+    assert bind_vars["tenant_key"] == ""
+    assert set(bind_vars["user_origins"]) == {"tenant", "import"}

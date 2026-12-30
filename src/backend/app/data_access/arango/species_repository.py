@@ -4,6 +4,7 @@ from typing import Any, cast
 from arango.cursor import Cursor
 from arango.database import StandardDatabase
 
+from app.common.enums import USER_DATA_ORIGINS
 from app.common.types import CultivarKey, FamilyKey, SpeciesKey
 from app.data_access.arango import collections as col
 from app.data_access.arango.base_repository import BaseArangoRepository
@@ -376,6 +377,14 @@ class ArangoSpeciesRepository(BaseArangoRepository[Species], ISpeciesRepository)
             bind_vars={"new_norm": new_norm, "new_syn_norms": new_syn_norms, **predicate_vars},
         )
         return [Species(**self._from_doc(doc)) for doc in cursor]
+
+    def list_ownerless_user_species_keys(self) -> set[str]:
+        predicate, bind_vars = tenant_union_predicate("")
+        cursor = self._db.aql.execute(
+            f"FOR doc IN {col.SPECIES} FILTER {predicate} AND doc.origin IN @user_origins RETURN doc._key",
+            bind_vars={**bind_vars, "user_origins": sorted(USER_DATA_ORIGINS)},
+        )
+        return set(cast("Cursor", cursor))
 
     def list_all_species(self) -> list[Species]:
         """Return every species document — diagnostic read for the shadow report (#975).

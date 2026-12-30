@@ -28,6 +28,7 @@ _SPECIES: dict[str, tuple[dict[str, str], bool]] = {
     "tenantOwnMapped": ({"tenant_key": "tenant-a", "origin": "tenant"}, True),
     "legacyUser": ({"tenant_key": "", "origin": "tenant"}, False),
     "legacyImport": ({"tenant_key": "", "origin": "import"}, False),
+    "oldCsvImport": ({"tenant_key": "", "origin": "system"}, False),
 }
 
 
@@ -87,7 +88,10 @@ def _engine(db):
     from app.domain.engines.enrichment_engine import EnrichmentEngine
 
     return EnrichmentEngine(
-        ArangoSpeciesRepository(db), ArangoExternalMappingRepository(db), ArangoSyncRunRepository(db)
+        ArangoSpeciesRepository(db),
+        ArangoExternalMappingRepository(db),
+        ArangoSyncRunRepository(db),
+        shipped_names=lambda: frozenset(key.lower() for key in _SPECIES if key != "oldCsvImport"),
     )
 
 
@@ -110,3 +114,9 @@ def test_only_shipped_species_reach_the_source(db, full_sync: bool, expected: se
     # … and nothing of the others is touched, neither the species nor its stored mapping.
     assert {key: db.collection(col.SPECIES).get(key) for key in before} == before
     assert db.collection(col.EXTERNAL_MAPPINGS).get("m-tenantOwnMapped")["checksum"] == "old"
+
+
+def test_the_ownerless_species_of_users_are_found_by_their_origin(db) -> None:
+    from app.data_access.arango.species_repository import ArangoSpeciesRepository
+
+    assert ArangoSpeciesRepository(db).list_ownerless_user_species_keys() == {"legacyUser", "legacyImport"}
