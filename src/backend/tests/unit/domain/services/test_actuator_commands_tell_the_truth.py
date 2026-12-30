@@ -32,6 +32,7 @@ from app.domain.models.actuator import (
     RuleCondition,
     ScheduleEntry,
 )
+from app.domain.models.task import Task
 from tests.unit.domain.services.test_actuator_service import (
     FakeActuatorRepo,
     FakeHaClient,
@@ -171,6 +172,7 @@ def _windows(*windows: tuple[str, str], value: float | None = None) -> ControlSc
 
 def _rule(on: float, off: float, *, safety: bool = False) -> ControlRule:
     return ControlRule(
+        _key="r1",
         tenant_key="t1",
         actuator_key="mq",
         name="dry air",
@@ -204,6 +206,9 @@ class Loop:
     def finish_tasks(self) -> None:
         for task in self.tasks.tasks:
             task.status = TaskStatus.COMPLETED
+
+    def open_tasks(self) -> list[str]:
+        return [task.name for task in self.tasks.tasks if task.status in ("pending", "in_progress")]
 
     @property
     def commands(self) -> list[str]:
@@ -306,6 +311,157 @@ class TestTheLoopAsksOncePerChange:
             ControlEventSource.SCHEDULE,
             ControlEventSource.FALLBACK_TASK,
         ]
+
+
+class TestATaskNobodyNeedsAnyMoreIsClosed:
+    """Working off "off" and then a leftover "on" would leave the valve open."""
+
+    def test_the_off_request_closes_the_open_on_task(self, unreachable_loop, repo):
+        repo.active_schedules = [_windows(("06:00", "08:00"))]
+        unreachable_loop.at("06:00")
+        unreachable_loop.tasks.tasks[0].status = TaskStatus.IN_PROGRESS
+
+        unreachable_loop.at("08:00")
+
+        on, off = unreachable_loop.tasks.tasks
+        assert (on.status, off.status) == (TaskStatus.SKIPPED, TaskStatus.PENDING)
+        assert off.name in on.completion_notes
+
+    def test_a_switch_through_home_assistant_closes_every_open_task(self, repo, monkeypatch):
+        _add(repo, _device("mq", "home_assistant", state="off"))
+        repo.active_schedules = [_windows(("06:00", "08:00"))]
+        ha = FakeHaClient(fail=True)
+        loop = Loop(repo, monkeypatch, ha=ha)
+        loop.at("06:00")
+        ha.fail = False
+
+        loop.at("06:10")
+
+        assert loop.open_tasks() == []
+        assert "Home Assistant" in loop.tasks.tasks[0].completion_notes
+
+    @pytest.mark.parametrize("protocol", ["mqtt", "home_assistant", "manual"])
+    def test_an_emergency_stop_closes_the_open_on_task(self, repo, protocol):
+        _add(repo, _device("p1", protocol, state="off"))
+        tasks = FakeTaskRepo()
+        service = _service(repo, ha=FakeHaClient(fail=True), task_repo=tasks)
+        service.send_command("p1", "turn_on", tenant_key="t1")
+
+        service.emergency_stop("water_leak", "u1", tenant_key="t1")
+
+        assert [task.status for task in tasks.tasks] == [TaskStatus.SKIPPED, TaskStatus.PENDING]
+
+    def test_tasks_of_the_user_and_of_other_devices_stay_open(self, repo):
+        _add(repo, _device("p1", "mqtt"), _device("p2", "mqtt"))
+        tasks = FakeTaskRepo()
+        service = _service(repo, task_repo=tasks)
+        tasks.create_task(
+            Task(tenant_key="t1", name="Manual: turn on Device p1", entity_type="actuator", entity_key="p1")
+        )
+        service.send_command("p2", "turn_on", tenant_key="t1")
+
+        service.send_command("p1", "turn_off", tenant_key="t1")
+
+        assert [task.status for task in tasks.tasks] == [TaskStatus.PENDING] * 3
+
+    def test_a_task_that_cannot_be_closed_does_not_break_the_command(self, repo, monkeypatch):
+        _add(repo, _device("p1", "mqtt"))
+        tasks = FakeTaskRepo()
+        service = _service(repo, task_repo=tasks)
+        service.send_command("p1", "turn_on", tenant_key="t1")
+        monkeypatch.setattr(tasks, "update_task", lambda *a: (_ for _ in ()).throw(ConnectionError("arango down")))
+
+        result = service.emergency_stop("water_leak", "u1", tenant_key="t1")
+
+        assert result["task_created"] == ["p1"]
+
+
+class TestAnEmergencyStopIsNoRequestOfTheLoop:
+    """The lock comes with #3471; until then the loop must at least not ask for "on" again."""
+
+    def test_an_active_window_does_not_ask_for_on_again(self, unreachable_loop, repo):
+        repo.active_schedules = [_windows(("06:00", "08:00"))]
+        unreachable_loop.at("06:00")
+        for _ in range(6):  # people press it more than once
+            unreachable_loop.service.emergency_stop("water_leak", "u1", tenant_key="t1")
+
+        unreachable_loop.at("06:10")
+
+        assert unreachable_loop.open_tasks() == ["Manual: turn off Device mq"]
+        assert unreachable_loop.commands == ["turn_on"] + ["turn_off"] * 6
+
+    def test_home_assistant_does_not_get_the_old_on_after_the_stop(self, repo, monkeypatch):
+        _add(repo, _device("mq", "home_assistant", state="off"))
+        repo.active_schedules = [_windows(("06:00", "08:00"))]
+        ha = FakeHaClient(fail=True)
+        loop = Loop(repo, monkeypatch, ha=ha)
+        loop.at("06:00")
+        loop.service.emergency_stop("water_leak", "u1", tenant_key="t1")
+        ha.fail = False
+
+        loop.at("06:10")
+
+        assert ha.calls == []
+        loop.at("08:00")
+        assert [call[1] for call in ha.calls] == ["turn_off"]
+
+
+class TestTheRuleHoldsAgainstTheSchedule:
+    @pytest.mark.parametrize("safety", [True, False])
+    def test_a_recovered_reading_and_an_open_window_do_not_alternate(self, unreachable_loop, repo, safety):
+        repo.active_schedules = [_windows(("06:00", "08:00"))]
+        repo.active_rules = [_rule(1.5, 1.2, safety=safety)]
+
+        unreachable_loop.at("06:00", vpd=1.0, ticks=10)
+
+        assert unreachable_loop.commands == ["turn_on", "turn_off"]
+        assert len(unreachable_loop.tasks.tasks) == 2
+
+    def test_the_schedule_decides_again_inside_the_band(self, unreachable_loop, repo):
+        repo.active_schedules = [_windows(("06:00", "08:00"))]
+        repo.active_rules = [_rule(1.5, 1.2)]
+        unreachable_loop.at("06:00", vpd=1.0)
+
+        unreachable_loop.at("06:30", vpd=1.3)
+
+        assert unreachable_loop.commands == ["turn_on", "turn_off", "turn_on"]
+
+
+class TestHomeAssistantComesBackInsideTheBand:
+    @pytest.mark.parametrize(
+        "readings,expected",
+        [
+            ((1.6, 1.3), ["turn_on"]),
+            ((1.6, 1.1, 1.3), ["turn_off"]),
+        ],
+    )
+    def test_the_last_command_of_the_rule_is_sent(self, repo, monkeypatch, readings, expected):
+        _add(repo, _device("mq", "home_assistant", state="off"))
+        repo.active_rules = [_rule(1.5, 1.2)]
+        ha = FakeHaClient(fail=True)
+        loop = Loop(repo, monkeypatch, ha=ha)
+        for vpd in readings:
+            loop.at("06:00", vpd=vpd)
+        ha.fail = False
+
+        loop.at("06:10", vpd=readings[-1])
+
+        assert [call[1] for call in ha.calls] == expected
+
+    @pytest.mark.parametrize("change", ["no_reading", "rule_gone"])
+    def test_nothing_is_sent_without_a_reading_or_the_rule(self, repo, monkeypatch, change):
+        _add(repo, _device("mq", "home_assistant", state="off"))
+        repo.active_rules = [_rule(1.5, 1.2)]
+        ha = FakeHaClient(fail=True)
+        loop = Loop(repo, monkeypatch, ha=ha)
+        loop.at("06:00", vpd=1.6)
+        ha.fail = False
+        if change == "rule_gone":
+            repo.active_rules = []
+
+        loop.at("06:10", vpd=None if change == "no_reading" else 1.3)
+
+        assert ha.calls == []
 
 
 @pytest.mark.parametrize("value", [100.0, 0.0])
@@ -433,6 +589,17 @@ def test_the_task_of_a_manual_device_says_to_report_the_switch_back(repo):
 
 
 class TestClosedTenant:
+    @pytest.mark.parametrize("fail_safe,calls", [(None, 0), ("on", 0), ("off", 1)])
+    def test_a_generic_switch_is_only_switched_off_when_its_fail_safe_says_so(self, repo, fail_safe, calls):
+        # The unknown load may be a fridge or an aquarium pump.
+        device = _device("sw", "home_assistant", kind=ActuatorType.GENERIC_SWITCH, fail_safe_state=fail_safe)
+        _add(repo, device)
+        ha = FakeHaClient()
+
+        _service(repo, ha=ha, task_repo=FakeTaskRepo()).drive_to_safe_state(device, {})
+
+        assert len(ha.calls) == calls
+
     def test_an_mqtt_device_gets_one_failed_event_and_no_task(self, repo):
         _add(repo, _device("mq", "mqtt", kind=ActuatorType.IRRIGATION_VALVE))
         tasks = FakeTaskRepo()

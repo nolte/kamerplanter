@@ -2184,13 +2184,16 @@ class TaskService:
         """
         return self._recurrence.next_occurrence(rule, after)
 
-    def skip_task(self, key: str, *, tenant_key: str) -> Task:
+    def skip_task(self, key: str, *, tenant_key: str, reason: str | None = None) -> Task:
+        """Close an open task as not done; ``reason`` becomes its note (``completion_notes``)."""
         task = self.get_task(key, tenant_key=tenant_key)
         if task.status not in ("pending", "in_progress"):
             raise ValidationError(f"Cannot skip task in status '{task.status}'.")
         task.settle_reminder_type()
         task.status = "skipped"
         task.completed_at = datetime.now(UTC)
+        if reason is not None:
+            task.completion_notes = reason
         updated = self._repo.update_task(key, task)
         self._propagate(lambda p: p.on_task_completed(updated))
         # The skip sibling of the completion mirror (#2960): the single route and the batch both skip through here.

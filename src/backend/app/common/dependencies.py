@@ -383,6 +383,8 @@ def get_actuator_service() -> ActuatorService:
         site_repo=get_site_repo(),
         # MT-015 (#2112): an actuator only switches an entity granted to its tenant.
         ha_entity_grants=get_ha_entity_grant_service(),
+        # Closes the manual tasks a later command made obsolete, with their notifications (#3463).
+        task_service=get_task_service,
     )
 
 

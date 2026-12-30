@@ -213,6 +213,15 @@ class ControlEngine:
                 return True
         return False
 
+    def rule_still_backs(self, rule: ControlRule, state: str, sensor_readings: dict[str, float]) -> bool:
+        """Whether *rule*, which asked for *state*, has no reason to change it: inside its band or beyond."""
+        reading = sensor_readings.get(rule.sensor_parameter)
+        if not rule.is_active or reading is None:
+            return False
+        if state == "on":
+            return self._check_condition(rule.condition, reading, rule.hysteresis.off_threshold)
+        return not self._check_condition(rule.condition, reading, rule.hysteresis.on_threshold)
+
     def is_same_state(self, actuator: Actuator, desired: DesiredState) -> bool:
         """Whether *actuator* already is in *desired* (no dispatch needed)."""
         return self._is_same_state(actuator, desired)
@@ -288,11 +297,12 @@ class ControlEngine:
     def _firing_rule_claims(
         self, active_rules: list[ControlRule], sensor_readings: dict[str, float], actuator: Actuator
     ) -> list[DesiredState]:
-        """Claims of the rules that switched a device on and still fire: keep it as it is (#3463).
+        """Claims of the rules that still fire for a device that is on (#3463).
 
         ``_evaluate_rule`` is edge-triggered and says nothing about a device that is already on. A
         lower priority — a schedule outside its window — then won, and the next tick the rule switched
-        the device on again. Inside the hysteresis band no claim is made: there the reading does not
+        the device on again. The claim carries the rule's own level: a schedule that runs the fan at 50 %
+        does not keep it there. Inside the hysteresis band no claim is made: there the reading does not
         tell whether the rule or the schedule switched the device on.
         """
         if (actuator.current_state or "off") == "off":
@@ -310,7 +320,7 @@ class ControlEngine:
             claims.append(
                 DesiredState(
                     command=rule.action.command.value,
-                    value=actuator.current_value,
+                    value=rule.action.value,
                     state="on",
                     source=ControlEventSource.SAFETY if rule.is_safety_rule else ControlEventSource.RULE,
                     source_key=rule.key,

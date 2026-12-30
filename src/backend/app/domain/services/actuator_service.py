@@ -23,7 +23,7 @@ import math
 from collections.abc import Callable
 from dataclasses import replace
 from datetime import UTC, datetime
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 import structlog
 
@@ -57,7 +57,7 @@ from app.domain.models.actuator import (
     ManualOverride,
     PhaseControlProfile,
 )
-from app.domain.models.task import Task
+from app.domain.models.task import ACTUATOR_FALLBACK_SOURCE, Task
 from app.domain.services.ha_entity_grant_service import (
     DenyAllHaEntityGate,
     HaEntityGate,
@@ -66,11 +66,17 @@ from app.domain.services.ha_entity_grant_service import (
 )
 from app.domain.services.location_ownership import require_owned_site
 
+if TYPE_CHECKING:
+    from app.domain.services.task_service import TaskService
+
 logger = structlog.get_logger(__name__)
 
-#: Newest events searched for the last request of a device that was not reached. Repeats are not stored, so
-#: the request is the newest event unless storing a manual task failed in between.
-_REQUEST_LOOKBACK = 5
+#: Newest events searched for the last request of a device that was not reached. The loop stores no repeats;
+#: an emergency stop does, and people press it more than once.
+_REQUEST_LOOKBACK = 50
+
+#: ``ControlEvent.notes`` of an emergency stop, which is no request the loop may decide against.
+_EMERGENCY_NOTE = "Emergency stop"
 
 #: A manual task in one of these states still tells somebody to switch the device.
 _OPEN_TASK_STATUSES = (TaskStatus.PENDING, TaskStatus.IN_PROGRESS)
@@ -117,8 +123,11 @@ class ActuatorService:
         mapper: HomeAssistantCommandMapper | None = None,
         site_repo: ISiteRepository | None = None,
         ha_entity_grants: HaEntityGate | None = None,
+        task_service: Callable[[], TaskService] | None = None,
     ) -> None:
         self._repo = repo
+        # Built only when a manual task is closed; absent, obsolete tasks stay open.
+        self._task_service = task_service
         # MT-015 (#2112): an actuator binds and switches only a Home Assistant
         # entity granted to its tenant. Absent, nothing is granted — an actuator
         # acts on the physical world, so "cannot tell" refuses.
@@ -289,6 +298,8 @@ class ActuatorService:
         else:
             if actuator.protocol == ActuatorProtocol.HOME_ASSISTANT:
                 success, error_message = self._dispatch_home_assistant(actuator, command, value)
+                if success:
+                    self._close_tasks(actuator, self._open_tasks(actuator), "switched through Home Assistant")
                 reason = "ha_unreachable"
             else:
                 # No MQTT broker client is wired in the backend, so nothing can take the command over (#3463).
@@ -344,6 +355,7 @@ class ActuatorService:
             triggered_by_schedule_key=triggered_by_schedule_key,
             triggered_by_user=triggered_by_user,
             sensor_reading_at_trigger=sensor_reading,
+            notes=_EMERGENCY_NOTE if emergency else None,
         )
         if not emergency:
             self._repo.update_actuator(actuator.key or "", updated)
@@ -419,7 +431,8 @@ class ActuatorService:
     def _ensure_fallback_task(self, actuator: Actuator, command: str, value: float | None, *, reason: str) -> bool:
         """Make sure an open manual task for this command exists; ``False`` when there is none now.
 
-        An open task of the same actuator for the same command is kept instead of adding a second one.
+        An open task of the same actuator for the same command is kept instead of adding a second one. Its
+        other open tasks are closed: worked off later, a leftover "on" would undo this "off".
         """
         if self._task_repo is None:
             return False
@@ -436,8 +449,11 @@ class ActuatorService:
             entity_key=actuator.key,
             entity_type="actuator",
             priority=TaskPriority.HIGH,
+            source=ACTUATOR_FALLBACK_SOURCE,
         )
-        if self._has_open_task(actuator, task.name):
+        open_tasks = self._open_tasks(actuator)
+        self._close_tasks(actuator, [other for other in open_tasks if other.name != task.name], f"now: {task.name}")
+        if any(other.name == task.name for other in open_tasks):
             return True
         try:
             self._task_repo.create_task(task)
@@ -446,13 +462,30 @@ class ActuatorService:
             return False
         return True
 
-    def _has_open_task(self, actuator: Actuator, name: str) -> bool:
-        """Whether the actuator has an open manual task for the command and value ``name`` spells out."""
+    def _close_tasks(self, actuator: Actuator, tasks: list[Task], reason: str) -> None:
+        """Skip manual tasks nobody has to do any more; one that cannot be closed must not break the command."""
+        if self._task_service is None:
+            return
+        for task in tasks:
+            try:
+                self._task_service().skip_task(
+                    task.key or "", tenant_key=actuator.tenant_key, reason=f"No longer needed — {reason}"
+                )
+            except Exception as exc:  # noqa: BLE001 — see above
+                logger.warning(
+                    "actuator_obsolete_task_not_closed",
+                    actuator=actuator.key,
+                    task_key=task.key,
+                    error=loggable_error(exc),
+                )
+
+    def _open_tasks(self, actuator: Actuator) -> list[Task]:
+        """The actuator's open tasks this service created; a task of the user is none of them."""
         if self._task_repo is None:
-            return False
+            return []
         try:
-            return any(
-                task.name == name
+            return [
+                task
                 for status in _OPEN_TASK_STATUSES
                 for task in self._task_repo.get_tasks_for_entity(
                     "actuator",
@@ -461,10 +494,11 @@ class ActuatorService:
                     status.value,
                     category=TaskCategory.MAINTENANCE.value,
                 )
-            )
+                if task.is_from_actuator_fallback
+            ]
         except Exception as exc:  # noqa: BLE001 — a second task is better than none
             logger.warning("actuator_open_task_lookup_failed", actuator=actuator.key, error=loggable_error(exc))
-            return False
+            return []
 
     # ── Manual override ──────────────────────────────────────────────────
 
@@ -623,11 +657,21 @@ class ActuatorService:
         decide = self._decider(actuator, sensor_readings)
         decision = decide(actuator if asked is None else self._as_requested(actuator, asked))
         already_asked = False
-        if decision is None and asked is not None and actuator.protocol == ActuatorProtocol.HOME_ASSISTANT:
-            # Nothing new to ask for, but Home Assistant may be back: send the command again as long as
-            # the automation still wants it.
-            decision = self._still_wanted(actuator, asked, decide)
-            already_asked = decision is not None
+        if asked is not None:
+            wanted = self._still_wanted(actuator, asked, decide)
+            if decision is not None and wanted is not None and wanted.priority > decision.priority:
+                # A schedule wants "on" beyond a rule's off threshold: carrying it out would only bring the
+                # rule's request back, and so on every tick. The rule holds.
+                decision = None
+            if (
+                decision is None
+                and actuator.protocol == ActuatorProtocol.HOME_ASSISTANT
+                and not self._stopped_since(asked, events)
+            ):
+                # Nothing new to ask for, but Home Assistant may be back: send the command again as long as
+                # the automation still wants it.
+                decision = wanted or self._backed_by_its_rule(actuator, asked, sensor_readings)
+                already_asked = decision is not None
         if decision is None:
             return None
         is_rule = decision.source in (ControlEventSource.RULE, ControlEventSource.SAFETY)
@@ -673,14 +717,24 @@ class ActuatorService:
         """The last command a person was asked to carry out, unless a later one reached the device.
 
         A failed command nobody was told about (its task could not be stored, or the tenant was closed)
-        asked for nothing. ``events``: newest first.
+        asked for nothing. An emergency stop is not counted: compared with its "off", an active schedule
+        would ask for "on" at the next tick (the lock itself is #3471). ``events``: newest first.
         """
         for event in events:
             if event.success:
                 return None
-            if event.event_source == ControlEventSource.FALLBACK_TASK:
+            if event.event_source == ControlEventSource.FALLBACK_TASK and event.notes != _EMERGENCY_NOTE:
                 return event
         return None
+
+    @staticmethod
+    def _stopped_since(asked: ControlEvent, events: list[ControlEvent]) -> bool:
+        """Whether an emergency stop after ``asked`` wanted the opposite, so that it must not be sent again."""
+        newer = events[: events.index(asked)]
+        state = target_state(asked.command, asked.value)
+        return any(
+            event.notes == _EMERGENCY_NOTE and target_state(event.command, event.value) != state for event in newer
+        )
 
     @staticmethod
     def _as_requested(actuator: Actuator, asked: ControlEvent) -> Actuator:
@@ -710,6 +764,24 @@ class ActuatorService:
             return None
         value = clamp_to_bounds(decision.value, actuator.min_value, actuator.max_value)
         return decision if (decision.command, value) == (asked.command, asked.value) else None
+
+    def _backed_by_its_rule(
+        self, actuator: Actuator, asked: ControlEvent, sensor_readings: dict[str, float]
+    ) -> DesiredState | None:
+        """``asked`` again if its rule would leave it as it is: inside its band a rule asks for nothing new."""
+        state = target_state(asked.command, asked.value)
+        for rule in self._repo.list_active_rules(actuator.key or "") if asked.triggered_by_rule_key else ():
+            if rule.key == asked.triggered_by_rule_key and self._engine.rule_still_backs(rule, state, sensor_readings):
+                return DesiredState(
+                    command=asked.command,
+                    value=asked.value,
+                    state=state,
+                    source=ControlEventSource.SAFETY if rule.is_safety_rule else ControlEventSource.RULE,
+                    source_key=rule.key,
+                    priority=0,
+                    sensor_reading=sensor_readings[rule.sensor_parameter],
+                )
+        return None
 
     def drive_to_safe_state(self, actuator: Actuator, sensor_readings: dict[str, float]) -> ControlEvent | None:
         """Leave the device of a closed tenant in a safe state, never latched (REQ-056 §5.2, SEC-003).
@@ -965,7 +1037,11 @@ _EMERGENCY_SCENARIOS: dict[str, dict[str, tuple[str, ...]]] = {
 }
 
 #: The device types a closed tenant's hardware is switched off to (REQ-056 §5.2, SEC-003): every type an
-#: emergency scenario switches off, minus every type a scenario forces on (ventilation keeps running).
-CLOSED_TENANT_OFF_TYPES: frozenset[str] = frozenset(
-    kind for scenario in _EMERGENCY_SCENARIOS.values() for kind in scenario.get("off", ())
-) - frozenset(kind for scenario in _EMERGENCY_SCENARIOS.values() for kind in scenario.get("on", ()))
+#: emergency scenario switches off, minus every type a scenario forces on (ventilation keeps running) and
+#: minus the generic switch: its load is unknown and may be a fridge or an aquarium pump, so only the
+#: device's own ``fail_safe_state="off"`` switches it off (#3463).
+CLOSED_TENANT_OFF_TYPES: frozenset[str] = (
+    frozenset(kind for scenario in _EMERGENCY_SCENARIOS.values() for kind in scenario.get("off", ()))
+    - frozenset(kind for scenario in _EMERGENCY_SCENARIOS.values() for kind in scenario.get("on", ()))
+    - {"generic_switch"}
+)

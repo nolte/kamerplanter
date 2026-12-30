@@ -149,6 +149,9 @@ class WateringDeferral(BaseModel):
 #: The ``source`` of a task the care automation generated (#3446); see :attr:`Task.is_from_care_automation`.
 CARE_AUTOMATION_SOURCE = "care_automation"
 
+#: The ``source`` of a task that asks somebody to switch an actuator by hand (#3463).
+ACTUATOR_FALLBACK_SOURCE = "actuator_fallback"
+
 
 def reminder_type_spelled_by_name(name: str) -> ReminderType | None:
     """The type a ``"<plant> — <type>"`` task name ends in, or ``None``. For writers only (#3398)."""
@@ -262,6 +265,14 @@ class Task(BaseModel):
         never has the origin ``user``. Tasks generated before the marker existed answer ``False``.
         """
         return self.origin == TaskOrigin.USER and self.source == CARE_AUTOMATION_SOURCE
+
+    @property
+    def is_from_actuator_fallback(self) -> bool:
+        """Whether the environment control created this task, so that it may close it again (#3463).
+
+        Unforgeable for the reason given at :attr:`is_from_care_automation`.
+        """
+        return self.origin == TaskOrigin.USER and self.source == ACTUATOR_FALLBACK_SOURCE
 
     @property
     def was_deferred(self) -> bool:

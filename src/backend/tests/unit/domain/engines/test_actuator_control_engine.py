@@ -227,6 +227,22 @@ class TestAFiringRuleKeepsItsDevice:
         assert firing is None
         assert recovered is not None and recovered.state == "off"
 
+    def test_it_raises_a_scheduled_level_to_its_own(self):
+        """REQ-018 scenario 3: the schedule runs the exhaust fan at 50 %, the safety rule wants 100 %."""
+        rule = _rule(30, 27, param="temperature").model_copy(
+            update={"is_safety_rule": True, "action": RuleAction(command=ActionCommand.SET_VALUE, value=100)}
+        )
+        schedule = ControlSchedule(name="s", entries=[ScheduleEntry(time_on="00:00", time_off="23:59", value=50)])
+        fan = _actuator(state="on", atype=ActuatorType.EXHAUST_FAN).model_copy(update={"current_value": 50.0})
+        readings = {"temperature": 31.0}
+
+        decision = ControlEngine().evaluate_actuator_state(fan, [rule], [schedule], None, readings, NOW)
+        done = fan.model_copy(update={"current_value": 100.0})
+
+        assert decision is not None
+        assert (decision.command, decision.value, decision.source) == ("set_value", 100, ControlEventSource.SAFETY)
+        assert ControlEngine().evaluate_actuator_state(done, [rule], [schedule], None, readings, NOW) is None
+
     def test_a_higher_priority_still_wins(self):
         override = ManualOverride(
             started_at=NOW, expires_at=NOW + timedelta(hours=1), override_state="off", created_by="u1"
