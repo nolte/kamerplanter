@@ -152,6 +152,9 @@ CARE_AUTOMATION_SOURCE = "care_automation"
 #: The ``source`` of a task that asks somebody to switch an actuator by hand (#3463).
 ACTUATOR_FALLBACK_SOURCE = "actuator_fallback"
 
+#: The same for the task of an emergency stop, per state it asks for. The automation must not close it.
+ACTUATOR_EMERGENCY_SOURCES = {"off": "actuator_emergency_off", "on": "actuator_emergency_on"}
+
 
 def reminder_type_spelled_by_name(name: str) -> ReminderType | None:
     """The type a ``"<plant> — <type>"`` task name ends in, or ``None``. For writers only (#3398)."""
@@ -272,7 +275,8 @@ class Task(BaseModel):
 
         Unforgeable for the reason given at :attr:`is_from_care_automation`.
         """
-        return self.origin == TaskOrigin.USER and self.source == ACTUATOR_FALLBACK_SOURCE
+        sources = (ACTUATOR_FALLBACK_SOURCE, *ACTUATOR_EMERGENCY_SOURCES.values())
+        return self.origin == TaskOrigin.USER and self.source in sources
 
     @property
     def was_deferred(self) -> bool:

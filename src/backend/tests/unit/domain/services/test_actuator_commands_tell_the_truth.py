@@ -196,9 +196,12 @@ class Loop:
         self._now = NOON
         monkeypatch.setattr(self.service, "_now", lambda: self._now)
 
-    def at(self, clock: str, *, ticks: int = 3, vpd: float | None = None) -> None:
+    def at(self, clock: str, *, ticks: int = 3, vpd: float | None = None, day: int = 0) -> None:
         hour, minute = clock.split(":")
-        self._now = NOON.replace(hour=int(hour), minute=int(minute))
+        self._now = NOON.replace(hour=int(hour), minute=int(minute)) + timedelta(days=day)
+        self.run(ticks, vpd=vpd)
+
+    def run(self, ticks: int, *, vpd: float | None = None) -> None:
         for _ in range(ticks):
             self.service.evaluate_actuator(self.repo.actuators["mq"], {} if vpd is None else {"vpd": vpd})
             self._now += timedelta(seconds=30)
@@ -404,6 +407,191 @@ class TestAnEmergencyStopIsNoRequestOfTheLoop:
         assert ha.calls == []
         loop.at("08:00")
         assert [call[1] for call in ha.calls] == ["turn_off"]
+
+    def test_the_end_of_the_window_is_recorded_and_the_next_one_asks_again(self, unreachable_loop, repo):
+        repo.active_schedules = [_windows(("06:00", "08:00"))]
+        unreachable_loop.at("06:00")
+        unreachable_loop.at("06:05", ticks=0)
+        unreachable_loop.service.emergency_stop("water_leak", "u1", tenant_key="t1")
+        unreachable_loop.at("08:00")
+        unreachable_loop.finish_tasks()
+
+        unreachable_loop.at("08:10")
+        assert unreachable_loop.open_tasks() == []  # the finished off task is not created again
+
+        unreachable_loop.at("06:00", day=1)
+        assert unreachable_loop.open_tasks() == ["Manual: turn on Device mq"]
+        assert unreachable_loop.commands == ["turn_on", "turn_off", "turn_off", "turn_on"]
+
+
+class TestTheEmergencyTaskOutlivesTheAutomation:
+    @pytest.mark.parametrize("protocol", ["mqtt", "home_assistant", "manual"])
+    def test_a_later_window_neither_closes_nor_contradicts_it(self, repo, monkeypatch, protocol):
+        _add(repo, _device("mq", protocol, state="off"))
+        repo.active_schedules = [_windows(("06:00", "08:00"))]
+        loop = Loop(repo, monkeypatch, ha=FakeHaClient(fail=True))
+        loop.service.emergency_stop("water_leak", "u1", tenant_key="t1")
+
+        loop.at("06:00")
+
+        assert loop.open_tasks() == ["Manual: turn off Device mq"]
+        assert loop.commands == ["turn_off"]
+        loop.finish_tasks()
+        loop.at("06:10")
+        assert loop.open_tasks() == ["Manual: turn on Device mq"]
+
+    def test_it_takes_the_place_of_an_ordinary_off_task(self, unreachable_loop, repo):
+        repo.active_schedules = [_windows(("06:00", "08:00"))]
+        unreachable_loop.at("06:00")
+        unreachable_loop.at("08:00")
+        unreachable_loop.service.emergency_stop("water_leak", "u1", tenant_key="t1")
+
+        unreachable_loop.at("06:00", day=1)
+
+        assert unreachable_loop.open_tasks() == ["Manual: turn off Device mq"]
+
+    def test_an_automatic_on_through_home_assistant_leaves_it_open(self, repo, monkeypatch):
+        _add(repo, _device("mq", "home_assistant", state="off"))
+        repo.active_schedules = [_windows(("06:00", "08:00"))]
+        ha = FakeHaClient(fail=True)
+        loop = Loop(repo, monkeypatch, ha=ha)
+        loop.service.emergency_stop("water_leak", "u1", tenant_key="t1")
+        ha.fail = False
+
+        loop.at("06:00")
+        assert loop.open_tasks() == ["Manual: turn off Device mq"]
+
+        loop.at("08:00")  # the switch-off reaches the device
+        assert loop.open_tasks() == []
+
+    @pytest.mark.parametrize("fail", [True, False])
+    def test_the_users_own_command_closes_it(self, repo, monkeypatch, fail):
+        _add(repo, _device("mq", "home_assistant", state="off"))
+        ha = FakeHaClient(fail=True)
+        loop = Loop(repo, monkeypatch, ha=ha)
+        loop.service.emergency_stop("water_leak", "u1", tenant_key="t1")
+        ha.fail = fail
+
+        loop.service.send_command("mq", "turn_on", tenant_key="t1", user="u1")
+
+        assert loop.open_tasks() == (["Manual: turn on Device mq"] if fail else [])
+
+    def test_a_forced_on_fan_keeps_its_task_too(self, repo, monkeypatch):
+        fan = _device("mq", "mqtt", kind=ActuatorType.EXHAUST_FAN, state="on", min_value=0, max_value=100)
+        _add(repo, fan)
+        repo.active_schedules = [_windows(("06:00", "08:00"))]
+        loop = Loop(repo, monkeypatch)
+        loop.service.emergency_stop("co2_leak", "u1", tenant_key="t1")
+
+        loop.at("12:00")
+
+        assert loop.open_tasks() == ["Manual: turn on Device mq (100.0)"]
+
+
+def test_two_rules_of_equal_priority_do_not_alternate(unreachable_loop, repo):
+    firing = _rule(1.5, 1.2)
+    past_off = _rule(1.9, 1.8).model_copy(update={"key": "r2"})
+    repo.active_rules = [firing, past_off]
+
+    unreachable_loop.at("06:00", vpd=1.6, ticks=10)
+
+    assert unreachable_loop.commands == ["turn_on", "turn_off"]
+    assert unreachable_loop.open_tasks() == ["Manual: turn off Device mq"]
+
+
+#: One timeline for every combination: ``(day, clock, vpd)``. The window is 06:00-08:00, the rule switches on
+#: above 1.5 and off below 1.2; 1.3 lies inside its band.
+_TIMELINE = [
+    (0, "05:00", 1.3),
+    (0, "06:00", 1.3),
+    (0, "06:30", 1.7),
+    (0, "07:00", 1.0),
+    (0, "07:30", 1.3),
+    (0, "08:00", 1.3),
+    (0, "09:00", 1.7),
+    (0, "10:00", 1.3),
+    (0, "11:00", 1.0),
+    (1, "06:00", 1.3),
+    (1, "08:00", 1.3),
+]
+
+
+def _wanted(inputs: str, clock: str, vpd: float, before: str) -> str:
+    """What the automation wants, written down independently of the engine."""
+    window = "on" if "06:00" <= clock < "08:00" else "off"
+    if inputs == "schedule":
+        return window
+    if vpd > 1.5:
+        return "on"
+    if vpd < 1.2:
+        return "off"
+    return before if inputs == "rule" else window
+
+
+@pytest.mark.parametrize("stop_at", [None, *range(len(_TIMELINE))])
+@pytest.mark.parametrize("tasks", ["left_open", "completed"])
+@pytest.mark.parametrize("inputs", ["schedule", "rule", "both"])
+@pytest.mark.parametrize(
+    "device", ["mqtt", "home_assistant_down", "home_assistant_back", "home_assistant_up", "manual"]
+)
+def test_the_loop_over_every_combination(repo, monkeypatch, device, inputs, tasks, stop_at):
+    """At every tick: at most one open task, in the wanted direction or off after a stop; no event without a change."""
+    _add(repo, _device("mq", "home_assistant" if device.startswith("home_assistant") else device, state="off"))
+    repo.active_schedules = [] if inputs == "rule" else [_windows(("06:00", "08:00"))]
+    repo.active_rules = [] if inputs == "schedule" else [_rule(1.5, 1.2)]
+    ha = FakeHaClient(fail=device != "home_assistant_up")
+    loop = Loop(repo, monkeypatch, ha=ha)
+    wanted, stopped = "off", False  # ``stopped``: and the automation wanted nothing new since
+
+    def emergency_open() -> bool:
+        open_tasks = [task for task in loop.tasks.tasks if task.status in (TaskStatus.PENDING, TaskStatus.IN_PROGRESS)]
+        return any(task.source.startswith("actuator_emergency") for task in open_tasks)
+
+    def tick(where: str, vpd: float, expected: str | None, *, may_change: bool) -> None:
+        """One tick; ``expected``: the direction an open task may have, ``None`` while the two alternate."""
+        events = len(repo.events)
+        loop.run(1, vpd=vpd)
+        open_tasks = loop.open_tasks()
+        assert len(open_tasks) <= 1, (where, open_tasks)
+        new = loop.commands[events:]
+        assert len(new) <= int(may_change or expected is None), (where, new)
+        if open_tasks and expected is not None:
+            direction = "off" if emergency_open() else expected
+            assert f"turn {direction}" in open_tasks[0], (where, open_tasks)
+
+    for step, (day, clock, vpd) in enumerate(_TIMELINE):
+        before, wanted = wanted, _wanted(inputs, clock, vpd, wanted)
+        if wanted != before:
+            stopped = False
+        comes_back = device == "home_assistant_back" and step == 5
+        if comes_back:
+            ha.fail = False
+        reached = device.startswith("home_assistant") and not ha.fail
+        # Known and left to #3471: on a device it reaches (or a manual one, which carries the target state),
+        # an open window and a rule past its off threshold switch in turn.
+        alternates = (reached or device == "manual") and inputs == "both" and clock == "07:00"
+
+        where = f"step {step} ({clock}, vpd {vpd})"
+        loop.at(clock, ticks=0, day=day)
+
+        expected = None if alternates else "off" if stopped else wanted
+        tick(where, vpd, expected, may_change=wanted != before or comes_back)
+        tick(where, vpd, expected, may_change=False)
+        if step == stop_at:
+            loop.service.emergency_stop("water_leak", "u1", tenant_key="t1")
+            stopped = True
+            expected = None if alternates else "off"
+            tick(where, vpd, expected, may_change=reached)  # reached, so the automation may switch it on again
+            tick(where, vpd, expected, may_change=False)
+        if tasks == "completed":
+            held_back = emergency_open() and wanted == "on"
+            loop.finish_tasks()
+            tick(where, vpd, expected, may_change=held_back)
+            tick(where, vpd, expected, may_change=False)
+            if not stopped and not alternates and (wanted == "on" or "turn_on" in loop.commands):
+                # Nothing was forgotten: the last request, or a stop that was carried out, is what is wanted.
+                last = [event for event in repo.events if event.success or event.notes != "Emergency stop"][-1]
+                assert last.command == f"turn_{wanted}", (where, loop.commands)
 
 
 class TestTheRuleHoldsAgainstTheSchedule:
