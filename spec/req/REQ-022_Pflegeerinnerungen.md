@@ -21,7 +21,7 @@ Version: 3.2 (Gießplan-Guard nur, solange der Plan den Run heute wirklich gieß
 | 2.9 | — | Rechte-Tabelle auf REQ-049 §3.3/§3.4 umgestellt (nicht tabellarisch erfasst). |
 | 3.0 | 2026-10-15 | **ADR-008 Accepted (REQ-053 E-02):** neuer Abschnitt „Zuständigkeitsgrenzen (ADR-008)" in §3 Logik-Anforderungen. Die `CareReminderEngine` bleibt **Intervall-Autorität** (Grenze 2: Saison/Phase/Substrat/adaptiv → „alle 6 Tage"), drückt das Ergebnis aber als iCal-`RRULE` aus und lässt den Termin ausschließlich von der `RecurrenceEngine` fortschreiben (Grenze 1); kein eigener `timedelta`-Vorschub. Notification-Nachzug nur über den `NotificationPropagationService` (Grenze 3, REQ-030 §3.8a). Der Task-Abschluss einer Care-Reminder-Task läuft über den einen Abschluss-Übergang (Grenze 4) und schreibt atomar einen `care_event` (REQ-053 §12.3 GP-FR-083, §13); `care_confirmations` bleiben das adaptive Lern-Log, ihr `care_event`-Spiegel ist REQ-053 GP-FR-106 (SHOULD, nicht MVP). Die bestehenden Kadenz-Vorschübe der Care-Pfade außerhalb der `RecurrenceEngine` (Phase-0-Inventar 2026-09-01) sind ein eigener ADR-008-Strang, nicht Teil von REQ-053. Keine Modell-/Feld-Änderung. |
 | 3.1 | 2026-12-26 | **F-30 (#3266):** §3 „Zuständigkeitsgrenzen“ verweist auf das Verschieben der Gieß-Erinnerung nach der Bodenwasser-Bilanz (REQ-037 §3.4) und grenzt es vom Schlummern ab; neues Feld `closes_deferred_task` an `care_confirmations` als Lernsperre. |
-| 3.2 | 2026-12-30 | **Gießplan-Guard (#3450):** Er greift nur, solange der Plan den Run heute gießt. Gilt für die Phase kein Eintrag, laufen Gieß- und Dünge-Erinnerung weiter. |
+| 3.2 | 2026-12-30 | **Gießplan-Guard (#3450):** Er greift nur, solange der Plan den Run heute gießt. Gilt für die Phase kein Eintrag, laufen Gieß- und Dünge-Erinnerung weiter. Gilt wieder einer, schließt die tägliche Planung die offenen Gieß- und Düngeaufgaben, die sie selbst erzeugt hat, als `skipped`. |
 
 ## 1. Business Case
 
@@ -1878,7 +1878,7 @@ Bedarf Aufgaben von Pflege-Erinnerungen.
 - [ ] Gießintervall wird in der `acclimatization`-Phase automatisch um Faktor 1.3 verlängert (Wurzeln nach Kauf/Umtopfen noch nicht etabliert)
 - [ ] Alle Bestätigungen werden als immutable CareConfirmation-Events gespeichert
 - [ ] Celery-Beat generiert täglich fehlende Tasks (idempotent, keine Duplikate)
-- [ ] **Gießplan-Guard:** WATERING und FERTILIZING Erinnerungen werden unterdrückt für Pflanzen in aktivem Run mit NutrientPlan+WateringSchedule, solange der Plan den Run heute gießt (REQ-004 §4.7, #3450)
+- [ ] **Gießplan-Guard:** WATERING und FERTILIZING Erinnerungen werden unterdrückt für Pflanzen in aktivem Run mit NutrientPlan+WateringSchedule, solange der Plan den Run heute gießt (REQ-004 §4.7, #3450). Offene, automatisch erzeugte Gieß- und Düngeaufgaben dieser Pflanzen werden als `skipped` geschlossen; eigene, begonnene, wieder geöffnete und wiederkehrende Aufgaben bleiben offen
 - [ ] **Gießplan-Guard Granularität:** Nur WATERING und FERTILIZING werden unterdrückt — repotting, pest_check, location_check, humidity_check bleiben aktiv
 - [ ] **CareConfirmation-Interop:** Gießplan-Bestätigung (REQ-014 confirm/quick-confirm) erzeugt CareConfirmation für adaptive Learning
 - [ ] **CareConfirmation-Interop nur bei CareProfile:** CareConfirmation wird nur erzeugt wenn die Pflanze ein bestehendes CareProfile hat

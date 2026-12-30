@@ -2399,7 +2399,7 @@ class TaskAuditEntry(BaseModel):
 ### Celery-Beat: Gießplan-Task-Generierung
 
 **Task: `generate_watering_tasks`**
-- **Schedule:** Täglich 05:00 UTC
+- **Schedule:** Alle 24 Stunden, ohne feste Uhrzeit (Intervall-Beat; bis #3450 stand hier 05:00 UTC)
 - **Beschreibung:** Scannt alle aktiven PlantingRuns mit zugewiesenem NutrientPlan + WateringSchedule und erzeugt Gießplan-Tasks für den aktuellen Tag.
 
 ```python
@@ -2419,6 +2419,7 @@ def generate_watering_tasks():
     3. Prüfe ob heute ein Gießtag ist (via WateringScheduleEngine.is_watering_due):
        - mode='weekdays': heute.weekday() in weekday_schedule?
        - mode='interval': Tage seit letztem Gießen >= interval_days?
+         Letztes Gießen und offene Aufgaben: REQ-004 §4.7.
     4. Idempotenz-Check: Existiert bereits ein Task mit
        category='feeding' AND planting_run_key=run_key AND due_date=heute?
        → Skip (kein Duplikat)
@@ -2451,7 +2452,7 @@ CELERY_BEAT_SCHEDULE = {
     # ... bestehende Tasks ...
     'generate-watering-tasks': {
         'task': 'generate_watering_tasks',
-        'schedule': crontab(hour=5, minute=0),  # Täglich 05:00 UTC
+        'schedule': 86400,  # alle 24 h, ohne feste Uhrzeit
     },
 }
 ```
@@ -2733,7 +2734,7 @@ THEN:
 GIVEN: PlantingRun "Tomaten Hochbeet A" (status: active, 20 Pflanzen),
        NutrientPlan "Tomato Heavy Coco" mit WateringSchedule (weekdays: [0, 2, 4], preferred_time: "08:00")
        Heute ist Montag (weekday=0)
-WHEN: Celery-Task `generate_watering_tasks` läuft um 05:00 UTC
+WHEN: Celery-Task `generate_watering_tasks` läuft
 THEN:
   - WateringScheduleEngine.is_watering_due → True (Montag in weekday_schedule)
   - Idempotenz-Check: Kein existierender Task für Run+heute

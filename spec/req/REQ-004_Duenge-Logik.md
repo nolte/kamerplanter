@@ -2817,9 +2817,13 @@ Der bestehende Celery-Beat-Task `watering-generate-tasks-daily` wird erweitert:
 
 **Kein Eintrag gilt**, wenn die Regel keinen findet oder noch keine Pflanze des Runs in einer Phase steht. Dasselbe gilt für eine Ruhephase, die der Plan nicht kennt: Findet die Regel nur über die Woche einen Eintrag, der selbst keine Ruhephase ist, bekommt der ruhende Run keine Aufgabe aus dem Plan. Ein Plan mit Ruhe-Eintrag gießt in der Ruhe nach diesem Eintrag. Ohne geltenden Eintrag übernehmen die Pflegeerinnerungen (REQ-022, Gießplan-Guard). Ein Plan ganz ohne Einträge gießt nach seinem Gießplan.
 
-**Intervall:** Solange die Aufgabe eines Kanals oder Runs offen ist, legt ein Intervall-Gießplan keine zweite daneben. Bei festen Wochentagen bekommt jeder Tag seine eigene.
+**Letztes Gießen:** Aufgaben und Gießtermine rechnen mit demselben Tag, dem spätesten aus drei Quellen: `watering_events`, `watering_logs` und den erledigten oder übersprungenen Planaufgaben desselben Kanals. Ein Tag zählt, wenn mindestens die Hälfte der Pflanzen des Runs gegossen wurde; eine einzelne von Hand gegossene Pflanze verschiebt die übrigen nicht. Ein Eintrag ohne Kanal zählt für jeden Kanal. `foliar` und `top_dress` beantworten nur ihresgleichen.
 
-**Bestehende Aufgaben:** Aufgaben, die vor einem Phasenwechsel oder vor Version 3.12 für Kanäle anderer Phasen entstanden sind, bleiben offen. Das System schließt oder löscht sie nicht; der Nutzer überspringt sie.
+**Intervall:** Solange die Aufgabe eines Kanals oder Runs offen ist, legt ein Intervall-Gießplan keine zweite daneben, auch wenn der Nutzer sie nach einer Verschiebung zurückgeholt hat. Bei festen Wochentagen bekommt jeder Tag seine eigene, außer an einem Tag, an dem schon gegossen wurde. Eine übersprungene Aufgabe zählt für das Intervall wie eine erledigte.
+
+**Bestätigen:** Ein bestätigtes Gießen schließt alle offenen Planaufgaben dieses Kanals bis heute, gleich ob die Bestätigung eine Aufgabe oder nur ein Datum nennt. Ist eine Aufgabe trotzdem offen, obwohl seither gegossen wurde, schließt sie der nächste Lauf des Erzeugers mit dem Tag des Gießens. Die Ausbringung kommt vom Kanal, sonst vom Override des Eintrags, sonst vom Gießplan des Plans.
+
+**Bestehende Aufgaben:** Aufgaben, die vor einem Phasenwechsel oder vor Version 3.12 für Kanäle anderer Phasen entstanden sind, bleiben offen. Der Phasenwechsel schließt oder löscht sie nicht; der Nutzer überspringt sie.
 
 Die Gießtermine eines Runs (`GET …/planting-runs/{key}/watering-schedule`) folgen derselben Regel. Sie schreiben den heute geltenden Eintrag über den ganzen Vorschauzeitraum fort und sagen keinen Phasenwechsel voraus.
 
