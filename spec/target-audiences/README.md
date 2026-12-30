@@ -83,6 +83,7 @@ An ihnen richtet sich die Entwicklung aus. Alle uebrigen Gruppen werden beobacht
 - Kennungen werden nie neu vergeben; entfallene Eintraege bleiben als entfallen markiert.
 
 Herleitung und offene Widersprueche: [Analyse 2026-12](../analysis/target-audience-alignment-analysis-2026-12.md).
+Reviews: [2026-12](../analysis/target-audience-alignment-review-2026-12.md).
 
 ## Ergaenzende Sicht: Betriebsmodelle
 
