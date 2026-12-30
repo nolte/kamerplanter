@@ -8,9 +8,10 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from app.common.enums import FrostTolerance
 from app.data_access.arango.site_repository import ArangoSiteRepository
 from app.domain.engines.calendar_aggregation_engine import CalendarAggregationEngine
-from app.domain.engines.sowing_calendar_engine import FrostConfig
+from app.domain.engines.sowing_calendar_engine import FrostConfig, SowingCalendarEngine, SpeciesData
 from app.domain.models.hardiness_zone import HardinessZone
 from app.domain.models.site import Site
 from app.domain.models.weather import ClimateNormal
@@ -33,6 +34,7 @@ _ZONE = HardinessZone(
     typical_last_frost_md="05-08",
     typical_first_frost_md="10-15",
 )
+_COLD_ZONE = _ZONE.model_copy(update={"zone": "5a", "typical_last_frost_md": "05-25"})
 
 
 def _site(**fields: Any) -> Site:
@@ -173,7 +175,7 @@ class TestZoneResolution:
             )
         ]
         zone_repo = MagicMock()
-        zone_repo.get_by_zone.return_value = _ZONE
+        zone_repo.get_by_zone.side_effect = lambda zone: _COLD_ZONE if zone == "5a" else _ZONE
         service = HardinessZoneService(zone_repo=zone_repo, site_repo=site_repo, climate_normal_repo=climate_repo)
         return service.resolve_for_site("s1", tenant_key=OWN)
 
@@ -193,9 +195,28 @@ class TestZoneResolution:
         assert result.last_frost_date_source == source
 
     def test_an_earlier_zone_value_follows_the_zone(self) -> None:
-        result = self._resolve(_site(last_frost_date_avg=date(2025, 5, 25), last_frost_date_source="zone"))
+        result = self._resolve(
+            _site(
+                hardiness_zone="5a",
+                hardiness_zone_source="derived_gps",
+                last_frost_date_avg=date(2025, 5, 25),
+                last_frost_date_source="zone",
+            )
+        )
 
         assert result.last_frost_date_avg == date(_THIS_YEAR, 5, 8)
+
+    @pytest.mark.parametrize("zone", ["7a", None], ids=["same zone", "no zone"])
+    def test_a_zone_date_that_is_not_the_value_of_its_zone_was_edited_and_stays(self, zone: str | None) -> None:
+        # An older image edits the date but does not know the origin field, so ``zone`` is left beside it.
+        edited = _site(
+            hardiness_zone=zone,
+            hardiness_zone_source="derived_gps",
+            last_frost_date_avg=date(2026, 4, 20),
+            last_frost_date_source="zone",
+        )
+
+        assert self._resolve(edited).last_frost_date_avg == date(2026, 4, 20)
 
     def test_a_date_entered_while_the_climate_data_was_fetched_stays(self) -> None:
         entered = _site(last_frost_date_avg=date(2000, 4, 20), last_frost_date_source="manual")
@@ -220,6 +241,24 @@ class TestCalendarFrostConfig:
         assert frost.last_frost_date == date(2027, 5, 15)
         assert frost.eisheilige_date == date(2027, 5, 15)
         assert (frost.last_frost_source, frost.eisheilige_assumed) == ("default", True)
+
+    @pytest.mark.parametrize("site_type", ["greenhouse", "indoor", "windowsill", "grow_tent"])
+    def test_a_protected_site_keeps_the_earlier_assumption(self, site_type: str) -> None:
+        frost = self._config(_site(type=site_type))
+
+        assert (frost.last_frost_date, frost.last_frost_source) == (date(2027, 5, 1), "default")
+        species = SpeciesData(
+            key="sp",
+            scientific_name="Testus",
+            frost_sensitivity=FrostTolerance.SENSITIVE,
+            sowing_indoor_weeks_before_last_frost=8,
+            sowing_outdoor_after_last_frost_days=14,
+        )
+        (entry,) = SowingCalendarEngine().build_calendar([species], frost, 2027)
+        first = {bar.phase: bar.start_date for bar in reversed(entry.bars)}
+        # Before #3467: 6 March and 16 May. Never later than that.
+        assert first["indoor_sowing"] == date(2027, 3, 6)
+        assert first["outdoor_planting"] == date(2027, 5, 15)
 
     @pytest.mark.parametrize(("stored", "shown"), [("manual", "manual"), ("zone", "zone"), (None, "unknown")])
     def test_a_stored_date_names_its_origin(self, stored: str | None, shown: str) -> None:

@@ -39,15 +39,22 @@ def zone_reference_date(field: str, zone_doc: HardinessZone | None, year: int) -
     return date(year, month, day)
 
 
-def zone_frost_updates(site: Site, zone_doc: HardinessZone | None, year: int) -> dict[str, Any]:
+def zone_frost_updates(
+    site: Site, zone_doc: HardinessZone | None, year: int, *, previous_zone_doc: HardinessZone | None
+) -> dict[str, Any]:
     """The frost dates a zone resolution writes: only unset ones and those a zone filled before.
 
-    A date a member entered, and one of unknown origin, is never in the result.
+    A date a member entered, and one of unknown origin, is never in the result. Neither is a ``zone`` date that is
+    not the reference value of the site's zone so far (*previous_zone_doc*): an image from before the origin fields
+    edits the date and leaves ``zone`` beside it, so after a rollback the origin alone does not prove anything.
     """
     updates: dict[str, Any] = {}
     for field, source_field in SOURCE_FIELDS.items():
-        if getattr(site, field) is not None and getattr(site, source_field) != "zone":
-            continue
+        stored = getattr(site, field)
+        if stored is not None:
+            filled = zone_reference_date(field, previous_zone_doc, year)
+            if getattr(site, source_field) != "zone" or filled is None or not same_day_of_year(stored, filled):
+                continue
         reference = zone_reference_date(field, zone_doc, year)
         if reference is not None:
             updates[field] = reference

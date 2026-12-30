@@ -117,6 +117,8 @@ class HardinessZoneService:
             return site
 
         zone_doc = self._zone_repo.get_by_zone(zone_label)
+        previous_label = site.hardiness_zone or site.climate_zone
+        previous_zone_doc = self._zone_repo.get_by_zone(previous_label) if previous_label else None
         updated = site.model_copy(
             update={
                 "hardiness_zone": zone_label,
@@ -127,7 +129,7 @@ class HardinessZoneService:
                 "hardiness_zone_source": "derived_gps",
                 "hardiness_zone_resolved_at": now,
                 "mean_annual_minimum_c": mean_minimum,
-                **zone_frost_updates(site, zone_doc, now.year),
+                **zone_frost_updates(site, zone_doc, now.year, previous_zone_doc=previous_zone_doc),
             }
         )
         saved = self._site_repo.update_site(site_key, updated)

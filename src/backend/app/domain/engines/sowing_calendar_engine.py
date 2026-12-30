@@ -15,6 +15,9 @@ from app.domain.models.species_names import CANONICAL_NAME_LANGUAGE, localized_v
 
 #: Assumed where a site stores no date (REQ-015-A §4, operator decision on #3467). The only place that names them.
 DEFAULT_LAST_FROST = date(2026, 5, 15)
+#: The same for a protected site (greenhouse, room, tent, windowsill). Frost does not hold sowing back there; the date
+#: only anchors "weeks before" and "days after last frost", so the later outdoor assumption must not delay them.
+DEFAULT_LAST_FROST_PROTECTED = date(2026, 5, 1)
 DEFAULT_EISHEILIGE = date(2026, 5, 15)
 
 #: The frost rule holds back sowing windows that open in the first half of the year; autumn sowing is not its subject.

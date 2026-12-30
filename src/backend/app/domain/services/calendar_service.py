@@ -17,6 +17,7 @@ from app.domain.engines.season_overview_engine import (
 from app.domain.engines.sowing_calendar_engine import (
     DEFAULT_EISHEILIGE,
     DEFAULT_LAST_FROST,
+    DEFAULT_LAST_FROST_PROTECTED,
     LIFECYCLE_PHASE_COLORS,
     FrostConfig,
     GrowingPeriodData,
@@ -502,14 +503,16 @@ class CalendarService:
         last_frost = site.last_frost_date_avg if site is not None else None
         first_frost = site.first_frost_date_avg if site is not None else None
         eisheilige = site.eisheilige_date if site is not None else None
+        protected = site is not None and site.type not in FROST_RULE_SITE_TYPES
+        assumed_last_frost = DEFAULT_LAST_FROST_PROTECTED if protected else DEFAULT_LAST_FROST
         stored_source = (site.last_frost_date_source if site is not None else None) or "unknown"
         return FrostConfig(
-            last_frost_date=replace_year(last_frost or DEFAULT_LAST_FROST, year),
+            last_frost_date=replace_year(last_frost or assumed_last_frost, year),
             first_frost_date=replace_year(first_frost, year) if first_frost is not None else None,
             eisheilige_date=replace_year(eisheilige or DEFAULT_EISHEILIGE, year),
             last_frost_source=stored_source if last_frost is not None else "default",
             eisheilige_assumed=eisheilige is None,
-            protected_site=site is not None and site.type not in FROST_RULE_SITE_TYPES,
+            protected_site=protected,
             southern_hemisphere=site is not None and hemisphere_from_site(site) == "south",
         )
 
