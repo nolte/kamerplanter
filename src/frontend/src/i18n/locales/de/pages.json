@@ -1982,6 +1982,30 @@
       "timezone": "Zeitzone",
       "timezoneHelper": "Bestimmt Uhrzeiten für Aufgaben sowie Sonnenauf- und -untergang an diesem Standort. Zum Suchen tippen, z. B. nach einer naheliegenden Stadt.",
       "timezoneNoResults": "Keine passende Zeitzone gefunden",
+      "frostDates": {
+        "title": "Frosttermine",
+        "intro": "Der Aussaatkalender rechnet damit: Frostempfindliche Pflanzen kommen erst nach dem letzten Frost und nach den Eisheiligen nach draußen. Nur Tag und Monat zählen, sie gelten für jedes Jahr.",
+        "greenhouseHint": "Im Gewächshaus hält Frost die Aussaat nicht zurück; dort nutzt die Saison-Automatik die Termine.",
+        "last_frost_date_avg": "Letzter Frost im Frühjahr",
+        "first_frost_date_avg": "Erster Frost im Herbst",
+        "eisheilige_date": "Eisheilige (letzter Tag)",
+        "day": "Tag",
+        "month": "Monat",
+        "clear": "Löschen",
+        "clearLabel": "{{name}} löschen",
+        "bothRequired": "Bitte Tag und Monat angeben oder beide leer lassen.",
+        "noSuchDay": "Diesen Tag gibt es im gewählten Monat nicht.",
+        "source": {
+          "manual": "Quelle: von dir oder deinem Team eingetragen.",
+          "zone": "Quelle: Richtwert der Klimazone. Trage ein eigenes Datum ein, wenn du es genauer weißt.",
+          "unknown": "Quelle: früher gespeichert, Herkunft unbekannt.",
+          "unsaved": "Eigener Eintrag, noch nicht gespeichert.",
+          "assumed": "Kein Datum hinterlegt. Kamerplanter rechnet mit dem {{date}}.",
+          "none": "Kein Datum hinterlegt.",
+          "clearedLast": "Nach dem Speichern gilt der Richtwert der Klimazone, ohne Richtwert der {{date}}.",
+          "clearedFirst": "Nach dem Speichern gilt der Richtwert der Klimazone, falls es einen gibt."
+        }
+      },
       "soilWater": {
         "title": "Bodenwasser",
         "intro": "Wie viel Wasser der Boden speichern kann, bestimmt, wie lange Regen und Gießen vorhalten. Kamerplanter führt damit für die Beete dieses Standorts eine Bodenwasser-Bilanz über mehrere Tage.",
@@ -4869,6 +4893,12 @@
         "viewDetails": "Art-Details anzeigen",
         "indoorPlant": "Zimmerpflanze",
         "filterByCategory": "Nach Kategorie filtern",
+        "assumed": "(angenommen)",
+        "assumedHintSite": "Für diesen Standort ist kein letzter Frost hinterlegt, der Kalender rechnet mit einem angenommenen Datum.",
+        "openSite": "Frosttermine eintragen",
+        "assumedHintNoSite": "Ohne Standort rechnet der Kalender mit einem angenommenen letzten Frost. Wähle einen Standort, um mit seinen Frostterminen zu rechnen.",
+        "protectedSiteHint": "Dieser Standort ist geschützt. Frostempfindliche Pflanzen warten hier nicht auf die Eisheiligen.",
+        "closedByFrost": "Kein Termin zum Auspflanzen: {{names}}. Diese Pflanzen sind frostempfindlich, und ihre Aussaatmonate enden, bevor es draußen frostfrei ist.",
         "legend": "Legende"
       },
       "seasonOverview": {

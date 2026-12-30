@@ -1064,6 +1064,7 @@ export default function CalendarPage() {
             favorites={sowingFavorites}
             onToggleFavorite={handleToggleSowingFavorite}
             showFavoritesOnly={showFavoritesOnly}
+            siteKey={selectedSiteKey || undefined}
           />
         )
       ) : viewMode === 'season' ? (

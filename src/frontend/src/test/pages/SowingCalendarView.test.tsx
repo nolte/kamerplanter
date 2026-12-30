@@ -1,4 +1,4 @@
-import { cleanup, screen } from '@testing-library/react';
+import { cleanup, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import i18n from 'i18next';
@@ -271,5 +271,57 @@ describe('SowingCalendarView', () => {
       screen.queryByRole('group', { name: i18n.t('pages.calendar.sowingCalendar.filterByCategory') }),
     ).toBeNull();
     expect(screen.getByText('Alpha')).toBeInTheDocument();
+  });
+
+  // #3467: an assumed date and a planting window the frost closes are named, not left to be guessed.
+  const renderFrost = (config: Partial<FrostConfig>, entries = richEntries(), siteKey?: string) =>
+    renderWithProviders(
+      <SowingCalendarView
+        entries={entries}
+        frostConfig={{ ...frost, ...config }}
+        year={Y}
+        favorites={new Set()}
+        onToggleFavorite={vi.fn()}
+        showFavoritesOnly={false}
+        siteKey={siteKey}
+      />,
+    );
+
+  it('marks assumed frost dates and links to the site that lacks them', () => {
+    renderFrost({ last_frost_source: 'default', eisheilige_assumed: true }, richEntries(), 'site-1');
+
+    expect(screen.getAllByText(/\(assumed\)/)).toHaveLength(2);
+    expect(within(screen.getByTestId('sowing-assumed-frost-hint')).getByRole('link')).toHaveAttribute(
+      'href',
+      '/standorte/sites/site-1',
+    );
+  });
+
+  it('shows no assumption for stored dates', () => {
+    renderFrost({ last_frost_source: 'manual', eisheilige_assumed: false }, richEntries(), 'site-1');
+
+    expect(screen.queryByText(/\(assumed\)/)).not.toBeInTheDocument();
+    expect(screen.queryByTestId('sowing-assumed-frost-hint')).not.toBeInTheDocument();
+  });
+
+  it('says that a protected site is not held back by frost', () => {
+    renderFrost({ last_frost_source: 'default', protected_site: true });
+
+    expect(screen.getByTestId('sowing-protected-site-hint')).toBeInTheDocument();
+    expect(screen.queryByTestId('sowing-assumed-frost-hint')).not.toBeInTheDocument();
+  });
+
+  it('names a species whose sowing months end before the frost does, also without any bar', () => {
+    const closed = entry({
+      species_key: 'sp-closed',
+      common_name: 'Early Bean',
+      plant_category: null,
+      bars: [],
+      notes: ['sowing_months_before_frost_end'],
+    });
+    renderFrost({}, [...richEntries(), closed]);
+
+    expect(screen.getByTestId('sowing-closed-by-frost')).toHaveTextContent('Early Bean');
+    expect(screen.getByTestId('sowing-closed-by-frost')).not.toHaveTextContent('Basil');
   });
 });

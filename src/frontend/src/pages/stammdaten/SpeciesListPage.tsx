@@ -33,6 +33,7 @@ import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import { fetchSpeciesList } from '@/store/slices/speciesSlice';
 import { useTableUrlState } from '@/hooks/useTableState';
 import { useSowingFavorites } from '@/hooks/useSowingFavorites';
+import { isSowableOn } from '@/utils/frostRule';
 import type { Species, GrowthHabit, DataOrigin } from '@/api/types';
 import { fetchPlantInstances } from '@/store/slices/plantInstancesSlice';
 import { fetchIdentificationStatus } from '@/store/slices/identificationSlice';
@@ -121,10 +122,8 @@ function matchesToggleFilter(
   switch (filter) {
     case 'favoritesOnly':
       return isFavorite(species.key);
-    case 'sowNow': {
-      const month = new Date().getMonth() + 1;
-      return (species.direct_sow_months ?? []).includes(month);
-    }
+    case 'sowNow':
+      return isSowableOn(species, new Date());
     case 'indoor':
       return species.indoor_suitable === 'yes' || species.indoor_suitable === 'limited';
     case 'container':

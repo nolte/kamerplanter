@@ -8,6 +8,8 @@ import IconButton from '@mui/material/IconButton';
 import Card from '@mui/material/Card';
 import CardContent from '@mui/material/CardContent';
 import Chip from '@mui/material/Chip';
+import Alert from '@mui/material/Alert';
+import MuiLink from '@mui/material/Link';
 import Collapse from '@mui/material/Collapse';
 import { alpha, useTheme, type Theme } from '@mui/material/styles';
 import useMediaQuery from '@mui/material/useMediaQuery';
@@ -77,6 +79,15 @@ interface SowingCalendarViewProps {
   favorites: Set<string>;
   onToggleFavorite: (speciesKey: string) => void;
   showFavoritesOnly: boolean;
+  /** The selected site; its page holds the frost dates. */
+  siteKey?: string;
+}
+
+/** Entry note of the backend: the fixed sowing months end before the first frost-safe day (REQ-015-A §3.2). */
+const NOTE_SOWING_MONTHS_BEFORE_FROST_END = 'sowing_months_before_frost_end';
+
+function isClosedByFrost(entry: SowingCalendarEntry): boolean {
+  return entry.notes?.includes(NOTE_SOWING_MONTHS_BEFORE_FROST_END) ?? false;
 }
 
 /** Convert a date string (YYYY-MM-DD) to an approximate week number (1-52). */
@@ -87,7 +98,7 @@ function dateToWeek(dateStr: string): number {
   return Math.min(52, Math.max(1, Math.ceil((diff / 86400000 + jan1.getDay() + 1) / 7)));
 }
 
-export default function SowingCalendarView({ entries, frostConfig, year, favorites, onToggleFavorite, showFavoritesOnly }: SowingCalendarViewProps) {
+export default function SowingCalendarView({ entries, frostConfig, year, favorites, onToggleFavorite, showFavoritesOnly, siteKey }: SowingCalendarViewProps) {
   const { t } = useTranslation();
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
@@ -173,6 +184,11 @@ export default function SowingCalendarView({ entries, frostConfig, year, favorit
     });
   };
 
+  const assumedLabel = (label: string, assumed: boolean | undefined) =>
+    assumed ? `${label} ${t('pages.calendar.sowingCalendar.assumed')}` : label;
+  const lastFrostAssumed = frostConfig?.last_frost_source === 'default';
+  const closedByFrost = sortedEntries.filter(isClosedByFrost);
+
   if (entries.length === 0) {
     return <EmptyState message={t('pages.calendar.sowingCalendar.noData')} />;
   }
@@ -185,19 +201,52 @@ export default function SowingCalendarView({ entries, frostConfig, year, favorit
           <Box sx={{ display: 'flex', gap: 1.5, mb: 1.5, flexWrap: 'wrap' }}>
             <Chip
               icon={<AcUnitIcon />}
-              label={`${t('pages.calendar.sowingCalendar.lastFrost')}: ${formatDate(frostConfig.last_frost_date)}`}
+              label={assumedLabel(
+                `${t('pages.calendar.sowingCalendar.lastFrost')}: ${formatDate(frostConfig.last_frost_date)}`,
+                lastFrostAssumed,
+              )}
               size="small"
               variant="outlined"
               color="info"
             />
             <Chip
               icon={<WaterDropIcon />}
-              label={`${t('pages.calendar.sowingCalendar.eisheilige')}: ${formatDate(frostConfig.eisheilige_date)}`}
+              label={assumedLabel(
+                `${t('pages.calendar.sowingCalendar.eisheilige')}: ${formatDate(frostConfig.eisheilige_date)}`,
+                frostConfig.eisheilige_assumed,
+              )}
               size="small"
               variant="outlined"
               color="error"
             />
           </Box>
+        )}
+
+        {lastFrostAssumed && !frostConfig?.protected_site && (
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }} data-testid="sowing-assumed-frost-hint">
+            {siteKey ? (
+              <>
+                {t('pages.calendar.sowingCalendar.assumedHintSite')}{' '}
+                <MuiLink component={Link} to={`/standorte/sites/${siteKey}`}>
+                  {t('pages.calendar.sowingCalendar.openSite')}
+                </MuiLink>
+              </>
+            ) : (
+              t('pages.calendar.sowingCalendar.assumedHintNoSite')
+            )}
+          </Typography>
+        )}
+        {frostConfig?.protected_site && (
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }} data-testid="sowing-protected-site-hint">
+            {t('pages.calendar.sowingCalendar.protectedSiteHint')}
+          </Typography>
+        )}
+        {closedByFrost.length > 0 && (
+          <Alert severity="info" variant="outlined" sx={{ mb: 1.5 }} data-testid="sowing-closed-by-frost">
+            {t('pages.calendar.sowingCalendar.closedByFrost', {
+              names: closedByFrost.map((e) => e.common_name || e.species_name).join(', '),
+            })}
+          </Alert>
         )}
 
         {/* Plant category filter chips */}
@@ -388,7 +437,7 @@ function SowingRow({
       || entry.plant_category === 'tropical_foliage'
       || entry.plant_category === 'orchid'
       || entry.plant_category === 'succulent_cactus'
-    : !entry.bars.some((b) => b.phase === 'indoor_sowing' || b.phase === 'outdoor_planting');
+    : !isClosedByFrost(entry) && !entry.bars.some((b) => b.phase === 'indoor_sowing' || b.phase === 'outdoor_planting');
 
   // Build tooltip
   const tooltipLines = entry.bars.map((bar) => {

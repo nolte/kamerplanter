@@ -78,6 +78,16 @@ const windowRadiusMetres = z.number().gt(0).max(MAX_WINDOW_SUGGESTION_RADIUS_M);
 export const MIN_SOIL_WATER_CAPACITY_MM_PER_DM = 1;
 export const MAX_SOIL_WATER_CAPACITY_MM_PER_DM = 30;
 
+/** The frost dates of a site, by their API name (REQ-015-A §4). */
+export const FROST_DATE_KEYS = ['last_frost_date_avg', 'first_frost_date_avg', 'eisheilige_date'] as const;
+export type FrostDateKey = (typeof FROST_DATE_KEYS)[number];
+
+/** A day of the year; both `null` = no date. The number and month fields emit `null` when they are emptied. */
+const dayOfYear = z.object({
+  day: z.number().nullable(),
+  month: z.number().nullable(),
+});
+
 export const siteFormSchema = z.object({
   name: z.string().min(1),
   type: z.enum(SITE_TYPE_VALUES),
@@ -108,6 +118,11 @@ export const siteFormSchema = z.object({
     .min(MIN_SOIL_WATER_CAPACITY_MM_PER_DM)
     .max(MAX_SOIL_WATER_CAPACITY_MM_PER_DM)
     .nullable(),
+  frost_dates: z.object({
+    last_frost_date_avg: dayOfYear,
+    first_frost_date_avg: dayOfYear,
+    eisheilige_date: dayOfYear,
+  }),
 });
 
 export type SiteFormData = z.infer<typeof siteFormSchema>;
@@ -149,6 +164,7 @@ export function buildSiteResolver(t: TFunction) {
         });
       }
       refineThresholds(data, ctx, t);
+      refineFrostDates(data, ctx, t);
     }),
   );
 }
@@ -188,6 +204,27 @@ function refineThresholds(data: SiteFormData, ctx: z.RefinementCtx, t: TFunction
       path: ['reach_thresholds', 'one_side_m'],
       message: t('pages.sites.thresholds.oneAboveBoth'),
     });
+  }
+}
+
+/** A frost date needs both day and month, and the two must name a real day. */
+function refineFrostDates(data: SiteFormData, ctx: z.RefinementCtx, t: TFunction): void {
+  for (const key of FROST_DATE_KEYS) {
+    const { day, month } = data.frost_dates[key];
+    if (day === null && month === null) continue;
+    if (day === null || month === null) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['frost_dates', key, day === null ? 'day' : 'month'],
+        message: t('pages.sites.frostDates.bothRequired'),
+      });
+    } else if (!isDayOfYear(month, day)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['frost_dates', key, 'day'],
+        message: t('pages.sites.frostDates.noSuchDay'),
+      });
+    }
   }
 }
 
@@ -248,6 +285,49 @@ export function soilWaterDefaultToPayload(
 ): { soil_water_capacity_default_mm_per_dm?: number | null } {
   if (!canChange) return {};
   return { soil_water_capacity_default_mm_per_dm: data.soil_water_capacity_default_mm_per_dm ?? null };
+}
+
+/** Year written into a frost date. Only day and month count; a leap year holds 29 February. */
+const FROST_DATE_YEAR = 2000;
+
+/** The day and month of the site's frost dates as form values; the stored year is dropped. */
+export function frostDatesToFields(
+  site: Partial<Pick<Site, FrostDateKey>> | null | undefined,
+): Pick<SiteFormData, 'frost_dates'> {
+  const field = (key: FrostDateKey) => {
+    const stored = site?.[key];
+    if (!stored) return { day: null, month: null };
+    const [, month, day] = stored.split('-').map(Number);
+    return { day, month };
+  };
+  return {
+    frost_dates: {
+      last_frost_date_avg: field('last_frost_date_avg'),
+      first_frost_date_avg: field('first_frost_date_avg'),
+      eisheilige_date: field('eisheilige_date'),
+    },
+  };
+}
+
+/**
+ * The frost dates the request carries: only those the user changed. A key that is left out keeps the stored date and
+ * its origin; `null` clears it, and the server then falls back to the value of the climate zone, if there is one.
+ */
+export function frostDatesToPayload(
+  data: Pick<SiteFormData, 'frost_dates'>,
+  site: Partial<Pick<Site, FrostDateKey>> | null | undefined,
+): Partial<Record<FrostDateKey, string | null>> {
+  const before = frostDatesToFields(site).frost_dates;
+  const payload: Partial<Record<FrostDateKey, string | null>> = {};
+  for (const key of FROST_DATE_KEYS) {
+    const { day, month } = data.frost_dates[key];
+    if (day === before[key].day && month === before[key].month) continue;
+    payload[key] =
+      day === null || month === null
+        ? null
+        : `${FROST_DATE_YEAR}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+  }
+  return payload;
 }
 
 /** Maps the two coordinate fields to the API `gps_coordinates` tuple (or null). */

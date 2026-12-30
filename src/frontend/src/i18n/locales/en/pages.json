@@ -1982,6 +1982,30 @@
       "timezone": "Timezone",
       "timezoneHelper": "Determines task timings and sunrise/sunset for this site. Type to search, e.g. for a nearby city.",
       "timezoneNoResults": "No matching timezone found",
+      "frostDates": {
+        "title": "Frost dates",
+        "intro": "The sowing calendar uses these dates: frost-sensitive plants only go outside after the last frost and after the Ice Saints. Only day and month count, they apply to every year.",
+        "greenhouseHint": "In a greenhouse, frost does not hold back sowing; there, the season automation uses the dates.",
+        "last_frost_date_avg": "Last frost in spring",
+        "first_frost_date_avg": "First frost in autumn",
+        "eisheilige_date": "Ice Saints (last day)",
+        "day": "Day",
+        "month": "Month",
+        "clear": "Clear",
+        "clearLabel": "Clear {{name}}",
+        "bothRequired": "Please enter day and month, or leave both empty.",
+        "noSuchDay": "The chosen month does not have this day.",
+        "source": {
+          "manual": "Source: entered by you or your team.",
+          "zone": "Source: reference value of the climate zone. Enter your own date if you know it better.",
+          "unknown": "Source: stored earlier, origin unknown.",
+          "unsaved": "Your own entry, not saved yet.",
+          "assumed": "No date stored. Kamerplanter assumes {{date}}.",
+          "none": "No date stored.",
+          "clearedLast": "After saving, the reference value of the climate zone applies, or {{date}} if there is none.",
+          "clearedFirst": "After saving, the reference value of the climate zone applies, if there is one."
+        }
+      },
       "soilWater": {
         "title": "Soil water",
         "intro": "How much water the soil can hold decides how long rain and watering last. With it, Kamerplanter keeps a soil-water balance over several days for the beds of this site.",
@@ -4869,6 +4893,12 @@
         "viewDetails": "View species details",
         "indoorPlant": "Houseplant",
         "filterByCategory": "Filter by category",
+        "assumed": "(assumed)",
+        "assumedHintSite": "No last frost is stored for this site, so the calendar uses an assumed date.",
+        "openSite": "Enter frost dates",
+        "assumedHintNoSite": "Without a site, the calendar uses an assumed last frost. Choose a site to use its frost dates.",
+        "protectedSiteHint": "This site is protected. Frost-sensitive plants do not wait for the Ice Saints here.",
+        "closedByFrost": "No date for planting out: {{names}}. These plants are frost-sensitive, and their sowing months end before it is frost-free outside.",
         "legend": "Legend"
       },
       "seasonOverview": {
