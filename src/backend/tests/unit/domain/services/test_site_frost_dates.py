@@ -60,8 +60,8 @@ class _Repo:
 
 def _edit(stored: Site, sent: set[str], **body: Any) -> _Repo:
     repo = _Repo(stored)
-    service = SiteService(repo, zone_catalog={"7a": _ZONE}.get)  # type: ignore[arg-type]
-    site = Site(name="Garten", type="outdoor", hardiness_zone=stored.hardiness_zone, **body)
+    service = SiteService(repo, zone_catalog={"7a": _ZONE, "5a": _COLD_ZONE}.get)  # type: ignore[arg-type]
+    site = Site(**{"name": "Garten", "type": "outdoor", "hardiness_zone": stored.hardiness_zone, **body})
     service.update_site("s1", site, tenant_key=OWN, frost_dates_sent=sent)
     assert repo.written is not None
     return repo
@@ -117,6 +117,36 @@ class TestSiteEdit:
 
         assert repo.written.last_frost_date_avg is None
         assert set(repo.cleared) == {"last_frost_date_avg", "last_frost_date_source"}
+
+    @pytest.mark.parametrize("label", ["climate_zone", "hardiness_zone"])
+    @pytest.mark.parametrize("sent", [set(), {"last_frost_date_avg"}], ids=["left out", "sent back"])
+    def test_a_zone_date_follows_an_edited_zone_label(self, label: str, sent: set[str]) -> None:
+        # Left behind, the date would match no zone any more and the job would take it for an entered one.
+        stored = _site(**{label: "5a"}, last_frost_date_avg=date(2026, 5, 25), last_frost_date_source="zone")
+        body = {"last_frost_date_avg": date(2000, 5, 25)} if sent else {}
+
+        repo = _edit(stored, sent, **{label: "7a"}, **body)
+
+        assert repo.written.last_frost_date_avg == date(_THIS_YEAR, 5, 8)
+        assert repo.written.last_frost_date_source == "zone"
+
+    def test_a_zone_date_goes_with_a_label_that_has_no_value(self) -> None:
+        stored = _site(climate_zone="5a", last_frost_date_avg=date(2026, 5, 25), last_frost_date_source="zone")
+
+        repo = _edit(stored, set(), climate_zone="")
+
+        # Unset, so the assumption applies and the next zone fills it.
+        assert set(repo.cleared) == {"last_frost_date_avg", "last_frost_date_source"}
+
+    @pytest.mark.parametrize(
+        ("day", "source"), [(25, "manual"), (25, None), (20, "zone")], ids=["entered", "unknown origin", "older image"]
+    )
+    def test_other_dates_ignore_an_edited_zone_label(self, day: int, source: str | None) -> None:
+        stored = _site(climate_zone="5a", last_frost_date_avg=date(2026, 5, day), last_frost_date_source=source)
+
+        repo = _edit(stored, set(), climate_zone="7a")
+
+        assert (repo.written.last_frost_date_avg, repo.cleared) == (None, ())
 
     def test_the_ice_saints_have_no_zone_value(self) -> None:
         stored = _site(hardiness_zone="7a", eisheilige_date=date(2000, 5, 11))

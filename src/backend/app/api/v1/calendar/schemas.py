@@ -144,7 +144,8 @@ class FrostConfigSchema(BaseModel):
         default="default",
         description=(
             "Where the last frost comes from: `manual` = entered on the site, `zone` = reference value of its "
-            "hardiness zone, `unknown` = stored without an origin, `default` = nothing stored, 15 May is assumed."
+            "hardiness zone, `unknown` = stored without an origin, `default` = nothing stored, 15 May is "
+            "assumed, on a protected site 1 May."
         ),
     )
     eisheilige_assumed: bool = Field(default=True, description="No Ice Saints date is stored; 15 May is assumed.")

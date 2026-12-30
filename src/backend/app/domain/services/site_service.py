@@ -15,6 +15,7 @@ from app.domain.engines.frost_exposure_resolver import frost_risk_from_exposed
 from app.domain.engines.site_frost_dates import (
     FROST_DATE_FIELDS,
     SOURCE_FIELDS,
+    is_zone_value,
     same_day_of_year,
     zone_reference_date,
 )
@@ -290,24 +291,28 @@ class SiteService:
 
         A field left at ``None`` on *site* is not written at all, so a date the edit did not change cannot revert a
         parallel one, and an unchanged zone value keeps its origin. A cleared date takes the zone's reference value
-        where the zone has one, else it is nulled and the sowing calendar assumes the default.
+        where the zone has one, else it is nulled and the sowing calendar assumes the default. The same happens to an
+        unchanged zone value when the edit changes the zone label: beside another label it would match no zone, and
+        the zone resolution would take it for an entered date.
         """
         cleared: list[str] = []
+        old_zone, new_zone, year = self._zone_of(existing), self._zone_of(site), today_utc().year
         for field in FROST_DATE_FIELDS:
             value, stored = getattr(site, field), getattr(existing, field)
             source_field = SOURCE_FIELDS.get(field)
             if source_field is not None:
                 setattr(site, source_field, None)
             was_sent = value is not None if sent is None else field in sent
-            if not was_sent or (value is None and stored is None):
+            unchanged = stored is None if value is None else stored is not None and same_day_of_year(value, stored)
+            follows_label = old_zone != new_zone and is_zone_value(existing, field, old_zone)
+            if (not was_sent or unchanged) and not follows_label:
                 setattr(site, field, None)
-            elif value is not None:
-                if stored is not None and same_day_of_year(value, stored):
-                    setattr(site, field, None)
-                elif source_field is not None:
+            elif was_sent and not unchanged and value is not None:
+                if source_field is not None:
                     setattr(site, source_field, "manual")
             else:
-                suggestion = zone_reference_date(field, self._zone_of(site), today_utc().year)
+                setattr(site, field, None)
+                suggestion = zone_reference_date(field, new_zone, year)
                 if suggestion is not None and source_field is not None:
                     setattr(site, field, suggestion)
                     setattr(site, source_field, "zone")

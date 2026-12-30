@@ -39,22 +39,31 @@ def zone_reference_date(field: str, zone_doc: HardinessZone | None, year: int) -
     return date(year, month, day)
 
 
+def is_zone_value(site: Site, field: str, zone_doc: HardinessZone | None) -> bool:
+    """Whether the stored date is the untouched reference value of *zone_doc*, the site's zone so far.
+
+    The origin alone does not prove it: an image from before the origin fields edits the date and leaves ``zone``
+    beside it.
+    """
+    stored, source_field = getattr(site, field), SOURCE_FIELDS.get(field)
+    if stored is None or source_field is None or getattr(site, source_field) != "zone":
+        return False
+    reference = zone_reference_date(field, zone_doc, stored.year)
+    return reference is not None and same_day_of_year(stored, reference)
+
+
 def zone_frost_updates(
     site: Site, zone_doc: HardinessZone | None, year: int, *, previous_zone_doc: HardinessZone | None
 ) -> dict[str, Any]:
     """The frost dates a zone resolution writes: only unset ones and those a zone filled before.
 
     A date a member entered, and one of unknown origin, is never in the result. Neither is a ``zone`` date that is
-    not the reference value of the site's zone so far (*previous_zone_doc*): an image from before the origin fields
-    edits the date and leaves ``zone`` beside it, so after a rollback the origin alone does not prove anything.
+    not the reference value of the site's zone so far (*previous_zone_doc*), see :func:`is_zone_value`.
     """
     updates: dict[str, Any] = {}
     for field, source_field in SOURCE_FIELDS.items():
-        stored = getattr(site, field)
-        if stored is not None:
-            filled = zone_reference_date(field, previous_zone_doc, year)
-            if getattr(site, source_field) != "zone" or filled is None or not same_day_of_year(stored, filled):
-                continue
+        if getattr(site, field) is not None and not is_zone_value(site, field, previous_zone_doc):
+            continue
         reference = zone_reference_date(field, zone_doc, year)
         if reference is not None:
             updates[field] = reference

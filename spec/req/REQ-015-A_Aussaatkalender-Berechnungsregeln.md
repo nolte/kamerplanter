@@ -176,6 +176,8 @@ Die Frosttermine werden auf Site-Level konfiguriert (REQ-002) und vom Aussaatkal
 
 Die Eisheiligen haben keinen Richtwert der Zone und deshalb keine Herkunft.
 
+**Geaenderte Zone:** Aendert eine Bearbeitung des Standorts die Klimazone, folgt ein unveraenderter Richtwert der neuen Zone; hat sie keinen Richtwert, wird der Termin geleert.
+
 **Loeschen:** Ein geloeschter Termin faellt auf den Richtwert der Winterhaertezone des Standorts zurueck, ohne Richtwert auf die Annahme der Tabelle oben.
 
 **Angenommene Termine sind gekennzeichnet:** Die Antwort traegt `last_frost_source` (`manual`, `zone`, `unknown`, `default`), `eisheilige_assumed` und `protected_site`. Der Kalender markiert angenommene Termine und verweist auf die Eingabe am Standort. Ohne gewaehlten Standort gelten die Annahmen.
