@@ -196,6 +196,7 @@ def test_the_answer_states_the_interval_in_force_beside_the_stored_one(client: T
     assert body["watering_interval_days"] == 7
     assert (body["effective_watering_interval_days"], body["effective_watering_interval_source"]) == (17, "species")
     assert body["watering_interval_days_now"] == 25
+    assert body["watered_by_nutrient_plan"] is False
 
 
 def test_the_claim_for_an_own_interval_reaches_the_service(client: TestClient, care_service: MagicMock):

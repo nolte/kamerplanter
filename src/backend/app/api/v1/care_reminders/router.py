@@ -53,14 +53,15 @@ router = APIRouter(
 )
 
 
-def _profile_to_response(profile: CareProfile, service: CareReminderService) -> CareProfileResponse:
-    in_force = service.watering_interval_in_force(profile)
+def _profile_to_response(profile: CareProfile, service: CareReminderService, tenant_key: str) -> CareProfileResponse:
+    in_force = service.watering_interval_in_force(profile, tenant_key=tenant_key)
     return to_response(
         profile,
         CareProfileResponse,
         effective_watering_interval_days=in_force.days,
         effective_watering_interval_source=in_force.source,
         watering_interval_days_now=in_force.days_now,
+        watered_by_nutrient_plan=in_force.by_plan,
     )
 
 
@@ -106,7 +107,7 @@ def get_or_create_profile(
     # frontend a permanently spinning skeleton. The gate belonged on the write, and
     # the write is now simply not performed.
     profile = service.get_or_create_profile(plant_key, may_create=False, tenant_key=ctx.tenant_key)
-    return _profile_to_response(profile, service)
+    return _profile_to_response(profile, service, ctx.tenant_key)
 
 
 @router.patch(
@@ -146,7 +147,7 @@ def update_profile(
     # unwritable reaches the service.
     updates = body.model_dump(exclude_unset=True)
     updated = service.update_profile(plant_key, updates, tenant_key=ctx.tenant_key, user_key=user.key or "")
-    return _profile_to_response(updated, service)
+    return _profile_to_response(updated, service, ctx.tenant_key)
 
 
 @router.post(
@@ -229,4 +230,4 @@ def reset_profile(
     plant's species and family itself.
     """
     profile = service.reset_profile(plant_key, tenant_key=ctx.tenant_key)
-    return _profile_to_response(profile, service)
+    return _profile_to_response(profile, service, ctx.tenant_key)

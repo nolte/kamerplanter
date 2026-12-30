@@ -15,8 +15,8 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from app.common.enums import ConfirmAction, ReminderType, StressTolerance
-from app.domain.engines.care_reminder_engine import CareReminderEngine
+from app.common.enums import CareStyleType, ConfirmAction, ReminderType, StressTolerance
+from app.domain.engines.care_reminder_engine import CARE_STYLE_PRESETS, CareReminderEngine
 from app.domain.models.care_reminder import CareConfirmation, CareProfile
 from app.domain.models.lifecycle import GrowthPhase, LifecycleConfig
 from app.domain.models.phase_sequence import PhaseDefinition, PhaseSequence, PhaseSequenceEntry
@@ -24,6 +24,7 @@ from app.domain.models.plant_instance import PlantInstance
 from app.domain.models.species import Cultivar, Species, WateringGuide
 from app.domain.models.task import Task
 from app.domain.services.care_reminder_service import CareReminderService, WateringIntervalInForce
+from app.migrations.versions.v0118_watering_interval_source import migration as v0118
 from app.migrations.yaml_loader import load_yaml
 
 TENANT = "tenant-a"
@@ -192,7 +193,7 @@ class Bench:
     @property
     def in_force(self) -> WateringIntervalInForce:
         assert self.stored is not None
-        return self.service.watering_interval_in_force(self.stored)
+        return self.service.watering_interval_in_force(self.stored, tenant_key=TENANT)
 
     def set_by_user(self, **fields: Any) -> None:
         self.service.update_profile("p1", fields, tenant_key=TENANT)
@@ -545,3 +546,82 @@ def test_the_cultivar_is_read_once() -> None:
     bench.service.get_care_dashboard_for_tenant(tenant_key=TENANT)
     bench.service.get_care_dashboard_for_tenant(tenant_key=TENANT)
     assert bench.species_repo.get_cultivar_by_key.call_count == 1
+
+
+# ── the re-read of #3465 ─────────────────────────────────────────────────────
+
+#: Families the generator gives different care styles.
+_FAMILIES = ("Araceae", "Cactaceae", "Crassulaceae", "Lamiaceae", "Solanaceae")
+
+
+def _preset(style: str) -> int:
+    return CARE_STYLE_PRESETS[CareStyleType(style)]["watering_interval_days"]
+
+
+@pytest.mark.parametrize("origin", ["user", "species", "template", None])
+@pytest.mark.parametrize("style", list(CareStyleType))
+@pytest.mark.parametrize("family", _FAMILIES)
+def test_no_mix_of_family_style_and_origin_waters_a_dry_plant_too_often(
+    family: str, style: CareStyleType, origin: str | None
+) -> None:
+    """The profile as it was generated for the family, with a care style changed later, in a phase of 5 days."""
+    bench = Bench("Unknown species", family, "active_growth")
+    assert bench.stored is not None
+    stored = bench.stored.watering_interval_days
+    bench.stored = bench.stored.model_copy(update={"care_style": style, "watering_interval_source": origin})
+
+    if origin in ("user", "species"):
+        expected = stored
+    elif style in (CareStyleType.SUCCULENT, CareStyleType.CACTUS):
+        expected = max(stored, _preset(style), 5)
+    else:
+        expected = 5 if origin == "template" else max(stored, 5)
+    assert bench.interval == expected
+
+
+@pytest.mark.parametrize("style", list(CareStyleType))
+@pytest.mark.parametrize("family", _FAMILIES)
+def test_an_own_interval_given_back_becomes_the_template_of_the_care_style(family: str, style: CareStyleType) -> None:
+    bench = Bench("Unknown species", family, "active_growth")
+    assert bench.stored is not None
+    of_the_family = bench.stored.watering_interval_days
+    bench.set_by_user(care_style=style)
+    bench.set_by_user(watering_interval_days=33)
+
+    bench.set_by_user(use_own_watering_interval=False)
+
+    wanted = of_the_family if style == CareStyleType.CUSTOM else _preset(style)
+    assert (bench.stored.watering_interval_days, bench.stored.watering_interval_source) == (wanted, "template")
+
+
+@pytest.mark.parametrize("edited", [False, True], ids=["generated", "edited"])
+@pytest.mark.parametrize("days", ["family", "style"])
+@pytest.mark.parametrize("style", [CareStyleType.SUCCULENT, CareStyleType.CACTUS])
+@pytest.mark.parametrize("family", _FAMILIES)
+def test_a_dry_plant_from_before_v0118_gets_at_least_its_template(
+    family: str, style: CareStyleType, days: str, edited: bool
+) -> None:
+    bench = Bench("Unknown species", family, "active_growth")
+    generated = bench.stored
+    assert generated is not None
+    stored = generated.watering_interval_days if days == "family" else _preset(style)
+    old = generated.model_copy(
+        update={"care_style": style, "watering_interval_days": stored, "auto_generated": not edited}
+    )
+    former = {7, _preset(style), _preset(generated.care_style)}
+    source = v0118.source_of(old, generated, from_guide=False, former_defaults=former)
+
+    bench.stored = old.model_copy(update={"watering_interval_source": source})
+
+    assert bench.interval == max(stored, _preset(style))
+
+
+def test_a_plant_the_plan_waters_states_so_and_no_next_reminder() -> None:
+    plant = tomato("flowering")
+    plant.watered_by_plan = {"p1"}
+    assert plant.in_force == WateringIntervalInForce(2, "phase", None, by_plan=True)
+
+
+def test_a_phase_that_silences_watering_states_no_next_reminder() -> None:
+    plant = tomato("dry_storage")
+    assert (plant.in_force.days_now, plant.in_force.by_plan) == (None, False)

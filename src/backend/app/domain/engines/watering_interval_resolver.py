@@ -106,6 +106,21 @@ def rest_interval(phase: PhaseWatering) -> int | None:
     return (phase.species_days or phase.phase_days) if is_rest_phase(phase.phase_name or "") else None
 
 
+def _template_days(profile: CareProfile) -> int:
+    """The general template of the profile, at least the one of its care style.
+
+    The stored value may still be the template of another style: the one of the family, from before the user changed the
+    style. The longer of the two counts, for a dry style also where the origin of the stored value is not known.
+    """
+    # Imported here: the engine module imports this one.
+    from app.domain.engines.care_reminder_engine import CARE_STYLE_PRESETS
+
+    stored, style = profile.watering_interval_days, profile.care_style
+    if style == CareStyleType.CUSTOM or not (profile.watering_interval_source == "template" or style in _DRY_STYLES):
+        return stored
+    return max(stored, CARE_STYLE_PRESETS[style]["watering_interval_days"])
+
+
 def _unlearned(profile: CareProfile, phase: PhaseWatering) -> WateringInterval:
     stored, stored_source = profile.watering_interval_days, profile.watering_interval_source
     if (rest := rest_interval(phase)) is not None:
@@ -115,10 +130,12 @@ def _unlearned(profile: CareProfile, phase: PhaseWatering) -> WateringInterval:
     species = phase.species_days or phase.guide_days or (stored if stored_source == "species" else None)
     if species:
         generated = WateringInterval(species, "species")
-    elif phase.phase_days and not (profile.care_style in _DRY_STYLES and stored > phase.phase_days):
-        generated = WateringInterval(phase.phase_days, "phase")
     else:
-        generated = WateringInterval(stored, "template")
+        template = _template_days(profile)
+        if phase.phase_days and not (profile.care_style in _DRY_STYLES and template > phase.phase_days):
+            generated = WateringInterval(phase.phase_days, "phase")
+        else:
+            generated = WateringInterval(template, "template")
     # Nobody can say any more whether a person chose the stored value: take the one that waters less often.
     if stored_source is None and stored > generated.days:
         return WateringInterval(stored, "unknown")

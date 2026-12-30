@@ -51,8 +51,11 @@ class CareProfileResponse(BaseModel):
     effective_watering_interval_source: IntervalSource = Field(description="Source of the effective interval.")
     watering_interval_days_now: int | None = Field(
         default=None,
-        description="Days until the next reminder: the effective interval with season and winter care. `null` when "
-        "winter care stops the watering.",
+        description="Days until the next reminder: the effective interval with season and winter care. `null` while "
+        "winter care or the phase stops the watering, or a nutrient plan waters the plant.",
+    )
+    watered_by_nutrient_plan: bool = Field(
+        default=False, description="A nutrient plan waters the plant today and sets the dates instead of the interval."
     )
     notes: str | None = None
     auto_generated: bool

@@ -401,6 +401,8 @@ class WateringIntervalInForce(NamedTuple):
     source: IntervalSource
     #: What the next reminder is dated with, season and winter care included; ``None`` when no watering is due.
     days_now: int | None
+    #: A nutrient plan waters the plant today, so the interval dates nothing.
+    by_plan: bool = False
 
 
 class _PhaseValue(NamedTuple):
@@ -808,18 +810,20 @@ class CareReminderService:
             profile = self._get_or_create_profile(plant_key, may_create=True)
 
         generated_source = None
+        stored_style = profile.care_style
         if use_own is False and profile.watering_interval_source == "user":
             generated = self._generate_profile(plant_key)
             updates["watering_interval_days"] = generated.watering_interval_days
             generated_source = generated.watering_interval_source
+            stored_style = generated.care_style  # the generated template is the one of the family's style
         style = updates.get("care_style", profile.care_style)
         if (
-            style not in (profile.care_style, CareStyleType.CUSTOM)
+            style not in (stored_style, CareStyleType.CUSTOM)
             and use_own is not True
             and (generated_source or profile.watering_interval_source) == "template"
             and (use_own is False or updates.get("watering_interval_days") in (None, profile.watering_interval_days))
         ):
-            # The template of the old style is not the template of the new one.
+            # The template of another style is not the template of this one.
             updates["watering_interval_days"] = CARE_STYLE_PRESETS[style]["watering_interval_days"]
             generated_source = "template"
 
@@ -1098,10 +1102,17 @@ class CareReminderService:
         """The watering interval the engine answers for *profile* now; ``None`` means no watering cadence."""
         return self._interval_now(profile, ReminderType.WATERING)
 
-    def watering_interval_in_force(self, profile: CareProfile) -> WateringIntervalInForce:
-        """The interval the plant's watering reminders use now, and its source, for whoever shows it (#3465)."""
+    def watering_interval_in_force(self, profile: CareProfile, *, tenant_key: str) -> WateringIntervalInForce:
+        """The interval the plant's watering reminders use now, and its source, for whoever shows it (#3465).
+
+        No next reminder is dated while a nutrient plan of ``tenant_key`` waters the plant or its phase silences it.
+        """
         decided = decide_watering_interval(profile, self._phase_watering_of(profile.plant_key))
-        return WateringIntervalInForce(decided.days, decided.source, self._watering_interval_now(profile))
+        by_plan = self._plan_waters(profile.plant_key, tenant_key)
+        plant = self._owned_plant(profile.plant_key, tenant_key)
+        silent = by_plan or (plant is not None and self._phase_silences_watering(plant, profile))
+        days_now = None if silent else self._watering_interval_now(profile)
+        return WateringIntervalInForce(decided.days, decided.source, days_now, by_plan)
 
     def _interval_now(self, profile: CareProfile, reminder_type: ReminderType) -> int | None:
         """The interval the reminder of this type uses for the plant today, season and winter care included."""
