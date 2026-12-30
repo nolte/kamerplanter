@@ -171,7 +171,8 @@ class PhaseTransitionEngine:
     def _cycle_of(self, sequence: PhaseSequence) -> _SeasonCycle | None:
         if self._phase_seq_repo is None or sequence.cycle_restart_entry_order is None:
             return None
-        phases, terminal = [], set()
+        phases: list[tuple[int, str]] = []
+        terminal: set[str] = set()
         for entry in linear_path(self._phase_seq_repo.get_entries_for_sequence(sequence.key or "")):
             definition = self._phase_seq_repo.get_definition_by_key(entry.phase_definition_key)
             name = definition.name if definition else ""
