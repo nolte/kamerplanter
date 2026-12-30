@@ -40,6 +40,7 @@ const richUsage: NutrientPlanUsage[] = [
     phase_entries: [
       {
         phase_name: 'vegetative',
+        time_base: 'from_planting',
         week_start: 1,
         week_end: 2,
         channels: [
@@ -49,6 +50,7 @@ const richUsage: NutrientPlanUsage[] = [
       },
       {
         phase_name: 'flowering',
+        time_base: 'from_planting',
         week_start: 3,
         week_end: 4,
         // same method + same ml/L as the previous drench segment → continuation
@@ -58,6 +60,7 @@ const richUsage: NutrientPlanUsage[] = [
       },
       {
         phase_name: 'mystery-phase',
+        time_base: 'from_planting',
         week_start: 5,
         week_end: 5,
         channels: [
@@ -84,6 +87,7 @@ describe('FertilizerUsageGantt — terminal states', () => {
         phase_entries: [
           {
             phase_name: 'vegetative',
+        time_base: 'from_planting',
             week_start: 0,
             week_end: 0,
             channels: [
@@ -160,5 +164,28 @@ describe('FertilizerUsageGantt — mobile layout', () => {
     renderWithProviders(<FertilizerUsageGantt planUsage={richUsage} />);
     expect(screen.getByText(i18n.t('pages.fertilizers.usedInPlans'))).toBeInTheDocument();
     expect(screen.getAllByRole('columnheader')).toHaveLength(5);
+  });
+});
+
+describe('FertilizerUsageGantt — two counts in one plan (#3427)', () => {
+  it('gives the calendar weeks a row of their own, so neither entry hides the other', async () => {
+    const channel = { channel_id: 'c1', label: 'Can', application_method: 'drench' };
+    const usage: NutrientPlanUsage[] = [
+      {
+        key: 'plan-m',
+        name: 'Monstera',
+        phase_entries: [
+          { phase_name: 'seedling', time_base: 'from_planting', week_start: 1, week_end: 4, channels: [{ ...channel, ml_per_liter: 7 }] },
+          { phase_name: 'dormancy', time_base: 'calendar_year', week_start: 1, week_end: 8, channels: [{ ...channel, ml_per_liter: 9 }] },
+        ],
+      },
+    ];
+    renderWithProviders(<FertilizerUsageGantt planUsage={usage} />);
+
+    const label = `Monstera · ${i18n.t('enums.applicationMethod.drench')}`;
+    expect(screen.getByText(label)).toBeInTheDocument();
+    expect(screen.getByText(`${label} · ${i18n.t('enums.planTimeBase.calendar_year')}`)).toBeInTheDocument();
+    expect(screen.getAllByText('7')).toHaveLength(4);
+    expect(screen.getAllByText('9')).toHaveLength(8);
   });
 });

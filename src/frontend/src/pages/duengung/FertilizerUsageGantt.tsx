@@ -10,14 +10,17 @@ import CardContent from '@mui/material/CardContent';
 import { alpha, useTheme, type Theme } from '@mui/material/styles';
 import useMediaQuery from '@mui/material/useMediaQuery';
 import OpenInNewIcon from '@mui/icons-material/OpenInNew';
-import type { NutrientPlanUsage, PhaseName } from '@/api/types';
+import type { NutrientPlanUsage, PhaseName, PlanTimeBase } from '@/api/types';
 import type { Translate } from '@/i18n/translate';
+import { formatPlanWeeks } from '@/utils/planTimeBase';
 import { getPhaseColor, readableTextOn } from '@/theme/domainColors';
 
 interface GanttRow {
   planKey: string;
   planName: string;
   applicationMethod: string;
+  /** One row holds one count: a calendar week and a week since planting are not the same column. */
+  timeBase: PlanTimeBase;
   segments: Array<{
     weekStart: number;
     weekEnd: number;
@@ -42,13 +45,14 @@ export default function FertilizerUsageGantt({ planUsage }: FertilizerUsageGantt
       const grouped = new Map<string, GanttRow>();
       for (const phase of plan.phase_entries) {
         for (const ch of phase.channels) {
-          const groupKey = ch.application_method;
+          const groupKey = `${ch.application_method}|${phase.time_base}`;
           let row = grouped.get(groupKey);
           if (!row) {
             row = {
               planKey: plan.key,
               planName: plan.name,
               applicationMethod: ch.application_method,
+              timeBase: phase.time_base,
               segments: [],
             };
             grouped.set(groupKey, row);
@@ -142,11 +146,12 @@ export default function FertilizerUsageGantt({ planUsage }: FertilizerUsageGantt
             {/* Data rows */}
             {rows.map((row, idx) => {
               const methodLabel = t(`enums.applicationMethod.${row.applicationMethod}`);
-              const rowLabel = `${row.planName} · ${methodLabel}`;
+              const base = row.timeBase === 'calendar_year' ? ` · ${t('enums.planTimeBase.calendar_year')}` : '';
+              const rowLabel = `${row.planName} · ${methodLabel}${base}`;
 
               return (
                 <UsageRow
-                  key={`${row.planKey}-${row.applicationMethod}-${idx}`}
+                  key={`${row.planKey}-${row.applicationMethod}-${row.timeBase}-${idx}`}
                   row={row}
                   rowLabel={rowLabel}
                   totalWeeks={totalWeeks}
@@ -253,7 +258,7 @@ function UsageRow({
         const phaseLabel = t(`enums.phaseName.${seg.phaseName as PhaseName}`);
         const tooltipText = [
           phaseLabel,
-          `${t('pages.gantt.week')}${seg.weekStart}–${seg.weekEnd}`,
+          formatPlanWeeks(t, { week_start: seg.weekStart, week_end: seg.weekEnd, time_base: row.timeBase }),
           `${seg.mlPerLiter} ml/L`,
         ].join('\n');
 

@@ -155,7 +155,9 @@ export type ApplicationMethod = 'fertigation' | 'drench' | 'foliar' | 'top_dress
 export type Bioavailability = 'immediate' | 'slow_release' | 'microbial_dependent';
 export type IncompatibilitySeverity = 'critical' | 'warning' | 'minor';
 export type PhaseName =
-  'germination' | 'seedling' | 'vegetative' | 'flowering' | 'flushing' | 'dormancy' | 'harvest';
+  'germination' | 'seedling' | 'vegetative' | 'flowering' | 'ripening' | 'flushing' | 'dormancy';
+/** What the weeks of a nutrient-plan phase entry count (REQ-004 v3.11, #3427). */
+export type PlanTimeBase = 'from_planting' | 'calendar_year';
 export type ActivityCategory =
   | 'training_hst'
   | 'training_lst'
@@ -2582,6 +2584,7 @@ export interface FertilizerChannelUsage {
 
 export interface FertilizerPhaseUsage {
   phase_name: string;
+  time_base: PlanTimeBase;
   week_start: number;
   week_end: number;
   channels: FertilizerChannelUsage[];
@@ -2712,7 +2715,9 @@ export interface PlanWeek {
   /** First and last plan week of the entry, both inclusive. */
   week_start: number;
   week_end: number;
-  /** 1-based week of the plan, counted through all its phases. */
+  /** What `week_start`, `week_end` and `plan_week` count. */
+  time_base: PlanTimeBase;
+  /** 1-based week of the plan: since planting, or the calendar week for a `calendar_year` entry. */
   plan_week: number;
   /** `week`: the entry covers the week but belongs to another phase than the current one. */
   matched_by: 'phase' | 'week';
@@ -2769,6 +2774,7 @@ export interface NutrientPlanPhaseEntry {
   sequence_order: number;
   week_start: number;
   week_end: number;
+  time_base: PlanTimeBase;
   is_recurring: boolean;
   npk_ratio: [number, number, number];
   calcium_ppm: number | null;
@@ -2791,6 +2797,7 @@ export interface PhaseEntryCreate {
   sequence_order: number;
   week_start: number;
   week_end: number;
+  time_base?: PlanTimeBase;
   is_recurring?: boolean;
   npk_ratio?: [number, number, number];
   calcium_ppm?: number | null;
@@ -2811,6 +2818,7 @@ export interface PhaseEntryUpdate {
   sequence_order?: number;
   week_start?: number;
   week_end?: number;
+  time_base?: PlanTimeBase;
   is_recurring?: boolean;
   npk_ratio?: [number, number, number];
   calcium_ppm?: number | null;

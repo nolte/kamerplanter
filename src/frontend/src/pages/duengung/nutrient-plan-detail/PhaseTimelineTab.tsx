@@ -24,7 +24,10 @@ import HelpTooltip from '@/components/common/HelpTooltip';
 import ExpertiseFieldWrapper from '@/components/common/ExpertiseFieldWrapper';
 import DeliveryChannelChips from '../DeliveryChannelChips';
 import DeliveryChannelAccordion from '../DeliveryChannelAccordion';
+import CalendarYearGantt from '../CalendarYearGantt';
 import PhaseGanttChart from '../PhaseGanttChart';
+import { formatPlanWeeks, splitByTimeBase } from '@/utils/planTimeBase';
+import { planCalendarWeek } from '@/utils/weekCalculation';
 import { getPhaseColor } from '@/theme/domainColors';
 import PhaseDetailGantt from '../PhaseDetailGantt';
 import type {
@@ -82,49 +85,10 @@ export default function PhaseTimelineTab({
 
   const isPerennial = plan.cycle_restart_from_sequence != null;
   const sorted = [...entries].sort((a, b) => a.sequence_order - b.sequence_order);
-  const initialEntries = isPerennial ? sorted.filter((e) => !e.is_recurring) : sorted;
-  const seasonalEntries = isPerennial ? sorted.filter((e) => e.is_recurring) : [];
-
-  // Current ISO week number for highlighting "today" in the calendar Gantt
-  const currentIsoWeek = (() => {
-    const now = new Date();
-    const jan4 = new Date(now.getFullYear(), 0, 4);
-    const dayOfYear = Math.floor((now.getTime() - new Date(now.getFullYear(), 0, 1).getTime()) / 86400000) + 1;
-    const jan4DayOfWeek = jan4.getDay() || 7; // Mon=1..Sun=7
-    return Math.ceil((dayOfYear + jan4DayOfWeek - 1) / 7);
-  })();
-
-  // Map seasonal cycle into a 52-week calendar year with month headers.
-  // Entries that cross the year boundary (week_end > 52) are kept as-is;
-  // PhaseGanttChart and FertilizerGanttChart handle wrap-around rendering
-  // so that e.g. dormancy W49-W66 appears as one row with bars at W49-52 + W1-14.
-  const calendarSeasonalEntries = (() => {
-    if (seasonalEntries.length === 0) return [];
-    const cycleStart = seasonalEntries[0].week_start;
-    const cycleEnd = seasonalEntries[seasonalEntries.length - 1].week_end;
-    const cycleLen = cycleEnd - cycleStart + 1;
-    // No mapping needed if cycle fits in 52 weeks starting at W1
-    if (cycleLen <= 52 && cycleStart <= 52 && cycleEnd <= 52) {
-      return seasonalEntries;
-    }
-    const result: NutrientPlanPhaseEntry[] = [];
-    for (const e of seasonalEntries) {
-      if (e.week_end <= 52) {
-        result.push(e);
-      } else if (e.week_start <= 52) {
-        // Crosses year boundary — keep as single entry (week_end > 52)
-        result.push(e);
-      } else {
-        // Entirely past 52 — shift to start of year
-        result.push({
-          ...e,
-          week_start: e.week_start - 52,
-          week_end: e.week_end - 52,
-        });
-      }
-    }
-    return result.sort((a, b) => a.week_start - b.week_start);
-  })();
+  // Calendar weeks and weeks since planting never share an axis (#3427); "today" exists only on the former.
+  const { planted, calendar: calendarEntries } = splitByTimeBase(sorted);
+  const initialEntries = isPerennial ? planted.filter((e) => !e.is_recurring) : planted;
+  const seasonalEntries = isPerennial ? planted.filter((e) => e.is_recurring) : [];
   const seasonalCycleLen = seasonalEntries.length > 0
     ? seasonalEntries[seasonalEntries.length - 1].week_end - seasonalEntries[0].week_start + 1
     : 0;
@@ -181,7 +145,7 @@ export default function PhaseTimelineTab({
                 </Typography>
               </Box>
               <Typography variant="body2" color="text.secondary" sx={{ fontVariantNumeric: 'tabular-nums' }}>
-                {t('pages.gantt.week')}{entry.week_start}–{entry.week_end} ({duration} {t('pages.nutrientPlans.weeks')})
+                {formatPlanWeeks(t, entry)} ({duration} {t('pages.nutrientPlans.weeks')})
               </Typography>
               <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.25 }}>
                 <Chip
@@ -374,7 +338,7 @@ export default function PhaseTimelineTab({
                   />
                 </Box>
               )}
-              {calendarSeasonalEntries.length > 0 && (
+              {seasonalEntries.length > 0 && (
                 <>
                   {initialEntries.length > 0 && <Divider sx={{ my: 2 }} />}
                   <Box sx={{ mb: 3 }}>
@@ -393,12 +357,10 @@ export default function PhaseTimelineTab({
                       {seasonalEntries.map((e) => t(`enums.phaseName.${e.phase_name}`)).join(' → ')}
                     </Typography>
                     <PhaseGanttChart
-                      entries={calendarSeasonalEntries}
+                      entries={seasonalEntries}
                       fertilizers={fertilizers}
                       title=""
-                      currentWeek={currentIsoWeek}
-                      totalWeeksOverride={52}
-                      showMonthHeaders
+                      weekOffset={seasonalEntries[0].week_start - 1}
                       onEditEntry={onEditEntry}
                     />
                   </Box>
@@ -407,18 +369,20 @@ export default function PhaseTimelineTab({
             </>
           ) : (
             <>
-              <PhaseGanttChart
-                entries={sorted}
-                fertilizers={fertilizers}
-                title={t('pages.gantt.title')}
-                onEditEntry={onEditEntry}
-              />
+              {planted.length > 0 && (
+                <PhaseGanttChart
+                  entries={planted}
+                  fertilizers={fertilizers}
+                  title={t('pages.gantt.title')}
+                  onEditEntry={onEditEntry}
+                />
+              )}
               {(() => {
-                const vegEntries = sorted.filter((e) =>
+                const vegEntries = planted.filter((e) =>
                   e.phase_name === 'vegetative' || e.phase_name === 'seedling' || e.phase_name === 'germination',
                 );
-                const flowerEntries = sorted.filter((e) =>
-                  e.phase_name === 'flowering' || e.phase_name === 'flushing' || e.phase_name === 'harvest',
+                const flowerEntries = planted.filter((e) =>
+                  e.phase_name === 'flowering' || e.phase_name === 'ripening' || e.phase_name === 'flushing',
                 );
                 return (
                   <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, mt: 2 }}>
@@ -447,6 +411,12 @@ export default function PhaseTimelineTab({
               })()}
             </>
           )}
+          <CalendarYearGantt
+            entries={calendarEntries}
+            fertilizers={fertilizers}
+            currentWeek={planCalendarWeek()}
+            onEditEntry={onEditEntry}
+          />
 
           {/* Phase detail cards */}
           <Box
@@ -483,7 +453,16 @@ export default function PhaseTimelineTab({
                 )}
               </>
             ) : (
-              sorted.map(renderEntryCard)
+              planted.map(renderEntryCard)
+            )}
+            {calendarEntries.length > 0 && (
+              <>
+                <Divider sx={{ my: 1 }} />
+                <Typography variant="overline" color="text.secondary">
+                  {t('pages.nutrientPlans.calendarYearSection')}
+                </Typography>
+                {calendarEntries.map(renderEntryCard)}
+              </>
             )}
           </Box>
         </>

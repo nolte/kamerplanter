@@ -36,7 +36,6 @@ import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutlined';
 import PlayArrowIcon from '@mui/icons-material/PlayArrow';
 import CheckIcon from '@mui/icons-material/Check';
 import SkipNextIcon from '@mui/icons-material/SkipNext';
-import RepeatIcon from '@mui/icons-material/Repeat';
 import TaskAltIcon from '@mui/icons-material/TaskAlt';
 import SmartToyIcon from '@mui/icons-material/SmartToy';
 import WarningAmberIcon from '@mui/icons-material/WarningAmber';
@@ -93,7 +92,9 @@ import NutrientPlanAssignDialog from '@/pages/duengung/NutrientPlanAssignDialog'
 import PhaseGanttChart from '@/pages/duengung/PhaseGanttChart';
 import ActivityPlanTab from '@/pages/durchlaeufe/ActivityPlanTab';
 import PhaseDetailGantt from '@/pages/duengung/PhaseDetailGantt';
+import CalendarYearGantt from '@/pages/duengung/CalendarYearGantt';
 import PlanWeekNotice from '@/pages/duengung/PlanWeekNotice';
+import { splitByTimeBase } from '@/utils/planTimeBase';
 import { useNotification } from '@/hooks/useNotification';
 import { useApiError } from '@/hooks/useApiError';
 import { useWateringVolumeSuggestion } from '@/hooks/useWateringVolumeSuggestion';
@@ -1017,58 +1018,13 @@ export default function PlantInstanceDetailPage() {
     ? Math.min(planWeek.plan_week, planWeek.week_end)
     : planWeek?.plan_week;
 
-  // For perennial plans: the recurring entries and the length of their cycle
-  const perennialCycleInfo = useMemo(() => {
-    const restartSeq = assignedPlan?.cycle_restart_from_sequence;
-    if (restartSeq == null || planEntries.length === 0) return null;
-
-    const recurring = planEntries
-      .filter((e) => e.sequence_order >= restartSeq)
-      .sort((a, b) => a.sequence_order - b.sequence_order);
-    if (recurring.length === 0) return null;
-
-    return {
-      recurringEntries: recurring,
-      cycleLen: recurring[recurring.length - 1].week_end - recurring[0].week_start + 1,
-    };
-  }, [assignedPlan, planEntries]);
-
-  // Current ISO week for the seasonal calendar Gantt
-  const currentIsoWeek = useMemo(() => {
-    const now = new Date();
-    const jan4 = new Date(now.getFullYear(), 0, 4);
-    const dayOfYear = Math.floor((now.getTime() - new Date(now.getFullYear(), 0, 1).getTime()) / 86400000) + 1;
-    const jan4DayOfWeek = jan4.getDay() || 7;
-    return Math.ceil((dayOfYear + jan4DayOfWeek - 1) / 7);
-  }, []);
-
-  // Map recurring entries to 52-week calendar year with wrapping for month-based display
-  const calendarSeasonalEntries = useMemo(() => {
-    if (!perennialCycleInfo) return [];
-    const { recurringEntries } = perennialCycleInfo;
-    if (recurringEntries.length === 0) return [];
-
-    const cycleStart = recurringEntries[0].week_start;
-    const cycleEnd = recurringEntries[recurringEntries.length - 1].week_end;
-    const cycleLen = cycleEnd - cycleStart + 1;
-
-    if (cycleLen <= 52 && cycleStart <= 52 && cycleEnd <= 52) {
-      return recurringEntries;
-    }
-
-    const result: typeof recurringEntries = [];
-    for (const e of recurringEntries) {
-      if (e.week_end <= 52) {
-        result.push(e);
-      } else if (e.week_start <= 52) {
-        // Crosses year boundary — keep as single entry (week_end > 52)
-        result.push(e);
-      } else {
-        result.push({ ...e, week_start: e.week_start - 52, week_end: e.week_end - 52 });
-      }
-    }
-    return result.sort((a, b) => a.week_start - b.week_start);
-  }, [perennialCycleInfo]);
+  // Calendar weeks and weeks since planting never share an axis; the server says which count applies (#3427)
+  const { planted: plantedEntries, calendar: calendarEntries } = useMemo(
+    () => splitByTimeBase(planEntries),
+    [planEntries],
+  );
+  const followsCalendar = planWeek?.time_base === 'calendar_year';
+  const plantedMarkerWeek = followsCalendar ? undefined : planMarkerWeek;
 
   // Resolve dosage presets from active phase entry for the confirm dialog
   const dosagePresets = useMemo((): { dosages: DosagePreset[]; targetEc?: number; targetPh?: number } | null => {
@@ -2237,22 +2193,22 @@ export default function PlantInstanceDetailPage() {
 
           <PlanWeekNotice planWeek={planWeek} />
 
-          {/* Non-perennial: PhaseGanttChart overview + PhaseDetailGantt per group */}
-          {!perennialCycleInfo && planEntries.length > 0 && (
+          {/* Entries from planting: PhaseGanttChart overview + PhaseDetailGantt per group */}
+          {plantedEntries.length > 0 && (
             <Box sx={{ mt: 3 }}>
               <PhaseGanttChart
-                entries={planEntries}
+                entries={plantedEntries}
                 fertilizers={fertilizers}
                 title=""
-                currentWeek={planMarkerWeek}
+                currentWeek={plantedMarkerWeek}
               />
               {(() => {
-                const sorted = [...planEntries].sort((a, b) => a.sequence_order - b.sequence_order);
+                const sorted = [...plantedEntries].sort((a, b) => a.sequence_order - b.sequence_order);
                 const vegPhases = new Set(['vegetative', 'seedling', 'germination']);
-                const flowerPhases = new Set(['flowering', 'flushing', 'harvest']);
+                const flowerPhases = new Set(['flowering', 'ripening', 'flushing']);
                 const vegEntries = sorted.filter((e) => vegPhases.has(e.phase_name));
                 const flowerEntries = sorted.filter((e) => flowerPhases.has(e.phase_name));
-                const cw = planMarkerWeek;
+                const cw = plantedMarkerWeek;
                 const phase = actualPhase?.name;
                 const vegWeek = phase && vegPhases.has(phase) ? cw : undefined;
                 const flowerWeek = phase && flowerPhases.has(phase) ? cw : undefined;
@@ -2282,38 +2238,12 @@ export default function PlantInstanceDetailPage() {
             </Box>
           )}
 
-          {/* Perennial: Saisonaler Zyklus (matching duengung/plans detail layout) */}
-          {perennialCycleInfo && calendarSeasonalEntries.length > 0 && (
-            <Box sx={{ mt: 2 }}>
-              {/* Seasonal cycle header */}
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
-                <RepeatIcon fontSize="small" color="action" />
-                <Typography variant="h6">
-                  {t('pages.nutrientPlans.seasonalCycleSection')}
-                </Typography>
-                <Chip
-                  label={`${perennialCycleInfo.cycleLen} ${t('pages.nutrientPlans.weeksPerCycle')}`}
-                  size="small"
-                  variant="outlined"
-                />
-              </Box>
-              <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-                {perennialCycleInfo.recurringEntries.map((e) => t(`enums.phaseName.${e.phase_name}`)).join(' → ')}
-              </Typography>
-
-              {/* PhaseGanttChart: 52-week calendar with month headers */}
-              <PhaseGanttChart
-                entries={calendarSeasonalEntries}
-                fertilizers={fertilizers}
-                title=""
-                currentWeek={currentIsoWeek}
-                totalWeeksOverride={52}
-                showMonthHeaders
-                compactMode
-              />
-
-            </Box>
-          )}
+          <CalendarYearGantt
+            entries={calendarEntries}
+            fertilizers={fertilizers}
+            currentWeek={followsCalendar ? planMarkerWeek : undefined}
+            compactMode
+          />
         </Box>
       )}
 

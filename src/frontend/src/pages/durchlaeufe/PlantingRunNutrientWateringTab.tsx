@@ -15,7 +15,9 @@ import WaterDropIcon from '@mui/icons-material/WaterDrop';
 import { Link as RouterLink } from 'react-router-dom';
 import PhaseGanttChart from '@/pages/duengung/PhaseGanttChart';
 import PhaseDetailGantt from '@/pages/duengung/PhaseDetailGantt';
+import CalendarYearGantt from '@/pages/duengung/CalendarYearGantt';
 import PlanWeekNotice from '@/pages/duengung/PlanWeekNotice';
+import { splitByTimeBase } from '@/utils/planTimeBase';
 import NutrientPlanAssignDialog from '@/pages/duengung/NutrientPlanAssignDialog';
 import WateringCalendarView from './WateringCalendarView';
 import { fetchWaterMixRecommendationsBatch } from '@/api/endpoints/nutrient-plans';
@@ -69,6 +71,7 @@ export default function PlantingRunNutrientWateringTab({
 }: PlantingRunNutrientWateringTabProps) {
   const { t } = useTranslation();
   const { currentDosages, currentWeek, planWeek, ganttWeek, adaptedEntries } = nutrientData;
+  const { planted, calendar: calendarEntries } = splitByTimeBase(adaptedEntries);
   const [assignDialogOpen, setAssignDialogOpen] = useState(false);
 
   // Fetch recommended RO% for each phase entry when plan + site are available
@@ -163,7 +166,7 @@ export default function PlantingRunNutrientWateringTab({
                 color="primary"
               />
               <Typography variant="body2" color="text.secondary">
-                {t('pages.wateringSchedule.week')} {currentWeek}
+                {t(`pages.nutrientPlans.currentWeek.${planWeek.time_base}`, { week: currentWeek })}
                 {currentDosages?.floweringWeek != null && (
                   <> &middot; {t('pages.wateringSchedule.floweringWeek', { week: currentDosages.floweringWeek })}</>
                 )}
@@ -184,18 +187,18 @@ export default function PlantingRunNutrientWateringTab({
           )}
 
           {/* Gantt charts */}
-          {adaptedEntries.length > 0 && (
+          {planted.length > 0 && (
             <Box sx={{ mt: 2 }}>
               <PhaseGanttChart
-                entries={adaptedEntries}
+                entries={planted}
                 fertilizers={fertilizers}
                 title=""
                 currentWeek={ganttWeek}
               />
               {(() => {
-                const sorted = [...adaptedEntries].sort((a, b) => a.sequence_order - b.sequence_order);
+                const sorted = [...planted].sort((a, b) => a.sequence_order - b.sequence_order);
                 const vegPhases = new Set(['vegetative', 'seedling', 'germination']);
-                const flowerPhases = new Set(['flowering', 'flushing', 'harvest']);
+                const flowerPhases = new Set(['flowering', 'ripening', 'flushing']);
                 const vegEntries = sorted.filter((e) => vegPhases.has(e.phase_name));
                 const flowerEntries = sorted.filter((e) => flowerPhases.has(e.phase_name));
                 return (
@@ -223,6 +226,12 @@ export default function PlantingRunNutrientWateringTab({
               })()}
             </Box>
           )}
+
+          <CalendarYearGantt
+            entries={calendarEntries}
+            fertilizers={fertilizers}
+            currentWeek={planWeek?.time_base === 'calendar_year' ? planWeek.plan_week : undefined}
+          />
 
           {/* ── Watering calendar ── */}
           <Card sx={{ mt: 3 }}>

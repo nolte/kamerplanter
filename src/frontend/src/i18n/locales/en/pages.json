@@ -3170,6 +3170,19 @@
       "weekStart": "Week Start",
       "weekEnd": "Week End",
       "weekEndHelper": "Last week of the phase, inclusive. The next phase starts in the week after it.",
+      "weekRange": {
+        "from_planting": "Weeks {{start}}–{{end}} from planting",
+        "calendar_year": "Calendar weeks {{start}}–{{end}}"
+      },
+      "currentWeek": {
+        "from_planting": "Week {{week}}",
+        "calendar_year": "Calendar week {{week}} in the plan"
+      },
+      "timeBase": "Weeks count",
+      "timeBaseHelper": "“From planting”: week 1 is the week you planted. “Calendar year”: week 1 is the first week of January, and the entry applies at the same time every year (weeks 1 to 52).",
+      "calendarYearSection": "Calendar year",
+      "calendarYearDescription": "These entries apply at the same time every year, however old the plant is.",
+      "followsCalendarYear": "The nutrient plan now follows the calendar year, not the phase of the plant. The values shown are those of calendar week {{week}} in the plan (phase “{{phase}}”).",
       "phaseOverrun_one": "The phase “{{phase}}” has lasted {{count}} week longer than the nutrient plan provides for. The last values of this phase stay in effect. Move on to the next phase or extend the phase in the plan.",
       "phaseOverrun_other": "The phase “{{phase}}” has lasted {{count}} weeks longer than the nutrient plan provides for. The last values of this phase stay in effect. Move on to the next phase or extend the phase in the plan.",
       "phaseNotInPlan": "The nutrient plan has no matching entry for the current phase. The values shown are those of plan week {{week}} (phase “{{phase}}”).",

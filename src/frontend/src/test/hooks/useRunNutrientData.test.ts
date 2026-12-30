@@ -41,6 +41,7 @@ function entry(phase: PhaseName, sequence: number, weekStart: number, weekEnd: n
     sequence_order: sequence,
     week_start: weekStart,
     week_end: weekEnd,
+    time_base: 'from_planting',
     is_recurring: false,
     npk_ratio: [1, 1, 1],
     calcium_ppm: null,
@@ -99,6 +100,7 @@ const SERVER_ANSWER: CurrentDosages = {
   phase_name: 'flowering',
   week_start: 5,
   week_end: 12,
+  time_base: 'from_planting',
   plan_week: 7,
   matched_by: 'phase',
   phase_overrun: false,
@@ -201,5 +203,27 @@ describe('useRunNutrientData (#3016)', () => {
     );
     expect(result.current.ganttEpoch).toBe('2026-10-06T10:00:00Z');
     expect(result.current.ganttWeek).toBe(6);
+  });
+});
+
+describe('useRunNutrientData — entries over the calendar year (#3427)', () => {
+  const yearly = (phase: PhaseName, sequence: number, start: number, end: number): NutrientPlanPhaseEntry => ({
+    ...entry(phase, sequence, start, end),
+    time_base: 'calendar_year',
+  });
+
+  it('never shifts a calendar entry by the dates of the run and takes no epoch from it', () => {
+    const entries = [entry('vegetative', 1, 3, 4), yearly('flowering', 2, 9, 43)];
+    const { result } = renderHook(() => useRunNutrientData(entries, TIMELINES, RUN_STARTED_AT, SERVER_ANSWER));
+
+    expect(result.current.adaptedEntries.map((e) => [e.week_start, e.week_end])).toEqual([[1, 2], [9, 43]]);
+  });
+
+  it('marks no week on the axis from planting while the calendar applies', () => {
+    const answer: CurrentDosages = { ...SERVER_ANSWER, time_base: 'calendar_year', plan_week: 47 };
+    const { result } = renderHook(() => useRunNutrientData(PLAN_ENTRIES, TIMELINES, RUN_STARTED_AT, answer));
+
+    expect(result.current.ganttWeek).toBeUndefined();
+    expect(result.current.currentWeek).toBe(47);
   });
 });
