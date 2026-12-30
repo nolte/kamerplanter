@@ -57,7 +57,7 @@ Each entry shows the following columns (some only appear when at least one entry
     - Choose the **application method** (Fertigation, Drench, Foliar, Top-Dress)
     - Enter the **water source** (optional)
     - Enter the **volume (L)**
-    - Mark the event as **supplemental** if needed (an additional watering round outside the regular schedule)
+    - Mark the event as **supplemental** if needed (an additional watering round outside the regular schedule; the next watering task from the plan stays as it is)
 3. **Measurements**: Optionally enter EC and pH before and after watering.
 4. **Runoff values**: Optionally enter runoff EC, runoff pH, and runoff volume (for runoff analysis).
 5. **Fertilizers used**: Use **Add Fertilizer** to add any number of fertilizers with their ml/L dosage.

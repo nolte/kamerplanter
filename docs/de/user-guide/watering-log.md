@@ -57,7 +57,7 @@ Pro Eintrag werden folgende Spalten angezeigt (einige nur, wenn mindestens ein E
     - **Anwendungsart** wählen (Fertigation, Gießen, Blattdüngung, Aufstreuen)
     - **Wasserquelle** angeben (optional)
     - **Volumen (L)** eintragen
-    - Vorgang bei Bedarf als **ergänzend** markieren (zusätzliche Gießrunde außerhalb des regulären Plans)
+    - Vorgang bei Bedarf als **ergänzend** markieren (zusätzliche Gießrunde außerhalb des regulären Plans; die nächste Gießaufgabe aus dem Plan bleibt, wie sie ist)
 3. **Messwerte**: Trage optional EC und pH vor und nach dem Gießen ein.
 4. **Ablaufwerte**: Trage optional Abfluss-EC, Abfluss-pH und Abflussvolumen ein (für die Runoff-Analyse).
 5. **Verwendete Dünger**: Füge über **Dünger hinzufügen** beliebig viele Dünger mit ihrer Dosierung in ml/L hinzu.
