@@ -65,6 +65,15 @@ Das spart dir den Umweg über die Pflege-Übersicht: Du bestätigst direkt aus d
 
 Reine Aufgaben-Fällig- oder Zuweisungs-Benachrichtigungen ohne Pflegebezug zeigen die Schaltfläche **Erledigt** aktuell nicht; du bestätigst sie weiterhin über die Aufgabenliste.
 
+### Wie lange Benachrichtigungen bleiben {#wie-lange-benachrichtigungen-bleiben}
+
+Kamerplanter räumt das Center jede Nacht auf: Gelesene Benachrichtigungen verschwinden 90 Tage, nachdem du sie gelesen hast, ungelesene nach 180 Tagen. Das lässt sich nicht rückgängig machen. Aufgaben, Pflanzen und eingetragene Pflege bleiben davon unberührt.
+
+Zwei Ausnahmen sorgen dafür, dass keine Erinnerung verloren geht:
+
+- Die Pflegeerinnerung einer Pflanze bleibt, bis du die Pflanze entfernst. Kamerplanter verwendet sie für den nächsten Termin wieder, auch wenn der erst in einem Jahr ist.
+- Die Benachrichtigung einer offenen Aufgabe bleibt, bis die Aufgabe erledigt oder übersprungen ist.
+
 ---
 
 ## Die vier Zustellkanäle

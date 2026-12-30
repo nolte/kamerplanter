@@ -23,6 +23,7 @@ Basis: GDPR Art. 5(1)(e). <!-- NFR-011 -->
 | R-11 | Expired refresh tokens | Immediately on expiry | Hard-delete (TTL index) | Purpose lapse |
 | R-12 | Expired invitations | 30 days after expiry | Set status to `expired`, hard-delete after 30 days (`app.tasks.tenant_tasks.cleanup_expired_invitations`, daily at 02:00 UTC) | Purpose lapse |
 | R-38 | Security audit (membership, role and scope changes; deactivation and email verification of an account by platform admins; suspension, reactivation and deletion request of a tenant) | 730 days (2 years) after creation, fixed | Hard-delete (`security_audit.purge_expired`, daily at 02:55 UTC); an account erasure turns the row's account keys into tombstone hashes, a tenant deletion leaves it | GDPR Art. 32 (proof of access changes), Art. 5(2) |
+| R-48 | Notifications in the notification center | Read: 90 days after being read. Unread: 180 days after creation | Hard-delete (`retention.purge_notifications`, daily at 05:35 UTC); rows of a running reminder stay, see [Notifications (R-48)](#notifications-r-48) | Art. 5(1)(c), (e) |
 
 Every period except R-11 (TTL index), R-06a and R-38 (fixed) is read from exactly one setting (see
 [Environment Variables](../reference/environment-variables.md#datenschutz-dsgvo-req-025-nfr-011)
@@ -113,6 +114,30 @@ whose `revert_expires_at` has passed or is unreadable, it clears all three field
 conservatively, so a record with an unreadable expiry is treated as expired. The revert
 link no longer works afterwards; the same run hard-deletes the rest of the record
 (`new_email`, timestamps) as R-07b once the stored `revert_expires_at` has passed.
+
+---
+
+### Notifications (R-48) {#notifications-r-48}
+
+`retention.purge_notifications` runs daily at 05:35 UTC and deletes read notifications 90 days
+after they were read, and unread ones 180 days after they were created. The deletion is final.
+You can shorten the periods with `RETENTION_NOTIFICATION_READ_DAYS` and
+`RETENTION_NOTIFICATION_UNREAD_DAYS`, but not below 30 days: the existing row is how Kamerplanter
+knows that it has already warned about a frost night.
+
+Two kinds of rows stay regardless of their age, because they carry a running reminder:
+
+- **The care reminder of a plant**, as long as the plant is not removed. Every due date reuses the
+  same row, and only that row says who is reminded. Without it, the next yearly repotting reminder,
+  for example, would no longer reach the center.
+- **The notification of a task**, as long as the task is not completed, skipped or failed.
+  Otherwise it would come back as unread after the next change to the task.
+
+A row without a readable timestamp is not deleted but reported as `held_undated`.
+
+!!! warning "First run after the update"
+    The first nightly run deletes every notification whose period is already over, up to 100,000 per
+    night. If you want to keep them, back up the database before the update.
 
 ---
 
@@ -691,6 +716,7 @@ keeping the record longer than declared.
 | R-16, R-17, R-18 | `retention.purge_expired_legal_retention_rows` | daily, 04:45 | `RETENTION_HARVEST_DATA_MIN_RETENTION_YEARS`, `RETENTION_TREATMENT_MIN_RETENTION_YEARS`, `RETENTION_INSPECTION_MIN_RETENTION_YEARS` |
 | R-06a | `retention.purge_expired_tenant_erasure_records` | daily, 04:50 | fixed 5 years (cap), or the end of the tenant's retained data |
 | R-38 | `security_audit.purge_expired` | daily, 02:55 | fixed 730 days after the row was written |
+| R-48 | `retention.purge_notifications` | daily, 05:35 | `RETENTION_NOTIFICATION_READ_DAYS`, `RETENTION_NOTIFICATION_UNREAD_DAYS` |
 
 Each task logs its run in structured form (structlog) under its own event name with
 counters, for example:
@@ -705,6 +731,7 @@ counters, for example:
 - `expired_invitations_cleaned` (`count`)
 - `retention.purge_expired_legal_retention_rows.completed` (`purged` per rule: `rows`, `children`, `edges`)
 - `retention.purge_expired_tenant_erasure_records.completed` (`purged`)
+- `retention.purge_notifications.completed` (`purged`, `held_undated`)
 
 All retention tasks run on the clock (a cron expression), not as a fixed interval from
 the start of the beat process: restarting the beat pod does not move a run, so the
@@ -715,7 +742,7 @@ Where an age filter cannot judge a record because its timestamp is missing or un
 it does not delete it but counts it and reports the counter as `held_undated` in the run
 event: in the account cleanup task (R-02), the call logs, the orphaned task and bed photos and plan underlays, the
 consent records (R-04, `purge_expired_consent_records`), the confirmed e-mail changes
-(R-07b, `expire_email_change_requests`) and the glossary cache (`glossary_cleanup_cache`).
+(R-07b, `expire_email_change_requests`), the notifications (R-48) and the glossary cache (`glossary_cleanup_cache`).
 
 There is no single event line that summarizes every rule.
 
@@ -777,6 +804,8 @@ checks the same floor again:
 | `RETENTION_CONSENT_RETENTION_YEARS` | R-04 | 3 | 1 | 3 | — |
 | `RETENTION_CONSENT_IP_ANONYMIZATION_DAYS` | R-04a | 7 | 1 | 7 | — |
 | `RETENTION_INVITATION_RETENTION_DAYS` | R-12 | 30 | 1 | 30 | — |
+| `RETENTION_NOTIFICATION_READ_DAYS` | R-48 | 90 | 30 | 90 | — |
+| `RETENTION_NOTIFICATION_UNREAD_DAYS` | R-48 | 180 | 30 | 180 | — |
 | `RETENTION_ERASURE_MEMBER_NOTICE_DAYS` | R-01a | 7 | 1 | 7 | — |
 | `RETENTION_TENANT_ERASURE_GRACE_DAYS` | R-01b | 90 | 0 | 90 | — |
 | `RETENTION_HARVEST_DATA_MIN_RETENTION_YEARS` | R-16 | 5 | 5 (CanG) | — | — |
