@@ -2,7 +2,7 @@
 
 **Datum:** 2026-12-30
 **Geprüft:** 12 Dokumente in `spec/target-audiences/` (Stand `develop`) und UZG-010 aus PR #3458
-**Status:** Analyse. Nach Betreiberentscheidung vom 2026-12-30 sind ZG-001 bis ZG-003 aktiv; ihre Einträge und der Review-Ablauf stehen in `spec/target-audiences/`, W-3 ist dort korrigiert. Die mit `A` markierten No-Gos dieser drei Gruppen hat der Betreiber am selben Tag bestätigt. Für alle anderen Gruppen bleibt §4 ein Vorschlag. Die Bewertung in §2 beschreibt den Stand davor.
+**Status:** Analyse. Nach Betreiberentscheidung vom 2026-12-30 sind ZG-001 bis ZG-003 aktiv; ihre Einträge und der Review-Ablauf stehen in `spec/target-audiences/`, W-3 und W-4 sind dort korrigiert. Die mit `A` markierten No-Gos dieser drei Gruppen hat der Betreiber am selben Tag bestätigt. Für alle anderen Gruppen bleibt §4 ein Vorschlag. Die Bewertung in §2 beschreibt den Stand davor.
 **Belegstand:** Keine Persona ist durch Interviews belegt. Alle Bedürfnisse und No-Gos hier sind Annahmen, soweit keine Quelle genannt ist.
 
 ---
@@ -69,7 +69,7 @@ Beispiel ZG-002 §3.6: „SuccessionPlan-Knoten mit Intervall und Anzahl Durchg�
 | W-1 | **Parzellenrechte:** ZG-004 (§3.1, Kriterium 7) und ZG-005 (§3.2, Kriterium 1) verlangen, dass Mitglieder nur Eigenes bearbeiten. Das Rollenmodell legt das Gegenteil fest: Zuweisungen sind Koordination, keine Schreibgrenze. | REQ-049 §3.5, AK-16 |
 | W-2 | **Login:** UZG-001 verlangt Nutzung ohne Login. Die Gruppe ist nur über BM-001 erreichbar, und dort ist der Light-Modus ausgeschlossen. | BM-001 §7, `spec/betriebsmodelle/README.md` |
 | W-3 | **Cannabis-Pflichten:** ZG-001 nennt „Hoch (CanG)" und CanG-Aufbewahrungsfristen. Die Datenschutz-Spec stellt fest, dass für privaten Eigenanbau **keine** Dokumentationspflicht gilt; sie trifft Anbauvereinigungen. | `spec/privacy/06-retention-and-legal-basis.md` (L-07) |
-| W-4 | **Pflanzenzahl:** ZG-001 beschreibt 4–50 Pflanzen. Privat sind nach § 9 KCanG bis zu drei Pflanzen je erwachsener Person erlaubt (Sekundärquelle, Gesetzestext nicht im Wortlaut geprüft). Die Beschreibung braucht eine rechtliche Einordnung. | [anwalt.de](https://www.anwalt.de/rechtstipps/update-privater-cannabisanbau-in-deutschland-rechtliche-rahmenbedingungen-gemaess-konsumcannabisgesetz-kcang-225266.html) |
+| W-4 | **Pflanzenzahl (korrigiert 2026-12-30):** ZG-001 beschrieb 4–50 Pflanzen. Privat sind höchstens drei Pflanzen gleichzeitig je erwachsener Person erlaubt; die Weitergabe der Ernte ist verboten. | [§ 9 KCanG](https://www.gesetze-im-internet.de/kcang/__9.html) |
 | W-5 | **Abgabe an Mitglieder:** ZG-005 §3.6 führt sie als Kernbedarf. Die Datenschutz-Spec ordnet Empfängerdaten außerhalb des Systems ein. | `spec/privacy/06-retention-and-legal-basis.md` (L-05) |
 | W-6 | **REQ-Nummern:** UZG-002 empfiehlt REQ-031 für Deckungsbeiträge; das ist heute der KI-Assistent. ZG-005 empfiehlt REQ-032 für Behörden-Berichte; das ist heute Druck und Export allgemein. | `spec/req/` |
 | W-7 | **Persona verwechselt:** REQ-054 nennt „Gärtnermeister Jonas, UZG-005". UZG-005 ist Stefan; Jonas ist der Schüler aus UZG-003. | REQ-054 §1 |
@@ -267,4 +267,4 @@ Die Angaben stammen vom 2026-03-30. Stichprobe im Code vom 2026-12-30, ohne Prü
 
 - Kein Interview, keine Nutzungsdaten, keine Prüfung der laufenden App.
 - Der Umsetzungsstand in §3.5 ist eine Stichprobe per Textsuche.
-- Rechtliche Aussagen stammen aus der Datenschutz-Spec und einer Sekundärquelle. Sie ersetzen keine Rechtsberatung.
+- Rechtliche Aussagen stammen aus der Datenschutz-Spec und dem Wortlaut von § 9 KCanG. Sie ersetzen keine Rechtsberatung.

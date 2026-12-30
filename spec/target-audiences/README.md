@@ -10,7 +10,7 @@ Detaillierte Zielgruppen-Dokumente fuer kontextbezogene Evaluierung, Testfall-Ab
 
 | ID | Datei | Zielgruppe | Tech-Affinitaet |
 |----|-------|-----------|-----------------|
-| ZG-001 | [Cannabis Indoor Grower](ZG-001_Cannabis-Indoor-Grower.md) | Heimanbau bis Semi-Professionell, 4-50 Pflanzen | Hoch |
+| ZG-001 | [Cannabis Indoor Grower](ZG-001_Cannabis-Indoor-Grower.md) | Privater Eigenanbau, hoechstens 3 Pflanzen je Erwachsenem | Hoch |
 | ZG-002 | [Freilandgaertner](ZG-002_Freilandgaertner.md) | Hobby-Gemuese-/Kraeutergarten, 20-200 Pflanzen | Gering-Mittel |
 | ZG-003 | [Zimmerpflanzen-Enthusiast](ZG-003_Zimmerpflanzen-Enthusiast.md) | Casual bis Sammler, 5-80 Pflanzen | Gering-Mittel |
 

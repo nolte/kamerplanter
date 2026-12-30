@@ -12,18 +12,24 @@
 
 | Dimension | Beschreibung |
 |-----------|-------------|
-| **Bezeichnung** | Cannabis Indoor Grower (Heimanbau bis Semi-Professionell) |
+| **Bezeichnung** | Cannabis Indoor Grower (privater Eigenanbau) |
 | **Altersgruppe** | 25-45 Jahre |
-| **Betriebsgroesse** | 4-50 Pflanzen, 1-3 Growzelte oder ein Indoor-Raum |
+| **Betriebsgroesse** | Hoechstens 3 Pflanzen gleichzeitig je erwachsener Person (§ 9 KCanG), 1-2 Growzelte am eigenen Wohnsitz |
 | **Technische Affinitaet** | Hoch |
 | **Botanisches Vorwissen** | Hoch (Spezialisiert auf Cannabis) |
 | **Primaere Nutzungsumgebung** | Desktop (Planung), Tablet/Smartphone (im Growzelt) |
 | **Abdeckungsgrad** | Vollstaendig -- originaere Designzielgruppe |
 
+**Rechtlicher Rahmen (Deutschland):** Erwachsene duerfen am Wohnsitz oder gewoehnlichen
+Aufenthalt hoechstens drei Cannabispflanzen gleichzeitig anbauen; die Ernte darf nicht an
+Dritte weitergegeben werden ([§ 9 KCanG](https://www.gesetze-im-internet.de/kcang/__9.html)).
+Groessere oder gemeinschaftliche Bestaende gehoeren zu ZG-005. Das Dokument beschreibt die
+Zielgruppe und ist keine Rechtsberatung.
+
 ## 2. Persona
 
 **Name:** Max, 34, Software-Entwickler
-**Situation:** Betreibt seit 3 Jahren zwei Growzelte (120x120cm) im Keller. Arbeitet mit Coco/Perlite-Substrat und Tropfbewaesserung. Hat Home Assistant mit Temperatur-, Luftfeuchte- und CO2-Sensoren eingerichtet. Dokumentiert akribisch seine Grows in Spreadsheets und moechte auf ein strukturiertes System umsteigen. Seit der CanG-Liberalisierung 2024 legt er Wert auf lueckenlose Dokumentation.
+**Situation:** Betreibt seit 3 Jahren zwei Growzelte (120x120cm) im Keller seines Hauses, mit hoechstens drei Pflanzen gleichzeitig: eines fuer Wachstum und Mutterpflanze, eines fuer die Bluete. Arbeitet mit Coco/Perlite-Substrat und Tropfbewaesserung. Hat Home Assistant mit Temperatur-, Luftfeuchte- und CO2-Sensoren eingerichtet. Dokumentiert akribisch seine Grows in Spreadsheets und moechte auf ein strukturiertes System umsteigen. Seit der CanG-Liberalisierung 2024 legt er Wert auf lueckenlose Dokumentation.
 
 **Motivation:**
 - Maximale Kontrolle ueber alle Wachstumsparameter (Temperatur, Luftfeuchte, VPD, PPFD, EC, pH)
