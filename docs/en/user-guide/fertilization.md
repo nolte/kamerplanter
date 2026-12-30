@@ -73,6 +73,8 @@ After calculating, the mixing protocol shows you three transparent values:
 - **pH reserve** (`ec_ph_reserve`): the portion deducted from it for pH correction (see table above).
 - **Recipe valid**: whether the calculated final EC stays within the upper limit for substrate and phase.
 
+Below them you find the **mixing steps**, numbered. Add the fertilizers to the water in exactly this order; it follows the mixing priority of the fertilizers, not your selection. If you select several base fertilizers, the mixing protocol splits the EC budget equally and points out that the manufacturer may specify a different ratio. More on this: [Mixing order](../guides/nutrient-mixing.md#mixing-order-step-by-step).
+
 !!! note "Why calculated dosages are sometimes lower than before"
     Kamerplanter now correctly deducts the pH reserve from the available EC budget before calculating fertilizer dosages. Previously, this buffer was not accounted for, which meant the final EC after pH correction could slightly exceed the target. The new ml/L values are somewhat lower as a result, but more accurate — your nutrient solution now hits its EC target more reliably.
 

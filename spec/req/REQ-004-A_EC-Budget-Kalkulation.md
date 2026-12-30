@@ -7,7 +7,7 @@ Kategorie: Bewässerung & Düngung
 Bezug: REQ-004 (Dünge-Logik), REQ-002 (Standort/WaterSource), REQ-014 (Tankmanagement)
 Technologie: Python, Pydantic, ArangoDB
 Status: Entwurf
-Version: 1.4 (#3450: Im Zweifel die niedrigere Dosis — Zusätze werden nie über die Plandosis skaliert und füllen kein EC-Budget, das Produktmaximum gilt auch ohne Skalierung, für CalMag und Silizium und in der Planprüfung, Booster werden mit dem Basisdünger gesenkt, Dosis und Ziel der mitgelieferten Pläne danach festgelegt, §5.2, §5.5, §5.6); 1.3 (#3450: Ziel-EC schließt das Ausgangswasser ein — auch in der Planprüfung; Bedeutung von `reference_base_ec` und eines fehlenden Ziel-EC festgelegt, §5.6); 1.2 (#3433: Spülaufgabe gilt auch für Pflanzen mit Phasensequenz, zählt nur Messwerte der letzten 14 Tage nach der letzten Spülung, §4.5); 1.1 (Agrarbiologie-Review eingearbeitet)
+Version: 1.5 (#3464: Tabelle, EC-Balken und Mischanleitung folgen allein der `mixing_priority`, auch bei vorab abgezogenem Silizium und CalMag; Warnung, wenn die hinterlegte Reihenfolge ausfällen kann; Schritt ohne Menge für Zusätze ohne Rezeptdosis; Hinweis auf Gleichverteilung; doppelt eingetragene Produkte werden einmal dosiert, mit der niedrigeren Dosis; Produkte mit EC-Beitrag 0 stehen in Tabelle und Mischanleitung, §5.2, §5.4, §12.4); 1.4 (#3450: Im Zweifel die niedrigere Dosis — Zusätze werden nie über die Plandosis skaliert und füllen kein EC-Budget, das Produktmaximum gilt auch ohne Skalierung, für CalMag und Silizium und in der Planprüfung, Booster werden mit dem Basisdünger gesenkt, Dosis und Ziel der mitgelieferten Pläne danach festgelegt, §5.2, §5.5, §5.6); 1.3 (#3450: Ziel-EC schließt das Ausgangswasser ein — auch in der Planprüfung; Bedeutung von `reference_base_ec` und eines fehlenden Ziel-EC festgelegt, §5.6); 1.2 (#3433: Spülaufgabe gilt auch für Pflanzen mit Phasensequenz, zählt nur Messwerte der letzten 14 Tage nach der letzten Spülung, §4.5); 1.1 (Agrarbiologie-Review eingearbeitet)
 ```
 
 <!-- Quelle: Agrarbiologie-Review spec/analysis/agrobiology-review-REQ-004-A.md -->
@@ -421,6 +421,8 @@ d_i = ec_allocation_i / ec_i
 
 **Zusätze ohne Rezeptdosis werden nicht dosiert.** Eine Warnung nennt Produkt und Typ (`fertilizer_type`), rät zur Dosis des Herstellers und sagt, dass deren EC im Ergebnis fehlt. Sie verweist auf kein Eingabefeld, weil nicht jede Oberfläche eines hat (Mischprotokoll). Hat das Rezept eine Dosis für einen Basisdünger (Option A), nennt eine Warnung ebenso jeden Basisdünger ohne Rezeptdosis; er wird nicht dosiert. Ein Zusatz mit kleinem EC-Beitrag würde als Füllmasse sonst bis zum Sicherheitslimit steigen (Pure Zym: 20 ml/L statt 1 ml/L).
 
+**Kennzeichnung:** Teilen sich mehrere Basisdünger das Budget, meldet das Ergebnis `equal_split = true` (Mischprotokoll, EC-Budget, MCP-Werkzeug). Die Oberfläche sagt dann, dass gleichmäßig verteilt wurde und das Verhältnis des Herstellers, etwa bei A/B-Düngern, abweichen kann.
+
 **Hinweis:** Option B ist eine Notfall-Näherung. In der Praxis sollte immer ein Rezept (Option A) verwendet werden, da Gleichverteilung NPK-Ungleichgewichte erzeugt.
 
 ### 5.3 Validierung — EC-Obergrenze nicht überschreiten
@@ -443,19 +445,48 @@ Wobei `EC_tolerance = 0.3 mS/cm` (konfigurierbar, siehe `delivery_channel_engine
 
 ### 5.4 Priorisierte Vorkategorien und Sonderfälle
 
-Die EC-Budget-Verteilung erfolgt in einer festen Reihenfolge. Vor der Rezept-Skalierung (§5.2) werden priorisierte Kategorien abgezogen:
+Die **Abzüge vom EC-Budget** erfolgen in einer festen Reihenfolge; sie sagt nichts darüber, was zuerst ins Wasser kommt (siehe „Reihenfolge der Zugabe“). Vor der Rezept-Skalierung (§5.2) werden priorisierte Kategorien abgezogen:
 
 <!-- Quelle: Agrarbiologie-Review U-004 — Silizium als eigene Budget-Kategorie -->
 
-#### Misch-Reihenfolge und EC-Budget-Abzüge:
+#### EC-Budget-Abzüge:
 
 ```
 EC_net (gesamt)
-  − EC_silicate     → Silizium-Supplemente (mixing_priority 0, ZUERST ins Wasser)
-  − EC_calmag       → CalMag-Korrektur (mixing_priority 1–5)
+  − EC_silicate     → Silizium-Supplemente
+  − EC_calmag       → CalMag-Korrektur
   = EC_net_remaining → Verfügbar für Rezept-Skalierung (Base + Supplements)
-  − EC_ph_reserve   → Reserve für pH-Korrektur (ZULETZT)
+  − EC_ph_reserve   → Reserve für pH-Korrektur
 ```
+
+#### Reihenfolge der Zugabe
+
+Die Engine sortiert alle Zugaben einmal aufsteigend nach der hinterlegten `Fertilizer.mixing_priority`, auch das vorab abgezogene Silizium und CalMag. Dosierungstabelle, EC-Balken und Mischanleitung haben dieselbe Reihenfolge, bei unterschiedlichen Prioritäten unabhängig von der Reihenfolge der Anfrage. Der Produkttyp entscheidet nicht mit (REQ-004). Wasser steht immer am Anfang, die pH-Korrektur und die EC-Messung am Ende.
+
+- **Gleiche Priorität:** Zuerst Silizium und CalMag aus den eigenen Feldern des EC-Budgets, dann die Produkte der Liste in der Reihenfolge der Anfrage. Nur hier wirkt die Reihenfolge der Anfrage noch auf das Ergebnis; nach ihnen folgen Produkte mit EC-Beitrag 0 derselben Priorität. Ohne Angabe gilt der Standardwert 50.
+- **Dosen:** Die Sortierung ändert keine Dosis, keine Skalierung und keine Kürzung.
+- **Zusätze ohne Rezeptdosis** (§5.2) bekommen einen Schritt ohne Menge mit Verweis auf die Dosis des Herstellers, damit sie nicht erst nach dem Basisdünger ins Wasser kommen. Ausgenommen sind pH-Adjuster; für sie steht der pH-Schritt.
+- **Kein EC-Budget übrig:** Verbrauchen Ausgangswasser und Vorabzüge das ganze Budget, wird kein Produkt der Liste mit EC-Beitrag dosiert. Zusätze bekommen dann eine Warnung und keinen Schritt, weil jede weitere Zugabe das Ziel überschreiten würde.
+- **Warnung:** Kommt Silizium nach CalMag oder einem Basisdünger, oder CalMag nach einem Basisdünger, bleibt die hinterlegte Reihenfolge stehen, und eine Warnung nennt die Produkte mit ihren Prioritäten. Als Silizium und CalMag gelten die eigenen Felder des EC-Budgets und die Typen `silicate` und `calmag`.
+
+#### Ein Produkt, eine Dosis
+
+Jedes Produkt wird höchstens einmal dosiert, und sein EC zählt einmal. Sind für ein Produkt mehrere Dosen eingetragen, gilt die **niedrigere** (Grundsatz in §5.6), höchstens das Produktmaximum. Eine Warnung nennt jede doppelte Eingabe.
+
+- **Feld und Liste:** Dosiert das Silizium- oder CalMag-Feld ein Produkt, entfällt sein Eintrag in der Liste. Die niedrigere Dosis gilt auch dann, wenn sie in der Liste steht: Das Formular belegt die Dosis im Feld vor, sie ist also nicht immer eine bewusste Eingabe. Der Zuschlag für frisches Coco kommt wie sonst auf die geltende CalMag-Dosis.
+- **Eine eingetragene 0 ist eine Dosis**, und zwar die niedrigste: Das Produkt wird nicht dosiert und bekommt keinen Schritt, eine Warnung nennt die 0. Das gilt im Feld wie in der Liste, auch gegen eine höhere zweite Angabe: Feld 0 und Liste 0,4 ergibt keine Dosis, ebenso Feld 1 und Liste 0.
+- **Feld ohne Dosis** (leer): Leer ist keine Angabe. Der Eintrag in der Liste gilt unverändert; fehlt er, sagt eine Warnung, dass dem Feld die Dosis fehlt. Die Oberfläche sendet für ein geleertes Feld keinen Wert.
+- **Beide Felder mit demselben Produkt** oder **mehrfach in der Liste:** ebenso einmal, mit der niedrigsten Dosis.
+
+**Wirkung auf die übrigen Produkte:** Der entfallene Eintrag behält seinen Platz im Rezept und in der Gleichverteilung, ausgefüllt durch den EC aus dem Feld. Hat er eine Rezeptdosis und den Typ `base`, gilt Option A, und Basisdünger ohne Rezeptdosis bleiben undosiert. Die Skalierung ist die kleinere aus zwei Rechnungen:
+
+```
+k = min( EC_rest / EC_rezept,  (EC_rest + EC_feld) / (EC_rezept + EC_entfallen) )
+```
+
+`EC_rest` ist das Budget nach allen Abzügen, `EC_feld` der EC der entfallenen Produkte aus ihrem Feld (0 bei eingetragener 0), `EC_entfallen` ihr Rezeptanteil. Die Gleichverteilung rechnet entsprechend mit der Zahl der Basisdünger. Andere Produkte steigen dadurch höchstens um den EC und die Reserve für unsichere EC-Angaben (0,15 mS), die vorher doppelt gezählt wurden.
+
+Bis Version 1.4 wurden solche Produkte je Eintrag dosiert (CalMag mit 2 ml/L im Feld und in der Liste: 4 ml/L bei einem Maximum von 2).
 
 #### 1. Silizium-Supplemente (höchste Priorität)
 
@@ -465,8 +496,6 @@ Kaliumsilikat-Lösungen (z.B. Plagron Silic Rock, Aptus Silic Boost) müssen **a
 EC_silicate = d_silicate × ec_silicate
 EC_net_after_silicate = EC_net − EC_silicate
 ```
-
-**Warnung:** Wenn ein Silizium-Produkt (`type = 'silicate'` oder `mixing_priority > mixing_priority_calmag`) nach CalMag in der Misch-Reihenfolge erscheint → _"WARNUNG: Silizium muss vor CalMag zugegeben werden! Ca²⁺-Silikat-Ausfällung."_
 
 #### 2. CalMag-Korrektur (priorisiert)
 
@@ -502,7 +531,7 @@ Wenn ein pH-Adjuster als `Fertilizer` mit `type = 'ph_adjuster'` und definiertem
 
 <!-- Quelle: Agrarbiologie-Review U-005 -->
 
-Biologische Zusätze (Mykorrhiza, Trichoderma, Enzyme) tragen nicht messbar zum EC bei (`ec_contribution_per_ml = 0`) und werden nach Herstellerangabe dosiert (Festdosierung statt EC-basiert).
+Biologische Zusätze (Mykorrhiza, Trichoderma, Enzyme) tragen nicht messbar zum EC bei (`ec_contribution_per_ml = 0`) und werden nach Herstellerangabe dosiert (Festdosierung statt EC-basiert). Eine eingetragene Dosis (Liste, Silizium- oder CalMag-Feld) wird unskaliert übernommen, höchstens das Produktmaximum, und steht mit EC-Beitrag 0 in Tabelle und Mischanleitung. Ohne Dosis gibt es einen Schritt ohne Menge und eine Warnung, die auf die Dosis des Herstellers verweist; bei pH-Adjustern, mit und ohne EC-Beitrag, verweist die Warnung stattdessen auf den pH-Schritt. Diese Produkte nehmen nicht an der Verteilung des EC-Budgets teil und ändern keine andere Dosis; im EC-Balken fehlen sie.
 
 **Organische Flüssigdünger mit unbekanntem EC-Beitrag:**
 
@@ -1030,6 +1059,10 @@ Ein horizontaler Balken, der das EC-Budget visualisiert:
 | pH-EC-Reserve | Versteckt | Info-Text | Editierbar |
 | Mischwasser-Detailprofil (Ca, Mg, Alk.) | Versteckt | Versteckt | Vollständige Tabelle |
 
+### 12.4 Reihenfolge und Gleichverteilung im Mischprotokoll
+
+Mischprotokoll und EC-Budget zeigen die nummerierten Schritte und sagen dazu, dass sie in Mischreihenfolge stehen. Bei `equal_split` steht der Hinweis aus §5.2 (Option B) über den Schritten.
+
 ---
 
 ## 13. Testszenarien
@@ -1048,7 +1081,18 @@ Ein horizontaler Balken, der das EC-Budget visualisiert:
 | Kein EC-Budget | EC_mix=2.0, EC_target=1.8 | Leere Dosierungsliste + Warnung |
 | Kein RO-System | has_ro_system=false, EC_tap=0.4 | EC_mix=EC_tap=0.4, r=0 |
 | CalMag-Priorisierung | Ca_deficit=120, CalMag ec=0.15 | CalMag vor NPK-Düngern, EC_net reduziert |
-| Silizium vor CalMag | Si mixing_priority=0, CalMag=1 | Si zuerst abgezogen, dann CalMag |
+| Silizium vor CalMag | Si mixing_priority=5, CalMag=8 | Si zuerst abgezogen und zuerst zugegeben, dann CalMag |
+| Reihenfolge der Anfrage | Sulfat-Dünger (20) vor CalMag (8) angefragt | CalMag zuerst, in Tabelle und Schritten; jede Vertauschung ergibt dasselbe Ergebnis |
+| Hinterlegte Reihenfolge riskant | Basis 10, CalMag 15, Silizium 50 | Reihenfolge wie hinterlegt, je eine Warnung für CalMag und Silizium, EC unverändert |
+| Produkt in Feld und Liste | CalMag-Feld 2, Liste 2, max_dose=2 | Einmal 2 ml/L, eine Warnung, EC einmal gezählt |
+| Verschiedene Dosen in Feld und Liste | 1.0 und 0.4 | 0.4 ml/L, die Warnung nennt beide |
+| Feld ohne Dosis | CalMag-Feld leer, Produkt in der Liste | Listeneintrag gilt |
+| Eingetragene 0 | Feld 1 und Liste 0; Feld 0 und Liste 0.4; Liste 0.5 und 0 | Keine Dosis, kein Schritt, die Warnung nennt die 0 |
+| CalMag vom Typ `base` in Feld und Liste | Feld 1, Liste 1, zweiter Basisdünger ohne Rezeptdosis | Zweiter Basisdünger bleibt undosiert + Warnung |
+| Entfallener Eintrag im Rezept | Feld 0 oder 1, Liste 1, Basis mit Rezeptdosis | Basis nicht höher als beim Listeneintrag allein |
+| EC-Beitrag 0 mit Dosis | Rhino Skin 1 ml/L | Zeile und Schritt mit 1 ml/L, EC 0, andere Dosen unverändert |
+| EC-Beitrag 0 ohne Dosis | Rhino Skin | Schritt ohne Menge vor dem Basisdünger + Warnung |
+| Zusatz ohne Dosis im Ablauf | CalMag (8) ohne Dosis, Basis (10) | Schritt für CalMag ohne Menge vor dem Basisdünger |
 | Ca/Mg-Verhältnis | Ca=200, Mg=30 (Ratio 6.7:1) | Warnung: Ratio > 5.0, Mg-Hemmung |
 | Sicherheitslimit (produktspez.) | d_i=12, Fertilizer.max_dose=8 | d_i gekappt auf 8 ml/L + Warnung |
 | Sicherheitslimit (Fallback) | d_i=25, kein max_dose | d_i gekappt auf 20 ml/L + Warnung |
