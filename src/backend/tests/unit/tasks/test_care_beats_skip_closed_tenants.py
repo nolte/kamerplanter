@@ -27,6 +27,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from app.common.enums import TenantStatus, TenantType
+from app.domain.engines.watering_schedule_engine import RunRest
 from app.domain.models.tenant import Tenant
 from tests.support.care_reminder_store import CareReminderStore
 from tests.support.tenant_walk import TenantRows
@@ -285,6 +286,8 @@ def watering_deps(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
     deps = ModuleType("app.common.dependencies")
     for getter in ("get_nutrient_plan_repo", "get_planting_run_repo", "get_task_repo", "get_tenant_repo"):
         setattr(deps, getter, MagicMock())
+    deps.get_planting_run_service = MagicMock()
+    deps.get_planting_run_service.return_value.get_plan_standing.return_value = (None, RunRest())  # nobody rests
     deps.get_watering_repo = MagicMock()
     deps.get_watering_repo.return_value.get_last_watering_date_for_run.return_value = None
     deps.get_task_repo.return_value.find_by_field.return_value = []  # no history, no task of today
