@@ -105,9 +105,15 @@ Für das Gießintervall gibt es mehrere Quellen. Es gilt die erste, die einen We
 4. **Phase:** der Wert der aktuellen Wachstumsphase
 5. **Pflegestil:** der Wert aus der Tabelle unten
 
-In Ruhephasen gilt weiter das Intervall der Ruhephase, auch wenn du ein eigenes eingestellt hast. Wird die Pflanze von einem [Nährstoffplan](planting-runs.md) gegossen, gibt der Plan die Termine vor. Im Winter kommt der [Winter-Faktor](#saisonale-anpassung) dazu.
+Bei Sukkulenten und Kakteen ohne Wert der Art gilt das längere Intervall aus Phase und Pflegestil.
 
-Übersicht, Aufgaben und Kalender zeigen denselben Termin. Mit **Auf Standard zurücksetzen** im Pflegeprofil verwirfst du deinen Wert und das gelernte Intervall.
+In Ruhephasen gilt weiter das Intervall der Ruhephase, auch wenn du ein eigenes eingestellt hast. Gießt ein [Nährstoffplan](planting-runs.md) die Pflanze, gibt der Plan die Termine in Übersicht und Aufgaben vor. Die Gießvorschau im Kalender rechnet weiter mit dem Intervall. Im Winter kommt der [Winter-Faktor](#saisonale-anpassung) dazu.
+
+Welches Intervall gilt und woher es kommt, steht auf der Pflanzenseite in der Übersicht und im Pflegeprofil unter dem Schieberegler.
+
+**Eigenes Intervall:** Bewege den Schieberegler oder schalte **Eigenes Intervall verwenden** ein. Der Schalter hilft, wenn du genau den angezeigten Wert behalten willst. Schaltest du ihn aus, wählt Kamerplanter wieder selbst.
+
+Mit **Auf Standard zurücksetzen** im Pflegeprofil verwirfst du deinen Wert und das gelernte Intervall. Wechselst du den Pflegestil, passt sich ein Intervall aus der Vorlage an, dein eigenes bleibt.
 
 !!! note "Bei älteren Profilen"
     Bei manchen älteren Profilen lässt sich nicht mehr feststellen, ob du das Intervall selbst eingestellt hast. Kamerplanter nimmt dann den längeren Abstand, denn zu viel Wasser schadet mehr als zu wenig. Stimmt er nicht, ändere das Intervall im Pflegeprofil.
@@ -239,7 +245,7 @@ Für alle nicht gelisteten Familien greift der Fallback-Stil `tropical`, sofern 
 ## Häufige Fragen
 
 ??? question "Die Erinnerung erscheint zu spät — kann ich das anpassen?"
-    Ja. Öffne das Pflegeprofil der Pflanze und reduziere das Intervall über den Schieberegler. Dein Wert gilt ab der nächsten Erinnerung in jeder Phase, die keine Ruhephase ist. Hast du kein Gießintervall eingestellt, erkennt das System nach ein paar Bestätigungen das Muster und passt es automatisch an.
+    Ja. Öffne das Pflegeprofil der Pflanze und verkürze das Intervall mit dem Schieberegler. Dein Wert gilt ab der nächsten Erinnerung in jeder Phase, die keine Ruhephase ist. Hast du kein Gießintervall eingestellt, erkennt das System nach ein paar Bestätigungen das Muster und passt es automatisch an.
 
 ??? question "Ich habe eine Pflanze vergessen zu gießen — wie setze ich den Zähler zurück?"
     Bestätige die Pflege manuell über **Erledigt** in der Aufgaben-Übersicht (Quelle „Pflege"). Das System setzt den Zeitpunkt auf „jetzt" zurück, egal wie lange die letzte Bestätigung zurückliegt.

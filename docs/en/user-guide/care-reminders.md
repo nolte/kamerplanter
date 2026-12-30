@@ -105,9 +105,15 @@ The watering interval has several sources. The first one that has a value applie
 4. **Phase:** the value of the current growth phase
 5. **Care style:** the value from the table below
 
-In rest phases the interval of the rest phase still applies, even if you set your own. If a [nutrient plan](planting-runs.md) waters the plant, the plan sets the dates. In winter the winter factor is added, see "Seasonal Adjustment".
+For succulents and cacti without a value of their species, the longer interval of phase and care style applies.
 
-The overview, the tasks and the calendar show the same date. **Reset to Default** in the care profile discards your value and the learned interval.
+In rest phases the interval of the rest phase still applies, even if you set your own. If a [nutrient plan](planting-runs.md) waters the plant, the plan sets the dates in the overview and the tasks. The watering forecast in the calendar still uses the interval. In winter the winter factor is added, see "Seasonal Adjustment".
+
+The overview tab of the plant and the care profile, below the slider, show which interval applies and where it comes from.
+
+**Your own interval:** move the slider or turn on **Use my own interval**. The switch helps if you want to keep exactly the value shown. Turn it off and Kamerplanter picks the interval again.
+
+**Reset to Default** in the care profile discards your value and the learned interval. If you change the care style, an interval from the template follows it; your own stays.
 
 !!! note "Older profiles"
     For some older profiles it is no longer possible to tell whether you set the interval yourself. Kamerplanter then uses the longer interval, because too much water does more harm than too little. If it does not fit, change the interval in the care profile.
