@@ -1187,6 +1187,7 @@ def get_watering_service() -> WateringService:
         feeding_repo=get_feeding_repo(),
         nutrient_plan_repo=get_nutrient_plan_repo(),
         care_repo=get_care_reminder_repo(),
+        care_service=get_care_reminder_service(),
         plant_repo=get_plant_repo(),
         species_repo=get_species_repo(),
         substrate_repo=get_substrate_repo(),

@@ -1851,6 +1851,32 @@ class CareReminderService:
         self._task_repo.update_task(task.key or "", task)
         return task
 
+    def complete_generated_watering_task(self, plant_key: str, *, tenant_key: str, watered_at: datetime) -> Task | None:
+        """Complete the plant's open watering task after a confirmed watering of its run reached the plant (#3450).
+
+        Unlike :meth:`advance_watering_task_after_log` this schedules nothing: whether the plan or the reminder waters
+        the plant next is decided by the daily run, from the confirmation just written. So a task due on a later day is
+        completed too, its date was counted from the watering before. Only a task the care automation generated is
+        touched: never one in progress, one the user opened again or a series. A task closed meanwhile stays as it is.
+        """
+        if self._task_repo is None or self._owned_plant(plant_key, tenant_key) is None:
+            return None
+        task = self._task_repo.find_open_care_task(
+            plant_key, ReminderType.WATERING, tenant_key, include_completed_today=False
+        )
+        if task is None or not task.is_from_care_automation or task.recurrence_rule:
+            return None
+        if task.status != TaskStatus.PENDING or task.reopened_at is not None:
+            return None
+        closed = self._task_repo.complete_task_unless_settled(task, tenant_key=tenant_key, completed_at=watered_at)
+        if closed is not None:
+            self._propagate(
+                lambda p: p.on_care_confirmed(
+                    tenant_key=tenant_key, plant_key=plant_key, reminder_type=ReminderType.WATERING
+                )
+            )
+        return closed
+
     def complete_care_task_with_log(
         self,
         task_key: str,

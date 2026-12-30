@@ -1,9 +1,11 @@
+from __future__ import annotations
+
 from datetime import UTC, date, datetime
+from typing import TYPE_CHECKING
 
 import structlog
 
 from app.common.datetimes import today_utc
-from app.common.enums import ConfirmAction, ReminderType
 from app.common.exceptions import NotFoundError
 from app.common.log_privacy import loggable_error
 from app.common.tenant_guard import verify_tenant_ownership
@@ -16,7 +18,6 @@ from app.domain.interfaces.phase_sequence_repository import IPhaseSequenceReposi
 from app.domain.interfaces.site_repository import ISiteRepository
 from app.domain.interfaces.task_repository import ITaskRepository
 from app.domain.interfaces.watering_repository import IWateringRepository
-from app.domain.models.care_reminder import CareConfirmation
 from app.domain.models.feeding_event import FeedingEvent
 from app.domain.models.watering_event import WateringEvent
 from app.domain.services.feeding_references import (
@@ -27,6 +28,7 @@ from app.domain.services.feeding_references import (
 from app.domain.services.fertilizer_references import assert_fertilizers_visible
 from app.domain.services.run_watering_history import close_answered_plan_tasks
 from app.domain.services.species_visibility import readable_cultivar, readable_species
+from app.domain.services.watering_care_confirmation import confirm_care_of_watered_plants
 from app.domain.services.watering_confirmation_scope import (
     PlannedMethod,
     PlantsLeftOut,
@@ -39,7 +41,9 @@ from app.domain.services.watering_confirmation_scope import (
     require_confirmable_run,
     watered_run_plants,
 )
-from app.domain.services.watering_deferral_service import answers_deferred_reminder
+
+if TYPE_CHECKING:
+    from app.domain.services.care_reminder_service import CareReminderService
 
 logger = structlog.get_logger(__name__)
 
@@ -78,6 +82,7 @@ class WateringService:
         fill_event_anchors: FillEventAnchors | None = None,
         planned_method: PlannedMethod | None = None,
         left_out: PlantsLeftOut | None = None,
+        care_service: CareReminderService | None = None,
     ) -> None:
         self._repo = repo
         # The plants of the run no plan waters now (#3450).
@@ -94,6 +99,7 @@ class WateringService:
         self._feeding_repo = feeding_repo
         self._nutrient_plan_repo = nutrient_plan_repo
         self._care_repo = care_repo
+        self._care_service = care_service
         self._volume_engine = volume_engine or WateringVolumeEngine()
         self._plant_repo = plant_repo
         self._species_repo = species_repo
@@ -316,34 +322,17 @@ class WateringService:
         if task_doc and self._task_repo.complete_task_unless_settled(task_doc, tenant_key=tenant_key, completed_at=now):
             task_completed = True
 
-        # Create care confirmation for each plant
-        if self._care_repo:
-            for plant in plants:
-                plant_key = plant.get("_key", "")
-                if plant_key:
-                    # Fail-closed tenant guard (SEC-001): the run's plants come from graph
-                    # edges, so resolve each one under the tenant before its care profile
-                    # is read or a confirmation is written; skip silently otherwise.
-                    owned_plant = self._plant_repo.get_by_key(plant_key) if self._plant_repo else None
-                    if owned_plant is None or owned_plant.tenant_key != tenant_key:
-                        continue
-                    # ``care_profile_key`` is required: a plant without a care
-                    # profile has no reminder to confirm, so it is skipped (#1898).
-                    profile = self._care_repo.get_profile_by_plant_key(plant_key)
-                    if profile is None or not profile.key:
-                        continue
-                    confirmation = CareConfirmation(
-                        plant_key=plant_key,
-                        care_profile_key=profile.key,
-                        reminder_type=ReminderType.WATERING,
-                        action=ConfirmAction.CONFIRMED,
-                        confirmed_at=now,
-                        task_key=own_task_key,
-                        closes_deferred_task=answers_deferred_reminder(
-                            self._task_repo, plant_key, ReminderType.WATERING, tenant_key=tenant_key
-                        ),
-                    )
-                    self._care_repo.create_confirmation(confirmation)
+        confirm_care_of_watered_plants(
+            plant_keys,
+            application_method,
+            care_repo=self._care_repo,
+            care_service=self._care_service,
+            plant_repo=self._plant_repo,
+            task_repo=self._task_repo,
+            tenant_key=tenant_key,
+            confirmed_at=now,
+            task_key=own_task_key,
+        )
 
         return {
             "watering_event_key": created_event.key if hasattr(created_event, "key") else "",

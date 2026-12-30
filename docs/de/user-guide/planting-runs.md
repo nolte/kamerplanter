@@ -291,7 +291,7 @@ Hat der Plan einen Gießplan, legt Kamerplanter einmal täglich die fälligen Gi
 - **Gehen Pflanzen in die Ruhe, während eine Aufgabe offen ist**, schließt der nächste tägliche Lauf sie als **Übersprungen**, wenn sie keiner Pflanze mehr dient. Sonst ergänzt er in der Anweisung die Pflanzen, die du auslassen sollst. Aufgaben in Bearbeitung und solche, die du wieder geöffnet hast, schließt er nicht.
 - **Bei einem Intervall** kommt keine zweite Aufgabe dazu, solange die letzte offen ist. Gezählt wird ab dem letzten Tag, an dem mindestens die Hälfte der Pflanzen Wasser bekam. Überspringst du eine Aufgabe, ist die nächste erst nach dem Intervall fällig.
 - **Als ergänzend markierte Gießvorgänge** im [Gießprotokoll](watering-log.md) zählen nicht: Sie schließen keine Aufgabe und verschieben das Intervall nicht.
-- **Bestätigst du das Gießen**, hier im Durchlauf oder über die Aufgabe, schließt Kamerplanter die offenen Gießaufgaben dieses Kanals.
+- **Bestätigst du das Gießen**, hier im Durchlauf oder über die Aufgabe, schließt Kamerplanter die offenen Gießaufgaben dieses Kanals und die automatisch erstellten Gieß-Erinnerungen der gegossenen Pflanzen.
 
 Nach einem anderen Phasenwechsel bleiben offene Aufgaben der vorherigen Phase stehen. Überspringe sie, wenn du sie nicht mehr brauchst. Die Gießtermine im Tab **Düngung & Bewässerung** folgen dem heutigen Eintrag und sagen keinen Phasenwechsel voraus.
 
