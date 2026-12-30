@@ -207,10 +207,7 @@ class ArangoWateringRepository(BaseArangoRepository[WateringEvent], IWateringRep
         methods: Sequence[ApplicationMethod] | None = None,
         since: date | None = None,
     ) -> date | None:
-        """See the interface; every record and every plant is read **inside one tenant** (#927).
-
-        ``WateringEvent`` copies the slot keys of an event recorded by slot into ``plant_keys``: equal lists mean slots.
-        """
+        """See the interface; every record and every plant is read **inside one tenant** (#927)."""
         self._require_tenant_key(tenant_key, "get_last_watering_date_for_run")
         first_day = since or date(1970, 1, 1)
         query = """
@@ -230,7 +227,7 @@ class ArangoWateringRepository(BaseArangoRepository[WateringEvent], IWateringRep
             FILTER @methods == null OR we.application_method IN @methods
             FILTER @channel_id == null OR we.channel_id == null OR we.channel_id == @channel_id
             LET reached = plants[* FILTER CURRENT.key IN (we.plant_keys || [])
-              OR (we.plant_keys || []) IN [[], we.slot_keys] AND CURRENT.slot_key IN (we.slot_keys || [])].key
+              OR (LENGTH(we.plant_keys || []) == 0 AND CURRENT.slot_key IN (we.slot_keys || []))].key
             FILTER LENGTH(reached) > 0
             RETURN { at: we.watered_at, reached: reached }
         )

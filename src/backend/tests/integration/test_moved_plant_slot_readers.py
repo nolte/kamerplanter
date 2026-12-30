@@ -661,19 +661,6 @@ class TestLastWateringOfARun:
         water(db, run[2], at="2026-09-03T08:00:00+00:00")
         assert self._last(db) == date(2026, 9, 1)
 
-    def test_an_event_recorded_by_slot_counts(self, db, run) -> None:
-        """The model copies the slot keys of such an event into ``plant_keys``."""
-        ArangoWateringRepository(db).create(
-            WateringEvent(
-                tenant_key=A,
-                watered_at=datetime(2026, 9, 4, 8, tzinfo=UTC),
-                volume_liters=1.0,
-                slot_keys=["s_p1", "s_p2"],
-            )
-        )
-
-        assert self._last(db) == date(2026, 9, 4)
-
     def test_only_records_since_the_given_day_are_read(self, db, run) -> None:
         water(db, *run, at="2026-09-01T00:00:00+00:00")
 

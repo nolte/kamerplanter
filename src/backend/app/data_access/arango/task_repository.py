@@ -1,5 +1,5 @@
 import hashlib
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import UTC, date, datetime
 from typing import Any, cast
 
@@ -1253,7 +1253,7 @@ class ArangoTaskRepository(BaseArangoRepository[Task], ITaskRepository):
             "completed_at": completed_at.isoformat(),
             "now": self._now(),
         }
-        return self._first_written(query, bind_vars)
+        return self._first_written(lambda: self._db.aql.execute(query, bind_vars=bind_vars))
 
     def create_plan_task(self, task: Task) -> Task | None:
         # The name is free text (it holds a channel id), a document key is not.
@@ -1312,12 +1312,15 @@ class ArangoTaskRepository(BaseArangoRepository[Task], ITaskRepository):
             "changes": changes,
             "now": now,
         }
-        return self._first_written(query, bind_vars)
+        return self._first_written(lambda: self._db.aql.execute(query, bind_vars=bind_vars))
 
-    def _first_written(self, query: str, bind_vars: dict[str, Any]) -> Task | None:
-        """The task a conditional update wrote; ``None`` when its condition no longer held."""
+    def _first_written(self, execute: Callable[[], Any]) -> Task | None:
+        """The task a conditional update wrote; ``None`` when its condition no longer held.
+
+        The caller executes, so the query text stays beside its ``execute`` for the guards that read it.
+        """
         try:
-            cursor = cast(Cursor, self._db.aql.execute(query, bind_vars=bind_vars))
+            cursor = cast(Cursor, execute())
         except AQLQueryExecuteError as exc:
             if exc.error_code == 1200:  # write-write conflict: the other writer of the task wins
                 return None
