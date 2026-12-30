@@ -21,11 +21,14 @@ import { visuallyHidden } from '@mui/utils';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import ArrowUpwardIcon from '@mui/icons-material/ArrowUpward';
 import ArrowDownwardIcon from '@mui/icons-material/ArrowDownward';
+import DeleteIcon from '@mui/icons-material/Delete';
 import AddIcon from '@mui/icons-material/Add';
 import RemoveIcon from '@mui/icons-material/Remove';
 import SettingsIcon from '@mui/icons-material/Settings';
 import RestartAltIcon from '@mui/icons-material/RestartAlt';
 import LockIcon from '@mui/icons-material/Lock';
+import ErrorDisplay from '@/components/common/ErrorDisplay';
+import LoadingSkeleton from '@/components/common/LoadingSkeleton';
 import WidgetConfigDialog from '@/components/dashboard/WidgetConfigDialog';
 import { useAppDispatch } from '@/store/hooks';
 import { fetchWidgetCatalog } from '@/store/slices/dashboardSlice';
@@ -35,11 +38,14 @@ import {
   dashboardWidgetCatalog,
   WIDGET_CATEGORIES,
   placementsForBreakpoint,
+  widgetDefinition,
+  widgetLabelKey,
   type WidgetKey,
 } from '@/config/dashboardWidgetCatalog';
 import {
   toggleWidget,
   moveWidget,
+  removeWidget,
   resizeWidget,
   setWidgetConfig,
   copyPlacementsToAllBreakpoints,
@@ -59,7 +65,8 @@ export default function DashboardSettingsTab() {
   const { t } = useTranslation();
   const notification = useNotification();
   const dispatch = useAppDispatch();
-  const { layout, catalogByKey, catalogLoaded, isWidgetRenderable, persist, reset } = useDashboardLayout();
+  const { status, reload, layout, catalogByKey, catalogLoaded, widgetUnavailableReason, save: saveLayout } =
+    useDashboardLayout();
   const { isSmartHomeEnabled } = useSmartHomeEnabled();
   const [breakpoint, setBreakpoint] = useState<Breakpoint>('lg');
 
@@ -85,19 +92,27 @@ export default function DashboardSettingsTab() {
       .filter((w): w is DashboardWidgetInstance => Boolean(w));
   }, [layout, breakpoint]);
 
-  const save = (next: DashboardLayout, announce?: string) => {
-    persist(next);
+  // "Saved" is said once it is: a change made elsewhere meanwhile, or a failed write, is reported instead.
+  const save = async (next: DashboardLayout | null, announce?: string) => {
+    try {
+      await saveLayout(next);
+    } catch (error) {
+      notification.error(
+        t(error === 'conflict' ? 'dashboard.settings.saveConflict' : 'dashboard.settings.saveFailed'),
+      );
+      return;
+    }
     if (announce) setAnnouncement(announce);
     notification.success(t('common.saved'));
   };
 
   const handleToggle = (widgetKey: WidgetKey) => {
-    save(toggleWidget(layout, widgetKey));
+    void save(toggleWidget(layout, widgetKey));
   };
 
   const handleConfigSave = (config: Record<string, unknown>) => {
     if (!configTarget) return;
-    save(setWidgetConfig(layout, configTarget.instance_id, config));
+    void save(setWidgetConfig(layout, configTarget.instance_id, config));
   };
 
   const grouped = useMemo(
@@ -115,6 +130,9 @@ export default function DashboardSettingsTab() {
     [isSmartHomeEnabled],
   );
 
+  if (status === 'failed') return <ErrorDisplay error="dashboard.loadFailed" onRetry={reload} />;
+  if (status !== 'ready') return <LoadingSkeleton variant="card" />;
+
   return (
     <Box data-testid="dashboard-settings-tab">
       <Box
@@ -130,10 +148,7 @@ export default function DashboardSettingsTab() {
         <Typography variant="h6">{t('dashboard.settings.title')}</Typography>
         <Button
           startIcon={<RestartAltIcon />}
-          onClick={() => {
-            reset();
-            notification.success(t('common.saved'));
-          }}
+          onClick={() => void save(null)}
           sx={{ minHeight: 48 }}
           data-testid="dashboard-reset"
         >
@@ -181,7 +196,7 @@ export default function DashboardSettingsTab() {
               </ToggleButtonGroup>
               <Button
                 size="small"
-                onClick={() => save(copyPlacementsToAllBreakpoints(layout, breakpoint))}
+                onClick={() => void save(copyPlacementsToAllBreakpoints(layout, breakpoint))}
                 sx={{ minHeight: 48 }}
               >
                 {t('dashboard.edit.applyToAllShort')}
@@ -196,9 +211,9 @@ export default function DashboardSettingsTab() {
           ) : (
             <Stack divider={<Divider flexItem />} spacing={0.5}>
               {orderedActive.map((instance, idx) => {
-                const def = dashboardWidgetCatalog[instance.widget_key as WidgetKey];
-                const renderable = isWidgetRenderable(instance.widget_key);
-                const label = t(`dashboard.widgets.${instance.widget_key}.label`);
+                const def = widgetDefinition(instance.widget_key);
+                const unavailableReason = widgetUnavailableReason(instance.widget_key);
+                const label = t(widgetLabelKey(instance.widget_key));
                 return (
                   <Box
                     key={instance.instance_id}
@@ -209,12 +224,32 @@ export default function DashboardSettingsTab() {
                       <Typography variant="body2" noWrap>
                         {label}
                       </Typography>
-                      {!renderable && (
+                      {unavailableReason && (
                         <Typography variant="caption" color="warning.main">
-                          {t('dashboard.settings.inactiveModuleHidden')}
+                          {t('dashboard.unavailable')}: {t(unavailableReason)}
                         </Typography>
                       )}
                     </Box>
+                    {/* The way to clean up below 600 px, where there is no edit mode (REQ-045 §3.6). */}
+                    {unavailableReason && (
+                      <Tooltip title={t('dashboard.edit.remove')}>
+                        <IconButton
+                          size="small"
+                          color="error"
+                          aria-label={t('dashboard.edit.removeOf', { widget: label })}
+                          onClick={() =>
+                            void save(
+                              removeWidget(layout, instance.instance_id),
+                              t('dashboard.edit.removed', { widget: label }),
+                            )
+                          }
+                          sx={{ minWidth: 48, minHeight: 48 }}
+                          data-testid={`dashboard-remove-${instance.widget_key}`}
+                        >
+                          <DeleteIcon fontSize="small" />
+                        </IconButton>
+                      </Tooltip>
+                    )}
                     <Tooltip title={t('dashboard.edit.moveUp')}>
                       <span>
                         <IconButton
@@ -222,7 +257,7 @@ export default function DashboardSettingsTab() {
                           disabled={idx === 0}
                           aria-label={t('dashboard.edit.moveUpOf', { widget: label })}
                           onClick={() =>
-                            save(
+                            void save(
                               moveWidget(layout, breakpoint, instance.instance_id, 'up'),
                               t('dashboard.edit.movedUp', { widget: label }),
                             )
@@ -241,7 +276,7 @@ export default function DashboardSettingsTab() {
                           disabled={idx === orderedActive.length - 1}
                           aria-label={t('dashboard.edit.moveDownOf', { widget: label })}
                           onClick={() =>
-                            save(
+                            void save(
                               moveWidget(layout, breakpoint, instance.instance_id, 'down'),
                               t('dashboard.edit.movedDown', { widget: label }),
                             )
@@ -253,37 +288,41 @@ export default function DashboardSettingsTab() {
                         </IconButton>
                       </span>
                     </Tooltip>
-                    <Tooltip title={t('dashboard.edit.shrink')}>
-                      <IconButton
-                        size="small"
-                        aria-label={t('dashboard.edit.shrinkOf', { widget: label })}
-                        onClick={() =>
-                          save(
-                            resizeWidget(layout, breakpoint, instance.instance_id, -1, -1),
-                            t('dashboard.edit.shrank', { widget: label }),
-                          )
-                        }
-                        sx={{ minWidth: 48, minHeight: 48 }}
-                      >
-                        <RemoveIcon fontSize="small" />
-                      </IconButton>
-                    </Tooltip>
-                    <Tooltip title={t('dashboard.edit.grow')}>
-                      <IconButton
-                        size="small"
-                        aria-label={t('dashboard.edit.growOf', { widget: label })}
-                        onClick={() =>
-                          save(
-                            resizeWidget(layout, breakpoint, instance.instance_id, 1, 1),
-                            t('dashboard.edit.grew', { widget: label }),
-                          )
-                        }
-                        sx={{ minWidth: 48, minHeight: 48 }}
-                      >
-                        <AddIcon fontSize="small" />
-                      </IconButton>
-                    </Tooltip>
-                    {def?.hasConfig && (
+                    {!unavailableReason && (
+                      <>
+                        <Tooltip title={t('dashboard.edit.shrink')}>
+                          <IconButton
+                            size="small"
+                            aria-label={t('dashboard.edit.shrinkOf', { widget: label })}
+                            onClick={() =>
+                              void save(
+                                resizeWidget(layout, breakpoint, instance.instance_id, -1, -1),
+                                t('dashboard.edit.shrank', { widget: label }),
+                              )
+                            }
+                            sx={{ minWidth: 48, minHeight: 48 }}
+                          >
+                            <RemoveIcon fontSize="small" />
+                          </IconButton>
+                        </Tooltip>
+                        <Tooltip title={t('dashboard.edit.grow')}>
+                          <IconButton
+                            size="small"
+                            aria-label={t('dashboard.edit.growOf', { widget: label })}
+                            onClick={() =>
+                              void save(
+                                resizeWidget(layout, breakpoint, instance.instance_id, 1, 1),
+                                t('dashboard.edit.grew', { widget: label }),
+                              )
+                            }
+                            sx={{ minWidth: 48, minHeight: 48 }}
+                          >
+                            <AddIcon fontSize="small" />
+                          </IconButton>
+                        </Tooltip>
+                      </>
+                    )}
+                    {!unavailableReason && def?.hasConfig && (
                       <Tooltip title={t('dashboard.edit.configure')}>
                         <IconButton
                           size="small"

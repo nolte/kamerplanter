@@ -4,7 +4,10 @@ import { Link as RouterLink } from 'react-router-dom';
 import Box from '@mui/material/Box';
 import { visuallyHidden } from '@mui/utils';
 import CardActionArea from '@mui/material/CardActionArea';
+import Button from '@mui/material/Button';
 import IconButton from '@mui/material/IconButton';
+import Paper from '@mui/material/Paper';
+import Typography from '@mui/material/Typography';
 import Menu from '@mui/material/Menu';
 import MenuItem from '@mui/material/MenuItem';
 import ListItemIcon from '@mui/material/ListItemIcon';
@@ -20,7 +23,7 @@ import SettingsIcon from '@mui/icons-material/Settings';
 import DeleteIcon from '@mui/icons-material/Delete';
 import ErrorBoundary from '@/components/common/ErrorBoundary';
 import { getWidgetComponent } from '@/components/dashboard/widgetRegistry';
-import { dashboardWidgetCatalog, type DashboardWidgetDefinition } from '@/config/dashboardWidgetCatalog';
+import { widgetDefinition, widgetLabelKey } from '@/config/dashboardWidgetCatalog';
 import { useModuleVisibility } from '@/hooks/useModuleVisibility';
 import { WIDGET_DRAG_CANCEL_CLASS, WIDGET_KEBAB_INSET, WIDGET_KEBAB_SIZE } from '@/lib/dashboardEditGridGeometry';
 import type { DashboardWidgetInstance } from '@/api/types';
@@ -48,6 +51,8 @@ const SELF_NAVIGATING_KEYS: ReadonlySet<string> = new Set([
 interface WidgetFrameProps {
   instance: DashboardWidgetInstance;
   editMode: boolean;
+  /** i18n key of the reason the widget is not available; edit mode then shows a placeholder (REQ-045 §3.6). */
+  unavailableReason?: string | null;
   hasConfig: boolean;
   isFirst: boolean;
   isLast: boolean;
@@ -73,6 +78,7 @@ interface WidgetFrameProps {
 export default function WidgetFrame({
   instance,
   editMode,
+  unavailableReason = null,
   hasConfig,
   isFirst,
   isLast,
@@ -87,6 +93,7 @@ export default function WidgetFrame({
   const { isPathVisible } = useModuleVisibility();
   const [anchor, setAnchor] = useState<null | HTMLElement>(null);
   const open = Boolean(anchor);
+  const label = t(widgetLabelKey(instance.widget_key));
   const Component = getWidgetComponent(instance.widget_key);
 
   const close = () => setAnchor(null);
@@ -109,10 +116,7 @@ export default function WidgetFrame({
   // Issue #439 — a mapped, module-visible widget panel becomes a link to its
   // detail/list view in read-only mode. Edit mode keeps the panel inert so the
   // kebab menu and drag/resize interactions are never hijacked by navigation.
-  const def: DashboardWidgetDefinition | undefined = (
-    dashboardWidgetCatalog as Record<string, DashboardWidgetDefinition>
-  )[instance.widget_key];
-  const navigateTo = def?.navigateTo;
+  const navigateTo = widgetDefinition(instance.widget_key)?.navigateTo;
   const isNavigational =
     !editMode &&
     widgetNode !== null &&
@@ -151,7 +155,7 @@ export default function WidgetFrame({
             panel matched nothing. */}
         <Box component="span" sx={visuallyHidden}>
           {t('dashboard.nav.openWidget', {
-            widget: t(`dashboard.widgets.${instance.widget_key}.label`),
+            widget: label,
           })}
         </Box>
         {/* Decorative "this panel opens a page" affordance. Hover/focus tint
@@ -200,7 +204,7 @@ export default function WidgetFrame({
         >
           <IconButton
             size="small"
-            aria-label={t('dashboard.edit.widgetMenu', { widget: t(`dashboard.widgets.${instance.widget_key}.label`) })}
+            aria-label={t('dashboard.edit.widgetMenu', { widget: label })}
             aria-haspopup="menu"
             aria-expanded={open}
             onClick={(e: MouseEvent<HTMLElement>) => setAnchor(e.currentTarget)}
@@ -314,22 +318,51 @@ export default function WidgetFrame({
         </Box>
       )}
 
-      {/* `inert` takes the body out of hit-testing, the tab order and the
-          accessibility tree in one step. A pointer-down on it lands on this
-          frame instead, which lies inside the grid's drag handle — so a tile
-          can still be grabbed anywhere, also on one of its buttons. */}
-      <Box inert={editMode} sx={{ height: '100%' }} data-testid={`widget-body-${instance.widget_key}`}>
-        <ErrorBoundary
-          title={t('dashboard.widgetError.title')}
-          hint={t('dashboard.widgetError.hint')}
-          retryLabel={t('common.retry')}
-          testId={`widget-error-${instance.widget_key}`}
+      {editMode && unavailableReason !== null ? (
+        <Paper
+          variant="outlined"
+          // Room for the kebab on the right; the grid takes the tile's height from here.
+          sx={{ p: 2, pr: `${WIDGET_KEBAB_SIZE + 2 * WIDGET_KEBAB_INSET}px`, borderStyle: 'dashed', minHeight: 120 }}
+          data-testid={`widget-unavailable-${instance.widget_key}`}
         >
-          <Suspense fallback={<Skeleton variant="rounded" height="100%" sx={{ minHeight: 120 }} />}>
-            {body}
-          </Suspense>
-        </ErrorBoundary>
-      </Box>
+          <Typography variant="subtitle2" component="h2">
+            {label}
+          </Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 1, overflowWrap: 'anywhere' }}>
+            {t('dashboard.unavailable')}: {t(unavailableReason)}
+          </Typography>
+          <Button
+            // Not a drag handle, for the same reason as the kebab above (#3362).
+            className={WIDGET_DRAG_CANCEL_CLASS}
+            color="error"
+            size="small"
+            startIcon={<DeleteIcon />}
+            onClick={onRemove}
+            aria-label={t('dashboard.edit.removeOf', { widget: label })}
+            sx={{ minHeight: 48 }}
+            data-testid={`widget-unavailable-remove-${instance.widget_key}`}
+          >
+            {t('dashboard.edit.remove')}
+          </Button>
+        </Paper>
+      ) : (
+        /* `inert` takes the body out of hit-testing, the tab order and the
+            accessibility tree in one step. A pointer-down on it lands on this
+            frame instead, which lies inside the grid's drag handle — so a tile
+            can still be grabbed anywhere, also on one of its buttons. */
+        <Box inert={editMode} sx={{ height: '100%' }} data-testid={`widget-body-${instance.widget_key}`}>
+          <ErrorBoundary
+            title={t('dashboard.widgetError.title')}
+            hint={t('dashboard.widgetError.hint')}
+            retryLabel={t('common.retry')}
+            testId={`widget-error-${instance.widget_key}`}
+          >
+            <Suspense fallback={<Skeleton variant="rounded" height="100%" sx={{ minHeight: 120 }} />}>
+              {body}
+            </Suspense>
+          </ErrorBoundary>
+        </Box>
+      )}
     </Box>
   );
 }

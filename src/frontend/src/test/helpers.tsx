@@ -4,6 +4,7 @@ import { Provider } from 'react-redux';
 import { combineReducers, configureStore } from '@reduxjs/toolkit';
 import { createMemoryRouter, RouterProvider, type RouteObject } from 'react-router-dom';
 import { SnackbarProvider } from 'notistack';
+import type { DashboardLayout, UserDashboard } from '@/api/types';
 import { ThemeContextProvider } from '@/theme';
 import uiReducer from '@/store/slices/uiSlice';
 import botanicalFamiliesReducer from '@/store/slices/botanicalFamiliesSlice';
@@ -11,7 +12,7 @@ import speciesReducer from '@/store/slices/speciesSlice';
 import sitesReducer from '@/store/slices/sitesSlice';
 import substratesReducer from '@/store/slices/substratesSlice';
 import plantInstancesReducer from '@/store/slices/plantInstancesSlice';
-import userPreferencesReducer from '@/store/slices/userPreferencesSlice';
+import userPreferencesReducer, { shownDashboardView } from '@/store/slices/userPreferencesSlice';
 import authReducer from '@/store/slices/authSlice';
 import identificationReducer from '@/store/slices/identificationSlice';
 import aiStatusReducer from '@/store/slices/aiStatusSlice';
@@ -72,6 +73,35 @@ const rootReducer = combineReducers({
 // to be supplied. configureStore fills the rest from each reducer's initial state.
 type PreloadedState = Record<string, unknown>;
 
+/** `userPreferences.dashboards` as it stands once the user's one dashboard is loaded with this layout (REQ-045). */
+export function loadedDashboards(layout: DashboardLayout | null, revision = 1) {
+  return {
+    status: 'ready' as const,
+    items: [userDashboard(layout, revision)],
+    loadId: 'seeded',
+    saving: [],
+    rollback: layout,
+  };
+}
+
+export function userDashboard(layout: DashboardLayout | null, revision = 1): UserDashboard {
+  return {
+    key: 'dash-1',
+    schema_version: 3,
+    name: null,
+    order: 0,
+    is_default: true,
+    views: [{ view_id: 'view-1', name: null, revision, layout }],
+    created_at: null,
+    updated_at: null,
+  };
+}
+
+/** The layout the dashboard page shows. */
+export function shownDashboardLayout(store: TestStore): DashboardLayout | null | undefined {
+  return shownDashboardView(store.getState().userPreferences.dashboards?.items ?? [])?.view.layout;
+}
+
 export function createTestStore(preloadedState?: PreloadedState) {
   return configureStore({
     reducer: rootReducer,
@@ -113,6 +143,7 @@ export function createStoreWithExpertise(
         smart_home_enabled: smartHomeEnabled,
         module_visibility: {},
       },
+      dashboards: loadedDashboards(null),
       loading: false,
       error: null,
     },
@@ -187,6 +218,7 @@ export function createStoreWithModuleOverrides(
         smart_home_enabled: smartHomeEnabled,
         module_visibility: overrides,
       },
+      dashboards: loadedDashboards(null),
       loading: false,
       error: null,
     },

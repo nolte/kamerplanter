@@ -270,3 +270,22 @@ describe('WidgetFrame', () => {
     });
   });
 });
+
+describe('WidgetFrame — a widget that is not available (REQ-045 §3.6)', () => {
+  const unknown = { ...instance, widget_key: 'experimental_x' };
+
+  it('shows a placeholder with the reason and a way to remove it in edit mode', async () => {
+    const props = makeProps({ instance: unknown, unavailableReason: 'dashboard.gate.unknownWidget' });
+    renderWithProviders(<WidgetFrame {...props} />);
+
+    const placeholder = screen.getByTestId('widget-unavailable-experimental_x');
+    expect(placeholder).toHaveTextContent(i18n.t('dashboard.unknownWidget'));
+    expect(placeholder).toHaveTextContent(i18n.t('dashboard.gate.unknownWidget'));
+    expect(screen.queryByTestId('stub-widget')).not.toBeInTheDocument();
+
+    const remove = screen.getByRole('button', { name: /entfernen|remove/i });
+    expect(remove.closest('[inert]')).toBeNull();
+    await userEvent.setup().click(remove);
+    expect(props.onRemove).toHaveBeenCalledTimes(1);
+  });
+});

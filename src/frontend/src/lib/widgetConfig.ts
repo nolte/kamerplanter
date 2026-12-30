@@ -1,0 +1,34 @@
+import { widgetDefinition, type WidgetConfigRule } from '@/config/dashboardWidgetCatalog';
+
+/** Why a configuration value breaks its rule: an i18n key and its values. Same rules as the server (REQ-045 §3.3a). */
+export interface ConfigError {
+  key: string;
+  values?: Record<string, number>;
+}
+
+export function configValueError(rule: WidgetConfigRule, value: unknown): ConfigError | null {
+  if (rule.type === 'string') {
+    if (typeof value !== 'string') return { key: 'dashboard.config.errors.text' };
+    if (rule.max_length !== undefined && value.length > rule.max_length) {
+      return { key: 'dashboard.config.errors.maxLength', values: { max: rule.max_length } };
+    }
+    return null;
+  }
+  const min = rule.minimum ?? Number.MIN_SAFE_INTEGER;
+  const max = rule.maximum ?? Number.MAX_SAFE_INTEGER;
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < min || value > max) {
+    return { key: 'dashboard.config.errors.integer', values: { min, max } };
+  }
+  return null;
+}
+
+/** `config` without the values the widget's schema refuses; the configuration of an unknown widget stays as it is. */
+export function validWidgetConfig(widgetKey: string, config: Record<string, unknown>): Record<string, unknown> {
+  const definition = widgetDefinition(widgetKey);
+  if (!definition) return config;
+  return Object.fromEntries(
+    Object.entries(definition.configSchema)
+      .filter(([name, rule]) => name in config && configValueError(rule, config[name]) === null)
+      .map(([name]) => [name, config[name]]),
+  );
+}

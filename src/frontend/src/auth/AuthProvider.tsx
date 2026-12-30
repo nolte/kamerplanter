@@ -10,6 +10,7 @@ import {
 import { loadMyTenants } from '@/store/slices/tenantSlice';
 import {
   fetchPreferences,
+  migrateLocalDashboardLayout,
   migrateLocalModuleVisibility,
 } from '@/store/slices/userPreferencesSlice';
 import { isLightMode } from '@/config/mode';
@@ -48,6 +49,12 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
   // True while the start-up bootstrap loads profile, tenants and preferences
   // itself, so the "after login" effect below does not load them a second time (#3022).
   const bootstrapping = useRef(true);
+
+  // What Light mode kept in this browser moves into the account that signed in (REQ-042, REQ-045 §3.7).
+  const adoptLocalData = useCallback(() => {
+    void dispatch(migrateLocalModuleVisibility());
+    void dispatch(migrateLocalDashboardLayout());
+  }, [dispatch]);
 
   // Request interceptor: attach Bearer token (skip in light mode)
   useEffect(() => {
@@ -181,9 +188,7 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
         dispatch(setAccessToken(result.access_token));
         await dispatch(fetchProfile());
         dispatch(loadMyTenants());
-        dispatch(fetchPreferences()).then(() =>
-          dispatch(migrateLocalModuleVisibility()),
-        );
+        dispatch(fetchPreferences()).then(adoptLocalData);
       } catch {
         // Not authenticated — that's fine
       }
@@ -197,7 +202,7 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
     } finally {
       bootstrapping.current = false;
     }
-  }, [dispatch]);
+  }, [dispatch, adoptLocalData]);
 
   useEffect(() => {
     initAuth();
@@ -211,11 +216,9 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
       const preferences = dispatch(fetchPreferences());
       // The carry-over writes into the signed-in account's profile, so it waits
       // for the account to be known as well as for its preferences (#2117).
-      void Promise.all([profile, preferences]).then(() =>
-        dispatch(migrateLocalModuleVisibility()),
-      );
+      void Promise.all([profile, preferences]).then(adoptLocalData);
     }
-  }, [isAuthenticated, dispatch]);
+  }, [isAuthenticated, dispatch, adoptLocalData]);
 
   return <>{children}</>;
 }

@@ -16,7 +16,7 @@ import { ApiError } from '@/api/errors';
 import * as authApi from '@/api/endpoints/auth';
 import * as tenantApi from '@/api/endpoints/tenants';
 import * as preferencesApi from '@/api/endpoints/userPreferences';
-import { createTestStore } from '@/test/helpers';
+import { createTestStore, userDashboard } from '@/test/helpers';
 import { server } from '@/test/mocks/server';
 
 vi.mock('@/config/mode', async (importOriginal) => ({
@@ -58,6 +58,47 @@ describe('AuthProvider bootstrap', () => {
     expect(authApi.getProfile).toHaveBeenCalledTimes(1);
     expect(tenantApi.listMyTenants).toHaveBeenCalledTimes(1);
     expect(preferencesApi.getPreferences).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('AuthProvider — what Light mode left in this browser (REQ-045 §3.7)', () => {
+  const layout = {
+    schema_version: 2,
+    widgets: [{ instance_id: 'w-1', widget_key: 'tasks_today', config: {} }],
+    placements: {},
+  };
+
+  it('takes the local dashboard over into the account after sign-in', async () => {
+    const written: unknown[] = [];
+    server.use(
+      http.patch('/api/v1/t/:tenant/dashboards/:key/views/:view', async ({ request }) => {
+        const body = (await request.json()) as { layout: typeof layout };
+        written.push(body);
+        return HttpResponse.json(userDashboard(body.layout));
+      }),
+    );
+    const values = new Map([['kp-dashboard-layout', JSON.stringify(layout)]]);
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => void values.set(key, value),
+      removeItem: (key: string) => void values.delete(key),
+    });
+    vi.mocked(tenantApi.listMyTenants).mockResolvedValue([{ key: 't1', slug: 'mein-garten', role: 'lead' }] as never);
+    try {
+      render(
+        <Provider store={createTestStore()}>
+          <AuthProvider>
+            <span />
+          </AuthProvider>
+        </Provider>,
+      );
+
+      await waitFor(() => expect(written).toEqual([{ base_revision: 0, layout }]));
+      await waitFor(() => expect(values.has('kp-dashboard-layout')).toBe(false));
+    } finally {
+      vi.unstubAllGlobals();
+      setActiveTenantSlug(null);
+    }
   });
 });
 

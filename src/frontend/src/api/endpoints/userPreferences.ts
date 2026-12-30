@@ -1,5 +1,5 @@
 import { tenantClient as client } from '../client';
-import type { UserPreference, ExperienceLevel, ModuleVisibilityState, DashboardLayout } from '../types';
+import type { UserPreference, ExperienceLevel, ModuleVisibilityState } from '../types';
 
 const BASE = '/user-preferences';
 
@@ -14,8 +14,6 @@ export interface UserPreferenceUpdate {
   kiosk_enabled?: boolean;
   high_contrast?: boolean;
   module_visibility?: Record<string, ModuleVisibilityState>;
-  /** REQ-045 — explicit null resets to the experience-level default. */
-  dashboard_layout?: DashboardLayout | null;
 }
 
 export async function getPreferences(): Promise<UserPreference> {

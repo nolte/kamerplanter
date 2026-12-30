@@ -86,6 +86,7 @@ export default function DashboardEditGrid({
   widgetProps: (instance: DashboardWidgetInstance) => {
     isFirst: boolean;
     isLast: boolean;
+    unavailableReason?: string | null;
     hasConfig: boolean;
     onMoveUp: () => void;
     onMoveDown: () => void;

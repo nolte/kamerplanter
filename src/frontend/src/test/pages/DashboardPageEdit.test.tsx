@@ -51,7 +51,7 @@ vi.mock('@/components/dashboard/DashboardEditGrid', () => ({
 }));
 
 import DashboardPage from '@/pages/DashboardPage';
-import { renderWithProviders, createTestStore } from '@/test/helpers';
+import { renderWithProviders, createTestStore, loadedDashboards } from '@/test/helpers';
 
 const LAYOUT: DashboardLayout = {
   schema_version: 2,
@@ -80,8 +80,8 @@ function storeWithLayout(layout: DashboardLayout | null) {
         watering_can_liters: 5,
         smart_home_enabled: false,
         module_visibility: {},
-        dashboard_layout: layout,
       },
+      dashboards: loadedDashboards(layout),
       loading: false,
       error: null,
     },

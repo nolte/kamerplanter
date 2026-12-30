@@ -3,6 +3,7 @@ import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import i18n from 'i18next';
 import WidgetConfigDialog from '@/components/dashboard/WidgetConfigDialog';
+import { dashboardWidgetCatalog } from '@/config/dashboardWidgetCatalog';
 import { renderWithProviders } from '@/test/helpers';
 
 /**
@@ -103,5 +104,39 @@ describe('WidgetConfigDialog', () => {
     await user.click(screen.getByRole('button', { name: i18n.t('common.cancel') }));
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(onSave).not.toHaveBeenCalled();
+  });
+
+  it('does not save a value the server would refuse, and says why', async () => {
+    const onSave = vi.fn();
+    const user = userEvent.setup();
+    renderWithProviders(
+      <WidgetConfigDialog open widgetKey="harvest_forecast" config={{}} onSave={onSave} onClose={vi.fn()} />,
+    );
+    const input = screen.getByTestId('config-field-timeframe_days');
+    const max = dashboardWidgetCatalog.harvest_forecast.configSchema.timeframe_days.maximum;
+
+    await user.type(input, String((max ?? 0) + 1));
+
+    expect(screen.getByText(i18n.t('dashboard.config.errors.integer', { min: 1, max }))).toBeInTheDocument();
+    expect(screen.getByTestId('widget-config-save')).toBeDisabled();
+  });
+
+  it('an emptied field removes the setting instead of saving 0', async () => {
+    const onSave = vi.fn();
+    const user = userEvent.setup();
+    renderWithProviders(
+      <WidgetConfigDialog
+        open
+        widgetKey="harvest_forecast"
+        config={{ timeframe_days: 14 }}
+        onSave={onSave}
+        onClose={vi.fn()}
+      />,
+    );
+
+    await user.clear(screen.getByTestId('config-field-timeframe_days'));
+    await user.click(screen.getByTestId('widget-config-save'));
+
+    expect(onSave).toHaveBeenCalledWith({});
   });
 });

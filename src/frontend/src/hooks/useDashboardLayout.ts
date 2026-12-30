@@ -1,14 +1,17 @@
-import { useMemo, useRef, useCallback } from 'react';
+import { useEffect, useMemo, useRef, useCallback } from 'react';
 
 import { useAppSelector, useAppDispatch } from '@/store/hooks';
 import { useExpertiseLevel } from '@/hooks/useExpertiseLevel';
 import { useModuleVisibility } from '@/hooks/useModuleVisibility';
-import { saveDashboardLayout } from '@/store/slices/userPreferencesSlice';
 import {
-  dashboardWidgetCatalog,
+  fetchDashboards,
+  saveDashboardLayout,
+  shownDashboardView,
+} from '@/store/slices/userPreferencesSlice';
+import {
   resolveDefaultLayout,
   migrateLayout,
-  type WidgetKey,
+  widgetDefinition,
 } from '@/config/dashboardWidgetCatalog';
 import type { DashboardLayout, DashboardWidgetCatalogEntry } from '@/api/types';
 
@@ -17,8 +20,9 @@ const DEBOUNCE_MS = 500;
 /**
  * REQ-045 — effective dashboard layout + availability resolution.
  *
- * Combines the stored per-user layout (or the experience-level default when
- * none is stored) with the server-authoritative widget catalog (REQ-042/024/027
+ * Loads the user's dashboards of the active tenant when they are not loaded yet
+ * and combines the layout of the shown view (or the experience-level default
+ * when it has none) with the server-authoritative widget catalog (REQ-042/024/027
  * gating) and the client-side module visibility. Returns a `useMemo`-stabilized
  * object (hook convention).
  */
@@ -26,11 +30,19 @@ export function useDashboardLayout() {
   const dispatch = useAppDispatch();
   const { level } = useExpertiseLevel();
   const { isModuleVisible, isSmartHomeEnabled } = useModuleVisibility();
-  const stored = useAppSelector((s) => s.userPreferences.preferences?.dashboard_layout ?? null);
+  const dashboards = useAppSelector((s) => s.userPreferences.dashboards);
+  const status = dashboards?.status ?? 'idle';
+  const stored = dashboards ? (shownDashboardView(dashboards.items)?.view.layout ?? null) : null;
   const catalog = useAppSelector((s) => s.dashboard.catalog);
   const catalogLoaded = useAppSelector((s) => s.dashboard.catalogLoaded);
 
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // `idle` again after a sign-out or a tenant switch: another tenant has other dashboards.
+  const reload = useCallback(() => void dispatch(fetchDashboards()), [dispatch]);
+  useEffect(() => {
+    if (status === 'idle') reload();
+  }, [status, reload]);
 
   const persist = useCallback(
     (layout: DashboardLayout | null, options?: { debounce?: boolean }) => {
@@ -78,18 +90,20 @@ export function useDashboardLayout() {
     const layout: DashboardLayout =
       migrateLayout(stored) ?? resolveDefaultLayout(level, catalogLoaded ? availableKeys : undefined);
 
-    /** A widget renders only when the server marks it available AND its module
-     *  is currently visible (REQ-042). Before the catalog loads we stay
+    /** Why a widget is not available (i18n key), or `null` when it is: this
+     *  version does not know it, the server refuses it, smart home is off (#587)
+     *  or its module is hidden (REQ-042). Before the catalog loads we stay
      *  optimistic (O-001 parallel load) so rendering is not blocked. */
-    const isWidgetRenderable = (widgetKey: string): boolean => {
+    const widgetUnavailableReason = (widgetKey: string): string | null => {
+      const def = widgetDefinition(widgetKey);
+      if (!def) return 'dashboard.gate.unknownWidget';
       const entry = catalogByKey.get(widgetKey);
-      if (entry && !entry.available) return false;
-      const def = dashboardWidgetCatalog[widgetKey as WidgetKey];
-      // Issue #587: monitoring/sensor widgets stay hidden while smart home is off.
-      if (def?.requiresSmartHome && !isSmartHomeEnabled) return false;
-      if (def?.requiredModule && !isModuleVisible(def.requiredModule)) return false;
-      return true;
+      if (entry && !entry.available) return entry.unavailable_reason ?? 'dashboard.gate.moduleHidden';
+      if (def.requiresSmartHome && !isSmartHomeEnabled) return 'dashboard.gate.smartHomeOff';
+      if (def.requiredModule && !isModuleVisible(def.requiredModule)) return 'dashboard.gate.moduleHidden';
+      return null;
     };
+    const isWidgetRenderable = (widgetKey: string): boolean => widgetUnavailableReason(widgetKey) === null;
 
     const activeWidgets = layout.widgets.filter((w) => isWidgetRenderable(w.widget_key));
 
@@ -100,11 +114,14 @@ export function useDashboardLayout() {
       catalogByKey,
       catalogLoaded,
       availableKeys,
+      status,
+      reload,
+      widgetUnavailableReason,
       isWidgetRenderable,
       activeWidgets,
       persist,
       save,
       reset,
     };
-  }, [stored, catalog, catalogLoaded, level, isModuleVisible, isSmartHomeEnabled, persist, save, reset]);
+  }, [status, reload, stored, catalog, catalogLoaded, level, isModuleVisible, isSmartHomeEnabled, persist, save, reset]);
 }
