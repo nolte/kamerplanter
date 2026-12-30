@@ -84,7 +84,7 @@
 | Rückschnitt-Typ | summer_pruning | `species.pruning_type` |
 | Rückschnitt-Monate | 7, 8 (Juli–August nach der Ernte) | `species.pruning_months` |
 
-**KRITISCH:** Kirschbäume NUR im Sommer schneiden (August–September nach Ernte) — NIEMALS im Winter oder Frühjahr! Wundverschluss durch Cambium-Aktivität im Sommer schneller; Infektionsrisiko durch Holzschutzkrankheiten (Nectria, Scharkavirus-Eintritt durch Wunden) im Winter viel höher.
+**KRITISCH:** Kirschbäume im Juli und August nach der Ernte schneiden, nicht von Oktober bis Februar. Wundverschluss durch Cambium-Aktivität im Sommer schneller; Infektionsrisiko durch Rindenkrankheiten, Bleiglanz und Bakterienbrand im Winter höher. Belege: `spec/analysis/garden-pruning-evidence-fruit.md`.
 
 ### 1.6 Anbaubedingungen
 
@@ -231,7 +231,7 @@ Kirschbäume brauchen weniger Stickstoff als Birnen. Überdüngung fördert star
 | Apr–Mai | Blüte / Bestäubung | Spätfrostschutz bei Bedarf; Befruchter-Blüte kontrollieren | hoch |
 | Jun | Ernte Frühsorten | Vögel schützen (Netz); Ernte morgens | hoch |
 | Jul–Aug | Ernte Spätsorten | Vollreif ernten; Regenschutz beachten | hoch |
-| Aug–Sep | Schnitt NACH Ernte | NUR im Sommer schneiden! Werkzeuge desinfizieren | hoch |
+| Jul–Aug | Schnitt NACH Ernte | NUR im Sommer schneiden! Werkzeuge desinfizieren | hoch |
 | Ganzjährig | Monilia-Kontrolle | Befallene Früchte sofort entfernen + vernichten | mittel |
 
 ### 4.3 Überwinterung

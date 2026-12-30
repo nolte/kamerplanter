@@ -1,0 +1,32 @@
+# JSON Schema for jurisdictions.yaml
+$schema: "https://json-schema.org/draft/2020-12/schema"
+$id: "jurisdictions.schema.yaml"
+title: "Jurisdictions"
+description: "Legal areas a site can lie in. Independent of climate and hardiness zones."
+type: object
+properties:
+  jurisdictions:
+    type: array
+    minItems: 1
+    items:
+      type: object
+      properties:
+        code: {$ref: "garden_care_defs.schema.yaml#/$defs/jurisdiction_code"}
+        parent: {$ref: "garden_care_defs.schema.yaml#/$defs/jurisdiction_code"}
+        labels: {$ref: "garden_care_defs.schema.yaml#/$defs/i18n_text"}
+        garden_law_review:
+          type: string
+          enum: [not_reviewed, partial, reviewed]
+          description: "How far this area's OWN law was read. Anything but reviewed must be shown to the user."
+        reviewed_at: {type: string, format: date}
+        notes: {type: string, minLength: 1}
+      required: [code, labels, garden_law_review]
+      additionalProperties: false
+      allOf:
+        - if: {properties: {garden_law_review: {enum: [partial, reviewed]}}}
+          then: {required: [reviewed_at]}
+        - if: {properties: {code: {pattern: "-"}}}
+          then: {required: [parent]}
+          else: {properties: {parent: false}}
+required: [jurisdictions]
+additionalProperties: false

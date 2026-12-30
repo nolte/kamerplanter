@@ -1,0 +1,815 @@
+# yaml-language-server: $schema=./schemas/activities_garden.schema.yaml
+#
+# Garden-care activities, start scope: hedges, shrubs, tree cuts and the nest check
+# (project/requirements/garden-shrub-care.md, operator decision 2026-12-30).
+#
+# NOT LOADED YET. No seeder reads this file: the Activity model lacks slug, target types, timing and hint
+# topics, and its category is a closed enum. activities.yaml stays the live catalogue until REQ-057 is built.
+#
+# Researched and reviewed by AI agents on 2026-12-30; no human expert has checked it. skill_level is unsourced throughout.
+# A timing window here is species-neutral. Species dates belong in pruning_profiles.yaml, which takes precedence.
+categories:
+  - slug: hedge-care
+    labels: { de: "Heckenpflege", en: "Hedge care" }
+  - slug: shrub-care
+    labels: { de: "Strauch- und Kletterpflanzenpflege", en: "Shrub and climber care" }
+  - slug: tree-care
+    labels: { de: "Baumpflege", en: "Tree care" }
+  - slug: wildlife-protection
+    labels: { de: "Tierschutz im Garten", en: "Wildlife protection" }
+
+target_types:
+  - slug: hedge
+    labels: { de: "Hecke", en: "Hedge" }
+  - slug: shrub
+    labels: { de: "Strauch", en: "Shrub" }
+  - slug: subshrub
+    labels: { de: "Halbstrauch", en: "Subshrub" }
+  - slug: climber
+    labels: { de: "Kletterpflanze", en: "Climber" }
+  - slug: tree
+    labels: { de: "Baum", en: "Tree" }
+
+# Ordered from light to heavy. The legal hints hang on this value, not on the activity.
+interventions:
+  - slug: trim
+    labels: { de: "Formschnitt", en: "Trim" }
+    descriptions:
+      de: "Nur den neuen Zuwachs entfernen."
+      en: "Remove only the new growth."
+  - slug: thin-out
+    labels: { de: "Auslichten", en: "Thin out" }
+    descriptions:
+      de: "Einzelne alte oder störende Triebe ganz herausnehmen."
+      en: "Take out single old or crossing shoots completely."
+  - slug: cut-back
+    labels: { de: "Rückschnitt", en: "Cut back" }
+    descriptions:
+      de: "Alle Triebe deutlich einkürzen."
+      en: "Shorten all shoots considerably."
+  - slug: coppice
+    labels: { de: "Auf den Stock setzen", en: "Coppice" }
+    descriptions:
+      de: "Bis kurz über den Boden zurückschneiden."
+      en: "Cut down to just above the ground."
+  - slug: remove
+    labels: { de: "Beseitigen", en: "Remove" }
+    descriptions:
+      de: "Pflanze fällen oder roden."
+      en: "Fell or uproot the plant."
+
+activities:
+  # ── hedge-care ────────────────────────────────────────────────────────────
+  - slug: hedge-trim
+    catalog_ref: HE-01
+    labels: { de: "Hecke in Form schneiden", en: "Trim hedge" }
+    descriptions:
+      de: "Den Zuwachs kürzen und die Hecke unten etwas breiter lassen als oben. Den letzten Schnitt bis Ende August machen und nicht bei praller Sonne schneiden."
+      en: "Shorten the new growth and keep the base slightly wider than the top. Finish the last cut by the end of August and avoid full sun."
+    category: hedge-care
+    target_types: [hedge]
+    intervention: trim
+    timing:
+      - { anchor: calendar, fallback_months: [6, 7, 8] }
+    recurrence: { kind: times_per_year, min: 1, max: 2 }
+    hint_topics: [woody-cutting-period, nesting, power-tool-noise, green-waste]
+    skill_level: beginner
+    tools: [hedge_shears, gloves]
+    evidence:
+      status: partially_sourced
+      ref: spec/analysis/garden-activities-evidence.md
+      sources:
+        - "https://publikationen.sachsen.de/bdb/artikel/11479/documents/63074"
+        - "https://www.lwg.bayern.de/mam/cms06/gartenakademie/dateien/thuja_lebensbaum_infoschrift_4256.pdf"
+        - "https://www.berlin.de/ba-charlottenburg-wilmersdorf/verwaltung/aemter/strassen-und-gruenflaechen/gruenflaechen/artikel.1626809.php"
+      reviews:
+        - { by: ai_agent, reviewed_at: "2026-12-30", ref: spec/analysis/agrobiology-review-garden-pruning.md }
+      open_issue: "Saxony's extension service advises against August, Bavaria's allows it."
+
+  - slug: hedge-rejuvenation
+    catalog_ref: HE-02
+    labels: { de: "Hecke verjüngen", en: "Rejuvenate hedge" }
+    descriptions:
+      de: "Eine kahle Hecke stufenweise über zwei bis drei Jahre zurücknehmen, auf den Stock nur als letzten Versuch. Die meisten Nadelgehölze außer der Eibe treiben aus altem Holz nicht wieder aus."
+      en: "Cut a bare hedge back in stages over two to three years and coppice only as a last resort. Most conifers except yew do not resprout from old wood."
+    category: hedge-care
+    target_types: [hedge]
+    intervention: coppice
+    timing:
+      - { anchor: before_bud_break, fallback_months: [2, 3] }
+    recurrence: { kind: as_needed }
+    hint_topics: [woody-cutting-period, nesting, power-tool-noise, green-waste]
+    skill_level: intermediate
+    tools: [pruning_saw, loppers, gloves]
+    evidence:
+      status: partially_sourced
+      ref: spec/analysis/garden-activities-evidence.md
+      sources:
+        - "https://publikationen.sachsen.de/bdb/artikel/11479/documents/63074"
+        - "https://www.berlin.de/ba-charlottenburg-wilmersdorf/verwaltung/aemter/strassen-und-gruenflaechen/gruenflaechen/artikel.1626809.php"
+        - "https://www.rhs.org.uk/plants/types/hedges/renovation"
+      reviews:
+        - { by: ai_agent, reviewed_at: "2026-12-30", ref: spec/analysis/agrobiology-review-garden-pruning.md }
+      open_issue: "European beech: sources disagree on resprouting."
+
+  - slug: hedge-formative-cut
+    catalog_ref: HE-03
+    labels: { de: "Junge Hecke aufbauen", en: "Shape young hedge" }
+    descriptions:
+      de: "Junge Heckenpflanzen in den ersten zwei Jahren einkürzen, damit sie sich von unten verzweigen. Bei Nadelgehölzen den Leittrieb stehen lassen."
+      en: "Shorten young hedge plants in the first two years so they branch from the base. Leave the leader of conifers uncut."
+    category: hedge-care
+    target_types: [hedge]
+    intervention: cut-back
+    timing:
+      - { anchor: before_bud_break, fallback_months: [2, 3] }
+    recurrence: { kind: interval_years, min: 1, max: 1 }
+    until_years_after_planting: 2
+    hint_topics: [woody-cutting-period, nesting]
+    skill_level: beginner
+    tools: [secateurs, gloves]
+    evidence:
+      status: partially_sourced
+      ref: spec/analysis/garden-activities-evidence.md
+      sources:
+        - "https://www.rhs.org.uk/plants/types/hedges/pruning-hedges"
+      reviews:
+        - { by: ai_agent, reviewed_at: "2026-12-30", ref: spec/analysis/agrobiology-review-garden-pruning.md }
+      open_issue: "The two-year limit rests on one source; anchor changed by the AI review."
+
+  - slug: hedge-planting
+    catalog_ref: HE-04
+    labels: { de: "Hecke pflanzen", en: "Plant hedge" }
+    descriptions:
+      de: "Heckenpflanzen in einer Reihe setzen und gut angießen, nicht in gefrorenen oder nassen Boden. Immergrüne schon ab September pflanzen. Grenzabstände richten sich nach örtlichem Recht."
+      en: "Set hedge plants in a row and water them in, not in frozen or wet soil. Plant evergreens from September on. Distances to the boundary follow local law."
+    category: hedge-care
+    target_types: [hedge]
+    timing:
+      - { anchor: dormancy, fallback_months: [10, 11] }
+      - { anchor: before_bud_break, fallback_months: [3, 4] }
+    recurrence: { kind: once }
+    hint_topics: [invasive-plants]
+    skill_level: beginner
+    tools: [spade, watering_can]
+    evidence:
+      status: partially_sourced
+      ref: spec/analysis/garden-activities-evidence.md
+      sources:
+        - "https://www.lwg.bayern.de/mam/cms06/gartenakademie/dateien/infoschrift_ideale_pflanzzeit.pdf"
+        - "https://publikationen.sachsen.de/bdb/artikel/11479/documents/63074"
+        - "https://www.rhs.org.uk/plants/types/hedges/planting"
+      reviews:
+        - { by: ai_agent, reviewed_at: "2026-12-30", ref: spec/analysis/agrobiology-review-garden-pruning.md }
+
+  - slug: hedge-gap-planting
+    catalog_ref: HE-05
+    labels: { de: "Lücken in der Hecke schließen", en: "Fill hedge gaps" }
+    descriptions:
+      de: "Ausgefallene Pflanzen ersetzen und in den ersten zwei Jahren bei Trockenheit wässern."
+      en: "Replace lost plants and water them in dry spells during the first two years."
+    category: hedge-care
+    target_types: [hedge]
+    timing:
+      - { anchor: dormancy, fallback_months: [10, 11] }
+      - { anchor: before_bud_break, fallback_months: [3, 4] }
+    recurrence: { kind: as_needed }
+    hint_topics: [invasive-plants]
+    skill_level: beginner
+    tools: [spade, watering_can]
+    evidence:
+      status: partially_sourced
+      ref: spec/analysis/garden-activities-evidence.md
+      sources:
+        - "https://www.lwg.bayern.de/mam/cms06/gartenakademie/dateien/infoschrift_ideale_pflanzzeit.pdf"
+        - "https://publikationen.sachsen.de/bdb/artikel/11479/documents/63074"
+        - "https://www.rhs.org.uk/plants/types/hedges/planting"
+      reviews:
+        - { by: ai_agent, reviewed_at: "2026-12-30", ref: spec/analysis/agrobiology-review-garden-pruning.md }
+
+  - slug: hedge-removal
+    catalog_ref: HE-06
+    labels: { de: "Hecke roden", en: "Remove hedge" }
+    descriptions:
+      de: "Hecke samt Wurzeln entfernen."
+      en: "Remove the hedge including its roots."
+    category: hedge-care
+    target_types: [hedge]
+    intervention: remove
+    timing:
+      - { anchor: dormancy, fallback_months: [10, 11, 12, 1, 2] }
+    recurrence: { kind: once }
+    hint_topics: [woody-cutting-period, nesting, tree-protection, power-tool-noise, green-waste]
+    skill_level: advanced
+    tools: [pruning_saw, loppers, gloves, spade]
+    evidence:
+      status: partially_sourced
+      ref: spec/analysis/garden-activities-evidence.md
+      sources:
+        - "https://www.waldmuenchen.de/fileadmin/Dateien/Website/Dateien/Texte_News_Kacheln/Gartentipps_07.03.2024.pdf"
+        - "https://www.wien.gv.at/pdf/ma22/infoblatt-baumschnitt.pdf"
+      reviews:
+        - { by: ai_agent, reviewed_at: "2026-12-30", ref: spec/analysis/agrobiology-review-garden-pruning.md }
+
+  # ── shrub-care ────────────────────────────────────────────────────────────
+  - slug: spring-shrub-thinning
+    catalog_ref: ST-01
+    labels: { de: "Sträucher nach der Blüte auslichten", en: "Thin shrubs after flowering" }
+    descriptions:
+      de: "Direkt nach der Blüte die ältesten Triebe bodennah herausnehmen. Die Knospen für das nächste Jahr entstehen danach. Nicht jede Art braucht das jährlich."
+      en: "Take out the oldest shoots near the ground right after flowering. Next year's buds form afterwards. Not every species needs this every year."
+    category: shrub-care
+    target_types: [shrub]
+    intervention: thin-out
+    timing:
+      - { anchor: after_bloom, fallback_months: [4, 5, 6, 7] }
+    recurrence: { kind: interval_years, min: 1, max: 3 }
+    hint_topics: [woody-cutting-period, nesting, green-waste]
+    skill_level: intermediate
+    tools: [secateurs, loppers, gloves]
+    evidence:
+      status: partially_sourced
+      ref: spec/analysis/garden-activities-evidence.md
+      sources:
+        - "https://www.rhs.org.uk/plants/types/shrubs/pruning-early-flowering"
+        - "https://www.gartenakademie.rlp.de/Internet/global/Themen.nsf/(Web_P_GA_XP_Kat_UKat)/15B37B8B6D7C9737C12571490036FEAD/$FILE/Grundkurs%20Schnitt%20fuer%20Kommunalbedienstete.pdf"
+        - "https://www.berlin.de/ba-charlottenburg-wilmersdorf/verwaltung/aemter/strassen-und-gruenflaechen/gruenflaechen/artikel.1626809.php"
+      reviews:
+        - { by: ai_agent, reviewed_at: "2026-12-30", ref: spec/analysis/agrobiology-review-garden-pruning.md }
+
+  - slug: summer-shrub-cutback
+    catalog_ref: ST-02
+    labels: { de: "Sommerblüher zurückschneiden", en: "Cut back summer-flowering shrubs" }
+    descriptions:
+      de: "Vor dem Austrieb kräftig einkürzen. Diese Sträucher blühen an den neuen Trieben."
+      en: "Shorten strongly before bud break. These shrubs flower on new shoots."
+    category: shrub-care
+    target_types: [shrub]
+    intervention: cut-back
+    timing:
+      - { anchor: before_bud_break, fallback_months: [3, 4] }
+    recurrence: { kind: interval_years, min: 1, max: 1 }
+    hint_topics: [woody-cutting-period, nesting, green-waste]
+    skill_level: beginner
+    tools: [secateurs, loppers, gloves]
+    evidence:
+      status: partially_sourced
+      ref: spec/analysis/garden-activities-evidence.md
+      sources:
+        - "https://www.waldmuenchen.de/fileadmin/Dateien/Website/Dateien/Texte_News_Kacheln/Gartentipps_07.03.2024.pdf"
+        - "https://www.rhs.org.uk/plants/types/shrubs/summer-autumn-pruning-guide"
+        - "https://www.berlin.de/ba-charlottenburg-wilmersdorf/verwaltung/aemter/strassen-und-gruenflaechen/gruenflaechen/artikel.1626809.php"
+      reviews:
+        - { by: ai_agent, reviewed_at: "2026-12-30", ref: spec/analysis/agrobiology-review-garden-pruning.md }
+
+  - slug: shrub-rejuvenation
+    catalog_ref: ST-03
+    labels: { de: "Strauch verjüngen", en: "Rejuvenate shrub" }
+    descriptions:
+      de: "Einen überalterten Strauch bodennah zurücknehmen, meist besser über drei Jahre verteilt. Nicht jede Art verträgt das. Die Blüte fällt mindestens ein Jahr aus, teils mehrere. Veredelte Pflanzen nie unter die Veredelung schneiden."
+      en: "Cut an overaged shrub down near the ground, usually better spread over three years. Not every species tolerates it. You lose the bloom for at least one year, sometimes several. Never cut grafted plants below the graft."
+    category: shrub-care
+    target_types: [shrub]
+    intervention: coppice
+    timing:
+      - { anchor: before_bud_break, fallback_months: [2, 3] }
+    recurrence: { kind: as_needed }
+    hint_topics: [woody-cutting-period, nesting, green-waste]
+    skill_level: intermediate
+    tools: [pruning_saw, loppers, gloves]
+    evidence:
+      status: partially_sourced
+      ref: spec/analysis/garden-activities-evidence.md
+      sources:
+        - "https://www.gartenakademie.rlp.de/Internet/global/Themen.nsf/(Web_P_GA_XP_Kat_UKat)/2F98103E0DA1B202C12571490037743C/$FILE/Aufbaukurs%20Schnitt%20fuer%20Kommunalbedienstete%20mit%20Bilder.pdf"
+        - "https://yardandgarden.extension.iastate.edu/how-to/pruning-large-overgrown-shrubs"
+        - "https://extension.rutgers.edu/fs1221"
+      reviews:
+        - { by: ai_agent, reviewed_at: "2026-12-30", ref: spec/analysis/agrobiology-review-garden-pruning.md }
+
+  - slug: berry-shrub-cut
+    catalog_ref: ST-04
+    labels: { de: "Beerenstrauch schneiden", en: "Prune berry shrub" }
+    descriptions:
+      de: "Abgetragene oder alte Triebe bodennah entfernen und kräftige junge stehen lassen. Bei Herbsthimbeeren alle Ruten abschneiden."
+      en: "Remove spent or old canes near the ground and keep strong young ones. Cut all canes of autumn-bearing raspberries."
+    category: shrub-care
+    target_types: [shrub]
+    intervention: thin-out
+    timing:
+      - { anchor: after_harvest, fallback_months: [7, 8] }
+      - { anchor: before_bud_break, fallback_months: [2, 3] }
+    recurrence: { kind: interval_years, min: 1, max: 1 }
+    hint_topics: [woody-cutting-period, nesting]
+    skill_level: intermediate
+    tools: [secateurs, loppers, gloves]
+    evidence:
+      status: partially_sourced
+      ref: spec/analysis/garden-activities-evidence.md
+      sources:
+        - "https://www.lwg.bayern.de/mam/cms06/gartenakademie/dateien/schnitt_beerenobst_himbeere_infoschrift.pdf"
+        - "https://www.stuttgart.de/medien/ibs/strauchbeerenschnitt2026.pdf"
+        - "https://www.rhs.org.uk/fruit/blackcurrants/grow-your-own"
+      reviews:
+        - { by: ai_agent, reviewed_at: "2026-12-30", ref: spec/analysis/agrobiology-review-garden-pruning.md }
+
+  - slug: subshrub-cut
+    catalog_ref: ST-05
+    labels: { de: "Halbstrauch schneiden", en: "Prune subshrub" }
+    descriptions:
+      de: "Einkürzen, aber nicht bis in das alte, blattlose Holz."
+      en: "Shorten, but not into the old, leafless wood."
+    category: shrub-care
+    target_types: [subshrub]
+    intervention: cut-back
+    timing:
+      - { anchor: before_bud_break, fallback_months: [3, 4] }
+      - { anchor: after_bloom, fallback_months: [8] }
+    recurrence: { kind: times_per_year, min: 1, max: 2 }
+    hint_topics: []
+    skill_level: beginner
+    tools: [secateurs, gloves]
+    evidence:
+      status: partially_sourced
+      ref: spec/analysis/garden-activities-evidence.md
+      sources:
+        - "https://www.gartenakademie.sachsen.de/download/Lavendel_ein_Stueck_Provence_im_eigenen_Garten.pdf"
+        - "https://www.gartenakademie.rlp.de/Internet/global/Themen.nsf/(Web_P_GA_XP_Kat_UKat)/2F98103E0DA1B202C12571490037743C/$FILE/Aufbaukurs%20Schnitt%20fuer%20Kommunalbedienstete%20mit%20Bilder.pdf"
+        - "https://www.rhs.org.uk/plants/types/shrubs/evergreen-pruning-guide"
+      reviews:
+        - { by: ai_agent, reviewed_at: "2026-12-30", ref: spec/analysis/agrobiology-review-garden-pruning.md }
+
+  - slug: rose-spring-cut
+    catalog_ref: ST-06
+    labels: { de: "Rosen im Frühjahr schneiden", en: "Prune roses in spring" }
+    descriptions:
+      de: "Zur Forsythienblüte erfrorene Triebe entfernen. Beet- und Edelrosen kräftig einkürzen, Strauch- und Kletterrosen nur leicht. Bei einmalblühenden Rosen nur Totholz entfernen."
+      en: "When forsythia blooms, remove frozen shoots. Shorten bed and hybrid tea roses strongly, shrub and climbing roses only lightly. On once-flowering roses remove deadwood only."
+    category: shrub-care
+    target_types: [shrub, climber]
+    intervention: cut-back
+    timing:
+      - { anchor: forsythia_bloom, fallback_months: [3, 4] }
+    recurrence: { kind: interval_years, min: 1, max: 1 }
+    hint_topics: [woody-cutting-period, nesting]
+    skill_level: intermediate
+    tools: [secateurs, gloves]
+    evidence:
+      status: partially_sourced
+      ref: spec/analysis/garden-activities-evidence.md
+      sources:
+        - "https://www.berlin.de/pflanzenschutzamt/_assets/stadtgruen/beratung/freizeitgaertner/berliner-gartenbrief-nr-05-26.pdf"
+        - "https://www.gartenakademie.rlp.de/Internet/global/Themen.nsf/(Web_P_GA_XP_Kat_UKat)/2F98103E0DA1B202C12571490037743C/$FILE/Aufbaukurs%20Schnitt%20fuer%20Kommunalbedienstete%20mit%20Bilder.pdf"
+        - "https://www.rhs.org.uk/plants/roses/pruning-guide"
+      reviews:
+        - { by: ai_agent, reviewed_at: "2026-12-30", ref: spec/analysis/agrobiology-review-garden-pruning.md }
+
+  - slug: rose-after-bloom-cut
+    catalog_ref: ST-17
+    labels: { de: "Einmalblühende Rosen nach der Blüte schneiden", en: "Prune once-flowering roses after bloom" }
+    descriptions:
+      de: "Nach der Blüte einige alte Triebe herausnehmen und Seitentriebe einkürzen. Ein Frühjahrsschnitt würde die Blüte kosten."
+      en: "After flowering, take out some old shoots and shorten side shoots. A spring cut would cost the bloom."
+    category: shrub-care
+    target_types: [shrub, climber]
+    intervention: thin-out
+    timing:
+      - { anchor: after_bloom, fallback_months: [7, 8] }
+    recurrence: { kind: interval_years, min: 1, max: 1 }
+    hint_topics: [woody-cutting-period, nesting]
+    skill_level: intermediate
+    tools: [secateurs, gloves]
+    evidence:
+      status: partially_sourced
+      ref: spec/analysis/garden-activities-evidence.md
+      sources:
+        - "https://www.nabu.de/aktiv-werden/naturnah-gaertnern/pflanzen-und-pflanztipps/der-richtige-gehoelzschnitt"
+        - "https://s3.amazonaws.com/assets.cce.cornell.edu/attachments/61027/Timing_of_Maintenance_Pruning_of_Woody_Ornamentals_-_CCEOC.pdf?1678795373"
+        - "https://www.extension.purdue.edu/extmedia/ho/ho-4-w.pdf"
+      reviews:
+        - { by: ai_agent, reviewed_at: "2026-12-30", ref: spec/analysis/agrobiology-review-garden-pruning.md }
+
+  - slug: rose-deadheading
+    catalog_ref: ST-07
+    labels: { de: "Verblühte Rosen ausputzen", en: "Deadhead roses" }
+    descriptions:
+      de: "Bei öfterblühenden Rosen Verblühtes bis Anfang September abschneiden. Für Hagebutten stehen lassen."
+      en: "Cut off faded flowers of repeat-flowering roses until early September. Leave them if you want rose hips."
+    category: shrub-care
+    target_types: [shrub, climber]
+    intervention: trim
+    timing:
+      - { anchor: after_bloom, fallback_months: [6, 7, 8] }
+    recurrence: { kind: as_needed }
+    hint_topics: [nesting]
+    skill_level: beginner
+    tools: [secateurs, gloves]
+    overlaps_activity: "Deadheading"
+    evidence:
+      status: partially_sourced
+      ref: spec/analysis/garden-activities-evidence.md
+      sources:
+        - "https://www.gartenakademie.rlp.de/Internet/global/Themen.nsf/(Web_P_GA_XP_Kat_UKat)/2F98103E0DA1B202C12571490037743C/$FILE/Aufbaukurs%20Schnitt%20fuer%20Kommunalbedienstete%20mit%20Bilder.pdf"
+        - "https://hunterdon.njaes.rutgers.edu/garden/articles/summer-rose-care/"
+        - "https://yardandgarden.extension.iastate.edu/how-to/deadheading-herbaceous-ornamentals-and-roses"
+      reviews:
+        - { by: ai_agent, reviewed_at: "2026-12-30", ref: spec/analysis/agrobiology-review-garden-pruning.md }
+
+  - slug: rose-hilling
+    catalog_ref: ST-08
+    labels: { de: "Rosen anhäufeln und abhäufeln", en: "Hill up and uncover roses" }
+    descriptions:
+      de: "Bei veredelten Rosen vor dem Winter die Veredelungsstelle mit Erde schützen und im Frühjahr freilegen. Wichtig ist das vor allem bei jungen Rosen und in rauen Lagen. Bei Hochstammrosen die Krone schützen."
+      en: "Protect the graft union of grafted roses with soil before winter and uncover it in spring. This matters most for young roses and cold sites. On standard roses protect the crown."
+    category: shrub-care
+    target_types: [shrub, climber]
+    timing:
+      - { anchor: first_frost, fallback_months: [11] }
+      - { anchor: forsythia_bloom, fallback_months: [3, 4] }
+    recurrence: { kind: times_per_year, min: 2, max: 2 }
+    hint_topics: []
+    skill_level: beginner
+    tools: [spade, gloves]
+    evidence:
+      status: partially_sourced
+      ref: spec/analysis/garden-activities-evidence.md
+      sources:
+        - "https://yardandgarden.extension.iastate.edu/how-to/how-overwinter-roses"
+        - "https://extension.unh.edu/resource/winter-protection-roses"
+        - "https://www.purdue.edu/hla/sites/yardandgarden/hibernation-for-roses/"
+        - "https://www.berlin.de/pflanzenschutzamt/_assets/stadtgruen/beratung/freizeitgaertner/berliner-gartenbrief-nr-05-26.pdf"
+      reviews:
+        - { by: ai_agent, reviewed_at: "2026-12-30", ref: spec/analysis/agrobiology-review-garden-pruning.md }
+      open_issue: "Whether older roses need it every year is open."
+
+  - slug: rootstock-sucker-removal
+    catalog_ref: ST-09
+    labels: { de: "Wildtriebe entfernen", en: "Remove rootstock suckers" }
+    descriptions:
+      de: "Bei veredelten Pflanzen Triebe unterhalb der Veredelung entfernen, sobald sie erscheinen. Freilegen und am Ansatz abreißen, sonst sauber abschneiden."
+      en: "On grafted plants, remove shoots below the graft as soon as they appear. Uncover them and tear them off at the base, or else cut them cleanly."
+    category: shrub-care
+    target_types: [shrub, tree]
+    intervention: thin-out
+    timing:
+      - { anchor: calendar, fallback_months: [5, 6, 7, 8] }
+    recurrence: { kind: as_needed }
+    hint_topics: [woody-cutting-period, nesting]
+    skill_level: intermediate
+    tools: [secateurs, gloves]
+    evidence:
+      status: partially_sourced
+      ref: spec/analysis/garden-activities-evidence.md
+      sources:
+        - "https://www.gartenakademie.rlp.de/Internet/global/Themen.nsf/(Web_P_GA_XP_Kat_UKat)/2F98103E0DA1B202C12571490037743C/$FILE/Aufbaukurs%20Schnitt%20fuer%20Kommunalbedienstete%20mit%20Bilder.pdf"
+        - "https://yardandgarden.extension.iastate.edu/how-to/managing-suckers-fruit-ornamental-and-shade-trees"
+        - "https://www.purdue.edu/hla/sites/yardandgarden/so-long-suckers/"
+      reviews:
+        - { by: ai_agent, reviewed_at: "2026-12-30", ref: spec/analysis/agrobiology-review-garden-pruning.md }
+      open_issue: "Months are an assumption; sources say as soon as shoots appear."
+
+  - slug: hydrangea-cut
+    catalog_ref: ST-10
+    labels: { de: "Hortensien schneiden", en: "Prune hydrangeas" }
+    descriptions:
+      de: "Bauernhortensien nur ausputzen. Rispen- und Schneeballhortensien vertragen einen kräftigen Rückschnitt."
+      en: "Only clean up bigleaf hydrangeas. Panicle and smooth hydrangeas take a strong cut."
+    category: shrub-care
+    target_types: [shrub]
+    intervention: cut-back
+    timing:
+      - { anchor: before_bud_break, fallback_months: [2, 3] }
+    recurrence: { kind: interval_years, min: 1, max: 1 }
+    hint_topics: [woody-cutting-period, nesting]
+    skill_level: intermediate
+    tools: [secateurs, gloves]
+    evidence:
+      status: partially_sourced
+      ref: spec/analysis/garden-activities-evidence.md
+      sources:
+        - "https://www.rhs.org.uk/plants/hydrangea/pruning-guide"
+        - "https://hgic.clemson.edu/pruning-hydrangeas/"
+        - "https://www.gartenakademie.rlp.de/Internet/global/Themen.nsf/(Web_P_GA_XP_Kat_UKat)/2F98103E0DA1B202C12571490037743C/$FILE/Aufbaukurs%20Schnitt%20fuer%20Kommunalbedienstete%20mit%20Bilder.pdf"
+      reviews:
+        - { by: ai_agent, reviewed_at: "2026-12-30", ref: spec/analysis/agrobiology-review-garden-pruning.md }
+
+  - slug: clematis-cut
+    catalog_ref: ST-11
+    labels: { de: "Clematis schneiden", en: "Prune clematis" }
+    descriptions:
+      de: "Frühblüher nur nach der Blüte und schwach schneiden, Sommerblüher am Winterende kräftig, zweimal blühende leicht. Ist die Gruppe unbekannt, erst die Blütezeit beobachten."
+      en: "Cut early bloomers lightly and only after flowering, summer bloomers hard at the end of winter, repeat bloomers lightly. If the group is unknown, watch the flowering time first."
+    category: shrub-care
+    target_types: [climber]
+    intervention: cut-back
+    timing:
+      - { anchor: before_bud_break, fallback_months: [2, 3] }
+      - { anchor: after_bloom, fallback_months: [5, 6] }
+    recurrence: { kind: interval_years, min: 1, max: 1 }
+    hint_topics: [woody-cutting-period, nesting]
+    skill_level: intermediate
+    tools: [secateurs, gloves]
+    evidence:
+      status: partially_sourced
+      ref: spec/analysis/garden-activities-evidence.md
+      sources:
+        - "https://www.rhs.org.uk/plants/clematis/pruning-guide"
+        - "https://www.udel.edu/content/dam/udelImages/canr/pdfs/extension/factsheets/Clematis.pdf"
+        - "https://www.gartenakademie.rlp.de/Internet/global/Themen.nsf/(Web_P_GA_XP_Kat_UKat)/2F98103E0DA1B202C12571490037743C/$FILE/Aufbaukurs%20Schnitt%20fuer%20Kommunalbedienstete%20mit%20Bilder.pdf"
+      reviews:
+        - { by: ai_agent, reviewed_at: "2026-12-30", ref: spec/analysis/agrobiology-review-garden-pruning.md }
+
+  - slug: climber-training
+    catalog_ref: ST-12
+    labels: { de: "Kletterpflanzen aufbinden", en: "Train climbers" }
+    descriptions:
+      de: "Neue Triebe locker an der Rankhilfe befestigen. Alte Bindungen prüfen und lockern, damit nichts einschnürt. Kletterrosen auch im Herbst anbinden."
+      en: "Tie new shoots loosely to the support. Check and loosen old ties so nothing constricts. Tie in climbing roses in autumn too."
+    category: shrub-care
+    target_types: [climber]
+    timing:
+      - { anchor: calendar, fallback_months: [5, 6, 7, 8] }
+    recurrence: { kind: as_needed }
+    hint_topics: [nesting]
+    skill_level: beginner
+    tools: [plant_ties]
+    overlaps_activity: "Staking"
+    evidence:
+      status: general_knowledge
+      reviews:
+        - { by: ai_agent, reviewed_at: "2026-12-30", ref: spec/analysis/agrobiology-review-garden-pruning.md }
+      open_issue: "No source was found for the months."
+
+  - slug: facade-greening-cut
+    catalog_ref: ST-13
+    labels: { de: "Fassadengrün freischneiden", en: "Cut back facade greening" }
+    descriptions:
+      de: "Dach, Rinnen und Fenster freihalten. Dichter Bewuchs ist ein beliebter Nistplatz. Blauregen hat eigene Schnitttermine im Sommer und Winter."
+      en: "Keep roof, gutters and windows clear. Dense growth is a popular nesting site. Wisteria has its own pruning dates in summer and winter."
+    category: shrub-care
+    target_types: [climber]
+    intervention: trim
+    timing:
+      - { anchor: calendar, fallback_months: [8, 9] }
+    recurrence: { kind: times_per_year, min: 1, max: 2 }
+    hint_topics: [woody-cutting-period, nesting, green-waste]
+    skill_level: intermediate
+    tools: [hedge_shears, ladder, gloves]
+    evidence:
+      status: partially_sourced
+      ref: spec/analysis/garden-activities-evidence.md
+      sources:
+        - "https://www.wien.gv.at/pdf/ma22/fassadenbegruenung-faq.pdf"
+        - "https://www.bern.ch/themen/umwelt-natur-und-energie/klima/klimaanpassung/selbst-massnahmen-umsetzen/begruente-fassaden/downloads/Berner_Praxishandbuch_Biodiversitaet_Fassadenbegruenung.pdf"
+      reviews:
+        - { by: ai_agent, reviewed_at: "2026-12-30", ref: spec/analysis/agrobiology-review-garden-pruning.md }
+      open_issue: "One source only."
+
+  - slug: topiary-cut
+    catalog_ref: ST-14
+    labels: { de: "Formgehölz schneiden", en: "Trim topiary" }
+    descriptions:
+      de: "Zuwachs an einem trüben Tag in Form schneiden."
+      en: "Trim the new growth into shape on an overcast day."
+    category: shrub-care
+    target_types: [shrub]
+    intervention: trim
+    timing:
+      - { anchor: calendar, fallback_months: [6, 8] }
+    recurrence: { kind: times_per_year, min: 1, max: 3 }
+    hint_topics: [woody-cutting-period, nesting, power-tool-noise]
+    skill_level: intermediate
+    tools: [hedge_shears, gloves]
+    evidence:
+      status: partially_sourced
+      ref: spec/analysis/garden-activities-evidence.md
+      sources:
+        - "https://www.rhs.org.uk/plants/types/hedges/topiary"
+        - "https://publikationen.sachsen.de/bdb/artikel/11479/documents/63074"
+      reviews:
+        - { by: ai_agent, reviewed_at: "2026-12-30", ref: spec/analysis/agrobiology-review-garden-pruning.md }
+
+  - slug: runner-control
+    catalog_ref: ST-15
+    labels: { de: "Ausläufer eindämmen", en: "Control runners" }
+    descriptions:
+      de: "Ausläufer samt Wurzel entfernen und das über mehrere Jahre wiederholen. Essigbaum nicht einfach fällen, das fördert neue Ausläufer."
+      en: "Remove runners with their roots and repeat over several years. Do not simply fell staghorn sumac, as this triggers new runners."
+    category: shrub-care
+    target_types: [shrub, climber]
+    timing:
+      - { anchor: calendar, fallback_months: [3, 4, 5, 6, 7, 8, 9, 10, 11] }
+    recurrence: { kind: as_needed }
+    hint_topics: [invasive-plants, green-waste]
+    skill_level: beginner
+    tools: [spade, gloves]
+    overlaps_activity: "Runner Removal"
+    evidence:
+      status: partially_sourced
+      ref: spec/analysis/garden-activities-evidence.md
+      sources:
+        - "https://umwelt.tg.ch/public/upload/assets/103844/Bekaempfungsempfehlung_Essigbaum.pdf?fp=1"
+      reviews:
+        - { by: ai_agent, reviewed_at: "2026-12-30", ref: spec/analysis/agrobiology-review-garden-pruning.md }
+      open_issue: "Months outside staghorn sumac are unsourced."
+
+  - slug: shrub-planting
+    catalog_ref: ST-16
+    labels: { de: "Strauch pflanzen oder umsetzen", en: "Plant or move shrub" }
+    descriptions:
+      de: "Wurzelnackt oder mit Ballen in der Ruhezeit in frostfreien Boden setzen und gut angießen. Beim Umsetzen einen großen Ballen ausstechen. Frostempfindliche Arten erst im Frühjahr pflanzen."
+      en: "Plant bare-root or root-balled in the dormant season in frost-free soil and water in well. Dig a large root ball when moving a plant. Plant frost-tender species in spring."
+    category: shrub-care
+    target_types: [shrub, climber]
+    timing:
+      - { anchor: dormancy, fallback_months: [10, 11] }
+      - { anchor: before_bud_break, fallback_months: [3, 4] }
+    recurrence: { kind: once }
+    hint_topics: [invasive-plants]
+    skill_level: beginner
+    tools: [spade, watering_can]
+    overlaps_activity: "Transplanting"
+    evidence:
+      status: partially_sourced
+      ref: spec/analysis/garden-activities-evidence.md
+      sources:
+        - "https://www.lwg.bayern.de/mam/cms06/gartenakademie/dateien/infoschrift_ideale_pflanzzeit.pdf"
+        - "https://www.rhs.org.uk/plants/types/trees/moving-trees-shrubs"
+        - "https://publikationen.sachsen.de/bdb/artikel/11479/documents/63074"
+      reviews:
+        - { by: ai_agent, reviewed_at: "2026-12-30", ref: spec/analysis/agrobiology-review-garden-pruning.md }
+
+  # ── tree-care ─────────────────────────────────────────────────────────────
+  - slug: fruit-tree-winter-cut
+    catalog_ref: BA-01
+    labels: { de: "Obstbaum im Winter schneiden", en: "Prune fruit tree in winter" }
+    descriptions:
+      de: "Kernobst an einem trockenen, frostfreien Tag auslichten. Steinobst nicht im Winter schneiden."
+      en: "Thin pome fruit trees on a dry, frost-free day. Do not prune stone fruit in winter."
+    category: tree-care
+    target_types: [tree]
+    intervention: thin-out
+    timing:
+      - { anchor: dormancy, fallback_months: [1, 2, 3] }
+    recurrence: { kind: interval_years, min: 1, max: 3 }
+    hint_topics: [woody-cutting-period, nesting, tree-protection, green-waste]
+    skill_level: intermediate
+    tools: [pruning_saw, loppers, gloves, ladder]
+    evidence:
+      status: partially_sourced
+      ref: spec/analysis/garden-activities-evidence.md
+      sources:
+        - "https://publikationen.sachsen.de/bdb/artikel/41193/documents/62866"
+        - "https://www.lwg.bayern.de/mam/cms06/gartenakademie/dateien/winterschnitt_apfel_infoschrift_3164.pdf"
+        - "https://www.rhs.org.uk/fruit/apples/winter-pruning"
+      reviews:
+        - { by: ai_agent, reviewed_at: "2026-12-30", ref: spec/analysis/agrobiology-review-garden-pruning.md }
+
+  - slug: fruit-tree-summer-cut
+    catalog_ref: BA-02
+    labels: { de: "Obstbaum im Sommer schneiden", en: "Prune fruit tree in summer" }
+    descriptions:
+      de: "Wasserschosse ab Juni ausreißen. Bei Steinobst ist der Schnitt nach der Ernte der Hauptschnitt."
+      en: "Tear out water shoots from June on. For stone fruit the cut after harvest is the main one."
+    category: tree-care
+    target_types: [tree]
+    intervention: thin-out
+    timing:
+      - { anchor: after_harvest, fallback_months: [7, 8] }
+    recurrence: { kind: interval_years, min: 1, max: 1 }
+    hint_topics: [woody-cutting-period, nesting, tree-protection, green-waste]
+    skill_level: intermediate
+    tools: [secateurs, loppers, gloves, ladder]
+    evidence:
+      status: partially_sourced
+      ref: spec/analysis/garden-activities-evidence.md
+      sources:
+        - "https://www.lwg.bayern.de/mam/cms06/gartenakademie/dateien/winterschnitt_apfel_infoschrift_3164.pdf"
+        - "https://publikationen.sachsen.de/bdb/artikel/41193/documents/62866"
+        - "https://www.stuttgart.de/medien/ibs/juni-riss-und-sommerschnitt22.pdf"
+      reviews:
+        - { by: ai_agent, reviewed_at: "2026-12-30", ref: spec/analysis/agrobiology-review-garden-pruning.md }
+
+  - slug: tree-formative-cut
+    catalog_ref: BA-03
+    labels: { de: "Jungen Baum erziehen", en: "Formative pruning of young tree" }
+    descriptions:
+      de: "Etwa in den ersten fünf Jahren Leittrieb und tragende Äste aufbauen. Steinobst, Ahorn, Birke und Walnuss im Sommer erziehen."
+      en: "Build the leader and the main branches in about the first five years. Train stone fruit, maple, birch and walnut in summer."
+    category: tree-care
+    target_types: [tree]
+    intervention: thin-out
+    timing:
+      - { anchor: before_bud_break, fallback_months: [2, 3] }
+    recurrence: { kind: interval_years, min: 1, max: 1 }
+    until_years_after_planting: 5
+    hint_topics: [woody-cutting-period, nesting]
+    skill_level: advanced
+    tools: [secateurs, loppers, gloves]
+    evidence:
+      status: partially_sourced
+      ref: spec/analysis/garden-activities-evidence.md
+      sources:
+        - "https://www.rhs.org.uk/plants/types/trees/formative-pruning"
+        - "https://publikationen.sachsen.de/bdb/artikel/41193/documents/62866"
+      reviews:
+        - { by: ai_agent, reviewed_at: "2026-12-30", ref: spec/analysis/agrobiology-review-garden-pruning.md }
+      open_issue: "The five-year limit and summer training of maple, birch and walnut are unsourced."
+
+  - slug: deadwood-removal
+    catalog_ref: BA-04
+    labels: { de: "Totholz entfernen", en: "Remove deadwood" }
+    descriptions:
+      de: "Dünne Äste entfernen, die du vom Boden aus erreichst. Für alles andere einen Fachbetrieb holen. Totholz ohne Gefahr darf für Tiere bleiben."
+      en: "Remove thin branches you can reach from the ground. Call a specialist for everything else. Harmless deadwood can stay for wildlife."
+    category: tree-care
+    target_types: [tree]
+    intervention: thin-out
+    timing:
+      - { anchor: calendar, fallback_months: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] }
+    recurrence: { kind: as_needed }
+    hint_topics: [woody-cutting-period, nesting, tree-protection]
+    skill_level: advanced
+    professional_recommended: true
+    tools: [pruning_saw, loppers, gloves]
+    evidence:
+      status: partially_sourced
+      ref: spec/analysis/garden-activities-evidence.md
+      sources:
+        - "https://www.planegg.de/_Resources/Persistent/b/1/d/3/b1d3483c516f176c917f7be513ad0e59ff04eab9/Baumpflege%20fachgerecht.pdf"
+        - "https://seattle.gov/documents/Departments/Trees/PlantingAndCare/Pruning/Pruning_MatureTrees.pdf"
+        - "https://www.waldmuenchen.de/fileadmin/Dateien/Website/Dateien/Texte_News_Kacheln/Gartentipps_07.03.2024.pdf"
+      reviews:
+        - { by: ai_agent, reviewed_at: "2026-12-30", ref: spec/analysis/agrobiology-review-garden-pruning.md }
+
+  - slug: crown-care
+    catalog_ref: BA-05
+    labels: { de: "Kronenpflege beauftragen", en: "Commission crown care" }
+    descriptions:
+      de: "Große Bäume von einem Fachbetrieb begutachten lassen, das geht jederzeit. Den Schnitttermin legt der Betrieb nach Baumart und Nestkontrolle fest."
+      en: "Have large trees assessed by a specialist, which is possible at any time. The specialist sets the pruning date by species and nest check."
+    category: tree-care
+    target_types: [tree]
+    intervention: thin-out
+    timing:
+      - { anchor: calendar, fallback_months: [6, 7, 8] }
+    recurrence: { kind: as_needed }
+    hint_topics: [woody-cutting-period, nesting, tree-protection, power-tool-noise]
+    skill_level: advanced
+    professional_recommended: true
+    evidence:
+      status: partially_sourced
+      ref: spec/analysis/garden-activities-evidence.md
+      sources:
+        - "https://www.planegg.de/_Resources/Persistent/b/1/d/3/b1d3483c516f176c917f7be513ad0e59ff04eab9/Baumpflege%20fachgerecht.pdf"
+        - "https://www.bund-mecklenburg-vorpommern.de/fileadmin/mv/PDF/Alleen/Tagungsjahr/2017/09_Dujesiefken_Gibt_es_einen_optimalen_Schnittzeitpunkt_fuer_Baeume.pdf"
+      reviews:
+        - { by: ai_agent, reviewed_at: "2026-12-30", ref: spec/analysis/agrobiology-review-garden-pruning.md }
+      open_issue: "Tree biology favours summer, bird protection favours winter. A certified arborist has to decide; ZTV-Baumpflege was not read."
+
+  - slug: tree-felling
+    catalog_ref: BA-06
+    labels: { de: "Baum fällen", en: "Fell tree" }
+    descriptions:
+      de: "Vorab bei der Gemeinde klären, ob der Baum geschützt ist. Vom Fachbetrieb fällen und vorher auf Nester, Höhlen und Fledermäuse prüfen lassen."
+      en: "Ask the municipality beforehand whether the tree is protected. Have a specialist fell it and check for nests, cavities and bats first."
+    category: tree-care
+    target_types: [tree]
+    intervention: remove
+    timing:
+      - { anchor: dormancy, fallback_months: [10, 11, 12, 1, 2] }
+    recurrence: { kind: once }
+    hint_topics: [woody-cutting-period, nesting, tree-protection, power-tool-noise, green-waste]
+    skill_level: advanced
+    professional_recommended: true
+    evidence:
+      status: partially_sourced
+      ref: spec/analysis/garden-activities-evidence.md
+      sources:
+        - "https://www.wien.gv.at/pdf/ma22/infoblatt-baumschnitt.pdf"
+      reviews:
+        - { by: ai_agent, reviewed_at: "2026-12-30", ref: spec/analysis/agrobiology-review-garden-pruning.md }
+
+  # ── wildlife-protection ───────────────────────────────────────────────────
+  - slug: nest-check
+    catalog_ref: NA-01
+    labels: { de: "Auf Nester kontrollieren", en: "Check for nests" }
+    descriptions:
+      de: "Vor jedem Schnitt eine Zeit lang aus Abstand auf an- und abfliegende Vögel achten. Dann vorsichtig hineinsehen, ohne Nester freizulegen. Bei besetztem Nest warten. Baumhöhlen und Fledermausquartiere das ganze Jahr beachten."
+      en: "Before every cut, watch from a distance for a while for birds flying in and out. Then look inside carefully without exposing nests. Wait if a nest is occupied. Watch for tree cavities and bat roosts all year."
+    category: wildlife-protection
+    target_types: [hedge, shrub, climber, tree]
+    timing:
+      - { anchor: calendar, fallback_months: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] }
+    recurrence: { kind: as_needed }
+    hint_topics: [nesting]
+    skill_level: beginner
+    evidence:
+      status: partially_sourced
+      ref: spec/analysis/garden-activities-evidence.md
+      sources:
+        - "https://www.waldmuenchen.de/fileadmin/Dateien/Website/Dateien/Texte_News_Kacheln/Gartentipps_07.03.2024.pdf"
+        - "https://www.rhs.org.uk/plants/types/hedges/how-to-trim-a-hedge"
+        - "https://www.wien.gv.at/pdf/ma22/infoblatt-baumschnitt.pdf"
+      reviews:
+        - { by: ai_agent, reviewed_at: "2026-12-30", ref: spec/analysis/agrobiology-review-garden-pruning.md }

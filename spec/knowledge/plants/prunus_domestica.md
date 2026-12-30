@@ -93,7 +93,7 @@
 | Rückschnitt-Typ | after_harvest | `species.pruning_type` |
 | Rückschnitt-Monate | 8, 9 (nach Ernte; kein Winterschnitt — Schnittfäule) | `species.pruning_months` |
 
-**KRITISCH:** Pflaumen NIEMALS im Winter schneiden — Scharkavirus (PPV) und Holzfäule dringen durch Wunden ein. Schnitt immer nach der Ernte (August–September) oder bei Sommerverhältnissen. Leitastschnitt in den ersten 3 Jahren für offene Krone.
+**KRITISCH:** Pflaumen nicht von Oktober bis Februar schneiden — Rindenkrankheiten, Bleiglanz und Bakterienbrand dringen durch Wunden ein. Belege: `spec/analysis/garden-pruning-evidence-fruit.md`. Schnitt immer nach der Ernte (August–September) oder bei Sommerverhältnissen. Leitastschnitt in den ersten 3 Jahren für offene Krone.
 
 ### 1.6 Anbaubedingungen
 

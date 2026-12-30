@@ -157,6 +157,12 @@ NON_SEED_SUBDIRS = ("schemas",)
 #: decisions, which is exactly why they are not taken as a side effect of a
 #: frontend fix.
 KNOWN_UNLOADED_SEED_FILES: dict[str, str] = {
+    "activities_garden.yaml": (
+        "30 garden and shrub care activities that define the seed schema before any loader exists. They need the "
+        "garden care model and an expert review first; the open points are listed in "
+        "project/requirements/garden-shrub-care.md, section 6.7. Three sibling files wait for the same loader: "
+        "pruning_profiles.yaml, care_hints.yaml, jurisdictions.yaml."
+    ),
     "fertilizers_supplement.yaml": (
         "14 Canna/BioBizz/Hesi/Terra-Aquatica products no shipped plan doses. Wiring them in adds rows to every "
         "installation's global catalogue — a product-data decision, raised in #995. The eight products the hydro "

@@ -32,6 +32,7 @@ Detaillierte Zielgruppen-Dokumente fuer kontextbezogene Evaluierung, Testfall-Ab
 | UZG-004 | [Pflanzensammler](UZG-004_Pflanzensammler.md) | Orchideen/Kakteen/Bromelien-Spezialisten | Mittel |
 | UZG-005 | [Gewaechshaus-Betrieb](UZG-005_Gewaechshaus-Betrieb.md) | Gewerbliche Zierpflanzen-Produktion | Gross (schwer zugaenglich) |
 | UZG-006 | [Microgreens-Produzent](UZG-006_Microgreens-Produzent.md) | Gastronomie-Belieferung | Wachsend |
+| UZG-010 | [Hausgartenbesitzer](UZG-010_Hausgartenbesitzer.md) | Hecken, Straeucher und Baeume im Bestand (Entwurf) | Offen (nicht erhoben) |
 
 ---
 

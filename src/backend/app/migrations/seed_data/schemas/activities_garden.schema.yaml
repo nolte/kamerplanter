@@ -1,0 +1,82 @@
+# JSON Schema for activities_garden.yaml
+$schema: "https://json-schema.org/draft/2020-12/schema"
+$id: "activities_garden.schema.yaml"
+title: "Garden Activities Seed Data"
+description: >-
+  Declarative garden-care activities with the vocabularies they use. Categories, target types and interventions are
+  rows, not enums, so a new one needs no code. Cross-references are checked by tests/unit/migrations/test_garden_care_seeds.py.
+type: object
+
+properties:
+  categories: {type: array, minItems: 1, items: {$ref: "#/$defs/term"}}
+  target_types: {type: array, minItems: 1, items: {$ref: "#/$defs/term"}}
+  interventions: {type: array, minItems: 1, items: {$ref: "#/$defs/term"}}
+  activities: {type: array, minItems: 1, items: {$ref: "#/$defs/activity"}}
+required: [categories, target_types, interventions, activities]
+additionalProperties: false
+
+$defs:
+  term:
+    type: object
+    properties:
+      slug: {$ref: "garden_care_defs.schema.yaml#/$defs/slug"}
+      labels: {$ref: "garden_care_defs.schema.yaml#/$defs/i18n_text"}
+      descriptions: {$ref: "garden_care_defs.schema.yaml#/$defs/i18n_text"}
+    required: [slug, labels]
+    additionalProperties: false
+
+  recurrence:
+    type: object
+    properties:
+      kind:
+        type: string
+        enum: [once, interval_years, times_per_year, as_needed]
+      min: {type: integer, minimum: 1}
+      max: {type: integer, minimum: 1}
+    required: [kind]
+    additionalProperties: false
+    if: {properties: {kind: {enum: [interval_years, times_per_year]}}}
+    then: {required: [min, max]}
+    else: {properties: {min: false, max: false}}
+
+  activity:
+    type: object
+    properties:
+      slug: {$ref: "garden_care_defs.schema.yaml#/$defs/slug"}
+      catalog_ref:
+        type: string
+        pattern: "^[A-Z]{2}-[0-9]{2}$"
+        description: "Row in project/requirements/garden-activity-catalog.md."
+      labels: {$ref: "garden_care_defs.schema.yaml#/$defs/i18n_text"}
+      descriptions: {$ref: "garden_care_defs.schema.yaml#/$defs/i18n_text"}
+      category: {$ref: "garden_care_defs.schema.yaml#/$defs/slug"}
+      target_types:
+        type: array
+        minItems: 1
+        uniqueItems: true
+        items: {$ref: "garden_care_defs.schema.yaml#/$defs/slug"}
+      intervention:
+        $ref: "garden_care_defs.schema.yaml#/$defs/slug"
+        description: "How deep the measure cuts. Absent = the plant is not cut. Decides which legal hint applies."
+      timing: {type: array, minItems: 1, items: {$ref: "garden_care_defs.schema.yaml#/$defs/timing"}}
+      recurrence: {$ref: "#/$defs/recurrence"}
+      until_years_after_planting:
+        type: integer
+        minimum: 1
+        description: "Only for young plants. Without a planting date the limit is shown as text, never planned silently."
+      hint_topics:
+        type: array
+        uniqueItems: true
+        items: {$ref: "garden_care_defs.schema.yaml#/$defs/slug"}
+        description: "Topics from care_hints.yaml to look up for the site's jurisdiction."
+      skill_level: {type: string, enum: [beginner, intermediate, advanced]}
+      professional_recommended: {type: boolean}
+      tools: {type: array, uniqueItems: true, items: {type: string, minLength: 1}}
+      overlaps_activity:
+        type: string
+        minLength: 1
+        description: "Name of the row in activities.yaml that covers part of this; to be merged when the loader is built."
+      evidence: {$ref: "garden_care_defs.schema.yaml#/$defs/evidence"}
+    required: [slug, catalog_ref, labels, descriptions, category, target_types, timing, recurrence, hint_topics,
+               skill_level, evidence]
+    additionalProperties: false

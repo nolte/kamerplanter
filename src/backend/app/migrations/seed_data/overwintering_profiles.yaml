@@ -3,6 +3,10 @@
 # Source: spec/knowledge/plants/*.md §4.3 Überwinterung (REQ-022 §OverwinteringProfile).
 # Re-generate: python3 scripts/extract_overwintering_templates.py
 overwintering_profiles:
+  - _key: acer_campestre
+    species_scientific_name: Acer campestre
+    hardiness_rating: hardy
+    winter_action: none
   - _key: adiantum_raddianum
     species_scientific_name: Adiantum raddianum
     hardiness_rating: frost_free
@@ -254,6 +258,10 @@ overwintering_profiles:
     winter_quarter_temp_max: 5
     winter_quarter_light: dark
     winter_watering: none
+  - _key: betula_pendula
+    species_scientific_name: Betula pendula
+    hardiness_rating: hardy
+    winter_action: none
   - _key: brassica_oleracea_var_capitata
     species_scientific_name: Brassica oleracea var. capitata f. alba
     hardiness_rating: hardy
@@ -275,6 +283,12 @@ overwintering_profiles:
     spring_action: uncover
     spring_action_month: 3
     winter_watering: reduced
+  - _key: buddleja_davidii
+    species_scientific_name: Buddleja davidii
+    hardiness_rating: hardy
+    winter_action: none
+    spring_action: prune
+    spring_action_month: 3
   - _key: buxus_sempervirens
     species_scientific_name: Buxus sempervirens
     hardiness_rating: hardy
@@ -300,6 +314,10 @@ overwintering_profiles:
     winter_quarter_temp_max: 15
     winter_quarter_light: bright
     winter_watering: none
+  - _key: carpinus_betulus
+    species_scientific_name: Carpinus betulus
+    hardiness_rating: hardy
+    winter_action: none
   - _key: cattleya_hybrida
     species_scientific_name: Cattleya hybrida
     hardiness_rating: frost_free
@@ -408,6 +426,10 @@ overwintering_profiles:
     winter_quarter_temp_max: 15
     winter_quarter_light: bright
     winter_watering: reduced
+  - _key: crataegus_monogyna
+    species_scientific_name: Crataegus monogyna
+    hardiness_rating: hardy
+    winter_action: none
   - _key: ctenanthe_burle_marxii
     species_scientific_name: Ctenanthe burle-marxii
     hardiness_rating: frost_free
@@ -639,6 +661,10 @@ overwintering_profiles:
     winter_quarter_temp_max: 22
     winter_quarter_light: bright
     winter_watering: none
+  - _key: fagus_sylvatica
+    species_scientific_name: Fagus sylvatica
+    hardiness_rating: hardy
+    winter_action: none
   - _key: fatsia_japonica
     species_scientific_name: Fatsia japonica
     hardiness_rating: frost_free
@@ -899,6 +925,12 @@ overwintering_profiles:
     winter_quarter_temp_max: 10
     winter_quarter_light: semi_bright
     winter_watering: minimal
+  - _key: hydrangea_paniculata
+    species_scientific_name: Hydrangea paniculata
+    hardiness_rating: hardy
+    winter_action: none
+    spring_action: prune
+    spring_action_month: 3
   - _key: impatiens_walleriana
     species_scientific_name: Impatiens walleriana
     hardiness_rating: frost_free
@@ -1215,6 +1247,10 @@ overwintering_profiles:
     winter_quarter_temp_max: 24
     winter_quarter_light: bright
     winter_watering: reduced
+  - _key: philadelphus_coronarius
+    species_scientific_name: Philadelphus coronarius
+    hardiness_rating: hardy
+    winter_action: none
   - _key: philodendron_hederaceum
     species_scientific_name: Philodendron hederaceum
     hardiness_rating: frost_free
@@ -1291,6 +1327,10 @@ overwintering_profiles:
     spring_action: uncover
     spring_action_month: 3
     winter_watering: none
+  - _key: prunus_laurocerasus
+    species_scientific_name: Prunus laurocerasus
+    hardiness_rating: needs_protection
+    winter_action: mulch
   - _key: pyrus_communis
     species_scientific_name: Pyrus communis
     hardiness_rating: hardy
@@ -1483,6 +1523,12 @@ overwintering_profiles:
     winter_quarter_temp_max: 22
     winter_quarter_light: bright
     winter_watering: none
+  - _key: spiraea_japonica
+    species_scientific_name: Spiraea japonica
+    hardiness_rating: hardy
+    winter_action: none
+    spring_action: prune
+    spring_action_month: 3
   - _key: stephanotis_floribunda
     species_scientific_name: Stephanotis floribunda
     hardiness_rating: frost_free
@@ -1545,6 +1591,15 @@ overwintering_profiles:
     spring_action: prune
     spring_action_month: 5
     winter_watering: none
+  - _key: taxus_baccata
+    species_scientific_name: Taxus baccata
+    hardiness_rating: hardy
+    winter_action: none
+  - _key: thuja_occidentalis
+    species_scientific_name: Thuja occidentalis
+    hardiness_rating: hardy
+    winter_action: none
+    winter_watering: reduced
   - _key: thymus_vulgaris
     species_scientific_name: Thymus vulgaris
     hardiness_rating: hardy
