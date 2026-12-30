@@ -46,6 +46,10 @@ Das **EC-Budget** ist die Differenz zwischen dem EC-Zielwert der aktuellen Phase
 - Leitungswasser-EC: 0,4 mS/cm
 - EC-Budget für Dünger: 1,4 mS/cm
 
+Der EC-Zielwert ist der Wert, den dein Messgerät in der fertigen Lösung zeigen soll. Dein Wasser ist darin also schon enthalten.
+
+Manche Hersteller veröffentlichen keinen EC, etwa Gardol und Advanced Nutrients. Die mitgelieferten Pläne mit diesen Düngern haben deshalb keinen EC-Zielwert. Der Dosierungsrechner gibt dir dann genau die Dosis des Plans und weist darauf hin.
+
 !!! tip "Osmosewasser hat quasi keine Basis-EC"
     Mit reinem Osmosewasser (EC ≈ 0) steht das gesamte EC-Budget für Dünger zur Verfügung. Das gibt mehr Kontrolle, bedeutet aber auch mehr Verantwortung — insbesondere bei Calcium und Magnesium.
 
@@ -229,6 +233,11 @@ Ab der Erfahrungsstufe **Fortgeschritten** kannst du für einen Phaseneintrag st
 ### Kanal-Validierung
 
 Kamerplanter prüft die Kanäle gegen das EC-Budget der Phase und zeigt auf dem Tab **Validierung** an, ob alle Kanäle gültig sind oder ob es Probleme gibt (inklusive Toleranzbereich).
+
+Die Prüfung zählt das Wasser mit, für das der Plan geschrieben ist, und alle Dünger des Kanals. Welches Wasser das ist, steht im Phaseneintrag unter **EC des eingeplanten Wassers**: 0,4 mS/cm für Leitungswasser, 0 für Osmosewasser. Dein eigenes Wasser spielt hier keine Rolle, mit ihm rechnet der Dosierungsrechner.
+
+!!! tip "Eigene Pläne mit Leitungswasser"
+    In deinen eigenen Plänen steht der Wert auf 0, bis du ihn einträgst. Die Prüfung rechnet dann ohne Wasser und meldet unter Umständen einen zu niedrigen EC. Gilt dein Zielwert für Leitungswasser, trage dessen EC im Phaseneintrag ein.
 
 ### Gießvorgang aus einem Kanal protokollieren
 
