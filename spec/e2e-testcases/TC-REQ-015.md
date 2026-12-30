@@ -648,7 +648,7 @@ version: "1.5 (REQ-015) / 1.2 (REQ-015-A)"
 
 **Zusammenfassung:** Nutzer prueft, dass eine frostempfindliche Pflanze ihren Auspflanz-Balken erst NACH den Eisheiligen beginnt.
 
-**Anforderung:** REQ-015-A §3.2 — Eisheiligen-Verzoegerung (nur bei Fallback-Berechnung `sowing_outdoor_after_last_frost_days`)
+**Anforderung:** REQ-015-A §3.2 — Frostregel, hier mit Fallback-Berechnung `sowing_outdoor_after_last_frost_days`
 **Prioritaet:** Critical
 **Kategorie:** Aussaatkalender / Edge Case / Berechnungsregel
 **Tags:** [req-015, req-015-a, eisheilige, frost-sensitivity, verzoegerung]
@@ -666,6 +666,33 @@ version: "1.5 (REQ-015) / 1.2 (REQ-015-A)"
 - Pflanze A (sensitive): gruener Auspflanzen-Balken beginnt am **16. Mai** (Tag nach Eisheiligen = max(10. Mai + 0, 15. Mai + 1))
 - Pflanze B (hardy): gruener Auspflanzen-Balken beginnt am **10. Mai** (direkt nach letztem Frost, kein Eisheiligen-Delay)
 - Beide Balken sind gruen (`#66BB6A`)
+
+---
+
+### TC-015-041a: Aussaatkalender — Frostregel bei festen Aussaatmonaten
+
+**Zusammenfassung:** Nutzer prueft, dass feste Aussaatmonate eine frostempfindliche Pflanze nicht vor die Eisheiligen legen.
+
+**Anforderung:** REQ-015-A §3.2 — Frostregel bei `direct_sow_months`
+**Prioritaet:** Critical
+**Kategorie:** Aussaatkalender / Edge Case / Berechnungsregel
+**Tags:** [req-015, req-015-a, eisheilige, frost-sensitivity, direktsaat]
+
+**Vorbedingungen:**
+- Site vom Typ `outdoor` ohne hinterlegte Frosttermine
+- Pflanze A: `frost_sensitivity = sensitive`, `direct_sow_months = [5, 6]`
+- Pflanze B: `frost_sensitivity = sensitive`, `direct_sow_months = [3, 4]`, `harvest_months = [8]`
+
+**Testschritte:**
+1. Nutzer oeffnet den Aussaatkalender mit dieser Site
+2. Nutzer oeffnet ueber den Hinweis die Site, traegt als letzten Frost den 25. Mai ein und speichert
+3. Nutzer oeffnet den Aussaatkalender erneut
+
+**Erwartetes Ergebnis:**
+- Schritt 1: Letzter Frost und Eisheilige stehen auf dem 15. Mai und sind als angenommen gekennzeichnet
+- Schritt 1: Der Balken von Pflanze A beginnt am **16. Mai** und endet am 30. Juni
+- Schritt 1: Pflanze B hat keinen Auspflanzen-Balken; der Kalender nennt sie im Hinweis, ihr Ernte-Balken bleibt
+- Schritt 3: Der letzte Frost ist nicht mehr als angenommen gekennzeichnet; Pflanze A beginnt am **25. Mai**
 
 ---
 
