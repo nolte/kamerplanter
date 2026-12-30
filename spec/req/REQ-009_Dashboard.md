@@ -7,7 +7,7 @@ Kategorie: Visualisierung
 Fokus: Beides
 Technologie: FastAPI, React 19, ArangoDB, Recharts (v1), Polling (v1) / WebSocket (Phase 2)
 Status: Entwurf
-Version: 2.3 (Dashboard-Konfiguration ist ein persönlicher Datensatz — Löschen ab Gärtner)
+Version: 2.4 (Dashboards je Nutzer und Mandant nach REQ-045 v2.0)
 Abhängigkeit: REQ-021 (Erfahrungsstufen), REQ-022 (Pflegeerinnerungen), REQ-024 v1.3 (Multi-Tenant), REQ-027 v1.4 (Light-Modus), REQ-031 v2.1 (KI-Daily-Tip), REQ-032 (Drucksicht), UI-NFR-001, UI-NFR-003 (Bundle-Budget), UI-NFR-012 (PWA-Offline), UI-NFR-019 (Kiosk-Variante), NFR-007 (Performance)
 ```
 
@@ -15,6 +15,7 @@ Abhängigkeit: REQ-021 (Erfahrungsstufen), REQ-022 (Pflegeerinnerungen), REQ-024
 
 | Version | Datum | Änderungen |
 |---------|-------|-----------|
+| 2.4 | 2026-12-30 | **Angleichung an REQ-045 v2.0 (F-22, #2502):** Dashboard-Konfiguration liegt je Nutzer und Mandant in `dashboards` (Dashboard → Ansichten → Layout); Modell, Katalog und Einstellungsschema stehen in REQ-045 §2/§3.3a. Jedes Mitglied verwaltet seine eigenen, auch mit Leserechten. Kein Teilen (`is_public`) in v1. |
 | 2.1 | 2026-04-27 | **W-020 Konsolidierung:** Konflikte mit jüngeren Specs aufgelöst (siehe §1.4). v1-Scope: REST-Polling statt WebSocket (UI-NFR-012 Konsistenz, W-011), festes Layout pro Erfahrungsstufe (REQ-021) statt Drag-and-Drop, Recharts statt Plotly+D3.js (UI-NFR-003 Bundle-Budget W-016). WebSocket + Drag-Drop + ML-Optimierungs-Suggestions in Phase 2. Cross-Refs zu REQ-022, REQ-024, REQ-027, UI-NFR-019 ergänzt. Neue Sektionen: §1.4 Konsolidierung, §1.5 Erfahrungsstufen-Sets, §1.6 Light-Modus-Verhalten. |
 | 2.0 | (vorher) | Maximal Erweitert — 6 Dashboard-Typen, Drag&Drop, WebSocket, Plotly/D3, ML-Forecasts. |
 
@@ -139,7 +140,7 @@ REQ-009 v2.0 wurde vor mehreren jüngeren Specs erstellt (REQ-021 Erfahrungsstuf
 | Bereich | v2.0 (ursprünglich) | v2.1 v1-Scope | v2.1 Phase 2 | Begründung |
 |---------|---------------------|---------------|--------------|-----------|
 | Real-Time-Updates | WebSocket-Deltas | **REST-Polling** mit Per-Widget-Intervallen (siehe §1.5 Tabelle) | WebSocket für `sensor_live`, `ipm_alerts` | UI-NFR-012 PWA-Offline (Service-Worker-Komplexität bei Offline-Reconnect); W-011 (KI-Features Online-only); 100-User-Last-Schätzung 30 req/s ist akzeptabel |
-| Layout | Drag-and-Drop pro User | **Festes Layout** pro Erfahrungsstufe (REQ-021); Show/Hide einzelner Widgets pro User | Drag-and-Drop-Reorder | Reduziert Frontend-Komplexität; konsistent zu Beginner-/Expert-Differenzierung in fieldConfigs.ts (REQ-021) |
+| Layout | Drag-and-Drop pro User | Default pro Erfahrungsstufe (REQ-021), darüber eigene Dashboards je Nutzer und Mandant mit Drag-and-Drop (**REQ-045 v2.0**) | Dashboards teilen | Reduziert Frontend-Komplexität; konsistent zu Beginner-/Expert-Differenzierung in fieldConfigs.ts (REQ-021) |
 | Charts | Plotly + D3.js + Recharts | **Recharts** (MUI-Theme-konsistent) | Plotly für komplexe Analytics-Dashboards | UI-NFR-003 W-016 Bundle-Budget 300KB; Plotly+D3 schießen das Budget allein |
 | ML-Optimierungs-Suggestions (§1 „6. Analytics Dashboard") | ML-basierte Empfehlungen | KI-Daily-Tip via REQ-031 §6.3 (deterministisch via Knowledge Service) | Eigenständige ML-Korrelations-Engine | REQ-031 deckt KI-Empfehlungen ab; eigene ML-Pipeline ist out-of-scope für v1 |
 | PDF-Export | im DoD erwähnt | **Verweis auf REQ-032** (Druckansichten & Export) | — | REQ-032 ist Single Source of Truth für Druck/Export |
@@ -203,6 +204,9 @@ Im Light-Modus bekommt der System-User automatisch ein Default-Layout (Intermedi
 ## 2. ArangoDB-Modellierung
 
 ### Nodes:
+> **Umgesetzt ist das Modell aus REQ-045 §2** (Collection `dashboards`, Widgets eingebettet, kein eigener
+> `:Widget`-Knoten, kein `is_public`). Die folgenden Knoten sind der Entwurf aus v2.0 dieser Spezifikation.
+
 - **`:Dashboard`** - Dashboard-Konfiguration
   - Properties:
     - `dashboard_id: str`
@@ -1304,7 +1308,7 @@ und Tenant-Mitgliedschaft.
 | Ressource | Lesen | Anlegen | Ändern | Löschen | Sonderaktionen |
 |-----------|-------|---------|--------|---------|----------------|
 | Dashboard-Daten (Tenant-scoped) | Alle Rollen | — | — | — | — |
-| Dashboard-Konfiguration | Alle Rollen | Ab Gärtner | Ab Gärtner | Ab Gärtner | Persönlicher Datensatz (`owner_id`): die Eigentümerprüfung ist ein Service-Prädikat, keine Rollenangabe (REQ-049 §3.1). „Nur Leitung" beim Löschen wäre die mechanische Abbildung und ergäbe eine Rolle, die ihr eigenes Dashboard anlegen, aber nicht entfernen darf |
+| Dashboard-Konfiguration | Alle Rollen | Alle Rollen | Alle Rollen | Alle Rollen | Persönlicher Datensatz (`user_key` + `tenant_key`, REQ-045 §4): die Eigentümerprüfung ist ein Service-Prädikat, keine Rollenangabe (REQ-049 §3.1). „Nur Leitung" beim Löschen wäre die mechanische Abbildung und ergäbe eine Rolle, die ihr eigenes Dashboard anlegen, aber nicht entfernen darf |
 | Widget-Einstellungen | Alle Rollen | Ab Gärtner | Ab Gärtner | Ab Gärtner | Persönlicher Datensatz (`owner_id`): die Eigentümerprüfung ist ein Service-Prädikat, keine Rollenangabe (REQ-049 §3.1). „Nur Leitung" beim Löschen wäre die mechanische Abbildung und ergäbe eine Rolle, die ihr eigenes Dashboard anlegen, aber nicht entfernen darf |
 
 ## 5. Abhängigkeiten

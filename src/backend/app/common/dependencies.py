@@ -207,6 +207,7 @@ if TYPE_CHECKING:
     from app.data_access.arango.system_settings_repository import ArangoSystemSettingsRepository
     from app.data_access.arango.tenant_erasure_executor import ArangoTenantErasureExecutor
     from app.data_access.arango.tenant_erasure_repository import ArangoTenantErasureRepository
+    from app.data_access.arango.user_dashboard_repository import ArangoUserDashboardRepository
     from app.data_access.arango.weather_forecast_repository import ArangoWeatherForecastRepository
     from app.data_access.arango.weather_source_config_repository import ArangoWeatherSourceConfigRepository
     from app.data_access.external.ha_client import HomeAssistantClient
@@ -292,6 +293,7 @@ if TYPE_CHECKING:
     from app.domain.services.system_settings_service import SystemSettingsService
     from app.domain.services.task_entity_guard import TaskEntityGuard
     from app.domain.services.tenant_export_service import TenantExportService
+    from app.domain.services.user_dashboard_service import UserDashboardService
     from app.domain.services.user_preference_service import UserPreferenceService
     from app.domain.services.water_balance_service import WaterBalanceService
     from app.domain.services.watering_deferral_service import WateringDeferralService
@@ -1705,6 +1707,8 @@ def get_tenant_service() -> TenantService:
         invitation_emails_per_day=settings.tenant_invitation_emails_per_day,
         # #2226 review SEC-001 — a membership that ends deletes the member's iCal feeds in the tenant.
         calendar_feed_repo=get_calendar_feed_repo(),
+        # REQ-045 §4.1 (F-22) — and the member's own dashboards in it.
+        dashboard_repo=get_user_dashboard_repo(),
         # #2137 (MT-041, REQ-023 §5b) — the keys of the tenant's service accounts.
         api_key_repo=get_api_key_repo(),
         # REQ-056 §7.4 (#2142) — the member limit (#2133, under TENANT_MAX_MEMBERS_CEILING) and the
@@ -2009,6 +2013,19 @@ def get_user_preference_service() -> UserPreferenceService:
     from app.domain.services.user_preference_service import UserPreferenceService
 
     return UserPreferenceService(get_db())
+
+
+def get_user_dashboard_repo() -> ArangoUserDashboardRepository:
+    from app.data_access.arango.user_dashboard_repository import ArangoUserDashboardRepository
+
+    return ArangoUserDashboardRepository(get_db())
+
+
+def get_user_dashboard_service() -> UserDashboardService:
+    """REQ-045 v2.0 — the caller's dashboards in a tenant."""
+    from app.domain.services.user_dashboard_service import UserDashboardService
+
+    return UserDashboardService(get_user_dashboard_repo(), get_user_preference_service())
 
 
 def get_care_reminder_repo() -> ArangoCareReminderRepository:

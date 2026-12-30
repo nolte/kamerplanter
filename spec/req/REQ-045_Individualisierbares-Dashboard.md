@@ -7,7 +7,7 @@ Kategorie: Visualisierung / Benutzerführung
 Fokus: Frontend (mit Backend-Persistenz)
 Technologie: FastAPI, React 19, ArangoDB, react-grid-layout (lazy), MUI 7, Redux Toolkit, TanStack Query
 Status: Entwurf
-Version: 1.5 (Bearbeiten-Modus: Widget-Inhalt inert, Sitzung endet erst nach erfolgreichem Speichern)
+Version: 2.1 (Dashboard-Modell v3: mehrere Dashboards mit Ansichten je Nutzer und Mandant, gemeinsamer Widget-Katalog)
 Abhängigkeit: REQ-009 (Dashboard-Widget-Katalog & Datenquellen — SSOT), REQ-021 (Erfahrungsstufen), REQ-042 (Modulare Feature-Sichtbarkeit), REQ-024 (Multi-Tenant/Permission-Matrix), REQ-027 (Light-Modus), REQ-020 (Onboarding), REQ-022 (Pflegeerinnerungen), REQ-031 (KI-Daily-Tip), UI-NFR-001 (Responsive), UI-NFR-002 (Barrierefreiheit), UI-NFR-003 (Bundle-Budget), UI-NFR-012 (PWA-Offline), UI-NFR-019 (Kiosk-Modus), NFR-007 (Performance)
 ```
 
@@ -15,6 +15,8 @@ Abhängigkeit: REQ-009 (Dashboard-Widget-Katalog & Datenquellen — SSOT), REQ-0
 
 | Version | Datum | Änderungen |
 |---------|-------|-----------|
+| 2.1 | 2026-12-30 | **Mandantenwechsel, Übernahme und Reste (F-22, Epic #2502).** §3.7: Das lokale Dashboard wartet auf eine offene Übernahme des früheren Light-Modus-Gartens und wandert in den übernommenen Garten; es wird nie vor der Bestätigung des Servers gelöscht. Jeder Wechsel des aktiven Mandanten verwirft die geladenen Dashboards, und ein Speichern nennt seine Ansicht. §3.8: Eine Bearbeitungssitzung endet mit einem Hinweis, wenn der Garten wechselt. §4.1: Ein Rest einer beendeten Mitgliedschaft steht in der Datenauskunft und wird beim erneuten Beitritt gelöscht. |
+| 2.0 | 2026-12-30 | **Dashboard-Modell v3 (F-22, Epic #2502).** Dashboards gehören einem Nutzer **in einem Mandanten** und liegen in der neuen Collection `dashboards` (§2, bisher „keine neuen Collections"): Dashboard → Ansichten → Layout. Das bisherige `dashboard_layout` an der `UserPreference` wird beim Lesen als erstes Dashboard abgeleitet und erst beim ersten Schreiben übernommen; es bleibt unverändert stehen (§2.2). Neue Endpunkte `…/dashboards` mit Revisionsprüfung je Ansicht (§3.2). **Ein** Widget-Katalog für Frontend und Backend samt Einstellungsschema; ungültige Einstellungen eines bekannten Widgets sind 422 (§3.3a). Unbekannte und modul-ausgeblendete Widgets bleiben beim Speichern erhalten und lassen sich im Bearbeiten-Modus bzw. in der Einstellungssektion entfernen (§3.6, Szenarien 3/5). Jedes Mitglied, auch mit Leserechten, verwaltet seine eigenen Dashboards; API-Schlüssel sind ausgeschlossen (§4). Lebenszyklus: nicht im Mandanten-Archiv, gelöscht mit Mandant, Mitgliedschaft und Konto, Teil der Datenauskunft (§4.1). Betreiberentscheidungen 2026-11-17 und 2026-12-25. |
 | 1.5 | 2026-12-26 | **Bearbeiten-Modus: Sitzung endet nur durch den Nutzer oder nach erfolgreichem Speichern (§3.8).** Der Widget-Inhalt ist im Bearbeiten-Modus inert — eigene Schaltflächen und Links eines Widgets sind weder anklickbar noch per Tab erreichbar; Kebab-Menü und Größen-Griff bleiben bedienbar (Betreiberentscheidung 2026-12-26, #3375). „Speichern" beendet die Sitzung erst, wenn das Layout gespeichert ist; schlägt das Speichern fehl, bleiben Arbeitskopie und ungespeicherter Zustand erhalten, eine Fehlermeldung erscheint, und der optimistisch gesetzte Store-Wert wird zurückgenommen (UI-NFR-008 R-009, #3371). |
 | 1.2 | 2026-07-04 | **Scope-Erweiterung + Review-Nachschärfung.** Pro-Breakpoint-Layouts (getrennt Desktop/Tablet/Mobile) von Phase 2 nach **v1** gezogen → Datenmodell auf `schema_version 2` umgestellt: `widgets` (welche + Config, breakpoint-unabhängig) getrennt von `placements` pro Breakpoint (`lg`/`md`/`sm`). Discoverability-Findings U-004 (Deep-Link von `/dashboard` → Einstellungen) + U-005 (First-Use-Coachmark) in v1 aufgenommen. Neue UI-NFR-Regeln referenziert: UI-NFR-002 R-024..R-027 (Drag-and-Drop-Alternativen / Meaningful Sequence dynamischer Grids), UI-NFR-003 R-028 (route-spezifisches Bundle-Budget). |
 | 1.1 | 2026-07-04 | **Frontend-Design-Review eingearbeitet** (`spec/analysis/req-045-frontend-design-review.md`): K-001 Read-Only-Rendering von `react-grid-layout` entkoppelt (reines CSS-Grid; DnD-Library erst im Bearbeiten-Modus lazy) — löst den Bundle-Budget-Selbstwiderspruch. K-002 Touch-Targets auf **48 px** (UI-NFR-001 R-011) korrigiert. Neu: DOM-Order-Regel `(y, x)` (U-002), Empty-State bei 0 Widgets (U-003), tastaturbedienbares Kebab-Menü im Bearbeiten-Modus (U-001), Resize-Handle-Hit-Area 48 px (U-006), `prefers-reduced-motion` (O-003). Offen (Issue #368): U-004/U-005 Discoverability, O-001 Parallel-Load, neue UI-NFR-Regeln. |
@@ -52,72 +54,87 @@ REQ-009 liefert einen reichen Katalog an Dashboard-Widgets, legt aber in v2.1 (K
 | Per-Widget-Konfiguration (z.B. Standort, Zeitraum) | ✅ (für Widgets mit `config_schema`) | — |
 | Zurücksetzen auf Erfahrungsstufen-Default | ✅ | — |
 | Persistenz pro Nutzer & Tenant (+ Light-Modus localStorage) | ✅ | — |
-| Ein Dashboard pro Nutzer | ✅ | — |
+| Modell für mehrere Dashboards mit Ansichten, je Nutzer und Mandant | ✅ (v2.0, §2) | — |
 | **Pro-Breakpoint-Layouts (getrennt Desktop/Tablet/Mobile)** | ✅ (v1.2; `placements` je Breakpoint, fehlender Breakpoint aus `lg` abgeleitet) | — |
 | **Discoverability: Deep-Link `/dashboard` → Einstellungen (U-004)** | ✅ (v1.2) | — |
 | **Discoverability: einmaliger First-Use-Coachmark (U-005)** | ✅ (v1.2) | — |
-| Mehrere benannte Dashboards / Tabs | — | ✅ |
+| Dashboards und Ansichten anlegen, benennen, sortieren, löschen (Oberfläche, bis zu 10 je Mandant bzw. Dashboard) | — | ✅ (F-23, auf dem Modell aus v2.0) |
 | Dashboards teilen / als Tenant-Default publizieren | — | ✅ |
 | Custom-Widgets via Plugin-API | — | ✅ (REQ-009 Phase 2) |
 | WebSocket-Live-Deltas | — | ✅ (REQ-009 Phase 2) |
 
 ## 2. ArangoDB-Modellierung
 
-REQ-045 führt **keine** neuen Collections oder Edges ein. Das personalisierte Layout wird als
-zusätzliches Feld an der bestehenden `UserPreference` (Collection `USER_PREFERENCES`,
-tenant-scoped) gespeichert — genau wie `module_visibility` (REQ-042). Damit gilt automatisch:
+Dashboards liegen seit v2.0 in der Collection **`dashboards`**: ein Dokument je Dashboard, gebunden an
+`tenant_key` **und** `user_key`. Kanten gibt es keine. Das frühere Feld `dashboard_layout` an der
+`UserPreference` (ein Layout je Nutzer, in allen Mandanten gleich) ist nur noch die Quelle der Übernahme (§2.2).
 
-- Ein Layout **pro Nutzer pro Tenant** (Tenant-Isolation über `user_key` + tenant-scoped Collection).
-- Kein zusätzlicher Graph-Traversal; Laden/Speichern über das bestehende `BaseArangoRepository`.
-
-### Erweiterung `UserPreference` (Dokument in `USER_PREFERENCES`)
+### 2.1 Dokument in `dashboards`
 
 ```jsonc
 {
   "_key": "…",
-  "user_key": "users/…",
-  "experience_level": "beginner",       // REQ-021 — Quelle des Default-Layouts
-  "module_visibility": { "…": "…" },    // REQ-042 — gated welche Widgets wählbar sind
-  "dashboard_layout": {                  // NEU (REQ-045); null/absent => Default aus experience_level
-    "schema_version": 2,                  // v2: welche-Widgets von Positionen getrennt (per Breakpoint)
-    "widgets": [                          // WELCHE Widgets (+ Config) — breakpoint-unabhängig
-      {
-        "instance_id": "w-8f3c…",         // eindeutig innerhalb dieses Layouts (uuid4)
-        "widget_key": "tasks_today",      // referenziert dashboardWidgetCatalog / REQ-009 §1.5
-        "config": {}                       // widget-spezifisch, validiert gegen config_schema
+  "tenant_key": "…",
+  "user_key": "…",
+  "schema_version": 3,
+  "name": null,                  // null => die Oberfläche zeigt eine übersetzte Vorgabe
+  "order": 0,
+  "is_default": true,
+  "views": [                     // mindestens eine; die Reihenfolge der Liste ist die Reihenfolge der Ansichten
+    {
+      "view_id": "view-1",       // eindeutig innerhalb des Dashboards
+      "name": null,
+      "revision": 4,             // zählt bei jedem Schreiben dieser Ansicht um 1 hoch (§3.2)
+      "layout": {                // null => Default der Erfahrungsstufe (§3.5)
+        "schema_version": 2,
+        "widgets": [
+          { "instance_id": "w-8f3c…", "widget_key": "tasks_today", "config": {} }
+        ],
+        "placements": {
+          // lg = Desktop ≥1200px (12 cols), md = Tablet 600–1199px (8 cols), sm = Mobile <600px (4 cols)
+          "lg": [ { "instance_id": "w-8f3c…", "x": 0, "y": 0, "w": 4, "h": 4 } ]
+        }
       }
-    ],
-    "placements": {                        // WO die Widgets liegen — je Breakpoint (UI-NFR-001)
-      // lg = Desktop ≥1200px (12 cols), md = Tablet 600–1199px (8 cols), sm = Mobile <600px (4 cols)
-      "lg": [ { "instance_id": "w-8f3c…", "x": 0, "y": 0, "w": 4, "h": 4 } ],
-      "md": [ { "instance_id": "w-8f3c…", "x": 0, "y": 0, "w": 4, "h": 4 } ],
-      "sm": [ { "instance_id": "w-8f3c…", "x": 0, "y": 0, "w": 4, "h": 4 } ]
     }
-  }
+  ]
 }
 ```
 
 **Semantik:**
 
-- `dashboard_layout == null` (bzw. Feld fehlt) → das Frontend rendert das aus `experience_level`
-  abgeleitete Default-Layout (`DEFAULT_DASHBOARD_LAYOUT_BY_EXPERTISE`, §3). Das Default wird **nicht**
-  materialisiert gespeichert — erst die erste Nutzeränderung persistiert ein vollständiges Layout
-  (Set-Semantik, identisch zu `saveModuleVisibility`, REQ-042).
-- **`widgets`** ist die **vollständige** Widget-Liste des Nutzers (welche Widgets + deren `config`) — die
-  eine Quelle der Wahrheit dafür, *welche* Widgets angezeigt werden, breakpoint-unabhängig (kein Delta).
-- **`placements`** hält je Breakpoint (`lg`/`md`/`sm`) die *Positionen*. Jeder `placement`-Eintrag
-  referenziert eine `instance_id` aus `widgets`. Ein **fehlender Breakpoint wird aus `lg` abgeleitet**
-  (Auto-Stapelung / react-grid-layout-Auto-Generate) — der Nutzer *kann* jeden Breakpoint anpassen, *muss*
-  aber nicht. So bleibt „welche Widgets" über alle Breakpoints konsistent; nur die Anordnung divergiert.
-- **Migration v1→v2:** Ein Alt-Layout mit `columns` + `widgets[].x/y/w/h` wird gelesen als `lg`-Placement;
-  `widgets` verliert die Positionsfelder, `md`/`sm` werden abgeleitet. Konvertierung beim Laden (tolerant).
-- Zurücksetzen = `dashboard_layout` auf `null` setzen (PATCH mit explizitem `null`) → Default greift wieder.
+- `layout == null` → das Frontend rendert das aus `experience_level` abgeleitete Default (§3.5). `null` bleibt
+  `null`, auch wenn das Dashboard gespeichert ist, und folgt damit weiter der Erfahrungsstufe.
+- **`widgets`** ist die **vollständige** Widget-Liste der Ansicht, breakpoint-unabhängig (kein Delta). Mehrere
+  Instanzen desselben `widget_key` sind zulässig.
+- **`placements`** hält je Breakpoint (`lg`/`md`/`sm`) die *Positionen*; ein fehlender Breakpoint wird aus `lg`
+  abgeleitet.
+- Grenzen gegen übergroße Dokumente: höchstens 100 Widgets je Ansicht, `config` je Widget höchstens 4096 Zeichen
+  JSON. Die fachlichen Grenzen (10 Dashboards, 10 Ansichten) gehören zur Verwaltung (F-23); das Modell schließt sie
+  nicht aus.
+- Zurücksetzen = `layout` der Ansicht auf `null` setzen.
+
+### 2.2 Übernahme des bisherigen Layouts (lazy)
+
+- **Lesen schreibt nicht (#1461).** Hat der Nutzer im Mandanten noch kein Dashboard, leitet der Server beim Lesen
+  genau eines ab: `is_default`, eine Ansicht `view-1` mit `revision: 0`, `layout` = das bisherige
+  `UserPreference.dashboard_layout` (auch `null`). Sein `_key` ist aus Mandant und Nutzer berechnet und ändert sich
+  mit dem Speichern nicht.
+- **Der erste Schreibvorgang speichert es.** Zwei gleichzeitige erste Schreibvorgänge treffen denselben `_key`; der
+  zweite wird wie jeder andere Konflikt behandelt (§3.2).
+- Ein Nutzer in mehreren Mandanten übernimmt sein bisheriges Layout in jeden; danach entwickeln sie sich getrennt.
+- **Das alte Feld bleibt stehen.** Es wird weder gelöscht noch mitgeschrieben: Ein älterer Client und eine auf die
+  Vorversion zurückgesetzte Installation arbeiten mit dem Stand vor der Übernahme weiter. Mitschreiben würde die
+  Änderung aus einem Mandanten in die noch nicht übernommenen Mandanten tragen. Was ein alter Client in das Feld
+  schreibt, wirkt nur in Mandanten ohne gespeichertes Dashboard.
+- **v1 → v2 des Layouts:** Ein Alt-Layout mit `columns` + `widgets[].x/y/w/h` wird beim Laden als `lg`-Placement
+  gelesen (tolerant).
 
 ## 3. Technische Umsetzung
 
 ### 3.1 Backend — Datenmodell & Validierung (Pydantic v2)
 
-Erweiterung von `app/domain/models/user_preference.py`:
+Das Layout einer Ansicht ist das Modell `DashboardLayout` aus `app/domain/models/user_preference.py`; `UserDashboard`
+und `DashboardView` (§2.1) liegen in `app/domain/models/user_dashboard.py`:
 
 ```python
 from uuid import uuid4
@@ -154,9 +171,8 @@ class WidgetPlacement(BaseModel):
 class DashboardLayout(BaseModel):
     """Personalisiertes Dashboard-Layout eines Nutzers (REQ-045).
 
-    Set-Semantik: enthält die vollständige Widget-Liste des Nutzers. Ein
-    unbekannter `widget_key` (nicht in der Backend-Widget-Registry) wird beim
-    Speichern verworfen und geloggt — analog zu module_visibility (REQ-042).
+    Set-Semantik: enthält die vollständige Widget-Liste der Ansicht. Ein
+    unbekannter `widget_key` bleibt erhalten (v2.0, §3.6).
     Positionen liegen je Breakpoint in `placements`; ein fehlender Breakpoint
     wird clientseitig aus `lg` abgeleitet.
     """
@@ -197,42 +213,11 @@ class UserPreference(BaseModel):
     dashboard_layout: DashboardLayout | None = None
 ```
 
-**Registry & Verwerfung unbekannter Widgets** (im `UserPreferenceService`, analog zu
-`KNOWN_MODULE_KEYS`): eine `KNOWN_WIDGET_KEYS`-Menge hält die Backend-Wahrheit; sie **muss synchron**
-zum Frontend-`dashboardWidgetCatalog` gehalten werden (Contract-Test, §6).
+`UserPreference.dashboard_layout` bleibt für ältere Clients unverändert beschreibbar: Nur dieser Weg verwirft
+unbekannte `widget_key`s weiterhin (Warn-Log), damit sich an der bestehenden Schnittstelle nichts ändert.
 
-```python
-KNOWN_WIDGET_KEYS: frozenset[str] = frozenset({
-    "quick_actions", "active_plants_summary", "tasks_today", "care_reminders",
-    "daily_tip", "weather_forecast", "onboarding_progress", "winter_protection",
-    "ipm_alerts", "harvest_forecast", "next_calendar_events", "community_activity",
-    "sensor_live", "tank_status", "phase_timeline", "vpd_gauge", "plant_grid",
-})
-
-
-def _sanitize_layout(layout: DashboardLayout) -> DashboardLayout:
-    """Verwirft Widgets mit unbekanntem widget_key (Warn-Log), behält den Rest.
-
-    Bewusst tolerant (wie module_visibility): das Backend lehnt ein Layout nicht
-    komplett ab, nur weil ein Widget-Key noch/nicht mehr existiert (Forward-/
-    Backward-Kompatibilität über Client-Versionen hinweg).
-    """
-    keep, dropped = [], []
-    for widget in layout.widgets:
-        (keep if widget.widget_key in KNOWN_WIDGET_KEYS else dropped).append(widget)
-    if dropped:
-        logger.warning(
-            "dashboard_layout.unknown_widgets_dropped",
-            widget_keys=[w.widget_key for w in dropped],
-        )
-    # Placements verwaister instance_ids ebenfalls entfernen (Konsistenz je Breakpoint).
-    kept_ids = {w.instance_id for w in keep}
-    pruned = {
-        breakpoint: [p for p in places if p.instance_id in kept_ids]
-        for breakpoint, places in layout.placements.items()
-    }
-    return layout.model_copy(update={"widgets": keep, "placements": pruned})
-```
+**Unbekannte Widgets im Modell v3** werden nicht verworfen. Der Server kennt ihr Schema nicht und prüft ihre
+`config` nur auf die Größe (§2.1).
 
 > **Hinweis (Nicht-Ziel):** Das Backend prüft `x/y/w/h` nur auf Wertebereiche (Pydantic-Constraints),
 > **nicht** auf Überlappungsfreiheit. Ein kollisionsfreies, aufgeräumtes Layout ist Verantwortung des
@@ -240,34 +225,25 @@ def _sanitize_layout(layout: DashboardLayout) -> DashboardLayout:
 
 ### 3.2 Backend — API
 
-REQ-045 erweitert die bestehenden `UserPreference`-Endpunkte (tenant-scoped,
-`/api/v1/t/{tenant_slug}/user-preferences`) statt neue einzuführen:
-
-| Methode | Pfad | Zweck |
+| Methode | Pfad (`/api/v1/t/{tenant_slug}` +) | Zweck |
 |---------|------|-------|
-| `GET` | `…/user-preferences` | liefert `UserPreferenceResponse` **inkl. `dashboard_layout`** |
-| `PATCH` | `…/user-preferences` | akzeptiert `dashboard_layout: DashboardLayout \| null` (null = Reset) |
-| `GET` | `…/dashboard/widgets/catalog` | **NEU** — verfügbarer Widget-Katalog des aktuellen Nutzers (server-autoritativ gefiltert, §3.3) |
+| `GET` | `/dashboards` | eigene Dashboards im Mandanten, sortiert nach `order`; ohne gespeichertes das abgeleitete (§2.2) |
+| `PATCH` | `/dashboards/{key}/views/{view_id}` | Layout **einer** Ansicht schreiben: `{ "base_revision": int, "layout": DashboardLayout \| null }`; Antwort ist das Dashboard |
+| `GET` | `/dashboard/widgets/catalog` | verfügbarer Widget-Katalog des aktuellen Nutzers (§3.3) |
+| `GET`/`PATCH` | `/user-preferences` | unverändert; `dashboard_layout` nur noch für ältere Clients (§2.2) |
 
-Schema-Erweiterungen (`app/api/v1/user_preferences/schemas.py`):
+Anlegen, Umbenennen, Sortieren und Löschen von Dashboards und Ansichten ergänzt F-23.
 
-```python
-class UserPreferenceResponse(BaseModel):
-    # … bestehende Felder …
-    dashboard_layout: DashboardLayout | None = None
+**Zwei Geräte, eine Ansicht (Revisionsprüfung).** Der Client schickt mit `base_revision` die Revision, auf der seine
+Änderung beruht. Stimmt sie nicht mit der gespeicherten überein, antwortet der Server **409**
+`DASHBOARD_REVISION_CONFLICT` mit `details[0].current_revision` und schreibt nichts. Prüfung und Schreiben sind eine
+Anweisung; geschrieben werden nur `layout` und `revision` dieser Ansicht (und `updated_at`), so dass eine gleichzeitige
+Änderung an einer anderen Ansicht oder am Namen bestehen bleibt. Die Oberfläche meldet den Konflikt, lädt den
+gespeicherten Stand nach und überschreibt ihn nie ungefragt: Im Bearbeiten-Modus bleibt die Arbeitskopie erhalten, und
+der Nutzer entscheidet zwischen „Trotzdem speichern" und „Abbrechen"; in der Einstellungssektion erscheint der
+gespeicherte Stand. Mehrere schnelle Änderungen desselben Clients laufen nacheinander und sind kein Konflikt.
 
-
-class UserPreferenceUpdate(BaseModel):
-    # … bestehende optionale Felder …
-    dashboard_layout: DashboardLayout | None = None
-    # Reset erfordert explizites null → PATCH darf `exclude_none` NICHT auf dieses
-    # Feld anwenden. Umsetzung: `exclude_unset=True` verwenden und im Service
-    # zwischen "nicht gesendet" (unset) und "auf null gesetzt" (Reset) unterscheiden.
-```
-
-> **Reset-Semantik (wichtig):** Der bestehende `PATCH`-Handler nutzt `model_dump(exclude_none=True)`.
-> Für `dashboard_layout` muss auf `exclude_unset=True` umgestellt werden, damit ein bewusst gesendetes
-> `null` (Zurücksetzen) nicht verschluckt wird. Felder, die der Client nicht sendet, bleiben unverändert.
+Ein fremdes Dashboard — anderer Nutzer oder anderer Mandant — und eine unbekannte Ansicht sind **404**.
 
 **Datenquelle der Widget-Inhalte:** REQ-045 fügt **keine** eigenen Datenendpunkte hinzu. Widget-Inhalte
 kommen aus REQ-009: dem Aggregations-Endpunkt `GET …/dashboard/aggregated?widgets=<keys>` (Initial-Load)
@@ -303,6 +279,34 @@ Regeln für `available`:
 
 Nicht verfügbare Widgets erscheinen im Settings-Tab **ausgegraut mit Begründung** (nicht unsichtbar) und
 werden beim Rendern des Dashboards übersprungen (kein leerer Container) — analog `ModuleGuard` (REQ-042).
+
+### 3.3a Ein Katalog für Frontend und Backend (v2.0)
+
+`src/frontend/src/contracts/dashboard-widgets.json` ist die eine Quelle für die Metadaten jedes Widgets: `category`,
+`default_level`, `default_size`, `min_size`, `max_size`, `required_module`, `requires_smart_home`, `light_gated`,
+`requires_ai` und `config_schema`. Das Frontend liest die Datei zur Laufzeit; das Backend-Image enthält das Frontend
+nicht, deshalb führt `dashboard_widget_catalog.py` dieselben Werte, und ein Contract-Test vergleicht **alle** Felder.
+
+`config_schema` ordnet jedem Einstellungsnamen einen Typ zu: `string` (mit `max_length`) oder `integer` (mit `minimum`
+und `maximum`). Alle Einstellungen sind optional; ein leeres Schema heißt „keine Einstellungen" (`hasConfig` folgt
+daraus).
+
+| Widget | Einstellung | Regel |
+|--------|-------------|-------|
+| `weather_forecast` | `location` | Text, höchstens 200 Zeichen |
+| `harvest_forecast` | `timeframe_days` | ganze Zahl, 1–365 |
+
+- **Schreiben:** Eine unbekannte Einstellung oder ein Wert außerhalb des Schemas ist bei einem bekannten Widget
+  **422** mit dem Feld `layout.widgets[i].config.<name>`. Der Konfigurations-Dialog prüft gegen dasselbe Schema und
+  lässt einen ungültigen Wert nicht speichern; ein geleertes Feld entfernt die Einstellung.
+- **Lesen:** Eine gespeicherte Einstellung, die dem Schema nicht (mehr) entspricht — das alte Layout wurde nie
+  geprüft —, lässt der Server in der Antwort weg. Sonst würde ein Altwert jedes weitere Speichern der Ansicht mit 422
+  blockieren.
+
+Bereinigte Abweichungen: `quick_actions` hat die Höhe 4, `care_reminders` hängt am Modul `tasks`,
+`winter_protection` am Modul `overwintering`; die Smart-Home-Bindung von `tank_status` steht jetzt im Katalog. Der
+Server wertet sie nicht in `available` aus, weil die Oberfläche den Schalter sofort anwendet und die Antwort je
+Sitzung nur einmal geladen wird.
 
 ### 3.4 Frontend — Widget-Katalog & Registry
 
@@ -375,32 +379,39 @@ Verfügbarkeit eines Widgets im Frontend = `catalog[key].available` (aus §3.3) 
 Nutzer nachträglich ausblendet, wird beim Rendern übersprungen und im Settings-Tab als „inaktiv (Modul
 ausgeblendet)" markiert — es wird **nicht** stillschweigend aus dem Layout gelöscht.
 
+**Nicht verfügbare Widgets aufräumen (v2.0, Betreiberentscheidungen 2026-11-17 und 2026-12-25).** Gemeint sind Widgets
+mit unbekanntem `widget_key` und Widgets, die gerade gesperrt sind (Modul ausgeblendet, Smart Home aus, im Light-Modus
+nicht verfügbar):
+
+- In der normalen Ansicht sind sie unsichtbar, auch ein unbekanntes Widget (kein leerer Container).
+- Im Bearbeiten-Modus stehen sie an ihrem Platz als Platzhalter „nicht verfügbar" mit dem Grund und einer sichtbaren
+  Schaltfläche „Entfernen". Enthält eine Ansicht nur solche Widgets, zeigt der Bearbeiten-Modus sie statt des
+  Leerzustands.
+- Die Einstellungssektion führt sie in „Anordnen & Größe" mit dem Grund und „Entfernen"; unter 600 px, wo es keinen
+  Bearbeiten-Modus gibt, ist das der Weg zum Aufräumen.
+
 ### 3.7 Frontend — Persistenz (Redux, Light-/Full-Modus)
 
-Analog zu `saveModuleVisibility` (REQ-042) im `userPreferencesSlice` (oder einem neuen
-`dashboardLayoutSlice`):
+Die Dashboards des aktiven Mandanten liegen im `userPreferencesSlice` neben den Nutzereinstellungen;
+`saveDashboardLayout` schreibt die gezeigte Ansicht (heute: die erste Ansicht des Standard-Dashboards).
 
-```ts
-export const saveDashboardLayout = createAsyncThunk(
-  'userPreferences/saveDashboardLayout',
-  async (layout: DashboardLayout | null) => {
-    if (isLightMode) {
-      // Light-Modus (REQ-027): kein Backend → localStorage
-      writeLocalDashboardLayout(layout);
-      return layout;
-    }
-    const pref = await api.updatePreferences({ dashboard_layout: layout });
-    return pref.dashboard_layout ?? null;
-  },
-);
-
-// Migration nach Signup (REQ-027 → Full): lokales Layout gewinnt, falls serverseitig keins existiert.
-export const migrateLocalDashboardLayout = /* analog migrateLocalModuleVisibility */;
-```
-
-- **Full-Modus:** `dashboard_layout` an `UserPreference` (PATCH), server-persistiert pro Tenant.
-- **Light-Modus:** `localStorage` (neue Lib `dashboardLayoutStorage.ts`, analog `moduleVisibilityStorage.ts`).
-- **Signup-Migration:** lokales Layout wird beim Übergang Light→Full einmalig übernommen.
+- **Full-Modus:** `GET`/`PATCH …/dashboards` (§3.2). Bis die Dashboards geladen sind, zeigt die Seite den
+  Ladezustand; schlägt das Laden fehl, eine Fehlermeldung mit „Erneut versuchen", und es wird nichts gespeichert.
+- **Light-Modus:** dasselbe Modell in `localStorage` (`kp-dashboards`, `dashboardLayoutStorage.ts`). Das frühere
+  Layout (`kp-dashboard-layout`) wird genauso übernommen wie auf dem Server: beim Lesen abgeleitet, beim ersten
+  Schreiben gespeichert, das alte Feld bleibt stehen.
+- **Übernahme nach der Registrierung:** Nach der Anmeldung wandert das lokale Dashboard einmalig in den aktiven
+  Mandanten, wenn dort noch kein eigenes Layout besteht. Besteht dort schon eines, gewinnt der Server, und der lokale
+  Stand wird verworfen.
+  - **Offene Übernahme des früheren Light-Modus-Gartens (REQ-027 §7a):** Hat das Konto darüber noch zu entscheiden,
+    wartet das lokale Dashboard. Wird der Garten übernommen, wandert es in **diesen** Garten; wird abgelehnt oder ist
+    nichts offen, in den aktiven. „Später entscheiden" lässt es liegen.
+  - **Nichts geht verloren:** Der lokale Stand wird erst gelöscht, wenn der Server das Schreiben bestätigt hat oder
+    dort bereits ein eigenes Layout liegt. Jeder Fehler, auch bei der Frage nach einer offenen Übernahme, lässt ihn
+    für den nächsten Start liegen.
+- **Abmelden und jeder Wechsel des aktiven Mandanten** (Umschalter, abgelehnter Mandant, neu geladene Mandantenliste)
+  verwerfen die geladenen Dashboards im Store. Jedes Speichern nennt die Ansicht, für die das Layout gemacht wurde; wird
+  inzwischen eine andere gezeigt, wird es abgelehnt und nichts geschrieben.
 - **Debounce:** Drag/Resize-Interaktionen werden vor dem Persistieren gebündelt (≈500 ms) — kein PATCH pro Pixel.
 
 ### 3.8 Frontend — Konfigurationsfläche (Einstellungen) + Bearbeiten-Modus
@@ -438,6 +449,9 @@ analog `ModulesSettingsTab.tsx`):
   noch per Tab erreichbar. Das Kebab-Menü und der Größen-Griff bleiben bedienbar. Die ganze Kachel ist
   der Zieh-Griff; ein Tippen auf eine Schaltfläche im Widget verlässt die Seite deshalb nicht, sondern
   greift die Kachel.
+- **Eine Sitzung gehört zu ihrer Ansicht (v2.0):** Wechselt der Garten, während eine Bearbeitung offen ist, endet sie,
+  sobald das andere Dashboard gezeigt wird. Ungespeicherte Änderungen werden nicht übernommen, und ein Hinweis sagt das.
+  Bis dahin ist „Speichern" gesperrt. In der Einstellungssektion schließt sich ein offener Konfigurationsdialog.
 - **Speichern beendet die Sitzung erst bei Erfolg (UI-NFR-008 R-009, #3371):** „Speichern" wartet auf die
   Antwort; währenddessen nehmen „Speichern" und „Abbrechen" keinen weiteren Klick an, und die
   Bearbeitungsfläche nimmt keine Änderung an (sie ginge mit dem Ende der Sitzung verloren). Erst nach
@@ -502,17 +516,29 @@ Beide Flächen mutieren denselben `DashboardLayout` (`widgets` + `placements[bre
 
 | Ressource/Endpoint | Lesen | Schreiben | Löschen/Reset |
 |--------------------|-------|-----------|---------------|
-| `dashboard_layout` (Teil der eigenen `UserPreference`) | Alle Rollen | Ab Gärtner | Ab Gärtner (via PATCH `null`) |
+| Eigene Dashboards (`…/dashboards`) | Alle Rollen | Alle Rollen | Alle Rollen (`layout: null`) |
+| `dashboard_layout` (Teil der eigenen `UserPreference`, ältere Clients) | Alle Rollen | Alle Rollen | Alle Rollen (via PATCH `null`) |
 
-> Die Rollenangaben folgen REQ-049 §3.1. Der Zusatz „nur den eigenen" ist **kein** Rollenbegriff — „Eigentümer (self)" stand hier bis #1216 als einer — sondern ein Prädikat auf Service-Ebene: jede Rolle erreicht ausschließlich ihren eigenen `dashboard_layout`, und das erzwingt der Service, nicht die Rechtetabelle.
+> Die Rollenangaben folgen REQ-049 §3.1. Der Zusatz „nur den eigenen" ist **kein** Rollenbegriff — „Eigentümer (self)" stand hier bis #1216 als einer — sondern ein Prädikat auf Service-Ebene: jede Rolle erreicht ausschließlich ihre eigenen Dashboards, und das erzwingt der Service, nicht die Rechtetabelle. Auch Beobachter schreiben (v2.0): Ein Dashboard ist eine persönliche Ansicht, keine Mandantendatei. API-Schlüssel, ob auf einen Mandanten beschränkt oder nicht, werden auf allen `…/dashboards`-Routen mit 403 abgelehnt: Ein Dashboard gehört zur Oberfläche, nicht zu einer Integration.
 | `GET …/dashboard/widgets/catalog` | Alle Rollen | — | — |
 | Widget-**Inhalte** (REQ-009 `aggregated`/Polls) | gemäß REQ-024 Permission-Matrix pro Datenquelle | — | — |
 
-- Ein Nutzer kann **nur sein eigenes** Layout lesen/schreiben; das Layout ist an `user_key` gebunden und
-  tenant-isoliert (kein Cross-User-, kein Cross-Tenant-Zugriff).
+- Ein Nutzer kann **nur seine eigenen** Dashboards lesen/schreiben; sie sind an `tenant_key` und `user_key`
+  gebunden. Ein fremdes Dashboard ist 404, nicht 403.
 - Das **Vorhandensein** eines Widgets im Layout gewährt **keinen** Datenzugriff: Widget-Inhalte werden
   weiterhin durch die REQ-024-Permission-Matrix der jeweiligen Datenquelle autorisiert. Fehlt die
   Permission, ist das Widget im Katalog `available=false` und wird nicht gerendert.
+
+### 4.1 Lebenszyklus der Daten (v2.0)
+
+| Ereignis | Dashboards |
+|----------|------------|
+| Mitgliedschaft endet (Austritt, Entfernen durch Verwaltung oder Plattform-Admin) | die eigenen in diesem Mandanten werden gelöscht; schlägt das fehl, gilt das Ende trotzdem, und der Rest wird protokolliert |
+| Mitgliedschaft beginnt (auch erneut) | ein Rest aus einer früheren Mitgliedschaft wird gelöscht, bevor das Mitglied ihn sieht |
+| Mandant wird gelöscht | alle Dashboards des Mandanten werden gelöscht (`TenantErasureEngine`) |
+| Konto wird gelöscht | alle eigenen Dashboards werden gelöscht (`ErasureEngine`) |
+| Export eines Mandanten (REQ-056 §8) | nicht enthalten: persönliche Ansichten der Konten dieser Installation |
+| Datenauskunft (REQ-025, Art. 15/20) | alle eigenen, auch ein Rest in einem verlassenen Mandanten |
 
 ## 5. Abhängigkeiten
 
@@ -551,8 +577,8 @@ Beide Flächen mutieren denselben `DashboardLayout` (`widgets` + `placements[bre
 
 ### Definition of Done (DoD):
 
-- [ ] **Widget-Katalog synchron:** Contract-Test stellt sicher, dass Frontend-`WidgetKey`/`dashboardWidgetCatalog`
-      und Backend-`KNOWN_WIDGET_KEYS` deckungsgleich sind (analog REQ-042 Modul-Contract-Test).
+- [ ] **Widget-Katalog synchron:** Contract-Test stellt sicher, dass Frontend-Katalog, Backend-Katalog und
+      `dashboard-widgets.json` in allen Feldern deckungsgleich sind (Größen, Modul-Bindung, Einstellungsschema, §3.3a).
 - [ ] **Hinzufügen/Entfernen:** Nutzer kann Widgets aus dem Katalog im Settings-Tab an-/abwählen; Änderung
       persistiert und ist nach Reload sichtbar.
 - [ ] **Anordnen (Drag-and-Drop):** Im Bearbeiten-Modus auf `/dashboard` lassen sich Widgets per Maus/Touch
@@ -570,14 +596,19 @@ Beide Flächen mutieren denselben `DashboardLayout` (`widgets` + `placements[bre
       abgeleitete Default (Beginner ≈ 7–8, Intermediate mehr, Expert alle verfügbaren Widgets).
 - [ ] **Zurücksetzen:** „Auf Standard zurücksetzen" (PATCH `dashboard_layout=null`) stellt das
       Erfahrungsstufen-Default wieder her.
-- [ ] **Persistenz pro Nutzer & Tenant:** Layout ist an `user_key` gebunden, tenant-isoliert; ein zweiter
-      Nutzer/Tenant sieht sein eigenes Layout.
+- [ ] **Persistenz pro Nutzer & Tenant:** Dashboards sind an `user_key` und `tenant_key` gebunden; ein zweiter
+      Nutzer/Tenant sieht seine eigenen, ein fremder Schlüssel ist 404.
+- [ ] **Übernahme:** Das bisherige Layout erscheint in jedem Mandanten unverändert als erstes Dashboard; Lesen
+      schreibt nicht, `null` folgt weiter der Erfahrungsstufe.
+- [ ] **Gleichzeitige Änderung:** Eine veraltete `base_revision` ist 409 und überschreibt nichts.
+- [ ] **Lebenszyklus (§4.1):** Löschung mit Mitgliedschaft, Mandant und Konto; Auskunft ja, Mandanten-Archiv nein.
 - [ ] **Light-Modus (REQ-027):** Layout wird in `localStorage` gehalten; `community_activity` nicht
       wählbar; `daily_tip` nur mit Whitelist-AI-Provider. Signup-Migration übernimmt lokales Layout.
 - [ ] **Gating (REQ-042/REQ-024):** Widget, dessen Modul ausgeblendet oder dessen Datenquelle nicht
       erlaubt ist, erscheint im Settings-Tab ausgegraut (mit Begründung) und wird nicht gerendert.
-- [ ] **Unbekannte Widgets tolerant:** Ein `widget_key`, den das Backend nicht kennt, wird beim Speichern
-      verworfen + geloggt (Layout wird nicht komplett abgelehnt).
+- [ ] **Nicht verfügbare Widgets:** Ein unbekanntes oder gesperrtes Widget bleibt beim Speichern erhalten, ist in der
+      normalen Ansicht unsichtbar und lässt sich im Bearbeiten-Modus und in der Einstellungssektion entfernen.
+- [ ] **Einstellungsschema:** Ungültige Einstellungen eines bekannten Widgets sind 422.
 - [ ] **Fehler-Isolation:** Ein fehlerhaftes Widget blockiert das Dashboard nicht (ErrorBoundary + Retry).
 - [ ] **Responsive (UI-NFR-001):** < 600 px → einspaltige Stapelung, kein Drag-and-Drop, Touch-Targets ≥ 48 px (R-011); Resize-Handle-Hit-Area ≥ 48 px.
 - [ ] **Barrierefreiheit (UI-NFR-002 R-024..R-027):** Tab-/Screenreader-Reihenfolge folgt `(y, x)` je Breakpoint; Bearbeiten-Modus per Kebab-Menü voll tastaturbedienbar (Drag-Handles nicht im Tab-Index); Reorder-Aktionen via ARIA-Live angekündigt; `prefers-reduced-motion` respektiert.
@@ -594,7 +625,7 @@ Beide Flächen mutieren denselben `DashboardLayout` (`widgets` + `placements[bre
 GIVEN: Nutzer (Full-Modus) mit Default-Layout (ohne gespeichertes dashboard_layout)
 WHEN:  Nutzer aktiviert im Settings-Tab das Widget "sensor_live" und verschiebt es
        im Bearbeiten-Modus an Position (0,0)
-THEN:  - PATCH …/user-preferences persistiert dashboard_layout mit "sensor_live" @ (0,0)
+THEN:  - PATCH …/dashboards/{key}/views/{view_id} persistiert das Layout mit "sensor_live" @ (0,0)
        - Nach Reload zeigt /dashboard "sensor_live" oben links
        - Alle übrigen Default-Widgets bleiben erhalten
 ```
@@ -603,8 +634,8 @@ THEN:  - PATCH …/user-preferences persistiert dashboard_layout mit "sensor_liv
 ```
 GIVEN: Nutzer (experience_level=intermediate) mit stark angepasstem Layout
 WHEN:  Nutzer klickt "Auf Standard zurücksetzen"
-THEN:  - PATCH sendet dashboard_layout=null (Reset, nicht "unset")
-       - GET liefert dashboard_layout=null
+THEN:  - PATCH sendet layout=null
+       - GET liefert für die Ansicht layout=null
        - /dashboard rendert das Intermediate-Default-Set
 ```
 
@@ -614,7 +645,8 @@ GIVEN: Layout enthält aktives Widget "tank_status" (requiredModule=tanks)
 WHEN:  Nutzer blendet das Modul "tanks" in den Modul-Einstellungen aus (REQ-042)
 THEN:  - "tank_status" wird auf /dashboard nicht mehr gerendert (kein leerer Container)
        - Im Dashboard-Settings-Tab erscheint es als "inaktiv (Modul ausgeblendet)"
-       - Das Widget bleibt im dashboard_layout gespeichert (kein stiller Datenverlust)
+       - Das Widget bleibt im Layout gespeichert, auch wenn die Ansicht danach gespeichert wird
+       - Im Bearbeiten-Modus steht es als Platzhalter "nicht verfügbar" mit "Entfernen"
        - Reaktiviert der Nutzer "tanks", erscheint "tank_status" wieder
 ```
 
@@ -629,10 +661,11 @@ THEN:  - /dashboard lädt das für Tenant B gespeicherte Layout
 **Szenario 5: Unbekannter Widget-Key (Vorwärtskompatibilität)**
 ```
 GIVEN: Client sendet ein Layout mit widget_key="experimental_x" (Backend kennt ihn nicht)
-WHEN:  PATCH …/user-preferences
-THEN:  - Backend verwirft nur "experimental_x" (Warn-Log), speichert die übrigen Widgets
-       - GET liefert das bereinigte Layout ohne "experimental_x"
-       - HTTP 200 (kein 422 für das gesamte Layout)
+WHEN:  PATCH …/dashboards/{key}/views/{view_id}
+THEN:  - HTTP 200, das Layout wird vollständig gespeichert, "experimental_x" eingeschlossen
+       - /dashboard zeigt "experimental_x" in der normalen Ansicht nicht
+       - Der Bearbeiten-Modus zeigt den Platzhalter "nicht verfügbar" mit "Entfernen"
+       - Unter 600 px bietet die Einstellungssektion "Entfernen" an
 ```
 
 **Szenario 6: Light-Modus-Persistenz & Migration (REQ-027)**
@@ -691,6 +724,23 @@ THEN:  - Der Client liest die Positionen als placements.lg
        - widgets tragen nur noch widget_key + config (ohne x/y/w/h)
        - md/sm werden aus lg abgeleitet
        - Beim nächsten Speichern wird schema_version=2 persistiert
+```
+
+**Szenario 12: Dieselbe Ansicht auf zwei Geräten (v2.0)**
+```
+GIVEN: Ansicht mit revision=4, geöffnet auf Gerät A und Gerät B
+WHEN:  A speichert (base_revision=4), danach speichert B ebenfalls mit base_revision=4
+THEN:  - A erhält 200 und revision=5
+       - B erhält 409 DASHBOARD_REVISION_CONFLICT (current_revision=5); gespeichert bleibt der Stand von A
+       - B sieht im Bearbeiten-Modus eine Meldung, seine Arbeitskopie bleibt erhalten
+```
+
+**Szenario 13: Mitgliedschaft endet (v2.0)**
+```
+GIVEN: Mitglied mit eigenem Dashboard in Mandant A und Mandant B
+WHEN:  Das Mitglied verlässt A
+THEN:  - Sein Dashboard in A ist gelöscht, das in B unverändert
+       - Nach einem erneuten Beitritt zu A erscheint wieder das abgeleitete erste Dashboard
 ```
 
 ---

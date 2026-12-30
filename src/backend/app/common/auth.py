@@ -113,6 +113,12 @@ def get_authenticated_with_api_key(
     return is_api_key_authorization(_raw_authorization(credentials))
 
 
+def refuse_api_key(via_api_key: bool = Depends(get_authenticated_with_api_key)) -> None:
+    """403 for a request that carries an API key, tenant-scoped or not: the route is for a signed-in person."""
+    if via_api_key:
+        raise ForbiddenError("This route is for a signed-in session, not for an API key.")
+
+
 def get_current_user_optional(
     request: Request,
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),

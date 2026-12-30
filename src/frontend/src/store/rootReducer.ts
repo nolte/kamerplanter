@@ -1,4 +1,5 @@
 import { combineSlices, type UnknownAction } from '@reduxjs/toolkit';
+import { dashboardsFollowTheTenant } from './dashboardsFollowTheTenant';
 import { connectLazySlices } from './lazySlices';
 import { clearAuth, logoutUser } from './slices/authSlice';
 import activitiesReducer from './slices/activitiesSlice';
@@ -114,5 +115,5 @@ export function rootReducer(state: AppState | undefined, action: UnknownAction):
   if (state !== undefined && isSessionEnd(action)) {
   return appReducer({ auth: state.auth }, action);
   }
-  return appReducer(state, action);
+  return dashboardsFollowTheTenant(state, appReducer(state, action));
 }

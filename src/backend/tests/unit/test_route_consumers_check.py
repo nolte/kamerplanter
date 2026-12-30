@@ -387,9 +387,13 @@ class TestTheRouteOperand:
 
         +1: ``POST /t/{tenant_slug}/planting-runs/{key}/phase-transitions/undo`` (#3420) — undo of a run's last phase
         change; consumed by ``undoRunTransition`` in ``src/frontend/src/api/endpoints/plantingRuns.ts``.
+
+        +3 (2026-12-30): the caller's dashboards in a tenant (REQ-045 v2.0, #2502 F-22): ``GET /t/{slug}/dashboards``,
+        ``GET …/dashboards/{key}`` and ``PATCH …/dashboards/{key}/views/{view_id}``. ``api/endpoints/dashboards.ts``
+        consumes the list and the write in the same change; the read of one is for F-23's ``/dashboard/<d>/<v>``.
         """
         app = checker.load_app(REPO_ROOT / "src" / "backend")
-        assert len(checker.collect_operations(app)) == 922
+        assert len(checker.collect_operations(app)) == 925
 
     def test_it_reads_the_gate_from_the_factory_not_the_closure(self) -> None:
         """Every guard in ``app/common/auth.py`` returns a closure named ``_check``.

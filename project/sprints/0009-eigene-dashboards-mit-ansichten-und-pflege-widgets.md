@@ -1,11 +1,11 @@
 ---
 number: 9
-status: planned
-started: null
+status: active
+started: 2026-12-30
 ended: null
 value_statement: Wer mehrere Bereiche pflegt, legt sich je Garten eigene Dashboards mit Ansichten an, wechselt zwischen ihnen und hakt fällige Aufgaben und Pflege-Erinnerungen direkt auf dem Dashboard ab; das bisherige Layout bleibt erhalten.
 artifact_ref: null
-last_commit: null
+last_commit: c6b857f5c
 roadmap_items: [R-21]
 features: [F-22, F-23, F-24]
 ---
@@ -48,9 +48,13 @@ geplante, und höchstens einer ist `active` (Sprint-Spec §Lifecycle). Sprint 9
 kann erst starten, wenn die Sprints 6, 7 und 8 weder `planned` noch `active`
 sind. Sprint 7 (Handlauf mit rund 500 MiB, F-15) wird von Hand gestartet.
 
+**Start am 2026-12-30.** F-22 ist auf `in_progress` gesetzt; das hat den Sprint und
+R-21 auf `active` befördert. Der Wertsatz ist seitdem eingefroren. `last_commit` nennt
+den Stand von `develop` beim Start.
+
 ## Features
 
-- [F-22](../features/dashboard-model-v3.md) — status: ready
+- [F-22](../features/dashboard-model-v3.md) — status: in_progress
 - [F-23](../features/dashboard-and-view-management.md) — status: ready
 - [F-24](../features/actionable-care-widgets.md) — status: ready
 

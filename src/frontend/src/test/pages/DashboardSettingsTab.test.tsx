@@ -1,8 +1,30 @@
 import { describe, it, expect } from 'vitest';
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import DashboardSettingsTab from '@/pages/auth/DashboardSettingsTab';
-import { renderWithProviders, createStoreWithExpertise } from '../helpers';
+import i18n from 'i18next';
+import { http, HttpResponse } from 'msw';
+import { server } from '@/test/mocks/server';
+import { fetchDashboards } from '@/store/slices/userPreferencesSlice';
+import {
+  renderWithProviders,
+  createStoreWithExpertise,
+  shownDashboardLayout,
+  userDashboard,
+} from '../helpers';
+
+/** A store whose dashboard holds these widgets (smart home off). */
+function storeShowing(widgetKeys: string[]) {
+  const store = createStoreWithExpertise('expert');
+  const layout = {
+    schema_version: 2,
+    widgets: widgetKeys.map((key) => ({ instance_id: `w-${key}`, widget_key: key, config: {} })),
+    placements: { lg: widgetKeys.map((key, i) => ({ instance_id: `w-${key}`, x: 0, y: i * 4, w: 4, h: 4 })) },
+  };
+  store.dispatch(fetchDashboards.pending('seed'));
+  store.dispatch(fetchDashboards.fulfilled([userDashboard(layout)], 'seed'));
+  return store;
+}
 
 /**
  * REQ-045 §3.8 — DashboardSettingsTab component tests.
@@ -61,19 +83,13 @@ describe('DashboardSettingsTab', () => {
     const store = createStoreWithExpertise('beginner');
     renderWithProviders(<DashboardSettingsTab />, { store });
 
-    // Find and click the quick_actions switch
-    const quickActionsSwitch = screen.getByTestId('dashboard-switch-quick_actions');
-    await user.click(quickActionsSwitch);
+    // The test id sits on the switch's wrapper; a click there does not reach the control.
+    await user.click(within(screen.getByTestId('dashboard-switch-quick_actions')).getByRole('switch'));
 
-    // Wait for snackbar notification (success message)
-    await waitFor(
-      () => {
-        // After toggle, the layout state should update (no verification needed,
-        // just ensure the component survives the interaction)
-        expect(screen.getByTestId('dashboard-settings-tab')).toBeInTheDocument();
-      },
-      { timeout: 3000 },
-    );
+    expect(await screen.findByText(i18n.t('common.saved'))).toBeInTheDocument();
+    const shown = shownDashboardLayout(store)?.widgets.map((w) => w.widget_key);
+    expect(shown).toContain('tasks_today');
+    expect(shown).not.toContain('quick_actions');
   });
 
   it('should show widget descriptions and lock icons for gated widgets', () => {
@@ -117,5 +133,64 @@ describe('DashboardSettingsTab', () => {
     // (looking for the card that contains the arrange/reorder UI)
     const dashboardSettingsTab = screen.getByTestId('dashboard-settings-tab');
     expect(dashboardSettingsTab).toBeInTheDocument();
+  });
+
+  it('names an unavailable widget with its reason and lets it be removed (REQ-045 §3.6)', async () => {
+    const user = userEvent.setup();
+    const store = storeShowing(['quick_actions', 'tank_status', 'experimental_x']);
+    renderWithProviders(<DashboardSettingsTab />, { store });
+
+    expect(screen.queryByTestId('dashboard-remove-quick_actions')).not.toBeInTheDocument();
+    expect(screen.getByText(i18n.t('dashboard.unknownWidget'))).toBeInTheDocument();
+    expect(screen.getByText(new RegExp(i18n.t('dashboard.gate.unknownWidget')))).toBeInTheDocument();
+    expect(screen.getByText(new RegExp(i18n.t('dashboard.gate.smartHomeOff')))).toBeInTheDocument();
+
+    await user.click(screen.getByTestId('dashboard-remove-experimental_x'));
+
+    await waitFor(() =>
+      expect(shownDashboardLayout(store)?.widgets.map((w) => w.widget_key)).toEqual(['quick_actions', 'tank_status']),
+    );
+  });
+
+  it('keeps the focus in the arrangement when a row is removed, and wraps the row on a narrow screen', async () => {
+    const user = userEvent.setup();
+    const store = storeShowing(['quick_actions', 'experimental_x']);
+    renderWithProviders(<DashboardSettingsTab />, { store });
+
+    expect(screen.getByTestId('dashboard-active-experimental_x')).toHaveStyle({ flexWrap: 'wrap' });
+    await user.click(screen.getByTestId('dashboard-remove-experimental_x'));
+
+    expect(screen.getByRole('heading', { name: i18n.t('dashboard.settings.arrange') })).toHaveFocus();
+  });
+
+  it('does not say "saved" for a change the server refused', async () => {
+    server.use(
+      http.patch('/api/v1/t/:tenant/dashboards/:key/views/:view', () => HttpResponse.json({}, { status: 500 })),
+    );
+    const user = userEvent.setup();
+    const store = storeShowing(['quick_actions', 'tasks_today']);
+    renderWithProviders(<DashboardSettingsTab />, { store });
+
+    await user.click(within(screen.getByTestId('dashboard-switch-tasks_today')).getByRole('switch'));
+
+    expect(await screen.findByText(i18n.t('dashboard.settings.saveFailed'))).toBeInTheDocument();
+    expect(screen.queryByText(i18n.t('common.saved'))).not.toBeInTheDocument();
+    expect(shownDashboardLayout(store)?.widgets).toHaveLength(2);
+  });
+
+  it('closes an open configuration when the garden changes: its widget is not on the other dashboard', async () => {
+    const user = userEvent.setup();
+    const store = storeShowing(['quick_actions', 'harvest_forecast']);
+    renderWithProviders(<DashboardSettingsTab />, { store });
+    const widget = i18n.t('dashboard.widgets.harvest_forecast.label');
+    await user.click(screen.getByRole('button', { name: i18n.t('dashboard.edit.configureOf', { widget }) }));
+    expect(await screen.findByTestId('widget-config-dialog')).toBeInTheDocument();
+
+    act(() => {
+      store.dispatch(fetchDashboards.pending('other'));
+      store.dispatch(fetchDashboards.fulfilled([{ ...userDashboard(null), key: 'dash-b' }], 'other'));
+    });
+
+    await waitFor(() => expect(screen.queryByTestId('widget-config-dialog')).not.toBeInTheDocument());
   });
 });

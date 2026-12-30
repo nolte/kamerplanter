@@ -11,6 +11,7 @@ vi.mock('@/api/endpoints/dashboard', () => ({
 }));
 
 import reducer, { fetchWidgetCatalog, fetchAggregated } from '@/store/slices/dashboardSlice';
+import { saveModuleVisibility } from '@/store/slices/userPreferencesSlice';
 
 function createStore() {
   return configureStore({ reducer: { dashboard: reducer } });
@@ -52,6 +53,16 @@ describe('dashboardSlice', () => {
 
       expect(store.getState().dashboard.loading).toBe(false);
       expect(store.getState().dashboard.aggregatedLoading).toBe(true);
+    });
+
+    it('is read again after the modules were changed: what is available depends on them (REQ-042)', async () => {
+      apiMock.getWidgetCatalog.mockResolvedValue({ widgets: [] });
+      const store = createStore();
+      await store.dispatch(fetchWidgetCatalog());
+
+      store.dispatch(saveModuleVisibility.fulfilled({ tasks: 'enabled' }, 'r1', { tasks: 'enabled' }));
+
+      expect(store.getState().dashboard.catalogLoaded).toBe(false);
     });
 
     it('stores the catalog and marks it loaded on fulfilled', async () => {

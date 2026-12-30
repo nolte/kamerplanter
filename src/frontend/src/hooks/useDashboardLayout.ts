@@ -1,14 +1,18 @@
-import { useMemo, useRef, useCallback } from 'react';
+import { useEffect, useMemo, useRef, useCallback } from 'react';
 
+import { captureHandledError } from '@/observability/errorTracking';
 import { useAppSelector, useAppDispatch } from '@/store/hooks';
 import { useExpertiseLevel } from '@/hooks/useExpertiseLevel';
 import { useModuleVisibility } from '@/hooks/useModuleVisibility';
-import { saveDashboardLayout } from '@/store/slices/userPreferencesSlice';
 import {
-  dashboardWidgetCatalog,
+  fetchDashboards,
+  saveDashboardLayout,
+  shownDashboardView,
+} from '@/store/slices/userPreferencesSlice';
+import {
   resolveDefaultLayout,
   migrateLayout,
-  type WidgetKey,
+  widgetDefinition,
 } from '@/config/dashboardWidgetCatalog';
 import type { DashboardLayout, DashboardWidgetCatalogEntry } from '@/api/types';
 
@@ -17,8 +21,9 @@ const DEBOUNCE_MS = 500;
 /**
  * REQ-045 — effective dashboard layout + availability resolution.
  *
- * Combines the stored per-user layout (or the experience-level default when
- * none is stored) with the server-authoritative widget catalog (REQ-042/024/027
+ * Loads the user's dashboards of the active tenant when they are not loaded yet
+ * and combines the layout of the shown view (or the experience-level default
+ * when it has none) with the server-authoritative widget catalog (REQ-042/024/027
  * gating) and the client-side module visibility. Returns a `useMemo`-stabilized
  * object (hook convention).
  */
@@ -26,11 +31,40 @@ export function useDashboardLayout() {
   const dispatch = useAppDispatch();
   const { level } = useExpertiseLevel();
   const { isModuleVisible, isSmartHomeEnabled } = useModuleVisibility();
-  const stored = useAppSelector((s) => s.userPreferences.preferences?.dashboard_layout ?? null);
+  const dashboards = useAppSelector((s) => s.userPreferences.dashboards);
+  const status = dashboards?.status ?? 'idle';
+  const shown = dashboards ? shownDashboardView(dashboards.items) : null;
+  const stored = shown?.view.layout ?? null;
+  const dashboardKey = shown?.dashboard.key;
+  const viewId = shown?.view.view_id;
   const catalog = useAppSelector((s) => s.dashboard.catalog);
   const catalogLoaded = useAppSelector((s) => s.dashboard.catalogLoaded);
 
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // `idle` again after a sign-out or a tenant switch: another tenant has other dashboards.
+  const reload = useCallback(() => void dispatch(fetchDashboards()), [dispatch]);
+  useEffect(() => {
+    if (status === 'idle') reload();
+  }, [status, reload]);
+
+  /**
+   * Every save names the view of the render it comes from. The garden may change before it is made (a debounced
+   * one, a dialog left open): the store then refuses it instead of writing into the other garden's dashboard.
+   */
+  const store = useCallback(
+    async (layout: DashboardLayout | null) => {
+      if (!dashboardKey || !viewId) throw new Error('No dashboard is loaded');
+      await dispatch(saveDashboardLayout({ layout, dashboardKey, viewId })).unwrap();
+    },
+    [dispatch, dashboardKey, viewId],
+  );
+
+  // The store has put the last stored layout back already; nobody waits for the answer here.
+  const storeInBackground = useCallback(
+    (layout: DashboardLayout | null) => void store(layout).catch((err: unknown) => captureHandledError(err)),
+    [store],
+  );
 
   const persist = useCallback(
     (layout: DashboardLayout | null, options?: { debounce?: boolean }) => {
@@ -40,14 +74,14 @@ export function useDashboardLayout() {
       }
       if (options?.debounce) {
         timer.current = setTimeout(() => {
-          void dispatch(saveDashboardLayout(layout));
+          storeInBackground(layout);
           timer.current = null;
         }, DEBOUNCE_MS);
         return;
       }
-      void dispatch(saveDashboardLayout(layout));
+      storeInBackground(layout);
     },
-    [dispatch],
+    [storeInBackground],
   );
 
   /**
@@ -61,9 +95,9 @@ export function useDashboardLayout() {
         clearTimeout(timer.current);
         timer.current = null;
       }
-      await dispatch(saveDashboardLayout(layout)).unwrap();
+      await store(layout);
     },
-    [dispatch],
+    [store],
   );
 
   const reset = useCallback(() => persist(null), [persist]);
@@ -78,18 +112,20 @@ export function useDashboardLayout() {
     const layout: DashboardLayout =
       migrateLayout(stored) ?? resolveDefaultLayout(level, catalogLoaded ? availableKeys : undefined);
 
-    /** A widget renders only when the server marks it available AND its module
-     *  is currently visible (REQ-042). Before the catalog loads we stay
+    /** Why a widget is not available (i18n key), or `null` when it is: this
+     *  version does not know it, the server refuses it, smart home is off (#587)
+     *  or its module is hidden (REQ-042). Before the catalog loads we stay
      *  optimistic (O-001 parallel load) so rendering is not blocked. */
-    const isWidgetRenderable = (widgetKey: string): boolean => {
+    const widgetUnavailableReason = (widgetKey: string): string | null => {
+      const def = widgetDefinition(widgetKey);
+      if (!def) return 'dashboard.gate.unknownWidget';
       const entry = catalogByKey.get(widgetKey);
-      if (entry && !entry.available) return false;
-      const def = dashboardWidgetCatalog[widgetKey as WidgetKey];
-      // Issue #587: monitoring/sensor widgets stay hidden while smart home is off.
-      if (def?.requiresSmartHome && !isSmartHomeEnabled) return false;
-      if (def?.requiredModule && !isModuleVisible(def.requiredModule)) return false;
-      return true;
+      if (entry && !entry.available) return entry.unavailable_reason ?? 'dashboard.gate.moduleHidden';
+      if (def.requiresSmartHome && !isSmartHomeEnabled) return 'dashboard.gate.smartHomeOff';
+      if (def.requiredModule && !isModuleVisible(def.requiredModule)) return 'dashboard.gate.moduleHidden';
+      return null;
     };
+    const isWidgetRenderable = (widgetKey: string): boolean => widgetUnavailableReason(widgetKey) === null;
 
     const activeWidgets = layout.widgets.filter((w) => isWidgetRenderable(w.widget_key));
 
@@ -100,11 +136,16 @@ export function useDashboardLayout() {
       catalogByKey,
       catalogLoaded,
       availableKeys,
+      /** Which view is shown; `null` while none is loaded. Another value: another dashboard, another garden. */
+      viewKey: dashboardKey && viewId ? `${dashboardKey}/${viewId}` : null,
+      status,
+      reload,
+      widgetUnavailableReason,
       isWidgetRenderable,
       activeWidgets,
       persist,
       save,
       reset,
     };
-  }, [stored, catalog, catalogLoaded, level, isModuleVisible, isSmartHomeEnabled, persist, save, reset]);
+  }, [dashboardKey, viewId, status, reload, stored, catalog, catalogLoaded, level, isModuleVisible, isSmartHomeEnabled, persist, save, reset]);
 }

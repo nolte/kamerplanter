@@ -217,6 +217,17 @@ export const mockFertilizers = [
   { key: 'base', product_name: 'Base Nute', brand: 'BrandX' },
 ];
 
+const mockDashboard = {
+  key: 'first-dashboard',
+  schema_version: 3,
+  name: null,
+  order: 0,
+  is_default: true,
+  views: [{ view_id: 'view-1', name: null, revision: 0, layout: null as unknown }],
+  created_at: null,
+  updated_at: null,
+};
+
 export const handlers = [
   // Health
   http.get('/api/v1/health/live', () => {
@@ -293,6 +304,24 @@ export const handlers = [
   http.patch('/api/v1/user-preferences', async ({ request }) => {
     const body = (await request.json()) as Record<string, unknown>;
     return HttpResponse.json({ experience_level: 'intermediate', locale: 'de', theme: 'light', ...body });
+  }),
+
+  // No former light-mode garden to decide about (#1855)
+  http.get('/api/v1/system/takeover-status', () => {
+    return HttpResponse.json({ pending: false, eligible: false });
+  }),
+
+  // Dashboards (REQ-045) — one that was never customised; a write is echoed
+  http.get('/api/v1/t/:tenant/dashboards', () => {
+    return HttpResponse.json([mockDashboard]);
+  }),
+  http.patch('/api/v1/t/:tenant/dashboards/:key/views/:view', async ({ request, params }) => {
+    const body = (await request.json()) as { layout: unknown; base_revision: number };
+    return HttpResponse.json({
+      ...mockDashboard,
+      key: params.key,
+      views: [{ ...mockDashboard.views[0], layout: body.layout, revision: body.base_revision + 1 }],
+    });
   }),
 
   // Botanical Families

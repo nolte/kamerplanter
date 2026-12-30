@@ -2,6 +2,7 @@ import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
 import type { DashboardWidgetCatalogEntry } from '@/api/types';
 import * as api from '@/api/endpoints/dashboard';
 import { errorKey } from '@/api/errors';
+import { saveModuleVisibility } from '@/store/slices/userPreferencesSlice';
 
 /**
  * REQ-045 — dashboard personalization read-state: the server-authoritative
@@ -73,6 +74,11 @@ const dashboardSlice = createSlice({
       .addCase(fetchWidgetCatalog.rejected, (state, action) => {
         state.loading = false;
         state.error = errorKey(action.error, 'errors.dashboardCatalogLoadFailed');
+      })
+      // Availability depends on the hidden modules: read it again, or a widget whose module is
+      // back stays "not available" — with an offer to remove it — until the next page load.
+      .addCase(saveModuleVisibility.fulfilled, (state) => {
+        state.catalogLoaded = false;
       })
       .addCase(fetchAggregated.pending, (state) => {
         state.aggregatedLoading = true;

@@ -1,9 +1,12 @@
 import { describe, it, expect } from 'vitest';
-import { renderHook } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { Provider } from 'react-redux';
 import type { ReactNode } from 'react';
+import { http, HttpResponse } from 'msw';
+import { server } from '@/test/mocks/server';
+import { switchTenant } from '@/store/slices/tenantSlice';
 import { useDashboardLayout } from '@/hooks/useDashboardLayout';
-import { createStoreWithExpertise, createStoreWithModuleOverrides } from '../helpers';
+import { createStoreWithExpertise, createStoreWithModuleOverrides, createTestStore, userDashboard } from '../helpers';
 
 /**
  * REQ-045 §4.3 — useDashboardLayout hook tests.
@@ -62,5 +65,42 @@ describe('useDashboardLayout', () => {
 
     // quick_actions has no requiredModule — should be renderable
     expect(result.current.isWidgetRenderable('quick_actions')).toBe(true);
+  });
+
+  it('names why a widget is not available (REQ-045 §3.6)', () => {
+    const store = createStoreWithModuleOverrides('beginner', { tasks: 'disabled' });
+    const wrapper = ({ children }: { children: ReactNode }) => <Provider store={store}>{children}</Provider>;
+
+    const { result } = renderHook(() => useDashboardLayout(), { wrapper });
+
+    expect(result.current.widgetUnavailableReason('tasks_today')).toBe('dashboard.gate.moduleHidden');
+    expect(result.current.widgetUnavailableReason('tank_status')).toBe('dashboard.gate.smartHomeOff');
+    expect(result.current.widgetUnavailableReason('experimental_x')).toBe('dashboard.gate.unknownWidget');
+    expect(result.current.widgetUnavailableReason('quick_actions')).toBeNull();
+  });
+
+  it('loads the dashboards of the active tenant, and again after a tenant switch', async () => {
+    const loads: string[] = [];
+    server.use(
+      http.get('/api/v1/t/:tenant/dashboards', () => {
+        loads.push('load');
+        return HttpResponse.json([userDashboard(null)]);
+      }),
+    );
+    const garden = (slug: string) => ({ key: slug, slug, name: slug });
+    const store = createTestStore({
+      tenants: { myTenants: [garden('a'), garden('club')], activeTenant: garden('a'), isLoading: false, error: null },
+    });
+    const wrapper = ({ children }: { children: ReactNode }) => <Provider store={store}>{children}</Provider>;
+
+    const { result } = renderHook(() => useDashboardLayout(), { wrapper });
+    await waitFor(() => expect(result.current.status).toBe('ready'));
+    expect(loads).toHaveLength(1);
+
+    act(() => {
+      store.dispatch(switchTenant('club'));
+    });
+    await waitFor(() => expect(loads).toHaveLength(2));
+    await waitFor(() => expect(result.current.status).toBe('ready'));
   });
 });
