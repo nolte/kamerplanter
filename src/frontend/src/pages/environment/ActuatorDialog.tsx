@@ -292,12 +292,17 @@ export default function ActuatorDialog({ open, onClose, onCreated, haEnabled }: 
             />
           )}
           {protocol === 'mqtt' && (
-            <FormTextField
-              name="mqtt_command_topic"
-              control={control}
-              label={t('pages.environmentControl.fields.mqttTopic')}
-              helperText={t('pages.environmentControl.fields.mqttTopicHelp')}
-            />
+            <>
+              <Alert severity="warning" sx={{ mb: 1.5 }} data-testid="mqtt-protocol-hint">
+                {t('pages.environmentControl.mqttUnavailable')}
+              </Alert>
+              <FormTextField
+                name="mqtt_command_topic"
+                control={control}
+                label={t('pages.environmentControl.fields.mqttTopic')}
+                helperText={t('pages.environmentControl.fields.mqttTopicHelp')}
+              />
+            </>
           )}
           {protocol === 'manual' && (
             <Alert severity="info" sx={{ mb: 1.5 }} data-testid="manual-protocol-hint">
