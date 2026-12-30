@@ -6,6 +6,7 @@ from typing import Any, cast
 from arango.cursor import Cursor
 from arango.database import StandardDatabase
 from arango.exceptions import AQLQueryExecuteError
+from pydantic import BaseModel
 
 from app.common.enums import TaskStatus
 from app.data_access.arango import collections as col
@@ -71,6 +72,13 @@ class ArangoNotificationRepository(BaseArangoRepository[Notification], INotifica
     def _to_notification(self, doc: dict) -> Notification:
         """Convert ArangoDB document to Notification model."""
         return Notification(**self._from_doc(doc))
+
+    def _insert_payload(self, model: BaseModel, *, default_now_fields: tuple[str, ...] = ()) -> dict[str, Any]:
+        """Keep the key the engine gave the notification: the channels announced it before the row exists (#3466)."""
+        data = super()._insert_payload(model, default_now_fields=default_now_fields)
+        if isinstance(model, Notification) and model.key:
+            data["_key"] = model.key
+        return data
 
     # ── CRUD ──────────────────────────────────────────────────────────
 

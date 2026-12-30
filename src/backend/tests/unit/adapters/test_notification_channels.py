@@ -17,6 +17,7 @@ from app.data_access.external.inapp_notification_channel import (
     InAppNotificationChannel,
 )
 from app.domain.models.notification import (
+    CARE_TYPE_PREFIX,
     Notification,
     NotificationAction,
     NotificationUrgency,
@@ -29,7 +30,7 @@ def _make_notification(**overrides) -> Notification:
         "_key": "notif_123",
         "tenant_key": "t1",
         "user_key": "u1",
-        "notification_type": "care_watering",
+        "notification_type": f"{CARE_TYPE_PREFIX}watering",
         "title": "Water your plants",
         "body": "Tomato needs watering",
         "urgency": NotificationUrgency.NORMAL,
@@ -247,11 +248,13 @@ class TestHomeAssistantNotificationChannel:
         notifications = [
             _make_notification(
                 title="Water Tomato",
-                notification_type="care_watering",
+                notification_type=f"{CARE_TYPE_PREFIX}watering",
+                data={"plant_key": "p1"},
             ),
             _make_notification(
                 title="Fertilize Basil",
-                notification_type="care_fertilizing",
+                notification_type=f"{CARE_TYPE_PREFIX}fertilizing",
+                data={"plant_key": "p2"},
             ),
         ]
         result = await channel.send_batch(notifications, {})

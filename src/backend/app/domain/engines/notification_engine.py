@@ -1,5 +1,6 @@
 """Notification engine — orchestrates delivery across channels."""
 
+import uuid
 from collections.abc import Callable
 from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
@@ -168,8 +169,7 @@ class NotificationEngine:
 
         # 5. Send through each channel — owned by the recipient already, so a
         # channel can attribute its work (the Apprise resolver share, #1995).
-        notification.user_key = user_key
-        notification.tenant_key = tenant_key
+        self._own(notification, user_key, tenant_key)
         channels_sent: list[str] = []
         channels_failed: list[str] = []
         results: list[ChannelResult] = []
@@ -228,16 +228,29 @@ class NotificationEngine:
         prefs = self._load_preferences(user_key)
         channel_keys = self._resolve_channels(notifications[0], prefs)
         for notif in notifications:  # owned before sending, as in ``notify`` (#1995)
-            notif.user_key = user_key
-            notif.tenant_key = tenant_key
+            self._own(notif, user_key, tenant_key)
+            notif.channels_sent = []
+            notif.channels_failed = []
 
         total_sent = 0
         total_failed = 0
 
+        def record(channel_key: str, failed: list[Notification]) -> None:
+            """Give every member its own result on *channel_key*: a batch can fail for some of them only (#3466)."""
+            nonlocal total_sent, total_failed
+            failed_ids = {id(notif) for notif in failed}
+            for notif in notifications:
+                if id(notif) in failed_ids:
+                    notif.channels_failed.append(channel_key)
+                    total_failed += 1
+                else:
+                    notif.channels_sent.append(channel_key)
+                    total_sent += 1
+
         for channel_key in channel_keys:
             channel = self._channel_registry.get(channel_key)
             if channel is None:
-                total_failed += len(notifications)
+                record(channel_key, notifications)
                 continue
 
             channel_config = self.get_channel_config(user_key, channel_key, prefs)
@@ -247,9 +260,10 @@ class NotificationEngine:
                     result = await channel.send_batch(notifications, channel_config)
                     self.prune_expired_subscriptions(user_key, result)
                     if result.success:
-                        total_sent += len(notifications)
+                        record(channel_key, [])
                     else:
-                        total_failed += len(notifications)
+                        failed_keys = result.failed_notification_keys
+                        record(channel_key, [n for n in notifications if not failed_keys or n.key in failed_keys])
                         logger.warning(
                             "batch_channel_failed",
                             channel=channel_key,
@@ -258,21 +272,19 @@ class NotificationEngine:
                             error=loggable_error(mask_url_paths(result.error or "")),
                         )
                 except Exception:
-                    total_failed += len(notifications)
+                    record(channel_key, notifications)
                     logger.exception("batch_channel_exception", channel=channel_key)
             else:
+                failed = []
                 for notif in notifications:
                     result = await self._send_to_channel(user_key, channel_key, notif, prefs)
-                    if result.success:
-                        total_sent += 1
-                    else:
-                        total_failed += 1
+                    if not result.success:
+                        failed.append(notif)
+                record(channel_key, failed)
 
         # Persist each notification
         for notif in notifications:
-            notif.user_key = user_key
-            notif.tenant_key = tenant_key
-            notif.status = NotificationStatus.DELIVERED if total_sent > 0 else NotificationStatus.FAILED
+            notif.status = NotificationStatus.DELIVERED if notif.channels_sent else NotificationStatus.FAILED
             # notification-write-ok: event: batch materialisation, one row per inbound event
             # of the digest. Same class as the single-event path above.
             self._notification_repo.create(notif)
@@ -497,6 +509,17 @@ class NotificationEngine:
 
     # ── Private helpers ───────────────────────────────────────────────
 
+    @staticmethod
+    def _own(notification: Notification, user_key: str, tenant_key: str) -> None:
+        """Give *notification* its recipient, tenant and key before a channel sees it.
+
+        The row is written after the sends, but a channel hands the key out: Home Assistant confirms a reminder by
+        the ``notification_key`` of its event, which was always empty (#3466).
+        """
+        notification.user_key = user_key
+        notification.tenant_key = tenant_key
+        notification.key = notification.key or uuid.uuid4().hex
+
     def _load_preferences(self, user_key: str) -> NotificationPreferences:
         """Load user preferences or return defaults."""
         prefs = self._preference_repo.get_by_user(user_key)
@@ -616,7 +639,18 @@ class NotificationEngine:
             address = self.resolve_email_recipient(user_key)
             if address is not None:
                 config["email"] = address
+        elif channel_key == "home_assistant":
+            config["locale"] = self._recipient_language(user_key)
         return config
+
+    def _recipient_language(self, user_key: str) -> str:
+        """``de`` or ``en`` from the account; German when it cannot be read — a text must not stop a delivery."""
+        try:
+            user = self._user_repo.get_by_key(user_key)
+        except Exception:
+            logger.exception("recipient_language_lookup_failed", subject=log_subject(user_key))
+            return "de"
+        return "en" if user is not None and str(user.locale).lower().startswith("en") else "de"
 
     @staticmethod
     def _dedup_group(notification: Notification) -> str | None:

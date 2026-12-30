@@ -29,6 +29,7 @@ from app.common.error_handlers import app_error_handler
 from app.common.exceptions import KamerplanterError, WriteConflictError
 from app.data_access.arango import collections as col
 from app.data_access.arango.notification_repository import ArangoNotificationRepository
+from app.domain.models.notification import Notification
 from app.domain.models.tenant_context import TenantContext
 from app.domain.models.user import User
 from app.domain.services.care_reminder_service import CareReminderService
@@ -793,6 +794,18 @@ class TestTheMorningAnnouncement:
 def _watered(db: Any) -> tuple[int, int]:
     """Confirmations and watering logs — the two records a doubled confirmation doubles."""
     return _logs(db), db.collection(col.WATERING_LOGS).count()
+
+
+def test_the_row_keeps_the_key_its_channels_announced(db) -> None:  # noqa: ANN001
+    """#3466: Home Assistant confirms by the key of the event, which is sent before the row is written."""
+    announced = Notification(
+        _key="a" * 32, tenant_key=T, user_key=USER, notification_type="care.watering", title="Basil", body="due"
+    )
+
+    saved = ArangoNotificationRepository(db).create(announced)
+
+    assert saved.key == "a" * 32
+    assert db.collection(col.NOTIFICATIONS).has("a" * 32)
 
 
 class TestARepeatedConfirmation:
