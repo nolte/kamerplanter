@@ -87,7 +87,7 @@ Traefik übernimmt TLS-Terminierung und Routing:
 
 ```
 https://kamerplanter.example.com        → Frontend (Port 80)
-https://kamerplanter.example.com/api/  → Backend (Port 8000)
+https://kamerplanter.example.com/api/  → Frontend, dessen nginx leitet an das Backend weiter
 ```
 
 TLS-Zertifikate werden via cert-manager oder manuell bereitgestellt.
