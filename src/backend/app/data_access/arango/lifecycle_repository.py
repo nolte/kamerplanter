@@ -74,7 +74,7 @@ class _PhaseHistoryRepository(BaseArangoRepository[PhaseHistory]):
         """Write the fields that differ from ``before``, if the entry is still open or closed as it was read (#3440).
 
         One statement decides and writes, so a run transition undone in between is seen or conflicts. ``aql`` runs it
-        inside the transaction of the caller.
+        inside the transaction of the caller. A cleared field is removed, as the full write of the repository does.
         """
         read = before.model_dump(by_alias=True, mode="json")
         changed = {
@@ -83,7 +83,7 @@ class _PhaseHistoryRepository(BaseArangoRepository[PhaseHistory]):
         query = """
         FOR entry IN @@histories
           FILTER entry._key == @key AND entry.undone_at == null AND (entry.exited_at == null) == @was_open
-          UPDATE entry WITH @changed IN @@histories
+          UPDATE entry WITH @changed IN @@histories OPTIONS {keepNull: false}
           RETURN NEW
         """
         changes = {**changed, "updated_at": self._now()}

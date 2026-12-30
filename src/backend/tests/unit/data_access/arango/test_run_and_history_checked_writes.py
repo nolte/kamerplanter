@@ -126,6 +126,8 @@ def test_reopening_an_entry_clears_its_end() -> None:
         "actual_duration_days": None,
     }
     assert bound["was_open"] is False
+    # A cleared field is removed, not stored as null, like every full write of an entry.
+    assert "OPTIONS {keepNull: false}" in db.aql.execute.call_args.args[0]
 
 
 @pytest.mark.parametrize(("there", "error"), [(True, WriteConflictError), (False, NotFoundError)])

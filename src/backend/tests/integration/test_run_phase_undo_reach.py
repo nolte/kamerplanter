@@ -826,6 +826,8 @@ def test_adopting_a_plant_does_not_take_back_an_undo(client: TestClient, db: Any
     giver, run = Run(client, db, "undo-w-giver", plants=1), Run(client, db, "undo-w-adopt")
     (plant,) = giver.plants
     assert client.post(f"{giver.url}/plants/{plant}/detach", json={"reason": "moved"}).status_code == 200
+    # A plant is not adopted while a run it was detached from is still active.
+    db.collection("planting_runs").update({"_key": giver.key, "status": "completed"})
     run.advance()
     with pytest.MonkeyPatch.context() as patch:
         undone = _during(patch, ArangoPlantingRunRepository, "link_run_to_plant", run.undo)
@@ -913,7 +915,8 @@ def test_a_run_starts_together_with_its_history(client: TestClient, db: Any, los
     run = {"_key": name, "tenant_key": "t-garden", "name": name, "run_type": "monoculture", "status": "planned"}
     db.collection("planting_runs").insert(run)
     entry = {"run_key": name, "tenant_key": "t-garden", "species_key": _species_key(db), "quantity": 2}
-    db.collection("planting_run_entries").insert({**entry, "id_prefix": "SAL"})
+    # The plants of a lost start stay, and a run without a location numbers from one: each case needs its own prefix.
+    db.collection("planting_run_entries").insert({**entry, "id_prefix": "LOST" if lost else "KEPT"})
     url = f"/api/v1/t/garden/planting-runs/{name}/create-plants"
     insert = TransactionCollection.insert
 
