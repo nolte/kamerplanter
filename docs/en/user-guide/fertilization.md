@@ -50,7 +50,7 @@ The EC target is the value your meter should show in the finished solution. Your
 
 Some manufacturers publish no EC, Gardol and Advanced Nutrients among them. The plans that come with Kamerplanter for these fertilizers therefore have no EC target. The dosage calculator then gives you exactly the dose of the plan and says so. It cannot adapt that dose to your water: if yours is harder than the water named in the plan's description, use less.
 
-Only the base fertilizer is scaled up. Additives such as enzymes, root stimulators or PK boosters are never given above the dose of the plan. If a fertilizer has a maximum dose, it always applies, in your own plans too: the calculator cuts the dose to it and warns, and the plan check reports every higher dose.
+Only the base fertilizer is scaled up. Additives such as enzymes, root stimulators or PK boosters are never given above the dose of the plan. If a fertilizer has a maximum dose, it always applies, for CalMag and silicon and in your own plans too: the calculator cuts the dose to it and warns, and the plan check reports every higher dose.
 
 !!! tip "RO water has virtually no base EC"
     With pure reverse osmosis water (EC ≈ 0) the entire EC budget is available for nutrients. This gives more control but also more responsibility — especially regarding calcium and magnesium.
