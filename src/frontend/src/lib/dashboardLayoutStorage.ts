@@ -93,7 +93,7 @@ function newView({ name, layout }: NewDashboardView): DashboardView {
 /** The entries in the order of *keys*, which must name each of them exactly once. */
 function inOrder<Entry>(entries: Entry[], keyOf: (entry: Entry) => string, keys: string[]): Entry[] {
   const ordered = keys.flatMap((key) => entries.find((entry) => keyOf(entry) === key) ?? []);
-  if (ordered.length !== entries.length || new Set(ordered).size !== entries.length) {
+  if (keys.length !== entries.length || new Set(ordered).size !== entries.length) {
     throw refusal('DASHBOARD_STRUCTURE_CONFLICT');
   }
   return ordered;

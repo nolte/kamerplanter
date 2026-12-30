@@ -3,6 +3,7 @@ import type { DashboardChange } from '@/api/endpoints/dashboards';
 import type { DashboardLayout, UserDashboard } from '@/api/types';
 import { ApiError } from '@/api/errors';
 import { setActiveTenantSlug } from '@/api/client';
+import { clearAuth } from '@/store/slices/authSlice';
 import { authState, createTestStore, loadedDashboards, shownDashboardLayout, userDashboard } from '../helpers';
 
 // REQ-045 — the thunks branch on Light vs Full mode. The API is mocked; the browser storage is the real module over a
@@ -346,6 +347,41 @@ describe('changeDashboards', () => {
     expect(keys(store)).toEqual(['dash-2']);
   });
 
+  it.each<DashboardChange>([
+    { type: 'order', keys: ['dash-2', 'dash-1'] },
+    { type: 'reset', key: 'dash-2' },
+  ])('loads what another tab left in Light mode when it refuses: $type', async (outdated) => {
+    modeMock.isLightMode = true;
+    keepInBrowser(stored(null, 1), second);
+    const store = storeShowing(null);
+    await store.dispatch(fetchDashboards());
+    keepInBrowser(stored(null, 1));
+
+    const result = await store.dispatch(changeDashboards(outdated));
+
+    expect(result).toHaveProperty('error');
+    expect(keys(store)).toEqual(['dash-1']);
+  });
+
+  it.each([
+    ['garden', () => setActiveTenantSlug('anderer-garten')],
+    ['account', (store: ReturnType<typeof storeShowing>) => void store.dispatch(clearAuth())],
+  ])('does not send a waiting change once the %s is another one', async (_, leave) => {
+    let answer: (value: unknown) => void = () => {};
+    dashboardsApi.updateDashboardView.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    const store = storeShowing(null);
+    const saving = store.dispatch(saveDashboardLayout(change(null)));
+    const creating = store.dispatch(
+      changeDashboards({ type: 'create', name: 'Balkon', views: [{ name: null, layout: null }] }),
+    );
+    leave(store);
+    answer(stored(null));
+    await saving;
+
+    expect((await creating).payload).toBe('otherDashboard');
+    expect(dashboardsApi.changeDashboards).not.toHaveBeenCalled();
+  });
+
   it('keeps what is shown when the server cannot be reached', async () => {
     dashboardsApi.changeDashboards.mockRejectedValue(new Error('Network Error'));
     const store = storeShowing(null);
@@ -459,6 +495,18 @@ describe('migrateLocalDashboards', () => {
     await migrate();
     expect(sentNames()).toEqual(['one', 'two']);
     expect(inBrowser()).toEqual(['three']);
+  });
+
+  it('stops when the account signs out half way', async () => {
+    keepInBrowser(own('one'), own('two'));
+    const store = createTestStore(authState());
+    dashboardsApi.changeDashboards.mockImplementationOnce(async () => {
+      store.dispatch(clearAuth());
+      return { dashboard: stored(layout, 1) };
+    });
+    await store.dispatch(migrateLocalDashboards());
+    expect(sentNames()).toEqual(['one']);
+    expect(inBrowser()).toEqual(['two']);
   });
 
   it('does not send a dashboard another tab has moved while this one waited', async () => {

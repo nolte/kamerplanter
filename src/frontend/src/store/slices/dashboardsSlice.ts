@@ -58,6 +58,8 @@ export function shownDashboardView(
 
 const dashboardsOf = (state: unknown) => (state as RootState).dashboards ?? noDashboards;
 
+const accountOf = (state: unknown) => (state as RootState).auth?.user?.key;
+
 /** Load the user's dashboards in the active tenant (Light mode: this browser's). */
 export const fetchDashboards = createAsyncThunk('dashboards/fetch', async () =>
   isLightMode ? readLocalDashboards() : listDashboards(),
@@ -133,17 +135,34 @@ export const saveDashboardLayout = createAsyncThunk<
   });
 });
 
+/** Whether a change was refused because what is shown is not what is stored, by the server or by this browser. */
+function isOutdated(error: unknown): boolean {
+  if (isApiError(error)) return error.statusCode === 409 || error.statusCode === 404;
+  const { code } = error as { code?: unknown };
+  return code === 'DASHBOARD_STRUCTURE_CONFLICT' || code === 'NOT_FOUND';
+}
+
 /**
  * REQ-045 §3.2 — create, name, order, copy, reset or delete dashboards and views, in turn with the saves.
  *
  * Not optimistic. Refused because of a change made elsewhere (409), or for a dashboard that is gone (404), it loads
- * the stored ones before it rejects.
+ * the stored ones before it rejects. A change still waiting when the garden or the account is another one is
+ * rejected with ``'otherDashboard'``: it was not made for that one.
  */
-export const changeDashboards = createAsyncThunk(
+export const changeDashboards = createAsyncThunk<
+  DashboardChangeResult,
+  DashboardChange,
+  { rejectValue: 'otherDashboard' }
+>(
   'dashboards/change',
-  async (change: DashboardChange, { dispatch, getState }) => {
+  async (change, { dispatch, getState, rejectWithValue }) => {
     const before = dashboardsOf(getState()).loadId;
+    const account = accountOf(getState());
+    const garden = getActiveTenantSlug();
     return inTurn(async () => {
+      if (accountOf(getState()) !== account || getActiveTenantSlug() !== garden) {
+        return rejectWithValue('otherDashboard');
+      }
       try {
         const result = isLightMode ? changeLocalDashboards(change) : await changeOnServer(change);
         const { status, loadId } = dashboardsOf(getState());
@@ -152,9 +171,7 @@ export const changeDashboards = createAsyncThunk(
         else await dispatch(fetchDashboards());
         return result;
       } catch (error) {
-        if (isApiError(error) && (error.statusCode === 409 || error.statusCode === 404)) {
-          await dispatch(fetchDashboards());
-        }
+        if (isOutdated(error)) await dispatch(fetchDashboards());
         throw error;
       }
     });
@@ -184,7 +201,7 @@ export const migrateLocalDashboards = createAsyncThunk(
     const local = () => readLocalDashboards().filter((dashboard) => !isUntouched(dashboard));
     if (local().length === 0) return null;
     // Another account's leftovers on a shared browser stay where they are (#2117).
-    if (!mayAdoptLocalData((getState() as RootState).auth?.user?.key)) return null;
+    if (!mayAdoptLocalData(accountOf(getState()))) return null;
     const takeover = await getTakeoverStatus();
     if (takeover.pending && takeover.eligible) return null;
 
@@ -195,6 +212,7 @@ export const migrateLocalDashboards = createAsyncThunk(
         // The default first: it is the one that takes the place of an unchanged dashboard.
         for (const dashboard of local().sort((a, b) => Number(b.is_default) - Number(a.is_default))) {
           if (garden !== undefined && getActiveTenantSlug() !== garden) return;
+          if (!mayAdoptLocalData(accountOf(getState()))) return;
           const views = dashboard.views.map(({ name, layout }) => ({ name, layout }));
           try {
             await changeOnServer({ type: 'create', name: dashboard.name, views, replaceUntouched: true });
