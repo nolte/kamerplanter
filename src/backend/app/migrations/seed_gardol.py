@@ -110,6 +110,7 @@ def _build_phase_entries(
                 calcium_ppm=entry_data.get("calcium_ppm"),
                 magnesium_ppm=entry_data.get("magnesium_ppm"),
                 reference_ec_ms=entry_data.get("reference_ec_ms"),
+                reference_base_ec=entry_data.get("reference_base_ec", 0.0),
                 notes=entry_data.get("notes"),
                 watering_schedule_override=watering_override,
                 delivery_channels=channels,

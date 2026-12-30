@@ -28,6 +28,8 @@ fertilizers:
     bioavailability: immediate
     notes: "Gardol Grünpflanzendünger (Bauhaus). EC-Beitrag geschätzt (~0,06 mS/cm pro ml/L)."
 
+# Gardol veröffentlicht keinen EC, weder als Ziel noch je ml/L (geprüft 2026-12-30, #3450). Diese Pläne tragen deshalb
+# keinen Ziel-EC: Die Dosis des Plans gilt unverändert (REQ-004-A 5.6).
 nutrient_plans:
   # ── Plan: Monstera deliciosa — Gardol Grünpflanzendünger ──────────────────────
   - name: "Monstera deliciosa — Gardol Grünpflanzendünger"
@@ -92,7 +94,6 @@ nutrient_plans:
         time_base: from_planting
         is_recurring: false
         npk_ratio: [1.0, 1.0, 1.0]
-        reference_ec_ms: 0.6
         calcium_ppm: 40.0
         magnesium_ppm: 20.0
         notes: >-
@@ -109,7 +110,6 @@ nutrient_plans:
           - channel_id: drench-giessduengung
             label: "Gießdüngung (Gießkanne)"
             application_method: drench
-            target_ec_ms: 0.6
             target_ph: 6.0
             method_type: drench
             method_params:
@@ -155,7 +155,6 @@ nutrient_plans:
         time_base: calendar_year
         is_recurring: true
         npk_ratio: [1.5, 1.0, 1.5]
-        reference_ec_ms: 1.0
         calcium_ppm: 80.0
         magnesium_ppm: 40.0
         notes: >-
@@ -166,7 +165,6 @@ nutrient_plans:
           - channel_id: drench-giessduengung
             label: "Gießdüngung (Gießkanne)"
             application_method: drench
-            target_ec_ms: 1.0
             target_ph: 6.0
             method_type: drench
             method_params:
@@ -278,7 +276,6 @@ nutrient_plans:
         time_base: from_planting
         is_recurring: false
         npk_ratio: [1.0, 1.0, 1.0]
-        reference_ec_ms: 0.4
         calcium_ppm: 30.0
         magnesium_ppm: 15.0
         notes: >-
@@ -296,7 +293,6 @@ nutrient_plans:
           - channel_id: drench-giessduengung
             label: "Gießdüngung (Gießkanne)"
             application_method: drench
-            target_ec_ms: 0.4
             target_ph: 6.0
             method_type: drench
             method_params:
@@ -343,7 +339,6 @@ nutrient_plans:
         time_base: calendar_year
         is_recurring: true
         npk_ratio: [1.5, 1.0, 1.5]
-        reference_ec_ms: 0.6
         calcium_ppm: 60.0
         magnesium_ppm: 30.0
         notes: >-
@@ -362,7 +357,6 @@ nutrient_plans:
           - channel_id: drench-giessduengung
             label: "Gießdüngung (Gießkanne)"
             application_method: drench
-            target_ec_ms: 0.6
             target_ph: 6.0
             method_type: drench
             method_params:
@@ -506,7 +500,6 @@ nutrient_plans:
         time_base: calendar_year
         is_recurring: true
         npk_ratio: [1.5, 1.0, 1.5]
-        reference_ec_ms: 0.5
         calcium_ppm: 40.0
         magnesium_ppm: 20.0
         notes: >-
@@ -518,7 +511,6 @@ nutrient_plans:
           - channel_id: drench-giessduengung
             label: "Gießdüngung (Gießkanne)"
             application_method: drench
-            target_ec_ms: 0.5
             target_ph: 6.0
             method_type: drench
             method_params:
@@ -535,7 +527,6 @@ nutrient_plans:
         time_base: calendar_year
         is_recurring: true
         npk_ratio: [1.5, 1.0, 1.5]
-        reference_ec_ms: 0.5
         calcium_ppm: 40.0
         magnesium_ppm: 25.0
         notes: >-
@@ -546,7 +537,6 @@ nutrient_plans:
           - channel_id: drench-giessduengung
             label: "Gießdüngung (Gießkanne)"
             application_method: drench
-            target_ec_ms: 0.5
             target_ph: 6.0
             method_type: drench
             method_params:
@@ -659,12 +649,11 @@ nutrient_plans:
         week_end: 60
         is_recurring: false
         npk_ratio: [1.0, 1.0, 1.0]
-        reference_ec_ms: 0.3
         calcium_ppm: 20.0
         magnesium_ppm: 10.0
         notes: >-
           1/4-Dosis Gardol (1 ml/L) alle 28 Tage über Trichter oder als
-          Blattdüngung. EC-Ziel ~0,3 mS/cm. Ca/Mg minimal aus Düngerspuren.
+          Blattdüngung. Ca/Mg minimal aus Düngerspuren.
           Trichterwasser alle 4–6 Wochen komplett austauschen.
           Kein Trichterwasser unter 18 °C.
           Wintermonate (Nov–Feb): Düngung pausieren.
@@ -672,7 +661,6 @@ nutrient_plans:
           - channel_id: trichter-duengung
             label: "Trichter-Düngung (Rosettentank)"
             application_method: drench
-            target_ec_ms: 0.3
             target_ph: 5.5
             method_type: drench
             method_params:
@@ -683,7 +671,6 @@ nutrient_plans:
           - channel_id: blatternaehrung
             label: "Blattdüngung (Foliar Spray)"
             application_method: foliar
-            target_ec_ms: 0.2
             target_ph: 5.5
             method_type: foliar
             method_params:
@@ -700,7 +687,6 @@ nutrient_plans:
         week_end: 76
         is_recurring: false
         npk_ratio: [1.0, 2.0, 1.0]
-        reference_ec_ms: 0.3
         calcium_ppm: 20.0
         magnesium_ppm: 15.0
         notes: >-
@@ -711,7 +697,6 @@ nutrient_plans:
           - channel_id: trichter-duengung
             label: "Trichter-Düngung (Rosettentank)"
             application_method: drench
-            target_ec_ms: 0.3
             target_ph: 5.5
             method_type: drench
             method_params:
@@ -828,7 +813,6 @@ nutrient_plans:
         time_base: from_planting
         is_recurring: false
         npk_ratio: [1.0, 1.0, 1.0]
-        reference_ec_ms: 0.3
         calcium_ppm: 30.0
         magnesium_ppm: 15.0
         notes: >-
@@ -848,7 +832,6 @@ nutrient_plans:
           - channel_id: drench-giessduengung
             label: "Gießdüngung (Gießkanne)"
             application_method: drench
-            target_ec_ms: 0.3
             target_ph: 6.5
             method_type: drench
             method_params:
@@ -897,7 +880,6 @@ nutrient_plans:
         time_base: calendar_year
         is_recurring: true
         npk_ratio: [1.5, 1.0, 1.5]
-        reference_ec_ms: 0.4
         calcium_ppm: 40.0
         magnesium_ppm: 20.0
         notes: >-
@@ -912,7 +894,6 @@ nutrient_plans:
           - channel_id: drench-giessduengung
             label: "Gießdüngung (Gießkanne)"
             application_method: drench
-            target_ec_ms: 0.4
             target_ph: 6.5
             method_type: drench
             method_params:

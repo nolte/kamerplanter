@@ -123,6 +123,7 @@ def _build_phase_entries(
                 iron_ppm=entry_data.get("iron_ppm"),
                 boron_ppm=entry_data.get("boron_ppm"),
                 reference_ec_ms=entry_data.get("reference_ec_ms"),
+                reference_base_ec=entry_data.get("reference_base_ec", 0.0),
                 notes=entry_data.get("notes"),
                 watering_schedule_override=_build_watering_schedule(
                     entry_data.get("watering_schedule_override"),

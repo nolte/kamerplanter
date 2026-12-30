@@ -10,8 +10,12 @@
 # pH-Wert NACH dem Mischen messen und ggf. mit pH-Up/pH-Down korrigieren.
 #
 # Quellen:
-#   Originalpläne: plagron.yaml, gardol.yaml
+#   Originalpläne: plagron.yaml, gardol.yaml (dort auch die Quellen für Dosis und Ziel-EC)
 #   CalMag-Produkt: fertilizers.yaml (Terra Aquatica CalMag)
+
+# reference_base_ec 0.0 = reines Osmosewasser. Plagron: Ziel-EC = Tabelle des Herstellers minus 0.4 mS/cm Leitungswasser.
+# CalMag kommt von uns dazu; Tabelle und Rechner von Plagron weichen zudem voneinander ab. Die Summe der Produkte liegt
+# deshalb in jeder düngenden Phase 0.2 bis 0.35 über dem Ziel (#3450). Gardol: kein veröffentlichter EC, kein Ziel.
 
 nutrient_plans:
   # ── Plagron 100% Terra — Cannabis (Osmosewasser) ────────────────────────────
@@ -23,8 +27,8 @@ nutrient_plans:
       RO-Wasser-Variante des Plagron 100% Terra Cannabis-Plans.
       Identische Basisdüngung, ergänzt durch Terra Aquatica CalMag
       in allen düngenden Phasen. Ca/Mg via CalMag-Supplement,
-      nicht aus Leitungswasser. EC-Ziele leicht erhöht (+0.15)
-      wegen CalMag-Beitrag. ACHTUNG: RO-Wasser hat keine
+      nicht aus Leitungswasser. EC-Ziele des Herstellers ohne die
+      0.4 mS/cm, die er für Leitungswasser ansetzt. ACHTUNG: RO-Wasser hat keine
       pH-Pufferkapazität (KH ~0) — pH NACH dem Mischen messen
       und ggf. mit pH-Up/Down korrigieren.
     recommended_substrate_type: soil
@@ -34,18 +38,18 @@ nutrient_plans:
     version: "1.0"
     tags: [plagron, terra, soil, cannabis, mineral, osmosewasser, ro]
     water_mix_ratio_ro_percent: 100
-    # base_water_ec_ms: 0.0  (informativ — Feld existiert nicht auf NutrientPlan)
     watering_schedule: null
     cycle_restart_from_sequence: null
 
     phase_entries:
-      # ── 1. Keimung (Week 1) ────────────────────────────────────────────
+      # ── 1. Keimung (Week 1) ──────────────────────────────────────────
       - phase_name: germination
         sequence_order: 1
         week_start: 1
         week_end: 1
         npk_ratio: [0.0, 0.0, 0.0]
-        notes: "Nur RO-Wasser. Samen keimen in feuchtem Substrat. Kein CalMag nötig."
+        notes: >-
+          Nur RO-Wasser. Samen keimen in feuchtem Substrat. Kein CalMag nötig.
         delivery_channels:
           - channel_id: drench
             label: "Gießen"
@@ -57,22 +61,23 @@ nutrient_plans:
             fertigation_params: null
             fertilizer_dosages: []
 
-      # ── 2. Sämling (Week 2–3) ─────────────────────────────────────────
+      # ── 2. Sämling (Week 2–3) ────────────────────────────────────────
       - phase_name: seedling
         sequence_order: 2
         week_start: 2
         week_end: 3
         npk_ratio: [1.5, 0.5, 1.5]
-        reference_ec_ms: 0.95
+        reference_ec_ms: 0.6
+        reference_base_ec: 0.0
         notes: >-
-          Halbe Dosis Terra Grow (2.5 ml/L) + CalMag 1.0 ml/L.
-          Power Roots für Wurzelaufbau. Pure Zym durchgehend.
-          Ca/Mg via CalMag-Supplement, nicht aus Leitungswasser.
+          Woche 1 der Herstellertabelle: halbe Dosis Terra Grow (2.5 ml/L).
+          Power Roots, Pure Zym und Sugar Royal je 1 ml/L.
+          CalMag 1.0 ml/L ergänzt Ca/Mg; der Hersteller sieht es nicht vor.
         delivery_channels:
           - channel_id: drench
             label: "Gießen"
             application_method: drench
-            target_ec_ms: 0.95
+            target_ec_ms: 0.6
             target_ph: 6.0
             drench_params:
               volume_per_feeding_liters: 0.3
@@ -86,24 +91,26 @@ nutrient_plans:
                 ml_per_liter: 1.0
               - product_name: "Pure Zym"
                 ml_per_liter: 1.0
+              - product_name: "Sugar Royal"
+                ml_per_liter: 1.0
 
-      # ── 3. Vegetativ (Week 4–5) ───────────────────────────────────────
+      # ── 3. Vegetativ (Week 4–5) ──────────────────────────────────────
       - phase_name: vegetative
         sequence_order: 3
         week_start: 4
         week_end: 5
         npk_ratio: [3.0, 1.0, 3.0]
-        reference_ec_ms: 1.35
+        reference_ec_ms: 1.2
+        reference_base_ec: 0.0
         notes: >-
-          Volle Dosis Terra Grow (5 ml/L) + CalMag 1.5 ml/L.
-          Power Roots weiter für Wurzelmasse.
-          Sugar Royal ab jetzt für Aminosäuren.
-          Ca/Mg via CalMag-Supplement, nicht aus Leitungswasser.
+          Woche 2 der Herstellertabelle: volle Dosis Terra Grow (5 ml/L).
+          Für ein längeres Wachstum diese Woche wiederholen.
+          CalMag 1.5 ml/L ergänzt Ca/Mg; der Hersteller sieht es nicht vor.
         delivery_channels:
           - channel_id: drench
             label: "Gießen"
             application_method: drench
-            target_ec_ms: 1.35
+            target_ec_ms: 1.2
             target_ph: 6.0
             drench_params:
               volume_per_feeding_liters: 0.5
@@ -126,19 +133,19 @@ nutrient_plans:
         week_start: 6
         week_end: 8
         npk_ratio: [2.0, 2.0, 4.0]
-        reference_ec_ms: 1.55
+        reference_ec_ms: 1.2
+        reference_base_ec: 0.0
         calcium_ppm: 150.0
         magnesium_ppm: 40.0
         notes: >-
-          Umstellung auf Terra Bloom (5 ml/L) + CalMag 1.5 ml/L.
-          Power Roots noch 1 Woche, dann absetzen.
-          Pure Zym + Sugar Royal weiter.
-          Ca/Mg via CalMag-Supplement, nicht aus Leitungswasser.
+          Wochen 3–5 der Herstellertabelle: Umstellung auf Terra Bloom (5 ml/L).
+          Power Roots in dieser Phase zum letzten Mal.
+          CalMag 1.5 ml/L ergänzt Ca/Mg; der Hersteller sieht es nicht vor.
         delivery_channels:
           - channel_id: drench
             label: "Gießen"
             application_method: drench
-            target_ec_ms: 1.55
+            target_ec_ms: 1.2
             target_ph: 6.0
             drench_params:
               volume_per_feeding_liters: 0.8
@@ -150,31 +157,64 @@ nutrient_plans:
                 ml_per_liter: 5.0
               - product_name: "Power Roots"
                 ml_per_liter: 1.0
-                optional: true
               - product_name: "Pure Zym"
                 ml_per_liter: 1.0
               - product_name: "Sugar Royal"
                 ml_per_liter: 1.0
 
-      # ── 5. Blüte — Spät (Week 9–11) ──────────────────────────────────
+      # ── 5. Blüte — Mitte (Week 9) ────────────────────────────────────
       - phase_name: flowering
         sequence_order: 5
         week_start: 9
-        week_end: 11
+        week_end: 9
         npk_ratio: [2.0, 10.0, 13.0]
-        reference_ec_ms: 1.75
+        reference_ec_ms: 1.4
+        reference_base_ec: 0.0
         calcium_ppm: 150.0
         magnesium_ppm: 40.0
         notes: >-
-          Terra Bloom (4-5 ml/L) + Green Sensation (1 ml/L) + CalMag 1.5 ml/L.
-          PK-Booster für maximale Blütendichte.
-          Sugar Royal bis 1 Woche vor Flush.
-          Ca/Mg via CalMag-Supplement, nicht aus Leitungswasser.
+          Woche 6 der Herstellertabelle: Green Sensation (1 ml/L) kommt dazu,
+          Terra Bloom sinkt auf 4 ml/L. Pure Zym zum letzten Mal.
+          CalMag 1.5 ml/L ergänzt Ca/Mg; der Hersteller sieht es nicht vor.
         delivery_channels:
           - channel_id: drench
             label: "Gießen"
             application_method: drench
-            target_ec_ms: 1.75
+            target_ec_ms: 1.4
+            target_ph: 6.0
+            drench_params:
+              volume_per_feeding_liters: 1.0
+            fertigation_params: null
+            fertilizer_dosages:
+              - product_name: "CalMag"
+                ml_per_liter: 1.5
+              - product_name: "Terra Bloom"
+                ml_per_liter: 4.0
+              - product_name: "Pure Zym"
+                ml_per_liter: 1.0
+              - product_name: "Green Sensation"
+                ml_per_liter: 1.0
+              - product_name: "Sugar Royal"
+                ml_per_liter: 1.0
+
+      # ── 6. Blüte — Mitte (Week 10) ───────────────────────────────────
+      - phase_name: flowering
+        sequence_order: 6
+        week_start: 10
+        week_end: 10
+        npk_ratio: [2.0, 10.0, 13.0]
+        reference_ec_ms: 1.5
+        reference_base_ec: 0.0
+        calcium_ppm: 150.0
+        magnesium_ppm: 40.0
+        notes: >-
+          Woche 7 der Herstellertabelle: Terra Bloom 4.5 ml/L.
+          CalMag 1.5 ml/L ergänzt Ca/Mg; der Hersteller sieht es nicht vor.
+        delivery_channels:
+          - channel_id: drench
+            label: "Gießen"
+            application_method: drench
+            target_ec_ms: 1.5
             target_ph: 6.0
             drench_params:
               volume_per_feeding_liters: 1.0
@@ -189,16 +229,46 @@ nutrient_plans:
               - product_name: "Sugar Royal"
                 ml_per_liter: 1.0
 
-      # ── 6. Ernte / Flush (Week 12) ────────────────────────────────────
+      # ── 7. Blüte — Spät (Week 11–13) ─────────────────────────────────
+      - phase_name: flowering
+        sequence_order: 7
+        week_start: 11
+        week_end: 13
+        npk_ratio: [2.0, 10.0, 13.0]
+        reference_ec_ms: 1.6
+        reference_base_ec: 0.0
+        calcium_ppm: 150.0
+        magnesium_ppm: 40.0
+        notes: >-
+          Wochen 8–10 der Herstellertabelle: Terra Bloom wieder 5 ml/L.
+          CalMag 1.5 ml/L ergänzt Ca/Mg; der Hersteller sieht es nicht vor.
+        delivery_channels:
+          - channel_id: drench
+            label: "Gießen"
+            application_method: drench
+            target_ec_ms: 1.6
+            target_ph: 6.0
+            drench_params:
+              volume_per_feeding_liters: 1.0
+            fertigation_params: null
+            fertilizer_dosages:
+              - product_name: "CalMag"
+                ml_per_liter: 1.5
+              - product_name: "Terra Bloom"
+                ml_per_liter: 5.0
+              - product_name: "Green Sensation"
+                ml_per_liter: 1.0
+              - product_name: "Sugar Royal"
+                ml_per_liter: 1.0
+
+      # ── 8. Ernte / Flush (Week 14) ───────────────────────────────────
       - phase_name: flushing
-        sequence_order: 6
-        week_start: 12
-        week_end: 12
+        sequence_order: 8
+        week_start: 14
+        week_end: 14
         npk_ratio: [0.0, 0.0, 0.0]
         notes: >-
-          Letzte Woche nur RO-Wasser spülen. Kein CalMag.
-          Plagron empfiehlt in der letzten Woche
-          keine Nährstoffe mehr zuzugeben.
+          Woche 11 der Herstellertabelle: nur RO-Wasser, keine Nährstoffe und kein CalMag.
         delivery_channels:
           - channel_id: drench
             label: "Flush"
@@ -218,7 +288,6 @@ nutrient_plans:
       RO-Wasser-Variante des Monstera-Gardol-Plans.
       Identische Basisdüngung, ergänzt durch Terra Aquatica CalMag.
       Ca/Mg via CalMag-Supplement, nicht aus Leitungswasser.
-      EC-Ziele leicht erhöht (+0.05) wegen CalMag-Beitrag.
       ACHTUNG: RO-Wasser hat keine pH-Pufferkapazität (KH ~0) —
       pH NACH dem Mischen messen und ggf. korrigieren.
     recommended_substrate_type: soil
@@ -276,7 +345,6 @@ nutrient_plans:
         time_base: from_planting
         is_recurring: false
         npk_ratio: [1.0, 1.0, 1.0]
-        reference_ec_ms: 0.65
         calcium_ppm: 40.0
         magnesium_ppm: 20.0
         notes: >-
@@ -294,7 +362,6 @@ nutrient_plans:
           - channel_id: drench-giessduengung
             label: "Gießdüngung (Gießkanne)"
             application_method: drench
-            target_ec_ms: 0.65
             target_ph: 6.0
             method_type: drench
             method_params:
@@ -342,7 +409,6 @@ nutrient_plans:
         time_base: calendar_year
         is_recurring: true
         npk_ratio: [1.5, 1.0, 1.5]
-        reference_ec_ms: 1.05
         calcium_ppm: 80.0
         magnesium_ppm: 40.0
         notes: >-
@@ -354,7 +420,6 @@ nutrient_plans:
           - channel_id: drench-giessduengung
             label: "Gießdüngung (Gießkanne)"
             application_method: drench
-            target_ec_ms: 1.05
             target_ph: 6.0
             method_type: drench
             method_params:
@@ -404,7 +469,6 @@ nutrient_plans:
       RO-Wasser entfernt Fluorid. Identische Basisdüngung, ergänzt durch
       Terra Aquatica CalMag (0.5 ml/L, erhöht gegenüber Leitungswasser-Variante).
       Ca/Mg via CalMag-Supplement, nicht aus Leitungswasser.
-      EC-Ziele leicht erhöht (+0.05) wegen CalMag-Beitrag.
       ACHTUNG: RO-Wasser hat keine pH-Pufferkapazität (KH ~0) —
       pH NACH dem Mischen messen und ggf. korrigieren.
     recommended_substrate_type: soil
@@ -473,7 +537,6 @@ nutrient_plans:
         time_base: from_planting
         is_recurring: false
         npk_ratio: [1.0, 1.0, 1.0]
-        reference_ec_ms: 0.45
         calcium_ppm: 30.0
         magnesium_ppm: 15.0
         notes: >-
@@ -492,7 +555,6 @@ nutrient_plans:
           - channel_id: drench-giessduengung
             label: "Gießdüngung (Gießkanne)"
             application_method: drench
-            target_ec_ms: 0.45
             target_ph: 6.0
             method_type: drench
             method_params:
@@ -541,7 +603,6 @@ nutrient_plans:
         time_base: calendar_year
         is_recurring: true
         npk_ratio: [1.5, 1.0, 1.5]
-        reference_ec_ms: 0.65
         calcium_ppm: 60.0
         magnesium_ppm: 30.0
         notes: >-
@@ -560,7 +621,6 @@ nutrient_plans:
           - channel_id: drench-giessduengung
             label: "Gießdüngung (Gießkanne)"
             application_method: drench
-            target_ec_ms: 0.65
             target_ph: 6.0
             method_type: drench
             method_params:
@@ -609,8 +669,7 @@ nutrient_plans:
       RO-Wasser-Variante des Spathiphyllum-Gardol-Plans.
       Identische Basisdüngung (halbe Dosis), ergänzt durch Terra Aquatica
       CalMag in Vegetativ- und Blütephase. Ca/Mg via CalMag-Supplement,
-      nicht aus Leitungswasser. EC-Ziele leicht erhöht (+0.05) wegen
-      CalMag-Beitrag. GIFTIG für Katzen, Hunde und Kinder.
+      nicht aus Leitungswasser. GIFTIG für Katzen, Hunde und Kinder.
       ACHTUNG: RO-Wasser hat keine pH-Pufferkapazität (KH ~0) —
       pH NACH dem Mischen messen und ggf. korrigieren.
     recommended_substrate_type: soil
@@ -710,7 +769,6 @@ nutrient_plans:
         time_base: calendar_year
         is_recurring: true
         npk_ratio: [1.5, 1.0, 1.5]
-        reference_ec_ms: 0.55
         calcium_ppm: 40.0
         magnesium_ppm: 20.0
         notes: >-
@@ -723,7 +781,6 @@ nutrient_plans:
           - channel_id: drench-giessduengung
             label: "Gießdüngung (Gießkanne)"
             application_method: drench
-            target_ec_ms: 0.55
             target_ph: 6.0
             method_type: drench
             method_params:
@@ -742,7 +799,6 @@ nutrient_plans:
         time_base: calendar_year
         is_recurring: true
         npk_ratio: [1.5, 1.0, 1.5]
-        reference_ec_ms: 0.55
         calcium_ppm: 40.0
         magnesium_ppm: 25.0
         notes: >-
@@ -754,7 +810,6 @@ nutrient_plans:
           - channel_id: drench-giessduengung
             label: "Gießdüngung (Gießkanne)"
             application_method: drench
-            target_ec_ms: 0.55
             target_ph: 6.0
             method_type: drench
             method_params:

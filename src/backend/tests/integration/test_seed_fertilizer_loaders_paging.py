@@ -153,6 +153,51 @@ def test_cross_file_reference_resolves_past_the_old_window(db) -> None:
     assert any(pk_key in json.dumps(e) for e in entries), "no fertilizers.yaml plan entry doses PK 13-14"
 
 
+def test_a_second_start_brings_the_shipped_values_and_leaves_a_tenants_copy_alone(db) -> None:
+    """#3450: an installation that still holds an old target and an old EC value, plus a tenant's own copies."""
+    _boot()
+    _boot()
+    name = "Monstera deliciosa — Gardol Grünpflanzendünger"
+    (plan,) = list(db.aql.execute("FOR p IN nutrient_plans FILTER p.name == @n RETURN p", bind_vars={"n": name}))
+    own_plan = db.collection("nutrient_plans").insert({"name": name, "tenant_key": "t1"})["_key"]
+    own_entry = db.collection("nutrient_plan_phase_entries").insert(
+        {"plan_key": own_plan, "phase_name": "vegetative", "sequence_order": 3, "week_start": 1, "week_end": 2}
+        | {"reference_ec_ms": 0.6}
+    )["_key"]
+    own_product = db.collection("fertilizers").insert(
+        {"product_name": "Terra Grow", "brand": "Plagron", "fertilizer_type": "base", "tenant_key": "t1"}
+        | {"ec_contribution_per_ml": 0.08}
+    )["_key"]
+    db.aql.execute(
+        "FOR e IN nutrient_plan_phase_entries FILTER e.plan_key == @p UPDATE e WITH {reference_ec_ms: 0.6} "
+        "IN nutrient_plan_phase_entries",
+        bind_vars={"p": plan["_key"]},
+    )
+    db.aql.execute(
+        "FOR f IN fertilizers FILTER f.product_name == 'Terra Grow' AND f.tenant_key != 't1' "
+        "UPDATE f WITH {ec_contribution_per_ml: 0.08, max_dose_ml_per_liter: null} IN fertilizers"
+    )
+
+    _boot()
+
+    entries = list(
+        db.aql.execute(
+            "FOR e IN nutrient_plan_phase_entries FILTER e.plan_key == @p RETURN e", bind_vars={"p": plan["_key"]}
+        )
+    )
+    assert entries
+    assert all(e.get("reference_ec_ms") is None for e in entries)
+    products = list(
+        db.aql.execute(
+            "FOR f IN fertilizers FILTER f.product_name == 'Terra Grow' AND f.tenant_key != 't1' "
+            "RETURN [f.ec_contribution_per_ml, f.max_dose_ml_per_liter]"
+        )
+    )
+    assert products == [[0.24, 5.0]]
+    assert db.collection("nutrient_plan_phase_entries").get(own_entry)["reference_ec_ms"] == 0.6
+    assert db.collection("fertilizers").get(own_product)["ec_contribution_per_ml"] == 0.08
+
+
 def test_paging_over_equal_product_names_returns_every_row_once(db) -> None:
     """``SORT product_name, _key``: equal names split across pages are neither repeated nor skipped."""
     db.collection("fertilizers").insert_many(
