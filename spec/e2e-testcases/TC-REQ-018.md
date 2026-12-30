@@ -1940,6 +1940,7 @@ REQ-018 schliesst den Regelkreis zwischen Sensorik (REQ-005, Input) und Aktorik 
 **Category**: Smoke
 **Preconditions**:
 - Nutzer ist eingeloggt
+- Smart-Home-Funktionen sind in den Einstellungen aktiviert
 
 **Testschritte**:
 1. Nutzer navigiert zur Umgebungssteuerungs-Einstiegsseite (`/umgebungssteuerung`)
