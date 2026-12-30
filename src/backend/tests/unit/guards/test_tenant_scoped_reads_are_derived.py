@@ -1028,6 +1028,9 @@ EXCLUSIONS: dict[tuple[str, str], Exclusion] = {
     ("ArangoSecurityAuditRepository", "count_undated"): Exclusion(
         "system", "held-count of the installation-wide security_audit_log retention task (NFR-011 R-38, #2111)"
     ),
+    ("ArangoNotificationRepository", "count_undated"): Exclusion(
+        "system", "held-count of the installation-wide notification retention task (NFR-011 R-48, #3426)"
+    ),
     ("ArangoLegacyStampAudit", "measure"): Exclusion(
         "system",
         "the operator-invoked, read-only v0004 stamp audit (MT-052, #2144): classifies every tenant-stamped "

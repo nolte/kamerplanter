@@ -38,6 +38,9 @@ from settings and turned into deadlines or cutoffs:
   after ``performed_at`` (``retention.anonymize_expired_care_events``, REQ-053 GP-NFR-055); R-26
   ``retention_garden_plan_audit_retention_days`` — a plan audit row is hard-deleted this many days after ``at``
   (``retention.purge_expired_garden_plan_audit``);
+* R-48 ``retention_notification_read_days`` / ``retention_notification_unread_days`` — a notification is
+  hard-deleted this many days after it was read, or after it was created when nobody read it
+  (``retention.purge_notifications``, #3426);
 * R-06a — the five-year cap on a tenant-erasure record
   (``retention.purge_expired_tenant_erasure_records``, #1793) is the spec's fixed
   :data:`TENANT_ERASURE_RECORD_CAP_YEARS`, not a setting: a shorter cap would drop
@@ -55,7 +58,12 @@ here yet.
 from datetime import UTC, datetime, timedelta
 
 from app.common.datetimes import replace_year
-from app.config.settings import CARE_EVENT_MIN_RETENTION_YEARS, RETENTION_CEILINGS, settings
+from app.config.settings import (
+    CARE_EVENT_MIN_RETENTION_YEARS,
+    NOTIFICATION_MIN_RETENTION_DAYS,
+    RETENTION_CEILINGS,
+    settings,
+)
 
 #: NFR-011 §2.3 — the legal minimum of each rule (CanG, PflSchG §11), the floor of its setting.
 LEGAL_RETENTION_FLOOR_YEARS: dict[str, int] = {"R-16": 5, "R-17": 3, "R-18": 3}
@@ -87,6 +95,8 @@ class RetentionService:
         inspection_retention_years: int | None = None,
         care_event_retention_years: int | None = None,
         garden_plan_audit_retention_days: int | None = None,
+        notification_read_days: int | None = None,
+        notification_unread_days: int | None = None,
     ) -> None:
         self._export_retention_hours = (
             export_retention_hours
@@ -158,6 +168,14 @@ class RetentionService:
             if garden_plan_audit_retention_days is not None
             else settings.retention_garden_plan_audit_retention_days
         )
+        self._notification_read_days = (
+            notification_read_days if notification_read_days is not None else settings.retention_notification_read_days
+        )
+        self._notification_unread_days = (
+            notification_unread_days
+            if notification_unread_days is not None
+            else settings.retention_notification_unread_days
+        )
         self._legal_retention_years: dict[str, int] = {
             "R-16": (
                 harvest_data_retention_years
@@ -219,6 +237,9 @@ class RetentionService:
                 "(the crop-rotation look-back)."
             )
             raise ValueError(msg)
+        if min(self._notification_read_days, self._notification_unread_days) < NOTIFICATION_MIN_RETENTION_DAYS:
+            msg = f"NFR-011 R-48: a notification is kept at least {NOTIFICATION_MIN_RETENTION_DAYS} days."
+            raise ValueError(msg)
         # The ceilings (NFR-011 §4, AK-14): the settings refuse them at load, and a
         # caller constructing the service with explicit values meets the same wall.
         # The message names the limit, never the offered value.
@@ -236,6 +257,8 @@ class RetentionService:
             (self._erasure_member_notice_days, "retention_erasure_member_notice_days", "R-01a"),
             (self._care_event_retention_years, "retention_care_event_retention_years", "R-25"),
             (self._garden_plan_audit_retention_days, "retention_garden_plan_audit_retention_days", "R-26"),
+            (self._notification_read_days, "retention_notification_read_days", "R-48"),
+            (self._notification_unread_days, "retention_notification_unread_days", "R-48"),
         )
         for period, setting_name, rule in ceilings:
             if period > RETENTION_CEILINGS[setting_name]:
@@ -363,6 +386,14 @@ class RetentionService:
         """Return the ``at`` before which a plan audit row is hard-deleted (NFR-011 R-26, REQ-053 GP-NFR-055)."""
         return now.astimezone(UTC) - timedelta(days=self._garden_plan_audit_retention_days)
 
+    def notification_read_cutoff(self, now: datetime) -> datetime:
+        """Return the ``read_at`` before which a notification is hard-deleted (NFR-011 R-48, #3426)."""
+        return now.astimezone(UTC) - timedelta(days=self._notification_read_days)
+
+    def notification_unread_cutoff(self, now: datetime) -> datetime:
+        """Return the ``created_at`` before which a notification nobody read is hard-deleted (NFR-011 R-48, #3426)."""
+        return now.astimezone(UTC) - timedelta(days=self._notification_unread_days)
+
     def tenant_erasure_record_purge_cutoff(self, now: datetime) -> datetime:
         """Return the completion time before which a tenant-erasure record goes regardless (NFR-011 R-06a, #1793)."""
         now = now.astimezone(UTC)
@@ -444,6 +475,14 @@ class RetentionService:
     @property
     def garden_plan_audit_retention_days(self) -> int:
         return self._garden_plan_audit_retention_days
+
+    @property
+    def notification_read_days(self) -> int:
+        return self._notification_read_days
+
+    @property
+    def notification_unread_days(self) -> int:
+        return self._notification_unread_days
 
     def legal_retention_years(self, rule: str) -> int:
         return self._legal_retention_years[rule]

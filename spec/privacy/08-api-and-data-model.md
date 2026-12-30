@@ -422,7 +422,7 @@ Schlüssel als Label (Kardinalität und Datenschutz); `tenant_kind ∈ {personal
 | `privacy.sync_erasure_mirror` | vor jedem Backup-Dump (CronJob-Reihenfolge) | Spiegel-Objekt im Bucket aktualisieren | agnostisch |
 | `privacy.purge_review_items` (R-43) | 05:30 | löscht entschiedene Items älter als 3 J. | agnostisch |
 | `privacy.post_commit_followups` | 04:05 (nach Löschungen) | wiederholt Prüf-Item-Entdeckung / Spiegel-Eintrag für Löschungen, die mit `post_commit_pending` markiert sind | agnostisch |
-| `retention.purge_notifications` (R-48, Vorschlag) | 05:35 | 90 d nach `read_at`, 180 d ungelesen | schreibender Beat → `ActiveTenants` nicht nötig (löscht) |
+| `retention.purge_notifications` (R-48, umgesetzt #3426) | 05:35 | 90 d nach `read_at`, 180 d ungelesen; Zeilen laufender Erinnerungen bleiben | schreibender Beat → `ActiveTenants` nicht nötig (löscht) |
 
 Zeilen der NFR-011-§3.1-Tabelle werden im selben PR ergänzt (Guard `test_nfr011_task_table_matches_the_beat`).
 

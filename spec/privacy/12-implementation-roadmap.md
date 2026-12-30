@@ -208,6 +208,7 @@ die höhere.
 - **Audit 2026-11-22 (VERIFIED_CODE)**: v0111-Felder an Gieß-/Tank-/Wartungsprotokollen werden von keinem Schreiber
   gestempelt (`watering_event.py:58`, `watering_log.py:125`, `tank.py:74, 145`) — bestätigt den Teilstand. R-46…R-48
   sind weiter unbefristet.
+- **Stand 2026-12-30**: R-48 umgesetzt (#3426, Betreiberentscheidung 2026-12-30; DSB offen). R-46/R-47 weiter ohne Beat.
 - **Audit-Bezug**: PRA-3.06 verweist für R-46…R-48 hierher (keine Dublette) und ergänzt R-49 ff.; PRA-2.06 liefert den
   R-47-Beat für Aufgaben-Leistungsfelder; PRA-2.04 erweitert die Art.-15-Quellen; PRA-3.03 setzt `data_controller` je
   Mandant als Voraussetzung des Rollenmodells um.
@@ -391,7 +392,7 @@ Flag/Konfiguration) · **BLOCKED_LEGAL** (produktive Verarbeitung erst nach Rech
 | E11 Mechanik (PRIV-505…533) | READY | — | L-11; Audit: Opt-in nicht gebaut, SW-Cache unprojiziert (LEG-27), ohne physische Frist (LEG-36) | PRA-0.07 sofort; PRA-2.15…2.17 |
 | E11 Defaults 90/30/14 d und Opt-in als „ausdrücklich gewünscht“ | READY_WITH_GUARDS | LEG-09, LEG-10 (Prüfdatum) | Audit: Fristen hart kodiert 365/90 d | Settings mit Obergrenzen (PRA-2.15) |
 | E12 (PRIV-116, 118) | READY | — | DA-02 | nach E06/E07/E09 |
-| E13 (R-46…R-48, v0111) | IN_PROGRESS (Discovery + v0111 + Modellfelder DONE 2026-11-15) | — (V-11 erledigt) | VERIFIED_CODE `09` §5; Audit: v0111-Felder ohne Schreiber | Lane: Stempeln + Marker-Regeln, Request-Schemas/UI, R-46…R-48, `data_controller`; Folge-Issue `rooting_protocols.author` erledigt (#2976, v0114, `09` §5a) |
+| E13 (R-46…R-48, v0111) | IN_PROGRESS (Discovery + v0111 + Modellfelder DONE 2026-11-15) | — (V-11 erledigt) | VERIFIED_CODE `09` §5; Audit: v0111-Felder ohne Schreiber | Lane: Stempeln + Marker-Regeln, Request-Schemas/UI, R-46/R-47 (R-48 umgesetzt, #3426), `data_controller`; Folge-Issue `rooting_protocols.author` erledigt (#2976, v0114, `09` §5a) |
 | E14 Journal write-through + Replay (PRIV-707…713, geändert v1.2) | READY_WITH_GUARDS | `deployment_allowed` Backups erst nach PRA-1.04/1.05; DEC-26-Erweiterung (Q-PO-11); Journal-Speicher ohne S3 (Q-PO-21); Journal-Zulässigkeit und Toleranzfenster (`16`); LEG-11 Prüfdatum | L-19 (Backups), kein deutscher Primärbeleg (L-21); Audit: nichts gebaut, Design v1.1 wirkungslos (LEG-25); Recovery-Nachtrag 2026-11-23: Detailkonzept `17`, neue Befunde LEG-62…LEG-70, Vorschläge DEC-35…DEC-40 (`proposed`) | PRA-0.03/PRA-0.12 sofort → PRA-0.10 (Interim) → PRA-2.21, PRA-2.22 → PRA-1.04 → PRA-1.05 mit PRA-1.08 → PRA-3.09 (Drill A–H); Betreiber entscheidet Dump-Frist und DEC-35…40 |
 | E15 | READY | — | Audit: Endpunkte 0 Treffer (Planstand korrekt) | nach E04/E07 |
 | E16 Spec-Änderungen | READY | Betreiberfreigabe je DEC | `14` | PRA-0.05 sofort; Doku-Lane |

@@ -23,7 +23,7 @@ Counting definition (the shared vocabulary, F-6 acceptance-1)
 
 A **site** is a call to a mutating method — ``create``, ``update``, ``delete``,
 ``mark_read``, ``mark_acted``, ``claim_escalation_level``,
-``reset_escalation_level``: the write half of ``INotificationRepository`` —
+``reset_escalation_level``, ``purge_expired``: the write half of ``INotificationRepository`` —
 on a receiver this scan resolves to a notification repository, in any module
 except the owner (``notification_propagation_service.py``).
 
@@ -39,8 +39,8 @@ The receiver is resolved three ways, in this order:
 3. **By name.** A receiver whose words contain ``notification`` and
    ``repo``/``repository`` — ``self._notification_repo``.
 
-Three write classes, and only one of them is debt
---------------------------------------------------
+Four write classes, and only one of them is debt
+-------------------------------------------------
 
 The distinction ADR-008 draws is about *why* a row is written, and no static
 scan can read intent off a ``repo.create(...)``. So the classification is
@@ -63,8 +63,13 @@ that it names a known class, and that it has not gone stale:
     (REQ-030 §5.2). The source did not change; the reader did. Declared with
     ``# notification-write-ok: user-action: <reason>``.
 
+``retention`` — **named outside the boundary.**
+    A row removed because its period is over (NFR-011 R-48, #3426). Nothing at
+    the source changed; time passed. Declared with
+    ``# notification-write-ok: retention: <reason>``.
+
 The reason is mandatory and must be more than a word, so the hatch cannot be
-used as a silencer, and the class must be one of the two above — an unknown
+used as a silencer, and the class must be one of the three above — an unknown
 class is reported like a missing marker. A marker may sit trailing on the site's
 own line or anywhere in the comment block directly above it.
 
@@ -148,7 +153,16 @@ DEFINITION_MODULES = (
 
 #: The write half of ``INotificationRepository``.
 MUTATING_METHODS = frozenset(
-    {"create", "update", "delete", "mark_read", "mark_acted", "claim_escalation_level", "reset_escalation_level"}
+    {
+        "create",
+        "update",
+        "delete",
+        "mark_read",
+        "mark_acted",
+        "claim_escalation_level",
+        "reset_escalation_level",
+        "purge_expired",
+    }
 )
 
 #: Annotations that identify a notification repository.
@@ -160,8 +174,8 @@ REPOSITORY_FACTORIES = frozenset({"get_notification_repo", "get_notification_rep
 JUSTIFICATION_MARKER = "# notification-write-ok:"
 MIN_JUSTIFICATION_CHARS = 12
 
-#: The two write classes ADR-008 names as living outside the propagation path.
-NAMED_WRITE_CLASSES = ("event", "user-action")
+#: The write classes that live outside the propagation path: the two ADR-008 names, and removal by age (#3426).
+NAMED_WRITE_CLASSES = ("event", "user-action", "retention")
 
 KIND_LABELS = {
     "notification_write": "notification write outside NotificationPropagationService",
@@ -544,11 +558,12 @@ def report(sites: list[Site], *, list_all: bool, as_json: bool, inventory: bool)
             "\nADR-008 boundary 3: a source change reaches its in-app notification through\n"
             "NotificationPropagationService — idempotent via group_key, fail-closed on\n"
             "tenant — and no caller writes notification rows directly. Route the write\n"
-            "through the propagation service, or declare which of the two classes that\n"
-            "ADR-008 names outside the boundary this write belongs to:\n"
+            "through the propagation service, or declare which of the classes outside\n"
+            "the boundary this write belongs to:\n"
             "\n"
             f"    {JUSTIFICATION_MARKER} event: <what event is first materialised here>\n"
             f"    {JUSTIFICATION_MARKER} user-action: <what the reader did to their own row>\n"
+            f"    {JUSTIFICATION_MARKER} retention: <which retention rule removes the row>\n"
             "\n"
             f"The reason is mandatory and must be at least {MIN_JUSTIFICATION_CHARS} characters.\n"
             "A propagation write — a notification following a change at its SOURCE — has no\n"
@@ -584,7 +599,7 @@ def main(argv: list[str] | None = None) -> int:
         description=(
             "Count the notification writes made outside NotificationPropagationService "
             "(ADR-008 boundary 3, phase-0 inventory half (b)). A write may stand by "
-            f"declaring its class: '{JUSTIFICATION_MARKER} <event|user-action>: <reason>'."
+            f"declaring its class: '{JUSTIFICATION_MARKER} <event|user-action|retention>: <reason>'."
         ),
     )
     parser.add_argument(
