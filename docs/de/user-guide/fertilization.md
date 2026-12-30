@@ -188,6 +188,11 @@ Der neue Plan öffnet sich auf dem Tab **Phaseneinträge** — er zeigt die Phas
 
 Jede Phase bekommt eine **Woche Start** und eine **Woche Ende**. Beide Wochen zählen mit, und die nächste Phase beginnt in der Woche danach: Sämling Woche 1–2, Vegetativ Woche 3–6, Blüte ab Woche 7. Eine Phase, die nur eine Woche dauert, hat zweimal dieselbe Zahl.
 
+Unter **Wochen zählen** legst du fest, was die Zahlen bedeuten:
+
+- **Ab Pflanzung** (voreingestellt): Woche 1 ist die Woche, in der du gepflanzt hast. Das passt für Gemüse und alles, was einmal von der Aussaat bis zur Ernte läuft.
+- **Kalenderjahr**: Woche 1 ist die erste Januarwoche. Der Eintrag gilt jedes Jahr zur selben Zeit, zum Beispiel die Winterruhe einer Monstera. Trage hier Wochen von 1 bis 52 ein.
+
 !!! warning "EC-Budget-Überschreitung"
     Wenn deine eingegebenen Dosierungen das EC-Budget überschreiten, erscheint eine Warnung. Kamerplanter gibt dann einen Anpassungsvorschlag, bei dem die einzelnen Komponenten proportional reduziert werden.
 
@@ -240,12 +245,14 @@ Manche Pläne enthalten eine Phase zweimal, etwa der Erdbeerplan: vegetativ im F
 
 Dauert eine Phase länger, als der Plan vorsieht, gelten ihre letzten Werte weiter. Ein Hinweis auf der Pflanzen- und der Durchlaufseite sagt dir, um wie viele Wochen. Stelle dann auf die nächste Phase um oder verlängere die Phase im Plan.
 
+Ein Plan kann beide Zählweisen enthalten. Die mitgelieferten Zimmerpflanzenpläne beginnen mit Bewurzelung und Jungpflanze **ab Pflanzung** und richten sich danach nach dem **Kalenderjahr**: Eine zwei Jahre alte Monstera bekommt im Juni die Werte der Wachstumszeit und nicht die der Winterruhe. Steht dein Standort auf der Südhalbkugel, verschiebt Kamerplanter das Kalenderjahr um ein halbes Jahr. Dafür muss der Standort Koordinaten haben.
+
 ---
 
 ## Plan duplizieren und validieren
 
 - **Klonen**: Klicke in der Nährstoffplan-Liste auf das Kopier-Symbol, um eine Kopie eines Plans mit neuem Namen anzulegen — praktisch, um einen bewährten Plan als Ausgangspunkt für eine Variante zu nutzen.
-- **Validieren**: Der Tab **Validierung** in der Plan-Detailansicht prüft automatisch, sobald du ihn öffnest, ob die Wochen lückenlos aneinander anschließen und ob die EC-Budgets je Phase eingehalten werden. Gehört eine Woche zu zwei Phasen (etwa 1–2 und 2–4), meldet die Prüfung das ebenso wie eine Lücke. Du kannst den Plan trotzdem weiter bearbeiten und zuweisen; die doppelte Woche zählt dann zur späteren Phase.
+- **Validieren**: Der Tab **Validierung** in der Plan-Detailansicht prüft automatisch, sobald du ihn öffnest, ob die Wochen lückenlos aneinander anschließen und ob die EC-Budgets je Phase eingehalten werden. Gehört eine Woche zu zwei Phasen (etwa 1–2 und 2–4), meldet die Prüfung das ebenso wie eine Lücke. Du kannst den Plan trotzdem weiter bearbeiten und zuweisen; die doppelte Woche zählt dann zur späteren Phase. Einträge ab Pflanzung und Einträge nach dem Kalenderjahr prüft Kamerplanter getrennt, denn „Woche 1“ bedeutet in beiden etwas anderes.
 - **Dosierungsrechner**: Der Tab **Dosierungsrechner** berechnet dir die exakten Mengen dieses Plans für einen konkreten Standort bzw. ein konkretes Gießvolumen — nützlich, um vor dem Anmischen schnell die tatsächlich benötigte Menge zu ermitteln.
 
 ---
