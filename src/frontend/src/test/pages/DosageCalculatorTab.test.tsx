@@ -141,6 +141,7 @@ function richResult(): CalculateDosagesResponse {
     calmag_dosage: {
       product_name: 'CalMag',
       fertilizer_key: 'f-cm',
+      plan_ml_per_liter: null,
       ml_per_liter: 0.8,
       total_ml: 8,
       ec_contribution: 0.2,
@@ -156,9 +157,9 @@ function richResult(): CalculateDosagesResponse {
     },
     scaling_factor: 0.85,
     dosages: [
-      { product_name: 'Base A', fertilizer_key: 'f-a', ml_per_liter: 2, total_ml: 20, ec_contribution: 0.5, source: 'reference', mixing_order: 1 },
-      { product_name: 'Base B', fertilizer_key: 'f-b', ml_per_liter: 1.7, total_ml: 17, ec_contribution: 0.4, source: 'scaled', mixing_order: 2 },
-      { product_name: 'CalMag', fertilizer_key: 'f-cm', ml_per_liter: 0.8, total_ml: 8, ec_contribution: 0.2, source: 'auto_calmag', mixing_order: 0 },
+      { product_name: 'Base A', fertilizer_key: 'f-a', plan_ml_per_liter: 2, ml_per_liter: 2, total_ml: 20, ec_contribution: 0.5, source: 'reference', mixing_order: 1 },
+      { product_name: 'Base B', fertilizer_key: 'f-b', plan_ml_per_liter: 1.5, ml_per_liter: 1.7, total_ml: 17, ec_contribution: 0.4, source: 'scaled', mixing_order: 2 },
+      { product_name: 'CalMag', fertilizer_key: 'f-cm', plan_ml_per_liter: null, ml_per_liter: 0.8, total_ml: 8, ec_contribution: 0.2, source: 'auto_calmag', mixing_order: 0 },
     ],
     mixing_instructions: ['Silikat zuerst', 'dann CalMag'],
     warnings: ['EC etwas hoch'],
@@ -316,6 +317,33 @@ describe('DosageCalculatorTab — phase calculation & result', () => {
     await waitFor(() =>
       expect(calculateDosages.mock.calls.length).toBeGreaterThan(callsBeforeButton),
     );
+  });
+
+  it('shows the dose of the plan as reference, also for held and capped doses', async () => {
+    const user = userEvent.setup();
+    listAllSites.mockResolvedValue([siteWithRo()]);
+    const row = { fertilizer_key: 'f', total_ml: 10, ec_contribution: 0.1, source: 'scaled', mixing_order: 1 };
+    calculateDosages.mockResolvedValue({
+      ...richResult(),
+      scaling_factor: 1.5,
+      dosages: [
+        { ...row, product_name: 'Held additive', plan_ml_per_liter: 1, ml_per_liter: 1 },
+        { ...row, product_name: 'Capped base', plan_ml_per_liter: 4, ml_per_liter: 5 },
+        { ...row, product_name: 'Auto CalMag', plan_ml_per_liter: null, ml_per_liter: 0.8, source: 'auto_calmag' },
+      ],
+    });
+
+    renderWithProviders(<DosageCalculatorTab plan={plan} entries={[entry()]} />);
+    await screen.findByText('Tap EC: 0.4 mS/cm');
+    await user.click(screen.getByText(t('enums.phaseName.vegetative')));
+
+    const reference = async (name: string) => {
+      const cells = within((await screen.findByText(name)).closest('tr')!).getAllByRole('cell');
+      return cells[1].textContent;
+    };
+    expect(await reference('Held additive')).toBe('1,00');
+    expect(await reference('Capped base')).toBe('4,00');
+    expect(await reference('Auto CalMag')).toBe('-');
   });
 
   it('renders the lean result branch (no scaling, calmag satisfied, empty table)', async () => {

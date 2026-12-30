@@ -73,6 +73,9 @@ class DosageEntry(BaseModel):
 
     product_name: str
     fertilizer_key: str | None = None
+    # The dose the plan names; None where it names none (automatic CalMag, area dosing). Not derivable from
+    # ``ml_per_liter``: additives are not scaled up and a dose may be cut to the product's maximum.
+    plan_ml_per_liter: float | None = None
     ml_per_liter: float
     total_ml: float
     ec_contribution: float
@@ -555,6 +558,7 @@ class DosageCalculationEngine:
                 DosageEntry(
                     product_name=fert_name,
                     fertilizer_key=ref_dosage.fertilizer_key,
+                    plan_ml_per_liter=ref_dosage.ml_per_liter,
                     ml_per_liter=ml_per_liter,
                     total_ml=total_ml,
                     ec_contribution=ec_contribution,
@@ -605,6 +609,7 @@ class DosageCalculationEngine:
                 DosageEntry(
                     product_name=fert_name,
                     fertilizer_key=ref_dosage.fertilizer_key,
+                    plan_ml_per_liter=ref_dosage.ml_per_liter,
                     ml_per_liter=ml_per_liter,
                     total_ml=round(ml_per_liter * volume_liters, 1),
                     ec_contribution=ec_contribution,

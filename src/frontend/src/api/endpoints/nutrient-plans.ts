@@ -249,6 +249,8 @@ export interface CalculateDosagesRequest {
 export interface DosageEntry {
   product_name: string;
   fertilizer_key: string | null;
+  /** Dose the plan names; null for automatic CalMag and area dosing. */
+  plan_ml_per_liter: number | null;
   ml_per_liter: number;
   total_ml: number;
   ec_contribution: number;

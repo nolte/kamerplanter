@@ -920,6 +920,24 @@ class TestMaximumAppliesWithoutScaling:
             "Terra Bloom: dose capped at 5.0 ml/L (the plan says 7.00 ml/L)"
         ]
 
+    @pytest.mark.parametrize("target", [None, 3.4], ids=["unscaled", "scaled"])
+    def test_each_row_carries_the_dose_of_the_plan(self, target):
+        """The reference shown beside a held or capped dose cannot be derived from the result."""
+        result = DosageCalculationEngine().calculate(
+            DosageCalculationInput(
+                phase_entry=_plain_entry(target, ("bloom", 7.0), ("enzyme", 3.0), ("tea", 1.0)),
+                volume_liters=10,
+                tap_water=TapWaterProfile(ec_ms=0.4, ph=7.0),
+                fertilizer_lookup=self.LOOKUP,
+            )
+        )
+
+        assert {d.fertilizer_key: (d.plan_ml_per_liter, d.ml_per_liter) for d in result.dosages} == {
+            "bloom": (7.0, 5.0),
+            "enzyme": (3.0, 1.0),
+            "tea": (1.0, 1.0),
+        }
+
     def test_a_product_without_ec_is_capped_while_the_rest_scales(self):
         result = DosageCalculationEngine().calculate(
             DosageCalculationInput(
