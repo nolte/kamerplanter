@@ -131,9 +131,9 @@ Alle Dienste sollten nach 30–60 Sekunden als **running** oder **healthy** ange
 Öffne im Browser:
 
 - **Kamerplanter:** [http://dein-server:8080](http://localhost:8080)
-- **API-Dokumentation:** [http://dein-server:8000/api/v1/docs](http://localhost:8000/api/v1/docs)
+- **API-Beschreibung (OpenAPI):** [http://dein-server:8080/api/v1/openapi.json](http://localhost:8080/api/v1/openapi.json)
 
-Auf dem Server selbst setzt du `localhost` statt `dein-server` ein. Von jedem anderen Gerät aus antworten diese Adressen erst, wenn du die beiden Ports geöffnet hast — siehe [Zugriff von anderen Geräten](#zugriff-von-anderen-geraten); bis dahin sind sie an `127.0.0.1` gebunden, und ein anderes Gerät bekommt „Verbindung abgelehnt".
+Auf dem Server selbst setzt du `localhost` statt `dein-server` ein. Von jedem anderen Gerät aus antworten diese Adressen erst, wenn du Port 8080 geöffnet hast — siehe [Zugriff von anderen Geräten](#zugriff-von-anderen-geraten); bis dahin ist er an `127.0.0.1` gebunden, und ein anderes Gerät bekommt „Verbindung abgelehnt".
 
 ---
 
@@ -159,16 +159,23 @@ So aktualisierst du Kamerplanter auf eine neue Version:
 ```bash
 cd ~/kamerplanter
 
-# 1. Version in der Compose-Datei aktualisieren
-sed -i 's/alte-version/neue-version/g' docker-compose.release.yml
+# 1. Bisherige Compose-Datei aufheben und die aktuelle herunterladen
+cp docker-compose.release.yml docker-compose.release.yml.bak
+curl -O https://raw.githubusercontent.com/nolte/kamerplanter/main/docker-compose.release.yml
 
-# 2. Neue Images herunterladen und Dienste neu starten
+# 2. Gewünschte Version eintragen
+sed -i 's/__VERSION__/neue-version/g' docker-compose.release.yml
+
+# 3. Neue Images herunterladen und Dienste neu starten
 docker compose -f docker-compose.release.yml pull
 docker compose -f docker-compose.release.yml up -d
 
-# 3. Alte, nicht mehr benötigte Images aufräumen (optional)
+# 4. Alte, nicht mehr benötigte Images aufräumen (optional)
 docker image prune -f
 ```
+
+!!! warning "Die Compose-Datei gehört zum Update"
+    Ändere nicht nur die Versionsnummer in deiner alten Datei. Ports, neue Variablen und Sicherheitskorrekturen stehen in der Compose-Datei selbst und kommen sonst nicht bei dir an. Hast du die Datei angepasst, übernimm deine Änderungen aus `docker-compose.release.yml.bak`. Deine `.env` bleibt unverändert.
 
 !!! tip "Daten bleiben erhalten"
     Deine Pflanzen, Standorte und alle anderen Daten werden in Docker Volumes gespeichert und überleben Updates problemlos.
@@ -217,18 +224,18 @@ docker compose -f docker-compose.release.yml exec arangodb \
 
 Standardmäßig ist Kamerplanter nur über den Server selbst erreichbar: `docker-compose.release.yml` bindet jeden Port an `127.0.0.1`. Um von Smartphone, Tablet oder anderen Rechnern im Heimnetz zuzugreifen:
 
-1. Öffne Benutzeroberfläche und API für dein Netzwerk. Ergänze diese Zeile in der `.env`:
+1. Öffne die Benutzeroberfläche für dein Netzwerk. Ergänze diese Zeile in der `.env`:
 
     ```ini title=".env"
     KAMERPLANTER_BIND_ADDRESS=0.0.0.0
     ```
 
-    Damit öffnest du genau zwei Ports: die Benutzeroberfläche (8080) und die API (8000), mit der ein Home-Assistant-Rechner in deinem Netzwerk spricht. Datenbanken, Valkey und Ollama bleiben nur vom Server aus erreichbar, egal was du hier einträgst.
+    Damit öffnest du genau einen Port: 8080. Darüber läuft alles, was von anderen Geräten kommt: der Browser, Home Assistant, eigene Skripte und Kiosk-Tablets. Die API erreichst du unter `http://<IP-Adresse>:8080/api/…`. Der Backend-Port 8000, die Datenbanken, Valkey und Ollama bleiben nur vom Server aus erreichbar, egal was du hier einträgst.
 
-    Hat der Server mehr als ein Netzwerk (ein VPN, eine zweite Netzwerkkarte, eine öffentliche Adresse), trag statt `0.0.0.0` die Heimnetz-Adresse des Servers ein — etwa `KAMERPLANTER_BIND_ADDRESS=192.168.1.100` —, dann öffnen sich die Ports nur in diesem Netz.
+    Hat der Server mehr als ein Netzwerk (ein VPN, eine zweite Netzwerkkarte, eine öffentliche Adresse), trag statt `0.0.0.0` die Heimnetz-Adresse des Servers ein — etwa `KAMERPLANTER_BIND_ADDRESS=192.168.1.100` —, dann öffnet sich der Port nur in diesem Netz.
 
     !!! warning "Danach kann jeder in deinem Netzwerk Kamerplanter benutzen"
-        Die Release-Datei läuft im Light-Modus, der keine Anmeldung kennt. Sobald die Ports offen sind, kann jedes Gerät in deinem Netzwerk deine Daten lesen und ändern. Mach das nur in einem Heimnetz, dem du vertraust, hinter der Firewall deines Routers — nie mit einer Portweiterleitung ins Internet. Details: [Light-Modus](../user-guide/light-mode.md).
+        Die Release-Datei läuft im Light-Modus, der keine Anmeldung kennt. Sobald der Port offen ist, kann jedes Gerät in deinem Netzwerk deine Daten lesen und ändern. Mach das nur in einem Heimnetz, dem du vertraust, hinter der Firewall deines Routers — nie mit einer Portweiterleitung ins Internet. Details: [Light-Modus](../user-guide/light-mode.md).
 
 2. Finde die IP-Adresse deines Servers:
 
@@ -238,17 +245,41 @@ Standardmäßig ist Kamerplanter nur über den Server selbst erreichbar: `docker
 
 3. Öffne auf dem anderen Gerät den Browser und gehe zu `http://<IP-Adresse>:8080`
 
-4. Passe die CORS-Einstellung in `.env` an, damit die API Anfragen von der neuen Adresse akzeptiert:
+4. Trage die neue Adresse in der `.env` ein, damit die API Anfragen von ihr akzeptiert und QR-Codes auf gedruckten Etiketten dorthin führen:
 
     ```ini title=".env"
     CORS_ORIGINS=["http://localhost:8080","http://192.168.1.100:8080"]
+    APP_BASE_URL=http://192.168.1.100:8080
     ```
+
+    Kalender-Abos (iCal) funktionieren über eine reine `http`-Adresse im Heimnetz nicht: Kamerplanter gibt Abo-Links außerhalb von `localhost` immer mit `https` aus. Dafür brauchst du einen Reverse-Proxy mit HTTPS davor.
 
 5. Starte die Dienste nach der Änderung neu:
 
     ```bash
     docker compose -f docker-compose.release.yml up -d
     ```
+
+### Port 8000 bleibt geschlossen
+
+Bis Version 0.6.1 öffnete `KAMERPLANTER_BIND_ADDRESS` auch den Backend-Port 8000. Mit der aktuellen Compose-Datei nicht mehr: Ein Gerät, das bisher `http://<IP-Adresse>:8000` benutzt, bekommt nach dem Update „Verbindung abgelehnt". Ersetze dort `8000` durch `8080`, der Rest der Adresse bleibt gleich.
+
+So prüfst du, ob der Port bei dir geschlossen ist. Vor `8000/tcp` muss `127.0.0.1:8000` stehen:
+
+```bash
+docker compose -f docker-compose.release.yml ps backend
+```
+
+Steht dort eine andere Adresse, hast du den Port selbst geöffnet oder benutzt noch die alte Compose-Datei. Lade die Datei wie unter [Updates durchführen](#updates-durchfuhren) neu herunter.
+
+!!! danger "Port 8000 nur öffnen, wenn du die Folgen kennst"
+    `KAMERPLANTER_BACKEND_BIND_ADDRESS=0.0.0.0` öffnet Port 8000 wieder. Auf diesem Weg kann ein Gerät dem Backend eine beliebige Absenderadresse vorgeben. Drei Schutzfunktionen halten es dann nicht mehr auf:
+
+    - **Rate-Limits:** Es kann viele Konten nacheinander durchprobieren, weil jeder Versuch von einer anderen Adresse zu kommen scheint. Nur die Sperre des einzelnen Kontos nach falschen Passwörtern greift noch.
+    - **Pairing-Sperre:** Falsche Codes beim Koppeln eines Geräts sperren es nicht mehr aus.
+    - **IP-Allowlist von API-Schlüsseln:** Wer einen Schlüssel hat, kann sich als erlaubte Adresse ausgeben.
+
+    Anmeldung und Rechte gelten weiter. Einen Grund, den Port zu öffnen, gibt es im Normalbetrieb nicht: Port 8080 leitet alle API-Aufrufe weiter. <!-- Issue #3425 -->
 
 ---
 

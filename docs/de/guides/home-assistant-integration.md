@@ -123,22 +123,24 @@ Lege auf diesem Rechner eine Datei an; Avahi liest sie ohne Neustart ein:
 - **`instance_id`:** frei wählbar, aber eindeutig im Netz und danach unverändert. Daran erkennt Home Assistant den Server wieder.
 - **`mode`:** `light` oder `full`, passend zu `KAMERPLANTER_MODE`. Nur bei `full` fragt Home Assistant nach dem API-Key.
 
-Bei Docker Compose öffnet `KAMERPLANTER_BIND_ADDRESS` neben 8080 auch Port 8000. Home Assistant braucht ihn auf diesem Weg nicht: Binde ihn in der Compose-Datei fest an `127.0.0.1:8000:8000`.
+Bei Docker Compose öffnest du Port 8080 mit `KAMERPLANTER_BIND_ADDRESS`, siehe [Schritt 1 unten](#schritt-1-kamerplanter-url). Port 8000 bleibt dabei geschlossen; Home Assistant braucht ihn nicht.
 
 ### Aktivierung im Backend (nur ohne Avahi)
 
 Mit `MDNS_ENABLED=true` kündigt das Backend sich selbst an, mit der Adresse des Rechners und Port 8000. Das wirkt nur, wenn es ohne eigenes Container- oder Pod-Netz direkt im LAN läuft (Bare Metal). Eine `INSTANCE_ID` brauchst du nicht zu setzen: Das Backend erzeugt sie einmal und speichert sie in der Datenbank. Ein selbst gesetzter Wert hat Vorrang.
 
+Läuft auf demselben Rechner auch das nginx der Oberfläche oder ein anderer Proxy, der `/api` über HTTP weiterleitet, setze `MDNS_PORT` auf dessen Port, z. B. `MDNS_PORT=8080`. Home Assistant geht dann über den Proxy, und Port 8000 kann für andere Geräte gesperrt bleiben.
+
 !!! danger "Ein direkt erreichbares Backend lässt sich über die Absenderadresse täuschen"
     Normalerweise trägt das nginx vor dem Backend die echte Adresse des Aufrufers in `X-Forwarded-For` ein. Erreicht ein Gerät Port 8000 direkt, bestimmt es diesen Header selbst und kann sich jede Adresse geben. Damit umgeht es die Rate-Limits, die Sperre beim Geräte-Pairing und die IP-Allowlist von API-Schlüsseln.
 
-    **Kein Wert von `TRUSTED_PROXY_HOPS` verhindert das.** Lass die Variable auf dem Wert, der zu deiner Proxy-Kette passt, und sperre stattdessen den Port: Erlaube Port 8000 in der Firewall des Rechners nur für das Frontend oder den Proxy und für den Home-Assistant-Rechner. Diesem Rechner musst du dann vertrauen.
+    **Kein Wert von `TRUSTED_PROXY_HOPS` verhindert das.** Lass die Variable auf dem Wert, der zu deiner Proxy-Kette passt, und sperre stattdessen den Port: Erlaube Port 8000 in der Firewall des Rechners nur für das Frontend oder den Proxy. Kündigt das Backend Port 8000 an, braucht ihn auch der Home-Assistant-Rechner; diesem Rechner musst du dann vertrauen.
 
 !!! danger "Host-Netzwerk für Container und Pods: nicht empfohlen, nicht getestet"
     Der Netzwerkmodus `host` (Docker Compose) oder `hostNetwork: true` (Kubernetes) bringt die Ankündigung ins LAN, öffnet aber auch Port 8000 auf allen Netzwerkschnittstellen des Rechners. Es gilt die Warnung oben; ohne Firewall-Regel solltest du es nicht einsetzen.
 
     - **Kubernetes:** NetworkPolicies gelten für einen Pod im Host-Netzwerk in der Regel nicht. Die Regel des Charts, die nur das Frontend ans Backend lässt, entfällt damit. Umgekehrt erkennen die Regeln der anderen Pods das Backend nicht mehr an seinen Labels: Mit den mitgelieferten Policies sind sehr wahrscheinlich die Wege Frontend → Backend und Backend → ArangoDB, Valkey und weitere Dienste gesperrt. Du bräuchtest dort eigene Regeln mit der Adresse des Nodes (`ipBlock`).
-    - **Docker Compose:** `KAMERPLANTER_BIND_ADDRESS` gilt für das Backend nicht mehr. Die Namen der anderen Dienste (`ARANGODB_HOST`, `REDIS_URL`) löst es nicht mehr auf, und das Frontend findet es nicht mehr unter `backend`.
+    - **Docker Compose:** `KAMERPLANTER_BACKEND_BIND_ADDRESS` wirkt dort nicht: Port 8000 ist offen, egal was du einträgst. Die Namen der anderen Dienste (`ARANGODB_HOST`, `REDIS_URL`) löst es nicht mehr auf, und das Frontend findet es nicht mehr unter `backend`.
 
 !!! warning "mDNS-Kompatibilität je Deployment"
     mDNS funktioniert nur im lokalen Netzwerk (Multicast). In Standard-Kubernetes-Clustern und Cloud-Deployments verwerfen Overlay-Netze bzw. fehlende LANs die Announcements. Details zur Entscheidungsmatrix: [Umgebungsvariablen — mDNS/Zeroconf](../reference/environment-variables.md#mdns-zeroconf-discovery).
@@ -161,13 +163,16 @@ Wenn Auto-Discovery nicht verfügbar ist (Cloud, getrennte Netzwerksegmente, kei
 
 Gib die URL deiner Kamerplanter-Instanz ein:
 
-- Lokal: `http://raspberry:8000` oder `http://192.168.1.50:8000`
+- Lokal: `http://raspberry:8080` oder `http://192.168.1.50:8080`
 - Extern: `https://kamerplanter.example.com`
 
-Die Integration prüft die Erreichbarkeit automatisch via `/api/health`.
+Es ist dieselbe Adresse, die du im Browser öffnest. Das Formular schlägt noch `http://localhost:8000` vor; ersetze den Vorschlag. Die Integration prüft die Erreichbarkeit automatisch via `/api/health`.
 
 !!! note "Kamerplanter mit Docker Compose"
-    Docker Compose bindet Port 8000 standardmäßig an `127.0.0.1` — ein Home Assistant auf einem anderen Rechner erreicht ihn dann nicht. Setze `KAMERPLANTER_BIND_ADDRESS=0.0.0.0` in der `.env` des Kamerplanter-Servers und starte die Dienste neu. Der Compose-Stack läuft im Light-Modus ohne Anmeldung — damit öffnest du deine Daten für jedes Gerät im Netzwerk, nicht nur für Home Assistant. Siehe [Dauerbetrieb — Zugriff von anderen Geräten](../deployment/docker-dauerbetrieb.md#zugriff-von-anderen-geraten).
+    Docker Compose bindet Port 8080 standardmäßig an `127.0.0.1` — ein Home Assistant auf einem anderen Rechner erreicht ihn dann nicht. Setze `KAMERPLANTER_BIND_ADDRESS=0.0.0.0` in der `.env` des Kamerplanter-Servers und starte die Dienste neu. Der Compose-Stack läuft im Light-Modus ohne Anmeldung — damit öffnest du deine Daten für jedes Gerät im Netzwerk, nicht nur für Home Assistant. Siehe [Dauerbetrieb — Zugriff von anderen Geräten](../deployment/docker-dauerbetrieb.md#zugriff-von-anderen-geraten).
+
+!!! warning "Bisher `http://…:8000` eingetragen?"
+    Seit der Trennung der beiden Ports öffnet `KAMERPLANTER_BIND_ADDRESS` Port 8000 nicht mehr. Nach dem Update meldet Home Assistant dann, dass es Kamerplanter nicht erreicht. Öffne unter **Einstellungen** > **Geräte & Dienste** den Eintrag Kamerplanter, wähle **Neu konfigurieren** und ersetze `8000` durch `8080`. Deine Entities und Automationen bleiben erhalten. <!-- Issue #3425 -->
 
 ### Schritt 2: Authentifizierung
 
