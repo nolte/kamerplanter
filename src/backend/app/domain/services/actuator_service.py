@@ -3,12 +3,14 @@
 Owns the actuator lifecycle, control schedules/rules, manual overrides, the
 immutable control-event log and the phase control profiles. It drives the
 :class:`ControlEngine` (priority + hysteresis) and dispatches the winning command
-to the physical device over Home Assistant, MQTT or a manual-task fallback.
+to the physical device over Home Assistant or a manual-task fallback. MQTT has no
+broker client yet, so an MQTT command always takes the fallback (#3463).
 
-Graceful degradation (REQ-018 §6 scenarios 6/7): when the Home Assistant call
-fails or the actuator is manual, no exception bubbles up — instead a maintenance
-task (REQ-006) is created, the actuator is flagged offline and a
-``fallback_task`` control event is logged.
+Graceful degradation (REQ-018 §6 scenarios 6/7/12): when the command does not
+reach the device's system or the actuator is manual, no exception bubbles up —
+instead a maintenance task (REQ-006) is created and a ``fallback_task`` control
+event is logged. An actuator that was not reached is flagged offline and keeps
+its previous state.
 
 Every read/write is tenant-scoped: actuator ownership is verified against
 ``tenant_key`` before any child (schedule/rule/override/event) is touched,
@@ -19,7 +21,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 
 import structlog
@@ -62,6 +64,28 @@ from app.domain.services.ha_entity_grant_service import (
 from app.domain.services.location_ownership import require_owned_site
 
 logger = structlog.get_logger(__name__)
+
+#: How long the automatic control does not repeat a failed MQTT command (REQ-018 §1, #3463). The state of an
+#: MQTT actuator never changes, so every 30 s tick would write the same event and the same manual task again.
+MQTT_REPEAT_AFTER = timedelta(hours=24)
+#: Newest events searched for that attempt. MQTT writes no more than one per distinct command and day.
+_MQTT_REPEAT_LOOKBACK = 20
+
+#: ``(English, German)`` instruction of the manual task, per reason the device was not switched.
+_FALLBACK_INSTRUCTIONS: dict[str, tuple[str, str]] = {
+    "ha_unreachable": (
+        "Home Assistant not reachable — switch the actuator manually.",
+        "Home Assistant nicht erreichbar — Aktor bitte manuell schalten.",
+    ),
+    "mqtt_unavailable": (
+        "MQTT control is not available yet — switch the actuator manually.",
+        "Die MQTT-Steuerung ist noch nicht verfügbar — Aktor bitte manuell schalten.",
+    ),
+    "manual_actuator": (
+        "This actuator is manually operated — perform the action by hand.",
+        "Dieser Aktor wird manuell bedient — Aktion bitte von Hand ausführen.",
+    ),
+}
 
 
 class ActuatorService:
@@ -122,6 +146,8 @@ class ActuatorService:
         require_granted(self._ha_entity_gate, tenant_key, {"ha_entity_id": actuator.ha_entity_id})
         actuator.location_key = location_key
         actuator.tenant_key = tenant_key
+        if actuator.protocol == ActuatorProtocol.MQTT:
+            actuator.is_online = False  # nothing in the backend can reach it (#3463)
         return self._repo.create_actuator(actuator)
 
     def update_actuator(self, key: str, data: dict[str, Any], *, tenant_key: str) -> Actuator:
@@ -183,7 +209,14 @@ class ActuatorService:
         sensor_reading: float | None = None,
         on_unsafe_value: Literal["raise", "skip"] = "raise",
         fallback_task: bool = True,
+        manual_task_is_done: bool = True,
     ) -> ControlEvent | None:
+        """Send one command and log its event; ``success`` only when the device's system took it over.
+
+        A manual actuator is the exception: its task *is* the command, so the event succeeds and the
+        target state is carried on. ``manual_task_is_done=False`` (emergency stop) turns that off —
+        there a device somebody still has to switch is not switched.
+        """
         # SEC (REQ-018): single chokepoint for every command path (direct, rule,
         # schedule, override, emergency). The safety invariant enforced here is:
         # a numeric value can NEVER reach a physical actuator without a validated,
@@ -222,26 +255,24 @@ class ActuatorService:
 
         if actuator.protocol == ActuatorProtocol.MANUAL:
             # Manual actuator: never a direct command — always a task (§6 scenario 7).
-            self._create_fallback_task(actuator, command, value, reason="manual_actuator")
-            effective_source = ControlEventSource.FALLBACK_TASK
-        elif actuator.protocol == ActuatorProtocol.HOME_ASSISTANT:
-            success, error_message = self._dispatch_home_assistant(actuator, command, value)
-            if not success and fallback_task:
-                # Graceful degradation: HA unreachable -> manual task (§6 scenario 6). Not for a closed
-                # tenant (REQ-056 SEC-003): nobody can open the task; the failed event records the attempt.
-                self._create_fallback_task(actuator, command, value, reason="ha_unreachable")
+            if self._create_fallback_task(actuator, command, value, reason="manual_actuator"):
                 effective_source = ControlEventSource.FALLBACK_TASK
-        elif actuator.protocol == ActuatorProtocol.MQTT:
-            # MQTT command is queued to the broker topic; the state topic confirms
-            # asynchronously (sync_actuator_states). No MQTT broker client is wired
-            # in the backend yet, so the command is recorded optimistically.
-            logger.info(
-                "actuator_mqtt_command_queued",
-                actuator=actuator.key,
-                topic=actuator.mqtt_command_topic,
-                command=command,
-                value=value,
-            )
+                if not manual_task_is_done:
+                    success, error_message = False, "Manual actuator: it must be switched by hand"
+            else:
+                success, error_message = False, "The manual task could not be created"
+        else:
+            if actuator.protocol == ActuatorProtocol.HOME_ASSISTANT:
+                success, error_message = self._dispatch_home_assistant(actuator, command, value)
+                reason = "ha_unreachable"
+            else:
+                # No MQTT broker client is wired in the backend, so nothing can take the command over (#3463).
+                success, error_message = False, "MQTT control is not available yet"
+                reason = "mqtt_unavailable"
+            # Graceful degradation: device not reached -> manual task (§6 scenarios 6/12). Not for a closed
+            # tenant (REQ-056 SEC-003): nobody can open the task; the failed event records the attempt.
+            if not success and fallback_task and self._create_fallback_task(actuator, command, value, reason=reason):
+                effective_source = ControlEventSource.FALLBACK_TASK
 
         now = self._now()
         if success:
@@ -255,7 +286,10 @@ class ActuatorService:
                 }
             )
         else:
-            updated = actuator.model_copy(update={"is_online": False, "last_seen": now})
+            # Not reached: the previous state stays, and a failed attempt is no sighting. An emergency
+            # stop says nothing about whether a manual actuator is "online".
+            offline = actuator.protocol != ActuatorProtocol.MANUAL
+            updated = actuator.model_copy(update={"is_online": False}) if offline else actuator
         self._repo.update_actuator(actuator.key or "", updated)
 
         event = ControlEvent(
@@ -335,25 +369,19 @@ class ActuatorService:
             )
             return False, f"Home Assistant call failed: {exc}"
 
-    def _create_fallback_task(self, actuator: Actuator, command: str, value: float | None, *, reason: str) -> None:
+    def _create_fallback_task(self, actuator: Actuator, command: str, value: float | None, *, reason: str) -> bool:
+        """Create the manual task; ``False`` when there is none now (no repository or the write failed)."""
         if self._task_repo is None:
-            return
+            return False
+        instruction, instruction_de = _FALLBACK_INSTRUCTIONS[reason]
         action = "turn off" if command == "turn_off" else "turn on"
         detail = f" ({value})" if value is not None else ""
         task = Task(
             tenant_key=actuator.tenant_key,
             name=f"Manual: {action} {actuator.name}{detail}",
             name_de=f"Manuell: {actuator.name} {('ausschalten' if command == 'turn_off' else 'einschalten')}{detail}",
-            instruction=(
-                "Home Assistant not reachable — switch the actuator manually."
-                if reason == "ha_unreachable"
-                else "This actuator is manually operated — perform the action by hand."
-            ),
-            instruction_de=(
-                "Home Assistant nicht erreichbar — Aktor bitte manuell schalten."
-                if reason == "ha_unreachable"
-                else "Dieser Aktor wird manuell bedient — Aktion bitte von Hand ausführen."
-            ),
+            instruction=instruction,
+            instruction_de=instruction_de,
             category=TaskCategory.MAINTENANCE,
             entity_key=actuator.key,
             entity_type="actuator",
@@ -363,6 +391,27 @@ class ActuatorService:
             self._task_repo.create_task(task)
         except Exception as exc:  # noqa: BLE001 — a failed fallback task must not break dispatch
             logger.warning("actuator_fallback_task_failed", actuator=actuator.key, error=loggable_error(exc))
+            return False
+        return True
+
+    def _mqtt_attempt_is_recent(self, actuator: Actuator, decision: DesiredState) -> bool:
+        """Whether the automatic control already tried exactly this command on an MQTT actuator (#3463).
+
+        Only for MQTT: a Home Assistant that comes back must get the command on the next tick.
+        """
+        if actuator.protocol != ActuatorProtocol.MQTT:
+            return False
+        value = clamp_to_bounds(decision.value, actuator.min_value, actuator.max_value)
+        since = self._now() - MQTT_REPEAT_AFTER
+        events = self._repo.list_events(actuator.key or "", actuator.tenant_key, 0, _MQTT_REPEAT_LOOKBACK)
+        return any(
+            not event.success
+            and event.command == decision.command
+            and event.value == value
+            and event.timestamp is not None
+            and event.timestamp > since
+            for event in events
+        )
 
     # ── Manual override ──────────────────────────────────────────────────
 
@@ -516,7 +565,7 @@ class ActuatorService:
         decision: DesiredState | None = self._engine.evaluate_actuator_state(
             actuator, rules, schedules, override, sensor_readings, self._now()
         )
-        if decision is None:
+        if decision is None or self._mqtt_attempt_is_recent(actuator, decision):
             return None
         is_rule = decision.source in (ControlEventSource.RULE, ControlEventSource.SAFETY)
         is_schedule = decision.source == ControlEventSource.SCHEDULE
@@ -558,7 +607,7 @@ class ActuatorService:
         rules = [rule for rule in self._repo.list_active_rules(actuator.key or "") if rule.is_safety_rule]
         safety = self._engine.winning_safety_state(actuator, rules, sensor_readings, self._now())
         if safety is not None:
-            if self._engine.is_same_state(actuator, safety):
+            if self._engine.is_same_state(actuator, safety) or self._mqtt_attempt_is_recent(actuator, safety):
                 return None
             return self._dispatch(
                 actuator,
@@ -697,7 +746,12 @@ class ActuatorService:
     # ── Emergency stop ───────────────────────────────────────────────────
 
     def emergency_stop(self, scenario: str, user: str, *, tenant_key: str) -> dict[str, Any]:
-        """Switch off the actuators affected by a predefined emergency scenario."""
+        """Switch off the actuators affected by a predefined emergency scenario.
+
+        ``stopped``/``forced_on`` name only devices whose command was handed over. Every other
+        affected device is in ``failed`` and must be switched by hand; ``task_created`` is the
+        subset of ``failed`` a manual task exists for (REQ-018 §1, #3463).
+        """
         affected_types = _EMERGENCY_SCENARIOS.get(scenario)
         if affected_types is None:
             raise ValidationError(f"Unknown emergency-stop scenario '{scenario}'.")
@@ -705,44 +759,31 @@ class ActuatorService:
         stopped: list[str] = []
         forced_on: list[str] = []
         failed: list[str] = []
+        task_created: list[str] = []
         for actuator in actuators:
             atype = actuator.actuator_type.value
+            command, value, reached = "turn_off", None, stopped
+            if atype in affected_types.get("on", ()):
+                # Force the device on. Prefer the max numeric level, but only when a validated
+                # envelope exists; otherwise force plain ON so the unbounded-numeric invariant
+                # (SEC-001) still holds.
+                bounded = actuator.min_value is not None and actuator.max_value is not None
+                command, value, reached = ("set_value", 100.0, forced_on) if bounded else ("turn_on", None, forced_on)
+            elif atype not in affected_types.get("off", ()):
+                continue
+            key = actuator.key or ""
             # Per-actuator isolation (bulkhead): one repository/dispatch failure
             # must never abort stopping the remaining safety-relevant devices.
             try:
-                if atype in affected_types.get("off", ()):
-                    self._dispatch(
-                        actuator,
-                        "turn_off",
-                        None,
-                        ControlEventSource.SAFETY,
-                        triggered_by_user=user,
-                        on_unsafe_value="skip",
-                    )
-                    stopped.append(actuator.key or "")
-                elif atype in affected_types.get("on", ()):
-                    # Force the device on. Prefer the max numeric level, but only when
-                    # a validated envelope exists; otherwise force plain ON so the
-                    # unbounded-numeric invariant (SEC-001) still holds.
-                    if actuator.min_value is not None and actuator.max_value is not None:
-                        self._dispatch(
-                            actuator,
-                            "set_value",
-                            100.0,
-                            ControlEventSource.SAFETY,
-                            triggered_by_user=user,
-                            on_unsafe_value="skip",
-                        )
-                    else:
-                        self._dispatch(
-                            actuator,
-                            "turn_on",
-                            None,
-                            ControlEventSource.SAFETY,
-                            triggered_by_user=user,
-                            on_unsafe_value="skip",
-                        )
-                    forced_on.append(actuator.key or "")
+                event = self._dispatch(
+                    actuator,
+                    command,
+                    value,
+                    ControlEventSource.SAFETY,
+                    triggered_by_user=user,
+                    on_unsafe_value="skip",
+                    manual_task_is_done=False,
+                )
             except Exception as exc:  # noqa: BLE001 — isolate one device's failure from the rest
                 logger.warning(
                     "actuator_emergency_stop_failed",
@@ -750,8 +791,21 @@ class ActuatorService:
                     scenario=scenario,
                     error=loggable_error(exc, user_key=user),
                 )
-                failed.append(actuator.key or "")
-        return {"scenario": scenario, "stopped": stopped, "forced_on": forced_on, "failed": failed}
+                failed.append(key)
+                continue
+            if event is not None and event.success:
+                reached.append(key)
+                continue
+            failed.append(key)
+            if event is not None and event.event_source == ControlEventSource.FALLBACK_TASK:
+                task_created.append(key)
+        return {
+            "scenario": scenario,
+            "stopped": stopped,
+            "forced_on": forced_on,
+            "failed": failed,
+            "task_created": task_created,
+        }
 
 
 # Predefined emergency-stop scenarios (REQ-018 §1).
