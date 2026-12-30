@@ -144,7 +144,7 @@ jetzt tatsächlich und bleiben zusätzlich als Alias gültig.
 | `DEBUG` | `false` | Nein | Ausführliche Protokollierung: Log-Stufe `DEBUG` in API und Worker; außerdem entfällt die Startwarnung zum prozesslokalen Rate-Limit-Speicher. `DEBUG` schaltet **keine** Schutzprüfung ab: Es hebt weder den Startup-Gate für Standard-Secrets auf, noch schreibt es Mail-Links ins Log, noch lockert es die OIDC-Endpunktprüfung — das alles hängt allein an `ALLOW_INSECURE_DEFAULTS`. Ausführliche Logs enthalten mehr Betriebsdetails; schalte `DEBUG` in Produktion nur zur Fehlersuche ein und danach wieder aus. |
 | `ALLOW_INSECURE_DEFAULTS` | `false` | Nein | **Nur Entwicklung und CI.** Lässt Backend, Celery-Worker, Knowledge Service und Inference Service trotz fehlender oder voreingestellter Secrets starten (`JWT_SECRET_KEY`, `FERNET_KEY`, `ERASURE_TOMBSTONE_SALT`, `LOG_PSEUDONYM_SALT`, Standard-Datenbankpasswörter, `INTERNAL_SERVICE_TOKEN`), die sonst den Start mit `SystemExit` abbrechen. Jeder so gestartete Prozess schreibt beim Start eine Warnung `insecure_defaults_allowed` mit den Namen der betroffenen Secrets, nie ihren Werten. Derselbe Schalter gibt im Backend zwei weitere Entwicklungshilfen frei (bis Issue #3246 hingen sie an `DEBUG`): Der Console-Mail-Adapter (`EMAIL_ADAPTER=console`) schreibt Bestätigungs-, Passwort-Reset-, E-Mail-Änderungs- und Einladungslinks sowie Bestätigungscodes ins Log — wer das Log liest, übernimmt damit Konten —, und OIDC-Endpunkte dürfen `http` zu `localhost`/`127.0.0.1`/`::1` sein. Private Adressen für vom Anbieter genannte Endpunkte gibt er nicht frei. Ist der Schalter gesetzt, schreiben API und Worker beim Start die Warnung `insecure_dev_conveniences_enabled` — auch wenn alle Secrets gesetzt sind. **Niemals** in einer erreichbaren Installation setzen: Mit dem öffentlich bekannten Standard-`JWT_SECRET_KEY` kann sich jeder als beliebiges Konto anmelden. |
 | `FRONTEND_URL` | `http://localhost:5173` | Nein | URL des Frontends (wird für E-Mail-Links verwendet) |
-| `APP_BASE_URL` | `http://localhost:5173` | Nein | Basis-URL für QR-Codes auf Pflanzen-Etiketten (Druckansichten, siehe [Druckansichten & Export](../user-guide/print-export.md)). In Produktion auf die öffentlich erreichbare Frontend-URL setzen, sonst zeigen gedruckte QR-Codes auf `localhost`. Bildet auch die Rückruf-URL der OAuth/OIDC-Anmeldung und der erneuten Anmeldung zur Bestätigung (`{APP_BASE_URL}/api/v1/auth/oauth/{slug}/callback`) — diese URL beim Identity-Provider hinterlegen. Bildet außerdem die Abo-URL der iCal-Feeds (`ical_url`, REQ-015, #2226); ein `http://`-Wert wird dort zu `https://` angehoben, außer für `localhost`, `127.0.0.1` und `::1`. Der Wert soll mit `http://` oder `https://` beginnen und einen Host nennen; sonst protokolliert das Backend beim Start die Warnung `app_base_url_not_absolute_http`, und nur die Abo-URL ergänzt das Schema selbst. |
+| `APP_BASE_URL` | `http://localhost:5173`; unter Docker Compose `http://localhost:8080` | Nein | Basis-URL für QR-Codes auf Pflanzen-Etiketten (Druckansichten, siehe [Druckansichten & Export](../user-guide/print-export.md)). In Produktion auf die öffentlich erreichbare Frontend-URL setzen, sonst zeigen gedruckte QR-Codes auf `localhost`. Bildet auch die Rückruf-URL der OAuth/OIDC-Anmeldung und der erneuten Anmeldung zur Bestätigung (`{APP_BASE_URL}/api/v1/auth/oauth/{slug}/callback`) — diese URL beim Identity-Provider hinterlegen. Bildet außerdem die Abo-URL der iCal-Feeds (`ical_url`, REQ-015, #2226); ein `http://`-Wert wird dort zu `https://` angehoben, außer für `localhost`, `127.0.0.1` und `::1`. Der Wert soll mit `http://` oder `https://` beginnen und einen Host nennen; sonst protokolliert das Backend beim Start die Warnung `app_base_url_not_absolute_http`, und nur die Abo-URL ergänzt das Schema selbst. |
 
 ### Light-Modus (`KAMERPLANTER_MODE=light`)
 
@@ -155,11 +155,12 @@ Im Light-Modus entfällt die Token-Authentifizierung. Die API ist ohne Anmeldung
 
 ### Netzwerk-Freigabe unter Docker Compose
 
-Diese Variable liest nicht das Backend, sondern Docker Compose (`docker-compose.yml` und `docker-compose.release.yml`) beim Start.
+Diese Variablen liest nicht das Backend, sondern Docker Compose (`docker-compose.yml` und `docker-compose.release.yml`) beim Start.
 
 | Variable | Standard | Pflicht | Beschreibung |
 |----------|---------|---------|-------------|
-| `KAMERPLANTER_BIND_ADDRESS` | `127.0.0.1` | Nein | Host-Adresse, an die Compose die Benutzeroberfläche (8080) und die API (8000) bindet. Mit `0.0.0.0` erreichen andere Geräte im Netzwerk beide Ports, siehe [Dauerbetrieb — Zugriff von anderen Geräten](../deployment/docker-dauerbetrieb.md#zugriff-von-anderen-geraten). Datenbanken, Valkey und Ollama bleiben unabhängig davon an `127.0.0.1` gebunden. |
+| `KAMERPLANTER_BIND_ADDRESS` | `127.0.0.1` | Nein | Host-Adresse, an die Compose die Benutzeroberfläche (8080) bindet. Mit `0.0.0.0` erreichen andere Geräte im Netzwerk die Oberfläche und, über denselben Port unter `/api`, die API, siehe [Dauerbetrieb — Zugriff von anderen Geräten](../deployment/docker-dauerbetrieb.md#zugriff-von-anderen-geraten). Backend-Port, Datenbanken, Valkey und Ollama bleiben unabhängig davon an `127.0.0.1` gebunden. |
+| `KAMERPLANTER_BACKEND_BIND_ADDRESS` | `127.0.0.1` | Nein | Host-Adresse, an die Compose den Backend-Port 8000 bindet. Kein anderes Gerät braucht ihn. Öffnest du ihn, kann jedes Gerät, das ihn erreicht, seine Absenderadresse fälschen: Rate-Limits, Pairing-Sperre und IP-Allowlists von API-Schlüsseln halten es nicht mehr auf, siehe [Port 8000 bleibt geschlossen](../deployment/docker-dauerbetrieb.md#port-8000-bleibt-geschlossen). |
 
 ---
 
@@ -327,7 +328,7 @@ Die Metriken laufen auf einem **eigenen Port**, nie als Route der API auf Port 8
 | Variable | Standard | Pflicht | Beschreibung |
 |----------|---------|---------|-------------|
 | `MDNS_ENABLED` | `false` | Nein | mDNS-Service-Announcement aktivieren (`_kamerplanter._tcp.local.`) |
-| `MDNS_PORT` | `8000` | Nein | Port, der zusammen mit der Adresse annonciert wird: der Port, auf dem das Backend selbst lauscht (nicht der mDNS-Port 5353). Nur ändern, wenn du das Backend auf einem anderen Port startest. |
+| `MDNS_PORT` | `8000` | Nein | Port, der zusammen mit der Adresse annonciert wird: der Port, unter dem Home Assistant Kamerplanter auf diesem Rechner erreicht (nicht der mDNS-Port 5353). `8000` ist der Port des Backends selbst. Läuft auf demselben Rechner ein Proxy, der `/api` über HTTP weiterleitet, trage dessen Port ein, beim mitgelieferten nginx `8080`. |
 | `INSTANCE_ID` | *(auto)* | Nein | Eindeutige Instanz-ID (z. B. `kp-abc123`), höchstens 64 Zeichen aus Buchstaben, Ziffern und Bindestrich; der Bindestrich nicht am Anfang oder Ende. Leer: Das Backend erzeugt beim ersten Start mit mDNS eine ID und speichert sie in der Datenbank. Ein gesetzter Wert hat Vorrang vor der gespeicherten ID. |
 
 Wenn aktiviert, annonciert das Backend einen `_kamerplanter._tcp.local.`-Service im lokalen Netzwerk. Home Assistant erkennt diesen Service automatisch und bietet die Einrichtung der Kamerplanter-Integration an.
@@ -344,7 +345,7 @@ mDNS basiert auf Multicast-UDP (Port 5353) im lokalen Layer-2-Netzwerk. In Stand
 
 | Deployment | `MDNS_ENABLED` | Begruendung |
 |------------|:-----------:|-------------|
-| Bare Metal | `true` möglich | Backend läuft direkt im LAN. Port 8000 per Firewall einschränken, siehe Warnung unten |
+| Bare Metal | `true` möglich | Backend läuft direkt im LAN. Möglichst `MDNS_PORT` auf den Port des Proxys setzen und Port 8000 per Firewall sperren, siehe Warnung unten |
 | Docker Compose im Bridge-Netz (Standard) | `false` | Multicast verlässt die Bridge nicht, annonciert würde die Container-IP |
 | Container oder Pod im Host-Netzwerk | `false` empfohlen | Multicast erreicht das LAN, aber Port 8000 ist ungeschützt offen, siehe Warnung unten |
 | Standard K8s Cluster | `false` | Overlay-Netzwerk blockiert Multicast — Ankündigung über Avahi oder manueller Config Flow in HA |
@@ -364,7 +365,7 @@ Diese Angaben liest jedes Gerät im lokalen Netz mit. Zugangsdaten, Gärten und 
 Ohne IPv4-Default-Route wird nichts annonciert; das Backend startet trotzdem und protokolliert `mdns_not_registered`. Schlägt die Registrierung fehl, steht `mdns_registration_failed` im Log. Ein hängendes Netzwerk hält den Start höchstens wenige Sekunden auf.
 
 !!! danger "Port 8000 nicht ungeschützt ins LAN öffnen"
-    Mit der Ankündigung spricht Home Assistant das Backend direkt an, am nginx vorbei. Wer Port 8000 direkt erreicht, kann seine Absenderadresse per `X-Forwarded-For` fälschen und damit Rate-Limits, Pairing-Sperre und IP-Allowlists umgehen; kein Wert von `TRUSTED_PROXY_HOPS` verhindert das. Im Host-Netzwerk eines Clusters greift auch die NetworkPolicy des Backends in der Regel nicht. Sicherer kündigt Avahi auf dem Host den Port der Oberfläche oder des Reverse Proxys an, mit `MDNS_ENABLED=false`: [Home-Assistant-Integration — Auto-Discovery](../guides/home-assistant-integration.md#aktivierung-uber-avahi-empfohlen).
+    Kündigt das Backend Port 8000 an, spricht Home Assistant es direkt an, am nginx vorbei. Wer Port 8000 direkt erreicht, kann seine Absenderadresse per `X-Forwarded-For` fälschen und damit Rate-Limits, Pairing-Sperre und IP-Allowlists umgehen; kein Wert von `TRUSTED_PROXY_HOPS` verhindert das. Im Host-Netzwerk eines Clusters greift auch die NetworkPolicy des Backends in der Regel nicht. Sicherer kündigt Avahi auf dem Host den Port der Oberfläche oder des Reverse Proxys an, mit `MDNS_ENABLED=false`: [Home-Assistant-Integration — Auto-Discovery](../guides/home-assistant-integration.md#aktivierung-uber-avahi-empfohlen).
 
 Im Helm-Chart ist `MDNS_ENABLED` standardmaessig auf `false` gesetzt. Der manuelle Config Flow in Home Assistant (URL-Eingabe) funktioniert in jedem Deployment-Szenario als Fallback.
 

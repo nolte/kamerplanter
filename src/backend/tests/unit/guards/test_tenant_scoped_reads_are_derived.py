@@ -1354,10 +1354,20 @@ class TestTheRuleFires:
         verdicts = [v for v in _verdicts(build_inventory(root)) if v.method.name == "plans_using"]
         assert [(v.passed, v.category) for v in verdicts] == [(True, "anchored")]
 
-    def test_the_spellings_are_seen_on_the_real_tree(self) -> None:
-        """Anti-vacuity: the bind-var and literal spellings occur in today's repositories."""
+    def test_the_spellings_are_seen_on_the_real_tree(self, tmp_path: Path) -> None:
+        """Anti-vacuity: the bind-var spelling occurs in today's repositories. The literal one had its last occurrence
+        in ``get_active_nutrient_plans`` until #3433, so that lookup is put back into a copy of the tree."""
         derefs = {(m.owner, m.name): m.dereferenced for m in build_inventory(_APP).reads}
         assert col.PLANT_INSTANCES in derefs[("ArangoWateringLogRepository", "resolve_plant_names")]
+        root = self._copy(tmp_path)
+        target = root / "data_access" / "arango" / "tank_repository.py"
+        source = target.read_text(encoding="utf-8")
+        shared = '{phase_name_of("plant")}'
+        literal = "DOCUMENT(CONCAT('growth_phases/', plant.current_phase_key)).name"
+        with_literal = source.replace(shared, literal)
+        assert with_literal != source
+        target.write_text(with_literal, encoding="utf-8")
+        derefs = {(m.owner, m.name): m.dereferenced for m in build_inventory(root).reads}
         assert col.GROWTH_PHASES in derefs[("ArangoTankRepository", "get_active_nutrient_plans")]
 
     #: The #2102 shape: a traversal that names only the edge, so the vertex collection it

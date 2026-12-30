@@ -1,17 +1,20 @@
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from datetime import UTC, datetime
 from typing import Any, cast
 
 from arango.cursor import Cursor
 from arango.database import StandardDatabase
+from arango.exceptions import DocumentUpdateError
 
-from app.common.exceptions import NotFoundError
+from app.common.exceptions import NotFoundError, WriteConflictError
 from app.common.types import LocationKey, PlantID, PlantingRunEntryKey, PlantingRunKey
 from app.data_access.arango import collections as col
 from app.data_access.arango.base_repository import BaseArangoRepository
+from app.data_access.arango.conflicts import is_document_not_found
 from app.data_access.arango.document_reads import get_document
 from app.data_access.arango.nutrient_plan_repository import readable_plan_or_null
 from app.data_access.arango.query_builder import aql_field
+from app.data_access.arango.species_phases import phase_name_of
 from app.data_access.arango.transactions import stream_transaction
 from app.domain.interfaces.planting_run_repository import IPlantingRunRepository
 from app.domain.models.phase import PhaseHistory
@@ -21,18 +24,9 @@ from app.domain.models.planting_run import PlantingRun, PlantingRunEntry
 #: caller tenant, and a run written before #950/#2107 may name another tenant's private plan (#3293).
 _RUN_READABLE_STORED_PLAN = readable_plan_or_null(doc_var="stored_plan", tenant_expr="run.tenant_key")
 
-
-def _phase_name_of(doc_var: str) -> str:
-    """AQL: the phase name behind ``<doc_var>.current_phase_key``, in either key-space; ``''`` when unknown.
-
-    A sequence entry first, a growth phase second - the order of ``PhaseKeyResolver``.
-    """
-    return f"""(
-            LET phase_entry = DOCUMENT(CONCAT('{col.PHASE_SEQUENCE_ENTRIES}/', {doc_var}.current_phase_key))
-            RETURN (phase_entry != null
-              ? DOCUMENT(CONCAT('{col.PHASE_DEFINITIONS}/', phase_entry.phase_definition_key)).name
-              : DOCUMENT(CONCAT('{col.GROWTH_PHASES}/', {doc_var}.current_phase_key)).name) || ''
-          )[0]"""
+_POSITION = ("current_phase_key", "current_phase_started_at")
+#: Fields another request may have moved on since the run was read; written only with a look at its revision.
+_CHECKED_FIELDS = frozenset({"status", *_POSITION})
 
 
 class _PlantingRunEntryRepository(BaseArangoRepository[PlantingRunEntry]):
@@ -172,6 +166,12 @@ class ArangoPlantingRunRepository(BaseArangoRepository[PlantingRun], IPlantingRu
             raise NotFoundError("PlantingRun", key)
         return str(doc["_rev"])
 
+    def write_fields(self, key: PlantingRunKey, run: PlantingRun, fields: Collection[str]) -> PlantingRun:
+        if checked := sorted(_CHECKED_FIELDS.intersection(fields)):
+            raise ValueError(f"{', '.join(checked)} of a planting run are written with write_at_revision")
+        stored = self._to_doc(run, exclude_none=False)
+        return self.update_fields(key, {name: stored[name] for name in fields})
+
     def enter_phase(
         self,
         key: PlantingRunKey,
@@ -181,18 +181,40 @@ class ArangoPlantingRunRepository(BaseArangoRepository[PlantingRun], IPlantingRu
         closed: Sequence[PhaseHistory] = (),
         opened: PhaseHistory | None = None,
     ) -> None:
+        self.write_at_revision(key, run, _POSITION, revision=revision, closed=closed, opened=opened)
+
+    def write_at_revision(
+        self,
+        key: PlantingRunKey,
+        run: PlantingRun,
+        fields: Collection[str],
+        *,
+        revision: str,
+        closed: Sequence[PhaseHistory] = (),
+        opened: PhaseHistory | None = None,
+    ) -> None:
         stored = self._to_doc(run, exclude_none=False)
         now = self._now()
-        position = {name: stored[name] for name in ("current_phase_key", "current_phase_started_at")}
         written = [col.PLANTING_RUNS, col.PHASE_HISTORIES, col.PHASE_HISTORY_EDGE]
         with stream_transaction(self._db, write=written, entity=col.PLANTING_RUNS) as txn:
-            row = {"_key": key, "_rev": revision, **position, "updated_at": now}
-            txn.collection(col.PLANTING_RUNS).update(row, check_rev=True)
+            row = {"_key": key, "_rev": revision, **{name: stored[name] for name in fields}, "updated_at": now}
+            try:
+                txn.collection(col.PLANTING_RUNS).update(row, check_rev=True)
+            except DocumentUpdateError as error:
+                if is_document_not_found(error):
+                    raise NotFoundError("PlantingRun", key) from error
+                raise
             histories = txn.collection(col.PHASE_HISTORIES)
             for entry in closed:
                 ended = self._to_doc(entry, exclude_none=False)
                 end = {name: ended[name] for name in ("exited_at", "actual_duration_days", "transition_reason")}
-                histories.update({"_key": entry.key, **end, "updated_at": now})
+                try:
+                    histories.update({"_key": entry.key, **end, "updated_at": now})
+                except DocumentUpdateError as error:
+                    if is_document_not_found(error):
+                        # The run is there; repeating the request reads its history again.
+                        raise WriteConflictError(col.PHASE_HISTORIES, "an entry was deleted concurrently") from error
+                    raise
             if opened is not None:
                 begun = histories.insert(self._insert_payload(opened))
                 txn.collection(col.PHASE_HISTORY_EDGE).insert(
@@ -261,10 +283,15 @@ class ArangoPlantingRunRepository(BaseArangoRepository[PlantingRun], IPlantingRu
         data["updated_at"] = datetime.now(UTC).isoformat()
 
         old = get_document(self._db.collection(col.PLANTING_RUN_ENTRIES), entry_key)
-        result = self._db.collection(col.PLANTING_RUN_ENTRIES).update(
-            {"_key": entry_key, **data},
-            return_new=True,
-        )
+        try:
+            result = self._db.collection(col.PLANTING_RUN_ENTRIES).update(
+                {"_key": entry_key, **data},
+                return_new=True,
+            )
+        except DocumentUpdateError as error:
+            if is_document_not_found(error):
+                raise NotFoundError("PlantingRunEntry", entry_key) from error
+            raise
         # Keep the entry_for_species edge in sync when the species changed
         # (create_entry links it, delete_entry drops it — update must re-point it).
         if old is not None and old.get("species_key") != entry.species_key:
@@ -317,7 +344,7 @@ class ArangoPlantingRunRepository(BaseArangoRepository[PlantingRun], IPlantingRu
         if not include_detached:
             query += "  FILTER e.detached_at == null\n"
         query += f"""  LET v = DOCUMENT(e._to)
-          LET phase_name = {_phase_name_of("v")}
+          LET phase_name = {phase_name_of("v")}
           RETURN MERGE(v, {{
             _edge_detached_at: e.detached_at,
             _edge_detach_reason: e.detach_reason,
@@ -453,14 +480,7 @@ class ArangoPlantingRunRepository(BaseArangoRepository[PlantingRun], IPlantingRu
         to_id = f"{col.NUTRIENT_PLANS}/{plan_key}"
         edge = self.create_edge(col.RUN_FOLLOWS_PLAN, from_id, to_id, {"assigned_by": assigned_by})
         # Update run doc
-        now = datetime.now(UTC).isoformat()
-        self._db.collection(col.PLANTING_RUNS).update(
-            {
-                "_key": run_key,
-                "nutrient_plan_key": plan_key,
-                "updated_at": now,
-            }
-        )
+        self.update_fields(run_key, {"nutrient_plan_key": plan_key})
         # Cascade FOLLOWS_PLAN edges for plants in the run
         plants = self.get_run_plants(run_key, include_detached=False)
         for plant in plants:
@@ -504,13 +524,7 @@ class ArangoPlantingRunRepository(BaseArangoRepository[PlantingRun], IPlantingRu
                 plant_id = f"{col.PLANT_INSTANCES}/{plant_key}"
                 self.delete_edges(col.FOLLOWS_PLAN, from_id=plant_id, to_id=plan_id)
         # Clear run field
-        self._db.collection(col.PLANTING_RUNS).update(
-            {
-                "_key": run_key,
-                "nutrient_plan_key": None,
-                "updated_at": datetime.now(UTC).isoformat(),
-            }
-        )
+        self.update_fields(run_key, {"nutrient_plan_key": None})
         return True
 
     def get_active_runs_with_schedule(self) -> list[dict]:
@@ -545,7 +559,7 @@ class ArangoPlantingRunRepository(BaseArangoRepository[PlantingRun], IPlantingRu
               FILTER e._from == run_id AND e.detached_at == null
               LET plant = DOCUMENT(e._to)
               FILTER plant != null AND plant.removed_on == null
-              LET phase_name = {_phase_name_of("plant")}
+              LET phase_name = {phase_name_of("plant")}
               COLLECT phase = phase_name WITH COUNT INTO cnt
               RETURN {{ phase: phase, cnt: cnt }}
           )

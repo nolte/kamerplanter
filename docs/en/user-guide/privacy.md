@@ -12,7 +12,7 @@ Kamerplanter is built on the principle of **Privacy by Design**. You have full c
 This section is aimed at technical users and self-hosters. All GDPR features described below are available as REST endpoints under `/api/v1/privacy/`. Some of them are also directly usable in the graphical interface (see the relevant sections below); a few endpoints — objection, granting/revoking consent with a click, lifting a restriction, export status/download — are currently reachable only via the API. A logged-in session (bearer token) is required, except for `GET /api/v1/privacy/policy` and the two email-change endpoints that confirm via a token (`confirm`, `revert`).
 
 !!! info "API only / operator configuration"
-    The easiest way to try the endpoints is through the interactive API documentation at `/docs` (OpenAPI/Swagger), where requests can be executed directly in the browser. Alternatively via `curl`, e.g. for a data export:
+    The easiest way to try the endpoints is through the interactive API documentation at `http://localhost:8000/api/v1/docs` (OpenAPI/Swagger), where requests can be executed directly in the browser. Alternatively via `curl`, e.g. for a data export:
     ```bash
     curl -X POST https://<your-instance>/api/v1/privacy/export \
       -H "Authorization: Bearer <your-access-token>"

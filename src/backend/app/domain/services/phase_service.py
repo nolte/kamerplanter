@@ -1,17 +1,24 @@
 from collections.abc import Callable, Iterable, Sequence
+from copy import copy
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
 import structlog
 
+from app.common.datetimes import ensure_aware_utc, today_utc
 from app.common.enums import CycleType, PhotoperiodSource, PlantingRunStatus, TransitionTrigger
 from app.common.exceptions import NotFoundError, RunOwnedPlantError
 from app.common.tenant_guard import verify_tenant_ownership
 from app.common.types import PhaseKey, PlantID
 from app.domain.engines.cycle_resolver import resolve_effective_cycle
 from app.domain.engines.cyclic_lifecycle_engine import CyclicLifecycleEngine
-from app.domain.engines.phase_entry_overrides import entries_of_species
+from app.domain.engines.expected_harvest import (
+    ExpectedHarvest,
+    expected_harvest_in_growth_phases,
+    expected_harvest_in_sequence,
+)
+from app.domain.engines.phase_entry_overrides import effective_entry_values, entries_of_species
 from app.domain.engines.phase_key_resolver import PhaseKeyResolver, ResolvedPhase
 from app.domain.engines.phase_role_map import core_phase
 from app.domain.engines.phase_transition_engine import PhaseTransitionEngine
@@ -20,12 +27,14 @@ from app.domain.interfaces.phase_repository import IPhaseRepository
 from app.domain.interfaces.phase_sequence_repository import IPhaseSequenceRepository
 from app.domain.interfaces.plant_instance_repository import IPlantInstanceRepository
 from app.domain.interfaces.planting_run_repository import IPlantingRunRepository
+from app.domain.interfaces.species_repository import ISpeciesRepository
 from app.domain.models.failure_cause import BOLTING_PHASE_NAME
 from app.domain.models.lifecycle import GrowthPhase, LifecycleConfig
 from app.domain.models.phase import NutrientProfile, PhaseHistory, PhaseTransitionRule, RequirementProfile
 from app.domain.models.phase_sequence import linear_path
 from app.domain.models.plant_instance import PlantInstance
 from app.domain.services.fields_kept_on_edit import keep_stored_fields
+from app.domain.services.species_visibility import readable_species
 
 logger = structlog.get_logger()
 
@@ -95,7 +104,10 @@ class PhaseService:
         plant_repo: IPlantInstanceRepository,
         phase_seq_repo: IPhaseSequenceRepository | None = None,
         run_repo: IPlantingRunRepository | None = None,
+        species_repo: ISpeciesRepository | None = None,
     ) -> None:
+        # Says whether the species yields a harvest at all; without it every species is taken to (its own default).
+        self._species_repo = species_repo
         # Answers which run owns a plant (REQ-003 §3 1a). Optional for a service that changes no phase by hand.
         self._run_repo = run_repo
         self._repo = phase_repo
@@ -126,11 +138,17 @@ class PhaseService:
         # Try PhaseSequence first
         if self._phase_seq_repo:
             seq = self._phase_seq_repo.get_sequence_by_species(species_key)
-            if seq:
-                entries = entries_of_species(self._phase_seq_repo, seq)
+            entries = entries_of_species(self._phase_seq_repo, seq) if seq else []
+            # A sequence without entries gives a plant no phase; the growth phases stay in charge, as in the calendar.
+            if seq and entries:
                 phases: list[dict] = []
                 for entry in entries:
                     defn = self._phase_seq_repo.get_definition_by_key(entry.phase_definition_key)
+                    own = effective_entry_values(
+                        entry.override_duration_days,
+                        entry.allows_harvest,
+                        seq.entry_overrides.get(defn.name) if defn else None,
+                    )
                     phases.append(
                         {
                             "key": entry.key,
@@ -142,6 +160,7 @@ class PhaseService:
                             "sequence_order": entry.sequence_order,
                             "is_terminal": entry.is_terminal,
                             "allows_harvest": entry.allows_harvest,
+                            "harvest_from_day": own.harvest_from_day,
                             "is_recurring": entry.is_recurring,
                             "is_off_path": entry.is_off_path,
                             "stress_tolerance": defn.stress_tolerance.value if defn else "medium",
@@ -173,6 +192,7 @@ class PhaseService:
                 "sequence_order": gp.sequence_order,
                 "is_terminal": gp.is_terminal,
                 "allows_harvest": gp.allows_harvest,
+                "harvest_from_day": None,
                 "is_recurring": gp.is_recurring,
                 "is_off_path": False,
                 "stress_tolerance": (
@@ -397,6 +417,8 @@ class PhaseService:
 
         # Try PhaseSequence first via species_key on the plant
         resolved_from_seq = False
+        seq_phases: list[dict[str, Any]] = []
+        seq_meta: dict[str, Any] = {}
         if plant.species_key and self._phase_seq_repo:
             seq_phases, seq_cycle_type, seq_meta = self._resolve_phases_for_species(plant.species_key)
             if seq_phases:
@@ -419,6 +441,11 @@ class PhaseService:
         if plant.cultivation_cycle_type is not None:
             cycle_type = plant.cultivation_cycle_type.value
 
+        harvest = None
+        # A perennial has a harvest every season, not one date.
+        if cycle_type != CycleType.PERENNIAL.value:
+            harvest = self._expected_harvest(plant, active, phase_name, seq_phases, driven_by=seq_meta.get("source"))
+
         return {
             "phase": phase_name,
             "phase_key": phase_key,
@@ -429,6 +456,8 @@ class PhaseService:
             "has_harvest_phase": has_harvest_phase,
             # Premature bolting (REQ-003 E6): no phase of the path, and so no harvest, lies ahead.
             "is_off_path": current_is_off_path,
+            "expected_harvest_date": harvest.on if harvest else None,
+            "is_harvest_open": harvest.is_open if harvest else False,
             # ── #579 key-space + WP-2 auto-advance ──
             # ``source`` selects the auto-advance path (phase_sequence → sequence-driven
             # cyclic advance; growth_phase → legacy rule-based). ``is_terminal`` gates the
@@ -436,6 +465,41 @@ class PhaseService:
             "source": current_source,
             "is_terminal": current_is_terminal,
         }
+
+    def _expected_harvest(
+        self,
+        plant: PlantInstance,
+        active: PhaseHistory | None,
+        phase_name: str,
+        phases: list[dict[str, Any]],
+        *,
+        driven_by: str | None,
+    ) -> ExpectedHarvest | None:
+        """The plant's expected harvest (#3433), from the model that drives its species (``driven_by``, ``phases``)."""
+        if not phases or plant.removed_on is not None or not self._yields_a_harvest(plant):
+            return None
+        phase_key = active.phase_key if active else plant.current_phase_key
+        started = ensure_aware_utc(active.entered_at if active else plant.current_phase_started_at)
+        started_on = started.date() if started else None
+        if driven_by != "phase_sequence":
+            return expected_harvest_in_growth_phases(
+                phases, phase_key=phase_key, phase_started_on=started_on, planted_on=plant.planted_on
+            )
+        return expected_harvest_in_sequence(
+            phases,
+            phase_key=phase_key,
+            phase_name=phase_name,
+            phase_started_on=started_on,
+            planted_on=plant.planted_on,
+            today=today_utc(),
+        )
+
+    def _yields_a_harvest(self, plant: PlantInstance) -> bool:
+        """Whether the species, read under the plant's tenant, allows a harvest; an unreadable one gives no answer."""
+        if self._species_repo is None:
+            return True
+        species = readable_species(self._species_repo, plant.species_key, plant.tenant_key)
+        return species is not None and species.allows_harvest
 
     def _restarts_its_cycle(self, plant: PlantInstance, phase_name: str, cycle_number: int) -> bool:
         """Whether the plant starts another cycle out of its terminal phase.
@@ -703,22 +767,24 @@ class PhaseService:
 
         is_current = history.exited_at is None
 
-        self._repo.delete_phase_history(history_key)
-
-        # If deleted entry was the current (open) phase, revert to previous phase
+        # If deleted entry was the current (open) phase, revert to previous phase.
+        reopened = None
         if is_current:
             remaining = [h for h in all_history if h.key != history_key]
             if remaining:
                 prev = remaining[-1]
                 # Reopen previous phase
+                before = copy(prev)
                 prev.exited_at = None
                 prev.actual_duration_days = None
-                self._repo.update_phase_history(prev.key or "", prev)
+                reopened = (before, prev)
                 plant.current_phase_key = prev.phase_key
                 plant.current_phase_started_at = prev.entered_at
             else:
                 plant.current_phase_key = None
                 plant.current_phase_started_at = None
+        self._repo.delete_phase_history(history_key, before=history, reopened=reopened)
+        if is_current:
             self._plant_repo.update(plant_key, plant)
 
     def update_phase_history_dates(
@@ -742,6 +808,7 @@ class PhaseService:
         if history is None:
             raise NotFoundError("PhaseHistory", history_key)
 
+        before = copy(history)
         if entered_at is not None:
             history.entered_at = entered_at
         if exited_at is not None:
@@ -758,7 +825,7 @@ class PhaseService:
         else:
             history.actual_duration_days = None
 
-        updated = self._repo.update_phase_history(history_key, history)
+        updated = self._repo.update_phase_history(history_key, history, before=before)
 
         # If this is the current (open) phase entry, update plant's current_phase_started_at
         if history.exited_at is None and entered_at is not None:

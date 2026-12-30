@@ -42,7 +42,7 @@ import { useApiError } from '@/hooks/useApiError';
 import { useAppDispatch } from '@/store/hooks';
 import { setBreadcrumbs } from '@/store/slices/uiSlice';
 import * as api from '@/api/endpoints/species';
-import * as phasesApi from '@/api/endpoints/phases';
+import { loadSpeciesPhases } from '@/utils/speciesPhases';
 import type { Cultivar, CultivarCreate, GrowthPhase, PlantTrait, Species } from '@/api/types';
 import { errorKey, isApiError } from '@/api/errors';
 import OptionsLoadError from '@/components/common/OptionsLoadError';
@@ -80,7 +80,7 @@ export default function CultivarDetailPage() {
     speciesKey: string;
     cultivarKey: string;
   }>();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const dispatch = useAppDispatch();
   const notification = useNotification();
@@ -141,8 +141,7 @@ export default function CultivarDetailPage() {
     const ticket = beginPhasesLoad();
     setGrowthPhasesError(false);
     try {
-      const lc = await phasesApi.getLifecycleConfig(speciesKey);
-      const phases = lc?.key ? await phasesApi.listGrowthPhases(lc.key) : [];
+      const { phases } = await loadSpeciesPhases(speciesKey, i18n.language);
       if (!ticket.isCurrent()) return;
       setGrowthPhases(phases);
     } catch (err) {

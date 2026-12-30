@@ -324,6 +324,7 @@ class TestCheckRunoffTrends:
 
         task_repo = MagicMock()
         task_repo.find_open_task_by_name.return_value = None
+        task_repo.find_last_settled_task_by_name.return_value = None
         _mock_dependencies.get_task_repo.return_value = task_repo
 
         from app.tasks.tank_maintenance_tasks import check_runoff_trends
@@ -348,7 +349,7 @@ class TestCheckRunoffTrends:
         _mock_dependencies.get_db.return_value = db
 
         _mock_dependencies.get_feeding_repo.return_value = self._feeding_repo_with_high_runoff(2)
-        _mock_dependencies.get_task_repo.return_value = MagicMock()
+        _mock_dependencies.get_task_repo.return_value.find_last_settled_task_by_name.return_value = None
         _mock_dependencies.get_plant_repo.return_value = MagicMock()
 
         from app.tasks.tank_maintenance_tasks import check_runoff_trends
@@ -389,7 +390,7 @@ class TestCheckRunoffTrends:
         feeding_repo = MagicMock()
         feeding_repo.get_recent_runoff_events.return_value = [SimpleNamespace(runoff_ec=1.4, measured_ec_before=1.0)]
         _mock_dependencies.get_feeding_repo.return_value = feeding_repo
-        _mock_dependencies.get_task_repo.return_value = MagicMock()
+        _mock_dependencies.get_task_repo.return_value.find_last_settled_task_by_name.return_value = None
         _mock_dependencies.get_plant_repo.return_value = MagicMock()
 
         from app.tasks.tank_maintenance_tasks import check_runoff_trends

@@ -99,7 +99,7 @@ def get_phase_history(
     "/history/{history_key}",
     response_model=PhaseHistoryResponse,
     dependencies=[Depends(require_active_tenant_role(TenantRole.GROWER))],
-    responses=FORBIDDEN_RESPONSE,
+    responses={**FORBIDDEN_RESPONSE, **CONFLICT_RESPONSE},
 )
 def update_phase_history_dates(
     plant_key: Annotated[str, Path(description="Document key of the plant instance.")],
@@ -124,7 +124,7 @@ def update_phase_history_dates(
     "/history/{history_key}",
     status_code=204,
     dependencies=[Depends(require_active_tenant_role(TenantRole.LEAD))],
-    responses=FORBIDDEN_RESPONSE,
+    responses={**FORBIDDEN_RESPONSE, **CONFLICT_RESPONSE},
 )
 def delete_phase_history(
     plant_key: Annotated[str, Path(description="Document key of the plant instance.")],

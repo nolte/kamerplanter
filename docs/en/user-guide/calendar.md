@@ -89,6 +89,8 @@ Use **View details** to jump from an event to its associated task or plant.
 
 The phase timeline shows one row per planting run and standalone plant, with coloured bars per growth phase for the currently displayed month. Bars are rendered differently depending on their status (completed / current / projected). Use the **Filter runs** and **Filter plants** controls to hide individual groups.
 
+Projected bars follow the phase sequence of the species with its own durations, see [Growth Phases](growth-phases.md). They assume that you change every phase on its date.
+
 ---
 
 ## Sowing Calendar (Outdoor)

@@ -20,7 +20,7 @@ from app.api.v1.harvest.schemas import (
 )
 from app.common.auth import get_current_tenant, require_permission
 from app.common.dependencies import get_harvest_service
-from app.common.openapi_responses import NOT_FOUND_RESPONSE
+from app.common.openapi_responses import CONFLICT_RESPONSE, NOT_FOUND_RESPONSE
 from app.common.pagination import PaginationParams, get_pagination
 from app.core.permissions import Action, ResourceType
 from app.domain.models.harvest import (
@@ -162,7 +162,7 @@ def create_batch(
     return _batch_response(created)
 
 
-@router.post("/plants/{plant_key}/complete", response_model=HarvestCompleteResponse)
+@router.post("/plants/{plant_key}/complete", response_model=HarvestCompleteResponse, responses=CONFLICT_RESPONSE)
 def complete_harvest(
     plant_key: Annotated[str, Path(description="Document key of the plant instance.")],
     body: HarvestCompleteRequest | None = None,
@@ -179,7 +179,7 @@ def complete_harvest(
     )
 
 
-@router.post("/runs/{run_key}/complete", response_model=RunHarvestCompleteResponse)
+@router.post("/runs/{run_key}/complete", response_model=RunHarvestCompleteResponse, responses=CONFLICT_RESPONSE)
 def complete_run_harvest(
     run_key: Annotated[str, Path(description="Document key of the planting run.")],
     body: HarvestCompleteRequest | None = None,

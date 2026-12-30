@@ -5,8 +5,8 @@
 
 Für interaktive API-Docs mit laufendem Backend:
 
-- **Swagger UI**: `http://localhost:8000/docs`
-- **ReDoc**: `http://localhost:8000/redoc`
+- **Swagger UI**: `http://localhost:8000/api/v1/docs`
+- **ReDoc**: `http://localhost:8000/api/v1/redoc`
 
 ---
 
@@ -1134,6 +1134,18 @@ Bei `run.undo_data_recorded` nennt `details[0].records`, was seit dem Wechsel er
 
 `GET /api/v1/plant-instances/{plant_key}/phases/history` lässt rückgängig gemachte Einträge weg. Mit `include_undone=true` erscheinen sie mit gesetztem `undone_at`.
 
+Ändert jemand den Durchlauf oder eine seiner Pflanzen gleichzeitig, antworten auch `transition`, `detach` und das Bearbeiten oder Löschen eines Verlaufseintrags mit `409`. Lies den Stand neu und wiederhole die Anfrage. `create-plants`, `adopt-plants` und `batch-remove` antworten mit `409`, wenn der Status des Durchlaufs sie nicht mehr zulässt. <!-- REQ-013 §4.3c / Issue #3440 -->
+
+Diese Anfragen bearbeiten eine Pflanze nach der anderen. Bei `409` kann ein Teil schon gespeichert sein:
+
+| Anfrage | Was schon gespeichert sein kann | Vor dem Wiederholen |
+|---------|---------------------------------|---------------------|
+| `POST …/planting-runs/{key}/create-plants` | Neue Pflanzen, auch wenn der Durchlauf noch `planned` ist | Sieh mit `GET …/planting-runs/{key}/plants` nach, welche Pflanzen es gibt. Eine Wiederholung ergänzt nicht die fehlenden, sondern legt alle noch einmal an oder endet wieder mit `409`. |
+| `PATCH …/planting-runs/{key}/batch-update-phase-dates` | Die neuen Daten der ersten Pflanzen | Nichts, du kannst dieselbe Anfrage wiederholen. |
+| `POST …/harvest/runs/{run_key}/complete` | Der Ernteabschluss der ersten Pflanzen | Nichts, abgeschlossene Pflanzen werden übersprungen. |
+
+`POST …/harvest/plants/{plant_key}/complete` antwortet ebenfalls mit `409`, wenn sich die Phase der Pflanze gleichzeitig ändert.
+
 ---
 
 ## Pflanzinstanzen: Entfernen mit Abschlussart & Überlebens-Statistik
@@ -1175,6 +1187,7 @@ POST /api/v1/t/{tenant_slug}/plant-instances/{key}/remove
 | HTTP-Status | Bedeutung |
 |-------------|----------|
 | `404` | Pflanzinstanz nicht gefunden oder gehört nicht zum Mandanten |
+| `409` | Die Phase der Pflanze wurde gleichzeitig geändert; lies den Stand neu und wiederhole die Anfrage |
 | `422` | `termination_cause` gesetzt, aber `termination_type` ungleich `died` (`VALIDATION_ERROR`) |
 
 **Beispiel — Verlust durch Schädlingsbefall:**
@@ -2099,6 +2112,19 @@ Weicht die Art in einer Phase vom gemeinsamen Ablauf ab, enthalten `override_dur
 ```
 
 `null` in `duration_days` oder `allows_harvest` heißt: wie im gemeinsamen Ablauf. `harvest_from_day` nennt die Tage in der Phase, nach denen die Ernte öffnet (der erste Tag der Phase ist Tag 0); `null` heißt: ab Phasenbeginn. `allows_harvest: true` allein bedeutet also nicht, dass heute geerntet werden darf. `GET /api/v1/phase-sequences/{key}` liefert weiter die gemeinsamen Werte, dort ist `species_override` immer `null`.
+
+### Aktuelle Phase und erwarteter Erntebeginn einer Pflanze {#aktuelle-phase-einer-pflanze}
+
+```
+GET /api/v1/plant-instances/{plant_key}/phases/current
+```
+
+Neben Phase, Tagen in der Phase und nächster Phase nennt die Antwort den erwarteten Erntebeginn:
+
+| Feld | Typ | Bedeutung |
+|------|-----|----------|
+| `expected_harvest_date` | date \| null | Tag, an dem die Ernte voraussichtlich öffnet: Beginn der laufenden Phase plus die Dauern bis zur Erntephase, mit den eigenen Werten der Art. `null`, wenn es kein einzelnes Datum gibt (mehrjährig geführte Pflanze, vorzeitiges Schossen, Art ohne Ernte, entfernte Pflanze) |
+| `is_harvest_open` | boolean | Die Pflanze steht in einer Phase, deren Ernte geöffnet hat. `false` bei vergangenem Datum heißt: Der Phasenwechsel ist fällig |
 
 ### Aktive Pflanzinstanzen des Mandanten in einer Phasendefinition auflisten
 

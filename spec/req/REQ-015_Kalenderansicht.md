@@ -7,7 +7,7 @@ Kategorie: Visualisierung & Integration
 Fokus: Beides
 Technologie: Python, FastAPI, ArangoDB, React (FullCalendar), iCalendar (RFC 5545)
 Status: Entwurf
-Version: 1.9 (öffentlicher Abruf `feed.ics` wieder eingebunden: einheitliche 404-Antwort, Rate-Limit `RATE_LIMIT_CALENDAR_FEED`, `Cache-Control: no-store`, Abo-URL aus der Routenvorlage, Feld `ical_url` mit `https://`; Security-Review: Feed nur solange sein Eigentümer aktives Mitglied mit aktivem Konto ist, Feeds enden mit der Mitgliedschaft, Leitungsliste `?scope=all`, RFC-5545-Escaping mit Zeilenfaltung, ungenutzter Standortfilter `site_key` entfernt, Abo-URL aus `APP_BASE_URL`, Ereignis-Obergrenze und Rate-Limit je Token; Re-Review: Einzelabruf `GET …/feeds/{key}` nur eigener Feed oder Leitung, Filter-Update ersetzt statt mischt, Unicode-Zeilenumbrüche NEL/LS/PS im Escaping, `APP_BASE_URL` ohne `http(s)://` warnt beim Start, Abo-URL ergänzt das Schema; #2226)
+Version: 1.10 (Phasenbalken und Gießvorschau lesen die Phasensequenz der Art, §3.3; #3433); 1.9 (öffentlicher Abruf `feed.ics` wieder eingebunden: einheitliche 404-Antwort, Rate-Limit `RATE_LIMIT_CALENDAR_FEED`, `Cache-Control: no-store`, Abo-URL aus der Routenvorlage, Feld `ical_url` mit `https://`; Security-Review: Feed nur solange sein Eigentümer aktives Mitglied mit aktivem Konto ist, Feeds enden mit der Mitgliedschaft, Leitungsliste `?scope=all`, RFC-5545-Escaping mit Zeilenfaltung, ungenutzter Standortfilter `site_key` entfernt, Abo-URL aus `APP_BASE_URL`, Ereignis-Obergrenze und Rate-Limit je Token; Re-Review: Einzelabruf `GET …/feeds/{key}` nur eigener Feed oder Leitung, Filter-Update ersetzt statt mischt, Unicode-Zeilenumbrüche NEL/LS/PS im Escaping, `APP_BASE_URL` ohne `http(s)://` warnt beim Start, Abo-URL ergänzt das Schema; #2226)
 ```
 
 ## 1. Business Case
@@ -381,6 +381,12 @@ class CalendarEventsQuery(BaseModel):
 ```
 
 ### 3.3 CalendarAggregationEngine
+
+> **Quelle der Phasen (v1.10, #3433):** Phasenbalken und Gießvorschau lesen die Phasen einer Art aus ihrer
+> Phasensequenz mit den Artabweichungen (REQ-003 §3, `entry_overrides`), nur ohne Sequenz aus den Wachstumsphasen. Beide
+> teilen sich dieselben Zeitspannen. Eine Phase außerhalb des linearen Pfads (vorzeitiges Schossen) erscheint erst, wenn
+> die Pflanze sie betreten hat; danach wird nichts mehr geplant. Die Phasen kommen in derselben Abfrage wie die Pflanzen
+> — eine Abfrage je Aufruf, unabhängig von der Zahl der Pflanzen.
 
 ```python
 from datetime import date

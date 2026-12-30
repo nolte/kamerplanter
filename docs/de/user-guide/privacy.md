@@ -12,7 +12,7 @@ Kamerplanter ist nach dem Prinzip **Datenschutz durch Technikgestaltung** (Priva
 Dieser Abschnitt richtet sich an technische Nutzer und Self-Hoster. Alle unten beschriebenen DSGVO-Funktionen stehen als REST-Endpunkte unter `/api/v1/privacy/` zur Verfügung. Ein Teil davon ist zusätzlich direkt in der grafischen Oberfläche nutzbar (siehe die jeweiligen Abschnitte weiter unten); einige Endpunkte — Widerspruch, Einwilligung per Klick erteilen/widerrufen, Einschränkung aufheben, Export-Status/-Download — sind aktuell ausschließlich über die API erreichbar. Eine angemeldete Sitzung (Bearer-Token) ist erforderlich, außer bei `GET /api/v1/privacy/policy` und den beiden E-Mail-Änderungs-Endpunkten, die per Token bestätigen (`confirm`, `revert`).
 
 !!! info "Nur über API / Betreiber-Konfiguration"
-    Am einfachsten lassen sich die Endpunkte über die interaktive API-Dokumentation unter `/docs` (OpenAPI/Swagger) ausprobieren — dort können Anfragen direkt im Browser ausgeführt werden. Alternativ per `curl`, z.B. für den Datenexport:
+    Am einfachsten lassen sich die Endpunkte über die interaktive API-Dokumentation unter `http://localhost:8000/api/v1/docs` (OpenAPI/Swagger) ausprobieren — dort können Anfragen direkt im Browser ausgeführt werden. Alternativ per `curl`, z.B. für den Datenexport:
     ```bash
     curl -X POST https://<deine-instanz>/api/v1/privacy/export \
       -H "Authorization: Bearer <dein-access-token>"

@@ -48,7 +48,7 @@ class _Phases:
     def get_phase_history(self, plant_key: str) -> list[PhaseHistory]:
         return list(self.histories.values())
 
-    def update_phase_history(self, key: str, history: PhaseHistory) -> None:
+    def update_phase_history(self, key: str, history: PhaseHistory, *, before: PhaseHistory) -> None:
         self.histories[key] = history
 
     def create_phase_history(self, history: PhaseHistory) -> None:

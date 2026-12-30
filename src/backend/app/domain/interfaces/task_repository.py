@@ -361,6 +361,11 @@ class ITaskRepository(ABC):
         ...
 
     @abstractmethod
+    def find_last_settled_task_by_name(self, name: str, *, tenant_key: str) -> Task | None:
+        """The tenant's task with exactly this ``name`` that was completed or skipped last, or ``None`` (#3433)."""
+        ...
+
+    @abstractmethod
     def list_open_care_reminders_due(
         self,
         *,
