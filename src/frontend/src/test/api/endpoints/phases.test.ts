@@ -45,6 +45,14 @@ describe('phases endpoints — phase control', () => {
     expect(client.get).toHaveBeenCalledWith('/plant-instances/pl1/phases/history');
   });
 
+  it('getPhaseHistoryWithUndone asks for the undone entries', async () => {
+    client.get.mockResolvedValue({ data: [] });
+    await phases.getPhaseHistoryWithUndone('pl1');
+    expect(client.get).toHaveBeenCalledWith('/plant-instances/pl1/phases/history', {
+      params: { include_undone: true },
+    });
+  });
+
   it('updatePhaseHistoryDates patches a history entry', async () => {
     client.patch.mockResolvedValue({ data: { key: 'h1' } });
     const payload = { entered_at: '2026-01-01' } as never;

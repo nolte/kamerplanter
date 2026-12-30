@@ -150,6 +150,44 @@ class PhaseTransitionRule(BaseModel):
     model_config = {"populate_by_name": True}
 
 
+class ClosedPhaseEntry(BaseModel):
+    """A history entry a run transition closed, and the reason the closing overwrote."""
+
+    history_key: str
+    transition_reason: str = ""
+
+
+class StartedTask(BaseModel):
+    """A waiting task that a plant's change of phase started (REQ-006), with its due date before and after."""
+
+    task_key: str
+    previous_due_date: datetime | None = None
+    started_due_date: datetime | None = None
+
+
+class MovedPlant(BaseModel):
+    """What a run transition changed on one plant: the state before it and what it created."""
+
+    plant_key: str
+    #: The entry the transition opened for the plant.
+    history_key: str
+    closed_entries: list[ClosedPhaseEntry] = Field(default_factory=list)
+    previous_phase_key: str | None = None
+    previous_phase_started_at: datetime | None = None
+    previous_reversion_count: int = Field(default=0, ge=0)
+    started_tasks: list[StartedTask] = Field(default_factory=list)
+
+
+class RunTransitionRecord(BaseModel):
+    """What a run transition changed, kept on the entry it opened for the run so that it can be undone (#3420)."""
+
+    transitioned_at: datetime
+    closed_entries: list[ClosedPhaseEntry] = Field(default_factory=list)
+    previous_phase_key: str | None = None
+    previous_phase_started_at: datetime | None = None
+    plants: list[MovedPlant] = Field(default_factory=list)
+
+
 class PhaseHistory(BaseModel):
     key: str | None = Field(default=None, alias="_key")
     plant_instance_key: str = ""
@@ -167,6 +205,13 @@ class PhaseHistory(BaseModel):
         "(biennial season 2).",
     )
     performance_score: float | None = Field(default=None, ge=0, le=100)
+    #: Only on the entry a run transition opened for its run; ``None`` on every entry written before #3420 and on one
+    #: whose transition could not be recorded as a whole (REQ-013 §4.3b).
+    run_transition: RunTransitionRecord | None = None
+    #: Set when the run transition that opened the entry was undone. The entry stays as a record; it is no phase the
+    #: plant or run went through, so the regular reads leave it out.
+    undone_at: datetime | None = None
+    undone_by_user_key: str | None = None
     created_at: datetime | None = None
     updated_at: datetime | None = None
 

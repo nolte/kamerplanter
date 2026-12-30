@@ -7,13 +7,14 @@ Kategorie: Gruppenmanagement
 Fokus: Beides
 Technologie: Python, FastAPI, ArangoDB
 Status: Entwurf
-Version: 2.14 (Folgen je Pflanze sofort, Saison-Neustart im Dialog, #3404); 2.13 (Detach setzt keine Pflanze zurueck, #3404); 2.12 (Phasenwechsel des Runs bewegt Pflanzen nur vorwaerts, #3404); 2.11 (Phasenwechsel des Runs nimmt seine Pflanzen mit, #3404); 2.10 (Detach einer geschossenen Pflanze behaelt deren Phase, siehe Changelog; 2.9: §SuccessionPlan: Betriebs-Kontingente — höchstens 104 Staffeln je Plan, `interval_days` ≤ 365, Aussaatfenster `end_date - start_date` ≤ 1096 Tage, `plants_per_batch` ≤ 10 000; Überschreitung 422 `succession.quota_exceeded {quota, limit, current}`, für REST, MCP und Änderung gleich, #2776 SEC-001); 2.8 (REQ-053 v1.4 Welle 0: Layout-Felder am Entry, Planrolle/Reservierung am Run, Edge `run_planned_at`, `create-plants` über geplante Slots)
+Version: 2.15 (Letzter Phasenwechsel laesst sich 24 Stunden rueckgaengig machen, #3420); 2.14 (Folgen je Pflanze sofort, Saison-Neustart im Dialog, #3404); 2.13 (Detach setzt keine Pflanze zurueck, #3404); 2.12 (Phasenwechsel des Runs bewegt Pflanzen nur vorwaerts, #3404); 2.11 (Phasenwechsel des Runs nimmt seine Pflanzen mit, #3404); 2.10 (Detach einer geschossenen Pflanze behaelt deren Phase, siehe Changelog; 2.9: §SuccessionPlan: Betriebs-Kontingente — höchstens 104 Staffeln je Plan, `interval_days` ≤ 365, Aussaatfenster `end_date - start_date` ≤ 1096 Tage, `plants_per_batch` ≤ 10 000; Überschreitung 422 `succession.quota_exceeded {quota, limit, current}`, für REST, MCP und Änderung gleich, #2776 SEC-001); 2.8 (REQ-053 v1.4 Welle 0: Layout-Felder am Entry, Planrolle/Reservierung am Run, Edge `run_planned_at`, `create-plants` über geplante Slots)
 ```
 
 ### Changelog
 
 | Version | Datum | Änderungen |
 |---------|-------|-----------|
+| 2.15 | 2026-12-29 | **#3420 (Betreiberentscheidung 2026-12-29):** Die Leitung kann den letzten Phasenwechsel eines Runs innerhalb von 24 Stunden rueckgaengig machen, mit Eintrag im Verlauf (neuer §4.3b). Ein allgemeiner Rueckwaertswechsel entsteht dadurch nicht. Dafuer haelt der Run beim Wechsel fest, was er veraendert hat; Wechsel aus der Zeit davor lassen sich nicht rueckgaengig machen. Additiv, keine Migration. |
 | 2.14 | 2026-12-28 | **Abgebrochener Phasenwechsel und Saison-Neustart (Review zu Issue #3404):** Die Folgen eines Phasenwechsels treten je Pflanze direkt nach deren Wechsel ein, damit ein spaeterer Fehler sie nicht verliert. Klargestellt: Der gemeinsame Zeitpunkt gilt nur fuer eine Anfrage, die beim ersten Mal gelingt (§4.3). Der Dialog fuer den Phasenwechsel bietet einem Run auf der letzten Phase den Saison-Neustart an. |
 | 2.13 | 2026-12-28 | **Detach setzt keine Pflanze zurueck (dritte Betreiberentscheidung 2026-12-28, Issue #3404):** Eine Pflanze, die in der Sequenz ihrer eigenen Art schon weiter ist als ihr Run, behaelt beim Detach ihre Phase, deren Beginn und ihren offenen Verlaufseintrag, wie eine geschossene Pflanze. Eine Pflanze, die zurueckliegt oder gleichauf ist, uebernimmt wie bisher Phase und Phasenstart des Runs. „Weiter“ ist dieselbe Regel wie beim Phasenwechsel des Runs (§4.3). |
 | 2.12 | 2026-12-28 | **Nur vorwaerts (zweite Betreiberentscheidung 2026-12-28, Issue #3404):** `/transition` bewegt eine Pflanze nur vorwaerts. Steht sie in der Sequenz ihrer eigenen Art schon weiter als die neue Run-Phase, bleibt sie stehen und erscheint in `skipped` mit `reason: "ahead_of_run"`. Ersetzt die Regel aus v2.11, nach der sie auf die Run-Phase zurueckkam. Unberuehrt bleibt der Saison-Neustart mehrjaehriger Arten (REQ-003). |
@@ -1709,13 +1710,14 @@ class PlantDiaryEntryDocument(BaseModel):
 | `PUT` | `/api/v1/planting-runs/{key}/entries/{entry_key}` | Entry aktualisieren (nur Status `planned`) | Ab Gärtner |
 | `DELETE` | `/api/v1/planting-runs/{key}/entries/{entry_key}` | Entry entfernen (nur Status `planned`, Constraint-Pruefung) | Nur Leitung |
 
-### 4.3 Run-Operationen (5 Endpunkte)
+### 4.3 Run-Operationen (6 Endpunkte)
 
 | Methode | Pfad | Beschreibung | Request-Body | Auth |
 |---------|------|-------------|-------------|------|
 | `POST` | `/api/v1/planting-runs/{key}/create-plants` | N Pflanzen aus Entry erzeugen, Run → active. **REQ-053 GP-API-023/GP-FR-066:** `assign_to_slots = true` nutzt die `run_planned_at`-Slots in `sequence`-Reihenfolge; ueberzaehlige Reservierungen bleiben bis `completed`/`cancelled` | `BatchCreatePlantsRequest` | Ab Gärtner |
 | `POST` | `/api/v1/planting-runs/{key}/adopt-plants` | Bestehende standalone PlantInstances dem Run zuordnen | `AdoptPlantsRequest` | Ab Gärtner |
 | `POST` | `/api/v1/planting-runs/{key}/transition` | **Run-Level Phasenwechsel** (Run und seine Pflanzen; geschossene Pflanzen bleiben stehen) | `RunTransitionRequest` | Ab Gärtner |
+| `POST` | `/api/v1/planting-runs/{key}/phase-transitions/undo` | Letzten Phasenwechsel des Runs rueckgaengig machen, 24 Stunden lang (§4.3b) | — | Nur Leitung |
 | `POST` | `/api/v1/planting-runs/{key}/batch-harvest` | HarvestBatch erstellen | `BatchHarvestRequest` | Ab Gärtner |
 | `POST` | `/api/v1/planting-runs/{key}/batch-remove` | Alle Pflanzen entfernen, Run abschliessen | `BatchRemoveRequest` | Ab Gärtner |
 
@@ -1727,6 +1729,52 @@ class PlantDiaryEntryDocument(BaseModel):
 | `DELETE` | `/api/v1/planting-runs/{key}/plan-slots/{slot_key}` | Reservierung freigeben (REQ-053 GP-API-022) | — | Ab Gärtner, solange der Run `planned` ist; sonst Nur Leitung (REQ-053 SR-010) |
 
 Die Vorschau der Layout-Berechnung ohne Persistenz (`POST …/locations/{key}/planting-layout/preview`, GP-FR-063) und die Beet-Validierung (`POST …/locations/{key}/validate-planting`, GP-API-025 — Fruchtfolge + Nachbarn, nur Hinweise) liegen am **Standort** und sind in REQ-053 §21 spezifiziert.
+
+### 4.3b Letzten Phasenwechsel rueckgaengig machen (v2.15, #3420)
+
+**Entscheidung (Betreiber, 2026-12-29):** Der letzte Phasenwechsel eines Runs laesst sich innerhalb von **24 Stunden** rueckgaengig machen, nur durch die Rolle `lead`, mit Eintrag im Verlauf. Die Frist ist fest und keine Einstellung.
+
+Das ist eine eigene Operation und **kein Rueckwaertswechsel**: Sie nimmt genau einen festgehaltenen Wechsel als Ganzes zurueck oder gar nichts davon. `/transition` und der Einzelwechsel bewegen Pflanzen weiterhin nur vorwaerts (REQ-003 §3 1a).
+
+**Was der Phasenwechsel festhaelt:** Der neue Verlaufseintrag des Runs traegt `run_transition`: Zeitpunkt, bisherige Phase und deren Beginn, die geschlossenen Verlaufseintraege mit ihrem urspruenglichen `transition_reason` und je bewegter Pflanze dasselbe sowie die dadurch gestarteten Aufgaben mit altem und neuem Faelligkeitsdatum. Aus dem Verlauf allein liesse sich das nicht vollstaendig ableiten.
+
+**Was das Rueckgaengigmachen tut**, in einer Transaktion:
+
+| Folge des Phasenwechsels | Behandlung |
+|--------------------------|------------|
+| Phase und Phasenbeginn von Run und bewegten Pflanzen | Zurueckgesetzt. Die Phase laeuft mit ihrem **urspruenglichen** Beginn weiter; ein seither korrigiertes Startdatum der Pflanze bleibt korrigiert |
+| Geschlossene Verlaufseintraege | Wieder offen, mit urspruenglichem `transition_reason` |
+| Neue Verlaufseintraege | Bleiben erhalten, beendet und mit `undone_at` und `undone_by_user_key` gekennzeichnet. Sie zaehlen nicht mehr als durchlaufene Phase (Verlauf, Zeitleiste, Kalender) |
+| Gestartete Aufgaben (REQ-006) | Warten wieder (`dormant`) mit altem Faelligkeitsdatum. Eine seither geloeschte Aufgabe bleibt geloescht |
+| Pflanzen, die der Wechsel nicht bewegt hat | Bleiben unveraendert |
+| Verschickte Benachrichtigungen, bereits erzeugte Pflegeerinnerungen | Bleiben bestehen; der Dialog weist darauf hin |
+| Reine Giess- und Duengevorgaenge, Tagebuch, Inspektionen, Sensorwerte | Bleiben bestehen und verhindern nichts |
+
+**Wann es abgelehnt wird:** 422 `run.undo_<Grund>`, ohne etwas zu aendern. Geprueft wird in dieser Reihenfolge:
+
+| Grund | Bedeutung |
+|-------|-----------|
+| `run_ended` | Der Run ist nicht `active` oder `harvesting` |
+| `already_undone` | Der letzte Wechsel wurde schon rueckgaengig gemacht. Weder das Rueckgaengigmachen selbst noch ein aelterer Wechsel laesst sich zuruecknehmen |
+| `nothing_to_undo` | Der Run hat seine Phase noch nicht gewechselt |
+| `not_recorded` | Der Wechsel stammt aus der Zeit vor v2.15, oder er hat eine abgebrochene Anfrage nachgeholt (§4.3, Abbruch und Wiederholung), oder der gespeicherte Verlauf ist nicht lesbar |
+| `expired` | 24 Stunden sind vorbei |
+| `plant_left` | Eine bewegte Pflanze wurde abgetrennt, entfernt oder geloescht |
+| `phase_changed` | Der Run oder eine seiner Pflanzen hat die Phase seither gewechselt, auch durch die Saison-Kopplung mehrjaehriger Pflanzen (REQ-047), oder der Verlauf passt nicht mehr zu dem, was der Wechsel festgehalten hat |
+| `data_recorded` | Fuer eine bewegte Pflanze wurde seit dem Wechsel etwas erfasst, das zur neuen Phase gehoert. `details[0].records` nennt die Arten: `harvest_batch`, `harvest_observation`, `treatment`, `measurement` |
+| `task_changed` | Eine gestartete Aufgabe wurde bearbeitet oder verschoben |
+
+Erfasste Daten werden **nie** geloescht; deshalb lehnt das System ab, statt sie einer Phase zuzuordnen, die es nicht mehr gibt. Als Messung zaehlen eine EC-Kontrolle, Messwerte eines Pflegeereignisses und Werte nach der Gabe oder im Drain, nicht die Werte der angesetzten Loesung. Auch Pflegeereignisse zaehlen nach ihrer Kategorie: `harvest` als Ernte, `ipm` und `pest_control` als Behandlung. Ein Pflegeereignis ohne genannte Pflanzen gilt fuer alle Pflanzen des Beets und seiner Unterbereiche. Stornierte und ersetzte Eintraege zaehlen nicht; aus aelteren Aufzeichnungen uebernommene (`backfill`) zaehlen nach dem Tag der Ausfuehrung.
+
+Der festgehaltene Wechsel wird vor dem Schreiben gegen den gespeicherten Stand geprueft. Nennt er einen Verlaufseintrag oder eine Aufgabe, die fehlt, nicht zum Run bzw. zur Pflanze gehoert oder anders steht als erwartet, wird abgelehnt und nichts geschrieben. Ausnahme ist die geloeschte Aufgabe (siehe oben).
+
+Andere Rollen erhalten 403, ein Run eines anderen Mandanten 404. Von zwei gleichzeitigen Anfragen gelingt eine; die andere erhaelt 409 oder 422 `run.undo_already_undone`.
+
+**Anzeige:** `GET /planting-runs/{key}` liefert `phase_undo` mit `available`, `available_until`, `unavailable_reason`, den beiden Phasennamen, `moved_plant_count` und `last_undo` (wann, durch wen als Anzeigename, welche Phase). Die Oberflaeche bietet die Aktion nur an, solange sie moeglich ist, und nur der Leitung. Sie nennt der Leitung den Grund, wenn ein vorhandener Wechsel nicht rueckgaengig zu machen ist. `GET /plant-instances/{plant_key}/phases/history?include_undone=true` zeigt auch die gekennzeichneten Eintraege.
+
+**Wiederholter und gleichzeitiger Wechsel:** Ein `/transition` auf die Phase, auf der der Run schon steht, aendert nichts, wenn keine Pflanze zu bewegen ist; `transitioned_at` nennt dann den Beginn der laufenden Phase. Der letzte Wechsel bleibt so rueckgaengig zu machen. Phase und Verlaufseintrag des Runs werden in einer Transaktion geschrieben, damit auch zwei gleichzeitige Anfragen nur einen Eintrag erzeugen. Wird der Run waehrend eines `/transition` von anderer Stelle geschrieben, endet dieses mit 409. Schon bewegte Pflanzen behalten ihre neue Phase; dieselbe Anfrage noch einmal holt den Run nach (§4.3).
+
+**Grenze:** Zeitbasierte Phasenwechsel laufen im Betrieb nicht automatisch. Automatisch wechselt nur die Saison-Kopplung (REQ-047) mehrjaehrige Pflanzen in die Winterruhe und in die naechste Saison; sie kann eine Pflanze nach dem Rueckgaengigmachen erneut bewegen.
 
 ### 4.4 Pflanzen im Run (2 Endpunkte)
 
@@ -2206,6 +2254,8 @@ REQ-013 **bleibt Quelle des Durchlaufs** (REQ-053 §2.4). REQ-053 v1.4 ergaenzt 
 - [ ] **ID-Generierung:** Pflanzen-IDs folgen dem Schema `{LOCATION}_{PREFIX}_{SEQ:02d}` ohne Kollisionen
 - [ ] **Run-Level Phasenwechsel:** `/transition` aktualisiert `current_phase_key` auf dem Run und auf jeder zugehoerigen Pflanze; eine geschossene Pflanze, eine Pflanze ohne Phase dieses Namens und eine Pflanze, die schon weiter ist, bleiben stehen und stehen in `skipped`
 - [ ] **Nur vorwaerts (v2.12):** Der Phasenwechsel des Runs setzt keine Pflanze auf eine fruehere Phase zurueck; einzige Ausnahme ist der Saison-Neustart mehrjaehriger Arten
+- [ ] **Letzten Phasenwechsel rueckgaengig machen (v2.15):** Nur `lead`, nur innerhalb von 24 Stunden, nur der letzte Wechsel; Run und bewegte Pflanzen laufen in der vorherigen Phase mit deren urspruenglichem Beginn weiter; der rueckgaengig gemachte Wechsel bleibt im Verlauf gekennzeichnet
+- [ ] **Rueckgaengig ohne Datenverlust (v2.15):** Sind seit dem Wechsel Ernten, Behandlungen oder Messungen an einer bewegten Pflanze erfasst, wird mit 422 `run.undo_data_recorded` abgelehnt und nichts geaendert
 - [ ] **Phase-History:** PhaseHistory wird auf dem Run und auf jeder bewegten Pflanze geschrieben, mit demselben Zeitpunkt (Ausnahme: Wiederholung nach einem Abbruch, §4.3)
 - [ ] **Batch-Ernte:** `batch-harvest` erstellt eine `Batch`-Node (REQ-007), verknuepft ueber `run_produced`-Edge
 - [ ] **Batch-Entfernung:** `batch-remove` setzt `removed_on` auf allen aktiven Pflanzen und schliesst den Run ab
@@ -2267,6 +2317,17 @@ THEN:
   - Alle 20 Pflanzen wechseln mit: current_phase_key "flowering", eigener Verlaufseintrag zum selben Zeitpunkt
   - Eine vorzeitig geschossene oder schon weiter entwickelte Pflanze bliebe stehen und stuende in `skipped`
   - KEINE exclude-Moeglichkeit — der Run ist die Einheit
+```
+
+**Szenario 2b: Letzten Phasenwechsel rueckgaengig machen**
+```
+GIVEN: PlantingRun in "vegetative" seit dem 1. Mai, vor 3 Stunden versehentlich auf "flowering" gewechselt; 20 Pflanzen gingen mit
+WHEN: Eine Person mit Rolle `lead` ruft /phase-transitions/undo auf
+THEN:
+  - Run und alle 20 Pflanzen stehen wieder auf "vegetative", Beginn 1. Mai
+  - Die Verlaufseintraege "flowering" bleiben mit `undone_at` erhalten
+  - Durch den Wechsel gestartete Aufgaben warten wieder
+  - Ein zweiter Aufruf liefert 422 `run.undo_already_undone`
 ```
 
 **Szenario 3: Detach → Standalone**

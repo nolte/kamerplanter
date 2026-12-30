@@ -1094,6 +1094,48 @@ Without `force=true`, a manually set zone (`hardiness_zone_source: manual`) is l
 
 ---
 
+## Planting Runs: Undo the Last Phase Change
+
+`POST /api/v1/t/{tenant_slug}/planting-runs/{key}/phase-transitions/undo` undoes the last phase change of a run, within 24 hours and only with the role `lead`. The request has no body. The run and the plants that moved with it continue the previous phase with its original start. <!-- REQ-013 §4.3b / Issue #3420 -->
+
+```json
+{
+  "run_key": "815",
+  "undone_phase_name": "flowering",
+  "restored_phase_key": "2301",
+  "restored_phase_name": "vegetative",
+  "restored_phase_started_at": "2026-05-01T09:00:00+00:00",
+  "undone_at": "2026-06-01T11:30:00+00:00",
+  "restored_plant_keys": ["4709", "4710"],
+  "returned_task_keys": ["9021"]
+}
+```
+
+`returned_task_keys` names the tasks the change had started and that now wait again.
+
+| Status | Meaning |
+|--------|---------|
+| `403` | The role is not `lead` |
+| `404` | The run does not exist in this tenant |
+| `409` | The run was changed at the same time |
+| `422` | `run.undo_<reason>`, nothing was changed. Reasons: `run_ended`, `already_undone`, `nothing_to_undo`, `not_recorded`, `expired`, `phase_changed`, `plant_left`, `data_recorded`, `task_changed` |
+
+For `run.undo_data_recorded`, `details[0].records` names what was recorded since the change: `harvest_batch`, `harvest_observation`, `treatment`, `measurement`.
+
+`GET /api/v1/t/{tenant_slug}/planting-runs/{key}` returns the field `phase_undo` for this (`null` for planned runs and in the list):
+
+| Field | Meaning |
+|-------|---------|
+| `available` | Whether the change can be undone now, regardless of your own role |
+| `available_until` | End of the period, otherwise `null` |
+| `unavailable_reason` | Reason as above, without `run.undo_` |
+| `undoes_phase_name`, `restores_phase_name`, `moved_plant_count` | What the undo would do |
+| `last_undo` | The latest undo: `undone_at`, `undone_by` (display name), `undone_phase_name` |
+
+`GET /api/v1/plant-instances/{plant_key}/phases/history` leaves undone entries out. With `include_undone=true` they are listed with `undone_at` set.
+
+---
+
 ## Plant Instances: Removal with Ending Type & Survival Statistics
 
 All endpoints are located under the tenant-scoped path `/api/v1/t/{tenant_slug}/plant-instances/` and require a valid JWT token. <!-- REQ-003 E5/G1 -->

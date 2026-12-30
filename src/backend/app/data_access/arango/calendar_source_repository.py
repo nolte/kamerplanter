@@ -97,6 +97,7 @@ class ArangoCalendarSourceRepository(ICalendarSourceRepository):
           LET histories = (
             FOR ph IN {col.PHASE_HISTORIES}
               FILTER ph.plant_instance_key == pi._key
+              FILTER ph.undone_at == null
               RETURN ph
           )
           LET current_gp = DOCUMENT(CONCAT("{col.GROWTH_PHASES}/", pi.current_phase_key))
@@ -192,6 +193,7 @@ class ArangoCalendarSourceRepository(ICalendarSourceRepository):
           LET histories = (
             FOR ph IN {col.PHASE_HISTORIES}
               FILTER ph.plant_instance_key == pi._key
+              FILTER ph.undone_at == null
               RETURN ph
           )
           LET stored_cultivar = pi.cultivar_key != null

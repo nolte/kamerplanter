@@ -514,17 +514,21 @@ def test_repeating_a_failed_run_transition_loses_nothing(
         tasks.insert({**waiting, "_key": f"task-{plant}", "name": "Check heads", "entity_key": plant})
     ripening = _entry_key(db, "Lactuca sativa", "ripening")
 
-    owner: Any = {"plant": ArangoPlantInstanceRepository, "run": ArangoPlantingRunRepository}[repository]
-    write, writes = owner.update, []
+    targets: dict[str, tuple[Any, str]] = {
+        "plant": (ArangoPlantInstanceRepository, "update"),
+        "run": (ArangoPlantingRunRepository, "enter_phase"),
+    }
+    owner, method = targets[repository]
+    write, writes = getattr(owner, method), []
 
-    def failing_update(self: Any, key: str, model: Any) -> Any:
+    def failing_update(self: Any, key: str, model: Any, **kwargs: Any) -> Any:
         writes.append(key)
         if len(writes) == failing_write:
             raise RuntimeError("write lost")
-        return write(self, key, model)
+        return write(self, key, model, **kwargs)
 
     with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(owner, "update", failing_update)
+        patch.setattr(owner, method, failing_update)
         with pytest.raises(RuntimeError, match="write lost"):
             client.post(f"{run}/transition", json={"target_phase_key": ripening})
     early = [plant for plant in members if plants.get(plant)["current_phase_key"] == ripening]

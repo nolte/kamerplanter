@@ -9,7 +9,7 @@ from app.domain.interfaces.phase_repository import IPhaseRepository
 from app.domain.interfaces.phase_sequence_repository import IPhaseSequenceRepository
 from app.domain.interfaces.plant_instance_repository import IPlantInstanceRepository
 from app.domain.models.failure_cause import BOLTING_PHASE_NAME, FailureRecord
-from app.domain.models.phase import PhaseHistory
+from app.domain.models.phase import ClosedPhaseEntry, MovedPlant, PhaseHistory
 from app.domain.models.plant_instance import PlantInstance
 
 
@@ -201,10 +201,11 @@ class PhaseTransitionEngine:
         if target_phase is None:
             raise PhaseTransitionError(f"Target phase '{target_phase_key}' not found")
 
-        return self._enter(plant, target_phase, reason, at=datetime.now(UTC))
+        moved, _closed, _opened = self._enter(plant, target_phase, reason, at=datetime.now(UTC))
+        return moved
 
-    def move_with_run(self, plant: PlantInstance, target_phase_key: str, *, reason: str, at: datetime) -> PlantInstance:
-        """Move a member plant to the phase its planting run enters at ``at`` (REQ-013 §1.1).
+    def move_with_run(self, plant: PlantInstance, target_phase_key: str, *, reason: str, at: datetime) -> MovedPlant:
+        """Move a member plant to the phase its planting run enters at ``at`` (REQ-013 §1.1); what that changed.
 
         The caller chooses the phase from the sequence of the plant's own species and leaves out a plant that bolted
         or already stands further along: only the caller knows the position in that sequence, so it is not checked here.
@@ -212,7 +213,23 @@ class PhaseTransitionEngine:
         target_phase = self._resolver.resolve(target_phase_key)
         if target_phase is None:
             raise PhaseTransitionError(f"Target phase '{target_phase_key}' not found")
-        return self._enter(plant, target_phase, reason, at=at)
+        record = MovedPlant(
+            plant_key=plant.key or "",
+            history_key="",
+            previous_phase_key=plant.current_phase_key,
+            previous_phase_started_at=plant.current_phase_started_at,
+            previous_reversion_count=plant.reversion_count,
+        )
+        _moved, closed, opened = self._enter(plant, target_phase, reason, at=at)
+        return record.model_copy(
+            update={
+                "history_key": opened.key or "",
+                "closed_entries": [
+                    ClosedPhaseEntry(history_key=entry.key or "", transition_reason=entry.transition_reason)
+                    for entry in closed
+                ],
+            }
+        )
 
     def is_cycle_restart(self, plant: PlantInstance, target_phase_key: str) -> bool:
         """Whether the plant would begin its next season with the phase, the one change that may lead back (REQ-003)."""
@@ -221,8 +238,12 @@ class PhaseTransitionEngine:
             return False
         return self._is_perennial_cycle_restart(plant, plant.current_phase_key, target_phase.sequence_order)
 
-    def _enter(self, plant: PlantInstance, target_phase: ResolvedPhase, reason: str, *, at: datetime) -> PlantInstance:
+    def _enter(
+        self, plant: PlantInstance, target_phase: ResolvedPhase, reason: str, *, at: datetime
+    ) -> tuple[PlantInstance, list[PhaseHistory], PhaseHistory]:
         """Close the plant's open history entries, open one for ``target_phase`` and store the plant.
+
+        Returns the stored plant, the entries as they were before they were closed, and the new entry.
 
         The new entry begins at ``at``, or where a closed entry ends that began after it (a corrected start date).
         """
@@ -242,6 +263,7 @@ class PhaseTransitionEngine:
 
         # Close current phase history
         entered_at = at
+        closed = [h for h in history if h.exited_at is None]
         for h in history:
             if h.exited_at is None:
                 exited_at = max(at, as_utc(h.entered_at) or at)
@@ -277,7 +299,7 @@ class PhaseTransitionEngine:
             cycle_number=new_cycle_number,
             is_premature=self._is_premature(plant, target_phase),
         )
-        self._phase_repo.create_phase_history(new_history)
+        opened = self._phase_repo.create_phase_history(new_history)
 
         # Count controlled reversions (E3) — re-vegging etc.
         if self._is_reversion(plant.current_phase_key, target_phase_key):
@@ -286,7 +308,7 @@ class PhaseTransitionEngine:
         # Update plant
         plant.current_phase_key = target_phase_key
         plant.current_phase_started_at = entered_at
-        return self._plant_repo.update(plant_key, plant)
+        return self._plant_repo.update(plant_key, plant), closed, opened
 
     def terminate(
         self,

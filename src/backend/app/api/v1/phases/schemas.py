@@ -28,6 +28,7 @@ class PhaseHistoryResponse(BaseModel):
     actual_duration_days: int | None
     transition_reason: str
     performance_score: float | None
+    undone_at: datetime | None = None
 
 
 class PhaseHistoryDateUpdate(BaseModel):

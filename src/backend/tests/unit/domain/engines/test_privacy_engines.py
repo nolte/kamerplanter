@@ -35,6 +35,7 @@ from app.domain.models.observation import AggregatedReading, SensorReading
 from app.domain.models.onboarding import OnboardingState
 from app.domain.models.pest_detection import PestDetection
 from app.domain.models.pest_image import PestImageContribution
+from app.domain.models.phase import PhaseHistory
 from app.domain.models.plant_diagnosis_request import PlantDiagnosisRequest
 from app.domain.models.plant_diary_entry import PlantDiaryEntry
 from app.domain.models.plant_instance import PlantInstance
@@ -85,6 +86,7 @@ COLLECTION_MODELS: dict[str, type[BaseModel]] = {
     "inspections": Inspection,
     "treatment_applications": TreatmentApplication,
     "plant_diary_entries": PlantDiaryEntry,
+    "phase_histories": PhaseHistory,
     "rooting_protocols": RootingProtocol,
     "identification_requests": IdentificationRequest,
     # #1700 — categories the erasure inventory reaches since #1700, disclosed too.

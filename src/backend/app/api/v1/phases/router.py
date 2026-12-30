@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Path
+from fastapi import APIRouter, Depends, HTTPException, Path, Query
 
 from app.api.mapping import to_response
 from app.api.v1.phases.schemas import (
@@ -85,10 +85,13 @@ def transition_phase(
 @router.get("/history", response_model=list[PhaseHistoryResponse])
 def get_phase_history(
     plant_key: Annotated[str, Path(description="Document key of the plant instance.")],
+    include_undone: Annotated[
+        bool, Query(description="Also list the entries of an undone planting-run transition (`undone_at` is set).")
+    ] = False,
     service: PhaseService = Depends(get_phase_service),
 ):
     """List the plant instance's phase-transition history."""
-    history = service.get_phase_history(plant_key)
+    history = service.get_phase_history(plant_key, include_undone=include_undone)
     return [to_response(h, PhaseHistoryResponse) for h in history]
 
 

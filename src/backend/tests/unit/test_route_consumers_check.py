@@ -384,9 +384,12 @@ class TestTheRouteOperand:
         +1 (2026-12-29): the dosages of a planting run for its derived plan week (#3399/#3401): ``GET
         /t/{slug}/planting-runs/{key}/current-dosages``.
         Consumed in the same change by ``getRunCurrentDosages`` (``api/endpoints/plantingRuns.ts``).
+
+        +1: ``POST /t/{tenant_slug}/planting-runs/{key}/phase-transitions/undo`` (#3420) — undo of a run's last phase
+        change; consumed by ``undoRunTransition`` in ``src/frontend/src/api/endpoints/plantingRuns.ts``.
         """
         app = checker.load_app(REPO_ROOT / "src" / "backend")
-        assert len(checker.collect_operations(app)) == 921
+        assert len(checker.collect_operations(app)) == 922
 
     def test_it_reads_the_gate_from_the_factory_not_the_closure(self) -> None:
         """Every guard in ``app/common/auth.py`` returns a closure named ``_check``.

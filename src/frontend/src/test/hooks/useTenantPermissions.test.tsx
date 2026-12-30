@@ -66,6 +66,12 @@ describe('useTenantPermissions — axis 1 (domain role)', () => {
     expect(p.canDelete).toBe(false);
   });
 
+  it('reserves the undo of a run transition for the lead (REQ-013 §4.3b, #3420)', () => {
+    expect(permissionsFor(tenant('lead', [])).canUndoRunTransition).toBe(true);
+    expect(permissionsFor(tenant('grower', ['management', 'technical'])).canUndoRunTransition).toBe(false);
+    expect(permissionsFor(tenant('viewer', [])).canUndoRunTransition).toBe(false);
+  });
+
   it('reserves the weather-source selection of a site for the lead (REQ-049 §2.10, #2181)', () => {
     expect(permissionsFor(tenant('lead', [])).canSelectWeatherSource).toBe(true);
     // A grower sees the selection but does not change it — not even with the

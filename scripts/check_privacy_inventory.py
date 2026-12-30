@@ -231,6 +231,11 @@ NOT_PERSISTED_MODELS: dict[str, str] = {
     "CareEventInput": "request body of POST /care-events; the stored form is CareEvent (care_events)",
     "CareEventCorrection": "request body of POST /care-events/{key}/supersede; the stored form is CareEvent",
     "CareEventView": "read projection of a stored CareEvent with display names (the API never shows an account key)",
+    # REQ-013 §4.3b (#3420) — what the run page shows of the last undo; the stored form is ``PhaseHistory``.
+    "LastRunPhaseUndo": (
+        "read projection with a display name; the account key lives in phase_histories.undone_by_user_key, "
+        "which the erasure inventory covers (PhaseHistory)"
+    ),
     # REQ-053 WP 4.3 (#2413) — values that cross the layers of the task completion; nothing stores them as such.
     "CompletionActor": "the verified caller of a completion (token user + role), built per request, never stored",
     "UndoWrite": (
@@ -265,7 +270,8 @@ NOT_PERSISTED_MODELS: dict[str, str] = {
 #: 76 after spec/privacy v0111 (PRIV-E13): 81 measured (the keyed performer/author/creator fields of six
 #: collections, excluded while they are always null).
 #: 80 after F-17 (#3140): 85 measured (the import's starter, the confirming admins and the member preview's keys).
-MIN_USER_REFERENCE_FIELDS = 80
+#: 83 after REQ-013 §4.3b (#3420): 88 measured (who undid a phase change of a run, stored and as shown).
+MIN_USER_REFERENCE_FIELDS = 83
 
 
 def _class_list_calls(tree: ast.AST, class_name: str, attr: str) -> list[ast.Call]:

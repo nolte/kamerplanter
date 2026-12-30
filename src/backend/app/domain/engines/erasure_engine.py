@@ -160,6 +160,16 @@ class ErasureEngine:
             ),
         ),
         AnonymizationRule(
+            # #3420 - the lead who undid the last phase change of a planting run, stamped on the undone entries.
+            collection="phase_histories",
+            user_field="undone_by_user_key",
+            anonymized_value=ANONYMIZED_MARKER,
+            reason=(
+                "REQ-013 section 4.3b: the phase history belongs to the plants and runs of a possibly shared tenant "
+                "and is retained; only the reference to the account that undid a phase change is removed."
+            ),
+        ),
+        AnonymizationRule(
             collection="care_events",
             user_field="performed_by_user_key",
             anonymized_value=ANONYMIZED_MARKER,
