@@ -58,6 +58,7 @@ def generate_due_care_reminders(tenant_key: str | None = None) -> dict:
     from app.common.enums import ReminderType, TaskPriority
     from app.domain.services.care_reminder_service import build_care_reminder_task, create_care_reminder_task
     from app.tasks.notification_tasks import ActiveMembers
+    from app.tasks.plan_watering import plants_watered_by_a_plan
     from app.tasks.tenant_gate import ActiveTenants
 
     care_service = get_care_reminder_service()
@@ -79,8 +80,8 @@ def generate_due_care_reminders(tenant_key: str | None = None) -> dict:
     skipped_count = 0
     closed_tenant_count = 0
 
-    # Get plant keys with active watering schedules (Gießplan-Guard)
-    plants_with_schedule = run_repo.get_plant_keys_with_active_schedule()
+    # Plants their run's plan waters today (Gießplan-Guard); without an applying entry the reminders go on (#3450).
+    plants_with_schedule = plants_watered_by_a_plan(run_repo, nutrient_plan_repo)
 
     # Get all care profiles
     profiles = care_service._repo.get_all_profiles()

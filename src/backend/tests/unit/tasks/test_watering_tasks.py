@@ -12,6 +12,9 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from app.domain.engines.nutrient_plan_engine import PlanPosition
+from app.domain.models.nutrient_plan import DeliveryChannel, NutrientPlanPhaseEntry
+
 
 @pytest.fixture(autouse=True)
 def _mock_dependencies(monkeypatch):
@@ -22,10 +25,24 @@ def _mock_dependencies(monkeypatch):
     mock_deps.get_nutrient_plan_repo = MagicMock()  # type: ignore[attr-defined]
     # #2166 — the beat asks the run's tenant; a MagicMock tenant is truthy, so every tenant here is active.
     mock_deps.get_tenant_repo = MagicMock()  # type: ignore[attr-defined]
+    # #3450 — only the entry that applies today is watered; the runs here stand in their first vegetative week.
+    mock_deps.get_planting_run_service = MagicMock()  # type: ignore[attr-defined]
+    mock_deps.get_planting_run_service.return_value.get_plan_position.return_value = PlanPosition("vegetative")
 
     monkeypatch.setitem(sys.modules, "app.common.dependencies", mock_deps)
 
     yield mock_deps
+
+
+def _vegetative_entry(channel: DeliveryChannel) -> NutrientPlanPhaseEntry:
+    return NutrientPlanPhaseEntry(
+        plan_key="plan_1",
+        phase_name="vegetative",
+        sequence_order=1,
+        week_start=1,
+        week_end=4,
+        delivery_channels=[channel],
+    )
 
 
 def _legacy_run(**overrides):
@@ -120,8 +137,6 @@ class TestGenerateWateringTasks:
         task_repo.create.assert_not_called()
 
     def test_multi_channel_creates_per_channel_task(self, _mock_dependencies):
-        from types import SimpleNamespace
-
         run_repo = MagicMock()
         run_repo.get_active_runs_with_schedule.return_value = [_legacy_run(plan_key="plan_1")]
         _mock_dependencies.get_planting_run_repo.return_value = run_repo
@@ -130,15 +145,14 @@ class TestGenerateWateringTasks:
         task_repo.find_by_field.return_value = []
         _mock_dependencies.get_task_repo.return_value = task_repo
 
-        channel = SimpleNamespace(
+        channel = DeliveryChannel(
             channel_id="root",
-            enabled=True,
             label="Root zone",
-            schedule=SimpleNamespace(preferred_time="07:30"),
-            application_method=SimpleNamespace(value="fertigation"),
+            schedule={"schedule_mode": "interval", "interval_days": 2, "preferred_time": "07:30"},
+            application_method="fertigation",
         )
         nutrient_plan_repo = MagicMock()
-        nutrient_plan_repo.get_phase_entries.return_value = [SimpleNamespace(delivery_channels=[channel])]
+        nutrient_plan_repo.get_phase_entries.return_value = [_vegetative_entry(channel)]
         _mock_dependencies.get_nutrient_plan_repo.return_value = nutrient_plan_repo
 
         with patch("app.domain.engines.watering_schedule_engine.WateringScheduleEngine") as engine_cls:
@@ -155,8 +169,6 @@ class TestGenerateWateringTasks:
         assert "Root zone" in created.instruction
 
     def test_multi_channel_skips_disabled_channel(self, _mock_dependencies):
-        from types import SimpleNamespace
-
         run_repo = MagicMock()
         run_repo.get_active_runs_with_schedule.return_value = [_legacy_run(plan_key="plan_1")]
         _mock_dependencies.get_planting_run_repo.return_value = run_repo
@@ -165,9 +177,9 @@ class TestGenerateWateringTasks:
         task_repo.find_by_field.return_value = []
         _mock_dependencies.get_task_repo.return_value = task_repo
 
-        channel = SimpleNamespace(channel_id="root", enabled=False, schedule=None)
+        channel = DeliveryChannel(channel_id="root", application_method="drench", enabled=False, schedule=None)
         nutrient_plan_repo = MagicMock()
-        nutrient_plan_repo.get_phase_entries.return_value = [SimpleNamespace(delivery_channels=[channel])]
+        nutrient_plan_repo.get_phase_entries.return_value = [_vegetative_entry(channel)]
         _mock_dependencies.get_nutrient_plan_repo.return_value = nutrient_plan_repo
 
         with patch("app.domain.engines.watering_schedule_engine.WateringScheduleEngine") as engine_cls:

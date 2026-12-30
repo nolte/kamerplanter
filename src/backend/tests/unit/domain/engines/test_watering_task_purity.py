@@ -192,3 +192,15 @@ def test_the_channel_is_read_from_the_generated_name(
     name: str, run_key: str | None, expected: tuple[bool, str | None]
 ) -> None:
     assert plan_task_channel(Task(name=name, planting_run_key=run_key)) == expected
+
+
+@pytest.mark.parametrize("method", [ApplicationMethod.TOP_DRESS, ApplicationMethod.FOLIAR])
+def test_an_entry_that_overrides_the_schedule_with_a_feeding_method_makes_the_run_task_a_feeding(
+    method: ApplicationMethod,
+) -> None:
+    """#3450: the override of an entry is what the task of the run follows."""
+    drench = WateringSchedule(schedule_mode=ScheduleMode.INTERVAL, interval_days=2)
+    override = drench.model_copy(update={"application_method": method})
+
+    assert _plain(None, _entry(watering_schedule_override=drench), schedule=drench)
+    assert not _plain(None, _entry(watering_schedule_override=override), schedule=drench)

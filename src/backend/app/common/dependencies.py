@@ -77,7 +77,7 @@ from app.domain.engines.invitation_engine import InvitationEngine
 from app.domain.engines.lineage_engine import LineageEngine
 from app.domain.engines.login_throttle_engine import LoginThrottleEngine
 from app.domain.engines.membership_engine import MembershipEngine
-from app.domain.engines.nutrient_plan_engine import NutrientPlanValidator
+from app.domain.engines.nutrient_plan_engine import NutrientPlanValidator, PlanPosition
 from app.domain.engines.password_engine import PasswordEngine
 from app.domain.engines.phase_key_resolver import PhaseKeyResolver
 from app.domain.engines.phase_transition_engine import PhaseTransitionEngine
@@ -1098,7 +1098,14 @@ def get_tank_service() -> TankService:
         fertilizer_repo=get_fertilizer_repo(),
         site_anchors=get_site_repo(),
         nutrient_plan_repo=get_nutrient_plan_repo(),
+        run_position=_run_plan_position,
     )
+
+
+def _run_plan_position(run_key: str, tenant_key: str) -> PlanPosition | None:
+    """Where the plants of a run stand for its plan; the run service is built only when a tank asks."""
+    runs = get_planting_run_service()
+    return runs.get_plan_position(runs.get_run(run_key, tenant_key=tenant_key), tenant_key=tenant_key)
 
 
 def get_task_entity_guard() -> TaskEntityGuard:

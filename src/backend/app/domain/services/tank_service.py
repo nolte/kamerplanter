@@ -1,13 +1,17 @@
+from collections.abc import Callable
 from typing import Any
 
+from app.common.datetimes import today_utc
 from app.common.enums import IrrigationSystem
 from app.common.exceptions import NotFoundError, ValidationError
 from app.common.tenant_guard import verify_tenant_ownership
-from app.common.types import MaintenanceScheduleKey, TankKey
+from app.common.types import MaintenanceScheduleKey, PlantingRunKey, TankKey
 from app.data_access.arango.base_repository import get_all_pages
+from app.domain.engines.nutrient_plan_engine import PlanPosition, resolve_plan_entry
 from app.domain.engines.tank_engine import TankEngine
 from app.domain.interfaces.fertilizer_repository import IFertilizerRepository
 from app.domain.interfaces.tank_repository import ITankRepository
+from app.domain.models.nutrient_plan import NutrientPlanPhaseEntry
 from app.domain.models.tank import (
     MaintenanceLog,
     MaintenanceSchedule,
@@ -30,11 +34,14 @@ class TankService:
         site_anchors: SiteAnchorSource | None = None,
         *,
         nutrient_plan_repo: NutrientPlanSource | None = None,
+        run_position: Callable[[PlantingRunKey, str], PlanPosition | None] | None = None,
     ) -> None:
         self._repo = repo
         # #1872 review W2: the plans a fill event names, readable by the tank's tenant.
         self._nutrient_plan_repo = nutrient_plan_repo
         self._engine = engine
+        # Where the plants of a run (key, tenant) stand for its plan; without it no entry applies (#3450).
+        self._run_position = run_position
         self._fertilizer_repo = fertilizer_repo
         # The location → site reads that decide whose a location is (L3 of the
         # #1864 sweep). Without them a location reference is refused.
@@ -414,9 +421,34 @@ class TankService:
     # ── Active Nutrient Plans ─────────────────────────────────────────
 
     def get_active_nutrient_plans(self, tank_key: TankKey, *, tenant_key: str) -> list[dict]:
-        """Resolve nutrient plans for active planting runs at this tank's location, read under ``tenant_key``."""
+        """The plans of the active runs at this tank's location, read under ``tenant_key``, each with today's entry.
+
+        One row per run: the tank feeds every run its own entry. The entry is picked by the rule of the run's dosages
+        (:func:`resolve_plan_entry`), for the phase most of its plants are in (#3450).
+        """
         self._owned_tank(tank_key, tenant_key=tenant_key)
-        return self._repo.get_active_nutrient_plans(tank_key, tenant_key=tenant_key)
+        rows = self._repo.get_active_nutrient_plans(tank_key, tenant_key=tenant_key)
+        return [self._with_current_entry(row, tenant_key) for row in rows]
+
+    def _with_current_entry(self, row: dict[str, Any], tenant_key: str) -> dict[str, Any]:
+        """``row`` with the phase of the run, the entry that applies today and only that entry's fertilizers."""
+        position = self._run_position(row["run_key"], tenant_key) if self._run_position is not None else None
+        stored: list[dict[str, Any]] = row.get("all_phase_entries") or []
+        entries = [NutrientPlanPhaseEntry.model_validate(entry) for entry in stored]
+        match = (
+            resolve_plan_entry(entries, position, row.get("cycle_restart_from_sequence"), today=today_utc())
+            if position is not None
+            else None
+        )
+        current = stored[entries.index(match.entry)] if match is not None else None
+        channels = match.entry.delivery_channels if match is not None else []
+        dosed = {dosage.fertilizer_key for channel in channels for dosage in channel.fertilizer_dosages}
+        return {
+            **row,
+            "current_phase": position.phase_name if position is not None else None,
+            "current_phase_entry": current,
+            "fertilizers": [f for f in row.get("fertilizers") or [] if f["key"] in dosed],
+        }
 
     def link_feeds_from(self, tank_key: TankKey, source_tank_key: TankKey, *, tenant_key: str) -> None:
         # Both tanks under the tenant (#1871 B5): the source used to be resolved

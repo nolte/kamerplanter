@@ -1,7 +1,55 @@
+from collections.abc import Sequence
+from dataclasses import dataclass, field
 from datetime import date, timedelta
 
 from app.common.enums import ScheduleMode
+from app.domain.engines.nutrient_plan_engine import PlanPosition, resolve_plan_entry
+from app.domain.engines.phase_role_map import is_rest_phase
 from app.domain.models.nutrient_plan import DeliveryChannel, NutrientPlanPhaseEntry, WateringSchedule
+
+
+@dataclass(frozen=True)
+class AppliedWatering:
+    """What a nutrient plan waters today: channels with a schedule of their own, or one schedule for the run."""
+
+    channels: list[DeliveryChannel] = field(default_factory=list)
+    schedule: WateringSchedule | None = None
+    #: Phase of the entry that applies; empty for a plan without entries.
+    phase_name: str = ""
+
+
+def applied_watering(
+    entries: Sequence[NutrientPlanPhaseEntry],
+    position: PlanPosition | None,
+    plan_schedule: WateringSchedule | None,
+    cycle_restart_from_sequence: int | None,
+    *,
+    today: date,
+) -> AppliedWatering | None:
+    """The watering of the entry that applies today (REQ-004 §4.7, #3450); ``None`` when the plan waters nothing.
+
+    The entry comes from :func:`resolve_plan_entry`, the rule of the dosages. One thing is stricter here: a resting
+    plant is not watered by a growing entry that only the week selected. Its care reminders know the winter care.
+    """
+    if not entries:
+        return AppliedWatering(schedule=plan_schedule) if plan_schedule is not None else None
+    match = (
+        resolve_plan_entry(entries, position, cycle_restart_from_sequence, today=today)
+        if position is not None
+        else None
+    )
+    if position is None or match is None:
+        return None
+    entry = match.entry
+    if is_rest_phase(position.phase_name) and match.matched_by == "week" and not is_rest_phase(entry.phase_name):
+        return None
+    enabled = [channel for channel in entry.delivery_channels if channel.enabled]
+    if entry.delivery_channels and not enabled:
+        return None
+    if scheduled := [channel for channel in enabled if channel.schedule is not None]:
+        return AppliedWatering(channels=scheduled, phase_name=entry.phase_name.value)
+    schedule = entry.watering_schedule_override or plan_schedule
+    return AppliedWatering(schedule=schedule, phase_name=entry.phase_name.value) if schedule is not None else None
 
 
 class WateringScheduleEngine:

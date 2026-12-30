@@ -8,7 +8,7 @@ target, and is a fertilizer application then (operator decision 2026-12-26, #326
 The rule is stricter than the engine where the plan is unfinished: a phase entry with a nutrient target and no recipe
 yet (no enabled channel with a dosage) is meant to feed, although nothing would be dosed today. It is never laxer.
 
-The generator does not know the current phase, so **every** phase entry of the plan is asked. In doubt a task is a
+A task can outlast a change of phase, so **every** phase entry of the plan is asked. In doubt a task is a
 fertilizer application: it stays due. A phase entry that does not carry the channel says nothing about it: the
 dosing engine then answers with **another** channel's recipe and names that channel, it does not feed this one.
 """
@@ -59,12 +59,13 @@ def is_plain_watering(
     """Whether no phase entry of the plan gives this task any fertilizer.
 
     Args:
-        channel_id: The channel of the task; ``None`` for the one task of a run without channels.
+        channel_id: The channel of the task; ``None`` for the one task of a whole run.
         entries: All phase entries of the run's plan.
-        schedule: The plan-level watering schedule, which the task without a channel follows.
+        schedule: The plan-level schedule, which the task of a whole run follows unless its entry overrides it.
     """
     if channel_id is None:
-        if schedule is not None and schedule.application_method in _NEVER_PLAIN_WATER:
+        schedules = [schedule, *(entry.watering_schedule_override for entry in entries)]
+        if any(s is not None and s.application_method in _NEVER_PLAIN_WATER for s in schedules):
             return False
         return not any(_entry_feeds(entry) for entry in entries)
     carrying = [

@@ -31,7 +31,7 @@ from app.domain.engines.phase_role_map import thinned_start_index
 from app.domain.engines.phase_transition_engine import PhaseTransitionEngine
 from app.domain.engines.planting_run_engine import PlantingRunEngine
 from app.domain.engines.slot_reservation_engine import LIVE_RUN_STATUSES
-from app.domain.engines.watering_schedule_engine import WateringScheduleEngine
+from app.domain.engines.watering_schedule_engine import AppliedWatering, WateringScheduleEngine, applied_watering
 from app.domain.interfaces.phase_repository import IPhaseRepository
 from app.domain.interfaces.phase_sequence_repository import IPhaseSequenceRepository
 from app.domain.interfaces.plant_instance_repository import IPlantInstanceRepository
@@ -2461,123 +2461,68 @@ class PlantingRunService:
         return self._repo.remove_nutrient_plan(run_key)
 
     def _build_channel_calendars(
-        self,
-        plan_key: str,
-        run_key: PlantingRunKey,
-        days_ahead: int,
-        *,
-        tenant_key: str,
-    ) -> list[dict]:
-        """Build per-channel watering calendars from phase entry schedules.
-
-        Channels with the same channel_id across different phases are merged
-        so that each physical channel appears only once with combined dates.
-
-        ``tenant_key`` is forwarded to the watering repository, whose
-        ``get_last_watering_date_for_run`` is tenant-scoped since #927.
-        """
-        if self._nutrient_plan_repo is None:
-            return []
-        phase_entries = self._nutrient_plan_repo.get_phase_entries(plan_key)
-        # Projected against ``get_last_watering_date_for_run()``, which derives
-        # its date from a stored UTC timestamp — so this anchor is UTC too.
-        today = today_utc()
-
-        merged: dict[str, dict] = {}
-        for entry in phase_entries:
-            for ch in entry.delivery_channels:
-                if not ch.enabled or ch.schedule is None:
-                    continue
-                last_date = None
-                if self._watering_repo is not None:
-                    last_date = self._watering_repo.get_last_watering_date_for_run(run_key, tenant_key=tenant_key)
-                ch_dates = self._schedule_engine.get_next_watering_dates(
-                    ch.schedule,
-                    today,
-                    days_ahead,
-                    last_date,
-                )
-                method = ch.application_method
-                method_str = method.value if hasattr(method, "value") else str(method)
-                phase = entry.phase_name
-                phase_str = phase.value if hasattr(phase, "value") else str(phase)
-
-                if ch.channel_id in merged:
-                    date_set = set(merged[ch.channel_id]["dates"])
-                    date_set.update(d.isoformat() for d in ch_dates)
-                    merged[ch.channel_id]["dates"] = sorted(date_set)
-                else:
-                    merged[ch.channel_id] = {
-                        "channel_id": ch.channel_id,
-                        "label": ch.label or ch.channel_id,
-                        "application_method": method_str,
-                        "phase_name": phase_str,
-                        "dates": sorted(d.isoformat() for d in ch_dates),
-                        "times_per_day": ch.schedule.times_per_day,
-                    }
-        return list(merged.values())
+        self, watering: AppliedWatering, today: date, days_ahead: int, last_date: date | None
+    ) -> list[dict[str, Any]]:
+        """The dates of every channel that has a schedule of its own in the entry that applies today (#3450)."""
+        return [
+            {
+                "channel_id": ch.channel_id,
+                "label": ch.label or ch.channel_id,
+                "application_method": ch.application_method.value,
+                "phase_name": watering.phase_name,
+                "dates": [
+                    d.isoformat()
+                    for d in self._schedule_engine.get_next_watering_dates(ch.schedule, today, days_ahead, last_date)
+                ],
+                "times_per_day": ch.schedule.times_per_day,
+            }
+            for ch in watering.channels
+            if ch.schedule is not None
+        ]
 
     def get_watering_schedule(self, run_key: PlantingRunKey, days_ahead: int = 14, *, tenant_key: str) -> dict:
         """Get watering schedule calendar for the next N days.
 
-        ``tenant_key`` is required and keyword-only: it scopes both the run
-        lookup and the "last watered" probe the projection is anchored on
-        (#927). The repository rejects the empty sentinel, so this method cannot
-        be called tenant-blind.
+        The dates follow the plan entry that applies today, like the watering tasks (#3450); a later change of phase
+        is not predicted. ``tenant_key`` is required and keyword-only: it scopes the run lookup, the plan (#950) and
+        the "last watered" probe the projection is anchored on (#927). The repository rejects the empty sentinel, so
+        this method cannot be called tenant-blind.
         """
-        self.get_run(run_key, tenant_key=tenant_key)
+        run = self.get_run(run_key, tenant_key=tenant_key)
+        none: dict[str, Any] = {"run_key": run_key, "has_schedule": False, "dates": []}
         plan_key = self._repo.get_run_nutrient_plan_key(run_key)
-        if plan_key is None:
-            return {"run_key": run_key, "has_schedule": False, "dates": []}
-
-        plan = None
-        if self._nutrient_plan_repo is not None:
-            plan = self._nutrient_plan_repo.get_by_key(plan_key)
-
-        has_plan_schedule = (
-            plan is not None and hasattr(plan, "watering_schedule") and plan.watering_schedule is not None
+        if plan_key is None or self._nutrient_plan_repo is None:
+            return none
+        try:
+            plan = self._nutrient_plan_repo.get_readable_or_raise(plan_key, tenant_key=tenant_key)
+        except NotFoundError:
+            return none
+        # Projected against ``get_last_watering_date_for_run()``, which derives its date from a stored UTC timestamp,
+        # so this anchor is UTC too.
+        today = today_utc()
+        watering = applied_watering(
+            self._nutrient_plan_repo.get_phase_entries(plan_key),
+            self.get_plan_position(run, tenant_key=tenant_key),
+            plan.watering_schedule,
+            plan.cycle_restart_from_sequence,
+            today=today,
         )
-
-        channel_calendars = self._build_channel_calendars(plan_key, run_key, days_ahead, tenant_key=tenant_key)
-
-        if not has_plan_schedule and not channel_calendars:
-            return {"run_key": run_key, "has_schedule": False, "dates": []}
-
-        # Plan-level dates (only when no channel-specific schedules override)
-        plan_dates: list[str] = []
-        if has_plan_schedule and not channel_calendars:
-            last_watering_date = None
-            if self._watering_repo is not None:
-                last_watering_date = self._watering_repo.get_last_watering_date_for_run(
-                    run_key,
-                    tenant_key=tenant_key,
-                )
-            # Same UTC anchor as ``_build_channel_calendars`` — the two schedules
-            # are rendered side by side and may not disagree about "today".
-            today = today_utc()
-            dates = self._schedule_engine.get_next_watering_dates(
-                plan.watering_schedule,
-                today,
-                days_ahead,
-                last_watering_date,
-            )
-            plan_dates = [d.isoformat() for d in dates]
-
-        schedule_dump = None
-        if has_plan_schedule:
-            schedule_dump = plan.watering_schedule.model_dump(mode="json")
-
-        plan_times_per_day = 1
-        if has_plan_schedule:
-            plan_times_per_day = plan.watering_schedule.times_per_day
-
+        if watering is None:
+            return none
+        last_date = None
+        if self._watering_repo is not None:
+            last_date = self._watering_repo.get_last_watering_date_for_run(run_key, tenant_key=tenant_key)
+        schedule = watering.schedule
+        dates = (
+            self._schedule_engine.get_next_watering_dates(schedule, today, days_ahead, last_date) if schedule else []
+        )
         return {
             "run_key": run_key,
             "has_schedule": True,
             "plan_key": plan_key,
-            "plan_name": plan.name if plan else "",
-            "schedule": schedule_dump,
-            "dates": plan_dates,
-            "channel_calendars": channel_calendars,
-            "times_per_day": plan_times_per_day,
+            "plan_name": plan.name,
+            "schedule": schedule.model_dump(mode="json") if schedule else None,
+            "dates": [d.isoformat() for d in dates],
+            "channel_calendars": self._build_channel_calendars(watering, today, days_ahead, last_date),
+            "times_per_day": schedule.times_per_day if schedule else 1,
         }
