@@ -6,6 +6,9 @@ from app.tasks import celery_app
 
 logger = structlog.get_logger()
 
+#: A runoff reading older than this says nothing about the salt in the substrate today (#3433).
+RUNOFF_TREND_WINDOW_DAYS = 14
+
 
 @celery_app.task(name="app.tasks.tank_maintenance_tasks.generate_tank_maintenance_tasks")
 def generate_tank_maintenance_tasks() -> dict:
@@ -297,13 +300,17 @@ def check_runoff_trends() -> dict:
     """Daily check for runoff EC trend anomalies.
 
     For each active plant (VEGETATIVE or FLOWERING), inspects the last 5
-    FeedingEvents with runoff_ec. If 3+ events have runoff_ratio > 1.3,
-    creates a flush task (idempotent).
+    FeedingEvents with runoff_ec of the last ``RUNOFF_TREND_WINDOW_DAYS`` days,
+    taken after the plant's last flush task was completed or skipped. If 3+
+    events have runoff_ratio > 1.3, creates a flush task, at most one open per
+    plant.
     """
-    from datetime import UTC, datetime
+    from datetime import UTC, datetime, timedelta
 
+    from app.common.datetimes import ensure_aware_utc
     from app.common.dependencies import get_feeding_repo, get_task_repo, get_tenant_repo
     from app.common.enums import PhaseName, TaskCategory, TaskPriority, TaskStatus
+    from app.data_access.arango.species_phases import phase_name_of
     from app.domain.models.task import Task
     from app.tasks.tenant_gate import ActiveTenants
 
@@ -320,12 +327,14 @@ def check_runoff_trends() -> dict:
     # consumer on the same row. It also replaces the per-plant
     # ``get_plant_repo().get_by_key()`` round-trip this task used to make just to
     # stamp the resulting task with a tenant.
-    query = """
+    #
+    # The phase name is read in both key spaces (#3433): looked up in ``growth_phases``
+    # alone, a plant driven by a phase sequence matched nothing and was never checked.
+    query = f"""
     FOR doc IN plant_instances
       FILTER doc.removed_on == null
-      LET gp = DOCUMENT(CONCAT('growth_phases/', doc.current_phase_key))
-      FILTER gp != null AND gp.name IN @phases
-      RETURN { key: doc._key, tenant_key: doc.tenant_key }
+      FILTER {phase_name_of("doc")} IN @phases
+      RETURN {{ key: doc._key, tenant_key: doc.tenant_key, label: doc.plant_name || doc.instance_id }}
     """
     from app.common.dependencies import get_db
 
@@ -340,6 +349,8 @@ def check_runoff_trends() -> dict:
 
     created = 0
     skipped = 0
+    now = datetime.now(UTC)
+    window_start = now - timedelta(days=RUNOFF_TREND_WINDOW_DAYS)
 
     for plant in plants:
         plant_key = plant["key"]
@@ -356,7 +367,15 @@ def check_runoff_trends() -> dict:
             skipped += 1
             continue
 
-        events = feeding_repo.get_recent_runoff_events(plant_key, limit=5, tenant_key=plant_tenant_key)
+        # The deterministic key of this plant's flush task, as in ``generate_tank_maintenance_tasks``.
+        task_name = f"flush:runoff_trend:{plant_key}"
+        # The last flush answered every reading up to its completion, its own included: a reading carries no
+        # reference to the flush it was taken in, only its time.
+        last_flush = task_repo.find_last_settled_task_by_name(task_name, tenant_key=plant_tenant_key)
+        answered_until = ensure_aware_utc(last_flush.completed_at) if last_flush else None
+        since = max(window_start, answered_until) if answered_until else window_start
+
+        events = feeding_repo.get_recent_runoff_events(plant_key, limit=5, tenant_key=plant_tenant_key, since=since)
         if len(events) < 3:
             continue
 
@@ -375,21 +394,27 @@ def check_runoff_trends() -> dict:
         # Same repair as in ``generate_tank_maintenance_tasks`` above (#1533): the
         # tenant-less, 200-row page narrowed in Python is replaced by the predicate
         # the query carries.
-        task_name = f"flush:runoff_trend:{plant_key}"
         if task_repo.find_open_task_by_name(task_name, tenant_key=plant_tenant_key) is not None:
             skipped += 1
             continue
 
+        label = plant.get("label") or plant_key
         task = Task(
             name=task_name,
+            name_de=f"Substrat spülen: {label}"[:200],
             instruction=(
-                f"Salt accumulation detected for plant {plant_key}: "
-                f"{high_ratio_count}/5 recent runoff EC readings exceed 1.3× input EC. "
-                "Perform a flush to reduce salt buildup."
+                f"Salt accumulation detected for {label}: {high_ratio_count} of the last {len(events)} runoff EC "
+                "readings exceed 1.3× the input EC. Perform a flush to reduce salt buildup."
+            ),
+            instruction_de=(
+                f"Salzansammlung bei {label}: {high_ratio_count} der letzten {len(events)} Messungen der Abfluss-EC "
+                "liegen über dem 1,3-Fachen der Eingabe-EC. Spüle das Substrat, um die Salze auszuwaschen."
             ),
             category=TaskCategory.MAINTENANCE,
+            entity_type="plant_instance",
+            entity_key=plant_key,
             tenant_key=plant_tenant_key,
-            due_date=datetime.now(UTC),
+            due_date=now,
             status=TaskStatus.PENDING,
             priority=TaskPriority.HIGH,
         )

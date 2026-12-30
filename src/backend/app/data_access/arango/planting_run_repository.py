@@ -14,6 +14,7 @@ from app.data_access.arango.conflicts import is_document_not_found
 from app.data_access.arango.document_reads import get_document
 from app.data_access.arango.nutrient_plan_repository import readable_plan_or_null
 from app.data_access.arango.query_builder import aql_field
+from app.data_access.arango.species_phases import phase_name_of
 from app.data_access.arango.tenant_ownership import verify_entities_ownership
 from app.data_access.arango.transactions import StreamTransaction, stream_transaction
 from app.domain.interfaces.planting_run_repository import IPlantingRunRepository
@@ -27,19 +28,6 @@ _RUN_READABLE_STORED_PLAN = readable_plan_or_null(doc_var="stored_plan", tenant_
 _POSITION = ("current_phase_key", "current_phase_started_at")
 #: Fields another request may have moved on since the run was read; written only with a look at its revision.
 _CHECKED_FIELDS = frozenset({"status", *_POSITION})
-
-
-def _phase_name_of(doc_var: str) -> str:
-    """AQL: the phase name behind ``<doc_var>.current_phase_key``, in either key-space; ``''`` when unknown.
-
-    A sequence entry first, a growth phase second - the order of ``PhaseKeyResolver``.
-    """
-    return f"""(
-            LET phase_entry = DOCUMENT(CONCAT('{col.PHASE_SEQUENCE_ENTRIES}/', {doc_var}.current_phase_key))
-            RETURN (phase_entry != null
-              ? DOCUMENT(CONCAT('{col.PHASE_DEFINITIONS}/', phase_entry.phase_definition_key)).name
-              : DOCUMENT(CONCAT('{col.GROWTH_PHASES}/', {doc_var}.current_phase_key)).name) || ''
-          )[0]"""
 
 
 def _insert_all(txn: StreamTransaction, collection: str, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -446,7 +434,7 @@ class ArangoPlantingRunRepository(BaseArangoRepository[PlantingRun], IPlantingRu
         if not include_detached:
             query += "  FILTER e.detached_at == null\n"
         query += f"""  LET v = DOCUMENT(e._to)
-          LET phase_name = {_phase_name_of("v")}
+          LET phase_name = {phase_name_of("v")}
           RETURN MERGE(v, {{
             _edge_detached_at: e.detached_at,
             _edge_detach_reason: e.detach_reason,
@@ -636,7 +624,7 @@ class ArangoPlantingRunRepository(BaseArangoRepository[PlantingRun], IPlantingRu
               FILTER e._from == run_id AND e.detached_at == null
               LET plant = DOCUMENT(e._to)
               FILTER plant != null AND plant.removed_on == null
-              LET phase_name = {_phase_name_of("plant")}
+              LET phase_name = {phase_name_of("plant")}
               COLLECT phase = phase_name WITH COUNT INTO cnt
               RETURN {{ phase: phase, cnt: cnt }}
           )

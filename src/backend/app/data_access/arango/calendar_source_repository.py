@@ -5,14 +5,10 @@ Moved verbatim out of
 which ran these queries against a ``StandardDatabase`` it held — an engine
 with a persistence handle, one layer below where a handle may live (NFR-001).
 
-**Lifecycle source.** The two plant queries still resolve a species' phases
-through the legacy ``has_lifecycle`` → ``consists_of`` → ``growth_phases``
-path. The ``has_phase_sequence`` edges the old engine TODO waited for do exist
-(``lifecycle_to_phase_sequence_reconcile`` in ``app/migrations/seeds/registry.py``
-creates them on every boot), so switching is no longer blocked on a migration —
-but it is a behaviour change (phase definitions and sequence entries instead of
-growth phases), not a move, and it is left to its own change so this module's
-queries stay identical to the ones they replaced.
+**Phase source** (#3433). The two plant queries join the species' phases in the
+same statement, one round trip whatever the number of plants: the entries of its
+phase sequence with the species' own durations (#3402), or its growth phases when
+it has no sequence. See :mod:`app.data_access.arango.species_phases`.
 
 **Window bounds compare instants** (#1784): ``DATE_TIMESTAMP`` on both sides,
 see :mod:`app.data_access.arango.query_builder`. Compared as text, an entry half
@@ -20,11 +16,20 @@ a second inside a bound spelled ``…:00.5Z`` fell outside a bound spelled
 ``…:00+00:00``.
 """
 
+from typing import cast
+
+from arango.cursor import Cursor
 from arango.database import StandardDatabase
 
 from app.data_access.arango import collections as col
 from app.data_access.arango.fertilizer_repository import visible_fertilizer_labels
 from app.data_access.arango.nutrient_plan_repository import readable_plan_or_null
+from app.data_access.arango.species_phases import (
+    SPECIES_PHASES,
+    SPECIES_PHASES_PROJECTION,
+    phase_name_of,
+    with_effective_phases,
+)
 from app.data_access.arango.tenant_scope import readable_or_null
 from app.domain.interfaces.calendar_source_repository import ICalendarSourceRepository
 
@@ -36,7 +41,7 @@ _READABLE_STORED_CULTIVAR = readable_or_null(doc_var="stored_cultivar")
 #: The stored species a plant names, when its tenant may read it (own, global or granted), else ``null``. Same reason
 #: as the cultivar: a legacy row may name another tenant's private species, whose lifecycle would otherwise put its
 #: phase names into this tenant's calendar titles and its phase durations into this tenant's forecast (#3274). The
-#: ``has_lifecycle`` walk starts from this document's ``_id``, never from the stored key.
+#: ``has_phase_sequence`` and ``has_lifecycle`` walks start from this document's ``_id``, never from the stored key.
 _READABLE_STORED_SPECIES = readable_or_null(doc_var="stored_species")
 
 #: The nutrient plan behind a plant's ``follows_plan`` edge, when its tenant may read it (own or global, the rule of
@@ -77,43 +82,29 @@ class ArangoCalendarSourceRepository(ICalendarSourceRepository):
           FILTER run == null OR run.status IN ["active", "harvesting"]
           LET stored_species = pi.species_key != null
             ? DOCUMENT(CONCAT("{col.SPECIES}/", pi.species_key)) : null
-          LET species = {_READABLE_STORED_SPECIES}
-          LET lc_edge = species != null ? FIRST(
-            FOR e IN {col.HAS_LIFECYCLE}
-              FILTER e._from == species._id
-              RETURN e
-          ) : null
-          LET lc = lc_edge != null ? DOCUMENT(lc_edge._to) : null
-          FILTER lc != null
-          LET gps = (
-            FOR e IN {col.CONSISTS_OF}
-              FILTER e._from == lc._id
-              LET gp = DOCUMENT(e._to)
-              FILTER gp != null
-              SORT gp.sequence_order ASC
-              RETURN gp
-          )
-          FILTER LENGTH(gps) > 0
+          LET species = {_READABLE_STORED_SPECIES}{SPECIES_PHASES}
+          FILTER LENGTH(gps) > 0 OR LENGTH(sequence_phases) > 0
           LET histories = (
             FOR ph IN {col.PHASE_HISTORIES}
               FILTER ph.plant_instance_key == pi._key
               FILTER ph.undone_at == null
               RETURN ph
           )
-          LET current_gp = DOCUMENT(CONCAT("{col.GROWTH_PHASES}/", pi.current_phase_key))
           RETURN {{
             plant_key: pi._key,
             instance_id: pi.instance_id,
             plant_name: pi.plant_name,
             species_key: pi.species_key,
-            current_phase: current_gp != null ? current_gp.name : '',
+            current_phase: {phase_name_of("pi")},
+            current_phase_key: pi.current_phase_key,
             run_key: run._key,
             run_name: run.name,
-            growth_phases: gps,
+            {SPECIES_PHASES_PROJECTION},
             phase_histories: histories
           }}
         """
-        return list(self._db.aql.execute(aql, bind_vars={"tenant_key": tenant_key}))
+        rows = cast(Cursor, self._db.aql.execute(aql, bind_vars={"tenant_key": tenant_key}))
+        return [with_effective_phases(row) for row in rows]
 
     def list_maintenance_logs(self, start: str, end: str, *, tenant_key: str) -> list[dict]:
         # A maintenance log carries no tenant of its own (``MaintenanceLog`` has
@@ -175,21 +166,7 @@ class ArangoCalendarSourceRepository(ICalendarSourceRepository):
           )
           LET stored_species = pi.species_key != null
             ? DOCUMENT(CONCAT("{col.SPECIES}/", pi.species_key)) : null
-          LET species = {_READABLE_STORED_SPECIES}
-          LET lc_edge = species != null ? FIRST(
-            FOR e IN {col.HAS_LIFECYCLE}
-              FILTER e._from == species._id
-              RETURN e
-          ) : null
-          LET lc = lc_edge != null ? DOCUMENT(lc_edge._to) : null
-          LET gps = lc != null ? (
-            FOR e IN {col.CONSISTS_OF}
-              FILTER e._from == lc._id
-              LET gp = DOCUMENT(e._to)
-              FILTER gp != null
-              SORT gp.sequence_order ASC
-              RETURN gp
-          ) : []
+          LET species = {_READABLE_STORED_SPECIES}{SPECIES_PHASES}
           LET histories = (
             FOR ph IN {col.PHASE_HISTORIES}
               FILTER ph.plant_instance_key == pi._key
@@ -212,7 +189,6 @@ class ArangoCalendarSourceRepository(ICalendarSourceRepository):
               SORT pe.sequence_order ASC
               RETURN pe
           ) : []
-          LET current_gp2 = DOCUMENT(CONCAT("{col.GROWTH_PHASES}/", pi.current_phase_key))
           RETURN {{
             plant_key: pi._key,
             plant_name: pi.plant_name,
@@ -221,14 +197,15 @@ class ArangoCalendarSourceRepository(ICalendarSourceRepository):
             site_key: pi.site_key,
             location_key: pi.location_key,
             slot_key: pi.slot_key,
-            current_phase: current_gp2 != null ? current_gp2.name : '',
+            current_phase: {phase_name_of("pi")},
+            current_phase_key: pi.current_phase_key,
             current_phase_started_at: pi.current_phase_started_at,
             planted_on: pi.planted_on,
             container_volume_liters: pi.container_volume_liters,
             substrate_type_override: pi.substrate_type_override,
             care_profile: cp,
             last_watering: last_confirm.confirmed_at,
-            growth_phases: gps,
+            {SPECIES_PHASES_PROJECTION},
             phase_histories: histories,
             cultivar_phase_overrides: cultivar.phase_watering_overrides,
             plan_name: plan.name,
@@ -237,7 +214,8 @@ class ArangoCalendarSourceRepository(ICalendarSourceRepository):
           }}
         """
         bind = {"tenant_key": tenant_key}
-        return list(self._db.aql.execute(aql, bind_vars=bind))
+        rows = cast(Cursor, self._db.aql.execute(aql, bind_vars=bind))
+        return [with_effective_phases(row) for row in rows]
 
     def get_fertilizer_product_names(self, keys: list[str], *, tenant_key: str) -> dict[str, str]:
         """Product names of the fertilizers ``tenant_key`` may see (#1708).

@@ -1,3 +1,7 @@
+from datetime import datetime
+from typing import Any, cast
+
+from arango.cursor import Cursor
 from arango.database import StandardDatabase
 
 from app.common.types import FeedingEventKey
@@ -87,23 +91,35 @@ class ArangoFeedingRepository(BaseArangoRepository[FeedingEvent], IFeedingReposi
         events = self.get_by_plant(plant_key, offset=0, limit=1, tenant_key=tenant_key)
         return events[0] if events else None
 
-    def get_recent_runoff_events(self, plant_key: str, limit: int = 5, *, tenant_key: str) -> list[FeedingEvent]:
-        """Last ``limit`` runoff-carrying feeding events of a plant, tenant-scoped (#927).
+    def get_recent_runoff_events(
+        self, plant_key: str, limit: int = 5, *, tenant_key: str, since: datetime | None = None
+    ) -> list[FeedingEvent]:
+        """Last ``limit`` runoff-carrying feeding events of a plant, tenant-scoped (#927), taken after ``since``.
 
-        Same unfiltered ``plant_key`` scan as :meth:`get_by_plant`. Its only
-        caller is a Celery sweep, which now reads the owning tenant off the plant
-        document and passes it in rather than querying across every tenant.
+        Same ``plant_key`` scan as :meth:`get_by_plant`. Its only caller is a
+        Celery sweep, which reads the owning tenant off the plant document and
+        passes it in rather than querying across every tenant.
+
+        ``since`` compares instants and is applied before ``limit``. An event
+        without a timestamp has no age, so a bounded read leaves it out.
         """
         self._require_tenant_key(tenant_key, "get_recent_runoff_events")
-        return self.find_by_field(
-            "plant_key",
-            plant_key,
-            sort="timestamp",
-            sort_direction="DESC",
-            offset=0,
-            limit=limit,
-            extra_filters=[
-                ("tenant_key", "==", tenant_key),
-                ("runoff_ec", "!=", None),
-            ],
-        )
+        query = """
+        FOR doc IN @@col
+            FILTER doc.plant_key == @plant_key
+            FILTER doc.tenant_key == @tenant_key
+            FILTER doc.runoff_ec != null
+            FILTER @since == null OR DATE_TIMESTAMP(doc.timestamp) > DATE_TIMESTAMP(@since)
+            SORT DATE_TIMESTAMP(doc.timestamp) DESC
+            LIMIT @limit
+            RETURN doc
+        """
+        bind_vars: dict[str, Any] = {
+            "@col": self._collection_name,
+            "plant_key": plant_key,
+            "tenant_key": tenant_key,
+            "since": since.isoformat() if since else None,
+            "limit": limit,
+        }
+        cursor = cast(Cursor, self._db.aql.execute(query, bind_vars=bind_vars))
+        return [FeedingEvent(**self._from_doc(doc)) for doc in cursor]

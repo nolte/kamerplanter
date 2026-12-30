@@ -12,6 +12,7 @@ from app.data_access.arango import collections as col
 from app.data_access.arango.base_repository import BaseArangoRepository
 from app.data_access.arango.nutrient_plan_repository import readable_plan_or_null
 from app.data_access.arango.query_builder import aql_field
+from app.data_access.arango.species_phases import phase_name_of
 from app.data_access.arango.tenant_scope import tenant_union_predicate
 from app.domain.interfaces.tank_repository import ITankRepository
 from app.domain.models.tank import MaintenanceLog, MaintenanceSchedule, Tank, TankFillEvent, TankState
@@ -437,8 +438,7 @@ class ArangoTankRepository(BaseArangoRepository[Tank], ITankRepository):
               FILTER entry.run_key == run._key AND entry.detached_at == null
               LET plant = DOCUMENT(CONCAT(@plant_instances, '/', entry.plant_key))
               FILTER plant != null
-              LET gp = DOCUMENT(CONCAT('growth_phases/', plant.current_phase_key))
-              RETURN gp != null ? gp.name : ''
+              RETURN {phase_name_of("plant")}
           )
           LET dominant_phase = FIRST(
             FOR phase IN plants

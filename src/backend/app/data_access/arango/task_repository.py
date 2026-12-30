@@ -1408,6 +1408,38 @@ class ArangoTaskRepository(BaseArangoRepository[Task], ITaskRepository):
         doc = next(cursor, None)
         return Task(**self._from_doc(doc)) if doc is not None else None
 
+    def find_last_settled_task_by_name(self, name: str, *, tenant_key: str) -> Task | None:
+        """The tenant's task with exactly this ``name`` that was completed or skipped last (#3433).
+
+        The counterpart of :meth:`find_open_task_by_name`: a generator that derives
+        its task from readings asks it which readings the last task has answered.
+        """
+        self._require_tenant_key(tenant_key, "find_last_settled_task_by_name")
+        query = """
+        FOR doc IN @@col
+            FILTER doc.tenant_key == @tenant_key
+            FILTER doc.name == @name
+            FILTER doc.status IN @settled_statuses
+            FILTER DATE_TIMESTAMP(doc.completed_at) != null
+            SORT DATE_TIMESTAMP(doc.completed_at) DESC
+            LIMIT 1
+            RETURN doc
+        """
+        cursor = cast(
+            Cursor,
+            self._db.aql.execute(
+                query,
+                bind_vars={
+                    "@col": self._collection_name,
+                    "tenant_key": tenant_key,
+                    "name": name,
+                    "settled_statuses": [TaskStatus.COMPLETED.value, TaskStatus.SKIPPED.value],
+                },
+            ),
+        )
+        doc = next(cursor, None)
+        return Task(**self._from_doc(doc)) if doc is not None else None
+
     def get_blocking_tasks(self, task_key: TaskKey) -> list[dict]:
         task_id = f"{col.TASKS}/{task_key}"
         query = f"""

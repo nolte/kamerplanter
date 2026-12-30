@@ -34,6 +34,9 @@ ALLOWED = {
     ("data_access/arango/phase_sequence_repository.py", "clone_sequence"),
     # Reads the binding's overrides in the same query; ``_source`` lays them over through ``effective_entry_values``.
     ("data_access/arango/plant_state_repository.py", "_plants"),
+    # Joins the template's entries and the binding's overrides into one row; ``with_effective_phases`` in the same
+    # module lays them over through ``effective_entry_values`` before a repository returns the row (#3433).
+    ("data_access/arango/species_phases.py", "SPECIES_PHASES"),
 }
 
 
