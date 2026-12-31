@@ -681,6 +681,43 @@ def test_both_kinds_of_control_profile_travel(source, target, tmp_path) -> None:
     }
 
 
+@pytest.mark.parametrize("grown", [False, True], ids=["nothing grows of it", "a plant of the species"])
+def test_a_control_profile_travels_exactly_with_the_own_targets_of_its_species(source, tmp_path, grown) -> None:
+    """F-60: both hang on the species alone, so one rule and one moment decide about them.
+
+    Written before F-56, which writes the own targets last, once it is known which species the other rows refer to.
+    Whatever carries the targets of a species has to carry its profiles, or they get lost without a word.
+    """
+    _seed_tenant(source, A)
+    _seed_tenant(source, B)
+    borrowed = f"{B}-sp-own"
+    source.collection("tenant_has_access").insert({"_from": f"tenants/{A}", "_to": f"species/{borrowed}"})
+    if grown:
+        source.collection("plant_instances").insert({"_key": "guest", "tenant_key": A, "species_key": borrowed})
+    names = (f"{A}-sp-own", "sp-global", borrowed, "gone")
+    source.collection("garden_phase_targets").delete_match({"tenant_key": A})
+    for species in names:
+        link = {"tenant_key": A, "species_key": species, "phase_name": "vegetative"}
+        source.collection("garden_phase_targets").insert({**link, "photoperiod_hours": 14.0})
+        source.collection("phase_control_profiles").insert({**link, "name": species})
+    target = io.BytesIO()
+    tenant = ArangoTenantRepository(source).get_by_key(A)
+    assert tenant is not None
+
+    # Not the whole export: on its own, a plant of another garden's species ends it as not importable.
+    counts = run_async(_service(source, tmp_path / "src").write_archive(tenant, target, max_bytes=None))
+
+    parts = _parts(target.getvalue())
+    targets, profiles = (
+        {row["species_key"] for row in parts[f"collections/{name}.jsonl"]}
+        for name in ("garden_phase_targets", "phase_control_profiles")
+    )
+    assert profiles == targets
+    assert {f"{A}-sp-own", "sp-global"} <= profiles
+    assert "gone" not in profiles
+    assert counts["skipped:phase_control_profiles"] == len(set(names) - profiles)
+
+
 def test_the_timelines_are_told_again_after_an_import(source, target, tmp_path) -> None:
     """REQ-055 PS-EVT-006, F-26 acceptance-4: the archive holds no plant events; the sources in it do."""
     seeded = _seed_tenant(source, A)
