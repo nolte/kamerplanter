@@ -51,6 +51,10 @@ class _SpeciesRepo:
         self.cultivars.append(cultivar)
         return cultivar
 
+    def update_cultivar(self, key: str, cultivar: Cultivar) -> Cultivar:
+        """Marks the row as shipped (F-55); the loaders hold the row itself."""
+        return cultivar
+
 
 class _LifecycleRepo:
     """Lifecycles, phases and profiles by key, as the loaders create and patch them."""

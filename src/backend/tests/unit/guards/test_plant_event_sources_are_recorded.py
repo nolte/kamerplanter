@@ -62,6 +62,9 @@ NO_EVENT: dict[str, str] = {
 
 #: Writers whose collection is a parameter -> who reports, or why nothing is reported.
 ANY_COLLECTION: dict[str, str] = {
+    "data_access/arango/catalogue_duplicate_repository.py::_remove": (
+        "removes shared lifecycles, growth phases with profiles, and sequence entries; no record of a plant"
+    ),
     "data_access/arango/base_repository.py::create_edge": "edges only",
     "data_access/arango/base_repository.py::delete_edges": "edges only",
     "data_access/arango/care_event_repository.py::withdraw_domain_document": (
