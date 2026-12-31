@@ -9,6 +9,7 @@ from pydantic import BaseModel
 from pydantic import ValidationError as PydanticValidationError
 
 from app.common.exceptions import DuplicateError, NotFoundError, ValidationError, WriteConflictError
+from app.common.source_changes import SourceAction, SourceChange, is_reported, publish
 from app.data_access.arango import tenant_ownership
 from app.data_access.arango.collection_entity_names import entity_name_for_collection
 from app.data_access.arango.conflicts import conflict_error_for, describe_unique_conflict, extract_unique_field
@@ -773,6 +774,17 @@ class BaseArangoRepository[TModel: BaseModel]:
         """A raw document of this repository as its bound model (the sibling-writer face of :meth:`_wrap`)."""
         return self._wrap(self._from_doc(doc))
 
+    def _report_change(
+        self,
+        action: SourceAction,
+        key: str,
+        document: dict[str, Any] | None = None,
+        previous: dict[str, Any] | None = None,
+    ) -> None:
+        """Tell the plant event recorder about a committed write (REQ-055 PS-EVT-015); no-op for other collections."""
+        if is_reported(self._db, self._collection_name):
+            publish(self._db, [SourceChange(self._collection_name, key, action, document, previous)])
+
     def _insert_doc(
         self,
         model: BaseModel,
@@ -789,6 +801,7 @@ class BaseArangoRepository[TModel: BaseModel]:
             if mapped is not None:
                 raise mapped from e
             raise
+        self._report_change(SourceAction.CREATED, result["new"]["_key"], result["new"])
         return self._from_doc(result["new"])
 
     def _update_doc(
@@ -831,6 +844,8 @@ class BaseArangoRepository[TModel: BaseModel]:
             # ``merge`` is passed only to switch merging off, as in :meth:`_update_doc_fields`.
             if not self._update_doc_merges_objects:
                 options["merge"] = False
+            if is_reported(self._db, self._collection_name):
+                options["return_old"] = True
             result = self.collection.update({"_key": key, **data}, **options)
         except DocumentUpdateError as e:
             if e.error_code == 1202:  # document not found
@@ -858,6 +873,7 @@ class BaseArangoRepository[TModel: BaseModel]:
                 # and this error's ``details`` are client-visible.
                 raise WriteConflictError(self._collection_name) from e
             raise
+        self._report_change(SourceAction.EDITED, key, result["new"], result.get("old"))
         return self._from_doc(result["new"])
 
     def _update_doc_fields(self, key: str, fields: dict[str, Any]) -> dict[str, Any]:
@@ -885,6 +901,8 @@ class BaseArangoRepository[TModel: BaseModel]:
         options: dict[str, Any] = {"return_new": True, "keep_none": True}
         if not self._update_fields_merges_objects:
             options["merge"] = False
+        if is_reported(self._db, self._collection_name):
+            options["return_old"] = True
         try:
             result = self.collection.update({**data, "_key": key}, **options)
         except DocumentUpdateError as e:
@@ -902,14 +920,16 @@ class BaseArangoRepository[TModel: BaseModel]:
                 # still serialize, and the loser gets 1200 rather than 1210.
                 raise WriteConflictError(self._collection_name) from e
             raise
+        self._report_change(SourceAction.EDITED, key, result["new"], result.get("old"))
         return self._from_doc(result["new"])
 
     def _delete_doc(self, key: str) -> bool:
         try:
             self.collection.delete(key)
-            return True
         except Exception:
             return False
+        self._report_change(SourceAction.DELETED, key)
+        return True
 
     def _find_docs(
         self,

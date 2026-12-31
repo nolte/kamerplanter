@@ -598,6 +598,16 @@ class OAuthAutoLinkRefusedError(ValidationError):
     """
 
 
+class MilestoneKindRequiresMilestoneError(ValidationError):
+    """``milestone_kind`` on a diary entry that is no milestone (REQ-051 v1.3, REQ-055 PS-EVT-013)."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            message="milestone_kind is only allowed on a diary entry of type 'milestone'.",
+            details=[{"field": "milestone_kind", "code": "diary.milestone_kind_requires_milestone"}],
+        )
+
+
 class RecurrenceRuleRequiredError(ValidationError):
     """``recurrence_rule`` is not an RFC 5545 RRULE (REQ-053 GP-ACC-038, REQ-006 v3.5, ADR-008).
 

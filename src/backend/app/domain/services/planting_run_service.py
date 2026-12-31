@@ -28,6 +28,7 @@ from app.common.exceptions import (
     ValidationError,
     WriteConflictError,
 )
+from app.common.source_changes import source_change_batch
 from app.common.tenant_guard import verify_tenant_ownership
 from app.common.types import PlantID, PlantingRunKey
 from app.domain.calculators.container_volume_calculator import check_container_volume
@@ -1689,6 +1690,7 @@ class PlantingRunService:
                 placement.append("slot_key")
             self._plant_repo.write_fields(plant_key, plant, placement)
 
+    @source_change_batch()
     def transition(
         self,
         run_key: PlantingRunKey,
@@ -1904,6 +1906,7 @@ class PlantingRunService:
                 phases = [(gp.key or "", gp.name) for gp in sorted(growth_phases, key=lambda gp: gp.sequence_order)]
         return [(key, name) for key, name in phases if key]
 
+    @source_change_batch()
     def batch_remove(
         self,
         run_key: PlantingRunKey,
@@ -2283,6 +2286,7 @@ class PlantingRunService:
 
     # ── Batch phase date editing ─────────────────────────────────────
 
+    @source_change_batch()
     def batch_update_phase_dates(
         self,
         run_key: PlantingRunKey,

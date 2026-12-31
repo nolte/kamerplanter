@@ -220,6 +220,8 @@ class TenantExportEngine:
         "calendar_feeds": "iCal subscription tokens of this installation's accounts are credentials",
         "ai_conversations": "an account's chat transcripts with a provider configuration that is not exported",
         "ai_tip_cache": "a cache, regenerated on demand",
+        # REQ-055 §37 (F-25, operator decision 2026-11-17)
+        "plant_events": "an index derived from the exported documents; rebuilt from them after the import (F-26)",
         "import_jobs": "short-lived CSV upload jobs of this installation",
         "mcp_idempotency_record": "short-lived MCP replay protection of this installation",
         # REQ-053 WP 9.3: random ids of deleted buffered writes; replay protection of this installation, aged out by

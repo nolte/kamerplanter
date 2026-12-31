@@ -13,6 +13,7 @@ from pydantic import ValidationError
 from app.common.datetimes import as_utc
 from app.common.enums import TaskCategory
 from app.common.exceptions import NotFoundError, RunPhaseUndoRefusedError
+from app.common.source_changes import SourceAction, SourceChange
 from app.common.types import PlantingRunKey
 from app.data_access.arango import collections as col
 from app.data_access.arango.transactions import TransactionAql, stream_transaction
@@ -411,6 +412,8 @@ class ArangoRunPhaseUndoRepository(IRunPhaseUndoRepository):
                 items=[{"owner": owner, "history_key": key} for owner, key in opened],
                 undone={"exited_at": now, "undone_at": now, "undone_by_user_key": user_key, "updated_at": now},
             )
+            for _owner, key in opened:
+                txn.report_change(SourceChange(col.PHASE_HISTORIES, str(key), SourceAction.EDITED))
             closed = [
                 {"owner": owner, **entry.model_dump()}
                 for owner, entries in (

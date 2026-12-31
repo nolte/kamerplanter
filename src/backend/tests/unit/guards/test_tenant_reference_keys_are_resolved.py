@@ -295,6 +295,11 @@ _REFERENCE_FIELDS: dict[str, str] = {
     "aquaponik.SupplementationEvent.system_key": _V,
     "aquaponik.WaterTest.system_key": _V,
     "attachment.Attachment.storage_key": _I,
+    # REQ-055 §11 (F-25): derived from stored source documents, no request carries them; the plant is resolved under
+    # the tenant the source states (`ArangoPlantEventRepository.apply`).
+    "plant_event.PlantEvent.plant_instance_key": _V,
+    "plant_event.EventDraft.target_keys": _N,
+    "plant_event.EventDraft.location_keys": _N,
     # REQ-056 §13.3 (#2138) — the requester of a tenant export and the archive's object key, both set by
     # TenantExportService (the requester is the authenticated caller, the key is derived from the request).
     "tenant_export.TenantExportRequest.requested_by_user_key": _A,

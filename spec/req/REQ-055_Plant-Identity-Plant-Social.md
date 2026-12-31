@@ -416,7 +416,7 @@ Die Timeline ist die **chronologische Sicht auf `plant_events`** (§11) einer Pf
 | `occurred_at` | datetime (UTC) | Fachzeitpunkt (z. B. `watering_events.watered_at`) |
 | `recorded_at` | datetime | Zeitpunkt der Indexierung |
 | `origin` | `EventOrigin` | §11.3 — **Pflicht**, kein Default |
-| `actor` | `{kind ∈ {user, system, sensor, integration, ai, import, unknown}, user_key?, integration_key?, label?}` | `user_key` nur intern, nie im öffentlichen Payload; `label` nur, wenn die Quelle keinen `user_key` nennt; `unknown`, wenn die Quelle nichts sagt |
+| `actor` | `{kind ∈ {user, system, sensor, integration, ai, import, unknown}, user_key?, integration_key?, label?}` | `integration_key` ab der ersten Quelle, die eine Integration nennt (Welle 1 hat keine); `user_key` nur intern, nie im öffentlichen Payload; `label` nur, wenn die Quelle keinen `user_key` nennt; `unknown`, wenn die Quelle nichts sagt |
 | `source_ref` | `{collection, key, changed_at?}` | Referenz auf den Fachdatensatz; Unique mit `event_type` **und `plant_instance_key`** (ein Ereignis je Pflanze). `changed_at` ist nur bei `moved` gesetzt: Quelle ist dort die Pflanze selbst, und ein Umzug A → B → A sind zwei Ereignisse |
 | `visibility` | `EventVisibility ∈ {internal, followers, public}` | Default aus Policy-Standard je Typ, sonst `internal` |
 | `payload` | dict | **typisiert je `event_type`** (Pydantic-Union), nur Felder, die der Typ erlaubt (§11.4) |

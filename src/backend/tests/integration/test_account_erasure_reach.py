@@ -216,8 +216,9 @@ def _seed(database, plan: ErasurePlan) -> dict[str, dict[str, list[str]]]:
             for owner in (SUBJECT, OTHER):
                 reference = owner if step.via is None else seeded[owner][step.via][0].split("/", 1)[1]
                 doc = {
-                    "_key": _row_key(step.collection, owner),
-                    step.user_field: reference,
+                    # Two steps on one collection (an event of either AI source, F-25) seed a row each.
+                    "_key": _row_key(step.collection, owner, f"-{step.via}" if "." in step.user_field else ""),
+                    **_nest(step.user_field, reference),
                     "tenant_key": TENANT,
                     "marker": f"marker-{step.collection}-{owner}",
                     **_REQUIRED_SHAPE.get(step.collection, {}),
@@ -263,7 +264,12 @@ def _seed(database, plan: ErasurePlan) -> dict[str, dict[str, list[str]]]:
                 "marker": f"marker-{rule.collection}-{owner}",
             }
             if not rule.in_list:
-                doc.update(dict.fromkeys(rule.clear_fields, _display_text(owner)))
+                for name in rule.clear_fields:
+                    head, _, companion = name.partition(".")
+                    if companion:  # a name beside the key, one object down (``actor.label``, F-25)
+                        doc[head] = {**doc.get(head, {}), **_nest(companion, _display_text(owner))}
+                    else:
+                        doc[head] = _display_text(owner)
             record(owner, rule.collection, database.collection(rule.collection).insert(doc)["_id"])
 
     for audit_rule in plan.pseudonymize_audit:
@@ -456,7 +462,7 @@ def test_each_rule_writes_its_declared_replacement(database, erased):
         if doc is None or _dig(doc, rule.user_field) != expected:
             wrong.append(f"{rule.collection}.{rule.user_field}={None if doc is None else _dig(doc, rule.user_field)!r}")
             continue
-        wrong.extend(f"{rule.collection}.{field} not emptied" for field in rule.clear_fields if doc.get(field) != "")
+        wrong.extend(f"{rule.collection}.{field} not emptied" for field in rule.clear_fields if _dig(doc, field) != "")
     assert wrong == []
     assert ANONYMIZED_MARKER in {rule.anonymized_value for rule in erased.plan.anonymize}
 

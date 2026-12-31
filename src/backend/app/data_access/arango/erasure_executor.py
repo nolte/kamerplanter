@@ -59,7 +59,7 @@ FOR doc IN @@collection
 # parent is itself reached ``via`` another collection) and bound as a list.
 _REMOVE_BY_REFERENCE = """
 FOR doc IN @@collection
-  FILTER doc[@field] IN @values AND MATCHES(doc, @where)
+  FILTER doc.@field IN @values AND MATCHES(doc, @where)
   REMOVE doc IN @@collection
   COLLECT WITH COUNT INTO affected
   RETURN affected
@@ -150,6 +150,18 @@ def _field_path(user_field: str) -> list[str]:
 def _nested(path: list[str], value: Any) -> dict[str, Any]:
     """``{"a": {"b": value}}`` for ``["a", "b"]`` — merged into the stored object by the ``UPDATE``."""
     return {path[0]: value} if len(path) == 1 else {path[0]: {path[1]: value}}
+
+
+def _rewritten(path: list[str], value: Any, clear_fields: list[str]) -> dict[str, Any]:
+    """The patch of a rule: ``value`` at ``path`` and an empty text in every companion (``actor.label``)."""
+    patch = _nested(path, value)
+    for name in clear_fields:
+        field = _field_path(name)
+        if len(field) == 2 and isinstance(patch.get(field[0]), dict):
+            patch[field[0]][field[1]] = ""
+        else:
+            patch.update(_nested(field, ""))
+    return patch
 
 
 def _via_chain(plan: ErasurePlan, step: ErasureStep) -> list[str]:
@@ -348,13 +360,14 @@ class ArangoErasureExecutor(IErasureExecutor):
             parents = self._parent_rows(transaction, plan, step.via)
             values = [row["id"] if step.kind == "edge" else row["key"] for row in parents]
             affected = 0
+            field = step.user_field or ""
             if values:
                 affected = self._counted(
                     transaction.aql.execute(
                         _REMOVE_BY_REFERENCE,
                         bind_vars={
                             "@collection": step.collection,
-                            "field": step.user_field,
+                            "field": _field_path(field) if "." in field else field,
                             "values": values,
                             "where": step.where,
                         },
@@ -461,8 +474,7 @@ class ArangoErasureExecutor(IErasureExecutor):
                 user_field=rule.user_field,
                 affected=affected,
             )
-        patch: dict[str, Any] = _nested(path, replacement)
-        patch.update(dict.fromkeys(rule.clear_fields, ""))
+        patch = _rewritten(path, replacement, rule.clear_fields)
         if rule.collection in present:
             affected = self._counted(
                 transaction.aql.execute(
@@ -498,8 +510,7 @@ class ArangoErasureExecutor(IErasureExecutor):
         affected = 0
         if rule.collection in present:
             path = _field_path(rule.user_field)
-            patch: dict[str, Any] = _nested(path, tombstone)
-            patch.update(dict.fromkeys(rule.clear_fields, ""))
+            patch = _rewritten(path, tombstone, rule.clear_fields)
             affected = self._counted(
                 transaction.aql.execute(
                     _REWRITE_REFERENCE,

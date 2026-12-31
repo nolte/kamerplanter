@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING
 
 from app.common.enums import ConfirmAction, ReminderType
 from app.common.exceptions import ValidationError
+from app.common.source_changes import source_change_batch
 from app.common.tenant_guard import verify_tenant_ownership
 from app.domain.engines.nutrient_engine import RunoffAnalyzer
 from app.domain.engines.watering_engine import WateringEngine
@@ -367,6 +368,7 @@ class WateringLogService:
 
     # ── Confirm / Quick-confirm ──────────────────────────────────────────
 
+    @source_change_batch()
     def confirm_watering(
         self,
         run_key: str,

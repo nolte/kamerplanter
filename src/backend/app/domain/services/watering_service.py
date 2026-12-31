@@ -8,6 +8,7 @@ import structlog
 from app.common.datetimes import today_utc
 from app.common.exceptions import NotFoundError
 from app.common.log_privacy import loggable_error
+from app.common.source_changes import source_change_batch
 from app.common.tenant_guard import verify_tenant_ownership
 from app.common.types import LocationKey, PlantInstanceKey, WateringEventKey
 from app.domain.engines.watering_engine import WateringEngine
@@ -215,6 +216,7 @@ class WateringService:
 
     # ── Confirm / Quick-confirm ─────────────────────────────────────────
 
+    @source_change_batch()
     def confirm_watering(
         self,
         run_key: str,

@@ -291,6 +291,26 @@ IRRIGATION_ZONES = "irrigation_zones"
 GARDEN_PLAN_AUDIT = "garden_plan_audit"
 BED_TEMPLATES = "bed_templates"
 
+# REQ-055 §11 — the plant event index, derived from the documents that record what happened (F-25).
+PLANT_EVENTS = "plant_events"
+
+#: REQ-055 PS-EVT-018 — one event per source, type and plant. ``changed_at`` is ``null`` except on ``moved``, whose
+#: source is the plant itself: going back to a former slot is a second event.
+PLANT_EVENT_SOURCE_INDEX_FIELDS = [
+    "source_ref.collection",
+    "source_ref.key",
+    "event_type",
+    "plant_instance_key",
+    "source_ref.changed_at",
+]
+#: The timeline of a plant (also its delete), the tenant's events, the digest, the aggregator (REQ-055 §22.3).
+PLANT_EVENT_READ_INDEXES = (
+    ["plant_instance_key", "occurred_at"],
+    ["tenant_key"],
+    ["aggregated_into"],
+    ["event_type", "occurred_at"],
+)
+
 DOCUMENT_COLLECTIONS = [
     SPECIES,
     CULTIVARS,
@@ -458,6 +478,8 @@ DOCUMENT_COLLECTIONS = [
     IRRIGATION_ZONES,
     GARDEN_PLAN_AUDIT,
     BED_TEMPLATES,
+    # REQ-055 plant event index (F-25): additive, so bootstrap-only (no migration)
+    PLANT_EVENTS,
 ]
 
 # Edge collections
@@ -2986,6 +3008,10 @@ def ensure_collections(db: StandardDatabase) -> dict[str, bool]:
     db.collection(GARDEN_PLAN_AUDIT).add_persistent_index(
         fields=GARDEN_PLAN_AUDIT_SITE_INDEX_FIELDS, unique=False, in_background=True
     )
+    plant_events_col = db.collection(PLANT_EVENTS)
+    plant_events_col.add_persistent_index(fields=PLANT_EVENT_SOURCE_INDEX_FIELDS, unique=True)
+    for plant_event_fields in PLANT_EVENT_READ_INDEXES:
+        plant_events_col.add_persistent_index(fields=plant_event_fields, unique=False, in_background=True)
     care_events_col = db.collection(CARE_EVENTS)
     care_events_col.add_persistent_index(
         fields=CARE_EVENT_LOCATION_HISTORY_INDEX_FIELDS, unique=False, in_background=True

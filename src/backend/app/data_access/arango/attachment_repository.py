@@ -10,6 +10,7 @@ from arango.database import StandardDatabase
 from arango.exceptions import AQLQueryExecuteError
 
 from app.common.enums import AttachmentCategory
+from app.common.source_changes import SourceAction, SourceChange
 from app.data_access.arango import collections as col
 from app.data_access.arango.base_repository import BaseArangoRepository
 from app.data_access.arango.client_event_tombstones import record_tombstone, record_tombstone_in, tombstoned_ids
@@ -325,6 +326,7 @@ class ArangoAttachmentRepository(BaseArangoRepository[Attachment], IAttachmentRe
         doc = next(cursor, None)
         if doc is None:
             return None
+        self._report_change(SourceAction.EDITED, key, doc)
         return Attachment(**self._from_doc(doc))
 
     def update_quality_assessment(
@@ -900,11 +902,17 @@ class ArangoAttachmentRepository(BaseArangoRepository[Attachment], IAttachmentRe
                     },
                 )
             )
+            self._report_removed(txn, removed)
             if removed and removed[0].get("client_event_id"):
                 record_tombstone_in(
                     txn, tenant_key=tenant_key, client_event_id=str(removed[0]["client_event_id"]), kind="attachment"
                 )
         return Attachment(**self._from_doc(removed[0])) if removed else None
+
+    @staticmethod
+    def _report_removed(txn: StreamTransaction, removed: Sequence[dict[str, Any]]) -> None:
+        for doc in removed:
+            txn.report_change(SourceChange(col.ATTACHMENTS, str(doc["_key"]), SourceAction.DELETED))
 
     def remove_unreferenced(
         self, attachment_ids: Sequence[str], tenant_key: str, *, category: AttachmentCategory
@@ -943,6 +951,7 @@ class ArangoAttachmentRepository(BaseArangoRepository[Attachment], IAttachmentRe
                     bind_vars={"@collection": self._collection_name, "ids": releasable, "tenant_key": tenant_key},
                 )
             )
+            self._report_removed(txn, removed)
             for client_event_id in [row["client_event_id"] for row in removed if "client_event_id" in row]:
                 if client_event_id:
                     record_tombstone_in(

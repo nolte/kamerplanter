@@ -254,6 +254,18 @@ class ErasureEngine:
             ),
         ),
         AnonymizationRule(
+            # F-25: the event index copies who acted from the source; its line is the garden's and stays.
+            collection="plant_events",
+            user_field="actor.user_key",
+            anonymized_value=ANONYMIZED_MARKER,
+            clear_fields=["actor.label"],
+            reason=(
+                "REQ-055 PS-PRI-052: the timeline belongs to the plants of a possibly shared tenant and is retained; "
+                "the reference to the account that acted and the name beside it are removed. An event holds no text "
+                "of its source."
+            ),
+        ),
+        AnonymizationRule(
             collection="inspections",
             user_field="inspected_by_key",
             replacement_strategy="tombstone_hash",
@@ -844,6 +856,15 @@ class ErasureEngine:
             user_field="_from",
             via="pest_detections",
         ),
+        # F-25: what the finding put into the plant's timeline goes with it (REQ-055 PS-EVT-016).
+        ErasureStep(
+            collection="plant_events",
+            kind="document",
+            executor="account_erasure",
+            user_field="source_ref.key",
+            where={"origin": "ai"},
+            via="pest_detections",
+        ),
         ErasureStep(collection="pest_detections", kind="document", executor="account_erasure", user_field="user_key"),
         # REQ-010 §8 — user-contributed pest reference images are deleted (no
         # legal retention basis). Their attachment bytes are hard-deleted by the
@@ -919,6 +940,14 @@ class ErasureEngine:
             kind="edge",
             executor="account_erasure",
             user_field="_from",
+            via="plant_diagnosis_requests",
+        ),
+        ErasureStep(
+            collection="plant_events",
+            kind="document",
+            executor="account_erasure",
+            user_field="source_ref.key",
+            where={"origin": "ai"},
             via="plant_diagnosis_requests",
         ),
         ErasureStep(

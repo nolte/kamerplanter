@@ -38,6 +38,7 @@ from app.domain.models.pest_image import PestImageContribution
 from app.domain.models.phase import PhaseHistory
 from app.domain.models.plant_diagnosis_request import PlantDiagnosisRequest
 from app.domain.models.plant_diary_entry import PlantDiaryEntry
+from app.domain.models.plant_event import PlantEvent
 from app.domain.models.plant_instance import PlantInstance
 from app.domain.models.planting_run import PlantingRun
 from app.domain.models.privacy import (
@@ -118,6 +119,7 @@ COLLECTION_MODELS: dict[str, type[BaseModel]] = {
     "dashboards": UserDashboard,
     "onboarding_states": OnboardingState,
     "pest_detections": PestDetection,
+    "plant_events": PlantEvent,
     # #2135 (MT-039) — the subject's personal garden, disclosed whole (``personal_tenant_scope``).
     "sites": Site,
     "locations": Location,
@@ -390,7 +392,7 @@ class TestDataExportEngine:
             else:
                 allowed = _model_field_names(COLLECTION_MODELS[entry.collection])
             unknown += [f"{entry.collection}.{field}" for field in entry.fields if field not in allowed]
-            if entry.filter_field and entry.filter_field not in allowed:
+            if entry.filter_field and entry.filter_field.partition(".")[0] not in allowed:
                 unknown.append(f"{entry.collection}.[filter]{entry.filter_field}")
         assert unknown == []
 
@@ -709,7 +711,7 @@ class TestErasureStepUserField:
             if model is None:
                 unmapped.append(step.collection)
                 continue
-            if step.user_field not in _model_field_names(model):
+            if not _has_field(model, step.user_field):
                 unknown.append(f"{step.collection}.{step.user_field}")
         assert unmapped == [], "extend ERASURE_COLLECTION_MODELS for these document steps"
         assert unknown == []

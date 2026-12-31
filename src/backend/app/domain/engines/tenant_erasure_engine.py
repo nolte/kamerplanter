@@ -115,6 +115,8 @@ class TenantErasureEngine:
         # ``treatment_applications`` row, which the legal-retention rules (R-17, below) keep pseudonymised; the
         # care-log line only mirrors it. Whether that reading holds is a question for the DPO (PR of WP 4.1).
         _delete("care_events"),
+        # REQ-055 PS-PRI-052 (F-25): the timeline of the tenant's plants, derived from the documents above and below.
+        _delete("plant_events"),
         _delete("irrigation_zones"),
         _delete("bed_templates"),  # rows with tenant_key null are global templates (§20.12) and stay
         # Deleted with the tenant, unlike the installation's security/AI/MCP audit logs:

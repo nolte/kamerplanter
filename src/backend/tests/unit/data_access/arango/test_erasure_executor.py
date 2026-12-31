@@ -165,7 +165,13 @@ class TestStrategies:
                 continue
             # A field one object down is patched as a nested object, merged into the stored one (REQ-053).
             expected = {head: {tail[0]: expected_value} if tail else expected_value}
-            expected.update(dict.fromkeys(rule.clear_fields, ""))
+            for name in rule.clear_fields:
+                # A companion inside the same object (``actor.label``, F-25) is part of the nested patch.
+                parent, _, companion = name.partition(".")
+                if companion:
+                    expected[parent] = {**expected.get(parent, {}), companion: ""}
+                else:
+                    expected[name] = ""
             assert binds["patch"] == expected
             assert binds["rename_fields"] == rule.rename_fields
             assert binds["rename_when"] == rule.rename_when
@@ -270,9 +276,11 @@ class TestStrategies:
         via_documents = [s for s in plan.steps if s.kind == "document" and s.via]
         assert via_documents, "the inventory declares a via document; this test must not be vacuous"
         for step in via_documents:
-            (binds,) = [b for _, b in db.calls if b["@collection"] == step.collection]
-            assert binds["field"] == step.user_field
-            assert binds["values"] == [PARENT_KEY]
+            # A field one object down is bound as its path; two steps may name one collection (``plant_events``, F-25).
+            field = step.user_field.split(".") if "." in step.user_field else step.user_field
+            removed = [b for _, b in db.calls if b["@collection"] == step.collection and "patch" not in b]
+            assert len(removed) == len([s for s in via_documents if s.collection == step.collection])
+            assert all(b["field"] == field and b["values"] == [PARENT_KEY] for b in removed)
 
     def test_every_via_parent_is_looked_up_on_its_own_user_field(self):
         db = _FakeDb()
@@ -311,8 +319,9 @@ class TestStrategies:
         narrowed = [s for s in plan.steps if s.where]
         assert narrowed
         for step in narrowed:
-            (binds,) = [b for _, b in db.calls if b["@collection"] == step.collection and "patch" not in b]
-            assert binds["where"] == step.where
+            removed = [b for _, b in db.calls if b["@collection"] == step.collection and "patch" not in b]
+            assert len(removed) == len([s for s in narrowed if s.collection == step.collection])
+            assert all(b["where"] == step.where for b in removed)
 
     def test_the_user_key_is_bound_never_interpolated(self):
         db = _FakeDb()

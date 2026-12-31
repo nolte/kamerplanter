@@ -1,6 +1,6 @@
 from collections.abc import Sequence
 from datetime import UTC, date, datetime, time, timedelta
-from typing import Any
+from typing import Any, cast
 
 from arango.database import StandardDatabase
 from arango.exceptions import DocumentRevisionError, DocumentUpdateError
@@ -153,6 +153,12 @@ class ArangoPlantDiaryRepository(BaseArangoRepository[PlantDiaryEntry], IPlantDi
             self.create_edge(col.HAS_DIARY_ENTRY, plant_id, entry_id)
 
         return created
+
+    def update(self, key: str, entry: PlantDiaryEntry) -> PlantDiaryEntry:
+        # The inherited merge mode never writes a ``None``: an entry that is no milestone any more would keep its kind.
+        return cast(
+            PlantDiaryEntry, self._wrap(self._update_doc(key, entry, merged={"milestone_kind": entry.milestone_kind}))
+        )
 
     def delete(self, key: str) -> bool:
         # Remove has_diary_entry edges pointing to this entry
