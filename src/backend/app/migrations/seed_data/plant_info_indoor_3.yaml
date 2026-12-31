@@ -558,7 +558,7 @@ new_species:
       is_toxic_cats: true
       is_toxic_dogs: true
       is_toxic_children: true
-      severity: moderate
+      # severity unset: the sources disagree, see the fact sheet
     allows_harvest: false  # #1002: ornamental — its Steckbrief records no Erntemonate
     propagation_configs:
       - method: cutting
@@ -1509,7 +1509,7 @@ new_species:
   - scientific_name: "Zamioculcas zamiifolia"
     toxicity:  # 3+ independent sources per group, see the fact sheet (#3456); a missing group is unknown
       is_toxic_children: true
-      severity: moderate
+      # severity unset: the sources disagree, see the fact sheet
     allows_harvest: false  # #1002: ornamental — its Steckbrief records no Erntemonate
     propagation_configs:
       - method: leaf_cutting

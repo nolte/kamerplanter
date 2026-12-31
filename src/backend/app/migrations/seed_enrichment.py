@@ -2,6 +2,10 @@
 
 ``toxicity`` is filled group by group (#3456): a group is either known or unknown, so one known group must not keep a
 sourced value for another one out.
+
+**Correcting a shipped value needs a migration.** A stored value may be an operator's entry, and the row does not say
+which it is. So a changed seed value (``false`` to ``true``, a higher ``severity``) reaches new installations only;
+existing ones keep the old value until a migration rewrites it.
 """
 
 from __future__ import annotations

@@ -174,6 +174,7 @@ TOXICITY_UNRESEARCHED: frozenset[str] = frozenset(
         "Dypsis lutescens",
         "Echeveria elegans",
         "Eruca vesicaria",
+        "Fatsia japonica",
         "Fittonia albivenis",
         "Foeniculum vulgare",
         "Fragaria x ananassa",

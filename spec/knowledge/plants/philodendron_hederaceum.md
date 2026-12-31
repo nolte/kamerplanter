@@ -74,9 +74,11 @@
 | Giftig für Kinder | true | `species.toxicity.is_toxic_children` |
 | Giftige Pflanzenteile | leaves, stems | `species.toxicity.toxic_parts` |
 | Giftige Inhaltsstoffe | calcium_oxalate_raphides | `species.toxicity.toxic_compounds` |
-| Schweregrad | moderate | `species.toxicity.severity` |
+| Schweregrad | – (nicht festgelegt, Quellen uneinig) | `species.toxicity.severity` |
 | Kontaktallergen | true (Milchsaft kann Kontaktdermatitis auslösen) | `species.allergen_info.contact_allergen` |
 | Pollenallergen | false | `species.allergen_info.pollen_allergen` |
+
+**Schweregrad:** Die meisten Quellen beschreiben örtliche Reizung und Erbrechen, Siroka 2023 dagegen auch Nerven- und Nierensymptome bei Katzen. Der Wert bleibt deshalb leer.
 
 ### 1.5 Rückschnitt
 

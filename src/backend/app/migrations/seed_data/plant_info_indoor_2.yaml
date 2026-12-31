@@ -549,8 +549,6 @@ new_species:
     rotation_pause_years: null  # MISSING: rotation_pause_years — no sourced value in Steckbrief (E-10)
 
   - scientific_name: "Fatsia japonica"
-    toxicity:  # 3+ independent sources per group, see the fact sheet (#3456); a missing group is unknown
-      is_toxic_children: false
     # seed-profile-backfill 2026-07 (#301) — from Steckbrief §Saatgut, >=2 sources
     seed_profile:
       germination_temp_min_c: 18

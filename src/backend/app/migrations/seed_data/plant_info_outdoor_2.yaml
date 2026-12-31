@@ -632,6 +632,7 @@ new_species:
     toxicity:  # 3+ independent sources per group, see the fact sheet (#3456); a missing group is unknown
       is_toxic_dogs: true
       is_toxic_children: true
+      # severity unset: the sources disagree, see the fact sheet
     propagation_configs:
       - method: cutting
         months: [6, 7]
@@ -2260,6 +2261,7 @@ new_species:
   - scientific_name: "Lupinus polyphyllus"
     toxicity:  # 3+ independent sources per group, see the fact sheet (#3456); a missing group is unknown
       is_toxic_children: true
+      # severity unset: the sources disagree, see the fact sheet
     # seed-profile-backfill 2026-07 (#301) — from Steckbrief §Saatgut, >=2 sources
     seed_profile:
       germination_temp_min_c: 12

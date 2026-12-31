@@ -70,9 +70,11 @@
 | Giftig für Kinder | true | `species.toxicity.is_toxic_children` |
 | Giftige Pflanzenteile | alle Pflanzenteile | `species.toxicity.toxic_parts` |
 | Giftige Inhaltsstoffe | Hydrangin, Cyanoglykoside | `species.toxicity.toxic_compounds` |
-| Schweregrad | moderate | `species.toxicity.severity` |
+| Schweregrad | – (nicht festgelegt, Quellen uneinig) | `species.toxicity.severity` |
 | Kontaktallergen | true (Kontaktdermatitis möglich) | `species.allergen_info.contact_allergen` |
 | Pollenallergen | false | `species.allergen_info.pollen_allergen` |
+
+**Schweregrad:** UC ANR führt die Pflanze für Menschen in der höchsten Giftklasse, NC State nennt die Giftigkeit gering; CliniTox stuft sie für Tiere als schwach giftig ein. Der Wert bleibt deshalb leer.
 
 ### 1.5 Rückschnitt
 

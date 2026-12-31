@@ -45,9 +45,16 @@ def _only(filename: str, name: str) -> dict[str, Any]:
     }
 
 
-def _start(monkeypatch: pytest.MonkeyPatch, module: Any, filename: str, stored: Species) -> Toxicity | None:
-    """One start of the backend over *stored*; returns the toxicity stored afterwards."""
+def _start(
+    monkeypatch: pytest.MonkeyPatch, module: Any, filename: str, stored: Species, **shipped: Any
+) -> Toxicity | None:
+    """One start of the backend over *stored*; returns the toxicity stored afterwards.
+
+    *shipped* replaces the file's value.
+    """
     repo, data = _SpeciesRepo(stored), _only(filename, stored.scientific_name)
+    if shipped:
+        data["new_species"] = [{**entry, "toxicity": shipped} for entry in data["new_species"]]
     monkeypatch.setattr(module, "get_species_repo", lambda: repo)
     others = MagicMock()
     others.get_by_name.return_value = None
@@ -99,7 +106,9 @@ def test_what_an_operator_entered_stays(
     )
 
 
-def test_a_shipped_all_clear_never_replaces_a_stored_warning(monkeypatch: pytest.MonkeyPatch) -> None:
-    stored = Species(_key="sp_1", scientific_name="Fatsia japonica", toxicity=Toxicity(is_toxic_children=True))
-    written = _start(monkeypatch, seed_plant_info_extended, "plant_info_indoor_2.yaml", stored)
-    assert written == Toxicity(is_toxic_children=True)
+def test_a_shipped_value_never_replaces_a_stored_one(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Neither an all-clear over a warning nor a correction: that one needs a migration (see ``seed_enrichment``)."""
+    known = Toxicity(is_toxic_cats=False, is_toxic_children=True, severity="mild")
+    stored = Species(_key="sp_1", scientific_name="Fatsia japonica", toxicity=known)
+    shipped = {"is_toxic_cats": True, "is_toxic_children": False, "severity": "severe"}
+    assert _start(monkeypatch, seed_plant_info_extended, "plant_info_indoor_2.yaml", stored, **shipped) == known

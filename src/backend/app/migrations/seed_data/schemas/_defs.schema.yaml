@@ -338,6 +338,8 @@ $defs:
   # Canonical toxicity object (REQ-001). Do not confuse with the flat
   # `toxicity_severity` passthrough on species, which uses a different scale.
   # Per group: true = toxic, false = not toxic (a sourced claim), null or absent = unknown (#3456).
+  # The seed fills only unknown parts of a stored species. Correcting a shipped value (false to true, a higher
+  # severity) does not reach existing installations: add a migration for it.
   toxicity:
     type: object
     properties:

@@ -74,9 +74,11 @@
 | Giftig für Kinder | true | `species.toxicity.is_toxic_children` |
 | Giftige Pflanzenteile | leaves, stems, roots | `species.toxicity.toxic_parts` |
 | Giftige Inhaltsstoffe | calcium_oxalate_crystals | `species.toxicity.toxic_compounds` |
-| Schweregrad | moderate | `species.toxicity.severity` |
+| Schweregrad | – (nicht festgelegt, Quellen uneinig) | `species.toxicity.severity` |
 | Kontaktallergen | true (Calciumoxalat-Kristalle bei Hautkontakt reizend — Handschuhe beim Umtopfen!) | `species.allergen_info.contact_allergen` |
 | Pollenallergen | false | `species.allergen_info.pollen_allergen` |
+
+**Schweregrad:** GIZ Bonn nennt die Pflanze „giftig“, RHS/HTA „harmful if eaten“, CliniTox stuft sie dagegen als „sehr stark giftig“ ein ([Eintrag](https://www.vetpharm.uzh.ch/GIFTDB/PFLANZEN/0123_tox.htm)), ohne Katzen oder Hunde zu nennen. Der Wert bleibt deshalb leer.
 
 ### 1.5 Rückschnitt
 
