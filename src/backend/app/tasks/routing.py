@@ -271,6 +271,12 @@ def task_annotations() -> dict[str, dict[str, int | bool]]:
     return annotations
 
 
+#: kombu waits forever by default: a broker that accepts and never answers held whoever queued a task, the start of the
+#: API (migration v0122) included. A worker waiting for work is not affected: it reads the answer to its ``BRPOP`` only
+#: once the socket is readable.
+BROKER_SOCKET_TIMEOUT_SECONDS = 5.0
+
+
 def celery_queue_config() -> dict[str, object]:
     """The Celery settings this module owns, for ``celery_app.conf.update``."""
     return {
@@ -287,5 +293,9 @@ def celery_queue_config() -> dict[str, object]:
         # One reserved message per process: a long task no longer holds four
         # messages of other tasks hostage behind it.
         "worker_prefetch_multiplier": 1,
-        "broker_transport_options": {"visibility_timeout": VISIBILITY_TIMEOUT_SECONDS},
+        "broker_transport_options": {
+            "visibility_timeout": VISIBILITY_TIMEOUT_SECONDS,
+            "socket_connect_timeout": BROKER_SOCKET_TIMEOUT_SECONDS,
+            "socket_timeout": BROKER_SOCKET_TIMEOUT_SECONDS,
+        },
     }
