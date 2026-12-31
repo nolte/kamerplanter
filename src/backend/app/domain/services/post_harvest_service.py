@@ -16,7 +16,7 @@ from app.common.enums import (
     PostHarvestStage,
 )
 from app.common.exceptions import ValidationError
-from app.common.tenant_guard import verify_tenant_ownership
+from app.common.tenant_guard import require_owned_document
 from app.domain.calculators import drying_calculator
 from app.domain.engines import post_harvest_stage_engine as stage_engine
 from app.domain.interfaces.harvest_repository import IHarvestRepository
@@ -62,9 +62,7 @@ class PostHarvestService:
         return self._repo.list_for_harvest_batch(harvest_batch_key, tenant_key)
 
     def get_batch(self, key: str, *, tenant_key: str) -> PostHarvestBatch:
-        batch = self._repo.get_batch_or_raise(key)
-        verify_tenant_ownership(batch, tenant_key, "PostHarvestBatch")
-        return batch
+        return require_owned_document(self._repo.get_batch_or_raise, self._repo, key, tenant_key, "PostHarvestBatch")
 
     def start_drying(
         self,
@@ -86,8 +84,13 @@ class PostHarvestService:
         if self._harvest_repo is None:
             raise RuntimeError("start_drying requires a harvest_repo to be wired")
 
-        harvest_batch = self._harvest_repo.get_batch_or_raise(harvest_batch_key)
-        verify_tenant_ownership(harvest_batch, tenant_key, "HarvestBatch")
+        harvest_batch = require_owned_document(
+            self._harvest_repo.get_batch_or_raise,
+            self._harvest_repo,
+            harvest_batch_key,
+            tenant_key,
+            "HarvestBatch",
+        )
 
         resolved_weight = start_weight_g if start_weight_g is not None else harvest_batch.wet_weight_g
         now = now_utc()

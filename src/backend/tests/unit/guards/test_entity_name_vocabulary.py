@@ -58,6 +58,7 @@ ENTITY_NAME_ARGUMENTS: dict[str, tuple[int | None, str | None]] = {
     "NotFoundError": (0, "entity"),
     "verify_tenant_ownership": (2, "resource_name"),
     "verify_tenant_read_access": (2, "resource_name"),
+    "require_owned_document": (4, "entity"),
     "require_owned_site": (3, "entity_name"),
     "verify_entity_ownership": (None, "entity_name"),
     "verify_entities_ownership": (None, "entity_name"),
@@ -108,6 +109,9 @@ DERIVED_ENTITY_SITES: dict[str, str] = {
     ),
     "app/common/tenant_guard.py::resource_name": (
         "The guards' own parameter; call sites are checked through ENTITY_NAME_ARGUMENTS."
+    ),
+    "app/common/tenant_guard.py::entity": (
+        "``require_owned_document``'s own parameter; call sites are checked through ENTITY_NAME_ARGUMENTS."
     ),
     "app/domain/services/location_ownership.py::entity_name": (
         "``require_owned_site``'s own parameter; call sites are checked through ENTITY_NAME_ARGUMENTS."
