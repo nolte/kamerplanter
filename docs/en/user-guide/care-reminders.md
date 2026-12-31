@@ -34,7 +34,7 @@ Every care card offers three actions:
 2. **Done** (checkmark icon) — confirms the care. The system records the time and calculates the next appointment.
 3. **Later** (snooze icon) — postpones the reminder by one day by default, without changing the time of your last confirmation. The days count from today, or from the due day if the care is not due yet.
 
-If the care has an open task, **Later** moves its due date as well, and its notification follows. Kamerplanter does not remind you before the new day. Tapping **Later** again on the same day with the same number of days changes nothing; choose more days if you need more time. If you water on the same day after all, that counts for the postponed task: it is done, and the next one follows after the usual interval.
+If the care has an open task, **Later** moves its due date as well, and its notification follows. Kamerplanter does not remind you before the new day. The plant page shows the new day under **Next watering**; **Last watered** stays at the last real watering. Tapping **Later** again on the same day with the same number of days changes nothing; choose more days if you need more time. If you water on the same day after all, that counts for the postponed task: it is done, and the next one follows after the usual interval.
 
 **Done** and **Later** are also available right on the dashboard, in the [Care reminders](dashboard.md#care-widgets) widget.
 

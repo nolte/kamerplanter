@@ -230,10 +230,12 @@ einzeln gebaut (#769). Ohne festgehaltene Grenze wiederholt sich das.
   Termin ihrer Aufgabe ein zweites Mal, und der Prüfer kannte die Schreibweise
   nicht. Pflegeerinnerungen, Inspektion, Tank-Wartung, Sukzession, Gießplan und
   Gieß-Vorschau fragen jetzt die Engine; Vergleichstests gegen die alten
-  Rechnungen belegen, dass kein Termin sich geändert hat. Offen ist eine Stelle
-  im Frontend: Hat eine Pflanze keine offene Gießaufgabe, rechnet die
-  Pflanzenseite „Nächstes Gießen“ selbst aus letzter Bestätigung und Intervall
-  (`PlantInstanceDetailPage.tsx`). Dafür fehlt ein Feld in der API.
+  Rechnungen belegen, dass kein Termin sich geändert hat.
+  **Frontend, ebenfalls am 2026-12-31:** Die Pflanzenseite rechnete „Nächstes
+  Gießen“ ohne offene Gießaufgabe selbst. Sie zeigt jetzt `next_watering_on` aus
+  der Profil-Antwort (Betreiberentscheidung 2026-12-31, #1061). Nach dem
+  Verschieben ändert sich dadurch das gezeigte Datum auf das der Erinnerung. Ein
+  eigener Wächter prüft das Frontend (`recurringDatesComeFromTheServer.test.ts`).
 - **Phase 2 — Propagation zusammenführen.** Jede verbliebene Direktschreibung an
   Notification-Repositories durch den Propagationsdienst ersetzen und die
   fehlenden Kanten (#769-Klasse) ergänzen. Abschlusskriterium: Baseline (b) auf

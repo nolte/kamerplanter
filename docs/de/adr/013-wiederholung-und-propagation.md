@@ -24,7 +24,7 @@ Wiederholung und Nachzug haben je genau einen Besitzer. Aufgaben, Pflegeerinneru
 
 | Grenze | Stand am 2026-12-31 |
 |--------|---------------------|
-| 1 — Recurrence-Engine | Umgesetzt im Backend. Ein Prüfer im Pflicht-Job lehnt jede eigene Terminrechnung ab. Offen ist die Pflanzenseite: Ohne offene Gießaufgabe rechnet sie „Nächstes Gießen“ selbst. |
+| 1 — Recurrence-Engine | Umgesetzt. Ein Prüfer im Pflicht-Job lehnt die bekannten Schreibweisen einer eigenen Terminrechnung im Backend ab, ein Test im Frontend. Die Pflanzenseite zeigt den Gießtermin des Servers. |
 | 2 — Intervall | Umgesetzt. |
 | 3 — Propagation | Umgesetzt. Ein Prüfer im Pflicht-Job lehnt jeden Schreibzugriff am Dienst vorbei ab. |
 | 4 — Abschluss | Umgesetzt für Aufgaben und Pflegeerinnerungen: Aufgabe, Bestätigung, Folgeaufgabe und Benachrichtigung stehen in einer Transaktion. Offen ist die Bestätigung eines Gießplan-Termins für einen ganzen Durchlauf. |

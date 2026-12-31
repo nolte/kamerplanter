@@ -72,7 +72,7 @@ gefundenen Nebenpfade (Inspektion, Tank) erfasst sind.
 
 ## Acceptance criteria
 
-- [ ] **acceptance-1** Die F-6-Zählung (a) — Next-Occurrence-Berechnungen außerhalb der `RecurrenceEngine` — steht auf null; jeder Kadenz-Pfad (inkl. Sukzession, Inspektion, Tank-Wartung) bezieht Termine aus der Engine.
+- [x] **acceptance-1** Die F-6-Zählung (a) — Next-Occurrence-Berechnungen außerhalb der `RecurrenceEngine` — steht auf null; jeder Kadenz-Pfad (inkl. Sukzession, Inspektion, Tank-Wartung) bezieht Termine aus der Engine.
 - [x] **acceptance-2** Die Care-Engine bestimmt Intervalle (Saison/Phase/adaptiv) und enthält keine eigene Datumsarithmetik mehr: Jedes Fälligkeitsdatum einer Pflegeerinnerung, auch nach dem Schlummern, berechnet die `RecurrenceEngine`; die dokumentierte Alt-Ausnahme ist abgelöst. Das Schlummer-Datum bleibt das nach F-37 geltende (`max(heute, Fälligkeit) + N`).
 - [x] **acceptance-3** Die Fortschreibung von Regeln ohne BY-Teil ist einheitlich abschluss-verankert (R5 rev. 2026-08-10): ein verspäteter Abschluss verschiebt die nächste Fälligkeit (fällig Mo, erledigt Mi, Intervall 6 → Di), für Care-Reminders und generische Tasks gleichermaßen, per Test gepinnt; Regeln mit BY-Teil (Wochentag, Monatstag, jährlich) bleiben am Kalenderraster (eine spät erledigte Jahresaufgabe ist im nächsten Jahr am selben Tag fällig). Der Anker bleibt je Pfad, wie er ist: Aufgaben am Zeitpunkt des Abschlusses, Pflegeerinnerungen am Datum des Abschlusses (Betreiberentscheidung 2026-12-26).
 - ~~**acceptance-4**~~ Gestrichen am 2026-12-25 (Betreiberentscheidung): Der Kalender-Export schreibt keine RRULE, das Kriterium hätte nichts belegt. Die Nummer wird nicht neu vergeben.
@@ -82,7 +82,7 @@ gefundenen Nebenpfade (Inspektion, Tank) erfasst sind.
 
 ## Test hooks
 
-- **acceptance-1** — Zählung null im Backend: `src/backend/tests/unit/test_recurrence_boundary_check.py::TestTheGate::test_no_cadence_is_advanced_outside_the_engine`; je Pfad ein Test, dass der Termin aus der Engine kommt: `src/backend/tests/unit/domain/engines/test_every_cadence_asks_the_engine.py` (13 von 14 rot gegen die alten Pfade, die Aufgabe nutzte die Engine schon) (belegt am 2026-12-31). Offen: Die Pflanzenseite rechnet „Nächstes Gießen“ ohne offene Gießaufgabe selbst (`src/frontend/src/pages/pflanzen/PlantInstanceDetailPage.tsx`); dafür fehlt ein Feld in der API, das entscheidet der Betreiber — pending
+- **acceptance-1** — Zählung null im Backend: `src/backend/tests/unit/test_recurrence_boundary_check.py::TestTheGate::test_no_cadence_is_advanced_outside_the_engine`; je Pfad ein Test, dass der Termin aus der Engine kommt: `src/backend/tests/unit/domain/engines/test_every_cadence_asks_the_engine.py` (13 von 14 rot gegen die alten Pfade, die Aufgabe nutzte die Engine schon) (belegt am 2026-12-31). Frontend: `src/frontend/src/test/guards/recurringDatesComeFromTheServer.test.ts` (rot gegen die alte Pflanzenseite) und `src/frontend/src/test/pages/PlantInstanceDetailPageNextWatering.test.tsx`; der Termin des Servers: `src/backend/tests/unit/domain/services/test_watering_interval_precedence.py::test_after_a_postponement_the_next_date_is_the_postponed_one`, `src/backend/tests/api/test_care_profile_update_null_semantics.py::test_the_answer_states_the_next_watering_date_and_null_without_one` (belegt am 2026-12-31) — passing
 - **acceptance-2** — `src/backend/tests/unit/domain/engines/test_every_cadence_asks_the_engine.py::test_a_care_reminder`, `::test_the_task_of_a_snoozed_reminder`; Datum nach dem Verschieben (`max(heute, Fälligkeit) + N`): `src/backend/tests/unit/domain/services/test_next_date_counts_from_the_answer.py::test_later_reaches_the_reminder_and_its_task_on_the_same_day`; die Bestandstests zu `calculate_due_date` sind unverändert grün (belegt am 2026-12-31) — passing
 - **acceptance-3** — `src/backend/tests/unit/domain/services/test_next_date_counts_from_the_answer.py` (Mo/Mi/6 → Di für Gießen, eine andere Erinnerung und eine Aufgabe; Jahresregel am Kalendertag; `BYDAY` am Wochentag). Wache für vorhandenes Verhalten, per Mutation der Engine rot (belegt am 2026-12-31) — passing
 - **acceptance-4** — entfällt, Kriterium am 2026-12-25 gestrichen (der Export schreibt keine RRULE) — skipped
@@ -230,11 +230,13 @@ consistency_check:
 
 ### Umsetzung 2026-12-31
 
-**Zwölf Stellen im Backend, nicht elf.** `CareReminderService.snooze_reminder` rechnete den neuen Termin der Aufgabe ein zweites Mal (`today_utc() + timedelta(days=days)`); der Prüfer kannte die Namen nicht. Er folgt jetzt Dauern hinter einem Namen und kennt Multiplikation, `relativedelta`, gerechnete Kalenderteile und AQL. Neu gemeldet wurden so drei Stellen ohne Kadenz (Karenz, Suchfenster, Wetterabruf); sie tragen eine Begründung.
+**Zwölf Stellen im Backend, nicht elf.** `CareReminderService.snooze_reminder` rechnete den neuen Termin der Aufgabe ein zweites Mal (`today_utc() + timedelta(days=days)`); der Prüfer kannte die Namen nicht. Er folgt jetzt Dauern und Zahlen hinter einem Namen und kennt Multiplikation, `relativedelta`, gerechnete Kalenderteile und AQL. Neu gemeldet wurden so vier Stellen ohne Kadenz (zweimal Karenz, Suchfenster, Wetterabruf); sie tragen eine Begründung.
 
-**Eine Stelle im Frontend.** Die Annahme „the frontend computes no due dates today“ im Prüfer war falsch, siehe acceptance-1.
+**Eine Stelle im Frontend.** Die Annahme „the frontend computes no due dates today“ im Prüfer war falsch: Die Pflanzenseite rechnete „Nächstes Gießen“ ohne offene Gießaufgabe selbst.
 
-**Bruchteile von Tagen.** Das Inspektionsintervall ist skaliert (5,6 oder 1,848 Tage). `INTERVAL` ist ganzzahlig, die Regel lautet dann `FREQ=SECONDLY`; Mikrosekunden, die eine RRULE nicht trägt, ergänzt die Engine.
+**Betreiberentscheidung 2026-12-31 (Issue #1061).** Die Pflanzenseite übernimmt den nächsten Gießtermin vom Server. Die API bekommt dafür ein zusätzliches Feld (`next_watering_on` in der Profil-Antwort), Bestehendes ändert sich nicht. Wo die Seite ab einem Verschieben gerechnet hat, wechselt das Datum auf das der Erinnerung; das ist die gewollte Ausnahme von „niemand sieht ein anderes Datum als vorher“. Eine Pflanze, deren Gieß-Erinnerung noch nie beantwortet wurde und die keine offene Gießaufgabe hat, zeigt wie bisher kein Datum.
+
+**Bruchteile von Tagen.** Das Inspektionsintervall ist skaliert (5,6 oder 1,848 Tage). `INTERVAL` ist ganzzahlig, die Regel lautet dann `FREQ=SECONDLY`; Ein einzelner Schritt (`after_interval`) schreibt und liest keine Regel mehr: Die Jahresvorschau für 200 Pflanzen brauchte dafür gut eine Sekunde, jetzt unter 0,1. Ein Test hält beide Rechnungen gleich.
 
 ## Risks
 

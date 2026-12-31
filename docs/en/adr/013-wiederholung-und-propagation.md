@@ -24,7 +24,7 @@ Recurrence and propagation have exactly one owner each. Tasks, care reminders an
 
 | Boundary | State on 2026-12-31 |
 |----------|---------------------|
-| 1 — recurrence engine | Implemented in the backend. A check in the required job refuses every date computed elsewhere. Still open: without an open watering task the plant page computes "next watering" itself. |
+| 1 — recurrence engine | Implemented. A check in the required job refuses the known spellings of a date computed elsewhere in the backend, a test does so in the frontend. The plant page shows the watering date of the server. |
 | 2 — interval | Implemented. |
 | 3 — propagation | Implemented. A check in the required job refuses every write that bypasses the service. |
 | 4 — completion | Implemented for tasks and care reminders: task, confirmation, follow-up task and notification are stored in one transaction. Still open: confirming a watering schedule date for a whole planting run. |

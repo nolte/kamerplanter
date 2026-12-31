@@ -34,7 +34,7 @@ Jede Pflegekarte bietet drei Aktionen:
 2. **Erledigt** (Häkchen-Symbol) — bestätigt die Pflege. Das System merkt sich den Zeitpunkt und berechnet den nächsten Termin.
 3. **Später** (Schlummer-Symbol) — verschiebt die Erinnerung standardmäßig um einen Tag, ohne den Zeitpunkt der letzten Bestätigung zu verändern. Gezählt wird ab heute; ist die Pflege noch nicht fällig, ab ihrem Fälligkeitstag.
 
-Hat die Pflege eine offene Aufgabe, wandert deren Fälligkeit mit **Später** mit, und eine Benachrichtigung dazu ebenso. Bis zum neuen Tag erinnert dich Kamerplanter nicht. Tippst du am selben Tag noch einmal mit derselben Anzahl Tage auf **Später**, ändert sich nichts; für mehr Zeit wählst du mehr Tage. Gießt du trotzdem noch am selben Tag, zählt das für die verschobene Aufgabe: Sie ist erledigt, und die nächste folgt im normalen Abstand.
+Hat die Pflege eine offene Aufgabe, wandert deren Fälligkeit mit **Später** mit, und eine Benachrichtigung dazu ebenso. Bis zum neuen Tag erinnert dich Kamerplanter nicht. Die Pflanzenseite zeigt den neuen Tag unter **Nächstes Gießen**; **Zuletzt gegossen** bleibt beim letzten echten Gießen. Tippst du am selben Tag noch einmal mit derselben Anzahl Tage auf **Später**, ändert sich nichts; für mehr Zeit wählst du mehr Tage. Gießt du trotzdem noch am selben Tag, zählt das für die verschobene Aufgabe: Sie ist erledigt, und die nächste folgt im normalen Abstand.
 
 **Erledigt** und **Später** gibt es auch direkt auf dem Dashboard, im Widget [Pflege-Erinnerungen](dashboard.md#pflege-widgets).
 
