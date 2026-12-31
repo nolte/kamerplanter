@@ -5,6 +5,7 @@ import i18n from 'i18next';
 import DashboardPage from '@/pages/DashboardPage';
 import type { DashboardLayout, DashboardWidgetInstance } from '@/api/types';
 import { fetchWidgetCatalog } from '@/store/slices/dashboardSlice';
+import { gateTankWidgetBehindSmartHome } from '@/test/smartHomeWidget';
 import { resizeViewport, restoreViewport, stubViewport } from '@/test/viewport';
 import {
   createStoreWithExpertise,
@@ -133,6 +134,7 @@ describe('opening the catalog', () => {
 
 describe('finding a widget', () => {
   it('is grouped by category and searched by name and description', async () => {
+    gateTankWidgetBehindSmartHome();
     const user = userEvent.setup();
     renderWith(layoutOf());
     await user.click(screen.getByTestId('dashboard-manage-link'));

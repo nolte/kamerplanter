@@ -1,0 +1,57 @@
+{
+  "$comment": "REQ-045 §3.11 - the five templates a new dashboard can start with, in the order they are offered. Part of the shared widget catalogue (dashboard-widgets.json) in a file of its own, so that the start of the app does not load it. The widgets are placed row by row in this order; `size` replaces the widget's default size. Texts: dashboard.views.starts.<key>. Contract tests: src/backend/tests/contracts/test_dashboard_templates_contract.py, src/frontend/src/test/contracts/dashboardTemplates.contract.test.tsx.",
+  "templates": [
+    {
+      "key": "houseplants",
+      "widgets": [
+        { "widget_key": "care_reminders", "config": { "range_days": 7 } },
+        { "widget_key": "plant_grid", "config": {} },
+        { "widget_key": "active_plants_summary", "config": { "group_by": "location" } },
+        { "widget_key": "tasks_today", "config": {} },
+        { "widget_key": "daily_tip", "config": {} }
+      ]
+    },
+    {
+      "key": "balcony",
+      "widgets": [
+        { "widget_key": "weather_forecast", "config": {} },
+        { "widget_key": "care_reminders", "config": { "range_days": 3, "reminder_type": "watering" } },
+        { "widget_key": "winter_protection", "config": {}, "size": { "w": 4, "h": 4 } },
+        { "widget_key": "plant_grid", "config": {} },
+        { "widget_key": "tasks_today", "config": {} }
+      ]
+    },
+    {
+      "key": "vegetable_garden",
+      "widgets": [
+        { "widget_key": "tasks_today", "config": { "include_overdue": true } },
+        { "widget_key": "weather_forecast", "config": {} },
+        { "widget_key": "active_plants_summary", "config": { "group_by": "phase" } },
+        { "widget_key": "plant_grid", "config": {} },
+        { "widget_key": "care_reminders", "config": { "range_days": 7 } },
+        { "widget_key": "winter_protection", "config": {}, "size": { "w": 12, "h": 4 } }
+      ]
+    },
+    {
+      "key": "greenhouse",
+      "widgets": [
+        { "widget_key": "active_plants_summary", "config": { "group_by": "phase" } },
+        { "widget_key": "plant_grid", "config": {} },
+        { "widget_key": "care_reminders", "config": { "range_days": 3 } },
+        { "widget_key": "tasks_today", "config": {} },
+        { "widget_key": "weather_forecast", "config": {} },
+        { "widget_key": "winter_protection", "config": {}, "size": { "w": 12, "h": 4 } }
+      ]
+    },
+    {
+      "key": "hydroponics",
+      "widgets": [
+        { "widget_key": "tank_status", "config": {} },
+        { "widget_key": "tasks_today", "config": {} },
+        { "widget_key": "care_reminders", "config": { "range_days": 7, "reminder_type": "fertilizing" } },
+        { "widget_key": "active_plants_summary", "config": { "group_by": "phase" } },
+        { "widget_key": "plant_grid", "config": {} }
+      ]
+    }
+  ]
+}

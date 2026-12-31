@@ -304,6 +304,20 @@ describe('TankDetailPage', () => {
     expect(screen.getByText('Sam')).toBeInTheDocument();
   });
 
+  it('says that a step was never performed instead of naming a date (F-54)', async () => {
+    mount({
+      due: [
+        { schedule_key: 'sc-1', maintenance_type: 'cleaning', next_due: null, status: 'never_performed', priority: 'high' },
+      ],
+      logs: [],
+    });
+    renderPage({ route: '/#maintenance' });
+    await screen.findByTestId('tank-detail-page');
+    expect(screen.getByText(i18n.t('enums.maintenanceStatus.never_performed'))).toBeInTheDocument();
+    expect(screen.getByText(i18n.t('pages.tanks.quickInfoDueMaint', { count: 1 }))).toBeInTheDocument();
+    expect(screen.queryByText(/1970|Invalid Date/)).not.toBeInTheDocument();
+  });
+
   it('renders the empty maintenance history state', async () => {
     mount({ due: [], logs: [] });
     renderPage({ route: '/#maintenance' });

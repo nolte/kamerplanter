@@ -7,7 +7,7 @@ Kategorie: Visualisierung
 Fokus: Beides
 Technologie: FastAPI, React 19, ArangoDB, Recharts (v1), Polling (v1) / WebSocket (Phase 2)
 Status: Entwurf
-Version: 2.5 (Handlungsfähige Pflege-Widgets, F-24)
+Version: 2.6 (Tank-Übersicht, F-54)
 Abhängigkeit: REQ-021 (Erfahrungsstufen), REQ-022 (Pflegeerinnerungen), REQ-024 v1.3 (Multi-Tenant), REQ-027 v1.4 (Light-Modus), REQ-031 v2.1 (KI-Daily-Tip), REQ-032 (Drucksicht), UI-NFR-001, UI-NFR-003 (Bundle-Budget), UI-NFR-012 (PWA-Offline), UI-NFR-019 (Kiosk-Variante), NFR-007 (Performance)
 ```
 
@@ -15,6 +15,7 @@ Abhängigkeit: REQ-021 (Erfahrungsstufen), REQ-022 (Pflegeerinnerungen), REQ-024
 
 | Version | Datum | Änderungen |
 |---------|-------|-----------|
+| 2.6 | 2026-12-31 | **Tank-Übersicht (F-54, #3141):** `tank_status` zeigt je Tank Füllstand und nächste Wartung statt einer Zahl (neuer §1.9) und braucht kein Smart Home mehr (§1.6). §1.5: Die selbst ladenden Widgets fragen nicht in einem festen Takt nach. |
 | 2.5 | 2026-12-31 | **Handlungsfähige Pflege-Widgets (F-24, #2502):** `tasks_today`, `care_reminders` und `active_plants_summary` zeigen Pflanze, Fälligkeit und Dringlichkeit, lassen sich je Instanz einstellen und laden ihre Daten selbst (neuer §1.8). Aufgaben werden im Widget abgehakt, Pflege-Erinnerungen bestätigt oder auf später verschoben; mit Leserechten gibt es keine Aktionsknöpfe. `plant_grid` gehört ab „Einsteiger“ zum Standard (§1.6); gespeicherte Layouts bleiben unverändert. |
 | 2.4 | 2026-12-30 | **Angleichung an REQ-045 v2.0 (F-22, #2502):** Dashboard-Konfiguration liegt je Nutzer und Mandant in `dashboards` (Dashboard → Ansichten → Layout); Modell, Katalog und Einstellungsschema stehen in REQ-045 §2/§3.3a. Jedes Mitglied verwaltet seine eigenen, auch mit Leserechten. Kein Teilen (`is_public`) in v1. |
 | 2.1 | 2026-04-27 | **W-020 Konsolidierung:** Konflikte mit jüngeren Specs aufgelöst (siehe §1.4). v1-Scope: REST-Polling statt WebSocket (UI-NFR-012 Konsistenz, W-011), festes Layout pro Erfahrungsstufe (REQ-021) statt Drag-and-Drop, Recharts statt Plotly+D3.js (UI-NFR-003 Bundle-Budget W-016). WebSocket + Drag-Drop + ML-Optimierungs-Suggestions in Phase 2. Cross-Refs zu REQ-022, REQ-024, REQ-027, UI-NFR-019 ergänzt. Neue Sektionen: §1.4 Konsolidierung, §1.5 Erfahrungsstufen-Sets, §1.6 Light-Modus-Verhalten. |
@@ -155,12 +156,15 @@ REQ-009 v2.0 wurde vor mehreren jüngeren Specs erstellt (REQ-021 Erfahrungsstuf
 
 | Widget-Kategorie | Polling-Intervall | Cache-Strategie | Begründung |
 |------------------|-------------------|-----------------|-----------|
-| Sensor-Live (`sensor_live`, `tank_status`) | 30s | NetworkFirst | Live-Bedeutung für Expert-User |
+| Sensor-Live (`sensor_live`) | 30s | NetworkFirst | Live-Bedeutung für Expert-User |
 | Tasks/Reminders (`tasks_today`, `care_reminders`, `active_plants_summary`, `ipm_alerts`) | 60s | StaleWhileRevalidate | UX-akzeptabel, geringe Last |
 | Vorhersagen (`harvest_forecast`, `next_calendar_events`, `phase_timeline`) | 5min | StaleWhileRevalidate | Ändern sich selten |
 | Wetter (`weather_forecast`) | 5min | StaleWhileRevalidate | Externe API-Limit |
 | KI-Tipp (`daily_tip`) | 1×/Tag (06:00 lokale Zeit) | NetworkFirst | REQ-031 Cache bis Mitternacht |
 | Onboarding (`onboarding_progress`) | 30s während aktivem Onboarding | StaleWhileRevalidate | REQ-020 |
+
+Die Widgets aus §1.8 und §1.9 (`tasks_today`, `care_reminders`, `active_plants_summary`, `tank_status`) laden heute beim
+Öffnen und nach einer Aktion, nicht in einem festen Takt.
 
 **Polling pausiert** bei Tab-Wechsel (Page Visibility API) und im Offline-Zustand (UI-NFR-012). Cached Daten werden weiter angezeigt.
 
@@ -190,6 +194,9 @@ DEFAULT_VISIBILITY_BY_EXPERTISE: dict[ExpertiseLevel, list[str]] = {
 ```
 
 `plant_grid` (Pflanzen-Kacheln) gehört seit v2.5 ab „Einsteiger“ zum Standard. Wer kein eigenes Layout gespeichert hat, sieht die Kacheln sofort; ein gespeichertes Layout bleibt, wie es ist.
+
+`tank_status` (Tank-Übersicht, §1.9) gehört ab „Experte“ zum Standard und hängt nur am Modul „Tanks“, nicht am
+Smart-Home-Schalter: Füllstände lassen sich von Hand erfassen.
 
 Bei Erfahrungsstufen-Wechsel werden neue Default-Widgets sichtbar; explizite User-Overrides bleiben erhalten (z.B. Beginner hat `ipm_alerts` manuell aktiviert → bleibt nach Wechsel zu Intermediate aktiv).
 
@@ -237,6 +244,25 @@ Einstellungen sind optional.
 - **Zustände:** Laden, leer und Fehler sind unterscheidbar. Ein Fehler nennt sich so und bietet „Erneut versuchen“; er
   sieht nie aus wie „nichts zu tun“.
 - **Bearbeiten-Modus:** Zeilenlinks und Knöpfe sind inaktiv (REQ-045 §3.8). Tippziele sind mindestens 44 px groß.
+
+### 1.9 Tank-Übersicht (F-54)
+
+`tank_status` zeigt die Tanks des Gartens und lädt seine Daten selbst aus `GET …/tanks/overview` (REQ-014 §4). Es zeigt nur
+an; Messwerte und Wartung erfasst man auf der Tank-Seite.
+
+- **Je Tank:** Name mit Link zum Tank, der jüngste Füllstand in Prozent mit Zeitpunkt, daneben die jüngste Angabe in
+  Litern mit **eigenem** Zeitpunkt, und der dringendste Wartungsschritt. Ohne Messung steht „Kein Messwert“, ohne aktiven
+  Wartungsplan „Kein Wartungsplan“.
+- **Niedrig** ist ein Tank, dessen jüngster Messwert mit Prozent-Angabe unter `low_threshold_percent` liegt (dieselbe
+  Regel wie die Zahl `tanks_low`). Das steht als Wort da, nicht nur als Farbe. Ohne Prozent-Messwert ist ein Tank nie niedrig.
+- **Dringendster Schritt:** überfällig vor „noch nie ausgeführt“ vor dem frühesten Termin. Ein nie ausgeführter Schritt hat
+  keinen Termin (REQ-014 §3).
+- **Auffällig** heißt niedrig, Wartung überfällig oder noch nie ausgeführt; „bald fällig“ zählt nicht. Auffällige Tanks
+  stehen vorn, danach geht es nach Namen. Die Einstellung `only_conspicuous` („Nur auffällige Tanks zeigen“, Standard nein) blendet
+  die übrigen aus; ist keiner auffällig, sagt das Widget das.
+- **Grenze:** höchstens 10 Tanks; darüber nennt eine Zeile, wie viele es noch gibt, und führt zur Tank-Seite.
+- **Ohne Tank** führt das Widget zum Anlegen (ab Gärtner). Laden, leer und Fehler wie in §1.8; Tippziele mindestens 48 px.
+- **Nicht enthalten:** Tank-Alarme (REQ-014) und eine Einstellung der Schwelle.
 
 ## 2. ArangoDB-Modellierung
 
@@ -1412,6 +1438,7 @@ Beide Karten sind im Dashboard-Layout fix positioniert (nicht über React-Grid-L
 - [ ] **KI-Daily-Tip:** `daily_tip`-Widget integriert (REQ-031 §6.3)
 - [ ] **Care-Reminders:** `care_reminders`-Widget integriert (REQ-022)
 - [ ] **Handlungsfähige Widgets (§1.8):** abhaken, bestätigen, verschieben im Widget; je Instanz eigene Einstellungen; keine Knöpfe mit Leserechten
+- [ ] **Tank-Übersicht (§1.9):** Füllstand und nächste Wartung je Tank, „nur auffällige“ je Instanz, ohne Smart Home
 - [ ] **PDF-Export:** Verweis auf REQ-032 (Drucksicht) — kein eigener Export-Code
 - [ ] **Multi-Tenant:** Bei Tenant-Wechsel (REQ-024 Tenant-Switcher) lädt Dashboard mit Daten des neuen Tenants neu; Permissions via REQ-024 Permission-Matrix
 - [ ] **Light-Modus (REQ-027):** Dashboard funktional verfügbar; `community_activity` ausgeblendet; `daily_tip` nur mit Whitelist-AI-Provider

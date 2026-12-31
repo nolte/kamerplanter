@@ -6,6 +6,7 @@ import i18n from 'i18next';
 import { http, HttpResponse } from 'msw';
 import { server } from '@/test/mocks/server';
 import { LAST_VIEW_KEY } from '@/lib/localDashboards';
+import { gateTankWidgetBehindSmartHome } from '@/test/smartHomeWidget';
 import { resizeViewport, restoreViewport, stubViewport } from '@/test/viewport';
 import { fetchDashboards } from '@/store/slices/dashboardsSlice';
 import {
@@ -53,7 +54,6 @@ describe('DashboardSettingsTab', () => {
   });
 
   it('should display all widget categories (smart home on shows monitoring)', () => {
-    // Issue #587: the monitoring category (tank_status) is smart-home-gated.
     const store = createStoreWithExpertise('expert', true);
     renderWithProviders(<DashboardSettingsTab />, { store });
 
@@ -64,7 +64,13 @@ describe('DashboardSettingsTab', () => {
     expect(screen.getByTestId('dashboard-category-monitoring')).toBeInTheDocument();
   });
 
+  it('offers the tank widget with smart home off (F-54)', () => {
+    renderWithProviders(<DashboardSettingsTab />, { store: createStoreWithExpertise('expert', false) });
+    expect(screen.getByTestId('dashboard-widget-row-tank_status')).toBeInTheDocument();
+  });
+
   it('hides the monitoring category and tank_status widget when smart home is off (#587)', () => {
+    gateTankWidgetBehindSmartHome();
     const store = createStoreWithExpertise('expert', false);
     renderWithProviders(<DashboardSettingsTab />, { store });
 
@@ -183,6 +189,7 @@ describe('DashboardSettingsTab', () => {
   });
 
   it('names an unavailable widget with its reason and lets it be removed (REQ-045 §3.6)', async () => {
+    gateTankWidgetBehindSmartHome();
     const user = userEvent.setup();
     const store = storeShowing(['quick_actions', 'tank_status', 'experimental_x']);
     renderWithProviders(<DashboardSettingsTab />, { store });

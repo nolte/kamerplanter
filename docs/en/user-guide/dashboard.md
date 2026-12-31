@@ -50,6 +50,7 @@ Some widgets go one step further than plain panel navigation: they display indiv
 
 - **Plant tiles** (tile grid): Here, the whole tile doesn't link to a single destination — name, species, location, and the phase chip are each their own link to the matching detail page. See "Plant Tiles" further below for details.
 - **Next events**: Tap or click a single row to go directly to the task.
+- **Tank status**: Every row leads to its tank, see [Tank Quick Overview](#tank-overview).
 - **Tasks today**, **Care reminders** and **Plant overview**: Here the name leads to the task or the plant. You can also finish tasks and care right in the widget, see [Finish care and tasks directly](#care-widgets).
 
 For these widgets, clicking the panel's empty area no longer opens a list — instead, a dedicated arrow icon at the top of the widget header ("open list") still takes you to the matching overview page, while each row or tile takes you straight to the individual entry.
@@ -124,13 +125,15 @@ The warning block shows active messages that need attention:
 
 Click a warning to go directly to the affected area.
 
-### Tank Quick Overview
+### Tank Quick Overview {#tank-overview}
 
-If you have tanks configured, the dashboard shows the current state of your tanks:
-- Fill level in % or litres
-- Current EC value (with traffic-light indicator: green = in target range, yellow = deviation, red = outside range)
-- pH value (with traffic-light indicator)
-- Next water change
+The **Tank status** widget shows every tank of your garden at a glance:
+
+- **Fill level** in percent with the time of the reading. If you recorded litres, they are shown next to it with a time of their own. Without a reading it says "No reading".
+- **"Low"** when the latest fill level in percent is below the tank's threshold (usually 20 %).
+- **Next maintenance** with its type and date. Anything overdue is highlighted; what you have never done is called "never performed".
+
+Tanks that need your attention come first. If you have many tanks, set the widget to [**Show only tanks that need attention**](dashboard-personalization.md#setting-up-widgets): you then only see low tanks and those with overdue or never performed maintenance. The widget shows at most 10 tanks; the rest are on the tank page. You do not need smart home for this, fill levels entered by hand are enough. You find pH and EC values at the [tank](tanks.md) itself.
 
 ### Weather Forecast and Frost Early-Warning {#weather-forecast-and-frost-early-warning}
 

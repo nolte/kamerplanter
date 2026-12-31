@@ -1,11 +1,11 @@
 ---
 number: 19
-status: planned
-started: null
+status: active
+started: 2026-12-31
 ended: null
 value_statement: Wer ein neues Dashboard anlegt, wählt eine von fünf Vorlagen und hat sofort ein passendes, frei änderbares Dashboard mit echten Daten.
 artifact_ref: null
-last_commit: null
+last_commit: 9d3f297636735e05b112dfb5e3ec443cd30920d7
 roadmap_items: [R-22]
 features: [F-54, F-53]
 ---
@@ -28,9 +28,8 @@ und nächstem Wartungsschritt je Tank), danach
 Anlegen-Dialog). Beide Features sind nach den Konsistenzläufen vom 2026-12-26
 `ready`; die Läufe sind nach dem Abschluss von Sprint 9 zu wiederholen.
 
-**Der Wertsatz ist ein Vorschlag der Planung vom 2026-12-26** und vom Betreiber
-noch nicht im Wortlaut bestätigt. Bis zum Start des Sprints ist er änderbar,
-danach nicht mehr.
+**Der Wertsatz ist vom Betreiber am 2026-12-31 freigegeben**, im Wortlaut des
+Vorschlags der Planung. Nach dem Start des Sprints ist er nicht mehr änderbar.
 
 Der value-verifizierende Nachweis ist **F-53 `acceptance-2`**: Wer eine Vorlage
 wählt, erhält ein eigenes Dashboard mit einer Ansicht und den Widgets der
@@ -58,10 +57,16 @@ Stabilisierungs-Gate). Heute steht dort `in_progress`. Der Sprint kann deshalb
 nicht starten, bevor der MVP stabilisiert ist, auch wenn alle früheren Sprints
 geschlossen sind.
 
+**Start am 2026-12-31 als Ausnahme.** Der Betreiber hat am 2026-12-31 (Issue
+#3141) entschieden, den Sprint vor der Stabilisierung des MVP und vor den
+Sprints 12 bis 18 zu bauen. Sprint 11 ist geschlossen, kein anderer Sprint ist
+`active`; F-54 und F-53 kommen in einem PR, R-22 ist seitdem `active` und der
+Wertsatz eingefroren. `last_commit` nennt den Stand von `develop` beim Start.
+
 ## Features
 
-- [F-54](../features/tank-status-widget.md) — status: ready
-- [F-53](../features/dashboard-templates.md) — status: ready
+- [F-54](../features/tank-status-widget.md) — status: in_progress
+- [F-53](../features/dashboard-templates.md) — status: in_progress
 
 ## Out of scope
 

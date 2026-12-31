@@ -35,3 +35,14 @@ def require_ai_tenant_enabled(
     require_ai_feature_flag()
     tenant = tenant_repo.get_by_key(ctx.tenant_key)
     return FeatureGuard.require_ai_enabled(tenant.settings if tenant else None)
+
+
+def is_ai_available(
+    ctx: TenantContext = Depends(get_current_tenant),
+    tenant_repo: ArangoTenantRepository = Depends(get_tenant_repo),
+) -> bool:
+    """Both stages as an answer instead of a refusal, for a surface that names what it leaves out (REQ-045 §3.3)."""
+    if not settings.ai_features_enabled:
+        return False
+    tenant = tenant_repo.get_by_key(ctx.tenant_key)
+    return FeatureGuard.extract_settings(tenant.settings if tenant else None).ai_features_enabled

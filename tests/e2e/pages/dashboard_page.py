@@ -262,6 +262,8 @@ class DashboardPage(BasePage):
     # REQ-045 §3.10 -- several dashboards and views, each at an address of its own.
     VIEW_TABS = (By.CSS_SELECTOR, "[data-testid='dashboard-tabs'] [role='tab']")
     NAME_DIALOG = (By.CSS_SELECTOR, "[data-testid='dashboard-name-dialog']")
+    START_OPTIONS = (By.CSS_SELECTOR, "label[data-testid^='dashboard-start-']")
+    START_RADIOS = (By.CSS_SELECTOR, "label[data-testid^='dashboard-start-'] input")
     CONFIRM_DIALOG_CONFIRM = (By.CSS_SELECTOR, "[data-testid='confirm-dialog-confirm']")
     NOT_FOUND = (By.CSS_SELECTOR, "[data-testid='not-found-page']")
     NOT_FOUND_HOME = (By.CSS_SELECTOR, "[data-testid='error-go-home']")
@@ -629,6 +631,57 @@ class DashboardPage(BasePage):
             lambda d: not d.find_elements(*self.NAME_DIALOG),
             message=f"the name dialog did not close after naming {name!r}",
         )
+
+    def choose_start_by_keyboard(self, start: str, timeout: int = DEFAULT_TIMEOUT) -> str:
+        """In the create dialog go from the name to *start* with Tab and the arrow keys; the name it then suggests."""
+        self.wait_for_element_visible(self.NAME_DIALOG, timeout=timeout)
+        self.poll(timeout).until(
+            lambda d: d.switch_to.active_element.get_attribute("name") == "name",
+            message="the name field did not take the focus when the dialog opened",
+        )
+        self.poll(timeout).until(
+            lambda d: all(option.is_enabled() for option in d.find_elements(*self.START_RADIOS)),
+            message="the templates stayed locked: the widget catalogue did not load",
+        )
+        name = self.driver.switch_to.active_element
+        name.send_keys(Keys.TAB)
+        for _ in self.driver.find_elements(*self.START_OPTIONS):
+            focused = self.driver.switch_to.active_element
+            if focused.get_attribute("value") == start:
+                return name.get_attribute("value") or ""
+            focused.send_keys(Keys.ARROW_DOWN)
+        raise AssertionError(f"the arrow keys never reached the start {start!r}")
+
+    def measure_start_options(self) -> dict[str, float]:
+        """Height in CSS px of every start the create dialog offers."""
+        return {
+            el.get_attribute("data-testid") or "": el.size["height"]
+            for el in self.driver.find_elements(*self.START_OPTIONS)
+        }
+
+    def name_dialog_overflow(self) -> int:
+        """How many CSS px of the name dialog need scrolling sideways."""
+        return self.driver.execute_script(
+            "const c = arguments[0].querySelector('.MuiDialogContent-root');"
+            "return c.scrollWidth - c.clientWidth;",
+            self.driver.find_element(*self.NAME_DIALOG),
+        )
+
+    def submit_name_dialog_by_keyboard(self, timeout: int = DEFAULT_TIMEOUT) -> None:
+        """Confirm the name dialog with Enter from where the focus is."""
+        self.driver.switch_to.active_element.send_keys(Keys.ENTER)
+        self.poll(timeout).until(
+            lambda d: not d.find_elements(*self.NAME_DIALOG),
+            message="the name dialog did not close",
+        )
+
+    def tank_row(self, tank_key: str, timeout: int = DEFAULT_TIMEOUT) -> tuple[str, str]:
+        """Text and link target of a tank in the tank widget."""
+        row = self.wait_for_element_visible(
+            (By.CSS_SELECTOR, f"[data-testid='tank-row-{tank_key}']"), timeout
+        )
+        link = row.find_element(By.TAG_NAME, "a")
+        return row.text, link.get_attribute("href") or ""
 
     def confirm_by_keyboard(self, timeout: int = DEFAULT_TIMEOUT) -> None:
         """Answer the confirmation dialog with its confirming button, with Enter."""

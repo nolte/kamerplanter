@@ -3,6 +3,7 @@ import type { TenantWithRole } from '@/api/types';
 import { rootReducer } from '@/store/rootReducer';
 import { clearAuth } from '@/store/slices/authSlice';
 import { clearActiveTenant, clearTenants, loadMyTenants, switchTenant } from '@/store/slices/tenantSlice';
+import { fetchWidgetCatalog } from '@/store/slices/dashboardSlice';
 import { fetchDashboards, saveDashboardLayout } from '@/store/slices/dashboardsSlice';
 import { userDashboard } from '../helpers';
 
@@ -41,6 +42,12 @@ describe('the dashboards follow the active tenant', () => {
   ])('drops them on: %s', (_, action) => {
     const state = rootReducer(inGardenA(), action());
     expect(state.dashboards ?? { status: 'idle', items: [] }).toMatchObject({ status: 'idle', items: [] });
+  });
+
+  it('reads the widget catalogue again: which widgets there are depends on the garden', () => {
+    const known = rootReducer(inGardenA(), fetchWidgetCatalog.fulfilled([], 'catalogue-a'));
+    expect(rootReducer(known, loaded('a', 'b', 'c')).dashboard.catalogLoaded).toBe(true);
+    expect(rootReducer(known, switchTenant('b')).dashboard.catalogLoaded).toBe(false);
   });
 
   it('drops the late answers of the tenant left', () => {

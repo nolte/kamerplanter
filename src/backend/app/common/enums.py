@@ -899,6 +899,8 @@ class MaintenanceStatus(StrEnum):
     OK = "ok"
     DUE_SOON = "due_soon"
     OVERDUE = "overdue"
+    #: Nobody has done the step yet: it has no due date, and it counts as conspicuous (F-54).
+    NEVER_PERFORMED = "never_performed"
 
 
 class FertilizerType(StrEnum):

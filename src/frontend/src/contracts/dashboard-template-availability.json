@@ -1,0 +1,41 @@
+{
+  "$comment": "REQ-045 §3.11 - which widgets of a template are left out, and why. Read by tests only: the server's catalogue (src/backend/tests/contracts/test_dashboard_templates_contract.py) and the create dialog (src/frontend/src/test/contracts/dashboardTemplates.contract.test.tsx) both have to answer every case for every template. `left_out` names the widgets of any template; the experience level changes nothing.",
+  "cases": [
+    { "name": "nothing hidden", "mode": "full", "ai_available": true, "disabled_modules": [], "left_out": {} },
+    {
+      "name": "light mode",
+      "mode": "light",
+      "ai_available": false,
+      "disabled_modules": [],
+      "left_out": { "daily_tip": "dashboard.gate.aiDisabled" }
+    },
+    {
+      "name": "no AI in this installation or garden",
+      "mode": "full",
+      "ai_available": false,
+      "disabled_modules": [],
+      "left_out": { "daily_tip": "dashboard.gate.aiOff" }
+    },
+    {
+      "name": "tasks hidden",
+      "mode": "full",
+      "ai_available": true,
+      "disabled_modules": ["tasks"],
+      "left_out": { "tasks_today": "dashboard.gate.moduleHidden", "care_reminders": "dashboard.gate.moduleHidden" }
+    },
+    {
+      "name": "overwintering and AI hidden",
+      "mode": "full",
+      "ai_available": true,
+      "disabled_modules": ["overwintering", "ai"],
+      "left_out": { "winter_protection": "dashboard.gate.moduleHidden", "daily_tip": "dashboard.gate.moduleHidden" }
+    },
+    {
+      "name": "tanks hidden",
+      "mode": "full",
+      "ai_available": true,
+      "disabled_modules": ["tanks"],
+      "left_out": { "tank_status": "dashboard.gate.moduleHidden" }
+    }
+  ]
+}

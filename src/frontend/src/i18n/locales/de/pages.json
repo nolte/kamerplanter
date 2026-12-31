@@ -9252,7 +9252,8 @@
       "lightMode": "Im Light-Modus nicht verfügbar",
       "aiDisabled": "KI-Funktion — erst nach Registrierung verfügbar",
       "unknownWidget": "Dieses Widget gibt es in dieser Version nicht",
-      "smartHomeOff": "Smart Home ist ausgeschaltet"
+      "smartHomeOff": "Smart Home ist ausgeschaltet",
+      "aiOff": "KI ist hier nicht eingeschaltet"
     },
     "categories": {
       "essentials": "Wesentliches",
@@ -9306,7 +9307,8 @@
         "include_overdue": "Überfällige Aufgaben zeigen",
         "reminder_type": "Pflegeart",
         "range_days": "Zeitraum",
-        "group_by": "Gruppieren nach"
+        "group_by": "Gruppieren nach",
+        "only_conspicuous": "Nur auffällige Tanks zeigen"
       },
       "errors": {
         "text": "Bitte gib einen Text ein.",
@@ -9492,10 +9494,20 @@
       },
       "tank_status": {
         "label": "Tankstatus",
-        "description": "Füllstände deiner Nährlösungstanks.",
-        "metrics": {
-          "tanks_low": "Tanks niedrig"
-        }
+        "description": "Füllstand und nächste Wartung deiner Tanks.",
+        "low": "Niedrig",
+        "noReading": "Kein Messwert",
+        "noSchedule": "Kein Wartungsplan",
+        "step": {
+          "due": "{{type}}: fällig am {{date}}",
+          "overdue": "{{type}}: überfällig seit {{date}}",
+          "never_performed": "{{type}}: noch nie ausgeführt"
+        },
+        "nothingConspicuous": "Alles in Ordnung: Kein Tank ist niedrig, keine Wartung ist überfällig oder noch offen.",
+        "empty": "Du hast noch keinen Tank angelegt.",
+        "add": "Tank anlegen",
+        "more_one": "{{count}} weiterer Tank",
+        "more_other": "{{count}} weitere Tanks"
       },
       "phase_timeline": {
         "label": "Phasen-Zeitleiste",
@@ -9562,6 +9574,26 @@
         "empty": {
           "label": "Leer",
           "description": "Ohne Widgets. Du fügst sie danach selbst hinzu."
+        },
+        "houseplants": {
+          "label": "Zimmerpflanzen",
+          "description": "Was deine Pflanzen in den nächsten 7 Tagen brauchen, sortiert nach Standort."
+        },
+        "balcony": {
+          "label": "Balkon",
+          "description": "Wetter, Gießen in den nächsten 3 Tagen und Winterschutz."
+        },
+        "vegetable_garden": {
+          "label": "Gemüsegarten",
+          "description": "Aufgaben und Wetter zuerst, dazu deine Pflanzen nach Phase."
+        },
+        "greenhouse": {
+          "label": "Gewächshaus",
+          "description": "Deine Pflanzen nach Phase zuerst, dazu Pflege, Aufgaben und Wetter."
+        },
+        "hydroponics": {
+          "label": "Hydrokultur",
+          "description": "Tanks mit Füllstand und Wartung, dazu Düngen und Aufgaben."
         }
       },
       "confirm": {
@@ -9589,7 +9621,13 @@
         "dashboard": "Nach unten"
       },
       "locked": "Während du Widgets bearbeitest, lassen sich Dashboards und Ansichten nicht verwalten.",
-      "dialogClosed": "„{{name}}“ ist hier nicht mehr zu sehen, weil deine Dashboards anderswo geändert wurden. Der Dialog wurde geschlossen und nichts übernommen."
+      "dialogClosed": "„{{name}}“ ist hier nicht mehr zu sehen, weil deine Dashboards anderswo geändert wurden. Der Dialog wurde geschlossen und nichts übernommen.",
+      "templates": {
+        "title": "Vorlagen",
+        "leftOut": "Diese Widgets fehlen in deinem Dashboard:",
+        "loading": "Es wird geprüft, welche Widgets es bei dir gibt …",
+        "loadFailed": "Welche Widgets es bei dir gibt, ließ sich nicht laden. Bis dahin kannst du keine Vorlage wählen."
+      }
     },
     "numberedWidget": "{{widget}} ({{number}})",
     "catalog": {

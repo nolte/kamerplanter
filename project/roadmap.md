@@ -409,7 +409,7 @@ detail: fine
 outcomes: [O-1]
 target_sprint: 19
 mvp: false
-status: proposed
+status: active
 ```
 
 Wer ein neues Dashboard anlegt, wählt im Dialog neben „leer“ und „Standard der

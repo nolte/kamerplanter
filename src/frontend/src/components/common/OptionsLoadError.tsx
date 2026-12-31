@@ -7,6 +7,8 @@ interface OptionsLoadErrorProps {
   onRetry: () => void;
   /** i18n key of the message; defaults to the generic `errors.optionsLoadFailed`. */
   messageKey?: string;
+  /** For `useRetryFocus`, which puts the focus back on it when the retry fails too. */
+  retryButtonId?: string;
   'data-testid'?: string;
 }
 
@@ -21,6 +23,7 @@ interface OptionsLoadErrorProps {
 export default function OptionsLoadError({
   onRetry,
   messageKey = 'errors.optionsLoadFailed',
+  retryButtonId,
   'data-testid': testId = 'options-load-error',
 }: OptionsLoadErrorProps) {
   const { t } = useTranslation();
@@ -30,7 +33,14 @@ export default function OptionsLoadError({
       sx={{ flexBasis: '100%', my: 1 }}
       data-testid={testId}
       action={
-        <Button color="inherit" size="small" onClick={onRetry} sx={{ minHeight: 48, minWidth: 48 }} data-testid={`${testId}-retry`}>
+        <Button
+          id={retryButtonId}
+          color="inherit"
+          size="small"
+          onClick={onRetry}
+          sx={{ minHeight: 48, minWidth: 48 }}
+          data-testid={`${testId}-retry`}
+        >
           {t('common.retry')}
         </Button>
       }

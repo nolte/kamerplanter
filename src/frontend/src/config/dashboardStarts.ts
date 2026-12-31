@@ -1,8 +1,9 @@
 import type { DashboardLayout } from '@/api/types';
+import type { DashboardTemplateKey } from '@/config/dashboardTemplates';
 import { DASHBOARD_LAYOUT_SCHEMA_VERSION } from '@/config/dashboardWidgetCatalog';
 
 /**
- * What a new dashboard or view can begin with (REQ-045 §3.10). The create dialog offers this list in this order, worded
+ * What a new dashboard or view can begin with (REQ-045 §3.10); a dashboard also with a template (§3.11). The create dialog offers this list in this order, worded
  * by `dashboard.views.starts.<key>`.
  */
 export const DASHBOARD_STARTS = [
@@ -18,4 +19,4 @@ export const DASHBOARD_STARTS = [
   },
 ] as const;
 
-export type DashboardStart = (typeof DASHBOARD_STARTS)[number]['key'];
+export type DashboardStart = (typeof DASHBOARD_STARTS)[number]['key'] | DashboardTemplateKey;

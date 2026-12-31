@@ -7,7 +7,7 @@ Kategorie: Benutzerführung
 Fokus: Beides (Frontend-Schwerpunkt, additive Backend-Erweiterung)
 Technologie: React, TypeScript, MUI, Redux Toolkit, FastAPI, ArangoDB
 Status: Entwurf
-Version: 1.6 (Katalog § 1.3 vollständig an `moduleCatalog.ts` angeglichen, Guard)
+Version: 1.7 (Widgets einer Dashboard-Vorlage unabhängig von der Erfahrungsstufe, F-53); 1.6 (Katalog § 1.3 vollständig an `moduleCatalog.ts` angeglichen, Guard)
 Abhängigkeit: REQ-020 (UserPreference-API), REQ-021 (Erfahrungsstufen), REQ-009 (Dashboard-Widgets), REQ-027 (Light-Modus), REQ-024 (Abgrenzung RBAC), REQ-030 (Benachrichtigungen, optional), REQ-050 (Tagebuch-Übersicht — Modul `diary`), REQ-053 (Garten-/Beetplanung — Modul `garden_planner`), UI-NFR-001 (Mobile-First)
 ```
 
@@ -15,6 +15,7 @@ Abhängigkeit: REQ-020 (UserPreference-API), REQ-021 (Erfahrungsstufen), REQ-009
 
 | Version | Datum | Änderungen |
 |---------|-------|-----------|
+| 1.7 | 2026-12-31 | **Widgets einer Dashboard-Vorlage (F-53, #3141, Betreiberentscheidung 2026-12-26):** Sie erscheinen unabhängig von der Erfahrungsstufe; nur ein ausdrücklich ausgeblendetes Modul blendet sie aus (§ 1.1, § 4.3). Für alles andere bleibt die Stufe wirksam. |
 | 1.6 | 2026-12-23 | Katalog § 1.3 vollständig an `src/frontend/src/config/moduleCatalog.ts` angeglichen (#3318, Betreiberentscheidungen D1–D6 vom 2026-12-15). **Entfernt:** `care` (kein Modul im Code; `/pflege` ist eine Weiterleitung, #3315 E1), `sensors` und `smart_home` (kein Modul im Code; der Smart-Home-Schalter ist eine eigene Sperre, siehe § 1.3 „Smart-Home-Schalter“). **Geändert:** `automation` hat das Default-Level `beginner` und hängt am Smart-Home-Schalter (`beginner¹`); `ai` heißt „KI-Erkennung“ (der Assistent ist ein eigenes Modul). **Ergänzt:** `aquaponics` (expert), `overwintering` (intermediate), `phases` (expert), `inventory` (expert), `ai_assistant` (beginner; `/ki-assistent`, `/diagnose`), `glossary` (beginner). **`social`** bleibt, markiert als „geplant (REQ-055), noch nicht im Code“. Die Spalte „Beispiel-Navigationspfade“ heißt jetzt **„Navigationspfade“** und führt genau die `navPaths` des Codes; Erläuterungen stehen unter der Tabelle. § 1.1 (Formel), § 4.1 (Typ, Beispiel), § 4.2, § 4.3 (längstes Präfix statt erstem Treffer, Reihenfolge der Sidebar-Prüfung, Smart-Home-Hinweis des `ModuleGuard`), § 4.4, § 5 (Smart-Home ist kein Modul-Chip) und § 6 (Akzeptanzkriterium zur Smart-Home-Sperre) folgen dem Code. Neuer Guard `src/frontend/src/test/guards/moduleCatalogMatchesReq042.test.ts` vergleicht Key, Default-Level, Core-Status, Navigationspfade und Smart-Home-Sperre in beide Richtungen. Keine Verhaltensänderung im Code. |
 | 1.5 | 2026-12-15 | Modul `inventory` (InvenTree-Anbindung, `/inventree`, REQ-016) hat das Default-Level **Experte** statt Einsteiger (#3315, Betreiberentscheidung E3 vom 2026-12-15; REQ-021 v1.6). Ein Einsteiger betreibt keine externe InvenTree-Instanz; der Menüpunkt erscheint deshalb erst ab Experte, ein Direktaufruf zeigt den Hinweis „Modul ausgeblendet", und die persönliche Übersteuerung (`enabled`) blendet ihn auf jeder Stufe ein. Der Katalog § 1.3 führt für `inventory` weiterhin keine eigene Zeile; der vollständige Abgleich des Katalogs mit `moduleCatalog.ts` folgt separat (#3318). |
 | 1.4 | 2026-12-15 | Katalog § 1.3 für die Module der Sektion Standorte und für `runs` an `moduleCatalog.ts` angeglichen (#3276): `locations` besitzt nur `/standorte/sites`, `/standorte/locations`, `/standorte/slots` und `/standorte/historie` statt des ganzen Präfixes `/standorte`; `tanks` → `/standorte/tanks`, `substrates` → `/standorte/substrates`; `watering` besitzt zusätzlich die Legacy-Liste `/standorte/watering-events` (Menüpunkt „Tank-Gießvorgänge“); `runs` nennt Staffelanbau `/durchlaeufe/succession-plans` unter seinem Präfix. Default-Level und Core-Status unverändert. Die Sektion Standorte ist jetzt für Einsteiger sichtbar (REQ-021 v1.5); Substrate, Tanks und Tank-Gießvorgänge bleiben über ihre Module Experte. Weitere Abweichungen des Katalogs zum Code (u. a. `care`, `sensors`, `smart_home`, `social` ohne Code-Eintrag; `aquaponics`, `overwintering`, `phases`, `inventory`, `ai_assistant`, `glossary` ohne Spec-Zeile) sind nicht Teil dieser Änderung. |
@@ -73,6 +74,11 @@ Ist ein Modul ausgeblendet, verschwinden konsistent:
 - die zugehörigen **Navigationspunkte** in der Seitenleiste (REQ-021 § 3.3),
 - die zugehörigen **Dashboard-Widgets** (REQ-009),
 - die zugehörigen **Quick-Actions** und Schnellzugriffe.
+
+**Ausnahme für Dashboard-Vorlagen (v1.7, Betreiberentscheidung 2026-12-26):** Wer ein Dashboard aus einer Vorlage anlegt
+(REQ-045 §3.11), hat ihre Widgets bewusst gewählt. Für diese Widgets zählt die Erfahrungsstufe nicht: Ausgeblendet werden sie nur,
+wenn ihr Modul ausdrücklich `disabled` ist. Das gilt je Widget-Instanz (`shown_at_every_level`), nicht für das Modul:
+Navigation, Quick-Actions, andere Widgets und das Standard-Dashboard folgen weiter der Stufe.
 
 Die zugehörigen **Daten bleiben unangetastet**; Wiedereinblenden stellt den vollen Funktionsumfang sofort wieder her.
 
@@ -295,7 +301,7 @@ export function useModuleVisibility() {
 ### 4.3 Integrationspunkte
 
 - **Sidebar (`Sidebar.tsx`):** Filtert Navigationspunkte zusätzlich zum Erfahrungs-Tiering über `isPathVisible(path)`. Reihenfolge: zuerst die Modul-Prüfung (`isPathVisible` — Smart-Home-Sperre, Übersteuerung, Default-Level des Moduls); ein Menüpunkt, dessen Seite der `ModuleGuard` abweisen würde, wird nie angeboten. Danach gilt das eigene Level des Menüpunkts (REQ-021 § 3.3), außer das besitzende Modul ist per Übersteuerung `enabled` — dann erscheint der Menüpunkt auf jeder Stufe. Das Menüpunkt-Level kann also nur mehr ausblenden als das Modul, nie mehr zeigen. Vor beidem steht für die Menüpunkte von `ai_assistant` das serverseitige KI-Feature-Flag: Meldet der Server die KI-Funktion als abgeschaltet, entfallen sie auch bei einer Übersteuerung `enabled` (§ 1.3).
-- **Dashboard (`REQ-009`):** Jedes modulgebundene Widget prüft `isModuleVisible(moduleKey)` vor dem Rendern. Ausgeblendete Module erzeugen keine leeren Platzhalter.
+- **Dashboard (`REQ-009`):** Jedes modulgebundene Widget prüft `isModuleVisible(moduleKey)` vor dem Rendern; ein Widget aus einer Vorlage prüft nur `isModuleDisabled(moduleKey)` (§ 1.1). Ausgeblendete Module erzeugen keine leeren Platzhalter.
 - **Quick-Actions / Schnellzugriffe:** Aktionen, die zu einem ausgeblendeten Modul führen, werden entfernt.
 - **Deep-Link-Guard (`ModuleGuard`):** Route-Wrapper. Wird eine Route eines ausgeblendeten Moduls direkt per URL aufgerufen, wird die Seite **nicht** mit 404 abgewiesen, sondern zeigt einen Hinweis „Dieses Modul ist ausgeblendet" mit Button „In Einstellungen aktivieren". So gehen geteilte/gespeicherte Links nicht verloren. Ist die Route allein durch den Smart-Home-Schalter gesperrt (§ 1.3), nennt der Hinweis stattdessen den Schalter und führt in dessen Einstellungen.
 - **Unterpunkte im Pfadraum eines Kern-Moduls (`garden_planner`, REQ-053):** `isPathVisible` findet den Katalog-Eintrag mit dem **längsten** passenden `navPaths`-Präfix (§ 1.3). Eine konkrete Route wie `/standorte/sites/abc/plan` passt nur auf das Präfix `/standorte/sites` des Kern-Moduls `locations` — das parametrisierte `/standorte/sites/:key/plan` gleicht keinem echten Pfad — und würde dadurch immer als sichtbar gelten. Solche Module werden deshalb **nicht** über das Pfad-Präfix, sondern an ihrem Einstiegspunkt gesteuert: Die Site-Detailseite rendert den „Plan"-Einstieg nur bei `isModuleVisible('garden_planner')`, und die Plan-Route trägt den `ModuleGuard` mit explizitem Modul-Key. Der Katalogeintrag führt die Route trotzdem (Dokumentation, Dashboard-Widgets), parametrisierte Segmente (`:key`) werden beim Präfix-Vergleich nicht ausgewertet.
@@ -326,6 +332,7 @@ Im Onboarding-Wizard (REQ-020) kann ein optionaler Schritt „Was möchtest du n
 - [ ] Ein als `enabled` markiertes Modul erscheint auch dann, wenn die aktuelle Erfahrungsstufe es per Default ausblenden würde — ausgenommen ein Modul mit Smart-Home-Sperre bei ausgeschaltetem Schalter.
 - [ ] Ein Modul mit Smart-Home-Sperre (`requiresSmartHome`, § 1.3) ist bei `smart_home_enabled == false` auf jeder Erfahrungsstufe und trotz Übersteuerung `enabled` ausgeblendet; mit eingeschaltetem Schalter folgt es der normalen Auflösung.
 - [ ] Module ohne Übersteuerung folgen weiterhin automatisch der Erfahrungsstufe; ein Stufenwechsel verändert ihre Sichtbarkeit.
+- [ ] Widgets aus einer Dashboard-Vorlage erscheinen auf jeder Erfahrungsstufe; ein als `disabled` markiertes Modul blendet auch sie aus.
 - [ ] Kern-Module (Dashboard, Meine Pflanzen, Standorte, Einstellungen, Onboarding) lassen sich nicht ausblenden und werden im Dialog als fixiert dargestellt.
 - [ ] Das Ausblenden eines Moduls löscht keine Daten; Wiedereinblenden stellt den vollen Funktionsumfang wieder her.
 - [ ] Der direkte URL-Aufruf einer Route eines ausgeblendeten Moduls zeigt einen Reaktivierungs-Hinweis statt eines 404.

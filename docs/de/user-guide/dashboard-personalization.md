@@ -43,7 +43,7 @@ Du kannst je Garten bis zu 10 Dashboards anlegen, zum Beispiel eins für das Woh
 
 Neben der Auswahl stehen die Menüs **„Dashboard"** und **„Ansicht"**. Beide funktionieren auf jeder Bildschirmgröße und vollständig mit der Tastatur:
 
-- **Neues Dashboard** / **Neue Ansicht** — vergib einen Namen und wähle, womit es beginnt: **Mit dem Standard** (eine Kopie der Widgets, die zu deiner Erfahrungsstufe passen) oder **Leer**.
+- **Neues Dashboard** / **Neue Ansicht** — vergib einen Namen und wähle, womit es beginnt: **Mit dem Standard** (eine Kopie der Widgets, die zu deiner Erfahrungsstufe passen) oder **Leer**. Ein neues Dashboard kann auch mit einer [Vorlage](#vorlagen) beginnen.
 - **Umbenennen** und **Duplizieren**
 - **Als Standard festlegen** (nur Dashboards) — dieses Dashboard öffnet sich dann zuerst.
 - **Nach oben** / **Nach unten** (Dashboards) und **Nach links** / **Nach rechts** (Ansichten) — ändert die Reihenfolge in der Auswahl oder in den Tabs.
@@ -51,6 +51,27 @@ Neben der Auswahl stehen die Menüs **„Dashboard"** und **„Ansicht"**. Beide
 - **Löschen** — nach einer Rückfrage. Das letzte Dashboard und die letzte Ansicht lassen sich nur zurücksetzen. Löschst du dein Standard-Dashboard, wird das erste verbleibende zum Standard.
 
 Ist die Grenze von 10 erreicht, steht der Grund direkt beim Menüeintrag. Solange du Widgets bearbeitest, sind beide Menüs gesperrt.
+
+### Mit einer Vorlage beginnen {#vorlagen}
+
+Für fünf typische Fälle musst du dir die Widgets nicht selbst zusammensuchen. Wähle beim Anlegen eines Dashboards unter **Vorlagen**:
+
+| Vorlage | Was du siehst |
+|---------|---------------|
+| Zimmerpflanzen | Pflege der nächsten 7 Tage, Pflanzen-Kacheln, Pflanzen nach Standort, Aufgaben, Tipp des Tages |
+| Balkon | Wetter, Gießen in den nächsten 3 Tagen, Winterschutz, Pflanzen-Kacheln, Aufgaben |
+| Gemüsegarten | Aufgaben mit Überfälligem, Wetter, Pflanzen nach Phase, Pflanzen-Kacheln, Pflege der nächsten 7 Tage, Winterschutz |
+| Gewächshaus | Pflanzen nach Phase, Pflanzen-Kacheln, Pflege der nächsten 3 Tage, Aufgaben, Wetter, Winterschutz |
+| Hydrokultur | [Tankstatus](dashboard.md#tank-uebersicht), Aufgaben, Düngen in den nächsten 7 Tagen, Pflanzen nach Phase, Pflanzen-Kacheln |
+
+Das Dashboard gehört danach ganz dir: Du kannst es umbenennen, umbauen und löschen. Seine Widgets siehst du unabhängig von deiner Erfahrungsstufe.
+
+Kann ein Widget gerade nicht angezeigt werden, etwa weil du sein [Modul ausgeblendet](module-visibility.md) hast oder KI nicht eingeschaltet ist, lässt Kamerplanter es weg. Welche Widgets fehlen und warum, liest du im Dialog, bevor du das Dashboard anlegst. Möchtest du sie doch, sorge zuerst dafür, dass es sie gibt:
+
+- **Modul ausgeblendet:** Blende es unter [Modul-Sichtbarkeit](module-visibility.md) wieder ein.
+- **KI nicht eingeschaltet:** Das kannst du nicht selbst ändern. Wer sie einschaltet, steht unter [KI-Assistent](ai-assistant.md#so-ist-der-ki-assistent-aufgebaut-drei-stufen-freischaltung). Im Light-Modus gibt es diese Widgets nicht.
+
+Solange Kamerplanter noch nicht weiß, welche Widgets es bei dir gibt, kannst du keine Vorlage wählen. Lässt sich das nicht laden, steht im Dialog ein Hinweis mit dem Knopf **„Erneut versuchen"**.
 
 ---
 
@@ -138,13 +159,13 @@ Verlässt du die Ansicht, solange noch ungespeicherte Änderungen offen sind, fr
 
 ## Nicht verfügbare Widgets {#nicht-verfuegbare-widgets}
 
-Ein Widget kann in deinem Dashboard stehen, ohne dass es gerade nutzbar ist: Du hast sein Modul ausgeblendet, Smart Home ist ausgeschaltet, oder deine Version von Kamerplanter kennt es nicht. Ein solches Widget geht nicht verloren.
+Ein Widget kann in deinem Dashboard stehen, ohne dass es gerade nutzbar ist: Du hast sein Modul ausgeblendet, es braucht [KI](ai-assistant.md#so-ist-der-ki-assistent-aufgebaut-drei-stufen-freischaltung) und die ist nicht eingeschaltet, oder deine Version von Kamerplanter kennt es nicht. Ein solches Widget geht nicht verloren.
 
 - **Beim Ansehen** siehst du es nicht.
 - **Im Bearbeiten-Modus** steht an seiner Stelle ein Platzhalter „Nicht verfügbar" mit dem Grund und dem Knopf **„Entfernen"**.
 - **In den Einstellungen** steht der Grund beim Widget in der Liste „Anordnen & Größe", daneben das Symbol zum Entfernen. Auf dem Smartphone ist das der Weg zum Aufräumen.
 
-Sobald das Widget wieder verfügbar ist, zum Beispiel weil du sein Modul einblendest, erscheint es an seinem alten Platz.
+Sobald das Widget wieder verfügbar ist, zum Beispiel weil du sein Modul einblendest oder KI eingeschaltet wurde, erscheint es an seinem alten Platz.
 
 ---
 
@@ -192,17 +213,18 @@ Viele Widget-Panels sind zugleich Sprungziele: Außerhalb des Bearbeiten-Modus �
 
 | Widget | Beschreibung |
 |--------|-------------|
-| Tankstatus | Füllstände deiner Nährlösungstanks. |
+| Tankstatus | [Füllstand und nächste Wartung](dashboard.md#tank-uebersicht) deiner Tanks. |
 
 ### Widgets einstellen {#widgets-einstellen}
 
-Vier Widgets haben eigene Einstellungen:
+Fünf Widgets haben eigene Einstellungen:
 
 | Widget | Einstellungen |
 |--------|---------------|
 | Aufgaben heute | Standort, Anzahl der Aufgaben (1 bis 20, Vorgabe 5), überfällige Aufgaben zeigen |
 | Pflege-Erinnerungen | Standort, Pflegeart (Gießen, Düngen, Umtopfen), Zeitraum (heute, nächste 3 oder 7 Tage, Vorgabe 3) |
 | Pflanzen-Übersicht | Gruppieren nach Phase oder Standort |
+| Tankstatus | Nur auffällige Tanks zeigen |
 | Ernteprognose | Zeitraum in Tagen |
 
 Wähle **Konfigurieren** im Menü des Widgets (auf dem Smartphone: das Zahnrad-Symbol neben dem Widget in den Einstellungen). Einen Wert außerhalb des erlaubten Bereichs nimmt der Dialog nicht an; ein geleertes Feld stellt die Vorgabe wieder her.
