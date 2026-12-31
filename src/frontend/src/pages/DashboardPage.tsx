@@ -305,7 +305,7 @@ export default function DashboardPage() {
       label,
       isFirst: idx <= 0,
       isLast: idx === orderedInstances.length - 1,
-      unavailableReasonKey: widgetUnavailableReason(instance.widget_key),
+      unavailableReasonKey: widgetUnavailableReason(instance.widget_key, instance.shown_at_every_level),
       hasConfig: widgetDefinition(instance.widget_key)?.hasConfig ?? false,
       onMoveUp: () =>
         mutate(
@@ -391,7 +391,7 @@ export default function DashboardPage() {
   // The edit surface shows unavailable widgets as well, so they can be removed there (REQ-045 §3.6).
   // Without them a view may show nothing and still not be empty: its widgets come back.
   const isUnavailable = effectiveLayout.widgets.length > 0;
-  const isEmpty = !effectiveLayout.widgets.some((w) => gridEditable || isWidgetRenderable(w.widget_key));
+  const isEmpty = !effectiveLayout.widgets.some((w) => gridEditable || isWidgetRenderable(w.widget_key, w.shown_at_every_level));
 
   if (loaded && !shown && !editMode && leaving !== visit) {
     return (
@@ -541,6 +541,7 @@ export default function DashboardPage() {
           shown={navigated}
           dashboards={dashboards}
           levelDefault={levelDefault}
+          unavailableReason={widgetUnavailableReason}
           locked={editMode}
           onLeaving={(isLeaving) => setLeaving(isLeaving ? visit : null)}
           focusTitle={focusTitle}
@@ -716,7 +717,7 @@ export default function DashboardPage() {
                 </Suspense>
               </Box>
             ) : (
-              <DashboardReadonlyGrid layout={effectiveLayout} renderableKeys={isWidgetRenderable} />
+              <DashboardReadonlyGrid layout={effectiveLayout} isRenderable={isWidgetRenderable} />
             )}
           </DashboardDataProvider>
         )}

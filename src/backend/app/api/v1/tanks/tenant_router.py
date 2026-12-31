@@ -27,6 +27,7 @@ from app.api.v1.tanks.schemas import (
     TankFillEventCreate,
     TankFillEventResponse,
     TankFillEventStatsResponse,
+    TankOverviewResponse,
     TankResponse,
     TankStateCreate,
     TankStateResponse,
@@ -71,6 +72,20 @@ def get_all_due_maintenances(
     """List all due tank maintenances across the tenant."""
     dues = service.get_all_due_maintenances(tenant_key=ctx.tenant_key)
     return [DueMaintenanceResponse(**d) for d in dues]
+
+
+@router.get("/overview", response_model=TankOverviewResponse)
+def get_tank_overview(
+    only_conspicuous: Annotated[
+        bool, Query(description="Only tanks with a low level or a maintenance step overdue or never performed.")
+    ] = False,
+    limit: Annotated[int, Query(ge=1, le=50)] = 10,
+    ctx: TenantContext = Depends(get_current_tenant),
+    service: TankService = Depends(get_tank_service),
+) -> TankOverviewResponse:
+    """Latest fill level and next maintenance step per tank, the conspicuous ones first (REQ-009 §1.9)."""
+    overview = service.get_overview(tenant_key=ctx.tenant_key, only_conspicuous=only_conspicuous, limit=limit)
+    return TankOverviewResponse.model_validate(overview, from_attributes=True)
 
 
 @router.get("", response_model=list[TankResponse])

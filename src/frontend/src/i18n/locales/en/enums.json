@@ -625,7 +625,8 @@
     "maintenanceStatus": {
       "ok": "OK",
       "due_soon": "Due Soon",
-      "overdue": "Overdue"
+      "overdue": "Overdue",
+      "never_performed": "Never performed"
     },
     "sensorMetricType": {
       "ph": "pH Value",

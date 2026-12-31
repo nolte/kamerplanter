@@ -17,6 +17,7 @@ import type { DashboardChange, DashboardChangeResult } from '@/api/endpoints/das
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import DashboardManageMenu, { type ManageAction } from '@/components/dashboard/DashboardManageMenu';
 import { DASHBOARD_STARTS, type DashboardStart } from '@/config/dashboardStarts';
+import { DASHBOARD_TEMPLATES, freeName, resolveTemplate } from '@/config/dashboardTemplates';
 import { useNotification } from '@/hooks/useNotification';
 import {
   DEFAULT_DASHBOARD_PATH,
@@ -28,7 +29,8 @@ import {
   viewName,
 } from '@/lib/dashboardAddress';
 import { dashboardChangeErrorKey, dashboardSaveErrorKey } from '@/lib/dashboardErrors';
-import { useAppDispatch } from '@/store/hooks';
+import { useAppDispatch, useAppSelector } from '@/store/hooks';
+import { fetchWidgetCatalog } from '@/store/slices/dashboardSlice';
 import { changeDashboards, saveDashboardLayout, type ShownDashboardView } from '@/store/slices/dashboardsSlice';
 
 const DashboardNameDialog = lazy(() => import('@/components/dashboard/DashboardNameDialog'));
@@ -64,6 +66,7 @@ export default function DashboardManagement({
   shown,
   dashboards,
   levelDefault,
+  unavailableReason,
   locked,
   onLeaving,
   focusShown,
@@ -72,6 +75,8 @@ export default function DashboardManagement({
   dashboards: UserDashboard[];
   /** The experience level's default layout: one of the starts of a new dashboard. */
   levelDefault: DashboardLayout;
+  /** Why a widget is not available, and whether for a template, which the experience level does not narrow. */
+  unavailableReason: (widgetKey: string, atEveryLevel: boolean) => string | null;
   /** An edit session is open: nothing is managed then, only looked at (§3.8). */
   locked: boolean;
   /** Called before the shown view may vanish by the user's own doing, and with `false` if it did not. */
@@ -83,6 +88,11 @@ export default function DashboardManagement({
   const navigate = useNavigate();
   const dispatch = useAppDispatch();
   const notification = useNotification();
+  // Which widgets there are: a template could not say before what it leaves out.
+  const catalogStatus = useAppSelector(({ dashboard: { catalogLoaded, loading, error } }) => {
+    if (catalogLoaded) return 'ready';
+    return error && !loading ? 'failed' : 'loading';
+  });
   const [dialog, setDialog] = useState<OpenDialog | null>(null);
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
@@ -162,8 +172,23 @@ export default function DashboardManagement({
   const toNewView = ({ dashboard: d }: DashboardChangeResult) =>
     dashboardPath(dashboard.key, d?.views.find((v) => !views.some((old) => old.view_id === v.view_id))?.view_id);
 
+  const templateOf = (start: DashboardStart) => {
+    const template = DASHBOARD_TEMPLATES.find(({ key }) => key === start);
+    return template && resolveTemplate(template, (key) => unavailableReason(key, true));
+  };
+
+  /** What a new dashboard is called until the user names it. */
+  const suggestedName = (start: DashboardStart) =>
+    DASHBOARD_TEMPLATES.some(({ key }) => key === start)
+      ? freeName(
+          t(`dashboard.views.starts.${start}.label`),
+          dashboards.map((d) => d.name),
+        )
+      : t('dashboard.views.newDashboard', { number: dashboards.length + 1 });
+
   const create = (scope: Scope, name: string, start: DashboardStart) => {
-    const layout = DASHBOARD_STARTS.find(({ key }) => key === start)!.layout(levelDefault);
+    const layout =
+      templateOf(start)?.layout ?? DASHBOARD_STARTS.find(({ key }) => key === start)!.layout(levelDefault);
     return scope === 'dashboard'
       ? apply(
           { type: 'create', name, views: [{ name: null, layout }] },
@@ -361,10 +386,20 @@ export default function DashboardManagement({
               openDialog.step === 'rename'
                 ? names[openDialog.scope]
                 : openDialog.scope === 'dashboard'
-                  ? t('dashboard.views.newDashboard', { number: dashboards.length + 1 })
+                  ? suggestedName('default')
                   : t('dashboard.views.unnamedView', { number: views.length + 1 })
             }
             withStart={openDialog.step === 'create'}
+            templates={
+              openDialog.scope === 'dashboard'
+                ? {
+                    suggestedName,
+                    leftOut: (start) => templateOf(start)?.leftOut ?? [],
+                    status: catalogStatus,
+                    onRetry: () => void dispatch(fetchWidgetCatalog()),
+                  }
+                : undefined
+            }
             saving={busy}
             onClose={close}
             onSubmit={(name, start) =>

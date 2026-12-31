@@ -21,9 +21,8 @@ Zuerst kommt [F-62](../features/tenant-archive-own-species.md) (eigene Arten vol
 steht am Schluss, weil es alle Ablehnungsgründe zeigt und einer davon („eigene
 Art gibt es hier schon“) erst mit F-62 entsteht.
 
-**Der Wertsatz ist ein Vorschlag der Planung vom 2026-12-31** und vom Betreiber
-noch nicht im Wortlaut bestätigt. Bis zum Start des Sprints ist er änderbar,
-danach nicht mehr.
+**Der Wertsatz ist vom Betreiber am 2026-12-31 freigegeben**, im Wortlaut des
+Vorschlags der Planung. Nach dem Start des Sprints ist er nicht mehr änderbar.
 
 Der value-verifizierende Nachweis ist **F-62 `acceptance-1`**: Eine eigene Art
 mit eigenem Lebenszyklus ist nach dem Umzug vollständig da. Den zweiten Satzteil

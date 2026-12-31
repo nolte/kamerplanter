@@ -32,7 +32,7 @@ const NO_DASHBOARDS: UserDashboard[] = [];
 export function useDashboardLayout(address: DashboardAddress = {}) {
   const dispatch = useAppDispatch();
   const { level } = useExpertiseLevel();
-  const { isModuleVisible, isSmartHomeEnabled } = useModuleVisibility();
+  const { isModuleVisible, isModuleDisabled, isSmartHomeEnabled } = useModuleVisibility();
   const dashboards = useAppSelector((s) => s.dashboards);
   const status = dashboards?.status ?? 'idle';
   const items = dashboards?.items;
@@ -120,19 +120,25 @@ export function useDashboardLayout(address: DashboardAddress = {}) {
     /** Why a widget is not available (i18n key), or `null` when it is: this
      *  version does not know it, the server refuses it, smart home is off (#587)
      *  or its module is hidden (REQ-042). Before the catalog loads we stay
-     *  optimistic (O-001 parallel load) so rendering is not blocked. */
-    const widgetUnavailableReason = (widgetKey: string): string | null => {
+     *  optimistic (O-001 parallel load) so rendering is not blocked.
+     *  `atEveryLevel`: the widget came with a template, where only a module hidden
+     *  explicitly counts, not the experience level (REQ-042 §1.1). */
+    const widgetUnavailableReason = (widgetKey: string, atEveryLevel = false): string | null => {
       const def = widgetDefinition(widgetKey);
       if (!def) return 'dashboard.gate.unknownWidget';
       const entry = catalogByKey.get(widgetKey);
       if (entry && !entry.available) return entry.unavailable_reason ?? 'dashboard.gate.moduleHidden';
       if (def.requiresSmartHome && !isSmartHomeEnabled) return 'dashboard.gate.smartHomeOff';
-      if (def.requiredModule && !isModuleVisible(def.requiredModule)) return 'dashboard.gate.moduleHidden';
+      const module = def.requiredModule;
+      if (module && (atEveryLevel ? isModuleDisabled(module) : !isModuleVisible(module))) {
+        return 'dashboard.gate.moduleHidden';
+      }
       return null;
     };
-    const isWidgetRenderable = (widgetKey: string): boolean => widgetUnavailableReason(widgetKey) === null;
+    const isWidgetRenderable = (widgetKey: string, atEveryLevel?: boolean): boolean =>
+      widgetUnavailableReason(widgetKey, atEveryLevel) === null;
 
-    const activeWidgets = layout.widgets.filter((w) => isWidgetRenderable(w.widget_key));
+    const activeWidgets = layout.widgets.filter((w) => isWidgetRenderable(w.widget_key, w.shown_at_every_level));
 
     return {
       layout,
@@ -156,5 +162,5 @@ export function useDashboardLayout(address: DashboardAddress = {}) {
       persist,
       save,
     };
-  }, [shown, items, dashboardKey, viewId, status, reload, stored, catalog, catalogLoaded, level, isModuleVisible, isSmartHomeEnabled, persist, save]);
+  }, [shown, items, dashboardKey, viewId, status, reload, stored, catalog, catalogLoaded, level, isModuleVisible, isModuleDisabled, isSmartHomeEnabled, persist, save]);
 }

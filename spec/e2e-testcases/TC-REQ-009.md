@@ -1161,6 +1161,33 @@ version: "2.0"
 
 ---
 
+### TC-009-046: Dashboard aus der Vorlage „Hydrokultur“ mit Tank-Übersicht anlegen
+
+**Requirement**: REQ-045 §3.11, REQ-009 §1.9 — Vorlagen beim Anlegen, Tank-Übersicht
+**Priority**: High
+**Category**: Happy Path
+**Preconditions**:
+- Nutzer ist eingeloggt (oder die App läuft im Light-Modus)
+- Es gibt einen Tank, dessen letzter Füllstand unter seiner Schwelle liegt
+- Die Bildschirmgröße beträgt 390 x 844
+
+**Test Steps**:
+1. Nutzer öffnet `/dashboard` und wählt im Menü „Dashboard“ den Eintrag „Neues Dashboard“, nur mit der Tastatur
+2. Nutzer geht mit Tab zur Auswahl und mit den Pfeiltasten zu „Hydrokultur“
+3. Nutzer bestätigt mit Enter
+
+**Expected Results**:
+- Der Name im Dialog folgt der gewählten Vorlage
+- Keine Auswahl ist niedriger als 48 px, und nichts muss waagerecht gescrollt werden
+- Das neue Dashboard erscheint unter diesem Namen
+- Die Tank-Übersicht nennt den Tank, kennzeichnet ihn als „Niedrig“ und führt zu seiner Seite
+
+**Postconditions**: Das Dashboard wird wieder gelöscht
+
+**Tags**: [req-009, req-045, dashboard, templates, tank-status, keyboard, mobile]
+
+---
+
 ## Abdeckungsübersicht
 
 | Spec-Abschnitt | Bereich | Testfälle |
@@ -1180,6 +1207,7 @@ version: "2.0"
 | §3 Dashboard-Konfiguration | Erstellen, Namensvalidierung, Grenzwert | TC-009-038, TC-009-039, TC-009-040 |
 | §4 Auth & Autorisierung | Unauthentifiziert, Tenant-Isolation, Viewer-Rolle | TC-009-004, TC-009-036, TC-009-037 |
 | §1.8 Pflege-Widgets | Im Widget bestätigen, Betrachter ohne Aktionen | TC-009-044, TC-009-045 |
+| §1.9 Tank-Übersicht | Aus der Vorlage „Hydrokultur“ | TC-009-046 |
 | §6 DoD Performance | Ladezeit <1s | TC-009-043 |
 
 ### Nicht abgedeckte Bereiche (Scope-Einschränkung)

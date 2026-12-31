@@ -22,9 +22,8 @@ Zuerst kommt [F-55](../features/catalogue-natural-keys.md) (eindeutige Namen im 
 der Duplikate für den Admin), danach [F-56](../features/tenant-archive-natural-keys.md) (Namen im
 Archiv und im Import).
 
-**Der Wertsatz ist ein Vorschlag der Planung vom 2026-12-31** und vom Betreiber
-noch nicht im Wortlaut bestätigt. Bis zum Start des Sprints ist er änderbar,
-danach nicht mehr.
+**Der Wertsatz ist vom Betreiber am 2026-12-31 freigegeben**, im Wortlaut des
+Vorschlags der Planung. Nach dem Start des Sprints ist er nicht mehr änderbar.
 
 Der value-verifizierende Nachweis ist **F-56 `acceptance-1`**: Umzug zwischen
 zwei getrennt eingerichteten Installationen mit denselben Namen wie in der Quelle.

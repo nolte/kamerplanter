@@ -210,6 +210,8 @@ Wenn du eine Wartung durchgeführt hast:
 2. Trage Datum, Dauer und eventuelle Beobachtungen ein.
 3. Das nächste Wartungsdatum wird automatisch berechnet.
 
+Solange du einen Schritt aus dem Wartungsplan noch nie erfasst hast, steht dort „Noch nie ausgeführt“ statt eines Termins. Ab der ersten Erfassung rechnet Kamerplanter von diesem Tag an weiter.
+
 ---
 
 ## Tank-Warnungen

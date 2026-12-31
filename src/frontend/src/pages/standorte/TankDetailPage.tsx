@@ -109,6 +109,13 @@ const severityColor: Record<string, 'error' | 'warning' | 'info'> = {
   low: 'info',
 };
 
+const maintenanceStatusColor: Record<DueMaintenance['status'], 'error' | 'warning' | 'success'> = {
+  ok: 'success',
+  due_soon: 'warning',
+  never_performed: 'warning',
+  overdue: 'error',
+};
+
 const sourceChipColor: Record<string, 'default' | 'primary' | 'success' | 'secondary'> = {
   manual: 'default',
   ha_auto: 'primary',
@@ -434,7 +441,7 @@ export default function TankDetailPage() {
     { id: 'nextDue', label: t('pages.tanks.nextDue'), render: (r) => formatDate(r.next_due) },
     {
       id: 'status', label: t('pages.tanks.status'), render: (r) => (
-        <Chip label={t(`enums.maintenanceStatus.${r.status}`)} size="small" color={r.status === 'overdue' ? 'error' : r.status === 'due_soon' ? 'warning' : 'success'} />
+        <Chip label={t(`enums.maintenanceStatus.${r.status}`)} size="small" color={maintenanceStatusColor[r.status]} />
       ), searchValue: (r) => t(`enums.maintenanceStatus.${r.status}`),
     },
     { id: 'priority', label: t('pages.tanks.priority'), render: (r) => t(`enums.maintenancePriority.${r.priority}`), searchValue: (r) => t(`enums.maintenancePriority.${r.priority}`) },
@@ -520,7 +527,7 @@ export default function TankDetailPage() {
   if (error) return <ErrorDisplay error={error} onRetry={() => void load()} />;
   if (!tank) return <ErrorDisplay error={t('errors.notFound')} />;
 
-  const overdueDueCount = dueMaintenances.filter((d) => d.status === 'overdue' || d.status === 'due_soon').length;
+  const overdueDueCount = dueMaintenances.filter((d) => d.status !== 'ok').length;
 
   return (
     <Box data-testid="tank-detail-page">
@@ -1014,7 +1021,7 @@ export default function TankDetailPage() {
                             <Chip
                               label={t(`enums.maintenanceStatus.${r.status}`)}
                               size="small"
-                              color={r.status === 'overdue' ? 'error' : r.status === 'due_soon' ? 'warning' : 'success'}
+                              color={maintenanceStatusColor[r.status]}
                             />
                           ),
                         },

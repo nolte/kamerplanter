@@ -1,7 +1,7 @@
 ---
 id: F-53
 title: Dashboard aus Vorlage anlegen
-status: ready
+status: in_progress
 roadmap_item: R-22
 sprint: 19
 created: 2026-12-26
@@ -106,29 +106,38 @@ der Lieferung von R-21 ist vorgesehen).
 
 ## Acceptance criteria
 
-- [ ] **acceptance-1** Der Dialog zum Anlegen eines Dashboards bietet neben „leer“ und „Standard der Erfahrungsstufe“ die fünf Vorlagen Zimmerpflanzen, Balkon, Gemüsegarten, Gewächshaus und Hydrokultur an, jede mit Name und kurzer Beschreibung, auf Deutsch und Englisch.
-- [ ] **acceptance-2** Wer eine Vorlage wählt, erhält ein eigenes Dashboard mit einer Ansicht und den Widgets der Vorlage; es lässt sich wie jedes andere umbenennen, bearbeiten und löschen, und eine spätere Änderung der Vorlage verändert es nicht.
-- [ ] **acceptance-3** Jede Vorlage enthält nur Widgets, die der Katalog als „zeigt Daten“ führt; kein Widget eines aus einer Vorlage angelegten Dashboards zeigt „In Vorbereitung“.
-- [ ] **acceptance-4** Die Widgets einer Vorlage erscheinen unabhängig von der Erfahrungsstufe. Ein Widget, das für den Nutzer nicht verfügbar ist (Modul ausdrücklich ausgeblendet, kein KI-Anbieter), wird beim Anlegen weggelassen, und der Dialog nennt vor dem Anlegen, welche Widgets fehlen und warum; ein verfügbares Widget ohne Daten (kein Standort für das Wetter, kein Tank) bleibt Teil des Dashboards, und sein Leerzustand führt zur Einrichtung (Betreiberentscheidungen 2026-12-26).
-- [ ] **acceptance-5** Hat der Nutzer im Garten schon 10 Dashboards, lässt sich auch aus einer Vorlage keines anlegen; es erscheint dieselbe Meldung wie beim Anlegen eines leeren Dashboards.
-- [ ] **acceptance-6** Die Auswahl der Vorlage ist per Tastatur bedienbar, hat Touch-Ziele von mindestens 48 px, und unter 600 px Breite lässt sich eine Vorlage ohne horizontales Scrollen auswählen und das Dashboard anlegen.
-- [ ] **acceptance-7** Die Nutzerdoku (DE + EN) beschreibt die Vorlagen, REQ-045 nennt Vorlagen als Fähigkeit des Dashboards, und REQ-042 hält fest, dass Widgets einer gewählten Vorlage unabhängig von der Erfahrungsstufe erscheinen.
+- [x] **acceptance-1** Der Dialog zum Anlegen eines Dashboards bietet neben „leer“ und „Standard der Erfahrungsstufe“ die fünf Vorlagen Zimmerpflanzen, Balkon, Gemüsegarten, Gewächshaus und Hydrokultur an, jede mit Name und kurzer Beschreibung, auf Deutsch und Englisch.
+- [x] **acceptance-2** Wer eine Vorlage wählt, erhält ein eigenes Dashboard mit einer Ansicht und den Widgets der Vorlage; es lässt sich wie jedes andere umbenennen, bearbeiten und löschen, und eine spätere Änderung der Vorlage verändert es nicht.
+- [x] **acceptance-3** Jede Vorlage enthält nur Widgets, die der Katalog als „zeigt Daten“ führt; kein Widget eines aus einer Vorlage angelegten Dashboards zeigt „In Vorbereitung“.
+- [x] **acceptance-4** Die Widgets einer Vorlage erscheinen unabhängig von der Erfahrungsstufe. Ein Widget, das für den Nutzer nicht verfügbar ist (Modul ausdrücklich ausgeblendet, kein KI-Anbieter), wird beim Anlegen weggelassen, und der Dialog nennt vor dem Anlegen, welche Widgets fehlen und warum; ein verfügbares Widget ohne Daten (kein Standort für das Wetter, kein Tank) bleibt Teil des Dashboards, und sein Leerzustand führt zur Einrichtung (Betreiberentscheidungen 2026-12-26).
+- [x] **acceptance-5** Hat der Nutzer im Garten schon 10 Dashboards, lässt sich auch aus einer Vorlage keines anlegen; es erscheint dieselbe Meldung wie beim Anlegen eines leeren Dashboards.
+- [x] **acceptance-6** Die Auswahl der Vorlage ist per Tastatur bedienbar, hat Touch-Ziele von mindestens 48 px, und unter 600 px Breite lässt sich eine Vorlage ohne horizontales Scrollen auswählen und das Dashboard anlegen.
+- [x] **acceptance-7** Die Nutzerdoku (DE + EN) beschreibt die Vorlagen, REQ-045 nennt Vorlagen als Fähigkeit des Dashboards, und REQ-042 hält fest, dass Widgets einer gewählten Vorlage unabhängig von der Erfahrungsstufe erscheinen.
 
 ## Test hooks
 
-- **acceptance-1** — vitest on the create dialog of F-23: three kinds of start, five templates with name and description; i18n key parity DE/EN for the template names and descriptions — pending
-- **acceptance-2** — vitest: choosing a template creates one dashboard with one view and the template's widgets, which can be renamed, edited and deleted; unit test: a changed template definition leaves a stored dashboard unchanged, and the stored dashboard carries no template reference — pending
-- **acceptance-3** — contract test on the shared catalogue of F-22: every template widget key is a catalogue key carrying the new attribute "shows data" (added to the catalogue by this feature), every preset is valid against the widget's config schema (incl. "no location"), and the `lg` placements do not overlap and stay within each widget's min/max size and the column count (`md`/`sm` are derived client-side, `dashboardWidgetCatalog.ts:180-183`); vitest: none of the five rendered templates shows the `comingSoon` chip — pending
-- **acceptance-4** — vitest: at experience level beginner every template yields all its widgets (incl. `winter_protection`, `daily_tip` with a provider, `tank_status`); with an explicitly hidden module and in light mode (no AI provider) the widget is left out and the dialog lists it with its reason before creation; catalogue contract test that FE and BE apply the same rule to template widgets; with no site the weather widget stays and shows its setup hint; with no tank `tank_status` stays and shows its empty state (F-54 `acceptance-5`) — pending
-- **acceptance-5** — backend limit test of F-23 extended to the template path (11th dashboard → 422) + vitest: same message as for a blank dashboard — pending
-- **acceptance-6** — axe/a11y checks + keyboard-only path through the dialog; vitest at 599 px via `resizeViewport`; E2E `tests/e2e/test_req009_dashboard.py` extended by "create from template" — pending
-- **acceptance-7** — `mkdocs build --strict`; spec diff review of REQ-045 and REQ-042 (`:62-69`, `:298`) — pending
+- **acceptance-1** — vitest on the create dialog of F-23: three kinds of start, five templates with name and description; i18n key parity DE/EN for the template names and descriptions — `src/frontend/src/test/contracts/dashboardTemplates.contract.test.tsx`, `src/frontend/src/test/pages/DashboardPageTemplates.test.tsx`
+- **acceptance-2** — vitest: choosing a template creates one dashboard with one view and the template's widgets, which can be renamed, edited and deleted; unit test: a changed template definition leaves a stored dashboard unchanged, and the stored dashboard carries no template reference — `src/frontend/src/test/pages/DashboardPageTemplates.test.tsx`; Umbenennen und Löschen `src/frontend/src/test/pages/DashboardPageManage.test.tsx`; `tests/e2e/test_req009_dashboard.py::TestDashboardFromTemplate` (nicht lokal gelaufen)
+- **acceptance-3** — contract test on the shared catalogue of F-22: every template widget key is a catalogue key carrying the new attribute "shows data" (added to the catalogue by this feature), every preset is valid against the widget's config schema (incl. "no location"), and the `lg` placements do not overlap and stay within each widget's min/max size and the column count (`md`/`sm` are derived client-side, `dashboardWidgetCatalog.ts:180-183`); vitest: none of the five rendered templates shows the `comingSoon` chip — `src/backend/tests/contracts/test_dashboard_templates_contract.py`, `src/frontend/src/test/contracts/dashboardTemplates.contract.test.tsx`
+- **acceptance-4** — vitest: at experience level beginner every template yields all its widgets (incl. `winter_protection`, `daily_tip` with a provider, `tank_status`); with an explicitly hidden module and in light mode (no AI provider) the widget is left out and the dialog lists it with its reason before creation; catalogue contract test that FE and BE apply the same rule to template widgets; with no site the weather widget stays and shows its setup hint; with no tank `tank_status` stays and shows its empty state (F-54 `acceptance-5`) — dieselben Contract-Tests über `src/frontend/src/contracts/dashboard-template-availability.json`, `src/backend/tests/api/test_dashboard_widget_catalog.py`, `src/backend/tests/unit/domain/services/test_user_dashboard_service.py`, `src/frontend/src/test/pages/DashboardPageTemplates.test.tsx`
+- **acceptance-5** — backend limit test of F-23 extended to the template path (11th dashboard → 422) + vitest: same message as for a blank dashboard — `src/backend/tests/api/test_dashboards_api.py::test_the_limits_have_codes_of_their_own`, `src/frontend/src/test/pages/DashboardPageTemplates.test.tsx`
+- **acceptance-6** — axe/a11y checks + keyboard-only path through the dialog; vitest at 599 px via `resizeViewport`; E2E `tests/e2e/test_req009_dashboard.py` extended by "create from template" — `src/frontend/src/test/pages/DashboardPageTemplates.test.tsx` (Tastatur, 599 px, axe); `tests/e2e/test_req009_dashboard.py::TestDashboardFromTemplate` (48 px, kein waagerechtes Scrollen bei 390 px; nicht lokal gelaufen)
+- **acceptance-7** — `mkdocs build --strict`; spec diff review of REQ-045 and REQ-042 (`:62-69`, `:298`) — REQ-045 v2.4 (§3.11), REQ-042 v1.7 (§ 1.1), `docs/{de,en}/user-guide/dashboard-personalization.md`; `mkdocs build --strict` läuft in der CI
 
 ## Consistency notes
 
 **Konsistenzlauf 2026-12-26** (`feature-consistency-reviewer`, nur lesend, kein Test). **Verdikt: nichts blockiert `ready`.** Zwei Überschneidungen, beide `proceed`. Der Lauf ist nach dem Abschluss von Sprint 9 zu wiederholen, weil F-22 bis F-24 nicht gebaut sind und keine Voreinstellung der Tabelle sich vorher gegen ein Schema prüfen lässt (F-24 nennt Dimensionen, aber keine Schlüssel, Standards oder Werte).
 
 **Betreiberentscheidungen 2026-12-26 (zweite Runde, Issue #3141).** (1) Widgets einer bewusst gewählten Vorlage erscheinen unabhängig von der Erfahrungsstufe; weggelassen wird nur, was ausdrücklich ausgeblendet ist oder wofür der KI-Anbieter fehlt. Das ändert REQ-042 (`:62-69`, `:298`), wo die Stufe heute Teil der Widget-Sichtbarkeit ist; die Änderung trägt dieses Feature bei der Umsetzung (`acceptance-7`). (2) Die Tank-Übersicht braucht kein Smart Home (F-54 `acceptance-6`); damit hängt kein Vorlagen-Widget mehr an Smart Home, und der Grund ist aus `acceptance-4` gestrichen.
+
+**Umsetzung 2026-12-31, eigene Lesart gegen den Stand nach R-21 (kein Agenten-Review).** Was vom Plan abweicht oder offen war:
+
+- Die Vorlagen stehen in `contracts/dashboard-templates.json`, einer eigenen Datei des gemeinsamen Katalogs. Das Startpaket ist fast am Budget, und diese Datei lädt erst der Dialog. Aufgelöst wird die Vorlage im Browser, auch im full-Modus; der Server bekommt ein gewöhnliches Layout. Eine Kopie im Backend gibt es nicht, sein Contract-Test liest die Datei.
+- „Unabhängig von der Stufe“ steht als `shown_at_every_level` an der Widget-Instanz. Die Stufe für alle gespeicherten Dashboards fallen zu lassen, hätte vorhandene Kopien des Standards verändert. Ein von Hand hinzugefügtes Widget folgt weiter der Stufe.
+- Im full-Modus galt `daily_tip` als verfügbar, auch wenn die Installation oder der Garten KI ausgeschaltet hat; sein Platz blieb leer. Der Katalog-Endpunkt nennt dafür jetzt `dashboard.gate.aiOff`. Das gilt für jedes Dashboard, nicht nur für Vorlagen.
+- `winter_protection` hat in vier Spalten (Balkon) und über die ganze Breite (Gemüsegarten, Gewächshaus) eine eigene Größe, damit keine Lücken entstehen. Fehlt ein Widget, rücken die übrigen auf.
+- `next_calendar_events` zeigt Daten, wiederholt aber die Aufgaben; es steht in keiner Vorlage. Seit #3481 gehört `plant_grid` auch zum Standard, die Vorlagen bleiben wie geplant.
+- F-23 bietet dieselbe Startauswahl für Ansichten. Vorlagen gibt es nur beim Anlegen eines Dashboards.
 
 **Überlappung mit F-22 `acceptance-3` und `acceptance-6` (proceed).** F-22 baut den gemeinsamen Katalog (Größen, Modul-Bindung, Einstellungsschema) und schreibt REQ-045 auf v2 um. F-53 legt die Vorlagen als weitere Einträge in denselben Katalog, prüft ihre Voreinstellungen gegen dessen Schema und ergänzt REQ-045 danach um die Fähigkeit „Vorlagen“. Keines der Features baut, was das andere beschreibt: F-22 kennt keine Vorlagen, F-53 kein Modell. Neu gegenüber F-22 ist ein Merkmal „zeigt Daten“, das der Katalog heute nicht trägt; es gehört zu F-53. Die Features bleiben getrennt, weil F-22 das Fundament von R-21 ist. F-53 ändert REQ-045 auf dem Stand, den F-22 hinterlässt, und darf dessen Text nicht zurücksetzen.
 
@@ -178,7 +187,9 @@ Oberfläche die Vorlage ohne Server auflösen können.
 ## Open questions
 
 1. **Hinweis mit Weg zum Einschalten?** Die Entscheidung vom 2026-12-26 verlangt, dass der Dialog fehlende Widgets und den Grund nennt. Soll er zusätzlich dorthin verlinken, wo sich das ändern lässt (Module, KI-Anbieter)? Empfehlung der Planung: ja, als Link im Hinweis, ohne etwas selbst einzuschalten. In keinem Kriterium enthalten.
+   **Stand 2026-12-31:** nicht gebaut; der Dialog nennt Widget und Grund, die Nutzerdoku den Weg. Ein Link verließe den Dialog und verwürfe die Eingabe.
 2. **Gleicher Name bei zweitem Anlegen.** Wer zweimal „Balkon“ wählt, hätte zwei Dashboards mit demselben Namen. Empfehlung: wie F-23 es beim Duplizieren hält; dort nicht festgelegt.
+   **Gelöst 2026-12-31:** Der vorgeschlagene Name bekommt die nächste freie Zahl („Balkon 2“); doppelte Namen bleiben erlaubt.
 
 ## References
 

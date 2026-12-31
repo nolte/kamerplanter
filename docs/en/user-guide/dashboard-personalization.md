@@ -43,7 +43,7 @@ If you open the dashboard without an address of its own, for example from the si
 
 Next to the selection are the **"Dashboard"** and **"View"** menus. Both work on every screen size and entirely with the keyboard:
 
-- **New dashboard** / **New view** — enter a name and choose what it starts with: **The default** (a copy of the widgets that match your experience level) or **Empty**.
+- **New dashboard** / **New view** — enter a name and choose what it starts with: **The default** (a copy of the widgets that match your experience level) or **Empty**. A new dashboard can also start with a [template](#templates).
 - **Rename** and **Duplicate**
 - **Make default** (dashboards only) — this dashboard then opens first.
 - **Move up** / **Move down** (dashboards) and **Move left** / **Move right** (views) — changes the order in the selection or in the tabs.
@@ -51,6 +51,27 @@ Next to the selection are the **"Dashboard"** and **"View"** menus. Both work on
 - **Delete** — after a confirmation. The last dashboard and the last view can only be reset. If you delete your default dashboard, the first remaining one becomes the default.
 
 Once the limit of 10 is reached, the reason is shown right at the menu entry. While you are editing widgets, both menus are locked.
+
+### Starting With a Template {#templates}
+
+For five typical cases you do not have to collect the widgets yourself. When creating a dashboard, choose under **Templates**:
+
+| Template | What you see |
+|----------|--------------|
+| Houseplants | Care for the next 7 days, plant tiles, plants by location, tasks, tip of the day |
+| Balcony | Weather, watering in the next 3 days, winter protection, plant tiles, tasks |
+| Vegetable garden | Tasks including overdue ones, weather, plants by phase, plant tiles, care for the next 7 days, winter protection |
+| Greenhouse | Plants by phase, plant tiles, care for the next 3 days, tasks, weather, winter protection |
+| Hydroponics | [Tank status](dashboard.md#tank-overview), tasks, fertilizing in the next 7 days, plants by phase, plant tiles |
+
+The dashboard is all yours afterwards: you can rename, rebuild and delete it. You see its widgets whatever your experience level is.
+
+If a widget cannot be shown right now, for example because you have [hidden its module](module-visibility.md) or AI is not switched on, Kamerplanter leaves it out. The dialog tells you which widgets are missing and why before you create the dashboard. If you want them after all, make them available first:
+
+- **Module hidden:** show it again under [module visibility](module-visibility.md).
+- **AI not switched on:** you cannot change this yourself. Who switches it on is described under [AI Assistant](ai-assistant.md#how-the-ai-assistant-is-structured-three-stage-toggle). In Light Mode these widgets do not exist.
+
+As long as Kamerplanter does not know yet which widgets you have, you cannot choose a template. If that cannot be loaded, the dialog says so and offers the button **"Retry"**.
 
 ---
 
@@ -138,13 +159,13 @@ If you leave the view while changes are still unsaved, Kamerplanter asks first. 
 
 ## Unavailable Widgets {#unavailable-widgets}
 
-A widget can be on your dashboard without being usable right now: you have hidden its module, smart home is switched off, or your version of Kamerplanter does not know it. Such a widget is not lost.
+A widget can be on your dashboard without being usable right now: you have hidden its module, it needs [AI](ai-assistant.md#how-the-ai-assistant-is-structured-three-stage-toggle) and AI is not switched on, or your version of Kamerplanter does not know it. Such a widget is not lost.
 
 - **When viewing** the dashboard, you do not see it.
 - **In edit mode**, a placeholder "Not available" takes its place, with the reason and a **"Remove"** button.
 - **In the settings**, the reason is shown next to the widget in the "Arrange & size" list, together with an icon to remove it. On a phone this is the way to clean up.
 
-As soon as the widget is available again, for example because you show its module, it reappears in its old place.
+As soon as the widget is available again, for example because you show its module or AI was switched on, it reappears in its old place.
 
 ---
 
@@ -192,17 +213,18 @@ Many widget panels are also destinations: outside of edit mode, clicking a panel
 
 | Widget | Description |
 |--------|-------------|
-| Tank status | Fill levels of your nutrient tanks. |
+| Tank status | [Fill level and next maintenance](dashboard.md#tank-overview) of your tanks. |
 
 ### Setting Up Widgets {#setting-up-widgets}
 
-Four widgets have settings of their own:
+Five widgets have settings of their own:
 
 | Widget | Settings |
 |--------|----------|
 | Tasks today | Location, number of tasks (1 to 20, default 5), show overdue tasks |
 | Care reminders | Location, type of care (watering, fertilizing, repotting), period (today, next 3 or 7 days, default 3) |
 | Plant overview | Group by phase or location |
+| Tank status | Show only tanks that need attention |
 | Harvest forecast | Timeframe in days |
 
 Choose **Configure** in the widget's menu (on a phone: the gear icon next to the widget in the settings). The dialog does not accept a value outside the allowed range; emptying a field restores the default.

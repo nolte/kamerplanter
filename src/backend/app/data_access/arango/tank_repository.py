@@ -1,6 +1,7 @@
 from datetime import date
-from typing import Any
+from typing import Any, Literal, cast
 
+from arango.cursor import Cursor
 from arango.database import StandardDatabase
 
 from app.common.types import (
@@ -14,7 +15,7 @@ from app.data_access.arango.nutrient_plan_repository import readable_plan_or_nul
 from app.data_access.arango.query_builder import aql_field
 from app.data_access.arango.tenant_scope import tenant_union_predicate
 from app.domain.interfaces.tank_repository import ITankRepository
-from app.domain.models.tank import MaintenanceLog, MaintenanceSchedule, Tank, TankFillEvent, TankState
+from app.domain.models.tank import MaintenanceLog, MaintenanceSchedule, Tank, TankFillEvent, TankReading, TankState
 
 #: A run's stored plan, read under the tank's tenant (own or global) - #3293.
 _READABLE_STORED_PLAN = readable_plan_or_null(doc_var="stored_plan")
@@ -27,6 +28,36 @@ def _is_date_only(value: str) -> bool:
     except ValueError:
         return False
     return len(value) == 10
+
+
+def _latest_level(field: Literal["fill_level_percent", "fill_level_liters"]) -> str:
+    """AQL for the latest state of ``tank`` that carries ``field``, as ``{level, at}`` (F-54).
+
+    Home Assistant adds a state every five minutes, so neither step may read all of them:
+
+    * a tank that never reported ``field`` is recognised by ``[tank_key, field]``;
+    * the newest text of ``recorded_at`` comes from ``[tank_key, recorded_at]``. Every writer stores UTC, as
+      ``...:00Z``, ``...:00.5Z`` or ``...:00.5+00:00``: as text they are in order except within one second, so the
+      instant decides between the states of that second. Naming ``tank_key`` in the sort lets the index serve it.
+    """
+    return f"""FIRST(
+            LET newest = FIRST(
+              FILTER LENGTH(
+                FOR s IN @@states FILTER s.tank_key == tank._key AND s.{aql_field(field)} > null LIMIT 1 RETURN 1
+              ) > 0
+              FOR s IN @@states
+                FILTER s.tank_key == tank._key AND s.{aql_field(field)} != null
+                SORT s.tank_key DESC, s.recorded_at DESC
+                LIMIT 1
+                RETURN s.recorded_at
+            )
+            FILTER newest != null
+            FOR s IN @@states
+              FILTER s.tank_key == tank._key AND s.recorded_at >= LEFT(newest, 19) AND s.{aql_field(field)} != null
+              SORT DATE_TIMESTAMP(s.recorded_at) DESC
+              LIMIT 1
+              RETURN {{ level: s.{aql_field(field)}, at: s.recorded_at }}
+          )"""
 
 
 class ArangoTankRepository(BaseArangoRepository[Tank], ITankRepository):
@@ -365,6 +396,54 @@ class ArangoTankRepository(BaseArangoRepository[Tank], ITankRepository):
     def get_active_auto_create_schedules(self) -> list[MaintenanceSchedule]:
         return self._schedules.find_by_field("auto_create_task", True, extra_filters=[("is_active", "==", True)])
 
+    def list_readings(self, *, tenant_key: str) -> list[TankReading]:
+        """What the tank overview shows of ``tenant_key``'s tanks, in one query (F-54).
+
+        The level in percent is the one :meth:`count_below_threshold` judges: the latest state that carries it.
+        """
+        self._require_tenant_key(tenant_key, "list_readings")
+        query = f"""
+        FOR tank IN @@tanks
+          FILTER tank.tenant_key == @tenant_key
+          LET percent = {_latest_level("fill_level_percent")}
+          LET liters = {_latest_level("fill_level_liters")}
+          LET schedules = (
+            FOR s IN @@schedules
+              FILTER s.tank_key == tank._key AND s.is_active == true
+              SORT s._key
+              RETURN s
+          )
+          LET performed = (
+            FOR l IN @@logs
+              FILTER l.tank_key == tank._key AND l.performed_at != null
+              COLLECT kind = l.maintenance_type AGGREGATE at = MAX(DATE_TIMESTAMP(l.performed_at))
+              RETURN [kind, DATE_ISO8601(at)]
+          )
+          RETURN {{
+            tank_key: tank._key,
+            tank_name: tank.name,
+            low_threshold_percent: tank.low_threshold_percent != null
+              ? tank.low_threshold_percent
+              : @default_threshold,
+            fill_level_percent: percent.level,
+            fill_percent_at: percent.at,
+            fill_level_liters: liters.level,
+            fill_liters_at: liters.at,
+            schedules: schedules,
+            last_performed: ZIP(performed[*][0], performed[*][1])
+          }}
+        """
+        bind_vars = {
+            "@tanks": self._collection_name,
+            "@states": col.TANK_STATES,
+            "@schedules": col.MAINTENANCE_SCHEDULES,
+            "@logs": col.MAINTENANCE_LOGS,
+            "tenant_key": tenant_key,
+            "default_threshold": Tank.model_fields["low_threshold_percent"].default,
+        }
+        cursor = cast(Cursor, self._db.aql.execute(query, bind_vars=bind_vars))
+        return [TankReading(**row) for row in cursor]
+
     def count_below_threshold(self, tenant_key: str) -> int:
         """Count ``tenant_key`` tanks whose latest fill is below their threshold (REQ-009).
 
@@ -379,17 +458,11 @@ class ArangoTankRepository(BaseArangoRepository[Tank], ITankRepository):
         empty-tenant sentinel is rejected up-front (SEC-B4).
         """
         self._require_tenant_key(tenant_key, "count_below_threshold")
-        query = """
+        query = f"""
         RETURN LENGTH(
           FOR tank IN @@tanks
             FILTER tank.tenant_key == @tenant_key
-            LET latest_fill = FIRST(
-              FOR s IN @@states
-                FILTER s.tank_key == tank._key AND s.fill_level_percent != null
-                SORT DATE_TIMESTAMP(s.recorded_at) DESC
-                LIMIT 1
-                RETURN s.fill_level_percent
-            )
+            LET latest_fill = {_latest_level("fill_level_percent")}.level
             LET threshold = tank.low_threshold_percent != null
               ? tank.low_threshold_percent
               : @default_threshold

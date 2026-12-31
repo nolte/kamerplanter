@@ -148,6 +148,19 @@ class TestMaintenanceScheduleIdempotency:
         assert generate_tank_maintenance_tasks() == {"created": 1, "skipped": 0, "skipped_unresolved": 0}
         assert [t.tenant_key for t in task_repo.created] == ["tenant_1"]
 
+    def test_a_step_never_performed_gets_one_task_due_on_the_day_it_is_created(self, _mock_dependencies):
+        """F-54: the engine names no date for such a step; the task still does, and it is fixed once."""
+        _mock_dependencies.get_tank_repo.return_value = _tank_repo("tenant_1")
+        task_repo = _TaskRepoDouble([])
+        _mock_dependencies.get_task_repo.return_value = task_repo
+
+        from app.tasks.tank_maintenance_tasks import generate_tank_maintenance_tasks
+
+        before = datetime.now(UTC)
+        assert generate_tank_maintenance_tasks()["created"] == 1
+        (task,) = task_repo.created
+        assert before <= task.due_date <= datetime.now(UTC)
+
     def test_the_tenants_own_open_task_still_suppresses_creation(self, _mock_dependencies):
         _mock_dependencies.get_tank_repo.return_value = _tank_repo("tenant_1")
         task_repo = _TaskRepoDouble([_task("maintenance:water_change:tank_1", "tenant_1")])

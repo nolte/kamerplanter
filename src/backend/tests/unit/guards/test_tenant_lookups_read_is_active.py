@@ -150,6 +150,11 @@ _SITES: dict[str, tuple[str, str, str]] = {
         "platform admin maintains the HA entity allowlist of any tenant, a deactivated one included (MT-015)",
     ),
     # -- reads behind an already-resolved context, mutations, erasure -------------------
+    "app/api/v1/ki_assistent/deps.py:is_ai_available": (
+        _DECIDED,
+        "",
+        "the same settings toggle as an answer; ctx.tenant_key is what get_current_tenant already resolved",
+    ),
     "app/api/v1/ki_assistent/deps.py:require_ai_tenant_enabled": (
         _DECIDED,
         "",

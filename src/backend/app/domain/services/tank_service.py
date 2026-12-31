@@ -1,11 +1,13 @@
 from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
 
 import structlog
 from pydantic import ValidationError as ModelValidationError
 
 from app.common.datetimes import today_utc
-from app.common.enums import IrrigationSystem
+from app.common.enums import IrrigationSystem, MaintenanceStatus
 from app.common.exceptions import NotFoundError, ValidationError
 from app.common.tenant_guard import verify_tenant_ownership
 from app.common.types import MaintenanceScheduleKey, PlantingRunKey, TankKey
@@ -20,6 +22,7 @@ from app.domain.models.tank import (
     MaintenanceSchedule,
     Tank,
     TankFillEvent,
+    TankReading,
     TankState,
     maintenance_schedule_violation,
 )
@@ -28,6 +31,36 @@ from app.domain.services.fertilizer_references import assert_fertilizers_visible
 from app.domain.services.location_ownership import SiteAnchorSource, resolve_owned_location
 
 logger = structlog.get_logger()
+
+#: What the overview counts as conspicuous beside a low level; "due soon" is not (operator decision 2026-12-26).
+_CONSPICUOUS_STEPS = frozenset({MaintenanceStatus.OVERDUE, MaintenanceStatus.NEVER_PERFORMED})
+
+
+@dataclass(frozen=True)
+class TankOverviewItem:
+    """One tank as the dashboard shows it (F-54)."""
+
+    tank_key: str
+    tank_name: str
+    is_low: bool
+    fill_level_percent: float | None
+    fill_percent_at: datetime | None
+    fill_level_liters: float | None
+    fill_liters_at: datetime | None
+    next_step: dict[str, Any] | None
+
+    @property
+    def is_conspicuous(self) -> bool:
+        return self.is_low or (self.next_step is not None and self.next_step["status"] in _CONSPICUOUS_STEPS)
+
+
+@dataclass(frozen=True)
+class TankOverview:
+    items: list[TankOverviewItem]
+    #: How many tanks match the setting, also those beyond ``items``.
+    total: int
+    #: How many tanks the garden has: none at all is something else than nothing conspicuous.
+    tanks_total: int
 
 
 class TankService:
@@ -263,6 +296,30 @@ class TankService:
                     due["tank_name"] = tank.name
                 results.extend(tank_dues)
         return results
+
+    def get_overview(self, *, tenant_key: str, only_conspicuous: bool = False, limit: int = 10) -> TankOverview:
+        """Level and next maintenance step of the garden's tanks, the conspicuous ones first (F-54)."""
+        tanks = [self._overview_item(reading) for reading in self._repo.list_readings(tenant_key=tenant_key)]
+        matching = [tank for tank in tanks if tank.is_conspicuous or not only_conspicuous]
+        matching.sort(key=lambda tank: (not tank.is_conspicuous, tank.tank_name.casefold(), tank.tank_key))
+        return TankOverview(items=matching[:limit], total=len(matching), tanks_total=len(tanks))
+
+    def _overview_item(self, reading: TankReading) -> TankOverviewItem:
+        dues = []
+        for schedule in reading.schedules:
+            performed_at = reading.last_performed.get(schedule.maintenance_type)
+            log = MaintenanceLog(maintenance_type=schedule.maintenance_type, performed_at=performed_at)
+            dues.append(self._engine.calculate_next_maintenance(schedule, log))
+        return TankOverviewItem(
+            tank_key=reading.tank_key,
+            tank_name=reading.tank_name,
+            is_low=reading.is_low,
+            fill_level_percent=reading.fill_level_percent,
+            fill_percent_at=reading.fill_percent_at,
+            fill_level_liters=reading.fill_level_liters,
+            fill_liters_at=reading.fill_liters_at,
+            next_step=self._engine.next_step(dues),
+        )
 
     # ── Schedule CRUD ──────────────────────────────────────────────────
 

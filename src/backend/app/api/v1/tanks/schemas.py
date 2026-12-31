@@ -6,6 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 from app.common.enums import (
     FillType,
     MaintenancePriority,
+    MaintenanceStatus,
     MaintenanceType,
     TankMaterial,
     TankType,
@@ -192,10 +193,64 @@ class DueMaintenanceResponse(BaseModel):
     tank_name: str | None = None
     schedule_key: str | None
     maintenance_type: str
-    next_due: str
-    days_until: float
-    status: str
+    next_due: str | None = Field(description="null for a step never performed: it has no date yet.")
+    days_until: float | None = Field(description="null for a step never performed.")
+    status: MaintenanceStatus
     priority: str
+
+
+class TankNextStepResponse(BaseModel):
+    schedule_key: str | None
+    maintenance_type: MaintenanceType
+    next_due: datetime | None = Field(description="null for a step never performed.", examples=["2026-05-05T09:00:00Z"])
+    status: MaintenanceStatus
+
+
+class TankOverviewItemResponse(BaseModel):
+    """Percent and litres each come from the latest reading that carries them and have a time of their own."""
+
+    tank_key: str
+    tank_name: str = Field(examples=["Reservoir"])
+    is_low: bool = Field(description="The latest level in percent is below the tank's threshold.")
+    fill_level_percent: float | None
+    fill_percent_at: datetime | None
+    fill_level_liters: float | None
+    fill_liters_at: datetime | None
+    next_step: TankNextStepResponse | None = Field(description="null without an active maintenance schedule.")
+
+
+class TankOverviewResponse(BaseModel):
+    model_config = ConfigDict(
+        json_schema_extra={
+            "examples": [
+                {
+                    "items": [
+                        {
+                            "tank_key": "tank-1",
+                            "tank_name": "Reservoir",
+                            "is_low": True,
+                            "fill_level_percent": 12.0,
+                            "fill_percent_at": "2026-04-28T09:00:00Z",
+                            "fill_level_liters": None,
+                            "fill_liters_at": None,
+                            "next_step": {
+                                "schedule_key": "schedule-1",
+                                "maintenance_type": "water_change",
+                                "next_due": None,
+                                "status": "never_performed",
+                            },
+                        }
+                    ],
+                    "total": 1,
+                    "tanks_total": 3,
+                }
+            ]
+        }
+    )
+
+    items: list[TankOverviewItemResponse]
+    total: int = Field(description="Tanks that match the filter, also those beyond ``limit``.")
+    tanks_total: int = Field(description="All tanks of the garden.")
 
 
 # ── TankFillEvent schemas ──────────────────────────────────────────

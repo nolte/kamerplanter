@@ -21,9 +21,8 @@ Der Sprint enthält nur [F-60](../features/phase-control-profile-targets.md). Er
 er vorhandene Skripte bricht und sich für zugeordnete Profile nicht zurücknehmen
 lässt.
 
-**Der Wertsatz ist ein Vorschlag der Planung vom 2026-12-31** und vom Betreiber
-noch nicht im Wortlaut bestätigt. Bis zum Start des Sprints ist er änderbar,
-danach nicht mehr.
+**Der Wertsatz ist vom Betreiber am 2026-12-31 freigegeben**, im Wortlaut des
+Vorschlags der Planung. Nach dem Start des Sprints ist er nicht mehr änderbar.
 
 Der value-verifizierende Nachweis ist **F-60 `acceptance-1`**: Ändert der Garten
 ein Ziel, liefert das Profil beim nächsten Abruf den neuen Wert.

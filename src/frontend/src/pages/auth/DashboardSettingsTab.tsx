@@ -288,7 +288,7 @@ function DashboardViewSettings({ onConfiguring }: { onConfiguring: (configuring:
             <Stack divider={<Divider flexItem />} spacing={0.5}>
               {orderedActive.map((instance, idx) => {
                 const def = widgetDefinition(instance.widget_key);
-                const unavailableReasonKey = widgetUnavailableReason(instance.widget_key);
+                const unavailableReasonKey = widgetUnavailableReason(instance.widget_key, instance.shown_at_every_level);
                 const label = labelOf(instance);
                 return (
                   <Box

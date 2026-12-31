@@ -41,6 +41,9 @@ export function useModuleVisibility() {
       return isNavVisible(def.defaultLevel);
     };
 
+    /** The user has hidden the module explicitly; the experience level alone does not count. */
+    const isModuleDisabled = (key: ModuleKey): boolean => !moduleCatalog[key].core && overrides[key] === 'disabled';
+
     const isPathVisible = (path: string): boolean => {
       const owner = findModuleByPath(path);
       return owner ? isModuleVisible(owner.key) : true;
@@ -56,6 +59,7 @@ export function useModuleVisibility() {
 
     return {
       isModuleVisible,
+      isModuleDisabled,
       isPathVisible,
       isSmartHomeGatedPath,
       findModuleByPath,

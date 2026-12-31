@@ -18,6 +18,7 @@ import type {
   TankFillEvent,
   TankFillEventCreate,
   TankFillEventStats,
+  TankOverview,
   TankState,
   TankStateCreate,
   TankUpdate,
@@ -202,6 +203,12 @@ export async function getAllDueMaintenances(): Promise<DueMaintenance[]> {
   const { data } = await client.get<DueMaintenance[]>(
     `${BASE}/maintenance/due`,
   );
+  return data;
+}
+
+/** What the `tank_status` widget shows (REQ-009 §1.9). */
+export async function getTankOverview(filter: { only_conspicuous: boolean }): Promise<TankOverview> {
+  const { data } = await client.get<TankOverview>(`${BASE}/overview`, { params: filter });
   return data;
 }
 
