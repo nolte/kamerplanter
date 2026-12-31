@@ -830,10 +830,11 @@ export default function PlantInstanceDetailPage() {
         captureHandledError(err, { source: 'PlantInstanceDetailPage.nextWateringRefresh' });
         setNextWateringTask(null);
       }
-      // A confirmation can move the learned interval. Read on its own: a failure keeps the task and the interval shown.
+      // A confirmation can move the learned interval.
       try {
         setWateringProfile(await careApi.getOrCreateProfile(key));
       } catch (err) {
+        // The confirmation is saved: the task and the interval shown stay until the next load.
         captureHandledError(err, { source: 'PlantInstanceDetailPage.wateringIntervalRefresh' });
       }
     } catch (err) {

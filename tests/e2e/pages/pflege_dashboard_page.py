@@ -350,6 +350,27 @@ class PflegeDashboardPage(BasePage):
         elements = self.driver.find_elements(By.CSS_SELECTOR, f"[data-testid='{testid}']")
         return len(elements) > 0
 
+    def is_care_card_due(self, plant_key: str, reminder_type: str) -> bool:
+        """Return True if the plant's care card stands under "Überfällig" or "Heute".
+
+        After a confirmation the next occurrence may already be listed under "Diese Woche": with a short
+        interval the card itself does not disappear, it is only no longer due (TC-022-088).
+
+        Waits for the care cards and not for any content: the tasks come from another request and render first,
+        and a read between the two would call every reminder "not due".
+        """
+        with suppress(AssertionError):
+            self.wait_for_any_present(
+                (self.CARE_CARDS, self.EMPTY_STATE), "care cards", timeout=IMPLICIT_WAIT_EQUIVALENT
+            )
+        card = f"[data-testid='care-card-care-{plant_key}-{reminder_type}']"
+        return any(
+            self.driver.find_elements(
+                By.CSS_SELECTOR, f"[data-testid='{self._urgency_section_testid(urgency)}'] {card}"
+            )
+            for urgency in ("overdue", "today")
+        )
+
     def wait_for_care_card(
         self, plant_key: str, reminder_type: str, timeout: int = DEFAULT_TIMEOUT
     ) -> bool:
