@@ -107,6 +107,7 @@ Regeln:
   bestehenden Konventionen).
 - Vorhandene Werte nur korrigieren, wenn der neue Wert Established ist; sonst
   beibehalten und im Bericht vermerken.
+- Ist ein Feld jetzt Established, entferne es unter „### Wahrscheinliche Werte".
 
 ## Schritt 4: Uebergabe
 

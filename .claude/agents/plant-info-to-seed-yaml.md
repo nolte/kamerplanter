@@ -83,6 +83,8 @@ Beleg wird er als explizites Unbekannt-Objekt geschrieben:
       severity: null
 ```
 
+- `unknown` im Steckbrief ist kein Beleg: Gruppe weglassen, `severity: null`. Dasselbe gilt fuer
+  `allergen_info`: unbekannte Angabe weglassen.
 - Die drei `is_toxic_*`-Booleans werden ohne Beleg **weggelassen**, nie auf
   `false` gesetzt. `false` ist eine Behauptung, kein Platzhalter.
 - Ein Teilbeleg wird auch nur teilweise gesetzt: steht im Steckbrief nur etwas

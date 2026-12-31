@@ -273,8 +273,9 @@ Fuer jeden Korrektur-Vorschlag MUSS die Multi-Source-Verifikation durchgefuehrt 
 Nach Freigabe des Reports:
 1. Korrigiere die Werte **im Steckbrief** (`spec/knowledge/plants/<scientific_name>.md`) mit dem Edit-Tool — in den `| Feld | Wert | KA-Feld |`-Tabellen der Sektionen §1.1/§1.2/§2/§4.3
 2. Aendere NUR die phasen-/lebenszyklus-relevanten Werte (bloom_months, direct_sow_months, harvest_months, sowing_indoor/outdoor, cycle_type, Dormanz, Phasenfolge)
-3. Fuege KEINE Felder hinzu, die nicht im plant_info-Schema definiert sind (`KA-Feld`-Spalte pruefen)
-4. **Schreibe niemals in `plant_info_*.yaml`** — die YAML wird nachgelagert von `plant-info-to-seed-yaml` aus dem Steckbrief generiert; verifiziere stattdessen die Steckbrief-Konsistenz (Tabellen-Format, Monats-/Enum-Werte)
+3. Steht ein korrigiertes oder jetzt ✅ GESICHERTES Feld unter „Wahrscheinliche Werte" im Quellenverzeichnis, entferne es dort und trage die Quellen ein
+4. Fuege KEINE Felder hinzu, die nicht im plant_info-Schema definiert sind (`KA-Feld`-Spalte pruefen)
+5. **Schreibe niemals in `plant_info_*.yaml`** — die YAML wird nachgelagert von `plant-info-to-seed-yaml` aus dem Steckbrief generiert; verifiziere stattdessen die Steckbrief-Konsistenz (Tabellen-Format, Monats-/Enum-Werte)
 
 ---
 

@@ -54,7 +54,8 @@ Fuehre eine gruendliche Recherche zum Thema durch:
 3. **Fakten verifizieren:**
    - Zahlenwerte (pH-Bereiche, EC-Werte, Temperaturen, Dosierungen) ohne Einschraenkung nur bei Established
    - Bei Probable den Wert im Text als wahrscheinlich kennzeichnen (z.B. "Zwei Quellen nennen ..."), nie als gesichert
-   - Bei widerspruchlichen Quellen: den konservativen/sicheren Wert waehlen und im Text darauf hinweisen
+   - Bei widerspruechlichen Quellen: den Widerspruch im Text benennen und keinen Wert als Tatsache angeben
+   - Muss dabei eine Dosierung oder Giessmenge genannt werden: den niedrigeren Wert nennen und dazuschreiben, dass er der vorsichtige und unbestaetigt ist (zu viel Duenger oder Wasser ist schlimmer als zu wenig)
    - Einheiten immer angeben (mg/L, mS/cm, kPa, °C, g/m², ml/L)
 
 ## Schritt 4: Dokument strukturieren

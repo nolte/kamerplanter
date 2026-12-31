@@ -263,14 +263,14 @@ Erzeuge **eine Zeile pro Vermehrungsmethode** (`species.propagation_configs[]`).
 
 | Feld | Wert | KA-Feld |
 |------|------|---------|
-| Giftig für Katzen | {true/false} | `species.toxicity.is_toxic_cats` |
-| Giftig für Hunde | {true/false} | `species.toxicity.is_toxic_dogs` |
-| Giftig für Kinder | {true/false} | `species.toxicity.is_toxic_children` |
+| Giftig für Katzen | {true/false/unknown} | `species.toxicity.is_toxic_cats` |
+| Giftig für Hunde | {true/false/unknown} | `species.toxicity.is_toxic_dogs` |
+| Giftig für Kinder | {true/false/unknown} | `species.toxicity.is_toxic_children` |
 | Giftige Pflanzenteile | {z.B. Blätter, Stängel} | `species.toxicity.toxic_parts` |
 | Giftige Inhaltsstoffe | {z.B. Solanin, Tomatin} | `species.toxicity.toxic_compounds` |
-| Schweregrad | {none/mild/moderate/severe} | `species.toxicity.severity` |
-| Kontaktallergen | {true/false} | `species.allergen_info.contact_allergen` |
-| Pollenallergen | {true/false} | `species.allergen_info.pollen_allergen` |
+| Schweregrad | {none/mild/moderate/severe/unknown} | `species.toxicity.severity` |
+| Kontaktallergen | {true/false/unknown} | `species.allergen_info.contact_allergen` |
+| Pollenallergen | {true/false/unknown} | `species.allergen_info.pollen_allergen` |
 
 ### 1.5 Rückschnitt
 
@@ -560,7 +560,7 @@ Erregertyp-Enum (`disease.pathogen_type`): `fungal`, `bacterial`, `viral`, `phys
 |------|------|---------|
 | Zehrerstufe | {heavy_feeder/medium_feeder/light_feeder} | `species.nutrient_demand` |
 | Zehrerstufe — Quelle | {URL/Zitat — Pflicht, sobald die Stufe gesetzt ist} | `species.nutrient_demand_source` |
-| Zehrerstufe — Konfidenz | {high/medium/low} | `species.nutrient_demand_confidence` |
+| Zehrerstufe — Konfidenz | {high/medium} | `species.nutrient_demand_confidence` |
 | Stickstofffixierer | {true/false — nur belegt; sonst DATEN FEHLEN, nie false als Platzhalter} | `species.nitrogen_fixing` |
 | Anbaupause (Jahre, Art-Abweichung) | {z.B. 4; leer, wenn der Familienwert gilt} | `species.rotation_pause_years` |
 | Fruchtfolge-Kategorie | {z.B. Nachtschattengewächse} | — |
