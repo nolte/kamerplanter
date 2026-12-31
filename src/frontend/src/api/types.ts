@@ -2220,7 +2220,7 @@ export type MaintenanceType =
   | 'filter_change'
   | 'pump_inspection';
 export type MaintenancePriority = 'low' | 'medium' | 'high' | 'critical';
-export type MaintenanceStatus = 'ok' | 'due_soon' | 'overdue';
+export type MaintenanceStatus = 'ok' | 'due_soon' | 'overdue' | 'never_performed';
 
 // Tanks (REQ-014)
 
@@ -2450,10 +2450,31 @@ export interface DueMaintenance {
   tank_name: string | null;
   schedule_key: string | null;
   maintenance_type: MaintenanceType;
-  next_due: string;
-  days_until: number;
+  /** `null` for a step never performed. */
+  next_due: string | null;
+  days_until: number | null;
   status: MaintenanceStatus;
   priority: MaintenancePriority;
+}
+
+/** One tank as the dashboard shows it (F-54). Percent and litres each have the time of their own reading. */
+export interface TankOverviewItem {
+  tank_key: string;
+  tank_name: string;
+  is_low: boolean;
+  fill_level_percent: number | null;
+  fill_percent_at: string | null;
+  fill_level_liters: number | null;
+  fill_liters_at: string | null;
+  /** `null` without an active maintenance schedule. */
+  next_step: Pick<DueMaintenance, 'schedule_key' | 'maintenance_type' | 'next_due' | 'status'> | null;
+}
+
+export interface TankOverview {
+  items: TankOverviewItem[];
+  /** The tanks that match, also those beyond `items`. */
+  total: number;
+  tanks_total: number;
 }
 
 // ── REQ-005 Sensor types ────────────────────────────────────────────
@@ -5298,6 +5319,8 @@ export interface DashboardWidgetInstance {
   instance_id: string;
   widget_key: string;
   config?: Record<string, unknown>;
+  /** Chosen with a template: the experience level does not hide it (REQ-042 §1.1). */
+  shown_at_every_level?: boolean;
 }
 
 export interface WidgetPlacement {

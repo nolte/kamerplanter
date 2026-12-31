@@ -28,6 +28,8 @@ const QuickActionsWidget = lazy(() => import('./widgets/QuickActionsWidget')) as
 const TasksTodayWidget = lazy(() => import('./widgets/TasksTodayWidget')) as WidgetComponent;
 const CareRemindersWidget = lazy(() => import('./widgets/CareRemindersWidget')) as WidgetComponent;
 const ActivePlantsWidget = lazy(() => import('./widgets/ActivePlantsWidget')) as WidgetComponent;
+// F-54 (REQ-009 §1.9) — every tank with its fill level and next maintenance step.
+const TankStatusWidget = lazy(() => import('./widgets/TankStatusWidget')) as WidgetComponent;
 // DASH-2 (#488) — dedicated rich, filterable plant-instance grid.
 const PlantGridWidget = lazy(() => import('./widgets/PlantGridWidget')) as WidgetComponent;
 // Existing REQ-022 widget — prop-less, extra props are ignored.
@@ -58,7 +60,7 @@ export const widgetRegistry: Record<WidgetKey, WidgetComponent> = {
   harvest_forecast: GenericWidget,
   next_calendar_events: GenericWidget,
   community_activity: GenericWidget,
-  tank_status: GenericWidget,
+  tank_status: TankStatusWidget,
   phase_timeline: GenericWidget,
   plant_grid: PlantGridWidget,
 };

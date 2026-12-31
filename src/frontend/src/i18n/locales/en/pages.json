@@ -9249,7 +9249,8 @@
       "lightMode": "Not available in Light mode",
       "aiDisabled": "AI feature — available after registration",
       "unknownWidget": "This version does not have this widget",
-      "smartHomeOff": "Smart home is switched off"
+      "smartHomeOff": "Smart home is switched off",
+      "aiOff": "AI is not switched on here"
     },
     "categories": {
       "essentials": "Essentials",
@@ -9303,7 +9304,8 @@
         "include_overdue": "Show overdue tasks",
         "reminder_type": "Type of care",
         "range_days": "Period",
-        "group_by": "Group by"
+        "group_by": "Group by",
+        "only_conspicuous": "Show only tanks that need attention"
       },
       "errors": {
         "text": "Please enter a text.",
@@ -9489,10 +9491,20 @@
       },
       "tank_status": {
         "label": "Tank status",
-        "description": "Fill levels of your nutrient tanks.",
-        "metrics": {
-          "tanks_low": "Tanks low"
-        }
+        "description": "Fill level and next maintenance of your tanks.",
+        "low": "Low",
+        "noReading": "No reading",
+        "noSchedule": "No maintenance schedule",
+        "step": {
+          "due": "{{type}}: due on {{date}}",
+          "overdue": "{{type}}: overdue since {{date}}",
+          "never_performed": "{{type}}: never performed"
+        },
+        "nothingConspicuous": "All good: no tank is low, and no maintenance is overdue or was never performed.",
+        "empty": "You have not created a tank yet.",
+        "add": "Create a tank",
+        "more_one": "{{count}} more tank",
+        "more_other": "{{count}} more tanks"
       },
       "phase_timeline": {
         "label": "Phase timeline",
@@ -9559,6 +9571,26 @@
         "empty": {
           "label": "Empty",
           "description": "No widgets. You add them yourself afterwards."
+        },
+        "houseplants": {
+          "label": "Houseplants",
+          "description": "What your plants need in the next 7 days, grouped by location."
+        },
+        "balcony": {
+          "label": "Balcony",
+          "description": "Weather, watering in the next 3 days and winter protection."
+        },
+        "vegetable_garden": {
+          "label": "Vegetable garden",
+          "description": "Tasks and weather first, plus your plants by phase."
+        },
+        "greenhouse": {
+          "label": "Greenhouse",
+          "description": "Your plants by phase first, plus care, tasks and weather."
+        },
+        "hydroponics": {
+          "label": "Hydroponics",
+          "description": "Tanks with fill level and maintenance, plus fertilizing and tasks."
         }
       },
       "confirm": {
@@ -9586,7 +9618,11 @@
         "dashboard": "Move down"
       },
       "locked": "While you are editing widgets, dashboards and views cannot be managed.",
-      "dialogClosed": "“{{name}}” is no longer shown here because your dashboards were changed elsewhere. The dialog was closed and nothing was applied."
+      "dialogClosed": "“{{name}}” is no longer shown here because your dashboards were changed elsewhere. The dialog was closed and nothing was applied.",
+      "templates": {
+        "title": "Templates",
+        "leftOut": "Your dashboard will not have these widgets:"
+      }
     },
     "numberedWidget": "{{widget}} ({{number}})",
     "catalog": {

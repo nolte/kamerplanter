@@ -1,7 +1,10 @@
+import { Fragment } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Controller } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { z } from 'zod';
+import Alert from '@mui/material/Alert';
+import Box from '@mui/material/Box';
 import DialogContent from '@mui/material/DialogContent';
 import DialogTitle from '@mui/material/DialogTitle';
 import FormControl from '@mui/material/FormControl';
@@ -17,10 +20,15 @@ import FormActions from '@/components/form/FormActions';
 import FormDialog from '@/components/form/FormDialog';
 import FormTextField from '@/components/form/FormTextField';
 import { DASHBOARD_STARTS, type DashboardStart } from '@/config/dashboardStarts';
+import { DASHBOARD_TEMPLATES, type LeftOutWidget } from '@/config/dashboardTemplates';
+import { widgetLabelKey } from '@/config/dashboardWidgetCatalog';
 import { useDialogForm } from '@/hooks/useDialogForm';
 import { MAX_DASHBOARD_NAME_LENGTH } from '@/lib/dashboardAddress';
 
-const START_KEYS = DASHBOARD_STARTS.map(({ key }) => key) as [DashboardStart, ...DashboardStart[]];
+const START_KEYS = [...DASHBOARD_STARTS, ...DASHBOARD_TEMPLATES].map(({ key }) => key) as [
+  DashboardStart,
+  ...DashboardStart[],
+];
 
 const schema = z.object({
   name: z.string().trim().min(1).max(MAX_DASHBOARD_NAME_LENGTH),
@@ -34,6 +42,7 @@ export default function DashboardNameDialog({
   title,
   name,
   withStart,
+  templates,
   saving,
   onSubmit,
   onClose,
@@ -42,6 +51,11 @@ export default function DashboardNameDialog({
   /** What the field starts with. */
   name: string;
   withStart: boolean;
+  /** Offers the templates too (REQ-045 §3.11). */
+  templates?: {
+    suggestedName: (start: DashboardStart) => string;
+    leftOut: (start: DashboardStart) => LeftOutWidget[];
+  };
   saving: boolean;
   onSubmit: (name: string, start: DashboardStart) => void;
   onClose: () => void;
@@ -49,10 +63,12 @@ export default function DashboardNameDialog({
   const { t } = useTranslation();
   const theme = useTheme();
   const fullScreen = useMediaQuery(theme.breakpoints.down('sm'));
-  const { control, handleSubmit } = useDialogForm<FormData>({
+  const { control, handleSubmit, setValue, formState } = useDialogForm<FormData>({
     resolver: zodResolver(schema),
     defaultValues: { name, start: START_KEYS[0] },
   });
+  // Read while rendering: the form tracks it only then.
+  const nameEntered = Boolean(formState.dirtyFields.name);
 
   return (
     <FormDialog
@@ -76,32 +92,35 @@ export default function DashboardNameDialog({
               render={({ field }) => (
                 <FormControl sx={{ mt: 1 }}>
                   <FormLabel id="dashboard-start-label">{t('dashboard.views.startsWith')}</FormLabel>
-                  <RadioGroup {...field} aria-labelledby="dashboard-start-label">
+                  <RadioGroup
+                    {...field}
+                    onChange={(event) => {
+                      field.onChange(event);
+                      // The name follows the choice until the user writes one.
+                      if (templates && !nameEntered) {
+                        setValue('name', templates.suggestedName(event.target.value as DashboardStart));
+                      }
+                    }}
+                    aria-labelledby="dashboard-start-label"
+                  >
                     {DASHBOARD_STARTS.map(({ key }) => (
-                      <FormControlLabel
-                        key={key}
-                        value={key}
-                        control={<Radio slotProps={{ input: { 'aria-describedby': `dashboard-start-${key}` } }} />}
-                        sx={{ minHeight: 48, alignItems: 'flex-start', py: 0.5 }}
-                        data-testid={`dashboard-start-${key}`}
-                        disableTypography
-                        label={
-                          <span>
-                            <Typography component="span" sx={{ display: 'block', pt: 1 }}>
-                              {t(`dashboard.views.starts.${key}.label`)}
-                            </Typography>
-                            <Typography
-                              component="span"
-                              variant="body2"
-                              color="text.secondary"
-                              id={`dashboard-start-${key}`}
-                            >
-                              {t(`dashboard.views.starts.${key}.description`)}
-                            </Typography>
-                          </span>
-                        }
-                      />
+                      <StartOption key={key} start={key} />
                     ))}
+                    {templates && (
+                      <Box role="group" aria-labelledby="dashboard-templates-label">
+                        <Typography id="dashboard-templates-label" variant="subtitle2" component="h3" sx={{ mt: 1 }}>
+                          {t('dashboard.views.templates.title')}
+                        </Typography>
+                        {DASHBOARD_TEMPLATES.map(({ key }) => (
+                          <Fragment key={key}>
+                            <StartOption start={key} />
+                            <Box role="status">
+                              {field.value === key && <LeftOutHint widgets={templates.leftOut(key)} />}
+                            </Box>
+                          </Fragment>
+                        ))}
+                      </Box>
+                    )}
                   </RadioGroup>
                 </FormControl>
               )}
@@ -115,5 +134,44 @@ export default function DashboardNameDialog({
         </Form>
       </DialogContent>
     </FormDialog>
+  );
+}
+
+function StartOption({ start }: { start: DashboardStart }) {
+  const { t } = useTranslation();
+  return (
+    <FormControlLabel
+      value={start}
+      control={<Radio slotProps={{ input: { 'aria-describedby': `dashboard-start-${start}` } }} />}
+      sx={{ minHeight: 48, alignItems: 'flex-start', py: 0.5 }}
+      data-testid={`dashboard-start-${start}`}
+      disableTypography
+      label={
+        <span>
+          <Typography component="span" sx={{ display: 'block', pt: 1 }}>
+            {t(`dashboard.views.starts.${start}.label`)}
+          </Typography>
+          <Typography component="span" variant="body2" color="text.secondary" id={`dashboard-start-${start}`}>
+            {t(`dashboard.views.starts.${start}.description`)}
+          </Typography>
+        </span>
+      }
+    />
+  );
+}
+
+/** Which widgets of the chosen template the dashboard will do without, and why. */
+function LeftOutHint({ widgets }: { widgets: LeftOutWidget[] }) {
+  const { t } = useTranslation();
+  if (widgets.length === 0) return null;
+  return (
+    <Alert severity="info" variant="outlined" role={undefined} data-testid="dashboard-template-left-out">
+      {t('dashboard.views.templates.leftOut')}
+      <Box component="ul" sx={{ m: 0, pl: 2.5 }}>
+        {widgets.map(({ widgetKey, reasonKey }) => (
+          <li key={widgetKey}>{`${t(widgetLabelKey(widgetKey))}: ${t(reasonKey)}`}</li>
+        ))}
+      </Box>
+    </Alert>
   );
 }

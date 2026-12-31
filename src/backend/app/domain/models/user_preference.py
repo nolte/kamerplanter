@@ -22,6 +22,10 @@ class DashboardWidgetInstance(BaseModel):
     instance_id: str = Field(default_factory=lambda: f"w-{uuid4().hex[:12]}")
     widget_key: str
     config: dict[str, object] = Field(default_factory=dict)
+    shown_at_every_level: bool = Field(
+        default=False,
+        description="Chosen with a dashboard template: the experience level does not hide it (REQ-042 §1.1).",
+    )
 
 
 class WidgetPlacement(BaseModel):

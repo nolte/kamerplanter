@@ -620,7 +620,8 @@
     "maintenanceStatus": {
       "ok": "OK",
       "due_soon": "Bald fällig",
-      "overdue": "Überfällig"
+      "overdue": "Überfällig",
+      "never_performed": "Noch nie ausgeführt"
     },
     "sensorMetricType": {
       "ph": "pH-Wert",

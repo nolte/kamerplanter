@@ -11,6 +11,7 @@
       "requires_smart_home": false,
       "light_gated": false,
       "requires_ai": false,
+      "shows_data": true,
       "config_schema": {}
     },
     "tasks_today": {
@@ -23,6 +24,7 @@
       "requires_smart_home": false,
       "light_gated": false,
       "requires_ai": false,
+      "shows_data": true,
       "config_schema": {
         "location_key": { "type": "string", "max_length": 254, "format": "location" },
         "limit": { "type": "integer", "minimum": 1, "maximum": 20, "default": 5 },
@@ -39,6 +41,7 @@
       "requires_smart_home": false,
       "light_gated": false,
       "requires_ai": false,
+      "shows_data": true,
       "config_schema": {
         "location_key": { "type": "string", "max_length": 254, "format": "location" },
         "reminder_type": { "type": "string", "choices": ["watering", "fertilizing", "repotting"] },
@@ -55,6 +58,7 @@
       "requires_smart_home": false,
       "light_gated": false,
       "requires_ai": false,
+      "shows_data": true,
       "config_schema": {
         "group_by": { "type": "string", "choices": ["phase", "location"], "default": "phase" }
       }
@@ -69,6 +73,7 @@
       "requires_smart_home": false,
       "light_gated": false,
       "requires_ai": false,
+      "shows_data": false,
       "config_schema": {}
     },
     "daily_tip": {
@@ -81,6 +86,7 @@
       "requires_smart_home": false,
       "light_gated": false,
       "requires_ai": true,
+      "shows_data": true,
       "config_schema": {}
     },
     "weather_forecast": {
@@ -93,6 +99,7 @@
       "requires_smart_home": false,
       "light_gated": false,
       "requires_ai": false,
+      "shows_data": true,
       "config_schema": {
         "location": {
           "type": "string",
@@ -110,6 +117,7 @@
       "requires_smart_home": false,
       "light_gated": false,
       "requires_ai": false,
+      "shows_data": false,
       "config_schema": {
         "timeframe_days": {
           "type": "integer",
@@ -128,6 +136,7 @@
       "requires_smart_home": false,
       "light_gated": true,
       "requires_ai": false,
+      "shows_data": false,
       "config_schema": {}
     },
     "winter_protection": {
@@ -140,6 +149,7 @@
       "requires_smart_home": false,
       "light_gated": false,
       "requires_ai": false,
+      "shows_data": true,
       "config_schema": {}
     },
     "ipm_alerts": {
@@ -152,6 +162,7 @@
       "requires_smart_home": false,
       "light_gated": false,
       "requires_ai": false,
+      "shows_data": false,
       "config_schema": {}
     },
     "next_calendar_events": {
@@ -164,6 +175,7 @@
       "requires_smart_home": false,
       "light_gated": false,
       "requires_ai": false,
+      "shows_data": true,
       "config_schema": {}
     },
     "phase_timeline": {
@@ -176,6 +188,7 @@
       "requires_smart_home": false,
       "light_gated": false,
       "requires_ai": false,
+      "shows_data": false,
       "config_schema": {}
     },
     "plant_grid": {
@@ -188,6 +201,7 @@
       "requires_smart_home": false,
       "light_gated": false,
       "requires_ai": false,
+      "shows_data": true,
       "config_schema": {}
     },
     "tank_status": {
@@ -197,10 +211,13 @@
       "min_size": { "w": 2, "h": 3 },
       "max_size": { "w": 8, "h": 8 },
       "required_module": "tanks",
-      "requires_smart_home": true,
+      "requires_smart_home": false,
       "light_gated": false,
       "requires_ai": false,
-      "config_schema": {}
+      "shows_data": true,
+      "config_schema": {
+        "only_conspicuous": { "type": "boolean", "default": false }
+      }
     }
   }
 }

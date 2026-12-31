@@ -33,6 +33,8 @@ export default function DashboardViewNav({
   dashboards: UserDashboard[];
   /** The experience level's default layout: one of the starts of a new dashboard. */
   levelDefault: DashboardLayout;
+  /** Why a widget is not available, and whether for a template, which the experience level does not narrow. */
+  unavailableReason: (widgetKey: string, atEveryLevel: boolean) => string | null;
   /** An edit session is open: nothing is managed then, only looked at (§3.8). */
   locked: boolean;
   /** Called before the shown view may vanish by the user's own doing, and with `false` if it did not. */

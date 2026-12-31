@@ -208,6 +208,11 @@ def test_the_limits_have_codes_of_their_own(client: TestClient) -> None:
         assert client.post(_BASE, json=_NEW).status_code == 201
     assert _code(client.post(f"{url}/views", json={"layout": None})) == (422, "DASHBOARD_VIEW_LIMIT_REACHED")
     assert _code(client.post(_BASE, json=_NEW)) == (422, "DASHBOARD_LIMIT_REACHED")
+    # A dashboard from a template arrives as a layout like any other (F-53 acceptance-5).
+    template = _widget("tank_status")
+    template["widgets"][0]["shown_at_every_level"] = True
+    from_template = {"name": "Hydroponics", "views": [{"layout": template}]}
+    assert _code(client.post(_BASE, json=from_template)) == (422, "DASHBOARD_LIMIT_REACHED")
 
 
 @pytest.mark.parametrize(
