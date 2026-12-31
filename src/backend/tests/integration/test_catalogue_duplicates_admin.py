@@ -272,6 +272,16 @@ def test_a_row_a_garden_refers_to_is_not_removed(db: Any, on: Parents, call: Any
     assert call("DELETE", f"/{catalogue}/{second}").status_code == 204
 
 
+def _duplicate_with_phase(db: Any, on: Parents, catalogue: SharedCatalogue) -> tuple[str, str]:
+    """A duplicated phase or lifecycle; only the second one has the phase name ``EINS``."""
+    changed = {"name": "EINS"} if catalogue == c.GROWTH_PHASES else {}
+    first, second = _duplicate(db, on, catalogue, **changed)
+    if catalogue == c.LIFECYCLE_CONFIGS:
+        phase = db.collection(col.GROWTH_PHASES).insert({"name": "EINS", "lifecycle_key": second})["_id"]
+        db.collection(col.CONSISTS_OF).insert({"_from": f"{catalogue}/{second}", "_to": phase})
+    return first, second
+
+
 @pytest.mark.parametrize("catalogue", [c.GROWTH_PHASES, c.LIFECYCLE_CONFIGS])
 def test_own_targets_hold_the_phase_their_name_would_lose(
     db: Any, on: Parents, call: Any, catalogue: SharedCatalogue
@@ -314,11 +324,7 @@ def test_other_rows_hold_the_phase_their_name_would_lose(
     db: Any, on: Parents, call: Any, catalogue: SharedCatalogue, collection: str, naming: Any
 ) -> None:
     """F-60: a control profile and an own cultivar name a phase by species and name as well."""
-    changed = {"name": "EINS"} if catalogue == c.GROWTH_PHASES else {}
-    first, second = _duplicate(db, on, catalogue, **changed)
-    if catalogue == c.LIFECYCLE_CONFIGS:
-        phase = db.collection(col.GROWTH_PHASES).insert({"name": "EINS", "lifecycle_key": second})["_id"]
-        db.collection(col.CONSISTS_OF).insert({"_from": f"{catalogue}/{second}", "_to": phase})
+    first, second = _duplicate_with_phase(db, on, catalogue)
     kept = db.collection(col.GROWTH_PHASES).get(first)["name"] if catalogue == c.GROWTH_PHASES else "Unbekannt"
     rows = db.collection(collection)
     own = {"tenant_key": GARDEN, "species_key": on.species}
@@ -334,6 +340,65 @@ def test_other_rows_hold_the_phase_their_name_would_lose(
     assert GARDEN not in refused.text and "Geheim" not in refused.text
     assert db.collection(catalogue).get(second) is not None
     rows.delete(held)
+    assert call("DELETE", f"/{catalogue}/{second}").status_code == 204
+
+
+@pytest.mark.parametrize("catalogue", [c.GROWTH_PHASES, c.LIFECYCLE_CONFIGS])
+def test_a_shared_cultivar_holds_the_phase_of_its_watering_days(
+    db: Any, on: Parents, call: Any, catalogue: SharedCatalogue
+) -> None:
+    """Its watering days would be lost without a word as well, and in every garden (F-60)."""
+    _, second = _duplicate_with_phase(db, on, catalogue)
+    cultivars = db.collection(col.CULTIVARS)
+    shared = {"tenant_key": "", "name": "Geteilt", "species_key": on.species}
+    held = cultivars.insert({**shared, "phase_watering_overrides": {"EINS": 4}})
+
+    refused = call("DELETE", f"/{catalogue}/{second}")
+
+    assert refused.status_code == 409, refused.text
+    assert refused.json()["details"][0]["references"] == 1
+    cultivars.delete(held)
+    assert call("DELETE", f"/{catalogue}/{second}").status_code == 204
+
+
+@pytest.mark.parametrize("catalogue", [c.GROWTH_PHASES, c.LIFECYCLE_CONFIGS])
+@pytest.mark.parametrize(
+    "waits",
+    [{"trigger_phase": "EINS"}, {"trigger_phase": "Anders", "trigger_phase_override": "EINS"}],
+    ids=["template's phase", "own phase"],
+)
+def test_a_dormant_task_holds_the_phase_that_wakes_it(
+    db: Any, on: Parents, call: Any, catalogue: SharedCatalogue, waits: dict[str, str]
+) -> None:
+    """A phase change wakes it by the name of the phase; without that phase it would sleep for good (F-60)."""
+    _, second = _duplicate_with_phase(db, on, catalogue)
+    plants = db.collection(col.PLANT_INSTANCES)
+    plants.insert({"_key": "p-here", "instance_id": "here", "tenant_key": GARDEN, "species_key": on.species})
+    plants.insert(
+        {
+            "_key": "p-gone",
+            "instance_id": "gone",
+            "tenant_key": GARDEN,
+            "species_key": on.species,
+            "removed_on": "2026-01-01",
+        }
+    )
+    plants.insert({"_key": "p-other", "instance_id": "other", "tenant_key": GARDEN, "species_key": "other"})
+    dormant = {"tenant_key": GARDEN, "status": "dormant", "entity_type": "plant_instance", "entity_key": "p-here"}
+    tasks = db.collection(col.TASKS)
+    # None of them waits for the phase that goes.
+    tasks.insert({**dormant, **waits, "status": "pending"})
+    tasks.insert({**dormant, **waits, "entity_key": "p-gone"})
+    tasks.insert({**dormant, **waits, "entity_key": "p-other"})
+    tasks.insert({**dormant, "trigger_phase": "EINS", "trigger_phase_override": "Anders"})
+    held = tasks.insert({**dormant, **waits, "name": "Geheim"})
+
+    refused = call("DELETE", f"/{catalogue}/{second}")
+
+    assert refused.status_code == 409, refused.text
+    assert refused.json()["details"][0]["references"] == 1
+    assert "Geheim" not in refused.text
+    tasks.delete(held)
     assert call("DELETE", f"/{catalogue}/{second}").status_code == 204
 
 

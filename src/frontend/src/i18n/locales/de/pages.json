@@ -9331,8 +9331,8 @@
         "stays_one": "Der andere Eintrag bleibt.",
         "stays_other": "Die anderen {{count}} Einträge bleiben.",
         "done": "Eintrag entfernt",
-        "inUse_one": "Nicht entfernt: {{count}} Eintrag in Gärten verweist noch darauf.",
-        "inUse_other": "Nicht entfernt: {{count}} Einträge in Gärten verweisen noch darauf."
+        "inUse_one": "Nicht entfernt: {{count}} Eintrag verweist noch darauf.",
+        "inUse_other": "Nicht entfernt: {{count}} Einträge verweisen noch darauf."
       },
       "fields": {
         "name": "Name",

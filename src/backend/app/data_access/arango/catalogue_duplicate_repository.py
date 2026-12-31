@@ -74,8 +74,9 @@ FOR phase IN {col.GROWTH_PHASES}
   RETURN {{ species_key: lifecycle.species_key, name: phase.name }}
 """
 
-#: The rows of a garden that name one of those phases by its name, once the species has no phase of that name any more:
-#: own targets (REQ-003 §3a), control profiles (F-60) and the watering days of an own cultivar. Every other field that
+#: The rows that name one of those phases by its name, once the species has no phase of that name any more: a garden's
+#: own targets (REQ-003 §3a) and control profiles (F-60), the watering days of a cultivar, also of a shared one, and the
+#: dormant tasks that wait for the phase, by the rule of ``get_dormant_tasks_for_phase``. Every other field that
 #: holds a phase name is decided in ``tests/unit/guards/test_phase_name_references_are_decided.py``.
 #: Bound with an empty ``@tenant_key``: the species of a shared row is a shared one.
 _ROWS_WITHOUT_PHASE = f"""
@@ -89,8 +90,14 @@ FOR gone IN @phases
     (FOR profile IN {col.PHASE_CONTROL_PROFILES}
       FILTER profile.species_key == gone.species_key AND profile.phase_name == gone.name
       RETURN profile._id),
+    (FOR task IN {col.TASKS}
+      FILTER task.status == "dormant" AND task.entity_type == "plant_instance"
+      FILTER (task.trigger_phase_override == null ? task.trigger_phase : task.trigger_phase_override) == gone.name
+      LET plant = DOCUMENT("{col.PLANT_INSTANCES}", task.entity_key)
+      FILTER plant != null AND plant.removed_on == null AND plant.species_key == gone.species_key
+      RETURN task._id),
     (FOR cultivar IN {col.CULTIVARS}
-      FILTER cultivar.species_key == gone.species_key AND cultivar.tenant_key NOT IN [null, ""]
+      FILTER cultivar.species_key == gone.species_key
       FILTER HAS(cultivar.phase_watering_overrides || {{}}, gone.name)
       RETURN cultivar._id)
   )
@@ -209,7 +216,7 @@ class ArangoCatalogueDuplicateRepository(ICatalogueDuplicateRepository):
             referring = {found for name, keys in targets.items() for found in self._garden_references(txn, name, keys)}
             phases = list(txn.aql.execute(_NAMED_PHASES, bind_vars={"keys": targets.get(col.GROWTH_PHASES, [])}))
             self._remove(txn, targets)
-            # Some rows of a garden name a phase by its name: only what is left tells whether they lose it. Raising
+            # Some rows name a phase by its name: only what is left tells whether they lose it. Raising
             # here undoes the removal.
             referring.update(txn.aql.execute(_ROWS_WITHOUT_PHASE, bind_vars={"phases": phases, "tenant_key": ""}))
             if referring:

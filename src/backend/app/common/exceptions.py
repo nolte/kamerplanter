@@ -1650,14 +1650,17 @@ class CatalogueEntryNotDuplicatedError(ResourceInUseError):
 
 
 class CatalogueEntryInUseError(ResourceInUseError):
-    """Gardens refer to the shared catalogue row (F-55, #3393); the answer holds their number, never a garden's name."""
+    """Other entries refer to the shared catalogue row (F-55, #3393), nearly always those of gardens.
+
+    The answer holds their number, never a garden's name.
+    """
 
     def __init__(self, entity: str, references: int) -> None:
-        super().__init__(entity, f"{references} entries of gardens refer to it")
+        super().__init__(entity, f"{references} entries refer to it")
         self.details = [
             {
                 "field": "key",
-                "reason": f"{references} entries of gardens refer to it",
+                "reason": f"{references} entries refer to it",
                 "code": "catalogue_entry_in_use",
                 "references": references,
             }
