@@ -1,0 +1,70 @@
+# JSON Schema for pruning_profiles.yaml
+$schema: "https://json-schema.org/draft/2020-12/schema"
+$id: "pruning_profiles.schema.yaml"
+title: "Pruning Profiles"
+description: >-
+  Which cuts a species takes and when. Replaces the single pruning_type / pruning_months pair of a species once the
+  loader exists; an activity's own timing applies where a species has no profile.
+type: object
+properties:
+  profiles:
+    type: array
+    minItems: 1
+    items:
+      type: object
+      properties:
+        scientific_name: {type: string, minLength: 1, description: "Species.scientific_name of a seeded species."}
+        flowering_wood: {type: string, enum: [old, new, both]}
+        cuts:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            properties:
+              activity: {$ref: "garden_care_defs.schema.yaml#/$defs/slug"}
+              variant:
+                type: object
+                description: "Cultivar group or condition the cut applies to, e.g. a clematis pruning group."
+                properties:
+                  slug: {$ref: "garden_care_defs.schema.yaml#/$defs/slug"}
+                  labels: {$ref: "garden_care_defs.schema.yaml#/$defs/i18n_text"}
+                required: [slug, labels]
+                additionalProperties: false
+              intervention:
+                $ref: "garden_care_defs.schema.yaml#/$defs/slug"
+                description: "Overrides the activity's intervention where the species is cut lighter or harder."
+              optional:
+                type: boolean
+                description: "An alternative or extra date. Absent = the regular cut."
+              timing: {$ref: "garden_care_defs.schema.yaml#/$defs/timing"}
+              notes:
+                $ref: "garden_care_defs.schema.yaml#/$defs/i18n_text"
+                description: "Species wording. Shown instead of the activity's description, which may not fit the species."
+            required: [activity, timing]
+            additionalProperties: false
+        avoid:
+          type: object
+          description: >-
+            Months without a regular cut. Also limits a date resolved from an anchor, not just the fallback months.
+            Rejuvenation is exempt: it gives up the next bloom on purpose.
+          properties:
+            months: {$ref: "garden_care_defs.schema.yaml#/$defs/months"}
+            reason: {$ref: "garden_care_defs.schema.yaml#/$defs/i18n_text"}
+          required: [months, reason]
+          additionalProperties: false
+        exclude:
+          type: array
+          minItems: 1
+          description: "Activities never offered for this species. Takes precedence over the activity's target types."
+          items:
+            type: object
+            properties:
+              activity: {$ref: "garden_care_defs.schema.yaml#/$defs/slug"}
+              reason: {$ref: "garden_care_defs.schema.yaml#/$defs/i18n_text"}
+            required: [activity, reason]
+            additionalProperties: false
+        evidence: {$ref: "garden_care_defs.schema.yaml#/$defs/evidence"}
+      required: [scientific_name, cuts, evidence]
+      additionalProperties: false
+required: [profiles]
+additionalProperties: false

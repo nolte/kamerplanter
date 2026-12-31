@@ -760,14 +760,10 @@ new_species:
     bloom_months: [2, 3]
     pruning_type: winter_pruning
     pruning_months: [11, 12, 1]
+    # TOXICITY-UNKNOWN: no source in the plant-info document — this is NOT a
+    # safety clearance. Do not fill the booleans with false.
     toxicity:
-      is_toxic_cats: false
-      is_toxic_dogs: false
-      is_toxic_children: false
-      severity: none
-    allergen_info:
-      contact_allergen: false
-      pollen_allergen: false
+      severity: null
     photosynthesis_type: c3
     shade_tolerance: partial_shade
     effective_root_depth_cm: 80

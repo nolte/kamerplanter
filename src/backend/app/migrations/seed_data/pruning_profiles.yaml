@@ -1,0 +1,693 @@
+# yaml-language-server: $schema=./schemas/pruning_profiles.schema.yaml
+#
+# Cuts per species. NOT LOADED YET (see activities_garden.yaml); species.pruning_type / pruning_months stay live.
+#
+# Researched and reviewed by AI agents on 2026-12-30; no human expert has checked it. status partially_sourced covers the
+# whole profile: the tables in evidence.ref say which single value has how many sources.
+# evidence.open_issue marks what an expert has to decide, or where the live seed or a fact sheet still disagrees.
+profiles:
+  - scientific_name: "Buxus sempervirens"
+    cuts:
+      - activity: topiary-cut
+        timing: { anchor: calendar, fallback_months: [5, 6, 8] }
+      - activity: hedge-trim
+        timing: { anchor: calendar, fallback_months: [5, 6, 8] }
+    avoid:
+      months: [9, 10, 11]
+      reason:
+        de: "Später Austrieb erfriert im Winter."
+        en: "Late new growth freezes in winter."
+    evidence:
+      status: partially_sourced
+      ref: spec/analysis/garden-pruning-evidence-ornamental.md
+      sources:
+        - "https://www.oegg.or.at/wp-content/uploads/2022/08/Buchsfolder_biohelpV6_Web.pdf"
+        - "https://www.nabu.de/aktiv-werden/naturnah-gaertnern/pflanzen-und-pflanztipps/der-richtige-gehoelzschnitt"
+        - "https://www.rhs.org.uk/plants/box/growing-guide"
+        - "https://www.rhs.org.uk/plants/types/hedges/pruning-guide"
+      reviews:
+        - { by: ai_agent, reviewed_at: "2026-12-30", ref: spec/analysis/agrobiology-review-garden-pruning.md }
+      open_issue: "The live seed still prunes in September, which the sources reject."
+
+  - scientific_name: "Clematis spp."
+    cuts:
+      - activity: clematis-cut
+        variant:
+          slug: group-1
+          labels: { de: "Gruppe 1, Frühjahrsblüher", en: "Group 1, spring-flowering" }
+        intervention: thin-out
+        timing: { anchor: after_bloom, fallback_months: [5, 6] }
+        notes:
+          de: "Nur bei Bedarf auslichten."
+          en: "Only thin out where needed."
+      - activity: clematis-cut
+        variant:
+          slug: group-2
+          labels: { de: "Gruppe 2, großblumige Hybriden", en: "Group 2, large-flowered hybrids" }
+        intervention: trim
+        timing: { anchor: before_bud_break, fallback_months: [2, 3] }
+        notes:
+          de: "Leicht bis zu kräftigen Knospen zurückschneiden."
+          en: "Cut back lightly to strong buds."
+      - activity: clematis-cut
+        variant:
+          slug: group-2
+          labels: { de: "Gruppe 2, großblumige Hybriden", en: "Group 2, large-flowered hybrids" }
+        intervention: trim
+        timing: { anchor: after_bloom, fallback_months: [6] }
+        optional: true
+        notes:
+          de: "Verblühtes nach der ersten Blüte abschneiden."
+          en: "Cut off faded flowers after the first bloom."
+      - activity: clematis-cut
+        variant:
+          slug: group-3
+          labels: { de: "Gruppe 3, Sommerblüher", en: "Group 3, summer-flowering" }
+        timing: { anchor: before_bud_break, fallback_months: [2, 3] }
+        notes:
+          de: "Stark auf 20 bis 40 cm zurückschneiden."
+          en: "Cut back hard to 20 to 40 cm."
+    evidence:
+      status: partially_sourced
+      ref: spec/analysis/garden-pruning-evidence-ornamental.md
+      sources:
+        - "https://www.lwg.bayern.de/mam/cms06/gartenbau/dateien/220711_infoschrift_clematis_sortenempfehlung_bf.pdf"
+        - "https://www.gartenakademie.rlp.de/Internet/global/Themen.nsf/(Web_P_GA_XP_Kat_UKat)/2F98103E0DA1B202C12571490037743C/$FILE/Aufbaukurs%20Schnitt%20fuer%20Kommunalbedienstete%20mit%20Bilder.pdf"
+        - "https://www.rhs.org.uk/plants/clematis/group-one-pruning-guide"
+        - "https://www.rhs.org.uk/plants/clematis/group-two-pruning-guide"
+        - "https://www.lwg.bayern.de/mam/cms06/gartenakademie/dateien/clematis_und_kletterrosen_vereint.pdf"
+        - "https://www.verband-wohneigentum.de/sg-maubes/downloadmime/221358/Grundlagen+Obst-+und+Ziergehoelzschnitt.pdf"
+        - "https://www.rhs.org.uk/plants/clematis/group-three-pruning-guide"
+      reviews:
+        - { by: ai_agent, reviewed_at: "2026-12-30", ref: spec/analysis/agrobiology-review-garden-pruning.md }
+
+  - scientific_name: "Cornus mas"
+    flowering_wood: old
+    cuts:
+      - activity: spring-shrub-thinning
+        timing: { anchor: after_bloom, fallback_months: [4, 5] }
+        notes:
+          de: "Zurückhaltend schneiden. Der Schnitt nach der Blüte mindert den Fruchtansatz."
+          en: "Prune sparingly. Cutting after bloom reduces fruit set."
+    avoid:
+      months: [9, 10, 11, 12, 1, 2]
+      reason:
+        de: "Entfernt die Blütenknospen für das nächste Jahr."
+        en: "Removes next year's flower buds."
+    exclude:
+      - activity: summer-shrub-cutback
+        reason:
+          de: "Blüht am alten Holz. Der Rückschnitt vor dem Austrieb kostet die Blüte."
+          en: "Flowers on old wood. Cutting back before bud break costs the bloom."
+      - activity: shrub-rejuvenation
+        reason:
+          de: "Ob die Art einen starken Rückschnitt verträgt, ist widersprüchlich belegt."
+          en: "Sources disagree on whether the species tolerates hard pruning."
+    evidence:
+      status: partially_sourced
+      ref: spec/analysis/garden-pruning-evidence-ornamental.md
+      sources:
+        - "https://www.nabu.de/aktiv-werden/naturnah-gaertnern/pflanzen-und-pflanztipps/der-richtige-gehoelzschnitt"
+        - "https://www.bienenkunde.rlp.de/Internet/global/themen.nsf/0/5D166D082CB636B2C125777A004CF117/$FILE/GrBl2007-04.pdf"
+        - "https://blog.naturimgarten.at/files/content/5.%20INTERNATIONALE%20AKTIVIT%C3%84TEN/5.4%20EU-Projekte/symbio/8559_nig_hp7_1312.pdf"
+        - "https://s3.amazonaws.com/assets.cce.cornell.edu/attachments/61027/Timing_of_Maintenance_Pruning_of_Woody_Ornamentals_-_CCEOC.pdf?1678795373"
+      reviews:
+        - { by: ai_agent, reviewed_at: "2026-12-30", ref: spec/analysis/agrobiology-review-garden-pruning.md }
+      open_issue: "The live seed prunes in months 11, 12, 1, which contradicts the sources. Tolerance of hard pruning is open."
+
+  - scientific_name: "Forsythia x intermedia"
+    flowering_wood: old
+    cuts:
+      - activity: spring-shrub-thinning
+        timing: { anchor: after_bloom, fallback_months: [4, 5] }
+        notes:
+          de: "Jedes Jahr einige der ältesten Triebe entfernen."
+          en: "Remove some of the oldest shoots every year."
+    avoid:
+      months: [9, 10, 11, 12, 1, 2]
+      reason:
+        de: "Entfernt die Blütenknospen für das nächste Jahr."
+        en: "Removes next year's flower buds."
+    exclude:
+      - activity: summer-shrub-cutback
+        reason:
+          de: "Blüht am alten Holz. Der Rückschnitt vor dem Austrieb kostet die Blüte."
+          en: "Flowers on old wood. Cutting back before bud break costs the bloom."
+    evidence:
+      status: partially_sourced
+      ref: spec/analysis/garden-pruning-evidence-ornamental.md
+      sources:
+        - "https://www.gartenakademie.rlp.de/Internet/global/Themen.nsf/(Web_P_GA_XP_Kat_UKat)/2F98103E0DA1B202C12571490037743C/$FILE/Aufbaukurs%20Schnitt%20fuer%20Kommunalbedienstete%20mit%20Bilder.pdf"
+        - "https://www.deutscherpresseindex.de/?p=854247"
+        - "https://www.naturimgarten.at/files/content/files/gehoelze.pdf"
+        - "https://www.rhs.org.uk/plants/forsythia/growing-guide"
+        - "https://extension.colostate.edu/resource/pruning-flowering-shrubs/"
+        - "https://s3.amazonaws.com/assets.cce.cornell.edu/attachments/61027/Timing_of_Maintenance_Pruning_of_Woody_Ornamentals_-_CCEOC.pdf?1678795373"
+      reviews:
+        - { by: ai_agent, reviewed_at: "2026-12-30", ref: spec/analysis/agrobiology-review-garden-pruning.md }
+
+  - scientific_name: "Hydrangea macrophylla"
+    flowering_wood: old
+    cuts:
+      - activity: hydrangea-cut
+        intervention: trim
+        timing: { anchor: before_bud_break, fallback_months: [3, 4] }
+        notes:
+          de: "Alte Blütenstände und Totholz entfernen, dazu höchstens 1 bis 2 der ältesten Triebe. Ein starker Schnitt kostet die Blüte."
+          en: "Remove old flower heads and deadwood, plus at most 1 or 2 of the oldest shoots. A hard cut costs the bloom."
+    avoid:
+      months: [8, 9, 10, 11]
+      reason:
+        de: "Entfernt die Blütenknospen für das nächste Jahr."
+        en: "Removes next year's flower buds."
+    exclude:
+      - activity: summer-shrub-cutback
+        reason:
+          de: "Blüht am alten Holz. Der Rückschnitt vor dem Austrieb kostet die Blüte."
+          en: "Flowers on old wood. Cutting back before bud break costs the bloom."
+    evidence:
+      status: partially_sourced
+      ref: spec/analysis/garden-pruning-evidence-ornamental.md
+      sources:
+        - "https://www.rhs.org.uk/plants/hydrangea/pruning-guide"
+      reviews:
+        - { by: ai_agent, reviewed_at: "2026-12-30", ref: spec/analysis/agrobiology-review-garden-pruning.md }
+      open_issue: "The spring date for Central Europe rests on one UK source. Rejuvenate only in stages, never in one go; the schema cannot say so yet."
+
+  - scientific_name: "Ligustrum vulgare"
+    cuts:
+      - activity: hedge-trim
+        timing: { anchor: calendar, fallback_months: [6] }
+      - activity: hedge-trim
+        timing: { anchor: calendar, fallback_months: [8] }
+      - activity: hedge-rejuvenation
+        timing: { anchor: before_bud_break, fallback_months: [2] }
+        optional: true
+        notes:
+          de: "Vor März abschließen."
+          en: "Finish before March."
+    evidence:
+      status: partially_sourced
+      ref: spec/analysis/garden-pruning-evidence-ornamental.md
+      sources:
+        - "https://www.naturimgarten.at/files/content/files/gehoelze.pdf"
+        - "https://waldmuenchen.de/fileadmin/Dateien/Website/Dateien/Texte_News_Kacheln/Gartentipps_07.03.2024.pdf"
+        - "https://fairfaxgardening.org/wp-content/webdocs/ref/PruningShrubCalendar-VA.pdf"
+        - "https://www.verband-wohneigentum.de/sg-maubes/downloadmime/221358/Grundlagen+Obst-+und+Ziergehoelzschnitt.pdf"
+        - "https://extension.colostate.edu/resource/pruning-flowering-shrubs/"
+      reviews:
+        - { by: ai_agent, reviewed_at: "2026-12-30", ref: spec/analysis/agrobiology-review-garden-pruning.md }
+      open_issue: "August is sourced for hedges in general only."
+
+  - scientific_name: "Malus domestica"
+    flowering_wood: old
+    cuts:
+      - activity: fruit-tree-winter-cut
+        timing: { anchor: before_bud_break, fallback_months: [2, 3] }
+      - activity: fruit-tree-summer-cut
+        variant:
+          slug: strong-growth
+          labels: { de: "Bei starkem Wuchs", en: "Strong growth" }
+        timing: { anchor: calendar, fallback_months: [8] }
+        optional: true
+    evidence:
+      status: partially_sourced
+      ref: spec/analysis/garden-pruning-evidence-fruit.md
+      sources:
+        - "https://publikationen.sachsen.de/bdb/artikel/41193/documents/62866"
+        - "https://www.berlin.de/pflanzenschutzamt/_assets/service/merkblaetter-ratgeber-und-broschueren/apfelbaeume.pdf"
+        - "https://www.rhs.org.uk/fruit/apples/winter-pruning"
+        - "https://www.lwg.bayern.de/mam/cms06/gartenakademie/dateien/winterschnitt_apfel_infoschrift_3164.pdf"
+        - "https://www.stuttgart.de/medien/ibs/juni-riss-und-sommerschnitt22.pdf"
+      reviews:
+        - { by: ai_agent, reviewed_at: "2026-12-30", ref: spec/analysis/agrobiology-review-garden-pruning.md }
+      open_issue: "The live seed also names January: possible, but no source calls it the best date."
+
+  - scientific_name: "Prunus avium"
+    flowering_wood: old
+    cuts:
+      - activity: fruit-tree-summer-cut
+        timing: { anchor: after_harvest, fallback_months: [7, 8] }
+      - activity: tree-formative-cut
+        timing: { anchor: calendar, fallback_months: [7, 8] }
+        notes:
+          de: "Steinobst im Sommer erziehen, nicht im Winter."
+          en: "Train stone fruit in summer, not in winter."
+    avoid:
+      months: [10, 11, 12, 1, 2]
+      reason:
+        de: "Wunden schließen langsam, Bakterienbrand und Bleiglanz dringen leichter ein."
+        en: "Wounds close slowly, and bacterial canker and silver leaf enter more easily."
+    exclude:
+      - activity: fruit-tree-winter-cut
+        reason:
+          de: "Wunden schließen langsam, Bakterienbrand und Bleiglanz dringen leichter ein."
+          en: "Wounds close slowly, and bacterial canker and silver leaf enter more easily."
+    evidence:
+      status: partially_sourced
+      ref: spec/analysis/garden-pruning-evidence-fruit.md
+      sources:
+        - "https://publikationen.sachsen.de/bdb/artikel/41193/documents/62866"
+        - "https://www.lwg.bayern.de/mam/cms06/gartenakademie/dateien/winterschnitt_apfel_infoschrift_3164.pdf"
+        - "https://www.rhs.org.uk/fruit/cherries/grow-your-own"
+        - "https://www.heidelberg.de/7071_34581_34997_35029_213755_316535_407657_2473112_5508826_5510271.html"
+      reviews:
+        - { by: ai_agent, reviewed_at: "2026-12-30", ref: spec/analysis/agrobiology-review-garden-pruning.md }
+      open_issue: "The months for summer training conflict with the RHS, which prunes young cherry trees in early spring, and no source read names July and August for training; an expert has to decide."
+
+  - scientific_name: "Prunus domestica"
+    flowering_wood: old
+    cuts:
+      - activity: fruit-tree-summer-cut
+        timing: { anchor: after_harvest, fallback_months: [8, 9] }
+        notes:
+          de: "Bei Sorten, die erst ab Ende September reif sind, keinen Termin planen. Die Fachquellen widersprechen sich."
+          en: "Do not schedule a date for cultivars that ripen from the end of September. Sources disagree."
+      - activity: tree-formative-cut
+        timing: { anchor: calendar, fallback_months: [7, 8] }
+        notes:
+          de: "Steinobst im Sommer erziehen, nicht im Winter."
+          en: "Train stone fruit in summer, not in winter."
+    avoid:
+      months: [10, 11, 12, 1, 2]
+      reason:
+        de: "Wunden schließen langsam, Bakterienbrand und Bleiglanz dringen leichter ein."
+        en: "Wounds close slowly, and bacterial canker and silver leaf enter more easily."
+    exclude:
+      - activity: fruit-tree-winter-cut
+        reason:
+          de: "Wunden schließen langsam, Bakterienbrand und Bleiglanz dringen leichter ein."
+          en: "Wounds close slowly, and bacterial canker and silver leaf enter more easily."
+    evidence:
+      status: partially_sourced
+      ref: spec/analysis/garden-pruning-evidence-fruit.md
+      sources:
+        - "https://publikationen.sachsen.de/bdb/artikel/23396/documents/75487"
+        - "https://www.lwg.bayern.de/mam/cms06/gartenakademie/dateien/winterschnitt_apfel_infoschrift_3164.pdf"
+        - "https://www.heidelberg.de/7071_34581_34997_35029_213755_316535_407657_2473112_5508826_5510271.html"
+        - "https://www.rhs.org.uk/fruit/plums/grow-your-own"
+      reviews:
+        - { by: ai_agent, reviewed_at: "2026-12-30", ref: spec/analysis/agrobiology-review-garden-pruning.md }
+      open_issue: "Late cultivars harvested from the end of September run into the months to avoid; sources disagree. Offer no date for them until an expert has decided. The months for summer training conflict with the RHS, which prunes young plum trees in early spring after the buds open, and no source read names July and August for training; an expert has to decide."
+
+  - scientific_name: "Pyrus communis"
+    flowering_wood: old
+    cuts:
+      - activity: fruit-tree-winter-cut
+        timing: { anchor: before_bud_break, fallback_months: [2, 3] }
+        notes:
+          de: "Nicht bei Frost schneiden. Werkzeug nach jedem Baum desinfizieren, bei Feuerbrand nach jedem Schnitt."
+          en: "Do not prune in frost. Disinfect tools after every tree, with fire blight after every cut."
+      - activity: fruit-tree-summer-cut
+        variant:
+          slug: strong-growth
+          labels: { de: "Bei starkem Wuchs", en: "Strong growth" }
+        timing: { anchor: calendar, fallback_months: [8] }
+        optional: true
+    evidence:
+      status: partially_sourced
+      ref: spec/analysis/garden-pruning-evidence-fruit.md
+      sources:
+        - "https://publikationen.sachsen.de/bdb/artikel/41193/documents/62866"
+        - "https://www.lwg.bayern.de/mam/cms06/gartenakademie/dateien/winterschnitt_apfel_infoschrift_3164.pdf"
+        - "https://www.rhs.org.uk/fruit/apples/winter-pruning"
+      reviews:
+        - { by: ai_agent, reviewed_at: "2026-12-30", ref: spec/analysis/agrobiology-review-garden-pruning.md }
+
+  - scientific_name: "Rhododendron spp."
+    flowering_wood: old
+    cuts:
+      - activity: spring-shrub-thinning
+        intervention: trim
+        timing: { anchor: after_bloom, fallback_months: [6, 7] }
+        optional: true
+        notes:
+          de: "Nur bei Bedarf und leicht schneiden. Verblühtes vorsichtig ausbrechen. Keine Triebe bodennah entfernen."
+          en: "Only prune lightly where needed. Snap off faded flowers carefully. Do not remove shoots at the ground."
+    avoid:
+      months: [8, 9, 10, 11, 12, 1, 2]
+      reason:
+        de: "Entfernt die Blütenknospen für das nächste Jahr."
+        en: "Removes next year's flower buds."
+    exclude:
+      - activity: summer-shrub-cutback
+        reason:
+          de: "Blüht am alten Holz. Der Rückschnitt vor dem Austrieb kostet die Blüte."
+          en: "Flowers on old wood. Cutting back before bud break costs the bloom."
+    evidence:
+      status: partially_sourced
+      ref: spec/analysis/garden-pruning-evidence-ornamental.md
+      sources:
+        - "https://www.bienenkunde.rlp.de/Internet/global/themen.nsf/0/5D166D082CB636B2C125777A004CF117/$FILE/GrBl2007-04.pdf"
+        - "https://www.rhs.org.uk/advice/profile?pid=168"
+        - "https://www.rhododendron.org/pruning.htm"
+      reviews:
+        - { by: ai_agent, reviewed_at: "2026-12-30", ref: spec/analysis/agrobiology-review-garden-pruning.md }
+      open_issue: "The months are a proposal of the AI review without a source for Central Europe. Rejuvenate only in stages, never in one go; the schema cannot say so yet."
+
+  - scientific_name: "Ribes rubrum"
+    flowering_wood: old
+    cuts:
+      - activity: berry-shrub-cut
+        variant:
+          slug: strong-growth
+          labels: { de: "Bei starkem Wuchs", en: "Strong growth" }
+        timing: { anchor: after_harvest, fallback_months: [7, 8] }
+        notes:
+          de: "8 bis 12 Gerüsttriebe stehen lassen und jeden nach etwa vier Jahren ersetzen."
+          en: "Keep 8 to 12 main shoots and replace each after about four years."
+      - activity: berry-shrub-cut
+        variant:
+          slug: weak-growth
+          labels: { de: "Bei schwachem Wuchs", en: "Weak growth" }
+        timing: { anchor: before_bud_break, fallback_months: [2, 3] }
+        notes:
+          de: "8 bis 12 Gerüsttriebe stehen lassen und jeden nach etwa vier Jahren ersetzen."
+          en: "Keep 8 to 12 main shoots and replace each after about four years."
+    exclude:
+      - activity: summer-shrub-cutback
+        reason:
+          de: "Ein kräftiger Rückschnitt aller Triebe kostet einen Großteil der Ernte. Beerensträucher haben eigene Schnitte."
+          en: "Cutting back all shoots costs most of the crop. Berry shrubs have their own cuts."
+    evidence:
+      status: partially_sourced
+      ref: spec/analysis/garden-pruning-evidence-fruit.md
+      sources:
+        - "https://www.lwg.bayern.de/mam/cms06/gartenakademie/dateien/schnitt_johannisbeere_infoschrift_3165.pdf"
+        - "https://publikationen.sachsen.de/bdb/artikel/13737/documents/38379"
+        - "https://www.rhs.org.uk/fruit/redcurrants/grow-your-own"
+        - "https://extension.psu.edu/home-fruit-plantings-gooseberries-and-currants"
+        - "https://www.heidelberg.de/7071_34581_34997_35029_213755_316535_407657_2473112_5508826_5510271.html"
+        - "https://ag.purdue.edu/department/hla/extension/extension-publications-library/ext-pubs/ho-17-w.html"
+      reviews:
+        - { by: ai_agent, reviewed_at: "2026-12-30", ref: spec/analysis/agrobiology-review-garden-pruning.md }
+      open_issue: "The two dates are alternatives. Months come from UK and US sources."
+
+  - scientific_name: "Ribes uva-crispa"
+    flowering_wood: old
+    cuts:
+      - activity: berry-shrub-cut
+        timing: { anchor: before_bud_break, fallback_months: [2, 3] }
+        notes:
+          de: "Jährlich 1 bis 3 der ältesten Triebe entfernen. Von Mehltau befallene Triebspitzen abschneiden."
+          en: "Remove 1 to 3 of the oldest shoots every year. Cut off shoot tips with mildew."
+      - activity: berry-shrub-cut
+        timing: { anchor: after_harvest, fallback_months: [7, 8] }
+        optional: true
+    exclude:
+      - activity: summer-shrub-cutback
+        reason:
+          de: "Ein kräftiger Rückschnitt aller Triebe kostet einen Großteil der Ernte. Beerensträucher haben eigene Schnitte."
+          en: "Cutting back all shoots costs most of the crop. Berry shrubs have their own cuts."
+    evidence:
+      status: partially_sourced
+      ref: spec/analysis/garden-pruning-evidence-fruit.md
+      sources:
+        - "https://www.rhs.org.uk/fruit/gooseberries/gooseberry-pruning-and-training"
+        - "https://extension.psu.edu/home-fruit-plantings-gooseberries-and-currants"
+        - "https://ag.purdue.edu/department/hla/extension/extension-publications-library/ext-pubs/ho-17-w.html"
+        - "https://www.lwg.bayern.de/mam/cms06/gartenakademie/dateien/3167-schnitt_stachelbeere.pdf"
+      reviews:
+        - { by: ai_agent, reviewed_at: "2026-12-30", ref: spec/analysis/agrobiology-review-garden-pruning.md }
+      open_issue: "Bavaria's extension service prefers the cut after harvest, UK and US sources late winter."
+
+  - scientific_name: "Rosa spp."
+    cuts:
+      - activity: rose-spring-cut
+        variant:
+          slug: repeat-flowering
+          labels: { de: "Öfterblühende Rosen", en: "Repeat-flowering roses" }
+        timing: { anchor: forsythia_bloom, fallback_months: [3, 4] }
+      - activity: rose-deadheading
+        variant:
+          slug: repeat-flowering
+          labels: { de: "Öfterblühende Rosen", en: "Repeat-flowering roses" }
+        timing: { anchor: after_bloom, fallback_months: [6, 7, 8] }
+      - activity: rose-after-bloom-cut
+        variant:
+          slug: once-flowering
+          labels: { de: "Einmalblühende Rosen", en: "Once-flowering roses" }
+        timing: { anchor: after_bloom, fallback_months: [7, 8] }
+    exclude:
+      - activity: summer-shrub-cutback
+        reason:
+          de: "Kostet einmalblühende Rosen die Blüte. Für öfterblühende gibt es den Frühjahrsschnitt."
+          en: "Costs once-flowering roses their bloom. Repeat-flowering roses have the spring cut."
+    evidence:
+      status: partially_sourced
+      ref: spec/analysis/garden-pruning-evidence-ornamental.md
+      sources:
+        - "https://www.berlin.de/pflanzenschutzamt/_assets/stadtgruen/beratung/freizeitgaertner/berliner-gartenbrief-nr-05-26.pdf"
+        - "https://www.europa-rosarium.de/de/rosen-service/rosen-ratgeber/rosenpflege"
+        - "https://www.nabu.de/aktiv-werden/naturnah-gaertnern/pflanzen-und-pflanztipps/der-richtige-gehoelzschnitt"
+        - "https://s3.amazonaws.com/assets.cce.cornell.edu/attachments/61027/Timing_of_Maintenance_Pruning_of_Woody_Ornamentals_-_CCEOC.pdf?1678795373"
+        - "https://www.extension.purdue.edu/extmedia/ho/ho-4-w.pdf"
+        - "https://www.gartenakademie.rlp.de/Internet/global/Themen.nsf/(Web_P_GA_XP_Kat_UKat)/2F98103E0DA1B202C12571490037743C/$FILE/Aufbaukurs%20Schnitt%20fuer%20Kommunalbedienstete%20mit%20Bilder.pdf"
+        - "https://www.rhs.org.uk/plants/roses/shrub/pruning-guide"
+      reviews:
+        - { by: ai_agent, reviewed_at: "2026-12-30", ref: spec/analysis/agrobiology-review-garden-pruning.md }
+
+  - scientific_name: "Rubus fruticosus agg."
+    flowering_wood: old
+    cuts:
+      - activity: berry-shrub-cut
+        timing: { anchor: after_harvest, fallback_months: [8, 9, 10] }
+        notes:
+          de: "Zweijährige Ruten nach der Ernte bodennah entfernen, einjährige stehen lassen."
+          en: "Remove second-year canes near the ground after harvest and keep first-year ones."
+      - activity: berry-shrub-cut
+        intervention: cut-back
+        timing: { anchor: calendar, fallback_months: [7, 8] }
+        notes:
+          de: "Seitentriebe der jungen Ranken auf 2 bis 4 Knospen einkürzen."
+          en: "Shorten side shoots of the young canes to 2 to 4 buds."
+    exclude:
+      - activity: summer-shrub-cutback
+        reason:
+          de: "Ein kräftiger Rückschnitt aller Triebe kostet einen Großteil der Ernte. Beerensträucher haben eigene Schnitte."
+          en: "Cutting back all shoots costs most of the crop. Berry shrubs have their own cuts."
+    evidence:
+      status: partially_sourced
+      ref: spec/analysis/garden-pruning-evidence-fruit.md
+      sources:
+        - "https://www.lwg.bayern.de/mam/cms06/gartenakademie/dateien/brombeere_schnitt_3171.pdf"
+        - "https://www.stuttgart.de/medien/ibs/strauchbeerenschnitt2026.pdf"
+        - "https://www.rhs.org.uk/fruit/blackberries/grow-your-own"
+        - "https://publikationen.sachsen.de/bdb/artikel/13623/documents/32842"
+      reviews:
+        - { by: ai_agent, reviewed_at: "2026-12-30", ref: spec/analysis/agrobiology-review-garden-pruning.md }
+
+  - scientific_name: "Rubus idaeus"
+    flowering_wood: both
+    cuts:
+      - activity: berry-shrub-cut
+        variant:
+          slug: summer-bearing
+          labels: { de: "Sommerhimbeere", en: "Summer-bearing raspberry" }
+        timing: { anchor: after_harvest, fallback_months: [7, 8] }
+        notes:
+          de: "Abgetragene Ruten bodennah abschneiden."
+          en: "Cut spent canes at the ground."
+      - activity: berry-shrub-cut
+        variant:
+          slug: autumn-bearing
+          labels: { de: "Herbsthimbeere", en: "Autumn-bearing raspberry" }
+        intervention: coppice
+        timing: { anchor: before_bud_break, fallback_months: [2] }
+        notes:
+          de: "Alle Ruten bodennah abschneiden."
+          en: "Cut all canes at the ground."
+    exclude:
+      - activity: summer-shrub-cutback
+        reason:
+          de: "Ein kräftiger Rückschnitt aller Triebe kostet einen Großteil der Ernte. Beerensträucher haben eigene Schnitte."
+          en: "Cutting back all shoots costs most of the crop. Berry shrubs have their own cuts."
+    evidence:
+      status: partially_sourced
+      ref: spec/analysis/garden-pruning-evidence-fruit.md
+      sources:
+        - "https://www.lwg.bayern.de/mam/cms06/gartenakademie/dateien/schnitt_beerenobst_himbeere_infoschrift.pdf"
+        - "https://www.gartenakademie.sachsen.de/download/Pflege_von_Himbeeren.pdf"
+        - "https://www.rhs.org.uk/fruit/raspberries/grow-your-own"
+        - "https://www.stuttgart.de/medien/ibs/strauchbeerenschnitt2026.pdf"
+        - "https://www.heidelberg.de/7071_34581_34997_35029_213755_316535_407657_2473112_5508826_5510271.html"
+      reviews:
+        - { by: ai_agent, reviewed_at: "2026-12-30", ref: spec/analysis/agrobiology-review-garden-pruning.md }
+
+  - scientific_name: "Sambucus nigra"
+    flowering_wood: old
+    cuts:
+      - activity: berry-shrub-cut
+        timing: { anchor: before_bud_break, fallback_months: [2, 3] }
+        notes:
+          de: "Abgetragene Ruten entfernen und 12 bis 15 einjährige stehen lassen."
+          en: "Remove spent canes and keep 12 to 15 first-year ones."
+    exclude:
+      - activity: summer-shrub-cutback
+        reason:
+          de: "Ein kräftiger Rückschnitt aller Triebe kostet einen Großteil der Ernte. Beerensträucher haben eigene Schnitte."
+          en: "Cutting back all shoots costs most of the crop. Berry shrubs have their own cuts."
+    evidence:
+      status: partially_sourced
+      ref: spec/analysis/garden-pruning-evidence-fruit.md
+      sources:
+        - "https://www.lwg.bayern.de/mam/cms06/gartenakademie/dateien/3157_info_bf.pdf"
+        - "https://www.lko.at/mmedia/download/25.05.2005/1117020148.pdf"
+        - "https://www.rhs.org.uk/plants/sambucus/growing-guide"
+        - "https://extension.usu.edu/yardandgarden/research/elderberry-in-the-garden.php"
+      reviews:
+        - { by: ai_agent, reviewed_at: "2026-12-30", ref: spec/analysis/agrobiology-review-garden-pruning.md }
+
+  - scientific_name: "Syringa vulgaris"
+    flowering_wood: old
+    cuts:
+      - activity: spring-shrub-thinning
+        timing: { anchor: after_bloom, fallback_months: [5, 6] }
+        notes:
+          de: "Wenig schneiden und die Knospen unter den Rispen schonen."
+          en: "Prune little and spare the buds below the panicles."
+    avoid:
+      months: [9, 10, 11, 12, 1, 2]
+      reason:
+        de: "Entfernt die Blütenknospen für das nächste Jahr."
+        en: "Removes next year's flower buds."
+    exclude:
+      - activity: summer-shrub-cutback
+        reason:
+          de: "Blüht am alten Holz. Der Rückschnitt vor dem Austrieb kostet die Blüte."
+          en: "Flowers on old wood. Cutting back before bud break costs the bloom."
+    evidence:
+      status: partially_sourced
+      ref: spec/analysis/garden-pruning-evidence-ornamental.md
+      sources:
+        - "https://www.dlr.rlp.de/Internet/global/themen.nsf/59cc5a1fc9c7e89ec1256fa50045969a/19833bf5e131b8f6c12577f2004dfa7e?OpenDocument="
+        - "https://www.landwirtschaftskammer.de/presse/archiv/2004/aa-2004-11-03.htm"
+        - "https://www.naturimgarten.at/files/content/files/gehoelze.pdf"
+        - "https://www.rhs.org.uk/plants/lilac/how-to-grow-lilacs"
+        - "https://extension.colostate.edu/resource/pruning-flowering-shrubs/"
+      reviews:
+        - { by: ai_agent, reviewed_at: "2026-12-30", ref: spec/analysis/agrobiology-review-garden-pruning.md }
+      open_issue: "Rejuvenate only in stages, never in one go; the schema cannot say so yet."
+
+  - scientific_name: "Vaccinium corymbosum"
+    flowering_wood: old
+    cuts:
+      - activity: berry-shrub-cut
+        timing: { anchor: before_bud_break, fallback_months: [2, 3] }
+        notes:
+          de: "Ab dem dritten Jahr alte Triebe bodennah entfernen."
+          en: "From the third year on, remove old shoots near the ground."
+    exclude:
+      - activity: summer-shrub-cutback
+        reason:
+          de: "Ein kräftiger Rückschnitt aller Triebe kostet einen Großteil der Ernte. Beerensträucher haben eigene Schnitte."
+          en: "Cutting back all shoots costs most of the crop. Berry shrubs have their own cuts."
+    evidence:
+      status: partially_sourced
+      ref: spec/analysis/garden-pruning-evidence-fruit.md
+      sources:
+        - "https://publikationen.sachsen.de/bdb/artikel/13801/documents/40481"
+        - "https://www.rhs.org.uk/fruit/blueberries/grow-your-own"
+        - "https://extension.uconn.edu/?p=20563"
+        - "https://www.uvm.edu/vtvegandberry/factsheets/pruningblueberries.html"
+        - "https://extension.oregonstate.edu/news/prune-highbush-blueberries-every-winter-bigger-better-harvests"
+      reviews:
+        - { by: ai_agent, reviewed_at: "2026-12-30", ref: spec/analysis/agrobiology-review-garden-pruning.md }
+      open_issue: "Months come from UK and US sources; Bavaria's extension service prunes only every four to five years."
+
+  - scientific_name: "Viburnum opulus"
+    flowering_wood: old
+    cuts:
+      - activity: spring-shrub-thinning
+        timing: { anchor: after_bloom, fallback_months: [6] }
+        notes:
+          de: "Wer Beeren möchte, schneidet sehr zurückhaltend."
+          en: "Prune very sparingly if you want berries."
+    avoid:
+      months: [9, 10, 11, 12, 1, 2]
+      reason:
+        de: "Kostet einen Teil der Blüte im nächsten Jahr."
+        en: "Costs part of next year's bloom."
+    exclude:
+      - activity: summer-shrub-cutback
+        reason:
+          de: "Blüht am alten Holz. Der Rückschnitt vor dem Austrieb kostet die Blüte."
+          en: "Flowers on old wood. Cutting back before bud break costs the bloom."
+    evidence:
+      status: partially_sourced
+      ref: spec/analysis/garden-pruning-evidence-ornamental.md
+      sources:
+        - "https://s3.amazonaws.com/assets.cce.cornell.edu/attachments/61027/Timing_of_Maintenance_Pruning_of_Woody_Ornamentals_-_CCEOC.pdf?1678795373"
+        - "https://mortonarb.org/plant-and-protect/trees-and-plants/european-cranberry-bush-viburnum/"
+        - "https://extension.colostate.edu/resource/pruning-flowering-shrubs/"
+      reviews:
+        - { by: ai_agent, reviewed_at: "2026-12-30", ref: spec/analysis/agrobiology-review-garden-pruning.md }
+      open_issue: "Central European sources allow thinning in winter; an expert has to decide whether months 12 to 2 stay excluded."
+
+  - scientific_name: "Weigela florida"
+    flowering_wood: old
+    cuts:
+      - activity: spring-shrub-thinning
+        timing: { anchor: after_bloom, fallback_months: [6, 7] }
+    avoid:
+      months: [9, 10, 11, 12, 1, 2]
+      reason:
+        de: "Kostet einen Teil der Blüte im nächsten Jahr."
+        en: "Costs part of next year's bloom."
+    exclude:
+      - activity: summer-shrub-cutback
+        reason:
+          de: "Blüht am alten Holz. Der Rückschnitt vor dem Austrieb kostet die Blüte."
+          en: "Flowers on old wood. Cutting back before bud break costs the bloom."
+    evidence:
+      status: partially_sourced
+      ref: spec/analysis/garden-pruning-evidence-ornamental.md
+      sources:
+        - "https://www.naturimgarten.at/files/content/files/gehoelze.pdf"
+        - "https://www.rhs.org.uk/plants/types/shrubs/pruning-early-flowering"
+        - "https://extension.colostate.edu/resource/pruning-flowering-shrubs/"
+        - "https://s3.amazonaws.com/assets.cce.cornell.edu/attachments/61027/Timing_of_Maintenance_Pruning_of_Woody_Ornamentals_-_CCEOC.pdf?1678795373"
+      reviews:
+        - { by: ai_agent, reviewed_at: "2026-12-30", ref: spec/analysis/agrobiology-review-garden-pruning.md }
+      open_issue: "Central European sources allow thinning in winter; an expert has to decide whether months 12 to 2 stay excluded."
+
+  - scientific_name: "Lavandula angustifolia"
+    flowering_wood: new
+    cuts:
+      - activity: subshrub-cut
+        timing: { anchor: after_bloom, fallback_months: [8] }
+        notes:
+          de: "Hauptschnitt, etwa um ein Drittel einkürzen."
+          en: "Main cut, shorten by about a third."
+      - activity: subshrub-cut
+        intervention: trim
+        timing: { anchor: calendar, fallback_months: [3, 4] }
+        notes:
+          de: "Nach den stärkeren Frösten leicht einkürzen, höchstens bis ins belaubte Holz."
+          en: "Shorten lightly after the harder frosts, no further than into leafy wood."
+    exclude:
+      - activity: hedge-rejuvenation
+        reason:
+          de: "Treibt aus altem, blattlosem Holz nicht zuverlässig aus."
+          en: "Does not resprout reliably from old, leafless wood."
+      - activity: summer-shrub-cutback
+        reason:
+          de: "Ein kräftiger Rückschnitt reicht ins alte Holz, aus dem Lavendel kaum austreibt."
+          en: "A strong cut reaches old wood, from which lavender hardly resprouts."
+      - activity: shrub-rejuvenation
+        reason:
+          de: "Treibt aus altem, blattlosem Holz nicht zuverlässig aus."
+          en: "Does not resprout reliably from old, leafless wood."
+    evidence:
+      status: partially_sourced
+      ref: spec/analysis/garden-pruning-evidence-fruit.md
+      sources:
+        - "https://www.gartenakademie.sachsen.de/download/Lavendel_ein_Stueck_Provence_im_eigenen_Garten.pdf"
+        - "https://www.rhs.org.uk/advice/profile?pid=127"
+        - "https://libanswers.nybg.org/faq/223401"
+        - "https://extension.usu.edu/yardandgarden/research/english-lavender-in-the-garden.php"
+        - "https://extension.umd.edu/resource/lavender"
+        - "https://extension.oregonstate.edu/ask-extension/featured/when-best-time-prune-lavender"
+      reviews:
+        - { by: ai_agent, reviewed_at: "2026-12-30", ref: spec/analysis/agrobiology-review-garden-pruning.md }
+      open_issue: "Months and flowering wood rest on few sources, mostly UK and US."

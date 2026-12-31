@@ -79,7 +79,7 @@
 | Rückschnitt-Typ | after_harvest | `species.pruning_type` |
 | Rückschnitt-Monate | 4, 5 (direkt nach der Blüte) | `species.pruning_months` |
 
-**KRITISCH:** Forsythie blüht am vorjährigen Holz (Triebe des Vorjahres tragen die Blütenknospen). Schnitt IMMER direkt nach der Blüte (April/Mai). Schnitt im Herbst oder Winter entfernt die bereits angelegten Blütenknospen → keine Blüte im Folgejahr. Alle 2 Jahre altes Holz bodennah kappen für Verjüngung.
+**KRITISCH:** Forsythie blüht am vorjährigen Holz (Triebe des Vorjahres tragen die Blütenknospen). Schnitt IMMER direkt nach der Blüte (April/Mai). Schnitt im Herbst oder Winter entfernt die bereits angelegten Blütenknospen → keine Blüte im Folgejahr. Einzelne alte Triebe bodennah herausnehmen. Eine starke Verjüngung gehört in die Ruhezeit bis Ende Februar, nicht in die Verbotszeit ab 1. März (§ 39 BNatSchG); die nächste Blüte fällt dann aus. Belege: `spec/analysis/garden-pruning-evidence-ornamental.md`.
 
 ### 1.6 Anbaubedingungen
 

@@ -81,7 +81,7 @@
 | Rückschnitt-Typ | after_harvest | `species.pruning_type` |
 | Rückschnitt-Monate | 5, 6 (direkt nach Blüte) | `species.pruning_months` |
 
-**KRITISCH:** Wie Forsythie blüht Flieder an diesjährigem Vorjahresholz. Schnitt DIREKT nach der Blüte (Mai/Juni). Verblühte Blütenstände sofort entfernen — verhindert Samenbildung, fördert Neuaustrieb mit Blütenknospen. Radikalschnitt aller 5–8 Jahre zur Verjüngung möglich.
+**KRITISCH:** Wie Forsythie blüht Flieder an diesjährigem Vorjahresholz. Schnitt DIREKT nach der Blüte (Mai/Juni). Verblühte Blütenstände sofort entfernen — verhindert Samenbildung, fördert Neuaustrieb mit Blütenknospen. Radikalschnitt zur Verjüngung möglich, nur im Winterhalbjahr bis Ende Februar, nicht in der Verbotszeit ab 1. März (§ 39 BNatSchG). Belege: `spec/analysis/garden-pruning-evidence-ornamental.md`.
 
 ### 1.6 Anbaubedingungen
 

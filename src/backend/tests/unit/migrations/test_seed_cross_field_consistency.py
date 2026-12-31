@@ -228,8 +228,6 @@ TOXICITY_UNRESEARCHED: frozenset[str] = frozenset(
         "Pisum sativum",
         "Platycerium bifurcatum",
         "Plectranthus verticillatus",
-        "Prunus avium",
-        "Prunus domestica",
         "Pyrus communis",
         "Raphanus sativus",
         "Rhipsalis baccifera",

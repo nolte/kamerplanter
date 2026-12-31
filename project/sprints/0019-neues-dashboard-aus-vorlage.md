@@ -1,11 +1,11 @@
 ---
 number: 19
-status: active
+status: closed
 started: 2026-12-31
-ended: null
+ended: 2026-12-31
 value_statement: Wer ein neues Dashboard anlegt, wählt eine von fünf Vorlagen und hat sofort ein passendes, frei änderbares Dashboard mit echten Daten.
-artifact_ref: null
-last_commit: 9d3f297636735e05b112dfb5e3ec443cd30920d7
+artifact_ref: "develop@71890005 (PR #3487)"
+last_commit: 7189000579f830dce1bda03700101c59b41acd1c
 roadmap_items: [R-22]
 features: [F-54, F-53]
 ---
@@ -65,8 +65,8 @@ Wertsatz eingefroren. `last_commit` nennt den Stand von `develop` beim Start.
 
 ## Features
 
-- [F-54](../features/tank-status-widget.md) — status: in_progress
-- [F-53](../features/dashboard-templates.md) — status: in_progress
+- [F-54](../features/tank-status-widget.md) — status: done
+- [F-53](../features/dashboard-templates.md) — status: done
 
 ## Out of scope
 
@@ -92,4 +92,28 @@ Wertsatz eingefroren. `last_commit` nennt den Stand von `develop` beim Start.
 
 ## Review notes
 
-_Populated by `sprint-review` at closure._
+**Abschluss (2026-12-31): `closed`.** Der Übergang lief über `review` nach
+`closed`, im autonomen Lauf mit Betreiberfreigabe vom selben Tag.
+
+**Stand der Features.** F-54 und F-53 sind `done`, alle Kriterien sind
+abgehakt. Die Umsetzung liegt mit PR #3487 auf `develop`. Kein Feature wurde
+aus der Liste genommen; es gibt keinen Übertrag. R-22 ist damit `done`, Issue
+#3141 ist geschlossen.
+
+**Wertnachweis.** `features/dashboard-templates.md`, `acceptance-2` (abgehakt).
+
+**Browser-Tests.** `e2e-nightly`, Profil `full`, Lauf 52960171103 auf dem Zweig
+von #3487: grün, 866 Tests, darunter `TestDashboardFromTemplate`. Danach kamen
+auf dem Zweig noch Korrekturen dazu; auf dem PR lief `e2e-smoke` grün.
+
+**Artefakt.** `develop@71890005 (PR #3487)`, in der Form der Sprints 3 bis 11.
+Geprüft: `git rev-parse 71890005` →
+`7189000579f830dce1bda03700101c59b41acd1c`;
+`git merge-base --is-ancestor 71890005 HEAD` → Exit 0.
+
+**Release-Kette.** Skipped: release-notes-curate / release-publish-trigger;
+reason: der Betreiber hat festgelegt, kein Release auszulösen; er stößt die
+Veröffentlichung selbst an.
+
+**Blog-Trigger.** Keine unverbrauchten Zurückstellungen
+(`project/blog-triggers/` gibt es nicht).
