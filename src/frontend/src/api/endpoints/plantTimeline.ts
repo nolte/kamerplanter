@@ -12,7 +12,7 @@ export interface PlantTimelineParams {
   limit?: number;
   event_types?: PlantEventType[];
   origins?: EventOrigin[];
-  /** ISO instants, both inclusive. */
+  /** ISO instants with the user's offset, both inclusive. */
   from?: string;
   to?: string;
 }

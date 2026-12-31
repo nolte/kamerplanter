@@ -38,7 +38,14 @@ function TimelineRow({ event, withIcon }: { event: PlantTimelineEvent; withIcon:
       data-testid={`timeline-item-${event.key}`}
       sx={{ display: 'flex', gap: 1.5, py: 1, minWidth: 0 }}
     >
-      {withIcon && <EventIcon color="action" aria-hidden sx={{ mt: 0.25 }} />}
+      {withIcon && (
+        <EventIcon
+          color="action"
+          aria-hidden
+          sx={{ mt: 0.25 }}
+          data-testid={`timeline-type-icon-${event.event_type}`}
+        />
+      )}
       <Box sx={{ flex: 1, minWidth: 0 }}>
         <Box sx={{ display: 'flex', flexWrap: 'wrap', columnGap: 1, alignItems: 'baseline' }}>
           <Typography variant="body1" sx={{ fontWeight: 500, overflowWrap: 'anywhere' }}>
@@ -132,7 +139,7 @@ export default function TimelineItem({ group }: { group: TimelineGroup }) {
       <CardContent sx={{ py: 1, '&:last-child': { pb: 1 } }}>
         {isGroup && (
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, pt: 0.5 }}>
-            <GroupIcon color="action" aria-hidden />
+            <GroupIcon color="action" aria-hidden data-testid={`timeline-type-icon-${type}`} />
             <Typography component="h3" variant="subtitle2">
               {t('pages.plantTimeline.groupTitle', {
                 number: events.length,

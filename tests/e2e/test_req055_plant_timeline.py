@@ -103,7 +103,9 @@ def test_tc_055_006_timeline_shows_events_with_their_origin(
         "TC-055-006: the diary entry was written last and must stand above the waterings"
     )
 
-    assert timeline.has_icon(leaf), "TC-055-006: a row needs the symbol of its kind"
+    assert timeline.has_type_icon(leaf, "new_leaf"), (
+        "TC-055-006: a row needs the symbol of its kind"
+    )
     assert EXACT_TIME.match(timeline.tooltip_of(timeline.time(leaf))), (
         "TC-055-006: the tooltip of the date must give the exact time"
     )

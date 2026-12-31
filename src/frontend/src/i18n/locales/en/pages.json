@@ -5242,7 +5242,7 @@
       "noMatchDescription": "No entry matches these filters.",
       "endOfMatches": "There are no more entries for these filters.",
       "olderMissing": "Older entries may be missing here: the history only started collecting recently. For what came before, look at the diary, phases, watering log and photos.",
-      "end": "That is everything since planting."
+      "end": "Nothing more has been recorded since planting."
     },
     "plantDiary": {
       "tabTitle": "Diary",

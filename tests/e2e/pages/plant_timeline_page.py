@@ -49,8 +49,15 @@ class PlantTimelinePage(BasePage):
             (By.CSS_SELECTOR, f"[data-testid='timeline-item-{event_key}']")
         )
 
-    def has_icon(self, event_key: str) -> bool:
-        return bool(self.item(event_key).find_elements(By.TAG_NAME, "svg"))
+    def has_type_icon(self, event_key: str, event_type: str) -> bool:
+        """The symbol of the kind; every row has other symbols too (origin, lock). A group card has it once, on top."""
+        card = self.item(event_key).find_element(
+            By.XPATH,
+            "./ancestor::*[starts-with(@data-testid,'timeline-card-') or starts-with(@data-testid,'timeline-group-')][1]",
+        )
+        return bool(
+            card.find_elements(By.CSS_SELECTOR, f"[data-testid='timeline-type-icon-{event_type}']")
+        )
 
     def origin(self, event_key: str) -> WebElement:
         return self._part("origin", event_key)

@@ -1223,7 +1223,7 @@
       "unknown": "Herkunft unbekannt"
     },
     "eventVisibility": {
-      "internal": "Nur ich und mein Haushalt",
+      "internal": "Nur in diesem Garten",
       "followers": "Nur für Folgende auf Mastodon",
       "public": "Für alle im Netz auffindbar"
     },

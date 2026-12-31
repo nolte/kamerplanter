@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
+import CircularProgress from '@mui/material/CircularProgress';
 import Typography from '@mui/material/Typography';
 import { visuallyHidden } from '@mui/utils';
 import EmojiEventsIcon from '@mui/icons-material/EmojiEvents';
@@ -71,8 +72,10 @@ export default function PlantTimelineTab({ plantInstanceKey, readOnly = false }:
     void load();
   }, [load]);
 
+  // The list on the page still belongs to the last valid days; there is nothing to page through for these.
+  const rangeInvalid = isRangeInvalid(filters);
   const loadMore = async () => {
-    if (loadingMore || nextCursor === null) return;
+    if (loadingMore || nextCursor === null || rangeInvalid) return;
     const ticket = beginLoad();
     setLoadingMore(true);
     try {
@@ -171,11 +174,14 @@ export default function PlantTimelineTab({ plantInstanceKey, readOnly = false }:
           {nextCursor !== null ? (
             <Button
               onClick={() => void loadMore()}
-              aria-disabled={loadingMore}
+              // Not `disabled` or `loading`: both would take the focus away from the button.
+              aria-disabled={loadingMore || rangeInvalid}
+              aria-busy={loadingMore}
+              startIcon={loadingMore ? <CircularProgress size={16} color="inherit" aria-hidden /> : undefined}
               sx={{ minHeight: 44 }}
               data-testid="timeline-load-more"
             >
-              {t('pages.plantTimeline.loadMore')}
+              {t(loadingMore ? 'common.loading' : 'pages.plantTimeline.loadMore')}
             </Button>
           ) : (
             <Typography

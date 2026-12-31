@@ -1,11 +1,24 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import i18n from 'i18next';
 import { formatEventTime, formatRelativeTime } from '@/utils/relativeTime';
 
 /** REQ-055 PS-UX-010 — the date of a timeline entry, relative and exact, in the language of the app. */
 
+// A day-only record is midnight in UTC. Only west of UTC is that another day on the local clock; in UTC, where CI
+// runs, nothing below could tell a right answer from a wrong one. Node reads TZ again on assignment.
+const zone = process.env.TZ;
+process.env.TZ = 'America/New_York';
+afterAll(() => {
+  if (zone === undefined) delete process.env.TZ;
+  else process.env.TZ = zone;
+});
+
 const NOW = new Date(2026, 4, 10, 12, 0, 0);
 const ago = (minutes: number) => new Date(NOW.getTime() - minutes * 60_000).toISOString();
+
+it('really runs west of UTC (the premise of the tests below)', () => {
+  expect(NOW.getTimezoneOffset()).toBe(240);
+});
 
 describe('formatRelativeTime', () => {
   beforeEach(() => i18n.changeLanguage('de'));
