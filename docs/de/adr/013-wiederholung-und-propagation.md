@@ -24,7 +24,7 @@ Wiederholung und Nachzug haben je genau einen Besitzer. Aufgaben, Pflegeerinneru
 
 | Grenze | Stand am 2026-12-31 |
 |--------|---------------------|
-| 1 — Recurrence-Engine | Gespeicherte Regeln sind `RRULE`. Einige Stellen rechnen noch selbst; ein Test verhindert neue. |
+| 1 — Recurrence-Engine | Umgesetzt im Backend. Ein Prüfer im Pflicht-Job lehnt jede eigene Terminrechnung ab. Offen ist die Pflanzenseite: Ohne offene Gießaufgabe rechnet sie „Nächstes Gießen“ selbst. |
 | 2 — Intervall | Umgesetzt. |
 | 3 — Propagation | Umgesetzt. Ein Prüfer im Pflicht-Job lehnt jeden Schreibzugriff am Dienst vorbei ab. |
 | 4 — Abschluss | Umgesetzt für Aufgaben und Pflegeerinnerungen: Aufgabe, Bestätigung, Folgeaufgabe und Benachrichtigung stehen in einer Transaktion. Offen ist die Bestätigung eines Gießplan-Termins für einen ganzen Durchlauf. |
@@ -40,7 +40,8 @@ Wiederholung und Nachzug haben je genau einen Besitzer. Aufgaben, Pflegeerinneru
 ### Negativ
 
 - Der Umbau betrifft große Dateien und kollidiert mit paralleler Arbeit daran.
-- Der Prüfer sieht einen Schreibzugriff am falschen Ort, aber keinen fehlenden Nachzug. Dafür braucht jede Kante einen Test.
+- Der Prüfer für Grenze 3 sieht einen Schreibzugriff am falschen Ort, aber keinen fehlenden Nachzug. Dafür braucht jede Kante einen Test.
+- Der Prüfer für Grenze 1 erkennt eine Wiederholung an den Namen im Code. Eine Rechnung mit nichtssagenden Namen sieht er nicht.
 - Außerhalb des Abschlusses ist der Nachzug best-effort: Scheitert er, bleibt die Benachrichtigung bis zum Morgenversand auf dem alten Stand.
 
 ## Bewertete Alternativen

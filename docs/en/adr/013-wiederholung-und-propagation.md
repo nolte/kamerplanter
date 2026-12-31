@@ -24,7 +24,7 @@ Recurrence and propagation have exactly one owner each. Tasks, care reminders an
 
 | Boundary | State on 2026-12-31 |
 |----------|---------------------|
-| 1 — recurrence engine | Stored rules are `RRULE`. A few places still compute dates themselves; a test prevents new ones. |
+| 1 — recurrence engine | Implemented in the backend. A check in the required job refuses every date computed elsewhere. Still open: without an open watering task the plant page computes "next watering" itself. |
 | 2 — interval | Implemented. |
 | 3 — propagation | Implemented. A check in the required job refuses every write that bypasses the service. |
 | 4 — completion | Implemented for tasks and care reminders: task, confirmation, follow-up task and notification are stored in one transaction. Still open: confirming a watering schedule date for a whole planting run. |
@@ -40,7 +40,8 @@ Recurrence and propagation have exactly one owner each. Tasks, care reminders an
 ### Negative
 
 - The rework touches large files and collides with parallel work on them.
-- The check sees a write in the wrong place, but not a missing propagation. Each edge needs a test for that.
+- The check for boundary 3 sees a write in the wrong place, but not a missing propagation. Each edge needs a test for that.
+- The check for boundary 1 recognises a recurrence by the names in the code. It does not see a calculation with names that say nothing.
 - Outside a completion, propagation is best effort: if it fails, the notification keeps the old state until the morning run.
 
 ## Alternatives considered

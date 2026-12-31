@@ -216,7 +216,7 @@ einzeln gebaut (#769). Ohne festgehaltene Grenze wiederholt sich das.
   `scripts/check_notification_write_boundary.py` (`task check:recurrence-boundary`,
   `task check:notification-write-boundary`); ihr Gate-Modus war damals rot und
   deshalb bewusst in keiner CI-Lane verdrahtet. Für (b) leistet das Phase 4 seit
-  dem 2026-12-31, für (a) folgt es mit Feature F-7.
+  dem 2026-12-31, für (a) seit demselben Tag mit Feature F-7.
 - **Phase 1 — Terminmechanik zusammenführen.** Jeden verbliebenen eigenen
   Datums-Vorschub auf `RecurrenceEngine` umstellen; die fachlichen
   Intervall-Bestimmungen bleiben, wo sie sind, und geben nur noch eine `RRULE`
@@ -225,6 +225,15 @@ einzeln gebaut (#769). Ohne festgehaltene Grenze wiederholt sich das.
   (Welle 1) konvertiert gespeicherte Cron-Regeln und entfernt den
   croniter-Fallback in `recurrence_engine.py:57`; sie senkt Baseline (a)
   **nicht** — die 11 Stellen bleiben der eigene ADR-008-Strang.
+  **Erledigt am 2026-12-31 (F-7) für das Backend:** (a) steht auf null. Es waren
+  zwölf Stellen, nicht elf: Das Verschieben einer Pflegeerinnerung rechnete den
+  Termin ihrer Aufgabe ein zweites Mal, und der Prüfer kannte die Schreibweise
+  nicht. Pflegeerinnerungen, Inspektion, Tank-Wartung, Sukzession, Gießplan und
+  Gieß-Vorschau fragen jetzt die Engine; Vergleichstests gegen die alten
+  Rechnungen belegen, dass kein Termin sich geändert hat. Offen ist eine Stelle
+  im Frontend: Hat eine Pflanze keine offene Gießaufgabe, rechnet die
+  Pflanzenseite „Nächstes Gießen“ selbst aus letzter Bestätigung und Intervall
+  (`PlantInstanceDetailPage.tsx`). Dafür fehlt ein Feld in der API.
 - **Phase 2 — Propagation zusammenführen.** Jede verbliebene Direktschreibung an
   Notification-Repositories durch den Propagationsdienst ersetzen und die
   fehlenden Kanten (#769-Klasse) ergänzen. Abschlusskriterium: Baseline (b) auf
@@ -252,8 +261,9 @@ einzeln gebaut (#769). Ohne festgehaltene Grenze wiederholt sich das.
   praktikabel, als statischen Check mit Negativkontrolle absichern. Ohne diese
   Phase ist die Konsolidierung erneut nur eine Momentaufnahme.
   **Grenze (b) erledigt am 2026-12-31 (F-10):** Hook `notification-write-boundary`
-  im Pflicht-Job `static / Static CI Tests` und `BACKEND.md` §8a. Der Hook für
-  Grenze (a) folgt mit F-7, sobald deren Zählung auf null steht.
+  im Pflicht-Job `static / Static CI Tests` und `BACKEND.md` §8a.
+  **Grenze (a) erledigt am 2026-12-31 (F-7):** Hook `recurrence-boundary` im
+  selben Job, Schwelle null; das Register der offenen Stellen ist entfernt.
 
 **Folgemaßnahmen an Specs**
 

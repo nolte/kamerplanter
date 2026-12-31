@@ -669,8 +669,24 @@ Zwei Mechaniken haben je genau einen Besitzer. Ein zweiter Weg ist ein Defekt, a
 
 **a) Der naechste Termin kommt aus der `RecurrenceEngine`.** Eine Domaenen-Engine bestimmt das Intervall ("alle 6 Tage"), die `RecurrenceEngine` das Datum ("also am 14."). Kein Service rechnet eine Kadenz mit eigenem `timedelta(days=...)` weiter.
 
-- Pruefer: `task check:recurrence-boundary`. Er ist noch kein Hook, weil offene Stellen bestehen (Register in `tests/unit/test_recurrence_boundary_check.py`); neue Stellen macht dieser Test rot.
-- Eine Datumsrechnung ohne Kadenz bekommt am Ort `# recurrence-owner-ok: <Grund>`.
+```python
+# Good: the domain engine decides the interval, the recurrence engine the day
+interval = self._get_interval_days(profile, reminder_type)
+return RecurrenceEngine.after_interval(last.confirmed_at.date(), interval)
+
+# Bad: a second place that turns a cadence into a date
+return last.confirmed_at.date() + timedelta(days=interval)
+```
+
+| Frage | Aufruf |
+|-------|--------|
+| naechster Termin einer gespeicherten Regel | `next_occurrence(rule, after)` |
+| ein Intervall nach einem Datum oder Zeitpunkt | `after_interval(start, interval_days)` |
+| alle Termine eines Zeitraums, der erste Tag zaehlt mit | `occurrences(rule, start, before=...)`, `interval_dates(anchor, interval_days, start=..., before=...)` |
+
+- Durchgesetzt vom Hook `recurrence-boundary` im Pflicht-Job `static / Static CI Tests`, Schwelle null (lokal: `task check:recurrence-boundary`). Er kennt `timedelta` (auch unter anderem Namen, multipliziert oder in einer Variablen), `relativedelta`, gerechnete Kalenderteile (`replace(month=... + n)`, `fromordinal(... + n)`) und `DATE_ADD`/`DATE_SUBTRACT` in AQL. `dateutil.rrule` importiert nur die `RecurrenceEngine`.
+- Eine Datumsrechnung, die nichts wiederholt (Frist, Suchfenster, Karenz), bekommt am Ort oder direkt darueber `# recurrence-owner-ok: <Grund>`. Steht der Grund ohne Rechnung da, ist er selbst ein Befund.
+- Der Hook erkennt eine Kadenz an Namen (`interval`, `next`, `due`, `snooze`, ...), und er sieht das Frontend nicht. Wer einen Weg mit einer Kadenz ergaenzt, traegt ihn in `tests/unit/domain/engines/test_every_cadence_asks_the_engine.py` ein.
 
 **b) Eine Quellaenderung erreicht ihre Benachrichtigung nur ueber den `NotificationPropagationService`.** Kein anderer Service, Task oder Router schreibt fuer sie in ein Notification-Repository.
 
