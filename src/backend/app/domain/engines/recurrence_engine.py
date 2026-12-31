@@ -1,4 +1,4 @@
-from collections.abc import Collection
+from collections.abc import Collection, Iterable
 from datetime import date, datetime, timedelta
 from typing import cast
 
@@ -118,26 +118,19 @@ class RecurrenceEngine:
             return None
         return cast("datetime | None", rule_set.after(after, inc=False))
 
-    @classmethod
-    def after_interval[Moment: date](cls, start: Moment, interval_days: float) -> Moment:
+    @staticmethod
+    def after_interval[Moment: date](start: Moment, interval_days: float) -> Moment:
         """The date *interval_days* after *start*; a date answers a date, an instant an instant.
 
-        The time of day and the time zone of an instant stay, down to the microsecond an RRULE does not carry.
-        An interval that is no cadence (zero or less, possible in old documents only) shifts by that many days.
+        The step of :meth:`fixed_interval_rule`, taken without writing and parsing the rule: "every n days" says no
+        more than that, and a forecast takes a step per watering and plant. The time of day, the time zone and the
+        microseconds of an instant stay. An interval that is no cadence (zero or less, possible in old documents
+        only) shifts by that many days.
 
         Raises:
             OverflowError: the result is later than the calendar reaches.
         """
-        rule = cls.fixed_interval_rule(interval_days)
-        if rule is None:
-            return start + timedelta(days=interval_days)
-        if not isinstance(start, datetime):
-            return cast("Moment", cls.after_interval(_midnight(start), interval_days).date())
-        following = cls.next_occurrence(rule, start)
-        if following is None:
-            raise OverflowError("date value out of range")
-        below_a_second = timedelta(microseconds=start.microsecond + timedelta(days=interval_days).microseconds)
-        return cast("Moment", following.replace(microsecond=0) + below_a_second)
+        return start + timedelta(days=interval_days)
 
     @staticmethod
     def occurrences(rule: str | None, start: date, *, before: date) -> list[date]:
@@ -145,10 +138,12 @@ class RecurrenceEngine:
         if not rule or before <= start:
             return []
         dates = []
-        for moment in rrulestr(rule, dtstart=_midnight(start)):
-            if moment.date() >= before:
+        moments: Iterable[datetime] = rrulestr(rule, dtstart=_midnight(start))
+        for moment in moments:
+            day = moment.date()
+            if day >= before:
                 break
-            dates.append(moment.date())
+            dates.append(day)
         return dates
 
     @classmethod

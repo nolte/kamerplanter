@@ -5,11 +5,14 @@ Task recurrence path (``TaskService.next_occurrence_of``) and the
 fixed-interval care path (``CareReminderService.ensure_next_watering_task``).
 """
 
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, tzinfo
+from unittest.mock import MagicMock
+from zoneinfo import ZoneInfo
 
 import pytest
 
 from app.common.exceptions import RecurrenceRuleRequiredError, ValidationError
+from app.domain.engines import recurrence_engine
 from app.domain.engines.recurrence_engine import RecurrenceEngine
 
 
@@ -55,6 +58,19 @@ class TestAfterInterval:
         start = datetime(2026, 3, 28, 2, 30, tzinfo=UTC)
         rule = RecurrenceEngine.fixed_interval_rule(6)
         assert RecurrenceEngine.after_interval(start, 6) == RecurrenceEngine.next_occurrence(rule, start)
+
+    @pytest.mark.parametrize("days", [1, 6, 7.0, 5.6, 400])
+    @pytest.mark.parametrize("zone", [UTC, ZoneInfo("Europe/Berlin"), None])
+    def test_a_step_is_the_same_as_the_parsed_rule(self, days: float, zone: tzinfo | None) -> None:
+        """Across the change to summer time too: both count on the clock of the instant's own zone."""
+        start = datetime(2026, 3, 28, 2, 30, tzinfo=zone)
+        rule = RecurrenceEngine.fixed_interval_rule(days)
+        assert RecurrenceEngine.after_interval(start, days) == RecurrenceEngine.next_occurrence(rule, start)
+
+    def test_a_step_parses_no_rule(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """A year of watering previews takes a step per watering and plant; parsing each cost seconds per tenant."""
+        monkeypatch.setattr(recurrence_engine, "rrulestr", MagicMock(side_effect=AssertionError("a rule was parsed")))
+        assert RecurrenceEngine.after_interval(date(2026, 1, 1), 6) == date(2026, 1, 7)
 
     def test_past_the_end_of_the_calendar(self) -> None:
         with pytest.raises(OverflowError):
