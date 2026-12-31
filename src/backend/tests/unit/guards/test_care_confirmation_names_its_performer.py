@@ -32,7 +32,7 @@ from tests.support.execution_guards import find_project_root
 _APP = find_project_root(Path(__file__)) / "app"
 
 #: The confirmation paths of ``CareReminderService`` that end in a care event with a performer.
-_CARE_METHODS = ("confirm_reminder", "record_care_task_completion", "_bed_event_for", "complete_care_task_with_log")
+_CARE_METHODS = ("confirm_reminder", "record_care_task_completion", "_bed_event_for", "_care_answer")
 #: The confirmations of a planned watering: the caller is the one who watered (REQ-055 PS-EVT-007, F-27).
 _WATERING_METHODS = ("confirm_watering", "quick_confirm_watering")
 _PERFORMER_METHODS = _CARE_METHODS + _WATERING_METHODS
@@ -73,8 +73,8 @@ def _calls_without_performer() -> tuple[list[str], int]:
 def test_every_confirmation_call_names_its_performer() -> None:
     missing, seen = _calls_without_performer()
 
-    # REST, notification action, task queue, MCP, the two internal _bed_event_for calls, the care-task log, and per
-    # watering service the two routes and the quick confirmation. A drop below means the scan no longer finds the
+    # REST, notification action, task queue, MCP, the two internal _bed_event_for calls, the four prepared answers, and
+    # per watering service the two routes and the quick confirmation. A drop below means the scan no longer finds the
     # paths it claims to check.
     assert seen >= 13, f"the scan found only {seen} confirmation calls - it no longer sees the entry paths"
     assert missing == [], "a confirmation path stores no performer:\n" + "\n".join(missing)

@@ -129,7 +129,7 @@ ALLOWED: dict[tuple[str, str], str] = {
     ("domain/services/aquaponik_service.py", "get_fish_health"): (
         _NEWEST_N + "; health alerts look at the last 20 feedings and 5 water tests"
     ),
-    ("domain/services/care_reminder_service.py", "confirm_reminder"): (
+    ("domain/services/care_reminder_service.py", "write_care_answer"): (
         _NEWEST_N + "; adaptive learning uses the last 10 confirmations"
     ),
     ("domain/services/care_reminder_service.py", "_follow_changed_interval"): (

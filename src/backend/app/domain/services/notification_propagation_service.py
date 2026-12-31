@@ -28,14 +28,23 @@ Design (why here / why sync):
 * **Fail-closed tenant isolation.** Every operation requires a non-empty
   ``tenant_key`` and binds it into the lookup; an empty tenant is a no-op, never a
   cross-tenant scan (SEC-B4).
-* **Resilient.** A propagation failure is logged and swallowed by the callers so a
-  notification hiccup can never abort the underlying task/care mutation (NFR-007).
+* **Two failure policies, one border (F-9).** Whether a failure may be swallowed depends on the edge, not on the hook:
+
+  * **Best effort** everywhere else: a task that is moved, assigned, edited or deleted. A failure is logged and
+    swallowed so a notification hiccup can never abort the underlying task/care mutation (NFR-007); the daily run
+    catches up.
+  * **All or nothing** where something is marked done, skipped or confirmed. :meth:`within` binds the service to the
+    transaction of the transition; then every failure is raised and takes the whole transition back. A finished task
+    whose reminder goes on is exactly what must not be stored.
+
+  Channel delivery is outside both: nothing here sends, so nothing is sent for a transition that was taken back.
 """
 
 from __future__ import annotations
 
 import hashlib
 from collections.abc import Callable
+from copy import copy
 from datetime import UTC, date, datetime
 from enum import StrEnum
 from functools import cached_property
@@ -49,6 +58,7 @@ from app.common.exceptions import DuplicateError, NotFoundError, WriteConflictEr
 from app.domain.engines.membership_engine import MembershipEngine
 from app.domain.interfaces.membership_repository import IMembershipRepository
 from app.domain.interfaces.notification_repository import INotificationRepository
+from app.domain.interfaces.task_completion_repository import TransitionContext
 from app.domain.models.notification import (
     EscalationPreference,
     Notification,
@@ -251,6 +261,15 @@ class NotificationPropagationService:
         self._repo = notification_repo
         self._memberships = membership_repo
         self._is_human_account = is_human_account
+        #: Bound to a transaction (:meth:`within`): a failure is raised, never swallowed.
+        self._all_or_nothing = False
+
+    def within(self, context: TransitionContext) -> NotificationPropagationService:
+        """This service writing in the transaction of *context*: what fails is raised and takes the transition back."""
+        bound = copy(self)
+        bound._repo = context.notifications
+        bound._all_or_nothing = True
+        return bound
 
     # ── Task hooks ────────────────────────────────────────────────────
 
@@ -369,7 +388,9 @@ class NotificationPropagationService:
                     status=NotificationStatus.DELIVERED,
                 )
             )
-        except DuplicateError, WriteConflictError:
+        except (DuplicateError, WriteConflictError) as exc:
+            if self._all_or_nothing and isinstance(exc, WriteConflictError):
+                raise
             # The other worker is writing this row. Should it roll back, the next morning run writes it.
             logger.info("notification_task_due_already_announced", task_key=task.key)
 
@@ -849,6 +870,8 @@ class NotificationPropagationService:
         except SoftTimeLimitExceeded:
             raise
         except Exception:
+            if self._all_or_nothing:
+                raise
             logger.warning("notification_propagation_lookup_failed", group_kind=_group_kind(group_key))
             return []
 
@@ -858,6 +881,8 @@ class NotificationPropagationService:
         except SoftTimeLimitExceeded:
             raise
         except Exception:
+            if self._all_or_nothing:
+                raise
             logger.warning(
                 "notification_propagation_create_failed",
                 group_kind=_group_kind(notification.group_key),
@@ -871,6 +896,8 @@ class NotificationPropagationService:
         except SoftTimeLimitExceeded:
             raise
         except Exception:
+            if self._all_or_nothing:
+                raise
             logger.warning("notification_propagation_delete_failed", key=notification.key)
 
     def _reset_escalation(self, notification: Notification, tenant_key: str, due_date: datetime | None) -> None:
@@ -891,6 +918,8 @@ class NotificationPropagationService:
         except SoftTimeLimitExceeded:
             raise
         except Exception:
+            if self._all_or_nothing:
+                raise
             logger.warning("notification_propagation_escalation_reset_failed", key=notification.key)
 
     def _delete_group_for_user(self, group_key: str, tenant_key: str, user_key: str | None) -> None:
@@ -964,6 +993,8 @@ class NotificationPropagationService:
                 self._repo.update(keep.key, keep)
                 return True
             except WriteConflictError:
+                if self._all_or_nothing:
+                    raise  # the transaction reads its own snapshot: a second attempt inside it cannot win
                 if attempt == 1:
                     continue
                 logger.warning("notification_propagation_update_conflict", key=keep.key, attempts=attempt)
@@ -988,4 +1019,6 @@ class NotificationPropagationService:
             except SoftTimeLimitExceeded:
                 raise
             except Exception:
+                if self._all_or_nothing:
+                    raise
                 logger.warning("notification_propagation_mark_done_failed", key=notif.key)

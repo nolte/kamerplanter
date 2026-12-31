@@ -1,7 +1,7 @@
 """Tests for the shared RecurrenceEngine (#510).
 
 Locks the single next-occurrence implementation now reused by both the generic
-Task recurrence path (``TaskService._create_next_recurring_task``) and the
+Task recurrence path (``TaskService.next_occurrence_of``) and the
 fixed-interval care path (``CareReminderService.ensure_next_watering_task``).
 """
 

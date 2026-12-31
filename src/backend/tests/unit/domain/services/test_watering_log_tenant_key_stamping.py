@@ -9,7 +9,7 @@ never showed up in the tenant's global Gießprotokoll — while the per-plant vi
 
 These tests pin the fix on both sides:
 
-* the three construction sites (``confirm_reminder``, ``complete_care_task_with_log``,
+* the three construction sites (``confirm_reminder``, ``record_care_task_completion``,
   ``WateringLogService.confirm_watering``) stamp a real ``tenant_key`` — from the
   caller when supplied, otherwise resolved from the plant;
 * a stamped log is then visible in BOTH the global tenant-scoped list AND the
@@ -25,12 +25,13 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from app.common.enums import ReminderType
+from app.common.enums import ReminderType, TaskCategory, TaskStatus
 from app.common.exceptions import NotFoundError
 from app.data_access.arango.watering_log_repository import ArangoWateringLogRepository
 from app.domain.engines.care_reminder_engine import CareReminderEngine
 from app.domain.engines.watering_engine import WateringEngine
 from app.domain.models.care_reminder import CareConfirmation, CareProfile
+from app.domain.models.task import Task
 from app.domain.models.watering_log import WateringLog
 from app.domain.services.care_reminder_service import CareReminderService
 from app.domain.services.watering_log_service import WateringLogService
@@ -174,42 +175,49 @@ def test_confirm_reminder_log_visible_in_both_global_and_per_plant_views() -> No
     assert [log.key for log in per_plant_logs] == [log_repo._logs[0].key]
 
 
-# ── complete_care_task_with_log ───────────────────────────────────────────────
+# ── record_care_task_completion ───────────────────────────────────────────────
 
 
-def test_complete_care_task_with_log_stamps_caller_tenant_key() -> None:
+def _done_task(reminder_type: ReminderType) -> Task:
+    return Task(
+        key="task-1",
+        tenant_key=TENANT,
+        name=f"Basil — {reminder_type.value}",
+        reminder_type=reminder_type,
+        category=TaskCategory.CARE_REMINDER,
+        entity_type="plant_instance",
+        entity_key=PLANT_KEY,
+        status=TaskStatus.COMPLETED,
+    )
+
+
+def test_a_completed_care_task_stamps_caller_tenant_key() -> None:
     log_repo = FakeWateringLogRepo()
     care_service, _ = _care_service(log_repo)
 
-    care_service.complete_care_task_with_log(
-        "task-1", PLANT_KEY, ReminderType.WATERING, tenant_key=TENANT, user_key="u1"
-    )
+    care_service.record_care_task_completion(_done_task(ReminderType.WATERING), tenant_key=TENANT, user_key="u1")
 
     assert log_repo._logs[0].tenant_key == TENANT
 
 
 @pytest.mark.parametrize("plant_tenant", ["tenant-B", ""])
-def test_complete_care_task_with_log_for_a_plant_the_tenant_does_not_own_writes_no_log(plant_tenant: str) -> None:
+def test_a_completed_care_task_for_a_plant_the_tenant_does_not_own_writes_no_log(plant_tenant: str) -> None:
     # #2107: the plant is verified against the completing tenant in the service. Red
     # without it: the log was written for any plant key the caller handed over.
     log_repo = FakeWateringLogRepo()
     care_service, _ = _care_service(log_repo, plant_tenant=plant_tenant)
 
-    care_service.complete_care_task_with_log(
-        "task-1", PLANT_KEY, ReminderType.FERTILIZING, tenant_key=TENANT, user_key="u1"
-    )
+    care_service.record_care_task_completion(_done_task(ReminderType.FERTILIZING), tenant_key=TENANT, user_key="u1")
 
     assert log_repo._logs == []
 
 
-def test_complete_care_task_with_log_visible_in_both_views() -> None:
+def test_a_completed_care_task_visible_in_both_views() -> None:
     log_repo = FakeWateringLogRepo()
     care_service, _ = _care_service(log_repo)
     log_service = _log_service(log_repo)
 
-    care_service.complete_care_task_with_log(
-        "task-1", PLANT_KEY, ReminderType.WATERING, tenant_key=TENANT, user_key="u1"
-    )
+    care_service.record_care_task_completion(_done_task(ReminderType.WATERING), tenant_key=TENANT, user_key="u1")
 
     global_logs, total = log_service.list_logs(tenant_key=TENANT)
     per_plant_logs = log_service.get_by_plant(PLANT_KEY, tenant_key=TENANT)

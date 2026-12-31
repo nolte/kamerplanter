@@ -21,6 +21,7 @@ from app.domain.models.care_event import CareEvent
 from app.domain.models.task import Task
 from app.domain.models.task_completion import CompletedTask, CompletionWrite, UndoWrite
 from tests.support.garden_plan_fakes import TENANT
+from tests.support.transition_fakes import fake_transition
 
 
 class FakeTaskRepo:
@@ -132,8 +133,11 @@ class FakeTaskRepo:
 class FakeCompletionRepo(ITaskCompletionRepository):
     """All-or-nothing like the transaction: every task is checked before any is changed."""
 
-    def __init__(self, tasks: FakeTaskRepo, plants: dict[str, tuple[str, str]]) -> None:
+    def __init__(self, tasks: FakeTaskRepo, plants: dict[str, tuple[str, str]], context_tasks=None, **context) -> None:
         self._tasks = tasks
+        #: The repositories of the transition (``care``, ``watering_logs``, ``notifications``); a care
+        #: service with a task store of its own brings that as ``context_tasks``.
+        self._context = {"tasks": context_tasks or tasks, **context}
         self.plants = plants
         self.completed: list[CompletionWrite] = []
         self.calls = 0
@@ -151,7 +155,18 @@ class FakeCompletionRepo(ITaskCompletionRepository):
     def task_event(self, task_key, *, tenant_key):
         return self.open_event if self.open_event and self.open_event.task_key == task_key else None
 
-    def complete(self, writes, *, tenant_key):
+    def transition(self, *, tenant_key, answers=1):
+        stores = [self._tasks.store, self._tasks.created, self.completed]
+        return fake_transition(**self._context, stores=stores)
+
+    def complete(self, writes, *, tenant_key, follow_up=None):
+        with self.transition(tenant_key=tenant_key) as context:
+            done = self._complete(writes, tenant_key=tenant_key)
+            if follow_up is not None:
+                follow_up(context)
+            return done
+
+    def _complete(self, writes, *, tenant_key):
         self.calls += 1
         if self.fail_with is not None:
             raise self.fail_with

@@ -57,7 +57,7 @@ def _completed_watering_task() -> Task:
     )
 
 
-def _task_service(care_service: CareReminderService | None, *, crash_first: bool = False) -> tuple[TaskService, dict]:
+def _task_service(care_service: CareReminderService, *, crash_first: bool = False) -> tuple[TaskService, dict]:
     """The real task service over the completion doubles; its care mirror is ``care_service``."""
     pending = _completed_watering_task().model_copy(update={"status": TaskStatus.PENDING, "completed_at": None})
     tasks = task_completion_fakes.FakeTaskRepo(pending)
@@ -66,15 +66,20 @@ def _task_service(care_service: CareReminderService | None, *, crash_first: bool
     def mirror() -> CareReminderService:
         if crashes["left"]:
             crashes["left"] -= 1
-            raise RuntimeError("the process died between the commit and the follow-up")
-        assert care_service is not None
+            raise RuntimeError("the process died in the care half")
         return care_service
 
     service = TaskService(
         tasks,
         HSTValidator(),
         DependencyResolver(),
-        completion=task_completion_fakes.FakeCompletionRepo(tasks, {}),
+        completion=task_completion_fakes.FakeCompletionRepo(
+            tasks,
+            {},
+            context_tasks=care_service._task_repo,  # noqa: SLF001
+            care=care_service._repo,  # noqa: SLF001
+            watering_logs=care_service._watering_log_repo,  # noqa: SLF001
+        ),
         care_mirror=mirror,
     )
     return service, tasks.store
@@ -143,7 +148,7 @@ def test_a_batch_completion_records_the_confirmation_and_the_next_occurrence(car
     repo = care_service._repo  # noqa: SLF001 - the MagicMock the fixture built
     confirmations: list[CareConfirmation] = []
     repo.find_confirmation_by_completion.return_value = None
-    repo.create_confirmation_logged.side_effect = lambda confirmation, **_: confirmations.append(confirmation)
+    repo.create_confirmation_logged.side_effect = lambda c, **_: confirmations.append(c) or c
     service, _store = _task_service(care_service)
 
     succeeded, failed = service.batch_status_change([TASK_KEY], "complete", tenant_key=TENANT, actor=ACTOR)
@@ -159,20 +164,42 @@ def _recording(care_service: CareReminderService) -> list[CareConfirmation]:
     repo.find_confirmation_by_completion.side_effect = lambda plant_key, client_id: next(
         (c for c in confirmations if c.completion_client_event_id == client_id), None
     )
-    repo.create_confirmation_logged.side_effect = lambda confirmation, **_: confirmations.append(confirmation)
+    repo.create_confirmation_logged.side_effect = lambda c, **_: confirmations.append(c) or c
     return confirmations
 
 
-def test_a_replay_records_the_confirmation_a_crashed_first_attempt_lost_and_only_once(care_stack):
-    # REQ-053 WP 9.3: the first attempt committed and died before its follow-up; the replay must record the
-    # confirmation, and a further replay must not record it twice.
+def _complete_before_f9(service: TaskService, client_event_id) -> None:
+    """The completion of an earlier version that died before its care half."""
+    mirror, service._care_mirror = service._care_mirror, None  # noqa: SLF001
+    _complete(service, client_event_id)
+    service._care_mirror = mirror  # noqa: SLF001
+
+
+def test_a_crash_in_the_care_half_leaves_the_task_open_and_the_repeat_confirms_once(care_stack):
+    """F-9 acceptance-2 and -7: nothing of the first attempt is stored, so the repeat is a first completion."""
     care_service, task_store = care_stack
     confirmations = _recording(care_service)
-    service, _store = _task_service(care_service, crash_first=True)
+    service, store = _task_service(care_service, crash_first=True)
     client_id = uuid4()
 
     with pytest.raises(RuntimeError):
         _complete(service, client_id)
+    assert (store[TASK_KEY].status, confirmations) == (TaskStatus.PENDING, [])
+
+    assert [_complete(service, client_id).replayed for _ in range(2)] == [False, True]
+
+    assert [c.completion_client_event_id for c in confirmations] == [str(client_id)]
+    assert len(task_store.open_care_tasks(ReminderType.WATERING)) == 1
+
+
+def test_a_replay_records_the_confirmation_a_crashed_first_attempt_lost_and_only_once(care_stack):
+    # REQ-053 WP 9.3: an attempt before F-9 committed and died before its follow-up; the replay must record the
+    # confirmation, and a further replay must not record it twice.
+    care_service, task_store = care_stack
+    confirmations = _recording(care_service)
+    service, _store = _task_service(care_service)
+    client_id = uuid4()
+    _complete_before_f9(service, client_id)
     assert confirmations == []
 
     for _ in range(2):
@@ -186,10 +213,9 @@ def test_a_replay_of_a_reopened_task_runs_no_follow_up(care_stack):
     care_service, _task_store = care_stack
     repo = care_service._repo  # noqa: SLF001
     repo.find_confirmation_by_completion.return_value = None
-    service, store = _task_service(care_service, crash_first=True)
+    service, store = _task_service(care_service)
     client_id = uuid4()
-    with pytest.raises(RuntimeError):
-        _complete(service, client_id)
+    _complete_before_f9(service, client_id)
     store[TASK_KEY] = store[TASK_KEY].model_copy(update={"status": TaskStatus.PENDING})
 
     assert _complete(service, client_id).replayed

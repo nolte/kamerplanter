@@ -57,6 +57,9 @@ def _service(task: Task) -> TaskService:
     service._propagate = lambda fn: None
     service._attachment_repo = None
     service._care_mirror = None
+    service._completion = None
+    service._notifications = None
+    repo.get_task_or_raise.return_value = task
     return service
 
 

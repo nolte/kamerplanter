@@ -1,5 +1,6 @@
 import time
 from collections.abc import Callable, Collection, Sequence
+from contextlib import AbstractContextManager
 from copy import copy
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
@@ -28,7 +29,7 @@ from app.common.exceptions import (
     ValidationError,
     WriteConflictError,
 )
-from app.common.log_privacy import log_tenant
+from app.common.log_privacy import log_tenant, loggable_error
 from app.common.source_changes import source_change_batch
 from app.data_access.arango.base_repository import get_all_pages
 from app.domain.engines.care_event_backfill_mapper import CARE_CONFIRMATIONS, TRIGGER_REMINDER, BedAnchor, map_document
@@ -44,6 +45,7 @@ from app.domain.engines.watering_interval_resolver import (
     phase_watering,
     unlearned_interval,
 )
+from app.domain.engines.watering_task_purity import applications_of_the_same_kind
 from app.domain.interfaces.care_reminder_repository import ICareReminderRepository
 from app.domain.interfaces.fertilizer_repository import IFertilizerRepository
 from app.domain.interfaces.nutrient_plan_repository import INutrientPlanRepository
@@ -55,6 +57,11 @@ from app.domain.interfaces.phase_repository import IPhaseRepository
 from app.domain.interfaces.phase_sequence_repository import IPhaseSequenceRepository
 from app.domain.interfaces.plant_instance_repository import IPlantInstanceRepository
 from app.domain.interfaces.species_repository import ISpeciesRepository
+from app.domain.interfaces.task_completion_repository import (
+    ITaskCompletionRepository,
+    TransitionContext,
+    without_transaction,
+)
 from app.domain.interfaces.task_repository import ITaskRepository
 from app.domain.interfaces.watering_log_repository import IWateringLogRepository
 from app.domain.models.care_event import CareEvent
@@ -438,6 +445,56 @@ class PlantInPhase(NamedTuple):
     phase_name: str | None
 
 
+class WateringOutlook(NamedTuple):
+    """What the date of the plant's next watering depends on beside its history, read before the transition opens."""
+
+    current: PlantInPhase
+    hemisphere: Hemisphere
+    phase: PhaseWatering
+    #: A nutrient plan waters the plant, so no reminder follows.
+    by_plan: bool
+
+
+@dataclass(frozen=True)
+class CareAnswer:
+    """One answer to a care reminder - done or skipped - with everything its transition needs to know beforehand."""
+
+    profile: CareProfile
+    confirmation: CareConfirmation
+    tenant_key: str
+    plant_label: str
+    #: Who hears about the plant's next reminder; empty for an account no person signs in to.
+    recipient: str
+    #: ``None``: this way of confirming logs no care event of its own.
+    event_for: Callable[[str], CareEvent | None] | None = None
+    watering_log: WateringLog | None = None
+    #: ``None`` when no watering can follow: another reminder, or a skip.
+    outlook: WateringOutlook | None = None
+    phase: PhaseWatering = NO_PHASE
+    #: Whether the interval may be learned from it: not from a leaf spray or an extra watering in the watering log.
+    teaches: bool = True
+    #: The next task of the series the open task belongs to, stored if the answer closes that task.
+    next_in_series: Task | None = None
+
+
+@dataclass(frozen=True)
+class CareAnswered:
+    """What the transition stored for a :class:`CareAnswer`, and the interval to learn from it once committed."""
+
+    answer: CareAnswer
+    confirmation: CareConfirmation
+    closed_task: Task | None
+    next_task: Task | None = None
+    learned_profile: CareProfile | None = None
+    earlier: Sequence[CareConfirmation] = ()
+
+
+def _require_answer_of(answer: CareAnswer, tenant_key: str) -> None:
+    """An answer is written only for the tenant whose plant it was prepared for (#2107)."""
+    if not tenant_key or answer.tenant_key != tenant_key:
+        raise NotFoundError("CareProfile", answer.profile.key or "")
+
+
 class CareReminderService:
     def __init__(
         self,
@@ -459,8 +516,14 @@ class CareReminderService:
         site_repo: LocationTreeSource | None = None,
         is_human_account: Callable[[str], bool] | None = None,
         plants_watered_by_a_plan: Callable[[str], set[str]] | None = None,
+        completion: ITaskCompletionRepository | None = None,
+        next_in_series: Callable[[Task], Task | None] | None = None,
     ) -> None:
         self._repo = care_repo
+        #: The one transition of done, skipped and confirmed (F-9, ADR-008): every answer is stored through it.
+        self._completion = completion
+        #: Task -> the next task of its series, built and not stored (``TaskService``).
+        self._next_in_series = next_in_series
         #: Whether a user key belongs to a person. A service account that confirms care (MCP, Home Assistant) is the
         #: performer of the event, but reads no notifications: the plant's row stays with its recipient (#3397).
         self._is_human_account = is_human_account
@@ -790,6 +853,26 @@ class CareReminderService:
 
             structlog.get_logger().warning("care_notification_propagation_failed")
 
+    def transition(
+        self, *, tenant_key: str, answers: int = 1, watering_logs: IWateringLogRepository | None = None
+    ) -> AbstractContextManager[TransitionContext]:
+        """The transaction an answer is stored in (:meth:`ITaskCompletionRepository.transition`).
+
+        ``watering_logs`` is used only by a service built without it.
+        """
+        if self._completion is not None:
+            return self._completion.transition(tenant_key=tenant_key, answers=answers)
+        return without_transaction(
+            tasks=self._task_repo, care=self._repo, watering_logs=watering_logs or self._watering_log_repo
+        )
+
+    def _tell(self, context: TransitionContext, action: Callable[[NotificationPropagationService], object]) -> None:
+        """Let the notification follow inside the transition: a failure takes the whole answer back (F-9)."""
+        if self._notifications is None or not context.atomic:
+            self._propagate(action)
+            return
+        action(self._notifications.within(context))
+
     def update_profile(self, plant_key: str, updates: dict, *, tenant_key: str, user_key: str = "") -> CareProfile:
         """Persist care-profile edits and re-terminate the affected pending tasks.
 
@@ -1037,12 +1120,16 @@ class CareReminderService:
         )
         return written
 
-    def phase_change_follower(self) -> PhaseChangeFollower:
-        """:meth:`follow_phase_change` for all plants of one change; which plants a plan waters is read once for it."""
+    def for_one_action(self) -> CareReminderService:
+        """This service for all plants of one action: which plants a plan waters is read once for it."""
         shared = copy(self)
         if self._plants_watered_by_a_plan is not None:
             shared._plants_watered_by_a_plan = cache(self._plants_watered_by_a_plan)
-        return shared.follow_phase_change
+        return shared
+
+    def phase_change_follower(self) -> PhaseChangeFollower:
+        """:meth:`follow_phase_change` for all plants of one change."""
+        return self.for_one_action().follow_phase_change
 
     def follow_phase_change(self, plant_key: str, *, previous_phase_key: str | None, tenant_key: str) -> Task | None:
         """Retime the open watering task and its notification after the plant changed phase (F-8 acceptance-4).
@@ -1574,20 +1661,9 @@ class CareReminderService:
 
         claim = self._claim_occurrence(plant_key, reminder_type, occurrence)
         now = datetime.now(UTC)
-        watering_log_key: str | None = None
         is_feeding_type = reminder_type in (ReminderType.WATERING, ReminderType.FERTILIZING)
-        effective_volume = volume_liters or 1.0
-
-        # Create a single WateringLog for watering/fertilizing confirmations
+        watering_log: WateringLog | None = None
         if is_feeding_type and self._watering_log_repo is not None:
-            slot_keys = self._resolve_slot_keys(plant_key)
-            ferts = [
-                WateringLogFertilizer(
-                    fertilizer_key=f["fertilizer_key"],
-                    ml_per_liter=f["ml_applied"],
-                )
-                for f in (fertilizers_used or [])
-            ]
             watering_log = WateringLog(
                 # Stamp the tenant so the confirmation's log is visible in the
                 # global Gießprotokoll view, which filters strictly on tenant_key
@@ -1596,114 +1672,324 @@ class CareReminderService:
                 performed_by_user_key=user_key or None,
                 logged_at=now,
                 application_method=ApplicationMethod.DRENCH,
-                volume_liters=effective_volume,
-                slot_keys=slot_keys or ["default"],
+                volume_liters=volume_liters or 1.0,
+                slot_keys=self._resolve_slot_keys(plant_key) or ["default"],
                 plant_keys=[plant_key],
                 ec_before=measured_ec,
                 ph_before=measured_ph,
-                fertilizers_used=ferts,
+                fertilizers_used=[
+                    WateringLogFertilizer(fertilizer_key=f["fertilizer_key"], ml_per_liter=f["ml_applied"])
+                    for f in (fertilizers_used or [])
+                ],
                 notes=notes,
             )
-            created_log = self._watering_log_repo.create(watering_log)
-            watering_log_key = created_log.key
-
-        confirmation = CareConfirmation(
-            plant_key=plant_key,
-            care_profile_key=profile.key or "",
-            reminder_type=reminder_type,
-            action=ConfirmAction.CONFIRMED,
-            confirmed_at=now,
-            watering_log_key=watering_log_key,
+        answer = self._care_answer(
+            plant,
+            profile,
+            reminder_type,
+            ConfirmAction.CONFIRMED,
+            now,
+            tenant_key=tenant_key,
+            user_key=user_key,
             notes=notes,
-            interval_at_time=self._interval_now(profile, reminder_type),
-            interval_base_days=self._base_to_record(profile, reminder_type),
-            closes_deferred_task=answers_deferred_reminder(
-                self._task_repo, plant_key, reminder_type, tenant_key=tenant_key
-            ),
             completion_client_event_id=claim,
+            watering_log=watering_log,
+            event_for=self._bed_event_for(
+                plant,
+                reminder_type,
+                tenant_key=tenant_key,
+                performed_at=now,
+                user_key=user_key,
+                volume_liters=volume_liters if is_feeding_type else None,
+            ),
+            next_in_series=self._series_after(plant_key, reminder_type, tenant_key=tenant_key),
         )
         try:
-            created = self._repo.create_confirmation_logged(
-                confirmation,
-                profile_key=profile.key or "",
-                plant_key=plant_key,
-                event_for=self._bed_event_for(
-                    plant,
-                    reminder_type,
-                    tenant_key=tenant_key,
-                    performed_at=now,
-                    user_key=user_key,
-                    volume_liters=volume_liters if is_feeding_type else None,
-                ),
-            )
-        except (DuplicateError, WriteConflictError) as exc:
-            # Another request answered at the same time: its watering counts, the log written above stands for none.
-            if watering_log_key and self._watering_log_repo is not None:
-                self._watering_log_repo.delete(watering_log_key)
-            if claim and isinstance(exc, DuplicateError) and is_client_event_conflict(exc.details):
+            with self.transition(tenant_key=tenant_key) as context:
+                answered = self.write_care_answer(context, answer, tenant_key=tenant_key)
+        except DuplicateError as exc:
+            # Another request answered at the same time: its watering counts, and of this one nothing is stored.
+            if claim and is_client_event_conflict(exc.details):
                 raise CareReminderAnsweredError from exc
             raise
+        self.learn_from(answered, tenant_key=tenant_key)
+        return answered.confirmation
 
-        # Apply adaptive learning — never from the confirmation of a deferred task (F-30 acceptance-4).
-        # What follows - the next task, and an open one that is not due yet - goes by the learned interval (F-8).
-        learned_from: list[CareConfirmation] | None = None
-        if profile.adaptive_learning_enabled and not confirmation.closes_deferred_task:
-            history = self._repo.get_confirmations_by_plant(plant_key, reminder_type, limit=10)
-            learned = self._learned_interval(profile, reminder_type, history, confirmation.interval_base_days)
-            if learned is not None:
-                learned_from = history
-                changes: dict[str, int | None] = {"fertilizing_interval_learned": learned}
-                if reminder_type == ReminderType.WATERING:
-                    changes = {
-                        "watering_interval_learned": learned,
-                        "watering_interval_learned_base": confirmation.interval_base_days,
-                    }
-                profile = CareProfile(**{**profile.model_dump(), **changes})
-                self._repo.update_profile(profile.key or "", profile)
+    # ── The care half of the completion transition (F-9, ADR-008) ──
+    #
+    # Every way to answer a care reminder takes the same three steps: an answer is prepared (reads only), written
+    # inside the one transaction, and learned from after the commit. ``TaskService`` runs them for a task ticked off
+    # or skipped in the task list, ``WateringLogService`` for an entry in the watering log.
 
-        # Auto-complete matching pending task
-        closed_task = self._complete_pending_care_task(plant_key, reminder_type, tenant_key=tenant_key)
-
-        # #742 — mark the plant's in-app care notification done (badge drops).
-        self._propagate(
-            lambda p: p.on_care_confirmed(
-                tenant_key=tenant_key,
+    def _care_answer(
+        self,
+        plant: PlantInstance,
+        profile: CareProfile,
+        reminder_type: ReminderType,
+        action: ConfirmAction,
+        done_at: datetime,
+        *,
+        tenant_key: str,
+        user_key: str,
+        task_key: str | None = None,
+        notes: str | None = None,
+        completion_client_event_id: str | None = None,
+        watering_log: WateringLog | None = None,
+        event_for: Callable[[str], CareEvent | None] | None = None,
+        teaches: bool = True,
+        next_in_series: Task | None = None,
+    ) -> CareAnswer:
+        plant_key = plant.key or profile.plant_key
+        is_watering = reminder_type == ReminderType.WATERING
+        outlook: WateringOutlook | None = None
+        if is_watering and action == ConfirmAction.CONFIRMED:
+            outlook = self._watering_outlook(PlantInPhase(plant, self.current_phase_name(plant)), profile, tenant_key)
+        return CareAnswer(
+            profile=profile,
+            confirmation=CareConfirmation(
                 plant_key=plant_key,
+                care_profile_key=profile.key or "",
                 reminder_type=reminder_type,
-            )
+                action=action,
+                confirmed_at=done_at,
+                task_key=task_key,
+                notes=notes,
+                interval_at_time=self._interval_now(profile, reminder_type),
+                # Without a base no later watering learns from it either (:meth:`_learned_interval`).
+                interval_base_days=self._base_to_record(profile, reminder_type) if teaches else None,
+                completion_client_event_id=completion_client_event_id,
+            ),
+            tenant_key=tenant_key,
+            plant_label=self._resolve_plant_label(plant_key),
+            recipient=self._person(user_key),
+            event_for=event_for,
+            watering_log=watering_log,
+            outlook=outlook,
+            phase=self._phase_watering(plant) if is_watering else NO_PHASE,
+            teaches=teaches,
+            next_in_series=next_in_series,
         )
 
-        if closed_task is None and learned_from is not None:
-            self._follow_changed_interval(
-                profile,
-                reminder_type,
-                was=confirmation.interval_at_time,
-                answers=[answer for answer in learned_from if answer.key != created.key],
-                tenant_key=tenant_key,
+    def _person(self, user_key: str) -> str:
+        """*user_key* if a person reads its notifications, else nobody: a service account reads none (#3397)."""
+        if user_key and self._is_human_account is not None and not self._is_human_account(user_key):
+            return ""
+        return user_key
+
+    def _watering_outlook(self, current: PlantInPhase, profile: CareProfile, tenant_key: str) -> WateringOutlook:
+        plant = current.plant
+        return WateringOutlook(
+            current=current,
+            # The season of the interval is the season at the plant's site (#3201).
+            hemisphere=self._hemisphere_of(plant),
+            phase=self._phase_watering(plant),
+            by_plan=profile.auto_create_watering_task and self._plan_waters(profile.plant_key, tenant_key),
+        )
+
+    def _series_after(self, plant_key: str, reminder_type: ReminderType, *, tenant_key: str) -> Task | None:
+        """The next task of the series the plant's open reminder belongs to, ``None`` for a single task."""
+        if self._task_repo is None or self._next_in_series is None:
+            return None
+        task = self._task_repo.find_open_care_task(plant_key, reminder_type, tenant_key, include_completed_today=False)
+        if task is None or not task.recurrence_rule:
+            return None
+        return self._next_in_series(task)
+
+    def write_care_answer(
+        self,
+        context: TransitionContext,
+        answer: CareAnswer,
+        *,
+        tenant_key: str,
+        closed_task: Task | None = None,
+        watering_log_key: str | None = None,
+    ) -> CareAnswered:
+        """Store *answer* in the transaction of *context*: confirmation, log, task, notification and next reminder.
+
+        Args:
+            closed_task: The task the caller closed in this transaction (task list). Without it the plant's open
+                reminder is closed here, if it is due.
+            watering_log_key: The log the caller stored in this transaction (watering log).
+        """
+        _require_answer_of(answer, tenant_key)
+        confirmation = answer.confirmation
+        plant_key, reminder_type = confirmation.plant_key, confirmation.reminder_type
+        in_task_list = closed_task is not None
+        if answer.watering_log is not None and not in_task_list:
+            watering_log_key = context.watering_logs.create(answer.watering_log).key
+        # Asked before the task is closed: a deferred watering teaches nothing, on every path (F-30 acceptance-4).
+        deferred = (
+            closed_task.was_deferred
+            if closed_task is not None
+            else answers_deferred_reminder(context.tasks, plant_key, reminder_type, tenant_key=tenant_key)
+        )
+        done = confirmation.action == ConfirmAction.CONFIRMED
+        created = self._store_confirmation(
+            context,
+            answer,
+            confirmation.model_copy(
+                update={"watering_log_key": watering_log_key, "closes_deferred_task": done and deferred}
+            ),
+        )
+        if not done:
+            return CareAnswered(answer, created, closed_task)
+        if answer.watering_log is not None and in_task_list:
+            context.watering_logs.create(answer.watering_log)
+
+        learns = answer.teaches and answer.profile.adaptive_learning_enabled and not deferred
+        backdated = utc_day(confirmation.confirmed_at) < today_utc()
+        history: list[CareConfirmation] = []
+        if learns or backdated:
+            history = list(context.care.get_confirmations_by_plant(plant_key, reminder_type, limit=10))
+        profile = learned = None
+        if learns:
+            profile = learned = self._profile_learned_from(answer, history)
+        profile = profile or answer.profile
+
+        # An entry made up for a day before the last confirmation answers nothing that is open now.
+        answered_since = backdated and any(
+            c.action == ConfirmAction.CONFIRMED and c.confirmed_at > confirmation.confirmed_at for c in history
+        )
+        if not in_task_list and not answered_since:
+            closed_task = self._complete_pending_care_task(
+                context.tasks, plant_key, reminder_type, tenant_key=tenant_key
+            )
+            if closed_task is not None and answer.next_in_series is not None:
+                self._continue_series(context.tasks, closed_task, answer.next_in_series, tenant_key=tenant_key)
+        if not in_task_list and not answered_since:
+            # #742 — mark the plant's in-app care notification done (badge drops).
+            self._tell(
+                context,
+                lambda p: p.on_care_confirmed(tenant_key=tenant_key, plant_key=plant_key, reminder_type=reminder_type),
             )
 
-        # Auto-create next watering task if opted in
-        if reminder_type == ReminderType.WATERING:
-            next_task = self._schedule_next_watering_after_completion(
-                profile,
-                created,
-                just_completed_task=closed_task,
-                tenant_key=tenant_key,
+        base: CareConfirmation | None = None if in_task_list else created
+        if backdated:
+            confirmed = [c for c in history if c.action == ConfirmAction.CONFIRMED]
+            base = max(confirmed, key=lambda c: c.confirmed_at, default=created)
+        next_task = self._write_next_watering(context, answer, profile, base, closed_task)
+        return CareAnswered(
+            answer,
+            created,
+            closed_task,
+            next_task=next_task,
+            learned_profile=learned,
+            earlier=[c for c in history if c.key != created.key] if learned is not None else (),
+        )
+
+    @staticmethod
+    def _store_confirmation(
+        context: TransitionContext, answer: CareAnswer, confirmation: CareConfirmation
+    ) -> CareConfirmation:
+        profile_key = answer.profile.key or ""
+        if answer.event_for is not None:
+            return context.care.create_confirmation_logged(
+                confirmation,
+                profile_key=profile_key,
+                plant_key=confirmation.plant_key,
+                event_for=answer.event_for,
             )
-            # The note stays read (#3397). The next watering takes it over when it is
-            # due (:meth:`announce_due_reminders`), at once only if it is due already.
-            if next_task is not None:
-                self._propagate_care_reschedule(
+        created = context.care.create_confirmation(confirmation)
+        if created.key and profile_key:
+            context.care.create_confirmation_edges(created.key, profile_key, confirmation.plant_key)
+        return created
+
+    @staticmethod
+    def _continue_series(tasks: ITaskRepository, closed: Task, following: Task, *, tenant_key: str) -> None:
+        """The next task of a series, once per closed task: a reopened one may have its successor already (#3367)."""
+        if following.parent_recurring_task_key != closed.key:
+            return
+        if closed.reopened_at is not None and tasks.has_recurrence_follow_up(closed.key or "", tenant_key=tenant_key):
+            return
+        tasks.create_task(following)
+
+    def _write_next_watering(
+        self,
+        context: TransitionContext,
+        answer: CareAnswer,
+        profile: CareProfile,
+        last_confirmation: CareConfirmation | None,
+        closed_task: Task | None,
+    ) -> Task | None:
+        """The plant's next watering reminder and its notification; ``None`` for every other reminder.
+
+        The task closed in this transaction is handed on, so that the completed-today rule cannot take it for the
+        next one and end the plant's reminders (#761/#768). The note stays read: the next watering takes it over when
+        it is due (:meth:`announce_due_reminders`), at once only if it is due already (#3397).
+        """
+        if answer.outlook is None or answer.outlook.by_plan or not profile.auto_create_watering_task:
+            return None
+        next_task = self.ensure_next_watering_task(
+            profile,
+            last_confirmation,
+            just_completed_task=closed_task,
+            tenant_key=answer.tenant_key,
+            outlook=answer.outlook,
+            context=context,
+        )
+        if next_task is not None:
+            self._tell(
+                context,
+                lambda p: p.sync_care_notification(
+                    tenant_key=answer.tenant_key,
+                    user_key=answer.recipient,
+                    plant_key=profile.plant_key,
+                    plant_label=answer.plant_label,
+                    reminder_type=ReminderType.WATERING,
+                    due_date=next_task.due_date,
+                    task_key=next_task.key,
+                    reset_read=True,
+                ),
+            )
+        return next_task
+
+    def _profile_learned_from(self, answer: CareAnswer, history: Sequence[CareConfirmation]) -> CareProfile | None:
+        """The profile with the interval *history* teaches, ``None`` when it teaches nothing. Stored by nobody yet."""
+        reminder_type, base_days = answer.confirmation.reminder_type, answer.confirmation.interval_base_days
+        learned = self._learned_interval(answer.profile, reminder_type, history, base_days, phase=answer.phase)
+        if learned is None:
+            return None
+        changes: dict[str, int | None] = {"fertilizing_interval_learned": learned}
+        if reminder_type == ReminderType.WATERING:
+            changes = {"watering_interval_learned": learned, "watering_interval_learned_base": base_days}
+        return CareProfile(**{**answer.profile.model_dump(), **changes})
+
+    def learn_from(self, answered: CareAnswered, *, tenant_key: str) -> None:
+        """Store the learned interval and let an open reminder that is not due yet follow it (F-8), after the commit.
+
+        The answer is stored: a failure here is logged and the next one learns again. Raised, it would make the user
+        repeat an answer that counts.
+        """
+        learned, answer = answered.learned_profile, answered.answer
+        _require_answer_of(answer, tenant_key)
+        if learned is None:
+            return
+        reminder_type = answer.confirmation.reminder_type
+        try:
+            # Read again: another reminder of the plant answered in the same batch, or its owner, wrote it meanwhile.
+            profile = self._repo.get_profile_by_plant_key(learned.plant_key)
+            if profile is None:
+                return
+            if reminder_type == ReminderType.WATERING:
+                if profile.watering_interval_source == "user":
+                    return  # the user set an interval since, which nothing learned replaces (#3465)
+                profile.watering_interval_learned = learned.watering_interval_learned
+                profile.watering_interval_learned_base = learned.watering_interval_learned_base
+            else:
+                profile.fertilizing_interval_learned = learned.fertilizing_interval_learned
+            self._repo.update_profile(profile.key or "", profile)
+            if answered.closed_task is None:
+                self._follow_changed_interval(
                     profile,
                     reminder_type,
-                    tenant_key,
-                    user_key,
-                    next_task.due_date,
-                    next_task.key,
-                    announces_new_task=True,
+                    was=answer.confirmation.interval_at_time,
+                    answers=answered.earlier,
+                    tenant_key=tenant_key,
                 )
-
-        return created
+        except SoftTimeLimitExceeded:
+            raise
+        except Exception as exc:  # noqa: BLE001 - see above
+            logger.warning("care_interval_not_learned", plant_key=learned.plant_key, error=loggable_error(exc))
 
     def _learned_interval(
         self,
@@ -1711,6 +1997,8 @@ class CareReminderService:
         reminder_type: ReminderType,
         history: Sequence[CareConfirmation],
         base_days: int | None,
+        *,
+        phase: PhaseWatering,
     ) -> int | None:
         """The interval learned from the plant's confirmations, ``None`` when they teach nothing.
 
@@ -1718,9 +2006,7 @@ class CareReminderService:
         or from before the base was recorded, answered a reminder that came at another rhythm; learning from it would
         carry the short interval of a phase over into the species' own.
         """
-        phase = NO_PHASE
         if reminder_type == ReminderType.WATERING:
-            phase = self._phase_watering_of(profile.plant_key)
             confirmed = sorted(
                 (c for c in history if c.action == ConfirmAction.CONFIRMED), key=lambda c: c.confirmed_at, reverse=True
             )
@@ -1849,118 +2135,28 @@ class CareReminderService:
             return None
         return plant_key, profile, task.reminder_type
 
-    def advance_watering_task_after_log(
-        self,
-        plant_key: str,
-        last_confirmation: CareConfirmation | None = None,
-        *,
-        tenant_key: str,
-    ) -> Task | None:
-        """Advance the watering care-reminder task after an out-of-band watering log.
+    def prepare_watering_log_answer(self, plant_key: str, log: WateringLog, *, tenant_key: str) -> CareAnswer | None:
+        """What an entry in the watering log means for the reminder of one of its plants (#548, F-9).
 
-        Mirrors both the dashboard-confirmation path (:meth:`confirm_reminder`) and
-        the task-queue completion bridge so that logging watering via the
-        Gießprotokoll tab has the *same* effect as completing the watering task in
-        the queue (#548): it completes the plant's still-open watering
-        care-reminder task and schedules the next occurrence.
-
-        Tenant-scoped and idempotent: the plant is verified to belong to
-        ``tenant_key`` (keyword-only, no default, #2107) first and a foreign/unknown
-        plant is left untouched (``None``). Both the completion and the next-occurrence check
-        route through the single tenant-aware dedup helper
-        (:meth:`ITaskRepository.find_open_care_task`), so logging watering twice can
-        neither double-complete an already-closed task nor leave more than one
-        pending watering task behind: the second log finds the freshly scheduled
-        follow-up (not yet due, so not completed) still ``PENDING`` and stops.
-
-        The task closed here is handed on as ``just_completed_task`` so the
-        completed-today recency rule cannot veto the very follow-up this advance
-        exists to create (#761/#768). Returns the newly scheduled watering task,
-        or ``None`` when no profile exists, auto-scheduling is disabled, or
-        another task already satisfies the reminder.
+        The same as ticking the watering off: the open task is closed, the next one scheduled and announced, and the
+        interval learned - from the day the entry names, not from the moment it is typed in. ``None`` (nothing is
+        written for the plant) for a plant of another tenant or an unknown one, and for one without a care profile.
         """
-        if self._owned_plant(plant_key, tenant_key) is None:
+        plant = self._owned_plant(plant_key, tenant_key)
+        profile = self._repo.get_profile_by_plant_key(plant_key) if plant is not None else None
+        if plant is None or profile is None:
             return None
-
-        profile = self._repo.get_profile_by_plant_key(plant_key)
-        if profile is None:
-            return None
-
-        # Close the still-open watering task for the plant's own tenant (idempotent:
-        # a task already completed earlier is not reopened/re-completed).
-        closed_task = self._complete_pending_care_task(plant_key, ReminderType.WATERING, tenant_key=tenant_key)
-
-        # The notification world has to be told, exactly as on the confirmation
-        # path (#813). Without this the care note kept its *old* due date after a
-        # watering was logged: not stale-marked, not updated, not re-raised — the
-        # user saw a note announcing a date that had already been served, while
-        # the freshly scheduled follow-up was announced nowhere.
-        #
-        # Mirroring `confirm_reminder` rather than inventing a third behaviour is
-        # what this method's contract already promises ("the *same* effect as
-        # completing the watering task in the queue", #548). The concern that a
-        # backdated log should perhaps not clear today's badge does not arise
-        # here: `WateringLogCreate` carries no client-settable timestamp, the
-        # service stamps `watered_at=log.logged_at` and the accompanying
-        # `CareConfirmation` with `confirmed_at=now`. A log is always a
-        # present-tense confirmation on this path.
-        self._propagate(
-            lambda p: p.on_care_confirmed(
-                tenant_key=tenant_key,
-                plant_key=plant_key,
-                reminder_type=ReminderType.WATERING,
-            )
-        )
-
-        next_task = self._schedule_next_watering_after_completion(
+        return self._care_answer(
+            plant,
             profile,
-            last_confirmation,
-            just_completed_task=closed_task,
+            ReminderType.WATERING,
+            ConfirmAction.CONFIRMED,
+            log.logged_at or datetime.now(UTC),
             tenant_key=tenant_key,
-        )
-
-        # The note stays read until the follow-up is due, as on the confirmation path (#3397).
-        if next_task is not None:
-            self._propagate_care_reschedule(
-                profile,
-                ReminderType.WATERING,
-                tenant_key,
-                "",
-                next_task.due_date,
-                next_task.key,
-                announces_new_task=True,
-            )
-
-        return next_task
-
-    def _schedule_next_watering_after_completion(
-        self,
-        profile: CareProfile,
-        last_confirmation: CareConfirmation | None,
-        *,
-        just_completed_task: Task | None,
-        tenant_key: str,
-    ) -> Task | None:
-        """Schedule the follow-up watering task of a complete-then-schedule operation.
-
-        The single place that encodes the #761/#768 rule shared by all three
-        complete-then-schedule paths (dashboard/API confirmation, Gießprotokoll
-        log, task-queue completion): a task **this operation just completed** must
-        not satisfy the dedup lookup, or the follow-up is never scheduled and the
-        plant's reminder chain ends. ``just_completed_task`` is that task (``None``
-        when nothing was closed, e.g. a second watering on the same day).
-
-        Respects the profile's ``auto_create_watering_task`` opt-in and returns the
-        newly scheduled task, or ``None``.
-        """
-        if not profile.auto_create_watering_task or self._plan_waters(profile.plant_key, tenant_key):
-            return None
-
-        return self.ensure_next_watering_task(
-            profile,
-            last_confirmation,
-            just_completed_task=just_completed_task,
-            tenant_key=tenant_key,
+            user_key=log.performed_by_user_key or "",
+            teaches=not log.is_supplemental
+            and log.application_method in applications_of_the_same_kind(ApplicationMethod.DRENCH),
+            next_in_series=self._series_after(plant_key, ReminderType.WATERING, tenant_key=tenant_key),
         )
 
     @source_change_batch()
@@ -1978,8 +2174,11 @@ class CareReminderService:
         instance is completed from the task queue, the plant's care state must move
         exactly as it does on the dashboard-confirmation path — a ``CareConfirmation``
         (plus its graph edges) is written, a watering/fertilizing log is
-        materialised, and for watering the next occurrence is scheduled through the
-        shared :meth:`_schedule_next_watering_after_completion`.
+        materialised, and for watering the next occurrence is scheduled and the
+        interval learned (:meth:`write_care_answer`, :meth:`learn_from`).
+
+        ``TaskService`` runs those steps itself, inside the transaction of the completion (F-9). This method is for
+        its replay: a completion stored by an earlier version may have lost its care half.
 
         ``tenant_key`` (the completing request's tenant, #580) is stamped onto the
         generated log so it surfaces in the global Gießprotokoll view. It is also
@@ -1999,67 +2198,86 @@ class CareReminderService:
         that is there already is written neither twice nor with a second watering log. The next occurrence keeps
         its own dedup (#768) and is tried again.
         """
-        context = self._resolve_care_task_context(task, tenant_key)
-        if context is None:
+        found = self._resolve_care_task_context(task, tenant_key)
+        if found is None:
             return None
-        plant_key, profile, reminder_type = context
-
+        plant_key, _profile, reminder_type = found
         completion_id = completion_client_event_id
         if completion_id and self._repo.find_confirmation_by_completion(plant_key, completion_id) is not None:
-            return self._next_watering_after(profile, reminder_type, task, tenant_key=tenant_key)
-        confirmation = CareConfirmation(
-            plant_key=plant_key,
-            care_profile_key=profile.key or "",
-            reminder_type=reminder_type,
-            action=ConfirmAction.CONFIRMED,
-            confirmed_at=datetime.now(UTC),
-            task_key=task.key,
-            notes=task.completion_notes,
-            interval_at_time=self._interval_now(profile, reminder_type),
-            interval_base_days=self._base_to_record(profile, reminder_type),
-            completion_client_event_id=completion_id,
-            closes_deferred_task=task.was_deferred,
+            return self._next_watering_after(task, plant_key, reminder_type, tenant_key=tenant_key)
+        answer = self.prepare_care_task_completion(
+            task, tenant_key=tenant_key, user_key=user_key, completion_client_event_id=completion_id
         )
+        if answer is None:
+            return None
         try:
-            self._repo.create_confirmation_logged(
-                confirmation,
-                profile_key=profile.key or "",
-                plant_key=plant_key,
-                event_for=self._bed_event_for(
-                    self._owned_plant(plant_key, tenant_key),
-                    reminder_type,
-                    tenant_key=tenant_key,
-                    performed_at=confirmation.confirmed_at,
-                    user_key=user_key,
-                ),
-            )
+            with self.transition(tenant_key=tenant_key) as context:
+                answered = self.write_care_answer(context, answer, tenant_key=tenant_key, closed_task=task)
         except DuplicateError as exc:
             # A concurrent replay of the same completion confirmed first (the unique index of v0106).
             if not (completion_id and is_client_event_conflict(exc.details)):
                 raise
-            return self._next_watering_after(profile, reminder_type, task, tenant_key=tenant_key)
+            return self._next_watering_after(task, plant_key, reminder_type, tenant_key=tenant_key)
         except WriteConflictError:
             # 1200: the twin's confirmation may still be uncommitted - only a confirmation that is there now counts.
             if not completion_id or self._repo.find_confirmation_by_completion(plant_key, completion_id) is None:
                 raise
-            return self._next_watering_after(profile, reminder_type, task, tenant_key=tenant_key)
-        self.complete_care_task_with_log(
-            task.key or "", plant_key, reminder_type, tenant_key=tenant_key, user_key=user_key
+            return self._next_watering_after(task, plant_key, reminder_type, tenant_key=tenant_key)
+        self.learn_from(answered, tenant_key=tenant_key)
+        return answered.next_task
+
+    def prepare_care_task_completion(
+        self, task: Task, *, tenant_key: str, user_key: str, completion_client_event_id: str | None
+    ) -> CareAnswer | None:
+        """What completing *task* means for the plant's care state; ``None`` when it answers no care reminder.
+
+        *task* is the task as the completion stores it: its ``completed_at`` is the day the care was done.
+        """
+        found = self._resolve_care_task_context(task, tenant_key)
+        plant = self._owned_plant(found[0], tenant_key) if found is not None else None
+        if found is None or plant is None:
+            return None
+        plant_key, profile, reminder_type = found
+        done_at = task.completed_at or datetime.now(UTC)
+        watering_log: WateringLog | None = None
+        if self._watering_log_repo is not None and reminder_type in (ReminderType.WATERING, ReminderType.FERTILIZING):
+            watering_log = WateringLog(
+                tenant_key=tenant_key,
+                performed_by_user_key=user_key or None,
+                logged_at=done_at,
+                application_method=ApplicationMethod.DRENCH,
+                volume_liters=1.0,
+                slot_keys=self._resolve_slot_keys(plant_key) or ["default"],
+                plant_keys=[plant_key],
+                notes=f"Auto-created from task completion ({task.key}).",
+            )
+        return self._care_answer(
+            plant,
+            profile,
+            reminder_type,
+            ConfirmAction.CONFIRMED,
+            done_at,
+            tenant_key=tenant_key,
+            user_key=user_key,
+            task_key=task.key,
+            notes=task.completion_notes,
+            completion_client_event_id=completion_client_event_id,
+            watering_log=watering_log,
+            event_for=self._bed_event_for(
+                plant, reminder_type, tenant_key=tenant_key, performed_at=done_at, user_key=user_key
+            ),
         )
-        return self._next_watering_after(profile, reminder_type, task, tenant_key=tenant_key)
 
     def _next_watering_after(
-        self, profile: CareProfile, reminder_type: ReminderType, task: Task, *, tenant_key: str
+        self, task: Task, plant_key: str, reminder_type: ReminderType, *, tenant_key: str
     ) -> Task | None:
-        """The next watering occurrence after a confirmed watering task; ``None`` for every other reminder."""
-        if reminder_type != ReminderType.WATERING:
+        """The next watering after a completion confirmed before, if a version before F-9 lost it."""
+        profile = self._repo.get_profile_by_plant_key(plant_key)
+        if reminder_type != ReminderType.WATERING or profile is None or not profile.auto_create_watering_task:
             return None
-
-        # ``TaskService.complete_task`` has already stamped ``completed_at=now`` on
-        # this very task, so it must not satisfy the follow-up dedup lookup (#768).
-        return self._schedule_next_watering_after_completion(
-            profile, None, just_completed_task=task, tenant_key=tenant_key
-        )
+        if self._plan_waters(plant_key, tenant_key):
+            return None
+        return self.ensure_next_watering_task(profile, just_completed_task=task, tenant_key=tenant_key)
 
     def record_care_task_skip(
         self,
@@ -2085,25 +2303,29 @@ class CareReminderService:
         Returns the persisted confirmation, or ``None`` when the task is not a
         tenant-owned care reminder on a profiled plant.
         """
-        context = self._resolve_care_task_context(task, tenant_key)
-        if context is None:
+        answer = self.prepare_care_task_skip(task, tenant_key=tenant_key)
+        if answer is None:
             return None
-        plant_key, profile, reminder_type = context
+        with self.transition(tenant_key=tenant_key) as context:
+            return self.write_care_answer(context, answer, tenant_key=tenant_key, closed_task=task).confirmation
 
-        confirmation = CareConfirmation(
-            plant_key=plant_key,
-            care_profile_key=profile.key or "",
-            reminder_type=reminder_type,
-            action=ConfirmAction.SKIPPED,
-            confirmed_at=datetime.now(UTC),
+    def prepare_care_task_skip(self, task: Task, *, tenant_key: str) -> CareAnswer | None:
+        """What skipping *task* means for the plant's care state; ``None`` when it answers no care reminder."""
+        found = self._resolve_care_task_context(task, tenant_key)
+        plant = self._owned_plant(found[0], tenant_key) if found is not None else None
+        if found is None or plant is None:
+            return None
+        _plant_key, profile, reminder_type = found
+        return self._care_answer(
+            plant,
+            profile,
+            reminder_type,
+            ConfirmAction.SKIPPED,
+            datetime.now(UTC),
+            tenant_key=tenant_key,
+            user_key="",
             task_key=task.key,
-            interval_at_time=self._interval_now(profile, reminder_type),
-            interval_base_days=self._base_to_record(profile, reminder_type),
         )
-        created = self._repo.create_confirmation(confirmation)
-        if created.key and profile.key:
-            self._repo.create_confirmation_edges(created.key, profile.key, plant_key)
-        return created
 
     def _phase_watering_of(self, plant_key: str) -> PhaseWatering:
         """:meth:`_phase_watering` for a caller that holds the plant's key only."""
@@ -2181,8 +2403,9 @@ class CareReminderService:
             return [plant.slot_key]
         return []
 
+    @staticmethod
     def _complete_pending_care_task(
-        self,
+        tasks: ITaskRepository | None,
         plant_key: str,
         reminder_type: ReminderType,
         *,
@@ -2209,9 +2432,9 @@ class CareReminderService:
             it that lookup finds the task this call just completed and the
             follow-up is never scheduled (#761/#768).
         """
-        if self._task_repo is None:
+        if tasks is None:
             return None
-        task = self._task_repo.find_open_care_task(
+        task = tasks.find_open_care_task(
             plant_key,
             reminder_type,
             tenant_key,
@@ -2221,13 +2444,13 @@ class CareReminderService:
             return None
         task.status = TaskStatus.COMPLETED.value
         task.completed_at = datetime.now(UTC)
-        self._task_repo.update_task(task.key or "", task)
+        tasks.update_task(task.key or "", task)
         return task
 
     def complete_generated_watering_task(self, plant_key: str, *, tenant_key: str, watered_at: datetime) -> Task | None:
         """Complete the plant's open watering task after a confirmed watering of its run reached the plant (#3450).
 
-        Unlike :meth:`advance_watering_task_after_log` this schedules nothing: whether the plan or the reminder waters
+        Unlike :meth:`write_care_answer` this schedules nothing: whether the plan or the reminder waters
         the plant next is decided by the daily run, from the confirmation just written. So a task due on a later day is
         completed too, its date was counted from the watering before. Only a task the care automation generated is
         touched: never one in progress, one the user opened again or a series. A task closed meanwhile stays as it is.
@@ -2249,47 +2472,6 @@ class CareReminderService:
                 )
             )
         return closed
-
-    @source_change_batch()
-    def complete_care_task_with_log(
-        self,
-        task_key: str,
-        plant_key: str,
-        reminder_type: ReminderType,
-        *,
-        tenant_key: str,
-        user_key: str,
-    ) -> None:
-        """Create a WateringLog when a watering/fertilizing task is completed via task queue.
-
-        ``tenant_key`` (the completing request's tenant, #580) is stamped onto the
-        log so the task-queue completion path — like the dashboard-confirmation
-        path — yields a tenant-bound log the global Gießprotokoll view surfaces
-        instead of dropping as an empty-tenant orphan. It is keyword-only without a
-        default and verified to own the plant first (#2107): a foreign or unknown
-        plant gets no log (silent no-op, no existence oracle). ``user_key`` is the completing caller, stored as the
-        one who did the work.
-        """
-        if self._watering_log_repo is None:
-            return
-        if reminder_type not in (ReminderType.WATERING, ReminderType.FERTILIZING):
-            return
-        if self._owned_plant(plant_key, tenant_key) is None:
-            return
-
-        now = datetime.now(UTC)
-        slot_keys = self._resolve_slot_keys(plant_key)
-        watering_log = WateringLog(
-            tenant_key=tenant_key,
-            performed_by_user_key=user_key or None,
-            logged_at=now,
-            application_method=ApplicationMethod.DRENCH,
-            volume_liters=1.0,
-            slot_keys=slot_keys or ["default"],
-            plant_keys=[plant_key],
-            notes=f"Auto-created from task completion ({task_key}).",
-        )
-        self._watering_log_repo.create(watering_log)
 
     def snooze_reminder(
         self,
@@ -2915,6 +3097,8 @@ class CareReminderService:
         tenant_key: str,
         just_completed_task: Task | None = None,
         current: PlantInPhase | None = None,
+        outlook: WateringOutlook | None = None,
+        context: TransitionContext | None = None,
     ) -> Task | None:
         """Ensure exactly one pending watering task exists for this plant.
 
@@ -2937,6 +3121,8 @@ class CareReminderService:
             current: The profile's plant and its phase when the caller has read
                 them already (the daily run); read here otherwise. The tenant is
                 checked either way.
+            outlook: Given together with ``context`` by a transition, which reads nothing but its own collections.
+            context: The transaction the lookup and the create belong to (F-9).
 
         **Concurrency (#1301).** The dedup lookup below plus the create is a
         read-then-create, which holds sequentially and not concurrently: the 06:00
@@ -2954,7 +3140,9 @@ class CareReminderService:
             reminder (whether the lookup found it or the storage constraint did),
             the plant's phase silences watering (#3446) or no due date can be computed.
         """
-        if self._task_repo is None:
+        tasks = context.tasks if context is not None else self._task_repo
+        care = context.care if context is not None else self._repo
+        if tasks is None:
             return None
 
         plant_key = profile.plant_key
@@ -2962,7 +3150,7 @@ class CareReminderService:
         # The tenant predicate (#2107) up front: the tenant_key scopes the dedup
         # lookup and stamps the task, so it must be verified before the
         # idempotency check (#509). An unverifiable plant gets no task.
-        current = current or self._owned_in_phase(plant_key, tenant_key)
+        current = outlook.current if outlook is not None else current or self._owned_in_phase(plant_key, tenant_key)
         if current is None or not tenant_key:
             return None
         plant = current.plant
@@ -2983,7 +3171,7 @@ class CareReminderService:
         # counts, because the occurrence being scheduled is due in the *future*, not
         # today. Only callers that closed a task opt in — the daily producer and the
         # interval reschedule keep the recency rule unchanged.
-        existing = self._task_repo.find_open_care_task(
+        existing = tasks.find_open_care_task(
             plant_key,
             ReminderType.WATERING,
             tenant_key,
@@ -2993,12 +3181,12 @@ class CareReminderService:
             return None
 
         # The season of the interval is the season at the plant's site (#3201).
-        hemisphere = self._hemisphere_of(plant)
-        phase = self._phase_watering(plant)
+        hemisphere = outlook.hemisphere if outlook is not None else self._hemisphere_of(plant)
+        phase = outlook.phase if outlook is not None else self._phase_watering(plant)
 
         # Calculate next due date
         if last_confirmation is None:
-            last_confirmation = self._repo.get_last_confirmation(
+            last_confirmation = care.get_last_confirmation(
                 plant_key,
                 ReminderType.WATERING,
             )
@@ -3022,7 +3210,7 @@ class CareReminderService:
             due_date=due_dt,
             instruction=f"Water {plant_label} (every {interval} days).",
         )
-        return create_care_reminder_task(self._task_repo, task, reminder_type=ReminderType.WATERING)
+        return create_care_reminder_task(tasks, task, reminder_type=ReminderType.WATERING)
 
     def ensure_and_announce_next_watering_task(
         self,

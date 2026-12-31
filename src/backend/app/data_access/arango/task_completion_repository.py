@@ -8,7 +8,8 @@ writes are declared up front: the task, the care-event set, and the specialist d
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from typing import Any, cast
 
@@ -30,8 +31,12 @@ from app.data_access.arango.care_event_repository import (
     write_care_event,
     write_domain_document,
 )
-from app.data_access.arango.transactions import StreamTransaction, stream_transaction
-from app.domain.interfaces.task_completion_repository import ITaskCompletionRepository
+from app.data_access.arango.care_reminder_repository import ArangoCareReminderRepository
+from app.data_access.arango.notification_repository import ArangoNotificationRepository
+from app.data_access.arango.task_repository import ArangoTaskRepository
+from app.data_access.arango.transactions import DEFAULT_TIME_BUDGET_SECONDS, StreamTransaction, stream_transaction
+from app.data_access.arango.watering_log_repository import ArangoWateringLogRepository
+from app.domain.interfaces.task_completion_repository import ITaskCompletionRepository, TransitionContext
 from app.domain.models.care_event import CareEvent
 from app.domain.models.task_completion import CompletedTask, CompletionWrite, UndoWrite
 
@@ -62,6 +67,34 @@ _COMPLETION_WRITE: tuple[str, ...] = (
     *SOIL_PROFILE_WRITE_COLLECTIONS,
 )
 _UNDO_WRITE: tuple[str, ...] = (col.TASKS, col.CARE_EVENTS, *_DOMAIN_WRITE, *SOIL_PROFILE_WRITE_COLLECTIONS)
+
+#: What a completion, a skip or a confirmation writes beside the task's own documents (F-9): the next occurrence with
+#: its edges, the care confirmation, the watering log and the in-app notification.
+_FOLLOW_UP_WRITE: tuple[str, ...] = (
+    col.TASKS,
+    col.HAS_TASK,
+    col.INSTANCE_OF,
+    col.WF_GENERATED,
+    col.CARE_CONFIRMATIONS,
+    col.CONFIRMS_CARE,
+    *CARE_EVENT_WRITE_COLLECTIONS,
+    col.WATERING_LOGS,
+    col.LOG_SLOT,
+    col.LOG_PLANT,
+    col.LOG_FERTILIZER,
+    col.NOTIFICATIONS,
+)
+#: The watering log checks that its plants are the tenant's before it is stored.
+_FOLLOW_UP_READ: tuple[str, ...] = (col.PLANT_INSTANCES,)
+
+#: One answered reminder is about 30 round trips (45 ms measured on a local server), so the default budget ends below
+#: a full batch (``MAX_BATCH_COMPLETION``) and a watering log for a whole greenhouse. Four times that per answer.
+_SECONDS_PER_ANSWER = 0.2
+
+
+def _time_budget(answers: int) -> float:
+    return max(DEFAULT_TIME_BUDGET_SECONDS, answers * _SECONDS_PER_ANSWER)
+
 
 #: Records that hang off a harvest batch; a batch that has one is no longer the bare result of the completion.
 _HARVEST_DEPENDENTS: tuple[tuple[str, str], ...] = (
@@ -96,6 +129,17 @@ FOR t IN @@tasks
 
 def _now() -> str:
     return datetime.now(UTC).isoformat()
+
+
+def _context(txn: StreamTransaction) -> TransitionContext:
+    """The repositories of the transition, each writing through the open transaction."""
+    db = cast("StandardDatabase", txn)
+    return TransitionContext(
+        tasks=ArangoTaskRepository(db),
+        care=ArangoCareReminderRepository(db),
+        watering_logs=ArangoWateringLogRepository(db),
+        notifications=ArangoNotificationRepository(db),
+    )
 
 
 class ArangoTaskCompletionRepository(ITaskCompletionRepository):
@@ -163,12 +207,40 @@ class ArangoTaskCompletionRepository(ITaskCompletionRepository):
             raise TaskMissingError(key)  # deleted since the service read it, or another tenant's (WP 9.3)
         return str(status)
 
-    def complete(self, writes: Sequence[CompletionWrite], *, tenant_key: str) -> list[CompletedTask]:
+    @contextmanager
+    def transition(self, *, tenant_key: str, answers: int = 1) -> Iterator[TransitionContext]:
+        self._require_tenant(tenant_key, "transition")
+        with stream_transaction(
+            self._db,
+            write=_FOLLOW_UP_WRITE,
+            read=_FOLLOW_UP_READ,
+            entity="task_completion",
+            time_budget_seconds=_time_budget(answers),
+        ) as txn:
+            yield _context(txn)
+
+    def complete(
+        self,
+        writes: Sequence[CompletionWrite],
+        *,
+        tenant_key: str,
+        follow_up: Callable[[TransitionContext], None] | None = None,
+    ) -> list[CompletedTask]:
         self._require_tenant(tenant_key, "complete")
         completed: list[CompletedTask] = []
         # The soil analyses this batch stores or replaces: their beds' profiles are derived again at the end (#2706).
         beds: set[str] = set()
-        with stream_transaction(self._db, write=_COMPLETION_WRITE, read=_UNDO_READ, entity="task_completion") as txn:
+        write_to, read_from = _COMPLETION_WRITE, _UNDO_READ
+        if follow_up is not None:
+            write_to = tuple(dict.fromkeys((*_COMPLETION_WRITE, *_FOLLOW_UP_WRITE)))
+            read_from = (*_UNDO_READ, *_FOLLOW_UP_READ)
+        with stream_transaction(
+            self._db,
+            write=write_to,
+            read=read_from,
+            entity="task_completion",
+            time_budget_seconds=_time_budget(len(writes)),
+        ) as txn:
             now = _now()
             for write in writes:
                 txn.check_budget()
@@ -209,6 +281,8 @@ class ArangoTaskCompletionRepository(ITaskCompletionRepository):
             # its open analyses (the new lines included), in this transaction.
             for location_key in sorted(beds):
                 rederive_soil_profile(txn, location_key, tenant_key=tenant_key)
+            if follow_up is not None:
+                follow_up(_context(txn))
         logger.info(
             "task_completion.committed",
             task_count=len(completed),

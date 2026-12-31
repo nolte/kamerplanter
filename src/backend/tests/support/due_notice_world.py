@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
+from contextlib import AbstractContextManager
 from datetime import UTC, datetime, time, timedelta
 from types import SimpleNamespace
 from typing import Any
@@ -10,10 +11,12 @@ from unittest.mock import MagicMock
 
 from app.common.datetimes import today_utc
 from app.common.enums import TenantRole
+from app.domain.interfaces.task_completion_repository import TransitionContext
 from app.domain.models.notification import Notification
 from app.domain.models.task import Task, TaskTemplate, WorkflowExecution, WorkflowTemplate
 from app.domain.services.notification_propagation_service import NotificationPropagationService
 from app.domain.services.task_service import TaskService
+from tests.support.transition_fakes import fake_transition
 from tests.unit.domain.services.notification_fakes import FakeNotificationRepo
 
 TENANT = "t1"
@@ -174,6 +177,7 @@ class World:
         self.care_events, self.completion = MagicMock(), MagicMock()
         self.completion.plants_in_locations.return_value = ["p1", "p2"]
         self.completion.complete.side_effect = self._complete
+        self.completion.transition.side_effect = self._transition
         self.service = TaskService(
             self.tasks,  # type: ignore[arg-type]
             MagicMock(),
@@ -184,10 +188,18 @@ class World:
             completion=self.completion,
         )
 
-    def _complete(self, writes: Iterable[Any], *, tenant_key: str) -> None:
-        for write in writes:
-            stored = self.tasks.rows[write.task_key].model_dump(by_alias=True)
-            self.tasks.rows[write.task_key] = Task(**(stored | write.task_patch))
+    def _transition(self, *, tenant_key: str) -> AbstractContextManager[TransitionContext]:
+        return fake_transition(tasks=self.tasks, notifications=self.inbox, stores=[self.tasks.rows])
+
+    def _complete(
+        self, writes: Iterable[Any], *, tenant_key: str, follow_up: Callable[[TransitionContext], None] | None = None
+    ) -> None:
+        with self._transition(tenant_key=tenant_key) as context:
+            for write in writes:
+                stored = self.tasks.rows[write.task_key].model_dump(by_alias=True)
+                self.tasks.rows[write.task_key] = Task(**(stored | write.task_patch))
+            if follow_up is not None:
+                follow_up(context)
 
     def task(self, key: str = "a", **fields: Any) -> Task:
         """A stored task that no path announced."""

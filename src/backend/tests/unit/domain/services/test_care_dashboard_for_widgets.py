@@ -23,6 +23,7 @@ from app.domain.models.site import Location, Site
 from app.domain.models.task import Task, WateringDeferral
 from app.domain.models.watering_log import WateringLog
 from app.domain.services.care_reminder_service import CareReminderService, build_care_reminder_task
+from tests.support.transition_fakes import fake_transition
 from tests.unit.domain.services.care_task_fakes import FakeTaskRepo
 
 TENANT = "tenant"
@@ -95,7 +96,13 @@ class _World:
         site_repo.get_locations_by_site.side_effect = lambda key: [x for x in locations.values() if x.site_key == key]
         log_repo = MagicMock()
         log_repo.create.side_effect = self._log
-        log_repo.delete.side_effect = lambda key: self.logs.pop(key) is not None
+        completion = MagicMock()
+        completion.transition.side_effect = lambda **_k: fake_transition(
+            tasks=self.tasks,
+            care=care,
+            watering_logs=log_repo,
+            stores=[self.tasks.store, self.confirmations, self.logs],
+        )
         self.service = CareReminderService(
             care,
             CareReminderEngine(),
@@ -106,6 +113,7 @@ class _World:
             species_repo=MagicMock(get_by_key=MagicMock(return_value=None)),
             nutrient_plan_repo=MagicMock(get_plant_plan=MagicMock(return_value=None)),
             plants_watered_by_a_plan=lambda _tenant: self.watered_by_plan,
+            completion=completion,
         )
 
     def last(self, plant_key: str, reminder_type: ReminderType) -> CareConfirmation | None:

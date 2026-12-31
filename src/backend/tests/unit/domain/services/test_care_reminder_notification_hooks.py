@@ -18,6 +18,7 @@ from app.domain.engines.care_reminder_engine import CareReminderEngine
 from app.domain.models.care_reminder import CareProfile
 from app.domain.models.task import Task
 from app.domain.services.care_reminder_service import CareReminderService
+from tests.support.transition_fakes import answer_by_log
 
 
 @pytest.fixture
@@ -168,7 +169,7 @@ def test_watering_log_marks_the_care_note_handled(service, care_repo, task_repo,
     care_repo.get_profile_by_plant_key.return_value = _profile()
     task_repo.find_open_care_task.return_value = _pending_task()
 
-    service.advance_watering_task_after_log("plant-1", tenant_key="tenant-A")
+    answer_by_log(service, "plant-1", tenant_key="tenant-A")
 
     propagation.on_care_confirmed.assert_called_once()
     _, kwargs = propagation.on_care_confirmed.call_args
@@ -184,7 +185,7 @@ def test_watering_log_follow_up_is_announced_as_a_new_occurrence(service, care_r
     created = _pending_task()
     task_repo.create_task.return_value = created
 
-    service.advance_watering_task_after_log("plant-1", tenant_key="tenant-A")
+    answer_by_log(service, "plant-1", tenant_key="tenant-A")
 
     propagation.sync_care_notification.assert_called_once()
     _, kwargs = propagation.sync_care_notification.call_args

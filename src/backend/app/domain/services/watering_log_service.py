@@ -3,7 +3,6 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from app.common.enums import ConfirmAction, ReminderType
 from app.common.exceptions import ValidationError
 from app.common.source_changes import source_change_batch
 from app.common.tenant_guard import verify_tenant_ownership
@@ -17,7 +16,6 @@ from app.domain.interfaces.planting_run_repository import IPlantingRunRepository
 from app.domain.interfaces.site_repository import ISiteRepository
 from app.domain.interfaces.task_repository import ITaskRepository
 from app.domain.interfaces.watering_log_repository import IWateringLogRepository
-from app.domain.models.care_reminder import CareConfirmation
 from app.domain.models.watering_log import (
     WateringLog,
     WateringLogFertilizer,
@@ -44,7 +42,6 @@ from app.domain.services.watering_confirmation_scope import (
     require_confirmable_run,
     watered_run_plants,
 )
-from app.domain.services.watering_deferral_service import answers_deferred_reminder
 
 if TYPE_CHECKING:
     from app.domain.services.care_reminder_service import CareReminderService
@@ -87,6 +84,7 @@ class WateringLogService:
 
     # ── CRUD ─────────────────────────────────────────────────────────────
 
+    @source_change_batch()
     def create_log(self, log: WateringLog, *, tenant_key: str) -> dict:
         """Create a watering log of ``tenant_key`` and return it with any warnings.
 
@@ -127,59 +125,27 @@ class WateringLogService:
         )
         warnings = self._engine.validate_and_warn(compat_event, irrigation_system)
 
-        created = self._repo.create(log)
-
-        # Record the confirmation for each plant so "Zuletzt gegossen" updates, then
-        # advance the watering care-reminder task exactly like the task-queue
-        # completion bridge (#548): complete the open watering task and schedule the
-        # next occurrence. Without this the Gießprotokoll path left the task
-        # ``pending`` forever, so the activity plan / dashboard kept showing a stale
-        # open task even though watering had been logged.
-        if self._care_repo and log.plant_keys:
-            now = datetime.now(UTC)
-            for plant_key in log.plant_keys:
-                if plant_key == "_compat":
-                    continue
-                # Fail-closed tenant guard (SEC-001): resolve the plant and skip the
-                # whole care-state block for a missing or foreign-tenant plant_key
-                # *before* any confirmation/edge is written. Tenant isolation must
-                # not rely on key-unguessability, so a tenant-A caller supplying a
-                # tenant-B plant_key writes no CareConfirmation into tenant B's care
-                # graph. Mirrors the defense-in-depth guard in
-                # ``care_reminder_service.confirm_reminder`` / ``advance_watering_
-                # task_after_log`` (silent skip, never a 403 that leaks existence).
-                plant = self._plant_repo.get_by_key(plant_key) if self._plant_repo else None
-                if plant is None or plant.tenant_key != log.tenant_key:
-                    continue
-                profile = self._care_repo.get_profile_by_plant_key(plant_key)
-                if profile is None:
-                    continue
-                confirmation = CareConfirmation(
-                    plant_key=plant_key,
-                    care_profile_key=profile.key or "",
-                    reminder_type=ReminderType.WATERING,
-                    action=ConfirmAction.CONFIRMED,
-                    confirmed_at=now,
-                    watering_log_key=created.key,
-                    interval_base_days=(
-                        self._care_service.watering_base_days(profile) if self._care_service is not None else None
-                    ),
-                    closes_deferred_task=answers_deferred_reminder(
-                        self._task_repo, plant_key, ReminderType.WATERING, tenant_key=log.tenant_key
-                    ),
-                )
-                saved = self._care_repo.create_confirmation(confirmation)
-                if saved.key and profile.key:
-                    self._care_repo.create_confirmation_edges(saved.key, profile.key, plant_key)
-                # Tenant-scoped, idempotent task advancement through the shared CARE
-                # helpers. ``log.tenant_key`` gates it so a foreign-tenant plant is
-                # never touched.
-                if self._care_service is not None:
-                    self._care_service.advance_watering_task_after_log(
-                        plant_key,
-                        saved,
-                        tenant_key=log.tenant_key,
-                    )
+        if self._care_service is None:
+            return {"log": self._repo.create(log), "warnings": warnings}
+        # The entry answers the watering reminder of each of its plants exactly like ticking the task off (#548), in
+        # one transaction with the log (F-9). A plant that is missing, belongs to another tenant (SEC-001) or has no
+        # care profile is passed over without a word: nothing about it is written, and nothing is disclosed.
+        care = self._care_service.for_one_action()
+        log.logged_at = log.logged_at or datetime.now(UTC)
+        answers = [
+            answer
+            for plant_key in dict.fromkeys(log.plant_keys)
+            if plant_key != "_compat"
+            and (answer := care.prepare_watering_log_answer(plant_key, log, tenant_key=tenant_key)) is not None
+        ]
+        with care.transition(tenant_key=tenant_key, answers=len(answers), watering_logs=self._repo) as context:
+            created = context.watering_logs.create(log)
+            answered = [
+                care.write_care_answer(context, answer, tenant_key=tenant_key, watering_log_key=created.key)
+                for answer in answers
+            ]
+        for each in answered:
+            care.learn_from(each, tenant_key=tenant_key)
 
         return {"log": created, "warnings": warnings}
 
