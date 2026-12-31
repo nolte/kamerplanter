@@ -862,7 +862,7 @@ class ErasureEngine:
             kind="document",
             executor="account_erasure",
             user_field="source_ref.key",
-            where={"origin": "ai"},
+            where={"origin": "ai", "source_ref.collection": "pest_detections"},
             via="pest_detections",
         ),
         ErasureStep(collection="pest_detections", kind="document", executor="account_erasure", user_field="user_key"),
@@ -947,7 +947,7 @@ class ErasureEngine:
             kind="document",
             executor="account_erasure",
             user_field="source_ref.key",
-            where={"origin": "ai"},
+            where={"origin": "ai", "source_ref.collection": "plant_diagnosis_requests"},
             via="plant_diagnosis_requests",
         ),
         ErasureStep(

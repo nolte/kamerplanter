@@ -246,6 +246,8 @@ class PlantEvent(BaseModel):
     origin: EventOrigin
     actor: PlantEventActor
     source_ref: PlantEventSource
+    #: The slot or bed that brought the plant in; ``None`` where the source names the plant. Internal, never shown.
+    place_key: str | None = None
     visibility: EventVisibility = EventVisibility.INTERNAL
     payload: dict[str, Any] = Field(default_factory=dict)
     attachment_ids: list[str] = Field(default_factory=list, max_length=MAX_EVENT_ATTACHMENTS)
@@ -279,6 +281,13 @@ def as_event_time(value: Any) -> datetime | None:
     return None
 
 
+class NamedBefore(BaseModel):
+    """Whom the source meant before an edit."""
+
+    target_keys: list[str]
+    place_keys: list[str]
+
+
 class EventDraft(BaseModel):
     """What one source document says, before its plants are resolved."""
 
@@ -293,10 +302,15 @@ class EventDraft(BaseModel):
     attachment_ids: list[str] = Field(default_factory=list)
     #: The tenant the source states; ``None`` where the source has none and the plant decides.
     tenant_key: str | None = None
-    #: Keys that name a plant or a slot (the watering documents mix both).
+    #: The plants the source names.
     target_keys: list[str] = Field(default_factory=list)
-    #: Beds whose whole stand is meant.
+    #: Slots and beds that stand for the plants in them; they count only while no target is a plant (PS-EVT-020).
+    slot_keys: list[str] = Field(default_factory=list)
     location_keys: list[str] = Field(default_factory=list)
+    #: What the source named before this edit; ``None`` where that is not known.
+    before: NamedBefore | None = None
+    #: A watering that may be the answer to a fertilizing reminder: an edit leaves such an event a fertilizing.
+    may_be_fertilizing: bool = False
     #: An edit: raises the version of the events there are and adds none to a source that has none.
     is_edit: bool = False
     #: The source is the authority on who acted, also when it names nobody (any more): an edit then clears the actor.
@@ -309,7 +323,11 @@ class EventDraft(BaseModel):
 
     @property
     def names_plants(self) -> bool:
-        return bool(self.target_keys or self.location_keys)
+        return bool(self.target_keys or self.slot_keys or self.location_keys)
+
+    @property
+    def place_keys(self) -> list[str]:
+        return [*self.slot_keys, *self.location_keys]
 
 
 @dataclass(frozen=True)
@@ -347,6 +365,8 @@ class EventPlan:
     drafts: list[EventDraft] = field(default_factory=list)
     removals: list[EventRemoval] = field(default_factory=list)
     attributions: list[EventAttribution] = field(default_factory=list)
+    #: Sources that could not be read, with the error; the others are recorded.
+    unreadable: list[tuple[str, Exception]] = field(default_factory=list)
 
     def is_empty(self) -> bool:
         return not (self.repoints or self.drafts or self.removals or self.attributions)

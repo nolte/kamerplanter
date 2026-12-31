@@ -62,6 +62,7 @@ NO_EVENT: dict[str, str] = {
 
 #: Writers whose collection is a parameter -> who reports, or why nothing is reported.
 ANY_COLLECTION: dict[str, str] = {
+    "data_access/arango/base_repository.py::create_edge": "edges only",
     "data_access/arango/base_repository.py::delete_edges": "edges only",
     "data_access/arango/care_event_repository.py::withdraw_domain_document": (
         "its AQL removes edges; the document goes through the transaction, which reports it"
@@ -111,6 +112,30 @@ class _Function:
     #: The collection the class was built on.
     own: str | None
     constants: dict[str, ast.expr] = field(default_factory=dict)
+    #: ``self.<name>`` -> what the class assigned to it.
+    attributes: dict[str, list[ast.expr]] = field(default_factory=dict)
+
+    def values_of(self, node: ast.AST) -> list[ast.expr]:
+        """What the function put into a local variable, or its class into ``self.<name>``, before using it."""
+        if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id == "self":
+            return self.attributes.get(node.attr, [])
+        if not isinstance(node, ast.Name):
+            return []
+        values: list[ast.expr] = []
+        for part in ast.walk(self.node):
+            if isinstance(part, ast.Assign):
+                targets, value = part.targets, part.value
+            elif isinstance(part, ast.AnnAssign | ast.NamedExpr):
+                targets, value = [part.target], part.value
+            elif isinstance(part, ast.For | ast.comprehension):
+                targets, value = [part.target], part.iter
+            else:
+                continue
+            if value is None or not any(isinstance(t, ast.Name) and t.id == node.id for t in targets):
+                continue
+            over = isinstance(part, ast.For | ast.comprehension) and isinstance(value, ast.Tuple | ast.List | ast.Set)
+            values += value.elts if over else [value]
+        return values
 
     def nodes(self) -> Iterator[ast.AST]:
         """The body and every module constant it uses, without the docstrings."""
@@ -169,13 +194,8 @@ def _written(function: _Function) -> set[str]:
                 segment = statement[match.end() : following.start() if following else None]
                 for target in _TARGET.findall(segment):
                     written |= bound.get(target, {function.own or ANY}) if target.startswith("@@") else {target}
-        if (
-            isinstance(node, ast.Call)
-            and isinstance(node.func, ast.Attribute)
-            and node.func.attr in _RAW_WRITES
-            and (collection := _bare_collection(node.func.value, function)) is not None
-        ):
-            written.add(collection)
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr in _RAW_WRITES:
+            written |= _bare_collections(node.func.value, function)
     return written
 
 
@@ -193,20 +213,28 @@ def _reporting_handles(node: ast.FunctionDef | ast.AsyncFunctionDef) -> set[str]
     return named | opened
 
 
-def _bare_collection(receiver: ast.AST, function: _Function) -> str | None:
+def _bare_collections(receiver: ast.AST, function: _Function, depth: int = 0) -> set[str]:
+    """The collections behind the receiver of a write: the driver's handle, also one kept in a variable first."""
     if isinstance(receiver, ast.Attribute) and receiver.attr == "collection":  # ``self.collection`` of the base
-        return function.own or ANY
+        return {function.own or ANY}
     if not (
         isinstance(receiver, ast.Call)
         and isinstance(receiver.func, ast.Attribute)
         and receiver.func.attr == "collection"
         and receiver.args
     ):
-        return None
+        if depth > 3:
+            return set()
+        return {
+            name for value in function.values_of(receiver) for name in _bare_collections(value, function, depth + 1)
+        }
     handle = receiver.func.value
     if isinstance(handle, ast.Name) and handle.id in _reporting_handles(function.node):
-        return None
-    return _collection_of(receiver.args[0], function) or ANY
+        return set()
+    named = receiver.args[0]
+    if (collection := _collection_of(named, function)) is not None:
+        return {collection}
+    return {_collection_of(value, function) or ANY for value in function.values_of(named)} or {ANY}
 
 
 def _functions(tree: ast.Module) -> Iterator[_Function]:
@@ -218,9 +246,13 @@ def _functions(tree: ast.Module) -> Iterator[_Function]:
             constants[node.target.id] = node.value
     for scope in [tree, *(node for node in tree.body if isinstance(node, ast.ClassDef))]:
         own = _own_collection(scope) if isinstance(scope, ast.ClassDef) else None
+        attributes: dict[str, list[ast.expr]] = {}
+        for node in ast.walk(scope) if isinstance(scope, ast.ClassDef) else ():
+            if isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Attribute):
+                attributes.setdefault(node.targets[0].attr, []).append(node.value)
         for node in scope.body:
             if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
-                yield _Function(node.name, node, own, constants)
+                yield _Function(node.name, node, own, constants, attributes)
 
 
 def _own_collection(scope: ast.ClassDef) -> str | None:
@@ -279,6 +311,7 @@ _NEW_WRITERS = """
 class ArangoHarvestRepository(BaseArangoRepository):
     def __init__(self, db):
         super().__init__(db, col.HARVEST_BATCHES)
+        self._events = db.collection(col.CARE_EVENTS)
 
     def by_statement(self, key):
         self._db.aql.execute("FOR d IN harvest_batches UPDATE d WITH {a: 1} IN harvest_batches")
@@ -288,6 +321,26 @@ class ArangoHarvestRepository(BaseArangoRepository):
 
     def by_driver(self, key):
         self._db.collection(col.CARE_EVENTS).delete(key)
+
+    def by_variable(self, key):
+        batches = self._db.collection(col.HARVEST_BATCHES)
+        batches.delete(key)
+
+    def by_variable_name(self, key):
+        name = col.HARVEST_BATCHES
+        self._db.collection(name).delete(key)
+
+    def by_attribute(self, key):
+        self._events.delete(key)
+
+    def by_loop(self, key):
+        for name in (col.HARVEST_BATCHES, col.CARE_EVENTS):
+            self._db.collection(name).delete(key)
+
+    def by_variable_of_the_transaction(self, key):
+        with stream_transaction(self._db, write=[col.CARE_EVENTS]) as txn:
+            events = txn.collection(col.CARE_EVENTS)
+            events.delete(key)
 
     def reading(self, key):
         return self._db.aql.execute("FOR d IN harvest_batches SORT d.a RETURN d")
@@ -307,4 +360,13 @@ _CLOSE = "FOR d IN @@batches REMOVE d IN @@batches"
 
 def test_the_guard_sees_a_new_writer_and_only_a_writer() -> None:
     found = {name.split("::")[1]: reports for name, (_, reports) in _writers({"new.py": _NEW_WRITERS}).items()}
-    assert found == {"by_statement": False, "by_bound_name": False, "by_driver": False, "by_statement_reported": True}
+    assert found == {
+        "by_statement": False,
+        "by_bound_name": False,
+        "by_driver": False,
+        "by_variable": False,
+        "by_variable_name": False,
+        "by_attribute": False,
+        "by_loop": False,
+        "by_statement_reported": True,
+    }

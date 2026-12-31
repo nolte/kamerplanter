@@ -299,7 +299,11 @@ _REFERENCE_FIELDS: dict[str, str] = {
     # the tenant the source states (`ArangoPlantEventRepository.apply`).
     "plant_event.PlantEvent.plant_instance_key": _V,
     "plant_event.EventDraft.target_keys": _N,
+    "plant_event.EventDraft.slot_keys": _N,
     "plant_event.EventDraft.location_keys": _N,
+    "plant_event.NamedBefore.target_keys": _N,
+    "plant_event.NamedBefore.place_keys": _N,
+    "plant_event.PlantEvent.place_key": _V,
     # REQ-056 §13.3 (#2138) — the requester of a tenant export and the archive's object key, both set by
     # TenantExportService (the requester is the authenticated caller, the key is derived from the request).
     "tenant_export.TenantExportRequest.requested_by_user_key": _A,

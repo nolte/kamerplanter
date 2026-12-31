@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
+from time import monotonic
 
 import structlog
 
@@ -11,6 +12,10 @@ from app.common.log_privacy import loggable_error
 from app.common.source_changes import SourceChange
 from app.domain.engines.plant_event_engine import PlantEventEngine, fold_changes
 from app.domain.interfaces.plant_event_repository import IPlantEventRepository
+
+#: The time of one recording, all statements together: the action is stored and its caller waits for the answer.
+#: What is not written by then is left to the reconciliation.
+MAX_RECORDING_SECONDS = 3.0
 
 logger = structlog.get_logger(__name__)
 
@@ -37,19 +42,21 @@ class PlantEventRecorder:
         try:
             self._record(changes)
         except Exception as exc:  # noqa: BLE001 - the source is stored; no failure of the index may reach the action
-            self._on_failure()
-            logger.warning(
-                "plant_event_recording_failed",
-                collections=sorted({change.collection for change in changes}),
-                changes=len(changes),
-                error=loggable_error(exc),
-            )
+            self._failed(sorted({change.collection for change in changes}), len(changes), exc)
+
+    def _failed(self, collections: list[str], changes: int, exc: Exception) -> None:
+        self._on_failure()
+        logger.warning(
+            "plant_event_recording_failed", collections=collections, changes=changes, error=loggable_error(exc)
+        )
 
     def _record(self, changes: Sequence[SourceChange]) -> None:
+        until = monotonic() + MAX_RECORDING_SECONDS
         folded = fold_changes(changes)
         needed = self._engine.documents_needed(folded)
-        documents = self._repository.load_sources(needed) if needed else {}
+        documents = self._repository.load_sources(needed, until=until) if needed else {}
         now = datetime.now(UTC)
         plan = self._engine.plan(folded, documents, now=now)
-        if not plan.is_empty():
-            self._repository.apply(plan, now=now)
+        refused = [] if plan.is_empty() else self._repository.apply(plan, now=now, until=until)
+        for collection, exc in (*plan.unreadable, *refused):
+            self._failed([collection], 1, exc)

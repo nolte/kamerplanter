@@ -320,8 +320,9 @@ class TestStrategies:
         assert narrowed
         for step in narrowed:
             removed = [b for _, b in db.calls if b["@collection"] == step.collection and "patch" not in b]
-            assert len(removed) == len([s for s in narrowed if s.collection == step.collection])
-            assert all(b["where"] == step.where for b in removed)
+            # A condition one object down is bound as a path beside the flat ones (F-25).
+            bound = [b["where"] | {".".join(n["path"]): n["value"] for n in b.get("nested", [])} for b in removed]
+            assert bound == [s.where for s in narrowed if s.collection == step.collection]
 
     def test_the_user_key_is_bound_never_interpolated(self):
         db = _FakeDb()

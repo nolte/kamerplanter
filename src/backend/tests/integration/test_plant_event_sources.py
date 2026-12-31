@@ -13,9 +13,10 @@ from typing import Any
 
 import pytest
 from arango import ArangoClient
+from arango.aql import AQL
 
 from app.common.dependencies import bind_plant_event_recorder
-from app.common.source_changes import SOURCE_COLLECTIONS, source_change_batch
+from app.common.source_changes import SOURCE_COLLECTIONS, SourceAction, SourceChange, publish, source_change_batch
 from app.data_access.arango import collections as col
 from app.data_access.arango.attachment_repository import ArangoAttachmentRepository
 from app.data_access.arango.base_repository import BaseArangoRepository
@@ -74,6 +75,9 @@ def database():
     for name in col.EDGE_COLLECTIONS:
         db.create_collection(name, edge=True)
     db.collection(col.PLANT_EVENTS).add_persistent_index(fields=col.PLANT_EVENT_SOURCE_INDEX_FIELDS, unique=True)
+    plants = db.collection(col.PLANT_INSTANCES)
+    plants.add_persistent_index(fields=col.PLANT_INSTANCE_SLOT_INDEX_FIELDS)
+    plants.add_persistent_index(fields=col.PLANT_INSTANCE_LOCATION_INDEX_FIELDS, sparse=True)
     bind_plant_event_recorder(db)
     yield db
     system.delete_database(DATABASE)
@@ -413,6 +417,140 @@ def test_created_edited_deleted(db, source: Source) -> None:
     assert seen(db) == []
 
 
+def _swap(db) -> None:
+    """After the event: p1 leaves its slot and bed, p3 takes its place."""
+    db.collection(col.PLANT_INSTANCES).update({"_key": "p1", "slot_key": "s9", "location_key": "bed_9"})
+    put(db, col.PLANT_INSTANCES, **plant_row("p3", slot_key="s1"))
+
+
+def _state(db) -> list[tuple[str, str, bool]]:
+    rows = db.collection(col.PLANT_EVENTS).all()
+    return sorted((e["plant_instance_key"], e["event_type"], e.get("source_deleted_at") is None) for e in rows)
+
+
+@pytest.mark.parametrize("source", SOURCES, ids=lambda s: s.collection)
+def test_the_place_beside_a_named_plant_brings_in_no_neighbour(db, source: Source) -> None:
+    """A confirmed watering stores the plant and its slot; the others in that slot were not watered."""
+    for slot in ("s1", "s2"):
+        put(db, col.PLANT_INSTANCES, **plant_row(f"beside_{slot}", slot_key=slot))
+    key = source.create(db)
+    if source.collection not in (col.ATTACHMENTS, col.PLANT_INSTANCES):  # these two are read by their own change
+        stored = db.collection(source.collection).get(key)
+        db.collection(col.PLANT_EVENTS).truncate()
+        document = {**stored, "slot_keys": ["s1", "s2"], "location_key": "bed"}
+        publish(db, [SourceChange(source.collection, key, SourceAction.CREATED, document)])
+    assert seen(db) == [(key if plant == "NEW" else plant, kind) for plant, kind in source.expected]
+
+
+@pytest.mark.parametrize("source", SOURCES, ids=lambda s: s.collection)
+def test_an_edit_after_the_plants_moved_keeps_every_event_on_its_plant(db, source: Source) -> None:
+    key = source.create(db)
+    before = _state(db)
+    _swap(db)
+    _generic(db, source.collection)._update_doc_fields(key, source.edit)
+    assert _state(db) == before
+
+
+class TestPlaces:
+    """PS-EVT-020: a source that names slots or a bed, edited after the plants moved."""
+
+    def _log(self, db, **fields: Any) -> str:
+        log = WateringLog(tenant_key=A, logged_at=AT, volume_liters=1, **fields)
+        return _generic(db, col.WATERING_LOGS)._insert_doc(log)["_key"]
+
+    def _edit(self, db, key: str, **fields: Any) -> None:
+        _generic(db, col.WATERING_LOGS)._update_doc_fields(key, fields)
+
+    def test_an_edit_of_something_else_keeps_the_plants(self, db) -> None:
+        key = self._log(db, slot_keys=["s1"])
+        _swap(db)
+        self._edit(db, key, volume_liters=4)
+        (event,) = events(db)
+        assert (event["plant_instance_key"], event["payload_version"]) == ("p1", 2)
+        assert event["payload"]["total_volume_liters"] == 4
+        assert _state(db) == [("p1", "watered", True)]
+
+    @pytest.mark.parametrize("change", ["redaction", "retention"])
+    def test_a_redacted_bed_line_keeps_the_plants(self, db, change: str) -> None:
+        key = _care(db, plant_keys=[], performed_by_label="Frau Kim", performed_by_user_key=None)
+        _swap(db)
+        lines = ArangoCareEventRepository(db)
+        if change == "redaction":
+            lines.redact(key, tenant_key=A, redacted_by=USER, reason="name", at=AT)
+        else:
+            now = datetime(2036, 1, 1, tzinfo=UTC)
+            assert lines.anonymize_expired(cutoff=now, pflschg_cutoff=now, now=now, batch=10).anonymized == 1
+        assert _state(db) == [("p1", "pruned", True), ("p2", "pruned", True)]
+        assert "Kim" not in str(events(db))
+
+    def test_another_slot_adds_its_plants_and_takes_none(self, db) -> None:
+        key = self._log(db, slot_keys=["s1"])
+        _swap(db)
+        self._edit(db, key, slot_keys=["s1", "s2"])
+        assert _state(db) == [("p1", "watered", True), ("p2", "watered", True)]
+
+    def test_a_slot_taken_out_takes_the_events_it_brought_only(self, db) -> None:
+        """p1 stood in s1 and has moved to s2 since: its event came from s1, which is still named."""
+        key = self._log(db, slot_keys=["s1", "s2"])
+        db.collection(col.PLANT_INSTANCES).update({"_key": "p1", "slot_key": "s2"})
+        self._edit(db, key, slot_keys=["s1"])
+        assert _state(db) == [("p1", "watered", True), ("p2", "watered", False)]
+
+    def test_another_day_moves_the_events_and_hides_a_plant_that_did_not_exist_yet(self, db) -> None:
+        db.collection(col.PLANT_INSTANCES).update({"_key": "p2", "planted_on": "2026-05-01"})
+        key = self._log(db, slot_keys=["s1", "s2"])
+        _swap(db)
+        self._edit(db, key, logged_at="2026-04-20T08:00:00+00:00")
+        assert _state(db) == [("p1", "watered", True), ("p2", "watered", False)]
+        assert events(db)[0]["occurred_at"].startswith("2026-04-20")
+
+    def test_plants_named_instead_of_the_slot_are_the_plants(self, db) -> None:
+        key = self._log(db, slot_keys=["s1"])
+        self._edit(db, key, plant_keys=["p2"])
+        assert _state(db) == [("p1", "watered", False), ("p2", "watered", True)]
+
+    def test_a_slot_named_instead_of_the_plants_takes_theirs(self, db) -> None:
+        key = self._log(db, plant_keys=["p1"])
+        self._edit(db, key, plant_keys=[], slot_keys=["s2"])
+        assert _state(db) == [("p1", "watered", False), ("p2", "watered", True)]
+
+    def test_the_old_field_of_a_watering_may_hold_slots(self, db) -> None:
+        """``WateringEvent`` mirrors ``slot_keys`` into the deprecated ``plant_keys``."""
+        event = WateringEvent(tenant_key=A, watered_at=AT, volume_liters=2, slot_keys=["s1"])
+        key = _generic(db, col.WATERING_EVENTS)._insert_doc(event)["_key"]
+        assert _state(db) == [("p1", "watered", True)]
+        _swap(db)
+        _generic(db, col.WATERING_EVENTS)._update_doc_fields(key, {"volume_liters": 3})
+        assert _state(db) == [("p1", "watered", True)]
+
+    def test_no_statement_reads_all_plants_or_all_events(self, db, monkeypatch) -> None:
+        """Every statement of a recording, as sent; sparse index of ``location_key`` included."""
+        sent: list[tuple[str, dict[str, Any]]] = []
+        execute = AQL.execute
+
+        def spy(self, query, *args: Any, **kwargs: Any):
+            sent.append((query, kwargs.get("bind_vars") or {}))
+            return execute(self, query, *args, **kwargs)
+
+        monkeypatch.setattr(AQL, "execute", spy)
+        key = self._log(db, slot_keys=["s1"])
+        _care(db, plant_keys=[])
+        self._edit(db, key, slot_keys=["s1", "s2"])
+        monkeypatch.undo()
+        recorded = [(q, b) for q, b in sent if col.PLANT_EVENTS in q]
+        assert recorded
+        scans = []
+        read: set[str] = set()
+        for query, bind_vars in recorded:
+            for node in db.aql.explain(query, bind_vars=bind_vars)["nodes"]:
+                if node["type"] == "EnumerateCollectionNode":
+                    scans.append((node["collection"], query))
+                if node["type"] == "IndexNode" and node["collection"] == col.PLANT_INSTANCES:
+                    read |= {field for index in node["indexes"] for field in index["fields"]}
+        assert scans == []
+        assert {"slot_key", "location_key"} <= read
+
+
 class TestPlants:
     def _write(self, db, key: str = "p1", **fields: Any) -> None:
         plants = ArangoPlantInstanceRepository(db)
@@ -518,6 +656,29 @@ class TestCareLog:
             )
         (event,) = events(db)
         assert (event["event_type"], event["actor"]["user_key"]) == ("watered", USER)
+
+    @pytest.mark.parametrize("named", [True, False], ids=["log named", "same action"])
+    def test_a_confirmed_fertilizing_without_products_is_a_fertilizing_and_stays_one(self, db, named: bool) -> None:
+        logs = ArangoWateringLogRepository(db)
+        with source_change_batch():
+            log = logs.create(WateringLog(tenant_key=A, logged_at=AT, volume_liters=1, plant_keys=["p1"]))
+            key = log.key if named else None
+            confirmation = _confirmation(db, reminder_type="fertilizing", watering_log_key=key)
+            _care(db, category="feeding", source_ref={"collection": col.CARE_CONFIRMATIONS, "key": confirmation})
+        assert seen(db) == [("p1", "fertilized")]
+        logs.update_fields(log.key, {"volume_liters": 2})
+        (event,) = events(db)
+        assert (event["event_type"], event["payload_version"], event["actor"]["user_key"]) == ("fertilized", 2, USER)
+
+    def test_a_watering_that_loses_its_products_is_a_watering(self, db) -> None:
+        logs = ArangoWateringLogRepository(db)
+        used = [{"fertilizer_key": "f", "ml_per_liter": 1}]
+        log = logs.create(
+            WateringLog(tenant_key=A, logged_at=AT, volume_liters=1, plant_keys=["p1"], fertilizers_used=used)
+        )
+        assert seen(db) == [("p1", "fertilized")]
+        logs.update_fields(log.key, {"fertilizers_used": []})
+        assert _state(db) == [("p1", "watered", True)]
 
     @pytest.mark.parametrize("fields", [{"action": "skipped"}, {"action": "snoozed"}])
     def test_only_a_confirmed_reminder_is_an_event(self, db, fields: dict[str, Any]) -> None:
@@ -653,6 +814,20 @@ class TestPersonalData:
         assert own["actor"] == {"kind": "user", "user_key": "_anonymized", "label": ""}
         assert others["actor"]["user_key"] == self.OTHER
         assert db.collection(col.PLANT_EVENTS).count() == 4, "the events of the findings are gone, not hidden"
+
+    def test_the_erasure_of_a_finding_spares_the_event_of_another_source_with_its_key(self, db) -> None:
+        """Keys repeat between collections: an event of the diagnosis ``k`` is not one of the detection ``k``."""
+        self._recorded(db)
+        mine = next(e for e in events(db) if e["source_ref"]["collection"] == col.PEST_DETECTIONS)
+        key = db.collection(col.PEST_DETECTIONS).find({"user_key": USER}).next()["_key"]
+        twin = {name: value for name, value in mine.items() if name not in ("_id", "_rev")}
+        put(db, col.PLANT_EVENTS, **twin | {"_key": "twin", "source_ref": {"collection": "sensor_ai", "key": key}})
+        ArangoErasureExecutor(db).run_erasure_plan(
+            ErasureEngine().build_erasure_plan(USER), tombstone="anon_" + "0" * 16
+        )
+        left = [e["source_ref"] for e in db.collection(col.PLANT_EVENTS).all() if e["origin"] == "ai"]
+        assert "sensor_ai" in {ref["collection"] for ref in left}
+        assert key not in {ref["key"] for ref in left if ref["collection"] == col.PEST_DETECTIONS}
 
     def test_the_data_export_lists_the_events_the_account_caused(self, db) -> None:
         self._recorded(db)

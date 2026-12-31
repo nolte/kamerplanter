@@ -3,13 +3,15 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
 from datetime import datetime
+from time import monotonic
 from typing import Any, cast
 
 from arango.cursor import Cursor
 from arango.database import StandardDatabase
 
-from app.common.enums import EventActorKind, EventOrigin
+from app.common.enums import EventActorKind, EventOrigin, PlantEventType
 from app.common.source_changes import SOURCE_COLLECTIONS
 from app.data_access.arango import collections as col
 from app.domain.engines.storage.storage_key_builder import generate_ulid
@@ -17,7 +19,7 @@ from app.domain.interfaces.plant_event_repository import IPlantEventRepository
 from app.domain.models.plant_event import EventDraft, EventPlan, PlantEvent, PlantEventSource
 
 #: The action is stored and its caller waits: a statement that hangs is given up, the reconciliation catches up.
-MAX_RUNTIME_SECONDS: Any = 2.0  # the driver's stub says int
+MAX_STATEMENT_SECONDS = 2.0
 
 _LOAD = """
 FOR key IN @keys
@@ -26,45 +28,51 @@ FOR key IN @keys
   RETURN document
 """
 
-#: The plants each draft means, and whether its source has events already. A target key is a plant or a slot; a slot
-#: and a bed stand for the plants that stood there on the day.
+#: What each draft means. ``named``: the targets that are plants. ``placed``: only where none is, the plants that stood
+#: in ``places`` on the day, with the place. ``stored_type``: the type of the source's event, if it has one already.
+#: The loops over the keys come first, and each names its field as not null: the bed index is sparse.
 _RESOLVE = f"""
 FOR d IN @drafts
   LET named = (
     FOR key IN d.targets
       LET plant = DOCUMENT(CONCAT("{col.PLANT_INSTANCES}/", key))
-      FILTER plant != null
+      FILTER plant != null AND plant.tenant_key != null AND plant.tenant_key != ""
       RETURN plant
   )
-  LET placed = (
-    FOR plant IN {col.PLANT_INSTANCES}
-      FILTER plant.slot_key IN d.targets
-      FILTER plant.planted_on == null OR plant.planted_on <= d.day
-      FILTER plant.removed_on == null OR plant.removed_on >= d.day
-      RETURN plant
+  LET in_slots = (
+    FOR place IN d.slots
+      FILTER LENGTH(named) == 0
+      FOR plant IN {col.PLANT_INSTANCES}
+        FILTER plant.slot_key == place AND plant.slot_key != null
+        FILTER plant.planted_on == null OR plant.planted_on <= d.day
+        FILTER plant.removed_on == null OR plant.removed_on >= d.day
+        RETURN {{plant, place}}
   )
-  LET standing = (
-    FOR plant IN {col.PLANT_INSTANCES}
-      FILTER plant.location_key IN d.locations
-      FILTER plant.planted_on == null OR plant.planted_on <= d.day
-      FILTER plant.removed_on == null OR plant.removed_on >= d.day
-      RETURN plant
+  LET in_beds = (
+    FOR place IN d.locations
+      FILTER LENGTH(named) == 0
+      FOR plant IN {col.PLANT_INSTANCES}
+        FILTER plant.location_key == place AND plant.location_key != null
+        FILTER plant.planted_on == null OR plant.planted_on <= d.day
+        FILTER plant.removed_on == null OR plant.removed_on >= d.day
+        RETURN {{plant, place}}
   )
-  LET known = LENGTH(
+  LET stored_type = FIRST(
     FOR e IN {col.PLANT_EVENTS}
       FILTER e.source_ref.collection == d.source.collection AND e.source_ref.key == d.source.key
       FILTER d.single_type OR e.event_type == d.event_type
       LIMIT 1
-      RETURN 1
-  ) > 0
+      RETURN e.event_type
+  )
   RETURN {{
-    known,
+    stored_type,
+    names_plants: LENGTH(named) > 0,
     plants: (
-      FOR plant IN UNION_DISTINCT(named, placed, standing)
-        FILTER plant.tenant_key != null AND plant.tenant_key != ""
-        FILTER d.tenant_key == null OR plant.tenant_key == d.tenant_key
-        SORT plant._key
-        RETURN {{key: plant._key, tenant_key: plant.tenant_key}}
+      FOR found IN APPEND((FOR plant IN named RETURN {{plant, place: null}}), APPEND(in_slots, in_beds))
+        FILTER d.tenant_key == null OR found.plant.tenant_key == d.tenant_key
+        COLLECT key = found.plant._key, tenant_key = found.plant.tenant_key INTO places = found.place
+        FILTER tenant_key != null AND tenant_key != ""
+        RETURN {{key, tenant_key, place: FIRST(places)}}
     )
   }}
 """
@@ -85,12 +93,29 @@ FOR d IN @edits
     UPDATE e WITH {{event_type: d.event_type}} IN {col.PLANT_EVENTS}
 """
 
-#: An edited source no longer names these plants.
+#: The source names plants, and no longer these.
 _PRUNE = f"""
 FOR d IN @edits
   FOR e IN {col.PLANT_EVENTS}
     FILTER e.source_ref.collection == d.source.collection AND e.source_ref.key == d.source.key
     FILTER e.event_type == d.event_type AND e.plant_instance_key NOT IN d.plants AND e.source_deleted_at == null
+    UPDATE e WITH {{source_deleted_at: @now, updated_at: @now}} IN {col.PLANT_EVENTS}
+"""
+
+#: The source names places (PS-EVT-020). Where the plants stand today says nothing about that day, so an event goes only
+#: when the place that brought it in is no longer named, when the source named the plant itself and does not any more,
+#: or when the day changed to one on which the plant was not planted yet or no longer.
+_PRUNE_PLACED = f"""
+FOR d IN @edits
+  FOR e IN {col.PLANT_EVENTS}
+    FILTER e.source_ref.collection == d.source.collection AND e.source_ref.key == d.source.key
+    FILTER e.source_deleted_at == null
+    LET plant = SUBSTRING(e.occurred_at, 0, 10) == d.day ? null
+      : DOCUMENT(CONCAT("{col.PLANT_INSTANCES}/", e.plant_instance_key))
+    FILTER (e.place_key != null AND e.place_key NOT IN d.places)
+      OR (e.place_key == null AND e.plant_instance_key IN d.dropped)
+      OR (plant.planted_on != null AND plant.planted_on > d.day)
+      OR (plant.removed_on != null AND plant.removed_on < d.day)
     UPDATE e WITH {{source_deleted_at: @now, updated_at: @now}} IN {col.PLANT_EVENTS}
 """
 
@@ -112,16 +137,20 @@ FOR r IN @rows
     r.changes,
     r.keeps_actor ? {{}} : {{origin: r.event.origin, actor: r.event.actor}},
     {{payload_version: OLD.payload_version + 1, source_deleted_at: null, updated_at: @now}}
-  ) : (OLD.source_deleted_at == null ? {{}} : {{source_deleted_at: null, updated_at: @now}})
+  ) : (OLD.source_deleted_at == null ? {{}} : MERGE(
+    r.changes, {{payload_version: OLD.payload_version + 1, source_deleted_at: null, updated_at: @now}}
+  ))
   INTO {col.PLANT_EVENTS}
   OPTIONS {{mergeObjects: false}}
 """
 
-#: An edited source that does not name plants itself (a photo): its events stay on their plants.
+#: An edited source whose events stay on their plants: a photo, which names none, and one that names places. An event
+#: hidden before stays hidden.
 _WRITE_IN_PLACE = f"""
 FOR r IN @rows
   FOR e IN {col.PLANT_EVENTS}
     FILTER e.source_ref.collection == r.source.collection AND e.source_ref.key == r.source.key
+    FILTER e.source_deleted_at == null
     UPDATE e WITH MERGE(r.changes, {{payload_version: e.payload_version + 1, updated_at: @now}}) INTO {col.PLANT_EVENTS}
     OPTIONS {{mergeObjects: false}}
 """
@@ -152,11 +181,19 @@ def _ref(source: PlantEventSource) -> dict[str, Any]:
     return {"collection": source.collection, "key": source.key, "changed_at": source.changed_at}
 
 
+def _limit(until: float) -> Any:  # the driver's stub says int
+    """The limit of the next statement; raises once the time of the recording is used up."""
+    left = until - monotonic()
+    if left <= 0:
+        raise TimeoutError("the time for recording plant events is used up")
+    return min(left, MAX_STATEMENT_SECONDS)
+
+
 class ArangoPlantEventRepository(IPlantEventRepository):
     def __init__(self, db: StandardDatabase) -> None:
         self._db = db
 
-    def load_sources(self, keys: Mapping[str, Sequence[str]]) -> dict[tuple[str, str], dict[str, Any]]:
+    def load_sources(self, keys: Mapping[str, Sequence[str]], *, until: float) -> dict[tuple[str, str], dict[str, Any]]:
         if unknown := keys.keys() - SOURCE_COLLECTIONS:
             raise ValueError(f"no event source: {', '.join(sorted(unknown))}")
         return {
@@ -165,46 +202,40 @@ class ArangoPlantEventRepository(IPlantEventRepository):
             for document in cast(
                 "Cursor",
                 self._db.aql.execute(
-                    _LOAD, bind_vars={"collection": collection, "keys": list(wanted)}, max_runtime=MAX_RUNTIME_SECONDS
+                    _LOAD, bind_vars={"collection": collection, "keys": list(wanted)}, max_runtime=_limit(until)
                 ),
             )
         }
 
-    def apply(self, plan: EventPlan, *, now: datetime) -> None:
+    def apply(self, plan: EventPlan, *, now: datetime, until: float) -> list[tuple[str, Exception]]:
         stamp = now.isoformat()
         if plan.repoints:
             repoints: list[Any] = [{"old": _ref(r.old), "new": _ref(r.new)} for r in plan.repoints]
-            self._db.aql.execute(
-                _REPOINT, bind_vars={"repoints": repoints, "now": stamp}, max_runtime=MAX_RUNTIME_SECONDS
-            )
+            self._db.aql.execute(_REPOINT, bind_vars={"repoints": repoints, "now": stamp}, max_runtime=_limit(until))
         if plan.removals:
             removals: list[Any] = [
                 {"collection": r.collection, "key": r.key, "event_type": r.event_type, "plant_key": r.plant_key}
                 for r in plan.removals
             ]
             self._db.aql.execute(
-                _REMOVE_SOURCE, bind_vars={"removals": removals, "now": stamp}, max_runtime=MAX_RUNTIME_SECONDS
+                _REMOVE_SOURCE, bind_vars={"removals": removals, "now": stamp}, max_runtime=_limit(until)
             )
-        self._write_drafts(plan.drafts, now, stamp)
+        refused = self._write_drafts(plan.drafts, now, stamp, until)
         if plan.attributions:
             attributions: list[Any] = [
                 {"source": _ref(a.source), "origin": a.origin, "actor": a.actor.model_dump(mode="json")}
                 for a in plan.attributions
             ]
             self._db.aql.execute(
-                _ATTRIBUTE, bind_vars={"attributions": attributions, "now": stamp}, max_runtime=MAX_RUNTIME_SECONDS
+                _ATTRIBUTE, bind_vars={"attributions": attributions, "now": stamp}, max_runtime=_limit(until)
             )
+        return refused
 
-    def _write_drafts(self, drafts: Sequence[EventDraft], now: datetime, stamp: str) -> None:
-        in_place = [draft for draft in drafts if draft.is_edit and not draft.names_plants]
-        named = [draft for draft in drafts if draft.names_plants]
-        if in_place:
-            photos: list[Any] = [{"source": _ref(d.source), "changes": self._changes(d)} for d in in_place]
-            self._db.aql.execute(
-                _WRITE_IN_PLACE, bind_vars={"rows": photos, "now": stamp}, max_runtime=MAX_RUNTIME_SECONDS
-            )
-        if not named:
-            return
+    def _write_drafts(
+        self, drafts: Sequence[EventDraft], now: datetime, stamp: str, until: float
+    ) -> list[tuple[str, Exception]]:
+        if not drafts:
+            return []
         sought: list[Any] = [
             {
                 "source": _ref(d.source),
@@ -212,46 +243,85 @@ class ArangoPlantEventRepository(IPlantEventRepository):
                 "single_type": d.source.collection != col.PLANT_INSTANCES,
                 "tenant_key": d.tenant_key,
                 "targets": d.target_keys,
-                "locations": d.location_keys,
+                "slots": self._new_places(d, d.slot_keys),
+                "locations": self._new_places(d, d.location_keys),
                 "day": d.occurred_at.date().isoformat(),
             }
-            for d in named
+            for d in drafts
         ]
-        resolved = self._db.aql.execute(
-            _RESOLVE,
-            bind_vars={"drafts": sought},
-            max_runtime=MAX_RUNTIME_SECONDS,
-        )
-        live = [
-            (d, found["plants"])
-            for d, found in zip(named, cast("Cursor", resolved), strict=True)
-            if found["known"] or not d.is_edit
-        ]
-        edits: list[Any] = [
-            {"source": _ref(d.source), "event_type": d.event_type, "plants": [plant["key"] for plant in plants]}
-            for d, plants in live
-            if d.is_edit and d.source.collection != col.PLANT_INSTANCES
-        ]
-        if edits:
-            self._db.aql.execute(_RETYPE, bind_vars={"edits": edits}, max_runtime=MAX_RUNTIME_SECONDS)
-            self._db.aql.execute(_PRUNE, bind_vars={"edits": edits, "now": stamp}, max_runtime=MAX_RUNTIME_SECONDS)
-        rows: list[dict[str, Any]] = [
-            {
-                "event": self._event(draft, plant, now),
-                "changes": self._changes(draft, plant["key"]),
-                "is_edit": draft.is_edit,
-                "keeps_actor": not draft.states_actor
-                and draft.origin is EventOrigin.UNKNOWN
-                and draft.actor.kind is EventActorKind.UNKNOWN,
-            }
-            for draft, plants in live
-            for plant in plants
-        ]
-        if rows:
-            self._db.aql.execute(_WRITE, bind_vars={"rows": rows, "now": stamp}, max_runtime=MAX_RUNTIME_SECONDS)
+        resolved = self._db.aql.execute(_RESOLVE, bind_vars={"drafts": sought}, max_runtime=_limit(until))
+        refused: list[tuple[str, Exception]] = []
+        writes = _Writes()
+        for draft, found in zip(drafts, cast("Cursor", resolved), strict=True):
+            if draft.is_edit and found["stored_type"] is None:
+                continue  # the source has no event to edit
+            if draft.may_be_fertilizing and found["stored_type"] == PlantEventType.FERTILIZED:
+                draft = draft.model_copy(update={"event_type": PlantEventType.FERTILIZED})
+            try:
+                writes.add(self._writes_of(draft, found, now))
+            except Exception as exc:  # noqa: BLE001 - a payload its type refuses costs this source its event only
+                refused.append((draft.source.collection, exc))
+        if writes.edits:
+            self._db.aql.execute(_RETYPE, bind_vars={"edits": writes.edits}, max_runtime=_limit(until))
+        if writes.named:
+            self._db.aql.execute(_PRUNE, bind_vars={"edits": writes.named, "now": stamp}, max_runtime=_limit(until))
+        if writes.placed:
+            self._db.aql.execute(
+                _PRUNE_PLACED, bind_vars={"edits": writes.placed, "now": stamp}, max_runtime=_limit(until)
+            )
+        if writes.in_place:
+            self._db.aql.execute(
+                _WRITE_IN_PLACE, bind_vars={"rows": writes.in_place, "now": stamp}, max_runtime=_limit(until)
+            )
+        if writes.rows:
+            self._db.aql.execute(_WRITE, bind_vars={"rows": writes.rows, "now": stamp}, max_runtime=_limit(until))
+        return refused
 
     @staticmethod
-    def _event(draft: EventDraft, plant: Mapping[str, str], now: datetime) -> dict[str, Any]:
+    def _new_places(draft: EventDraft, places: list[str]) -> list[str]:
+        """The places to look up: of an edit only those it added; the others have their events."""
+        if not draft.is_edit:
+            return places
+        return [] if draft.before is None else [key for key in places if key not in draft.before.place_keys]
+
+    def _writes_of(self, draft: EventDraft, found: Mapping[str, Any], now: datetime) -> _Writes:
+        writes = _Writes()
+        source, plants = _ref(draft.source), found["plants"]
+        keeps_actor = (
+            not draft.states_actor
+            and draft.origin is EventOrigin.UNKNOWN
+            and draft.actor.kind is EventActorKind.UNKNOWN
+        )
+        by_place = not found["names_plants"] and (bool(draft.place_keys) or not draft.names_plants)
+        stays = draft.is_edit and by_place
+        if draft.is_edit and draft.source.collection != col.PLANT_INSTANCES:
+            edit = {"source": source, "event_type": draft.event_type}
+            writes.edits.append(edit)
+            if not by_place:
+                writes.named.append({**edit, "plants": [plant["key"] for plant in plants]})
+            elif draft.names_plants:
+                before = draft.before.target_keys if draft.before else []
+                dropped = [key for key in before if key not in draft.target_keys]
+                day = draft.occurred_at.date().isoformat()
+                writes.placed.append({**edit, "places": draft.place_keys, "dropped": dropped, "day": day})
+        if stays:
+            event = self._event(draft, {"key": "-", "tenant_key": "-", "place": None}, now)
+            fields = _EDITABLE if keeps_actor else (*_EDITABLE, "origin", "actor")
+            writes.in_place.append({"source": source, "changes": {name: event[name] for name in fields}})
+        for plant in plants:
+            event = self._event(draft, plant, now)
+            writes.rows.append(
+                {
+                    "event": event,
+                    "changes": {name: event[name] for name in (*_EDITABLE, "place_key")},
+                    "is_edit": draft.is_edit and not stays,
+                    "keeps_actor": keeps_actor,
+                }
+            )
+        return writes
+
+    @staticmethod
+    def _event(draft: EventDraft, plant: Mapping[str, Any], now: datetime) -> dict[str, Any]:
         """The document as the model validates it: an unknown type or a payload field its type has not is refused."""
         event = PlantEvent(
             _key=generate_ulid(),
@@ -263,6 +333,7 @@ class ArangoPlantEventRepository(IPlantEventRepository):
             origin=draft.origin,
             actor=draft.actor,
             source_ref=draft.source,
+            place_key=plant["place"],
             payload={**draft.payload, **draft.payload_by_plant.get(plant["key"], {})},
             attachment_ids=draft.attachment_ids,
             created_at=now,
@@ -270,6 +341,20 @@ class ArangoPlantEventRepository(IPlantEventRepository):
         )
         return event.model_dump(by_alias=True, mode="json")
 
-    def _changes(self, draft: EventDraft, plant_key: str = "") -> dict[str, Any]:
-        event = self._event(draft, {"key": plant_key or "-", "tenant_key": "-"}, draft.occurred_at)
-        return {name: event[name] for name in _EDITABLE}
+
+@dataclass
+class _Writes:
+    """The rows of each statement, collected per source so that a refused one leaves nothing behind."""
+
+    edits: list[Any] = field(default_factory=list)
+    named: list[Any] = field(default_factory=list)
+    placed: list[Any] = field(default_factory=list)
+    in_place: list[Any] = field(default_factory=list)
+    rows: list[Any] = field(default_factory=list)
+
+    def add(self, other: _Writes) -> None:
+        self.edits += other.edits
+        self.named += other.named
+        self.placed += other.placed
+        self.in_place += other.in_place
+        self.rows += other.rows

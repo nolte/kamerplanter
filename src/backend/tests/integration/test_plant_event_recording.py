@@ -7,17 +7,21 @@ from typing import Any
 
 import pytest
 from arango import ArangoClient
+from arango.aql import AQL
 
 from app.common import dependencies
 from app.common.source_changes import source_change_batch, source_changes_suspended
 from app.config.settings import settings
 from app.data_access.arango import collections as col
+from app.data_access.arango import plant_event_repository
 from app.data_access.arango.base_repository import BaseArangoRepository
 from app.data_access.arango.plant_event_repository import ArangoPlantEventRepository
 from app.data_access.arango.tenant_export_store import ArangoTenantDataStore
 from app.data_access.arango.transactions import stream_transaction
 from app.data_access.arango.watering_log_repository import ArangoWateringLogRepository
+from app.domain.engines.plant_event_engine import PlantEventEngine
 from app.domain.models.watering_log import WateringLog
+from app.domain.services import plant_event_recorder
 from app.observability.metrics import REGISTRY
 from tests.support.arango_integration import ARANGO_PASSWORD, ARANGO_URL, ARANGO_USERNAME, run_database_name
 
@@ -87,6 +91,65 @@ class TestAFailingRecorder:
         with stream_transaction(db, write=[col.WATERING_LOGS]) as txn:
             txn.collection(col.WATERING_LOGS).update({"_key": "w", "volume_liters": 2})
         assert db.collection(col.WATERING_LOGS).get("w")["volume_liters"] == 2
+
+
+class TestOneBadSource:
+    """A document the index cannot take costs its own event only, and is counted."""
+
+    def _two(self, db, monkeypatch, target: str, name: str) -> float:
+        before = REGISTRY.get_sample_value(FAILURES) or 0
+        real = getattr(target, name)
+
+        def refuse(*args: Any, **kwargs: Any):
+            if "bad" in str((args, kwargs)):
+                raise ValueError("unreadable")
+            return real(*args, **kwargs)
+
+        monkeypatch.setattr(target, name, staticmethod(refuse))
+        logs = ArangoWateringLogRepository(db)
+        with source_change_batch():
+            logs.create(_log(plant_keys=["p1"], nutrient_plan_key="bad", fertilizers_used=[self.BAD]))
+            logs.create(_log(plant_keys=["p2"]))
+        return (REGISTRY.get_sample_value(FAILURES) or 0) - before
+
+    BAD = {"fertilizer_key": "bad", "ml_per_liter": 1}
+
+    @pytest.mark.parametrize(
+        ("target", "name"),
+        [(PlantEventEngine, "_read_watering_log"), (ArangoPlantEventRepository, "_event")],
+        ids=["reading", "payload"],
+    )
+    def test_does_not_take_the_others_along(self, db, monkeypatch, target: Any, name: str) -> None:
+        assert self._two(db, monkeypatch, target, name) == 1
+        assert [e["plant_instance_key"] for e in db.collection(col.PLANT_EVENTS).all()] == ["p2"]
+
+
+class TestTheTimeOfARecording:
+    def test_is_limited_as_a_whole(self, db, monkeypatch) -> None:
+        """Statements that each stay under their own limit still end at the limit of the recording."""
+        clock = [100.0]
+        limits: list[float] = []
+        execute = AQL.execute
+
+        def slow(self, query, *args: Any, **kwargs: Any):
+            if "max_runtime" in kwargs:
+                limits.append(kwargs["max_runtime"])
+                clock[0] += 1.5
+            return execute(self, query, *args, **kwargs)
+
+        for module in (plant_event_recorder, plant_event_repository):
+            monkeypatch.setattr(module, "monotonic", lambda: clock[0])
+        monkeypatch.setattr(AQL, "execute", slow)
+        before = REGISTRY.get_sample_value(FAILURES) or 0
+        logs = ArangoWateringLogRepository(db)
+        log = logs.create(_log())
+        limits.clear()
+        logs.update_fields(log.key, {"volume_liters": 2, "plant_keys": ["p1", "p2"]})
+        assert sum(limits) >= 3
+        assert limits[-1] < plant_event_repository.MAX_STATEMENT_SECONDS
+        assert len(limits) == 2, "1.5 s each: the third would start after the limit"
+        assert REGISTRY.get_sample_value(FAILURES) == before + 1
+        assert db.collection(col.WATERING_LOGS).get(log.key)["volume_liters"] == 2
 
 
 class TestRolledBack:

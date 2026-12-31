@@ -57,9 +57,11 @@ FOR doc IN @@collection
 # A ``via`` step matches the rows that point at the subject's parent rows. The
 # parent rows are resolved first (:meth:`_parent_rows`, recursively when the
 # parent is itself reached ``via`` another collection) and bound as a list.
+# ``@nested`` holds the conditions on a field one object down, which ``MATCHES`` compares as a whole object only.
 _REMOVE_BY_REFERENCE = """
 FOR doc IN @@collection
   FILTER doc.@field IN @values AND MATCHES(doc, @where)
+  FILTER @nested[* RETURN doc[CURRENT.path[0]][CURRENT.path[1]] == CURRENT.value] ALL == true
   REMOVE doc IN @@collection
   COLLECT WITH COUNT INTO affected
   RETURN affected
@@ -369,7 +371,12 @@ class ArangoErasureExecutor(IErasureExecutor):
                             "@collection": step.collection,
                             "field": _field_path(field) if "." in field else field,
                             "values": values,
-                            "where": step.where,
+                            "where": {name: value for name, value in step.where.items() if "." not in name},
+                            "nested": [
+                                {"path": _field_path(name), "value": value}
+                                for name, value in step.where.items()
+                                if "." in name
+                            ],
                         },
                     )
                 )

@@ -35,6 +35,7 @@ from app.domain.models.plant_event import (
     EventPlan,
     EventRemoval,
     EventRepoint,
+    NamedBefore,
     PlantEventActor,
     PlantEventSource,
     as_event_time,
@@ -201,36 +202,26 @@ class PlantEventEngine:
         continued = self._continued_by_corrections(live, stored, plan)
         watered = self._watering_by_plant(live, stored)
         care_lines = self._care_lines_by_source(live, stored, watered)
+        fertilized = self._confirmed_fertilizings(live, stored, watered)
         drafted: set[DocumentRef] = set()
 
         for change in live:
             ref = (change.collection, change.key)
-            if change.collection == PLANTS:
-                self._plan_plant(change, stored, plan, now)
+            try:
+                if change.collection == PLANTS:
+                    self._plan_plant(change, stored, plan, now)
+                    continue
+                draft = self._draft_of(change, stored, plan, continued.get(ref), watered, now)
+                if draft is None:
+                    continue
+                if ref in fertilized and draft.event_type is PlantEventType.WATERED:
+                    draft.event_type = PlantEventType.FERTILIZED
+                care = care_lines.get(ref)
+                if care is not None:
+                    self._complete_from_care(draft, care)
+            except Exception as exc:  # noqa: BLE001 - one unreadable document must not cost the others their events
+                plan.unreadable.append((change.collection, exc))
                 continue
-            if change.action is SourceAction.DELETED:
-                if ref not in continued:
-                    plan.removals.append(EventRemoval(*ref))
-                continue
-            document = stored[ref]
-            if change.collection == _PHOTOS and change.action is SourceAction.CREATED:
-                continue  # an upload belongs to no plant until a gallery or an entry names it
-            if change.collection == _CARE and document.get("superseded_by_key"):
-                continue  # its successor goes on with the event
-            if change.action is SourceAction.EDITED and not self._is_edit(change):
-                continue
-            draft = self.draft(change.collection, change.key, document, now=now)
-            if change.collection == _CONFIRMATIONS and self._confirmed_watering(document, watered) is not None:
-                draft = None  # the watering document of the same action is the event
-            corrects = continued.get(ref)
-            if draft is None:
-                if change.action is SourceAction.EDITED or corrects is not None:
-                    self._remove_unless_logged_elsewhere(ref, document, plan)
-                continue
-            draft.is_edit = corrects if corrects is not None else self._was_an_event(change, now)
-            care = care_lines.get(ref)
-            if care is not None:
-                self._complete_from_care(draft, care)
             plan.drafts.append(draft)
             drafted.add(ref)
 
@@ -238,7 +229,11 @@ class PlantEventEngine:
         for ref, care in care_lines.items():
             if ref in drafted:
                 continue
-            performer = self._performer(care)
+            try:
+                performer = self._performer(care)
+            except Exception as exc:  # noqa: BLE001 - as above
+                plan.unreadable.append((_CARE, exc))
+                continue
             if performer is None and care.get("_key") in edited_lines:
                 # The line was redacted: its name must not live on in the event.
                 performer = {"origin": EventOrigin.UNKNOWN, "actor": _UNKNOWN}
@@ -246,6 +241,54 @@ class PlantEventEngine:
                 source = PlantEventSource(collection=ref[0], key=ref[1])
                 plan.attributions.append(EventAttribution(source=source, **performer))
         return plan
+
+    def _draft_of(
+        self,
+        change: SourceChange,
+        stored: Mapping[DocumentRef, Document],
+        plan: EventPlan,
+        corrects: bool | None,
+        watered: Mapping[str, DocumentRef],
+        now: datetime,
+    ) -> EventDraft | None:
+        """The event ``change`` writes, or ``None``; what it takes back goes into ``plan``."""
+        ref = (change.collection, change.key)
+        if change.action is SourceAction.DELETED:
+            if corrects is None:
+                plan.removals.append(EventRemoval(*ref))
+            return None
+        document = stored[ref]
+        if change.collection == _PHOTOS and change.action is SourceAction.CREATED:
+            return None  # an upload belongs to no plant until a gallery or an entry names it
+        if change.collection == _CARE and document.get("superseded_by_key"):
+            return None  # its successor goes on with the event
+        if change.action is SourceAction.EDITED and not self._is_edit(change):
+            return None
+        draft = self.draft(change.collection, change.key, document, now=now)
+        if change.collection == _CONFIRMATIONS and self._confirmed_watering(document, watered) is not None:
+            draft = None  # the watering document of the same action is the event
+        if draft is None:
+            if change.action is SourceAction.EDITED or corrects is not None:
+                self._remove_unless_logged_elsewhere(ref, document, plan)
+            return None
+        draft.is_edit = corrects if corrects is not None else self._was_an_event(change, now)
+        if draft.is_edit:
+            self._state_before(draft, change, stored, now)
+        return draft
+
+    def _state_before(
+        self, draft: EventDraft, change: SourceChange, stored: Mapping[DocumentRef, Document], now: datetime
+    ) -> None:
+        """What the source named before the edit; a correction replaces the line it supersedes."""
+        previous = change.previous
+        if change.collection == _CARE and (corrected := (change.document or {}).get("supersedes_key")):
+            previous = previous or stored.get((_CARE, str(corrected)))
+        former = None if previous is None else self.draft(change.collection, change.key, previous, now=now)
+        if former is not None:
+            draft.before = NamedBefore(target_keys=former.target_keys, place_keys=former.place_keys)
+        draft.may_be_fertilizing = draft.event_type is PlantEventType.WATERED and (
+            former is None or former.event_type is PlantEventType.WATERED
+        )
 
     def _is_edit(self, change: SourceChange) -> bool:
         """Whether something a person records about the event changed; unknown (no document before) counts as yes."""
@@ -339,6 +382,21 @@ class PlantEventEngine:
         if confirmation.get("reminder_type") not in (ReminderType.WATERING, ReminderType.FERTILIZING):
             return None
         return watered.get(str(confirmation.get("plant_key")))
+
+    @staticmethod
+    def _confirmed_fertilizings(
+        changes: Sequence[SourceChange], stored: Mapping[DocumentRef, Document], watered: Mapping[str, DocumentRef]
+    ) -> set[DocumentRef]:
+        """The watering documents that answer a fertilizing reminder, whether or not they list a product."""
+        return {
+            watering
+            for change in changes
+            if change.collection == _CONFIRMATIONS and change.action is SourceAction.CREATED
+            for confirmation in [stored[(_CONFIRMATIONS, change.key)]]
+            if confirmation.get("reminder_type") == ReminderType.FERTILIZING
+            and confirmation.get("action") == ConfirmAction.CONFIRMED
+            and (watering := PlantEventEngine._confirmed_watering(confirmation, watered)) is not None
+        }
 
     @staticmethod
     def _performer(care: Document) -> dict[str, Any] | None:
@@ -517,8 +575,11 @@ class PlantEventEngine:
 
     @staticmethod
     def _read_watering_event(document: Document) -> Reading | None:
+        plants, slots = _keys(document.get("plant_keys") or []), _keys(document.get("slot_keys") or [])
         fields = {
-            "target_keys": _keys(document.get("plant_keys") or [], document.get("slot_keys") or []),
+            # ``plant_keys`` mirrors ``slot_keys`` where only one was given, so equal lists may hold either.
+            "target_keys": plants,
+            "slot_keys": slots if not plants or plants == slots else [],
             "payload": {"total_volume_liters": document.get("volume_liters")},
             **_by(_person(document.get("performed_by_user_key"), document.get("performed_by_label"))),
         }
@@ -526,8 +587,10 @@ class PlantEventEngine:
 
     @staticmethod
     def _read_watering_log(document: Document) -> Reading | None:
+        plants = _keys(document.get("plant_keys") or [])
         fields: dict[str, Any] = {
-            "target_keys": _keys(document.get("plant_keys") or [], document.get("slot_keys") or []),
+            "target_keys": plants,
+            "slot_keys": [] if plants else _keys(document.get("slot_keys") or []),
             "payload": {"total_volume_liters": document.get("volume_liters")},
             **_by(_person(document.get("performed_by_user_key"), document.get("performed_by_label"))),
         }
