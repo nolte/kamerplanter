@@ -171,6 +171,7 @@ _NOT_AN_ATTACHMENT_REFERENCE: dict[str, str] = {
     # REQ-053 WP 8.18 (#2661): transient, never stored. The ids a committed bed delete read from the deleted beds'
     # ``photo_refs`` in its transaction, handed to the discard - which asks the reference scan before anything goes.
     "PlanBatchOutcome.released_photo_refs": "the deleted beds' photo_refs, read in the transaction; never stored",
+    "CareDashboardEntry.photo_ref": "read per request from a photo of the plant, a scanned carrier; never stored",
     "PlanBatchResult.released_photo_refs": "the same ids carried to the caller (excluded from the response)",
     "PlanImportReport.released_photo_refs": "the same ids of a replace import or restore (excluded from the response)",
     # The answer of ``GET /locations/{key}/photos``: a copy of ``Location.cover_photo_ref``, which is scanned.
