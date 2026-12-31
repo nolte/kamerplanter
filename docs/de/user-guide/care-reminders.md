@@ -105,7 +105,7 @@ Für das Gießintervall gibt es mehrere Quellen. Es gilt die erste, die einen We
 4. **Phase:** der Wert der aktuellen Wachstumsphase
 5. **Pflegestil:** der Wert aus der Tabelle unten
 
-Bei Sukkulenten und Kakteen ohne Wert der Art gilt das längere Intervall aus Phase und Pflegestil.
+Bei Sukkulenten und Kakteen ohne Wert der Art gilt das längere Intervall aus Phase und Pflegestil. Dasselbe gilt für den Pflegestil „Benutzerdefiniert“.
 
 In Ruhephasen gilt weiter das Intervall der Ruhephase, auch wenn du ein eigenes eingestellt hast. Gießt ein [Nährstoffplan](planting-runs.md) die Pflanze, gibt der Plan die Termine in Übersicht und Aufgaben vor. Die Gießvorschau im Kalender rechnet weiter mit dem Intervall. Im Winter kommt der [Winter-Faktor](#saisonale-anpassung) dazu.
 

@@ -32,6 +32,9 @@ _ORDINARY = "vegetative"
 #: such a plant gets the longer of the two.
 _DRY_STYLES = frozenset({CareStyleType.SUCCULENT, CareStyleType.CACTUS})
 
+#: ``custom`` says nothing about the plant, which may well be a cactus: its template is not shortened either.
+_TEMPLATE_AT_LEAST = _DRY_STYLES | {CareStyleType.CUSTOM}
+
 #: Which source decided. ``unknown``: a stored value from before the origin was recorded that waters less often.
 type IntervalSource = Literal["rest", "user", "learned", "species", "phase", "template", "unknown"]
 
@@ -132,7 +135,7 @@ def _unlearned(profile: CareProfile, phase: PhaseWatering) -> WateringInterval:
         generated = WateringInterval(species, "species")
     else:
         template = _template_days(profile)
-        if phase.phase_days and not (profile.care_style in _DRY_STYLES and template > phase.phase_days):
+        if phase.phase_days and not (profile.care_style in _TEMPLATE_AT_LEAST and template > phase.phase_days):
             generated = WateringInterval(phase.phase_days, "phase")
         else:
             generated = WateringInterval(template, "template")

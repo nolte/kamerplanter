@@ -574,6 +574,8 @@ def test_no_mix_of_family_style_and_origin_waters_a_dry_plant_too_often(
         expected = stored
     elif style in (CareStyleType.SUCCULENT, CareStyleType.CACTUS):
         expected = max(stored, _preset(style), 5)
+    elif style == CareStyleType.CUSTOM:
+        expected = max(stored, 5)  # The style says nothing about the plant: a cactus stays at 21 days.
     else:
         expected = 5 if origin == "template" else max(stored, 5)
     assert bench.interval == expected

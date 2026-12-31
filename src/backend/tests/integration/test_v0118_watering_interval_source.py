@@ -58,7 +58,9 @@ def db():  # type: ignore[no-untyped-def]
     ensure_collections(database)
     database.collection(col.BOTANICAL_FAMILIES).insert({"_key": "1", "name": "Cactaceae"})
     for key, fields in SPECIES.items():
-        database.collection(col.SPECIES).insert({"_key": key, "scientific_name": key, "family_key": "1", **fields})
+        database.collection(col.SPECIES).insert(
+            {"_key": key, "scientific_name": f"Planta {key}", "family_key": "1", **fields}
+        )
     for plant, (species, days, generated, fields, _) in CASES.items():
         database.collection(col.PLANT_INSTANCES).insert({"_key": plant, "species_key": species, "tenant_key": "t"})
         database.collection(col.CARE_PROFILES).insert(

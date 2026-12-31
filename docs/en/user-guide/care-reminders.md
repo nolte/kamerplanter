@@ -105,7 +105,7 @@ The watering interval has several sources. The first one that has a value applie
 4. **Phase:** the value of the current growth phase
 5. **Care style:** the value from the table below
 
-For succulents and cacti without a value of their species, the longer interval of phase and care style applies.
+For succulents and cacti without a value of their species, the longer interval of phase and care style applies. The same goes for the care style "Custom".
 
 In rest phases the interval of the rest phase still applies, even if you set your own. If a [nutrient plan](planting-runs.md) waters the plant, the plan sets the dates in the overview and the tasks. The watering forecast in the calendar still uses the interval. In winter the winter factor is added, see "Seasonal Adjustment".
 
