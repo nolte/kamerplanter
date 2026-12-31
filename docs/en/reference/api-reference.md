@@ -2126,8 +2126,52 @@ All endpoints live under the tenant-scoped path `/api/v1/t/{tenant_slug}/` and r
 | Schedules | `GET`/`POST /actuators/{key}/schedules`, `PUT`/`DELETE /actuators/{key}/schedules/{schedule_key}`, `POST .../toggle` |
 | Rules | `GET`/`POST /actuators/{key}/rules`, `GET /rules`, `PUT`/`DELETE /actuators/{key}/rules/{rule_key}`, `POST .../toggle`, `POST /rules/{rule_key}/test` |
 | Control log | `GET /actuators/{key}/events`, `GET /actuators/{key}/events/stats`, `GET /locations/{location_key}/control-events`, `GET /locations/{location_key}/control-status`, `GET /locations/{location_key}/energy` |
-| Phase-linked profiles | `GET`/`POST /phase-control-profiles`, `GET`/`PUT`/`DELETE /phase-control-profiles/{key}`, `POST .../apply` |
+| Phase-linked profiles | `GET`/`POST /phase-control-profiles`, `GET`/`PUT`/`DELETE /phase-control-profiles/{key}`, `POST .../apply`, see [Phase-Linked Profiles](#phasengebundene-profile) |
 | Emergency stop | `GET`/`POST /emergency-stop`, `POST /emergency-stop/lift` |
+
+### Phase-Linked Profiles {#phasengebundene-profile}
+
+A control profile names a species and a phase and takes its targets from the [garden's phase targets](#eigene-phasenziele). <!-- REQ-018 §2, #3460 -->
+
+!!! warning "Change for scripts"
+    `POST` requires `species_key` and `phase_name` and refuses target values with `422`. `PUT` refuses target values as soon as a profile is linked, also as `null`. Set targets with `PATCH /species/{species_key}/phase-targets/phase`.
+
+```json
+POST /api/v1/t/my-garden/phase-control-profiles
+{"name": "Tent vegetative", "species_key": "4711", "phase_name": "vegetative", "target_light_dimmer_percent": 75}
+```
+
+| Target field of the profile | Phase target of the garden | Accepted by the profile |
+|-----------------------------|----------------------------|-------------------------|
+| `target_photoperiod_hours` | `photoperiod_hours` | 0–24 h |
+| `target_light_ppfd` | `light_ppfd_target` | 0–2000 µmol/m²/s |
+| `target_temperature_day_c`, `target_temperature_night_c` | `temperature_day_c`, `temperature_night_c` | 5–45 °C; the day at most 12 °C warmer, the night at most 4 °C warmer |
+| `target_humidity_day_percent`, `target_humidity_night_percent` | `humidity_day_percent`, `humidity_night_percent` | 0–100 % |
+| `target_vpd_kpa` | `vpd_target_kpa` | 0–5 kPa or `null` (no VPD target) |
+| `co2_enrichment_ppm` | `co2_ppm` | 0–2000 ppm or `null` (no dosing) |
+
+All other fields are settings of the device and stay on the profile: `target_light_dimmer_percent`, `co2_only_during_lights_on`, `co2_min_ppfd_threshold`, `target_dli_mol`, `photoperiod_is_critical`, `dif_target_c`, `irrigation_frequency_per_day`, `irrigation_duration_seconds`, `transition_days`, `is_template`, `notes`. `PUT` changes only the fields you send; `null` leaves a device setting as it is.
+
+The response contains the targets that apply and in addition:
+
+| Field | Meaning |
+|-------|---------|
+| `is_linked` | `false`: not linked, a profile from before the change with targets of its own |
+| `problems` | Why the profile cannot be applied at the moment, each with `code`, `field`, `reason` and `value`. Empty means it can |
+
+| `problems[].code` | Meaning |
+|-------------------|---------|
+| `target_missing` | Neither the garden nor the catalogue states this target |
+| `target_out_of_range` | The profile does not accept the value |
+| `day_too_warm`, `night_too_warm` | Day and night are too far apart |
+| `phase_not_found` | The species no longer has a phase of this name; all targets are `null` |
+| `species_not_available` | The species is deleted, or your garden may no longer see it; all targets are `null` |
+
+A profile that is not linked still accepts target values with `PUT`. When you send `species_key` and `phase_name`, it is linked: the stored targets are dropped for good. Note them first. A link can be changed, but not removed.
+
+`POST .../apply` notes the profile at the location and replaces the previous one. It switches no device. Its fields `target_dli_mol` and `dif_target_c` can contradict the garden's targets; this is not checked.
+
+Errors: `404` for a species your garden may not see, for a phase the species does not have, and for a profile of another garden. `422` when species or phase is missing, when target values are not accepted, when the profile does not accept a target that applies, and when applying a profile with `problems`; `details[]` names each field.
 
 ### Safety guarantees
 
