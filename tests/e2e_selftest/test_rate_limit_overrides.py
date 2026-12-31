@@ -116,6 +116,16 @@ _LEFT_AT_PRODUCTION: dict[str, str] = {
         "scale with page opens. If a second journey imports a template, this entry is wrong and the "
         "limit needs raising."
     ),
+    "rate_limit_timeline_backfill": (
+        "No E2E test starts a backfill (grep over tests/e2e finds no call to .../timeline/backfill and no "
+        "click on 'Früheres nachtragen', F-26). TC-055-006 opens the history tab, which only reads; the run the "
+        "first look queues is started by the server and not counted here. Per tenant and hour: a journey that "
+        "starts backfills in the shared garden makes this entry wrong."
+    ),
+    "rate_limit_timeline_backfill_requests": (
+        "The per-account bound of the same route, previews included (F-26). A preview follows a deliberate click, "
+        "never opening the tab, so page opens of the suite do not reach it."
+    ),
     "rate_limit_notification_test": (
         "Reachable only by an explicit click on the notification-settings tab — one "
         "deliberate send per channel a user is configuring. It is not on any bootstrap "
