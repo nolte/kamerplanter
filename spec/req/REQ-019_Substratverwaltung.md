@@ -7,7 +7,7 @@ Kategorie: Infrastruktur
 Fokus: Beides
 Technologie: Python, ArangoDB
 Status: Entwurf
-Version: 4.3 (Löschen eines Substrats: 422 solange Pflanzen oder Anbauläufe es nutzen, `uses_type`-Kanten werden mit entfernt, #2560); 4.2 (Enum-Werte `Substrate.type` an das Modell angeglichen — `peat` und `hydro_solution` im Datenmodell ergänzt, #2183); 4.1
+Version: 4.4 (Gemeinsame Substrate sind durch Typ + Marke + deutscher Name eindeutig, REQ-001 §3 — #3393, F-55); 4.3 (Löschen eines Substrats: 422 solange Pflanzen oder Anbauläufe es nutzen, `uses_type`-Kanten werden mit entfernt, #2560); 4.2 (Enum-Werte `Substrate.type` an das Modell angeglichen — `peat` und `hydro_solution` im Datenmodell ergänzt, #2183); 4.1
 ```
 
 ## 1. Business Case
@@ -368,6 +368,7 @@ Resolver gebaut wurde.
 <!-- Quelle: Tabellen-Analyse UI-NFR-010 §7.2, §8.1 -->
 - [ ] **Listenansicht-Filter:** Substrate-Liste bietet Substrattyp-Filter (Enum-Chip: 13 Werte gemäß SubstrateType-Enum); URL-Parameter `?substrate_type=...` (UI-NFR-010 §7.2)
 - [ ] **Tablet-Spaltenprioritäten:** SubstrateList blendet auf Tablet „Erstellt-am" aus; Primärspalten: Name, Typ, pH (UI-NFR-010 §8.1)
+- [x] **Eindeutige gemeinsame Substrate (v4.4):** Ein zweites gemeinsames Substrat mit gleichem Typ, gleicher Marke und gleichem deutschem Namen wird mit `409` abgelehnt; die Seed-Lader vergleichen nach derselben Regel (REQ-001 §3 „Eindeutige Namen gemeinsamer Katalogeinträge“)
 
 ### Testszenarien:
 

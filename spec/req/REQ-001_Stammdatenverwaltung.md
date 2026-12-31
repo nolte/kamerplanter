@@ -7,7 +7,7 @@ Kategorie: Stammdaten
 Fokus: Beides
 Technologie: Python, ArangoDB
 Status: Entwurf
-Version: 4.17 (#3456: Toxizität je Gruppe mit drei Zuständen giftig/nicht giftig/unbekannt, Vorgabe unbekannt); 4.16 (#2857 Teil B: `LifecycleConfig.photoperiod_type` mit `unspecified` als Vorgabe); 4.15 (#2902: serverseitig gebildete Artnamen folgen der Anzeigeregel in der Sprache der Anfrage, `Accept-Language`); 4.14 (#2902: `common_names_i18n` — Volksnamen je Sprache, Anzeigeregel UI-Sprache → `de` → wissenschaftlicher Name); 4.13 (Zierpflanzen-Tabelle auf `nutrient_demand` umgestellt, `nutrient_demand_level` hat außer M6 keinen Leser mehr — E-17 Variante A); 4.12 (REQ-053 Welle 1 WP 1.6 / Migration M6 v0096 umgesetzt: `NutrientDemand` = `*_feeder`, Species-Felder `nutrient_demand`/`_source`/`_confidence`, `nitrogen_fixing`, `rotation_pause_years`, `row_spacing_cm`, `light_requirement`, Familie `rotation_pause_years`); 4.11 (REQ-053 v1.4 Welle 0: NutrientDemand/nitrogen_fixing/PlanRole-Split, rotation_pause_years, row_spacing_cm, light_requirement vs. shade_tolerance)
+Version: 4.18 (#3393, F-55: gemeinsame Katalogeinträge haben einen eindeutigen Namen, §3); 4.17 (#3456: Toxizität je Gruppe mit drei Zuständen giftig/nicht giftig/unbekannt, Vorgabe unbekannt); 4.16 (#2857 Teil B: `LifecycleConfig.photoperiod_type` mit `unspecified` als Vorgabe); 4.15 (#2902: serverseitig gebildete Artnamen folgen der Anzeigeregel in der Sprache der Anfrage, `Accept-Language`); 4.14 (#2902: `common_names_i18n` — Volksnamen je Sprache, Anzeigeregel UI-Sprache → `de` → wissenschaftlicher Name); 4.13 (Zierpflanzen-Tabelle auf `nutrient_demand` umgestellt, `nutrient_demand_level` hat außer M6 keinen Leser mehr — E-17 Variante A); 4.12 (REQ-053 Welle 1 WP 1.6 / Migration M6 v0096 umgesetzt: `NutrientDemand` = `*_feeder`, Species-Felder `nutrient_demand`/`_source`/`_confidence`, `nitrogen_fixing`, `rotation_pause_years`, `row_spacing_cm`, `light_requirement`, Familie `rotation_pause_years`); 4.11 (REQ-053 v1.4 Welle 0: NutrientDemand/nitrogen_fixing/PlanRole-Split, rotation_pause_years, row_spacing_cm, light_requirement vs. shade_tolerance)
 Abhängigkeit: REQ-024 v1.3 (Platform-Tenant, tenant_has_access), REQ-031 v2.0 (parent_species_key für KI-Fallback), NFR-011 v1.5 (R-24 Promotion-Audit-Retention; bis NFR-011 v1.4 als R-19 geführt), REQ-053 v1.4 (§16.3 GP-FR-138/139, GP-FR-061, GP-FR-131, GP-FR-160)
 ```
 
@@ -15,6 +15,7 @@ Abhängigkeit: REQ-024 v1.3 (Platform-Tenant, tenant_has_access), REQ-031 v2.0 (
 
 | Version | Datum | Änderungen |
 |---------|-------|-----------|
+| 4.18 | 2026-12-31 | **#3393, F-55 (Betreiberentscheidung 2026-12-31):** Gemeinsame Einträge in neun Katalogen haben einen eindeutigen Namen (neuer Abschnitt „Eindeutige Namen gemeinsamer Katalogeinträge“ in §3, gilt auch für REQ-003, REQ-004, REQ-006 und REQ-019). Vorhandene Duplikate bleiben unverändert; der Plattform-Admin klärt sie in der Plattform-Verwaltung. |
 | 4.17 | 2026-12-31 | **#3456 (Betreiberentscheidung 2026-12-31):** Jede Gruppe in `ToxicityInfo` (Katzen, Hunde, Kinder) ist giftig, nicht giftig oder unbekannt; Vorgabe ist unbekannt (vorher `false`). Der Hinweis „Toxizitätsdaten unbekannt“ gilt für mitgelieferte und selbst angelegte Arten auf jeder Erfahrungsstufe. Neuer Abschnitt „Unbekannte Toxizität“ mit der Regel für gespeicherte `false`-Werte (Migration v0121) und für die Saatdaten (drei unabhängige Quellen). `AllergenInfo` kennt „unbekannt“ genauso. API und MCP können je Gruppe `null` liefern. |
 | 4.16 | 2026-11-15 | **#2857 Teil B:** `LifecycleConfig.photoperiod_type` kennt zusätzlich `unspecified` und hat es als Vorgabe (vorher `day_neutral`; Modell, API-Body, Pflegemaske und Kern-Saat setzten es auch für nie eingestufte Arten). `day_neutral` ist damit eine Aussage über die Pflanze, die der Zelt-Hinweis REQ-053 §9.2a auswertet. Ein Typ wird nur aus einer Quelle gesetzt (E-10: `lifecycle_configs` der Saatdaten, `lifecycles_outdoor.yaml`, Eingabe einer Person); Migration v0113 überführt gespeicherte Vorgabewerte und setzt bei Hanf den belegten `short_day`. Additiver Enum-Wert (M-9). Der sortenbezogene Typ (`Cultivar.photoperiod_type`, unten) ist weiterhin nicht umgesetzt. |
 | 4.15 | 2026-11-13 | **#2902 (Slice C):** Serverseitig gebildete Einzelnamen (Pflegeübersicht, Dashboard-Pflanzenraster, Aussaatkalender, Pflanzenzustände/gesäte Slots, Fruchtfolge-Empfehlung, Winterhärte-Übersicht, Workflow-Listen/-Ausführungen, Tagebuch, Druck, MCP) folgen der Anzeigeregel über einen Resolver (`app/domain/models/species_names.py`). Die Sprache ist die der Anfrage: Die Oberfläche sendet `i18n.language` als `Accept-Language`, der Server löst sie einmal auf (`get_request_locale`, NFR-017 R-112/R-114, `de`/`en`, sonst `de`); Druck nutzt `locale`. Texte ohne Anfrage und persistierte Namen entstehen auf Deutsch und behalten ihre Sprache. Anzeigeregel präzisiert: „erster Eintrag von `common_names`“ ist nur bei Arten mit Sprachzuordnung unzulässig, ohne Zuordnung der Rückfall vor dem wissenschaftlichen Namen. |
@@ -1317,6 +1318,31 @@ class CultivarDefinition(BaseModel):
     # /Quelle: G-009
 ```
 
+### Eindeutige Namen gemeinsamer Katalogeinträge
+
+*(v4.18, #3393, F-55.)* Ein gemeinsamer Eintrag (ohne `tenant_key`, auch nicht über seinen Elterneintrag) ist in seinem Katalog durch seinen natürlichen Schlüssel eindeutig. Der Schlüssel `_key` der Datenbank sagt außerhalb der eigenen Installation nichts; am natürlichen Schlüssel erkennt der Umzug eines Gartens, welcher Eintrag gemeint ist.
+
+| Katalog | Natürlicher Schlüssel | Klärung eines Duplikats |
+|---|---|---|
+| `cultivars` | Art + Name | umbenennen |
+| `substrates` (REQ-019) | Typ + Marke + deutscher Name | umbenennen (deutscher Name) |
+| `phase_sequences` (REQ-003) | Name | umbenennen |
+| `phase_sequence_entries` (REQ-003) | Phasenfolge + Phase | entfernen |
+| `lifecycle_configs` | Art | entfernen |
+| `growth_phases` (REQ-003) | Art + Phasenname | entfernen |
+| `nutrient_plans` (REQ-004) | Name | umbenennen |
+| `workflow_phases` (REQ-006) | Vorlage + Name | umbenennen |
+| `task_templates` (REQ-006) | Vorlage + Workflow-Phase + Name | umbenennen |
+
+- **Vergleich:** Groß- und Kleinschreibung und Leerzeichen am Rand zählen nicht. Es gibt eine Regel für Dienstprüfung, Seed-Lader, Migration und Index.
+- **Anlegen, Umbenennen, Klonen** auf einen vergebenen Namen: `409 DUPLICATE_ENTRY`; die Meldung nennt den vorhandenen gemeinsamen Eintrag. Das gilt auch, wenn zwei Anlagen gleichzeitig laufen: Ein dünn besetzter eindeutiger Index über das gespeicherte Feld `catalogue_identity` lässt genau eine zu. Er entsteht beim Start und nur in einem Katalog ohne Duplikate; bis zum nächsten Start nach dem Aufräumen schützt nur die Prüfung im Dienst.
+- **Eigene Einträge eines Gartens** tragen das Feld nie. Sie dürfen untereinander und wie ein gemeinsamer Eintrag heißen; eine Meldung nennt nie einen Eintrag eines anderen Gartens.
+- **Vorhandene Duplikate** verhindern den Start nicht. Nichts wird automatisch geändert, zusammengelegt oder gelöscht.
+- **Klären** kann nur der Plattform-Admin, in der Plattform-Verwaltung (auch im Light-Modus): `GET /api/v1/admin/catalogue-duplicates` listet die Duplikate je Katalog mit Namen und abweichenden Angaben. `PATCH …/{catalogue}/{key}` ändert ausschließlich den Namen, auch bei gemeinsamen Nährstoffplänen, Workflow-Phasen und Aufgabenvorlagen. `DELETE …/{catalogue}/{key}` entfernt ein Duplikat ohne eigenen Namen samt seinen Verknüpfungen im Katalog; ein Lebenszyklus nimmt seine Wachstumsphasen, deren Profile und Übergangsregeln mit.
+- **Entfernen ist gesperrt** (`409 RESOURCE_IN_USE`), solange Einträge von Gärten darauf verweisen — die Antwort nennt ihre Zahl in `details[0].references` (`code: catalogue_entry_in_use`), nie einen Garten — oder wenn es der einzige Eintrag dieses Namens ist.
+- **Mitgelieferte Einträge** merken sich in `shipped_as` den Namen aus der Seed-Datei. Die Seed-Lader finden sie darüber, überschreiben einen geänderten Namen nicht und legen den Eintrag nicht unter dem alten Namen neu an.
+- `catalogue_identity` und `shipped_as` stehen weder in API-Antworten noch im Mandanten-Archiv (REQ-056 §8.3).
+
 ### Datenvalidierung (Type Hinting):
 ```python
 from typing import Literal, Optional
@@ -1584,6 +1610,7 @@ Migration **M6** `M6_nutrient_demand_split` (REQ-053 Welle 1, GP-FR-139) stellt 
 - [ ] **Dormanz-Steuerung:** Automatischer Übergang in Winterruhe bei mehrjährigen Pflanzen
 - [ ] **Validierung:** Import-Funktion prüft wissenschaftliche Namen gegen GRIN-Datenbank
 - [ ] **Duplikatsprüfung:** System verhindert Mehrfach-Einträge derselben Spezies
+- [x] **Eindeutige Namen gemeinsamer Einträge (v4.18):** Ein zweiter gemeinsamer Eintrag mit vergebenem Namen wird in allen neun Katalogen mit `409` abgelehnt; der Plattform-Admin sieht und klärt vorhandene Duplikate
 - [ ] **Versionierung:** Änderungen an Spezies-Definitionen werden historisiert
 - [ ] **API-Export:** GraphQL/REST-Endpoint für externe Nutzung der Stammdaten
 - [ ] **Bulk-Import:** CSV/JSON-Import für initiale Datenbefüllung
