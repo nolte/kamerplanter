@@ -13,7 +13,8 @@ import OpenInNewIcon from '@mui/icons-material/OpenInNew';
 import type { NutrientPlanUsage, PhaseName, PlanTimeBase } from '@/api/types';
 import type { Translate } from '@/i18n/translate';
 import { formatPlanWeeks } from '@/utils/planTimeBase';
-import { getPhaseColor, readableTextOn } from '@/theme/domainColors';
+import { getPhaseColor } from '@/theme/domainColors';
+import { readableTextOn } from '@/theme/readableText';
 
 interface GanttRow {
   planKey: string;
