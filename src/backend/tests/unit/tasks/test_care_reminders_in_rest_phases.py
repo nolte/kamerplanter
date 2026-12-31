@@ -18,9 +18,9 @@ from unittest.mock import MagicMock
 import pytest
 from freezegun import freeze_time
 
-from app.common.enums import ReminderType, TaskCategory, TaskOrigin, TaskStatus, WinterWatering
+from app.common.enums import ConfirmAction, ReminderType, TaskCategory, TaskOrigin, TaskStatus, WinterWatering
 from app.domain.engines.care_reminder_engine import CareReminderEngine
-from app.domain.models.care_reminder import CareProfile
+from app.domain.models.care_reminder import CareConfirmation, CareProfile
 from app.domain.models.notification import Notification, NotificationStatus
 from app.domain.models.plant_instance import PlantInstance
 from app.domain.models.task import Task
@@ -311,7 +311,7 @@ def test_the_season_switch_closes_the_watering_task_at_once() -> None:
         "dry_storage", tasks=[_open_task(W)], dormancy_care_mode=True, dormancy_watering=WinterWatering.MINIMAL.value
     )
 
-    world.service.redetermine_open_care_task(PLANT, W, tenant_key=TENANT)
+    world.service.redetermine_open_care_task(PLANT, W, was=14, tenant_key=TENANT)
 
     assert [t.status for t in world.stored(W)] == [TaskStatus.SKIPPED]
 
@@ -364,7 +364,7 @@ def test_a_task_the_user_changes_meanwhile_keeps_the_users_state(
             PlantInPhase(world.plant, "dry_storage"), world.profile, tenant_key=TENANT
         )
     else:
-        assert world.service.redetermine_open_care_task(PLANT, W, tenant_key=TENANT) is None
+        assert world.service.redetermine_open_care_task(PLANT, W, was=14, tenant_key=TENANT) is None
 
     assert [t.status for t in world.stored(W)] == [theirs]
     assert world.notifications.all_rows()[0].acted_at is None
@@ -378,7 +378,7 @@ def test_a_recurring_task_is_not_ended(path: str, monkeypatch: pytest.MonkeyPatc
     if path == "daily run":
         world.run_daily(monkeypatch)
     else:
-        world.service.redetermine_open_care_task(PLANT, W, tenant_key=TENANT)
+        world.service.redetermine_open_care_task(PLANT, W, was=14, tenant_key=TENANT)
 
     assert [t.status for t in world.stored(W)] == [TaskStatus.PENDING]
 
@@ -433,9 +433,18 @@ def test_the_season_switch_retimes_a_watering_task_the_automation_did_not_create
         dormancy_care_mode=True,
         dormancy_watering=WinterWatering.MINIMAL.value,
     )
+    watered = CareConfirmation(
+        plant_key=PLANT,
+        care_profile_key="cp-1",
+        reminder_type=W,
+        action=ConfirmAction.CONFIRMED,
+        confirmed_at=NOW - timedelta(days=15),
+    )
+    world.care_repo.get_last_confirmation.return_value = watered
+    world.care_repo.get_confirmations_by_plant.return_value = [watered]
     before = world.stored(W)[0].due_date
 
-    world.service.redetermine_open_care_task(PLANT, W, tenant_key=TENANT)
+    world.service.redetermine_open_care_task(PLANT, W, was=14, tenant_key=TENANT)
 
     task = world.stored(W)[0]
     assert task.status == TaskStatus.PENDING
@@ -451,7 +460,7 @@ def test_the_season_switch_to_no_watering_closes_the_task_whoever_created_it() -
         dormancy_watering=WinterWatering.NONE.value,
     )
 
-    world.service.redetermine_open_care_task(PLANT, W, tenant_key=TENANT)
+    world.service.redetermine_open_care_task(PLANT, W, was=14, tenant_key=TENANT)
 
     assert [t.status for t in world.stored(W)] == [TaskStatus.SKIPPED]
 

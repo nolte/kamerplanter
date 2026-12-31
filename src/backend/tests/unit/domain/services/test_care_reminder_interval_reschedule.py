@@ -133,11 +133,11 @@ def test_watering_interval_change_reschedules_pending_task(
     _args, kwargs = mock_task_repo.find_open_care_task.call_args
     assert kwargs["include_completed_today"] is False
 
-    mock_task_repo.update_task.assert_called_once()
-    updated_task = mock_task_repo.update_task.call_args[0][1]
+    mock_task_repo.write_pending_due_date.assert_called_once()
+    updated_task = mock_task_repo.write_pending_due_date.call_args.kwargs
     # 3 days after the last confirmation (March 5) = March 8.
-    assert updated_task.due_date == datetime(2026, 3, 8, tzinfo=UTC)
-    assert "every 3 days" in updated_task.instruction
+    assert updated_task["due_date"] == datetime(2026, 3, 8, tzinfo=UTC)
+    assert "every 3 days" in updated_task["instruction"]
     # No duplicate is materialised while a pending task already exists.
     mock_task_repo.create_task.assert_not_called()
 
@@ -153,10 +153,10 @@ def test_lengthening_watering_interval_pushes_due_date_out(
 
     service.update_profile("plant-1", {"watering_interval_days": 14}, tenant_key="tenant-A")
 
-    updated_task = mock_task_repo.update_task.call_args[0][1]
+    updated_task = mock_task_repo.write_pending_due_date.call_args.kwargs
     # 14 days after March 5 = March 19.
-    assert updated_task.due_date == datetime(2026, 3, 19, tzinfo=UTC)
-    assert "every 14 days" in updated_task.instruction
+    assert updated_task["due_date"] == datetime(2026, 3, 19, tzinfo=UTC)
+    assert "every 14 days" in updated_task["instruction"]
 
 
 def test_unchanged_interval_is_noop(
@@ -171,6 +171,7 @@ def test_unchanged_interval_is_noop(
 
     mock_task_repo.find_open_care_task.assert_not_called()
     mock_task_repo.update_task.assert_not_called()
+    mock_task_repo.write_pending_due_date.assert_not_called()
     mock_task_repo.create_task.assert_not_called()
     # The profile itself is still persisted.
     mock_care_repo.update_profile.assert_called_once()
@@ -190,6 +191,7 @@ def test_no_pending_task_creates_when_watering_autocreate_on(
     service.update_profile("plant-1", {"watering_interval_days": 3}, tenant_key="tenant-A")
 
     mock_task_repo.update_task.assert_not_called()
+    mock_task_repo.write_pending_due_date.assert_not_called()
     mock_task_repo.create_task.assert_called_once()
 
 
@@ -205,6 +207,7 @@ def test_no_pending_task_respects_watering_autocreate_off(
     service.update_profile("plant-1", {"watering_interval_days": 3}, tenant_key="tenant-A")
 
     mock_task_repo.update_task.assert_not_called()
+    mock_task_repo.write_pending_due_date.assert_not_called()
     mock_task_repo.create_task.assert_not_called()
 
 
@@ -220,6 +223,7 @@ def test_in_progress_task_is_not_rescheduled(
     service.update_profile("plant-1", {"watering_interval_days": 3}, tenant_key="tenant-A")
 
     mock_task_repo.update_task.assert_not_called()
+    mock_task_repo.write_pending_due_date.assert_not_called()
     mock_task_repo.create_task.assert_not_called()
 
 
@@ -235,6 +239,7 @@ def test_completed_history_is_not_revived_for_non_watering(
     service.update_profile("plant-1", {"pest_check_interval_days": 7}, tenant_key="tenant-A")
 
     mock_task_repo.update_task.assert_not_called()
+    mock_task_repo.write_pending_due_date.assert_not_called()
     mock_task_repo.create_task.assert_not_called()
 
 
@@ -259,9 +264,9 @@ def test_explicit_edit_resets_learned_interval_and_drives_schedule(
     assert saved_profile.watering_interval_days == 3
 
     # The reschedule uses the edited base (3), not the old learned value (10).
-    updated_task = mock_task_repo.update_task.call_args[0][1]
-    assert updated_task.due_date == datetime(2026, 3, 8, tzinfo=UTC)
-    assert "every 3 days" in updated_task.instruction
+    updated_task = mock_task_repo.write_pending_due_date.call_args.kwargs
+    assert updated_task["due_date"] == datetime(2026, 3, 8, tzinfo=UTC)
+    assert "every 3 days" in updated_task["instruction"]
 
 
 def test_caller_supplied_learned_value_is_preserved(
@@ -301,10 +306,10 @@ def test_fertilizing_interval_change_reschedules_pending_task(
 
     args, _kwargs = mock_task_repo.find_open_care_task.call_args
     assert args[1] == ReminderType.FERTILIZING
-    mock_task_repo.update_task.assert_called_once()
-    updated_task = mock_task_repo.update_task.call_args[0][1]
+    mock_task_repo.write_pending_due_date.assert_called_once()
+    updated_task = mock_task_repo.write_pending_due_date.call_args.kwargs
     # 10 days after March 5 = March 15.
-    assert updated_task.due_date == datetime(2026, 3, 15, tzinfo=UTC)
+    assert updated_task["due_date"] == datetime(2026, 3, 15, tzinfo=UTC)
     mock_task_repo.create_task.assert_not_called()
 
 
@@ -324,9 +329,9 @@ def test_pest_check_interval_change_reschedules_pending_task(
 
     args, _kwargs = mock_task_repo.find_open_care_task.call_args
     assert args[1] == ReminderType.PEST_CHECK
-    updated_task = mock_task_repo.update_task.call_args[0][1]
+    updated_task = mock_task_repo.write_pending_due_date.call_args.kwargs
     # 7 days after March 5 = March 12.
-    assert updated_task.due_date == datetime(2026, 3, 12, tzinfo=UTC)
+    assert updated_task["due_date"] == datetime(2026, 3, 12, tzinfo=UTC)
 
 
 def test_reschedule_lookup_is_tenant_scoped(

@@ -18,10 +18,12 @@ from app.domain.engines.care_reminder_engine import CareReminderEngine
 from app.domain.models.care_reminder import CareConfirmation, CareProfile
 from app.domain.models.lifecycle import GrowthPhase
 from app.domain.models.notification import WATERING_ESCALATION_TYPE, Notification, NotificationStatus
+from app.domain.models.phase import PhaseHistory
 from app.domain.models.plant_instance import PlantInstance
 from app.domain.models.task import Task, WateringDeferral
 from app.domain.services.care_reminder_service import CareReminderService, build_care_reminder_task
 from app.domain.services.notification_propagation_service import NotificationPropagationService
+from app.domain.services.phase_change_follower import follow_phase_changes
 from app.domain.services.phase_service import PhaseService
 from tests.unit.domain.services.care_task_fakes import FakeTaskRepo
 from tests.unit.domain.services.notification_fakes import FakeNotificationRepo
@@ -38,6 +40,9 @@ PHASES = {
     "shorter": ("flowering", 3),
     "same": ("flushing", 7),
     "dry": ("dry_storage", 30),
+    "monthly": ("acclimatization", 30),
+    #: Half as often again in a reduced winter: 7 days, 5 without it.
+    "wintering": ("vegetative", 5),
 }
 
 
@@ -115,7 +120,7 @@ class _World:
             notification_propagation=NotificationPropagationService(self.inbox),  # type: ignore[arg-type]
             plants_watered_by_a_plan=lambda _tenant: self.watered_by_plan,
         )
-        self.phases = PhaseService(phases, plants, phase_change_follower=self.care.follow_phase_change)
+        self.phases = PhaseService(phases, plants, phase_change_follower=lambda: self.care.follow_phase_change)
         self.phases._resolver = MagicMock()
         self.phases._transition_engine = MagicMock()
         self.phases._transition_engine.execute_transition.side_effect = self._enter
@@ -218,6 +223,25 @@ def _enter(phase: str) -> Callable[[_World], None]:
     return change
 
 
+def _into_winter(world: _World) -> None:
+    """The season switches the plant to the minimal winter care: 38 days."""
+    was = world.care.watering_days_now("p1", tenant_key=TENANT)
+    if world.profile.dormancy_care_mode:
+        was = 7  # the same switch once more
+    world.profile = world.profile.model_copy(update={"dormancy_care_mode": True, "dormancy_watering": "minimal"})
+    world.care.redetermine_open_care_task("p1", WATERING, was=was, tenant_key=TENANT)
+
+
+def _out_of_winter(world: _World) -> None:
+    """The plant wintered with 7 days and gets 5 again."""
+    world.plant.current_phase_key = "wintering"
+    world.profile = world.profile.model_copy(update={"dormancy_care_mode": True, "dormancy_watering": "reduced"})
+    was = world.care.watering_days_now("p1", tenant_key=TENANT)
+    assert was == 7
+    world.profile = world.profile.model_copy(update={"dormancy_care_mode": False, "dormancy_watering": None})
+    world.care.redetermine_open_care_task("p1", WATERING, was=was, tenant_key=TENANT)
+
+
 def _water(world: _World) -> None:
     world.care.confirm_reminder("p1", WATERING, tenant_key=TENANT, user_key="u")
 
@@ -230,6 +254,8 @@ CHANGES = {
     "phase, longer interval": _enter("longer"),
     "phase, shorter interval": _enter("shorter"),
     "phase, same interval": _enter("same"),
+    "season, longer interval": _into_winter,
+    "season, shorter interval": _out_of_winter,
     "learned interval": _water,
     "snooze": _snooze,
 }
@@ -241,6 +267,9 @@ EXPECTED: dict[str, tuple[int | None, ...]] = {
     "phase, longer interval": (None, 3, 5, 3, 2, 4, 2),
     "phase, shorter interval": (None, 0, 0, 3, 2, 4, 2),
     "phase, same interval": (None, 0, 2, 3, 2, 4, 2),
+    # Without an open task the season creates the next one (#1061), a phase change does not.
+    "season, longer interval": (33, 31, 33, 3, 2, 4, 2),
+    "season, shorter interval": (0, 0, 0, 3, 2, 4, 2),
     "learned interval": (6, 6, 6, 7, 6, 4, 2),
     "snooze": (None, 2, 4, 5, 4, 6, 4),
 }
@@ -261,8 +290,10 @@ def test_task_and_notification_name_the_same_new_day(change: str, state: str, da
     assert world.open_day() == day
     task = next(iter(world.tasks.open_care_tasks(WATERING)), None)
     if task is None or task.key != "open":
-        # The next occurrence is announced on its due day (REQ-030 §7); until then the row stays read.
-        assert all(row.read_at is not None for row in world.rows())
+        # The next occurrence is announced on its due day (REQ-030 §7); until then the row there was stays read.
+        # Watering without an open task records it as done, with its row.
+        assert len(world.rows()) == (0 if state == "none" and change != "learned interval" else 1)
+        assert [row for row in world.rows() if row.read_at is None] == []
     else:
         assert world.told_day() == day
         assert world.rows()[0].data["task_key"] == "open"
@@ -451,3 +482,168 @@ def test_a_task_that_outlived_an_early_watering_moves_only_with_the_interval(pha
     world.enter(phase)
 
     assert (world.open_day(), world.told_day()) == (day, day)
+
+
+# -- days pass between a change and the next one --------------------------------
+
+
+def _back(world: _World) -> None:
+    world.enter("growing")
+
+
+def _entry_deleted(world: _World) -> None:
+    """The user deletes the entry of the current phase; the plant stands in the one before again."""
+    entries = [
+        PhaseHistory(_key=key, plant_instance_key="p1", phase_key=key, phase_name=PHASES[key][0], entered_at=_at(day))
+        for key, day in (("growing", -30), ("shorter", 0))
+    ]
+    entries[0].exited_at = _at(0)
+    world.phases._repo.get_phase_history.return_value = entries
+    world.phases._repo.delete_phase_history.side_effect = lambda *_a, **_k: setattr(
+        world.plant, "current_phase_key", "growing"
+    )
+    world.phases.delete_phase_history("p1", "shorter", tenant_key=TENANT)
+
+
+def _on_to_a_longer_phase(world: _World) -> None:
+    world.enter("longer")
+
+
+def _on_to_winter(world: _World) -> None:
+    was = world.care.watering_days_now("p1", tenant_key=TENANT)
+    world.profile = world.profile.model_copy(update={"dormancy_care_mode": True, "dormancy_watering": "minimal"})
+    world.care.redetermine_open_care_task("p1", WATERING, was=was, tenant_key=TENANT)
+
+
+@pytest.mark.parametrize("later", [0, 1, 5], ids=lambda days: f"{days} days later")
+@pytest.mark.parametrize(
+    ("then", "day"),
+    [(_back, 2), (_entry_deleted, 2), (_on_to_a_longer_phase, 5), (_on_to_winter, 33)],
+    ids=["back", "entry deleted", "longer phase", "winter"],
+)
+def test_a_task_made_due_by_a_shorter_interval_moves_on_whenever_the_interval_grows_again(
+    later: int, then: Callable[[_World], None], day: int
+) -> None:
+    """The days are counted from the watering, however long the task stood on the day of the first change."""
+    with freeze_time(_at(0, 9)):
+        world = STATES["not due"]()
+        world.enter("shorter")
+        assert (world.open_day(), world.told_day()) == (0, 0)
+
+    with freeze_time(_at(later, 9)):
+        then(world)
+
+    assert (world.open_day(), world.told_day()) == (day, day)
+
+
+@pytest.mark.parametrize("later", [0, 1, 5])
+def test_an_undone_short_phase_does_not_ask_for_water_weeks_early(later: int) -> None:
+    """Every 30 days, watered 5 days ago, a phase with 3 days by mistake: back on day 25."""
+    world = _World(_open_task(25), watered=5)
+    for answer in world.answers:
+        answer.interval_at_time = None
+    world.plant.current_phase_key = "monthly"
+    with freeze_time(_at(0, 9)):
+        world.enter("shorter")
+        assert world.open_day() == 0
+    with freeze_time(_at(later, 9)):
+        world.enter("monthly")
+    assert (world.open_day(), world.told_day()) == (25, 25)
+
+
+# -- somebody else writes, or a write fails --------------------------------------
+
+
+@pytest.mark.parametrize("change", [c for c in CHANGES if c not in ("phase, same interval", "learned interval")])
+@pytest.mark.parametrize(
+    "meanwhile",
+    [
+        {"status": TaskStatus.COMPLETED, "completed_at": _at(0, 9)},
+        {"status": TaskStatus.IN_PROGRESS},
+        {"due_date": _at(6), "watering_deferral": WateringDeferral(original_due_date=_at(2))},
+    ],
+    ids=["completed", "started", "deferred"],
+)
+@freeze_time(_at(0, 9))
+def test_what_happens_between_read_and_write_stays(change: str, meanwhile: dict[str, object]) -> None:
+    world = STATES["not due"]()
+    read = world.tasks.find_open_care_task
+    reads: list[int] = []
+
+    def read_then_somebody_writes(*args: object, **kwargs: object) -> Task | None:
+        found = read(*args, **kwargs)  # type: ignore[arg-type]
+        reads.append(1)
+        if len(reads) == (2 if change == "snooze" else 1):  # snoozing reads the due day first
+            world.tasks.store[0] = world.tasks.store[0].model_copy(update=meanwhile)
+        return found
+
+    world.tasks.find_open_care_task = read_then_somebody_writes  # type: ignore[method-assign]
+    rows = [(row.data, row.read_at) for row in world.inbox.all_rows()]
+
+    CHANGES[change](world)
+
+    stored = world.tasks.store[0]
+    assert {name: getattr(stored, name) for name in meanwhile} == meanwhile
+    if "due_date" in meanwhile:
+        assert world.told_day() in (2, 6), "the day before, or the one the other write set"
+    else:
+        assert [(row.data, row.read_at) for row in world.inbox.all_rows()] == rows
+
+
+@freeze_time(_at(0, 9))
+def test_a_started_task_completed_meanwhile_is_not_opened_again_by_later() -> None:
+    world = STATES["in progress"]()
+    read = world.tasks.find_open_care_task
+
+    def read_then_done(*args: object, **kwargs: object) -> Task | None:
+        found = read(*args, **kwargs)  # type: ignore[arg-type]
+        if len(world.tasks.lookups) == 2:
+            world.tasks.store[0] = world.tasks.store[0].model_copy(update={"status": TaskStatus.COMPLETED})
+        return found
+
+    world.tasks.find_open_care_task = read_then_done  # type: ignore[method-assign]
+    _snooze(world)
+
+    assert world.tasks.store[0].status == TaskStatus.COMPLETED
+
+
+@pytest.mark.parametrize("repair", ["the same again", "the daily run"])
+@pytest.mark.parametrize("change", ["phase, longer interval", "phase, shorter interval", "snooze"])
+@freeze_time(_at(0, 9))
+def test_a_lost_notification_write_is_made_up_for(change: str, repair: str) -> None:
+    world = STATES["not due"]()
+    notices, world.care._notifications = world.care._notifications, None
+    CHANGES[change](world)
+    assert world.told_day() == 2 != world.open_day()
+
+    world.care._notifications = notices
+    if repair == "the same again":
+        CHANGES[change](world)
+    else:
+        world.care.ensure_and_announce_next_watering_task(
+            world.profile, tenant_key=TENANT, is_active_member=lambda _user, _tenant: True
+        )
+
+    assert world.told_day() == world.open_day()
+
+
+@freeze_time(_at(0, 9))
+def test_the_plants_of_a_run_share_one_follower_and_one_failure_costs_one_plant() -> None:
+    built: list[int] = []
+    followed: list[str] = []
+
+    def build() -> Callable[..., object]:
+        built.append(1)
+
+        def follow(plant_key: str, *, previous_phase_key: str | None, tenant_key: str) -> object:
+            if plant_key == "p2":
+                raise ConnectionError("db")
+            followed.append(plant_key)
+            return None
+
+        return follow
+
+    follow_phase_changes(build, {"p1": "a", "p2": "a", "p3": "a"}, tenant_key=TENANT)
+    follow_phase_changes(build, {}, tenant_key=TENANT)
+
+    assert (built, followed) == ([1], ["p1", "p3"])

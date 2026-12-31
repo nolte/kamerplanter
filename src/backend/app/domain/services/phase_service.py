@@ -34,7 +34,7 @@ from app.domain.models.phase import NutrientProfile, PhaseHistory, PhaseTransiti
 from app.domain.models.phase_sequence import PhaseSequenceEntry, linear_path
 from app.domain.models.plant_instance import PlantInstance
 from app.domain.services.fields_kept_on_edit import keep_stored_fields
-from app.domain.services.phase_change_follower import PhaseChangeFollower, follow_phase_change
+from app.domain.services.phase_change_follower import PhaseChangeFollowerFactory, follow_phase_changes
 from app.domain.services.species_visibility import readable_species
 
 logger = structlog.get_logger()
@@ -127,7 +127,7 @@ class PhaseService:
         phase_seq_repo: IPhaseSequenceRepository | None = None,
         run_repo: IPlantingRunRepository | None = None,
         species_repo: ISpeciesRepository | None = None,
-        phase_change_follower: PhaseChangeFollower | None = None,
+        phase_change_follower: PhaseChangeFollowerFactory | None = None,
     ) -> None:
         # Moves the open watering reminder to the interval of the phase the plant stands in now (F-8).
         self._phase_change_follower = phase_change_follower
@@ -775,9 +775,7 @@ class PhaseService:
         notify_phase_change(
             self._on_phase_transition_callbacks, plant_key, phase_name, trigger, actor_user_key=actor_user_key
         )
-        follow_phase_change(
-            self._phase_change_follower, plant_key, previous_phase_key=previous_phase_key, tenant_key=tenant_key
-        )
+        follow_phase_changes(self._phase_change_follower, {plant_key: previous_phase_key}, tenant_key=tenant_key)
 
         return plant
 
@@ -852,9 +850,7 @@ class PhaseService:
             history_key, before=history, reopened=reopened, plant_key=plant_key if is_current else None
         )
         if is_current:
-            follow_phase_change(
-                self._phase_change_follower, plant_key, previous_phase_key=history.phase_key, tenant_key=tenant_key
-            )
+            follow_phase_changes(self._phase_change_follower, {plant_key: history.phase_key}, tenant_key=tenant_key)
 
     def update_phase_history_dates(
         self,

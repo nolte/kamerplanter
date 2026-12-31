@@ -20,7 +20,7 @@ from app.domain.models.run_phase_undo import (
     RunPhaseUndoStatus,
 )
 from app.domain.services.notification_propagation_service import NotificationPropagationService
-from app.domain.services.phase_change_follower import PhaseChangeFollower, follow_phase_change
+from app.domain.services.phase_change_follower import PhaseChangeFollowerFactory, follow_phase_changes
 
 
 class RunPhaseUndoService:
@@ -36,7 +36,7 @@ class RunPhaseUndoService:
         resolver: PhaseKeyResolver,
         user_repo: IUserRepository,
         notifications: NotificationPropagationService | None = None,
-        phase_change_follower: PhaseChangeFollower | None = None,
+        phase_change_follower: PhaseChangeFollowerFactory | None = None,
     ) -> None:
         self._repo = repo
         self._engine = engine
@@ -77,10 +77,7 @@ class RunPhaseUndoService:
         if self._notifications is not None:
             for task_key in plan.returning_task_keys:  # they wait for their phase again (#3473)
                 self._notifications.withdraw_task_due(task_key, tenant_key=tenant_key)
-        for plant_key, undone_phase_key in plan.undone_phase_keys.items():
-            follow_phase_change(
-                self._phase_change_follower, plant_key, previous_phase_key=undone_phase_key, tenant_key=tenant_key
-            )
+        follow_phase_changes(self._phase_change_follower, plan.undone_phase_keys, tenant_key=tenant_key)
         return RunPhaseUndoOutcome(
             run_key=run_key,
             undone_phase_name=self._name(plan.entry.phase_key) or plan.entry.phase_name,

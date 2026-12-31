@@ -43,7 +43,7 @@ Hat die Pflege eine offene Aufgabe, wandert deren Fälligkeit mit **Später** mi
 
 ### Wenn sich das Gießintervall mit der Phase ändert {#giessintervall-mit-der-phase}
 
-Wechselt die Pflanze in eine Phase mit einem anderen Gießintervall, bekommt die offene Gieß-Aufgabe sofort den passenden Termin, und ihre Benachrichtigung zieht mit. Kamerplanter legt dabei keine zusätzliche Aufgabe an. Wird das Intervall kürzer, ist die Aufgabe frühestens heute fällig.
+Wechselt die Pflanze in eine Phase mit einem anderen Gießintervall, bekommt die offene Gieß-Aufgabe sofort den passenden Termin, und ihre Benachrichtigung zieht mit. Kamerplanter legt dabei keine zusätzliche Aufgabe an. Wird das Intervall kürzer, ist die Aufgabe frühestens heute fällig. Wird es später wieder länger, rückt sie nach hinten, gezählt ab dem letzten Gießen. Dasselbe gilt, wenn die Pflanze in die Winterruhe geht oder sie verlässt.
 
 Stehen bleiben Termine, die du selbst gesetzt oder mit **Später** verschoben hast, und Aufgaben, die nach Regen verschoben sind. Welches Intervall gilt, zeigt das Pflegeprofil: Dein eigener Wert geht der Phase vor, außer in Ruhephasen.
 

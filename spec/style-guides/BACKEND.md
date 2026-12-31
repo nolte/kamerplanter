@@ -685,7 +685,7 @@ self._notification_repo.update(row.key, {"data": {...}})
 
 - Durchgesetzt vom Hook `notification-write-boundary` im Pflicht-Job `static / Static CI Tests`, Schwelle null.
 - Kein Nachzug und deshalb am Ort zu erklaeren: `# notification-write-ok: event|user-action|retention: <Grund>`.
-- Der Hook sieht einen Write am falschen Ort, nicht einen **fehlenden** Nachzug. Wer einen Weg ergaenzt, der ein Faelligkeitsdatum aendert, schreibt einen Test, der Aufgabe **und** Benachrichtigung prueft. Wer die Phase einer Pflanze schreibt, ruft `follow_phase_change` auf.
+- Der Hook sieht einen Write am falschen Ort, nicht einen **fehlenden** Nachzug. Wer einen Weg ergaenzt, der ein Faelligkeitsdatum aendert, schreibt einen Test, der Aufgabe **und** Benachrichtigung prueft. Wer die Phase einer Pflanze schreibt, ruft danach `follow_phase_changes` auf, bei mehreren Pflanzen einmal fuer alle, wenn alles gespeichert ist.
 
 **Regeln fuer jeden Nachzug:**
 

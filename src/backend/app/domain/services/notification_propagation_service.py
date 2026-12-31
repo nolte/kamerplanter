@@ -168,7 +168,7 @@ def _is_older_row(row: Notification) -> bool:
 
 
 def _announced_day(row: Notification) -> date | None:
-    """The due day a ``task.due`` row names."""
+    """The due day a row names."""
     due_date = row.data.get("due_date")
     return utc_day(datetime.fromisoformat(due_date)) if due_date else None
 
@@ -625,6 +625,33 @@ class NotificationPropagationService:
                 read_at=datetime.now(UTC) if waits_until_due else None,
                 escalation_level=_escalation_level_already_passed(due_date),
             )
+        )
+
+    def follow_care_task_date(self, task: Task) -> None:
+        """Repair the care row of an open task that moved without it: a notification write that failed (F-8).
+
+        Touches only a row that names this very task with another due date. A row that still names the occurrence
+        before waits for its day (:meth:`announce_due_care_notification`), and none is created.
+        """
+        if not task.tenant_key or not task.entity_key or not task.key or task.reminder_type is None:
+            return
+        if task.due_date is None:
+            return
+        rows = self._safe_lookup(_care_group_key(task.reminder_type, task.entity_key), task.tenant_key)
+        row = next((row for row in rows if not is_watering_escalation(row)), None)
+        if row is None or row.data.get("task_key") != task.key or _announced_day(row) == utc_day(task.due_date):
+            return
+        first_day = task.watering_deferral.original_due_date if task.watering_deferral else task.postponed_from
+        self.sync_care_notification(
+            tenant_key=task.tenant_key,
+            user_key="",
+            plant_key=task.entity_key,
+            plant_label=row.title,
+            reminder_type=task.reminder_type,
+            due_date=task.due_date,
+            task_key=task.key,
+            settle_escalations=not is_due_by_today(task.due_date),
+            still_confirmable=first_day is not None and is_due_by_today(first_day),
         )
 
     def announce_due_care_notification(

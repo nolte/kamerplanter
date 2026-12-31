@@ -43,7 +43,7 @@ If the care has an open task, **Later** moves its due date as well, and its noti
 
 ### When the Watering Interval Changes with the Phase {#giessintervall-mit-der-phase}
 
-When the plant enters a phase with another watering interval, the open watering task gets the matching date right away, and its notification follows. Kamerplanter does not create an additional task. If the interval becomes shorter, the task is due today at the earliest.
+When the plant enters a phase with another watering interval, the open watering task gets the matching date right away, and its notification follows. Kamerplanter does not create an additional task. If the interval becomes shorter, the task is due today at the earliest. If it becomes longer again later, the task moves back, counted from the last watering. The same applies when the plant enters or leaves dormancy.
 
 Dates you set yourself or postponed with **Later** stay, and so do tasks postponed after rain. The care profile shows which interval applies: your own value goes before the phase, except in rest phases.
 

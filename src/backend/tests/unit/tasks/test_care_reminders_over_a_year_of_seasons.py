@@ -216,16 +216,18 @@ class _Garden:
         return found
 
     def winter(self, year: int, setting: str | None) -> None:
+        was = self.care.watering_days_now(PLANT, tenant_key=TENANT)
         self.profile = self.profile.model_copy(update={"dormancy_care_mode": True, "dormancy_watering": setting})
         with freeze_time(f"{year}-12-01"):
             self.coupler.enter_dormancy(self.plant)
-            self.care.redetermine_open_care_task(PLANT, ReminderType.WATERING, tenant_key=TENANT)
+            self.care.redetermine_open_care_task(PLANT, ReminderType.WATERING, was=was, tenant_key=TENANT)
 
     def spring(self, year: int) -> bool:
+        was = self.care.watering_days_now(PLANT, tenant_key=TENANT)
         self.profile = self.profile.model_copy(update={"dormancy_care_mode": False, "dormancy_watering": None})
         with freeze_time(f"{year}-04-01"):
             moved = self.coupler.restart_cycle(self.plant)
-            self.care.redetermine_open_care_task(PLANT, ReminderType.WATERING, tenant_key=TENANT)
+            self.care.redetermine_open_care_task(PLANT, ReminderType.WATERING, was=was, tenant_key=TENANT)
         return moved
 
     def cycles(self) -> list[int]:

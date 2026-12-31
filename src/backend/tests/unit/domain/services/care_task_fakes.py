@@ -159,8 +159,13 @@ class FakeTaskRepo:
             task, tenant_key, {"status": TaskStatus.SKIPPED, "completed_at": datetime.now(UTC)}
         )
 
+    def write_pending_due_date(
+        self, task: Task, *, tenant_key: str, due_date: datetime, instruction: str
+    ) -> Task | None:
+        return self._write_while_pending(task, tenant_key, {"due_date": due_date, "instruction": instruction})
+
     def write_watering_deferral(  # noqa: ANN201
-        self, task: Task, *, tenant_key: str, due_date: datetime, deferral, restored_on
+        self, task: Task, *, tenant_key: str, due_date: datetime, deferral, restored_on, status=TaskStatus.PENDING
     ):
         return self._write_while_pending(
             task,
@@ -171,6 +176,7 @@ class FakeTaskRepo:
                 "deferral_restored_on": restored_on,
                 "postponed_from": task.postponed_from,
             },
+            status,
         )
 
     def complete_task_unless_settled(self, task: Task, *, tenant_key: str, completed_at: datetime) -> Task | None:
@@ -182,12 +188,14 @@ class FakeTaskRepo:
                 return self.store[index].model_copy(deep=True)
         return None
 
-    def _write_while_pending(self, task: Task, tenant_key: str, changes: dict) -> Task | None:
+    def _write_while_pending(
+        self, task: Task, tenant_key: str, changes: dict, status: str = TaskStatus.PENDING
+    ) -> Task | None:
         for index, stored in enumerate(self.store):
             if (
                 stored.key == task.key
                 and stored.tenant_key == tenant_key
-                and stored.status == TaskStatus.PENDING
+                and stored.status == status
                 and _as_aware_utc(stored.due_date) == _as_aware_utc(task.due_date)
                 and stored.deferral_restored_on == task.deferral_restored_on
             ):

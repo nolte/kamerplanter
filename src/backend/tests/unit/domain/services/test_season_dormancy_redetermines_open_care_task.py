@@ -36,10 +36,12 @@ Traces to issue #1061, feature F-8 (no TC-ID: a service-level pairing test).
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Iterator
 from datetime import UTC, date, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
+import pytest
 from freezegun import freeze_time
 
 from app.common.enums import (
@@ -83,6 +85,17 @@ NORMAL_DUE = ANCHOR + timedelta(days=BASE_INTERVAL)
 DORMANT_DUE = ANCHOR + timedelta(days=DORMANT_INTERVAL)
 
 
+#: The task and its note are overdue, whichever interval counts.
+AFTER_BOTH_DUE_DATES = datetime(2026, 12, 31, 9, tzinfo=UTC)
+
+
+@pytest.fixture(autouse=True)
+def _the_day_after_the_watering() -> Iterator[None]:
+    """Before either due date: a shorter interval moves nothing into the past, so the dates need their own time."""
+    with freeze_time(CONFIRMED_AT + timedelta(days=1)):
+        yield
+
+
 class _CareRepo:
     """Stateful slice of ``ICareReminderRepository``: the activator's write is visible to the retiming read."""
 
@@ -122,6 +135,12 @@ class _CareRepo:
             action=ConfirmAction.CONFIRMED,
             confirmed_at=CONFIRMED_AT,
         )
+
+    def get_confirmations_by_plant(
+        self, plant_key: str, reminder_type: ReminderType, limit: int = 50
+    ) -> list[CareConfirmation]:
+        last = self.get_last_confirmation(plant_key, reminder_type)
+        return [last] if last is not None else []
 
 
 def _profile(*, dormant: bool = False, regime: WinterWatering = WinterWatering.MINIMAL) -> CareProfile:
@@ -379,6 +398,29 @@ def test_a_hand_moved_task_of_a_never_dormant_plant_survives_spring_and_growing(
     assert world.note() == note_before
 
 
+@pytest.mark.parametrize("dormant", [False, True], ids=["into dormancy", "out of dormancy"])
+def test_a_hand_moved_task_survives_a_real_switch(dormant: bool) -> None:
+    """The date is no answer plus the interval before, so somebody chose it."""
+    moved = (DORMANT_DUE if dormant else NORMAL_DUE) + timedelta(days=3)
+    world = _World(dormant=dormant, task_due=moved)
+    note_before = world.note().model_copy(deep=True)
+
+    world.transition(SeasonPhase.GROWING if dormant else SeasonPhase.WINTER_DORMANCY)
+
+    assert world.care_repo.profile.dormancy_care_mode is not dormant
+    assert world.task_repo.updated == []
+    assert world.note() == note_before
+
+
+def test_leaving_dormancy_late_makes_the_task_due_today_and_not_overdue() -> None:
+    world = _World(dormant=True, task_due=DORMANT_DUE)
+    with freeze_time(NORMAL_DUE + timedelta(days=9, hours=8)):
+        world.transition(SeasonPhase.GROWING)
+
+    today = NORMAL_DUE + timedelta(days=9)
+    assert (world.task().due_date, world.note().data["due_date"]) == (today, today.isoformat())
+
+
 def test_a_phase_interval_task_is_not_rewritten_when_the_regime_did_not_switch() -> None:
     """The stored instruction ignores the phase interval; that difference is not a cadence change."""
     phase_due = ANCHOR + timedelta(days=10)
@@ -420,7 +462,9 @@ def test_no_resolvable_tenant_writes_nothing() -> None:
     world = _World(dormant=True, task_due=NORMAL_DUE)
     note_before = world.note().model_copy(deep=True)
 
-    retimed = world.care_service.redetermine_open_care_task(PLANT_KEY, ReminderType.WATERING, tenant_key="")
+    retimed = world.care_service.redetermine_open_care_task(
+        PLANT_KEY, ReminderType.WATERING, was=DORMANT_INTERVAL, tenant_key=""
+    )
 
     assert retimed is None
     assert world.task_repo.updated == []
@@ -513,6 +557,7 @@ def test_closing_the_task_records_nothing_as_a_watering() -> None:
     assert world.task_repo.created == [], "no task replaces the closed one while there is no cadence"
 
 
+@freeze_time(AFTER_BOTH_DUE_DATES)
 def test_after_the_close_the_escalation_finds_nothing_to_escalate() -> None:
     world = _overdue_note_world(dormant=False, task_due=NORMAL_DUE, regime=WinterWatering.NONE)
     repo = world.notification_repo
@@ -536,7 +581,9 @@ def test_a_repeated_evaluation_writes_the_close_once() -> None:
     note_after_first = world.note().model_copy(deep=True)
     world.transition(SeasonPhase.WINTER_DORMANCY)
     # Also when the care service is asked again directly, past the season service's regime gate.
-    again = world.care_service.redetermine_open_care_task(PLANT_KEY, ReminderType.WATERING, tenant_key=TENANT)
+    again = world.care_service.redetermine_open_care_task(
+        PLANT_KEY, ReminderType.WATERING, was=BASE_INTERVAL, tenant_key=TENANT
+    )
 
     assert again is None
     assert len(world.task_repo.updated) == 1
@@ -559,7 +606,12 @@ def test_a_task_the_user_already_closed_or_started_is_not_touched() -> None:
 def test_no_tenant_or_a_foreign_tenant_closes_nothing() -> None:
     world = _World(dormant=True, task_due=NORMAL_DUE, regime=WinterWatering.NONE)
     note_before = world.note().model_copy(deep=True)
-    assert world.care_service.redetermine_open_care_task(PLANT_KEY, ReminderType.WATERING, tenant_key="") is None
+    assert (
+        world.care_service.redetermine_open_care_task(
+            PLANT_KEY, ReminderType.WATERING, was=DORMANT_INTERVAL, tenant_key=""
+        )
+        is None
+    )
 
     foreign = _World(dormant=False, task_due=NORMAL_DUE, regime=WinterWatering.NONE, plant_tenant=OTHER_TENANT)
     foreign_note_before = foreign.note().model_copy(deep=True)
@@ -571,6 +623,7 @@ def test_no_tenant_or_a_foreign_tenant_closes_nothing() -> None:
         assert case.note() == before
 
 
+@freeze_time(AFTER_BOTH_DUE_DATES)
 def test_leaving_dormancy_without_watering_creates_the_next_task_and_its_note() -> None:
     """The closed task is not revived; the next occurrence comes from the last real watering."""
     world = _World(dormant=False, task_due=NORMAL_DUE, regime=WinterWatering.NONE)

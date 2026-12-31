@@ -31,6 +31,7 @@ from app.api.v1.planting_runs.tenant_router import router as runs_router
 from app.api.v1.tasks.tenant_router import router as tasks_router
 from app.api.v1.watering_events.tenant_router import router as watering_events_router
 from app.api.v1.watering_logs.tenant_router import router as watering_logs_router
+from app.common import dependencies
 from app.common.auth import ACTIVE_TENANT_HEADER, get_current_user
 from app.common.enums import ConfirmAction, ReminderType, TenantRole
 from app.common.error_handlers import app_error_handler
@@ -1180,3 +1181,53 @@ def test_the_watering_task_follows_the_phase_a_plant_takes_from_its_run(client: 
     assert response.status_code == 200, response.text
     assert db.collection("plant_instances").get(plant)["current_phase_key"] == _phase(db, "ripening")
     assert _watering_days(db, plant) == (9, 9)
+
+
+def test_a_task_completed_while_the_run_changes_phase_stays_completed(
+    client: TestClient, db: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = Run(client, db, "water-race")
+    plant = _with_open_watering(db, run)
+    find = ArangoTaskRepository.find_open_care_task
+    completed: list[str] = []
+
+    def find_then_somebody_completes(self: ArangoTaskRepository, *args: Any, **kwargs: Any) -> Any:
+        task = find(self, *args, **kwargs)
+        if task is not None and not completed:
+            db.collection("tasks").update({"_key": task.key, "status": "completed"})
+            completed.append(task.key or "")
+        return task
+
+    monkeypatch.setattr(ArangoTaskRepository, "find_open_care_task", find_then_somebody_completes)
+    run.advance()
+
+    assert db.collection("tasks").get(completed[0])["status"] == "completed"
+    (note,) = ArangoNotificationRepository(db).list_by_group_key(f"care.watering:{plant}", tenant_key="t-garden")
+    assert (datetime.fromisoformat(note.data["due_date"]).date() - datetime.now(UTC).date()).days == 3, "as before"
+
+
+@pytest.mark.parametrize("way", ["transition", "undo"])
+def test_the_reminders_of_a_run_follow_together_once_the_run_is_stored(
+    client: TestClient, db: Any, monkeypatch: pytest.MonkeyPatch, way: str
+) -> None:
+    """Whether a plan waters a plant depends on the phase of the run, and is read once for all its plants."""
+    run = Run(client, db, f"water-shared-{way}")
+    for _plant in list(run.plants):
+        run.plants.insert(0, run.plants.pop())
+        _with_open_watering(db, run)
+    if way == "undo":
+        run.advance()
+    read_on: list[str] = []
+
+    def plan_set(_tenant_key: str) -> set[str]:
+        read_on.append(db.collection("planting_runs").get(run.key)["current_phase_key"])
+        return set()
+
+    monkeypatch.setattr(dependencies, "_plants_watered_by_a_plan", plan_set)
+    if way == "undo":
+        assert run.undo().status_code == 200
+    else:
+        run.advance()
+
+    assert read_on == [_phase(db, "vegetative" if way == "undo" else "ripening")]
+    assert {_watering_days(db, plant) for plant in run.plants} == {(4, 4) if way == "undo" else (9, 9)}
