@@ -187,7 +187,7 @@ class GetSpeciesInfo(ToolBase):
                 # Dumped here: the payload drops the null fields of a nested model.
                 "toxicity": toxicity.model_dump(mode="json") if (toxicity := get("toxicity")) is not None else None,
                 "toxicity_severity": get("toxicity_severity"),
-                "allergen_info": get("allergen_info"),
+                "allergen_info": allergens.model_dump() if (allergens := get("allergen_info")) is not None else None,
                 # ── Cultivation ("allows_harvest" is safety-critical, see above)
                 "allows_harvest": get("allows_harvest"),
                 "harvest_pattern": get("harvest_pattern"),

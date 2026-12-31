@@ -60,6 +60,7 @@ from app.domain.models.species import (
 from app.migrations.cultivar_seed import build_cultivar, global_cultivars
 from app.migrations.framework.report import SeedFilesAbortedError
 from app.migrations.seed_catalogue_species import catalogue_species, name_held_by_tenant
+from app.migrations.seed_enrichment import fill_empty_fields
 from app.migrations.seed_phase_ownership import only_patches_phases, phases_owned_elsewhere
 from app.migrations.seed_photoperiod_source import resolve_lifecycle_config_species, stamp_steckbrief_photoperiod
 from app.migrations.yaml_loader import load_yaml
@@ -609,16 +610,16 @@ def _seed_yaml_file(yaml_filename: str) -> None:  # noqa: C901, PLR0912, PLR0915
 
     # ── S3: Enrich existing species ──────────────────────────────────────
     for sci_name, updates in species_enrichment.items():
-        existing = catalogue_species(species_repo, sci_name)
-        if not existing:
+        enriched = catalogue_species(species_repo, sci_name)
+        if not enriched:
             logger.info("enrichment_species_not_found", name=sci_name)
             continue
 
-        species_key_map[sci_name] = existing.key or ""
-        needs_update = False
+        species_key_map[sci_name] = enriched.key or ""
+        known: dict[str, Any] = {}
 
         for field, value in updates.items():
-            if field not in type(existing).model_fields:
+            if field not in type(enriched).model_fields:
                 # Defense-in-depth against field drift: a single unknown field must
                 # not crash the whole file's enrichment. Skip it, keep the rest.
                 logger.warning(
@@ -628,13 +629,10 @@ def _seed_yaml_file(yaml_filename: str) -> None:  # noqa: C901, PLR0912, PLR0915
                     source=yaml_filename,
                 )
                 continue
-            current = getattr(existing, field, None)
-            if current is None or current == "" or current == []:
-                setattr(existing, field, value)
-                needs_update = True
+            known[field] = value
 
-        if needs_update:
-            species_repo.update(existing.key or "", existing)
+        if fill_empty_fields(enriched, known):
+            species_repo.update(enriched.key or "", enriched)
             logger.info("species_enriched", name=sci_name, source=yaml_filename)
 
     # Resolve species keys for companion/cultivar references

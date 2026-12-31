@@ -14,6 +14,7 @@ from arango import ArangoClient
 from app.data_access.arango import collections as col
 from app.data_access.arango.collections import ensure_collections
 from app.data_access.arango.species_repository import ArangoSpeciesRepository
+from app.domain.models.species import Species
 from app.migrations.versions.v0121_toxicity_unknown import migration
 from tests.support.arango_integration import ARANGO_PASSWORD, ARANGO_URL, ARANGO_USERNAME, run_database_name
 
@@ -67,6 +68,8 @@ def db():  # type: ignore[no-untyped-def]
     system.create_database(_DB_NAME)
     database = client.db(_DB_NAME, username=ARANGO_USERNAME, password=ARANGO_PASSWORD)
     ensure_collections(database)
+    for row in ROWS:
+        Species(**row)  # a fixture the application could not read would measure nothing
     refused = [r for r in database.collection(col.SPECIES).insert_many(ROWS) if isinstance(r, Exception)]
     assert not refused, refused
     yield database

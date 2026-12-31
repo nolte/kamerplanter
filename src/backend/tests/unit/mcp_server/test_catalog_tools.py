@@ -11,7 +11,7 @@ from __future__ import annotations
 import pytest
 
 from app.common.enums import Suitability, TenantRole, ToxicitySeverity
-from app.domain.models.species import Species, Toxicity
+from app.domain.models.species import AllergenInfo, Species, Toxicity
 from app.domain.models.substrate import Substrate
 from app.mcp_server.context import ToolContext
 from app.mcp_server.principal import McpPrincipal, McpTenantMembership
@@ -314,7 +314,13 @@ async def test_an_unresearched_toxicity_is_reported_as_null_rather_than_omitted(
 async def test_an_unknown_toxicity_group_is_reported_as_null_beside_a_known_one():
     class _PartlyResearched(_UnresearchedSpeciesService):
         def get_species(self, key, *, tenant_key=None):
-            return Species(_key="1", scientific_name="Aloe vera", genus="Aloe", toxicity=Toxicity(is_toxic_cats=True))
+            return Species(
+                _key="1",
+                scientific_name="Aloe vera",
+                genus="Aloe",
+                toxicity=Toxicity(is_toxic_cats=True),
+                allergen_info=AllergenInfo(contact_allergen=True),
+            )
 
     resp = await GetSpeciesInfo().run(_ctx(species_service=_PartlyResearched()), GetSpeciesInfo.Input(species_key="1"))
 
@@ -323,6 +329,7 @@ async def test_an_unknown_toxicity_group_is_reported_as_null_beside_a_known_one(
     assert toxicity["is_toxic_cats"] is True
     assert "is_toxic_dogs" in toxicity and toxicity["is_toxic_dogs"] is None
     assert "is_toxic_children" in toxicity and toxicity["is_toxic_children"] is None
+    assert resp.to_payload()["data"]["allergen_info"] == {"contact_allergen": True, "pollen_allergen": None}
 
 
 @pytest.mark.asyncio

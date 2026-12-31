@@ -359,8 +359,8 @@ $defs:
   allergen_info:
     type: object
     properties:
-      contact_allergen: { type: boolean }
-      pollen_allergen: { type: boolean }
+      contact_allergen: { type: [boolean, "null"] }
+      pollen_allergen: { type: [boolean, "null"] }
     additionalProperties: false
 
   # Sowing / germination metadata (REQ-001, REQ-006). All fields optional.

@@ -66,8 +66,9 @@ class TestToxicityModel:
 class TestAllergenInfoModel:
     def test_defaults(self):
         allergen = AllergenInfo()
-        assert allergen.contact_allergen is False
-        assert allergen.pollen_allergen is False
+        # Unknown, not "no allergen" (#3456).
+        assert allergen.contact_allergen is None
+        assert allergen.pollen_allergen is None
 
 
 class TestSeedProfileModel:

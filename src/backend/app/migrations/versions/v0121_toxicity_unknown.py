@@ -5,14 +5,17 @@ has. The two are told apart once, here, by the shipped data (operator decision o
 
 **Rule.** A stored ``false`` stays where :attr:`ToxicityUnknownMigration.SUPPORTED` names the species and the group: the
 seed files of this version state it (``toxicity: {is_toxic_*: false}`` or the flat ``is_toxic: false``). Every other
-``false`` becomes unknown, and a ``severity: none`` beside it goes too, because it repeats the same all-clear. The rule
-goes by the species' name, whoever owns the row. ``true`` is never read as a candidate and never written.
+``false`` becomes unknown, also the former seed value of *Aphelandra squarrosa*, whose comment names an irritant sap.
+A ``severity: none`` beside it goes too, because it repeats the same all-clear. The rule goes by the species' name,
+whoever owns the row. ``true`` is never read as a candidate and never written.
 
 **How unknown is stored.** The field is removed, not set to ``null``: a replica of the previous version still running
 during a rolling update reads a missing group as before, but cannot load a ``null`` one.
 
 **Old values.** What is removed is kept on the row in ``toxicity_before_v0121``, in the same write. ``down`` puts it
-back where nothing newer is recorded, and removes the copy.
+back where nothing newer is recorded, and removes the copy. That includes the unsourced all-clear: after ``down`` a
+group reads "not toxic" again although it was left unknown on purpose, also one a later seed version cleared of its
+value. ``down`` is for going back to the previous version, not a repair.
 
 **Consistent against a live writer.** The update re-checks that every planned group still is ``false``; a row changed
 between scan and write is skipped and counted (``skipped_changed_since_scan``).
@@ -59,7 +62,6 @@ class ToxicityUnknownMigration(Migration):
         "aechmea fasciata": GROUPS,
         "allium cepa": (CHILDREN,),
         "allium sativum": (CHILDREN,),
-        "aphelandra squarrosa": GROUPS,
         "asparagus officinalis": (CHILDREN,),
         "aspidistra elatior": GROUPS,
         "asplenium nidus": GROUPS,

@@ -5,9 +5,9 @@ sources (REQ-001, operator decision of 2026-12-31). Until then the species is *u
 test keeps that debt visible per group. It fails when
 
 * a sheet calls a group toxic and the seeds hold nothing, and :data:`AWAITING_SOURCES` does not name it;
-* a listed gap is closed - the entry must go;
+* a listed gap is closed - the entry moves to :data:`CLOSED_SINCE`;
 * the seeds call a group "not toxic" that the sheet calls toxic - no list excuses that;
-* the list grows: :data:`MOST_OPEN_GAPS` is lowered with every entry removed and is never raised.
+* a gap is added or swapped: names and groups are pinned by :data:`GAPS_OF_2026_12_31`.
 
 The seeds are read through the seeders' own builders, so both spellings of the YAML (``toxicity:`` and the flat
 ``is_toxic`` / ``toxic_to``) count.
@@ -15,6 +15,7 @@ The seeds are read through the seeders' own builders, so both spellings of the Y
 
 from __future__ import annotations
 
+import hashlib
 import re
 from functools import cache
 from pathlib import Path
@@ -117,8 +118,12 @@ AWAITING_SOURCES: dict[str, frozenset[str]] = {
     "zantedeschia aethiopica": frozenset({"cats", "dogs", "children"}),
 }
 
-#: The number of gaps in the list above. Lower it with every one closed; never raise it.
-MOST_OPEN_GAPS = 177
+#: Gaps of the list above that have a sourced value by now. Move an entry (or one of its groups) here when you seed it.
+CLOSED_SINCE: dict[str, frozenset[str]] = {}
+
+#: SHA-256 over the names and groups of both lists together, taken on 2026-12-31. Moving a gap keeps it; adding,
+#: swapping or dropping one breaks it. Never recompute it to let a new gap in.
+GAPS_OF_2026_12_31 = "a06b59731d90ad5644aedd8f32b6b6c7aeadbc81504d7064c49fafa635ddc017"
 
 
 @cache
@@ -222,14 +227,36 @@ def test_the_list_names_no_closed_gap() -> None:
     gaps = _gaps()
     closed = {name: sorted(items - gaps.get(name, frozenset())) for name, items in AWAITING_SOURCES.items()}
     closed = {name: items for name, items in closed.items() if items}
-    assert not closed, f"These are seeded by now (or the sheet changed); remove them from AWAITING_SOURCES:\n{closed}"
+    assert not closed, f"These are seeded by now (or the sheet changed); move them to CLOSED_SINCE:\n{closed}"
+
+
+def _pairs(listed: dict[str, frozenset[str]]) -> set[str]:
+    return {f"{name}/{item}" for name, items in listed.items() for item in items}
+
+
+def _digest(pairs: set[str]) -> str:
+    return hashlib.sha256("\n".join(sorted(pairs)).encode()).hexdigest()
 
 
 def test_the_list_only_gets_shorter() -> None:
-    assert sum(map(len, AWAITING_SOURCES.values())) == MOST_OPEN_GAPS, (
-        "Lower MOST_OPEN_GAPS after closing a gap. Raising it accepts a new species without a warning: seed the "
-        "sourced value instead."
+    waiting, closed = _pairs(AWAITING_SOURCES), _pairs(CLOSED_SINCE)
+    assert not waiting & closed
+    assert _digest(waiting | closed) == GAPS_OF_2026_12_31, (
+        "The gaps are fixed by name and group: move a sourced one to CLOSED_SINCE. A new one is not listed - seed "
+        "the sourced value instead."
     )
+
+
+def test_a_closed_gap_stays_closed() -> None:
+    reopened = _pairs(CLOSED_SINCE) & _pairs(_gaps())
+    assert not reopened, f"These had a sourced value and lost it: {sorted(reopened)}"
+
+
+def test_a_swap_changes_the_digest() -> None:
+    """A total would accept it: one gap closed, another one listed instead."""
+    waiting = _pairs(AWAITING_SOURCES)
+    swapped = (waiting - {"hedera helix/cats"}) | {"cornus mas/cats"}
+    assert len(swapped) == len(waiting) and _digest(swapped) != _digest(waiting)
 
 
 def test_the_seeds_never_clear_what_a_sheet_calls_toxic() -> None:

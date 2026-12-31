@@ -127,7 +127,6 @@ TOXICITY_UNRESEARCHED: frozenset[str] = frozenset(
         "Aloe vera",
         "Anethum graveolens",
         "Anthurium andraeanum",
-        "Aphelandra squarrosa",
         "Apium graveolens",
         "Apium graveolens var. rapaceum",
         "Ardisia crenata",

@@ -310,8 +310,9 @@ class Toxicity(BaseModel):
 class AllergenInfo(BaseModel):
     """Allergen properties of a species (REQ-001 — contact / pollen allergens)."""
 
-    contact_allergen: bool = False
-    pollen_allergen: bool = False
+    #: ``None`` = unknown, never "no allergen" (#3456). No migration: every value ever seeded was stated.
+    contact_allergen: bool | None = None
+    pollen_allergen: bool | None = None
 
 
 class SeedProfile(BaseModel):

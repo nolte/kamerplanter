@@ -34,7 +34,7 @@ def _shipped_all_clear() -> dict[str, tuple[str, ...]]:
 
 def test_every_supported_value_is_one_the_seeds_state() -> None:
     shipped = _shipped_all_clear()
-    assert len(ToxicityUnknownMigration.SUPPORTED) == 21
+    assert len(ToxicityUnknownMigration.SUPPORTED) == 20
     unsourced = {
         name: groups
         for name, groups in ToxicityUnknownMigration.SUPPORTED.items()
@@ -47,6 +47,8 @@ def test_every_supported_value_is_one_the_seeds_state() -> None:
     ("name", "stored", "made_unknown"),
     [
         ("adiantum raddianum", (False, False, False), ()),
+        # The seed says "mildly irritant sap" beside its "not toxic": no support.
+        ("aphelandra squarrosa", (False, False, False), ("is_toxic_cats", "is_toxic_dogs", "is_toxic_children")),
         ("allium cepa", (True, True, False), ()),
         ("allium cepa", (False, True, False), ("is_toxic_cats",)),
         ("aloe vera", (True, True, False), ("is_toxic_children",)),
