@@ -1,7 +1,7 @@
 ---
 id: F-55
 title: Katalogeinträge mit eindeutigem Namen
-status: ready
+status: in_progress
 roadmap_item: R-29
 sprint: 20
 created: 2026-12-31

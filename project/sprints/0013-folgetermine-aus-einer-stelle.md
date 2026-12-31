@@ -1,11 +1,11 @@
 ---
 number: 13
-status: active
+status: closed
 started: 2026-12-31
-ended: null
+ended: 2026-12-31
 value_statement: Jeder wiederkehrende Termin – Aufgabe, Pflege, Aussaatfolge, Inspektion, Tank-Wartung – wird nach derselben Regel fortgeschrieben; niemand sieht andere Termine als vorher.
-artifact_ref: null
-last_commit: null
+artifact_ref: "develop@56b46baa (PR #3492)"
+last_commit: 56b46baa8992ad776946a497ce4a5e3ecff50896
 roadmap_items: [R-15]
 features: [F-7]
 ---

@@ -1,7 +1,7 @@
 ---
 number: 20
-status: planned
-started: null
+status: active
+started: 2026-12-31
 ended: null
 value_statement: Wer seinen Garten exportiert, kann ihn in eine andere Kamerplanter-Installation einspielen, und jede Pflanze trägt dort denselben Namen wie zuvor.
 artifact_ref: null
@@ -40,6 +40,7 @@ muss vor F-56 `done` sein.
 erst nach `in_progress` gehen, wenn `project/mission.md` `mvp_status:
 stabilised` führt (Feature-Spec §Lifecycle and gates). Heute steht dort
 `in_progress`; ohne Ausnahme des Betreibers startet der Sprint vorher nicht.
+Die Ausnahme hat der Betreiber am 2026-12-31 erteilt.
 
 ## Features
 
