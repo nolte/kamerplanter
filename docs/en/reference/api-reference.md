@@ -2139,7 +2139,7 @@ POST /api/v1/t/my-garden/actuators/act_42/override
 }
 ```
 
-**Emergency stop — lock and release:** `GET /emergency-stop` returns the active emergency stops (`stops` with `key`, `scenario`, `triggered_at`) and every locked device (`devices` with `actuator_key`, `name`, `demand`, `fulfilled`). `demand` is `off`, `on` or `hold` (locked, not moved); `fulfilled: false` means somebody still has to switch the device. `POST /emergency-stop/lift` with `{"stop_keys": ["..."]}` lifts exactly the named ones and answers with the new status. Another emergency stop triggered in the meantime stays active.
+**Emergency stop — lock and release:** `GET /emergency-stop` returns the active emergency stops (`stops` with `key`, `scenario`, `triggered_at`) and every locked device (`devices` with `actuator_key`, `name`, `demand`, `fulfilled`). `demand` is `off`, `on` or `hold` (locked, not moved); `fulfilled` is `true` only when the demand was confirmed since the emergency stop. `false` means somebody has to check the device and switch it by hand if needed, even when `current_state` already matches. `POST /emergency-stop/lift` with `{"stop_keys": ["..."]}` lifts exactly the named ones and answers with the new status. Another emergency stop triggered in the meantime stays active.
 
 | Response | Meaning |
 |----------|---------|

@@ -612,10 +612,25 @@ describe('EnvironmentControlPage: active emergency stop (REQ-018 §1, #3471)', (
       /^Brand, ausgelöst am .*2026/,
     );
     expect(within(banner).getByTestId('emergency-locked-act1')).toHaveTextContent('Licht: ausgeschaltet');
-    expect(within(banner).getByTestId('emergency-locked-act2')).toHaveTextContent(/noch eingeschaltet.*von Hand/);
+    expect(within(banner).getByTestId('emergency-locked-act2')).toHaveTextContent(
+      'Pumpe: nicht als ausgeschaltet bestätigt, prüfe es und schalte es von Hand aus',
+    );
     expect(within(banner).getByTestId('emergency-locked-act3')).toHaveTextContent('Dach: bleibt, wie es ist');
     expect(within(banner).getByTestId('emergency-locked-act4')).toHaveTextContent(/schalte es von Hand ein/);
     expect(await screen.findByTestId('actuator-locked-act1')).toHaveTextContent('Gesperrt (Notabschaltung)');
+  });
+
+  it.each([
+    ['off', false, 'Zustand: Unbekannt'],
+    ['off', true, 'Zustand: Aus'],
+    ['on', false, 'Zustand: Ein'],
+  ])('shows a stored %s on the card, confirmed: %s, as "%s"', async (stored, fulfilled, shown) => {
+    mockActuators([{ ...ACTUATOR, current_state: stored }]);
+    mockStatus(status({ devices: [{ actuator_key: 'act1', name: 'Licht', demand: 'off', fulfilled }] }));
+    renderPage();
+
+    await screen.findByTestId('actuator-locked-act1');
+    expect(screen.getByTestId('actuator-card-act1')).toHaveTextContent(shown);
   });
 
   it('shows no banner and no lock without an active stop', async () => {

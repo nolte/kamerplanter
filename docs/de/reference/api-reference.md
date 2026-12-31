@@ -2139,7 +2139,7 @@ POST /api/v1/t/mein-garten/actuators/act_42/override
 }
 ```
 
-**Notabschaltung — Sperre und Freigabe:** `GET /emergency-stop` liefert die aktiven Notabschaltungen (`stops` mit `key`, `scenario`, `triggered_at`) und jedes gesperrte Gerät (`devices` mit `actuator_key`, `name`, `demand`, `fulfilled`). `demand` ist `off`, `on` oder `hold` (gesperrt, nicht bewegt); `fulfilled: false` heißt, dass jemand das Gerät noch schalten muss. `POST /emergency-stop/lift` mit `{"stop_keys": ["..."]}` hebt genau die genannten auf und antwortet mit dem neuen Stand. Eine inzwischen ausgelöste weitere Notabschaltung bleibt aktiv.
+**Notabschaltung — Sperre und Freigabe:** `GET /emergency-stop` liefert die aktiven Notabschaltungen (`stops` mit `key`, `scenario`, `triggered_at`) und jedes gesperrte Gerät (`devices` mit `actuator_key`, `name`, `demand`, `fulfilled`). `demand` ist `off`, `on` oder `hold` (gesperrt, nicht bewegt); `fulfilled` ist nur `true`, wenn die Vorgabe seit der Notabschaltung bestätigt wurde. `false` heißt, dass jemand das Gerät prüfen und gegebenenfalls von Hand schalten muss, auch wenn `current_state` schon passt. `POST /emergency-stop/lift` mit `{"stop_keys": ["..."]}` hebt genau die genannten auf und antwortet mit dem neuen Stand. Eine inzwischen ausgelöste weitere Notabschaltung bleibt aktiv.
 
 | Antwort | Bedeutung |
 |---------|-----------|

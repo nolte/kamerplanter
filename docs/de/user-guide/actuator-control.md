@@ -135,6 +135,8 @@ flowchart TB
 
 Eine Regel hält ihr Gerät von ihrer Einschaltschwelle bis zu ihrer Ausschaltschwelle. Danach gilt wieder der Zeitplan: Ist sein Fenster offen, bleibt das Gerät an. Ohne Zeitplan schaltet die Regel es aus. Regeln, die ausschalten (z. B. „Boden zu nass: Ventil zu“), halten ihr Gerät genauso lange aus.
 
+**Fehlt der Messwert**, etwa weil ein Sensor ausfällt, bleibt ein ausgeschaltetes Gerät aus, auch wenn ein Zeitfenster offen ist. Ein Gerät, das eine Regel eingeschaltet hat, schaltet zur Sicherheit aus, solange kein Zeitfenster offen ist. Abluftventilator, Chiller und Luftpumpe laufen weiter, Licht folgt seinem Zeitplan. Mit `fail_safe_state` legst du das je Gerät anders fest.
+
 Über allem steht eine aktive [Notabschaltung](#notabschaltung): Solange sie gilt, schaltet die Automatik die betroffenen Geräte nicht ein.
 
 Gewinnt eine Regel oder ein Zeitplan, wird der resultierende Befehl an den Aktor gesendet und dabei — genau wie ein direkter Befehl — auf den konfigurierten Sicherheits-Wertebereich begrenzt.
@@ -195,13 +197,13 @@ Jeder betroffene Aktor wird **einzeln** angesteuert: Scheitert das Abschalten ei
 
 ### Sperre und Freigabe
 
-Eine Notabschaltung endet nie von selbst, auch nicht nach einem Neustart. Solange sie aktiv ist, steht oben auf der Seite eine rote Meldung mit Szenario, Zeitpunkt und allen betroffenen Geräten. Dort liest du auch, welches Gerät noch von Hand geschaltet werden muss.
+Eine Notabschaltung endet nie von selbst, auch nicht nach einem Neustart. Solange sie aktiv ist, steht oben auf der Seite eine rote Meldung mit Szenario, Zeitpunkt und allen betroffenen Geräten. Dort liest du auch, für welches Gerät das Schalten **nicht bestätigt** ist. Prüfe es und schalte es von Hand. Auf seiner Karte steht dann „Unbekannt“, wenn Kamerplanter den Zustand nicht sicher kennt.
 
 - **Zeitpläne, Regeln und Overrides** schalten ein gesperrtes Gerät nicht wieder ein und legen auch keine Aufgabe dafür an. Nur eine Sicherheitsregel darf ein abgeschaltetes Gerät noch einmal ausschalten.
 - **Geräte, die laufen müssen** (der Abluftventilator bei einem CO₂-Leck), schaltet die Automatik nicht aus.
 - **Ein Gerät, das du später anlegst**, ist sofort gesperrt, wenn sein Typ zum Szenario gehört.
 - **Zwei Szenarien zugleich:** Es gilt das strengere. Bei Brand und CO₂-Leck bleibt der Abluftventilator aus.
-- **War Home Assistant nicht erreichbar**, sendet die Automatik die Notabschaltung erneut, sobald es wieder da ist.
+- **War Home Assistant nicht erreichbar**, sendet die Automatik die Notabschaltung erneut, sobald es wieder da ist. Das endet erst, wenn sie bestätigt ist oder du das Gerät ausdrücklich gegen die Notabschaltung schaltest.
 - **Du selbst** kannst ein gesperrtes Gerät weiter schalten. Kamerplanter fragt vorher nach; die Automatik bleibt gesperrt.
 
 !!! tip "Notabschaltung aufheben"

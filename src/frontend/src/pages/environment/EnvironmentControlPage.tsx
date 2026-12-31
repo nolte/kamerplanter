@@ -34,7 +34,7 @@ import RequiresConnectivity from '@/components/common/RequiresConnectivity';
 import { useActuators } from '@/hooks/useActuators';
 import * as api from '@/api/endpoints/environment';
 import { isApiError } from '@/api/errors';
-import type { Actuator, EmergencyStopResult } from '@/api/types';
+import type { Actuator, EmergencyStopResult, LockedDevice } from '@/api/types';
 import ActuatorDialog from './ActuatorDialog';
 import EmergencyStopBanner from './EmergencyStopBanner';
 
@@ -66,6 +66,13 @@ function stateLabel(t: TFunction, state: string | null): string {
   const key = `pages.environmentControl.stateValues.${state}`;
   const translated = t(key);
   return translated === key ? state : translated;
+}
+
+/** The state a person may rely on. During an emergency stop, a stored "off" nobody confirmed since is none: the
+ * device may have been switched by hand (REQ-018 §1, #3471). */
+function knownState(actuator: Actuator, locked: LockedDevice | undefined): string | null {
+  const unconfirmed = locked && !locked.fulfilled && locked.demand === (actuator.current_state ?? 'off');
+  return unconfirmed ? null : actuator.current_state;
 }
 
 /** Only Home Assistant tells whether a device is reachable. For MQTT (no broker client yet) and
@@ -106,11 +113,11 @@ export default function EnvironmentControlPage() {
     actuator: Actuator;
     command: 'turn_on' | 'turn_off';
   } | null>(null);
-  const demands = useMemo(
+  const lockedDevices = useMemo(
     () =>
       new Map(
         stopStatus && stopStatus !== 'unknown'
-          ? stopStatus.devices.map((device) => [device.actuator_key, device.demand])
+          ? stopStatus.devices.map((device) => [device.actuator_key, device])
           : [],
       ),
     [stopStatus],
@@ -124,7 +131,7 @@ export default function EnvironmentControlPage() {
 
   const handleCommand = useCallback(
     async (actuator: Actuator, command: 'turn_on' | 'turn_off', confirmed = false) => {
-      const demand = demands.get(actuator.key);
+      const demand = lockedDevices.get(actuator.key)?.demand;
       if (!confirmed && demand && demand !== (command === 'turn_on' ? 'on' : 'off')) {
         setLockedCommand({ actuator, command });
         return;
@@ -159,7 +166,7 @@ export default function EnvironmentControlPage() {
         if (confirmed) setLockedCommand(null);
       }
     },
-    [demands, notification, t, reload],
+    [lockedDevices, notification, t, reload],
   );
 
   const handleEmergencyStop = useCallback(async () => {
@@ -334,6 +341,7 @@ export default function EnvironmentControlPage() {
           <Grid container spacing={2}>
             {actuators.map((actuator) => {
               const cardBusy = busy?.key === actuator.key;
+              const state = knownState(actuator, lockedDevices.get(actuator.key));
               return (
               <Grid key={actuator.key} size={{ xs: 12, sm: 6, md: 4, lg: 3 }}>
                 <Card variant="outlined" data-testid={`actuator-card-${actuator.key}`}>
@@ -377,13 +385,13 @@ export default function EnvironmentControlPage() {
                       />
                       <Chip
                         size="small"
-                        icon={stateIcon(actuator.current_state)}
-                        color={stateColor(actuator.current_state)}
+                        icon={stateIcon(state)}
+                        color={stateColor(state)}
                         label={t('pages.environmentControl.stateLabel', {
-                          state: stateLabel(t, actuator.current_state),
+                          state: stateLabel(t, state),
                         })}
                       />
-                      {demands.has(actuator.key) && (
+                      {lockedDevices.has(actuator.key) && (
                         <Chip
                           size="small"
                           icon={<LockIcon />}

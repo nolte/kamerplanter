@@ -7750,7 +7750,7 @@ export interface LockedDevice {
   actuator_key: string;
   name: string;
   demand: StopDemand;
-  /** `false`: somebody still has to switch the device. */
+  /** `false`: nobody confirmed the demand since the stop; somebody has to check the device. */
   fulfilled: boolean;
 }
 

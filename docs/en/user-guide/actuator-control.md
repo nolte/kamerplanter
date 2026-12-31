@@ -135,6 +135,8 @@ flowchart TB
 
 A rule holds its device from its switch-on threshold to its switch-off threshold. After that the schedule applies again: if its window is open, the device stays on. Without a schedule the rule switches it off. Rules that switch off (e.g. "soil too wet: close the valve") keep their device off for just as long.
 
+**If the reading is missing**, for example because a sensor fails, a device that is switched off stays off, even if a schedule window is open. A device a rule switched on goes off to be safe unless a schedule window is open. The exhaust fan, the chiller and the air pump keep running, and light follows its schedule. Use `fail_safe_state` to choose differently for a device.
+
 An active [emergency stop](#emergency-stop) ranks above all of this: while it applies, the automation does not switch the affected devices on.
 
 When a rule or schedule wins, the resulting command is sent to the actuator and — just like a direct command — clamped to the configured safe value envelope.
@@ -195,13 +197,13 @@ Every affected actuator is addressed **individually**: if switching off a single
 
 ### Lock and Release
 
-An emergency stop never ends on its own, not even after a restart. While it is active, a red message at the top of the page shows the scenario, the time and all affected devices. It also tells you which device still has to be switched by hand.
+An emergency stop never ends on its own, not even after a restart. While it is active, a red message at the top of the page shows the scenario, the time and all affected devices. It also tells you for which device switching is **not confirmed**. Check it and switch it by hand. Its card then shows "Unknown" if Kamerplanter does not know the state for certain.
 
 - **Schedules, rules and overrides** do not switch a locked device back on, and they create no task for it either. Only a safety rule may switch off a stopped device once more.
 - **Devices that must run** (the exhaust fan in a CO₂ leak) are not switched off by the automation.
 - **A device you create later** is locked at once if its type belongs to the scenario.
 - **Two scenarios at the same time:** the stricter one applies. With a fire and a CO₂ leak, the exhaust fan stays off.
-- **If Home Assistant was unreachable**, the automation sends the emergency stop again as soon as it is back.
+- **If Home Assistant was unreachable**, the automation sends the emergency stop again as soon as it is back. This ends only when it is confirmed or when you deliberately switch the device against the emergency stop.
 - **You yourself** can still switch a locked device. Kamerplanter asks first; the automation stays locked.
 
 !!! tip "Lifting the emergency stop"
