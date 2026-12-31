@@ -254,8 +254,9 @@ export default function SpeciesDetailPage() {
       {/* REQ-021 safety exception: the toxicity warning is rendered here — above
           the tab strip and OUTSIDE any expertise-level / module-visibility gate —
           so it is always visible (incl. for `beginner`) on every tab. It protects
-          humans and pets and must never be hidden behind an experience level. */}
-      <ToxicityBadge toxicity={current?.toxicity} />
+          humans and pets and must never be hidden behind an experience level.
+          Not before the species is loaded: missing data reads as "unknown". */}
+      {current && <ToxicityBadge toxicity={current.toxicity} />}
 
       <Tabs
         value={tab}

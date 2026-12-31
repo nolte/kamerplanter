@@ -2,7 +2,7 @@ import { Children, isValidElement, type ElementType, type ReactElement, type Rea
 import { render } from '@testing-library/react';
 import { Provider } from 'react-redux';
 import { combineReducers, configureStore } from '@reduxjs/toolkit';
-import { createMemoryRouter, RouterProvider, type RouteObject } from 'react-router-dom';
+import { createMemoryRouter, RouterProvider, type InitialEntry, type RouteObject } from 'react-router-dom';
 import { SnackbarProvider } from 'notistack';
 import type { DashboardLayout, UserDashboard } from '@/api/types';
 import { ThemeContextProvider } from '@/theme';
@@ -13,7 +13,8 @@ import sitesReducer from '@/store/slices/sitesSlice';
 import substratesReducer from '@/store/slices/substratesSlice';
 import plantInstancesReducer from '@/store/slices/plantInstancesSlice';
 import { dashboardsFollowTheTenant } from '@/store/dashboardsFollowTheTenant';
-import userPreferencesReducer, { shownDashboardView } from '@/store/slices/userPreferencesSlice';
+import dashboardsReducer, { shownDashboardView } from '@/store/slices/dashboardsSlice';
+import userPreferencesReducer from '@/store/slices/userPreferencesSlice';
 import authReducer from '@/store/slices/authSlice';
 import identificationReducer from '@/store/slices/identificationSlice';
 import aiStatusReducer from '@/store/slices/aiStatusSlice';
@@ -53,6 +54,7 @@ const slices = combineReducers({
   overwinteringProfiles: overwinteringProfilesReducer,
   season: seasonReducer,
   dashboard: dashboardReducer,
+  dashboards: dashboardsReducer,
   plantingRuns: plantingRunsReducer,
   tasks: tasksReducer,
   harvest: harvestReducer,
@@ -77,14 +79,30 @@ const rootReducer: typeof slices = (state, action) =>
 // to be supplied. configureStore fills the rest from each reducer's initial state.
 type PreloadedState = Record<string, unknown>;
 
-/** `userPreferences.dashboards` as it stands once the user's one dashboard is loaded with this layout (REQ-045). */
+/** `state.dashboards` as it stands once the user's one dashboard is loaded with this layout (REQ-045). */
 export function loadedDashboards(layout: DashboardLayout | null, revision = 1) {
+  return dashboardsState([userDashboard(layout, revision)]);
+}
+
+/** `state.dashboards` once these dashboards are loaded. */
+export function dashboardsState(items: UserDashboard[]) {
+  return { status: 'ready' as const, items, loadId: 'seeded', saving: {} };
+}
+
+/** A dashboard with these views (`view_id`: name), each empty and stored once. */
+export function dashboardWithViews(
+  key: string,
+  name: string | null,
+  views: Record<string, string | null>,
+  isDefault = false,
+): UserDashboard {
+  const layout: DashboardLayout = { schema_version: 2, widgets: [], placements: {} };
   return {
-    status: 'ready' as const,
-    items: [userDashboard(layout, revision)],
-    loadId: 'seeded',
-    saving: [],
-    rollback: layout,
+    ...userDashboard(null),
+    key,
+    name,
+    is_default: isDefault,
+    views: Object.entries(views).map(([view_id, viewName]) => ({ view_id, name: viewName, revision: 1, layout })),
   };
 }
 
@@ -103,7 +121,7 @@ export function userDashboard(layout: DashboardLayout | null, revision = 1): Use
 
 /** The layout the dashboard page shows. */
 export function shownDashboardLayout(store: TestStore): DashboardLayout | null | undefined {
-  return shownDashboardView(store.getState().userPreferences.dashboards?.items ?? [])?.view.layout;
+  return shownDashboardView(store.getState().dashboards.items)?.view.layout;
 }
 
 export function createTestStore(preloadedState?: PreloadedState) {
@@ -147,10 +165,10 @@ export function createStoreWithExpertise(
         smart_home_enabled: smartHomeEnabled,
         module_visibility: {},
       },
-      dashboards: loadedDashboards(null),
       loading: false,
       error: null,
     },
+    dashboards: loadedDashboards(null),
   });
 }
 
@@ -222,10 +240,10 @@ export function createStoreWithModuleOverrides(
         smart_home_enabled: smartHomeEnabled,
         module_visibility: overrides,
       },
-      dashboards: loadedDashboards(null),
       loading: false,
       error: null,
     },
+    dashboards: loadedDashboards(null),
   });
 }
 
@@ -325,10 +343,14 @@ export function defaultRenderStore(): TestStore {
 
 export function renderWithProviders(
   ui: ReactElement,
-  { store = defaultRenderStore(), route = '/' }: { store?: TestStore; route?: string } = {},
+  {
+    store = defaultRenderStore(),
+    route = '/',
+    path = '*',
+  }: { store?: TestStore; route?: InitialEntry; /** The route's pattern, for a page that reads its parameters. */ path?: string } = {},
 ) {
   const router = createMemoryRouter(
-    [{ path: '*', element: ui }],
+    [{ path, element: ui }, ...(path === '*' ? [] : [{ path: '*', element: <div data-testid="other-page" /> }])],
     { initialEntries: [route] },
   );
   return {

@@ -100,10 +100,10 @@ function storeWithLayout(layout: DashboardLayout) {
         smart_home_enabled: false,
         module_visibility: {},
       },
-      dashboards: loadedDashboards(layout),
       loading: false,
       error: null,
     },
+    dashboards: loadedDashboards(layout),
   });
 }
 
@@ -169,7 +169,7 @@ describe('DashboardPage — a failed layout save (#3371)', () => {
     expect(storedLayout()).toEqual(LAYOUT);
 
     // Still unsaved: leaving asks first (UI-NFR-008 R-007).
-    await user.click(screen.getByTestId('dashboard-manage-link'));
+    act(() => void router.navigate('/settings/display#dashboard'));
     expect(await screen.findByTestId('confirm-dialog')).toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/');
     await user.click(screen.getByTestId('confirm-dialog-cancel'));
@@ -275,7 +275,7 @@ describe('DashboardPage — a layout save in flight (#3371)', () => {
     // What the next session starts from is what was written, nothing more.
     await user.click(screen.getByTestId('dashboard-edit-toggle'));
     await screen.findByTestId('edit-grid-stub');
-    await user.click(screen.getByTestId('dashboard-manage-link'));
+    act(() => void router.navigate('/settings/display#dashboard'));
     await waitFor(() => expect(router.state.location.hash).toBe('#dashboard'));
     expect(screen.queryByTestId('confirm-dialog')).not.toBeInTheDocument();
     expect(sent().placements.lg).toEqual([
@@ -298,7 +298,7 @@ describe('DashboardPage — an action that changes nothing is no unsaved change 
     await user.click(await screen.findByTestId('dashboard-edit-toggle'));
     await user.click(await screen.findByTestId(control));
 
-    await user.click(screen.getByTestId('dashboard-manage-link'));
+    act(() => void router.navigate('/settings/display#dashboard'));
 
     await waitFor(() => expect(router.state.location.hash).toBe(SETTINGS_HASH));
     expect(screen.queryByTestId('confirm-dialog')).not.toBeInTheDocument();
@@ -311,7 +311,7 @@ describe('DashboardPage — an action that changes nothing is no unsaved change 
     await user.click(await screen.findByTestId('dashboard-edit-toggle'));
     await user.click(await screen.findByTestId('shrink-weather_forecast'));
 
-    await user.click(screen.getByTestId('dashboard-manage-link'));
+    act(() => void router.navigate('/settings/display#dashboard'));
 
     expect(await screen.findByTestId('confirm-dialog')).toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/');
@@ -426,7 +426,7 @@ describe('DashboardPage — the garden changes under an open edit session (REQ-0
 
   function storeInGardenA() {
     return createTestStore({
-      userPreferences: { preferences: null, loading: false, error: null, dashboards: loadedDashboards(LAYOUT) },
+      dashboards: loadedDashboards(LAYOUT),
       tenants: { myTenants: [garden('a'), garden('b')], activeTenant: garden('a'), isLoading: false, error: null },
     });
   }

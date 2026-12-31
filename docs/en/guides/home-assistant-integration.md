@@ -495,6 +495,37 @@ action:
       message: "Heating activated (frost protection 5 degrees C)."
 ```
 
+### Care Summary {#care-summary}
+
+If at least two plants are due in the morning, Kamerplanter fires a single `kamerplanter_care_summary` event instead of one `kamerplanter_notification` per reminder. If only one plant is due, or **Batching** is off in your notification settings, it stays with `kamerplanter_notification`. An automation that should react to every care reminder therefore needs both triggers.
+
+The example names every plant that needs water today:
+
+```yaml
+alias: "KP: Water today"
+trigger:
+  - platform: event
+    event_type: kamerplanter_care_summary
+action:
+  - service: notify.mobile_app_phone
+    data:
+      title: "{{ trigger.event.data.title }}"
+      message: >
+        {% for r in trigger.event.data.data.reminders if r.reminder_type == 'watering' %}
+        {{ r.plant_name }}{{ ", " if not loop.last }}
+        {% endfor %}
+```
+
+Under `trigger.event.data.data` you find:
+
+| Field | Content |
+|-------|---------|
+| `count`, `plant_count` | Number of reminders and of plants |
+| `plant_keys`, `notification_keys` | Keys of all plants and all notifications |
+| `reminders` | Per reminder `notification_key`, `type`, `plant_key`, `plant_name`, `reminder_type`, `task_key`, `due_date`, `urgency` |
+
+With the `notification_key` of an entry you can still confirm the single reminder through the `kamerplanter.confirm_care` action. This only works with the API key of the account the reminder was sent to; with any other key it is not found.
+
 ### Harvest Readiness: Push Notification
 
 ```yaml

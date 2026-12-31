@@ -14,7 +14,7 @@ coverage_areas:
   - AccountSettingsPage im Light-Modus (nur Sprache + Erfahrungsstufe)
   - Vollstaendige Kernfunktionalitaet (Pflanzen, Standorte, Aufgaben, IPM, Ernte)
   - Aufgaben ohne User-Zuweisung
-  - Externe Anreicherung deaktiviert (ENABLE_ENRICHMENT_LIGHTMODE)
+  - Externe Anreicherung aktiv und abschaltbar (ENRICHMENT_SCHEDULED_SYNC_ENABLED)
   - Moduswechsel Upgrade Light-auf-Full
   - Uebernahme-Dialog nach Upgrade (accept=true / accept=false)
   - Moduswechsel Downgrade Full-auf-Light
@@ -686,52 +686,53 @@ Der Light-Modus ist ein Deployment-Modus fuer lokale Instanzen (Raspberry Pi, Ho
 
 ---
 
-### TC-027-026: Externe Anreicherung ist im Light-Modus standardmaessig deaktiviert
+### TC-027-026: Externe Anreicherung laeuft im Light-Modus ohne Opt-in
 
-**Requirement**: REQ-027 § 2.1 (Feature-Visibility-Matrix)
+**Requirement**: REQ-027 § 2.1 (Feature-Visibility-Matrix), UI-NFR-013 CB-001
 **Priority**: Medium
-**Category**: Fehlermeldung
+**Category**: Happy Path
 **Vorbedingungen**:
-- Deployment mit `KAMERPLANTER_MODE=light`, `ENABLE_ENRICHMENT_LIGHTMODE` ist **nicht** gesetzt oder `false`
-- Nutzer befindet sich in den Stammdaten einer Art
+- Deployment mit `KAMERPLANTER_MODE=light`, `ENRICHMENT_SCHEDULED_SYNC_ENABLED` ist **nicht** gesetzt
+- Nutzer oeffnet die App zum ersten Mal
 
 **Testschritte**:
-1. Nutzer navigiert zu einer Art in den Stammdaten (z.B. "Tomate")
-2. Nutzer sucht nach einem Button oder einer Option "Externe Daten abrufen" / "Anreichern"
+1. Nutzer oeffnet die App
+2. Nutzer navigiert zu einer mitgelieferten Art in den Stammdaten (z.B. "Tomate")
 
 **Erwartete Ergebnisse**:
-- Der Button fuer externe Anreicherung ist **nicht** sichtbar oder ist deaktiviert (grau, nicht klickbar)
-- Es erscheint kein Fehler, wenn die Funktion nicht vorhanden ist
+- Es erscheint **kein** Opt-in-Modal und keine Einwilligungsabfrage zur Stammdatenanreicherung
+- Die Artdetails werden ohne Fehlermeldung angezeigt
 
 **Nachbedingungen**:
 - Kein Status geaendert
 
-**Tags**: [req-027, light-modus, externe-anreicherung, deaktiviert, enable-enrichment-lightmode]
+**Hinweis**: Welche Namen der Abgleich sendet, pruefen Backend-Tests (`test_enrichment_species_scope.py`), nicht der Browser.
+
+**Tags**: [req-027, light-modus, externe-anreicherung, kein-opt-in, ui-nfr-013]
 
 ---
 
-### TC-027-027: Externe Anreicherung aktivierbar via ENABLE_ENRICHMENT_LIGHTMODE=true
+### TC-027-027: Abgeschaltete Anreicherung aendert an der Oberflaeche nichts
 
-**Requirement**: REQ-027 § 2.1 (Feature-Visibility-Matrix)
+**Requirement**: REQ-027 § 2.1 (Feature-Visibility-Matrix), REQ-011 § 1.3
 **Priority**: Low
 **Category**: Happy Path
 **Vorbedingungen**:
-- Deployment mit `KAMERPLANTER_MODE=light` und `ENABLE_ENRICHMENT_LIGHTMODE=true`
-- Nutzer befindet sich in den Stammdaten einer Art
+- Deployment mit `KAMERPLANTER_MODE=light` und `ENRICHMENT_SCHEDULED_SYNC_ENABLED=false`
+- Nutzer befindet sich in den Stammdaten
 
 **Testschritte**:
-1. Nutzer navigiert zu einer Art in den Stammdaten
-2. Nutzer sucht nach dem Button "Externe Daten abrufen" / "Anreichern"
-3. Nutzer klickt auf den Button
+1. Nutzer navigiert zu einer mitgelieferten Art
+2. Nutzer navigiert zu einer selbst angelegten Art
 
 **Erwartete Ergebnisse**:
-- Der Button fuer externe Anreicherung ist sichtbar und klickbar
-- Die Anreicherungsfunktion wird ausgefuehrt (Fortschrittsanzeige erscheint)
+- Beide Arten werden mit ihren gespeicherten Daten angezeigt
+- Es erscheint kein Fehler und kein Hinweis auf einen fehlenden Abgleich
 
 **Nachbedingungen**:
-- Artdaten koennen mit externen Daten angereichert werden
+- Kein Status geaendert
 
-**Tags**: [req-027, light-modus, externe-anreicherung, aktiviert, enable-enrichment-lightmode]
+**Tags**: [req-027, light-modus, externe-anreicherung, abgeschaltet, req-011]
 
 ---
 
@@ -1469,7 +1470,7 @@ Antwortform des Endpunkts).
 | § 1.1 Szenario 7 | Downgrade Full→Light | TC-027-033, TC-027-034, TC-027-035, TC-027-036 |
 | § 1.1 Szenario 8 | Roundtrip Light→Full→Light→Full | TC-027-037 |
 | § 2.1 Feature-Visibility-Matrix | Vollstaendige Kernfunktionen | TC-027-016 bis TC-027-025 |
-| § 2.1 Externe Anreicherung | Standardmaessig deaktiviert | TC-027-026, TC-027-027 |
+| § 2.1 Externe Anreicherung | Standardmaessig aktiv, kein Opt-in, abschaltbar | TC-027-026, TC-027-027 |
 | § 2.2 Ausgeblendete UI-Elemente | Routing, AppBar, Sidebar, Account | TC-027-005 bis TC-027-015 |
 | § 3.5 Seed-Logik (Idempotenz) | Kein Duplikat bei Mehrfachstart | TC-027-003 |
 | § 3.4 Platform-Tenant-Membership | KA-Admin fuer System-User | TC-027-001 (Nachbedingungen) |

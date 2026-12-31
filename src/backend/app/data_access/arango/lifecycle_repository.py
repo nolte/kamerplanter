@@ -7,10 +7,12 @@ from arango.database import StandardDatabase
 from arango.exceptions import AQLQueryExecuteError, DocumentUpdateError
 
 from app.common.exceptions import NotFoundError, WriteConflictError
+from app.common.source_changes import SourceAction, SourceChange
 from app.common.types import PhaseKey, PlantID, ProfileKey
 from app.data_access.arango import collections as col
 from app.data_access.arango.base_repository import BaseArangoRepository
 from app.data_access.arango.conflicts import conflict_error_for, is_document_not_found
+from app.data_access.arango.species_phases import growth_phase_of
 from app.data_access.arango.transactions import StreamTransaction, TransactionAql, stream_transaction
 from app.domain.interfaces.phase_repository import IPhaseRepository
 from app.domain.models.lifecycle import GrowthPhase, LifecycleConfig
@@ -87,7 +89,11 @@ class _PhaseHistoryRepository(BaseArangoRepository[PhaseHistory]):
           RETURN NEW
         """
         changes = {**changed, "updated_at": self._now()}
-        return PhaseHistory(**self._from_doc(self._unchanged_row(aql, query, key, before, changed=changes)))
+        stored = self._unchanged_row(aql, query, key, before, changed=changes)
+        self._report_history(
+            SourceAction.EDITED, key, aql, stored, {**stored, **{name: read[name] for name in changed}}
+        )
+        return PhaseHistory(**self._from_doc(stored))
 
     def delete_unchanged(self, key: str, *, before: PhaseHistory, aql: AQL | TransactionAql) -> None:
         """Remove the entry under the condition of :meth:`write_changes`."""
@@ -98,6 +104,21 @@ class _PhaseHistoryRepository(BaseArangoRepository[PhaseHistory]):
           RETURN OLD
         """
         self._unchanged_row(aql, query, key, before)
+        self._report_history(SourceAction.DELETED, key, aql)
+
+    def _report_history(
+        self,
+        action: SourceAction,
+        key: str,
+        aql: AQL | TransactionAql | None,
+        document: dict[str, Any] | None = None,
+        previous: dict[str, Any] | None = None,
+    ) -> None:
+        """Report the write, inside a transaction only once it is committed (REQ-055 PS-EVT-015)."""
+        if isinstance(aql, TransactionAql):
+            aql.report_change(SourceChange(col.PHASE_HISTORIES, key, action, document, previous))
+        else:
+            self._report_change(action, key, document, previous)
 
     def _unchanged_row(
         self, aql: AQL | TransactionAql | None, query: str, key: str, before: PhaseHistory, **values: Any
@@ -328,14 +349,30 @@ class ArangoLifecycleRepository(BaseArangoRepository[LifecycleConfig], IPhaseRep
             },
         )
 
+    def get_growth_phase_for_targets(
+        self, phase_key: PhaseKey, *, species_key: str | None, tenant_key: str
+    ) -> GrowthPhase | None:
+        cursor = self._db.aql.execute(
+            f"""
+                    {growth_phase_of("@phase_key", "@species_key")}
+                    RETURN growth_phase
+            """,
+            bind_vars={"phase_key": phase_key, "species_key": species_key, "tenant_key": tenant_key},
+        )
+        row = next(iter(cursor), None)
+        return GrowthPhase(**self._from_doc(row)) if row else None
+
+    def _first_profile(self, edges: str, phase_id: str) -> dict[str, Any] | None:
+        """The phase's profile; of several the one with the lowest key, as the garden planner reads it (#3477)."""
+        profiles = [row["vertex"] for row in self.get_edges(edges, phase_id, direction="outbound") if row["vertex"]]
+        return min(profiles, key=lambda profile: str(profile["_key"]), default=None)
+
     # ── Requirement Profile ───────────────────────────────────────────
 
     def get_requirement_profile(self, phase_key: PhaseKey) -> RequirementProfile | None:
         phase_id = f"{col.GROWTH_PHASES}/{phase_key}"
-        results = self.get_edges(col.REQUIRES_PROFILE, phase_id, direction="outbound")
-        if not results:
-            return None
-        return RequirementProfile(**self._from_doc(results[0]["vertex"]))
+        profile = self._first_profile(col.REQUIRES_PROFILE, phase_id)
+        return RequirementProfile(**self._from_doc(profile)) if profile else None
 
     def create_requirement_profile(self, profile: RequirementProfile) -> RequirementProfile:
         created = self._requirement_profiles.create(profile)
@@ -352,10 +389,8 @@ class ArangoLifecycleRepository(BaseArangoRepository[LifecycleConfig], IPhaseRep
 
     def get_nutrient_profile(self, phase_key: PhaseKey) -> NutrientProfile | None:
         phase_id = f"{col.GROWTH_PHASES}/{phase_key}"
-        results = self.get_edges(col.USES_NUTRIENTS, phase_id, direction="outbound")
-        if not results:
-            return None
-        return NutrientProfile(**self._from_doc(results[0]["vertex"]))
+        profile = self._first_profile(col.USES_NUTRIENTS, phase_id)
+        return NutrientProfile(**self._from_doc(profile)) if profile else None
 
     def create_nutrient_profile(self, profile: NutrientProfile) -> NutrientProfile:
         created = self._nutrient_profiles.create(profile)

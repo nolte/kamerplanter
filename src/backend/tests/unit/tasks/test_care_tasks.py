@@ -139,11 +139,11 @@ class TestGenerateDueCareReminders:
         result = generate_due_care_reminders()
 
         assert result == {"created": 1, "skipped": 0}
-        # Verify the profile and the phase-interval keyword are forwarded, not
-        # just that the method was called — guards against a dropped argument.
+        # Verify the profile is forwarded, not just that the method was called. Which interval applies
+        # is the service's own question (#3465): the producer hands none over.
         call = service.ensure_and_announce_next_watering_task.call_args
         assert call.args[0].plant_key == "plant_1"
-        assert call.kwargs["phase_watering_interval"] is None
+        assert set(call.kwargs) == {"tenant_key", "is_active_member", "current"}
         # The periodic producer closes no task itself, so it keeps the #509 recency
         # rule: no ``just_completed_task`` opt-out here, or it would re-materialize a
         # reminder the user already confirmed earlier today (#761).
@@ -170,11 +170,10 @@ class TestGenerateDueCareReminders:
         # ...and it is not smuggled in positionally either.
         assert len(call.args) == 1
 
-    def test_resolves_phase_interval_from_phase_sequence(self, _mock_dependencies):
+    def test_hands_the_plant_with_its_phase_to_the_service(self, _mock_dependencies):
+        """The service reads the interval of the phase from this plant (#3465), so the producer resolves none itself."""
         service = _wire(_mock_dependencies, profiles=[SimpleNamespace(plant_key="plant_1")])
-
-        # Plant sits in a phase whose PhaseSequence definition carries an interval.
-        _mock_dependencies.get_plant_repo.return_value.get_by_key.return_value = SimpleNamespace(
+        plant = SimpleNamespace(
             current_phase_key="phase_veg",
             plant_name="Monstera",
             instance_id="m1",
@@ -184,44 +183,14 @@ class TestGenerateDueCareReminders:
             cultivar_key=None,
             site_key=None,
         )
-        phase_seq_repo = MagicMock()
-        phase_seq_repo.get_entry_by_key.return_value = SimpleNamespace(phase_definition_key="def_1")
-        phase_seq_repo.get_definition_by_key.return_value = SimpleNamespace(watering_interval_days=5)
-        _mock_dependencies.get_phase_sequence_repo.return_value = phase_seq_repo
-
-        from app.tasks.care_tasks import generate_due_care_reminders
-
-        generate_due_care_reminders()
-
-        # The resolved interval is forwarded to the service.
-        _, kwargs = service.ensure_and_announce_next_watering_task.call_args
-        assert kwargs["phase_watering_interval"] == 5
-
-    def test_falls_back_to_lifecycle_interval(self, _mock_dependencies):
-        service = _wire(_mock_dependencies, profiles=[SimpleNamespace(plant_key="plant_1")])
-
-        _mock_dependencies.get_plant_repo.return_value.get_by_key.return_value = SimpleNamespace(
-            current_phase_key="phase_veg",
-            plant_name="Monstera",
-            instance_id="m1",
-            tenant_key="tenant_1",
-            removed_on=None,
-            species_key="species_1",
-            cultivar_key=None,
-            site_key=None,
-        )
-        # No PhaseSequence repo -> fall back to LifecycleConfig.
-        _mock_dependencies.get_phase_sequence_repo.return_value = None
-        lifecycle_repo = MagicMock()
-        lifecycle_repo.get_phase_by_key.return_value = SimpleNamespace(watering_interval_days=9)
-        _mock_dependencies.get_lifecycle_repo.return_value = lifecycle_repo
+        _mock_dependencies.get_plant_repo.return_value.get_by_key.return_value = plant
 
         from app.tasks.care_tasks import generate_due_care_reminders
 
         generate_due_care_reminders()
 
         _, kwargs = service.ensure_and_announce_next_watering_task.call_args
-        assert kwargs["phase_watering_interval"] == 9
+        assert kwargs["current"].plant is plant
 
     def test_skips_auto_watering_when_run_has_schedule(self, _mock_dependencies):
         service = _wire(

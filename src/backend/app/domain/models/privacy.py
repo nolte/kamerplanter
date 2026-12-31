@@ -39,6 +39,16 @@ def is_tombstone(value: object) -> bool:
 PERSON_LABEL_MAX_LENGTH = 80
 
 
+def performer_fields(typed_name: str | None, *, user_key: str) -> dict[str, str | None]:
+    """Who did the work a person writes down: the name they typed, else their own account.
+
+    A typed name is somebody else ("Performed by: Lisa"), so the account that wrote the record is
+    not stored as the one who did it.
+    """
+    label = (typed_name or "").strip()[:PERSON_LABEL_MAX_LENGTH]
+    return {"performed_by_label": label or None, "performed_by_user_key": None if label else user_key}
+
+
 # ── Type aliases ───────────────────────────────────────────────────
 
 type DataExportRequestKey = str

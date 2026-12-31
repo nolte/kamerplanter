@@ -348,9 +348,13 @@ class ArangoIrrigationZoneRepository(BaseArangoRepository[IrrigationZone], IIrri
 
         At most 5 000 in the window: a zone valve switches a few times a day, a flapping rule is cut off rather
         than read without bound.
+
+        An MQTT actuator has none: no command ever reached it, and its older events were stored as
+        successful before #3463 — an "on" among them would count as runtime without an end.
         """
         self._require_tenant_key(tenant_key, "actuator_state_changes")
         bind_vars: dict[str, Any] = {
+            "actuators": col.ACTUATORS,
             "@events": col.CONTROL_EVENTS,
             "tenant_key": tenant_key,
             "actuator_key": actuator_key,
@@ -378,7 +382,9 @@ class ArangoIrrigationZoneRepository(BaseArangoRepository[IrrigationZone], IIrri
                         LIMIT 5000
                         RETURN { at: e.timestamp, state: e.new_state }
                 )
+                LET device = DOCUMENT(@actuators, @actuator_key)
                 FOR row IN APPEND(before, inside)
+                    FILTER device.protocol != "mqtt"
                     RETURN row
                 """,
                 bind_vars=bind_vars,

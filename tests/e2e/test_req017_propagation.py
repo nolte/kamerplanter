@@ -1,20 +1,22 @@
-"""REQ-017 Propagation scaffold E2E.
+"""REQ-017 Propagation smoke E2E.
 
 Spec-TC Mapping (test -> spec/e2e-testcases/TC-REQ-017.md):
-  test_propagation_page_route_reachable_or_skipped -> TC-017-073
+  test_propagation_page_opens_with_its_lineage_tab -> TC-017-073
 """
 
 import pytest
 
-from ._route_helpers import skip_if_route_unwired
+from .pages.propagation_page import PropagationPage
 
 
 @pytest.mark.smoke
 class TestPropagationRouteReachable:
-    def test_propagation_page_route_reachable_or_skipped(self, browser, base_url):
-        """TC-017-073: Smoke test: navigate to /propagation. Skip when not yet wired."""
-        browser.get(f"{base_url}/propagation")
-        skip_if_route_unwired(browser, "REQ-017")
-        assert (
-            "Vermehrungsmanagement" in browser.page_source or "propagation" in browser.page_source
-        )
+    def test_propagation_page_opens_with_its_lineage_tab(self, browser, base_url):
+        """TC-017-073: /vermehrung shows the propagation page, and the lineage can be reached from it.
+
+        No skip: the route is wired. The test used to open /propagation, which never existed, and skipped itself (#3468).
+        """
+        page = PropagationPage(browser, base_url).open()
+
+        assert "Vermehrung" in page.title()
+        page.open_lineage_tab()

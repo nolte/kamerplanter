@@ -196,7 +196,9 @@ def get_sowing_calendar(
                 species_key=e.species_key,
                 species_name=e.species_name,
                 common_name=e.common_name,
+                link_species_key=e.link_species_key,
                 plant_category=e.plant_category,
+                notes=e.notes,
                 bars=[
                     SowingBarSchema(
                         phase=b.phase,
@@ -214,6 +216,9 @@ def get_sowing_calendar(
             last_frost_date=frost_config.last_frost_date,
             first_frost_date=frost_config.first_frost_date,
             eisheilige_date=frost_config.eisheilige_date,
+            last_frost_source=frost_config.last_frost_source,
+            eisheilige_assumed=frost_config.eisheilige_assumed,
+            protected_site=frost_config.protected_site,
         ),
         year=effective_year,
         total=len(entries),

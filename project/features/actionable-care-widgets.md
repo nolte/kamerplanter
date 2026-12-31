@@ -1,11 +1,11 @@
 ---
 id: F-24
 title: Handlungsfähige Pflege-Widgets
-status: ready
+status: done
 roadmap_item: R-21
 sprint: 9
 created: 2026-11-17
-ended: null
+ended: 2026-12-31
 verifies_sprint_value: null
 consistency_check:
   performed_at: 2026-12-25
@@ -58,21 +58,21 @@ zum Standard.
 
 ## Acceptance criteria
 
-- [ ] **acceptance-1** „Aufgaben heute“ zeigt fällige und überfällige Aufgaben mit Pflanze bzw. Standort, Fälligkeit und Dringlichkeit (Überfälliges hervorgehoben), ohne Pflegeaufgaben doppelt zu zeigen; eine Aufgabe lässt sich abhaken oder per Tipp öffnen; einstellbar sind Standort, Anzahl und ob Überfälliges erscheint.
-- [ ] **acceptance-2** „Pflege-Erinnerungen“ zeigt Gießen, Düngen und Umtopfen der kommenden Tage mit Foto bzw. Name und Fälligkeit; eine Erinnerung lässt sich bestätigen oder verschieben; eine wegen Regen verschobene Gießaufgabe erscheint im Widget nicht (Vermerk und Zurückholen bleiben in der Aufgabenliste); einstellbar sind Standort, Pflegeart und Zeitraum (heute, 3 oder 7 Tage).
-- [ ] **acceptance-3** „Pflanzen-Übersicht“ zeigt die Anzahl je Phase oder je Standort und die Pflanzen mit Handlungsbedarf (überfällige Aufgabe oder Pflege) mit Link zur Pflanze bzw. zur gefilterten Liste; einstellbar ist die Gruppierung.
-- [ ] **acceptance-4** Mehrere Instanzen desselben Widgets zeigen jeweils die Daten ihres eigenen Filters; alle Aktionen laufen über die bestehenden Aufgaben- und Pflege-Schnittstellen, ohne Pflegelogik in der Oberfläche.
-- [ ] **acceptance-5** Wer nur Leserechte hat, sieht die Widgets ohne Aktionsknöpfe; jedes Widget hat einen hilfreichen Leer-, Lade- und Fehlerzustand.
-- [ ] **acceptance-6** Die Pflanzen-Kacheln sind ab der Stufe „Einsteiger“ Teil des Standard-Dashboards.
+- [x] **acceptance-1** „Aufgaben heute“ zeigt fällige und überfällige Aufgaben mit Pflanze bzw. Standort, Fälligkeit und Dringlichkeit (Überfälliges hervorgehoben), ohne Pflegeaufgaben doppelt zu zeigen; eine Aufgabe lässt sich abhaken oder per Tipp öffnen; einstellbar sind Standort, Anzahl und ob Überfälliges erscheint.
+- [x] **acceptance-2** „Pflege-Erinnerungen“ zeigt Gießen, Düngen und Umtopfen der kommenden Tage mit Foto bzw. Name und Fälligkeit; eine Erinnerung lässt sich bestätigen oder verschieben; eine wegen Regen verschobene Gießaufgabe erscheint im Widget nicht (Vermerk und Zurückholen bleiben in der Aufgabenliste); einstellbar sind Standort, Pflegeart und Zeitraum (heute, 3 oder 7 Tage).
+- [x] **acceptance-3** „Pflanzen-Übersicht“ zeigt die Anzahl je Phase oder je Standort und die Pflanzen mit Handlungsbedarf (überfällige Aufgabe oder Pflege) mit Link zur Pflanze bzw. zur gefilterten Liste; einstellbar ist die Gruppierung.
+- [x] **acceptance-4** Mehrere Instanzen desselben Widgets zeigen jeweils die Daten ihres eigenen Filters; alle Aktionen laufen über die bestehenden Aufgaben- und Pflege-Schnittstellen, ohne Pflegelogik in der Oberfläche.
+- [x] **acceptance-5** Wer nur Leserechte hat, sieht die Widgets ohne Aktionsknöpfe; jedes Widget hat einen hilfreichen Leer-, Lade- und Fehlerzustand.
+- [x] **acceptance-6** Die Pflanzen-Kacheln sind ab der Stufe „Einsteiger“ Teil des Standard-Dashboards.
 
 ## Test hooks
 
-- **acceptance-1** — vitest on the new `TasksTodayWidget` (#508 exclusion, done action, settings) — pending
-- **acceptance-2** — backend test of the extended care-dashboard endpoint (location, photo, range; a rain-deferred watering task is not returned as due, `TaskQueuePage` reader unchanged) + vitest confirm/snooze; vitest: a rain-deferred entry is not rendered in the widget, also not as upcoming on its new date — pending
-- **acceptance-3** — backend test of "needs action" derivation + vitest links/grouping — pending
-- **acceptance-4** — vitest: two instances with different location filters fetch different data — pending
-- **acceptance-5** — vitest with viewer role (no buttons) and empty/loading/error states — pending
-- **acceptance-6** — catalog contract test (`plant_grid` level = beginner in FE and BE) — pending
+- **acceptance-1** — `src/backend/tests/integration/test_dashboard_widget_reads.py` (#508 exclusion, limit, location, plan waterings of a run), `src/backend/tests/api/test_dashboard_widget_reads_api.py`; vitest `src/frontend/src/test/components/dashboard/careWidgets.test.tsx` (done action, link, settings) — passing
+- **acceptance-2** — `src/backend/tests/unit/domain/services/test_care_dashboard_for_widgets.py` (location, photo, range, rain-deferred not due, default answer for `TaskQueuePage` unchanged, answered once), `src/backend/tests/unit/domain/services/test_postponed_care_is_done_once.py` (care recorded after "later" or a rain deferral leaves exactly one follow-up); vitest `src/frontend/src/test/components/dashboard/careWidgets.test.tsx` (confirm, snooze, rain-deferred not rendered, also not as upcoming); E2E `tests/e2e/test_req009_care_widgets.py` TC-009-044 — passing
+- **acceptance-3** — `src/backend/tests/unit/domain/services/test_dashboard_widget_service.py` ("needs action") and the integration test above; vitest `src/frontend/src/test/components/dashboard/careWidgets.test.tsx` (links, grouping) — passing
+- **acceptance-4** — vitest `src/frontend/src/test/components/dashboard/careWidgets.test.tsx` (two instances with different location filters, shared request for the same filter) — passing
+- **acceptance-5** — vitest `src/frontend/src/test/components/dashboard/careWidgets.test.tsx` (viewer role, empty/loading/error); `src/backend/tests/api/test_dashboard_widget_reads_api.py` (403 for viewers); E2E TC-009-045 — passing
+- **acceptance-6** — `src/backend/tests/contracts/test_dashboard_widgets_contract.py` and `src/frontend/src/test/contracts/dashboardWidgets.contract.test.ts` — passing
 
 ## Consistency notes
 

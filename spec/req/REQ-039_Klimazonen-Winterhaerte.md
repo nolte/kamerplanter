@@ -7,7 +7,7 @@ Kategorie: Standorte & Pflege
 Fokus: Beides
 Technologie: Python 3.14+, FastAPI, ArangoDB (Geo-Index), Celery, React, TypeScript, MUI
 Status: Entwurf
-Version: 1.3
+Version: 1.4
 Abhängigkeit: REQ-001 (Stammdaten), REQ-002 (Standort), REQ-003 (Phasensteuerung/Dormanz), REQ-022 (Überwinterung/Winterhärte-Ampel), REQ-005 (Frostwarnung), REQ-015-A (Aussaatkalender), REQ-047 (Saison-/Überwinterungs-Automatik — Konsument von Ampel + Frostterminen)
 ```
 
@@ -19,6 +19,7 @@ Abhängigkeit: REQ-001 (Stammdaten), REQ-002 (Standort), REQ-003 (Phasensteuerun
 | 1.1 | 2026-06-20 | Lizenz-Schärfung: USDA/PHZM-Daten proprietär/US-only (nicht eingecheckt), DWD (GeoNutzV) + Open-Meteo (CC-BY-4.0) als kanonische DACH-Datenbasis |
 | 1.2 | 2026-07-02 | Spec-Audit D5: REQ-003 (Phasensteuerung/Dormanz) als Abhängigkeit aufgenommen; Notiz, dass die Winterhärte-/Klimazonen-Daten den Dormanz-Eintritt (REQ-003 `dormancy`) bzw. die Überwinterungs-Entscheidung (REQ-022 `OverwinteringProfile`, Invariante D5) speisen |
 | 1.3 | 2026-07-11 | Konsistenz-Angleichung (Überwinterungs-Cluster, REQ-047 v1.1): Ampel-Grenzfall bei Zonengleichheit vereindeutigt — `green` erfordert `delta > 0` (Standortzone strikt wärmer), Gleichheit (`delta == 0`) ergibt `yellow`, konsistent mit dem implementierten Code (`delta <= 0 → yellow`). Docstring, Akzeptanzkriterium und REQ-022-Illustration angeglichen. |
+| 1.4 | 2026-12-30 | Frosttermin-Richtwerte: Die Ableitung befüllt nur leere Termine und aktualisiert nur solche mit Herkunft `zone`; eingetragene Termine und Termine unbekannter Herkunft bleiben (#3467, REQ-015-A v1.3 §4) |
 
 ## 1. Business Case
 
@@ -316,7 +317,7 @@ Daraus leitet Kamerplanter die Zonen selbst ab; eine fertige freie DACH-Winterh�
 | **REQ-022** | Winterhärte-Ampel + Überwinterungs-Erinnerungen konsumieren `evaluate_winter_hardiness` und die abgeleitete Zone. REQ-039 ersetzt die inline-String-Vergleichslogik. Das Ampel-Ergebnis bindet zugleich den Winter-Pfad (Invariante D5, REQ-022): rot → `OverwinteringProfile.winter_action`, grün/gelb → in-situ-Dormanz (REQ-003). <!-- Spec-Audit 2026-07-02 D5 --> |
 | **REQ-005** | Stellt das `:WeatherForecast`-Basismodell + Frostwarnung bereit; die Historie der Wetter-/Klima-Adapter liefert die Klimanormale. Frost-Richtwerte ergänzen die Frostwarnung als Fallback ohne Live-Wetter. |
 | **REQ-046** | SSOT der Wetter-Datenquellen-Schicht: `WeatherAdapter`-ABC + `WeatherAdapterRegistry`, in die sich der `OpenMeteoClimateNormalAdapter` registriert. REQ-039 ist Konsument geteilter Infrastruktur; teilt DWD/Open-Meteo-Quellen + Attributionspflichten. |
-| **REQ-015-A** | `typical_last_frost_md` / `typical_first_frost_md` der Zone befüllen die Frosttermin-Defaults (`last_frost_date_avg` etc.), wenn nicht manuell gesetzt. |
+| **REQ-015-A** | `typical_last_frost_md` / `typical_first_frost_md` der Zone befüllen die Frosttermin-Defaults (`last_frost_date_avg`, `first_frost_date_avg`) und erhalten die Herkunft `zone`. Überschrieben werden nur leere Termine und solche mit Herkunft `zone`. |
 | **REQ-011** | Adapter-/Registry-Pattern wird wiederverwendet. |
 | **REQ-024** | Site-bezogene Endpunkte sind tenant-gescoped; `hardiness_zones` bleibt globale Referenz. |
 | **REQ-025 / NFR-011** | `hardiness_zone_source` macht Geodaten-Verarbeitung transparent; GPS bleibt optional (PLZ-Fallback), keine zusätzliche personenbezogene Speicherung über REQ-002 hinaus. |
@@ -333,6 +334,7 @@ Daraus leitet Kamerplanter die Zonen selbst ab; eine fertige freie DACH-Winterh�
 - [ ] Die Winterhärte-Ampel in REQ-022 nutzt den `hardiness-check`-Endpunkt; für `hardy`-Arten werden weiterhin **keine** Winterschutz-Erinnerungen generiert.
 - [ ] `GET .../plants/{plant_key}/hardiness-check` gibt Ampel-Status plus erklärende Zonendifferenz zurück.
 - [ ] Die Frosttermin-Defaults (REQ-015-A) werden aus den Zonen-Richtwerten vorbefüllt, solange weder manuelle Werte noch Wetter-API-Daten vorliegen.
+- [ ] Ein eingetragener Frosttermin und einer unbekannter Herkunft (`*_source` = `null`) werden weder von `resolve-hardiness-zone` noch vom periodischen Task überschrieben (#3467).
 - [ ] `Site.climate_zone` (Alt) und `Site.hardiness_zone` (Neu) bleiben nach Migration synchron; bestehende Sites ohne GPS funktionieren unverändert (manuelle Zone).
 - [ ] Frontend: „Zone automatisch ermitteln" im Site-Formular, `HardinessZoneBadge` mit Tooltip, Inline-Warnung bei nicht-winterharter Art; alle Texte DE + EN.
 - [ ] MIT-Lizenzhinweis für frostline-**Code** ist in `THIRD_PARTY_LICENSES`/NOTICE geführt, falls Parser-Muster übernommen werden; die proprietären frostline-/PHZM-Zonendaten (PRISM/OSU, US-only) werden **nicht** ins Repo eingecheckt/vendored. DWD- (GeoNutzV) und Open-Meteo- (CC-BY-4.0) Attributionen sind geführt, wenn deren Daten zur Zonenableitung genutzt werden.

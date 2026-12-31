@@ -37,13 +37,15 @@ import type { DashboardLayout } from '@/api/types';
  * it has a tip — deliberately, so the dashboard does not flash an empty card on
  * every load — and the count here dropped to four.
  *
- * `community_activity` is still on the generic shell and, like the other four,
- * carries no `requiredModule`, so it is not hidden by module visibility.
+ * `tasks_today`, `care_reminders` and `active_plants_summary` left with F-24 for
+ * the same reason: they load their own data (REQ-009 §1.8) and no longer wait for
+ * the aggregate this file holds back. The five here are on the generic shell; the
+ * store below shows the modules some of them belong to.
  */
 const WIDGET_KEYS = [
-  'tasks_today',
-  'care_reminders',
-  'active_plants_summary',
+  'ipm_alerts',
+  'harvest_forecast',
+  'phase_timeline',
   'community_activity',
   'onboarding_progress',
 ] as const;
@@ -158,15 +160,14 @@ function storeWithStoredLayout(): TestStore {
         theme: 'light',
         watering_can_liters: 5,
         smart_home_enabled: false,
-        // `daily_tip` sits behind the REQ-042 `ai` module and would otherwise be
-        // filtered out of the grid, leaving four of the five placeholders the
-        // issue measured.
-        module_visibility: { ai: 'enabled' },
+        // Widgets behind a REQ-042 module the level hides would be filtered out of
+        // the grid, leaving fewer than the five placeholders the issue measured.
+        module_visibility: { ipm: 'enabled', harvest: 'enabled', plants: 'enabled' },
       },
-      dashboards: loadedDashboards(LAYOUT),
       loading: false,
       error: null,
     },
+    dashboards: loadedDashboards(LAYOUT),
   });
 }
 

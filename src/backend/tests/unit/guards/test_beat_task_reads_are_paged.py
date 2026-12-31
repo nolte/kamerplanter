@@ -99,6 +99,11 @@ ALLOWED: dict[tuple[str, str], str] = {
         "the CSV download reads up to MAX_EXPORT_ROWS + 1 rows in ONE query on purpose and refuses (422 "
         "export.too_many_rows) when the extra row arrives: a window that cannot silently cut the file (GP-FR-104)"
     ),
+    # REQ-055 PS-EVT-023 (F-26): not one window but every one of them, by key (``after``) instead of by offset; the
+    # loop ends at a short page, and what the slice has no time for is queued as its own continuation.
+    ("domain/services/plant_event_backfill_service.py", "_reconcile_slice"): (
+        "keyset paging: the call sits in a loop that goes on after the last key until a short page"
+    ),
     ("domain/services/starter_kit_service.py", "list_kits"): (
         "starter kits come only from starter_kits.yaml (11 rows); no API or service caller writes the collection"
     ),

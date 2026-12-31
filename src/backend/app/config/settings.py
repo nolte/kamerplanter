@@ -286,6 +286,10 @@ class Settings(BaseSettings):
     perenual_api_key: str = ""
     trefle_api_key: str = ""
     enrichment_http_timeout: int = 30
+    #: Kill-switch for the scheduled enrichment sync (REQ-011 §1.3, #3472): off means no
+    #: scheduled run contacts GBIF, Perenual or any other enrichment source. A sync a
+    #: platform admin starts by hand still runs.
+    enrichment_scheduled_sync_enabled: bool = True
 
     gbif: GBIFSettings = GBIFSettings()
 
@@ -1027,6 +1031,11 @@ class Settings(BaseSettings):
     #: assistant needs two requests (the dry run, then the write) and a retry after a refused file; three a minute
     #: covers that for one person and keeps a club's members from queueing imports behind each other.
     rate_limit_plan_import: str = "3/minute"
+    #: ``POST /t/{slug}/plant-instances/{key}/timeline/backfill`` (REQ-055 PS-SEC-037, F-26), started runs per
+    #: **tenant**: a run reads every record of a plant and writes its events. Previews do not count.
+    rate_limit_timeline_backfill: str = "20/hour"
+    #: The same route per **account**, previews included: a preview reads as much as a run.
+    rate_limit_timeline_backfill_requests: str = "30/minute"
     #: ``POST /t/{slug}/bed-templates/import`` (REQ-053 GP-API-071, WP 9.9), per **tenant**: one document of at most
     #: 256 KB, cheap to check - but the dialog needs several requests (the dry run, a 409 with a proposed name, the
     #: check again, the confirmation). The plan import's 3 a minute would answer 429 inside that normal flow.

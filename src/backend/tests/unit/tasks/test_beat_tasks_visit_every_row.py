@@ -454,7 +454,12 @@ class TestBeatCalledReads:
         species = [SimpleNamespace(key=k, scientific_name=k) for k in _keys(10001, "sp")]
         adapter = MagicMock()
         adapter.enrich_species.return_value = None
-        engine = EnrichmentEngine(PagingRepo(species, tenant_scoped=False), MagicMock(), MagicMock())
+        engine = EnrichmentEngine(
+            PagingRepo(species, tenant_scoped=False),
+            MagicMock(),
+            MagicMock(),
+            is_shipped=lambda _name: True,
+        )
 
         result = engine._full_sync(adapter)
 

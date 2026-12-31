@@ -590,7 +590,12 @@ class TestTransitionPlantPhase:
         )
 
         phase_service.transition_phase.assert_called_once_with(
-            "11507329", "21507465-e1", "corrected by agent", tenant_key="t-mein-garten", force=False
+            "11507329",
+            "21507465-e1",
+            "corrected by agent",
+            tenant_key="t-mein-garten",
+            force=False,
+            actor_user_key="u-1",
         )
         assert result.data["phase"] == "vegetative"
 

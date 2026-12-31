@@ -50,7 +50,7 @@ Ein Starter-Kit ist ein vorkonfiguriertes Paket mit Pflanzenarten, Standorten un
 |-------------|----------------|
 | Fensterbrett-Kräuter | Basilikum, Petersilie, Schnittlauch — perfekt zum Einsteigen |
 | Zimmerpflanzen-Starter | Monstera, Efeutute, Einblatt — die beliebtesten Zimmerpflanzen |
-| Haustierfreundliche Zimmerpflanzen | Nur ungiftige Pflanzen für Haushalte mit Tieren |
+| Blattschmuck-Zimmerpflanzen | Calathea, Grünlilie, Pilea — dekorative Blätter für drinnen |
 | Balkon-Tomaten | Tomate, Paprika — Balkon-Gemüse für Einsteiger |
 | Sukkulenten & Kakteen | Pflegeleichte Sukkulenten |
 | Mediterrane Kräuter | Rosmarin, Thymian, Oregano |

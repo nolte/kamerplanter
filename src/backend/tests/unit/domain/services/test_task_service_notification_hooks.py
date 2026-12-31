@@ -127,3 +127,12 @@ def test_no_propagation_service_is_safe(repo):
     # Should complete without raising even though no propagation is wired.
     service.create_task(_task())
     service.delete_task("task1", tenant_key="t1")
+
+
+def test_a_skip_with_a_reason_keeps_the_reason_and_ends_the_notifications(service, repo, propagation):
+    repo.get_task_or_raise.return_value = _task()
+
+    skipped = service.skip_task("task1", tenant_key="t1", reason="No longer needed")
+
+    assert (skipped.status, skipped.completion_notes) == ("skipped", "No longer needed")
+    propagation.on_task_completed.assert_called_once_with(skipped)

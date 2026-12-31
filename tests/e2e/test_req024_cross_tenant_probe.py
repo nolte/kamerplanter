@@ -242,7 +242,7 @@ def _any_species_key(gardener: Gardener) -> str:
     return items[0]["key"]
 
 
-def _create_plant(gardener: Gardener, name: str) -> dict:
+def _create_plant(gardener: Gardener, name: str, **fields: Any) -> dict:
     return _create(
         gardener,
         "plant-instances",
@@ -251,6 +251,7 @@ def _create_plant(gardener: Gardener, name: str) -> dict:
             "species_key": _any_species_key(gardener),
             "plant_name": name,
             "planted_on": date.today().isoformat(),
+            **fields,
         },
     )
 

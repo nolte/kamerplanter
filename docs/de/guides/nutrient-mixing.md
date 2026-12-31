@@ -80,7 +80,10 @@ k = EC_netto / EC_rezept_voll
 Dosis_i = k × Rezeptdosis_i
 ```
 
-Ohne Rezeptangaben: Gleichmäßige Verteilung des EC-Budgets auf alle Basisdünger.
+Ohne Rezeptangaben teilt Kamerplanter das EC-Budget gleichmäßig auf alle Basisdünger auf und weist darauf hin.
+
+!!! warning "Gleich verteilt heißt nicht: im Verhältnis des Herstellers"
+    Viele A/B-Dünger haben ein festes Verhältnis, das von der gleichmäßigen Verteilung abweichen kann. Das Mischprotokoll hat kein Feld für Rezeptdosen. Vergleiche die Mengen mit dem Etikett oder trage die Dosen des Herstellers im EC-Budget-Rechner ein.
 
 ---
 
@@ -97,6 +100,13 @@ Die Reihenfolge beim Mischen ist kritisch. Kamerplanter generiert automatisch ei
 6. pH anpassen (Ziel: [X]) — rühren, 5 Min. warten
 7. Endwert EC messen und bestätigen
 ```
+
+Die Reihenfolge kommt allein aus der **Mischpriorität**, die bei jedem Dünger hinterlegt ist: Die kleinste Zahl kommt zuerst ins Wasser. In welcher Reihenfolge du die Dünger auswählst, spielt keine Rolle. Das Beispiel oben entspricht den mitgelieferten Düngern.
+
+- **Zusätze ohne Dosis**, etwa CalMag im Mischprotokoll, stehen als eigener Schritt ohne Menge in der Liste. Nimm dafür die Dosis des Herstellers.
+- **Produkte mit EC-Beitrag 0**, etwa Rhino Skin oder Enzyme, kann das EC-Budget nicht dosieren. Trägst du eine Dosis ein, steht genau sie in der Anleitung, höchstens das hinterlegte Maximum. Sonst gilt auch hier die Dosis des Herstellers.
+- **Doppelt eingetragene Dünger** werden nur einmal dosiert. Hast du CalMag im CalMag-Feld und in der Düngerliste stehen, gilt die niedrigere Dosis, und eine Warnung sagt es dir. Eine eingetragene **0** heißt: nicht dosieren, auch wenn an der anderen Stelle eine Dosis steht. Lässt du das Feld leer, zählt nur der andere Eintrag.
+- **Eigene Dünger** haben die Priorität, die du einträgst. Käme CalMag dadurch erst nach einem Basisdünger ins Wasser oder Silikat erst nach CalMag, warnt dich Kamerplanter. Das klappt, wenn der Dünger den Typ CalMag oder Silikat hat oder du ihn im EC-Budget-Rechner im passenden Feld wählst.
 
 !!! warning "Warum Silikat vor CalMag?"
     Silikat (SiO₄²⁻) bildet mit Calcium-Ionen (Ca²⁺) schwerlösliches Calciumsilikat (CaSiO₃). Daher muss Silikat zuerst ins Wasser, bevor CalMag zugegeben wird — sonst fällt der Wirkstoff aus.

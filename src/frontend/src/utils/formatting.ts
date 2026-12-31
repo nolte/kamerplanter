@@ -120,6 +120,15 @@ export function formatTime(value: string | Date | number | null | undefined): st
   return formatDateWith(value, { hour: '2-digit', minute: '2-digit' });
 }
 
+/** "vor 3 Tagen", with `numeric: 'auto'` also "gestern"; a negative value lies in the past. */
+export function formatRelative(
+  value: number,
+  unit: Intl.RelativeTimeFormatUnit,
+  numeric: 'auto' | 'always' = 'auto',
+): string {
+  return new Intl.RelativeTimeFormat(activeLocale(), { numeric }).format(value, unit);
+}
+
 /** Name of a month, `month` 1–12. Example DE `long`: "März" — EN `short`: "Mar". */
 export function formatMonthName(month: number, style: 'long' | 'short' | 'narrow' = 'long'): string {
   if (!Number.isInteger(month) || month < 1 || month > 12) return '—';

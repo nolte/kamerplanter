@@ -413,7 +413,9 @@ def transition_run(
     service: PlantingRunService = Depends(get_planting_run_service),
 ):
     """Move a planting run and its plants to a target phase; `skipped` names the plants that stayed."""
-    result = service.transition(key, body.target_phase_key, body.target_phase_name, tenant_key=ctx.tenant_key)
+    result = service.transition(
+        key, body.target_phase_key, body.target_phase_name, tenant_key=ctx.tenant_key, actor_user_key=ctx.user_key
+    )
     return RunTransitionResponse(**result)
 
 
@@ -785,7 +787,7 @@ def update_plant_diary_entry(
     """Update a plant-diary entry."""
     service.get_run(key, tenant_key=ctx.tenant_key)
     _load_entry_in_scope(diary_service, entry_key, plant_key, tenant_key=ctx.tenant_key)
-    data = body.model_dump(exclude_none=True)
+    data = body.changes()
     updated = diary_service.update_entry(
         entry_key,
         data,

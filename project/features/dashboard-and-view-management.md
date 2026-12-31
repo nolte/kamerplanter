@@ -1,38 +1,31 @@
 ---
 id: F-23
 title: Dashboards und Ansichten verwalten
-status: ready
+status: done
 roadmap_item: R-21
 sprint: 9
 created: 2026-11-17
-ended: null
+ended: 2026-12-31
 verifies_sprint_value: acceptance-2
 consistency_check:
-  performed_at: 2026-12-25
-  agent_version: feature-consistency-reviewer@a4e1dca56
+  performed_at: 2026-12-30
+  agent_version: feature-consistency-reviewer@unrecorded
   findings:
+    - kind: drift
+      target: spec/req/REQ-045_Individualisierbares-Dashboard.md
+      resolution: proceed
+      evidence: "REQ-045 v2.1 lists managing dashboards and views as phase 2, discards the local dashboard when the account has its own, and leads the gear and the empty state to the settings."
+      rationale: "Resolved by the operator decisions of 2026-12-30 (issue #2502): REQ-045 v2.2 is the first step of the feature."
+    - kind: drift
+      target: src/backend/app/domain/services/user_dashboard_service.py
+      resolution: proceed
+      evidence: "The first dashboard is only derived while none is stored; storing a second one before it would make the user's former layout disappear."
+      rationale: "Every management write stores the derived dashboard first; pinned by a test of its own."
     - kind: overlap
-      target: F-11
+      target: F-53
       resolution: proceed
-      evidence: "F-11 is done; the section lives in DisplaySettingsGroup.tsx:187, the references at DashboardPage.tsx:313,:420. F-23 acceptance-9 (acceptance-5 before the split of 2026-12-25) reduces exactly this section to a link from 600 px on."
-      rationale: "The paragraph of 2026-11-17 still carries; the order it demanded (F-11 first) has happened."
-    - kind: drift
-      target: spec/req/REQ-045_Individualisierbares-Dashboard.md:445
-      resolution: proceed
-      evidence: "REQ-045 :445-451 (#3360, 2026-12-24) puts arranging below 600 px into the settings and offers no edit mode there; DashboardPage.tsx:340,:355-363 and dashboard.edit.phoneHint (locales/de/pages.json:9000) send phone users to 'Widgets verwalten'. acceptance-5 left only a link in the settings."
-      rationale: "Resolved by operator decision 2026-12-25 (variant A): below 600 px the settings section keeps adding, removing, order and size; since the split of 2026-12-25 this is acceptance-9."
-    - kind: prior-art
-      target: src/frontend/src/components/dashboard/DashboardEditGrid.tsx:220
-      resolution: proceed
-      evidence: "Resize handle 48 px and always visible (:220-232), kebab and menu rows 48 px (WidgetFrame.tsx:193-216,:244-304), toggle 48 px (DashboardPage.tsx:276-290). acceptance-7 concerns new controls only."
-    - kind: prior-art
-      target: src/frontend/src/routes/AppRoutes.tsx:328
-      resolution: proceed
-      evidence: "Only the route 'dashboard' exists (:328-335), no sub-path. F-11 acceptance-4 (unknown settings group) is the pattern for the 404."
-    - kind: drift
-      target: src/frontend/src/components/dashboard/widgets/PlantGridWidget.tsx:56
-      resolution: proceed
-      evidence: "The plant_grid filters hang on URL parameters per widget type (pg_phase, pg_location, pg_task; :56-61), not per instance. Two instances after acceptance-5 share the filters."
+      evidence: "F-53 (dashboard-templates.md) adds templates to the same create dialog and relies on the same limit of 10 dashboards."
+      rationale: "Paragraph 'Overlap with F-53' in '### Re-run 2026-12-30'."
 ---
 
 ## Description
@@ -53,27 +46,27 @@ Widget auch mehrfach. Der bisherige Einstellungs-Tab verweist ab 600 px Breite n
 
 ## Acceptance criteria
 
-- [ ] **acceptance-1** Die Dashboard-Seite zeigt eine Dashboard-Auswahl und Tabs für die Ansichten (mobil scrollbar oder als Auswahl); jede Ansicht ist unter `/dashboard/<dashboard>/<ansicht>` erreichbar, und ohne Pfad öffnet sich die erste Ansicht des Standard-Dashboards.
-- [ ] **acceptance-2** Dashboards und Ansichten lassen sich anlegen, umbenennen, duplizieren, sortieren und nach Rückfrage löschen; das letzte Dashboard und die letzte Ansicht lassen sich nur zurücksetzen; wird das Standard-Dashboard gelöscht, wird das erste verbleibende zum Standard.
-- [ ] **acceptance-3** Pro Mandant sind höchstens 10 Dashboards und pro Dashboard höchstens 10 Ansichten möglich; an der Grenze erklärt eine Meldung, warum nichts mehr angelegt werden kann.
-- [ ] **acceptance-4** Ein neues Dashboard beginnt leer oder als Kopie des Standards der eigenen Erfahrungsstufe.
-- [ ] **acceptance-5** Ab 600 px Breite lassen sich Widgets direkt auf dem Dashboard aus einem durchsuchbaren, nach Kategorien gegliederten Katalog hinzufügen, dasselbe Widget auch mehrfach; unter 600 px bietet das Dashboard kein Hinzufügen an.
-- [ ] **acceptance-6** Eine unbekannte oder gelöschte Dashboard- oder Ansichtsadresse zeigt die 404-Seite mit einem Link zum Standard-Dashboard.
-- [ ] **acceptance-7** Alle neuen Bedienelemente sind per Tastatur bzw. Menü ohne Ziehen bedienbar und haben Touch-Ziele von mindestens 48 px.
-- [ ] **acceptance-8** Die Nutzerdoku (DE + EN) beschreibt Dashboards, Ansichten und das Hinzufügen von Widgets.
-- [ ] **acceptance-9** Ab 600 px Breite enthält die Einstellungssektion des Dashboards nur noch den Link „Dashboards bearbeiten“. Unter 600 px bearbeitet sie die Ansicht, aus der sie geöffnet wurde – bei direktem Aufruf ohne Herkunft die zuletzt geöffnete Ansicht, die sich die App lokal merkt, und nur wenn es keine gibt, die erste Ansicht des Standard-Dashboards (wie acceptance-1) – und nennt Dashboard und Ansicht beim Namen: Dort lassen sich Widgets hinzufügen (wie bisher je Widget eine Instanz) und entfernen (auch nicht verfügbare, F-22 acceptance-4) sowie Reihenfolge und Größe ändern; zwei Instanzen desselben Widgets tragen unterschiedliche Bezeichnungen, sichtbar und als zugänglicher Name.
+- [x] **acceptance-1** Die Dashboard-Seite zeigt eine Dashboard-Auswahl und Tabs für die Ansichten (mobil scrollbar oder als Auswahl); jede Ansicht ist unter `/dashboard/<dashboard>/<ansicht>` erreichbar, und ohne Pfad öffnet sich die erste Ansicht des Standard-Dashboards.
+- [x] **acceptance-2** Dashboards und Ansichten lassen sich anlegen, umbenennen, duplizieren, sortieren und nach Rückfrage löschen; das letzte Dashboard und die letzte Ansicht lassen sich nur zurücksetzen; wird das Standard-Dashboard gelöscht, wird das erste verbleibende zum Standard; ein anderes Dashboard lässt sich per Menü als Standard festlegen; das Zurücksetzen des letzten Dashboards löscht nach Rückfrage auch seine übrigen Ansichten.
+- [x] **acceptance-3** Pro Mandant sind höchstens 10 Dashboards und pro Dashboard höchstens 10 Ansichten möglich; an der Grenze erklärt eine Meldung, warum nichts mehr angelegt werden kann.
+- [x] **acceptance-4** Ein neues Dashboard beginnt leer oder als Kopie des Standards der eigenen Erfahrungsstufe.
+- [x] **acceptance-5** Ab 600 px Breite lassen sich Widgets direkt auf dem Dashboard aus einem durchsuchbaren, nach Kategorien gegliederten Katalog hinzufügen, dasselbe Widget auch mehrfach; unter 600 px bietet das Dashboard kein Hinzufügen an.
+- [x] **acceptance-6** Eine unbekannte oder gelöschte Dashboard- oder Ansichtsadresse zeigt die 404-Seite mit einem Link zum Standard-Dashboard.
+- [x] **acceptance-7** Alle neuen Bedienelemente sind per Tastatur bzw. Menü ohne Ziehen bedienbar und haben Touch-Ziele von mindestens 48 px.
+- [x] **acceptance-8** Die Nutzerdoku (DE + EN) beschreibt Dashboards, Ansichten und das Hinzufügen von Widgets.
+- [x] **acceptance-9** Ab 600 px Breite enthält die Einstellungssektion des Dashboards nur noch den Link „Dashboards bearbeiten“. Unter 600 px bearbeitet sie die Ansicht, aus der sie geöffnet wurde – bei direktem Aufruf ohne Herkunft die zuletzt geöffnete Ansicht, die sich die App lokal merkt, und nur wenn es keine gibt, die erste Ansicht des Standard-Dashboards (wie acceptance-1) – und nennt Dashboard und Ansicht beim Namen: Dort lassen sich Widgets hinzufügen (je Widget eine Instanz, statt des bisherigen Schalters) und je Instanz entfernen (auch nicht verfügbare, F-22 acceptance-4), konfigurieren und zurücksetzen sowie Reihenfolge und Größe ändern; zwei Instanzen desselben Widgets tragen unterschiedliche Bezeichnungen, sichtbar und als zugänglicher Name.
 
 ## Test hooks
 
-- **acceptance-1** — vitest routing tests + E2E `tests/e2e/test_req009_dashboard.py` extended — pending
-- **acceptance-2** — vitest on the management menu; backend test for default reassignment — pending
-- **acceptance-3** — backend limit tests (11th dashboard/view → 422) + vitest message — pending
-- **acceptance-4** — vitest: empty vs. `resolveDefaultLayout(level)` copy — pending
-- **acceptance-5** — vitest: catalog search/categories, second instance of the same key; no add control on the dashboard at 599 px via `resizeViewport` — pending
-- **acceptance-6** — vitest: unknown/deleted ids → 404 page with link — pending
-- **acceptance-7** — axe/a11y checks + keyboard-only E2E path — pending
-- **acceptance-8** — `mkdocs build --strict` — pending
-- **acceptance-9** — vitest: settings section at 600 px (link only) vs. 599 px via `resizeViewport`: opened from a view it names that dashboard and view and edits only it (add, remove incl. an unavailable widget, order, size); opened directly → the view opened last (remembered locally), without one → first view of the default dashboard; a remembered view that no longer exists falls back the same way; two instances of the same key carry different visible labels and accessible names — pending
+- **acceptance-1** — `src/frontend/src/test/pages/DashboardPageRouting.test.tsx` green; E2E TC-045-007 in `tests/e2e/test_req045_dashboard_views.py` (direct open of a view's address) — green (e2e-nightly, profile full, run 52914290015)
+- **acceptance-2** — `src/frontend/src/test/pages/DashboardPageManage.test.tsx`; `src/backend/tests/unit/domain/services/test_user_dashboard_service.py` (default reassignment, reset) — green
+- **acceptance-3** — `test_user_dashboard_service.py`, `src/backend/tests/api/test_dashboards_api.py` (11th dashboard/view → 422); `src/frontend/src/test/pages/DashboardPageManage.test.tsx` (the menu says why) — green
+- **acceptance-4** — `src/frontend/src/test/pages/DashboardPageManage.test.tsx`: empty and a copy of the level's default — green
+- **acceptance-5** — `src/frontend/src/test/pages/DashboardPageCatalog.test.tsx`: search, categories, second instance, no adding at 599 px — green; E2E TC-045-009 in CI
+- **acceptance-6** — `src/frontend/src/test/pages/DashboardPageRouting.test.tsx`: unknown, deleted and foreign addresses → 404 page with link — green; E2E TC-045-008 in CI
+- **acceptance-7** — `src/frontend/src/test/a11y/dashboardViews.a11y.test.tsx` green; keyboard-only path and measured 48 px targets: E2E TC-045-007 — green (e2e-nightly, profile full, run 52914290015)
+- **acceptance-8** — `mkdocs build --strict` — green
+- **acceptance-9** — `src/frontend/src/test/pages/DashboardSettingsTab.test.tsx`: link only at 600 px; at 599 px the view it was opened from, the one opened last, the fallbacks, and two instances of a kind — green
 
 ## Consistency notes
 
@@ -154,6 +147,54 @@ consistency_check:
 
 **Operator decision 2026-12-25 (fourth round, issue #2502).** Opened directly, the settings section edits the view opened last, remembered locally; only without one does it fall back to the first view of the default dashboard. This replaces the planning reading "first view of the default dashboard" above. Planning reading added with it: a remembered view that has been deleted since falls back the same way.
 
+
+### Re-run 2026-12-30
+
+Result as handed over by the main session: nothing blocks the start. The commit the reviewer ran on was not handed
+over, hence `@unrecorded` in the frontmatter. Its requirements for the implementation: change REQ-045 first; from
+600 px up the gear and the empty state open the widget catalog on the dashboard; store the derived first dashboard
+before creating a second one; keep the start selection extensible for F-53.
+
+**Overlap with F-53 (proceed).** F-53 adds five templates as a third kind of start to the create dialog. The two stay
+separate because F-23 builds the dialog, the limit and the create endpoint, and F-53 only adds content. The endpoint
+takes the views of the new dashboard as sent, so a template needs no new route.
+
+**Operator decisions 2026-12-30 (issue #2502).** (1) All local dashboards are taken over from light mode, appended up to
+the limit of 10; the rest stays local and is reported. (2) Managing works at every width. (3) A bookmark of another
+garden shows the 404 page with a hint. (4) Resetting the last dashboard resets it as a whole; a view can be reset on its
+own. (5) A menu item sets the default dashboard. (6) In the settings section "add" replaces the switch, removal is per
+instance. (7) "Configure" and "reset" stay there below 600 px. acceptance-2 carries (4) and (5), acceptance-9 (6) and (7).
+
+The frontmatter block until this run, unchanged:
+
+```yaml
+consistency_check:
+  performed_at: 2026-12-25
+  agent_version: feature-consistency-reviewer@a4e1dca56
+  findings:
+    - kind: overlap
+      target: F-11
+      resolution: proceed
+      evidence: "F-11 is done; the section lives in DisplaySettingsGroup.tsx:187, the references at DashboardPage.tsx:313,:420. F-23 acceptance-9 (acceptance-5 before the split of 2026-12-25) reduces exactly this section to a link from 600 px on."
+      rationale: "The paragraph of 2026-11-17 still carries; the order it demanded (F-11 first) has happened."
+    - kind: drift
+      target: spec/req/REQ-045_Individualisierbares-Dashboard.md:445
+      resolution: proceed
+      evidence: "REQ-045 :445-451 (#3360, 2026-12-24) puts arranging below 600 px into the settings and offers no edit mode there; DashboardPage.tsx:340,:355-363 and dashboard.edit.phoneHint (locales/de/pages.json:9000) send phone users to 'Widgets verwalten'. acceptance-5 left only a link in the settings."
+      rationale: "Resolved by operator decision 2026-12-25 (variant A): below 600 px the settings section keeps adding, removing, order and size; since the split of 2026-12-25 this is acceptance-9."
+    - kind: prior-art
+      target: src/frontend/src/components/dashboard/DashboardEditGrid.tsx:220
+      resolution: proceed
+      evidence: "Resize handle 48 px and always visible (:220-232), kebab and menu rows 48 px (WidgetFrame.tsx:193-216,:244-304), toggle 48 px (DashboardPage.tsx:276-290). acceptance-7 concerns new controls only."
+    - kind: prior-art
+      target: src/frontend/src/routes/AppRoutes.tsx:328
+      resolution: proceed
+      evidence: "Only the route 'dashboard' exists (:328-335), no sub-path. F-11 acceptance-4 (unknown settings group) is the pattern for the 404."
+    - kind: drift
+      target: src/frontend/src/components/dashboard/widgets/PlantGridWidget.tsx:56
+      resolution: proceed
+      evidence: "The plant_grid filters hang on URL parameters per widget type (pg_phase, pg_location, pg_task; :56-61), not per instance. Two instances after acceptance-5 share the filters."
+```
 
 ## Risks
 

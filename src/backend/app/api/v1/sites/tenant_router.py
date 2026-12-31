@@ -147,6 +147,10 @@ def update_site(
     `soil_water_capacity_default_mm_per_dm` (REQ-037 v1.6, F-29) is lead only: setting, changing or clearing it
     (`null`) without the lead role is 403; the stored value sent back unchanged is not refused, and a body without
     the key keeps it.
+
+    The frost dates (`last_frost_date_avg`, `first_frost_date_avg`, `eisheilige_date`; REQ-015-A §4) count by month
+    and day only. A body without the key keeps the stored date; `null` clears it, and the last and first frost then
+    return to the reference value of the site's hardiness zone if it has one.
     """
     existing = service.get_site(key, tenant_key=ctx.tenant_key)
     site = Site(**body.model_dump(), tenant_key=ctx.tenant_key)
@@ -167,6 +171,7 @@ def update_site(
         tenant_key=ctx.tenant_key,
         role=ctx.role,
         keep_soil_water_capacity_default="soil_water_capacity_default_mm_per_dm" not in body.model_fields_set,
+        frost_dates_sent=body.model_fields_set,
     )
     return _site_response(updated, service)
 

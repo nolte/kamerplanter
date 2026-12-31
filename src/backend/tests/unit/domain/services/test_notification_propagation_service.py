@@ -65,8 +65,7 @@ class TestTaskDueSync:
         # notification title must use it too (an English title would never match
         # what the user sees on the task detail page).
         service.sync_task_due_notification(
-            _task(name="Water indoor plants", name_de="Zimmerpflanzen gießen"),
-            recipient_user_key="owner",
+            _task(name="Water indoor plants", name_de="Zimmerpflanzen gießen", acting_user_key="owner")
         )
         rows = repo.all_rows()
         assert len(rows) == 1
@@ -89,14 +88,14 @@ class TestTaskDueSync:
 
     def test_actor_owns_due_notification_over_assignee(self, service, repo):
         # The acting owner (editor) receives the due notification, not the assignee.
-        service.sync_task_due_notification(_task(assigned_to_user_key="assignee"), recipient_user_key="owner")
+        service.sync_task_due_notification(_task(assigned_to_user_key="assignee", acting_user_key="owner"))
         rows = repo.all_rows()
         assert len(rows) == 1
         assert rows[0].user_key == "owner"
 
     def test_unassigned_task_with_actor_notifies_owner(self, service, repo):
         # An unassigned task still notifies its acting owner (threaded from the API).
-        service.sync_task_due_notification(_task(assigned_to_user_key=None), recipient_user_key="owner")
+        service.sync_task_due_notification(_task(assigned_to_user_key=None, acting_user_key="owner"))
         rows = repo.all_rows()
         assert len(rows) == 1
         assert rows[0].user_key == "owner"
@@ -105,15 +104,20 @@ class TestTaskDueSync:
     def test_plant_scoped_care_reminder_task_is_skipped(self, service, repo):
         # A plant-scoped care task is owned by the care path → skipped here.
         service.sync_task_due_notification(
-            _task(category="care_reminder", entity_key="plant1"), recipient_user_key="owner"
+            _task(
+                category="care_reminder",
+                entity_type="plant_instance",
+                entity_key="plant1",
+                reminder_type="watering",
+                acting_user_key="owner",
+            )
         )
         assert repo.all_rows() == []
 
     def test_standalone_care_task_gets_due_notification(self, service, repo):
         # A standalone care task (no plant) has no care-path counterpart → notify.
         service.sync_task_due_notification(
-            _task(category="care_reminder", entity_key=None, entity_type=None),
-            recipient_user_key="owner",
+            _task(category="care_reminder", entity_key=None, entity_type=None, acting_user_key="owner")
         )
         rows = repo.all_rows()
         assert len(rows) == 1
@@ -140,7 +144,7 @@ class TestTaskDueSync:
 class TestTaskReassign:
     def test_new_assignee_gets_assignment_and_owner_keeps_due(self, service, repo):
         # The owner ("owner") holds the due notification ...
-        service.sync_task_due_notification(_task(assigned_to_user_key="user-a"), recipient_user_key="owner")
+        service.sync_task_due_notification(_task(assigned_to_user_key="user-a", acting_user_key="owner"))
         # ... reassigning from user-a to user-b delivers an assignment to user-b.
         reassigned = _task(assigned_to_user_key="user-b")
         service.on_task_reassigned(reassigned, previous_user_key="user-a")
@@ -161,7 +165,7 @@ class TestTaskReassign:
         assert repo.all_rows() == []
 
     def test_reassign_to_none_removes_previous_assignment_only(self, service, repo):
-        service.sync_task_due_notification(_task(assigned_to_user_key="user-a"), recipient_user_key="owner")
+        service.sync_task_due_notification(_task(assigned_to_user_key="user-a", acting_user_key="owner"))
         service.on_task_reassigned(_task(assigned_to_user_key="user-a"), previous_user_key=None)
         # Unassigning drops the assignment notification ...
         service.on_task_reassigned(_task(assigned_to_user_key=None), previous_user_key="user-a")

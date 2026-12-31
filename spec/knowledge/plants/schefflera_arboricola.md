@@ -72,7 +72,7 @@
 | Giftig für Kinder | true | `species.toxicity.is_toxic_children` |
 | Giftige Pflanzenteile | leaves, stems, berries | `species.toxicity.toxic_parts` |
 | Giftige Inhaltsstoffe | calcium_oxalate_raphides, saponins | `species.toxicity.toxic_compounds` |
-| Schweregrad | moderate | `species.toxicity.severity` |
+| Schweregrad | mild | `species.toxicity.severity` |
 | Kontaktallergen | true (Saft — bei empfindlichen Personen Hautreizungen) | `species.allergen_info.contact_allergen` |
 | Pollenallergen | false | `species.allergen_info.pollen_allergen` |
 
@@ -357,3 +357,11 @@ Renate,Schefflera arboricola,"ornamental;compact;dark_green",clone
 20. [Clemson HGIC — Schefflera factsheet](https://hgic.clemson.edu/factsheet/schefflera-2/) — Mindesttemperatur, Überwinterung (frost_free), Innenraumkultur
 RHS -- Schefflera arboricola (Position: Partial shade; Kulturtext „bright indirect light“; Lichtanspruch): https://www.rhs.org.uk/plants/70437/schefflera-arboricola/details
 <!-- /Quelle: Steckbrief-Erweiterung 2026-06 -->
+<!-- Quelle: Toxizitätsrecherche 2026-12 (#3456) -->
+21. [ASPCA APCC](https://www.aspca.org/pet-care/aspca-poison-control/toxic-and-non-toxic-plants/schefflera) — Toxizität: giftig für Katzen, Hunde (ganze Gattung)
+22. [Siroka 2023 (Toxins review)](https://mdpi-res.com/d_attachment/toxins/toxins-15-00346/article_deploy/toxins-15-00346.pdf) — Toxizität: giftig für Katzen, Hunde (Art)
+23. [NC State Extension](https://plants.ces.ncsu.edu/plants/schefflera-arboricola/) — Toxizität: giftig für Katzen, Hunde (Art)
+24. [Pet Poison Helpline](https://www.petpoisonhelpline.com/poison/schefflera/) — Toxizität: giftig für Katzen, Hunde (Art)
+25. [Cats Protection](https://www.cats.org.uk/media/sbljeren/cats_protection_guide_indoor_plants.pdf) — Toxizität: giftig für Katzen (ganze Gattung)
+26. [CliniTox Zurich](https://www.vetpharm.uzh.ch/GIFTDB/PFLANZEN/0114_tox.htm) — Toxizität: giftig für Hunde (Art)
+<!-- /Quelle: Toxizitätsrecherche 2026-12 (#3456) -->

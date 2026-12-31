@@ -6,8 +6,9 @@ import {
   DEFAULT_WIDGETS_BY_LEVEL,
 } from '@/config/dashboardWidgetCatalog';
 import {
+  addWidget,
   moveWidget,
-  toggleWidget,
+  removeWidget,
   resizeWidget,
   sortByReadingOrder,
   copyPlacementsToAllBreakpoints,
@@ -106,10 +107,10 @@ describe('dashboardLayoutOps', () => {
     expect(order).toEqual(['b', 'a']);
   });
 
-  it('toggleWidget removes an active widget and adds an inactive one', () => {
-    const removed = toggleWidget(base, 'tasks_today');
+  it('removeWidget removes one widget and addWidget adds one of a kind', () => {
+    const removed = removeWidget(base, 'a');
     expect(removed.widgets.map((w) => w.widget_key)).toEqual(['care_reminders']);
-    const added = toggleWidget(removed, 'tasks_today');
+    const added = addWidget(removed, 'tasks_today');
     expect(added.widgets.map((w) => w.widget_key)).toContain('tasks_today');
   });
 

@@ -10,7 +10,7 @@ provenance metadata around each propagation action.
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Literal
+from typing import Literal, NamedTuple
 
 from pydantic import BaseModel, Field
 
@@ -32,6 +32,20 @@ PropagationMethod = Literal[
     "offset",
     "other",
 ]
+
+
+#: What the parent is to the child, on the ``descended_from`` edge (REQ-017 §2).
+LineageRelationship = Literal["clone", "seed_mother", "seed_father", "rootstock", "division"]
+
+_VEGETATIVE_METHODS = frozenset({"clone", "cutting", "layering", "offset"})
+
+
+class LineageLink(NamedTuple):
+    """One ``descended_from`` edge an event asks for; ``relationship`` is ``None`` where the method says nothing."""
+
+    child_key: str
+    parent_key: str
+    relationship: LineageRelationship | None
 
 
 class PropagationEvent(BaseModel):
@@ -67,6 +81,29 @@ class PropagationEvent(BaseModel):
     updated_at: datetime | None = None
 
     model_config = {"populate_by_name": True}
+
+    def lineage_links(self) -> list[LineageLink]:
+        """Every result plant descends from every source plant, each pair once (#3468).
+
+        The event names no parent roles, so the order decides for a seed: the first parent is the mother, a further
+        one a father; a lone parent (unknown father) is the mother. A graft names its rootstock(s) as sources.
+        """
+        parents = list(dict.fromkeys(key for key in self.parent_plant_keys if key))
+        children = list(dict.fromkeys(key for key in self.child_plant_keys if key))
+        return [
+            LineageLink(child, parent, self._relationship(position))
+            for child in children
+            for position, parent in enumerate(parents)
+        ]
+
+    def _relationship(self, parent_position: int) -> LineageRelationship | None:
+        if self.method == "seed":
+            return "seed_mother" if parent_position == 0 else "seed_father"
+        if self.method == "graft":
+            return "rootstock"
+        if self.method == "division":
+            return "division"
+        return "clone" if self.method in _VEGETATIVE_METHODS else None
 
 
 class PropagationBatch(BaseModel):

@@ -32,6 +32,7 @@ from app.domain.models.phase import NutrientProfile, RequirementProfile
 from app.domain.models.species import Species
 from app.migrations.cultivar_seed import build_cultivar, global_cultivars
 from app.migrations.seed_catalogue_species import catalogue_species, name_held_by_tenant
+from app.migrations.seed_enrichment import fill_empty_fields
 from app.migrations.seed_ipm_rows import seed_ipm_rows
 from app.migrations.seed_phase_ownership import phases_owned_elsewhere
 from app.migrations.seed_photoperiod_source import stamp_unchanged_photoperiods
@@ -346,22 +347,14 @@ def run_seed_adventskalender() -> None:  # noqa: C901, PLR0912, PLR0915
 
     # ── §3: Enrich existing species ──────────────────────────────────────
     for sci_name, updates in species_enrichment.items():
-        existing = catalogue_species(species_repo, sci_name)
-        if not existing:
+        enriched = catalogue_species(species_repo, sci_name)
+        if not enriched:
             logger.info("enrichment_species_not_found", name=sci_name)
             continue
 
-        species_key_map[sci_name] = existing.key or ""
-        needs_update = False
-
-        for field, value in updates.items():
-            current = getattr(existing, field, None)
-            if current is None or current == "" or current == []:
-                setattr(existing, field, value)
-                needs_update = True
-
-        if needs_update:
-            species_repo.update(existing.key or "", existing)
+        species_key_map[sci_name] = enriched.key or ""
+        if fill_empty_fields(enriched, updates):
+            species_repo.update(enriched.key or "", enriched)
             logger.info("species_enriched", name=sci_name)
         else:
             logger.info("species_already_enriched", name=sci_name)

@@ -111,7 +111,8 @@ src/backend/app/tasks/
 | `generate_due_care_reminders` | daily 06:00 | Create care reminders |
 | `watering-generate-tasks-daily` | daily 05:00 | Watering tasks from weekly plans |
 | `auto-phase-transitions` | daily 04:00 | Check GDD-based phase transitions |
-| `enrichment-sync` | weekly | Update master data from GBIF/Perenual |
+| `enrichment-incremental-daily`, `enrichment-full-weekly` | daily, weekly | Enrich shipped species from GBIF/Perenual (only with `ENRICHMENT_SCHEDULED_SYNC_ENABLED`) |
+| `plant-events-reconcile-daily` | daily 05:45 | Add missing events to the history of the plants (REQ-055, queue `bulk`) |
 | `cleanup-expired-tokens` | hourly | Delete expired refresh tokens |
 
 ## Authentication

@@ -11,6 +11,13 @@ interface Props {
   toxicity: Toxicity | null | undefined;
 }
 
+/** The groups REQ-001 records, ordered by protective priority (children first). */
+const GROUPS = [
+  ['children', 'is_toxic_children'],
+  ['cats', 'is_toxic_cats'],
+  ['dogs', 'is_toxic_dogs'],
+] as const;
+
 /**
  * Level-independent species toxicity warning (REQ-001 / REQ-021 safety exception).
  *
@@ -19,30 +26,50 @@ interface Props {
  * including `beginner`, because it protects humans and pets. Do NOT wrap this in
  * an expertise-level or module-visibility guard.
  *
- * Returns `null` when the species is genuinely non-toxic — i.e. no affected
- * group is flagged and the severity is unset or `none` — so beginners are never
- * shown a false alarm. A warning appears only when real toxicity is present.
+ * Three outcomes (#3456): a warning when the species is toxic, which also names the
+ * groups nobody has data on; a calmer notice when nothing toxic is known but at least
+ * one group is unknown; and `null` only when every group is confirmed not toxic.
  */
 export default function ToxicityBadge({ toxicity }: Props) {
   const { t } = useTranslation();
 
-  // Affected groups, ordered by protective priority (children first). Memoised
-  // because it returns a new array that feeds a mapped render below.
-  const affectedGroups = useMemo(() => {
-    if (!toxicity) return [] as const;
-    const groups: ('children' | 'cats' | 'dogs')[] = [];
-    if (toxicity.is_toxic_children) groups.push('children');
-    if (toxicity.is_toxic_cats) groups.push('cats');
-    if (toxicity.is_toxic_dogs) groups.push('dogs');
-    return groups;
-  }, [toxicity]);
+  // Memoised because the new arrays feed mapped renders below. Missing data, a
+  // missing field and `null` all mean "unknown"; only `false` is an all-clear.
+  const { affectedGroups, unknownGroups } = useMemo(
+    () => ({
+      affectedGroups: GROUPS.filter(([, field]) => toxicity?.[field] === true).map(([g]) => g),
+      unknownGroups: GROUPS.filter(([, field]) => toxicity?.[field] == null).map(([g]) => g),
+    }),
+    [toxicity],
+  );
 
   const severity = toxicity?.severity ?? null;
   const hasSeverity = severity !== null && severity !== 'none';
   const isToxic = affectedGroups.length > 0 || hasSeverity;
 
-  // Non-toxic or missing data → render nothing (no false alarm for beginners).
-  if (!toxicity || !isToxic) return null;
+  const unknownLine = unknownGroups.length > 0 && (
+    <Typography variant="body2" data-testid="toxicity-unknown-groups">
+      <strong>{t('pages.species.toxicity.unknownGroupsLabel')}:</strong>{' '}
+      {unknownGroups.map((group) => t(`pages.species.toxicity.affected.${group}`)).join(', ')}
+    </Typography>
+  );
+
+  if (!toxicity || !isToxic) {
+    // Confirmed not toxic for every group → no notice, no false alarm.
+    if (unknownGroups.length === 0) return null;
+    return (
+      <Alert
+        severity="info"
+        variant="outlined"
+        role="note"
+        sx={{ mb: 2 }}
+        data-testid="species-toxicity-unknown"
+      >
+        <Typography variant="body2">{t('pages.species.toxicity.unknown')}</Typography>
+        {unknownGroups.length < GROUPS.length && unknownLine}
+      </Alert>
+    );
+  }
 
   // Severe toxicity gets the highest-contrast error palette; anything else uses
   // the amber warning palette. Both meet WCAG contrast on light/dark themes.
@@ -101,6 +128,8 @@ export default function ToxicityBadge({ toxicity }: Props) {
           {toxicity.toxic_compounds.join(', ')}
         </Typography>
       )}
+
+      {unknownLine}
     </Alert>
   );
 }

@@ -13,6 +13,7 @@ from pydantic import ValidationError
 from app.common.datetimes import as_utc
 from app.common.enums import TaskCategory
 from app.common.exceptions import NotFoundError, RunPhaseUndoRefusedError
+from app.common.source_changes import SourceAction, SourceChange
 from app.common.types import PlantingRunKey
 from app.data_access.arango import collections as col
 from app.data_access.arango.transactions import TransactionAql, stream_transaction
@@ -244,7 +245,9 @@ FOR started IN @tasks
   FOR task IN {col.TASKS}
     FILTER task._key == started.task_key AND task.tenant_key == @tenant_key
       AND task.entity_type == 'plant_instance' AND task.entity_key == started.plant_key AND task.status == 'pending'
-    UPDATE task WITH {{status: 'dormant', due_date: started.due_date, updated_at: @now}} IN {col.TASKS}
+    UPDATE task WITH {{
+      status: 'dormant', due_date: started.due_date, acting_user_key: null, updated_at: @now
+    }} IN {col.TASKS}
     RETURN NEW._key
 """
 
@@ -409,6 +412,8 @@ class ArangoRunPhaseUndoRepository(IRunPhaseUndoRepository):
                 items=[{"owner": owner, "history_key": key} for owner, key in opened],
                 undone={"exited_at": now, "undone_at": now, "undone_by_user_key": user_key, "updated_at": now},
             )
+            for _owner, key in opened:
+                txn.report_change(SourceChange(col.PHASE_HISTORIES, str(key), SourceAction.EDITED))
             closed = [
                 {"owner": owner, **entry.model_dump()}
                 for owner, entries in (

@@ -51,7 +51,7 @@ Das Array ist optional in `SpeciesCreate` (Standard: leere Liste) und in `Specie
 
 #### Species — Feld `toxicity` / `allergen_info`
 
-Das Objektfeld `toxicity` erfasst die Giftigkeit einer Art getrennt für Katzen, Hunde und Kinder (`is_toxic_cats`/`is_toxic_dogs`/`is_toxic_children`), die betroffenen Pflanzenteile (`toxic_parts`), die verantwortlichen Wirkstoffe (`toxic_compounds`) sowie den Schweregrad (`severity`: `none`/`mild`/`moderate`/`severe`). `allergen_info` ergänzt Kontakt- und Pollenallergen-Flags. Das flache Passthrough-Feld `toxicity_severity` (`low`/`moderate`/`high`) bleibt aus historischen Daten erhalten und wird **nicht** auf `toxicity.severity` gemappt. Alle Felder sind optional (`null`, wenn nicht gepflegt).
+Das Objektfeld `toxicity` erfasst die Giftigkeit einer Art getrennt für Katzen, Hunde und Kinder (`is_toxic_cats`/`is_toxic_dogs`/`is_toxic_children`), die betroffenen Pflanzenteile (`toxic_parts`), die verantwortlichen Wirkstoffe (`toxic_compounds`) sowie den Schweregrad (`severity`: `none`/`mild`/`moderate`/`severe`). `allergen_info` ergänzt Kontakt- und Pollenallergen-Flags. Auch dort heißt `null` unbekannt. Jede der drei Gruppen ist `true` (giftig), `false` (belegt nicht giftig) oder `null` bzw. nicht vorhanden (unbekannt, die Vorgabe); lies unbekannt nie als „nicht giftig“. Die Migration v0121 bewahrt die Werte, die sie auf unbekannt gesetzt hat, in `toxicity_before_v0121` auf. Das flache Passthrough-Feld `toxicity_severity` (`low`/`moderate`/`high`) bleibt aus historischen Daten erhalten und wird **nicht** auf `toxicity.severity` gemappt. Alle Felder sind optional (`null`, wenn nicht gepflegt).
 
 #### Species — Feld `seed_profile`
 
@@ -175,7 +175,7 @@ planned → active → harvesting → completed
 
 | Collection | Beschreibung | Wichtige Felder |
 |-----------|-------------|----------------|
-| `propagation_events` | Vermehrungsereignisse — aktuell nur der automatische Kindel-Klon-Fall (D10) | `method` (`clone`), `parent_plant_keys[]`, `child_plant_keys[]`, `happened_at` |
+| `propagation_events` | Vermehrungsereignisse — von dir erfasst oder vom automatischen Kindel (D10) | `method`, `parent_plant_keys[]`, `child_plant_keys[]`, `happened_at` |
 
 ### Sonstiges
 
@@ -227,7 +227,7 @@ planned → active → harvesting → completed
 | `current_phase` | `plant_instances` | `growth_phases` | Aktuelle Phase der Pflanze |
 | `phase_history_edge` | `plant_instances` | `phase_histories` | Phasenhistorie der Pflanze |
 | `follows_plan` | `plant_instances` | `nutrient_plans` | Pflanze folgt Nährlösungsplan |
-| `descended_from` | `plant_instances` (Kindel) | `plant_instances` (Mutter) | Genetische Abstammung — aktuell nur der automatische Kindel-Klon-Fall bei monokarpischen Pflanzen (REQ-017) |
+| `descended_from` | `plant_instances` (Nachkomme) | `plant_instances` (Elternteil) | Genetische Abstammung aus Vermehrungsereignissen und automatischen Kindeln. `relationship`: `clone`, `seed_mother`, `seed_father`, `rootstock` oder `division`; `propagation_event_key`: das Ereignis, das die Kante angelegt hat (REQ-017) |
 
 ### Pflanzdurchlauf-Graph
 

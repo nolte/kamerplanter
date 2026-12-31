@@ -72,7 +72,13 @@ class _World:
         self.notifications = FakeNotificationRepo()
         self.demands = InMemoryIrrigationDemandRepo([demand] if demand else [])
         self.plant = SimpleNamespace(
-            key=PLANT_KEY, plant_name=PLANT_LABEL, instance_id="MON-1", tenant_key=TENANT, removed_on=None
+            species_key=None,
+            cultivar_key=None,
+            key=PLANT_KEY,
+            plant_name=PLANT_LABEL,
+            instance_id="MON-1",
+            tenant_key=TENANT,
+            removed_on=None,
         )
         plants = MagicMock()
         plants.get_by_key.side_effect = lambda key: self.plant if key == PLANT_KEY else None
@@ -345,7 +351,7 @@ def test_the_users_own_due_date_replaces_the_deferral() -> None:
     assert previous is not None
     edited = previous.model_copy(update={"due_date": DUE + timedelta(days=1)})
 
-    updated = service.update_task("task-due", edited, previous=previous, actor_user_key=USER)
+    updated = service.update_task("task-due", edited, previous=previous)
 
     assert (updated.watering_deferral, updated.deferral_restored_on) == (None, TODAY)
 

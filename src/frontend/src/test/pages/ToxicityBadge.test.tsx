@@ -150,13 +150,57 @@ describe('ToxicityBadge — component', () => {
     expect(screen.getByText(i18n.t('enums.toxicitySeverity.mild'))).toBeInTheDocument();
   });
 
-  it('renders nothing when toxicity is null', () => {
+  it.each(['de', 'en'])('says that the data is unknown when toxicity is null (%s)', async (lng) => {
+    await i18n.changeLanguage(lng);
     renderWithProviders(<ToxicityBadge toxicity={null} />);
+
+    const notice = screen.getByTestId('species-toxicity-unknown');
+    expect(notice).toHaveTextContent(
+      lng === 'de'
+        ? 'Toxizitätsdaten unbekannt — Vorsicht bei Haustieren und Kleinkindern.'
+        : 'Toxicity data unknown — be careful with pets and small children.',
+    );
+    // Calmer than the warning: no assertive alert role.
+    expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.queryByTestId('species-toxicity-badge')).toBeNull();
   });
 
-  it('renders nothing when the species is non-toxic (all flags false, severity none)', () => {
+  it('renders nothing when the species is confirmed non-toxic for every group', () => {
     renderWithProviders(<ToxicityBadge toxicity={makeToxicity({ severity: 'none' })} />);
+    expect(screen.queryByTestId('species-toxicity-badge')).toBeNull();
+    expect(screen.queryByTestId('species-toxicity-unknown')).toBeNull();
+  });
+
+  it('names the unknown groups below the warning of a toxic species', () => {
+    renderWithProviders(
+      <ToxicityBadge
+        toxicity={makeToxicity({ is_toxic_cats: true, is_toxic_dogs: null, is_toxic_children: null })}
+      />,
+    );
+
+    const badge = screen.getByTestId('species-toxicity-badge');
+    expect(within(badge).getByTestId('toxicity-unknown-groups')).toHaveTextContent(
+      'Unbekannt für: Kinder, Hunde',
+    );
+    expect(screen.queryByTestId('toxicity-affected-dogs')).toBeNull();
+    expect(screen.queryByTestId('species-toxicity-unknown')).toBeNull();
+  });
+
+  it('names no unknown group when every group is known', () => {
+    renderWithProviders(<ToxicityBadge toxicity={makeToxicity({ is_toxic_cats: true })} />);
+    expect(screen.getByTestId('species-toxicity-badge')).toBeInTheDocument();
+    expect(screen.queryByTestId('toxicity-unknown-groups')).toBeNull();
+  });
+
+  it('names the unknown groups when the known ones are not toxic', () => {
+    renderWithProviders(
+      <ToxicityBadge toxicity={makeToxicity({ is_toxic_children: null, severity: 'none' })} />,
+    );
+
+    const notice = screen.getByTestId('species-toxicity-unknown');
+    expect(within(notice).getByTestId('toxicity-unknown-groups')).toHaveTextContent(
+      'Unbekannt für: Kinder',
+    );
     expect(screen.queryByTestId('species-toxicity-badge')).toBeNull();
   });
 });
@@ -182,12 +226,26 @@ describe('SpeciesDetailPage — toxicity badge visibility (REQ-021 safety except
     expect(screen.getByTestId('species-toxicity-badge')).toBeInTheDocument();
   });
 
-  it('omits the toxicity badge for a non-toxic species', async () => {
+  it.each(['beginner', 'intermediate', 'expert'] as const)(
+    'shows the unknown notice for a species without data (%s)',
+    async (level) => {
+      renderWithProviders(<SpeciesDetailPage />, {
+        store: makeStore(level, makeSpecies({ toxicity: null })),
+      });
+
+      await screen.findByRole('tab', { name: i18n.t('pages.species.overviewTab') });
+      expect(screen.getByTestId('species-toxicity-unknown')).toBeInTheDocument();
+      expect(screen.queryByTestId('species-toxicity-badge')).toBeNull();
+    },
+  );
+
+  it('omits badge and notice for a confirmed non-toxic species', async () => {
     renderWithProviders(<SpeciesDetailPage />, {
-      store: makeStore('beginner', makeSpecies({ toxicity: null })),
+      store: makeStore('beginner', makeSpecies({ toxicity: makeToxicity({ severity: 'none' }) })),
     });
 
     await screen.findByRole('tab', { name: i18n.t('pages.species.overviewTab') });
     expect(screen.queryByTestId('species-toxicity-badge')).toBeNull();
+    expect(screen.queryByTestId('species-toxicity-unknown')).toBeNull();
   });
 });

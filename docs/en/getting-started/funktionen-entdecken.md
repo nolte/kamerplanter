@@ -106,7 +106,7 @@ Connect sensors -- manually, via Home Assistant, or via MQTT. Kamerplanter displ
 
 ### Actuator Control
 
-Control fans, lights, and pumps via Home Assistant or MQTT. Rule-based control with hysteresis and safety limits.
+Control fans, lights, and pumps via Home Assistant. Rule-based control with hysteresis and safety limits.
 
 **Learn more:** [Actuator Control](../user-guide/actuator-control.md)
 

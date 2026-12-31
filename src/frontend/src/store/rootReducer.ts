@@ -35,16 +35,18 @@ import overwinteringProfilesReducer from './slices/overwinteringProfilesSlice';
 import seasonReducer from './slices/seasonSlice';
 import dashboardReducer from './slices/dashboardSlice';
 import offlineReducer from './slices/offlineSlice';
-// Type only: the slice itself is injected by the lazy plan route (REQ-053 WP 2.3), so its code
-// stays out of the initial bundle.
+// Type only: these slices are injected by the lazy code that uses them, so they stay out of the initial
+// bundle (the plan route, REQ-053 WP 2.3; the dashboards, REQ-045 §3.7).
+import type { DashboardsState } from './slices/dashboardsSlice';
 import type { GardenPlanState } from '@/features/gardenPlanner/state/gardenPlanSlice';
 
 /**
- * Slices that are not part of the initial bundle and are injected when their route loads
+ * Slices that are not part of the initial bundle and are injected when the code that uses them loads
  * (`registerLazySlice(slice)`, see `lazySlices.ts`). They are optional in the state until then.
  */
 export interface LazyLoadedSlices {
   gardenPlan: GardenPlanState;
+  dashboards: DashboardsState;
 }
 
 /** Every slice the application mounts at start-up; lazy ones join through `injectInto`. */

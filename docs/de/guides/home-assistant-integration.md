@@ -495,6 +495,37 @@ action:
       message: "Heizung eingeschaltet (Frostschutz 5 Grad C)."
 ```
 
+### Pflege-Zusammenfassung {#pflege-zusammenfassung}
+
+Sind morgens mindestens zwei Pflanzen fällig, feuert Kamerplanter ein einziges Event `kamerplanter_care_summary` statt eines `kamerplanter_notification` je Erinnerung. Ist nur eine Pflanze fällig oder ist **Zusammenfassung** in deinen Benachrichtigungs-Einstellungen aus, bleibt es bei `kamerplanter_notification`. Eine Automation, die auf jede Pflegeerinnerung reagieren soll, braucht deshalb beide Auslöser.
+
+Das Beispiel nennt alle Pflanzen, die heute Wasser brauchen:
+
+```yaml
+alias: "KP: Heute gießen"
+trigger:
+  - platform: event
+    event_type: kamerplanter_care_summary
+action:
+  - service: notify.mobile_app_phone
+    data:
+      title: "{{ trigger.event.data.title }}"
+      message: >
+        {% for r in trigger.event.data.data.reminders if r.reminder_type == 'watering' %}
+        {{ r.plant_name }}{{ ", " if not loop.last }}
+        {% endfor %}
+```
+
+Unter `trigger.event.data.data` findest du:
+
+| Feld | Inhalt |
+|------|--------|
+| `count`, `plant_count` | Anzahl der Erinnerungen und der Pflanzen |
+| `plant_keys`, `notification_keys` | Schlüssel aller Pflanzen und aller Benachrichtigungen |
+| `reminders` | Je Erinnerung `notification_key`, `type`, `plant_key`, `plant_name`, `reminder_type`, `task_key`, `due_date`, `urgency` |
+
+Mit dem `notification_key` eines Eintrags kannst du die einzelne Erinnerung weiterhin über die Aktion `kamerplanter.confirm_care` bestätigen. Das geht nur mit dem API-Schlüssel des Kontos, an das die Erinnerung ging; mit jedem anderen wird sie nicht gefunden.
+
 ### Erntebereitschaft: Push-Benachrichtigung
 
 ```yaml

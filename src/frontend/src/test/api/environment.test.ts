@@ -106,4 +106,27 @@ describe('environment api endpoints', () => {
     expect(result.stopped).toEqual(['a1']);
     expect(scenario).toMatchObject({ scenario: 'fire_alarm' });
   });
+
+  it('reads and lifts the emergency stop and confirms a command to a locked device (#3471)', async () => {
+    const bodies: unknown[] = [];
+    const status = { active: false, stops: [], devices: [] };
+    server.use(
+      http.get(`${T}/emergency-stop`, () => HttpResponse.json(status)),
+      http.post(`${T}/emergency-stop/lift`, async ({ request }) => {
+        bodies.push(await request.json());
+        return HttpResponse.json(status);
+      }),
+      http.post(`${T}/actuators/:key/command`, async ({ request }) => {
+        bodies.push(await request.json());
+        return HttpResponse.json({ key: 'ev1' });
+      }),
+    );
+    expect(await api.getEmergencyStopStatus()).toEqual(status);
+    await api.liftEmergencyStop(['s1']);
+    await api.sendCommand('a1', 'turn_on', undefined, true);
+    expect(bodies).toEqual([
+      { stop_keys: ['s1'] },
+      { command: 'turn_on', value: null, confirm_locked: true },
+    ]);
+  });
 });

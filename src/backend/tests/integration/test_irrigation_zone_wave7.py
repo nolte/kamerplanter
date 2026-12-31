@@ -508,3 +508,22 @@ class TestCoupling:
         changes = repo.actuator_state_changes("act_a", tenant_key=A, since=NOW - timedelta(days=30), until=NOW)
 
         assert [change.new_state for change in changes] == ["on", "off"]  # the state at the start, then the switch
+
+    def test_an_mqtt_actuator_has_no_switches(self, db) -> None:
+        """#3463: its old events say ``success`` although no command ever reached the device."""
+        db.collection(col.ACTUATORS).insert({"_key": "act_mqtt", "tenant_key": A, "protocol": "mqtt"})
+        db.collection(col.CONTROL_EVENTS).insert(
+            {
+                "tenant_key": A,
+                "actuator_key": "act_mqtt",
+                "success": True,
+                "timestamp": (NOW - timedelta(days=5)).isoformat(),
+                "new_state": "on",
+            }
+        )
+
+        changes = ArangoIrrigationZoneRepository(db).actuator_state_changes(
+            "act_mqtt", tenant_key=A, since=NOW - timedelta(days=30), until=NOW
+        )
+
+        assert changes == []

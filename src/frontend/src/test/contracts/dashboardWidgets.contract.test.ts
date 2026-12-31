@@ -5,6 +5,7 @@ import {
   WIDGET_CATEGORIES,
   dashboardWidgetCatalog,
 } from '@/config/dashboardWidgetCatalog';
+import { configValueError } from '@/lib/widgetConfig';
 import { moduleCatalog } from '@/config/moduleCatalog';
 import de from '@/i18n/locales/de/pages.json';
 import en from '@/i18n/locales/en/pages.json';
@@ -48,5 +49,22 @@ describe('dashboard widget catalog contract', () => {
       expect(DEFAULT_WIDGETS_BY_LEVEL[def.defaultLevel], def.key).toContain(def.key);
     }
     expect(DEFAULT_WIDGETS_BY_LEVEL.expert).toHaveLength(contractKeys.length);
+  });
+
+  it('shows the plant tiles from the first level on (F-24 acceptance-6)', () => {
+    expect(contract.widgets.plant_grid.default_level).toBe('beginner');
+    expect(DEFAULT_WIDGETS_BY_LEVEL.beginner).toContain('plant_grid');
+  });
+
+  it('every choice of a setting has a text, and a default is a value the rule allows', () => {
+    for (const def of Object.values(dashboardWidgetCatalog)) {
+      for (const [name, rule] of Object.entries(def.configSchema)) {
+        for (const choice of rule.choices ?? []) {
+          expect(de.dashboard.config.choices, name).toHaveProperty([name, String(choice)]);
+          expect(en.dashboard.config.choices, name).toHaveProperty([name, String(choice)]);
+        }
+        if (rule.default !== undefined) expect(configValueError(rule, rule.default), name).toBeNull();
+      }
+    }
   });
 });

@@ -47,6 +47,7 @@ from app.api.v1.plant_instances.diary_router import router as tenant_plant_diary
 from app.api.v1.plant_instances.environment_router import router as tenant_plant_environment_router
 from app.api.v1.plant_instances.photo_router import router as tenant_plant_photos_router
 from app.api.v1.plant_instances.tenant_router import router as tenant_plants_router
+from app.api.v1.plant_instances.timeline_router import router as tenant_plant_timeline_router
 from app.api.v1.planting_runs.tenant_router import router as tenant_planting_runs_router
 from app.api.v1.post_harvest.tenant_router import router as tenant_post_harvest_router
 from app.api.v1.print.tenant_router import router as tenant_print_router
@@ -100,6 +101,8 @@ tenant_scoped_router.include_router(tenant_plant_photos_router)
 # shape as the photo gallery above; a plant without a planting run had no
 # reachable diary before this, although REQ-013 §1 grants it one.
 tenant_scoped_router.include_router(tenant_plant_diary_router)
+# REQ-055 §23.3 (F-27) — the read-only timeline of a plant (/plant-instances/{key}/timeline).
+tenant_scoped_router.include_router(tenant_plant_timeline_router)
 # REQ-013 §2.3a — read-only preview of what a diary entry's environment snapshot
 # would contain (/plant-instances/{key}/environment). Called before an entry
 # exists, so it hangs off the plant rather than off the diary prefix.

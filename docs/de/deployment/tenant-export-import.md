@@ -85,6 +85,8 @@ Deine Installation signiert jedes Archiv, das sie schreibt (`manifest.json`, Fel
 !!! warning "Nicht im Archiv"
     Die Schlüssel von Integrationen (zum Beispiel der OpenWeatherMap-Schlüssel einer Wetterquelle) werden aus dem Archiv entfernt. Richte sie in der Zielinstallation neu ein.
 
+    Auch der Ereignis-Index der Pflanzen (`plant_events`) fehlt: Er ist aus Gießprotokollen, Tagebuch, Phasen und den anderen Einträgen abgeleitet, und die stehen im Archiv. Nach dem Import baut eine Hintergrundaufgabe ihn daraus neu auf, mit der Herkunft „Nachgetragen“. Nicht wieder da sind Umzüge zwischen Stellplätzen und Einträge, die sich keiner Pflanze sicher zuordnen lassen.
+
 ---
 
 ## Archiv importieren (Plattform-Admin)

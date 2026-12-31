@@ -51,7 +51,8 @@ Claude Code recognizes the context and automatically activates the `plant-info-d
     - Pests and diseases with beneficial organisms
     - Care and overwintering instructions
     - Crop rotation and companion planting partners
-3. **Create document** — Writes a complete document with all Kamerplanter field references
+3. **Count sources** — Three independent sources make a value established, two only probable. Probable values are listed in the document's source section; below that the field stays open
+4. **Create document** — Writes a complete document with all Kamerplanter field references
 
 ### Result
 

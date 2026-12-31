@@ -59,6 +59,8 @@ import {
   buildSiteResolver,
   gpsToFields,
   gpsToPayload,
+  frostDatesToFields,
+  frostDatesToPayload,
   isWeatherRelevantSiteType,
   siteTypeOptions,
   thresholdsToFields,
@@ -68,6 +70,7 @@ import {
 } from './siteForm';
 import SiteThresholdsSection from './SiteThresholdsSection';
 import SoilWaterCapacityField from './SoilWaterCapacityField';
+import SiteFrostDatesFields from './SiteFrostDatesFields';
 
 const DEFAULT_VALUES: SiteFormData = {
   name: '',
@@ -79,6 +82,7 @@ const DEFAULT_VALUES: SiteFormData = {
   timezone: 'UTC',
   ...thresholdsToFields(null),
   soil_water_capacity_default_mm_per_dm: null,
+  ...frostDatesToFields(null),
 };
 
 export default function SiteDetailPage() {
@@ -180,6 +184,7 @@ export default function SiteDetailPage() {
         timezone: current.timezone ?? 'UTC',
         ...thresholdsToFields(current),
         soil_water_capacity_default_mm_per_dm: current.soil_water_capacity_default_mm_per_dm ?? null,
+        ...frostDatesToFields(current),
       });
       const wc = current.water_config;
       setWaterConfig({
@@ -219,6 +224,8 @@ export default function SiteDetailPage() {
         ...thresholdsToPayload(data, current),
         // REQ-037 v1.6 (F-29): the lead sends the value (`null` clears it); anyone else leaves the key out.
         ...soilWaterDefaultToPayload(data, canChangeSoilWaterSettings),
+        // #3467: only a changed frost date goes out; `null` clears it.
+        ...frostDatesToPayload(data, current),
       });
       notification.success(t('common.save'));
       dispatch(fetchSite(key));
@@ -373,6 +380,17 @@ export default function SiteDetailPage() {
             <FormTimezoneField name="timezone" control={control} label={t('pages.sites.timezone')} helperText={t('pages.sites.timezoneHelper')} required />
           </CardContent>
         </Card>
+
+        {weatherEnabledForType && (
+          <Card variant="outlined" data-testid="site-frost-dates-section">
+            <CardContent component="fieldset" sx={{ border: 'none', p: 0, m: 0, '&:last-child': { pb: 2 }, px: 2, pt: 2 }}>
+              <Typography component="legend" variant="h6" sx={{ pt: 1.5, mb: 0.5 }}>
+                {t('pages.sites.frostDates.title')}
+              </Typography>
+              <SiteFrostDatesFields control={control} setValue={setValue} site={current} />
+            </CardContent>
+          </Card>
+        )}
 
         {showGardenPlan && (
           <SiteThresholdsSection

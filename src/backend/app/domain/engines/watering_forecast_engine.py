@@ -6,16 +6,36 @@ from pydantic import BaseModel, Field
 
 from app.domain.engines.care_reminder_engine import watering_interval_days, winter_care_stops_watering
 from app.domain.engines.season_state_engine import is_calendar_winter
+from app.domain.engines.watering_interval_resolver import NO_PHASE, PhaseWatering, resolve_watering_interval
 from app.domain.models.care_reminder import CareProfile
 
 
 class PhaseInterval(BaseModel):
-    """A time span with a phase-specific watering interval."""
+    """A time span in one phase, with what the phase and the species say about the interval (#3465)."""
 
     phase_name: str
     start_date: date
     end_date: date
-    interval_days: int = Field(ge=1, le=90)
+    #: The value of the phase itself.
+    interval_days: int | None = Field(default=None, ge=1, le=90)
+    #: The value of the cultivar or species for this phase.
+    species_days: int | None = None
+    #: The general value of their watering guide.
+    guide_days: int | None = None
+
+    @property
+    def watering(self) -> PhaseWatering:
+        return PhaseWatering(
+            self.phase_name,
+            species_days=self.species_days,
+            phase_days=self.interval_days,
+            guide_days=self.guide_days,
+        )
+
+
+def phase_on(day: date, phase_intervals: list[PhaseInterval] | None) -> PhaseWatering:
+    """What the phase of *day* says about the interval; nothing on a day outside every span."""
+    return next((pi.watering for pi in phase_intervals or [] if pi.start_date <= day <= pi.end_date), NO_PHASE)
 
 
 class WateringForecastEngine:
@@ -24,11 +44,8 @@ class WateringForecastEngine:
     Uses the CareProfile interval with seasonal/winter adjustments
     to project forward from the last watering confirmation.
 
-    When phase_intervals are provided, uses the phase-specific interval
-    for dates falling within that phase.  Resolution order:
-      1. Cultivar phase_watering_overrides (passed via phase_intervals)
-      2. GrowthPhase.watering_interval_days (passed via phase_intervals)
-      3. CareProfile.watering_interval_learned or watering_interval_days (fallback)
+    ``phase_intervals`` says which phase the plant is in on which day; which source then decides is the rule of
+    the reminder itself (:mod:`app.domain.engines.watering_interval_resolver`).
     """
 
     def generate_forecast(
@@ -84,18 +101,9 @@ class WateringForecastEngine:
     ) -> int:
         """Get the watering interval applicable at a given date.
 
-        Priority: phase-specific interval > learned interval > base interval.
-        Winter multiplier, or the winter care setting, is applied to whatever base is resolved; where winter care
+        Winter multiplier, or the winter care setting, is applied to the resolved interval; where winter care
         stops the watering, the base keeps the walk going and the caller leaves the day out.
         """
-        # Check phase-specific interval
-        phase_base: int | None = None
-        if phase_intervals:
-            for pi in phase_intervals:
-                if pi.start_date <= ref_date <= pi.end_date:
-                    phase_base = pi.interval_days
-                    break
-
-        base = phase_base or profile.watering_interval_learned or profile.watering_interval_days
+        base = resolve_watering_interval(profile, phase_on(ref_date, phase_intervals))
         is_winter = is_calendar_winter(ref_date.month, hemisphere)
         return watering_interval_days(profile, base, is_winter=is_winter, winter_care=winter_care) or base

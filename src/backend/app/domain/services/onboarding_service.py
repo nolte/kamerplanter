@@ -9,6 +9,7 @@ from app.common.datetimes import today_utc
 from app.common.enums import SiteType
 from app.common.exceptions import DuplicateError, NotFoundError, ValidationError, WriteConflictError
 from app.common.log_privacy import loggable_error
+from app.common.source_changes import source_change_batch
 from app.data_access.arango.onboarding_state_repository import ArangoOnboardingStateRepository
 from app.domain.engines.onboarding_engine import OnboardingEngine
 from app.domain.models.onboarding import OnboardingState, PlantConfig
@@ -242,6 +243,7 @@ class OnboardingService:
         logger.info("onboarding_site_created", site_key=site.key, name=site_name)
         return site.key or ""
 
+    @source_change_batch()
     def _create_plants(
         self,
         configs: list[PlantConfig],

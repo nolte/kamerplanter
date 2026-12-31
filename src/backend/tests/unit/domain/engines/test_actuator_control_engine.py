@@ -209,6 +209,52 @@ class TestSchedule:
         assert decision.state == "on"
 
 
+class TestAFiringRuleKeepsItsDevice:
+    """#3463: rules are edge-triggered; without a claim, the schedule switched the device back every 30 s."""
+
+    def _schedule_off(self):
+        return ControlSchedule(name="s", entries=[ScheduleEntry(time_on="00:00", time_off="00:01")])
+
+    @pytest.mark.parametrize("safety", [True, False])
+    def test_the_schedule_does_not_switch_it_off(self, safety):
+        rule = _rule(1.5, 1.2).model_copy(update={"is_safety_rule": safety})
+        actuator = _actuator(state="on").model_copy(update={"current_value": 40.0})
+        args = ([self._schedule_off()], None)
+
+        firing = ControlEngine().evaluate_actuator_state(actuator, [rule], *args, {"vpd": 1.7}, NOW)
+        recovered = ControlEngine().evaluate_actuator_state(actuator, [rule], *args, {"vpd": 1.3}, NOW)
+
+        assert firing is None
+        assert recovered is not None and recovered.state == "off"
+
+    def test_it_raises_a_scheduled_level_to_its_own(self):
+        """REQ-018 scenario 3: the schedule runs the exhaust fan at 50 %, the safety rule wants 100 %."""
+        rule = _rule(30, 27, param="temperature").model_copy(
+            update={"is_safety_rule": True, "action": RuleAction(command=ActionCommand.SET_VALUE, value=100)}
+        )
+        schedule = ControlSchedule(name="s", entries=[ScheduleEntry(time_on="00:00", time_off="23:59", value=50)])
+        fan = _actuator(state="on", atype=ActuatorType.EXHAUST_FAN).model_copy(update={"current_value": 50.0})
+        readings = {"temperature": 31.0}
+
+        decision = ControlEngine().evaluate_actuator_state(fan, [rule], [schedule], None, readings, NOW)
+        done = fan.model_copy(update={"current_value": 100.0})
+
+        assert decision is not None
+        assert (decision.command, decision.value, decision.source) == ("set_value", 100, ControlEventSource.SAFETY)
+        assert ControlEngine().evaluate_actuator_state(done, [rule], [schedule], None, readings, NOW) is None
+
+    def test_a_higher_priority_still_wins(self):
+        override = ManualOverride(
+            started_at=NOW, expires_at=NOW + timedelta(hours=1), override_state="off", created_by="u1"
+        )
+
+        decision = ControlEngine().evaluate_actuator_state(
+            _actuator(state="on"), [_rule(1.5, 1.2)], [], override, {"vpd": 1.7}, NOW
+        )
+
+        assert decision is not None and decision.state == "off"
+
+
 class TestDryRun:
     def test_would_trigger(self):
         engine = ControlEngine()
@@ -226,20 +272,39 @@ class TestDryRun:
 
 class TestCommandMapper:
     @pytest.mark.parametrize(
-        "atype,command,value,expected",
+        "atype,entity,command,value,expected",
         [
-            ("light", "turn_on", None, ("light", "turn_on")),
-            ("light", "set_value", 75, ("light", "turn_on")),
-            ("exhaust_fan", "set_value", 100, ("fan", "set_percentage")),
-            ("humidifier", "turn_off", None, ("humidifier", "turn_off")),
-            ("co2_doser", "turn_on", None, ("switch", "turn_on")),  # fallback
+            ("light", "light.x", "turn_on", None, ("light", "turn_on")),
+            ("light", "light.x", "set_value", 75, ("light", "turn_on")),
+            ("exhaust_fan", "fan.x", "set_value", 100, ("fan", "set_percentage")),
+            ("humidifier", "humidifier.x", "turn_off", None, ("humidifier", "turn_off")),
+            ("co2_doser", "switch.x", "turn_on", None, ("switch", "turn_on")),
         ],
     )
-    def test_mapping(self, atype, command, value, expected):
+    def test_mapping(self, atype, entity, command, value, expected):
         mapper = HomeAssistantCommandMapper()
-        domain, service, data = mapper.map_command(atype, "x.y", command, value)
+        domain, service, data = mapper.map_command(atype, entity, command, value)
         assert (domain, service) == expected
-        assert data["entity_id"] == "x.y"
+        assert data["entity_id"] == entity
+
+    @pytest.mark.parametrize(
+        "atype,entity,command,value,expected",
+        [
+            # REQ-018 §1 binds an exhaust fan to `switch.exhaust_fan` (#3463).
+            ("exhaust_fan", "switch.exhaust_fan", "turn_off", None, ("switch", "turn_off", {})),
+            ("heater", "switch.heater", "turn_off", None, ("switch", "turn_off", {})),
+            ("pump", "input_boolean.pump", "turn_on", None, ("input_boolean", "turn_on", {})),
+            ("light", "switch.lamp", "set_value", 60, ("switch", "turn_on", {})),
+            ("light", "switch.lamp", "set_value", 0, ("switch", "turn_off", {})),
+            ("circulation_fan", "light.dimmer", "set_value", 60, ("light", "turn_on", {"brightness_pct": 60})),
+            ("cooler", "climate.ac", "set_value", 21, ("climate", "set_temperature", {"temperature": 21})),
+            ("irrigation_valve", "valve.bed", "turn_on", None, ("valve", "open_valve", {})),
+            ("irrigation_valve", "valve.bed", "turn_off", None, ("valve", "close_valve", {})),
+        ],
+    )
+    def test_the_entity_decides_the_service_domain(self, atype, entity, command, value, expected):
+        domain, service, data = HomeAssistantCommandMapper().map_command(atype, entity, command, value)
+        assert (domain, service, data) == (expected[0], expected[1], {"entity_id": entity, **expected[2]})
 
     def test_set_value_includes_data_key(self):
         mapper = HomeAssistantCommandMapper()

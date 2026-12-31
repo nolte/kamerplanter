@@ -271,7 +271,10 @@ NOT_PERSISTED_MODELS: dict[str, str] = {
 #: collections, excluded while they are always null).
 #: 80 after F-17 (#3140): 85 measured (the import's starter, the confirming admins and the member preview's keys).
 #: 83 after REQ-013 §4.3b (#3420): 88 measured (who undid a phase change of a run, stored and as shown).
-MIN_USER_REFERENCE_FIELDS = 83
+#: 88 after #3473: 92 measured (who a task's due reminder goes to; who triggered and who lifted an emergency stop,
+#: #3471).
+#: 90 after F-25 (REQ-055): 93 measured (who acted, on a plant event).
+MIN_USER_REFERENCE_FIELDS = 90
 
 
 def _class_list_calls(tree: ast.AST, class_name: str, attr: str) -> list[ast.Call]:
@@ -342,9 +345,7 @@ def _closed_executor_set(tree: ast.AST) -> frozenset[str]:
     """
     for node in ast.walk(tree):
         value: ast.expr | None = None
-        if isinstance(node, ast.TypeAlias) and isinstance(node.name, ast.Name) and node.name.id == EXECUTOR_ALIAS:
-            value = node.value
-        elif (
+        if isinstance(node, ast.TypeAlias) and isinstance(node.name, ast.Name) and node.name.id == EXECUTOR_ALIAS or (
             isinstance(node, ast.Assign)
             and len(node.targets) == 1
             and isinstance(node.targets[0], ast.Name)

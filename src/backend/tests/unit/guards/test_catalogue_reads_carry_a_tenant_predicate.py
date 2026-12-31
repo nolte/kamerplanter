@@ -108,12 +108,6 @@ _DEFAULT_DOC_VAR: dict[str, str] = {
 #: wrote down; an unlisted site fails, and an entry that no longer matches a site
 #: fails too (:func:`test_every_allowlist_entry_still_matches_a_site`).
 _ALLOWLIST: dict[tuple[str, str], str] = {
-    # REQ-011 external enrichment: an installation-wide catalogue sweep, reachable
-    # only behind ``require_platform_admin`` or the Celery schedule. Its result is
-    # written back as mappings and never served to a tenant caller.
-    ("data_access/arango/enrichment_repository.py", "find_unmapped_species"): (
-        "installation-wide enrichment sweep, platform admin or Celery only"
-    ),
     # #2120: seen for the first time once ``{col.X}`` placeholders resolved.
     ("data_access/arango/species_repository.py", "list_all_species"): (
         "backs SpeciesService.list_shadow_pairs, an operator report with no route or MCP caller; "

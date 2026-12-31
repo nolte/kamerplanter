@@ -99,11 +99,10 @@ class IPlantInstanceRepository(ABC):
         ...
 
     @abstractmethod
-    def has_descendants(self, mother_key: PlantID) -> bool:
-        """Whether any instance descends from ``mother_key`` (inbound descended_from edge).
+    def has_clonal_pup(self, mother_key: PlantID) -> bool:
+        """Whether the clonal-pup spawn (REQ-003 D10) already gave ``mother_key`` a linked pup.
 
-        Backs the D10 idempotency guard: a monocarpic mother that already has a
-        clonal pup must not spawn a second one on re-evaluation.
+        Backs its idempotency guard. Descendants recorded by hand do not count.
         """
         ...
 

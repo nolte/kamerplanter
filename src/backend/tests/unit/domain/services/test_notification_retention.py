@@ -175,7 +175,7 @@ def _task(status: TaskStatus = TaskStatus.PENDING, **changes: object) -> Task:
         category=TaskCategory.MAINTENANCE,
         tenant_key=TENANT,
         status=status,
-        due_date=datetime(2026, 12, 1, tzinfo=UTC),
+        due_date=datetime(2026, 1, 5, tzinfo=UTC),  # announced on its due day, not before (#3473)
         **changes,  # type: ignore[arg-type]
     )
 
@@ -183,7 +183,7 @@ def _task(status: TaskStatus = TaskStatus.PENDING, **changes: object) -> Task:
 def _task_read_in_january(repo: FakeNotificationRepo) -> NotificationPropagationService:
     propagation = NotificationPropagationService(repo)  # type: ignore[arg-type]
     with freeze_time("2026-01-05T08:00:00Z"):
-        propagation.sync_task_due_notification(_task(), recipient_user_key=USER)
+        propagation.sync_task_due_notification(_task(acting_user_key=USER))
         (row,) = repo.all_rows()
         repo.mark_read(row.key or "", datetime.now(UTC))
     return propagation
@@ -195,7 +195,7 @@ def test_editing_an_open_task_does_not_bring_back_a_notification_read_long_ago()
     propagation = _task_read_in_january(repo)
 
     assert _service(repo).purge_notifications(datetime(2026, 9, 1, 5, 35, tzinfo=UTC))["purged"] == 0
-    propagation.sync_task_due_notification(_task(instruction="with soap"), recipient_user_key=USER)
+    propagation.sync_task_due_notification(_task(instruction="with soap", acting_user_key=USER))
 
     assert len(repo.all_rows()) == 1
     assert repo.unread_for(USER, TENANT) == []
@@ -208,7 +208,7 @@ def test_the_notification_of_a_finished_task_goes_and_no_later_event_recreates_i
     assert _service(repo).purge_notifications(datetime(2026, 9, 1, 5, 35, tzinfo=UTC))["purged"] == 1
     done = _task(TaskStatus.COMPLETED)
     propagation.on_task_completed(done)
-    propagation.sync_task_due_notification(done, recipient_user_key=USER)
+    propagation.sync_task_due_notification(done)
 
     assert repo.all_rows() == []
 

@@ -61,7 +61,7 @@ describe('AppRoutes — page render errors keep the shell (#3014)', () => {
     const boundary = layout!.children![0];
     expect(boundary.path).toBeUndefined();
     expect(boundary.errorElement).toBeTruthy();
-    expect(boundary.children?.some((child) => child.path === 'dashboard')).toBe(true);
+    expect(boundary.children?.some((child) => child.path === 'dashboard/:dashboardKey?/:viewId?')).toBe(true);
   });
 
   it('renders the error inside the layout, with app bar and sidebar toggle still there', async () => {

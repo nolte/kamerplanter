@@ -71,10 +71,10 @@ describe('AuthProvider — what Light mode left in this browser (REQ-045 §3.7)'
   it('takes the local dashboard over into the account after sign-in', async () => {
     const written: unknown[] = [];
     server.use(
-      http.patch('/api/v1/t/:tenant/dashboards/:key/views/:view', async ({ request }) => {
-        const body = (await request.json()) as { layout: typeof layout };
+      http.post('/api/v1/t/:tenant/dashboards', async ({ request }) => {
+        const body = (await request.json()) as { views: { layout: typeof layout }[] };
         written.push(body);
-        return HttpResponse.json(userDashboard(body.layout));
+        return HttpResponse.json(userDashboard(body.views[0].layout), { status: 201 });
       }),
     );
     const values = new Map([['kp-dashboard-layout', JSON.stringify(layout)]]);
@@ -93,7 +93,7 @@ describe('AuthProvider — what Light mode left in this browser (REQ-045 §3.7)'
         </Provider>,
       );
 
-      await waitFor(() => expect(written).toEqual([{ base_revision: 0, layout }]));
+      await waitFor(() => expect(written).toEqual([{ name: null, views: [{ name: null, layout }], replace_untouched: true }]));
       await waitFor(() => expect(values.has('kp-dashboard-layout')).toBe(false));
     } finally {
       vi.unstubAllGlobals();

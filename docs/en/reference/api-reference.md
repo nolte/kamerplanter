@@ -441,6 +441,18 @@ The rain override of a bed (`rain_exposed` in `locations[]`) is also in the file
 
 ---
 
+### Frost dates of a site (REQ-015-A)
+
+`POST /api/v1/t/{slug}/sites` and `PUT /api/v1/t/{slug}/sites/{key}` take `last_frost_date_avg`, `first_frost_date_avg` and `eisheilige_date` as dates. Only day and month count, the year is arbitrary. On update:
+
+- Key left out: the stored date stays.
+- Date: the date is stored, with the origin `manual` if day or month changed.
+- `null`: the date is cleared. Last and first frost fall back to the reference value of the hardiness zone (origin `zone`), if there is one. Until now `null` kept the stored date.
+
+The response names the origin in `last_frost_date_source` and `first_frost_date_source`: `manual`, `zone` or `null` (no date, or unknown origin). In the body it is ignored.
+
+`GET /api/v1/t/{slug}/calendar/sowing` additionally returns `last_frost_source` (`manual`, `zone`, `unknown`, `default` = assumed), `eisheilige_assumed` and `protected_site` in `frost_config`. An entry with `notes: ["sowing_months_before_frost_end"]` has no planting-out bar because its direct-sow months end before the frost-safe day.
+
 ### Soil-water balance: default and rain override (REQ-037)
 
 Two fields control the soil-water balance of the watering demand; only the `lead` role changes either. The watering demand itself has no endpoint of its own; it flows in through the care reminders and the suggested watering volume.
@@ -1151,6 +1163,25 @@ These requests handle one plant after another. With a `409`, part of the work ma
 
 ---
 
+## Plant instances: history {#plant-history}
+
+```
+GET  /api/v1/t/{tenant_slug}/plant-instances/{key}/timeline            # events of a plant, newest first (every member)
+POST /api/v1/t/{tenant_slug}/plant-instances/{key}/timeline/backfill   # add earlier entries (role grower and up)
+```
+
+The `GET` writes nothing. If the plant has no complete history yet, reading the first page queues a background run at most once a day; the added events (`origin = backfill`) appear after it.
+
+`POST …/backfill?dry_run=true` answers `200` with `total`, `by_type` and `left_out` (entries that cannot be assigned to the plant for certain) and starts nothing. Without `dry_run` it answers `202` once the run is queued.
+
+| Status | `error_code` | Meaning |
+|--------|--------------|---------|
+| `403` | `FORBIDDEN` | Viewer role |
+| `404` | `ENTITY_NOT_FOUND` | Plant unknown or in another garden |
+| `409` | `timeline.backfill_running` | A run for this plant is already active |
+| `429` | – | More than `RATE_LIMIT_TIMELINE_BACKFILL` runs in the garden (default 20 an hour); previews do not count |
+| `503` | `timeline.backfill_unavailable` | The run could not be queued, or counting took too long |
+
 ## Plant Instances: Removal with Ending Type & Survival Statistics
 
 All endpoints are located under the tenant-scoped path `/api/v1/t/{tenant_slug}/plant-instances/` and require a valid JWT token. <!-- REQ-003 E5/G1 -->
@@ -1271,7 +1302,7 @@ The authoritative ancestry relationship is additionally stored as a `descended_f
 ### Trigger and Behaviour
 
 - The automatic pup spawn is triggered as soon as a plant species configured as monocarpic (`flowering_strategy: "monocarpic"`) automatically transitions into one of its terminal reproductive phases (flowering, fruiting, or ripening).
-- Exactly one new plant instance is created; re-evaluating the same transition does **not** create a second pup (idempotent — guarded by the existence of an inbound `descended_from` edge on the mother).
+- Exactly one new plant instance is created; re-evaluating the same transition does **not** create a second pup (idempotent — guarded by the pup's `descended_from` edge; cuttings of the mother recorded by hand do not count).
 - The pup inherits `tenant_key`, `species_key`, `cultivar_key`, and the mother's location, **but no slot** (`slot_key: null`) — the mother plant keeps its slot while it senesces. Its `planted_on` is set to the transition date.
 - In addition to the edge, a `PropagationEvent` with `method: "clone"` is persisted (mother → pup).
 
@@ -1625,8 +1656,15 @@ Every member has their own dashboards in every tenant. A dashboard consists of v
 | `GET` | `/api/v1/t/{slug}/dashboards` | Your dashboards in this tenant |
 | `GET` | `/api/v1/t/{slug}/dashboards/{key}` | One of them |
 | `PATCH` | `/api/v1/t/{slug}/dashboards/{key}/views/{view_id}` | Write the layout of a view |
+| `POST` | `/api/v1/t/{slug}/dashboards` | Create or duplicate a dashboard (`201`) |
+| `PATCH` | `/api/v1/t/{slug}/dashboards/{key}` | Rename it, make it the default, name and order its views |
+| `PUT` | `/api/v1/t/{slug}/dashboards/order` | Order the dashboards |
+| `POST` | `/api/v1/t/{slug}/dashboards/{key}/reset` | Set the first view to the base selection and delete the others |
+| `DELETE` | `/api/v1/t/{slug}/dashboards/{key}` | Delete a dashboard (`204`) |
+| `POST` | `/api/v1/t/{slug}/dashboards/{key}/views` | Create or duplicate a view (`201`) |
+| `DELETE` | `/api/v1/t/{slug}/dashboards/{key}/views/{view_id}` | Delete a view |
 
-As long as you have not saved anything, the server returns a derived first dashboard: with your former `dashboard_layout` from the preferences, or with `layout: null` if you never personalized anything (the base selection of your experience level then applies). Only your first `PATCH` creates it; the `key` stays the same.
+As long as you have not saved anything, the server returns a derived first dashboard: with your former `dashboard_layout` from the preferences, or with `layout: null` if you never personalized anything (the base selection of your experience level then applies). Only your first change creates it, including the creation of a second dashboard; the `key` stays the same.
 
 ```json title="PATCH …/views/view-1"
 {
@@ -1643,11 +1681,46 @@ As long as you have not saved anything, the server returns a derived first dashb
 
 `base_revision` is the `revision` of the view your change is based on. `layout: null` restores the base selection. The response is the whole dashboard with the new revision.
 
+### Reads for the care widgets {#dashboard-widget-reads}
+
+Every widget loads its own data, with its settings as parameters. Every member may read. <!-- REQ-009 §1.8 -->
+
+| Method | Path | Parameters |
+|--------|------|------------|
+| `GET` | `/api/v1/t/{slug}/dashboard/tasks-due` | `location_key`, `limit` (1–20, default 5), `include_overdue` (default `true`) |
+| `GET` | `/api/v1/t/{slug}/dashboard/plants-overview` | `group_by`: `phase` (default) or `location` |
+| `GET` | `/api/v1/t/{slug}/care-reminders/dashboard` | `location_key`, `reminder_type` (repeatable), `range_days` (0–7) |
+
+- `location_key` includes the areas below it. If the location no longer exists, the answer is `404`.
+- `tasks-due` contains neither care tasks nor blocked ones; `has_more` says whether there are more than `limit`. For a planned watering (`is_planned_watering`) `name` is a technical key; `planned_run` and `planned_channel` name the run and the channel. If a run stands at several locations, `location_name` lists them and `location_key` is `null`.
+- `care-reminders/dashboard` without parameters answers as before. New fields per entry: `location_key`, `location_name`, `photo_uri`, `rain_deferred`, `task_key` and `occurrence`.
+- `POST /api/v1/care-reminders/plants/{plant_key}/confirm` and `…/snooze` accept this `occurrence`. If the reminder was answered in the meantime, the answer is `409` with the code `care_reminder.already_answered`, and nothing is recorded twice.
+
+### Managing Dashboards and Views
+
+A tenant holds at most 10 of your dashboards, and a dashboard at most 10 views. Names have 1 to 60 characters and may repeat; `null` means "not named".
+
+```json title="POST …/dashboards"
+{
+  "name": "Greenhouse",
+  "views": [{"name": "Overview", "layout": null}]
+}
+```
+
+- **Create:** you send the views with their layouts. `layout: null` is the base selection of your experience level, a layout without widgets an empty view. For a copy, send `copy_of` with the `key` instead of `views`. A view works the same way with `layout` or `copy_of` (the `view_id`).
+- **`replace_untouched: true`** replaces your only dashboard if you never changed it. The user interface uses it when it takes over dashboards from Light Mode.
+- **Change (`PATCH`):** only the fields you send are changed. `is_default: true` makes the dashboard the default. `views` names all views with `view_id` and `name` in the new order.
+- **Order:** `{"keys": [...]}` names all your dashboards in the new order.
+- **Delete:** if it was the default dashboard, the first remaining one becomes the default.
+
 | Status | Meaning |
 |--------|---------|
 | `403` | Called with an API key, or not a member of the tenant |
 | `404` | The dashboard or view does not exist for you in this tenant |
 | `409` `DASHBOARD_REVISION_CONFLICT` | The view was changed in the meantime; nothing was written. Read again and decide |
+| `409` `DASHBOARD_STRUCTURE_CONFLICT` | Your list does not name exactly the stored dashboards or views. Read again |
+| `422` `DASHBOARD_LIMIT_REACHED`, `DASHBOARD_VIEW_LIMIT_REACHED` | There are 10 dashboards or 10 views already |
+| `422` `LAST_DASHBOARD`, `LAST_DASHBOARD_VIEW` | The last dashboard and the last view can only be reset |
 | `422` | Invalid setting of a known widget, or a layout that is too large. An unknown widget is not an error, it is kept |
 
 !!! note "The `dashboard_layout` field of the preferences"
@@ -2051,7 +2124,7 @@ All endpoints live under the tenant-scoped path `/api/v1/t/{tenant_slug}/` and r
 | Rules | `GET`/`POST /actuators/{key}/rules`, `GET /rules`, `PUT`/`DELETE /actuators/{key}/rules/{rule_key}`, `POST .../toggle`, `POST /rules/{rule_key}/test` |
 | Control log | `GET /actuators/{key}/events`, `GET /actuators/{key}/events/stats`, `GET /locations/{location_key}/control-events`, `GET /locations/{location_key}/control-status`, `GET /locations/{location_key}/energy` |
 | Phase-linked profiles | `GET`/`POST /phase-control-profiles`, `GET`/`PUT`/`DELETE /phase-control-profiles/{key}`, `POST .../apply` |
-| Emergency stop | `POST /emergency-stop` |
+| Emergency stop | `GET`/`POST /emergency-stop`, `POST /emergency-stop/lift` |
 
 ### Safety guarantees
 
@@ -2082,16 +2155,34 @@ POST /api/v1/t/my-garden/actuators/act_42/override
 }
 ```
 
-**Emergency stop — per-actuator fault tolerance:** `POST /emergency-stop` handles every affected actuator in isolation. If switching a single actuator fails (e.g. Home Assistant unreachable), the call is not aborted — the response lists successfully switched (`stopped`, `forced_on`) and failed (`failed`) actuator keys separately:
+**Emergency stop — per-actuator fault tolerance:** `POST /emergency-stop` handles every affected actuator in isolation. If switching a single actuator fails, the call is not aborted. The response contains actuator keys:
+
+- `stopped`, `forced_on`: the command was handed over to Home Assistant.
+- `failed`: the device was not reached and must be switched by hand — Home Assistant unreachable, MQTT actuator (not yet implemented), manual actuator, refused value, or internal error. The stored state stays.
+- `task_created`: the subset of `failed` for which a manual task was created.
+- `automation_locked`: `false` if the emergency stop could not be stored. The automation is then **not** locked.
 
 ```json
 {
   "scenario": "fire_alarm",
   "stopped": ["act_1", "act_3"],
   "forced_on": [],
-  "failed": ["act_2"]
+  "failed": ["act_2"],
+  "task_created": ["act_2"],
+  "automation_locked": true
 }
 ```
+
+**Emergency stop — lock and release:** `GET /emergency-stop` returns the active emergency stops (`stops` with `key`, `scenario`, `triggered_at`) and every locked device (`devices` with `actuator_key`, `name`, `demand`, `fulfilled`). `demand` is `off`, `on` or `hold` (locked, not moved); `fulfilled` is `true` only when the demand was confirmed since the emergency stop. `false` means somebody has to check the device and switch it by hand if needed, even when `current_state` already matches. `POST /emergency-stop/lift` with `{"stop_keys": ["..."]}` lifts exactly the named ones and answers with the new status. Another emergency stop triggered in the meantime stays active.
+
+| Response | Meaning |
+|----------|---------|
+| `404` | At least one key is unknown or belongs to another tenant; nothing was lifted. |
+| `409 EMERGENCY_STOP_IN_PROGRESS` | The emergency stop is still switching devices. After an interruption it can be lifted after five minutes. |
+
+**Command to a locked device:** if `POST /actuators/{key}/command` contradicts the emergency stop, it answers `409 ACTUATOR_LOCKED`. With `"confirm_locked": true` the command is executed; the automation stays locked. A contradicting override is always refused with this error. `GET /actuators/{key}/state` names the lock in `emergency_lock`.
+
+**Command to an MQTT actuator:** `POST /actuators/{key}/command` answers `201` with `"success": false` as long as there is no MQTT connection; `event_source` is `fallback_task` if a task was created.
 
 ### See Also
 
@@ -2172,6 +2263,24 @@ Besides the phase, the days in it and the next phase, the response names the exp
 |-------|------|---------|
 | `expected_harvest_date` | date \| null | The day the harvest is expected to open: the start of the current phase plus the durations up to the harvest phase, with the species' own values. `null` when there is no single date (plant kept as a perennial, premature bolting, species without a harvest, removed plant) |
 | `is_harvest_open` | boolean | The plant stands in a phase whose harvest has opened. `false` with a past date means the phase change is due |
+
+### Climate and Nutrient Targets of a Plant's Current Phase {#ziele-der-aktuellen-phase}
+
+```
+GET /api/v1/plant-instances/{plant_key}/phases/current/targets
+```
+
+Use this endpoint instead of `GET /api/v1/profiles/…/{phase_key}` when you start from a plant: if its species follows a phase sequence, `phase_key` is not the key of a growth phase. Every role may read; the plant of another garden answers `404`. <!-- REQ-003, #3477 -->
+
+| Field | Type | Meaning |
+|-------|------|---------|
+| `phase` | string | Name of the current phase, empty without a phase |
+| `phase_key` | string \| null | The plant's phase key |
+| `growth_phase_key` | string \| null | The species' growth phase the targets come from. `null` when the species has no growth phase of that name or more than one, when the phase key belongs to a phase of another species, or when your garden may not read the species |
+| `requirement_profile` | object \| null | Climate and light targets, fields as in `GET /api/v1/profiles/requirements/{phase_key}` |
+| `nutrient_profile` | object \| null | Nutrient targets, fields as in `GET /api/v1/profiles/nutrients/{phase_key}` |
+
+A profile of `null` means the catalogue has no value for this phase. The response is still `200`.
 
 ### List the Tenant's Active Plant Instances in a Phase Definition
 

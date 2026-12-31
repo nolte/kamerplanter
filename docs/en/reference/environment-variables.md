@@ -228,6 +228,9 @@ inviter the link to pass on (issue #2162). The link points at `FRONTEND_URL`.
 | `PERENUAL_API_KEY` | — | No | API key for Perenual plant database |
 | `TREFLE_API_KEY` | — | No | API key for Tréflé plant database |
 | `ENRICHMENT_HTTP_TIMEOUT` | `30` | No | HTTP timeout for external API requests (seconds) |
+| `ENRICHMENT_SCHEDULED_SYNC_ENABLED` | `true` | No | Automatic sync of the shipped species with GBIF and, if a key is set, Perenual: daily for species without data, weekly for all of them. `false` turns it off; no scheduled run then calls any of these sources. The switch does not block a sync a platform admin starts. The switch applies in full and in light mode. Set the variable for `celery-beat` **and** `celery-worker`. |
+
+The sync sends only the scientific names of the shipped species, never names of species that users created — see [What is sent](../guides/data-enrichment.md#privacy).
 
 GBIF is used without an API key (public API). Perenual and Tréflé require free registration.
 
@@ -558,6 +561,8 @@ Before it is reported, the value is checked against `^[0-9a-f]{7,40}$` (after st
 | `RATE_LIMIT_PLAN_EXPORT` | `10/minute` | No | Budget per account and route for the garden-plan exports: `GET /api/v1/t/{slug}/sites/{key}/plan/render.svg`, `…/plan/export` and `GET /api/v1/t/{slug}/print/garden-plan/{site_key}`, and for `GET /api/v1/t/{slug}/locations?format=csv` (bed list; the JSON list does not count) (REQ-053). Above it `429` with `Retry-After`. |
 | `RATE_LIMIT_PLAN_EXPORT_TENANT` | `30/minute` | No | One shared budget for the same three routes and the bed list as CSV (`GET /api/v1/t/{slug}/locations?format=csv`) per tenant (all members and all routes together; the JSON list does not count), so a large club cannot keep the renderer busy while each account stays inside its own budget (REQ-053). Above it `429` with `Retry-After`. |
 | `RATE_LIMIT_PLAN_IMPORT` | `3/minute` | No | One shared budget per tenant (all members together) for restoring a garden plan: `POST /api/v1/t/{slug}/sites/{key}/plan/import` (REQ-053). The import wizard needs two requests (check, then write). Above it `429` with `Retry-After`. |
+| `RATE_LIMIT_TIMELINE_BACKFILL` | `20/hour` | No | One shared budget per tenant for adding the earlier entries of a plant to its history: `POST /api/v1/t/{slug}/plant-instances/{key}/timeline/backfill` (REQ-055). Previews (`dry_run=true`) do not count. Above it `429` with `Retry-After`. |
+| `RATE_LIMIT_TIMELINE_BACKFILL_REQUESTS` | `30/minute` | No | Budget per account for the same route, previews included. |
 | `RATE_LIMIT_PLAN_CSV_IMPORT` | `10/minute` | No | Budget per account for creating beds from a CSV file: `POST /api/v1/t/{slug}/sites/{key}/beds/import-csv`. <!-- REQ-053 --> The wizard needs one check, the confirmation and a few correction rounds. Beyond it `429` with `Retry-After`. |
 | `RATE_LIMIT_PLAN_CSV_IMPORT_TENANT` | `30/minute` | No | One shared budget for the same route per tenant (all members together), so a large club cannot keep the placement busy while each account stays under its own budget. Beyond it `429` with `Retry-After`. |
 | `RATE_LIMIT_CARE_EVENTS` | `60/minute` | No | Budget per account and route for writes to the bed care log: `POST /api/v1/t/{slug}/care-events` and `…/{key}/supersede` and `…/{key}/void` (REQ-053). Above it `429` with `Retry-After`. |
@@ -583,6 +588,8 @@ GBIF settings can be passed using the double-underscore delimiter for nesting:
 | `GBIF__BASE_URL` | `https://api.gbif.org/v1` | GBIF API base URL |
 | `GBIF__RATE_LIMIT_PER_MINUTE` | `60` | Requests per minute to GBIF |
 | `GBIF__HTTP_TIMEOUT` | `30` | Timeout for GBIF requests (seconds) |
+
+These values do not turn GBIF off. To turn off the automatic sync, use [`ENRICHMENT_SCHEDULED_SYNC_ENABLED`](#external-data-enrichment-req-011).
 
 ---
 

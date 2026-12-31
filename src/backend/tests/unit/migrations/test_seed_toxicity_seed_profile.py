@@ -40,11 +40,11 @@ ALLIUM_CEPA_ENTRY = {
 
 
 class TestToxicityModel:
-    def test_defaults_are_safe(self):
+    def test_defaults_are_unknown(self):
         tox = Toxicity()
-        assert tox.is_toxic_cats is False
-        assert tox.is_toxic_dogs is False
-        assert tox.is_toxic_children is False
+        assert tox.is_toxic_cats is None
+        assert tox.is_toxic_dogs is None
+        assert tox.is_toxic_children is None
         assert tox.toxic_parts == []
         assert tox.toxic_compounds == []
         assert tox.severity is None
@@ -66,8 +66,9 @@ class TestToxicityModel:
 class TestAllergenInfoModel:
     def test_defaults(self):
         allergen = AllergenInfo()
-        assert allergen.contact_allergen is False
-        assert allergen.pollen_allergen is False
+        # Unknown, not "no allergen" (#3456).
+        assert allergen.contact_allergen is None
+        assert allergen.pollen_allergen is None
 
 
 class TestSeedProfileModel:
@@ -200,7 +201,7 @@ class TestExtendedSeederFlatToxicityMapping:
         assert isinstance(tox, Toxicity)
         assert tox.is_toxic_cats is True
         assert tox.is_toxic_dogs is True
-        assert tox.is_toxic_children is False
+        assert tox.is_toxic_children is None  # not named in toxic_to = unknown (#3456)
         assert tox.toxic_parts == ["all"]
         assert tox.toxic_compounds == ["Calcium oxalate crystals"]
         # Flat toxicity_severity is a DIFFERENT scale — never mapped onto severity.

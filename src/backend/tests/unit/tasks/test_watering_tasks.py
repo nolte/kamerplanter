@@ -23,6 +23,7 @@ def _mock_dependencies(monkeypatch):
     mock_deps = ModuleType("app.common.dependencies")
     mock_deps.get_planting_run_repo = MagicMock()  # type: ignore[attr-defined]
     mock_deps.get_task_repo = MagicMock()  # type: ignore[attr-defined]
+    mock_deps.get_notification_propagation_service = MagicMock()  # type: ignore[attr-defined]
     mock_deps.get_nutrient_plan_repo = MagicMock()  # type: ignore[attr-defined]
     # #2166 — the beat asks the run's tenant; a MagicMock tenant is truthy, so every tenant here is active.
     mock_deps.get_tenant_repo = MagicMock()  # type: ignore[attr-defined]
@@ -119,6 +120,8 @@ class TestGenerateWateringTasks:
         created = task_repo.create_plan_task.call_args.args[0]
         assert created.name.startswith("watering:run_1:")
         assert created.tenant_key == "tenant_1"
+        announce = _mock_dependencies.get_notification_propagation_service.return_value.announce_task
+        announce.assert_called_once_with(task_repo.create_plan_task.return_value)  # #3473
         assert created.instruction == "Scheduled watering for run Tomatoes"
 
     def test_not_due_creates_nothing(self, _mock_dependencies):

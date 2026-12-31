@@ -147,6 +147,26 @@ class TestWateringForecastRows:
 
         assert (rows[0]["site_key"], rows[0]["location_key"], rows[0]["slot_key"]) == ("site-1", "loc-1", "slot-1")
 
+    def test_the_watering_guide_is_the_cultivars_then_the_species_and_never_a_foreign_one(self, db) -> None:
+        """#3465: the override of the cultivar goes first; a guide of another tenant's species is not read."""
+        for key in ("p-species", "p-cultivar", "p-none", "p-foreign"):
+            _plant_with_lifecycle(db, key, CALLER_TENANT)
+            db.collection(col.CARE_PROFILES).insert({"plant_key": key, "watering_interval_days": 3})
+        for key, tenant in (("p-species", None), ("p-cultivar", None), ("p-foreign", FOREIGN_TENANT)):
+            fields = {"watering_guide": {"interval_days": 17}} | ({"tenant_key": tenant} if tenant else {})
+            db.collection(col.SPECIES).update({"_key": f"sp-{key}", **fields})
+        db.collection(col.CULTIVARS).insert({"_key": "cv", "watering_guide_override": {"interval_days": 9}})
+        db.collection(col.PLANT_INSTANCES).update({"_key": "p-cultivar", "cultivar_key": "cv"})
+
+        rows = ArangoCalendarSourceRepository(db).list_watering_forecast_rows(tenant_key=CALLER_TENANT)
+
+        assert {row["plant_key"]: row["watering_guide_days"] for row in rows} == {
+            "p-species": 17,
+            "p-cultivar": 9,
+            "p-none": None,
+            "p-foreign": None,
+        }
+
     def test_a_plant_without_a_care_profile_is_not_returned(self, db) -> None:
         _plant_with_lifecycle(db, "p-bare", CALLER_TENANT)
 

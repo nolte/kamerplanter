@@ -94,12 +94,17 @@ def _service(
     care_repo.create_confirmation.side_effect = lambda conf: CareConfirmation(**{**conf.model_dump(), "_key": "conf-1"})
 
     plant = SimpleNamespace(
+        species_key=None,
+        cultivar_key=None,
         key=PLANT_KEY,
         plant_name=PLANT_LABEL,
         instance_id="MON-1",
         tenant_key=TENANT,
         current_phase_key=None,
         slot_key=None,
+        location_key=None,
+        photo_refs=[],
+        cover_photo_ref=None,
         removed_on=None,
     )
     plant_repo = MagicMock()

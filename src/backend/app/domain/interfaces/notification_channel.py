@@ -37,6 +37,9 @@ class INotificationChannel(ABC):
             channel_key=self.channel_key,
             success=success,
             error="; ".join(errors) if errors else None,
+            failed_notification_keys=[
+                n.key for n, r in zip(notifications, results, strict=True) if n.key and not r.success
+            ],
             expired_endpoints=list(dict.fromkeys(e for r in results for e in r.expired_endpoints)),
         )
 

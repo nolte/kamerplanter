@@ -370,3 +370,16 @@ Rheum rhabarbarum,"Rhabarber;Gemüserhabarber;Rhubarb;Garden Rhubarb",Polygonace
 15. University of Arkansas FSA-6076 Rhubarb: https://www.uaex.uada.edu/publications/PDF/FSA-6076.pdf (36–48 in, Reihen 3–4 ft, sunny, Fertilizer medium)
 16. UConn Rhubarb: https://homegarden.cahnr.uconn.edu/factsheets/rhubarb (3–4 ft × 3–4 ft; little fertilizer)
 <!-- /Quelle: Steckbrief-Erweiterung 2026-06 -->
+<!-- Quelle: Toxizitätsrecherche 2026-12 (#3456) -->
+17. [ASPCA APCC](https://www.aspca.org/pet-care/aspca-poison-control/toxic-and-non-toxic-plants/rhubarb) — Toxizität: giftig für Katzen, Hunde (Art)
+18. [PDSA](https://www.pdsa.org.uk/pet-help-and-advice/looking-after-your-pet/all-pets/poisonous-plants) — Toxizität: giftig für Katzen, Hunde (Art)
+19. [Pet Poison Helpline](https://www.petpoisonhelpline.com/poison/rhubarb/) — Toxizität: giftig für Katzen, Hunde (Art)
+20. [Blue Cross](https://www.bluecross.org.uk/advice/dog/health-and-injuries/plants-poisonous-to-dogs) — Toxizität: giftig für Hunde (ganze Gattung)
+21. [Royal Kennel Club](https://www.royalkennelclub.com/toadstools) — Toxizität: giftig für Hunde (Art)
+22. [RHS/HTA](https://www.rhs.org.uk/prevention-protection/potentially-harmful-garden-plants) — Toxizität: giftig für Kinder (ganze Gattung)
+23. [UC ANR](https://class.ucanr.edu/sites/default/files/2020-08/331780.pdf) — Toxizität: giftig für Kinder (Art)
+24. [US Poison Control](https://www.poison.org/articles/plant) — Toxizität: giftig für Kinder (Art)
+25. [CAPQ Quebec](https://www.ciusss-capitalenationale.gouv.qc.ca/antipoison/sites/d8/files/Microsites/CAPQ/dep-capq-plantes-toxiques-fra_web.pdf) — Toxizität: giftig für Kinder (Art)
+26. [Canadian English-language poison lists (Alberta/Ontario/SickKids, largely the same list)](https://www.ontariopoisoncentre.ca/for-families/common-poisons/plants/) — Toxizität: giftig für Kinder (Art)
+27. [NC State Extension](https://plants.ces.ncsu.edu/plants/rheum-rhabarbarum/) — Toxizität: giftig für Kinder (Art)
+<!-- /Quelle: Toxizitätsrecherche 2026-12 (#3456) -->

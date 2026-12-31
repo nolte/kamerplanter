@@ -447,3 +447,15 @@ Pearls and Jade,Epipremnum aureum,"ornamental;variegated;compact",clone
 15. [Koppert — Encarsia formosa](https://www.koppert.com/crop-protection/biological-pest-control/parasitic-wasps/encarsia-formosa/) — Ausbringrate/Etablierung Weiße-Fliege-Schlupfwespe
 <!-- /Quelle: Steckbrief-Erweiterung 2026-06 -->
 16. [RHS — Epipremnum aureum](https://www.rhs.org.uk/plants/91403/epipremnum-aureum/details) — Position (Full sun, Partial shade; ohne Vorzug), gelesen
+<!-- Quelle: Toxizitätsrecherche 2026-12 (#3456) -->
+17. [ASPCA APCC](https://www.aspca.org/pet-care/aspca-poison-control/toxic-and-non-toxic-plants/golden-pothos) — Toxizität: giftig für Katzen, Hunde (Art)
+18. [Siroka 2023 (Toxins review)](https://mdpi-res.com/d_attachment/toxins/toxins-15-00346/article_deploy/toxins-15-00346.pdf) — Toxizität: giftig für Katzen, Hunde (Art)
+19. [Cats Protection](https://www.cats.org.uk/media/sbljeren/cats_protection_guide_indoor_plants.pdf) — Toxizität: giftig für Katzen (ganze Gattung)
+20. [Pet Poison Helpline](https://www.petpoisonhelpline.com/poison/devils-ivy/) — Toxizität: giftig für Katzen, Hunde (Art)
+21. [RHS/HTA](https://www.rhs.org.uk/prevention-protection/potentially-harmful-garden-plants) — Toxizität: giftig für Kinder (ganze Gattung)
+22. [UC ANR](https://class.ucanr.edu/sites/default/files/2020-08/331780.pdf) — Toxizität: giftig für Kinder (Art)
+23. [US Poison Control](https://www.poison.org/articles/plant) — Toxizität: giftig für Kinder (Art)
+24. [Giftnotruf Berlin](https://giftnotruf.charite.de/fileadmin/user_upload/microsites/ohne_AZ/m_cc05/giftnotruf/pdf/Giftnotruf-Berlin-Info.pdf) — Toxizität: giftig für Kinder (ganze Gattung)
+25. [DGUV](https://publikationen.dguv.de/widgets/pdf/download/article/1384) — Toxizität: giftig für Kinder (Art)
+26. [NC State Extension](https://plants.ces.ncsu.edu/plants/epipremnum-aureum/) — Toxizität: giftig für Kinder (Art)
+<!-- /Quelle: Toxizitätsrecherche 2026-12 (#3456) -->

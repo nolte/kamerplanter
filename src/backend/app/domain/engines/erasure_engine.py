@@ -136,6 +136,15 @@ class ErasureEngine:
             ),
         ),
         AnonymizationRule(
+            collection="tasks",
+            user_field="acting_user_key",
+            anonymized_value=ANONYMIZED_MARKER,
+            reason=(
+                "REQ-030 section 3.8b (#3473): the task belongs to the work plan of a possibly shared tenant and is "
+                "retained; only the reference to the account that created or started it is removed."
+            ),
+        ),
+        AnonymizationRule(
             # REQ-053 WP 1.8 (GP-NFR-055) — the plan routes write ``plan.plan_updated_by`` on every
             # structural change. The site belongs to the tenant and stays; only the editor's key goes.
             # The field sits one object down, which the executor's two-segment path addresses.
@@ -167,6 +176,33 @@ class ErasureEngine:
             reason=(
                 "REQ-013 section 4.3b: the phase history belongs to the plants and runs of a possibly shared tenant "
                 "and is retained; only the reference to the account that undid a phase change is removed."
+            ),
+        ),
+        AnonymizationRule(
+            collection="watering_events",
+            user_field="performed_by_user_key",
+            anonymized_value=ANONYMIZED_MARKER,
+            reason=(
+                "REQ-055 PS-EVT-007 / spec/privacy 08 section 3.4: the watering event belongs to the plants of a "
+                "possibly shared tenant and is retained; only the reference to the account that did it is removed."
+            ),
+        ),
+        AnonymizationRule(
+            collection="watering_logs",
+            user_field="performed_by_user_key",
+            anonymized_value=ANONYMIZED_MARKER,
+            reason=(
+                "REQ-055 PS-EVT-007 / spec/privacy 08 section 3.4: the watering log belongs to the plants of a "
+                "possibly shared tenant and is retained; only the reference to the account that did it is removed."
+            ),
+        ),
+        AnonymizationRule(
+            collection="feeding_events",
+            user_field="performed_by_user_key",
+            anonymized_value=ANONYMIZED_MARKER,
+            reason=(
+                "REQ-055 PS-EVT-007 / spec/privacy 08 section 3.4: the feeding event belongs to the plants of a "
+                "possibly shared tenant and is retained; only the reference to the account that did it is removed."
             ),
         ),
         AnonymizationRule(
@@ -242,6 +278,18 @@ class ErasureEngine:
                 "The free texts of the line stay in the tenant's history, exactly as the text of a diary entry does "
                 "(plant_diary_entries above, REQ-050 section 7.4; operator decision of 2026-10-18, #2411): the lead "
                 "redacts a text that names a person (GP-FR-109), the five-year retention clears the rest."
+            ),
+        ),
+        AnonymizationRule(
+            # F-25: the event index copies who acted from the source; its line is the garden's and stays.
+            collection="plant_events",
+            user_field="actor.user_key",
+            anonymized_value=ANONYMIZED_MARKER,
+            clear_fields=["actor.label"],
+            reason=(
+                "REQ-055 PS-PRI-052: the timeline belongs to the plants of a possibly shared tenant and is retained; "
+                "the reference to the account that acted and the name beside it are removed. An event holds no text "
+                "of its source."
             ),
         ),
         AnonymizationRule(
@@ -551,6 +599,19 @@ class ErasureEngine:
                 "history and are retained; only the operator reference is removed."
             ),
         ),
+        # REQ-018 §1 (#3471): a stop keeps locking the garden's devices after the account is gone.
+        AnonymizationRule(
+            collection="emergency_stops",
+            user_field="triggered_by",
+            anonymized_value=ANONYMIZED_MARKER,
+            reason="REQ-018: the emergency stop stays in force for the tenant; only who triggered it is removed.",
+        ),
+        AnonymizationRule(
+            collection="emergency_stops",
+            user_field="lifted_by",
+            anonymized_value=ANONYMIZED_MARKER,
+            reason="REQ-018: the record of the release stays with the tenant; only who lifted it is removed.",
+        ),
         AnonymizationRule(
             # Covers the tenants that outlive the account: the account erasure
             # erases the subject's *personal* tenant through the tenant-erasure
@@ -822,6 +883,16 @@ class ErasureEngine:
             user_field="_from",
             via="pest_detections",
         ),
+        # F-25: what the finding put into the plant's timeline goes with it (REQ-055 PS-EVT-016). Selected by its
+        # source: a backfilled event has the origin ``backfill``, and a care line may have put a person into ``actor``.
+        ErasureStep(
+            collection="plant_events",
+            kind="document",
+            executor="account_erasure",
+            user_field="source_ref.key",
+            where={"source_ref.collection": "pest_detections"},
+            via="pest_detections",
+        ),
         ErasureStep(collection="pest_detections", kind="document", executor="account_erasure", user_field="user_key"),
         # REQ-010 §8 — user-contributed pest reference images are deleted (no
         # legal retention basis). Their attachment bytes are hard-deleted by the
@@ -897,6 +968,14 @@ class ErasureEngine:
             kind="edge",
             executor="account_erasure",
             user_field="_from",
+            via="plant_diagnosis_requests",
+        ),
+        ErasureStep(
+            collection="plant_events",
+            kind="document",
+            executor="account_erasure",
+            user_field="source_ref.key",
+            where={"source_ref.collection": "plant_diagnosis_requests"},
             via="plant_diagnosis_requests",
         ),
         ErasureStep(
@@ -1078,22 +1157,7 @@ class ErasureEngine:
         # stored value is null — v0111 writes an explicit null and no path stamps an account yet (no request
         # schema carries the field, PRIV-705). PRIV-E13 stamps them server-side and, in the same change,
         # replaces each of these exclusions by a marker rule (02: "nach Migration: Marker").
-        ErasureExclusion(
-            collection="watering_events",
-            user_field="performed_by_user_key",
-            reason=(
-                "Always null until PRIV-E13: v0111 writes an explicit null and no path stamps an account yet; "
-                "E13 replaces this exclusion by a marker rule when it starts stamping."
-            ),
-        ),
-        ErasureExclusion(
-            collection="watering_logs",
-            user_field="performed_by_user_key",
-            reason=(
-                "Always null until PRIV-E13: v0111 writes an explicit null and no path stamps an account yet; "
-                "E13 replaces this exclusion by a marker rule when it starts stamping."
-            ),
-        ),
+        # Done for watering_events and watering_logs with F-27 (rules above).
         ErasureExclusion(
             collection="maintenance_logs",
             user_field="performed_by_user_key",

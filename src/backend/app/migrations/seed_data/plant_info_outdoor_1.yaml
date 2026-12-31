@@ -935,6 +935,22 @@ new_species:
 # ==============================================================================
 
 species_enrichment:
+  "Asparagus officinalis":
+    # Steckbrief §4 care_profiles (#3465): interval, method, hint, winter factor; the longer value of a range.
+    watering_guide:
+      interval_days: 7
+      volume_ml_min: 500
+      volume_ml_max: 2000
+      watering_method: drench_and_drain
+      water_quality_hint: "Gleichmäßige Feuchte; Staunässe vermeiden (Wurzelfäule!)"
+      practical_tip: null
+      seasonal_adjustments:
+        - label: "Winter (Nov-Feb)"
+          months: [11, 12, 1, 2]
+          interval_days: 35
+          volume_ml_min: 0
+          volume_ml_max: 0
+
   "Allium porrum":
     # seed-profile-backfill 2026-07 (#301) — from Steckbrief §Saatgut, >=2 sources
     seed_profile:
@@ -1818,6 +1834,10 @@ species_enrichment:
     rotation_pause_years: null  # MISSING: rotation_pause_years — no sourced value in Steckbrief (E-10)
 
   "Nicotiana tabacum":
+    toxicity:  # 3+ independent sources per group, see the fact sheet (#3456); a missing group is unknown
+      is_toxic_dogs: true
+      is_toxic_children: true
+      severity: severe
     # seed-profile-backfill 2026-07 (#301) — from Steckbrief §Saatgut, >=2 sources
     seed_profile:
       germination_temp_min_c: 21
@@ -2506,7 +2526,7 @@ growth_phases:
         humidity_day_percent: 78
         humidity_night_percent: 83
         co2_ppm: 400
-        irrigation_frequency_days: 1
+        irrigation_frequency_days: 2
         irrigation_volume_ml_per_plant: 15
       nutrient_profile:
         npk_ratio: "0-0-0"
@@ -2556,7 +2576,7 @@ growth_phases:
         humidity_day_percent: 62
         humidity_night_percent: 68
         co2_ppm: 400
-        irrigation_frequency_days: 4
+        irrigation_frequency_days: 5
         irrigation_volume_ml_per_plant: 55
       nutrient_profile:
         npk_ratio: "1-1-2"
@@ -2581,7 +2601,7 @@ growth_phases:
         temperature_day_c: 15.0
         temperature_night_c: 8.0
         co2_ppm: 400
-        irrigation_frequency_days: 4
+        irrigation_frequency_days: 5
         irrigation_volume_ml_per_plant: 35
       nutrient_profile:
         npk_ratio: "0-1-2"

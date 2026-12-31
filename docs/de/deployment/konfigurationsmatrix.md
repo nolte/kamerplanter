@@ -255,8 +255,8 @@ Details: [Speicher konfigurieren](../user-guide/object-storage.md), [Helm Charts
 
 | Funktion | Benötigte Dienste | Aktivierung/Deaktivierung | Pflicht-Secrets/Voraussetzungen | Ressourcenauswirkung | Startup-Gate? |
 |---|---|---|---|---|---|
-| GBIF (taxonomische Daten) | Backend | Immer aktiv, keyless öffentliche API | — | — | Nein |
-| Perenual | Backend | `PERENUAL_API_KEY` gesetzt | `PERENUAL_API_KEY` | — | Nein |
+| GBIF (taxonomische Daten) | Backend, Celery Beat + Worker | Standardmäßig aktiv, ohne Schlüssel. `ENRICHMENT_SCHEDULED_SYNC_ENABLED=false` schaltet den automatischen Abgleich ab | — | ausgehende HTTPS-Anfragen, täglich und wöchentlich, nur mit Namen mitgelieferter Arten | Nein |
+| Perenual | Backend, Celery Beat + Worker | `PERENUAL_API_KEY` gesetzt; automatischer Abgleich über denselben Schalter wie GBIF | `PERENUAL_API_KEY` | wie GBIF | Nein |
 | Tréflé | Backend | `TREFLE_API_KEY` gesetzt | `TREFLE_API_KEY` | — | Nein |
 
 ---

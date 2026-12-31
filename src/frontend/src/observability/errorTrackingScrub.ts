@@ -62,6 +62,8 @@ export const FRONTEND_PARAM_ROUTES: readonly string[] = [
   'email-change/:token',
   'verify-email/:token',
   'password-reset/:token',
+  'dashboard/:dashboardKey/:viewId',
+  'dashboard/:dashboardKey',
   'admin/tenants/:key',
   'admin/users/:key',
   'stammdaten/botanical-families/:key',

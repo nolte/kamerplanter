@@ -21,6 +21,11 @@
       "fogger": "Fogger",
       "generic_switch": "Generic switch"
     },
+    "emergencyStopScenario": {
+      "water_leak": "Water leak",
+      "co2_leak": "CO₂ leak",
+      "fire_alarm": "Fire"
+    },
     "actuatorProtocol": {
       "home_assistant": "Home Assistant",
       "mqtt": "MQTT",
@@ -1166,6 +1171,61 @@
       "measurement": "Measurement",
       "photo": "Photo",
       "note": "Note"
+    },
+    "milestoneKind": {
+      "new_leaf": "New leaf",
+      "flower": "Flower",
+      "fruit": "Fruit",
+      "recovered": "Recovered",
+      "first_root": "First root",
+      "germination": "Germination",
+      "repot": "Repotted",
+      "other": "Something else"
+    },
+    "plantEventType": {
+      "planted": "Planted",
+      "phase_changed": "New phase",
+      "watered": "Watered",
+      "fertilized": "Fertilized",
+      "care_done": "Cared for",
+      "repotted": "Repotted",
+      "pruned": "Pruned",
+      "moved": "Moved",
+      "new_leaf": "New leaf",
+      "flower": "Flower",
+      "fruit": "Fruit",
+      "recovered": "Healthy again",
+      "milestone": "Milestone",
+      "measurement": "Measured",
+      "photo_added": "Photo",
+      "journal_entry": "Diary entry",
+      "problem_noted": "Problem noticed",
+      "pest_detected": "Pest found",
+      "disease_detected": "Disease found",
+      "treatment_applied": "Treated",
+      "harvested": "Harvested",
+      "propagated": "Propagated",
+      "removed": "Removed"
+    },
+    "phaseEventLabel": {
+      "germinated": "Germinated",
+      "flowering_started": "Flowering has begun"
+    },
+    "eventOrigin": {
+      "user": "Person",
+      "system": "Kamerplanter",
+      "sensor": "Sensor",
+      "home_assistant": "Home Assistant",
+      "automation": "Automation",
+      "ai": "AI",
+      "import": "Import",
+      "backfill": "Added later",
+      "unknown": "Origin unknown"
+    },
+    "eventVisibility": {
+      "internal": "Only in this garden",
+      "followers": "Only for followers on Mastodon",
+      "public": "Anyone on the web can find it"
     },
     "diaryAnalysisState": {
       "none": "Not marked",

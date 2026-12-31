@@ -68,9 +68,10 @@ import structlog
 from arango.aql import AQL
 from arango.collection import StandardCollection
 from arango.database import StandardDatabase, TransactionDatabase
-from arango.exceptions import AQLQueryExecuteError, ArangoServerError, TransactionCommitError
+from arango.exceptions import AQLQueryExecuteError, ArangoServerError, TransactionCommitError, TransactionInitError
 
-from app.common.exceptions import KamerplanterError, TransactionTimeBudgetExceededError
+from app.common.exceptions import KamerplanterError, TransactionTimeBudgetExceededError, WriteConflictError
+from app.common.source_changes import SourceAction, SourceChange, is_reported, publish
 from app.data_access.arango.conflicts import QUERY_KILLED, conflict_error_for
 
 logger = structlog.get_logger()
@@ -114,15 +115,46 @@ class TransactionCollection:
     else (``get``, ``find``, ``has`` …) is the driver's own method, delegated.
     """
 
-    __slots__ = ("_name", "_raw")
+    __slots__ = ("_name", "_raw", "_report")
 
-    def __init__(self, name: str, raw: StandardCollection) -> None:
+    def __init__(
+        self, name: str, raw: StandardCollection, report: Callable[[SourceChange], None] | None = None
+    ) -> None:
         self._name = name
         self._raw = raw
+        #: Collects the writes to a source of the plant event index until the commit; ``None`` for any other one.
+        self._report = report
 
     @property
     def name(self) -> str:
         return self._name
+
+    def _written(self, action: SourceAction, documents: Sequence[Mapping[str, Any]], results: Any) -> Any:
+        """Report each written document (REQ-055 PS-EVT-015) and hand the driver's answer on."""
+        if self._report is not None:
+            for document, result in zip(documents, results, strict=True):
+                meta = result if isinstance(result, dict) else {}
+                key = str(meta.get("_key") or document["_key"])
+                stored = meta.get("new")
+                if stored is None and action is SourceAction.CREATED:
+                    stored = {**document, "_key": key}
+                self._report(SourceChange(self._name, key, action, stored, meta.get("old")))
+        return results
+
+    def _edit(self, method: str, documents: Sequence[Mapping[str, Any]], argument: Any, **kwargs: Any) -> list[Any]:
+        """An update or replace that is reported with both forms, so that the recorder reads nothing again.
+
+        The caller gets the driver's answer as it asked for it: a form it did not ask for is taken out again.
+        """
+        data = documents[0] if method in ("update", "replace") else None
+        if self._report is None:
+            answer = self._translated(method, data, argument, **kwargs)
+            return [answer] if data is not None else list(answer)
+        answer = self._translated(method, data, argument, **{**kwargs, "return_new": True, "return_old": True})
+        results = [answer] if data is not None else list(answer)
+        self._written(SourceAction.EDITED, documents, results)
+        unasked = [form for form in ("new", "old") if not kwargs.get(f"return_{form}")]
+        return [{name: value for name, value in result.items() if name not in unasked} for result in results]
 
     def _translated(self, method: str, data: Mapping[str, Any] | None, *args: Any, **kwargs: Any) -> Any:
         """Call the driver's *method*; a 1210/1200 rejection becomes its domain error."""
@@ -136,35 +168,41 @@ class TransactionCollection:
 
     def insert(self, document: Mapping[str, Any], **kwargs: Any) -> Any:
         """Insert *document*; returns whatever the driver returns (``{"new": …}`` with ``return_new=True``)."""
-        return self._translated("insert", document, dict(document), **kwargs)
+        result = self._translated("insert", document, dict(document), **kwargs)
+        self._written(SourceAction.CREATED, [document], [result])
+        return result
 
     def update(self, document: Mapping[str, Any], **kwargs: Any) -> Any:
         """Partial update of *document* (which carries ``_key``); a ``_rev`` mismatch is a write conflict."""
-        return self._translated("update", document, dict(document), **kwargs)
+        return self._edit("update", [document], dict(document), **kwargs)[0]
 
     def replace(self, document: Mapping[str, Any], **kwargs: Any) -> Any:
-        return self._translated("replace", document, dict(document), **kwargs)
+        return self._edit("replace", [document], dict(document), **kwargs)[0]
 
     def delete(self, document: str | Mapping[str, Any], **kwargs: Any) -> Any:
         data = {"_key": document} if isinstance(document, str) else dict(document)
-        return self._translated("delete", data, document if isinstance(document, str) else data, **kwargs)
+        result = self._translated("delete", data, document if isinstance(document, str) else data, **kwargs)
+        self._written(SourceAction.DELETED, [data], [result])
+        return result
 
     def insert_many(self, documents: Sequence[Mapping[str, Any]], **kwargs: Any) -> Any:
         """Insert all of *documents* or raise on the first the server refuses (never an inline error list)."""
         kwargs["raise_on_document_error"] = True
-        return self._translated("insert_many", None, [dict(doc) for doc in documents], **kwargs)
+        results = self._translated("insert_many", None, [dict(doc) for doc in documents], **kwargs)
+        return self._written(SourceAction.CREATED, documents, results)
 
     def update_many(self, documents: Sequence[Mapping[str, Any]], **kwargs: Any) -> Any:
         kwargs["raise_on_document_error"] = True
-        return self._translated("update_many", None, [dict(doc) for doc in documents], **kwargs)
+        return self._edit("update_many", documents, [dict(doc) for doc in documents], **kwargs)
 
     def replace_many(self, documents: Sequence[Mapping[str, Any]], **kwargs: Any) -> Any:
         kwargs["raise_on_document_error"] = True
-        return self._translated("replace_many", None, [dict(doc) for doc in documents], **kwargs)
+        return self._edit("replace_many", documents, [dict(doc) for doc in documents], **kwargs)
 
     def delete_many(self, documents: Sequence[Mapping[str, Any]], **kwargs: Any) -> Any:
         kwargs["raise_on_document_error"] = True
-        return self._translated("delete_many", None, [dict(doc) for doc in documents], **kwargs)
+        results = self._translated("delete_many", None, [dict(doc) for doc in documents], **kwargs)
+        return self._written(SourceAction.DELETED, documents, results)
 
     def __getattr__(self, attribute: str) -> Any:
         if attribute.startswith("_"):
@@ -205,6 +243,10 @@ class TransactionAql:
                 raise self._handle.budget_error() from exc
             raise
 
+    def report_change(self, change: SourceChange) -> None:
+        """See :meth:`StreamTransaction.report_change`: for a statement that was handed the executor alone."""
+        self._handle.report_change(change)
+
     def __getattr__(self, attribute: str) -> Any:
         if attribute.startswith("_"):
             raise AttributeError(attribute)
@@ -232,8 +274,12 @@ class StreamTransaction:
         budget_seconds: float,
         started: float,
         clock: Callable[[], float],
+        reports: Callable[[str], bool] = lambda _name: False,
     ) -> None:
         self._raw = raw
+        self._reports = reports
+        #: Writes to sources of the plant event index, handed on after the commit.
+        self.source_changes: list[SourceChange] = []
         self._entity = entity
         self._write = list(write)
         self._budget = budget_seconds
@@ -251,7 +297,15 @@ class StreamTransaction:
 
     def collection(self, name: str) -> TransactionCollection:
         """A handle on *name* inside this transaction; the collection must be declared to ``write``."""
-        return TransactionCollection(name, self._raw.collection(name))
+        report = self.report_change if self._reports(name) else None
+        return TransactionCollection(name, self._raw.collection(name), report)
+
+    def report_change(self, change: SourceChange) -> None:
+        """Keep ``change`` for the plant event recorder (REQ-055 PS-EVT-015); it learns of it after the commit.
+
+        :meth:`collection` reports its writes itself; a body that writes a source by AQL calls this.
+        """
+        self.source_changes.append(change)
 
     def elapsed_seconds(self) -> float:
         clock = self._clock
@@ -387,7 +441,13 @@ def stream_transaction(
         lock_timeout=_lock_timeout_for(time_budget_seconds),
     )
     handle = StreamTransaction(
-        raw, entity=about, write=write, budget_seconds=time_budget_seconds, started=started, clock=clock
+        raw,
+        entity=about,
+        write=write,
+        budget_seconds=time_budget_seconds,
+        started=started,
+        clock=clock,
+        reports=lambda name: is_reported(db, name),
     )
     try:
         yield handle
@@ -418,3 +478,24 @@ def stream_transaction(
         elapsed_seconds=round(handle.elapsed_seconds(), 3),
         write=list(write),
     )
+    publish(db, handle.source_changes)
+
+
+#: ArangoDB's "lock timeout": another transaction held a declared collection for the whole lock wait.
+_LOCK_TIMEOUT = 18
+
+
+@contextmanager
+def lock_timeout_as_conflict(entity: str) -> Iterator[None]:
+    """Answer a collection lock that was not granted in time as a 409 instead of the driver's error.
+
+    For a request that competes with an ``exclusive`` transaction: nothing was written and trying again helps, which
+    is what a conflict tells the client. Not part of :func:`stream_transaction`, whose callers may have to tell the
+    two apart.
+    """
+    try:
+        yield
+    except TransactionInitError as exc:
+        if exc.error_code == _LOCK_TIMEOUT:
+            raise WriteConflictError(entity) from exc
+        raise

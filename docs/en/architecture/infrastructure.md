@@ -296,6 +296,7 @@ All configuration is done via environment variables. The most important ones:
 | `DEBUG` | `false` | Debug logging and development relaxations — see [Environment Variables](../reference/environment-variables.md); never in production |
 | `REQUIRE_EMAIL_VERIFICATION` | `true` | Enforce email verification (without outbound mail: `false`) |
 | `PERENUAL_API_KEY` | `""` | API key for Perenual master data enrichment |
+| `ENRICHMENT_SCHEDULED_SYNC_ENABLED` | `true` | Automatic sync of shipped species with GBIF/Perenual |
 
 !!! danger "Set JWT_SECRET_KEY in production"
     The default value `change-me-in-production-use-openssl-rand-hex-32` must never be used in production environments. Generate a secure key:

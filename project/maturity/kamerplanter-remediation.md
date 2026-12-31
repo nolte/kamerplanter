@@ -401,7 +401,7 @@ capability-eigenen Codequalität. Sie sind Voraussetzung (`Abhängigkeit`) für 
 
 **Axis A → Gold**
 - **C26-A1 Mode-Switch vollständig verdrahten (geteilt mit C20-A1)** (M) — `onboarding_service.py:240`; Light→Full (Übernahme-Dialog, Ressourcen-Anzahl TC-027-029/030/031/044) + Full→Light (System-Tenant sichtbar, Fremd-Tenant nicht, 033..036); Roundtrip erhält Daten(037). *DoD:* TC-027 §4/§5/§6, kein TODO. *Abh:* C20-A1.
-- **C26-A2 Docs Light deployen (HOST) + nutzen (GROW)** (S) — Env-Flags Light/Full an 2 Stellen, `ENABLE_ENRICHMENT_LIGHTMODE`, kein Login/Consent.
+- **C26-A2 Docs Light deployen (HOST) + nutzen (GROW)** (S) — Env-Flags Light/Full an 2 Stellen, `ENRICHMENT_SCHEDULED_SYNC_ENABLED` (gilt in beiden Modi), kein Login/Consent.
 
 **Axis B → Gold**
 - **C26-B1 SAST/Complexity Feature-Flag-Mechanik** (S) — 9 light-Dateien; wiederholte `is_light`-Checks ggf. in Helper (Duplication). SYS-1/2/3.

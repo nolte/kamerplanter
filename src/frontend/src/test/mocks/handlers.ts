@@ -242,6 +242,11 @@ export const handlers = [
 
   // Fertilizers catalogue (tenant-scoped) — offset/limit paging aware so the
   // fetchAllFertilizers pager terminates after a single short page.
+  // REQ-018 (#3471): no active emergency stop unless a suite says otherwise.
+  http.get('/api/v1/t/:tenant/emergency-stop', () =>
+    HttpResponse.json({ active: false, stops: [], devices: [] }),
+  ),
+
   http.get('/api/v1/t/:tenant/fertilizers', ({ request }) => {
     const url = new URL(request.url);
     const offset = Number(url.searchParams.get('offset') ?? '0');
@@ -368,6 +373,10 @@ export const handlers = [
   ),
   http.get('/api/v1/profiles/nutrients/:phaseKey', () =>
     HttpResponse.json({ error_id: 'err_1', error_code: 'ENTITY_NOT_FOUND', message: 'Not found', details: [], timestamp: '', path: '', method: '' }, { status: 404 }),
+  ),
+  // The catalogue's targets for a plant's phase: 200 with empty profiles when it has none (#3477).
+  http.get('/api/v1/plant-instances/:key/phases/current/targets', () =>
+    HttpResponse.json({ phase: '', phase_key: null, growth_phase_key: null, requirement_profile: null, nutrient_profile: null }),
   ),
   // Lifecycle config + growth phases (plant-instance create dialog)
   http.get('/api/v1/species/:key/lifecycle', ({ params }) => {

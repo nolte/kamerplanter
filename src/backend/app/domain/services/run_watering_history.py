@@ -9,7 +9,7 @@ watering (``is_supplemental``, REQ-014) comes on top of the plan and answers not
 
 from __future__ import annotations
 
-from collections.abc import Collection
+from collections.abc import Callable, Collection
 from datetime import date, datetime, timedelta
 from typing import TYPE_CHECKING
 
@@ -105,13 +105,20 @@ def plan_task_prefix(run_key: str, channel_id: str | None) -> str:
 
 
 def close_answered_plan_tasks(
-    task_repo: ITaskRepository, run_key: str, channel_id: str | None, *, tenant_key: str, watered_at: datetime
+    task_repo: ITaskRepository,
+    run_key: str,
+    channel_id: str | None,
+    *,
+    tenant_key: str,
+    watered_at: datetime,
+    on_closed: Callable[[Task], object] | None = None,
 ) -> int:
     """Complete the open plan tasks of the channel (``None``: of the whole run) that ``watered_at`` answers.
 
     Those are the tasks made for that day or an earlier one, a deferred one included. A task the user opened again
     after the watering stays open, and so does everything the generator did not name. A task somebody else skipped
-    or completed since it was read here keeps that answer and is not counted.
+    or completed since it was read here keeps that answer and is not counted. ``on_closed`` ends the notifications of
+    each task closed here.
     """
     if not tenant_key:
         return 0
@@ -128,6 +135,9 @@ def close_answered_plan_tasks(
             or (task.reopened_at is not None and task.reopened_at > watered_at)
         ):
             continue
-        if task_repo.complete_task_unless_settled(task, tenant_key=tenant_key, completed_at=watered_at) is not None:
+        completed = task_repo.complete_task_unless_settled(task, tenant_key=tenant_key, completed_at=watered_at)
+        if completed is not None:
             closed += 1
+            if on_closed is not None:
+                on_closed(completed)
     return closed

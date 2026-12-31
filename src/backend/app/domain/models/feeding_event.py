@@ -32,6 +32,9 @@ class FeedingEvent(BaseModel):
     watering_event_key: str | None = None
     channel_id: str | None = None
     notes: str | None = None
+    #: The account that did the work (REQ-055 PS-EVT-007): set by the server only, never from a request body
+    #: (PRIV-705). ``None`` on every row from before F-27.
+    performed_by_user_key: str | None = None
     # ── REQ-053 WP 4.3: a feeding logged by a bed task completion (GP-FR-083, GP-ACC-024) — additive ──
     #: The bed the task was bound to; ``plant_key`` holds the first plant (empty for the whole bed).
     location_key: str | None = None

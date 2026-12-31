@@ -24,6 +24,10 @@ type WidgetComponent = LazyExoticComponent<ComponentType<WidgetComponentProps>>;
 
 const GenericWidget = lazy(() => import('./widgets/GenericWidget')) as WidgetComponent;
 const QuickActionsWidget = lazy(() => import('./widgets/QuickActionsWidget')) as WidgetComponent;
+// F-24 (REQ-009 §1.8) — widgets that load their own data and act on it.
+const TasksTodayWidget = lazy(() => import('./widgets/TasksTodayWidget')) as WidgetComponent;
+const CareRemindersWidget = lazy(() => import('./widgets/CareRemindersWidget')) as WidgetComponent;
+const ActivePlantsWidget = lazy(() => import('./widgets/ActivePlantsWidget')) as WidgetComponent;
 // DASH-2 (#488) — dedicated rich, filterable plant-instance grid.
 const PlantGridWidget = lazy(() => import('./widgets/PlantGridWidget')) as WidgetComponent;
 // Existing REQ-022 widget — prop-less, extra props are ignored.
@@ -44,11 +48,11 @@ export const widgetRegistry: Record<WidgetKey, WidgetComponent> = {
   winter_protection: WinterProtectionWidget,
   weather_forecast: WeatherForecastWidget,
   daily_tip: DailyTipCard,
+  tasks_today: TasksTodayWidget,
+  care_reminders: CareRemindersWidget,
+  active_plants_summary: ActivePlantsWidget,
   // The remaining widgets share the generic shell until their bespoke REQ-009
   // views land. They still receive their widgetKey/config props.
-  active_plants_summary: GenericWidget,
-  tasks_today: GenericWidget,
-  care_reminders: GenericWidget,
   onboarding_progress: GenericWidget,
   ipm_alerts: GenericWidget,
   harvest_forecast: GenericWidget,

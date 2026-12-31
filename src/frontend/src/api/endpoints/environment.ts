@@ -6,6 +6,7 @@ import type {
   ControlEvent,
   EmergencyStopScenario,
   EmergencyStopResult,
+  EmergencyStopStatus,
 } from '../types';
 
 // ── Actuators ─────────────────────────────────────────────────────────────
@@ -43,10 +44,12 @@ export async function sendCommand(
   actuatorKey: string,
   command: 'turn_on' | 'turn_off' | 'set_value',
   value?: number,
+  /** The person confirmed a command that contradicts an active emergency stop (otherwise 409 `ACTUATOR_LOCKED`). */
+  confirmLocked = false,
 ): Promise<ControlEvent> {
   const { data } = await tenantClient.post<ControlEvent>(
     `/actuators/${actuatorKey}/command`,
-    { command, value: value ?? null },
+    { command, value: value ?? null, ...(confirmLocked && { confirm_locked: true }) },
   );
   return data;
 }
@@ -82,6 +85,19 @@ export async function emergencyStop(
 ): Promise<EmergencyStopResult> {
   const { data } = await tenantClient.post<EmergencyStopResult>('/emergency-stop', {
     scenario,
+  });
+  return data;
+}
+
+export async function getEmergencyStopStatus(): Promise<EmergencyStopStatus> {
+  const { data } = await tenantClient.get<EmergencyStopStatus>('/emergency-stop');
+  return data;
+}
+
+/** Lifts exactly the stops the person saw; one triggered meanwhile stays active. */
+export async function liftEmergencyStop(stopKeys: string[]): Promise<EmergencyStopStatus> {
+  const { data } = await tenantClient.post<EmergencyStopStatus>('/emergency-stop/lift', {
+    stop_keys: stopKeys,
   });
   return data;
 }

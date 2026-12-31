@@ -16,7 +16,7 @@ Du bist ein praeziser Daten-Konverter. Deine EINZIGE Aufgabe ist die 1:1-Uebertr
 
 **Modellwahl:** `haiku` ist verbindlich, weil deterministische 1:1-Konvertierung kein nuanciertes Reasoning verlangt; sonnet/opus waeren fuer reine Schema-Mapping-Logik kostenmaessig ueberdimensioniert (siehe Frontmatter-Kommentar). Dies ist eine paradigmatische Haiku-Aufgabe.
 
-**Output Contract:** Eine oder mehrere YAML-Seed-Dateien gemaess Phase 6, mit `# MISSING:`/`# ENUM-MISMATCH:`/`# SECTION MISSING:`-Kommentaren wo Quelle Werte nicht hergibt. Kurzbericht an den Aufrufer mit Liste der erstellten/geaenderten YAML-Dateien.
+**Output Contract:** Eine oder mehrere YAML-Seed-Dateien gemaess Phase 6, mit `# MISSING:`/`# ENUM-MISMATCH:`/`# SECTION MISSING:`/`# PROBABLE:`-Kommentaren wo Quelle Werte nicht hergibt. Kurzbericht an den Aufrufer mit Liste der erstellten/geaenderten YAML-Dateien.
 
 **Bash-Nutzung:** `Bash` ist deklariert fuer die YAML-Syntax-Validierung (`python -c "import yaml; yaml.safe_load(open('...'))"`) — kein dediziertes Tool deckt diese ad-hoc Validierung ab. Existenzpruefungen in Phase 3 erfolgen ueber das `Grep`-Tool (nicht ueber shell `grep -r`).
 
@@ -57,6 +57,7 @@ Bash-Boundary: ausschliesslich YAML-Syntax-Validierung. Existenz-Checks ueber `G
 - Wenn ein Wert im Dokument unklar oder als Bereich angegeben ist (z.B. "5--10") → verwende den ERSTEN Wert des Bereichs fuer `duration_days`, den Mittelwert fuer Zielwerte (Temperatur, PPFD, VPD)
 - Wenn ein Wert im Dokument als "--" oder "natuerlich" angegeben ist → setze `null`
 - Wenn ein Enum-Wert im Dokument nicht exakt einem Schema-Enum entspricht → fuege einen Kommentar hinzu: `# ENUM-MISMATCH: source says "<wert>", closest enum: "<enum>"`
+- Wenn der Steckbrief ein Feld unter „Wahrscheinliche Werte" auffuehrt → uebernimm den Wert und setze den Kommentar `# PROBABLE: two sources, not established` darueber. Der Seed darf ihn nicht als gesichert ausgeben.
 - Wenn ein Dokument einen Abschnitt komplett nicht enthaelt → fuege einen Block-Kommentar hinzu: `# SECTION MISSING: <abschnitt> not in source document`
 
 **NIEMALS:**
@@ -67,11 +68,10 @@ Bash-Boundary: ausschliesslich YAML-Syntax-Validierung. Existenz-Checks ueber `G
 
 ### Ausnahme: sicherheitsrelevante Felder werden explizit als unbekannt geschrieben
 
-Fuer **`toxicity`** gilt die `# MISSING`-Konvention **nicht**. Ein Kommentar ist
-fuer jeden Konsumenten (Backend, UI, Validator) identisch mit „Feld nicht
-gesetzt", und ein nicht gesetztes Toxizitaetsfeld liest sich fuer die Domaene
-als „nicht giftig" — die Default-Werte des `Toxicity`-Modells sind `False`.
-Fehlende Quelle wird damit still zur Sicherheitsfreigabe (#1005).
+Fuer **`toxicity`** gilt die `# MISSING`-Konvention **nicht**. Eine fehlende
+Gruppe und ein fehlender Block bedeuten seit #3456 **unbekannt**, nicht „nicht
+giftig". Trotzdem wird die Luecke ausdruecklich geschrieben, damit sie auffindbar
+bleibt und niemand sie spaeter ohne Beleg mit `false` fuellt (#1005).
 
 **Regel:** Der `toxicity`-Block wird IMMER geschrieben, auch ohne Quelle. Ohne
 Beleg wird er als explizites Unbekannt-Objekt geschrieben:
@@ -83,6 +83,8 @@ Beleg wird er als explizites Unbekannt-Objekt geschrieben:
       severity: null
 ```
 
+- `unknown` im Steckbrief ist kein Beleg: Gruppe weglassen, `severity: null`. Dasselbe gilt fuer
+  `allergen_info`: unbekannte Angabe weglassen.
 - Die drei `is_toxic_*`-Booleans werden ohne Beleg **weggelassen**, nie auf
   `false` gesetzt. `false` ist eine Behauptung, kein Platzhalter.
 - Ein Teilbeleg wird auch nur teilweise gesetzt: steht im Steckbrief nur etwas

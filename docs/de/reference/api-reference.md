@@ -441,6 +441,18 @@ Die Regen-Überschreibung eines Beets (`rain_exposed` in `locations[]`) steht eb
 
 ---
 
+### Frosttermine eines Standorts (REQ-015-A)
+
+`POST /api/v1/t/{slug}/sites` und `PUT /api/v1/t/{slug}/sites/{key}` nehmen `last_frost_date_avg`, `first_frost_date_avg` und `eisheilige_date` als Datum. Nur Tag und Monat zählen, das Jahr ist beliebig. Beim Ändern gilt:
+
+- Schlüssel weggelassen: Der gespeicherte Termin bleibt.
+- Datum: Der Termin wird gespeichert, bei geändertem Tag oder Monat mit der Herkunft `manual`.
+- `null`: Der Termin wird gelöscht. Letzter und erster Frost fallen auf den Richtwert der Winterhärtezone zurück (Herkunft `zone`), sofern es einen gibt. Bisher behielt `null` den gespeicherten Termin.
+
+Die Antwort nennt die Herkunft in `last_frost_date_source` und `first_frost_date_source`: `manual`, `zone` oder `null` (kein Termin oder unbekannte Herkunft). Im Body wird sie ignoriert.
+
+`GET /api/v1/t/{slug}/calendar/sowing` liefert in `frost_config` zusätzlich `last_frost_source` (`manual`, `zone`, `unknown`, `default` = angenommen), `eisheilige_assumed` und `protected_site`. Ein Eintrag mit `notes: ["sowing_months_before_frost_end"]` hat keinen Auspflanz-Balken, weil seine Direktsaat-Monate vor dem frostsicheren Tag enden.
+
 ### Bodenwasser-Bilanz: Standardwert und Regen-Überschreibung (REQ-037)
 
 Zwei Felder steuern die Bodenwasser-Bilanz des Gießbedarfs; beide ändert nur die Rolle `lead`. Der Gießbedarf selbst hat keinen eigenen Endpunkt, er fließt über die Pflegeerinnerungen und den Gießmengen-Vorschlag ein.
@@ -1151,6 +1163,25 @@ Diese Anfragen bearbeiten eine Pflanze nach der anderen. Bei `409` kann ein Teil
 
 ---
 
+## Pflanzinstanzen: Verlauf {#pflanzen-verlauf}
+
+```
+GET  /api/v1/t/{tenant_slug}/plant-instances/{key}/timeline            # Ereignisse einer Pflanze, neueste zuerst (alle Mitglieder)
+POST /api/v1/t/{tenant_slug}/plant-instances/{key}/timeline/backfill   # Früheres nachtragen (ab Rolle grower)
+```
+
+Das `GET` schreibt nichts. Hat die Pflanze noch keinen vollständigen Verlauf, reiht der Aufruf der ersten Seite höchstens einmal am Tag einen Hintergrundlauf ein; die nachgetragenen Ereignisse (`origin = backfill`) erscheinen danach.
+
+`POST …/backfill?dry_run=true` antwortet `200` mit `total`, `by_type` und `left_out` (Einträge, die sich der Pflanze nicht sicher zuordnen lassen) und startet nichts. Ohne `dry_run` antwortet es `202`, sobald der Lauf eingereiht ist.
+
+| Status | `error_code` | Bedeutung |
+|--------|--------------|-----------|
+| `403` | `FORBIDDEN` | Rolle Betrachter |
+| `404` | `ENTITY_NOT_FOUND` | Pflanze unbekannt oder in einem anderen Garten |
+| `409` | `timeline.backfill_running` | Für diese Pflanze läuft schon ein Lauf |
+| `429` | – | Mehr als `RATE_LIMIT_TIMELINE_BACKFILL` Läufe im Garten (Standard 20 pro Stunde); Vorschauen zählen nicht |
+| `503` | `timeline.backfill_unavailable` | Der Lauf ließ sich nicht einreihen oder das Zählen dauerte zu lange |
+
 ## Pflanzinstanzen: Entfernen mit Abschlussart & Überlebens-Statistik
 
 Alle Endpunkte liegen unter dem mandantenspezifischen Pfad `/api/v1/t/{tenant_slug}/plant-instances/` und erfordern ein gültiges JWT-Token. <!-- REQ-003 E5/G1 -->
@@ -1272,7 +1303,7 @@ Die maßgebliche Abstammungsbeziehung ist zusätzlich als Graph-Kante `descended
 ### Auslöser und Verhalten
 
 - Der automatische Kindel-Spawn wird ausgelöst, sobald eine als monokarpisch konfigurierte Pflanzenart (`flowering_strategy: "monocarpic"`) automatisch in eine ihrer terminalen reproduktiven Phasen (Blüte, Fruchtentwicklung oder Reife) übergeht.
-- Genau eine neue Pflanzinstanz wird angelegt; ein erneutes Auswerten desselben Übergangs erzeugt **kein** zweites Kindel (idempotent — geprüft über das Vorhandensein einer eingehenden `descended_from`-Kante der Mutter).
+- Genau eine neue Pflanzinstanz wird angelegt; ein erneutes Auswerten desselben Übergangs erzeugt **kein** zweites Kindel (idempotent — geprüft über die `descended_from`-Kante des Kindels; von Hand erfasste Stecklinge der Mutter zählen nicht).
 - Das Kindel übernimmt `tenant_key`, `species_key`, `cultivar_key` und den Standort der Mutter, **aber keinen Platz** (`slot_key: null`) — die Mutterpflanze behält ihren Platz, während sie seneszent auswelkt. Als `planted_on` wird das Datum des Übergangs übernommen.
 - Zusätzlich zur Kante wird ein `PropagationEvent` mit `method: "clone"` persistiert (Mutter → Kindel).
 
@@ -1625,8 +1656,15 @@ Jedes Mitglied hat in jedem Mandanten eigene Dashboards. Ein Dashboard besteht a
 | `GET` | `/api/v1/t/{slug}/dashboards` | Deine Dashboards in diesem Mandanten |
 | `GET` | `/api/v1/t/{slug}/dashboards/{key}` | Eines davon |
 | `PATCH` | `/api/v1/t/{slug}/dashboards/{key}/views/{view_id}` | Layout einer Ansicht schreiben |
+| `POST` | `/api/v1/t/{slug}/dashboards` | Dashboard anlegen oder duplizieren (`201`) |
+| `PATCH` | `/api/v1/t/{slug}/dashboards/{key}` | Umbenennen, zum Standard machen, Ansichten benennen und ordnen |
+| `PUT` | `/api/v1/t/{slug}/dashboards/order` | Dashboards ordnen |
+| `POST` | `/api/v1/t/{slug}/dashboards/{key}/reset` | Erste Ansicht auf die Grundauswahl setzen, die übrigen löschen |
+| `DELETE` | `/api/v1/t/{slug}/dashboards/{key}` | Dashboard löschen (`204`) |
+| `POST` | `/api/v1/t/{slug}/dashboards/{key}/views` | Ansicht anlegen oder duplizieren (`201`) |
+| `DELETE` | `/api/v1/t/{slug}/dashboards/{key}/views/{view_id}` | Ansicht löschen |
 
-Solange du nichts gespeichert hast, liefert der Server ein abgeleitetes erstes Dashboard: mit deinem bisherigen `dashboard_layout` aus den Einstellungen oder mit `layout: null`, wenn du nie etwas angepasst hast (dann gilt die Grundauswahl deiner Erfahrungsstufe). Erst dein erstes `PATCH` legt es an; der `key` bleibt dabei gleich.
+Solange du nichts gespeichert hast, liefert der Server ein abgeleitetes erstes Dashboard: mit deinem bisherigen `dashboard_layout` aus den Einstellungen oder mit `layout: null`, wenn du nie etwas angepasst hast (dann gilt die Grundauswahl deiner Erfahrungsstufe). Erst deine erste Änderung legt es an, auch das Anlegen eines zweiten Dashboards; der `key` bleibt dabei gleich.
 
 ```json title="PATCH …/views/view-1"
 {
@@ -1643,11 +1681,46 @@ Solange du nichts gespeichert hast, liefert der Server ein abgeleitetes erstes D
 
 `base_revision` ist die `revision` der Ansicht, auf der deine Änderung beruht. `layout: null` stellt die Grundauswahl wieder her. Die Antwort ist das ganze Dashboard mit der neuen Revision.
 
+### Lesen für die Pflege-Widgets {#dashboard-widget-reads}
+
+Jedes Widget lädt seine Daten selbst, mit seinen Einstellungen als Parametern. Lesen darf jedes Mitglied. <!-- REQ-009 §1.8 -->
+
+| Methode | Pfad | Parameter |
+|---------|------|-----------|
+| `GET` | `/api/v1/t/{slug}/dashboard/tasks-due` | `location_key`, `limit` (1–20, Vorgabe 5), `include_overdue` (Vorgabe `true`) |
+| `GET` | `/api/v1/t/{slug}/dashboard/plants-overview` | `group_by`: `phase` (Vorgabe) oder `location` |
+| `GET` | `/api/v1/t/{slug}/care-reminders/dashboard` | `location_key`, `reminder_type` (mehrfach möglich), `range_days` (0–7) |
+
+- `location_key` schließt die Bereiche darunter ein. Gibt es den Standort nicht mehr, ist die Antwort `404`.
+- `tasks-due` enthält keine Pflege-Aufgaben und keine blockierten; `has_more` sagt, ob es mehr als `limit` gibt. Bei einem Gießen nach Plan (`is_planned_watering`) ist `name` ein technischer Schlüssel; `planned_run` und `planned_channel` nennen Durchlauf und Kanal. Steht ein Durchlauf an mehreren Standorten, zählt `location_name` sie auf und `location_key` ist `null`.
+- `care-reminders/dashboard` ohne Parameter antwortet wie bisher. Neue Felder je Eintrag: `location_key`, `location_name`, `photo_uri`, `rain_deferred`, `task_key` und `occurrence`.
+- `POST /api/v1/care-reminders/plants/{plant_key}/confirm` und `…/snooze` nehmen dieses `occurrence` entgegen. Wurde die Erinnerung inzwischen beantwortet, ist die Antwort `409` mit dem Code `care_reminder.already_answered`, und nichts wird doppelt eingetragen.
+
+### Dashboards und Ansichten verwalten
+
+Je Mandant sind höchstens 10 Dashboards möglich, je Dashboard höchstens 10 Ansichten. Namen haben 1 bis 60 Zeichen und dürfen doppelt vorkommen; `null` heißt „nicht benannt".
+
+```json title="POST …/dashboards"
+{
+  "name": "Gewächshaus",
+  "views": [{"name": "Übersicht", "layout": null}]
+}
+```
+
+- **Anlegen:** Du schickst die Ansichten mit ihren Layouts mit. `layout: null` ist die Grundauswahl deiner Erfahrungsstufe, ein Layout ohne Widgets eine leere Ansicht. Für eine Kopie schickst du statt `views` das Feld `copy_of` mit dem `key`. Bei einer Ansicht gilt dasselbe mit `layout` oder `copy_of` (der `view_id`).
+- **`replace_untouched: true`** ersetzt dein einziges Dashboard, falls du es nie geändert hast. Die Oberfläche nutzt das, wenn sie Dashboards aus dem Light-Modus übernimmt.
+- **Ändern (`PATCH`):** Nur mitgeschickte Felder ändern sich. `is_default: true` macht das Dashboard zum Standard. `views` nennt alle Ansichten mit `view_id` und `name` in der neuen Reihenfolge.
+- **Ordnen:** `{"keys": [...]}` nennt alle deine Dashboards in der neuen Reihenfolge.
+- **Löschen:** War es das Standard-Dashboard, wird das erste verbleibende zum Standard.
+
 | Status | Bedeutung |
 |--------|-----------|
 | `403` | Aufruf mit einem API-Schlüssel, oder kein Mitglied des Mandanten |
 | `404` | Dashboard oder Ansicht gibt es für dich in diesem Mandanten nicht |
 | `409` `DASHBOARD_REVISION_CONFLICT` | Die Ansicht wurde inzwischen geändert; es wurde nichts geschrieben. Lies neu und entscheide |
+| `409` `DASHBOARD_STRUCTURE_CONFLICT` | Deine Liste nennt nicht genau die gespeicherten Dashboards oder Ansichten. Lies neu |
+| `422` `DASHBOARD_LIMIT_REACHED`, `DASHBOARD_VIEW_LIMIT_REACHED` | Es gibt schon 10 Dashboards oder 10 Ansichten |
+| `422` `LAST_DASHBOARD`, `LAST_DASHBOARD_VIEW` | Das letzte Dashboard und die letzte Ansicht lassen sich nur zurücksetzen |
 | `422` | Ungültige Einstellung eines bekannten Widgets oder ein zu großes Layout. Ein unbekanntes Widget ist kein Fehler, es bleibt erhalten |
 
 !!! note "Das Feld `dashboard_layout` der Einstellungen"
@@ -2051,7 +2124,7 @@ Alle Endpunkte liegen unter dem mandantenspezifischen Pfad `/api/v1/t/{tenant_sl
 | Regeln | `GET`/`POST /actuators/{key}/rules`, `GET /rules`, `PUT`/`DELETE /actuators/{key}/rules/{rule_key}`, `POST .../toggle`, `POST /rules/{rule_key}/test` |
 | Steuerungs-Chronik | `GET /actuators/{key}/events`, `GET /actuators/{key}/events/stats`, `GET /locations/{location_key}/control-events`, `GET /locations/{location_key}/control-status`, `GET /locations/{location_key}/energy` |
 | Phasengebundene Profile | `GET`/`POST /phase-control-profiles`, `GET`/`PUT`/`DELETE /phase-control-profiles/{key}`, `POST .../apply` |
-| Notabschaltung | `POST /emergency-stop` |
+| Notabschaltung | `GET`/`POST /emergency-stop`, `POST /emergency-stop/lift` |
 
 ### Sicherheitsgarantien
 
@@ -2082,16 +2155,34 @@ POST /api/v1/t/mein-garten/actuators/act_42/override
 }
 ```
 
-**Notabschaltung — Fehlertoleranz je Aktor:** `POST /emergency-stop` behandelt jeden betroffenen Aktor isoliert. Scheitert das Schalten eines einzelnen Aktors (z. B. Home Assistant nicht erreichbar), bricht der Aufruf nicht ab — die Antwort listet erfolgreich geschaltete (`stopped`, `forced_on`) und fehlgeschlagene (`failed`) Aktor-Keys getrennt auf:
+**Notabschaltung — Fehlertoleranz je Aktor:** `POST /emergency-stop` behandelt jeden betroffenen Aktor isoliert. Scheitert das Schalten eines einzelnen Aktors, bricht der Aufruf nicht ab. Die Antwort enthält Aktor-Keys:
+
+- `stopped`, `forced_on`: Der Befehl wurde an Home Assistant übergeben.
+- `failed`: Das Gerät wurde nicht erreicht und muss von Hand geschaltet werden — Home Assistant nicht erreichbar, MQTT-Aktor (noch nicht implementiert), manueller Aktor, abgelehnter Wert oder interner Fehler. Der gespeicherte Zustand bleibt.
+- `task_created`: Teilmenge von `failed`, für die eine Aufgabe zur manuellen Bedienung angelegt wurde.
+- `automation_locked`: `false`, wenn die Notabschaltung nicht gespeichert werden konnte. Dann ist die Automatik **nicht** gesperrt.
 
 ```json
 {
   "scenario": "fire_alarm",
   "stopped": ["act_1", "act_3"],
   "forced_on": [],
-  "failed": ["act_2"]
+  "failed": ["act_2"],
+  "task_created": ["act_2"],
+  "automation_locked": true
 }
 ```
+
+**Notabschaltung — Sperre und Freigabe:** `GET /emergency-stop` liefert die aktiven Notabschaltungen (`stops` mit `key`, `scenario`, `triggered_at`) und jedes gesperrte Gerät (`devices` mit `actuator_key`, `name`, `demand`, `fulfilled`). `demand` ist `off`, `on` oder `hold` (gesperrt, nicht bewegt); `fulfilled` ist nur `true`, wenn die Vorgabe seit der Notabschaltung bestätigt wurde. `false` heißt, dass jemand das Gerät prüfen und gegebenenfalls von Hand schalten muss, auch wenn `current_state` schon passt. `POST /emergency-stop/lift` mit `{"stop_keys": ["..."]}` hebt genau die genannten auf und antwortet mit dem neuen Stand. Eine inzwischen ausgelöste weitere Notabschaltung bleibt aktiv.
+
+| Antwort | Bedeutung |
+|---------|-----------|
+| `404` | Mindestens ein Schlüssel ist unbekannt oder gehört einem anderen Mandanten; nichts wurde aufgehoben. |
+| `409 EMERGENCY_STOP_IN_PROGRESS` | Die Notabschaltung schaltet noch Geräte. Nach einem Abbruch lässt sie sich nach fünf Minuten aufheben. |
+
+**Befehl an ein gesperrtes Gerät:** Widerspricht `POST /actuators/{key}/command` der Notabschaltung, kommt `409 ACTUATOR_LOCKED`. Mit `"confirm_locked": true` wird der Befehl ausgeführt; die Automatik bleibt gesperrt. Ein widersprechender Override wird immer mit diesem Fehler abgelehnt. `GET /actuators/{key}/state` nennt die Sperre in `emergency_lock`.
+
+**Befehl an einen MQTT-Aktor:** `POST /actuators/{key}/command` antwortet mit `201` und `"success": false`, solange es keine MQTT-Anbindung gibt; `event_source` ist `fallback_task`, wenn eine Aufgabe angelegt wurde.
 
 ### Siehe auch
 
@@ -2172,6 +2263,24 @@ Neben Phase, Tagen in der Phase und nächster Phase nennt die Antwort den erwart
 |------|-----|----------|
 | `expected_harvest_date` | date \| null | Tag, an dem die Ernte voraussichtlich öffnet: Beginn der laufenden Phase plus die Dauern bis zur Erntephase, mit den eigenen Werten der Art. `null`, wenn es kein einzelnes Datum gibt (mehrjährig geführte Pflanze, vorzeitiges Schossen, Art ohne Ernte, entfernte Pflanze) |
 | `is_harvest_open` | boolean | Die Pflanze steht in einer Phase, deren Ernte geöffnet hat. `false` bei vergangenem Datum heißt: Der Phasenwechsel ist fällig |
+
+### Klima- und Nährstoffziele der aktuellen Phase einer Pflanze {#ziele-der-aktuellen-phase}
+
+```
+GET /api/v1/plant-instances/{plant_key}/phases/current/targets
+```
+
+Nutze diesen Endpunkt statt `GET /api/v1/profiles/…/{phase_key}`, wenn du von einer Pflanze ausgehst: Folgt ihre Art einem Phasenablauf, ist `phase_key` kein Schlüssel einer Wachstumsphase. Jede Rolle darf lesen; die Pflanze eines anderen Gartens ergibt `404`. <!-- REQ-003, #3477 -->
+
+| Feld | Typ | Bedeutung |
+|------|-----|----------|
+| `phase` | string | Name der aktuellen Phase, leer ohne Phase |
+| `phase_key` | string \| null | Phasenschlüssel der Pflanze |
+| `growth_phase_key` | string \| null | Wachstumsphase der Art, von der die Ziele stammen. `null`, wenn die Art keine oder mehrere Wachstumsphasen dieses Namens hat, wenn der Phasenschlüssel zur Phase einer anderen Art gehört oder wenn dein Garten die Art nicht lesen darf |
+| `requirement_profile` | Objekt \| null | Klima- und Lichtziele, Felder wie in `GET /api/v1/profiles/requirements/{phase_key}` |
+| `nutrient_profile` | Objekt \| null | Nährstoffziele, Felder wie in `GET /api/v1/profiles/nutrients/{phase_key}` |
+
+Ein Profil mit `null` heißt: Der Katalog hat für diese Phase keinen Wert. Die Antwort ist trotzdem `200`.
 
 ### Aktive Pflanzinstanzen des Mandanten in einer Phasendefinition auflisten
 

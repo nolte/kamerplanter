@@ -73,7 +73,7 @@
 | Giftig für Kinder | true | `species.toxicity.is_toxic_children` |
 | Giftige Pflanzenteile | leaves, stems, latex | `species.toxicity.toxic_parts` |
 | Giftige Inhaltsstoffe | ficin, ficusin, latex_proteins | `species.toxicity.toxic_compounds` |
-| Schweregrad | moderate | `species.toxicity.severity` |
+| Schweregrad | mild | `species.toxicity.severity` |
 | Kontaktallergen | true (Latex/Milchsaft — Kreuzreaktion mit Latex-Allergie möglich!) | `species.allergen_info.contact_allergen` |
 | Pollenallergen | true (Pollen kann Allergien auslösen, Indoor selten relevant) | `species.allergen_info.pollen_allergen` |
 
@@ -386,3 +386,11 @@ Twilight,Ficus benjamina,"ornamental;variegated;small_leaves",clone
 17. [Nature's Control — Cryptolaemus montrouzieri (Mealybug Destroyer)](https://naturescontrol.com/opencart/mealybugs-pirate-bugs-lacewings-ladybugs-Mealybug-Destroyers-Cryptolaemus-montrouzieri-Orius-insidiosis) — Marienkäfer gegen Schmierläuse, Ausbringrate
 <!-- /Quelle: Steckbrief-Erweiterung 2026-06 -->
 18. [RHS — Ficus benjamina](https://www.rhs.org.uk/plants/7197/ficus-benjamina/details) — Position (Full sun), Lichtbedarf unter Glas
+<!-- Quelle: Toxizitätsrecherche 2026-12 (#3456) -->
+19. [ASPCA APCC](https://www.aspca.org/pet-care/aspca-poison-control/toxic-and-non-toxic-plants/fig) — Toxizität: giftig für Katzen, Hunde (Art)
+20. [Bertero 2020 (review)](https://www.frontiersin.org/journals/veterinary-science/articles/10.3389/fvets.2020.00487/full) — Toxizität: giftig für Katzen, Hunde (Art)
+21. [Siroka 2023 (Toxins review)](https://mdpi-res.com/d_attachment/toxins/toxins-15-00346/article_deploy/toxins-15-00346.pdf) — Toxizität: giftig für Katzen, Hunde (Art)
+22. [Cats Protection](https://www.cats.org.uk/media/sbljeren/cats_protection_guide_indoor_plants.pdf) — Toxizität: giftig für Katzen (Art)
+23. [Katzen Magazin leaflet](https://assets.contentstack.io/v3/assets/blt7f746f0684174ee8/bltea5c773830b22457/KatzenMagazin_Merkblatt_Giftpflanzen.pdf) — Toxizität: giftig für Katzen (Art)
+24. [Pet Poison Helpline](https://www.petpoisonhelpline.com/poison/ficus/) — Toxizität: giftig für Katzen, Hunde (ganze Gattung)
+<!-- /Quelle: Toxizitätsrecherche 2026-12 (#3456) -->

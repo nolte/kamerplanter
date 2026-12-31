@@ -20,14 +20,14 @@ spaeter generiert wird.
 `plant_info_*.yaml`. Der Steckbrief ist die Single Source of Truth (#308 D1); die
 YAML-Generierung uebernimmt `plant-info-to-seed-yaml`.
 
-**Kanonische Fassung der Rechercheordnung:** Die 3-Quellen-Regel, die
-Quellenhierarchie, die Konfidenzstufen und die Unterscheidung von botanischem und
-kultiviertem Zyklus stehen kanonisch in `nolte/kamerplanter-goose` unter
-`spec/process/species-baseline-verification/`. Dieser Skill bleibt zustaendig fuer
-den **Steckbrief dieses Repositories**; das dortige Verfahren loest denselben
-Lebenszyklus gegen die MCP-Tools auf (`list_phase_definitions`,
-`get_sowing_calendar`, `list_overwintering_profiles`). Aendert sich eine
-Fachregel, gehoert sie zuerst ins Spec.
+**Gemeinsame Regeln — zuerst lesen:** Die 3-Quellen-Regel, die Quellenhierarchie, die
+Konfidenzstufen und die Unterscheidung von botanischem und kultiviertem Zyklus stehen in
+`.claude/reference/plant-data-rules/source-rules.md`. Das ist die Kopie der kanonischen
+Fassung in `nolte/kamerplanter-goose`, `spec/process/species-baseline-verification/`.
+Ist die Datei nicht lesbar, brich ab und melde das. Dieser Skill bleibt zustaendig fuer
+den **Steckbrief dieses Repositories**; die dort genannten MCP-Tools nutzt er nicht.
+Aendert sich eine Fachregel, gehoert sie zuerst ins Spec, dann wird die Kopie
+aktualisiert.
 
 ## Abgrenzung (warum Skill statt Agent, und Rolle im Flow)
 
@@ -66,10 +66,8 @@ Flow: **`plant-lifecycle` → Steckbrief → `growing-phase-auditor` (Audit) →
 
 ## Schritt 2: Lebenszyklus recherchieren (3-Quellen-Regel; deep-research nur bei hard cases)
 
-**Standardpfad:** eigenes `WebSearch` unter der **3-Quellen-Regel** (mind. 2–3
-unabhaengige, zuverlaessige Quellen je Wert — RHS, University-Extension, ISTA,
-Saatgut-Fachkataloge, POWO/WCVP fuer Taxonomie). Konsistent mit
-`growing-phase-auditor` / `check-seed-data`.
+**Standardpfad:** eigenes `WebSearch` nach `source-rules.md`, fuer Taxonomie gegen
+POWO/WCVP. Konsistent mit `growing-phase-auditor` / `check-seed-data`.
 
 **Eskalation (#308 D3):** Nutze den `deep-research`-Skill **nur bei hard cases** —
 wenn Quellen duenn, widerspruechlich oder fehlend sind (z.B. selten kultivierte
@@ -99,14 +97,17 @@ das `| Feld | Wert | KA-Feld |`-Format und die `KA-Feld`-Spalte bei, damit
 | §4.3 Ueberwinterung | Ueberwinterungs-/Dormanz-Profil (nur Outdoor/Mehrjaehrige) |
 
 Regeln:
-- **Nur belegte Werte** eintragen (≥2 Quellen). Nicht recherchierbare Werte mit
-  `<!-- DATEN FEHLEN -->` markieren — **nicht raten**.
+- **Nur belegte Werte** eintragen. Established: Wert ohne Zusatz. Probable: nur in ein
+  leeres Feld, und das Feld unter „### Wahrscheinliche Werte" im Quellenverzeichnis
+  auffuehren (Feldname ohne Backticks, Wert, Quellen) — nie als gesichert darstellen.
+  Darunter: `<!-- DATEN FEHLEN -->` — **nicht raten**.
 - Enum-Werte exakt in KA-Konvention (`sensitive`/`moderate`/`hardy`/`very_hardy`;
   `annual`/`biennial`/`perennial`; Monate als Zahlen 1–12).
 - **Quellen zitieren** im Quellenverzeichnis des Steckbriefs (konsistent mit den
   bestehenden Konventionen).
-- Vorhandene, bereits belegte Werte nur korrigieren, wenn die neue Quellenlage sie
-  klar widerlegt (Konfidenz gesichert); sonst beibehalten und im Bericht vermerken.
+- Vorhandene Werte nur korrigieren, wenn der neue Wert Established ist; sonst
+  beibehalten und im Bericht vermerken.
+- Ist ein Feld jetzt Established, entferne es unter „### Wahrscheinliche Werte".
 
 ## Schritt 4: Uebergabe
 
@@ -122,8 +123,6 @@ den naechsten Schritt:
 
 - **`WebSearch` / `deep-research` sind deferred.** In diesem Repo erst per
   `ToolSearch` laden. `deep-research` nur bei echter hard case (D3).
-- **Kultur- vs. botanischer Zyklus.** Viele Nutzpflanzen sind botanisch biennial/
-  perennial, werden aber einjaehrig kultiviert — beide Angaben festhalten (z.B. Zwiebel).
 - **`allium_cepa`** ist das End-to-End-Referenzbeispiel (#308): klarer biennial-als-
   Gemuese-einjaehrig-Zyklus mit definierten Aussaat-/Bluete-/Erntefenstern.
 

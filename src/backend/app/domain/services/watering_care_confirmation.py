@@ -66,6 +66,7 @@ def confirm_care_of_watered_plants(
                 confirmed_at=confirmed_at,
                 task_key=task_key,
                 watering_log_key=watering_log_key,
+                interval_base_days=care_service.watering_base_days(profile) if care_service is not None else None,
                 closes_deferred_task=answers_deferred_reminder(
                     task_repo, plant_key, ReminderType.WATERING, tenant_key=tenant_key
                 ),

@@ -5,7 +5,7 @@ Deleting a plant instance must not leave dangling graph edges — since #2560 th
 placement / phase edges, the ``descended_from`` lineage edge must be removed in
 **both** directions: a plant can be the child (outbound) or the mother (inbound)
 of such an edge, and an orphaned inbound edge would otherwise keep
-``has_descendants(mother)`` true and permanently block a re-spawn.
+``has_clonal_pup(mother)`` true and permanently block a re-spawn.
 """
 
 from __future__ import annotations
@@ -99,7 +99,11 @@ def test_delete_removes_every_derived_edge_including_lineage_both_ways(monkeypat
         (col.PHASE_HISTORY_EDGE, "_from"),
         (col.CURRENT_PHASE, "_from"),
     } <= cut
-    assert set(seen["write"]) == {col.PLANT_INSTANCES, *(edge for edge, _ in cut)}
+    # F-25: the plant's events hang on it by key and go in the same transaction.
+    assert [c["bind_vars"] for c in txn.aql.calls if "e.plant_instance_key == @key" in c["query"]] == [
+        {"@events": col.PLANT_EVENTS, "key": "pup-1"}
+    ]
+    assert set(seen["write"]) == {col.PLANT_INSTANCES, col.PLANT_EVENTS, *(edge for edge, _ in cut)}
 
 
 def test_get_by_instance_id_can_be_tenant_scoped() -> None:

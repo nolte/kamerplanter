@@ -11,7 +11,12 @@ import pytest
 from app.common.enums import PhaseName, SubstrateType
 from app.domain.engines.delivery_channel_engine import DeliveryChannelValidator, ec_tolerance
 from app.domain.engines.dosage_calculation_engine import DosageCalculationEngine, DosageCalculationInput
-from app.domain.engines.ec_budget_engine import EcBudgetCalculator, EcBudgetFertilizerInput, EcBudgetInput
+from app.domain.engines.ec_budget_engine import (
+    EcBudgetCalculator,
+    EcBudgetFertilizerInput,
+    EcBudgetInput,
+    EcBudgetResult,
+)
 from app.domain.models.nutrient_plan import DeliveryChannel, NutrientPlanPhaseEntry
 from app.domain.models.site import TapWaterProfile
 from app.migrations import (
@@ -509,3 +514,38 @@ def test_every_field_by_field_loader_carries_the_water(module) -> None:
     stated, silent = module._build_phase_entries([{**raw, "reference_base_ec": 0.4}, raw], {})
 
     assert (stated.reference_base_ec, silent.reference_base_ec) == (0.4, 0.0)
+
+
+ALL_FERTILIZERS = FERTILIZERS | {
+    f["product_name"]: seed_fertilizers._build_fertilizer(f)
+    for f in load_yaml("fertilizers_supplement.yaml")["fertilizers"]
+}
+WITHOUT_EC = sorted(key for key, fertilizer in ALL_FERTILIZERS.items() if fertilizer.ec_contribution_per_ml == 0)
+
+
+@pytest.mark.parametrize("dose", [None, 1.0])
+@pytest.mark.parametrize("key", WITHOUT_EC)
+def test_a_shipped_product_without_ec_is_part_of_the_mixing_protocol(key: str, dose: float | None) -> None:
+    fields = {*BUDGET_FIELDS, "mixing_priority"}
+
+    def run(*keys: str) -> EcBudgetResult:
+        return EcBudgetCalculator().calculate(
+            EcBudgetInput(
+                base_water_ec=TAP,
+                target_ec=1.8,
+                volume_liters=10,
+                fertilizers=[
+                    EcBudgetFertilizerInput(key=k, **ALL_FERTILIZERS[k].model_dump(include=fields)) for k in keys
+                ],
+                recipe_ml_per_liter={} if dose is None else {key: dose},
+            )
+        )
+
+    bases = ("Cocos A", "Cocos B")
+    result, without = run(*bases, key), run(*bases)
+    rows = {row["key"]: row["ml_per_liter"] for row in result.dosage_table}
+
+    assert len(WITHOUT_EC) == 11
+    assert any(f"Add {ALL_FERTILIZERS[key].product_name}" in step for step in result.dosage_instructions)
+    assert rows.pop(key, None) == dose
+    assert rows == {row["key"]: row["ml_per_liter"] for row in without.dosage_table}

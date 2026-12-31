@@ -34,10 +34,17 @@ REASON_AI_DISABLED = "dashboard.gate.aiDisabled"
 class WidgetConfigField:
     """The rule for one configuration value of a widget (REQ-045 §3.3a)."""
 
-    type: Literal["string", "integer"]
+    type: Literal["string", "integer", "boolean"]
     max_length: int | None = None
     minimum: int | None = None
     maximum: int | None = None
+    #: The only values allowed.
+    choices: list[str | int] | None = None
+    #: What applies without the setting.
+    default: str | int | bool | None = None
+    #: ``location``: a key of the tenant's locations. Whether it still exists is not checked - a deleted location must
+    #: not block saving the view it is stored in; the widget says that it is gone.
+    format: Literal["location"] | None = None
 
     def error(self, value: object) -> str | None:
         """Why *value* breaks the rule, or ``None``."""
@@ -46,13 +53,20 @@ class WidgetConfigField:
                 return "Expected a text."
             if self.max_length is not None and len(value) > self.max_length:
                 return f"At most {self.max_length} characters."
-            return None
+            return self._choice_error(value)
+        if self.type == "boolean":
+            return None if isinstance(value, bool) else "Expected yes or no."
         if not isinstance(value, int) or isinstance(value, bool):
             return "Expected a whole number."
         if self.minimum is not None and value < self.minimum:
             return f"Must be at least {self.minimum}."
         if self.maximum is not None and value > self.maximum:
             return f"Must be at most {self.maximum}."
+        return self._choice_error(value)
+
+    def _choice_error(self, value: str | int) -> str | None:
+        if self.choices is not None and value not in self.choices:
+            return f"Must be one of {', '.join(str(choice) for choice in self.choices)}."
         return None
 
 
@@ -80,13 +94,48 @@ def _sz(w: int, h: int) -> dict[str, int]:
     return {"w": w, "h": h}
 
 
+_LOCATION = WidgetConfigField("string", max_length=254, format="location")
+
 # Order matters only for a stable catalog response; grouping is by ``category``.
 WIDGET_CATALOG: tuple[WidgetMeta, ...] = (
     WidgetMeta("quick_actions", "essentials", ExperienceLevel.BEGINNER, _sz(12, 4), _sz(4, 2), _sz(12, 4)),
-    WidgetMeta("tasks_today", "essentials", ExperienceLevel.BEGINNER, _sz(4, 4), _sz(2, 3), _sz(8, 8), "tasks"),
-    WidgetMeta("care_reminders", "essentials", ExperienceLevel.BEGINNER, _sz(4, 4), _sz(2, 3), _sz(8, 8), "tasks"),
     WidgetMeta(
-        "active_plants_summary", "essentials", ExperienceLevel.BEGINNER, _sz(4, 3), _sz(2, 2), _sz(8, 6), "plants"
+        "tasks_today",
+        "essentials",
+        ExperienceLevel.BEGINNER,
+        _sz(4, 4),
+        _sz(2, 3),
+        _sz(8, 8),
+        "tasks",
+        config_schema={
+            "location_key": _LOCATION,
+            "limit": WidgetConfigField("integer", minimum=1, maximum=20, default=5),
+            "include_overdue": WidgetConfigField("boolean", default=True),
+        },
+    ),
+    WidgetMeta(
+        "care_reminders",
+        "essentials",
+        ExperienceLevel.BEGINNER,
+        _sz(4, 4),
+        _sz(2, 3),
+        _sz(8, 8),
+        "tasks",
+        config_schema={
+            "location_key": _LOCATION,
+            "reminder_type": WidgetConfigField("string", choices=["watering", "fertilizing", "repotting"]),
+            "range_days": WidgetConfigField("integer", choices=[0, 3, 7], default=3),
+        },
+    ),
+    WidgetMeta(
+        "active_plants_summary",
+        "essentials",
+        ExperienceLevel.BEGINNER,
+        _sz(4, 3),
+        _sz(2, 2),
+        _sz(8, 6),
+        "plants",
+        config_schema={"group_by": WidgetConfigField("string", choices=["phase", "location"], default="phase")},
     ),
     WidgetMeta("onboarding_progress", "essentials", ExperienceLevel.BEGINNER, _sz(4, 3), _sz(2, 2), _sz(12, 4)),
     WidgetMeta(
@@ -150,7 +199,7 @@ WIDGET_CATALOG: tuple[WidgetMeta, ...] = (
         requires_smart_home=True,
     ),
     WidgetMeta("phase_timeline", "cultivation", ExperienceLevel.EXPERT, _sz(8, 4), _sz(3, 3), _sz(12, 8), "plants"),
-    WidgetMeta("plant_grid", "cultivation", ExperienceLevel.EXPERT, _sz(8, 5), _sz(4, 3), _sz(12, 10), "plants"),
+    WidgetMeta("plant_grid", "cultivation", ExperienceLevel.BEGINNER, _sz(8, 5), _sz(4, 3), _sz(12, 10), "plants"),
 )
 
 WIDGET_BY_KEY: dict[str, WidgetMeta] = {w.widget_key: w for w in WIDGET_CATALOG}

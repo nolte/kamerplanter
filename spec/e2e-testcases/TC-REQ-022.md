@@ -2387,7 +2387,7 @@ prominenten Ein-Tap-Bestaetigen-Button und einen dezenten Snooze-Link.
 4. Nutzer klickt den Ein-Tap-Bestätigen-Button ("Gegossen")
 
 **Erwartetes Ergebnis**:
-- Die Karte verschwindet sofort aus der Warteschlange (Optimistic Update)
+- Die Karte verschwindet aus "Überfällig"/"Heute"; bei kurzem Gießintervall steht die nächste Fälligkeit unter "Diese Woche"
 - Eine CareConfirmation (reminder_type="watering", action="confirmed") wird erstellt
 - Die "Letzte Aktion" der Pflanze zeigt das heutige Datum
 

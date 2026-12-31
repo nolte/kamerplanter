@@ -41,8 +41,8 @@ Jede Karte ist links farblich nach Dringlichkeit markiert:
 
 Ändert sich die zugrunde liegende Aufgabe oder Pflegeerinnerung, zieht die passende Benachrichtigung im Center automatisch nach — ohne dass du sie manuell aufräumen musst:
 
-- **Termin verschoben** — verschiebst du eine Aufgabe auf ein neues Datum, zeigt die zugehörige Benachrichtigung sofort das neue Fälligkeitsdatum.
-- **Neu zugewiesen** — weist du eine Aufgabe einem anderen Mitglied zu, erhält diese Person eine neue Zuweisungs-Benachrichtigung; deine eigene Fällig-Benachrichtigung für diese Aufgabe verschwindet dabei.
+- **Termin verschoben** — verschiebst du eine Aufgabe auf einen späteren Tag, gilt ihre Benachrichtigung als erledigt. Am neuen Fälligkeitstag ist sie wieder ungelesen.
+- **Neu zugewiesen** — weist du eine Aufgabe einem anderen Mitglied zu, erhält diese Person eine Zuweisungs-Benachrichtigung. Hast du die Aufgabe angelegt, wirst du weiterhin selbst an sie erinnert.
 - **Gelöscht** — löschst du eine Aufgabe, verschwindet auch ihre Benachrichtigung aus dem Center.
 - **Erledigt** — schließt du eine Aufgabe ab, gilt die zugehörige Benachrichtigung automatisch als erledigt und zählt nicht mehr im Ungelesen-Zähler.
 - **Gieß-Intervall geändert** — änderst du das Intervall einer Pflegeerinnerung (z. B. Gießen), aktualisiert sich die bestehende Erinnerungs-Benachrichtigung mit dem neuen Termin; es entsteht keine zweite, doppelte Erinnerung für dieselbe Pflanze und denselben Erinnerungstyp.
@@ -50,6 +50,21 @@ Jede Karte ist links farblich nach Dringlichkeit markiert:
 
 !!! note "Nur das In-App-Center reagiert sofort"
     Diese Synchronisation betrifft das Benachrichtigungs-Center in der App. Bereits über einen externen Kanal (Home Assistant, E-Mail, Browser-Push, Apprise) zugestellte Nachrichten werden nicht nachträglich zurückgerufen oder erneut verschickt — nur die Anzeige im Center und der Ungelesen-Zähler folgen der Änderung sofort. <!-- REQ-030 -->
+
+### Wann du an eine Aufgabe erinnert wirst {#aufgabe-faellig}
+
+Eine Aufgabe erscheint im Center an dem Tag, an dem sie fällig ist (Kalendertag in UTC), nicht schon beim Anlegen. Legst du eine Aufgabe an, die heute fällig oder schon überfällig ist, erscheint sie sofort. Aufgaben ohne Fälligkeitsdatum erzeugen keine Benachrichtigung. Hast du die [tägliche Zusammenfassung](#e-mail) eingeschaltet, stehen fällige Aufgaben auch in der E-Mail.
+
+Das gilt für jede Aufgabe, ob du sie einzeln anlegst, aus einer Workflow-Vorlage erzeugst, klonst oder von einem Beet auf die Pflanzen verteilst. Jede Aufgabe hat ihren eigenen Eintrag.
+
+| Aufgabe | Wer erinnert wird |
+|---------|-------------------|
+| Du hast sie angelegt, geklont, verteilt, angenommen oder den Workflow gestartet | Du |
+| Sie wartete auf eine Phase und ist jemandem zugewiesen | Die zugewiesene Person |
+| Sie wartete auf eine Phase und ist niemandem zugewiesen | Wer die Phase gewechselt hat; bei einem automatischen Wechsel alle, die Aufgaben bearbeiten dürfen |
+| Kamerplanter hat sie erzeugt, zum Beispiel für Tankwartung, Gießplan oder das Schalten eines Geräts von Hand | Die zugewiesene Person, sonst alle, die Aufgaben bearbeiten dürfen |
+
+Erledigt eine Person die Aufgabe, ist die Benachrichtigung für alle erledigt. Wer den Garten verlassen hat oder ihn nur noch ansehen darf, wird nicht mehr erinnert. An der Stelle dieser Person erinnert Kamerplanter die zugewiesene Person oder alle, die Aufgaben bearbeiten dürfen.
 
 ### Erledigt direkt aus der Benachrichtigung heraus
 
@@ -92,15 +107,15 @@ Aktivierbare Optionen:
 
 - **HA Persistent Notifications** — die Meldung erscheint als Banner im Home-Assistant-Frontend (Standard: an)
 - **Mobile Push (Companion App)** — sendet an alle in Home Assistant registrierten Companion-App-Geräte (Standard: an)
-- **Sprachansage (TTS)** — liest die Nachricht über eine ausgewählte Lautsprecher-Entity vor (z. B. `media_player.kueche`); standardmäßig deaktiviert und erfordert die Angabe der Entity-ID
+- **Sprachansage (TTS)** — liest die Nachricht über eine ausgewählte Lautsprecher-Entity vor (z. B. `media_player.kueche`); standardmäßig deaktiviert und erfordert die Angabe der Entity-ID. Von einer Zusammenfassung hörst du nur, wie viele Aufgaben und Pflanzen es sind
 
 !!! info "Zulässige Ziele"
     Die Entity-ID für die Sprachansage muss eine `media_player.*`- oder `tts.*`-Entität sein. Kamerplanter ruft in Home Assistant nur Dienste der Bereiche `notify` und `tts` auf; ein anderer Wert wird beim Speichern abgelehnt. Ein früher gespeicherter ungültiger Wert wird nicht mehr gesendet — korrigiere ihn, damit sich die Einstellungen wieder speichern lassen.
 
-Zusätzlich feuert Kamerplanter bei jeder Benachrichtigung ein Home-Assistant-Event (z. B. `kamerplanter_care_due`), mit dem du eigene HA-Automationen auslösen kannst — etwa eine Bewässerungsventil-Schaltung bei einer Gieß-Erinnerung.
+Zusätzlich feuert Kamerplanter ein Home-Assistant-Event, mit dem du eigene Automationen auslösen kannst: `kamerplanter_notification` für jede einzelne Meldung, `kamerplanter_care_summary` für die Zusammenfassung mehrerer Pflegeerinnerungen. Ein Beispiel steht in der [Home-Assistant-Anleitung](../guides/home-assistant-integration.md#pflege-zusammenfassung).
 
 !!! tip "Mehrere Erinnerungen werden gebündelt"
-    Fallen mehrere Pflegeerinnerungen gleichzeitig an, fasst der Home-Assistant-Kanal sie zu einer einzigen Zusammenfassungs-Nachricht zusammen, statt dich mit vielen Einzelmeldungen zu überhäufen.
+    Sind morgens mindestens zwei Pflanzen fällig, bekommst du in Home Assistant eine Zusammenfassung statt vieler Einzelmeldungen. Sie hat keinen Knopf zum Bestätigen; erledigen kannst du die Pflege in Kamerplanter. Ist nur eine Pflanze fällig, kommt jede ihrer Erinnerungen einzeln und mit dem Knopf **Done**. Eine neue Zusammenfassung ersetzt im Home-Assistant-Frontend die vom Vortag, eine einzelne Erinnerung entfernt sie.
 
 ### E-Mail
 
@@ -109,7 +124,7 @@ Der E-Mail-Kanal schickt Benachrichtigungen an die **bestätigte E-Mail-Adresse 
 Wähle den Zustellmodus:
 
 - **Sofort** — jede Benachrichtigung wird einzeln als E-Mail verschickt
-- **Tägliche Zusammenfassung** — alle Benachrichtigungen des Tages werden in einer einzigen E-Mail gebündelt
+- **Tägliche Zusammenfassung** — die Benachrichtigungen der letzten 24 Stunden werden in einer einzigen E-Mail gebündelt, höchstens 100. Dazu gehören auch Aufgaben, die an diesem Tag fällig wurden. Aufgaben, an die Kamerplanter verspätet erinnert, stehen nur im Benachrichtigungs-Center.
 
 Der Versand erfolgt über den vom Betreiber konfigurierten E-Mail-Kanal — entweder einen SMTP-Server (Mailversand-Server) oder den Dienst Resend (siehe [Umgebungsvariablen — E-Mail](../reference/environment-variables.md#e-mail)). Ist keiner davon eingerichtet, gibt der Entwicklungsmodus E-Mails nur im Backend-Log aus.
 
@@ -175,7 +190,12 @@ Unter **Ruhezeiten** legst du ein tägliches Zeitfenster fest (Standard: 22:00�
 
 ### Zusammenfassung (Batching)
 
-Mehrere gleichzeitig fällige Erinnerungen werden innerhalb eines Sammel-Zeitfensters (Standard: 30 Minuten, einstellbar von 1 bis 120 Minuten) zu einer Nachricht zusammengefasst, statt einzeln zuzustellen.
+Die morgens fälligen Pflegeerinnerungen fasst Kamerplanter für E-Mail und Apprise zu einer Nachricht zusammen, für Home Assistant ab zwei fälligen Pflanzen. Browser-Push kommt je Erinnerung einzeln.
+
+Schaltest du **Zusammenfassung** aus, bekommst du in Home Assistant jede Erinnerung einzeln und mit Knopf zum Bestätigen. Der Schalter ist standardmäßig an und wirkt nur auf Home Assistant.
+
+!!! warning "Noch nicht implementiert"
+    Das **Sammel-Zeitfenster (Minuten)** wird gespeichert, hat aber noch keinen Einfluss auf den Versand.
 
 ### Tägliche Zusammenfassung
 

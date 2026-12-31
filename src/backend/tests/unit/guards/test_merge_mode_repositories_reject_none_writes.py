@@ -109,6 +109,10 @@ _KEEP_NONE_METHODS = frozenset({"update_fields", "update_fields_checked"})
 #: (which is what #1506 was for ``care_profiles``), not a drive-by edit. No entry
 #: carries this verdict today — #1525 and #1516 closed the last of them.
 _REVIEWED: dict[str, str] = {
+    "plant_diary_service::update_entry": (
+        "SAFE (F-25) — milestone_kind goes when an entry stops being a milestone; ArangoPlantDiaryRepository merges, "
+        "but its update() writes this one None explicitly (test_plant_event_sources.py measures it)."
+    ),
     # ── repaired by #1506 ────────────────────────────────────────────────────
     "care_reminder_service::update_profile": (
         "REPAIRED (#1506) — clears watering_interval_learned/fertilizing_interval_learned on an "
@@ -145,6 +149,10 @@ _REVIEWED: dict[str, str] = {
     "care_reminder_service::confirm_reminder": (
         "SAFE — `watering_log_key` is a local initialised to None and only ever written onto a "
         "newly created CareConfirmation."
+    ),
+    "care_reminder_service::_postpone_open_care_task": (
+        "SAFE — postponing by hand ends a rain deferral; ArangoTaskRepository is full-replace, and "
+        "tests/integration/test_dashboard_widget_reads.py reads the cleared field back for both statuses."
     ),
     "import_service::confirm": (
         "SAFE — the name is `update_fn`, a local callable initialised to None; no model field."
@@ -237,9 +245,12 @@ _SITE_REPOSITORY: dict[str, str | None] = {
     "dormancy_care_activator::deactivate": "care_reminder_repository.ArangoCareReminderRepository",
     "plant_instance_service::remove_plant": "plant_instance_repository.ArangoPlantInstanceRepository",
     "planting_run_service::_reassign_plant_slots": "plant_instance_repository.ArangoPlantInstanceRepository",
+    # The flag is the wrong witness here: update() itself names the one None it writes (``merged=``).
+    "plant_diary_service::update_entry": None,
     "actuator_service::_dispatch": None,
     "garden_resource_service::patch_location": None,
     "care_reminder_service::confirm_reminder": None,
+    "care_reminder_service::_postpone_open_care_task": "task_repository.ArangoTaskRepository",
     "import_service::confirm": None,
     "plant_photo_service::assess_photo": None,
     "privacy_service::grant_consent": "consent_repository.ArangoConsentRepository",

@@ -104,7 +104,11 @@ describe('MainLayout — mobile bottom navigation (#3018, UI-NFR-005 R-023..R-03
   });
 
   it('leads to routes the app actually registers', () => {
-    const registered = new Set(flattenRoutes(appRouter.routes).map((r) => `/${r.path}`));
+    // A route answers its address without the trailing optional segments too:
+    // `dashboard/:dashboardKey?/:viewId?` is also `/dashboard`.
+    const registered = new Set(
+      flattenRoutes(appRouter.routes).map((r) => `/${r.path}`.replace(/(\/:[^/]+\?)+$/, '')),
+    );
     for (const destination of BOTTOM_NAV_DESTINATIONS) expect(registered).toContain(destination.path);
   });
 

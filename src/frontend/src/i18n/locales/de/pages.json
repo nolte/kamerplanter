@@ -24,12 +24,13 @@
         "speciesKeyHelper": "Optional: Für welche Art läuft die Erfolgsstatistik mit?",
         "speciesLoading": "Arten werden geladen…",
         "sectionPlants": "Beteiligte Pflanzen",
-        "sectionPlantsIntro": "Wähle die beteiligten Pflanzen über die Namenssuche aus — du kannst mehrere auswählen.",
+        "sectionPlantsIntro": "Wähle die beteiligten Pflanzen über die Namenssuche aus — du kannst mehrere auswählen. Gibst du Quell- und Ergebnis-Pflanzen an, verknüpft Kamerplanter sie in der Abstammung. Neue Pflanzen legt der Eintrag nicht an.",
         "parentKeys": "Quell-Pflanzen",
         "parentKeysGraft": "Unterlage(n)",
         "childKeys": "Ergebnis-Pflanzen",
         "childKeysGraft": "Edelreis",
         "parentPlantsHelper": "Wähle eine oder mehrere Pflanzen über die Namenssuche.",
+        "parentPlantsHelperSeed": "Wähle zuerst die Mutterpflanze, bei einer Kreuzung danach die Vaterpflanze.",
         "childPlantsHelper": "Wähle die aus der Vermehrung entstandenen Pflanzen über die Namenssuche.",
         "plantsLoading": "Pflanzen werden geladen…",
         "notes": "Notizen"
@@ -99,11 +100,39 @@
       "actuatorCreated": "Aktor angelegt.",
       "commandSent": "Befehl gesendet.",
       "commandQueued": "Gerät ist nicht direkt erreichbar — der Befehl wurde als Aufgabe zur manuellen Bedienung hinterlegt.",
+      "commandFailed": "Das Gerät wurde nicht geschaltet, und es konnte auch keine Aufgabe angelegt werden. Schalte es von Hand.",
       "emergencyStop": "Notabschaltung",
-      "emergencyConfirm": "Alle Stromverbraucher werden abgeschaltet (Brand-Szenario). Diese Aktion kann nicht rückgängig gemacht werden. Fortfahren?",
+      "emergencyConfirm": "Alle Stromverbraucher werden abgeschaltet (Brand-Szenario). Dachlüftung, Schattierung und Energieschirm bleiben, wie sie sind. Die Automatik bleibt für alle diese Geräte gesperrt, bis jemand die Notabschaltung aufhebt. Fortfahren?",
+      "emergencyLock": {
+        "title": "Notabschaltung aktiv",
+        "since": "{{scenario}}, ausgelöst am {{time}}",
+        "devices": "Die Automatik ist für diese Geräte gesperrt, bis jemand die Notabschaltung aufhebt:",
+        "noDevices": "Kein vorhandenes Gerät ist betroffen. Ein passendes Gerät, das du jetzt anlegst, ist sofort gesperrt.",
+        "deviceOff": "{{name}}: ausgeschaltet",
+        "deviceOffOpen": "{{name}}: nicht als ausgeschaltet bestätigt, prüfe es und schalte es von Hand aus",
+        "deviceOn": "{{name}}: eingeschaltet",
+        "deviceOnOpen": "{{name}}: nicht als eingeschaltet bestätigt, prüfe es und schalte es von Hand ein",
+        "deviceHold": "{{name}}: bleibt, wie es ist",
+        "lift": "Notabschaltung aufheben",
+        "liftTitle": "Notabschaltung aufheben?",
+        "liftConfirm": "Beim nächsten Durchlauf steuert die Automatik die Geräte wieder. Zeitpläne und Regeln können sie dann sofort einschalten. Hebe die Notabschaltung nur auf, wenn die Gefahr vorbei ist.",
+        "lifted": "Notabschaltung aufgehoben. Die Automatik übernimmt beim nächsten Durchlauf.",
+        "stillActive": "Inzwischen wurde eine weitere Notabschaltung ausgelöst. Die Sperre bleibt bestehen.",
+        "liftNeedsGrower": "Aufheben können die Notabschaltung Mitglieder ab der Rolle „Gärtner“.",
+        "unknown": "Kamerplanter konnte nicht prüfen, ob eine Notabschaltung aktiv ist. Lade die Seite neu.",
+        "notStored": "Die Sperre konnte nicht gespeichert werden. Die Automatik kann Geräte wieder einschalten. Löse die Notabschaltung noch einmal aus.",
+        "chip": "Gesperrt (Notabschaltung)",
+        "commandTitle": "Gerät trotz Notabschaltung schalten?",
+        "commandConfirm": "Für „{{name}}“ gilt eine aktive Notabschaltung. Schalte das Gerät nur, wenn du sicher bist, dass keine Gefahr besteht. Die Automatik bleibt gesperrt."
+      },
       "offlineWarning": "Die Verbindung ist möglicherweise unterbrochen. Ein- und Ausschalten ist gesperrt. Die Notabschaltung bleibt verfügbar; erreicht sie den Server nicht, siehst du eine Fehlermeldung.",
       "emergencyDone": "Notabschaltung ausgeführt: {{count}} Aktor(en) abgeschaltet.",
-      "emergencyPartialFailure": "Notabschaltung teilweise ausgeführt: {{stoppedCount}} Aktor(en) abgeschaltet, {{failedCount}} Aktor(en) konnten NICHT abgeschaltet werden ({{failedNames}}). Bitte diese Geräte sofort manuell prüfen und trennen.",
+      "emergencyPartialFailure": "Notabschaltung unvollständig: {{stoppedCount}} Aktor(en) abgeschaltet, {{failedCount}} Aktor(en) konnten NICHT abgeschaltet werden.",
+      "emergencySwitchByHand": "Schalte diese Geräte sofort von Hand aus:",
+      "emergencyFailedWithTask": "{{name}} (Aufgabe angelegt)",
+      "emergencyFailedWithoutTask": "{{name}} (keine Aufgabe angelegt)",
+      "emergencyReportManual": "Manuelle Aktoren: Drücke auf der Karte „Ausschalten“, sobald du das Gerät ausgeschaltet hast, und schließe erst danach die Aufgabe ab. Sonst zeigt Kamerplanter es weiter als eingeschaltet.",
+      "mqttUnavailable": "Die MQTT-Steuerung ist noch nicht verfügbar. Kamerplanter schaltet dieses Gerät nicht, sondern legt eine Aufgabe zur manuellen Bedienung an.",
       "summary": "{{total}} Aktor(en), davon {{online}} online.",
       "online": "Online",
       "offline": "Offline",
@@ -132,7 +161,7 @@
         "haEntityId": "Home-Assistant-Entity-ID",
         "haEntityHelp": "z. B. light.growzelt_1 oder switch.abluft",
         "mqttTopic": "MQTT-Command-Topic",
-        "mqttTopicHelp": "z. B. growzelt1/aktor1/set — das Topic, an das Befehle gesendet werden.",
+        "mqttTopicHelp": "z. B. growzelt1/aktor1/set — das Topic, an das Befehle später gesendet werden.",
         "manualProtocolHint": "Bei manueller Steuerung sendet das System keine direkten Befehle an ein Gerät. Stattdessen wird bei jeder Aktion eine Aufgabe zur manuellen Bedienung erstellt.",
         "powerWatts": "Leistungsaufnahme",
         "powerWattsHelp": "Optional, für die Verbrauchsübersicht.",
@@ -1525,6 +1554,8 @@
         "severityLabel": "Schweregrad",
         "partsLabel": "Giftige Pflanzenteile",
         "compoundsLabel": "Giftstoffe",
+        "unknown": "Toxizitätsdaten unbekannt — Vorsicht bei Haustieren und Kleinkindern.",
+        "unknownGroupsLabel": "Unbekannt für",
         "affected": {
           "children": "Kinder",
           "cats": "Katzen",
@@ -1639,7 +1670,7 @@
       "filterResultCount": "{{count}} von {{total}} Arten",
       "filterAll": "Alle",
       "filterFavorites": "Favoriten",
-      "filterSowNow": "Jetzt aussäen",
+      "filterSowNow": "Jetzt aussäen (Frost bis {{date}} angenommen)",
       "filterIndoor": "Indoor geeignet",
       "filterContainer": "Topfkultur",
       "filterBalcony": "Balkon/Terrasse",
@@ -1975,6 +2006,31 @@
       "timezone": "Zeitzone",
       "timezoneHelper": "Bestimmt Uhrzeiten für Aufgaben sowie Sonnenauf- und -untergang an diesem Standort. Zum Suchen tippen, z. B. nach einer naheliegenden Stadt.",
       "timezoneNoResults": "Keine passende Zeitzone gefunden",
+      "frostDates": {
+        "title": "Frosttermine",
+        "intro": "Der Aussaatkalender rechnet damit: Frostempfindliche Pflanzen kommen erst nach dem letzten Frost und nach den Eisheiligen nach draußen. Nur Tag und Monat zählen, sie gelten für jedes Jahr.",
+        "greenhouseHint": "Im Gewächshaus hält Frost die Aussaat nicht zurück; dort nutzt die Saison-Automatik die Termine.",
+        "last_frost_date_avg": "Letzter Frost im Frühjahr",
+        "first_frost_date_avg": "Erster Frost im Herbst",
+        "eisheilige_date": "Eisheilige (letzter Tag)",
+        "day": "Tag",
+        "month": "Monat",
+        "clear": "Löschen",
+        "clearLabel": "{{name}} löschen",
+        "bothRequired": "Bitte Tag und Monat angeben oder beide leer lassen.",
+        "noSuchDay": "Diesen Tag gibt es im gewählten Monat nicht.",
+        "source": {
+          "manual": "Quelle: von dir oder deinem Team eingetragen.",
+          "zone": "Quelle: Richtwert der Klimazone. Trage ein eigenes Datum ein, wenn du es genauer weißt.",
+          "unknown": "Quelle: früher gespeichert, Herkunft unbekannt.",
+          "unsaved": "Eigener Eintrag, noch nicht gespeichert.",
+          "assumed": "Kein Datum hinterlegt. Kamerplanter rechnet mit dem {{date}}.",
+          "none": "Kein Datum hinterlegt.",
+          "clearedLast": "Nach dem Speichern gilt der Richtwert der Klimazone, ohne Richtwert der {{date}}.",
+          "clearedEisheilige": "Nach dem Speichern rechnet Kamerplanter mit dem {{date}}.",
+          "clearedFirst": "Nach dem Speichern gilt der Richtwert der Klimazone, falls es einen gibt."
+        }
+      },
       "soilWater": {
         "title": "Bodenwasser",
         "intro": "Wie viel Wasser der Boden speichern kann, bestimmt, wie lange Regen und Gießen vorhalten. Kamerplanter führt damit für die Beete dieses Standorts eine Bodenwasser-Bilanz über mehrere Tage.",
@@ -2367,6 +2423,11 @@
       "harvestOpenSince_other": "seit {{count}} Tagen erntereif",
       "harvestToday": "Heute",
       "wateringInterval": "Gießintervall",
+      "wateringIntervalDays_one": "{{count}} Tag",
+      "wateringIntervalDays_other": "{{count}} Tage",
+      "noWateringNow": "Zurzeit kein Gießen",
+      "wateredByNutrientPlan": "Termine kommen vom Nährstoffplan",
+      "adjustedForWinter": "an den Winter angepasst",
       "wateringPerPhase": "Gießintervall pro Phase",
       "cultivarOverride": "Sortenwert",
       "phaseDefault": "Art-Standard",
@@ -2580,6 +2641,11 @@
       "nutrients": "Nährstoffprofil",
       "generateDefaults": "Standardwerte generieren",
       "noProfiles": "Noch kein Profil vorhanden. Standardwerte generieren oder manuell eingeben.",
+      "phaseHeading": "{{phase}} – Profil",
+      "currentPhaseHeading": "Profil der aktuellen Phase",
+      "noCatalogueValue": "Für diese Phase gibt es im Katalog keine Klima- und Nährstoffziele.",
+      "noCatalogueClimate": "Für diese Phase gibt es im Katalog keine Klimaziele.",
+      "noCatalogueNutrients": "Für diese Phase gibt es im Katalog keine Nährstoffziele.",
       "lightPpfd": "Licht-PPFD",
       "photoperiodHours": "Photoperiode (h)",
       "photoperiodSourceUnknown": "Herkunft unbekannt",
@@ -3521,6 +3587,9 @@
       "fertilizerRowDose": "Dosis (ml/L)",
       "fertilizerRowAdd": "Dünger hinzufügen",
       "fertilizerRowRemove": "Dünger entfernen",
+      "mixingSteps": "Mischanleitung",
+      "mixingOrderNote": "Gib die Dünger genau in dieser Reihenfolge ins Wasser. Die Reihenfolge folgt der Mischpriorität, die bei jedem Dünger hinterlegt ist.",
+      "equalSplitNote": "Ohne Rezeptdosis wurde das EC-Budget zu gleichen Teilen auf die Basisdünger verteilt. Das Verhältnis des Herstellers kann anders sein, zum Beispiel bei A/B-Düngern. Vergleiche die Mengen vor dem Mischen mit dem Etikett.",
       "mixingProtocolIntro": "Berechnet die genaue Dosierung je Dünger für eine Nährlösung mit gewünschtem EC- und pH-Zielwert. Nutze es, wenn du eine Charge Gießwasser exakt anmischen möchtest.",
       "flushingIntro": "Erstellt einen Spülplan, der den EC (Nährstoffgehalt) in den letzten Tagen vor der Ernte schrittweise senkt, um Nährstoffreste aus der Pflanze auszuwaschen.",
       "runoffAnalysisIntro": "Vergleicht EC und pH von zugeführter Lösung und Ablaufwasser (Drainage), um eine Nährstoffanreicherung oder einen Mangel im Wurzelbereich zu erkennen. Nützlich bei Töpfen mit Ablauf.",
@@ -4357,6 +4426,24 @@
       "careStyleHelper": "Bestimmt die vorgeschlagenen Standardintervalle für Gießen, Düngen und Umtopfen. Wähle „Benutzerdefiniert“, um alle Werte frei einzugeben.",
       "humidityCheckInterval": "Luftfeuchte-Check-Intervall (Tage)",
       "wateringIntervalLearned": "Gelerntes Gießintervall",
+      "wateringIntervalInForce_one": "Zurzeit gilt: {{count}} Tag ({{source}})",
+      "wateringIntervalInForce_other": "Zurzeit gilt: {{count}} Tage ({{source}})",
+      "wateringIntervalSource": {
+        "rest": "Wert der Ruhephase",
+        "user": "von dir eingestellt",
+        "learned": "aus deinen Bestätigungen gelernt",
+        "species": "Wert der Art oder Sorte",
+        "phase": "Wert der Wachstumsphase",
+        "template": "Vorlage des Pflegestils",
+        "unknown": "gespeicherter Wert, Herkunft nicht bekannt"
+      },
+      "ownWateringInterval": "Eigenes Intervall verwenden",
+      "ownWateringIntervalOnHelper": "Dein Wert gilt in jeder Phase, die keine Ruhephase ist.",
+      "ownWateringIntervalOffHelper": "Kamerplanter wählt das Intervall. Ob es gelernt ist oder von Art, Phase oder Pflegestil kommt, steht oben.",
+      "generatedIntervalAfterSaving": "Nach dem Speichern wählt Kamerplanter das Intervall wieder selbst.",
+      "wateringIntervalWithoutPlan_one": "Zurzeit gibt der Nährstoffplan die Termine vor. Ohne ihn gilt: {{count}} Tag ({{source}})",
+      "wateringIntervalWithoutPlan_other": "Zurzeit gibt der Nährstoffplan die Termine vor. Ohne ihn gilt: {{count}} Tage ({{source}})",
+      "intervalOutOfRange": "Gib eine ganze Zahl von {{min}} bis {{max}} ein.",
       "fertilizingIntervalLearned": "Gelerntes Düngeintervall",
       "sectionWatering": "Gieß- & Pflegeintervalle",
       "sectionAdvanced": "Erweitert",
@@ -4403,6 +4490,7 @@
       "selectKitOptional": "Die Auswahl ist optional — du kannst alles auch manuell einrichten.",
       "kitPlantCount": "{{count}} Pflanzen",
       "kitToxicityWarning": "Giftig für Haustiere",
+      "kitToxicityNote": "Fehlt der Hinweis „Giftig für Haustiere“, ist das keine Entwarnung. Was über die Giftigkeit einer Pflanze bekannt ist, steht auf der Seite ihrer Art.",
       "siteName": "Standortname",
       "plantCount": "Anzahl Pflanzen",
       "plantCountHelper": "Wie viele Pflanzen möchtest du anlegen?",
@@ -4836,6 +4924,12 @@
         "viewDetails": "Art-Details anzeigen",
         "indoorPlant": "Zimmerpflanze",
         "filterByCategory": "Nach Kategorie filtern",
+        "assumed": "(angenommen)",
+        "assumedHintSite": "Für diesen Standort sind nicht alle Frosttermine hinterlegt. Für die als angenommen markierten rechnet der Kalender mit einem Standarddatum.",
+        "openSite": "Frosttermine eintragen",
+        "assumedHintNoSite": "Ohne Standort rechnet der Kalender mit angenommenen Frostterminen. Wähle einen Standort, um mit seinen Frostterminen zu rechnen.",
+        "protectedSiteHint": "Dieser Standort ist geschützt. Frostempfindliche Pflanzen warten hier nicht auf die Eisheiligen.",
+        "closedByFrost": "Kein Termin zum Auspflanzen: {{names}}. Diese Pflanzen sind frostempfindlich, und ihre Aussaatmonate enden, bevor es draußen frostfrei ist.",
         "legend": "Legende"
       },
       "seasonOverview": {
@@ -5089,6 +5183,84 @@
         "error": "Der Abruf konnte nicht gestartet werden. Prüfe deine Verbindung und versuche es erneut."
       }
     },
+    "plantTimeline": {
+      "tabTitle": "Verlauf",
+      "sectionTitle": "Was mit dieser Pflanze passiert ist",
+      "intro": "Hier steht, was Kamerplanter zu dieser Pflanze festgehalten hat, das Neueste zuerst. Die Einträge entstehen von selbst, wenn du gießt, ein Foto machst oder ins Tagebuch schreibst.",
+      "backfill": {
+        "action": "Früheres nachtragen",
+        "confirmTitle": "Früheres nachtragen?",
+        "confirm_one": "{{count}} Eintrag aus Gießprotokoll, Tagebuch, Phasen und Fotos fehlt im Verlauf. Kamerplanter trägt ihn im Hintergrund nach.",
+        "confirm_other": "{{count}} Einträge aus Gießprotokoll, Tagebuch, Phasen und Fotos fehlen im Verlauf. Kamerplanter trägt sie im Hintergrund nach.",
+        "leftOut_one": "{{count}} weiterer lässt sich dieser Pflanze nicht sicher zuordnen und bleibt weg.",
+        "leftOut_other": "{{count}} weitere lassen sich dieser Pflanze nicht sicher zuordnen und bleiben weg.",
+        "start": "Nachtragen",
+        "started": "Die früheren Einträge werden nachgetragen. Das dauert meist weniger als eine Minute.",
+        "running": "Diese Pflanze wird gerade nachgetragen. Schau gleich noch einmal nach.",
+        "tooMany": "In deinem Garten wurde in der letzten Stunde schon oft nachgetragen. Versuche es später noch einmal.",
+        "unavailable": "Nachtragen geht gerade nicht. Versuche es gleich noch einmal.",
+        "onlyLeftOut_one": "Es lässt sich nichts nachtragen. {{count}} Eintrag lässt sich dieser Pflanze nicht sicher zuordnen und bleibt weg.",
+        "onlyLeftOut_other": "Es lässt sich nichts nachtragen. {{count}} Einträge lassen sich dieser Pflanze nicht sicher zuordnen und bleiben weg.",
+        "nothing": "Es fehlt nichts: Alles, was sich zuordnen lässt, steht schon im Verlauf.",
+        "refresh": "Aktualisieren"
+      },
+      "recordMilestone": "Meilenstein festhalten",
+      "loadMore": "Ältere laden",
+      "loaded_one": "{{count}} Eintrag geladen",
+      "loaded_other": "{{count}} Einträge geladen",
+      "showAll_one": "{{count}} weiteren zeigen",
+      "showAll_other": "{{count}} weitere zeigen",
+      "showLess": "Weniger zeigen",
+      "originUnknownHint": "Wer oder was das ausgelöst hat, sagt der Eintrag nicht.",
+      "groupTitle": "{{number}} × {{type}}",
+      "newPhase": "Neue Phase: {{phase}}",
+      "careDone": "Erledigt: {{care}}",
+      "notShown": "Nicht gezeigt",
+      "whoSees": "Wer darf das sehen? {{who}}",
+      "origin": "Herkunft: {{origin}}",
+      "actor": {
+        "me": "Du",
+        "someone": "Jemand anderes"
+      },
+      "propagationRole": {
+        "parent": "als Mutterpflanze",
+        "child": "als Nachkomme"
+      },
+      "measured": {
+        "height_cm": "Höhe {{value}}",
+        "leaf_length_cm": "Blattlänge {{value}}",
+        "stem_diameter_mm": "Stängel {{value}}",
+        "leaf_count": "Blätter: {{value}}",
+        "count": "Anzahl: {{value}}"
+      },
+      "source": {
+        "diary": "Zum Tagebuch",
+        "phases": "Zu den Phasen",
+        "photos": "Zu den Fotos",
+        "watering": "Zum Gießprotokoll",
+        "feeding": "Zur Düngung",
+        "harvest": "Zur Ernte",
+        "propagation": "Zur Vermehrung",
+        "plant": "Zu den Pflanzendaten"
+      },
+      "filters": {
+        "types": "Art",
+        "more": "Mehr Filter",
+        "fewer": "Weniger Filter",
+        "origins": "Herkunft",
+        "from": "Von",
+        "to": "Bis",
+        "rangeInvalid": "Das Enddatum liegt vor dem Startdatum.",
+        "reset": "Filter zurücksetzen"
+      },
+      "emptyTitle": "Hier steht noch nichts",
+      "emptyDescription": "Das heißt nicht, dass nichts passiert ist: Kamerplanter trägt Früheres erst nach und lässt weg, was sich nicht sicher zuordnen lässt. Alles findest du bei Tagebuch, Phasen, Gießprotokoll und Fotos.",
+      "noMatchTitle": "Nichts gefunden",
+      "noMatchDescription": "Zu diesen Filtern gibt es keinen Eintrag.",
+      "endOfMatches": "Mehr Einträge gibt es zu diesen Filtern nicht.",
+      "olderMissing": "Älteres kann hier fehlen: Kamerplanter trägt nur nach, was sich sicher zuordnen lässt. Alles findest du bei Tagebuch, Phasen, Gießprotokoll und Fotos.",
+      "end": "Mehr ist seit dem Pflanzen nicht festgehalten."
+    },
     "plantDiary": {
       "tabTitle": "Tagebuch",
       "sectionTitle": "Tagebuch dieser Pflanze",
@@ -5107,6 +5279,9 @@
       "emptyDescriptionRead": "Für diese Pflanze wurde noch nichts festgehalten. Zum Anlegen brauchst du Schreibrechte in diesem Mandanten.",
       "formIntro": "Alle Angaben außer dem Text sind freiwillig. Fotos werden sofort hochgeladen, sobald du sie auswählst.",
       "entryType": "Art des Eintrags",
+      "milestoneKind": "Art des Meilensteins",
+      "milestoneKindHint": "Optional. Sagt, was deine Pflanze geschafft hat, zum Beispiel ein neues Blatt.",
+      "milestoneKindNone": "Keine Angabe",
       "title": "Titel",
       "titleHint": "Optional. Ohne Titel wird die Art des Eintrags angezeigt.",
       "text": "Beschreibung",
@@ -9038,9 +9213,21 @@
       }
     }
   },
+  "errors": {
+    "DASHBOARD_LIMIT_REACHED": "Mehr als 10 Dashboards je Garten sind nicht möglich. Lösche zuerst eines, das du nicht mehr brauchst.",
+    "DASHBOARD_VIEW_LIMIT_REACHED": "Mehr als 10 Ansichten je Dashboard sind nicht möglich. Lösche zuerst eine, die du nicht mehr brauchst.",
+    "LAST_DASHBOARD": "Das letzte Dashboard lässt sich nicht löschen, nur zurücksetzen.",
+    "LAST_DASHBOARD_VIEW": "Die letzte Ansicht lässt sich nicht löschen, nur zurücksetzen.",
+    "DASHBOARD_STRUCTURE_CONFLICT": "Deine Dashboards wurden inzwischen an anderer Stelle geändert. Der aktuelle Stand ist geladen, versuche es noch einmal.",
+    "careReminderAnswered": "Diese Pflege-Erinnerung wurde inzwischen schon erledigt oder verschoben."
+  },
   "dashboard": {
+    "takeover": {
+      "left_one": "Ein Dashboard aus dem Light-Modus konnte nicht übernommen werden, meist weil der Garten schon 10 Dashboards hat. Es bleibt in diesem Browser gespeichert.",
+      "left_other": "{{count}} Dashboards aus dem Light-Modus konnten nicht übernommen werden, meist weil der Garten schon 10 Dashboards hat. Diese bleiben in diesem Browser gespeichert."
+    },
     "manageWidgets": "Widgets verwalten",
-    "coachmark": "Du kannst dein Dashboard anpassen: Widgets hinzufügen, anordnen und in der Größe ändern — über „Bearbeiten“ oder in den Einstellungen.",
+    "coachmark": "Du kannst dein Dashboard anpassen: Über „Bearbeiten“ fügst du Widgets hinzu, ordnest sie an und änderst ihre Größe.",
     "loading": {
       "announcement": "Dashboard wird geladen..."
     },
@@ -9048,7 +9235,9 @@
       "title": "Dein Dashboard ist leer",
       "hint": "Füge Widgets aus dem Katalog hinzu, um deine Startseite zu gestalten.",
       "chooseWidgets": "Widgets auswählen",
-      "restoreDefault": "Standard wiederherstellen"
+      "restoreDefault": "Standard wiederherstellen",
+      "unavailableTitle": "Gerade ist kein Widget verfügbar",
+      "unavailableHint": "Die Widgets dieser Ansicht sind noch gespeichert, aber gerade nicht nutzbar, zum Beispiel weil ihr Modul ausgeblendet ist. Sobald sie wieder verfügbar sind, siehst du sie hier."
     },
     "widgetError": {
       "title": "Widget konnte nicht geladen werden",
@@ -9093,37 +9282,76 @@
       "mobile": "Mobil",
       "applyToAll": "Aktuelle Anordnung für alle Breakpoints übernehmen",
       "applyToAllShort": "Für alle übernehmen",
-      "phoneHint": "Reihenfolge und Größe deiner Widgets änderst du auf dem Smartphone in den Einstellungen – über „Widgets verwalten“ (Zahnrad-Symbol). Das Anordnen per Ziehen gibt es ab 600 px Bildschirmbreite.",
+      "phoneHint": "Welche Widgets diese Ansicht zeigt, ihre Reihenfolge und ihre Größe änderst du auf dem Smartphone in den Einstellungen – über „Widgets verwalten“ (Zahnrad-Symbol). Das Anordnen per Ziehen gibt es ab 600 px Bildschirmbreite.",
       "pausedOnPhone": "Auf diesem schmalen Bildschirm kannst du das Dashboard nicht bearbeiten. Deine Änderungen sind noch nicht gespeichert: Speichere oder verwirf sie – oder mach das Fenster breiter, um weiterzuarbeiten.",
       "saveFailed": "Dein Layout konnte nicht gespeichert werden. Deine Änderungen sind noch da: Versuch es noch einmal oder verwirf sie mit „Abbrechen“.",
       "removeOf": "{{widget}} entfernen",
       "saveAnyway": "Trotzdem speichern",
       "saveConflict": "Dieses Dashboard wurde inzwischen woanders geändert, zum Beispiel auf einem anderen Gerät. Mit „Trotzdem speichern“ ersetzt du den dortigen Stand durch deinen; mit „Abbrechen“ behältst du den dortigen.",
-      "endedByGardenChange": "Der Garten hat gewechselt. Deine nicht gespeicherten Änderungen am Dashboard des vorigen Gartens wurden nicht übernommen."
+      "endedByGardenChange": "Der Garten hat gewechselt. Deine nicht gespeicherten Änderungen am Dashboard des vorigen Gartens wurden nicht übernommen.",
+      "viewGone": "Diese Ansicht gibt es nicht mehr, weil sie woanders gelöscht wurde, zum Beispiel auf einem anderen Gerät. Deine Änderungen lassen sich hier nicht mehr speichern; mit „Abbrechen“ verwirfst du sie.",
+      "endedByOtherView": "Die Ansicht, die du bearbeitet hast, ist hier nicht mehr zu sehen: Deine Dashboards wurden woanders geändert, zum Beispiel auf einem anderen Gerät. Deine nicht gespeicherten Änderungen wurden nicht übernommen."
     },
     "config": {
       "title": "{{widget}} konfigurieren",
       "noOptions": "Keine Einstellungen verfügbar",
       "fields": {
         "location": "Standort",
-        "timeframe_days": "Zeitraum (Tage)"
+        "timeframe_days": "Zeitraum (Tage)",
+        "location_key": "Standort",
+        "limit": "Anzahl der Aufgaben",
+        "include_overdue": "Überfällige Aufgaben zeigen",
+        "reminder_type": "Pflegeart",
+        "range_days": "Zeitraum",
+        "group_by": "Gruppieren nach"
       },
       "errors": {
         "text": "Bitte gib einen Text ein.",
         "maxLength": "Höchstens {{max}} Zeichen.",
-        "integer": "Bitte gib eine ganze Zahl von {{min}} bis {{max}} ein."
+        "integer": "Bitte gib eine ganze Zahl von {{min}} bis {{max}} ein.",
+        "choice": "Bitte wähle einen der angebotenen Werte."
       },
-      "range": "Ganze Zahl von {{min}} bis {{max}}"
+      "range": "Ganze Zahl von {{min}} bis {{max}}",
+      "all": "Alle",
+      "choices": {
+        "reminder_type": {
+          "watering": "Gießen",
+          "fertilizing": "Düngen",
+          "repotting": "Umtopfen"
+        },
+        "range_days": {
+          "0": "Heute",
+          "3": "Nächste 3 Tage",
+          "7": "Nächste 7 Tage"
+        },
+        "group_by": {
+          "phase": "Phase",
+          "location": "Standort"
+        }
+      },
+      "location": {
+        "all": "Alle Standorte",
+        "help": "Bereiche innerhalb des Standorts zählen mit.",
+        "gone": "Diesen Standort gibt es nicht mehr. Wähle einen anderen oder „Alle Standorte“.",
+        "goneOption": "Gelöschter Standort"
+      }
     },
     "settings": {
       "title": "Dashboard-Widgets",
-      "subtitle": "Wähle aus, welche Widgets auf deiner Startseite erscheinen, ordne sie an und passe ihre Größe an.",
+      "subtitle": "Wähle aus, welche Widgets diese Ansicht zeigt, ordne sie an und passe ihre Größe an.",
       "reset": "Auf Standard zurücksetzen",
       "arrange": "Anordnen & Größe",
-      "noActive": "Keine aktiven Widgets. Aktiviere unten Widgets aus dem Katalog.",
+      "noActive": "Keine aktiven Widgets. Füge unten Widgets aus dem Katalog hinzu.",
       "saveConflict": "Dein Dashboard wurde inzwischen woanders geändert. Du siehst jetzt den gespeicherten Stand – deine letzte Änderung wurde nicht übernommen. Nimm sie bei Bedarf noch einmal vor.",
       "saveFailed": "Deine Änderung konnte nicht gespeichert werden. Bitte versuch es noch einmal.",
-      "gardenChanged": "Der Garten hat inzwischen gewechselt. Deine letzte Änderung wurde nicht übernommen. Prüfe, welcher Garten ausgewählt ist, und nimm sie bei Bedarf noch einmal vor."
+      "gardenChanged": "Der Garten hat inzwischen gewechselt. Deine letzte Änderung wurde nicht übernommen. Prüfe, welcher Garten ausgewählt ist, und nimm sie bei Bedarf noch einmal vor.",
+      "viewGone": "Diese Ansicht wurde inzwischen woanders gelöscht. Deine letzte Änderung wurde nicht übernommen.",
+      "onTheDashboard": "Dashboards, Ansichten und Widgets bearbeitest du direkt auf dem Dashboard.",
+      "editDashboards": "Dashboards bearbeiten",
+      "editing": "Du bearbeitest die Ansicht „{{view}}“ im Dashboard „{{dashboard}}“.",
+      "isOnDashboard": "Auf dem Dashboard",
+      "added": "{{widget}} hinzugefügt",
+      "wasReset": "Auf den Standard zurückgesetzt"
     },
     "events": {
       "none": "In den nächsten 7 Tagen steht nichts an.",
@@ -9173,27 +9401,47 @@
         "description": "Direkte Kacheln zu häufig genutzten Bereichen."
       },
       "active_plants_summary": {
-        "label": "Aktive Pflanzen",
-        "description": "Überblick über deine aktiven Pflanzen.",
-        "metrics": {
-          "plants_total": "Pflanzen gesamt",
-          "plants_active": "Aktiv"
-        }
+        "label": "Pflanzen-Übersicht",
+        "description": "Wie viele Pflanzen in welcher Phase oder an welchem Standort sind und welche gerade etwas brauchen.",
+        "empty": "Du hast noch keine Pflanzen.",
+        "total_one": "{{count}} Pflanze",
+        "total_other": "{{count}} Pflanzen",
+        "noPhase": "Ohne Phase",
+        "noLocation": "Ohne Standort",
+        "openGroup": "{{group}}: {{count}} – Liste öffnen",
+        "attention": "Braucht etwas ({{count}})",
+        "noAttention": "Gerade ist nichts überfällig.",
+        "overdueTasks_one": "{{count}} überfällige Aufgabe",
+        "overdueTasks_other": "{{count}} überfällige Aufgaben",
+        "overdueCare": "Überfällig: {{types}}",
+        "more_one": "und {{count}} weitere",
+        "more_other": "und {{count}} weitere",
+        "add": "Pflanze anlegen"
       },
       "tasks_today": {
         "label": "Aufgaben heute",
-        "description": "Heute fällige und überfällige Aufgaben.",
-        "metrics": {
-          "open_tasks_today": "Heute fällig",
-          "overdue_tasks": "Überfällig"
-        }
+        "description": "Heute fällige und überfällige Aufgaben. Du kannst sie hier direkt abhaken.",
+        "empty": "Heute ist nichts zu tun.",
+        "emptyLocation": "An diesem Standort ist heute nichts zu tun.",
+        "doneTask": "Erledigt: {{task}}",
+        "completed": "„{{task}}“ ist erledigt.",
+        "more": "Weitere Aufgaben anzeigen",
+        "plannedWatering": "Gießen nach Plan"
       },
       "care_reminders": {
-        "label": "Pflegeerinnerungen",
-        "description": "Anstehende Pflegeerinnerungen.",
-        "metrics": {
-          "care_reminders_due": "Erinnerungen fällig"
-        }
+        "label": "Pflege-Erinnerungen",
+        "description": "Gießen, Düngen und Umtopfen der nächsten Tage. Du kannst sie hier bestätigen oder auf später verschieben.",
+        "empty": "Gerade braucht keine Pflanze Pflege.",
+        "emptyLocation": "An diesem Standort braucht gerade keine Pflanze Pflege.",
+        "later": "Später",
+        "confirmReminder": "Erledigt: {{type}} – {{plant}}",
+        "snoozeReminder": "Später: {{type}} – {{plant}} um einen Tag verschieben",
+        "confirmed": "{{type}} – {{plant}}: erledigt.",
+        "snoozed": "{{type}} – {{plant}}: auf morgen verschoben.",
+        "more_one": "{{count}} weitere Erinnerung anzeigen",
+        "more_other": "{{count}} weitere Erinnerungen anzeigen",
+        "moreHidden_one": "{{count}} weitere Erinnerung",
+        "moreHidden_other": "{{count}} weitere Erinnerungen"
       },
       "daily_tip": {
         "label": "Tipp des Tages",
@@ -9251,13 +9499,106 @@
         "description": "Wachstumsphasen deiner Pflanzen im Zeitverlauf."
       },
       "plant_grid": {
-        "label": "Pflanzenübersicht",
+        "label": "Pflanzen-Kacheln",
         "description": "Kachelübersicht all deiner Pflanzen."
+      },
+      "shared": {
+        "loadError": "Das konnte gerade nicht geladen werden.",
+        "locationGone": "Den eingestellten Standort gibt es nicht mehr. Wähle in den Einstellungen dieses Widgets einen anderen.",
+        "alreadyDone": "Das war inzwischen schon erledigt. Die Liste ist wieder aktuell.",
+        "overdue": "Überfällig",
+        "dueToday": "Heute fällig",
+        "upcoming": "Demnächst",
+        "done": "Erledigt"
       }
     },
     "unknownWidget": "Unbekanntes Widget",
     "unavailable": "Nicht verfügbar",
-    "loadFailed": "Dein Dashboard konnte nicht geladen werden."
+    "loadFailed": "Dein Dashboard konnte nicht geladen werden.",
+    "views": {
+      "unnamedDashboard": "Mein Dashboard",
+      "unnamedView": "Ansicht {{number}}",
+      "title": "{{dashboard}} – {{view}}",
+      "dashboard": "Dashboard",
+      "tabs": "Ansichten",
+      "notFoundHint": "Das Dashboard oder die Ansicht wurde vielleicht gelöscht oder gehört zu einem anderen Garten.",
+      "view": "Ansicht",
+      "manageOf": "{{what}} verwalten: {{name}}",
+      "create": {
+        "dashboard": "Neues Dashboard",
+        "view": "Neue Ansicht"
+      },
+      "newDashboard": "Dashboard {{number}}",
+      "rename": "Umbenennen",
+      "renameTitle": {
+        "dashboard": "Dashboard umbenennen",
+        "view": "Ansicht umbenennen"
+      },
+      "duplicate": "Duplizieren",
+      "copyOf": "{{name}} (Kopie)",
+      "setDefault": "Als Standard festlegen",
+      "reset": "Zurücksetzen",
+      "resetTitle": {
+        "dashboard": "Dashboard zurücksetzen?",
+        "view": "Ansicht zurücksetzen?"
+      },
+      "deleteTitle": {
+        "dashboard": "Dashboard löschen?",
+        "view": "Ansicht löschen?"
+      },
+      "limit": {
+        "dashboard": "Mehr als {{max}} Dashboards je Garten sind nicht möglich. Lösche eins, um Platz zu schaffen.",
+        "view": "Mehr als {{max}} Ansichten je Dashboard sind nicht möglich. Lösche eine, um Platz zu schaffen."
+      },
+      "startsWith": "Womit beginnen?",
+      "starts": {
+        "default": {
+          "label": "Mit dem Standard",
+          "description": "Eine Kopie der Widgets, die zu deiner Erfahrungsstufe passen."
+        },
+        "empty": {
+          "label": "Leer",
+          "description": "Ohne Widgets. Du fügst sie danach selbst hinzu."
+        }
+      },
+      "confirm": {
+        "deleteDashboard_one": "„{{name}}“ wird mit seiner Ansicht gelöscht. Das lässt sich nicht rückgängig machen.",
+        "deleteDashboard_other": "„{{name}}“ wird mit seinen {{count}} Ansichten gelöscht. Das lässt sich nicht rückgängig machen.",
+        "deleteView": "„{{name}}“ wird gelöscht. Das lässt sich nicht rückgängig machen.",
+        "reset": "„{{name}}“ zeigt danach wieder den Standard deiner Erfahrungsstufe. Deine Widgets und ihre Anordnung gehen dabei verloren. Das lässt sich nicht rückgängig machen.",
+        "resetDashboard_one": "„{{name}}“ zeigt danach wieder den Standard deiner Erfahrungsstufe. Deine Widgets und ihre Anordnung gehen dabei verloren, und eine weitere Ansicht wird gelöscht. Das lässt sich nicht rückgängig machen.",
+        "resetDashboard_other": "„{{name}}“ zeigt danach wieder den Standard deiner Erfahrungsstufe. Deine Widgets und ihre Anordnung gehen dabei verloren, und {{count}} weitere Ansichten werden gelöscht. Das lässt sich nicht rückgängig machen."
+      },
+      "done": {
+        "created": "„{{name}}“ angelegt",
+        "renamed": "In „{{name}}“ umbenannt",
+        "default": "„{{name}}“ ist jetzt dein Standard-Dashboard",
+        "moved": "„{{name}}“ steht jetzt an Position {{position}} von {{total}}",
+        "reset": "„{{name}}“ zurückgesetzt",
+        "deleted": "„{{name}}“ gelöscht"
+      },
+      "forward": {
+        "view": "Nach links",
+        "dashboard": "Nach oben"
+      },
+      "back": {
+        "view": "Nach rechts",
+        "dashboard": "Nach unten"
+      },
+      "locked": "Während du Widgets bearbeitest, lassen sich Dashboards und Ansichten nicht verwalten.",
+      "dialogClosed": "„{{name}}“ ist hier nicht mehr zu sehen, weil deine Dashboards anderswo geändert wurden. Der Dialog wurde geschlossen und nichts übernommen."
+    },
+    "numberedWidget": "{{widget}} ({{number}})",
+    "catalog": {
+      "title": "Widget hinzufügen",
+      "intro": "Du kannst dasselbe Widget auch mehrfach hinzufügen. Gespeichert wird erst, wenn du das Dashboard speicherst.",
+      "search": "Widgets suchen",
+      "noMatch": "Kein Widget passt zu „{{search}}“.",
+      "full": "Mehr als {{max}} Widgets je Ansicht sind nicht möglich. Entferne eins, um Platz zu schaffen.",
+      "addOf": "{{widget}} hinzufügen",
+      "onDashboard": "Auf dem Dashboard: {{count}}",
+      "added": "{{widget}} hinzugefügt. Auf dem Dashboard: {{count}}"
+    }
   },
   "storageSettings": {
     "title": "Speicher",

@@ -250,6 +250,11 @@ in den Modellen (Default `None`, Label ≤ 80 = `PERSON_LABEL_MAX_LENGTH`) und w
 Kein Request-Schema trägt sie (PRIV-705), kein Antwort-Schema gibt sie aus, kein Pfad stempelt sie — jeder Wert
 ist `null`.
 
+**Stand (2026-12-31, F-27):** `watering_events` und `watering_logs` stempelt der Server auf jedem Weg, auf dem eine Person
+gießt, düngt oder eine Bewässerung bestätigt; `feeding_events` hat dasselbe Feld neu. Alle drei stehen mit
+Marker-Regel, Art.-15-Quelle und als Kontoreferenz im Inventar. Offen bleiben `tank_fill_events`,
+`maintenance_logs`, `nutrient_plans` und `workflow_templates`.
+
 Alle neuen `*_user_key`-Felder kommen in `ANONYMIZE_COLLECTIONS` (Marker, `attribution=performed_by`
 / `created_by`) und `USER_DATA_MANIFEST` (R2-Reziprozität) **im selben PR, der sie stempelt** (Rest von E13).
 Bis dahin stehen sie mit Begründung „immer `null`“ in `ErasureEngine.EXCLUDED_USER_REFERENCES` (R6) und als

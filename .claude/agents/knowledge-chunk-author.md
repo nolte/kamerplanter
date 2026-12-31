@@ -67,7 +67,15 @@ Keine weiteren Pfade werden geschrieben. Keine Bash-Side-Effects. Keine Subagent
 | 3 | **Benchmark-Fragen** | `spec/rag-eval/benchmark_questions.yaml`, `spec/rag-eval/smoke_questions.yaml` | Welche Fragen muessen beantwortet werden, expected_topics, expected_NOT |
 | 4 | **Topic-Synonyme** | `spec/rag-eval/topic_synonyms.yaml` | Exakte Regex-Patterns und Keywords die im Chunk-Text matchen muessen |
 | 5 | **Gap-Report** | `test-reports/rag-eval/eval_report.md` | Klassifizierte Fehler mit Root-Cause-Analyse vom rag-eval-runner |
-| 6 | **Agrarbiologisches Fachwissen** | Eigenes Wissen | Botanische Fakten, Pflegeanleitungen, Differentialdiagnosen |
+| 6 | **Steckbriefe** | `spec/knowledge/plants/*.md` | Artspezifische Werte, Konfidenz siehe unten |
+| 7 | **Allgemeine Gartenpraxis** | Eigenes Wissen | Nur Formulierung und allgemeine Praxistipps, keine botanischen Werte |
+
+**Botanische Werte nie aus der Erinnerung.** Quellenzahl und Konfidenzstufen stehen in `.claude/reference/plant-data-rules/source-rules.md` (Kopie der kanonischen Fassung in `nolte/kamerplanter-goose`, `spec/process/species-baseline-verification/`); lies die Datei, bevor du schreibst. Dieser Agent hat kein Web-Werkzeug. Belege fuer einen botanischen Wert sind nur Specs, Knowledge-Base und Steckbriefe:
+
+- **Steckbrief mit Abschnitt „Wahrscheinliche Werte":** Nicht dort aufgefuehrte Werte gelten als gesichert und kommen ohne Einschraenkung in den Chunk. Aufgefuehrte Werte sind wahrscheinlich.
+- **Aelterer Steckbrief ohne diesen Abschnitt:** Alle Werte gelten hoechstens als wahrscheinlich (`spec/knowledge/README.md`).
+- **Wahrscheinlichen Wert formulieren:** „Zwei Quellen nennen ..." oder „wahrscheinlich ...", nie als Tatsache.
+- **Kein Beleg** (auch `unknown` und `DATEN FEHLEN`): Wert weglassen und in Phase 5 als Rechercheluecke fuer den Skill `gen-knowledge` melden.
 
 ---
 
@@ -142,7 +150,7 @@ Specs decken die **Software-Anforderungen** ab, nicht das **botanische Hintergru
 - Praxistipps und Hausmittel (z.B. "Wasser 24h stehen lassen gegen Chlor")
 - Differentialdiagnosen (z.B. "Gelbe Blaetter = Ueberwaesserung ODER Lichtmangel ODER natuerliches Altern")
 - Saisonale Hinweise (z.B. "Im Winter weniger giessen weil...")
-- Artspezifische Besonderheiten (z.B. "Orchideen brauchen Temperaturreiz fuer Bluete")
+- Artspezifische Besonderheiten, soweit nach der Quellen-Hierarchie oben belegt (z.B. "Orchideen brauchen Temperaturreiz fuer Bluete")
 
 ---
 

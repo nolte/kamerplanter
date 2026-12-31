@@ -231,6 +231,9 @@ Tenant gehen dann nicht raus: Die Einladung wird angelegt, die Antwort meldet
 | `PERENUAL_API_KEY` | — | Nein | API-Schlüssel für Perenual-Pflanzendatenbank |
 | `TREFLE_API_KEY` | — | Nein | API-Schlüssel für Tréflé-Pflanzendatenbank |
 | `ENRICHMENT_HTTP_TIMEOUT` | `30` | Nein | HTTP-Timeout für externe API-Anfragen (Sekunden) |
+| `ENRICHMENT_SCHEDULED_SYNC_ENABLED` | `true` | Nein | Automatischer Abgleich der mitgelieferten Arten mit GBIF und, falls ein Schlüssel gesetzt ist, Perenual: täglich für Arten ohne Daten, wöchentlich für alle. `false` schaltet ihn ab; kein geplanter Lauf ruft dann eine dieser Quellen auf. Einen Abgleich, den ein Plattform-Admin startet, sperrt der Schalter nicht. Der Schalter gilt im Full- und im Light-Modus. Setze die Variable für `celery-beat` **und** `celery-worker`. |
+
+Der Abgleich sendet nur die wissenschaftlichen Namen der mitgelieferten Arten, nie Namen von Arten, die Nutzer angelegt haben — siehe [Was gesendet wird](../guides/data-enrichment.md#datenschutz).
 
 GBIF wird ohne API-Key verwendet (öffentliche API). Perenual und Tréflé erfordern kostenlose Registrierung.
 
@@ -561,6 +564,8 @@ Der Wert wird vor der Ausgabe gegen `^[0-9a-f]{7,40}$` geprüft (nach dem Abschn
 | `RATE_LIMIT_PLAN_EXPORT` | `10/minute` | Nein | Budget je Konto und Route für die Gartenplan-Exporte: `GET /api/v1/t/{slug}/sites/{key}/plan/render.svg`, `…/plan/export` und `GET /api/v1/t/{slug}/print/garden-plan/{site_key}` sowie für `GET /api/v1/t/{slug}/locations?format=csv` (Beetliste; die JSON-Liste zählt nicht) (REQ-053). Darüber `429` mit `Retry-After`. |
 | `RATE_LIMIT_PLAN_EXPORT_TENANT` | `30/minute` | Nein | Ein gemeinsames Budget für dieselben drei Routen und die Beetliste als CSV (`GET /api/v1/t/{slug}/locations?format=csv`) je Mandant (alle Mitglieder und alle Routen zusammen; die JSON-Liste zählt nicht), damit ein großer Verein den Renderer nicht auslastet, solange jedes Konto unter seinem eigenen Budget bleibt (REQ-053). Darüber `429` mit `Retry-After`. |
 | `RATE_LIMIT_PLAN_IMPORT` | `3/minute` | Nein | Ein gemeinsames Budget je Mandant (alle Mitglieder zusammen) für das Zurückspielen eines Gartenplans: `POST /api/v1/t/{slug}/sites/{key}/plan/import` (REQ-053). Der Import-Assistent braucht zwei Anfragen (prüfen, dann schreiben). Darüber `429` mit `Retry-After`. |
+| `RATE_LIMIT_TIMELINE_BACKFILL` | `20/hour` | Nein | Ein gemeinsames Budget je Mandant für das Nachtragen des Verlaufs einer Pflanze: `POST /api/v1/t/{slug}/plant-instances/{key}/timeline/backfill` (REQ-055). Vorschauen (`dry_run=true`) zählen nicht. Darüber `429` mit `Retry-After`. |
+| `RATE_LIMIT_TIMELINE_BACKFILL_REQUESTS` | `30/minute` | Nein | Budget je Konto für dieselbe Route, Vorschauen eingeschlossen. |
 | `RATE_LIMIT_PLAN_CSV_IMPORT` | `10/minute` | Nein | Budget je Konto für das Anlegen von Beeten aus einer CSV-Datei: `POST /api/v1/t/{slug}/sites/{key}/beds/import-csv`. <!-- REQ-053 --> Der Assistent braucht eine Prüfung, die Bestätigung und ein paar Korrekturrunden. Darüber `429` mit `Retry-After`. |
 | `RATE_LIMIT_PLAN_CSV_IMPORT_TENANT` | `30/minute` | Nein | Ein gemeinsames Budget für dieselbe Route je Mandant (alle Mitglieder zusammen), damit ein großer Verein die Platzierung nicht auslastet, solange jedes Konto unter seinem eigenen Budget bleibt. Darüber `429` mit `Retry-After`. |
 | `RATE_LIMIT_CARE_EVENTS` | `60/minute` | Nein | Budget je Konto und Route für Schreibzugriffe auf das Beet-Pflegeprotokoll: `POST /api/v1/t/{slug}/care-events` sowie `…/{key}/supersede` und `…/{key}/void` (REQ-053). Darüber `429` mit `Retry-After`. |
@@ -586,6 +591,8 @@ GBIF-Einstellungen können über den Unterstrich-Doppelpunkt-Delimiter verschach
 | `GBIF__BASE_URL` | `https://api.gbif.org/v1` | GBIF-API-Basis-URL |
 | `GBIF__RATE_LIMIT_PER_MINUTE` | `60` | Anfragen pro Minute an GBIF |
 | `GBIF__HTTP_TIMEOUT` | `30` | Timeout für GBIF-Anfragen (Sekunden) |
+
+Diese Werte schalten GBIF nicht ab. Den automatischen Abgleich schaltest du mit [`ENRICHMENT_SCHEDULED_SYNC_ENABLED`](#externe-datenanreicherung-req-011) ab.
 
 ---
 

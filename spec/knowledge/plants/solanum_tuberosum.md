@@ -36,7 +36,7 @@
 <!-- /Quelle: Steckbrief-Erweiterung 2026-06 -->
 | USDA Zonen | 3a–10b | `species.hardiness_zones` |
 | USDA Zonen | 3a–10b | `species.hardiness_zones` |
-| Frostempfindlichkeit | tender | `species.frost_sensitivity` |
+| Frostempfindlichkeit | moderate (Kraut frostempfindlich, erfriert bei −1 °C; Pflanzknollen kommen aber ab April, also vor den Eisheiligen, in den Boden, und Anhäufeln schützt den Austrieb) | `species.frost_sensitivity` |
 | Winterhärte-Detail | Knollen nicht frosthart; Kraut stirbt bei −1 °C; Pflanzknollen im Freiland ab Bodentemperatur 8 °C | `species.hardiness_detail` |
 | Heimat | Südamerika, Andenhochland (Peru, Bolivien) | `species.native_habitat` |
 | Allelopathie-Score | -0.1 | `species.allelopathy_score` |
@@ -47,9 +47,9 @@
 
 | Feld | Wert | KA-Feld |
 |------|------|---------|
-| Vorkultur (Wochen vor letztem Frost) | 4–6 (Vorkeimen ab März) | `species.sowing_indoor_weeks_before_last_frost` |
+| Vorkultur (Wochen vor letztem Frost) | — (keine Voranzucht; Pflanzknollen ab März 4–6 Wochen vorkeimen, Pflanzung ab April) | `species.sowing_indoor_weeks_before_last_frost` |
 | Direktsaat nach letztem Frost (Tage) | 0–14 (Bodentemperatur mind. 8 °C) | `species.sowing_outdoor_after_last_frost_days` |
-| Direktsaat-Monate | 3, 4, 5 | `species.direct_sow_months` |
+| Direktsaat-Monate | 4, 5 (Pflanzung ab April; im März wird vorgekeimt) | `species.direct_sow_months` |
 | Erntemonate | 6, 7, 8, 9, 10 (Frühkartoffel ab Juni, Spätkartoffel Oktober) | `species.harvest_months` |
 | Blütemonate | 6, 7 | `species.bloom_months` |
 
@@ -69,7 +69,7 @@
 | Giftig für Kinder | true | `species.toxicity.is_toxic_children` |
 | Giftige Pflanzenteile | Blätter, Stängel, unreife und grüne Knollen, Beeren | `species.toxicity.toxic_parts` |
 | Giftige Inhaltsstoffe | Solanin, Chaconin (Glykoalkaloid) | `species.toxicity.toxic_compounds` |
-| Schweregrad | moderate | `species.toxicity.severity` |
+| Schweregrad | severe | `species.toxicity.severity` |
 | Kontaktallergen | false | `species.allergen_info.contact_allergen` |
 | Pollenallergen | false | `species.allergen_info.pollen_allergen` |
 
@@ -324,7 +324,7 @@ Kartoffeln reagieren empfindlich auf frischen Stallmist (fördert Schorf). Kein 
 | Knollen-Status | stored | `overwintering_profiles.tuber_status` |
 
 **Hinweise zu §4.3:**
-- Die Kartoffel ist frostempfindlich (`tender`); nur die Knolle überwintert, die Pflanze stirbt ab. Daher `dig_and_store`: Knollen ausgraben und frostfrei (4–8 °C), dunkel und trocken einlagern.
+- Kraut und Knollen vertragen keinen Frost (`frost_sensitivity = moderate` beschreibt die Pflanzzeit, siehe §1.1); nur die Knolle überwintert, die Pflanze stirbt ab. Daher `dig_and_store`: Knollen ausgraben und frostfrei (4–8 °C), dunkel und trocken einlagern.
 - Während des Wachstums schützt das **Anhäufeln** (`earth_up`, Mai) die Triebe vor Spätfrösten — das ist eine Kultur-, keine Überwinterungsmaßnahme.
 - Speisekartoffeln nicht neben Äpfeln lagern (Ethylen fördert Keimung). Pflanzkartoffeln im März hell und kühl **vorkeimen** (`pre_sprouting`) vor dem Auslegen.
 <!-- /Quelle: Steckbrief-Erweiterung 2026-07 -->
@@ -436,7 +436,7 @@ Kartoffeln reagieren empfindlich auf frischen Stallmist (fördert Schorf). Kein 
 
 ```csv
 scientific_name,common_names,family,genus,cycle_type,photoperiod_type,growth_habit,root_type,hardiness_zones,allelopathy_score,native_habitat,container_suitable,recommended_container_volume_l,min_container_depth_cm,mature_height_cm,mature_width_cm,spacing_cm,indoor_suitable,balcony_suitable,greenhouse_recommended,support_required,nutrient_demand_level,frost_sensitivity,direct_sow_months,harvest_months
-Solanum tuberosum,"Kartoffel;Erdapfel;Potato",Solanaceae,Solanum,annual,short_day,herb,tuberous,"3a;3b;4a;4b;5a;5b;6a;6b;7a;7b;8a;8b;9a;9b;10a;10b",-0.1,"Südamerika, Andenhochland",limited,50,40,80,60,35,no,limited,false,false,heavy_feeder,tender,"3;4;5","6;7;8;9;10"
+Solanum tuberosum,"Kartoffel;Erdapfel;Potato",Solanaceae,Solanum,annual,short_day,herb,tuberous,"3a;3b;4a;4b;5a;5b;6a;6b;7a;7b;8a;8b;9a;9b;10a;10b",-0.1,"Südamerika, Andenhochland",limited,50,40,80,60,35,no,limited,false,false,heavy_feeder,moderate,"4;5","6;7;8;9;10"
 ```
 
 ### 8.2 Cultivar CSV-Zeilen
@@ -477,3 +477,11 @@ Annabelle,Solanum tuberosum,Agrico,2003,"very_early;festkochend",75,,open_pollin
 19. Landwirtschaftskammer NRW — Fruchtfolge im Gemüsegarten planen (2020): https://www.landwirtschaftskammer.de/presse/aa-2020-06-03.htm
 20. Südtiroler Bauernbund, Merkblatt „Fruchtfolgen im Gemüsebau“ (2022) — Tabelle 1 Anbaupausen, Tabelle 2 Zehrerklassen: https://sbb.it/public/fileadmin/user_upload/Innovation/Hauptseite_Innovation/INNOProdukte/221123_Fruchtfolge.pdf
 <!-- /Quelle: Steckbrief-Erweiterung 2026-07 -->
+<!-- Quelle: Toxizitätsrecherche 2026-12 (#3456) -->
+21. [GIZ Bonn](https://gizbonn.de/giftzentrale-bonn/pflanzen) — Toxizität: giftig für Kinder (Art)
+22. [UC ANR](https://class.ucanr.edu/sites/default/files/2020-08/331780.pdf) — Toxizität: giftig für Kinder (Art)
+23. [CAPQ Quebec](https://www.ciusss-capitalenationale.gouv.qc.ca/antipoison/sites/d8/files/Microsites/CAPQ/dep-capq-plantes-toxiques-fra_web.pdf) — Toxizität: giftig für Kinder (Art)
+24. [Canadian English-language poison lists (Alberta/Ontario/SickKids, largely the same list)](https://www.ontariopoisoncentre.ca/for-families/common-poisons/plants/) — Toxizität: giftig für Kinder (Art)
+25. [RHS/HTA](https://www.rhs.org.uk/prevention-protection/potentially-harmful-garden-plants) — Toxizität: giftig für Kinder (ganze Gattung)
+26. [NC State Extension](https://plants.ces.ncsu.edu/plants/solanum-tuberosum/) — Toxizität: giftig für Kinder (Art)
+<!-- /Quelle: Toxizitätsrecherche 2026-12 (#3456) -->

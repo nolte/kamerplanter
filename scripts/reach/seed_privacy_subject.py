@@ -58,13 +58,14 @@ from typing import Any
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import check_privacy_inventory as inventory_check  # noqa: E402 — shipped beside this file
+from arango import ArangoClient  # noqa: E402
+from pydantic import BaseModel, EmailStr, ValidationError  # noqa: E402
+
 from app.config.settings import settings  # noqa: E402
 from app.data_access.arango import collections as col  # noqa: E402
 from app.domain.engines.data_export_engine import DataExportEngine  # noqa: E402
 from app.domain.engines.erasure_engine import ErasureEngine  # noqa: E402
 from app.domain.engines.password_engine import PasswordEngine  # noqa: E402
-from arango import ArangoClient  # noqa: E402
-from pydantic import BaseModel, EmailStr, ValidationError  # noqa: E402
 
 APP_ROOT = Path("/app/app")
 MARKER_PREFIX = "reach-seed"
@@ -87,6 +88,9 @@ STATE_OVERRIDES: dict[str, dict[str, Any]] = {
     # Field validator: ``category`` is a plain ``str`` held against the known categories
     # (``CARE_EVENT_CATEGORIES``), so the required-field marker is refused; ``note`` is one of them.
     "care_events": {"category": "note"},
+    # Model validator: a watering names at least one plant or slot.
+    "watering_logs": {"plant_keys": ["reach-plant"]},
+    "watering_events": {"plant_keys": ["reach-plant"]},
     # Model validator: each object class takes only some geometry kinds (``ALLOWED_GEOMETRY_KINDS``);
     # the first enum member (``path``) refuses the rect the geometry default builds, ``storage`` is a rect,
     # and ``props`` (a union tagged by the same class) left empty takes its tag from ``object_type``.

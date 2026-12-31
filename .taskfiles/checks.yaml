@@ -562,6 +562,7 @@ tasks:
         python3 scripts/check_seed_harvest_integrity.py || gates=1
         python3 scripts/check_seed_catalogue_page_size.py || gates=1
         python3 scripts/check_skill_plugin_shadowing.py || gates=1
+        python3 scripts/check_plant_data_rules.py --check || gates=1
 
         printf '\n=== workflow + shell lint (actionlint + shellcheck) ===\n'
         shelllint=0
@@ -575,7 +576,7 @@ tasks:
         printf '  %-34s %s\n' 'typecheck (tsc)' "$(verdict $typecheck)"
         printf '  %-34s %s\n' 'test:unit (pytest + vitest)' "$(verdict $tests)"
         printf '  %-34s %s\n' 'side-service tests (pytest)' "$(verdict $sideservices)"
-        printf '  %-34s %s\n' 'custom gates (8)' "$(verdict $gates)"
+        printf '  %-34s %s\n' 'custom gates (9)' "$(verdict $gates)"
         printf '  %-34s %s\n' 'actionlint + shellcheck (#1295)' "$(verdict $shelllint)"
         printf '\n'
 
@@ -602,3 +603,16 @@ tasks:
       asset #1405 retired — is invisible here and still needs a reading pass.
     cmds:
       - python3 scripts/check_skill_plugin_shadowing.py {{.CLI_ARGS}}
+
+  plant-data-rules:check:
+    desc: Verify the vendored plant-data rules against their checksums (also a pre-commit gate, #3457)
+    cmds:
+      - python3 scripts/check_plant_data_rules.py --check
+
+  plant-data-rules:update:
+    desc: |
+      Rewrite `.claude/reference/plant-data-rules/` from a local checkout of
+      nolte/kamerplanter-goose: `task plant-data-rules:update -- <checkout> --ref <commit>`.
+      Manual on purpose (#3457); run `git fetch` in that checkout first.
+    cmds:
+      - python3 scripts/check_plant_data_rules.py --update {{.CLI_ARGS}}

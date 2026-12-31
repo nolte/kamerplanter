@@ -65,6 +65,21 @@ class SequenceAutoTarget:
     current_is_terminal: bool
 
 
+@dataclass(frozen=True)
+class PlantPhaseTargets:
+    """The catalogue's climate and nutrient targets for the phase a plant stands in (#3477).
+
+    ``growth_phase`` is the catalogue phase they belong to; without one, or without a profile on it, the catalogue has
+    no value and the profile is ``None``.
+    """
+
+    phase_key: PhaseKey | None
+    phase_name: str
+    growth_phase: GrowthPhase | None = None
+    requirement: RequirementProfile | None = None
+    nutrient: NutrientProfile | None = None
+
+
 def _entered_by_a_person(profile: RequirementProfile) -> RequirementProfile:
     """The profile with its photoperiod marked ``sourced``: a person wrote it, no client may claim another origin.
 
@@ -75,17 +90,23 @@ def _entered_by_a_person(profile: RequirementProfile) -> RequirementProfile:
 
 
 def notify_phase_change(
-    callbacks: Iterable[Callable[..., Any]], plant_key: PlantID, phase_name: str, trigger: TransitionTrigger
+    callbacks: Iterable[Callable[..., Any]],
+    plant_key: PlantID,
+    phase_name: str,
+    trigger: TransitionTrigger,
+    *,
+    actor_user_key: str = "",
 ) -> None:
-    """Tell every callback that ``plant_key`` entered ``phase_name``.
+    """Tell every callback that ``plant_key`` entered ``phase_name``, and who changed the phase, if a person did.
 
     A failing callback must neither break the transition nor take siblings down with it, and it must not fail
     silently: each failure is logged. Callbacks that touch side effects are additionally expected to log their own
     success or failure with domain context.
     """
+    by_whom = {"actor_user_key": actor_user_key} if actor_user_key else {}
     for callback in callbacks:
         try:
-            callback(plant_key, phase_name, trigger=trigger)
+            callback(plant_key, phase_name, trigger=trigger, **by_whom)
         except Exception:
             logger.warning(
                 "phase_transition_callback_failed",
@@ -314,6 +335,32 @@ class PhaseService:
         return self._repo.delete_phase(key)
 
     # --- Profiles ---
+
+    def get_plant_phase_targets(self, plant_key: PlantID, *, tenant_key: str) -> PlantPhaseTargets:
+        """The climate and nutrient targets of the phase :meth:`get_current_phase` reports for the plant.
+
+        The plant's phase key is no growth-phase key when its species follows a phase sequence, so it must not be
+        handed to :meth:`get_requirement_profile`; the repository resolves it, by the rule the garden planner uses.
+        """
+        plant = self._plant_repo.get_or_raise(plant_key)
+        verify_tenant_ownership(plant, tenant_key, "PlantInstance")
+        active = next((h for h in self._repo.get_phase_history(plant_key) if h.exited_at is None), None)
+        phase_key, _days, _cycle = self._phase_position(plant, active)
+        if not phase_key:
+            return PlantPhaseTargets(phase_key=None, phase_name="")
+        phase_name = self._resolver.resolve_name(phase_key)
+        growth_phase = self._repo.get_growth_phase_for_targets(
+            phase_key, species_key=plant.species_key, tenant_key=tenant_key
+        )
+        if growth_phase is None or not growth_phase.key:
+            return PlantPhaseTargets(phase_key=phase_key, phase_name=phase_name)
+        return PlantPhaseTargets(
+            phase_key=phase_key,
+            phase_name=phase_name,
+            growth_phase=growth_phase,
+            requirement=self._repo.get_requirement_profile(growth_phase.key),
+            nutrient=self._repo.get_nutrient_profile(growth_phase.key),
+        )
 
     def get_requirement_profile(self, phase_key: PhaseKey) -> RequirementProfile:
         profile = self._repo.get_requirement_profile(phase_key)
@@ -695,6 +742,7 @@ class PhaseService:
         tenant_key: str,
         force: bool = False,
         trigger: TransitionTrigger = TransitionTrigger.MANUAL,
+        actor_user_key: str = "",
     ) -> PlantInstance:
         """Move a plant of ``tenant_key`` into ``target_phase_key`` and fire post-transition callbacks.
 
@@ -703,6 +751,7 @@ class PhaseService:
         forwarded to every registered callback so trigger-sensitive effects — the
         REQ-003 D10 clonal-pup spawn only reacts to ``AUTO`` — can gate on it. The
         default is ``MANUAL`` so the interactive API path stays unchanged.
+        ``actor_user_key`` is the person changing the phase, who is reminded of the tasks it activates (#3473).
 
         A manual change is refused while an active planting run owns the plant (:meth:`require_direct_change`);
         ``force`` lifts the order of the phases, not that. An automatic change is not refused: a run has no automatic
@@ -720,7 +769,9 @@ class PhaseService:
             phase_name = self._resolver.resolve_name(plant.current_phase_key)
 
         # Notify registered callbacks (e.g. activate dormant tasks, D10 pup spawn).
-        notify_phase_change(self._on_phase_transition_callbacks, plant_key, phase_name, trigger)
+        notify_phase_change(
+            self._on_phase_transition_callbacks, plant_key, phase_name, trigger, actor_user_key=actor_user_key
+        )
 
         return plant
 
