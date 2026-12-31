@@ -21,6 +21,7 @@ from app.common.dependencies import get_watering_log_service
 from app.common.openapi_responses import NOT_FOUND_RESPONSE
 from app.common.pagination import CursorPaginationParams, PaginationParams, get_cursor_pagination, get_pagination
 from app.core.permissions import Action, ResourceType
+from app.domain.models.privacy import performer_fields
 from app.domain.models.tenant_context import TenantContext
 from app.domain.models.watering_log import WateringLog
 from app.domain.services.watering_log_service import WateringLogService
@@ -62,7 +63,11 @@ def create_log(
     # construction can no longer raise on caller input. It stays unguarded on
     # purpose: a ``ValidationError`` from here would now mean *we* built the model
     # wrongly, and that is a genuine 500 which must reach error tracking (#970).
-    log = WateringLog(**body.model_dump(), tenant_key=ctx.tenant_key, performed_by_user_key=ctx.user_key)
+    log = WateringLog(
+        **body.model_dump(),
+        tenant_key=ctx.tenant_key,
+        **performer_fields(body.performed_by, user_key=ctx.user_key),
+    )
     result = service.create_log(log, tenant_key=ctx.tenant_key)
     created = result["log"]
     fert_keys = list({fu.fertilizer_key for fu in created.fertilizers_used})

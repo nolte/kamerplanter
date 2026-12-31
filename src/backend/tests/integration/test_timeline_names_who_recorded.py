@@ -274,6 +274,25 @@ def test_what_names_nobody_reads_as_unknown(client: TestClient, db: Any, way: st
     assert garden.timeline() == [expected]
 
 
+@pytest.mark.parametrize("path", ["/watering-logs", "/watering-events"])
+def test_a_typed_name_is_the_one_who_did_it(client: TestClient, db: Any, path: str) -> None:
+    """ "Performed by: Lisa" is about Lisa, not about the account that wrote it down."""
+    garden = Garden(client, db, f"typed{path.replace('/', '-')}")
+    garden.post(path, plant_keys=[garden.plant], volume_liters=1, performed_by=f" Lisa {'x' * 100}")
+    ((_, origin, name),) = garden.timeline()
+    assert (origin, name) == ("user", f"Lisa {'x' * 100}"[:80])
+    source = db.collection(path.strip("/").replace("-", "_"))
+    (stored,) = [row for row in source if garden.plant in row["plant_keys"]]
+    assert stored.get("performed_by_user_key") is None
+
+
+@pytest.mark.parametrize("path", ["/watering-logs", "/watering-events"])
+def test_a_blank_name_leaves_the_account(client: TestClient, db: Any, path: str) -> None:
+    garden = Garden(client, db, f"blank{path.replace('/', '-')}")
+    garden.post(path, plant_keys=[garden.plant], volume_liters=1, performed_by="  ")
+    assert {(origin, name) for _, origin, name in garden.timeline()} == {("user", "Grower")}
+
+
 @pytest.mark.parametrize("path", ["/watering-logs", "/watering-events", "/feeding-events"])
 def test_a_body_does_not_choose_the_person(client: TestClient, db: Any, path: str) -> None:
     garden = Garden(client, db, f"claimed{path.replace('/', '-')}")

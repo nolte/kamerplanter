@@ -41,7 +41,7 @@ Passiert dasselbe innerhalb von 24 Stunden mehrmals, stehen die Einträge zusamm
 ### Herkunft
 
 - **Du** — du hast es selbst eingetragen.
-- **Ein Name** oder **Jemand anderes** — eine andere Person aus deinem Garten. Ob du ihren Namen siehst, hängt vom Garten ab: Die Leitung und alle mit dem Verwaltungsrecht „Verwaltung“ sehen ihn immer. Die übrigen Gärtner und Beobachter sehen ihn in privaten Gärten und Gemeinschaftsgärten, in Vereinen und sonstigen Organisationen und in solchen, die es vor der Einteilung nach Arten schon gab. In Betrieben sehen sie ihn nicht, ebenso wenig in einer Organisation ganz ohne Angabe zur Art. Wer den Garten verlassen hat, wird nicht mehr genannt.
+- **Ein Name** oder **Jemand anderes** — eine andere Person aus deinem Garten. Ob du ihren Namen siehst, hängt vom Garten ab: Die Leitung und alle mit dem Verwaltungsrecht „Verwaltung“ sehen ihn immer. Die übrigen Gärtner und Beobachter sehen ihn in privaten Gärten und Gemeinschaftsgärten, in Vereinen und sonstigen Organisationen und in solchen, die es vor der Einteilung nach Arten schon gab. In Betrieben sehen sie ihn nicht, ebenso wenig in einer Organisation ganz ohne Angabe zur Art. Wer den Garten verlassen hat, wird nicht mehr genannt. Steht beim Gießen unter **Durchgeführt von** ein Name, zeigt der Verlauf für alle diesen Namen und nicht, wer es eingetragen hat.
 - **Kamerplanter** — das Programm hat es selbst ausgelöst.
 - **KI** — ein KI-Agent hat es eingetragen.
 - **Nachgetragen** — der Eintrag wurde später aus vorhandenen Daten ergänzt.

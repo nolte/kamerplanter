@@ -41,7 +41,7 @@ When the same thing happens several times within 24 hours, the entries share one
 ### Origin
 
 - **You** — you entered it yourself.
-- **A name** or **Someone else** — another person from your garden. Whether you see the name depends on the garden: leads and everyone with the “Management” permission always see it. The other growers and viewers see it in personal and community gardens, in associations and other organisations, and in those that existed before kinds were introduced. They do not see it in commercial organisations, nor in one without any information about its kind. People who have left the garden are no longer named.
+- **A name** or **Someone else** — another person from your garden. Whether you see the name depends on the garden: leads and everyone with the “Management” permission always see it. The other growers and viewers see it in personal and community gardens, in associations and other organisations, and in those that existed before kinds were introduced. They do not see it in commercial organisations, nor in one without any information about its kind. People who have left the garden are no longer named. If a watering has a name under **Performed By**, the history shows that name to everyone, and not who entered it.
 - **Kamerplanter** — the application did it by itself.
 - **AI** — an AI agent entered it.
 - **Added later** — the entry was filled in later from existing data.

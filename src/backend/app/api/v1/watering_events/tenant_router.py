@@ -19,6 +19,7 @@ from app.common.dependencies import get_watering_service
 from app.common.openapi_responses import NOT_FOUND_RESPONSE
 from app.common.pagination import CursorPaginationParams, PaginationParams, get_cursor_pagination, get_pagination
 from app.core.permissions import Action, ResourceType
+from app.domain.models.privacy import performer_fields
 from app.domain.models.tenant_context import TenantContext
 from app.domain.models.watering_event import WateringEvent
 from app.domain.services.watering_service import WateringService
@@ -37,7 +38,11 @@ def create_event(
     service: WateringService = Depends(get_watering_service),
 ):
     """Record a watering event and return it with any warnings."""
-    event = WateringEvent(**body.model_dump(), tenant_key=ctx.tenant_key, performed_by_user_key=ctx.user_key)
+    event = WateringEvent(
+        **body.model_dump(),
+        tenant_key=ctx.tenant_key,
+        **performer_fields(body.performed_by, user_key=ctx.user_key),
+    )
     result = service.create_event(event, tenant_key=ctx.tenant_key)
     return WateringEventWithWarnings(event=_event_response(result["event"]), warnings=result["warnings"])
 
