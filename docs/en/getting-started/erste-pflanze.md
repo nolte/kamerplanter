@@ -50,7 +50,7 @@ A starter kit is a pre-configured package with plant species, locations, and mat
 |-------------|-------------|
 | Windowsill Herbs | Basil, parsley, chives — perfect for getting started |
 | Houseplant Starter | Monstera, pothos, peace lily — the most popular houseplants |
-| Pet-Friendly Houseplants | Only non-toxic plants for homes with pets |
+| Foliage Houseplants | Calathea, spider plant, pilea — decorative leaves for indoors |
 | Balcony Tomatoes | Tomato, pepper — balcony vegetables for beginners |
 | Succulents & Cacti | Low-maintenance succulents |
 | Mediterranean Herbs | Rosemary, thyme, oregano |

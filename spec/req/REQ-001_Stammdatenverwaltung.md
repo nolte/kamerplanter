@@ -15,7 +15,7 @@ Abhängigkeit: REQ-024 v1.3 (Platform-Tenant, tenant_has_access), REQ-031 v2.0 (
 
 | Version | Datum | Änderungen |
 |---------|-------|-----------|
-| 4.17 | 2026-12-31 | **#3456 (Betreiberentscheidung 2026-12-31):** Jede Gruppe in `ToxicityInfo` (Katzen, Hunde, Kinder) ist giftig, nicht giftig oder unbekannt; Vorgabe ist unbekannt (vorher `false`). Der Hinweis „Toxizitätsdaten unbekannt“ gilt für mitgelieferte und selbst angelegte Arten auf jeder Erfahrungsstufe. Neuer Abschnitt „Unbekannte Toxizität“ mit der Regel für gespeicherte `false`-Werte (Migration v0121) und für die Saatdaten (drei unabhängige Quellen). API und MCP können je Gruppe `null` liefern. |
+| 4.17 | 2026-12-31 | **#3456 (Betreiberentscheidung 2026-12-31):** Jede Gruppe in `ToxicityInfo` (Katzen, Hunde, Kinder) ist giftig, nicht giftig oder unbekannt; Vorgabe ist unbekannt (vorher `false`). Der Hinweis „Toxizitätsdaten unbekannt“ gilt für mitgelieferte und selbst angelegte Arten auf jeder Erfahrungsstufe. Neuer Abschnitt „Unbekannte Toxizität“ mit der Regel für gespeicherte `false`-Werte (Migration v0121) und für die Saatdaten (drei unabhängige Quellen). `AllergenInfo` kennt „unbekannt“ genauso. API und MCP können je Gruppe `null` liefern. |
 | 4.16 | 2026-11-15 | **#2857 Teil B:** `LifecycleConfig.photoperiod_type` kennt zusätzlich `unspecified` und hat es als Vorgabe (vorher `day_neutral`; Modell, API-Body, Pflegemaske und Kern-Saat setzten es auch für nie eingestufte Arten). `day_neutral` ist damit eine Aussage über die Pflanze, die der Zelt-Hinweis REQ-053 §9.2a auswertet. Ein Typ wird nur aus einer Quelle gesetzt (E-10: `lifecycle_configs` der Saatdaten, `lifecycles_outdoor.yaml`, Eingabe einer Person); Migration v0113 überführt gespeicherte Vorgabewerte und setzt bei Hanf den belegten `short_day`. Additiver Enum-Wert (M-9). Der sortenbezogene Typ (`Cultivar.photoperiod_type`, unten) ist weiterhin nicht umgesetzt. |
 | 4.15 | 2026-11-13 | **#2902 (Slice C):** Serverseitig gebildete Einzelnamen (Pflegeübersicht, Dashboard-Pflanzenraster, Aussaatkalender, Pflanzenzustände/gesäte Slots, Fruchtfolge-Empfehlung, Winterhärte-Übersicht, Workflow-Listen/-Ausführungen, Tagebuch, Druck, MCP) folgen der Anzeigeregel über einen Resolver (`app/domain/models/species_names.py`). Die Sprache ist die der Anfrage: Die Oberfläche sendet `i18n.language` als `Accept-Language`, der Server löst sie einmal auf (`get_request_locale`, NFR-017 R-112/R-114, `de`/`en`, sonst `de`); Druck nutzt `locale`. Texte ohne Anfrage und persistierte Namen entstehen auf Deutsch und behalten ihre Sprache. Anzeigeregel präzisiert: „erster Eintrag von `common_names`“ ist nur bei Arten mit Sprachzuordnung unzulässig, ohne Zuordnung der Rückfall vor dem wissenschaftlichen Namen. |
 | 4.14 | 2026-11-12 | **#2902 (UI-NFR-007 R-009a):** `Species.common_names_i18n` (Sprachcode → Namen in Vorzugsreihenfolge, heute `de` und `en`) neben der flachen Liste `common_names`, die Suche, Formulare und CSV-Import weiter nutzen. Jeder Name der Zuordnung steht auch in `common_names` (sonst 422). Anzeige: UI-Sprache → `de` → wissenschaftlicher Name, nie „erster Eintrag der Liste“. Additiv und ohne Migration: die 213 Seed-Einträge tragen die Zuordnung aus der Steckbrief-Zeile „Volksnamen (DE/EN)“, der Seed-Abgleich schreibt sie nur auf globale Katalogzeilen. Die Leser im Frontend und im Backend folgen in eigenen Änderungen. |
@@ -691,18 +691,20 @@ Zusätzliche BotanicalFamily-Einträge für Zierpflanzen (sofern nicht bereits v
 <!-- Quelle: Agrarbiologie-Review AB-015, 2026-03 -->
 **Toxizitätsdaten: Zierpflanzen-Species**
 
+Rechercheliste, kein gespeicherter Stand: siehe „Seed-Daten: Species-Toxizität“ (#3456).
+
 | Species | is_toxic_cats | is_toxic_dogs | is_toxic_children | toxic_compounds | toxic_parts | severity | source |
 |---------|:---:|:---:|:---:|---------|---------|----------|--------|
-| *Viola x wittrockiana* | false | false | false | – | – | none | ASPCA |
-| *Viola cornuta* | false | false | false | – | – | none | ASPCA |
-| *Petunia x hybrida* | false | false | false | – | – | none | ASPCA |
-| *Pelargonium zonale* | true | true | false | geraniol, linalool | leaves, stems | mild | ASPCA |
-| *Tagetes patula* | true | true | false | thiophene_derivatives | leaves, flowers | mild | ASPCA |
+| *Viola x wittrockiana* | unbekannt | unbekannt | unbekannt | – | – | – | ASPCA |
+| *Viola cornuta* | unbekannt | unbekannt | unbekannt | – | – | – | ASPCA |
+| *Petunia x hybrida* | unbekannt | unbekannt | unbekannt | – | – | – | ASPCA |
+| *Pelargonium zonale* | true | true | unbekannt | geraniol, linalool | leaves, stems | mild | ASPCA |
+| *Tagetes patula* | true | true | unbekannt | thiophene_derivatives | leaves, flowers | mild | ASPCA |
 | *Lobelia erinus* | true | true | true | lobeline (alkaloid) | all, especially seeds | moderate | Giftnotruf Bonn |
-| *Osteospermum ecklonis* | false | false | false | – | – | none | ASPCA |
-| *Impatiens walleriana* | false | false | false | saponins (trace) | all | none | ASPCA |
-| *Calibrachoa × hybrida* | false | false | false | – | – | none | ASPCA |
-| *Primula vulgaris* | false | true | false | primin (contact dermatitis) | leaves, stems | mild | ASPCA |
+| *Osteospermum ecklonis* | unbekannt | unbekannt | unbekannt | – | – | – | ASPCA |
+| *Impatiens walleriana* | unbekannt | unbekannt | unbekannt | saponins (trace) | all | – | ASPCA |
+| *Calibrachoa × hybrida* | unbekannt | unbekannt | unbekannt | – | – | – | ASPCA |
+| *Primula vulgaris* | unbekannt | true | unbekannt | primin (contact dermatitis) | leaves, stems | mild | ASPCA |
 <!-- /Quelle: Zierpflanzen-Analyse Stiefmütterchen-Use-Case 2026-03 -->
 
 **Seed-Daten: rotation_after-Kanten (~16 gerichtete Kanten):**
@@ -744,7 +746,7 @@ Zusätzliche BotanicalFamily-Einträge für Zierpflanzen (sofern nicht bereits v
 
 ### Seed-Daten: Species-Toxizität
 
-Die folgenden Toxizitätsdaten werden als `ToxicityInfo`-Objekt im jeweiligen Species-Dokument gespeichert. Primärquellen: ASPCA Animal Poison Control (aspca.org), Giftinformationszentrale Bonn (gizbonn.de).
+Die folgenden Tabellen sind eine Rechercheliste, kein gespeicherter Stand (#3456). Gespeichert wird als `ToxicityInfo`-Objekt nur, was die Saatdaten mit drei unabhängigen Quellen belegen. Ein `true` hier ist ein Hinweis, dem nachzugehen ist; „nicht giftig“ ohne Beleg steht als „unbekannt“. Primärquellen: ASPCA Animal Poison Control (aspca.org), Giftinformationszentrale Bonn (gizbonn.de).
 
 **Zimmerpflanzen (aus Starter-Kit `zimmerpflanzen` und `zimmerpflanzen-haustierfreundlich`):**
 
@@ -754,21 +756,21 @@ Die folgenden Toxizitätsdaten werden als `ToxicityInfo`-Objekt im jeweiligen Sp
 | *Ficus lyrata* | true | true | true | ficin, furocoumarins | leaves, stems, sap | moderate | ASPCA |
 | *Epipremnum aureum* | true | true | true | calcium_oxalate_raphides | leaves, stems | moderate | ASPCA |
 | *Dracaena trifasciata* | true | true | true | saponins | leaves | mild | ASPCA |
-| *Chlorophytum comosum* | false | false | false | – | – | none | ASPCA |
+| *Chlorophytum comosum* | unbekannt | unbekannt | unbekannt | – | – | – | ASPCA |
 | *Chamaedorea elegans* | false | false | false | – | – | none | ASPCA |
-| *Pilea peperomioides* | false | false | false | – | – | none | ASPCA |
-| *Maranta leuconeura* | false | false | false | – | – | none | ASPCA |
+| *Pilea peperomioides* | unbekannt | unbekannt | unbekannt | – | – | – | ASPCA |
+| *Maranta leuconeura* | unbekannt | unbekannt | unbekannt | – | – | – | ASPCA |
 
 **Nutzpflanzen (aus Starter-Kits):**
 
 | Species | is_toxic_cats | is_toxic_dogs | is_toxic_children | toxic_compounds | toxic_parts | severity | source |
 |---------|:---:|:---:|:---:|---------|---------|----------|--------|
-| *Solanum lycopersicum* | true | true | false | solanin, tomatidin | leaves, stems, unripe_fruits | mild | ASPCA |
+| *Solanum lycopersicum* | true | true | unbekannt | solanin, tomatidin | leaves, stems, unripe_fruits | mild | ASPCA |
 | *Cannabis sativa* | true | true | true | THC, CBD | flowers, leaves | moderate | ASPCA |
-| *Capsicum chinense* | false | false | false | capsaicin | fruits | none | Giftnotruf Bonn |
-| *Ocimum basilicum* | false | false | false | – | – | none | ASPCA |
-| *Mentha spicata* | false | false | false | – | – | none | ASPCA |
-| *Lactuca sativa* | false | false | false | – | – | none | ASPCA |
+| *Capsicum chinense* | unbekannt | unbekannt | unbekannt | capsaicin | fruits | – | Giftnotruf Bonn |
+| *Ocimum basilicum* | unbekannt | unbekannt | unbekannt | – | – | – | ASPCA |
+| *Mentha spicata* | unbekannt | unbekannt | unbekannt | – | – | – | ASPCA |
+| *Lactuca sativa* | unbekannt | unbekannt | unbekannt | – | – | – | ASPCA |
 
 **Weitere häufige Zimmerpflanzen (nicht in Starter-Kits, aber oft manuell angelegt):**
 
@@ -778,7 +780,7 @@ Die folgenden Toxizitätsdaten werden als `ToxicityInfo`-Objekt im jeweiligen Sp
 | *Spathiphyllum wallisii* | true | true | true | calcium_oxalate_raphides | leaves, stems | moderate | ASPCA |
 | *Zamioculcas zamiifolia* | true | true | true | calcium_oxalate_raphides | all | moderate | ASPCA |
 | *Euphorbia pulcherrima* | true | true | true | diterpen_esters | sap, leaves | mild | Giftnotruf Bonn |
-| *Aloe vera* | true | true | false | anthraquinones, saponins | gel, sap | mild | ASPCA |
+| *Aloe vera* | true | true | unbekannt | anthraquinones, saponins | gel, sap | mild | ASPCA |
 | *Philodendron hederaceum* | true | true | true | calcium_oxalate_raphides | leaves, stems | moderate | ASPCA |
 | *Nerium oleander* | true | true | true | oleandrin, neriine | all | severe | Giftnotruf Bonn |
 
@@ -1053,8 +1055,8 @@ class AllergenInfo(BaseModel):
     European Aeroallergen Network (EAN), ECHA-Datenbank für Kontaktallergene.
     """
     latex_sap: bool = Field(False, description="Milchsaft vorhanden — Kontaktdermatitis-Risiko (z.B. Ficus, Euphorbia)")
-    contact_allergen: bool = Field(False, description="Kontaktallergen, z.B. Calciumoxalat-Raphide (Dieffenbachia, Monstera)")
-    pollen_allergen: bool = Field(False, description="Pollenallergen — relevant für blühende Zimmerpflanzen im Innenraum")
+    contact_allergen: Optional[bool] = Field(None, description="Kontaktallergen, z.B. Calciumoxalat-Raphide (Dieffenbachia, Monstera)")
+    pollen_allergen: Optional[bool] = Field(None, description="Pollenallergen — relevant für blühende Zimmerpflanzen im Innenraum")
     allergenic_compounds: list[str] = Field(default_factory=list, description="z.B. ['latex_proteins', 'furocoumarins', 'linalool']")
     cross_reactive_with: list[str] = Field(default_factory=list, description="Kreuzreaktionen, z.B. ['latex'] bei Ficus (Latex-Frucht-Syndrom)")
     source: str = Field('', description="Datenquelle, z.B. 'EAN', 'ECHA'")
