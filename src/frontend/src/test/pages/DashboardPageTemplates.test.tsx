@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import i18n from 'i18next';
 import { axe } from 'vitest-axe';
@@ -22,6 +22,8 @@ import {
 
 const apiMock = vi.hoisted(() => ({ listDashboards: vi.fn(), updateDashboardView: vi.fn(), changeDashboards: vi.fn() }));
 vi.mock('@/api/endpoints/dashboards', async (original) => ({ ...(await original<object>()), ...apiMock }));
+const getWidgetCatalog = vi.hoisted(() => vi.fn());
+vi.mock('@/api/endpoints/dashboard', async (original) => ({ ...(await original<object>()), getWidgetCatalog }));
 // The widgets load for themselves; what each shows has tests of its own.
 vi.mock('@/components/dashboard/widgetRegistry', () => {
   const Shown = ({ widgetKey }: { widgetKey: string }) => <div data-testid={`shown-${widgetKey}`} />;
@@ -38,6 +40,7 @@ async function openDialog(
   user: ReturnType<typeof userEvent.setup>,
   items: UserDashboard[] = [HOME],
   disabled: Record<string, 'disabled'> = {},
+  catalogLoaded = true,
 ) {
   localStorage.setItem(LOCAL_DASHBOARDS_KEY, JSON.stringify(items));
   apiMock.listDashboards.mockImplementation(async () => stored());
@@ -46,7 +49,7 @@ async function openDialog(
   const store = createTestStore({
     ...base,
     dashboards: dashboardsState(items),
-    dashboard: { ...base.dashboard, catalogLoaded: true },
+    dashboard: { ...base.dashboard, catalogLoaded },
   });
   const rendered = renderWithProviders(<DashboardPage />, { store, route: '/dashboard', path: '/dashboard/:dashboardKey?/:viewId?' });
   await user.click(await screen.findByTestId('dashboard-manage-dashboard'));
@@ -148,6 +151,57 @@ describe('the name', () => {
     await openDialog(user, [HOME, ...taken]);
     await user.click(start('balcony'));
     expect(nameField()).toHaveValue('Balkon 3');
+  });
+});
+
+describe('while it is not known which widgets there are', () => {
+  const NO_AI = { widgets: [{ widget_key: 'daily_tip', available: false, unavailable_reason: 'dashboard.gate.aiOff' }] };
+  const templateRadios = () => DASHBOARD_TEMPLATES.map(({ key }) => start(key));
+
+  it('offers no template, says so, and names what is left out once it is known', async () => {
+    let answer!: (catalog: typeof NO_AI) => void;
+    getWidgetCatalog.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    const user = userEvent.setup();
+    await openDialog(user, [HOME], {}, false);
+
+    for (const radio of templateRadios()) expect(radio).toBeDisabled();
+    expect(start('empty')).toBeEnabled();
+    expect(screen.getByText(i18n.t('dashboard.views.templates.loading')).closest('[role="status"]')).not.toBeNull();
+
+    answer(NO_AI);
+    await waitFor(() => expect(start('houseplants')).toBeEnabled());
+    expect(screen.queryByText(i18n.t('dashboard.views.templates.loading'))).not.toBeInTheDocument();
+    await user.click(start('houseplants'));
+    expect(screen.getByTestId('dashboard-template-left-out')).toHaveTextContent(i18n.t('dashboard.gate.aiOff'));
+  });
+
+  it('lets the user try again after a failure and puts the focus on the first template', async () => {
+    getWidgetCatalog.mockRejectedValueOnce(new Error('offline')).mockResolvedValue(NO_AI);
+    const user = userEvent.setup();
+    await openDialog(user, [HOME], {}, false);
+
+    const failure = await screen.findByTestId('dashboard-templates-load-error');
+    expect(failure).toHaveTextContent(i18n.t('dashboard.views.templates.loadFailed'));
+    for (const radio of templateRadios()) expect(radio).toBeDisabled();
+    expect(await axe(screen.getByTestId('dashboard-name-dialog'))).toHaveNoViolations();
+
+    await user.click(screen.getByTestId('dashboard-templates-load-error-retry'));
+    await waitFor(() => expect(start(DASHBOARD_TEMPLATES[0].key)).toHaveFocus());
+    expect(screen.queryByTestId('dashboard-templates-load-error')).not.toBeInTheDocument();
+  });
+
+  it('does not create a template chosen before', async () => {
+    const user = userEvent.setup();
+    const { store } = await openDialog(user);
+    await user.click(start('houseplants'));
+
+    getWidgetCatalog.mockReturnValue(new Promise(() => {}));
+    act(() => void store.dispatch({ type: 'userPreferences/saveModuleVisibility/fulfilled', payload: {} }));
+
+    const create = within(screen.getByTestId('dashboard-name-dialog')).getByTestId('form-submit-button');
+    expect(create).toBeDisabled();
+    await user.click(start('empty'));
+    expect(create).toBeEnabled();
   });
 });
 

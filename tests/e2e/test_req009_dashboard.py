@@ -141,7 +141,7 @@ class TestDashboardFromTemplate:
 
         Spec: TC-009-046 -- Dashboard aus der Vorlage „Hydrokultur“ mit Tank-Übersicht anlegen.
 
-        Runs in light mode too: a template needs no server. The dashboard is
+        Runs in light mode too, where the dashboard is kept in the browser. It is
         deleted at the end.
         """
         tank_key, tank_name = low_tank

@@ -616,13 +616,16 @@ Der Dialog zum Anlegen eines Dashboards bietet fünf Vorlagen an, jede mit Name 
   `shows_data` ist wahr, die Voreinstellung ist gültig und nennt keinen Standort, die Größe liegt in den Grenzen, und nichts
   überlappt.
 - **Kopie:** Es entsteht ein Dashboard mit einer Ansicht. Es trägt keinen Verweis auf die Vorlage und ist danach eines wie
-  jedes andere. Eine spätere Änderung der Vorlage verändert es nicht. Der Server bekommt ein gewöhnliches Layout, der
-  Light-Modus kommt ohne ihn aus.
+  jedes andere. Eine spätere Änderung der Vorlage verändert es nicht. Der Server bekommt ein gewöhnliches Layout; im
+  Light-Modus bleibt es im Browser.
 - **Erfahrungsstufe:** Es gibt je Vorlage eine Fassung. Ihre Widgets tragen `shown_at_every_level` und erscheinen auf jeder
   Stufe (REQ-042 § 1.1).
 - **Nicht verfügbar:** Ein Widget, dessen Modul ausdrücklich ausgeblendet ist oder für das es keine KI gibt, wird weggelassen;
   die übrigen rücken auf. Der Dialog nennt es **vor** dem Anlegen mit dem Grund. Die Fälle stehen in
   `contracts/dashboard-template-availability.json`; Server und Oberfläche müssen sie gleich beantworten.
+- **Erst wenn der Widget-Katalog geladen ist** (§3.3), lässt sich eine Vorlage wählen; vorher könnte der Dialog nicht sagen,
+  was fehlen wird. Solange steht dort ein Hinweis, nach einem Fehler mit „Erneut versuchen". Die beiden anderen Starts gehen
+  immer. Wechselt der Garten, wird der Katalog neu gelesen.
 - **Ohne Daten** (kein Standort für das Wetter, kein Tank) bleibt ein Widget dabei; sein Leerzustand führt zur Einrichtung.
 - **Name:** Er folgt der gewählten Vorlage, bis man selbst einen eingibt. Heißt schon ein Dashboard so, bekommt er die
   nächste freie Zahl („Balkon 2").

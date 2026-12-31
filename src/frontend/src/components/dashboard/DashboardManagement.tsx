@@ -29,7 +29,8 @@ import {
   viewName,
 } from '@/lib/dashboardAddress';
 import { dashboardChangeErrorKey, dashboardSaveErrorKey } from '@/lib/dashboardErrors';
-import { useAppDispatch } from '@/store/hooks';
+import { useAppDispatch, useAppSelector } from '@/store/hooks';
+import { fetchWidgetCatalog } from '@/store/slices/dashboardSlice';
 import { changeDashboards, saveDashboardLayout, type ShownDashboardView } from '@/store/slices/dashboardsSlice';
 
 const DashboardNameDialog = lazy(() => import('@/components/dashboard/DashboardNameDialog'));
@@ -87,6 +88,11 @@ export default function DashboardManagement({
   const navigate = useNavigate();
   const dispatch = useAppDispatch();
   const notification = useNotification();
+  // Which widgets there are: a template could not say before what it leaves out.
+  const catalogStatus = useAppSelector(({ dashboard: { catalogLoaded, loading, error } }) => {
+    if (catalogLoaded) return 'ready';
+    return error && !loading ? 'failed' : 'loading';
+  });
   const [dialog, setDialog] = useState<OpenDialog | null>(null);
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
@@ -386,7 +392,12 @@ export default function DashboardManagement({
             withStart={openDialog.step === 'create'}
             templates={
               openDialog.scope === 'dashboard'
-                ? { suggestedName, leftOut: (start) => templateOf(start)?.leftOut ?? [] }
+                ? {
+                    suggestedName,
+                    leftOut: (start) => templateOf(start)?.leftOut ?? [],
+                    status: catalogStatus,
+                    onRetry: () => void dispatch(fetchWidgetCatalog()),
+                  }
                 : undefined
             }
             saving={busy}

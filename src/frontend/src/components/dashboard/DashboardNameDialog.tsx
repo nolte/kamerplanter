@@ -15,6 +15,7 @@ import RadioGroup from '@mui/material/RadioGroup';
 import Typography from '@mui/material/Typography';
 import useMediaQuery from '@mui/material/useMediaQuery';
 import { useTheme } from '@mui/material/styles';
+import OptionsLoadError from '@/components/common/OptionsLoadError';
 import Form from '@/components/form/Form';
 import FormActions from '@/components/form/FormActions';
 import FormDialog from '@/components/form/FormDialog';
@@ -22,7 +23,9 @@ import FormTextField from '@/components/form/FormTextField';
 import { DASHBOARD_STARTS, type DashboardStart } from '@/config/dashboardStarts';
 import { DASHBOARD_TEMPLATES, type LeftOutWidget } from '@/config/dashboardTemplates';
 import { widgetLabelKey } from '@/config/dashboardWidgetCatalog';
+import type { CatalogueStatus } from '@/hooks/useCatalogue';
 import { useDialogForm } from '@/hooks/useDialogForm';
+import { useRetryFocus } from '@/hooks/useRetryFocus';
 import { MAX_DASHBOARD_NAME_LENGTH } from '@/lib/dashboardAddress';
 
 const START_KEYS = [...DASHBOARD_STARTS, ...DASHBOARD_TEMPLATES].map(({ key }) => key) as [
@@ -34,6 +37,10 @@ const schema = z.object({
   name: z.string().trim().min(1).max(MAX_DASHBOARD_NAME_LENGTH),
   start: z.enum(START_KEYS),
 });
+
+const isTemplate = (start: DashboardStart) => DASHBOARD_TEMPLATES.some(({ key }) => key === start);
+/** The radio button of a start. */
+const radioId = (start: DashboardStart) => `dashboard-start-${start}-radio`;
 
 type FormData = z.infer<typeof schema>;
 
@@ -55,6 +62,9 @@ export default function DashboardNameDialog({
   templates?: {
     suggestedName: (start: DashboardStart) => string;
     leftOut: (start: DashboardStart) => LeftOutWidget[];
+    /** Whether it is known which widgets there are. Until then no template can be chosen. */
+    status: CatalogueStatus;
+    onRetry: () => void;
   };
   saving: boolean;
   onSubmit: (name: string, start: DashboardStart) => void;
@@ -63,12 +73,17 @@ export default function DashboardNameDialog({
   const { t } = useTranslation();
   const theme = useTheme();
   const fullScreen = useMediaQuery(theme.breakpoints.down('sm'));
-  const { control, handleSubmit, setValue, formState } = useDialogForm<FormData>({
+  const { control, handleSubmit, setValue, formState, watch } = useDialogForm<FormData>({
     resolver: zodResolver(schema),
     defaultValues: { name, start: START_KEYS[0] },
   });
   // Read while rendering: the form tracks it only then.
   const nameEntered = Boolean(formState.dirtyFields.name);
+  const templatesReady = templates?.status === 'ready';
+  const { attachRegion, beginRetry, failureId } = useRetryFocus(
+    templates?.status ?? 'ready',
+    radioId(DASHBOARD_TEMPLATES[0].key),
+  );
 
   return (
     <FormDialog
@@ -107,15 +122,33 @@ export default function DashboardNameDialog({
                       <StartOption key={key} start={key} />
                     ))}
                     {templates && (
-                      <Box role="group" aria-labelledby="dashboard-templates-label">
+                      <Box ref={attachRegion} role="group" aria-labelledby="dashboard-templates-label">
                         <Typography id="dashboard-templates-label" variant="subtitle2" component="h3" sx={{ mt: 1 }}>
                           {t('dashboard.views.templates.title')}
                         </Typography>
+                        <Box role="status">
+                          {templates.status === 'loading' && (
+                            <Typography variant="body2" color="text.secondary">
+                              {t('dashboard.views.templates.loading')}
+                            </Typography>
+                          )}
+                        </Box>
+                        {templates.status === 'failed' && (
+                          <OptionsLoadError
+                            messageKey="dashboard.views.templates.loadFailed"
+                            retryButtonId={failureId}
+                            onRetry={() => {
+                              beginRetry();
+                              templates.onRetry();
+                            }}
+                            data-testid="dashboard-templates-load-error"
+                          />
+                        )}
                         {DASHBOARD_TEMPLATES.map(({ key }) => (
                           <Fragment key={key}>
-                            <StartOption start={key} />
+                            <StartOption start={key} disabled={!templatesReady} />
                             <Box role="status">
-                              {field.value === key && <LeftOutHint widgets={templates.leftOut(key)} />}
+                              {templatesReady && field.value === key && <LeftOutHint widgets={templates.leftOut(key)} />}
                             </Box>
                           </Fragment>
                         ))}
@@ -129,6 +162,7 @@ export default function DashboardNameDialog({
           <FormActions
             onCancel={onClose}
             loading={saving}
+            disabled={Boolean(templates) && !templatesReady && isTemplate(watch('start'))}
             saveLabel={withStart ? t('common.create') : t('common.save')}
           />
         </Form>
@@ -137,12 +171,13 @@ export default function DashboardNameDialog({
   );
 }
 
-function StartOption({ start }: { start: DashboardStart }) {
+function StartOption({ start, disabled }: { start: DashboardStart; disabled?: boolean }) {
   const { t } = useTranslation();
   return (
     <FormControlLabel
       value={start}
-      control={<Radio slotProps={{ input: { 'aria-describedby': `dashboard-start-${start}` } }} />}
+      disabled={disabled}
+      control={<Radio slotProps={{ input: { id: radioId(start), 'aria-describedby': `dashboard-start-${start}` } }} />}
       sx={{ minHeight: 48, alignItems: 'flex-start', py: 0.5 }}
       data-testid={`dashboard-start-${start}`}
       disableTypography

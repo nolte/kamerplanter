@@ -9621,7 +9621,9 @@
       "dialogClosed": "“{{name}}” is no longer shown here because your dashboards were changed elsewhere. The dialog was closed and nothing was applied.",
       "templates": {
         "title": "Templates",
-        "leftOut": "Your dashboard will not have these widgets:"
+        "leftOut": "Your dashboard will not have these widgets:",
+        "loading": "Checking which widgets you have …",
+        "loadFailed": "Which widgets you have could not be loaded. Until then you cannot choose a template."
       }
     },
     "numberedWidget": "{{widget}} ({{number}})",

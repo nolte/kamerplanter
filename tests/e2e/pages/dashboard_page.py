@@ -263,6 +263,7 @@ class DashboardPage(BasePage):
     VIEW_TABS = (By.CSS_SELECTOR, "[data-testid='dashboard-tabs'] [role='tab']")
     NAME_DIALOG = (By.CSS_SELECTOR, "[data-testid='dashboard-name-dialog']")
     START_OPTIONS = (By.CSS_SELECTOR, "label[data-testid^='dashboard-start-']")
+    START_RADIOS = (By.CSS_SELECTOR, "label[data-testid^='dashboard-start-'] input")
     CONFIRM_DIALOG_CONFIRM = (By.CSS_SELECTOR, "[data-testid='confirm-dialog-confirm']")
     NOT_FOUND = (By.CSS_SELECTOR, "[data-testid='not-found-page']")
     NOT_FOUND_HOME = (By.CSS_SELECTOR, "[data-testid='error-go-home']")
@@ -637,6 +638,10 @@ class DashboardPage(BasePage):
         self.poll(timeout).until(
             lambda d: d.switch_to.active_element.get_attribute("name") == "name",
             message="the name field did not take the focus when the dialog opened",
+        )
+        self.poll(timeout).until(
+            lambda d: all(option.is_enabled() for option in d.find_elements(*self.START_RADIOS)),
+            message="the templates stayed locked: the widget catalogue did not load",
         )
         name = self.driver.switch_to.active_element
         name.send_keys(Keys.TAB)

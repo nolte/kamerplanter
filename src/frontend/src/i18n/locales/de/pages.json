@@ -9621,7 +9621,9 @@
       "dialogClosed": "„{{name}}“ ist hier nicht mehr zu sehen, weil deine Dashboards anderswo geändert wurden. Der Dialog wurde geschlossen und nichts übernommen.",
       "templates": {
         "title": "Vorlagen",
-        "leftOut": "Diese Widgets fehlen in deinem Dashboard:"
+        "leftOut": "Diese Widgets fehlen in deinem Dashboard:",
+        "loading": "Es wird geprüft, welche Widgets es bei dir gibt …",
+        "loadFailed": "Welche Widgets es bei dir gibt, ließ sich nicht laden. Bis dahin kannst du keine Vorlage wählen."
       }
     },
     "numberedWidget": "{{widget}} ({{number}})",
