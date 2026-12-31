@@ -2090,7 +2090,7 @@ All endpoints live under the tenant-scoped path `/api/v1/t/{tenant_slug}/` and r
 | Rules | `GET`/`POST /actuators/{key}/rules`, `GET /rules`, `PUT`/`DELETE /actuators/{key}/rules/{rule_key}`, `POST .../toggle`, `POST /rules/{rule_key}/test` |
 | Control log | `GET /actuators/{key}/events`, `GET /actuators/{key}/events/stats`, `GET /locations/{location_key}/control-events`, `GET /locations/{location_key}/control-status`, `GET /locations/{location_key}/energy` |
 | Phase-linked profiles | `GET`/`POST /phase-control-profiles`, `GET`/`PUT`/`DELETE /phase-control-profiles/{key}`, `POST .../apply` |
-| Emergency stop | `POST /emergency-stop` |
+| Emergency stop | `GET`/`POST /emergency-stop`, `POST /emergency-stop/lift` |
 
 ### Safety guarantees
 
@@ -2126,6 +2126,7 @@ POST /api/v1/t/my-garden/actuators/act_42/override
 - `stopped`, `forced_on`: the command was handed over to Home Assistant.
 - `failed`: the device was not reached and must be switched by hand — Home Assistant unreachable, MQTT actuator (not yet implemented), manual actuator, refused value, or internal error. The stored state stays.
 - `task_created`: the subset of `failed` for which a manual task was created.
+- `automation_locked`: `false` if the emergency stop could not be stored. The automation is then **not** locked.
 
 ```json
 {
@@ -2133,9 +2134,19 @@ POST /api/v1/t/my-garden/actuators/act_42/override
   "stopped": ["act_1", "act_3"],
   "forced_on": [],
   "failed": ["act_2"],
-  "task_created": ["act_2"]
+  "task_created": ["act_2"],
+  "automation_locked": true
 }
 ```
+
+**Emergency stop — lock and release:** `GET /emergency-stop` returns the active emergency stops (`stops` with `key`, `scenario`, `triggered_at`) and every locked device (`devices` with `actuator_key`, `name`, `demand`, `fulfilled`). `demand` is `off`, `on` or `hold` (locked, not moved); `fulfilled: false` means somebody still has to switch the device. `POST /emergency-stop/lift` with `{"stop_keys": ["..."]}` lifts exactly the named ones and answers with the new status. Another emergency stop triggered in the meantime stays active.
+
+| Response | Meaning |
+|----------|---------|
+| `404` | At least one key is unknown or belongs to another tenant; nothing was lifted. |
+| `409 EMERGENCY_STOP_IN_PROGRESS` | The emergency stop is still switching devices. After an interruption it can be lifted after five minutes. |
+
+**Command to a locked device:** if `POST /actuators/{key}/command` contradicts the emergency stop, it answers `409 ACTUATOR_LOCKED`. With `"confirm_locked": true` the command is executed; the automation stays locked. A contradicting override is always refused with this error. `GET /actuators/{key}/state` names the lock in `emergency_lock`.
 
 **Command to an MQTT actuator:** `POST /actuators/{key}/command` answers `201` with `"success": false` as long as there is no MQTT connection; `event_source` is `fallback_task` if a task was created.
 
