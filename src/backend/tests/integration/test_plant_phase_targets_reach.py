@@ -1,9 +1,9 @@
 """#3477: ``GET /plant-instances/{key}/phases/current/targets`` - the lookup rule on a real ArangoDB.
 
 A plant on a phase sequence gets the climate and nutrient targets of its species' growth phase of the same name, if
-exactly one has it; a plant without one those of the growth phase its key names. Route, service and repositories are the
-production ones, only the authentication is replaced. The garden planner answers from the same rule, so every case also
-compares its light hours.
+exactly one has it; a plant without one those of the growth phase its key names, if its species has that phase.
+Route, service and repositories are the production ones, only the authentication is replaced. The garden planner answers
+from the same rule, so every case also compares its light hours.
 """
 
 from __future__ import annotations
@@ -98,7 +98,14 @@ def _link(db: Any, edges: str, source: str, target: str) -> None:
 
 
 def _species(db: Any, key: str, *, tenant: str = "") -> None:
-    db.collection("species").insert({"_key": key, "scientific_name": f"Planta {key}", "tenant_key": tenant})
+    db.collection("species").insert(
+        {
+            "_key": key,
+            "scientific_name": f"Planta {key}",
+            "scientific_name_normalized": f"planta {key}",
+            "tenant_key": tenant,
+        }
+    )
     _lifecycle(db, f"lc-{key}", key)
 
 
@@ -127,13 +134,13 @@ def _growth_phase(
 
 def _entry(db: Any, key: str, phase: str, *, order: int) -> None:
     db.collection("phase_definitions").insert(
-        {"_key": f"def-{key}", "name": phase, "typical_duration_days": 30}, overwrite=True
+        {"_key": f"def-{phase}", "name": phase, "typical_duration_days": 30}, overwrite=True
     )
     db.collection("phase_sequence_entries").insert(
         {
             "_key": key,
             "phase_sequence_key": "seq-shared",
-            "phase_definition_key": f"def-{key}",
+            "phase_definition_key": f"def-{phase}",
             "sequence_order": order,
         }
     )
@@ -215,6 +222,40 @@ def test_the_private_species_of_another_tenant_gives_nothing_until_it_is_granted
 
     _link(db, "tenant_has_access", f"tenants/{_TENANT}", "species/secret")
     assert _targets(client, db, "secret", "e-veg") == ("gp-secret-veg", 13.0, 1.1)
+
+
+def test_a_growth_phase_of_another_species_gives_nothing(client: TestClient, db: Any) -> None:
+    """The plant's species was changed and its phase key kept: the key names a phase of the former species."""
+    assert _targets(client, db, "pepper", "gp-tomato-veg") == (None, None, None)
+
+    (row,) = ArangoGardenPlanRepository(db).load_location_photoperiods("bed", tenant_key=_TENANT)
+    assert (row.phase_code, row.phase_name) == ("vegetative", "vegetative"), "the phase itself keeps its name"
+
+
+def test_a_growth_phase_of_an_unreadable_species_gives_nothing_until_it_is_granted(client: TestClient, db: Any) -> None:
+    _species(db, "secret", tenant=_OTHER)
+    _growth_phase(db, "gp-secret-veg", "vegetative", "secret", hours=13.0, ec=1.1)
+    assert _targets(client, db, "secret", "gp-secret-veg") == (None, None, None)
+    assert _targets(client, db, "tomato", "gp-secret-veg") == (None, None, None)
+
+    _link(db, "tenant_has_access", f"tenants/{_TENANT}", "species/secret")
+    assert _targets(client, db, "secret", "gp-secret-veg") == ("gp-secret-veg", 13.0, 1.1)
+
+
+def test_a_growth_phase_linked_twice_is_still_the_one_the_key_names(client: TestClient, db: Any) -> None:
+    _link(db, "consists_of", "lifecycle_configs/lc-tomato", "growth_phases/gp-tomato-veg")
+
+    assert _targets(client, db, "tomato", "gp-tomato-veg") == ("gp-tomato-veg", 18.0, 1.4)
+
+
+def test_of_two_profiles_the_page_and_the_planner_take_the_same(client: TestClient, db: Any) -> None:
+    for key, hours in (("a", 11.0), ("zz", 9.0)):
+        db.collection("requirement_profiles").insert(
+            {"_key": key, "phase_key": "gp-tomato-veg", "photoperiod_hours": hours}
+        )
+        _link(db, "requires_profile", "growth_phases/gp-tomato-veg", f"requirement_profiles/{key}")
+
+    assert _targets(client, db, "tomato", "e-veg") == ("gp-tomato-veg", 11.0, 1.4)
 
 
 def test_the_plant_of_another_tenant_is_not_found(client: TestClient, db: Any) -> None:

@@ -168,6 +168,21 @@ def test_list_active_for_tenant_is_scoped_sorted_and_capped() -> None:
     assert "tenant-A" not in q  # never interpolated
 
 
+@pytest.mark.parametrize(("language", "german"), [("de", True), ("en", False)])
+def test_list_active_for_tenant_names_a_sequence_phase_from_its_definition(language: str, german: bool) -> None:
+    """#3477: a phase key of a sequence names an entry; only without one is it looked up as a growth phase."""
+    db = _CapturingDb([])
+    repo = ArangoPlantInstanceRepository(db)  # type: ignore[arg-type]
+
+    repo.list_active_for_tenant("tenant-A", 8, language=language)
+
+    q = " ".join((db.aql.query or "").split())
+    bv = db.aql.bind_vars or {}
+    assert "DOCUMENT(@definition_col, phase_entry.phase_definition_key)" in q
+    assert "p.current_phase_key == null OR phase_entry != null ? null : DOCUMENT(@phase_col" in q
+    assert (bv["definition_col"], bv["german"]) == ("phase_definitions", german)
+
+
 def test_plant_counts_reject_empty_tenant_key() -> None:
     db = _CapturingDb([0])
     repo = ArangoPlantInstanceRepository(db)  # type: ignore[arg-type]

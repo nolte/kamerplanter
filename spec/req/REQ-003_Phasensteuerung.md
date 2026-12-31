@@ -14,7 +14,7 @@ Version: 2.37 (#3477: Klima- und Nährstoffziele einer Pflanze über den Phasenn
 
 | Version | Datum | Änderungen |
 |---------|-------|-----------|
-| 2.37 | 2026-12-31 | **#3477:** Welche Klima- und Nährstoffziele für die aktuelle Phase einer Pflanze gelten, steht an einem Ort (neuer Absatz „Zielwerte der aktuellen Phase einer Pflanze“). Pflanzen mit Phasensequenz zeigten auf der Pflanzenseite keine, weil der Schlüssel ihres Sequenz-Eintrags als Schlüssel einer Wachstumsphase gelesen wurde. Neuer Endpunkt `GET …/phases/current/targets`. Additiv, keine Migration. |
+| 2.37 | 2026-12-31 | **#3477:** Welche Klima- und Nährstoffziele für die aktuelle Phase einer Pflanze gelten, steht an einem Ort (neuer Absatz „Zielwerte der aktuellen Phase einer Pflanze“). Pflanzen mit Phasensequenz zeigten auf der Pflanzenseite keine, weil der Schlüssel ihres Sequenz-Eintrags als Schlüssel einer Wachstumsphase gelesen wurde. Ziele gibt es nur aus Wachstumsphasen der eigenen, lesbaren Art; das gilt auch für den Beetplaner. Die Pflanzenkarten im Dashboard nennen die Phase auch bei Arten mit Phasensequenz. Neuer Endpunkt `GET …/phases/current/targets`. Additiv, keine Migration. |
 | 2.36 | 2026-12-30 | **#3446 (Betreiberentscheidung 2026-12-30):** Ist der Neustart-Eintrag einer Sequenz selbst eine Ruhephase, führt der Zyklus-Neustart in die nächste Wachstumsphase. Der Wechsel aus der Ruhe, die den Umlauf schließt, in eine beliebige Wachstumsphase beginnt den neuen Zyklus; `cycle_number` steigt je Umlauf genau einmal. Regel und Zählweise: REQ-047 §3.5.1. |
 | 2.35 | 2026-12-30 | **#3433:** Der erwartete Erntebeginn einer Pflanze hat genau einen Ort im Backend und folgt der wirksamen Phasensequenz der Art; Pflanzenseite, Kalender-Phasenbalken, Gießvorschau, Sortenseite und Phasenvorlagen eines Workflows lesen dieselben Phasen (neuer Absatz „Erwarteter Erntebeginn“ nach den Artabweichungen). Neue Felder `expected_harvest_date` und `is_harvest_open` in `GET …/phases/current`. |
 | 2.34 | 2026-12-29 | **#3420 (Betreiberentscheidung 2026-12-29):** Der letzte Phasenwechsel eines Durchlaufs lässt sich 24 Stunden lang durch die Leitung rückgängig machen (REQ-013 §4.3b). Das Verbot des Rückwärtswechsels bleibt unverändert (§3 1a). Verlaufseinträge erhalten dafür `run_transition`, `undone_at` und `undone_by_user_key`. |
@@ -1595,7 +1595,10 @@ Welche Wachstumsphase die Ziele liefert, entscheidet genau eine Regel
 
 - **Mit Phasensequenz:** die Wachstumsphase der Art mit demselben Phasennamen, wenn es genau eine gibt. Bei keiner oder
   mehreren gibt es keinen Wert; es wird nicht geraten.
-- **Ohne Phasensequenz:** die Wachstumsphase, die der Schlüssel nennt.
+- **Ohne Phasensequenz:** die Wachstumsphase, die der Schlüssel nennt, wenn sie zu einem Lebenszyklus der Art gehört.
+  Nach einem Wechsel der Art kann der Schlüssel noch eine Phase der früheren Art nennen; dann gibt es keinen Wert.
+- **Nicht lesbare Art:** Darf der Mandant die Art der Pflanze nicht lesen, gibt es keinen Wert.
+- **Mehrere Profile an einer Phase:** Es gilt das mit dem kleinsten Schlüssel.
 - Nennt ein Schlüssel einen Sequenz-Eintrag, gilt er nie zugleich als Schlüssel einer Wachstumsphase, auch wenn es dort
   denselben Schlüssel gibt.
 - Eine Art, die der Mandant nicht lesen darf, liefert einer Pflanze mit Phasensequenz keine Ziele.

@@ -42,10 +42,11 @@ DECIDED: dict[tuple[str, str], str] = {
         "the rule path of the auto-transition: rules exist for growth phases only"
     ),
     ("tasks/irrigation_tasks.py", "get_phase_by_key"): (
-        "OPEN: a run on a phase sequence does not get the crop coefficient of its species' growth phase"
+        "OPEN: a run on a phase sequence does not get the crop coefficient of its species' growth phase; "
+        "REQ-037 §3.2 (tier 1) keeps that branch as it is and names the gap"
     ),
     ("data_access/arango/plant_instance_repository.py", "AQL"): (
-        "OPEN: the plant cards of the dashboard name no phase for a plant on a phase sequence"
+        "the plant cards of the dashboard read the growth phase only after no sequence entry has the key"
     ),
     ("data_access/arango/plant_state_repository.py", "AQL"): _AFTER_THE_ENTRY,
     ("data_access/arango/species_phases.py", "AQL"): "phase_name_of, an owner of both key spaces",

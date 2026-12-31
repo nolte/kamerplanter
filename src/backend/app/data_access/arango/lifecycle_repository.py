@@ -342,14 +342,17 @@ class ArangoLifecycleRepository(BaseArangoRepository[LifecycleConfig], IPhaseRep
         row = next(iter(cursor), None)
         return GrowthPhase(**self._from_doc(row)) if row else None
 
+    def _first_profile(self, edges: str, phase_id: str) -> dict[str, Any] | None:
+        """The phase's profile; of several the one with the lowest key, as the garden planner reads it (#3477)."""
+        profiles = [row["vertex"] for row in self.get_edges(edges, phase_id, direction="outbound") if row["vertex"]]
+        return min(profiles, key=lambda profile: str(profile["_key"]), default=None)
+
     # ── Requirement Profile ───────────────────────────────────────────
 
     def get_requirement_profile(self, phase_key: PhaseKey) -> RequirementProfile | None:
         phase_id = f"{col.GROWTH_PHASES}/{phase_key}"
-        results = self.get_edges(col.REQUIRES_PROFILE, phase_id, direction="outbound")
-        if not results:
-            return None
-        return RequirementProfile(**self._from_doc(results[0]["vertex"]))
+        profile = self._first_profile(col.REQUIRES_PROFILE, phase_id)
+        return RequirementProfile(**self._from_doc(profile)) if profile else None
 
     def create_requirement_profile(self, profile: RequirementProfile) -> RequirementProfile:
         created = self._requirement_profiles.create(profile)
@@ -366,10 +369,8 @@ class ArangoLifecycleRepository(BaseArangoRepository[LifecycleConfig], IPhaseRep
 
     def get_nutrient_profile(self, phase_key: PhaseKey) -> NutrientProfile | None:
         phase_id = f"{col.GROWTH_PHASES}/{phase_key}"
-        results = self.get_edges(col.USES_NUTRIENTS, phase_id, direction="outbound")
-        if not results:
-            return None
-        return NutrientProfile(**self._from_doc(results[0]["vertex"]))
+        profile = self._first_profile(col.USES_NUTRIENTS, phase_id)
+        return NutrientProfile(**self._from_doc(profile)) if profile else None
 
     def create_nutrient_profile(self, profile: NutrientProfile) -> NutrientProfile:
         created = self._nutrient_profiles.create(profile)

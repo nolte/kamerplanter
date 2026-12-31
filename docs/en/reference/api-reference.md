@@ -2231,7 +2231,7 @@ Use this endpoint instead of `GET /api/v1/profiles/…/{phase_key}` when you sta
 |-------|------|---------|
 | `phase` | string | Name of the current phase, empty without a phase |
 | `phase_key` | string \| null | The plant's phase key |
-| `growth_phase_key` | string \| null | The species' growth phase the targets come from. `null` when the species has no growth phase of that name, or more than one |
+| `growth_phase_key` | string \| null | The species' growth phase the targets come from. `null` when the species has no growth phase of that name or more than one, when the phase key belongs to a phase of another species, or when your garden may not read the species |
 | `requirement_profile` | object \| null | Climate and light targets, fields as in `GET /api/v1/profiles/requirements/{phase_key}` |
 | `nutrient_profile` | object \| null | Nutrient targets, fields as in `GET /api/v1/profiles/nutrients/{phase_key}` |
 

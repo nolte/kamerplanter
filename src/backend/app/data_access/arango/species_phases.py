@@ -39,11 +39,12 @@ def growth_phase_of(phase_key: str, species_key: str) -> str:
       share a key, and an entry's key must not reach the targets of an unrelated growth phase;
     * ``phase_code`` - the phase's name;
     * ``species`` - the species document when the tenant may read it, else ``null``;
-    * ``growth_phase`` - ``legacy``, or for an entry the growth phase of that name in the species' lifecycles, and
-      only when exactly one has it. Two or none: ``null``, never guessed.
+    * ``growth_phase`` - a phase of ``species``' lifecycles, else ``null``: ``legacy`` when it is one of them, for an
+      entry the one of its name, and only when exactly one has it. Two or none are never guessed.
 
-    The stored species key is not proof of read access (#3274): a plant may name another tenant's private species. The
-    walk starts from the gated document, never from the key.
+    Neither stored key is proof of anything (#3274): a plant may name another tenant's private species, and after its
+    species was changed its phase key names a phase of the former one. Both are reached by the walk from the gated
+    document. ``legacy`` keeps naming the phase the plant stands in; only its targets need the walk.
     """
     return f"""
                     LET entry = {phase_key} == null ? null : DOCUMENT("{col.PHASE_SEQUENCE_ENTRIES}", {phase_key})
@@ -60,14 +61,14 @@ def growth_phase_of(phase_key: str, species_key: str) -> str:
                         ? null
                         : DOCUMENT("{col.SPECIES}", {species_key})
                     LET species = {readable_or_null(doc_var="stored_species")}
-                    LET candidates = (legacy != null OR phase_code == null OR species == null) ? [] : (
+                    LET candidates = (species == null OR (legacy == null AND phase_code == null)) ? [] : (
                         FOR lifecycle IN 1..1 OUTBOUND species {col.HAS_LIFECYCLE}
                             FOR candidate IN 1..1 OUTBOUND lifecycle {col.CONSISTS_OF}
-                                FILTER candidate.name == phase_code
+                                FILTER legacy != null ? candidate._id == legacy._id : candidate.name == phase_code
                                 LIMIT 2
                                 RETURN candidate
                     )
-                    LET growth_phase = legacy != null ? legacy : (LENGTH(candidates) == 1 ? candidates[0] : null)"""
+                    LET growth_phase = (legacy != null OR LENGTH(candidates) == 1) ? FIRST(candidates) : null"""
 
 
 #: The species' phases, joined into the row of one plant: ``phase_binding`` and ``sequence_phases`` (the sequence and

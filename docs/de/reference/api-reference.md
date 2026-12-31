@@ -2231,7 +2231,7 @@ Nutze diesen Endpunkt statt `GET /api/v1/profiles/…/{phase_key}`, wenn du von 
 |------|-----|----------|
 | `phase` | string | Name der aktuellen Phase, leer ohne Phase |
 | `phase_key` | string \| null | Phasenschlüssel der Pflanze |
-| `growth_phase_key` | string \| null | Wachstumsphase der Art, von der die Ziele stammen. `null`, wenn die Art keine oder mehrere Wachstumsphasen dieses Namens hat |
+| `growth_phase_key` | string \| null | Wachstumsphase der Art, von der die Ziele stammen. `null`, wenn die Art keine oder mehrere Wachstumsphasen dieses Namens hat, wenn der Phasenschlüssel zur Phase einer anderen Art gehört oder wenn dein Garten die Art nicht lesen darf |
 | `requirement_profile` | Objekt \| null | Klima- und Lichtziele, Felder wie in `GET /api/v1/profiles/requirements/{phase_key}` |
 | `nutrient_profile` | Objekt \| null | Nährstoffziele, Felder wie in `GET /api/v1/profiles/nutrients/{phase_key}` |
 

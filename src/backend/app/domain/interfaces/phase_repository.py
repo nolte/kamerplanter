@@ -56,8 +56,9 @@ class IPhaseRepository(ABC):
         """The growth phase whose climate and nutrient targets apply to a plant of ``species_key`` in ``phase_key``.
 
         ``phase_key`` is a plant's phase key and may name a phase-sequence entry: then it is the growth phase of the
-        same name in the species' lifecycles, if exactly one has it. Any other key names the growth phase itself.
-        ``None`` = the catalogue has no unambiguous phase for it, or ``tenant_key`` may not read the species.
+        same name in the species' lifecycles, if exactly one has it. Any other key names the growth phase itself, if it
+        belongs to one of those lifecycles. ``None`` = the species has no unambiguous phase for the key, or
+        ``tenant_key`` may not read the species.
         """
 
     @abstractmethod
