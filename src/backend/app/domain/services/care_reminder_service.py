@@ -1707,8 +1707,9 @@ class CareReminderService:
         try:
             with self.transition(tenant_key=tenant_key) as context:
                 answered = self.write_care_answer(context, answer, tenant_key=tenant_key)
-        except DuplicateError as exc:
-            # Another request answered at the same time: its watering counts, and of this one nothing is stored.
+        except (DuplicateError, WriteConflictError) as exc:
+            # Another request answered at the same time: its watering counts, and of this one nothing is stored. After a
+            # 1200 it may still be uncommitted, so that stays a conflict the caller can repeat.
             if claim and is_client_event_conflict(exc.details):
                 raise CareReminderAnsweredError from exc
             raise

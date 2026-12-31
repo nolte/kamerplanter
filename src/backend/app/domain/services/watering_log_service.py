@@ -134,9 +134,8 @@ class WateringLogService:
         log.logged_at = log.logged_at or datetime.now(UTC)
         answers = [
             answer
-            for plant_key in dict.fromkeys(log.plant_keys)
-            if plant_key != "_compat"
-            and (answer := care.prepare_watering_log_answer(plant_key, log, tenant_key=tenant_key)) is not None
+            for plant_key in sorted(set(log.plant_keys) - {"_compat"})
+            if (answer := care.prepare_watering_log_answer(plant_key, log, tenant_key=tenant_key)) is not None
         ]
         with care.transition(tenant_key=tenant_key, answers=len(answers), watering_logs=self._repo) as context:
             created = context.watering_logs.create(log)

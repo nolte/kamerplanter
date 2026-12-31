@@ -441,6 +441,7 @@ def stream_transaction(
         yield db
         return
 
+    server: StandardDatabase = db
     started = clock()
     # A failure to OPEN the transaction — a collection lock not granted within
     # ``lock_timeout`` (error 18), a ``1200`` at begin, a missing collection — is
@@ -451,7 +452,7 @@ def stream_transaction(
     # count a write that never happened as that. The driver's
     # ``TransactionInitError`` therefore propagates as itself, which is what every
     # hand-rolled site raised before this helper existed.
-    raw = db.begin_transaction(
+    raw = server.begin_transaction(
         read=list(read) or None,
         write=list(write),
         exclusive=list(exclusive) or None,

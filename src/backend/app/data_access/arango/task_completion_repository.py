@@ -232,7 +232,7 @@ class ArangoTaskCompletionRepository(ITaskCompletionRepository):
         beds: set[str] = set()
         write_to, read_from = _COMPLETION_WRITE, _UNDO_READ
         if follow_up is not None:
-            write_to = tuple(dict.fromkeys((*_COMPLETION_WRITE, *_FOLLOW_UP_WRITE)))
+            write_to = tuple(sorted({*_COMPLETION_WRITE, *_FOLLOW_UP_WRITE}))
             read_from = (*_UNDO_READ, *_FOLLOW_UP_READ)
         with stream_transaction(
             self._db,

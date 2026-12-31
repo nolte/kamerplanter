@@ -1,4 +1,5 @@
 from collections.abc import Callable, Sequence
+from contextlib import AbstractContextManager
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, time, timedelta
 from functools import partial
@@ -2001,20 +2002,35 @@ class TaskService:
             for task in tasks
         ]
         answered: list[CareAnswered] = []
-
-        def store_follow_ups(context: TransitionContext) -> None:
-            for follow_up in follow_ups:
-                stored = self._store_follow_up(context, follow_up, mirror, tenant_key=tenant_key)
-                if stored is not None:
-                    answered.append(stored)
-
+        follow_up = partial(
+            self._store_follow_ups, follow_ups=follow_ups, mirror=mirror, answered=answered, tenant_key=tenant_key
+        )
         if self._completion is not None:
-            self._completion.complete(writes, tenant_key=tenant_key, follow_up=store_follow_ups)
+            self._completion.complete(writes, tenant_key=tenant_key, follow_up=follow_up)
             return [self._repo.get_task_or_raise(write.task_key) for write in writes], answered
         stored = [self._repo.update_task(task.key or "", task) for task in tasks]
-        with without_transaction(tasks=self._repo) as context:
-            store_follow_ups(context)
+        with self._transition(tenant_key=tenant_key) as context:
+            follow_up(context)
         return stored, answered
+
+    def _transition(self, *, tenant_key: str) -> AbstractContextManager[TransitionContext]:
+        """The transaction of the transition; the service's own repository for one built without it (unit tests)."""
+        if self._completion is not None:
+            return self._completion.transition(tenant_key=tenant_key)
+        return without_transaction(tasks=self._repo)
+
+    def _store_follow_ups(
+        self,
+        context: TransitionContext,
+        *,
+        follow_ups: list[_FollowUp],
+        mirror: CareTaskMirror | None,
+        answered: list[CareAnswered],
+        tenant_key: str,
+    ) -> None:
+        """Write what belongs to each completion; ``answered`` holds afterwards what can be learned from."""
+        stored = [self._store_follow_up(context, each, mirror, tenant_key=tenant_key) for each in follow_ups]
+        answered[:] = [each for each in stored if each is not None]
 
     def _mirror_for(self, tasks: list[Task], actor: CompletionActor | None) -> CareTaskMirror | None:
         """The care service, built once for all ``tasks`` and only if one of them is a plant's care reminder.
@@ -2386,12 +2402,7 @@ class TaskService:
         mirror = build() if build is not None and _is_plant_care_reminder(task) else None
         task.settle_reminder_type()  # the care state asks for it
         care = mirror.prepare_care_task_skip(task, tenant_key=tenant_key) if mirror is not None else None
-        transition = (
-            self._completion.transition(tenant_key=tenant_key)
-            if self._completion is not None
-            else without_transaction(tasks=self._repo)
-        )
-        with transition as context:
+        with self._transition(tenant_key=tenant_key) as context:
             # Read again: what somebody else changed since is neither overwritten nor skipped a second time.
             current = context.tasks.get_task_or_raise(key)
             self._require_skippable(current)
