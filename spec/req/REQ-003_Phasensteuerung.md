@@ -1725,7 +1725,7 @@ Pflanze, die noch in dieser Phase steht (die Art hat eine andere Phasensequenz b
 (`phase_exists: false`), stehen auf der Artseite und lassen sich nur entfernen.
 
 **Art nicht mehr lesbar** (Freigabe entzogen, Art gelöscht). Eigene Werte wirken nicht. Der Garten kann sie nur noch
-zurücksetzen; ohne eigenen Datensatz bleibt es bei 404.
+zurücksetzen, und zwar über die API, weil die Seite der Art nicht erreichbar ist; ohne eigenen Datensatz bleibt es bei 404.
 
 **Schnittstelle** (unter `/api/v1/t/{tenant_slug}`): `GET /species/{key}/phase-targets` listet die Phasen mit eigenen
 Werten; `GET` und `PATCH /species/{key}/phase-targets/phase?phase_name=…` lesen und ändern eine Phase, `null` setzt

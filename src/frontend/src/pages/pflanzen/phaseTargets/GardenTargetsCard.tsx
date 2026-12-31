@@ -30,8 +30,9 @@ export default function GardenTargetsCard({ climate, speciesName, phaseLabel, ph
   const { t } = useTranslation();
   const { canEdit, hasTenant } = useTenantPermissions();
   const [open, setOpen] = useState(false);
+  // The targets the dialog was opened with. A later read changes the card, never the form somebody is typing into.
   // The dialog's chunk loads with the first opening; afterwards it stays, so its closing transition can run.
-  const [everOpened, setEverOpened] = useState(false);
+  const [edited, setEdited] = useState<GardenPhaseTargets | null>(null);
 
   return (
     <Card variant="outlined" data-testid="garden-targets-card">
@@ -48,7 +49,7 @@ export default function GardenTargetsCard({ climate, speciesName, phaseLabel, ph
               startIcon={<EditIcon />}
               sx={{ minHeight: 48 }}
               onClick={() => {
-                setEverOpened(true);
+                setEdited(climate);
                 setOpen(true);
               }}
               data-testid="edit-garden-targets-button"
@@ -68,7 +69,7 @@ export default function GardenTargetsCard({ climate, speciesName, phaseLabel, ph
         ))}
         <TargetNotes climate={climate} />
       </CardContent>
-      {everOpened && (
+      {edited && (
         <Suspense fallback={null}>
           <GardenTargetsDialog
             open={open}
@@ -77,7 +78,7 @@ export default function GardenTargetsCard({ climate, speciesName, phaseLabel, ph
               setOpen(false);
               onChanged(changed);
             }}
-            climate={climate}
+            climate={edited}
             speciesName={speciesName}
             phaseLabel={phaseLabel}
           />

@@ -80,7 +80,7 @@ export default function PlantPhaseTargets({ plantKey, phaseKey, speciesKey, spec
     return () => {
       cancelled = true;
     };
-  }, [saved, plantKey]);
+  }, [saved, plantKey, phaseKey]);
 
   const retry = () => {
     beginRetry();

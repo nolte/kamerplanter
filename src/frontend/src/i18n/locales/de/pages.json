@@ -2695,6 +2695,7 @@
       "resetAll": "Alle auf den Katalog zurücksetzen",
       "saved": "Ziele gespeichert.",
       "savedWithNotes": "Ziele gespeichert. Bitte beachte die Hinweise.",
+      "fromCatalogueValue": "{{value}} (Katalogwert)",
       "nightNotCooler": "Die Nacht muss kühler sein als der Tag. Nacht: {{night}}, Tag: {{day}}.",
       "noteFar": "{{field}}: Dein Wert {{value}} liegt weit weg vom Katalogwert {{reference}}. Er gilt trotzdem.",
       "noteNight": "Die Nacht ({{night}}) ist nicht kühler als der Tag ({{day}}). Bitte prüfe beide Werte.",

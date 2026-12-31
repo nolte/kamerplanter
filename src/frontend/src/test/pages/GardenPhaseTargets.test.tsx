@@ -274,6 +274,42 @@ describe('Own phase targets on the plant page', () => {
     expect(screen.queryByTestId('error-display')).toBeNull();
   });
 
+  it('keeps what is typed into the reopened dialog when the targets are read again', async () => {
+    serve(gardenPhaseTargets(CATALOGUE), gardenPhaseTargets(CATALOGUE, { photoperiod_hours: 16 }));
+    let answer = () => {};
+    let answered = false;
+    const held = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    server.use(
+      http.get(TARGETS_URL, async () => {
+        if (changes.length === 0) return HttpResponse.json(plantTargets(gardenPhaseTargets(CATALOGUE)));
+        await held;
+        answered = true;
+        // Another member changed the humidity meanwhile, so the arrival of the answer shows on the card.
+        return HttpResponse.json(
+          plantTargets(gardenPhaseTargets(CATALOGUE, { photoperiod_hours: 16, humidity_day_percent: 58 })),
+        );
+      }),
+    );
+    const { user } = await openDialog();
+    await user.type(input('photoperiod_hours'), '16');
+    await user.click(save());
+    await waitFor(() => expect(screen.queryByTestId('garden-targets-dialog')).toBeNull(), LONG);
+
+    await user.click(screen.getByTestId('edit-garden-targets-button'));
+    await screen.findByTestId('garden-targets-dialog', {}, LONG);
+    await user.type(input('co2_ppm'), '900');
+    answer();
+    await waitFor(() => expect(row('humidity_day_percent')).toHaveTextContent('58'), LONG);
+
+    expect(answered).toBe(true);
+    expect(input('co2_ppm')).toHaveValue(900);
+    await user.click(save());
+    await waitFor(() => expect(changes).toHaveLength(2), LONG);
+    expect(changes[1]).toMatchObject({ body: { co2_ppm: 900 } });
+  });
+
   it('states the two temperatures the server compared, not the ones on the page', async () => {
     serve(gardenPhaseTargets(CATALOGUE));
     server.use(
@@ -334,7 +370,7 @@ describe('Own phase targets on the plant page', () => {
     await waitFor(
       () =>
         expect(screen.getByTestId('form-field-temperature_night_c')).toHaveTextContent(
-          'Die Nacht muss kühler sein als der Tag. Nacht: 26 °C, Tag: 24 °C.',
+          'Die Nacht muss kühler sein als der Tag. Nacht: 26 °C, Tag: 24 °C (Katalogwert).',
         ),
       LONG,
     );

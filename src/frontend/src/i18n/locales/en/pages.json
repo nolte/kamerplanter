@@ -2695,6 +2695,7 @@
       "resetAll": "Reset all to the catalogue",
       "saved": "Targets saved.",
       "savedWithNotes": "Targets saved. Please read the notes.",
+      "fromCatalogueValue": "{{value}} (catalogue value)",
       "nightNotCooler": "The night must be cooler than the day. Night: {{night}}, day: {{day}}.",
       "noteFar": "{{field}}: your value {{value}} is far from the catalogue value {{reference}}. It applies anyway.",
       "noteNight": "The night ({{night}}) is not cooler than the day ({{day}}). Please check both values.",
