@@ -1,7 +1,7 @@
 ---
 id: F-58
 title: Eigene Phasenziele speichern und überall anwenden
-status: ready
+status: in_progress
 roadmap_item: R-30
 sprint: 22
 created: 2026-12-31

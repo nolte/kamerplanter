@@ -849,7 +849,7 @@ reisen mit ihren Lebenszyklen mit (2026-12-31).
 Import; Vergleich der Inhalte gleichnamiger Einträge; Zusammenführen in einen
 bestehenden Garten.
 
-- [ ] F-61 — Archiv kennt jeden Verweis im Garten (`tenant-archive-declared-references`) — zuerst, außerhalb der Sprints in Arbeit
+- [x] F-61 — Archiv kennt jeden Verweis im Garten (`tenant-archive-declared-references`) — außerhalb der Sprints, PR #3488
 - [ ] F-55 — Katalogeinträge mit eindeutigem Namen (`catalogue-natural-keys`) — Sprint 20, zuerst
 - [ ] F-56 — Archiv nennt Katalogeinträge beim Namen (`tenant-archive-natural-keys`) — Sprint 20, nach F-55 und F-61
 - [ ] F-62 — Eigene Arten vollständig umziehen (`tenant-archive-own-species`) — Sprint 21, zuerst

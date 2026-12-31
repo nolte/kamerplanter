@@ -1,7 +1,7 @@
 ---
 number: 22
-status: planned
-started: null
+status: active
+started: 2026-12-31
 ended: null
 value_statement: Wer es besser weiß als der Katalog, setzt auf der Pflanzenseite eigene Klima- und Lichtziele für eine Phase und kann jederzeit zum Katalogwert zurück.
 artifact_ref: null
