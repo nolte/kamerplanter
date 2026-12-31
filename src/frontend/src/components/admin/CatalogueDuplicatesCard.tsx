@@ -106,6 +106,9 @@ export default function CatalogueDuplicatesCard() {
       else notify.error(t('pages.catalogueDuplicates.remove.inUse', { count: references }));
       setRemoveOpen(false);
       reload();
+    } finally {
+      // Not in `onExited`: it never comes when the dialog is opened again while it fades out.
+      setBusy(false);
     }
   };
 
@@ -283,11 +286,7 @@ export default function CatalogueDuplicatesCard() {
         loading={busy}
         onConfirm={() => void confirmRemove()}
         onCancel={() => setRemoveOpen(false)}
-        onExited={() => {
-          // Not before: the button would be ready for a second click while the dialog fades out.
-          setBusy(false);
-          settleFocus();
-        }}
+        onExited={settleFocus}
       />
     </Card>
   );

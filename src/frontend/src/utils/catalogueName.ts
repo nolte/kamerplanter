@@ -15,7 +15,9 @@ export function copyName(name: string, suffix: string, existing: readonly { name
   const taken = new Set(existing.map((entry) => comparedName(entry.name)));
   for (let number = 1; ; number += 1) {
     const ending = number === 1 ? ` (${suffix})` : ` (${suffix} ${number})`;
-    const copy = `${name.slice(0, CATALOGUE_NAME_MAX - ending.length).trimEnd()}${ending}`;
+    // The cut may fall inside a character of two code units; the half that is left goes too.
+    const kept = name.slice(0, CATALOGUE_NAME_MAX - ending.length).replace(/[\uD800-\uDBFF]$/, '');
+    const copy = `${kept.trimEnd()}${ending}`;
     if (!taken.has(comparedName(copy))) return copy;
   }
 }

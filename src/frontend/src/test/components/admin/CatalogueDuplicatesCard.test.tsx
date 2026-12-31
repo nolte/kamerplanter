@@ -357,11 +357,28 @@ describe('CatalogueDuplicatesCard — F-55', () => {
     const confirm = await screen.findByTestId('confirm-dialog-confirm');
     await userEvent.click(confirm);
     await screen.findByText('Eintrag entfernt');
-    expect(confirm).toBeDisabled();
     fireEvent.click(confirm);
 
     await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
     expect(sent).toHaveBeenCalledTimes(1);
+  });
+
+  it('can be used when it is opened again while it fades out', async () => {
+    server.use(
+      http.delete(`${URL}/lifecycle_configs/l2`, () => HttpResponse.json({ error_code: 'X' }, { status: 409 })),
+    );
+    renderWithProviders(<CatalogueDuplicatesCard />);
+
+    const opener = await screen.findByTestId('catalogue-remove-l2');
+    await userEvent.click(opener);
+    const confirm = await screen.findByTestId('confirm-dialog-confirm');
+    fireEvent.click(confirm);
+    // The refusal closes the dialog; the button behind it is pressed again before the fade-out has ended.
+    await waitFor(() => expect(document.querySelector('.MuiDialog-container')).toHaveStyle({ opacity: '0' }));
+    fireEvent.click(screen.getByTestId('catalogue-remove-l2'));
+
+    await waitFor(() => expect(screen.getByTestId('confirm-dialog-confirm')).toBeEnabled());
+    expect(screen.getByTestId('confirm-dialog-cancel')).toBeEnabled();
   });
 
   it.each([
