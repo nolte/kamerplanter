@@ -263,7 +263,14 @@ class ActuatorService:
             return not person_needs_to_confirm(demand, target_state(command, value), value)
 
         try:
-            event = self._dispatch(actuator, command, value, ControlEventSource.MANUAL, triggered_by_user=user)
+            event = self._dispatch(
+                actuator,
+                command,
+                value,
+                ControlEventSource.MANUAL,
+                triggered_by_user=user,
+                confirmed_against_stop=confirmed,
+            )
         except ValidationError:
             raise  # refused before anything was sent
         except Exception:
@@ -283,6 +290,7 @@ class ActuatorService:
         triggered_by_rule_key: str | None = None,
         triggered_by_schedule_key: str | None = None,
         triggered_by_user: str | None = None,
+        confirmed_against_stop: bool = False,
         sensor_reading: float | None = None,
         on_unsafe_value: Literal["raise", "skip"] = "raise",
         fallback_task: bool = True,
@@ -410,6 +418,7 @@ class ActuatorService:
             triggered_by_rule_key=triggered_by_rule_key,
             triggered_by_schedule_key=triggered_by_schedule_key,
             triggered_by_user=triggered_by_user,
+            confirmed_against_stop=confirmed_against_stop,
             sensor_reading_at_trigger=sensor_reading,
             notes=EMERGENCY_NOTE if emergency else None,
         )

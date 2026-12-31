@@ -98,7 +98,8 @@ def stop_progress(
         by_person = event.triggered_by_user is not None and event.notes != EMERGENCY_NOTE
         asked = target_state(event.command, event.value)
         if by_person and asked != demand.value:
-            return StopProgress.OVERRULED
+            # Without the confirmation the person knew of no stop: it overtook the command, and still has to win.
+            return StopProgress.OVERRULED if event.confirmed_against_stop else StopProgress.OPEN
         if event.success:
             # A stored state that disagrees means that one of the two writes, or a later event, was lost.
             confirmed = event.new_state == demand.value == (state or "off")

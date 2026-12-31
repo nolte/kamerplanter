@@ -285,6 +285,40 @@ class TestRacesAndStorageFailures:
         assert [service for _domain, service, _data in garden.ha.calls] == ["turn_on", "turn_off"]
         assert garden.state() == "off"
 
+    def test_an_unconfirmed_on_that_overtook_the_stop_is_reversed_although_the_check_after_it_failed(self, monkeypatch):
+        """The person never saw the stop: their stored "on" is no decision against it, whatever dies in between."""
+        garden = Garden(_device("d", state="off"))
+        call = garden.ha.call_service
+        read = garden.repo.list_active_emergency_stops
+
+        def down(*, tenant_key):
+            raise ConnectionError("arango down")
+
+        async def stop_meanwhile(*args):
+            garden.service._store_stop(_stop_document())
+            monkeypatch.setattr(garden.repo, "list_active_emergency_stops", down)
+            return await call(*args)
+
+        monkeypatch.setattr(garden.ha, "call_service", stop_meanwhile)
+        with pytest.raises(ConnectionError):
+            garden.service.send_command("d", "turn_on", tenant_key="t1", user="u1")
+        assert garden.state() == "on"
+
+        monkeypatch.setattr(garden.ha, "call_service", call)
+        monkeypatch.setattr(garden.repo, "list_active_emergency_stops", read)
+        garden.tick()
+
+        assert garden.state() == "off"
+
+    def test_a_confirmed_on_is_kept_by_the_next_runs(self):
+        garden = Garden(_device("d"))
+        garden.stop()
+        garden.service.send_command("d", "turn_on", tenant_key="t1", user="u1", confirm_locked=True)
+
+        garden.tick()
+
+        assert garden.state() == "on"
+
     def test_a_stop_that_cannot_be_stored_still_switches_off_and_says_so(self, monkeypatch):
         garden = Garden(_device("d"))
 

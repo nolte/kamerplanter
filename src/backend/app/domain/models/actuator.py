@@ -228,6 +228,8 @@ class ControlEvent(BaseModel):
     triggered_by_rule_key: str | None = None
     triggered_by_schedule_key: str | None = None
     triggered_by_user: str | None = None
+    # The person sent it although they were told about an active emergency stop (#3471).
+    confirmed_against_stop: bool = False
     sensor_reading_at_trigger: float | None = None
     notes: str | None = Field(default=None, max_length=2000)
 

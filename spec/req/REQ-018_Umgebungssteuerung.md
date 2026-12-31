@@ -164,7 +164,7 @@ Die Oberfläche nennt jedes Gerät aus `failed` namentlich in einer Meldung, die
 - **Manueller Befehl:** Widerspricht er der Vorgabe, antwortet die API mit 409 `ACTUATOR_LOCKED`; mit `confirm_locked=true` wird er ausgeführt. Die Sperre bleibt. Ein Befehl in Richtung der Vorgabe (Rückmeldung „Ausschalten“ eines manuellen Aktors) braucht keine Bestätigung.
 - **Zweites Szenario:** Es kommt zum ersten dazu, je Gerät gilt die strengere Vorgabe: **aus** vor **halten** vor **ein**. Bei Brand-Alarm und CO₂-Leck zugleich ist die Abluft aus, denn sie würde das Feuer anfachen. Wird nur eines der beiden aufgehoben, stellt das System die verbleibende Vorgabe her.
 - **Später angelegte Geräte:** Die Sperre richtet sich nach dem Typ. Ein passendes Gerät ist sofort gesperrt; geschaltet wird es nicht.
-- **Nicht erreichte Geräte** sind ebenso gesperrt. Kommt Home Assistant zurück, sendet die Regelschleife die Vorgabe erneut, bis sie bestätigt ist oder ein Nutzer einen Befehl **gegen** die Vorgabe gibt. Ein gescheiterter Befehl in Richtung der Vorgabe beendet das nicht. Wiederholungen erzeugen weder Ereignis noch Aufgabe. Das gilt auch für gesperrte und geschlossene Mandanten, dort ohne Aufgabe.
+- **Nicht erreichte Geräte** sind ebenso gesperrt. Kommt Home Assistant zurück, sendet die Regelschleife die Vorgabe erneut, bis sie bestätigt ist oder ein Nutzer einen Befehl **gegen** die Vorgabe bestätigt (`confirmed_against_stop` am Ereignis). Ein Befehl ohne diese Bestätigung, den die Notabschaltung überholt hat, zählt nicht: Die Vorgabe geht erneut hinaus. Ein gescheiterter Befehl in Richtung der Vorgabe beendet das nicht. Wiederholungen erzeugen weder Ereignis noch Aufgabe. Das gilt auch für gesperrte und geschlossene Mandanten, dort ohne Aufgabe.
 - **Bestätigt** ist die Vorgabe nur durch einen erfolgreichen Befehl **seit** der jüngsten Notabschaltung für dieses Gerät, auch durch die Rückmeldung eines Nutzers an der Karte. Der gespeicherte Zustand allein genügt nicht: Das Gerät kann von Hand geschaltet oder gerade erst angelegt sein. `fulfilled` und das erneute Senden folgen derselben Regel. Ein MQTT-Aktor bleibt unbestätigt, bis es einen Broker-Client gibt.
 - **Offene Aufgaben der Automatik** für gehaltene Geräte werden geschlossen, damit niemand sie danach abarbeitet.
 - **Oberfläche:** Ein Banner zeigt Szenario, Zeit, betroffene Geräte und welche nicht bestätigt sind, für jeden Betrachter und nach dem Neuladen gleich. Die Karte eines unbestätigten Geräts zeigt „Unbekannt“ statt eines gespeicherten Zustands, der nur zufällig der Vorgabe entspricht. Ab Gärtner enthält es die Freigabe mit Rückfrage. Wer ausgelöst hat, zeigt die Oberfläche nicht und liefert die API nicht (Datenminimierung); die Person selbst sieht es in ihrer Datenauskunft.
@@ -875,6 +875,7 @@ class ControlEvent(BaseModel):
     triggered_by_rule_key: Optional[str] = None
     triggered_by_schedule_key: Optional[str] = None
     triggered_by_user: Optional[str] = None
+    confirmed_against_stop: bool = False  # trotz aktiver Notabschaltung bestätigt
     sensor_reading_at_trigger: Optional[float] = None
     notes: Optional[str] = Field(None, max_length=2000)
 
