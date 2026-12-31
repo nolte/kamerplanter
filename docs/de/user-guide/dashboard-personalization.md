@@ -66,7 +66,12 @@ Für fünf typische Fälle musst du dir die Widgets nicht selbst zusammensuchen.
 
 Das Dashboard gehört danach ganz dir: Du kannst es umbenennen, umbauen und löschen. Seine Widgets siehst du unabhängig von deiner Erfahrungsstufe.
 
-Kann ein Widget gerade nicht angezeigt werden, etwa weil du sein [Modul ausgeblendet](module-visibility.md) hast oder KI nicht eingeschaltet ist, lässt Kamerplanter es weg. Welche Widgets fehlen und warum, liest du im Dialog, bevor du das Dashboard anlegst. Möchtest du sie doch, blende zuerst das Modul ein.
+Kann ein Widget gerade nicht angezeigt werden, etwa weil du sein [Modul ausgeblendet](module-visibility.md) hast oder KI nicht eingeschaltet ist, lässt Kamerplanter es weg. Welche Widgets fehlen und warum, liest du im Dialog, bevor du das Dashboard anlegst. Möchtest du sie doch, sorge zuerst dafür, dass es sie gibt:
+
+- **Modul ausgeblendet:** Blende es unter [Modul-Sichtbarkeit](module-visibility.md) wieder ein.
+- **KI nicht eingeschaltet:** Das kannst du nicht selbst ändern. Wer sie einschaltet, steht unter [KI-Assistent](ai-assistant.md#so-ist-der-ki-assistent-aufgebaut-drei-stufen-freischaltung). Im Light-Modus gibt es diese Widgets nicht.
+
+Solange Kamerplanter noch nicht weiß, welche Widgets es bei dir gibt, kannst du keine Vorlage wählen. Lässt sich das nicht laden, steht im Dialog ein Hinweis mit dem Knopf **„Erneut versuchen"**.
 
 ---
 
@@ -154,13 +159,13 @@ Verlässt du die Ansicht, solange noch ungespeicherte Änderungen offen sind, fr
 
 ## Nicht verfügbare Widgets {#nicht-verfuegbare-widgets}
 
-Ein Widget kann in deinem Dashboard stehen, ohne dass es gerade nutzbar ist: Du hast sein Modul ausgeblendet, Smart Home ist ausgeschaltet, oder deine Version von Kamerplanter kennt es nicht. Ein solches Widget geht nicht verloren.
+Ein Widget kann in deinem Dashboard stehen, ohne dass es gerade nutzbar ist: Du hast sein Modul ausgeblendet, es braucht [KI](ai-assistant.md#so-ist-der-ki-assistent-aufgebaut-drei-stufen-freischaltung) und die ist nicht eingeschaltet, oder deine Version von Kamerplanter kennt es nicht. Ein solches Widget geht nicht verloren.
 
 - **Beim Ansehen** siehst du es nicht.
 - **Im Bearbeiten-Modus** steht an seiner Stelle ein Platzhalter „Nicht verfügbar" mit dem Grund und dem Knopf **„Entfernen"**.
 - **In den Einstellungen** steht der Grund beim Widget in der Liste „Anordnen & Größe", daneben das Symbol zum Entfernen. Auf dem Smartphone ist das der Weg zum Aufräumen.
 
-Sobald das Widget wieder verfügbar ist, zum Beispiel weil du sein Modul einblendest, erscheint es an seinem alten Platz.
+Sobald das Widget wieder verfügbar ist, zum Beispiel weil du sein Modul einblendest oder KI eingeschaltet wurde, erscheint es an seinem alten Platz.
 
 ---
 

@@ -66,7 +66,12 @@ For five typical cases you do not have to collect the widgets yourself. When cre
 
 The dashboard is all yours afterwards: you can rename, rebuild and delete it. You see its widgets whatever your experience level is.
 
-If a widget cannot be shown right now, for example because you have [hidden its module](module-visibility.md) or AI is not switched on, Kamerplanter leaves it out. The dialog tells you which widgets are missing and why before you create the dashboard. If you want them after all, show the module first.
+If a widget cannot be shown right now, for example because you have [hidden its module](module-visibility.md) or AI is not switched on, Kamerplanter leaves it out. The dialog tells you which widgets are missing and why before you create the dashboard. If you want them after all, make them available first:
+
+- **Module hidden:** show it again under [module visibility](module-visibility.md).
+- **AI not switched on:** you cannot change this yourself. Who switches it on is described under [AI Assistant](ai-assistant.md#how-the-ai-assistant-is-structured-three-stage-toggle). In Light Mode these widgets do not exist.
+
+As long as Kamerplanter does not know yet which widgets you have, you cannot choose a template. If that cannot be loaded, the dialog says so and offers the button **"Retry"**.
 
 ---
 
@@ -154,13 +159,13 @@ If you leave the view while changes are still unsaved, Kamerplanter asks first. 
 
 ## Unavailable Widgets {#unavailable-widgets}
 
-A widget can be on your dashboard without being usable right now: you have hidden its module, smart home is switched off, or your version of Kamerplanter does not know it. Such a widget is not lost.
+A widget can be on your dashboard without being usable right now: you have hidden its module, it needs [AI](ai-assistant.md#how-the-ai-assistant-is-structured-three-stage-toggle) and AI is not switched on, or your version of Kamerplanter does not know it. Such a widget is not lost.
 
 - **When viewing** the dashboard, you do not see it.
 - **In edit mode**, a placeholder "Not available" takes its place, with the reason and a **"Remove"** button.
 - **In the settings**, the reason is shown next to the widget in the "Arrange & size" list, together with an icon to remove it. On a phone this is the way to clean up.
 
-As soon as the widget is available again, for example because you show its module, it reappears in its old place.
+As soon as the widget is available again, for example because you show its module or AI was switched on, it reappears in its old place.
 
 ---
 
