@@ -71,6 +71,8 @@ interface DiaryEntryDialogProps {
   plantInstanceKey: string;
   /** `null` creates a new entry; an entry switches the dialog into edit mode. */
   entry: PlantDiaryEntry | null;
+  /** A new entry is a milestone and nothing else (REQ-055 PS-EVT-003, the "Verlauf" tab). */
+  milestoneOnly?: boolean;
   onClose: () => void;
   onSaved: (entry: PlantDiaryEntry) => void;
 }
@@ -122,6 +124,7 @@ export default function DiaryEntryDialog({
   open,
   plantInstanceKey,
   entry,
+  milestoneOnly = false,
   onClose,
   onSaved,
 }: DiaryEntryDialogProps) {
@@ -169,7 +172,7 @@ export default function DiaryEntryDialog({
   useEffect(() => {
     if (!open) return;
     reset({
-      entry_type: entry?.entry_type ?? 'observation',
+      entry_type: entry?.entry_type ?? (milestoneOnly ? 'milestone' : 'observation'),
       milestone_kind: entry?.milestone_kind ?? '',
       title: entry?.title ?? '',
       text: entry?.text ?? '',
@@ -183,7 +186,7 @@ export default function DiaryEntryDialog({
     // and it keeps the fetching effect free of synchronous state writes.
     setEnvPreview(null);
     setEnvLoading(!entry);
-  }, [open, entry, reset]);
+  }, [open, entry, milestoneOnly, reset]);
 
   // Load the preview only when a *new* entry is being written. Editing never
   // re-captures (the server protects the fields), so previewing there would show
@@ -291,7 +294,9 @@ export default function DiaryEntryDialog({
       data-testid="diary-entry-dialog"
     >
       <DialogTitle id="diary-entry-dialog-title">
-        {entry ? t('pages.plantDiary.editEntry') : t('pages.plantDiary.createEntry')}
+        {entry
+          ? t('pages.plantDiary.editEntry')
+          : t(milestoneOnly ? 'pages.plantTimeline.recordMilestone' : 'pages.plantDiary.createEntry')}
       </DialogTitle>
       <DialogContent>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
@@ -300,12 +305,14 @@ export default function DiaryEntryDialog({
 
         <form onSubmit={handleSubmit(onSubmit)} noValidate>
           <FormRow>
-            <FormSelectField
-              name="entry_type"
-              control={control}
-              label={t('pages.plantDiary.entryType')}
-              options={typeOptions}
-            />
+            {!milestoneOnly && (
+              <FormSelectField
+                name="entry_type"
+                control={control}
+                label={t('pages.plantDiary.entryType')}
+                options={typeOptions}
+              />
+            )}
             <FormTextField
               name="title"
               control={control}

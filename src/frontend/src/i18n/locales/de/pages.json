@@ -5183,6 +5183,67 @@
         "error": "Der Abruf konnte nicht gestartet werden. Prüfe deine Verbindung und versuche es erneut."
       }
     },
+    "plantTimeline": {
+      "tabTitle": "Verlauf",
+      "sectionTitle": "Was mit dieser Pflanze passiert ist",
+      "intro": "Hier steht, was Kamerplanter zu dieser Pflanze festgehalten hat, das Neueste zuerst. Die Einträge entstehen von selbst, wenn du gießt, ein Foto machst oder ins Tagebuch schreibst.",
+      "recordMilestone": "Meilenstein festhalten",
+      "loadMore": "Ältere laden",
+      "loaded_one": "{{count}} Eintrag geladen",
+      "loaded_other": "{{count}} Einträge geladen",
+      "showAll_one": "{{count}} weiteren zeigen",
+      "showAll_other": "{{count}} weitere zeigen",
+      "showLess": "Weniger zeigen",
+      "originUnknownHint": "Wer oder was das ausgelöst hat, sagt der Eintrag nicht.",
+      "groupTitle": "{{number}} × {{type}}",
+      "newPhase": "Neue Phase: {{phase}}",
+      "careDone": "Erledigt: {{care}}",
+      "notShown": "Nicht gezeigt",
+      "whoSees": "Wer darf das sehen? {{who}}",
+      "origin": "Herkunft: {{origin}}",
+      "actor": {
+        "me": "Du",
+        "someone": "Jemand anderes"
+      },
+      "propagationRole": {
+        "parent": "als Mutterpflanze",
+        "child": "als Nachkomme"
+      },
+      "measured": {
+        "height_cm": "Höhe {{value}}",
+        "leaf_length_cm": "Blattlänge {{value}}",
+        "stem_diameter_mm": "Stängel {{value}}",
+        "leaf_count": "Blätter: {{value}}",
+        "count": "Anzahl: {{value}}"
+      },
+      "source": {
+        "diary": "Zum Tagebuch",
+        "phases": "Zu den Phasen",
+        "photos": "Zu den Fotos",
+        "watering": "Zum Gießprotokoll",
+        "feeding": "Zur Düngung",
+        "harvest": "Zur Ernte",
+        "propagation": "Zur Vermehrung",
+        "plant": "Zu den Pflanzendaten"
+      },
+      "filters": {
+        "types": "Art",
+        "more": "Mehr Filter",
+        "fewer": "Weniger Filter",
+        "origins": "Herkunft",
+        "from": "Von",
+        "to": "Bis",
+        "rangeInvalid": "Das Enddatum liegt vor dem Startdatum.",
+        "reset": "Filter zurücksetzen"
+      },
+      "emptyTitle": "Hier steht noch nichts",
+      "emptyDescription": "Das heißt nicht, dass nichts passiert ist: Der Verlauf sammelt erst seit Kurzem. Was vorher war, findest du bei Tagebuch, Phasen, Gießprotokoll und Fotos.",
+      "noMatchTitle": "Nichts gefunden",
+      "noMatchDescription": "Zu diesen Filtern gibt es keinen Eintrag.",
+      "endOfMatches": "Mehr Einträge gibt es zu diesen Filtern nicht.",
+      "olderMissing": "Älteres kann hier fehlen: Der Verlauf sammelt erst seit Kurzem. Was vorher war, findest du bei Tagebuch, Phasen, Gießprotokoll und Fotos.",
+      "end": "Das war alles seit dem Pflanzen."
+    },
     "plantDiary": {
       "tabTitle": "Tagebuch",
       "sectionTitle": "Tagebuch dieser Pflanze",

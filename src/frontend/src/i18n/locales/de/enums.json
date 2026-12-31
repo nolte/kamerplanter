@@ -1182,6 +1182,51 @@
       "repot": "Umgetopft",
       "other": "Etwas anderes"
     },
+    "plantEventType": {
+      "planted": "Gepflanzt",
+      "phase_changed": "Neue Phase",
+      "watered": "Gegossen",
+      "fertilized": "Gedüngt",
+      "care_done": "Gepflegt",
+      "repotted": "Umgetopft",
+      "pruned": "Zurückgeschnitten",
+      "moved": "Umgesetzt",
+      "new_leaf": "Neues Blatt",
+      "flower": "Blüte",
+      "fruit": "Frucht",
+      "recovered": "Wieder gesund",
+      "milestone": "Meilenstein",
+      "measurement": "Gemessen",
+      "photo_added": "Foto",
+      "journal_entry": "Tagebucheintrag",
+      "problem_noted": "Problem bemerkt",
+      "pest_detected": "Schädling entdeckt",
+      "disease_detected": "Krankheit entdeckt",
+      "treatment_applied": "Behandelt",
+      "harvested": "Geerntet",
+      "propagated": "Vermehrt",
+      "removed": "Entfernt"
+    },
+    "phaseEventLabel": {
+      "germinated": "Gekeimt",
+      "flowering_started": "Blüte hat begonnen"
+    },
+    "eventOrigin": {
+      "user": "Mensch",
+      "system": "Kamerplanter",
+      "sensor": "Sensor",
+      "home_assistant": "Home Assistant",
+      "automation": "Automation",
+      "ai": "KI",
+      "import": "Import",
+      "backfill": "Nachgetragen",
+      "unknown": "Herkunft unbekannt"
+    },
+    "eventVisibility": {
+      "internal": "Nur ich und mein Haushalt",
+      "followers": "Nur für Folgende auf Mastodon",
+      "public": "Für alle im Netz auffindbar"
+    },
     "diaryAnalysisState": {
       "none": "Nicht markiert",
       "requested": "Wartet auf Analyse",

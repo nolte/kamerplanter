@@ -5183,6 +5183,67 @@
         "error": "The fetch could not be started. Check your connection and try again."
       }
     },
+    "plantTimeline": {
+      "tabTitle": "History",
+      "sectionTitle": "What happened to this plant",
+      "intro": "This is what Kamerplanter has recorded about this plant, newest first. The entries appear by themselves when you water, take a photo or write in the diary.",
+      "recordMilestone": "Record a milestone",
+      "loadMore": "Load older entries",
+      "loaded_one": "{{count}} entry loaded",
+      "loaded_other": "{{count}} entries loaded",
+      "showAll_one": "Show {{count}} more",
+      "showAll_other": "Show {{count}} more",
+      "showLess": "Show less",
+      "originUnknownHint": "The entry does not say who or what caused this.",
+      "groupTitle": "{{number}} × {{type}}",
+      "newPhase": "New phase: {{phase}}",
+      "careDone": "Done: {{care}}",
+      "notShown": "Not shown",
+      "whoSees": "Who can see this? {{who}}",
+      "origin": "Origin: {{origin}}",
+      "actor": {
+        "me": "You",
+        "someone": "Someone else"
+      },
+      "propagationRole": {
+        "parent": "as the mother plant",
+        "child": "as an offspring"
+      },
+      "measured": {
+        "height_cm": "Height {{value}}",
+        "leaf_length_cm": "Leaf length {{value}}",
+        "stem_diameter_mm": "Stem {{value}}",
+        "leaf_count": "Leaves: {{value}}",
+        "count": "Count: {{value}}"
+      },
+      "source": {
+        "diary": "Open the diary",
+        "phases": "Open the phases",
+        "photos": "Open the photos",
+        "watering": "Open the watering log",
+        "feeding": "Open the feeding",
+        "harvest": "Open the harvest",
+        "propagation": "Open propagation",
+        "plant": "Open the plant data"
+      },
+      "filters": {
+        "types": "Kind",
+        "more": "More filters",
+        "fewer": "Fewer filters",
+        "origins": "Origin",
+        "from": "From",
+        "to": "To",
+        "rangeInvalid": "The end date is before the start date.",
+        "reset": "Reset filters"
+      },
+      "emptyTitle": "Nothing here yet",
+      "emptyDescription": "That does not mean nothing happened: the history only started collecting recently. For what came before, look at the diary, phases, watering log and photos.",
+      "noMatchTitle": "Nothing found",
+      "noMatchDescription": "No entry matches these filters.",
+      "endOfMatches": "There are no more entries for these filters.",
+      "olderMissing": "Older entries may be missing here: the history only started collecting recently. For what came before, look at the diary, phases, watering log and photos.",
+      "end": "That is everything since planting."
+    },
     "plantDiary": {
       "tabTitle": "Diary",
       "sectionTitle": "Diary of this plant",
