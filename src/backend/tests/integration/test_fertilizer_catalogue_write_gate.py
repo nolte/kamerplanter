@@ -109,3 +109,53 @@ def test_the_owner_still_edits_and_deletes_its_own_fertilizer(env) -> None:
     env.caller.as_a("lead")
     assert env.client.delete(f"{BASE}/{key}").status_code == 204
     assert _stored(env, key) is None
+
+
+def _plan_with(env, fertilizer: str, tenant: str, name: str) -> None:
+    key = f"plan-{next(_counter)}"
+    env.db.collection("nutrient_plans").insert({"_key": key, "tenant_key": tenant, "name": name})
+    env.db.collection("nutrient_plan_phase_entries").insert(
+        {
+            "plan_key": key,
+            "phase_name": "vegetative",
+            "delivery_channels": [{"fertilizer_dosages": [{"fertilizer_key": fertilizer, "ml_per_liter": 1.0}]}],
+        }
+    )
+
+
+def test_a_fertilizer_a_plan_still_doses_is_not_deleted(env) -> None:
+    """F-61: the dose would name nothing, and the garden could no longer be exported."""
+    key = _row(env, "tenant-alice")
+    _plan_with(env, key, "tenant-alice", "Tomaten")
+    _plan_with(env, key, "tenant-alice", "Bohnen")
+    env.caller.as_a("lead")
+
+    refused = env.client.delete(f"{BASE}/{key}")
+
+    assert (refused.status_code, refused.json()["error_code"]) == (409, "RESOURCE_IN_USE"), refused.text
+    assert "'Bohnen', 'Tomaten'" in refused.json()["message"]
+    assert _stored(env, key) is not None
+
+    env.db.collection("nutrient_plan_phase_entries").truncate()
+    assert env.client.delete(f"{BASE}/{key}").status_code == 204
+
+
+def test_a_shared_fertilizer_counts_the_plans_of_other_tenants_without_naming_them(env) -> None:
+    key = _row(env, "")
+    _plan_with(env, key, "tenant-bob", "Bobs Geheimplan")
+    _plan_with(env, key, "", "Mitgeliefert")
+    env.caller.as_a("lead", platform_admin=True)
+
+    refused = env.client.delete(f"{BASE}/{key}")
+
+    assert refused.status_code == 409, refused.text
+    assert "'Mitgeliefert'" in refused.json()["message"] and "1 plan(s) of other tenants" in refused.json()["message"]
+    assert "Bobs" not in refused.text
+    assert _stored(env, key) is not None
+
+
+def test_who_may_not_delete_learns_nothing_about_the_plans(env) -> None:
+    key = _row(env, "tenant-bob")
+    _plan_with(env, key, "tenant-bob", "Bobs Plan")
+    env.caller.as_a("lead")
+    assert env.client.delete(f"{BASE}/{key}").status_code == 404

@@ -84,3 +84,8 @@ class IFertilizerRepository(ABC):
 
     @abstractmethod
     def get_nutrient_plan_usage(self, key: FertilizerKey, *, tenant_key: str) -> list[dict]: ...
+
+    @abstractmethod
+    def plans_dosing(self, key: FertilizerKey, *, tenant_key: str) -> tuple[list[str], int]:
+        """``(names, others)``: the plans of ``tenant_key`` and the shared ones that dose the product, sorted by name,
+        and the number of other tenants' plans that do."""
