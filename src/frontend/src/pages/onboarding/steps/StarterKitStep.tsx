@@ -95,6 +95,7 @@ export default function StarterKitStep({
                   />
                   <Chip
                     label={t(`enums.starterKitDifficulty.${kit.difficulty}`)}
+                    data-testid="kit-difficulty"
                     size="small"
                     variant="outlined"
                     color={
@@ -108,6 +109,7 @@ export default function StarterKitStep({
                   {kit.toxicity_warning && (
                     <Chip
                       label={t('pages.onboarding.kitToxicityWarning')}
+                      data-testid="kit-toxicity-warning"
                       size="small"
                       color="warning"
                     />
