@@ -51,6 +51,11 @@ What the helper guarantees, and what the unit tests pin against a fake driver:
   on); a document-level lock contended inside the body still surfaces as the
   server's ``1200``.
 
+* **One transaction, however many repositories write in it.** A repository built on the handle writes through it, and
+  its own ``with stream_transaction(self._db, …)`` joins the open transaction instead of opening a second one (F-9).
+  Only the outermost block commits, aborts and reports. A joined block therefore undoes nothing by itself: an error
+  the outer body catches leaves what was written before it in place.
+
 Not a retry loop, deliberately: whether a lost race is resolved by re-reading
 (``1200``) or by adopting the winner (``1210``) is the caller's decision — see
 ``CareReminderService`` — and a helper that retried would make it for them.
@@ -290,6 +295,12 @@ class StreamTransaction:
     def entity(self) -> str:
         return self._entity
 
+    def require_declared(self, write: Sequence[str]) -> None:
+        """Refuse a joined block that writes a collection this transaction was not opened for."""
+        undeclared = sorted(set(write) - set(self._write))
+        if undeclared:
+            raise ValueError(f"the open transaction ({self._entity}) does not declare {undeclared} for writing")
+
     @property
     def aql(self) -> TransactionAql:
         """``txn.aql.execute(...)`` runs inside the transaction, bounded by the remaining budget."""
@@ -374,7 +385,7 @@ def _typed(error: BaseException, *, entity: str) -> BaseException:
 
 @contextmanager
 def stream_transaction(
-    db: StandardDatabase,
+    db: StandardDatabase | StreamTransaction,
     *,
     write: Sequence[str],
     read: Sequence[str] = (),
@@ -387,7 +398,8 @@ def stream_transaction(
     """Run the body atomically: commit once on success, abort on any failure, typed conflicts, a time budget.
 
     Args:
-        db: The synchronous database the transaction is opened on.
+        db: The synchronous database the transaction is opened on, or the handle of an open transaction, which the
+            body then joins: its budget, its commit, and ``write``/``exclusive`` must be declared there.
         write: Every collection the body writes. A collection written but not
             declared makes ArangoDB refuse the write, so this is the contract,
             not a hint.
@@ -422,6 +434,12 @@ def stream_transaction(
     if not math.isfinite(time_budget_seconds) or time_budget_seconds <= 0:
         raise ValueError(f"time_budget_seconds must be a positive finite number, got {time_budget_seconds!r}")
     about = entity or write[0]
+
+    if isinstance(db, StreamTransaction):
+        db.require_declared([*write, *exclusive])
+        db.check_budget()
+        yield db
+        return
 
     started = clock()
     # A failure to OPEN the transaction — a collection lock not granted within
