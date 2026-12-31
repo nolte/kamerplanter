@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import re
 import time
 import warnings
@@ -3633,6 +3634,10 @@ return p.probe;
         asserts on drawer state afterwards must re-open it.
         """
         locator = (By.CSS_SELECTOR, f"[data-testid='nav-{path}']")
+        # A fresh page may not have mounted its shell yet. Without this wait "no sidebar" was read one render too
+        # early and the test went by URL, past the drawer it is about.
+        with contextlib.suppress(TimeoutException):
+            self.poll(timeout).until(lambda _d: self.is_present(self.SIDEBAR_ROOT))
         self.ensure_sidebar_open(timeout=timeout)
         item = next(
             (
