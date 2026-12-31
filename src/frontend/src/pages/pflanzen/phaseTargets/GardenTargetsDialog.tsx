@@ -164,7 +164,7 @@ export default function GardenTargetsDialog({ open, onClose, onSaved, climate, s
         name={target.name}
         control={control}
         label={label}
-        helpTerm={target.term}
+        helpTerm={target.helpTerm}
         min={target.min}
         max={target.max}
         step={target.step}

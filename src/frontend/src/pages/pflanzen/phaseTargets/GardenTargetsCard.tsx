@@ -127,7 +127,7 @@ function TargetRow({ field, target, hasCatalogueProfile, photoperiodSource }: Ta
         <Typography variant="body2" color="text.secondary">
           {t(field.labelKey)}
         </Typography>
-        {field.term && <HelpTooltip term={field.term} iconOnly />}
+        {field.helpTerm && <HelpTooltip term={field.helpTerm} iconOnly />}
       </Box>
       <Box sx={{ textAlign: 'right' }}>
         <Box sx={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', alignItems: 'center', gap: 0.75 }}>
