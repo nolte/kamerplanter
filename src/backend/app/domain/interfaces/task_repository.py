@@ -1,10 +1,11 @@
-from abc import ABC, abstractmethod
+from abc import abstractmethod
 from collections.abc import Sequence
 from datetime import date, datetime
 from typing import Any
 
 from app.common.enums import ReminderType, TaskStatus
 from app.common.types import TaskKey, WorkflowExecutionKey, WorkflowTemplateKey
+from app.domain.interfaces.stored_owner import IStoredOwner
 from app.domain.models.task import (
     Task,
     TaskAuditEntry,
@@ -17,7 +18,7 @@ from app.domain.models.task import (
 )
 
 
-class ITaskRepository(ABC):
+class ITaskRepository(IStoredOwner):
     # ── WorkflowTemplate CRUD ──
     @abstractmethod
     def get_all_workflow_templates(

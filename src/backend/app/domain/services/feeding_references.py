@@ -20,6 +20,7 @@ from __future__ import annotations
 from typing import Protocol
 
 from app.common.exceptions import NotFoundError
+from app.common.stored_documents import read_if_owned
 from app.domain.models.nutrient_plan import NutrientPlan
 from app.domain.models.tank import Tank, TankFillEvent
 
@@ -31,6 +32,11 @@ class FillEventAnchors(Protocol):
 
     def get_by_key(self, key: str) -> Tank | None: ...
 
+    def stored_owner(self, key: str) -> str | None:
+        """The tenant stored on the **tank** ``key``."""
+
+    def stored_fill_event_tank(self, key: str) -> str | None: ...
+
 
 def require_owned_fill_event(anchors: FillEventAnchors | None, key: str, tenant_key: str) -> TankFillEvent:
     """The fill event *key*, when its tank belongs to *tenant_key*; else 404.
@@ -40,8 +46,15 @@ def require_owned_fill_event(anchors: FillEventAnchors | None, key: str, tenant_
     """
     if anchors is None or not tenant_key:
         raise NotFoundError("TankFillEvent", key)
-    event = anchors.get_fill_event(key)
-    tank = anchors.get_by_key(event.tank_key) if event is not None and event.tank_key else None
+    source: FillEventAnchors = anchors
+    event = read_if_owned(
+        lambda: source.get_fill_event(key),
+        lambda: source.stored_owner(source.stored_fill_event_tank(key) or "") == tenant_key,
+    )
+    tank_key = event.tank_key if event is not None else None
+    tank = None
+    if tank_key:
+        tank = read_if_owned(lambda: source.get_by_key(tank_key), lambda: source.stored_owner(tank_key) == tenant_key)
     if event is None or tank is None or tank.tenant_key != tenant_key:
         raise NotFoundError("TankFillEvent", key)
     return event

@@ -5,6 +5,7 @@ from typing import Any, ClassVar
 from arango.database import StandardDatabase
 
 from app.common.exceptions import NotFoundError
+from app.common.stored_documents import read_if_owned
 from app.common.types import FertilizerKey, NutrientPlanKey, NutrientPlanPhaseEntryKey
 from app.data_access.arango import collections as col
 from app.data_access.arango.base_repository import BaseArangoRepository
@@ -186,8 +187,8 @@ class ArangoNutrientPlanRepository(BaseArangoRepository[NutrientPlan], INutrient
         :func:`~app.common.tenant_guard.verify_tenant_ownership`.
         """
         self._require_tenant_key(tenant_key, "get_readable_or_raise")
-        plan = self.get_or_raise(key)
-        if plan.tenant_key not in ("", tenant_key):
+        plan = read_if_owned(lambda: self.get_or_raise(key), lambda: self.stored_owner(key) in ("", tenant_key))
+        if plan is None or plan.tenant_key not in ("", tenant_key):
             raise NotFoundError("NutrientPlan", key)
         return plan
 

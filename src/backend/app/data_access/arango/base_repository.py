@@ -679,6 +679,11 @@ class BaseArangoRepository[TModel: BaseModel]:
             return None
         return self._from_doc(doc)
 
+    def stored_owner(self, key: str) -> str | None:
+        """See :class:`~app.domain.interfaces.stored_owner.IStoredOwner`."""
+        doc = self._get_doc(key)
+        return None if doc is None else str(doc.get("tenant_key") or "")
+
     def _list_builder(
         self,
         offset: int,

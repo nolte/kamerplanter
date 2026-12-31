@@ -159,6 +159,13 @@ _DECLARED_CULTIVAR_SURFACE: dict[str, _Surface] = {
             "make the two indistinguishable outcomes distinguishable again."
         ),
     ),
+    "stored_cultivar_owner": _Surface(
+        narrows=False,
+        why=(
+            "Returns only the stored ``tenant_key`` of one row, for the service that decides whether a cultivar "
+            "nobody can read any more is an error or absent (#1061). It hands out no cultivar."
+        ),
+    ),
     "get_cultivar_or_raise": _Surface(
         narrows=False,
         why="Same system-context single-row load as ``get_cultivar_by_key``, raising variant.",

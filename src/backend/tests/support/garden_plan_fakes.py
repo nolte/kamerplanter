@@ -75,6 +75,13 @@ class FakeSites:
     def get_site_by_key(self, key):
         return self.sites.get(key)
 
+    def stored_owner(self, key):
+        return self.sites[key].tenant_key if key in self.sites else None
+
+    def stored_location_site(self, key):
+        location = self.repo.locations.get(key) if self.repo is not None else None
+        return location.site_key if location is not None else None
+
     def get_site_or_raise(self, key):
         from app.common.exceptions import NotFoundError
 

@@ -1,4 +1,4 @@
-from abc import ABC, abstractmethod
+from abc import abstractmethod
 from typing import Any
 
 from app.common.types import (
@@ -6,10 +6,15 @@ from app.common.types import (
     MaintenanceScheduleKey,
     TankKey,
 )
+from app.domain.interfaces.stored_owner import IStoredOwner
 from app.domain.models.tank import MaintenanceLog, MaintenanceSchedule, Tank, TankFillEvent, TankReading, TankState
 
 
-class ITankRepository(ABC):
+class ITankRepository(IStoredOwner):
+    def stored_fill_event_tank(self, key: str) -> str | None:
+        """The ``tank_key`` stored on the fill event ``key``, also of one that no longer satisfies its model."""
+        return None
+
     # ── Tank CRUD ──────────────────────────────────────────────────────
 
     @abstractmethod

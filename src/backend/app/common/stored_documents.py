@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 
 import structlog
@@ -15,6 +15,33 @@ logger = structlog.get_logger(__name__)
 
 def _broken_fields(exc: PydanticValidationError) -> list[str]:
     return sorted({".".join(str(part) for part in error["loc"]) for error in exc.errors()})
+
+
+def read_if_owned[T](read: Callable[[], T | None], is_owned: Callable[[], bool]) -> T | None:
+    """``read()``; a document that no longer satisfies its model raises only for its owner and is absent for others.
+
+    The model refuses the document before a caller can compare its tenant. Passed on, that refusal told a foreign
+    tenant that the key exists and which field is broken, where a readable foreign document answers like an unknown
+    key (#1061). ``is_owned`` therefore asks the document as it is stored; only for one that cannot be read.
+    """
+    try:
+        return read()
+    except PydanticValidationError, StoredDocumentInvalidError:
+        if not is_owned():
+            return None
+        raise
+
+
+def owned_or_conflict[T](
+    read: Callable[[], T | None], is_owned: Callable[[], bool], *, entity: str, key: str
+) -> T | None:
+    """:func:`read_if_owned` for a read by key: the owner's unreadable document is the 409, not the model's error."""
+    try:
+        return read_if_owned(read, is_owned)
+    except PydanticValidationError as exc:
+        fields = _broken_fields(exc)
+        logger.warning("stored_document.unreadable", entity=entity, key=key, fields=fields)
+        raise StoredDocumentInvalidError(entity, key, fields) from None
 
 
 @contextmanager

@@ -1,12 +1,13 @@
-from abc import ABC, abstractmethod
+from abc import abstractmethod
 from collections.abc import Collection
 from typing import Any
 
 from app.common.types import PlantID, SlotKey
+from app.domain.interfaces.stored_owner import IStoredOwner
 from app.domain.models.plant_instance import PlantInstance
 
 
-class IPlantInstanceRepository(ABC):
+class IPlantInstanceRepository(IStoredOwner):
     @abstractmethod
     def list_window(
         self,

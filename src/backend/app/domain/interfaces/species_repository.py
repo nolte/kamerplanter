@@ -1,12 +1,17 @@
-from abc import ABC, abstractmethod
+from abc import abstractmethod
 from collections.abc import Collection
 from typing import Any
 
 from app.common.types import CultivarKey, FamilyKey, SpeciesKey
+from app.domain.interfaces.stored_owner import IStoredOwner
 from app.domain.models.species import Cultivar, Species
 
 
-class ISpeciesRepository(ABC):
+class ISpeciesRepository(IStoredOwner):
+    def stored_cultivar_owner(self, key: str) -> str | None:
+        """:meth:`stored_owner` of a cultivar."""
+        return None
+
     @abstractmethod
     def get_all(
         self, offset: int = 0, limit: int = 50, *, tenant_key: str | None = None

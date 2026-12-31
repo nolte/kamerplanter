@@ -190,6 +190,12 @@ class _MemoSiteReads:
     def get_slot_by_key(self, key: str) -> Slot | None:
         return _remembered(self._slots, key, lambda: self._site_repo.get_slot_by_key(key))
 
+    def stored_owner(self, key: str) -> str | None:
+        return self._site_repo.stored_owner(key)
+
+    def stored_location_site(self, key: str) -> str | None:
+        return self._site_repo.stored_location_site(key)
+
 
 class _PageReads:
     """Catalogue and site reads of one page of plants, each distinct key read once (MT-032, #2128).
