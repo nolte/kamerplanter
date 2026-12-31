@@ -383,6 +383,8 @@ def get_actuator_service() -> ActuatorService:
         site_repo=get_site_repo(),
         # MT-015 (#2112): an actuator only switches an entity granted to its tenant.
         ha_entity_grants=get_ha_entity_grant_service(),
+        # Closes the manual tasks a later command made obsolete, with their notifications (#3463).
+        task_service=get_task_service,
     )
 
 
@@ -889,8 +891,28 @@ def get_sync_run_repo() -> ArangoSyncRunRepository:
     return ArangoSyncRunRepository(get_db())
 
 
+def get_shipped_species_keys() -> set[str]:
+    """Keys of the global species that ship: what the bulk reference image run covers (#3472)."""
+    from app.data_access.arango.base_repository import get_all_pages
+    from app.migrations import shipped_species
+
+    return {
+        s.key
+        for s in get_all_pages(get_species_repo(), tenant_key="")
+        if s.key and shipped_species.is_shipped_species_name(s.scientific_name)
+    }
+
+
 def get_enrichment_engine() -> EnrichmentEngine:
-    return EnrichmentEngine(get_species_repo(), get_mapping_repo(), get_sync_run_repo(), get_family_repo())
+    from app.migrations.shipped_species import is_shipped_species_name
+
+    return EnrichmentEngine(
+        get_species_repo(),
+        get_mapping_repo(),
+        get_sync_run_repo(),
+        get_family_repo(),
+        is_shipped=is_shipped_species_name,
+    )
 
 
 def get_enrichment_service() -> EnrichmentService:

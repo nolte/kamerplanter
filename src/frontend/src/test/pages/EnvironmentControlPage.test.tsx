@@ -114,7 +114,8 @@ describe('EnvironmentControlPage', () => {
       http.post(`${T}/actuators/:key/command`, () =>
         // Home Assistant unreachable — backend still returns 201 but success:false,
         // degrading gracefully to a manual fallback task (REQ-018 §6).
-        HttpResponse.json({ key: 'ev1', success: false, new_state: 'off' }),
+        // `event_source` says that the task exists.
+        HttpResponse.json({ key: 'ev1', success: false, event_source: 'fallback_task', new_state: 'off' }),
       ),
     );
     renderPage();
@@ -123,6 +124,20 @@ describe('EnvironmentControlPage', () => {
     await waitFor(() =>
       expect(screen.getByText(/hinterlegt/)).toBeInTheDocument(),
     );
+  });
+
+  it('does not claim a task when none could be stored (#3463)', async () => {
+    const user = userEvent.setup();
+    mockActuators([ACTUATOR]);
+    server.use(
+      http.post(`${T}/actuators/:key/command`, () =>
+        HttpResponse.json({ key: 'ev1', success: false, event_source: 'manual', new_state: 'off' }),
+      ),
+    );
+    renderPage();
+    await user.click(await screen.findByTestId('turn-on-act1'));
+    expect(await screen.findByText(/wurde nicht geschaltet/)).toHaveTextContent(/keine Aufgabe/);
+    expect(screen.queryByText(/hinterlegt/)).toBeNull();
   });
 
   it('reports a network error when a command fails to send', async () => {
@@ -235,6 +250,81 @@ describe('EnvironmentControlPage', () => {
       expect(screen.getAllByText(/Abluft/).length).toBeGreaterThan(1),
     );
     expect(screen.getByText(/konnten NICHT abgeschaltet werden/)).toBeInTheDocument();
+    // No manual actuator among them, so no hint about manual ones.
+    expect(screen.queryByText(/Manuelle Aktoren:/)).toBeNull();
+  });
+
+  it('keeps every device to switch by hand on the page and says whether a task exists (#3463)', async () => {
+    const user = userEvent.setup();
+    mockActuators([
+      ACTUATOR,
+      { ...ACTUATOR, key: 'act2', name: 'Abluft', protocol: 'manual' },
+      { ...ACTUATOR, key: 'act3', name: 'Pumpe', protocol: 'mqtt' },
+    ]);
+    server.use(
+      http.post(`${T}/emergency-stop`, () =>
+        HttpResponse.json({
+          scenario: 'fire_alarm',
+          stopped: ['act1'],
+          forced_on: [],
+          failed: ['act2', 'act3'],
+          task_created: ['act2'],
+        }),
+      ),
+    );
+    renderPage();
+    await waitFor(() => expect(screen.getByTestId('emergency-stop-button')).toBeEnabled());
+    await user.click(screen.getByTestId('emergency-stop-button'));
+    await user.click(await screen.findByTestId('confirm-dialog-confirm'));
+
+    const result = await screen.findByTestId('emergency-stop-result');
+    expect(result).toHaveAttribute('role', 'alert');
+    expect(result).toHaveTextContent(/2 Aktor\(en\) konnten NICHT abgeschaltet werden/);
+    expect(within(result).getByTestId('emergency-failed-act2')).toHaveTextContent('Abluft (Aufgabe angelegt)');
+    expect(within(result).getByTestId('emergency-failed-act3')).toHaveTextContent('Pumpe (keine Aufgabe angelegt)');
+    expect(within(result).queryByText(/Hauptlicht/)).toBeNull();
+
+    // Only the manual device keeps its state until the user reports the switch.
+    expect(result).toHaveTextContent(/Manuelle Aktoren: .*„Ausschalten“/);
+
+    // While the confirm dialog fades out, the page behind it is aria-hidden and an alert is not announced:
+    // focus moves to the result once the dialog is gone.
+    await waitFor(() => expect(result).toHaveFocus());
+    expect(result.closest('[aria-hidden="true"]')).toBeNull();
+    expect(screen.queryByTestId('confirm-dialog')).not.toBeInTheDocument();
+    await user.click(within(result).getByRole('button', { name: 'Schließen' }));
+    expect(screen.queryByTestId('emergency-stop-result')).toBeNull();
+  });
+
+  it('does not call a command "sent" when it only created a task for a manual actuator (#3463)', async () => {
+    const user = userEvent.setup();
+    mockActuators([{ ...ACTUATOR, protocol: 'manual' }]);
+    server.use(
+      http.post(`${T}/actuators/:key/command`, () =>
+        HttpResponse.json({ key: 'ev1', success: true, event_source: 'fallback_task', new_state: 'on' }),
+      ),
+    );
+    renderPage();
+    await user.click(await screen.findByTestId('turn-on-act1'));
+    expect(await screen.findByText(/hinterlegt/)).toBeInTheDocument();
+    expect(screen.queryByText('Befehl gesendet.')).toBeNull();
+  });
+
+  it('does not claim that MQTT and manual actuators are online (#3463)', async () => {
+    mockActuators([
+      ACTUATOR,
+      { ...ACTUATOR, key: 'act2', name: 'Pumpe', protocol: 'mqtt' },
+      { ...ACTUATOR, key: 'act3', name: 'Abluft', protocol: 'manual' },
+    ]);
+    renderPage();
+    const mqtt = await screen.findByTestId('actuator-card-act2');
+    const manual = screen.getByTestId('actuator-card-act3');
+    expect(within(mqtt).queryByText('Online')).toBeNull();
+    expect(within(mqtt).getByText(/MQTT-Steuerung ist noch nicht verfügbar/)).toBeInTheDocument();
+    expect(within(manual).queryByText('Online')).toBeNull();
+    expect(within(manual).queryByText(/noch nicht verfügbar/)).toBeNull();
+    expect(within(screen.getByTestId('actuator-card-act1')).getByText('Online')).toBeInTheDocument();
+    expect(screen.getByText('3 Aktor(en), davon 1 online.')).toBeInTheDocument();
   });
 
   it('reports a network error on emergency stop', async () => {
@@ -304,6 +394,8 @@ describe('EnvironmentControlPage', () => {
     await waitFor(() =>
       expect(within(dialog).getByTestId('form-field-mqtt_command_topic')).toBeInTheDocument(),
     );
+    // #3463: no broker client exists, so the form says so where MQTT is chosen.
+    expect(within(dialog).getByTestId('mqtt-protocol-hint')).toHaveTextContent(/noch nicht verfügbar/);
     // The HA entity field is hidden for non-HA protocols.
     expect(within(dialog).queryByTestId('form-field-ha_entity_id')).toBeNull();
   });

@@ -4,7 +4,7 @@
 
 Kamerplanter can automatically fill in the botanical master data of a plant species from public databases — for example common names, native habitat, or taxonomic information. This saves you from having to research and enter these details for every species yourself.
 
-Enrichment runs in the background and only fills in **missing** information. Data you have already entered always takes precedence and is never overwritten automatically.
+Enrichment runs in the background and only fills in **missing** information. Data you have already entered always takes precedence and is never overwritten automatically. Only the species that ship with Kamerplanter are enriched. **Species you create yourself are left out.**
 
 ---
 
@@ -38,10 +38,10 @@ If no key is configured for a source (for example Perenual on a freshly installe
 
 ## Automatic sync
 
-A sync with the external sources runs **automatically in the background** — you don't need to do anything:
+A sync with the external sources runs **automatically in the background**, unless the operator has turned it off:
 
-- **Daily**, the system checks which species are not yet enriched from a source and runs a sync for those.
-- **Weekly**, a full sync of all species runs additionally, so that updates to already-enriched species are picked up as well. Unchanged data is skipped.
+- **Daily**, the system checks which shipped species are not yet enriched from a source and runs a sync for those.
+- **Weekly**, a full sync of all shipped species runs additionally, so that updates to already-enriched species are picked up as well. Unchanged data is skipped.
 
 ## How existing values are handled
 
@@ -55,7 +55,9 @@ For every field, the rule **"local data takes precedence"** applies:
 
 ## Privacy
 
-External data enrichment only processes botanical reference data (scientific species names) — no personal data of yours. Nevertheless, the feature is treated as an **optional, revocable consent** because it sends requests to third-party APIs (GBIF, Perenual). Details and how to manage the consent: [Privacy (GDPR, General Data Protection Regulation)](../user-guide/privacy.md#managing-consents-gdpr-art-7).
+With every sync, the server sends the **scientific name** of the shipped species to GBIF and, if the operator has set a key, to Perenual. As with any internet request, the providers also see the IP address of the server. Your plants, locations, photos and account are not part of the requests.
+
+The name of a species is free text. That is why no sync sends names of species that you or other users created. Data such a species received earlier stays stored. Kamerplanter does not ask for a consent for the sync, neither in full nor in light mode.
 
 ---
 
@@ -63,6 +65,24 @@ External data enrichment only processes botanical reference data (scientific spe
 
 !!! note "Audience: operators and developers"
     The following sections are for people who run or administer their own Kamerplanter instance. None of these steps are needed for everyday use in the garden — enrichment runs automatically in the background.
+
+### Turning off the automatic sync
+
+Set `ENRICHMENT_SCHEDULED_SYNC_ENABLED=false` for `celery-beat` and `celery-worker` and restart both. With Docker Compose, the entry in `.env` is enough; with Helm, the variable belongs in the `env` blocks of both controllers. No scheduled run then calls GBIF or Perenual. Existing data stays.
+
+These actions of a platform admin still send requests, whatever the switch says:
+
+| Action | What is sent |
+|--------|--------------|
+| Start a sync (`POST …/enrichment/sources/{source_key}/sync`) | names of the shipped species |
+| External search (`POST …/enrichment/search`) | the search term entered |
+| Acquire reference images for all species (`POST …/admin/reference-images/acquire`) | names of the shipped species, to GBIF and Wikimedia Commons |
+| Acquire reference images for one species (`POST …/admin/reference-images/acquire/{species_key}`) | the name of exactly this species. The server refuses species of a garden. |
+
+The status check of the sources (`GET …/enrichment/health`) also calls the providers, but sends no name from your installation.
+
+!!! note "Species from old CSV imports"
+    Species that an older version imported into the shared catalogue by CSV are not marked as an import there. Their names are still not sent: the sync and the acquisition of reference images for all species compare every name with the list of shipped species.
 
 ### Setting up the Perenual key
 
@@ -84,14 +104,14 @@ curl -H "Authorization: Bearer <JWT>" \
 
 ### Triggering a sync manually
 
-Instead of waiting for the next scheduled run, you can trigger a sync immediately — for example after adding several new species:
+Instead of waiting for the next scheduled run, you can trigger a sync immediately, for example after an update that brings new species. Species you created yourself are not part of it:
 
 ```bash
 curl -X POST -H "Authorization: Bearer <JWT>" \
   http://localhost:8000/api/v1/enrichment/sources/gbif/sync
 ```
 
-For a full sync of all species (not just those not yet enriched), set the `full_sync` parameter:
+For a full sync of all shipped species (not just those not yet enriched), set the `full_sync` parameter:
 
 ```bash
 curl -X POST -H "Authorization: Bearer <JWT>" -H "Content-Type: application/json" \
@@ -149,7 +169,7 @@ This call does not change any master data — it is preview-only.
 ## Frequently Asked Questions
 
 ??? question "Why don't I see enrichment for some species?"
-    Possible reasons: the species has not been synced yet (the daily run processes not-yet-enriched species incrementally), the scientific name could not be matched to a unique species in the external source, or no API key is configured for Perenual on this instance.
+    Possible reasons: you or another user created the species, the operator has turned off the automatic sync, the species has not been synced yet (the daily run processes not-yet-enriched species incrementally), the scientific name could not be matched to a unique species in the external source, or no API key is configured for Perenual on this instance.
 
 ??? question "Can I undo a value that was already adopted?"
     An automatically adopted value can be viewed like any other field with this origin, but not edited directly. To correct an incorrect value, contact the operator of your instance — technical details are in the [For Technical Users / Self-Hosters](#for-technical-users-self-hosters) section.

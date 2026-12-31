@@ -40,7 +40,9 @@ class IExternalMappingRepository(ABC):
     def update(self, key: ExternalMappingKey, mapping: ExternalMapping) -> ExternalMapping: ...
 
     @abstractmethod
-    def find_unmapped_species(self, source_key: str) -> list[dict[str, str]]: ...
+    def find_unmapped_species(self, source_key: str) -> list[dict[str, str]]:
+        """Global species without a mapping for ``source_key``; the caller drops those that do not ship (#3472)."""
+        ...
 
 
 class ISyncRunRepository(ABC):

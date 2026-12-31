@@ -487,16 +487,6 @@ celery_app.conf.update(
     # process and a visibility timeout above the longest limit — app/tasks/routing.py.
     **celery_queue_config(),
     beat_schedule={
-        "enrichment-incremental-daily": {
-            "task": "app.tasks.enrichment_tasks.sync_all_sources_task",
-            "schedule": 86400,
-            "kwargs": {"full_sync": False},
-        },
-        "enrichment-full-weekly": {
-            "task": "app.tasks.enrichment_tasks.sync_all_sources_task",
-            "schedule": 604800,
-            "kwargs": {"full_sync": True},
-        },
         # #1393 — collect task photos that nothing references any more. At 03:40,
         # after the retention sweeps and well away from the hourly jobs; the work is
         # bounded by ``limit`` per run, so a large backlog drains over several nights
@@ -716,6 +706,19 @@ celery_app.conf.update(
         },
     },
 )
+
+# REQ-011 enrichment of the shipped species from GBIF, Perenual, … (kill-switch, #3472)
+if settings.enrichment_scheduled_sync_enabled:
+    celery_app.conf.beat_schedule["enrichment-incremental-daily"] = {
+        "task": "app.tasks.enrichment_tasks.sync_all_sources_task",
+        "schedule": 86400,
+        "kwargs": {"full_sync": False},
+    }
+    celery_app.conf.beat_schedule["enrichment-full-weekly"] = {
+        "task": "app.tasks.enrichment_tasks.sync_all_sources_task",
+        "schedule": 604800,
+        "kwargs": {"full_sync": True},
+    }
 
 # REQ-016 InvenTree bidirectional sync (conditional kill-switch). READ hourly,
 # WRITE every 5 min. Both tasks self-skip when the flag is off, so scheduling is

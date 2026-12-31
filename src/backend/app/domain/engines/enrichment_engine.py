@@ -1,5 +1,6 @@
 import hashlib
 import json
+from collections.abc import Callable
 from datetime import UTC, datetime
 
 import structlog
@@ -35,17 +36,29 @@ ENRICHABLE_FIELDS = [
 
 
 class EnrichmentEngine:
+    """Sync external sources into the species catalogue (REQ-011).
+
+    Every sync, scheduled or started by an admin, sends the names of the shipped
+    species only (#3472, REQ-011 §1.3). A species a user created is a free text field:
+    its name never leaves the installation through a sync, and data it was enriched
+    with earlier stays as it is. ``is_shipped`` answers from the seed files; for a
+    global row it decides alone, because the stored ``origin`` is wrong in both directions.
+    """
+
     def __init__(
         self,
         species_repo: ISpeciesRepository,
         mapping_repo: IExternalMappingRepository,
         sync_run_repo: ISyncRunRepository,
         family_repo: ArangoBotanicalFamilyRepository | None = None,
+        *,
+        is_shipped: Callable[[str], bool],
     ) -> None:
         self._species_repo = species_repo
         self._mapping_repo = mapping_repo
         self._sync_run_repo = sync_run_repo
         self._family_repo = family_repo
+        self._is_shipped = is_shipped
 
     def sync_source(
         self,
@@ -90,6 +103,8 @@ class EnrichmentEngine:
         for item in unmapped:
             species_key = item["_key"]
             scientific_name = item["scientific_name"]
+            if not self._is_shipped(scientific_name):
+                continue
             try:
                 enriched = adapter.enrich_species(scientific_name, full_sync=False)
                 if not enriched:
@@ -105,9 +120,13 @@ class EnrichmentEngine:
 
     def _full_sync(self, adapter: ExternalSourceAdapter) -> SyncResult:
         result = SyncResult()
-        species_list = get_all_pages(self._species_repo)  # every species, not the first 10000 (#2012)
+        # Every page, not the first 10000 (#2012); ``tenant_key=""`` is the global-only read. Rows of users that
+        # carry no owner (v0036, CSV imports before #1110) are part of it; the seed names tell them apart.
+        species_list = get_all_pages(self._species_repo, tenant_key="")
 
         for species in species_list:
+            if not self._is_shipped(species.scientific_name):
+                continue
             assert species.key is not None
             try:
                 enriched = adapter.enrich_species(species.scientific_name, full_sync=True)

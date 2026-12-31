@@ -12,6 +12,10 @@ underlying function with the bound task instance as ``self``, so the task's
 own ``retry`` is patched to make the retry branch observable.
 """
 
+import json
+import os
+import subprocess
+import sys
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
@@ -90,3 +94,57 @@ class TestSyncAllSourcesTask:
         assert result == {"dispatched": ["gbif", "perenual"]}
         assert dispatch_mock.delay.call_count == 2
         dispatch_mock.delay.assert_any_call("gbif", full_sync=True)
+
+
+class TestScheduledSyncSwitch:
+    """#3472 — ``ENRICHMENT_SCHEDULED_SYNC_ENABLED=false``: no scheduled run contacts a source."""
+
+    def test_the_dispatcher_queues_nothing_when_off(self, _task_module, monkeypatch):
+        module, _deps = _task_module
+        monkeypatch.setattr(module.settings, "enrichment_scheduled_sync_enabled", False)
+        per_source = MagicMock()
+        monkeypatch.setattr(module, "sync_source_task", per_source)
+
+        result = module.sync_all_sources_task.run(full_sync=True)
+
+        assert result == {"status": "skipped", "reason": "enrichment_scheduled_sync_disabled"}
+        per_source.delay.assert_not_called()
+
+    def test_a_run_still_in_the_queue_contacts_no_source_when_off(self, _task_module, monkeypatch):
+        module, deps = _task_module
+        monkeypatch.setattr(module.settings, "enrichment_scheduled_sync_enabled", False)
+
+        result = module.sync_source_task.run("gbif")
+
+        assert result["status"] == "skipped"
+        deps.get_enrichment_engine.assert_not_called()
+
+    def test_the_sync_an_admin_starts_does_not_read_the_switch(self, monkeypatch):
+        from app.config.settings import settings
+        from app.domain.services import enrichment_service as module
+
+        monkeypatch.setattr(settings, "enrichment_scheduled_sync_enabled", False)
+        engine = MagicMock()
+        monkeypatch.setattr(module, "AdapterRegistry", MagicMock())
+
+        module.EnrichmentService(MagicMock(), MagicMock(), MagicMock(), engine).trigger_sync("gbif")
+
+        engine.sync_source.assert_called_once()
+
+    @pytest.mark.parametrize(
+        ("value", "expected"),
+        [(None, ["enrichment-full-weekly", "enrichment-incremental-daily"]), ("false", [])],
+    )
+    def test_the_beat_entries_follow_the_switch(self, value, expected):
+        """Read in a fresh interpreter: flagged beats are registered once, when ``app.tasks`` is imported."""
+        script = (
+            "import json; from app.tasks import celery_app\n"
+            "print(json.dumps(sorted(n for n in celery_app.conf.beat_schedule if n.startswith('enrichment-'))))"
+        )
+        env = {k: v for k, v in os.environ.items() if k != "ENRICHMENT_SCHEDULED_SYNC_ENABLED"}
+        if value is not None:
+            env["ENRICHMENT_SCHEDULED_SYNC_ENABLED"] = value
+        run = subprocess.run(  # noqa: S603 — this interpreter, a constant script
+            [sys.executable, "-c", script], env=env, capture_output=True, text=True, check=True, timeout=60
+        )
+        assert json.loads(run.stdout.strip().splitlines()[-1]) == expected

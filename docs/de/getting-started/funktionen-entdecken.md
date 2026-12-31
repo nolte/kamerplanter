@@ -106,7 +106,7 @@ Binde Sensoren ein — manuell, über Home Assistant oder per MQTT. Kamerplanter
 
 ### Umgebungssteuerung
 
-Steuere Lüfter, Lampen und Pumpen über Home Assistant oder MQTT. Regelbasiert mit Hysterese und Sicherheitsgrenzen.
+Steuere Lüfter, Lampen und Pumpen über Home Assistant. Regelbasiert mit Hysterese und Sicherheitsgrenzen.
 
 **Mehr dazu:** [Umgebungssteuerung](../user-guide/actuator-control.md)
 

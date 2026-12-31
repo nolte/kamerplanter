@@ -9,6 +9,7 @@ stop) is verified without a database.
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+from unittest.mock import MagicMock
 
 import pytest
 from pydantic import ValidationError as PydanticValidationError
@@ -37,6 +38,7 @@ from app.domain.models.actuator import (
 from app.domain.models.site import Location, Site
 from app.domain.models.task import Task
 from app.domain.services.actuator_service import ActuatorService
+from app.domain.services.task_service import TaskService
 from tests.support.ha_entity_grants import EverythingGrantedTo
 
 
@@ -89,7 +91,8 @@ class FakeActuatorRepo:
         return event
 
     def list_events(self, actuator_key, tenant_key, offset=0, limit=50):
-        matches = [e for e in self.events if e.actuator_key == actuator_key]
+        # Newest first, like the repository (#3463: the double answered oldest first).
+        matches = [e for e in reversed(self.events) if e.actuator_key == actuator_key]
         return matches[offset : offset + limit]
 
     def count_events(self, actuator_key, *, tenant_key):
@@ -221,8 +224,25 @@ class FakeTaskRepo:
         self.tasks: list[Task] = []
 
     def create_task(self, task):
+        task.key = f"task{len(self.tasks) + 1}"
         self.tasks.append(task)
         return task
+
+    def get_task_or_raise(self, key):
+        return next(task for task in self.tasks if task.key == key)
+
+    def update_task(self, key, task):
+        self.tasks = [task if stored.key == key else stored for stored in self.tasks]
+        return task
+
+    def get_tasks_for_entity(self, entity_type, entity_key, tenant_key, status=None, *, category=None):
+        return [
+            t
+            for t in self.tasks
+            if (t.entity_type, t.entity_key, t.tenant_key) == (entity_type, entity_key, tenant_key)
+            and status in (None, t.status)
+            and category in (None, t.category)
+        ]
 
 
 def _ha_actuator(key="act1", state="off"):
@@ -269,6 +289,8 @@ def _service(repo, ha=None, task_repo=None):
         ha_client_factory=(lambda: ha) if ha is not None else None,
         task_repo=task_repo,
         site_repo=FakeSiteRepo(),
+        # The real service, so that closing a task takes the path a user's skip takes.
+        task_service=(lambda: TaskService(task_repo, MagicMock(), MagicMock())) if task_repo is not None else None,
         # MT-015 (#2112): every actuator under test is t1's and its entity granted
         # to t1; the allowlist has its own tests.
         ha_entity_grants=EverythingGrantedTo("t1"),
@@ -594,7 +616,9 @@ class TestEmergencyStop:
 
     def test_one_failing_actuator_does_not_abort_the_rest(self, repo):
         # Per-actuator isolation: a repository failure while stopping one pump must
-        # not prevent the other safety-relevant devices from being stopped.
+        # not prevent the other safety-relevant devices from being stopped. The pump
+        # itself was switched by Home Assistant before the write failed, and the
+        # result says what the device did (#3463).
         repo.actuators["p1"] = Actuator(
             _key="p1",
             tenant_key="t1",
@@ -627,8 +651,9 @@ class TestEmergencyStop:
 
         repo.update_actuator = flaky_update  # type: ignore[method-assign]
         result = service.emergency_stop("water_leak", "u1", tenant_key="t1")
-        assert "p1" in result["failed"]
-        assert "p2" in result["stopped"]  # the second pump was still stopped
+        assert result["stopped"] == ["p1", "p2"]  # the second pump was still stopped
+        assert result["failed"] == []
+        assert [event.actuator_key for event in repo.events] == ["p1", "p2"]
 
     def test_forced_on_without_bounds_uses_turn_on(self, repo):
         # SEC-001 under emergency: an exhaust fan with no envelope must still be
@@ -961,4 +986,6 @@ def test_the_safe_off_types_follow_the_emergency_scenarios():
     assert "irrigation_valve" in CLOSED_TENANT_OFF_TYPES
     assert "heater" in CLOSED_TENANT_OFF_TYPES
     assert "exhaust_fan" not in CLOSED_TENANT_OFF_TYPES  # co2_leak forces it on
-    assert set(_EMERGENCY_SCENARIOS["fire_alarm"]["off"]) - {"exhaust_fan"} <= CLOSED_TENANT_OFF_TYPES
+    assert set(_EMERGENCY_SCENARIOS["fire_alarm"]["off"]) - {"exhaust_fan", "generic_switch"} <= CLOSED_TENANT_OFF_TYPES
+    # An unknown load may be a fridge: only fail_safe_state="off" switches it off there (#3463).
+    assert "generic_switch" not in CLOSED_TENANT_OFF_TYPES

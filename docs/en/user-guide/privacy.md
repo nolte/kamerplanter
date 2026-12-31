@@ -181,7 +181,7 @@ No optional consent is needed for the core functions of the system. However, som
 !!! info "What attributing error reports does"
     If the operator has switched error tracking on and an error occurs in one of your requests, an error report goes to the tracker — without request contents, without IP address and without the requested path. With your consent it additionally carries a pseudonym of your account and your garden, never name or email. This lets an error that affects you be traced specifically. If you revoke, this applies from your next request.
 
-A password check against known breaches and a consent for external master-data enrichment are no longer in the list: the password check does not exist, and enriching species master data (GBIF, Perenual) sends species names only, no data about you. If you had granted either, the entry stays visible in your data export and is deleted with your account.
+A password check against known breaches and a consent for external master-data enrichment are no longer in the list: the password check does not exist, and enriching species master data (GBIF, Perenual) sends only the names of shipped species, no data about you and no names you entered. If you had granted either, the entry stays visible in your data export and is deleted with your account.
 
 ### Error reports from the browser
 

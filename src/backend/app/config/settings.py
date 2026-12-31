@@ -286,6 +286,10 @@ class Settings(BaseSettings):
     perenual_api_key: str = ""
     trefle_api_key: str = ""
     enrichment_http_timeout: int = 30
+    #: Kill-switch for the scheduled enrichment sync (REQ-011 §1.3, #3472): off means no
+    #: scheduled run contacts GBIF, Perenual or any other enrichment source. A sync a
+    #: platform admin starts by hand still runs.
+    enrichment_scheduled_sync_enabled: bool = True
 
     gbif: GBIFSettings = GBIFSettings()
 

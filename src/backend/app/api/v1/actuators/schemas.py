@@ -341,9 +341,15 @@ class RuleTestResponse(BaseModel):
 
 
 class EmergencyStopResponse(BaseModel):
-    """Outcome of an emergency-stop scenario dispatch."""
+    """Outcome of an emergency-stop scenario dispatch (actuator keys, REQ-018 §1).
+
+    ``stopped``/``forced_on``: the command was handed over to the device's system.
+    ``failed``: the device was not reached and must be switched by hand.
+    ``task_created``: the subset of ``failed`` for which a manual task was created.
+    """
 
     scenario: str
     stopped: list[str]
     forced_on: list[str]
     failed: list[str]
+    task_created: list[str] = Field(default_factory=list)

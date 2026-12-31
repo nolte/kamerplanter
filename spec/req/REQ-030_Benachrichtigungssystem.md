@@ -7,7 +7,7 @@ Kategorie: Pflege & Kommunikation
 Fokus: Beides
 Technologie: Python, FastAPI, Celery, Redis, ArangoDB, React, TypeScript, MUI, Home Assistant
 Status: Entwurf
-Version: 1.16 (#3426: Aufbewahrung der Benachrichtigungen, §7); 1.15 (#3397: bestätigte Pflege-Benachrichtigung bleibt gelesen, bis die nächste Fälligkeit eintritt, §7); 1.14 (#3397: Aktion eines Rückrufs wird geprüft und gespeichert, §7); 1.13 (ADR-008 Accepted: §3.8a Zuständigkeitsgrenzen — ein Propagationspfad über `NotificationPropagationService`, kein direkter Notification-Write aus Task-/Care-Services; Task-Abschluss als ein Übergang mit `care_event`, REQ-053 §12/§13); 1.12 (#2249: Web-Push folgt keiner Weiterleitung, 10-s-Zeitlimit, Rebinding bleibt Restrisiko); 1.11 (#2117: ein Push-Endpunkt je Konto, Abmelden entfernt die Registrierung); 1.10 (#2112 / MT-015: HA-Benachrichtigungsziele nur mit Freigabe des Mandanten); 1.9 (#2113 umgesetzt: Apprise-URLs Fernet-verschlüsselt gespeichert, API maskiert); 1.8 (REQ-055: Typen `social.*`); 1.7 (#1948 umgesetzt: E-Mail-Kanal liest den Bestätigungsnachweis `email_confirmed_at`); 1.6 (#1996 umgesetzt: private Apprise-Ziele nur mit Betreiber-Schalter)
+Version: 1.17 (#3466: Pflege-Zusammenfassung in Home Assistant ab zwei Pflanzen, §3.2); 1.16 (#3426: Aufbewahrung der Benachrichtigungen, §7); 1.15 (#3397: bestätigte Pflege-Benachrichtigung bleibt gelesen, bis die nächste Fälligkeit eintritt, §7); 1.14 (#3397: Aktion eines Rückrufs wird geprüft und gespeichert, §7); 1.13 (ADR-008 Accepted: §3.8a Zuständigkeitsgrenzen — ein Propagationspfad über `NotificationPropagationService`, kein direkter Notification-Write aus Task-/Care-Services; Task-Abschluss als ein Übergang mit `care_event`, REQ-053 §12/§13); 1.12 (#2249: Web-Push folgt keiner Weiterleitung, 10-s-Zeitlimit, Rebinding bleibt Restrisiko); 1.11 (#2117: ein Push-Endpunkt je Konto, Abmelden entfernt die Registrierung); 1.10 (#2112 / MT-015: HA-Benachrichtigungsziele nur mit Freigabe des Mandanten); 1.9 (#2113 umgesetzt: Apprise-URLs Fernet-verschlüsselt gespeichert, API maskiert); 1.8 (REQ-055: Typen `social.*`); 1.7 (#1948 umgesetzt: E-Mail-Kanal liest den Bestätigungsnachweis `email_confirmed_at`); 1.6 (#1996 umgesetzt: private Apprise-Ziele nur mit Betreiber-Schalter)
 Abhaengigkeit: REQ-022 v2.4 (Pflegeerinnerungen), REQ-006 v2.7 (Aufgabenplanung), REQ-018 v1.0 (Umgebungssteuerung), REQ-024 v1.3 (Mandantenverwaltung), REQ-023 v1.7 (Service Accounts)
 ```
 
@@ -15,6 +15,7 @@ Abhaengigkeit: REQ-022 v2.4 (Pflegeerinnerungen), REQ-006 v2.7 (Aufgabenplanung)
 
 | Version | Datum | Änderungen |
 |---------|-------|-----------|
+| 1.17 | 2026-12-30 | **#3466, Betreiberentscheidung 2026-12-30.** §3.2: Ab zwei faelligen Pflanzen eine Zusammenfassung (`kamerplanter_care_summary`) ohne Bestaetigungs-Aktion; eine einzelne Pflanze behaelt ihre. Der Schalter "Zusammenfassung" schaltet sie ab. Inhalt des Events, Kennung der persistenten Benachrichtigung und Zustellergebnis je Benachrichtigung festgelegt; Szenario 9 angepasst. |
 | 1.16 | 2026-12-30 | **#3426, Betreiberentscheidung 2026-12-30.** §7: Gelesene Benachrichtigungen werden 90 Tage nach dem Lesen, ungelesene 180 Tage nach dem Anlegen endgültig gelöscht (NFR-011 R-48); Zeilen, die eine laufende Erinnerung tragen, bleiben. |
 | 1.15 | 2026-12-29 | **#3397, Betreiberentscheidung 2026-12-29 „Gelesen bis fällig“.** §7: Nach dem Bestätigen bleibt die Pflege-Benachrichtigung gelesen und bearbeitet; die nächste Fälligkeit übernimmt die Zeile erst, wenn sie eintritt, und macht sie dann ungelesen und bestätigbar. §3.9: der Tagesversand kündigt jede fällige offene Pflegeaufgabe auf der Zeile ihrer Pflanze an, nur für aktive Mitglieder. Über eine Benachrichtigung ist nur eine fällige Aufgabe bestätigbar (sonst 422 `reminder_not_due`). Eine bei der ersten Ankündigung schon überfällige Aufgabe löst keine rückwirkenden Eskalationen aus (Betreiberentscheidung 2026-12-29). Ersetzt die Regel aus 1.14, nach der die Zeile sofort die nächste Fälligkeit trug und ungelesen blieb. |
 | 1.14 | 2026-12-29 | **#3397.** §7: Der Rückruf `POST /{key}/act` prüft die Aktion gegen die Benachrichtigung (unbekannt → 422) und speichert sie als `acted_action_id`; optionaler `task_key` bindet den Aufruf an die gezeigte Aufgabe, höchstens eine Bestätigung je Aufgabe; Tagesversand und Propagationspfad teilen `data` und `actions`. |
@@ -484,41 +485,8 @@ class HomeAssistantNotificationChannel(INotificationChannel):
         notifications: list[Notification],
         channel_config: dict,
     ) -> ChannelResult:
-        """Fasst mehrere Pflegeerinnerungen zu einer Nachricht zusammen."""
-        if len(notifications) <= 1:
-            return await self.send(notifications[0], channel_config)
-
-        # Batch-Notification erstellen
-        care_items = [n.title for n in notifications]
-        plant_keys = []
-        task_keys = []
-        for n in notifications:
-            plant_keys.extend(n.data.get("plant_keys", []))
-            task_keys.extend(n.data.get("task_keys", []))
-
-        batch = Notification(
-            notification_key=f"batch_{notifications[0].notification_key}",
-            notification_type=notifications[0].notification_type,
-            title=f"{len(notifications)} Pflegeaufgaben heute",
-            body="\n".join(f"- {item}" for item in care_items),
-            urgency=max(n.urgency for n in notifications),
-            data={
-                "plant_keys": plant_keys,
-                "task_keys": task_keys,
-                "action_url": "/pflege",
-                "batch_count": len(notifications),
-            },
-            actions=[
-                NotificationAction(
-                    action_id="open_care_dashboard",
-                    title="Pflege-Dashboard oeffnen",
-                    uri="/pflege",
-                ),
-            ],
-            ha_event_type="kamerplanter_care_due",
-        )
-
-        return await self.send(batch, channel_config)
+        """Fasst Pflegeerinnerungen ab zwei Pflanzen zusammen, sonst einzeln (Regeln unten)."""
+        ...
 
     @staticmethod
     def _map_urgency_to_importance(urgency: NotificationUrgency) -> str:
@@ -529,6 +497,42 @@ class HomeAssistantNotificationChannel(INotificationChannel):
             NotificationUrgency.CRITICAL: "high",
         }[urgency]
 ```
+
+**Pflege-Zusammenfassung (#3466, Betreiberentscheidung 2026-12-30).** Gilt nur fuer den Home-Assistant-Kanal und nur
+fuer den Tagesversand (§3.9). Typen `care.*` sind an `CARE_TYPE_PREFIX` zu erkennen, nie an einer eigenen Schreibweise.
+
+- **Ab zwei faelligen Pflanzen** bekommt Home Assistant **eine** Zusammenfassung statt der Einzelmeldungen. Sie hat
+  keine Bestaetigungs-Aktion. Gezaehlt werden Pflanzen, nicht Aufgaben: Giessen und Duengen **derselben** Pflanze
+  bleiben zwei Meldungen, jede mit ihrer Aktion. Eine Erinnerung ohne Pflanze zaehlt als eigene.
+- **Eine einzelne Pflanze** behaelt je Erinnerung das Event `kamerplanter_notification` mit der Aktion `confirm`.
+  Das Event nennt in `notification_key` den Schluessel der gespeicherten Benachrichtigung; er steht vor dem Senden fest.
+- **Nie gemischt:** Eine Zusammenfassung gehoert genau einer Person in genau einem Mandanten. Die Freigabe der Ziele
+  (REQ-005 §4c) wird gegen diesen Mandanten geprueft.
+- **Text:** Sprache des Kontos (Deutsch oder Englisch), eine Zeile je Pflanze mit allen Aufgaben, die dringendsten
+  zuerst, hoechstens zehn Pflanzen, danach "und N weitere". Die hoechste Dringlichkeit der Einzelnen gilt.
+- **Event `kamerplanter_care_summary`** (`type: care_summary`), `data`: `count`, `plant_count`, `action_url`,
+  `plant_keys`, `notification_keys` und `reminders`, eine Liste mit `notification_key`, `type`, `plant_key`,
+  `plant_name`, `reminder_type`, `task_key`, `due_date`, `urgency`. Die Listen sind immer vollstaendig; der mobile Push
+  laesst sie weg, weil Push-Dienste die Groesse begrenzen.
+- **Persistente Benachrichtigung:** Die Kennung trennt Mandant und Person (gehasht). Eine neue Zusammenfassung ersetzt
+  die vorige, eine Pflegeerinnerung die vorige derselben Pflanze und Art. Kommen Erinnerungen einzeln, wird die letzte
+  Zusammenfassung entfernt. Umgekehrt bleiben einzelne neben einer neuen Zusammenfassung stehen, bis sie jemand schliesst.
+- **Sprachansage:** nennt von einer Zusammenfassung nur den Titel und die Zahl der Pflanzen, nicht die Liste.
+- **Zustellergebnis:** Jede Benachrichtigung wird einzeln gespeichert und traegt je Kanal ihr eigenes Ergebnis
+  (`channels_sent`, `channels_failed`, `status`). Ein Kanal zaehlt als gescheitert, sobald ein Teil scheitert, etwa der
+  mobile Push. Scheitert die Zusammenfassung, sind alle darin enthaltenen gescheitert.
+- **Kein zweiter Versand wegen eines Speicherfehlers:** Laesst sich eine Benachrichtigung nach dem Versand nicht
+  speichern, wird das geloggt; die uebrigen und die naechsten Personen laufen weiter, und der Morgenversand gilt als
+  erledigt. Diese Benachrichtigung fehlt dann in der App, und ihre Bestaetigung aus Home Assistant ergibt `404`. Der
+  Versand darf nur wiederholt werden, wenn er in jedem Mandanten bei jeder Person schon vor dem Senden abbrach, etwa
+  weil ihre Einstellungen nicht lesbar waren.
+- **Kein zweiter Versand nach einem Kanalausfall:** Ist ein Kanal nicht erreichbar, etwa Home Assistant, gilt die
+  Person trotzdem als bedient. Der Kanal steht in `channels_failed`, der Morgenversand wird nicht wiederholt, und die
+  Benachrichtigung steht in der App. Die Eskalation (§1.2) haengt nicht am Versand und geht weiter einzeln hinaus.
+- **Schalter "Zusammenfassung"** (`batching.enabled`, ohne gespeicherte Einstellung an): Ausgeschaltet kommen in Home
+  Assistant alle Erinnerungen einzeln, jede mit ihrer Aktion. E-Mail, Apprise und Browser-Push beachten ihn nicht.
+- **Nicht umgesetzt:** Das Sammel-Zeitfenster (`batching.window_minutes`) und `max_batch_size` haben auf den Versand
+  noch keinen Einfluss.
 
 ### 3.3 Home Assistant Client Erweiterung
 
@@ -1878,9 +1882,9 @@ GIVEN: Batching aktiviert mit window_minutes=30
   AND: Um 06:05 werden 8 Giess-Erinnerungen generiert
 WHEN: NotificationEngine verarbeitet die 8 Notifications
 THEN:
-  - Nicht 8 einzelne Pushes, sondern 1 Batch-Notification:
-    "8 Pflanzen giessen heute: Monstera, Ficus, Basilikum, ..."
-  - HA Event enthaelt alle 8 plant_keys
+  - Nicht 8 einzelne Pushes, sondern 1 Zusammenfassung ohne Bestaetigungs-Aktion:
+    "Pflege-Zusammenfassung (8 Aufgaben)", eine Zeile je Pflanze
+  - HA Event 'kamerplanter_care_summary' enthaelt alle 8 plant_keys und notification_keys
   - E-Mail enthaelt alle 8 in einer Mail
 ```
 

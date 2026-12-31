@@ -296,6 +296,7 @@ Alle Konfiguration erfolgt über Umgebungsvariablen. Die wichtigsten:
 | `DEBUG` | `false` | Debug-Logging und Entwicklungs-Lockerungen — siehe [Umgebungsvariablen](../reference/environment-variables.md); nie in Produktion |
 | `REQUIRE_EMAIL_VERIFICATION` | `true` | E-Mail-Verifizierung erzwingen (ohne ausgehenden Mailversand: `false`) |
 | `PERENUAL_API_KEY` | `""` | API-Key für Perenual-Stammdatenanreicherung |
+| `ENRICHMENT_SCHEDULED_SYNC_ENABLED` | `true` | Automatischer Abgleich mitgelieferter Arten mit GBIF/Perenual |
 
 !!! danger "JWT_SECRET_KEY in Produktion setzen"
     Der Default-Wert `change-me-in-production-use-openssl-rand-hex-32` darf in Produktionsumgebungen niemals verwendet werden. Einen sicheren Key generieren:

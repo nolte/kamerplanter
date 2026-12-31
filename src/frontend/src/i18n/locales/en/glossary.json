@@ -2,7 +2,7 @@
   "glossary": {
     "aktor": {
       "short": "A device that physically controls something (light, fan, pump, valve)",
-      "long": "An actuator physically carries out commands — it switches a lamp, spins a fan, or opens an irrigation valve. Unlike a sensor (which only measures), an actuator actively changes the environment. Actuators are controlled via Home Assistant, MQTT, or manually.",
+      "long": "An actuator physically carries out commands — it switches a lamp, spins a fan, or opens an irrigation valve. Unlike a sensor (which only measures), an actuator actively changes the environment. Actuators are controlled via Home Assistant or manually; MQTT is not available yet.",
       "beginnerTip": "Think of an actuator as a remote-controlled switch: light, exhaust, heater, pump — anything you can turn on and off.",
       "category": "allgemein"
     },

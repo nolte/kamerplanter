@@ -61,13 +61,12 @@ An **actuator** is a controllable device (e.g. a fan, light, or pump) assigned t
     - Fallback: if Home Assistant is unreachable when a command is sent, the system automatically creates a manual task instead of discarding the command
 
 === "MQTT (direct)"
-    For IoT devices without Home Assistant integration.
+    Intended for IoT devices without Home Assistant integration, for example ESPHome devices or Shelly switches.
 
-    - Enter the **MQTT command topic** (e.g. `growroom1/actuator1/set`) — the topic commands are published to
-    - Suitable for ESPHome devices, Shelly switches, etc.
+    !!! warning "Not yet implemented"
+        Kamerplanter cannot send commands over MQTT yet. You can create and keep an MQTT actuator, but it is not switched: every command fails, the state shown stays the same, and you get a task for manual operation. Rules and schedules create one task per change, so one to switch on and one to switch off. Until then, connect the device through Home Assistant or choose **Manual**.
 
-    !!! info "No dedicated MQTT broker client yet"
-        An MQTT command is currently logged and recorded as sent — an actual connection to an MQTT broker is not yet wired up in the backend. Feedback via a state topic is present in the data model but likewise not yet connected.
+    - Enter the **MQTT command topic** (e.g. `growroom1/actuator1/set`) — the topic commands will be published to later
 
 === "Manual (fallback)"
     The actuator exists in the system but is controlled physically by hand. Instead of sending commands, the system creates a **task** for every action, telling you when to intervene. <!-- REQ-006 -->
@@ -110,7 +109,7 @@ An **actuator** is a controllable device (e.g. a fan, light, or pump) assigned t
 
 ## Operating Actuators
 
-Every actuator's card shows its current state (on/off/fault) and whether the device is reachable online.
+Every actuator's card shows its current state (on/off/fault). For Home Assistant actuators you also see whether the device is online; for MQTT and manual actuators Kamerplanter cannot know that.
 
 - **Turn on** / **Turn off** send a direct command to the actuator immediately — regardless of what any active rule or schedule currently intends.
 - If the transmission fails (e.g. because Home Assistant is unreachable), the system doesn't report it as an error — it automatically creates a manual task instead: "Device is not directly reachable — the command was queued as a manual task instead."
@@ -158,7 +157,7 @@ You set these hysteresis values per rule via the API, see [For Technical Users /
 
 ## When Home Assistant Is Unreachable
 
-If a command to Home Assistant fails — whether triggered by a click on the card, a rule, or a schedule — Kamerplanter marks the actuator as **offline** and automatically creates a **manual task**, instead of discarding the command without result. If the actuator itself is configured with the **Manual** protocol, the same applies to every action from the start — a live command is never sent.
+If a command to Home Assistant fails — whether triggered by a click on the card, a rule, or a schedule — Kamerplanter marks the actuator as **offline** and automatically creates a **manual task**, instead of discarding the command without result. There is one task per change, and an open one is not duplicated. When a new command follows, or Home Assistant switches the device after all, Kamerplanter closes the outdated switching tasks as skipped. Rules and schedules keep trying the command until Home Assistant is back. If the actuator itself is configured with the **Manual** protocol, the same applies to every action from the start — a live command is never sent.
 
 !!! warning "Not yet implemented: automatic per-type fail-safe states"
     Every actuator can already have an individual fail-safe state configured (e.g. "exhaust automatically to 100%"). An automatic switch into that state upon a detected HA outage — independent of an actual command attempt — is planned but not yet implemented. Until then, an actuator stays in its last known state until the next command (manual, rule-driven, or schedule-driven) fails and the task is created.
@@ -170,7 +169,7 @@ If a command to Home Assistant fails — whether triggered by a click on the car
 For emergencies there is an immediate emergency stop.
 
 !!! danger "Executing an emergency stop"
-    Click **Emergency stop** at the top of the **Environment Control & Actuators** page and confirm the dialog. All powered devices (light, heater, CO₂ doser, pumps, irrigation, dosing pump, humidifier, dehumidifier, cooler, air pump, UV sterilizer, fogger, exhaust and circulation fan) are switched off immediately. This action cannot be undone.
+    Click **Emergency stop** at the top of the **Environment Control & Actuators** page and confirm the dialog. All powered devices (light, heater, CO₂ doser, pumps, irrigation, dosing pump, humidifier, dehumidifier, cooler, air pump, UV sterilizer, fogger, chiller, exhaust and circulation fan, generic switches) are switched off immediately. Shade screen, roof vent and energy screen stay as they are. This action cannot be undone.
 
 Besides this fire-alarm scenario, the system knows two more predefined scenarios that are currently only triggerable via the API:
 
@@ -180,7 +179,24 @@ Besides this fire-alarm scenario, the system knows two more predefined scenarios
 | Water leak | Pump, irrigation valve, dosing pump OFF | API only |
 | CO₂ leak | CO₂ doser OFF, exhaust fan ON | API only |
 
-Every affected actuator is addressed **individually**: if switching off a single device fails (e.g. because Home Assistant can't currently reach it), the emergency stop is **not** aborted — every other device is still switched off. Kamerplanter then tells you exactly which devices weren't reached, for example: "Emergency stop partially executed: 4 actuator(s) switched off, 1 actuator(s) could NOT be switched off (Exhaust Fan Tent 1). Please check and disconnect these devices manually right away." — so you know immediately which device to disconnect by hand.
+Every affected actuator is addressed **individually**: if switching off a single device fails (e.g. because Home Assistant can't currently reach it), the emergency stop is **not** aborted — every other device is still switched off. A device only counts as switched off if Home Assistant accepted the command.
+
+!!! warning "You have to switch these devices off yourself"
+    An emergency stop never reaches **manual actuators** and **MQTT actuators**, nor Home Assistant actuators while Home Assistant is down. Kamerplanter names each of these devices in a red message on the page that stays until you close it:
+
+    - **Task created** — the device keeps running, and your tasks say what to do.
+    - **No task created** — the device keeps running, and there is no task either. Rely on this list only.
+
+    The state shown for these devices does not change. After you have switched off a **manual actuator**, press **Turn off** on its card and complete the task only after that. Otherwise Kamerplanter keeps showing it as on.
+
+!!! warning "The emergency stop does not pause the automation"
+    If the automatic control loop is active, schedules, rules and overrides can switch a device back on at the next run (after 30 seconds at most). In an emergency, disconnect the devices from power, or disable schedules and rules through the API and clear overrides. A lock with an explicit release is planned (issue #3471).
+
+    For a device the emergency stop did **not reach**:
+
+    - Kamerplanter does not send the emergency stop again, even when Home Assistant is back. Switch the device off by hand.
+    - An older switch-on command is not made up for until a schedule or rule asks for something new or you switch the device on yourself. Completing the task does not release it.
+    - While the switch-off task is open, the automation creates no switch-on task. It can still switch on a device it reaches.
 
 ---
 
@@ -226,10 +242,10 @@ The following functions are already fully implemented in the backend, but still 
     The failed command isn't discarded: Kamerplanter marks the actuator as offline and automatically creates a manual task so you can intervene.
 
 ??? question "Can I use actuators without Home Assistant?"
-    Yes. Choose MQTT (for direct IoT connections) or Manual as the protocol. In manual mode, the system creates a task for every action instead of sending a direct command.
+    Yes, with the Manual protocol. Direct control over MQTT is not available yet. In manual mode, the system creates a task for every action instead of sending a direct command.
 
 ??? question "What happens if the emergency stop can't reach a device?"
-    The remaining devices are still switched off — a single failed device does not abort the emergency stop. Kamerplanter then lists by name which devices weren't reached, so you can disconnect them manually right away.
+    The remaining devices are still switched off — a single failed device does not abort the emergency stop. Kamerplanter then lists by name which devices weren't reached, so you can switch them off by hand right away. That always includes manual actuators and MQTT actuators.
 
 ---
 

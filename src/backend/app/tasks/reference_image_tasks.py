@@ -9,6 +9,7 @@ import structlog
 
 from app.common.dependencies import get_reference_image_service, get_species_repo
 from app.common.log_privacy import loggable_error
+from app.migrations.shipped_species import is_shipped_species_name
 from app.tasks import celery_app
 
 logger = structlog.get_logger()
@@ -42,7 +43,9 @@ def acquire_all_reference_images_task(batch_size: int = 100) -> dict:
     key and scientific name — to every other tenant. ``tenant_key=""`` is the
     documented global-only read of the hybrid catalogue (the union of the empty
     tenant's own rows with the global seeds is the global seeds); ``None`` would be
-    the whole catalogue, tenant rows included.
+    the whole catalogue, tenant rows included. Global rows whose name does not ship
+    (user-created or imported before ownership was recorded) are skipped (#3472): their
+    names go to GBIF and Wikimedia only when an admin names one explicitly.
     """
     species_repo = get_species_repo()
     dispatched = 0
@@ -52,7 +55,7 @@ def acquire_all_reference_images_task(batch_size: int = 100) -> dict:
         if not species:
             break
         for sp in species:
-            if not sp.scientific_name:
+            if not is_shipped_species_name(sp.scientific_name):
                 continue
             acquire_reference_images_task.delay(sp.key, sp.scientific_name)
             dispatched += 1

@@ -1,8 +1,9 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import type { ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import Alert from '@mui/material/Alert';
+import AlertTitle from '@mui/material/AlertTitle';
 import Box from '@mui/material/Box';
 import Grid from '@mui/material/Grid';
 import Card from '@mui/material/Card';
@@ -31,7 +32,7 @@ import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import RequiresConnectivity from '@/components/common/RequiresConnectivity';
 import { useActuators } from '@/hooks/useActuators';
 import * as api from '@/api/endpoints/environment';
-import type { Actuator } from '@/api/types';
+import type { Actuator, EmergencyStopResult } from '@/api/types';
 import ActuatorDialog from './ActuatorDialog';
 
 // UI-NFR-002 R-018: state is never conveyed by color alone — the online chip
@@ -64,6 +65,12 @@ function stateLabel(t: TFunction, state: string | null): string {
   return translated === key ? state : translated;
 }
 
+/** Only Home Assistant tells whether a device is reachable. For MQTT (no broker client yet) and
+ * manual actuators the stored `is_online` is no evidence, so it is not shown (#3463). */
+function reportsReachability(actuator: Actuator): boolean {
+  return actuator.protocol === 'home_assistant';
+}
+
 export default function EnvironmentControlPage() {
   const { t } = useTranslation();
   const notification = useNotification();
@@ -75,6 +82,17 @@ export default function EnvironmentControlPage() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [emergencyOpen, setEmergencyOpen] = useState(false);
   const [emergencyLoading, setEmergencyLoading] = useState(false);
+  // The last emergency stop that did not reach every device. Stays on the page until the user closes it:
+  // a toast disappears after seconds, and these devices still have to be switched by hand.
+  const [incompleteStop, setIncompleteStop] = useState<EmergencyStopResult | null>(null);
+  // The result appears while the confirm dialog still hides the page from assistive technology, so its
+  // `role="alert"` is not announced. It gets the focus once the dialog is gone.
+  const resultRef = useRef<HTMLDivElement>(null);
+  const focusResult = useRef(false);
+  const handleEmergencyDialogExited = useCallback(() => {
+    if (focusResult.current) resultRef.current?.focus();
+    focusResult.current = false;
+  }, []);
   // Tracks the exact actuator+command in flight so only the clicked button shows a
   // spinner, while BOTH buttons on that card stay disabled to prevent a second command
   // racing the first (UI-NFR-008 double-submit protection extended to card actions).
@@ -95,10 +113,14 @@ export default function EnvironmentControlPage() {
         // the backend degrades gracefully to a manual fallback task (REQ-018 §6) rather
         // than throwing. Surface that distinction instead of a blanket "sent" message,
         // otherwise the user believes the device reacted when only a task was queued.
-        if (event.success) {
+        // A manual actuator's command succeeds by creating that task — nothing was sent either.
+        if (event.event_source === 'fallback_task') {
+          notification.warning(t('pages.environmentControl.commandQueued'));
+        } else if (event.success) {
           notification.success(t('pages.environmentControl.commandSent'));
         } else {
-          notification.warning(t('pages.environmentControl.commandQueued'));
+          // Neither reached nor handed to a person: the task could not be stored.
+          notification.error(t('pages.environmentControl.commandFailed'));
         }
         reload();
       } catch {
@@ -112,23 +134,16 @@ export default function EnvironmentControlPage() {
 
   const handleEmergencyStop = useCallback(async () => {
     setEmergencyLoading(true);
+    setIncompleteStop(null);
     try {
       const result = await api.emergencyStop('fire_alarm');
       // The backend isolates each device (a bulkhead: one dispatch failure never
-      // aborts the rest of the emergency stop) and reports the survivors in
-      // `failed`. Reporting only `stopped` here would let the user believe every
-      // device is safe even when one wasn't reached — always surface `failed`.
+      // aborts the rest of the emergency stop) and reports every device it did
+      // not reach in `failed`. Reporting only `stopped` here would let the user
+      // believe every device is safe — always surface `failed`.
       if (result.failed.length > 0) {
-        const failedNames = result.failed
-          .map((key) => actuators.find((a) => a.key === key)?.name ?? key)
-          .join(', ');
-        notification.error(
-          t('pages.environmentControl.emergencyPartialFailure', {
-            stoppedCount: result.stopped.length,
-            failedCount: result.failed.length,
-            failedNames,
-          }),
-        );
+        setIncompleteStop(result);
+        focusResult.current = true;
       } else {
         notification.warning(
           t('pages.environmentControl.emergencyDone', { count: result.stopped.length }),
@@ -144,10 +159,10 @@ export default function EnvironmentControlPage() {
     // stays open with its native `loading` state (spinner, no backdrop/Escape dismiss),
     // so the safety-critical action can't be accidentally re-triggered mid-request.
     setEmergencyOpen(false);
-  }, [notification, t, reload, actuators]);
+  }, [notification, t, reload]);
 
   const onlineCount = useMemo(
-    () => actuators.filter((a) => a.is_online).length,
+    () => actuators.filter((a) => reportsReachability(a) && a.is_online).length,
     [actuators],
   );
 
@@ -204,6 +219,48 @@ export default function EnvironmentControlPage() {
         </Alert>
       )}
 
+      {incompleteStop && (
+        <Alert
+          severity="error"
+          ref={resultRef}
+          tabIndex={-1}
+          sx={{ mb: 2 }}
+          onClose={() => setIncompleteStop(null)}
+          closeText={t('common.close')}
+          data-testid="emergency-stop-result"
+        >
+          <AlertTitle>
+            {t('pages.environmentControl.emergencyPartialFailure', {
+              stoppedCount: incompleteStop.stopped.length,
+              failedCount: incompleteStop.failed.length,
+            })}
+          </AlertTitle>
+          {t('pages.environmentControl.emergencySwitchByHand')}
+          <Box component="ul" sx={{ m: 0, mt: 0.5, pl: 2.5, overflowWrap: 'anywhere' }}>
+            {incompleteStop.failed.map((key) => {
+              const name = actuators.find((a) => a.key === key)?.name ?? key;
+              return (
+                <li key={key} data-testid={`emergency-failed-${key}`}>
+                  {t(
+                    incompleteStop.task_created?.includes(key)
+                      ? 'pages.environmentControl.emergencyFailedWithTask'
+                      : 'pages.environmentControl.emergencyFailedWithoutTask',
+                    { name },
+                  )}
+                </li>
+              );
+            })}
+          </Box>
+          {incompleteStop.failed.some(
+            (key) => actuators.find((a) => a.key === key)?.protocol === 'manual',
+          ) && (
+            <Box component="p" sx={{ m: 0, mt: 1 }}>
+              {t('pages.environmentControl.emergencyReportManual')}
+            </Box>
+          )}
+        </Alert>
+      )}
+
       <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 0.5, mb: 3 }}>
         <Typography color="text.secondary">{t('pages.environmentControl.intro')}</Typography>
         <HelpTooltip term="aktor" iconOnly />
@@ -246,16 +303,18 @@ export default function EnvironmentControlPage() {
                       <Typography variant="h6" component="h2">
                         {actuator.name}
                       </Typography>
-                      <Chip
-                        size="small"
-                        icon={onlineIcon[actuator.is_online ? 'online' : 'offline']}
-                        label={t(
-                          actuator.is_online
-                            ? 'pages.environmentControl.online'
-                            : 'pages.environmentControl.offline',
-                        )}
-                        color={actuator.is_online ? 'success' : 'default'}
-                      />
+                      {reportsReachability(actuator) && (
+                        <Chip
+                          size="small"
+                          icon={onlineIcon[actuator.is_online ? 'online' : 'offline']}
+                          label={t(
+                            actuator.is_online
+                              ? 'pages.environmentControl.online'
+                              : 'pages.environmentControl.offline',
+                          )}
+                          color={actuator.is_online ? 'success' : 'default'}
+                        />
+                      )}
                     </Box>
 
                     <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap', gap: 0.5, mb: 1.5 }}>
@@ -278,6 +337,12 @@ export default function EnvironmentControlPage() {
                         })}
                       />
                     </Stack>
+
+                    {actuator.protocol === 'mqtt' && (
+                      <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
+                        {t('pages.environmentControl.mqttUnavailable')}
+                      </Typography>
+                    )}
 
                     {actuator.power_watts != null && (
                       <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
@@ -350,6 +415,7 @@ export default function EnvironmentControlPage() {
         loading={emergencyLoading}
         onConfirm={handleEmergencyStop}
         onCancel={() => setEmergencyOpen(false)}
+        onExited={handleEmergencyDialogExited}
       />
     </Box>
   );

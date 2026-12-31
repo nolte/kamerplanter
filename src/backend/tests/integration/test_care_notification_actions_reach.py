@@ -11,6 +11,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from threading import Barrier, local
 from typing import Any
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from arango import ArangoClient
@@ -29,6 +30,9 @@ from app.common.error_handlers import app_error_handler
 from app.common.exceptions import KamerplanterError, WriteConflictError
 from app.data_access.arango import collections as col
 from app.data_access.arango.notification_repository import ArangoNotificationRepository
+from app.data_access.external.ha_notification_channel import HomeAssistantNotificationChannel
+from app.domain.engines.notification_channel_registry import NotificationChannelRegistry
+from app.domain.models.notification import Notification
 from app.domain.models.tenant_context import TenantContext
 from app.domain.models.user import User
 from app.domain.services.care_reminder_service import CareReminderService
@@ -37,6 +41,7 @@ from app.migrations.versions.v0117_care_task_reminder_type import migration
 from app.tasks.care_tasks import type_untyped_care_tasks
 from app.tasks.notification_tasks import _dispatch_due_care, escalate_overdue_notifications
 from tests.support.arango_integration import ARANGO_PASSWORD, ARANGO_URL, ARANGO_USERNAME, run_database_name
+from tests.support.ha_entity_grants import grant_service
 
 pytestmark = pytest.mark.usefixtures("arango_db")
 
@@ -793,6 +798,61 @@ class TestTheMorningAnnouncement:
 def _watered(db: Any) -> tuple[int, int]:
     """Confirmations and watering logs — the two records a doubled confirmation doubles."""
     return _logs(db), db.collection(col.WATERING_LOGS).count()
+
+
+def test_the_row_keeps_the_key_its_channels_announced(db) -> None:  # noqa: ANN001
+    """#3466: Home Assistant confirms by the key of the event, which is sent before the row is written."""
+    announced = Notification(
+        _key="a" * 32, tenant_key=T, user_key=USER, notification_type="care.watering", title="Basil", body="due"
+    )
+
+    saved = ArangoNotificationRepository(db).create(announced)
+
+    assert saved.key == "a" * 32
+    assert db.collection(col.NOTIFICATIONS).has("a" * 32)
+
+
+class TestHomeAssistantConfirmsByTheEventsKey:
+    """#3466: the only thing Home Assistant knows of a reminder is the event the backend fired."""
+
+    @pytest.fixture
+    def events(self, monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, dict[str, Any]]]:
+        ha = MagicMock(
+            fire_event=AsyncMock(),
+            create_persistent_notification=AsyncMock(),
+            dismiss_persistent_notification=AsyncMock(),
+            call_service=AsyncMock(),
+        )
+        channel = HomeAssistantNotificationChannel(ha, ha_entity_grants=grant_service({T: {"notify.notify"}}))
+        monkeypatch.setattr(NotificationChannelRegistry, "_channels", {channel.channel_key: channel})
+        fired: list[tuple[str, dict[str, Any]]] = []
+        ha.fire_event.side_effect = lambda kind, data: fired.append((kind, data))
+        return fired
+
+    def test_a_single_reminder(self, db, client, events) -> None:  # noqa: ANN001
+        db.collection(col.TASKS).insert(_care_task("k1", "p1", "Basil — watering", reminder_type="watering"))
+        _dispatch(db)
+        ((kind, event),) = events
+        assert kind == "kamerplanter_notification"
+
+        response = _act(client, event["notification_key"], "confirm")
+
+        assert response.status_code == 200, response.text
+        assert _watered(db) == (1, 1)
+
+    def test_one_reminder_of_a_summary(self, db, client, events) -> None:  # noqa: ANN001
+        db.collection(col.TASKS).insert(_care_task("k1", "p1", "Basil — watering", reminder_type="watering"))
+        db.collection(col.TASKS).insert(_care_task("k2", "p2", "Fern — watering", reminder_type="watering"))
+        _dispatch(db)
+        ((kind, event),) = events
+        assert kind == "kamerplanter_care_summary"
+        (basil,) = [r for r in event["data"]["reminders"] if r["plant_key"] == "p1"]
+
+        response = _act(client, basil["notification_key"], "confirm")
+
+        assert response.status_code == 200, response.text
+        assert response.json()["data"]["task_key"] == "k1"
+        assert _watered(db) == (1, 1)
 
 
 class TestARepeatedConfirmation:

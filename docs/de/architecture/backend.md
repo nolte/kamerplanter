@@ -111,7 +111,7 @@ src/backend/app/tasks/
 | `generate_due_care_reminders` | täglich 06:00 | Pflegeerinnerungen erstellen |
 | `watering-generate-tasks-daily` | täglich 05:00 | Gießaufgaben aus Wochenplänen |
 | `auto-phase-transitions` | täglich 04:00 | GDD-basierte Phasenübergänge prüfen |
-| `enrichment-sync` | wöchentlich | Stammdaten aus GBIF/Perenual aktualisieren |
+| `enrichment-incremental-daily`, `enrichment-full-weekly` | täglich, wöchentlich | Mitgelieferte Arten aus GBIF/Perenual ergänzen (nur mit `ENRICHMENT_SCHEDULED_SYNC_ENABLED`) |
 | `cleanup-expired-tokens` | stündlich | Abgelaufene Refresh-Tokens löschen |
 
 ## Authentifizierung

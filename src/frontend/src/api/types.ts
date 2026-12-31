@@ -7688,6 +7688,8 @@ export interface EmergencyStopResult {
    * dispatch failure never aborts the rest of the emergency stop). The UI
    * MUST surface these instead of silently reporting a full success. */
   failed: string[];
+  /** The subset of `failed` for which a manual task was created (#3463); absent on an older backend. */
+  task_created?: string[];
 }
 
 // ── REQ-016 InvenTree integration (optional) ────────────────────────────

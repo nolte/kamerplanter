@@ -18,6 +18,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from app.common.enums import DataOrigin
 from app.domain.models.species import Species
 from app.tasks import reference_image_tasks as mod
 
@@ -69,6 +70,7 @@ def test_tenant_owned_species_is_never_dispatched_for_indexing(monkeypatch, disp
 
 
 def test_every_global_species_is_still_dispatched_across_pages(monkeypatch, dispatched):
+    monkeypatch.setattr(mod, "is_shipped_species_name", lambda name: name.startswith("Genus"))
     globals_ = [Species(_key=f"sp_g{i}", scientific_name=f"Genus species{i}", tenant_key="") for i in range(5)]
     private = [Species(_key=f"sp_t{i}", scientific_name=f"Privatus sp{i}", tenant_key="tenant_a") for i in range(3)]
     _install(monkeypatch, globals_ + private)
@@ -77,3 +79,21 @@ def test_every_global_species_is_still_dispatched_across_pages(monkeypatch, disp
 
     assert [call.args[0] for call in dispatched.call_args_list] == [s.key for s in globals_]
     assert out == {"dispatched": 5}
+
+
+def test_the_bulk_run_sends_only_names_that_ship_whatever_the_origin_says(monkeypatch, dispatched):
+    """#3472 — user-typed names and old CSV imports stay home; shipped species mismarked by v0006 do not drop out."""
+    _install(
+        monkeypatch,
+        [
+            Species(_key="sp_seed", scientific_name="Ocimum basilicum", origin=DataOrigin.SYSTEM),
+            Species(_key="sp_mismarked", scientific_name="Allium porrum", origin=DataOrigin.TENANT),
+            Species(_key="sp_user", scientific_name="Typed by a user", origin=DataOrigin.TENANT),
+            Species(_key="sp_old_csv", scientific_name="Uploaded by a user", origin=DataOrigin.SYSTEM),
+        ],
+    )
+
+    out = mod.acquire_all_reference_images_task.run(batch_size=2)
+
+    assert [call.args[0] for call in dispatched.call_args_list] == ["sp_seed", "sp_mismarked"]
+    assert out == {"dispatched": 2}

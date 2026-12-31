@@ -92,15 +92,15 @@ Aktivierbare Optionen:
 
 - **HA Persistent Notifications** — die Meldung erscheint als Banner im Home-Assistant-Frontend (Standard: an)
 - **Mobile Push (Companion App)** — sendet an alle in Home Assistant registrierten Companion-App-Geräte (Standard: an)
-- **Sprachansage (TTS)** — liest die Nachricht über eine ausgewählte Lautsprecher-Entity vor (z. B. `media_player.kueche`); standardmäßig deaktiviert und erfordert die Angabe der Entity-ID
+- **Sprachansage (TTS)** — liest die Nachricht über eine ausgewählte Lautsprecher-Entity vor (z. B. `media_player.kueche`); standardmäßig deaktiviert und erfordert die Angabe der Entity-ID. Von einer Zusammenfassung hörst du nur, wie viele Aufgaben und Pflanzen es sind
 
 !!! info "Zulässige Ziele"
     Die Entity-ID für die Sprachansage muss eine `media_player.*`- oder `tts.*`-Entität sein. Kamerplanter ruft in Home Assistant nur Dienste der Bereiche `notify` und `tts` auf; ein anderer Wert wird beim Speichern abgelehnt. Ein früher gespeicherter ungültiger Wert wird nicht mehr gesendet — korrigiere ihn, damit sich die Einstellungen wieder speichern lassen.
 
-Zusätzlich feuert Kamerplanter bei jeder Benachrichtigung ein Home-Assistant-Event (z. B. `kamerplanter_care_due`), mit dem du eigene HA-Automationen auslösen kannst — etwa eine Bewässerungsventil-Schaltung bei einer Gieß-Erinnerung.
+Zusätzlich feuert Kamerplanter ein Home-Assistant-Event, mit dem du eigene Automationen auslösen kannst: `kamerplanter_notification` für jede einzelne Meldung, `kamerplanter_care_summary` für die Zusammenfassung mehrerer Pflegeerinnerungen. Ein Beispiel steht in der [Home-Assistant-Anleitung](../guides/home-assistant-integration.md#pflege-zusammenfassung).
 
 !!! tip "Mehrere Erinnerungen werden gebündelt"
-    Fallen mehrere Pflegeerinnerungen gleichzeitig an, fasst der Home-Assistant-Kanal sie zu einer einzigen Zusammenfassungs-Nachricht zusammen, statt dich mit vielen Einzelmeldungen zu überhäufen.
+    Sind morgens mindestens zwei Pflanzen fällig, bekommst du in Home Assistant eine Zusammenfassung statt vieler Einzelmeldungen. Sie hat keinen Knopf zum Bestätigen; erledigen kannst du die Pflege in Kamerplanter. Ist nur eine Pflanze fällig, kommt jede ihrer Erinnerungen einzeln und mit dem Knopf **Done**. Eine neue Zusammenfassung ersetzt im Home-Assistant-Frontend die vom Vortag, eine einzelne Erinnerung entfernt sie.
 
 ### E-Mail
 
@@ -175,7 +175,12 @@ Unter **Ruhezeiten** legst du ein tägliches Zeitfenster fest (Standard: 22:00�
 
 ### Zusammenfassung (Batching)
 
-Mehrere gleichzeitig fällige Erinnerungen werden innerhalb eines Sammel-Zeitfensters (Standard: 30 Minuten, einstellbar von 1 bis 120 Minuten) zu einer Nachricht zusammengefasst, statt einzeln zuzustellen.
+Die morgens fälligen Pflegeerinnerungen fasst Kamerplanter für E-Mail und Apprise zu einer Nachricht zusammen, für Home Assistant ab zwei fälligen Pflanzen. Browser-Push kommt je Erinnerung einzeln.
+
+Schaltest du **Zusammenfassung** aus, bekommst du in Home Assistant jede Erinnerung einzeln und mit Knopf zum Bestätigen. Der Schalter ist standardmäßig an und wirkt nur auf Home Assistant.
+
+!!! warning "Noch nicht implementiert"
+    Das **Sammel-Zeitfenster (Minuten)** wird gespeichert, hat aber noch keinen Einfluss auf den Versand.
 
 ### Tägliche Zusammenfassung
 

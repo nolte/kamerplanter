@@ -4,7 +4,7 @@
 
 Kamerplanter kann die botanischen Stammdaten einer Pflanzenart automatisch aus öffentlichen Datenbanken ergänzen — zum Beispiel Trivialnamen, natürlicher Lebensraum oder taxonomische Angaben. So musst du diese Informationen nicht für jede Art einzeln recherchieren und eintragen.
 
-Die Anreicherung läuft im Hintergrund und ergänzt gezielt nur **fehlende** Angaben. Bereits von dir gepflegte Daten haben immer Vorrang und werden nie automatisch überschrieben.
+Die Anreicherung läuft im Hintergrund und ergänzt gezielt nur **fehlende** Angaben. Bereits von dir gepflegte Daten haben immer Vorrang und werden nie automatisch überschrieben. Ergänzt werden nur die Arten, die Kamerplanter mitliefert. **Arten, die du selbst anlegst, bleiben außen vor.**
 
 ---
 
@@ -38,10 +38,10 @@ Ist für eine Quelle kein Schlüssel hinterlegt (z. B. Perenual auf einer frisch
 
 ## Automatischer Abgleich
 
-Ein Abgleich mit den externen Quellen läuft **automatisch im Hintergrund**, du musst dafür nichts tun:
+Ein Abgleich mit den externen Quellen läuft **automatisch im Hintergrund**, solange der Betreiber ihn nicht abgeschaltet hat:
 
-- **Täglich** wird geprüft, welche Arten noch keine Anreicherung aus einer Quelle haben, und für diese ein Abgleich durchgeführt.
-- **Wöchentlich** wird zusätzlich ein vollständiger Abgleich aller Arten ausgeführt, damit auch Aktualisierungen an bereits abgeglichenen Arten übernommen werden. Unveränderte Daten werden dabei übersprungen.
+- **Täglich** wird geprüft, welche mitgelieferten Arten noch keine Anreicherung aus einer Quelle haben, und für diese ein Abgleich durchgeführt.
+- **Wöchentlich** wird zusätzlich ein vollständiger Abgleich aller mitgelieferten Arten ausgeführt, damit auch Aktualisierungen an bereits abgeglichenen Arten übernommen werden. Unveränderte Daten werden dabei übersprungen.
 
 ## Wie mit vorhandenen Angaben umgegangen wird
 
@@ -55,7 +55,9 @@ Für jedes Feld gilt die Regel **„lokale Angaben haben Vorrang"**:
 
 ## Datenschutz
 
-Die externe Datenanreicherung verarbeitet ausschließlich botanische Fachdaten (wissenschaftliche Artnamen) — keine personenbezogenen Daten von dir. Trotzdem ist die Funktion als **optionale, widerrufbare Einwilligung** hinterlegt, da dabei Anfragen an Drittanbieter-APIs (GBIF, Perenual) gesendet werden. Details und wie du die Einwilligung verwaltest: [Datenschutz (DSGVO, Datenschutz-Grundverordnung)](../user-guide/privacy.md#einwilligungen-verwalten-art-7-dsgvo).
+Bei jedem Abgleich sendet der Server den **wissenschaftlichen Namen** der mitgelieferten Arten an GBIF und, falls der Betreiber einen Schlüssel hinterlegt hat, an Perenual. Wie bei jeder Internetanfrage sehen die Anbieter außerdem die IP-Adresse des Servers. Deine Pflanzen, Standorte, Fotos und dein Konto sind nicht Teil der Anfragen.
+
+Den Namen einer Art kannst du frei eingeben. Deshalb sendet kein Abgleich Namen von Arten, die du oder andere Nutzer angelegt haben. Daten, die eine solche Art früher erhalten hat, bleiben gespeichert. Eine Einwilligung fragt Kamerplanter für den Abgleich nicht ab, weder im Full- noch im Light-Modus.
 
 ---
 
@@ -63,6 +65,24 @@ Die externe Datenanreicherung verarbeitet ausschließlich botanische Fachdaten (
 
 !!! note "Zielgruppe: Betreiber und Entwickler"
     Die folgenden Abschnitte richten sich an Personen, die eine eigene Kamerplanter-Instanz betreiben oder administrieren. Für den täglichen Gebrauch im Garten ist keiner dieser Schritte nötig — die Anreicherung läuft automatisch im Hintergrund.
+
+### Automatischen Abgleich abschalten
+
+Setze `ENRICHMENT_SCHEDULED_SYNC_ENABLED=false` für `celery-beat` und `celery-worker` und starte beide neu. Bei Docker Compose genügt der Eintrag in der `.env`, bei Helm gehört die Variable in die `env`-Blöcke beider Controller. Dann ruft kein geplanter Lauf GBIF oder Perenual auf. Vorhandene Daten bleiben erhalten.
+
+Diese Aktionen eines Plattform-Admins senden weiterhin Anfragen, unabhängig vom Schalter:
+
+| Aktion | Was gesendet wird |
+|--------|-------------------|
+| Abgleich starten (`POST …/enrichment/sources/{source_key}/sync`) | Namen der mitgelieferten Arten |
+| Externe Suche (`POST …/enrichment/search`) | der eingegebene Suchbegriff |
+| Referenzbilder für alle Arten beschaffen (`POST …/admin/reference-images/acquire`) | Namen der mitgelieferten Arten, an GBIF und Wikimedia Commons |
+| Referenzbilder für eine Art beschaffen (`POST …/admin/reference-images/acquire/{species_key}`) | der Name genau dieser Art. Arten eines Gartens lehnt der Server ab. |
+
+Die Statusprüfung der Quellen (`GET …/enrichment/health`) fragt ebenfalls bei den Anbietern an, sendet aber keinen Namen aus deiner Installation.
+
+!!! note "Arten aus alten CSV-Importen"
+    Arten, die eine ältere Version per CSV in den gemeinsamen Katalog importiert hat, sind dort nicht als Import gekennzeichnet. Ihre Namen werden trotzdem nicht gesendet: Der Abgleich und die Beschaffung von Referenzbildern für alle Arten vergleichen jeden Namen mit der Liste der mitgelieferten Arten.
 
 ### Perenual-Schlüssel einrichten
 
@@ -84,14 +104,14 @@ curl -H "Authorization: Bearer <JWT>" \
 
 ### Abgleich manuell auslösen
 
-Statt auf den nächsten geplanten Lauf zu warten, kannst du einen Abgleich sofort anstoßen — etwa nach dem Anlegen mehrerer neuer Arten:
+Statt auf den nächsten geplanten Lauf zu warten, kannst du einen Abgleich sofort anstoßen, etwa nach einem Update, das neue Arten mitbringt. Arten, die du selbst angelegt hast, gehören nicht dazu:
 
 ```bash
 curl -X POST -H "Authorization: Bearer <JWT>" \
   http://localhost:8000/api/v1/enrichment/sources/gbif/sync
 ```
 
-Für einen vollständigen Abgleich aller Arten (nicht nur der noch nicht angereicherten) den Parameter `full_sync` setzen:
+Für einen vollständigen Abgleich aller mitgelieferten Arten (nicht nur der noch nicht angereicherten) den Parameter `full_sync` setzen:
 
 ```bash
 curl -X POST -H "Authorization: Bearer <JWT>" -H "Content-Type: application/json" \
@@ -149,7 +169,7 @@ Dieser Aufruf verändert keine Stammdaten — er dient nur der Vorschau.
 ## Häufige Fragen
 
 ??? question "Warum sehe ich bei manchen Arten keine Anreicherung?"
-    Mögliche Gründe: Die Art wurde noch nicht abgeglichen (der tägliche Lauf verarbeitet unangereicherte Arten schrittweise), der wissenschaftliche Name konnte in der externen Quelle keiner eindeutigen Art zugeordnet werden, oder für Perenual ist auf dieser Instanz kein API-Schlüssel hinterlegt.
+    Mögliche Gründe: Du oder ein anderer Nutzer hat die Art selbst angelegt, der Betreiber hat den automatischen Abgleich abgeschaltet, die Art wurde noch nicht abgeglichen (der tägliche Lauf verarbeitet unangereicherte Arten schrittweise), der wissenschaftliche Name konnte in der externen Quelle keiner eindeutigen Art zugeordnet werden, oder für Perenual ist auf dieser Instanz kein API-Schlüssel hinterlegt.
 
 ??? question "Kann ich einen bereits übernommenen Wert wieder rückgängig machen?"
     Der automatisch übernommene Wert kann wie jedes andere Feld dieses Ursprungs betrachtet, aber nicht direkt bearbeitet werden. Um einen falschen Wert zu korrigieren, wende dich an den Betreiber deiner Instanz — technische Details dazu findest du im Abschnitt [Für technische Nutzer / Self-Hoster](#fuer-technische-nutzer-self-hoster).

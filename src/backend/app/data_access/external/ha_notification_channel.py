@@ -9,6 +9,8 @@ Delivers notifications via the HA REST API using four mechanisms:
 
 from __future__ import annotations
 
+from typing import Any
+
 import structlog
 
 from app.common.log_privacy import loggable_error
@@ -19,6 +21,16 @@ from app.common.notification_targets import (
     ha_notify_service_slug,
     ha_tts_entity_id,
     ha_tts_service_slug,
+)
+from app.data_access.external.ha_care_summary import (
+    CARE_SUMMARY_TYPE,
+    SUMMARY_LIST_FIELDS,
+    build_care_summary,
+    is_care_reminder,
+    needs_summary,
+    persistent_notification_id,
+    spoken_text,
+    summary_banner_id,
 )
 from app.data_access.external.ha_client import HomeAssistantClient
 from app.domain.interfaces.ha_entity_gate import DenyAllHaEntityGate, HaEntityGate
@@ -100,28 +112,28 @@ class HomeAssistantNotificationChannel(INotificationChannel):
         if not notifications:
             return ChannelResult(channel_key=self.channel_key, success=True)
 
-        # Group care notifications into a single summary
-        care_notifications = [n for n in notifications if n.notification_type.startswith("care_")]
-        other_notifications = [n for n in notifications if not n.notification_type.startswith("care_")]
+        # One user in one tenant per batch is the engine's contract; a summary must not depend on it.
+        by_owner: dict[tuple[str, str], list[Notification]] = {}
+        for notification in notifications:
+            by_owner.setdefault((notification.tenant_key, notification.user_key), []).append(notification)
 
         errors: list[str] = []
+        failed_keys: list[str] = []
+        for owned in by_owner.values():
+            messages = self._messages(owned, channel_config)
+            for message, members in messages:
+                result = await self.send(message, channel_config)
+                if not result.success:
+                    errors.append(result.error or "send failed")
+                    failed_keys.extend(member.key for member in members if member.key)
+            if any(is_care_reminder(message) for message, _ in messages):
+                await self._dismiss_summary(owned[0], channel_config)
 
-        if care_notifications:
-            merged = self._merge_care_notifications(care_notifications)
-            result = await self.send(merged, channel_config)
-            if not result.success and result.error:
-                errors.append(result.error)
-
-        for notification in other_notifications:
-            result = await self.send(notification, channel_config)
-            if not result.success and result.error:
-                errors.append(result.error)
-
-        success = len(errors) == 0
         return ChannelResult(
             channel_key=self.channel_key,
-            success=success,
+            success=not errors,
             error="; ".join(errors) if errors else None,
+            failed_notification_keys=failed_keys,
         )
 
     async def health_check(self) -> bool:
@@ -133,6 +145,17 @@ class HomeAssistantNotificationChannel(INotificationChannel):
             return False
 
     # ── Internal helpers ─────────────────────────────────────────────
+
+    @staticmethod
+    def _messages(
+        notifications: list[Notification], channel_config: dict[str, Any]
+    ) -> list[tuple[Notification, list[Notification]]]:
+        """What to send for one recipient's *notifications*, each message with the notifications it stands for."""
+        care = [n for n in notifications if is_care_reminder(n)]
+        if not channel_config.get("batching", True) or not needs_summary(care):
+            return [(n, [n]) for n in notifications]
+        summary = build_care_summary(care, language=channel_config.get("locale", "de"))
+        return [(summary, care), *((n, [n]) for n in notifications if not is_care_reminder(n))]
 
     async def _fire_event(
         self,
@@ -163,12 +186,21 @@ class HomeAssistantNotificationChannel(INotificationChannel):
             logger.error("ha_fire_event_failed", error=loggable_error(exc), exc_info=True)
             errors.append(msg)
 
+    async def _dismiss_summary(self, reminder: Notification, channel_config: dict[str, Any]) -> None:
+        """Take down an earlier morning's summary, which single reminders have outdated. Cosmetic: never a failure."""
+        if not channel_config.get("persistent_notification", True):
+            return
+        try:
+            await self._ha.dismiss_persistent_notification(summary_banner_id(reminder))
+        except Exception as exc:
+            logger.warning("ha_summary_banner_not_dismissed", error=loggable_error(exc))
+
     async def _create_persistent(
         self,
         notification: Notification,
         errors: list[str],
     ) -> None:
-        notification_id = f"kamerplanter_{notification.key or 'unknown'}"
+        notification_id = persistent_notification_id(notification)
         try:
             await self._ha.create_persistent_notification(
                 title=notification.title,
@@ -177,7 +209,7 @@ class HomeAssistantNotificationChannel(INotificationChannel):
             )
             logger.debug(
                 "ha_persistent_notification_created",
-                notification_id=notification_id,
+                notification_type=notification.notification_type,
             )
         except Exception as exc:
             msg = f"persistent_notification failed: {exc}"
@@ -201,6 +233,9 @@ class HomeAssistantNotificationChannel(INotificationChannel):
             logger.warning("ha_destination_not_granted_at_send", key="notify_service", refused_count=1)
             errors.append("mobile_push refused: notify_service is not released for this tenant")
             return
+        data = notification.data
+        if notification.notification_type == CARE_SUMMARY_TYPE:
+            data = {field: value for field, value in data.items() if field not in SUMMARY_LIST_FIELDS}
         importance = _URGENCY_TO_IMPORTANCE.get(notification.urgency, "default")
         service_data: dict = {
             "title": notification.title,
@@ -209,7 +244,7 @@ class HomeAssistantNotificationChannel(INotificationChannel):
                 "importance": importance,
                 "channel": "kamerplanter",
                 "group": notification.group_key or notification.notification_type,
-                **notification.data,
+                **data,
             },
         }
         if notification.image_url:
@@ -250,7 +285,7 @@ class HomeAssistantNotificationChannel(INotificationChannel):
             return
         service_data = {
             "entity_id": entity_id,
-            "message": notification.body,
+            "message": spoken_text(notification, language=channel_config.get("locale", "de")),
         }
         try:
             await self._ha.call_service("tts", tts_service, service_data)
@@ -263,29 +298,3 @@ class HomeAssistantNotificationChannel(INotificationChannel):
             msg = f"tts failed: {exc}"
             logger.error("ha_tts_failed", error=loggable_error(exc), exc_info=True)
             errors.append(msg)
-
-    @staticmethod
-    def _merge_care_notifications(notifications: list[Notification]) -> Notification:
-        """Merge multiple care notifications into a single summary."""
-        titles = [n.title for n in notifications]
-        bodies = [f"- {n.body}" for n in notifications]
-        first = notifications[0]
-
-        # Use highest urgency from the batch
-        max_urgency = max(notifications, key=lambda n: list(NotificationUrgency).index(n.urgency))
-
-        return Notification(
-            tenant_key=first.tenant_key,
-            user_key=first.user_key,
-            notification_type="care_summary",
-            title=f"Pflege-Zusammenfassung ({len(notifications)} Aufgaben)",
-            body="\n".join(bodies),
-            urgency=max_urgency.urgency,
-            data={
-                "count": len(notifications),
-                "types": list({n.notification_type for n in notifications}),
-                "titles": titles,
-            },
-            group_key="care_summary",
-            ha_event_type="kamerplanter_care_summary",
-        )
