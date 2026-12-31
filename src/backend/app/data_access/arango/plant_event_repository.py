@@ -329,7 +329,7 @@ FOR key IN @keys
 """
 
 #: Whether the account ``who`` must not be named: it is gone, or its erasure is running (PS-PRI-052).
-_IS_GONE = f"""(who != null AND who != "{ANONYMIZED_MARKER}" AND (
+_IS_GONE = f"""(who != null AND who != "" AND who != "{ANONYMIZED_MARKER}" AND (
     DOCUMENT(CONCAT("{col.USERS}/", who)) == null
     OR LENGTH(
       FOR q IN {col.ERASURE_REQUESTS}
@@ -338,6 +338,9 @@ _IS_GONE = f"""(who != null AND who != "{ANONYMIZED_MARKER}" AND (
         RETURN 1
     ) > 0
   ))"""
+#: They belong to the account that asked for them (``user_key``) and go with it, event included.
+_FINDINGS = (col.PEST_DETECTIONS, col.PLANT_DIAGNOSIS_REQUESTS)
+_GONE_ACCOUNTS = f"FOR who IN @accounts FILTER {_IS_GONE} RETURN who"
 _NOBODY = f"""{{user_key: "{ANONYMIZED_MARKER}", label: ""}}"""
 
 #: Insert only, and only while plant and source are as they were read. ``ignoreErrors``: the recorder may have written
@@ -349,7 +352,8 @@ FOR r IN @rows
   FILTER plant != null AND plant.tenant_key == r.event.tenant_key
   LET source = DOCUMENT(CONCAT(r.event.source_ref.collection, "/", r.event.source_ref.key))
   FILTER source != null AND source._rev == r.revision
-  LET owner_gone = r.event.actor.kind == "ai" ? FIRST(FOR who IN [source.user_key] RETURN {_IS_GONE}) : false
+  LET is_finding = r.event.source_ref.collection IN {list(_FINDINGS)}
+  LET owner_gone = is_finding ? FIRST(FOR who IN [source.user_key] RETURN {_IS_GONE}) : false
   FILTER NOT owner_gone
   LET actor_gone = FIRST(FOR who IN [r.event.actor.user_key] RETURN {_IS_GONE})
   INSERT MERGE(r.event, actor_gone ? {{actor: MERGE(r.event.actor, {_NOBODY})}} : {{}}) INTO {col.PLANT_EVENTS}
@@ -384,10 +388,17 @@ FOR r IN @rows
   RETURN 1
 """
 
+#: Only while event and source are as they were read: the recorder may have moved the event on to the line of a
+#: correction, or a source may be back. The plant is read before its events, so a photo may be in the gallery by now.
 _WITHDRAW = f"""
-FOR key IN @keys
-  LET e = DOCUMENT(CONCAT("{col.PLANT_EVENTS}/", key))
-  FILTER e != null AND e.source_deleted_at == null
+FOR r IN @rows
+  LET e = DOCUMENT(CONCAT("{col.PLANT_EVENTS}/", r.key))
+  FILTER e != null AND e._rev == r.event_revision AND e.source_deleted_at == null
+  LET source = DOCUMENT(CONCAT(e.source_ref.collection, "/", e.source_ref.key))
+  FILTER source._rev == r.revision
+  LET plant = DOCUMENT(CONCAT("{col.PLANT_INSTANCES}/", e.plant_instance_key))
+  FILTER e.source_ref.collection != "{col.ATTACHMENTS}" OR source == null
+    OR e.source_ref.key NOT IN NOT_NULL(plant.photo_refs, [])
   UPDATE e WITH {{source_deleted_at: @now, updated_at: @now}} IN {col.PLANT_EVENTS}
   RETURN 1
 """
@@ -732,7 +743,20 @@ class ArangoPlantEventRepository(IPlantEventRepository):
                     )
                 ),
             )
-        return found
+        return self._without_ownerless_findings(found, until)
+
+    def _without_ownerless_findings(
+        self, found: dict[tuple[str, str], dict[str, Any]], until: float
+    ) -> dict[tuple[str, str], dict[str, Any]]:
+        """A finding whose account is gone never gets an event (:data:`_ADD`); it is not missing one either."""
+        owners = {ref: document.get("user_key") for ref, document in found.items() if ref[0] in _FINDINGS}
+        if not owners:
+            return found
+        accounts: list[Any] = list(set(owners.values()))
+        gone = _rows(
+            self._db.aql.execute(_GONE_ACCOUNTS, bind_vars={"accounts": accounts}, max_runtime=_background(until))
+        )
+        return {ref: document for ref, document in found.items() if ref not in owners or owners[ref] not in gone}
 
     @_unanswered_is_a_timeout()
     def write_recall(
@@ -779,13 +803,16 @@ class ArangoPlantEventRepository(IPlantEventRepository):
             if corrections
             else []
         )
+        withdrawals: list[Any] = [
+            {"key": w.event_key, "event_revision": w.event_revision, "revision": w.revision} for w in recall.withdrawn
+        ]
         withdrawn = (
             _rows(
                 self._db.aql.execute(
-                    _WITHDRAW, bind_vars={"keys": recall.withdrawn, "now": stamp}, max_runtime=_background(until)
+                    _WITHDRAW, bind_vars={"rows": withdrawals, "now": stamp}, max_runtime=_background(until)
                 )
             )
-            if recall.withdrawn
+            if withdrawals
             else []
         )
         return BackfillResult(added=added, corrected=len(corrected), withdrawn=len(withdrawn))

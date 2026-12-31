@@ -295,6 +295,16 @@ class TestOpeningATimeline:
         response = client.get(URL.format("p1"))
         assert (response.status_code, len(response.json()["items"])) == (200, 1)
 
+    def test_a_run_that_could_not_be_queued_is_queued_by_the_next_look(self) -> None:
+        backfill = _Backfill()
+        client, _ = _client(backfill=backfill)
+        backfill.broker_is_down = True
+        client.get(URL.format("p1"))
+        assert backfill.lock.held == {}
+        backfill.broker_is_down = False
+        client.get(URL.format("p1"))
+        assert backfill.queued == [("p1", "ten_a")]
+
 
 class TestBackfillRoute:
     @pytest.mark.parametrize("role", WRITERS)

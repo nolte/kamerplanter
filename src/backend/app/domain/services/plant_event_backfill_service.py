@@ -124,8 +124,14 @@ class PlantEventBackfillService:
         try:
             if self._events.has_complete_timeline(plant_key):
                 return
-            if self._lock.hold(f"opened:{plant_key}", secrets.token_hex(16), seconds=OPENED_COOLDOWN_SECONDS):
+            opened, token = f"opened:{plant_key}", secrets.token_hex(16)
+            if not self._lock.hold(opened, token, seconds=OPENED_COOLDOWN_SECONDS):
+                return
+            try:
                 self.start(plant_key, tenant_key=tenant_key)
+            except TimelineBackfillUnavailableError:
+                self._lock.release(opened, token)  # nothing was queued: the next look asks again
+                raise
         except TimelineBackfillRunningError:
             return
         except Exception as exc:  # noqa: BLE001 - the nightly run catches up

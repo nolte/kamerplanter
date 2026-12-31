@@ -883,13 +883,14 @@ class ErasureEngine:
             user_field="_from",
             via="pest_detections",
         ),
-        # F-25: what the finding put into the plant's timeline goes with it (REQ-055 PS-EVT-016).
+        # F-25: what the finding put into the plant's timeline goes with it (REQ-055 PS-EVT-016). Selected by its
+        # source: a backfilled event has the origin ``backfill``, and a care line may have put a person into ``actor``.
         ErasureStep(
             collection="plant_events",
             kind="document",
             executor="account_erasure",
             user_field="source_ref.key",
-            where={"origin": "ai", "source_ref.collection": "pest_detections"},
+            where={"source_ref.collection": "pest_detections"},
             via="pest_detections",
         ),
         ErasureStep(collection="pest_detections", kind="document", executor="account_erasure", user_field="user_key"),
@@ -974,7 +975,7 @@ class ErasureEngine:
             kind="document",
             executor="account_erasure",
             user_field="source_ref.key",
-            where={"origin": "ai", "source_ref.collection": "plant_diagnosis_requests"},
+            where={"source_ref.collection": "plant_diagnosis_requests"},
             via="plant_diagnosis_requests",
         ),
         ErasureStep(

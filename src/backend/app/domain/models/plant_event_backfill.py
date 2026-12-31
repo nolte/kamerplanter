@@ -67,14 +67,22 @@ class EventCorrection:
     changes: dict[str, Any]
 
 
+@dataclass(frozen=True)
+class EventWithdrawal:
+    """A visible event whose source is gone (``revision`` is ``None``) or records nothing any more."""
+
+    event_key: str
+    event_revision: str
+    revision: str | None
+
+
 @dataclass
 class Recall:
     """The difference between what the sources say and the events there are."""
 
     missing: list[RecalledEvent] = field(default_factory=list)
     corrections: list[EventCorrection] = field(default_factory=list)
-    #: Keys of the visible events whose source is gone or records nothing (any more).
-    withdrawn: list[str] = field(default_factory=list)
+    withdrawn: list[EventWithdrawal] = field(default_factory=list)
     #: Sources that cannot be told to concern the plant, or to be an event (PS-EVT-021, PS-EVT-022).
     left_out: int = 0
     #: Sources that could not be read, by collection.

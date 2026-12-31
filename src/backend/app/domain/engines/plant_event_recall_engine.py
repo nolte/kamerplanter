@@ -21,6 +21,7 @@ from app.domain.models.plant_event_backfill import (
     Document,
     DocumentRef,
     EventCorrection,
+    EventWithdrawal,
     PlantHistory,
     Recall,
     RecalledEvent,
@@ -77,7 +78,7 @@ class PlantEventRecallEngine:
                 recall.missing.append(
                     RecalledEvent(draft, str(document.get("_rev")), place if isinstance(place, str) else None)
                 )
-        recall.withdrawn = [str(s.event["_key"]) for s in history.events if self._is_withdrawn(s, history)]
+        recall.withdrawn = [_withdrawal(s) for s in history.events if self._is_withdrawn(s, history)]
         return recall
 
     # ── What the sources say ──────────────────────────────────────────────
@@ -235,6 +236,15 @@ class PlantEventRecallEngine:
 
 _UNCONCERNED = object()
 _UNPROVEN = object()
+
+
+def _withdrawal(stored: StoredEvent) -> EventWithdrawal:
+    source = stored.source
+    return EventWithdrawal(
+        event_key=str(stored.event["_key"]),
+        event_revision=str(stored.event.get("_rev")),
+        revision=None if source is None else str(source.get("_rev")),
+    )
 
 
 def _identity(draft: EventDraft) -> tuple[str, str, str | None]:

@@ -6,6 +6,7 @@ backfill has to write when it finds them.
 
 from __future__ import annotations
 
+import contextlib
 from collections.abc import Callable
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
@@ -17,11 +18,13 @@ from app.common.source_changes import SourceAction, SourceChange, publish, sourc
 from app.data_access.arango import collections as col
 from app.data_access.arango import plant_event_repository
 from app.data_access.arango.care_event_repository import ArangoCareEventRepository
+from app.data_access.arango.erasure_executor import ArangoErasureExecutor
 from app.data_access.arango.feeding_repository import ArangoFeedingRepository
 from app.data_access.arango.lifecycle_repository import ArangoLifecycleRepository
 from app.data_access.arango.plant_event_repository import ArangoPlantEventRepository
 from app.data_access.arango.plant_instance_repository import ArangoPlantInstanceRepository
 from app.data_access.arango.watering_log_repository import ArangoWateringLogRepository
+from app.domain.engines.erasure_engine import ErasureEngine
 from app.domain.engines.plant_event_engine import PlantEventEngine
 from app.domain.engines.plant_event_recall_engine import PlantEventRecallEngine
 from app.domain.interfaces.plant_event_run_lock import IPlantEventRunLock
@@ -117,6 +120,38 @@ def _facts(db, *, without: tuple[str, ...] = ("planted",)) -> list[dict[str, Any
 
 def _forget(db) -> None:
     db.collection(col.PLANT_EVENTS).truncate()
+
+
+def _erase(db) -> None:
+    plan = ErasureEngine().build_erasure_plan(USER)
+    ArangoErasureExecutor(db).run_erasure_plan(plan, tombstone="anon_" + "0" * 16)
+
+
+@pytest.mark.parametrize("collection", [col.PEST_DETECTIONS, col.PLANT_DIAGNOSIS_REQUESTS])
+@pytest.mark.parametrize("told", ["recorded", "backfilled", "reconciled", "attributed"])
+def test_an_account_erasure_removes_the_events_of_its_findings(db, backfill: Backfill, told: str, collection) -> None:
+    """Gone, not hidden, however the event was written (REQ-055 PS-PRI-052)."""
+    create = next(s for s in SOURCES if s.collection == collection).create
+    if told == "reconciled":
+        backfill.all("p1")
+    with contextlib.nullcontext() if told == "recorded" else source_changes_suspended():
+        key = create(db)
+    if told == "reconciled":
+        backfill.night()
+    elif told != "recorded":
+        backfill.plant()
+    if told == "attributed":  # a care line that points at the finding says who acted
+        db.collection(col.PLANT_EVENTS).update_match(
+            {"source_ref.collection": collection}, {"actor": {"kind": "user", "user_key": "u_2", "label": ""}}
+        )
+    (event,) = [e for e in events(db) if e["source_ref"]["collection"] == collection]
+    assert event["source_ref"]["key"] == key
+    assert (event["origin"], event["recovered_by_reconcile"]) == {
+        "recorded": ("ai", False),
+        "reconciled": ("ai", True),
+    }.get(told, ("backfill", False))
+    _erase(db)
+    assert db.collection(col.PLANT_EVENTS).find({"source_ref.collection": collection}).count() == 0
 
 
 def _complete(db, backfill: Backfill, *plants: str) -> None:
@@ -642,12 +677,70 @@ class TestMeanwhile:
         assert USER not in str(events(db))
         assert [kind for _, kind in seen(db)] == left
 
-    def test_a_finding_of_an_account_being_erased_gets_no_event(self, db, backfill: Backfill) -> None:
+    @pytest.mark.parametrize("collection", [col.PEST_DETECTIONS, col.PLANT_DIAGNOSIS_REQUESTS])
+    @pytest.mark.parametrize("owner", ["erasure running", "deleted"])
+    def test_a_finding_of_an_account_being_erased_gets_no_event(
+        self, db, backfill: Backfill, owner: str, collection: str
+    ) -> None:
         with source_changes_suspended():
-            next(s for s in SOURCES if s.collection == col.PEST_DETECTIONS).create(db)
-        put(db, col.ERASURE_REQUESTS, _key="e", user_key=USER, status="in_progress")
-        backfill.plant()
-        assert "pest_detected" not in {kind for _, kind in seen(db)}
+            next(s for s in SOURCES if s.collection == collection).create(db)
+        if owner == "deleted":
+            db.collection(col.USERS).delete(USER)
+        else:
+            put(db, col.ERASURE_REQUESTS, _key="e", user_key=USER, status="in_progress")
+        assert dict(backfill.service.preview("p1", tenant_key=A).by_type) == {"planted": 1}
+        assert backfill.plant().completed
+        assert seen(db) == [("p1", "planted")]
+        assert backfill.service.preview("p1", tenant_key=A).total == 0
+
+    def test_a_finding_that_names_no_account_is_an_event(self, db, backfill: Backfill) -> None:
+        with source_changes_suspended():
+            key = next(s for s in SOURCES if s.collection == col.PEST_DETECTIONS).create(db)
+            _generic(db, col.PEST_DETECTIONS)._update_doc_fields(key, {"user_key": ""})
+        assert backfill.plant().completed
+        assert sorted(kind for _, kind in seen(db)) == ["pest_detected", "planted"]
+
+    def test_a_photo_added_after_the_plant_was_read_stays(self, db, backfill: Backfill, monkeypatch) -> None:
+        _complete(db, backfill)
+        execute, done = AQL.execute, []
+
+        def add_a_photo_first(self, query: str, *args: Any, **kwargs: Any):
+            if query == plant_event_repository._EVENTS_OF_PLANT and not done:
+                done.append(True)
+                _photo(db)
+            return execute(self, query, *args, **kwargs)
+
+        monkeypatch.setattr(AQL, "execute", add_a_photo_first)
+        assert backfill.plant().completed
+        assert ("p1", "photo_added") in seen(db)
+
+    def test_an_event_that_moved_on_to_the_corrected_line_stays(self, db, backfill: Backfill, monkeypatch) -> None:
+        old = _care(db)
+        _complete(db, backfill)
+        with source_changes_suspended():  # the state between the two writes of a correction
+            _generic(db, col.CARE_EVENTS)._update_doc_fields(old, {"voided_at": AT.isoformat()})
+
+        def move_on() -> None:
+            with source_changes_suspended():
+                new = _care(db)
+            db.collection(col.PLANT_EVENTS).update_match(
+                {"event_type": "pruned"},
+                {"source_ref": {"collection": col.CARE_EVENTS, "key": new, "changed_at": None}},
+            )
+
+        self._between(monkeypatch, move_on)
+        assert backfill.plant().completed
+        assert ("p1", "pruned") in seen(db)
+        assert events(db, gone=True) == []
+
+    def test_a_source_restored_meanwhile_keeps_its_event(self, db, backfill: Backfill, monkeypatch) -> None:
+        key = _care(db)
+        _complete(db, backfill)
+        with source_changes_suspended():
+            _generic(db, col.CARE_EVENTS)._update_doc_fields(key, {"voided_at": AT.isoformat()})
+        self._between(monkeypatch, lambda: _generic(db, col.CARE_EVENTS)._update_doc_fields(key, {"voided_at": None}))
+        assert backfill.plant().completed
+        assert ("p1", "pruned") in seen(db)
 
     def test_a_garden_that_is_not_active_is_left_alone(self, db) -> None:
         closed = Backfill(db, active=lambda key: False)
