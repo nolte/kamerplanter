@@ -1,11 +1,11 @@
 ---
 id: F-54
 title: Tank-Übersicht auf dem Dashboard
-status: in_progress
+status: done
 roadmap_item: R-22
 sprint: 19
 created: 2026-12-26
-ended: null
+ended: 2026-12-31
 verifies_sprint_value: null
 consistency_check:
   performed_at: 2026-12-26

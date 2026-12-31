@@ -409,7 +409,7 @@ detail: fine
 outcomes: [O-1]
 target_sprint: 19
 mvp: false
-status: active
+status: done
 ```
 
 Wer ein neues Dashboard anlegt, wählt im Dialog neben „leer“ und „Standard der
@@ -446,8 +446,8 @@ weiter „In Vorbereitung“ und stehen in keiner Vorlage; deshalb unterscheiden
 sich Gemüsegarten und Gewächshaus vorerst nur in Reihenfolge und
 Voreinstellungen. Eine je Tank einstellbare Füllstand-Schwelle.
 
-- [ ] F-54 — Tank-Übersicht auf dem Dashboard (`tank-status-widget`) — Sprint 19, zuerst
-- [ ] F-53 — Dashboard aus Vorlage anlegen (`dashboard-templates`) — Sprint 19
+- [x] F-54 — Tank-Übersicht auf dem Dashboard (`tank-status-widget`) — Sprint 19, zuerst
+- [x] F-53 — Dashboard aus Vorlage anlegen (`dashboard-templates`) — Sprint 19
 
 <!-- Herkunft: Epic #2502 Workstream 6, aus dem ersten Release ausgegliedert (Betreiberentscheid 2026-11-17). -->
 
