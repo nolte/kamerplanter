@@ -1325,9 +1325,9 @@ class TestTenantWriteGates:
     def test_the_allowlist_is_small(self):
         """A ceiling, the same one `_PUBLIC_ALLOWLIST` carries and this list lacked (SEC-003).
 
-        Twenty-seven entries today. Each one is a tenant-scoped write route any
+        Thirty-five entries today. Each one is a tenant-scoped write route any
         member may call, and the cheapest way past the sweep above has always been
-        to add the twenty-eighth. A twenty-eighth is not automatically wrong — it
+        to add another. One more is not automatically wrong — it
         should cost a conversation, and the issue is where the argument goes.
 
         28 -> 35 with #2502 (F-23): the seven routes that manage a member's own dashboards. All are
