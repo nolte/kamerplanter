@@ -135,7 +135,8 @@ class MembershipEngine:
         """Whether viewers and growers read the name of another member: the ``attribution_visibility`` default.
 
         PRIV-301: every class but ``commercial``. The setting itself does not exist yet, so its default decides. An
-        organisation nobody classified is in no class of PRIV-301 and is treated like ``commercial``.
+        organisation without any kind (``None``) is in no class of PRIV-301 and is treated like ``commercial``; one
+        from before the classification (``unknown_legacy``) has one and shows names.
         """
         if tenant_type == TenantType.PERSONAL:
             return True

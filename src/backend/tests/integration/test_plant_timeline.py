@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta, timezone
 from typing import Any
 
 import pytest
@@ -13,7 +13,7 @@ from app.common.enums import AdminScope, EventActorKind, EventOrigin, PlantEvent
 from app.common.exceptions import NotFoundError
 from app.data_access.arango import collections as col
 from app.data_access.arango.plant_diary_repository import ArangoPlantDiaryRepository
-from app.data_access.arango.plant_event_repository import ArangoPlantEventRepository
+from app.data_access.arango.plant_event_repository import MAX_RUNTIME_SECONDS, ArangoPlantEventRepository
 from app.data_access.arango.plant_instance_repository import ArangoPlantInstanceRepository
 from app.data_access.arango.tenant_repository import ArangoTenantRepository
 from app.data_access.arango.watering_log_repository import ArangoWateringLogRepository
@@ -245,6 +245,40 @@ class TestFilters:
         assert keys(read(db, origins=[EventOrigin.SYSTEM, EventOrigin.AI])) == ["p"]
         at = datetime(2026, 5, 2, 0, 0, 0, 500000, tzinfo=UTC)
         assert keys(read(db, occurred_from=at, occurred_to=at)) == ["w2"]
+
+    @pytest.mark.parametrize("offset", [-4, 0, 2])
+    def test_a_record_of_a_day_belongs_to_that_day_on_every_clock(self, db, offset: int) -> None:
+        """Midnight UTC stands for the day alone; in New York that instant is still the evening before."""
+        zone = timezone(timedelta(hours=offset))
+        for day in (3, 4, 5):
+            event(db, f"day{day}", f"2026-05-0{day}T00:00:00Z")
+        event(db, "early", datetime(2026, 5, 4, 0, 30, tzinfo=zone).isoformat())
+        event(db, "late", datetime(2026, 5, 4, 23, 30, tzinfo=zone).isoformat())
+        event(db, "before", datetime(2026, 5, 3, 23, 30, tzinfo=zone).isoformat())
+        event(db, "after", datetime(2026, 5, 5, 0, 30, tzinfo=zone).isoformat())
+        start = datetime(2026, 5, 4, tzinfo=zone)
+        end = datetime(2026, 5, 4, 23, 59, 59, 999000, tzinfo=zone)
+        assert set(keys(read(db, occurred_from=start, occurred_to=end))) == {"day4", "early", "late"}
+
+
+class TestTheQueryIsBounded:
+    def test_it_has_a_time_limit(self, db) -> None:
+        seen: list[dict[str, Any]] = []
+
+        class Aql:
+            def execute(self, query: str, **options: Any) -> Any:
+                seen.append(options)
+                return db.aql.execute(query, **options)
+
+        class Database:
+            aql = Aql()
+
+            def __getattr__(self, name: str) -> Any:
+                return getattr(db, name)
+
+        repository = ArangoPlantEventRepository(Database())  # type: ignore[arg-type]
+        repository.list_timeline("p1", TimelineFilter(), tenant_key=A, limit=1, after=None)
+        assert [options.get("max_runtime") for options in seen] == [MAX_RUNTIME_SECONDS]
 
 
 class TestWhatIsSent:

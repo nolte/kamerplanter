@@ -38,8 +38,16 @@ def list_plant_timeline(
     origins: list[EventOrigin] = Query(
         default=[], max_length=20, description="Only these origins; repeat the parameter for several."
     ),
-    occurred_from: datetime | None = Query(None, alias="from", description="`occurred_at` from (inclusive)."),
-    occurred_to: datetime | None = Query(None, alias="to", description="`occurred_at` until (inclusive)."),
+    occurred_from: datetime | None = Query(
+        None,
+        alias="from",
+        description="`occurred_at` from (inclusive). Send your UTC offset: a record of a day is compared by day.",
+    ),
+    occurred_to: datetime | None = Query(
+        None,
+        alias="to",
+        description="`occurred_at` until (inclusive), read like `from`.",
+    ),
     ctx: TenantContext = Depends(get_current_tenant),
     user: User = Depends(get_current_user),
     service: PlantTimelineService = Depends(get_plant_timeline_service),

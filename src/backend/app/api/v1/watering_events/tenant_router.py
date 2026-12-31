@@ -37,7 +37,7 @@ def create_event(
     service: WateringService = Depends(get_watering_service),
 ):
     """Record a watering event and return it with any warnings."""
-    event = WateringEvent(**body.model_dump(), tenant_key=ctx.tenant_key)
+    event = WateringEvent(**body.model_dump(), tenant_key=ctx.tenant_key, performed_by_user_key=ctx.user_key)
     result = service.create_event(event, tenant_key=ctx.tenant_key)
     return WateringEventWithWarnings(event=_event_response(result["event"]), warnings=result["warnings"])
 
@@ -128,6 +128,7 @@ def confirm_watering(
         volume_liters=body.volume_liters,
         overrides=body.overrides,
         tenant_key=ctx.tenant_key,
+        user_key=ctx.user_key,
     )
     return WateringConfirmResponse(**result)
 
@@ -140,7 +141,7 @@ def quick_confirm_watering(
 ):
     """Quick-confirm a scheduled watering task with default values."""
     result = service.quick_confirm_watering(
-        body.run_key, body.task_key, channel_id=body.channel_id, tenant_key=ctx.tenant_key
+        body.run_key, body.task_key, channel_id=body.channel_id, tenant_key=ctx.tenant_key, user_key=ctx.user_key
     )
     return WateringConfirmResponse(**result)
 

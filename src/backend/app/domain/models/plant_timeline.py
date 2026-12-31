@@ -43,12 +43,25 @@ class TimelineCursor:
 
 @dataclass(frozen=True)
 class TimelineFilter:
-    """What to list; an empty list or ``None`` does not filter. Both bounds are inclusive instants."""
+    """What to list; an empty list or ``None`` does not filter. Both bounds are inclusive.
+
+    A bound keeps the offset it came with: an event of which only the day is known is stored as midnight in UTC and is
+    compared with the bound as its clock shows it, not as an instant.
+    """
 
     event_types: list[PlantEventType] = field(default_factory=list)
     origins: list[EventOrigin] = field(default_factory=list)
     occurred_from: datetime | None = None
     occurred_to: datetime | None = None
+
+
+def instant_text(bound: datetime | None) -> str | None:
+    return bound.isoformat() if bound is not None else None
+
+
+def clock_reading(bound: datetime | None) -> str | None:
+    """The bound with its date and time unchanged, read as UTC: what an event known only by its day is held to."""
+    return bound.replace(tzinfo=UTC).isoformat() if bound is not None else None
 
 
 def shown_payload(event_type: PlantEventType, payload: Mapping[str, Any]) -> dict[str, Any]:

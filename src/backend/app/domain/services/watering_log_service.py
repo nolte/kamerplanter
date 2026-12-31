@@ -380,6 +380,7 @@ class WateringLogService:
         channel_id: str | None = None,
         *,
         tenant_key: str,
+        user_key: str,
     ) -> dict:
         """Confirm a scheduled watering task: create ONE WateringLog, complete task.
 
@@ -387,7 +388,8 @@ class WateringLogService:
         created ``WateringLog`` so this task-confirmation path — like the direct
         create path — produces a tenant-bound log that the global Gießprotokoll
         view (which filters strictly on ``tenant_key``) surfaces instead of
-        silently dropping as an empty-tenant orphan.
+        silently dropping as an empty-tenant orphan. ``user_key`` is the caller, stored as the one who watered; it has
+        no default, so no path can forget it.
         """
         if self._run_repo is None or self._task_repo is None:
             raise ValueError("confirm_watering requires run_repo and task_repo")
@@ -440,6 +442,7 @@ class WateringLogService:
 
         watering_log = WateringLog(
             tenant_key=tenant_key,
+            performed_by_user_key=user_key,
             logged_at=now,
             application_method=application_method,
             volume_liters=volume_liters or 1.0,
@@ -492,7 +495,7 @@ class WateringLogService:
         }
 
     def quick_confirm_watering(
-        self, run_key: str, task_key: str, *, channel_id: str | None = None, tenant_key: str
+        self, run_key: str, task_key: str, *, channel_id: str | None = None, tenant_key: str, user_key: str
     ) -> dict:
         """Quick confirm using plan defaults -- no overrides."""
-        return self.confirm_watering(run_key, task_key, channel_id=channel_id, tenant_key=tenant_key)
+        return self.confirm_watering(run_key, task_key, channel_id=channel_id, tenant_key=tenant_key, user_key=user_key)

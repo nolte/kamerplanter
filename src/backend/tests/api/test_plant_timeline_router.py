@@ -188,6 +188,8 @@ def test_filters_reach_the_query() -> None:
     assert criteria.event_types == [PlantEventType.WATERED, PlantEventType.FLOWER]
     assert criteria.origins == [EventOrigin.AI]
     assert criteria.occurred_from == datetime(2026, 5, 4, tzinfo=UTC)
+    # Kept, not turned into UTC: the offset says which day the caller means.
+    assert criteria.occurred_from.isoformat() == "2026-05-04T02:00:00+02:00"
 
 
 def test_the_timeline_is_read_only() -> None:

@@ -611,6 +611,7 @@ class PlantEventEngine:
                 "total_volume_liters": document.get("volume_applied_liters"),
                 "fertilizer_keys": _keys(document.get("product_key"), used),
             },
+            **_by(_person(document.get("performed_by_user_key"))),
         }
         return PlantEventType.FERTILIZED, "timestamp", fields
 

@@ -62,7 +62,7 @@ def create_log(
     # construction can no longer raise on caller input. It stays unguarded on
     # purpose: a ``ValidationError`` from here would now mean *we* built the model
     # wrongly, and that is a genuine 500 which must reach error tracking (#970).
-    log = WateringLog(**body.model_dump(), tenant_key=ctx.tenant_key)
+    log = WateringLog(**body.model_dump(), tenant_key=ctx.tenant_key, performed_by_user_key=ctx.user_key)
     result = service.create_log(log, tenant_key=ctx.tenant_key)
     created = result["log"]
     fert_keys = list({fu.fertilizer_key for fu in created.fertilizers_used})
@@ -226,6 +226,7 @@ def confirm_watering(
         volume_liters=body.volume_liters,
         overrides=body.overrides.model_dump() if body.overrides else None,
         tenant_key=ctx.tenant_key,
+        user_key=ctx.user_key,
     )
     return WateringConfirmResponse(**result)
 
@@ -238,6 +239,6 @@ def quick_confirm_watering(
 ):
     """Quick-confirm a scheduled watering task with default values."""
     result = service.quick_confirm_watering(
-        body.run_key, body.task_key, channel_id=body.channel_id, tenant_key=ctx.tenant_key
+        body.run_key, body.task_key, channel_id=body.channel_id, tenant_key=ctx.tenant_key, user_key=ctx.user_key
     )
     return WateringConfirmResponse(**result)

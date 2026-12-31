@@ -179,6 +179,33 @@ class ErasureEngine:
             ),
         ),
         AnonymizationRule(
+            collection="watering_events",
+            user_field="performed_by_user_key",
+            anonymized_value=ANONYMIZED_MARKER,
+            reason=(
+                "REQ-055 PS-EVT-007 / spec/privacy 08 section 3.4: the watering event belongs to the plants of a "
+                "possibly shared tenant and is retained; only the reference to the account that did it is removed."
+            ),
+        ),
+        AnonymizationRule(
+            collection="watering_logs",
+            user_field="performed_by_user_key",
+            anonymized_value=ANONYMIZED_MARKER,
+            reason=(
+                "REQ-055 PS-EVT-007 / spec/privacy 08 section 3.4: the watering log belongs to the plants of a "
+                "possibly shared tenant and is retained; only the reference to the account that did it is removed."
+            ),
+        ),
+        AnonymizationRule(
+            collection="feeding_events",
+            user_field="performed_by_user_key",
+            anonymized_value=ANONYMIZED_MARKER,
+            reason=(
+                "REQ-055 PS-EVT-007 / spec/privacy 08 section 3.4: the feeding event belongs to the plants of a "
+                "possibly shared tenant and is retained; only the reference to the account that did it is removed."
+            ),
+        ),
+        AnonymizationRule(
             collection="care_events",
             user_field="performed_by_user_key",
             anonymized_value=ANONYMIZED_MARKER,
@@ -1129,22 +1156,7 @@ class ErasureEngine:
         # stored value is null — v0111 writes an explicit null and no path stamps an account yet (no request
         # schema carries the field, PRIV-705). PRIV-E13 stamps them server-side and, in the same change,
         # replaces each of these exclusions by a marker rule (02: "nach Migration: Marker").
-        ErasureExclusion(
-            collection="watering_events",
-            user_field="performed_by_user_key",
-            reason=(
-                "Always null until PRIV-E13: v0111 writes an explicit null and no path stamps an account yet; "
-                "E13 replaces this exclusion by a marker rule when it starts stamping."
-            ),
-        ),
-        ErasureExclusion(
-            collection="watering_logs",
-            user_field="performed_by_user_key",
-            reason=(
-                "Always null until PRIV-E13: v0111 writes an explicit null and no path stamps an account yet; "
-                "E13 replaces this exclusion by a marker rule when it starts stamping."
-            ),
-        ),
+        # Done for watering_events and watering_logs with F-27 (rules above).
         ErasureExclusion(
             collection="maintenance_logs",
             user_field="performed_by_user_key",

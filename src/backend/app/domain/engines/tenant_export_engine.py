@@ -650,7 +650,10 @@ class TenantExportEngine:
             "performed_by_user_key": _ACCOUNT_REF,
         },
         "maintenance_logs": {"performed_by_user_key": _ACCOUNT_REF},
-        "feeding_events": {"fertilizers_used.fertilizer_key": _internal("fertilizers")},
+        "feeding_events": {
+            "fertilizers_used.fertilizer_key": _internal("fertilizers"),
+            "performed_by_user_key": _ACCOUNT_REF,
+        },
         "watering_logs": {
             "fertilizers_used.fertilizer_key": _internal("fertilizers"),
             "performed_by_user_key": _ACCOUNT_REF,

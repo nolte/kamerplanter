@@ -13,8 +13,9 @@ class TimelineActorResponse(BaseModel):
     name: str | None = Field(
         description=(
             "Display name of the other member, or the name noted for a person without an account. `null` when nobody "
-            "is named or the caller may not see it: viewers and growers of a commercial or unclassified "
-            "organisation, service accounts, and always for someone who left the garden."
+            "is named or the caller may not see it: viewers and growers of a commercial organisation "
+            "or of one without any `organization_kind` (`unknown_legacy` shows names), service accounts, and always "
+            "for someone who left the garden."
         )
     )
 

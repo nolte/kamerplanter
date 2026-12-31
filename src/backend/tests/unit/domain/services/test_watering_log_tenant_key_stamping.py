@@ -181,7 +181,9 @@ def test_complete_care_task_with_log_stamps_caller_tenant_key() -> None:
     log_repo = FakeWateringLogRepo()
     care_service, _ = _care_service(log_repo)
 
-    care_service.complete_care_task_with_log("task-1", PLANT_KEY, ReminderType.WATERING, tenant_key=TENANT)
+    care_service.complete_care_task_with_log(
+        "task-1", PLANT_KEY, ReminderType.WATERING, tenant_key=TENANT, user_key="u1"
+    )
 
     assert log_repo._logs[0].tenant_key == TENANT
 
@@ -193,7 +195,9 @@ def test_complete_care_task_with_log_for_a_plant_the_tenant_does_not_own_writes_
     log_repo = FakeWateringLogRepo()
     care_service, _ = _care_service(log_repo, plant_tenant=plant_tenant)
 
-    care_service.complete_care_task_with_log("task-1", PLANT_KEY, ReminderType.FERTILIZING, tenant_key=TENANT)
+    care_service.complete_care_task_with_log(
+        "task-1", PLANT_KEY, ReminderType.FERTILIZING, tenant_key=TENANT, user_key="u1"
+    )
 
     assert log_repo._logs == []
 
@@ -203,7 +207,9 @@ def test_complete_care_task_with_log_visible_in_both_views() -> None:
     care_service, _ = _care_service(log_repo)
     log_service = _log_service(log_repo)
 
-    care_service.complete_care_task_with_log("task-1", PLANT_KEY, ReminderType.WATERING, tenant_key=TENANT)
+    care_service.complete_care_task_with_log(
+        "task-1", PLANT_KEY, ReminderType.WATERING, tenant_key=TENANT, user_key="u1"
+    )
 
     global_logs, total = log_service.list_logs(tenant_key=TENANT)
     per_plant_logs = log_service.get_by_plant(PLANT_KEY, tenant_key=TENANT)
@@ -236,7 +242,7 @@ def test_confirm_watering_stamps_tenant_key_and_is_visible_in_both_views() -> No
         plant_repo=MagicMock(get_by_key=MagicMock(return_value=SimpleNamespace(tenant_key=TENANT))),
     )
 
-    service.confirm_watering(run_key="run-1", task_key="task-1", tenant_key=TENANT)
+    service.confirm_watering(run_key="run-1", task_key="task-1", tenant_key=TENANT, user_key="u1")
 
     assert log_repo._logs[0].tenant_key == TENANT
     global_logs, total = service.list_logs(tenant_key=TENANT)

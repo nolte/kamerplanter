@@ -19,7 +19,7 @@ from app.data_access.arango import collections as col
 from app.domain.engines.storage.storage_key_builder import generate_ulid
 from app.domain.interfaces.plant_event_repository import IPlantEventRepository
 from app.domain.models.plant_event import EventDraft, EventPlan, PlantEvent, PlantEventSource
-from app.domain.models.plant_timeline import TimelineCursor, TimelineFilter, TimelineRow
+from app.domain.models.plant_timeline import TimelineCursor, TimelineFilter, TimelineRow, clock_reading, instant_text
 
 #: The action is stored and its caller waits: a statement that hangs is given up, the reconciliation catches up.
 MAX_STATEMENT_SECONDS = 2.0
@@ -205,8 +205,9 @@ FOR e IN {col.PLANT_EVENTS}
   FILTER LENGTH(@event_types) == 0 OR e.event_type IN @event_types
   FILTER LENGTH(@origins) == 0 OR e.origin IN @origins
   LET at = DATE_TIMESTAMP(e.occurred_at)
-  FILTER @from == null OR at >= DATE_TIMESTAMP(@from)
-  FILTER @to == null OR at <= DATE_TIMESTAMP(@to)
+  LET day_only = at % 86400000 == 0
+  FILTER @from == null OR at >= DATE_TIMESTAMP(day_only ? @from_reading : @from)
+  FILTER @to == null OR at <= DATE_TIMESTAMP(day_only ? @to_reading : @to)
   FILTER @after_ms == null OR at < @after_ms OR (at == @after_ms AND e._key < @after_key)
   SORT at DESC, e._key DESC
   LIMIT @limit
@@ -439,13 +440,15 @@ class ArangoPlantEventRepository(IPlantEventRepository):
             "tenant_key": tenant_key,
             "event_types": list(criteria.event_types),
             "origins": list(criteria.origins),
-            "from": criteria.occurred_from.isoformat() if criteria.occurred_from else None,
-            "to": criteria.occurred_to.isoformat() if criteria.occurred_to else None,
+            "from": instant_text(criteria.occurred_from),
+            "to": instant_text(criteria.occurred_to),
+            "from_reading": clock_reading(criteria.occurred_from),
+            "to_reading": clock_reading(criteria.occurred_to),
             "after_ms": after.at_ms if after else None,
             "after_key": after.key if after else "",
             "limit": limit,
         }
-        cursor = self._db.aql.execute(_TIMELINE, bind_vars=bind_vars)
+        cursor = self._db.aql.execute(_TIMELINE, bind_vars=bind_vars, max_runtime=MAX_RUNTIME_SECONDS)
         return [TimelineRow(**row) for row in cast("Cursor", cursor)]
 
 
