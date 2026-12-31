@@ -72,8 +72,8 @@ Installation, die sie geschrieben hat. Der Garten muss neu exportiert werden.
 - **acceptance-2** — same file: `test_an_import_never_resolves_a_reference_to_another_row` (strict xfail before), `test_no_reference_follows_its_old_key_to_another_row` (fields, edges, `soil_profile.substrate_key`); `tests/unit/domain/engines/test_tenant_catalogue_names.py`: every declared reference shape — passing locally 2026-12-31
 - **acceptance-3** — `tests/integration/test_tenant_archive_catalogue_names.py`: missing, doubled, shared species and cultivar with and without a namesake, everything compared before and after — passing locally 2026-12-31
 - **acceptance-4** — `tests/integration/test_tenant_archive_catalogue_names.py`: `test_a_name_the_source_has_twice_exports_with_a_note_and_is_refused_everywhere` — passing locally 2026-12-31
-- **acceptance-5** — `tests/unit/domain/engines/test_tenant_catalogue_names.py`: `test_format_1_is_refused_with_the_request_to_export_again`; `src/frontend/src/test/components/TenantImportStatusCard.test.tsx` — passing locally 2026-12-31
-- **acceptance-6** — `tests/integration/test_tenant_archive_catalogue_names.py`: `test_a_renamed_entry_is_found_in_the_installation_that_wrote_the_archive`, `test_another_entry_under_the_old_key_is_not_taken` — passing locally 2026-12-31
+- **acceptance-5** — `tests/unit/domain/engines/test_tenant_catalogue_names.py`: `test_format_1_is_refused_with_the_request_to_export_again`; `tests/integration/test_tenant_archive_catalogue_names.py`: `test_an_uploaded_format_1_archive_is_refused`, `test_a_format_1_archive_checked_before_the_update_ends_at_its_start`; `src/frontend/src/test/components/TenantImportStatusCard.test.tsx` — passing locally 2026-12-31
+- **acceptance-6** — `tests/integration/test_tenant_archive_catalogue_names.py`: `test_a_renamed_entry_is_found_in_the_installation_that_wrote_the_archive`, `test_a_renamed_entry_whose_old_name_another_one_has_is_refused`, `test_another_entry_under_the_old_key_is_not_taken` — passing locally 2026-12-31
 - **acceptance-7** — `tests/integration/test_tenant_export_roundtrip.py`: `test_a_bed_whose_template_and_substrate_are_gone_imports_with_the_references_cleared` (REQ-056 AK-50, with a substrate under another key and a doubled one) — passing locally 2026-12-31
 
 ## Consistency notes
@@ -93,6 +93,8 @@ Eigene Lesung der Planung (develop `8a790b8a4`), ohne Testlauf:
 - **Abweichung in der Spec:** REQ-056 §8.4 Schritt 1, AK-34 und AK-50 beschreiben die Prüfung nach Schlüssel. Die Spec wird zuerst geändert.
 - **Neu seit dem Entwurf:** `EDGE_KEY_ATTRIBUTES` (#3468) verweist nur auf Datensätze des Archivs und ist nicht betroffen.
 - **Überschneidung:** F-17 (Vorprüfung), F-32 (Dokumentprüfung, nutzt `existing_global` beim Umschreiben) und F-33 sind `done`; ihre Kriterien bleiben gültig. F-55 und F-61 müssen vorher fertig sein. F-58 bringt eine neue Collection mit Artverweis; sie braucht nur ihre Deklaration.
+
+**Entscheidung der Hauptsession 2026-12-31 (Review, zu R7):** Der Name geht vor. Führen Name und Eintrag (gleiche Nummer, gleicher Anlagezeitpunkt) zu verschiedenen Zeilen, lehnt der Import ab und wählt keine. So kann es kommen, wenn zwei Installationen aus einer Sicherung stammen und eine den Eintrag umbenennt und seinen alten Namen neu vergibt.
 
 ## Risks
 
