@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from typing import Any
 from urllib.parse import urlparse
 
@@ -271,6 +272,8 @@ class DashboardPage(BasePage):
     CATALOG_SEARCH = (By.CSS_SELECTOR, "[data-testid='widget-catalog-search']")
     CATALOG_ITEMS = (By.CSS_SELECTOR, "[data-testid^='widget-catalog-item-']")
     CATALOG_CLOSE = (By.CSS_SELECTOR, "[data-testid='widget-catalog-close']")
+    #: The care widget has loaded and has nothing to list (REQ-009 §1.8).
+    CARE_WIDGET_EMPTY = (By.CSS_SELECTOR, "[data-testid='widget-care_reminders-empty']")
     PAGE_TITLE = (By.CSS_SELECTOR, "[data-testid='dashboard-page'] [data-testid='page-title']")
 
     def __init__(self, driver: WebDriver, base_url: str) -> None:
@@ -682,3 +685,42 @@ class DashboardPage(BasePage):
                 f"[data-testid='dashboard-edit-grid'] [data-testid='widget-menu-{widget_key}']",
             )
         ]
+
+    def keep_dashboard_locally(self, dashboard: dict[str, Any]) -> None:
+        """Make *dashboard* the browser's own, where light mode keeps them (``lib/localDashboards.ts``)."""
+        self.driver.execute_script(
+            "window.localStorage.setItem('kp-dashboards', arguments[0]);", json.dumps([dashboard])
+        )
+
+    # -- Care reminders in the widget (REQ-009 §1.8) -----------------------------
+
+    @staticmethod
+    def _care_reminder(plant_key: str, reminder_type: str) -> tuple[str, str]:
+        return (By.CSS_SELECTOR, f"[data-testid='care-reminder-{plant_key}-{reminder_type}']")
+
+    def wait_for_care_reminder(
+        self, plant_key: str, reminder_type: str, timeout: int = DEFAULT_TIMEOUT
+    ) -> None:
+        """Wait until the care widget lists the reminder of this plant."""
+        self.wait_for_element_visible(self._care_reminder(plant_key, reminder_type), timeout)
+
+    def care_reminder_actions(
+        self, plant_key: str, reminder_type: str
+    ) -> dict[str, tuple[float, float]]:
+        """The accessible name of every action of a listed reminder, with its size in CSS px."""
+        row = self.driver.find_element(*self._care_reminder(plant_key, reminder_type))
+        return {
+            button.accessible_name: (button.size["width"], button.size["height"])
+            for button in row.find_elements(By.TAG_NAME, "button")
+        }
+
+    def confirm_care_reminder(self, plant_key: str, reminder_type: str) -> None:
+        """Press "done" at a listed reminder."""
+        css = self._care_reminder(plant_key, reminder_type)[1]
+        self.wait_for_element_clickable(
+            (By.CSS_SELECTOR, f"{css} [data-testid='care-reminder-confirm']")
+        ).click()
+
+    def wait_for_no_care_reminders(self, timeout: int = DEFAULT_TIMEOUT) -> None:
+        """Wait until the care widget says that nothing is due; a failed load does not say that."""
+        self.wait_for_element_visible(self.CARE_WIDGET_EMPTY, timeout)
