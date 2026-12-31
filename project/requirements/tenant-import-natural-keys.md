@@ -85,7 +85,7 @@ keine Installation gelaufen; „gemessen“ verweist auf die Messung in #3393 vo
   vor den Antworten vom 2026-12-31 0.5 (`edge_cases`).
 - Abbruch: kein Sättigungs-Abbruch. Die drei Betreiberfragen sind beantwortet,
   `U_gate` liegt aber unter `τ_high`, und die Vorschläge sind nicht im Einzelnen
-  bestätigt. Die Zerlegung in F-55 bis F-57 geschieht auf Anordnung vom
+  bestätigt. Die Zerlegung in F-55 bis F-57, F-61 und F-62 geschieht auf Anordnung vom
   2026-12-31; eine Übersteuerung des Gates im Wortlaut des Betreibers liegt nicht
   vor. Die Features bleiben `draft`.
 
@@ -99,7 +99,7 @@ keine Installation gelaufen; „gemessen“ verweist auf die Messung in #3393 vo
 | `domain_objects` | yes | 0.65 | specification | Schlüssel je Katalog aus Indizes und Seed-Abgleich abgeleitet, nicht bestätigt |
 | `actors` | yes | 0.8 | interpretation | Plattform-Admin, unverändert aus REQ-056 §8.4 |
 | `acceptance_criteria` | yes | 0.6 | specification | Zieltest liegt vor (`tests/integration/test_tenant_import_foreign_installation.py:264`, `:276`, strikte xfails) |
-| `edge_cases` | yes | 0.7 | specification | alte Archive, Duplikate und fehlende Einträge entschieden (D1–D3); eigene Arten mit eigenem Lebenszyklus offen |
+| `edge_cases` | yes | 0.7 | specification | alte Archive, Duplikate und fehlende Einträge entschieden (D1–D3); eigene Arten durch die Hauptsitzung festgelegt (R17), nicht vom Betreiber bestätigt |
 | `scope_boundaries` | yes | 0.7 | specification | Handzuordnung und Inhaltsvergleich vom Entwurf ausgeschlossen |
 
 ## Requirements
@@ -133,7 +133,7 @@ keine Installation gelaufen; „gemessen“ verweist auf die Messung in #3393 vo
   - _dimension_: `domain_objects` · _status_: `assumed` · _source_: Code-Befund „Gießen“
 - **R3** — WHEN ein Admin einen globalen Eintrag anlegt oder umbenennt und der natürliche Schlüssel vergeben ist, SHALL das System mit einer Meldung ablehnen, die den vorhandenen Eintrag nennt. Groß- und Kleinschreibung sowie Leerzeichen am Rand zählen nicht.
   - _dimension_: `functional` · _status_: `assumed` · _source_: abgeleitet aus der Entscheidung „Regel zuerst“
-- **R4** — WHEN beim Einführen der Regel Duplikate bestehen, SHALL das System nichts zusammenlegen oder löschen, sondern sie dem Plattform-Admin auflisten, der sie umbenennt oder löscht. Die Installation startet in jedem Fall; die Regel gilt sofort für neue und geänderte Einträge.
+- **R4** — WHEN beim Einführen der Regel Duplikate bestehen, SHALL das System nichts zusammenlegen oder löschen, sondern sie dem Plattform-Admin auflisten, der sie umbenennt oder, wo es keinen eigenen Namen gibt, entfernt. Ein umbenannter mitgelieferter Eintrag SHALL beim nächsten Start nicht neu entstehen. Die Installation startet in jedem Fall; die Regel gilt sofort für neue und geänderte Einträge.
   - _dimension_: `edge_cases` · _status_: `confirmed` (Admin klärt, nichts automatisch), `assumed` (Start, Liste) · _source_: D2; Muster `ensure_unique_index_when_clean`. Der erste Entwurf wollte gleiche Einträge automatisch zusammenführen; D2 schließt das aus.
 
 ### Import
@@ -153,11 +153,22 @@ keine Installation gelaufen; „gemessen“ verweist auf die Messung in #3393 vo
 - **R11** — Das Archiv SHALL eine neue Formatkennung tragen. Ältere Installationen lehnen es mit der vorhandenen Formatmeldung ab. Jedes Archiv im alten Format SHALL abgelehnt werden, auch in der Installation, die es geschrieben hat, mit dem Hinweis, den Garten neu zu exportieren.
   - _dimension_: `constraints` · _status_: `confirmed` (Ablehnung), `assumed` (Formatkennung) · _source_: D1
 
+### Verweise und eigene Arten (Konsistenzlauf 2026-12-31)
+
+- **R16** — Jeder Verweis im Archiv SHALL erklärt sein, auch solche aus Art und Schlüssel wie Produkt und Quelle eines Pflegebuch-Eintrags. Ein Guard-Test SHALL bei einem nicht erklärten scheitern. (F-61)
+  - _dimension_: `constraints` · _status_: `assumed` · _source_: `care_event.py:158,171`, `tenant_export_engine.py:559,786`
+- **R17** — Lebenszyklen, Wachstumsphasen und deren Profile einer **eigenen** Art SHALL im Archiv mitreisen und mit dem Garten gelöscht werden. (F-62)
+  - _dimension_: `edge_cases` · _status_: `assumed` · _source_: technische Festlegung der Hauptsitzung, 2026-12-31, umkehrbar; keine Betreiberentscheidung
+- **R18** — IF der wissenschaftliche Name einer eigenen Art im Ziel vergeben ist, THEN SHALL die Vorprüfung ablehnen und die Art nennen. (F-62)
+  - _dimension_: `edge_cases` · _status_: `assumed` · _source_: `collections.py:2460`; #2063
+- **R19** — Eine Art, die ein anderer Garten freigegeben hat, SHALL wie ein Katalogeintrag über den Namen im gemeinsamen Katalog des Ziels gesucht werden; ohne Treffer gilt R6. Eine Freigabe SHALL nie entstehen. (F-56)
+  - _dimension_: `edge_cases` · _status_: `assumed` · _source_: `tenant_export_store.py:50`; R6
+
 ### Was der Nutzer bei einer Ablehnung sieht
 
 - **R12** — Die Ablehnung SHALL ohne interne Schlüssel sagen: dass nichts übernommen wurde; je Katalog die Einträge beim Namen mit Grund („fehlt hier“ oder „gibt es hier mehrfach“) und Zahl der betroffenen Datensätze; den nächsten Schritt. Beispiel: „Sorten: ‚Harzfeuer‘ (Tomate) fehlt hier, 3 Pflanzen betroffen. Lege die Sorte an oder aktualisiere die Installation, dann lade das Archiv erneut hoch.“
   - _dimension_: `acceptance_criteria` · _status_: `assumed` · _source_: heute erscheint `<Collection>/<Schlüssel>` (`TenantImportStatusCard.tsx:192`)
-- **R13** — WHEN ein erzeugter Pflegeplan fehlt, SHALL der Hinweis lauten, den Plan der Art im Ziel einmal zu öffnen.
+- **R13** — WHEN ein erzeugter Pflegeplan fehlt, SHALL der Hinweis dem Plattform-Admin anbieten, den gemeinsamen Plan erzeugen zu lassen. Den Plan nur zu öffnen genügt nicht, wenn sein Garten eine eigene Kopie hat (`activity_plan_service.py:215-235`).
   - _dimension_: `edge_cases` · _status_: `assumed` · _source_: Code-Befund Pflegepläne
 
 ### Abnahme
@@ -172,17 +183,17 @@ keine Installation gelaufen; „gemessen“ verweist auf die Messung in #3393 vo
 - **Gleicher Name heißt nicht gleicher Inhalt.** Hat das Ziel einen Nährstoffplan
   oder Dünger gleichen Namens mit anderen Werten, gelten nach dem Umzug die Werte
   des Ziels. Das Runbook muss das sagen.
-- **Reihenfolge:** erst Eindeutigkeit (R2–R4), dann Export, dann Import.
+- **Reihenfolge:** F-61 und F-55, dann F-56, F-62, F-57.
 - **Nicht geprüft:** Duplikate in der Produktion; ob jeder Seed-Eintrag
   `created_at` trägt (fehlt es, greift nur R7 nicht); ob Admins heute schon
-  doppelte Lebenszyklen angelegt haben; Verweise auf Arten, die ein anderer
-  Garten freigegeben hat; ob Wachstumsphasen eigener Arten in Verläufen
-  vorkommen (siehe F-56, offene Frage 1).
+  doppelte Lebenszyklen angelegt haben; wie viele eigene Arten einen eigenen
+  Lebenszyklus haben.
 - **Verlust alter Sicherungen.** Mit D1 ist ein heruntergeladenes altes Archiv
   wertlos, wenn der Garten nicht mehr besteht. Das gehört in Versionshinweise und
   Runbook, bevor die Umstellung ausgeliefert wird.
-- **Umbenannte Seed-Einträge** legt der Lader womöglich beim nächsten Start unter
-  dem alten Namen neu an, weil er über den Namen abgleicht (nicht geprüft).
+- **Umbenannte Seed-Einträge** legt der Lader heute beim nächsten Start unter dem
+  alten Namen neu an, weil er über den Namen abgleicht (gelesen, z. B.
+  `migrations/seed_substrates.py:43-52`); F-55 behebt das.
 
 ## Entscheidungen
 
@@ -197,4 +208,4 @@ Artefakts ist mehr offen.
 - **D3 — Fehlt ein Eintrag im Ziel,** wird der Import abgelehnt und nennt ihn; der
   Admin legt ihn an. Ein fremdes Archiv ändert den gemeinsamen Katalog nie. (R8)
 
-Umsetzung: Roadmap R-29 mit F-55, F-56 und F-57.
+Umsetzung: Roadmap R-29 mit F-55, F-56, F-57, F-61 und F-62.

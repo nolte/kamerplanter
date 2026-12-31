@@ -848,16 +848,19 @@ angelegt, ein fremdes Archiv ändert den gemeinsamen Katalog nie (2026-12-31).
 Import; Vergleich der Inhalte gleichnamiger Einträge; Zusammenführen in einen
 bestehenden Garten.
 
-- [ ] F-55 — Katalogeinträge mit eindeutigem Namen (`catalogue-natural-keys`) — zuerst
-- [ ] F-56 — Archiv nennt Katalogeinträge beim Namen (`tenant-archive-natural-keys`)
-- [ ] F-57 — Verständliche Ablehnung beim Garten-Import (`tenant-import-refusal-guidance`)
+- [ ] F-61 — Archiv kennt jeden Verweis im Garten (`tenant-archive-declared-references`) — zuerst
+- [ ] F-55 — Katalogeinträge mit eindeutigem Namen (`catalogue-natural-keys`) — unabhängig von F-61
+- [ ] F-56 — Archiv nennt Katalogeinträge beim Namen (`tenant-archive-natural-keys`) — nach F-55 und F-61
+- [ ] F-62 — Eigene Arten vollständig umziehen (`tenant-archive-own-species`) — nach F-56
+- [ ] F-57 — Verständliche Ablehnung beim Garten-Import (`tenant-import-refusal-guidance`) — zuletzt
 
 <!-- Planung 2026-12-31, Herkunft Issue #3393. Anforderungs-Artefakt:
 project/requirements/tenant-import-natural-keys.md — kein Interview; Richtung und drei Fragen
 vom Betreiber entschieden, der Rest Festlegungen der Planung. U_gate 0.6 liegt unter
 τ_high 0.8; eine ausdrückliche Übersteuerung des Gates im Wortlaut des Betreibers liegt nicht vor.
-Baut auf R-19 (done) auf. mvp: false, target_sprint: null: nicht eingeplant. Die drei Features sind
-draft, der Lauf des feature-consistency-reviewer steht aus. Outcomes O-5 (Selbst-Hoster, Sicherung
+Baut auf R-19 (done) auf. mvp: false, target_sprint: null: nicht eingeplant. Der
+feature-consistency-reviewer prüfte F-55 bis F-57 am 2026-12-31 (needs-edit, eingearbeitet); F-61 und F-62
+sind danach aus F-56 herausgelöst und ungeprüft. Alle fünf sind draft. Outcomes O-5 (Selbst-Hoster, Sicherung
 und Umzug) und O-7 (Hoheit über die eigenen Daten). -->
 
 ### R-30 — Eigene Klima- und Lichtziele je Phase
@@ -898,5 +901,5 @@ Assistant.
 project/requirements/garden-phase-targets.md — kein Interview; sechs Entscheidungen des Betreibers,
 der Rest Festlegungen der Planung. U_gate 0.65 liegt unter τ_high 0.8; eine ausdrückliche
 Übersteuerung des Gates im Wortlaut des Betreibers liegt nicht vor. mvp: false,
-target_sprint: null: nicht eingeplant. Die drei Features sind draft, der Lauf des
-feature-consistency-reviewer steht aus. -->
+target_sprint: null: nicht eingeplant. Der feature-consistency-reviewer prüfte F-58 bis F-60
+am 2026-12-31 (needs-edit, eingearbeitet, geänderter Wortlaut ungeprüft); alle drei sind draft. -->

@@ -8,9 +8,24 @@ created: 2026-12-31
 ended: null
 verifies_sprint_value: null
 consistency_check:
-  performed_at: null
-  agent_version: null
-  findings: []
+  performed_at: 2026-12-31
+  agent_version: feature-consistency-reviewer@7d07de255
+  findings:
+    - kind: drift
+      target: "domain/services/activity_plan_service.py:215-235"
+      resolution: proceed
+      evidence: "the lookup answers the caller's own copy first, so opening the plan creates no shared one"
+      rationale: "acceptance-2 no longer relies on opening the plan."
+    - kind: overlap
+      target: "F-62"
+      resolution: proceed
+      evidence: "F-62 adds the reason 'own species exists here already'"
+      rationale: "F-62 refuses, F-57 shows the reason; paragraph in Consistency notes."
+    - kind: overlap
+      target: "F-33"
+      resolution: proceed
+      evidence: "the import list shows the same entries (TenantImportList.tsx:360-383)"
+      rationale: "F-33 is done; both views get the same rendering."
 ---
 
 ## Description
@@ -27,17 +42,17 @@ abgelehnt würde.
 
 ## Acceptance criteria
 
-- [ ] **acceptance-1** Nach einer Ablehnung nennt die Import-Seite je Katalog die betroffenen Einträge beim Namen, mit Grund („fehlt hier“, „gibt es hier mehrfach“, „in der Quelle mehrfach“), Zahl der abhängigen Datensätze und dem nächsten Schritt; interne Nummern erscheinen nicht. Es steht ausdrücklich da, dass nichts übernommen wurde.
-- [ ] **acceptance-2** Fehlt ein erzeugter Pflegeplan, lautet der nächste Schritt, den Plan dieser Art einmal zu öffnen; danach gelingt derselbe Import.
+- [ ] **acceptance-1** Nach einer Ablehnung nennt die Import-Seite je Katalog die betroffenen Einträge beim Namen, mit Grund („fehlt hier“, „gibt es hier mehrfach“, „in der Quelle mehrfach“, „eigene Art gibt es hier schon“), Zahl der abhängigen Datensätze und dem nächsten Schritt; interne Nummern erscheinen nicht. Es steht ausdrücklich da, dass nichts übernommen wurde.
+- [ ] **acceptance-2** Fehlt ein gemeinsamer Pflegeplan, kann der Plattform-Admin ihn von der Meldung aus erzeugen lassen; danach gelingt derselbe Import, auch wenn sein eigener Garten schon eine eigene Kopie dieses Plans hat.
 - [ ] **acceptance-3** Bei einem Archiv ohne Namen erklärt die Seite, dass es aus einer älteren Version stammt und der Garten neu exportiert werden muss.
 - [ ] **acceptance-4** Nach einem Export mit mehrdeutigem Eintrag zeigt die Export-Karte den Hinweis mit dem Namen des Eintrags; der Download bleibt möglich.
 - [ ] **acceptance-5** Alle Texte gibt es auf Deutsch und Englisch; bei mehr Einträgen, als gespeichert werden, steht die Gesamtzahl dabei; die Liste ist unter 600 px ohne horizontales Scrollen lesbar.
-- [ ] **acceptance-6** Das Runbook (DE und EN) beschreibt den Umzug, die drei Ablehnungen und dass alte Archive nicht mehr gelten; die Warnung „Noch nicht implementiert“ ist entfernt.
+- [ ] **acceptance-6** Das Runbook (DE und EN) beschreibt den Umzug, jeden Ablehnungsgrund mit dem nächsten Schritt und dass alte Archive nicht mehr gelten; die Warnung „Noch nicht implementiert“ ist entfernt.
 
 ## Test hooks
 
 - **acceptance-1** — vitest `src/frontend/src/test/components/TenantImportStatusCard.test.tsx`: one case per reason; backend unit test for the entries — pending
-- **acceptance-2** — integration test: refuse, open the activity plan of the species in the target, import completes — pending
+- **acceptance-2** — integration test: refuse, generate the shared plan, import completes; second case with an own copy in the admin's garden — pending
 - **acceptance-3** — vitest + backend unit test for the reason of an archive of format `/1` — pending
 - **acceptance-4** — vitest for `TenantExportCard` — pending
 - **acceptance-5** — i18n key parity; vitest with 250 entries; `resizeViewport` at 599 px; `adminTenantImports.a11y.test.tsx` — pending
@@ -45,7 +60,13 @@ abgelehnt würde.
 
 ## Consistency notes
 
-**Kein Konsistenzlauf.** Der `feature-consistency-reviewer` ist für dieses Feature nicht gelaufen; das Feld `consistency_check` ist deshalb leer, und das Feature bleibt `draft`. Die folgenden Punkte hat die Planung am 2026-12-31 selbst im Code gelesen (develop `8a790b8a4`), ohne Testlauf.
+**Konsistenzlauf 2026-12-31** (`feature-consistency-reviewer`, nur lesend, kein Test), Stand `7d07de255`. **Verdikt: needs-edit**, Schnitt und Reihenfolge in Ordnung. Alle drei Befunde sind im Code bestätigt und eingearbeitet.
+
+**Bleibt `draft`:** Der geänderte Wortlaut ist nicht erneut geprüft, und `U_gate` liegt unter 0,8 ohne festgehaltene Übersteuerung durch den Betreiber.
+
+Eigene Lesung der Planung (develop `8a790b8a4`), ohne Testlauf:
+
+**Überlappung mit F-62 und F-33 (proceed).** F-62 entscheidet, wann eine eigene Art abgelehnt wird; F-57 macht aus dem Grund einen verständlichen Satz mit nächstem Schritt. F-33 ist fertig und bekommt nur die neue Darstellung. Nichts wird doppelt gebaut.
 
 - **Schon vorhanden:** Ablehnung und Liste auf der Import-Seite (`TenantImportStatusCard.tsx`), in der Importliste (`TenantImportList.tsx:360-383`) und in der Export-Karte (`TenantExportCard.tsx`), Texte in `pages.json` unter `IMPORT_MISSING_CATALOG_ENTRIES`. Heute rohe Zeichenketten `<Collection>/<Schlüssel>`.
 - **Abweichung:** `failure_entries` ist eine Liste von Zeichenketten mit höchstens 200 Einträgen und 16 KiB. Name, Grund und Anzahl brauchen eine strukturierte Form. Vorschlag: ein neues Feld daneben; die alten bleiben für bestehende Datensätze.
@@ -55,15 +76,15 @@ abgelehnt würde.
 ## Risks
 
 - **Namen aus einem fremden Archiv** sind ungeprüfte Eingaben: Länge begrenzen, nur als Text anzeigen, nicht ins Log.
-- **Ein geöffneter Pflegeplan** entsteht aus den Aktivitäten des Ziels. Weicht deren Bestand ab, fehlen einzelne Aufgabenvorlagen, und der Import lehnt erneut ab. Nicht gemessen.
+- **Ein erzeugter Pflegeplan** entsteht aus den Aktivitäten des Ziels. Weicht deren Bestand ab, fehlen einzelne Aufgabenvorlagen, und der Import lehnt erneut ab. Nicht gemessen.
 
 ## Implementation notes
 
-- **Zu ändern:** Modell und Antwort des Imports und des Exports (`domain/models/tenant_export.py`, `api/v1/admin`-Importrouten, `api/v1/tenant_exports`), `_catalogue_rows` liefert Grund und Anzahl; Frontend `TenantImportStatusCard`, `TenantImportList`, `TenantExportCard`, `utils/tenantImport.ts`, `api/types.ts`, `pages.json` DE/EN; `docs/{de,en}/deployment/tenant-export-import.md`.
+- **Zu ändern:** Modell und Antwort des Imports und des Exports (`domain/models/tenant_export.py`, `api/v1/admin`-Importrouten, `api/v1/tenant_exports`), `_catalogue_rows` liefert Grund und Anzahl; eine Aktion nur für Plattform-Admins, die `ActivityPlanService.generate_plan` für eine gemeinsame Art ohne Garten aufruft (`tenant_key=""`), denn `get_or_generate_for_species` gibt zuerst die eigene Kopie zurück; Frontend `TenantImportStatusCard`, `TenantImportList`, `TenantExportCard`, `utils/tenantImport.ts`, `api/types.ts`, `pages.json` DE/EN; `docs/{de,en}/deployment/tenant-export-import.md`.
 - **Migration:** keine; das neue Feld ist bei alten Datensätzen leer, und die alte Liste erscheint weiter. **Rücknahme:** ohne Folgen.
 - **Für Nutzer:** nur bessere Meldungen. Die API bekommt ein zusätzliches Feld.
 
 ## References
 
 - Issue #3393, Roadmap R-29, `project/requirements/tenant-import-natural-keys.md` (R12, R13, R15)
-- Nach F-56
+- Nach F-56 und F-62

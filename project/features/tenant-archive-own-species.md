@@ -1,0 +1,64 @@
+---
+id: F-62
+title: Eigene Arten vollständig umziehen
+status: draft
+roadmap_item: R-29
+sprint: null
+created: 2026-12-31
+ended: null
+verifies_sprint_value: null
+consistency_check:
+  performed_at: null
+  agent_version: null
+  findings: []
+---
+
+## Description
+
+Ein Garten kann eigene Pflanzenarten haben. Ihr Lebenszyklus mit
+Wachstumsphasen, Klima- und Nährstoffzielen steht heute nicht im Archiv. In einer
+anderen Installation fehlt er dann, und der Import wird abgelehnt.
+
+Nach dieser Änderung reisen eigene Arten mit allem mit, was zu ihnen gehört. Gibt
+es im Ziel schon eine Art mit demselben wissenschaftlichen Namen, lehnt der Import
+vor dem Schreiben ab und nennt sie.
+
+## Acceptance criteria
+
+- [ ] **acceptance-1** Ein Garten mit einer eigenen Art samt eigenem Lebenszyklus lässt sich in eine andere Installation einspielen; Wachstumsphasen, Klima- und Nährstoffziele sowie Übergangsregeln sind dort gleich, und Pflanzen und Verläufe zeigen auf die mitgereisten Phasen.
+- [ ] **acceptance-2** Ein Archiv kann nie einen Lebenszyklus, eine Phase oder ein Ziel für eine Art anlegen, die nicht selbst als eigene Art im Archiv steht; ein solches Archiv wird abgelehnt, und der gemeinsame Katalog bleibt unverändert.
+- [ ] **acceptance-3** Gibt es den wissenschaftlichen Namen einer eigenen Art im Ziel schon, im Katalog oder in einem anderen Garten, lehnt die Vorprüfung ab und nennt die Art, aber nicht den anderen Garten; es entsteht kein Garten.
+- [ ] **acceptance-4** Wird ein Garten endgültig gelöscht, verschwinden die Lebenszyklen, Phasen und Ziele seiner eigenen Arten mit; ist eine Art für einen anderen Garten freigegeben, bleiben sie mit der Art erhalten.
+
+## Test hooks
+
+- **acceptance-1** — integration test with two separately seeded installations: own species, lifecycle, two phases, both profiles, one transition rule, a plant and a phase history — pending
+- **acceptance-2** — integration test with a tampered archive: a lifecycle for a shared species, an edge from a shared phase to an archived profile — pending
+- **acceptance-3** — integration test: namesake in the catalogue, in another garden, and import beside the still existing source garden — pending
+- **acceptance-4** — `test_tenant_erasure_inventory_is_complete.py` + integration test with and without a grant — pending
+
+## Consistency notes
+
+**Kein eigener Konsistenzlauf.** Dieses Feature ist aus F-56 herausgelöst, nachdem der `feature-consistency-reviewer` am 2026-12-31 F-56 geprüft hatte. Seine Befunde sind die Grundlage, der neue Zuschnitt ist aber nicht geprüft; `consistency_check` bleibt leer, und das Feature bleibt `draft`. Eigene Lesung der Planung (develop `8a790b8a4`), ohne Testlauf:
+
+- **Festlegung der Hauptsitzung, 2026-12-31** (technisch, umkehrbar, **keine Betreiberentscheidung**): Lebenszyklen, Wachstumsphasen und Profile eigener Arten reisen im Archiv mit. Damit ist die offene Frage aus F-56 erledigt.
+- **Heute:** Die fünf Collections gelten als gemeinsamer Katalog (`tenant_erasure_engine.py:322-326`), ihre Kanten sind vom Import ausgeschlossen (`tenant_export_engine.py`, `EXCLUDED_EDGES`). Die Kante `has_lifecycle` wird aber exportiert und verlangt den Lebenszyklus im Ziel (`:360`, `tenant_import_engine.py:293-302`).
+- **Eindeutiger Name:** `species.scientific_name` ist über Katalog und alle Gärten eindeutig (`collections.py:2460`, bekannter Fehler #2063). Heute bricht der Import erst beim Schreiben ab. Wird #2063 behoben, bleibt in `acceptance-3` nur der Fall, den die neue Regel noch verbietet.
+- **Abgrenzung zu F-56:** Freigegebene Arten anderer Gärten reisen nicht mit, sondern werden im Ziel über den Namen gesucht (F-56 `acceptance-3`).
+
+## Risks
+
+- **Kopie neben dem Original geht nicht.** Solange der Quellgarten in derselben Installation besteht, ist der Name seiner eigenen Art vergeben. Das ist heute ebenso, endet aber mitten im Schreiben.
+- **Löschumfang wächst.** Bisher bleiben die Lebenszyklen eigener Arten nach einer Gartenlöschung liegen. Vorhandene Reste räumt dieses Feature nicht auf.
+- **Produktionsdaten nicht geprüft:** Wie viele eigene Arten einen eigenen Lebenszyklus haben, ist unbekannt. Anlegen kann ihn nur ein Plattform-Admin.
+
+## Implementation notes
+
+- **Zu ändern:** Inventar in `TenantErasureEngine` (`lifecycle_configs` über die Art, `growth_phases` über den Lebenszyklus, `requirement_profiles`, `nutrient_profiles` und `phase_transition_rules` über die Phase; `keep_if_granted_via` muss sich auf die Kinder vererben), `TenantExportEngine` (Verweise auf diese Collections: Zeile des Archivs oder gemeinsamer Eintrag; Kanten `consists_of`, `next_phase`, `governed_by`, `requires_profile`, `uses_nutrients` nur, wenn **beide** Enden aus dem Archiv stammen), `TenantImportEngine.remap_edge`, `tenant_document_check.py`, Vorprüfung auf vergebene Artnamen in `tenant_export_store.py`, REQ-056 §8.3/§8.4.
+- **Migration:** keine. **Rücknahme:** Die vorige Version läuft weiter; Archive mit eigenen Lebenszyklen kann sie nicht lesen.
+- **Für Nutzer:** Gärten mit eigenen Arten lassen sich umziehen.
+
+## References
+
+- Issue #3393, Roadmap R-29, `project/requirements/tenant-import-natural-keys.md` (R17–R19)
+- Nach F-56

@@ -8,9 +8,24 @@ created: 2026-12-31
 ended: null
 verifies_sprint_value: null
 consistency_check:
-  performed_at: null
-  agent_version: null
-  findings: []
+  performed_at: 2026-12-31
+  agent_version: feature-consistency-reviewer@7d07de255
+  findings:
+    - kind: drift
+      target: "docs/de/guides/vpd-optimization.md:155"
+      resolution: proceed
+      evidence: "the guide sends users to the catalogue profile, which only a platform admin can change (api/v1/profiles/router.py:77)"
+      rationale: "The guide joins the docs list of this feature."
+    - kind: prior-art
+      target: "src/frontend/src/components/common/ExpertiseFieldWrapper.tsx"
+      resolution: proceed
+      evidence: "expert fields are hidden by level and shown again by ShowAllFieldsToggle (SpeciesCreateDialog.tsx)"
+      rationale: "The dialog follows this pattern."
+    - kind: overlap
+      target: "F-58"
+      resolution: proceed
+      evidence: "F-58 stores and applies 'no VPD target'; F-59 lets the user choose it"
+      rationale: "Storage and operation, no work twice; paragraph in Consistency notes."
 ---
 
 ## Description
@@ -34,8 +49,8 @@ Luftfeuchte zum Ziel passen würde.
 - [ ] **acceptance-2** Einzelne Werte und alle zusammen lassen sich auf den Katalog zurücksetzen; danach steht dort der aktuelle Katalogwert.
 - [ ] **acceptance-3** Der Dialog nennt vor dem Speichern Art, Phase und dass die Änderung für alle diese Pflanzen im Garten gilt; Felder tragen Einheit und erklärenden Hilfetext.
 - [ ] **acceptance-4** Widerspricht das eigene VPD-Ziel Temperatur und Luftfeuchte, bleibt es stehen, und ein Hinweis nennt den berechneten Wert und die passende Luftfeuchte. Werte weit vom Katalog lassen sich nach einem Hinweis speichern; unmögliche werden am Feld erklärt.
-- [ ] **acceptance-5** Mit `viewer` sind Werte und Herkunft sichtbar, aber keine Bedienelemente zum Ändern. Im Light-Modus ändert die Pflanzenseite den Garten, nie den Katalog.
-- [ ] **acceptance-6** Gibt es keinen Katalogwert, steht das dort, und ein eigener Wert lässt sich trotzdem setzen. Eigene Werte ohne passende Phase werden an der Art angezeigt und lassen sich löschen.
+- [ ] **acceptance-5** Mit `viewer` sind Werte und Herkunft sichtbar, aber keine Bedienelemente zum Ändern. Die Anzeige bleibt für jede Erfahrungsstufe gleich; im Dialog stehen PPFD, VPD und CO2 ab der Stufe `expert`, darunter hinter „Alle Felder anzeigen“, ein schon gesetzter Wert immer. Im Light-Modus ändert die Pflanzenseite den Garten, nie den Katalog.
+- [ ] **acceptance-6** Gibt es keinen Katalogwert, steht das dort, und ein eigener Wert lässt sich trotzdem setzen. „Kein VPD-Ziel“ ist wählbar und wird anders angezeigt als „nicht gesetzt“. Eigene Werte ohne passende Phase werden an der Art angezeigt und lassen sich löschen.
 - [ ] **acceptance-7** Dialog und Anzeige sind per Tastatur bedienbar, haben Touch-Ziele ab 48 px und funktionieren unter 600 px; alle Texte und die Nutzerdoku gibt es auf Deutsch und Englisch.
 
 ## Test hooks
@@ -44,13 +59,19 @@ Luftfeuchte zum Ziel passen würde.
 - **acceptance-2** — vitest: reset one, reset all, catalogue changed in between — pending
 - **acceptance-3** — vitest on the dialog text — pending
 - **acceptance-4** — vitest: contradiction, far value, refused value — pending
-- **acceptance-5** — vitest per role; light mode case; `deleteControlsRoleGated.test.ts` stays green — pending
-- **acceptance-6** — vitest: no catalogue value; orphaned own value — pending
+- **acceptance-5** — vitest per role and per experience level, incl. a set expert value as beginner; light mode case; `deleteControlsRoleGated.test.ts` stays green — pending
+- **acceptance-6** — vitest: no catalogue value; "no VPD target" chosen and reset; orphaned own value — pending
 - **acceptance-7** — axe check, `resizeViewport` at 599 px, i18n key parity, `mkdocs build --strict` — pending
 
 ## Consistency notes
 
-**Kein Konsistenzlauf.** Der `feature-consistency-reviewer` ist für dieses Feature nicht gelaufen; das Feld `consistency_check` ist deshalb leer, und das Feature bleibt `draft`. Die folgenden Punkte hat die Planung am 2026-12-31 selbst im Code gelesen (develop `8a790b8a4`), ohne Testlauf.
+**Konsistenzlauf 2026-12-31** (`feature-consistency-reviewer`, nur lesend, kein Test), Stand `7d07de255`. **Verdikt: needs-edit**, Schnitt und Reihenfolge in Ordnung. Alle Befunde sind eingearbeitet (`acceptance-5`, `acceptance-6`, Doku-Liste).
+
+**Bleibt `draft`:** Der geänderte Wortlaut ist nicht erneut geprüft, und `U_gate` liegt unter 0,8 ohne festgehaltene Übersteuerung durch den Betreiber.
+
+Eigene Lesung der Planung (develop `8a790b8a4`), ohne Testlauf:
+
+**Überlappung mit F-58 (proceed).** F-58 liefert Speicherung, Regeln und Hinweise über die Schnittstelle, F-59 nur Anzeige und Bedienung. Die Oberfläche rechnet nichts nach.
 
 - **Schon vorhanden:** `PlantPhaseTargets.tsx` lädt die Ziele je Pflanze und zeigt sie mit `ProfileCards` nur zum Lesen (#3477). `ProfileEditDialog.tsx` bearbeitet den **Katalog** und bleibt der Plattform-Verwaltung vorbehalten; dieses Feature braucht einen eigenen Dialog, darf Felder und Hilfetexte aber teilen.
 - **Verwechslungsgefahr:** Katalogdialog und Gartendialog zeigen dieselben Größen. Titel und Satz aus acceptance-3 trennen sie.
@@ -60,11 +81,11 @@ Luftfeuchte zum Ziel passen würde.
 ## Risks
 
 - **Geltung über die eine Pflanze hinaus** überrascht womöglich. Werte je Pflanze sind ausdrücklich nicht enthalten.
-- **Erfahrungsstufen:** VPD und PPFD überfordern Einsteiger. Ob die Bearbeitung ihnen angeboten wird, ist nicht festgelegt; Vorschlag: dieselbe Sichtbarkeit wie die Anzeige heute.
+- **Erfahrungsstufen** sind eine Festlegung der Planung nach dem Muster der Artdialoge, nicht vom Betreiber entschieden. Sie betrifft nur die Oberfläche und lässt sich ohne Datenänderung umstellen.
 
 ## Implementation notes
 
-- **Zu ändern:** `PlantPhaseTargets.tsx`, `ProfileCards.tsx` (Herkunft, Katalogwert), neuer Dialog, `api/endpoints/phases.ts`, `api/types.ts`, `pages.json` DE/EN, Anzeige verwaister Werte auf der Artseite; Nutzerdoku `docs/{de,en}/user-guide/growth-phases.md`, REQ-003.
+- **Zu ändern:** `PlantPhaseTargets.tsx`, `ProfileCards.tsx` (Herkunft, Katalogwert), neuer Dialog, `api/endpoints/phases.ts`, `api/types.ts`, `pages.json` DE/EN, Anzeige verwaister Werte auf der Artseite; Nutzerdoku `docs/{de,en}/user-guide/growth-phases.md` und `docs/{de,en}/guides/vpd-optimization.md` (der Weg dort führt heute in den Katalog, den nur ein Plattform-Admin ändern kann), REQ-003.
 - **Migration:** keine. **Rücknahme:** ohne Folgen; gespeicherte Werte aus F-58 wirken weiter.
 - **Für Nutzer:** eigene Ziele werden auf der Pflanzenseite sichtbar und änderbar.
 

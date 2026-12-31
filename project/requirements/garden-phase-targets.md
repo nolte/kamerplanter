@@ -140,7 +140,7 @@ mitgelieferte API-Beschreibung).
   - _dimension_: `non_functional` · _status_: `confirmed` · _source_: Issue
 - **R15** — Der Resolver SHALL die Phase für Pflanzen mit und ohne Phasenfolge finden. Dafür SHALL er die Regel `growth_phase_of` aus #3477 nutzen und keine zweite einführen.
   - _dimension_: `functional` · _status_: `assumed` · _source_: Code-Befund; für Katalogwerte bereits umgesetzt
-- **R16** — `PhaseControlProfile` SHALL die sechs Zielgrößen aus dieser Quelle nehmen und dafür Art und Phase nennen. Eigene Felder behält es nur für die Geräteseite (Dimmer, Übergangstage, Bewässerungstakt und Ähnliches). Liegt ein Ziel außerhalb dessen, was es zulässt (etwa unter 5 °C), lehnt es das Zuordnen ab. Vorhandene Zeilen SHALL unverändert lesbar und löschbar bleiben, bis jemand Art und Phase ergänzt; von da an SHALL die Schnittstelle direkte Zielwerte mit einer Erklärung ablehnen.
+- **R16** — `PhaseControlProfile` SHALL die sechs Zielgrößen aus dieser Quelle nehmen und dafür Art und Phase nennen. Eigene Felder behält es nur für die Geräteseite (Dimmer, Übergangstage, Bewässerungstakt und Ähnliches). Liegt ein Ziel außerhalb dessen, was es zulässt (etwa unter 5 °C), lehnt es das Zuordnen ab. Vorhandene Zeilen SHALL wie bisher lesbar, änderbar und löschbar bleiben, bis jemand Art und Phase ergänzt; von da an SHALL die Schnittstelle direkte Zielwerte mit einer Erklärung ablehnen.
   - _dimension_: `constraints` · _status_: `confirmed` (eine Quelle, Altbestand, Ablehnung), `assumed` (Rest) · _source_: Entscheidung 1; D6
 - **R17** — Eigene Werte SHALL im Garten-Export stehen, beim Import wiederkommen und mit dem Garten gelöscht werden. Beim Umzug in eine andere Installation SHALL die Art über ihren Namen gefunden werden (`tenant-import-natural-keys.md`, #3393). Wird eine eigene Art des Gartens gelöscht, gehen ihre Werte mit.
   - _dimension_: `functional` · _status_: `confirmed` (Export, Import, Löschen), `assumed` (Rest) · _source_: Issue
@@ -159,6 +159,11 @@ mitgelieferte API-Beschreibung).
 - **Nicht geprüft:** ob es in der Produktion `PhaseControlProfile`-Zeilen gibt
   oder jemand die Schnittstelle nutzt; ob Arten mit mehreren Lebenszyklen
   vorkommen (dann gilt R4).
+- **Doku und REQ-005 versprechen mehr, als es gibt:** Warnungen gegen das
+  VPD-Ziel (`docs/de/guides/vpd-optimization.md:157`) und Alarmschwellen aus
+  `PhaseControlProfile` (REQ-005 Zeile 1405, 1928). F-58 berichtigt die Texte.
+- **Offen beim Betreiber:** ob neue Steuerprofile Art und Phase nennen müssen
+  (F-60).
 
 ## Entscheidungen
 
