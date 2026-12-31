@@ -22,6 +22,7 @@ Als Plattform-Admin siehst du in der Seitennavigation unter **Einstellungen** de
 - die **Kennzahlen** der Plattform
 - die Einstiege zu den Admin-Seiten: **OIDC-Provider verwalten**, **Pläne verwalten** und **Import öffnen** (Karte „Garten importieren“)
 - die Tabellen **Organisationen** (alle Mandanten) und **Benutzer**, aus denen du per Stift-Symbol einen Mandanten oder ein Nutzerkonto bearbeitest
+- die Karte **Doppelte Katalogeinträge**, in der du gemeinsame Einträge mit gleichem Namen klärst (siehe [Doppelte Katalogeinträge klären](#doppelte-katalogeintraege))
 - die Karte **Beigesteuerte Bilder moderieren**, in der du Schädlingsfotos von Nutzern für alle freigibst
 
 Jede Admin-Seite führt über ihren Zurück-Pfeil und die Brotkrumen-Navigation wieder hierher. Wer kein Plattform-Admin ist, sieht den Eintrag nicht; ruft er die Adresse direkt auf, zeigt Kamerplanter einen Hinweis, dass ihm die Berechtigung fehlt.
@@ -29,7 +30,7 @@ Jede Admin-Seite führt über ihren Zurück-Pfeil und die Brotkrumen-Navigation 
 !!! info "Früher unter Einstellungen"
     Die Plattform-Verwaltung war früher der Tab **Plattform-Modus** in deinen persönlichen **Einstellungen**, die Karte **Beigesteuerte Bilder moderieren** lag im Tab **Integrationen**. Die Einstellungen enthalten diese Inhalte nicht mehr. Hast du dir die alte Adresse gemerkt, landest du jetzt auf der ersten Gruppe der Einstellungen — öffne die Plattform-Verwaltung über die Seitennavigation. <!-- Issue #2935 -->
 
-Im Light-Modus bist du als einziger Betreiber automatisch Plattform-Admin. Dort zeigt die Seite die Karten zum Betriebsmodus und die Karte **Beigesteuerte Bilder moderieren**; Kennzahlen, Mandanten, Nutzer und die übrigen Admin-Seiten gibt es nur im Full-Modus.
+Im Light-Modus bist du als einziger Betreiber automatisch Plattform-Admin. Dort zeigt die Seite die Karten zum Betriebsmodus und die Karten **Doppelte Katalogeinträge** und **Beigesteuerte Bilder moderieren**; Kennzahlen, Mandanten, Nutzer und die übrigen Admin-Seiten gibt es nur im Full-Modus.
 
 ---
 
@@ -105,6 +106,30 @@ Die Felder und Codes der API beschreibt die [API-Referenz](../reference/api-refe
 Einen einzelnen Mandanten sicherst du als Archiv und spielst ihn als **neuen** Mandanten wieder ein — in dieser oder einer anderen Installation. Exportieren darf die Leitung mit Verwaltung des Mandanten oder du als Plattform-Admin (auch für einen gesperrten oder verwaisten Mandanten); importieren darfst nur du. Das Archiv enthält keine E-Mail-Adressen, keine Anmeldedaten und keine Zugangsdaten von Integrationen. Wie das geht, beschreibt das Runbook [Mandanten exportieren und importieren](../deployment/tenant-export-import.md). <!-- REQ-056 §8 / Issue #2138 -->
 
 In der Oberfläche exportierst du im Tab **Export** der Garten-Einstellungen. Importieren startest du über die Karte „Garten importieren“; dieselbe Seite listet alle bisherigen Vorprüfungen und Importe mit Herkunft, Zustand und beteiligten Admins. <!-- REQ-056 §15 / F-33 -->
+
+---
+
+## Doppelte Katalogeinträge klären {#doppelte-katalogeintraege}
+
+Der gemeinsame Katalog gilt für alle Gärten. Zwei Einträge mit demselben Namen machen ihn mehrdeutig: Zieht ein Garten um, ist nicht klar, welcher Eintrag gemeint ist. Einen zweiten gemeinsamen Eintrag mit vergebenem Namen lehnt Kamerplanter deshalb ab und nennt den vorhandenen. Groß- und Kleinschreibung und Leerzeichen am Rand zählen dabei nicht. <!-- REQ-001 §3 / Issue #3393 -->
+
+Die Regel gilt für Sorten, Substrate, Phasenfolgen und ihre Einträge, Lebenszyklen, Wachstumsphasen, Nährstoffpläne, Workflow-Phasen und Aufgabenvorlagen. Eigene Einträge eines Gartens sind nicht betroffen: Sie dürfen heißen, wie der Garten will.
+
+Gab es schon vor dem Update Einträge mit gleichem Namen, ändert Kamerplanter daran nichts. Du findest sie in der [Plattform-Verwaltung](#plattform-verwaltung-oeffnen) in der Karte **Doppelte Katalogeinträge**, je Katalog mit den Angaben, in denen sie sich unterscheiden:
+
+1. Vergleiche die Einträge. Bei Einträgen ohne eigenen Namen steht dabei, wie viele Einträge daran hängen.
+2. Gib einem der Einträge mit **Umbenennen** einen anderen Namen. Es ändert sich nur der Name, für alle Gärten; Anzeigenamen in anderen Sprachen bleiben. Bei Substraten änderst du den deutschen Namen.
+3. Lebenszyklen, Wachstumsphasen und Einträge einer Phasenfolge klärst du mit **Entfernen**. Ihre Verknüpfungen im Katalog gehen mit, bei einem Lebenszyklus auch seine Wachstumsphasen mit ihren Zielwerten.
+
+Ist alles geklärt, meldet die Karte „Kein gemeinsamer Katalogeintrag trägt einen Namen doppelt.“
+
+!!! warning "Entfernen ist endgültig"
+    Einen entfernten Eintrag holst du nur aus einer Datensicherung zurück. Solange Einträge von Gärten auf ihn verweisen, lehnt Kamerplanter das Entfernen ab und nennt ihre Zahl, aber keine Gärten. Entferne dann den anderen Eintrag, falls auf den niemand verweist.
+
+!!! tip "Nach dem Aufräumen neu starten"
+    Den Schutz vor zwei gleichzeitigen Anlagen richtet Kamerplanter beim Start ein, und nur für Kataloge ohne Duplikate. Starte das Backend nach dem Klären einmal neu.
+
+Benennst du einen mitgelieferten Eintrag um, behält er seinen neuen Namen auch nach Neustarts und Updates.
 
 ---
 

@@ -2430,6 +2430,18 @@ Jedes Kontingent hat eine Obergrenze (z. B. `storage_mb` höchstens 10 000 000, 
 
 `key` folgt `^[a-z][a-z0-9_-]{1,39}$` und ist unveränderlich. Keine der Aktionen verlangt eine Passwort-Bestätigung; jede schreibt einen Eintrag ins Sicherheitsprotokoll (`plan_created`, `plan_changed` mit `changed_fields` und — für Kontingente — `limit_changes` mit altem und neuem Wert, `plan_deleted`, `tenant_plan_changed` mit `old_plan_key` und `plan_key`). Im Light-Modus gibt es diese Routen nicht.
 
+### Doppelte Katalogeinträge
+
+Gemeinsame Katalogeinträge mit gleichem Namen auflisten und klären. Nur für Plattform-Admins, auch im Light-Modus. <!-- REQ-001 §3 -->
+
+| Methode | Pfad | Beschreibung |
+|---|---|---|
+| `GET` | `/api/v1/admin/catalogue-duplicates` | Gruppen gleich benannter Einträge: `catalogue`, `label`, `resolved_by` (`rename` oder `remove`) und `rows` mit `key`, `name`, `created_at`, `dependents` und `differences` (abweichende Felder) |
+| `PATCH` | `/api/v1/admin/catalogue-duplicates/{catalogue}/{key}` | Name ändern (`{"name": "…"}`, `204`); `409 DUPLICATE_ENTRY` bei vergebenem Namen |
+| `DELETE` | `/api/v1/admin/catalogue-duplicates/{catalogue}/{key}` | Duplikat ohne eigenen Namen entfernen (`204`); `409 RESOURCE_IN_USE`, solange Gärten darauf verweisen (`details[0].references`) oder wenn es der einzige Eintrag ist |
+
+`catalogue` ist `cultivars`, `substrates`, `phase_sequences`, `phase_sequence_entries`, `lifecycle_configs`, `growth_phases`, `nutrient_plans`, `workflow_phases` oder `task_templates`.
+
 ### Mandanten exportieren und importieren <!-- REQ-056 §8 / Issue #2138 --> {#mandanten-export-import}
 
 Ablauf, Inhalt des Archivs und Ablehnungen beschreibt das Runbook [Mandanten exportieren und importieren](../deployment/tenant-export-import.md). Alle Routen gibt es nur im Full-Modus; keine nimmt einen API-Schlüssel oder einen Service Account an (`403`).
