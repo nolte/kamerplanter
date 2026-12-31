@@ -714,7 +714,9 @@ self.learn_from(answered)                                          # what may fa
 
 - **In der Transaktion wird nichts von aussen gelesen und nichts zugestellt.** Zeitbudget und Sperren laufen; Kanaele verschickt der taegliche Lauf aus gespeicherten Zeilen.
 - **Ein Repository mit eigener Transaktion** tritt der offenen bei, wenn es auf ihrem Handle gebaut ist. Seine Collections muessen dort deklariert sein, sonst `ValueError`.
-- **Ein Konflikt** (`WriteConflictError`, 409) hat nichts geschrieben. Darin wird nicht wiederholt, die Transaktion liest ihren eigenen Stand.
+- **Ein Konflikt** (`WriteConflictError`, 409) hat nichts geschrieben. Darin wird nicht wiederholt, die Transaktion liest ihren eigenen Stand. Wer von aussen wiederholt, prueft „schon beantwortet“ in der Transaktion, nicht davor.
+- **Ein nicht lesbares Dokument** haelt keine Antwort auf, die ohne es auskommt: ueberspringen und loggen. Braucht sie es, wird `naming_what_it_was_needed_for(...)` um das Lesen gelegt; daraus wird `StoredDocumentInvalidError` mit dem Namen der Aufgabe, nie ein roher 500er.
+- **Ohne Uebergang kein Dienst:** `TaskService`, `CareReminderService` und `WateringLogService` lehnen den Bau ueber Datenbank-Repositories ohne `completion` bzw. `care_service` mit `ValueError` ab (`require_transition`). Einzelne Schreibzugriffe gibt es nur ueber Test-Doubles.
 - Durchgesetzt von `tests/unit/guards/test_one_completion_transition.py`; ein neuer Weg oder Schreibzugriff kommt in die Tabelle von `tests/integration/test_atomic_completion_transition.py`.
 
 ---

@@ -87,8 +87,8 @@ _FOLLOW_UP_WRITE: tuple[str, ...] = (
 #: The watering log checks that its plants are the tenant's before it is stored.
 _FOLLOW_UP_READ: tuple[str, ...] = (col.PLANT_INSTANCES,)
 
-#: One answered reminder is about 30 round trips (45 ms measured on a local server), so the default budget ends below
-#: a full batch (``MAX_BATCH_COMPLETION``) and a watering log for a whole greenhouse. Four times that per answer.
+#: One answered reminder is about 30 round trips (50 to 90 ms measured on a busy local server), so the default budget
+#: ends below a full batch (``MAX_BATCH_COMPLETION``) and a watering log for a whole greenhouse. Twice that per answer.
 _SECONDS_PER_ANSWER = 0.2
 
 
