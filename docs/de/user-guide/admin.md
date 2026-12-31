@@ -113,13 +113,13 @@ In der Oberfläche exportierst du im Tab **Export** der Garten-Einstellungen. Im
 
 Der gemeinsame Katalog gilt für alle Gärten. Zwei Einträge mit demselben Namen machen ihn mehrdeutig: Zieht ein Garten um, ist nicht klar, welcher Eintrag gemeint ist. Einen zweiten gemeinsamen Eintrag mit vergebenem Namen lehnt Kamerplanter deshalb ab und nennt den vorhandenen. Groß- und Kleinschreibung und Leerzeichen am Rand zählen dabei nicht. <!-- REQ-001 §3 / Issue #3393 -->
 
-Die Regel gilt für Sorten, Substrate, Phasenfolgen und ihre Einträge, Lebenszyklen, Wachstumsphasen, Nährstoffpläne, Workflow-Phasen und Aufgabenvorlagen. Eigene Einträge eines Gartens sind nicht betroffen: Sie dürfen heißen, wie der Garten will.
+Die Regel gilt für Sorten, Substrate, Phasenabläufe und ihre Einträge, Lebenszyklen, Wachstumsphasen, Nährstoffpläne, Workflow-Phasen und Aufgabenvorlagen. Eigene Einträge eines Gartens sind nicht betroffen: Sie dürfen heißen, wie der Garten will.
 
 Gab es schon vor dem Update Einträge mit gleichem Namen, ändert Kamerplanter daran nichts. Du findest sie in der [Plattform-Verwaltung](#plattform-verwaltung-oeffnen) in der Karte **Doppelte Katalogeinträge**, je Katalog mit den Angaben, in denen sie sich unterscheiden:
 
 1. Vergleiche die Einträge. Bei Einträgen ohne eigenen Namen steht dabei, was dazugehört, zum Beispiel wie viele Wachstumsphasen.
 2. Gib einem der Einträge mit **Umbenennen** einen anderen Namen. Es ändert sich nur der Name, für alle Gärten; Anzeigenamen in anderen Sprachen bleiben. Bei Substraten änderst du den deutschen Namen.
-3. Lebenszyklen, Wachstumsphasen und Einträge einer Phasenfolge klärst du mit **Entfernen**. Ihre Verknüpfungen im Katalog gehen mit, bei einer Wachstumsphase ihre Klima- und Nährstoffziele und ihre Übergangsregeln, bei einem Lebenszyklus alle seine Wachstumsphasen. Die Rückfrage nennt Nummer und Datum des Eintrags, der wegfällt.
+3. Lebenszyklen, Wachstumsphasen und Einträge eines Phasenablaufs klärst du mit **Entfernen**. Ihre Verknüpfungen im Katalog gehen mit, bei einer Wachstumsphase ihre Klima- und Nährstoffziele und ihre Übergangsregeln, bei einem Lebenszyklus alle seine Wachstumsphasen. Die Rückfrage nennt Nummer und Datum des Eintrags, der wegfällt.
 
 Ist alles geklärt, meldet die Karte „Kein gemeinsamer Katalogeintrag trägt einen Namen doppelt.“
 
@@ -129,7 +129,7 @@ Ist alles geklärt, meldet die Karte „Kein gemeinsamer Katalogeintrag trägt e
 !!! tip "Nach dem Aufräumen neu starten"
     Den Schutz vor zwei gleichzeitigen Anlagen richtet Kamerplanter beim Start ein, und nur für Kataloge ohne Duplikate. Starte das Backend nach dem Klären einmal neu.
 
-Benennst du einen mitgelieferten Eintrag um, behält er seinen neuen Namen auch nach Neustarts und Updates.
+Benennst du einen mitgelieferten Eintrag um, gehört er ab dann dir: Neustarts und Updates ändern weder seinen Namen noch seinen Inhalt noch das, was an ihm hängt, etwa die Phasen eines Ablaufs oder eines Nährstoffplans. Es genügt, die Groß- und Kleinschreibung zu ändern. Verbesserungen, die ein Update für den Eintrag mitbringt, kommen bei ihm nicht mehr an. Einen mitgelieferten Eintrag mit unverändertem Namen gleicht jeder Start wieder mit den mitgelieferten Daten ab.
 
 !!! note "Eigener Eintrag mit dem Namen eines mitgelieferten"
     Hast du einen gemeinsamen Eintrag angelegt, der wie ein mitgelieferter heißt und nur anders geschrieben ist (etwa „San marzano“ statt „San Marzano“), bleibt er dein Eintrag: Start und Update ändern nichts daran. Der mitgelieferte Eintrag kommt nicht dazu, weil der Name vergeben ist; mitgelieferte Daten, die ihn brauchen, nutzen deinen. Willst du den mitgelieferten haben, gib deinem einen anderen Namen und starte das Backend neu. Im Protokoll findest du solche Einträge unter `seed_name_held_by_own_entry`.

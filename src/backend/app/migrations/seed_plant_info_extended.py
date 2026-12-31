@@ -515,11 +515,13 @@ def _resume_interrupted_phase_creation(
     ):
         return []
     last_name = started[-1]["phase"]["name"]
-    last_key = next(phase.key or "" for phase in existing_phases if (phase.shipped_as or phase.name) == last_name)
+    last = next(phase for phase in existing_phases if (phase.shipped_as or phase.name) == last_name)
+    last_key = last.key or ""
     if lifecycle_repo.get_requirement_profile(last_key) and lifecycle_repo.get_nutrient_profile(last_key):
         return []
 
-    _create_missing_profiles(lifecycle_repo, last_key, started[-1])
+    if last.name == last_name:  # else a person renamed it, and its profiles are theirs to add (F-55)
+        _create_missing_profiles(lifecycle_repo, last_key, started[-1])
     created = [_create_phase_with_profiles(lifecycle_repo, sci_name, lifecycle_key, entry) for entry in missing]
     logger.info(
         "seed_phase_creation_resumed",
@@ -837,6 +839,9 @@ def _seed_yaml_file(yaml_filename: str) -> None:  # noqa: C901, PLR0912, PLR0915
                 # This file carries no phases for the species and another seed file does:
                 # those phases are that file's, and stay (#2002). Deleting them made two
                 # loaders trade one species' phases on every boot.
+                continue
+
+            if not replaceable_phases(existing_phases):
                 continue
 
             # Delete generic phases (retry on write-write conflict)

@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
@@ -20,6 +20,7 @@ import type { CatalogueDuplicateGroup, CatalogueDuplicateRow } from '@/api/types
 import { useApiError } from '@/hooks/useApiError';
 import { useAsyncOptions } from '@/hooks/useAsyncOptions';
 import { useNotification } from '@/hooks/useNotification';
+import { catalogueEntryLabel } from '@/utils/catalogueName';
 import { formatNumber } from '@/utils/formatting';
 
 /** 48 px touch target on phones (UI-NFR-001 R-011). */
@@ -39,7 +40,7 @@ interface Selected {
  * than hiding itself, so the admin can tell "nothing to do" from "not loaded".
  */
 export default function CatalogueDuplicatesCard() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const notify = useNotification();
   const { handleError } = useApiError();
   const { options: groups, loading, settled, error, reload } = useAsyncOptions(listCatalogueDuplicates);
@@ -51,12 +52,23 @@ export default function CatalogueDuplicatesCard() {
   const [busy, setBusy] = useState(false);
   // The button that opened a dialog is gone once its entry is resolved, so focus goes to the heading (WCAG 2.4.3) -
   // after the closing transition: until then the page is aria-hidden and the dialog gives focus back to that button.
+  // A refusal reloads the list as well: the entry may be gone from it, or the list with it when the load fails.
+  const cardRef = useRef<HTMLDivElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const leavesList = useRef(false);
+  const listSettles = useRef(false);
   const settleFocus = useCallback(() => {
-    if (leavesList.current) headingRef.current?.focus();
+    const givenBack = cardRef.current?.contains(document.activeElement);
+    if (leavesList.current || !givenBack) headingRef.current?.focus();
     leavesList.current = false;
-  }, []);
+    listSettles.current = loading;
+  }, [loading]);
+  useEffect(() => {
+    if (loading || !listSettles.current) return;
+    listSettles.current = false;
+    // The focused button went with its entry; anywhere else the person has moved on.
+    if (document.activeElement === document.body) headingRef.current?.focus();
+  }, [loading, groups, error]);
 
   const close = useCallback(() => {
     leavesList.current = true;
@@ -76,6 +88,8 @@ export default function CatalogueDuplicatesCard() {
     close();
   }, [close, notify, t]);
 
+  const labelOf = (group: CatalogueDuplicateGroup) => catalogueEntryLabel(group.label_parts, t, i18n);
+
   const confirmRemove = async () => {
     if (!removing) return;
     setBusy(true);
@@ -92,8 +106,6 @@ export default function CatalogueDuplicatesCard() {
       else notify.error(t('pages.catalogueDuplicates.remove.inUse', { count: references }));
       setRemoveOpen(false);
       reload();
-    } finally {
-      setBusy(false);
     }
   };
 
@@ -102,7 +114,7 @@ export default function CatalogueDuplicatesCard() {
   const waiting = groups.length === 0 && !empty && !error;
 
   return (
-    <Card variant="outlined" data-testid="catalogue-duplicates-card">
+    <Card ref={cardRef} variant="outlined" data-testid="catalogue-duplicates-card">
       <CardContent>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mb: 1 }}>
           <ContentCopyIcon color="primary" aria-hidden />
@@ -144,7 +156,7 @@ export default function CatalogueDuplicatesCard() {
                   {t(`enums.sharedCatalogue.${group.catalogue}`)}
                 </Typography>
                 <Typography variant="subtitle1" component="h3" sx={{ overflowWrap: 'anywhere', mb: 1 }}>
-                  {group.label}
+                  {labelOf(group)}
                 </Typography>
                 <Box
                   component="ul"
@@ -201,7 +213,7 @@ export default function CatalogueDuplicatesCard() {
                               setRenameOpen(true);
                             }}
                             aria-label={t('pages.catalogueDuplicates.rename.action', {
-                              label: group.label,
+                              label: labelOf(group),
                               number: index + 1,
                             })}
                             sx={TOUCH_SX}
@@ -219,7 +231,7 @@ export default function CatalogueDuplicatesCard() {
                               setRemoveOpen(true);
                             }}
                             aria-label={t('pages.catalogueDuplicates.remove.action', {
-                              label: group.label,
+                              label: labelOf(group),
                               number: index + 1,
                             })}
                             sx={TOUCH_SX}
@@ -261,7 +273,7 @@ export default function CatalogueDuplicatesCard() {
         message={
           removing
             ? `${t(`pages.catalogueDuplicates.remove.message.${removing.group.catalogue}`, {
-                label: removing.group.label,
+                label: labelOf(removing.group),
                 entry: entryName(removing.row, removing.index, t),
               })} ${t('pages.catalogueDuplicates.remove.stays', { count: removing.group.rows.length - 1 })}`
             : ''
@@ -271,7 +283,11 @@ export default function CatalogueDuplicatesCard() {
         loading={busy}
         onConfirm={() => void confirmRemove()}
         onCancel={() => setRemoveOpen(false)}
-        onExited={settleFocus}
+        onExited={() => {
+          // Not before: the button would be ready for a second click while the dialog fades out.
+          setBusy(false);
+          settleFocus();
+        }}
       />
     </Card>
   );

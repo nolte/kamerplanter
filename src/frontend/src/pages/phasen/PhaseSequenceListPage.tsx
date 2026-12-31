@@ -36,6 +36,7 @@ import { useTableUrlState } from '@/hooks/useTableState';
 import { useNotification } from '@/hooks/useNotification';
 import { useApiError } from '@/hooks/useApiError';
 import * as phaseSequenceApi from '@/api/endpoints/phaseSequences';
+import { copyName } from '@/utils/catalogueName';
 import { linearPath } from '@/utils/phaseSequenceMapper';
 import type { PhaseSequence } from '@/api/types';
 import { kamiPhaseVegetative } from '@/assets/brand/illustrations';
@@ -170,14 +171,6 @@ function countPhases(seq: PhaseSequence): number {
 
 function computeTotalDuration(seq: PhaseSequence): number {
   return linearPath(seq.entries).reduce((sum, e) => sum + e.effective_duration_days, 0);
-}
-
-/** "Name (copy)", "Name (copy 2)", ...: a shared name exists once, whatever its letter case (F-55). */
-function copyName(name: string, suffix: string, existing: PhaseSequence[]): string {
-  const taken = new Set(existing.map((seq) => seq.name.trim().toLowerCase()));
-  let copy = `${name} (${suffix})`;
-  for (let number = 2; taken.has(copy.toLowerCase()); number += 1) copy = `${name} (${suffix} ${number})`;
-  return copy;
 }
 
 export default function PhaseSequenceListPage() {

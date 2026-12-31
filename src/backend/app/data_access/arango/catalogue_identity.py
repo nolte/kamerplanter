@@ -9,6 +9,7 @@ route, a seed loader, the CSV import and a clone. The identity itself is
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import asdict
 from typing import Any, cast
 
 from arango.cursor import Cursor
@@ -31,6 +32,7 @@ from app.domain.engines.catalogue_identity import (
     Load,
     describe,
     shared_identity,
+    spoken_parts,
 )
 
 #: Writes of one row before a conflict with an uncommitted row of the same name is handed on.
@@ -67,10 +69,12 @@ def _holder(db: StandardDatabase, collection: str, identity: str, key: str | Non
 
 def _duplicate(db: StandardDatabase, collection: str, holder: dict[str, Any]) -> CatalogueDuplicateError:
     declared = NATURAL_KEYS[collection]
+    parts = spoken_parts(collection, holder, document_loader(db))
     return CatalogueDuplicateError(
         entity_name_for_collection(collection),
         declared.name_field or declared.parts[-1].field,
-        describe(collection, holder, document_loader(db)),
+        describe(parts),
+        [asdict(part) for part in parts],
     )
 
 

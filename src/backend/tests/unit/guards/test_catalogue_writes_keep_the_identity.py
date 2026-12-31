@@ -32,6 +32,7 @@ OUTSIDE = {
     "data_access/arango/phase_sequence_repository.py::set_entry_overrides": "writes the edge from a species",
     "data_access/arango/catalogue_duplicate_repository.py::_remove": "writes a workflow template, reads the rest",
     "data_access/arango/planting_run_repository.py::start_with_plants": "writes a run and its plants",
+    "data_access/arango/substrate_repository.py::mark_substrates_shipped": "writes the mark only",
     "data_access/arango/task_repository.py::_insert_in": "writes a task and its edges",
     "data_access/arango/task_repository.py::reorder_phases": "writes the order only",
     "data_access/arango/task_repository.py::delete_phase": "clears the identity with the phase it names",

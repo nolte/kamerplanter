@@ -18,15 +18,13 @@ import type { CatalogueDuplicateRow, SharedCatalogue } from '@/api/types';
 import { useApiError } from '@/hooks/useApiError';
 import { useDialogForm } from '@/hooks/useDialogForm';
 import { useFormFieldViolations } from '@/hooks/useFieldViolations';
+import { CATALOGUE_NAME_MAX, comparedName } from '@/utils/catalogueName';
 
 /** The refusal names the stored field; a substrate's name is its German one. */
 const VIOLATIONS = {
   messageKeys: { DUPLICATE_ENTRY: 'pages.catalogueDuplicates.rename.taken' },
   fieldMap: { name_de: 'name' },
 } as const;
-
-/** `PhaseSequence`, `NutrientPlan` and the task models take 200 characters. */
-const NAME_MAX = 200;
 
 interface FormData {
   name: string;
@@ -46,9 +44,6 @@ interface CatalogueEntryRenameDialogProps {
   onTaken: () => void;
   onExited: () => void;
 }
-
-/** How the backend compares names (`comparison_key`). */
-const compared = (name: string) => name.normalize('NFC').trim().toLowerCase();
 
 /** Gives one shared catalogue entry another name and changes nothing else (F-55). */
 export default function CatalogueEntryRenameDialog({
@@ -75,8 +70,8 @@ export default function CatalogueEntryRenameDialog({
           .string()
           .trim()
           .min(1, t('validation.required'))
-          .max(NAME_MAX, t('pages.catalogueDuplicates.rename.tooLong', { max: NAME_MAX }))
-          .refine((name) => compared(name) !== compared(row.name ?? ''), t('pages.catalogueDuplicates.rename.unchanged')),
+          .max(CATALOGUE_NAME_MAX, t('pages.catalogueDuplicates.rename.tooLong', { max: CATALOGUE_NAME_MAX }))
+          .refine((name) => comparedName(name) !== comparedName(row.name ?? ''), t('pages.catalogueDuplicates.rename.unchanged')),
       }),
     [row.name, t],
   );

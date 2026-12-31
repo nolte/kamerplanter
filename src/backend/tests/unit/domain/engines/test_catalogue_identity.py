@@ -11,9 +11,11 @@ from app.domain.engines.activity_plan_engine import ActivityPlanEngine
 from app.domain.engines.catalogue_identity import (
     NATURAL_KEYS,
     SeedRows,
+    SpokenPart,
     comparison_key,
     describe,
     shared_identity,
+    spoken_parts,
 )
 from app.domain.models.activity import Activity
 from app.domain.models.lifecycle import GrowthPhase
@@ -67,13 +69,30 @@ def test_a_growth_phase_is_named_by_its_species_not_by_its_lifecycle() -> None:
     first, second = ({"name": "seedling", "lifecycle_key": key} for key in ("l1", "l2"))
 
     assert shared_identity("growth_phases", first, _load) == shared_identity("growth_phases", second, _load)
-    assert describe("growth_phases", first, _load) == "Ocimum basilicum / seedling"
+    assert describe(spoken_parts("growth_phases", first, _load)) == "Ocimum basilicum / seedling"
 
 
 def test_a_substrate_is_described_without_the_enum_value_of_its_type() -> None:
     row = {"type": "soil", "brand": "Canna", "name_de": "Terra"}
 
-    assert describe("substrates", row, _load) == "Canna / Terra"
+    assert describe(spoken_parts("substrates", row, _load)) == "Canna / Terra"
+
+
+def test_only_a_name_nobody_can_change_comes_with_its_display_names() -> None:
+    ROWS["phase_sequences", "q1"] = {"name": "indoor_default", "display_name": "Indoor", "display_name_de": "Innen"}
+    ROWS["phase_definitions", "d1"] = {"name": "flowering", "display_name": "Flowering", "display_name_de": "Blüte"}
+    entry = {"phase_sequence_key": "q1", "phase_definition_key": "d1"}
+    phase = {"name": "flowering", "display_name": "Flowering", "lifecycle_key": "l1"}
+
+    assert spoken_parts("phase_sequence_entries", entry, _load) == [
+        SpokenPart("indoor_default", "Indoor", "Innen"),
+        SpokenPart("flowering", "Flowering", "Blüte"),
+    ]
+    assert spoken_parts("growth_phases", phase, _load) == [
+        SpokenPart("Ocimum basilicum"),
+        SpokenPart("flowering", "Flowering"),
+    ]
+    assert spoken_parts("phase_sequences", ROWS["phase_sequences", "q1"], _load) == [SpokenPart("indoor_default")]
 
 
 def test_every_catalogue_states_how_a_duplicate_is_resolved() -> None:
@@ -82,14 +101,17 @@ def test_every_catalogue_states_how_a_duplicate_is_resolved() -> None:
         assert declared.name_field in (None, *(part.field for part in declared.parts)), collection
 
 
-def test_a_shipped_row_is_found_by_its_first_name_and_wins_over_one_that_took_it() -> None:
-    renamed = PhaseSequence(_key="1", name="Neu", display_name="Neu", shipped_as="indoor_default")
-    took_it = PhaseSequence(_key="2", name="Indoor_Default", display_name="x")
+@pytest.mark.parametrize("name", ["Neu", "Indoor_Default"])
+@pytest.mark.parametrize("taken_by", ["Indoor_Default", "indoor_default"])
+def test_a_renamed_shipped_row_stays_linked_and_is_not_written_any_more(name: str, taken_by: str) -> None:
+    renamed = PhaseSequence(_key="1", name=name, display_name="Neu", shipped_as="indoor_default")
+    took_it = PhaseSequence(_key="2", name=taken_by, display_name="x")
 
     found = SeedRows([took_it, renamed])
 
-    assert found.shipped("indoor_default") is renamed
+    assert found.marked("indoor_default") is renamed
     assert found.linked("indoor_default") is renamed
+    assert found.shipped("indoor_default") is None
 
 
 def _sequence(name: str, shipped_as: str | None = None) -> PhaseSequence:

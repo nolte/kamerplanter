@@ -101,7 +101,7 @@ def run_seed_phase_sequences() -> None:
             is_system=s.get("is_system", True),
         )
 
-        ship(seq, stored_seq)
+        ship(seq)
         if stored_seq:
             repo.update_sequence(stored_seq.key or "", seq)
             seq_key = stored_seq.key or ""

@@ -307,6 +307,8 @@ export interface ApiErrorDetail {
   references?: number | null;
   /** Set by `DUPLICATE_ENTRY` in a shared catalogue (F-55): the entry that holds the name. */
   existing?: string | null;
+  /** The same names one by one, to be shown in the reader's language. */
+  existing_parts?: CatalogueNamePart[] | null;
   /** The planting run that owns the plant's phase; set on the `phase.run_owned` detail of a 409 (REQ-003 §3 1a). */
   run_key?: string;
   /** The refused value and the one it was compared with; set on the `NIGHT_NOT_COOLER` detail of a 422 (REQ-003 §3a). */
@@ -8297,9 +8299,18 @@ export interface CatalogueDuplicateRow {
   differences: Record<string, unknown>;
 }
 
+/** One name of a shared catalogue entry; a display name is empty where the catalogue holds none. */
+export interface CatalogueNamePart {
+  code: string;
+  display_name: string;
+  display_name_de: string;
+}
+
 export interface CatalogueDuplicateGroup {
   catalogue: SharedCatalogue;
+  /** The stored names, joined; shown is `catalogueEntryLabel(label_parts)`. */
   label: string;
+  label_parts: CatalogueNamePart[];
   resolved_by: 'rename' | 'remove';
   rows: CatalogueDuplicateRow[];
 }

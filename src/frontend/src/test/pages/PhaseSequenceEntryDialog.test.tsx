@@ -24,7 +24,17 @@ describe('PhaseSequenceEntryDialog — a phase that is there already (F-55)', ()
   });
 
   it('says so beside the phase instead of speaking of a name nobody entered', async () => {
-    const detail = { field: 'phase_definition_key', reason: 'taken', code: 'DUPLICATE_ENTRY', existing: 'Blüte' };
+    const existing_parts = [
+      { code: 'indoor_default', display_name: 'Indoor Standard', display_name_de: 'Indoor-Standard' },
+      { code: 'flowering', display_name: 'Flowering', display_name_de: 'Blüte' },
+    ];
+    const detail = {
+      field: 'phase_definition_key',
+      reason: 'taken',
+      code: 'DUPLICATE_ENTRY',
+      existing: 'indoor_default / flowering',
+      existing_parts,
+    };
     server.use(
       http.get('/api/v1/phase-definitions', () =>
         HttpResponse.json([{ key: 'd1', name: 'flowering', display_name: 'Flowering', display_name_de: 'Blüte' }]),

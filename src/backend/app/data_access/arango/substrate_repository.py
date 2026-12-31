@@ -1,10 +1,11 @@
+from typing import Any
+
 from arango.database import StandardDatabase
 
 from app.common.exceptions import ValidationError
 from app.common.types import BatchKey, SlotKey, SubstrateKey
 from app.data_access.arango import collections as col
 from app.data_access.arango.base_repository import BaseArangoRepository
-from app.data_access.arango.catalogue_identity import write_catalogue_row
 from app.data_access.arango.graph_edges import edges_touching, remove_edges
 from app.data_access.arango.query_builder import escape_aql_like
 from app.data_access.arango.tenant_scope import tenant_union_predicate
@@ -155,19 +156,19 @@ class ArangoSubstrateRepository(BaseArangoRepository[Substrate], ISubstrateRepos
     def update_substrate(self, key: SubstrateKey, substrate: Substrate) -> Substrate:
         return super().update(key, substrate)
 
-    def mark_substrate_shipped(self, key: SubstrateKey, shipped_as: str) -> None:
-        """Record the name a seed file ships a shared row under, and nothing else (F-55).
+    def mark_substrates_shipped(self, names: dict[str, str]) -> None:
+        """Record the names the seed file ships these shared rows under (key -> name), all or none (F-55).
 
-        Not through :meth:`update_substrate`: a row that states no air porosity (``None`` is not stored) would come
-        back with the model's default.
+        One statement, and nothing but the mark: through :meth:`update_substrate` a row that states no air porosity
+        (``None`` is not stored) would come back with the model's default.
         """
-        write_catalogue_row(
-            self._db,
-            col.SUBSTRATES,
-            {},
-            lambda row: self.collection.update({"_key": key, **row}),
-            key=key,
-            shipped_as=shipped_as,
+        bind_vars: dict[str, Any] = {"@substrates": col.SUBSTRATES, "names": names}
+        self._db.aql.execute(
+            """
+            FOR key IN ATTRIBUTES(@names)
+              UPDATE key WITH { shipped_as: @names[key] } IN @@substrates
+            """,
+            bind_vars=bind_vars,
         )
 
     def delete_substrate(self, key: SubstrateKey) -> bool:

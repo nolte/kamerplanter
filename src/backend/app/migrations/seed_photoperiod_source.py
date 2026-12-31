@@ -96,13 +96,14 @@ def stamp_unchanged_photoperiods(
 
     For a loader that never patches existing phases (``seed_adventskalender``): it does not overwrite a stored value,
     so it can only vouch for one that is exactly the stated value. A stored value that differs keeps its origin -
-    it may be a person's edit from before the provenance existed, which nobody can tell any more. ``stated_hours`` maps
-    the phase name to the hours its Steckbrief entry states.
+    it may be a person's edit from before the provenance existed, which nobody can tell any more. So does the profile of
+    a phase that is someone's own (F-55). ``stated_hours`` maps the phase name to the hours its Steckbrief entry states.
     """
+    rows = SeedRows(phases)
     stamped = 0
-    for phase in phases:
-        hours = stated_hours.get(phase.shipped_as or phase.name)
-        if hours is None or not phase.key:
+    for name, hours in stated_hours.items():
+        phase = rows.shipped(name)
+        if phase is None or not phase.key:
             continue
         profile = repo.get_requirement_profile(phase.key)
         if profile is None or not profile.key or profile.photoperiod_source == PhotoperiodSource.SOURCED:

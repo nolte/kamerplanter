@@ -8,6 +8,7 @@ from typing import Any, Literal
 from pydantic import BaseModel
 
 from app.common.enums import SharedCatalogue
+from app.domain.engines.catalogue_identity import SpokenPart
 
 
 class CatalogueDuplicateRow(BaseModel):
@@ -29,5 +30,7 @@ class CatalogueDuplicateGroup(BaseModel):
     catalogue: SharedCatalogue
     #: The names of the natural key, e.g. species and cultivar.
     label: str
+    #: The same names one by one, with the display names the client picks its language from.
+    label_parts: list[SpokenPart]
     resolved_by: Literal["rename", "remove"]
     rows: list[CatalogueDuplicateRow]

@@ -81,9 +81,10 @@ export default function ConfirmDialog({
 }: ConfirmDialogProps) {
   const online = useOnlineStatus();
   const lockedOffline = requiresConnectivity && !online;
-  // The guard sits on the action itself, so the hold button (kiosk) cannot confirm offline either.
+  // The guard sits on the action itself, so the hold button (kiosk) cannot confirm offline either - and no button can
+  // while the dialog fades out: that would run the confirmed action twice.
   const confirm = () => {
-    if (lockedOffline) return;
+    if (lockedOffline || !open) return;
     onConfirm();
   };
   const theme = useTheme();
@@ -143,9 +144,11 @@ export default function ConfirmDialog({
       aria-describedby={descriptionId}
       data-testid="confirm-dialog"
     >
-      <DialogTitle id={titleId}>{title}</DialogTitle>
+      <DialogTitle id={titleId} sx={{ overflowWrap: 'anywhere' }}>
+        {title}
+      </DialogTitle>
       <DialogContent>
-        <DialogContentText id={descriptionId} sx={{ whiteSpace: 'pre-line' }}>
+        <DialogContentText id={descriptionId} sx={{ whiteSpace: 'pre-line', overflowWrap: 'anywhere' }}>
           {message}
         </DialogContentText>
         {lockedOffline && (

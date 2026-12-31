@@ -533,7 +533,7 @@ def seed_cultivars(
             if found_cv is None and holder is not None:
                 left_alone(col.CULTIVARS, cv_data["name"], holder)
                 continue
-            ship(cultivar, found_cv)
+            ship(cultivar)
             if found_cv:
                 species_repo.update_cultivar(found_cv.key or "", cultivar)
                 logger.info("cultivar_upserted", species=sci_name, cultivar=cv_data["name"])
@@ -542,20 +542,26 @@ def seed_cultivars(
                 logger.info("cultivar_created", species=sci_name, cultivar=cv_data["name"])
 
 
-def _stored_step(steps: list[TaskTemplate], seed: TaskTemplate) -> tuple[TaskTemplate | None, TaskTemplate | None]:
-    """The shipped step of ``seed`` and, when there is none, the entry that holds its place in the workflow.
+def _stored_step(
+    steps: list[TaskTemplate], seed: TaskTemplate, own_phases: set[str]
+) -> tuple[TaskTemplate | None, TaskTemplate | None]:
+    """The step the loader may write for ``seed`` and, when there is none, the entry that stands for it.
 
     The workflow phase is part of what names a step (:data:`NATURAL_KEYS`), so a step of the same name in another
     phase is another step. Only the mark of a shipped row is followed into another phase: the seed takes the row back
-    to its own phase, unless the name is taken there.
+    to its own phase, unless the name is taken there. A step in one of ``own_phases`` belongs to that phase, and with
+    it to whoever the phase belongs to.
     """
     phase_key = seed.workflow_phase_key or ""
     in_phase = SeedRows([step for step in steps if (step.workflow_phase_key or "") == phase_key])
-    marked = SeedRows([step for step in steps if step.shipped_as]).shipped(seed.name)
+    everywhere = SeedRows(steps)
+    marked = everywhere.marked(seed.name)
     if marked is None:
         found = in_phase.shipped(seed.name)
         return found, (in_phase.linked(seed.name) if found is None else None)
-    if in_phase.linked(marked.name) is not None:
+    if everywhere.shipped(seed.name) is None or marked.workflow_phase_key in own_phases:
+        return None, marked
+    if (marked.workflow_phase_key or "") != phase_key and in_phase.linked(marked.name) is not None:
         seed.workflow_phase_key, seed.trigger_phase = marked.workflow_phase_key, marked.trigger_phase
     return marked, None
 
@@ -965,6 +971,7 @@ def run_seed() -> None:  # noqa: C901, PLR0912, PLR0915
             logger.info("workflow_template_created", name=wt.name)
 
     # Seed workflow phases
+    shipped_phases: set[str] = set()
     phase_key_map: dict[str, dict[str, str]] = {}  # {wf_key: {phase_name: phase_key}}
     for ph_data in workflow_data.get("workflow_phases", []):
         wf_name = ph_data["workflow_name"]
@@ -986,17 +993,23 @@ def run_seed() -> None:  # noqa: C901, PLR0912, PLR0915
             left_alone(col.WORKFLOW_PHASES, phase.name, holder)
             phase_key_map.setdefault(wf_key, {})[ph_data["name"]] = holder.key or ""
             continue
-        ship(phase, found_phase)
+        ship(phase)
         if found_phase:
             task_repo.update_phase(found_phase.key or "", phase)
             phase_key_map.setdefault(wf_key, {})[ph_data["name"]] = found_phase.key or ""
+            shipped_phases.add(found_phase.key or "")
             logger.info("workflow_phase_upserted", name=ph_data["name"], workflow=wf_name)
         else:
             created_phase = task_repo.create_phase(phase)
             phase_key_map.setdefault(wf_key, {})[ph_data["name"]] = created_phase.key or ""
+            shipped_phases.add(created_phase.key or "")
             logger.info("workflow_phase_created", name=ph_data["name"], workflow=wf_name)
 
     stored_steps = {wf_key: task_repo.get_task_templates_for_workflow(wf_key) for wf_key in wf_key_map.values()}
+    # A phase no loader writes belongs to a person, and its steps with it.
+    own_phases = {
+        phase.key or "" for wf_key in wf_key_map.values() for phase in task_repo.get_phases_for_workflow(wf_key)
+    } - shipped_phases
 
     for tt_data in workflow_data.get("task_templates", []):
         wf_name = tt_data["workflow_name"]
@@ -1006,6 +1019,8 @@ def run_seed() -> None:  # noqa: C901, PLR0912, PLR0915
         # Resolve workflow_phase_key from phase_name
         phase_name = tt_data.get("phase_name") or tt_data.get("trigger_phase")
         wf_phase_key = phase_key_map.get(wf_key, {}).get(phase_name or "") if phase_name else None
+        if wf_phase_key in own_phases:
+            continue
         tt = TaskTemplate(
             name=tt_data["name"],
             instruction=tt_data["instruction"],
@@ -1023,11 +1038,11 @@ def run_seed() -> None:  # noqa: C901, PLR0912, PLR0915
             timer_duration_seconds=tt_data.get("timer_duration_seconds"),
             timer_label=tt_data.get("timer_label"),
         )
-        found_tt, step_holder = _stored_step(stored_steps[wf_key], tt)
+        found_tt, step_holder = _stored_step(stored_steps[wf_key], tt, own_phases)
         if found_tt is None and step_holder is not None:
             left_alone(col.TASK_TEMPLATES, tt.name, step_holder)
             continue
-        ship(tt, found_tt)
+        ship(tt)
         if found_tt:
             task_repo.update_task_template(found_tt.key or "", tt)
             logger.info("task_template_upserted", name=tt_data["name"], workflow=wf_name)

@@ -156,6 +156,10 @@ def test_the_list_shows_each_duplicate_with_its_differences_and_no_garden_row(db
         assert group["resolved_by"] == ("rename" if name in RENAMED else "remove")
     assert groups["cultivars"]["label"] == "Prima communis / Eins"
     assert groups["phase_sequence_entries"]["label"] == "parent / d_one"
+    shown = {name: [part["display_name"] for part in groups[name]["label_parts"]] for name in c}
+    assert shown["cultivars"] == ["", ""], "what is renamed is the name itself"
+    assert shown["growth_phases"][0] == "", "a species is called by its botanical name"
+    assert all(shown["phase_sequence_entries"])
     assert groups["lifecycle_configs"]["rows"][0]["dependents"] == 2
     assert own_key not in [row["key"] for group in groups.values() for row in group["rows"]]
 

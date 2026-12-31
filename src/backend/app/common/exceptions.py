@@ -132,14 +132,15 @@ class DuplicateError(KamerplanterError):
 class CatalogueDuplicateError(DuplicateError):
     """A second shared catalogue row under a name that is taken (F-55, #3393); ``existing`` names the row there is.
 
-    ``existing`` is always a shared row, which every tenant may read - never a garden's own.
+    ``existing`` is always a shared row, which every tenant may read - never a garden's own. ``parts`` are the same
+    names with their display names (``SpokenPart``), for a client that shows them in its language.
     """
 
-    def __init__(self, entity: str, field: str, existing: str) -> None:
+    def __init__(self, entity: str, field: str, existing: str, parts: list[dict[str, str]]) -> None:
         super().__init__(entity, field, existing)
         self.message = f"A shared {entity} '{existing}' already exists."
         self.args = (self.message,)
-        self.details = [{**detail, "existing": existing} for detail in self.details]
+        self.details = [{**detail, "existing": existing, "existing_parts": parts} for detail in self.details]
 
 
 class WriteConflictError(KamerplanterError):

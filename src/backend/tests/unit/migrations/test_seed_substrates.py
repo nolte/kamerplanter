@@ -41,8 +41,8 @@ class _FakeSubstrateRepo:
         """Global rows only, as the real read filters them (``tenant_key`` empty, #2027)."""
         return [s for s in self.stored if not s.tenant_key]
 
-    def mark_substrate_shipped(self, key: str, shipped_as: str) -> None:
-        self.marked[key] = shipped_as
+    def mark_substrates_shipped(self, names: dict[str, str]) -> None:
+        self.marked |= names
 
     def create_substrate(self, substrate: Substrate) -> Substrate:
         self.stored.append(substrate)

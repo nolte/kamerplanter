@@ -175,7 +175,7 @@ def global_plan_map(plan_repo: ArangoNutrientPlanRepository) -> SeedRows[Nutrien
     unique, so a tenant's own plan named like a seed was found by name, rewritten
     from the seed model as global, and stripped of the phase entries the YAML does
     not carry). The first row per name wins; the rows come ordered by ``_key``. A plan the
-    platform admin renamed is found by the name it was shipped under (F-55).
+    platform admin renamed is linked by the name it was shipped under and no longer written (F-55).
     """
     return SeedRows(plan_repo.get_global_plans())
 
@@ -195,8 +195,8 @@ def upsert_nutrient_plan_with_entries(
     loader cannot upsert a plan without deciding its relation (#948 drift
     class); the seed is the source of truth for it and overwrites it on every run.
 
-    An own entry that holds the plan's name in another spelling stays as it is, entries included; its key is
-    returned, so what refers to the plan refers to it (F-55).
+    An own entry that stands for the plan's name - a shipped plan a person renamed, too - stays as it is, entries
+    included; its key is returned, so what refers to the plan refers to it (F-55).
     """
     plan.species_keys = list(species_keys)
     existing = existing_plan_map.shipped(plan.name)
@@ -204,7 +204,7 @@ def upsert_nutrient_plan_with_entries(
     if existing is None and holder is not None:
         left_alone(col.NUTRIENT_PLANS, plan.name, holder)
         return holder.key or ""
-    ship(plan, existing)
+    ship(plan)
     if existing is not None:
         plan_key = existing.key or ""
 

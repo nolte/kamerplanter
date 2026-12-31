@@ -129,7 +129,7 @@ Once everything is resolved, the card reports "No two shared catalogue entries h
 !!! tip "Restart after cleaning up"
     Kamerplanter sets up the protection against two simultaneous creations at startup, and only for catalogues without duplicates. Restart the backend once after resolving them.
 
-If you rename a shipped entry, it keeps its new name after restarts and updates as well.
+If you rename a shipped entry, it is yours from then on: restarts and updates change neither its name nor its content nor what belongs to it, such as the phases of a sequence or of a nutrient plan. Changing the letter case is enough. Improvements an update brings for the entry no longer reach it. A shipped entry whose name you did not change is aligned with the shipped data at every start.
 
 !!! note "Your own entry with the name of a shipped one"
     If you created a shared entry that has the name of a shipped one and only differs in letter case (such as "San marzano" for "San Marzano"), it stays your entry: startup and update change nothing about it. The shipped entry is not added, because the name is taken; shipped data that needs it uses yours. If you want the shipped one, give yours another name and restart the backend. The log lists such entries as `seed_name_held_by_own_entry`.

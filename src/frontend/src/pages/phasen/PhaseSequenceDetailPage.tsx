@@ -51,9 +51,11 @@ import { useCanEditInstallationCatalogue } from '@/hooks/useCanEditInstallationC
 import { useOriginProtection } from '@/hooks/useOriginProtection';
 import { useNotification } from '@/hooks/useNotification';
 import { useApiError } from '@/hooks/useApiError';
+import { useAsyncOptions } from '@/hooks/useAsyncOptions';
 import { useAppDispatch } from '@/store/hooks';
 import { setBreadcrumbs } from '@/store/slices/uiSlice';
 import * as phaseSequenceApi from '@/api/endpoints/phaseSequences';
+import { CATALOGUE_NAME_MAX, copyName } from '@/utils/catalogueName';
 import { linearPath } from '@/utils/phaseSequenceMapper';
 import type { PhaseSequenceSpecies } from '@/api/endpoints/phaseSequences';
 import { getLocalizedCommonName } from '@/utils/plantDisplay';
@@ -189,7 +191,7 @@ function EditSequenceDialog({
 }
 
 const cloneSchema = z.object({
-  new_name: z.string().min(1).max(200),
+  new_name: z.string().min(1).max(CATALOGUE_NAME_MAX),
 });
 
 type CloneFormData = z.infer<typeof cloneSchema>;
@@ -211,11 +213,13 @@ function CloneSequenceDialog({
   const { handleError } = useApiError();
   const [saving, setSaving] = useState(false);
 
+  // Which copies there are decides the number; until that is known (or if it cannot be) the first one is suggested.
+  const { options: existing } = useAsyncOptions(phaseSequenceApi.listAllPhaseSequences, { enabled: open });
   const defaultName = useMemo(() => {
     const base =
       localizedText(i18n.language, { de: sequence.display_name_de, en: sequence.display_name }, sequence.name);
-    return `${base} (${t('pages.phaseSequences.copySuffix')})`;
-  }, [sequence, i18n.language, t]);
+    return copyName(base, t('pages.phaseSequences.copySuffix'), existing);
+  }, [sequence, existing, i18n.language, t]);
 
   const { control, handleSubmit, reset } = useForm<CloneFormData>({
     resolver: zodResolver(cloneSchema),
@@ -223,9 +227,8 @@ function CloneSequenceDialog({
   });
 
   useEffect(() => {
-    if (open) {
-      reset({ new_name: defaultName });
-    }
+    // A number that arrives late must not overwrite what was typed meanwhile; closing drops it.
+    reset({ new_name: defaultName }, { keepDirtyValues: open });
   }, [open, defaultName, reset]);
 
   const onSubmit = async (data: CloneFormData) => {

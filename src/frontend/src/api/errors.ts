@@ -1,7 +1,7 @@
 import axios from 'axios';
 import i18n from 'i18next';
 import type { Translate } from '@/i18n/translate';
-import type { ApiErrorResponse, ApiErrorDetail } from './types';
+import type { ApiErrorResponse, ApiErrorDetail, CatalogueNamePart } from './types';
 
 export class ApiError extends Error {
   readonly errorId: string;
@@ -289,9 +289,9 @@ export function isCatalogueEntryResolved(error: unknown): boolean {
 }
 
 /** What the refusal of a second shared catalogue entry calls the one there is (409 `DUPLICATE_ENTRY`, F-55), or `null`. */
-export function getExistingEntry(error: unknown): string | null {
+export function getExistingEntry(error: unknown): CatalogueNamePart[] | null {
   if (!isApiError(error)) return null;
-  return error.details.find((d) => d.existing)?.existing ?? null;
+  return error.details.find((d) => d.existing_parts)?.existing_parts ?? null;
 }
 
 /** Backend error code of a throttled step-up confirmation (429, #1816). */

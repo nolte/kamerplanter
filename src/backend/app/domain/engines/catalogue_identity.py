@@ -165,9 +165,10 @@ class SeedRows[Row]:
     """The shared rows of one catalogue as the code and the seed files look for them: by the name in the seed file.
 
     Two questions, because the answers differ. :meth:`shipped` is the row a seed loader wrote and may write again;
-    :meth:`linked` is the row a seed or the code refers to by that name. A row that has the name in another spelling,
-    or took it over in a rename, is **someone's own entry**: it holds the name, so no second one can exist, and it is
-    linked - but no loader ever writes to it (F-55, #3393).
+    :meth:`linked` is the row a seed or the code refers to by that name. Everything else that stands for the name is
+    **someone's own entry**: a shipped row a person renamed, letter case included, from then on, and a row that has
+    the name in another spelling or took it over in a rename. It holds the name, so no second one is shipped, and it
+    is linked - but no loader writes it, or writes or deletes what belongs to it (F-55, #3393).
     """
 
     def __init__(
@@ -179,6 +180,7 @@ class SeedRows[Row]:
         self._name_of = name_of
         self._folded = folded
         self._marked: dict[str, Row] = {}
+        self._renamed: set[str] = set()
         self._exact: dict[str, Row] = {}
         self._holders: dict[str, Row] = {}
         for row in rows:
@@ -189,34 +191,70 @@ class SeedRows[Row]:
         name = self._name_of(row)
         shipped_as: str | None = getattr(row, SHIPPED_FIELD, None)
         if shipped_as:
-            self._marked.setdefault(self._folded(shipped_as), row)
+            place = self._folded(shipped_as)
+            if place not in self._marked:
+                self._marked[place] = row
+                if name != shipped_as:
+                    self._renamed.add(place)
         else:
             self._exact.setdefault(name, row)
         self._holders.setdefault(self._folded(name), row)
 
     def shipped(self, name: str) -> Row | None:
-        """The row shipped as ``name``, also after a rename; a row from before the mark is known by its exact name."""
-        return self._marked.get(self._folded(name)) or self._exact.get(name)
+        """The row a loader may write for ``name``; a row from before the mark is known by its exact name."""
+        place = self._folded(name)
+        if place in self._renamed:
+            return None
+        return self._marked.get(place) or self._exact.get(name)
+
+    def marked(self, name: str) -> Row | None:
+        """The row that was shipped as ``name``, whatever it is called now."""
+        return self._marked.get(self._folded(name))
 
     def linked(self, name: str) -> Row | None:
-        """The row ``name`` stands for: the shipped one, else the entry that holds the name."""
-        return self.shipped(name) or self._holders.get(self._folded(name))
+        """The row ``name`` stands for: the one shipped as it, also after a rename, else the entry that holds it."""
+        return self.marked(name) or self._exact.get(name) or self._holders.get(self._folded(name))
 
 
-def describe(collection: str, row: Mapping[str, Any], load: Load) -> str:
-    """A shared row as a person reads it: the names its natural key consists of, never a key."""
-    names: list[str] = []
-    for part in NATURAL_KEYS[collection].parts:
+@dataclass(frozen=True)
+class SpokenPart:
+    """One name of a natural key: as stored, and the display names of a row that has some beside it.
+
+    The server words nothing: the client picks by its language, as for every phase (#2889). ``display_name_de`` is
+    empty where the catalogue holds none. A name the platform admin can change has no display name here: what clashes
+    is the name itself.
+    """
+
+    code: str
+    display_name: str = ""
+    display_name_de: str = ""
+
+
+def spoken_parts(collection: str, row: Mapping[str, Any], load: Load) -> list[SpokenPart]:
+    """A shared row as a person knows it: the names its natural key consists of, never a key."""
+    declared = NATURAL_KEYS[collection]
+    parts: list[SpokenPart] = []
+    for part in declared.parts:
         if not part.spoken:
             continue
         source: Mapping[str, Any] = row
         if part.through is not None:
             source = load(part.through[1], str(row.get(part.through[0]) or "")) or {}
-        value = source.get(part.field)
+        named, value = source, source.get(part.field)
         if part.refers_to and value:
-            referred = load(part.refers_to, str(value)) or {}
-            value = referred.get("scientific_name") or referred.get("name")
-        if value:
-            text: str = str(value)
-            names.append(text.strip())
-    return " / ".join(names)
+            named = load(part.refers_to, str(value)) or {}
+            value = named.get("scientific_name") or named.get("name")
+        if not value:
+            continue
+        code: str = str(value)
+        # Only a row called by its ``name`` has a display name of its own; a species is called by its botanical one.
+        shown = named if declared.resolved_by == "remove" and named.get("name") == value else {}
+        parts += [
+            SpokenPart(code.strip(), str(shown.get("display_name") or ""), str(shown.get("display_name_de") or ""))
+        ]
+    return parts
+
+
+def describe(parts: Iterable[SpokenPart]) -> str:
+    """The stored names in one string."""
+    return " / ".join(part.code for part in parts)

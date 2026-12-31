@@ -2436,8 +2436,8 @@ List and resolve shared catalogue entries with the same name. Platform admins on
 
 | Method | Path | Description |
 |---|---|---|
-| `GET` | `/api/v1/admin/catalogue-duplicates` | groups of entries with the same name: `catalogue`, `label`, `resolved_by` (`rename` or `remove`) and `rows` with `key`, `name`, `created_at`, `dependents` and `differences` (differing fields) |
-| `PATCH` | `/api/v1/admin/catalogue-duplicates/{catalogue}/{key}` | change the name (`{"name": "…"}`, `204`); `409 DUPLICATE_ENTRY` when it is taken (`details[0].existing` names the existing entry) |
+| `GET` | `/api/v1/admin/catalogue-duplicates` | groups of entries with the same name: `catalogue`, `label`, `label_parts` (the same names one by one: `code`, `display_name`, `display_name_de`), `resolved_by` (`rename` or `remove`) and `rows` with `key`, `name`, `created_at`, `dependents` and `differences` (differing fields) |
+| `PATCH` | `/api/v1/admin/catalogue-duplicates/{catalogue}/{key}` | change the name (`{"name": "…"}`, `204`); `409 DUPLICATE_ENTRY` when it is taken (`details[0].existing` names the existing entry, `existing_parts` one by one with display names) |
 | `DELETE` | `/api/v1/admin/catalogue-duplicates/{catalogue}/{key}` | remove a duplicate without a name of its own (`204`); `409 RESOURCE_IN_USE` while gardens refer to it (`details[0].references`) or when it is the only entry (`details[0].code: catalogue_entry_not_duplicated`) |
 
 `catalogue` is `cultivars`, `substrates`, `phase_sequences`, `phase_sequence_entries`, `lifecycle_configs`, `growth_phases`, `nutrient_plans`, `workflow_phases` or `task_templates`.

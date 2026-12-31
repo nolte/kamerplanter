@@ -1,6 +1,7 @@
 import { useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { errorKey, errorKeyForCode, getExistingEntry, getFieldViolations, isApiError, type FieldViolation } from '@/api/errors';
+import { catalogueEntryLabel } from '@/utils/catalogueName';
 import { useNotification } from './useNotification';
 
 /**
@@ -20,7 +21,7 @@ import { useNotification } from './useNotification';
 export type FieldViolationHandler = (violation: FieldViolation) => boolean | void;
 
 export function useApiError() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const notification = useNotification();
 
   const handleError = useCallback(
@@ -48,7 +49,7 @@ export function useApiError() {
       // itself has a more specific translation (DUPLICATE_ENTRY, a quota, ...).
       const existing = getExistingEntry(error);
       if (existing !== null) {
-        notification.error(t('errors.existingEntry', { name: existing }));
+        notification.error(t('errors.existingEntry', { name: catalogueEntryLabel(existing, t, i18n) }));
         return;
       }
       const specific = isApiError(error) ? errorKeyForCode(error.errorCode) : null;
@@ -58,7 +59,7 @@ export function useApiError() {
           : errorKey(error, 'errors.unknown');
       notification.error(t(key));
     },
-    [t, notification],
+    [t, i18n, notification],
   );
 
   // FRONTEND.md §6.1: object return MUST be useMemo-stabilised.

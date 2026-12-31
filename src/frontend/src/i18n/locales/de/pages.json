@@ -2582,7 +2582,7 @@
       "managedBySequence": "Die Phasen dieser Art werden über einen Phasenablauf verwaltet.",
       "viewPhaseSequence": "Phasenablauf anzeigen",
       "targetPhasesLoadFailed": "Die möglichen Zielphasen konnten nicht geladen werden. Ohne sie ist kein Phasenwechsel möglich.",
-      "noTargetPhases": "Für diese Pflanze sind keine Phasen hinterlegt. Lege zuerst eine Phasenfolge für die Art an.",
+      "noTargetPhases": "Für diese Pflanze sind keine Phasen hinterlegt. Lege zuerst einen Phasenablauf für die Art an.",
       "prematureBolting": "Schossen (vorzeitig)",
       "prematureBoltingHint": "Das Erntefenster ist damit beendet: Aus dieser Phase führt kein weiterer Phasenwechsel heraus.",
       "openRun": "Zum Durchlauf",
@@ -9292,7 +9292,7 @@
         "message": {
           "lifecycle_configs": "„{{label}}“, {{entry}}: Dieser Lebenszyklus wird endgültig entfernt, mit seinen Wachstumsphasen, deren Klima- und Nährstoffzielen, deren Übergangsregeln und allen Verknüpfungen im Katalog.",
           "growth_phases": "„{{label}}“, {{entry}}: Diese Wachstumsphase wird endgültig entfernt, mit ihren Klima- und Nährstoffzielen, ihren Übergangsregeln und allen Verknüpfungen im Katalog.",
-          "phase_sequence_entries": "„{{label}}“, {{entry}}: Dieser Eintrag der Phasenfolge wird endgültig entfernt, mit allen Verknüpfungen im Katalog."
+          "phase_sequence_entries": "„{{label}}“, {{entry}}: Dieser Eintrag des Phasenablaufs wird endgültig entfernt, mit allen Verknüpfungen im Katalog."
         },
         "stays_one": "Der andere Eintrag bleibt.",
         "stays_other": "Die anderen {{count}} Einträge bleiben.",

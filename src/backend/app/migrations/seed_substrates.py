@@ -48,7 +48,8 @@ def _find_shipped(stored: list[Substrate], seeds: list[Substrate]) -> dict[str, 
     """``seed name -> the row this loader shipped``.
 
     On the first start after the update no row carries ``shipped_as``. A row whose brand was edited since it was
-    shipped is then recognised once more the way the loader did it before; afterwards the mark says it.
+    shipped is then recognised once more the way the loader did it before. All of them are marked in one step before
+    anything else is written, so an interrupted start leaves either no mark or every one.
     """
     rows = SeedRows(stored, _seed_name, _folded)
     found = {name: row for seed in seeds if (row := rows.shipped(name := _seed_name(seed))) is not None}
@@ -78,13 +79,14 @@ def run_seed_substrates() -> None:
     shipped = _find_shipped(stored, seeds)
     rows = SeedRows(stored, _seed_name, _folded)
 
+    unmarked = {row.key or "": name for name, row in shipped.items() if row.shipped_as is None}
+    if unmarked:
+        repo.mark_substrates_shipped(unmarked)
+
     created = 0
     for substrate in seeds:
         seed_name = _seed_name(substrate)
-        known = shipped.get(seed_name)
-        if known is not None:
-            if known.shipped_as is None:
-                repo.mark_substrate_shipped(known.key or "", seed_name)
+        if seed_name in shipped:
             continue
         holder = rows.linked(seed_name)
         if holder is not None:

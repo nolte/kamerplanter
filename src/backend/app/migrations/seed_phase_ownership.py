@@ -52,16 +52,26 @@ def replaceable_phases(phases: Iterable[GrowthPhase]) -> bool:
     """Whether a loader may replace all ``phases`` of a species by the ones of its file.
 
     It replaces the generic phases ``seed_data`` gives every new species, and phases a seed file shipped. One phase
-    that is neither is someone's own - or a shipped one that was renamed before the update that marks them (F-55) -
-    and plants stand on it: then the species keeps its phases.
+    that is neither is someone's own, and plants stand on it: then the species keeps its phases (F-55). Someone's own
+    is a phase a person renamed, and one without the mark that does not say exactly what ``seed_data`` writes - its
+    name alone proves nothing, a person's phase may be called "flowering" as well.
     """
-    generic = _generic_phase_names()
-    return all(phase.shipped_as or phase.name in generic for phase in phases)
+    return all(_is_shipped(phase) for phase in phases)
+
+
+def _is_shipped(phase: GrowthPhase) -> bool:
+    if phase.shipped_as is not None:
+        return phase.name == phase.shipped_as
+    generic = _generic_phases().get(phase.name)
+    stored = phase.model_dump(mode="json")
+    return generic is not None and not phase.description and all(stored[k] == v for k, v in generic.items())
 
 
 @cache
-def _generic_phase_names() -> frozenset[str]:
-    return frozenset(phase["name"] for phase in load_yaml("species.yaml")["default_phases"])
+def _generic_phases() -> dict[str, dict[str, Any]]:
+    """``name -> the fields seed_data writes`` of the phases every new species gets."""
+    defaults: list[dict[str, Any]] = load_yaml("species.yaml")["default_phases"]
+    return {phase["name"]: {k: phase[k] for k in phase if k in GrowthPhase.model_fields} for phase in defaults}
 
 
 def only_patches_phases(phase_entries: Sequence[Mapping[str, Any]]) -> bool:

@@ -81,7 +81,8 @@ def _seed_transition_rules(
 
     Rules reference this lifecycle's own growth phases by name (resolved to the
     per-species GrowthPhase keys). A rule is skipped when one with the same
-    ``to_phase`` already governs the ``from_phase``, so re-runs never duplicate.
+    ``to_phase`` already governs the ``from_phase``, so re-runs never duplicate. A rule belongs to its phases: one of
+    a phase that is someone's own is left to them (F-55).
     Returns the number of newly created rules.
     """
     rules_data = entry.get("transition_rules", [])
@@ -103,6 +104,9 @@ def _seed_transition_rules(
                 from_phase=from_name,
                 to_phase=to_name,
             )
+            continue
+
+        if phases.shipped(from_name) is None or phases.shipped(to_name) is None:
             continue
 
         # Idempotency: skip if a rule to the same target phase already exists.

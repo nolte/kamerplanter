@@ -17,7 +17,14 @@ from app.data_access.arango.collection_entity_names import COLLECTION_ENTITY_MOD
 from app.data_access.arango.graph_edges import edges_touching, remove_edges
 from app.data_access.arango.query_builder import aql_field
 from app.data_access.arango.transactions import StreamTransaction, stream_transaction
-from app.domain.engines.catalogue_identity import IDENTITY_FIELD, NATURAL_KEYS, SHIPPED_FIELD, describe, shared_identity
+from app.domain.engines.catalogue_identity import (
+    IDENTITY_FIELD,
+    NATURAL_KEYS,
+    SHIPPED_FIELD,
+    describe,
+    shared_identity,
+    spoken_parts,
+)
 from app.domain.engines.tenant_erasure_engine import TenantErasureEngine
 from app.domain.engines.tenant_export_engine import TenantExportEngine
 from app.domain.interfaces.catalogue_duplicate_repository import ICatalogueDuplicateRepository
@@ -81,11 +88,13 @@ class ArangoCatalogueDuplicateRepository(ICatalogueDuplicateRepository):
             )
             dependents = self._dependents(catalogue, [row["_key"] for rows in groups for row in rows])
             for rows in groups:
+                parts = spoken_parts(catalogue, rows[0], load)
                 differing = _differing_fields(rows)
                 found.append(
                     CatalogueDuplicateGroup(
                         catalogue=catalogue,
-                        label=describe(catalogue, rows[0], load),
+                        label=describe(parts),
+                        label_parts=parts,
                         resolved_by=declared.resolved_by,
                         rows=[_listed(row, declared.name_field, dependents, differing) for row in rows],
                     )

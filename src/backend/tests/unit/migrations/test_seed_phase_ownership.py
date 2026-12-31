@@ -8,7 +8,14 @@ next start.
 
 from __future__ import annotations
 
-from app.migrations.seed_phase_ownership import phases_owned_elsewhere, species_with_seeded_phases
+import pytest
+
+from app.domain.models.lifecycle import GrowthPhase
+from app.migrations.seed_phase_ownership import (
+    phases_owned_elsewhere,
+    replaceable_phases,
+    species_with_seeded_phases,
+)
 from app.migrations.seed_plant_info_extended import YAML_FILES
 from app.migrations.yaml_loader import load_yaml
 
@@ -42,3 +49,32 @@ def test_every_phase_source_file_is_read() -> None:
         expected.update(name for name, phases in _phase_data(filename).items() if phases)
 
     assert species_with_seeded_phases() == expected
+
+
+def _default_phases(**changed: object) -> list[GrowthPhase]:
+    """The phases ``seed_data`` gives every new species, the first one changed by a person."""
+    phases = [GrowthPhase.model_validate(raw) for raw in load_yaml("species.yaml")["default_phases"]]
+    return [phases[0].model_copy(update=changed), *phases[1:]]
+
+
+def test_default_phases_nobody_touched_are_replaceable_with_and_without_the_mark() -> None:
+    marked = [phase.model_copy(update={"shipped_as": phase.name}) for phase in _default_phases()]
+
+    assert replaceable_phases(_default_phases())
+    assert replaceable_phases(marked)
+    assert replaceable_phases([])
+
+
+@pytest.mark.parametrize(
+    "changed",
+    [
+        {"typical_duration_days": 77},
+        {"description": "EIGEN"},
+        {"name": "Seedling"},
+        {"name": "Anzucht", "shipped_as": "seedling"},
+        {"name": "Seedling", "shipped_as": "seedling"},
+    ],
+)
+def test_one_phase_of_a_person_keeps_all_phases_of_the_species(changed: dict[str, object]) -> None:
+    """F-55: a name proves nothing; a loader deleted the species' phases with this one among them."""
+    assert not replaceable_phases(_default_phases(**changed))

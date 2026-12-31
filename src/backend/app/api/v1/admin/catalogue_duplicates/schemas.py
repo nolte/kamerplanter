@@ -24,6 +24,20 @@ class CatalogueDuplicateRowResponse(BaseModel):
     differences: dict[str, Any] = Field(description="The fields in which the entries differ, with this entry's values.")
 
 
+class CatalogueNamePartResponse(BaseModel):
+    """One name of the entries, as stored and as the catalogue displays it."""
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "examples": [{"code": "flowering", "display_name": "Flowering", "display_name_de": "Blüte"}],
+        }
+    )
+
+    code: str
+    display_name: str = Field(default="", description="Empty where the catalogue holds none.")
+    display_name_de: str = Field(default="", description="Empty where the catalogue holds none.")
+
+
 class CatalogueDuplicateGroupResponse(BaseModel):
     model_config = ConfigDict(
         json_schema_extra={
@@ -31,6 +45,7 @@ class CatalogueDuplicateGroupResponse(BaseModel):
                 {
                     "catalogue": "cultivars",
                     "label": "Solanum lycopersicum / Roma",
+                    "label_parts": [{"code": "Solanum lycopersicum"}, {"code": "Roma"}],
                     "resolved_by": "rename",
                     "rows": [
                         {"key": "1", "name": "Roma", "differences": {"breeder": "A"}},
@@ -42,7 +57,8 @@ class CatalogueDuplicateGroupResponse(BaseModel):
     )
 
     catalogue: SharedCatalogue
-    label: str
+    label: str = Field(description="The stored names of the entries, joined.")
+    label_parts: list[CatalogueNamePartResponse] = Field(description="The same names one by one, to be translated.")
     resolved_by: Literal["rename", "remove"]
     rows: list[CatalogueDuplicateRowResponse]
 

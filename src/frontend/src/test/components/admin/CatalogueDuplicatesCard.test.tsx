@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import CatalogueDuplicatesCard from '@/components/admin/CatalogueDuplicatesCard';
@@ -14,9 +14,12 @@ import en from '@/i18n/locales/en/enums.json';
 
 const URL = '/api/v1/admin/catalogue-duplicates';
 
+const part = (code: string, display_name = '', display_name_de = '') => ({ code, display_name, display_name_de });
+
 const CULTIVAR: CatalogueDuplicateGroup = {
   catalogue: 'cultivars',
   label: 'Solanum lycopersicum / Roma',
+  label_parts: [part('Solanum lycopersicum'), part('Roma')],
   resolved_by: 'rename',
   rows: [
     { key: 'a', name: 'Roma', created_at: '2026-01-02T10:00:00Z', dependents: null, differences: { breeder: 'Heinz', traits: ['early'] } },
@@ -26,11 +29,34 @@ const CULTIVAR: CatalogueDuplicateGroup = {
 const LIFECYCLE: CatalogueDuplicateGroup = {
   catalogue: 'lifecycle_configs',
   label: 'Ocimum basilicum',
+  label_parts: [part('Ocimum basilicum')],
   resolved_by: 'remove',
   rows: [
     { key: 'l1', name: null, created_at: null, dependents: 5, differences: {} },
     { key: 'l2', name: null, created_at: null, dependents: 1, differences: {} },
   ],
+};
+
+/** As the backend sends a default phase (`species.yaml`) and an entry of a shipped sequence. */
+const PHASE: CatalogueDuplicateGroup = {
+  catalogue: 'growth_phases',
+  label: 'Ocimum basilicum / flowering',
+  label_parts: [part('Ocimum basilicum'), part('flowering', 'Flowering')],
+  resolved_by: 'remove',
+  rows: [
+    { key: 'p1', name: null, created_at: null, dependents: null, differences: {} },
+    { key: 'p2', name: null, created_at: null, dependents: null, differences: {} },
+  ],
+};
+const ENTRY: CatalogueDuplicateGroup = {
+  ...PHASE,
+  catalogue: 'phase_sequence_entries',
+  label: 'indoor_default / vegetative',
+  label_parts: [
+    part('indoor_default', 'Indoor Standard', 'Indoor-Standard'),
+    part('vegetative', 'Vegetative', 'Vegetative Phase'),
+  ],
+  rows: PHASE.rows.map((row) => ({ ...row, key: `e_${row.key}` })),
 };
 
 let groups: CatalogueDuplicateGroup[];
@@ -171,7 +197,7 @@ describe('CatalogueDuplicatesCard — F-55', () => {
     const phase = { ...LIFECYCLE.rows[0], dependents: null };
     groups = [
       { ...LIFECYCLE, rows: [LIFECYCLE.rows[0], { ...LIFECYCLE.rows[1], created_at: '2026-01-02T10:00:00Z' }, third] },
-      { ...LIFECYCLE, catalogue: 'growth_phases', rows: [{ ...phase, key: 'p1' }, { ...phase, key: 'p2' }] },
+      { ...PHASE, rows: [{ ...phase, key: 'p1' }, { ...phase, key: 'p2' }] },
     ];
     renderWithProviders(<CatalogueDuplicatesCard />);
 
@@ -213,7 +239,12 @@ describe('CatalogueDuplicatesCard — F-55', () => {
     let status = 409;
     server.use(
       http.patch(`${URL}/cultivars/b`, () => {
-        if (status === 409) return refusal('DUPLICATE_ENTRY', { field: 'name', code: 'DUPLICATE_ENTRY', existing: 'Roma VF' });
+        if (status === 409) return refusal('DUPLICATE_ENTRY', {
+          field: 'name',
+          code: 'DUPLICATE_ENTRY',
+          existing: 'Solanum lycopersicum / Roma VF',
+          existing_parts: [part('Solanum lycopersicum'), part('Roma VF')],
+        });
         groups = [LIFECYCLE];
         return HttpResponse.json({ error_id: 'e', error_code: 'ENTITY_NOT_FOUND', message: 'x', details: [] }, { status });
       }),
@@ -231,7 +262,7 @@ describe('CatalogueDuplicatesCard — F-55', () => {
     const dialog = await screen.findByRole('dialog');
     await userEvent.type(within(dialog).getByRole('textbox'), ' VF');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Umbenennen' }));
-    expect(await screen.findByText('Im gemeinsamen Katalog gibt es schon „Roma VF“.')).toBeInTheDocument();
+    expect(await screen.findByText('Im gemeinsamen Katalog gibt es schon „Solanum lycopersicum / Roma VF“.')).toBeInTheDocument();
     await waitFor(() => expect(loads).toBe(2));
     expect(screen.getByRole('dialog')).toBeInTheDocument();
 
@@ -294,6 +325,95 @@ describe('CatalogueDuplicatesCard — F-55', () => {
     await waitFor(() => expect(heading()).toHaveFocus());
     await screen.findByTestId('catalogue-duplicates-empty');
     expect(heading()).toHaveFocus();
+  });
+
+  it('calls phases and sequences as the other pages do, and a name that can be changed by itself', async () => {
+    const ripe = { ...CULTIVAR, label: 'Solanum lycopersicum / Mature', label_parts: [part('Solanum lycopersicum'), part('Mature')] };
+    groups = [ripe, PHASE, ENTRY];
+    renderWithProviders(<CatalogueDuplicatesCard />);
+
+    expect(await screen.findByRole('heading', { name: 'Ocimum basilicum / Blüte' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Indoor-Standard / Vegetative Phase' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Solanum lycopersicum / Mature' })).toBeInTheDocument();
+    expect(screen.getByTestId('catalogue-remove-p2')).toHaveAccessibleName(/Ocimum basilicum \/ Blüte/);
+    await userEvent.click(screen.getByTestId('catalogue-remove-e_p1'));
+    expect(await screen.findByRole('alertdialog')).toHaveTextContent(
+      '„Indoor-Standard / Vegetative Phase“, Eintrag 1: Dieser Eintrag des Phasenablaufs',
+    );
+  });
+
+  it('sends one removal, however often the button is pressed until the dialog is gone', async () => {
+    const sent = vi.fn();
+    server.use(
+      http.delete(`${URL}/lifecycle_configs/l2`, () => {
+        sent();
+        groups = [CULTIVAR];
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    renderWithProviders(<CatalogueDuplicatesCard />);
+
+    await userEvent.click(await screen.findByTestId('catalogue-remove-l2'));
+    const confirm = await screen.findByTestId('confirm-dialog-confirm');
+    await userEvent.click(confirm);
+    await screen.findByText('Eintrag entfernt');
+    expect(confirm).toBeDisabled();
+    fireEvent.click(confirm);
+
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+    expect(sent).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['the entry has left the list', () => HttpResponse.json([CULTIVAR]), 'catalogue-rename-b'],
+    ['the list does not load any more', () => HttpResponse.json({}, { status: 500 }), 'catalogue-duplicates-error'],
+  ])('moves focus to the heading when after "gardens refer to it" %s', async (_case, answer, shown) => {
+    let release: () => void = () => undefined;
+    server.use(
+      http.delete(`${URL}/lifecycle_configs/l2`, () => {
+        server.use(
+          http.get(URL, async () => {
+            await new Promise<void>((resolve) => {
+              release = resolve;
+            });
+            return answer();
+          }),
+        );
+        return refusal('RESOURCE_IN_USE', { field: 'key', code: 'catalogue_entry_in_use', references: 3 });
+      }),
+    );
+    renderWithProviders(<CatalogueDuplicatesCard />);
+    await userEvent.click(await screen.findByTestId('catalogue-remove-l2'));
+    await userEvent.click(await screen.findByTestId('confirm-dialog-confirm'));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+    expect(screen.getByTestId('catalogue-remove-l2')).toHaveFocus();
+
+    release();
+
+    await waitFor(() => expect(screen.queryByTestId('catalogue-remove-l2')).not.toBeInTheDocument());
+    expect(screen.getByTestId(shown)).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Doppelte Katalogeinträge' })).toHaveFocus());
+  });
+
+  it('moves focus to the heading when the entry left the list while the name was refused', async () => {
+    server.use(
+      http.patch(`${URL}/cultivars/b`, () => {
+        groups = [LIFECYCLE];
+        return refusal('DUPLICATE_ENTRY', { field: 'name', code: 'DUPLICATE_ENTRY' });
+      }),
+    );
+    renderWithProviders(<CatalogueDuplicatesCard />);
+    await userEvent.click(await screen.findByTestId('catalogue-rename-b'));
+    const dialog = await screen.findByRole('dialog');
+    const input = within(dialog).getByRole('textbox');
+    await userEvent.type(input, 'x');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Umbenennen' }));
+    await waitFor(() => expect(screen.queryByTestId('catalogue-rename-b')).not.toBeInTheDocument());
+    await userEvent.type(input, '{Backspace}');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Abbrechen' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Doppelte Katalogeinträge' })).toHaveFocus());
   });
 
   it('does not call the list empty while it loads again after an error', async () => {

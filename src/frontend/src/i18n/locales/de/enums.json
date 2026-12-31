@@ -1509,8 +1509,8 @@
     "sharedCatalogue": {
       "cultivars": "Sorten",
       "substrates": "Substrate",
-      "phase_sequences": "Phasenfolgen",
-      "phase_sequence_entries": "Einträge einer Phasenfolge",
+      "phase_sequences": "Phasenabläufe",
+      "phase_sequence_entries": "Einträge eines Phasenablaufs",
       "lifecycle_configs": "Lebenszyklen",
       "growth_phases": "Wachstumsphasen",
       "nutrient_plans": "Nährstoffpläne",

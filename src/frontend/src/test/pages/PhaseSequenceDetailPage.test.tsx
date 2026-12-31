@@ -484,6 +484,40 @@ describe('PhaseSequenceDetailPage', () => {
     );
   });
 
+  it('suggests the next free number for a copy, and keeps what was typed before it was known', async () => {
+    useSequence(makeSequence({ is_system: true }));
+    const suffix = i18n.t('pages.phaseSequences.copySuffix');
+    let release: () => void = () => undefined;
+    server.use(
+      http.get('/api/v1/phase-sequences', async () => {
+        await new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        return HttpResponse.json([makeSequence({ key: 'c1', name: `tomaten-zyklus (${suffix.toUpperCase()})` })]);
+      }),
+    );
+    const user = userEvent.setup();
+    renderAsAdmin(<PhaseSequenceDetailPage />, { route: '/phasen/ablaeufe/seq-1' });
+    const open = async () => {
+      await user.click(await screen.findByTestId('duplicate-sequence-button'));
+      return within(await screen.findByRole('dialog')).getByRole('textbox');
+    };
+
+    const field = await open();
+    expect(field).toHaveValue(`Tomaten-Zyklus (${suffix})`);
+    release();
+    await waitFor(() => expect(field).toHaveValue(`Tomaten-Zyklus (${suffix} 2)`));
+    await user.click(within(screen.getByRole('dialog')).getByTestId('form-cancel-button'));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+    const again = await open();
+    await user.clear(again);
+    await user.type(again, 'Eigener');
+    release();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(again).toHaveValue('Eigener');
+  });
+
   it('surfaces an error when duplicating a sequence fails', async () => {
     useSequence(makeSequence({ is_system: true }));
     server.use(http.post(CLONE_URL, () => new HttpResponse(null, { status: 500 })));

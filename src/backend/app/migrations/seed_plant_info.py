@@ -652,6 +652,9 @@ def run_seed_plant_info() -> None:  # noqa: C901, PLR0912, PLR0915
                 # loaders trade one species' phases on every boot.
                 continue
 
+            if not replaceable_phases(existing_phases):
+                continue
+
             # Delete generic phases (retry on write-write conflict)
             for phase in existing_phases:
                 for attempt in range(3):
