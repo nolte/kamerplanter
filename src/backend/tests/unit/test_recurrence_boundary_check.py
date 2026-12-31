@@ -1,4 +1,4 @@
-"""Tests for the recurrence-boundary counter (``scripts/check_recurrence_boundary.py``).
+"""Tests for the recurrence-boundary gate (``scripts/check_recurrence_boundary.py``).
 
 **What is under test.** Two different things, kept apart on purpose:
 
@@ -8,8 +8,9 @@
 refactor and teach nobody anything; what is worth pinning is what the scanner
 does with a given input, in both directions.
 
-*The ratchet*, which necessarily reads the real tree — that is what a ratchet
-is for — but does so through a **named register** rather than a number.
+*The real tree*, at threshold zero: the scanner is a hook of the required ``static`` job, and
+a backend-only test run goes red here too. The register of open sites this file carried from
+phase 0 on is gone with its last entry (F-7).
 
 **Red first, and the falsification asserts the same expression.** Every
 "it stays quiet here" test has a partner that shows the same construct going red
@@ -17,7 +18,7 @@ when the one thing that excuses it is removed. A green test next to a rule that
 is inert is this repository's most expensive recurring mistake; the only proof
 against it is the negative control, on the *same* expression.
 
-Traces to ADR-008 phase 0 and issue #1061, feature F-6 (no TC-ID: a source-tree
+Traces to ADR-008 phases 0 and 4 and issue #1061, features F-6 and F-7 (no TC-ID: a source-tree
 gate is not a user-facing case).
 """
 
@@ -28,6 +29,7 @@ import textwrap
 from pathlib import Path
 
 import pytest
+import yaml
 
 from tests.support.repo_scripts import find_repo_root, load_repo_script
 
@@ -166,24 +168,104 @@ class TestTheQuietSide:
         )
         assert kinds_at(sites) == {"occurrence_binding"}
 
-    def test_a_duration_hidden_behind_a_name_is_not_seen(self) -> None:
-        """A documented blind spot, pinned so nobody mistakes silence for absence.
+    @pytest.mark.parametrize(
+        "body",
+        [
+            "step = timedelta(days=days)\n    return start - step",
+            "return date(day.year, day.month + 1, 1)",
+            "return start.replace(year=start.year + 1)",
+            "return date.fromordinal(start.toordinal() + days)",
+            "return db.aql.execute(\"RETURN DATE_ADD(@start, @days, 'day')\")",
+        ],
+    )
+    def test_the_other_spellings_need_a_signal_too(self, body: str) -> None:
+        """The partners of :class:`TestEverySpelling`: the same shapes without a word that says "next" or "every"."""
+        assert _spelled(body, "lookback(start, day, days, db)") == []
 
-        ``scripts/check_recurrence_boundary.py`` says the count is a floor rather
-        than a census. This is what that costs, made concrete: the same cadence,
-        spelled through a local, is invisible. If a later version learns to follow
-        the binding, this test is the one that should change — loudly.
-        """
+    def test_a_docstring_about_a_shift_is_not_one(self) -> None:
+        assert _spelled('"""AQL: DATE_ADD(last, interval_days, \'day\')."""\n    return last', "compute(last)") == []
+
+    def test_two_durations_added_up_move_no_date(self) -> None:
+        body = "interval = timedelta(days=1)\n    return interval + timedelta(hours=1)"
+        assert _spelled(body, "compute()") == []
+
+    def test_a_cadence_with_anonymous_names_is_not_seen(self) -> None:
+        """A documented blind spot, pinned so nobody mistakes silence for absence."""
+        assert _spelled("return base + timedelta(days=n)", "_step(base, n)") == []
+
+
+# ── Every spelling of the same defect ────────────────────────────────────────
+
+
+def _spelled(body: str, signature: str) -> list:
+    """Scan one function holding *body*, in a module that imports what the spellings need."""
+    return scan(
+        f"import datetime as dt\nfrom datetime import date, datetime, timedelta\n\ndef {signature}:\n    {body}\n"
+    )
+
+
+class TestEverySpelling:
+    """F-7 acceptance-6: a next date computed outside the engine is red however it is written."""
+
+    @pytest.mark.parametrize(
+        "body",
+        [
+            "return last + timedelta(days=schedule.interval_days)",
+            "return timedelta(days=schedule.interval_days) + last",
+            "return last + dt.timedelta(days=schedule.interval_days)",
+            "return last + timedelta(days=1) * schedule.interval_days",
+            "return last + (timedelta(days=schedule.interval_days) if schedule else timedelta(days=7))",
+            "return last + max(timedelta(days=schedule.interval_days), timedelta(days=1))",
+            "step = timedelta(days=schedule.interval_days)\n    return last + step",
+            "step = timedelta(days=schedule.interval_days)\n    last += step\n    return last",
+            "self._step = timedelta(days=schedule.interval_days)\n    return last + self._step",
+            "a = timedelta(days=schedule.interval_days)\n    b = a * 2\n    return last + b",
+            "return last + relativedelta(months=schedule.interval_months)",
+            "return last.replace(day=last.day + schedule.interval_days)",
+            "return date(last.year, last.month + schedule.interval_months, 1)",
+            "return datetime(year=last.year + schedule.interval_years, month=1, day=1)",
+            "return date.fromordinal(last.toordinal() + schedule.interval_days)",
+            "return datetime.fromtimestamp(last.timestamp() + schedule.interval_days * 86400)",
+            "return db.execute(\"RETURN DATE_ADD(@last, @interval_days, 'day')\")",
+            "return db.execute(\"RETURN date_subtract(@last, -1 * s.interval_days, 'day')\")",
+            "return db.execute(f\"RETURN DATE_ADD(@last, {schedule.interval_days}, 'day')\")",
+        ],
+    )
+    def test_a_cadence_is_seen(self, body: str) -> None:
+        sites = _spelled(body, "compute(self, last, schedule, db)")
+        assert kinds_at(sites) == {"cadence_operand"}
+        assert not any(site.justified for site in sites)
+
+    def test_an_import_alias_is_seen_through(self) -> None:
         sites = scan(
-            """
-            from datetime import timedelta
-
-            def compute(last, schedule):
-                step = timedelta(days=schedule.interval_days)
-                return last + step
-            """
+            "from datetime import timedelta as _td\n\ndef f(last, s):\n    return last + _td(days=s.interval_days)\n"
         )
-        assert sites == []
+        assert kinds_at(sites) == {"cadence_operand"}
+
+    def test_a_duration_parameter_is_seen(self) -> None:
+        sites = _spelled("return last + interval", "compute(last, interval: timedelta)")
+        assert kinds_at(sites) == {"cadence_operand"}
+
+    def test_the_day_later_postpones_to_is_seen(self) -> None:
+        """The twelfth place: ``snooze_reminder`` worked the date out a second time, under names that said nothing."""
+        sites = _spelled("target = today() + timedelta(days=days)\n    return target", "snooze_reminder(days)")
+        assert kinds_at(sites) == {"occurrence_context"}
+
+    @pytest.mark.parametrize(
+        "statement", ["from dateutil.rrule import rrulestr", "from dateutil import rrule", "import dateutil.rrule"]
+    )
+    def test_a_second_recurrence_engine_is_seen_and_not_excusable(self, statement: str) -> None:
+        sites = scan(f"# recurrence-owner-ok: only this once, promised\n{statement}\n")
+        assert "foreign_rule" in kinds_at(sites)
+        assert not any(site.justified for site in sites)
+
+    def test_a_reason_above_the_statement_excuses_a_query(self) -> None:
+        body = (
+            "# recurrence-owner-ok: a one-shot waiting time\n"
+            '    return db.execute("""\n RETURN DATE_ADD(@a, @interval, \'day\')""")'
+        )
+        [site] = _spelled(body, "compute(db)")
+        assert site.justified
 
 
 # ── The escape hatch, and its negative control ───────────────────────────────
@@ -362,146 +444,29 @@ class TestTheTreeContract:
         assert all(site["file"] and site["line"] for site in payload["sites"])
 
 
-# ── The ratchet, against the real tree ───────────────────────────────────────
+# ── The real tree, at zero ───────────────────────────────────────────────────
 
 
-#: Every cadence advance the backend still computes outside ``RecurrenceEngine``,
-#: keyed by ``file::function::signals`` and carrying how many sit in that function.
-#:
-#: **This is the phase-0 (a) baseline of ADR-008.** It is a *register*, not a
-#: number: phases 1–2 empty it entry by entry, and each entry says what has to
-#: move. Two properties matter and neither is negotiable:
-#:
-#: * A cadence advance that is **not** in here fails the test — that is the
-#:   ratchet. New scheduling code goes through the engine or it does not land.
-#: * An entry whose site is **gone** fails the test too. A register that can
-#:   outlive its debt stops being evidence of anything; the same rule
-#:   ``_KNOWN_OPEN`` in ``tests/unit/migrations/test_substrate_invariants.py``
-#:   applies to seed data.
-#:
-#: The second property is a deliberate, narrow departure from NFR-018 §2.1's
-#: "a drop is green, never a failure". The cost that rule guards against is a
-#: *shared line*: two pull requests that both clean up collide on one integer, so
-#: cleaning up is punished. A per-site register has no shared line — removing
-#: your own entry touches only your own three lines, in the same change that
-#: removed the code — and it buys the property an integer cannot have: the record
-#: cannot quietly go stale. The number itself is still computed on every run and
-#: is written down nowhere.
-_KNOWN_OPEN: dict[str, tuple[int, str]] = {
-    "src/backend/app/domain/engines/care_reminder_engine.py::calculate_due_date::cadence_operand+occurrence_context": (
-        2,
-        "The care path's own next-due arithmetic: base + snooze_days and base + interval. "
-        "ADR-008 boundary 2 keeps the interval decision here; boundary 1 moves the date. "
-        "Phase 1 turns both into RecurrenceEngine.fixed_interval_rule + next_occurrence — "
-        "the snooze becomes a re-seeded rule (F-7).",
-    ),
-    "src/backend/app/domain/engines/inspection_scheduler.py::next_inspection_date::"
-    "cadence_operand+occurrence_context": (
-        1,
-        "IPM inspection cadence (REQ-010): BASE_INTERVAL_DAYS scaled by phase and pressure. "
-        "The scaling is interval authority and stays; the date is the engine's.",
-    ),
-    "src/backend/app/domain/engines/succession_plan_engine.py::generate_batch_run::cadence_operand": (
-        1,
-        "Succession sowing (REQ-028 Sukzession): batch n starts (n-1) * interval_days after the "
-        "plan. ADR-008 names the Sukzessionssatz explicitly as a path that must express its "
-        "cadence as a rule.",
-    ),
-    "src/backend/app/domain/engines/tank_engine.py::calculate_next_maintenance::"
-    "cadence_operand+occurrence_binding+occurrence_context": (
-        1,
-        "Tank maintenance cadence (REQ-014). Duplicated verbatim in "
-        "tasks/tank_maintenance_tasks.py — the two entries below are the same rule in a "
-        "second place, which is the ADR's whole argument in one file pair.",
-    ),
-    "src/backend/app/domain/engines/watering_forecast_engine.py::generate_forecast::cadence_operand": (
-        1,
-        "Adaptive watering projection: re-reads the interval per step and walks forward. A "
-        "projection is still an answer to 'when is the next time', so boundary 1 covers it.",
-    ),
-    "src/backend/app/domain/engines/watering_schedule_engine.py::get_next_watering_dates::occurrence_context": (
-        1,
-        "WEEKDAYS mode enumerates a weekly cadence by walking days and testing weekday() — a "
-        "BYDAY rule written out by hand.",
-    ),
-    "src/backend/app/domain/engines/watering_schedule_engine.py::get_next_watering_dates::"
-    "occurrence_binding+occurrence_context": (
-        1,
-        "INTERVAL mode aligns the first occurrence onto the cadence grid via a modulo.",
-    ),
-    "src/backend/app/domain/engines/watering_schedule_engine.py::get_next_watering_dates::"
-    "cadence_operand+occurrence_binding+occurrence_context": (
-        1,
-        "INTERVAL mode's advance step itself.",
-    ),
-    "src/backend/app/tasks/tank_maintenance_tasks.py::generate_tank_maintenance_tasks::"
-    "cadence_operand+occurrence_binding": (
-        2,
-        "The Celery job recomputes tank_engine.calculate_next_maintenance twice in one function "
-        "rather than calling it — the same cadence in a third and fourth place.",
-    ),
-}
+class TestTheGate:
+    """F-7 acceptance-1 and -6: nothing is open, and the hook keeps it that way."""
 
+    def test_no_cadence_is_advanced_outside_the_engine(self) -> None:
+        root = find_repo_root(Path(__file__).resolve())
+        if root is None:  # pragma: no cover — only outside a full checkout
+            pytest.skip("checkout root not found")
+        sites = checker.collect(root / checker.DEFAULT_SCAN_ROOT)
 
-def _real_tree_sites() -> list:
-    root = find_repo_root(Path(__file__).resolve())
-    if root is None:  # pragma: no cover — only outside a full checkout
-        pytest.skip("checkout root not found")
-    return [site for site in checker.collect(root / checker.DEFAULT_SCAN_ROOT) if not site.justified]
+        assert [site.identity() for site in sites if not site.justified] == []
+        assert [site for site in sites if site.justified], "the scan saw nothing at all"
 
-
-class TestTheRatchet:
-    """The ADR-008 phase-0 (a) baseline, as a register that must shrink to nothing."""
-
-    def test_no_cadence_advance_arrives_outside_the_register(self) -> None:
-        counted: dict[str, int] = {}
-        for site in _real_tree_sites():
-            counted[site.identity()] = counted.get(site.identity(), 0) + 1
-
-        arrived = {
-            identity: count for identity, count in counted.items() if count > _KNOWN_OPEN.get(identity, (0, ""))[0]
-        }
-        assert not arrived, (
-            "New cadence advance(s) outside RecurrenceEngine (ADR-008 boundary 1): "
-            + "; ".join(f"{identity} (now {count})" for identity, count in sorted(arrived.items()))
-            + ". Express the cadence as an RRULE and advance it with "
-            "RecurrenceEngine.next_occurrence, or write a '# recurrence-owner-ok: <reason>' "
-            "at the site saying why nothing there recurs. Run "
-            "`task check:recurrence-boundary -- --inventory` to see the full picture."
-        )
-
-    def test_a_healed_entry_must_leave_the_register(self) -> None:
-        counted: dict[str, int] = {}
-        for site in _real_tree_sites():
-            counted[site.identity()] = counted.get(site.identity(), 0) + 1
-
-        healed = {
-            identity: (registered, counted.get(identity, 0))
-            for identity, (registered, _) in _KNOWN_OPEN.items()
-            if counted.get(identity, 0) < registered
-        }
-        assert not healed, (
-            "These entries no longer describe the tree and must be removed from _KNOWN_OPEN "
-            "(or their count lowered): "
-            + "; ".join(
-                f"{identity} (registered {was}, found {now})" for identity, (was, now) in sorted(healed.items())
-            )
-            + ". A register that outlives its debt stops being evidence of anything."
-        )
-
-    def test_the_register_retires_itself_when_the_debt_is_gone(self) -> None:
-        """The obsolescence rule ADR-008 phase 1 exits on.
-
-        When the register empties, this whole class is dead mechanism dressed as
-        policy: the honest successor is the scanner itself, wired into the
-        required ``static`` lane at zero threshold (F-10), where it also catches
-        the case this register cannot — a cadence advance added and removed
-        between two runs.
-        """
-        assert _KNOWN_OPEN, (
-            "The phase-0 (a) baseline is empty: no cadence advance outside RecurrenceEngine "
-            "remains. Delete this register and its two tests above, and wire "
-            "scripts/check_recurrence_boundary.py into .pre-commit-config.yaml as a hook in "
-            "the required `static` lane (ADR-008 phase 4 / feature F-10). Leaving an empty "
-            "register in place would be a gate that can no longer fail."
-        )
+    def test_the_scanner_is_a_hook_in_gate_mode(self) -> None:
+        """It runs on every change, without a flag that keeps it green."""
+        root = find_repo_root(Path(__file__).resolve())
+        assert root is not None
+        config = yaml.safe_load((root / ".pre-commit-config.yaml").read_text(encoding="utf-8"))
+        hooks = [hook for repo in config["repos"] for hook in repo["hooks"]]
+        [hook] = [hook for hook in hooks if hook["id"] == "recurrence-boundary"]
+        assert hook["entry"] == "python3 scripts/check_recurrence_boundary.py"
+        assert hook["always_run"] is True
+        assert hook["pass_filenames"] is False
+        assert "stages" not in hook

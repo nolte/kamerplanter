@@ -1,4 +1,4 @@
-from datetime import date, timedelta
+from datetime import date
 
 import structlog
 
@@ -13,6 +13,7 @@ from app.common.enums import (
     TuberStatus,
     WateringMethod,
 )
+from app.domain.engines.recurrence_engine import RecurrenceEngine
 from app.domain.engines.season_state_engine import calendar_winter_months, is_calendar_winter
 from app.domain.engines.watering_interval_resolver import (
     NO_PHASE,
@@ -662,7 +663,10 @@ class CareReminderEngine:
         phase: PhaseWatering = NO_PHASE,
         overwintering_profile: OverwinteringProfile | None = None,
     ) -> date | None:
-        """Calculate the next due date for a specific reminder type."""
+        """The next due date of a reminder type: the interval is decided here, the day by the ``RecurrenceEngine``.
+
+        An answer is counted from the day it was given; "later" replaces the interval by the days it postponed.
+        """
         interval = self._get_interval_days(
             profile,
             reminder_type,
@@ -676,8 +680,8 @@ class CareReminderEngine:
         if last_confirmation is not None:
             base = last_confirmation.confirmed_at.date()
             if last_confirmation.action == ConfirmAction.SNOOZED and last_confirmation.snooze_days:
-                return base + timedelta(days=last_confirmation.snooze_days)
-            return base + timedelta(days=interval)
+                return RecurrenceEngine.after_interval(base, last_confirmation.snooze_days)
+            return RecurrenceEngine.after_interval(base, interval)
 
         # No previous confirmation — due immediately (creation date)
         if profile.created_at:

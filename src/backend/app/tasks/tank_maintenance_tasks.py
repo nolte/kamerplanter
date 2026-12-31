@@ -21,6 +21,7 @@ def generate_tank_maintenance_tasks() -> dict:
 
     from app.common.dependencies import get_tank_repo, get_task_repo, get_tenant_repo
     from app.common.enums import TaskCategory, TaskPriority, TaskStatus
+    from app.domain.engines.recurrence_engine import RecurrenceEngine
     from app.domain.models.task import Task
     from app.tasks.task_notifications import announce_task
     from app.tasks.tenant_gate import ActiveTenants
@@ -55,10 +56,11 @@ def generate_tank_maintenance_tasks() -> dict:
 
         # Check if maintenance is due
         last_log = tank_repo.get_last_maintenance_by_type(tank_key, schedule.maintenance_type)
+        due_date = now
         if last_log and last_log.performed_at:
-            next_due = last_log.performed_at + timedelta(days=schedule.interval_days)
+            due_date = RecurrenceEngine.after_interval(last_log.performed_at, schedule.interval_days)
             reminder_offset = timedelta(days=schedule.reminder_days_before or 0)
-            if now < (next_due - reminder_offset):
+            if now < (due_date - reminder_offset):
                 continue
         # No last log means never performed — create task
 
@@ -102,10 +104,6 @@ def generate_tank_maintenance_tasks() -> dict:
         if task_repo.find_open_task_by_name(task_name, tenant_key=tank_tenant_key) is not None:
             skipped_count += 1
             continue
-
-        due_date = now
-        if last_log and last_log.performed_at:
-            due_date = last_log.performed_at + timedelta(days=schedule.interval_days)
 
         priority_str = schedule.priority.value if schedule.priority else "medium"
         task_priority = maintenance_to_task_priority.get(priority_str, TaskPriority.MEDIUM)

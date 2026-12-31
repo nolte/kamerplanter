@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Count the cadence advances computed outside ``RecurrenceEngine`` (ADR-008 phase 0).
+"""Refuse a cadence advanced outside ``RecurrenceEngine`` (ADR-008 boundary 1, #1061).
 
-Invoked directly, or through ``task check:recurrence-boundary``::
+Invoked as the pre-commit hook ``recurrence-boundary`` in the required ``static`` job,
+directly, or through ``task check:recurrence-boundary``::
 
     python3 scripts/check_recurrence_boundary.py                 # gate mode
     python3 scripts/check_recurrence_boundary.py --inventory     # never red, full list
@@ -15,16 +16,26 @@ authority** — "every 6 days" is theirs to decide (boundary 2) — but turning 
 interval into a date is not. In the ADR's own words: *"Ein zweites
 ``timedelta(days=...)`` im Service-Code ist ein Defekt, kein Sonderfall."*
 
-This script is the (a) half of the phase-0 inventory the ADR makes its own
-acceptance condition, and the ratchet baseline phases 1–3 drive to zero
-(NFR-018 §2.1: computed here, on every run, never a versioned constant).
+The threshold is zero and there is no baseline: feature F-7 moved the last open site
+into the engine. Phase 0 counted eleven sites; this version knows more spellings and
+found one more in the backend (the day "later" postpones a care reminder to).
 
 Counting definition (the shared vocabulary, F-6 acceptance-1)
 -------------------------------------------------------------
 
-A **site** is a date/datetime shifted by a literal ``timedelta(...)`` —
-``base + timedelta(...)``, ``base - timedelta(...)``, ``base += timedelta(...)``
-— that carries at least one of three signals:
+A **site** is one of these ways to move a date or datetime:
+
+* ``base ± timedelta(...)``, also ``+=``/``-=``, ``timedelta(days=1) * n``, under an
+  import alias, and with the duration behind a name the module binds
+  (``step = timedelta(...)``; ``step: timedelta``; ``self._step``);
+* the same with ``relativedelta``;
+* a calendar part computed in place: ``day.replace(month=day.month + n)``,
+  ``date(year + 1, month, day)``;
+* a day or second count computed in place: ``date.fromordinal(day.toordinal() + n)``,
+  ``datetime.fromtimestamp(ts + n)``;
+* ``DATE_ADD`` / ``DATE_SUBTRACT`` in an AQL string.
+
+It counts when it carries at least one of three signals:
 
 ``cadence_operand``
     The duration is built from a *recurring* quantity: an identifier, attribute
@@ -39,7 +50,10 @@ A **site** is a date/datetime shifted by a literal ``timedelta(...)`` —
 
 ``occurrence_context``
     The enclosing function says so: ``calculate_due_date``,
-    ``next_inspection_date``, ``get_next_watering_dates``.
+    ``next_inspection_date``, ``get_next_watering_dates``, ``snooze_reminder``.
+
+A fourth finding needs no signal: ``foreign_rule`` is an import of ``dateutil.rrule``
+outside the owner, a second recurrence engine by definition.
 
 What deliberately does **not** count, because the ADR's boundary is cadence and
 not arithmetic on dates:
@@ -88,45 +102,37 @@ A silently under-counting scan produces a baseline that looks better than
 reality, which is worse than no baseline. The blind spots, all of them
 one-directional (they *under*-count, so nothing can fake progress):
 
-* **A duration behind a name.** ``step = timedelta(days=n)`` followed by
-  ``base + step`` is not seen; only a literal ``timedelta(...)`` in the shift is.
+* **A duration from elsewhere.** A duration that arrives through an unannotated
+  parameter or an import is not recognised; only what the module itself binds or
+  annotates as ``timedelta`` is.
 * **A cadence behind a helper.** ``self._advance(base, schedule)`` hides the
   arithmetic in a callee this scan attributes to that callee, not to the caller —
   and if the callee's names carry none of the three signals, to nobody.
-* **A cadence behind arithmetic that is not ``timedelta``.** ``relativedelta``,
-  month/year stepping via ``.replace(...)``, ``fromordinal`` arithmetic, or a
-  loop over a list of precomputed dates. *Measured on 2026-09-01: the backend
-  imports no ``relativedelta`` and constructs no ``rrule`` outside the engine, so
-  the whole of (a) is ``timedelta`` arithmetic today — but nothing stops the next
-  one from arriving in another shape.*
 * **A cadence with anonymous names.** ``base + timedelta(days=n)`` inside a
   function called ``_step`` carries no signal at all and is invisible.
-* **Anything outside the scan root** (default ``src/backend/app``): the frontend
-  computes no due dates today, and the E2E suite is not production code.
+* **Anything outside the scan root** (default ``src/backend/app``), the frontend
+  above all. One place there computes a next date: the plant page adds the watering
+  interval to the last confirmation when the plant has no open watering task
+  (``PlantInstanceDetailPage.tsx``, reported in #1061).
 
-The consequence is the honest one: **the number this prints is a floor, not a
-census.** It is a stable, monotone measure of the same shape in the same tree,
-which is what a ratchet needs; it is not a proof that no other cadence exists.
-The hand-check that accompanied the phase-0 baseline
-(``.audits/adr-008-phase-0-inventory/2026-09-01-inventory.md``) is where the
-delta between this scan and a reading of the six named files is recorded.
+So a green run says that no *known spelling* advances a cadence outside the engine. That
+each path gets its date from the engine is pinned by
+``tests/unit/domain/engines/test_every_cadence_asks_the_engine.py``.
 
 Modes
 -----
 
 * default — **gate**: red when a site carries no reason, or when a reason has
-  gone stale. This is the mode F-10 wires into the required ``static`` lane once
-  phases 1–2 have driven the open count to zero. It is red today, on purpose,
-  and is therefore *not* wired anywhere.
+  gone stale.
 * ``--inventory`` — never red. Prints the counts and every site with
-  ``file:line`` attribution. This is the phase-0 instrument.
+  ``file:line`` attribution.
 
 Standard library only, no application import, no running stack: the ``static``
 job is Python-only, and importing the domain modules would drag in settings and
 database clients for a question answerable from the source text.
 
-Traces to ADR-008 (phase 0) and issue #1061, feature F-6 (no TC-ID: a
-source-tree gate is not a user-facing case).
+Traces to ADR-008 (phases 0 and 4) and issue #1061, features F-6 and F-7 (no TC-ID:
+a source-tree gate is not a user-facing case).
 """
 
 from __future__ import annotations
@@ -152,10 +158,23 @@ OWNER_MODULES = ("domain/engines/recurrence_engine.py",)
 JUSTIFICATION_MARKER = "# recurrence-owner-ok:"
 MIN_JUSTIFICATION_CHARS = 12
 
-#: The duration constructors this scan recognises in a shift. ``timedelta`` is
-#: the only one the backend uses today (measured); the docstring names what a
-#: second shape would cost.
-DURATION_CALLS = frozenset({"timedelta"})
+#: The duration constructors this scan recognises, under any import alias.
+DURATION_CALLS = frozenset({"timedelta", "relativedelta"})
+
+#: Calls that build a date from parts, and the ones that build it from a running count.
+CALENDAR_CALLS = frozenset({"date", "datetime"})
+COUNT_CALLS = frozenset({"fromordinal", "fromtimestamp", "utcfromtimestamp"})
+CALENDAR_PARTS = frozenset({"year", "month", "day"})
+
+#: A shift inside an AQL string, with its arguments.
+_AQL_SHIFT = re.compile(r"\bDATE_(?:ADD|SUBTRACT)\s*\(", re.IGNORECASE)
+
+#: What a module must mention for any site to be possible; the others are not parsed, which saves most of the time.
+_WORTH_PARSING = re.compile(
+    r"timedelta|relativedelta|rrule|fromordinal|fromtimestamp|DATE_ADD|DATE_SUBTRACT"
+    r"|\bdate(?:time)?\(|\b(?:year|month|day)\s*=[^=]|" + re.escape(JUSTIFICATION_MARKER),
+    re.IGNORECASE,
+)
 
 #: Words that make a duration a *cadence* rather than a one-shot offset.
 CADENCE_TOKENS = frozenset(
@@ -165,11 +184,15 @@ CADENCE_TOKENS = frozenset(
 #: Words that make a name say "this is the next one".
 OCCURRENCE_TOKENS = frozenset({"next", "due", "upcoming", "occurrence"})
 
+#: Words that make a function one that computes the next one.
+CONTEXT_TOKENS = OCCURRENCE_TOKENS | {"snooze", "postpone"}
+
 #: Signal labels, in report order.
 KIND_LABELS = {
     "cadence_operand": "cadence advance (the duration comes from a recurring interval)",
     "occurrence_binding": "cadence advance (the result is bound as the next occurrence)",
     "occurrence_context": "cadence advance (the enclosing function computes a next occurrence)",
+    "foreign_rule": "a second recurrence engine (dateutil.rrule imported outside the owner)",
     "stale_justification": "stale exemption (a reason that no longer sits at a site)",
 }
 
@@ -208,9 +231,8 @@ class Site:
     def identity(self) -> str:
         """A line-number-free identity, stable across edits above the site.
 
-        The register in the ratchet selftest keys on this: a site that moves down
-        a file is the same site, and pinning it by line would turn every unrelated
-        edit into a false ratchet failure.
+        The machine-readable report carries it, so two reports can be compared: a site
+        that moves down a file is the same site.
         """
         return f"{self.relative()}::{self.function or '<module>'}::{'+'.join(self.kinds)}"
 
@@ -257,25 +279,101 @@ def target_name(node: ast.expr) -> str:
     return ""
 
 
-def is_duration_call(node: ast.expr) -> bool:
-    """Whether *node* is a literal duration constructor call (``timedelta(...)``)."""
+def called_name(node: ast.expr) -> str:
+    """The last part of the name *node* calls; empty for anything but a call."""
     if not isinstance(node, ast.Call):
-        return False
-    func = node.func
-    if isinstance(func, ast.Name):
-        return func.id in DURATION_CALLS
-    if isinstance(func, ast.Attribute):
-        return func.attr in DURATION_CALLS
-    return False
+        return ""
+    if isinstance(node.func, ast.Name):
+        return node.func.id
+    return node.func.attr if isinstance(node.func, ast.Attribute) else ""
+
+
+class Durations:
+    """Which expressions of one module are durations, and which words say what they are made of.
+
+    A name counts module-wide: ``step`` bound to a duration in one function makes every ``step`` of the module one.
+    That over-reports rather than misses, and a false hit still needs one of the signals.
+    """
+
+    def __init__(self, nodes: list[ast.AST]) -> None:
+        self._constructors = set(DURATION_CALLS)
+        #: Name -> the expressions it is bound to; an annotated parameter has none.
+        self._bound: dict[str, list[ast.expr]] = {}
+        for node in nodes:
+            if isinstance(node, ast.ImportFrom):
+                self._constructors |= {a.asname for a in node.names if a.asname and a.name in DURATION_CALLS}
+            elif isinstance(node, ast.arg) and node.annotation is not None and self._names_a_duration(node.annotation):
+                self._bound.setdefault(node.arg, [])
+        # A name may be bound to another name, so repeat until nothing is added.
+        bindings = [pair for node in nodes for pair in self._bindings(node)]
+        grew = True
+        while grew:
+            grew = False
+            for name, value in bindings:
+                if value not in self._bound.get(name, []) and self.is_duration(value):
+                    self._bound.setdefault(name, []).append(value)
+                    grew = True
+
+    @staticmethod
+    def _bindings(node: ast.AST) -> list[tuple[str, ast.expr]]:
+        if isinstance(node, ast.Assign):
+            targets: list[ast.expr] = list(node.targets)
+        elif isinstance(node, (ast.AnnAssign, ast.NamedExpr)) and node.value is not None:
+            targets = [node.target]
+        else:
+            return []
+        assert node.value is not None
+        return [(name, node.value) for name in (target_name(t).rsplit(".", 1)[-1] for t in targets) if name]
+
+    def _names_a_duration(self, annotation: ast.expr) -> bool:
+        return any(name in DURATION_CALLS for name in identifier_names(annotation))
+
+    def _name_of(self, node: ast.expr) -> str:
+        if isinstance(node, ast.Name):
+            return node.id
+        return node.attr if isinstance(node, ast.Attribute) else ""
+
+    def is_duration(self, node: ast.expr) -> bool:
+        """Whether *node* is a duration: built here, scaled, negated, chosen from two, or a name bound to one."""
+        if isinstance(node, ast.Call):
+            if called_name(node) in {"min", "max", "abs"}:
+                return any(self.is_duration(argument) for argument in node.args)
+            return called_name(node) in self._constructors
+        if isinstance(node, ast.BinOp):
+            if isinstance(node.op, (ast.Add, ast.Sub)):
+                return self.is_duration(node.left) and self.is_duration(node.right)
+            if isinstance(node.op, ast.Mult):
+                return self.is_duration(node.left) or self.is_duration(node.right)
+            return isinstance(node.op, (ast.Div, ast.FloorDiv)) and (
+                self.is_duration(node.left) and not self.is_duration(node.right)
+            )
+        if isinstance(node, ast.UnaryOp):
+            return self.is_duration(node.operand)
+        if isinstance(node, ast.IfExp):
+            return self.is_duration(node.body) or self.is_duration(node.orelse)
+        return self._name_of(node) in self._bound
+
+    def words(self, node: ast.AST) -> frozenset[str]:
+        """The vocabulary of a duration, that of the expressions behind its names included."""
+        found: set[str] = set()
+        queue, seen = [node], set()
+        while queue:
+            current = queue.pop()
+            for name in identifier_names(current):
+                found |= tokens(name)
+                if name in self._bound and name not in seen:
+                    seen.add(name)
+                    queue.extend(self._bound[name])
+        return frozenset(found)
 
 
 # ── Context maps ─────────────────────────────────────────────────────────────
 
 
-def function_ranges(tree: ast.Module) -> list[tuple[int, int, str]]:
+def function_ranges(nodes: list[ast.AST]) -> list[tuple[int, int, str]]:
     """Every function's ``(start, end, name)``, innermost last after sorting."""
     ranges: list[tuple[int, int, str]] = []
-    for node in ast.walk(tree):
+    for node in nodes:
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             ranges.append((node.lineno, node.end_lineno or node.lineno, node.name))
     # Narrowest range last, so a linear scan ends on the innermost enclosing one.
@@ -291,7 +389,7 @@ def enclosing_function(ranges: list[tuple[int, int, str]], line: int) -> str:
     return name
 
 
-def binding_map(tree: ast.Module) -> dict[int, str]:
+def binding_map(nodes: list[ast.AST]) -> dict[int, str]:
     """Map every expression node to the name its value is bound to.
 
     Assignments, annotated assignments, augmented assignments and keyword
@@ -300,7 +398,7 @@ def binding_map(tree: ast.Module) -> dict[int, str]:
     reading a human gives ``x = Task(due_date=now + timedelta(...))`` too.
     """
     mapping: dict[int, str] = {}
-    for node in ast.walk(tree):
+    for node in nodes:
         binding = ""
         value: ast.expr | None = None
         if isinstance(node, ast.Assign):
@@ -378,76 +476,145 @@ def justification_for(lines: list[str], line: int) -> tuple[str | None, int | No
 # ── The scan ─────────────────────────────────────────────────────────────────
 
 
-def _shifts(tree: ast.Module) -> list[tuple[ast.AST, ast.Call, str]]:
-    """Every ``date ± timedelta(...)`` in the module as ``(node, duration, binding)``."""
-    bindings = binding_map(tree)
-    found: list[tuple[ast.AST, ast.Call, str]] = []
-    for node in ast.walk(tree):
-        if isinstance(node, ast.AugAssign):
-            if isinstance(node.op, (ast.Add, ast.Sub)) and is_duration_call(node.value):
-                assert isinstance(node.value, ast.Call)
-                found.append((node, node.value, target_name(node.target)))
-            continue
-        if not isinstance(node, ast.BinOp) or not isinstance(node.op, (ast.Add, ast.Sub)):
-            continue
-        for side in (node.right, node.left):
-            if is_duration_call(side) and not is_duration_call(node.left if side is node.right else node.right):
-                assert isinstance(side, ast.Call)
-                found.append((node, side, bindings.get(id(node), "")))
-                break
+def _computes(node: ast.expr) -> bool:
+    """Whether a calendar part or a count is computed in place (``day.month + 1``)."""
+    return any(isinstance(sub, ast.BinOp) and isinstance(sub.op, (ast.Add, ast.Sub)) for sub in ast.walk(node))
+
+
+def _moved_part(node: ast.Call) -> bool:
+    """Whether *node* builds a date from a year, month, day or running count it computes in place."""
+    name = called_name(node)
+    parts = [keyword.value for keyword in node.keywords if keyword.arg in CALENDAR_PARTS]
+    if name in CALENDAR_CALLS:
+        parts += node.args[:3]
+    elif name in COUNT_CALLS:
+        parts += node.args[:1]
+    elif name != "replace":
+        return False
+    return any(_computes(part) for part in parts)
+
+
+def _aql_words(text: str) -> frozenset[str]:
+    """The words in the arguments of every ``DATE_ADD``/``DATE_SUBTRACT`` in *text*; empty without one."""
+    found: set[str] = set()
+    for match in _AQL_SHIFT.finditer(text):
+        depth, end = 1, match.end()
+        while end < len(text) and depth:
+            depth += {"(": 1, ")": -1}.get(text[end], 0)
+            end += 1
+        found |= tokens(text[match.start() : end])
+    return frozenset(found)
+
+
+def _strings(tree: ast.Module) -> list[tuple[int, str]]:
+    """Every string that is not a docstring as ``(line of its statement, text)``, f-strings as one text."""
+    found: list[tuple[int, str]] = []
+
+    def visit(node: ast.AST, line: int) -> None:
+        if isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant):
+            return
+        if isinstance(node, ast.stmt):
+            line = node.lineno
+        if isinstance(node, ast.JoinedStr):
+            # A placeholder keeps its names: `{interval}` says "interval" as loudly as `@interval` does.
+            parts = [
+                str(part.value) if isinstance(part, ast.Constant) else f" {' '.join(identifier_names(part))} "
+                for part in node.values
+            ]
+            found.append((line, "".join(parts)))
+            return
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            found.append((line, node.value))
+        for child in ast.iter_child_nodes(node):
+            visit(child, line)
+
+    visit(tree, 1)
     return found
+
+
+def _shifts(tree: ast.Module, nodes: list[ast.AST]) -> list[tuple[int, frozenset[str], str]]:
+    """Every moved date in the module as ``(line, words of what it is moved by, binding)``."""
+    bindings = binding_map(nodes)
+    durations = Durations(nodes)
+    found: list[tuple[int, frozenset[str], str]] = []
+    for node in nodes:
+        if isinstance(node, ast.AugAssign):
+            if (
+                isinstance(node.op, (ast.Add, ast.Sub))
+                and durations.is_duration(node.value)
+                and not durations.is_duration(node.target)
+            ):
+                found.append((node.lineno, durations.words(node.value), target_name(node.target)))
+        elif isinstance(node, ast.BinOp) and isinstance(node.op, (ast.Add, ast.Sub)):
+            for side, other in ((node.right, node.left), (node.left, node.right)):
+                if durations.is_duration(side) and not durations.is_duration(other):
+                    found.append((node.lineno, durations.words(side), bindings.get(id(node), "")))
+                    break
+        elif isinstance(node, ast.Call) and _moved_part(node):
+            found.append((node.lineno, durations.words(node), bindings.get(id(node), "")))
+    for line, text in _strings(tree):
+        if _AQL_SHIFT.search(text):
+            # The variable holding a query says nothing about the date inside it.
+            found.append((line, _aql_words(text), ""))
+    return found
+
+
+def _foreign_rules(nodes: list[ast.AST]) -> list[int]:
+    """The lines that import ``dateutil.rrule``."""
+    lines = []
+    for node in nodes:
+        if isinstance(node, ast.Import):
+            modules = [alias.name for alias in node.names]
+        elif isinstance(node, ast.ImportFrom):
+            modules = [node.module or "", *(f"{node.module}.{alias.name}" for alias in node.names)]
+        else:
+            continue
+        if "dateutil.rrule" in modules:
+            lines.append(node.lineno)
+    return lines
 
 
 def scan_source(path: Path, source: str) -> list[Site]:
     """Every cadence advance and stale exemption in one module's source text."""
+    if not _WORTH_PARSING.search(source):
+        return []
     try:
         tree = ast.parse(source)
     except SyntaxError as exc:
         raise RecurrenceBoundaryError(f"cannot parse {path}: {exc}") from exc
 
     lines = source.splitlines()
-    ranges = function_ranges(tree)
+    nodes = list(ast.walk(tree))
+    ranges = function_ranges(nodes)
     sites: list[Site] = []
     claimed: set[int] = set()
 
-    for node, duration, binding in _shifts(tree):
-        line = node.lineno
-        function = enclosing_function(ranges, line)
+    def add(line: int, kinds: tuple[str, ...], reason: str | None) -> None:
+        detail = lines[line - 1].strip() if 0 < line <= len(lines) else ""
+        sites.append(Site(path, line, kinds, enclosing_function(ranges, line), detail, reason))
+
+    for line, words, binding in _shifts(tree, nodes):
         kinds: list[str] = []
-        if tokens(" ".join(identifier_names(duration))) & CADENCE_TOKENS:
+        if words & CADENCE_TOKENS:
             kinds.append("cadence_operand")
         if binding and tokens(binding) & OCCURRENCE_TOKENS:
             kinds.append("occurrence_binding")
-        if function and tokens(function) & OCCURRENCE_TOKENS:
+        if tokens(enclosing_function(ranges, line)) & CONTEXT_TOKENS:
             kinds.append("occurrence_context")
         if not kinds:
             continue
         reason, marker_line = justification_for(lines, line)
         if marker_line is not None:
             claimed.add(marker_line)
-        sites.append(
-            Site(
-                path=path,
-                line=line,
-                kinds=tuple(kinds),
-                function=function,
-                detail=lines[line - 1].strip() if 0 < line <= len(lines) else "",
-                justification=reason,
-            )
-        )
+        add(line, tuple(kinds), reason)
+
+    # No reason excuses a second engine, so none is looked up.
+    for line in _foreign_rules(nodes):
+        add(line, ("foreign_rule",), None)
 
     for index, text in enumerate(lines, start=1):
         if _reason_from(text) is not None and index not in claimed:
-            sites.append(
-                Site(
-                    path=path,
-                    line=index,
-                    kinds=("stale_justification",),
-                    function=enclosing_function(ranges, index),
-                    detail=text.strip(),
-                    justification=None,
-                )
-            )
+            add(index, ("stale_justification",), None)
 
     return sorted(sites, key=lambda site: (site.line, site.kinds))
 
@@ -531,10 +698,9 @@ def report(sites: list[Site], *, list_all: bool, as_json: bool, inventory: bool)
             if site.justification:
                 print(f"        reason: {site.justification}")
         print(
-            "\nInventory mode never fails. This is ADR-008 phase 0 (a): the number above is\n"
-            "the ratchet baseline phases 1-2 drive to zero, computed on every run and never\n"
-            "recorded as a constant (NFR-018 §2.1). It is a floor, not a census — see this\n"
-            "script's docstring for what the scan cannot see."
+            "\nInventory mode never fails. The open number must be zero for the hook to pass.\n"
+            "It is a floor, not a census — see this script's docstring for what the scan\n"
+            "cannot see."
         )
         return EXIT_OK
 
@@ -547,9 +713,9 @@ def report(sites: list[Site], *, list_all: bool, as_json: bool, inventory: bool)
             "\nADR-008 boundary 1: RecurrenceEngine is the only place that turns a cadence\n"
             "into the next date. The domain engine still decides WHAT the interval is; it\n"
             "no longer decides which day that lands on. Express the cadence as an RRULE\n"
-            "(RecurrenceEngine.fixed_interval_rule) and advance it with\n"
-            "RecurrenceEngine.next_occurrence — or say, where it stands, why this shift is\n"
-            "not a cadence at all:\n"
+            "and advance it with RecurrenceEngine.next_occurrence, or ask for the date with\n"
+            "RecurrenceEngine.after_interval / interval_dates — or say, where it stands, why\n"
+            "this shift is not a cadence at all:\n"
             "\n"
             f"    {JUSTIFICATION_MARKER} <why nothing here recurs>\n"
             "\n"
@@ -580,8 +746,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="check_recurrence_boundary.py",
         description=(
-            "Count the cadence advances computed outside RecurrenceEngine (ADR-008 boundary 1, "
-            "phase-0 inventory half (a)). A site may stand by carrying a "
+            "Refuse a cadence advanced outside RecurrenceEngine (ADR-008 boundary 1). A site may stand by carrying a "
             f"'{JUSTIFICATION_MARKER} <reason>' comment."
         ),
     )
@@ -594,7 +759,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--inventory",
         action="store_true",
-        help="report the counts and every site without ever failing (the phase-0 instrument)",
+        help="report the counts and every site without ever failing",
     )
     parser.add_argument(
         "--list",

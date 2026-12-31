@@ -1,6 +1,7 @@
-from datetime import datetime, timedelta
+from datetime import datetime
 
 from app.common.datetimes import ensure_aware_utc, now_utc
+from app.domain.engines.recurrence_engine import RecurrenceEngine
 
 # Base inspection interval in days
 BASE_INTERVAL_DAYS = 7
@@ -44,14 +45,15 @@ class InspectionScheduler:
         Returns:
             The recommended next inspection datetime.
         """
-        if last_inspection_at is None:
+        last = ensure_aware_utc(last_inspection_at)
+        if last is None:
             return now_utc()
 
         phase_mult = PHASE_MULTIPLIERS.get(current_phase, 1.0)
         pressure_mult = PRESSURE_MULTIPLIERS.get(pressure_level, 1.0)
 
         interval_days = max(1, BASE_INTERVAL_DAYS * phase_mult * pressure_mult)
-        return ensure_aware_utc(last_inspection_at) + timedelta(days=interval_days)
+        return RecurrenceEngine.after_interval(last, interval_days)
 
     def calculate_urgency(
         self,

@@ -3,7 +3,7 @@ from collections.abc import Callable, Collection, Sequence
 from contextlib import AbstractContextManager
 from copy import copy
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime
 from functools import cache
 from itertools import takewhile
 from typing import Any, NamedTuple
@@ -2598,7 +2598,7 @@ class CareReminderService:
             raise
         if created.key and profile.key:
             self._repo.create_confirmation_edges(created.key, profile.key, plant_key)
-        target = today_utc() + timedelta(days=days)
+        target = self._recurrence.after_interval(today_utc(), days)
         self._postpone_open_care_task(profile, reminder_type, target, tenant_key=tenant_key)
         return created
 
@@ -3452,12 +3452,11 @@ class CareReminderService:
         recurring-task path uses (#510). The care engine stays the interval
         authority: it still computes the season/phase/adaptive interval ``n``.
 
-        The two cases a static RRULE cannot express stay with the care engine
-        (documented boundary): a ``SNOOZED`` last confirmation (due = snooze base +
-        snooze days) and the no-confirmation bootstrap (due immediately at the
-        profile's creation date). Behaviour is identical to the previous
-        ``calculate_due_date`` path — the RRULE ``after`` a date midpoint at
-        midnight equals ``base + n days``.
+        The two other cases are the care engine's to decide, not a second date rule
+        (F-7): after a ``SNOOZED`` confirmation the days it postponed replace the
+        interval, and the same ``RecurrenceEngine`` turns them into the date; without
+        any confirmation nothing recurs yet, and the reminder is due on the profile's
+        creation date.
         """
         is_fixed_interval = last_confirmation is not None and not (
             last_confirmation.action == ConfirmAction.SNOOZED and last_confirmation.snooze_days
@@ -3476,7 +3475,7 @@ class CareReminderService:
             base_dt = datetime(base.year, base.month, base.day, tzinfo=UTC)
             return self._recurrence.next_occurrence(rule, base_dt)
 
-        # Snooze / bootstrap: not a static recurrence — keep the care engine.
+        # Snooze / bootstrap: the care engine says what counts instead of the interval.
         due_date = self._engine.calculate_due_date(
             profile,
             ReminderType.WATERING,
