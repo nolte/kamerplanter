@@ -7,6 +7,7 @@ from datetime import date, datetime
 from typing import Any
 
 from pydantic import BaseModel, Field
+from pydantic.json_schema import SkipJsonSchema
 
 from app.common.enums import (
     ActuatorCapability,
@@ -234,7 +235,21 @@ _REFUSED = "Refused with 422: a profile takes its targets from the garden's phas
 _OWN_TARGET = "Only for a profile without species and phase; otherwise refused with 422, also as `null`."
 
 
-class PhaseControlProfileCreate(BaseModel):
+class _GardenTargetNames(BaseModel):
+    """The names of the garden's phase targets, taken over by mistake: refused with an explanation, never dropped."""
+
+    photoperiod_hours: SkipJsonSchema[Any] = None
+    light_ppfd_target: SkipJsonSchema[Any] = None
+    temperature_day_c: SkipJsonSchema[Any] = None
+    temperature_night_c: SkipJsonSchema[Any] = None
+    humidity_day_percent: SkipJsonSchema[Any] = None
+    humidity_night_percent: SkipJsonSchema[Any] = None
+    vpd_target_kpa: SkipJsonSchema[Any] = None
+    co2_ppm: SkipJsonSchema[Any] = None
+    no_vpd_target: SkipJsonSchema[Any] = None
+
+
+class PhaseControlProfileCreate(_GardenTargetNames):
     """A new profile names a species and a phase and takes its targets from the garden's phase targets."""
 
     name: str = Field(min_length=1, max_length=200)
@@ -267,7 +282,7 @@ class PhaseControlProfileCreate(BaseModel):
     model_config = {"json_schema_extra": {"required": ["name", "species_key", "phase_name"]}}
 
 
-class PhaseControlProfileUpdate(BaseModel):
+class PhaseControlProfileUpdate(_GardenTargetNames):
     """The fields to change. `null` leaves a device setting as it is."""
 
     name: str | None = Field(default=None, min_length=1, max_length=200)

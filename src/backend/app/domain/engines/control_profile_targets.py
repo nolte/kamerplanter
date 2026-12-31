@@ -29,11 +29,13 @@ _DAY, _NIGHT = "target_temperature_day_c", "target_temperature_night_c"
 
 class ControlProfileProblemCode(StrEnum):
     TARGET_MISSING = "target_missing"
+    PHASE_DOUBLED = "phase_doubled"
     TARGET_OUT_OF_RANGE = "target_out_of_range"
     DAY_TOO_WARM = "day_too_warm"
     NIGHT_TOO_WARM = "night_too_warm"
     PHASE_NOT_FOUND = "phase_not_found"
     SPECIES_NOT_AVAILABLE = "species_not_available"
+    TARGETS_UNREADABLE = "targets_unreadable"
 
 
 @dataclass(frozen=True)
@@ -67,24 +69,35 @@ def with_stored_targets(profile: PhaseControlProfile) -> AppliedControlProfile:
     return AppliedControlProfile(profile, {name: getattr(profile, name) for name in CONTROL_TARGET_FIELDS})
 
 
-def with_phase_targets(profile: PhaseControlProfile, values: Mapping[str, float | None]) -> AppliedControlProfile:
+def with_phase_targets(
+    profile: PhaseControlProfile, values: Mapping[str, float | None], *, doubled_in_catalogue: bool = False
+) -> AppliedControlProfile:
     """``values`` are the effective targets of the phase by the names of the garden's phase targets."""
     targets = {name: values[source] for name, source in CONTROL_TARGET_FIELDS.items()}
-    return AppliedControlProfile(profile, targets, tuple(target_problems(targets)))
+    return AppliedControlProfile(
+        profile, targets, tuple(target_problems(targets, doubled_in_catalogue=doubled_in_catalogue))
+    )
 
 
 def without_targets(profile: PhaseControlProfile, problem: ControlProfileProblem) -> AppliedControlProfile:
     return AppliedControlProfile(profile, dict.fromkeys(CONTROL_TARGET_FIELDS), (problem,))
 
 
-def target_problems(targets: Mapping[str, float | None]) -> Iterable[ControlProfileProblem]:
+def target_problems(
+    targets: Mapping[str, float | None], *, doubled_in_catalogue: bool = False
+) -> Iterable[ControlProfileProblem]:
     """Every target a control profile does not accept, with its value."""
     code = ControlProfileProblemCode
+    missing = (code.TARGET_MISSING, "Neither the garden nor the catalogue states this target.")
+    if doubled_in_catalogue:
+        missing = (
+            code.PHASE_DOUBLED,
+            "The catalogue has more than one phase of this name, so none of its values applies, and the garden states "
+            "none of its own.",
+        )
     for name in CONTROL_TARGET_FIELDS:
         if targets[name] is None and name not in OPTIONAL_CONTROL_TARGETS:
-            yield ControlProfileProblem(
-                code.TARGET_MISSING, name, "Neither the garden nor the catalogue states this target."
-            )
+            yield ControlProfileProblem(missing[0], name, missing[1])
     try:
         ControlTargets.model_validate(dict(targets))
     except PydanticValidationError as exc:

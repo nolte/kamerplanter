@@ -9,6 +9,7 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
+from arango.collection import StandardCollection
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
@@ -19,6 +20,7 @@ from app.common.enums import TenantRole
 from app.common.error_handlers import app_error_handler
 from app.common.exceptions import KamerplanterError
 from app.data_access.arango.membership_repository import ArangoMembershipRepository
+from app.domain.models.actuator import GARDEN_TARGET_NAMES
 from app.domain.models.membership import Membership
 from app.domain.models.user import User
 from tests.support.arango_integration import run_database_name
@@ -328,6 +330,161 @@ def test_a_profile_that_broke_later_breaks_no_list(db: Any, client: TestClient, 
     fixed = _call(client, "PUT", f"/{broken}", json={**_LINK, "phase_name": "flowering"})
     assert (fixed.status_code, fixed.json()["problems"]) == (200, [])
     assert _call(client, "DELETE", f"/{broken}").status_code == 204
+
+
+#: What two members may send at once. On an unlinked profile a relink is half a link and refused.
+_SENT: dict[str, tuple[dict[str, Any], dict[str, Any]]] = {
+    "device field": ({"transition_days": 3}, {"notes": "Theirs"}),
+    "same device field": ({"transition_days": 3}, {"transition_days": 9}),
+    "target": ({"target_light_ppfd": 700}, {"target_photoperiod_hours": 12.0}),
+    "link": (_LINK, {**_LINK, "phase_name": "flowering"}),
+    "relink": ({"phase_name": "vegetative"}, {"phase_name": "flowering"}),
+}
+_DELETE = "delete"
+
+
+@pytest.mark.parametrize("linked", [False, True], ids=["unlinked", "linked"])
+@pytest.mark.parametrize("theirs", [*_SENT, _DELETE])
+@pytest.mark.parametrize("mine", list(_SENT))
+def test_two_changes_at_once_end_like_one_after_the_other(
+    db: Any, client: TestClient, monkeypatch: pytest.MonkeyPatch, mine: str, theirs: str, linked: bool
+) -> None:
+    """Another member's call is complete between my read and my write; the result is that of theirs, then mine."""
+    _phase(db, "tomato", "flowering", 2)
+    rows = db.collection("phase_control_profiles")
+    device = {name: value for name, value in _OLD_ROW.items() if name not in _TARGETS}
+    start = {**device, **_LINK} if linked else _OLD_ROW
+
+    def their_call(key: str) -> int:
+        if theirs == _DELETE:
+            return int(_call(client, "DELETE", f"/{key}").status_code)
+        return int(_call(client, "PUT", f"/{key}", json=_SENT[theirs][1]).status_code)
+
+    def ended(key: str) -> dict[str, Any] | None:
+        row = rows.get(key)
+        return {k: v for k, v in row.items() if k not in ("_id", "_key", "_rev", "updated_at")} if row else None
+
+    rows.insert({**start, "_key": "serial"})
+    their_status = their_call("serial")
+    my_answer = _call(client, "PUT", "/serial", json=_SENT[mine][0])
+    expected = (their_status, my_answer.status_code, ended("serial"))
+
+    rows.insert({**start, "_key": "raced"})
+    pending = [their_call]
+    statuses: list[int] = []
+    write = StandardCollection.update
+
+    def after_theirs(self: StandardCollection, document: Any, *args: Any, **kwargs: Any) -> Any:
+        if pending and self.name == "phase_control_profiles":
+            statuses.append(pending.pop()("raced"))
+        return write(self, document, *args, **kwargs)
+
+    monkeypatch.setattr(StandardCollection, "update", after_theirs)
+    raced = _call(client, "PUT", "/raced", json=_SENT[mine][0])
+    monkeypatch.undo()
+
+    if not statuses:  # refused before a write: the order cannot matter
+        assert raced.status_code == 422
+        return
+    assert (statuses[0], raced.status_code, ended("raced")) == expected
+    listed = _call(client, "GET")
+    assert listed.status_code == 200, "every row stays readable"
+    if raced.status_code == 200:
+        ignored = {"_key", "key"}
+        assert {k: v for k, v in raced.json().items() if k not in ignored} == {
+            k: v for k, v in my_answer.json().items() if k not in ignored
+        }
+
+
+def test_a_profile_that_keeps_being_changed_is_a_conflict(
+    db: Any, client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    rows = db.collection("phase_control_profiles")
+    rows.insert(_OLD_ROW)
+    write = StandardCollection.update
+
+    def always_after_another(self: StandardCollection, document: Any, *args: Any, **kwargs: Any) -> Any:
+        if self.name == "phase_control_profiles":
+            write(self, {"_key": "old", "notes": f"{document['_rev']}"})
+        return write(self, document, *args, **kwargs)
+
+    monkeypatch.setattr(StandardCollection, "update", always_after_another)
+    refused = _call(client, "PUT", "/old", json={"transition_days": 3})
+    monkeypatch.undo()
+    assert refused.status_code == 409, refused.text
+    assert rows.get("old")["transition_days"] == 7
+
+
+@pytest.mark.parametrize(
+    ("collection", "broken", "record"),
+    [
+        ("requirement_profiles", {"vpd_target_kpa": -1}, "RequirementProfile"),
+        ("growth_phases", {"typical_duration_days": "long"}, "GrowthPhase"),
+        ("garden_phase_targets", {"vpd_target_kpa": -1}, "GardenPhaseTargets"),
+        ("garden_phase_targets", {"vpd_target_kpa": 1.0, "no_vpd_target": True}, "GardenPhaseTargets"),
+        ("species", {"scientific_name": 5}, "Species"),
+    ],
+    ids=["catalogue", "phase", "garden", "both VPD statements", "species"],
+)
+def test_an_unreadable_record_is_a_problem_of_its_profile_only(
+    db: Any, client: TestClient, collection: str, broken: dict[str, Any], record: str
+) -> None:
+    _species(db, "basil")
+    _set(client, {"photoperiod_hours": 16.0})
+    key = _key(_created(client, name="A"))
+    _created(client, name="B", species_key="basil")
+    db.collection("phase_control_profiles").insert({**_OLD_ROW, "name": "C"})
+    row = {"_key": "tomato-vegetative"}
+    if collection == "species":
+        row = {"_key": "tomato"}
+    elif collection == "garden_phase_targets":
+        row = {"_key": next(iter(db.collection(collection).all()))["_key"]}
+    db.collection(collection).update({**row, **broken})
+
+    listed = _call(client, "GET")
+
+    assert listed.status_code == 200, listed.text
+    first, second, third = listed.json()
+    assert (second["problems"], third["problems"], third["target_light_ppfd"]) == ([], [], 600)
+    (problem,) = first["problems"]
+    assert (problem["code"], first["target_photoperiod_hours"]) == ("targets_unreadable", None)
+    assert record.lower() in problem["reason"].lower()
+    renamed = _call(client, "PUT", f"/{key}", json={"name": "A2"})
+    assert (renamed.status_code, renamed.json()["problems"]) == (200, [problem])
+    assert _call(client, "POST", f"/{key}/apply", json={"location_key": "tent-garden"}).status_code == 422
+    assert _call(client, "POST", json={"name": "New", **_LINK}).status_code == 422
+    assert _call(client, "PUT", f"/{key}", json={**_LINK, "species_key": "basil"}).json()["problems"] == []
+
+
+def test_a_doubled_phase_is_named_as_the_reason(db: Any, client: TestClient) -> None:
+    key = _key(_created(client))
+    second = {"name": "vegetative", "lifecycle_key": "lc-tomato", "typical_duration_days": 30, "sequence_order": 2}
+    phase = db.collection("growth_phases").insert(second)["_id"]
+    db.collection("consists_of").insert({"_from": "lifecycle_configs/lc-tomato", "_to": phase})
+
+    problems = _call(client, "GET", f"/{key}").json()["problems"]
+
+    assert {problem["code"] for problem in problems} == {"phase_doubled"}
+    refused = _call(client, "POST", json={"name": "New", **_LINK})
+    assert refused.status_code == 422
+    assert "more than one phase of this name" in refused.json()["message"]
+
+
+@pytest.mark.parametrize("name", GARDEN_TARGET_NAMES)
+def test_the_gardens_names_of_the_targets_are_refused(db: Any, client: TestClient, name: str) -> None:
+    db.collection("phase_control_profiles").insert(_OLD_ROW)
+    linked = _key(_created(client))
+    for method, path, body in (
+        ("POST", "", {"name": "New", **_LINK}),
+        ("PUT", f"/{linked}", {"name": "New"}),
+        ("PUT", "/old", {"name": "New"}),
+    ):
+        refused = _call(client, method, path, json={**body, name: 1})
+        assert refused.status_code == 422, (method, path)
+        assert [detail["field"] for detail in refused.json()["details"]] == [name]
+        assert "phase-targets" in refused.json()["message"]
+    assert _row(db, "old") == _OLD_ROW
+    assert _row(db, linked)["name"] == "Veg"
 
 
 def test_foreign_species_phases_and_profiles_are_not_found(db: Any, client: TestClient) -> None:

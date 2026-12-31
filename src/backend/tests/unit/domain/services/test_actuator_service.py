@@ -24,6 +24,7 @@ from app.common.enums import (
 )
 from app.common.exceptions import NotFoundError, ValidationError, WriteConflictError
 from app.domain.models.actuator import (
+    GARDEN_TARGET_NAMES,
     Actuator,
     ControlEvent,
     ControlRule,
@@ -237,9 +238,9 @@ class FakeActuatorRepo:
             raise NotFoundError("PhaseControlProfile", key)
         return profile
 
-    def update_profile(self, key, profile):
-        self.profiles[key] = profile
-        return profile
+    def change_profile(self, key, change):
+        self.profiles[key] = change(self.get_profile_or_raise(key))
+        return self.profiles[key]
 
     def delete_profile(self, key):
         self.profiles.pop(key, None)
@@ -882,9 +883,10 @@ class CountingPhaseTargets(PhaseTargetService):
         self.read = []
         super().__init__(self.catalogue, self.own, self.owners)
 
-    def find_targets(self, species_key, phase_name, *, tenant_key):
-        self.read.append((species_key, phase_name))
-        return super().find_targets(species_key, phase_name, tenant_key=tenant_key)
+    def find_targets(self, phases, *, tenant_key):
+        phases = list(phases)
+        self.read += phases
+        return super().find_targets(phases, tenant_key=tenant_key)
 
 
 _LINK = {"species_key": "tomato", "phase_name": "vegetative"}
@@ -939,9 +941,43 @@ class TestProfileCrud:
             service.create_profile({"name": f"Veg {number}", **_LINK}, tenant_key="t1")
         service.create_profile({"name": "Bloom", **_LINK, "phase_name": "flowering"}, tenant_key="t1")
         targets.read.clear()
+        targets.owners.read.clear()
         hours = [p.targets["target_photoperiod_hours"] for p in service.list_profiles(tenant_key="t1")]
         assert hours == [18.0] * 4 + [12.0]
         assert sorted(targets.read) == [("tomato", "flowering"), ("tomato", "vegetative")]
+        assert targets.owners.read == ["tomato"]
+
+    def test_a_doubled_phase_is_named_as_the_reason(self, repo):
+        targets = CountingPhaseTargets()
+        service = _service(repo, phase_targets=targets)
+        key = service.create_profile({"name": "Veg", **_LINK}, tenant_key="t1").profile.key
+        targets.catalogue.doubled.add(("tomato", "vegetative"))
+        targets.change_targets("tomato", "vegetative", {"photoperiod_hours": 16.0}, tenant_key="t1")
+
+        found = service.get_profile(key, tenant_key="t1")
+
+        assert found.targets["target_photoperiod_hours"] == 16.0
+        required = set(_TARGET_VALUES) - {"target_photoperiod_hours", "target_vpd_kpa", "co2_enrichment_ppm"}
+        assert {p.field for p in found.problems} == required
+        assert {p.code.value for p in found.problems} == {"phase_doubled"}
+        assert all("more than one phase of this name" in p.reason for p in found.problems)
+
+    @pytest.mark.parametrize("name", [*GARDEN_TARGET_NAMES])
+    @pytest.mark.parametrize("value", [None, 1])
+    def test_the_gardens_names_of_the_targets_are_refused(self, repo, name, value):
+        service = _service(repo, phase_targets=CountingPhaseTargets())
+        linked = service.create_profile({"name": "Veg", **_LINK}, tenant_key="t1").profile.key
+        unlinked = repo.create_profile(_profile()).key
+        for call in (
+            lambda: service.create_profile({"name": "New", **_LINK, name: value}, tenant_key="t1"),
+            lambda: service.update_profile(linked, {"name": "New", name: value}, tenant_key="t1"),
+            lambda: service.update_profile(unlinked, {"name": "New", name: value}, tenant_key="t1"),
+        ):
+            with pytest.raises(ValidationError) as refused:
+                call()
+            assert [(d["field"], d["code"]) for d in refused.value.details] == [(name, "target_not_accepted")]
+            assert "phase-targets" in refused.value.message
+        assert {profile.name for profile in repo.profiles.values()} == {"Veg"}
 
     @pytest.mark.parametrize(
         ("data", "fields"),

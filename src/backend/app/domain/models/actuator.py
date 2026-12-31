@@ -299,6 +299,8 @@ CONTROL_TARGET_FIELDS: dict[str, str] = {
     "target_vpd_kpa": "vpd_target_kpa",
     "co2_enrichment_ppm": "co2_ppm",
 }
+#: The names the garden's phase targets have, its "no VPD target" included; none of them is a field of a profile.
+GARDEN_TARGET_NAMES: tuple[str, ...] = (*CONTROL_TARGET_FIELDS.values(), "no_vpd_target")
 #: ``None`` states something here: no VPD target, no CO2 dosing.
 OPTIONAL_CONTROL_TARGETS = frozenset({"target_vpd_kpa", "co2_enrichment_ppm"})
 

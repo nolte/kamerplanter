@@ -52,6 +52,8 @@ class FakePhaseCatalogue:
         self.profiles: dict[tuple[str, str], RequirementProfile] = {}
         #: Phases without a growth phase of their name, e.g. of a phase sequence.
         self.names: dict[str, set[str]] = {}
+        #: Phases the species has twice: named, but none of them is found by its name.
+        self.doubled: set[tuple[str, str]] = set()
 
     def add(self, species_key: str, phase_name: str, **values: Any) -> RequirementProfile:
         profile = RequirementProfile(phase_key=f"{species_key}|{phase_name}", **values)
@@ -59,7 +61,7 @@ class FakePhaseCatalogue:
         return profile
 
     def get_growth_phase_by_name(self, phase_name: str, *, species_key: str, tenant_key: str) -> GrowthPhase | None:
-        if (species_key, phase_name) not in self.profiles:
+        if (species_key, phase_name) not in self.profiles or (species_key, phase_name) in self.doubled:
             return None
         return GrowthPhase(
             _key=f"{species_key}|{phase_name}",
@@ -68,6 +70,9 @@ class FakePhaseCatalogue:
             typical_duration_days=30,
             sequence_order=1,
         )
+
+    def has_two_growth_phases_named(self, phase_name: str, *, species_key: str, tenant_key: str) -> bool:
+        return (species_key, phase_name) in self.doubled
 
     def get_phase_names_of_species(self, species_key: str, *, tenant_key: str) -> frozenset[str]:
         return frozenset({p for s, p in self.profiles if s == species_key} | self.names.get(species_key, set()))
@@ -82,8 +87,10 @@ class FakeSpeciesOwners:
 
     def __init__(self, **owners: str) -> None:
         self.owners = owners
+        self.read: list[str] = []
 
     def get_by_key(self, key: str) -> Any:
+        self.read.append(key)
         return SimpleNamespace(key=key, tenant_key=self.owners[key]) if key in self.owners else None
 
     def is_granted_to(self, _species_key: str, _tenant_key: str) -> bool:

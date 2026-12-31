@@ -80,6 +80,7 @@ from app.domain.interfaces.site_repository import ISiteRepository
 from app.domain.interfaces.task_repository import ITaskRepository
 from app.domain.models.actuator import (
     CONTROL_TARGET_FIELDS,
+    GARDEN_TARGET_NAMES,
     Actuator,
     ControlEvent,
     ControlRule,
@@ -96,9 +97,10 @@ from app.domain.services.ha_entity_grant_service import (
     require_granted,
 )
 from app.domain.services.location_ownership import require_owned_site
+from app.domain.services.phase_target_service import UnreadablePhaseTargets
 
 if TYPE_CHECKING:
-    from app.domain.services.phase_target_service import PhaseTargetService, SpeciesPhaseTargets
+    from app.domain.services.phase_target_service import FoundPhaseTargets, PhaseTargetService
     from app.domain.services.task_service import TaskService
 
 logger = structlog.get_logger(__name__)
@@ -1179,7 +1181,7 @@ class ActuatorService:
             for name in _PROFILE_LINK
             if not data.get(name)
         ]
-        self._refuse_profile_data([*refused, *_refused_targets(data)])
+        self._refuse_profile_data([*refused, *_refused_targets(data, linked=True)])
         profile = PhaseControlProfile(**{**data, "tenant_key": tenant_key})
         applied = self._linkable(profile, tenant_key=tenant_key)
         return replace(applied, profile=self._repo.create_profile(profile))
@@ -1195,15 +1197,26 @@ class ActuatorService:
 
         ``None`` leaves a device setting as it is. A profile without species and phase takes targets as before. Once
         it has both, or as soon as the call names one, targets are refused and the link can be changed, not removed.
+        The rules are applied to the row as it is written: a change that lost against another one is checked again.
 
         Raises:
             ValidationError, NotFoundError: as :meth:`create_profile`.
+            WriteConflictError: the profile keeps being changed by others.
         """
-        profile = self._owned_profile(key, tenant_key=tenant_key)
+        stored = self._repo.change_profile(
+            key, lambda profile: self._changed_profile(profile, data, tenant_key=tenant_key)
+        )
+        return self._with_targets([stored], tenant_key=tenant_key)[0]
+
+    def _changed_profile(
+        self, profile: PhaseControlProfile, data: dict[str, Any], *, tenant_key: str
+    ) -> PhaseControlProfile:
+        verify_tenant_ownership(profile, tenant_key, "PhaseControlProfile")
         links = any(data.get(name) for name in _PROFILE_LINK)
         changes = {name: value for name, value in data.items() if value is not None}
-        if links or profile.phase is not None:
-            refused = _refused_targets(data)
+        linked = links or profile.phase is not None
+        refused = _refused_targets(data, linked=linked)
+        if linked:
             if profile.phase is None:
                 refused += [
                     _refused(name, "Required: species and phase are added together.", "missing")
@@ -1216,15 +1229,13 @@ class ActuatorService:
                     for name in _PROFILE_LINK
                     if name in data and data[name] is None
                 ]
-            self._refuse_profile_data(refused)
+        self._refuse_profile_data(refused)
         if links:
             changes.update(dict.fromkeys(CONTROL_TARGET_FIELDS))
         updated = profile.model_copy(update=changes)
-        if not links:
-            stored = self._repo.update_profile(key, updated)
-            return self._with_targets([stored], tenant_key=tenant_key)[0]
-        applied = self._linkable(updated, tenant_key=tenant_key)
-        return replace(applied, profile=self._repo.update_profile(key, updated))
+        if links:
+            self._linkable(updated, tenant_key=tenant_key)
+        return updated
 
     def delete_profile(self, key: str, *, tenant_key: str) -> None:
         self._owned_profile(key, tenant_key=tenant_key)
@@ -1248,15 +1259,13 @@ class ActuatorService:
         return profile
 
     def _with_targets(self, profiles: list[PhaseControlProfile], *, tenant_key: str) -> list[AppliedControlProfile]:
-        """The profiles with the targets that apply; each species and phase is read once."""
+        """The profiles with the targets that apply; each species and each phase is read once."""
         phases = {profile.phase for profile in profiles if profile.phase is not None}
-        if phases and self._phase_targets is None:
-            raise RuntimeError("ActuatorService was built without the phase targets a linked profile needs.")
-        read: dict[tuple[str, str], SpeciesPhaseTargets | None] = {
-            phase: self._phase_targets.find_targets(*phase, tenant_key=tenant_key)
-            for phase in phases
-            if self._phase_targets is not None
-        }
+        read: dict[tuple[str, str], FoundPhaseTargets] = {}
+        if phases:
+            if self._phase_targets is None:
+                raise RuntimeError("ActuatorService was built without the phase targets a linked profile needs.")
+            read = self._phase_targets.find_targets(phases, tenant_key=tenant_key)
         return [
             with_stored_targets(profile) if profile.phase is None else _from_phase(profile, read[profile.phase])
             for profile in profiles
@@ -1493,18 +1502,27 @@ def _refused(field: str, reason: str, code: str) -> dict[str, Any]:
     return {"field": field, "reason": reason, "code": code}
 
 
-def _refused_targets(data: dict[str, Any]) -> list[dict[str, Any]]:
-    """Every target the caller sent, ``None`` included: it is refused, never skipped."""
-    sent = [name for name in CONTROL_TARGET_FIELDS if name in data]
+def _refused_targets(data: dict[str, Any], *, linked: bool) -> list[dict[str, Any]]:
+    """Every target the caller sent, ``None`` included: it is refused, never skipped.
+
+    The garden's own names for them are no field of any profile; the profile's names are one of an unlinked profile.
+    """
+    refused = (*CONTROL_TARGET_FIELDS, *GARDEN_TARGET_NAMES) if linked else GARDEN_TARGET_NAMES
+    sent = [name for name in refused if name in data]
     return [_refused(name, _TARGETS_ARE_THE_GARDENS, "target_not_accepted") for name in sent]
 
 
-def _from_phase(profile: PhaseControlProfile, found: SpeciesPhaseTargets | None) -> AppliedControlProfile:
+def _from_phase(profile: PhaseControlProfile, found: FoundPhaseTargets) -> AppliedControlProfile:
     code = ControlProfileProblemCode
     if found is None:
         reason = "The species is gone, or this garden may no longer see it."
         return without_targets(profile, ControlProfileProblem(code.SPECIES_NOT_AVAILABLE, "species_key", reason))
+    if isinstance(found, UnreadablePhaseTargets):
+        fields = f": {', '.join(found.fields)}" if found.fields else ""
+        reason = f"The stored {found.record} behind these targets is not valid{fields}."
+        return without_targets(profile, ControlProfileProblem(code.TARGETS_UNREADABLE, "phase_name", reason))
     if not found.phase_exists:
         reason = "The species has no phase of this name."
         return without_targets(profile, ControlProfileProblem(code.PHASE_NOT_FOUND, "phase_name", reason))
-    return with_phase_targets(profile, {name: target.value for name, target in found.resolved.targets.items()})
+    values = {name: target.value for name, target in found.resolved.targets.items()}
+    return with_phase_targets(profile, values, doubled_in_catalogue=found.doubled_in_catalogue)

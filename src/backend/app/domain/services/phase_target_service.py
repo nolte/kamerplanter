@@ -7,12 +7,14 @@ phase repository. The catalogue itself never changes here.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Any
 
 import structlog
+from pydantic import ValidationError as PydanticValidationError
 
-from app.common.exceptions import NotFoundError, ValidationError
+from app.common.exceptions import NotFoundError, StoredDocumentInvalidError, ValidationError
 from app.domain.engines.phase_target_resolver import (
     EffectiveTarget,
     ResolvedPhaseTargets,
@@ -41,6 +43,21 @@ class SpeciesPhaseTargets:
     #: ``False`` for own values whose phase the species no longer has: stored, without effect, still removable.
     phase_exists: bool
     resolved: ResolvedPhaseTargets
+    #: The catalogue has more than one growth phase of this name, so none of its values applies.
+    doubled_in_catalogue: bool = False
+
+
+@dataclass(frozen=True)
+class UnreadablePhaseTargets:
+    """A stored record behind the targets no longer satisfies its model, so nothing can be said about them."""
+
+    #: The model of the record, e.g. ``RequirementProfile``.
+    record: str
+    fields: tuple[str, ...]
+
+
+#: ``None`` = the garden may not read the species (any more), or it is gone.
+type FoundPhaseTargets = SpeciesPhaseTargets | UnreadablePhaseTargets | None
 
 
 class PhaseTargetService:
@@ -89,19 +106,22 @@ class PhaseTargetService:
             raise NotFoundError("GrowthPhase", phase_name)
         return self._view(species_key, phase_name, own, exists, tenant_key)
 
-    def find_targets(self, species_key: str, phase_name: str, *, tenant_key: str) -> SpeciesPhaseTargets | None:
-        """The targets that **apply** to a stored species and phase; for a reader that must not fail on a stale link.
+    def find_targets(
+        self, phases: Iterable[tuple[str, str]], *, tenant_key: str
+    ) -> dict[tuple[str, str], FoundPhaseTargets]:
+        """The targets that **apply** to stored pairs of species and phase name, for a reader of many rows.
 
-        ``None`` = the garden may not read the species (any more), or it is gone. ``phase_exists`` is ``False`` for a
-        phase the species no longer has: nothing applies then, also not the values the garden once set for it.
+        It never fails on one of them. ``phase_exists`` is ``False`` for a phase the species no longer has: nothing
+        applies then, also not the values the garden once set for it. Each species is read once.
         """
-        repo = self._target_repo()
-        if not tenant_key or self._species is None or readable_species(self._species, species_key, tenant_key) is None:
-            return None
-        if not self.phase_exists(species_key, phase_name, tenant_key=tenant_key):
-            return SpeciesPhaseTargets(species_key, phase_name, False, resolve_phase_targets(None, None))
-        own = repo.get_for_phase(species_key, phase_name, tenant_key=tenant_key)
-        return self._view(species_key, phase_name, own, True, tenant_key)
+        names_by_species: dict[str, set[str]] = {}
+        for species_key, phase_name in phases:
+            names_by_species.setdefault(species_key, set()).add(phase_name)
+        return {
+            (species_key, phase_name): found
+            for species_key, names in names_by_species.items()
+            for phase_name, found in self._find_in_species(species_key, names, tenant_key).items()
+        }
 
     def list_own_targets(self, species_key: str, *, tenant_key: str) -> list[SpeciesPhaseTargets]:
         """Every phase of the species the garden set values for, those without a matching phase included."""
@@ -150,6 +170,28 @@ class PhaseTargetService:
 
     # ── Helpers ───────────────────────────────────────────────────────────────
 
+    def _find_in_species(self, species_key: str, names: set[str], tenant_key: str) -> dict[str, FoundPhaseTargets]:
+        try:
+            if (
+                not tenant_key
+                or self._species is None
+                or readable_species(self._species, species_key, tenant_key) is None
+            ):
+                return dict.fromkeys(names)
+        except (PydanticValidationError, StoredDocumentInvalidError) as exc:
+            return dict.fromkeys(names, _unreadable(exc))
+        existing = self._phases.get_phase_names_of_species(species_key, tenant_key=tenant_key)
+        return {name: self._find_in_phase(species_key, name, name in existing, tenant_key) for name in names}
+
+    def _find_in_phase(self, species_key: str, phase_name: str, exists: bool, tenant_key: str) -> FoundPhaseTargets:
+        if not exists:
+            return SpeciesPhaseTargets(species_key, phase_name, False, resolve_phase_targets(None, None))
+        try:
+            own = self._target_repo().get_for_phase(species_key, phase_name, tenant_key=tenant_key)
+            return self._view(species_key, phase_name, own, True, tenant_key)
+        except (PydanticValidationError, StoredDocumentInvalidError) as exc:
+            return _unreadable(exc)
+
     def _own(self, species_key: str | None, phase_name: str, tenant_key: str) -> GardenPhaseTargets | None:
         if self._targets is None or self._species is None or not (species_key and phase_name and tenant_key):
             return None
@@ -176,7 +218,10 @@ class PhaseTargetService:
     ) -> SpeciesPhaseTargets:
         phase = self._phases.get_growth_phase_by_name(phase_name, species_key=species_key, tenant_key=tenant_key)
         catalogue = self._phases.get_requirement_profile(phase.key) if phase is not None and phase.key else None
-        return SpeciesPhaseTargets(species_key, phase_name, exists, resolve_phase_targets(own, catalogue))
+        doubled = phase is None and self._phases.has_two_growth_phases_named(
+            phase_name, species_key=species_key, tenant_key=tenant_key
+        )
+        return SpeciesPhaseTargets(species_key, phase_name, exists, resolve_phase_targets(own, catalogue), doubled)
 
     @staticmethod
     def _refuse_a_night_not_cooler(resolved: ResolvedPhaseTargets) -> None:
@@ -197,6 +242,19 @@ class PhaseTargetService:
                 }
             ],
         )
+
+
+def _unreadable(exc: PydanticValidationError | StoredDocumentInvalidError) -> UnreadablePhaseTargets:
+    """What cannot be read, by model and field, never with a value."""
+    if isinstance(exc, StoredDocumentInvalidError):
+        detail = exc.details[0] if exc.details else {}
+        found = UnreadablePhaseTargets(str(detail.get("entity", "record")), tuple(d["field"] for d in exc.details))
+    else:
+        # A rule about several fields has no place of its own.
+        places = {".".join(str(part) for part in error["loc"]) for error in exc.errors()}
+        found = UnreadablePhaseTargets(exc.title, tuple(sorted(places - {""})))
+    logger.warning("phase_targets.unreadable", record=found.record, fields=found.fields)
+    return found
 
 
 def _stated(target: EffectiveTarget) -> str:
