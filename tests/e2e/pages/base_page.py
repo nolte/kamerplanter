@@ -3585,7 +3585,9 @@ return p.probe;
         renders outside `MainLayout`) -- "the sidebar is missing" is a distinct
         condition that the caller's own assertion reports.
         """
-        if self.is_sidebar_open() or not self.is_present(self.SIDEBAR_ROOT):
+        # Presence first: the drawer mounts open on a desktop. Asked the other way round, a shell that mounted
+        # between the two reads answered "not open" and then "present", and the toggle closed the open drawer.
+        if not self.is_present(self.SIDEBAR_ROOT) or self.is_sidebar_open():
             return
         # #3018: the phone layout opens the drawer from the bottom navigation's
         # "Mehr"; the hamburger exists only from `md` up. Whichever of the two
