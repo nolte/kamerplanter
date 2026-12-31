@@ -589,6 +589,18 @@ class DataExportEngine:
             fields=["tenant_key", "actuator_key", "started_at", "expires_at", "reason", "created_at"],
         ),
         DataSourceDefinition(
+            collection="emergency_stops",
+            filter_field="triggered_by",
+            label="Emergency stops you triggered",
+            fields=["tenant_key", "scenario", "triggered_at"],
+        ),
+        DataSourceDefinition(
+            collection="emergency_stops",
+            filter_field="lifted_by",
+            label="Emergency stops you lifted",
+            fields=["tenant_key", "scenario", "lifted_at"],
+        ),
+        DataSourceDefinition(
             collection="tenants",
             filter_field="owner_user_key",
             label="Tenants you own",

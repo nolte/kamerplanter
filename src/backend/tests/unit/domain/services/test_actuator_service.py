@@ -28,6 +28,7 @@ from app.domain.models.actuator import (
     ControlEvent,
     ControlRule,
     ControlSchedule,
+    EmergencyStop,
     HysteresisConfig,
     ManualOverride,
     PhaseControlProfile,
@@ -46,6 +47,7 @@ class FakeActuatorRepo:
     def __init__(self):
         self.actuators: dict[str, Actuator] = {}
         self.events: list[ControlEvent] = []
+        self.stops: dict[str, EmergencyStop] = {}
         self.overrides: dict[str, ManualOverride] = {}
         self.schedules: dict[str, ControlSchedule] = {}
         self.rules: dict[str, ControlRule] = {}
@@ -83,6 +85,34 @@ class FakeActuatorRepo:
 
     def list_for_location(self, location_key, tenant_key):
         return [a for a in self.actuators.values() if a.location_key == location_key]
+
+    def update_fields(self, key, fields):
+        self.actuators[key] = self.get_or_raise(key).model_copy(update=fields)
+        return self.actuators[key]
+
+    # emergency stops (#3471)
+    def create_emergency_stop(self, stop):
+        stored = stop.model_copy(update={"key": self._next("stop")})
+        self.stops[stored.key] = stored
+        return stored
+
+    def complete_emergency_stop(self, key, fields):
+        self.stops[key] = EmergencyStop.model_validate({**self.stops[key].model_dump(), **fields})
+        return self.stops[key]
+
+    def get_emergency_stop_or_raise(self, key):
+        if key not in self.stops:
+            raise NotFoundError("EmergencyStop", key)
+        return self.stops[key]
+
+    def list_active_emergency_stops(self, *, tenant_key):
+        return [s for s in self.stops.values() if s.tenant_key == tenant_key and s.lifted_at is None]
+
+    def lift_emergency_stops(self, keys, *, tenant_key, user_key, now_iso):
+        open_stops = [s for s in self.list_active_emergency_stops(tenant_key=tenant_key) if s.key in keys]
+        for stop in open_stops:
+            self.complete_emergency_stop(stop.key, {"lifted_by": user_key, "lifted_at": now_iso})
+        return len(open_stops)
 
     # events / overrides
     def create_event(self, event):
@@ -981,11 +1011,12 @@ class TestDriveToSafeState:
 
 
 def test_the_safe_off_types_follow_the_emergency_scenarios():
-    from app.domain.services.actuator_service import _EMERGENCY_SCENARIOS, CLOSED_TENANT_OFF_TYPES
+    from app.domain.engines.emergency_stop_engine import StopDemand, types_with
+    from app.domain.services.actuator_service import CLOSED_TENANT_OFF_TYPES
 
     assert "irrigation_valve" in CLOSED_TENANT_OFF_TYPES
     assert "heater" in CLOSED_TENANT_OFF_TYPES
     assert "exhaust_fan" not in CLOSED_TENANT_OFF_TYPES  # co2_leak forces it on
-    assert set(_EMERGENCY_SCENARIOS["fire_alarm"]["off"]) - {"exhaust_fan", "generic_switch"} <= CLOSED_TENANT_OFF_TYPES
+    assert types_with(StopDemand.OFF) - {"exhaust_fan", "generic_switch"} <= CLOSED_TENANT_OFF_TYPES
     # An unknown load may be a fridge: only fail_safe_state="off" switches it off there (#3463).
     assert "generic_switch" not in CLOSED_TENANT_OFF_TYPES

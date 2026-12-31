@@ -123,31 +123,32 @@ class ControlEngine:
         sensor_readings: dict[str, float],
         now: datetime,
     ) -> DesiredState | None:
-        """Return the highest-priority desired state, or ``None`` if unchanged."""
+        """Return the highest-priority desired state, or ``None`` if unchanged.
+
+        A rule holds its device from its on threshold to its off threshold; then the schedule applies
+        again (REQ-018 §1, scenario 3). Inside the band that takes ``actuator.latched_rule_keys``: the
+        reading alone does not tell whether the rule or the schedule switched the device.
+        """
         candidates: list[DesiredState] = []
+        released: list[DesiredState] = []
 
         override_state = self._evaluate_override(active_override, now)
         if override_state is not None:
             candidates.append(override_state)
 
-        # Safety rules first, then regular rules (distinct priority bands).
         for rule in active_rules:
-            if not rule.is_active or not rule.is_safety_rule:
+            if not rule.is_active:
                 continue
+            band = PRIORITY_SAFETY_RULE if rule.is_safety_rule else PRIORITY_RULE
             result = self._evaluate_rule(rule, sensor_readings, actuator, now)
             if result is not None:
-                result.priority = PRIORITY_SAFETY_RULE + rule.priority
-                candidates.append(result)
-
-        for rule in active_rules:
-            if not rule.is_active or rule.is_safety_rule:
+                result.priority = band + rule.priority
+                (released if result.state != self._action_state(rule) else candidates).append(result)
                 continue
-            result = self._evaluate_rule(rule, sensor_readings, actuator, now)
-            if result is not None:
-                result.priority = PRIORITY_RULE + rule.priority
-                candidates.append(result)
-
-        candidates.extend(self._firing_rule_claims(active_rules, sensor_readings, actuator))
+            claim = self._claim(rule, sensor_readings, actuator)
+            if claim is not None:
+                claim.priority = band + rule.priority
+                candidates.append(claim)
 
         for schedule in active_schedules:
             if not schedule.is_active:
@@ -157,11 +158,13 @@ class ControlEngine:
                 result.priority = PRIORITY_SCHEDULE + schedule.priority
                 candidates.append(result)
 
+        # A rule past its off threshold no longer wants anything: the device goes off only when nobody
+        # else claims it. As a claim of its own, that "off" alternated with an open schedule window (#3471).
+        candidates = candidates or released
         if not candidates:
             return None
 
-        candidates.sort(key=lambda c: c.priority, reverse=True)
-        winner = candidates[0]
+        winner = max(candidates, key=lambda c: (c.priority, c.state == "off"))
 
         if self._is_same_state(actuator, winner):
             return None
@@ -218,9 +221,28 @@ class ControlEngine:
         reading = sensor_readings.get(rule.sensor_parameter)
         if not rule.is_active or reading is None:
             return False
-        if state == "on":
+        if state == self._action_state(rule):
             return self._check_condition(rule.condition, reading, rule.hysteresis.off_threshold)
         return not self._check_condition(rule.condition, reading, rule.hysteresis.on_threshold)
+
+    def latched_rules(
+        self, active_rules: list[ControlRule], sensor_readings: dict[str, float], before: list[str]
+    ) -> list[str]:
+        """Keys of the rules that fired and have not reached their off threshold; no reading changes nothing."""
+        latched: list[str] = []
+        for rule in active_rules:
+            reading = sensor_readings.get(rule.sensor_parameter)
+            if not rule.is_active or rule.key is None:
+                continue
+            fired_before = rule.key in before
+            if reading is None:
+                stays = fired_before
+            else:
+                threshold = rule.hysteresis.off_threshold if fired_before else rule.hysteresis.on_threshold
+                stays = self._check_condition(rule.condition, reading, threshold)
+            if stays:
+                latched.append(rule.key)
+        return sorted(latched)
 
     def is_same_state(self, actuator: Actuator, desired: DesiredState) -> bool:
         """Whether *actuator* already is in *desired* (no dispatch needed)."""
@@ -272,17 +294,18 @@ class ControlEngine:
 
         source = ControlEventSource.SAFETY if rule.is_safety_rule else ControlEventSource.RULE
 
-        if not is_on and should_turn_on:
+        action_state = self._action_state(rule)
+        if is_on != (action_state == "on") and should_turn_on:
             return DesiredState(
                 command=rule.action.command.value,
                 value=rule.action.value,
-                state="off" if rule.action.value == 0 else "on",
+                state=action_state,
                 source=source,
                 source_key=rule.key,
                 priority=0,
                 sensor_reading=reading,
             )
-        if is_on and should_turn_off:
+        if is_on and action_state == "on" and should_turn_off:
             return DesiredState(
                 command=ActionCommand.TURN_OFF.value,
                 value=None,
@@ -294,41 +317,33 @@ class ControlEngine:
             )
         return None
 
-    def _firing_rule_claims(
-        self, active_rules: list[ControlRule], sensor_readings: dict[str, float], actuator: Actuator
-    ) -> list[DesiredState]:
-        """Claims of the rules that still fire for a device that is on (#3463).
+    def _claim(self, rule: ControlRule, sensor_readings: dict[str, float], actuator: Actuator) -> DesiredState | None:
+        """The claim of a rule on a device that already is in the state the rule asks for (#3463, #3471).
 
-        ``_evaluate_rule`` is edge-triggered and says nothing about a device that is already on. A
-        lower priority — a schedule outside its window — then won, and the next tick the rule switched
-        the device on again. The claim carries the rule's own level: a schedule that runs the fan at 50 %
-        does not keep it there. Inside the hysteresis band no claim is made: there the reading does not
-        tell whether the rule or the schedule switched the device on.
+        ``_evaluate_rule`` is edge-triggered and says nothing then, so a lower priority — a schedule
+        outside its window — won, and the next tick the rule switched the device back. The claim carries
+        the rule's own level: a schedule that runs the fan at 50 % does not keep it there.
         """
-        if (actuator.current_state or "off") == "off":
-            return []
-        claims: list[DesiredState] = []
-        for rule in active_rules:
-            reading = sensor_readings.get(rule.sensor_parameter)
-            if not rule.is_active or reading is None:
-                continue
-            if target_state(rule.action.command.value, rule.action.value) == "off":
-                continue
-            if not self._check_condition(rule.condition, reading, rule.hysteresis.on_threshold):
-                continue
-            band = PRIORITY_SAFETY_RULE if rule.is_safety_rule else PRIORITY_RULE
-            claims.append(
-                DesiredState(
-                    command=rule.action.command.value,
-                    value=rule.action.value,
-                    state="on",
-                    source=ControlEventSource.SAFETY if rule.is_safety_rule else ControlEventSource.RULE,
-                    source_key=rule.key,
-                    priority=band + rule.priority,
-                    sensor_reading=reading,
-                )
-            )
-        return claims
+        reading = sensor_readings.get(rule.sensor_parameter)
+        state = self._action_state(rule)
+        if reading is None or ("off" if (actuator.current_state or "off") == "off" else "on") != state:
+            return None
+        fires = self._check_condition(rule.condition, reading, rule.hysteresis.on_threshold)
+        if not fires and rule.key not in actuator.latched_rule_keys:
+            return None
+        return DesiredState(
+            command=rule.action.command.value,
+            value=rule.action.value,
+            state=state,
+            source=ControlEventSource.SAFETY if rule.is_safety_rule else ControlEventSource.RULE,
+            source_key=rule.key,
+            priority=0,
+            sensor_reading=reading,
+        )
+
+    @staticmethod
+    def _action_state(rule: ControlRule) -> str:
+        return target_state(rule.action.command.value, rule.action.value)
 
     def _check_condition(self, condition: RuleCondition, value: float, threshold: float) -> bool:
         op = condition.operator

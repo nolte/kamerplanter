@@ -152,7 +152,7 @@ CARE_AUTOMATION_SOURCE = "care_automation"
 #: The ``source`` of a task that asks somebody to switch an actuator by hand (#3463).
 ACTUATOR_FALLBACK_SOURCE = "actuator_fallback"
 
-#: The same for the task of an emergency stop, per state it asks for. The automation must not close it.
+#: The same for the task of an emergency stop, per state it asks for.
 ACTUATOR_EMERGENCY_SOURCES = {"off": "actuator_emergency_off", "on": "actuator_emergency_on"}
 
 

@@ -542,6 +542,9 @@ class TenantExportEngine:
         "tank_fill_event_key": _internal("tank_fill_events"),
         # Control
         "actuator_key": _internal("actuators"),
+        "actuator_keys": _internal("actuators"),
+        "failed_actuator_keys": _internal("actuators"),
+        "latched_rule_keys": _internal("control_rules"),
         "triggered_by_rule_key": _internal("control_rules"),
         "triggered_by_schedule_key": _internal("control_schedules"),
         # Aquaponics

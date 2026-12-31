@@ -551,6 +551,19 @@ class ErasureEngine:
                 "history and are retained; only the operator reference is removed."
             ),
         ),
+        # REQ-018 §1 (#3471): a stop keeps locking the garden's devices after the account is gone.
+        AnonymizationRule(
+            collection="emergency_stops",
+            user_field="triggered_by",
+            anonymized_value=ANONYMIZED_MARKER,
+            reason="REQ-018: the emergency stop stays in force for the tenant; only who triggered it is removed.",
+        ),
+        AnonymizationRule(
+            collection="emergency_stops",
+            user_field="lifted_by",
+            anonymized_value=ANONYMIZED_MARKER,
+            reason="REQ-018: the record of the release stays with the tenant; only who lifted it is removed.",
+        ),
         AnonymizationRule(
             # Covers the tenants that outlive the account: the account erasure
             # erases the subject's *personal* tenant through the tenant-erasure

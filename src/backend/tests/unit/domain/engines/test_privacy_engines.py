@@ -12,7 +12,7 @@ from app.domain.engines.consent_engine import DIARY_AI_ANALYSIS, ConsentEngine
 from app.domain.engines.data_export_engine import DataExportEngine
 from app.domain.engines.erasure_engine import ANONYMIZED_MARKER, ErasureEngine
 from app.domain.interfaces.favorites_repository import IFavoritesRepository
-from app.domain.models.actuator import ManualOverride
+from app.domain.models.actuator import EmergencyStop, ManualOverride
 from app.domain.models.ai_assistant import AiAuditLogEntry, AiConversation, AiTipCard
 from app.domain.models.attachment import Attachment
 from app.domain.models.auth import ApiKey, AuthProvider, RefreshToken
@@ -106,6 +106,7 @@ COLLECTION_MODELS: dict[str, type[BaseModel]] = {
     "import_jobs": ImportJob,
     "weather_source_configs": WeatherSourceConfig,
     "manual_overrides": ManualOverride,
+    "emergency_stops": EmergencyStop,
     "tenants": Tenant,
     "mcp_audit_log": McpAuditLog,
     "security_audit_log": SecurityAuditEntry,

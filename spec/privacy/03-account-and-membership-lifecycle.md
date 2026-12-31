@@ -352,7 +352,7 @@ B, kein Zugriff, nur `active` löst auf).
 | 21 | `yield_metrics` | — | — | — | B bis R-16 | `tenant_erasure_engine.py:196–201` |
 | 22 | Gieß-/Tank-/Wartungsprotokolle `performed_by` (Freitextname), `notes`; `performed_by_user_key` (immer `null`) | B | **B** (ausgeschlossen) | B | L | `erasure_engine.py:948–1014` |
 | 23 | Gesendete / angenommene Einladungen | B (persönl. Mandant: widerrufen) | `invited_by_user_key` M / L | — | L | `erasure_engine.py:334–345, 813–825` |
-| 24 | Importjobs, Wetterkonfiguration, manuelle Overrides, verworfene Tipps | B | Kontofeld M, Inhalt (z. B. `manual_overrides.reason`) B | B | L | `erasure_engine.py:412–457` |
+| 24 | Importjobs, Wetterkonfiguration, manuelle Overrides, Notabschaltungen (`emergency_stops.{triggered_by, lifted_by}`), verworfene Tipps | B | Kontofeld M, Inhalt (z. B. `manual_overrides.reason`) B | B | L | `erasure_engine.py:412–457` |
 | 25 | Mandanten-Export-/Importanträge | B | `requested_by_user_key` M | B | Export-Anträge L; Archive per Prefix L; sonst R-05/R-40 | `erasure_engine.py:391–411`; `tenant_export_service.py:1384–1416` |
 | 26 | Mandanten-Archiv (Objektspeicher; `members.jsonl` mit Schlüssel + Name und `anon_`) | B | **B bis R-05-Ablauf** | B | L | `domain/models/tenant_export.py:110–118`; `tenant_export_service.py:1388–1400` |
 | 27 | `ai_audit_log.user_key` | B | M | B | **B roh** bis 30 d | `erasure_engine.py:379–390`; `tenant_erasure_engine.py:253–260` |

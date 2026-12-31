@@ -399,9 +399,13 @@ class TestTheRouteOperand:
 
         +1: ``GET /plant-instances/{plant_key}/phases/current/targets`` (#3477) - the catalogue targets of a plant's
         phase; consumed by ``getCurrentPhaseTargets`` in ``src/frontend/src/api/endpoints/phases.ts``.
+
+        +2 (2026-12-31): the active emergency stops and their release (REQ-018 §1, #3471): ``GET /t/{slug}/
+        emergency-stop`` and ``POST …/emergency-stop/lift``. Consumed in the same change by
+        ``getEmergencyStopStatus`` and ``liftEmergencyStop`` (``api/endpoints/environment.ts``).
         """
         app = checker.load_app(REPO_ROOT / "src" / "backend")
-        assert len(checker.collect_operations(app)) == 933
+        assert len(checker.collect_operations(app)) == 935
 
     def test_it_reads_the_gate_from_the_factory_not_the_closure(self) -> None:
         """Every guard in ``app/common/auth.py`` returns a closure named ``_check``.
