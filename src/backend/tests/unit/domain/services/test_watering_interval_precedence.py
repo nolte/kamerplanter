@@ -264,7 +264,9 @@ def test_the_species_own_sequence_states_a_species_value() -> None:
 
 @pytest.mark.parametrize("days", [9, 25])
 @pytest.mark.parametrize(
-    "bench", [lambda: zamioculcas(), lambda: tomato("vegetative"), lambda: tomato("fruiting")], ids=str
+    "bench",
+    [lambda: zamioculcas(), lambda: tomato("vegetative"), lambda: tomato("fruiting")],
+    ids=["zamioculcas", "tomato-vegetative", "tomato-fruiting"],
 )
 def test_a_changed_interval_is_used_in_every_phase_that_is_no_rest(bench: Callable[[], Bench], days: int) -> None:
     plant = bench()
