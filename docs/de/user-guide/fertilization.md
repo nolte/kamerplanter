@@ -105,6 +105,9 @@ Klicke auf **Dünger hinzufügen**.
 | Tanksicher | Ob der Dünger unverändert im Vorratstank gelagert werden darf |
 | Dosierung (ml/L) | Standarddosierung pro Liter Wasser |
 
+!!! note "Dünger löschen"
+    Einen Dünger, den ein Nährstoffplan noch dosiert, kannst du nicht löschen. Nimm ihn zuerst aus dem Plan. Dünge- und Gießeinträge verhindern das Löschen nicht; sie bleiben mit ihren Mengen erhalten.
+
 !!! tip "Eigener Dünger-Typ CalMag"
     Wähle den Typ **CalMag** für reine Calcium-Magnesium-Supplemente. Kamerplanter berücksichtigt Dünger dieses Typs automatisch an der richtigen Stelle der Mischfolge (siehe unten) und in der CalMag-Bedarfsberechnung.
 
