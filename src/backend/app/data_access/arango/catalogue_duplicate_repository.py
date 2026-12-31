@@ -16,7 +16,7 @@ from app.data_access.arango.catalogue_identity import document_loader
 from app.data_access.arango.collection_entity_names import COLLECTION_ENTITY_MODELS, entity_name_for_collection
 from app.data_access.arango.graph_edges import edges_touching, remove_edges
 from app.data_access.arango.query_builder import aql_field
-from app.data_access.arango.species_phases import PHASE_NAMES
+from app.data_access.arango.species_phases import phase_names_of_species
 from app.data_access.arango.transactions import StreamTransaction, stream_transaction
 from app.domain.engines.catalogue_identity import (
     IDENTITY_FIELD,
@@ -75,13 +75,13 @@ FOR phase IN {col.GROWTH_PHASES}
 """
 
 #: The gardens' own targets for one of those phases whose species has no phase of that name any more (REQ-003 §3a).
+#: Bound with an empty ``@tenant_key``: the species of a shared row is a shared one.
 _TARGETS_WITHOUT_PHASE = f"""
 FOR gone IN @phases
+  {phase_names_of_species("gone.species_key")}
+  FILTER gone.name NOT IN phase_names
   FOR target IN {col.GARDEN_PHASE_TARGETS}
     FILTER target.species_key == gone.species_key AND target.phase_name == gone.name
-    LET species = DOCUMENT("{col.SPECIES}", target.species_key)
-    {PHASE_NAMES}
-    FILTER target.phase_name NOT IN phase_names
     RETURN DISTINCT target._id
 """
 
@@ -199,7 +199,7 @@ class ArangoCatalogueDuplicateRepository(ICatalogueDuplicateRepository):
             self._remove(txn, targets)
             # A garden's own targets name a phase by its name: only what is left tells whether they lose it. Raising
             # here undoes the removal.
-            referring.update(txn.aql.execute(_TARGETS_WITHOUT_PHASE, bind_vars={"phases": phases}))
+            referring.update(txn.aql.execute(_TARGETS_WITHOUT_PHASE, bind_vars={"phases": phases, "tenant_key": ""}))
             if referring:
                 raise CatalogueEntryInUseError(entity, len(referring))
 

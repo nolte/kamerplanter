@@ -43,6 +43,7 @@ DECIDED: dict[tuple[str, str], str] = {
     (_REPO, "ArangoLifecycleRepository.delete_phase"): _ROWS,
     (_REPO, "ArangoLifecycleRepository._owned_profile_ids"): _ROWS,
     (_REPO, "ArangoLifecycleRepository._remove_unreferenced_profiles"): _ROWS,
+    ("data_access/arango/catalogue_duplicate_repository.py", "<module>"): _ROWS,
     ("data_access/arango/collections.py", "<module>"): _ROWS,
     ("domain/engines/tenant_erasure_engine.py", "TenantErasureEngine"): _ROWS,
     ("domain/engines/tenant_export_engine.py", "TenantExportEngine"): _ROWS,
