@@ -376,7 +376,7 @@ class LockedDevice(BaseModel):
     actuator_key: str = Field(examples=["act_1"])
     name: str = Field(examples=["Bewässerungsventil Zelt 1"])
     demand: StopDemand = Field(examples=["off"])
-    #: ``False``: the device is not in the demanded state yet, so somebody has to switch it.
+    #: ``True`` only when the demand was confirmed since the stop; otherwise somebody has to check the device.
     fulfilled: bool
 
 

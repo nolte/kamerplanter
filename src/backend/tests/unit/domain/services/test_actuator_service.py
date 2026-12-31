@@ -22,7 +22,7 @@ from app.common.enums import (
     RuleType,
     ScheduleType,
 )
-from app.common.exceptions import NotFoundError, ValidationError
+from app.common.exceptions import NotFoundError, ValidationError, WriteConflictError
 from app.domain.models.actuator import (
     Actuator,
     ControlEvent,
@@ -45,6 +45,9 @@ from tests.support.ha_entity_grants import EverythingGrantedTo
 
 class FakeActuatorRepo:
     def __init__(self):
+        #: Numbers of the writes that conflict, counted from 0 over every document of the control loop (#3471).
+        self.conflicts: set[int] = set()
+        self.writes = 0
         self.actuators: dict[str, Actuator] = {}
         self.events: list[ControlEvent] = []
         self.stops: dict[str, EmergencyStop] = {}
@@ -60,6 +63,11 @@ class FakeActuatorRepo:
         # tenant lives on the parent site, served by ``FakeSiteRepo`` below.
         self.location = Location(_key="loc1", name="Zelt 1", area_m2=2.0, site_key="site1")
         self._seq = 0
+
+    def _write(self):
+        number, self.writes = self.writes, self.writes + 1
+        if number in self.conflicts:
+            raise WriteConflictError("actuators")
 
     def _next(self, prefix):
         self._seq += 1
@@ -77,6 +85,7 @@ class FakeActuatorRepo:
         return act
 
     def update_actuator(self, key, actuator):
+        self._write()
         self.actuators[key] = actuator
         return actuator
 
@@ -87,16 +96,19 @@ class FakeActuatorRepo:
         return [a for a in self.actuators.values() if a.location_key == location_key]
 
     def update_fields(self, key, fields):
+        self._write()
         self.actuators[key] = self.get_or_raise(key).model_copy(update=fields)
         return self.actuators[key]
 
     # emergency stops (#3471)
     def create_emergency_stop(self, stop):
+        self._write()
         stored = stop.model_copy(update={"key": self._next("stop")})
         self.stops[stored.key] = stored
         return stored
 
     def complete_emergency_stop(self, key, fields):
+        self._write()
         self.stops[key] = EmergencyStop.model_validate({**self.stops[key].model_dump(), **fields})
         return self.stops[key]
 
@@ -116,6 +128,7 @@ class FakeActuatorRepo:
 
     # events / overrides
     def create_event(self, event):
+        self._write()
         event.key = f"ev{len(self.events)}"
         self.events.append(event)
         return event
@@ -232,9 +245,15 @@ class FakeActuatorRepo:
 class FakeHaClient:
     def __init__(self, fail=False):
         self.fail = fail
+        #: A failing call is a timeout: Home Assistant carried it out, only the answer is missing (#3471).
+        self.executes_anyway = False
+        #: What the entities really do, whatever the caller was told.
+        self.physical: dict[str, str] = {}
         self.calls: list[tuple] = []
 
     async def call_service(self, domain, service, data):
+        if not self.fail or self.executes_anyway:
+            self.physical[data["entity_id"]] = "off" if service == "turn_off" else "on"
         if self.fail:
             raise ConnectionError("HA not reachable")
         self.calls.append((domain, service, data))

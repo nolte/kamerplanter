@@ -494,7 +494,7 @@ class TestTheEmergencyTaskOutlivesTheAutomation:
         loop.service.emergency_stop("water_leak", "u1", tenant_key="t1")
         ha.fail = False
 
-        loop.at("06:00")
+        loop.at("06:00", day=1)  # after the stop: a confirmation from before it counts for nothing
 
         assert [call[1] for call in ha.calls] == ["turn_off"]
         assert loop.open_tasks() == []
@@ -735,8 +735,9 @@ class TestHomeAssistantComesBackInsideTheBand:
 
         assert [call[1] for call in ha.calls] == expected
 
-    @pytest.mark.parametrize("change", ["no_reading", "rule_gone"])
-    def test_nothing_is_sent_without_a_reading_or_the_rule(self, repo, monkeypatch, change):
+    @pytest.mark.parametrize("change,expected", [("no_reading", ["turn_off"]), ("rule_gone", [])])
+    def test_the_on_is_not_sent_without_a_reading_or_the_rule(self, repo, monkeypatch, change, expected):
+        """Without a reading the pump goes to its safe side: somebody may have switched it on by hand (#3471)."""
         _add(repo, _device("mq", "home_assistant", state="off"))
         repo.active_rules = [_rule(1.5, 1.2)]
         ha = FakeHaClient(fail=True)
@@ -748,7 +749,7 @@ class TestHomeAssistantComesBackInsideTheBand:
 
         loop.at("06:10", vpd=None if change == "no_reading" else 1.3)
 
-        assert ha.calls == []
+        assert [call[1] for call in ha.calls] == expected
 
 
 @pytest.mark.parametrize("value", [100.0, 0.0])

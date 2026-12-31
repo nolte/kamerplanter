@@ -7,9 +7,15 @@ while a stop is active is locked at once.
 from __future__ import annotations
 
 from collections.abc import Iterable
+from datetime import datetime
 from enum import StrEnum
 
 from app.common.enums import ActuatorType, ControlEventSource, EmergencyStopScenario
+from app.domain.engines.actuator_control_engine import target_state
+from app.domain.models.actuator import ControlEvent
+
+#: ``ControlEvent.notes`` of an emergency stop.
+EMERGENCY_NOTE = "Emergency stop"
 
 
 class StopDemand(StrEnum):
@@ -18,6 +24,14 @@ class StopDemand(StrEnum):
     OFF = "off"
     ON = "on"
     HOLD = "hold"  # locked, but not moved
+
+
+class StopProgress(StrEnum):
+    """How far a stop got with one device."""
+
+    DONE = "done"  # the device's system confirmed the demand, and nothing contradicts it since
+    OPEN = "open"  # not confirmed: send it again, and tell nobody the device is off
+    OVERRULED = "overruled"  # a person switched the device against the stop afterwards
 
 
 _OFF, _ON, _HOLD = StopDemand.OFF, StopDemand.ON, StopDemand.HOLD
@@ -68,3 +82,28 @@ def automation_may_switch(demand: StopDemand | None, state: str, source: Control
 def person_needs_to_confirm(demand: StopDemand | None, state: str, value: float | None) -> bool:
     """Whether a person's command contradicts the stop. A numeric level for a device forced on may lower it."""
     return demand is not None and (demand.value != state or value is not None and state == "on")
+
+
+def stop_progress(
+    demand: StopDemand, state: str | None, events: Iterable[ControlEvent], since: datetime
+) -> StopProgress:
+    """Whether the device did what the stop asks: only a confirmation given *since* the stop proves it.
+
+    The stored state proves nothing by itself: the device may have been switched by hand, or be new. In doubt it
+    is ``OPEN``. ``events``: newest first; ``since``: when the newest stop on this device was triggered.
+    """
+    for event in events:
+        if event.timestamp is None or event.timestamp < since:
+            break
+        by_person = event.triggered_by_user is not None and event.notes != EMERGENCY_NOTE
+        asked = target_state(event.command, event.value)
+        if by_person and asked != demand.value:
+            return StopProgress.OVERRULED
+        if event.success:
+            # A stored state that disagrees means that one of the two writes, or a later event, was lost.
+            confirmed = event.new_state == demand.value == (state or "off")
+            return StopProgress.DONE if confirmed else StopProgress.OPEN
+        # Not confirmed. Only the failed attempt of a safety rule in the direction of the stop says nothing new.
+        if by_person or event.notes == EMERGENCY_NOTE or asked != demand.value:
+            return StopProgress.OPEN
+    return StopProgress.OPEN

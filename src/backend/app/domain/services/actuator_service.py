@@ -45,6 +45,7 @@ from app.common.exceptions import (
     EmergencyStopInProgressError,
     NotFoundError,
     ValidationError,
+    WriteConflictError,
 )
 from app.common.log_privacy import loggable_error
 from app.common.tenant_guard import verify_tenant_ownership
@@ -58,10 +59,13 @@ from app.domain.engines.actuator_control_engine import (
     target_state,
 )
 from app.domain.engines.emergency_stop_engine import (
+    EMERGENCY_NOTE,
     StopDemand,
+    StopProgress,
     automation_may_switch,
     demand_on,
     person_needs_to_confirm,
+    stop_progress,
     types_with,
 )
 from app.domain.interfaces.site_repository import ISiteRepository
@@ -92,9 +96,6 @@ logger = structlog.get_logger(__name__)
 #: Newest events searched for the last request of a device that was not reached. The loop stores no repeats;
 #: an emergency stop does, and people press it more than once.
 _REQUEST_LOOKBACK = 50
-
-#: ``ControlEvent.notes`` of an emergency stop.
-_EMERGENCY_NOTE = "Emergency stop"
 
 #: A stop still marked as running after this time was interrupted, and can be lifted.
 _STOP_RUNS_AT_MOST = timedelta(minutes=5)
@@ -247,7 +248,30 @@ class ActuatorService:
         demand = self._demand_on(actuator)
         if not confirm_locked and person_needs_to_confirm(demand, target_state(command, value), value):
             raise ActuatorLockedError(str(demand), confirmable=True)
-        return self._dispatch(actuator, command, value, ControlEventSource.MANUAL, triggered_by_user=user)
+        return self._dispatch_for_person(actuator, command, value, user, confirmed=confirm_locked)
+
+    def _dispatch_for_person(
+        self, actuator: Actuator, command: str, value: float | None, user: str | None, *, confirmed: bool = False
+    ) -> ControlEvent:
+        """Send what a person asked for; the stop goes on when the person did not decide against it.
+
+        That is a stop triggered while the command was on its way, and a command that cannot be recorded: the
+        person sees an error, and nothing would say why the device runs.
+        """
+
+        def agreed(demand: StopDemand | None) -> bool:
+            return not person_needs_to_confirm(demand, target_state(command, value), value)
+
+        try:
+            event = self._dispatch(actuator, command, value, ControlEventSource.MANUAL, triggered_by_user=user)
+        except ValidationError:
+            raise  # refused before anything was sent
+        except Exception:
+            self._restore_demand(actuator, None, agreed)
+            raise
+        if not confirmed:
+            self._restore_demand(actuator, event, agreed)
+        return event
 
     def _dispatch(
         self,
@@ -387,20 +411,31 @@ class ActuatorService:
             triggered_by_schedule_key=triggered_by_schedule_key,
             triggered_by_user=triggered_by_user,
             sensor_reading_at_trigger=sensor_reading,
-            notes=_EMERGENCY_NOTE if emergency else None,
+            notes=EMERGENCY_NOTE if emergency else None,
         )
-        if not emergency:
-            self._repo.update_actuator(actuator.key or "", updated)
-            return self._repo.create_event(event)
+        # The command is out: each of the two is written although the other failed.
+        lost: Exception | None = None
         try:
-            self._repo.update_actuator(actuator.key or "", updated)
-        except Exception as exc:  # noqa: BLE001 — the command is out; report it, not the write
-            logger.error("actuator_emergency_state_not_stored", actuator=actuator.key, error=loggable_error(exc))
+            self._once_more(lambda: self._repo.update_actuator(actuator.key or "", updated))
+        except Exception as exc:  # noqa: BLE001 — raised below, unless the caller must learn what the device did
+            logger.error("actuator_state_not_stored", actuator=actuator.key, error=loggable_error(exc))
+            lost = exc
         try:
-            return self._repo.create_event(event)
+            event = self._once_more(lambda: self._repo.create_event(event))
         except Exception as exc:  # noqa: BLE001 — see above
-            logger.error("actuator_emergency_event_not_stored", actuator=actuator.key, error=loggable_error(exc))
-            return event
+            logger.error("actuator_event_not_stored", actuator=actuator.key, error=loggable_error(exc))
+            lost = lost or exc
+        if lost is not None and not emergency:
+            raise lost
+        return event
+
+    @staticmethod
+    def _once_more[T](write: Callable[[], T]) -> T:
+        """A write that lost against a concurrent one gets a second attempt; the command cannot be repeated."""
+        try:
+            return write()
+        except WriteConflictError:
+            return write()
 
     def _refuse_unsafe_value(
         self,
@@ -462,12 +497,38 @@ class ActuatorService:
 
     # ── The lock of an active emergency stop (#3471) ─────────────────────
 
-    def _demand_on(self, actuator: Actuator) -> StopDemand | None:
-        """What the tenant's active emergency stops ask of this device. Not caught: unreadable means no command."""
+    def _stops_on(self, actuator: Actuator) -> list[EmergencyStop]:
+        """The tenant's active emergency stops that lock this device. Not caught: unreadable means no command."""
         if not actuator.tenant_key:
-            return None
+            return []
         stops = self._repo.list_active_emergency_stops(tenant_key=actuator.tenant_key)
-        return demand_on(actuator.actuator_type, [stop.scenario for stop in stops])
+        return [stop for stop in stops if demand_on(actuator.actuator_type, [stop.scenario]) is not None]
+
+    def _demand_on(self, actuator: Actuator) -> StopDemand | None:
+        """What the tenant's active emergency stops ask of this device."""
+        return demand_on(actuator.actuator_type, [stop.scenario for stop in self._stops_on(actuator)])
+
+    @staticmethod
+    def _progress(
+        actuator: Actuator, demand: StopDemand, stops: list[EmergencyStop], events: list[ControlEvent]
+    ) -> StopProgress:
+        """What the banner shows and the control loop acts on. ``stops``: those on this device."""
+        return stop_progress(demand, actuator.current_state, events, max(stop.triggered_at for stop in stops))
+
+    def _must_be_sent_again(
+        self, actuator: Actuator, demand: StopDemand, stops: list[EmergencyStop], events: list[ControlEvent]
+    ) -> bool:
+        """Whether Home Assistant still owes the stop an answer, and nobody decided against it.
+
+        A device added later is locked but not switched, unless somebody switched it since. A stop that was
+        interrupted before it named its devices counts for all of them.
+        """
+        if demand == StopDemand.HOLD or actuator.protocol != ActuatorProtocol.HOME_ASSISTANT:
+            return False
+        since = max(stop.triggered_at for stop in stops)
+        addressed = any(stop.completed_at is None or actuator.key in stop.actuator_keys for stop in stops)
+        switched_since = bool(events and events[0].timestamp is not None and events[0].timestamp >= since)
+        return (addressed or switched_since) and self._progress(actuator, demand, stops, events) == StopProgress.OPEN
 
     def _dispatch_automatic(
         self,
@@ -480,23 +541,41 @@ class ActuatorService:
         """The one way the automation switches a device or asks somebody to.
 
         The demand is read right before the command, and again after it: a stop triggered while the
-        command was on its way may have been overtaken by it, so its demand is sent once more.
+        command was on its way may have been overtaken by it, so its demand is sent once more. Also
+        after an error or without an event: a timeout does not say that the device stood still.
         """
         state = target_state(command, value)
         if not automation_may_switch(self._demand_on(actuator), state, source):
             return None
         # Never raise on an unsafe numeric value — skip + log, so that one misconfigured actuator cannot
         # abort the periodic evaluation of the rest.
-        event = self._dispatch(actuator, command, value, source, on_unsafe_value="skip", **details)
-        if event is not None:
-            demand = self._demand_on(actuator)
-            if not automation_may_switch(demand, state, source):
-                if event.success:
-                    actuator = actuator.model_copy(
-                        update={"current_state": event.new_state, "current_value": event.value}
-                    )
-                self._send_demand(actuator, demand)
+        event: ControlEvent | None = None
+        try:
+            event = self._dispatch(actuator, command, value, source, on_unsafe_value="skip", **details)
+        finally:
+            self._restore_demand(
+                actuator,
+                event,
+                lambda demand: automation_may_switch(demand, state, source),
+                fallback_task=details.get("fallback_task", True),
+            )
         return event
+
+    def _restore_demand(
+        self,
+        actuator: Actuator,
+        event: ControlEvent | None,
+        agrees: Callable[[StopDemand | None], bool],
+        *,
+        fallback_task: bool = True,
+    ) -> None:
+        """After a command: send the stop once more when the command does not agree with it."""
+        demand = self._demand_on(actuator)
+        if agrees(demand):
+            return
+        if event is not None and event.success:
+            actuator = actuator.model_copy(update={"current_state": event.new_state, "current_value": event.value})
+        self._send_demand(actuator, demand, fallback_task=fallback_task)
 
     def _send_demand(
         self,
@@ -504,6 +583,7 @@ class ActuatorService:
         demand: StopDemand | None,
         *,
         user: str | None = None,
+        fallback_task: bool = True,
         already_asked: bool = False,
         newest: ControlEvent | None = None,
     ) -> ControlEvent | None:
@@ -513,8 +593,8 @@ class ActuatorService:
         command, value = "turn_off", None
         if demand == StopDemand.ON:
             # Prefer the max numeric level, but only when a validated envelope exists; otherwise force
-            # plain ON so the unbounded-numeric invariant (SEC-001) still holds.
-            bounded = actuator.min_value is not None and actuator.max_value is not None
+            # plain ON so the unbounded-numeric invariant (SEC-001) still holds. A maximum of 0 would mean off.
+            bounded = actuator.min_value is not None and actuator.max_value is not None and actuator.max_value > 0
             command, value = ("set_value", 100.0) if bounded else ("turn_on", None)
         return self._dispatch(
             actuator,
@@ -524,6 +604,7 @@ class ActuatorService:
             triggered_by_user=user,
             on_unsafe_value="skip",
             emergency=True,
+            fallback_task=fallback_task,
             already_asked=already_asked,
             newest=newest,
         )
@@ -532,20 +613,21 @@ class ActuatorService:
         self,
         actuator: Actuator,
         demand: StopDemand,
+        stops: list[EmergencyStop],
         rules: list[ControlRule],
         sensor_readings: dict[str, float],
         events: list[ControlEvent],
     ) -> ControlEvent | None:
         """The control loop on a locked device: finish the stop, or let a safety rule switch off."""
         newest = events[0] if events else None
-        if (
-            newest is not None
-            and not newest.success
-            and newest.notes == _EMERGENCY_NOTE
-            and actuator.protocol == ActuatorProtocol.HOME_ASSISTANT
-        ):
-            # Home Assistant did not take the stop over, and nobody gave a command since. It may be back.
-            asked = newest.event_source == ControlEventSource.FALLBACK_TASK
+        if self._must_be_sent_again(actuator, demand, stops, events):
+            # Home Assistant may be back. No second task when the newest one already asks for the same.
+            asked = (
+                newest is not None
+                and not newest.success
+                and newest.event_source == ControlEventSource.FALLBACK_TASK
+                and target_state(newest.command, newest.value) == demand.value
+            )
             return self._send_demand(actuator, demand, already_asked=asked, newest=newest)
         requested = self._pending_request(events)
         view = actuator if requested is None else self._as_requested(actuator, requested)
@@ -675,13 +757,7 @@ class ActuatorService:
         # loop paths can never diverge — in particular ``override_value == 0`` maps
         # to *off* (turn_off) instead of falling through to turn_on, which would
         # leave HA on while the recorded state is off.
-        self._dispatch(
-            actuator,
-            command,
-            value,
-            ControlEventSource.MANUAL,
-            triggered_by_user=user,
-        )
+        self._dispatch_for_person(actuator, command, value, user)
         return created
 
     def clear_override(self, key: str, *, tenant_key: str) -> None:
@@ -803,9 +879,10 @@ class ActuatorService:
         actuator = self._with_latched_rules(actuator, rules, sensor_readings)
         # Newest first. The last ones tell what was asked of a device that was not reached.
         events = self._repo.list_events(actuator.key or "", actuator.tenant_key, 0, _REQUEST_LOOKBACK)
-        demand = self._demand_on(actuator)
+        stops = self._stops_on(actuator)
+        demand = demand_on(actuator.actuator_type, [stop.scenario for stop in stops])
         if demand is not None:
-            return self._evaluate_locked(actuator, demand, rules, sensor_readings, events)
+            return self._evaluate_locked(actuator, demand, stops, rules, sensor_readings, events)
         # On a manual actuator only an emergency stop leaves one: everything else carries the target state.
         asked = self._pending_request(events)
         decide = self._decider(actuator, rules, sensor_readings)
@@ -842,7 +919,11 @@ class ActuatorService:
         if latched == actuator.latched_rule_keys:
             return actuator
         # Field-level: a whole-document write would revert an edit made meanwhile.
-        self._repo.update_fields(actuator.key or "", {"latched_rule_keys": latched})
+        try:
+            self._once_more(lambda: self._repo.update_fields(actuator.key or "", {"latched_rule_keys": latched}))
+        except WriteConflictError as exc:
+            # The next run writes it; an emergency stop does not wait for it.
+            logger.warning("actuator_latched_rules_not_stored", actuator=actuator.key, error=loggable_error(exc))
         return actuator.model_copy(update={"latched_rule_keys": latched})
 
     def _decider(
@@ -922,7 +1003,7 @@ class ActuatorService:
                     source=ControlEventSource.SAFETY if rule.is_safety_rule else ControlEventSource.RULE,
                     source_key=rule.key,
                     priority=0,
-                    sensor_reading=sensor_readings[rule.sensor_parameter],
+                    sensor_reading=sensor_readings.get(rule.sensor_parameter),
                 )
         return None
 
@@ -946,12 +1027,18 @@ class ActuatorService:
         A manual actuator is skipped (it can only be switched by a person, through a task in a
         tenant nobody can open), and no fallback task is written into the closed tenant.
 
-        An active emergency stop (#3471) goes first: what it holds or forces on is left alone, what it
-        switched off stays off — no safety rule holds it, and it gets the ``turn_off`` of step 2.
+        An active emergency stop (#3471) goes first: until Home Assistant confirmed it, it is sent again. What
+        it holds or forces on is left alone, what it switched off stays off — no safety rule holds it, and it
+        gets the ``turn_off`` of step 2.
         """
         if actuator.protocol == ActuatorProtocol.MANUAL:
             return None
-        demand = self._demand_on(actuator)
+        stops = self._stops_on(actuator)
+        demand = demand_on(actuator.actuator_type, [stop.scenario for stop in stops])
+        events = self._repo.list_events(actuator.key or "", actuator.tenant_key, 0, _REQUEST_LOOKBACK)
+        newest = events[0] if events else None
+        if demand is not None and self._must_be_sent_again(actuator, demand, stops, events):
+            return self._send_demand(actuator, demand, fallback_task=False, newest=newest)
         if demand in (StopDemand.ON, StopDemand.HOLD):
             return None
         rules = (
@@ -959,7 +1046,6 @@ class ActuatorService:
             if demand is None
             else []
         )
-        newest = next(iter(self._repo.list_events(actuator.key or "", actuator.tenant_key, 0, 1)), None)
         safety = self._engine.winning_safety_state(actuator, rules, sensor_readings, self._now())
         if safety is not None:
             if self._engine.is_same_state(actuator, safety):
@@ -1120,28 +1206,39 @@ class ActuatorService:
             triggered_at=self._now(),
         )
         stored = self._store_stop(stop)
-        result = self._empty_outcome(scenario)
-        affected: list[str] = []
+        late = stored is None
         try:
-            active = {stop.scenario, *self._active_scenarios(tenant_key=tenant_key)}
-            for actuator in self._repo.list_for_tenant(tenant_key):
-                if demand_on(actuator.actuator_type, [stop.scenario]) is None:
-                    continue
-                affected.append(actuator.key or "")
-                # The strictest demand of every active stop, not only of this one.
-                self._stop_device(actuator, demand_on(actuator.actuator_type, active), user, result)
+            result, affected = self._stop_devices(stop)
         finally:
-            # Also after an error: the stop must not stay "running", or nobody could lift it.
-            outcome = {
-                "actuator_keys": affected,
-                "failed_actuator_keys": list(result["failed"]),
-                "completed_at": self._now(),
-            }
-            if stored is None:
-                stored = self._store_stop(stop.model_copy(update=outcome))
-            else:
-                self._complete_stop(stored, outcome)
+            if late:
+                stored = self._store_stop(stop)
+        if late and stored is not None:
+            # Without the lock, the automation may have switched a stopped device on again.
+            result, affected = self._stop_devices(stop)
+        if stored is not None:
+            # Not after an error: the control loop finishes a stop that does not name its devices.
+            self._complete_stop(
+                stored,
+                {
+                    "actuator_keys": affected,
+                    "failed_actuator_keys": list(result["failed"]),
+                    "completed_at": self._now(),
+                },
+            )
         return {**result, "automation_locked": stored is not None}
+
+    def _stop_devices(self, stop: EmergencyStop) -> tuple[dict[str, Any], list[str]]:
+        """Address every device of the stop: what became of them, and their keys."""
+        result = self._empty_outcome(stop.scenario.value)
+        affected: list[str] = []
+        active = {stop.scenario, *self._active_scenarios(tenant_key=stop.tenant_key)}
+        for actuator in self._repo.list_for_tenant(stop.tenant_key):
+            if demand_on(actuator.actuator_type, [stop.scenario]) is None:
+                continue
+            affected.append(actuator.key or "")
+            # The strictest demand of every active stop, not only of this one.
+            self._stop_device(actuator, demand_on(actuator.actuator_type, active), stop.triggered_by, result)
+        return result, affected
 
     @staticmethod
     def _empty_outcome(scenario: str) -> dict[str, Any]:
@@ -1193,19 +1290,26 @@ class ActuatorService:
             result["task_created"].append(key)
 
     def emergency_status(self, *, tenant_key: str) -> dict[str, Any]:
-        """The active stops of the tenant and every device they lock, a device added later included."""
+        """The active stops of the tenant and every device they lock, a device added later included.
+
+        ``fulfilled`` only when the device's system, or the person who switched it, confirmed it since the stop.
+        """
         stops = self._repo.list_active_emergency_stops(tenant_key=tenant_key)
-        scenarios = [stop.scenario for stop in stops]
         devices: list[dict[str, Any]] = []
         for actuator in self._repo.list_for_tenant(tenant_key) if stops else ():
-            demand = demand_on(actuator.actuator_type, scenarios)
+            on_this = [stop for stop in stops if demand_on(actuator.actuator_type, [stop.scenario]) is not None]
+            demand = demand_on(actuator.actuator_type, [stop.scenario for stop in on_this])
             if demand is not None:
+                fulfilled = demand == StopDemand.HOLD
+                if not fulfilled:
+                    events = self._repo.list_events(actuator.key or "", tenant_key, 0, _REQUEST_LOOKBACK)
+                    fulfilled = self._progress(actuator, demand, on_this, events) == StopProgress.DONE
                 devices.append(
                     {
                         "actuator_key": actuator.key,
                         "name": actuator.name,
                         "demand": demand,
-                        "fulfilled": demand == StopDemand.HOLD or (actuator.current_state or "off") == demand.value,
+                        "fulfilled": fulfilled,
                     }
                 )
         return {

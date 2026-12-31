@@ -23,7 +23,7 @@ import math
 from dataclasses import dataclass
 from datetime import datetime
 
-from app.common.enums import ActionCommand, ConditionOperator, ControlEventSource
+from app.common.enums import ActionCommand, ActuatorType, ConditionOperator, ControlEventSource
 from app.domain.models.actuator import (
     Actuator,
     ControlRule,
@@ -38,6 +38,16 @@ PRIORITY_MANUAL_OVERRIDE = 1000
 PRIORITY_SAFETY_RULE = 900
 PRIORITY_RULE = 500
 PRIORITY_SCHEDULE = 100
+
+#: What becomes of a device a rule holds **on** when the rule's reading is missing: the fail-safe states of
+#: REQ-018 §1, and the air pump, which supplies the roots with oxygen. ``None`` keeps the last state and leaves
+#: the device to its schedule. Every other type goes off.
+_FAIL_SAFE_WITHOUT_READING: dict[ActuatorType, str | None] = {
+    ActuatorType.EXHAUST_FAN: "on",
+    ActuatorType.CHILLER: "on",
+    ActuatorType.AIR_PUMP: "on",
+    ActuatorType.LIGHT: None,
+}
 
 
 def clamp_to_bounds(value: float | None, min_value: float | None, max_value: float | None) -> float | None:
@@ -128,6 +138,8 @@ class ControlEngine:
         A rule holds its device from its on threshold to its off threshold; then the schedule applies
         again (REQ-018 §1, scenario 3). Inside the band that takes ``actuator.latched_rule_keys``: the
         reading alone does not tell whether the rule or the schedule switched the device.
+
+        A missing reading does not end a hold: see :meth:`_without_reading`.
         """
         candidates: list[DesiredState] = []
         released: list[DesiredState] = []
@@ -140,7 +152,10 @@ class ControlEngine:
             if not rule.is_active:
                 continue
             band = PRIORITY_SAFETY_RULE if rule.is_safety_rule else PRIORITY_RULE
-            result = self._evaluate_rule(rule, sensor_readings, actuator, now)
+            if sensor_readings.get(rule.sensor_parameter) is None:
+                result = self._without_reading(rule, actuator, now)
+            else:
+                result = self._evaluate_rule(rule, sensor_readings, actuator, now)
             if result is not None:
                 result.priority = band + rule.priority
                 (released if result.state != self._action_state(rule) else candidates).append(result)
@@ -217,10 +232,15 @@ class ControlEngine:
         return False
 
     def rule_still_backs(self, rule: ControlRule, state: str, sensor_readings: dict[str, float]) -> bool:
-        """Whether *rule*, which asked for *state*, has no reason to change it: inside its band or beyond."""
+        """Whether *rule*, which asked for *state*, has no reason to change it: inside its band or beyond.
+
+        Without a reading it backs only "off", the safe side.
+        """
         reading = sensor_readings.get(rule.sensor_parameter)
-        if not rule.is_active or reading is None:
+        if not rule.is_active:
             return False
+        if reading is None:
+            return state == "off"
         if state == self._action_state(rule):
             return self._check_condition(rule.condition, reading, rule.hysteresis.off_threshold)
         return not self._check_condition(rule.condition, reading, rule.hysteresis.on_threshold)
@@ -316,6 +336,38 @@ class ControlEngine:
                 sensor_reading=reading,
             )
         return None
+
+    def _without_reading(self, rule: ControlRule, actuator: Actuator, now: datetime) -> DesiredState | None:
+        """What a rule that holds its device wants while its reading is missing (REQ-018 §1, #3471).
+
+        One that holds the device **off** ("soil too wet") goes on holding it: too much water is worse than too
+        little. One that holds it **on** cannot tell any more when to stop, so the device goes to its fail-safe
+        state: "off" for most, which yields to an open schedule window like every release.
+        """
+        is_on = (actuator.current_state or "off") != "off"
+        held = self._action_state(rule)
+        if rule.key not in actuator.latched_rule_keys or is_on != (held == "on"):
+            return None
+        state: str | None = "off"
+        if held == "on":
+            state = actuator.fail_safe_state or _FAIL_SAFE_WITHOUT_READING.get(actuator.actuator_type, "off")
+        if state not in ("on", "off"):
+            return None
+        if state != held and actuator.last_state_change is not None:
+            running = (now - actuator.last_state_change).total_seconds()
+            if running < rule.hysteresis.min_on_duration_seconds:
+                return None
+        command, value = (
+            (rule.action.command.value, rule.action.value) if state == held else (ActionCommand.TURN_OFF.value, None)
+        )
+        return DesiredState(
+            command=command,
+            value=value,
+            state=state,
+            source=ControlEventSource.SAFETY if rule.is_safety_rule else ControlEventSource.RULE,
+            source_key=rule.key,
+            priority=0,
+        )
 
     def _claim(self, rule: ControlRule, sensor_readings: dict[str, float], actuator: Actuator) -> DesiredState | None:
         """The claim of a rule on a device that already is in the state the rule asks for (#3463, #3471).

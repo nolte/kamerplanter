@@ -14,7 +14,7 @@ Version: 1.6 (#3471: Notabschaltung sperrt die Automatik bis zur Freigabe, Regel
 
 | Version | Datum | Änderungen |
 |---------|-------|-----------|
-| 1.6 | 2026-12-31 | **#3471: Eine Notabschaltung sperrt die Automatik, bis jemand sie aufhebt (Betreiberentscheidungen 2026-12-30/31).** §1 „Sperre nach einer Notabschaltung“ neu: Zustand, Dauer, Freigabe, Vorrang, manueller Befehl nur mit Bestätigung, zweites Szenario, später angelegte und nicht erreichte Geräte (Szenarien 13–15). Collection `emergency_stops`, Endpunkte `GET /emergency-stop` und `POST /emergency-stop/lift`. Wasseraustritt schaltet auch den Chiller ab; Brand-Alarm sperrt Dachlüftung, Schattierung und Energieschirm, ohne sie zu bewegen. **Regel gegen Zeitplan:** Eine Regel hält ihr Gerät von der Ein- bis zu ihrer Ausschaltschwelle, danach gilt wieder der Zeitplan — auch bei erreichbaren und manuellen Geräten (Szenario 3). Das ersetzt die Regelung aus 1.5, nach der jenseits der Ausschaltschwelle die Regel gegen den Zeitplan galt. Regeln mit der Aktion „ausschalten“ schalten aus, solange ihre Bedingung gilt; bisher taten sie es, wenn sie nicht galt. |
+| 1.6 | 2026-12-31 | **#3471: Eine Notabschaltung sperrt die Automatik, bis jemand sie aufhebt (Betreiberentscheidungen 2026-12-30/31).** §1 „Sperre nach einer Notabschaltung“ neu: Zustand, Dauer, Freigabe, Vorrang, manueller Befehl nur mit Bestätigung, zweites Szenario, später angelegte und nicht erreichte Geräte (Szenarien 13–15). Collection `emergency_stops`, Endpunkte `GET /emergency-stop` und `POST /emergency-stop/lift`. Wasseraustritt schaltet auch den Chiller ab; Brand-Alarm sperrt Dachlüftung, Schattierung und Energieschirm, ohne sie zu bewegen. **Regel gegen Zeitplan:** Eine Regel hält ihr Gerät von der Ein- bis zu ihrer Ausschaltschwelle, danach gilt wieder der Zeitplan — auch bei erreichbaren und manuellen Geräten (Szenario 3). Das ersetzt die Regelung aus 1.5, nach der jenseits der Ausschaltschwelle die Regel gegen den Zeitplan galt. **Fehlt der Messwert**, hält eine Regel ihr Gerät weiter aus; eine Regel, die es ein hält, gibt es an den Fail-Safe-State ab. Eine Notabschaltung gilt je Gerät erst nach einer Bestätigung als erfüllt und wird bis dahin erneut gesendet. Regeln mit der Aktion „ausschalten“ schalten aus, solange ihre Bedingung gilt; bisher taten sie es, wenn sie nicht galt. |
 | 1.5 | 2026-12-30 | **#3463: Ein Befehl gilt nur als erfolgreich, wenn er an das System des Geräts übergeben wurde.** §1 „Wahrheit der Rückmeldung“ neu; Notabschaltung führt jedes nicht erreichte Gerät in `failed` und jedes davon mit angelegter Aufgabe zusätzlich in `task_created` (Szenario 11). Es gibt noch keinen MQTT-Broker-Client: MQTT-Befehle schlagen fehl, der Zustand bleibt, es entsteht eine manuelle Aufgabe (Szenario 12); die Regelschleife entscheidet bei nicht erreichten Geräten gegen den zuletzt **angeforderten** Zustand, sodass jeder Wechsel genau eine Aufgabe ergibt (Szenario 12). Eine offene Aufgabe wird nicht verdoppelt, eine überholte geschlossen. HA-Service-Calls richten sich nach der Domäne der Entität. Eine feuernde Regel behält ihr Gerät gegenüber dem Zeitplan. Eine Notabschaltung zählt nicht als Anforderung der Regelschleife. Brand-Alarm schaltet auch `generic_switch` ab, die Sperrung eines Mandanten nur mit `fail_safe_state="off"`. DoD-Punkt „MQTT-Steuerung“ bleibt offen. |
 | 1.4 | 2026-10-05 | **#2112 / MT-015 umgesetzt (Betreiberentscheidung Modell A, 2026-10-04).** §4: Kamerplanter steuert über **eine** Home-Assistant-Instanz (die des Betreibers) für alle Mandanten — Single-Household-Instanz, Einzelheiten REQ-005 §4c. Ein Aktor darf nur eine Entität binden, die der Plattform-Admin dem Mandanten freigegeben hat (`tenant_ha_entity_grants`): Anlegen und Ändern von `ha_entity_id` sonst `422 HA_ENTITY_NOT_GRANTED`. Ein Aktor ohne Freigabe (zurückgezogen oder vor dem Upgrade ohne Seed) wird nicht geschaltet — Befehl, Regel, Zeitplan und Not-Aus fallen auf die manuelle Aufgabe zurück wie bei einem HA-Ausfall —, der Status-Sync fragt ihn nicht ab, und der Regelkreis liest nur freigegebene Sensoren der Location. Die Entity-Liste `GET …/actuators/integrations/home-assistant/entities` bleibt `technical` und liefert jetzt nur die dem Mandanten freigegebenen Entitäten. Bestehende Aktoren gibt Migration v0084 frei. |
 
@@ -69,6 +69,7 @@ Eine aktive Notabschaltung steht über allen vier Ebenen, siehe „Sperre nach e
 - Das gilt für erreichbare, nicht erreichte und manuelle Geräte gleich. Das System speichert dafür am Aktor, welche Regeln ausgelöst haben und ihre Ausschaltschwelle noch nicht erreicht haben (`latched_rule_keys`).
 - Im Hysterese-Band verteidigt die Regel nur einen Zustand, sie stellt ihn nicht wieder her: Hat ein Nutzer das Gerät dort geschaltet, bleibt es dabei.
 - Eine Regel mit der Aktion `turn_off` (z.B. „Bodenfeuchte > 60 % → Ventil aus“) hält das Gerät ebenso **aus**, bis ihre Ausschaltschwelle erreicht ist.
+- **Fehlender Messwert:** Er beendet kein Halten. Eine Regel, die ihr Gerät **aus** hält, hält es weiter aus, auch gegen ein offenes Zeitfenster: Zu viel Wasser ist schlimmer als zu wenig. Eine Regel, die ihr Gerät **ein** hält, weiß nicht mehr, wann sie ausschalten muss. Dann gilt der Fail-Safe-State des Aktors (`fail_safe_state`, sonst die Tabelle „Fail-Safe-States“ unten): Abluft und Chiller laufen weiter, ebenso die Luftpumpe (sie versorgt die Wurzeln mit Sauerstoff), Licht behält seinen Zustand und folgt seinem Zeitplan, alle anderen Typen schalten nach ihrer Mindestlaufzeit aus, außer ein Zeitfenster ist offen. Kommt der Messwert im Hysterese-Band zurück, schaltet die Regel nicht von selbst wieder ein. Fehlt der Messwert, wenn eine Regel erstmals auslösen müsste, schaltet sie nicht.
 - Widersprechen sich zwei auslösende Regeln gleicher Priorität, gilt „aus“. Eine Regel, die nicht mehr auslöst, widerspricht nicht.
 
 **Home-Assistant-Integration (bidirektional, vollständig optional — siehe REQ-005 §4a):**
@@ -154,18 +155,19 @@ Die Oberfläche nennt jedes Gerät aus `failed` namentlich in einer Meldung, die
 | **ein** | Abluft bei CO₂-Leck | Nichts, auch Sicherheitsregeln schalten sie nicht aus |
 | **halten** | Dachlüftung, Schattierung, Energieschirm bei Brand-Alarm | Nichts, das Gerät wird nicht bewegt |
 
-- **Zustand:** Jede Auslösung wird als eigener Datensatz in `emergency_stops` gespeichert (Mandant, Szenario, Person, Zeit, betroffene und nicht erreichte Geräte), **bevor** das erste Gerät geschaltet wird. Aktiv ist sie, solange `lifted_at` leer ist. Die Sperre überlebt damit jeden Neustart. Scheitert das Speichern, wird trotzdem abgeschaltet und danach erneut gespeichert; bleibt es dabei, meldet die Antwort `automation_locked=false`.
+- **Zustand:** Jede Auslösung wird als eigener Datensatz in `emergency_stops` gespeichert (Mandant, Szenario, Person, Zeit, betroffene und nicht erreichte Geräte), **bevor** das erste Gerät geschaltet wird. Aktiv ist sie, solange `lifted_at` leer ist. Die Sperre überlebt damit jeden Neustart. Scheitert das Speichern, wird trotzdem abgeschaltet und danach erneut gespeichert. Gelingt erst das, geht die Vorgabe noch einmal an alle Geräte, denn die Automatik kann sie ohne Sperre wieder eingeschaltet haben. Bleibt es beim Fehler, meldet die Antwort `automation_locked=false`.
 - **Dauer:** Sie endet nie von selbst.
 - **Freigabe:** Wer auslösen darf, darf aufheben (ab Gärtner, ohne `technical`). Aufgehoben werden genau die Auslösungen, die der Nutzer gesehen hat (`stop_keys`). Eine inzwischen dazugekommene bleibt aktiv. Solange eine Auslösung noch Geräte schaltet, lässt sie sich nicht aufheben (409 `EMERGENCY_STOP_IN_PROGRESS`, höchstens 5 Minuten lang).
 - **Nach der Freigabe** übernimmt die Automatik beim nächsten Durchlauf. Eine offene Aufgabe der Notabschaltung bleibt, bis die Automatik oder ein Nutzer etwas anderes anfordert.
-- **Vorrang:** Geprüft wird unmittelbar vor **jedem** automatischen Schalten — Zeitplan, Regel, Override, Ende der Hysterese, Aufgabe an den Nutzer, Regelkreis gesperrter Mandanten — und danach noch einmal: Wurde währenddessen eine Notabschaltung ausgelöst, stellt das System deren Vorgabe sofort wieder her. Lässt sich der Zustand nicht lesen, wird nicht geschaltet.
+- **Vorrang:** Geprüft wird unmittelbar vor **jedem** automatischen Schalten — Zeitplan, Regel, Override, Ende der Hysterese, Aufgabe an den Nutzer, Regelkreis gesperrter Mandanten — und danach noch einmal, auch wenn der Befehl scheiterte, keine Antwort kam oder sich nicht speichern ließ: Wurde währenddessen eine Notabschaltung ausgelöst, stellt das System deren Vorgabe sofort wieder her. Das gilt auch für den Befehl und den Override eines Nutzers, der nicht ausdrücklich gegen die Sperre bestätigt wurde, und für einen, der sich nicht speichern ließ (der Nutzer sieht dann einen Fehler). Lässt sich der Zustand nicht lesen, wird nicht geschaltet.
 - **Override:** Ein bestehender Override ruht während der Sperre. Ein neuer, der der Vorgabe widerspricht, wird mit 409 `ACTUATOR_LOCKED` abgelehnt.
 - **Manueller Befehl:** Widerspricht er der Vorgabe, antwortet die API mit 409 `ACTUATOR_LOCKED`; mit `confirm_locked=true` wird er ausgeführt. Die Sperre bleibt. Ein Befehl in Richtung der Vorgabe (Rückmeldung „Ausschalten“ eines manuellen Aktors) braucht keine Bestätigung.
 - **Zweites Szenario:** Es kommt zum ersten dazu, je Gerät gilt die strengere Vorgabe: **aus** vor **halten** vor **ein**. Bei Brand-Alarm und CO₂-Leck zugleich ist die Abluft aus, denn sie würde das Feuer anfachen. Wird nur eines der beiden aufgehoben, stellt das System die verbleibende Vorgabe her.
 - **Später angelegte Geräte:** Die Sperre richtet sich nach dem Typ. Ein passendes Gerät ist sofort gesperrt; geschaltet wird es nicht.
-- **Nicht erreichte Geräte** sind ebenso gesperrt. Kommt Home Assistant zurück, sendet die Regelschleife die Vorgabe erneut, bis sie ankommt oder ein Nutzer selbst einen Befehl gibt. Wiederholungen erzeugen weder Ereignis noch Aufgabe.
+- **Nicht erreichte Geräte** sind ebenso gesperrt. Kommt Home Assistant zurück, sendet die Regelschleife die Vorgabe erneut, bis sie bestätigt ist oder ein Nutzer einen Befehl **gegen** die Vorgabe gibt. Ein gescheiterter Befehl in Richtung der Vorgabe beendet das nicht. Wiederholungen erzeugen weder Ereignis noch Aufgabe. Das gilt auch für gesperrte und geschlossene Mandanten, dort ohne Aufgabe.
+- **Bestätigt** ist die Vorgabe nur durch einen erfolgreichen Befehl **seit** der jüngsten Notabschaltung für dieses Gerät, auch durch die Rückmeldung eines Nutzers an der Karte. Der gespeicherte Zustand allein genügt nicht: Das Gerät kann von Hand geschaltet oder gerade erst angelegt sein. `fulfilled` und das erneute Senden folgen derselben Regel. Ein MQTT-Aktor bleibt unbestätigt, bis es einen Broker-Client gibt.
 - **Offene Aufgaben der Automatik** für gehaltene Geräte werden geschlossen, damit niemand sie danach abarbeitet.
-- **Oberfläche:** Ein Banner zeigt Szenario, Zeit, betroffene Geräte und welche noch nicht in der Vorgabe sind. Ab Gärtner enthält es die Freigabe mit Rückfrage. Wer ausgelöst hat, zeigt die Oberfläche nicht und liefert die API nicht (Datenminimierung); die Person selbst sieht es in ihrer Datenauskunft.
+- **Oberfläche:** Ein Banner zeigt Szenario, Zeit, betroffene Geräte und welche nicht bestätigt sind, für jeden Betrachter und nach dem Neuladen gleich. Die Karte eines unbestätigten Geräts zeigt „Unbekannt“ statt eines gespeicherten Zustands, der nur zufällig der Vorgabe entspricht. Ab Gärtner enthält es die Freigabe mit Rückfrage. Wer ausgelöst hat, zeigt die Oberfläche nicht und liefert die API nicht (Datenminimierung); die Person selbst sieht es in ihrer Datenauskunft.
 
 **Wahrheit der Rückmeldung:**
 - Ein Befehl ist nur dann erfolgreich (`success=true`, neuer Zustand, `is_online=true`), wenn er an das System des Geräts übergeben wurde. Sonst bleibt der bisherige Zustand bestehen.
@@ -1082,7 +1084,11 @@ class ControlEngine:
         sensor_readings: dict[str, float],
         actuator: dict,
     ) -> Optional[dict]:
-        """Prüft ob eine Regel auslöst."""
+        """Prüft ob eine Regel auslöst.
+
+        Ohne Messwert löst sie nichts aus; was eine Regel dann tut, die ihr Gerät schon hält,
+        steht in §1 „Regel gegen Zeitplan“.
+        """
         param = rule['sensor_parameter']
         if param not in sensor_readings:
             return None
@@ -1107,16 +1113,20 @@ class ControlEngine:
             if not is_on and seconds_since < hysteresis.get('min_off_duration_seconds', 60):
                 return None  # Noch in Mindestpause
 
-        if not is_on and should_on:
+        # Der Zustand, den die Regel will: „aus“ bei turn_off und beim Wert 0.
+        action = rule['action']
+        action_state = 'off' if action['command'] == 'turn_off' or action.get('value') == 0 else 'on'
+
+        if is_on != (action_state == 'on') and should_on:
             return {
-                'command': rule['action']['command'],
-                'value': rule['action'].get('value'),
-                'state': 'on',
+                'command': action['command'],
+                'value': action.get('value'),
+                'state': action_state,
                 'source': 'safety' if rule.get('is_safety_rule') else 'rule',
                 'source_key': rule['_key'],
                 'sensor_reading': reading,
             }
-        elif is_on and should_off:
+        elif is_on and action_state == 'on' and should_off:
             return {
                 'command': 'turn_off',
                 'value': None,

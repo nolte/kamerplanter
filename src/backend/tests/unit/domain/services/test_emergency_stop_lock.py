@@ -401,8 +401,8 @@ def test_only_the_wrapper_sends_automatic_commands():
         if isinstance(call, ast.Call) and isinstance(call.func, ast.Attribute) and call.func.attr == "_dispatch"
     }
 
-    # A person's command, a person's override, the stop itself, and the wrapper.
-    assert callers == {"send_command", "set_override", "_send_demand", "_dispatch_automatic"}
+    # A person (command and override), the stop itself, and the wrapper.
+    assert callers == {"_dispatch_for_person", "_send_demand", "_dispatch_automatic"}
 
 
 class TestTheClosedTenant:
