@@ -804,7 +804,8 @@ class SpeciesService:
             can_role_write=MembershipEngine.can_delete_resource,
         )
         deleted = self._repo.delete(key)
-        # After the species: a failed delete must not cost a garden its values, a row left behind has no effect.
+        # After the species: a failed delete must not cost a garden its values. A change that races this one can leave a
+        # row behind; it applies to no plant, stays out of the garden's export and can still be reset.
         if deleted and self._garden_targets is not None:
             self._garden_targets.delete_for_species(key)
         return deleted

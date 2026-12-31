@@ -69,7 +69,8 @@ class PhaseTargetNoteResponse(BaseModel):
 
     code: TargetNoteCode = Field(
         description="`far_from_catalogue`: `value` is the own, `reference_value` the catalogue's value. "
-        "`night_not_cooler`: the catalogue changed, `value` is the night, `reference_value` the day. "
+        "`night_not_cooler`: `value` is the night, `reference_value` the day; the catalogue changed, or two members "
+        "changed one of them at the same time. "
         "`vpd_mismatch`: `value` is the VPD target, `reference_value` the VPD of the day climate.",
         examples=["vpd_mismatch"],
     )

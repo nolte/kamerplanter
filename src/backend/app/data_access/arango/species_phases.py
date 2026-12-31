@@ -66,20 +66,25 @@ def phase_names_of_species(species_key: str) -> str:
     """
     return f"""
                     {_readable_species(species_key)}
-                    LET growth = species == null ? [] : (
-                        FOR lifecycle IN 1..1 OUTBOUND species {col.HAS_LIFECYCLE}
-                            FOR phase IN 1..1 OUTBOUND lifecycle {col.CONSISTS_OF}
-                                RETURN phase.name
-                    )
-                    LET sequence = species == null ? [] : (
-                        FOR binding IN {col.HAS_PHASE_SEQUENCE}
-                            FILTER binding._from == species._id
-                            FOR entry IN {col.PHASE_SEQUENCE_ENTRIES}
-                                FILTER entry.phase_sequence_key == PARSE_IDENTIFIER(binding._to).key
-                                LET definition = DOCUMENT("{col.PHASE_DEFINITIONS}", entry.phase_definition_key)
-                                RETURN definition == null ? null : definition.name
-                    )
-                    LET phase_names = UNION_DISTINCT(growth, sequence)"""
+                    {PHASE_NAMES}"""
+
+
+#: AQL ``LET``: ``phase_names`` of ``species``, for a query that already holds the gated document (``growth_phase_of``).
+PHASE_NAMES = f"""LET phase_names = species == null ? [] : UNION_DISTINCT(
+                        (
+                            FOR lifecycle IN 1..1 OUTBOUND species {col.HAS_LIFECYCLE}
+                                FOR phase IN 1..1 OUTBOUND lifecycle {col.CONSISTS_OF}
+                                    RETURN phase.name
+                        ),
+                        (
+                            FOR binding IN {col.HAS_PHASE_SEQUENCE}
+                                FILTER binding._from == species._id
+                                FOR step IN {col.PHASE_SEQUENCE_ENTRIES}
+                                    FILTER step.phase_sequence_key == PARSE_IDENTIFIER(binding._to).key
+                                    LET step_definition = DOCUMENT("{col.PHASE_DEFINITIONS}", step.phase_definition_key)
+                                    RETURN step_definition == null ? null : step_definition.name
+                        )
+                    )"""
 
 
 def growth_phase_of(phase_key: str, species_key: str) -> str:

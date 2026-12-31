@@ -194,7 +194,7 @@ def _is_far(name: str, value: float, reference: float) -> bool:
 
 
 def _night_notes(targets: dict[str, EffectiveTarget], own: GardenPhaseTargets | None) -> list[TargetNote]:
-    """Saving refuses such a pair; it appears when the catalogue changed afterwards."""
+    """Saving refuses such a pair; it appears when the catalogue changed afterwards or two members saved at once."""
     pair = night_cooler_violation(ResolvedPhaseTargets(targets)) if own is not None else None
     if pair is None or pair[0].value is None or pair[1].value is None:
         return []
@@ -211,7 +211,7 @@ def _night_notes(targets: dict[str, EffectiveTarget], own: GardenPhaseTargets | 
 def _laid_over(catalogue: RequirementProfile, targets: dict[str, EffectiveTarget]) -> RequirementProfile:
     """The catalogue's profile carrying the effective values.
 
-    ``model_copy`` does not validate: a pair a later catalogue change made invalid must stay readable.
+    ``model_copy`` does not validate: a pair that became invalid after it was saved must stay readable.
     """
     update: dict[str, Any] = {name: target.value for name, target in targets.items()}
     hours = targets["photoperiod_hours"]

@@ -67,6 +67,7 @@ _DOCUMENTS = (
 )
 _EDGES = (
     col.HAS_LIFECYCLE,
+    col.HAS_PHASE_SEQUENCE,
     col.CONSISTS_OF,
     col.REQUIRES_PROFILE,
     col.ADJACENT_TO,

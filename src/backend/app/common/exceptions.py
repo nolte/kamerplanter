@@ -569,7 +569,7 @@ class InvalidRunStateError(KamerplanterError):
 
 
 class ValidationError(KamerplanterError):
-    def __init__(self, message: str, details: list[dict[str, str]] | None = None) -> None:
+    def __init__(self, message: str, details: list[dict[str, Any]] | None = None) -> None:
         super().__init__(
             message=message,
             error_code="VALIDATION_ERROR",

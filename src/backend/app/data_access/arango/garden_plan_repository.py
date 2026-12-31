@@ -55,7 +55,7 @@ from app.data_access.arango.slot_rules_fence import (
     require_fence,
     take_slot_rules,
 )
-from app.data_access.arango.species_phases import growth_phase_of
+from app.data_access.arango.species_phases import PHASE_NAMES, growth_phase_of
 from app.data_access.arango.tenant_scope import readable_or_null, tenant_union_with_grants_predicate
 from app.data_access.arango.transactions import StreamTransaction, TransactionCollection, stream_transaction
 from app.data_access.arango.watering_queries import last_waterings
@@ -918,8 +918,10 @@ class ArangoGardenPlanRepository(IGardenPlanRepository):
                             LIMIT 1
                             RETURN requirement
                     )
-                    // The garden's own light hours for this species and phase (#3460), by the unique index.
-                    LET own = (species == null OR phase_code == null) ? null : FIRST(
+                    {PHASE_NAMES}
+                    // The garden's own light hours for this species and phase (#3460), by the unique index. A phase the
+                    // species no longer has takes none, the rule of ``PhaseTargetService.resolve``.
+                    LET own = phase_code NOT IN phase_names ? null : FIRST(
                         FOR t IN @@own_targets
                             FILTER t.tenant_key == @tenant_key
                             FILTER t.species_key == species._key AND t.phase_name == phase_code

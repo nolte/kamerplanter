@@ -258,6 +258,39 @@ def test_a_species_that_is_no_longer_granted_loses_the_own_value_too(client: Tes
     assert client.get("/api/v1/t/garden/species/secret/phase-targets").status_code == 404
 
 
+def test_values_of_a_species_that_is_no_longer_granted_can_be_reset_but_not_set(client: TestClient, db: Any) -> None:
+    _species(db, "secret", tenant=_OTHER)
+    grant = db.collection("tenant_has_access").insert({"_from": f"tenants/{_TENANT}", "_to": "species/secret"})
+    _set(client, {"photoperiod_hours": 16}, species="secret")
+    db.collection("tenant_has_access").delete(grant["_key"])
+
+    url = "/api/v1/t/garden/species/secret/phase-targets/phase"
+    refused = client.patch(url, params={"phase_name": "vegetative"}, json={"photoperiod_hours": 15})
+    assert refused.status_code == 404
+    answer = _set(client, {"photoperiod_hours": None}, species="secret")
+
+    assert answer["has_catalogue_profile"] is False, "the reset showed the other garden's catalogue values"
+    assert db.collection("garden_phase_targets").count() == 0
+
+
+def test_a_species_bound_to_another_sequence_leaves_the_value_of_the_old_phase_without_effect(
+    client: TestClient, db: Any
+) -> None:
+    db.collection("consists_of").delete_match({"_from": "lifecycle_configs/lc-tomato"})
+    plant = _plant(db, "p1", "tomato", "e-veg")
+    _set(client, {"photoperiod_hours": 16})
+    assert _hours(client, db, plant) == (16, "garden")
+
+    db.collection("phase_sequences").insert({"_key": "seq-2", "name": "other", "is_system": True})
+    db.collection("phase_definitions").insert({"_key": "def-leaf", "name": "leafy", "typical_duration_days": 30})
+    db.collection("phase_sequence_entries").insert(
+        {"_key": "e-leaf", "phase_sequence_key": "seq-2", "phase_definition_key": "def-leaf", "sequence_order": 1}
+    )
+    db.collection("has_phase_sequence").update_match({"_from": "species/tomato"}, {"_to": "phase_sequences/seq-2"})
+
+    assert _hours(client, db, plant) == (None, "none")
+
+
 def test_two_members_writing_at_once_keep_both_values(database: Any, db: Any) -> None:
     repo = ArangoGardenPhaseTargetRepository(database)
     changes: list[dict[str, Any]] = [{"photoperiod_hours": 16.0}, {"co2_ppm": 900}, {"humidity_day_percent": 60}]

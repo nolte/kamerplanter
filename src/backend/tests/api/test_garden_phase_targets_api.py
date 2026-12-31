@@ -122,6 +122,21 @@ def test_a_species_the_garden_cannot_see_is_not_found(
     assert _patch(client, {"photoperiod_hours": 16}, species="secret", garden="club").status_code == 200
 
 
+def test_values_of_a_species_no_longer_readable_can_only_be_reset(
+    client: TestClient, repo: FakeGardenPhaseTargetRepository
+) -> None:
+    repo.change("secret", "vegetative", {"photoperiod_hours": 16.0}, tenant_key="key-garden")
+
+    assert _patch(client, {"photoperiod_hours": 15}, species="secret").status_code == 404
+    assert _patch(client, {"photoperiod_hours": None, "co2_ppm": 900}, species="secret").status_code == 404
+    assert _patch(client, {}, species="secret").status_code == 404
+    assert _patch(client, {"photoperiod_hours": None}, species="secret", role="viewer").status_code == 403
+    assert _patch(client, {"photoperiod_hours": None}, species="secret").status_code == 200
+
+    assert repo.records == {}
+    assert _patch(client, {"photoperiod_hours": None}, species="secret").status_code == 404, "nothing stored any more"
+
+
 def test_an_unknown_phase_is_not_found(client: TestClient, repo: FakeGardenPhaseTargetRepository) -> None:
     assert client.get(_url(), params={"phase_name": "nope"}).status_code == 404
     assert _patch(client, {"photoperiod_hours": 16}, phase="nope").status_code == 404
@@ -204,6 +219,23 @@ def test_no_vpd_target_differs_from_not_set(client: TestClient) -> None:
     reset = _patch(client, {"no_vpd_target": False}).json()
     assert reset["targets"]["vpd_target_kpa"]["source"] == "catalogue"
     assert reset["has_own_values"] is False
+
+
+def test_resetting_the_vpd_target_also_ends_no_vpd_target(
+    client: TestClient, repo: FakeGardenPhaseTargetRepository
+) -> None:
+    _patch(client, {"no_vpd_target": True})
+
+    reset = _patch(client, {"vpd_target_kpa": None}).json()
+
+    assert reset["targets"]["vpd_target_kpa"]["source"] == "catalogue"
+    assert repo.records == {}
+
+
+def test_a_refused_night_states_both_temperatures_as_numbers(client: TestClient) -> None:
+    (detail,) = _patch(client, {"temperature_night_c": 24.5}).json()["details"]
+
+    assert (detail["value"], detail["reference_value"]) == (24.5, 24)
 
 
 def test_values_of_a_phase_that_is_gone_are_listed_and_only_removable(

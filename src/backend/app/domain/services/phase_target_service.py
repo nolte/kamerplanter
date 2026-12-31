@@ -65,7 +65,8 @@ class PhaseTargetService:
         """The targets that apply to ``species_key`` in ``phase_name``.
 
         ``growth_phase`` is the catalogue phase the caller matched by the rule of ``growth_phase_of``; ``None`` = the
-        catalogue has no unambiguous one. Own values of a species the garden may no longer read do not apply.
+        catalogue has no unambiguous one. Own values of a species the garden may no longer read, or of a phase the
+        species no longer has, do not apply.
         """
         catalogue = (
             self._phases.get_requirement_profile(growth_phase.key)
@@ -106,13 +107,16 @@ class PhaseTargetService:
 
         Raises:
             NotFoundError: the garden may not read the species, or the species has no such phase. Values left over
-                from a phase that is gone can still be reset, not extended.
+                from a phase or a species that is gone can still be reset, not extended.
             ValidationError: with the change the night would not be cooler than the day.
         """
-        repo = self._require_species(species_key, tenant_key)
-        stored = repo.get_for_phase(species_key, phase_name, tenant_key=tenant_key)
-        exists = self.phase_exists(species_key, phase_name, tenant_key=tenant_key)
+        repo = self._target_repo()
+        stored = repo.get_for_phase(species_key, phase_name, tenant_key=tenant_key) if tenant_key else None
         sets_a_value = any(value is not None for value in changes.values())
+        if stored is None or not changes or sets_a_value:
+            # A garden may always take back what it stored, also for a species it can no longer read.
+            self._require_species(species_key, tenant_key)
+        exists = self.phase_exists(species_key, phase_name, tenant_key=tenant_key)
         if not exists and (stored is None or sets_a_value):
             raise NotFoundError("GrowthPhase", phase_name)
         before = stored or GardenPhaseTargets(tenant_key=tenant_key, species_key=species_key, phase_name=phase_name)
@@ -137,15 +141,21 @@ class PhaseTargetService:
             return None
         if readable_species(self._species, species_key, tenant_key) is None:
             return None
-        return self._targets.get_for_phase(species_key, phase_name, tenant_key=tenant_key)
+        own = self._targets.get_for_phase(species_key, phase_name, tenant_key=tenant_key)
+        # Without own values there is nothing to rule out, so the phase names are not asked for.
+        return own if own and self.phase_exists(species_key, phase_name, tenant_key=tenant_key) else None
+
+    def _target_repo(self) -> IGardenPhaseTargetRepository:
+        if self._targets is None:
+            raise RuntimeError("PhaseTargetService was built without the garden's own targets.")
+        return self._targets
 
     def _require_species(self, species_key: str, tenant_key: str) -> IGardenPhaseTargetRepository:
         """The repository, once the garden is known and may read the species; unknown and foreign alike are a 404."""
-        if self._targets is None or self._species is None:
-            raise RuntimeError("PhaseTargetService was built without the garden's own targets.")
-        if not tenant_key or readable_species(self._species, species_key, tenant_key) is None:
+        repo = self._target_repo()
+        if not tenant_key or self._species is None or readable_species(self._species, species_key, tenant_key) is None:
             raise NotFoundError("Species", species_key)
-        return self._targets
+        return repo
 
     def _view(
         self, species_key: str, phase_name: str, own: GardenPhaseTargets | None, exists: bool, tenant_key: str
@@ -162,7 +172,16 @@ class PhaseTargetService:
         day, night = pair
         reason = f"The night ({_stated(night)}) must be cooler than the day ({_stated(day)})."
         raise ValidationError(
-            reason, details=[{"field": "temperature_night_c", "reason": reason, "code": NIGHT_NOT_COOLER_CODE}]
+            reason,
+            details=[
+                {
+                    "field": "temperature_night_c",
+                    "reason": reason,
+                    "code": NIGHT_NOT_COOLER_CODE,
+                    "value": night.value,
+                    "reference_value": day.value,
+                }
+            ],
         )
 
 

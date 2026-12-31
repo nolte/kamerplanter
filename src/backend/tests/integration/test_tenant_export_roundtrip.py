@@ -583,6 +583,39 @@ def _timeline(db, tenant: str) -> list[tuple[str, str]]:
     return sorted((e["event_type"], e["occurred_at"]) for e in rows if e["event_type"] != "moved")
 
 
+def test_own_targets_of_a_species_the_garden_only_borrowed_do_not_block_its_export(source, target, tmp_path) -> None:
+    """REQ-003 §3a (F-58) - before and after the share is revoked, and once the species is gone."""
+    _seed_tenant(source, A)
+    _seed_tenant(source, B)
+    borrowed = f"{B}-sp-own"
+    grant = source.collection("tenant_has_access").insert({"_from": f"tenants/{A}", "_to": f"species/{borrowed}"})
+    source.collection("garden_phase_targets").insert(
+        {"tenant_key": A, "species_key": borrowed, "phase_name": "vegetative", "photoperiod_hours": 14.0}
+    )
+    src = _service(source, tmp_path / "src")
+
+    def exported() -> tuple[bytes, list[str]]:
+        archive = _export(src, source, A)
+        return archive, sorted(row["species_key"] for row in _parts(archive)["collections/garden_phase_targets.jsonl"])
+
+    kept = sorted([f"{A}-sp-own", "sp-global"])
+    assert exported()[1] == kept
+    source.collection("tenant_has_access").delete(grant["_key"])
+    archive, keys = exported()
+    assert keys == kept
+    source.collection("species").delete(borrowed)
+    assert exported()[1] == kept
+
+    target.collection("users").insert(
+        {"_key": "new-lead", "email": "new-lead@example.com", "display_name": "L", "account_type": "human"}
+    )
+    finished = _request_and_run(
+        _service(target, tmp_path / "dst"), archive, {f"{A}-{LEAD}": _grant("new-lead@example.com")}
+    )
+    assert finished.status == "completed", finished
+    assert finished.report["garden_phase_targets"] == 2
+
+
 def test_the_timelines_are_told_again_after_an_import(source, target, tmp_path) -> None:
     """REQ-055 PS-EVT-006, F-26 acceptance-4: the archive holds no plant events; the sources in it do."""
     seeded = _seed_tenant(source, A)

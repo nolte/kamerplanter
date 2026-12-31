@@ -74,15 +74,18 @@ class GardenPhaseTargets(PhaseTargetValues):
     def with_changes(self, changes: dict[str, Any]) -> GardenPhaseTargets:
         """A validated copy with ``changes`` laid over it; ``None`` resets a field.
 
-        Setting one of the two VPD statements replaces the other one.
+        See :func:`vpd_statement_replaced` for the two VPD statements.
         """
         merged = {**self.model_dump(by_alias=True), **vpd_statement_replaced(changes)}
         return GardenPhaseTargets.model_validate(merged)
 
 
 def vpd_statement_replaced(changes: dict[str, Any]) -> dict[str, Any]:
-    """``changes`` with the VPD statement they replace reset: a number ends "no target", and the other way round."""
-    if changes.get("vpd_target_kpa") is not None and "no_vpd_target" not in changes:
+    """``changes`` with the VPD statement they replace reset: a number ends "no target", and the other way round.
+
+    The garden states one thing about the VPD, so resetting the number (``None``) resets "no target" as well.
+    """
+    if "vpd_target_kpa" in changes and "no_vpd_target" not in changes:
         return {**changes, "no_vpd_target": None}
     if changes.get("no_vpd_target"):
         return {"vpd_target_kpa": None, **changes}
