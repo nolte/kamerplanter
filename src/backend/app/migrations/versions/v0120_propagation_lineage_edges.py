@@ -203,6 +203,11 @@ class PropagationLineageEdgesMigration(Migration):
             details = {**counts["details"], "will_insert": len(rows)}
             self._log("propagation_lineage_edges_dry_run", counts["scanned"], details)
             return self._report(scanned=counts["scanned"], changed=0, dry_run=True, details=details)
+        rows, counts = self._read_plan(db)
+        if not rows:  # Nothing to add: do not lock the lineage. Otherwise the plan is read again under the lock.
+            details = {**counts["details"], "inserted": 0}
+            self._log("propagation_lineage_edges_applied", counts["scanned"], details)
+            return self._report(scanned=counts["scanned"], changed=0, dry_run=False, details=details)
         with stream_transaction(
             db,
             write=[self.EDGES],
