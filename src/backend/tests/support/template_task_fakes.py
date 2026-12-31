@@ -9,8 +9,11 @@ activity edges it was asked for. Shared by the unit tier and the API tier.
 from __future__ import annotations
 
 from app.common.exceptions import NotFoundError
-from app.domain.models.task import TaskTemplate
+from app.domain.models.task import TaskTemplate, WorkflowTemplate
 from tests.support.task_completion_fakes import FakeTaskRepo
+
+#: The shared plan every global step of these doubles hangs on: without a plan a step is nobody's (F-61).
+SHARED_PLAN = "wf_shared"
 
 
 class TemplateTaskRepo(FakeTaskRepo):
@@ -26,6 +29,9 @@ class TemplateTaskRepo(FakeTaskRepo):
             raise NotFoundError("TaskTemplate", key)
         return self.task_templates[key].model_copy(deep=True)
 
+    def get_workflow_template_by_key(self, key: str) -> WorkflowTemplate | None:
+        return WorkflowTemplate(_key=key, tenant_key="", name="Shared plan") if key == SHARED_PLAN else None
+
     def create_tasks_atomic(self, tasks, *, tenant_key):
         if self.fail_atomic:
             raise ConnectionError("the transaction was aborted")
@@ -36,5 +42,7 @@ class TemplateTaskRepo(FakeTaskRepo):
 
 
 def task_template(key: str, tenant_key: str, **overrides) -> TaskTemplate:
-    """A task template of ``tenant_key`` (``""`` = a global one)."""
-    return TaskTemplate(**{"_key": key, "tenant_key": tenant_key, "name": f"Task {key}", **overrides})
+    """A task template of ``tenant_key`` (``""`` = a global one, a step of the shared plan)."""
+    plan = None if tenant_key else SHARED_PLAN
+    base = {"_key": key, "tenant_key": tenant_key, "name": f"Task {key}", "workflow_template_key": plan}
+    return TaskTemplate(**{**base, **overrides})

@@ -325,6 +325,8 @@ class TestVersionSmoke:
     #: none; v0120 (#3468) removes the ``descended_from`` edges it marked; v0121 (#3456)
     #: puts back the toxicity values it kept on the row; v0122 (F-26) removes the events told afterwards.
     _REVERSIBLE_BESIDES_BASELINE = frozenset({"0104", "0110", "0111", "0112", "0118", "0119", "0120", "0121", "0122"})
+    #: puts back the toxicity values it kept on the row; v0123 (F-61) empties the tenant of the plan steps it marked.
+    _REVERSIBLE_BESIDES_BASELINE = frozenset({"0104", "0110", "0111", "0112", "0118", "0119", "0120", "0121", "0123"})
 
     def test_baseline_and_the_declared_marker_migrations_are_the_only_reversible(self):
         migrations = _migrations()

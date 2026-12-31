@@ -670,6 +670,24 @@ class TaskService:
     def get_task_template(self, key: str) -> TaskTemplate:
         return self._repo.get_task_template_or_raise(key)
 
+    def _anchored_task_template(self, key: str, *, tenant_key: str) -> TaskTemplate:
+        """Load a task template with its owner, or 404 when it is not the caller's or shared (F-61).
+
+        A template without its own ``tenant_key`` belongs to whoever owns its plan: the steps of a garden's own plan
+        copy were written unstamped until F-61. Only below a shared plan is it shared. Without a plan nothing says
+        whose it was, so it is refused (fail closed). The owner is filled in on the returned model, so an owner's
+        write also stores it.
+        """
+        tt = self.get_task_template(key)
+        if not tt.tenant_key:
+            plan_key = tt.workflow_template_key
+            plan = self._repo.get_workflow_template_by_key(plan_key) if plan_key else None
+            if plan is None:
+                raise NotFoundError("TaskTemplate", key)
+            tt.tenant_key = plan.tenant_key or ""
+        verify_tenant_read_access(tt, tenant_key, "TaskTemplate")
+        return tt
+
     def get_task_template_for_read(self, key: str, *, tenant_key: str) -> TaskTemplate:
         """Load a task template the caller is allowed to read (SEC-001, #965).
 
@@ -678,20 +696,17 @@ class TaskService:
         ``tenant_key``, but the single-template ``GET`` was left on the unanchored
         :meth:`get_task_template` primitive — a member of *any* tenant could fetch
         another tenant's private template by key, and the keys are ArangoDB
-        auto-generated and enumerable. This mirrors the write guard exactly: the
-        entity's own ``tenant_key`` is verified against the caller through
-        :func:`verify_tenant_read_access`, so a foreign template answers
-        ``NotFoundError`` (404, never a cross-tenant oracle) while the global
-        catalogue (``tenant_key == ""``) stays readable so #324 is not re-broken.
+        auto-generated and enumerable. The owner is verified as on the write paths
+        (:meth:`_anchored_task_template`), so a foreign template answers
+        ``NotFoundError`` (404, never a cross-tenant oracle) while the steps of a
+        shared plan stay readable so #324 is not re-broken.
 
         The bare :meth:`get_task_template` stays as the internal primitive the
         three write/enrichment methods compose with their own parent-based checks;
         this is the anchored read for the HTTP ``GET``. ``tenant_key`` is
         keyword-only (#948) so a route that forgets to thread it fails loudly.
         """
-        tt = self.get_task_template(key)
-        verify_tenant_read_access(tt, tenant_key, "TaskTemplate")
-        return tt
+        return self._anchored_task_template(key, tenant_key=tenant_key)
 
     @staticmethod
     def _refuse_a_shared_task_template(template: TaskTemplate) -> None:
@@ -805,8 +820,7 @@ class TaskService:
           move can neither leave a system workflow's contents editable nor land in
           one.
         """
-        tt = self.get_task_template(key)
-        verify_tenant_read_access(tt, tenant_key, "TaskTemplate")
+        tt = self._anchored_task_template(key, tenant_key=tenant_key)
         self._refuse_writing_into_a_system_workflow(tt.workflow_template_key)
         self._refuse_a_shared_task_template(tt)
         fields = _allowed(data, TASK_TEMPLATE_UPDATABLE_FIELDS)
@@ -836,8 +850,7 @@ class TaskService:
         missing, so a route that forgets to thread it fails loudly rather than
         deleting across the isolation boundary.
         """
-        tt = self.get_task_template(key)
-        verify_tenant_read_access(tt, tenant_key, "TaskTemplate")
+        tt = self._anchored_task_template(key, tenant_key=tenant_key)
         self._refuse_writing_into_a_system_workflow(tt.workflow_template_key)
         self._refuse_a_shared_task_template(tt)
         return self._repo.delete_task_template(key)
@@ -1189,9 +1202,7 @@ class TaskService:
             return []
         templates: list[TaskTemplate] = []
         for key in keys:
-            template: TaskTemplate = self._repo.get_task_template_or_raise(key)
-            verify_tenant_read_access(template, tenant_key, "TaskTemplate")
-            templates += [template]
+            templates += [self._anchored_task_template(key, tenant_key=tenant_key)]
         now = datetime.now(UTC)
         tasks: list[Task] = []
         for template in templates:

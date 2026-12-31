@@ -48,7 +48,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from app.common.exceptions import ForbiddenError, NotFoundError, ValidationError
+from app.common.exceptions import NotFoundError, ValidationError
 from app.domain.models.task import TaskTemplate, WorkflowPhase, WorkflowTemplate
 from app.domain.services.task_service import TaskService
 from tests.conftest import wire_or_raise
@@ -333,20 +333,18 @@ class TestTheTenantsOwnWorkflowStillAcceptsChildren:
         repo.delete_task_template.assert_called_once()
 
     def test_a_global_standalone_template_is_not_editable(self) -> None:
-        """A standalone template with no owner (``tenant_key == ""``) is shared, not editable (#2101).
+        """A standalone template with no owner (``tenant_key == ""``) is nobody's (#2101, F-61): 404 like the read.
 
-        Migration ``v0035`` lands the templates it could not attribute in the global
-        catalogue. This test used to pin them **editable** by every tenant — the
-        positive direction of #324 — and thereby certified the defect: the read side
-        of the hybrid catalogue admits ``""``, the write side must not. Newly created
-        templates are stamped with their owner and stay editable by it
-        (``test_the_callers_own_task_template_is_still_editable_and_deletable``).
+        Migration ``v0035`` left the templates it could not attribute without an owner. This
+        test used to pin them **editable** by every tenant, then refused with a 403 while the
+        read showed them. Newly created templates are stamped with their owner and stay
+        editable by it (``test_the_callers_own_task_template_is_still_editable_and_deletable``).
         """
         service, repo = _service(_template(tenant_key=""))
 
-        with pytest.raises(ForbiddenError):
+        with pytest.raises(NotFoundError):
             service.update_task_template("tt-1", {"name": "Umbenannt"}, tenant_key=TENANT_KEY)
-        with pytest.raises(ForbiddenError):
+        with pytest.raises(NotFoundError):
             service.delete_task_template("tt-1", tenant_key=TENANT_KEY)
         repo.update_task_template.assert_not_called()
         repo.delete_task_template.assert_not_called()
@@ -516,9 +514,17 @@ class TestSingleTemplateReadIsTenantScoped:
         assert service.get_task_template_for_read("tt-1", tenant_key=TENANT_KEY).key == "tt-1"
 
     def test_a_global_template_stays_readable(self) -> None:
-        service, _ = _service(_template(tenant_key=""))
+        service, _ = _service(_template(tenant_key="", workflow_template_key=SYSTEM_WORKFLOW))
 
         assert service.get_task_template_for_read("tt-1", tenant_key=TENANT_KEY).key == "tt-1"
+
+    @pytest.mark.parametrize("plan", [None, "wf-gone", FOREIGN_WORKFLOW])
+    def test_an_ownerless_template_is_shared_only_below_a_shared_plan(self, plan: str | None) -> None:
+        """F-61: no plan, a deleted plan and another tenant's plan all answer 404."""
+        service, _ = _service(_template(tenant_key="", workflow_template_key=plan))
+
+        with pytest.raises(NotFoundError):
+            service.get_task_template_for_read("tt-1", tenant_key=TENANT_KEY)
 
     def test_a_foreign_tenants_template_is_a_404(self) -> None:
         service, _ = _service(_template(tenant_key=FOREIGN_TENANT_KEY))
