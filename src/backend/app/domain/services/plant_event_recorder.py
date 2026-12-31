@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
+from threading import Lock
 from time import monotonic
 
 import structlog
@@ -17,6 +18,10 @@ from app.domain.interfaces.plant_event_repository import IPlantEventRepository
 #: What is not written by then is left to the reconciliation.
 MAX_RECORDING_SECONDS = 3.0
 
+#: After an index that did not answer in time or at all, nothing is recorded for this long: an action that writes many
+#: sources one by one, or many requests at once, must not wait for the deadline each time.
+PAUSE_SECONDS = 30.0
+
 logger = structlog.get_logger(__name__)
 
 
@@ -24,7 +29,8 @@ class PlantEventRecorder:
     """Records what a committed action did to its plants, best effort.
 
     It runs after the commit of the source (operator decision 2026-11-17), so nothing here can undo or refuse the
-    action: every failure is logged and counted, and the reconciliation (F-26) records what is missing.
+    action: every failure is logged and counted, and the reconciliation (F-26) records what is missing. There is one
+    recorder per process (``get_connection``), so its pause holds for every request and thread of it.
     """
 
     def __init__(
@@ -37,12 +43,39 @@ class PlantEventRecorder:
         self._repository = repository
         self._engine = engine
         self._on_failure = on_failure
+        self._lock = Lock()
+        self._paused_until: float | None = None
+        self._left_out = 0
 
     def record(self, changes: Sequence[SourceChange]) -> None:
+        if self._is_paused():
+            self._on_failure()
+            return
         try:
             self._record(changes)
         except Exception as exc:  # noqa: BLE001 - the source is stored; no failure of the index may reach the action
             self._failed(sorted({change.collection for change in changes}), len(changes), exc)
+            if isinstance(exc, OSError):  # a timeout or no connection
+                self._pause()
+
+    def _is_paused(self) -> bool:
+        """Whether this recording is left out; the first one after the pause says how many were."""
+        with self._lock:
+            if self._paused_until is None:
+                return False
+            if monotonic() < self._paused_until:
+                self._left_out += 1
+                return True
+            left_out, self._left_out, self._paused_until = self._left_out, 0, None
+        logger.warning("plant_event_recording_resumed", left_out=left_out)
+        return False
+
+    def _pause(self) -> None:
+        with self._lock:
+            already = self._paused_until is not None
+            self._paused_until = monotonic() + PAUSE_SECONDS
+        if not already:  # several requests may have waited at the same time
+            logger.warning("plant_event_recording_paused", seconds=PAUSE_SECONDS)
 
     def _failed(self, collections: list[str], changes: int, exc: Exception) -> None:
         self._on_failure()

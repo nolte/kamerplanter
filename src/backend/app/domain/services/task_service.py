@@ -2626,6 +2626,7 @@ class TaskService:
     # "not found" text an unknown key produces, so the batch envelope is not a
     # cross-tenant oracle either.
 
+    @source_change_batch()
     def batch_status_change(
         self,
         task_keys: list[str],
@@ -2823,6 +2824,7 @@ class TaskService:
         except Exception as exc:  # noqa: BLE001 — see above; the failure is logged by type, never by text
             logger.error("task_completion.follow_up_failed", task_key=task.key, error_type=type(exc).__name__)
 
+    @source_change_batch()
     def batch_reopen(
         self,
         task_keys: list[str],

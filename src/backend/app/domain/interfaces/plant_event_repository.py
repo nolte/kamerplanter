@@ -9,7 +9,10 @@ from app.domain.models.plant_event import EventPlan
 
 
 class IPlantEventRepository(ABC):
-    """The plant event index (REQ-055 §11). Its only writer is ``PlantEventRecorder`` (PS-EVT-015)."""
+    """The plant event index (REQ-055 §11). Its only writer is ``PlantEventRecorder`` (PS-EVT-015).
+
+    An index that does not answer in time or at all raises an :class:`OSError` (``TimeoutError``, ``ConnectionError``).
+    """
 
     @abstractmethod
     def load_sources(self, keys: Mapping[str, Sequence[str]], *, until: float) -> dict[tuple[str, str], dict[str, Any]]:

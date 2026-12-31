@@ -504,6 +504,60 @@ class TestPlaces:
         assert _state(db) == [("p1", "watered", True), ("p2", "watered", False)]
         assert events(db)[0]["occurred_at"].startswith("2026-04-20")
 
+    def test_a_wrong_day_corrected_brings_the_events_back_to_the_same_plants(self, db) -> None:
+        """2026 typed as 2025, and back; the neighbours changed in between."""
+        db.collection(col.PLANT_INSTANCES).update({"_key": "p2", "planted_on": "2026-05-01"})
+        key = self._log(db, slot_keys=["s1", "s2"])
+        self._edit(db, key, logged_at="2026-04-20T08:00:00+00:00")
+        assert _state(db) == [("p1", "watered", True), ("p2", "watered", False)]
+        _swap(db)
+        db.collection(col.PLANT_INSTANCES).update({"_key": "p2", "slot_key": "s9"})
+        self._edit(db, key, logged_at=AT.isoformat(), volume_liters=7)
+        assert _state(db) == [("p1", "watered", True), ("p2", "watered", True)]
+        assert {(e["occurred_at"], e["payload"]["total_volume_liters"]) for e in events(db)} == {
+            ("2026-05-04T09:30:00Z", 7)
+        }
+
+    def test_a_corrected_bed_line_brings_them_back_too(self, db) -> None:
+        db.collection(col.PLANT_INSTANCES).update({"_key": "p2", "planted_on": "2026-05-01"})
+        lines = ArangoCareEventRepository(db)
+        key = _care(db, plant_keys=[])
+        for day, shown in ((datetime(2026, 4, 20, tzinfo=UTC), False), (AT, True)):
+            data = {"category": "pruning", "plant_keys": [], "supersedes_key": key, "performed_at": day}
+            line = CareEvent(tenant_key=A, site_key="site_a", location_key="bed", performed_by_user_key=USER, **data)
+            key = lines.supersede(key, line, tenant_key=A).key
+            assert _state(db) == [("p1", "pruned", True), ("p2", "pruned", shown)]
+
+    def test_a_slot_named_again_brings_back_its_plant_and_not_the_new_one(self, db) -> None:
+        key = self._log(db, slot_keys=["s1", "s2"])
+        self._edit(db, key, slot_keys=["s2"])
+        _swap(db)
+        self._edit(db, key, slot_keys=["s1", "s2"])
+        assert _state(db) == [("p1", "watered", True), ("p2", "watered", True)]
+
+    def test_what_is_hidden_for_another_reason_stays_hidden(self, db) -> None:
+        """A cancelled line, a photo out of the gallery, a plant that is gone, a slot no longer named."""
+        lines = ArangoCareEventRepository(db)
+        cancelled = _care(db, plant_keys=[])
+        lines.void(cancelled, tenant_key=A, voided_by=USER, reason="undo", at=AT)
+        _generic(db, col.CARE_EVENTS)._update_doc_fields(cancelled, {"performed_at": "2026-05-06T00:00:00Z"})
+        photo = _photo(db)
+        plants = ArangoPlantInstanceRepository(db)
+        plant = plants.get_or_raise("p1").model_copy(update={"photo_refs": []})
+        plants.write_fields("p1", plant, ("photo_refs",))
+        _generic(db, col.ATTACHMENTS)._update_doc_fields(photo, {"taken_on": "2026-05-06"})
+        assert events(db) == []
+
+        db.collection(col.PLANT_EVENTS).truncate()
+        key = self._log(db, slot_keys=["s1", "s2"])
+        self._edit(db, key, slot_keys=["s2"])
+        self._edit(db, key, volume_liters=3)
+        assert _state(db) == [("p1", "watered", False), ("p2", "watered", True)]
+        self._edit(db, key, slot_keys=["s1"])
+        db.collection(col.PLANT_INSTANCES).delete("p2")
+        self._edit(db, key, slot_keys=["s1", "s2"])
+        assert _state(db) == [("p1", "watered", True), ("p2", "watered", False)]
+
     def test_plants_named_instead_of_the_slot_are_the_plants(self, db) -> None:
         key = self._log(db, slot_keys=["s1"])
         self._edit(db, key, plant_keys=["p2"])

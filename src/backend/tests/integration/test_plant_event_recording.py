@@ -125,6 +125,18 @@ class TestOneBadSource:
 
 
 class TestTheTimeOfARecording:
+    def test_a_statement_the_server_ends_pauses_the_recording(self, db, monkeypatch) -> None:
+        """Measured on the driver's own error: the server kills the statement, no second one is tried."""
+        monkeypatch.setattr(plant_event_repository, "MAX_STATEMENT_SECONDS", 0.2)
+        monkeypatch.setattr(plant_event_repository, "_RESOLVE", "FOR d IN @drafts RETURN SLEEP(3)")
+        before = REGISTRY.get_sample_value(FAILURES) or 0
+        logs = ArangoWateringLogRepository(db)
+        logs.create(_log())
+        monkeypatch.undo()
+        logs.create(_log())
+        assert _event_count(db) == 0, "the second write falls into the pause"
+        assert REGISTRY.get_sample_value(FAILURES) == before + 2
+
     def test_is_limited_as_a_whole(self, db, monkeypatch) -> None:
         """Statements that each stay under their own limit still end at the limit of the recording."""
         clock = [100.0]

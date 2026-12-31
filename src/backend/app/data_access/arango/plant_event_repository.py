@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime
 from time import monotonic
@@ -10,6 +11,7 @@ from typing import Any, cast
 
 from arango.cursor import Cursor
 from arango.database import StandardDatabase
+from arango.exceptions import AQLQueryExecuteError
 
 from app.common.enums import EventActorKind, EventOrigin, PlantEventType
 from app.common.source_changes import SOURCE_COLLECTIONS
@@ -30,6 +32,7 @@ FOR key IN @keys
 
 #: What each draft means. ``named``: the targets that are plants. ``placed``: only where none is, the plants that stood
 #: in ``places`` on the day, with the place. ``stored_type``: the type of the source's event, if it has one already.
+#: A place that brought in an event of this source before is not looked up again: _RESTORE_PLACED brings that back.
 #: The loops over the keys come first, and each names its field as not null: the bed index is sparse.
 _RESOLVE = f"""
 FOR d IN @drafts
@@ -39,9 +42,14 @@ FOR d IN @drafts
       FILTER plant != null AND plant.tenant_key != null AND plant.tenant_key != ""
       RETURN plant
   )
+  LET known_places = d.is_edit ? (
+    FOR e IN {col.PLANT_EVENTS}
+      FILTER e.source_ref.collection == d.source.collection AND e.source_ref.key == d.source.key
+      RETURN DISTINCT e.place_key
+  ) : []
   LET in_slots = (
     FOR place IN d.slots
-      FILTER LENGTH(named) == 0
+      FILTER LENGTH(named) == 0 AND place NOT IN known_places
       FOR plant IN {col.PLANT_INSTANCES}
         FILTER plant.slot_key == place AND plant.slot_key != null
         FILTER plant.planted_on == null OR plant.planted_on <= d.day
@@ -50,7 +58,7 @@ FOR d IN @drafts
   )
   LET in_beds = (
     FOR place IN d.locations
-      FILTER LENGTH(named) == 0
+      FILTER LENGTH(named) == 0 AND place NOT IN known_places
       FOR plant IN {col.PLANT_INSTANCES}
         FILTER plant.location_key == place AND plant.location_key != null
         FILTER plant.planted_on == null OR plant.planted_on <= d.day
@@ -119,6 +127,20 @@ FOR d IN @edits
     UPDATE e WITH {{source_deleted_at: @now, updated_at: @now}} IN {col.PLANT_EVENTS}
 """
 
+#: The way back of _PRUNE_PLACED: the place is named (again) and the plant fits the day. The source exists and reads as
+#: an event, or it would not be edited here; a plant that is gone gets nothing back.
+_RESTORE_PLACED = f"""
+FOR d IN @edits
+  FOR e IN {col.PLANT_EVENTS}
+    FILTER e.source_ref.collection == d.source.collection AND e.source_ref.key == d.source.key
+    FILTER e.source_deleted_at != null AND e.place_key != null AND e.place_key IN d.places
+    LET plant = DOCUMENT(CONCAT("{col.PLANT_INSTANCES}/", e.plant_instance_key))
+    FILTER plant != null AND plant.tenant_key == e.tenant_key
+    FILTER plant.planted_on == null OR plant.planted_on <= d.day
+    FILTER plant.removed_on == null OR plant.removed_on >= d.day
+    UPDATE e WITH {{source_deleted_at: null, updated_at: @now}} IN {col.PLANT_EVENTS}
+"""
+
 #: The insert is repeatable: the same source, type and plant is the same event. Only an edit raises the version, and
 #: an edit that does not say who acted leaves what the event says.
 _WRITE = f"""
@@ -145,7 +167,7 @@ FOR r IN @rows
 """
 
 #: An edited source whose events stay on their plants: a photo, which names none, and one that names places. An event
-#: hidden before stays hidden.
+#: that is hidden stays as it is; what comes back was restored before.
 _WRITE_IN_PLACE = f"""
 FOR r IN @rows
   FOR e IN {col.PLANT_EVENTS}
@@ -189,10 +211,26 @@ def _limit(until: float) -> Any:  # the driver's stub says int
     return min(left, MAX_STATEMENT_SECONDS)
 
 
+#: ArangoDB's "query killed": the statement ran into ``max_runtime``.
+_QUERY_KILLED = 1500
+
+
+@contextmanager
+def _unanswered_is_a_timeout() -> Iterator[None]:
+    """Raise a statement the server ended for its time as :class:`TimeoutError`; no connection is an OSError already."""
+    try:
+        yield
+    except AQLQueryExecuteError as exc:
+        if exc.error_code == _QUERY_KILLED:
+            raise TimeoutError("a statement for recording plant events took too long") from exc
+        raise
+
+
 class ArangoPlantEventRepository(IPlantEventRepository):
     def __init__(self, db: StandardDatabase) -> None:
         self._db = db
 
+    @_unanswered_is_a_timeout()
     def load_sources(self, keys: Mapping[str, Sequence[str]], *, until: float) -> dict[tuple[str, str], dict[str, Any]]:
         if unknown := keys.keys() - SOURCE_COLLECTIONS:
             raise ValueError(f"no event source: {', '.join(sorted(unknown))}")
@@ -207,6 +245,7 @@ class ArangoPlantEventRepository(IPlantEventRepository):
             )
         }
 
+    @_unanswered_is_a_timeout()
     def apply(self, plan: EventPlan, *, now: datetime, until: float) -> list[tuple[str, Exception]]:
         stamp = now.isoformat()
         if plan.repoints:
@@ -240,6 +279,7 @@ class ArangoPlantEventRepository(IPlantEventRepository):
             {
                 "source": _ref(d.source),
                 "event_type": d.event_type,
+                "is_edit": d.is_edit,
                 "single_type": d.source.collection != col.PLANT_INSTANCES,
                 "tenant_key": d.tenant_key,
                 "targets": d.target_keys,
@@ -268,6 +308,9 @@ class ArangoPlantEventRepository(IPlantEventRepository):
         if writes.placed:
             self._db.aql.execute(
                 _PRUNE_PLACED, bind_vars={"edits": writes.placed, "now": stamp}, max_runtime=_limit(until)
+            )
+            self._db.aql.execute(
+                _RESTORE_PLACED, bind_vars={"edits": writes.placed, "now": stamp}, max_runtime=_limit(until)
             )
         if writes.in_place:
             self._db.aql.execute(
