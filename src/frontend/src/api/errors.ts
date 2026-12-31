@@ -96,6 +96,7 @@ const ERROR_CODE_KEYS: Readonly<Record<string, string>> = {
   'slot.already_planned': 'errors.slotAlreadyPlanned',
   'task.already_closed': 'errors.taskAlreadyClosed',
   'task.missing': 'errors.taskMissing',
+  'care_reminder.already_answered': 'errors.careReminderAnswered',
   'client_event.payload_mismatch': 'errors.clientEventMismatch',
   'client_event.deleted': 'errors.clientEventDeleted',
   'phase.run_owned': 'errors.phaseRunOwned',

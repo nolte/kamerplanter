@@ -13,6 +13,7 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
+from app.common.enums import ExperienceLevel
 from app.domain.services.dashboard_widget_catalog import WIDGET_BY_KEY, WidgetMeta
 from app.domain.services.user_preference_service import KNOWN_WIDGET_KEYS
 
@@ -50,3 +51,8 @@ class TestDashboardWidgetContract:
 
     def test_widget_metadata_equals_the_contract(self) -> None:
         assert {key: _published(meta) for key, meta in WIDGET_BY_KEY.items()} == _contract()
+
+    def test_the_plant_tiles_belong_to_the_first_level(self) -> None:
+        """F-24 acceptance-6; the frontend half names the same level."""
+        assert WIDGET_BY_KEY["plant_grid"].default_level == ExperienceLevel.BEGINNER
+        assert _contract()["plant_grid"]["default_level"] == "beginner"

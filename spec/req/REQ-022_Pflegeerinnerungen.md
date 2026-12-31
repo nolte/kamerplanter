@@ -7,7 +7,7 @@ Kategorie: Pflege & Erinnerungen
 Fokus: Beides
 Technologie: Python, FastAPI, ArangoDB, Celery, React, TypeScript, MUI
 Status: Entwurf
-Version: 3.4 (Vorrang des Gießintervalls, #3465); 3.3 (Gießplan-Guard nur, solange der Plan die Pflanze heute wirklich gießt, #3450); 3.2 (#3446: Ruhephasen-Regel für alle Pflegeerinnerungen); 3.1 (F-30: Verschieben der Gieß-Erinnerung nach REQ-037 §3.4, Lernsperre `closes_deferred_task`); 3.0 (ADR-008 Accepted: Zuständigkeitsgrenzen übernommen — Intervall-Autorität bleibt hier, Terminmechanik in der `RecurrenceEngine` als RRULE; Verweis auf REQ-053 §12/§13 `care_events`); 2.9 (Rechte-Tabelle auf REQ-049 §3.3/§3.4 umgestellt)
+Version: 3.5 (Pflege-Dashboard für Widgets, Schutz vor doppelter Bestätigung, F-24); 3.4 (Vorrang des Gießintervalls, #3465); 3.3 (Gießplan-Guard nur, solange der Plan die Pflanze heute wirklich gießt, #3450); 3.2 (#3446: Ruhephasen-Regel für alle Pflegeerinnerungen); 3.1 (F-30: Verschieben der Gieß-Erinnerung nach REQ-037 §3.4, Lernsperre `closes_deferred_task`); 3.0 (ADR-008 Accepted: Zuständigkeitsgrenzen übernommen — Intervall-Autorität bleibt hier, Terminmechanik in der `RecurrenceEngine` als RRULE; Verweis auf REQ-053 §12/§13 `care_events`); 2.9 (Rechte-Tabelle auf REQ-049 §3.3/§3.4 umgestellt)
 ```
 
 ## Versionshistorie
@@ -24,6 +24,7 @@ Version: 3.4 (Vorrang des Gießintervalls, #3465); 3.3 (Gießplan-Guard nur, sol
 | 3.2 | 2026-12-30 | **Ruhephasen (#3446, zwei Betreiberentscheidungen 2026-12-30):** `DORMANCY_PHASES` ist durch eine Regel aus Phase und Pflegeprofil ersetzt (§3 „Ruhephasen"): `dry_storage`/`winter_hull_change` nur Kontrolle; `dormancy` ebenso, das Gießen richtet sich dort nach der Winterpflege (`dormancy_watering`); die übrigen Ruhephasen und `maintenance` ohne Düngen; `senescence`/`hardening_off`/`acclimatization` ohne Einschränkung. Sie gilt für Dashboard, erzeugte Aufgaben, Saisonwechsel und Gießvorschau; Verhalten beim Eintritt und beim Verlassen festgelegt. |
 | 3.3 | 2026-12-30 | **Gießplan-Guard (#3450):** Er greift nur, solange der Plan die Pflanze heute gießt. Trocken ruhende Pflanzen gießt kein Plan; die Regel „Ruhephasen“ gilt auch für Gießaufgaben und Gießtermine eines Runs. Gilt für die Phase kein Eintrag, laufen Gieß- und Dünge-Erinnerung weiter. Gilt wieder einer, schließt die tägliche Planung die offenen Gieß- und Düngeaufgaben, die sie selbst erzeugt hat, als `skipped`. Die Winterpflege „kein Gießen“ gilt in allen Ruhephasen, nicht nur in `dormancy`. Eine Pflanze, deren Phase das Düngen stumm schaltet, behält ihre Gieß-Erinnerung, solange der Plan nur düngend gießt. |
 | 3.4 | 2026-12-30 | **Vorrang des Gießintervalls (#3465, Betreiberentscheidung 2026-12-30):** Neuer Abschnitt in §3. Es gilt die erste Quelle mit einem Wert: vom Nutzer gesetzt, gelernt, Art oder Sorte, Phase, allgemeine Vorlage. Bisher ging der Wert der geteilten Phase allem vor (fünf Tage für eine Zamioculcas). Neue Felder `watering_interval_source`, `watering_interval_learned_base` (`care_profiles`) und `interval_base_days` (`care_confirmations`). Dashboard, Aufgabe, Vorschau und Kalender lesen dieselbe Regel. Sukkulenten und Kakteen ohne eigenen Wert der Art bekommen das längere aus Phase und Vorlage (zweite Betreiberentscheidung 2026-12-30). Die API nennt das geltende Intervall samt Quelle; `use_own_watering_interval` setzt einen eigenen Wert auch dann, wenn er dem gespeicherten gleicht. |
+| 3.5 | 2026-12-31 | **Pflege-Dashboard für Widgets (F-24, #2502):** `GET …/care-reminders/dashboard` nimmt `location_key`, `reminder_type` und `range_days`; ohne Parameter bleibt die Auswahl wie bisher. Einträge nennen Standort, Foto, offene Aufgabe, Vermerk `rain_deferred` und `occurrence`. Steht eine offene Aufgabe zum Eintrag, gilt ihr Datum. Bestätigen und Verschieben nehmen `occurrence` und antworten 409 `care_reminder.already_answered`, wenn die Erinnerung inzwischen beantwortet wurde. Verschieben versetzt jetzt auch die offene Aufgabe (war im Abnahmekriterium gefordert, aber nicht umgesetzt). |
 
 ## 1. Business Case
 
@@ -1633,7 +1634,7 @@ Router: `/api/v1/care-reminders`
 
 | Methode | Pfad | Beschreibung | Request | Response | Auth |
 |---------|------|-------------|---------|----------|------|
-| `GET` | `/dashboard` | Alle fälligen Erinnerungen, sortiert nach Dringlichkeit | Query: `?include_upcoming=true` | `list[CareDashboardEntry]` | Ja |
+| `GET` | `/api/v1/t/{slug}/care-reminders/dashboard` | Fällige und anstehende Erinnerungen, sortiert nach Dringlichkeit | Query: `location_key`, `reminder_type` (mehrfach), `range_days` 0–7; alle optional | `list[CareDashboardEntry]` | Alle Rollen |
 | `GET` | `/plants/{plant_key}/profile` | CareProfile abrufen; existiert keines, wird es **beim ersten Zugriff eines Aufrufers ab der Rolle Leitung** aus den Species-Defaults erzeugt (Anlegen ist Leitung, §7 und REQ-024 §1a.1 — ein Gärtner ist schreibberechtigt fuer *Aendern*, nicht fuer *Anlegen*). Ein Beobachter erhaelt in diesem Fall das berechnete Profil **ohne** Persistierung — ein Lesezugriff darf keine Ressource anlegen (REQ-024 AK-12) | — | `CareProfile` | Alle Rollen |
 | `PATCH` | `/plants/{plant_key}/profile` | Intervalle anpassen | `CareProfileUpdate` | `CareProfile` | Ab Gärtner |
 | `POST` | `/plants/{plant_key}/confirm` | Ein-Tap-Bestätigung einer Pflegeaktion | `CareConfirmRequest` | `CareConfirmation` | Ab Gärtner |
@@ -1641,12 +1642,34 @@ Router: `/api/v1/care-reminders`
 | `GET` | `/plants/{plant_key}/history` | Bestätigungshistorie | Query: `?limit=50&reminder_type=watering` | `list[CareConfirmation]` | Alle Rollen |
 | `POST` | `/plants/{plant_key}/reset-profile` | CareProfile auf Species-Defaults zurücksetzen | — | `CareProfile` | Ab Gärtner |
 
+**Auswahl des Pflege-Dashboards (F-24):** Ohne Parameter liefert es Überfälliges, heute Fälliges und die nächsten zwei
+Tage. `range_days` ersetzt die zwei Tage (0 = nur bis heute). `location_key` schließt die Bereiche darunter ein; ein
+unbekannter oder fremder Standort ist 404. Steht zu Pflanze und Pflegeart eine offene Aufgabe, gilt deren Datum, und
+`task_key` nennt sie: Aufgabenliste und Dashboard nennen so denselben Tag. Eine Gießaufgabe, die nach der
+Bodenwasser-Bilanz verschoben ist und deren Zieltag noch kommt, trägt `rain_deferred = true`.
+
+**Verschobene Erinnerung (F-24):** Verschieben bewegt den Termin, nicht das Vorkommen. Die Aufgabe behält in
+`postponed_from` den Tag, an dem sie vor dem ersten Verschieben fällig war. Pflege, die ab diesem Tag eingetragen wird,
+schließt sie, gleich auf welchem Weg (Pflegeübersicht, Widget, Benachrichtigung, Aufgabe, Gießprotokoll, Durchlauf,
+MCP); danach gibt es genau eine Folgeaufgabe. Das gilt auch nach einer Regenverschiebung. Setzt der Nutzer selbst ein
+Datum, endet die Verschiebung. Verschieben zieht nie vor: Ist eine Erinnerung später fällig als der gewünschte Tag,
+behält sie ihren Termin, und `snooze_days` der Bestätigung nennt die Tage bis dorthin.
+
+**Einmal je Erinnerung (F-24):** `occurrence` am Eintrag bezeichnet die Erinnerung, die der Nutzer sieht. Schickt er
+den Wert bei Bestätigen oder Verschieben mit, antwortet der Server **409** `care_reminder.already_answered`, sobald
+diese Erinnerung schon beantwortet ist, auch bei gleichzeitigen Anfragen; es entsteht kein zweites Gießprotokoll. Ohne
+`occurrence` gilt das bisherige Verhalten. Ein Eintrag mit `task_key` wird über den Aufgabenabschluss bestätigt (409
+`task.already_closed`).
+
+**Verschieben (Schlummern)** versetzt auch die offene Aufgabe auf den neuen Tag, nie auf einen früheren. Trug sie eine
+Regen-Verschiebung, ersetzt die Wahl des Nutzers diese.
+
 **Fehlerbehandlung (NFR-006):**
 
 | HTTP-Status | Bedingung |
 |-------------|-----------|
 | `404` | PlantInstance nicht gefunden |
-| `409` | Kein offener Task zum Bestätigen vorhanden (bereits bestätigt) |
+| `409` | Die Erinnerung ist schon beantwortet (`care_reminder.already_answered`) |
 | `422` | Ungültige Intervall-Werte (Validation Error) |
 
 ## 5. Frontend-Spezifikation
@@ -1907,7 +1930,8 @@ Bedarf Aufgaben von Pflege-Erinnerungen.
 - [ ] Standort-Check-Erinnerungen erscheinen in den konfigurierbaren Monaten (Default: Oktober/März NH, April/September SH, jeweils erste 15 Tage)
 - [ ] Standort-Check-Monate sind pro CareProfile über `location_check_months` konfigurierbar (Anpassung an Klimazone)
 - [ ] Ein-Tap-Bestätigung markiert den zugehörigen Task als completed
-- [ ] Snooze verschiebt das Task-due_date um die gewählte Anzahl Tage
+- [ ] Snooze verschiebt das Task-due_date um die gewählte Anzahl Tage, nie auf einen früheren Tag
+- [ ] Pflege nach einem Snooze schließt die verschobene Aufgabe und lässt genau eine Folgeaufgabe offen, auf jedem Weg
 - [ ] Adaptive Learning passt Intervall nach 3 konsistenten Signalen um 1 Tag an
 - [ ] Adaptive Learning-Grenze: maximal ±30% Abweichung vom Basis-Intervall
 - [ ] Reset-Profile setzt alle Intervalle und gelernten Werte auf Species-Defaults zurück

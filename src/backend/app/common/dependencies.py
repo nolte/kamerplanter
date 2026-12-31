@@ -251,6 +251,7 @@ if TYPE_CHECKING:
     from app.domain.services.calendar_service import CalendarService
     from app.domain.services.cv_diagnosis_service import CvDiagnosisService
     from app.domain.services.dashboard_service import DashboardService
+    from app.domain.services.dashboard_widget_service import DashboardWidgetService
     from app.domain.services.data_subject_service import DataSubjectService
     from app.domain.services.diagnose_service import DiagnoseService
     from app.domain.services.entitlement_service import EntitlementService
@@ -3125,6 +3126,18 @@ def get_dashboard_service() -> DashboardService:
         task_repo=get_task_repo(),
         tank_repo=get_tank_repo(),
         care_repo=get_care_reminder_repo(),
+    )
+
+
+def get_dashboard_widget_service() -> DashboardWidgetService:
+    """The reads of the dashboard widgets that load their own data (REQ-009 §1.8)."""
+    from app.domain.services.dashboard_widget_service import DashboardWidgetService
+
+    return DashboardWidgetService(
+        plant_repo=get_plant_repo(),
+        task_repo=get_task_repo(),
+        site_repo=get_site_repo(),
+        care_service=get_care_reminder_service(),
     )
 
 

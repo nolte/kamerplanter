@@ -147,6 +147,12 @@ class FeedingDetailSchema(BaseModel):
     ml_applied: float = Field(gt=0)
 
 
+_OCCURRENCE = (
+    "The occurrence of the dashboard entry this answers. If the reminder was answered since, the request is refused "
+    "with 409 care_reminder.already_answered."
+)
+
+
 class ConfirmRequest(BaseModel):
     reminder_type: ReminderType
     notes: str | None = None
@@ -154,11 +160,13 @@ class ConfirmRequest(BaseModel):
     fertilizers_used: list[FeedingDetailSchema] | None = None
     measured_ec: float | None = Field(default=None, ge=0)
     measured_ph: float | None = Field(default=None, ge=0, le=14)
+    occurrence: str | None = Field(default=None, max_length=300, description=_OCCURRENCE)
 
 
 class SnoozeRequest(BaseModel):
     reminder_type: ReminderType
     snooze_days: int = Field(default=1, ge=1, le=7)
+    occurrence: str | None = Field(default=None, max_length=300, description=_OCCURRENCE)
 
 
 class CareConfirmationResponse(BaseModel):
@@ -183,3 +191,8 @@ class CareDashboardEntryResponse(BaseModel):
     due_date: str | None = None
     care_profile_key: str
     task_key: str | None = None
+    location_key: str | None = None
+    location_name: str | None = None
+    photo_uri: str | None = Field(default=None, description="Thumbnail of the plant's cover photo.")
+    rain_deferred: bool = False
+    occurrence: str = ""

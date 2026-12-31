@@ -27,8 +27,8 @@ Die meisten Panels sind mehr als eine reine Übersicht: Klicke oder tippe außer
 
 | Panel | Führt dich zu |
 |-------|----------------|
-| Aufgaben heute · Pflegeerinnerungen | [Aufgaben](tasks.md) |
-| Aktive Pflanzen · Pflanzenübersicht | [Pflanzenverwaltung](plant-management.md) |
+| Aufgaben heute · Pflege-Erinnerungen | [Aufgaben](tasks.md) |
+| Pflanzen-Übersicht · Pflanzen-Kacheln | [Pflanzenverwaltung](plant-management.md) |
 | Tankstatus | [Tankmanagement](tanks.md) |
 | Winterschutz | [Überwinterung](overwintering.md) |
 | Pflanzenschutz-Warnungen | [Pflanzenschutz](pest-management.md) |
@@ -46,20 +46,38 @@ Ein Panel verlinkt dich nur dorthin, wo du auch tatsächlich hinnavigieren darfs
 
 ### Direkt zu einzelnen Einträgen springen
 
-Drei Widgets gehen noch einen Schritt weiter als die reine Panel-Navigation: Sie zeigen einzelne Einträge an und verlinken jeden davon direkt auf seine eigene Detailseite.
+Einige Widgets gehen noch einen Schritt weiter als die reine Panel-Navigation: Sie zeigen einzelne Einträge an und verlinken jeden davon direkt auf seine eigene Detailseite.
 
-- **Pflanzenübersicht** (Kachelraster): Hier verlinkt nicht die ganze Kachel auf ein einziges Ziel — Name, Art, Standort und Phasen-Chip sind jeweils ihr eigener Link zur passenden Detailseite. Details dazu findest du weiter unten unter „Pflanzenübersicht".
-- **Aufgaben heute** und **Nächste Termine**: Tippe oder klicke auf eine einzelne Aufgabenzeile, um direkt zu deren Aufgabendetailseite zu gelangen. Der Widget **Aufgaben heute** zeigt dir dabei zusätzlich zu den Zählern jetzt auch die anstehenden Aufgaben als Liste.
+- **Pflanzen-Kacheln** (Kachelraster): Hier verlinkt nicht die ganze Kachel auf ein einziges Ziel — Name, Art, Standort und Phasen-Chip sind jeweils ihr eigener Link zur passenden Detailseite. Details dazu findest du weiter unten unter „Pflanzen-Kacheln".
+- **Nächste Termine**: Tippe oder klicke auf eine einzelne Zeile, um direkt zur Aufgabe zu gelangen.
+- **Aufgaben heute**, **Pflege-Erinnerungen** und **Pflanzen-Übersicht**: Hier führt der Name zur Aufgabe oder zur Pflanze. Aufgaben und Pflege erledigst du auch gleich im Widget, siehe [Pflege und Aufgaben direkt erledigen](#pflege-widgets).
 
-Bei diesen drei Widgets öffnet ein Klick auf die freie Fläche des Panels keine Liste mehr — stattdessen führt dich ein eigenes Pfeil-Symbol oben im Widget-Kopf ("Liste öffnen") weiterhin zur zugehörigen Übersichtsseite, während jede Zeile bzw. Kachel dich direkt zum einzelnen Eintrag bringt.
+Bei diesen Widgets öffnet ein Klick auf die freie Fläche des Panels keine Liste mehr — stattdessen führt dich ein eigenes Pfeil-Symbol oben im Widget-Kopf ("Liste öffnen") weiterhin zur zugehörigen Übersichtsseite, während jede Zeile bzw. Kachel dich direkt zum einzelnen Eintrag bringt.
 
 ---
 
 ## Übersicht der Dashboard-Bereiche
 
-### Pflanzenübersicht
+### Pflege und Aufgaben direkt erledigen {#pflege-widgets}
 
-Das Widget **Pflanzenübersicht** zeigt jede deiner aktiven Pflanzen als eigene Karte.
+Drei Widgets zeigen dir, was gerade ansteht, und lassen sich einzeln einstellen: <!-- REQ-009 §1.8 -->
+
+- **Aufgaben heute** listet Aufgaben, die heute fällig oder überfällig sind, mit Pflanze oder Standort. **„Erledigt"** hakt eine Aufgabe ab. Gießen nach einem Nährstoffplan steht dort mit dem Namen des Pflanzdurchlaufs, bei jedem Standort seiner Pflanzen.
+- **Pflege-Erinnerungen** zeigt Gießen, Düngen und Umtopfen mit Foto und Fälligkeit. **„Erledigt"** trägt die Pflege ein, **„Später"** verschiebt sie um einen Tag.
+- **Pflanzen-Übersicht** zählt deine Pflanzen je Phase oder je Standort und nennt die Pflanzen, bei denen eine Aufgabe oder Pflege überfällig ist.
+
+Überfälliges ist farbig und mit einem Symbol markiert. Pflege steht nur bei den Pflege-Erinnerungen, nie noch einmal bei den Aufgaben. Was fällig ist, entscheidet dieselbe Berechnung wie in der Aufgabenliste und auf der Pflanzenseite.
+
+!!! note "Wegen Regen verschobenes Gießen"
+    Hat Kamerplanter ein Gießen [wegen Regen verschoben](care-reminders.md#giess-erinnerung-nach-regen), steht es bis zum neuen Termin nicht im Widget. Den Grund und **Zurückholen** findest du in der Aufgabenliste.
+
+Hat jemand anderes eine Pflege schon erledigt, sagt dir das Widget das und lädt die Liste neu. Doppelt eingetragen wird nichts. Mit reinen Leserechten (Rolle Beobachter) siehst du dieselben Angaben, aber keine Knöpfe.
+
+Wie du ein Widget auf einen Standort, eine Pflegeart oder einen Zeitraum einstellst, steht unter [Widgets einstellen](dashboard-personalization.md#widgets-einstellen).
+
+### Pflanzen-Kacheln
+
+Das Widget **Pflanzen-Kacheln** zeigt jede deiner aktiven Pflanzen als eigene Karte.
 
 Der Kartentitel ist der sprechende Name der Pflanze: Hast du ihr einen eigenen Namen gegeben, zeigt die Karte diesen; ansonsten erscheint der umgangssprachliche Name der Art, ergänzt um die Sorte, falls hinterlegt. Die interne Instanznummer (z. B. „Nr. 7432") wird zusätzlich klein als Referenz angezeigt — nie mehr als alleiniger Titel.
 
@@ -156,7 +174,7 @@ Das Dashboard passt sich deiner Erfahrungsstufe an (einstellbar unter **Einstell
 
 **Experte:**
 - Vollständige Kennzahlen-Ansicht
-- Zusätzliche Panels: Tankstatus, Phasen-Zeitleiste, Pflanzenübersicht
+- Zusätzliche Panels: Tankstatus, Phasen-Zeitleiste
 - Ertragstrends und Vergleiche
 
 !!! tip "Alle Felder anzeigen"

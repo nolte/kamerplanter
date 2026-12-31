@@ -9137,7 +9137,8 @@
     "DASHBOARD_VIEW_LIMIT_REACHED": "Mehr als 10 Ansichten je Dashboard sind nicht möglich. Lösche zuerst eine, die du nicht mehr brauchst.",
     "LAST_DASHBOARD": "Das letzte Dashboard lässt sich nicht löschen, nur zurücksetzen.",
     "LAST_DASHBOARD_VIEW": "Die letzte Ansicht lässt sich nicht löschen, nur zurücksetzen.",
-    "DASHBOARD_STRUCTURE_CONFLICT": "Deine Dashboards wurden inzwischen an anderer Stelle geändert. Der aktuelle Stand ist geladen, versuche es noch einmal."
+    "DASHBOARD_STRUCTURE_CONFLICT": "Deine Dashboards wurden inzwischen an anderer Stelle geändert. Der aktuelle Stand ist geladen, versuche es noch einmal.",
+    "careReminderAnswered": "Diese Pflege-Erinnerung wurde inzwischen schon erledigt oder verschoben."
   },
   "dashboard": {
     "takeover": {
@@ -9215,14 +9216,44 @@
       "noOptions": "Keine Einstellungen verfügbar",
       "fields": {
         "location": "Standort",
-        "timeframe_days": "Zeitraum (Tage)"
+        "timeframe_days": "Zeitraum (Tage)",
+        "location_key": "Standort",
+        "limit": "Anzahl der Aufgaben",
+        "include_overdue": "Überfällige Aufgaben zeigen",
+        "reminder_type": "Pflegeart",
+        "range_days": "Zeitraum",
+        "group_by": "Gruppieren nach"
       },
       "errors": {
         "text": "Bitte gib einen Text ein.",
         "maxLength": "Höchstens {{max}} Zeichen.",
-        "integer": "Bitte gib eine ganze Zahl von {{min}} bis {{max}} ein."
+        "integer": "Bitte gib eine ganze Zahl von {{min}} bis {{max}} ein.",
+        "choice": "Bitte wähle einen der angebotenen Werte."
       },
-      "range": "Ganze Zahl von {{min}} bis {{max}}"
+      "range": "Ganze Zahl von {{min}} bis {{max}}",
+      "all": "Alle",
+      "choices": {
+        "reminder_type": {
+          "watering": "Gießen",
+          "fertilizing": "Düngen",
+          "repotting": "Umtopfen"
+        },
+        "range_days": {
+          "0": "Heute",
+          "3": "Nächste 3 Tage",
+          "7": "Nächste 7 Tage"
+        },
+        "group_by": {
+          "phase": "Phase",
+          "location": "Standort"
+        }
+      },
+      "location": {
+        "all": "Alle Standorte",
+        "help": "Bereiche innerhalb des Standorts zählen mit.",
+        "gone": "Diesen Standort gibt es nicht mehr. Wähle einen anderen oder „Alle Standorte“.",
+        "goneOption": "Gelöschter Standort"
+      }
     },
     "settings": {
       "title": "Dashboard-Widgets",
@@ -9289,27 +9320,47 @@
         "description": "Direkte Kacheln zu häufig genutzten Bereichen."
       },
       "active_plants_summary": {
-        "label": "Aktive Pflanzen",
-        "description": "Überblick über deine aktiven Pflanzen.",
-        "metrics": {
-          "plants_total": "Pflanzen gesamt",
-          "plants_active": "Aktiv"
-        }
+        "label": "Pflanzen-Übersicht",
+        "description": "Wie viele Pflanzen in welcher Phase oder an welchem Standort sind und welche gerade etwas brauchen.",
+        "empty": "Du hast noch keine Pflanzen.",
+        "total_one": "{{count}} Pflanze",
+        "total_other": "{{count}} Pflanzen",
+        "noPhase": "Ohne Phase",
+        "noLocation": "Ohne Standort",
+        "openGroup": "{{group}}: {{count}} – Liste öffnen",
+        "attention": "Braucht etwas ({{count}})",
+        "noAttention": "Gerade ist nichts überfällig.",
+        "overdueTasks_one": "{{count}} überfällige Aufgabe",
+        "overdueTasks_other": "{{count}} überfällige Aufgaben",
+        "overdueCare": "Überfällig: {{types}}",
+        "more_one": "und {{count}} weitere",
+        "more_other": "und {{count}} weitere",
+        "add": "Pflanze anlegen"
       },
       "tasks_today": {
         "label": "Aufgaben heute",
-        "description": "Heute fällige und überfällige Aufgaben.",
-        "metrics": {
-          "open_tasks_today": "Heute fällig",
-          "overdue_tasks": "Überfällig"
-        }
+        "description": "Heute fällige und überfällige Aufgaben. Du kannst sie hier direkt abhaken.",
+        "empty": "Heute ist nichts zu tun.",
+        "emptyLocation": "An diesem Standort ist heute nichts zu tun.",
+        "doneTask": "Erledigt: {{task}}",
+        "completed": "„{{task}}“ ist erledigt.",
+        "more": "Weitere Aufgaben anzeigen",
+        "plannedWatering": "Gießen nach Plan"
       },
       "care_reminders": {
-        "label": "Pflegeerinnerungen",
-        "description": "Anstehende Pflegeerinnerungen.",
-        "metrics": {
-          "care_reminders_due": "Erinnerungen fällig"
-        }
+        "label": "Pflege-Erinnerungen",
+        "description": "Gießen, Düngen und Umtopfen der nächsten Tage. Du kannst sie hier bestätigen oder auf später verschieben.",
+        "empty": "Gerade braucht keine Pflanze Pflege.",
+        "emptyLocation": "An diesem Standort braucht gerade keine Pflanze Pflege.",
+        "later": "Später",
+        "confirmReminder": "Erledigt: {{type}} – {{plant}}",
+        "snoozeReminder": "Später: {{type}} – {{plant}} um einen Tag verschieben",
+        "confirmed": "{{type}} – {{plant}}: erledigt.",
+        "snoozed": "{{type}} – {{plant}}: auf morgen verschoben.",
+        "more_one": "{{count}} weitere Erinnerung anzeigen",
+        "more_other": "{{count}} weitere Erinnerungen anzeigen",
+        "moreHidden_one": "{{count}} weitere Erinnerung",
+        "moreHidden_other": "{{count}} weitere Erinnerungen"
       },
       "daily_tip": {
         "label": "Tipp des Tages",
@@ -9367,8 +9418,17 @@
         "description": "Wachstumsphasen deiner Pflanzen im Zeitverlauf."
       },
       "plant_grid": {
-        "label": "Pflanzenübersicht",
+        "label": "Pflanzen-Kacheln",
         "description": "Kachelübersicht all deiner Pflanzen."
+      },
+      "shared": {
+        "loadError": "Das konnte gerade nicht geladen werden.",
+        "locationGone": "Den eingestellten Standort gibt es nicht mehr. Wähle in den Einstellungen dieses Widgets einen anderen.",
+        "alreadyDone": "Das war inzwischen schon erledigt. Die Liste ist wieder aktuell.",
+        "overdue": "Überfällig",
+        "dueToday": "Heute fällig",
+        "upcoming": "Demnächst",
+        "done": "Erledigt"
       }
     },
     "unknownWidget": "Unbekanntes Widget",

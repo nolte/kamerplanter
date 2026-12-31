@@ -267,6 +267,18 @@ class TaskNotDeferredError(PlanError):
         )
 
 
+class CareReminderAnsweredError(PlanError):
+    """409 ``care_reminder.already_answered``: the reminder the caller saw was confirmed or snoozed since (F-24)."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            "care_reminder.already_answered",
+            "This care reminder was already confirmed or postponed; nothing was written.",
+            status_code=409,
+            field="occurrence",
+        )
+
+
 class TaskMissingError(NotFoundError):
     """404 ``task.missing``: the task to complete is gone - deleted, or never the caller's tenant's (WP 9.3).
 

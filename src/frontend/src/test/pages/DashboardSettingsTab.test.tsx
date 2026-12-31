@@ -83,8 +83,8 @@ describe('DashboardSettingsTab', () => {
     expect(screen.queryByTestId('dashboard-add-quick_actions')).not.toBeInTheDocument();
     expect(screen.getByTestId('dashboard-widget-row-quick_actions')).toHaveTextContent(i18n.t('dashboard.settings.isOnDashboard'));
 
-    expect(screen.getByTestId('dashboard-widget-row-plant_grid')).toBeInTheDocument();
-    expect(screen.getByTestId('dashboard-add-plant_grid')).toBeInTheDocument();
+    expect(screen.getByTestId('dashboard-widget-row-phase_timeline')).toBeInTheDocument();
+    expect(screen.getByTestId('dashboard-add-phase_timeline')).toBeInTheDocument();
     // One of a kind here, and no switch, which could only ever mean the first of several.
     expect(screen.queryByRole('switch')).not.toBeInTheDocument();
   });

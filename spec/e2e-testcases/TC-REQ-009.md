@@ -2,7 +2,7 @@
 req_id: REQ-009
 title: Zentrales Monitoring-Dashboard & Analytics
 category: Visualisierung
-test_count: 42
+test_count: 44
 coverage_areas:
   - Overview Dashboard (Hauptansicht)
   - Plant Grid Widget (Kanban-Style)
@@ -1111,6 +1111,56 @@ version: "2.0"
 
 ---
 
+## Abschnitt O — Pflege im Widget erledigen (§1.8)
+
+### TC-009-044: Pflege-Erinnerung im Widget bestätigen
+
+**Requirement**: REQ-009 §1.8 — Handlungsfähige Pflege-Widgets
+**Priority**: High
+**Category**: Happy Path
+**Preconditions**:
+- Nutzer darf den Garten bearbeiten
+- An einem eigenen Standort steht eine heute gesetzte Pflanze; ihr erstes Gießen ist fällig
+- Ein Dashboard zeigt das Widget „Pflege-Erinnerungen“ für diesen Standort, Pflegeart Gießen, Zeitraum Heute
+
+**Test Steps**:
+1. Nutzer öffnet das Dashboard
+2. Nutzer tippt bei der Pflanze auf „Erledigt“
+3. Nutzer lädt das Dashboard neu
+
+**Expected Results**:
+- Das Widget nennt Pflanze, Pflegeart und Fälligkeit und bietet „Erledigt“ und „Später“ an, beide mindestens 44 px groß
+- Nach dem Tippen verschwindet die Erinnerung; das Widget sagt, dass gerade nichts zu tun ist
+- Auch nach dem Neuladen kommt sie nicht zurück
+
+**Postconditions**: Das Gießen ist einmal eingetragen
+
+**Tags**: [req-009, dashboard, care-reminders, confirm, mobile]
+
+---
+
+### TC-009-045: Betrachter sieht die Erinnerung, aber keine Aktionen
+
+**Requirement**: REQ-009 §1.8, REQ-024 — Rechte
+**Priority**: High
+**Category**: Auth
+**Preconditions**:
+- Nutzer ist im Garten einer anderen Person Betrachter
+- In diesem Garten ist das Gießen einer Pflanze fällig
+
+**Test Steps**:
+1. Nutzer öffnet dort ein Dashboard mit dem Widget „Pflege-Erinnerungen“
+
+**Expected Results**:
+- Das Widget nennt die Pflanze und die Fälligkeit
+- Es gibt weder „Erledigt“ noch „Später“
+
+**Postconditions**: Keine Änderung
+
+**Tags**: [req-009, dashboard, care-reminders, viewer-role, rbac]
+
+---
+
 ## Abdeckungsübersicht
 
 | Spec-Abschnitt | Bereich | Testfälle |
@@ -1129,6 +1179,7 @@ version: "2.0"
 | §3 Widget-Konfiguration | Refresh-Intervall-Grenzen | TC-009-041 |
 | §3 Dashboard-Konfiguration | Erstellen, Namensvalidierung, Grenzwert | TC-009-038, TC-009-039, TC-009-040 |
 | §4 Auth & Autorisierung | Unauthentifiziert, Tenant-Isolation, Viewer-Rolle | TC-009-004, TC-009-036, TC-009-037 |
+| §1.8 Pflege-Widgets | Im Widget bestätigen, Betrachter ohne Aktionen | TC-009-044, TC-009-045 |
 | §6 DoD Performance | Ladezeit <1s | TC-009-043 |
 
 ### Nicht abgedeckte Bereiche (Scope-Einschränkung)

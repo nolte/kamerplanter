@@ -217,6 +217,10 @@ def test_an_unknown_widget_is_stored_as_sent() -> None:
         ("weather_forecast", {"location": "x" * 201}, "location"),
         ("weather_forecast", {"location": None}, "location"),
         ("tasks_today", {"colour": "red"}, "colour"),
+        ("tasks_today", {"include_overdue": 1}, "include_overdue"),
+        ("care_reminders", {"range_days": 5}, "range_days"),
+        ("care_reminders", {"range_days": False}, "range_days"),
+        ("care_reminders", {"reminder_type": "pest_check"}, "reminder_type"),
     ],
 )
 def test_an_invalid_config_of_a_known_widget_is_422(widget: str, config: dict[str, Any], field: str) -> None:
@@ -251,6 +255,18 @@ def test_a_valid_config_is_stored() -> None:
 
     assert saved.views[0].layout is not None
     assert saved.views[0].layout.widgets[0].config == {"timeframe_days": 365}
+
+
+def test_the_care_widgets_take_their_settings_and_a_location_that_may_be_gone() -> None:
+    """F-24: a location deleted later must not block saving the view it is stored in."""
+    service, _ = _world()
+    (mine,) = service.list_dashboards("ana", tenant_key="t1")
+    config = {"location_key": "deleted", "limit": 3, "include_overdue": False}
+
+    saved = _save(service, mine, _layout("tasks_today", config=config), base=0)
+
+    assert saved.views[0].layout is not None
+    assert saved.views[0].layout.widgets[0].config == config
 
 
 def test_a_config_nobody_ever_checked_does_not_lock_the_view() -> None:

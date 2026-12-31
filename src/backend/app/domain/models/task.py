@@ -215,6 +215,9 @@ class Task(BaseModel):
     watering_deferral: WateringDeferral | None = None
     #: The UTC day the user took a deferred task back; it is not deferred again on that day (F-30 acceptance-2).
     deferral_restored_on: date | None = None
+    #: The day an open care reminder was due before the user first postponed it ("later", REQ-022 §4). Care done from
+    #: that day on answers this occurrence, although the task is due later. A date the user sets ends it.
+    postponed_from: datetime | None = None
     scheduled_time: str | None = None
     status: TaskStatus = TaskStatus.PENDING
     priority: TaskPriority = TaskPriority.MEDIUM

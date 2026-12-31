@@ -1662,6 +1662,21 @@ As long as you have not saved anything, the server returns a derived first dashb
 
 `base_revision` is the `revision` of the view your change is based on. `layout: null` restores the base selection. The response is the whole dashboard with the new revision.
 
+### Reads for the care widgets {#dashboard-widget-reads}
+
+Every widget loads its own data, with its settings as parameters. Every member may read. <!-- REQ-009 §1.8 -->
+
+| Method | Path | Parameters |
+|--------|------|------------|
+| `GET` | `/api/v1/t/{slug}/dashboard/tasks-due` | `location_key`, `limit` (1–20, default 5), `include_overdue` (default `true`) |
+| `GET` | `/api/v1/t/{slug}/dashboard/plants-overview` | `group_by`: `phase` (default) or `location` |
+| `GET` | `/api/v1/t/{slug}/care-reminders/dashboard` | `location_key`, `reminder_type` (repeatable), `range_days` (0–7) |
+
+- `location_key` includes the areas below it. If the location no longer exists, the answer is `404`.
+- `tasks-due` contains neither care tasks nor blocked ones; `has_more` says whether there are more than `limit`. For a planned watering (`is_planned_watering`) `name` is a technical key; `planned_run` and `planned_channel` name the run and the channel. If a run stands at several locations, `location_name` lists them and `location_key` is `null`.
+- `care-reminders/dashboard` without parameters answers as before. New fields per entry: `location_key`, `location_name`, `photo_uri`, `rain_deferred`, `task_key` and `occurrence`.
+- `POST /api/v1/care-reminders/plants/{plant_key}/confirm` and `…/snooze` accept this `occurrence`. If the reminder was answered in the meantime, the answer is `409` with the code `care_reminder.already_answered`, and nothing is recorded twice.
+
 ### Managing Dashboards and Views
 
 A tenant holds at most 10 of your dashboards, and a dashboard at most 10 views. Names have 1 to 60 characters and may repeat; `null` means "not named".

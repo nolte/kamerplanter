@@ -161,13 +161,13 @@ Viele Widget-Panels sind zugleich Sprungziele: Außerhalb des Bearbeiten-Modus �
 | Widget | Beschreibung |
 |--------|-------------|
 | Schnellzugriff | Direkte Kacheln zu häufig genutzten Bereichen. |
-| Aufgaben heute | Heute fällige und überfällige Aufgaben. |
-| Pflegeerinnerungen | Anstehende Pflegeerinnerungen. |
-| Aktive Pflanzen | Überblick über deine aktiven Pflanzen. |
+| Aufgaben heute | Heute fällige und überfällige Aufgaben, direkt abhakbar. |
+| Pflege-Erinnerungen | Gießen, Düngen und Umtopfen der nächsten Tage, direkt zu bestätigen oder zu verschieben. |
+| Pflanzen-Übersicht | Anzahl deiner Pflanzen je Phase oder Standort und die Pflanzen, die gerade etwas brauchen. |
 | Einrichtungsfortschritt | Dein Fortschritt bei der Ersteinrichtung (erscheint nur, solange das Onboarding nicht abgeschlossen ist). |
 
-!!! note "Aufgaben heute und Pflegeerinnerungen überschneiden sich nicht"
-    Beide Kacheln zählen dieselben Aufgaben nie doppelt: **Pflegeerinnerungen** zeigt ausschließlich Aufgaben der Kategorie „Pflegeerinnerung", während **Aufgaben heute** alle übrigen fälligen und überfälligen Aufgaben zeigt.
+!!! note "Aufgaben heute und Pflege-Erinnerungen überschneiden sich nicht"
+    Beide Widgets zeigen dieselbe Sache nie doppelt: Pflege steht nur bei **Pflege-Erinnerungen**, alle übrigen fälligen und überfälligen Aufgaben stehen bei **Aufgaben heute**.
 
 ### Einblicke
 
@@ -186,7 +186,7 @@ Viele Widget-Panels sind zugleich Sprungziele: Außerhalb des Bearbeiten-Modus �
 | Pflanzenschutz-Warnungen | Aktuelle Schädlings- und Krankheitswarnungen. |
 | Nächste Termine | Deine nächsten Kalendereinträge. |
 | Phasen-Zeitleiste | Wachstumsphasen deiner Pflanzen im Zeitverlauf. |
-| Pflanzenübersicht | Kachelübersicht all deiner Pflanzen. |
+| Pflanzen-Kacheln | Kachelübersicht all deiner Pflanzen. |
 
 ### Monitoring
 
@@ -194,8 +194,23 @@ Viele Widget-Panels sind zugleich Sprungziele: Außerhalb des Bearbeiten-Modus �
 |--------|-------------|
 | Tankstatus | Füllstände deiner Nährlösungstanks. |
 
-!!! example "Beispiel: Widget mit eigener Konfiguration"
-    Das Widget **Ernteprognose** bietet einen Konfigurationsdialog, in dem du den Vorhersage-Zeitraum in Tagen einstellst. Wähle dazu **Konfigurieren** im Menü des Widgets (auf dem Smartphone: das Zahnrad-Symbol neben dem Widget in den Einstellungen). Einen Wert außerhalb des erlaubten Bereichs nimmt der Dialog nicht an; ein geleertes Feld stellt die Vorgabe wieder her.
+### Widgets einstellen {#widgets-einstellen}
+
+Vier Widgets haben eigene Einstellungen:
+
+| Widget | Einstellungen |
+|--------|---------------|
+| Aufgaben heute | Standort, Anzahl der Aufgaben (1 bis 20, Vorgabe 5), überfällige Aufgaben zeigen |
+| Pflege-Erinnerungen | Standort, Pflegeart (Gießen, Düngen, Umtopfen), Zeitraum (heute, nächste 3 oder 7 Tage, Vorgabe 3) |
+| Pflanzen-Übersicht | Gruppieren nach Phase oder Standort |
+| Ernteprognose | Zeitraum in Tagen |
+
+Wähle **Konfigurieren** im Menü des Widgets (auf dem Smartphone: das Zahnrad-Symbol neben dem Widget in den Einstellungen). Einen Wert außerhalb des erlaubten Bereichs nimmt der Dialog nicht an; ein geleertes Feld stellt die Vorgabe wieder her.
+
+!!! example "Beispiel: Gewächshaus und Balkon nebeneinander"
+    Füge **Pflege-Erinnerungen** zweimal hinzu und stelle bei jedem einen anderen Standort ein. Jedes Widget lädt nur die Pflanzen seines Standorts, Bereiche darin zählen mit.
+
+Löschst du einen eingestellten Standort, zeigt das Widget einen Hinweis und du wählst einen anderen.
 
 ---
 
@@ -203,9 +218,9 @@ Viele Widget-Panels sind zugleich Sprungziele: Außerhalb des Bearbeiten-Modus �
 
 Ohne eigene Anpassung zeigt dein Dashboard eine sinnvolle Grundauswahl, die von deiner [Erfahrungsstufe](onboarding.md) abhängt:
 
-- **Einsteiger:** Schnellzugriff, Aufgaben heute, Pflegeerinnerungen, Aktive Pflanzen, Tipp des Tages, Winterschutz, Wettervorhersage, Einrichtungsfortschritt
+- **Einsteiger:** Schnellzugriff, Aufgaben heute, Pflege-Erinnerungen, Pflanzen-Übersicht, Pflanzen-Kacheln, Tipp des Tages, Winterschutz, Wettervorhersage, Einrichtungsfortschritt
 - **Mittelstufe:** alle Einsteiger-Widgets, zusätzlich Pflanzenschutz-Warnungen, Ernteprognose, Nächste Termine, Community-Aktivität
-- **Experte:** alle Mittelstufe-Widgets, zusätzlich Tankstatus, Phasen-Zeitleiste, Pflanzenübersicht
+- **Experte:** alle Mittelstufe-Widgets, zusätzlich Tankstatus, Phasen-Zeitleiste
 
 ### Auf Standard zurücksetzen
 

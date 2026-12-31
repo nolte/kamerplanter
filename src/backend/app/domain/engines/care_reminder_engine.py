@@ -684,8 +684,12 @@ class CareReminderEngine:
             return profile.created_at.date()
         return today_utc()
 
-    def calculate_urgency(self, due_date: date | None) -> str:
-        """Determine urgency level from due date."""
+    def snooze_days(self, due_date: date | None, asked: int) -> int:
+        """How many days from today "later" postpones to: *asked*, but never to a day before *due_date*."""
+        return asked if due_date is None else max(asked, (due_date - today_utc()).days)
+
+    def calculate_urgency(self, due_date: date | None, upcoming_days: int | None = None) -> str:
+        """Determine urgency level from due date; ``upcoming`` reaches *upcoming_days* ahead (two unless given)."""
         if due_date is None:
             return "not_due"
         today = today_utc()
@@ -694,7 +698,7 @@ class CareReminderEngine:
             return "overdue"
         if delta == 0:
             return "due_today"
-        if delta <= 2:
+        if delta <= (2 if upcoming_days is None else upcoming_days):
             return "upcoming"
         return "not_due"
 

@@ -366,7 +366,7 @@ class ITaskRepository(ABC):
 
         Writes only while the stored task is still *tenant_key*'s, pending, on the due date and with the
         ``deferral_restored_on`` it was read with; otherwise nothing is written and ``None`` is returned.
-        Only the due date and the two deferral fields change.
+        Only the due date, the two deferral fields and ``postponed_from`` (as *task* carries it) change.
         """
         ...
 

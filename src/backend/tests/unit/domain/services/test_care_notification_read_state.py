@@ -102,6 +102,9 @@ def _service(
         tenant_key=TENANT,
         current_phase_key=None,
         slot_key=None,
+        location_key=None,
+        photo_refs=[],
+        cover_photo_ref=None,
         removed_on=None,
     )
     plant_repo = MagicMock()

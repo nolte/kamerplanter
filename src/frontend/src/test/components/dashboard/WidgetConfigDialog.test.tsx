@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { fireEvent, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import i18n from 'i18next';
+import * as sitesApi from '@/api/endpoints/sites';
 import WidgetConfigDialog from '@/components/dashboard/WidgetConfigDialog';
 import { dashboardWidgetCatalog } from '@/config/dashboardWidgetCatalog';
 import { renderWithProviders } from '@/test/helpers';
@@ -181,5 +182,67 @@ describe('WidgetConfigDialog', () => {
     expect(input).toHaveAccessibleDescription(i18n.t('dashboard.config.range', { min: 1, max: 365 }));
     expect(input).toHaveAccessibleDescription(/365/);
     expect(input).toBeValid();
+  });
+
+  describe('settings of the care widgets (F-24)', () => {
+    const dialog = (widgetKey: string, config: Record<string, unknown>, onSave = vi.fn()) => {
+      renderWithProviders(
+        <WidgetConfigDialog open widgetKey={widgetKey} config={config} onSave={onSave} onClose={vi.fn()} />,
+      );
+      return onSave;
+    };
+    const save = () => userEvent.click(screen.getByTestId('widget-config-save'));
+
+    beforeEach(() => {
+      vi.spyOn(sitesApi, 'listAllLocationOptions').mockResolvedValue([
+        { key: 'house', name: 'Gewächshaus', site_key: 's', parent_location_key: null, area_m2: 1 },
+        { key: 'bed', name: 'Beet', site_key: 's', parent_location_key: 'house', area_m2: 1 },
+      ]);
+    });
+
+    it('offers the choices with their default and saves the value with its type', async () => {
+      const onSave = dialog('care_reminders', {});
+      const range = screen.getByRole('combobox', { name: 'Zeitraum' });
+      expect(range).toHaveTextContent('Nächste 3 Tage');
+      expect(screen.getByRole('combobox', { name: 'Pflegeart' })).toHaveTextContent('Alle');
+
+      await userEvent.click(range);
+      await userEvent.click(await screen.findByRole('option', { name: 'Nächste 7 Tage' }));
+      await save();
+
+      expect(onSave).toHaveBeenCalledWith({ range_days: 7 });
+    });
+
+    it('offers a switch that is on by default', async () => {
+      const onSave = dialog('tasks_today', {});
+      const overdue = screen.getByRole('switch', { name: 'Überfällige Aufgaben zeigen' });
+      expect(overdue).toBeChecked();
+
+      await userEvent.click(overdue);
+      await save();
+
+      expect(onSave).toHaveBeenCalledWith({ include_overdue: false });
+    });
+
+    it('offers the locations by name and stores the key', async () => {
+      const onSave = dialog('tasks_today', {});
+
+      await userEvent.click(screen.getByRole('combobox', { name: 'Standort' }));
+      await userEvent.click(await screen.findByRole('option', { name: 'Gewächshaus › Beet' }));
+      await save();
+
+      expect(onSave).toHaveBeenCalledWith({ location_key: 'bed' });
+    });
+
+    it('says that the stored location is gone and lets the user drop it', async () => {
+      const onSave = dialog('tasks_today', { location_key: 'deleted' });
+
+      expect(await screen.findByDisplayValue('Gelöschter Standort')).toBeInTheDocument();
+      expect(screen.getByText(/Diesen Standort gibt es nicht mehr/)).toBeInTheDocument();
+
+      await userEvent.clear(screen.getByRole('combobox', { name: 'Standort' }));
+      await save();
+      expect(onSave).toHaveBeenCalledWith({});
+    });
   });
 });

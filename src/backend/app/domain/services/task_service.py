@@ -283,7 +283,10 @@ def _redate(task: Task, due_date: datetime | None, *, previous_due: datetime | N
     (measured in ``tests/integration/test_rain_deferral_chain.py``).
     """
     task.due_date = due_date
-    if task.watering_deferral is not None and _as_aware_utc(due_date) != _as_aware_utc(previous_due):
+    if _as_aware_utc(due_date) == _as_aware_utc(previous_due):
+        return
+    task.postponed_from = None
+    if task.watering_deferral is not None:
         task.watering_deferral = None
         task.deferral_restored_on = today_utc()
 
