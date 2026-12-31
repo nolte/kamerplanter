@@ -48,6 +48,7 @@ const SELF_NAVIGATING_KEYS: ReadonlySet<string> = new Set([
   'active_plants_summary',
   'next_calendar_events',
   'plant_grid',
+  'tank_status',
 ]);
 
 interface WidgetFrameProps {

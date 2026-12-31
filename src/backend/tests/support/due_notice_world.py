@@ -79,6 +79,16 @@ class Tasks:
     def get_task_or_raise(self, key: str) -> Task:
         return self.rows[key].model_copy(deep=True)
 
+    def find_tasks_by_completion_client_event_ids(self, ids: list[str], *, tenant_key: str) -> list[Task]:
+        return [
+            row.model_copy(deep=True)
+            for row in self.rows.values()
+            if row.tenant_key == tenant_key and row.completion_client_event_id in ids
+        ]
+
+    def client_event_tombstones(self, _ids: list[str], *, tenant_key: str) -> set[str]:
+        return set()
+
     def delete_task(self, key: str) -> bool:
         return self.rows.pop(key, None) is not None
 
@@ -106,6 +116,13 @@ class Tasks:
             for row in self.rows.values()
             if row.status == "dormant" and row.entity_key == plant_key and row.trigger_phase == phase_name
         ]
+
+    # A task due at noon is completed late in the afternoon: the service then asks for what depends on it.
+    def get_tasks_for_entity(self, _entity_type: str, _entity_key: str, _tenant_key: str) -> list[Task]:
+        return []
+
+    def get_blocking_tasks(self, _key: str) -> list[dict[str, Any]]:
+        return []
 
     # What the workflow, the clone and the bed paths ask beside the tasks.
     def get_workflow_template_or_raise(self, key: str) -> WorkflowTemplate:

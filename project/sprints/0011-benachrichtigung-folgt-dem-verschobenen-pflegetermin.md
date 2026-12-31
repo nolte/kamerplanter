@@ -1,11 +1,11 @@
 ---
 number: 11
-status: planned
-started: null
-ended: null
+status: closed
+started: 2026-12-31
+ended: 2026-12-31
 value_statement: Verschiebt sich ein Pflegetermin – durch Phasenwechsel, gelerntes Gießintervall oder Schlummern –, zeigt die Benachrichtigung den neuen Termin statt des alten.
-artifact_ref: null
-last_commit: null
+artifact_ref: "develop@dc1699c1 (PR #3485)"
+last_commit: dc1699c13465577f01d3850f47f8adf871135f2d
 roadmap_items: [R-15]
 features: [F-8, F-37, F-10]
 ---
@@ -48,11 +48,15 @@ F-30; F-10 behält nur die heute schaltbare Grenze.
 bis 10 weder `planned` noch `active` sind. F-8 `acceptance-5` und F-37
 `acceptance-3` setzen F-30 (Sprint 6) voraus.
 
+**Start am 2026-12-31.** F-8, F-37 und F-10 sind auf `in_progress` gesetzt und
+kommen in einem PR; R-15 ist seitdem `active` und der Wertsatz eingefroren.
+`last_commit` nennt den Stand von `develop` beim Start.
+
 ## Features
 
-- [F-8](../features/unify-notification-propagation.md) — status: ready
-- [F-37](../features/propagate-moved-due-dates.md) — status: ready
-- [F-10](../features/freeze-recurrence-propagation-boundaries.md) — status: ready
+- [F-8](../features/unify-notification-propagation.md) — status: done
+- [F-37](../features/propagate-moved-due-dates.md) — status: done
+- [F-10](../features/freeze-recurrence-propagation-boundaries.md) — status: done
 
 ## Out of scope
 
@@ -76,4 +80,29 @@ bis 10 weder `planned` noch `active` sind. F-8 `acceptance-5` und F-37
 
 ## Review notes
 
-_Populated by `sprint-review` at closure._
+**Abschluss (2026-12-31): `closed`.** Der Übergang lief über `review` nach
+`closed`, im autonomen Lauf mit Betreiberfreigabe vom selben Tag.
+
+**Stand der Features.** F-8, F-37 und F-10 sind `done`, alle Kriterien sind
+abgehakt. Die Umsetzung liegt mit PR #3485 auf `develop`. Kein Feature wurde
+aus der Liste genommen; es gibt keinen Übertrag. R-15 bleibt `active`: F-9
+(Sprint 12) und F-7 (Sprint 13) stehen aus.
+
+**Wertnachweis.** `features/unify-notification-propagation.md`, `acceptance-4`
+(abgehakt), belegt durch `test_moved_dates_reach_task_and_notification.py`. Das
+Schlummern deckt F-37 `acceptance-3`.
+
+**Browser-Tests.** Kein eigener voller Lauf für #3485; auf dem PR lief
+`e2e-smoke`.
+
+**Artefakt.** `develop@dc1699c1 (PR #3485)`, in der Form der Sprints 3 bis 10.
+Geprüft: `git rev-parse dc1699c1` →
+`dc1699c13465577f01d3850f47f8adf871135f2d`;
+`git merge-base --is-ancestor dc1699c1 HEAD` → Exit 0.
+
+**Release-Kette.** Skipped: release-notes-curate / release-publish-trigger;
+reason: der Betreiber hat festgelegt, kein Release auszulösen; er stößt die
+Veröffentlichung selbst an.
+
+**Blog-Trigger.** Keine unverbrauchten Zurückstellungen
+(`project/blog-triggers/` gibt es nicht).

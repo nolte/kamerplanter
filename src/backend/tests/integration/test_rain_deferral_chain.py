@@ -657,6 +657,62 @@ class TestTheStatements:
         assert written is not None and written.assigned_to_user_key == "u2"
         assert written.watering_deferral is not None
 
+    @pytest.mark.parametrize(
+        "change",
+        [
+            {"status": "completed"},
+            {"status": "in_progress"},
+            {"due_date": "2026-01-01T00:00:00Z", "watering_deferral": {"original_due_date": "2025-12-30T00:00:00Z"}},
+        ],
+        ids=["completed", "started", "rain-deferred"],
+    )
+    def test_a_new_interval_loses_to_a_change_since_the_read(self, db, change: dict[str, Any]) -> None:  # noqa: ANN001
+        """#1061: the task as read before is not written over what the user or the rain did meanwhile."""
+        repo = ArangoTaskRepository(db)
+        read = repo.get_task_or_raise("t_loam")
+        db.collection(col.TASKS).update({"_key": "t_loam", **change})
+        before = _task(db, "t_loam")
+
+        moved = repo.write_pending_due_date(
+            read, tenant_key=T, due_date=read.due_date + timedelta(days=9), instruction="every 9 days"
+        )
+
+        assert moved is None
+        assert _task(db, "t_loam") == before
+
+    def test_a_new_interval_writes_the_date_and_the_instruction_only(self, db) -> None:  # noqa: ANN001
+        repo = ArangoTaskRepository(db)
+        read = repo.get_task_or_raise("t_loam")
+        db.collection(col.TASKS).update({"_key": "t_loam", "assigned_to_user_key": "u2"})
+        before = _task(db, "t_loam")
+        due = read.due_date + timedelta(days=9)
+
+        moved = repo.write_pending_due_date(read, tenant_key=T, due_date=due, instruction="every 9 days")
+
+        assert moved is not None and (moved.due_date, moved.instruction) == (due, "every 9 days")
+        after = _task(db, "t_loam")
+        changed = {name for name in before | after if before.get(name) != after.get(name)}
+        assert {"due_date", "instruction"} <= changed <= {"due_date", "instruction", "updated_at", "_rev"}
+
+    @pytest.mark.parametrize(("stored", "written"), [("in_progress", True), ("completed", False)])
+    def test_later_on_a_started_task_does_not_open_a_completed_one(self, db, stored: str, written: bool) -> None:  # noqa: ANN001
+        repo = ArangoTaskRepository(db)
+        db.collection(col.TASKS).update({"_key": "t_loam", "status": "in_progress"})
+        read = repo.get_task_or_raise("t_loam")
+        db.collection(col.TASKS).update({"_key": "t_loam", "status": stored})
+
+        moved = repo.write_watering_deferral(
+            read,
+            tenant_key=T,
+            due_date=read.due_date + timedelta(days=2),
+            deferral=None,
+            restored_on=None,
+            status=read.status,
+        )
+
+        assert (moved is not None) is written
+        assert _task(db, "t_loam")["status"] == stored
+
     def test_a_claim_is_given_once_per_day_and_kind(self, db) -> None:  # noqa: ANN001
         claims, today = ArangoMorningClaimRepository(db), today_utc()
 

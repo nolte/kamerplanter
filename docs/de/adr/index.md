@@ -18,6 +18,7 @@ Architecture Decision Records (ADRs) dokumentieren wichtige Architektur-Entschei
 | [ADR-010](010-bdd-e2e-architektur-pytest-bdd.md) | BDD-Architektur für die E2E-Suite (pytest-bdd) | Akzeptiert | 2026-07-25 |
 | [ADR-011](011-e2e-smoke-merge-gate.md) | E2E-Smoke als Merge-Gate für develop | Zurückgenommen (2026-07-29) | 2026-07-26 |
 | [ADR-012](012-react-grid-layout-dashboard.md) | React Grid Layout für das Bearbeiten des Dashboards | Akzeptiert | 2026-12-30 |
+| [ADR-013](013-wiederholung-und-propagation.md) | Eine Stelle für Wiederholungen, ein Weg zur Benachrichtigung | Akzeptiert | 2026-10-15 |
 
 !!! note "Neue ADRs"
     Neue ADRs werden beim Treffen wichtiger Architektur-Entscheidungen erstellt. Format: `NNN-kurzer-titel.md`.

@@ -7,13 +7,14 @@ Kategorie: Bewässerung & Düngung
 Fokus: Beides
 Technologie: Python, FastAPI, ArangoDB, Celery
 Status: Entwurf
-Version: 1.9 (Aktive Nährstoffpläne eines Tanks nach der Eintragsregel aus REQ-004, #3450); 1.8 (Enum-Werte `water_source`/`application_method` an das Modell angeglichen, #2183)
+Version: 1.10 (Noch nie ausgeführte Wartung, Tank-Übersicht, F-54); 1.9 (Aktive Nährstoffpläne eines Tanks nach der Eintragsregel aus REQ-004, #3450); 1.8 (Enum-Werte `water_source`/`application_method` an das Modell angeglichen, #2183)
 ```
 
 ### Changelog
 
 | Version | Datum | Änderungen |
 |---------|-------|-----------|
+| 1.10 | 2026-12-31 | **Noch nie ausgeführte Wartung (F-54, #3141, Betreiberentscheidung 2026-12-26):** Ein Schritt ohne Eintrag hat den Status `never_performed` und **keinen** Termin (`next_due` und `days_until` sind `null`); bisher galt er als „bald fällig“ mit einem Termin, der bei jedem Abruf mitwanderte. Die automatische Aufgabe entsteht weiterhin einmal, fällig am Tag ihrer Anlage. Neuer Lesezugriff `GET …/tanks/overview`. |
 | 1.9 | 2026-12-30 | **Aktive Nährstoffpläne eines Tanks (#3450):** neuer Abschnitt vor dem Gießplan-Bestätigungsflow. Der Eintrag wird nach der Regel aus REQ-004 bestimmt (Phase, Woche, Zeitbasis), nicht nach dem Phasennamen allein. `is_supplemental`: ergänzende Gießvorgänge zählen nicht als Gießen nach Plan. |
 | 1.8 | 2026-10-10 | **Enum-Werte an das Modell angeglichen (#2183):** `TankFillEvent.water_source` und `WateringEvent.water_source` (§Datenmodell und Pydantic-Modelle) nennen beide alle Werte des gemeinsamen Enums `WaterSource` — am TankFillEvent kommt `tank` hinzu, am WateringEvent `mixed`. `WateringEvent.application_method` nennt alle Werte von `ApplicationMethod` inkl. `any`. Der Guard `test_spec_literal_discriminators_match_models.py` vergleicht die Felder jetzt mit dem Code. |
 | 1.6 | 2026-04-27 | **W-021:** §1 Wasserquellen-Defaults-Kaskade konsolidiert — REQ-014 delegiert die Auflösungs-Logik vollständig an `REQ-004 WaterMixCalculator.resolve_water_defaults()`. Eine Quelle der Wahrheit, keine Implementations-Drift. Pseudocode für Aufruf-Schnittstelle ergänzt. |
@@ -1355,13 +1356,13 @@ class TankService:
         interval = timedelta(days=schedule['interval_days'])
 
         if last_maintenance is None:
-            # Noch nie gewartet — sofort fällig
+            # Noch nie ausgeführt: kein Termin. „Jetzt fällig" wanderte mit jedem Abruf mit.
             return {
                 'maintenance_type': schedule['maintenance_type'],
-                'next_due': datetime.now(),
-                'is_overdue': True,
+                'next_due': None,
+                'is_overdue': False,
                 'days_overdue': 0,
-                'status': 'overdue',
+                'status': 'never_performed',
             }
 
         last_date = last_maintenance['performed_at']
@@ -1441,7 +1442,8 @@ class MaintenanceTaskGenerator:
         """
         tasks = []
         for m in due_maintenances:
-            if m['status'] in ('overdue', 'due_soon'):
+            # Ein nie ausgeführter Schritt bekommt eine Aufgabe, fällig am Tag ihrer Anlage.
+            if m['status'] in ('overdue', 'due_soon', 'never_performed'):
                 task = {
                     'task_type': 'maintenance',
                     'trigger_type': 'schedule',
@@ -1573,6 +1575,7 @@ DELETE /api/v1/tanks/{tank_key}/schedules/{schedule_key} — Plan deaktivieren
 
 # Übergreifend
 GET    /api/v1/maintenance/due                            — Alle fälligen Wartungen (tankübergreifend)
+GET    /api/v1/t/{slug}/tanks/overview                    — Je Tank jüngster Füllstand (Prozent und Liter mit eigenem Zeitpunkt), „niedrig" und dringendster Wartungsschritt; `only_conspicuous`, `limit` 1–50 (Standard 10). Für das Widget `tank_status` (REQ-009 §1.9)
 GET    /api/v1/locations/{location_key}/tanks/validation  — Prüfe ob Location Tank braucht
 
 # Sensor-Integration Bulk-Endpoints (CF-004, CF-005)

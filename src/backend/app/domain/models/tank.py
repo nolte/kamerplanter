@@ -130,6 +130,29 @@ class MaintenanceSchedule(BaseModel):
         return self
 
 
+class TankReading(BaseModel):
+    """What is stored about a tank's level and maintenance, read for a whole garden at once (F-54).
+
+    Percent and litres are optional on every state, so each comes from the latest state that carries it and has a time
+    of its own. ``last_performed`` holds the latest log per kind of maintenance.
+    """
+
+    tank_key: str
+    tank_name: str
+    low_threshold_percent: float = Tank.model_fields["low_threshold_percent"].default
+    fill_level_percent: float | None = None
+    fill_percent_at: datetime | None = None
+    fill_level_liters: float | None = None
+    fill_liters_at: datetime | None = None
+    schedules: list[MaintenanceSchedule] = Field(default_factory=list)
+    last_performed: dict[MaintenanceType, datetime] = Field(default_factory=dict)
+
+    @property
+    def is_low(self) -> bool:
+        """The rule of ``count_below_threshold``: a tank without a level in percent is never low."""
+        return self.fill_level_percent is not None and self.fill_level_percent < self.low_threshold_percent
+
+
 class FertilizerSnapshot(BaseModel):
     """Lightweight snapshot of a fertilizer used in a fill event."""
 

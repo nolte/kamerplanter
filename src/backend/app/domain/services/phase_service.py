@@ -34,6 +34,7 @@ from app.domain.models.phase import NutrientProfile, PhaseHistory, PhaseTransiti
 from app.domain.models.phase_sequence import PhaseSequenceEntry, linear_path
 from app.domain.models.plant_instance import PlantInstance
 from app.domain.services.fields_kept_on_edit import keep_stored_fields
+from app.domain.services.phase_change_follower import PhaseChangeFollowerFactory, follow_phase_changes
 from app.domain.services.species_visibility import readable_species
 
 logger = structlog.get_logger()
@@ -126,7 +127,10 @@ class PhaseService:
         phase_seq_repo: IPhaseSequenceRepository | None = None,
         run_repo: IPlantingRunRepository | None = None,
         species_repo: ISpeciesRepository | None = None,
+        phase_change_follower: PhaseChangeFollowerFactory | None = None,
     ) -> None:
+        # Moves the open watering reminder to the interval of the phase the plant stands in now (F-8).
+        self._phase_change_follower = phase_change_follower
         # Says whether the species yields a harvest at all; without it every species is taken to (its own default).
         self._species_repo = species_repo
         # Answers which run owns a plant (REQ-003 §3 1a). Optional for a service that changes no phase by hand.
@@ -757,10 +761,9 @@ class PhaseService:
         ``force`` lifts the order of the phases, not that. An automatic change is not refused: a run has no automatic
         change of its own yet, so its plants would stop advancing (REQ-003 §3 1a, open).
         """
+        previous_phase_key = self._owned_plant(plant_key, tenant_key=tenant_key).current_phase_key
         if trigger == TransitionTrigger.MANUAL:
             self.require_direct_change(plant_key, target_phase_key, tenant_key=tenant_key)
-        else:
-            self._owned_plant(plant_key, tenant_key=tenant_key)
         plant = self._transition_engine.execute_transition(plant_key, target_phase_key, reason, force=force)
 
         # Resolve phase name for callbacks across both key-spaces (#579).
@@ -772,6 +775,7 @@ class PhaseService:
         notify_phase_change(
             self._on_phase_transition_callbacks, plant_key, phase_name, trigger, actor_user_key=actor_user_key
         )
+        follow_phase_changes(self._phase_change_follower, {plant_key: previous_phase_key}, tenant_key=tenant_key)
 
         return plant
 
@@ -845,6 +849,8 @@ class PhaseService:
         self._repo.delete_phase_history(
             history_key, before=history, reopened=reopened, plant_key=plant_key if is_current else None
         )
+        if is_current:
+            follow_phase_changes(self._phase_change_follower, {plant_key: history.phase_key}, tenant_key=tenant_key)
 
     def update_phase_history_dates(
         self,

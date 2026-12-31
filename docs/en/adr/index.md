@@ -18,3 +18,4 @@ Architecture Decision Records document important architectural decisions — wha
 | [ADR-010](010-bdd-e2e-architektur-pytest-bdd.md) | BDD Architecture for the E2E Suite (pytest-bdd) | Accepted | 2026-07-25 |
 | [ADR-011](011-e2e-smoke-merge-gate.md) | E2E Smoke as a Merge Gate for develop | Rolled back (2026-07-29) | 2026-07-26 |
 | [ADR-012](012-react-grid-layout-dashboard.md) | React Grid Layout for editing the dashboard | Accepted | 2026-12-30 |
+| [ADR-013](013-wiederholung-und-propagation.md) | One place for recurrence, one path to the notification | Accepted | 2026-10-15 |

@@ -1280,6 +1280,18 @@ class ArangoTaskRepository(BaseArangoRepository[Task], ITaskRepository):
             task, tenant_key=tenant_key, changes={"instruction": instruction}, now=self._now()
         )
 
+    def write_pending_due_date(
+        self, task: Task, *, tenant_key: str, due_date: datetime, instruction: str
+    ) -> Task | None:
+        self._require_tenant_key(tenant_key, "write_pending_due_date")
+        serialised = self._to_doc(task.model_copy(update={"due_date": due_date}), exclude_none=False)
+        return self._write_while_pending(
+            task,
+            tenant_key=tenant_key,
+            changes={"due_date": serialised["due_date"], "instruction": instruction},
+            now=self._now(),
+        )
+
     def complete_task_unless_settled(self, task: Task, *, tenant_key: str, completed_at: datetime) -> Task | None:
         self._require_tenant_key(tenant_key, "complete_task_unless_settled")
         query = """
@@ -1319,6 +1331,7 @@ class ArangoTaskRepository(BaseArangoRepository[Task], ITaskRepository):
         due_date: datetime,
         deferral: WateringDeferral | None,
         restored_on: date | None,
+        status: TaskStatus = TaskStatus.PENDING,
     ) -> Task | None:
         self._require_tenant_key(tenant_key, "write_watering_deferral")
         # Serialised (and validated) by the house helper, so the stored instants have the shape every reader knows.
@@ -1336,13 +1349,22 @@ class ArangoTaskRepository(BaseArangoRepository[Task], ITaskRepository):
                 for name in ("due_date", "watering_deferral", "deferral_restored_on", "postponed_from")
             },
             now=self._now(),
+            status=status,
         )
 
-    def _write_while_pending(self, task: Task, *, tenant_key: str, changes: dict[str, Any], now: str) -> Task | None:
-        """Write *changes* while the stored task is pending and stands where *task* was read; else ``None``."""
+    def _write_while_pending(
+        self,
+        task: Task,
+        *,
+        tenant_key: str,
+        changes: dict[str, Any],
+        now: str,
+        status: TaskStatus = TaskStatus.PENDING,
+    ) -> Task | None:
+        """Write *changes* while the stored task has *status* and stands where *task* was read; else ``None``."""
         query = """
         FOR doc IN @@col
-            FILTER doc._key == @key AND doc.tenant_key == @tenant_key AND doc.status == @pending
+            FILTER doc._key == @key AND doc.tenant_key == @tenant_key AND doc.status == @expected_status
             FILTER DATE_TIMESTAMP(doc.due_date) == DATE_TIMESTAMP(@expected_due)
             FILTER doc.deferral_restored_on == @expected_restored_on
             UPDATE doc WITH MERGE(@changes, { updated_at: @now }) IN @@col
@@ -1353,7 +1375,7 @@ class ArangoTaskRepository(BaseArangoRepository[Task], ITaskRepository):
             "@col": self._collection_name,
             "key": task.key,
             "tenant_key": tenant_key,
-            "pending": TaskStatus.PENDING.value,
+            "expected_status": TaskStatus(status).value,
             "expected_due": task.due_date.isoformat() if task.due_date is not None else None,
             "expected_restored_on": task.deferral_restored_on.isoformat() if task.deferral_restored_on else None,
             "changes": changes,

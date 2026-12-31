@@ -214,8 +214,9 @@ einzeln gebaut (#769). Ohne festgehaltene Grenze wiederholt sich das.
   (Zahlen, Stellenliste, Zähldefinition und die benannten Grenzen der Messung).
   Die beiden Zähler sind `scripts/check_recurrence_boundary.py` und
   `scripts/check_notification_write_boundary.py` (`task check:recurrence-boundary`,
-  `task check:notification-write-boundary`); ihr Gate-Modus ist heute rot und
-  deshalb bewusst in keiner CI-Lane verdrahtet — das leistet Phase 4.
+  `task check:notification-write-boundary`); ihr Gate-Modus war damals rot und
+  deshalb bewusst in keiner CI-Lane verdrahtet. Für (b) leistet das Phase 4 seit
+  dem 2026-12-31, für (a) folgt es mit Feature F-7.
 - **Phase 1 — Terminmechanik zusammenführen.** Jeden verbliebenen eigenen
   Datums-Vorschub auf `RecurrenceEngine` umstellen; die fachlichen
   Intervall-Bestimmungen bleiben, wo sie sind, und geben nur noch eine `RRULE`
@@ -228,6 +229,10 @@ einzeln gebaut (#769). Ohne festgehaltene Grenze wiederholt sich das.
   Notification-Repositories durch den Propagationsdienst ersetzen und die
   fehlenden Kanten (#769-Klasse) ergänzen. Abschlusskriterium: Baseline (b) auf
   null.
+  **Erledigt am 2026-12-31 (F-8, F-37):** (b) steht auf null. Nachgezogen werden
+  jetzt auch Saison- und Phasenwechsel, ein gelerntes Gießintervall, das
+  Verschieben einer Erinnerung und der Folgetermin einer wiederkehrenden Aufgabe
+  (dieser an seinem Fälligkeitstag, #3473).
 - **Phase 3 — Abschluss-Übergang vereinheitlichen.** „Erledigt/übersprungen/
   bestätigt" auf einen Übergang ziehen, der alle drei Artefakte bewegt.
   Abschlusskriterium: ein Test je Quelle, der nach dem Übergang **alle drei**
@@ -240,6 +245,9 @@ einzeln gebaut (#769). Ohne festgehaltene Grenze wiederholt sich das.
 - **Phase 4 — Grenzen festschreiben.** Regeln in `BACKEND.md` aufnehmen und, wo
   praktikabel, als statischen Check mit Negativkontrolle absichern. Ohne diese
   Phase ist die Konsolidierung erneut nur eine Momentaufnahme.
+  **Grenze (b) erledigt am 2026-12-31 (F-10):** Hook `notification-write-boundary`
+  im Pflicht-Job `static / Static CI Tests` und `BACKEND.md` §8a. Der Hook für
+  Grenze (a) folgt mit F-7, sobald deren Zählung auf null steht.
 
 **Folgemaßnahmen an Specs**
 
@@ -248,11 +256,12 @@ einzeln gebaut (#769). Ohne festgehaltene Grenze wiederholt sich das.
   **Erledigt am 2026-10-15:** REQ-006 v3.5 (§1 „Wiederkehrende Aufgaben",
   RRULE + `entity_type`-Allowlist), REQ-022 v3.0 (§3 Logik-Anforderungen),
   REQ-030 v1.13 (§3.8a).
-- `spec/style-guides/BACKEND.md` nimmt die zwei Regeln aus Phase 4 auf (offen,
-  eigener Strang).
+- `spec/style-guides/BACKEND.md` nimmt die zwei Regeln aus Phase 4 auf.
+  **Erledigt am 2026-12-31:** §8a „Wiederholung und Propagation“.
 - Nach `Accepted` wird dieses ADR als Doku-ADR auf der MkDocs-Site gespiegelt
-  (`docs/{de,en}/adr/`), wie ADR-005 → Docs-ADR-009 (offen, nicht Teil von
-  REQ-053).
+  (`docs/{de,en}/adr/`), wie ADR-005 → Docs-ADR-009.
+  **Erledigt am 2026-12-31:** Docs-ADR-013, weil die Nummer 008 dort schon
+  vergeben ist.
 
 ## References
 

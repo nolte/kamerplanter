@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import { http, HttpResponse } from 'msw';
 import { server } from '@/test/mocks/server';
 import { switchTenant } from '@/store/slices/tenantSlice';
+import { gateTankWidgetBehindSmartHome } from '@/test/smartHomeWidget';
 import { useDashboardLayout } from '@/hooks/useDashboardLayout';
 import { createStoreWithExpertise, createStoreWithModuleOverrides, createTestStore, userDashboard } from '../helpers';
 
@@ -67,7 +68,18 @@ describe('useDashboardLayout', () => {
     expect(result.current.isWidgetRenderable('quick_actions')).toBe(true);
   });
 
+  it('needs no smart home for the tank widget, only its module (F-54)', () => {
+    const reasonWith = (tanks: 'enabled' | 'disabled') => {
+      const store = createStoreWithModuleOverrides('beginner', { tanks });
+      const wrapper = ({ children }: { children: ReactNode }) => <Provider store={store}>{children}</Provider>;
+      return renderHook(() => useDashboardLayout(), { wrapper }).result.current.widgetUnavailableReason('tank_status');
+    };
+    expect(reasonWith('enabled')).toBeNull();
+    expect(reasonWith('disabled')).toBe('dashboard.gate.moduleHidden');
+  });
+
   it('names why a widget is not available (REQ-045 §3.6)', () => {
+    gateTankWidgetBehindSmartHome();
     const store = createStoreWithModuleOverrides('beginner', { tasks: 'disabled' });
     const wrapper = ({ children }: { children: ReactNode }) => <Provider store={store}>{children}</Provider>;
 

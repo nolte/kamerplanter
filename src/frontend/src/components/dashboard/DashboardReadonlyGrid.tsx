@@ -28,10 +28,10 @@ const MIN_ROW_HEIGHT = 44; // px — floor per implicit grid row; content may gr
  */
 export default function DashboardReadonlyGrid({
   layout,
-  renderableKeys,
+  isRenderable,
 }: {
   layout: DashboardLayout;
-  renderableKeys: (key: string) => boolean;
+  isRenderable: (widgetKey: string, atEveryLevel?: boolean) => boolean;
 }) {
   const labelOf = useWidgetLabel(layout.widgets);
   const theme = useTheme();
@@ -50,8 +50,8 @@ export default function DashboardReadonlyGrid({
     return sortByReadingOrder(placements)
       .map((p) => ({ placement: p, widget: byId.get(p.instance_id) }))
       .filter((x): x is { placement: typeof x.placement; widget: DashboardWidgetInstance } => Boolean(x.widget))
-      .filter((x) => renderableKeys(x.widget.widget_key));
-  }, [layout, breakpoint, cols, renderableKeys]);
+      .filter((x) => isRenderable(x.widget.widget_key, x.widget.shown_at_every_level));
+  }, [layout, breakpoint, cols, isRenderable]);
 
   return (
     <Box

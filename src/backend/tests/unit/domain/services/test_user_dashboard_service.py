@@ -515,3 +515,32 @@ def test_managing_reaches_only_the_callers_dashboards(owner: dict[str, str]) -> 
         with pytest.raises(NotFoundError):
             attempt()
     assert _mine(service) == before
+
+
+def test_a_widget_from_a_template_stays_marked_through_storage_and_copy() -> None:
+    """F-53 acceptance-4: without the mark the frontend would hide it again at a lower experience level."""
+    service, _ = _world()
+    layout = _layout("tank_status", "tasks_today")
+    layout.widgets[0].shown_at_every_level = True
+    created = service.create_dashboard(
+        name="Hydro", views=[DashboardView(view_id="x", layout=layout)], user_key="ana", tenant_key="t1"
+    )
+
+    copy = service.duplicate_dashboard(created.key or "", name="Copy", user_key="ana", tenant_key="t1")
+
+    for dashboard in (created, copy, service.get_dashboard(created.key or "", "ana", tenant_key="t1")):
+        shown = dashboard.views[0].layout
+        assert shown is not None
+        assert [widget.shown_at_every_level for widget in shown.widgets] == [True, False]
+
+
+def test_the_tank_widget_takes_its_setting_and_refuses_others() -> None:
+    """F-54 acceptance-4."""
+    service, _ = _world()
+    (mine,) = service.list_dashboards("ana", tenant_key="t1")
+    saved = _save(service, mine, _layout("tank_status", config={"only_conspicuous": True}), base=0)
+    assert saved.views[0].layout is not None
+
+    for config in ({"only_conspicuous": "yes"}, {"location_key": "bed"}):
+        with pytest.raises(ValidationError):
+            _save(service, saved, _layout("tank_status", config=config), base=1)

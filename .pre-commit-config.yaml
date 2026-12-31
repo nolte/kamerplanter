@@ -289,6 +289,23 @@ repos:
         always_run: true
         pass_filenames: false
 
+  # ── Notification write boundary (ADR-008 boundary 3, F-10) ─────────────
+  # Refuses a notification write outside NotificationPropagationService that
+  # declares no write class. Threshold zero, no baseline. It sees a write in the
+  # wrong place, not a propagation that never happens; tests per edge own that
+  # half. The recurrence half of ADR-008 joins once its count is zero (F-7).
+  #
+  # always_run: a declaration goes stale when the write it excuses is deleted.
+  # Standard library only, an AST scan over src/backend/app.
+  - repo: local
+    hooks:
+      - id: notification-write-boundary
+        name: notifications follow their source through one service (ADR-008)
+        entry: python3 scripts/check_notification_write_boundary.py
+        language: system
+        always_run: true
+        pass_filenames: false
+
   # ── Seed harvest & month integrity (#1002, #1008) ──────────────────────
   # Refuses a seed species record that asserts a harvest or sowing fact no
   # consumer can act on. Two invariants, one family:

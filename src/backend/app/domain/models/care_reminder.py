@@ -80,7 +80,10 @@ class CareConfirmation(BaseModel):
     reminder_type: ReminderType
     action: ConfirmAction
     confirmed_at: datetime
+    #: Days from ``confirmed_at`` to the day the reminder was postponed to.
     snooze_days: int | None = None
+    #: The days the user asked for; more were counted when the reminder was not due yet. Tells a repeated request.
+    snooze_requested_days: int | None = None
     task_key: str | None = None
     watering_log_key: str | None = None
     notes: str | None = None

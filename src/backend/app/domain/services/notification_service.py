@@ -551,6 +551,7 @@ class NotificationService:
                 )
             except Exception:
                 if not care.confirmed_since(plant_key, reminder_type, now, tenant_key=tenant_key):
+                    # notification-write-ok: user-action: takes back the claim of a "Done" whose care was not recorded
                     self._notification_repo.release_care_confirmation(notification, now)
                 raise
         return self._notification_repo.get(notification.key or "") or notification
@@ -565,6 +566,7 @@ class NotificationService:
         """
         for attempt in range(1, _CLAIM_ATTEMPTS + 1):
             try:
+                # notification-write-ok: user-action: the user taps "Done" on their own notification (REQ-030 §4.2)
                 return self._notification_repo.claim_care_confirmation(
                     notification, action_id, now, reopened_at=reopened_at
                 )

@@ -210,6 +210,8 @@ When you have carried out maintenance:
 2. Enter date, duration, and any observations.
 3. The next maintenance date is calculated automatically.
 
+As long as you have never recorded a step of the maintenance schedule, it says "Never performed" instead of a date. From the first record on, Kamerplanter counts from that day.
+
 ---
 
 ## Tank Alerts

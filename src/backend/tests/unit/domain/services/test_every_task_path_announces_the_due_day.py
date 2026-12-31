@@ -8,8 +8,10 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from datetime import date, datetime
+from uuid import uuid4
 
 import pytest
+from freezegun import freeze_time
 
 from app.common.exceptions import NotFoundError
 from app.domain.models.task import Task, TaskTemplate
@@ -196,6 +198,45 @@ def test_the_next_occurrence_keeps_the_owner_of_the_series() -> None:
     follow_up = next(row for row in world.tasks.rows.values() if row.parent_recurring_task_key == "series")
     assert follow_up.acting_user_key == "grower"
     assert world.due_rows(follow_up.key) == []
+
+
+@pytest.mark.parametrize(
+    ("acting", "assignee", "told"),
+    [("grower", "lead", ["grower"]), (None, "lead", ["lead"]), (None, None, EDITORS)],
+)
+def test_the_next_occurrence_is_told_on_its_day_to_the_decided_recipient(
+    acting: str | None, assignee: str | None, told: list[str]
+) -> None:
+    """F-37 acceptance-2 in the wording of the operator decision of 2026-12-31 (#3473)."""
+    world = World()
+    world.task("series", recurrence_rule="FREQ=DAILY", acting_user_key=acting, assigned_to_user_key=assignee)
+    world.service.complete_task("series", tenant_key=TENANT)
+    (follow_up,) = [row for row in world.tasks.rows.values() if row.parent_recurring_task_key == "series"]
+    world.morning()
+    assert world.due_rows(follow_up.key) == []
+
+    with freeze_time(noon(1)):
+        world.morning()
+        world.morning()
+
+    assert world.told(follow_up.key) == told
+    assert {row.data["due_date"][:10] for row in world.due_rows(follow_up.key)} == {str(noon(1).date())}
+
+
+def test_a_replayed_completion_leaves_one_follow_up_and_one_notice() -> None:
+    """F-37 acceptance-4: the client sends the completion again with the same id."""
+    world = World()
+    world.task("series", recurrence_rule="FREQ=DAILY", acting_user_key="grower")
+    event = uuid4()
+    first = world.service.complete_task_once("series", tenant_key=TENANT, client_event_id=event)
+    again = world.service.complete_task_once("series", tenant_key=TENANT, client_event_id=event)
+    assert (first.replayed, again.replayed) == (False, True)
+    (follow_up,) = [row for row in world.tasks.rows.values() if row.parent_recurring_task_key == "series"]
+
+    with freeze_time(noon(1)):
+        world.morning()
+
+    assert [row.group_key for row in world.due_rows()] == [f"task.due:{follow_up.key}"]
 
 
 def test_a_plant_care_reminder_gets_no_task_due() -> None:

@@ -233,10 +233,10 @@ def test_interval_edit_reschedules_by_the_sites_season() -> None:
 
     service.update_profile("plant-1", {"watering_interval_days": 5}, tenant_key=TENANT)
 
-    updated = task_repo.update_task.call_args[0][1]
+    updated = task_repo.write_pending_due_date.call_args.kwargs
     # 5 days x 2.0 after 10 May.
-    assert updated.due_date == datetime(2026, 5, 20, tzinfo=UTC)
-    assert "every 10 days" in updated.instruction
+    assert updated["due_date"] == datetime(2026, 5, 20, tzinfo=UTC)
+    assert "every 10 days" in updated["instruction"]
 
 
 # ── dashboard (API / MCP / print) ──────────────────────────────────────────────

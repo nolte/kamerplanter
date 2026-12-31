@@ -7,7 +7,7 @@ Kategorie: Visualisierung / Benutzerführung
 Fokus: Frontend (mit Backend-Persistenz)
 Technologie: FastAPI, React 19, ArangoDB, react-grid-layout (lazy), MUI 7, Redux Toolkit, TanStack Query
 Status: Entwurf
-Version: 2.3 (Einstellungen der Pflege-Widgets, F-24); 2.2 (Dashboard-Modell v3 und Verwaltung: mehrere Dashboards mit Ansichten je Nutzer und Mandant, gemeinsamer Widget-Katalog)
+Version: 2.4 (Dashboard-Vorlagen, F-53; Tank-Übersicht, F-54); 2.3 (Einstellungen der Pflege-Widgets, F-24); 2.2 (Dashboard-Modell v3 und Verwaltung: mehrere Dashboards mit Ansichten je Nutzer und Mandant, gemeinsamer Widget-Katalog)
 Abhängigkeit: REQ-009 (Dashboard-Widget-Katalog & Datenquellen — SSOT), REQ-021 (Erfahrungsstufen), REQ-042 (Modulare Feature-Sichtbarkeit), REQ-024 (Multi-Tenant/Permission-Matrix), REQ-027 (Light-Modus), REQ-020 (Onboarding), REQ-022 (Pflegeerinnerungen), REQ-031 (KI-Daily-Tip), UI-NFR-001 (Responsive), UI-NFR-002 (Barrierefreiheit), UI-NFR-003 (Bundle-Budget), UI-NFR-012 (PWA-Offline), UI-NFR-019 (Kiosk-Modus), NFR-007 (Performance)
 ```
 
@@ -15,6 +15,7 @@ Abhängigkeit: REQ-009 (Dashboard-Widget-Katalog & Datenquellen — SSOT), REQ-0
 
 | Version | Datum | Änderungen |
 |---------|-------|-----------|
+| 2.4 | 2026-12-31 | **Dashboard-Vorlagen (F-53) und Tank-Übersicht (F-54), #3141.** Neuer §3.11: fünf Vorlagen im Dialog zum Anlegen, als Teil des gemeinsamen Katalogs. §3.1: `shown_at_every_level` je Widget-Instanz. §3.3: `daily_tip` ist nicht verfügbar, wenn die Installation oder der Garten KI ausgeschaltet hat (`dashboard.gate.aiOff`). §3.3a: neues Merkmal `shows_data`; `tank_status` braucht kein Smart Home mehr und hat die Einstellung `only_conspicuous`. |
 | 2.3 | 2026-12-31 | **Einstellungen der Pflege-Widgets (F-24, Epic #2502).** §3.3a: neuer Typ `boolean` sowie `choices`, `default` und `format: location`; Einstellungen für `tasks_today`, `care_reminders` und `active_plants_summary`. §3.2: Diese drei Widgets laden je Instanz selbst (REQ-009 §1.8). §3.5: `plant_grid` ab „Einsteiger“ im Standard. |
 | 2.2 | 2026-12-30 | **Dashboards und Ansichten verwalten (F-23, Epic #2502; Betreiberentscheidungen vom 2026-12-30).** Anlegen, Umbenennen, Duplizieren, Sortieren, Löschen und Zurücksetzen auf jeder Breite, höchstens 10 Dashboards je Mandant und 10 Ansichten je Dashboard (§2.1, §3.2); jede Ansicht hat eine eigene Adresse, eine unbekannte ist 404 (§3.10). Aus dem Light-Modus wandern **alle** lokalen Dashboards ins Konto, auch neben schon vorhandene (§3.7, bisher „der Server gewinnt“). Widgets kommen ab 600 px aus einem Katalog auf dem Dashboard, auch mehrfach; die Einstellungssektion ist ab 600 px nur noch ein Link und bearbeitet darunter die Ansicht, aus der sie geöffnet wurde (§3.8). |
 | 2.1 | 2026-12-30 | **Mandantenwechsel, Übernahme und Reste (F-22, Epic #2502).** §3.7: Das lokale Dashboard wartet auf eine offene Übernahme des früheren Light-Modus-Gartens und wandert in den übernommenen Garten; es wird nie vor der Bestätigung des Servers gelöscht. Jeder Wechsel des aktiven Mandanten verwirft die geladenen Dashboards, und ein Speichern nennt seine Ansicht. §3.8: Eine Bearbeitungssitzung endet mit einem Hinweis, wenn der Garten wechselt. §4.1: Ein Rest einer beendeten Mitgliedschaft steht in der Datenauskunft und wird beim erneuten Beitritt gelöscht. |
@@ -61,7 +62,7 @@ REQ-009 liefert einen reichen Katalog an Dashboard-Widgets, legt aber in v2.1 (K
 | **Discoverability: Deep-Link `/dashboard` → Einstellungen (U-004)** | ✅ (v1.2) | — |
 | **Discoverability: einmaliger First-Use-Coachmark (U-005)** | ✅ (v1.2) | — |
 | Dashboards und Ansichten anlegen, umbenennen, duplizieren, sortieren, löschen, zurücksetzen (bis zu 10 je Mandant bzw. Dashboard) | ✅ (v2.2, F-23) | — |
-| Dashboard aus einer thematischen Vorlage anlegen | — | ✅ (F-53) |
+| Dashboard aus einer thematischen Vorlage anlegen | ✅ (v2.4, F-53, §3.11) | — |
 | Dashboards teilen / als Tenant-Default publizieren | — | ✅ |
 | Custom-Widgets via Plugin-API | — | ✅ (REQ-009 Phase 2) |
 | WebSocket-Live-Deltas | — | ✅ (REQ-009 Phase 2) |
@@ -164,6 +165,7 @@ class DashboardWidgetInstance(BaseModel):
     instance_id: str = Field(default_factory=lambda: f"w-{uuid4().hex[:12]}")
     widget_key: str
     config: dict[str, object] = Field(default_factory=dict)
+    shown_at_every_level: bool = False  # aus einer Vorlage gewählt: die Stufe blendet es nicht aus (§3.11)
 
 
 class WidgetPlacement(BaseModel):
@@ -254,7 +256,7 @@ unbekannte `widget_key`s weiterhin (Warn-Log), damit sich an der bestehenden Sch
 **Verwalten (v2.2, F-23).**
 
 - **Womit ein Dashboard beginnt, entscheidet der Client** und schickt die Ansichten mit: leer (Layout ohne Widgets) oder
-  eine Kopie des Standards der Erfahrungsstufe (§3.5). Vorlagen (F-53) brauchen deshalb keinen weiteren Endpunkt. Eine
+  eine Kopie des Standards der Erfahrungsstufe (§3.5) oder eine Vorlage (§3.11), ohne weiteren Endpunkt. Eine
   Kopie des Standards ist fest; erst nach dem Zurücksetzen folgt die Ansicht wieder der Erfahrungsstufe.
 - Kopien bekommen neue Ansichts-Kennungen und sind vom Original unabhängig.
 - **422** mit eigenem Code: `DASHBOARD_LIMIT_REACHED`, `DASHBOARD_VIEW_LIMIT_REACHED`, `LAST_DASHBOARD` und
@@ -307,7 +309,9 @@ Regeln für `available`:
 - `False`, wenn `required_module` per `module_visibility` **disabled** ist (REQ-042).
 - `False`, wenn dem Nutzer die Lese-Permission für die Widget-Datenquelle fehlt (REQ-024).
 - `False`, wenn das Widget im Light-Modus gefiltert ist (z.B. `community_activity`, REQ-027 §2.1).
-- `daily_tip` nur `available`, wenn KI-Features aktiv sind (REQ-031 / Light-Modus-Whitelist REQ-027).
+- `daily_tip` nur `available`, wenn KI-Features aktiv sind (REQ-031 / Light-Modus-Whitelist REQ-027): Gründe
+  `dashboard.gate.aiDisabled` im Light-Modus und `dashboard.gate.aiOff`, wenn die Installation oder der Garten KI
+  ausgeschaltet hat (v2.4; bisher galt das Widget dann als verfügbar und blieb leer).
 
 Nicht verfügbare Widgets erscheinen im Settings-Tab **ausgegraut mit Begründung** (nicht unsichtbar) und
 werden beim Rendern des Dashboards übersprungen (kein leerer Container) — analog `ModuleGuard` (REQ-042).
@@ -316,7 +320,8 @@ werden beim Rendern des Dashboards übersprungen (kein leerer Container) — ana
 
 `src/frontend/src/contracts/dashboard-widgets.json` ist die eine Quelle für die Metadaten jedes Widgets: `category`,
 `default_level`, `default_size`, `min_size`, `max_size`, `required_module`, `requires_smart_home`, `light_gated`,
-`requires_ai` und `config_schema`. Das Frontend liest die Datei zur Laufzeit; das Backend-Image enthält das Frontend
+`requires_ai`, `shows_data` (seit v2.4: das Widget hat eine Datenquelle und zeigt nicht „In Vorbereitung") und
+`config_schema`. Das Frontend liest die Datei zur Laufzeit; das Backend-Image enthält das Frontend
 nicht, deshalb führt `dashboard_widget_catalog.py` dieselben Werte, und ein Contract-Test vergleicht **alle** Felder.
 
 `config_schema` ordnet jedem Einstellungsnamen einen Typ zu: `string` (mit `max_length`), `integer` (mit `minimum`
@@ -337,6 +342,7 @@ daraus).
 | `care_reminders` | `reminder_type` | `watering`, `fertilizing` oder `repotting` (ohne: alle drei) |
 | `care_reminders` | `range_days` | 0, 3 oder 7 (Standard 3) |
 | `active_plants_summary` | `group_by` | `phase` oder `location` (Standard `phase`) |
+| `tank_status` | `only_conspicuous` | ja/nein (Standard nein) |
 
 - **Schreiben:** Eine unbekannte Einstellung oder ein Wert außerhalb des Schemas ist bei einem bekannten Widget
   **422** mit dem Feld `layout.widgets[i].config.<name>`. Der Konfigurations-Dialog prüft gegen dasselbe Schema und
@@ -346,9 +352,10 @@ daraus).
   blockieren.
 
 Bereinigte Abweichungen: `quick_actions` hat die Höhe 4, `care_reminders` hängt am Modul `tasks`,
-`winter_protection` am Modul `overwintering`; die Smart-Home-Bindung von `tank_status` steht jetzt im Katalog. Der
-Server wertet sie nicht in `available` aus, weil die Oberfläche den Schalter sofort anwendet und die Antwort je
-Sitzung nur einmal geladen wird.
+`winter_protection` am Modul `overwintering`; eine Smart-Home-Bindung (`requires_smart_home`) steht im
+Katalog. Der Server wertet sie nicht in `available` aus, weil die Oberfläche den Schalter sofort anwendet und die Antwort
+je Sitzung nur einmal geladen wird. Seit v2.4 trägt sie kein Widget mehr: `tank_status` braucht nur das Modul „Tanks"
+(Betreiberentscheidung 2026-12-26); die Regel bleibt für kommende Sensor-Widgets.
 
 ### 3.4 Frontend — Widget-Katalog & Registry
 
@@ -417,7 +424,8 @@ hinzufügen" an) — konsistent zu REQ-009 §1.6.
 ### 3.6 Frontend — Widget-Katalog (Katalog FE ↔ Registry ↔ Backend)
 
 Verfügbarkeit eines Widgets im Frontend = `catalog[key].available` (aus §3.3) **UND** Modul sichtbar
-(`useModuleVisibility().isModuleVisible(requiredModule)`, REQ-042). Ein aktives Widget, dessen Modul der
+(`useModuleVisibility().isModuleVisible(requiredModule)`, REQ-042). Bei einem Widget aus einer Vorlage
+(`shown_at_every_level`) zählt statt der Sichtbarkeit nur, ob das Modul ausdrücklich ausgeblendet ist. Ein aktives Widget, dessen Modul der
 Nutzer nachträglich ausblendet, wird beim Rendern übersprungen und im Settings-Tab als „inaktiv (Modul
 ausgeblendet)" markiert — es wird **nicht** stillschweigend aus dem Layout gelöscht.
 
@@ -587,9 +595,41 @@ Beide Flächen mutieren denselben `DashboardLayout` (`widgets` + `placements[bre
 - **Rückfragen:** vor Löschen und Zurücksetzen, auch bei „Standard wiederherstellen" im leeren Dashboard. Eine Ansicht,
   deren Widgets nur gerade nicht verfügbar sind, gilt nicht als leer und bietet das nicht an. Das Zurücksetzen eines Dashboards nennt, wie viele weitere Ansichten es
   löscht. Beim letzten Dashboard und bei der letzten Ansicht gibt es nur Zurücksetzen.
-- **Anlegen:** Name und Start: leer oder Standard der Erfahrungsstufe. Die Auswahl ist eine Liste, damit weitere Starts
-  (F-53) ohne Umbau dazukommen. Eine neue Ansicht bietet dieselbe Wahl.
+- **Anlegen:** Name und Start: Standard der Erfahrungsstufe, leer oder – nur beim Dashboard – eine Vorlage (§3.11). Eine
+  neue Ansicht beginnt mit dem Standard oder leer.
 - **An der Grenze** (§2.1) sagt eine Meldung, warum nichts mehr angelegt werden kann.
+
+### 3.11 Dashboard aus einer Vorlage (v2.4, F-53)
+
+Der Dialog zum Anlegen eines Dashboards bietet fünf Vorlagen an, jede mit Name und kurzer Beschreibung (DE + EN):
+
+| Vorlage | Widgets in dieser Reihenfolge |
+|---------|-------------------------------|
+| Zimmerpflanzen (`houseplants`) | `care_reminders` (7 Tage), `plant_grid`, `active_plants_summary` (nach Standort), `tasks_today`, `daily_tip` |
+| Balkon (`balcony`) | `weather_forecast`, `care_reminders` (3 Tage, Gießen), `winter_protection`, `plant_grid`, `tasks_today` |
+| Gemüsegarten (`vegetable_garden`) | `tasks_today` (mit Überfälligem), `weather_forecast`, `active_plants_summary` (nach Phase), `plant_grid`, `care_reminders` (7 Tage), `winter_protection` |
+| Gewächshaus (`greenhouse`) | `active_plants_summary` (nach Phase), `plant_grid`, `care_reminders` (3 Tage), `tasks_today`, `weather_forecast`, `winter_protection` |
+| Hydrokultur (`hydroponics`) | `tank_status`, `tasks_today`, `care_reminders` (7 Tage, Düngen), `active_plants_summary` (nach Phase), `plant_grid` |
+
+- **Eine Quelle:** `src/frontend/src/contracts/dashboard-templates.json`, Teil des gemeinsamen Katalogs in einer eigenen
+  Datei, die erst der Dialog lädt. Contract-Tests auf beiden Seiten prüfen jede Vorlage mit jedem Widget: Es existiert,
+  `shows_data` ist wahr, die Voreinstellung ist gültig und nennt keinen Standort, die Größe liegt in den Grenzen, und nichts
+  überlappt.
+- **Kopie:** Es entsteht ein Dashboard mit einer Ansicht. Es trägt keinen Verweis auf die Vorlage und ist danach eines wie
+  jedes andere. Eine spätere Änderung der Vorlage verändert es nicht. Der Server bekommt ein gewöhnliches Layout; im
+  Light-Modus bleibt es im Browser.
+- **Erfahrungsstufe:** Es gibt je Vorlage eine Fassung. Ihre Widgets tragen `shown_at_every_level` und erscheinen auf jeder
+  Stufe (REQ-042 § 1.1).
+- **Nicht verfügbar:** Ein Widget, dessen Modul ausdrücklich ausgeblendet ist oder für das es keine KI gibt, wird weggelassen;
+  die übrigen rücken auf. Der Dialog nennt es **vor** dem Anlegen mit dem Grund. Die Fälle stehen in
+  `contracts/dashboard-template-availability.json`; Server und Oberfläche müssen sie gleich beantworten.
+- **Erst wenn der Widget-Katalog geladen ist** (§3.3), lässt sich eine Vorlage wählen; vorher könnte der Dialog nicht sagen,
+  was fehlen wird. Solange steht dort ein Hinweis, nach einem Fehler mit „Erneut versuchen". Die beiden anderen Starts gehen
+  immer. Wechselt der Garten, wird der Katalog neu gelesen.
+- **Ohne Daten** (kein Standort für das Wetter, kein Tank) bleibt ein Widget dabei; sein Leerzustand führt zur Einrichtung.
+- **Name:** Er folgt der gewählten Vorlage, bis man selbst einen eingibt. Heißt schon ein Dashboard so, bekommt er die
+  nächste freie Zahl („Balkon 2").
+- **Grenze:** 10 Dashboards wie bei jedem anderen Start (§2.1).
 
 ## 4. Authentifizierung & Autorisierung
 
@@ -667,6 +707,8 @@ Beide Flächen mutieren denselben `DashboardLayout` (`widgets` + `placements[bre
       sortieren, zurücksetzen und löschen; Grenzen, letztes Dashboard, letzte Ansicht und Standard wie in §2.1 und §3.2.
 - [ ] **Bisheriges Layout beim Anlegen (v2.2):** Wer vor dem ersten Speichern ein zweites Dashboard anlegt, behält das
       bisherige.
+- [ ] **Vorlagen (v2.4):** Fünf Vorlagen beim Anlegen eines Dashboards; Kopie ohne Verweis, auf jeder Erfahrungsstufe
+      vollständig, Fehlendes vorher mit Grund genannt (§3.11).
 - [ ] **Adressen (v2.2):** Jede Ansicht ist unter ihrer Adresse erreichbar, eine unbekannte ist 404 (§3.10).
 - [ ] **Anordnen (Drag-and-Drop):** Im Bearbeiten-Modus auf `/dashboard` lassen sich Widgets per Maus/Touch
       verschieben und in der Größe (innerhalb `min/maxSize`) ändern.

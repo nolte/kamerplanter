@@ -166,10 +166,12 @@ def test_reading_the_widget_catalog_writes_nothing(monkeypatch: pytest.MonkeyPat
     the preferences read repairs this one, and this test is what says so.
     """
     import app.api.v1.dashboard.tenant_router as dashboard_tenant_router
-    from app.common.dependencies import get_user_preference_service
+    from app.common.dependencies import get_tenant_repo, get_user_preference_service
 
     monkeypatch.setattr(dashboard_tenant_router.settings, "kamerplanter_mode", "full")
     repo = _CountingSingletonRepo()
+    tenants = MagicMock()
+    tenants.get_by_key.return_value = None
 
     app = FastAPI()
     app.include_router(dashboard_tenant_router.router, prefix=f"/api/v1/t/{TENANT_SLUG}")
@@ -178,12 +180,15 @@ def test_reading_the_widget_catalog_writes_nothing(monkeypatch: pytest.MonkeyPat
     # ``require_account_principal``, which resolves the principal itself.
     app.dependency_overrides[get_current_user] = _session_principal
     app.dependency_overrides[get_user_preference_service] = lambda: _preference_service(repo)
+    # Whether the garden has the AI on is read from the tenant (#3141); read, never written.
+    app.dependency_overrides[get_tenant_repo] = lambda: tenants
 
     response = TestClient(app).get(f"/api/v1/t/{TENANT_SLUG}/dashboard/widgets/catalog")
 
     assert response.status_code == 200
     assert len(response.json()["widgets"]) > 5
     assert repo.documents == []
+    assert {call[0] for call in tenants.method_calls} <= {"get_by_key"}
 
 
 # ── GET /t/{slug}/onboarding/state (finding 7) ───────────────────────────────

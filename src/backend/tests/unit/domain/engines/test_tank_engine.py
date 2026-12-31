@@ -556,18 +556,22 @@ class TestBiofilmRisk:
 
 
 class TestCalculateNextMaintenance:
-    def test_never_performed_due_soon(self, engine):
+    def test_never_performed_has_no_date(self, engine):
+        """F-54 acceptance-3: a step nobody ever did has no due date that moves along with every request."""
         schedule = MaintenanceSchedule(
+            _key="s1",
             tank_key="t1",
             maintenance_type=MaintenanceType.WATER_CHANGE,
             interval_days=7,
             reminder_days_before=2,
         )
         now = datetime.now(UTC)
-        result = engine.calculate_next_maintenance(schedule, None, now)
-        # next_due == now → days_until ~= 0 → within reminder window
-        assert result["status"] == "due_soon"
-        assert result["days_until"] <= 0
+
+        first = engine.calculate_next_maintenance(schedule, None, now)
+        later = engine.calculate_next_maintenance(schedule, None, now + timedelta(days=30))
+
+        assert (first["status"], first["next_due"], first["days_until"]) == ("never_performed", None, None)
+        assert first == later
 
     def test_recently_performed_ok(self, engine):
         schedule = MaintenanceSchedule(
@@ -618,6 +622,29 @@ class TestCalculateNextMaintenance:
         result = engine.calculate_next_maintenance(schedule, last_log, now)
         assert result["status"] == "overdue"
         assert result["days_until"] < 0
+
+
+class TestNextStep:
+    """F-54 acceptance-3: the one step the dashboard names per tank."""
+
+    @staticmethod
+    def _due(status: str, next_due: str | None = None) -> dict:
+        return {"status": status, "next_due": next_due, "maintenance_type": "cleaning"}
+
+    def test_without_an_active_schedule_there_is_none(self, engine):
+        assert engine.next_step([]) is None
+
+    def test_the_earliest_date_comes_first(self, engine):
+        soon = self._due("due_soon", "2026-05-02T00:00:00+00:00")
+        late = self._due("ok", "2026-06-01T00:00:00+00:00")
+        assert engine.next_step([late, soon]) == soon
+
+    def test_overdue_comes_before_never_performed_and_that_before_a_date_to_come(self, engine):
+        overdue = self._due("overdue", "2026-04-01T00:00:00+00:00")
+        never = self._due("never_performed")
+        soon = self._due("due_soon", "2026-05-02T00:00:00+00:00")
+        assert engine.next_step([soon, never, overdue]) == overdue
+        assert engine.next_step([soon, never]) == never
 
 
 class TestValidateTankAssignment:

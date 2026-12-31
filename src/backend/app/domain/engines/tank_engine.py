@@ -1,4 +1,5 @@
 from datetime import datetime, timedelta
+from typing import Any
 
 from app.common.enums import (
     FillType,
@@ -482,18 +483,26 @@ class TankEngine:
         last_log: MaintenanceLog | None,
         now: datetime | None = None,
     ) -> dict:
-        """Calculate next due date and status for a maintenance schedule."""
+        """Calculate next due date and status for a maintenance schedule.
+
+        A step without a log has no date: "due now" would move along with every request (F-54, #3141).
+        """
+        if last_log is None or last_log.performed_at is None:
+            return {
+                "schedule_key": schedule.key,
+                "maintenance_type": schedule.maintenance_type.value,
+                "next_due": None,
+                "days_until": None,
+                "status": MaintenanceStatus.NEVER_PERFORMED.value,
+                "priority": schedule.priority.value,
+            }
+
         if now is None:
             from datetime import UTC
 
             now = datetime.now(UTC)
 
-        if last_log and last_log.performed_at:
-            next_due = last_log.performed_at + timedelta(days=schedule.interval_days)
-        else:
-            # No maintenance ever performed — due now
-            next_due = now
-
+        next_due = last_log.performed_at + timedelta(days=schedule.interval_days)
         days_until = (next_due - now).total_seconds() / 86400
 
         if days_until < 0:
@@ -511,6 +520,14 @@ class TankEngine:
             "status": status.value,
             "priority": schedule.priority.value,
         }
+
+    def next_step(self, dues: list[dict[str, Any]]) -> dict[str, Any] | None:
+        """The most pressing of a tank's *dues* (:meth:`calculate_next_maintenance`), ``None`` without one.
+
+        Overdue comes first, then a step nobody ever did, then the earliest date.
+        """
+        ranks = {MaintenanceStatus.OVERDUE: 0, MaintenanceStatus.NEVER_PERFORMED: 1}
+        return min(dues, key=lambda due: (ranks.get(due["status"], 2), due["next_due"] or ""), default=None)
 
     def validate_tank_assignment(
         self,

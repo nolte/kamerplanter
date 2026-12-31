@@ -8,6 +8,7 @@ that only the server knows about:
   is unavailable),
 - REQ-027 Light-Mode (``community_activity`` is filtered; ``daily_tip`` needs
   a whitelisted AI provider),
+- REQ-031 the AI switches of the installation and of the garden,
 - REQ-024 permissions (dashboard widgets are read-only; every tenant member
   may read them, so no extra role gate is applied here today).
 
@@ -28,6 +29,7 @@ from app.common.enums import ExperienceLevel, ModuleVisibilityState
 REASON_MODULE_HIDDEN = "dashboard.gate.moduleHidden"
 REASON_LIGHT_MODE = "dashboard.gate.lightMode"
 REASON_AI_DISABLED = "dashboard.gate.aiDisabled"
+REASON_AI_OFF = "dashboard.gate.aiOff"
 
 
 @dataclass(frozen=True)
@@ -88,6 +90,8 @@ class WidgetMeta:
     requires_smart_home: bool = False
     #: Configuration values the widget takes; every one is optional.
     config_schema: Mapping[str, WidgetConfigField] = field(default_factory=dict)
+    #: ``False`` while the widget has no data source of its own yet; no dashboard template contains it (REQ-045 §3.11).
+    shows_data: bool = True
 
 
 def _sz(w: int, h: int) -> dict[str, int]:
@@ -137,7 +141,15 @@ WIDGET_CATALOG: tuple[WidgetMeta, ...] = (
         "plants",
         config_schema={"group_by": WidgetConfigField("string", choices=["phase", "location"], default="phase")},
     ),
-    WidgetMeta("onboarding_progress", "essentials", ExperienceLevel.BEGINNER, _sz(4, 3), _sz(2, 2), _sz(12, 4)),
+    WidgetMeta(
+        "onboarding_progress",
+        "essentials",
+        ExperienceLevel.BEGINNER,
+        _sz(4, 3),
+        _sz(2, 2),
+        _sz(12, 4),
+        shows_data=False,
+    ),
     WidgetMeta(
         "daily_tip", "insights", ExperienceLevel.BEGINNER, _sz(4, 4), _sz(2, 3), _sz(8, 8), "ai", requires_ai=True
     ),
@@ -159,7 +171,16 @@ WIDGET_CATALOG: tuple[WidgetMeta, ...] = (
         _sz(12, 8),
         "overwintering",
     ),
-    WidgetMeta("ipm_alerts", "cultivation", ExperienceLevel.INTERMEDIATE, _sz(4, 4), _sz(2, 3), _sz(8, 8), "ipm"),
+    WidgetMeta(
+        "ipm_alerts",
+        "cultivation",
+        ExperienceLevel.INTERMEDIATE,
+        _sz(4, 4),
+        _sz(2, 3),
+        _sz(8, 8),
+        "ipm",
+        shows_data=False,
+    ),
     WidgetMeta(
         "harvest_forecast",
         "insights",
@@ -169,6 +190,7 @@ WIDGET_CATALOG: tuple[WidgetMeta, ...] = (
         _sz(8, 8),
         "harvest",
         config_schema={"timeframe_days": WidgetConfigField("integer", minimum=1, maximum=365)},
+        shows_data=False,
     ),
     WidgetMeta(
         "next_calendar_events",
@@ -187,6 +209,7 @@ WIDGET_CATALOG: tuple[WidgetMeta, ...] = (
         _sz(2, 3),
         _sz(8, 8),
         light_gated=True,
+        shows_data=False,
     ),
     WidgetMeta(
         "tank_status",
@@ -196,9 +219,18 @@ WIDGET_CATALOG: tuple[WidgetMeta, ...] = (
         _sz(2, 3),
         _sz(8, 8),
         "tanks",
-        requires_smart_home=True,
+        config_schema={"only_conspicuous": WidgetConfigField("boolean", default=False)},
     ),
-    WidgetMeta("phase_timeline", "cultivation", ExperienceLevel.EXPERT, _sz(8, 4), _sz(3, 3), _sz(12, 8), "plants"),
+    WidgetMeta(
+        "phase_timeline",
+        "cultivation",
+        ExperienceLevel.EXPERT,
+        _sz(8, 4),
+        _sz(3, 3),
+        _sz(12, 8),
+        "plants",
+        shows_data=False,
+    ),
     WidgetMeta("plant_grid", "cultivation", ExperienceLevel.BEGINNER, _sz(8, 5), _sz(4, 3), _sz(12, 10), "plants"),
 )
 
@@ -232,13 +264,15 @@ def resolve_widget_catalog(
     *,
     mode: str,
     module_visibility: dict[str, ModuleVisibilityState],
+    ai_available: bool,
 ) -> list[WidgetAvailability]:
     """Resolve availability of every widget for the calling user.
 
     ``mode`` is ``settings.kamerplanter_mode`` ("light" | "full"). AI-gated
     widgets require a whitelisted provider, which today is only present in full
     mode (REQ-027 §2.1); Light mode therefore disables ``daily_tip`` and
-    ``community_activity``.
+    ``community_activity``. ``ai_available`` says whether the installation and the
+    garden have AI switched on (REQ-031 §1.3). The experience level is no gate.
     """
 
     is_light = mode == "light"
@@ -252,5 +286,7 @@ def resolve_widget_catalog(
             available, reason = False, REASON_LIGHT_MODE
         elif meta.requires_ai and is_light:
             available, reason = False, REASON_AI_DISABLED
+        elif meta.requires_ai and not ai_available:
+            available, reason = False, REASON_AI_OFF
         resolved.append(WidgetAvailability(meta=meta, available=available, unavailable_reason=reason))
     return resolved

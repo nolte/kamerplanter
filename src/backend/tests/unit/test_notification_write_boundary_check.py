@@ -26,7 +26,9 @@ import textwrap
 from pathlib import Path
 
 import pytest
+import yaml
 
+from app.domain.interfaces.notification_repository import INotificationRepository
 from tests.support.repo_scripts import find_repo_root, load_repo_script
 
 checker = load_repo_script("check_notification_write_boundary")
@@ -106,10 +108,27 @@ class TestItCanFail:
                     self._notification_repo.mark_acted(n.key, now)
                     self._notification_repo.claim_escalation_level(n.key, tenant_key="t", escalation_level=1)
                     self._notification_repo.reset_escalation_level(n.key, tenant_key="t")
+                    self._notification_repo.claim_care_confirmation(n, "confirm", now, reopened_at=None)
+                    self._notification_repo.release_care_confirmation(n, now)
+                    self._notification_repo.create_edges(n.key, [], [])
                     self._notification_repo.purge_expired(read_before=now, unread_before=now, batch=10)
             """
         )
         assert {site.method for site in sites} == set(checker.MUTATING_METHODS)
+
+    def test_every_method_of_the_repository_is_a_known_read_or_watched(self) -> None:
+        """A write method added to the interface must not pass unseen."""
+        reads = ("get", "list_", "find_", "exists_", "count_")
+        writes = {name for name in INotificationRepository.__abstractmethods__ if not name.startswith(reads)}
+        assert writes == set(checker.MUTATING_METHODS)
+
+    @pytest.mark.parametrize("handed_out", ["get_notification_repo()", "deps.get_notification_repo()"])
+    def test_a_write_on_the_factorys_result_is_resolved(self, handed_out: str) -> None:
+        sites = scan(f"""
+            def announce(notification):
+                {handed_out}.create(notification)
+            """)
+        assert [(site.receiver, site.method) for site in sites] == [("get_notification_repo()", "create")]
 
     def test_a_factory_bound_local_is_resolved(self) -> None:
         sites = scan(
@@ -340,8 +359,8 @@ class TestTheTreeContract:
 #: can see. Those edges are pinned by F-8's pairing tests, not by this counter
 #: (``.audits/adr-008-phase-0-inventory/2026-09-01-inventory.md`` §4.2).
 #:
-#: Wiring the same scanner as a pre-commit hook in the required ``static`` lane
-#: is ADR-008 phase 4 (feature F-10); until then the ceiling holds here.
+#: The same scanner runs as a hook in the required ``static`` lane (ADR-008 phase 4, F-10); a backend-only
+#: test run goes red here too.
 _CEILING = 0
 
 
@@ -370,6 +389,18 @@ class TestTheRatchet:
             "site ('# notification-write-ok: event|user-action|retention: <reason>'). Run "
             "`task check:notification-write-boundary -- --inventory` to see the full picture."
         )
+
+    def test_the_scanner_is_a_hook_in_gate_mode(self) -> None:
+        """F-10 acceptance-1: the hook runs on every change, without a flag that keeps it green."""
+        root = find_repo_root(Path(__file__).resolve())
+        assert root is not None
+        config = yaml.safe_load((root / ".pre-commit-config.yaml").read_text(encoding="utf-8"))
+        hooks = [hook for repo in config["repos"] for hook in repo["hooks"]]
+        [hook] = [hook for hook in hooks if hook["id"] == "notification-write-boundary"]
+        assert hook["entry"] == "python3 scripts/check_notification_write_boundary.py"
+        assert hook["always_run"] is True
+        assert hook["pass_filenames"] is False
+        assert "stages" not in hook
 
     def test_the_ceiling_is_zero(self) -> None:
         """Raising the ceiling is not a way to land a new write; it reopens a closed boundary."""

@@ -83,6 +83,7 @@ from app.domain.models.planting_run import SOURCE_FIELD_MODE, PlantDraft, Planti
 from app.domain.models.site import Location, Slot
 from app.domain.models.task import Task
 from app.domain.services.location_ownership import resolve_owned_location, resolve_owned_slot
+from app.domain.services.phase_change_follower import PhaseChangeFollowerFactory, follow_phase_changes
 from app.domain.services.phase_service import notify_phase_change
 from app.domain.services.plant_hemisphere import hemisphere_of_placement
 from app.domain.services.planting_reservation_service import FreePlacement, PlantingReservationService, PreparedLayout
@@ -145,7 +146,10 @@ class PlantingRunService:
         plant_phase_callbacks: Callable[[], Sequence[Callable[..., Any]]] | None = None,
         task_repo: ITaskRepository | None = None,
         care_repo: ICareReminderRepository | None = None,
+        phase_change_follower: PhaseChangeFollowerFactory | None = None,
     ) -> None:
+        # Moves a plant's open watering reminder to the interval of the phase it entered with the run (F-8).
+        self._phase_change_follower = phase_change_follower
         self._repo = run_repo
         # The winter care of a plant, which decides with its phase whether a plan waters it (#3450).
         self._care_repo = care_repo
@@ -1723,60 +1727,65 @@ class PlantingRunService:
         target = self._require_phase_of_the_run(run_key, target_phase_key, tenant_key=run.tenant_key)
 
         now = datetime.now(UTC)
-        moved, skipped, recorded = self._move_plants_with_run(
-            run_key, run, target, at=now, tenant_key=tenant_key, actor_user_key=actor_user_key
-        )
-        previous_phase = run.current_phase_key
-        previous_started_at = run.current_phase_started_at
-        open_entries = (
-            [entry for entry in self._phase_repo.get_phase_history(run_key) if entry.exited_at is None]
-            if self._phase_repo and previous_phase
-            else []
-        )
-        # Before v2.15 a request could end between writing the run and its history; then the entry is still missing.
-        stays = previous_phase == target_phase_key and any(e.phase_key == target_phase_key for e in open_entries)
-        result = {
-            "run_key": run_key,
-            "previous_phase": previous_phase,
-            "new_phase": target_phase_key,
-            "new_phase_name": target_phase_name,
-            "transitioned_at": now.isoformat(),
-            "moved_plant_keys": [plant.plant_key for plant in moved],
-            "skipped": skipped,
-        }
-        if stays and not moved:
-            return {**result, "transitioned_at": (as_utc(previous_started_at) or now).isoformat()}
-
-        opened = PhaseHistory(
-            plant_instance_key=run_key,  # reused field for run_key
-            phase_key=target_phase_key,
-            phase_name=target_phase_name,
-            entered_at=now,
-            transition_reason="manual",
-            run_transition=RunTransitionRecord(
-                transitioned_at=now,
-                closed_entries=[
-                    ClosedPhaseEntry(history_key=entry.key or "", transition_reason=entry.transition_reason)
-                    for entry in open_entries
-                ],
-                previous_phase_key=previous_phase,
-                previous_phase_started_at=previous_started_at,
-                plants=moved,
+        left: dict[str, str | None] = {}
+        try:
+            moved, skipped, recorded = self._move_plants_with_run(
+                run_key, run, target, at=now, tenant_key=tenant_key, actor_user_key=actor_user_key, left=left
             )
-            if recorded and (stays or previous_phase != target_phase_key)
-            else None,
-        )
-        run.current_phase_key = target_phase_key
-        run.current_phase_started_at = now
-        # In one step: a concurrent request must not find the run on the phase without its entry and add another one.
-        self._repo.enter_phase(
-            run_key,
-            run,
-            revision=revision,
-            closed=[self._ended(entry, now, reason="manual") for entry in open_entries],
-            opened=opened if self._phase_repo else None,
-        )
-        return result
+            previous_phase = run.current_phase_key
+            previous_started_at = run.current_phase_started_at
+            open_entries = (
+                [entry for entry in self._phase_repo.get_phase_history(run_key) if entry.exited_at is None]
+                if self._phase_repo and previous_phase
+                else []
+            )
+            # Before v2.15 a request could end between writing the run and its history; then the entry is still missing.
+            stays = previous_phase == target_phase_key and any(e.phase_key == target_phase_key for e in open_entries)
+            result = {
+                "run_key": run_key,
+                "previous_phase": previous_phase,
+                "new_phase": target_phase_key,
+                "new_phase_name": target_phase_name,
+                "transitioned_at": now.isoformat(),
+                "moved_plant_keys": [plant.plant_key for plant in moved],
+                "skipped": skipped,
+            }
+            if stays and not moved:
+                return {**result, "transitioned_at": (as_utc(previous_started_at) or now).isoformat()}
+
+            opened = PhaseHistory(
+                plant_instance_key=run_key,  # reused field for run_key
+                phase_key=target_phase_key,
+                phase_name=target_phase_name,
+                entered_at=now,
+                transition_reason="manual",
+                run_transition=RunTransitionRecord(
+                    transitioned_at=now,
+                    closed_entries=[
+                        ClosedPhaseEntry(history_key=entry.key or "", transition_reason=entry.transition_reason)
+                        for entry in open_entries
+                    ],
+                    previous_phase_key=previous_phase,
+                    previous_phase_started_at=previous_started_at,
+                    plants=moved,
+                )
+                if recorded and (stays or previous_phase != target_phase_key)
+                else None,
+            )
+            run.current_phase_key = target_phase_key
+            run.current_phase_started_at = now
+            # In one step: a concurrent request must not find the run on the phase without its entry and add another.
+            self._repo.enter_phase(
+                run_key,
+                run,
+                revision=revision,
+                closed=[self._ended(entry, now, reason="manual") for entry in open_entries],
+                opened=opened if self._phase_repo else None,
+            )
+            return result
+        finally:
+            # After the run is stored, and also for the plants moved before a failure.
+            follow_phase_changes(self._phase_change_follower, left, tenant_key=tenant_key)
 
     def _move_plants_with_run(
         self,
@@ -1787,6 +1796,7 @@ class PlantingRunService:
         at: datetime,
         tenant_key: str,
         actor_user_key: str,
+        left: dict[str, str | None],
     ) -> tuple[list[MovedPlant], list[dict[str, str]], bool]:
         """Move the run's standing plants forward to ``target``.
 
@@ -1800,7 +1810,8 @@ class PlantingRunService:
         the phase follows it.
 
         What follows a plant's change runs right after that plant is written: a repeated request finds the plant on the
-        phase and would not make up for it.
+        phase and would not make up for it. Only the reminders wait for the run (``left``: plant -> the phase it left,
+        filled plant by plant, so the caller knows them after a failure too).
         """
         moved: list[MovedPlant] = []
         skipped: list[dict[str, str]] = []
@@ -1841,6 +1852,7 @@ class PlantingRunService:
             notify_phase_change(
                 callbacks, plant.key, target.name, TransitionTrigger.MANUAL, actor_user_key=actor_user_key
             )
+            left[plant.key] = change.previous_phase_key
             moved.append(change.model_copy(update={"started_tasks": self._started_of(waiting)}))
         return moved, skipped, recorded
 
@@ -2438,6 +2450,7 @@ class PlantingRunService:
                 now = datetime.now(UTC)
                 run_entered_at = min(as_utc(run.current_phase_started_at) or now, now)
                 entered_at = self._close_open_histories(plant_key, run_entered_at, reason="detach_from_run")
+                previous_phase_key = plant.current_phase_key
                 plant.current_phase_key = run.current_phase_key
                 plant.current_phase_started_at = entered_at
                 self._plant_repo.write_phase(plant_key, plant)
@@ -2452,6 +2465,9 @@ class PlantingRunService:
                             transition_reason="detach_from_run",
                         )
                     )
+                follow_phase_changes(
+                    self._phase_change_follower, {plant_key: previous_phase_key}, tenant_key=tenant_key
+                )
 
         # Last: a phase change refused above because of a concurrent write leaves the plant in the run, so the request
         # can be repeated.

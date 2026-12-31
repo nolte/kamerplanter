@@ -16,7 +16,6 @@ import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import TaskAltIcon from '@mui/icons-material/TaskAlt';
 import NotificationsActiveIcon from '@mui/icons-material/NotificationsActive';
 import LocalFloristIcon from '@mui/icons-material/LocalFlorist';
-import WaterDropIcon from '@mui/icons-material/WaterDrop';
 import EventIcon from '@mui/icons-material/Event';
 import RocketLaunchIcon from '@mui/icons-material/RocketLaunch';
 import BugReportIcon from '@mui/icons-material/BugReport';
@@ -64,7 +63,6 @@ const WIDGET_ICON: Partial<Record<string, SvgIconComponent>> = {
   tasks_today: TaskAltIcon,
   care_reminders: NotificationsActiveIcon,
   active_plants_summary: LocalFloristIcon,
-  tank_status: WaterDropIcon,
   next_calendar_events: EventIcon,
   onboarding_progress: RocketLaunchIcon,
   ipm_alerts: BugReportIcon,

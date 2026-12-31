@@ -3,7 +3,7 @@ from collections.abc import Sequence
 from datetime import date, datetime
 from typing import Any
 
-from app.common.enums import ReminderType
+from app.common.enums import ReminderType, TaskStatus
 from app.common.types import TaskKey, WorkflowExecutionKey, WorkflowTemplateKey
 from app.domain.models.task import (
     Task,
@@ -336,6 +336,16 @@ class ITaskRepository(ABC):
         ...
 
     @abstractmethod
+    def write_pending_due_date(
+        self, task: Task, *, tenant_key: str, due_date: datetime, instruction: str
+    ) -> Task | None:
+        """Move *task* to *due_date* under the condition of :meth:`skip_pending_task` (F-8).
+
+        Only the date and the instruction change; a task completed, started or moved since *task* was read stays.
+        """
+        ...
+
+    @abstractmethod
     def complete_task_unless_settled(self, task: Task, *, tenant_key: str, completed_at: datetime) -> Task | None:
         """Complete *task* in ONE conditional statement (#3450).
 
@@ -361,10 +371,11 @@ class ITaskRepository(ABC):
         due_date: datetime,
         deferral: WateringDeferral | None,
         restored_on: date | None,
+        status: TaskStatus = TaskStatus.PENDING,
     ) -> Task | None:
         """Move *task* and store its deferral state in ONE conditional statement (F-30).
 
-        Writes only while the stored task is still *tenant_key*'s, pending, on the due date and with the
+        Writes only while the stored task is still *tenant_key*'s, in *status*, on the due date and with the
         ``deferral_restored_on`` it was read with; otherwise nothing is written and ``None`` is returned.
         Only the due date, the two deferral fields and ``postponed_from`` (as *task* carries it) change.
         """

@@ -25,6 +25,7 @@ from typing import Annotated, Any, Literal
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 
+from app.api.v1.ki_assistent.deps import is_ai_available
 from app.common.auth import get_current_tenant
 from app.common.dependencies import get_dashboard_service, get_dashboard_widget_service, get_user_preference_service
 from app.common.enums import ReminderType
@@ -109,6 +110,7 @@ class PlantsOverviewResponse(BaseModel):
 def get_widget_catalog(
     ctx: TenantContext = Depends(get_current_tenant),
     prefs: UserPreferenceService = Depends(get_user_preference_service),
+    ai_available: bool = Depends(is_ai_available),
 ) -> DashboardWidgetCatalogResponse:
     """Return the widget catalog with per-user availability."""
 
@@ -116,6 +118,7 @@ def get_widget_catalog(
     resolved = resolve_widget_catalog(
         mode=settings.kamerplanter_mode,
         module_visibility=pref.module_visibility,
+        ai_available=ai_available,
     )
     entries = [
         DashboardWidgetCatalogEntry(

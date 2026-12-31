@@ -412,9 +412,12 @@ class TestTheRouteOperand:
 
         +1 (2026-12-31): ``POST /t/{slug}/plant-instances/{key}/timeline/backfill`` (REQ-055 §23.3, F-26). Consumed in
         the same change by ``previewTimelineBackfill`` and ``startTimelineBackfill`` (same file).
+
+        +1 (2026-12-31): the read of the tank widget (REQ-009 §1.9, F-54): ``GET /t/{slug}/tanks/overview``. Consumed
+        in the same change by ``getTankOverview`` (``api/endpoints/tanks.ts``).
         """
         app = checker.load_app(REPO_ROOT / "src" / "backend")
-        assert len(checker.collect_operations(app)) == 939
+        assert len(checker.collect_operations(app)) == 940
 
     def test_it_reads_the_gate_from_the_factory_not_the_closure(self) -> None:
         """Every guard in ``app/common/auth.py`` returns a closure named ``_check``.

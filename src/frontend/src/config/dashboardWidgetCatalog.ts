@@ -176,39 +176,42 @@ export function newInstanceId(): string {
   return `w-${instanceCounter.toString(36)}-${Math.floor(performance.now()).toString(36)}`;
 }
 
-/**
- * Pack the given widget keys row-by-row into a 12-column ``lg`` grid using each
- * widget's ``defaultSize``. Produces a full layout (widgets + lg placements);
- * md/sm are left empty and derived client-side from lg by react-grid-layout.
- *
- * ``availableKeys`` (when provided) filters out server-unavailable widgets so a
- * fresh default never renders a gated widget.
- */
-export function resolveDefaultLayout(level: ExperienceLevel, availableKeys?: ReadonlySet<string>): DashboardLayout {
+/** Place widgets row by row, in their order, into the 12-column ``lg`` grid. */
+export function packWidgets(widgets: { instance_id: string; size: WidgetSize }[]): WidgetPlacement[] {
   const cols = GRID_COLS_BY_BREAKPOINT.lg;
-  const keys = DEFAULT_WIDGETS_BY_LEVEL[level].filter((k) => !availableKeys || availableKeys.has(k));
-
-  // Deterministic ids: re-deriving the default across renders yields identical
-  // React keys, so widgets reconcile instead of remounting (no dispatch loop).
-  const widgets = keys.map((key) => ({ instance_id: `d-${key}`, widget_key: key, config: {} }));
-  const placements: WidgetPlacement[] = [];
   let x = 0;
   let y = 0;
   let rowHeight = 0;
-  for (let i = 0; i < widgets.length; i += 1) {
-    const size = dashboardWidgetCatalog[keys[i]].defaultSize;
+  return widgets.map(({ instance_id, size }) => {
     const w = Math.min(size.w, cols);
     if (x + w > cols) {
       x = 0;
       y += rowHeight;
       rowHeight = 0;
     }
-    placements.push({ instance_id: widgets[i].instance_id, x, y, w, h: size.h });
+    const placement = { instance_id, x, y, w, h: size.h };
     x += w;
     rowHeight = Math.max(rowHeight, size.h);
-  }
+    return placement;
+  });
+}
 
-  return { schema_version: DASHBOARD_LAYOUT_SCHEMA_VERSION, widgets, placements: { lg: placements } };
+/**
+ * The default layout of an experience level: its widgets in their ``defaultSize``,
+ * packed by {@link packWidgets}. Produces a full layout (widgets + lg placements);
+ * md/sm are left empty and derived client-side from lg by react-grid-layout.
+ *
+ * ``availableKeys`` (when provided) filters out server-unavailable widgets so a
+ * fresh default never renders a gated widget.
+ */
+export function resolveDefaultLayout(level: ExperienceLevel, availableKeys?: ReadonlySet<string>): DashboardLayout {
+  const keys = DEFAULT_WIDGETS_BY_LEVEL[level].filter((k) => !availableKeys || availableKeys.has(k));
+
+  // Deterministic ids: re-deriving the default across renders yields identical
+  // React keys, so widgets reconcile instead of remounting (no dispatch loop).
+  const widgets = keys.map((key) => ({ instance_id: `d-${key}`, widget_key: key, config: {} }));
+  const lg = packWidgets(widgets.map(({ instance_id }, i) => ({ instance_id, size: dashboardWidgetCatalog[keys[i]].defaultSize })));
+  return { schema_version: DASHBOARD_LAYOUT_SCHEMA_VERSION, widgets, placements: { lg } };
 }
 
 /**
@@ -229,6 +232,7 @@ export function migrateLayout(raw: unknown): DashboardLayout | null {
         instance_id: String(w.instance_id ?? `m-${w.widget_key}-${i}`),
         widget_key: String(w.widget_key),
         config: (w.config as Record<string, unknown>) ?? {},
+        ...(w.shown_at_every_level === true ? { shown_at_every_level: true } : {}),
       })),
       placements: layout.placements as DashboardLayout['placements'],
     };
