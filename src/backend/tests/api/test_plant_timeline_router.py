@@ -13,10 +13,11 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
+from slowapi.errors import RateLimitExceeded
 
 from app.api.v1.plant_instances.timeline_router import router
 from app.common.auth import get_current_tenant, get_current_user
-from app.common.dependencies import get_plant_timeline_service
+from app.common.dependencies import get_plant_event_backfill_service, get_plant_timeline_service
 from app.common.enums import (
     EventActorKind,
     EventOrigin,
@@ -26,12 +27,17 @@ from app.common.enums import (
     TenantType,
 )
 from app.common.exceptions import KamerplanterError, NotFoundError
+from app.domain.engines.plant_event_engine import PlantEventEngine
+from app.domain.engines.plant_event_recall_engine import PlantEventRecallEngine
+from app.domain.interfaces.plant_event_run_lock import IPlantEventRunLock, RunLockUnavailableError
 from app.domain.models.plant_event import PlantEventActor, PlantEventSource
+from app.domain.models.plant_event_backfill import PlantHistory
 from app.domain.models.plant_instance import PlantInstance
 from app.domain.models.plant_timeline import TimelineCursor, TimelineFilter, TimelineRow
 from app.domain.models.tenant import Tenant
 from app.domain.models.tenant_context import TenantContext
 from app.domain.models.user import User
+from app.domain.services.plant_event_backfill_service import PlantEventBackfillService
 from app.domain.services.plant_timeline_service import PlantTimelineService
 
 URL = "/api/v1/t/a/plant-instances/{}/timeline"
@@ -89,10 +95,61 @@ class _Tenants:
         return Tenant(_key=key, name="A", slug="a", owner_user_key="me", tenant_type=TenantType.PERSONAL)
 
 
-def _client(role: TenantRole = TenantRole.VIEWER, count: int = 1, account_type: str = "human"):
+class _Lock(IPlantEventRunLock):
+    def __init__(self) -> None:
+        self.held: dict[str, str] = {}
+        self.is_down = False
+
+    def hold(self, name: str, token: str, *, seconds: int) -> bool:
+        if self.is_down:
+            raise RunLockUnavailableError
+        return self.held.setdefault(name, token) == token
+
+    def release(self, name: str, token: str) -> None:
+        self.held.pop(name, None)
+
+
+class _Backfill:
+    """The real service over a plant that has one watering and no timeline yet."""
+
+    def __init__(self) -> None:
+        self.lock = _Lock()
+        self.queued: list[tuple[str, str]] = []
+        self.is_complete = False
+        self.broker_is_down = False
+        self.service = PlantEventBackfillService(
+            self,
+            _Plants(),
+            PlantEventRecallEngine(PlantEventEngine()),
+            self.lock,
+            dispatch_plant=self._dispatch,
+            dispatch_tenant=lambda *args, **kwargs: None,
+            tenant_is_active=lambda key: True,
+        )
+
+    def _dispatch(self, plant_key: str, tenant_key: str, token: str) -> None:
+        if self.broker_is_down:
+            raise ConnectionError("no broker")
+        self.queued.append((plant_key, tenant_key))
+
+    def has_complete_timeline(self, plant_key: str) -> bool:
+        return self.is_complete
+
+    def load_history(self, plant_key: str, **kwargs: Any) -> PlantHistory:
+        plant = {"_key": plant_key, "tenant_key": "ten_a", "planted_on": "2026-03-01"}
+        log = {"_key": "w1", "logged_at": AT.isoformat(), "plant_keys": [plant_key], "volume_liters": 1}
+        by_slot = {**log, "_key": "w2", "plant_keys": [], "slot_keys": ["s1"]}
+        return PlantHistory(
+            {**plant, "slot_key": "s1"}, [], {("watering_logs", "w1"): log, ("watering_logs", "w2"): by_slot}
+        )
+
+
+def _client(role: TenantRole = TenantRole.VIEWER, count: int = 1, account_type: str = "human", backfill=None):
     events = _Events(count)
     app = FastAPI()
     app.include_router(router, prefix="/api/v1/t/{tenant_slug}")
+
+    app.add_exception_handler(RateLimitExceeded, lambda request, exc: JSONResponse(status_code=429, content={}))
 
     @app.exception_handler(KamerplanterError)
     def _error(request: Request, exc: KamerplanterError) -> JSONResponse:
@@ -105,6 +162,7 @@ def _client(role: TenantRole = TenantRole.VIEWER, count: int = 1, account_type: 
         _key="me", email="me@example.org", display_name="Lena", account_type=account_type
     )
     app.dependency_overrides[get_plant_timeline_service] = lambda: PlantTimelineService(events, _Plants(), _Tenants())
+    app.dependency_overrides[get_plant_event_backfill_service] = lambda: (backfill or _Backfill()).service
     return TestClient(app), events
 
 
@@ -192,6 +250,108 @@ def test_filters_reach_the_query() -> None:
     assert criteria.occurred_from.isoformat() == "2026-05-04T02:00:00+02:00"
 
 
-def test_the_timeline_is_read_only() -> None:
-    """acceptance-2: an event comes from its source, never from this router."""
-    assert [route.methods for route in router.routes if isinstance(route, APIRoute)] == [{"GET"}]
+def test_the_timeline_takes_no_event_from_a_client() -> None:
+    """acceptance-2: an event comes from its source. The one write starts a run that reads those (F-26)."""
+    routes = [(route.methods, route.path) for route in router.routes if isinstance(route, APIRoute)]
+    base = "/plant-instances/{key}/timeline"
+    assert routes == [({"GET"}, base), ({"POST"}, f"{base}/backfill")]
+
+
+BACKFILL = URL + "/backfill"
+WRITERS = [TenantRole.GROWER, TenantRole.LEAD]
+
+
+class TestOpeningATimeline:
+    """PS-EVT-006: the first look queues a run; the read writes nothing and does not depend on the queue."""
+
+    def test_queues_one_run_for_a_plant_without_history(self) -> None:
+        backfill = _Backfill()
+        client, _ = _client(backfill=backfill)
+        for _ in range(3):
+            assert client.get(URL.format("p1")).status_code == 200
+            backfill.lock.held.pop("plant:p1", None)  # that run is done
+        assert backfill.queued == [("p1", "ten_a")]
+
+    def test_queues_none_for_a_complete_one_or_a_later_page(self) -> None:
+        backfill = _Backfill()
+        client, _ = _client(count=4, backfill=backfill)
+        cursor = TimelineCursor.of(AT, "e1").encode()
+        assert client.get(URL.format("p1"), params={"cursor": cursor}).status_code == 200
+        backfill.is_complete = True
+        assert client.get(URL.format("p1")).status_code == 200
+        assert backfill.queued == []
+
+    def test_a_foreign_plant_queues_nothing(self) -> None:
+        backfill = _Backfill()
+        client, _ = _client(backfill=backfill)
+        assert client.get(URL.format("foreign")).status_code == 404
+        assert (backfill.queued, backfill.lock.held) == ([], {})
+
+    @pytest.mark.parametrize("down", ["broker_is_down", "lock"])
+    def test_an_outage_does_not_reach_the_reader(self, down: str) -> None:
+        backfill = _Backfill()
+        setattr(backfill.lock if down == "lock" else backfill, "is_down" if down == "lock" else down, True)
+        client, _ = _client(backfill=backfill)
+        response = client.get(URL.format("p1"))
+        assert (response.status_code, len(response.json()["items"])) == (200, 1)
+
+
+class TestBackfillRoute:
+    @pytest.mark.parametrize("role", WRITERS)
+    def test_a_preview_counts_and_starts_nothing(self, role: TenantRole) -> None:
+        backfill = _Backfill()
+        client, _ = _client(role, backfill=backfill)
+        response = client.post(BACKFILL.format("p1"), params={"dry_run": "true"})
+        assert response.status_code == 200
+        assert response.json() == {
+            "dry_run": True,
+            "total": 2,
+            "by_type": {"planted": 1, "watered": 1},
+            "left_out": 1,
+        }
+        assert (backfill.queued, backfill.lock.held) == ([], {})
+
+    @pytest.mark.parametrize("role", WRITERS)
+    def test_a_run_is_accepted_and_the_second_refused_until_it_is_done(self, role: TenantRole) -> None:
+        backfill = _Backfill()
+        client, _ = _client(role, backfill=backfill)
+        accepted = client.post(BACKFILL.format("p1"))
+        assert (accepted.status_code, accepted.json()["dry_run"]) == (202, False)
+        refused = client.post(BACKFILL.format("p1"))
+        assert (refused.status_code, refused.json()["error_code"]) == (409, "timeline.backfill_running")
+        assert backfill.queued == [("p1", "ten_a")]
+
+    @pytest.mark.parametrize("dry_run", ["true", "false"])
+    def test_a_viewer_may_not(self, dry_run: str) -> None:
+        backfill = _Backfill()
+        client, _ = _client(TenantRole.VIEWER, backfill=backfill)
+        assert client.post(BACKFILL.format("p1"), params={"dry_run": dry_run}).status_code == 403
+        assert backfill.queued == []
+
+    @pytest.mark.parametrize("dry_run", ["true", "false"])
+    @pytest.mark.parametrize("plant", ["foreign", "absent"])
+    def test_a_foreign_plant_answers_like_an_absent_one(self, plant: str, dry_run: str) -> None:
+        backfill = _Backfill()
+        client, _ = _client(TenantRole.LEAD, backfill=backfill)
+        assert client.post(BACKFILL.format(plant), params={"dry_run": dry_run}).status_code == 404
+        assert (backfill.queued, backfill.lock.held) == ([], {})
+
+    @pytest.mark.parametrize("down", ["broker_is_down", "lock"])
+    def test_an_outage_is_said_and_leaves_no_lock(self, down: str) -> None:
+        backfill = _Backfill()
+        setattr(backfill.lock if down == "lock" else backfill, "is_down" if down == "lock" else down, True)
+        client, _ = _client(TenantRole.GROWER, backfill=backfill)
+        response = client.post(BACKFILL.format("p1"))
+        assert (response.status_code, response.json()["error_code"]) == (503, "timeline.backfill_unavailable")
+        assert backfill.lock.held == {}
+
+    def test_twenty_runs_an_hour_in_one_garden_and_previews_do_not_count(self) -> None:
+        backfill = _Backfill()
+        client, _ = _client(TenantRole.GROWER, backfill=backfill)
+        for number in range(5):
+            assert client.post(BACKFILL.format(f"q{number}"), params={"dry_run": "true"}).status_code == 200
+        for number in range(20):
+            assert client.post(BACKFILL.format(f"p{number}")).status_code == 202
+        assert client.post(BACKFILL.format("p20")).status_code == 429
+        assert client.post(BACKFILL.format("p20"), params={"dry_run": "true"}).status_code == 200
+        assert len(backfill.queued) == 20

@@ -234,6 +234,10 @@ class PlantEventSource(BaseModel):
     changed_at: str | None = None
 
 
+#: Events told after the fact. Permanent, like ``recovered_by_reconcile``: an edit of the source leaves both.
+RETOLD_ORIGINS: frozenset[EventOrigin] = frozenset({EventOrigin.BACKFILL, EventOrigin.IMPORT})
+
+
 class PlantEvent(BaseModel):
     """One line of a plant's timeline (REQ-055 §11.1). Written by the recorder only."""
 
@@ -260,6 +264,11 @@ class PlantEvent(BaseModel):
     updated_at: datetime | None = None
 
     model_config = {"populate_by_name": True}
+
+    @property
+    def never_posts(self) -> bool:
+        """Whether no post may ever come from this event, not even a draft (PS-SOC-023)."""
+        return self.recovered_by_reconcile or self.origin in RETOLD_ORIGINS
 
     @model_validator(mode="after")
     def _payload_fits_the_type(self) -> Self:
@@ -315,6 +324,8 @@ class EventDraft(BaseModel):
     is_edit: bool = False
     #: The source is the authority on who acted, also when it names nobody (any more): an edit then clears the actor.
     states_actor: bool = False
+    #: Found by the reconciliation, not recorded when it happened (PS-EVT-023).
+    recovered_by_reconcile: bool = False
 
     @field_validator("attachment_ids")
     @classmethod

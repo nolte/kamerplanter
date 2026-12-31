@@ -311,6 +311,20 @@ PLANT_EVENT_READ_INDEXES = (
     ["event_type", "occurred_at"],
 )
 
+#: How the backfill finds the sources of one plant (REQ-055 PS-EVT-006), where no index did yet. Not unique: the
+#: bootstrap creates them, no migration. An array index has no entry for a missing array, so only the others are sparse.
+PLANT_EVENT_LOOKUP_INDEXES = (
+    (CARE_CONFIRMATIONS, "plant_key"),
+    (CARE_CONFIRMATIONS, "watering_log_key"),
+    (CARE_EVENTS, "plant_keys[*]"),
+    (FEEDING_EVENTS, "plant_keys[*]"),
+    (FEEDING_EVENTS, "location_key"),
+    (PROPAGATION_EVENTS, "parent_plant_keys[*]"),
+    (PROPAGATION_EVENTS, "child_plant_keys[*]"),
+    (WATERING_EVENTS, "plant_keys[*]"),
+    (WATERING_EVENTS, "slot_keys[*]"),
+)
+
 DOCUMENT_COLLECTIONS = [
     SPECIES,
     CULTIVARS,
@@ -3012,6 +3026,10 @@ def ensure_collections(db: StandardDatabase) -> dict[str, bool]:
     plant_events_col.add_persistent_index(fields=PLANT_EVENT_SOURCE_INDEX_FIELDS, unique=True)
     for plant_event_fields in PLANT_EVENT_READ_INDEXES:
         plant_events_col.add_persistent_index(fields=plant_event_fields, unique=False, in_background=True)
+    for lookup_collection, lookup_field in PLANT_EVENT_LOOKUP_INDEXES:
+        db.collection(lookup_collection).add_persistent_index(
+            fields=[lookup_field], unique=False, sparse="[*]" not in lookup_field, in_background=True
+        )
     care_events_col = db.collection(CARE_EVENTS)
     care_events_col.add_persistent_index(
         fields=CARE_EVENT_LOCATION_HISTORY_INDEX_FIELDS, unique=False, in_background=True

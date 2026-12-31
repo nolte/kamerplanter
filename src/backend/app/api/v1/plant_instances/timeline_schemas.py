@@ -46,6 +46,20 @@ class TimelinePageResponse(BaseModel):
     next_cursor: str | None = Field(description="Pass it as `cursor` for the next page; `null` on the last one.")
 
 
+class TimelineBackfillResponse(BaseModel):
+    """The answer to a started run, or with ``dry_run`` the count of what it would add."""
+
+    dry_run: bool
+    total: int | None = Field(default=None, description="Events a run would add; only with `dry_run`.")
+    by_type: dict[PlantEventType, int] | None = Field(
+        default=None, description="The same by event type; only with `dry_run`."
+    )
+    left_out: int | None = Field(
+        default=None,
+        description="Records that cannot be told to concern this plant, or to be an event; only with `dry_run`.",
+    )
+
+
 def _event(entry: TimelineEntry) -> TimelineEventResponse:
     source = entry.source_ref
     return TimelineEventResponse(

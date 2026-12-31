@@ -462,6 +462,7 @@ celery_app.conf.update(
         "app.tasks.pest_dataset_tasks",
         "app.tasks.pest_image_tasks",
         "app.tasks.phase_transitions",
+        "app.tasks.plant_event_tasks",
         "app.tasks.privacy_consistency",
         "app.tasks.reference_contribution_tasks",
         "app.tasks.reference_image_tasks",
@@ -703,6 +704,12 @@ celery_app.conf.update(
         "retention-purge-notifications-daily": {
             "task": "retention.purge_notifications",
             "schedule": crontab(hour=5, minute=35),  # 05:35 UTC daily
+        },
+        # REQ-055 PS-EVT-023 (F-26): the plant events the recorder left out, and the plants that have none yet.
+        # Bulk queue, after the retention sweeps, so what they removed is withdrawn the same night.
+        "plant-events-reconcile-daily": {
+            "task": "plant_events.reconcile",
+            "schedule": crontab(hour=5, minute=45),  # 05:45 UTC daily
         },
     },
 )

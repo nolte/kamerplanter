@@ -116,6 +116,10 @@ BULK_TASKS: Final = frozenset(
         # REQ-056 §8 (#2138) — a tenant archive reads or writes every row and object of a tenant.
         "app.tasks.tenant_export_tasks.run_tenant_export",
         "app.tasks.tenant_export_tasks.run_tenant_import",
+        # REQ-055 §24.2 (F-26) — nobody waits for the past of a plant.
+        "plant_events.backfill_plant",
+        "plant_events.reconcile",
+        "plant_events.reconcile_tenant",
     }
 )
 

@@ -7,7 +7,7 @@ from typing import Any
 import pytest
 from pydantic import ValidationError
 
-from app.common.enums import PlantEventType
+from app.common.enums import EventOrigin, PlantEventType
 from app.domain.models.plant_event import PAYLOAD_MODELS, FieldClass, PlantEvent
 
 
@@ -58,3 +58,11 @@ def test_a_payload_field_the_type_does_not_have_is_refused() -> None:
 def test_an_event_names_its_tenant_and_its_plant(missing: str) -> None:
     with pytest.raises(ValidationError):
         _event(**{missing: ""})
+
+
+@pytest.mark.parametrize("origin", list(EventOrigin))
+@pytest.mark.parametrize("recovered", [True, False])
+def test_an_event_told_after_the_fact_never_posts(origin: EventOrigin, recovered: bool) -> None:
+    """PS-SOC-023, F-26 acceptance-5 (operator decision 2026-11-17): never, not even as a draft."""
+    event = _event(origin=origin, recovered_by_reconcile=recovered)
+    assert event.never_posts is (recovered or origin in ("backfill", "import"))
