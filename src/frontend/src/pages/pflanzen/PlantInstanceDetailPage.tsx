@@ -76,7 +76,7 @@ import { PlantLabelDialog } from '@/components/print/PlantLabelDialog';
 import PlantPhaseTimeline from './PlantPhaseTimeline';
 import HarvestReadinessSection from './HarvestReadinessSection';
 import { plantCanBeHarvested } from './harvestability';
-import ProfilesSection from './ProfilesSection';
+import PlantPhaseTargets from './PlantPhaseTargets';
 import OverwinteringSection from './OverwinteringSection';
 import PestScanButton from '@/components/pests/PestScanButton';
 import PhaseHistoryTable from '@/pages/durchlaeufe/PhaseHistoryTable';
@@ -2147,10 +2147,10 @@ export default function PlantInstanceDetailPage() {
             <PhaseHistoryTable plantKey={key} onChanged={load} />
           </Box>
           {currentPhase?.phase_key && (
-            <ProfilesSection
+            <PlantPhaseTargets
+              plantKey={key}
               phaseKey={currentPhase.phase_key}
               phaseName={currentPhase.phase}
-              readOnly
             />
           )}
         </>

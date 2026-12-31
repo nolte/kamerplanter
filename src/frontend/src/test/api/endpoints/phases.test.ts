@@ -32,6 +32,12 @@ describe('phases endpoints — phase control', () => {
     expect(client.get).toHaveBeenCalledWith('/plant-instances/pl1/phases/current');
   });
 
+  it('getCurrentPhaseTargets gets the targets by plant', async () => {
+    client.get.mockResolvedValue({ data: { phase: 'veg' } });
+    await phases.getCurrentPhaseTargets('pl1');
+    expect(client.get).toHaveBeenCalledWith('/plant-instances/pl1/phases/current/targets');
+  });
+
   it('transitionPhase posts transition payload', async () => {
     client.post.mockResolvedValue({ data: { key: 'pl1' } });
     const payload = { target_phase: 'flower' } as never;

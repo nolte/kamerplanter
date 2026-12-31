@@ -1320,6 +1320,15 @@ export interface NutrientProfile {
   updated_at: string | null;
 }
 
+/** The catalogue's targets for the phase a plant stands in (#3477); a `null` profile = the catalogue has no value. */
+export interface PhaseTargets {
+  phase: string;
+  phase_key: string | null;
+  growth_phase_key: string | null;
+  requirement_profile: RequirementProfile | null;
+  nutrient_profile: NutrientProfile | null;
+}
+
 export interface NutrientProfileCreate {
   phase_key: string;
   npk_ratio?: [number, number, number];

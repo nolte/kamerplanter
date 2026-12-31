@@ -218,6 +218,8 @@ Once the run is in "Harvesting", completed or cancelled, you change the phase on
 
 Each phase has its own resource profile. When you open the detail view of a phase (tab **Growth Phases** → click a phase), you see the target values:
 
+On a plant's page, the **Phases** tab shows the climate and nutrient targets of its current phase. They come from the catalogue of the species, and you can only read them there. If the catalogue has no value for the phase, the page says so.
+
 ### VPD Target (Vapor Pressure Deficit)
 
 The Vapor Pressure Deficit (VPD) describes how strongly the air draws moisture from the leaves. Too high causes drought stress; too low promotes mould.
