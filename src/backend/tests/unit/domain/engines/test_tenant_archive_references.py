@@ -118,6 +118,41 @@ class TestTheOriginOfACopy:
         assert engine.remap_edge(edge, existing_global=set()) is None
 
 
+class TestWhatWasGiven:
+    """Deleting an own fertilizer keeps the feeding rows; the archive must not be refused for them."""
+
+    def test_an_optional_product_is_emptied_and_a_required_one_names_nothing(self) -> None:
+        engine = _engine(
+            feeding_events=[
+                {
+                    "_key": "e",
+                    "tenant_key": SOURCE,
+                    "product_key": "gone",
+                    "fertilizers_used": [{"fertilizer_key": "gone", "ml_applied": 4.0}],
+                }
+            ]
+        )
+        assert engine.catalogue_needs() == ({}, {"fertilizers": {"gone"}})
+
+        row = _row(engine, "feeding_events")
+
+        (dose,) = row["fertilizers_used"]
+        assert (row["product_key"], dose["ml_applied"]) == (None, 4.0)
+        assert dose["fertilizer_key"].startswith("new-") and dose["fertilizer_key"] != row["_key"]
+        assert engine.nulled_references == 2
+
+    def test_a_dose_of_a_plan_still_refuses(self) -> None:
+        """A plan is applied, not remembered: losing its product would change what it doses."""
+        dosage = {"fertilizer_key": "gone", "ml_per_liter": 1.0}
+        engine = _engine(
+            nutrient_plans=[{"_key": "p", "tenant_key": SOURCE}],
+            nutrient_plan_phase_entries=[
+                {"_key": "e", "plan_key": "p", "delivery_channels": [{"fertilizer_dosages": [dosage]}]}
+            ],
+        )
+        assert engine.catalogue_requirements() == {"fertilizers": {"gone"}}
+
+
 def test_a_plan_of_a_phase_sequence_asks_for_a_sequence_or_a_lifecycle() -> None:
     engine = _engine(workflow_templates=[{"_key": "w", "tenant_key": SOURCE, "lifecycle_key": "seq-1"}])
 

@@ -2022,3 +2022,65 @@ def test_a_garden_with_a_propagated_plant_travels(source, target, tmp_path) -> N
     (event,) = rows("propagation_events")
     (edge,) = list(target.collection("descended_from").all())
     assert edge["propagation_event_key"] == event["_key"] != "prop-1"
+
+
+def test_a_deleted_own_fertilizer_leaves_the_history_in_the_archive(source, target, tmp_path) -> None:
+    """F-61: the delete keeps the feeding history, so its lines name a fertilizer that is gone. Their doses travel."""
+    from app.common.enums import TenantRole
+    from app.data_access.arango.fertilizer_repository import ArangoFertilizerRepository
+    from app.domain.services.fertilizer_service import FertilizerService
+
+    seeded = _seed_tenant(source, A)
+    source.collection("fertilizers").insert(
+        {"_key": "fert-gone", "product_name": "Own", "brand": "O", "tenant_key": A, "fertilizer_type": "base"}
+    )
+    source.collection("feeding_events").insert(
+        {
+            "tenant_key": A,
+            "plant_key": seeded["plant"],
+            "application_method": "drench",
+            "product_key": "fert-gone",
+            "product_label": "Own",
+            "notes": "F-61",
+            "fertilizers_used": [{"fertilizer_key": "fert-gone", "ml_applied": 4.0}],
+        }
+    )
+    source.collection("watering_logs").insert(
+        {
+            "tenant_key": A,
+            "volume_liters": 2.0,
+            "plant_keys": [seeded["plant"]],
+            "notes": "F-61",
+            "fertilizers_used": [{"fertilizer_key": "fert-gone", "ml_per_liter": 1.5}],
+        }
+    )
+    source.collection("watering_events").insert(
+        {
+            "tenant_key": A,
+            "watered_at": "2026-05-01T08:00:00+00:00",
+            "application_method": "drench",
+            "volume_liters": 2.0,
+            "plant_keys": [seeded["plant"]],
+            "notes": "F-61",
+            "fertilizers_used": [{"product_key": "fert-gone", "product_name": "Own", "ml_per_liter": 1.5}],
+        }
+    )
+    FertilizerService(ArangoFertilizerRepository(source)).delete_fertilizer(
+        "fert-gone", tenant_key=A, caller_role=TenantRole.LEAD, is_platform_admin=False
+    )
+
+    finished, rows = _travelled(source, target, tmp_path)
+
+    def line(collection: str) -> tuple[dict[str, Any], dict[str, Any]]:
+        (row,) = [r for r in rows(collection) if r.get("notes") == "F-61"]
+        return row, row["fertilizers_used"][0]
+
+    feeding, dose = line("feeding_events")
+    assert (feeding["product_key"], feeding["product_label"], dose["ml_applied"]) == (None, "Own", 4.0)
+    _, logged = line("watering_logs")
+    assert logged["ml_per_liter"] == 1.5
+    _, poured = line("watering_events")
+    assert (poured["product_key"], poured["product_name"]) == (None, "Own")
+    for key in (dose["fertilizer_key"], logged["fertilizer_key"]):
+        assert key and key != "fert-gone" and not target.collection("fertilizers").has(key)
+    assert finished.report["nulled_references"] >= 4

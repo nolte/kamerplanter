@@ -99,10 +99,7 @@ REFERENCE_DECISIONS: dict[tuple[str, str], str] = {
     ("cultivar_key", "cultivars"): _REIMPORT_REFUSED,
     ("default_nutrient_plan_key", "nutrient_plans"): _REIMPORT_REFUSED,
     ("delivery_channels.fertilizer_dosages.fertilizer_key", "fertilizers"): _REIMPORT_REFUSED,
-    ("fertilizers_used.fertilizer_key", "fertilizers"): _REIMPORT_REFUSED,
-    ("fertilizers_used.product_key", "fertilizers"): _REIMPORT_REFUSED,
     ("nutrient_plan_key", "nutrient_plans"): _REIMPORT_REFUSED,
-    ("product_key", "fertilizers"): _REIMPORT_REFUSED,
     ("mix_components.substrate_key", "substrates"): (
         "a mix keeps the components it was mixed from; delete_substrate refuses only while a plant or a run uses "
         "the substrate (operator decision D2, #2560) — " + _REIMPORT_REFUSED.removeprefix("open (#2560 predicate 2): ")

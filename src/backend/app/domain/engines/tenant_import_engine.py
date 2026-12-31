@@ -527,17 +527,18 @@ class TenantImportEngine:
         if kind == "attachment":
             if "/" in text:
                 return self.rewrite_storage_key(value)
-            attachment = self._internal(value, ("attachments",), existing_global)
-            return self._key_factory() if attachment is _CLEARED and reference.required else attachment
+            return self._internal(value, ("attachments",), existing_global, required=reference.required)
         if kind == "global":
             return value
         targets = self._targets_of(reference, holder)
         if not targets:
             self.nulled_references += 1
             return _CLEARED
-        return self._internal(value, targets, existing_global)
+        return self._internal(value, targets, existing_global, required=reference.required)
 
-    def _internal(self, value: str, targets: tuple[str, ...], existing_global: set[str]) -> Any:
+    def _internal(
+        self, value: str, targets: tuple[str, ...], existing_global: set[str], *, required: bool = False
+    ) -> Any:
         for target in targets:
             mapped = self.mapping.get(target, {}).get(value)
             if mapped is not None:
@@ -545,7 +546,7 @@ class TenantImportEngine:
         if any(f"{target}/{value}" in existing_global for target in targets):
             return value
         self.nulled_references += 1
-        return _CLEARED
+        return self._key_factory() if required else _CLEARED
 
     def _rewrite_tenant(self, value: Any) -> Any:
         if value in (None, ""):

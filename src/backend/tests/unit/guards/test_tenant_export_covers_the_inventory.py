@@ -394,6 +394,12 @@ class TestTheProvenanceContract:
             "*.source_workflow_key",
             "nutrient_plans.cloned_from_key",
             "task_templates.source_template_key",
+            # F-61: what was given stays history when its own fertilizer is deleted.
+            "*.product_key",
+            "feeding_events.fertilizers_used.fertilizer_key",
+            "tank_fill_events.fertilizers_used.product_key",
+            "watering_events.fertilizers_used.product_key",
+            "watering_logs.fertilizers_used.fertilizer_key",
         }
         assert {"cloned_from"} == TenantExportEngine.PROVENANCE_EDGES
 

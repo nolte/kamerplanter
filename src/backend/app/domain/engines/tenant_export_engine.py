@@ -150,7 +150,8 @@ class TenantReference(BaseModel):
     discriminator: str | None = None
     by_value: dict[str, str] = Field(default_factory=dict)
     reason: str | None = None
-    #: ``internal`` into a hybrid catalogue only: the key records where a copy came from (#2528). The import still
+    #: ``internal`` into a hybrid catalogue only: the key records history - where a copy came from (#2528), what was
+    #: given (F-61). The import still
     #: resolves it against the archive and the target's catalogue, but a key found in neither is cleared and counted
     #: (``nulled_references``) instead of refusing the archive (REQ-056 §8.4 step 1).
     provenance: bool = False
@@ -158,7 +159,8 @@ class TenantReference(BaseModel):
     #: ``{collection, key}``), so the discriminator is read there. A key found nowhere empties the **whole** object and
     #: is counted, it never refuses: half of it would be a reference without a target (F-61).
     whole_object: bool = False
-    #: ``attachment`` only: the model needs a value. A key found nowhere becomes a fresh one that names no document.
+    #: ``attachment`` and provenance only: the model needs a value. A key found nowhere becomes a fresh one that names
+    #: no document, and is counted.
     required: bool = False
 
 
@@ -166,8 +168,8 @@ def _internal(*targets: str) -> TenantReference:
     return TenantReference(kind="internal", targets=targets)
 
 
-def _provenance(*targets: str) -> TenantReference:
-    return TenantReference(kind="internal", targets=targets, provenance=True)
+def _provenance(*targets: str, required: bool = False) -> TenantReference:
+    return TenantReference(kind="internal", targets=targets, provenance=True, required=required)
 
 
 def _global(*targets: str) -> TenantReference:
@@ -557,7 +559,9 @@ class TenantExportEngine:
         "matched_species_key": _internal("species"),
         "cultivar_key": _internal("cultivars"),
         "fertilizer_key": _internal("fertilizers"),
-        "product_key": _internal("fertilizers"),
+        # What was given is history: deleting an own fertilizer keeps the feeding rows (F-61), so its key is cleared and
+        # counted. The dose stays, and the label where the row has one.
+        "product_key": _provenance("fertilizers"),
         "substrate_key": _internal("substrates"),
         "nutrient_plan_key": _internal("nutrient_plans"),
         "default_nutrient_plan_key": _internal("nutrient_plans"),
@@ -684,20 +688,20 @@ class TenantExportEngine:
         "burping_events": {"batch_key": _internal("post_harvest_batches")},
         "propagation_events": {"batch_key": _internal("propagation_batches")},
         "tank_fill_events": {
-            "fertilizers_used.product_key": _internal("fertilizers"),
+            "fertilizers_used.product_key": _provenance("fertilizers"),
             "performed_by_user_key": _ACCOUNT_REF,
         },
         "watering_events": {
-            "fertilizers_used.product_key": _internal("fertilizers"),
+            "fertilizers_used.product_key": _provenance("fertilizers"),
             "performed_by_user_key": _ACCOUNT_REF,
         },
         "maintenance_logs": {"performed_by_user_key": _ACCOUNT_REF},
         "feeding_events": {
-            "fertilizers_used.fertilizer_key": _internal("fertilizers"),
+            "fertilizers_used.fertilizer_key": _provenance("fertilizers", required=True),
             "performed_by_user_key": _ACCOUNT_REF,
         },
         "watering_logs": {
-            "fertilizers_used.fertilizer_key": _internal("fertilizers"),
+            "fertilizers_used.fertilizer_key": _provenance("fertilizers", required=True),
             "performed_by_user_key": _ACCOUNT_REF,
         },
         "workflow_templates": {
@@ -816,8 +820,8 @@ class TenantExportEngine:
         names_itself = reference.kind == "polymorphic" and reference.discriminator and where.count(".") > 1
         if reference.whole_object and not (names_itself and where.endswith(".key")):
             raise ValueError(f"{where}: whole_object needs the 'key' of an object that names its target")
-        if reference.required and reference.kind != "attachment":
-            raise ValueError(f"{where}: required needs kind 'attachment', not '{reference.kind}'")
+        if reference.required and reference.kind != "attachment" and not reference.provenance:
+            raise ValueError(f"{where}: required needs kind 'attachment' or provenance, not '{reference.kind}'")
 
     @classmethod
     def _require_provenance_contract(cls, where: str, reference: TenantReference) -> None:
