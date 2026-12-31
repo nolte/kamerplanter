@@ -117,6 +117,13 @@ class Tasks:
             if row.status == "dormant" and row.entity_key == plant_key and row.trigger_phase == phase_name
         ]
 
+    # A task due at noon is completed late in the afternoon: the service then asks for what depends on it.
+    def get_tasks_for_entity(self, _entity_type: str, _entity_key: str, _tenant_key: str) -> list[Task]:
+        return []
+
+    def get_blocking_tasks(self, _key: str) -> list[dict[str, Any]]:
+        return []
+
     # What the workflow, the clone and the bed paths ask beside the tasks.
     def get_workflow_template_or_raise(self, key: str) -> WorkflowTemplate:
         return WorkflowTemplate(_key=key, tenant_key=TENANT, name="Workflow")
