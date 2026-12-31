@@ -76,7 +76,7 @@ detail: fine
 outcomes: [O-8]
 target_sprint: 11
 mvp: true
-status: proposed
+status: active
 ```
 
 Drei Subsysteme (Tasks/REQ-006, Care-Reminders/REQ-022, Notifications/REQ-030)
@@ -478,7 +478,7 @@ detail: fine
 outcomes: [O-1, O-2]
 target_sprint: 10
 mvp: true
-status: active
+status: done
 ```
 
 Jede Pflanze bekommt eine Timeline: eine chronologische Sicht auf alles, was

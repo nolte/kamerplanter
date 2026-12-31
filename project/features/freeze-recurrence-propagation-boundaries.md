@@ -1,7 +1,7 @@
 ---
 id: F-10
 title: Grenzen einfrieren — Gate für Benachrichtigungs-Writes, BACKEND.md, ADR-008 in der Doku
-status: ready
+status: in_progress
 roadmap_item: R-15
 sprint: 11
 created: 2026-08-10

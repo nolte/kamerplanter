@@ -1,7 +1,7 @@
 ---
 id: F-8
 title: Jeder Propagations-Write durch den einen NotificationPropagationService
-status: ready
+status: in_progress
 roadmap_item: R-15
 sprint: 11
 created: 2026-08-10

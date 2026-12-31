@@ -1,7 +1,7 @@
 ---
 id: F-26
 title: Nachtragen und Abgleich des Ereignisindex
-status: in_progress
+status: done
 roadmap_item: R-23
 sprint: 10
 created: 2026-11-17
