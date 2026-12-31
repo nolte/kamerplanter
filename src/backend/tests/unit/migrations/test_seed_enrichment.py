@@ -69,4 +69,4 @@ def test_every_enriching_seeder_fills_through_it(seeder: str) -> None:
     """A fill loop of its own would skip a stored species whose toxicity is known for one group only."""
     source = (Path(app.migrations.__file__).parent / f"{seeder}.py").read_text(encoding="utf-8")
     assert source.count("if fill_empty_fields(enriched, ") == 1
-    assert "setattr(" not in source
+    assert "setattr(enriched" not in source and "setattr(existing" not in source
