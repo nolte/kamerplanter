@@ -73,7 +73,7 @@ def run_seed_phase_entry_overrides() -> dict[str, int]:
         try:
             species = catalogue_species(species_repo, scientific_name)
             sequence = sequence_repo.get_sequence_by_species(species.key) if species and species.key else None
-            if species is None or sequence is None or sequence.name != sequence_name:
+            if species is None or sequence is None or (sequence.shipped_as or sequence.name) != sequence_name:
                 skipped.append(scientific_name)
                 continue
             sequence_key = sequence.key or ""

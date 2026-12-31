@@ -4,11 +4,9 @@ All data is loaded from YAML files in the seed_data/ directory.
 """
 
 from datetime import UTC, datetime
-from typing import Any, cast
+from typing import Any
 
 import structlog
-from arango.cursor import Cursor
-from arango.database import StandardDatabase
 
 from app.common.dependencies import (
     get_db,
@@ -30,6 +28,7 @@ from app.common.enums import (
 from app.data_access.arango.base_repository import get_all_pages, read_all_pages
 from app.data_access.arango.phase_sequence_repository import BOUND_BY_SEED
 from app.domain.calculators.scientific_name import normalize_scientific_name
+from app.domain.engines.catalogue_identity import comparison_key, rows_by_seed_name
 from app.domain.engines.resource_profile_generator import ResourceProfileGenerator
 from app.domain.interfaces.species_repository import ISpeciesRepository
 from app.domain.models.botanical_family import BotanicalFamily
@@ -44,6 +43,7 @@ from app.migrations.seed_photoperiod_source import (
     apply_steckbrief_phase_photoperiods,
     parse_steckbrief_phase_photoperiods,
 )
+from app.migrations.shipped_rows import ship
 from app.migrations.yaml_loader import load_yaml
 
 logger = structlog.get_logger()
@@ -176,8 +176,8 @@ def link_indoor_species_to_phase_sequence() -> None:
     # later boot. ``verify_all_species_bound`` runs at the end of that job and reports at
     # error level if it was not, so this early return can no longer be silent-by-default.
     all_seqs = read_all_pages(ps_repo.get_all_sequences)  # every sequence, not the first 500 (#2025)
-    seq_key_by_name: dict[str, str] = {s.name: (s.key or "") for s in all_seqs}
-    indoor_key = seq_key_by_name.get(INDOOR_DEFAULT_SEQUENCE, "")
+    seq_key_by_name: dict[str, str] = {name: (s.key or "") for name, s in rows_by_seed_name(all_seqs).items()}
+    indoor_key = seq_key_by_name.get(comparison_key(INDOOR_DEFAULT_SEQUENCE), "")
     if not indoor_key:
         logger.warning(
             "indoor_default_sequence_not_found",
@@ -230,7 +230,7 @@ def link_indoor_species_to_phase_sequence() -> None:
             growth_habit=_enum_value(sp.growth_habit),
         )
 
-        target_key = seq_key_by_name.get(target_name or "", "")
+        target_key = seq_key_by_name.get(comparison_key(target_name), "")
         if target_key:
             fine_typed += 1
         else:
@@ -378,7 +378,7 @@ def report_binding_divergence(*, limit: int = 25) -> list[dict[str, str]]:
                             scientific_name: s.scientific_name,
                             photosynthesis_type: s.photosynthesis_type,
                             growth_habit: s.growth_habit,
-                            bound_to: seq.name,
+                            bound_to: NOT_NULL(seq.shipped_as, seq.name),
                             bound_by: e.bound_by
                         }
             """,
@@ -526,74 +526,17 @@ def seed_cultivars(
         if not sp_key:
             logger.info("cultivar_species_not_found", species=sci_name)
             continue
-        existing_cv_map = {c.name: c for c in global_cultivars(species_repo, sp_key)}
+        existing_cv_map = rows_by_seed_name(global_cultivars(species_repo, sp_key))
         for cv_data in cv_list:
             cultivar = build_cultivar(cv_data, sp_key)
-            found_cv = existing_cv_map.get(cv_data["name"])
+            found_cv = existing_cv_map.get(comparison_key(cv_data["name"]))
+            ship(cultivar, found_cv)
             if found_cv:
                 species_repo.update_cultivar(found_cv.key or "", cultivar)
                 logger.info("cultivar_upserted", species=sci_name, cultivar=cv_data["name"])
             else:
                 species_repo.create_cultivar(cultivar)
                 logger.info("cultivar_created", species=sci_name, cultivar=cv_data["name"])
-
-
-#: Duplicates of a seed task template under its global seed workflow (#2027 review,
-#: SEC-A). Only global rows are in scope — the parent workflow global and named in
-#: ``workflows.yaml``, the task template itself global and one the YAML ships for
-#: that workflow — so a tenant's row can never be selected. The oldest row (lowest
-#: ``_key``) of each ``(workflow, name)`` group is kept.
-_SEED_TASK_TEMPLATE_DUPLICATES_AQL = """
-FOR wf IN @@workflows
-    FILTER wf.tenant_key == "" OR wf.tenant_key == null
-    FILTER wf.name IN @workflow_names
-    FOR doc IN @@templates
-        FILTER doc.workflow_template_key == wf._key
-        FILTER doc.tenant_key == "" OR doc.tenant_key == null
-        FILTER [wf.name, doc.name] IN @seed_pairs
-        COLLECT name = doc.name, wfk = doc.workflow_template_key INTO group
-        LET keys = (FOR g IN group SORT g.doc._key RETURN g.doc._key)
-        FILTER LENGTH(keys) > 1
-        FOR key IN SLICE(keys, 1)
-            RETURN key
-"""
-
-
-def remove_duplicate_seed_task_templates(db: StandardDatabase, workflow_data: dict[str, Any]) -> list[str]:
-    """Delete duplicate rows of a seed task template under its seed workflow; return their keys.
-
-    The cleanup once ran over **every** task template, grouped by ``(name,
-    workflow_template_key)``, with no tenant in the key: measured on ArangoDB 3.12,
-    two tenants' standalone templates named "Gießen" (both without a workflow) were one
-    group and one of them was deleted at the next boot, and so was a tenant's second
-    "Gießen" (day 10 beside day 3) in its own workflow. It now selects only global
-    rows the seed ships under a global seed workflow
-    (:data:`_SEED_TASK_TEMPLATE_DUPLICATES_AQL`), which is the duplicate the cleanup
-    was written for.
-    """
-    from app.data_access.arango import collections as seed_col
-
-    workflow_names = [w["name"] for w in workflow_data.get("workflow_templates", [])]
-    seed_pairs = [[t["workflow_name"], t["name"]] for t in workflow_data.get("task_templates", [])]
-    cursor = cast(
-        Cursor,
-        db.aql.execute(
-            _SEED_TASK_TEMPLATE_DUPLICATES_AQL,
-            bind_vars={
-                "@workflows": seed_col.WORKFLOW_TEMPLATES,
-                "@templates": seed_col.TASK_TEMPLATES,
-                "workflow_names": workflow_names,
-                "seed_pairs": seed_pairs,
-            },
-        ),
-    )
-    keys = [str(key) for key in cursor]
-    tt_col = db.collection(seed_col.TASK_TEMPLATES)
-    for key in keys:
-        tt_col.delete(key)
-    if keys:
-        logger.info("task_template_duplicates_removed", count=len(keys))
-    return keys
 
 
 def run_seed() -> None:  # noqa: C901, PLR0912, PLR0915
@@ -813,6 +756,7 @@ def run_seed() -> None:  # noqa: C901, PLR0912, PLR0915
                 allows_harvest=phase_data["allows_harvest"],
                 stress_tolerance=StressTolerance(phase_data["stress_tolerance"]),
                 watering_interval_days=phase_data.get("watering_interval_days"),
+                shipped_as=phase_data["name"],
             )
             created_phase = lifecycle_repo.create_phase(phase)
             phase_key = created_phase.key or ""
@@ -974,9 +918,6 @@ def run_seed() -> None:  # noqa: C901, PLR0912, PLR0915
     # registry job *after* the plant-info seeds, so a species defined only there resolves
     # (#1956).
 
-    # ── Deduplicate seed task templates (one-time cleanup) ───────────
-    remove_duplicate_seed_task_templates(db, workflow_data)
-
     # ── Seed Workflow templates + Task templates (REQ-006) ───────────
     task_repo = get_task_repo()
     # Global rows only (#2027): a tenant's own template named like a seed is neither
@@ -1017,8 +958,8 @@ def run_seed() -> None:  # noqa: C901, PLR0912, PLR0915
             stress_tolerance=ph_data.get("stress_tolerance", ""),
             trigger_phase=ph_data.get("trigger_phase"),
         )
-        existing_phases = task_repo.get_phases_for_workflow(wf_key)
-        found_phase = next((p for p in existing_phases if p.name == ph_data["name"]), None)
+        found_phase = rows_by_seed_name(task_repo.get_phases_for_workflow(wf_key)).get(comparison_key(phase.name))
+        ship(phase, found_phase)
         if found_phase:
             task_repo.update_phase(found_phase.key or "", phase)
             phase_key_map.setdefault(wf_key, {})[ph_data["name"]] = found_phase.key or ""
@@ -1032,7 +973,7 @@ def run_seed() -> None:  # noqa: C901, PLR0912, PLR0915
     existing_tt_map: dict[str, dict[str, TaskTemplate]] = {}
     for _wf_name, wf_key in wf_key_map.items():
         existing_tts = task_repo.get_task_templates_for_workflow(wf_key)
-        existing_tt_map[wf_key] = {tt.name: tt for tt in existing_tts}
+        existing_tt_map[wf_key] = rows_by_seed_name(existing_tts)
 
     for tt_data in workflow_data.get("task_templates", []):
         wf_name = tt_data["workflow_name"]
@@ -1059,7 +1000,8 @@ def run_seed() -> None:  # noqa: C901, PLR0912, PLR0915
             timer_duration_seconds=tt_data.get("timer_duration_seconds"),
             timer_label=tt_data.get("timer_label"),
         )
-        found_tt = existing_tt_map.get(wf_key, {}).get(tt_data["name"])
+        found_tt = existing_tt_map.get(wf_key, {}).get(comparison_key(tt_data["name"]))
+        ship(tt, found_tt)
         if found_tt:
             task_repo.update_task_template(found_tt.key or "", tt)
             logger.info("task_template_upserted", name=tt_data["name"], workflow=wf_name)

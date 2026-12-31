@@ -43,6 +43,7 @@ from app.common.enums import (
     WateringMethod,
     WoodStage,
 )
+from app.domain.engines.catalogue_identity import comparison_key, rows_by_seed_name
 from app.domain.interfaces.phase_repository import IPhaseRepository
 from app.domain.models.botanical_family import BotanicalFamily, PhRange
 from app.domain.models.lifecycle import GrowthPhase, LifecycleConfig
@@ -63,6 +64,7 @@ from app.migrations.seed_catalogue_species import catalogue_species, name_held_b
 from app.migrations.seed_enrichment import fill_empty_fields, keep_known_toxicity
 from app.migrations.seed_phase_ownership import only_patches_phases, phases_owned_elsewhere
 from app.migrations.seed_photoperiod_source import resolve_lifecycle_config_species, stamp_steckbrief_photoperiod
+from app.migrations.shipped_rows import mark_shipped, ship
 from app.migrations.yaml_loader import load_yaml
 
 logger = structlog.get_logger()
@@ -481,6 +483,7 @@ def _create_phase_with_profiles(
             is_recurring=p.get("is_recurring", False),
             stress_tolerance=StressTolerance(p.get("stress_tolerance", "medium")),
             watering_interval_days=watering_interval,
+            shipped_as=p["name"],
         )
     )
     _create_missing_profiles(lifecycle_repo, created_phase.key or "", phase_entry)
@@ -506,10 +509,12 @@ def _resume_interrupted_phase_creation(
         return []
     # In file order, the order of creation - a file may list its phases out of ``sequence_order`` (Curio rowleyanus).
     started, missing = phase_entries[: len(existing_phases)], phase_entries[len(existing_phases) :]
-    if sorted(phase.name for phase in existing_phases) != sorted(entry["phase"]["name"] for entry in started):
+    if sorted(phase.shipped_as or phase.name for phase in existing_phases) != sorted(
+        entry["phase"]["name"] for entry in started
+    ):
         return []
     last_name = started[-1]["phase"]["name"]
-    last_key = next(phase.key or "" for phase in existing_phases if phase.name == last_name)
+    last_key = next(phase.key or "" for phase in existing_phases if (phase.shipped_as or phase.name) == last_name)
     if lifecycle_repo.get_requirement_profile(last_key) and lifecycle_repo.get_nutrient_profile(last_key):
         return []
 
@@ -714,25 +719,26 @@ def _seed_yaml_file(yaml_filename: str) -> None:  # noqa: C901, PLR0912, PLR0915
                 continue
 
             existing_phases = lifecycle_repo.get_phases_by_lifecycle(lc_key)
-            phase_names = {p.name for p in existing_phases}
+            phases_by_seed_name = rows_by_seed_name(existing_phases)
 
             if sci_name in phase_data:
                 first_phase_name = phase_data[sci_name][0]["phase"]["name"]
-                if first_phase_name in phase_names:
+                if comparison_key(first_phase_name) in phases_by_seed_name:
                     existing_phases += _resume_interrupted_phase_creation(
                         lifecycle_repo, sci_name, lc_key, existing_phases, phase_data[sci_name]
                     )
-                    existing_phase_map = {p.name: p for p in existing_phases}
+                    existing_phase_map = rows_by_seed_name(existing_phases)
                     # Update existing art-specific phases
                     updated_count = 0
                     for phase_entry in phase_data[sci_name]:
                         p = phase_entry["phase"]
                         req = phase_entry["requirement"]
                         nut = phase_entry["nutrient"]
-                        ep = existing_phase_map.get(p["name"])
+                        ep = existing_phase_map.get(comparison_key(p["name"]))
                         if not ep:
                             continue
-                        changed = False
+                        changed = ep.shipped_as is None
+                        ep.shipped_as = ep.shipped_as or p["name"]
                         new_desc = p.get("description", "")
                         if ep.description != new_desc:
                             ep.description = new_desc
@@ -886,15 +892,18 @@ def _seed_yaml_file(yaml_filename: str) -> None:  # noqa: C901, PLR0912, PLR0915
         # Only *global* rows are seed-match candidates (SEC-002, #1090): a
         # tenant-owned cultivar of the same name must not suppress the shared
         # catalogue entry for everyone else.
-        existing_names = {c.name for c in global_cultivars(species_repo, sp_key)}
+        existing_cultivars = rows_by_seed_name(global_cultivars(species_repo, sp_key))
 
         for cv_entry in cv_list:
             cv_name = cv_entry["name"]
-            if cv_name in existing_names:
+            stored_cultivar = existing_cultivars.get(comparison_key(cv_name))
+            if stored_cultivar is not None:
+                mark_shipped(stored_cultivar, cv_name, species_repo.update_cultivar)
                 continue
 
             cultivar = build_cultivar(cv_entry, sp_key)
-            species_repo.create_cultivar(cultivar)
+            ship(cultivar)
+            existing_cultivars[comparison_key(cv_name)] = species_repo.create_cultivar(cultivar)
             logger.info(
                 "cultivar_created",
                 species=sci_name,

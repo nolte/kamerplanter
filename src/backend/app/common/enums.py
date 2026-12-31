@@ -2685,3 +2685,17 @@ class PropagationRole(StrEnum):
 
     PARENT = "parent"
     CHILD = "child"
+
+
+class SharedCatalogue(StrEnum):
+    """F-55 (#3393) — the catalogues whose shared rows have a natural key (``NATURAL_KEYS``), by collection name."""
+
+    CULTIVARS = "cultivars"
+    SUBSTRATES = "substrates"
+    PHASE_SEQUENCES = "phase_sequences"
+    PHASE_SEQUENCE_ENTRIES = "phase_sequence_entries"
+    LIFECYCLE_CONFIGS = "lifecycle_configs"
+    GROWTH_PHASES = "growth_phases"
+    NUTRIENT_PLANS = "nutrient_plans"
+    WORKFLOW_PHASES = "workflow_phases"
+    TASK_TEMPLATES = "task_templates"

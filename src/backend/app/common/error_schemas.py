@@ -31,6 +31,8 @@ class ErrorDetail(BaseModel):
     #: state both in its own language instead of parsing ``reason``.
     value: float | None = None
     reference_value: float | None = None
+    #: Set by ``catalogue_entry_in_use`` (409, F-55): how many entries of gardens refer to the shared catalogue entry.
+    references: int | None = None
 
 
 class ErrorResponse(BaseModel):

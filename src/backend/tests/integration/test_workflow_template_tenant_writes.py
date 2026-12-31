@@ -7,9 +7,8 @@ through the same client, switched per request. Covered here:
 * **SEC-A** — the seed's task-template cleanup grouped every task template of the
   installation by ``(name, workflow_template_key)`` and deleted all but one per group at
   every boot: two tenants' standalone "Gießen" (no workflow, so one group) lost one, and
-  a tenant's second "Gießen" (day 10 beside day 3) in its own workflow was deleted. It now
-  touches only global duplicates of a seed task template under its seed workflow — which
-  it still removes.
+  a tenant's second "Gießen" (day 10 beside day 3) in its own workflow was deleted. The
+  cleanup is gone (F-55): a start removes no row, a duplicate waits for the platform admin.
 * **SEC-B** — ``is_system`` was accepted on create: the row was then locked against
   its owner and kept by the tenant erasure.
 * **SEC-C** — a name collision inside one tenant (create, rename, duplicate, fork) was a
@@ -152,8 +151,9 @@ def test_tenant_task_templates_survive_a_seed_boot(env) -> None:
     assert [db.collection("task_templates").get(key) for key in planted] == before
 
 
-def test_a_duplicate_of_a_seed_task_template_is_still_removed(env) -> None:
-    from app.migrations.seed_data import remove_duplicate_seed_task_templates, run_seed
+def test_a_duplicate_of_a_seed_task_template_stays_for_the_platform_admin(env) -> None:
+    """F-55 acceptance-3: a start removes nothing; until then every boot deleted the younger of the two."""
+    from app.migrations.seed_data import run_seed
     from app.migrations.yaml_loader import load_yaml
 
     _client, db, _acting = env
@@ -167,14 +167,13 @@ def test_a_duplicate_of_a_seed_task_template_is_still_removed(env) -> None:
         "FOR t IN task_templates FILTER t.workflow_template_key == @k AND t.name == @n RETURN t",
         bind_vars={"k": wf["_key"], "n": seed["name"]},
     )
-    copy = {k: v for k, v in original.items() if k not in ("_key", "_id", "_rev")}
+    copy = {k: v for k, v in original.items() if k not in ("_key", "_id", "_rev", "catalogue_identity", "shipped_as")}
     duplicate = db.collection("task_templates").insert(copy)["_key"]
 
-    removed = remove_duplicate_seed_task_templates(db, load_yaml("workflows.yaml"))
+    run_seed()
 
-    assert removed == [duplicate]
     assert db.collection("task_templates").get(original["_key"]) is not None
-    assert db.collection("task_templates").get(duplicate) is None
+    assert db.collection("task_templates").get(duplicate) is not None
 
 
 # ── SEC-B: a tenant cannot create a system workflow ─────────────────────────

@@ -1,0 +1,284 @@
+"""ArangoDB side of the duplicated shared catalogue rows (F-55, #3393)."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from typing import Any, Final, cast
+
+from arango.cursor import Cursor
+from arango.database import StandardDatabase
+
+from app.common.enums import SharedCatalogue
+from app.common.exceptions import CatalogueEntryInUseError, NotFoundError, ResourceInUseError
+from app.data_access.arango import collections as col
+from app.data_access.arango.base_repository import BaseArangoRepository
+from app.data_access.arango.catalogue_identity import document_loader
+from app.data_access.arango.collection_entity_names import COLLECTION_ENTITY_MODELS, entity_name_for_collection
+from app.data_access.arango.graph_edges import edges_touching, remove_edges
+from app.data_access.arango.query_builder import aql_field
+from app.data_access.arango.transactions import StreamTransaction, stream_transaction
+from app.domain.engines.catalogue_identity import IDENTITY_FIELD, NATURAL_KEYS, SHIPPED_FIELD, describe, shared_identity
+from app.domain.engines.tenant_erasure_engine import TenantErasureEngine
+from app.domain.engines.tenant_export_engine import TenantExportEngine
+from app.domain.interfaces.catalogue_duplicate_repository import ICatalogueDuplicateRepository
+from app.domain.models.catalogue_duplicate import CatalogueDuplicateGroup, CatalogueDuplicateRow
+
+#: Stored on every row or computed: no difference a person decides by. References (``*_key``) are left out as well.
+_NOT_COMPARED: Final = frozenset({"created_at", "updated_at", IDENTITY_FIELD, SHIPPED_FIELD})
+
+#: What hangs on a row in the catalogue, counted for the list: catalogue -> (collection, field).
+_DEPENDENTS: Final[dict[str, tuple[str, str]]] = {
+    col.PHASE_SEQUENCES: (col.PHASE_SEQUENCE_ENTRIES, "phase_sequence_key"),
+    col.LIFECYCLE_CONFIGS: (col.GROWTH_PHASES, "lifecycle_key"),
+    col.NUTRIENT_PLANS: (col.NUTRIENT_PLAN_PHASE_ENTRIES, "plan_key"),
+    col.WORKFLOW_PHASES: (col.TASK_TEMPLATES, "workflow_phase_key"),
+}
+
+#: The children of a growth phase, by the fields that name it, with the edge that shares one between phases.
+_PHASE_CHILDREN: Final = (
+    (col.REQUIREMENT_PROFILES, ("phase_key",), col.REQUIRES_PROFILE),
+    (col.NUTRIENT_PROFILES, ("phase_key",), col.USES_NUTRIENTS),
+    (col.PHASE_TRANSITION_RULES, ("from_phase_key", "to_phase_key"), col.GOVERNED_BY),
+)
+
+_GROUPS: Final = f"""
+FOR doc IN @@collection
+  FILTER doc.{aql_field(IDENTITY_FIELD)} != null
+  COLLECT identity = doc.{aql_field(IDENTITY_FIELD)} INTO held = doc
+  FILTER LENGTH(held) > 1
+  SORT identity
+  RETURN (FOR row IN held SORT row.created_at, row._key RETURN row)
+"""
+
+_COUNT: Final = """
+FOR doc IN @@collection
+  FILTER doc[@field] IN @keys
+  COLLECT key = doc[@field] WITH COUNT INTO total
+  RETURN { key, total }
+"""
+
+
+class _CatalogueRows(BaseArangoRepository[Any]):
+    """The rows of one of the catalogues, for a write of the name alone."""
+
+    def rename(self, key: str, field: str, name: str) -> None:
+        self._update_doc_fields(key, {field: name})
+
+
+class ArangoCatalogueDuplicateRepository(ICatalogueDuplicateRepository):
+    def __init__(self, db: StandardDatabase) -> None:
+        self._db = db
+
+    def _rows(self, query: str, bind_vars: dict[str, Any]) -> list[Any]:
+        return list(cast(Cursor, self._db.aql.execute(query, bind_vars=bind_vars)))
+
+    # ── List ──────────────────────────────────────────────────────────
+
+    def list_groups(self) -> list[CatalogueDuplicateGroup]:
+        load = document_loader(self._db)
+        found: list[CatalogueDuplicateGroup] = []
+        for catalogue in SharedCatalogue:
+            declared = NATURAL_KEYS[catalogue]
+            groups: list[list[dict[str, Any]]] = self._rows(_GROUPS, {"@collection": catalogue.value})
+            dependents = self._dependents(catalogue, [row["_key"] for rows in groups for row in rows])
+            for rows in groups:
+                differing = _differing_fields(rows)
+                found.append(
+                    CatalogueDuplicateGroup(
+                        catalogue=catalogue,
+                        label=describe(catalogue, rows[0], load),
+                        resolved_by=declared.resolved_by,
+                        rows=[_listed(row, declared.name_field, dependents, differing) for row in rows],
+                    )
+                )
+        return found
+
+    def _dependents(self, catalogue: SharedCatalogue, keys: list[str]) -> dict[str, int] | None:
+        if catalogue not in _DEPENDENTS:
+            return None
+        collection, field = _DEPENDENTS[catalogue]
+        rows = self._rows(_COUNT, {"@collection": collection, "field": field, "keys": keys}) if keys else []
+        return {row["key"]: row["total"] for row in rows}
+
+    # ── Rename ────────────────────────────────────────────────────────
+
+    def rename(self, catalogue: SharedCatalogue, key: str, name: str) -> None:
+        field = NATURAL_KEYS[catalogue].name_field
+        if field is None:
+            raise ValueError(f"'{catalogue}' has no name to change")
+        load = document_loader(self._db)
+        self._shared_row(catalogue, load(catalogue, key), key, load)
+        _CatalogueRows(self._db, catalogue.value, COLLECTION_ENTITY_MODELS[catalogue]).rename(key, field, name)
+
+    @staticmethod
+    def _shared_row(catalogue: SharedCatalogue, row: Mapping[str, Any] | None, key: str, load: Any) -> str:
+        """The identity of the row; a garden's row answers like a missing one."""
+        identity = shared_identity(catalogue, row, load) if row is not None else None
+        if identity is None:
+            raise NotFoundError(entity_name_for_collection(catalogue), key)
+        return identity
+
+    # ── Remove ────────────────────────────────────────────────────────
+
+    def remove(self, catalogue: SharedCatalogue, key: str) -> None:
+        """One transaction: check, count and removal see the same rows, and two removals of one name do not overlap.
+
+        A reference a garden writes while this runs is not seen (snapshot), as with every other delete here.
+        """
+        entity = entity_name_for_collection(catalogue)
+        with_phases = catalogue in (SharedCatalogue.LIFECYCLE_CONFIGS, SharedCatalogue.GROWTH_PHASES)
+        vertices = [catalogue.value, *([col.GROWTH_PHASES] if catalogue == SharedCatalogue.LIFECYCLE_CONFIGS else [])]
+        edges = {edge for vertex in vertices for edge, _field in edges_touching(vertex)}
+        children = [name for name, _fields, _edge in _PHASE_CHILDREN] if with_phases else []
+        written = sorted({*edges, *children, col.GROWTH_PHASES, col.WORKFLOW_TEMPLATES})
+        # ``allow_implicit``: a reference is looked for in every collection that can hold one, the parents of a row too.
+        with stream_transaction(
+            self._db, write=written, exclusive=[catalogue.value], entity=entity, allow_implicit=True
+        ) as txn:
+
+            def load(collection: str, row_key: str) -> dict[str, Any] | None:
+                query = "RETURN DOCUMENT(@@collection, @key)"
+                row: dict[str, Any] | None = self._in(txn, query, {"@collection": collection, "key": row_key})[0]
+                return row
+
+            identity = self._shared_row(catalogue, load(catalogue, key), key, load)
+            same = f"FOR d IN @@c FILTER d.{aql_field(IDENTITY_FIELD)} == @identity AND d._key != @key LIMIT 1 RETURN 1"
+            if not self._in(txn, same, {"@c": catalogue.value, "identity": identity, "key": key}):
+                raise ResourceInUseError(entity, "it is the only shared entry of its name")
+
+            targets = {catalogue.value: [key]}
+            if catalogue == SharedCatalogue.LIFECYCLE_CONFIGS:
+                targets[col.GROWTH_PHASES] = self._in(
+                    txn,
+                    "FOR p IN @@phases FILTER p.lifecycle_key == @key RETURN p._key",
+                    {"@phases": col.GROWTH_PHASES, "key": key},
+                )
+            referring = {found for name, keys in targets.items() for found in self._garden_references(txn, name, keys)}
+            if referring:
+                raise CatalogueEntryInUseError(entity, len(referring))
+            self._remove(txn, targets)
+
+    @staticmethod
+    def _in(txn: StreamTransaction, query: str, bind_vars: dict[str, Any]) -> list[Any]:
+        return list(txn.aql.execute(query, bind_vars=bind_vars))
+
+    def _garden_references(self, txn: StreamTransaction, target: str, keys: Sequence[str]) -> set[str]:
+        """The ids of the rows a garden owns that name one of the rows, by a field or by an edge."""
+        found: set[str] = set()
+        for entry in TenantErasureEngine.INVENTORY:
+            paths = [
+                path
+                for path, reference in TenantExportEngine.references_of(entry.collection).items()
+                if target in reference.targets or target in reference.by_value.values()
+            ]
+            if not paths or not self._db.has_collection(entry.collection):
+                continue
+            # The rows a garden owns; a catalogue shared with the gardens holds the platform's rows beside them.
+            owned = 'FILTER doc.tenant_key NOT IN [null, ""]' if self._is_shared(entry.collection) else ""
+            named = " OR ".join(f"LENGTH(INTERSECTION(@keys, {_values(path)})) > 0" for path in paths)
+            query = f"FOR doc IN @@collection {owned} FILTER {named} RETURN doc._id"
+            found.update(self._in(txn, query, {"@collection": entry.collection, "keys": list(keys)}))
+        ids = [f"{target}/{key}" for key in keys]
+        for edge, field in edges_touching(target):
+            other = "_to" if field == "_from" else "_from"
+            query = f"""
+            FOR e IN @@edge
+              FILTER e.{aql_field(field)} IN @ids
+              LET holder = PARSE_IDENTIFIER(e.{aql_field(other)}).collection
+              FILTER holder NOT IN @catalogues
+              LET row = DOCUMENT(e.{aql_field(other)})
+              FILTER row != null
+              FILTER holder NOT IN @hybrid OR row.tenant_key NOT IN [null, ""]
+              RETURN row._id
+            """
+            bind_vars = {
+                "@edge": edge,
+                "ids": ids,
+                "catalogues": sorted(TenantExportEngine.global_catalogues()),
+                "hybrid": sorted(TenantExportEngine.HYBRID_CATALOGUES),
+            }
+            found.update(self._in(txn, query, bind_vars))
+        return found
+
+    @staticmethod
+    def _is_shared(collection: str) -> bool:
+        return collection in TenantExportEngine.HYBRID_CATALOGUES
+
+    def _remove(self, txn: StreamTransaction, targets: Mapping[str, Sequence[str]]) -> None:
+        phases = targets.get(col.GROWTH_PHASES, [])
+        linked = {
+            child: self._in(
+                txn,
+                "FOR e IN @@edge FILTER e._from IN @ids RETURN e._to",
+                {"@edge": edge, "ids": [f"{col.GROWTH_PHASES}/{key}" for key in phases]},
+            )
+            for child, _fields, edge in _PHASE_CHILDREN
+            if phases
+        }
+        for collection, keys in targets.items():
+            ids = [f"{collection}/{key}" for key in keys]
+            for edge, field in edges_touching(collection):
+                remove_edges(txn, edge, field, ids)
+        for child, fields, edge in _PHASE_CHILDREN if phases else ():
+            named = " OR ".join(f"c.{aql_field(field)} IN @phases" for field in fields)
+            # A profile another phase points at stays with that phase.
+            self._in(
+                txn,
+                f"""
+                FOR c IN @@child
+                  FILTER c._id IN @linked OR {named}
+                  FILTER LENGTH(FOR e IN @@edge FILTER e._to == c._id LIMIT 1 RETURN 1) == 0
+                  REMOVE c IN @@child
+                """,
+                {"@child": child, "@edge": edge, "linked": linked[child], "phases": list(phases)},
+            )
+        if col.LIFECYCLE_CONFIGS in targets:
+            # A shared care plan names the lifecycle it was generated from.
+            self._in(
+                txn,
+                "FOR w IN @@plans FILTER w.lifecycle_key IN @keys UPDATE w WITH { lifecycle_key: null } IN @@plans",
+                {"@plans": col.WORKFLOW_TEMPLATES, "keys": list(targets[col.LIFECYCLE_CONFIGS])},
+            )
+        for collection, keys in targets.items():
+            self._in(txn, "FOR k IN @keys REMOVE k IN @@collection", {"@collection": collection, "keys": list(keys)})
+
+
+def _values(path: str) -> str:
+    """The AQL expression for every value at a dotted path; lists on the way are walked."""
+    expression = "[doc]"
+    for segment in path.split("."):
+        expression = f"FLATTEN({expression}[*].{aql_field(segment)})"
+    return expression
+
+
+def _listed(
+    row: dict[str, Any], name_field: str | None, dependents: dict[str, int] | None, differing: list[str]
+) -> CatalogueDuplicateRow:
+    return CatalogueDuplicateRow(
+        key=row["_key"],
+        name=row.get(name_field) if name_field else None,
+        created_at=row.get("created_at"),
+        dependents=None if dependents is None else dependents.get(row["_key"], 0),
+        differences={field: row.get(field) for field in differing},
+    )
+
+
+def _compared(field: str) -> bool:
+    """Whether a difference in the field says something to a person: no internal field and no key."""
+    return field not in _NOT_COMPARED and not field.startswith("_") and not field.endswith(("_key", "_keys"))
+
+
+def _differing_fields(rows: Sequence[Mapping[str, Any]]) -> list[str]:
+    stored: set[str] = {field for row in rows for field in row}
+    fields: list[str] = sorted(stored)
+    return [
+        field
+        for field in fields
+        if _compared(field) and any(_stated(row, field) != _stated(rows[0], field) for row in rows[1:])
+    ]
+
+
+def _stated(row: Mapping[str, Any], field: str) -> Any:
+    """The value; an empty text or list says as little as a missing field."""
+    value = row.get(field)
+    return None if value in ("", [], {}) else value

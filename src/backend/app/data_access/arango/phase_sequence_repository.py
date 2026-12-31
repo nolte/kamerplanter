@@ -270,7 +270,7 @@ class ArangoPhaseSequenceRepository(IPhaseSequenceRepository, BaseArangoReposito
         now = self._now()
         data["created_at"] = now
         data["updated_at"] = now
-        result = coll.insert(data, return_new=True)
+        result = self._write_row(col.PHASE_SEQUENCES, data, lambda row: coll.insert(row, return_new=True), model=seq)
         created = PhaseSequence(**self._from_doc(result["new"]))
         if seq.species_key:
             self.create_edge(
@@ -284,7 +284,13 @@ class ArangoPhaseSequenceRepository(IPhaseSequenceRepository, BaseArangoReposito
         coll = self._db.collection(col.PHASE_SEQUENCES)
         data = self._to_doc(seq)
         data["updated_at"] = self._now()
-        result = coll.update({"_key": key, **data}, return_new=True)
+        result = self._write_row(
+            col.PHASE_SEQUENCES,
+            data,
+            lambda row: coll.update({"_key": key, **row}, return_new=True),
+            key=key,
+            model=seq,
+        )
         return PhaseSequence(**self._from_doc(result["new"]))
 
     def delete_sequence(self, key: str) -> bool:
@@ -379,7 +385,9 @@ class ArangoPhaseSequenceRepository(IPhaseSequenceRepository, BaseArangoReposito
         now = self._now()
         data["created_at"] = now
         data["updated_at"] = now
-        result = coll.insert(data, return_new=True)
+        result = self._write_row(
+            col.PHASE_SEQUENCES, data, lambda row: coll.insert(row, return_new=True), model=new_seq
+        )
         created = PhaseSequence(**self._from_doc(result["new"]))
 
         # Clone every entry in order; create_entry rebuilds the graph edges.
@@ -421,7 +429,9 @@ class ArangoPhaseSequenceRepository(IPhaseSequenceRepository, BaseArangoReposito
         now = self._now()
         data["created_at"] = now
         data["updated_at"] = now
-        result = coll.insert(data, return_new=True)
+        result = self._write_row(
+            col.PHASE_SEQUENCE_ENTRIES, data, lambda row: coll.insert(row, return_new=True), model=entry
+        )
         created = PhaseSequenceEntry(**self._from_doc(result["new"]))
 
         # Create edges: sequence → entry, entry → definition
@@ -444,7 +454,13 @@ class ArangoPhaseSequenceRepository(IPhaseSequenceRepository, BaseArangoReposito
         coll = self._db.collection(col.PHASE_SEQUENCE_ENTRIES)
         data = self._to_doc(entry)
         data["updated_at"] = self._now()
-        result = coll.update({"_key": key, **data}, return_new=True)
+        result = self._write_row(
+            col.PHASE_SEQUENCE_ENTRIES,
+            data,
+            lambda row: coll.update({"_key": key, **row}, return_new=True),
+            key=key,
+            model=entry,
+        )
         return PhaseSequenceEntry(**self._from_doc(result["new"]))
 
     def delete_entry(self, key: str) -> bool:

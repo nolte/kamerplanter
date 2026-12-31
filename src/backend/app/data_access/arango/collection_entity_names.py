@@ -45,9 +45,10 @@ from app.domain.models.fertilizer import Fertilizer
 from app.domain.models.garden_object import GardenObject
 from app.domain.models.harvest import HarvestObservation
 from app.domain.models.inventree import Equipment
+from app.domain.models.lifecycle import GrowthPhase, LifecycleConfig
 from app.domain.models.nutrient_plan import NutrientPlan
 from app.domain.models.onboarding import OnboardingState
-from app.domain.models.phase_sequence import PhaseDefinition
+from app.domain.models.phase_sequence import PhaseDefinition, PhaseSequence, PhaseSequenceEntry
 from app.domain.models.plant_instance import PlantInstance
 from app.domain.models.planting_run import PlantingRun
 from app.domain.models.site import Location
@@ -55,6 +56,7 @@ from app.domain.models.species import Cultivar, Species
 from app.domain.models.starter_kit import StarterKit
 from app.domain.models.substrate import Substrate
 from app.domain.models.tank import Tank
+from app.domain.models.task import TaskTemplate, WorkflowPhase
 from app.domain.models.user_preference import UserPreference
 
 #: What a collection with no model in the table publishes. In the vocabulary
@@ -69,18 +71,24 @@ COLLECTION_ENTITY_MODELS: Final[dict[str, type[BaseModel]]] = {
     col.EQUIPMENT: Equipment,
     col.FERTILIZERS: Fertilizer,
     col.GARDEN_OBJECTS: GardenObject,
+    col.GROWTH_PHASES: GrowthPhase,
     col.HARVEST_OBSERVATIONS: HarvestObservation,
+    col.LIFECYCLE_CONFIGS: LifecycleConfig,
     col.LOCATIONS: Location,
     col.NUTRIENT_PLANS: NutrientPlan,
     col.ONBOARDING_STATES: OnboardingState,
     col.PHASE_DEFINITIONS: PhaseDefinition,
+    col.PHASE_SEQUENCE_ENTRIES: PhaseSequenceEntry,
+    col.PHASE_SEQUENCES: PhaseSequence,
     col.PLANT_INSTANCES: PlantInstance,
     col.PLANTING_RUNS: PlantingRun,
     col.SPECIES: Species,
     col.STARTER_KITS: StarterKit,
     col.SUBSTRATES: Substrate,
     col.TANKS: Tank,
+    col.TASK_TEMPLATES: TaskTemplate,
     col.USER_PREFERENCES: UserPreference,
+    col.WORKFLOW_PHASES: WorkflowPhase,
 }
 
 

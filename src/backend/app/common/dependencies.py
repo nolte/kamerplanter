@@ -252,6 +252,7 @@ if TYPE_CHECKING:
     from app.domain.services.aquaponik_service import AquaponikService
     from app.domain.services.attachment_service import AttachmentService
     from app.domain.services.calendar_service import CalendarService
+    from app.domain.services.catalogue_duplicate_service import CatalogueDuplicateService
     from app.domain.services.cv_diagnosis_service import CvDiagnosisService
     from app.domain.services.dashboard_service import DashboardService
     from app.domain.services.dashboard_widget_service import DashboardWidgetService
@@ -2570,6 +2571,14 @@ def get_ha_publish_service() -> HaPublishService:
     return HaPublishService(
         get_ha_publish_repo(), plant_repo=get_plant_repo(), tank_repo=get_tank_repo(), site_anchors=get_site_repo()
     )
+
+
+def get_catalogue_duplicate_service() -> CatalogueDuplicateService:
+    """F-55 (#3393) — the shared catalogue rows that carry one name, and how the platform admin resolves them."""
+    from app.data_access.arango.catalogue_duplicate_repository import ArangoCatalogueDuplicateRepository
+    from app.domain.services.catalogue_duplicate_service import CatalogueDuplicateService
+
+    return CatalogueDuplicateService(ArangoCatalogueDuplicateRepository(get_db()))
 
 
 def get_ha_entity_grant_service() -> HaEntityGrantService:

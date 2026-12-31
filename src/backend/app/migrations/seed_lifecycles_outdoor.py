@@ -8,12 +8,14 @@ from app.common.dependencies import get_db, get_lifecycle_repo, get_phase_sequen
 from app.common.enums import CycleType, PhotoperiodType, StressTolerance, TransitionTriggerType
 from app.data_access.arango import collections as col
 from app.data_access.arango.base_repository import read_all_pages
+from app.domain.engines.catalogue_identity import comparison_key, rows_by_seed_name
 from app.domain.engines.resource_profile_generator import ResourceProfileGenerator
 from app.domain.interfaces.phase_repository import IPhaseRepository
 from app.domain.models.lifecycle import GrowthPhase, LifecycleConfig
 from app.domain.models.phase import PhaseTransitionRule
 from app.migrations.seed_photoperiod_source import fill_unspecified_photoperiod
 from app.migrations.seed_upsert_helpers import load_species_key_map
+from app.migrations.shipped_rows import mark_shipped
 from app.migrations.yaml_loader import load_yaml
 
 logger = structlog.get_logger()
@@ -31,7 +33,7 @@ def _build_sequence_name_map() -> dict[str, str]:
     """Build a name->key lookup for PhaseSequences."""
     ps_repo = get_phase_sequence_repo()
     seqs = read_all_pages(ps_repo.get_all_sequences)  # not the first 200 (#2025)
-    return {s.name: s.key or "" for s in seqs}
+    return {name: s.key or "" for name, s in rows_by_seed_name(seqs).items()}
 
 
 def _ensure_has_phase_sequence_edge(
@@ -81,14 +83,14 @@ def _seed_transition_rules(
         return 0
 
     phases = repo.get_phases_by_lifecycle(lifecycle_key)
-    phase_key_by_name = {p.name: (p.key or "") for p in phases}
+    phase_key_by_name = {name: (p.key or "") for name, p in rows_by_seed_name(phases).items()}
 
     created = 0
     for rule_data in rules_data:
         from_name = rule_data["from_phase"]
         to_name = rule_data["to_phase"]
-        from_key = phase_key_by_name.get(from_name)
-        to_key = phase_key_by_name.get(to_name)
+        from_key = phase_key_by_name.get(comparison_key(from_name))
+        to_key = phase_key_by_name.get(comparison_key(to_name))
         if not from_key or not to_key:
             logger.warning(
                 "transition_rule_phase_not_found",
@@ -252,12 +254,17 @@ def run_seed_lifecycles_outdoor() -> None:
                 )
             ps_name = entry.get("phase_sequence")
             if ps_name:
-                ps_key = seq_map.get(ps_name, "")
+                ps_key = seq_map.get(comparison_key(ps_name), "")
                 if ps_key:
                     if not existing.phase_sequence_key:
                         existing.phase_sequence_key = ps_key
                         repo.update_lifecycle(existing.key or "", existing)
                     _ensure_has_phase_sequence_edge(species_key, ps_key)
+            stored_phases = rows_by_seed_name(repo.get_phases_by_lifecycle(existing.key or ""))
+            for phase_data in entry.get("phases", []):
+                stored_phase = stored_phases.get(comparison_key(phase_data["name"]))
+                if stored_phase is not None:
+                    mark_shipped(stored_phase, phase_data["name"], repo.update_phase)
             # Transition rules are seeded idempotently even for pre-existing lifecycles.
             _seed_transition_rules(repo, existing.key or "", entry)
             skipped += 1
@@ -280,7 +287,7 @@ def run_seed_lifecycles_outdoor() -> None:
         ps_name = entry.get("phase_sequence")
         ps_key: str = ""
         if ps_name:
-            ps_key = seq_map.get(ps_name, "")
+            ps_key = seq_map.get(comparison_key(ps_name), "")
             if ps_key:
                 created_lc.phase_sequence_key = ps_key
                 repo.update_lifecycle(lc_key, created_lc)
@@ -310,6 +317,7 @@ def run_seed_lifecycles_outdoor() -> None:
                 allows_harvest=phase_data.get("allows_harvest", False),
                 is_recurring=phase_data.get("is_recurring", False),
                 stress_tolerance=StressTolerance(phase_data.get("stress_tolerance", "medium")),
+                shipped_as=phase_data["name"],
             )
             created_phase = repo.create_phase(phase)
             phase_key = created_phase.key or ""

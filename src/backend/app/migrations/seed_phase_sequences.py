@@ -9,11 +9,13 @@ import structlog
 from app.common.dependencies import get_phase_sequence_repo
 from app.common.enums import CycleType, PhotoperiodType, StressTolerance
 from app.data_access.arango.base_repository import read_all_pages
+from app.domain.engines.catalogue_identity import comparison_key, rows_by_seed_name
 from app.domain.models.phase_sequence import (
     PhaseDefinition,
     PhaseSequence,
     PhaseSequenceEntry,
 )
+from app.migrations.shipped_rows import ship
 from app.migrations.yaml_loader import load_yaml
 
 logger = structlog.get_logger()
@@ -68,11 +70,11 @@ def run_seed_phase_sequences() -> None:
 
     # Build a lookup of existing sequences by name
     existing_seqs = read_all_pages(repo.get_all_sequences)  # not the first 200 (#2025)
-    seq_by_name: dict[str, PhaseSequence] = {s.name: s for s in existing_seqs}
+    seq_by_name = rows_by_seed_name(existing_seqs)
 
     for s in data.get("phase_sequences", []):
         name = s["name"]
-        existing = seq_by_name.get(name)
+        stored_seq = seq_by_name.get(comparison_key(name))
 
         seq = PhaseSequence(
             name=name,
@@ -93,9 +95,10 @@ def run_seed_phase_sequences() -> None:
             is_system=s.get("is_system", True),
         )
 
-        if existing:
-            repo.update_sequence(existing.key or "", seq)
-            seq_key = existing.key or ""
+        ship(seq, stored_seq)
+        if stored_seq:
+            repo.update_sequence(stored_seq.key or "", seq)
+            seq_key = stored_seq.key or ""
             seqs_updated += 1
         else:
             created_seq = repo.create_sequence(seq)

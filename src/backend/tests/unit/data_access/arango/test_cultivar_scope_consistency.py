@@ -219,6 +219,10 @@ _DECLARED_CULTIVAR_SURFACE: dict[str, _Surface] = {
 #: ``cultivars`` collection, with why it is allowed to. A new entry means somebody
 #: opened a new route to cultivar documents and must say whether it is scoped.
 _MODULES_TOUCHING_CULTIVARS: dict[str, str] = {
+    "common/enums.py": (
+        "SharedCatalogue names the catalogues of the duplicate list (F-55); reads nothing. The list itself holds "
+        "shared rows only: a garden's cultivar carries no catalogue_identity."
+    ),
     "data_access/arango/collections.py": "Declares the collection and its graph edges — the definition, not a read.",
     "data_access/arango/species_repository.py": "Owns the one narrowing read path plus the cultivar CRUD.",
     "data_access/arango/collection_entity_names.py": (

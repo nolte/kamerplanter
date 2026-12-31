@@ -1,3 +1,4 @@
+from app.domain.engines.catalogue_identity import comparison_key
 from app.domain.models.activity import Activity
 from app.domain.models.lifecycle import GrowthPhase
 from app.domain.models.species import Species
@@ -105,6 +106,7 @@ class ActivityPlanEngine:
 
             all_templates.extend(templates)
 
+        self._number_repeated_names(all_templates)
         total_days = sum(p.typical_duration_days for p in sorted_phases)
 
         wt = WorkflowTemplate(
@@ -116,6 +118,23 @@ class ActivityPlanEngine:
         )
 
         return wt, all_templates
+
+    @staticmethod
+    def _number_repeated_names(templates: list[TaskTemplate]) -> None:
+        """Give each step of the plan a name of its own: a shared plan holds a name once (F-55).
+
+        Names repeat when two activities differ in letter case only, or when two phases of the species share a name.
+        """
+        taken = {comparison_key(tt.name) for tt in templates}
+        seen: set[str] = set()
+        for tt in templates:
+            if comparison_key(tt.name) in seen:
+                number = 2
+                while comparison_key(f"{tt.name} ({number})") in taken:
+                    number += 1
+                tt.name, tt.name_de = f"{tt.name} ({number})", f"{tt.name_de} ({number})" if tt.name_de else ""
+                taken.add(comparison_key(tt.name))
+            seen.add(comparison_key(tt.name))
 
     def _bind_activities_to_phases(
         self,

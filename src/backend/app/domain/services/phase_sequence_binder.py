@@ -34,6 +34,7 @@ import structlog
 
 from app.common.log_privacy import loggable_error
 from app.data_access.arango.base_repository import read_all_pages
+from app.domain.engines.catalogue_identity import comparison_key, rows_by_seed_name
 from app.domain.engines.cycle_resolver import resolve_effective_cycle
 from app.domain.engines.phase_sequence_resolver import (
     INDOOR_DEFAULT_SEQUENCE,
@@ -132,7 +133,7 @@ class PhaseSequenceBinder:
         # Every sequence, as the seed linker reads them: a first page of 500 missed a
         # sequence past it and bound to the fallback instead (#2025).
         sequences = read_all_pages(self._phase_seq_repo.get_all_sequences)
-        key_by_name = {s.name: (s.key or "") for s in sequences}
+        key_by_name = {name: (s.key or "") for name, s in rows_by_seed_name(sequences).items()}
 
         lifecycle = None
         if self._phase_repo is not None and species_key:
@@ -151,7 +152,7 @@ class PhaseSequenceBinder:
         )
 
         resolved_name = target_name or INDOOR_DEFAULT_SEQUENCE
-        target_key = key_by_name.get(resolved_name, "")
+        target_key = key_by_name.get(comparison_key(resolved_name), "")
         if not target_key and target_name:
             # The resolver picked a cohort sequence that is not seeded — a seed-data
             # defect, not a routine fallback (issue #949). Say so, then fall back.
@@ -163,5 +164,5 @@ class PhaseSequenceBinder:
                 falling_back_to=INDOOR_DEFAULT_SEQUENCE,
             )
             resolved_name = INDOOR_DEFAULT_SEQUENCE
-            target_key = key_by_name.get(INDOOR_DEFAULT_SEQUENCE, "")
+            target_key = key_by_name.get(comparison_key(INDOOR_DEFAULT_SEQUENCE), "")
         return resolved_name, target_key

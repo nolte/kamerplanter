@@ -66,6 +66,9 @@ class PhaseSequence(BaseModel):
     #: set by ``get_sequence_by_species`` only and never written with the sequence. Applied in one place:
     #: :mod:`app.domain.engines.phase_entry_overrides`.
     entry_overrides: dict[str, PhaseEntryOverride] = Field(default_factory=dict, exclude=True)
+    #: The name the seed file ships this row under; it stays when the row is renamed, so the next start finds the row
+    #: again (F-55). Written by the seed loaders, on shared rows only; never part of an answer or of a dump.
+    shipped_as: str | None = Field(default=None, exclude=True)
     created_at: datetime | None = None
     updated_at: datetime | None = None
 

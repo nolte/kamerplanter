@@ -212,11 +212,24 @@ def test_the_tenant_owned_row_itself_is_never_written_to(monkeypatch, run_seeder
 @_SEEDERS
 def test_an_existing_global_row_is_still_skipped(monkeypatch, run_seeder):
     # The idempotence the skip-set exists for is unchanged: a global row of the same
-    # name means no second copy on the next boot.
-    repo = run_seeder(monkeypatch, [_global_row()])
+    # name means no second copy on the next boot. F-55: the row records once that it is the shipped one.
+    row = _global_row()
+    unmarked = row.model_copy(update={"shipped_as": None})
+    repo = run_seeder(monkeypatch, [row])
 
     assert repo.created == []
-    assert repo.updated == []
+    assert [stored for _key, stored in repo.updated] == [unmarked.model_copy(update={"shipped_as": _CULTIVAR_NAME})]
+
+    repo = run_seeder(monkeypatch, [row])
+    assert (repo.created, repo.updated) == ([], [])
+
+
+@_SEEDERS
+def test_a_renamed_shipped_row_is_not_seeded_again(monkeypatch, run_seeder):
+    renamed = _global_row().model_copy(update={"name": "Genovese (alt)", "shipped_as": _CULTIVAR_NAME})
+    repo = run_seeder(monkeypatch, [renamed])
+
+    assert (repo.created, repo.updated) == ([], [])
 
 
 @_SEEDERS

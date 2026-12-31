@@ -129,6 +129,18 @@ class DuplicateError(KamerplanterError):
         )
 
 
+class CatalogueDuplicateError(DuplicateError):
+    """A second shared catalogue row under a name that is taken (F-55, #3393); ``existing`` names the row there is.
+
+    ``existing`` is always a shared row, which every tenant may read - never a garden's own.
+    """
+
+    def __init__(self, entity: str, field: str, existing: str) -> None:
+        super().__init__(entity, field, existing)
+        self.message = f"A shared {entity} '{existing}' already exists."
+        self.args = (self.message,)
+
+
 class WriteConflictError(KamerplanterError):
     """ArangoDB refused a write as a write-write conflict (error code ``1200``).
 
@@ -1606,6 +1618,21 @@ class ResourceInUseError(KamerplanterError):
             status_code=409,
             details=[{"field": "key", "reason": reason, "code": "RESOURCE_IN_USE"}],
         )
+
+
+class CatalogueEntryInUseError(ResourceInUseError):
+    """Gardens refer to the shared catalogue row (F-55, #3393); the answer holds their number, never a garden's name."""
+
+    def __init__(self, entity: str, references: int) -> None:
+        super().__init__(entity, f"{references} entries of gardens refer to it")
+        self.details = [
+            {
+                "field": "key",
+                "reason": f"{references} entries of gardens refer to it",
+                "code": "catalogue_entry_in_use",
+                "references": references,
+            }
+        ]
 
 
 class FeatureDisabledError(KamerplanterError):

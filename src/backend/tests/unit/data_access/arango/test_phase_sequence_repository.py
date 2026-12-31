@@ -21,7 +21,9 @@ from app.domain.models.phase_sequence import (
 
 @pytest.fixture
 def mock_db():
-    return MagicMock()
+    db = MagicMock()
+    db.aql.execute.return_value = iter([])  # no other shared row has the name (F-55)
+    return db
 
 
 @pytest.fixture
@@ -300,20 +302,19 @@ class TestCloneSequence:
         )
         coll.get.return_value = source
         coll.insert.return_value = {"new": _seq_doc(_key="copy1", name="Standard Staude (copy)", is_system=False)}
-        # get_entries_for_sequence(source) -> one entry via aql.execute.
-        mock_db.aql.execute.return_value = iter(
-            [
-                _entry_doc(
-                    _key="e1",
-                    phase_sequence_key="sys1",
-                    sequence_order=0,
-                    override_duration_days=21,
-                    is_terminal=True,
-                    allows_harvest=True,
-                    is_recurring=True,
-                )
-            ]
-        )
+        # get_entries_for_sequence(source) -> one entry; no other shared row is named like the copy (F-55).
+        entries = [
+            _entry_doc(
+                _key="e1",
+                phase_sequence_key="sys1",
+                sequence_order=0,
+                override_duration_days=21,
+                is_terminal=True,
+                allows_harvest=True,
+                is_recurring=True,
+            )
+        ]
+        mock_db.aql.execute.side_effect = lambda _query, bind_vars: iter([] if "identity" in bind_vars else entries)
 
         result = repo.clone_sequence("sys1", "Standard Staude (copy)")
 

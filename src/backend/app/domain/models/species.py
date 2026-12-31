@@ -195,6 +195,9 @@ class Cultivar(BaseModel):
         description="Data provenance marker (REQ-001/REQ-011). Server-managed: seeded records default "
         "to 'system', user-created ones to 'tenant'. Never set from the edit form.",
     )
+    #: The name the seed file ships this row under; it stays when the row is renamed, so the next start finds the row
+    #: again (F-55). Written by the seed loaders, on shared rows only; never part of an answer or of a dump.
+    shipped_as: str | None = Field(default=None, exclude=True)
     created_at: datetime | None = None
     updated_at: datetime | None = None
 

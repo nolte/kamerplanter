@@ -13,8 +13,10 @@ from app.common.exceptions import DuplicateError, WriteConflictError
 from app.data_access.arango import collections as col
 from app.data_access.arango.fertilizer_repository import ArangoFertilizerRepository
 from app.data_access.arango.nutrient_plan_repository import ArangoNutrientPlanRepository
+from app.domain.engines.catalogue_identity import comparison_key, rows_by_seed_name
 from app.domain.models.fertilizer import Fertilizer
 from app.domain.models.nutrient_plan import NutrientPlan, NutrientPlanPhaseEntry
+from app.migrations.shipped_rows import ship
 from app.migrations.yaml_loader import load_yaml
 
 logger = structlog.get_logger()
@@ -166,7 +168,7 @@ def resolve_plan_species_keys(
 
 
 def global_plan_map(plan_repo: ArangoNutrientPlanRepository) -> dict[str, NutrientPlan]:
-    """``name → global plan`` for the nutrient-plan seed loaders (#1957).
+    """``comparison key of the seed name → global plan`` for the nutrient-plan seed loaders (#1957).
 
     A seed is matched to a row only when that row is global (``tenant_key`` empty),
     through :meth:`ArangoNutrientPlanRepository.get_global_plans`: not a paged
@@ -174,12 +176,10 @@ def global_plan_map(plan_repo: ArangoNutrientPlanRepository) -> dict[str, Nutrie
     it on every boot) and not across tenants (``nutrient_plans.name`` is not
     unique, so a tenant's own plan named like a seed was found by name, rewritten
     from the seed model as global, and stripped of the phase entries the YAML does
-    not carry). The first row per name wins; the rows come ordered by ``_key``.
+    not carry). The first row per name wins; the rows come ordered by ``_key``. A plan the
+    platform admin renamed is found by the name it was shipped under (F-55).
     """
-    plans: dict[str, NutrientPlan] = {}
-    for plan in plan_repo.get_global_plans():
-        plans.setdefault(plan.name, plan)
-    return plans
+    return rows_by_seed_name(plan_repo.get_global_plans())
 
 
 def upsert_nutrient_plan_with_entries(
@@ -198,8 +198,9 @@ def upsert_nutrient_plan_with_entries(
     class); the seed is the source of truth for it and overwrites it on every run.
     """
     plan.species_keys = list(species_keys)
-    if plan.name in existing_plan_map:
-        existing = existing_plan_map[plan.name]
+    existing = existing_plan_map.get(comparison_key(plan.name))
+    ship(plan, existing)
+    if existing is not None:
         plan_key = existing.key or ""
 
         # Upsert plan metadata

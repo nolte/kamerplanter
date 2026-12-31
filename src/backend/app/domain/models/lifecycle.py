@@ -31,6 +31,9 @@ class GrowthPhase(BaseModel):
     # the initial/mid/late season stages, so it is best maintained per phase.
     crop_coefficient_kc: float | None = Field(default=None, ge=0.1, le=1.5)
     kc_source: str = ""
+    #: The name the seed file ships this row under; it stays when the row is renamed, so the next start finds the row
+    #: again (F-55). Written by the seed loaders, on shared rows only; never part of an answer or of a dump.
+    shipped_as: str | None = Field(default=None, exclude=True)
     created_at: datetime | None = None
     updated_at: datetime | None = None
 
