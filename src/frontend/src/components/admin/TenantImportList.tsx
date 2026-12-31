@@ -15,6 +15,7 @@ import {
   listTenantImports,
 } from '@/api/endpoints/adminTenantImports';
 import type { TenantImportListEntry, TenantImportStatus } from '@/api/types';
+import { catalogueEntryText } from '@/utils/catalogueRefusal';
 import { formatDateTime } from '@/utils/formatting';
 import { isActiveImport } from '@/utils/tenantImport';
 
@@ -358,6 +359,13 @@ function FailureCell({ row }: { row: TenantImportListEntry }) {
     );
   }
   const rest = row.failure_entries.length - SHOWN_ENTRIES;
+  /** `<collection>/<name>` of a catalogue refusal in words, anything else as it is. */
+  const entryText = (entry: string): string => {
+    const slash = entry.indexOf('/');
+    return row.failure_reason?.endsWith('_CATALOG_ENTRIES') && slash > 0
+      ? catalogueEntryText(entry.slice(0, slash), entry.slice(slash + 1), t)
+      : entry;
+  };
   return (
     <Box data-testid={`tenant-import-list-failure-${row.key}`} sx={{ minWidth: 0 }}>
       <Typography variant="body2" sx={{ fontFamily: 'monospace', wordBreak: 'break-all' }}>
@@ -381,7 +389,7 @@ function FailureCell({ row }: { row: TenantImportListEntry }) {
           }}
         >
           {row.failure_entries.slice(0, SHOWN_ENTRIES).map((entry, index) => (
-            <li key={`${index}-${entry}`}>{entry}</li>
+            <li key={`${index}-${entry}`}>{entryText(entry)}</li>
           ))}
           {rest > 0 && <li>{t('pages.tenantImports.list.moreEntries', { count: rest })}</li>}
         </Box>

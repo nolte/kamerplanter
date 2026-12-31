@@ -21,6 +21,7 @@ import { getTenantImport } from '@/api/endpoints/adminTenantImports';
 import { isApiError } from '@/api/errors';
 import type { TenantImport, TenantImportStatus } from '@/api/types';
 import { formatDateTime, formatNumber } from '@/utils/formatting';
+import { catalogueEntryText, reasonsOf } from '@/utils/catalogueRefusal';
 import { compareCodes } from '@/utils/compareCodes';
 import { failureCodeKey, isActiveImport, isWrittenReportEntry } from '@/utils/tenantImport';
 
@@ -194,14 +195,24 @@ export default function TenantImportStatusCard({
     if (refusals.length > 0) {
       return refusals.map(({ catalogue, name, reason }) =>
         t('pages.tenantImports.status.catalogueRefusal', {
-          entry: `${catalogue}/${name}`,
+          entry: catalogueEntryText(catalogue, name, t),
           reason: t(`enums.catalogueRefusalReason.${reason}`),
-          interpolation: { escapeValue: false },
         }),
       );
     }
     return entries.length > 0 ? entries : missing;
   }, [state, t]);
+
+  /** What to do, once per reason: it differs, e.g. an entry of an own species cannot be created here. */
+  const advice = useMemo(
+    () =>
+      state.status === 'data'
+        ? reasonsOf(state.record.catalogue_refusals ?? []).map((reason) =>
+            t(`pages.tenantImports.status.catalogueAdvice.${reason}`),
+          )
+        : [],
+    [state, t],
+  );
 
   const verified = state.status === 'data' ? state.record.verified : null;
 
@@ -402,7 +413,9 @@ export default function TenantImportStatusCard({
                     {t('pages.tenantImports.status.cleanupPendingInfo')}
                   </Typography>
                 )}
-                {failureEntries.length > 0 && <FailureEntries entries={failureEntries} />}
+                {failureEntries.length > 0 && (
+                  <FailureEntries entries={failureEntries} advice={advice} />
+                )}
               </Alert>
             )}
 
@@ -422,7 +435,9 @@ export default function TenantImportStatusCard({
                 <Typography variant="body2" sx={{ mt: 1 }}>
                   {t('pages.tenantImports.status.lastRunFailedInfo')}
                 </Typography>
-                {failureEntries.length > 0 && <FailureEntries entries={failureEntries} />}
+                {failureEntries.length > 0 && (
+                  <FailureEntries entries={failureEntries} advice={advice} />
+                )}
               </Alert>
             )}
 
@@ -484,10 +499,21 @@ export default function TenantImportStatusCard({
 }
 
 /** The entries a failure names — identifiers from the archive, never a content. */
-function FailureEntries({ entries }: { entries: readonly string[] }) {
+function FailureEntries({
+  entries,
+  advice,
+}: {
+  entries: readonly string[];
+  advice: readonly string[];
+}) {
   const { t } = useTranslation();
   return (
     <>
+      {advice.map((text) => (
+        <Typography key={text} variant="body2" sx={{ mt: 1 }} data-testid="tenant-import-advice">
+          {text}
+        </Typography>
+      ))}
       <Typography variant="body2" component="p" sx={{ mt: 1, fontWeight: 500 }}>
         {t('pages.tenantImports.status.failureEntriesTitle', { count: entries.length })}
       </Typography>
