@@ -72,7 +72,7 @@ class _ControlProfileRows(BaseArangoRepository[PhaseControlProfile]):
             return cast("PhaseControlProfile", self._wrap(self._from_doc(result["new"])))
         else:
             raise WriteConflictError(self._collection_name)
-        raise NotFoundError(self._require_entity_name(), key)
+        raise NotFoundError("PhaseControlProfile", key)
 
 
 class ArangoActuatorRepository(BaseArangoRepository[Actuator]):
