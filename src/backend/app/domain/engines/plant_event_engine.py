@@ -101,7 +101,7 @@ _AI = PlantEventActor(kind=EventActorKind.AI)
 
 def _person(user_key: Any, label: Any = None) -> PlantEventActor | None:
     if user_key:
-        return PlantEventActor(kind=EventActorKind.USER, user_key=str(user_key))
+        return PlantEventActor(kind=EventActorKind.USER, user_key=user_key)
     if label:
         return PlantEventActor(kind=EventActorKind.USER, label=str(label)[:200])
     return None
