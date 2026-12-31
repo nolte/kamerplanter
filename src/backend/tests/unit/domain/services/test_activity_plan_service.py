@@ -134,6 +134,20 @@ class TestGeneratePlan:
         # Should create at least one task template
         assert service._task_repo.create_task_template.call_count >= 1
 
+    @pytest.mark.parametrize("tenant_key", ["tenant-a", ""])
+    def test_the_steps_of_a_plan_belong_to_whoever_owns_the_plan(self, service, tenant_key):
+        """F-61: a tenant's steps without an owner stayed behind on export and on deletion."""
+        service._species_repo.get_by_key.return_value = _make_species()
+        service._phase_repo.get_lifecycle_by_species.return_value = _make_lifecycle()
+        service._phase_repo.get_phases_by_lifecycle.return_value = [_make_phase()]
+        service._activity_repo.get_all.return_value = ([_make_activity()], 1)
+        service._task_repo.create_workflow_template.return_value = _make_workflow_template()
+
+        service.generate_plan("sp1", tenant_key=tenant_key)
+
+        steps = [call.args[0] for call in service._task_repo.create_task_template.call_args_list]
+        assert steps and {step.tenant_key for step in steps} == {tenant_key}
+
     def test_generic_activity_persisted_once_across_phases(self, service):
         # Issue #619: a phaseless activity eligible in every phase must be persisted
         # exactly once per generation run — not once per phase.

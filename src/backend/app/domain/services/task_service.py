@@ -546,6 +546,7 @@ class TaskService:
             source_key = tt.key
             tt.key = None
             tt.source_template_key = source_key
+            tt.tenant_key = tenant_key  # the copy's owner, not the shared source's empty one (F-61)
             tt.workflow_template_key = created_wf.key or ""
             if tt.workflow_phase_key and tt.workflow_phase_key in phase_key_map:
                 tt.workflow_phase_key = phase_key_map[tt.workflow_phase_key]

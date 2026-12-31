@@ -96,9 +96,6 @@ _REIMPORT_REFUSED = (
 #: ``(field path, target collection)`` → why the key may outlive the row it names. Only open pairs belong here.
 REFERENCE_DECISIONS: dict[tuple[str, str], str] = {
     ("activity_key", "activities"): _REIMPORT_REFUSED,
-    ("cloned_from_key", "nutrient_plans"): (
-        "lineage of a cloned plan; " + _REIMPORT_REFUSED.removeprefix("open (#2560 predicate 2): ")
-    ),
     ("cultivar_key", "cultivars"): _REIMPORT_REFUSED,
     ("default_nutrient_plan_key", "nutrient_plans"): _REIMPORT_REFUSED,
     ("delivery_channels.fertilizer_dosages.fertilizer_key", "fertilizers"): _REIMPORT_REFUSED,
@@ -111,8 +108,6 @@ REFERENCE_DECISIONS: dict[tuple[str, str], str] = {
         "the substrate (operator decision D2, #2560) — " + _REIMPORT_REFUSED.removeprefix("open (#2560 predicate 2): ")
     ),
     ("recurring_task_templates", "task_templates"): _REIMPORT_REFUSED,
-    ("source_template_key", "task_templates"): _REIMPORT_REFUSED,
-    ("source_workflow_key", "workflow_templates"): _REIMPORT_REFUSED,
     ("template_key", "task_templates"): _REIMPORT_REFUSED,
 }
 

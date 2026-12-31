@@ -249,6 +249,16 @@ class TestTheEditorItselfStillWorks:
         assert copy.species_key == SPECIES_KEY
         assert (source.days_offset, source.workflow_template_key) == (3, GLOBAL_PLAN_WORKFLOW)
 
+    def test_the_steps_of_the_fork_are_the_callers_too(self) -> None:
+        """F-61: without an owner neither the deletion of the garden nor its archive reaches them."""
+        source = _template(GLOBAL_PLAN_WORKFLOW)
+        service, repo = _service(source)
+
+        service.update_activity_plan_task_template("tt-1", {"days_offset": 9}, tenant_key=TENANT_KEY)
+
+        assert [call.args[0].tenant_key for call in repo.create_task_template.call_args_list] == [TENANT_KEY]
+        assert source.tenant_key == ""
+
     def test_a_delete_forks_too_and_removes_the_copied_row(self) -> None:
         """Copy-then-delete, not refusal: removing an activity is what the editor is for."""
         service, repo = _service(_template(GLOBAL_PLAN_WORKFLOW))

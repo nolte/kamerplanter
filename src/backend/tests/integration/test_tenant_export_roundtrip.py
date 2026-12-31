@@ -1774,3 +1774,251 @@ def test_the_history_of_a_planting_run_survives_the_trip(source, target, tmp_pat
     assert {row["plant_instance_key"] for row in rows} == {run["_key"]}
     # The account of the source installation is not carried into the target.
     assert {row.get("undone_by_user_key") for row in rows} == {None, "_anonymized"}
+
+
+# ── F-61 (#3393): every reference is declared ────────────────────────
+
+
+def _travelled(source, target, tmp_path) -> tuple[TenantImportRequest, Callable[[str], list[dict[str, Any]]]]:
+    """Export A from *source*, import it into *target*: the finished request and a reader of the new garden's rows."""
+    archive = _export(_service(source, tmp_path / "src"), source, A)
+    target.collection("users").insert(
+        {"_key": "new-lead", "email": "new-lead@example.com", "display_name": "New lead", "account_type": "human"}
+    )
+    finished = _request_and_run(
+        _service(target, tmp_path / "dst"), archive, {f"{A}-{LEAD}": _grant("new-lead@example.com")}
+    )
+    assert finished.status == "completed", finished
+
+    def rows(collection: str) -> list[dict[str, Any]]:
+        return list(
+            target.aql.execute(
+                "FOR d IN @@c FILTER d.tenant_key == @t SORT d.summary, d.name RETURN d",
+                bind_vars={"@c": collection, "t": finished.target_tenant_key},
+            )
+        )
+
+    return finished, rows
+
+
+def test_the_care_log_still_names_its_fertilizer_and_its_documents(source, target, tmp_path) -> None:
+    """F-61 acceptance-1 and acceptance-2: own and shared product, every mirrored collection, one document gone."""
+    from app.domain.engines.care_event_backfill_mapper import SOURCE_COLLECTIONS
+
+    seeded = _seed_tenant(source, A)
+    for db in (source, target):
+        db.collection("fertilizers").insert({"_key": "fert-shared", "product_name": "Shared", "brand": "S"})
+    source.collection("fertilizers").insert(
+        {"_key": "fert-own", "product_name": "Own", "brand": "O", "tenant_key": A, "fertilizer_type": "base"}
+    )
+    documents: dict[str, dict[str, Any]] = {
+        "watering_events": {
+            "watered_at": "2026-05-01T08:00:00+00:00",
+            "application_method": "drench",
+            "volume_liters": 2.0,
+            "plant_keys": [seeded["plant"]],
+        },
+        "feeding_events": {
+            "plant_key": seeded["plant"],
+            "timestamp": "2026-05-01T08:00:00+00:00",
+            "application_method": "drench",
+        },
+        "treatment_applications": {
+            "plant_key": seeded["plant"],
+            "treatment_key": "treat-1",
+            "applied_at": "2026-05-01T08:00:00+00:00",
+        },
+        "harvest_batches": {
+            "plant_key": seeded["plant"],
+            "harvest_date": "2026-05-01T08:00:00+00:00",
+            "harvest_type": "partial",
+        },
+        "care_confirmations": {
+            "plant_key": seeded["plant"],
+            "care_profile_key": "care-1",
+            "reminder_type": "watering",
+            "action": "confirmed",
+            "confirmed_at": "2026-05-01T08:00:00+00:00",
+        },
+    }
+    assert set(documents) == set(SOURCE_COLLECTIONS)
+    source.collection("care_profiles").insert({"_key": "care-1", "plant_key": seeded["plant"], "tenant_key": A})
+    for db in (source, target):
+        db.collection("treatments").insert({"_key": "treat-1", "name": "Soap"})
+    event = {
+        "tenant_key": A,
+        "site_key": seeded["site"],
+        "location_key": seeded["loc"],
+        "category": "feeding",
+        "performed_at": "2026-05-01T08:00:00+00:00",
+        "trigger": "backfill",
+    }
+    for name, document in documents.items():
+        source.collection(name).insert({"_key": f"src-{name}", "tenant_key": A, **document})
+        reference = {"collection": name, "key": f"src-{name}"}
+        source.collection("care_events").insert({**event, "summary": f"1 {name}", "source_ref": reference})
+    for summary, fields in {
+        "2 own": {"product_ref": {"kind": "fertilizer", "key": "fert-own"}},
+        "2 shared": {"product_ref": {"kind": "fertilizer", "key": "fert-shared"}},
+        "3 gone": {"source_ref": {"collection": "feeding_events", "key": "gone"}},
+        # Two lines whose document is gone: emptied as a whole they do not collide in the unique index on source_ref.
+        "3 gone too": {"source_ref": {"collection": "feeding_events", "key": "gone-too"}},
+    }.items():
+        source.collection("care_events").insert({**event, "summary": summary, **fields})
+
+    finished, rows = _travelled(source, target, tmp_path)
+
+    log = {row["summary"]: row for row in rows("care_events")}
+    assert len(log) == 9
+    for name in documents:
+        (imported,) = rows(name) if name != "care_confirmations" else list(target.collection(name).all())
+        assert log[f"1 {name}"]["source_ref"] == {"collection": name, "key": imported["_key"]}
+        assert imported["_key"] != f"src-{name}"
+    (own,) = rows("fertilizers")
+    assert log["2 own"]["product_ref"] == {"kind": "fertilizer", "key": own["_key"]}
+    assert log["2 shared"]["product_ref"] == {"kind": "fertilizer", "key": "fert-shared"}
+    assert log["3 gone"]["source_ref"] is None and log["3 gone too"]["source_ref"] is None
+    # The two documents and the plant's dangling mother of the seed.
+    assert finished.report["nulled_references"] == 3
+
+
+def test_an_own_pest_photo_points_at_its_travelled_picture(source, target, tmp_path) -> None:
+    """F-61 acceptance-1, the pest photo."""
+    seeded = _seed_tenant(source, A)
+    source.collection("pest_image_contributions").insert(
+        {
+            "tenant_key": A,
+            "pest_key": "pest-1",
+            "attachment_id": seeded["att"],
+            "contributed_by": f"{A}-{LEAD}",
+        }
+    )
+
+    _, rows = _travelled(source, target, tmp_path)
+
+    (photo,), (picture,) = rows("pest_image_contributions"), rows("attachments")
+    assert photo["attachment_id"] == picture["_key"] != seeded["att"]
+
+
+def _sequenced_species(db) -> None:
+    """The shared tomato on a phase sequence, as a seeded installation has it."""
+    db.collection("phase_definitions").insert({"_key": "def-veg", "name": "vegetative", "typical_duration_days": 30})
+    db.collection("phase_sequences").insert({"_key": "seq-tomato", "name": "tomato", "species_key": "sp-global"})
+    db.collection("phase_sequence_entries").insert(
+        {
+            "_key": "entry-veg",
+            "phase_sequence_key": "seq-tomato",
+            "phase_definition_key": "def-veg",
+            "sequence_order": 0,
+            "is_terminal": True,
+        }
+    )
+    db.collection("seq_has_entry").insert(
+        {"_from": "phase_sequences/seq-tomato", "_to": "phase_sequence_entries/entry-veg"}
+    )
+    db.collection("has_phase_sequence").insert({"_from": "species/sp-global", "_to": "phase_sequences/seq-tomato"})
+
+
+@pytest.mark.parametrize("unstamped", [False, True])
+def test_a_garden_with_its_own_copy_of_a_generated_plan_travels(source, target, tmp_path, unstamped: bool) -> None:
+    """F-61 acceptance-3 and acceptance-4: the services write the plan and its copy; the target never generated one."""
+    from app.data_access.arango.activity_repository import ArangoActivityRepository
+    from app.data_access.arango.phase_sequence_repository import ArangoPhaseSequenceRepository
+    from app.data_access.arango.planting_run_repository import ArangoPlantingRunRepository
+    from app.data_access.arango.species_repository import ArangoSpeciesRepository
+    from app.data_access.arango.task_repository import ArangoTaskRepository
+    from app.domain.engines.activity_plan_engine import ActivityPlanEngine
+    from app.domain.engines.dependency_resolver import DependencyResolver
+    from app.domain.engines.hst_validator import HSTValidator
+    from app.domain.services.activity_plan_service import ActivityPlanService
+    from app.domain.services.task_service import TaskService
+
+    _seed_tenant(source, A)
+    for db in (source, target):
+        _sequenced_species(db)
+    source.collection("activities").insert({"_key": "act-1", "name": "Tie up", "category": "general"})
+    target.collection("activities").insert({"_key": "act-1", "name": "Tie up", "category": "general"})
+    tasks = ArangoTaskRepository(source)
+    shared = ActivityPlanService(
+        ActivityPlanEngine(),
+        ArangoActivityRepository(source),
+        ArangoLifecycleRepository(source),
+        tasks,
+        ArangoPlantingRunRepository(source),
+        species_repo=ArangoSpeciesRepository(source),
+        phase_seq_repo=ArangoPhaseSequenceRepository(source),
+    ).get_or_generate_for_species("sp-global", tenant_key=A)
+    assert (shared.tenant_key, shared.lifecycle_key) == ("", "seq-tomato")
+    own = TaskService(tasks, HSTValidator(), DependencyResolver()).update_workflow_template(
+        shared.key or "", {"description": "Mine"}, tenant_key=A
+    )
+    assert (own.tenant_key, own.source_workflow_key) == (A, shared.key)
+
+    # The copies made before F-61 have steps without an owner; the plan they hang on says whose they are.
+    copied = tasks.get_task_templates_for_workflow(own.key or "")
+    assert copied and {step.tenant_key for step in copied} == {A}
+    if unstamped:
+        for step in copied:
+            source.collection("task_templates").update({"_key": step.key, "tenant_key": ""})
+
+    finished, rows = _travelled(source, target, tmp_path)
+
+    (plan,) = rows("workflow_templates")
+    assert (plan["description"], plan["lifecycle_key"], plan["species_key"]) == ("Mine", "seq-tomato", "sp-global")
+    assert plan["source_workflow_key"] is None
+    steps = list(
+        target.aql.execute(
+            "FOR t IN task_templates FILTER t.workflow_template_key == @w RETURN t", bind_vars={"w": plan["_key"]}
+        )
+    )
+    assert len(steps) == len(copied) and {step["tenant_key"] for step in steps} == {finished.target_tenant_key}
+    assert all(step["source_template_key"] is None for step in steps)
+    # The plan's origin, one per step, and the plant's dangling mother of the seed.
+    assert finished.report["nulled_references"] == len(steps) + 2
+
+
+def test_a_copied_nutrient_plan_travels_without_the_plan_it_was_copied_from(source, target, tmp_path) -> None:
+    """F-61 acceptance-4: the key *and* the ``cloned_from`` edge name the origin; neither may refuse the import."""
+    _seed_tenant(source, A)
+    source.collection("nutrient_plans").insert({"_key": "np-shared", "name": "Shared plan"})
+    source.collection("nutrient_plans").insert(
+        {"_key": "np-own", "name": "My plan", "tenant_key": A, "cloned_from_key": "np-shared"}
+    )
+    source.collection("cloned_from").insert({"_from": "nutrient_plans/np-own", "_to": "nutrient_plans/np-shared"})
+
+    _, rows = _travelled(source, target, tmp_path)
+
+    (plan,) = rows("nutrient_plans")
+    assert (plan["name"], plan["cloned_from_key"]) == ("My plan", None)
+    assert target.collection("cloned_from").count() == 0
+
+
+def test_a_garden_with_a_propagated_plant_travels(source, target, tmp_path) -> None:
+    """The lineage edge names its event (#3468); the archive's structure check refused exactly that."""
+    seeded = _seed_tenant(source, A)
+    source.collection("plant_instances").insert(
+        {"_key": "child", "tenant_key": A, "instance_id": "P-2", "species_key": "sp-global", "planted_on": "2026-04-01"}
+    )
+    source.collection("propagation_events").insert(
+        {
+            "_key": "prop-1",
+            "tenant_key": A,
+            "method": "cutting",
+            "parent_plant_keys": [seeded["plant"]],
+            "child_plant_keys": ["child"],
+        }
+    )
+    source.collection("descended_from").insert(
+        {
+            "_from": "plant_instances/child",
+            "_to": f"plant_instances/{seeded['plant']}",
+            "relationship": "clone",
+            "propagation_event_key": "prop-1",
+        }
+    )
+
+    _, rows = _travelled(source, target, tmp_path)
+
+    (event,) = rows("propagation_events")
+    (edge,) = list(target.collection("descended_from").all())
+    assert edge["propagation_event_key"] == event["_key"] != "prop-1"

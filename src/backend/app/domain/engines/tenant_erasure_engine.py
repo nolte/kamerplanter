@@ -167,7 +167,9 @@ class TenantErasureEngine:
         _delete("activities"),
         _delete("workflow_templates"),
         _delete("workflow_phases", _parent("workflow_template_key", "workflow_templates")),
-        _delete("task_templates"),
+        # A step of the tenant's own plan is the plan's, stamped or not: the copy of a shared plan carried its steps
+        # without an owner until F-61, so neither a deletion nor an archive reached them.
+        _delete("task_templates", _parent("workflow_template_key", "workflow_templates")),
         # ── Plants and runs ──
         _delete("plant_instances"),
         _delete("planting_runs"),
