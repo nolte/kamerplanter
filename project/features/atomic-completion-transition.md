@@ -213,3 +213,4 @@ consistency_check:
   rot-zuerst.
 
 - Wiederöffnen ist ausgeschlossen, obwohl ADR-008 `:43-55` es zum einen Übergang zählt: `reopen_task` (`task_service.py:2405-2479`) fasst weder Folgetermin noch Benachrichtigung an, und `_create_next_recurring_task` hat keine Dublettenprüfung — ein erneuter Abschluss nach dem Wiederöffnen legt nach Lesart des Konsistenzlaufs vom 2026-12-25 einen zweiten Folgetermin an (gelesen, nicht nachgestellt). acceptance-7 deckt nur die Wiederholung mit derselben Kennung.
+- **Nachtrag 2026-12-31 (#3493):** Die Bestätigung eines Gießplan-Termins für einen ganzen Durchlauf läuft jetzt über denselben Übergang. Sie war hier nicht genannt und bis dahin die einzige Bestätigung daneben.

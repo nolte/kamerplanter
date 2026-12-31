@@ -7,13 +7,14 @@ Kategorie: Bewässerung & Düngung
 Fokus: Beides
 Technologie: Python, FastAPI, ArangoDB, Celery
 Status: Entwurf
-Version: 1.10 (Noch nie ausgeführte Wartung, Tank-Übersicht, F-54); 1.9 (Aktive Nährstoffpläne eines Tanks nach der Eintragsregel aus REQ-004, #3450); 1.8 (Enum-Werte `water_source`/`application_method` an das Modell angeglichen, #2183)
+Version: 1.11 (Ein bestätigtes Gießen eines Durchlaufs wird ganz gespeichert oder gar nicht; Wiederholung derselben Aufgabe ergibt 409, #3493); 1.10 (Noch nie ausgeführte Wartung, Tank-Übersicht, F-54); 1.9 (Aktive Nährstoffpläne eines Tanks nach der Eintragsregel aus REQ-004, #3450); 1.8 (Enum-Werte `water_source`/`application_method` an das Modell angeglichen, #2183)
 ```
 
 ### Changelog
 
 | Version | Datum | Änderungen |
 |---------|-------|-----------|
+| 1.11 | 2026-12-31 | **Bestätigen ist eine Transaktion (#3493):** Neuer Absatz „Alles oder nichts“ im Gießplan-Bestätigungsflow. Gießvorgang, FeedingEvents, Aufgaben, Pflegebestätigungen und Benachrichtigungen aller Pflanzen stehen in einer Transaktion. Bisher blieb nach einem Fehler ein Teil zurück, und die Wiederholung erfasste das Gießen ein zweites Mal. Der Duplikat-Schutz (409) galt bisher nur in der Spezifikation; er greift jetzt auch bei übersprungenen Aufgaben und bei gleichzeitigen Bestätigungen. Fehlertabelle, Szenario 21 und DoD angepasst. |
 | 1.10 | 2026-12-31 | **Noch nie ausgeführte Wartung (F-54, #3141, Betreiberentscheidung 2026-12-26):** Ein Schritt ohne Eintrag hat den Status `never_performed` und **keinen** Termin (`next_due` und `days_until` sind `null`); bisher galt er als „bald fällig“ mit einem Termin, der bei jedem Abruf mitwanderte. Die automatische Aufgabe entsteht weiterhin einmal, fällig am Tag ihrer Anlage. Neuer Lesezugriff `GET …/tanks/overview`. |
 | 1.9 | 2026-12-30 | **Aktive Nährstoffpläne eines Tanks (#3450):** neuer Abschnitt vor dem Gießplan-Bestätigungsflow. Der Eintrag wird nach der Regel aus REQ-004 bestimmt (Phase, Woche, Zeitbasis), nicht nach dem Phasennamen allein. `is_supplemental`: ergänzende Gießvorgänge zählen nicht als Gießen nach Plan. |
 | 1.8 | 2026-10-10 | **Enum-Werte an das Modell angeglichen (#2183):** `TankFillEvent.water_source` und `WateringEvent.water_source` (§Datenmodell und Pydantic-Modelle) nennen beide alle Werte des gemeinsamen Enums `WaterSource` — am TankFillEvent kommt `tank` hinzu, am WateringEvent `mixed`. `WateringEvent.application_method` nennt alle Werte von `ApplicationMethod` inkl. `any`. Der Guard `test_spec_literal_discriminators_match_models.py` vergleicht die Felder jetzt mit dem Code. |
@@ -1961,8 +1962,14 @@ Für Einsteiger, Kiosk-Modus und Mobile. Nutzt alle Defaults aus dem NutrientPla
 |-------------|-----------|
 | `400` | task_key fehlt oder ungültiges Format |
 | `404` | Task nicht gefunden oder kein PlantingRun zugeordnet |
-| `409` | Task bereits completed (Duplikat-Schutz) |
+| `409` | `task.already_closed`: Task bereits completed oder skipped (Duplikat-Schutz). `WRITE_CONFLICT`: gleichzeitige Änderung, die Anfrage kann wiederholt werden. `STORED_DOCUMENT_INVALID`: ein benötigtes Dokument ist nicht lesbar |
 | `422` | PlantingRun hat keinen NutrientPlan; Run ist nicht aktiv |
+
+**Alles oder nichts (#3493):** Beide Endpunkte und ihre Gegenstücke im Gießprotokoll (`/watering-logs/confirm`, `/watering-logs/quick-confirm`) speichern in einer Transaktion über den Abschluss-Übergang aus REQ-022 §3 („Eine Antwort, ein Übergang“).
+
+- **Umfang:** der Gießvorgang mit seinen Kanten, die FeedingEvents, die genannte und jede weitere damit beantwortete Gießaufgabe, die Pflegebestätigung jeder Pflanze, deren eigene Gieß-Erinnerung und die In-App-Benachrichtigungen. Scheitert ein Schreibzugriff, ist nichts davon gespeichert, und die Aufgabe bleibt offen.
+- **Dieselbe Aufgabe noch einmal:** Ist sie erledigt oder übersprungen, antwortet die API mit 409 `task.already_closed` und speichert nichts. Geprüft wird in der Transaktion: Von zwei gleichzeitigen Bestätigungen wird eine gespeichert, die andere erhält 409. Eine wieder geöffnete Aufgabe lässt sich erneut bestätigen.
+- **Ein Tag statt einer Aufgabe:** Der Tab am Durchlauf kann ein Datum bestätigen. Das nennt keine Aufgabe, und zweimal Gießen am Tag ist erlaubt. Deshalb wird jede solche Bestätigung erfasst, auch eine wiederholte.
 
 ## 4. Authentifizierung & Autorisierung
 
@@ -2077,7 +2084,7 @@ adressierten Mandanten, sofern nicht anders angegeben.
 - [ ] **Phasen-Dosierung:** Bei `use_plan_dosages=true` werden Dosierungen automatisch pro Phase aus NutrientPlan aufgelöst
 - [ ] **Fertilizer-Override:** Bei Angabe von `fertilizers_override` werden Override-Dosierungen statt Plan-Dosierungen verwendet
 - [ ] **Task-Rückreferenz:** WateringEvent.task_key verlinkt zurück auf den bestätigten Gießplan-Task
-- [ ] **Duplikat-Schutz:** Bereits bestätigte Tasks (status='completed') werden mit 409 Conflict abgelehnt
+- [ ] **Duplikat-Schutz:** Bereits beantwortete Tasks (status='completed' oder 'skipped') werden mit 409 Conflict abgelehnt, auch bei gleichzeitigen Anfragen
 - [ ] **CareConfirmation-Interop:** Bei Gießplan-Bestätigung wird automatisch CareConfirmation (REQ-022) erzeugt
 - [ ] **TankFillEvent water_mix_ratio_ro_percent:** Optionales Feld (0–100) auf TankFillEvent speicher-/lesbar
 - [ ] **TankFillEvent water_source 'mixed':** Neuer Enum-Wert `'mixed'` für Osmose/Leitungswasser-Mischungen
@@ -2365,7 +2372,8 @@ GIVEN: Gießplan-Task mit status='completed' (bereits bestätigt)
 WHEN: POST /api/v1/watering-events/confirm mit gleichem task_key
 THEN:
   - HTTP 409 Conflict
-  - Message: "Task bereits abgeschlossen — WateringEvent existiert bereits"
+  - `error_code`: `task.already_closed`
+  - Es entsteht kein zweites WateringEvent
 ```
 
 **Szenario 22: Live-Abfrage mit gemischten Sensoren (HA + MQTT)**

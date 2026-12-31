@@ -1670,7 +1670,7 @@ URL-Muster:
 1. Nutzer versucht denselben Task erneut zu bestaetigen (falls Bestaetigen-Schaltflaeche noch sichtbar)
 
 **Erwartete Ergebnisse**:
-- Eine Fehlermeldung erscheint: Task bereits abgeschlossen — Giessvorgang existiert bereits
+- Eine Fehlermeldung erscheint: Die Aufgabe ist bereits erledigt oder uebersprungen (409 `task.already_closed`)
 - Kein zweites WateringEvent wird erstellt
 
 **Nachbedingungen**:

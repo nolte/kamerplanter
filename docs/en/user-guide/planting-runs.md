@@ -292,6 +292,7 @@ If the plan has a watering schedule, Kamerplanter creates the due watering tasks
 - **With an interval**, no second task is added while the last one is open. It counts from the last day on which at least half of the plants were watered. If you skip a task, the next one is due only after the interval.
 - **Waterings marked as supplemental** in the [watering log](watering-log.md) do not count: they close no task and do not move the interval.
 - **When you confirm a watering**, here in the run or through the task, Kamerplanter closes the open watering tasks of that channel and the automatically created watering reminders of the plants that were watered.
+- **Everything is stored together or not at all.** If an error appears, nothing was recorded and you can repeat the confirmation. A task that is already completed or skipped cannot be confirmed again. When you confirm a day instead, every confirmation counts as a watering of its own.
 
 After any other phase change, open tasks of the previous phase stay. Skip them if you no longer need them. The watering dates in the **Fertilization & Watering** tab follow today's entry and do not predict a phase change.
 
