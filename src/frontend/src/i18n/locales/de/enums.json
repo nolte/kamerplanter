@@ -979,6 +979,13 @@
       "failed": "Fehlgeschlagen",
       "expired": "Abgelaufen"
     },
+    "catalogueRefusalReason": {
+      "missing": "fehlt hier",
+      "ambiguous": "Name hier mehrfach vergeben",
+      "ambiguous_in_source": "Name in der Quelle mehrfach vergeben",
+      "own_species": "gehört zu einer eigenen Art des Gartens und reist noch nicht mit",
+      "unnamed": "hat in der Quelle keinen Namen"
+    },
     "tenantImportStatus": {
       "pending": "Angefordert",
       "validating": "Wird geprüft",

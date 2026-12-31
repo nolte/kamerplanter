@@ -43,7 +43,7 @@ const api = await import('@/api/endpoints/adminTenantImports');
 const COMPLETED: TenantImport = {
   key: 'imp-1',
   status: 'completed',
-  source_format: 'kamerplanter-tenant-export/1',
+  source_format: 'kamerplanter-tenant-export/2',
   target_tenant_key: 't-new',
   plan_key: null,
   verified: false,

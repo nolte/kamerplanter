@@ -110,7 +110,7 @@ function importRecord(overrides: Partial<TenantImport> = {}): TenantImport {
   return {
     key: 'imp-1',
     status: 'pending',
-    source_format: 'kamerplanter-tenant-export/1',
+    source_format: 'kamerplanter-tenant-export/2',
     target_tenant_key: null,
     plan_key: 'community',
     verified: true,

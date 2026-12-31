@@ -190,8 +190,18 @@ export default function TenantImportStatusCard({
   const failureEntries = useMemo(() => {
     if (state.status !== 'data') return [];
     const { failure_entries: entries, missing_catalog_entries: missing } = state.record;
+    const refusals = state.record.catalogue_refusals ?? [];
+    if (refusals.length > 0) {
+      return refusals.map(({ catalogue, name, reason }) =>
+        t('pages.tenantImports.status.catalogueRefusal', {
+          entry: `${catalogue}/${name}`,
+          reason: t(`enums.catalogueRefusalReason.${reason}`),
+          interpolation: { escapeValue: false },
+        }),
+      );
+    }
     return entries.length > 0 ? entries : missing;
-  }, [state]);
+  }, [state, t]);
 
   const verified = state.status === 'data' ? state.record.verified : null;
 

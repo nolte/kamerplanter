@@ -21,7 +21,7 @@ const BASE = '/admin/platform/tenant-imports';
 export const TENANT_IMPORT_UPLOAD_TIMEOUT_MS = 15 * 60 * 1000;
 
 export interface TenantImportRequestInput {
-  /** The archive as exported (`kamerplanter-tenant-export/1`, a ZIP file). */
+  /** The archive as exported (`kamerplanter-tenant-export/2`, a ZIP file). */
   archive: File;
   /** The admin's own step-up for `tenant_import`, bound to `archive:<first 32 hex of the SHA-256>`. */
   stepUp: CredentialStepUp;

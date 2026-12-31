@@ -214,14 +214,7 @@ export interface TimelineBackfillPreview {
 
 /** What a diary entry of type `milestone` is about (REQ-051 v1.3). */
 export type MilestoneKind =
-  | 'new_leaf'
-  | 'flower'
-  | 'fruit'
-  | 'recovered'
-  | 'first_root'
-  | 'germination'
-  | 'repot'
-  | 'other';
+  'new_leaf' | 'flower' | 'fruit' | 'recovered' | 'first_root' | 'germination' | 'repot' | 'other';
 export type FertilizerType =
   | 'base'
   | 'supplement'
@@ -2530,7 +2523,10 @@ export interface TankOverviewItem {
   fill_level_liters: number | null;
   fill_liters_at: string | null;
   /** `null` without an active maintenance schedule. */
-  next_step: Pick<DueMaintenance, 'schedule_key' | 'maintenance_type' | 'next_due' | 'status'> | null;
+  next_step: Pick<
+    DueMaintenance,
+    'schedule_key' | 'maintenance_type' | 'next_due' | 'status'
+  > | null;
 }
 
 export interface TankOverview {
@@ -2960,7 +2956,13 @@ export interface ChannelValidation {
   channel_id: string;
   label: string;
   issues: string[];
-  ec_budget: { target: number; base_water: number; calculated: number; delta: number; tolerance: number } | null;
+  ec_budget: {
+    target: number;
+    base_water: number;
+    calculated: number;
+    delta: number;
+    tolerance: number;
+  } | null;
 }
 
 export interface NutrientPlanPhaseEntry {
@@ -5135,13 +5137,7 @@ export type WateringMethod = 'soak' | 'drench_and_drain' | 'top_water' | 'bottom
 
 /** Which source decides the watering interval of a plant (REQ-022 §3). */
 export type WateringIntervalSource =
-  | 'rest'
-  | 'user'
-  | 'learned'
-  | 'species'
-  | 'phase'
-  | 'template'
-  | 'unknown';
+  'rest' | 'user' | 'learned' | 'species' | 'phase' | 'template' | 'unknown';
 
 export interface CareProfileUpdate extends Partial<CareProfile> {
   /** true: the interval is the user's own, also when it equals the stored one; false: back to the generated one. */
@@ -5263,7 +5259,12 @@ export interface DashboardPlantsOverview {
   /** `key`: the phase's name or the location's key; `null` for plants without one. */
   groups: { key: string | null; name: string | null; count: number }[];
   attention_total: number;
-  attention: { plant_key: string; plant_name: string; overdue_tasks: number; overdue_care: ReminderType[] }[];
+  attention: {
+    plant_key: string;
+    plant_name: string;
+    overdue_tasks: number;
+    overdue_care: ReminderType[];
+  }[];
 }
 
 // ── REQ-020 Onboarding ──────────────────────────────────────────────
@@ -6165,6 +6166,19 @@ export type TenantExportFailureReason =
   | 'storage_unavailable'
   | 'internal_error';
 
+/** Why an import has no place for a shared catalogue entry of an archive (REQ-056 §8.4, F-56). */
+export type CatalogueRefusalReason =
+  'missing' | 'ambiguous' | 'ambiguous_in_source' | 'own_species' | 'unnamed';
+
+/** A shared catalogue entry an archive names, as `CatalogueRefusalResponse` of the backend. */
+export interface CatalogueRefusal {
+  /** The collection, e.g. `species`. */
+  catalogue: string;
+  /** The entry as the archive names it; its key in the archive when it has no name. */
+  name: string;
+  reason: CatalogueRefusalReason;
+}
+
 /**
  * One tenant export request — `TenantExportResponse` of `POST/GET /tenants/{slug}/exports`.
  * The archive itself is read through the download route.
@@ -6178,6 +6192,8 @@ export interface TenantExport {
   failure_detail: string | null;
   /** `not_importable`: at most 200 affected entries (part and object paths). */
   failure_entries: string[];
+  /** `completed`: catalogue entries an import of this archive refuses until an admin settled them (F-56). */
+  catalogue_notes?: CatalogueRefusal[];
   size_bytes: number | null;
   /** Rows per archive part (`collections/<name>.jsonl`, …). */
   counts: Record<string, number>;
@@ -6234,7 +6250,7 @@ export interface TenantImportMember {
 export interface TenantImport {
   key: string;
   status: TenantImportStatus;
-  /** The archive's format, e.g. `kamerplanter-tenant-export/1`. */
+  /** The archive's format, e.g. `kamerplanter-tenant-export/2`. */
   source_format: string;
   /** The new tenant's key, once the run founded it. */
   target_tenant_key: string | null;
@@ -6277,6 +6293,8 @@ export interface TenantImport {
   failure_entries: string[];
   /** The `IMPORT_MISSING_CATALOG_ENTRIES` subset of `failure_entries` (older records carry only this). */
   missing_catalog_entries: string[];
+  /** The catalogue entries the failure names, each with its reason (F-56). */
+  catalogue_refusals?: CatalogueRefusal[];
   requested_at: string;
   completed_at: string | null;
 }
@@ -7140,9 +7158,7 @@ export interface WeatherSourceEntryResponse {
 
 /** F-28: a non-blocking note on a saved rain helper (the binding was accepted). */
 export type WeatherSourceHintCode =
-  | 'unit_not_determinable'
-  | 'unit_missing_counts_as_millimetre'
-  | 'device_class_not_precipitation';
+  'unit_not_determinable' | 'unit_missing_counts_as_millimetre' | 'device_class_not_precipitation';
 
 export interface WeatherSourceHint {
   /** Index of the entry in `sources`. */
