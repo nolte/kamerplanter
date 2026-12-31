@@ -406,9 +406,12 @@ class TestTheRouteOperand:
 
         +2 (2026-12-31): the reads of the care widgets (REQ-045, F-24): ``GET /t/{slug}/dashboard/tasks-due`` and
         ``GET …/dashboard/plants-overview``. Consumed in the same change by ``api/endpoints/dashboard.ts``.
+
+        +1 (2026-12-31): ``GET /t/{slug}/plant-instances/{key}/timeline`` (REQ-055 §23.3, F-27). Consumed in the same
+        change by ``listPlantTimeline`` in ``src/frontend/src/api/endpoints/plantTimeline.ts``.
         """
         app = checker.load_app(REPO_ROOT / "src" / "backend")
-        assert len(checker.collect_operations(app)) == 937
+        assert len(checker.collect_operations(app)) == 938
 
     def test_it_reads_the_gate_from_the_factory_not_the_closure(self) -> None:
         """Every guard in ``app/common/auth.py`` returns a closure named ``_check``.

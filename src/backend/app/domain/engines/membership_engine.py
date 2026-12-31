@@ -10,7 +10,7 @@ from collections.abc import Set as AbstractSet
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Literal
 
-from app.common.enums import AdminScope, TenantRole
+from app.common.enums import AdminScope, OrganizationKind, TenantRole, TenantType
 
 if TYPE_CHECKING:
     from app.domain.models.membership import Membership
@@ -124,6 +124,22 @@ class MembershipEngine:
         themselves — their own history is their own data (Art. 15), not a colleague's.
         """
         return role == TenantRole.LEAD or AdminScope.MANAGEMENT in admin_scopes
+
+    @staticmethod
+    def always_sees_who_acted(role: TenantRole, admin_scopes: list[AdminScope]) -> bool:
+        """Row P of ``spec/privacy/05`` §3: lead and ``management`` always read the name of a member."""
+        return role == TenantRole.LEAD or AdminScope.MANAGEMENT in admin_scopes
+
+    @staticmethod
+    def members_see_who_acted(tenant_type: TenantType, organization_kind: OrganizationKind | None) -> bool:
+        """Whether viewers and growers read the name of another member: the ``attribution_visibility`` default.
+
+        PRIV-301: every class but ``commercial``. The setting itself does not exist yet, so its default decides. An
+        organisation nobody classified is in no class of PRIV-301 and is treated like ``commercial``.
+        """
+        if tenant_type == TenantType.PERSONAL:
+            return True
+        return organization_kind not in (None, OrganizationKind.COMMERCIAL)
 
     @staticmethod
     def can_delete_tenant(role: TenantRole, admin_scopes: list[AdminScope]) -> bool:

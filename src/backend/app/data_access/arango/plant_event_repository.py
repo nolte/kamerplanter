@@ -19,6 +19,7 @@ from app.data_access.arango import collections as col
 from app.domain.engines.storage.storage_key_builder import generate_ulid
 from app.domain.interfaces.plant_event_repository import IPlantEventRepository
 from app.domain.models.plant_event import EventDraft, EventPlan, PlantEvent, PlantEventSource
+from app.domain.models.plant_timeline import TimelineCursor, TimelineFilter, TimelineRow
 
 #: The action is stored and its caller waits: a statement that hangs is given up, the reconciliation catches up.
 MAX_STATEMENT_SECONDS = 2.0
@@ -193,6 +194,45 @@ FOR a IN @attributions
     FILTER e.source_ref.collection == a.source.collection AND e.source_ref.key == a.source.key
     UPDATE e WITH {{origin: a.origin, actor: a.actor, updated_at: @now}} IN {col.PLANT_EVENTS}
     OPTIONS {{mergeObjects: false}}
+"""
+
+#: One page of a plant's timeline (F-27). Ordered by instant, not by spelling; the joins run for the page only. A name
+#: is read for an account that is an active member of this garden, and for nobody else.
+_TIMELINE = f"""
+FOR e IN {col.PLANT_EVENTS}
+  FILTER e.plant_instance_key == @plant_key AND e.tenant_key == @tenant_key
+  FILTER e.source_deleted_at == null
+  FILTER LENGTH(@event_types) == 0 OR e.event_type IN @event_types
+  FILTER LENGTH(@origins) == 0 OR e.origin IN @origins
+  LET at = DATE_TIMESTAMP(e.occurred_at)
+  FILTER @from == null OR at >= DATE_TIMESTAMP(@from)
+  FILTER @to == null OR at <= DATE_TIMESTAMP(@to)
+  FILTER @after_ms == null OR at < @after_ms OR (at == @after_ms AND e._key < @after_key)
+  SORT at DESC, e._key DESC
+  LIMIT @limit
+  LET source = DOCUMENT(CONCAT(e.source_ref.collection, "/", e.source_ref.key))
+  LET member = FIRST(
+    FOR m IN {col.MEMBERSHIPS}
+      FILTER e.actor.user_key != null
+      FILTER m.user_key == e.actor.user_key AND m.tenant_key == @tenant_key AND m.is_active != false
+      LIMIT 1
+      LET account = DOCUMENT(CONCAT("{col.USERS}/", m.user_key))
+      FILTER account != null AND account.is_active != false
+      RETURN account
+  )
+  RETURN {{
+    key: e._key,
+    event_type: e.event_type,
+    occurred_at: e.occurred_at,
+    origin: e.origin,
+    actor: e.actor,
+    source_ref: e.source_ref,
+    visibility: e.visibility,
+    payload: e.payload,
+    member_name: member.display_name,
+    source_exists: source != null,
+    source_title: e.source_ref.collection == "{col.PLANT_DIARY_ENTRIES}" ? source.title : null
+  }}
 """
 
 #: What an edit of the source may change on its event.
@@ -384,6 +424,29 @@ class ArangoPlantEventRepository(IPlantEventRepository):
             updated_at=now,
         )
         return event.model_dump(by_alias=True, mode="json")
+
+    def list_timeline(
+        self,
+        plant_key: str,
+        criteria: TimelineFilter,
+        *,
+        tenant_key: str,
+        limit: int,
+        after: TimelineCursor | None,
+    ) -> list[TimelineRow]:
+        bind_vars: dict[str, Any] = {
+            "plant_key": plant_key,
+            "tenant_key": tenant_key,
+            "event_types": list(criteria.event_types),
+            "origins": list(criteria.origins),
+            "from": criteria.occurred_from.isoformat() if criteria.occurred_from else None,
+            "to": criteria.occurred_to.isoformat() if criteria.occurred_to else None,
+            "after_ms": after.at_ms if after else None,
+            "after_key": after.key if after else "",
+            "limit": limit,
+        }
+        cursor = self._db.aql.execute(_TIMELINE, bind_vars=bind_vars)
+        return [TimelineRow(**row) for row in cast("Cursor", cursor)]
 
 
 @dataclass

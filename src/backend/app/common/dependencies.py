@@ -281,6 +281,7 @@ if TYPE_CHECKING:
     from app.domain.services.plan_service import PlanService
     from app.domain.services.plant_diary_service import PlantDiaryService
     from app.domain.services.plant_photo_service import PlantPhotoService
+    from app.domain.services.plant_timeline_service import PlantTimelineService
     from app.domain.services.print_service import PrintService
     from app.domain.services.privacy_service import PrivacyService
     from app.domain.services.quarter_climate_service import QuarterClimateService
@@ -948,6 +949,18 @@ def get_plant_diary_repo() -> ArangoPlantDiaryRepository:
     from app.data_access.arango.plant_diary_repository import ArangoPlantDiaryRepository
 
     return ArangoPlantDiaryRepository(get_db())
+
+
+def get_plant_timeline_service() -> PlantTimelineService:
+    """REQ-055 §10 (F-27) — reads the plant event index; the recorder is its only writer."""
+    from app.data_access.arango.plant_event_repository import ArangoPlantEventRepository
+    from app.domain.services.plant_timeline_service import PlantTimelineService
+
+    return PlantTimelineService(
+        event_repo=ArangoPlantEventRepository(get_db()),
+        plant_repo=get_plant_repo(),
+        tenant_repo=get_tenant_repo(),
+    )
 
 
 def get_diary_analysis_consent_checker() -> Callable[[str], bool]:

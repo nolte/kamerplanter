@@ -6,6 +6,7 @@ from datetime import datetime
 from typing import Any
 
 from app.domain.models.plant_event import EventPlan
+from app.domain.models.plant_timeline import TimelineCursor, TimelineFilter, TimelineRow
 
 
 class IPlantEventRepository(ABC):
@@ -26,4 +27,19 @@ class IPlantEventRepository(ABC):
         """Write ``plan`` for the plants its sources name; returns the collection and error of every refused draft.
 
         Every event takes its tenant from the plant, and a source that states another tenant reaches no plant.
+        """
+
+    @abstractmethod
+    def list_timeline(
+        self,
+        plant_key: str,
+        criteria: TimelineFilter,
+        *,
+        tenant_key: str,
+        limit: int,
+        after: TimelineCursor | None,
+    ) -> list[TimelineRow]:
+        """At most ``limit`` events of the plant after ``after``: newest first, one instant by key descending.
+
+        Events whose source was deleted are left out.
         """

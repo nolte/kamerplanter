@@ -150,6 +150,11 @@ _SITES: dict[str, tuple[str, str, str]] = {
         "",
         "reads AI settings of ctx.tenant_key, which get_current_tenant already resolved",
     ),
+    "app/domain/services/plant_timeline_service.py:PlantTimelineService._names_allowed": (
+        _DECIDED,
+        "",
+        "reads the kind of garden of viewer.tenant_key, which get_current_tenant already resolved (REQ-055 F-27)",
+    ),
     f"{_TS}:TenantService.delete_tenant": (_DECIDED, "", "erasure must reach a deactivated tenant"),
     f"{_TS}:TenantService.erase_abandoned_import": (
         _DECIDED,
