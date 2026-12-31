@@ -1,9 +1,9 @@
 import { tenantClient } from '../client';
-import type { EventOrigin, PlantEventType, PlantTimelinePage } from '../types';
+import type { EventOrigin, PlantEventType, PlantTimelinePage, TimelineBackfillPreview } from '../types';
 
 /**
- * REQ-055 §23.3 — the timeline of a plant: what happened to it, newest first. Read-only; an event comes from its
- * source (diary, watering log, phase, ...).
+ * REQ-055 §23.3 — the timeline of a plant: what happened to it, newest first. An event comes from its source
+ * (diary, watering log, phase, ...), also when it is added later.
  */
 
 export interface PlantTimelineParams {
@@ -29,4 +29,19 @@ export async function listPlantTimeline(
     { params, paramsSerializer: { indexes: null }, signal },
   );
   return data;
+}
+
+/** POST — count what {@link startTimelineBackfill} would add; writes nothing. */
+export async function previewTimelineBackfill(plantInstanceKey: string): Promise<TimelineBackfillPreview> {
+  const { data } = await tenantClient.post<TimelineBackfillPreview>(
+    `/plant-instances/${plantInstanceKey}/timeline/backfill`,
+    undefined,
+    { params: { dry_run: true } },
+  );
+  return data;
+}
+
+/** POST — add the earlier records of the plant to its timeline, in the background (202). */
+export async function startTimelineBackfill(plantInstanceKey: string): Promise<void> {
+  await tenantClient.post(`/plant-instances/${plantInstanceKey}/timeline/backfill`);
 }

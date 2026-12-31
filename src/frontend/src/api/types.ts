@@ -204,6 +204,14 @@ export interface PlantTimelinePage {
   next_cursor: string | null;
 }
 
+/** What a run would add to a timeline (REQ-055 §23.3, F-26). */
+export interface TimelineBackfillPreview {
+  total: number;
+  by_type: Partial<Record<PlantEventType, number>>;
+  /** Records that cannot be told to concern this plant, or to be an event. */
+  left_out: number;
+}
+
 /** What a diary entry of type `milestone` is about (REQ-051 v1.3). */
 export type MilestoneKind =
   | 'new_leaf'

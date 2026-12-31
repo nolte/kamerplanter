@@ -5187,6 +5187,21 @@
       "tabTitle": "History",
       "sectionTitle": "What happened to this plant",
       "intro": "This is what Kamerplanter has recorded about this plant, newest first. The entries appear by themselves when you water, take a photo or write in the diary.",
+      "backfill": {
+        "action": "Add earlier entries",
+        "confirmTitle": "Add earlier entries?",
+        "confirm_one": "{{count}} entry from the watering log, diary, phases and photos is missing here. Kamerplanter adds it in the background.",
+        "confirm_other": "{{count}} entries from the watering log, diary, phases and photos are missing here. Kamerplanter adds them in the background.",
+        "leftOut_one": "{{count}} more cannot be assigned to this plant for certain and is left out.",
+        "leftOut_other": "{{count}} more cannot be assigned to this plant for certain and are left out.",
+        "start": "Add entries",
+        "started": "The earlier entries are being added. This usually takes less than a minute.",
+        "running": "Entries are being added to this plant right now. Check again in a moment.",
+        "tooMany": "Earlier entries were added many times in your garden in the last hour. Try again later.",
+        "unavailable": "Earlier entries cannot be added right now. Try again in a moment.",
+        "nothing": "Nothing is missing: everything that can be assigned is already here.",
+        "refresh": "Refresh"
+      },
       "recordMilestone": "Record a milestone",
       "loadMore": "Load older entries",
       "loaded_one": "{{count}} entry loaded",
@@ -5237,11 +5252,11 @@
         "reset": "Reset filters"
       },
       "emptyTitle": "Nothing here yet",
-      "emptyDescription": "That does not mean nothing happened: the history only started collecting recently. For what came before, look at the diary, phases, watering log and photos.",
+      "emptyDescription": "That does not mean nothing happened: Kamerplanter still adds earlier entries and leaves out what cannot be assigned for certain. For everything, look at the diary, phases, watering log and photos.",
       "noMatchTitle": "Nothing found",
       "noMatchDescription": "No entry matches these filters.",
       "endOfMatches": "There are no more entries for these filters.",
-      "olderMissing": "Older entries may be missing here: the history only started collecting recently. For what came before, look at the diary, phases, watering log and photos.",
+      "olderMissing": "Older entries may be missing here: Kamerplanter only adds what can be assigned for certain. For everything, look at the diary, phases, watering log and photos.",
       "end": "Nothing more has been recorded since planting."
     },
     "plantDiary": {

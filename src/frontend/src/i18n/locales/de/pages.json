@@ -5187,6 +5187,21 @@
       "tabTitle": "Verlauf",
       "sectionTitle": "Was mit dieser Pflanze passiert ist",
       "intro": "Hier steht, was Kamerplanter zu dieser Pflanze festgehalten hat, das Neueste zuerst. Die Einträge entstehen von selbst, wenn du gießt, ein Foto machst oder ins Tagebuch schreibst.",
+      "backfill": {
+        "action": "Früheres nachtragen",
+        "confirmTitle": "Früheres nachtragen?",
+        "confirm_one": "{{count}} Eintrag aus Gießprotokoll, Tagebuch, Phasen und Fotos fehlt im Verlauf. Kamerplanter trägt ihn im Hintergrund nach.",
+        "confirm_other": "{{count}} Einträge aus Gießprotokoll, Tagebuch, Phasen und Fotos fehlen im Verlauf. Kamerplanter trägt sie im Hintergrund nach.",
+        "leftOut_one": "{{count}} weiterer lässt sich dieser Pflanze nicht sicher zuordnen und bleibt weg.",
+        "leftOut_other": "{{count}} weitere lassen sich dieser Pflanze nicht sicher zuordnen und bleiben weg.",
+        "start": "Nachtragen",
+        "started": "Die früheren Einträge werden nachgetragen. Das dauert meist weniger als eine Minute.",
+        "running": "Diese Pflanze wird gerade nachgetragen. Schau gleich noch einmal nach.",
+        "tooMany": "In deinem Garten wurde in der letzten Stunde schon oft nachgetragen. Versuche es später noch einmal.",
+        "unavailable": "Nachtragen geht gerade nicht. Versuche es gleich noch einmal.",
+        "nothing": "Es fehlt nichts: Alles, was sich zuordnen lässt, steht schon im Verlauf.",
+        "refresh": "Aktualisieren"
+      },
       "recordMilestone": "Meilenstein festhalten",
       "loadMore": "Ältere laden",
       "loaded_one": "{{count}} Eintrag geladen",
@@ -5237,11 +5252,11 @@
         "reset": "Filter zurücksetzen"
       },
       "emptyTitle": "Hier steht noch nichts",
-      "emptyDescription": "Das heißt nicht, dass nichts passiert ist: Der Verlauf sammelt erst seit Kurzem. Was vorher war, findest du bei Tagebuch, Phasen, Gießprotokoll und Fotos.",
+      "emptyDescription": "Das heißt nicht, dass nichts passiert ist: Kamerplanter trägt Früheres erst nach und lässt weg, was sich nicht sicher zuordnen lässt. Alles findest du bei Tagebuch, Phasen, Gießprotokoll und Fotos.",
       "noMatchTitle": "Nichts gefunden",
       "noMatchDescription": "Zu diesen Filtern gibt es keinen Eintrag.",
       "endOfMatches": "Mehr Einträge gibt es zu diesen Filtern nicht.",
-      "olderMissing": "Älteres kann hier fehlen: Der Verlauf sammelt erst seit Kurzem. Was vorher war, findest du bei Tagebuch, Phasen, Gießprotokoll und Fotos.",
+      "olderMissing": "Älteres kann hier fehlen: Kamerplanter trägt nur nach, was sich sicher zuordnen lässt. Alles findest du bei Tagebuch, Phasen, Gießprotokoll und Fotos.",
       "end": "Mehr ist seit dem Pflanzen nicht festgehalten."
     },
     "plantDiary": {
