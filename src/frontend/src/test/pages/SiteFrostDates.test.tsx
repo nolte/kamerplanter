@@ -95,6 +95,7 @@ describe('Site form — frost dates', () => {
     await user.click(screen.getByTestId('frost-date-clear-eisheilige_date'));
     expect(dayInput('eisheilige_date')).toHaveValue(null);
     expect(dayInput('eisheilige_date')).toHaveFocus();
+    expect(source('eisheilige_date')).toHaveTextContent('After saving, Kamerplanter assumes May 15.');
     await user.click(screen.getByTestId('form-submit-button'));
 
     await waitFor(() => expect(bodies).toHaveLength(1));

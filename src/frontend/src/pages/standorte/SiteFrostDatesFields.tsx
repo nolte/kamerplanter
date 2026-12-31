@@ -69,8 +69,9 @@ function FrostDateField({
       day: 'numeric',
       month: 'long',
     });
-    const cleared = !unchanged && dateKey === 'last_frost_date_avg';
-    source = t(cleared ? `${PREFIX}.source.clearedLast` : `${PREFIX}.source.assumed`, { date });
+    // Only the last frost has a reference value of the climate zone to return to.
+    const cleared = dateKey === 'last_frost_date_avg' ? 'clearedLast' : 'clearedEisheilige';
+    source = t(`${PREFIX}.source.${unchanged ? 'assumed' : cleared}`, { date });
   }
 
   const clear = () => {

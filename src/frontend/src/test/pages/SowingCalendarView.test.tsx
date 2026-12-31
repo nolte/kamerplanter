@@ -297,6 +297,13 @@ describe('SowingCalendarView', () => {
     );
   });
 
+  it('explains an assumed Ice Saints date beside a stored last frost', () => {
+    renderFrost({ last_frost_source: 'manual', eisheilige_assumed: true }, richEntries(), 'site-1');
+
+    expect(screen.getAllByText(/\(assumed\)/)).toHaveLength(1);
+    expect(within(screen.getByTestId('sowing-assumed-frost-hint')).getByRole('link')).toBeInTheDocument();
+  });
+
   it('shows no assumption for stored dates', () => {
     renderFrost({ last_frost_source: 'manual', eisheilige_assumed: false }, richEntries(), 'site-1');
 

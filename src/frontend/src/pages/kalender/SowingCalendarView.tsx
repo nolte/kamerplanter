@@ -216,7 +216,7 @@ export default function SowingCalendarView({ entries, frostConfig, year, favorit
           </Box>
         )}
 
-        {lastFrostAssumed && (
+        {(lastFrostAssumed || frostConfig?.eisheilige_assumed) && (
           <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }} data-testid="sowing-assumed-frost-hint">
             {t(`pages.calendar.sowingCalendar.${siteKey || frostConfig?.protected_site ? 'assumedHintSite' : 'assumedHintNoSite'}`)}
             {siteKey && (

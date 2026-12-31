@@ -164,7 +164,8 @@ describe('SpeciesListPage', () => {
 
       await screen.findByText('Ocimum basilicum');
       await user.click(screen.getByTestId('toggle-filters-button'));
-      await user.click(await screen.findByTestId('filter-chip-sowNow'));
+      expect(await screen.findByTestId('filter-chip-sowNow')).toHaveTextContent('15. Mai');
+      await user.click(screen.getByTestId('filter-chip-sowNow'));
       await waitFor(() => expect(screen.queryByText('Ocimum basilicum')).toBeNull());
     });
 

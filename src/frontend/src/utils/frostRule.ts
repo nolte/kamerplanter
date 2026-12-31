@@ -25,7 +25,8 @@ function windowStart(months: readonly number[], month: number): number {
 /**
  * Whether the species' fixed sowing months allow sowing outdoors on `date`, with the frost rule of REQ-015-A §3.2:
  * a frost-sensitive species waits for the day after the Ice Saints and for last frost plus its offset. Without a
- * site there are no local frost dates, so the default day counts.
+ * site there are no local frost dates, so the default day counts. `contracts/sowing-frost-rule.json` holds this
+ * copy against the calendar engine.
  */
 export function isSowableOn(
   species: Pick<Species, 'direct_sow_months' | 'frost_sensitivity' | 'sowing_outdoor_after_last_frost_days'>,

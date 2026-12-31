@@ -1646,7 +1646,7 @@
       "filterResultCount": "{{count}} von {{total}} Arten",
       "filterAll": "Alle",
       "filterFavorites": "Favoriten",
-      "filterSowNow": "Jetzt aussäen",
+      "filterSowNow": "Jetzt aussäen (Frost bis {{date}} angenommen)",
       "filterIndoor": "Indoor geeignet",
       "filterContainer": "Topfkultur",
       "filterBalcony": "Balkon/Terrasse",
@@ -2003,6 +2003,7 @@
           "assumed": "Kein Datum hinterlegt. Kamerplanter rechnet mit dem {{date}}.",
           "none": "Kein Datum hinterlegt.",
           "clearedLast": "Nach dem Speichern gilt der Richtwert der Klimazone, ohne Richtwert der {{date}}.",
+          "clearedEisheilige": "Nach dem Speichern rechnet Kamerplanter mit dem {{date}}.",
           "clearedFirst": "Nach dem Speichern gilt der Richtwert der Klimazone, falls es einen gibt."
         }
       },
@@ -4894,9 +4895,9 @@
         "indoorPlant": "Zimmerpflanze",
         "filterByCategory": "Nach Kategorie filtern",
         "assumed": "(angenommen)",
-        "assumedHintSite": "Für diesen Standort ist kein letzter Frost hinterlegt, der Kalender rechnet mit einem angenommenen Datum.",
+        "assumedHintSite": "Für diesen Standort sind nicht alle Frosttermine hinterlegt. Für die als angenommen markierten rechnet der Kalender mit einem Standarddatum.",
         "openSite": "Frosttermine eintragen",
-        "assumedHintNoSite": "Ohne Standort rechnet der Kalender mit einem angenommenen letzten Frost. Wähle einen Standort, um mit seinen Frostterminen zu rechnen.",
+        "assumedHintNoSite": "Ohne Standort rechnet der Kalender mit angenommenen Frostterminen. Wähle einen Standort, um mit seinen Frostterminen zu rechnen.",
         "protectedSiteHint": "Dieser Standort ist geschützt. Frostempfindliche Pflanzen warten hier nicht auf die Eisheiligen.",
         "closedByFrost": "Kein Termin zum Auspflanzen: {{names}}. Diese Pflanzen sind frostempfindlich, und ihre Aussaatmonate enden, bevor es draußen frostfrei ist.",
         "legend": "Legende"

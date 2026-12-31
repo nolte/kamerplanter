@@ -1646,7 +1646,7 @@
       "filterResultCount": "{{count}} of {{total}} species",
       "filterAll": "All",
       "filterFavorites": "Favorites",
-      "filterSowNow": "Sow Now",
+      "filterSowNow": "Sow Now (assuming frost until {{date}})",
       "filterIndoor": "Indoor Suitable",
       "filterContainer": "Container",
       "filterBalcony": "Balcony/Terrace",
@@ -2003,6 +2003,7 @@
           "assumed": "No date stored. Kamerplanter assumes {{date}}.",
           "none": "No date stored.",
           "clearedLast": "After saving, the reference value of the climate zone applies, or {{date}} if there is none.",
+          "clearedEisheilige": "After saving, Kamerplanter assumes {{date}}.",
           "clearedFirst": "After saving, the reference value of the climate zone applies, if there is one."
         }
       },
@@ -4894,9 +4895,9 @@
         "indoorPlant": "Houseplant",
         "filterByCategory": "Filter by category",
         "assumed": "(assumed)",
-        "assumedHintSite": "No last frost is stored for this site, so the calendar uses an assumed date.",
+        "assumedHintSite": "Not all frost dates are stored for this site. For the ones marked as assumed, the calendar uses a default date.",
         "openSite": "Enter frost dates",
-        "assumedHintNoSite": "Without a site, the calendar uses an assumed last frost. Choose a site to use its frost dates.",
+        "assumedHintNoSite": "Without a site, the calendar uses assumed frost dates. Choose a site to use its frost dates.",
         "protectedSiteHint": "This site is protected. Frost-sensitive plants do not wait for the Ice Saints here.",
         "closedByFrost": "No date for planting out: {{names}}. These plants are frost-sensitive, and their sowing months end before it is frost-free outside.",
         "legend": "Legend"
