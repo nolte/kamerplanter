@@ -68,7 +68,7 @@ importierte Ereignisse führen nie zu einem Post.
 - **acceptance-2** — `src/backend/tests/api/test_plant_timeline_router.py` (`TestBackfillRoute`: count, viewer 403, foreign plant 404, 409, 429 on the 21st run, 503), `src/frontend/src/test/pages/TimelineBackfill.test.tsx` (count before the start, absent for a viewer)
 - **acceptance-3** — `test_plant_event_backfill.py` (`TestReconciliation`, `TestSlices`), `src/backend/tests/unit/tasks/test_plant_event_tasks.py`, MT-051 guard `test_every_task_is_scheduled_or_dispatched.py`
 - **acceptance-4** — `src/backend/tests/integration/test_tenant_export_roundtrip.py::test_the_timelines_are_told_again_after_an_import`; no move: `test_plant_event_backfill.py::test_a_plant_that_was_removed_has_both_ends_and_no_move`
-- **acceptance-5** — `src/backend/tests/unit/domain/models/test_plant_event_model.py::test_an_event_told_after_the_fact_never_posts`, `test_plant_event_backfill.py::test_a_later_edit_leaves_the_mark_of_a_backfilled_event`; REQ-055 v1.9 (PS-EVT-015, PS-SOC-023, AB-26, Anhang F)
+- **acceptance-5** — `src/backend/tests/unit/domain/models/test_plant_event_model.py::test_an_event_told_after_the_fact_never_posts`, `test_plant_event_backfill.py::test_a_later_edit_leaves_the_mark_of_a_backfilled_event`; REQ-055 v1.10 (PS-EVT-015, PS-SOC-023, AB-26, Anhang F)
 
 ## Consistency notes
 
