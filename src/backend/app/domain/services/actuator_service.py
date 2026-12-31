@@ -1202,7 +1202,7 @@ class ActuatorService:
 
     # ── Emergency stop ───────────────────────────────────────────────────
 
-    def emergency_stop(self, scenario: str, user: str, *, tenant_key: str) -> dict[str, Any]:
+    def emergency_stop(self, scenario: str, user_key: str, *, tenant_key: str) -> dict[str, Any]:
         """Lock the devices of a predefined scenario for the automation and drive them to its demand.
 
         ``stopped``/``forced_on`` name only devices whose command was handed over. Every other
@@ -1217,7 +1217,7 @@ class ActuatorService:
         stop = EmergencyStop(
             tenant_key=tenant_key,
             scenario=EmergencyStopScenario(scenario),
-            triggered_by=user,
+            triggered_by=user_key,
             triggered_at=self._now(),
         )
         stored = self._store_stop(stop)
@@ -1335,7 +1335,7 @@ class ActuatorService:
             "devices": devices,
         }
 
-    def lift_emergency_stop(self, stop_keys: list[str], user: str, *, tenant_key: str) -> dict[str, Any]:
+    def lift_emergency_stop(self, stop_keys: list[str], user_key: str, *, tenant_key: str) -> dict[str, Any]:
         """Lift exactly the stops the person saw; one triggered meanwhile stays active and keeps the lock.
 
         Nothing is switched, the automation takes over at its next run. The exception is a device
@@ -1349,14 +1349,14 @@ class ActuatorService:
         if any(now - stop.triggered_at < _STOP_RUNS_AT_MOST for stop in running):
             raise EmergencyStopInProgressError()
         before = [stop.scenario for stop in self._repo.list_active_emergency_stops(tenant_key=tenant_key)]
-        self._repo.lift_emergency_stops(stop_keys, tenant_key=tenant_key, user_key=user, now_iso=now.isoformat())
+        self._repo.lift_emergency_stops(stop_keys, tenant_key=tenant_key, user_key=user_key, now_iso=now.isoformat())
         after = [stop.scenario for stop in self._repo.list_active_emergency_stops(tenant_key=tenant_key)]
         if after:
             result = self._empty_outcome("lifted")
             for actuator in self._repo.list_for_tenant(tenant_key):
                 demand = demand_on(actuator.actuator_type, after)
                 if demand is not None and demand != demand_on(actuator.actuator_type, before):
-                    self._stop_device(actuator, demand, user, result)
+                    self._stop_device(actuator, demand, user_key, result)
         logger.info("emergency_stop_lifted", stops=len(stop_keys), still_active=len(after))
         return self.emergency_status(tenant_key=tenant_key)
 
