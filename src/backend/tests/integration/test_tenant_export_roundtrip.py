@@ -618,6 +618,69 @@ def test_own_targets_of_a_species_the_garden_only_borrowed_do_not_block_its_expo
     assert finished.report["garden_phase_targets"] == 2
 
 
+def test_both_kinds_of_control_profile_travel(source, target, tmp_path) -> None:
+    """F-60 acceptance-6: linked and not linked; one whose species the garden may no longer see is left out."""
+    _seed_tenant(source, A)
+    _seed_tenant(source, B)
+    borrowed = f"{B}-sp-own"
+    grant = source.collection("tenant_has_access").insert({"_from": f"tenants/{A}", "_to": f"species/{borrowed}"})
+    device = {"transition_days": 7, "is_template": False, "photoperiod_is_critical": True}
+    unlinked = {
+        "name": "Before",
+        "target_photoperiod_hours": 18.0,
+        "target_light_ppfd": 600,
+        "target_temperature_day_c": 26.0,
+        "target_temperature_night_c": 20.0,
+        "target_humidity_day_percent": 65,
+        "target_humidity_night_percent": 70,
+        "target_vpd_kpa": 1.0,
+        **device,
+    }
+    linked = {
+        "Shared": {"species_key": "sp-global", "phase_name": "vegetative", **device},
+        "Own": {"species_key": f"{A}-sp-own", "phase_name": "vegetative", **device},
+        "Borrowed": {"species_key": borrowed, "phase_name": "vegetative", **device},
+    }
+    profiles = source.collection("phase_control_profiles")
+    profiles.insert({"tenant_key": A, **unlinked})
+    profiles.insert_many([{"tenant_key": A, "name": name, **fields} for name, fields in linked.items()])
+    src = _service(source, tmp_path / "src")
+
+    def exported() -> tuple[bytes, list[str]]:
+        archive = _export(src, source, A)
+        return archive, sorted(row["name"] for row in _parts(archive)["collections/phase_control_profiles.jsonl"])
+
+    def counted() -> list[int]:
+        requests = sorted(source.collection("tenant_export_requests").all(), key=lambda r: r["requested_at"])
+        return [r["counts"].get("skipped:phase_control_profiles", 0) for r in requests]
+
+    kept = ["Before", "Own", "Shared"]
+    assert exported()[1] == kept
+    source.collection("tenant_has_access").delete(grant["_key"])
+    archive, names = exported()
+    assert names == kept
+    source.collection("species").delete(borrowed)
+    assert exported()[1] == kept
+    assert counted() == [1, 1, 1]
+
+    target.collection("users").insert(
+        {"_key": "new-lead", "email": "new-lead@example.com", "display_name": "L", "account_type": "human"}
+    )
+    finished = _request_and_run(
+        _service(target, tmp_path / "dst"), archive, {f"{A}-{LEAD}": _grant("new-lead@example.com")}
+    )
+    assert finished.status == "completed", finished
+    assert finished.report["phase_control_profiles"] == 3
+    (own_species,) = target.collection("species").find({"tenant_key": finished.target_tenant_key})
+    arrived = {row["name"]: row for row in target.collection("phase_control_profiles").all()}
+    ignored = {"_key", "_id", "_rev", "tenant_key", "created_at", "updated_at"}
+    assert {name: {k: v for k, v in row.items() if k not in ignored} for name, row in arrived.items()} == {
+        "Before": unlinked,
+        "Shared": {"name": "Shared", **linked["Shared"]},
+        "Own": {"name": "Own", **linked["Own"], "species_key": own_species["_key"]},
+    }
+
+
 def test_the_timelines_are_told_again_after_an_import(source, target, tmp_path) -> None:
     """REQ-055 PS-EVT-006, F-26 acceptance-4: the archive holds no plant events; the sources in it do."""
     seeded = _seed_tenant(source, A)

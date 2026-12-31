@@ -301,6 +301,42 @@ def test_own_targets_hold_the_phase_their_name_would_lose(
     assert targets.count() == 1
 
 
+@pytest.mark.parametrize("catalogue", [c.GROWTH_PHASES, c.LIFECYCLE_CONFIGS])
+@pytest.mark.parametrize(
+    ("collection", "naming"),
+    [
+        (col.PHASE_CONTROL_PROFILES, lambda name: {"phase_name": name}),
+        (col.CULTIVARS, lambda name: {"phase_watering_overrides": {name: 4}}),
+    ],
+    ids=["control profile", "watering days of an own cultivar"],
+)
+def test_other_rows_hold_the_phase_their_name_would_lose(
+    db: Any, on: Parents, call: Any, catalogue: SharedCatalogue, collection: str, naming: Any
+) -> None:
+    """F-60: a control profile and an own cultivar name a phase by species and name as well."""
+    changed = {"name": "EINS"} if catalogue == c.GROWTH_PHASES else {}
+    first, second = _duplicate(db, on, catalogue, **changed)
+    if catalogue == c.LIFECYCLE_CONFIGS:
+        phase = db.collection(col.GROWTH_PHASES).insert({"name": "EINS", "lifecycle_key": second})["_id"]
+        db.collection(col.CONSISTS_OF).insert({"_from": f"{catalogue}/{second}", "_to": phase})
+    kept = db.collection(col.GROWTH_PHASES).get(first)["name"] if catalogue == c.GROWTH_PHASES else "Unbekannt"
+    rows = db.collection(collection)
+    own = {"tenant_key": GARDEN, "species_key": on.species}
+    # Neither holds: a name that stays, and the name on another species.
+    rows.insert({**own, "name": "Bleibt", **naming(kept)})
+    rows.insert({**own, "name": "Andere", "species_key": "other", **naming("EINS")})
+    held = rows.insert({**own, "name": "Geheim", **naming("EINS")})
+
+    refused = call("DELETE", f"/{catalogue}/{second}")
+
+    assert refused.status_code == 409, refused.text
+    assert refused.json()["details"][0]["references"] == 1
+    assert GARDEN not in refused.text and "Geheim" not in refused.text
+    assert db.collection(catalogue).get(second) is not None
+    rows.delete(held)
+    assert call("DELETE", f"/{catalogue}/{second}").status_code == 204
+
+
 def test_a_row_of_a_garden_and_the_wrong_way_to_resolve_are_refused(db: Any, on: Parents, call: Any) -> None:
     table = catalogues(db, on)
     own = {name: calls.create_own("Geheim").key for name, calls in table.items() if calls.create_own}

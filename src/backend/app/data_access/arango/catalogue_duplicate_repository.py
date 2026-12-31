@@ -74,15 +74,27 @@ FOR phase IN {col.GROWTH_PHASES}
   RETURN {{ species_key: lifecycle.species_key, name: phase.name }}
 """
 
-#: The gardens' own targets for one of those phases whose species has no phase of that name any more (REQ-003 §3a).
+#: The rows of a garden that name one of those phases by its name, once the species has no phase of that name any more:
+#: own targets (REQ-003 §3a), control profiles (F-60) and the watering days of an own cultivar. Every other field that
+#: holds a phase name is decided in ``tests/unit/guards/test_phase_name_references_are_decided.py``.
 #: Bound with an empty ``@tenant_key``: the species of a shared row is a shared one.
-_TARGETS_WITHOUT_PHASE = f"""
+_ROWS_WITHOUT_PHASE = f"""
 FOR gone IN @phases
   {phase_names_of_species("gone.species_key")}
   FILTER gone.name NOT IN phase_names
-  FOR target IN {col.GARDEN_PHASE_TARGETS}
-    FILTER target.species_key == gone.species_key AND target.phase_name == gone.name
-    RETURN DISTINCT target._id
+  FOR id IN UNION_DISTINCT(
+    (FOR target IN {col.GARDEN_PHASE_TARGETS}
+      FILTER target.species_key == gone.species_key AND target.phase_name == gone.name
+      RETURN target._id),
+    (FOR profile IN {col.PHASE_CONTROL_PROFILES}
+      FILTER profile.species_key == gone.species_key AND profile.phase_name == gone.name
+      RETURN profile._id),
+    (FOR cultivar IN {col.CULTIVARS}
+      FILTER cultivar.species_key == gone.species_key AND cultivar.tenant_key NOT IN [null, ""]
+      FILTER HAS(cultivar.phase_watering_overrides || {{}}, gone.name)
+      RETURN cultivar._id)
+  )
+    RETURN DISTINCT id
 """
 
 
@@ -197,9 +209,9 @@ class ArangoCatalogueDuplicateRepository(ICatalogueDuplicateRepository):
             referring = {found for name, keys in targets.items() for found in self._garden_references(txn, name, keys)}
             phases = list(txn.aql.execute(_NAMED_PHASES, bind_vars={"keys": targets.get(col.GROWTH_PHASES, [])}))
             self._remove(txn, targets)
-            # A garden's own targets name a phase by its name: only what is left tells whether they lose it. Raising
+            # Some rows of a garden name a phase by its name: only what is left tells whether they lose it. Raising
             # here undoes the removal.
-            referring.update(txn.aql.execute(_TARGETS_WITHOUT_PHASE, bind_vars={"phases": phases, "tenant_key": ""}))
+            referring.update(txn.aql.execute(_ROWS_WITHOUT_PHASE, bind_vars={"phases": phases, "tenant_key": ""}))
             if referring:
                 raise CatalogueEntryInUseError(entity, len(referring))
 
