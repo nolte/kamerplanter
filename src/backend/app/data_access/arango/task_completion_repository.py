@@ -38,7 +38,7 @@ from app.data_access.arango.transactions import DEFAULT_TIME_BUDGET_SECONDS, Str
 from app.data_access.arango.watering_log_repository import ArangoWateringLogRepository
 from app.domain.interfaces.task_completion_repository import ITaskCompletionRepository, TransitionContext
 from app.domain.models.care_event import CareEvent
-from app.domain.models.task_completion import CompletedTask, CompletionWrite, UndoWrite
+from app.domain.models.task_completion import MAX_ANSWER_SECONDS, CompletedTask, CompletionWrite, UndoWrite
 
 logger = structlog.get_logger()
 
@@ -92,8 +92,8 @@ _FOLLOW_UP_READ: tuple[str, ...] = (col.PLANT_INSTANCES,)
 _SECONDS_PER_ANSWER = 0.2
 
 
-def _time_budget(answers: int) -> float:
-    return max(DEFAULT_TIME_BUDGET_SECONDS, answers * _SECONDS_PER_ANSWER)
+def _time_budget(answers: int, spent_seconds: float = 0.0) -> float:
+    return min(max(DEFAULT_TIME_BUDGET_SECONDS, answers * _SECONDS_PER_ANSWER), MAX_ANSWER_SECONDS - spent_seconds)
 
 
 #: Records that hang off a harvest batch; a batch that has one is no longer the bare result of the completion.
@@ -208,14 +208,16 @@ class ArangoTaskCompletionRepository(ITaskCompletionRepository):
         return str(status)
 
     @contextmanager
-    def transition(self, *, tenant_key: str, answers: int = 1) -> Iterator[TransitionContext]:
+    def transition(
+        self, *, tenant_key: str, answers: int = 1, spent_seconds: float = 0.0
+    ) -> Iterator[TransitionContext]:
         self._require_tenant(tenant_key, "transition")
         with stream_transaction(
             self._db,
             write=_FOLLOW_UP_WRITE,
             read=_FOLLOW_UP_READ,
             entity="task_completion",
-            time_budget_seconds=_time_budget(answers),
+            time_budget_seconds=_time_budget(answers, spent_seconds),
         ) as txn:
             yield _context(txn)
 

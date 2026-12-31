@@ -9,7 +9,7 @@ from arango.database import StandardDatabase
 from app.common.enums import ConfirmAction, ReminderType, TaskCategory, TaskStatus
 from app.common.types import CareProfileKey
 from app.data_access.arango import collections as col
-from app.data_access.arango.base_repository import BaseArangoRepository, get_all_pages
+from app.data_access.arango.base_repository import BaseArangoRepository, FilterTriple, get_all_pages
 from app.data_access.arango.care_event_repository import CARE_EVENT_WRITE_COLLECTIONS, write_care_event
 from app.data_access.arango.transactions import stream_transaction
 from app.domain.interfaces.care_reminder_repository import ICareReminderRepository
@@ -238,23 +238,33 @@ class ArangoCareReminderRepository(BaseArangoRepository[CareProfile], ICareRemin
         reminder_type: ReminderType | None = None,
         limit: int = 50,
     ) -> list[CareConfirmation]:
-        extra_filters = [("reminder_type", "==", reminder_type.value)] if reminder_type else None
-        return self._confirmations.find_by_field(
-            "plant_key",
-            plant_key,
-            sort="confirmed_at",
-            sort_direction="DESC",
-            offset=0,
-            limit=limit,
-            extra_filters=extra_filters,
+        """See the interface. An entry that no longer satisfies the model is logged and left out (#1061).
+
+        An answer reads the history only to learn from it; one broken old entry must not refuse every later answer.
+        :meth:`get_last_confirmation` decides when care is due and does not pass one over.
+        """
+        filters: list[FilterTriple] = [("plant_key", "==", plant_key)]
+        if reminder_type:
+            filters += [("reminder_type", "==", reminder_type.value)]
+        docs = self._confirmations._find_docs(  # noqa: SLF001 — its own repository of the confirmations
+            filters, sort="confirmed_at", sort_direction="DESC", offset=0, limit=limit
         )
+        return list(self._confirmations._wrap_each_or_skip(docs))  # noqa: SLF001
 
     def get_last_confirmation(
         self,
         plant_key: str,
         reminder_type: ReminderType,
     ) -> CareConfirmation | None:
-        results = self.get_confirmations_by_plant(plant_key, reminder_type, limit=1)
+        results = self._confirmations.find_by_field(
+            "plant_key",
+            plant_key,
+            sort="confirmed_at",
+            sort_direction="DESC",
+            offset=0,
+            limit=1,
+            extra_filters=[("reminder_type", "==", reminder_type.value)],
+        )
         return results[0] if results else None
 
     def was_confirmed_since(self, plant_key: str, reminder_type: ReminderType, since: datetime) -> bool:

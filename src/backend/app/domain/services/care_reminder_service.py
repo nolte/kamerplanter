@@ -10,6 +10,7 @@ from typing import Any, NamedTuple
 
 import structlog
 from celery.exceptions import SoftTimeLimitExceeded
+from pydantic import ValidationError as PydanticValidationError
 
 from app.common.datetimes import today_utc
 from app.common.enums import (
@@ -31,6 +32,7 @@ from app.common.exceptions import (
 )
 from app.common.log_privacy import log_tenant, loggable_error
 from app.common.source_changes import source_change_batch
+from app.common.stored_documents import naming_what_it_was_needed_for
 from app.data_access.arango.base_repository import get_all_pages
 from app.domain.engines.care_event_backfill_mapper import CARE_CONFIRMATIONS, TRIGGER_REMINDER, BedAnchor, map_document
 from app.domain.engines.care_reminder_engine import CARE_STYLE_PRESETS, CareReminderEngine, silenced_reminder_types
@@ -60,6 +62,7 @@ from app.domain.interfaces.species_repository import ISpeciesRepository
 from app.domain.interfaces.task_completion_repository import (
     ITaskCompletionRepository,
     TransitionContext,
+    require_transition,
     without_transaction,
 )
 from app.domain.interfaces.task_repository import ITaskRepository
@@ -519,6 +522,7 @@ class CareReminderService:
         completion: ITaskCompletionRepository | None = None,
         next_in_series: Callable[[Task], Task | None] | None = None,
     ) -> None:
+        require_transition(completion, care_repo, task_repo, missing="completion", service="CareReminderService")
         self._repo = care_repo
         #: The one transition of done, skipped and confirmed (F-9, ADR-008): every answer is stored through it.
         self._completion = completion
@@ -854,14 +858,19 @@ class CareReminderService:
             structlog.get_logger().warning("care_notification_propagation_failed")
 
     def transition(
-        self, *, tenant_key: str, answers: int = 1, watering_logs: IWateringLogRepository | None = None
+        self,
+        *,
+        tenant_key: str,
+        answers: int = 1,
+        spent_seconds: float = 0.0,
+        watering_logs: IWateringLogRepository | None = None,
     ) -> AbstractContextManager[TransitionContext]:
         """The transaction an answer is stored in (:meth:`ITaskCompletionRepository.transition`).
 
         ``watering_logs`` is used only by a service built without it.
         """
         if self._completion is not None:
-            return self._completion.transition(tenant_key=tenant_key, answers=answers)
+            return self._completion.transition(tenant_key=tenant_key, answers=answers, spent_seconds=spent_seconds)
         return without_transaction(
             tasks=self._task_repo, care=self._repo, watering_logs=watering_logs or self._watering_log_repo
         )
@@ -1626,11 +1635,14 @@ class CareReminderService:
         tenant_key: str,
         user_key: str,
         occurrence: str | None = None,
+        announced_task_key: str | None = None,
+        answered_since: datetime | None = None,
     ) -> CareConfirmation:
         """Confirm a care reminder for a plant ``tenant_key`` owns.
 
         ``occurrence`` is what the caller's dashboard entry carried (F-24). A reminder answered since is refused with
         :class:`CareReminderAnsweredError` and nothing is written; without it every call confirms, as before.
+        ``announced_task_key`` and ``answered_since`` refuse the same way (:meth:`confirm_announced_reminder`).
 
         ``user_key`` (keyword-only, no default) is the confirming caller: the performer of the care event the
         confirmation logs (REQ-053 §32.8 Pkt. 2, #2517) and the recipient of the follow-up care notification.
@@ -1683,29 +1695,35 @@ class CareReminderService:
                 ],
                 notes=notes,
             )
-        answer = self._care_answer(
-            plant,
-            profile,
-            reminder_type,
-            ConfirmAction.CONFIRMED,
-            now,
-            tenant_key=tenant_key,
-            user_key=user_key,
-            notes=notes,
-            completion_client_event_id=claim,
-            watering_log=watering_log,
-            event_for=self._bed_event_for(
+        needed_for = f"the {reminder_type.value} of plant '{plant_key}'"
+        with naming_what_it_was_needed_for(needed_for):
+            answer = self._care_answer(
                 plant,
+                profile,
                 reminder_type,
+                ConfirmAction.CONFIRMED,
+                now,
                 tenant_key=tenant_key,
-                performed_at=now,
                 user_key=user_key,
-                volume_liters=volume_liters if is_feeding_type else None,
-            ),
-            next_in_series=self._series_after(plant_key, reminder_type, tenant_key=tenant_key),
-        )
+                notes=notes,
+                completion_client_event_id=claim,
+                watering_log=watering_log,
+                event_for=self._bed_event_for(
+                    plant,
+                    reminder_type,
+                    tenant_key=tenant_key,
+                    performed_at=now,
+                    user_key=user_key,
+                    volume_liters=volume_liters if is_feeding_type else None,
+                ),
+                next_in_series=self._series_after(plant_key, reminder_type, tenant_key=tenant_key),
+            )
         try:
-            with self.transition(tenant_key=tenant_key) as context:
+            with self.transition(tenant_key=tenant_key) as context, naming_what_it_was_needed_for(needed_for):
+                if self._is_answered(
+                    context, plant_key, reminder_type, announced_task_key, answered_since, tenant_key=tenant_key
+                ):
+                    raise CareReminderAnsweredError
                 answered = self.write_care_answer(context, answer, tenant_key=tenant_key)
         except (DuplicateError, WriteConflictError) as exc:
             # Another request answered at the same time: its watering counts, and of this one nothing is stored. After a
@@ -1715,6 +1733,24 @@ class CareReminderService:
             raise
         self.learn_from(answered, tenant_key=tenant_key)
         return answered.confirmation
+
+    def _is_answered(
+        self,
+        context: TransitionContext,
+        plant_key: str,
+        reminder_type: ReminderType,
+        announced_task_key: str | None,
+        since: datetime | None,
+        *,
+        tenant_key: str,
+    ) -> bool:
+        """Whether somebody else answered the announced reminder, read in the transaction that would answer it again.
+
+        Asked before the transaction only, a confirmation committed in between was recorded a second time (#1061).
+        """
+        if self._names_completed_reminder(context.tasks, announced_task_key, plant_key, tenant_key=tenant_key):
+            return True
+        return since is not None and context.care.was_confirmed_since(plant_key, reminder_type, since)
 
     # ── The care half of the completion transition (F-9, ADR-008) ──
     #
@@ -1773,9 +1809,14 @@ class CareReminderService:
 
     def _person(self, user_key: str) -> str:
         """*user_key* if a person reads its notifications, else nobody: a service account reads none (#3397)."""
-        if user_key and self._is_human_account is not None and not self._is_human_account(user_key):
+        if not user_key or self._is_human_account is None:
+            return user_key
+        try:
+            return user_key if self._is_human_account(user_key) else ""
+        except PydanticValidationError:
+            # Whom a notification goes to does not decide whether the care counts (#1061).
+            logger.warning("care_notification_recipient_unreadable")
             return ""
-        return user_key
 
     def _watering_outlook(self, current: PlantInPhase, profile: CareProfile, tenant_key: str) -> WateringOutlook:
         plant = current.plant
@@ -2024,6 +2065,7 @@ class CareReminderService:
         announced_task_key: str | None,
         tenant_key: str,
         user_key: str,
+        answered_since: datetime | None = None,
     ) -> CareConfirmation | None:
         """Confirm the reminder a notification announces — once per announced task (REQ-030 §4.2, #3397).
 
@@ -2031,18 +2073,37 @@ class CareReminderService:
         does not close. Its button would then log the same watering a second time. A row that names a task already
         **completed** therefore records nothing; every other row (open, skipped or unnamed task) is confirmed.
 
+        Args:
+            answered_since: Record nothing either if the reminder was confirmed at or after this instant. For a row
+                that names no task, nothing else tells that somebody confirmed the same care just now.
+
         Returns:
-            The confirmation, or ``None`` when the announced task was completed before.
+            The confirmation, or ``None`` when the announced reminder was answered before. Both are asked inside the
+            transaction that stores the confirmation.
         """
-        if self.is_completed_reminder(announced_task_key, plant_key, tenant_key=tenant_key):
+        try:
+            return self.confirm_reminder(
+                plant_key,
+                reminder_type,
+                tenant_key=tenant_key,
+                user_key=user_key,
+                announced_task_key=announced_task_key,
+                answered_since=answered_since,
+            )
+        except CareReminderAnsweredError:
             return None
-        return self.confirm_reminder(plant_key, reminder_type, tenant_key=tenant_key, user_key=user_key)
 
     def is_completed_reminder(self, task_key: str | None, plant_key: str, *, tenant_key: str) -> bool:
         """Whether *task_key* names a completed task of this plant and tenant."""
-        if not task_key or self._task_repo is None:
+        return self._names_completed_reminder(self._task_repo, task_key, plant_key, tenant_key=tenant_key)
+
+    @staticmethod
+    def _names_completed_reminder(
+        tasks: ITaskRepository | None, task_key: str | None, plant_key: str, *, tenant_key: str
+    ) -> bool:
+        if not task_key or tasks is None:
             return False
-        task = self._task_repo.get_task_by_key(task_key)
+        task = tasks.get_task_by_key(task_key)
         return (
             task is not None
             and task.tenant_key == tenant_key

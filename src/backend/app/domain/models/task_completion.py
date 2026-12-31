@@ -36,6 +36,11 @@ from app.domain.models.task import Task
 #: GP-FR-088: tasks one batch completion may carry (``batch_too_large`` beyond).
 MAX_BATCH_COMPLETION = 200
 
+#: What reading and storing the answers of one request may take. The proxy gives a request up after 60 s (nginx's
+#: ``proxy_read_timeout``): stored after that, it is reported as failed, and the repeat books every watering a second
+#: time. The rest of the minute is for learning the intervals after the commit.
+MAX_ANSWER_SECONDS = 45.0
+
 
 class TaskCompletionDetails(BaseModel):
     """The optional care fields of a completion (GP-API-031). Every field is optional (GP-FR-084).

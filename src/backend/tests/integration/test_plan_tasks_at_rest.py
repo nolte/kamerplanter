@@ -14,6 +14,7 @@ from arango import ArangoClient
 
 from app.common.enums import TaskCategory, TaskPriority, TaskStatus
 from app.data_access.arango import collections as col
+from app.data_access.arango.task_completion_repository import ArangoTaskCompletionRepository
 from app.data_access.arango.task_repository import ArangoTaskRepository
 from app.domain.engines.dependency_resolver import DependencyResolver
 from app.domain.engines.hst_validator import HSTValidator
@@ -43,8 +44,7 @@ def database():
             system.delete_database(TEST_DATABASE)
         system.create_database(TEST_DATABASE)
         db = client.db(TEST_DATABASE, username=ARANGO_USERNAME, password=ARANGO_PASSWORD)
-        db.create_collection(col.TASKS)
-        db.create_collection(col.TASK_BLOCKS, edge=True)  # read when a late task is completed
+        col.ensure_collections(db)  # a completion declares every collection its transaction may write
         yield db
         system.delete_database(TEST_DATABASE)
     finally:
@@ -59,7 +59,7 @@ def repo(database) -> ArangoTaskRepository:
 
 @pytest.fixture
 def service(repo: ArangoTaskRepository) -> TaskService:
-    return TaskService(repo, HSTValidator(), DependencyResolver())
+    return TaskService(repo, HSTValidator(), DependencyResolver(), completion=ArangoTaskCompletionRepository(repo._db))
 
 
 def _plan_task(repo: ArangoTaskRepository, days_ago: int, tenant: str = A) -> str:

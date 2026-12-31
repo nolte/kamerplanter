@@ -10,6 +10,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from contextlib import suppress
 from datetime import UTC, datetime, timedelta
+from threading import Timer
 from typing import Any
 from unittest.mock import patch
 from uuid import UUID
@@ -21,14 +22,21 @@ from celery.app.task import Task as CeleryTask
 from app.common import dependencies as deps
 from app.common.datetimes import today_utc
 from app.common.enums import ReminderType, TenantRole
-from app.common.exceptions import WriteConflictError
+from app.common.exceptions import (
+    StoredDocumentInvalidError,
+    TransactionTimeBudgetExceededError,
+    WriteConflictError,
+)
 from app.common.source_changes import SOURCE_COLLECTIONS, _listeners, bind_source_listener
 from app.data_access.arango import collections as col
+from app.data_access.arango import task_completion_repository
+from app.data_access.arango.notification_repository import ArangoNotificationRepository
 from app.data_access.arango.task_repository import ArangoTaskRepository
 from app.domain.engines.notification_engine import NotificationEngine
 from app.domain.models.task import Task
 from app.domain.models.task_completion import CompletionActor, TaskCompletionDetails
 from app.domain.models.watering_log import WateringLog
+from app.domain.services.care_reminder_service import CareReminderService
 from tests.support.arango_integration import ARANGO_PASSWORD, ARANGO_URL, ARANGO_USERNAME, run_database_name
 from tests.support.write_arms import ForcedWriteError, recorded_writes
 
@@ -283,6 +291,181 @@ def test_no_single_failing_write_leaves_anything_behind(db, path: str) -> None:
         run()
     assert _stored(db, collections) == before, "a write of the path is made beside its transaction"
     assert unhindered.commits == 1
+
+
+#: A stored document that no longer satisfies its model x what may not be able to read it (#1061).
+BROKEN: dict[str, tuple[str, str, dict[str, Any]]] = {
+    "the watering note": (col.NOTIFICATIONS, "n_water_p1", {"status": "retired"}),
+    "the feeding note": (col.NOTIFICATIONS, "n_feed", {"status": "retired"}),
+    "the note of the series": (col.NOTIFICATIONS, "n_series", {"status": "retired"}),
+    "an old confirmation": (col.CARE_CONFIRMATIONS, "c_p1_1", {"action": "retired"}),
+    "a membership": (col.MEMBERSHIPS, "m1", {"role": "retired"}),
+    "an account": (col.USERS, USER, {"email": 5}),
+}
+
+
+@pytest.mark.parametrize("broken", BROKEN)
+@pytest.mark.parametrize("path", PATHS)
+def test_a_broken_document_the_answer_can_do_without_does_not_refuse_it(db, path: str, broken: str) -> None:
+    def answered() -> dict[str, int]:
+        PATHS[path][0]()
+        tasks = db.collection(col.TASKS).all()
+        counts = {name: db.collection(name).count() for name in (col.TASKS, col.CARE_CONFIRMATIONS, col.WATERING_LOGS)}
+        return {**counts, "closed": sum(task["status"] in ("completed", "skipped") for task in tasks)}
+
+    # Due again today, so that the members are asked who is told.
+    overdue = {"_key": "series", "due_date": _day(-3)}
+    db.collection(col.TASKS).update(overdue)
+    healthy = answered()
+    _garden(db)
+    db.collection(col.TASKS).update(overdue)
+    collection, key, damage = BROKEN[broken]
+    db.collection(collection).update({"_key": key, **damage})
+
+    assert answered() == healthy
+
+
+def test_members_that_cannot_be_read_do_not_refuse_a_series_that_is_due_again_today(db) -> None:
+    """Only then is somebody told of the next task at once. Within the last hour of the day it is due tomorrow."""
+    db.collection(col.MEMBERSHIPS).update({"_key": "m1", "role": "retired"})
+    db.collection(col.TASKS).update({"_key": "series", "recurrence_rule": "FREQ=HOURLY", "assigned_to_user_key": None})
+
+    _complete("series")
+
+    (following,) = [t for t in db.collection(col.TASKS).all() if t.get("parent_recurring_task_key") == "series"]
+    assert following["status"] == "pending"
+
+
+#: What the care state cannot be computed without: nothing is stored, and the refusal says why.
+NEEDED: dict[str, tuple[str, str, dict[str, Any]]] = {
+    "care profile": (col.CARE_PROFILES, "cp_p1", {"watering_interval_days": "often"}),
+    "plant": (col.PLANT_INSTANCES, "p1", {"planted_on": "long ago"}),
+}
+
+
+class TestABrokenDocumentTheAnswerNeeds:
+    @pytest.mark.parametrize("needed", NEEDED)
+    @pytest.mark.parametrize(
+        "path", ["complete a watering reminder", "skip a reminder", "log a watering of two plants"]
+    )
+    def test_a_single_answer_is_refused_by_name_with_nothing_stored(self, db, path: str, needed: str) -> None:
+        collection, key, damage = NEEDED[needed]
+        db.collection(collection).update({"_key": key, **damage})
+        before = _stored(db, {col.TASKS, col.CARE_CONFIRMATIONS, col.WATERING_LOGS, col.NOTIFICATIONS})
+
+        with pytest.raises(StoredDocumentInvalidError, match="p1") as refused:
+            PATHS[path][0]()
+
+        assert refused.value.details[0]["field"] in damage
+        assert _stored(db, set(before)) == before
+
+    @pytest.mark.parametrize("needed", NEEDED)
+    def test_a_batch_names_the_task_and_completes_the_others(self, db, needed: str) -> None:
+        collection, key, damage = NEEDED[needed]
+        db.collection(collection).update({"_key": key, **damage})
+
+        succeeded, failed = _batch("series", "water_p1", "water_p2", action="complete")
+
+        assert succeeded == ["series", "water_p2"]
+        assert [(each["key"], each["code"]) for each in failed] == [("water_p1", "STORED_DOCUMENT_INVALID")]
+        assert db.collection(col.TASKS).get("water_p1")["status"] == "pending"
+
+    def test_a_document_that_breaks_while_the_batch_is_stored_refuses_it_and_names_the_task(self, db) -> None:
+        store = CareReminderService.write_care_answer
+
+        def broken(self: CareReminderService, context: Any, answer: Any, **kwargs: Any) -> Any:
+            if answer.confirmation.plant_key == "p2":
+                Task.model_validate({"name": []})
+            return store(self, context, answer, **kwargs)
+
+        before = _stored(db, {col.TASKS, col.CARE_CONFIRMATIONS, col.WATERING_LOGS, col.NOTIFICATIONS})
+        with (
+            patch.object(CareReminderService, "write_care_answer", broken),
+            pytest.raises(StoredDocumentInvalidError, match="water_p2"),
+        ):
+            _batch("series", "water_p1", "water_p2", action="complete")
+        assert _stored(db, set(before)) == before
+
+
+def test_a_broken_task_beside_it_does_not_answer_a_stored_completion_with_an_error(db) -> None:
+    db.collection(col.TASKS).update({"_key": "water_p1", "due_date": _day(-2)})
+    db.collection(col.TASKS).update({"_key": "feed_p1", "priority": "retired"})
+
+    assert _complete("water_p1").task.status == "completed"
+
+
+def test_an_entry_without_a_zone_is_read_as_utc(db) -> None:
+    entered = datetime.now(UTC).replace(tzinfo=None, microsecond=0) - timedelta(days=8)
+
+    deps.get_watering_log_service().create_log(
+        WateringLog(logged_at=entered, volume_liters=1.0, plant_keys=["p1"], slot_keys=["s1"]), tenant_key=T
+    )
+
+    assert datetime.fromisoformat(_confirmed_now(db)["confirmed_at"]) == entered.replace(tzinfo=UTC)
+
+
+class TestTheReaderTapsANoteACompletionHolds:
+    """A completion holds the rows it closes until it commits (#1061): a conflict, never a 500."""
+
+    @pytest.fixture
+    def held(self, db):
+        other = db.begin_transaction(write=[col.NOTIFICATIONS])
+        other.collection(col.NOTIFICATIONS).update({"_key": "n_water_p1", "title": "held"})
+        yield other
+        with suppress(Exception):  # the test may have ended it
+            other.abort_transaction()
+
+    WRITES: dict[str, Callable[[ArangoNotificationRepository, Any], Any]] = {
+        "mark_read": lambda repo, row: repo.mark_read(row.key, datetime.now(UTC)),
+        "mark_acted": lambda repo, row: repo.mark_acted(row.key, datetime.now(UTC), "dismiss"),
+        "release": lambda repo, row: repo.release_care_confirmation(row, datetime.fromisoformat(_day(0))),
+        "claim": lambda repo, row: repo.claim_care_confirmation(row, "confirm", datetime.now(UTC)),
+        "reset_escalation": lambda repo, row: repo.reset_escalation_level(row.key, tenant_key=T, level=0),
+        "claim_escalation": lambda repo, row: repo.claim_escalation_level(
+            row.key, tenant_key=T, escalation_level=2, due_date=_day(0)
+        ),
+    }
+
+    @pytest.mark.parametrize("write", WRITES)
+    def test_every_write_says_conflict(self, db, write: str) -> None:
+        if write == "release":  # takes back only the claim it names
+            db.collection(col.NOTIFICATIONS).update({"_key": "n_water_p1", "acted_at": _day(0)})
+        repo = ArangoNotificationRepository(db)
+        row = repo.get("n_water_p1")
+        other = db.begin_transaction(write=[col.NOTIFICATIONS])
+        try:
+            other.collection(col.NOTIFICATIONS).update({"_key": "n_water_p1", "title": "held"})
+            with pytest.raises(WriteConflictError):
+                self.WRITES[write](repo, row)
+        finally:
+            other.abort_transaction()
+
+    @pytest.mark.parametrize("tap", ["read", "dismiss"])
+    def test_a_tap_waits_for_a_short_one(self, db, held, tap: str) -> None:
+        service = deps.get_notification_service()
+        release = Timer(0.2, held.commit_transaction)
+        release.start()
+        try:
+            if tap == "read":
+                row = service.mark_read("n_water_p1", T, user_key=USER)
+            else:
+                row = service.mark_acted("n_water_p1", T, "dismiss", user_key=USER)
+        finally:
+            release.join()
+
+        assert row is not None
+        assert row.title == "held"
+        assert (row.read_at if tap == "read" else row.acted_at) is not None
+
+
+def test_an_oversized_log_is_refused_whole_and_told_to_split(db, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(task_completion_repository, "_time_budget", lambda *_: 0.05)
+    before = _stored(db, {col.TASKS, col.CARE_CONFIRMATIONS, col.WATERING_LOGS, col.NOTIFICATIONS})
+
+    with pytest.raises(TransactionTimeBudgetExceededError, match="split the request"):
+        _log("p1", "p2")
+
+    assert _stored(db, set(before)) == before
 
 
 def _plant_row(db, plant: str = "p1") -> dict[str, Any]:

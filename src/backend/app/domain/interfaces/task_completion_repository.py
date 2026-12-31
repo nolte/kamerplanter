@@ -47,8 +47,8 @@ def without_transaction(
 ) -> Iterator[TransitionContext]:
     """The context of a service built without the transition: its own repositories, each write on its own.
 
-    For unit tests of a service alone; the DI factories always supply the transition
-    (``tests/unit/guards/test_one_completion_transition.py``). A repository the service has none of is not used by it.
+    For unit tests of a service alone; one over the database is not built without the transition
+    (:func:`require_transition`). A repository the service has none of is not used by it.
     """
     yield TransitionContext(
         tasks=cast("ITaskRepository", tasks),
@@ -57,6 +57,16 @@ def without_transaction(
         notifications=cast("INotificationRepository", notifications),
         atomic=False,
     )
+
+
+def require_transition(collaborator: object | None, *repositories: object | None, missing: str, service: str) -> None:
+    """Refuse to build *service* over the database without the completion transition (#1061).
+
+    Built all the same, it fell back to :func:`without_transaction`: task, log and confirmation were stored one by
+    one, and one that was refused left the others behind. Only a service over doubles may do that.
+    """
+    if collaborator is None and any(getattr(each, "is_database_backed", False) is True for each in repositories):
+        raise ValueError(f"{service} writes to the database: wire `{missing}`, or its answers are not atomic (F-9).")
 
 
 class ITaskCompletionRepository(ABC):
@@ -76,12 +86,16 @@ class ITaskCompletionRepository(ABC):
         """
 
     @abstractmethod
-    def transition(self, *, tenant_key: str, answers: int = 1) -> AbstractContextManager[TransitionContext]:
+    def transition(
+        self, *, tenant_key: str, answers: int = 1, spent_seconds: float = 0.0
+    ) -> AbstractContextManager[TransitionContext]:
         """Open the one transaction in which something is marked done, skipped or confirmed (F-9).
 
         Leaving the block commits; any exception takes back everything. Read what you need **before** opening it, and
         never call out of it: the time budget runs and the documents are locked. ``answers`` is how many reminders the
-        block answers; the budget grows with it. A conflict with another writer is
+        block answers; the budget grows with it, up to :data:`MAX_ANSWER_SECONDS` less the ``spent_seconds`` the
+        request took to prepare them. More work than that is refused with
+        :class:`TransactionTimeBudgetExceededError` and nothing is stored. A conflict with another writer is
         :class:`WriteConflictError`; nothing was written then, so the request can be repeated.
         """
 

@@ -206,7 +206,7 @@ class _Fixture:
             col.WF_HAS_PHASE: _RecordingCollection(col.WF_HAS_PHASE),
         }
         repo = ArangoTaskRepository(ReplayingDatabase(aql, collections))
-        service = TaskService(repo, MagicMock(), MagicMock())
+        service = TaskService(repo, MagicMock(), MagicMock(), completion=MagicMock())
 
         app = FastAPI()
         app.include_router(activity_plans_tenant_router, prefix="/api/v1/t/{tenant_slug}")

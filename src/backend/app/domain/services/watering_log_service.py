@@ -1,10 +1,13 @@
 from __future__ import annotations
 
+import time
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from app.common.exceptions import ValidationError
+from app.common.datetimes import as_utc
+from app.common.exceptions import TransactionTimeBudgetExceededError, ValidationError
 from app.common.source_changes import source_change_batch
+from app.common.stored_documents import naming_what_it_was_needed_for
 from app.common.tenant_guard import verify_tenant_ownership
 from app.domain.engines.nutrient_engine import RunoffAnalyzer
 from app.domain.engines.watering_engine import WateringEngine
@@ -14,8 +17,10 @@ from app.domain.interfaces.nutrient_plan_repository import INutrientPlanReposito
 from app.domain.interfaces.plant_instance_repository import IPlantInstanceRepository
 from app.domain.interfaces.planting_run_repository import IPlantingRunRepository
 from app.domain.interfaces.site_repository import ISiteRepository
+from app.domain.interfaces.task_completion_repository import require_transition
 from app.domain.interfaces.task_repository import ITaskRepository
 from app.domain.interfaces.watering_log_repository import IWateringLogRepository
+from app.domain.models.task_completion import MAX_ANSWER_SECONDS
 from app.domain.models.watering_log import (
     WateringLog,
     WateringLogFertilizer,
@@ -44,7 +49,7 @@ from app.domain.services.watering_confirmation_scope import (
 )
 
 if TYPE_CHECKING:
-    from app.domain.services.care_reminder_service import CareReminderService
+    from app.domain.services.care_reminder_service import CareAnswer, CareAnswered, CareReminderService
 
 
 class WateringLogService:
@@ -64,6 +69,7 @@ class WateringLogService:
         planned_method: PlannedMethod | None = None,
         left_out: PlantsLeftOut | None = None,
     ) -> None:
+        require_transition(care_service, repo, missing="care_service", service="WateringLogService")
         self._repo = repo
         # The plants of the run no plan waters now (#3450).
         self._left_out = left_out
@@ -98,7 +104,9 @@ class WateringLogService:
         """
         if not tenant_key:
             raise ValueError("create_log is tenant-scoped and requires a non-empty tenant_key (#2107).")
+        started = time.monotonic()
         log.tenant_key = tenant_key
+        log.logged_at = as_utc(log.logged_at)  # compared with stored instants below
         self._assert_fertilizers_visible(log)
         # The stored references under the log's tenant (#1872 C6, C7).
         if log.tank_fill_event_key:
@@ -132,17 +140,30 @@ class WateringLogService:
         # care profile is passed over without a word: nothing about it is written, and nothing is disclosed.
         care = self._care_service.for_one_action()
         log.logged_at = log.logged_at or datetime.now(UTC)
-        answers = [
-            answer
-            for plant_key in sorted(set(log.plant_keys) - {"_compat"})
-            if (answer := care.prepare_watering_log_answer(plant_key, log, tenant_key=tenant_key)) is not None
-        ]
-        with care.transition(tenant_key=tenant_key, answers=len(answers), watering_logs=self._repo) as context:
+        answers: list[CareAnswer] = []
+        for plant_key in sorted(set(log.plant_keys) - {"_compat"}):
+            spent = time.monotonic() - started
+            if spent > MAX_ANSWER_SECONDS / 2:  # storing takes longer than reading: this cannot end in time
+                raise TransactionTimeBudgetExceededError(
+                    "watering_log", budget_seconds=MAX_ANSWER_SECONDS / 2, elapsed_seconds=spent
+                )
+            with naming_what_it_was_needed_for(f"the watering of plant '{plant_key}'"):
+                answer = care.prepare_watering_log_answer(plant_key, log, tenant_key=tenant_key)
+            if answer is not None:
+                answers.append(answer)
+        answered: list[CareAnswered] = []
+        with care.transition(
+            tenant_key=tenant_key,
+            answers=len(answers),
+            spent_seconds=time.monotonic() - started,
+            watering_logs=self._repo,
+        ) as context:
             created = context.watering_logs.create(log)
-            answered = [
-                care.write_care_answer(context, answer, tenant_key=tenant_key, watering_log_key=created.key)
-                for answer in answers
-            ]
+            for answer in answers:
+                with naming_what_it_was_needed_for(f"the watering of plant '{answer.confirmation.plant_key}'"):
+                    answered.append(
+                        care.write_care_answer(context, answer, tenant_key=tenant_key, watering_log_key=created.key)
+                    )
         for each in answered:
             care.learn_from(each, tenant_key=tenant_key)
 

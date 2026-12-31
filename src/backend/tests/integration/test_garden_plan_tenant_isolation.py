@@ -109,6 +109,7 @@ from app.data_access.arango.planting_run_repository import ArangoPlantingRunRepo
 from app.data_access.arango.rotation_history_repository import ArangoRotationHistoryRepository
 from app.data_access.arango.site_repository import ArangoSiteRepository
 from app.data_access.arango.species_repository import ArangoSpeciesRepository
+from app.data_access.arango.task_completion_repository import ArangoTaskCompletionRepository
 from app.data_access.arango.task_repository import ArangoTaskRepository
 from app.data_access.knowledge.soil_hazard_knowledge_source import YamlSoilHazardKnowledgeSource
 from app.domain.engines.crop_rotation_validator import CropRotationValidator
@@ -772,7 +773,9 @@ def _client(db, *, tenant: str = A, role: TenantRole = TenantRole.LEAD, unscoped
         YamlSoilHazardKnowledgeSource(),
     )
     # REQ-053 WP 8.17: the decision on a suggested task (GP-API-040) over the real task repository.
-    tasks: Any = TaskService(ArangoTaskRepository(db), HSTValidator(), DependencyResolver())
+    tasks: Any = TaskService(
+        ArangoTaskRepository(db), HSTValidator(), DependencyResolver(), completion=ArangoTaskCompletionRepository(db)
+    )
     if unscoped:
         tasks = _Unscoped(tasks)
         bed_photos = _Unscoped(bed_photos)

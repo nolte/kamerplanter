@@ -66,6 +66,7 @@ from app.data_access.arango.watering_repository import ArangoWateringRepository
 from app.domain.engines.dependency_resolver import DependencyResolver
 from app.domain.engines.watering_engine import WateringEngine
 from app.domain.models.tenant_context import TenantContext
+from app.domain.services.care_reminder_service import CareReminderService
 from app.domain.services.feeding_service import FeedingService
 from app.domain.services.harvest_service import HarvestService
 from app.domain.services.task_service import TaskService
@@ -316,7 +317,7 @@ def _task_client(tasks: list[dict[str, Any]] | None = None) -> TestClient:
     repo = ArangoTaskRepository(ReplayingDatabase(aql))
     # The real dependency resolver: the queue filters its result through it, and a
     # MagicMock would return an empty set and mask what the query returned.
-    service = TaskService(repo, MagicMock(), DependencyResolver())
+    service = TaskService(repo, MagicMock(), DependencyResolver(), completion=MagicMock())
     return _client(tasks_router, get_task_service, service)
 
 
@@ -425,7 +426,7 @@ class TestTaskComments:
         collection = MagicMock()
         collection.get.side_effect = lambda key: tasks.get(key)
         repo = ArangoTaskRepository(ReplayingDatabase(aql, {col.TASKS: collection}))
-        service = TaskService(repo, MagicMock(), DependencyResolver())
+        service = TaskService(repo, MagicMock(), DependencyResolver(), completion=MagicMock())
         return _client(tasks_router, get_task_service, service)
 
     def test_a_foreign_task_key_is_not_found_rather_than_forbidden(self):
@@ -565,7 +566,9 @@ def _watering_log_client() -> TestClient:
     aql.route("FOR fk IN @fert_keys", lambda q, b: [])
 
     repo = ArangoWateringLogRepository(ReplayingDatabase(aql))
-    service = WateringLogService(repo, WateringEngine(), MagicMock())
+    service = WateringLogService(
+        repo, WateringEngine(), MagicMock(), care_service=CareReminderService(MagicMock(), MagicMock())
+    )
     return _client(watering_logs_router, get_watering_log_service, service)
 
 

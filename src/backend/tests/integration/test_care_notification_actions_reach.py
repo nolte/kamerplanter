@@ -973,6 +973,51 @@ class TestARepeatedConfirmation:
         assert (answer.status_code, len(attempts)) == (200, 2), answer.text
         assert _watered(db) == (1, 1)
 
+    @pytest.mark.parametrize("started", [0, -2], ids=["began after the tap", "began before the tap"])
+    @pytest.mark.parametrize("task_key", ["k1", None], ids=["the row names the task", "the row names none"])
+    def test_a_care_overview_that_confirms_first_leaves_nothing_to_repeat(
+        self, db, client, task, task_key, started
+    ) -> None:  # noqa: ANN001
+        """The overview's confirmation commits between "Done" being claimed and its second attempt (#1061)."""
+        db.collection(col.NOTIFICATIONS).insert(_plant_row(task_key=task_key))
+        create, attempts = ArangoCareReminderRepository.create_confirmation_logged, []
+
+        def the_overview_first(self: Any, confirmation: Any, **kwargs: Any) -> Any:
+            attempts.append(1)
+            if len(attempts) == 1:
+                _confirm_in_the_overview()
+                raise WriteConflictError(col.CARE_CONFIRMATIONS)
+            if len(attempts) == 2:
+                confirmation.confirmed_at += timedelta(seconds=started)
+            return create(self, confirmation, **kwargs)
+
+        with patch.object(ArangoCareReminderRepository, "create_confirmation_logged", the_overview_first):
+            answer = _act(client, "n1", "confirm")
+
+        assert answer.status_code == 200, answer.text
+        assert _watered(db) == (1, 1)
+
+    def test_a_task_completed_just_before_the_transaction_opens_records_nothing_more(
+        self,
+        db,  # noqa: ANN001
+        client,  # noqa: ANN001
+        plant_row,  # noqa: ANN001
+    ) -> None:
+        """ "Once per announced task" is decided inside the transaction (#1061)."""
+        opened, transition = [], CareReminderService.transition
+
+        def another_first(self: Any, **kwargs: Any) -> Any:
+            opened.append(1)
+            if len(opened) == 1:
+                _confirm_in_the_overview()
+            return transition(self, **kwargs)
+
+        with patch.object(CareReminderService, "transition", another_first):
+            answer = _act(client, plant_row, "confirm", "k1")
+
+        assert (answer.status_code, len(opened)) == (200, 2), answer.text
+        assert _watered(db) == (1, 1)
+
     @pytest.mark.parametrize("tapped", ["plant", "daily"])
     def test_a_task_reopened_after_a_mistaken_tap_is_announced_and_confirmable_again(
         self,

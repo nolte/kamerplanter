@@ -55,7 +55,9 @@ from app.data_access.arango.watering_log_repository import ArangoWateringLogRepo
 from app.data_access.arango.watering_repository import ArangoWateringRepository
 from app.domain.engines.dependency_resolver import DependencyResolver
 from app.domain.engines.watering_engine import WateringEngine
+from app.domain.interfaces.task_completion_repository import without_transaction
 from app.domain.models.tenant_context import TenantContext
+from app.domain.services.care_reminder_service import CareReminderService
 from app.domain.services.feeding_service import FeedingService
 from app.domain.services.harvest_service import HarvestService
 from app.domain.services.task_service import TaskService
@@ -297,7 +299,9 @@ def _watering_log_client() -> tuple[TestClient, _RecordingCollection]:
     aql.route("FOR pk IN @plant_keys", lambda q, b: [])
     aql.route("FOR fk IN @fert_keys", lambda q, b: [])
     repo = ArangoWateringLogRepository(ReplayingDatabase(aql, collections))
-    service = WateringLogService(repo, WateringEngine(), MagicMock())
+    service = WateringLogService(
+        repo, WateringEngine(), MagicMock(), care_service=CareReminderService(MagicMock(), MagicMock())
+    )
     return _client(watering_logs_router, get_watering_log_service, service), logs
 
 
@@ -413,7 +417,9 @@ def _task_client(role: TenantRole = TenantRole.GROWER) -> tuple[TestClient, _Rec
     aql.route("REMOVE", lambda q, b: [])
     aql.route("FOR doc IN", lambda q, b: [])
     repo = ArangoTaskRepository(ReplayingDatabase(aql, {col.TASKS: tasks}))
-    service = TaskService(repo, MagicMock(), DependencyResolver())
+    completion = MagicMock()
+    completion.transition.side_effect = lambda **_: without_transaction(tasks=repo)
+    service = TaskService(repo, MagicMock(), DependencyResolver(), completion=completion)
     return _client(tasks_router, get_task_service, service, role=role), tasks
 
 

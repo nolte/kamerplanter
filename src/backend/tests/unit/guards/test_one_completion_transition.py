@@ -10,13 +10,20 @@ from __future__ import annotations
 
 import ast
 import inspect
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
+from typing import Any
+from unittest.mock import MagicMock
 
 import pytest
 
 from app.common import dependencies
+from app.data_access.arango.care_reminder_repository import ArangoCareReminderRepository
+from app.data_access.arango.task_repository import ArangoTaskRepository
+from app.data_access.arango.watering_log_repository import ArangoWateringLogRepository
+from app.domain.services.care_reminder_service import CareReminderService
 from app.domain.services.task_service import TaskService
+from app.domain.services.watering_log_service import WateringLogService
 from tests.support.execution_guards import find_project_root
 
 _APP = find_project_root(Path(__file__)) / "app"
@@ -146,3 +153,30 @@ def test_the_factories_wire_the_transition(factory: str) -> None:
 def test_a_task_service_with_a_care_mirror_and_no_transition_is_refused() -> None:
     with pytest.raises(ValueError, match="completion"):
         TaskService(None, None, None, care_mirror=lambda: None)  # type: ignore[arg-type,return-value]
+
+
+#: Service x what it cannot be built without as soon as its repository writes to the database (#1061).
+_WITHOUT_THE_TRANSITION: dict[str, tuple[Callable[[Any], object], str]] = {
+    "TaskService": (lambda db: TaskService(ArangoTaskRepository(db), MagicMock(), MagicMock()), "completion"),
+    "CareReminderService": (
+        lambda db: CareReminderService(ArangoCareReminderRepository(db), MagicMock()),
+        "completion",
+    ),
+    "CareReminderService, only its tasks stored": (
+        lambda db: CareReminderService(MagicMock(), MagicMock(), ArangoTaskRepository(db)),
+        "completion",
+    ),
+    "WateringLogService": (
+        lambda db: WateringLogService(ArangoWateringLogRepository(db), MagicMock(), MagicMock()),
+        "care_service",
+    ),
+}
+
+
+@pytest.mark.parametrize("service", _WITHOUT_THE_TRANSITION)
+def test_a_service_over_the_database_is_not_built_without_it(service: str) -> None:
+    """Built all the same, it stored task, log and confirmation one by one, and a refused one left the others."""
+    build, missing = _WITHOUT_THE_TRANSITION[service]
+
+    with pytest.raises(ValueError, match=missing):
+        build(MagicMock())

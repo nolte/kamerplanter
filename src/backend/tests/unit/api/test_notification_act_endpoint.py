@@ -57,7 +57,7 @@ class _CareStub:
         self.confirm_calls: list[dict] = []
 
     def confirm_announced_reminder(
-        self, plant_key, reminder_type, *, announced_task_key=None, tenant_key="", user_key=""
+        self, plant_key, reminder_type, *, announced_task_key=None, tenant_key="", user_key="", answered_since=None
     ):
         self.confirm_calls.append(
             {

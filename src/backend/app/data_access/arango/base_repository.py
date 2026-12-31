@@ -195,6 +195,10 @@ class BaseArangoRepository[TModel: BaseModel]:
     #: returning documents of *all* tenants (SEC-B4 cross-tenant leak guard).
     is_tenant_scoped: bool = False
 
+    #: What it writes is stored for good. A service that closes tasks or records care refuses to be built over such a
+    #: repository without the completion transition (``require_transition``, F-9).
+    is_database_backed: bool = True
+
     #: Why a repository whose model declares ``tenant_key`` deliberately leaves
     #: :attr:`is_tenant_scoped` off (MT-023, #2119). A tenant-bearing repository
     #: either sets the flag or states its reason here; leaving both unset is a

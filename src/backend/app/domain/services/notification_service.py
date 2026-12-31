@@ -481,7 +481,7 @@ class NotificationService:
         # notification-write-ok: user-action: the reader marked their own row read
         # (REQ-030 §5.2). Nothing at the source changed — the reader did — so this write
         # is not on the propagation path.
-        return self._notification_repo.mark_read(notification_key, datetime.now(UTC))
+        return _again_after_a_conflict(lambda: self._notification_repo.mark_read(notification_key, datetime.now(UTC)))
 
     def mark_acted(
         self,
@@ -509,9 +509,11 @@ class NotificationService:
         require_accepted_action(notif, action_id)
         if action_id == DISMISS_ACTION and notif.acted_at is not None and notif.acted_action_id is not None:
             return notif
-        # notification-write-ok: user-action: the reader acted on their own row
-        # (REQ-030 §5.2), same class as mark_read above.
-        return self._notification_repo.mark_acted(notification_key, datetime.now(UTC), action_id)
+        return _again_after_a_conflict(
+            # notification-write-ok: user-action: the reader acted on their own row
+            # (REQ-030 §5.2), same class as mark_read above.
+            lambda: self._notification_repo.mark_acted(notification_key, datetime.now(UTC), action_id)
+        )
 
     def confirm_care_notification(
         self,
@@ -561,10 +563,17 @@ class NotificationService:
         if claim is not None and claim[1] and not repeated:
             try:
                 # Atomic with the rows a second call may be claiming right now (F-9): refused, it stored nothing, while
-                # that second call was told "done". So it is tried again; a task completed meanwhile records nothing.
+                # that second call was told "done". So it is tried again; care recorded meanwhile records nothing. A
+                # call that names no task has only the window to tell: what began before the tap may commit after it.
+                since = now if task_key_given else now - CONFIRM_REPLAY_WINDOW
                 _again_after_a_conflict(
                     lambda: care.confirm_announced_reminder(
-                        plant_key, reminder_type, announced_task_key=task_key, tenant_key=tenant_key, user_key=user_key
+                        plant_key,
+                        reminder_type,
+                        announced_task_key=task_key,
+                        tenant_key=tenant_key,
+                        user_key=user_key,
+                        answered_since=since,
                     )
                 )
             except Exception:

@@ -155,7 +155,7 @@ class FakeCompletionRepo(ITaskCompletionRepository):
     def task_event(self, task_key, *, tenant_key):
         return self.open_event if self.open_event and self.open_event.task_key == task_key else None
 
-    def transition(self, *, tenant_key, answers=1):
+    def transition(self, *, tenant_key, answers=1, spent_seconds=0.0):
         stores = [self._tasks.store, self._tasks.created, self.completed]
         return fake_transition(**self._context, stores=stores)
 
