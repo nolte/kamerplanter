@@ -35,6 +35,7 @@ _DOCUMENTS = (
     col.TASK_COMMENTS,
     col.TASK_AUDIT_ENTRIES,
     col.TASK_TEMPLATES,
+    col.WORKFLOW_TEMPLATES,
 )
 _EDGES = (
     col.HAS_TASK,
@@ -204,7 +205,18 @@ def test_create_tasks_atomic_refuses_a_foreign_tenants_task_and_writes_nothing(d
 
 def _task_templates(database) -> None:
     templates = database.collection(col.TASK_TEMPLATES)
-    templates.insert({"_key": "tt_refill", "tenant_key": "", "name": "Refill soil", "days_offset": 0})
+    # A shared step is one below a shared plan, as the seeds write it; a step without owner and plan is nobody's (F-61).
+    database.collection(col.WORKFLOW_TEMPLATES).insert({"_key": "wt_shared", "tenant_key": "", "name": "Raised bed"})
+    templates.insert(
+        {
+            "_key": "tt_refill",
+            "tenant_key": "",
+            "workflow_template_key": "wt_shared",
+            "name": "Refill soil",
+            "days_offset": 0,
+        }
+    )
+    templates.insert({"_key": "tt_nobodys", "tenant_key": "", "name": "Left behind", "days_offset": 0})
     templates.insert({"_key": "tt_own", "tenant_key": A, "name": "Cover", "days_offset": 10})
     templates.insert({"_key": "tt_foreign", "tenant_key": B, "name": "Theirs", "days_offset": 0})
 
@@ -226,12 +238,13 @@ def test_the_recurring_tasks_of_a_bed_template_are_stored_with_their_rule_and_bo
     assert instance_of == sorted((f"{col.TASKS}/{t.key}", f"{col.TASK_TEMPLATES}/{t.template_key}") for t in created)
 
 
-def test_a_foreign_task_template_writes_no_task_and_no_edge(database, repo) -> None:
+@pytest.mark.parametrize("refused", ["tt_foreign", "tt_nobodys"])
+def test_a_foreign_task_template_writes_no_task_and_no_edge(database, repo, refused: str) -> None:
     _task_templates(database)
     service = TaskService(repo, HSTValidator(), DependencyResolver())
 
     with pytest.raises(NotFoundError):
-        service.create_recurring_tasks_for_bed(["tt_refill", "tt_foreign"], bed_key="bed_new", tenant_key=A)
+        service.create_recurring_tasks_for_bed(["tt_refill", refused], bed_key="bed_new", tenant_key=A)
 
     assert list(database.collection(col.TASKS).all()) == []
     assert list(database.collection(col.HAS_TASK).all()) == []
