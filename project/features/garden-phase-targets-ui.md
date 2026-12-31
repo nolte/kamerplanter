@@ -50,23 +50,23 @@ Luftfeuchte zum Ziel passen würde.
 
 ## Acceptance criteria
 
-- [ ] **acceptance-1** Ein Mitglied mit `grower` oder `lead` ändert auf der Pflanzenseite ein Ziel; die Seite zeigt es als eigenen Wert mit dem Katalogwert daneben, auch auf einer anderen Pflanze derselben Art und Phase.
-- [ ] **acceptance-2** Einzelne Werte und alle zusammen lassen sich auf den Katalog zurücksetzen; danach steht dort der aktuelle Katalogwert.
-- [ ] **acceptance-3** Der Dialog nennt vor dem Speichern Art, Phase und dass die Änderung für alle diese Pflanzen im Garten gilt; Felder tragen Einheit und erklärenden Hilfetext.
-- [ ] **acceptance-4** Widerspricht das eigene VPD-Ziel Temperatur und Luftfeuchte, bleibt es stehen, und ein Hinweis nennt den berechneten Wert und die passende Luftfeuchte. Werte weit vom Katalog lassen sich nach einem Hinweis speichern; unmögliche werden am Feld erklärt.
-- [ ] **acceptance-5** Mit `viewer` sind Werte und Herkunft sichtbar, aber keine Bedienelemente zum Ändern. Die Anzeige bleibt für jede Erfahrungsstufe gleich; im Dialog stehen PPFD, VPD und CO2 ab der Stufe `expert`, darunter hinter „Alle Felder anzeigen“, ein schon gesetzter Wert immer. Im Light-Modus ändert die Pflanzenseite den Garten, nie den Katalog.
-- [ ] **acceptance-6** Gibt es keinen Katalogwert, steht das dort, und ein eigener Wert lässt sich trotzdem setzen. „Kein VPD-Ziel“ ist wählbar und wird anders angezeigt als „nicht gesetzt“. Eigene Werte ohne passende Phase werden an der Art angezeigt und lassen sich löschen.
-- [ ] **acceptance-7** Dialog und Anzeige sind per Tastatur bedienbar, haben Touch-Ziele ab 48 px und funktionieren unter 600 px; alle Texte und die Nutzerdoku gibt es auf Deutsch und Englisch.
+- [x] **acceptance-1** Ein Mitglied mit `grower` oder `lead` ändert auf der Pflanzenseite ein Ziel; die Seite zeigt es als eigenen Wert mit dem Katalogwert daneben, auch auf einer anderen Pflanze derselben Art und Phase.
+- [x] **acceptance-2** Einzelne Werte und alle zusammen lassen sich auf den Katalog zurücksetzen; danach steht dort der aktuelle Katalogwert.
+- [x] **acceptance-3** Der Dialog nennt vor dem Speichern Art, Phase und dass die Änderung für alle diese Pflanzen im Garten gilt; Felder tragen Einheit und erklärenden Hilfetext.
+- [x] **acceptance-4** Widerspricht das eigene VPD-Ziel Temperatur und Luftfeuchte, bleibt es stehen, und ein Hinweis nennt den berechneten Wert und die passende Luftfeuchte. Werte weit vom Katalog lassen sich nach einem Hinweis speichern; unmögliche werden am Feld erklärt.
+- [x] **acceptance-5** Mit `viewer` sind Werte und Herkunft sichtbar, aber keine Bedienelemente zum Ändern. Die Anzeige bleibt für jede Erfahrungsstufe gleich; im Dialog stehen PPFD, VPD und CO2 ab der Stufe `expert`, darunter hinter „Alle Felder anzeigen“, ein schon gesetzter Wert immer. Im Light-Modus ändert die Pflanzenseite den Garten, nie den Katalog.
+- [x] **acceptance-6** Gibt es keinen Katalogwert, steht das dort, und ein eigener Wert lässt sich trotzdem setzen. „Kein VPD-Ziel“ ist wählbar und wird anders angezeigt als „nicht gesetzt“. Eigene Werte ohne passende Phase werden an der Art angezeigt und lassen sich löschen.
+- [x] **acceptance-7** Dialog und Anzeige sind per Tastatur bedienbar, haben Touch-Ziele ab 48 px und funktionieren unter 600 px; alle Texte und die Nutzerdoku gibt es auf Deutsch und Englisch.
 
 ## Test hooks
 
-- **acceptance-1** — vitest beside `PlantInstanceDetailPagePhaseTargets.test.tsx`; E2E in `tests/e2e/test_req003_phasensteuerung.py` with two plants of one species — pending
-- **acceptance-2** — vitest: reset one, reset all, catalogue changed in between — pending
-- **acceptance-3** — vitest on the dialog text — pending
-- **acceptance-4** — vitest: contradiction, far value, refused value — pending
-- **acceptance-5** — vitest per role and per experience level, incl. a set expert value as beginner; light mode case; `deleteControlsRoleGated.test.ts` stays green — pending
-- **acceptance-6** — vitest: no catalogue value; "no VPD target" chosen and reset; orphaned own value — pending
-- **acceptance-7** — axe check, `resizeViewport` at 599 px, i18n key parity, `mkdocs build --strict` — pending
+- **acceptance-1** — `src/frontend/src/test/pages/GardenPhaseTargets.test.tsx` ("sends only the changed target", "shows an own value with the catalogue value beside it"), the other plant: `test_garden_phase_targets_reach.py::test_an_own_value_reaches_every_plant_of_the_species_in_the_phase_and_no_other`; E2E `tests/e2e/test_req003_phasensteuerung.py::TestGardenPhaseTargets` (TC-003-050, written, not run yet)
+- **acceptance-2** — `src/frontend/src/test/pages/GardenPhaseTargets.test.tsx` ("resets one target to the catalogue value of today", "resets all own targets at once")
+- **acceptance-3** — `src/frontend/src/test/pages/GardenPhaseTargets.test.tsx` ("says before saving which plants the change reaches")
+- **acceptance-4** — `src/frontend/src/test/pages/GardenPhaseTargets.test.tsx` ("keeps a contradicting VPD target", "stores a value far from the catalogue", "explains a refused night at the field", "refuses an impossible value")
+- **acceptance-5** — `src/frontend/src/test/pages/GardenPhaseTargets.test.tsx` (one case per role and per level, "shows a beginner an expert target the garden already set"); the dialog only calls the garden route, in both modes
+- **acceptance-6** — `src/frontend/src/test/pages/GardenPhaseTargets.test.tsx` ("says that the catalogue has no value", "tells no VPD target from not set", "Own targets of a phase that is gone")
+- **acceptance-7** — `src/frontend/src/test/pages/GardenPhaseTargets.test.tsx` ("is accessible, card and dialog, and fills the screen at 599 px", focus after a reset), `src/frontend/src/test/i18n/keyCatalog.test.ts`, `mkdocs build --strict`; the 48 px targets were read in the code, not measured
 
 ## Consistency notes
 

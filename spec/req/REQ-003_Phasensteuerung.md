@@ -7,13 +7,14 @@ Kategorie: Wachstumslogik
 Fokus: Beides
 Technologie: Python, ArangoDB
 Status: Entwurf
-Version: 2.37 (#3477: Klima- und Nährstoffziele einer Pflanze über den Phasennamen, §3 Artabweichungen); 2.36 (#3446: Zyklus-Neustart führt in die erste Wachstumsphase nach der Ruhe, REQ-047 §3.5.1); 2.35 (#3433: erwarteter Erntebeginn einer Pflanze hat einen Ort, §3 Artabweichungen); 2.34 (#3420: Rückgängigmachen des letzten Durchlaufwechsels ist kein Rückwärtswechsel, §3 1a); 2.33 (#3402: Erntebeginn der Speisezwiebel in `vegetative`); 2.32 (#3402: Erntebeginn innerhalb der Phase, `harvest_from_day`); 2.31 (#3402: Artabweichungen an der Sequenz-Bindung, D1-Erntefenster berichtigt); 2.30 (#3417: `vpd_target_kpa` darf leer sein); 2.29 (#3404: automatische Wechsel bleiben für Pflanzen eines aktiven Durchlaufs erlaubt, §3 1a); 2.28 (#3404: Run-Membership-Guard mit Ausnahme für vorzeitiges Schossen, §3 1a); 2.27 (#3152 F-35: vorzeitiges Schossen im Phasensequenz-Modell, E6); 2.26 (#2888 F-20: `juglone` ist kein Erreger eines Ausfalls); 2.25 (#2888 F-19: E5-Tabelle trennt `unknown` von leerer Ursache); 2.24 (#2888 F-19: Feldnamen von Erreger und Bestätigung am Ausfall, E5); 2.23 (#2888 F-18: Ursache `bolting` und Ursachenklasse `failure_cause_class` am Ausfall, E5); 2.22 (#2857 Teil B: `photoperiod_type = unspecified` als Vorgabe, kein Photo-Trigger); 2.21 (#2857: Herkunft der Lichtdauer `photoperiod_source` am Anforderungsprofil); 2.20 (E8: keine EC-Skalierung nach Zehrerstufe, E-17 Variante A); 2.19 (Rechte-Tabelle auf REQ-049 §3.3/§3.4 umgestellt)
+Version: 2.38 (#3460: eigene Klima- und Lichtziele eines Gartens je Art und Phase, §3a); 2.37 (#3477: Klima- und Nährstoffziele einer Pflanze über den Phasennamen, §3 Artabweichungen); 2.36 (#3446: Zyklus-Neustart führt in die erste Wachstumsphase nach der Ruhe, REQ-047 §3.5.1); 2.35 (#3433: erwarteter Erntebeginn einer Pflanze hat einen Ort, §3 Artabweichungen); 2.34 (#3420: Rückgängigmachen des letzten Durchlaufwechsels ist kein Rückwärtswechsel, §3 1a); 2.33 (#3402: Erntebeginn der Speisezwiebel in `vegetative`); 2.32 (#3402: Erntebeginn innerhalb der Phase, `harvest_from_day`); 2.31 (#3402: Artabweichungen an der Sequenz-Bindung, D1-Erntefenster berichtigt); 2.30 (#3417: `vpd_target_kpa` darf leer sein); 2.29 (#3404: automatische Wechsel bleiben für Pflanzen eines aktiven Durchlaufs erlaubt, §3 1a); 2.28 (#3404: Run-Membership-Guard mit Ausnahme für vorzeitiges Schossen, §3 1a); 2.27 (#3152 F-35: vorzeitiges Schossen im Phasensequenz-Modell, E6); 2.26 (#2888 F-20: `juglone` ist kein Erreger eines Ausfalls); 2.25 (#2888 F-19: E5-Tabelle trennt `unknown` von leerer Ursache); 2.24 (#2888 F-19: Feldnamen von Erreger und Bestätigung am Ausfall, E5); 2.23 (#2888 F-18: Ursache `bolting` und Ursachenklasse `failure_cause_class` am Ausfall, E5); 2.22 (#2857 Teil B: `photoperiod_type = unspecified` als Vorgabe, kein Photo-Trigger); 2.21 (#2857: Herkunft der Lichtdauer `photoperiod_source` am Anforderungsprofil); 2.20 (E8: keine EC-Skalierung nach Zehrerstufe, E-17 Variante A); 2.19 (Rechte-Tabelle auf REQ-049 §3.3/§3.4 umgestellt)
 ```
 
 ### Changelog
 
 | Version | Datum | Änderungen |
 |---------|-------|-----------|
+| 2.38 | 2026-12-31 | **#3460 (F-58, F-59; Betreiberentscheidungen 2026-12-30 und 2026-12-31):** Ein Garten kann eigene Klima- und Lichtziele je Art und Phase setzen und auf den Katalogwert zurücksetzen (neuer §3a). Eine Stelle löst auf, welcher Wert gilt; Pflanzenseite, Beetplaner und Gießvorschlag nutzen sie. Die Grenzen im Modell von §3 „Datenvalidierung“ gelten nicht für den Katalog (berichtigt). Additiv, keine Migration. |
 | 2.37 | 2026-12-31 | **#3477:** Welche Klima- und Nährstoffziele für die aktuelle Phase einer Pflanze gelten, steht an einem Ort (neuer Absatz „Zielwerte der aktuellen Phase einer Pflanze“). Pflanzen mit Phasensequenz zeigten auf der Pflanzenseite keine, weil der Schlüssel ihres Sequenz-Eintrags als Schlüssel einer Wachstumsphase gelesen wurde. Ziele gibt es nur aus Wachstumsphasen der eigenen, lesbaren Art; das gilt auch für den Beetplaner. Die Pflanzenkarten im Dashboard nennen die Phase auch bei Arten mit Phasensequenz. Neuer Endpunkt `GET …/phases/current/targets`. Additiv, keine Migration. |
 | 2.36 | 2026-12-30 | **#3446 (Betreiberentscheidung 2026-12-30):** Ist der Neustart-Eintrag einer Sequenz selbst eine Ruhephase, führt der Zyklus-Neustart in die nächste Wachstumsphase. Der Wechsel aus der Ruhe, die den Umlauf schließt, in eine beliebige Wachstumsphase beginnt den neuen Zyklus; `cycle_number` steigt je Umlauf genau einmal. Regel und Zählweise: REQ-047 §3.5.1. |
 | 2.35 | 2026-12-30 | **#3433:** Der erwartete Erntebeginn einer Pflanze hat genau einen Ort im Backend und folgt der wirksamen Phasensequenz der Art; Pflanzenseite, Kalender-Phasenbalken, Gießvorschau, Sortenseite und Phasenvorlagen eines Workflows lesen dieselben Phasen (neuer Absatz „Erwarteter Erntebeginn“ nach den Artabweichungen). Neue Felder `expected_harvest_date` und `is_harvest_open` in `GET …/phases/current`. |
@@ -1334,7 +1335,11 @@ from typing import Literal, Optional, Tuple
 from pydantic import BaseModel, Field, field_validator
 
 class RequirementProfileDefinition(BaseModel):
-    """Ressourcen-Anforderungen einer Phase"""
+    """Ressourcen-Anforderungen einer Phase
+
+    Berichtigt (v2.38): Die Bereiche unten sind Richtwerte für neue Profile. Der Katalog prüft sie nicht und enthält
+    gewollt Werte außerhalb (Schnittlauch in der Ruhe: 5/0 °C). Die Grenzen eigener Werte eines Gartens stehen in §3a.
+    """
 
     light_ppfd_target: int = Field(ge=0, le=2000, description="μmol/m²/s")
     dli_target_mol: Optional[float] = Field(
@@ -1604,7 +1609,7 @@ Welche Wachstumsphase die Ziele liefert, entscheidet genau eine Regel
 - Eine Art, die der Mandant nicht lesen darf, liefert einer Pflanze mit Phasensequenz keine Ziele.
 
 `GET /api/v1/plant-instances/{key}/phases/current/targets` liefert beide Profile; ein leeres Profil (`null`) heißt, dass
-der Katalog keinen Wert hat. Die Pflanzenseite sagt das und bietet dort nicht an, Standardwerte zu erzeugen: Die Profile
+der Katalog keinen Wert hat. Klima- und Lichtziele tragen die eigenen Werte des Gartens (§3a). Die Pflanzenseite sagt das und bietet dort nicht an, Standardwerte zu erzeugen: Die Profile
 gehören dem Katalog, nicht der Pflanze.
 
 <!-- Spec-Audit 2026-07-02 D4: Maturity-gated Phasenverzweigung (Juvenil-Skip) -->
@@ -1670,6 +1675,66 @@ von `GrowthPhase`/`seasonal_cycles` entkoppelt. Anbindung:
   (REQ-003) beschreiben denselben Zyklus auf zwei Ebenen und müssen konsistent sein (analog D5-Invariante).
 
 <!-- Spec-Audit 2026-07-02 D8-D13: Lifecycle-Vollständigkeits-Audit (Abgleich kanonisches Phasen-Vokabular ↔ Seed-Daten, 210 Arten). Quelle: spec/analysis/lifecycle-flow-completeness-audit.md -->
+## 3a. Eigene Klima- und Lichtziele eines Gartens (#3460)
+
+Ein Garten kann Klima- und Lichtziele einer Phase für sich ändern. Der Katalog und andere Gärten bleiben unverändert.
+
+**Geltung.** Ein eigener Wert gilt für Garten + Art + Phase, für alle Pflanzen dieser Art in dieser Phase, mit und ohne
+Phasensequenz. Die Phase wird über ihren **Namen** bestimmt. Eine andere Art mit derselben Sequenz ist nicht betroffen.
+Werte je Standort, Durchlauf oder einzelner Pflanze gibt es nicht.
+
+**Speicherung.** Collection `garden_phase_targets`: ein Datensatz je (`tenant_key`, `species_key`, `phase_name`),
+eindeutig indiziert, nur mit den gesetzten Feldern und ohne Bezug auf ein Konto. Wird der letzte Wert zurückgesetzt,
+verschwindet der Datensatz. Was nicht gesetzt ist, folgt dem Katalog, auch einer späteren Korrektur.
+
+| Feld | Einheit | Grenzen | Weit vom Katalog (Hinweis) |
+|---|---|---|---|
+| `light_ppfd_target` | µmol/m²/s | 0–2000 | über 125 % oder unter 50 % |
+| `photoperiod_hours` | h | 0–24 | ab 2 h |
+| `temperature_day_c`, `temperature_night_c` | °C | −10 bis 45 | ab 5 °C |
+| `humidity_day_percent`, `humidity_night_percent` | % | 0–100 | ab 15 Punkte |
+| `vpd_target_kpa` oder `no_vpd_target` | kPa | 0–5 | ab 0,4 kPa |
+| `co2_ppm` | ppm | 0–2000 | über 125 % oder unter 50 % |
+
+Die Schwellen der letzten Spalte sind bei der Planung gesetzt und nicht belegt.
+
+**Welcher Wert gilt.** Genau eine Stelle entscheidet (`app/domain/engines/phase_target_resolver.py`). Leser sind die
+Pflanzenseite, die Beleuchtungshinweise im Beetplaner (REQ-053 §9.2a) und der Gießvorschlag. Nur die Katalogpflege liest
+den bloßen Katalogwert.
+
+1. Je Feld gewinnt der eigene Wert, sonst gilt der Katalog. Jede Antwort nennt den geltenden Wert, den Katalogwert und
+   die Herkunft: `garden`, `catalogue`, `climate` (Regel 3) oder `none`.
+2. Ein eigenes VPD-Ziel gilt immer, auch wenn es Temperatur und Luftfeuchte widerspricht. „Kein VPD-Ziel“ ist ein eigener
+   Wert, nicht dasselbe wie „nicht gesetzt“.
+3. Hat der Garten nur Temperatur oder Luftfeuchte am Tag gesetzt, gilt der **niedrigere** Wert aus Katalogziel und dem
+   VPD, der sich aus dem Klima ergibt: Zu trockene Luft schadet mehr als zu feuchte. Nennt der Katalog kein VPD-Ziel, wird
+   nichts berechnet.
+4. Eine eigene Beleuchtungsdauer gilt als belegt (`photoperiod_source = sourced`).
+5. Ohne eigene Werte gilt der Katalog, wie er ist, und ohne Hinweise.
+
+**Hinweise (`notes`)** lehnen nichts ab: `far_from_catalogue` (weit vom Katalog), `vpd_mismatch` (das VPD-Ziel weicht um
+mehr als 0,2 kPa vom berechneten ab; mit der Luftfeuchte, die zum Ziel passt) und `night_not_cooler` (eine spätere
+Katalogänderung hat das Paar ungültig gemacht).
+
+**Abgelehnt (422)** werden Werte außerhalb der Grenzen und eine Änderung der Temperatur, nach der die Nacht nicht kühler
+wäre als der Tag. Geprüft wird das geltende Paar aus eigenem und Katalogwert (`NIGHT_NOT_COOLER`, mit beiden Zahlen).
+
+**Phase nicht mehr vorhanden.** Eigene Werte einer Phase, die die Art nicht mehr hat, wirken nicht. Sie bleiben abrufbar
+(`phase_exists: false`), stehen auf der Artseite und lassen sich nur entfernen.
+
+**Schnittstelle** (unter `/api/v1/t/{tenant_slug}`): `GET /species/{key}/phase-targets` listet die Phasen mit eigenen
+Werten; `GET` und `PATCH /species/{key}/phase-targets/phase?phase_name=…` lesen und ändern eine Phase, `null` setzt
+zurück. `GET /plant-instances/{key}/phases/current/targets` nennt dasselbe unter `climate`.
+
+**Oberfläche.** Die Pflanzenseite zeigt alle Ziele mit Herkunft auf jeder Erfahrungsstufe. Der Dialog nennt vor dem
+Speichern Art, Phase und Geltung. PPFD, VPD und CO2 stehen darin ab der Stufe `expert`, darunter hinter „Alle Felder
+anzeigen“; ein schon gesetzter Wert steht dort immer.
+
+**Lebensdauer.** Eigene Werte stehen im Mandanten-Export und sind nach dem Import wieder da (REQ-056 §8). Sie werden mit
+dem Mandanten oder mit einer eigenen Art gelöscht.
+
+---
+
 ## Lifecycle-Vollständigkeits-Audit (D8–D13)
 
 Die 17 Engine-Kern-Phasen bilden die gängigen Archetypen ab (annuell, biennial, perennial,
@@ -2161,6 +2226,7 @@ Zustandslose Berechnungsendpunkte (VPD, GDD, Photoperiode) sind öffentlich zug�
 | Ressource | Lesen | Anlegen | Ändern | Löschen | Sonderaktionen |
 |-----------|-------|---------|--------|---------|----------------|
 | PlantInstances (Tenant-scoped) | Alle Rollen | Ab Gärtner | Ab Gärtner | Nur Leitung | — |
+| Eigene Phasenziele (§3a) | Alle Rollen | Ab Gärtner | Ab Gärtner, auch Zurücksetzen | — | — |
 | GrowthPhases (Tenant-scoped) | Alle Rollen | Ab Gärtner | Ab Gärtner | Nur Leitung | — |
 | Phase-Transitions (Tenant-scoped) | — | Ab Gärtner | Ab Gärtner | — | — |
 | Berechnungen (VPD, GDD, Photoperiode) | **Ohne Anmeldung** | — | — | — | Zustandslose Ableitung, kein Datensatz — die Standardregel oben gilt für diese Zeile **nicht** (siehe Absatz darüber). REQ-049 §3.1 kennt keinen Begriff für „unauthentifiziert"; er wird hier ausgeschrieben, statt ihn als „Alle Rollen" zu tarnen, was Mitgliedschaft voraussetzte |
@@ -2237,6 +2303,8 @@ Zustandslose Berechnungsendpunkte (VPD, GDD, Photoperiode) sind öffentlich zug�
 - [ ] **Batch All-or-Nothing:** Der Batch-Phasenwechsel-Endpoint lehnt den gesamten Batch mit HTTP 409 `error_code='phase.batch_run_owned'` ab, sobald mindestens eine Pflanze in der Liste Mitglied eines aktiven Runs ist. Response enthält Liste aller `conflicts` mit `plant_key` und `run_key`. Keine Pflanze des Batches wird transitioniert.
 - [ ] **Eine Stelle für den Guard:** Der Service des Einzelwechsels ist die einzige Stelle mit Run-Membership-Check — der API-Layer prüft nicht selbst, sondern lässt den Konflikt bis zum Exception-Handler durchlaufen.
 <!-- /Quelle: Widerspruchsanalyse W-003 -->
+
+- [ ] **Eigene Phasenziele (§3a, #3460):** Setzen, Anzeigen mit Herkunft und Katalogwert, Zurücksetzen; kein Leser liest am Resolver vorbei.
 
 ### Testszenarien:
 
