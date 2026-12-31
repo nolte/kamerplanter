@@ -34,6 +34,9 @@ class PlatformAdminPage(BasePage):
     USER_EDIT_BUTTONS = (By.CSS_SELECTOR, "[data-testid^='edit-user-']")
     PLANS_OPEN = (By.CSS_SELECTOR, "[data-testid='admin-plans-open']")
     PLANS_PAGE = (By.CSS_SELECTOR, "[data-testid='admin-plans-page']")
+    # F-55 — both modes; the card is its own chunk and settles into one of these.
+    DUPLICATES_CARD = (By.CSS_SELECTOR, "[data-testid='catalogue-duplicates-card']")
+    DUPLICATES_EMPTY = (By.CSS_SELECTOR, "[data-testid='catalogue-duplicates-empty']")
     PLANS_BACK = (By.CSS_SELECTOR, "[data-testid='plans-back']")
 
     def __init__(self, driver: WebDriver, base_url: str) -> None:
@@ -78,6 +81,11 @@ class PlatformAdminPage(BasePage):
             self.is_visible_within(locator, timeout=timeout)
             for locator in (self.OIDC_CARD, self.TENANT_EDIT_BUTTONS, self.USER_EDIT_BUTTONS)
         )
+
+    def reports_no_catalogue_duplicates(self, timeout: int = DEFAULT_TIMEOUT) -> bool:
+        """Whether the duplicates card finished loading and says there is nothing to resolve."""
+        self.scroll_into_view(self.wait_for_element_visible(self.DUPLICATES_CARD, timeout=timeout))
+        return self.is_visible_within(self.DUPLICATES_EMPTY, timeout=timeout)
 
     def open_plans_and_return(self, timeout: int = DEFAULT_TIMEOUT) -> None:
         """Open the plans page from the hub, then follow its back link to the hub."""

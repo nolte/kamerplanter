@@ -211,6 +211,8 @@ const NOT_LEAD_ONLY: Record<string, string> = {
  * whatever the hook returns.
  */
 const PLATFORM_ADMIN_ONLY: Record<string, string> = {
+  removeCatalogueDuplicate:
+    'admin/catalogue_duplicates/router.py — require_platform_admin (F-55)',
   // Already gated when this class was introduced — they are what made the missing
   // six visible by contrast.
   deleteActivity: 'activities/router.py — require_platform_admin (installation catalogue)',
@@ -236,7 +238,10 @@ const PLATFORM_ADMIN_PREDICATE = /usePlatformAdmin|useCanEditInstallationCatalog
  * Files reaching a platform-admin-only endpoint that must not carry the predicate.
  * Keyed the same way as {@link ALLOWLIST} and checked for obsolescence the same way.
  */
-const PLATFORM_ADMIN_ALLOWLIST: Record<string, string> = {};
+const PLATFORM_ADMIN_ALLOWLIST: Record<string, string> = {
+  'components/admin/CatalogueDuplicatesCard.tsx':
+    'admin/catalogue_duplicates/router.py — AdminPlatformPage renders the card only for isPlatformAdminUser, and the page sits behind RequirePlatformAdmin.',
+};
 
 /** Files that reach a lead-only endpoint but must not carry `canDelete`, with the reason. */
 const ALLOWLIST: Record<string, string> = {

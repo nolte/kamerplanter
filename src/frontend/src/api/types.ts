@@ -303,6 +303,8 @@ export interface ApiErrorDetail {
   purpose?: string | null;
   /** The day a care reminder is due (`YYYY-MM-DD`); set on the `reminder_not_due` detail of a 422 (REQ-030 §7). */
   due_date?: string | null;
+  /** How many entries of gardens refer to a shared catalogue entry; set on the `catalogue_entry_in_use` detail (F-55). */
+  references?: number | null;
   /** The planting run that owns the plant's phase; set on the `phase.run_owned` detail of a 409 (REQ-003 §3 1a). */
   run_key?: string;
   /** The refused value and the one it was compared with; set on the `NIGHT_NOT_COOLER` detail of a 422 (REQ-003 §3a). */
@@ -8267,4 +8269,35 @@ export interface OidcProviderTestResult {
   provider_type_check: OidcProviderTypeCheck;
   jwks_check: OidcJwksCheck;
   issuer_check: OidcIssuerCheck;
+}
+
+// ── Shared catalogue entries that carry one name (F-55) ──────────────
+
+export type SharedCatalogue =
+  | 'cultivars'
+  | 'substrates'
+  | 'phase_sequences'
+  | 'phase_sequence_entries'
+  | 'lifecycle_configs'
+  | 'growth_phases'
+  | 'nutrient_plans'
+  | 'workflow_phases'
+  | 'task_templates';
+
+export interface CatalogueDuplicateRow {
+  key: string;
+  /** The name to change; `null` where the entry is removed instead. */
+  name: string | null;
+  created_at: string | null;
+  /** Catalogue entries hanging on this one; `null` where none can. */
+  dependents: number | null;
+  /** The fields in which the entries differ, with this entry's values. */
+  differences: Record<string, unknown>;
+}
+
+export interface CatalogueDuplicateGroup {
+  catalogue: SharedCatalogue;
+  label: string;
+  resolved_by: 'rename' | 'remove';
+  rows: CatalogueDuplicateRow[];
 }

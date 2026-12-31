@@ -270,6 +270,15 @@ export function getReminderDueDate(error: unknown): string | null {
   return error.details.find((d) => d.code === 'reminder_not_due')?.due_date ?? null;
 }
 
+/**
+ * How many entries of gardens refer to the shared catalogue entry, or `null` when the error is not that refusal
+ * (409 `catalogue_entry_in_use`, F-55).
+ */
+export function getGardenReferences(error: unknown): number | null {
+  if (!isApiError(error)) return null;
+  return error.details.find((d) => d.code === 'catalogue_entry_in_use')?.references ?? null;
+}
+
 /** Backend error code of a throttled step-up confirmation (429, #1816). */
 const STEP_UP_LOCKED = 'STEP_UP_LOCKED';
 

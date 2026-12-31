@@ -2,7 +2,7 @@
 req_id: REQ-023
 title: Benutzerverwaltung & Authentifizierung
 category: Plattform & Sicherheit
-test_count: 81
+test_count: 82
 coverage_areas:
   - Registrierungsseite (/register)
   - Login-Seite (/login)
@@ -22,7 +22,7 @@ coverage_areas:
   - Tenant-Settings Service Accounts (/t/{slug}/settings/service-accounts)
   - Route Guards (ProtectedRoute, PublicOnlyRoute)
 generated: 2026-03-21
-version: "1.9"
+version: "1.10"
 spec_source: spec/req/REQ-023_Benutzerverwaltung-Authentifizierung.md
 ---
 
@@ -1587,6 +1587,27 @@ Diese Datei enthält alle E2E-Testfälle für die Benutzerverwaltung und Authent
 
 ---
 
+### TC-023-086: Doppelte Katalogeinträge in der Plattform-Verwaltung
+
+**Requirement**: REQ-001 §3 Eindeutige Namen gemeinsamer Katalogeinträge; F-55 (#3393) acceptance-4
+**Priority**: Medium
+**Category**: Leerer Zustand
+
+**Vorbedingungen**:
+- Light-Modus (der einzige Betreiber ist Platform-Admin) oder Full-Modus als Platform-Admin
+- Der gemeinsame Katalog enthält nur mitgelieferte Einträge
+
+**Testschritte**:
+1. Nutzer ruft `/admin/platform` auf
+
+**Erwartete Ergebnisse**:
+- Die Karte "Doppelte Katalogeinträge" ist geladen und zeigt keinen Ladefehler
+- Die Karte meldet, dass kein gemeinsamer Katalogeintrag einen Namen doppelt trägt
+
+**Tags**: [REQ-001, REQ-023, platform-admin, katalog, light-mode]
+
+---
+
 ## Abschnitt 13: Service Accounts
 
 ### TC-023-060: Service Account Liste — Einstiegspunkt (Tenant-Admin)
@@ -2090,7 +2111,7 @@ Die folgenden Testfälle decken den QR-Kopplungsdialog ab (REQ-023 §3.8/§4.6, 
 | §4.2 AccountSettings Konto | Account-Löschung | TC-023-046 bis TC-023-048 |
 | §4.4 Axios-Interceptor | Automatischer Token-Refresh | TC-023-072 |
 | §4.5 Route Guards | ProtectedRoute, PublicOnlyRoute | TC-023-016 bis TC-023-017 |
-| §5a Platform-Admin | Plattform-Verwaltung `/admin/platform` | TC-023-050 bis TC-023-059, TC-023-080, TC-023-081 |
+| §5a Platform-Admin | Plattform-Verwaltung `/admin/platform` | TC-023-050 bis TC-023-059, TC-023-080, TC-023-081, TC-023-086 |
 | §5a.5 Tenant-Notfallverwaltung | Notfall-Admin, Suspendierung | TC-023-052 bis TC-023-059 |
 | §5b Service Accounts | Erstellen, Lifecycle, Key-Rotation | TC-023-060 bis TC-023-068 |
 | §3.2 OAuth-Callback | OAuthCallbackPage | TC-023-069 bis TC-023-070 |

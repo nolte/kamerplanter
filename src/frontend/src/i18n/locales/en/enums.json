@@ -1505,6 +1505,17 @@
       "lab_test": "Lab test",
       "advisory_service": "Plant protection advice",
       "clear_symptoms": "Unmistakable symptoms"
+    },
+    "sharedCatalogue": {
+      "cultivars": "Cultivars",
+      "substrates": "Substrates",
+      "phase_sequences": "Phase sequences",
+      "phase_sequence_entries": "Entries of a phase sequence",
+      "lifecycle_configs": "Lifecycles",
+      "growth_phases": "Growth phases",
+      "nutrient_plans": "Nutrient plans",
+      "workflow_phases": "Workflow phases",
+      "task_templates": "Task templates"
     }
   }
 }
