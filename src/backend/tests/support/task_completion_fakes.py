@@ -159,7 +159,7 @@ class FakeCompletionRepo(ITaskCompletionRepository):
         stores = [self._tasks.store, self._tasks.created, self.completed]
         return fake_transition(**self._context, stores=stores)
 
-    def complete(self, writes, *, tenant_key, follow_up=None):
+    def complete(self, writes, *, tenant_key, follow_up=None, spent_seconds=0.0):
         with self.transition(tenant_key=tenant_key) as context:
             done = self._complete(writes, tenant_key=tenant_key)
             if follow_up is not None:

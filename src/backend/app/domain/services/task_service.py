@@ -27,9 +27,9 @@ from app.common.exceptions import (
     ValidationError,
     WriteConflictError,
 )
-from app.common.log_privacy import log_tenant
+from app.common.log_privacy import log_tenant, loggable_error
 from app.common.source_changes import source_change_batch
-from app.common.stored_documents import naming_what_it_was_needed_for
+from app.common.stored_documents import naming_what_it_was_needed_for, owned_or_conflict
 from app.common.tenant_guard import verify_tenant_ownership, verify_tenant_read_access
 from app.domain.engines.dependency_resolver import DependencyResolver
 from app.domain.engines.hst_validator import HSTValidator
@@ -72,6 +72,7 @@ from app.domain.models.task_completion import (
     TaskCompletionOutcome,
     UndoWrite,
 )
+from app.domain.services.answer_time import AnswerTime
 from app.domain.services.care_event_service import check_performed_instant, check_void_allowed
 from app.domain.services.notification_propagation_service import (
     DueRecipients,
@@ -1396,8 +1397,16 @@ class TaskService:
             )
 
     def get_task(self, key: str, *, tenant_key: str) -> Task:
+        """The tenant's task; one that no longer satisfies the model is a 409 for its tenant, a 404 for any other."""
         self._require_tenant_key(tenant_key, "get_task")
-        task = self._repo.get_task_or_raise(key)
+        task = owned_or_conflict(
+            lambda: self._repo.get_task_or_raise(key),
+            lambda: self._repo.stored_owner(key) == tenant_key,
+            entity="Task",
+            key=key,
+        )
+        if task is None:
+            raise NotFoundError("Task", key)
         verify_tenant_ownership(task, tenant_key, "Task")
         return task
 
@@ -1991,6 +2000,7 @@ class TaskService:
         mirror: CareTaskMirror | None,
         *,
         tenant_key: str,
+        time: AnswerTime,
     ) -> tuple[list[Task], list[CareAnswered]]:
         """Store the prepared completions with everything that belongs to them, in ONE transaction (F-9).
 
@@ -2003,7 +2013,7 @@ class TaskService:
             self._store_follow_ups, follow_ups=follow_ups, mirror=mirror, answered=answered, tenant_key=tenant_key
         )
         if self._completion is not None:
-            self._completion.complete(writes, tenant_key=tenant_key, follow_up=follow_up)
+            self._completion.complete(writes, tenant_key=tenant_key, follow_up=follow_up, spent_seconds=time.spent())
             return [self._repo.get_task_or_raise(write.task_key) for write in writes], answered
         stored = [self._repo.update_task(task.key or "", task) for task in tasks]
         with self._transition(tenant_key=tenant_key) as context:
@@ -2159,6 +2169,7 @@ class TaskService:
             details=details,
             actor=actor,
             stamp=stamp,
+            time=AnswerTime("task_completion"),
         )
         self._after_completion(as_stored)
         return updated
@@ -2176,6 +2187,7 @@ class TaskService:
         details: TaskCompletionDetails | None,
         actor: CompletionActor | None,
         stamp: ClientEventStamp | None,
+        time: AnswerTime,
     ) -> tuple[Task, Task]:
         """Load, prepare and commit one completion. ``(as committed, as prepared)``."""
         task = self._task_for_completion(key, tenant_key=tenant_key)
@@ -2197,7 +2209,9 @@ class TaskService:
             follow_up = self._prepare_follow_up(
                 task, mirror, self._due_recipients(tenant_key), tenant_key=tenant_key, actor=actor, stamp=stamp
             )
-        stored, answered = self._commit_completions([prepared], [task], [follow_up], mirror, tenant_key=tenant_key)
+        stored, answered = self._commit_completions(
+            [prepared], [task], [follow_up], mirror, tenant_key=tenant_key, time=time
+        )
         self._learn(answered, tenant_key=tenant_key)
         return stored[0], task
 
@@ -2257,6 +2271,7 @@ class TaskService:
         if self._tombstoned(stamps, tenant_key=tenant_key):
             raise ClientEventDeletedError()
         committed: tuple[Task, Task] | None = None
+        time = AnswerTime("task_completion")
         for attempt in range(_CLIENT_WRITE_ATTEMPTS):
             # Only the commit of the completion may lead to the replay path. It holds the next occurrence and the
             # notification as well (F-9), so a lost race over one of them is tried again like one over the task. An
@@ -2273,6 +2288,7 @@ class TaskService:
                     details=details,
                     actor=actor,
                     stamp=stamp,
+                    time=time,
                 )
             except (TaskAlreadyClosedError, DuplicateError, WriteConflictError) as exc:
                 if isinstance(exc, DuplicateError) and not is_client_event_conflict(exc.details):
@@ -2305,16 +2321,22 @@ class TaskService:
     def _repeat_care_completion(
         self, replayed: Task, stamp: ClientEventStamp, *, tenant_key: str, actor: CompletionActor | None
     ) -> None:
-        """Make up for a care state a version before F-9 lost; written once per id of the request (WP 9.3)."""
+        """Make up for a care state a version before F-9 lost; written once per id of the request (WP 9.3).
+
+        The completion itself is stored. A plant that cannot be read any more keeps nothing from being answered so.
+        """
         mirror = self._mirror_for([replayed], actor)
         if mirror is None or actor is None:
             return
-        mirror.record_care_task_completion(
-            replayed,
-            tenant_key=tenant_key,
-            user_key=actor.user_key,
-            completion_client_event_id=stamp.client_event_id,
-        )
+        try:
+            mirror.record_care_task_completion(
+                replayed,
+                tenant_key=tenant_key,
+                user_key=actor.user_key,
+                completion_client_event_id=stamp.client_event_id,
+            )
+        except (PydanticValidationError, StoredDocumentInvalidError) as exc:
+            logger.warning("task_completion.care_state_unreadable", task_key=replayed.key, error=loggable_error(exc))
 
     def _reschedule_dependents(self, key: str, task: Task) -> None:
         # ``tenant_key`` is part of the guard, not an optional extra: the
@@ -2873,7 +2895,7 @@ class TaskService:
                     failed.append({"key": tk, "error": f"Unknown action: {action}", "code": None})
                     continue
                 succeeded.append(tk)
-            except (NotFoundError, ValidationError) as e:
+            except (NotFoundError, ValidationError, StoredDocumentInvalidError, WriteConflictError) as e:
                 failed.append({"key": tk, "error": str(e), "code": e.error_code})
         return succeeded, failed
 
@@ -2896,16 +2918,23 @@ class TaskService:
                 f"A batch completes at most {MAX_BATCH_COMPLETION} tasks.",
                 details=[{"field": "task_keys", "message": f"at most {MAX_BATCH_COMPLETION}"}],
             )
+        time = AnswerTime("task_completion")  # one bound for all attempts
         if client_event_id is None:
             return self._batch_complete_pass(
-                keys, completion_notes, tenant_key=tenant_key, details=details, actor=actor, stamps={}
+                keys, completion_notes, tenant_key=tenant_key, details=details, actor=actor, stamps={}, time=time
             )
         digest = self._completion_digest(keys, actor=actor, completion_notes=completion_notes, details=details)
         stamps = {key: ClientEventStamp(batch_item_client_event_id(client_event_id, key), digest) for key in keys}
         for attempt in range(_CLIENT_WRITE_ATTEMPTS):
             try:
                 return self._batch_complete_pass(
-                    keys, completion_notes, tenant_key=tenant_key, details=details, actor=actor, stamps=stamps
+                    keys,
+                    completion_notes,
+                    tenant_key=tenant_key,
+                    details=details,
+                    actor=actor,
+                    stamps=stamps,
+                    time=time,
                 )
             except (TaskAlreadyClosedError, DuplicateError, WriteConflictError) as exc:
                 # A task of the batch was closed, or its id taken, between the pass's reads and its commit - by a
@@ -2926,6 +2955,7 @@ class TaskService:
         details: TaskCompletionDetails | None,
         actor: CompletionActor | None,
         stamps: dict[str, ClientEventStamp],
+        time: AnswerTime,
     ) -> tuple[list[str], list[dict[str, str]]]:
         """One attempt at a batch completion; ``stamps`` (per task) is empty without a ``client_event_id``."""
         # Per task (WP 9.3): a task its id closed before is a replay - succeeded, nothing written for it.
@@ -2940,17 +2970,21 @@ class TaskService:
         ]
         # All keys first: a foreign or unknown one is a 404 for the whole batch (GP-API-032) — before any write and
         # before any status is judged, so the answer cannot tell a foreign task from an absent one.
-        tasks = [
-            self._task_for_completion(key, tenant_key=tenant_key)
-            for key in keys
-            if key not in replayed and key not in deleted
-        ]
+        tasks: list[Task] = []
+        for key in keys:
+            if key in replayed or key in deleted:
+                continue
+            try:
+                tasks.append(self._task_for_completion(key, tenant_key=tenant_key))
+            except StoredDocumentInvalidError as e:  # the tenant's own task (#1061)
+                failed.append({"key": key, "error": str(e), "code": e.error_code})
         ready: list[tuple[CompletionWrite, Task, _FollowUp]] = []
         taken_batch_ids: set[str] = set()
         mirror = self._mirror_for(tasks, actor)
         recipients = self._due_recipients(tenant_key)
         for task in tasks:
             stamp = stamps.get(task.key or "")
+            time.require_time_to_store()
             try:
                 with naming_what_it_was_needed_for(f"task '{task.key}'"):
                     write = self._prepare_completion(
@@ -2992,6 +3026,7 @@ class TaskService:
             [follow_up for _, _, follow_up in ready],
             mirror,
             tenant_key=tenant_key,
+            time=time,
         )
         for as_stored in completed:
             self._guarded_follow_up(as_stored, partial(self._after_completion, as_stored))

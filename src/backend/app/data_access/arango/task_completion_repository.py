@@ -17,7 +17,14 @@ import structlog
 from arango.cursor import Cursor
 from arango.database import StandardDatabase
 
-from app.common.exceptions import NotFoundError, PlanError, TaskAlreadyClosedError, TaskMissingError, ValidationError
+from app.common.exceptions import (
+    NotFoundError,
+    PlanError,
+    TaskAlreadyClosedError,
+    TaskMissingError,
+    TransactionTimeBudgetExceededError,
+    ValidationError,
+)
 from app.data_access.arango import collections as col
 from app.data_access.arango.care_event_repository import (
     CARE_EVENT_WRITE_COLLECTIONS,
@@ -93,7 +100,13 @@ _SECONDS_PER_ANSWER = 0.2
 
 
 def _time_budget(answers: int, spent_seconds: float = 0.0) -> float:
-    return min(max(DEFAULT_TIME_BUDGET_SECONDS, answers * _SECONDS_PER_ANSWER), MAX_ANSWER_SECONDS - spent_seconds)
+    """The seconds the transaction may take; refused before it opens when preparing the answers took them all."""
+    left = MAX_ANSWER_SECONDS - spent_seconds
+    if left <= 0:
+        raise TransactionTimeBudgetExceededError(
+            "task_completion", budget_seconds=MAX_ANSWER_SECONDS, elapsed_seconds=spent_seconds
+        )
+    return min(max(DEFAULT_TIME_BUDGET_SECONDS, answers * _SECONDS_PER_ANSWER), left)
 
 
 #: Records that hang off a harvest batch; a batch that has one is no longer the bare result of the completion.
@@ -227,6 +240,7 @@ class ArangoTaskCompletionRepository(ITaskCompletionRepository):
         *,
         tenant_key: str,
         follow_up: Callable[[TransitionContext], None] | None = None,
+        spent_seconds: float = 0.0,
     ) -> list[CompletedTask]:
         self._require_tenant(tenant_key, "complete")
         completed: list[CompletedTask] = []
@@ -241,7 +255,7 @@ class ArangoTaskCompletionRepository(ITaskCompletionRepository):
             write=write_to,
             read=read_from,
             entity="task_completion",
-            time_budget_seconds=_time_budget(len(writes)),
+            time_budget_seconds=_time_budget(len(writes), spent_seconds),
         ) as txn:
             now = _now()
             for write in writes:

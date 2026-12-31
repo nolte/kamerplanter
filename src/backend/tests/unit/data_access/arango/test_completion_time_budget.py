@@ -12,6 +12,7 @@ from typing import Any
 
 import pytest
 
+from app.common.exceptions import TransactionTimeBudgetExceededError
 from app.data_access.arango import task_completion_repository
 from app.data_access.arango.task_completion_repository import ArangoTaskCompletionRepository
 from app.data_access.arango.transactions import DEFAULT_TIME_BUDGET_SECONDS
@@ -53,7 +54,25 @@ def test_what_the_request_spent_before_counts(budgets: list[float]) -> None:
     with pytest.raises(_Opened), repo.transition(tenant_key="t", answers=5000, spent_seconds=12.0):
         pytest.fail("opened")
 
-    assert budgets == [MAX_ANSWER_SECONDS - 12.0]
+    with pytest.raises(_Opened):
+        repo.complete([SimpleNamespace()] * 5000, tenant_key="t", spent_seconds=12.0)  # type: ignore[list-item]
+
+    assert budgets == [MAX_ANSWER_SECONDS - 12.0] * 2
+
+
+@pytest.mark.parametrize("spent", [MAX_ANSWER_SECONDS, MAX_ANSWER_SECONDS + 1])
+def test_nothing_is_opened_when_preparing_took_all_of_it(budgets: list[float], spent: float) -> None:
+    repo = ArangoTaskCompletionRepository(object())  # type: ignore[arg-type]
+
+    with (
+        pytest.raises(TransactionTimeBudgetExceededError),
+        repo.transition(tenant_key="t", answers=1, spent_seconds=spent),
+    ):
+        pytest.fail("opened")
+    with pytest.raises(TransactionTimeBudgetExceededError):
+        repo.complete([SimpleNamespace()], tenant_key="t", spent_seconds=spent)  # type: ignore[list-item]
+
+    assert budgets == []
 
 
 def test_the_bound_ends_before_the_proxy_gives_up() -> None:

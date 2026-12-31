@@ -1,11 +1,10 @@
 from __future__ import annotations
 
-import time
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from app.common.datetimes import as_utc
-from app.common.exceptions import TransactionTimeBudgetExceededError, ValidationError
+from app.common.exceptions import ValidationError
 from app.common.source_changes import source_change_batch
 from app.common.stored_documents import naming_what_it_was_needed_for
 from app.common.tenant_guard import verify_tenant_ownership
@@ -20,12 +19,12 @@ from app.domain.interfaces.site_repository import ISiteRepository
 from app.domain.interfaces.task_completion_repository import TransitionContext, require_transition
 from app.domain.interfaces.task_repository import ITaskRepository
 from app.domain.interfaces.watering_log_repository import IWateringLogRepository
-from app.domain.models.task_completion import MAX_ANSWER_SECONDS
 from app.domain.models.watering_log import (
     WateringLog,
     WateringLogFertilizer,
     find_watering_log_violations,
 )
+from app.domain.services.answer_time import AnswerTime
 from app.domain.services.feeding_references import (
     FillEventAnchors,
     require_owned_fill_event,
@@ -104,21 +103,23 @@ class WateringLogService:
         """
         if not tenant_key:
             raise ValueError("create_log is tenant-scoped and requires a non-empty tenant_key (#2107).")
-        started = time.monotonic()
+        time = AnswerTime("watering_log")
         log.tenant_key = tenant_key
         log.logged_at = as_utc(log.logged_at)  # compared with stored instants below
         self._assert_fertilizers_visible(log)
         # The stored references under the log's tenant (#1872 C6, C7).
-        if log.tank_fill_event_key:
-            require_owned_fill_event(self._fill_event_anchors, log.tank_fill_event_key, log.tenant_key)
-        if log.nutrient_plan_key:
-            require_readable_nutrient_plan(self._nutrient_plan_repo, log.nutrient_plan_key, log.tenant_key)
+        with naming_what_it_was_needed_for("the watering log"):
+            if log.tank_fill_event_key:
+                require_owned_fill_event(self._fill_event_anchors, log.tank_fill_event_key, log.tenant_key)
+            if log.nutrient_plan_key:
+                require_readable_nutrient_plan(self._nutrient_plan_repo, log.nutrient_plan_key, log.tenant_key)
         # Every slot under the log's tenant, before anything is read through it
         # or written (#1871 B4): the slots were taken as given — LOG_SLOT edges to
         # any tenant's slots, and the first one's location, read unscoped, shaped
         # the warnings (an oracle). resolve_owned_slot answers 404 alike for a
         # foreign and an unknown slot.
-        owned = [resolve_owned_slot(self._site_repo, key, log.tenant_key) for key in log.slot_keys]
+        with naming_what_it_was_needed_for("the watering log"):
+            owned = [resolve_owned_slot(self._site_repo, key, log.tenant_key) for key in log.slot_keys]
         irrigation_system = owned[0][1].irrigation_system if owned else None
 
         # Reuse WateringEngine for validation
@@ -141,14 +142,14 @@ class WateringLogService:
         care = self._care_service.for_one_action()
         log.logged_at = log.logged_at or datetime.now(UTC)
         prepared = [
-            self._prepare_answer(care, log, plant_key, tenant_key=tenant_key, started=started)
+            self._prepare_answer(care, log, plant_key, tenant_key=tenant_key, time=time)
             for plant_key in sorted(set(log.plant_keys) - {"_compat"})
         ]
         answers = [answer for answer in prepared if answer is not None]
         with care.transition(
             tenant_key=tenant_key,
             answers=len(answers),
-            spent_seconds=time.monotonic() - started,
+            spent_seconds=time.spent(),
             watering_logs=self._repo,
         ) as context:
             created = context.watering_logs.create(log)
@@ -163,13 +164,9 @@ class WateringLogService:
 
     @staticmethod
     def _prepare_answer(
-        care: CareReminderService, log: WateringLog, plant_key: str, *, tenant_key: str, started: float
+        care: CareReminderService, log: WateringLog, plant_key: str, *, tenant_key: str, time: AnswerTime
     ) -> CareAnswer | None:
-        spent = time.monotonic() - started
-        if spent > MAX_ANSWER_SECONDS / 2:  # storing takes longer than reading: this cannot end in time
-            raise TransactionTimeBudgetExceededError(
-                "watering_log", budget_seconds=MAX_ANSWER_SECONDS / 2, elapsed_seconds=spent
-            )
+        time.require_time_to_store()
         with naming_what_it_was_needed_for(f"the watering of plant '{plant_key}'"):
             return care.prepare_watering_log_answer(plant_key, log, tenant_key=tenant_key)
 

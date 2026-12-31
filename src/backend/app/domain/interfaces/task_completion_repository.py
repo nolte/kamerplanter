@@ -106,6 +106,7 @@ class ITaskCompletionRepository(ABC):
         *,
         tenant_key: str,
         follow_up: Callable[[TransitionContext], None] | None = None,
+        spent_seconds: float = 0.0,
     ) -> list[CompletedTask]:
         """Complete every task of ``writes`` in ONE transaction — all of them or none.
 
@@ -115,7 +116,7 @@ class ITaskCompletionRepository(ABC):
         ``care_event_at`` / ``care_event_for`` / ``task_logged_as`` edges), and the task patch is applied.
 
         ``follow_up`` then writes what belongs to the completion (next occurrence, care state, notification) in the
-        same transaction, under the rules of :meth:`transition`.
+        same transaction, under the rules of :meth:`transition`; ``spent_seconds`` counts as there.
         """
 
     @abstractmethod
