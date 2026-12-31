@@ -61,21 +61,21 @@ die Art des Meilensteins (neues Blatt, Blüte, Frucht …).
 
 ## Acceptance criteria
 
-- [ ] **acceptance-1** Jede bestehende Quelle (Anlegen der Pflanze, Tagebuch inkl. Meilensteine, Gießen, Düngen, Phasenwechsel, Foto, Ernte, Pflege-Bestätigung, Behandlung, Diagnose, Vermehrung, Umsetzen zwischen Slots, Entfernen der Pflanze) erzeugt nach ihrem eigenen erfolgreichen Speichern genau ein Ereignis je betroffener Pflanze, mit Herkunft und Akteur; Keimung und Blühbeginn sind Bezeichnungen des Phasenwechsels, keine eigenen Ereignisse.
+- [x] **acceptance-1** Jede bestehende Quelle (Anlegen der Pflanze, Tagebuch inkl. Meilensteine, Gießen, Düngen, Phasenwechsel, Foto, Ernte, Pflege-Bestätigung, Behandlung, Diagnose, Vermehrung, Umsetzen zwischen Slots, Entfernen der Pflanze) erzeugt nach ihrem eigenen erfolgreichen Speichern genau ein Ereignis je betroffener Pflanze, mit Herkunft und Akteur; Keimung und Blühbeginn sind Bezeichnungen des Phasenwechsels, keine eigenen Ereignisse.
 - [ ] **acceptance-2** Schlägt das Schreiben eines Ereignisses fehl, bleibt die fachliche Aktion gespeichert; der Abgleich (F-26) holt das Ereignis nach.
-- [ ] **acceptance-3** Wird eine Quelle bearbeitet, steigt die Version ihres Ereignisses; wird sie gelöscht, verschwindet das Ereignis aus dem Verlauf; wird die Pflanze gelöscht, werden ihre Ereignisse mitgelöscht.
-- [ ] **acceptance-4** Ein Prüftest schlägt fehl, sobald eine Quellcollection ohne Ereignis-Aufruf bleibt; der Recorder ist der einzige Schreiber, unbekannte Ereignistypen werden abgewiesen, und jedes Feld jedes Ereignistyps ist als öffentlich zulässig, optional oder nie öffentlich eingestuft.
-- [ ] **acceptance-5** Ein Tagebucheintrag vom Typ Meilenstein kann die Art des Meilensteins tragen (REQ-051 v1.3).
-- [ ] **acceptance-6** Ereignisse werden mit dem Mandanten gelöscht, der Akteur (Nutzerbezug und Namensangabe) wird bei Kontolöschung feldgenau entfernt, sie erscheinen in der Datenauskunft des Nutzers und sind vom Mandanten-Archiv ausgeschlossen (Neuaufbau nach Import über F-26); REQ-055 §37 ist entsprechend angepasst.
+- [x] **acceptance-3** Wird eine Quelle bearbeitet, steigt die Version ihres Ereignisses; wird sie gelöscht, verschwindet das Ereignis aus dem Verlauf; wird die Pflanze gelöscht, werden ihre Ereignisse mitgelöscht.
+- [x] **acceptance-4** Ein Prüftest schlägt fehl, sobald eine Quellcollection ohne Ereignis-Aufruf bleibt; der Recorder ist der einzige Schreiber, unbekannte Ereignistypen werden abgewiesen, und jedes Feld jedes Ereignistyps ist als öffentlich zulässig, optional oder nie öffentlich eingestuft.
+- [x] **acceptance-5** Ein Tagebucheintrag vom Typ Meilenstein kann die Art des Meilensteins tragen (REQ-051 v1.3).
+- [x] **acceptance-6** Ereignisse werden mit dem Mandanten gelöscht, der Akteur (Nutzerbezug und Namensangabe) wird bei Kontolöschung feldgenau entfernt, sie erscheinen in der Datenauskunft des Nutzers und sind vom Mandanten-Archiv ausgeschlossen (Neuaufbau nach Import über F-26); REQ-055 §37 ist entsprechend angepasst.
 
 ## Test hooks
 
-- **acceptance-1** — service tests per source incl. planted/removed, watering with several slots → one event per plant, and a care row with `source_ref` → no second event — pending
-- **acceptance-2** — test: recorder failure after commit leaves the source document in place — pending
-- **acceptance-3** — tests for payload_version, source_deleted_at and the plant delete cascade (new test next to `tests/unit/data_access/arango/test_plant_instance_delete_edges_repo.py`; `plant_events` hangs on a foreign key and is not covered by the derived edge set of `plant_instance_repository.py:152-171`) — pending
-- **acceptance-4** — new guard after the pattern of `test_tenant_erasure_inventory_is_complete.py`; enum test for unknown types; payload field-class test — pending
-- **acceptance-5** — diary tests incl. 422 `diary.milestone_kind_requires_milestone` — pending
-- **acceptance-6** — erasure inventory/export guards, account-erasure field test, Art. 15 manifest test — pending
+- **acceptance-1** — `tests/integration/test_plant_event_sources.py` (`test_created_edited_deleted`: every source written by its own repository, `TestPlants`, `TestCareLog`, `TestOtherSources`, `TestUnresolvedPlants`), `tests/unit/domain/engines/test_plant_event_engine.py`
+- **acceptance-2** — `tests/integration/test_plant_event_recording.py` (`TestAFailingRecorder`, `TestRolledBack`), `tests/unit/common/test_source_changes.py`; the catching up itself is F-26 and has no test here
+- **acceptance-3** — `tests/integration/test_plant_event_sources.py` (`test_created_edited_deleted`, `TestCareLog` for correction and cancellation, `test_deleting_the_plant_deletes_its_events_only`), `tests/unit/data_access/arango/test_plant_instance_delete_edges_repo.py`
+- **acceptance-4** — `tests/unit/guards/test_plant_event_sources_are_recorded.py`, `tests/unit/domain/models/test_plant_event_model.py`
+- **acceptance-5** — `tests/api/test_plant_diary_router.py` (`TestMilestoneKind`), `src/frontend/src/test/pages/DiaryEntryDialogMilestone.test.tsx`
+- **acceptance-6** — `tests/integration/test_plant_event_sources.py` (`TestPersonalData`), `tests/integration/test_account_erasure_reach.py`, `tests/unit/domain/engines/test_privacy_engines.py`, `tests/unit/guards/test_tenant_export_covers_the_inventory.py`
 
 ## Consistency notes
 

@@ -410,6 +410,12 @@ If you [contributed your own photos as reference images for plant recognition](p
 
 The same applies to your own [contributed pest photos](pest-detail.md#contribute-your-own-photos): if such a photo was ever promoted by a platform admin for pest recognition, account deletion removes the recognition vector computed from it — regardless of whether the promotion was still active or had already been reverted at the time of deletion.
 
+### What Happened to Your Plants, after Account Deletion
+
+Kamerplanter keeps an index of events for every plant: planted, watered, fertilized, phase changed, harvested and so on. It is derived from the entries you make anyway and holds none of their texts. Each event says who carried it out, as far as the entry does.
+
+If you delete your account, the events stay with the plant, but the reference to you and your name beside it are removed. Events from your AI detections (pest, disease) are deleted together with the detection. Your data export lists every event you carried out.
+
 ### Tenant Deletion
 
 When a tenant is deleted (by the platform admin or by a member with the Management extra permission), the system first creates a deletion record and immediately deactivates every membership — nobody has access to the tenant anymore after that — and answers `202 Accepted`. A background worker then carries out the actual deletion (issue #1792), no longer the request itself. Every reference-image and pest-image vector contributed by a member of that tenant is then removed from the recognition base, followed by all binary data for that tenant — regardless of the backend in use (local-fs or S3) — by deleting all objects with the prefix `t/{tenant_key}/` — and every sensor reading of the tenant from the time-series database.

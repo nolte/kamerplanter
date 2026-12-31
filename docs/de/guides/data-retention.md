@@ -323,6 +323,7 @@ untereinander verknüpfbar bleiben müssen:
 | Inspektion (Inspection) | `inspected_by_key` | Tombstone-Hash `anon_…` | `inspector` |
 | Aufgabe (Task) | `assigned_to_user_key`, `acting_user_key` | Markierung `_anonymized` | — |
 | Tagebucheintrag (PlantDiaryEntry) | `created_by`, `analysis_requested_by`, `analysis_claimed_by` | Markierung `_anonymized` | — |
+| Pflanzen-Ereignis (`plant_events`) | `actor.user_key` | Markierung `_anonymized` | `actor.label`; Ereignisse aus eigenen KI-Erkennungen werden mit der Erkennung gelöscht |
 | Aufgaben-Kommentar | `created_by` | Markierung `_anonymized` | — |
 | Einladung, die du verschickt hast | `invited_by_user_key` | Markierung `_anonymized` | — |
 | Datei im Garten (Foto, Import-Datei) | `created_by` | Markierung `_anonymized` | — |
