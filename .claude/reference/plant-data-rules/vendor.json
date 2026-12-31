@@ -1,0 +1,79 @@
+{
+  "repository": "https://github.com/nolte/kamerplanter-goose",
+  "commit": "47b9330273590330d3dd324d618ab4fd6daa2867",
+  "files": [
+    {
+      "target": "LICENSE",
+      "path": "LICENSE",
+      "sha256": "b527e471b55f8d9830e4bf013b862abaeb2c1d8610f7421aafbe71166b59f07b"
+    },
+    {
+      "target": "source-rules.md",
+      "excerpts": [
+        {
+          "path": "spec/process/species-baseline-verification/en.md",
+          "headings": [
+            "## The source hierarchy and the three-source rule",
+            "## Confidence, and what each level licenses",
+            "## The plausibility checks",
+            "## Resolving the lifecycle"
+          ]
+        }
+      ],
+      "sha256": "74dcd027cc7432e2d37a73751b37b367d240e2ddb44272c17efe791cd8587fc5"
+    },
+    {
+      "target": "pest-rules.md",
+      "excerpts": [
+        {
+          "path": "spec/process/pest-pressure-assessment/en.md",
+          "headings": [
+            "## The falsification tests",
+            "## From identification to control"
+          ]
+        }
+      ],
+      "sha256": "f143d8e0051b32c21f183a825c9935171f3c5798834b2d917e845ee024054580"
+    },
+    {
+      "target": "personas.md",
+      "excerpts": [
+        {
+          "path": "spec/process/grower-persona-review/en.md",
+          "headings": [
+            "## Evidence discipline"
+          ]
+        },
+        {
+          "path": ".claude/skills/agronomy-review/SKILL.md",
+          "intro_only": true,
+          "headings": [
+            "# Review as a plant scientist"
+          ]
+        },
+        {
+          "path": ".claude/skills/indoor-grower-review/SKILL.md",
+          "intro_only": true,
+          "headings": [
+            "# Review as an indoor tent grower"
+          ]
+        },
+        {
+          "path": ".claude/skills/casual-owner-review/SKILL.md",
+          "intro_only": true,
+          "headings": [
+            "# Review as a casual houseplant owner"
+          ]
+        },
+        {
+          "path": ".claude/skills/outdoor-gardener-review/SKILL.md",
+          "intro_only": true,
+          "headings": [
+            "# Review as an outdoor gardener"
+          ]
+        }
+      ],
+      "sha256": "f41d69c9b46f051d4a56f8585868ff953849c1406f03335904f5c57c577650e9"
+    }
+  ]
+}

@@ -1105,3 +1105,19 @@ repos:
         additional_dependencies: ['PyYAML>=6.0,<7.0.0']
         always_run: true
         pass_filenames: false
+
+  # ── Vendored plant-data rules (#3457) ──────────────────────────────────
+  # The agents and skills that judge plant data read their shared rules from a
+  # copy of `nolte/kamerplanter-goose`. This compares the copy with the checksums
+  # in its `vendor.json`: offline, standard library only. It proves the copy was
+  # not edited by hand, not that the pinned commit is the newest; updating is
+  # manual (`task plant-data-rules:update`). always_run, because a deleted file
+  # is a finding too.
+  - repo: local
+    hooks:
+      - id: plant-data-rules
+        name: vendored plant-data rules unedited (#3457)
+        entry: python3 scripts/check_plant_data_rules.py --check
+        language: system
+        always_run: true
+        pass_filenames: false
