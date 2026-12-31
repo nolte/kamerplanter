@@ -39,8 +39,14 @@ from app.domain.models.actuator import (
 from app.domain.models.site import Location, Site
 from app.domain.models.task import Task
 from app.domain.services.actuator_service import ActuatorService
+from app.domain.services.phase_target_service import PhaseTargetService
 from app.domain.services.task_service import TaskService
 from tests.support.ha_entity_grants import EverythingGrantedTo
+from tests.support.phase_target_fakes import (
+    FakeGardenPhaseTargetRepository,
+    FakePhaseCatalogue,
+    FakeSpeciesOwners,
+)
 
 
 class FakeActuatorRepo:
@@ -332,9 +338,10 @@ class FakeSiteRepo:
         return None
 
 
-def _service(repo, ha=None, task_repo=None):
+def _service(repo, ha=None, task_repo=None, phase_targets=None):
     return ActuatorService(
         repo,
+        phase_targets=phase_targets,
         ha_client_factory=(lambda: ha) if ha is not None else None,
         task_repo=task_repo,
         site_repo=FakeSiteRepo(),
@@ -862,20 +869,202 @@ class TestRuleCrud:
         assert service.list_rules("act1", tenant_key="t1") == []
 
 
+class CountingPhaseTargets(PhaseTargetService):
+    """The real service over in-memory doubles; notes which phases were read."""
+
+    def __init__(self):
+        self.catalogue = FakePhaseCatalogue()
+        self.own = FakeGardenPhaseTargetRepository()
+        self.owners = FakeSpeciesOwners(tomato="", secret="t2")
+        self.catalogue.add("tomato", "vegetative", vpd_target_kpa=1.1)
+        self.catalogue.add("tomato", "flowering", photoperiod_hours=12.0)
+        self.catalogue.add("secret", "vegetative")
+        self.read = []
+        super().__init__(self.catalogue, self.own, self.owners)
+
+    def find_targets(self, species_key, phase_name, *, tenant_key):
+        self.read.append((species_key, phase_name))
+        return super().find_targets(species_key, phase_name, tenant_key=tenant_key)
+
+
+_LINK = {"species_key": "tomato", "phase_name": "vegetative"}
+_TARGET_VALUES = {
+    "target_photoperiod_hours": 18.0,
+    "target_light_ppfd": 600,
+    "target_temperature_day_c": 24.0,
+    "target_temperature_night_c": 20.0,
+    "target_humidity_day_percent": 65,
+    "target_humidity_night_percent": 60,
+    "target_vpd_kpa": 1.0,
+    "co2_enrichment_ppm": 900,
+}
+
+
 class TestProfileCrud:
-    def test_create_list_get_update_apply_delete(self, repo):
+    def test_an_unlinked_profile_keeps_its_life_cycle(self, repo):
         repo.actuators["act1"] = _humidifier()
         service = _service(repo, ha=FakeHaClient())
-        created = service.create_profile(_profile(), tenant_key="t1")
-        assert service.get_profile(created.key, tenant_key="t1").name == "Veg"
+        stored = repo.create_profile(_profile())
+        found = service.get_profile(stored.key, tenant_key="t1")
+        assert (found.profile.name, found.is_linked, found.problems) == ("Veg", False, ())
+        assert found.targets["target_light_ppfd"] == 600
         assert len(service.list_profiles(tenant_key="t1")) == 1
-        updated = service.update_profile(created.key, {"name": "Flower"}, tenant_key="t1")
-        assert updated.name == "Flower"
-        result = service.apply_profile(created.key, "loc1", tenant_key="t1")
+        updated = service.update_profile(stored.key, {"name": "Flower", "target_light_ppfd": 700}, tenant_key="t1")
+        assert (updated.profile.name, updated.targets["target_light_ppfd"]) == ("Flower", 700)
+        # As before: null in an update of such a profile says nothing.
+        same = service.update_profile(
+            stored.key, {"co2_enrichment_ppm": None, "species_key": None, "phase_name": None}, tenant_key="t1"
+        )
+        assert same.targets == updated.targets
+        result = service.apply_profile(stored.key, "loc1", tenant_key="t1")
         assert result["applied"] is True
-        assert repo.applied_profiles == [(created.key, "loc1")]
-        service.delete_profile(created.key, tenant_key="t1")
+        assert repo.applied_profiles == [(stored.key, "loc1")]
+        service.delete_profile(stored.key, tenant_key="t1")
         assert service.list_profiles(tenant_key="t1") == []
+
+    def test_a_linked_profile_follows_the_garden(self, repo):
+        targets = CountingPhaseTargets()
+        service = _service(repo, phase_targets=targets)
+        created = service.create_profile({"name": "Veg", **_LINK}, tenant_key="t1")
+        assert created.targets["target_photoperiod_hours"] == 18.0
+        targets.change_targets("tomato", "vegetative", {"photoperiod_hours": 16.0}, tenant_key="t1")
+        found = service.get_profile(created.profile.key, tenant_key="t1")
+        assert found.targets["target_photoperiod_hours"] == 16.0
+        assert repo.profiles[created.profile.key].target_photoperiod_hours is None
+
+    def test_a_list_reads_each_phase_once(self, repo):
+        targets = CountingPhaseTargets()
+        service = _service(repo, phase_targets=targets)
+        for number in range(4):
+            service.create_profile({"name": f"Veg {number}", **_LINK}, tenant_key="t1")
+        service.create_profile({"name": "Bloom", **_LINK, "phase_name": "flowering"}, tenant_key="t1")
+        targets.read.clear()
+        hours = [p.targets["target_photoperiod_hours"] for p in service.list_profiles(tenant_key="t1")]
+        assert hours == [18.0] * 4 + [12.0]
+        assert sorted(targets.read) == [("tomato", "flowering"), ("tomato", "vegetative")]
+
+    @pytest.mark.parametrize(
+        ("data", "fields"),
+        [
+            ({}, ["species_key", "phase_name"]),
+            ({"species_key": "tomato"}, ["phase_name"]),
+            ({"phase_name": "vegetative"}, ["species_key"]),
+            # The payload of a script from before the rule.
+            (_TARGET_VALUES, ["species_key", "phase_name", *_TARGET_VALUES]),
+            *(({**_LINK, name: value}, [name]) for name, value in _TARGET_VALUES.items()),
+            *(({**_LINK, name: None}, [name]) for name in _TARGET_VALUES),
+        ],
+    )
+    def test_creating_without_the_link_or_with_targets_is_refused(self, repo, data, fields):
+        service = _service(repo, phase_targets=CountingPhaseTargets())
+        with pytest.raises(ValidationError) as refused:
+            service.create_profile({"name": "Veg", **data}, tenant_key="t1")
+        assert sorted(d["field"] for d in refused.value.details) == sorted(fields)
+        assert "phase-targets" in refused.value.message
+        assert repo.profiles == {}
+
+    @pytest.mark.parametrize("value", [None, "given"])
+    @pytest.mark.parametrize("name", list(_TARGET_VALUES))
+    @pytest.mark.parametrize("linked", [True, False], ids=["linked before", "linked by this call"])
+    def test_targets_are_refused_with_a_link(self, repo, linked, name, value):
+        service = _service(repo, phase_targets=CountingPhaseTargets())
+        if linked:
+            key = service.create_profile({"name": "Veg", **_LINK}, tenant_key="t1").profile.key
+        else:
+            key = repo.create_profile(_profile()).key
+        before = repo.profiles[key]
+        sent = {name: _TARGET_VALUES[name] if value else None, **({} if linked else _LINK)}
+        with pytest.raises(ValidationError) as refused:
+            service.update_profile(key, sent, tenant_key="t1")
+        assert [d["field"] for d in refused.value.details] == [name]
+        assert repo.profiles[key] is before
+
+    @pytest.mark.parametrize(
+        ("data", "field"),
+        [
+            ({"species_key": "tomato"}, "phase_name"),
+            ({"phase_name": "vegetative"}, "species_key"),
+            ({"species_key": "tomato", "phase_name": None}, "phase_name"),
+        ],
+    )
+    def test_half_a_link_is_refused(self, repo, data, field):
+        service = _service(repo, phase_targets=CountingPhaseTargets())
+        key = repo.create_profile(_profile()).key
+        with pytest.raises(ValidationError) as refused:
+            service.update_profile(key, data, tenant_key="t1")
+        assert [d["field"] for d in refused.value.details] == [field]
+
+    @pytest.mark.parametrize("name", ["species_key", "phase_name"])
+    def test_a_link_can_be_changed_not_removed(self, repo, name):
+        service = _service(repo, phase_targets=CountingPhaseTargets())
+        key = service.create_profile({"name": "Veg", **_LINK}, tenant_key="t1").profile.key
+        with pytest.raises(ValidationError):
+            service.update_profile(key, {name: None}, tenant_key="t1")
+        moved = service.update_profile(key, {"phase_name": "flowering", "transition_days": 7}, tenant_key="t1")
+        assert (moved.targets["target_photoperiod_hours"], moved.profile.transition_days) == (12.0, 7)
+
+    @pytest.mark.parametrize("link", [{"species_key": "secret"}, {"species_key": "gone"}, {"phase_name": "ripening"}])
+    def test_a_species_or_phase_out_of_reach_is_not_found(self, repo, link):
+        service = _service(repo, phase_targets=CountingPhaseTargets())
+        key = repo.create_profile(_profile()).key
+        with pytest.raises(NotFoundError):
+            service.create_profile({"name": "Veg", **_LINK, **link}, tenant_key="t1")
+        with pytest.raises(NotFoundError):
+            service.update_profile(key, {**_LINK, **link}, tenant_key="t1")
+        assert list(repo.profiles) == [key]
+
+    def test_a_target_the_profile_does_not_accept_refuses_the_link(self, repo):
+        targets = CountingPhaseTargets()
+        targets.catalogue.add("tomato", "rest", temperature_day_c=5.0, temperature_night_c=0.0)
+        service = _service(repo, phase_targets=targets)
+        with pytest.raises(ValidationError) as refused:
+            service.create_profile({"name": "Rest", **_LINK, "phase_name": "rest"}, tenant_key="t1")
+        assert [(d["field"], d["value"]) for d in refused.value.details] == [("target_temperature_night_c", 0.0)]
+        assert repo.profiles == {}
+
+    @pytest.mark.parametrize("cause", ["target", "phase", "species"])
+    def test_a_profile_that_broke_later_stays_readable(self, repo, cause):
+        targets = CountingPhaseTargets()
+        service = _service(repo, phase_targets=targets)
+        broken = service.create_profile({"name": "Veg", **_LINK}, tenant_key="t1").profile.key
+        unlinked = repo.create_profile(_profile()).key
+        targets.change_targets("tomato", "vegetative", {"photoperiod_hours": 16.0}, tenant_key="t1")
+        if cause == "target":
+            targets.catalogue.add("tomato", "vegetative", temperature_day_c=30.0, temperature_night_c=10.0)
+            expected = ("day_too_warm", 16.0)
+        elif cause == "phase":
+            del targets.catalogue.profiles[("tomato", "vegetative")]
+            expected = ("phase_not_found", None)
+        else:
+            del targets.owners.owners["tomato"]
+            expected = ("species_not_available", None)
+
+        listed = {p.profile.key: p for p in service.list_profiles(tenant_key="t1")}
+        assert set(listed) == {broken, unlinked}
+        (problem,) = listed[broken].problems
+        assert (problem.code.value, listed[broken].targets["target_photoperiod_hours"]) == expected
+        assert service.get_profile(broken, tenant_key="t1").problems == (problem,)
+        with pytest.raises(ValidationError):
+            service.apply_profile(broken, "loc1", tenant_key="t1")
+        assert repo.applied_profiles == []
+        assert service.update_profile(broken, {"name": "Still"}, tenant_key="t1").profile.name == "Still"
+        if cause != "species":
+            fixed = service.update_profile(broken, {"phase_name": "flowering"}, tenant_key="t1")
+            assert fixed.problems == ()
+        service.delete_profile(broken, tenant_key="t1")
+
+    def test_the_profile_of_another_garden_is_not_found(self, repo):
+        service = _service(repo, phase_targets=CountingPhaseTargets())
+        key = service.create_profile({"name": "Veg", **_LINK}, tenant_key="t2").profile.key
+        for call in (
+            lambda: service.get_profile(key, tenant_key="t1"),
+            lambda: service.update_profile(key, {"name": "x"}, tenant_key="t1"),
+            lambda: service.delete_profile(key, tenant_key="t1"),
+            lambda: service.apply_profile(key, "loc1", tenant_key="t1"),
+        ):
+            with pytest.raises(NotFoundError):
+                call()
+        assert repo.profiles[key].name == "Veg"
 
 
 class TestStatsAndEnergy:

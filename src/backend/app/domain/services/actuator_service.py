@@ -58,6 +58,14 @@ from app.domain.engines.actuator_control_engine import (
     derive_actuator_command,
     target_state,
 )
+from app.domain.engines.control_profile_targets import (
+    AppliedControlProfile,
+    ControlProfileProblem,
+    ControlProfileProblemCode,
+    with_phase_targets,
+    with_stored_targets,
+    without_targets,
+)
 from app.domain.engines.emergency_stop_engine import (
     EMERGENCY_NOTE,
     StopDemand,
@@ -71,6 +79,7 @@ from app.domain.engines.emergency_stop_engine import (
 from app.domain.interfaces.site_repository import ISiteRepository
 from app.domain.interfaces.task_repository import ITaskRepository
 from app.domain.models.actuator import (
+    CONTROL_TARGET_FIELDS,
     Actuator,
     ControlEvent,
     ControlRule,
@@ -89,6 +98,7 @@ from app.domain.services.ha_entity_grant_service import (
 from app.domain.services.location_ownership import require_owned_site
 
 if TYPE_CHECKING:
+    from app.domain.services.phase_target_service import PhaseTargetService, SpeciesPhaseTargets
     from app.domain.services.task_service import TaskService
 
 logger = structlog.get_logger(__name__)
@@ -102,6 +112,13 @@ _STOP_RUNS_AT_MOST = timedelta(minutes=5)
 
 #: A manual task in one of these states still tells somebody to switch the device.
 _OPEN_TASK_STATUSES = (TaskStatus.PENDING, TaskStatus.IN_PROGRESS)
+
+_PROFILE_LINK = ("species_key", "phase_name")
+_TARGETS_ARE_THE_GARDENS = (
+    "The targets of a control profile are the garden's own for its species and phase. Set them with "
+    "PATCH /api/v1/t/{tenant_slug}/species/{species_key}/phase-targets/phase?phase_name=..., "
+    "or on the page of a plant in that phase."
+)
 
 #: ``(English, German)`` instruction of the manual task, per reason the device was not switched.
 _FALLBACK_INSTRUCTIONS: dict[str, tuple[str, str]] = {
@@ -146,8 +163,11 @@ class ActuatorService:
         site_repo: ISiteRepository | None = None,
         ha_entity_grants: HaEntityGate | None = None,
         task_service: Callable[[], TaskService] | None = None,
+        phase_targets: PhaseTargetService | None = None,
     ) -> None:
         self._repo = repo
+        # The targets of the control profiles that name a species and a phase (F-60, #3460).
+        self._phase_targets = phase_targets
         # Built only when a manual task is closed; absent, obsolete tasks stay open.
         self._task_service = task_service
         # MT-015 (#2112): an actuator binds and switches only a Home Assistant
@@ -1140,32 +1160,133 @@ class ActuatorService:
 
     # ── Phase control profiles ───────────────────────────────────────────
 
-    def create_profile(self, profile: PhaseControlProfile, *, tenant_key: str) -> PhaseControlProfile:
-        profile.tenant_key = tenant_key
-        return self._repo.create_profile(profile)
+    #
+    # A profile takes its targets from the garden's phase targets (F-60, #3460). One from before that rule keeps its
+    # own until species and phase are added to it.
 
-    def list_profiles(self, is_template: bool | None = None, *, tenant_key: str) -> list[PhaseControlProfile]:
-        return self._repo.list_profiles(tenant_key, is_template)
+    def create_profile(self, data: dict[str, Any], *, tenant_key: str) -> AppliedControlProfile:
+        """Create a profile for a species and phase.
 
-    def get_profile(self, key: str, *, tenant_key: str) -> PhaseControlProfile:
+        ``data`` holds the fields the caller sent, an explicit ``None`` included.
+
+        Raises:
+            ValidationError: species or phase is missing, targets were sent, or a target of the phase is one a control
+                profile does not accept.
+            NotFoundError: the garden may not read the species, or the species has no such phase.
+        """
+        refused = [
+            _refused(name, "Required: a control profile names a species and a phase.", "missing")
+            for name in _PROFILE_LINK
+            if not data.get(name)
+        ]
+        self._refuse_profile_data([*refused, *_refused_targets(data)])
+        profile = PhaseControlProfile(**{**data, "tenant_key": tenant_key})
+        applied = self._linkable(profile, tenant_key=tenant_key)
+        return replace(applied, profile=self._repo.create_profile(profile))
+
+    def list_profiles(self, is_template: bool | None = None, *, tenant_key: str) -> list[AppliedControlProfile]:
+        return self._with_targets(self._repo.list_profiles(tenant_key, is_template), tenant_key=tenant_key)
+
+    def get_profile(self, key: str, *, tenant_key: str) -> AppliedControlProfile:
+        return self._with_targets([self._owned_profile(key, tenant_key=tenant_key)], tenant_key=tenant_key)[0]
+
+    def update_profile(self, key: str, data: dict[str, Any], *, tenant_key: str) -> AppliedControlProfile:
+        """Change a profile; ``data`` holds the fields the caller sent, an explicit ``None`` included.
+
+        ``None`` leaves a device setting as it is. A profile without species and phase takes targets as before. Once
+        it has both, or as soon as the call names one, targets are refused and the link can be changed, not removed.
+
+        Raises:
+            ValidationError, NotFoundError: as :meth:`create_profile`.
+        """
+        profile = self._owned_profile(key, tenant_key=tenant_key)
+        links = any(data.get(name) for name in _PROFILE_LINK)
+        changes = {name: value for name, value in data.items() if value is not None}
+        if links or profile.phase is not None:
+            refused = _refused_targets(data)
+            if profile.phase is None:
+                refused += [
+                    _refused(name, "Required: species and phase are added together.", "missing")
+                    for name in _PROFILE_LINK
+                    if not data.get(name)
+                ]
+            else:
+                refused += [
+                    _refused(name, "The species and phase of a profile can be changed, not removed.", "not_removable")
+                    for name in _PROFILE_LINK
+                    if name in data and data[name] is None
+                ]
+            self._refuse_profile_data(refused)
+        if links:
+            changes.update(dict.fromkeys(CONTROL_TARGET_FIELDS))
+        updated = profile.model_copy(update=changes)
+        if not links:
+            stored = self._repo.update_profile(key, updated)
+            return self._with_targets([stored], tenant_key=tenant_key)[0]
+        applied = self._linkable(updated, tenant_key=tenant_key)
+        return replace(applied, profile=self._repo.update_profile(key, updated))
+
+    def delete_profile(self, key: str, *, tenant_key: str) -> None:
+        self._owned_profile(key, tenant_key=tenant_key)
+        self._repo.delete_profile(key)
+
+    def apply_profile(self, key: str, location_key: str, *, tenant_key: str) -> dict[str, Any]:
+        """Note the profile at the location. Nothing is switched by it.
+
+        Raises:
+            ValidationError: the profile has no usable targets at the moment; the details name each problem.
+        """
+        applied = self.get_profile(key, tenant_key=tenant_key)
+        self._verify_location(location_key, tenant_key=tenant_key)
+        self._refuse_problems(applied)
+        self._repo.apply_profile_to_location(key, location_key)
+        return {"profile_key": key, "location_key": location_key, "applied": True}
+
+    def _owned_profile(self, key: str, *, tenant_key: str) -> PhaseControlProfile:
         profile = self._repo.get_profile_or_raise(key)
         verify_tenant_ownership(profile, tenant_key, "PhaseControlProfile")
         return profile
 
-    def update_profile(self, key: str, data: dict[str, Any], *, tenant_key: str) -> PhaseControlProfile:
-        profile = self.get_profile(key, tenant_key=tenant_key)
-        updated = profile.model_copy(update=data)
-        return self._repo.update_profile(key, updated)
+    def _with_targets(self, profiles: list[PhaseControlProfile], *, tenant_key: str) -> list[AppliedControlProfile]:
+        """The profiles with the targets that apply; each species and phase is read once."""
+        phases = {profile.phase for profile in profiles if profile.phase is not None}
+        if phases and self._phase_targets is None:
+            raise RuntimeError("ActuatorService was built without the phase targets a linked profile needs.")
+        read: dict[tuple[str, str], SpeciesPhaseTargets | None] = {
+            phase: self._phase_targets.find_targets(*phase, tenant_key=tenant_key)
+            for phase in phases
+            if self._phase_targets is not None
+        }
+        return [
+            with_stored_targets(profile) if profile.phase is None else _from_phase(profile, read[profile.phase])
+            for profile in profiles
+        ]
 
-    def delete_profile(self, key: str, *, tenant_key: str) -> None:
-        self.get_profile(key, tenant_key=tenant_key)
-        self._repo.delete_profile(key)
+    def _linkable(self, profile: PhaseControlProfile, *, tenant_key: str) -> AppliedControlProfile:
+        """The profile with its targets, once its species, its phase and every target are ones it can use."""
+        applied = self._with_targets([profile], tenant_key=tenant_key)[0]
+        codes = {problem.code for problem in applied.problems}
+        if ControlProfileProblemCode.SPECIES_NOT_AVAILABLE in codes:
+            raise NotFoundError("Species", profile.species_key or "")
+        if ControlProfileProblemCode.PHASE_NOT_FOUND in codes:
+            raise NotFoundError("GrowthPhase", profile.phase_name or "")
+        self._refuse_problems(applied)
+        return applied
 
-    def apply_profile(self, key: str, location_key: str, *, tenant_key: str) -> dict[str, Any]:
-        self.get_profile(key, tenant_key=tenant_key)
-        self._verify_location(location_key, tenant_key=tenant_key)
-        self._repo.apply_profile_to_location(key, location_key)
-        return {"profile_key": key, "location_key": location_key, "applied": True}
+    @staticmethod
+    def _refuse_problems(applied: AppliedControlProfile) -> None:
+        if applied.problems:
+            reasons = " ".join(f"{problem.field}: {problem.reason}" for problem in applied.problems)
+            raise ValidationError(
+                f"The profile cannot be used with its targets. {reasons}",
+                details=[problem.as_detail() for problem in applied.problems],
+            )
+
+    @staticmethod
+    def _refuse_profile_data(refused: list[dict[str, Any]]) -> None:
+        if refused:
+            fields = ", ".join(detail["field"] for detail in refused)
+            raise ValidationError(f"Refused: {fields}. {_TARGETS_ARE_THE_GARDENS}", details=refused)
 
     # ── Home Assistant integration ───────────────────────────────────────
 
@@ -1366,3 +1487,24 @@ class ActuatorService:
 #: minus the generic switch: its load is unknown and may be a fridge or an aquarium pump, so only the
 #: device's own ``fail_safe_state="off"`` switches it off (#3463).
 CLOSED_TENANT_OFF_TYPES: frozenset[str] = types_with(StopDemand.OFF) - types_with(StopDemand.ON) - {"generic_switch"}
+
+
+def _refused(field: str, reason: str, code: str) -> dict[str, Any]:
+    return {"field": field, "reason": reason, "code": code}
+
+
+def _refused_targets(data: dict[str, Any]) -> list[dict[str, Any]]:
+    """Every target the caller sent, ``None`` included: it is refused, never skipped."""
+    sent = [name for name in CONTROL_TARGET_FIELDS if name in data]
+    return [_refused(name, _TARGETS_ARE_THE_GARDENS, "target_not_accepted") for name in sent]
+
+
+def _from_phase(profile: PhaseControlProfile, found: SpeciesPhaseTargets | None) -> AppliedControlProfile:
+    code = ControlProfileProblemCode
+    if found is None:
+        reason = "The species is gone, or this garden may no longer see it."
+        return without_targets(profile, ControlProfileProblem(code.SPECIES_NOT_AVAILABLE, "species_key", reason))
+    if not found.phase_exists:
+        reason = "The species has no phase of this name."
+        return without_targets(profile, ControlProfileProblem(code.PHASE_NOT_FOUND, "phase_name", reason))
+    return with_phase_targets(profile, {name: target.value for name, target in found.resolved.targets.items()})

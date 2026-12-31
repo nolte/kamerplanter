@@ -32,6 +32,11 @@ from app.domain.models.actuator import (
 from app.domain.models.site import Location
 
 
+class _ControlProfileRows(BaseArangoRepository[PhaseControlProfile]):
+    #: Linking a profile to species and phase takes its stored targets away; a merge would keep them (F-60, #3460).
+    _update_is_full_replace = True
+
+
 class ArangoActuatorRepository(BaseArangoRepository[Actuator]):
     """Repository for the REQ-018 environment-control domain."""
 
@@ -45,7 +50,7 @@ class ArangoActuatorRepository(BaseArangoRepository[Actuator]):
         self._overrides = BaseArangoRepository[ManualOverride](db, col.MANUAL_OVERRIDES, ManualOverride)
         self._events = BaseArangoRepository[ControlEvent](db, col.CONTROL_EVENTS, ControlEvent)
         self._stops = BaseArangoRepository[EmergencyStop](db, col.EMERGENCY_STOPS, EmergencyStop)
-        self._profiles = BaseArangoRepository[PhaseControlProfile](db, col.PHASE_CONTROL_PROFILES, PhaseControlProfile)
+        self._profiles = _ControlProfileRows(db, col.PHASE_CONTROL_PROFILES, PhaseControlProfile)
         self._locations = BaseArangoRepository[Location](db, col.LOCATIONS, Location)
 
     # ── Location ownership (used to verify location scope) ───────────────

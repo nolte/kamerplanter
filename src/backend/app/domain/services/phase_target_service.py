@@ -89,6 +89,20 @@ class PhaseTargetService:
             raise NotFoundError("GrowthPhase", phase_name)
         return self._view(species_key, phase_name, own, exists, tenant_key)
 
+    def find_targets(self, species_key: str, phase_name: str, *, tenant_key: str) -> SpeciesPhaseTargets | None:
+        """The targets that **apply** to a stored species and phase; for a reader that must not fail on a stale link.
+
+        ``None`` = the garden may not read the species (any more), or it is gone. ``phase_exists`` is ``False`` for a
+        phase the species no longer has: nothing applies then, also not the values the garden once set for it.
+        """
+        repo = self._target_repo()
+        if not tenant_key or self._species is None or readable_species(self._species, species_key, tenant_key) is None:
+            return None
+        if not self.phase_exists(species_key, phase_name, tenant_key=tenant_key):
+            return SpeciesPhaseTargets(species_key, phase_name, False, resolve_phase_targets(None, None))
+        own = repo.get_for_phase(species_key, phase_name, tenant_key=tenant_key)
+        return self._view(species_key, phase_name, own, True, tenant_key)
+
     def list_own_targets(self, species_key: str, *, tenant_key: str) -> list[SpeciesPhaseTargets]:
         """Every phase of the species the garden set values for, those without a matching phase included."""
         repo = self._require_species(species_key, tenant_key)
