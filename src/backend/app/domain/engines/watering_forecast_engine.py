@@ -1,10 +1,11 @@
 """Pure domain engine for projecting future watering dates from a CareProfile."""
 
-from datetime import date, timedelta
+from datetime import date
 
 from pydantic import BaseModel, Field
 
 from app.domain.engines.care_reminder_engine import watering_interval_days, winter_care_stops_watering
+from app.domain.engines.recurrence_engine import RecurrenceEngine
 from app.domain.engines.season_state_engine import is_calendar_winter
 from app.domain.engines.watering_interval_resolver import NO_PHASE, PhaseWatering, resolve_watering_interval
 from app.domain.models.care_reminder import CareProfile
@@ -79,7 +80,7 @@ class WateringForecastEngine:
                 phase_intervals,
                 winter_care=current < winter_care_until,
             )
-            current = current + timedelta(days=interval)
+            current = RecurrenceEngine.after_interval(current, interval)
 
             if current > forecast_end:
                 break

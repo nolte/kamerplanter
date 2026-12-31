@@ -4,6 +4,7 @@ import Box from '@mui/material/Box';
 import Chip from '@mui/material/Chip';
 import ErrorOutlineIcon from '@mui/icons-material/ErrorOutlined';
 import { formatDate } from '@/utils/formatting';
+import { dueDayOf } from '@/utils/calendarDay';
 
 const URGENCY = {
   overdue: {
@@ -49,7 +50,7 @@ export default function DueRow({
           variant="outlined"
           color={color}
           icon={icon}
-          label={[t(labelKey), ...(dueDate ? [formatDate(dueDate)] : [])].join(' · ')}
+          label={[t(labelKey), ...(dueDate ? [formatDate(dueDayOf(dueDate))] : [])].join(' · ')}
         />
         {actions && (
           <Box

@@ -7,6 +7,7 @@ from datetime import date, timedelta
 from app.common.enums import ScheduleMode
 from app.domain.engines.nutrient_plan_engine import PlanPosition, resolve_plan_entry
 from app.domain.engines.phase_role_map import is_rest_phase
+from app.domain.engines.recurrence_engine import RecurrenceEngine
 from app.domain.engines.watering_task_purity import is_plain_watering
 from app.domain.models.nutrient_plan import DeliveryChannel, NutrientPlanPhaseEntry, WateringSchedule
 
@@ -156,35 +157,19 @@ class WateringScheduleEngine:
         last_watering_date: date | None = None,
     ) -> list[date]:
         """Return upcoming watering dates within the look-ahead window."""
-        dates: list[date] = []
-
+        # recurrence-owner-ok: `days_ahead` is the look-ahead horizon of this query, not a cadence.
+        end = from_date + timedelta(days=days_ahead)
         if schedule.schedule_mode == ScheduleMode.WEEKDAYS:
-            for offset in range(days_ahead):
-                d = from_date + timedelta(days=offset)
-                if d.weekday() in schedule.weekday_schedule:
-                    dates.append(d)
-            return dates
+            rule = RecurrenceEngine.weekly_rule_on(schedule.weekday_schedule)
+            return RecurrenceEngine.occurrences(rule, from_date, before=end)
 
         # INTERVAL mode
         if schedule.interval_days is None:
-            return dates
-        if last_watering_date is None:
-            next_date = from_date
-        else:
-            days_since = (from_date - last_watering_date).days
-            remaining = schedule.interval_days - (days_since % schedule.interval_days)
-            if remaining == schedule.interval_days and days_since > 0:
-                next_date = from_date
-            else:
-                next_date = from_date + timedelta(days=remaining)
-
-        # recurrence-owner-ok: `days_ahead` is the look-ahead horizon of this query — it
-        # bounds how far the enumeration below runs. The cadence is `interval_days`, one
-        # line down; this is the wall it stops at.
-        end = from_date + timedelta(days=days_ahead)
-        while next_date < end:
-            dates.append(next_date)
-            next_date += timedelta(days=schedule.interval_days)
+            return []
+        anchor = from_date if last_watering_date is None else last_watering_date
+        dates = RecurrenceEngine.interval_dates(anchor, schedule.interval_days, start=from_date, before=end)
+        if last_watering_date is not None and last_watering_date >= from_date:
+            return [day for day in dates if day != from_date]  # watered today already
         return dates
 
     @staticmethod

@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from types import UnionType
 from typing import Literal, Union, get_args, get_origin
 
@@ -56,6 +56,11 @@ class CareProfileResponse(BaseModel):
     )
     watered_by_nutrient_plan: bool = Field(
         default=False, description="A nutrient plan waters the plant today and sets the dates instead of the interval."
+    )
+    next_watering_on: date | None = Field(
+        default=None,
+        description="The day the watering reminder is due: its open task's, else the one its interval or its "
+        "postponement yields. `null` whenever `watering_interval_days_now` is. Show it, do not compute one.",
     )
     notes: str | None = None
     auto_generated: bool

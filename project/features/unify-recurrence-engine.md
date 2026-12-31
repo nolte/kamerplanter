@@ -1,7 +1,7 @@
 ---
 id: F-7
 title: Jede Wiederholung durch die eine RecurrenceEngine — abschluss-verankert
-status: ready
+status: in_progress
 roadmap_item: R-15
 sprint: 13
 created: 2026-08-10
@@ -72,23 +72,23 @@ gefundenen Nebenpfade (Inspektion, Tank) erfasst sind.
 
 ## Acceptance criteria
 
-- [ ] **acceptance-1** Die F-6-Zählung (a) — Next-Occurrence-Berechnungen außerhalb der `RecurrenceEngine` — steht auf null; jeder Kadenz-Pfad (inkl. Sukzession, Inspektion, Tank-Wartung) bezieht Termine aus der Engine.
-- [ ] **acceptance-2** Die Care-Engine bestimmt Intervalle (Saison/Phase/adaptiv) und enthält keine eigene Datumsarithmetik mehr: Jedes Fälligkeitsdatum einer Pflegeerinnerung, auch nach dem Schlummern, berechnet die `RecurrenceEngine`; die dokumentierte Alt-Ausnahme ist abgelöst. Das Schlummer-Datum bleibt das nach F-37 geltende (`max(heute, Fälligkeit) + N`).
-- [ ] **acceptance-3** Die Fortschreibung von Regeln ohne BY-Teil ist einheitlich abschluss-verankert (R5 rev. 2026-08-10): ein verspäteter Abschluss verschiebt die nächste Fälligkeit (fällig Mo, erledigt Mi, Intervall 6 → Di), für Care-Reminders und generische Tasks gleichermaßen, per Test gepinnt; Regeln mit BY-Teil (Wochentag, Monatstag, jährlich) bleiben am Kalenderraster (eine spät erledigte Jahresaufgabe ist im nächsten Jahr am selben Tag fällig). Der Anker bleibt je Pfad, wie er ist: Aufgaben am Zeitpunkt des Abschlusses, Pflegeerinnerungen am Datum des Abschlusses (Betreiberentscheidung 2026-12-26).
+- [x] **acceptance-1** Die F-6-Zählung (a) — Next-Occurrence-Berechnungen außerhalb der `RecurrenceEngine` — steht auf null; jeder Kadenz-Pfad (inkl. Sukzession, Inspektion, Tank-Wartung) bezieht Termine aus der Engine.
+- [x] **acceptance-2** Die Care-Engine bestimmt Intervalle (Saison/Phase/adaptiv) und enthält keine eigene Datumsarithmetik mehr: Jedes Fälligkeitsdatum einer Pflegeerinnerung, auch nach dem Schlummern, berechnet die `RecurrenceEngine`; die dokumentierte Alt-Ausnahme ist abgelöst. Das Schlummer-Datum bleibt das nach F-37 geltende (`max(heute, Fälligkeit) + N`).
+- [x] **acceptance-3** Die Fortschreibung von Regeln ohne BY-Teil ist einheitlich abschluss-verankert (R5 rev. 2026-08-10): ein verspäteter Abschluss verschiebt die nächste Fälligkeit (fällig Mo, erledigt Mi, Intervall 6 → Di), für Care-Reminders und generische Tasks gleichermaßen, per Test gepinnt; Regeln mit BY-Teil (Wochentag, Monatstag, jährlich) bleiben am Kalenderraster (eine spät erledigte Jahresaufgabe ist im nächsten Jahr am selben Tag fällig). Der Anker bleibt je Pfad, wie er ist: Aufgaben am Zeitpunkt des Abschlusses, Pflegeerinnerungen am Datum des Abschlusses (Betreiberentscheidung 2026-12-26).
 - ~~**acceptance-4**~~ Gestrichen am 2026-12-25 (Betreiberentscheidung): Der Kalender-Export schreibt keine RRULE, das Kriterium hätte nichts belegt. Die Nummer wird nicht neu vergeben.
-- [ ] **acceptance-5** Verhaltensparität: die bestehenden Task- und Care-Recurrence-Suiten bleiben grün; kein Nutzer sieht andere Termine als vor der Konsolidierung.
-- [ ] **acceptance-6** Der Scanner für Termin-Berechnungen (Grenze a) läuft im Zero-Threshold-Modus als Hook im bestehenden required Job `static / Static CI Tests`; ein synthetischer Verstoß (neue Datumsberechnung einer nächsten Fälligkeit außerhalb der `RecurrenceEngine`) macht den Hook rot; das Register der offenen Stellen ist entfernt (aus F-38 übernommen, 2026-12-25).
-- [ ] **acceptance-7** `BACKEND.md` nennt bei der Regel zur Terminautorität, dass sie mechanisch durchgesetzt ist und wie eine begründete Ausnahme am Ort markiert wird (aus F-38 übernommen; den Abschnitt legt F-10 an).
+- [x] **acceptance-5** Verhaltensparität: die bestehenden Task- und Care-Recurrence-Suiten bleiben grün; kein Nutzer sieht andere Termine als vor der Konsolidierung.
+- [x] **acceptance-6** Der Scanner für Termin-Berechnungen (Grenze a) läuft im Zero-Threshold-Modus als Hook im bestehenden required Job `static / Static CI Tests`; ein synthetischer Verstoß (neue Datumsberechnung einer nächsten Fälligkeit außerhalb der `RecurrenceEngine`) macht den Hook rot; das Register der offenen Stellen ist entfernt (aus F-38 übernommen, 2026-12-25).
+- [x] **acceptance-7** `BACKEND.md` nennt bei der Regel zur Terminautorität, dass sie mechanisch durchgesetzt ist und wie eine begründete Ausnahme am Ort markiert wird (aus F-38 übernommen; den Abschnitt legt F-10 an).
 
 ## Test hooks
 
-- **acceptance-1** — F-6-Scanner im Count-Modus: (a) == 0; Ratchet-Test-Obsoleszenz greift — pending
-- **acceptance-2** — Unit-Tests Care-Engine (kein timedelta-Vorschub; Schlummern über die Engine mit dem Datum aus F-37); die Bestandstests zu `calculate_due_date` bleiben grün — pending
-- **acceptance-3** — Unit-Test Anker-Semantik (Mo/Mi/6→Di) für beide Pfade; Test, dass eine Jahresregel (`yearly_rule_on`) nach spätem Abschluss am Kalendertag bleibt; Test, dass eine Regel mit `BYDAY` am Wochentag bleibt; Gegenprobe per Mutation, weil beide Hälften vorhandenes Verhalten beschreiben — pending
+- **acceptance-1** — Zählung null im Backend: `src/backend/tests/unit/test_recurrence_boundary_check.py::TestTheGate::test_no_cadence_is_advanced_outside_the_engine`; je Pfad ein Test, dass der Termin aus der Engine kommt: `src/backend/tests/unit/domain/engines/test_every_cadence_asks_the_engine.py` (13 von 14 rot gegen die alten Pfade, die Aufgabe nutzte die Engine schon) (belegt am 2026-12-31). Frontend: `src/frontend/src/test/guards/recurringDatesComeFromTheServer.test.ts` (rot gegen die alte Pflanzenseite) und `src/frontend/src/test/pages/PlantInstanceDetailPageNextWatering.test.tsx`; der Termin des Servers: `src/backend/tests/unit/domain/services/test_watering_interval_precedence.py::test_after_a_postponement_the_next_date_is_the_postponed_one`, `src/backend/tests/api/test_care_profile_update_null_semantics.py::test_the_answer_states_the_next_watering_date_and_null_without_one` (belegt am 2026-12-31) — passing
+- **acceptance-2** — `src/backend/tests/unit/domain/engines/test_every_cadence_asks_the_engine.py::test_a_care_reminder`, `::test_the_task_of_a_snoozed_reminder`; Datum nach dem Verschieben (`max(heute, Fälligkeit) + N`): `src/backend/tests/unit/domain/services/test_next_date_counts_from_the_answer.py::test_later_reaches_the_reminder_and_its_task_on_the_same_day`; die Bestandstests zu `calculate_due_date` sind unverändert grün (belegt am 2026-12-31) — passing
+- **acceptance-3** — `src/backend/tests/unit/domain/services/test_next_date_counts_from_the_answer.py` (Mo/Mi/6 → Di für Gießen, eine andere Erinnerung und eine Aufgabe; Jahresregel am Kalendertag; `BYDAY` am Wochentag). Wache für vorhandenes Verhalten, per Mutation der Engine rot (belegt am 2026-12-31) — passing
 - **acceptance-4** — entfällt, Kriterium am 2026-12-25 gestrichen (der Export schreibt keine RRULE) — skipped
-- **acceptance-5** — Bestehende Recurrence-Suiten (`test_task_service`-Recurrence, Care-Suiten) einschließlich der Suiten zu F-30 (`tests/integration/test_rain_deferral_chain.py`, `tests/unit/domain/engines/test_watering_deferral_engine.py`, `tests/unit/domain/services/test_watering_deferral_service.py`, `tests/unit/domain/services/test_watering_deferral_plan_tasks.py`, `tests/api/test_restore_deferral_api.py`) sowie der Tests von F-37 und F-9 — pending
-- **acceptance-6** — pre-commit-Hook-Lauf für `scripts/check_recurrence_boundary.py` im required Job + Selbsttest Zero-Threshold (synthetische Drift → rot); `_KNOWN_OPEN` in `src/backend/tests/unit/test_recurrence_boundary_check.py` entfernt, im selben Change wie der letzte Registereintrag — pending
-- **acceptance-7** — Review-Check des BACKEND.md-Abschnitts — pending
+- **acceptance-5** — `src/backend/tests/unit/domain/engines/test_recurring_dates_stay_the_same.py`: jeder Pfad gegen eine Kopie seiner alten Rechnung (Monatsenden, Schalttage, beide Zeitumstellungen, Jahreswechsel, BY-Regeln, Intervall null); grün gegen den Ausgangsstand, danach unverändert grün, per Mutation rot. Die Bestandssuiten einschließlich F-30, F-37 und F-9 sind unverändert (belegt am 2026-12-31) — passing
+- **acceptance-6** — Hook `recurrence-boundary` in `.pre-commit-config.yaml`; `src/backend/tests/unit/test_recurrence_boundary_check.py::TestEverySpelling` (je Schreibweise ein Verstoß) und `::TestTheGate`; `_KNOWN_OPEN` ist entfernt (belegt am 2026-12-31) — passing
+- **acceptance-7** — `spec/style-guides/BACKEND.md` §8a a) (belegt am 2026-12-31) — passing
 
 ## Consistency notes
 
@@ -227,6 +227,16 @@ consistency_check:
       resolution: proceed
       evidence: "REQ-022 v3.0 nennt 'ein eigenes timedelta(days=interval) im Service ist ein Defekt' und verweist die Care-Vorschübe an den ADR-008-Strang (:1011). F-7 setzt eine inzwischen normierte Grenze durch."
 ```
+
+### Umsetzung 2026-12-31
+
+**Zwölf Stellen im Backend, nicht elf.** `CareReminderService.snooze_reminder` rechnete den neuen Termin der Aufgabe ein zweites Mal (`today_utc() + timedelta(days=days)`); der Prüfer kannte die Namen nicht. Er folgt jetzt Dauern und Zahlen hinter einem Namen und kennt Multiplikation, `relativedelta`, gerechnete Kalenderteile und AQL. Neu gemeldet wurden so vier Stellen ohne Kadenz (zweimal Karenz, Suchfenster, Wetterabruf); sie tragen eine Begründung.
+
+**Eine Stelle im Frontend.** Die Annahme „the frontend computes no due dates today“ im Prüfer war falsch: Die Pflanzenseite rechnete „Nächstes Gießen“ ohne offene Gießaufgabe selbst.
+
+**Betreiberentscheidung 2026-12-31 (Issue #1061).** Die Pflanzenseite übernimmt den nächsten Gießtermin vom Server. Die API bekommt dafür ein zusätzliches Feld (`next_watering_on` in der Profil-Antwort), Bestehendes ändert sich nicht. Wo die Seite ab einem Verschieben gerechnet hat, wechselt das Datum auf das der Erinnerung; das ist die gewollte Ausnahme von „niemand sieht ein anderes Datum als vorher“. Eine Pflanze, deren Gieß-Erinnerung noch nie beantwortet wurde und die keine offene Gießaufgabe hat, zeigt wie bisher kein Datum.
+
+**Bruchteile von Tagen.** Das Inspektionsintervall ist skaliert (5,6 oder 1,848 Tage). `INTERVAL` ist ganzzahlig, die Regel lautet dann `FREQ=SECONDLY`; Ein einzelner Schritt (`after_interval`) schreibt und liest keine Regel mehr: Die Jahresvorschau für 200 Pflanzen brauchte dafür gut eine Sekunde, jetzt unter 0,1. Ein Test hält beide Rechnungen gleich.
 
 ## Risks
 

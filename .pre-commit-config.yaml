@@ -293,7 +293,7 @@ repos:
   # Refuses a notification write outside NotificationPropagationService that
   # declares no write class. Threshold zero, no baseline. It sees a write in the
   # wrong place, not a propagation that never happens; tests per edge own that
-  # half. The recurrence half of ADR-008 joins once its count is zero (F-7).
+  # half.
   #
   # always_run: a declaration goes stale when the write it excuses is deleted.
   # Standard library only, an AST scan over src/backend/app.
@@ -302,6 +302,22 @@ repos:
       - id: notification-write-boundary
         name: notifications follow their source through one service (ADR-008)
         entry: python3 scripts/check_notification_write_boundary.py
+        language: system
+        always_run: true
+        pass_filenames: false
+
+  # ── Recurrence boundary (ADR-008 boundary 1, F-7) ──────────────────────
+  # Refuses a next date computed outside RecurrenceEngine that does not say why
+  # nothing recurs there. Threshold zero, no baseline. The spellings it knows,
+  # and the ones it cannot see, are listed in the script.
+  #
+  # always_run: a reason goes stale when the calculation it excuses is deleted.
+  # Standard library only, an AST scan over src/backend/app.
+  - repo: local
+    hooks:
+      - id: recurrence-boundary
+        name: every next date comes from the RecurrenceEngine (ADR-008)
+        entry: python3 scripts/check_recurrence_boundary.py
         language: system
         always_run: true
         pass_filenames: false

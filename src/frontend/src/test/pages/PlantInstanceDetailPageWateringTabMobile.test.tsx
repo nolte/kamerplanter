@@ -164,10 +164,11 @@ describe('PlantInstanceDetailPage — watering-log cards at mobile width', () =>
           effective_watering_interval_days: 17,
           effective_watering_interval_source: 'species',
           watering_interval_days_now: 25,
+          next_watering_on: '2026-01-26',
         }),
       ),
       http.get('*/care-reminders/plants/:key/history', () =>
-        HttpResponse.json([{ key: 'cc1', confirmed_at: '2026-01-01T08:00:00Z' }]),
+        HttpResponse.json([{ key: 'cc1', action: 'confirmed', confirmed_at: '2026-01-01T08:00:00Z' }]),
       ),
       http.get('*/tasks', () => HttpResponse.json([])),
     );
@@ -197,7 +198,7 @@ describe('PlantInstanceDetailPage — watering-log cards at mobile width', () =>
         }),
       ),
       http.get('*/care-reminders/plants/:key/history', () =>
-        HttpResponse.json([{ key: 'cc1', confirmed_at: '2026-01-01T08:00:00Z' }]),
+        HttpResponse.json([{ key: 'cc1', action: 'confirmed', confirmed_at: '2026-01-01T08:00:00Z' }]),
       ),
       http.get('*/tasks', () => HttpResponse.json([])),
     );
@@ -228,7 +229,7 @@ describe('PlantInstanceDetailPage — watering-log cards at mobile width', () =>
       http.get('*/care-reminders/plants/:key/history', () => HttpResponse.json([])),
       http.post('*/care-reminders/plants/:key/confirm', () => {
         confirmed = true;
-        return HttpResponse.json({ key: 'cc2', confirmed_at: '2026-03-01T08:00:00Z' }, { status: 201 });
+        return HttpResponse.json({ key: 'cc2', action: 'confirmed', confirmed_at: '2026-03-01T08:00:00Z' }, { status: 201 });
       }),
       http.get('*/tasks', () =>
         HttpResponse.json([confirmed ? task('t-new', '2026-03-18') : task('t-old', '2026-03-01')]),

@@ -284,6 +284,7 @@ class ArangoIpmRepository(BaseArangoRepository[Pest], IIpmRepository):
     # ── Queries ──
 
     def get_active_karenz_periods(self, plant_key: str) -> list[dict]:
+        # recurrence-owner-ok: a Karenz period is a one-shot waiting time before harvest, not a cadence.
         query = """
         FOR ta IN treatment_applications
             FILTER ta.plant_key == @plant_key

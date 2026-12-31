@@ -29,6 +29,7 @@ class SafetyIntervalValidator:
         for period in active_karenz_periods:
             applied_at = ensure_aware_utc(period["applied_at"])
             safety_days = period["safety_interval_days"]
+            # recurrence-owner-ok: a Karenz period is a one-shot waiting time before harvest, nothing recurs
             safe_date = applied_at + timedelta(days=safety_days)
             if safe_date > planned:
                 days_remaining = (safe_date - planned).days

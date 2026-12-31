@@ -1,11 +1,11 @@
 ---
 number: 12
-status: active
+status: closed
 started: 2026-12-31
-ended: null
+ended: 2026-12-31
 value_statement: Wer eine Aufgabe abhakt, überspringt oder eine Pflege bestätigt, bekommt den Folgetermin und die passende Benachrichtigung zuverlässig mit – oder bei einem Fehler gar keine Änderung, nie einen halben Stand.
-artifact_ref: null
-last_commit: null
+artifact_ref: "develop@29a90dd5 (PR #3491)"
+last_commit: 29a90dd56670910da11a03390dd1d96a0368c5ae
 roadmap_items: [R-15]
 features: [F-9]
 ---

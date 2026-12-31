@@ -5173,6 +5173,8 @@ export interface CareProfile {
   watering_interval_days_now?: number | null;
   /** A nutrient plan waters the plant today and sets the dates instead of the interval. */
   watered_by_nutrient_plan?: boolean;
+  /** The day (`YYYY-MM-DD`) the watering reminder is due; null whenever `watering_interval_days_now` is. */
+  next_watering_on?: string | null;
   notes: string | null;
   auto_generated: boolean;
   plant_key: string;

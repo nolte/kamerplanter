@@ -49,6 +49,7 @@ def last_recorded_watering(
         tenant_key=tenant_key,
         channel_id=channel_id,
         methods=applications_of_the_same_kind(method),
+        # recurrence-owner-ok: how far back the query looks, not a next date.
         since=today_utc() - _LONGEST_INTERVAL,
         leaving_out=leaving_out,
     )

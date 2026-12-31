@@ -409,8 +409,8 @@ def _api_request(
 
     Kept self-contained (no conftest import) so the journey helpers stay a leaf
     module; the shape matches the seed fixture's urllib usage. *timeout* is the
-    socket timeout in seconds; only an arrangement that sends a large body (the
-    plan import of WP 9.6) raises it.
+    socket timeout in seconds; an arrangement that sends a large body (the plan
+    import of WP 9.6) or lets the server work through a whole tenant raises it.
     """
     headers = {"Content-Type": "application/json"}
     if token:
@@ -492,8 +492,10 @@ def provision_watering_care_task(base_url: str, seed: dict, plant_key: str) -> N
             f"'{plant_key}' (status={patch_status}), body={patch_body!r}"
         )
 
+    # The run covers every plant of the tenant, and late in a run all four workers' plants are due at once:
+    # 393 reminders took 8 s on one runner and 18 s on a busy one. 60 s is where nginx gives up.
     gen_status, gen_body = _api_request(
-        f"{api}/t/{slug}/tasks/generate-care-reminders", "POST", token, {}
+        f"{api}/t/{slug}/tasks/generate-care-reminders", "POST", token, {}, timeout=60
     )
     if gen_status not in (200, 201):
         raise AssertionError(

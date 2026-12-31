@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import Any
 
 from app.common.enums import (
@@ -9,6 +9,7 @@ from app.common.enums import (
     MaintenanceType,
     TankType,
 )
+from app.domain.engines.recurrence_engine import RecurrenceEngine
 from app.domain.models.tank import MaintenanceLog, MaintenanceSchedule, Tank, TankFillEvent, TankState
 
 # ── Tank-type-specific alert thresholds ──────────────────────────────
@@ -502,7 +503,7 @@ class TankEngine:
 
             now = datetime.now(UTC)
 
-        next_due = last_log.performed_at + timedelta(days=schedule.interval_days)
+        next_due = RecurrenceEngine.after_interval(last_log.performed_at, schedule.interval_days)
         days_until = (next_due - now).total_seconds() / 86400
 
         if days_until < 0:

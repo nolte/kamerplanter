@@ -137,25 +137,16 @@ tasks:
 
   check:recurrence-boundary:
     desc: |
-      Count the cadence advances computed outside RecurrenceEngine — the (a) half
-      of the ADR-008 phase-0 inventory (#1061, feature F-6). Default mode is a
-      gate: red when a date shift carries neither a route through the engine nor
-      a `# recurrence-owner-ok: <reason>`, and red when such a reason has gone
-      stale (a pardon left behind after the fix). Pass --inventory for the
-      phase-0 instrument, which never fails and prints every site with file:line
-      attribution; --json for machine-readable output.
+      Refuse a next date computed outside RecurrenceEngine (ADR-008 boundary 1,
+      #1061, feature F-7): red when a date shift carries neither a route through
+      the engine nor a `# recurrence-owner-ok: <reason>`, and red when such a
+      reason has gone stale (a pardon left behind after the fix). Pass
+      --inventory for every site with file:line attribution without failing,
+      --json for machine-readable output.
 
-      NOT a pre-commit hook and NOT in `task check` yet, deliberately: the gate
-      mode is red today — the debt it measures is the point — and NFR-018 §2
-      forbids shipping a gate that cannot pass. It joins the required `static`
-      lane with feature F-7 (ADR-008 phase 4), once that has driven the count to
-      zero. Until then the growth ratchet lives in
-      src/backend/tests/unit/test_recurrence_boundary_check.py, which runs in the
-      backend unit tier and carries the named register of what is still open.
-
-      The number is computed from the tree on every run and recorded nowhere
-      (NFR-018 §2.1). It is a floor, not a census — the script's docstring names
-      what a static scan of this shape cannot see.
+      Also runs as a pre-commit hook in the required `static` lane, threshold
+      zero. The script's docstring names the spellings it knows and what a static
+      scan of this shape cannot see.
     cmds:
       - python3 scripts/check_recurrence_boundary.py {{.CLI_ARGS}}
 

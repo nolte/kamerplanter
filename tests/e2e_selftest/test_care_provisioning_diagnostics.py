@@ -43,7 +43,7 @@ def _fail_on(monkeypatch, *, failing_method: str, failing_marker: str, status: i
     """Answer every request 200 except one ``(method, url-marker)`` pair."""
     calls: list[tuple[str, str]] = []
 
-    def fake_request(url, method, token=None, data=None):
+    def fake_request(url, method, token=None, data=None, *, timeout=15):
         calls.append((method, url))
         if method == failing_method and failing_marker in url:
             return status, ERROR_BODY

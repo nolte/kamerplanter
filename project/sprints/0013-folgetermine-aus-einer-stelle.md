@@ -1,7 +1,7 @@
 ---
 number: 13
-status: planned
-started: null
+status: active
+started: 2026-12-31
 ended: null
 value_statement: Jeder wiederkehrende Termin – Aufgabe, Pflege, Aussaatfolge, Inspektion, Tank-Wartung – wird nach derselben Regel fortgeschrieben; niemand sieht andere Termine als vorher.
 artifact_ref: null

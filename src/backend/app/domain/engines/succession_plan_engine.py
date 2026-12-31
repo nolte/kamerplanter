@@ -2,6 +2,7 @@ from datetime import date, timedelta
 
 from app.common.enums import PlantingRunStatus, PlantingRunType
 from app.common.exceptions import PlanError
+from app.domain.engines.recurrence_engine import RecurrenceEngine
 from app.domain.models.planting_run import PlantingRun, PlantingRunEntry
 from app.domain.models.succession_plan import (
     ERROR_SUCCESSION_QUOTA,
@@ -69,7 +70,7 @@ class SuccessionPlanEngine:
         """Build a single (unpersisted) PlantingRun for batch ``sequence`` (1-based)."""
         if total is None:
             total = self.compute_total_batches(plan.start_date, plan.end_date, plan.interval_days)
-        planned_start = plan.start_date + timedelta(days=(sequence - 1) * plan.interval_days)
+        planned_start = RecurrenceEngine.after_interval(plan.start_date, (sequence - 1) * plan.interval_days)
         return PlantingRun(
             name=f"{plan.name} {sequence}/{total}",
             run_type=PlantingRunType.MONOCULTURE,

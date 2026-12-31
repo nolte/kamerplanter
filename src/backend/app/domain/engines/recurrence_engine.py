@@ -1,4 +1,5 @@
-from datetime import date, datetime
+from collections.abc import Collection, Iterable
+from datetime import date, datetime, timedelta
 from typing import cast
 
 import structlog
@@ -8,16 +9,23 @@ from app.common.exceptions import RecurrenceRuleRequiredError
 
 logger = structlog.get_logger(__name__)
 
+#: The RRULE names of ``date.weekday()`` 0-6.
+_WEEKDAYS = ("MO", "TU", "WE", "TH", "FR", "SA", "SU")
+
 
 class RecurrenceEngine:
     """Single source of truth for turning a recurrence cadence into the next date.
 
-    Pure domain logic (no I/O). Shared by the generic Task recurrence path
-    (:meth:`TaskService._create_next_recurring_task`) and the fixed-interval care
-    path (:meth:`CareReminderService.ensure_next_watering_task`) so the two no
-    longer maintain separate next-occurrence implementations (#510). The care
-    engine stays the *interval authority* (it computes the season/phase/adaptive
-    interval); this engine only expresses that interval as a rule and advances it.
+    Pure domain logic (no I/O). Every path with a cadence asks here: recurring tasks, care
+    reminders, inspections, tank maintenance, succession sowing, watering plans and their
+    forecast (ADR-008 boundary 1, F-7). The domain engines stay the *interval authority*
+    ("every 6 days"); this engine expresses the interval as a rule and says which day that is.
+
+    * :meth:`next_occurrence` - the next date of a stored rule.
+    * :meth:`after_interval` - the date one interval after a given one, for a date or an instant.
+    * :meth:`occurrences` / :meth:`interval_dates` - every date of a window, its first day included.
+
+    ``scripts/check_recurrence_boundary.py`` refuses a cadence advanced anywhere else.
 
     The only recurrence format is an RFC 5545 RRULE (ADR-008, REQ-006 v3.5). The
     croniter fallback that once tolerated legacy cron strings is gone: migration M5
@@ -26,17 +34,29 @@ class RecurrenceEngine:
     """
 
     @staticmethod
-    def fixed_interval_rule(interval_days: int | None) -> str | None:
+    def fixed_interval_rule(interval_days: float | None) -> str | None:
         """Express a fixed day interval as the canonical iCal RRULE.
 
         ``FREQ=DAILY;INTERVAL=n`` is the same token the generic recurrence path
         consumes, so a care reminder that recurs "every n days" is advanced by the
-        exact same machinery as a hand-authored recurring task. Returns ``None``
-        for a missing or non-positive interval (no meaningful recurrence).
+        exact same machinery as a hand-authored recurring task. A fraction of a day (a
+        scaled inspection interval) becomes ``FREQ=SECONDLY``, because ``INTERVAL`` is a
+        whole number. Returns ``None`` for a missing or non-positive interval (no
+        meaningful recurrence).
         """
         if interval_days is None or interval_days <= 0:
             return None
-        return f"FREQ=DAILY;INTERVAL={interval_days}"
+        if interval_days == int(interval_days):
+            return f"FREQ=DAILY;INTERVAL={int(interval_days)}"
+        seconds = timedelta(days=interval_days) // timedelta(seconds=1)
+        return f"FREQ=SECONDLY;INTERVAL={seconds}" if seconds else None
+
+    @staticmethod
+    def weekly_rule_on(weekdays: Collection[int]) -> str | None:
+        """Express "every week on these days" (``date.weekday()`` numbers) as an RRULE; ``None`` without a day."""
+        if not weekdays:
+            return None
+        return f"FREQ=WEEKLY;BYDAY={','.join(_WEEKDAYS[day] for day in sorted(set(weekdays)))}"
 
     @staticmethod
     def yearly_rule_on(day: date) -> str:
@@ -97,3 +117,48 @@ class RecurrenceEngine:
             logger.warning("recurrence_rule_unparseable", rule=rule)
             return None
         return cast("datetime | None", rule_set.after(after, inc=False))
+
+    @staticmethod
+    def after_interval[Moment: date](start: Moment, interval_days: float) -> Moment:
+        """The date *interval_days* after *start*; a date answers a date, an instant an instant.
+
+        The step of :meth:`fixed_interval_rule`, taken without writing and parsing the rule: "every n days" says no
+        more than that, and a forecast takes a step per watering and plant. The time of day, the time zone and the
+        microseconds of an instant stay. An interval that is no cadence (zero or less, possible in old documents
+        only) shifts by that many days.
+
+        Raises:
+            OverflowError: the result is later than the calendar reaches.
+        """
+        return start + timedelta(days=interval_days)
+
+    @staticmethod
+    def occurrences(rule: str | None, start: date, *, before: date) -> list[date]:
+        """Every date of *rule* from *start* on, *start* itself included when the rule names it, up to *before*."""
+        if not rule or before <= start:
+            return []
+        dates = []
+        moments: Iterable[datetime] = rrulestr(rule, dtstart=_midnight(start))
+        for moment in moments:
+            day = moment.date()
+            if day >= before:
+                break
+            dates.append(day)
+        return dates
+
+    @classmethod
+    def interval_dates(cls, anchor: date, interval_days: int, *, start: date, before: date) -> list[date]:
+        """Every date in *start* .. *before* (exclusive) that lies whole intervals away from *anchor*.
+
+        The anchor may lie on either side of the window; the days in between are not walked.
+        """
+        rule = cls.fixed_interval_rule(interval_days)
+        if rule is None:
+            return []
+        into_the_interval = (start - anchor).days % interval_days
+        first = start if into_the_interval == 0 else start + timedelta(days=interval_days - into_the_interval)
+        return cls.occurrences(rule, first, before=before)
+
+
+def _midnight(day: date) -> datetime:
+    return datetime(day.year, day.month, day.day)

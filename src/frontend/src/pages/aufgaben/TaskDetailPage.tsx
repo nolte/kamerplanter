@@ -73,6 +73,7 @@ import PhotoUpload from '@/components/common/PhotoUpload';
 import TaskTimer from '@/components/common/TaskTimer';
 import { errorKey } from '@/api/errors';
 import { formatDate, formatDateTime } from '@/utils/formatting';
+import { dueDayOf } from '@/utils/calendarDay';
 
 /**
  * Legacy care tasks stored instruction as "care:<type>:<id>" keys.
@@ -384,7 +385,7 @@ export default function TaskDetailPage() {
         instruction: fetched.instruction,
         category: fetched.category as EditFormData['category'],
         priority: fetched.priority as EditFormData['priority'],
-        due_date: fetched.due_date ? fetched.due_date.split('T')[0] : null,
+        due_date: dueDayOf(fetched.due_date),
         estimated_duration_minutes: fetched.estimated_duration_minutes,
         timer_duration_seconds: fetched.timer_duration_seconds,
         timer_label: fetched.timer_label,
@@ -887,7 +888,7 @@ export default function TaskDetailPage() {
                   <MetaItem label={t('pages.tasks.dueDate')}>
                     <Typography variant="body2" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
                       <CalendarTodayIcon sx={{ fontSize: 15, color: 'text.secondary' }} />
-                      {formatDate(task.due_date)}
+                      {formatDate(dueDayOf(task.due_date))}
                     </Typography>
                   </MetaItem>
                 )}

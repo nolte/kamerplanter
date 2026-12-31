@@ -118,6 +118,7 @@ class WeatherFetchService:
         """When the next run is due, ``None`` when no run ever succeeded (due now)."""
         if status.last_success is None:
             return None
+        # recurrence-owner-ok: the pace of a system job against its own last run, not a date anybody is given.
         return status.last_success.started_at + interval - DUE_TOLERANCE
 
     def is_due(self) -> bool:

@@ -99,6 +99,7 @@ import { useRequestLanguage } from '@/hooks/useRequestLanguage';
 import CareProfileEditDialog from '@/pages/pflege/components/CareProfileEditDialog';
 import CareConfirmDialog from '@/pages/pflege/components/CareConfirmDialog';
 import { formatDate, formatNumber } from '@/utils/formatting';
+import { daysUntilDue, dueDayOf } from '@/utils/calendarDay';
 
 // ── Constants ──────────────────────────────────────────────────────────
 
@@ -128,21 +129,16 @@ const taskCardId = (key: string) => `task-card-${key}`;
 const deferralNoteId = (key: string) => `task-deferral-note-${key}`;
 
 function getTaskUrgency(task: TaskItem, now: Date): UrgencyGroup {
-  if (!task.due_date) return 'future';
-  const due = new Date(task.due_date);
-  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const todayEnd = new Date(todayStart);
-  todayEnd.setDate(todayEnd.getDate() + 1);
-  const weekEnd = new Date(todayStart);
-  weekEnd.setDate(weekEnd.getDate() + 7);
-
-  if (due < todayStart) return 'overdue';
-  if (due < todayEnd) return 'today';
-  if (due < weekEnd) return 'thisWeek';
-  return 'future';
+  const days = daysUntilDue(task.due_date, now);
+  if (days === undefined || days >= 7) return 'future';
+  if (days < 0) return 'overdue';
+  return days === 0 ? 'today' : 'thisWeek';
 }
 
-function getCareUrgency(entry: CareDashboardEntry): UrgencyGroup {
+/** The section of a reminder: by its due day like a task's, so section and label agree; without one the server's. */
+function getCareUrgency(entry: CareDashboardEntry, now: Date): UrgencyGroup {
+  const days = daysUntilDue(entry.due_date, now);
+  if (days !== undefined) return days < 0 ? 'overdue' : days === 0 ? 'today' : 'thisWeek';
   if (entry.urgency === 'overdue') return 'overdue';
   if (entry.urgency === 'due_today') return 'today';
   if (entry.urgency === 'upcoming') return 'thisWeek';
@@ -198,18 +194,14 @@ const urgencySectionIcon: Record<UrgencyGroup, React.ReactNode> = {
 };
 
 function formatRelativeDate(dateStr: string, t: (key: string) => string): string {
-  const due = new Date(dateStr);
-  const now = new Date();
-  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const dueStart = new Date(due.getFullYear(), due.getMonth(), due.getDate());
-  const diffDays = Math.round((dueStart.getTime() - todayStart.getTime()) / (1000 * 60 * 60 * 24));
-
+  const diffDays = daysUntilDue(dateStr);
+  if (diffDays === undefined) return formatDate(dateStr);
   if (diffDays < -1) return `${Math.abs(diffDays)}d ${t('pages.tasks.overdue').toLowerCase()}`;
   if (diffDays === -1) return t('common.yesterday');
   if (diffDays === 0) return t('pages.tasks.today');
   if (diffDays === 1) return t('common.tomorrow');
   if (diffDays <= 7) return `${diffDays}d`;
-  return formatDate(due);
+  return formatDate(dueDayOf(dateStr));
 }
 
 // ── Component ──────────────────────────────────────────────────────────
@@ -758,7 +750,7 @@ export default function TaskQueuePage() {
         care: entry,
         plantKey: entry.plant_key,
         dueDate: entry.due_date ? new Date(entry.due_date) : undefined,
-        urgency: getCareUrgency(entry),
+        urgency: getCareUrgency(entry, now),
       });
     }
 

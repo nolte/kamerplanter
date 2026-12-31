@@ -102,7 +102,7 @@ import { useTableLocalState } from '@/hooks/useTableState';
 import * as plantApi from '@/api/endpoints/plantInstances';
 import * as phasesApi from '@/api/endpoints/phases';
 import { loadSpeciesPhases } from '@/utils/speciesPhases';
-import { utcCalendarDaysBetween } from '@/utils/calendarDay';
+import { daysUntilDue, dueDayOf, utcCalendarDaysBetween } from '@/utils/calendarDay';
 import * as speciesApi from '@/api/endpoints/species';
 import * as planApi from '@/api/endpoints/nutrient-plans';
 import * as fertApi from '@/api/endpoints/fertilizers';
@@ -307,7 +307,9 @@ export default function PlantInstanceDetailPage() {
   const [wateringProfile, setWateringProfile] = useState<import('@/api/types').CareProfile | null>(null);
 
   // Watering state
-  const [lastWatering, setLastWatering] = useState<CareConfirmation | null>(null);
+  // Every answer to the watering reminder, newest first: a postponed or skipped one is no watering.
+  const [wateringAnswers, setWateringAnswers] = useState<CareConfirmation[]>([]);
+  const lastWatering = wateringAnswers.find((answer) => answer.action === 'confirmed') ?? null;
   const [confirmingWatering, setConfirmingWatering] = useState(false);
   const [wateringDialogOpen, setWateringDialogOpen] = useState(false);
   const [nextWateringTask, setNextWateringTask] = useState<TaskItem | null>(null);
@@ -526,10 +528,10 @@ export default function PlantInstanceDetailPage() {
       const loadLastWatering = async (): Promise<void> => {
         try {
           const hist = await careApi.getHistory(key, 'watering');
-          if (!isCancelled()) setLastWatering(hist.length > 0 ? hist[0] : null);
+          if (!isCancelled()) setWateringAnswers(hist);
         } catch (err) {
           reportSectionFailure('lastWatering', err);
-          if (!isCancelled()) setLastWatering(null);
+          if (!isCancelled()) setWateringAnswers([]);
         }
       };
 
@@ -824,7 +826,7 @@ export default function PlantInstanceDetailPage() {
     try {
       setConfirmingWatering(true);
       const confirmation = await careApi.confirmReminder(key, 'watering', options);
-      setLastWatering(confirmation);
+      setWateringAnswers((answers) => [confirmation, ...answers]);
       setWateringDialogOpen(false);
       notification.success(t('pages.plantInstances.wateringConfirmed'));
       // Refresh next watering task (confirming creates a new one)
@@ -841,8 +843,9 @@ export default function PlantInstanceDetailPage() {
       try {
         setWateringProfile(await careApi.getOrCreateProfile(key));
       } catch (err) {
-        // The confirmation is saved: the task and the interval shown stay until the next load.
+        // The confirmation is saved: the task and the interval shown stay until the next load, the date is outdated.
         captureHandledError(err, { source: 'PlantInstanceDetailPage.wateringIntervalRefresh' });
+        setWateringProfile((profile) => profile && { ...profile, next_watering_on: null });
       }
     } catch (err) {
       handleError(err);
@@ -1063,16 +1066,12 @@ export default function PlantInstanceDetailPage() {
 
   // Helper: format a due date as a relative label
   const formatRelativeDueDate = (dueDate: string | null): string => {
-    if (!dueDate) return '—';
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const due = new Date(dueDate);
-    due.setHours(0, 0, 0, 0);
-    const diffDays = Math.round((due.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+    const diffDays = daysUntilDue(dueDate);
+    if (diffDays === undefined) return '—';
     if (diffDays === 0) return t('pages.plantInstances.taskDueDateToday');
     if (diffDays === 1) return t('pages.plantInstances.taskDueDateTomorrow');
     if (diffDays > 1) return t('pages.plantInstances.taskDueDateInDays', { count: diffDays });
-    if (diffDays === -1) return t('pages.plantInstances.taskDueDateOverdueToday');
+    if (diffDays === -1) return t('pages.plantInstances.taskDueDateYesterday');
     return t('pages.plantInstances.taskDueDateOverdue', { count: Math.abs(diffDays) });
   };
 
@@ -1108,17 +1107,10 @@ export default function PlantInstanceDetailPage() {
     [activeTasks],
   );
 
-  // Midnight boundary for overdue comparisons, stable within a render pass.
-  const today = useMemo(() => {
-    const d = new Date();
-    d.setHours(0, 0, 0, 0);
-    return d;
-  }, []);
-
   // Count overdue active tasks (due date in the past)
   const overdueCount = useMemo(
-    () => activeTasks.filter((t) => t.due_date && new Date(t.due_date) < today).length,
-    [activeTasks, today],
+    () => activeTasks.filter((t) => (daysUntilDue(t.due_date) ?? 0) < 0).length,
+    [activeTasks],
   );
 
   // Status chip color mapping
@@ -1572,7 +1564,7 @@ export default function PlantInstanceDetailPage() {
                         <Typography variant="caption" color="text.secondary">
                           {t('pages.plantInstances.lastWatered')}
                         </Typography>
-                        <Typography variant="body1" sx={{ fontWeight: 500 }}>
+                        <Typography variant="body1" sx={{ fontWeight: 500 }} data-testid="plant-last-watered">
                           {lastWatering
                             ? formatDate(lastWatering.confirmed_at)
                             : '—'}
@@ -1580,14 +1572,13 @@ export default function PlantInstanceDetailPage() {
                       </Box>
                     </Box>
                     {(() => {
-                      // Prefer task due_date, fallback to lastWatering + interval
-                      const nextDate = nextWateringTask?.due_date
-                        ? new Date(nextWateringTask.due_date)
-                        : lastWatering && wateringProfile?.watering_interval_days_now
-                          ? new Date(new Date(lastWatering.confirmed_at).getTime() + wateringProfile.watering_interval_days_now * 86400000)
-                          : null;
-                      if (!nextDate) return null;
-                      const days = Math.ceil((nextDate.getTime() - Date.now()) / 86400000);
+                      // The open task's day, else the reminder's as the server states it (#1061)
+                      const nextDay = dueDayOf(
+                        nextWateringTask?.due_date
+                          ?? (wateringAnswers.length > 0 ? wateringProfile?.next_watering_on : null),
+                      );
+                      const days = daysUntilDue(nextDay);
+                      if (days === undefined) return null;
                       const daysLabel =
                         days === 0 ? t('pages.plantInstances.today')
                         : days === 1 ? t('pages.plantInstances.tomorrow')
@@ -1595,7 +1586,7 @@ export default function PlantInstanceDetailPage() {
                         : t('pages.plantInstances.overdue');
                       const isOverdue = days < 0;
                       return (
-                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }} data-testid="plant-next-watering">
                           <TodayIcon color={isOverdue ? 'error' : 'info'} />
                           <Box>
                             <Typography variant="caption" color="text.secondary">
@@ -1608,10 +1599,10 @@ export default function PlantInstanceDetailPage() {
                                   to={`/aufgaben/tasks/${nextWateringTask.key}`}
                                   underline="hover"
                                 >
-                                  {formatDate(nextDate)} ({daysLabel})
+                                  {formatDate(nextDay)} ({daysLabel})
                                 </Link>
                               ) : (
-                                <>{formatDate(nextDate)} ({daysLabel})</>
+                                <>{formatDate(nextDay)} ({daysLabel})</>
                               )}
                             </Typography>
                           </Box>
@@ -2586,7 +2577,7 @@ export default function PlantInstanceDetailPage() {
                           </Box>
                           {task.due_date && (
                             <Typography variant="caption" color="text.secondary" sx={{ whiteSpace: 'nowrap' }}>
-                              {formatDate(task.due_date)}
+                              {formatDate(dueDayOf(task.due_date))}
                             </Typography>
                           )}
                         </Box>
@@ -2648,10 +2639,11 @@ export default function PlantInstanceDetailPage() {
                         label: t('pages.tasks.dueDate'),
                         render: (row) => {
                           const relative = formatRelativeDueDate(row.due_date);
-                          const isOverdue = row.due_date && new Date(row.due_date) < today;
+                          const isOverdue = (daysUntilDue(row.due_date) ?? 0) < 0;
                           return (
                             <Typography
                               variant="body2"
+                              data-testid="task-due-label"
                               color={isOverdue ? 'error' : 'text.primary'} sx={{ fontWeight: isOverdue ? 600 : undefined }}>
                               {relative}
                             </Typography>
