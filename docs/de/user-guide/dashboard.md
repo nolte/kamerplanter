@@ -50,6 +50,7 @@ Einige Widgets gehen noch einen Schritt weiter als die reine Panel-Navigation: S
 
 - **Pflanzen-Kacheln** (Kachelraster): Hier verlinkt nicht die ganze Kachel auf ein einziges Ziel — Name, Art, Standort und Phasen-Chip sind jeweils ihr eigener Link zur passenden Detailseite. Details dazu findest du weiter unten unter „Pflanzen-Kacheln".
 - **Nächste Termine**: Tippe oder klicke auf eine einzelne Zeile, um direkt zur Aufgabe zu gelangen.
+- **Tankstatus**: Jede Zeile führt zu ihrem Tank, siehe [Schnellübersicht der Tanks](#tank-uebersicht).
 - **Aufgaben heute**, **Pflege-Erinnerungen** und **Pflanzen-Übersicht**: Hier führt der Name zur Aufgabe oder zur Pflanze. Aufgaben und Pflege erledigst du auch gleich im Widget, siehe [Pflege und Aufgaben direkt erledigen](#pflege-widgets).
 
 Bei diesen Widgets öffnet ein Klick auf die freie Fläche des Panels keine Liste mehr — stattdessen führt dich ein eigenes Pfeil-Symbol oben im Widget-Kopf ("Liste öffnen") weiterhin zur zugehörigen Übersichtsseite, während jede Zeile bzw. Kachel dich direkt zum einzelnen Eintrag bringt.
@@ -124,13 +125,15 @@ Der Warnungs-Block zeigt aktive Meldungen, die Aufmerksamkeit benötigen:
 
 Klicke auf eine Warnung, um direkt zum betroffenen Bereich zu gelangen.
 
-### Schnellübersicht der Tanks
+### Schnellübersicht der Tanks {#tank-uebersicht}
 
-Falls du Tanks konfiguriert hast, zeigt das Dashboard den aktuellen Zustand deiner Tanks:
-- Füllstand in % oder Liter
-- Aktueller EC-Wert (mit Ampel-Indikator: grün = im Zielbereich, gelb = Abweichung, rot = außerhalb)
-- pH-Wert (mit Ampel-Indikator)
-- Nächster Wasserwechsel
+Das Widget **Tankstatus** zeigt dir jeden Tank deines Gartens auf einen Blick:
+
+- **Füllstand** in Prozent mit dem Zeitpunkt der Messung. Hast du Liter erfasst, stehen sie mit ihrem eigenen Zeitpunkt daneben. Ohne Messung steht dort „Kein Messwert“.
+- **„Niedrig“**, wenn der letzte Füllstand in Prozent unter der Schwelle des Tanks liegt (üblicherweise 20 %).
+- **Nächste Wartung** mit Art und Termin. Überfälliges ist hervorgehoben; was du noch nie erledigt hast, heißt „noch nie ausgeführt“.
+
+Tanks, um die du dich kümmern solltest, stehen oben. Bei vielen Tanks stellst du das Widget auf [**Nur auffällige Tanks zeigen**](dashboard-personalization.md#widgets-einstellen): Dann siehst du nur noch niedrige Tanks und solche mit überfälliger oder noch nie ausgeführter Wartung. Mehr als 10 Tanks zeigt das Widget nicht; der Rest steht auf der Tank-Seite. Smart Home brauchst du dafür nicht, von Hand erfasste Füllstände genügen. pH- und EC-Werte findest du beim [Tank](tanks.md) selbst.
 
 ### Wettervorhersage und Frost-Frühwarnung {#wettervorhersage-und-frost-fruehwarnung}
 

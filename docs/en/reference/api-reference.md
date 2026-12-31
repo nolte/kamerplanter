@@ -1689,10 +1689,13 @@ Every widget loads its own data, with its settings as parameters. Every member m
 |--------|------|------------|
 | `GET` | `/api/v1/t/{slug}/dashboard/tasks-due` | `location_key`, `limit` (1–20, default 5), `include_overdue` (default `true`) |
 | `GET` | `/api/v1/t/{slug}/dashboard/plants-overview` | `group_by`: `phase` (default) or `location` |
+| `GET` | `/api/v1/t/{slug}/tanks/overview` | `only_conspicuous` (default `false`), `limit` (1–50, default 10) |
 | `GET` | `/api/v1/t/{slug}/care-reminders/dashboard` | `location_key`, `reminder_type` (repeatable), `range_days` (0–7) |
 
 - `location_key` includes the areas below it. If the location no longer exists, the answer is `404`.
 - `tasks-due` contains neither care tasks nor blocked ones; `has_more` says whether there are more than `limit`. For a planned watering (`is_planned_watering`) `name` is a technical key; `planned_run` and `planned_channel` name the run and the channel. If a run stands at several locations, `location_name` lists them and `location_key` is `null`.
+- `tanks/overview` names per tank the latest fill level in percent and in litres, each with a time of its own, `is_low` and the most pressing maintenance step (`next_step`). `total` counts the matching tanks, `tanks_total` all of them.
+- Maintenance never performed has the status `never_performed` there and in `…/tanks/maintenance/due`; `next_due` and `days_until` are `null` then.
 - `care-reminders/dashboard` without parameters answers as before. New fields per entry: `location_key`, `location_name`, `photo_uri`, `rain_deferred`, `task_key` and `occurrence`.
 - `POST /api/v1/care-reminders/plants/{plant_key}/confirm` and `…/snooze` accept this `occurrence`. If the reminder was answered in the meantime, the answer is `409` with the code `care_reminder.already_answered`, and nothing is recorded twice.
 
