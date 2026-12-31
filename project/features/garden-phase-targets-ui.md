@@ -1,12 +1,12 @@
 ---
 id: F-59
 title: Eigene Phasenziele auf der Pflanzenseite
-status: draft
+status: ready
 roadmap_item: R-30
-sprint: null
+sprint: 22
 created: 2026-12-31
 ended: null
-verifies_sprint_value: null
+verifies_sprint_value: acceptance-1
 consistency_check:
   performed_at: 2026-12-31
   agent_version: feature-consistency-reviewer@23873e6bf
@@ -74,7 +74,7 @@ Luftfeuchte zum Ziel passen würde.
 
 **Schlusslauf 2026-12-31** (derselbe Agent, nur lesend), Stand `23873e6bf`. Wortlaut ohne Beanstandung.
 
-**Bleibt `draft`:** Die Bestätigung der Anforderungen durch den Betreiber (`U_gate` unter 0,8) ist angefragt und steht aus.
+**`ready` seit 2026-12-31:** Der Betreiber hat die Zusammenfassung des Plans bestätigt („passt“) und die Lücken bei `U_gate` unter 0,8 angenommen (Kommentar an Issue #3460).
 
 Eigene Lesung der Planung (develop `8a790b8a4`), ohne Testlauf:
 
@@ -88,7 +88,7 @@ Eigene Lesung der Planung (develop `8a790b8a4`), ohne Testlauf:
 ## Risks
 
 - **Geltung über die eine Pflanze hinaus** überrascht womöglich. Werte je Pflanze sind ausdrücklich nicht enthalten.
-- **Erfahrungsstufen** sind eine Festlegung der Planung nach dem Muster der Artdialoge, nicht vom Betreiber entschieden. Sie betrifft nur die Oberfläche und lässt sich ohne Datenänderung umstellen.
+- **Erfahrungsstufen** folgen dem Muster der Artdialoge und sind vom Betreiber bestätigt (2026-12-31). Sie betreffen nur die Oberfläche und lassen sich ohne Datenänderung umstellen.
 
 ## Implementation notes
 

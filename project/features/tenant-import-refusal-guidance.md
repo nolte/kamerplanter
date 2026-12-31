@@ -1,9 +1,9 @@
 ---
 id: F-57
 title: Verständliche Ablehnung beim Garten-Import
-status: draft
+status: ready
 roadmap_item: R-29
-sprint: null
+sprint: 21
 created: 2026-12-31
 ended: null
 verifies_sprint_value: null
@@ -69,7 +69,7 @@ abgelehnt würde.
 
 **Schlusslauf 2026-12-31** (derselbe Agent, nur lesend), Stand `23873e6bf`. Wortlaut ohne Beanstandung.
 
-**Bleibt `draft`:** Die Bestätigung der Anforderungen durch den Betreiber (`U_gate` unter 0,8) ist angefragt und steht aus.
+**`ready` seit 2026-12-31:** Der Betreiber hat die Zusammenfassung des Plans bestätigt („passt“) und die Lücken bei `U_gate` unter 0,8 angenommen (Kommentar an Issue #3393).
 
 Eigene Lesung der Planung (develop `8a790b8a4`), ohne Testlauf:
 

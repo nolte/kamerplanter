@@ -826,7 +826,7 @@ id: R-29
 title: Garten-Archiv in eine andere Installation umziehen
 detail: fine
 outcomes: [O-5, O-7]
-target_sprint: null
+target_sprint: 20
 mvp: false
 status: proposed
 ```
@@ -842,23 +842,25 @@ Grundlage: `project/requirements/tenant-import-natural-keys.md`.
 Seed-Schlüssel (2026-12-28). Archive ohne Namen werden abgelehnt, auch in
 derselben Installation; gleichnamige Einträge mit verschiedenem Inhalt klärt der
 Admin, der Export läuft weiter; ein fehlender Eintrag wird genannt und vom Admin
-angelegt, ein fremdes Archiv ändert den gemeinsamen Katalog nie (2026-12-31).
+angelegt, ein fremdes Archiv ändert den gemeinsamen Katalog nie; eigene Arten
+reisen mit ihren Lebenszyklen mit (2026-12-31).
 
 **Ausdrücklich nicht enthalten.** Zuordnen fehlender Einträge von Hand im
 Import; Vergleich der Inhalte gleichnamiger Einträge; Zusammenführen in einen
 bestehenden Garten.
 
-- [ ] F-61 — Archiv kennt jeden Verweis im Garten (`tenant-archive-declared-references`) — zuerst
-- [ ] F-55 — Katalogeinträge mit eindeutigem Namen (`catalogue-natural-keys`) — unabhängig von F-61
-- [ ] F-56 — Archiv nennt Katalogeinträge beim Namen (`tenant-archive-natural-keys`) — nach F-55 und F-61
-- [ ] F-62 — Eigene Arten vollständig umziehen (`tenant-archive-own-species`) — nach F-56
-- [ ] F-57 — Verständliche Ablehnung beim Garten-Import (`tenant-import-refusal-guidance`) — zuletzt
+- [ ] F-61 — Archiv kennt jeden Verweis im Garten (`tenant-archive-declared-references`) — zuerst, außerhalb der Sprints in Arbeit
+- [ ] F-55 — Katalogeinträge mit eindeutigem Namen (`catalogue-natural-keys`) — Sprint 20, zuerst
+- [ ] F-56 — Archiv nennt Katalogeinträge beim Namen (`tenant-archive-natural-keys`) — Sprint 20, nach F-55 und F-61
+- [ ] F-62 — Eigene Arten vollständig umziehen (`tenant-archive-own-species`) — Sprint 21, zuerst
+- [ ] F-57 — Verständliche Ablehnung beim Garten-Import (`tenant-import-refusal-guidance`) — Sprint 21
 
 <!-- Planung 2026-12-31, Herkunft Issue #3393. Anforderungs-Artefakt:
 project/requirements/tenant-import-natural-keys.md — kein Interview; Richtung und drei Fragen
-vom Betreiber entschieden, der Rest Festlegungen der Planung. U_gate 0.6 liegt unter
-τ_high 0.8; eine ausdrückliche Übersteuerung des Gates im Wortlaut des Betreibers liegt nicht vor.
-Baut auf R-19 (done) auf. mvp: false, target_sprint: null: nicht eingeplant. Der
+vom Betreiber entschieden. U_gate 0.6 liegt unter τ_high 0.8; der Betreiber hat die
+Zusammenfassung am 2026-12-31 mit „passt“ bestätigt und die Lücken angenommen (Kommentar an #3393).
+Baut auf R-19 (done) auf. mvp: false. Eingeplant am 2026-12-31 in die Sprints 20 (F-55, F-56) und
+21 (F-62, F-57); target_sprint nennt den ersten. Der
 feature-consistency-reviewer prüfte die Features am 2026-12-31 zweimal
 (7d07de255, 23873e6bf); die Befunde sind eingearbeitet. Outcomes O-5 (Selbst-Hoster, Sicherung
 und Umzug) und O-7 (Hoheit über die eigenen Daten). -->
@@ -870,7 +872,7 @@ id: R-30
 title: Eigene Klima- und Lichtziele je Phase
 detail: fine
 outcomes: [O-2]
-target_sprint: null
+target_sprint: 22
 mvp: false
 status: proposed
 ```
@@ -886,20 +888,21 @@ Werte. Grundlage: `project/requirements/garden-phase-targets.md`.
 Phase, nur geänderte Felder, Lichtspektrum und Gießmenge später (2026-12-30). Ein
 eigenes VPD-Ziel gilt auch dann, wenn es Temperatur und Luftfeuchte widerspricht;
 der Widerspruch wird angezeigt. Vorhandene Steuerprofile bleiben, bis Art und
-Phase ergänzt sind; danach lehnt die Schnittstelle direkte Zielwerte ab
-(2026-12-31).
+Phase ergänzt sind; danach lehnt die Schnittstelle direkte Zielwerte ab. Neue
+Steuerprofile müssen Art und Phase nennen (2026-12-31).
 
 **Ausdrücklich nicht enthalten.** Werte je Standort, Durchgang oder Pflanze;
 Regelung von Geräten nach den Zielen; neue Ausgabe der Ziele in MCP oder Home
 Assistant.
 
-- [ ] F-58 — Eigene Phasenziele speichern und überall anwenden (`garden-phase-targets`) — zuerst
-- [ ] F-59 — Eigene Phasenziele auf der Pflanzenseite (`garden-phase-targets-ui`)
-- [ ] F-60 — Steuerprofile nehmen ihre Ziele aus dem Garten (`phase-control-profile-targets`)
+- [ ] F-58 — Eigene Phasenziele speichern und überall anwenden (`garden-phase-targets`) — Sprint 22, zuerst
+- [ ] F-59 — Eigene Phasenziele auf der Pflanzenseite (`garden-phase-targets-ui`) — Sprint 22
+- [ ] F-60 — Steuerprofile nehmen ihre Ziele aus dem Garten (`phase-control-profile-targets`) — Sprint 23
 
 <!-- Planung 2026-12-31, Herkunft Issue #3460. Anforderungs-Artefakt:
-project/requirements/garden-phase-targets.md — kein Interview; sechs Entscheidungen des Betreibers,
-der Rest Festlegungen der Planung. U_gate 0.65 liegt unter τ_high 0.8; eine ausdrückliche
-Übersteuerung des Gates im Wortlaut des Betreibers liegt nicht vor. mvp: false,
-target_sprint: null: nicht eingeplant. Der feature-consistency-reviewer prüfte F-58 bis F-60
-am 2026-12-31 zweimal (7d07de255, 23873e6bf), Befunde eingearbeitet; alle drei sind draft. -->
+project/requirements/garden-phase-targets.md — kein Interview; sieben Entscheidungen des Betreibers.
+U_gate 0.65 liegt unter τ_high 0.8; der Betreiber hat die Zusammenfassung am 2026-12-31 mit
+„passt“ bestätigt und die Lücken angenommen (Kommentar an #3460). mvp: false. Eingeplant am
+2026-12-31 in die Sprints 22 (F-58, F-59) und 23 (F-60); target_sprint nennt den ersten. Der feature-consistency-reviewer prüfte F-58 bis F-60
+am 2026-12-31 zweimal (7d07de255, 23873e6bf), Befunde eingearbeitet; F-60 acceptance-7
+kam danach hinzu. -->

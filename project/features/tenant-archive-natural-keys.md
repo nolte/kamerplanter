@@ -1,12 +1,12 @@
 ---
 id: F-56
 title: Archiv nennt Katalogeinträge beim Namen
-status: draft
+status: ready
 roadmap_item: R-29
-sprint: null
+sprint: 20
 created: 2026-12-31
 ended: null
-verifies_sprint_value: null
+verifies_sprint_value: acceptance-1
 consistency_check:
   performed_at: 2026-12-31
   agent_version: feature-consistency-reviewer@23873e6bf
@@ -82,7 +82,7 @@ Installation, die sie geschrieben hat. Der Garten muss neu exportiert werden.
 
 **Schlusslauf 2026-12-31** (derselbe Agent, nur lesend), Stand `23873e6bf`. Ein Befund und ein Risiko, eingearbeitet: Auch Sorten können freigegeben sein (`acceptance-3`).
 
-**Bleibt `draft`:** Die Bestätigung der Anforderungen durch den Betreiber (`U_gate` unter 0,8) ist angefragt und steht aus.
+**`ready` seit 2026-12-31:** Der Betreiber hat die Zusammenfassung des Plans bestätigt („passt“) und die Lücken bei `U_gate` unter 0,8 angenommen (Kommentar an Issue #3393).
 
 Eigene Lesung der Planung (develop `8a790b8a4`), ohne Testlauf:
 

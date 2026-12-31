@@ -6,9 +6,10 @@ project/requirements/dashboard-templates.md.
 
 Kein Interview: Der Betreiber hat am 2026-12-28 die Richtung entschieden und am
 2026-12-30 einen Entwurf mit Vorschlägen bestellt. Die drei offenen Fragen des
-Entwurfs hat er am 2026-12-31 entschieden (Kommentare an Issue #3393).
+Entwurfs hat er am 2026-12-31 entschieden (Kommentare an Issue #3393) und am
+selben Tag die Rückspiegelung des Gesamtbilds (teach-back) bestätigt.
 `confirmed` ist nur, was dort steht; alles Übrige ist ein Vorschlag und
-`assumed`. Eine Rückspiegelung des Gesamtbilds (teach-back) steht aus.
+`assumed`.
 
 `c_d` ist ein Unsicherheits-Proxy, aus der Beleglage geschätzt, nicht aus einem
 Selbstkonsistenz-Lauf.
@@ -83,11 +84,20 @@ keine Installation gelaufen; „gemessen“ verweist auf die Messung in #3393 vo
 
 - Schwellen `τ_low = 0.4`, `τ_high = 0.8`. `U_gate` = **0.6** (`acceptance_criteria`),
   vor den Antworten vom 2026-12-31 0.5 (`edge_cases`).
-- Abbruch: kein Sättigungs-Abbruch. Die drei Betreiberfragen sind beantwortet,
-  `U_gate` liegt aber unter `τ_high`, und die Vorschläge sind nicht im Einzelnen
-  bestätigt. Die Zerlegung in F-55 bis F-57, F-61 und F-62 geschieht auf Anordnung vom
-  2026-12-31; eine Übersteuerung des Gates im Wortlaut des Betreibers liegt nicht
-  vor. Die Features bleiben `draft`.
+- Abbruch: kein Sättigungs-Abbruch, sondern **Übersteuerung durch den Betreiber,
+  2026-12-31**. Er hat die Zusammenfassung des Plans im Chat mit „passt“ bestätigt;
+  festgehalten als „read-back confirmed“ im Kommentar an Issue #3393. Dort sind
+  auch die abgeleiteten Punkte und die verbliebenen Lücken im Anforderungswert
+  angenommen. `U_gate` bleibt unverändert unter `τ_high`.
+- Zusammengefasst und bestätigt wurde: Das Archiv nennt Katalogeinträge beim
+  Namen. Ein fehlender oder mehrdeutiger Eintrag lehnt den ganzen Import ab, mit
+  einer Meldung, die ihn und den nächsten Schritt nennt. Eigene Arten eines
+  Gartens und ihre Lebenszyklen reisen mit; eine eigene Art, deren Name im Ziel
+  vergeben ist, wird abgelehnt. Plattform-Admins können doppelte Katalogeinträge
+  umbenennen.
+- Die Bestätigung gilt dem Plan im Ganzen. Einzelheiten, die darin nicht genannt
+  waren, etwa Schwellen und Feldformate, bleiben in der Liste `assumed`.
+- Zerlegung in F-55, F-56, F-57 und F-62; F-61 wird in einem eigenen Zweig bearbeitet; die vier sind `ready`.
 
 ### Gap matrix
 
@@ -99,7 +109,7 @@ keine Installation gelaufen; „gemessen“ verweist auf die Messung in #3393 vo
 | `domain_objects` | yes | 0.65 | specification | Schlüssel je Katalog aus Indizes und Seed-Abgleich abgeleitet, nicht bestätigt |
 | `actors` | yes | 0.8 | interpretation | Plattform-Admin, unverändert aus REQ-056 §8.4 |
 | `acceptance_criteria` | yes | 0.6 | specification | Zieltest liegt vor (`tests/integration/test_tenant_import_foreign_installation.py:264`, `:276`, strikte xfails) |
-| `edge_cases` | yes | 0.7 | specification | alte Archive, Duplikate und fehlende Einträge entschieden (D1–D3); eigene Arten durch die Hauptsitzung festgelegt (R17), nicht vom Betreiber bestätigt |
+| `edge_cases` | yes | 0.7 | specification | alte Archive, Duplikate und fehlende Einträge entschieden (D1–D3); eigene Arten am 2026-12-31 bestätigt (R17, R18, D4) |
 | `scope_boundaries` | yes | 0.7 | specification | Handzuordnung und Inhaltsvergleich vom Entwurf ausgeschlossen |
 
 ## Requirements
@@ -158,9 +168,9 @@ keine Installation gelaufen; „gemessen“ verweist auf die Messung in #3393 vo
 - **R16** — Jeder Verweis im Archiv SHALL erklärt sein, auch solche aus Art und Schlüssel wie Produkt und Quelle eines Pflegebuch-Eintrags. Ein Guard-Test SHALL bei einem nicht erklärten scheitern. (F-61)
   - _dimension_: `constraints` · _status_: `assumed` · _source_: `care_event.py:158,171`, `tenant_export_engine.py:559,786`
 - **R17** — Lebenszyklen, Wachstumsphasen und deren Profile einer **eigenen** Art SHALL im Archiv mitreisen und mit dem Garten gelöscht werden. (F-62)
-  - _dimension_: `edge_cases` · _status_: `assumed` · _source_: technische Festlegung der Hauptsitzung, 2026-12-31, umkehrbar; keine Betreiberentscheidung
+  - _dimension_: `edge_cases` · _status_: `confirmed` (Mitreisen), `assumed` (Löschen) · _source_: Rückspiegelung vom Betreiber bestätigt, 2026-12-31, #3393 (D4)
 - **R18** — IF der wissenschaftliche Name einer eigenen Art im Ziel vergeben ist, THEN SHALL die Vorprüfung ablehnen und die Art nennen. (F-62)
-  - _dimension_: `edge_cases` · _status_: `assumed` · _source_: `collections.py:2460`; #2063
+  - _dimension_: `edge_cases` · _status_: `confirmed` · _source_: Rückspiegelung vom Betreiber bestätigt, 2026-12-31, #3393 (D4); `collections.py:2460`; #2063
 - **R19** — Eine Art oder Sorte, die ein anderer Garten freigegeben hat, SHALL wie ein Katalogeintrag über den Namen im gemeinsamen Katalog des Ziels gesucht werden; ohne Treffer gilt R6. Eine Freigabe SHALL nie entstehen. (F-56)
   - _dimension_: `edge_cases` · _status_: `assumed` · _source_: `tenant_export_store.py:50`; `species_repository.py:210`; R6
 
@@ -197,7 +207,7 @@ keine Installation gelaufen; „gemessen“ verweist auf die Messung in #3393 vo
 
 ## Entscheidungen
 
-Betreiber, 2026-12-31, Kommentar an Issue #3393. Keine Betreiberfrage dieses
+Betreiber, 2026-12-31, Kommentare an Issue #3393. Keine Betreiberfrage dieses
 Artefakts ist mehr offen.
 
 - **D1 — Alte Archive ohne Namen** werden abgelehnt, der Garten wird neu
@@ -207,5 +217,9 @@ Artefakts ist mehr offen.
   automatisch zusammengelegt oder verworfen. (R4, R10)
 - **D3 — Fehlt ein Eintrag im Ziel,** wird der Import abgelehnt und nennt ihn; der
   Admin legt ihn an. Ein fremdes Archiv ändert den gemeinsamen Katalog nie. (R8)
+- **D4 — Rückspiegelung bestätigt** („passt“). Eigene Arten und ihre
+  Lebenszyklen reisen mit; ist der Name im Ziel vergeben, wird abgelehnt.
+  Plattform-Admins können doppelte Katalogeinträge umbenennen. Verbliebene Lücken
+  im Anforderungswert sind angenommen. (R17, R18)
 
 Umsetzung: Roadmap R-29 mit F-55, F-56, F-57, F-61 und F-62.

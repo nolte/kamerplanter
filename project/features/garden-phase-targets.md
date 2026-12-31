@@ -1,9 +1,9 @@
 ---
 id: F-58
 title: Eigene Phasenziele speichern und überall anwenden
-status: draft
+status: ready
 roadmap_item: R-30
-sprint: null
+sprint: 22
 created: 2026-12-31
 ended: null
 verifies_sprint_value: null
@@ -81,7 +81,7 @@ Anforderungs-Artefakt, R10).
 
 **Schlusslauf 2026-12-31** (derselbe Agent, nur lesend), Stand `23873e6bf`. Wortlaut ohne Beanstandung.
 
-**Bleibt `draft`:** Die Bestätigung der Anforderungen durch den Betreiber (`U_gate` unter 0,8) ist angefragt und steht aus.
+**`ready` seit 2026-12-31:** Der Betreiber hat die Zusammenfassung des Plans bestätigt („passt“) und die Lücken bei `U_gate` unter 0,8 angenommen (Kommentar an Issue #3460).
 
 Eigene Lesung der Planung (develop `8a790b8a4`), ohne Testlauf:
 

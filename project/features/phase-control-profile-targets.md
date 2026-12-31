@@ -1,12 +1,12 @@
 ---
 id: F-60
 title: Steuerprofile nehmen ihre Ziele aus dem Garten
-status: draft
+status: ready
 roadmap_item: R-30
-sprint: null
+sprint: 23
 created: 2026-12-31
 ended: null
-verifies_sprint_value: null
+verifies_sprint_value: acceptance-1
 consistency_check:
   performed_at: 2026-12-31
   agent_version: feature-consistency-reviewer@23873e6bf
@@ -43,7 +43,8 @@ eigenen Gartenzielen gäbe es zwei Wahrheiten.
 Nach dieser Änderung nennt ein Steuerprofil Art und Phase und bekommt seine Ziele
 von dort. Direkt gesendete Zielwerte lehnt die Schnittstelle dann mit einer
 Erklärung ab. Vorhandene Profile bleiben wie bisher lesbar, änderbar und löschbar,
-bis jemand Art und Phase ergänzt. Einstellungen, die nur das Gerät betreffen, etwa
+bis jemand Art und Phase ergänzt. Neue Profile müssen beides gleich beim Anlegen
+nennen. Einstellungen, die nur das Gerät betreffen, etwa
 Dimmer, Übergangstage oder Bewässerungstakt, bleiben am Profil.
 
 ## Acceptance criteria
@@ -53,7 +54,8 @@ Dimmer, Übergangstage oder Bewässerungstakt, bleiben am Profil.
 - [ ] **acceptance-3** Nach dem Ergänzen von Art und Phase wird ein Aufruf mit direkten Zielwerten mit 422 abgelehnt; die Meldung nennt, wo die Ziele jetzt gesetzt werden. Werte werden nie still übergangen.
 - [ ] **acceptance-4** Liegt ein Gartenziel außerhalb dessen, was ein Steuerprofil zulässt (unter 5 °C, Tag mehr als 12 °C wärmer als die Nacht, Nacht mehr als 4 °C wärmer als der Tag, PPFD oder CO2 über 2000) oder fehlt ein Pflichtziel, wird das Zuordnen mit Angabe des Werts abgelehnt. Wird ein Ziel erst später unzulässig oder fällt weg, bleibt das Profil lesbar und nennt das Problem; Anwenden wird abgelehnt.
 - [ ] **acceptance-5** Eine Art, die der Garten nicht sehen darf, und das Profil eines anderen Gartens werden mit 404 beantwortet.
-- [ ] **acceptance-6** Export und Import erhalten beide Arten von Profilen; API-Referenz, Nutzerdoku (DE und EN) und Versionshinweise nennen die Änderung für Skripte.
+- [ ] **acceptance-6** Export und Import erhalten beide Arten von Profilen; API-Referenz, Nutzerdoku (DE und EN) und Versionshinweise nennen die Änderung für Skripte: beim Anlegen Art und Phase senden, bei zugeordneten Profilen keine Zielwerte.
+- [ ] **acceptance-7** Ein neues Steuerprofil ohne Art oder ohne Phase wird mit 422 abgelehnt; die Meldung nennt das fehlende Feld und dass Ziele am Garten gesetzt werden. Es wird nichts gespeichert.
 
 ## Test hooks
 
@@ -63,14 +65,15 @@ Dimmer, Übergangstage oder Bewässerungstakt, bleiben am Profil.
 - **acceptance-4** — unit tests: 5/0 °C (chives, dormancy), difference above 12 °C, night 5 °C warmer (catalogue changed later), PPFD and CO2 2001, no VPD target, no catalogue value — pending
 - **acceptance-5** — API tests with a second tenant — pending
 - **acceptance-6** — round-trip test with both kinds; `mkdocs build --strict` — pending
+- **acceptance-7** — API tests: create without species, without phase and with direct targets only (today's script payload) → 422, no row stored; import of an unassigned profile still works — pending
 
 ## Consistency notes
 
-**Konsistenzlauf 2026-12-31** (`feature-consistency-reviewer`, nur lesend, kein Test), Stand `7d07de255`. **Verdikt: needs-edit**, Schnitt und Reihenfolge in Ordnung. Die Befunde sind eingearbeitet. Eine Genauigkeit: Der gespeicherte Datensatz wird beim Schreiben trotz `model_copy` erneut geprüft (`base_repository.py:1215-1235`); die Lücke betrifft nur die aufgelösten Gartenziele. Neben dem Gate ist die offene Betreiberfrage unten ein eigener Grund für `draft`.
+**Konsistenzlauf 2026-12-31** (`feature-consistency-reviewer`, nur lesend, kein Test), Stand `7d07de255`. **Verdikt: needs-edit**, Schnitt und Reihenfolge in Ordnung. Die Befunde sind eingearbeitet. Eine Genauigkeit: Der gespeicherte Datensatz wird beim Schreiben trotz `model_copy` erneut geprüft (`base_repository.py:1215-1235`); die Lücke betrifft nur die aufgelösten Gartenziele.
 
 **Schlusslauf 2026-12-31** (derselbe Agent, nur lesend), Stand `23873e6bf`. Die Lesung zu `model_copy` ist bestätigt, das CO2-Risiko geklärt.
 
-**Bleibt `draft`:** Die Bestätigung der Anforderungen durch den Betreiber (`U_gate` unter 0,8) und seine Antwort zu neuen Steuerprofilen sind angefragt und stehen aus.
+**`ready` seit 2026-12-31:** Der Betreiber hat die Zusammenfassung des Plans bestätigt („passt“) und die Lücken bei `U_gate` unter 0,8 angenommen (Kommentar an Issue #3460). Dort steht auch: Neue Steuerprofile müssen Art und Phase nennen. `acceptance-7` setzt das um; es kam nach dem Schlusslauf hinzu und wurde von keinem Prüfer gelesen. Eigene Lesung: kein anderes Feature regelt das Anlegen von Steuerprofilen, und im Anwendungscode legt nur die Schnittstelle sie an.
 
 Eigene Lesung der Planung (develop `8a790b8a4`), ohne Testlauf:
 
@@ -82,20 +85,16 @@ Eigene Lesung der Planung (develop `8a790b8a4`), ohne Testlauf:
 
 ## Risks
 
-- **Bricht vorhandene Skripte** mit Ansage (Betreiberentscheidung 2026-12-31). Ob jemand die Schnittstelle nutzt, ist nicht bekannt.
+- **Bricht vorhandene Skripte** mit Ansage (Betreiberentscheidungen 2026-12-31). Skripte, die Profile anlegen, scheitern schon mit dem Update; Skripte, die Ziele ändern, erst nach dem Zuordnen. Ob jemand die Schnittstelle nutzt, ist nicht bekannt.
 - **Zuordnen ist nicht umkehrbar:** Mit Art und Phase entfallen die bisher gespeicherten Zielwerte des Profils. Die Doku empfiehlt, sie vorher als Gartenziele zu übernehmen.
 - **DLI und Tag-Nacht-Differenz** (`target_dli_mol`, `dif_target_c`) bleiben am Profil, obwohl sie von Licht und Temperatur abhängen; ein Widerspruch ist möglich.
 - **CO2:** Leer heißt am Steuerprofil „keine Dosierung“.
 
-## Open questions
-
-1. **Neue Steuerprofile ohne Art und Phase?** (Betreiber, blockiert `ready`) Die Entscheidung nennt nur vorhandene. Empfehlung: Neue Profile müssen Art und Phase nennen, sonst entstehen weiter zweite Zielsätze. Folge: Skripte, die Profile anlegen, müssen schon mit dem Update angepasst werden, nicht erst beim Ergänzen. Alternative: neue Profile weiter mit direkten Werten zulassen; dann bleibt die zweite Quelle auf Dauer.
-
 ## Implementation notes
 
-- **Zu ändern:** `PhaseControlProfile` (optionale Felder Art und Phasenname; die Zielfelder sind heute Pflicht und müssen bei zugeordneten Profilen fehlen dürfen; Prüfung „entweder zugeordnet oder mit eigenen Zielen“), `PhaseControlProfileCreate/Update/Response`, `ActuatorService` (`create_profile`, `get_profile`, `list_profiles`, `update_profile`, `apply_profile`) mit dem Resolver aus F-58; Zuordnen und Anwenden prüfen die aufgelösten Ziele gegen die Grenzen des Modells (`model_copy` in `:1157` prüft nichts), Verweis-Deklaration für `species_key`, REQ-018 und REQ-005.
+- **Zu ändern:** `PhaseControlProfile` (optionale Felder Art und Phasenname; die Zielfelder sind heute Pflicht und müssen bei zugeordneten Profilen fehlen dürfen; Prüfung „entweder zugeordnet oder mit eigenen Zielen“; die Pflicht zu Art und Phase gehört in das Anlegen über die Schnittstelle, nicht in das Modell, sonst sind alte Zeilen und Importe nicht lesbar), `PhaseControlProfileCreate/Update/Response`, `ActuatorService` (`create_profile`, `get_profile`, `list_profiles`, `update_profile`, `apply_profile`) mit dem Resolver aus F-58; Zuordnen und Anwenden prüfen die aufgelösten Ziele gegen die Grenzen des Modells (`model_copy` in `:1157` prüft nichts), Verweis-Deklaration für `species_key`, REQ-018 und REQ-005.
 - **Migration:** keine; alte Zeilen bleiben, wie sie sind. **Rücknahme:** nur solange kein Profil zugeordnet ist. Danach kann die vorige Version zugeordnete Profile nicht lesen, weil dort Zielwerte Pflicht sind.
-- **Für Nutzer:** In der Oberfläche ändert sich nichts. Wer die Schnittstelle nutzt, muss Skripte anpassen.
+- **Für Nutzer:** In der Oberfläche ändert sich nichts. Wer die Schnittstelle nutzt, muss Skripte anpassen: beim Anlegen Art und Phase senden und die Ziele am Garten setzen.
 
 ## References
 

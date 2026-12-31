@@ -6,8 +6,10 @@ project/requirements/dashboard-templates.md.
 
 Kein Interview: Der Betreiber hat am 2026-12-30 die vier offenen Punkte aus
 Issue #3460 entschieden und am 2026-12-31 die zwei Fragen dieses Entwurfs.
+Am 2026-12-31 hat er auch die Rückspiegelung des Gesamtbilds (teach-back)
+bestätigt und die Folgefrage zu neuen Steuerprofilen beantwortet.
 `confirmed` ist nur, was dort oder im Issue steht; alles Übrige ist ein Vorschlag
-und `assumed`. Eine Rückspiegelung des Gesamtbilds (teach-back) steht aus.
+und `assumed`.
 
 `c_d` ist ein Unsicherheits-Proxy, aus der Beleglage geschätzt, nicht aus einem
 Selbstkonsistenz-Lauf.
@@ -78,11 +80,20 @@ mitgelieferte API-Beschreibung).
 
 - Schwellen `τ_low = 0.4`, `τ_high = 0.8`. `U_gate` = **0.65** (`non_functional`),
   vor den Antworten vom 2026-12-31 0.55 (`edge_cases`).
-- Abbruch: kein Sättigungs-Abbruch. Die Betreiberfragen sind beantwortet,
-  `U_gate` liegt aber unter `τ_high`, und die Vorschläge sind nicht im Einzelnen
-  bestätigt. Die Zerlegung in F-58 bis F-60 geschieht auf Anordnung vom
-  2026-12-31; eine Übersteuerung des Gates im Wortlaut des Betreibers liegt nicht
-  vor. Die Features bleiben `draft`.
+- Abbruch: kein Sättigungs-Abbruch, sondern **Übersteuerung durch den Betreiber,
+  2026-12-31**. Er hat die Zusammenfassung des Plans im Chat mit „passt“ bestätigt;
+  festgehalten als „read-back confirmed“ im Kommentar an Issue #3460. Dort sind
+  auch die abgeleiteten Punkte und die verbliebenen Lücken im Anforderungswert
+  angenommen. `U_gate` bleibt unverändert unter `τ_high`.
+- Zusammengefasst und bestätigt wurde: Eigene Ziele je Art und Phase, auf den
+  Katalogwert zurücksetzbar und von jedem Leser genutzt. Werte weit vom Katalog
+  werden mit Hinweis gespeichert. Die Ziele sind auf jeder Erfahrungsstufe
+  sichtbar; PPFD, VPD und CO2 stehen im Dialog ab der Stufe `expert` oder über
+  „Alle Felder anzeigen“. Auf eine eigene Frage: Neue Steuerprofile müssen Art
+  und Phase nennen (D7).
+- Die Bestätigung gilt dem Plan im Ganzen. Einzelheiten, die darin nicht genannt
+  waren, etwa Schwellen und Feldformate, bleiben in der Liste `assumed`.
+- Zerlegung in F-58, F-59 und F-60; diese Features sind `ready`.
 
 ### Gap matrix
 
@@ -140,8 +151,8 @@ mitgelieferte API-Beschreibung).
   - _dimension_: `non_functional` · _status_: `confirmed` · _source_: Issue
 - **R15** — Der Resolver SHALL die Phase für Pflanzen mit und ohne Phasenfolge finden. Dafür SHALL er die Regel `growth_phase_of` aus #3477 nutzen und keine zweite einführen.
   - _dimension_: `functional` · _status_: `assumed` · _source_: Code-Befund; für Katalogwerte bereits umgesetzt
-- **R16** — `PhaseControlProfile` SHALL die sechs Zielgrößen aus dieser Quelle nehmen und dafür Art und Phase nennen. Eigene Felder behält es nur für die Geräteseite (Dimmer, Übergangstage, Bewässerungstakt und Ähnliches). Liegt ein Ziel außerhalb dessen, was es zulässt (etwa unter 5 °C), lehnt es das Zuordnen ab. Vorhandene Zeilen SHALL wie bisher lesbar, änderbar und löschbar bleiben, bis jemand Art und Phase ergänzt; von da an SHALL die Schnittstelle direkte Zielwerte mit einer Erklärung ablehnen.
-  - _dimension_: `constraints` · _status_: `confirmed` (eine Quelle, Altbestand, Ablehnung), `assumed` (Rest) · _source_: Entscheidung 1; D6
+- **R16** — `PhaseControlProfile` SHALL die sechs Zielgrößen aus dieser Quelle nehmen und dafür Art und Phase nennen. Eigene Felder behält es nur für die Geräteseite (Dimmer, Übergangstage, Bewässerungstakt und Ähnliches). Liegt ein Ziel außerhalb dessen, was es zulässt (etwa unter 5 °C), lehnt es das Zuordnen ab. Vorhandene Zeilen SHALL wie bisher lesbar, änderbar und löschbar bleiben, bis jemand Art und Phase ergänzt; von da an SHALL die Schnittstelle direkte Zielwerte mit einer Erklärung ablehnen. Neue Profile SHALL Art und Phase schon beim Anlegen nennen; fehlt eines, SHALL die Schnittstelle das Anlegen mit einer Erklärung ablehnen.
+  - _dimension_: `constraints` · _status_: `confirmed` (eine Quelle, Altbestand, Ablehnung, neue Profile), `assumed` (Rest) · _source_: Entscheidung 1; D6; D7
 - **R17** — Eigene Werte SHALL im Garten-Export stehen, beim Import wiederkommen und mit dem Garten gelöscht werden. Beim Umzug in eine andere Installation SHALL die Art über ihren Namen gefunden werden (`tenant-import-natural-keys.md`, #3393). Wird eine eigene Art des Gartens gelöscht, gehen ihre Werte mit.
   - _dimension_: `functional` · _status_: `confirmed` (Export, Import, Löschen), `assumed` (Rest) · _source_: Issue
 - **R18** — Der Datensatz SHALL keinen Namen und kein Konto speichern, nur den Zeitpunkt der Änderung.
@@ -162,13 +173,13 @@ mitgelieferte API-Beschreibung).
 - **Doku und REQ-005 versprechen mehr, als es gibt:** Warnungen gegen das
   VPD-Ziel (`docs/de/guides/vpd-optimization.md:157`) und Alarmschwellen aus
   `PhaseControlProfile` (REQ-005 Zeile 1405, 1928). F-58 berichtigt die Texte.
-- **Offen beim Betreiber:** ob neue Steuerprofile Art und Phase nennen müssen
-  (F-60).
+- **Skripte, die Steuerprofile anlegen,** scheitern ab dem Update mit F-60, bis
+  sie Art und Phase senden (D7). Versionshinweise und API-Referenz sagen es.
 
 ## Entscheidungen
 
 Betreiber, Kommentare an Issue #3460. Keine Betreiberfrage dieses Artefakts ist
-mehr offen; F-60 führt eine Folgefrage zu neuen Steuerprofilen.
+mehr offen.
 
 - **2026-12-30:** (1) eine Quelle je Garten, `PhaseControlProfile` nimmt seine
   Werte daraus; (2) Geltung Art + Phase im Garten; (3) nur geänderte Felder
@@ -180,5 +191,9 @@ mehr offen; F-60 führt eine Folgefrage zu neuen Steuerprofilen.
 - **2026-12-31, D6 — Vorhandene `PhaseControlProfile`-Zeilen** bleiben, bis Art
   und Phase ergänzt sind. Von da an lehnt die Schnittstelle direkte Zielwerte ab;
   Skripte müssen angepasst werden. (R16)
+- **2026-12-31, D7 — Neue Steuerprofile** müssen Art und Phase nennen. Skripte,
+  die sie über die Schnittstelle anlegen, müssen beides ergänzen. (R16)
+- **2026-12-31 — Rückspiegelung bestätigt** („passt“), einschließlich der
+  abgeleiteten Punkte; verbliebene Lücken im Anforderungswert sind angenommen.
 
 Umsetzung: Roadmap R-30 mit F-58, F-59 und F-60.
