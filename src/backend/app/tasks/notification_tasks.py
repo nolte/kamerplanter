@@ -228,8 +228,27 @@ def _once_per_morning(kind: MorningSend, chain_day: str | None, send: Callable[[
     return result
 
 
+def _announce_due_tasks(tenant_key: str) -> None:
+    """``task.due`` of the tenant's tasks that are due today (REQ-030 §3.8b, #3473).
+
+    In-app only and repeatable, so a failure is logged and the next morning makes up for it; it neither holds back
+    the care reminders nor starts them a second time.
+    """
+    try:
+        from app.common.dependencies import get_task_service
+
+        looked_at = get_task_service().announce_due_tasks(tenant_key=tenant_key)
+    except SoftTimeLimitExceeded:
+        raise
+    except Exception:
+        logger.exception("task_due_announcement_tenant_failed", tenant=log_tenant(tenant_key))
+        return
+    if looked_at:
+        logger.info("task_due_announced", tenant=log_tenant(tenant_key), tasks=looked_at)
+
+
 def _dispatch_due_care() -> dict[str, Any]:
-    """The dispatch itself, whoever started it.
+    """The dispatch itself, whoever started it: the due tasks and the care reminders of each tenant.
 
     Raises:
         RuntimeError: at least one tenant failed and no tenant's reminders were sent; nothing reached a tenant as a
@@ -258,6 +277,7 @@ def _dispatch_due_care() -> dict[str, Any]:
     total_sent = 0
 
     for tenant_key in _active_tenant_keys(tenant_repo):
+        _announce_due_tasks(tenant_key)
         # Per tenant (security review SEC-003): a tenant whose read or rows fail is logged and skipped; it does
         # not suppress the reminders of every tenant after it.
         try:

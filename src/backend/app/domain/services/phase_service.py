@@ -90,17 +90,23 @@ def _entered_by_a_person(profile: RequirementProfile) -> RequirementProfile:
 
 
 def notify_phase_change(
-    callbacks: Iterable[Callable[..., Any]], plant_key: PlantID, phase_name: str, trigger: TransitionTrigger
+    callbacks: Iterable[Callable[..., Any]],
+    plant_key: PlantID,
+    phase_name: str,
+    trigger: TransitionTrigger,
+    *,
+    actor_user_key: str = "",
 ) -> None:
-    """Tell every callback that ``plant_key`` entered ``phase_name``.
+    """Tell every callback that ``plant_key`` entered ``phase_name``, and who changed the phase, if a person did.
 
     A failing callback must neither break the transition nor take siblings down with it, and it must not fail
     silently: each failure is logged. Callbacks that touch side effects are additionally expected to log their own
     success or failure with domain context.
     """
+    by_whom = {"actor_user_key": actor_user_key} if actor_user_key else {}
     for callback in callbacks:
         try:
-            callback(plant_key, phase_name, trigger=trigger)
+            callback(plant_key, phase_name, trigger=trigger, **by_whom)
         except Exception:
             logger.warning(
                 "phase_transition_callback_failed",
@@ -736,6 +742,7 @@ class PhaseService:
         tenant_key: str,
         force: bool = False,
         trigger: TransitionTrigger = TransitionTrigger.MANUAL,
+        actor_user_key: str = "",
     ) -> PlantInstance:
         """Move a plant of ``tenant_key`` into ``target_phase_key`` and fire post-transition callbacks.
 
@@ -744,6 +751,7 @@ class PhaseService:
         forwarded to every registered callback so trigger-sensitive effects — the
         REQ-003 D10 clonal-pup spawn only reacts to ``AUTO`` — can gate on it. The
         default is ``MANUAL`` so the interactive API path stays unchanged.
+        ``actor_user_key`` is the person changing the phase, who is reminded of the tasks it activates (#3473).
 
         A manual change is refused while an active planting run owns the plant (:meth:`require_direct_change`);
         ``force`` lifts the order of the phases, not that. An automatic change is not refused: a run has no automatic
@@ -761,7 +769,9 @@ class PhaseService:
             phase_name = self._resolver.resolve_name(plant.current_phase_key)
 
         # Notify registered callbacks (e.g. activate dormant tasks, D10 pup spawn).
-        notify_phase_change(self._on_phase_transition_callbacks, plant_key, phase_name, trigger)
+        notify_phase_change(
+            self._on_phase_transition_callbacks, plant_key, phase_name, trigger, actor_user_key=actor_user_key
+        )
 
         return plant
 

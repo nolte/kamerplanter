@@ -351,7 +351,7 @@ def test_the_users_own_due_date_replaces_the_deferral() -> None:
     assert previous is not None
     edited = previous.model_copy(update={"due_date": DUE + timedelta(days=1)})
 
-    updated = service.update_task("task-due", edited, previous=previous, actor_user_key=USER)
+    updated = service.update_task("task-due", edited, previous=previous)
 
     assert (updated.watering_deferral, updated.deferral_restored_on) == (None, TODAY)
 

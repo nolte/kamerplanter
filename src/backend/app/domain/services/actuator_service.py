@@ -679,6 +679,7 @@ class ActuatorService:
             category=TaskCategory.MAINTENANCE,
             entity_key=actuator.key,
             entity_type="actuator",
+            due_date=self._now(),
             priority=TaskPriority.HIGH,
             source=ACTUATOR_EMERGENCY_SOURCES[state] if emergency else ACTUATOR_FALLBACK_SOURCE,
         )
@@ -694,10 +695,15 @@ class ActuatorService:
         if fitting:
             return True
         try:
-            self._task_repo.create_task(task)
+            created = self._task_repo.create_task(task)
         except Exception as exc:  # noqa: BLE001 — a failed fallback task must not break dispatch
             logger.warning("actuator_fallback_task_failed", actuator=actuator.key, error=loggable_error(exc))
             return bool(replaced)
+        if self._task_service is not None:
+            try:
+                self._task_service().announce_task(created)  # switching by hand is due at once (#3473)
+            except Exception as exc:  # noqa: BLE001 — see above
+                logger.warning("actuator_task_not_announced", actuator=actuator.key, error=loggable_error(exc))
         self._close_tasks(actuator, replaced, "replaced by the task of the emergency stop")
         return True
 

@@ -244,7 +244,9 @@ FOR started IN @tasks
   FOR task IN {col.TASKS}
     FILTER task._key == started.task_key AND task.tenant_key == @tenant_key
       AND task.entity_type == 'plant_instance' AND task.entity_key == started.plant_key AND task.status == 'pending'
-    UPDATE task WITH {{status: 'dormant', due_date: started.due_date, updated_at: @now}} IN {col.TASKS}
+    UPDATE task WITH {{
+      status: 'dormant', due_date: started.due_date, acting_user_key: null, updated_at: @now
+    }} IN {col.TASKS}
     RETURN NEW._key
 """
 

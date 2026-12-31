@@ -232,6 +232,9 @@ class Task(BaseModel):
     tags: list[str] = Field(default_factory=list)
     checklist: list[ChecklistItem] = Field(default_factory=list)
     assigned_to_user_key: str | None = None
+    #: Who created, started or activated the task and is reminded on its due day (REQ-030 §3.8b, #3473). Set by the
+    #: server only and not part of any API schema; ``None`` for a task the instance created by itself.
+    acting_user_key: str | None = None
     recurrence_rule: str | None = None
     #: A legacy rule that is neither an RRULE nor a losslessly convertible cron line, parked
     #: unchanged by migration v0097 (#2346); ``recurrence_rule`` is then ``None``. Never written

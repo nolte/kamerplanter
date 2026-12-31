@@ -416,9 +416,7 @@ def test_a_due_date_the_user_sets_replaces_the_deferral_in_the_store(db) -> None
     task = repo.get_task_or_raise("t_loam")
     chosen = datetime.fromisoformat(_iso(today_utc() + timedelta(days=5)))
 
-    service.update_task(
-        "t_loam", task.model_copy(update={"due_date": chosen}), previous=task.model_copy(deep=True), actor_user_key="u1"
-    )
+    service.update_task("t_loam", task.model_copy(update={"due_date": chosen}), previous=task.model_copy(deep=True))
     _run_chain()
 
     stored = repo.get_task_or_raise("t_loam")

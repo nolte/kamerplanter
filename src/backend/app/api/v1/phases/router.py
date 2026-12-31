@@ -102,7 +102,12 @@ def transition_phase(
     `details[0]` carries `run_key`, `plant_key` and `remediation`. Premature bolting is the exception (REQ-003 E6).
     """
     plant = service.transition_phase(
-        plant_key, body.target_phase_key, body.reason, tenant_key=ctx.tenant_key, force=body.force
+        plant_key,
+        body.target_phase_key,
+        body.reason,
+        tenant_key=ctx.tenant_key,
+        force=body.force,
+        actor_user_key=ctx.user_key,
     )
     phase_name = plant_service.resolve_phase_name(plant.current_phase_key or "")
     return to_response(plant, PlantResponse, current_phase=phase_name)

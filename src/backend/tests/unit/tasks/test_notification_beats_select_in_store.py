@@ -20,6 +20,7 @@ from types import ModuleType
 from unittest.mock import MagicMock
 
 import pytest
+from celery.exceptions import SoftTimeLimitExceeded
 
 from app.common.enums import TenantStatus, TenantType
 from app.domain.models.tenant import Tenant
@@ -193,3 +194,41 @@ def test_a_due_entry_names_its_task(world) -> None:
     entries = _due_care_entries(rows, "t-a", lambda *_pair: True, DAY_START, DAY_END)
 
     assert [entry["task_key"] for entry in entries] == ["a-today"]
+
+
+class TestTheDueTasks:
+    """#3473: the morning dispatch announces the tasks due today, of each active tenant, beside the care reminders."""
+
+    @pytest.fixture
+    def tasks(self, world) -> MagicMock:  # noqa: ANN001
+        service = MagicMock()
+        service.announce_due_tasks.return_value = 1
+        sys.modules["app.common.dependencies"].get_task_service = lambda: service  # type: ignore[attr-defined]
+        return service
+
+    def test_every_active_tenant_is_asked_once(self, tasks: MagicMock) -> None:
+        from app.tasks.notification_tasks import dispatch_due_care_notifications
+
+        dispatch_due_care_notifications()
+
+        assert [call.kwargs for call in tasks.announce_due_tasks.call_args_list] == [
+            {"tenant_key": "t-a"},
+            {"tenant_key": "t-b"},
+        ]
+
+    def test_a_failing_tenant_costs_neither_the_next_one_nor_the_care_reminders(self, world, tasks: MagicMock) -> None:  # noqa: ANN001
+        _store, journal = world
+        tasks.announce_due_tasks.side_effect = RuntimeError("db")
+        from app.tasks.notification_tasks import dispatch_due_care_notifications
+
+        assert dispatch_due_care_notifications()["tenants_processed"] == 2
+
+        assert tasks.announce_due_tasks.call_count == 2
+        assert ("send", "t-a") in journal.events
+
+    def test_a_run_that_is_out_of_time_stops(self, tasks: MagicMock) -> None:
+        tasks.announce_due_tasks.side_effect = SoftTimeLimitExceeded()
+        from app.tasks.notification_tasks import dispatch_due_care_notifications
+
+        with pytest.raises(SoftTimeLimitExceeded):
+            dispatch_due_care_notifications()

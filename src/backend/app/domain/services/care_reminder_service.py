@@ -1178,6 +1178,10 @@ class CareReminderService:
         logger.info("care_task_closed_no_cadence", plant_key=task.entity_key, task_key=task.key)
         return closed
 
+    def end_task_notifications(self, task: Task) -> None:
+        """Close the notifications of a task that a confirmed watering answered (#3473)."""
+        self._propagate(lambda p: p.on_task_completed(task))
+
     def _propagate_care_reschedule(
         self,
         profile: CareProfile,

@@ -314,13 +314,19 @@ class WateringService:
                     feeding_events_created += 1
 
         # Every open plan task this watering answers, named or not: the run tab confirms a date (#3450).
-        task_completed = (
-            close_answered_plan_tasks(self._task_repo, run_key, channel_id, tenant_key=tenant_key, watered_at=now) > 0
+        on_closed = self._care_service.end_task_notifications if self._care_service is not None else None
+        closed = close_answered_plan_tasks(
+            self._task_repo, run_key, channel_id, tenant_key=tenant_key, watered_at=now, on_closed=on_closed
         )
+        task_completed = closed > 0
         # Only the tenant's own task is completed; a foreign one is treated as
         # missing — same answer, nothing changed (#1864 sweep, L8).
-        if task_doc and self._task_repo.complete_task_unless_settled(task_doc, tenant_key=tenant_key, completed_at=now):
-            task_completed = True
+        if task_doc:
+            named = self._task_repo.complete_task_unless_settled(task_doc, tenant_key=tenant_key, completed_at=now)
+            if named:
+                task_completed = True
+                if on_closed is not None:
+                    on_closed(named)
 
         confirm_care_of_watered_plants(
             plant_keys,

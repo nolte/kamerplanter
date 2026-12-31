@@ -578,6 +578,7 @@ class TransitionPlantPhase(WriteToolBase):
             args.reason,
             tenant_key=ctx.tenant_key,
             force=args.force,
+            actor_user_key=ctx.principal.account_key,
         )
         name = plant.plant_name or plant.instance_id
         return self._response(

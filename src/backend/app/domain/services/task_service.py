@@ -1,11 +1,12 @@
 from collections.abc import Callable, Sequence
 from dataclasses import replace
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, time, timedelta
 from functools import partial
 from typing import TYPE_CHECKING, Any, Protocol
 from uuid import UUID
 
 import structlog
+from celery.exceptions import SoftTimeLimitExceeded
 from pydantic import BaseModel
 from pydantic import ValidationError as PydanticValidationError
 
@@ -84,6 +85,10 @@ QUEUE_LIMIT = 200
 
 #: At most this many clones per "for every plant" request (REQ-053 GP-FR-081); a bed holds a few dozen plants.
 MAX_FAN_OUT = 200
+
+#: How many days back the morning dispatch still announces a due task it finds unannounced (#3473). Long enough for a
+#: worker that was down for days; older ones are left alone, so an upgrade does not announce every forgotten task.
+DUE_CATCH_UP_DAYS = 7
 
 # ── Update allow-lists (mass assignment, #965) ──
 #
@@ -1025,6 +1030,7 @@ class TaskService:
         entity_type: str,
         *,
         tenant_key: str,
+        actor_user_key: str = "",
     ) -> WorkflowExecution:
         """Generate tasks from a workflow template for a specific entity.
 
@@ -1048,6 +1054,9 @@ class TaskService:
 
         The :class:`WorkflowExecution` record itself carries no tenant; it belongs
         to the entity it runs on, and every read resolves the owner there.
+
+        ``actor_user_key`` is reminded of the tasks on their due day (#3473). A dormant task belongs to nobody yet:
+        whoever changes the phase activates it (:meth:`activate_dormant_tasks_for_phase`).
         """
         if not tenant_key:
             raise ValueError("instantiate_workflow requires a tenant_key")
@@ -1096,6 +1105,7 @@ class TaskService:
                 status=status,
             )
             task.workflow_execution_key = execution.key
+            task.acting_user_key = (actor_user_key or None) if status != "dormant" else None
             created_task = self._repo.create_task(task)
 
             if tt.activity_key and created_task.key:
@@ -1103,6 +1113,7 @@ class TaskService:
                     created_task.key,
                     tt.activity_key,
                 )
+            self.announce_task(created_task)
 
         return execution
 
@@ -1192,12 +1203,13 @@ class TaskService:
                 status="pending",
             )
             task.recurrence_rule = self._recurrence.require_rrule(self._recurrence.yearly_rule_on(first_due.date()))
+            task.acting_user_key = actor_user_key or None
             tasks += [task]
         created: list[Task] = self._repo.create_tasks_atomic(tasks, tenant_key=tenant_key)
         for task in created:
             if task.activity_key and task.key:
                 self._repo.create_task_activity_edge(task.key, task.activity_key)
-            self._propagate_created(task, actor_user_key)
+            self._propagate_created(task)
         logger.info("task.recurring_from_bed_template", tenant=log_tenant(tenant_key), count=len(created))
         return created
 
@@ -1213,10 +1225,48 @@ class TaskService:
             return
         try:
             action(self._notifications)
+        except SoftTimeLimitExceeded:
+            raise  # an ``Exception`` too: the beat run is out of time
         except Exception:  # pragma: no cover - defensive; propagation is best-effort
             import structlog
 
             structlog.get_logger().warning("task_notification_propagation_failed")
+
+    def announce_task(self, task: Task) -> None:
+        """Bring the due reminder in line with *task*, best effort (REQ-030 §3.8b, #3473).
+
+        Every path that writes an open task ends here, also one outside this service that stores the task itself.
+        """
+        self._propagate(lambda p: p.sync_task_due_notification(task))
+
+    def announce_due_tasks(self, *, tenant_key: str) -> int:
+        """Announce the open tasks of a tenant that are due today; returns how many were looked at (#3473).
+
+        The morning dispatch calls it. Tasks of the last :data:`DUE_CATCH_UP_DAYS` days are looked at again, so a
+        morning on which the worker was down is made up for, and so is a recipient who has left since. A task that
+        changed while it was announced is announced once more as it is stored now. One failing task is logged and does
+        not cost the others their reminder.
+        """
+        self._require_tenant_key(tenant_key, "announce_due_tasks")
+        if self._notifications is None:
+            return 0
+        today = datetime.combine(today_utc(), time.min, tzinfo=UTC)
+        # recurrence-owner-ok: the bounds of a query window; nothing here sets a due date.
+        since, until = today - timedelta(days=DUE_CATCH_UP_DAYS), today + timedelta(days=1)
+        due = self._repo.list_open_tasks_due(tenant_key=tenant_key, due_from=since, due_before=until)
+        for task in due:
+            try:
+                self._notifications.sync_task_due_notification(task)
+                current = self._repo.get_task_by_key(task.key or "")
+                if current is None:
+                    self._notifications.on_task_deleted(task)
+                elif current != task:
+                    self._notifications.sync_task_due_notification(current)
+            except SoftTimeLimitExceeded:
+                raise  # an ``Exception`` too: the run is out of time
+            except Exception:
+                logger.exception("task_due_announcement_failed", task_key=task.key, tenant=log_tenant(tenant_key))
+        return len(due)
 
     # ── Task CRUD ──
 
@@ -1313,13 +1363,14 @@ class TaskService:
         self._recurrence.require_rrule(task.recurrence_rule)  # 422 recurrence.rrule_required (GP-ACC-038)
         self._require_member_assignee(task.assigned_to_user_key, task.tenant_key)
         task.settle_reminder_type()
+        task.acting_user_key = actor_user_key or None
         created = self._repo.create_task(task)
-        self._propagate_created(created, actor_user_key)
+        self._propagate_created(created)
         return created
 
-    def _propagate_created(self, created: Task, actor_user_key: str) -> None:
+    def _propagate_created(self, created: Task) -> None:
         """The notification coupling of a newly created task: its due reminder and, when assigned, the assignee."""
-        self._propagate(lambda p: p.sync_task_due_notification(created, recipient_user_key=actor_user_key))
+        self.announce_task(created)
         if created.assigned_to_user_key:
             self._propagate(lambda p: p.on_task_reassigned(created, previous_user_key=None))
 
@@ -1352,7 +1403,7 @@ class TaskService:
             if existing is not None and existing.key:
                 refreshed = self._apply_freestyle_refresh(existing, task)
                 updated = self._repo.update_task(existing.key, refreshed)
-                self._propagate(lambda p: p.sync_task_due_notification(updated, recipient_user_key=actor_user_key))
+                self.announce_task(updated)
                 return updated, False
         return self.create_task(task, actor_user_key=actor_user_key), True
 
@@ -1400,14 +1451,14 @@ class TaskService:
                 setattr(existing, field, value)
         return existing
 
-    def update_task(self, key: str, task: Task, *, previous: Task | None = None, actor_user_key: str = "") -> Task:
+    def update_task(self, key: str, task: Task, *, previous: Task | None = None) -> Task:
         """Persist a task edit and propagate it into the notification centre (#742).
 
         A due-date/title edit refreshes the task's ``task.due`` notification in
-        place (owned by ``actor_user_key`` — the editing user threaded from the API
-        context); a change of assignee additionally delivers a fresh assignment
-        notification to the new member. The ``previous`` snapshot (pre-edit task)
-        lets the coupling detect a reassignment.
+        place, which stays with its recipient whoever edits the task (#3473); a
+        change of assignee additionally delivers a fresh assignment notification to
+        the new member. The ``previous`` snapshot (pre-edit task) lets the coupling
+        detect a reassignment.
         """
         # 422 recurrence.rrule_required (GP-ACC-038) — only for a rule the edit changes, so a task
         # that still carries a not-yet-migrated rule can be renamed or reassigned.
@@ -1425,7 +1476,7 @@ class TaskService:
             # #2411 item 4: a new RRULE answers the question the migration parked (v0097 kept the unconvertible
             # original in ``recurrence_rule_unconvertible``); no API field, no notification.
             self._repo.clear_parked_recurrence(key)
-        self._propagate(lambda p: p.sync_task_due_notification(updated, recipient_user_key=actor_user_key))
+        self.announce_task(updated)
         if prev_assignee != updated.assigned_to_user_key:
             self._propagate(lambda p: p.on_task_reassigned(updated, previous_user_key=prev_assignee))
         return updated
@@ -2116,7 +2167,7 @@ class TaskService:
             dep_task = self._repo.get_task_by_key(r["task_key"])
             if dep_task:
                 _redate(dep_task, datetime.fromisoformat(r["new_due_date"]), previous_due=dep_task.due_date)
-                self._repo.update_task(r["task_key"], dep_task)
+                self.announce_task(self._repo.update_task(r["task_key"], dep_task))
 
     def _create_next_recurring_task(self, completed_task: Task, *, tenant_key: str) -> Task | None:
         """Create the next instance of a recurring task after completion - once per task, not once per completion.
@@ -2170,11 +2221,14 @@ class TaskService:
             # Only while the assignee is still an active member (#1876 review, Info):
             # a member who left stayed the assignee of every later occurrence.
             assigned_to_user_key=self._still_a_member(completed_task.assigned_to_user_key, completed_task.tenant_key),
+            acting_user_key=completed_task.acting_user_key,
             recurrence_rule=completed_task.recurrence_rule,
             recurrence_end_date=completed_task.recurrence_end_date,
             parent_recurring_task_key=completed_task.key,
         )
-        return self._repo.create_task(new_task)
+        created = self._repo.create_task(new_task)
+        self.announce_task(created)
+        return created
 
     def _compute_next_recurrence(self, rule: str, after: datetime) -> datetime | None:
         """Delegate to the shared :class:`RecurrenceEngine` (kept for callers/tests).
@@ -2214,19 +2268,25 @@ class TaskService:
     #: The states a suggestion can be dismissed from - the same two ``skip_task`` accepts.
     _DISMISSABLE = (TaskStatus.PENDING.value, TaskStatus.IN_PROGRESS.value)
 
-    def accept_suggestion(self, key: str, *, tenant_key: str) -> Task:
+    def accept_suggestion(self, key: str, *, tenant_key: str, actor_user_key: str = "") -> Task:
         """Turn a suggestion into an ordinary task (``suggested = false``); the task stays open as it is.
 
         ``suggestion_reason`` is cleared with the flag: the field reads "why the system proposed it" and is
         ``None`` unless ``suggested`` (``Task`` model, §20.9). Who proposed it stays on ``origin``/``source``.
         404 for an unknown or foreign key, 409 ``task.not_a_suggestion`` for a task that is none (any more).
+        From now on it is a task ``actor_user_key`` asked for and is reminded of (#3473).
         """
         task = self.get_task(key, tenant_key=tenant_key)
         self._require_suggestion(task)
         written = self._repo.resolve_suggestion(
-            key, tenant_key=tenant_key, changes={"suggested": False, "suggestion_reason": None}
+            key,
+            tenant_key=tenant_key,
+            changes={"suggested": False, "suggestion_reason": None, "acting_user_key": actor_user_key or None},
         )
-        return written if written is not None else self._suggestion_lost(key, tenant_key=tenant_key, dismissing=False)
+        if written is None:
+            return self._suggestion_lost(key, tenant_key=tenant_key, dismissing=False)
+        self.announce_task(written)
+        return written
 
     def dismiss_suggestion(self, key: str, *, tenant_key: str, reason: str | None = None) -> Task:
         """Close a suggestion as ``skipped`` - the spec's "verworfen" (§12.1) - with an optional reason.
@@ -2292,6 +2352,7 @@ class TaskService:
         target_entity_type: str | None = None,
         *,
         tenant_key: str,
+        actor_user_key: str = "",
     ) -> Task:
         source = self.get_task(key, tenant_key=tenant_key)
         due_date = None
@@ -2303,16 +2364,26 @@ class TaskService:
 
         entity_key = target_entity_key or source.entity_key
         entity_type = target_entity_type or source.entity_type
-        return self._clone_of(source, entity_type=entity_type, entity_key=entity_key, due_date=due_date)
+        return self._clone_of(
+            source, entity_type=entity_type, entity_key=entity_key, due_date=due_date, actor_user_key=actor_user_key
+        )
 
     def _clone_of(
-        self, source: Task, *, entity_type: str | None, entity_key: str | None, due_date: datetime | None
+        self,
+        source: Task,
+        *,
+        entity_type: str | None,
+        entity_key: str | None,
+        due_date: datetime | None,
+        actor_user_key: str,
     ) -> Task:
         """One new pending task copied from ``source`` onto an entity, linked by ``task_cloned_from`` (GP-FR-081)."""
         new_task = self._copy_of(source, entity_type=entity_type, entity_key=entity_key, due_date=due_date)
+        new_task.acting_user_key = actor_user_key or None
         created = self._repo.create_task(new_task)
         if source.key and created.key:
             self._repo.create_task_cloned_from_edge(created.key, source.key)
+        self.announce_task(created)
         return created
 
     @staticmethod
@@ -2348,6 +2419,7 @@ class TaskService:
         tenant_key: str,
         include_children: bool = True,
         keep_source: bool = False,
+        actor_user_key: str = "",
     ) -> list[Task]:
         """ "For every plant in the bed": one clone of a bed task per plant standing in it (GP-FR-081).
 
@@ -2382,7 +2454,13 @@ class TaskService:
         # A retry after a failure part-way clones only the plants that have no clone yet.
         already = self._repo.get_clone_entity_keys(key, tenant_key=tenant_key)
         clones = [
-            self._clone_of(source, entity_type="plant_instance", entity_key=plant_key, due_date=source.due_date)
+            self._clone_of(
+                source,
+                entity_type="plant_instance",
+                entity_key=plant_key,
+                due_date=source.due_date,
+                actor_user_key=actor_user_key,
+            )
             for plant_key in plants
             if plant_key not in already
         ]
@@ -2440,9 +2518,11 @@ class TaskService:
         if not plants:
             return []
         per_plant = [self._for_plant(template, plant_key=plant_key, tenant_key=tenant_key) for plant_key in plants]
+        for task in per_plant:
+            task.acting_user_key = actor_user_key or None
         created = self._repo.create_tasks_atomic(per_plant, tenant_key=tenant_key)
         for task in created:
-            self._propagate_created(task, actor_user_key)
+            self._propagate_created(task)
         return created
 
     # ── Reopen ──
@@ -2520,8 +2600,11 @@ class TaskService:
                 ),
                 tenant_key=tenant_key,
             )
-            return self._repo.get_task_or_raise(key)
-        return self._repo.update_task(key, task)
+            reopened = self._repo.get_task_or_raise(key)
+        else:
+            reopened = self._repo.update_task(key, task)
+        self.announce_task(reopened)
+        return reopened
 
     # ── Batch Operations ──
     #
@@ -2796,6 +2879,7 @@ class TaskService:
                     self._propagate(
                         lambda p, u=updated, prev=previous_assignee: p.on_task_reassigned(u, previous_user_key=prev)
                     )
+                    self.announce_task(updated)
                 succeeded.append(tk)
             except (NotFoundError, ValidationError) as e:
                 failed.append({"key": tk, "error": str(e)})
@@ -2876,7 +2960,7 @@ class TaskService:
     # ── Dormant Task Activation ──
 
     def activate_dormant_tasks_for_phase(
-        self, plant_key: str, phase_name: str, *, trigger: object = None
+        self, plant_key: str, phase_name: str, *, trigger: object = None, actor_user_key: str = ""
     ) -> list[Task]:
         """Activate dormant tasks whose trigger_phase matches the new phase.
 
@@ -2884,6 +2968,8 @@ class TaskService:
         (:meth:`PhaseService.register_on_transition`) but is irrelevant here — a
         dormant task is activated by reaching its phase regardless of whether the
         transition was automatic or manual — so it is accepted and ignored.
+
+        An assigned task reminds its assignee; an unassigned one ``actor_user_key``, who changed the phase (#3473).
         """
         dormant_tasks = self._repo.get_dormant_tasks_for_phase(plant_key, phase_name)
         activated: list[Task] = []
@@ -2903,13 +2989,17 @@ class TaskService:
                     task.due_date = now
             else:
                 task.due_date = now
+            task.acting_user_key = None if task.assigned_to_user_key else (actor_user_key or None)
             updated = self._repo.update_task(task.key or "", task)
+            self.announce_task(updated)
             activated.append(updated)
         return activated
 
     # ── Add Task to Workflow Execution ──
 
-    def add_task_to_workflow_execution(self, execution_key: str, task: Task, *, tenant_key: str) -> Task:
+    def add_task_to_workflow_execution(
+        self, execution_key: str, task: Task, *, tenant_key: str, actor_user_key: str = ""
+    ) -> Task:
         """Attach an ad-hoc task to ``tenant_key``'s execution ``execution_key``.
 
         The execution is resolved under the caller's tenant first (#1714): a
@@ -2918,11 +3008,15 @@ class TaskService:
         to — and so move the progress of — another tenant's execution.
         """
         execution = self.get_workflow_execution(execution_key, tenant_key=tenant_key)
+        self._require_member_assignee(task.assigned_to_user_key, tenant_key)
         task.workflow_execution_key = execution_key
         task.entity_key = task.entity_key or execution.entity_key
         task.entity_type = task.entity_type or execution.entity_type
         task.settle_reminder_type()
-        return self._repo.create_task(task)
+        task.acting_user_key = actor_user_key or None
+        created = self._repo.create_task(task)
+        self._propagate_created(created)
+        return created
 
     # ── Task Queue ──
 

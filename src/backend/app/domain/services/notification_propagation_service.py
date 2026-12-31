@@ -17,13 +17,13 @@ Design (why here / why sync):
   **not** re-dispatch through the async :class:`NotificationEngine`: channel
   delivery (Home Assistant / e-mail / Web Push) stays on the periodic/engine path,
   so a mere update or reschedule never fires a duplicate push.
-* **No layering cycle.** This service depends only on
-  :class:`INotificationRepository`. ``TaskService`` / ``CareReminderService``
+* **No layering cycle.** This service depends only on repositories (the notifications,
+  and the memberships that decide who is told about a due task). ``TaskService`` / ``CareReminderService``
   depend on *this* service — an acyclic Service→Service edge.
 * **Idempotent via ``group_key``.** Each source owns exactly one stable
   ``group_key`` (``task.due:{task_key}`` / ``task.assigned:{task_key}`` /
   ``care.{reminder_type}:{plant_key}``); a repeated update converges on a single
-  row (any stray duplicate is pruned).
+  row (any stray duplicate is pruned). ``task.due`` has one row **per recipient** (#3473).
 * **Fail-closed tenant isolation.** Every operation requires a non-empty
   ``tenant_key`` and binds it into the lookup; an empty tenant is a no-op, never a
   cross-tenant scan (SEC-B4).
@@ -33,6 +33,7 @@ Design (why here / why sync):
 
 from __future__ import annotations
 
+import hashlib
 from collections.abc import Callable
 from datetime import UTC, date, datetime
 from enum import StrEnum
@@ -42,7 +43,9 @@ from celery.exceptions import SoftTimeLimitExceeded
 
 from app.common.datetimes import today_utc
 from app.common.enums import ReminderType
-from app.common.exceptions import NotFoundError, WriteConflictError
+from app.common.exceptions import DuplicateError, NotFoundError, WriteConflictError
+from app.domain.engines.membership_engine import MembershipEngine
+from app.domain.interfaces.membership_repository import IMembershipRepository
 from app.domain.interfaces.notification_repository import INotificationRepository
 from app.domain.models.notification import (
     EscalationPreference,
@@ -153,6 +156,21 @@ def _closed_before_due_day(row: Notification, due_date: datetime | None) -> bool
     return any(utc_day(stamp) < utc_day(due_date) for stamp in (row.read_at, row.acted_at) if stamp is not None)
 
 
+def _due_row_key(group_key: str, user_key: str) -> str:
+    return f"due-{hashlib.sha256(f'{group_key}:{user_key}'.encode()).hexdigest()[:32]}"
+
+
+def _is_older_row(row: Notification) -> bool:
+    """Whether a version before #3473 wrote the ``task.due`` row: that version left the key to the database."""
+    return row.key != _due_row_key(row.group_key or "", row.user_key)
+
+
+def _announced_day(row: Notification) -> date | None:
+    """The due day a ``task.due`` row names."""
+    due_date = row.data.get("due_date")
+    return utc_day(datetime.fromisoformat(due_date)) if due_date else None
+
+
 def _task_display_name(task: Task) -> str:
     """Return the task's display name, German-first to mirror the UI.
 
@@ -177,81 +195,154 @@ def _group_kind(group_key: str | None) -> str | None:
 class NotificationPropagationService:
     """Keep in-app notifications in sync with their source task/care reminder."""
 
-    def __init__(self, notification_repo: INotificationRepository) -> None:
+    def __init__(
+        self,
+        notification_repo: INotificationRepository,
+        *,
+        membership_repo: IMembershipRepository | None = None,
+        is_human_account: Callable[[str], bool] = lambda _user_key: True,
+    ) -> None:
+        """Without *membership_repo* nobody's membership is asked and an unowned task has no recipient; the DI factory
+        always supplies it."""
         self._repo = notification_repo
+        self._memberships = membership_repo
+        self._is_human_account = is_human_account
 
     # ── Task hooks ────────────────────────────────────────────────────
 
-    def sync_task_due_notification(self, task: Task, *, recipient_user_key: str = "") -> None:
-        """Upsert the task's single ``task.due`` in-app notification (idempotent).
+    def sync_task_due_notification(self, task: Task) -> None:
+        """Bring the task's ``task.due`` rows in line with the task: one per recipient, from its due day on (#3473).
 
-        A ``pending``/``in_progress`` task with a due date gets exactly one live
-        notification reflecting its current title and due date; any other state
-        (completed, date-less, no resolvable recipient) marks the existing
-        notification done instead.
+        The only place that announces a due task. Every path that creates, activates or changes a task calls it, and so
+        does the morning dispatch for each task that is due by then. It may run any number of times:
 
-        The recipient is the **acting owner** — the user creating or editing the
-        task (``recipient_user_key``, threaded from the API context) — falling back
-        to the task's assignee when no actor is supplied (e.g. background paths).
-        Anchoring the due notification on the owner (not the assignee) means a
-        reassignment does not strip the owner of their in-app reminder: the new
-        assignee additionally receives a dedicated ``task.assigned`` notification via
-        :meth:`on_task_reassigned`.
+        * **due today (UTC) or earlier**: every recipient (:meth:`_due_recipients`) has one row. It becomes unread
+          again when it was closed before the due day, while it waited for that day, or before the task was reopened.
+          Whoever is no longer a recipient loses the row;
+        * **due later**: nothing is announced. A row that already named another day is closed and waits. An unread one
+          that names this day was written ahead by a version before #3473 and stays;
+        * **finished or without a date**: the rows are closed for everybody;
+        * **dormant, or a suggestion nobody accepted**: there is no reminder.
 
-        Only *plant-scoped* care-reminder tasks are skipped here — those are driven
-        by the care path (:meth:`sync_care_notification`) so the two never
-        double-notify. A standalone care task (no ``entity_key``) has no care-path
-        counterpart, so it is treated like any other task. A plant-scoped one moved in
-        the task editor only takes the plant's row along, if that row names it (#3397).
+        Only *plant-scoped* care reminders are left to the care path (:meth:`sync_care_notification`), so the two never
+        double-notify; one moved in the task editor takes the plant's row along, if that row names it (#3397).
+
+        A failing read or write is raised. A caller that must not fail with it uses :meth:`announce_task`.
         """
         if task.category == "care_reminder" and task.entity_key:
             self._retime_care_row(task)
             return
         if not task.tenant_key or not task.key:
             return
-
-        recipient = recipient_user_key or (task.assigned_to_user_key or "")
-        group_key = _task_due_group_key(task.key)
-        existing = self._safe_lookup(group_key, task.tenant_key)
-
-        actionable = task.status in _ACTIONABLE_TASK_STATUSES and task.due_date is not None and bool(recipient)
-        if not actionable:
-            self._mark_group_done(existing)
+        if task.status == "dormant" or task.suggested:
+            self.withdraw_task_due(task.key, tenant_key=task.tenant_key)
             return
 
-        title = _task_display_name(task)
-        body = self._task_due_body(task)
-        data = {
-            "task_key": task.key,
-            "entity_key": task.entity_key,
-            "entity_type": task.entity_type,
-            "due_date": task.due_date.isoformat() if task.due_date else None,
-            "action_url": f"/aufgaben/tasks/{task.key}",
-        }
-
-        if existing:
-            self._update_single(
-                existing,
-                user_key=recipient,
-                title=title,
-                body=body,
-                data=data,
-            )
+        rows = self._repo.list_by_group_key(_task_due_group_key(task.key), tenant_key=task.tenant_key)
+        if task.status not in _ACTIONABLE_TASK_STATUSES or task.due_date is None:
+            self._mark_group_done(rows)
+            return
+        if not is_due_by_today(task.due_date):
+            for row in rows:
+                moved = _announced_day(row) != utc_day(task.due_date)
+                self._refresh_due_row([row], task, becomes_unread=False)
+                if moved:
+                    self._mark_group_done([row])
             return
 
-        self._create(
-            Notification(
-                tenant_key=task.tenant_key,
-                user_key=recipient,
-                notification_type="task.due",
-                title=title,
-                body=body,
-                urgency=NotificationUrgency.NORMAL,
-                data=data,
-                group_key=group_key,
-                status=NotificationStatus.DELIVERED,
-            )
+        recipients = self._due_recipients(task, rows)
+        if not recipients:
+            self._mark_group_done(rows)
+            return
+        for row in rows:
+            if row.user_key not in recipients:
+                self._delete(row)
+        for user_key in recipients:
+            own = [row for row in rows if row.user_key == user_key]
+            if own:
+                self._refresh_due_row(own, task, becomes_unread=self._is_announced_again(own[0], task))
+            else:
+                self._announce_due(task, user_key)
+
+    def announce_task(self, task: Task) -> None:
+        """:meth:`sync_task_due_notification` for a writer whose own work must not fail with the notification."""
+        try:
+            self.sync_task_due_notification(task)
+        except SoftTimeLimitExceeded:
+            raise
+        except Exception:
+            logger.warning("notification_propagation_announce_failed", task_key=task.key, exc_info=True)
+
+    def withdraw_task_due(self, task_key: str, *, tenant_key: str) -> None:
+        """Remove the ``task.due`` rows of a task that waits for its phase again or is only a suggestion."""
+        for row in self._safe_lookup(_task_due_group_key(task_key), tenant_key):
+            self._delete(row)
+
+    def _due_recipients(self, task: Task, rows: list[Notification]) -> list[str]:
+        """Who is reminded: the acting user, else the assignee, else every member who may edit tasks.
+
+        Asked at every announcement, so who left the garden or lost the role is not told. A row of a version before
+        #3473 stands for the acting user that version did not store.
+        """
+        acting = [task.acting_user_key] if task.acting_user_key else [r.user_key for r in rows if _is_older_row(r)]
+        for user_key in (*acting, task.assigned_to_user_key):
+            if user_key and self._may_be_reminded(user_key, task.tenant_key):
+                return [user_key]
+        if self._memberships is None:
+            return []
+        members = self._memberships.active_memberships_of(tenant_key=task.tenant_key)
+        return [
+            member.user_key
+            for member in members
+            if MembershipEngine.can_edit_resource(member.role) and self._is_human_account(member.user_key)
+        ]
+
+    def _may_be_reminded(self, user_key: str, tenant_key: str) -> bool:
+        if self._memberships is None:
+            return True
+        membership = self._memberships.get_by_user_and_tenant(user_key, tenant_key)
+        return (
+            membership is not None
+            and membership.is_active
+            and MembershipEngine.can_edit_resource(membership.role)
+            and self._is_human_account(user_key)
         )
+
+    @staticmethod
+    def _is_announced_again(row: Notification, task: Task) -> bool:
+        waited = (_announced_day(row) or date.min) > today_utc()
+        return waited or _closed_before_due_day(row, task.due_date) or row.acted_before(task.reopened_at)
+
+    def _refresh_due_row(self, rows: list[Notification], task: Task, *, becomes_unread: bool) -> None:
+        """Bring one recipient's row in line with the task; a second row of the same recipient is removed."""
+        title, body, data = _task_display_name(task), self._task_due_body(task), self._task_due_data(task)
+        row, *duplicates = rows
+        becomes_unread = becomes_unread and (row.read_at is not None or row.acted_at is not None)
+        if (row.title, row.body, row.data) != (title, body, data) or becomes_unread or duplicates:
+            self._update_single(
+                rows, user_key=row.user_key, title=title, body=body, data=data, reset_read=becomes_unread
+            )
+
+    def _announce_due(self, task: Task, user_key: str) -> None:
+        """Create the row; its key is fixed by task and recipient, so two workers cannot write it twice."""
+        group_key = _task_due_group_key(task.key or "")
+        try:
+            self._repo.create(
+                Notification(
+                    _key=_due_row_key(group_key, user_key),
+                    tenant_key=task.tenant_key,
+                    user_key=user_key,
+                    notification_type="task.due",
+                    title=_task_display_name(task),
+                    body=self._task_due_body(task),
+                    urgency=NotificationUrgency.NORMAL,
+                    data=self._task_due_data(task),
+                    group_key=group_key,
+                    status=NotificationStatus.DELIVERED,
+                )
+            )
+        except DuplicateError:
+            logger.info("notification_task_due_already_announced", task_key=task.key)
 
     def _retime_care_row(self, task: Task) -> None:
         """Let the plant's row follow a care task it already names: date, text and whether "Done" is offered.
@@ -358,18 +449,6 @@ class NotificationPropagationService:
                     plant_key=task.entity_key,
                     reminder_type=reminder_type,
                 )
-
-    def retime_task_due_notification(self, task: Task) -> None:
-        """Let the task's ``task.due`` row follow a date set without an acting user (F-30); none is created.
-
-        The row keeps its recipient: without an actor :meth:`sync_task_due_notification` would fall back to the
-        assignee and close the row of an owner who is not.
-        """
-        if not task.tenant_key or not task.key:
-            return
-        existing = self._safe_lookup(_task_due_group_key(task.key), task.tenant_key)
-        if existing:
-            self.sync_task_due_notification(task, recipient_user_key=existing[0].user_key)
 
     def on_task_deleted(self, task: Task) -> None:
         """Remove the deleted task's orphaned notifications (no dead action_url).
@@ -677,6 +756,16 @@ class NotificationPropagationService:
         return claimed is not None
 
     # ── Internal helpers ──────────────────────────────────────────────
+
+    @staticmethod
+    def _task_due_data(task: Task) -> dict[str, str | None]:
+        return {
+            "task_key": task.key,
+            "entity_key": task.entity_key,
+            "entity_type": task.entity_type,
+            "due_date": task.due_date.isoformat() if task.due_date else None,
+            "action_url": f"/aufgaben/tasks/{task.key}",
+        }
 
     @staticmethod
     def _task_due_body(task: Task) -> str:

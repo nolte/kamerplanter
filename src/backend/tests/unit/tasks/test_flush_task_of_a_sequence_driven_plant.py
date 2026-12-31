@@ -88,8 +88,9 @@ class _Tasks:
     def __init__(self) -> None:
         self.rows: list[Task] = []
 
-    def create_task(self, task: Task) -> None:
+    def create_task(self, task: Task) -> Task:
         self.rows.append(task)
+        return task
 
     def find_open_task_by_name(self, name: str, *, tenant_key: str) -> Task | None:
         return next((t for t in self.rows if t.name == name and t.status == TaskStatus.PENDING), None)

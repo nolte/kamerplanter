@@ -1696,6 +1696,7 @@ class PlantingRunService:
         target_phase_name: str = "",
         *,
         tenant_key: str,
+        actor_user_key: str = "",
     ) -> dict:
         """Run-level phase transition: the run and its plants enter the phase together (REQ-013 §4.3).
 
@@ -1720,7 +1721,9 @@ class PlantingRunService:
         target = self._require_phase_of_the_run(run_key, target_phase_key, tenant_key=run.tenant_key)
 
         now = datetime.now(UTC)
-        moved, skipped, recorded = self._move_plants_with_run(run_key, run, target, at=now, tenant_key=tenant_key)
+        moved, skipped, recorded = self._move_plants_with_run(
+            run_key, run, target, at=now, tenant_key=tenant_key, actor_user_key=actor_user_key
+        )
         previous_phase = run.current_phase_key
         previous_started_at = run.current_phase_started_at
         open_entries = (
@@ -1781,6 +1784,7 @@ class PlantingRunService:
         *,
         at: datetime,
         tenant_key: str,
+        actor_user_key: str,
     ) -> tuple[list[MovedPlant], list[dict[str, str]], bool]:
         """Move the run's standing plants forward to ``target``.
 
@@ -1832,7 +1836,9 @@ class PlantingRunService:
                 continue
             waiting = self._task_repo.get_dormant_tasks_for_phase(plant.key, target.name) if self._task_repo else []
             change = engine.move_with_run(plant, phase_key, reason=RUN_TRANSITION_REASON, at=at)
-            notify_phase_change(callbacks, plant.key, target.name, TransitionTrigger.MANUAL)
+            notify_phase_change(
+                callbacks, plant.key, target.name, TransitionTrigger.MANUAL, actor_user_key=actor_user_key
+            )
             moved.append(change.model_copy(update={"started_tasks": self._started_of(waiting)}))
         return moved, skipped, recorded
 

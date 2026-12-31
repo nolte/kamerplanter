@@ -1084,6 +1084,7 @@ def get_run_phase_undo_service() -> RunPhaseUndoService:
         RunPhaseUndoEngine(),
         PhaseKeyResolver(get_lifecycle_repo(), get_phase_sequence_repo()),
         get_user_repo(),
+        get_notification_propagation_service(),
     )
 
 
@@ -1331,7 +1332,12 @@ def get_notification_propagation_service() -> NotificationPropagationService:
         NotificationPropagationService,
     )
 
-    return NotificationPropagationService(get_notification_repo())
+    return NotificationPropagationService(
+        get_notification_repo(),
+        # #3473 — who is told about a due task: only a person whose membership still allows editing tasks.
+        membership_repo=get_membership_repo(),
+        is_human_account=_is_human_account,
+    )
 
 
 def get_task_completion_repo() -> ArangoTaskCompletionRepository:

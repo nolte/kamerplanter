@@ -704,6 +704,7 @@ class PlantInstanceService:
         phase_name: str,
         *,
         trigger: TransitionTrigger = TransitionTrigger.MANUAL,
+        actor_user_key: str = "",  # part of the callback contract; an automatic change has no actor
     ) -> PlantInstance | None:
         """Post-transition seam: spawn one clonal pup for a terminal monocarpic mother.
 

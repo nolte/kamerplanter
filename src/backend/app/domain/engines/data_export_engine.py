@@ -236,6 +236,15 @@ class DataExportEngine:
             # ``name`` — the Task model has no ``title``.
             fields=["name", "status", "due_date", "completed_at", "completion_notes"],
         ),
+        # #3473: the tasks the subject created, started or activated, and is reminded of. ``completion_notes`` is
+        # left out: whoever completed the task wrote it.
+        DataSourceDefinition(
+            collection="tasks",
+            tenant_scoped=True,
+            filter_field="acting_user_key",
+            label="Tasks you created or started",
+            fields=["name", "status", "due_date", "completed_at"],
+        ),
         DataSourceDefinition(
             collection="harvest_batches",
             tenant_scoped=True,
