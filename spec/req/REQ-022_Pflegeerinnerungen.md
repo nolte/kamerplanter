@@ -7,7 +7,7 @@ Kategorie: Pflege & Erinnerungen
 Fokus: Beides
 Technologie: Python, FastAPI, ArangoDB, Celery, React, TypeScript, MUI
 Status: Entwurf
-Version: 3.5 (Pflege-Dashboard für Widgets, Schutz vor doppelter Bestätigung, F-24); 3.4 (Vorrang des Gießintervalls, #3465); 3.3 (Gießplan-Guard nur, solange der Plan die Pflanze heute wirklich gießt, #3450); 3.2 (#3446: Ruhephasen-Regel für alle Pflegeerinnerungen); 3.1 (F-30: Verschieben der Gieß-Erinnerung nach REQ-037 §3.4, Lernsperre `closes_deferred_task`); 3.0 (ADR-008 Accepted: Zuständigkeitsgrenzen übernommen — Intervall-Autorität bleibt hier, Terminmechanik in der `RecurrenceEngine` als RRULE; Verweis auf REQ-053 §12/§13 `care_events`); 2.9 (Rechte-Tabelle auf REQ-049 §3.3/§3.4 umgestellt)
+Version: 3.6 (ADR-008: offene Aufgabe und Benachrichtigung folgen Phasenwechsel, gelerntem Intervall und Verschieben, F-8/F-37); 3.5 (Pflege-Dashboard für Widgets, Schutz vor doppelter Bestätigung, F-24); 3.4 (Vorrang des Gießintervalls, #3465); 3.3 (Gießplan-Guard nur, solange der Plan die Pflanze heute wirklich gießt, #3450); 3.2 (#3446: Ruhephasen-Regel für alle Pflegeerinnerungen); 3.1 (F-30: Verschieben der Gieß-Erinnerung nach REQ-037 §3.4, Lernsperre `closes_deferred_task`); 3.0 (ADR-008 Accepted: Zuständigkeitsgrenzen übernommen — Intervall-Autorität bleibt hier, Terminmechanik in der `RecurrenceEngine` als RRULE; Verweis auf REQ-053 §12/§13 `care_events`); 2.9 (Rechte-Tabelle auf REQ-049 §3.3/§3.4 umgestellt)
 ```
 
 ## Versionshistorie
@@ -25,6 +25,7 @@ Version: 3.5 (Pflege-Dashboard für Widgets, Schutz vor doppelter Bestätigung, 
 | 3.3 | 2026-12-30 | **Gießplan-Guard (#3450):** Er greift nur, solange der Plan die Pflanze heute gießt. Trocken ruhende Pflanzen gießt kein Plan; die Regel „Ruhephasen“ gilt auch für Gießaufgaben und Gießtermine eines Runs. Gilt für die Phase kein Eintrag, laufen Gieß- und Dünge-Erinnerung weiter. Gilt wieder einer, schließt die tägliche Planung die offenen Gieß- und Düngeaufgaben, die sie selbst erzeugt hat, als `skipped`. Die Winterpflege „kein Gießen“ gilt in allen Ruhephasen, nicht nur in `dormancy`. Eine Pflanze, deren Phase das Düngen stumm schaltet, behält ihre Gieß-Erinnerung, solange der Plan nur düngend gießt. |
 | 3.4 | 2026-12-30 | **Vorrang des Gießintervalls (#3465, Betreiberentscheidung 2026-12-30):** Neuer Abschnitt in §3. Es gilt die erste Quelle mit einem Wert: vom Nutzer gesetzt, gelernt, Art oder Sorte, Phase, allgemeine Vorlage. Bisher ging der Wert der geteilten Phase allem vor (fünf Tage für eine Zamioculcas). Neue Felder `watering_interval_source`, `watering_interval_learned_base` (`care_profiles`) und `interval_base_days` (`care_confirmations`). Dashboard, Aufgabe, Vorschau und Kalender lesen dieselbe Regel. Sukkulenten und Kakteen ohne eigenen Wert der Art bekommen das längere aus Phase und Vorlage (zweite Betreiberentscheidung 2026-12-30). Die API nennt das geltende Intervall samt Quelle; `use_own_watering_interval` setzt einen eigenen Wert auch dann, wenn er dem gespeicherten gleicht. |
 | 3.5 | 2026-12-31 | **Pflege-Dashboard für Widgets (F-24, #2502):** `GET …/care-reminders/dashboard` nimmt `location_key`, `reminder_type` und `range_days`; ohne Parameter bleibt die Auswahl wie bisher. Einträge nennen Standort, Foto, offene Aufgabe, Vermerk `rain_deferred` und `occurrence`. Steht eine offene Aufgabe zum Eintrag, gilt ihr Datum. Bestätigen und Verschieben nehmen `occurrence` und antworten 409 `care_reminder.already_answered`, wenn die Erinnerung inzwischen beantwortet wurde. Verschieben versetzt jetzt auch die offene Aufgabe (war im Abnahmekriterium gefordert, aber nicht umgesetzt). |
+| 3.6 | 2026-12-31 | **Verschobene Termine ziehen nach (ADR-008, F-8, F-37, #1061):** Neuer Abschnitt „Ein geändertes Intervall und der offene Termin“ in §3: Phasenwechsel und gelerntes Intervall terminieren die offene Aufgabe samt Benachrichtigung um, von Hand gesetzte und verschobene Termine bleiben. Verschieben rechnet ab dem späteren von heute und Fälligkeit (Betreiberentscheidung 2026-12-25, ersetzt „behält ihren Termin“ aus 3.5); dieselbe Verschiebung am selben Tag wirkt einmal. Neues Feld `snooze_requested_days` an `care_confirmations`. |
 
 ## 1. Business Case
 
@@ -235,7 +236,7 @@ Das Gießintervall kommt aus der ersten Quelle, die einen Wert hat:
 Das System lernt aus dem tatsächlichen Bestätigungsmuster des Nutzers:
 - Wenn 3 aufeinanderfolgende Bestätigungen konsistent ≥1 Tag über dem Intervall liegen → Intervall um 1 Tag erhöhen
 - Wenn 3 aufeinanderfolgende Bestätigungen konsistent ≥1 Tag unter dem Intervall liegen → Intervall um 1 Tag verringern
-- Beim Gießen ist die Basis das Intervall, das ohne Lernen gilt (Abschnitt „Vorrang des Gießintervalls“). Es zählen nur Bestätigungen, die auf dieselbe Basis folgen (`interval_base_days`); wechselt die Basis mit der Phase, beginnt das Lernen neu. Ein vom Nutzer gesetztes Intervall und eine Ruhephase werden nicht angepasst (#3465)
+- Beim Gießen ist die Basis das Intervall, das ohne Lernen gilt (Abschnitt „Vorrang des Gießintervalls“). Es zählen nur Bestätigungen, die auf dieselbe Basis folgen (`interval_base_days`); wechselt die Basis mit der Phase, beginnt das Lernen neu. Ein vom Nutzer gesetztes Intervall und eine Ruhephase werden nicht angepasst (#3465). Ein zweites Gießen am selben Tag (UTC) beendet kein neues Intervall und lehrt nichts (F-8)
 - Maximale Abweichung von der Basis: ±30% (Sicherheitsgrenze — verhindert, dass ein vergesslicher Nutzer das Gießintervall versehentlich auf 30 Tage "trainiert")
 - Adaptive Learning ist pro Erinnerungstyp und pro Pflanze individuell
 
@@ -291,6 +292,7 @@ Care-Reminder-Tasks werden **direkt** vom `CareReminderEngine` erstellt — sie 
     - `action: Literal['confirmed', 'snoozed', 'skipped']`
     - `confirmed_at: datetime`
     - `snooze_days: Optional[int]` (Default: 2, nur bei `action='snoozed'`)
+    - `snooze_requested_days: Optional[int]` (die gewünschten Tage; `snooze_days` zählt ab der Bestätigung und ist größer, wenn die Erinnerung noch nicht fällig war)
     - `closes_deferred_task: bool` (Default: `false`; die beantwortete Gieß-Erinnerung war verschoben, REQ-037 §3.4)
     - `interval_base_days: Optional[int]` (Gießintervall ohne Lernen, das ab dieser Bestätigung gilt, #3465)
     - `task_key: Optional[str]` (Referenz auf den bestätigten Task, wenn vorhanden)
@@ -1054,6 +1056,13 @@ Pflegeerinnerungen behalten ihre Fachlichkeit, aber keine eigene Terminmechanik 
 
 **Verschieben nach der Bodenwasser-Bilanz (REQ-037 §3.4, F-30):** Zeigt die Bilanz ohne vorhergesagten Regen keinen Bedarf, wird die offene Gieß-Erinnerung auf den nächsten Tag mit Bedarf verschoben. Das Intervall bleibt unberührt. Die Verschiebung ist **kein Schlummern**: Sie schreibt keine Bestätigung, ist nicht auf 7 Tage begrenzt und fließt nicht ins adaptive Lernen ein. Eine `care_confirmation`, die eine verschobene Aufgabe schließt, trägt `closes_deferred_task = true`; das Intervall, das mit ihr endet, zählt beim Lernen nicht, sie beginnt aber das nächste.
 
+**Ein geändertes Intervall und der offene Termin (ADR-008 Grenze 3, F-8):** Ändert ein Phasenwechsel das geltende Gießintervall, bekommt die offene Gießaufgabe sofort ihren neuen Termin und eine vorhandene Benachrichtigung im selben Zug denselben. Das gilt für jeden Weg, auf dem sich die Phase ändert: einzeln, mit dem Durchlauf, beim Herauslösen aus ihm, beim Rückgängigmachen und beim Löschen des laufenden Phaseneintrags. Lernt eine Bestätigung ein neues Intervall, trägt es schon die dabei angelegte Folgeaufgabe; eine offene, noch nicht fällige Aufgabe wird ebenso umterminiert.
+
+- **Was stehen bleibt:** ein von Hand gesetzter Termin (jedes Datum, das nicht aus einer Bestätigung und dem bisherigen Intervall folgt), eine verschobene, eine nach REQ-037 §3.4 verschobene oder daraus zurückgeholte, eine wieder geöffnete, eine wiederkehrende Aufgabe und eine in Bearbeitung. Ändert sich das Intervall nicht, ändert sich nichts.
+- **Kein zusätzliches Gießen:** Ein kürzeres Intervall macht die Aufgabe frühestens heute fällig und rückt eine schon fällige nicht weiter in die Vergangenheit. Der Phasenwechsel legt nie eine Aufgabe an. Schaltet die neue Phase das Gießen stumm oder gießt ein Nährstoffplan, bleibt die Aufgabe unberührt; die tägliche Planung schließt sie (siehe „Ruhephasen“).
+- **Grenze der Erkennung:** Eine überfällige Aufgabe, die jemand von Hand auf heute gelegt hat, ist nicht von einer zu unterscheiden, die ein kürzeres Intervall auf heute gelegt hat. Ein längeres Intervall verschiebt sie dann nach hinten: lieber zu wenig Wasser als zu viel.
+- Ein Fehler beim Nachziehen macht den Phasenwechsel nicht rückgängig.
+
 **Abgrenzung zu REQ-053:** REQ-053 Welle 4 setzt Grenze 4 **nur für den Task-Abschluss** um. Die Kadenz-Vorschübe der Care-Pfade außerhalb der `RecurrenceEngine` (`.audits/adr-008-phase-0-inventory/2026-09-01-inventory.md`) und die Erinnerungs-Seite des Übergangs bleiben ein eigener ADR-008-Strang mit eigenen Issues.
 
 **1. CareReminderEngine — Generierungslogik + Adaptive Learning:**
@@ -1428,7 +1437,7 @@ class CareReminderService:
         Verschiebt eine Erinnerung um N Tage:
 
         1. Erstelle CareConfirmation (action='snoozed')
-        2. Aktualisiere due_date des zugehörigen Tasks (+snooze_days)
+        2. Setze due_date des zugehörigen Tasks und seiner Benachrichtigung auf max(heute, Fälligkeit) + N
         3. Kein Adaptive Learning bei Snooze (würde Ergebnis verfälschen)
         """
         ...
@@ -1652,8 +1661,13 @@ Bodenwasser-Bilanz verschoben ist und deren Zieltag noch kommt, trägt `rain_def
 `postponed_from` den Tag, an dem sie vor dem ersten Verschieben fällig war. Pflege, die ab diesem Tag eingetragen wird,
 schließt sie, gleich auf welchem Weg (Pflegeübersicht, Widget, Benachrichtigung, Aufgabe, Gießprotokoll, Durchlauf,
 MCP); danach gibt es genau eine Folgeaufgabe. Das gilt auch nach einer Regenverschiebung. Setzt der Nutzer selbst ein
-Datum, endet die Verschiebung. Verschieben zieht nie vor: Ist eine Erinnerung später fällig als der gewünschte Tag,
-behält sie ihren Termin, und `snooze_days` der Bestätigung nennt die Tage bis dorthin.
+Datum, endet die Verschiebung.
+
+**Das neue Datum (Betreiberentscheidung 2026-12-25, F-37):** Der spätere von heute und der bisherigen Fälligkeit, plus N
+Tage. Überfällig oder heute fällig heißt das heute + N, noch nicht fällig Fälligkeit + N; ein Verschieben zieht nie vor.
+`snooze_days` der Bestätigung nennt die Tage ab heute, `snooze_requested_days` die gewünschten. Dieselbe Verschiebung am
+selben Tag (UTC, gleiches N) ein zweites Mal ändert nichts und antwortet mit der ersten Bestätigung; ein anderes N
+verschiebt weiter. Wer zwei Tage möchte, wählt zwei Tage.
 
 **Einmal je Erinnerung (F-24):** `occurrence` am Eintrag bezeichnet die Erinnerung, die der Nutzer sieht. Schickt er
 den Wert bei Bestätigen oder Verschieben mit, antwortet der Server **409** `care_reminder.already_answered`, sobald
@@ -1661,8 +1675,10 @@ diese Erinnerung schon beantwortet ist, auch bei gleichzeitigen Anfragen; es ent
 `occurrence` gilt das bisherige Verhalten. Ein Eintrag mit `task_key` wird über den Aufgabenabschluss bestätigt (409
 `task.already_closed`).
 
-**Verschieben (Schlummern)** versetzt auch die offene Aufgabe auf den neuen Tag, nie auf einen früheren. Trug sie eine
-Regen-Verschiebung, ersetzt die Wahl des Nutzers diese.
+**Verschieben (Schlummern)** versetzt auch die offene Aufgabe und eine vorhandene Benachrichtigung auf den neuen Tag, nie
+auf einen früheren; ohne Benachrichtigung entsteht keine. Bis dahin steht die Erinnerung nicht in der Tagesübersicht und
+wird nicht eskaliert, schon verschickte „Überfällig“-Meldungen gelten als erledigt. Trug die Aufgabe eine
+Regen-Verschiebung, ersetzt die Wahl des Nutzers diese, und die Bodenwasser-Bilanz fasst sie bis zum neuen Tag nicht an.
 
 **Fehlerbehandlung (NFR-006):**
 
@@ -1930,7 +1946,8 @@ Bedarf Aufgaben von Pflege-Erinnerungen.
 - [ ] Standort-Check-Erinnerungen erscheinen in den konfigurierbaren Monaten (Default: Oktober/März NH, April/September SH, jeweils erste 15 Tage)
 - [ ] Standort-Check-Monate sind pro CareProfile über `location_check_months` konfigurierbar (Anpassung an Klimazone)
 - [ ] Ein-Tap-Bestätigung markiert den zugehörigen Task als completed
-- [ ] Snooze verschiebt das Task-due_date um die gewählte Anzahl Tage, nie auf einen früheren Tag
+- [x] Snooze verschiebt Aufgabe und vorhandene Benachrichtigung auf max(heute, Fälligkeit) + N; dieselbe Verschiebung am selben Tag wirkt einmal
+- [x] Ein Phasenwechsel oder ein gelerntes Intervall terminiert die offene Gießaufgabe samt Benachrichtigung um; von Hand gesetzte und verschobene Termine bleiben
 - [ ] Pflege nach einem Snooze schließt die verschobene Aufgabe und lässt genau eine Folgeaufgabe offen, auf jedem Weg
 - [ ] Adaptive Learning passt Intervall nach 3 konsistenten Signalen um 1 Tag an
 - [ ] Adaptive Learning-Grenze: maximal ±30% Abweichung vom Basis-Intervall

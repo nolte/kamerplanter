@@ -81,6 +81,8 @@ class RunPhaseUndoPlan(BaseModel):
     record: RunTransitionRecord
     #: The started tasks that still exist and wait again; one deleted since stays deleted.
     returning_task_keys: list[str] = Field(default_factory=list)
+    #: Plant key -> the phase the undo takes it out of.
+    undone_phase_keys: dict[str, str | None] = Field(default_factory=dict)
 
 
 class RunPhaseUndoOutcome(BaseModel):

@@ -394,8 +394,9 @@ class NotificationPropagationService:
             task_key=task.key,
             due_date=task.due_date.isoformat() if task.due_date else None,
         )
+        postponed = task.postponed_from is not None and is_due_by_today(task.postponed_from)
         actions = _confirmable_actions(
-            task.entity_key, task.reminder_type, task.due_date, deferred=task.watering_deferral is not None
+            task.entity_key, task.reminder_type, task.due_date, deferred=postponed or task.watering_deferral is not None
         )
         if (row.data, row.actions) == (data, actions):
             return
@@ -517,6 +518,7 @@ class NotificationPropagationService:
         task_key: str | None = None,
         reset_read: bool = False,
         settle_escalations: bool = False,
+        still_confirmable: bool | None = None,
     ) -> None:
         """Upsert the plant's single ``care.<type>`` notification with the new due.
 
@@ -543,6 +545,8 @@ class NotificationPropagationService:
             settle_escalations: Mark the "Overdue" rows already sent for this occurrence done **without** starting a
                 new cycle (F-30 acceptance-4): the soil needs no water, so they describe nothing open, while the
                 row keeps its read state and its escalation level.
+            still_confirmable: Whether "Done" is offered although the new date lies ahead, because the care may be
+                confirmed from the original day on. Follows ``settle_escalations`` unless given.
         """
         if not tenant_key or not plant_key:
             return
@@ -556,7 +560,8 @@ class NotificationPropagationService:
         )
         title = plant_label or plant_key
         body = self._care_body(plant_label or plant_key, reminder_type, due_date)
-        actions = _confirmable_actions(plant_key, reminder_type, due_date, deferred=settle_escalations)
+        early = settle_escalations if still_confirmable is None else still_confirmable
+        actions = _confirmable_actions(plant_key, reminder_type, due_date, deferred=early)
 
         # An escalation row shares the group but follows no source: it is never the
         # row kept, and never pruned as a duplicate of the one kept (#3135 — the

@@ -83,6 +83,7 @@ from app.domain.models.planting_run import SOURCE_FIELD_MODE, PlantDraft, Planti
 from app.domain.models.site import Location, Slot
 from app.domain.models.task import Task
 from app.domain.services.location_ownership import resolve_owned_location, resolve_owned_slot
+from app.domain.services.phase_change_follower import PhaseChangeFollower, follow_phase_change
 from app.domain.services.phase_service import notify_phase_change
 from app.domain.services.plant_hemisphere import hemisphere_of_placement
 from app.domain.services.planting_reservation_service import FreePlacement, PlantingReservationService, PreparedLayout
@@ -145,7 +146,10 @@ class PlantingRunService:
         plant_phase_callbacks: Callable[[], Sequence[Callable[..., Any]]] | None = None,
         task_repo: ITaskRepository | None = None,
         care_repo: ICareReminderRepository | None = None,
+        phase_change_follower: PhaseChangeFollower | None = None,
     ) -> None:
+        # Moves a plant's open watering reminder to the interval of the phase it entered with the run (F-8).
+        self._phase_change_follower = phase_change_follower
         self._repo = run_repo
         # The winter care of a plant, which decides with its phase whether a plan waters it (#3450).
         self._care_repo = care_repo
@@ -1841,6 +1845,12 @@ class PlantingRunService:
             notify_phase_change(
                 callbacks, plant.key, target.name, TransitionTrigger.MANUAL, actor_user_key=actor_user_key
             )
+            follow_phase_change(
+                self._phase_change_follower,
+                plant.key,
+                previous_phase_key=change.previous_phase_key,
+                tenant_key=tenant_key,
+            )
             moved.append(change.model_copy(update={"started_tasks": self._started_of(waiting)}))
         return moved, skipped, recorded
 
@@ -2438,6 +2448,7 @@ class PlantingRunService:
                 now = datetime.now(UTC)
                 run_entered_at = min(as_utc(run.current_phase_started_at) or now, now)
                 entered_at = self._close_open_histories(plant_key, run_entered_at, reason="detach_from_run")
+                previous_phase_key = plant.current_phase_key
                 plant.current_phase_key = run.current_phase_key
                 plant.current_phase_started_at = entered_at
                 self._plant_repo.write_phase(plant_key, plant)
@@ -2452,6 +2463,12 @@ class PlantingRunService:
                             transition_reason="detach_from_run",
                         )
                     )
+                follow_phase_change(
+                    self._phase_change_follower,
+                    plant_key,
+                    previous_phase_key=previous_phase_key,
+                    tenant_key=tenant_key,
+                )
 
         # Last: a phase change refused above because of a concurrent write leaves the plant in the run, so the request
         # can be repeated.

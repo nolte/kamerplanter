@@ -132,6 +132,9 @@ ALLOWED: dict[tuple[str, str], str] = {
     ("domain/services/care_reminder_service.py", "confirm_reminder"): (
         _NEWEST_N + "; adaptive learning uses the last 10 confirmations"
     ),
+    ("domain/services/care_reminder_service.py", "_follow_changed_interval"): (
+        _NEWEST_N + "; an open task's date follows from one of the last 10 confirmations, an older one leaves it be"
+    ),
     ("domain/services/pest_detection_service.py", "get_pest_signal_for_plant"): (
         _NEWEST_N + "; the pest signal is built from the 10 most recent detections"
     ),

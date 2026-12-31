@@ -32,14 +32,20 @@ Every care card offers three actions:
 
 1. **Edit** (pencil icon) — opens this plant's care profile.
 2. **Done** (checkmark icon) — confirms the care. The system records the time and calculates the next appointment.
-3. **Later** (snooze icon) — postpones the reminder by one day by default, without changing the time of your last confirmation.
+3. **Later** (snooze icon) — postpones the reminder by one day by default, without changing the time of your last confirmation. The days count from today, or from the due day if the care is not due yet.
 
-If the care has an open task, **Later** moves its due date as well. If you water on the same day after all, that counts for the postponed task: it is done, and the next one follows after the usual interval.
+If the care has an open task, **Later** moves its due date as well, and its notification follows. Kamerplanter does not remind you before the new day. Tapping **Later** again on the same day with the same number of days changes nothing; choose more days if you need more time. If you water on the same day after all, that counts for the postponed task: it is done, and the next one follows after the usual interval.
 
 **Done** and **Later** are also available right on the dashboard, in the [Care reminders](dashboard.md#care-widgets) widget.
 
 !!! tip "Adaptive learning"
-    If you consistently water a plant 8 instead of 7 days after the last confirmation, the system adjusts the interval automatically after 3 consecutive confirmations. The learning effect is limited to ±1 day per step and can change the interval by a maximum of ±30 % relative to the base interval. The system does not change a watering interval you set yourself.
+    If you consistently water a plant 8 instead of 7 days after the last confirmation, the system adjusts the interval automatically after 3 consecutive confirmations. The learning effect is limited to ±1 day per step and can change the interval by a maximum of ±30 % relative to the base interval. The system does not change a watering interval you set yourself. The learned interval applies from the next watering task on.
+
+### When the Watering Interval Changes with the Phase {#giessintervall-mit-der-phase}
+
+When the plant enters a phase with another watering interval, the open watering task gets the matching date right away, and its notification follows. Kamerplanter does not create an additional task. If the interval becomes shorter, the task is due today at the earliest.
+
+Dates you set yourself or postponed with **Later** stay, and so do tasks postponed after rain. The care profile shows which interval applies: your own value goes before the phase, except in rest phases.
 
 ### The Next Watering Task Is Created Immediately {#naechste-giess-aufgabe}
 

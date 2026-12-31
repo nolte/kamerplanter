@@ -16,11 +16,14 @@ from freezegun import freeze_time
 from app.common.enums import ApplicationMethod, ReminderType, TaskStatus
 from app.domain.engines.watering_engine import WateringEngine
 from app.domain.models.care_reminder import CareProfile
+from app.domain.models.notification import Notification
 from app.domain.models.task import WateringDeferral
 from app.domain.models.watering_log import WateringLog
 from app.domain.services.care_reminder_service import build_care_reminder_task
+from app.domain.services.notification_propagation_service import NotificationPropagationService
 from app.domain.services.watering_care_confirmation import confirm_care_of_watered_plants
 from app.domain.services.watering_log_service import WateringLogService
+from tests.unit.domain.services.notification_fakes import EscalationNotificationRepo
 from tests.unit.domain.services.test_care_dashboard_for_widgets import TENANT, _World
 
 WATERING, FERTILIZING = ReminderType.WATERING, ReminderType.FERTILIZING
@@ -205,7 +208,41 @@ def test_postponing_never_moves_a_reminder_to_an_earlier_day(with_task: bool) ->
 
         world.service.snooze_reminder("aloe", WATERING, 1, tenant_key=TENANT)
 
-        assert world.entries(range_days=7)["aloe"].due_date == _at(2).date().isoformat()
+        # One day after the day it was due, not after today (F-37, operator decision 2026-12-25).
+        assert world.entries(range_days=7)["aloe"].due_date == _at(3).date().isoformat()
+
+
+@pytest.mark.parametrize("original", [None, -2], ids=["due", "rain-deferred"])
+def test_a_postponed_reminder_is_silent_until_its_day(original: int | None) -> None:
+    """F-37 acceptance-3: not in the overview, not escalated, not touched by the rain balance before the new day."""
+    inbox = EscalationNotificationRepo()
+    with freeze_time(_at(0)):
+        world = _world(-1 if original is None else 1, original=original)
+        world.service._notifications = NotificationPropagationService(inbox)  # type: ignore[arg-type]
+        inbox.create(
+            Notification(
+                tenant_key=TENANT,
+                user_key="u",
+                notification_type="care.watering",
+                title="Aloe",
+                body="",
+                data={"plant_key": "aloe", "task_key": "open", "due_date": _at(-1, 0).isoformat()},
+                group_key="care.watering:aloe",
+            )
+        )
+        world.service.snooze_reminder("aloe", WATERING, 2, tenant_key=TENANT)
+        (new_day,) = _open_days(world, WATERING)
+
+    assert new_day == (DAY + timedelta(days=2 if original is None else 3))
+    offset = (new_day - DAY).days
+    for day in range(offset + 1):
+        with freeze_time(_at(day)):
+            listed = world.entries(range_days=0)
+            overdue = inbox.find_overdue_watering(_at(day, 0), 0, tenant_key=TENANT)
+            balance = world.tasks.list_deferrable_watering_tasks(tenant_key=TENANT, due_until=_at(day, 23))
+        due = day == offset
+        assert ("aloe" in listed, bool(balance)) == (due, due), day
+        assert overdue == [], day
 
 
 def test_a_date_the_user_sets_ends_the_postponement() -> None:

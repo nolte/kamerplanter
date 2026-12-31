@@ -883,10 +883,18 @@ def get_phase_service() -> PhaseService:
         # REQ-003 §3 1a: a plant of an active run changes phase through its run.
         run_repo=get_planting_run_repo(),
         species_repo=get_species_repo(),
+        phase_change_follower=_follow_phase_change,
     )
     for callback in _plant_phase_callbacks():
         service.register_on_transition(callback)
     return service
+
+
+def _follow_phase_change(plant_key: str, *, previous_phase_key: str | None, tenant_key: str) -> object:
+    """F-8 — the open watering reminder follows the new phase; built only when a phase changes."""
+    return get_care_reminder_service().follow_phase_change(
+        plant_key, previous_phase_key=previous_phase_key, tenant_key=tenant_key
+    )
 
 
 def _plant_phase_callbacks() -> list[Callable[..., Any]]:
@@ -1155,6 +1163,7 @@ def get_planting_run_service() -> PlantingRunService:
         plant_phase_callbacks=_plant_phase_callbacks,
         task_repo=get_task_repo(),
         care_repo=get_care_reminder_repo(),
+        phase_change_follower=_follow_phase_change,
     )
 
 
@@ -1166,6 +1175,7 @@ def get_run_phase_undo_service() -> RunPhaseUndoService:
         PhaseKeyResolver(get_lifecycle_repo(), get_phase_sequence_repo()),
         get_user_repo(),
         get_notification_propagation_service(),
+        phase_change_follower=_follow_phase_change,
     )
 
 

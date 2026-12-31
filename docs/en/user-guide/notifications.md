@@ -45,7 +45,7 @@ If the underlying task or care reminder changes, the matching notification in th
 - **Reassigned** — reassign a task to another member, and that person receives an assignment notification. If you created the task, you are still reminded of it yourself.
 - **Deleted** — delete a task, and its notification disappears from the center too.
 - **Completed** — complete a task, and its notification is automatically marked done and no longer counts toward the unread badge.
-- **Watering interval changed** — change the interval of a care reminder (e.g. watering), and the existing reminder notification updates with the new date; no second, duplicate reminder is created for the same plant and reminder type.
+- **Watering interval changed** — change the interval of a care reminder (e.g. watering), and the existing reminder notification updates with the new date; no second, duplicate reminder is created for the same plant and reminder type. The same happens when the interval changes through a [phase change](care-reminders.md#giessintervall-mit-der-phase) or through learning, and when you postpone a care reminder with **Later**.
 - **Care confirmed** — confirm a care task (e.g. via the care overview), and its notification is likewise marked done immediately. It stays read until the next care is due: then the same notification announces the new date and counts as unread again. In a shared garden it goes to whoever last confirmed in the care overview.
 
 !!! note "Only the in-app center reacts immediately"

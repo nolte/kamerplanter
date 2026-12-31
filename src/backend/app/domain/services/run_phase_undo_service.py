@@ -20,6 +20,7 @@ from app.domain.models.run_phase_undo import (
     RunPhaseUndoStatus,
 )
 from app.domain.services.notification_propagation_service import NotificationPropagationService
+from app.domain.services.phase_change_follower import PhaseChangeFollower, follow_phase_change
 
 
 class RunPhaseUndoService:
@@ -35,12 +36,14 @@ class RunPhaseUndoService:
         resolver: PhaseKeyResolver,
         user_repo: IUserRepository,
         notifications: NotificationPropagationService | None = None,
+        phase_change_follower: PhaseChangeFollower | None = None,
     ) -> None:
         self._repo = repo
         self._engine = engine
         self._resolver = resolver
         self._user_repo = user_repo
         self._notifications = notifications
+        self._phase_change_follower = phase_change_follower
 
     def status(self, run_key: PlantingRunKey, *, tenant_key: str) -> RunPhaseUndoStatus:
         """Whether the undo is available now, and what it would do."""
@@ -74,6 +77,10 @@ class RunPhaseUndoService:
         if self._notifications is not None:
             for task_key in plan.returning_task_keys:  # they wait for their phase again (#3473)
                 self._notifications.withdraw_task_due(task_key, tenant_key=tenant_key)
+        for plant_key, undone_phase_key in plan.undone_phase_keys.items():
+            follow_phase_change(
+                self._phase_change_follower, plant_key, previous_phase_key=undone_phase_key, tenant_key=tenant_key
+            )
         return RunPhaseUndoOutcome(
             run_key=run_key,
             undone_phase_name=self._name(plan.entry.phase_key) or plan.entry.phase_name,
@@ -110,7 +117,12 @@ class RunPhaseUndoService:
         if refusal is not None:
             records = [kind.value for kind in members.recorded] if refusal is RunPhaseUndoRefusal.DATA_RECORDED else []
             raise RunPhaseUndoRefusedError(refusal.value, run_key=run_key, records=records)
-        return plan.model_copy(update={"returning_task_keys": [task.task_key for task in members.tasks]})
+        return plan.model_copy(
+            update={
+                "returning_task_keys": [task.task_key for task in members.tasks],
+                "undone_phase_keys": {plant.plant_key: plant.current_phase_key for plant in members.plants},
+            }
+        )
 
     def _last_undo(self, state: RunHistoryState) -> LastRunPhaseUndo | None:
         undone = [(entry.undone_at, entry) for entry in state.entries if entry.undone_at is not None]

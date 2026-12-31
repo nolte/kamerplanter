@@ -32,14 +32,20 @@ Jede Pflegekarte bietet drei Aktionen:
 
 1. **Bearbeiten** (Stift-Symbol) — öffnet das Pflegeprofil dieser Pflanze.
 2. **Erledigt** (Häkchen-Symbol) — bestätigt die Pflege. Das System merkt sich den Zeitpunkt und berechnet den nächsten Termin.
-3. **Später** (Schlummer-Symbol) — verschiebt die Erinnerung standardmäßig um einen Tag, ohne den Zeitpunkt der letzten Bestätigung zu verändern.
+3. **Später** (Schlummer-Symbol) — verschiebt die Erinnerung standardmäßig um einen Tag, ohne den Zeitpunkt der letzten Bestätigung zu verändern. Gezählt wird ab heute; ist die Pflege noch nicht fällig, ab ihrem Fälligkeitstag.
 
-Hat die Pflege eine offene Aufgabe, wandert deren Fälligkeit mit **Später** mit. Gießt du trotzdem noch am selben Tag, zählt das für die verschobene Aufgabe: Sie ist erledigt, und die nächste folgt im normalen Abstand.
+Hat die Pflege eine offene Aufgabe, wandert deren Fälligkeit mit **Später** mit, und eine Benachrichtigung dazu ebenso. Bis zum neuen Tag erinnert dich Kamerplanter nicht. Tippst du am selben Tag noch einmal mit derselben Anzahl Tage auf **Später**, ändert sich nichts; für mehr Zeit wählst du mehr Tage. Gießt du trotzdem noch am selben Tag, zählt das für die verschobene Aufgabe: Sie ist erledigt, und die nächste folgt im normalen Abstand.
 
 **Erledigt** und **Später** gibt es auch direkt auf dem Dashboard, im Widget [Pflege-Erinnerungen](dashboard.md#pflege-widgets).
 
 !!! tip "Adaptives Lernen"
-    Wenn du eine Pflanze konsequent 8 statt 7 Tage nach der letzten Bestätigung gießt, passt das System das Intervall nach 3 aufeinanderfolgenden Bestätigungen automatisch an. Der Lerneffekt ist auf ±1 Tag pro Schritt begrenzt und kann das Intervall maximal um ±30 % gegenüber dem Basisintervall verändern. Ein Gießintervall, das du selbst eingestellt hast, ändert das System nicht.
+    Wenn du eine Pflanze konsequent 8 statt 7 Tage nach der letzten Bestätigung gießt, passt das System das Intervall nach 3 aufeinanderfolgenden Bestätigungen automatisch an. Der Lerneffekt ist auf ±1 Tag pro Schritt begrenzt und kann das Intervall maximal um ±30 % gegenüber dem Basisintervall verändern. Ein Gießintervall, das du selbst eingestellt hast, ändert das System nicht. Das gelernte Intervall gilt ab der nächsten Gieß-Aufgabe.
+
+### Wenn sich das Gießintervall mit der Phase ändert {#giessintervall-mit-der-phase}
+
+Wechselt die Pflanze in eine Phase mit einem anderen Gießintervall, bekommt die offene Gieß-Aufgabe sofort den passenden Termin, und ihre Benachrichtigung zieht mit. Kamerplanter legt dabei keine zusätzliche Aufgabe an. Wird das Intervall kürzer, ist die Aufgabe frühestens heute fällig.
+
+Stehen bleiben Termine, die du selbst gesetzt oder mit **Später** verschoben hast, und Aufgaben, die nach Regen verschoben sind. Welches Intervall gilt, zeigt das Pflegeprofil: Dein eigener Wert geht der Phase vor, außer in Ruhephasen.
 
 ### Die nächste Gieß-Aufgabe entsteht sofort {#naechste-giess-aufgabe}
 
