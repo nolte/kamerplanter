@@ -40,6 +40,7 @@ PHASES = {
     "shorter": ("flowering", 3),
     "same": ("flushing", 7),
     "dry": ("dry_storage", 30),
+    "dry, shorter": ("dry_storage", 3),
     "monthly": ("acclimatization", 30),
     #: Half as often again in a reduced winter: 7 days, 5 without it.
     "wintering": ("vegetative", 5),
@@ -426,6 +427,17 @@ def test_a_plant_the_reminder_does_not_water_keeps_its_task_for_the_daily_run(wh
     world.enter("dry" if who == "silent phase" else "shorter")
 
     assert world.state() == before
+
+
+@pytest.mark.parametrize(("phase", "expected"), [("dry, shorter", 2), ("dry", 25)])
+@freeze_time(_at(0, 9))
+def test_a_silent_phase_never_brings_a_task_forward_the_automation_did_not_create(phase: str, expected: int) -> None:
+    """The daily run does not close such a task, so an earlier day would water a plant that is to stay dry."""
+    world = _World(_open_task(2, source=None), watered=5)
+
+    world.enter(phase)
+
+    assert (world.open_day(), world.told_day()) == (expected, expected)
 
 
 @pytest.mark.parametrize(

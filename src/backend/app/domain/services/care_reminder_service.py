@@ -976,6 +976,7 @@ class CareReminderService:
         user_key: str,
         only_if_changed: bool = False,
         never_into_the_past: bool = False,
+        never_sooner: bool = False,
     ) -> Task | None:
         """Move a pending care task to the cadence *profile* now yields — and its note with it.
 
@@ -993,6 +994,7 @@ class CareReminderService:
                 behaviour).
             never_into_the_past: A shorter interval makes the reminder due today at the earliest, not overdue after
                 the fact, and leaves one that is due already where it is.
+            never_sooner: Only a later day is written; an earlier one leaves the task where it is.
 
         Returns:
             The task as stored, or ``None`` when nothing was written: no other date, or the task was completed,
@@ -1003,11 +1005,14 @@ class CareReminderService:
         due_dt, instruction = self._compute_care_reschedule(profile, reminder_type, profile.plant_key)
         if due_dt is None:
             return None
-        if never_into_the_past and task.due_date is not None and utc_day(due_dt) < utc_day(task.due_date):
-            today = today_utc()
-            due_dt = max(due_dt, datetime(today.year, today.month, today.day, tzinfo=UTC))
-            if utc_day(due_dt) >= utc_day(task.due_date):
+        if task.due_date is not None and utc_day(due_dt) < utc_day(task.due_date):
+            if never_sooner:
                 return None
+            if never_into_the_past:
+                today = today_utc()
+                due_dt = max(due_dt, datetime(today.year, today.month, today.day, tzinfo=UTC))
+                if utc_day(due_dt) >= utc_day(task.due_date):
+                    return None
         new_instruction = instruction if instruction is not None else task.instruction
         no_longer_due = is_due_by_today(task.due_date) and not is_due_by_today(due_dt)
         if only_if_changed and task.due_date == due_dt:
@@ -1101,10 +1106,10 @@ class CareReminderService:
         ):
             return None
         plant = self._owned_plant(plant_key, tenant_key)
-        if plant is None or (
-            task.is_from_care_automation
-            and reminder_type in silenced_reminder_types(self.current_phase_name(plant), profile)
-        ):
+        if plant is None:
+            return None
+        silenced = reminder_type in silenced_reminder_types(self.current_phase_name(plant), profile)
+        if silenced and task.is_from_care_automation:
             return None
         if moves:
             retimed = self._retime_care_task(
@@ -1115,6 +1120,8 @@ class CareReminderService:
                 user_key="",
                 only_if_changed=True,
                 never_into_the_past=True,
+                # The daily run does not close a task it did not create, so an earlier day would water a dry plant.
+                never_sooner=silenced,
             )
             if retimed is not None:
                 return retimed
