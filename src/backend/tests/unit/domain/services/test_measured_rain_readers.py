@@ -14,6 +14,7 @@ from datetime import UTC, date, datetime, timedelta
 from unittest.mock import MagicMock
 
 import pytest
+from freezegun import freeze_time
 
 from app.common.enums import SiteType
 from app.config.settings import settings
@@ -25,7 +26,15 @@ from app.domain.services.sensor_service import SensorService
 from app.domain.services.weather_source_service import WeatherSourceService
 from tests.support.measured_rain_doubles import InMemoryWeatherForecastRepo
 
-TODAY = datetime.now(UTC).date()
+#: One moment for the records built at import and for the service: a run across midnight kept yesterday's TODAY.
+NOW = datetime(2026, 6, 15, 12, 0, tzinfo=UTC)
+TODAY = NOW.date()
+
+
+@pytest.fixture(autouse=True)
+def _frozen_clock():
+    with freeze_time(NOW):
+        yield
 
 
 def _forecast(day: date, *, t_min: float, t_max: float = 20.0, rain: float = 4.0, source: str = "open-meteo"):
@@ -37,13 +46,13 @@ def _forecast(day: date, *, t_min: float, t_max: float = 20.0, rain: float = 4.0
         temp_max_c=t_max,
         precipitation_mm=rain,
         source=source,
-        fetched_at=datetime.now(UTC) - timedelta(hours=1),
+        fetched_at=NOW - timedelta(hours=1),
         data_kind="forecast",
     )
 
 
 def _rain_only(day: date, *, rain: float = 1.2, hours_ago: float = 1.0, temp_max: float | None = None):
-    read_at = datetime.now(UTC) - timedelta(hours=hours_ago)
+    read_at = NOW - timedelta(hours=hours_ago)
     return WeatherForecast(
         site_key="s1",
         tenant_key="t1",
