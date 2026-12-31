@@ -403,9 +403,12 @@ class TestTheRouteOperand:
         +2 (2026-12-31): the active emergency stops and their release (REQ-018 §1, #3471): ``GET /t/{slug}/
         emergency-stop`` and ``POST …/emergency-stop/lift``. Consumed in the same change by
         ``getEmergencyStopStatus`` and ``liftEmergencyStop`` (``api/endpoints/environment.ts``).
+
+        +2 (2026-12-31): the reads of the care widgets (REQ-045, F-24): ``GET /t/{slug}/dashboard/tasks-due`` and
+        ``GET …/dashboard/plants-overview``. Consumed in the same change by ``api/endpoints/dashboard.ts``.
         """
         app = checker.load_app(REPO_ROOT / "src" / "backend")
-        assert len(checker.collect_operations(app)) == 935
+        assert len(checker.collect_operations(app)) == 937
 
     def test_it_reads_the_gate_from_the_factory_not_the_closure(self) -> None:
         """Every guard in ``app/common/auth.py`` returns a closure named ``_check``.
