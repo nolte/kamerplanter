@@ -1,11 +1,11 @@
 ---
 id: F-24
 title: Handlungsfähige Pflege-Widgets
-status: ready
+status: done
 roadmap_item: R-21
 sprint: 9
 created: 2026-11-17
-ended: null
+ended: 2026-12-31
 verifies_sprint_value: null
 consistency_check:
   performed_at: 2026-12-25

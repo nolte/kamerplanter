@@ -1,7 +1,7 @@
 ---
 id: F-25
 title: Ereignis-Recorder und Anbindungs-Inventar
-status: ready
+status: in_progress
 roadmap_item: R-23
 sprint: 10
 created: 2026-11-17
