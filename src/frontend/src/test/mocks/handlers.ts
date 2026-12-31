@@ -242,6 +242,11 @@ export const handlers = [
 
   // Fertilizers catalogue (tenant-scoped) — offset/limit paging aware so the
   // fetchAllFertilizers pager terminates after a single short page.
+  // REQ-018 (#3471): no active emergency stop unless a suite says otherwise.
+  http.get('/api/v1/t/:tenant/emergency-stop', () =>
+    HttpResponse.json({ active: false, stops: [], devices: [] }),
+  ),
+
   http.get('/api/v1/t/:tenant/fertilizers', ({ request }) => {
     const url = new URL(request.url);
     const offset = Number(url.searchParams.get('offset') ?? '0');

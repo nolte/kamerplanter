@@ -36,6 +36,7 @@ def _mock_dependencies(monkeypatch):
     mock_deps = ModuleType("app.common.dependencies")
     mock_deps.get_tank_repo = MagicMock()  # type: ignore[attr-defined]
     mock_deps.get_task_repo = MagicMock()  # type: ignore[attr-defined]
+    mock_deps.get_notification_propagation_service = MagicMock()  # type: ignore[attr-defined]
     mock_deps.get_ha_client = MagicMock()  # type: ignore[attr-defined]
     # MT-015 (#2112): tenant_1's tank sensors are granted; the allowlist has its own tests.
     mock_deps.get_ha_entity_grant_service = lambda: grant_service({"tenant_1": {"sensor.ph"}})  # type: ignore[attr-defined]
@@ -104,6 +105,8 @@ class TestGenerateTankMaintenanceTasks:
         created = task_repo.create_task.call_args.args[0]
         assert created.name == "maintenance:water_change:tank_1"
         assert created.tenant_key == "tenant_1"
+        announce = _mock_dependencies.get_notification_propagation_service.return_value.announce_task
+        announce.assert_called_once_with(task_repo.create_task.return_value)  # #3473
 
     def test_skips_schedule_without_tank_key(self, _mock_dependencies):
         tank_repo = MagicMock()
@@ -335,6 +338,8 @@ class TestCheckRunoffTrends:
         task_repo.create_task.assert_called_once()
         created = task_repo.create_task.call_args.args[0]
         assert created.name == "flush:runoff_trend:plant_1"
+        announce = _mock_dependencies.get_notification_propagation_service.return_value.announce_task
+        announce.assert_called_once_with(task_repo.create_task.return_value)  # #3473
         # The tenant comes off the same row that selected the plant (#927) and is
         # both stamped on the task and used to scope the feeding lookup.
         assert created.tenant_key == "tenant_1"

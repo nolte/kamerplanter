@@ -88,7 +88,7 @@ Der praktische Gewinn: Rechte werden **einzeln** vergeben statt im Paket. Der Vo
 | Pflegeerinnerungen bestätigen | Nein | Ja | Ja | — | — |
 | Tagebuch-Einträge anlegen, bearbeiten, löschen | Nein | Ja | Ja | — | — |
 | Tagebuch-Einträge zur KI-Analyse markieren‡ | Nein | Ja | Ja | — | — |
-| Aktoren bedienen (schalten, Notaus) | Nein | Ja | Ja | — | — |
+| Aktoren bedienen (schalten, Notabschaltung auslösen und aufheben) | Nein | Ja | Ja | — | — |
 | Aktoren und Sensoren **einrichten** | Nein | Nein | Nein | Nein | **Ja** |
 | Home Assistant, MQTT, InvenTree anbinden | Nein | Nein | Nein | Nein | **Ja** |
 | Import ausführen, Anreicherungsquellen pflegen | Nein | Nein | Nein | Nein | **Ja** |

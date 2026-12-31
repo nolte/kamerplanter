@@ -38,7 +38,7 @@ def _error_handler(request: Request, exc: KamerplanterError) -> JSONResponse:
 
 
 class _Notifications:
-    """Records every propagation call; a suggestion decision must make none."""
+    """Records every propagation call; only an accepted suggestion makes one."""
 
     def __init__(self) -> None:
         self.calls: list[str] = []
@@ -99,7 +99,9 @@ class TestAccept:
         assert body["status"] == "pending"
         assert tasks.store["t_sugg"].suggested is False
         assert tasks.store["t_sugg"].origin == TaskOrigin.SYSTEM  # who proposed it stays on the task
-        assert notifications.calls == []
+        # An accepted suggestion is an ordinary task: announced on its due day, to who accepted it (#3473).
+        assert tasks.store["t_sugg"].acting_user_key == "user-1"
+        assert notifications.calls == ["sync_task_due_notification"]
 
     def test_a_task_that_is_no_suggestion_is_a_409(self, api):
         client, tasks, _ = api

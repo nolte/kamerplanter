@@ -25,6 +25,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
+from app.common.exceptions import DuplicateError
 from app.domain.models.notification import (
     WATERING_ESCALATION_TYPE,
     WATERING_REMINDER_GROUP_PREFIX,
@@ -48,7 +49,10 @@ class FakeNotificationRepo:
     # ── writes ──
     def create(self, notification: Notification) -> Notification:
         self._seq += 1
-        key = f"n{self._seq}"
+        # A key the writer chose is kept and taken only once, as in ArangoDB (#3473).
+        key = notification.key or f"n{self._seq}"
+        if key in self._store:
+            raise DuplicateError("notifications", "_key", key)
         notification.key = key
         notification.created_at = datetime.now(UTC) + timedelta(seconds=self._seq)
         self._store[key] = notification

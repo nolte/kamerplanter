@@ -152,7 +152,7 @@ CARE_AUTOMATION_SOURCE = "care_automation"
 #: The ``source`` of a task that asks somebody to switch an actuator by hand (#3463).
 ACTUATOR_FALLBACK_SOURCE = "actuator_fallback"
 
-#: The same for the task of an emergency stop, per state it asks for. The automation must not close it.
+#: The same for the task of an emergency stop, per state it asks for.
 ACTUATOR_EMERGENCY_SOURCES = {"off": "actuator_emergency_off", "on": "actuator_emergency_on"}
 
 
@@ -232,6 +232,9 @@ class Task(BaseModel):
     tags: list[str] = Field(default_factory=list)
     checklist: list[ChecklistItem] = Field(default_factory=list)
     assigned_to_user_key: str | None = None
+    #: Who created, started or activated the task and is reminded on its due day (REQ-030 §3.8b, #3473). Set by the
+    #: server only and not part of any API schema; ``None`` for a task the instance created by itself.
+    acting_user_key: str | None = None
     recurrence_rule: str | None = None
     #: A legacy rule that is neither an RRULE nor a losslessly convertible cron line, parked
     #: unchanged by migration v0097 (#2346); ``recurrence_rule`` is then ``None``. Never written
@@ -286,6 +289,20 @@ class Task(BaseModel):
         teach the adaptive interval (REQ-022 §0).
         """
         return self.watering_deferral is not None or self.deferral_restored_on is not None
+
+    @property
+    def is_told_by_the_care_path(self) -> bool:
+        """Whether the plant's own ``care.<type>`` notification tells about this task, so it gets no ``task.due``.
+
+        The one question both sides ask (REQ-030 §3.8b, #3473): the care path announces exactly these, and
+        ``task.due`` every other task. A care reminder of no known type or on anything but a plant is not one.
+        """
+        return (
+            self.category == TaskCategory.CARE_REMINDER
+            and self.entity_type == "plant_instance"
+            and bool(self.entity_key)
+            and self.reminder_type is not None
+        )
 
     def settle_reminder_type(self) -> None:
         """Bring :attr:`reminder_type` in line with the category, on a WRITE of the task (#3398).

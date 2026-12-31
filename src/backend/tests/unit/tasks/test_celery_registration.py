@@ -18,8 +18,16 @@ from app.tasks import celery_app
 # Helper modules under app/tasks that hold no Celery tasks and must not be on
 # the include list (e.g. the run_async_task bridge decorator, AP-18; the queue
 # and time-limit table of MT-032, #2128; the beats' tenant-status gate, #2166; what
-# a run's plan waters today, read by two beats, #3450).
-_NON_TASK_MODULES = {"__init__", "morning_chain", "plan_watering", "task_bridge", "routing", "tenant_gate"}
+# a run's plan waters today, read by two beats, #3450; the notifications of tasks a beat writes, #3473).
+_NON_TASK_MODULES = {
+    "__init__",
+    "morning_chain",
+    "plan_watering",
+    "routing",
+    "task_bridge",
+    "task_notifications",
+    "tenant_gate",
+}
 
 
 def _task_module_names() -> set[str]:

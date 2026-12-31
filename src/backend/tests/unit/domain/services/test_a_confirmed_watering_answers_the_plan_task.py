@@ -254,3 +254,15 @@ def test_a_confirmed_feeding_is_not_recorded_for_a_plant_that_gets_no_fertilizer
 
     assert world.written[0].plant_keys == reached
     assert [event.plant_key for event in world.fed] == (reached if path == "events" else [])
+
+
+@pytest.mark.parametrize("confirm", ["confirm_watering", "quick_confirm_watering"])
+@pytest.mark.parametrize("named", [False, True])
+def test_the_due_reminder_of_the_answered_task_is_closed(path: str, confirm: str, named: bool) -> None:
+    """#3473: the plan task has a ``task.due`` now, which must not stay open for a watering that is confirmed."""
+    world = _World(path, _plan_task("open"))
+    world.service._care_service = care = MagicMock()
+
+    getattr(world.service, confirm)("run", "open" if named else "2026-12-30", tenant_key=TENANT)
+
+    assert [call.args[0].key for call in care.end_task_notifications.call_args_list] == ["open"]

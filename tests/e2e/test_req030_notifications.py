@@ -32,7 +32,7 @@ laufen diese Tests jetzt als regulaere Faelle (kein xfail mehr).
 from __future__ import annotations
 
 import uuid
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Callable
 
@@ -198,7 +198,7 @@ def _create_e2e_task(
     e2e_seed_data: dict,
     base_url: str,
     *,
-    due_in_days: int = 1,
+    due_in_days: int = 0,
     category: str = "maintenance",
     priority: str = "medium",
 ) -> tuple[str, str]:
@@ -207,11 +207,14 @@ def _create_e2e_task(
     Self-Provisioning per e2e-test-stability §A: pattern ``E2E-N030-<hex8>``,
     collision-free across parallel workers and repeated runs. Returns
     ``(task_key, task_name)``.
+
+    Due today by default, on the server's UTC calendar day: a task gets its
+    due-notification on the due day, not when it is created (REQ-030 §3.8b).
     """
     from .conftest import _e2e_api_post
 
     task_name = f"E2E-N030-{uuid.uuid4().hex[:8]}"
-    due_date = (date.today() + timedelta(days=due_in_days)).isoformat()
+    due_date = (datetime.now(UTC).date() + timedelta(days=due_in_days)).isoformat()
     status, resp = _e2e_api_post(
         e2e_seed_data,
         base_url,

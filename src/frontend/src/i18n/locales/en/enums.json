@@ -21,6 +21,11 @@
       "fogger": "Fogger",
       "generic_switch": "Generic switch"
     },
+    "emergencyStopScenario": {
+      "water_leak": "Water leak",
+      "co2_leak": "CO₂ leak",
+      "fire_alarm": "Fire"
+    },
     "actuatorProtocol": {
       "home_assistant": "Home Assistant",
       "mqtt": "MQTT",

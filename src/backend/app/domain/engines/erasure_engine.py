@@ -136,6 +136,15 @@ class ErasureEngine:
             ),
         ),
         AnonymizationRule(
+            collection="tasks",
+            user_field="acting_user_key",
+            anonymized_value=ANONYMIZED_MARKER,
+            reason=(
+                "REQ-030 section 3.8b (#3473): the task belongs to the work plan of a possibly shared tenant and is "
+                "retained; only the reference to the account that created or started it is removed."
+            ),
+        ),
+        AnonymizationRule(
             # REQ-053 WP 1.8 (GP-NFR-055) — the plan routes write ``plan.plan_updated_by`` on every
             # structural change. The site belongs to the tenant and stays; only the editor's key goes.
             # The field sits one object down, which the executor's two-segment path addresses.
@@ -550,6 +559,19 @@ class ErasureEngine:
                 "REQ-018 / NFR-011 R-15: manual overrides are part of the tenant's actuator "
                 "history and are retained; only the operator reference is removed."
             ),
+        ),
+        # REQ-018 §1 (#3471): a stop keeps locking the garden's devices after the account is gone.
+        AnonymizationRule(
+            collection="emergency_stops",
+            user_field="triggered_by",
+            anonymized_value=ANONYMIZED_MARKER,
+            reason="REQ-018: the emergency stop stays in force for the tenant; only who triggered it is removed.",
+        ),
+        AnonymizationRule(
+            collection="emergency_stops",
+            user_field="lifted_by",
+            anonymized_value=ANONYMIZED_MARKER,
+            reason="REQ-018: the record of the release stays with the tenant; only who lifted it is removed.",
         ),
         AnonymizationRule(
             # Covers the tenants that outlive the account: the account erasure

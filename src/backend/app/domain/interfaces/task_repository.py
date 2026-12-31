@@ -216,8 +216,9 @@ class ITaskRepository(ABC):
         """Unassign *user_key* from every task of *tenant_key*; returns how many tasks changed (#2114).
 
         Run when a membership ends: an account that left (or was removed from) a tenant must not stay the
-        assignee of its tasks, or the care-reminder beat goes on notifying it. Both arguments are required and
-        keyword-only - another tenant's tasks of the same account are never touched. Only the assignee changes;
+        assignee of its tasks, or the care-reminder beat goes on notifying it. The same goes for the acting user,
+        who is reminded of the task (#3473). Both arguments are required and
+        keyword-only - another tenant's tasks of the same account are never touched. Only these two references change;
         the tasks themselves (status, due date, history) stay.
         """
 
@@ -399,6 +400,14 @@ class ITaskRepository(ABC):
 
         Filtered in the store, so a notification beat never loads the tenant's
         other tasks; ``due_from=None`` includes everything overdue.
+        """
+        ...
+
+    @abstractmethod
+    def list_open_tasks_due(self, *, tenant_key: str, due_from: datetime, due_before: datetime) -> list[Task]:
+        """Open tasks of one tenant due in ``[due_from, due_before)`` whose reminder is a ``task.due`` (#3473).
+
+        Left out are suggestions nobody accepted and plant-scoped care reminders, which the care path announces.
         """
         ...
 

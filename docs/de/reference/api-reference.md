@@ -2090,7 +2090,7 @@ Alle Endpunkte liegen unter dem mandantenspezifischen Pfad `/api/v1/t/{tenant_sl
 | Regeln | `GET`/`POST /actuators/{key}/rules`, `GET /rules`, `PUT`/`DELETE /actuators/{key}/rules/{rule_key}`, `POST .../toggle`, `POST /rules/{rule_key}/test` |
 | Steuerungs-Chronik | `GET /actuators/{key}/events`, `GET /actuators/{key}/events/stats`, `GET /locations/{location_key}/control-events`, `GET /locations/{location_key}/control-status`, `GET /locations/{location_key}/energy` |
 | Phasengebundene Profile | `GET`/`POST /phase-control-profiles`, `GET`/`PUT`/`DELETE /phase-control-profiles/{key}`, `POST .../apply` |
-| Notabschaltung | `POST /emergency-stop` |
+| Notabschaltung | `GET`/`POST /emergency-stop`, `POST /emergency-stop/lift` |
 
 ### Sicherheitsgarantien
 
@@ -2126,6 +2126,7 @@ POST /api/v1/t/mein-garten/actuators/act_42/override
 - `stopped`, `forced_on`: Der Befehl wurde an Home Assistant übergeben.
 - `failed`: Das Gerät wurde nicht erreicht und muss von Hand geschaltet werden — Home Assistant nicht erreichbar, MQTT-Aktor (noch nicht implementiert), manueller Aktor, abgelehnter Wert oder interner Fehler. Der gespeicherte Zustand bleibt.
 - `task_created`: Teilmenge von `failed`, für die eine Aufgabe zur manuellen Bedienung angelegt wurde.
+- `automation_locked`: `false`, wenn die Notabschaltung nicht gespeichert werden konnte. Dann ist die Automatik **nicht** gesperrt.
 
 ```json
 {
@@ -2133,9 +2134,19 @@ POST /api/v1/t/mein-garten/actuators/act_42/override
   "stopped": ["act_1", "act_3"],
   "forced_on": [],
   "failed": ["act_2"],
-  "task_created": ["act_2"]
+  "task_created": ["act_2"],
+  "automation_locked": true
 }
 ```
+
+**Notabschaltung — Sperre und Freigabe:** `GET /emergency-stop` liefert die aktiven Notabschaltungen (`stops` mit `key`, `scenario`, `triggered_at`) und jedes gesperrte Gerät (`devices` mit `actuator_key`, `name`, `demand`, `fulfilled`). `demand` ist `off`, `on` oder `hold` (gesperrt, nicht bewegt); `fulfilled` ist nur `true`, wenn die Vorgabe seit der Notabschaltung bestätigt wurde. `false` heißt, dass jemand das Gerät prüfen und gegebenenfalls von Hand schalten muss, auch wenn `current_state` schon passt. `POST /emergency-stop/lift` mit `{"stop_keys": ["..."]}` hebt genau die genannten auf und antwortet mit dem neuen Stand. Eine inzwischen ausgelöste weitere Notabschaltung bleibt aktiv.
+
+| Antwort | Bedeutung |
+|---------|-----------|
+| `404` | Mindestens ein Schlüssel ist unbekannt oder gehört einem anderen Mandanten; nichts wurde aufgehoben. |
+| `409 EMERGENCY_STOP_IN_PROGRESS` | Die Notabschaltung schaltet noch Geräte. Nach einem Abbruch lässt sie sich nach fünf Minuten aufheben. |
+
+**Befehl an ein gesperrtes Gerät:** Widerspricht `POST /actuators/{key}/command` der Notabschaltung, kommt `409 ACTUATOR_LOCKED`. Mit `"confirm_locked": true` wird der Befehl ausgeführt; die Automatik bleibt gesperrt. Ein widersprechender Override wird immer mit diesem Fehler abgelehnt. `GET /actuators/{key}/state` nennt die Sperre in `emergency_lock`.
 
 **Befehl an einen MQTT-Aktor:** `POST /actuators/{key}/command` antwortet mit `201` und `"success": false`, solange es keine MQTT-Anbindung gibt; `event_source` ist `fallback_task`, wenn eine Aufgabe angelegt wurde.
 

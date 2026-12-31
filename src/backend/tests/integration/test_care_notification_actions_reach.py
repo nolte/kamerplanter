@@ -194,9 +194,12 @@ class TestTheDailyBatch:
     def test_a_care_task_of_no_type_is_announced_without_a_confirming_action(self, db) -> None:  # noqa: ANN001
         db.collection(col.TASKS).insert(_care_task("k1", "p1", "Strawberry tidy-up"))
 
-        (row,) = _dispatch(db)
+        rows = {row["notification_type"]: row for row in _dispatch(db)}
 
-        assert (row["notification_type"], row["data"]["reminder_type"], row["actions"]) == ("care.reminder", None, [])
+        # The channel delivery, and the task's own inbox entry: the plant has no row for a care of no type (#3473).
+        assert rows.keys() == {"care.reminder", "task.due"}
+        row = rows["care.reminder"]
+        assert (row["data"]["reminder_type"], row["actions"]) == (None, [])
 
 
 class TestTheActionIsStored:

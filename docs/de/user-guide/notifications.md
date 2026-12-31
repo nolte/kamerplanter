@@ -41,8 +41,8 @@ Jede Karte ist links farblich nach Dringlichkeit markiert:
 
 Ändert sich die zugrunde liegende Aufgabe oder Pflegeerinnerung, zieht die passende Benachrichtigung im Center automatisch nach — ohne dass du sie manuell aufräumen musst:
 
-- **Termin verschoben** — verschiebst du eine Aufgabe auf ein neues Datum, zeigt die zugehörige Benachrichtigung sofort das neue Fälligkeitsdatum.
-- **Neu zugewiesen** — weist du eine Aufgabe einem anderen Mitglied zu, erhält diese Person eine neue Zuweisungs-Benachrichtigung; deine eigene Fällig-Benachrichtigung für diese Aufgabe verschwindet dabei.
+- **Termin verschoben** — verschiebst du eine Aufgabe auf einen späteren Tag, gilt ihre Benachrichtigung als erledigt. Am neuen Fälligkeitstag ist sie wieder ungelesen.
+- **Neu zugewiesen** — weist du eine Aufgabe einem anderen Mitglied zu, erhält diese Person eine Zuweisungs-Benachrichtigung. Hast du die Aufgabe angelegt, wirst du weiterhin selbst an sie erinnert.
 - **Gelöscht** — löschst du eine Aufgabe, verschwindet auch ihre Benachrichtigung aus dem Center.
 - **Erledigt** — schließt du eine Aufgabe ab, gilt die zugehörige Benachrichtigung automatisch als erledigt und zählt nicht mehr im Ungelesen-Zähler.
 - **Gieß-Intervall geändert** — änderst du das Intervall einer Pflegeerinnerung (z. B. Gießen), aktualisiert sich die bestehende Erinnerungs-Benachrichtigung mit dem neuen Termin; es entsteht keine zweite, doppelte Erinnerung für dieselbe Pflanze und denselben Erinnerungstyp.
@@ -50,6 +50,21 @@ Jede Karte ist links farblich nach Dringlichkeit markiert:
 
 !!! note "Nur das In-App-Center reagiert sofort"
     Diese Synchronisation betrifft das Benachrichtigungs-Center in der App. Bereits über einen externen Kanal (Home Assistant, E-Mail, Browser-Push, Apprise) zugestellte Nachrichten werden nicht nachträglich zurückgerufen oder erneut verschickt — nur die Anzeige im Center und der Ungelesen-Zähler folgen der Änderung sofort. <!-- REQ-030 -->
+
+### Wann du an eine Aufgabe erinnert wirst {#aufgabe-faellig}
+
+Eine Aufgabe erscheint im Center an dem Tag, an dem sie fällig ist (Kalendertag in UTC), nicht schon beim Anlegen. Legst du eine Aufgabe an, die heute fällig oder schon überfällig ist, erscheint sie sofort. Aufgaben ohne Fälligkeitsdatum erzeugen keine Benachrichtigung. Hast du die [tägliche Zusammenfassung](#e-mail) eingeschaltet, stehen fällige Aufgaben auch in der E-Mail.
+
+Das gilt für jede Aufgabe, ob du sie einzeln anlegst, aus einer Workflow-Vorlage erzeugst, klonst oder von einem Beet auf die Pflanzen verteilst. Jede Aufgabe hat ihren eigenen Eintrag.
+
+| Aufgabe | Wer erinnert wird |
+|---------|-------------------|
+| Du hast sie angelegt, geklont, verteilt, angenommen oder den Workflow gestartet | Du |
+| Sie wartete auf eine Phase und ist jemandem zugewiesen | Die zugewiesene Person |
+| Sie wartete auf eine Phase und ist niemandem zugewiesen | Wer die Phase gewechselt hat; bei einem automatischen Wechsel alle, die Aufgaben bearbeiten dürfen |
+| Kamerplanter hat sie erzeugt, zum Beispiel für Tankwartung, Gießplan oder das Schalten eines Geräts von Hand | Die zugewiesene Person, sonst alle, die Aufgaben bearbeiten dürfen |
+
+Erledigt eine Person die Aufgabe, ist die Benachrichtigung für alle erledigt. Wer den Garten verlassen hat oder ihn nur noch ansehen darf, wird nicht mehr erinnert. An der Stelle dieser Person erinnert Kamerplanter die zugewiesene Person oder alle, die Aufgaben bearbeiten dürfen.
 
 ### Erledigt direkt aus der Benachrichtigung heraus
 
@@ -109,7 +124,7 @@ Der E-Mail-Kanal schickt Benachrichtigungen an die **bestätigte E-Mail-Adresse 
 Wähle den Zustellmodus:
 
 - **Sofort** — jede Benachrichtigung wird einzeln als E-Mail verschickt
-- **Tägliche Zusammenfassung** — alle Benachrichtigungen des Tages werden in einer einzigen E-Mail gebündelt
+- **Tägliche Zusammenfassung** — die Benachrichtigungen der letzten 24 Stunden werden in einer einzigen E-Mail gebündelt, höchstens 100. Dazu gehören auch Aufgaben, die an diesem Tag fällig wurden. Aufgaben, an die Kamerplanter verspätet erinnert, stehen nur im Benachrichtigungs-Center.
 
 Der Versand erfolgt über den vom Betreiber konfigurierten E-Mail-Kanal — entweder einen SMTP-Server (Mailversand-Server) oder den Dienst Resend (siehe [Umgebungsvariablen — E-Mail](../reference/environment-variables.md#e-mail)). Ist keiner davon eingerichtet, gibt der Entwicklungsmodus E-Mails nur im Backend-Log aus.
 

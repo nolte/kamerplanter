@@ -242,6 +242,7 @@ def instantiate_workflow(
         entity_key=body.entity_key,
         entity_type=body.entity_type,
         tenant_key=ctx.tenant_key,
+        actor_user_key=ctx.user_key,
     )
     return _we_response(execution)
 
@@ -766,7 +767,7 @@ def update_task(
     data = body.model_dump(exclude_none=True)
     for field, value in data.items():
         setattr(task, field, value)
-    updated = service.update_task(key, task, previous=previous, actor_user_key=ctx.user_key)
+    updated = service.update_task(key, task, previous=previous)
     return _task_response(updated)
 
 
@@ -858,6 +859,7 @@ def clone_task(
         target_entity_key=body.target_entity_key,
         target_entity_type=body.target_entity_type,
         tenant_key=ctx.tenant_key,
+        actor_user_key=ctx.user_key,
     )
     return _task_response(cloned)
 
@@ -881,6 +883,7 @@ def fan_out_task(
         tenant_key=ctx.tenant_key,
         include_children=body.include_children,
         keep_source=body.keep_source,
+        actor_user_key=ctx.user_key,
     )
     return [_task_response(t) for t in clones]
 
@@ -935,7 +938,7 @@ def accept_suggestion(
     `suggestion_reason` is cleared with the flag. An unknown or foreign key is a 404; a task that is no suggestion
     (any more) is a 409 `task.not_a_suggestion`. Grower and above.
     """
-    return _task_response(service.accept_suggestion(key, tenant_key=ctx.tenant_key))
+    return _task_response(service.accept_suggestion(key, tenant_key=ctx.tenant_key, actor_user_key=ctx.user_key))
 
 
 @router.post("/{key}/dismiss-suggestion", response_model=TaskResponse)
@@ -1043,5 +1046,5 @@ def add_task_to_workflow(
     A foreign or orphaned execution is a 404 and nothing is written (#1714).
     """
     task = Task(**body.model_dump(), tenant_key=ctx.tenant_key)
-    created = service.add_task_to_workflow_execution(key, task, tenant_key=ctx.tenant_key)
+    created = service.add_task_to_workflow_execution(key, task, tenant_key=ctx.tenant_key, actor_user_key=ctx.user_key)
     return _task_response(created)

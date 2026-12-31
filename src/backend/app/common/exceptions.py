@@ -546,6 +546,30 @@ class ValidationError(KamerplanterError):
         )
 
 
+class ActuatorLockedError(KamerplanterError):
+    """A person's command contradicts an active emergency stop (REQ-018 §1, #3471)."""
+
+    def __init__(self, demand: str, *, confirmable: bool) -> None:
+        super().__init__(
+            message="An active emergency stop locks this actuator."
+            + (" Repeat the command with confirm_locked=true to switch it anyway." if confirmable else ""),
+            error_code="ACTUATOR_LOCKED",
+            status_code=409,
+            details=[{"field": "confirm_locked" if confirmable else "actuator_key", "reason": f"Must be: {demand}"}],
+        )
+
+
+class EmergencyStopInProgressError(KamerplanterError):
+    """The stop to lift is still switching devices off (REQ-018 §1, #3471)."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            message="This emergency stop is still being carried out. Try again in a moment.",
+            error_code="EMERGENCY_STOP_IN_PROGRESS",
+            status_code=409,
+        )
+
+
 class OAuthAutoLinkRefusedError(ValidationError):
     """The OAuth address matches a local account, and one side is unverified (#1403).
 

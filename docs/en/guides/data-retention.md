@@ -312,7 +312,7 @@ whether the erased account's records must stay linkable to each other for an aud
 | Quality assessment (QualityAssessment) | `assessed_by_key` | Tombstone hash `anon_…` | `assessed_by` |
 | Treatment (TreatmentApplication) | `applied_by_key` | Tombstone hash `anon_…` | `applied_by` |
 | Inspection (Inspection) | `inspected_by_key` | Tombstone hash `anon_…` | `inspector` |
-| Task (Task) | `assigned_to_user_key` | Marker `_anonymized` | — |
+| Task (Task) | `assigned_to_user_key`, `acting_user_key` | Marker `_anonymized` | — |
 | Diary entry (PlantDiaryEntry) | `created_by`, `analysis_requested_by`, `analysis_claimed_by` | Marker `_anonymized` | — |
 | Task comment | `created_by` | Marker `_anonymized` | — |
 | Invitation you sent | `invited_by_user_key` | Marker `_anonymized` | — |

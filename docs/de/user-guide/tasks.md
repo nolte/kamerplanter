@@ -167,7 +167,7 @@ Navigiere zu **Aufgaben → Workflow-Templates** (`/aufgaben/workflows`). Kamerp
 
 1. Klicke auf **Template anwenden** neben dem gewünschten Template.
 2. Wähle die passende Zielentität (Pflanze, Pflanzdurchlauf, Standort oder Tank — je nach Template).
-3. Bestätige — alle Aufgaben werden sofort angelegt. Fälligkeitsdaten berechnen sich ab dem heutigen Tag entsprechend der im Template hinterlegten Tage-Offsets.
+3. Bestätige — alle Aufgaben werden sofort angelegt. Fälligkeitsdaten berechnen sich ab dem heutigen Tag entsprechend der im Template hinterlegten Tage-Offsets. An Aufgaben mit Fälligkeitsdatum [erinnert dich Kamerplanter am Fälligkeitstag](notifications.md#aufgabe-faellig).
 
 ### Eigene Templates erstellen
 

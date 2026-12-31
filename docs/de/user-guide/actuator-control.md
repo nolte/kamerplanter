@@ -133,6 +133,12 @@ flowchart TB
     M --> S --> R --> Z
 ```
 
+Eine Regel hält ihr Gerät von ihrer Einschaltschwelle bis zu ihrer Ausschaltschwelle. Danach gilt wieder der Zeitplan: Ist sein Fenster offen, bleibt das Gerät an. Ohne Zeitplan schaltet die Regel es aus. Regeln, die ausschalten (z. B. „Boden zu nass: Ventil zu“), halten ihr Gerät genauso lange aus.
+
+**Fehlt der Messwert**, etwa weil ein Sensor ausfällt, bleibt ein ausgeschaltetes Gerät aus, auch wenn ein Zeitfenster offen ist. Ein Gerät, das eine Regel eingeschaltet hat, schaltet zur Sicherheit aus, solange kein Zeitfenster offen ist. Abluftventilator, Chiller und Luftpumpe laufen weiter, Licht folgt seinem Zeitplan. Mit `fail_safe_state` legst du das je Gerät anders fest.
+
+Über allem steht eine aktive [Notabschaltung](#notabschaltung): Solange sie gilt, schaltet die Automatik die betroffenen Geräte nicht ein.
+
 Gewinnt eine Regel oder ein Zeitplan, wird der resultierende Befehl an den Aktor gesendet und dabei — genau wie ein direkter Befehl — auf den konfigurierten Sicherheits-Wertebereich begrenzt.
 
 ### Hysterese konfigurieren
@@ -169,14 +175,14 @@ Schlägt ein Befehl an Home Assistant fehl — egal ob durch einen Klick auf der
 Für Notfälle gibt es eine sofortige Notabschaltung.
 
 !!! danger "Notabschaltung ausführen"
-    Klicke oben auf der Seite **Umgebungssteuerung & Aktorik** auf **Notabschaltung** und bestätige den Dialog. Alle Stromverbraucher (Licht, Heizung, CO₂-Doser, Pumpen, Bewässerung, Dosierpumpe, Befeuchter, Entfeuchter, Kühlung, Luftpumpe, UV-Sterilisator, Vernebler, Chiller, Abluft- und Umluftventilator, allgemeine Schalter) werden sofort abgeschaltet. Schattierung, Dachlüftung und Energieschirm bleiben, wie sie sind. Diese Aktion kann nicht rückgängig gemacht werden.
+    Klicke oben auf der Seite **Umgebungssteuerung & Aktorik** auf **Notabschaltung** und bestätige den Dialog. Alle Stromverbraucher (Licht, Heizung, CO₂-Doser, Pumpen, Bewässerung, Dosierpumpe, Befeuchter, Entfeuchter, Kühlung, Luftpumpe, UV-Sterilisator, Vernebler, Chiller, Abluft- und Umluftventilator, allgemeine Schalter) werden sofort abgeschaltet. Schattierung, Dachlüftung und Energieschirm bleiben, wie sie sind. Danach ist die Automatik für alle diese Geräte gesperrt, bis jemand die Notabschaltung aufhebt.
 
 Neben diesem Brand-Alarm-Szenario kennt das System zwei weitere, aktuell nur über die API auslösbare Szenarien:
 
 | Szenario | Aktion | Auslösbar über |
 |---------|--------|-----------------|
-| Brand-Alarm | Alle Stromverbraucher AUS | Button in der Oberfläche oder API |
-| Wasseraustritt | Pumpe, Bewässerungsventil, Dosierpumpe AUS | Nur API |
+| Brand-Alarm | Alle Stromverbraucher AUS; Dachlüftung, Schattierung und Energieschirm gesperrt, aber nicht bewegt | Button in der Oberfläche oder API |
+| Wasseraustritt | Pumpe, Bewässerungsventil, Dosierpumpe, Chiller AUS; die Luftpumpe läuft normal weiter | Nur API |
 | CO₂-Leck | CO₂-Doser AUS, Abluftventilator EIN | Nur API |
 
 Jeder betroffene Aktor wird **einzeln** angesteuert: Scheitert das Abschalten eines einzelnen Geräts (z. B. weil Home Assistant es gerade nicht erreicht), bricht die Notabschaltung dadurch **nicht** ab — alle anderen Geräte werden trotzdem abgeschaltet. Als abgeschaltet zählt nur ein Gerät, dessen Befehl Home Assistant angenommen hat.
@@ -189,14 +195,22 @@ Jeder betroffene Aktor wird **einzeln** angesteuert: Scheitert das Abschalten ei
 
     Der angezeigte Zustand dieser Geräte bleibt unverändert. Hast du einen **manuellen Aktor** ausgeschaltet, drücke auf seiner Karte **Ausschalten** und schließe erst danach die Aufgabe ab. Sonst zeigt Kamerplanter ihn weiter als eingeschaltet.
 
-!!! warning "Die Notabschaltung hält die Automatik nicht an"
-    Ist die automatische Regelschleife aktiv, können Zeitpläne, Regeln und Overrides ein Gerät schon beim nächsten Durchlauf (nach höchstens 30 Sekunden) wieder einschalten. Trenne die Geräte im Notfall vom Strom, oder schalte Zeitpläne und Regeln über die API ab und hebe Overrides auf. Eine Sperre mit ausdrücklicher Freigabe ist geplant (Issue #3471).
+### Sperre und Freigabe
 
-    Für ein Gerät, das die Notabschaltung **nicht erreicht** hat, gilt:
+Eine Notabschaltung endet nie von selbst, auch nicht nach einem Neustart. Solange sie aktiv ist, steht oben auf der Seite eine rote Meldung mit Szenario, Zeitpunkt und allen betroffenen Geräten. Dort liest du auch, für welches Gerät das Schalten **nicht bestätigt** ist. Prüfe es und schalte es von Hand. Auf seiner Karte steht dann „Unbekannt“, wenn Kamerplanter den Zustand nicht sicher kennt.
 
-    - Kamerplanter sendet die Notabschaltung nicht erneut, auch wenn Home Assistant wieder da ist. Schalte das Gerät von Hand aus.
-    - Ein älterer Einschaltbefehl wird nicht nachgeholt, bis Zeitplan oder Regel etwas Neues verlangen oder du das Gerät selbst einschaltest. Die Aufgabe abzuschließen gibt ihn nicht frei.
-    - Solange die Aufgabe zum Ausschalten offen ist, legt die Automatik keine Aufgabe zum Einschalten an. Ein erreichbares Gerät kann sie trotzdem einschalten.
+- **Zeitpläne, Regeln und Overrides** schalten ein gesperrtes Gerät nicht wieder ein und legen auch keine Aufgabe dafür an. Nur eine Sicherheitsregel darf ein abgeschaltetes Gerät noch einmal ausschalten.
+- **Geräte, die laufen müssen** (der Abluftventilator bei einem CO₂-Leck), schaltet die Automatik nicht aus.
+- **Ein Gerät, das du später anlegst**, ist sofort gesperrt, wenn sein Typ zum Szenario gehört.
+- **Zwei Szenarien zugleich:** Es gilt das strengere. Bei Brand und CO₂-Leck bleibt der Abluftventilator aus.
+- **War Home Assistant nicht erreichbar**, sendet die Automatik die Notabschaltung erneut, sobald es wieder da ist. Das endet erst, wenn sie bestätigt ist oder du das Gerät ausdrücklich gegen die Notabschaltung schaltest.
+- **Du selbst** kannst ein gesperrtes Gerät weiter schalten. Kamerplanter fragt vorher nach; die Automatik bleibt gesperrt.
+
+!!! tip "Notabschaltung aufheben"
+    Ist die Gefahr vorbei, klicke in der roten Meldung auf **Notabschaltung aufheben** und bestätige. Das darf jeder, der sie auch auslösen darf (ab der Rolle Gärtner). Beim nächsten Durchlauf, also nach höchstens 30 Sekunden, steuert die Automatik die Geräte wieder und kann sie sofort einschalten.
+
+!!! warning "Wenn die Sperre nicht gespeichert werden konnte"
+    Ist die Datenbank im Notfall nicht erreichbar, schaltet Kamerplanter die Geräte trotzdem ab, kann die Automatik aber nicht sperren. Dann steht das in der Meldung. Löse die Notabschaltung noch einmal aus, oder trenne die Geräte vom Strom.
 
 ---
 
@@ -223,7 +237,7 @@ Die folgenden Funktionen sind im Backend bereits vollständig implementiert, abe
     `GET /actuators/{key}/events` liefert die vollständige, unveränderliche Historie aller ausgeführten Befehle (Zeitstempel, Auslöser, Protokoll, Erfolg/Fehlermeldung) je Aktor. `GET /locations/{location_key}/control-events` liefert dieselbe Historie standortweit; `GET /actuators/{key}/events/stats` liefert eine aggregierte Auswertung.
 
 !!! info "Nur über API: Wasseraustritt- und CO₂-Leck-Notabschaltung"
-    Der Notabschaltungs-Button in der Oberfläche löst ausschließlich das Brand-Alarm-Szenario aus. Die beiden anderen vordefinierten Szenarien erreichst du über `POST /emergency-stop` mit `{"scenario": "water_leak"}` bzw. `{"scenario": "co2_leak"}`.
+    Der Notabschaltungs-Button in der Oberfläche löst ausschließlich das Brand-Alarm-Szenario aus; aufheben kannst du dort jedes Szenario. Die beiden anderen vordefinierten Szenarien erreichst du über `POST /emergency-stop` mit `{"scenario": "water_leak"}` bzw. `{"scenario": "co2_leak"}`.
 
 !!! note "Automatische Regelschleife per Betreiber-Kill-Switch"
     Die periodische Auswertung von Regeln/Zeitplänen (alle 30 Sekunden), der stündliche Override-Ablauf und der 5-Minuten-Online/Offline-Abgleich mit Home Assistant laufen nur, wenn der Betreiber `ACTUATOR_CONTROL_LOOP_ENABLED=true` gesetzt hat (Standard: deaktiviert). Direkte Befehle, Overrides und die Notabschaltung funktionieren unabhängig davon jederzeit über die API. Details siehe [Umgebungsvariablen — Umgebungssteuerung & Aktorik](../reference/environment-variables.md#umgebungssteuerung-aktorik-req-018).

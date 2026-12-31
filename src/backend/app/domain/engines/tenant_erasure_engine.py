@@ -142,6 +142,7 @@ class TenantErasureEngine:
         _delete("control_schedules"),
         _delete("control_events"),
         _delete("manual_overrides"),
+        _delete("emergency_stops"),
         _delete("phase_control_profiles"),
         _delete("aquaponic_systems"),
         _delete("fish_stocks"),

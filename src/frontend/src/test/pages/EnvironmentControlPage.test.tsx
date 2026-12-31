@@ -4,7 +4,13 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { http, HttpResponse } from 'msw';
 import i18n from 'i18next';
 import EnvironmentControlPage from '@/pages/environment/EnvironmentControlPage';
-import { renderWithProviders, createStoreWithSmartHome } from '../helpers';
+import {
+  createStoreWithSmartHome,
+  createTestStore,
+  renderWithProviders,
+  smartHomeState,
+  tenantState,
+} from '../helpers';
 import { server } from '../mocks/server';
 
 // Issue #587: the environment-control page is only reachable when smart home is
@@ -560,5 +566,208 @@ describe('EnvironmentControlPage', () => {
     await user.click(within(dialog).getByTestId('form-submit-button'));
     // The dialog stays open on failure instead of silently closing.
     await waitFor(() => expect(screen.getByRole('dialog')).toBeInTheDocument());
+  });
+});
+
+describe('EnvironmentControlPage: active emergency stop (REQ-018 §1, #3471)', () => {
+  const STOP = { key: 's1', scenario: 'fire_alarm', triggered_at: '2026-12-31T10:15:00Z' };
+  const INACTIVE = { active: false, stops: [], devices: [] };
+
+  function status(extra: Record<string, unknown> = {}) {
+    return {
+      active: true,
+      stops: [STOP, { ...STOP, key: 's2' }],
+      devices: [{ actuator_key: 'act1', name: 'Hauptlicht Zelt 1', demand: 'off', fulfilled: true }],
+      ...extra,
+    };
+  }
+
+  function mockStatus(body: unknown) {
+    server.use(http.get(`${T}/emergency-stop`, () => HttpResponse.json(body as Record<string, unknown>)));
+  }
+
+  beforeEach(() => {
+    i18n.changeLanguage('de');
+    mockActuators([ACTUATOR]);
+  });
+
+  it('shows scenario, time and every device, and which one still has to be switched', async () => {
+    mockStatus(
+      status({
+        devices: [
+          { actuator_key: 'act1', name: 'Licht', demand: 'off', fulfilled: true },
+          { actuator_key: 'act2', name: 'Pumpe', demand: 'off', fulfilled: false },
+          { actuator_key: 'act3', name: 'Dach', demand: 'hold', fulfilled: true },
+          { actuator_key: 'act4', name: 'Abluft', demand: 'on', fulfilled: false },
+        ],
+      }),
+    );
+    renderPage();
+
+    const banner = await screen.findByTestId('emergency-stop-banner');
+    expect(banner).toHaveAttribute('role', 'alert');
+    // Triggered twice: one line, with the first time.
+    expect(within(banner).getAllByTestId('emergency-stop-scenario-fire_alarm')).toHaveLength(1);
+    expect(within(banner).getByTestId('emergency-stop-scenario-fire_alarm')).toHaveTextContent(
+      /^Brand, ausgelöst am .*2026/,
+    );
+    expect(within(banner).getByTestId('emergency-locked-act1')).toHaveTextContent('Licht: ausgeschaltet');
+    expect(within(banner).getByTestId('emergency-locked-act2')).toHaveTextContent(
+      'Pumpe: nicht als ausgeschaltet bestätigt, prüfe es und schalte es von Hand aus',
+    );
+    expect(within(banner).getByTestId('emergency-locked-act3')).toHaveTextContent('Dach: bleibt, wie es ist');
+    expect(within(banner).getByTestId('emergency-locked-act4')).toHaveTextContent(/schalte es von Hand ein/);
+    expect(await screen.findByTestId('actuator-locked-act1')).toHaveTextContent('Gesperrt (Notabschaltung)');
+  });
+
+  it.each([
+    ['off', false, 'Zustand: Unbekannt'],
+    ['off', true, 'Zustand: Aus'],
+    ['on', false, 'Zustand: Ein'],
+  ])('shows a stored %s on the card, confirmed: %s, as "%s"', async (stored, fulfilled, shown) => {
+    mockActuators([{ ...ACTUATOR, current_state: stored }]);
+    mockStatus(status({ devices: [{ actuator_key: 'act1', name: 'Licht', demand: 'off', fulfilled }] }));
+    renderPage();
+
+    await screen.findByTestId('actuator-locked-act1');
+    expect(screen.getByTestId('actuator-card-act1')).toHaveTextContent(shown);
+  });
+
+  it('shows no banner and no lock without an active stop', async () => {
+    renderPage();
+    await screen.findByTestId('actuator-card-act1');
+    expect(screen.queryByTestId('emergency-stop-banner')).toBeNull();
+    expect(screen.queryByTestId('actuator-locked-act1')).toBeNull();
+  });
+
+  it('lifts the stops the person saw, only after a confirmation', async () => {
+    const user = userEvent.setup();
+    const lifted: unknown[] = [];
+    mockStatus(status());
+    server.use(
+      http.post(`${T}/emergency-stop/lift`, async ({ request }) => {
+        lifted.push(await request.json());
+        mockStatus(INACTIVE);
+        return HttpResponse.json(INACTIVE);
+      }),
+    );
+    renderPage();
+    await user.click(await screen.findByTestId('emergency-stop-lift-button'));
+    expect(lifted).toEqual([]);
+    await user.click(await screen.findByTestId('confirm-dialog-confirm'));
+
+    await waitFor(() => expect(screen.queryByTestId('emergency-stop-banner')).toBeNull());
+    expect(lifted).toEqual([{ stop_keys: ['s1', 's2'] }]);
+    expect(screen.getByText(/Notabschaltung aufgehoben/)).toBeInTheDocument();
+  });
+
+  it('says that the lock stays when another stop came in meanwhile', async () => {
+    const user = userEvent.setup();
+    mockStatus(status());
+    server.use(http.post(`${T}/emergency-stop/lift`, () => HttpResponse.json(status({ stops: [STOP] }))));
+    renderPage();
+    await user.click(await screen.findByTestId('emergency-stop-lift-button'));
+    await user.click(await screen.findByTestId('confirm-dialog-confirm'));
+    expect(await screen.findByText(/weitere Notabschaltung/)).toBeInTheDocument();
+  });
+
+  it('names the reason when the stop is still running', async () => {
+    const user = userEvent.setup();
+    mockStatus(status());
+    server.use(
+      http.post(`${T}/emergency-stop/lift`, () =>
+        HttpResponse.json(
+          { error_id: 'e', error_code: 'EMERGENCY_STOP_IN_PROGRESS', message: 'x', details: [] },
+          { status: 409 },
+        ),
+      ),
+    );
+    renderPage();
+    await user.click(await screen.findByTestId('emergency-stop-lift-button'));
+    await user.click(await screen.findByTestId('confirm-dialog-confirm'));
+    expect(await screen.findByText(/läuft noch/)).toBeInTheDocument();
+  });
+
+  it('shows a viewer the stop but no release', async () => {
+    mockStatus(status());
+    renderWithProviders(<EnvironmentControlPage />, {
+      store: createTestStore({ ...tenantState('viewer'), ...smartHomeState() }),
+    });
+    expect(await screen.findByTestId('emergency-stop-lift-hint')).toHaveTextContent(/Gärtner/);
+    expect(screen.queryByTestId('emergency-stop-lift-button')).toBeNull();
+  });
+
+  it('asks before switching a locked device, and not for what the stop asks anyway', async () => {
+    const user = userEvent.setup();
+    const commands: unknown[] = [];
+    mockStatus(status());
+    server.use(
+      http.post(`${T}/actuators/:key/command`, async ({ request }) => {
+        commands.push(await request.json());
+        return HttpResponse.json({ key: 'ev1', success: true, event_source: 'manual' });
+      }),
+    );
+    renderPage();
+    await screen.findByTestId('actuator-locked-act1');
+    await user.click(screen.getByTestId('turn-off-act1'));
+    await waitFor(() => expect(commands).toEqual([{ command: 'turn_off', value: null }]));
+
+    await user.click(await screen.findByTestId('turn-on-act1'));
+    expect(await screen.findByText(/Für „Hauptlicht Zelt 1“ gilt eine aktive Notabschaltung/)).toBeInTheDocument();
+    expect(commands).toHaveLength(1);
+    await user.click(screen.getByTestId('confirm-dialog-confirm'));
+    await waitFor(() =>
+      expect(commands[1]).toEqual({ command: 'turn_on', value: null, confirm_locked: true }),
+    );
+  });
+
+  it('asks as well when the stop came in after the page was loaded', async () => {
+    const user = userEvent.setup();
+    const commands: { confirm_locked?: boolean }[] = [];
+    server.use(
+      http.post(`${T}/actuators/:key/command`, async ({ request }) => {
+        const body = (await request.json()) as { confirm_locked?: boolean };
+        commands.push(body);
+        return body.confirm_locked
+          ? HttpResponse.json({ key: 'ev1', success: true, event_source: 'manual' })
+          : HttpResponse.json(
+              { error_id: 'e', error_code: 'ACTUATOR_LOCKED', message: 'x', details: [] },
+              { status: 409 },
+            );
+      }),
+    );
+    renderPage();
+    await user.click(await screen.findByTestId('turn-on-act1'));
+    await user.click(await screen.findByTestId('confirm-dialog-confirm'));
+    await waitFor(() => expect(commands).toHaveLength(2));
+    expect(commands[1].confirm_locked).toBe(true);
+  });
+
+  it('says so when it cannot tell whether a stop is active', async () => {
+    server.use(http.get(`${T}/emergency-stop`, () => HttpResponse.error()));
+    renderPage();
+    expect(await screen.findByTestId('emergency-stop-unknown')).toBeInTheDocument();
+    expect(await screen.findByTestId('actuator-card-act1')).toBeInTheDocument();
+  });
+
+  it('warns when the devices are off but the lock could not be stored', async () => {
+    const user = userEvent.setup();
+    server.use(
+      http.post(`${T}/emergency-stop`, () =>
+        HttpResponse.json({
+          scenario: 'fire_alarm',
+          stopped: ['act1'],
+          forced_on: [],
+          failed: [],
+          automation_locked: false,
+        }),
+      ),
+    );
+    renderPage();
+    await waitFor(() => expect(screen.getByTestId('emergency-stop-button')).toBeEnabled());
+    await user.click(screen.getByTestId('emergency-stop-button'));
+    await user.click(await screen.findByTestId('confirm-dialog-confirm'));
+    expect(await screen.findByTestId('emergency-stop-not-locked')).toHaveTextContent(/noch einmal aus/);
+    expect(screen.queryByText(/konnten NICHT/)).toBeNull();
   });
 });

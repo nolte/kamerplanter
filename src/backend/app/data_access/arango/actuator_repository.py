@@ -25,6 +25,7 @@ from app.domain.models.actuator import (
     ControlEvent,
     ControlRule,
     ControlSchedule,
+    EmergencyStop,
     ManualOverride,
     PhaseControlProfile,
 )
@@ -43,6 +44,7 @@ class ArangoActuatorRepository(BaseArangoRepository[Actuator]):
         self._rules = BaseArangoRepository[ControlRule](db, col.CONTROL_RULES, ControlRule)
         self._overrides = BaseArangoRepository[ManualOverride](db, col.MANUAL_OVERRIDES, ManualOverride)
         self._events = BaseArangoRepository[ControlEvent](db, col.CONTROL_EVENTS, ControlEvent)
+        self._stops = BaseArangoRepository[EmergencyStop](db, col.EMERGENCY_STOPS, EmergencyStop)
         self._profiles = BaseArangoRepository[PhaseControlProfile](db, col.PHASE_CONTROL_PROFILES, PhaseControlProfile)
         self._locations = BaseArangoRepository[Location](db, col.LOCATIONS, Location)
 
@@ -264,6 +266,38 @@ class ArangoActuatorRepository(BaseArangoRepository[Actuator]):
           RETURN 1
         """
         cursor = self._db.aql.execute(query, bind_vars={"now": now_iso})
+        return sum(1 for _ in cursor)
+
+    # ── Emergency stops (the lock of the automation, #3471) ──────────────
+
+    def create_emergency_stop(self, stop: EmergencyStop) -> EmergencyStop:
+        """Always a row of its own: two people triggering at once cannot overwrite each other."""
+        return self._stops.create(stop)
+
+    def complete_emergency_stop(self, key: str, fields: dict[str, Any]) -> EmergencyStop:
+        """Record the outcome field by field, so it never touches a release."""
+        return self._stops.update_fields(key, fields)
+
+    def get_emergency_stop_or_raise(self, key: str) -> EmergencyStop:
+        return self._stops.get_or_raise(key)
+
+    def list_active_emergency_stops(self, *, tenant_key: str) -> list[EmergencyStop]:
+        self._require_tenant_key(tenant_key, "list_active_emergency_stops")
+        return self._stops.find_by_field(
+            "tenant_key", tenant_key, sort="triggered_at", extra_filters=[("lifted_at", "==", None)]
+        )
+
+    def lift_emergency_stops(self, keys: list[str], *, tenant_key: str, user_key: str, now_iso: str) -> int:
+        """Lift exactly these stops of the tenant; one that is lifted already keeps who lifted it."""
+        self._require_tenant_key(tenant_key, "lift_emergency_stops")
+        query = f"""
+        FOR doc IN {col.EMERGENCY_STOPS}
+          FILTER doc.tenant_key == @tenant_key AND doc._key IN @keys AND doc.lifted_at == null
+          UPDATE doc WITH {{ lifted_by: @user_key, lifted_at: @now, updated_at: @now }} IN {col.EMERGENCY_STOPS}
+          RETURN 1
+        """
+        binds: dict[str, Any] = {"tenant_key": tenant_key, "keys": keys, "user_key": user_key, "now": now_iso}
+        cursor = cast(Cursor, self._db.aql.execute(query, bind_vars=binds))
         return sum(1 for _ in cursor)
 
     # ── Control events (immutable log) ───────────────────────────────────

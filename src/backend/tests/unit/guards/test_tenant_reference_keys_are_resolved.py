@@ -274,6 +274,10 @@ _REFERENCE_FIELDS: dict[str, str] = {
     "actuator.ControlEvent.triggered_by_rule_key": _I,
     "actuator.ControlEvent.triggered_by_schedule_key": _I,
     "actuator.ControlRule.actuator_key": _V,
+    # #3471: set by the control loop and by the stop itself from the tenant's own rows; no request carries them.
+    "actuator.Actuator.latched_rule_keys": _I,
+    "actuator.EmergencyStop.actuator_keys": _I,
+    "actuator.EmergencyStop.failed_actuator_keys": _I,
     "actuator.ControlRule.sensor_location_key": _V,  # #1872 C5
     "actuator.ControlSchedule.actuator_key": _V,
     "actuator.ManualOverride.actuator_key": _V,
@@ -439,6 +443,7 @@ _REFERENCE_FIELDS: dict[str, str] = {
     "task.Task.entity_key": _V,  # edge-writing types resolved, any other type refused (#1872 C10)
     "task.Task.planting_run_key": _I,
     "task.Task.assigned_to_user_key": _V,  # #1871 B9
+    "task.Task.acting_user_key": _A,  # #3473: set by the server; membership is read before every reminder
     "task.Task.parent_recurring_task_key": _I,
     "task.Task.activity_key": _I,
     "task.Task.template_key": _I,

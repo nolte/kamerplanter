@@ -413,7 +413,9 @@ def transition_run(
     service: PlantingRunService = Depends(get_planting_run_service),
 ):
     """Move a planting run and its plants to a target phase; `skipped` names the plants that stayed."""
-    result = service.transition(key, body.target_phase_key, body.target_phase_name, tenant_key=ctx.tenant_key)
+    result = service.transition(
+        key, body.target_phase_key, body.target_phase_name, tenant_key=ctx.tenant_key, actor_user_key=ctx.user_key
+    )
     return RunTransitionResponse(**result)
 
 

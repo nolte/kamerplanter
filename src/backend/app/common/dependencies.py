@@ -797,6 +797,8 @@ def get_plant_instance_service() -> PlantInstanceService:
         reservation_repo=get_planting_reservation_repo(),
         # REQ-053 §11.3a Nr. 1 (#2888 F-19): the family decides the wilt follow-up of an ``unknown`` loss.
         family_repo=get_family_repo(),
+        # REQ-030 §3.8b (#3473): a removed plant's open tasks go, and their notifications with them.
+        notifications=get_notification_propagation_service(),
     )
 
 
@@ -1084,6 +1086,7 @@ def get_run_phase_undo_service() -> RunPhaseUndoService:
         RunPhaseUndoEngine(),
         PhaseKeyResolver(get_lifecycle_repo(), get_phase_sequence_repo()),
         get_user_repo(),
+        get_notification_propagation_service(),
     )
 
 
@@ -1331,7 +1334,12 @@ def get_notification_propagation_service() -> NotificationPropagationService:
         NotificationPropagationService,
     )
 
-    return NotificationPropagationService(get_notification_repo())
+    return NotificationPropagationService(
+        get_notification_repo(),
+        # #3473 — who is told about a due task: only a person whose membership still allows editing tasks.
+        membership_repo=get_membership_repo(),
+        is_human_account=_is_human_account,
+    )
 
 
 def get_task_completion_repo() -> ArangoTaskCompletionRepository:

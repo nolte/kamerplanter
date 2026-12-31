@@ -35,6 +35,7 @@ from __future__ import annotations
 
 import ast
 import json
+import re
 from collections.abc import Iterator
 from pathlib import Path
 from unittest.mock import MagicMock
@@ -215,7 +216,10 @@ def _user_key_writers(field: str) -> list[str]:
     or f"mcp:{ctx.principal.account_key}"`` mentions ``account_key`` and is
     **not** a user key (it is a prefixed string that never equals one), and a
     scan that accepted it would certify exactly the defect this guard exists for.
+    An AQL statement counts when it writes the field from a bind variable of that
+    name (``lifted_by: @user_key``, #3471).
     """
+    aql_write = re.compile(rf"\b{re.escape(field)}\s*:\s*@\w*user_key\b")
 
     hits: list[str] = []
     for path in _APP.rglob("*.py"):
@@ -229,6 +233,8 @@ def _user_key_writers(field: str) -> list[str]:
                 for target in node.targets:
                     if isinstance(target, ast.Attribute) and target.attr == field:
                         hits.append(f"{path.relative_to(_APP.parent)}:{node.lineno}")
+            elif isinstance(node, ast.Constant) and isinstance(node.value, str) and aql_write.search(node.value):
+                hits.append(f"{path.relative_to(_APP.parent)}:{node.lineno}")
             elif isinstance(node, ast.Dict):
                 # #1700 — a partial update spells the field as a dict key:
                 # ``update_fields(key, {"accepted_by_user_key": user_key, ...})``

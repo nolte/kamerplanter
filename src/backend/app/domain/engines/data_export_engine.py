@@ -236,6 +236,15 @@ class DataExportEngine:
             # ``name`` — the Task model has no ``title``.
             fields=["name", "status", "due_date", "completed_at", "completion_notes"],
         ),
+        # #3473: the tasks the subject created, started or activated, and is reminded of. ``completion_notes`` is
+        # left out: whoever completed the task wrote it.
+        DataSourceDefinition(
+            collection="tasks",
+            tenant_scoped=True,
+            filter_field="acting_user_key",
+            label="Tasks you created or started",
+            fields=["name", "status", "due_date", "completed_at"],
+        ),
         DataSourceDefinition(
             collection="harvest_batches",
             tenant_scoped=True,
@@ -587,6 +596,18 @@ class DataExportEngine:
             filter_field="created_by",
             label="Manual actuator overrides",
             fields=["tenant_key", "actuator_key", "started_at", "expires_at", "reason", "created_at"],
+        ),
+        DataSourceDefinition(
+            collection="emergency_stops",
+            filter_field="triggered_by",
+            label="Emergency stops you triggered",
+            fields=["tenant_key", "scenario", "triggered_at"],
+        ),
+        DataSourceDefinition(
+            collection="emergency_stops",
+            filter_field="lifted_by",
+            label="Emergency stops you lifted",
+            fields=["tenant_key", "scenario", "lifted_at"],
         ),
         DataSourceDefinition(
             collection="tenants",

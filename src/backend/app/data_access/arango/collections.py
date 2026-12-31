@@ -134,6 +134,7 @@ CONTROL_SCHEDULES = "control_schedules"
 CONTROL_RULES = "control_rules"
 CONTROL_EVENTS = "control_events"
 MANUAL_OVERRIDES = "manual_overrides"
+EMERGENCY_STOPS = "emergency_stops"  # #3471: an active one locks the automation
 PHASE_CONTROL_PROFILES = "phase_control_profiles"
 
 # REQ-016 InvenTree integration (optional)
@@ -449,6 +450,7 @@ DOCUMENT_COLLECTIONS = [
     CONTROL_RULES,
     CONTROL_EVENTS,
     MANUAL_OVERRIDES,
+    EMERGENCY_STOPS,
     PHASE_CONTROL_PROFILES,
     # REQ-053 garden plan (M1, #2323)
     GARDEN_OBJECTS,

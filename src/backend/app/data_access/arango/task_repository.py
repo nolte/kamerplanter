@@ -819,15 +819,23 @@ class ArangoTaskRepository(BaseArangoRepository[Task], ITaskRepository):
         return deleted
 
     def clear_assignee(self, *, tenant_key: str, user_key: str) -> int:
-        """Unassign *user_key* from every task of *tenant_key* (#2114); the count of tasks changed."""
+        """Unassign *user_key* from every task of *tenant_key* (#2114), also as its acting user (#3473).
+
+        Returns the count of tasks changed.
+        """
         if not tenant_key or not user_key:
             # An empty key would match every unassigned task of every tenant (``assigned_to_user_key`` may be
             # empty): refuse instead of rewriting rows that were never the account's.
             return 0
         query = f"""
         FOR doc IN {col.TASKS}
-          FILTER doc.tenant_key == @tenant_key AND doc.assigned_to_user_key == @user_key
-          UPDATE doc WITH {{ assigned_to_user_key: null, updated_at: @now }} IN {col.TASKS}
+          FILTER doc.tenant_key == @tenant_key
+          FILTER doc.assigned_to_user_key == @user_key OR doc.acting_user_key == @user_key
+          UPDATE doc WITH {{
+            assigned_to_user_key: doc.assigned_to_user_key == @user_key ? null : doc.assigned_to_user_key,
+            acting_user_key: doc.acting_user_key == @user_key ? null : doc.acting_user_key,
+            updated_at: @now
+          }} IN {col.TASKS}
             OPTIONS {{ keepNull: true }}
           COLLECT WITH COUNT INTO cleared
           RETURN cleared
@@ -1108,6 +1116,36 @@ class ArangoTaskRepository(BaseArangoRepository[Task], ITaskRepository):
 
     #: Care-reminder spelling of the same set — an alias, not a copy.
     _CARE_OPEN_STATUSES = _OPEN_STATUSES
+
+    def list_open_tasks_due(self, *, tenant_key: str, due_from: datetime, due_before: datetime) -> list[Task]:
+        """Open tasks of one tenant due in ``[due_from, due_before)`` whose reminder is a ``task.due`` (#3473).
+
+        The bounds are compared as instants, like in :meth:`list_open_care_reminders_due`. The result is bounded by
+        the window, so it is read in one cursor.
+        """
+        self._require_tenant_key(tenant_key, "list_open_tasks_due")
+        query = """
+        FOR doc IN @@col
+            FILTER doc.tenant_key == @tenant_key
+            FILTER doc.status IN @open_statuses
+            FILTER doc.suggested != true
+            LET due = DATE_TIMESTAMP(doc.due_date)
+            FILTER due != null
+            FILTER due >= DATE_TIMESTAMP(@due_from) AND due < DATE_TIMESTAMP(@due_before)
+            SORT doc._key
+            RETURN doc
+        """
+        bind_vars: dict[str, Any] = {
+            "@col": self._collection_name,
+            "tenant_key": tenant_key,
+            "open_statuses": self._CARE_OPEN_STATUSES,
+            "due_from": due_from.isoformat(),
+            "due_before": due_before.isoformat(),
+        }
+        cursor = cast(Cursor, self._db.aql.execute(query, bind_vars=bind_vars))
+        # The model decides, not a second spelling of the rule in AQL (#3473).
+        tasks = (self.wrap_document(dict(doc)) for doc in cursor)
+        return [task for task in tasks if not task.is_told_by_the_care_path]
 
     def list_open_care_reminders_due(
         self,

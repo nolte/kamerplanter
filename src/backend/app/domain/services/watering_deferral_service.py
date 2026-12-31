@@ -295,7 +295,7 @@ class WateringDeferralService:
         """
         if plan_task_channel(task)[0]:
             try:
-                self._notifications.retime_task_due_notification(task)
+                self._notifications.sync_task_due_notification(task)
             except Exception:  # noqa: BLE001 — a notification problem must not undo or fail the retiming
                 logger.warning("watering_deferral_notification_failed", task_key=task.key)
             return
