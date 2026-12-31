@@ -1,7 +1,7 @@
 ---
 id: F-7
 title: Jede Wiederholung durch die eine RecurrenceEngine — abschluss-verankert
-status: ready
+status: in_progress
 roadmap_item: R-15
 sprint: 13
 created: 2026-08-10
