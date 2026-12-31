@@ -265,7 +265,7 @@ _MOVED_TO_START = (
 @limiter.limit(settings.rate_limit_tenant_import, key_func=user_rate_limit_key)
 def admin_import_tenant(
     request: Request,
-    archive: UploadFile = File(description="A tenant archive (kamerplanter-tenant-export/1)."),
+    archive: UploadFile = File(description="A tenant archive (kamerplanter-tenant-export/2)."),
     member_mapping: str | None = Form(
         default=None,
         deprecated=True,

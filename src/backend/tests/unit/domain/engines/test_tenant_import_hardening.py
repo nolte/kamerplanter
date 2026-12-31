@@ -41,7 +41,7 @@ SOURCE, TARGET = "ten-src", "ten-new"
 
 def _archive(edges: dict[str, list[dict]] | None = None, **collections: list[dict]) -> TenantArchive:
     return TenantArchive(
-        format="kamerplanter-tenant-export/1",
+        format="kamerplanter-tenant-export/2",
         source_tenant_key=SOURCE,
         tenant={"name": "Garden", "slug": "garden"},
         collections=collections,
@@ -76,7 +76,7 @@ class TestEveryRowBelongsToTheNewTenant:
 
     def test_a_tenant_scoped_row_is_written_with_the_target_key(self) -> None:
         archive = _archive(sites=[{"_key": "s1", "tenant_key": SOURCE}])
-        site = _engine(archive).remap_document("sites", archive.collections["sites"][0], existing_global=set())
+        site = _engine(archive).remap_document("sites", archive.collections["sites"][0], catalogue={})
         assert site["tenant_key"] == TARGET
 
     def test_a_parent_scoped_row_anchored_to_nothing_of_the_archive_is_refused(self) -> None:
@@ -90,7 +90,7 @@ class TestEveryRowBelongsToTheNewTenant:
         )
         engine = _engine(archive)
         engine.validate_documents()
-        location = engine.remap_document("locations", archive.collections["locations"][0], existing_global=set())
+        location = engine.remap_document("locations", archive.collections["locations"][0], catalogue={})
         assert location["tenant_key"] == TARGET
 
 
@@ -107,7 +107,7 @@ class TestEdgesStayInsideTheTenant:
         with pytest.raises(TenantArchiveError):
             engine.remap_edge(
                 archive.edges["belongs_to_family"][0],
-                existing_global={"species/sp-global", "botanical_families/fam-1"},
+                catalogue={"species/sp-global": "sp-global", "botanical_families/fam-1": "fam-1"},
             )
 
     def test_an_edge_collection_the_import_never_writes_is_refused(self) -> None:
@@ -120,7 +120,7 @@ class TestEdgesStayInsideTheTenant:
     def test_an_edge_tenant_key_becomes_the_target(self) -> None:
         archive = _archive(sites=[{"_key": "s1", "tenant_key": SOURCE}])
         edge = _engine(archive).remap_edge(
-            {"_from": "sites/s1", "_to": f"tenants/{SOURCE}", "tenant_key": SOURCE}, existing_global=set()
+            {"_from": "sites/s1", "_to": f"tenants/{SOURCE}", "tenant_key": SOURCE}, catalogue={}
         )
         assert edge is not None and edge["tenant_key"] == TARGET
 
@@ -132,9 +132,9 @@ class TestEdgesStayInsideTheTenant:
         )
         engine = _engine(archive)
         edge = {"_from": "plant_instances/a", "_to": "plant_instances/m", "relationship": "clone"}
-        known = engine.remap_edge({**edge, "propagation_event_key": "e1"}, existing_global=set())
-        unknown = engine.remap_edge({**edge, "propagation_event_key": "nowhere"}, existing_global=set())
-        event = engine.remap_document("propagation_events", {"_key": "e1", "tenant_key": SOURCE}, existing_global=set())
+        known = engine.remap_edge({**edge, "propagation_event_key": "e1"}, catalogue={})
+        unknown = engine.remap_edge({**edge, "propagation_event_key": "nowhere"}, catalogue={})
+        event = engine.remap_document("propagation_events", {"_key": "e1", "tenant_key": SOURCE}, catalogue={})
         assert known is not None and known["propagation_event_key"] == event["_key"] != "e1"
         # Still marked as an event's edge: without the attribute it would read as the clonal-pup spawn's.
         assert unknown is not None and unknown["propagation_event_key"] == ""
@@ -155,16 +155,14 @@ class TestObjectKeysStayInTheSourceNamespace:
     def test_a_storage_key_outside_the_source_namespace_is_refused(self, storage_key: str) -> None:
         archive = _archive(attachments=[{"_key": "a1", "tenant_key": SOURCE, "storage_key": storage_key}])
         with pytest.raises(TenantArchiveError):
-            _engine(archive).remap_document("attachments", archive.collections["attachments"][0], existing_global=set())
+            _engine(archive).remap_document("attachments", archive.collections["attachments"][0], catalogue={})
 
     def test_a_photo_ref_naming_another_namespace_is_refused(self) -> None:
         archive = _archive(
             plant_instances=[{"_key": "p1", "tenant_key": SOURCE, "photo_refs": ["t/ten-other/plant/x.jpg"]}]
         )
         with pytest.raises(TenantArchiveError):
-            _engine(archive).remap_document(
-                "plant_instances", archive.collections["plant_instances"][0], existing_global=set()
-            )
+            _engine(archive).remap_document("plant_instances", archive.collections["plant_instances"][0], catalogue={})
 
 
 # ── SEC-005 ─────────────────────────────────────────────────────────
@@ -200,7 +198,7 @@ def _valid_archive_bytes(tenant: dict | None = None, members: bytes | None = Non
     writer.write_json("tenant.json", tenant or {"name": "Garden", "slug": "garden"})
     if members is not None:
         writer.write_lines("members.jsonl", [[json.loads(line) for line in members.splitlines()]])
-    writer.finish({"format": "kamerplanter-tenant-export/1", "source_tenant_key": SOURCE})
+    writer.finish({"format": "kamerplanter-tenant-export/2", "source_tenant_key": SOURCE})
     return buffer.getvalue()
 
 
@@ -231,7 +229,7 @@ class TestTheDirectoryIsCheckedFirst:
         writer = TenantArchiveWriter(buffer, max_bytes=None)
         writer.write_json("tenant.json", {"name": "G", "slug": "g"})
         writer.write_lines("collections/sites.jsonl", [[{"_key": "s1", "tenant_key": SOURCE, "x": json.loads(deep)}]])
-        writer.finish({"format": "kamerplanter-tenant-export/1", "source_tenant_key": SOURCE})
+        writer.finish({"format": "kamerplanter-tenant-export/2", "source_tenant_key": SOURCE})
         with pytest.raises(TenantArchiveError):
             read_tenant_archive(io.BytesIO(buffer.getvalue()), max_uncompressed_bytes=10**6)
 
@@ -259,7 +257,7 @@ def _archive_with_part(name: str, data: bytes, *, compression: int) -> bytes:
         "tenant.json": {"rows": 1, "sha256": hashlib.sha256(tenant).hexdigest()},
         name: {"rows": 0, "sha256": hashlib.sha256(data).hexdigest()},
     }
-    manifest = json.dumps({"format": "kamerplanter-tenant-export/1", "source_tenant_key": SOURCE, "files": files})
+    manifest = json.dumps({"format": "kamerplanter-tenant-export/2", "source_tenant_key": SOURCE, "files": files})
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w") as out:
         out.writestr("manifest.json", manifest, compress_type=zipfile.ZIP_DEFLATED)
@@ -296,7 +294,7 @@ def _archive_with_objects(objects: dict[str, bytes], *, stated: dict[str, str] |
     files: dict[str, dict] = {"tenant.json": {"rows": 1, "sha256": hashlib.sha256(tenant).hexdigest()}}
     for path, data in objects.items():
         files[f"objects/{path}"] = {"rows": 1, "sha256": (stated or {}).get(path, hashlib.sha256(data).hexdigest())}
-    manifest = json.dumps({"format": "kamerplanter-tenant-export/1", "source_tenant_key": SOURCE, "files": files})
+    manifest = json.dumps({"format": "kamerplanter-tenant-export/2", "source_tenant_key": SOURCE, "files": files})
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_DEFLATED) as out:
         out.writestr("manifest.json", manifest)
@@ -343,7 +341,7 @@ class TestStreamedObjectsGiveTheSameVerdict:
 
     def test_an_archive_built_from_objects_knows_their_sizes(self) -> None:
         archive = TenantArchive(
-            format="kamerplanter-tenant-export/1",
+            format="kamerplanter-tenant-export/2",
             source_tenant_key=SOURCE,
             tenant={"name": "G"},
             objects={"plant/a.jpg": b"12345"},

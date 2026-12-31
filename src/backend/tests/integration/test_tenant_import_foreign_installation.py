@@ -9,10 +9,11 @@ What is measured:
 
 * the premise: the seeded species, phase sequence entry, pest and disease are the same rows under other keys;
 * the control: the archive imports into the installation that wrote it, so the garden itself is importable;
-* today the other installation refuses it (``IMPORT_MISSING_CATALOG_ENTRIES``) - the desired import is a strict xfail;
-* the refusal rests on the keys being *absent*. ArangoDB draws them from a counter of the server, so two databases of
-  one server never share one, but two servers do: seeded twice on fresh ``arangodb:3.12`` servers, 26 of 41 pest keys
-  of one named another pest in the other. Such a key passes the check - the second strict xfail.
+* the other installation finds every row by its name, for each catalogue of ``CATALOGUE_KEYS`` and through fields,
+  nested values and edges (F-56 acceptance-1);
+* a key another row holds there never leads to that row (acceptance-2). ArangoDB draws keys from a counter of the
+  server, so two databases of one server never share one, but two servers do: seeded twice on fresh ``arangodb:3.12``
+  servers, 26 of 41 pest keys of one named another pest in the other. The fixtures put such rows there.
 
 Locally it needs a database::
 
@@ -37,7 +38,10 @@ from app.common.auth import ACTIVE_TENANT_HEADER, get_current_user
 from app.common.enums import AdminScope, TenantRole
 from app.common.error_handlers import app_error_handler
 from app.common.exceptions import KamerplanterError
+from app.data_access.arango.collections import GRAPH_EDGE_DEFINITIONS
 from app.data_access.arango.membership_repository import ArangoMembershipRepository
+from app.domain.engines.catalogue_identity import CATALOGUE_KEYS
+from app.domain.engines.tenant_export_engine import TenantExportEngine
 from app.domain.models.membership import Membership
 from app.domain.models.tenant_export import TenantImportRequest
 from app.migrations.framework.runner import run_pending_migrations
@@ -215,7 +219,7 @@ def _import(db: Any, archive: bytes, store: Any) -> TenantImportRequest:
 
 
 def test_the_garden_points_at_seeded_rows_by_their_key(installations: _Installations) -> None:
-    """The fixture is what the issue is about, and the archive names those rows by nothing but the key."""
+    """The fixture is what the issue is about; the rows hold keys, and ``catalogue.jsonl`` says what they mean."""
     references = installations.references
     assert _identities(installations.source, references) == {
         "species": _SPECIES,
@@ -227,6 +231,10 @@ def test_the_garden_points_at_seeded_rows_by_their_key(installations: _Installat
     }
     assert _identity(installations.source, "phase_sequence_entries", references["phase_sequence_entries"])
     parts = _parts(installations.archive)
+    named = {(line["collection"], line["key"]): line for line in parts["catalogue.jsonl"]}
+    assert named.keys() >= set(references.items())
+    assert named["species", references["species"]]["name"] == {"scientific_name": _SPECIES}
+    assert not [line for line in named.values() if line["ambiguous"]]
     assert not [name for name in parts if name.split("/")[-1].removesuffix(".jsonl") in _IDENTITY]
     (plant,) = parts["collections/plant_instances.jsonl"]
     assert (plant["species_key"], plant["current_phase_key"]) == (
@@ -251,21 +259,6 @@ def test_the_archive_imports_into_the_installation_that_wrote_it(installations: 
     assert _references(installations.source, finished.target_tenant_key) == installations.references
 
 
-def test_another_installation_refuses_the_archive_today(installations: _Installations, tmp_path: Any) -> None:
-    """The defect as it is: goes with the xfail below. Every reference is refused, and nothing is written."""
-    tenants = installations.other.collection("tenants").count()
-    finished = _import(installations.other, installations.archive, tmp_path)
-    assert (finished.status, finished.failure_reason) == ("failed", "IMPORT_MISSING_CATALOG_ENTRIES")
-    assert finished.failure_entries == sorted(f"{name}/{key}" for name, key in installations.references.items())
-    assert finished.target_tenant_key is None
-    assert installations.other.collection("tenants").count() == tenants
-
-
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="#3393: catalogue references travel by installation-local _key; the other installation refuses the archive",
-)
 def test_the_archive_imports_into_another_installation(installations: _Installations, tmp_path: Any) -> None:
     finished = _import(installations.other, installations.archive, tmp_path)
     assert finished.status == "completed", finished
@@ -273,11 +266,6 @@ def test_the_archive_imports_into_another_installation(installations: _Installat
     assert _identities(installations.other, imported) == _identities(installations.source, installations.references)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="#3393: a key the other installation uses for another row passes the check; the garden changes its meaning",
-)
 @pytest.mark.usefixtures("foreign_keys_taken")
 def test_an_import_never_resolves_a_reference_to_another_row(installations: _Installations, tmp_path: Any) -> None:
     """Refusing is right here as well; completing with a different species, phase, pest or disease is not."""
@@ -285,3 +273,228 @@ def test_an_import_never_resolves_a_reference_to_another_row(installations: _Ins
     if finished.status == "completed":
         imported = _references(installations.other, finished.target_tenant_key or "")
         assert _identities(installations.other, imported) == _identities(installations.source, installations.references)
+
+
+# ── F-56: every catalogue an archive may refer to ─────────────────────
+
+
+#: What a row of each catalogue is, written down here and not taken from the code under test.
+_EVERY_IDENTITY = _IDENTITY | {
+    "botanical_families": "d.name",
+    "treatments": "d.name",
+    "beneficials": "d.slug",
+    "phase_definitions": "d.name",
+    "phase_sequences": "d.name",
+    "activities": "d.name",
+    "workflow_templates": "d.name",
+    "nutrient_plans": "d.name",
+    "location_types": "d.name",
+    "fertilizers": "CONCAT_SEPARATOR('/', d.product_name, d.brand)",
+    "substrates": "CONCAT_SEPARATOR('/', d.type, d.brand, d.name_de)",
+    "cultivars": "CONCAT(DOCUMENT('species', d.species_key).scientific_name, '/', d.name)",
+    "lifecycle_configs": "DOCUMENT('species', d.species_key).scientific_name",
+    "growth_phases": (
+        "CONCAT(DOCUMENT('species', DOCUMENT('lifecycle_configs', d.lifecycle_key).species_key).scientific_name, "
+        "'/', d.name)"
+    ),
+    "workflow_phases": "CONCAT(DOCUMENT('workflow_templates', d.workflow_template_key).name, '/', d.name)",
+    "task_templates": (
+        "CONCAT(DOCUMENT('workflow_templates', d.workflow_template_key).name, '/', "
+        "DOCUMENT('workflow_phases', d.workflow_phase_key).name, '/', d.name)"
+    ),
+    "harvest_indicators": (
+        "CONCAT(DOCUMENT('species', d.species_key).scientific_name, '/', d.indicator_type, '/', d.measurement_unit)"
+    ),
+    "starter_kits": "d.kit_id",
+    "external_sources": "d.source_key",
+    "bed_templates": "d._key",
+    "fish_species": "d._key",
+    "hardiness_zones": "d._key",
+    "overwintering_profile_templates": "d._key",
+}
+#: These are the same row under the same key in every installation.
+_FIXED_KEYS = {"bed_templates", "fish_species", "hardiness_zones", "overwintering_profile_templates"}
+
+#: Shared rows no seed brings, so both installations get them, under different keys.
+_ADDED = {
+    "cultivars": {"name": "F-56 Matina", "tenant_key": ""},
+    "external_sources": {"source_key": "f56-source"},
+    "harvest_indicators": {"indicator_type": "color", "measurement_unit": "f56"},
+    "lifecycle_configs": {},
+    "growth_phases": {"name": "f56-phase"},
+}
+
+_GARDEN = "ten-every"
+
+
+class _Everything(NamedTuple):
+    archive: bytes
+    #: ``collection -> key`` of the row the garden refers to, in the source.
+    keys: dict[str, str]
+    #: ``collection -> (field of a site, edge collection)``; ``None`` where the catalogue has no such reference.
+    carriers: dict[str, tuple[str | None, str | None]]
+
+
+def _every_identity(db: Any, collection: str, key: str) -> str | None:
+    query = f"FOR d IN {collection} FILTER d._key == @key RETURN {_EVERY_IDENTITY[collection]}"
+    return next(iter(db.aql.execute(query, bind_vars={"key": key})), None)
+
+
+def _add_rows(db: Any, prefix: str) -> None:
+    """A species of its own for the added rows, so none of them meets a seeded one."""
+    species = f"{prefix}-species"
+    db.collection("species").insert(
+        {"_key": species, "scientific_name": "Plantago fiftysixi", "scientific_name_normalized": "plantago fiftysixi"}
+    )
+    for collection, fields in _ADDED.items():
+        parent = {"lifecycle_key": f"{prefix}-lifecycle_configs"} if collection == "growth_phases" else {}
+        if collection in ("cultivars", "harvest_indicators", "lifecycle_configs"):
+            parent = {"species_key": species}
+        db.collection(collection).insert({"_key": f"{prefix}-{collection}", **fields, **parent})
+
+
+def _a_row(db: Any, collection: str) -> str:
+    """A shared row nobody else shares the identity with, seeded or added."""
+    if collection in _ADDED:
+        return f"src-{collection}"
+    rows = list(
+        db.aql.execute(
+            f"FOR d IN {collection} FILTER NOT d.tenant_key LET name = {_EVERY_IDENTITY[collection]} "
+            "FILTER name != null AND name != '' SORT name COLLECT n = name INTO g = d._key "
+            "FILTER LENGTH(g) == 1 RETURN g[0]"
+        )
+    )
+    assert rows, f"{collection}: neither seeded nor added"
+    return str(rows[0])
+
+
+def _carriers(collection: str) -> tuple[str | None, str | None]:
+    """A declared field of a site and an importable edge that lead into the catalogue."""
+    fields = [
+        path
+        for path, reference in TenantExportEngine.references_of("sites").items()
+        if collection in reference.targets and not reference.provenance and "." not in path and path.endswith("_key")
+    ]
+    edges = sorted(
+        str(edge["edge_collection"])
+        for edge in GRAPH_EDGE_DEFINITIONS
+        if edge["edge_collection"] in TenantExportEngine.IMPORTABLE_EDGES - TenantExportEngine.PROVENANCE_EDGES
+        and collection in edge["to_vertex_collections"] + edge["from_vertex_collections"]
+        and edge["edge_collection"] != "belongs_to_tenant"
+    )
+    return (fields[0] if fields else None), (edges[0] if edges else None)
+
+
+@pytest.fixture(scope="module")
+def everything(installations: _Installations, tmp_path_factory: pytest.TempPathFactory) -> _Everything:
+    """A garden with a field and an edge into every catalogue there is, a bed on a shared substrate and template."""
+    source, other = installations.source, installations.other
+    _add_rows(source, "src")
+    _add_rows(other, "oth")
+    lead = f"{_GARDEN}-{LEAD}"
+    source.collection("users").insert({"_key": lead, "email": "every@example.com", "display_name": "Lead"})
+    source.collection("tenants").insert(
+        {
+            "_key": _GARDEN,
+            "name": "Every",
+            "slug": "every",
+            "tenant_type": "organization",
+            "status": "active",
+            "max_members": 10,
+            "plan_key": "standard",
+            "settings": {},
+            "owner_user_key": lead,
+        }
+    )
+    ArangoMembershipRepository(source).create(
+        Membership(user_key=lead, tenant_key=_GARDEN, role=TenantRole.LEAD, admin_scopes=[AdminScope.MANAGEMENT])
+    )
+    keys, carriers = {}, {}
+    for collection in CATALOGUE_KEYS:
+        keys[collection] = _a_row(source, collection)
+        field, edge = carriers[collection] = _carriers(collection)
+        site = {"_key": f"site-{collection}", "tenant_key": _GARDEN, "name": collection}
+        source.collection("sites").insert(site | ({field: keys[collection]} if field else {}))
+        if edge:
+            source.collection(edge).insert(
+                {"_from": f"sites/{site['_key']}", "_to": f"{collection}/{keys[collection]}"}
+            )
+    source.collection("locations").insert(
+        {
+            "_key": "bed-every",
+            "site_key": "site-species",
+            "name": "Bed",
+            "area_m2": 1.0,
+            "template_key": keys["bed_templates"],
+            "soil_profile": {"substrate_key": keys["substrates"]},
+        }
+    )
+    archive = _export(_service(source, tmp_path_factory.mktemp("every")), source, _GARDEN)
+    return _Everything(archive, keys, carriers)
+
+
+@pytest.fixture
+def every_key_taken(installations: _Installations, everything: _Everything) -> Iterator[None]:
+    """The other installation holds every key of the garden for a different row of the same catalogue."""
+    other, texts = installations.other, ("name", "scientific_name", "slug", "product_name", "name_de", "kit_id")
+    taken = {name: key for name, key in everything.keys.items() if name not in _FIXED_KEYS and name != "location_types"}
+    for collection, key in taken.items():
+        decoy = {text: f"decoy {collection}" for text in (*texts, "source_key", "indicator_type", "type")}
+        decoy["scientific_name_normalized"] = decoy["scientific_name"]
+        other.collection(collection).insert({"_key": key, "tenant_key": "", **decoy})
+    yield
+    for collection, key in taken.items():
+        other.collection(collection).delete(key)
+
+
+def _assert_every_reference(installations: _Installations, everything: _Everything, tenant_key: str) -> None:
+    other = installations.other
+    wanted = {name: _every_identity(installations.source, name, key) for name, key in everything.keys.items()}
+    sites = {row["name"]: row for row in other.collection("sites").find({"tenant_key": tenant_key})}
+    assert sites.keys() == wanted.keys()
+    for collection, (field, edge) in everything.carriers.items():
+        if field:
+            assert _every_identity(other, collection, sites[collection][field]) == wanted[collection], collection
+        if edge:
+            ends = [e["_to"].split("/") for e in other.collection(edge).find({"_from": sites[collection]["_id"]})]
+            assert [name for name, _ in ends] == [collection], f"{collection}: {edge}"
+            assert _every_identity(other, collection, ends[0][1]) == wanted[collection], f"{collection}: {edge}"
+    (bed,) = other.collection("locations").find({"site_key": sites["species"]["_key"]})
+    assert _every_identity(other, "bed_templates", bed["template_key"]) == wanted["bed_templates"]
+    substrate = bed["soil_profile"]["substrate_key"]
+    assert _every_identity(other, "substrates", substrate) == wanted["substrates"]
+
+
+def test_every_catalogue_is_reached_and_keeps_its_meaning(
+    installations: _Installations, everything: _Everything, tmp_path: Any
+) -> None:
+    """Acceptance-1 over the whole identity table: a new catalogue without a carrier here turns this red."""
+    assert everything.keys.keys() == CATALOGUE_KEYS.keys() == _EVERY_IDENTITY.keys()
+    unreached = {name for name, carrier in everything.carriers.items() if carrier == (None, None)}
+    assert unreached <= {"bed_templates"}  # through the bed's provenance reference
+    before = _shared_catalogue(installations.other)
+
+    finished = _import(installations.other, everything.archive, tmp_path)
+
+    assert finished.status == "completed", finished
+    assert "nulled_references" not in finished.report
+    _assert_every_reference(installations, everything, finished.target_tenant_key or "")
+    assert _shared_catalogue(installations.other) == before
+
+
+@pytest.mark.usefixtures("every_key_taken")
+def test_no_reference_follows_its_old_key_to_another_row(
+    installations: _Installations, everything: _Everything, tmp_path: Any
+) -> None:
+    """Acceptance-2 for every catalogue, in fields, in edges and in ``soil_profile.substrate_key``."""
+    finished = _import(installations.other, everything.archive, tmp_path)
+    assert finished.status == "completed", finished
+    _assert_every_reference(installations, everything, finished.target_tenant_key or "")
+
+
+def _shared_catalogue(db: Any) -> dict[str, dict[str, Any]]:
+    """Every shared row of every catalogue, as stored."""
+    return {
+        name: {row["_key"]: row["_rev"] for row in db.collection(name) if not row.get("tenant_key")}
+        for name in CATALOGUE_KEYS
+    }

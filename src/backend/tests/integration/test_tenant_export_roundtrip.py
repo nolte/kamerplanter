@@ -147,7 +147,9 @@ def _seed_catalogue(db) -> None:
     db.collection("species").insert(
         {"_key": "sp-global", "scientific_name": "Solanum lycopersicum", "tenant_key": "", "family_key": "fam-1"}
     )
-    db.collection("growth_phases").insert({"_key": "gp-veg", "name": "vegetative"})
+    # A growth phase is named through the species of its life cycle (F-56): without one nothing says which it is.
+    db.collection("lifecycle_configs").insert({"_key": "lc-global", "species_key": "sp-global"})
+    db.collection("growth_phases").insert({"_key": "gp-veg", "name": "vegetative", "lifecycle_key": "lc-global"})
     db.collection("pests").insert({"_key": "pest-1", "scientific_name": "Tetranychus urticae"})
     db.collection("users").insert(
         {"_key": ADMIN, "email": "admin@example.com", "display_name": "Admin", "account_type": "human"}
@@ -741,7 +743,7 @@ def test_a_missing_catalogue_entry_fails_the_run_and_writes_nothing(source, targ
         None,
     )
     stored = target.collection("tenant_import_requests").get(finished.key)
-    assert stored["failure_entries"] == stored["missing_catalog_entries"] == ["pests/pest-1"]
+    assert stored["failure_entries"] == stored["missing_catalog_entries"] == ["pests/Tetranychus urticae"]
     assert "upload_storage_key" not in stored  # keepNull: false drops the cleared key
     assert target.collection("tenants").count() == tenants_before
     assert target.collection("tenant_import_requests").count() == 1
@@ -752,7 +754,8 @@ def test_a_bed_whose_template_and_substrate_are_gone_imports_with_the_references
 ) -> None:
     """#2528 (REQ-056 §8.4 step 1): a bed's template and substrate are provenance. Gone from both the archive and
     the target's catalogue, they are cleared and counted - not a refusal. A bed naming a system template the target
-    has keeps it (the positive control: provenance keys are still resolved against the catalogue).
+    has keeps it (the positive control: provenance keys are still resolved against the catalogue). F-56 acceptance-7:
+    a substrate the target has under another key is found by its name; one it has twice is cleared, not refused.
 
     The dangling state is seeded by removing the rows directly - the repository delete would release the bed
     (WP-A) and the archive would carry no dangling key at all."""
@@ -769,6 +772,20 @@ def test_a_bed_whose_template_and_substrate_are_gone_imports_with_the_references
         # F-32 acceptance-3: a bed from before F-20 (no ``soil_hazards``) passes the document check.
         {"_key": "loc-sys", "site_key": seeded["site"], "name": "Bed 2", "area_m2": 1.0, "template_key": "sys_bed_2x1"}
     )
+    for number, name in ((3, "Coco"), (4, "Twice")):
+        shared = {"type": "coco", "brand": "Acme", "name_de": name}
+        source.collection("substrates").insert({"_key": f"src-{name}", **shared})
+        for key in (f"dst-{name}", f"dst-{name}-2")[: 2 if name == "Twice" else 1]:
+            target.collection("substrates").insert({"_key": key, **shared})
+        source.collection("locations").insert(
+            {
+                "_key": f"loc-{name}",
+                "site_key": seeded["site"],
+                "name": f"Bed {number}",
+                "area_m2": 1.0,
+                "soil_profile": {"substrate_key": f"src-{name}"},
+            }
+        )
     source.collection("bed_templates").delete("tpl-own")
     source.collection("substrates").delete("sub-own")
     archive = _export(_service(source, tmp_path / "src"), source, A)
@@ -806,7 +823,10 @@ def test_a_bed_whose_template_and_substrate_are_gone_imports_with_the_references
     assert beds["Bed 1"].get("template_key") is None
     assert (beds["Bed 1"].get("soil_profile") or {}).get("substrate_key") is None
     assert beds["Bed 2"]["template_key"] == "sys_bed_2x1"
-    assert finished.report["nulled_references"] >= 2
+    assert beds["Bed 3"]["soil_profile"]["substrate_key"] == "dst-Coco"
+    assert (beds["Bed 4"].get("soil_profile") or {}).get("substrate_key") is None
+    # The bed's own template and substrate, the doubled substrate and the mother plant of nobody.
+    assert finished.report["nulled_references"] == 4
 
 
 def test_a_failure_mid_import_leaves_no_tenant_behind(source, target, tmp_path) -> None:
@@ -842,7 +862,15 @@ def test_a_failure_mid_import_leaves_no_tenant_behind(source, target, tmp_path) 
     assert set(grown) <= {"security_audit_log", "tenant_erasure_records"}, grown
 
 
-def _crafted(entries: dict[str, list[dict]], edges: dict[str, list[dict]] | None = None) -> bytes:
+#: The line that names the shared species of :func:`_seed_catalogue`.
+_SP_GLOBAL = {"collection": "species", "key": "sp-global", "name": {"scientific_name": "Solanum lycopersicum"}}
+
+
+def _crafted(
+    entries: dict[str, list[dict]],
+    edges: dict[str, list[dict]] | None = None,
+    catalogue: list[dict[str, Any]] | None = None,
+) -> bytes:
     """An archive written by hand (unsigned), the way an attacker would."""
     buffer = io.BytesIO()
     writer = TenantArchiveWriter(buffer, max_bytes=None)
@@ -851,8 +879,9 @@ def _crafted(entries: dict[str, list[dict]], edges: dict[str, list[dict]] | None
         writer.write_lines(f"collections/{name}.jsonl", [rows])
     for name, rows in (edges or {}).items():
         writer.write_lines(f"edges/{name}.jsonl", [rows])
+    writer.write_lines("catalogue.jsonl", [[_SP_GLOBAL, *(catalogue or [])]])
     writer.write_lines("members.jsonl", [[]])
-    writer.finish({"format": "kamerplanter-tenant-export/1", "source_tenant_key": "ten-src"})
+    writer.finish({"format": "kamerplanter-tenant-export/2", "source_tenant_key": "ten-src"})
     return buffer.getvalue()
 
 
@@ -1018,7 +1047,7 @@ def test_the_tenant_is_unreachable_while_importing_and_a_dead_import_is_swept(so
         TenantImportRequest(
             requested_by_user_key=ADMIN,
             status="running",
-            source_format="kamerplanter-tenant-export/1",
+            source_format="kamerplanter-tenant-export/2",
             target_tenant_key=half_key,
             requested_at=long_ago,
             updated_at=long_ago,
@@ -1243,7 +1272,7 @@ def test_an_attachments_size_and_hash_come_from_its_object(target, tmp_path) -> 
 
     photo = b"\xff\xd8 the real photo bytes"
     archive = TenantArchive(
-        format="kamerplanter-tenant-export/1",
+        format="kamerplanter-tenant-export/2",
         source_tenant_key="ten-src",
         tenant={"name": "Liar", "slug": "liar", "settings": {}},
         collections={
@@ -1304,7 +1333,7 @@ def _object_archive(data: bytes, *, mime_type: str = "image/jpeg", extension: st
     writer.write_lines("collections/attachments.jsonl", [[row]])
     writer.write_lines("members.jsonl", [[]])
     writer.write_object(path, data)
-    writer.finish({"format": "kamerplanter-tenant-export/1", "source_tenant_key": "ten-src"})
+    writer.finish({"format": "kamerplanter-tenant-export/2", "source_tenant_key": "ten-src"})
     return buffer.getvalue()
 
 
@@ -1429,8 +1458,15 @@ def test_a_legacy_stamped_catalogue_row_counts_as_present(target, tmp_path) -> N
                     "planted_on": "2026-03-01",
                 }
             ],
-            "harvest_observations": [{"_key": "h1", "plant_key": "p1", "indicator_key": "hi-1"}],
-        }
+            "harvest_observations": [{"_key": "h1", "plant_key": "p1", "indicator_key": "hi-src"}],
+        },
+        catalogue=[
+            {
+                "collection": "harvest_indicators",
+                "key": "hi-src",
+                "name": {"species_key": "", "indicator_type": "trichome", "measurement_unit": "%"},
+            }
+        ],
     )
     dst = _service(target, tmp_path / "dst")
 
@@ -1599,7 +1635,7 @@ def test_the_sweep_takes_the_oldest_stale_imports_first(target) -> None:
         {
             "requested_by_user_key": ADMIN,
             "status": "running",
-            "source_format": "kamerplanter-tenant-export/1",
+            "source_format": "kamerplanter-tenant-export/2",
             "requested_at": (oldest if i == 100 else recent).isoformat(),
             "updated_at": (oldest if i == 100 else recent).isoformat(),
             "_key": f"imp-{i:04d}",
@@ -1655,7 +1691,7 @@ def _waiting_record(db, key: str, *, updated_at: str, confirmations: list[dict[s
             "_key": key,
             "requested_by_user_key": ADMIN,
             "status": "awaiting_start",
-            "source_format": "kamerplanter-tenant-export/1",
+            "source_format": "kamerplanter-tenant-export/2",
             "upload_storage_key": f"tenant-imports/{key}.zip",
             "requested_at": "2026-12-01T08:00:00+00:00",
             "updated_at": updated_at,
@@ -2144,5 +2180,5 @@ def test_a_shared_fertilizer_the_target_lacks_refuses_and_is_named(source, targe
     refused = _request_and_run(_service(target, tmp_path / "dst"), archive, {})
 
     assert (refused.status, refused.failure_reason) == ("failed", "IMPORT_MISSING_CATALOG_ENTRIES")
-    assert refused.failure_entries == ["fertilizers/fert-shared"]
+    assert refused.failure_entries == ["fertilizers/Shared / S"]
     assert not target.collection("feeding_events").count()

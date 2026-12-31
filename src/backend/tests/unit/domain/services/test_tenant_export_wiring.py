@@ -48,7 +48,7 @@ def _signed(key: bytes | None) -> bytes:
     buffer = io.BytesIO()
     writer = TenantArchiveWriter(buffer, max_bytes=None)
     writer.write_json("tenant.json", {"name": "Garden"})
-    writer.finish({"format": "kamerplanter-tenant-export/1", "source_tenant_key": "t-src"}, signing_key=key)
+    writer.finish({"format": "kamerplanter-tenant-export/2", "source_tenant_key": "t-src"}, signing_key=key)
     return buffer.getvalue()
 
 

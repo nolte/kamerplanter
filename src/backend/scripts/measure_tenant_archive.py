@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 """Measure a tenant archive against the import's reading limits (REQ-056 §8.3 v1.9, #3140, feature F-15).
 
-**Read-only.** Opens one archive a tenant export wrote (``kamerplanter-tenant-export/1``) and reports what
+**Read-only.** Opens one archive a tenant export wrote (``kamerplanter-tenant-export/2``) and reports what
 the manual run with about 500 MiB (runbook ``docs/de/deployment/tenant-export-import.md``, "Handlauf mit
 rund 500 MiB") has to record: the archive's size, the number of files (every entry, so every file a photo
 contributes), the size of ``manifest.json`` against its 1 MiB limit, the unpacked total and the document
@@ -31,6 +31,7 @@ from typing import Any
 
 from app.config.settings import Settings
 from app.domain.engines.tenant_export_engine import (
+    CATALOGUE_NAME,
     COLLECTIONS_DIR,
     EDGES_DIR,
     MANIFEST_NAME,
@@ -79,7 +80,7 @@ def measure(path: Path, *, max_entry_bytes: int | None = None) -> dict[str, Any]
         longest_line = 0
         for info in documents if directory_refusal is None else []:
             name = info.filename
-            if not (name.startswith((COLLECTIONS_DIR, EDGES_DIR)) or name == MEMBERS_NAME):
+            if not (name.startswith((COLLECTIONS_DIR, EDGES_DIR)) or name in (CATALOGUE_NAME, MEMBERS_NAME)):
                 continue
             data = archive.read(name)
             lines = [line for line in data.splitlines() if line.strip()]

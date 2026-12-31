@@ -58,6 +58,21 @@ FOR doc IN @@collection
   RETURN doc._key
 """
 
+_SHARED_ROWS = """
+FOR doc IN @@collection
+  FILTER @any_row OR doc.tenant_key == null OR doc.tenant_key == ""
+  RETURN KEEP(doc, @fields)
+"""
+
+_GRANTED_ROW = """
+FOR grant IN tenant_has_access
+  FILTER grant._from == @tenant AND grant._to == @row
+  FOR doc IN @@collection
+    FILTER doc._key == @key
+    LIMIT 1
+    RETURN KEEP(doc, @fields)
+"""
+
 _INSERT = "FOR doc IN @docs INSERT doc INTO @@collection RETURN NEW._key"
 
 _REMOVE_KEYS = """
@@ -163,6 +178,29 @@ class ArangoTenantDataStore(ITenantDataStore):
                 cursor = cast(Cursor, self._db.aql.execute(_GLOBAL_KEYS, bind_vars=bind_vars))
             existing.update(str(key) for key in cursor)
         return existing
+
+    def shared_catalogue_rows(
+        self, collection: str, fields: list[str], *, any_row: bool = False
+    ) -> list[dict[str, Any]]:
+        if not self._db.has_collection(collection):
+            return []
+        bind_vars: dict[str, Any] = {"@collection": collection, "fields": fields, "any_row": any_row}
+        return [dict(row) for row in cast(Cursor, self._db.aql.execute(_SHARED_ROWS, bind_vars=bind_vars))]
+
+    def granted_catalogue_row(
+        self, collection: str, key: str, fields: list[str], *, tenant_key: str
+    ) -> dict[str, Any] | None:
+        if not self._db.has_collection(collection) or not self._db.has_collection(col.TENANT_HAS_ACCESS):
+            return None
+        bind_vars: dict[str, Any] = {
+            "@collection": collection,
+            "key": key,
+            "fields": fields,
+            "tenant": f"{col.TENANTS}/{tenant_key}",
+            "row": f"{collection}/{key}",
+        }
+        row = next(iter(cast(Cursor, self._db.aql.execute(_GRANTED_ROW, bind_vars=bind_vars))), None)
+        return dict(row) if row is not None else None
 
     def insert_documents(self, collection: str, documents: list[dict[str, Any]]) -> list[str]:
         if not documents:

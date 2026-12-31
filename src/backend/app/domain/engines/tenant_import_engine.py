@@ -19,18 +19,18 @@ Rules per reference kind (``TenantReference.kind``):
   their site) needs the source key **or** a parent of the archive, and a supplied
   key is replaced by the new tenant's (SEC-001 of the PR #2267 review).
 * ``internal`` — a row of the archive → its new key. A key the archive does not
-  hold: a global catalogue row of the target when a target collection is a
-  (hybrid) catalogue — collected first and checked by the service
-  (``IMPORT_MISSING_CATALOG_ENTRIES``); otherwise a dangling pointer of the
+  hold: a shared catalogue row when a target collection is a (hybrid) catalogue —
+  collected first and looked up by the name the archive gives it
+  (:mod:`app.domain.engines.tenant_catalogue_names`, F-56; one without a place here
+  refuses the archive); otherwise a dangling pointer of the
   source, which is **cleared**, never kept (a kept key could name a row of
   another tenant in the target database). A reference declared as
   *provenance* (``TenantReference.provenance``: a bed's template and substrate,
-  #2528) is resolved the same way — against the archive and the target's
-  catalogue, so an existing system row is kept — but a key found in neither is
-  cleared and counted instead of refusing the archive: it is collected in the
+  #2528) is resolved the same way — against the archive and, by name, the target's
+  catalogue — but a key found in neither is cleared and counted instead of refusing the archive: it is collected in the
   optional half of :meth:`TenantImportEngine.catalogue_needs`, not in the
   refusing one.
-* ``global`` — kept; collected for the catalogue check.
+* ``global`` — always a shared catalogue row, looked up by name like the above.
 * ``account`` — an account the admin mapped → that account; anything else
   becomes the pseudonym ``_anonymized`` (§8.4 step 4). A pseudonym or an erasure
   tombstone stays as it is.
@@ -65,7 +65,7 @@ from __future__ import annotations
 
 import copy
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from typing import Any
 
 from app.common.enums import TaskCategory
@@ -207,25 +207,25 @@ class TenantImportEngine:
             for row in documents:
                 document: dict[str, Any] = row
                 self._check_ownership(collection, document)
-                self.remap_document(collection, document, existing_global=set())
+                self.remap_document(collection, document, catalogue={})
         for edges in self._archive.edges.values():
             for row in edges:
                 edge: dict[str, Any] = row
-                self.remap_edge(edge, existing_global=set(), dry_run=True)
+                self.remap_edge(edge, catalogue={}, dry_run=True)
         self.nulled_references = 0
 
     def validate_models(
         self,
         *,
-        existing_global: set[str],
+        catalogue: Mapping[str, str],
         heartbeat: Callable[[], object] | None = None,
         finish: Callable[[str, dict[str, Any]], dict[str, Any]] | None = None,
     ) -> None:
         """Refuse an archive whose ``tenant.json`` or written rows the data model does not accept (REQ-056 §12.4).
 
         F-32: every model :data:`~app.domain.engines.tenant_document_check.DOCUMENT_MODELS` binds to a collection
-        must accept each row **as the import writes it** — :meth:`remap_document` against the target's catalogue
-        rows *existing_global* (the same set the write resolves against: an empty one would clear every catalogue
+        must accept each row **as the import writes it** — :meth:`remap_document` with the
+        *catalogue* rows found here (the same table the write resolves with: an empty one would clear every catalogue
         reference and refuse valid rows), then *finish* (the service's last touches, an attachment's facts from
         its object). ``tenant.json`` must carry what the founding takes. The refusal (``IMPORT_DOCUMENT_INVALID``)
         lists ``<collection>/<archive key>: <field path>`` — at most 200, never a value. Edges are not
@@ -234,7 +234,7 @@ class TenantImportEngine:
         """
 
         def written(collection: str, document: dict[str, Any]) -> dict[str, Any]:
-            row = self.remap_document(collection, document, existing_global=existing_global)
+            row = self.remap_document(collection, document, catalogue=catalogue)
             return finish(collection, row) if finish is not None else row
 
         try:
@@ -290,7 +290,7 @@ class TenantImportEngine:
     def catalogue_requirements(self) -> dict[str, set[str]]:
         """Every global catalogue row the archive points at and cannot do without: ``collection -> keys``.
 
-        The store checks these; a missing one refuses the archive (``IMPORT_MISSING_CATALOG_ENTRIES``). A view of
+        The service looks these up by name; one without a place here refuses the archive (F-56). A view of
         the first half of :meth:`catalogue_needs`, which walks the whole archive - a caller that needs both halves
         takes :meth:`catalogue_needs` once.
         """
@@ -307,9 +307,9 @@ class TenantImportEngine:
     def optional_catalogue_requirements(self) -> dict[str, set[str]]:
         """The catalogue rows only *provenance* references point at: resolved like the others, never refusing.
 
-        The store must still resolve them - an existing (system) row goes into ``existing_global`` and the key is
-        kept; a missing one is cleared by :meth:`remap_document` and counted in ``nulled_references`` (#2528). A view
-        of the second half of :meth:`catalogue_needs` - a caller that needs both halves takes that once.
+        They are looked up by name as well; one without a place here is cleared by :meth:`remap_document` and counted
+        in ``nulled_references`` (#2528). A view of the second half of :meth:`catalogue_needs` - a caller that needs
+        both halves takes that once.
         """
         return self.catalogue_needs()[1]
 
@@ -321,7 +321,7 @@ class TenantImportEngine:
         for collection, documents in self._archive.collections.items():
             for row in documents:
                 document: dict[str, Any] = row
-                for reference, value, holder in self._references_in(collection, document):
+                for reference, value, holder in TenantExportEngine.references_in(collection, document):
                     clears = reference.provenance or (reference.whole_object and not settled)
                     self._require_catalogue(optional if clears else needed, reference, value, holder)
         for name, edges in self._archive.edges.items():
@@ -343,21 +343,21 @@ class TenantImportEngine:
     def _require_catalogue(
         self, needed: dict[str, set[str]], reference: TenantReference, value: str, holder: dict[str, Any]
     ) -> None:
-        targets = self._targets_of(reference, holder)
-        if reference.kind == "global":
-            needed.setdefault("|".join(targets), set()).add(value)
-        elif reference.kind in ("internal", "polymorphic") and not any(value in self._table(t) for t in targets):
-            capable = tuple(t for t in targets if t in self._hybrid or t in self._catalogues)
-            if capable:
-                needed.setdefault("|".join(capable), set()).add(value)
+        capable = TenantExportEngine.catalogue_targets(reference, holder)
+        targets = TenantExportEngine.targets_of(reference, holder)
+        if capable and not any(value in self._table(target) for target in targets):
+            needed.setdefault("|".join(capable), set()).add(value)
 
     # ── rewriting ──────────────────────────────────────────────────────
 
-    def remap_document(self, collection: str, document: dict[str, Any], *, existing_global: set[str]) -> dict[str, Any]:
+    def remap_document(
+        self, collection: str, document: dict[str, Any], *, catalogue: Mapping[str, str]
+    ) -> dict[str, Any]:
         """The document as the target stores it: new ``_key``, every declared reference rewritten.
 
-        ``existing_global`` holds ``"<collection>/<key>"`` of every catalogue row the
-        target has (the service resolved :meth:`catalogue_needs`).
+        ``catalogue`` holds ``"<collection>/<archive key>" -> "<key here>"`` of every shared catalogue row the
+        service found here by name (:class:`~app.domain.engines.tenant_catalogue_names.CatalogueResolver`). A
+        reference it does not hold is cleared: a key of the archive never stays in a written row.
         """
         old_key = str(document["_key"])
         # A deep copy: ``archive_document`` copies the top level only, and the rewrite below assigns into nested
@@ -370,7 +370,7 @@ class TenantImportEngine:
         for path, reference in references.items():
             dotted: str = path
             segments: list[str] = dotted.split(".")
-            self._rewrite_path(rewritten, segments, reference, rewritten, existing_global)
+            self._rewrite_path(rewritten, segments, reference, rewritten, catalogue)
         if collection == "sites":
             _drop_unresolved_underlay(rewritten)
         if collection == "tasks":
@@ -387,7 +387,7 @@ class TenantImportEngine:
         return rewritten
 
     def remap_edge(
-        self, edge: dict[str, Any], *, existing_global: set[str], dry_run: bool = False
+        self, edge: dict[str, Any], *, catalogue: Mapping[str, str], dry_run: bool = False
     ) -> dict[str, Any] | None:
         """The edge with both ends rewritten, or ``None`` when an end has no place in the target.
 
@@ -409,7 +409,7 @@ class TenantImportEngine:
             return None
         ends: dict[str, str] = {}
         for end in ("_from", "_to"):
-            resolved = self._resolve_id(str(edge[end]), existing_global)
+            resolved = self._resolve_id(str(edge[end]), catalogue)
             if resolved is None:
                 return None
             ends[end] = resolved
@@ -462,55 +462,30 @@ class TenantImportEngine:
 
     # ── internals ──────────────────────────────────────────────────────
 
-    def _targets_of(self, reference: TenantReference, holder: dict[str, Any]) -> tuple[str, ...]:
-        """The collections *reference* may point into; *holder* carries the discriminator of a polymorphic one."""
-        if reference.kind == "polymorphic":
-            target = reference.by_value.get(str(holder.get(reference.discriminator or "")))
-            return (target,) if target else ()
-        return reference.targets
-
-    def _references_in(
-        self, collection: str, document: dict[str, Any]
-    ) -> list[tuple[TenantReference, str, dict[str, Any]]]:
-        """Every non-empty string value at a declared reference path of *document*, with the object that carries its
-        discriminator: the object itself for one that names its own target, else the document."""
-        found: list[tuple[TenantReference, str, dict[str, Any]]] = []
-        for path, reference in TenantExportEngine.references_of(collection).items():
-            dotted: str = path
-            segments: list[str] = dotted.split(".")
-            holders: list[Any] = _values_at(document, segments[:-1]) if reference.whole_object else [document]
-            for holder in holders:
-                if not isinstance(holder, dict):
-                    continue
-                for value in _values_at(holder, segments[-1:] if reference.whole_object else segments):
-                    if isinstance(value, str) and value:
-                        found += [(reference, value, holder)]
-        return found
-
     def _rewrite_path(
         self,
         node: Any,
         segments: list[str],
         reference: TenantReference,
         document: dict[str, Any],
-        existing_global: set[str],
+        catalogue: Mapping[str, str],
     ) -> None:
         if isinstance(node, list):
             for item in node:
-                self._rewrite_path(item, segments, reference, document, existing_global)
+                self._rewrite_path(item, segments, reference, document, catalogue)
             return
         if not isinstance(node, dict) or segments[0] not in node:
             return
         head, rest = segments[0], segments[1:]
         whole = reference.whole_object and len(rest) == 1
         if rest and not whole:
-            self._rewrite_path(node[head], rest, reference, document, existing_global)
+            self._rewrite_path(node[head], rest, reference, document, catalogue)
             return
 
         def rewritten(value: Any) -> Any:
             if whole:
-                return self._rewrite_object(value, rest[0], reference, existing_global)
-            return self._rewrite_value(value, reference, document, existing_global)
+                return self._rewrite_object(value, rest[0], reference, catalogue)
+            return self._rewrite_value(value, reference, document, catalogue)
 
         value = node[head]
         if isinstance(value, list):
@@ -520,15 +495,15 @@ class TenantImportEngine:
             result = rewritten(value)
             node[head] = None if result is _CLEARED else result
 
-    def _rewrite_object(self, value: Any, field: str, reference: TenantReference, existing_global: set[str]) -> Any:
+    def _rewrite_object(self, value: Any, field: str, reference: TenantReference, catalogue: Mapping[str, str]) -> Any:
         """An object that names its target (F-61) with its key rewritten, or cleared as a whole."""
         if not isinstance(value, dict) or field not in value:
             return value
-        key = self._rewrite_value(value[field], reference, value, existing_global)
+        key = self._rewrite_value(value[field], reference, value, catalogue)
         return _CLEARED if key is _CLEARED else {**value, field: key}
 
     def _rewrite_value(
-        self, value: Any, reference: TenantReference, holder: dict[str, Any], existing_global: set[str]
+        self, value: Any, reference: TenantReference, holder: dict[str, Any], catalogue: Mapping[str, str]
     ) -> Any:
         if not isinstance(value, str) or not value:
             return value
@@ -551,24 +526,24 @@ class TenantImportEngine:
         if kind == "attachment":
             if "/" in text:
                 return self.rewrite_storage_key(value)
-            return self._internal(value, ("attachments",), existing_global, required=reference.required)
-        if kind == "global":
-            return value
-        targets = self._targets_of(reference, holder)
+            return self._internal(value, ("attachments",), catalogue, required=reference.required)
+        targets = TenantExportEngine.targets_of(reference, holder)
         if not targets:
             self.nulled_references += 1
             return _CLEARED
-        return self._internal(value, targets, existing_global)
+        return self._internal(value, targets, catalogue)
 
     def _internal(
-        self, value: str, targets: tuple[str, ...], existing_global: set[str], *, required: bool = False
+        self, value: str, targets: tuple[str, ...], catalogue: Mapping[str, str], *, required: bool = False
     ) -> Any:
         for target in targets:
             mapped = self.mapping.get(target, {}).get(value)
             if mapped is not None:
                 return mapped
-        if any(f"{target}/{value}" in existing_global for target in targets):
-            return value
+        for target in targets:
+            here = catalogue.get(f"{target}/{value}")
+            if here is not None:
+                return here
         self.nulled_references += 1
         return self._key_factory() if required else _CLEARED
 
@@ -579,16 +554,15 @@ class TenantImportEngine:
             return self._target
         raise TenantArchiveError("IMPORT_FORMAT_UNSUPPORTED", "the archive carries a row of another tenant")
 
-    def _resolve_id(self, document_id: str, existing_global: set[str]) -> str | None:
+    def _resolve_id(self, document_id: str, catalogue: Mapping[str, str]) -> str | None:
         collection, _, key = document_id.partition("/")
         if collection == "tenants":
             return f"tenants/{self._target}" if key == self._source else None
         mapped = self._new_key(collection, key)
         if mapped is not None:
             return f"{collection}/{mapped}"
-        if document_id in existing_global:
-            return document_id
-        return None
+        here = catalogue.get(document_id)
+        return f"{collection}/{here}" if here is not None else None
 
 
 def _fill_reminder_type(task: dict[str, Any]) -> None:
@@ -645,15 +619,3 @@ def _drop_unresolved_underlay(site: dict[str, Any]) -> None:
     underlay = plan.get("underlay")
     if isinstance(underlay, dict) and not underlay.get("attachment_key"):
         del plan["underlay"]
-
-
-def _values_at(node: Any, segments: list[str]) -> list[Any]:
-    """Every value at *segments* in *node*, walking lists transparently (lists at the leaf are flattened)."""
-    if isinstance(node, list):
-        return [value for item in node for value in _values_at(item, segments)]
-    if not isinstance(node, dict) or segments[0] not in node:
-        return []
-    value = node[segments[0]]
-    if len(segments) > 1:
-        return _values_at(value, segments[1:])
-    return list(value) if isinstance(value, list) else [value]

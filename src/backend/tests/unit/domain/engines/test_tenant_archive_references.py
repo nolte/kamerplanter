@@ -27,7 +27,7 @@ def _engine(
     *, edges: dict[str, list[dict]] | None = None, level: str | None = "0123", **collections: list[dict]
 ) -> TenantImportEngine:
     archive = TenantArchive(
-        format="kamerplanter-tenant-export/1",
+        format="kamerplanter-tenant-export/2",
         source_tenant_key=SOURCE,
         source_migration=level,
         tenant={"name": "Garden", "slug": "garden"},
@@ -42,7 +42,11 @@ def _engine(
 
 
 def _row(engine: TenantImportEngine, collection: str, *, existing: frozenset[str] = frozenset()) -> dict:
-    return engine.remap_document(collection, engine._archive.collections[collection][0], existing_global=set(existing))
+    return engine.remap_document(
+        collection,
+        engine._archive.collections[collection][0],
+        catalogue={row_id: row_id.split("/", 1)[1] for row_id in existing},
+    )
 
 
 def _event(**fields: object) -> dict:
@@ -123,7 +127,7 @@ class TestTheOriginOfACopy:
         engine = _engine(nutrient_plans=[{"_key": "c", "tenant_key": SOURCE}], edges={"cloned_from": [edge]})
 
         assert engine.catalogue_needs() == ({}, {"nutrient_plans": {"origin"}})
-        assert engine.remap_edge(edge, existing_global=set()) is None
+        assert engine.remap_edge(edge, catalogue={}) is None
 
 
 class TestWhatWasGiven:
@@ -197,7 +201,7 @@ def test_a_plan_of_an_older_archive_is_never_joined_to_the_steps_of_another_gard
     edge = {"_from": "workflow_templates/w", "_to": "task_templates/step"}
     engine = _engine(workflow_templates=[{"_key": "w", "tenant_key": SOURCE}], edges={"wf_contains": [edge]})
 
-    assert engine.remap_edge(edge, existing_global={"task_templates/step"}) is None
+    assert engine.remap_edge(edge, catalogue={"task_templates/step": "step"}) is None
     assert engine.nulled_references == 1
 
 
@@ -257,7 +261,7 @@ class TestPhotos:
                 {"_key": "i1", "tenant_key": SOURCE, "attachment_id": "gone", "pest_key": "p", "contributed_by": "u"}
             ]
         )
-        row = _row(engine, "pest_image_contributions")
+        row = _row(engine, "pest_image_contributions", existing=frozenset({"pests/p"}))
 
         assert row["attachment_id"].startswith("new-") and row["attachment_id"] != row["_key"]
         assert PestImageContribution.model_validate(row)
@@ -300,7 +304,7 @@ def test_the_edge_of_a_propagated_plant_does_not_refuse_the_archive() -> None:
         propagation_events=[{"_key": "e1", "tenant_key": SOURCE}],
         edges={"descended_from": [edge]},
     )
-    rewritten = engine.remap_edge(edge, existing_global=set())
+    rewritten = engine.remap_edge(edge, catalogue={})
     assert rewritten is not None
     assert rewritten["propagation_event_key"] == engine.mapping["propagation_events"]["e1"]
 

@@ -321,7 +321,7 @@ class TestAnImportRecordNamesAnErasedMemberNoMore:
             TenantImportRequest(
                 requested_by_user_key="import-admin",
                 status="awaiting_start",
-                source_format="kamerplanter-tenant-export/1",
+                source_format="kamerplanter-tenant-export/2",
                 requested_at=datetime(2026, 12, 9, 8, 0, tzinfo=UTC),
             )
         )

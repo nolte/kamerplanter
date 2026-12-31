@@ -19,7 +19,7 @@ SOURCE, TARGET = "ten-src", "ten-new"
 
 def _archive(**collections: list[dict]) -> TenantArchive:
     return TenantArchive(
-        format="kamerplanter-tenant-export/1",
+        format="kamerplanter-tenant-export/2",
         source_tenant_key=SOURCE,
         tenant={"name": "Garden", "slug": "garden"},
         collections=collections,
@@ -43,7 +43,7 @@ def test_every_document_gets_a_new_key_and_internal_references_follow() -> None:
     )
     engine = _engine(archive)
 
-    location = engine.remap_document("locations", archive.collections["locations"][0], existing_global=set())
+    location = engine.remap_document("locations", archive.collections["locations"][0], catalogue={})
 
     site_key = engine.mapping["sites"]["s1"]
     assert location["_key"] == engine.mapping["locations"]["l1"] != "l1"
@@ -54,7 +54,7 @@ def test_every_document_gets_a_new_key_and_internal_references_follow() -> None:
 def test_a_row_of_another_tenant_refuses_the_archive() -> None:
     archive = _archive(sites=[{"_key": "s1", "tenant_key": "ten-foreign"}])
     with pytest.raises(TenantArchiveError):
-        _engine(archive).remap_document("sites", archive.collections["sites"][0], existing_global=set())
+        _engine(archive).remap_document("sites", archive.collections["sites"][0], catalogue={})
 
 
 def test_accounts_are_mapped_or_pseudonymised() -> None:
@@ -67,7 +67,7 @@ def test_accounts_are_mapped_or_pseudonymised() -> None:
     )
     engine = _engine(archive, {"old-lead": "acc-lead"})
     rows = [
-        engine.remap_document("plant_diary_entries", d, existing_global=set())
+        engine.remap_document("plant_diary_entries", d, catalogue={})
         for d in archive.collections["plant_diary_entries"]
     ]
 
@@ -85,7 +85,7 @@ def test_a_first_generation_tombstone_is_kept_but_a_tenant_bound_pseudonym_becom
     )
     engine = _engine(archive)
     rows = [
-        engine.remap_document("plant_diary_entries", d, existing_global=set())
+        engine.remap_document("plant_diary_entries", d, catalogue={})
         for d in archive.collections["plant_diary_entries"]
     ]
 
@@ -96,7 +96,7 @@ def test_a_dangling_internal_pointer_is_cleared_never_kept() -> None:
     archive = _archive(plant_instances=[{"_key": "p1", "tenant_key": SOURCE, "mother_key": "gone", "slot_keys": []}])
     engine = _engine(archive)
 
-    plant = engine.remap_document("plant_instances", archive.collections["plant_instances"][0], existing_global=set())
+    plant = engine.remap_document("plant_instances", archive.collections["plant_instances"][0], catalogue={})
 
     assert plant["mother_key"] is None
     assert engine.nulled_references == 1
@@ -108,9 +108,9 @@ def test_a_hybrid_catalogue_reference_is_kept_only_when_the_target_has_the_globa
     assert engine.catalogue_requirements() == {"species": {"sp-1"}}
 
     kept = engine.remap_document(
-        "plant_instances", archive.collections["plant_instances"][0], existing_global={"species/sp-1"}
+        "plant_instances", archive.collections["plant_instances"][0], catalogue={"species/sp-1": "sp-1"}
     )
-    cleared = engine.remap_document("plant_instances", archive.collections["plant_instances"][0], existing_global=set())
+    cleared = engine.remap_document("plant_instances", archive.collections["plant_instances"][0], catalogue={})
 
     assert kept["species_key"] == "sp-1"
     assert cleared["species_key"] is None
@@ -124,9 +124,9 @@ def test_polymorphic_and_storage_references() -> None:
     )
     engine = _engine(archive)
 
-    task = engine.remap_document("tasks", archive.collections["tasks"][0], existing_global=set())
-    attachment = engine.remap_document("attachments", archive.collections["attachments"][0], existing_global=set())
-    plant = engine.remap_document("plant_instances", archive.collections["plant_instances"][0], existing_global=set())
+    task = engine.remap_document("tasks", archive.collections["tasks"][0], catalogue={})
+    attachment = engine.remap_document("attachments", archive.collections["attachments"][0], catalogue={})
+    plant = engine.remap_document("plant_instances", archive.collections["plant_instances"][0], catalogue={})
 
     assert task["entity_key"] == engine.mapping["plant_instances"]["p1"]
     assert attachment["storage_key"] == f"t/{TARGET}/plant/2026/10/a1.jpg"
@@ -147,7 +147,7 @@ def test_an_older_archive_brings_no_unsourced_all_clear(level: str | None, expec
     archive = _archive(species=[{"_key": "s", "tenant_key": SOURCE, "scientific_name": "Hedera", "toxicity": stored}])
     engine = _engine(archive.model_copy(update={"source_migration": level}))
 
-    row = engine.remap_document("species", archive.collections["species"][0], existing_global=set())
+    row = engine.remap_document("species", archive.collections["species"][0], catalogue={})
 
     assert row["toxicity"] == expected
 
@@ -166,7 +166,7 @@ def test_a_care_task_of_an_older_archive_gets_its_reminder_type() -> None:
     engine = _engine(archive)
 
     types = {
-        row["_key"]: engine.remap_document("tasks", dict(row), existing_global=set()).get("reminder_type")
+        row["_key"]: engine.remap_document("tasks", dict(row), catalogue={}).get("reminder_type")
         for row in archive.collections["tasks"]
     }
 
@@ -192,9 +192,9 @@ def test_edges_keep_only_ends_with_a_place_in_the_target() -> None:
     archive = _archive(sites=[{"_key": "s1", "tenant_key": SOURCE}], locations=[{"_key": "l1", "site_key": "s1"}])
     engine = _engine(archive)
 
-    inside = engine.remap_edge({"_key": "e1", "_from": "sites/s1", "_to": "locations/l1"}, existing_global=set())
-    onto_tenant = engine.remap_edge({"_from": f"tenants/{SOURCE}", "_to": "sites/s1"}, existing_global=set())
-    onto_account = engine.remap_edge({"_from": "users/u1", "_to": "sites/s1"}, existing_global=set())
+    inside = engine.remap_edge({"_key": "e1", "_from": "sites/s1", "_to": "locations/l1"}, catalogue={})
+    onto_tenant = engine.remap_edge({"_from": f"tenants/{SOURCE}", "_to": "sites/s1"}, catalogue={})
+    onto_account = engine.remap_edge({"_from": "users/u1", "_to": "sites/s1"}, catalogue={})
 
     assert inside == {
         "_from": f"sites/{engine.mapping['sites']['s1']}",
@@ -210,7 +210,7 @@ class TestTheArchiveFormat:
         writer = TenantArchiveWriter(buffer, max_bytes=None)
         writer.write_json("tenant.json", {"name": "Garden", "slug": "garden"})
         writer.write_lines("collections/sites.jsonl", [[{"_key": "s1", "tenant_key": SOURCE}]])
-        writer.finish({"format": "kamerplanter-tenant-export/1", "source_tenant_key": SOURCE})
+        writer.finish({"format": "kamerplanter-tenant-export/2", "source_tenant_key": SOURCE})
         return buffer.getvalue()
 
     def test_a_written_archive_reads_back(self) -> None:
@@ -255,7 +255,7 @@ def test_an_underlay_follows_its_attachment_to_the_new_key() -> None:
     archive = _archive(sites=[_site_with_underlay("a1")], attachments=[{"_key": "a1", "tenant_key": SOURCE}])
     engine = _engine(archive)
 
-    site = engine.remap_document("sites", archive.collections["sites"][0], existing_global=set())
+    site = engine.remap_document("sites", archive.collections["sites"][0], catalogue={})
 
     assert site["plan"]["underlay"]["attachment_key"] == engine.mapping["attachments"]["a1"] != "a1"
 
@@ -264,7 +264,7 @@ def test_an_underlay_whose_attachment_is_not_in_the_archive_is_dropped_not_half_
     archive = _archive(sites=[_site_with_underlay("missing")])
     engine = _engine(archive)
 
-    site = engine.remap_document("sites", archive.collections["sites"][0], existing_global=set())
+    site = engine.remap_document("sites", archive.collections["sites"][0], catalogue={})
 
     assert "underlay" not in site["plan"] and site["plan"]["plan_revision"] == 1
 
@@ -275,8 +275,8 @@ def test_remapping_a_row_twice_gives_the_same_row_because_the_archive_is_not_rew
     engine = _engine(archive)
     row = archive.collections["sites"][0]
 
-    first = engine.remap_document("sites", row, existing_global=set())
-    second = engine.remap_document("sites", row, existing_global=set())
+    first = engine.remap_document("sites", row, catalogue={})
+    second = engine.remap_document("sites", row, catalogue={})
 
     assert first == second and row["plan"]["underlay"]["attachment_key"] == "a1"
 
@@ -315,7 +315,7 @@ class TestProvenanceReferences:
         archive.collections["bed_templates"] = [{"_key": "tpl-1", "tenant_key": SOURCE}]
 
         engine = _engine(archive)
-        bed = engine.remap_document("locations", archive.collections["locations"][0], existing_global=set())
+        bed = engine.remap_document("locations", archive.collections["locations"][0], catalogue={})
 
         assert engine.optional_catalogue_requirements() == {}
         assert bed["template_key"] == engine.mapping["bed_templates"]["tpl-1"]
@@ -325,7 +325,7 @@ class TestProvenanceReferences:
         archive = self._bed_archive(template_key="tpl-gone", soil_profile={"substrate_key": "sub-gone"})
         engine = _engine(archive)
 
-        bed = engine.remap_document("locations", archive.collections["locations"][0], existing_global=set())
+        bed = engine.remap_document("locations", archive.collections["locations"][0], catalogue={})
 
         assert bed["template_key"] is None and bed["soil_profile"]["substrate_key"] is None
         assert engine.nulled_references == 2
@@ -337,7 +337,7 @@ class TestProvenanceReferences:
         bed = engine.remap_document(
             "locations",
             archive.collections["locations"][0],
-            existing_global={"bed_templates/sys_bed_2x1", "substrates/sub-global"},
+            catalogue={"bed_templates/sys_bed_2x1": "sys_bed_2x1", "substrates/sub-global": "sub-global"},
         )
 
         assert bed["template_key"] == "sys_bed_2x1" and bed["soil_profile"]["substrate_key"] == "sub-global"
@@ -352,7 +352,7 @@ _VALID_TENANT = {"name": "Garden", "slug": "garden", "settings": {}}
 
 def _modelled(tenant: dict | None = None, edges: dict[str, list[dict]] | None = None, **collections: list[dict]):
     return TenantArchive(
-        format="kamerplanter-tenant-export/1",
+        format="kamerplanter-tenant-export/2",
         source_tenant_key=SOURCE,
         tenant=_VALID_TENANT if tenant is None else tenant,
         collections=collections,
@@ -376,13 +376,13 @@ def _bed(key: str = "l1", **fields: object) -> dict:
 
 
 #: The target's catalogue rows the rows below name (the write resolves against the same set).
-_CATALOGUE = {"species/sp-1"}
+_CATALOGUE = {"species/sp-1": "sp-1"}
 _SITE = {"_key": "s1", "tenant_key": SOURCE, "name": "Garden"}
 
 
 def _check(archive: TenantArchive, **kwargs: object) -> None:
     """The document check as the service runs it: every row rewritten against the target's catalogue."""
-    _engine(archive).validate_models(existing_global=_CATALOGUE, **kwargs)  # type: ignore[arg-type]
+    _engine(archive).validate_models(catalogue=_CATALOGUE, **kwargs)  # type: ignore[arg-type]
 
 
 def _refusal(archive: TenantArchive, **kwargs: object) -> TenantArchiveError:
@@ -530,7 +530,7 @@ class TestTheDocumentCheck:
         """No dry run against an empty catalogue: the species the target has is no finding."""
         _check(_modelled(plant_instances=[_plant()]))
         with pytest.raises(TenantArchiveError) as caught:
-            _engine(_modelled(plant_instances=[_plant()])).validate_models(existing_global=set())
+            _engine(_modelled(plant_instances=[_plant()])).validate_models(catalogue={})
         assert caught.value.entries == ["plant_instances/p1: species_key"]  # what an empty set would have refused
 
     def test_a_dict_key_or_a_forbidden_field_name_never_shows(self) -> None:

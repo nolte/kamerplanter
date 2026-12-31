@@ -17,9 +17,9 @@ from __future__ import annotations
 import re
 from collections.abc import Mapping
 from datetime import datetime, timedelta
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator, model_validator
 
 from app.common.enums import AdminScope, TenantRole
 
@@ -94,6 +94,22 @@ type TenantExportFailureReason = Literal[
     "too_large", "not_importable", "tenant_not_exportable", "storage_unavailable", "internal_error"
 ]
 
+#: Why a shared catalogue row an archive names has no place in an installation (F-56, #3393): ``missing`` - no shared
+#: row has the name; ``ambiguous`` - several have; ``ambiguous_in_source`` - several had where the archive was written;
+#: ``own_species`` - the row belongs to a species the garden owns, and such rows do not travel yet (F-62); ``unnamed`` -
+#: the row stands in the source, but nothing names it.
+type CatalogueRefusalReason = Literal["missing", "ambiguous", "ambiguous_in_source", "own_species", "unnamed"]
+
+
+class CatalogueRefusal(BaseModel):
+    """One shared catalogue row of an archive that an import does not place, by the name the archive gives it."""
+
+    catalogue: str
+    #: The names its natural key consists of; for a row nothing names its key in the archive.
+    name: str
+    reason: CatalogueRefusalReason
+
+
 #: Entries a failed export or import keeps on its record (REQ-056 §8.3, §8.4 v1.9).
 MAX_FAILURE_ENTRIES = 200
 
@@ -113,6 +129,8 @@ class TenantExportRequest(BaseModel):
     #: ``not_importable``: at most :data:`MAX_FAILURE_ENTRIES` affected entries — part and object paths, catalogue
     #: rows, or ``<collection>/<key>: <field path>`` of a row the data model refuses (#3204); never a value.
     failure_entries: list[str] = Field(default_factory=list)
+    #: ``completed``: the catalogue rows an import of this archive refuses until an admin has settled them (F-56).
+    catalogue_notes: list[CatalogueRefusal] = Field(default_factory=list)
     #: The archive's object-storage key (``t/<tenant>/tenant_export/<export_key>.zip``). The spec
     #: draft named an attachment key; the archive has no attachment record (it must not count
     #: against the storage quota, nor be exported itself), so the request holds the object key.
@@ -194,7 +212,7 @@ class TenantImportRequest(BaseModel):
     #: The platform admin who uploaded the archive (stays the uploader whoever starts it, F-17 acceptance-4).
     requested_by_user_key: str
     status: TenantImportStatus = "pending"
-    #: The format the import reads (``kamerplanter-tenant-export/1``); the reader refuses any other.
+    #: The format the import reads (``kamerplanter-tenant-export/2``); the reader refuses any other.
     source_format: str
     #: The uploaded archive: kept from the upload through the pre-check and every failed start (F-17 acceptance-6),
     #: deleted when the import completes or the record ends ``failed`` or ``expired`` (on ``expired`` the key stays
@@ -234,11 +252,14 @@ class TenantImportRequest(BaseModel):
     #: A code (``IMPORT_*`` or a quota code), never an exception text.
     failure_reason: str | None = None
     #: At most :data:`MAX_FAILURE_ENTRIES` entries the failure names, for every code (REQ-056 §8.4 v1.9): identifiers
-    #: from the archive (catalogue, member and row keys, part and object paths with a stated type), never a content.
+    #: from the archive (names of shared catalogue rows, member and row keys, part and object paths with a stated type),
+    #: never a content.
     #: Each printable (no control or bidi characters), cut to 256 characters, all within 16 KiB (#3140 review).
     failure_entries: list[str] = Field(default_factory=list)
     #: The ``IMPORT_MISSING_CATALOG_ENTRIES`` subset of ``failure_entries``, kept for existing clients.
     missing_catalog_entries: list[str] = Field(default_factory=list)
+    #: The catalogue rows the failure names, each with its reason (F-56); ``failure_entries`` holds the same as text.
+    catalogue_refusals: list[CatalogueRefusal] = Field(default_factory=list)
     requested_at: datetime
     completed_at: datetime | None = None
     updated_at: datetime | None = None
@@ -282,6 +303,36 @@ class TenantArchiveMember(BaseModel):
     joined_at: str | None = None
 
 
+#: What one text of ``catalogue.jsonl`` may hold; a name in the catalogue is far shorter.
+MAX_CATALOGUE_TEXT = 2000
+
+
+class ArchivedCatalogueEntry(BaseModel):
+    """One line of ``catalogue.jsonl``: a shared catalogue row the archive refers to, by name (F-56, #3393).
+
+    ``name`` holds the fields of the row's natural key (:data:`~app.domain.engines.catalogue_identity.CATALOGUE_KEYS`);
+    a field that refers to another row holds that row's key **in the archive**, which has a line of its own or is a
+    record of the garden. An uploaded archive is untrusted: no field is coerced and every text is bounded.
+    """
+
+    model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
+
+    collection: Annotated[str, StringConstraints(min_length=1, max_length=64)]
+    key: Annotated[str, StringConstraints(min_length=1, max_length=254)]
+    #: ``None``: the row stands in the source, but nothing names it.
+    name: (
+        dict[
+            Annotated[str, StringConstraints(max_length=64)],
+            Annotated[str, StringConstraints(max_length=MAX_CATALOGUE_TEXT)],
+        ]
+        | None
+    ) = None
+    #: With the key the proof that a row of the **same** installation is still this one, after a rename as well.
+    created_at: Annotated[str, StringConstraints(max_length=64)] | None = None
+    #: Several shared rows of the source have the name: nobody can say which one an importer would mean.
+    ambiguous: bool = False
+
+
 class TenantArchiveReadings(BaseModel):
     """What the reader found in ``timeseries/readings.csv`` (F-16): row counts per series and the first raw instant.
 
@@ -315,6 +366,8 @@ class TenantArchive(BaseModel):
     collections: dict[str, list[dict[str, object]]] = Field(default_factory=dict)
     edges: dict[str, list[dict[str, object]]] = Field(default_factory=dict)
     members: list[TenantArchiveMember] = Field(default_factory=list)
+    #: The shared catalogue rows the records and edges refer to (``catalogue.jsonl``, F-56).
+    catalogue: list[ArchivedCatalogueEntry] = Field(default_factory=list)
     objects: dict[str, bytes] = Field(default_factory=dict)
     #: The unpacked length of every ``objects/`` part, by path, as read from the archive — filled whether the
     #: reader kept the bytes in ``objects`` or only streamed them (``read_tenant_archive(keep_objects=False)``,
