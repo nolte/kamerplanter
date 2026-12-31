@@ -155,10 +155,6 @@ class Tasks:
     def has_recurrence_follow_up(self, _key: str, *, tenant_key: str) -> bool:
         return False
 
-    def get_blocking_tasks(self, _key: str) -> list[dict[str, Any]]:
-        """Asked once a task is completed late: a task due today is, from noon (UTC) on."""
-        return []
-
     def create_task_cloned_from_edge(self, _clone: str, _source: str) -> None: ...
 
     def create_task_activity_edge(self, _task: str, _activity: str) -> None: ...
@@ -196,7 +192,12 @@ class World:
         return fake_transition(tasks=self.tasks, notifications=self.inbox, stores=[self.tasks.rows])
 
     def _complete(
-        self, writes: Iterable[Any], *, tenant_key: str, follow_up: Callable[[TransitionContext], None] | None = None
+        self,
+        writes: Iterable[Any],
+        *,
+        tenant_key: str,
+        follow_up: Callable[[TransitionContext], None] | None = None,
+        spent_seconds: float = 0.0,
     ) -> None:
         with self._transition(tenant_key=tenant_key) as context:
             for write in writes:
