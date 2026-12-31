@@ -142,6 +142,7 @@ class Bench:
 
         task_repo = MagicMock()
         task_repo.find_open_care_task.side_effect = lambda *_a, **_k: self.tasks[-1] if self.tasks else None
+        task_repo.write_pending_due_date.side_effect = self._move
         task_repo.create_task.side_effect = self._create_task
         task_repo.update_task.side_effect = lambda _key, task: task
         task_repo.list_deferred_watering_tasks.return_value = []
@@ -159,6 +160,10 @@ class Bench:
         )
         if self.stored is None:
             self.service.get_or_create_profile("p1", may_create=True, tenant_key=TENANT)
+
+    def _move(self, task: Task, *, tenant_key: str, due_date: datetime, instruction: str) -> Task:
+        self.tasks[-1] = task.model_copy(update={"due_date": due_date, "instruction": instruction})
+        return self.tasks[-1]
 
     def _store(self, profile: CareProfile) -> CareProfile:
         self.stored = profile

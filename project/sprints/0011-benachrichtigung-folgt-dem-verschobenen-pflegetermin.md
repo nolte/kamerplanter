@@ -1,11 +1,11 @@
 ---
 number: 11
-status: planned
-started: null
+status: active
+started: 2026-12-31
 ended: null
 value_statement: Verschiebt sich ein Pflegetermin – durch Phasenwechsel, gelerntes Gießintervall oder Schlummern –, zeigt die Benachrichtigung den neuen Termin statt des alten.
 artifact_ref: null
-last_commit: null
+last_commit: c3f6dd19125aade8bef562ba4e7fd74b99bcddde
 roadmap_items: [R-15]
 features: [F-8, F-37, F-10]
 ---
@@ -48,11 +48,15 @@ F-30; F-10 behält nur die heute schaltbare Grenze.
 bis 10 weder `planned` noch `active` sind. F-8 `acceptance-5` und F-37
 `acceptance-3` setzen F-30 (Sprint 6) voraus.
 
+**Start am 2026-12-31.** F-8, F-37 und F-10 sind auf `in_progress` gesetzt und
+kommen in einem PR; R-15 ist seitdem `active` und der Wertsatz eingefroren.
+`last_commit` nennt den Stand von `develop` beim Start.
+
 ## Features
 
-- [F-8](../features/unify-notification-propagation.md) — status: ready
-- [F-37](../features/propagate-moved-due-dates.md) — status: ready
-- [F-10](../features/freeze-recurrence-propagation-boundaries.md) — status: ready
+- [F-8](../features/unify-notification-propagation.md) — status: in_progress
+- [F-37](../features/propagate-moved-due-dates.md) — status: in_progress
+- [F-10](../features/freeze-recurrence-propagation-boundaries.md) — status: in_progress
 
 ## Out of scope
 

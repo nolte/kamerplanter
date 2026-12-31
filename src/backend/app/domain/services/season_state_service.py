@@ -12,7 +12,7 @@ from __future__ import annotations
 import uuid
 from datetime import UTC, date, datetime
 from functools import partial
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 
 import structlog
 
@@ -42,9 +42,13 @@ logger = structlog.get_logger(__name__)
 
 _ENTITY = "SeasonState"
 
-#: A dormancy-care regime that could not be read — never equal to a real one, and
-#: never a reason to retime a task (F-8).
-_REGIME_UNKNOWN = object()
+
+class _Regime(NamedTuple):
+    """How a plant is cared for at one moment: before a season's side effects, or after them (F-8)."""
+
+    #: ``(dormancy_care_mode, dormancy_watering)``, ``None`` without a care profile.
+    care: tuple[bool, str | None] | None
+    watering_days: int | None
 
 
 class SeasonStateService:
@@ -204,7 +208,7 @@ class SeasonStateService:
                 self._safe(seasonal_tasks, plant.key or "", to_phase, plant_key=plant.key)
         elif to_phase == SeasonPhase.WINTER_DORMANCY:
             for plant in self._active_plants(site):
-                regime_before = self._read_regime(plant.key)
+                before = self._read_regime(plant.key, site.tenant_key)
                 self._safe(self._enter_dormancy, plant.key, plant_key=plant.key)
                 # ADR-006 E3 — also drive the biological growth phase to dormancy for
                 # effectively-perennial plants (not just the care mode above).
@@ -212,22 +216,22 @@ class SeasonStateService:
                     self._safe(self._phase_coupler.enter_dormancy, plant, plant_key=plant.key)
                 # After the coupler: the new growth phase's watering interval is the
                 # base the dormancy regime scales (F-8 AC-4).
-                self._safe(self._redetermine_watering, plant.key, site.tenant_key, regime_before, plant_key=plant.key)
+                self._safe(self._redetermine_watering, plant.key, site.tenant_key, before, plant_key=plant.key)
         elif to_phase == SeasonPhase.PRE_SPRING:
             for plant in self._active_plants(site):
-                regime_before = self._read_regime(plant.key)
+                before = self._read_regime(plant.key, site.tenant_key)
                 self._safe(self._leave_dormancy, plant.key, plant_key=plant.key)
                 # ADR-006 E3 — restart the perennial growth-phase cycle in lockstep
                 # with the season's spring reactivation (not two decoupled cycles).
                 if self._phase_coupler is not None:
                     self._safe(self._phase_coupler.restart_cycle, plant, plant_key=plant.key)
-                self._safe(self._redetermine_watering, plant.key, site.tenant_key, regime_before, plant_key=plant.key)
+                self._safe(self._redetermine_watering, plant.key, site.tenant_key, before, plant_key=plant.key)
                 self._safe(seasonal_tasks, plant.key or "", to_phase, plant_key=plant.key)
         elif to_phase == SeasonPhase.GROWING:
             for plant in self._active_plants(site):
-                regime_before = self._read_regime(plant.key)
+                before = self._read_regime(plant.key, site.tenant_key)
                 self._safe(self._leave_dormancy, plant.key, plant_key=plant.key)
-                self._safe(self._redetermine_watering, plant.key, site.tenant_key, regime_before, plant_key=plant.key)
+                self._safe(self._redetermine_watering, plant.key, site.tenant_key, before, plant_key=plant.key)
 
     def _enter_dormancy(self, plant_key: str) -> None:
         persisted = self._overwintering_repo.get_profile_by_plant_key(plant_key)
@@ -249,17 +253,18 @@ class SeasonStateService:
                 persisted.key, persisted.model_copy(update={"dormancy_care_active": False})
             )
 
-    def _read_regime(self, plant_key: str | None) -> object:
-        """The plant's dormancy-care regime, or :data:`_REGIME_UNKNOWN` when it cannot be read."""
+    def _read_regime(self, plant_key: str | None, tenant_key: str) -> _Regime | None:
+        """The plant's dormancy-care regime and watering interval, ``None`` when they cannot be read."""
         if not plant_key:
-            return _REGIME_UNKNOWN
+            return None
         try:
-            return self._dormancy.regime(plant_key)
+            days = self._care_service.watering_days_now(plant_key, tenant_key=tenant_key)
+            return _Regime(self._dormancy.regime(plant_key), days)
         except Exception as exc:  # noqa: BLE001 — resilient per-plant processing (AC-18)
             logger.warning("season_regime_read_failed", plant_key=plant_key, error=loggable_error(exc))
-            return _REGIME_UNKNOWN
+            return None
 
-    def _redetermine_watering(self, plant_key: str, tenant_key: str, regime_before: object) -> None:
+    def _redetermine_watering(self, plant_key: str, tenant_key: str, before: _Regime | None) -> None:
         """Move the open watering task — and its note — when the dormancy-care switch changed the cadence (F-8 AC-4).
 
         Entering or leaving the dormancy-care regime changes what
@@ -278,12 +283,14 @@ class SeasonStateService:
         the care service closes the open task instead, and on the way out of that
         regime creates the next one (operator decision 2026-11-27, #1061).
         """
-        if regime_before is _REGIME_UNKNOWN:
+        if before is None:
             return
-        regime_after = self._read_regime(plant_key)
-        if regime_after is _REGIME_UNKNOWN or regime_after == regime_before:
+        after = self._read_regime(plant_key, tenant_key)
+        if after is None or after.care == before.care:
             return
-        self._care_service.redetermine_open_care_task(plant_key, ReminderType.WATERING, tenant_key=tenant_key)
+        self._care_service.redetermine_open_care_task(
+            plant_key, ReminderType.WATERING, was=before.watering_days, tenant_key=tenant_key
+        )
 
     def _site_has_frost_exposure(self, site: Site) -> bool:
         """Whether the site qualifies for a season state (Issue #713).

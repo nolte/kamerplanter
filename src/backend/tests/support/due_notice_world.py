@@ -79,6 +79,16 @@ class Tasks:
     def get_task_or_raise(self, key: str) -> Task:
         return self.rows[key].model_copy(deep=True)
 
+    def find_tasks_by_completion_client_event_ids(self, ids: list[str], *, tenant_key: str) -> list[Task]:
+        return [
+            row.model_copy(deep=True)
+            for row in self.rows.values()
+            if row.tenant_key == tenant_key and row.completion_client_event_id in ids
+        ]
+
+    def client_event_tombstones(self, _ids: list[str], *, tenant_key: str) -> set[str]:
+        return set()
+
     def delete_task(self, key: str) -> bool:
         return self.rows.pop(key, None) is not None
 

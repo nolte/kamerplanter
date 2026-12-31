@@ -45,7 +45,7 @@ Jede Karte ist links farblich nach Dringlichkeit markiert:
 - **Neu zugewiesen** — weist du eine Aufgabe einem anderen Mitglied zu, erhält diese Person eine Zuweisungs-Benachrichtigung. Hast du die Aufgabe angelegt, wirst du weiterhin selbst an sie erinnert.
 - **Gelöscht** — löschst du eine Aufgabe, verschwindet auch ihre Benachrichtigung aus dem Center.
 - **Erledigt** — schließt du eine Aufgabe ab, gilt die zugehörige Benachrichtigung automatisch als erledigt und zählt nicht mehr im Ungelesen-Zähler.
-- **Gieß-Intervall geändert** — änderst du das Intervall einer Pflegeerinnerung (z. B. Gießen), aktualisiert sich die bestehende Erinnerungs-Benachrichtigung mit dem neuen Termin; es entsteht keine zweite, doppelte Erinnerung für dieselbe Pflanze und denselben Erinnerungstyp.
+- **Gieß-Intervall geändert** — änderst du das Intervall einer Pflegeerinnerung (z. B. Gießen), aktualisiert sich die bestehende Erinnerungs-Benachrichtigung mit dem neuen Termin; es entsteht keine zweite, doppelte Erinnerung für dieselbe Pflanze und denselben Erinnerungstyp. Dasselbe passiert, wenn das Intervall durch einen [Phasenwechsel](care-reminders.md#giessintervall-mit-der-phase) oder durch Lernen ein anderes wird und wenn du eine Pflegeerinnerung mit **Später** verschiebst.
 - **Pflege bestätigt** — bestätigst du eine Pflegeaufgabe (z. B. über die Pflege-Übersicht), gilt die zugehörige Benachrichtigung ebenfalls sofort als erledigt. Sie bleibt gelesen, bis die nächste Pflege fällig ist: Dann kündigt dieselbe Benachrichtigung den neuen Termin an und zählt wieder als ungelesen. In einem gemeinsamen Garten bekommt sie, wer zuletzt über die Pflege-Übersicht bestätigt hat.
 
 !!! note "Nur das In-App-Center reagiert sofort"

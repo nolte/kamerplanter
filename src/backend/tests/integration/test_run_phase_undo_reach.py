@@ -31,19 +31,26 @@ from app.api.v1.planting_runs.tenant_router import router as runs_router
 from app.api.v1.tasks.tenant_router import router as tasks_router
 from app.api.v1.watering_events.tenant_router import router as watering_events_router
 from app.api.v1.watering_logs.tenant_router import router as watering_logs_router
+from app.common import dependencies
 from app.common.auth import ACTIVE_TENANT_HEADER, get_current_user
-from app.common.enums import TenantRole
+from app.common.enums import ConfirmAction, ReminderType, TenantRole
 from app.common.error_handlers import app_error_handler
 from app.common.exceptions import KamerplanterError
+from app.data_access.arango.care_reminder_repository import ArangoCareReminderRepository
 from app.data_access.arango.lifecycle_repository import ArangoLifecycleRepository
 from app.data_access.arango.membership_repository import ArangoMembershipRepository
+from app.data_access.arango.notification_repository import ArangoNotificationRepository
 from app.data_access.arango.plant_instance_repository import ArangoPlantInstanceRepository
 from app.data_access.arango.planting_run_repository import ArangoPlantingRunRepository
+from app.data_access.arango.task_repository import ArangoTaskRepository
 from app.data_access.arango.transactions import TransactionCollection
 from app.domain.engines.run_phase_undo_engine import RunPhaseUndoEngine
 from app.domain.models.care_event import ANONYMIZED_MARKER, PERFORMED_BY_ANONYMISED
+from app.domain.models.care_reminder import CareConfirmation, CareProfile
 from app.domain.models.membership import Membership
 from app.domain.models.user import User
+from app.domain.services.care_reminder_service import build_care_reminder_task
+from app.domain.services.notification_propagation_service import NotificationPropagationService
 from app.domain.services.planting_run_service import PlantingRunService
 from app.migrations.framework.runner import run_pending_migrations
 from app.migrations.seeds.registry import run_seeds
@@ -1071,3 +1078,156 @@ def test_the_status_of_an_erased_account_reads_anonymised(client: TestClient, db
                     {"_key": entry["_key"], "undone_by_user_key": ANONYMIZED_MARKER}
                 )
     assert run.status()["last_undo"]["undone_by"] == PERFORMED_BY_ANONYMISED
+
+
+# --- The open watering task follows every way a phase changes (ADR-008 F-8 acceptance-4) ---
+
+#: Watering interval per phase; the species states none of its own here.
+_DAYS = {"vegetative": 4, "ripening": 9}
+
+
+def _with_open_watering(db: Any, run: Run) -> str:
+    """A plant of the run, watered yesterday, with the watering task and note its phase asks for."""
+    plant = run.plants[0]
+    for phase, days in _DAYS.items():
+        entry = db.collection("phase_sequence_entries").get(_phase(db, phase))
+        db.collection("phase_sequence_entries").update({"_key": entry["_key"], "override_watering_interval_days": None})
+        db.collection("phase_definitions").update(
+            {"_key": entry["phase_definition_key"], "watering_interval_days": days}
+        )
+    db.collection("species").update({"_key": _species_key(db), "watering_guide": None}, keep_none=False)
+    watered = datetime.now(UTC) - timedelta(days=1)
+    due = (watered + timedelta(days=_DAYS["vegetative"])).replace(hour=0, minute=0, second=0, microsecond=0)
+    profile = CareProfile(
+        plant_key=plant, watering_interval_days=7, watering_interval_source="template", winter_watering_multiplier=1.0
+    )
+    profile = ArangoCareReminderRepository(db).create_linked_profile(profile, plant)
+    ArangoCareReminderRepository(db).create_confirmation(
+        CareConfirmation(
+            plant_key=plant,
+            care_profile_key=profile.key or "",
+            reminder_type=ReminderType.WATERING,
+            action=ConfirmAction.CONFIRMED,
+            confirmed_at=watered,
+        )
+    )
+    task = ArangoTaskRepository(db).create_task(
+        build_care_reminder_task(
+            plant_key=plant,
+            plant_label=plant,
+            tenant_key="t-garden",
+            reminder_type=ReminderType.WATERING,
+            due_date=due,
+        )
+    )
+    NotificationPropagationService(ArangoNotificationRepository(db)).sync_care_notification(
+        tenant_key="t-garden",
+        plant_key=plant,
+        reminder_type=ReminderType.WATERING,
+        plant_label=plant,
+        due_date=due,
+        task_key=task.key,
+        user_key="u-lead",
+    )
+    return plant
+
+
+def _watering_days(db: Any, plant: str) -> tuple[int, int]:
+    """Days from the last watering to the open task, and to the day its note names."""
+    (task,) = db.collection("tasks").find({"entity_key": plant, "status": "pending"})
+    (note,) = db.collection("notifications").find({"group_key": f"care.watering:{plant}"})
+    watered = datetime.now(UTC).date() - timedelta(days=1)
+    task_day, note_day = (
+        datetime.fromisoformat(value).date() for value in (task["due_date"], note["data"]["due_date"])
+    )
+    return (task_day - watered).days, (note_day - watered).days
+
+
+def test_the_watering_task_follows_the_run_and_its_undo(client: TestClient, db: Any) -> None:
+    run = Run(client, db, "water-run")
+    plant = _with_open_watering(db, run)
+    assert _watering_days(db, plant) == (4, 4)
+
+    run.advance()
+    assert _watering_days(db, plant) == (9, 9)
+
+    assert run.undo().status_code == 200
+    assert _watering_days(db, plant) == (4, 4)
+
+
+def test_the_watering_task_follows_a_single_plant_and_the_deleted_entry(client: TestClient, db: Any) -> None:
+    run = Run(client, db, "water-single")
+    plant = _with_open_watering(db, run)
+    db.collection("run_contains").delete_match({"_to": f"plant_instances/{plant}"})
+
+    body = {"target_phase_key": _phase(db, "ripening"), "target_phase_name": "ripening", "force": True}
+    response = client.post(f"/api/v1/plant-instances/{plant}/phases/transition", json=body)
+    assert response.status_code in (200, 201), response.text
+    assert _watering_days(db, plant) == (9, 9)
+
+    (current,) = [entry for entry in _entries(db, plant) if entry.get("exited_at") is None]
+    response = client.delete(f"/api/v1/plant-instances/{plant}/phases/history/{current['_key']}")
+    assert response.status_code == 204, response.text
+    assert _watering_days(db, plant) == (4, 4)
+
+
+def test_the_watering_task_follows_the_phase_a_plant_takes_from_its_run(client: TestClient, db: Any) -> None:
+    run = Run(client, db, "water-detach")
+    plant = _with_open_watering(db, run)
+    db.collection("planting_runs").update({"_key": run.key, "current_phase_key": _phase(db, "ripening")})
+
+    response = client.post(f"{run.url}/plants/{plant}/detach", json={"reason": "moved"})
+
+    assert response.status_code == 200, response.text
+    assert db.collection("plant_instances").get(plant)["current_phase_key"] == _phase(db, "ripening")
+    assert _watering_days(db, plant) == (9, 9)
+
+
+def test_a_task_completed_while_the_run_changes_phase_stays_completed(
+    client: TestClient, db: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = Run(client, db, "water-race")
+    plant = _with_open_watering(db, run)
+    find = ArangoTaskRepository.find_open_care_task
+    completed: list[str] = []
+
+    def find_then_somebody_completes(self: ArangoTaskRepository, *args: Any, **kwargs: Any) -> Any:
+        task = find(self, *args, **kwargs)
+        if task is not None and not completed:
+            db.collection("tasks").update({"_key": task.key, "status": "completed"})
+            completed.append(task.key or "")
+        return task
+
+    monkeypatch.setattr(ArangoTaskRepository, "find_open_care_task", find_then_somebody_completes)
+    run.advance()
+
+    assert db.collection("tasks").get(completed[0])["status"] == "completed"
+    (note,) = ArangoNotificationRepository(db).list_by_group_key(f"care.watering:{plant}", tenant_key="t-garden")
+    assert (datetime.fromisoformat(note.data["due_date"]).date() - datetime.now(UTC).date()).days == 3, "as before"
+
+
+@pytest.mark.parametrize("way", ["transition", "undo"])
+def test_the_reminders_of_a_run_follow_together_once_the_run_is_stored(
+    client: TestClient, db: Any, monkeypatch: pytest.MonkeyPatch, way: str
+) -> None:
+    """Whether a plan waters a plant depends on the phase of the run, and is read once for all its plants."""
+    run = Run(client, db, f"water-shared-{way}")
+    for _plant in list(run.plants):
+        run.plants.insert(0, run.plants.pop())
+        _with_open_watering(db, run)
+    if way == "undo":
+        run.advance()
+    read_on: list[str] = []
+
+    def plan_set(_tenant_key: str) -> set[str]:
+        read_on.append(db.collection("planting_runs").get(run.key)["current_phase_key"])
+        return set()
+
+    monkeypatch.setattr(dependencies, "_plants_watered_by_a_plan", plan_set)
+    if way == "undo":
+        assert run.undo().status_code == 200
+    else:
+        run.advance()
+
+    assert read_on == [_phase(db, "vegetative" if way == "undo" else "ripening")]
+    assert {_watering_days(db, plant) for plant in run.plants} == {(4, 4) if way == "undo" else (9, 9)}

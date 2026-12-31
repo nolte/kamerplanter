@@ -1,7 +1,9 @@
 import time
 from collections.abc import Callable, Collection, Sequence
+from copy import copy
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
+from functools import cache
 from itertools import takewhile
 from typing import Any, NamedTuple
 
@@ -78,6 +80,7 @@ from app.domain.services.notification_propagation_service import (
     is_due_by_today,
     utc_day,
 )
+from app.domain.services.phase_change_follower import PhaseChangeFollower
 from app.domain.services.plant_hemisphere import Hemisphere, HemisphereCache, hemisphere_of_plant
 from app.domain.services.species_visibility import readable_cultivar, readable_species
 from app.domain.services.watering_deferral_service import answers_deferred_reminder
@@ -972,7 +975,9 @@ class CareReminderService:
         tenant_key: str,
         user_key: str,
         only_if_changed: bool = False,
-    ) -> bool:
+        never_into_the_past: bool = False,
+        never_sooner: bool = False,
+    ) -> Task | None:
         """Move a pending care task to the cadence *profile* now yields — and its note with it.
 
         The two halves are one step on purpose (#622 + #742, ADR-008 F-8): the task's
@@ -987,34 +992,179 @@ class CareReminderService:
                 the stored one. The comparison is on the date only: a text that
                 differs is no cadence change. An explicit interval edit always writes (its prior
                 behaviour).
+            never_into_the_past: A shorter interval makes the reminder due today at the earliest, not overdue after
+                the fact, and leaves one that is due already where it is.
+            never_sooner: Only a later day is written; an earlier one leaves the task where it is.
 
         Returns:
-            Whether the task was retimed.
+            The task as stored, or ``None`` when nothing was written: no other date, or the task was completed,
+            started or moved since it was read. What the user did meanwhile stays, and so does the notification.
         """
         if self._task_repo is None or task.watering_deferral is not None:
-            return False
+            return None
         due_dt, instruction = self._compute_care_reschedule(profile, reminder_type, profile.plant_key)
         if due_dt is None:
-            return False
+            return None
+        if task.due_date is not None and utc_day(due_dt) < utc_day(task.due_date):
+            if never_sooner:
+                return None
+            if never_into_the_past:
+                today = today_utc()
+                due_dt = max(due_dt, datetime(today.year, today.month, today.day, tzinfo=UTC))
+                if utc_day(due_dt) >= utc_day(task.due_date):
+                    return None
         new_instruction = instruction if instruction is not None else task.instruction
+        no_longer_due = is_due_by_today(task.due_date) and not is_due_by_today(due_dt)
         if only_if_changed and task.due_date == due_dt:
-            return False
-        task.due_date = due_dt
-        task.instruction = new_instruction
-        self._task_repo.update_task(task.key or "", task)
+            return None
+        written = self._task_repo.write_pending_due_date(
+            task, tenant_key=tenant_key, due_date=due_dt, instruction=new_instruction
+        )
+        if written is None:
+            return None
         # #742 — the in-app care notification follows the new cycle (single entry).
         # The occurrence itself is unchanged (only its date moved), so the note is
         # retimed in place and keeps whatever read state the user gave it (#769).
         self._propagate_care_reschedule(
-            profile, reminder_type, tenant_key, user_key, due_dt, task.key, announces_new_task=False
+            profile,
+            reminder_type,
+            tenant_key,
+            user_key,
+            due_dt,
+            task.key,
+            announces_new_task=False,
+            settles_overdue=no_longer_due,
         )
-        return True
+        return written
+
+    def phase_change_follower(self) -> PhaseChangeFollower:
+        """:meth:`follow_phase_change` for all plants of one change; which plants a plan waters is read once for it."""
+        shared = copy(self)
+        if self._plants_watered_by_a_plan is not None:
+            shared._plants_watered_by_a_plan = cache(self._plants_watered_by_a_plan)
+        return shared.follow_phase_change
+
+    def follow_phase_change(self, plant_key: str, *, previous_phase_key: str | None, tenant_key: str) -> Task | None:
+        """Retime the open watering task and its notification after the plant changed phase (F-8 acceptance-4).
+
+        Called once the plant stands in its new phase, whichever way it got there: alone, with its run, detached from
+        it, or back by an undo. See :meth:`_follow_changed_interval` for what stays. Nothing is created and nothing
+        closed here: that is left to the daily run (REQ-022 "Ruhephasen"), so a phase change never adds a watering.
+        """
+        plant = self._owned_plant(plant_key, tenant_key)
+        if plant is None or not previous_phase_key or previous_phase_key == plant.current_phase_key:
+            return None
+        profile = self._repo.get_profile_by_plant_key(plant_key)
+        if profile is None:
+            return None
+        previous_phase = self._phase_watering(plant.model_copy(update={"current_phase_key": previous_phase_key}))
+        return self._follow_changed_interval(
+            profile,
+            ReminderType.WATERING,
+            was=self._interval_now(profile, ReminderType.WATERING, phase=previous_phase),
+            answers=None,
+            tenant_key=tenant_key,
+        )
+
+    def _follow_changed_interval(
+        self,
+        profile: CareProfile,
+        reminder_type: ReminderType,
+        *,
+        was: int | None,
+        answers: Sequence[CareConfirmation] | None,
+        tenant_key: str,
+    ) -> Task | None:
+        """Move the plant's open task to the interval *profile* yields now, where it was *was* before (F-8).
+
+        The one decision for every change nobody made by editing the interval: phase, season and learning.
+        Only a task that waits on the date the reminders gave it is moved. It stays where the user or the rain put it:
+        postponed, taken back from a deferral, deferred, reopened, in progress, a series, or on any date that does not
+        follow from an answer to the reminder. An unchanged interval therefore never resets a date set by hand, and a
+        changed one does not either. One case cannot be told apart: an overdue task moved by hand to a day up to today
+        looks like one a shorter interval made due there; a longer interval then moves it on, which waters less.
+
+        Args:
+            answers: The plant's answers to this reminder up to the change; read here when ``None``.
+        """
+        now = self._interval_now(profile, reminder_type)
+        if self._task_repo is None or was is None or now is None or was == now:
+            return None
+        plant_key = profile.plant_key
+        task = self._task_repo.find_open_care_task(plant_key, reminder_type, tenant_key, include_completed_today=False)
+        if task is None or task.status != TaskStatus.PENDING or task.recurrence_rule or task.reopened_at is not None:
+            return None
+        if task.postponed_from is not None or task.was_deferred:
+            return None
+        if answers is None:
+            answers = self._repo.get_confirmations_by_plant(plant_key, reminder_type, limit=10)
+        moves = self._stands_on_a_generated_date(task, answers, was)
+        if not moves and not self._stands_on_a_generated_date(task, answers, now):
+            return None
+        if reminder_type in (ReminderType.WATERING, ReminderType.FERTILIZING) and self._plan_waters(
+            plant_key, tenant_key
+        ):
+            return None
+        plant = self._owned_plant(plant_key, tenant_key)
+        if plant is None:
+            return None
+        silenced = reminder_type in silenced_reminder_types(self.current_phase_name(plant), profile)
+        if silenced and task.is_from_care_automation:
+            return None
+        if moves:
+            retimed = self._retime_care_task(
+                profile,
+                reminder_type,
+                task,
+                tenant_key=tenant_key,
+                user_key="",
+                only_if_changed=True,
+                never_into_the_past=True,
+                # The daily run does not close a task it did not create, so an earlier day would water a dry plant.
+                never_sooner=silenced,
+            )
+            if retimed is not None:
+                return retimed
+        # Moved by an earlier run whose notification write may have failed; a repeat makes up for it.
+        self._repair_notification_date(plant_key, reminder_type, tenant_key)
+        return None
+
+    def _repair_notification_date(self, plant_key: str, reminder_type: ReminderType, tenant_key: str) -> None:
+        """Bring the notification of the plant's open care task to the task's date where it names another one.
+
+        Reads the task again: the caller's copy may be older than a write that just won over it.
+        """
+        if self._task_repo is None:
+            return
+        task = self._task_repo.find_open_care_task(plant_key, reminder_type, tenant_key, include_completed_today=False)
+        if task is not None:
+            self._propagate(lambda p: p.follow_care_task_date(task))
+
+    @staticmethod
+    def _stands_on_a_generated_date(task: Task, answers: Sequence[CareConfirmation], interval: int) -> bool:
+        """Whether the task's date follows from an answer and *interval*.
+
+        It does one interval after an answer. It also does on any day after that up to today: a reminder whose day had
+        passed when the interval became shorter was made due on the day of the change, and stays there until it is done.
+        """
+        latest = max(answers, key=lambda answer: answer.confirmed_at, default=None)
+        if task.due_date is None or latest is None or latest.action == ConfirmAction.SNOOZED:
+            return False
+        day = utc_day(task.due_date)
+        if (day - utc_day(latest.confirmed_at)).days > interval and day <= today_utc():
+            return True
+        return any(
+            (day - utc_day(answer.confirmed_at)).days in (interval, answer.interval_at_time)
+            for answer in answers
+            if answer.action != ConfirmAction.SNOOZED
+        )
 
     def redetermine_open_care_task(
         self,
         plant_key: str,
         reminder_type: ReminderType,
         *,
+        was: int | None,
         tenant_key: str,
     ) -> Task | None:
         """Retime the plant's open care task after an ENGINE-driven interval change (F-8 AC-4).
@@ -1027,8 +1177,9 @@ class CareReminderService:
         notification with it. This is that edge: the caller has just changed what
         the engine answers, and the open task and its note follow in the same pass.
 
-        Only a ``PENDING`` task is moved (an ``IN_PROGRESS`` one is being worked
-        on), and never one the soil-water balance deferred (F-30 acceptance-5). The notification is retimed in
+        ``was`` is the interval before the change (:meth:`watering_days_now`). Which task moves and how far decides
+        :meth:`_follow_changed_interval`, as for a phase change: a date set by hand, postponed or deferred stays, and
+        a shorter interval makes nothing overdue. The notification is retimed in
         place and keeps its recipient and read state; with no existing note there is nothing to follow and none is
         created.
 
@@ -1040,7 +1191,7 @@ class CareReminderService:
           (:meth:`_close_care_task_without_care`). Left standing, it kept its
           pre-dormancy date and its note kept escalating as overdue all winter.
           A phase that silences watering (#3446) closes it as well, but only a task
-          the care automation created; any other is retimed.
+          the care automation created; any other follows the interval.
         * **The cadence is back and no task is open** — leaving that regime. The
           task closed on the way in is not revived; the next occurrence is created
           through the opted-in producer path (:meth:`_materialise_next_watering_task`)
@@ -1075,12 +1226,7 @@ class CareReminderService:
             if reminder_type == ReminderType.WATERING:
                 return self._materialise_next_watering_task(profile, tenant_key=tenant_key, user_key="")
             return None
-        if task.status != TaskStatus.PENDING:
-            return None
-        retimed = self._retime_care_task(
-            profile, reminder_type, task, tenant_key=tenant_key, user_key="", only_if_changed=True
-        )
-        return task if retimed else None
+        return self._follow_changed_interval(profile, reminder_type, was=was, answers=None, tenant_key=tenant_key)
 
     def close_silenced_care_tasks(self, current: PlantInPhase, profile: CareProfile, *, tenant_key: str) -> list[Task]:
         """Close the plant's open care tasks its current phase silences (REQ-022 "Ruhephasen", #3446).
@@ -1112,6 +1258,13 @@ class CareReminderService:
     def _phase_silences_watering(self, plant: PlantInstance, profile: CareProfile) -> bool:
         return ReminderType.WATERING in silenced_reminder_types(self.current_phase_name(plant), profile)
 
+    def watering_days_now(self, plant_key: str, *, tenant_key: str) -> int | None:
+        """The interval the plant is watered at now, season and winter care included; ``None`` without one."""
+        if self._owned_plant(plant_key, tenant_key) is None:
+            return None
+        profile = self._repo.get_profile_by_plant_key(plant_key)
+        return self._watering_interval_now(profile) if profile is not None else None
+
     def _watering_interval_now(self, profile: CareProfile) -> int | None:
         """The watering interval the engine answers for *profile* now; ``None`` means no watering cadence."""
         return self._interval_now(profile, ReminderType.WATERING)
@@ -1128,13 +1281,20 @@ class CareReminderService:
         days_now = None if silent else self._watering_interval_now(profile)
         return WateringIntervalInForce(decided.days, decided.source, days_now, by_plan)
 
-    def _interval_now(self, profile: CareProfile, reminder_type: ReminderType) -> int | None:
-        """The interval the reminder of this type uses for the plant today, season and winter care included."""
+    def _interval_now(
+        self, profile: CareProfile, reminder_type: ReminderType, *, phase: PhaseWatering | None = None
+    ) -> int | None:
+        """The interval the reminder of this type uses for the plant today, season and winter care included.
+
+        In the plant's own phase, unless *phase* names another.
+        """
+        if reminder_type != ReminderType.WATERING:
+            phase = NO_PHASE
         return self._engine._get_interval_days(
             profile,
             reminder_type,
             self._hemisphere_for_plant_key(profile.plant_key),
-            phase=self._phase_watering_of(profile.plant_key) if reminder_type == ReminderType.WATERING else NO_PHASE,
+            phase=phase if phase is not None else self._phase_watering_of(profile.plant_key),
         )
 
     def close_care_tasks_replaced_by_the_plan(self, plant_key: str, *, tenant_key: str) -> list[Task]:
@@ -1206,6 +1366,8 @@ class CareReminderService:
         task_key: str | None,
         *,
         announces_new_task: bool,
+        settles_overdue: bool = False,
+        still_confirmable: bool = False,
     ) -> None:
         """Upsert the plant's care notification to the new cycle (#742, single entry).
 
@@ -1220,6 +1382,8 @@ class CareReminderService:
                 deliberately dealt with would be a defect in its own right, and the
                 task path behaves the same way (moving a task's due date via
                 ``sync_task_due_notification`` also leaves the read state alone).
+            settles_overdue: Mark the "Overdue" notifications of the occurrence done: it is not due any more.
+            still_confirmable: Keep offering "Done" although the new date lies ahead (a postponed reminder).
         """
         plant_label = self._resolve_plant_label(profile.plant_key)
         if user_key and self._is_human_account is not None and not self._is_human_account(user_key):
@@ -1234,6 +1398,8 @@ class CareReminderService:
                 due_date=due_date,
                 task_key=task_key,
                 reset_read=announces_new_task,
+                settle_escalations=settles_overdue,
+                still_confirmable=still_confirmable,
             )
         )
 
@@ -1479,28 +1645,21 @@ class CareReminderService:
             raise
 
         # Apply adaptive learning — never from the confirmation of a deferred task (F-30 acceptance-4).
+        # What follows - the next task, and an open one that is not due yet - goes by the learned interval (F-8).
+        learned_from: list[CareConfirmation] | None = None
         if profile.adaptive_learning_enabled and not confirmation.closes_deferred_task:
             history = self._repo.get_confirmations_by_plant(plant_key, reminder_type, limit=10)
             learned = self._learned_interval(profile, reminder_type, history, confirmation.interval_base_days)
             if learned is not None:
+                learned_from = history
+                changes: dict[str, int | None] = {"fertilizing_interval_learned": learned}
                 if reminder_type == ReminderType.WATERING:
-                    self._repo.update_profile(
-                        profile.key or "",
-                        CareProfile(
-                            **{
-                                **profile.model_dump(),
-                                "watering_interval_learned": learned,
-                                "watering_interval_learned_base": confirmation.interval_base_days,
-                            },
-                        ),
-                    )
-                elif reminder_type == ReminderType.FERTILIZING:
-                    self._repo.update_profile(
-                        profile.key or "",
-                        CareProfile(
-                            **{**profile.model_dump(), "fertilizing_interval_learned": learned},
-                        ),
-                    )
+                    changes = {
+                        "watering_interval_learned": learned,
+                        "watering_interval_learned_base": confirmation.interval_base_days,
+                    }
+                profile = CareProfile(**{**profile.model_dump(), **changes})
+                self._repo.update_profile(profile.key or "", profile)
 
         # Auto-complete matching pending task
         closed_task = self._complete_pending_care_task(plant_key, reminder_type, tenant_key=tenant_key)
@@ -1513,6 +1672,15 @@ class CareReminderService:
                 reminder_type=reminder_type,
             )
         )
+
+        if closed_task is None and learned_from is not None:
+            self._follow_changed_interval(
+                profile,
+                reminder_type,
+                was=confirmation.interval_at_time,
+                answers=[answer for answer in learned_from if answer.key != created.key],
+                tenant_key=tenant_key,
+            )
 
         # Auto-create next watering task if opted in
         if reminder_type == ReminderType.WATERING:
@@ -1556,6 +1724,8 @@ class CareReminderService:
             confirmed = sorted(
                 (c for c in history if c.action == ConfirmAction.CONFIRMED), key=lambda c: c.confirmed_at, reverse=True
             )
+            if len(confirmed) > 1 and utc_day(confirmed[0].confirmed_at) == utc_day(confirmed[1].confirmed_at):
+                return None  # a second watering on the day ends no new interval
             history = list(takewhile(lambda c: c.interval_base_days == base_days, confirmed))
         return self._engine.apply_adaptive_learning(profile, reminder_type, list(history), phase=phase)
 
@@ -2132,14 +2302,21 @@ class CareReminderService:
     ) -> CareConfirmation:
         """Snooze a care reminder of a plant ``tenant_key`` owns (404 otherwise, #2107).
 
-        The open care task moves along (REQ-022 §4), so the task list names the same day. A reminder due after
-        ``snooze_days`` keeps its day. ``occurrence`` as in :meth:`confirm_reminder`.
+        The reminder moves to ``snooze_days`` after the later of today and its due day, and its open task and
+        notification with it (REQ-022 §4, F-37). The same request again on the same day changes nothing and answers
+        with the first confirmation. ``occurrence`` as in :meth:`confirm_reminder`.
         """
         self._require_owned_plant(plant_key, tenant_key)
         profile = self._repo.get_profile_by_plant_key(plant_key)
         if profile is None:
             profile = self._get_or_create_profile(plant_key, may_create=True)
-        days = self._engine.snooze_days(self._due_day_now(profile, reminder_type, tenant_key), snooze_days)
+        claim = self._claim_occurrence(plant_key, reminder_type, occurrence)
+        due_day = self._due_day_now(profile, reminder_type, tenant_key)
+        last = self._repo.get_last_confirmation(plant_key, reminder_type)
+        if last is not None and self._is_repeated_snooze(last, snooze_days, due_day):
+            self._repair_notification_date(plant_key, reminder_type, tenant_key)
+            return last
+        days = self._engine.snooze_days(due_day, snooze_days)
 
         confirmation = CareConfirmation(
             plant_key=plant_key,
@@ -2148,7 +2325,8 @@ class CareReminderService:
             action=ConfirmAction.SNOOZED,
             confirmed_at=datetime.now(UTC),
             snooze_days=days,
-            completion_client_event_id=self._claim_occurrence(plant_key, reminder_type, occurrence),
+            snooze_requested_days=snooze_days,
+            completion_client_event_id=claim,
         )
         try:
             created = self._repo.create_confirmation(confirmation)
@@ -2161,6 +2339,17 @@ class CareReminderService:
         target = today_utc() + timedelta(days=days)
         self._postpone_open_care_task(profile, reminder_type, target, tenant_key=tenant_key)
         return created
+
+    @staticmethod
+    def _is_repeated_snooze(last: CareConfirmation, asked: int, due_day: date | None) -> bool:
+        """Whether *last* postponed the reminder by the same days today, and it still stands where that put it."""
+        if last.action != ConfirmAction.SNOOZED or not last.snooze_days or utc_day(last.confirmed_at) != today_utc():
+            return False
+        return (
+            asked == (last.snooze_requested_days or last.snooze_days)
+            and due_day is not None
+            and (due_day - today_utc()).days == last.snooze_days
+        )
 
     def _due_day_now(self, profile: CareProfile, reminder_type: ReminderType, tenant_key: str) -> date | None:
         """The day the reminder is due: its open task's, else the one the cadence yields (as the dashboard lists it)."""
@@ -2209,21 +2398,21 @@ class CareReminderService:
         due = datetime(target.year, target.month, target.day, tzinfo=UTC)
         task.postponed_from = _confirmable_from(task)
         restored_on = today_utc() if task.watering_deferral is not None else task.deferral_restored_on
-        if task.status == TaskStatus.PENDING:
-            # Conditional, so a task completed in the meantime is not opened again.
-            moved = self._task_repo.write_watering_deferral(
-                task, tenant_key=tenant_key, due_date=due, deferral=None, restored_on=restored_on
-            )
-        else:
-            moved = self._task_repo.update_task(
-                task.key or "",
-                task.model_copy(
-                    update={"due_date": due, "watering_deferral": None, "deferral_restored_on": restored_on}
-                ),
-            )
+        # Conditional, so a task completed in the meantime is not opened again.
+        moved = self._task_repo.write_watering_deferral(
+            task, tenant_key=tenant_key, due_date=due, deferral=None, restored_on=restored_on, status=task.status
+        )
         if moved is not None:
             self._propagate_care_reschedule(
-                profile, reminder_type, tenant_key, "", due, task.key, announces_new_task=False
+                profile,
+                reminder_type,
+                tenant_key,
+                "",
+                due,
+                task.key,
+                announces_new_task=False,
+                settles_overdue=True,
+                still_confirmable=is_due_by_today(task.postponed_from),
             )
 
     def get_care_dashboard(
@@ -2857,7 +3046,8 @@ class CareReminderService:
 
         **Catch-up.** A task that is already open is announced once it is due
         (:meth:`announce_due_reminders`), which also repairs an announcement an
-        earlier run lost (propagation failed, worker died).
+        earlier run lost (propagation failed, worker died). Until then its
+        notification is brought to the task's date if it names another one.
         """
         created = self.ensure_next_watering_task(
             profile,
@@ -2880,7 +3070,9 @@ class CareReminderService:
         due_task = created or self._task_repo.find_open_care_task(
             profile.plant_key, ReminderType.WATERING, tenant_key, include_completed_today=False
         )
-        if due_task is not None:
+        if due_task is not None and not is_due_by_today(due_task.due_date):
+            self._propagate(lambda p: p.follow_care_task_date(due_task))
+        elif due_task is not None:
             self.announce_due_reminders([due_task], tenant_key=tenant_key, is_active_member=is_active_member)
         return created
 

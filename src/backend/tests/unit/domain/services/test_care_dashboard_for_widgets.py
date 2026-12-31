@@ -327,7 +327,9 @@ class TestSnoozeMovesTheOpenTask:
 
         _snooze(world, None)
 
-        assert world.tasks.store[0].due_date == _day(5)
+        # One day after the day it was due (F-37, operator decision 2026-12-25).
+        due = world.tasks.store[0].due_date
+        assert due is not None and due.date() == TODAY + timedelta(days=6)
 
     def test_the_users_choice_replaces_a_rain_deferral(self) -> None:
         world = _World(_task("aloe", 0, watering_deferral=_deferral(-2)))

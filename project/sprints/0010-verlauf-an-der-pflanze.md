@@ -1,11 +1,11 @@
 ---
 number: 10
-status: active
+status: closed
 started: 2026-12-31
-ended: null
+ended: 2026-12-31
 value_statement: Wer eine Pflanze öffnet, sieht im Tab „Verlauf“ chronologisch, was mit ihr passiert ist – Gießen, Düngen, Phasenwechsel, Fotos, Tagebuch – samt Herkunft; auch für Pflanzen, die es schon vorher gab.
-artifact_ref: null
-last_commit: d79293b2073c8bd79fb9f8bbc8fb37a7f49fb147
+artifact_ref: "develop@c3f6dd19 (PR #3484)"
+last_commit: c3f6dd19125aade8bef562ba4e7fd74b99bcddde
 roadmap_items: [R-23]
 features: [F-25, F-27, F-26]
 ---
@@ -42,9 +42,9 @@ bis 9 weder `planned` noch `active` sind.
 
 ## Features
 
-- [F-25](../features/plant-event-recorder.md) — status: in_progress
+- [F-25](../features/plant-event-recorder.md) — status: done
 - [F-27](../features/plant-timeline-tab.md) — status: done
-- [F-26](../features/plant-event-backfill.md) — status: in_progress
+- [F-26](../features/plant-event-backfill.md) — status: done
 
 ## Out of scope
 
@@ -68,4 +68,30 @@ bis 9 weder `planned` noch `active` sind.
 
 ## Review notes
 
-_Populated by `sprint-review` at closure._
+**Abschluss (2026-12-31): `closed`.** Der Übergang lief über `review` nach
+`closed`, im autonomen Lauf mit Betreiberfreigabe vom selben Tag.
+
+**Stand der Features.** F-25, F-27 und F-26 sind `done`, alle Kriterien sind
+abgehakt. Die Umsetzung liegt mit den PRs #3482 (F-25), #3483 (F-27) und #3484
+(F-26) auf `develop`. Kein Feature wurde aus der Liste genommen; es gibt keinen
+Übertrag.
+
+**Wertnachweis.** `features/plant-timeline-tab.md`, `acceptance-1` (abgehakt).
+Der Satzteil „auch für Pflanzen, die es schon vorher gab“ ist über F-26
+`acceptance-1` gedeckt.
+
+**Browser-Tests.** `e2e-nightly`, Profil `full`, Lauf 52938542131 auf dem Zweig
+von #3484: grün, 870 Tests, darunter TC-055-006. Der Dialog zum Nachtragen hat
+keinen eigenen Browser-Test.
+
+**Artefakt.** `develop@c3f6dd19 (PR #3484)`, in der Form der Sprints 3 bis 9.
+Geprüft: `git rev-parse c3f6dd19` →
+`c3f6dd19125aade8bef562ba4e7fd74b99bcddde`;
+`git merge-base --is-ancestor c3f6dd19 HEAD` → Exit 0.
+
+**Release-Kette.** Skipped: release-notes-curate / release-publish-trigger;
+reason: der Betreiber hat festgelegt, kein Release auszulösen; er stößt die
+Veröffentlichung selbst an.
+
+**Blog-Trigger.** Keine unverbrauchten Zurückstellungen
+(`project/blog-triggers/` gibt es nicht).

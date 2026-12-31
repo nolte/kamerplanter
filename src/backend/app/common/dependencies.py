@@ -132,6 +132,7 @@ from app.domain.services.nutrient_hint_service import NutrientHintService
 from app.domain.services.nutrient_plan_service import NutrientPlanService
 from app.domain.services.observation_service import ObservationService
 from app.domain.services.overwintering_profile_service import OverwinteringProfileService
+from app.domain.services.phase_change_follower import PhaseChangeFollower
 from app.domain.services.phase_service import PhaseService
 from app.domain.services.plant_instance_service import PlantInstanceService
 from app.domain.services.plant_state_service import PlantStateService
@@ -883,10 +884,16 @@ def get_phase_service() -> PhaseService:
         # REQ-003 §3 1a: a plant of an active run changes phase through its run.
         run_repo=get_planting_run_repo(),
         species_repo=get_species_repo(),
+        phase_change_follower=_phase_change_follower,
     )
     for callback in _plant_phase_callbacks():
         service.register_on_transition(callback)
     return service
+
+
+def _phase_change_follower() -> PhaseChangeFollower:
+    """F-8 — moves the open watering reminders after one phase change, built only when a phase changes."""
+    return get_care_reminder_service().phase_change_follower()
 
 
 def _plant_phase_callbacks() -> list[Callable[..., Any]]:
@@ -1155,6 +1162,7 @@ def get_planting_run_service() -> PlantingRunService:
         plant_phase_callbacks=_plant_phase_callbacks,
         task_repo=get_task_repo(),
         care_repo=get_care_reminder_repo(),
+        phase_change_follower=_phase_change_follower,
     )
 
 
@@ -1166,6 +1174,7 @@ def get_run_phase_undo_service() -> RunPhaseUndoService:
         PhaseKeyResolver(get_lifecycle_repo(), get_phase_sequence_repo()),
         get_user_repo(),
         get_notification_propagation_service(),
+        phase_change_follower=_phase_change_follower,
     )
 
 
