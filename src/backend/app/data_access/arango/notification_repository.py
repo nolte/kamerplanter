@@ -1,5 +1,7 @@
 """ArangoDB repository for notifications."""
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from typing import Any, cast
 
@@ -38,6 +40,21 @@ _RETENTION_CLOCK = (
 _FINISHED_TASK_STATUSES = (TaskStatus.COMPLETED.value, TaskStatus.SKIPPED.value, TaskStatus.FAILED.value)
 
 
+@contextmanager
+def _held_row_as_conflict() -> Iterator[None]:
+    """A row another transaction holds is a :class:`WriteConflictError`, never a 500.
+
+    A completion holds the rows it closes until it commits (F-9), and the reader may tap one of them meanwhile.
+    """
+    try:
+        yield
+    except AQLQueryExecuteError as exc:
+        mapped = conflict_error_for(exc, entity=NOTIFICATIONS)
+        if mapped is None:
+            raise
+        raise mapped from exc
+
+
 class ArangoNotificationRepository(BaseArangoRepository[Notification], INotificationRepository):
     """ArangoDB-backed notification repository."""
 
@@ -73,19 +90,6 @@ class ArangoNotificationRepository(BaseArangoRepository[Notification], INotifica
     def _to_notification(self, doc: dict) -> Notification:
         """Convert ArangoDB document to Notification model."""
         return Notification(**self._from_doc(doc))
-
-    def _write(self, statement: str, bind_vars: dict[str, Any]) -> Cursor:
-        """Run a writing *statement*; a row another transaction holds is a :class:`WriteConflictError`, never a 500.
-
-        A completion holds the rows it closes until it commits (F-9), and the reader may tap one of them meanwhile.
-        """
-        try:
-            return cast(Cursor, self._db.aql.execute(statement, bind_vars=bind_vars))
-        except AQLQueryExecuteError as exc:
-            mapped = conflict_error_for(exc, entity=NOTIFICATIONS)
-            if mapped is None:
-                raise
-            raise mapped from exc
 
     def _insert_payload(self, model: BaseModel, *, default_now_fields: tuple[str, ...] = ()) -> dict[str, Any]:
         """Keep the key the engine gave the notification: the channels announced it before the row exists (#3466)."""
@@ -260,21 +264,25 @@ class ArangoNotificationRepository(BaseArangoRepository[Notification], INotifica
             "RETURN { row: NEW, won: LENGTH(confirmed) == 0 }"
         )
         task_key = notification.data.get("task_key")
-        cursor = self._write(
-            query,
-            {
-                "key": notification.key or "",
-                "user_key": notification.user_key,
-                "tenant_key": notification.tenant_key,
-                "task_key": task_key,
-                "names_task": bool(task_key),
-                "confirming": sorted(CARE_CONFIRM_ACTIONS),
-                "action_id": action_id,
-                "now": claimed_at.isoformat(),
-                "reopened_at": reopened_at.isoformat() if reopened_at else None,
-            },
-        )
-        results = list(cursor)
+        with _held_row_as_conflict():
+            cursor = cast(
+                Cursor,
+                self._db.aql.execute(
+                    query,
+                    bind_vars={
+                        "key": notification.key or "",
+                        "user_key": notification.user_key,
+                        "tenant_key": notification.tenant_key,
+                        "task_key": task_key,
+                        "names_task": bool(task_key),
+                        "confirming": sorted(CARE_CONFIRM_ACTIONS),
+                        "action_id": action_id,
+                        "now": claimed_at.isoformat(),
+                        "reopened_at": reopened_at.isoformat() if reopened_at else None,
+                    },
+                ),
+            )
+            results = list(cursor)
         for result in results:
             if result["row"]["_key"] == notification.key:
                 return self._to_notification(result["row"]), bool(result["won"])
@@ -283,17 +291,18 @@ class ArangoNotificationRepository(BaseArangoRepository[Notification], INotifica
     def release_care_confirmation(self, notification: Notification, claimed_at: datetime) -> None:
         """See the interface."""
         before = notification.model_dump(mode="json", include={"read_at", "acted_at", "acted_action_id"})
-        self._write(
-            f"FOR doc IN {NOTIFICATIONS} "
-            "FILTER doc._key == @key AND doc.tenant_key == @tenant_key AND doc.acted_at == @claimed_at "
-            f"UPDATE doc WITH @before IN {NOTIFICATIONS}",
-            {
-                "key": notification.key or "",
-                "tenant_key": notification.tenant_key,
-                "claimed_at": claimed_at.isoformat(),
-                "before": before,
-            },
-        )
+        with _held_row_as_conflict():
+            self._db.aql.execute(
+                f"FOR doc IN {NOTIFICATIONS} "
+                "FILTER doc._key == @key AND doc.tenant_key == @tenant_key AND doc.acted_at == @claimed_at "
+                f"UPDATE doc WITH @before IN {NOTIFICATIONS}",
+                bind_vars={
+                    "key": notification.key or "",
+                    "tenant_key": notification.tenant_key,
+                    "claimed_at": claimed_at.isoformat(),
+                    "before": before,
+                },
+            )
 
     def claim_escalation_level(
         self, key: str, *, tenant_key: str, escalation_level: int, due_date: str
@@ -336,7 +345,8 @@ class ArangoNotificationRepository(BaseArangoRepository[Notification], INotifica
             "due_date": due_date,
             "now": datetime.now(UTC).isoformat(),
         }
-        cursor = self._write(query, bind_vars)
+        with _held_row_as_conflict():
+            cursor = cast(Cursor, self._db.aql.execute(query, bind_vars=bind_vars))
         doc = next(cursor, None)
         if doc is None:
             return None
@@ -423,7 +433,8 @@ class ArangoNotificationRepository(BaseArangoRepository[Notification], INotifica
             "level": level,
             "now": datetime.now(UTC).isoformat(),
         }
-        cursor = self._write(query, bind_vars)
+        with _held_row_as_conflict():
+            cursor = cast(Cursor, self._db.aql.execute(query, bind_vars=bind_vars))
         return next(cursor, None) is not None
 
     def exists_by_group_key(self, group_key: str, *, tenant_key: str) -> bool:

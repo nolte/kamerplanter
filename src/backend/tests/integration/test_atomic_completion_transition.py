@@ -459,7 +459,7 @@ class TestTheReaderTapsANoteACompletionHolds:
 
 
 def test_an_oversized_log_is_refused_whole_and_told_to_split(db, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(task_completion_repository, "_time_budget", lambda *_: 0.05)
+    monkeypatch.setattr(task_completion_repository, "_time_budget", lambda *_: 1e-6)
     before = _stored(db, {col.TASKS, col.CARE_CONFIRMATIONS, col.WATERING_LOGS, col.NOTIFICATIONS})
 
     with pytest.raises(TransactionTimeBudgetExceededError, match="split the request"):
