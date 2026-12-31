@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { captureHandledError } from '@/observability/errorTracking';
 import * as api from '@/api/endpoints/environment';
 import { useApiError } from './useApiError';
 import type { Actuator, EmergencyStopStatus } from '@/api/types';
@@ -50,8 +51,9 @@ export function useActuators(): UseActuatorsResult {
       let status: EmergencyStopStatus | 'unknown' = 'unknown';
       try {
         status = await api.getEmergencyStopStatus();
-      } catch {
+      } catch (error) {
         // The page shows that it does not know, instead of showing no lock.
+        captureHandledError(error, { source: 'useActuators.emergencyStopStatus' });
       }
       if (!cancelled) setStopStatus(status);
     };
