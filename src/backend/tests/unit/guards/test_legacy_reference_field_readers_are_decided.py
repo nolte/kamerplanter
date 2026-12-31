@@ -169,6 +169,11 @@ _READERS: dict[tuple[str, str], tuple[str, str]] = {
         _ECHO,
         "selects plants by their own slot_key and keeps those of the log's tenant; the slot itself is not read",
     ),
+    # F-26: asks whether a log of the tenant names slots at all, to see which of its plant keys are plants.
+    (_SLOTS, "app/data_access/arango/plant_event_repository.py:ArangoPlantEventRepository.load_history"): (
+        _ECHO,
+        "tests the field of the tenant's own logs for being filled; no slot is read",
+    ),
     (_SLOTS, f"{_WR}:ArangoWateringLogRepository.create"): (_ECHO, "writes the edges of the verified slots"),
     # #3450: when a run was last watered, over events and logs.
     (

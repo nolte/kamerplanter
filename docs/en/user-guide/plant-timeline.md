@@ -7,7 +7,7 @@ The **History** tab shows you in one place what happened to a plant: watered, fe
 ## Prerequisites
 
 - You have created at least one plant.
-- Every member of your garden can read the history, **viewers** included. **Growers** and **leads** can record a milestone.
+- Every member of your garden can read the history, **viewers** included. **Growers** and **leads** can record a milestone and add earlier entries.
 - Every plant has the tab, in [light mode](light-mode.md) too. There is nothing to switch on.
 
 ---
@@ -19,8 +19,26 @@ The **History** tab shows you in one place what happened to a plant: watered, fe
 
 The entries appear by themselves, for example when you water, add a photo or write in the [diary](plant-diary.md). **Load older entries** fetches more of them.
 
-!!! info "Older entries may be missing"
-    Kamerplanter collects the history only from the version that introduced it. What you recorded before is still there but not in the history: you find it in the diary, phases, watering log and photos tabs. So an empty history does not mean that nothing happened. As long as the history does not reach back to the planting, the end of the list says so too.
+### What happened before the history
+
+Kamerplanter records the history continuously only from the version that introduced it. What the diary, the watering log, phases, photos and harvests hold from before is added by itself: for all plants in the background, and for a single plant as soon as you open its history for the first time. Look again after a minute.
+
+Growers and leads can also start this themselves:
+
+1. Choose **Add earlier entries**.
+2. Kamerplanter counts how many entries are missing. If nothing is missing, it says so.
+3. Confirm with **Add entries**. After a short time, **Refresh** shows the new entries.
+
+Entries added this way carry the date on which it happened and the origin **Added later**.
+
+!!! info "Older entries may still be missing"
+    Kamerplanter makes nothing up. It does not add:
+
+    - Entries that name only a slot or a bed, if you have changed the plant since: it is then no longer certain that it stood there at the time.
+    - Moves to another slot.
+    - An earlier phase, if it can no longer be told whether the plant started in it or changed to it.
+
+    You still find the original entries in the diary, phases, watering log and photos tabs.
 
 ---
 

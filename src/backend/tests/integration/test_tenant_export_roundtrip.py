@@ -56,6 +56,7 @@ from arango import ArangoClient
 from app.common.async_bridge import run_async
 from app.common.exceptions import TenantImportRefusedError
 from app.config.settings import Settings
+from app.data_access.arango.collections import PLANT_EVENT_SOURCE_INDEX_FIELDS
 from app.data_access.arango.invitation_repository import ArangoInvitationRepository
 from app.data_access.arango.lifecycle_repository import ArangoLifecycleRepository
 from app.data_access.arango.location_assignment_repository import ArangoLocationAssignmentRepository
@@ -77,6 +78,7 @@ from app.domain.engines.tenant_engine import TenantEngine
 from app.domain.engines.tenant_export_engine import TenantArchiveWriter, read_tenant_archive
 from app.domain.engines.tenant_import_engine import TenantImportEngine
 from app.domain.models.phase import PhaseHistory
+from app.domain.models.plant_event import PlantEvent
 from app.domain.models.site import Location
 from app.domain.models.tenant_export import TenantImportMemberGrant, TenantImportRequest
 from app.domain.models.user import User
@@ -85,6 +87,7 @@ from app.domain.services.entitlement_service import EntitlementService
 from app.domain.services.security_audit_service import SecurityAuditService
 from app.domain.services.tenant_export_service import StepUpFactors, TenantExportService
 from app.domain.services.tenant_service import TenantService
+from tests.integration.test_plant_event_backfill import Backfill as PlantEvents
 from tests.support.arango_integration import ARANGO_PASSWORD, ARANGO_URL, ARANGO_USERNAME, run_database_name
 
 pytestmark = pytest.mark.usefixtures("arango_db")
@@ -356,6 +359,7 @@ def _service(
     readings: Any = None,
     stored_body: Callable[[bytes, str], bytes] | None = None,
     allowed_mime_types: Callable[[str], list[str]] | None = None,
+    rebuild_timelines: Callable[[str], None] | None = None,
 ) -> TenantExportService:
     from app.data_access.arango.tenant_erasure_executor import ArangoTenantErasureExecutor
     from app.data_access.arango.tenant_erasure_repository import ArangoTenantErasureRepository
@@ -404,6 +408,7 @@ def _service(
         max_object_bytes=10 * 1024 * 1024,
         readings=readings,
         stored_body=stored_body,
+        rebuild_timelines=rebuild_timelines,
     )
 
 
@@ -566,6 +571,66 @@ def test_roundtrip_export_import_export_differs_only_in_keys(source, target, tmp
     members = [m["user_key"] for m in two["members.jsonl"]]
     assert members == ["new-lead"]
     assert target.collection("tenants").get(new_tenant)["owner_user_key"] == "new-lead"
+
+
+def _timeline(db, tenant: str) -> list[tuple[str, str]]:
+    rows = db.collection("plant_events").find({"tenant_key": tenant})
+    return sorted((e["event_type"], e["occurred_at"]) for e in rows if e["event_type"] != "moved")
+
+
+def test_the_timelines_are_told_again_after_an_import(source, target, tmp_path) -> None:
+    """REQ-055 PS-EVT-006, F-26 acceptance-4: the archive holds no plant events; the sources in it do."""
+    seeded = _seed_tenant(source, A)
+    for db in (source, target):
+        db.collection("plant_events").add_index(
+            {"type": "persistent", "fields": PLANT_EVENT_SOURCE_INDEX_FIELDS, "unique": True}
+        )
+    (plant,) = source.collection("plant_instances").find({"tenant_key": A})
+    source.collection("plant_diary_entries").insert(
+        {
+            "_key": f"{A}-note",
+            "tenant_key": A,
+            "plant_key": plant["_key"],
+            "entry_type": "observation",
+            "text": "a new leaf",
+            "created_by": f"{A}-{GROWER}",
+            "created_at": "2026-05-04T09:30:00+00:00",
+        }
+    )
+    PlantEvents(source).service.run_plant(plant["_key"], tenant_key=A, token="t")
+    before = _timeline(source, A)
+    assert {"planted", "journal_entry"} <= {kind for kind, _ in before}
+    moved = {"collection": "plant_instances", "key": plant["_key"], "changed_at": "2026-05-01T00:00:00Z"}
+    event = {"tenant_key": A, "plant_instance_key": plant["_key"], "event_type": "moved", "source_ref": moved}
+    source.collection("plant_events").insert({**event, "occurred_at": moved["changed_at"], "origin": "user"})
+    src = _service(source, tmp_path / "src-store")
+    run_async(_put(src._storage, f"t/{A}/plant/2026/10/{seeded['att']}.jpg", b"JPEG"))
+
+    target.collection("users").insert(
+        {"_key": "new-lead", "email": "new-lead@example.com", "display_name": "New lead", "account_type": "human"}
+    )
+    asked: list[str] = []
+
+    def broker_down(tenant_key: str) -> None:
+        asked.append(tenant_key)
+        raise ConnectionError("no broker")
+
+    dst = _service(target, tmp_path / "dst-store", rebuild_timelines=broker_down)
+    checked = _prechecked(dst, _export(src, source, A))
+    started = _start(dst, checked.key or "", {f"{A}-{LEAD}": _grant("new-lead@example.com")})
+    finished = run_async(dst.run_import(started.key or ""))
+    assert finished is not None and finished.status == "completed", "a broker that is down does not fail the import"
+    new_tenant = finished.target_tenant_key or ""
+    assert asked == [new_tenant]
+    assert _timeline(target, new_tenant) == []
+
+    PlantEvents(target).service.reconcile_tenant(new_tenant)
+    assert _timeline(target, new_tenant) == before
+    rebuilt = list(target.collection("plant_events").find({"tenant_key": new_tenant}))
+    assert {e["origin"] for e in rebuilt} == {"backfill"}
+    assert "moved" not in {e["event_type"] for e in rebuilt}
+    assert all(PlantEvent(**e).never_posts for e in rebuilt)
+    assert f"{A}-{GROWER}" not in str(rebuilt), "an account that did not come along is not named"
 
 
 def test_restoring_a_beside_b_changes_nothing_of_b(source, tmp_path) -> None:

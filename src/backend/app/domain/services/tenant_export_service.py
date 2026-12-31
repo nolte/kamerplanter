@@ -366,6 +366,7 @@ class TenantExportService:
         import_max_upload_bytes: int = 512 * 1024 * 1024,
         dispatch_export: Callable[[str], None] | None = None,
         dispatch_import: Callable[[str], None] | None = None,
+        rebuild_timelines: Callable[[str], None] | None = None,
         clock: Callable[[], datetime] | None = None,
         signing_key: bytes | None = None,
         allowed_mime_types: Callable[[str], list[str]] | None = None,
@@ -387,6 +388,7 @@ class TenantExportService:
         self._audit = security_audit
         self._entitlements = entitlements
         self._email = email_service
+        self._rebuild_timelines = rebuild_timelines
         self._exports_per_day = exports_per_day
         self._retention = timedelta(hours=export_retention_hours)
         self._max_upload = import_max_upload_bytes
@@ -1687,6 +1689,7 @@ class TenantExportService:
             # Taken over after the last heartbeat: the sweep decides about the record; the tenant is active.
             logger.error("tenant_import.completed_after_takeover", tenant=log_tenant(outcome.tenant_key))
             return self._taken_over(import_key)
+        self._rebuild_timelines_of(outcome.tenant_key)
         await self._delete_upload(upload_key)
         if self._audit is not None:
             self._audit.record_tenant_change(
@@ -1697,6 +1700,15 @@ class TenantExportService:
                 archive_sha256=claimed.archive_sha256,
             )
         return completed
+
+    def _rebuild_timelines_of(self, tenant_key: str) -> None:
+        """The archive leaves out the plant events (REQ-055 PS-EVT-006): they are told again from the sources."""
+        if self._rebuild_timelines is None:
+            return
+        try:
+            self._rebuild_timelines(tenant_key)
+        except Exception as exc:  # noqa: BLE001 - the import is done; the nightly reconciliation makes up for it
+            logger.warning("tenant_import.timelines_not_queued", error_type=type(exc).__name__)
 
     def _require_current_accounts(self, member_grants: dict[str, TenantImportMemberGrant], *, starter: str) -> None:
         """The start's accounts as they are now (review SEC-003): the run founds with nobody the start would refuse.

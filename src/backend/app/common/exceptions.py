@@ -279,6 +279,26 @@ class CareReminderAnsweredError(PlanError):
         )
 
 
+class TimelineBackfillRunningError(PlanError):
+    """409 ``timeline.backfill_running``: the events of this plant are being backfilled already (REQ-055 PS-SEC-037)."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            "timeline.backfill_running", "The timeline of this plant is already being completed.", status_code=409
+        )
+
+
+class TimelineBackfillUnavailableError(PlanError):
+    """503 ``timeline.backfill_unavailable``: the run could not be handed to a worker; nothing was started."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            "timeline.backfill_unavailable",
+            "The timeline cannot be completed right now. Try again shortly.",
+            status_code=503,
+        )
+
+
 class TaskMissingError(NotFoundError):
     """404 ``task.missing``: the task to complete is gone - deleted, or never the caller's tenant's (WP 9.3).
 

@@ -280,6 +280,7 @@ if TYPE_CHECKING:
     from app.domain.services.phase_sequence_service import PhaseSequenceService
     from app.domain.services.plan_service import PlanService
     from app.domain.services.plant_diary_service import PlantDiaryService
+    from app.domain.services.plant_event_backfill_service import PlantEventBackfillService
     from app.domain.services.plant_photo_service import PlantPhotoService
     from app.domain.services.plant_timeline_service import PlantTimelineService
     from app.domain.services.print_service import PrintService
@@ -960,6 +961,53 @@ def get_plant_timeline_service() -> PlantTimelineService:
         event_repo=ArangoPlantEventRepository(get_db()),
         plant_repo=get_plant_repo(),
         tenant_repo=get_tenant_repo(),
+    )
+
+
+def dispatch_plant_event_backfill(plant_key: str, tenant_key: str, token: str) -> None:
+    """Queue the backfill of one plant (REQ-055 PS-EVT-006); by task name, like :func:`dispatch_adjacency_recompute`."""
+    from app.tasks import celery_app
+
+    celery_app.send_task(
+        "plant_events.backfill_plant",
+        args=(plant_key, tenant_key, token),
+        retry=True,
+        retry_policy={"max_retries": 1, "interval_start": 0, "interval_max": 1},
+    )
+
+
+def dispatch_plant_event_reconcile(tenant_key: str, *, after: str | None = None, token: str | None = None) -> None:
+    """Queue the reconciliation of one garden, from the plant ``after`` on (REQ-055 PS-EVT-023)."""
+    from app.tasks import celery_app
+
+    celery_app.send_task(
+        "plant_events.reconcile_tenant",
+        kwargs={"tenant_key": tenant_key, "after": after, "token": token},
+        retry=True,
+        retry_policy={"max_retries": 1, "interval_start": 0, "interval_max": 1},
+    )
+
+
+def get_plant_event_backfill_service() -> PlantEventBackfillService:
+    """REQ-055 §10.2 (F-26) — tells the events of a plant from its sources, as the recorder would have."""
+    from app.data_access.arango.plant_event_repository import ArangoPlantEventRepository
+    from app.data_access.external.plant_event_run_lock import RedisPlantEventRunLock
+    from app.domain.engines.plant_event_engine import PlantEventEngine
+    from app.domain.engines.plant_event_recall_engine import PlantEventRecallEngine
+    from app.domain.services.plant_event_backfill_service import PlantEventBackfillService
+
+    def tenant_is_active(tenant_key: str) -> bool:
+        tenant = get_tenant_repo().get_by_key(tenant_key)
+        return tenant is not None and bool(tenant.is_active)
+
+    return PlantEventBackfillService(
+        ArangoPlantEventRepository(get_db()),
+        get_plant_repo(),
+        PlantEventRecallEngine(PlantEventEngine()),
+        RedisPlantEventRunLock(_get_redis_client()),
+        dispatch_plant=dispatch_plant_event_backfill,
+        dispatch_tenant=dispatch_plant_event_reconcile,
+        tenant_is_active=tenant_is_active,
     )
 
 
@@ -1914,6 +1962,7 @@ def get_tenant_export_service() -> TenantExportService:
         import_max_upload_bytes=tenant_import_max_upload_bytes(settings),
         dispatch_export=dispatch_export,
         dispatch_import=dispatch_import,
+        rebuild_timelines=dispatch_plant_event_reconcile,
         signing_key=resolve_export_signing_key(
             dedicated_secret=settings.tenant_export_signing_secret, jwt_secret=settings.jwt_secret_key
         ),

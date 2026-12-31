@@ -53,6 +53,9 @@ STARTING_REASONS: frozenset[str] = frozenset({"initial", "initial_actual_state",
 #: ``season_phase_coupler.py``). ``manual`` is a person; any other text is what a caller typed and says nothing.
 _SYSTEM_REASON = re.compile(r"^(auto|season)_")
 
+#: A migration that moved a plant to another phase of the same meaning. Nothing happened to the plant that day.
+_REPAIR_REASON_PREFIX = "migration:"
+
 #: PS-EVT-019: by the *name* of the target phase. ``bolting`` has the core role flowering and gets no label.
 PHASE_LABELS: Mapping[str, PhaseEventLabel] = {
     "seedling": PhaseEventLabel.GERMINATED,
@@ -131,7 +134,7 @@ def _number(value: Any) -> float | None:
     return float(value) if isinstance(value, int | float) and not isinstance(value, bool) else None
 
 
-def _other_source(care: Document) -> PlantEventSource | None:
+def other_source(care: Document) -> PlantEventSource | None:
     """The document a care line is the log line of, if that document is a source of its own."""
     reference = care.get("source_ref")
     if not isinstance(reference, Mapping):
@@ -143,7 +146,7 @@ def _other_source(care: Document) -> PlantEventSource | None:
 
 
 def _source_of_care(key: str, care: Document) -> PlantEventSource:
-    return _other_source(care) or PlantEventSource(collection=_CARE, key=key)
+    return other_source(care) or PlantEventSource(collection=_CARE, key=key)
 
 
 def fold_changes(changes: Sequence[SourceChange]) -> list[SourceChange]:
@@ -312,7 +315,7 @@ class PlantEventEngine:
 
     @staticmethod
     def _remove_unless_logged_elsewhere(ref: DocumentRef, document: Document, plan: EventPlan) -> None:
-        if ref[0] == _CARE and _other_source(document) is not None:
+        if ref[0] == _CARE and other_source(document) is not None:
             return
         plan.removals.append(EventRemoval(*ref))
 
@@ -351,7 +354,7 @@ class PlantEventEngine:
             if change.collection != _CARE or change.action is SourceAction.DELETED:
                 continue
             care = stored[(_CARE, change.key)]
-            source = _other_source(care)
+            source = other_source(care)
             if source is None or care.get("superseded_by_key") or care.get("voided_at"):
                 continue
             ref = (source.collection, source.key)
@@ -546,7 +549,7 @@ class PlantEventEngine:
 
     def _read_care_event(self, document: Document) -> Reading | None:
         event_type = self._care_type(document)
-        if event_type is None or _other_source(document) is not None:
+        if event_type is None or other_source(document) is not None:
             return None
         plants = _keys(document.get("plant_keys") or [])
         fields: dict[str, Any] = {
@@ -617,8 +620,8 @@ class PlantEventEngine:
 
     @staticmethod
     def _read_phase(document: Document) -> Reading | None:
-        reason = str(document.get("transition_reason") or "")
-        if reason in STARTING_REASONS or document.get("undone_at"):
+        reason: str = str(document.get("transition_reason") or "")
+        if reason in STARTING_REASONS or reason.startswith(_REPAIR_REASON_PREFIX) or document.get("undone_at"):
             return None
         name = str(document.get("phase_name") or "")
         fields: dict[str, Any] = {

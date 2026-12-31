@@ -16,6 +16,7 @@ import { useAbortableLoad } from '@/hooks/useAbortableLoad';
 import { useApiError } from '@/hooks/useApiError';
 import { useTenantPermissions } from '@/hooks/useTenantPermissions';
 import DiaryEntryDialog from '../diary/DiaryEntryDialog';
+import TimelineBackfill from './TimelineBackfill';
 import TimelineFilters from './TimelineFilters';
 import TimelineItem from './TimelineItem';
 import { groupEvents } from './timelineEvents';
@@ -144,6 +145,8 @@ export default function PlantTimelineTab({ plantInstanceKey, readOnly = false }:
           </Button>
         )}
       </Box>
+
+      {canEdit && <TimelineBackfill plantInstanceKey={plantInstanceKey} onRefresh={reload} />}
 
       <TimelineFilters value={filters} onChange={setFilters} />
 

@@ -87,6 +87,7 @@ TENANT_WRITING_BEATS: frozenset[str] = frozenset(
         "notifications.escalate_overdue",
         "notifications.send_daily_summary",
         "notifications.send_email_digests",
+        "plant_events.reconcile",
     }
 )
 
