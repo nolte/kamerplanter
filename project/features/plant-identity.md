@@ -1,7 +1,7 @@
 ---
 id: F-39
 title: Pflanzenprofil anlegen und verwalten
-status: ready
+status: in_progress
 roadmap_item: R-24
 sprint: 14
 created: 2026-12-26
@@ -196,6 +196,10 @@ Installation einmalige Adresse ist ein bewusstes Signal über Gartengrenzen
 hinweg: Wer eine Adresse prüft, erfährt, dass sie irgendwo vergeben ist. Alle
 drei Punkte ändern Auth- und RBAC-Semantik und brauchen das Go des Betreibers
 vor der Umsetzung.
+**Erfüllt:** Der Betreiber hat am 2026-12-31 die Sprints 14 und 15 freigegeben,
+ausdrücklich mit der neuen RBAC-Ressource und ihren Rechten, dem Step-up für
+das Löschen eines Profils und der in der ganzen Installation einmaligen Adresse
+(Kommentar an Issue #2141).
 
 **Erzähl-Einstellungen.** Welche Ereignisse auf dem Profil erscheinen, regelt
 F-44. Profile, die zwischen Sprint 14 und Sprint 15 entstehen, haben noch
