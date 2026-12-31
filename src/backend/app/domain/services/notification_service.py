@@ -65,6 +65,20 @@ CONFIRM_REPLAY_WINDOW = timedelta(minutes=5)
 _CLAIM_ATTEMPTS = 8
 
 
+def _again_after_a_conflict[T](write: Callable[[], T]) -> T:
+    """*write*, repeated while another call holds its documents; the last refusal is raised.
+
+    The pause is random. Two claims on different rows of one task each write both rows, so they can refuse each
+    other; with equal pauses they did so again on every attempt and both callers got the conflict.
+    """
+    for attempt in range(1, _CLAIM_ATTEMPTS):
+        try:
+            return write()
+        except WriteConflictError:
+            time.sleep(random.uniform(0.01, 0.05) * attempt)  # noqa: S311 — spacing, not a secret
+    return write()
+
+
 def require_accepted_action(notification: Notification, action_id: str) -> None:
     """Refuse an ``action_id`` the notification does not know (422, #3397): it is stored and shown to clients.
 
@@ -546,8 +560,12 @@ class NotificationService:
         claim = self._claim_care_confirmation(notification, action_id, now, reopened_at)
         if claim is not None and claim[1] and not repeated:
             try:
-                care.confirm_announced_reminder(
-                    plant_key, reminder_type, announced_task_key=task_key, tenant_key=tenant_key, user_key=user_key
+                # Atomic with the rows a second call may be claiming right now (F-9): refused, it stored nothing, while
+                # that second call was told "done". So it is tried again; a task completed meanwhile records nothing.
+                _again_after_a_conflict(
+                    lambda: care.confirm_announced_reminder(
+                        plant_key, reminder_type, announced_task_key=task_key, tenant_key=tenant_key, user_key=user_key
+                    )
                 )
             except Exception:
                 if not care.confirmed_since(plant_key, reminder_type, now, tenant_key=tenant_key):
@@ -559,22 +577,13 @@ class NotificationService:
     def _claim_care_confirmation(
         self, notification: Notification, action_id: str, now: datetime, reopened_at: datetime | None
     ) -> tuple[Notification, bool] | None:
-        """Claim, again after a write conflict: the next attempt sees what the other call wrote.
-
-        The pause is random. Two claims on different rows of one task each write both rows, so they can refuse
-        each other; with equal pauses they did so again on every attempt and both callers got the conflict.
-        """
-        for attempt in range(1, _CLAIM_ATTEMPTS + 1):
-            try:
-                # notification-write-ok: user-action: the user taps "Done" on their own notification (REQ-030 §4.2)
-                return self._notification_repo.claim_care_confirmation(
-                    notification, action_id, now, reopened_at=reopened_at
-                )
-            except WriteConflictError:
-                if attempt == _CLAIM_ATTEMPTS:
-                    raise
-                time.sleep(random.uniform(0.01, 0.05) * attempt)  # noqa: S311 — spacing, not a secret
-        return None
+        """Claim, again after a write conflict: the next attempt sees what the other call wrote."""
+        return _again_after_a_conflict(
+            # notification-write-ok: user-action: the user taps "Done" on their own notification (REQ-030 §4.2)
+            lambda: self._notification_repo.claim_care_confirmation(
+                notification, action_id, now, reopened_at=reopened_at
+            )
+        )
 
     # ── Preferences ───────────────────────────────────────────────────
 

@@ -11,7 +11,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from threading import Barrier, local
 from typing import Any
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from arango import ArangoClient
@@ -29,6 +29,7 @@ from app.common.enums import AdminScope, ReminderType, TenantRole
 from app.common.error_handlers import app_error_handler
 from app.common.exceptions import KamerplanterError, WriteConflictError
 from app.data_access.arango import collections as col
+from app.data_access.arango.care_reminder_repository import ArangoCareReminderRepository
 from app.data_access.arango.notification_repository import ArangoNotificationRepository
 from app.data_access.external.ha_notification_channel import HomeAssistantNotificationChannel
 from app.domain.engines.notification_channel_registry import NotificationChannelRegistry
@@ -954,6 +955,22 @@ class TestARepeatedConfirmation:
             answers = list(pool.map(lambda key: _act(client, key, "confirm", task_key), targets))
 
         assert [answer.status_code for answer in answers] == [200, 200], [answer.text for answer in answers]
+        assert _watered(db) == (1, 1)
+
+    def test_a_confirmation_refused_by_the_other_call_is_stored_all_the_same(self, db, client, plant_row) -> None:  # noqa: ANN001
+        """F-9: a second call may hold a document of the confirmation's transaction; it was told "done" already."""
+        create, attempts = ArangoCareReminderRepository.create_confirmation_logged, []
+
+        def refused_once(self: Any, *args: Any, **kwargs: Any) -> Any:
+            attempts.append(1)
+            if len(attempts) == 1:
+                raise WriteConflictError(col.CARE_CONFIRMATIONS)
+            return create(self, *args, **kwargs)
+
+        with patch.object(ArangoCareReminderRepository, "create_confirmation_logged", refused_once):
+            answer = _act(client, plant_row, "confirm", "k1")
+
+        assert (answer.status_code, len(attempts)) == (200, 2), answer.text
         assert _watered(db) == (1, 1)
 
     @pytest.mark.parametrize("tapped", ["plant", "daily"])
