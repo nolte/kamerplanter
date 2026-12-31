@@ -41,16 +41,16 @@ _PHASE_CHILDREN: Final = (
     (col.PHASE_TRANSITION_RULES, ("from_phase_key", "to_phase_key"), col.GOVERNED_BY),
 )
 
-_GROUPS: Final = f"""
+_GROUPS = f"""
 FOR doc IN @@collection
   FILTER doc.{aql_field(IDENTITY_FIELD)} != null
   COLLECT identity = doc.{aql_field(IDENTITY_FIELD)} INTO held = doc
   FILTER LENGTH(held) > 1
   SORT identity
-  RETURN (FOR row IN held SORT row.created_at, row._key RETURN row)
+  RETURN (FOR row IN held SORT DATE_TIMESTAMP(row.created_at), row._key RETURN row)
 """
 
-_COUNT: Final = """
+_COUNT = """
 FOR doc IN @@collection
   FILTER doc[@field] IN @keys
   COLLECT key = doc[@field] WITH COUNT INTO total
@@ -69,9 +69,6 @@ class ArangoCatalogueDuplicateRepository(ICatalogueDuplicateRepository):
     def __init__(self, db: StandardDatabase) -> None:
         self._db = db
 
-    def _rows(self, query: str, bind_vars: dict[str, Any]) -> list[Any]:
-        return list(cast(Cursor, self._db.aql.execute(query, bind_vars=bind_vars)))
-
     # ── List ──────────────────────────────────────────────────────────
 
     def list_groups(self) -> list[CatalogueDuplicateGroup]:
@@ -79,7 +76,9 @@ class ArangoCatalogueDuplicateRepository(ICatalogueDuplicateRepository):
         found: list[CatalogueDuplicateGroup] = []
         for catalogue in SharedCatalogue:
             declared = NATURAL_KEYS[catalogue]
-            groups: list[list[dict[str, Any]]] = self._rows(_GROUPS, {"@collection": catalogue.value})
+            groups: list[list[dict[str, Any]]] = list(
+                cast(Cursor, self._db.aql.execute(_GROUPS, bind_vars={"@collection": catalogue.value}))
+            )
             dependents = self._dependents(catalogue, [row["_key"] for rows in groups for row in rows])
             for rows in groups:
                 differing = _differing_fields(rows)
@@ -97,7 +96,16 @@ class ArangoCatalogueDuplicateRepository(ICatalogueDuplicateRepository):
         if catalogue not in _DEPENDENTS:
             return None
         collection, field = _DEPENDENTS[catalogue]
-        rows = self._rows(_COUNT, {"@collection": collection, "field": field, "keys": keys}) if keys else []
+        rows = (
+            list(
+                cast(
+                    Cursor,
+                    self._db.aql.execute(_COUNT, bind_vars={"@collection": collection, "field": field, "keys": keys}),
+                )
+            )
+            if keys
+            else []
+        )
         return {row["key"]: row["total"] for row in rows}
 
     # ── Rename ────────────────────────────────────────────────────────
@@ -138,29 +146,28 @@ class ArangoCatalogueDuplicateRepository(ICatalogueDuplicateRepository):
 
             def load(collection: str, row_key: str) -> dict[str, Any] | None:
                 query = "RETURN DOCUMENT(@@collection, @key)"
-                row: dict[str, Any] | None = self._in(txn, query, {"@collection": collection, "key": row_key})[0]
+                row: dict[str, Any] | None = list(
+                    txn.aql.execute(query, bind_vars={"@collection": collection, "key": row_key})
+                )[0]
                 return row
 
             identity = self._shared_row(catalogue, load(catalogue, key), key, load)
             same = f"FOR d IN @@c FILTER d.{aql_field(IDENTITY_FIELD)} == @identity AND d._key != @key LIMIT 1 RETURN 1"
-            if not self._in(txn, same, {"@c": catalogue.value, "identity": identity, "key": key}):
+            if not list(txn.aql.execute(same, bind_vars={"@c": catalogue.value, "identity": identity, "key": key})):
                 raise ResourceInUseError(entity, "it is the only shared entry of its name")
 
             targets = {catalogue.value: [key]}
             if catalogue == SharedCatalogue.LIFECYCLE_CONFIGS:
-                targets[col.GROWTH_PHASES] = self._in(
-                    txn,
-                    "FOR p IN @@phases FILTER p.lifecycle_key == @key RETURN p._key",
-                    {"@phases": col.GROWTH_PHASES, "key": key},
+                targets[col.GROWTH_PHASES] = list(
+                    txn.aql.execute(
+                        "FOR p IN @@phases FILTER p.lifecycle_key == @key RETURN p._key",
+                        bind_vars={"@phases": col.GROWTH_PHASES, "key": key},
+                    )
                 )
             referring = {found for name, keys in targets.items() for found in self._garden_references(txn, name, keys)}
             if referring:
                 raise CatalogueEntryInUseError(entity, len(referring))
             self._remove(txn, targets)
-
-    @staticmethod
-    def _in(txn: StreamTransaction, query: str, bind_vars: dict[str, Any]) -> list[Any]:
-        return list(txn.aql.execute(query, bind_vars=bind_vars))
 
     def _garden_references(self, txn: StreamTransaction, target: str, keys: Sequence[str]) -> set[str]:
         """The ids of the rows a garden owns that name one of the rows, by a field or by an edge."""
@@ -177,7 +184,7 @@ class ArangoCatalogueDuplicateRepository(ICatalogueDuplicateRepository):
             owned = 'FILTER doc.tenant_key NOT IN [null, ""]' if self._is_shared(entry.collection) else ""
             named = " OR ".join(f"LENGTH(INTERSECTION(@keys, {_values(path)})) > 0" for path in paths)
             query = f"FOR doc IN @@collection {owned} FILTER {named} RETURN doc._id"
-            found.update(self._in(txn, query, {"@collection": entry.collection, "keys": list(keys)}))
+            found.update(txn.aql.execute(query, bind_vars={"@collection": entry.collection, "keys": list(keys)}))
         ids = [f"{target}/{key}" for key in keys]
         for edge, field in edges_touching(target):
             other = "_to" if field == "_from" else "_from"
@@ -197,7 +204,7 @@ class ArangoCatalogueDuplicateRepository(ICatalogueDuplicateRepository):
                 "catalogues": sorted(TenantExportEngine.global_catalogues()),
                 "hybrid": sorted(TenantExportEngine.HYBRID_CATALOGUES),
             }
-            found.update(self._in(txn, query, bind_vars))
+            found.update(txn.aql.execute(query, bind_vars=bind_vars))
         return found
 
     @staticmethod
@@ -207,10 +214,11 @@ class ArangoCatalogueDuplicateRepository(ICatalogueDuplicateRepository):
     def _remove(self, txn: StreamTransaction, targets: Mapping[str, Sequence[str]]) -> None:
         phases = targets.get(col.GROWTH_PHASES, [])
         linked = {
-            child: self._in(
-                txn,
-                "FOR e IN @@edge FILTER e._from IN @ids RETURN e._to",
-                {"@edge": edge, "ids": [f"{col.GROWTH_PHASES}/{key}" for key in phases]},
+            child: list(
+                txn.aql.execute(
+                    "FOR e IN @@edge FILTER e._from IN @ids RETURN e._to",
+                    bind_vars={"@edge": edge, "ids": [f"{col.GROWTH_PHASES}/{key}" for key in phases]},
+                )
             )
             for child, _fields, edge in _PHASE_CHILDREN
             if phases
@@ -222,25 +230,25 @@ class ArangoCatalogueDuplicateRepository(ICatalogueDuplicateRepository):
         for child, fields, edge in _PHASE_CHILDREN if phases else ():
             named = " OR ".join(f"c.{aql_field(field)} IN @phases" for field in fields)
             # A profile another phase points at stays with that phase.
-            self._in(
-                txn,
+            txn.aql.execute(
                 f"""
                 FOR c IN @@child
                   FILTER c._id IN @linked OR {named}
                   FILTER LENGTH(FOR e IN @@edge FILTER e._to == c._id LIMIT 1 RETURN 1) == 0
                   REMOVE c IN @@child
                 """,
-                {"@child": child, "@edge": edge, "linked": linked[child], "phases": list(phases)},
+                bind_vars={"@child": child, "@edge": edge, "linked": linked[child], "phases": list(phases)},
             )
         if col.LIFECYCLE_CONFIGS in targets:
             # A shared care plan names the lifecycle it was generated from.
-            self._in(
-                txn,
+            txn.aql.execute(
                 "FOR w IN @@plans FILTER w.lifecycle_key IN @keys UPDATE w WITH { lifecycle_key: null } IN @@plans",
-                {"@plans": col.WORKFLOW_TEMPLATES, "keys": list(targets[col.LIFECYCLE_CONFIGS])},
+                bind_vars={"@plans": col.WORKFLOW_TEMPLATES, "keys": list(targets[col.LIFECYCLE_CONFIGS])},
             )
         for collection, keys in targets.items():
-            self._in(txn, "FOR k IN @keys REMOVE k IN @@collection", {"@collection": collection, "keys": list(keys)})
+            txn.aql.execute(
+                "FOR k IN @keys REMOVE k IN @@collection", bind_vars={"@collection": collection, "keys": list(keys)}
+            )
 
 
 def _values(path: str) -> str:

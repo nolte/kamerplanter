@@ -47,6 +47,5 @@ class CatalogueDuplicateService:
 
 
 def _require_admin(catalogue: SharedCatalogue, *, is_platform_admin: bool) -> None:
-    require_platform_admin_for_global_catalogue(
-        is_platform_admin=is_platform_admin, entity=catalogue.value.replace("_", " ")
-    )
+    name: str = catalogue.value
+    require_platform_admin_for_global_catalogue(is_platform_admin=is_platform_admin, entity=name.replace("_", " "))

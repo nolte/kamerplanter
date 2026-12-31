@@ -3895,7 +3895,7 @@ class TestPersistingReadsAreSweptLikeWrites:
 
         Raised by 7 on 2026-12-31 (F-55), again without new headroom: F-55 adds 7
         after its receivers were annotated. None of the 7 is a write that hides: ``db.collection``,
-        ``db.has_collection``, ``self._rows`` and ``self._in``, each a read through
+        ``db.has_collection``, ``self._rows`` and ``txn.aql.execute``, each a read through
         the closure of a nested ``load``, and ``get`` on an index description, on a
         stored row inside a comprehension (both v0124) and on a seed entry
         (``seed_lifecycles_outdoor``).
