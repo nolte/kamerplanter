@@ -116,6 +116,8 @@ _STOP_RUNS_AT_MOST = timedelta(minutes=5)
 _OPEN_TASK_STATUSES = (TaskStatus.PENDING, TaskStatus.IN_PROGRESS)
 
 _PROFILE_LINK = ("species_key", "phase_name")
+#: Tries of one change of a control profile against others that write it at the same time, before it is a 409.
+_PROFILE_WRITE_ATTEMPTS = 5
 _TARGETS_ARE_THE_GARDENS = (
     "The targets of a control profile are the garden's own for its species and phase. Set them with "
     "PATCH /api/v1/t/{tenant_slug}/species/{species_key}/phase-targets/phase?phase_name=..., "
@@ -1203,9 +1205,15 @@ class ActuatorService:
             ValidationError, NotFoundError: as :meth:`create_profile`.
             WriteConflictError: the profile keeps being changed by others.
         """
-        stored = self._repo.change_profile(
-            key, lambda profile: self._changed_profile(profile, data, tenant_key=tenant_key)
-        )
+        for attempt in range(1, _PROFILE_WRITE_ATTEMPTS + 1):
+            profile, revision = self._repo.get_profile_with_revision(key)
+            changed = self._changed_profile(profile, data, tenant_key=tenant_key)
+            try:
+                stored = self._repo.replace_profile(key, changed, expected_revision=revision)
+                break
+            except WriteConflictError:
+                if attempt == _PROFILE_WRITE_ATTEMPTS:
+                    raise
         return self._with_targets([stored], tenant_key=tenant_key)[0]
 
     def _changed_profile(

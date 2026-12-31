@@ -13,7 +13,6 @@ query string, and they come from code, never from user input.
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from typing import Any, cast
 
 from arango.cursor import Cursor
@@ -38,43 +37,6 @@ _WRITE_CONFLICT = 1200
 _NOT_FOUND = 1202
 
 
-class _ControlProfileRows(BaseArangoRepository[PhaseControlProfile]):
-    #: Tries of one change against concurrent writes of the same row before it is a 409.
-    _WRITE_ATTEMPTS = 5
-
-    def change(self, key: str, change: Callable[[PhaseControlProfile], PhaseControlProfile]) -> PhaseControlProfile:
-        """Write what ``change`` makes of the stored row, if nobody wrote it since; otherwise ask again (F-60, #3460).
-
-        Whether a target is allowed depends on the link and the other way round, so a change is only right for the
-        row it was computed from. The write names every field, ``None`` included: linking takes the targets away.
-        """
-        for _attempt in range(self._WRITE_ATTEMPTS):
-            row = self._get_doc(key)
-            if row is None:
-                break
-            data = self._to_doc(change(self._wrap(row)), exclude_none=False)
-            data.pop("created_at", None)
-            try:
-                result = self.collection.update(
-                    {**data, "updated_at": self._now(), "_key": key, "_rev": row["_rev"]},
-                    return_new=True,
-                    keep_none=False,
-                    check_rev=True,
-                )
-            except DocumentRevisionError:
-                continue
-            except DocumentUpdateError as exc:
-                if exc.error_code == _WRITE_CONFLICT:
-                    continue
-                if exc.error_code == _NOT_FOUND:
-                    break
-                raise
-            return cast("PhaseControlProfile", self._wrap(self._from_doc(result["new"])))
-        else:
-            raise WriteConflictError(self._collection_name)
-        raise NotFoundError("PhaseControlProfile", key)
-
-
 class ArangoActuatorRepository(BaseArangoRepository[Actuator]):
     """Repository for the REQ-018 environment-control domain."""
 
@@ -88,7 +50,7 @@ class ArangoActuatorRepository(BaseArangoRepository[Actuator]):
         self._overrides = BaseArangoRepository[ManualOverride](db, col.MANUAL_OVERRIDES, ManualOverride)
         self._events = BaseArangoRepository[ControlEvent](db, col.CONTROL_EVENTS, ControlEvent)
         self._stops = BaseArangoRepository[EmergencyStop](db, col.EMERGENCY_STOPS, EmergencyStop)
-        self._profiles = _ControlProfileRows(db, col.PHASE_CONTROL_PROFILES, PhaseControlProfile)
+        self._profiles = BaseArangoRepository[PhaseControlProfile](db, col.PHASE_CONTROL_PROFILES, PhaseControlProfile)
         self._locations = BaseArangoRepository[Location](db, col.LOCATIONS, Location)
 
     # ── Location ownership (used to verify location scope) ───────────────
@@ -421,11 +383,35 @@ class ArangoActuatorRepository(BaseArangoRepository[Actuator]):
     def get_profile_or_raise(self, key: str) -> PhaseControlProfile:
         return self._profiles.get_or_raise(key)
 
-    def change_profile(
-        self, key: str, change: Callable[[PhaseControlProfile], PhaseControlProfile]
-    ) -> PhaseControlProfile:
-        """Write what ``change`` makes of the stored profile; it is asked again when somebody else wrote first."""
-        return self._profiles.change(key, change)
+    def get_profile_with_revision(self, key: str) -> tuple[PhaseControlProfile, str]:
+        """The stored profile and the revision :meth:`replace_profile` compares."""
+        row = self._profiles._get_doc(key)
+        if row is None:
+            raise NotFoundError("PhaseControlProfile", key)
+        return PhaseControlProfile(**row), str(row["_rev"])
+
+    def replace_profile(self, key: str, profile: PhaseControlProfile, *, expected_revision: str) -> PhaseControlProfile:
+        """Write the whole profile if nobody wrote it since it was read, else ``WriteConflictError`` (F-60, #3460).
+
+        Whether a target is allowed depends on the link and the other way round, so a change is only right for the
+        row it was computed from. Every field is written, ``None`` included: linking takes the targets away.
+        """
+        data = self._profiles._to_doc(profile, exclude_none=False)
+        data.pop("created_at", None)
+        row = {**data, "updated_at": self._now(), "_key": key, "_rev": expected_revision}
+        try:
+            result = self._db.collection(col.PHASE_CONTROL_PROFILES).update(
+                row, return_new=True, keep_none=False, check_rev=True
+            )
+        except DocumentRevisionError as exc:
+            raise WriteConflictError(col.PHASE_CONTROL_PROFILES) from exc
+        except DocumentUpdateError as exc:
+            if exc.error_code == _WRITE_CONFLICT:
+                raise WriteConflictError(col.PHASE_CONTROL_PROFILES) from exc
+            if exc.error_code == _NOT_FOUND:
+                raise NotFoundError("PhaseControlProfile", key) from exc
+            raise
+        return PhaseControlProfile(**self._from_doc(cast("dict[str, Any]", result)["new"]))
 
     def delete_profile(self, key: str) -> bool:
         profile_id = f"{col.PHASE_CONTROL_PROFILES}/{key}"

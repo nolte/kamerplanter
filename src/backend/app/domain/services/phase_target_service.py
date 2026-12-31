@@ -171,15 +171,15 @@ class PhaseTargetService:
     # ── Helpers ───────────────────────────────────────────────────────────────
 
     def _find_in_species(self, species_key: str, names: set[str], tenant_key: str) -> dict[str, FoundPhaseTargets]:
+        unreadable: UnreadablePhaseTargets | None = None
+        species = None
         try:
-            if (
-                not tenant_key
-                or self._species is None
-                or readable_species(self._species, species_key, tenant_key) is None
-            ):
-                return dict.fromkeys(names)
+            if tenant_key and self._species is not None:
+                species = readable_species(self._species, species_key, tenant_key)
         except (PydanticValidationError, StoredDocumentInvalidError) as exc:
-            return dict.fromkeys(names, _unreadable(exc))
+            unreadable = _unreadable(exc)
+        if species is None:
+            return {name: unreadable for name in names}
         existing = self._phases.get_phase_names_of_species(species_key, tenant_key=tenant_key)
         return {name: self._find_in_phase(species_key, name, name in existing, tenant_key) for name in names}
 
@@ -244,15 +244,19 @@ class PhaseTargetService:
         )
 
 
+def _broken_fields(exc: PydanticValidationError) -> tuple[str, ...]:
+    # A rule about several fields has no place of its own.
+    places = {".".join(str(part) for part in error["loc"]) for error in exc.errors()}
+    return tuple(sorted(places - {""}))
+
+
 def _unreadable(exc: PydanticValidationError | StoredDocumentInvalidError) -> UnreadablePhaseTargets:
     """What cannot be read, by model and field, never with a value."""
     if isinstance(exc, StoredDocumentInvalidError):
         detail = exc.details[0] if exc.details else {}
         found = UnreadablePhaseTargets(str(detail.get("entity", "record")), tuple(d["field"] for d in exc.details))
     else:
-        # A rule about several fields has no place of its own.
-        places = {".".join(str(part) for part in error["loc"]) for error in exc.errors()}
-        found = UnreadablePhaseTargets(exc.title, tuple(sorted(places - {""})))
+        found = UnreadablePhaseTargets(exc.title, _broken_fields(exc))
     logger.warning("phase_targets.unreadable", record=found.record, fields=found.fields)
     return found
 

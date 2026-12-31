@@ -238,9 +238,12 @@ class FakeActuatorRepo:
             raise NotFoundError("PhaseControlProfile", key)
         return profile
 
-    def change_profile(self, key, change):
-        self.profiles[key] = change(self.get_profile_or_raise(key))
-        return self.profiles[key]
+    def get_profile_with_revision(self, key):
+        return self.get_profile_or_raise(key), "1"
+
+    def replace_profile(self, key, profile, *, expected_revision):
+        self.profiles[key] = profile
+        return profile
 
     def delete_profile(self, key):
         self.profiles.pop(key, None)
