@@ -155,6 +155,10 @@ class Tasks:
     def has_recurrence_follow_up(self, _key: str, *, tenant_key: str) -> bool:
         return False
 
+    def get_blocking_tasks(self, _key: str) -> list[dict[str, Any]]:
+        """Asked once a task is completed late: a task due today is, from noon (UTC) on."""
+        return []
+
     def create_task_cloned_from_edge(self, _clone: str, _source: str) -> None: ...
 
     def create_task_activity_edge(self, _task: str, _activity: str) -> None: ...
