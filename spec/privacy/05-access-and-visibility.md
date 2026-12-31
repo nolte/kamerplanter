@@ -122,7 +122,7 @@ ist in diesem Paket nur die Kurzform für `lead ∧ management` und erscheint ni
   nie dargestellt (Zustand `erased`); der typisierte Anzeigename ist geleert [v].
 - **Verlauf einer Pflanze** (`GET …/plant-instances/{key}/timeline`, REQ-055 PS-EVT-007): folgt Zeile **P** und liest
   den Default von `attribution_visibility` je Mandantenklasse (PRIV-301), solange die Einstellung selbst nicht gebaut
-  ist. Eine Organisation ohne Klassifizierung (`undeclared`) nennt PRIV-301 nicht; der Verlauf behandelt sie wie
+  ist. Eine Organisation ganz ohne Angabe (`organization_kind = null`) nennt PRIV-301 nicht (`unknown_legacy` zählt als `all_members`); der Verlauf behandelt sie wie
   `leads_and_self`. Ehemalige Mitglieder sind ab dem Austritt **R** (strenger als „> N Tage“).
 - **Light-Modus**: ein einzelner Systemnutzer; die Matrix kollabiert für den
   einzigen Akteur auf „Lead ∧ Management"; es entstehen keine Zustände `former_member`/`erased` (keine Konten).
