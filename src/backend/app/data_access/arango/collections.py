@@ -2528,6 +2528,8 @@ def ensure_collections(db: StandardDatabase) -> dict[str, bool]:
 
     tank_states_col = db.collection(TANK_STATES)
     tank_states_col.add_persistent_index(fields=["recorded_at"], unique=False)
+    # The latest level of each tank (F-54); Home Assistant adds a state every five minutes.
+    tank_states_col.add_persistent_index(fields=["tank_key"], unique=False)
 
     fertilizers_col = db.collection(FERTILIZERS)
     # Tenant-scoped identity since #2000; v0069 drops the legacy collection-wide index.

@@ -6,7 +6,7 @@ from app.common.types import (
     MaintenanceScheduleKey,
     TankKey,
 )
-from app.domain.models.tank import MaintenanceLog, MaintenanceSchedule, Tank, TankFillEvent, TankState
+from app.domain.models.tank import MaintenanceLog, MaintenanceSchedule, Tank, TankFillEvent, TankReading, TankState
 
 
 class ITankRepository(ABC):
@@ -160,6 +160,10 @@ class ITankRepository(ABC):
     ) -> dict: ...
 
     # ── Queries ────────────────────────────────────────────────────────
+
+    @abstractmethod
+    def list_readings(self, *, tenant_key: str) -> list[TankReading]:
+        """Latest fill level, active schedules and last maintenance of every tank of the tenant, in one query."""
 
     @abstractmethod
     def get_active_auto_create_schedules(self) -> list[MaintenanceSchedule]: ...
