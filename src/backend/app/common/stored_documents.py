@@ -13,6 +13,10 @@ from app.common.exceptions import StoredDocumentInvalidError
 logger = structlog.get_logger(__name__)
 
 
+def _broken_fields(exc: PydanticValidationError) -> list[str]:
+    return sorted({".".join(str(part) for part in error["loc"]) for error in exc.errors()})
+
+
 @contextmanager
 def naming_what_it_was_needed_for(needed_for: str) -> Iterator[None]:
     """Turn a stored document the block cannot read into the typed 409, naming *needed_for* (``task 'k1'``).
@@ -23,6 +27,6 @@ def naming_what_it_was_needed_for(needed_for: str) -> Iterator[None]:
     try:
         yield
     except PydanticValidationError as exc:
-        fields = sorted({".".join(str(part) for part in error["loc"]) for error in exc.errors()})
+        fields = _broken_fields(exc)
         logger.warning("stored_document.unreadable", entity=exc.title, needed_for=needed_for, fields=fields)
         raise StoredDocumentInvalidError(exc.title, "", fields, needed_for=needed_for) from None

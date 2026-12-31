@@ -2026,12 +2026,8 @@ class TaskService:
         tenant_key: str,
     ) -> None:
         """Write what belongs to each completion; ``answered`` holds afterwards what can be learned from."""
-        answered.clear()
-        for each in follow_ups:
-            with naming_what_it_was_needed_for(f"task '{each.task_key}'"):
-                care = self._store_follow_up(context, each, mirror, tenant_key=tenant_key)
-            if care is not None:
-                answered.append(care)
+        stored = [self._store_follow_up(context, each, mirror, tenant_key=tenant_key) for each in follow_ups]
+        answered[:] = [care for care in stored if care is not None]
 
     def _mirror_for(self, tasks: list[Task], actor: CompletionActor | None) -> CareTaskMirror | None:
         """The care service, built once for all ``tasks`` and only if one of them is a plant's care reminder.
@@ -2091,17 +2087,20 @@ class TaskService:
         self, context: TransitionContext, follow_up: _FollowUp, mirror: CareTaskMirror | None, *, tenant_key: str
     ) -> CareAnswered | None:
         """The next occurrence, the notifications and the care state of one completed task, in its transaction."""
-        completed = context.tasks.get_task_or_raise(follow_up.task_key)
-        next_task = follow_up.next_task
-        if next_task is not None and not self._has_next_occurrence(context.tasks, completed, tenant_key=tenant_key):
-            created = context.tasks.create_task(next_task)
-            if follow_up.recipients is not None:
-                self._tell(context, lambda p: p.sync_task_due_notification(created, recipients=follow_up.recipients))
-        # Mark the task's open due notification done (badge drops, #742).
-        self._tell(context, lambda p: p.on_task_completed(completed))
-        if mirror is None or follow_up.care is None:
-            return None
-        return mirror.write_care_answer(context, follow_up.care, tenant_key=tenant_key, closed_task=completed)
+        with naming_what_it_was_needed_for(f"task '{follow_up.task_key}'"):
+            completed = context.tasks.get_task_or_raise(follow_up.task_key)
+            next_task = follow_up.next_task
+            if next_task is not None and not self._has_next_occurrence(context.tasks, completed, tenant_key=tenant_key):
+                created = context.tasks.create_task(next_task)
+                if follow_up.recipients is not None:
+                    self._tell(
+                        context, lambda p: p.sync_task_due_notification(created, recipients=follow_up.recipients)
+                    )
+            # Mark the task's open due notification done (badge drops, #742).
+            self._tell(context, lambda p: p.on_task_completed(completed))
+            if mirror is None or follow_up.care is None:
+                return None
+            return mirror.write_care_answer(context, follow_up.care, tenant_key=tenant_key, closed_task=completed)
 
     def _after_completion(self, as_stored: Task) -> None:
         """What follows the committed completion on its own: dependent tasks (not atomic)."""
@@ -2946,9 +2945,7 @@ class TaskService:
             for key in keys
             if key not in replayed and key not in deleted
         ]
-        prepared: list[CompletionWrite] = []
-        follow_ups: list[_FollowUp] = []
-        ready: list[Task] = []
+        ready: list[tuple[CompletionWrite, Task, _FollowUp]] = []
         taken_batch_ids: set[str] = set()
         mirror = self._mirror_for(tasks, actor)
         recipients = self._due_recipients(tenant_key)
@@ -2972,9 +2969,7 @@ class TaskService:
                     follow_up = self._prepare_follow_up(
                         task, mirror, recipients, tenant_key=tenant_key, actor=actor, stamp=stamp
                     )
-                prepared.append(write)
-                follow_ups.append(follow_up)
-                ready.append(task)
+                ready.append((write, task, follow_up))
             except (ValidationError, KarenzViolationError, TaskAlreadyClosedError, StoredDocumentInvalidError) as e:
                 # Not completable (closed already, another status, missing photo), a harvest inside its safety
                 # interval, or a record it depends on that can no longer be read (#1061): this task is reported with
@@ -2990,8 +2985,15 @@ class TaskService:
                 )
         if not ready:
             return [key for key in keys if key in replayed], failed
-        stored, answered = self._commit_completions(prepared, ready, follow_ups, mirror, tenant_key=tenant_key)
-        for as_stored in ready:
+        completed = [task for _, task, _ in ready]
+        stored, answered = self._commit_completions(
+            [write for write, _, _ in ready],
+            completed,
+            [follow_up for _, _, follow_up in ready],
+            mirror,
+            tenant_key=tenant_key,
+        )
+        for as_stored in completed:
             self._guarded_follow_up(as_stored, partial(self._after_completion, as_stored))
         self._learn(answered, tenant_key=tenant_key)
         done = replayed | {task.key or "" for task in stored}

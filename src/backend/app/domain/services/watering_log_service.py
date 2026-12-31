@@ -17,7 +17,7 @@ from app.domain.interfaces.nutrient_plan_repository import INutrientPlanReposito
 from app.domain.interfaces.plant_instance_repository import IPlantInstanceRepository
 from app.domain.interfaces.planting_run_repository import IPlantingRunRepository
 from app.domain.interfaces.site_repository import ISiteRepository
-from app.domain.interfaces.task_completion_repository import require_transition
+from app.domain.interfaces.task_completion_repository import TransitionContext, require_transition
 from app.domain.interfaces.task_repository import ITaskRepository
 from app.domain.interfaces.watering_log_repository import IWateringLogRepository
 from app.domain.models.task_completion import MAX_ANSWER_SECONDS
@@ -140,18 +140,11 @@ class WateringLogService:
         # care profile is passed over without a word: nothing about it is written, and nothing is disclosed.
         care = self._care_service.for_one_action()
         log.logged_at = log.logged_at or datetime.now(UTC)
-        answers: list[CareAnswer] = []
-        for plant_key in sorted(set(log.plant_keys) - {"_compat"}):
-            spent = time.monotonic() - started
-            if spent > MAX_ANSWER_SECONDS / 2:  # storing takes longer than reading: this cannot end in time
-                raise TransactionTimeBudgetExceededError(
-                    "watering_log", budget_seconds=MAX_ANSWER_SECONDS / 2, elapsed_seconds=spent
-                )
-            with naming_what_it_was_needed_for(f"the watering of plant '{plant_key}'"):
-                answer = care.prepare_watering_log_answer(plant_key, log, tenant_key=tenant_key)
-            if answer is not None:
-                answers.append(answer)
-        answered: list[CareAnswered] = []
+        prepared = [
+            self._prepare_answer(care, log, plant_key, tenant_key=tenant_key, started=started)
+            for plant_key in sorted(set(log.plant_keys) - {"_compat"})
+        ]
+        answers = [answer for answer in prepared if answer is not None]
         with care.transition(
             tenant_key=tenant_key,
             answers=len(answers),
@@ -159,15 +152,38 @@ class WateringLogService:
             watering_logs=self._repo,
         ) as context:
             created = context.watering_logs.create(log)
-            for answer in answers:
-                with naming_what_it_was_needed_for(f"the watering of plant '{answer.confirmation.plant_key}'"):
-                    answered.append(
-                        care.write_care_answer(context, answer, tenant_key=tenant_key, watering_log_key=created.key)
-                    )
+            answered = [
+                self._write_answer(care, context, answer, tenant_key=tenant_key, log_key=created.key)
+                for answer in answers
+            ]
         for each in answered:
             care.learn_from(each, tenant_key=tenant_key)
 
         return {"log": created, "warnings": warnings}
+
+    @staticmethod
+    def _prepare_answer(
+        care: CareReminderService, log: WateringLog, plant_key: str, *, tenant_key: str, started: float
+    ) -> CareAnswer | None:
+        spent = time.monotonic() - started
+        if spent > MAX_ANSWER_SECONDS / 2:  # storing takes longer than reading: this cannot end in time
+            raise TransactionTimeBudgetExceededError(
+                "watering_log", budget_seconds=MAX_ANSWER_SECONDS / 2, elapsed_seconds=spent
+            )
+        with naming_what_it_was_needed_for(f"the watering of plant '{plant_key}'"):
+            return care.prepare_watering_log_answer(plant_key, log, tenant_key=tenant_key)
+
+    @staticmethod
+    def _write_answer(
+        care: CareReminderService,
+        context: TransitionContext,
+        answer: CareAnswer,
+        *,
+        tenant_key: str,
+        log_key: str | None,
+    ) -> CareAnswered:
+        with naming_what_it_was_needed_for(f"the watering of plant '{answer.confirmation.plant_key}'"):
+            return care.write_care_answer(context, answer, tenant_key=tenant_key, watering_log_key=log_key)
 
     def _assert_fertilizers_visible(self, log: WateringLog) -> None:
         assert_fertilizers_visible(
