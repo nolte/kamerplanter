@@ -679,14 +679,20 @@ class TaskService:
         write also stores it.
         """
         tt = self.get_task_template(key)
-        if not tt.tenant_key:
-            plan_key = tt.workflow_template_key
-            plan = self._repo.get_workflow_template_by_key(plan_key) if plan_key else None
-            if plan is None:
-                raise NotFoundError("TaskTemplate", key)
-            tt.tenant_key = plan.tenant_key or ""
+        tt.tenant_key = tt.tenant_key or self._owner_of_the_plan(tt, key)
         verify_tenant_read_access(tt, tenant_key, "TaskTemplate")
         return tt
+
+    def _owner_of_the_plan(self, template: TaskTemplate, key: str) -> str:
+        """The garden that owns the template's plan, empty for a shared plan.
+
+        This admits a read and decides nothing about writing: every write below asks for the owner itself.
+        """
+        plan_key = template.workflow_template_key
+        plan = self._repo.get_workflow_template_by_key(plan_key) if plan_key else None
+        if plan is None:
+            raise NotFoundError("TaskTemplate", key)
+        return plan.tenant_key or ""
 
     def get_task_template_for_read(self, key: str, *, tenant_key: str) -> TaskTemplate:
         """Load a task template the caller is allowed to read (SEC-001, #965).
