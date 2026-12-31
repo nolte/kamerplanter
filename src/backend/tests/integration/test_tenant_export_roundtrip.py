@@ -1964,6 +1964,7 @@ def test_a_garden_with_its_own_copy_of_a_generated_plan_travels(source, target, 
     from app.data_access.arango.phase_sequence_repository import ArangoPhaseSequenceRepository
     from app.data_access.arango.planting_run_repository import ArangoPlantingRunRepository
     from app.data_access.arango.species_repository import ArangoSpeciesRepository
+    from app.data_access.arango.task_completion_repository import ArangoTaskCompletionRepository
     from app.data_access.arango.task_repository import ArangoTaskRepository
     from app.domain.engines.activity_plan_engine import ActivityPlanEngine
     from app.domain.engines.dependency_resolver import DependencyResolver
@@ -1987,9 +1988,9 @@ def test_a_garden_with_its_own_copy_of_a_generated_plan_travels(source, target, 
         phase_seq_repo=ArangoPhaseSequenceRepository(source),
     ).get_or_generate_for_species("sp-global", tenant_key=A)
     assert (shared.tenant_key, shared.lifecycle_key) == ("", "seq-tomato")
-    own = TaskService(tasks, HSTValidator(), DependencyResolver()).update_workflow_template(
-        shared.key or "", {"description": "Mine"}, tenant_key=A
-    )
+    own = TaskService(
+        tasks, HSTValidator(), DependencyResolver(), completion=ArangoTaskCompletionRepository(source)
+    ).update_workflow_template(shared.key or "", {"description": "Mine"}, tenant_key=A)
     assert (own.tenant_key, own.source_workflow_key) == (A, shared.key)
 
     # The copies made before F-61 have steps without an owner; the plan they hang on says whose they are.
