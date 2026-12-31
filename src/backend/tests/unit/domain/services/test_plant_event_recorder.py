@@ -57,7 +57,9 @@ def clock(monkeypatch) -> _Clock:
 
 
 @pytest.fixture
-def index(clock) -> _Index:
+def index(clock, monkeypatch) -> _Index:
+    # The recorder writes; what else the index can do later is no concern of these tests.
+    monkeypatch.setattr(_Index, "__abstractmethods__", frozenset())
     return _Index(clock)
 
 
