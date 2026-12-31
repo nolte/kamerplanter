@@ -22,7 +22,7 @@ from app.domain.models.plant_event import EventDraft, EventPlan, PlantEvent, Pla
 from app.domain.models.plant_timeline import TimelineCursor, TimelineFilter, TimelineRow, clock_reading, instant_text
 
 #: The action is stored and its caller waits: a statement that hangs is given up, the reconciliation catches up.
-MAX_STATEMENT_SECONDS = 2.0
+MAX_STATEMENT_SECONDS: Any = 2.0  # the driver's stub says int
 
 _LOAD = """
 FOR key IN @keys
@@ -448,7 +448,7 @@ class ArangoPlantEventRepository(IPlantEventRepository):
             "after_key": after.key if after else "",
             "limit": limit,
         }
-        cursor = self._db.aql.execute(_TIMELINE, bind_vars=bind_vars, max_runtime=MAX_RUNTIME_SECONDS)
+        cursor = self._db.aql.execute(_TIMELINE, bind_vars=bind_vars, max_runtime=MAX_STATEMENT_SECONDS)
         return [TimelineRow(**row) for row in cast("Cursor", cursor)]
 
 

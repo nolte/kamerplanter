@@ -177,6 +177,8 @@ _NOT_AN_ATTACHMENT_REFERENCE: dict[str, str] = {
     # ``photo_refs`` in its transaction, handed to the discard - which asks the reference scan before anything goes.
     "PlanBatchOutcome.released_photo_refs": "the deleted beds' photo_refs, read in the transaction; never stored",
     "CareDashboardEntry.photo_ref": "read per request from a photo of the plant, a scanned carrier; never stored",
+    "TimelineRow.source_ref": "{collection, key} of the document an event came from, as read (F-27), not an attachment",
+    "TimelineEntry.source_ref": "the same reference as it is answered (F-27), not an attachment",
     "PlanBatchResult.released_photo_refs": "the same ids carried to the caller (excluded from the response)",
     "PlanImportReport.released_photo_refs": "the same ids of a replace import or restore (excluded from the response)",
     # The answer of ``GET /locations/{key}/photos``: a copy of ``Location.cover_photo_ref``, which is scanned.

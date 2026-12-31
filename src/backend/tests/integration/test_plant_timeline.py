@@ -13,7 +13,7 @@ from app.common.enums import AdminScope, EventActorKind, EventOrigin, PlantEvent
 from app.common.exceptions import NotFoundError
 from app.data_access.arango import collections as col
 from app.data_access.arango.plant_diary_repository import ArangoPlantDiaryRepository
-from app.data_access.arango.plant_event_repository import MAX_RUNTIME_SECONDS, ArangoPlantEventRepository
+from app.data_access.arango.plant_event_repository import MAX_STATEMENT_SECONDS, ArangoPlantEventRepository
 from app.data_access.arango.plant_instance_repository import ArangoPlantInstanceRepository
 from app.data_access.arango.tenant_repository import ArangoTenantRepository
 from app.data_access.arango.watering_log_repository import ArangoWateringLogRepository
@@ -278,7 +278,7 @@ class TestTheQueryIsBounded:
 
         repository = ArangoPlantEventRepository(Database())  # type: ignore[arg-type]
         repository.list_timeline("p1", TimelineFilter(), tenant_key=A, limit=1, after=None)
-        assert [options.get("max_runtime") for options in seen] == [MAX_RUNTIME_SECONDS]
+        assert [options.get("max_runtime") for options in seen] == [MAX_STATEMENT_SECONDS]
 
 
 class TestWhatIsSent:

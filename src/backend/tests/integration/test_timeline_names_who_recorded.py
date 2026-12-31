@@ -202,7 +202,7 @@ WAYS: dict[str, tuple[Callable[[Garden], None], str]] = {
     ),
     "reminder-watering": (_confirm("watering"), "watered"),
     "reminder-watering-nobed": (_confirm("watering"), "watered"),
-    "reminder-fertilizing-nobed": (_confirm("fertilizing"), "watered"),
+    "reminder-fertilizing-nobed": (_confirm("fertilizing"), "fertilized"),
     "care-task-nobed": (
         lambda g: g.complete("care_reminder", name="Lettuce — watering", reminder_type="watering"),
         "watered",
