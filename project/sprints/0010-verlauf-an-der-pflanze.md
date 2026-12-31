@@ -43,8 +43,8 @@ bis 9 weder `planned` noch `active` sind.
 ## Features
 
 - [F-25](../features/plant-event-recorder.md) — status: in_progress
-- [F-27](../features/plant-timeline-tab.md) — status: in_progress
-- [F-26](../features/plant-event-backfill.md) — status: ready
+- [F-27](../features/plant-timeline-tab.md) — status: done
+- [F-26](../features/plant-event-backfill.md) — status: in_progress
 
 ## Out of scope
 
