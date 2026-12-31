@@ -1648,6 +1648,13 @@ unbekannter oder fremder Standort ist 404. Steht zu Pflanze und Pflegeart eine o
 `task_key` nennt sie: Aufgabenliste und Dashboard nennen so denselben Tag. Eine Gießaufgabe, die nach der
 Bodenwasser-Bilanz verschoben ist und deren Zieltag noch kommt, trägt `rain_deferred = true`.
 
+**Verschobene Erinnerung (F-24):** Verschieben bewegt den Termin, nicht das Vorkommen. Die Aufgabe behält in
+`postponed_from` den Tag, an dem sie vor dem ersten Verschieben fällig war. Pflege, die ab diesem Tag eingetragen wird,
+schließt sie, gleich auf welchem Weg (Pflegeübersicht, Widget, Benachrichtigung, Aufgabe, Gießprotokoll, Durchlauf,
+MCP); danach gibt es genau eine Folgeaufgabe. Das gilt auch nach einer Regenverschiebung. Setzt der Nutzer selbst ein
+Datum, endet die Verschiebung. Verschieben zieht nie vor: Ist eine Erinnerung später fällig als der gewünschte Tag,
+behält sie ihren Termin, und `snooze_days` der Bestätigung nennt die Tage bis dorthin.
+
 **Einmal je Erinnerung (F-24):** `occurrence` am Eintrag bezeichnet die Erinnerung, die der Nutzer sieht. Schickt er
 den Wert bei Bestätigen oder Verschieben mit, antwortet der Server **409** `care_reminder.already_answered`, sobald
 diese Erinnerung schon beantwortet ist, auch bei gleichzeitigen Anfragen; es entsteht kein zweites Gießprotokoll. Ohne
@@ -1923,7 +1930,8 @@ Bedarf Aufgaben von Pflege-Erinnerungen.
 - [ ] Standort-Check-Erinnerungen erscheinen in den konfigurierbaren Monaten (Default: Oktober/März NH, April/September SH, jeweils erste 15 Tage)
 - [ ] Standort-Check-Monate sind pro CareProfile über `location_check_months` konfigurierbar (Anpassung an Klimazone)
 - [ ] Ein-Tap-Bestätigung markiert den zugehörigen Task als completed
-- [ ] Snooze verschiebt das Task-due_date um die gewählte Anzahl Tage
+- [ ] Snooze verschiebt das Task-due_date um die gewählte Anzahl Tage, nie auf einen früheren Tag
+- [ ] Pflege nach einem Snooze schließt die verschobene Aufgabe und lässt genau eine Folgeaufgabe offen, auf jedem Weg
 - [ ] Adaptive Learning passt Intervall nach 3 konsistenten Signalen um 1 Tag an
 - [ ] Adaptive Learning-Grenze: maximal ±30% Abweichung vom Basis-Intervall
 - [ ] Reset-Profile setzt alle Intervalle und gelernten Werte auf Species-Defaults zurück

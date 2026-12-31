@@ -1331,7 +1331,10 @@ class ArangoTaskRepository(BaseArangoRepository[Task], ITaskRepository):
         return self._write_while_pending(
             task,
             tenant_key=tenant_key,
-            changes={name: serialised[name] for name in ("due_date", "watering_deferral", "deferral_restored_on")},
+            changes={
+                name: serialised[name]
+                for name in ("due_date", "watering_deferral", "deferral_restored_on", "postponed_from")
+            },
             now=self._now(),
         )
 
@@ -2104,8 +2107,10 @@ class ArangoTaskRepository(BaseArangoRepository[Task], ITaskRepository):
         """Open tasks due today, and overdue ones when asked, the longest due first, with plant and location names.
 
         Care reminders, orphaned and blocked tasks are left out in the query, before ``limit`` (#508, REQ-009 §1.8).
-        ``location_keys`` keeps the tasks of those locations and of the plants standing in them. A name is joined only
-        for a document of the tenant; a location's tenant is its site's.
+        ``location_keys`` keeps the tasks of those locations and of the plants standing in them. A task of a planting
+        run - a watering of its plan names nothing else - stands at the run's location and wherever its plants stand.
+        A name is joined only for a document of the tenant; a location's tenant is its site's. With several
+        locations ``location_name`` lists them and ``location_key`` is null.
         """
         self._require_tenant_key(tenant_key, "list_due_for_dashboard")
         query = f"""
@@ -2118,24 +2123,47 @@ class ArangoTaskRepository(BaseArangoRepository[Task], ITaskRepository):
             OR (@include_overdue AND LEFT(doc.due_date, 10) < @today)
           {self._ORPHAN_GUARD}
           LET plant = _plant != null AND _plant.tenant_key == @tenant_key ? _plant : null
-          LET stored_location_key = doc.entity_type == 'location' ? doc.entity_key : plant.location_key
-          FILTER @location_keys == null OR stored_location_key IN @location_keys
+          LET stored_run = doc.planting_run_key != null
+            ? DOCUMENT(CONCAT(@run_col, '/', doc.planting_run_key)) : null
+          LET run = stored_run != null AND stored_run.tenant_key == @tenant_key ? stored_run : null
+          LET run_location_keys = run == null ? [] : PUSH((
+            FOR edge IN @@contains_col
+              FILTER edge._from == run._id AND edge.detached_at == null
+              LET member = DOCUMENT(edge._to)
+              FILTER member != null AND member.tenant_key == @tenant_key AND member.removed_on == null
+              RETURN DISTINCT member.location_key
+          ), run.location_key, true)
+          LET stored_location_keys = REMOVE_VALUE(
+            PUSH(run_location_keys, doc.entity_type == 'location' ? doc.entity_key : plant.location_key, true), null
+          )
+          FILTER @location_keys == null OR stored_location_keys ANY IN @location_keys
           {self._NOT_BLOCKED}
           SORT DATE_TIMESTAMP(doc.due_date) ASC, doc._key ASC
           LIMIT @limit
-          LET location = stored_location_key != null
-            ? DOCUMENT(CONCAT(@location_col, '/', stored_location_key)) : null
-          LET site = location != null ? DOCUMENT(CONCAT(@site_col, '/', location.site_key)) : null
-          LET owned_location = site != null AND site.tenant_key == @tenant_key ? location : null
+          LET locations = (
+            FOR location_key IN stored_location_keys
+              LET location = DOCUMENT(CONCAT(@location_col, '/', location_key))
+              LET site = location != null ? DOCUMENT(CONCAT(@site_col, '/', location.site_key)) : null
+              FILTER site != null AND site.tenant_key == @tenant_key
+              SORT location.name, location._key
+              RETURN {{ key: location._key, name: location.name }}
+          )
+          LET plan_prefix = CONCAT('watering:', doc.planting_run_key, ':')
+          LET is_planned = doc.planting_run_key != null AND STARTS_WITH(doc.name, plan_prefix)
+          LET channel = is_planned
+            ? SUBSTRING(doc.name, LENGTH(plan_prefix), MAX([LENGTH(doc.name) - LENGTH(plan_prefix) - 11, 0])) : ''
           RETURN {{
             key: doc._key,
             name: doc.name,
             name_de: doc.name_de,
+            is_planned_watering: is_planned,
+            planned_run: is_planned ? run.name : null,
+            planned_channel: channel != '' ? channel : null,
             due_date: LEFT(doc.due_date, 10),
             plant_key: plant._key,
             plant_name: plant != null ? (plant.plant_name || plant.instance_id) : null,
-            location_key: owned_location._key,
-            location_name: owned_location.name
+            location_key: LENGTH(locations) == 1 ? locations[0].key : null,
+            location_name: LENGTH(locations) > 0 ? CONCAT_SEPARATOR(', ', locations[*].name) : null
           }}
         """
         bind_vars: dict[str, Any] = {
@@ -2150,6 +2178,8 @@ class ArangoTaskRepository(BaseArangoRepository[Task], ITaskRepository):
             "location_keys": location_keys,
             "limit": limit,
             "plant_col": col.PLANT_INSTANCES,
+            "run_col": col.PLANTING_RUNS,
+            "@contains_col": col.RUN_CONTAINS,
             "location_col": col.LOCATIONS,
             "site_col": col.SITES,
         }

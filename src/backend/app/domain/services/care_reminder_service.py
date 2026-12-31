@@ -193,8 +193,8 @@ def _watering_guide_of(species: Species | None, cultivar: Cultivar | None) -> Wa
 def _is_due(task: Task) -> bool:
     """Return whether a care task is due today or overdue (#768).
 
-    A deferred watering reminder (F-30) counts by its **original** due date: the deferral moved the reminder, not
-    the occurrence, so a watering confirmed in the meantime serves it.
+    A deferred watering reminder (F-30) and one the user postponed count by their **original** due date: the reminder
+    moved, not the occurrence, so care confirmed in the meantime serves it.
 
     A task without a ``due_date`` counts as due — it carries no schedule that
     could postpone it. Comparison is on the calendar day in UTC, matching the
@@ -204,6 +204,8 @@ def _is_due(task: Task) -> bool:
 
 
 def _confirmable_from(task: Task) -> datetime | None:
+    if task.postponed_from is not None:
+        return task.postponed_from
     return task.watering_deferral.original_due_date if task.watering_deferral else task.due_date
 
 
@@ -2120,13 +2122,14 @@ class CareReminderService:
     ) -> CareConfirmation:
         """Snooze a care reminder of a plant ``tenant_key`` owns (404 otherwise, #2107).
 
-        The open care task moves along (REQ-022 §4), so the task list names the same day. ``occurrence`` as in
-        :meth:`confirm_reminder`.
+        The open care task moves along (REQ-022 §4), so the task list names the same day. A reminder due after
+        ``snooze_days`` keeps its day. ``occurrence`` as in :meth:`confirm_reminder`.
         """
         self._require_owned_plant(plant_key, tenant_key)
         profile = self._repo.get_profile_by_plant_key(plant_key)
         if profile is None:
             profile = self._get_or_create_profile(plant_key, may_create=True)
+        days = self._engine.snooze_days(self._due_day_now(profile, reminder_type, tenant_key), snooze_days)
 
         confirmation = CareConfirmation(
             plant_key=plant_key,
@@ -2134,7 +2137,7 @@ class CareReminderService:
             reminder_type=reminder_type,
             action=ConfirmAction.SNOOZED,
             confirmed_at=datetime.now(UTC),
-            snooze_days=snooze_days,
+            snooze_days=days,
             completion_client_event_id=self._claim_occurrence(plant_key, reminder_type, occurrence),
         )
         try:
@@ -2145,11 +2148,25 @@ class CareReminderService:
             raise
         if created.key and profile.key:
             self._repo.create_confirmation_edges(created.key, profile.key, plant_key)
-        # recurrence-owner-ok: one postponement the user asked for, not a cadence.
-        self._postpone_open_care_task(
-            profile, reminder_type, today_utc() + timedelta(days=snooze_days), tenant_key=tenant_key
-        )
+        target = today_utc() + timedelta(days=days)
+        self._postpone_open_care_task(profile, reminder_type, target, tenant_key=tenant_key)
         return created
+
+    def _due_day_now(self, profile: CareProfile, reminder_type: ReminderType, tenant_key: str) -> date | None:
+        """The day the reminder is due: its open task's, else the one the cadence yields (as the dashboard lists it)."""
+        task = (
+            self._task_repo.find_open_care_task(
+                profile.plant_key, reminder_type, tenant_key, include_completed_today=False
+            )
+            if self._task_repo is not None
+            else None
+        )
+        due = (
+            task.due_date
+            if task is not None
+            else self._compute_care_reschedule(profile, reminder_type, profile.plant_key)[0]
+        )
+        return utc_day(due) if due is not None else None
 
     def _occurrence_of(self, reminder_type: ReminderType, last: CareConfirmation | None) -> str:
         """The name of the reminder that is open after *last*: every answer opens the next one."""
@@ -2180,6 +2197,7 @@ class CareReminderService:
         if task is None or (task.due_date is not None and utc_day(task.due_date) >= target):
             return
         due = datetime(target.year, target.month, target.day, tzinfo=UTC)
+        task.postponed_from = _confirmable_from(task)
         restored_on = today_utc() if task.watering_deferral is not None else task.deferral_restored_on
         if task.status == TaskStatus.PENDING:
             # Conditional, so a task completed in the meantime is not opened again.

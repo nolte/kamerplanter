@@ -34,7 +34,7 @@ Jede Pflegekarte bietet drei Aktionen:
 2. **Erledigt** (Häkchen-Symbol) — bestätigt die Pflege. Das System merkt sich den Zeitpunkt und berechnet den nächsten Termin.
 3. **Später** (Schlummer-Symbol) — verschiebt die Erinnerung standardmäßig um einen Tag, ohne den Zeitpunkt der letzten Bestätigung zu verändern.
 
-Hat die Pflege eine offene Aufgabe, wandert deren Fälligkeit mit **Später** mit.
+Hat die Pflege eine offene Aufgabe, wandert deren Fälligkeit mit **Später** mit. Gießt du trotzdem noch am selben Tag, zählt das für die verschobene Aufgabe: Sie ist erledigt, und die nächste folgt im normalen Abstand.
 
 **Erledigt** und **Später** gibt es auch direkt auf dem Dashboard, im Widget [Pflege-Erinnerungen](dashboard.md#pflege-widgets).
 

@@ -165,8 +165,22 @@ class FakeTaskRepo:
         return self._write_while_pending(
             task,
             tenant_key,
-            {"due_date": due_date, "watering_deferral": deferral, "deferral_restored_on": restored_on},
+            {
+                "due_date": due_date,
+                "watering_deferral": deferral,
+                "deferral_restored_on": restored_on,
+                "postponed_from": task.postponed_from,
+            },
         )
+
+    def complete_task_unless_settled(self, task: Task, *, tenant_key: str, completed_at: datetime) -> Task | None:
+        for index, stored in enumerate(self.store):
+            if stored.key == task.key and stored.tenant_key == tenant_key and stored.status in _OPEN_STATUSES:
+                self.store[index] = stored.model_copy(
+                    update={"status": TaskStatus.COMPLETED, "completed_at": completed_at}
+                )
+                return self.store[index].model_copy(deep=True)
+        return None
 
     def _write_while_pending(self, task: Task, tenant_key: str, changes: dict) -> Task | None:
         for index, stored in enumerate(self.store):
