@@ -1,7 +1,7 @@
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from itertools import takewhile
 from typing import Any, NamedTuple
 
@@ -19,7 +19,13 @@ from app.common.enums import (
     TaskPriority,
     TaskStatus,
 )
-from app.common.exceptions import DuplicateError, NotFoundError, ValidationError, WriteConflictError
+from app.common.exceptions import (
+    CareReminderAnsweredError,
+    DuplicateError,
+    NotFoundError,
+    ValidationError,
+    WriteConflictError,
+)
 from app.common.log_privacy import log_tenant
 from app.data_access.arango.base_repository import get_all_pages
 from app.domain.engines.care_event_backfill_mapper import CARE_CONFIRMATIONS, TRIGGER_REMINDER, BedAnchor, map_document
@@ -64,7 +70,7 @@ from app.domain.models.species_names import CANONICAL_NAME_LANGUAGE, localized_c
 from app.domain.models.task import CARE_AUTOMATION_SOURCE, Task
 from app.domain.models.watering_log import WateringLog, WateringLogFertilizer
 from app.domain.services.fertilizer_references import assert_fertilizers_visible
-from app.domain.services.location_ownership import SiteAnchorSource, find_owned_location
+from app.domain.services.location_ownership import LocationTreeSource, find_owned_location, owned_location_subtree
 from app.domain.services.notification_propagation_service import (
     DueAnnouncement,
     NotificationPropagationService,
@@ -84,6 +90,11 @@ logger = structlog.get_logger()
 _ROW_HEMISPHERE = "hemisphere"
 #: Likewise the plant itself, for what its phase and species say about the watering interval (#3465).
 _ROW_PLANT = "plant"
+
+#: The occurrence of a reminder nobody answered yet (F-24).
+_FIRST_OCCURRENCE = "first"
+#: "Every open care task": an upper bound no due date reaches.
+_ANY_DUE_DATE = datetime(9999, 12, 31, tzinfo=UTC)
 
 _SEASON_PHASE_REMINDERS: dict[SeasonPhase, tuple[ReminderType, ...]] = {
     SeasonPhase.PRE_WINTER: (ReminderType.WINTER_PROTECTION, ReminderType.TUBER_DIG),
@@ -439,7 +450,7 @@ class CareReminderService:
         notification_propagation: NotificationPropagationService | None = None,
         family_name_resolver: Callable[[str], str | None] | None = None,
         fertilizer_repo: IFertilizerRepository | None = None,
-        site_repo: SiteAnchorSource | None = None,
+        site_repo: LocationTreeSource | None = None,
         is_human_account: Callable[[str], bool] | None = None,
         plants_watered_by_a_plan: Callable[[str], set[str]] | None = None,
     ) -> None:
@@ -1357,8 +1368,12 @@ class CareReminderService:
         measured_ph: float | None = None,
         tenant_key: str,
         user_key: str,
+        occurrence: str | None = None,
     ) -> CareConfirmation:
         """Confirm a care reminder for a plant ``tenant_key`` owns.
+
+        ``occurrence`` is what the caller's dashboard entry carried (F-24). A reminder answered since is refused with
+        :class:`CareReminderAnsweredError` and nothing is written; without it every call confirms, as before.
 
         ``user_key`` (keyword-only, no default) is the confirming caller: the performer of the care event the
         confirmation logs (REQ-053 §32.8 Pkt. 2, #2517) and the recipient of the follow-up care notification.
@@ -1387,6 +1402,7 @@ class CareReminderService:
         if profile is None:
             profile = self._get_or_create_profile(plant_key, may_create=True)
 
+        claim = self._claim_occurrence(plant_key, reminder_type, occurrence)
         now = datetime.now(UTC)
         watering_log_key: str | None = None
         is_feeding_type = reminder_type in (ReminderType.WATERING, ReminderType.FERTILIZING)
@@ -1433,20 +1449,29 @@ class CareReminderService:
             closes_deferred_task=answers_deferred_reminder(
                 self._task_repo, plant_key, reminder_type, tenant_key=tenant_key
             ),
+            completion_client_event_id=claim,
         )
-        created = self._repo.create_confirmation_logged(
-            confirmation,
-            profile_key=profile.key or "",
-            plant_key=plant_key,
-            event_for=self._bed_event_for(
-                plant,
-                reminder_type,
-                tenant_key=tenant_key,
-                performed_at=now,
-                user_key=user_key,
-                volume_liters=volume_liters if is_feeding_type else None,
-            ),
-        )
+        try:
+            created = self._repo.create_confirmation_logged(
+                confirmation,
+                profile_key=profile.key or "",
+                plant_key=plant_key,
+                event_for=self._bed_event_for(
+                    plant,
+                    reminder_type,
+                    tenant_key=tenant_key,
+                    performed_at=now,
+                    user_key=user_key,
+                    volume_liters=volume_liters if is_feeding_type else None,
+                ),
+            )
+        except (DuplicateError, WriteConflictError) as exc:
+            # Another request answered at the same time: its watering counts, the log written above stands for none.
+            if watering_log_key and self._watering_log_repo is not None:
+                self._watering_log_repo.delete(watering_log_key)
+            if claim and isinstance(exc, DuplicateError) and is_client_event_conflict(exc.details):
+                raise CareReminderAnsweredError from exc
+            raise
 
         # Apply adaptive learning — never from the confirmation of a deferred task (F-30 acceptance-4).
         if profile.adaptive_learning_enabled and not confirmation.closes_deferred_task:
@@ -2091,8 +2116,13 @@ class CareReminderService:
         snooze_days: int = 1,
         *,
         tenant_key: str,
+        occurrence: str | None = None,
     ) -> CareConfirmation:
-        """Snooze a care reminder of a plant ``tenant_key`` owns (404 otherwise, #2107)."""
+        """Snooze a care reminder of a plant ``tenant_key`` owns (404 otherwise, #2107).
+
+        The open care task moves along (REQ-022 §4), so the task list names the same day. ``occurrence`` as in
+        :meth:`confirm_reminder`.
+        """
         self._require_owned_plant(plant_key, tenant_key)
         profile = self._repo.get_profile_by_plant_key(plant_key)
         if profile is None:
@@ -2105,11 +2135,68 @@ class CareReminderService:
             action=ConfirmAction.SNOOZED,
             confirmed_at=datetime.now(UTC),
             snooze_days=snooze_days,
+            completion_client_event_id=self._claim_occurrence(plant_key, reminder_type, occurrence),
         )
-        created = self._repo.create_confirmation(confirmation)
+        try:
+            created = self._repo.create_confirmation(confirmation)
+        except (DuplicateError, WriteConflictError) as exc:
+            if occurrence and isinstance(exc, DuplicateError) and is_client_event_conflict(exc.details):
+                raise CareReminderAnsweredError from exc
+            raise
         if created.key and profile.key:
             self._repo.create_confirmation_edges(created.key, profile.key, plant_key)
+        # recurrence-owner-ok: one postponement the user asked for, not a cadence.
+        self._postpone_open_care_task(
+            profile, reminder_type, today_utc() + timedelta(days=snooze_days), tenant_key=tenant_key
+        )
         return created
+
+    def _occurrence_of(self, reminder_type: ReminderType, last: CareConfirmation | None) -> str:
+        """The name of the reminder that is open after *last*: every answer opens the next one."""
+        return f"{reminder_type.value}:{(last.key if last is not None else None) or _FIRST_OCCURRENCE}"
+
+    def _claim_occurrence(self, plant_key: str, reminder_type: ReminderType, occurrence: str | None) -> str | None:
+        """The id that makes the answer to *occurrence* unique per plant in the store, or ``None`` without one.
+
+        A reminder answered before is refused here; of two answers at the same time the unique index of
+        ``completion_client_event_id`` admits one.
+        """
+        if occurrence is None:
+            return None
+        last = self._repo.get_last_confirmation(plant_key, reminder_type)
+        if occurrence != self._occurrence_of(reminder_type, last):
+            raise CareReminderAnsweredError
+        return f"reminder:{occurrence}"
+
+    def _postpone_open_care_task(
+        self, profile: CareProfile, reminder_type: ReminderType, target: date, *, tenant_key: str
+    ) -> None:
+        """Move the open care task to *target*, never to an earlier day; the user's date replaces a rain deferral."""
+        if self._task_repo is None:
+            return
+        task = self._task_repo.find_open_care_task(
+            profile.plant_key, reminder_type, tenant_key, include_completed_today=False
+        )
+        if task is None or (task.due_date is not None and utc_day(task.due_date) >= target):
+            return
+        due = datetime(target.year, target.month, target.day, tzinfo=UTC)
+        restored_on = today_utc() if task.watering_deferral is not None else task.deferral_restored_on
+        if task.status == TaskStatus.PENDING:
+            # Conditional, so a task completed in the meantime is not opened again.
+            moved = self._task_repo.write_watering_deferral(
+                task, tenant_key=tenant_key, due_date=due, deferral=None, restored_on=restored_on
+            )
+        else:
+            moved = self._task_repo.update_task(
+                task.key or "",
+                task.model_copy(
+                    update={"due_date": due, "watering_deferral": None, "deferral_restored_on": restored_on}
+                ),
+            )
+        if moved is not None:
+            self._propagate_care_reschedule(
+                profile, reminder_type, tenant_key, "", due, task.key, announces_new_task=False
+            )
 
     def get_care_dashboard(
         self,
@@ -2144,33 +2231,54 @@ class CareReminderService:
                 owned.append({**row, _ROW_PLANT: plant, _ROW_HEMISPHERE: self._hemisphere_of(plant, site_hemispheres)})
         return self._dashboard_entries(owned, tenant_key=tenant_key)
 
-    def _deferred_watering_dates(self, tenant_key: str) -> dict[str, date]:
-        """Plant key → the date its deferred watering reminder stands at (F-30), in one read for the tenant."""
+    def _open_care_tasks(self, tenant_key: str) -> dict[tuple[str, str], Task]:
+        """(Plant key, reminder type) → its open care task, in one read for the tenant."""
         if self._task_repo is None or not tenant_key:
             return {}
         return {
-            task.entity_key: task.due_date.date()
-            for task in self._task_repo.list_deferred_watering_tasks(tenant_key=tenant_key)
-            if task.entity_key and task.due_date is not None
+            (task.entity_key, task.reminder_type): task
+            for task in self._task_repo.list_open_care_reminders_due(tenant_key=tenant_key, due_until=_ANY_DUE_DATE)
+            if task.entity_key and task.reminder_type
         }
 
-    def _dashboard_entries(self, plant_data: list[dict[str, Any]], *, tenant_key: str) -> list[CareDashboardEntry]:
+    def _location_name(self, location_key: str | None, tenant_key: str, names: dict[str, str | None]) -> str | None:
+        """The name of a location of the tenant; *names* holds the ones of this listing."""
+        if not location_key or self._site_repo is None:
+            return None
+        if location_key not in names:
+            location = find_owned_location(self._site_repo, location_key, tenant_key)
+            names[location_key] = location.name if location is not None else None
+        return names[location_key]
+
+    def _dashboard_entries(
+        self,
+        plant_data: list[dict[str, Any]],
+        *,
+        tenant_key: str,
+        reminder_types: Collection[ReminderType] | None = None,
+        range_days: int | None = None,
+    ) -> list[CareDashboardEntry]:
         """The dashboard rows of plants the caller has already verified for its tenant.
 
         Each row carries the hemisphere of its plant's site under ``_ROW_HEMISPHERE``,
         stamped by the two builders in this service (REQ-022, #3201).
 
-        A deferred watering reminder (F-30 acceptance-5) is listed at the date its task carries, not at the one the
-        cadence yields: the task decides, so the dashboard cannot call due what the balance deferred.
+        A reminder with an open task is listed at the date the task carries, not at the one the cadence yields
+        (REQ-022 §4): the task list shows that date, and the dashboard cannot call due what the balance deferred
+        (F-30 acceptance-5).
         """
         entries: list[CareDashboardEntry] = []
-        deferred_watering = self._deferred_watering_dates(tenant_key) if plant_data else {}
+        open_tasks = self._open_care_tasks(tenant_key) if plant_data else {}
+        location_names: dict[str, str | None] = {}
+        wanted = [rt for rt in ReminderType if not reminder_types or rt in reminder_types]
 
         watered_by_plan = self._watered_by_a_plan(tenant_key) if plant_data else set()
 
         for plant in plant_data:
             try:
-                entries.extend(self._entries_of_plant(plant, deferred_watering, watered_by_plan))
+                for entry in self._entries_of_plant(plant, open_tasks, watered_by_plan, wanted, range_days):
+                    entry.location_name = self._location_name(entry.location_key, tenant_key, location_names)
+                    entries.append(entry)
             except _PLANT_DATA_ERRORS:
                 # One plant with unusable data must not take the list of the whole tenant down (#3465).
                 logger.warning("care_dashboard_plant_skipped", plant_key=plant["plant_key"], exc_info=True)
@@ -2181,13 +2289,19 @@ class CareReminderService:
         return entries
 
     def _entries_of_plant(
-        self, plant: dict[str, Any], deferred_watering: dict[str, date], watered_by_plan: set[str]
+        self,
+        plant: dict[str, Any],
+        open_tasks: dict[tuple[str, str], Task],
+        watered_by_plan: set[str],
+        reminder_types: Sequence[ReminderType],
+        range_days: int | None,
     ) -> list[CareDashboardEntry]:
         """The dashboard rows of one plant."""
+        instance: PlantInstance = plant[_ROW_PLANT]
         entries: list[CareDashboardEntry] = []
         plant_key = plant["plant_key"]
         hemisphere = plant[_ROW_HEMISPHERE]
-        phase = self._phase_watering(plant[_ROW_PLANT])
+        phase = self._phase_watering(instance)
         # `may_create=False`: the dashboard is a READ. Until #1422's second review
         # it persisted a `CareProfile` and a profile edge for *every* plant of the
         # tenant that had none — on a plain GET, for any member including a viewer,
@@ -2203,7 +2317,7 @@ class CareReminderService:
         frost_sensitivity = plant.get("frost_sensitivity")
         cultivar_traits = plant.get("cultivar_traits")
 
-        for rt in ReminderType:
+        for rt in reminder_types:
             if not self._engine.should_generate_reminder(
                 profile,
                 rt,
@@ -2227,9 +2341,10 @@ class CareReminderService:
                 phase=phase,
                 overwintering_profile=overwintering_profile,
             )
-            if rt == ReminderType.WATERING:
-                due_date = deferred_watering.get(plant_key, due_date)
-            urgency = self._engine.calculate_urgency(due_date)
+            task = open_tasks.get((plant_key, rt.value))
+            if task is not None and task.due_date is not None:
+                due_date = utc_day(task.due_date)
+            urgency = self._engine.calculate_urgency(due_date, range_days)
 
             if urgency in ("overdue", "due_today", "upcoming"):
                 entries.append(
@@ -2241,6 +2356,13 @@ class CareReminderService:
                         urgency=urgency,
                         due_date=due_date.isoformat() if due_date else None,
                         care_profile_key=profile.key or "",
+                        task_key=task.key if task is not None else None,
+                        location_key=instance.location_key,
+                        photo_ref=instance.cover_photo_ref or next(iter(instance.photo_refs), None),
+                        rain_deferred=(
+                            task is not None and task.watering_deferral is not None and urgency == "upcoming"
+                        ),
+                        occurrence=self._occurrence_of(rt, last),
                     )
                 )
         return entries
@@ -2250,8 +2372,15 @@ class CareReminderService:
         *,
         tenant_key: str,
         language: str = CANONICAL_NAME_LANGUAGE,
+        location_key: str | None = None,
+        reminder_types: Collection[ReminderType] | None = None,
+        range_days: int | None = None,
     ) -> list[CareDashboardEntry]:
         """Build the care dashboard for all active plants of a tenant.
+
+        ``location_key`` narrows it to the plants at that location and below it, a location the tenant does not own
+        is a ``NotFoundError``; ``reminder_types`` to those types (none: all); ``range_days`` lists what comes due
+        within that many days instead of the engine's two (REQ-022 §4, F-24).
 
         ``language`` words the species names (the request's locale, #2902); a caller
         without a request keeps the canonical language.
@@ -2266,11 +2395,24 @@ class CareReminderService:
         ``tenant_key`` is keyword-only without a default (#2107): an empty tenant
         lists nothing (:meth:`_build_plant_data_for_tenant`).
         """
-        plant_data = self._build_plant_data_for_tenant(tenant_key, language=language)
-        return self._dashboard_entries(plant_data, tenant_key=tenant_key)
+        location_keys: set[str] | None = None
+        if location_key is not None:
+            if self._site_repo is None:
+                raise NotFoundError("Location", location_key)
+            location_keys = set(owned_location_subtree(self._site_repo, location_key, tenant_key))
+        plant_data = self._build_plant_data_for_tenant(tenant_key, language=language, location_keys=location_keys)
+        return self._dashboard_entries(
+            plant_data, tenant_key=tenant_key, reminder_types=reminder_types, range_days=range_days
+        )
 
-    def _build_plant_data_for_tenant(self, tenant_key: str, *, language: str = CANONICAL_NAME_LANGUAGE) -> list[dict]:
-        """Assemble ``plant_data`` dicts for the tenant's active plants.
+    def _build_plant_data_for_tenant(
+        self,
+        tenant_key: str,
+        *,
+        language: str = CANONICAL_NAME_LANGUAGE,
+        location_keys: set[str] | None = None,
+    ) -> list[dict]:
+        """Assemble ``plant_data`` dicts for the tenant's active plants, at ``location_keys`` when given.
 
         Each dict carries the fields :meth:`get_care_dashboard` consumes:
         ``plant_key``, ``plant_name``, ``species_name``, ``current_phase`` and
@@ -2282,7 +2424,9 @@ class CareReminderService:
             return []
 
         plants = get_all_pages(self._plant_repo, tenant_key=tenant_key)  # every plant, not the first 500 (#2015)
-        active_plants = [p for p in plants if p.removed_on is None]
+        active_plants = [
+            p for p in plants if p.removed_on is None and (location_keys is None or p.location_key in location_keys)
+        ]
 
         # The service's own cache, not a local one: the preset resolution reads the
         # same species again for every unprofiled plant in this listing (SCR-009).

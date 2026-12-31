@@ -1,6 +1,7 @@
 from collections.abc import Collection
 from typing import Any, cast
 
+from arango.cursor import Cursor
 from arango.database import StandardDatabase
 
 from app.common.datetimes import replace_year, today_utc
@@ -471,6 +472,61 @@ class ArangoPlantInstanceRepository(BaseArangoRepository[PlantInstance], IPlantI
         bind_vars = {"@col": self._collection_name, "tenant_key": tenant_key}
         cursor = self._db.aql.execute(query, bind_vars=bind_vars)
         return int(next(cursor, 0) or 0)
+
+    def count_active_by_phase(self, *, tenant_key: str) -> list[dict[str, Any]]:
+        """Living plants of the tenant per growth phase, the largest group first (REQ-009 §1.8).
+
+        ``current_phase_key`` names a phase-sequence entry or, on older plants, a growth phase; both lead to the
+        phase's name. A plant without a readable phase counts under ``key = null``.
+        """
+        self._require_tenant_key(tenant_key, "count_active_by_phase")
+        query = """
+        FOR p IN @@col
+          FILTER p.tenant_key == @tenant_key AND p.removed_on == null
+          COLLECT phase_key = p.current_phase_key WITH COUNT INTO plants
+          LET entry = phase_key != null ? DOCUMENT(@entry_col, phase_key) : null
+          LET definition = entry != null ? DOCUMENT(@definition_col, entry.phase_definition_key) : null
+          LET phase = definition != null
+            ? definition : (phase_key != null ? DOCUMENT(@phase_col, phase_key) : null)
+          COLLECT name = phase.name INTO groups KEEP plants, phase
+          LET total = SUM(groups[*].plants)
+          SORT total DESC, name ASC
+          LET labels = groups[* FILTER CURRENT.phase.display_name].phase.display_name
+          RETURN { key: name, name: FIRST(labels) || name, count: total }
+        """
+        bind_vars: dict[str, Any] = {
+            "@col": self._collection_name,
+            "tenant_key": tenant_key,
+            "entry_col": col.PHASE_SEQUENCE_ENTRIES,
+            "definition_col": col.PHASE_DEFINITIONS,
+            "phase_col": col.GROWTH_PHASES,
+        }
+        return list(cast(Cursor, self._db.aql.execute(query, bind_vars=bind_vars)))
+
+    def count_active_by_location(self, *, tenant_key: str) -> list[dict[str, Any]]:
+        """Living plants of the tenant per location, the largest group first (REQ-009 §1.8).
+
+        A plant without a location of the tenant (its site's tenant decides) counts under ``key = null``.
+        """
+        self._require_tenant_key(tenant_key, "count_active_by_location")
+        query = """
+        FOR p IN @@col
+          FILTER p.tenant_key == @tenant_key AND p.removed_on == null
+          COLLECT location_key = p.location_key WITH COUNT INTO plants
+          LET location = location_key != null ? DOCUMENT(@location_col, location_key) : null
+          LET site = location != null ? DOCUMENT(@site_col, location.site_key) : null
+          LET owned = site != null AND site.tenant_key == @tenant_key ? location : null
+          COLLECT key = owned._key, name = owned.name AGGREGATE total = SUM(plants)
+          SORT total DESC, name ASC
+          RETURN { key, name, count: total }
+        """
+        bind_vars: dict[str, Any] = {
+            "@col": self._collection_name,
+            "tenant_key": tenant_key,
+            "location_col": col.LOCATIONS,
+            "site_col": col.SITES,
+        }
+        return list(cast(Cursor, self._db.aql.execute(query, bind_vars=bind_vars)))
 
     def list_active_for_tenant(
         self, tenant_key: str, limit: int, *, language: str = CANONICAL_NAME_LANGUAGE

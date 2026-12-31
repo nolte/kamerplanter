@@ -21,8 +21,12 @@ satisfy them.
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from datetime import date
 from typing import Any, Protocol, runtime_checkable
+
+from app.common.enums import ReminderType
+from app.domain.models.care_reminder import CareDashboardEntry
 
 
 @runtime_checkable
@@ -47,6 +51,14 @@ class PlantDashboardRepository(Protocol):
         ``next_due_date``). Resolved server-side in one query (no N+1).
         ``species_common_name`` is worded in ``language`` (#2902).
         """
+        ...
+
+    def count_active_by_phase(self, *, tenant_key: str) -> list[dict[str, Any]]:
+        """Alive plant instances per growth phase: ``key`` / ``name`` / ``count``; ``key`` null without a phase."""
+        ...
+
+    def count_active_by_location(self, *, tenant_key: str) -> list[dict[str, Any]]:
+        """Alive plant instances per location: ``key`` / ``name`` / ``count``; ``key`` null without a location."""
         ...
 
 
@@ -78,6 +90,22 @@ class TaskDashboardRepository(Protocol):
         """Open non-care tasks due within ``[today, window_end]``, soonest first."""
         ...
 
+    def list_due_for_dashboard(
+        self,
+        today: date,
+        *,
+        tenant_key: str,
+        include_overdue: bool,
+        location_keys: list[str] | None,
+        limit: int,
+    ) -> list[dict[str, Any]]:
+        """Open, unblocked non-care tasks due today (and overdue), the longest due first, with names."""
+        ...
+
+    def list_plants_with_overdue_tasks(self, today: date, *, tenant_key: str) -> list[dict[str, Any]]:
+        """Alive plants with overdue, unblocked non-care tasks: ``plant_key`` / ``plant_name`` / ``overdue_tasks``."""
+        ...
+
 
 @runtime_checkable
 class TankDashboardRepository(Protocol):
@@ -95,3 +123,17 @@ class CareReminderDashboardRepository(Protocol):
     def count_due_on(self, tenant_key: str, today: date) -> int:
         """Care reminders actionable on ``today`` (due today plus overdue)."""
         ...
+
+
+class CareDashboardSource(Protocol):
+    """The care service's verdict on what is due (REQ-022 §4); the dashboard has no care rule of its own."""
+
+    def get_care_dashboard_for_tenant(
+        self,
+        *,
+        tenant_key: str,
+        language: str = "de",
+        location_key: str | None = None,
+        reminder_types: Collection[ReminderType] | None = None,
+        range_days: int | None = None,
+    ) -> list[CareDashboardEntry]: ...

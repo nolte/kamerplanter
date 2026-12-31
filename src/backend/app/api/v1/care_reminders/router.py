@@ -176,6 +176,7 @@ def confirm_reminder(
         measured_ph=body.measured_ph,
         tenant_key=ctx.tenant_key,
         user_key=user.key or "",
+        occurrence=body.occurrence,
     )
     return _confirmation_to_response(confirmation)
 
@@ -194,7 +195,9 @@ def snooze_reminder(
     service: CareReminderService = Depends(get_care_reminder_service),
 ):
     """Snooze a due care reminder for the requested number of days."""
-    confirmation = service.snooze_reminder(plant_key, body.reminder_type, body.snooze_days, tenant_key=ctx.tenant_key)
+    confirmation = service.snooze_reminder(
+        plant_key, body.reminder_type, body.snooze_days, tenant_key=ctx.tenant_key, occurrence=body.occurrence
+    )
     return _confirmation_to_response(confirmation)
 
 

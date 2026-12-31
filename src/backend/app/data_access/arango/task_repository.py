@@ -2083,6 +2083,111 @@ class ArangoTaskRepository(BaseArangoRepository[Task], ITaskRepository):
         cursor = self._db.aql.execute(query, bind_vars=bind_vars)
         return [self._from_doc(doc) for doc in cursor]
 
+    #: A task waiting for another one cannot be done yet (``get_blocking_tasks``).
+    _NOT_BLOCKED = (
+        " FILTER LENGTH("
+        "FOR edge IN @@blocks_col FILTER edge._to == doc._id"
+        " LET blocker = DOCUMENT(edge._from)"
+        " FILTER blocker != null AND blocker.status NOT IN @closed_statuses"
+        " LIMIT 1 RETURN 1) == 0"
+    )
+
+    def list_due_for_dashboard(
+        self,
+        today: date,
+        *,
+        tenant_key: str,
+        include_overdue: bool,
+        location_keys: list[str] | None,
+        limit: int,
+    ) -> list[dict[str, Any]]:
+        """Open tasks due today, and overdue ones when asked, the longest due first, with plant and location names.
+
+        Care reminders, orphaned and blocked tasks are left out in the query, before ``limit`` (#508, REQ-009 §1.8).
+        ``location_keys`` keeps the tasks of those locations and of the plants standing in them. A name is joined only
+        for a document of the tenant; a location's tenant is its site's.
+        """
+        self._require_tenant_key(tenant_key, "list_due_for_dashboard")
+        query = f"""
+        FOR doc IN @@col
+          FILTER doc.tenant_key == @tenant_key
+          FILTER doc.category != @care_category
+          FILTER doc.status IN @open_statuses
+          FILTER doc.due_date != null
+          FILTER LEFT(doc.due_date, 10) == @today
+            OR (@include_overdue AND LEFT(doc.due_date, 10) < @today)
+          {self._ORPHAN_GUARD}
+          LET plant = _plant != null AND _plant.tenant_key == @tenant_key ? _plant : null
+          LET stored_location_key = doc.entity_type == 'location' ? doc.entity_key : plant.location_key
+          FILTER @location_keys == null OR stored_location_key IN @location_keys
+          {self._NOT_BLOCKED}
+          SORT DATE_TIMESTAMP(doc.due_date) ASC, doc._key ASC
+          LIMIT @limit
+          LET location = stored_location_key != null
+            ? DOCUMENT(CONCAT(@location_col, '/', stored_location_key)) : null
+          LET site = location != null ? DOCUMENT(CONCAT(@site_col, '/', location.site_key)) : null
+          LET owned_location = site != null AND site.tenant_key == @tenant_key ? location : null
+          RETURN {{
+            key: doc._key,
+            name: doc.name,
+            name_de: doc.name_de,
+            due_date: LEFT(doc.due_date, 10),
+            plant_key: plant._key,
+            plant_name: plant != null ? (plant.plant_name || plant.instance_id) : null,
+            location_key: owned_location._key,
+            location_name: owned_location.name
+          }}
+        """
+        bind_vars: dict[str, Any] = {
+            "@col": self._collection_name,
+            "@blocks_col": col.TASK_BLOCKS,
+            "tenant_key": tenant_key,
+            "care_category": self._CARE_CATEGORY,
+            "open_statuses": self._OPEN_STATUSES,
+            "closed_statuses": [TaskStatus.COMPLETED.value, TaskStatus.SKIPPED.value],
+            "today": today.isoformat(),
+            "include_overdue": include_overdue,
+            "location_keys": location_keys,
+            "limit": limit,
+            "plant_col": col.PLANT_INSTANCES,
+            "location_col": col.LOCATIONS,
+            "site_col": col.SITES,
+        }
+        return list(cast(Cursor, self._db.aql.execute(query, bind_vars=bind_vars)))
+
+    def list_plants_with_overdue_tasks(self, today: date, *, tenant_key: str) -> list[dict[str, Any]]:
+        """The tenant's living plants with an overdue task that is no care reminder and not blocked, and how many.
+
+        At most one row per living plant of the tenant.
+        """
+        self._require_tenant_key(tenant_key, "list_plants_with_overdue_tasks")
+        query = f"""
+        FOR doc IN @@col
+          FILTER doc.tenant_key == @tenant_key
+          FILTER doc.category != @care_category
+          FILTER doc.status IN @open_statuses
+          FILTER doc.entity_type == 'plant_instance'
+          FILTER doc.due_date != null
+          FILTER LEFT(doc.due_date, 10) < @today
+          {self._ORPHAN_GUARD}
+          FILTER _plant.tenant_key == @tenant_key
+          {self._NOT_BLOCKED}
+          COLLECT plant_key = _plant._key, plant_name = (_plant.plant_name || _plant.instance_id)
+            WITH COUNT INTO overdue_tasks
+          RETURN {{ plant_key, plant_name, overdue_tasks }}
+        """
+        bind_vars: dict[str, Any] = {
+            "@col": self._collection_name,
+            "@blocks_col": col.TASK_BLOCKS,
+            "tenant_key": tenant_key,
+            "care_category": self._CARE_CATEGORY,
+            "open_statuses": self._OPEN_STATUSES,
+            "closed_statuses": [TaskStatus.COMPLETED.value, TaskStatus.SKIPPED.value],
+            "today": today.isoformat(),
+            "plant_col": col.PLANT_INSTANCES,
+        }
+        return list(cast(Cursor, self._db.aql.execute(query, bind_vars=bind_vars)))
+
     # ── Batch ──
 
     def batch_get_tasks(self, task_keys: list[str]) -> list[Task]:

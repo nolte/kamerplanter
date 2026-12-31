@@ -146,6 +146,10 @@ _REVIEWED: dict[str, str] = {
         "SAFE — `watering_log_key` is a local initialised to None and only ever written onto a "
         "newly created CareConfirmation."
     ),
+    "care_reminder_service::_postpone_open_care_task": (
+        "SAFE — postponing by hand ends a rain deferral; ArangoTaskRepository is full-replace, and "
+        "tests/integration/test_dashboard_widget_reads.py reads the cleared field back for both statuses."
+    ),
     "import_service::confirm": (
         "SAFE — the name is `update_fn`, a local callable initialised to None; no model field."
     ),
@@ -240,6 +244,7 @@ _SITE_REPOSITORY: dict[str, str | None] = {
     "actuator_service::_dispatch": None,
     "garden_resource_service::patch_location": None,
     "care_reminder_service::confirm_reminder": None,
+    "care_reminder_service::_postpone_open_care_task": "task_repository.ArangoTaskRepository",
     "import_service::confirm": None,
     "plant_photo_service::assess_photo": None,
     "privacy_service::grant_consent": "consent_repository.ArangoConsentRepository",

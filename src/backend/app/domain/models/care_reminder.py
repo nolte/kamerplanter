@@ -108,4 +108,12 @@ class CareDashboardEntry(BaseModel):
     urgency: str  # overdue | due_today | upcoming | not_due
     due_date: str | None = None
     care_profile_key: str
+    #: The open care task of this plant and type: confirming the reminder means completing it.
     task_key: str | None = None
+    location_key: str | None = None
+    location_name: str | None = None
+    photo_ref: str | None = None
+    #: The soil-water balance moved the open watering task to a day that is still ahead (REQ-037 §3.4).
+    rain_deferred: bool = False
+    #: Names the reminder the user sees; sent back with the answer it makes a second one a 409.
+    occurrence: str = ""
