@@ -1,7 +1,7 @@
 ---
 id: F-53
 title: Dashboard aus Vorlage anlegen
-status: ready
+status: in_progress
 roadmap_item: R-22
 sprint: 19
 created: 2026-12-26

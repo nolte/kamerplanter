@@ -1,7 +1,7 @@
 ---
 id: F-37
 title: Verschobene und neu angelegte Termine ziehen ihre Benachrichtigung nach
-status: in_progress
+status: done
 roadmap_item: R-15
 sprint: 11
 created: 2026-12-25

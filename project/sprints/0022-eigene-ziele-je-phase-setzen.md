@@ -19,9 +19,8 @@ Alles andere folgt weiter dem Katalog (R-30, Issue #3460).
 Zuerst kommt [F-58](../features/garden-phase-targets.md) (Speichern, Regeln, eine Quelle für alle
 Leser), danach [F-59](../features/garden-phase-targets-ui.md) (Anzeige und Dialog).
 
-**Der Wertsatz ist ein Vorschlag der Planung vom 2026-12-31** und vom Betreiber
-noch nicht im Wortlaut bestätigt. Bis zum Start des Sprints ist er änderbar,
-danach nicht mehr.
+**Der Wertsatz ist vom Betreiber am 2026-12-31 freigegeben**, im Wortlaut des
+Vorschlags der Planung. Nach dem Start des Sprints ist er nicht mehr änderbar.
 
 Der value-verifizierende Nachweis ist **F-59 `acceptance-1`**: Wert ändern, als
 eigener Wert neben dem Katalogwert sichtbar. Das Zurücksetzen belegt F-59
