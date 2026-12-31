@@ -728,6 +728,35 @@ def test_a_repeated_completion_is_answered_from_the_stored_one_whatever_broke_si
     assert _stored(db, ANSWER_STATE) == before
 
 
+def test_a_repeated_completion_names_the_task_that_can_no_longer_be_read(db) -> None:
+    _answerable_garden(db)
+    _complete("water_p1", CLIENT_ID)
+    db.collection(col.TASKS).update({"_key": "water_p1", "priority": "retired"})
+    before = _stored(db, ANSWER_STATE)
+
+    with pytest.raises(StoredDocumentInvalidError):
+        _complete("water_p1", CLIENT_ID)
+
+    assert _stored(db, ANSWER_STATE) == before
+
+
+def test_a_repeated_batch_reports_the_unreadable_task_and_answers_the_others(db) -> None:
+    def batch() -> Any:
+        return deps.get_task_service().batch_status_change(
+            ["water_p1", "water_p2"], "complete", tenant_key=T, actor=ACTOR, client_event_id=CLIENT_ID
+        )
+
+    batch()
+    db.collection(col.TASKS).update({"_key": "water_p1", "priority": "retired"})
+    before = _stored(db, ANSWER_STATE)
+
+    succeeded, failed = batch()
+
+    assert succeeded == ["water_p2"]
+    assert [entry["key"] for entry in failed] == ["water_p1"]
+    assert _stored(db, ANSWER_STATE) == before
+
+
 class _Clock:
     """The clock of ``AnswerTime``; it stands still until a test moves it."""
 
@@ -791,6 +820,22 @@ class TestPreparingAndStoringShareTheBound:
 
         assert refused.value.details[0]["reason"] == "took 23.00 s against a budget of 22.5 s"
         assert _stored(db, ANSWER_STATE) == before
+
+    def test_a_lost_race_does_not_start_the_time_again(self, db, monkeypatch, clock: _Clock) -> None:
+        self._each_answer_takes(monkeypatch, clock, 5.0)
+        complete, spent = task_completion_repository.ArangoTaskCompletionRepository.complete, []
+
+        def loses_once(self: Any, *args: Any, spent_seconds: float = 0.0, **kwargs: Any) -> Any:
+            spent.append(spent_seconds)
+            if len(spent) == 1:
+                raise WriteConflictError(col.TASKS)
+            return complete(self, *args, spent_seconds=spent_seconds, **kwargs)
+
+        monkeypatch.setattr(task_completion_repository.ArangoTaskCompletionRepository, "complete", loses_once)
+
+        _complete("water_p1", CLIENT_ID)
+
+        assert spent == [5.0, 10.0]
 
 
 def _plant_row(db, plant: str = "p1") -> dict[str, Any]:
