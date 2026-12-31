@@ -1163,6 +1163,25 @@ These requests handle one plant after another. With a `409`, part of the work ma
 
 ---
 
+## Plant instances: history {#plant-history}
+
+```
+GET  /api/v1/t/{tenant_slug}/plant-instances/{key}/timeline            # events of a plant, newest first (every member)
+POST /api/v1/t/{tenant_slug}/plant-instances/{key}/timeline/backfill   # add earlier entries (role grower and up)
+```
+
+The `GET` writes nothing. If the plant has no complete history yet, reading the first page queues a background run at most once a day; the added events (`origin = backfill`) appear after it.
+
+`POST …/backfill?dry_run=true` answers `200` with `total`, `by_type` and `left_out` (entries that cannot be assigned to the plant for certain) and starts nothing. Without `dry_run` it answers `202` once the run is queued.
+
+| Status | `error_code` | Meaning |
+|--------|--------------|---------|
+| `403` | `FORBIDDEN` | Viewer role |
+| `404` | `ENTITY_NOT_FOUND` | Plant unknown or in another garden |
+| `409` | `timeline.backfill_running` | A run for this plant is already active |
+| `429` | – | More than `RATE_LIMIT_TIMELINE_BACKFILL` runs in the garden (default 20 an hour); previews do not count |
+| `503` | `timeline.backfill_unavailable` | The run could not be queued, or counting took too long |
+
 ## Plant Instances: Removal with Ending Type & Survival Statistics
 
 All endpoints are located under the tenant-scoped path `/api/v1/t/{tenant_slug}/plant-instances/` and require a valid JWT token. <!-- REQ-003 E5/G1 -->

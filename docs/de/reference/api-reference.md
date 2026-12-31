@@ -1163,6 +1163,25 @@ Diese Anfragen bearbeiten eine Pflanze nach der anderen. Bei `409` kann ein Teil
 
 ---
 
+## Pflanzinstanzen: Verlauf {#pflanzen-verlauf}
+
+```
+GET  /api/v1/t/{tenant_slug}/plant-instances/{key}/timeline            # Ereignisse einer Pflanze, neueste zuerst (alle Mitglieder)
+POST /api/v1/t/{tenant_slug}/plant-instances/{key}/timeline/backfill   # Früheres nachtragen (ab Rolle grower)
+```
+
+Das `GET` schreibt nichts. Hat die Pflanze noch keinen vollständigen Verlauf, reiht der Aufruf der ersten Seite höchstens einmal am Tag einen Hintergrundlauf ein; die nachgetragenen Ereignisse (`origin = backfill`) erscheinen danach.
+
+`POST …/backfill?dry_run=true` antwortet `200` mit `total`, `by_type` und `left_out` (Einträge, die sich der Pflanze nicht sicher zuordnen lassen) und startet nichts. Ohne `dry_run` antwortet es `202`, sobald der Lauf eingereiht ist.
+
+| Status | `error_code` | Bedeutung |
+|--------|--------------|-----------|
+| `403` | `FORBIDDEN` | Rolle Betrachter |
+| `404` | `ENTITY_NOT_FOUND` | Pflanze unbekannt oder in einem anderen Garten |
+| `409` | `timeline.backfill_running` | Für diese Pflanze läuft schon ein Lauf |
+| `429` | – | Mehr als `RATE_LIMIT_TIMELINE_BACKFILL` Läufe im Garten (Standard 20 pro Stunde); Vorschauen zählen nicht |
+| `503` | `timeline.backfill_unavailable` | Der Lauf ließ sich nicht einreihen oder das Zählen dauerte zu lange |
+
 ## Pflanzinstanzen: Entfernen mit Abschlussart & Überlebens-Statistik
 
 Alle Endpunkte liegen unter dem mandantenspezifischen Pfad `/api/v1/t/{tenant_slug}/plant-instances/` und erfordern ein gültiges JWT-Token. <!-- REQ-003 E5/G1 -->

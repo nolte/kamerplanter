@@ -62,7 +62,7 @@ die Art des Meilensteins (neues Blatt, Blüte, Frucht …).
 ## Acceptance criteria
 
 - [x] **acceptance-1** Jede bestehende Quelle (Anlegen der Pflanze, Tagebuch inkl. Meilensteine, Gießen, Düngen, Phasenwechsel, Foto, Ernte, Pflege-Bestätigung, Behandlung, Diagnose, Vermehrung, Umsetzen zwischen Slots, Entfernen der Pflanze) erzeugt nach ihrem eigenen erfolgreichen Speichern genau ein Ereignis je betroffener Pflanze, mit Herkunft und Akteur; Keimung und Blühbeginn sind Bezeichnungen des Phasenwechsels, keine eigenen Ereignisse.
-- [ ] **acceptance-2** Schlägt das Schreiben eines Ereignisses fehl, bleibt die fachliche Aktion gespeichert; der Abgleich (F-26) holt das Ereignis nach.
+- [x] **acceptance-2** Schlägt das Schreiben eines Ereignisses fehl, bleibt die fachliche Aktion gespeichert; der Abgleich (F-26) holt das Ereignis nach.
 - [x] **acceptance-3** Wird eine Quelle bearbeitet, steigt die Version ihres Ereignisses; wird sie gelöscht, verschwindet das Ereignis aus dem Verlauf; wird die Pflanze gelöscht, werden ihre Ereignisse mitgelöscht.
 - [x] **acceptance-4** Ein Prüftest schlägt fehl, sobald eine Quellcollection ohne Ereignis-Aufruf bleibt; der Recorder ist der einzige Schreiber, unbekannte Ereignistypen werden abgewiesen, und jedes Feld jedes Ereignistyps ist als öffentlich zulässig, optional oder nie öffentlich eingestuft.
 - [x] **acceptance-5** Ein Tagebucheintrag vom Typ Meilenstein kann die Art des Meilensteins tragen (REQ-051 v1.3).
@@ -71,7 +71,7 @@ die Art des Meilensteins (neues Blatt, Blüte, Frucht …).
 ## Test hooks
 
 - **acceptance-1** — `tests/integration/test_plant_event_sources.py` (`test_created_edited_deleted`: every source written by its own repository, `TestPlants`, `TestCareLog`, `TestOtherSources`, `TestUnresolvedPlants`), `tests/unit/domain/engines/test_plant_event_engine.py`
-- **acceptance-2** — `tests/integration/test_plant_event_recording.py` (`TestAFailingRecorder`, `TestRolledBack`), `tests/unit/common/test_source_changes.py`; the catching up itself is F-26 and has no test here
+- **acceptance-2** — `tests/integration/test_plant_event_recording.py` (`TestAFailingRecorder`, `TestRolledBack`), `tests/unit/common/test_source_changes.py`; the catching up: `tests/integration/test_plant_event_backfill.py::TestReconciliation::test_what_the_recorder_missed_is_there_after_the_night_once` (F-26)
 - **acceptance-3** — `tests/integration/test_plant_event_sources.py` (`test_created_edited_deleted`, `TestCareLog` for correction and cancellation, `test_deleting_the_plant_deletes_its_events_only`), `tests/unit/data_access/arango/test_plant_instance_delete_edges_repo.py`
 - **acceptance-4** — `tests/unit/guards/test_plant_event_sources_are_recorded.py`, `tests/unit/domain/models/test_plant_event_model.py`
 - **acceptance-5** — `tests/api/test_plant_diary_router.py` (`TestMilestoneKind`), `src/frontend/src/test/pages/DiaryEntryDialogMilestone.test.tsx`

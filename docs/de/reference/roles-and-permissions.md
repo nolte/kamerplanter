@@ -87,6 +87,7 @@ Der praktische Gewinn: Rechte werden **einzeln** vergeben statt im Paket. Der Vo
 | Tanks und Nährlösungen verwalten | Nein | Ja | Ja | — | — |
 | Pflegeerinnerungen bestätigen | Nein | Ja | Ja | — | — |
 | Tagebuch-Einträge anlegen, bearbeiten, löschen | Nein | Ja | Ja | — | — |
+| Früheres im Verlauf einer Pflanze nachtragen | Nein | Ja | Ja | — | — |
 | Tagebuch-Einträge zur KI-Analyse markieren‡ | Nein | Ja | Ja | — | — |
 | Aktoren bedienen (schalten, Notabschaltung auslösen und aufheben) | Nein | Ja | Ja | — | — |
 | Aktoren und Sensoren **einrichten** | Nein | Nein | Nein | Nein | **Ja** |

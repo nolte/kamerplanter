@@ -7,7 +7,7 @@ Der Tab **Verlauf** zeigt dir an einer Stelle, was mit einer Pflanze passiert is
 ## Voraussetzungen
 
 - Du hast mindestens eine Pflanze angelegt.
-- Alle Mitglieder deines Gartens können den Verlauf lesen, auch **Beobachter**. Einen Meilenstein festhalten können **Gärtner** und **Leitung**.
+- Alle Mitglieder deines Gartens können den Verlauf lesen, auch **Beobachter**. Einen Meilenstein festhalten und Früheres nachtragen können **Gärtner** und **Leitung**.
 - Den Tab gibt es an jeder Pflanze, auch im [Light-Modus](light-mode.md). Du musst nichts einschalten.
 
 ---
@@ -19,8 +19,26 @@ Der Tab **Verlauf** zeigt dir an einer Stelle, was mit einer Pflanze passiert is
 
 Die Einträge entstehen von selbst, zum Beispiel wenn du gießt, ein Foto hinzufügst oder ins [Tagebuch](plant-diary.md) schreibst. Über **Ältere laden** holst du weitere Einträge.
 
-!!! info "Älteres kann fehlen"
-    Kamerplanter sammelt den Verlauf erst ab der Version, mit der er eingeführt wurde. Was du davor festgehalten hast, ist noch da, steht aber nicht im Verlauf: Du findest es in den Tabs Tagebuch, Phasen, Gießprotokoll und Fotos. Ein leerer Verlauf heißt also nicht, dass nichts passiert ist. Solange er nicht bis zum Pflanzen zurückreicht, steht dieser Hinweis auch am Ende der Liste.
+### Was vor dem Verlauf passiert ist
+
+Kamerplanter hält den Verlauf erst ab der Version laufend fest, mit der er eingeführt wurde. Was davor im Tagebuch, im Gießprotokoll, bei den Phasen, Fotos und Ernten steht, trägt es von selbst nach: für alle Pflanzen im Hintergrund und für eine einzelne Pflanze, sobald du ihren Verlauf zum ersten Mal öffnest. Schau dann nach einer Minute noch einmal nach.
+
+Gärtner und Leitung können das Nachtragen auch selbst starten:
+
+1. Wähle **Früheres nachtragen**.
+2. Kamerplanter zählt, wie viele Einträge fehlen. Fehlt nichts, sagt es das.
+3. Bestätige mit **Nachtragen**. Nach kurzer Zeit zeigt **Aktualisieren** die neuen Einträge.
+
+Nachgetragene Einträge tragen das Datum, an dem es passiert ist, und die Herkunft **Nachgetragen**.
+
+!!! info "Älteres kann trotzdem fehlen"
+    Kamerplanter erfindet nichts dazu. Diese Dinge trägt es nicht nach:
+
+    - Einträge, die nur einen Stellplatz oder ein Beet nennen, wenn du die Pflanze seitdem geändert hast: Dann ist nicht mehr sicher, dass sie damals dort stand.
+    - Umzüge in einen anderen Stellplatz.
+    - Eine frühere Phase, wenn nicht mehr zu erkennen ist, ob die Pflanze in ihr begonnen oder in sie gewechselt hat.
+
+    Die ursprünglichen Einträge findest du weiter in den Tabs Tagebuch, Phasen, Gießprotokoll und Fotos.
 
 ---
 
