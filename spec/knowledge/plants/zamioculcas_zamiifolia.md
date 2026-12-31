@@ -74,9 +74,11 @@
 | Giftig für Kinder | true | `species.toxicity.is_toxic_children` |
 | Giftige Pflanzenteile | leaves, stems, roots | `species.toxicity.toxic_parts` |
 | Giftige Inhaltsstoffe | calcium_oxalate_crystals | `species.toxicity.toxic_compounds` |
-| Schweregrad | moderate | `species.toxicity.severity` |
+| Schweregrad | – (nicht festgelegt, Quellen uneinig) | `species.toxicity.severity` |
 | Kontaktallergen | true (Calciumoxalat-Kristalle bei Hautkontakt reizend — Handschuhe beim Umtopfen!) | `species.allergen_info.contact_allergen` |
 | Pollenallergen | false | `species.allergen_info.pollen_allergen` |
+
+**Schweregrad:** GIZ Bonn nennt die Pflanze „giftig“, RHS/HTA „harmful if eaten“, CliniTox stuft sie dagegen als „sehr stark giftig“ ein ([Eintrag](https://www.vetpharm.uzh.ch/GIFTDB/PFLANZEN/0123_tox.htm)), ohne Katzen oder Hunde zu nennen. Der Wert bleibt deshalb leer.
 
 ### 1.5 Rückschnitt
 
@@ -369,3 +371,8 @@ Zenzi,Zamioculcas zamiifolia,"ornamental;compact;curled_leaflets",clone
 17. [Evergreen Growers — Mealybug Destroyer Cryptolaemus montrouzieri](https://www.evergreengrowers.com/mealybug-destroyer-cryptolaemus-montrouzieri-group-cryp.html) — Ausbringrate Mealybug Destroyer (Nützlinge)
 RHS -- Zamioculcas zamiifolia (Position/Aspect: Full shade, Partial shade; Lichtanspruch): https://www.rhs.org.uk/plants/19185/zamioculcas-zamiifolia/details
 <!-- /Quelle: Steckbrief-Erweiterung 2026-06 -->
+<!-- Quelle: Toxizitätsrecherche 2026-12 (#3456) -->
+18. [GIZ Bonn](https://gizbonn.de/giftzentrale-bonn/pflanzen) — Toxizität: giftig für Kinder (Art)
+19. [RHS/HTA](https://www.rhs.org.uk/prevention-protection/potentially-harmful-garden-plants) — Toxizität: giftig für Kinder (Art)
+20. [UConn Extension](https://homegarden.cahnr.uconn.edu/factsheets/houseplants-safe-and-toxic-varieties/) — Toxizität: giftig für Kinder (Art)
+<!-- /Quelle: Toxizitätsrecherche 2026-12 (#3456) -->

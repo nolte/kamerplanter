@@ -338,3 +338,19 @@ Zantedeschia aethiopica,"Calla;Weiße Calla;Zimmercalla;Sumpfcalla;Calla Lily;Ar
 14. [Hoagland solution / Standard-Nährlösung (Wikipedia)](https://en.wikipedia.org/wiki/Hoagland_solution) — Standard-Mikronährstoffbereiche Mn/Zn/Cu/Mo (ppm) <!-- Quelle: Steckbrief-Erweiterung 2026-06 -->
 RHS -- Zantedeschia aethiopica (Cultivar-Seite Green Goddess, Position: Full sun, Partial shade; Lichtanspruch): https://www.rhs.org.uk/plants/60961/zantedeschia-aethiopica-green-goddess/details
 RHS -- How to grow zantedeschia (Growing guide; Lichtanspruch, Abstände): https://www.rhs.org.uk/plants/zantedeschia/growing-guide
+<!-- Quelle: Toxizitätsrecherche 2026-12 (#3456) -->
+15. [ASPCA APCC](https://www.aspca.org/pet-care/aspca-poison-control/toxic-and-non-toxic-plants/calla-lily) — Toxizität: giftig für Katzen, Hunde (Art)
+16. [Siroka 2023 (Toxins review)](https://mdpi-res.com/d_attachment/toxins/toxins-15-00346/article_deploy/toxins-15-00346.pdf) — Toxizität: giftig für Katzen, Hunde (Art)
+17. [Katzen Magazin leaflet](https://assets.contentstack.io/v3/assets/blt7f746f0684174ee8/bltea5c773830b22457/KatzenMagazin_Merkblatt_Giftpflanzen.pdf) — Toxizität: giftig für Katzen (ganze Gattung)
+18. [Cats Protection](https://www.cats.org.uk/media/sbljeren/cats_protection_guide_indoor_plants.pdf) — Toxizität: giftig für Katzen (ganze Gattung)
+19. [University of Georgia Extension](https://fieldreport.caes.uga.edu/news/these-25-plants-are-toxic-to-pets/) — Toxizität: giftig für Katzen (Art)
+20. [Bertero 2020 (review)](https://www.frontiersin.org/journals/veterinary-science/articles/10.3389/fvets.2020.00487/full) — Toxizität: giftig für Hunde (Art)
+21. [American Kennel Club](https://www.akc.org/expert-advice/health/poisonous-plants-for-dogs/) — Toxizität: giftig für Hunde (ganze Gattung)
+22. [GIZ Bonn](https://gizbonn.de/giftzentrale-bonn/pflanzen) — Toxizität: giftig für Kinder (Art)
+23. [RHS/HTA](https://www.rhs.org.uk/prevention-protection/potentially-harmful-garden-plants) — Toxizität: giftig für Kinder (ganze Gattung)
+24. [UC ANR](https://class.ucanr.edu/sites/default/files/2020-08/331780.pdf) — Toxizität: giftig für Kinder (Art)
+25. [Giftnotruf Berlin](https://giftnotruf.charite.de/fileadmin/user_upload/microsites/ohne_AZ/m_cc05/giftnotruf/pdf/Giftnotruf-Berlin-Info.pdf) — Toxizität: giftig für Kinder (ganze Gattung)
+26. [CAPQ Quebec](https://www.ciusss-capitalenationale.gouv.qc.ca/antipoison/sites/d8/files/Microsites/CAPQ/dep-capq-plantes-toxiques-fra_web.pdf) — Toxizität: giftig für Kinder (ganze Gattung)
+27. [Canadian English-language poison lists (Alberta/Ontario/SickKids, largely the same list)](https://aboutkidshealth.ca/plant-safety) — Toxizität: giftig für Kinder (ganze Gattung)
+28. [NC State Extension](https://plants.ces.ncsu.edu/plants/zantedeschia-aethiopica/) — Toxizität: giftig für Kinder (Art)
+<!-- /Quelle: Toxizitätsrecherche 2026-12 (#3456) -->

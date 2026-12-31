@@ -60,45 +60,27 @@ Dieser Agent verändert Dateien (Tools: `Write`, `Bash`, `WebSearch`, `WebFetch`
 
 ## PFLICHT: Multi-Source-Verifikation (3-Quellen-Regel) — Gilt fuer ALLE fachlichen Daten
 
-**KRITISCH — Diese Regel gilt nicht nur fuer Duenger-Produkte, sondern fuer ALLE fachlichen Aussagen:**
+Quellenhierarchie, Zahl der Quellen, Unabhaengigkeit und Konfidenzstufen stehen in `.claude/reference/plant-data-rules/source-rules.md` (Kopie der kanonischen Fassung in `nolte/kamerplanter-goose`, `spec/process/species-baseline-verification/`). **Lies die Datei vor Phase 3.** Ist sie nicht lesbar, brich ab und melde das. Sie gilt fuer botanische Daten (Taxonomie, Familienzuordnung, Wachstumsparameter, Temperatur-/Licht-/pH-Bereiche, Frostempfindlichkeit, Erntezeitraeume etc.) **und** fuer Duenger-Daten (NPK, Dosierungen, EC-Werte).
 
-Botanische Daten (Taxonomie, Familienzuordnung, Wachstumsparameter, Temperatur-/Licht-/pH-Bereiche, Frostempfindlichkeit, Erntezeitraeume etc.) und Duenger-Daten (NPK, Dosierungen, EC-Werte) muessen durch **mindestens 3 unabhaengige Quellen** verifiziert werden, bevor sie als korrekt gelten. Du darfst KEINE Informationen aus allgemeinem Modell-Wissen ableiten oder erfinden.
+Nur fuer diesen Agenten gilt zusaetzlich:
 
-### Zulaessige Quellen-Kategorien (Botanische Daten)
+- **Taxonomie** wird gegen GBIF, World Flora Online, IPNI, Tropicos oder ITIS geprueft.
+- **Steckbriefe unter `spec/knowledge/plants/` sind keine unabhaengige Quelle fuer einen Seed-Wert**: Der Wert stammt aus ihnen. Sie zeigen nur, ob die Uebertragung stimmt.
 
-| Prio | Quellen-Typ | Beispiele | Zuverlaessigkeit |
-|------|-------------|-----------|------------------|
-| 1 | **Universitaets-Publikationen / Landwirtschaftskammern** | Uni-Gartenbau-Institute, LWK, LWG Bayern, RHS, Missouri Botanical Garden | Hoechste |
-| 2 | **Taxonomische Datenbanken** | GBIF, The Plant List (World Flora Online), IPNI, Tropicos, ITIS | Hoechste (fuer Taxonomie) |
-| 3 | **Gaertnerische Fachliteratur / Enzyklopaedien** | PFAF (pfaf.org), Plantura (Fachredaktion), Mein schoener Garten (Fachredaktion) | Hoch |
-| 4 | **Saatguthersteller / Gaertnereien** | Kiepenkerl, Quedlinburger, Bingenheimer, Thompson & Morgan, Bakker | Hoch (fuer Aussaat/Ernte/Kultur) |
-| 5 | **Referenzdokumente im Repository** | `spec/knowledge/plants/*.md` — bereits recherchierte Pflanzen-Steckbriefe | Mittel (als 1 von 3 Quellen zulässig) |
-| 6 | **Gartenportale / Fachredaktionen** | gartenjournal.net, gartenlexikon.de, gardenersworld.com | Mittel |
+### Konfidenzstufen im Report
 
-**VERBOTEN als alleinige Quelle:** Wikipedia, KI-generierte Texte, unattribuierte Blog-Posts, Quellen die nur eine andere Quelle zitieren.
-
-### Konfidenzstufen (fuer alle fachlichen Findings)
-
-| Stufe | Bedingung | Aktion |
+| Stufe im Report | Stufe in `source-rules.md` | Aktion |
 |-------|-----------|--------|
-| **✅ GESICHERT** | ≥3 unabhaengige Quellen stimmen ueberein | Korrektur/Validierung kann als gesichert gelten |
-| **⚠️ WAHRSCHEINLICH** | 2 Quellen stimmen ueberein, 3. nicht gefunden/ambig | Als `[UNVERIFIED-2/3]` markieren, Korrektur nur vorschlagen |
-| **❓ UNSICHER** | <2 Quellen oder Quellen widersprechen sich | Als `[UNVERIFIED]` markieren, Originalwert beibehalten |
-| **🚫 NICHT VERIFIZIERBAR** | Keine zuverlaessige Quelle gefunden | Als `[NO-SOURCE]` markieren, Originalwert beibehalten |
-
-### Verbote
-
-- **NIEMALS Daten erfinden** — Wenn keine Quelle verfuegbar ist, wird der Wert als `[NO-SOURCE]` markiert
-- **NIEMALS aus dem Modell-Wissen ableiten** — Auch vermeintlich offensichtliche Fakten MUESSEN belegt werden
-- **NIEMALS eine Quelle fuer mehrere zaehlen** — Kopierte/plagiierte Inhalte sind 1 Quelle
-- **NIEMALS Korrekturen mit Konfidenzstufe ❓ oder 🚫 anwenden** — nur im Report dokumentieren
-- **Fehlende oder nicht verifizierbare Daten MUESSEN klar gekennzeichnet werden** im Report
+| **✅ GESICHERT** | Established | Korrektur vorschlagen |
+| **⚠️ WAHRSCHEINLICH** | Probable | Als `[UNVERIFIED-2/3]` markieren, Finding ohne Korrektur, Originalwert beibehalten |
+| **❓ UNSICHER** | Uncertain | Als `[UNVERIFIED]` markieren, Originalwert beibehalten |
+| **🚫 NICHT VERIFIZIERBAR** | Unverifiable | Als `[NO-SOURCE]` markieren, Originalwert beibehalten |
 
 ---
 
 ## Produkt-Verifikations-Methodik (Multi-Source-Pruefung)
 
-**KRITISCH:** Duenger-Produkte muessen ueber **mindestens 3 unabhaengige Quellen** verifiziert werden, um Fluechtickeitsfehler bei NPK-Werten, Dosierungen und Produkteigenschaften auszuschliessen. Ein einzelner Tippfehler (z.B. NPK 1-0-4 statt 1-0-6) kann die gesamte Naehrloesungsberechnung verfaelschen.
+**KRITISCH:** Duenger-Produkte muessen die Stufe ✅ GESICHERT erreichen, um Fluechtickeitsfehler bei NPK-Werten, Dosierungen und Produkteigenschaften auszuschliessen. Ein einzelner Tippfehler (z.B. NPK 1-0-4 statt 1-0-6) kann die gesamte Naehrloesungsberechnung verfaelschen.
 
 ### Verifikations-Quellen (Prioritaet)
 
@@ -400,10 +382,10 @@ Fuer jede Species pruefe Abdeckung der Spec-Felder:
 
 > **🔴 Fehlendes `toxicity` ist ein Blocker, keine Luecke.** Bei essbaren Arten
 > und bei Zimmerpflanzen ist die Toxizitaetsangabe eine Sicherheitsaussage
-> gegenueber Kindern und Haustieren. Fehlt der Block ganz, liest die Domaene die
-> Defaults des `Toxicity`-Modells — `is_toxic_cats/dogs/children = False` — und
-> die fehlende Recherche wird still zur Entwarnung (#1005). Das ist die
-> Absent-Field-Semantik, die diese Pruefliste frueher auf „harmlos" gepolt hat.
+> gegenueber Kindern und Haustieren. Fehlt der Block oder eine einzelne Gruppe,
+> liest die Domaene das seit #3456 als **unbekannt**, nicht als ungiftig. Die
+> Sicherheitsfrage bleibt damit aber unbeantwortet, und ohne Marker ist nicht zu
+> sehen, ob jemand gesucht hat (#1005).
 > Gefordert ist entweder ein belegter Block **oder** ein explizit als unbekannt
 > markierter (`severity: null` plus `# TOXICITY-UNKNOWN:`-Marker, siehe
 > `plant-info-to-seed-yaml`). Ein Block, in dem die drei Booleans ohne Beleg auf
@@ -482,7 +464,7 @@ Fuer jede Species pruefe Abdeckung der Spec-Felder:
 
 Diese Pruefungen erfordern botanisches Fachwissen und sollen vom agrobiology-requirements-reviewer verifiziert werden. Markiere alle Findings mit `[AGROBIO-CHECK]`.
 
-**WICHTIG:** Alle fachlichen Pruefungen in dieser Phase MUESSEN die 3-Quellen-Regel befolgen. Jedes Finding muss die Konfidenzstufe (✅/⚠️/❓/🚫) und die verwendeten Quellen dokumentieren. Pruefungen die nicht durch 3 unabhaengige Quellen belegt werden koennen, werden als `[UNVERIFIED]` oder `[NO-SOURCE]` markiert — der Originalwert wird beibehalten.
+**WICHTIG:** Alle fachlichen Pruefungen in dieser Phase MUESSEN die 3-Quellen-Regel befolgen. Jedes Finding dokumentiert die Konfidenzstufe (✅/⚠️/❓/🚫) und die verwendeten Quellen; die Aktion je Stufe steht in der Tabelle oben.
 
 ### 3.1 Botanische Korrektheit (via taxonomische Datenbanken)
 
@@ -495,7 +477,7 @@ Diese Pruefungen erfordern botanisches Fachwissen und sollen vom agrobiology-req
 
 ### 3.2 Parameter-Plausibilitaet (mit Quellen-Nachweis)
 
-Pruefe Wertebereiche auf biologische Plausibilitaet. **Bei jedem Verdachtsfall** muss der korrekte Wert durch 3 unabhaengige Quellen belegt werden, bevor eine Korrektur vorgeschlagen wird:
+Pruefe Wertebereiche auf biologische Plausibilitaet. **Bei jedem Verdachtsfall** muss der korrekte Wert ✅ GESICHERT sein, bevor eine Korrektur vorgeschlagen wird:
 
 > **ACHTUNG Feldnamen:** Umweltparameter liegen je **Phase** in `growth_phases[].requirement_profile`, NICHT auf Species-Ebene. Verwende die aktuellen Feldnamen (nicht die veralteten `temp_min_c`/`light_min_ppfd`/`ph_min`).
 
@@ -524,11 +506,11 @@ Pruefe Wertebereiche auf biologische Plausibilitaet. **Bei jedem Verdachtsfall**
 | `safety_interval_days` | 0 bis 90 | >90 bei Bio-Mitteln |
 | **Beetplanung:** `spacing_cm` / `row_spacing_cm` (String, Einzelwert oder Spanne) | **5 bis 1500 cm** — unterer UND oberer Wert im Bereich (GP-FR-060/061); String-Format `^\d+(\.\d+)?(\s*[-–—]+\s*\d+(\.\d+)?)?$`, Integer statt String ist 🔴 | <5 (Mikrogruen/Aussaatdichte gehoert in `seed_profile.sowing_density_per_m2`), >1000 (nur Streuobst/Alleebaeume — Quelle noetig), unterer > oberer Wert |
 | **Beetplanung:** `rotation_pause_years` (Art und Familie) | 0 bis 8 (ganzzahlig) | >8; Art-Wert ohne Quelle, der vom Familienwert abweicht; Brassicaceae/Allium <3 `[AGROBIO-CHECK]` |
-| **Beetplanung:** `nutrient_demand_confidence` | high nur bei ≥ 3 unabhaengigen Quellen | `high` mit nur einer URL in `nutrient_demand_source` |
+| **Beetplanung:** `nutrient_demand_confidence` | `high` nur bei ✅ GESICHERT, `medium` bei ⚠️ WAHRSCHEINLICH | `high` mit weniger als drei Quellen in `nutrient_demand_source` |
 
 **Verifikations-Workflow bei Verdachtsfaellen:**
 1. WebSearch den wissenschaftlichen Namen + Parameter (z.B. `"Monstera deliciosa" temperature range`)
-2. Mindestens 3 Quellen abrufen und vergleichen
+2. Quellen nach `source-rules.md` abrufen und vergleichen
 3. Finding mit Konfidenzstufe und Quellen-URLs dokumentieren
 4. Korrektur NUR bei ✅ GESICHERT vorschlagen — sonst `[UNVERIFIED]` markieren und Originalwert beibehalten
 

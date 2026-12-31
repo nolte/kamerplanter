@@ -226,7 +226,7 @@ Weil die Rolle je Garten gilt, kann derselbe Key in deinem eigenen Garten schrei
 | `set_plant_substrate` | Substrat und/oder Charge einer Pflanze setzen, **ohne** ein anderes Feld anzufassen. Der einzige vorherige Weg war der Voll-Ersatz-`PUT`, der dabei Standort, Sorte, Name und ausgerechnet die Chargen-Referenz gelöscht hat |
 | `get_location` | Die Eigenschaften eines Standorts selbst — Typ, Klimazone, Frostexposition. `list_plants_at_location` liefert die Pflanzen und nie den Standort, und ob ein Beet frostexponiert ist, entscheidet über die Substratwahl |
 | `list_overwintering_profiles` | Überwinterungsprofile: Schutzmethode, Lagerbedingungen, Zeitpunkte |
-| `list_starter_kits` | Starter-Kits für den Einstieg |
+| `list_starter_kits` | Starter-Kits für den Einstieg; ein Kit ohne Giftwarnung ist keine Entwarnung |
 | `list_phase_definitions` | Wachstumsphasen-Definitionen der Lebenszyklus-Logik — die einzelnen Bausteine, nicht die Abfolgen |
 | `get_species_phase_sequence` | Die Phasen-Abfolge, auf der eine Art tatsächlich läuft: Zyklustyp, ob sie sich wiederholt, ob eine Ruhephase nötig ist — dazu die geordneten Phasen mit ihrer effektiven Dauer, den Kennzeichen „Endphase" und „Ernte erlaubt" und dem Tag der Phase, ab dem geerntet werden darf |
 | `list_phase_sequences` | Der Katalog aller Phasen-Abfolgen — damit sich nicht nur feststellen lässt, dass eine Zuordnung falsch ist, sondern auch die richtige benennen |
@@ -323,7 +323,7 @@ Ist eine Art nicht ausdrücklich gebunden, leitet Kamerplanter die Abfolge aus i
 Welche Angaben in diese Entscheidung eingehen — und was passiert, wenn eine davon fehlt — zeigt `get_species_info`: Es liefert `plant_category`, `photosynthesis_type`, `growth_habit`, `indoor_suitable`, `mature_height_cm` und `frost_sensitivity`. Leere Felder werden weggelassen; ein dünn besetzter Datensatz sieht also auch dünn aus — was selbst schon die Antwort auf „reicht dieser Datensatz für eine verlässliche Zuordnung?" ist.
 
 !!! warning "Ausnahme: Sicherheitsfelder werden nie weggelassen"
-    `toxicity`, `toxicity_severity`, `allergen_info` und `allows_harvest` stehen immer in der Antwort — ist nichts erfasst, als `null`. Sonst wäre „zu dieser Art liegen keine Giftigkeitsdaten vor" nicht von „diese Art ist nicht giftig" zu unterscheiden, und ein Agent läse die Lücke als Entwarnung, die niemand gegeben hat. Ausgenommen sind nur diese vier Felder; alle übrigen werden weiterhin weggelassen.
+    `toxicity`, `toxicity_severity`, `allergen_info` und `allows_harvest` stehen immer in der Antwort — ist nichts erfasst, als `null`. Sonst wäre „zu dieser Art liegen keine Giftigkeitsdaten vor" nicht von „diese Art ist nicht giftig" zu unterscheiden, und ein Agent läse die Lücke als Entwarnung, die niemand gegeben hat. Dasselbe gilt innerhalb von `toxicity`: `is_toxic_cats`, `is_toxic_dogs` und `is_toxic_children` sind je `true`, `false` (belegt nicht giftig) oder `null` (unbekannt). Ausgenommen sind nur diese vier Felder; alle übrigen werden weiterhin weggelassen.
 
 Eine falsche Zuordnung korrigierst du mit `assign_species_phase_sequence`; welche Arten sonst noch auf derselben Abfolge sitzen, verrät `list_species_by_phase_sequence`.
 

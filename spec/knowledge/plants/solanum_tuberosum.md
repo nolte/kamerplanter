@@ -69,7 +69,7 @@
 | Giftig für Kinder | true | `species.toxicity.is_toxic_children` |
 | Giftige Pflanzenteile | Blätter, Stängel, unreife und grüne Knollen, Beeren | `species.toxicity.toxic_parts` |
 | Giftige Inhaltsstoffe | Solanin, Chaconin (Glykoalkaloid) | `species.toxicity.toxic_compounds` |
-| Schweregrad | moderate | `species.toxicity.severity` |
+| Schweregrad | severe | `species.toxicity.severity` |
 | Kontaktallergen | false | `species.allergen_info.contact_allergen` |
 | Pollenallergen | false | `species.allergen_info.pollen_allergen` |
 
@@ -477,3 +477,11 @@ Annabelle,Solanum tuberosum,Agrico,2003,"very_early;festkochend",75,,open_pollin
 19. Landwirtschaftskammer NRW — Fruchtfolge im Gemüsegarten planen (2020): https://www.landwirtschaftskammer.de/presse/aa-2020-06-03.htm
 20. Südtiroler Bauernbund, Merkblatt „Fruchtfolgen im Gemüsebau“ (2022) — Tabelle 1 Anbaupausen, Tabelle 2 Zehrerklassen: https://sbb.it/public/fileadmin/user_upload/Innovation/Hauptseite_Innovation/INNOProdukte/221123_Fruchtfolge.pdf
 <!-- /Quelle: Steckbrief-Erweiterung 2026-07 -->
+<!-- Quelle: Toxizitätsrecherche 2026-12 (#3456) -->
+21. [GIZ Bonn](https://gizbonn.de/giftzentrale-bonn/pflanzen) — Toxizität: giftig für Kinder (Art)
+22. [UC ANR](https://class.ucanr.edu/sites/default/files/2020-08/331780.pdf) — Toxizität: giftig für Kinder (Art)
+23. [CAPQ Quebec](https://www.ciusss-capitalenationale.gouv.qc.ca/antipoison/sites/d8/files/Microsites/CAPQ/dep-capq-plantes-toxiques-fra_web.pdf) — Toxizität: giftig für Kinder (Art)
+24. [Canadian English-language poison lists (Alberta/Ontario/SickKids, largely the same list)](https://www.ontariopoisoncentre.ca/for-families/common-poisons/plants/) — Toxizität: giftig für Kinder (Art)
+25. [RHS/HTA](https://www.rhs.org.uk/prevention-protection/potentially-harmful-garden-plants) — Toxizität: giftig für Kinder (ganze Gattung)
+26. [NC State Extension](https://plants.ces.ncsu.edu/plants/solanum-tuberosum/) — Toxizität: giftig für Kinder (Art)
+<!-- /Quelle: Toxizitätsrecherche 2026-12 (#3456) -->

@@ -365,3 +365,10 @@ Kalanchoe daigremontiana,Brutblatt;Teufelsrückgrat;Mother of Thousands,Crassula
 17. [LLIFLE Encyclopedia of Succulents — Kalanchoe daigremontiana](https://www.llifle.com/Encyclopedia/SUCCULENTS/Family/Crassulaceae/14430/Kalanchoe_daigremontiana) — Bestätigt Monokarpie: "slender monocarpic, perennials, glabrous, succulent herb"; Blüte sporadisch, meist zu Beginn der warmen Saison
 18. [RHS — Kalanchoe daigremontiana](https://www.rhs.org.uk/plants/9674/kalanchoe-daigremontiana/details) — Lichtanspruch (Position: Full sun)
 <!-- /Quelle: growing-phase-auditor 2026-07 -->
+<!-- Quelle: Toxizitätsrecherche 2026-12 (#3456) -->
+19. [ASPCA APCC](https://www.aspca.org/pet-care/aspca-poison-control/toxic-and-non-toxic-plants/kalanchoe) — Toxizität: giftig für Katzen, Hunde (ganze Gattung)
+20. [Pet Poison Helpline](https://www.petpoisonhelpline.com/poison/kalanchoe/) — Toxizität: giftig für Katzen, Hunde (ganze Gattung)
+21. [Smith 2004 (dvm360 toxicology brief)](https://www.dvm360.com/view/toxicology-brief-kalanchoe-species-poisoning-pets) — Toxizität: giftig für Katzen, Hunde (ganze Gattung)
+22. [NC State Extension](https://plants.ces.ncsu.edu/plants/kalanchoe-daigremontiana/) — Toxizität: giftig für Katzen, Hunde (Art)
+23. [Cats Protection](https://www.cats.org.uk/media/sbljeren/cats_protection_guide_indoor_plants.pdf) — Toxizität: giftig für Katzen (ganze Gattung)
+<!-- /Quelle: Toxizitätsrecherche 2026-12 (#3456) -->

@@ -75,7 +75,7 @@
 | Giftig für Kinder | true | `species.toxicity.is_toxic_children` |
 | Giftige Pflanzenteile | all (Blätter, Stängel, Saft) | `species.toxicity.toxic_parts` |
 | Giftige Inhaltsstoffe | calcium_oxalate_raphides | `species.toxicity.toxic_compounds` |
-| Schweregrad | moderate | `species.toxicity.severity` |
+| Schweregrad | mild | `species.toxicity.severity` |
 | Kontaktallergen | true (Saft kann Hautreizungen verursachen) | `species.allergen_info.contact_allergen` |
 | Pollenallergen | false | `species.allergen_info.pollen_allergen` |
 
@@ -355,3 +355,9 @@ Monstera adansonii,"Monkey Mask Monstera;Lochpflanze;Swiss Cheese Plant;Monkey M
 17. [Monsteraliebe.de — Monstera Adansonii: Pflege und Vermehrung](https://monsteraliebe.de/monstera-adansonii/) — "Wir haben die besten Erfahrungen mit Abmoosen gemacht" — Luftableger-Methode fuer M. adansonii
 [RHS — Monstera adansonii](https://www.rhs.org.uk/plants/11191/monstera-adansonii/details) — Lichtanspruch (Position: Partial shade; „bright, indirect light“)
 <!-- /Quelle: Steckbrief-Erweiterung 2026-07 (Audit growing-phase-auditor) -->
+<!-- Quelle: Toxizitätsrecherche 2026-12 (#3456) -->
+18. [Siroka 2023 (Toxins review)](https://mdpi-res.com/d_attachment/toxins/toxins-15-00346/article_deploy/toxins-15-00346.pdf) — Toxizität: giftig für Katzen (Art)
+19. [NC State Extension](https://plants.ces.ncsu.edu/plants/monstera-adansonii/) — Toxizität: giftig für Katzen (Art)
+20. [Cats Protection](https://www.cats.org.uk/media/sbljeren/cats_protection_guide_indoor_plants.pdf) — Toxizität: giftig für Katzen (ganze Gattung)
+21. [Katzen Magazin leaflet](https://assets.contentstack.io/v3/assets/blt7f746f0684174ee8/bltea5c773830b22457/KatzenMagazin_Merkblatt_Giftpflanzen.pdf) — Toxizität: giftig für Katzen (ganze Gattung)
+<!-- /Quelle: Toxizitätsrecherche 2026-12 (#3456) -->

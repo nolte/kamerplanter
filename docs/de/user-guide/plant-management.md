@@ -62,7 +62,18 @@ Die Warnung zeigt, sofern für die Art hinterlegt:
 - **Giftige Pflanzenteile** — z.B. Blätter, Samen, Wurzel
 - **Giftstoffe** — die namentlich bekannten toxischen Verbindungen, sofern dokumentiert
 
-Ist eine Art nachweislich ungiftig oder liegen für sie keine Toxizitätsdaten vor, erscheint keine Warnung — es gibt also keinen Fehlalarm für unbedenkliche Arten.
+#### Wenn Daten fehlen
+
+Für viele Arten ist nicht bekannt, ob sie für Kinder, Katzen oder Hunde giftig sind. Das gilt für mitgelieferte Arten genauso wie für selbst angelegte. Die Seite sagt es dir dann, ebenfalls auf jeder Erfahrungsstufe:
+
+| Was bekannt ist | Was du siehst |
+|-----------------|---------------|
+| Giftig für mindestens eine Gruppe | Die Warnung. Gruppen ohne Daten stehen darin unter **Unbekannt für**. |
+| Gar nichts | Den Hinweis **Toxizitätsdaten unbekannt — Vorsicht bei Haustieren und Kleinkindern.** |
+| Für einige Gruppen nicht giftig, für andere unbekannt | Denselben Hinweis mit den unbekannten Gruppen. |
+| Für alle drei Gruppen nachweislich nicht giftig | Weder Warnung noch Hinweis. |
+
+Unbekannt heißt nicht ungiftig: Halte die Pflanze im Zweifel außer Reichweite.
 
 !!! note "Zwei unterschiedliche Toxizitätsfelder"
     Die Warnung basiert auf dem strukturierten Feld `toxicity` (Skala: ungiftig/leicht/mäßig/stark giftig, mit Gruppen, Pflanzenteilen und Giftstoffen). Das ist **nicht dasselbe** wie das oben in der Feldtabelle genannte Feld `toxicity_severity` (Skala: niedrig/mäßig/hoch, nur mit Fokus auf Katzen/Hunde). Beide Felder werden unabhängig voneinander gepflegt und nicht automatisch ineinander umgerechnet.

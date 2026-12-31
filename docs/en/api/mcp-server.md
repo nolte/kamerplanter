@@ -226,7 +226,7 @@ Because the role applies per garden, the same key can write in your own garden a
 | `set_plant_substrate` | Set a plant's substrate and/or batch **without touching any other field**. The only previous path was the full-replacement `PUT`, which erased the location, cultivar, name and — with some irony — the batch reference itself |
 | `get_location` | A location's own properties — type, climate zone, frost exposure. `list_plants_at_location` returns the plants and never the location, and whether a bed is frost-exposed decides which medium belongs there |
 | `list_overwintering_profiles` | Overwintering profiles: protection method, storage conditions, timing |
-| `list_starter_kits` | Starter kits for getting going |
+| `list_starter_kits` | Starter kits for getting going; a kit without a toxicity warning is not an all-clear |
 | `list_phase_definitions` | Growth-phase definitions behind the lifecycle logic — the individual building blocks, not the sequences |
 | `get_species_phase_sequence` | The phase sequence a species actually runs on: cycle type, whether it repeats, whether a rest period is required — plus the ordered phases with their effective duration, the "terminal" and "harvest allowed" flags and the day of the phase from which harvest is allowed |
 | `list_phase_sequences` | The catalogue of all phase sequences — so you can not only establish that an assignment is wrong but name the right one |
@@ -323,7 +323,7 @@ If a species is not explicitly bound, Kamerplanter derives the sequence from its
 Which data feeds that decision — and what happens when a field is missing — is what `get_species_info` shows: it returns `plant_category`, `photosynthesis_type`, `growth_habit`, `indoor_suitable`, `mature_height_cm` and `frost_sensitivity`. Empty fields are omitted, so a sparse record also reads as sparse — which is itself the answer to "is this record complete enough for a reliable assignment?".
 
 !!! warning "Exception: safety fields are never omitted"
-    `toxicity`, `toxicity_severity`, `allergen_info` and `allows_harvest` are always part of the response — as `null` when nothing has been recorded. Otherwise "we hold no toxicity data on this species" would be indistinguishable from "this species is not toxic", and an agent would read the gap as an all-clear nobody gave. Only these four fields are exempt; everything else is still omitted when empty.
+    `toxicity`, `toxicity_severity`, `allergen_info` and `allows_harvest` are always part of the response — as `null` when nothing has been recorded. Otherwise "we hold no toxicity data on this species" would be indistinguishable from "this species is not toxic", and an agent would read the gap as an all-clear nobody gave. The same holds inside `toxicity`: `is_toxic_cats`, `is_toxic_dogs` and `is_toxic_children` are each `true`, `false` (confirmed not toxic) or `null` (unknown). Only these four fields are exempt; everything else is still omitted when empty.
 
 You correct a wrong assignment with `assign_species_phase_sequence`; `list_species_by_phase_sequence` tells you which other species sit on the same sequence.
 

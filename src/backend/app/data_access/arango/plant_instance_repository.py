@@ -528,13 +528,18 @@ class ArangoPlantInstanceRepository(BaseArangoRepository[PlantInstance], IPlantI
           LET cultivar = """
             + _READABLE_STORED_CULTIVAR
             + """
-          LET phase = p.current_phase_key != null ? DOCUMENT(@phase_col, p.current_phase_key) : null
           // #488 FIX-02 (R5): resolve the phase-definition key for the card's phase
           // deep link. ``current_phase_key`` points at a ``PhaseSequenceEntry`` on the
           // preferred path; ``DOCUMENT`` returns null for the legacy ``GrowthPhase``
           // path (whose key lives in a different collection), leaving
           // ``phase_definition_key`` null so the chip renders without a link (A4).
           LET phase_entry = p.current_phase_key != null ? DOCUMENT(@entry_col, p.current_phase_key) : null
+          // The name comes from the entry's definition; a growth phase that shares the entry's key is another
+          // phase (#3477). A growth phase has no German name of its own.
+          LET phase_definition = phase_entry != null
+            ? DOCUMENT(@definition_col, phase_entry.phase_definition_key) : null
+          LET phase = p.current_phase_key == null OR phase_entry != null
+            ? null : DOCUMENT(@phase_col, p.current_phase_key)
           LET location = p.location_key != null ? DOCUMENT(@location_col, p.location_key) : null
           // Anchored on the parent site, for the reason spelled out on the sibling
           // query above: ``location.tenant_key`` is persisted empty by the write
@@ -574,7 +579,10 @@ class ArangoPlantInstanceRepository(BaseArangoRepository[PlantInstance], IPlantI
             cultivar_name: cultivar != null ? cultivar.name : null,
             phase_key: p.current_phase_key,
             phase_definition_key: phase_entry != null ? phase_entry.phase_definition_key : null,
-            phase_name: phase != null ? (phase.display_name != "" ? phase.display_name : phase.name) : null,
+            phase_name: phase_entry != null
+              ? ((@german ? phase_definition.display_name_de : null)
+                || phase_definition.display_name || phase_definition.name)
+              : (phase != null ? (phase.display_name != "" ? phase.display_name : phase.name) : null),
             location_key: p.location_key,
             location_name: location_site != null AND location_site.tenant_key == @tenant_key ? location.name : null,
             has_open_task: has_open_task,
@@ -591,6 +599,8 @@ class ArangoPlantInstanceRepository(BaseArangoRepository[PlantInstance], IPlantI
             "species_col": col.SPECIES,
             "phase_col": col.GROWTH_PHASES,
             "entry_col": col.PHASE_SEQUENCE_ENTRIES,
+            "definition_col": col.PHASE_DEFINITIONS,
+            "german": language == "de",
             "location_col": col.LOCATIONS,
             "site_col": col.SITES,
             "plant_entity_type": "plant_instance",

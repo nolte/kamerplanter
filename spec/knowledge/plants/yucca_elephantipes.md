@@ -616,3 +616,9 @@ Silver Star,Yucca elephantipes,unbekannt,,variegated;ornamental;;none,clone
 25. [Yamori et al. 2013 — Temperature response of photosynthesis in C3, C4, and CAM plants (Plant Cell Environ./UWO PDF)](https://publish.uwo.ca/~dway4/files/Yamori%20et%20al.%202013.pdf) — Temperaturoptima CAM-Photosynthese; Grundlage photosynthesis_temp_opt_c und vpd_sensitivity=low
 RHS -- Yucca elephantipes (Position/Aspect: Full sun; Lichtanspruch): https://www.rhs.org.uk/plants/68706/yucca-elephantipes/details
 <!-- /Quelle: Steckbrief-Erweiterung 2026-06 -->
+<!-- Quelle: Toxizitätsrecherche 2026-12 (#3456) -->
+26. [ASPCA APCC](https://www.aspca.org/pet-care/aspca-poison-control/toxic-and-non-toxic-plants/yucca) — Toxizität: giftig für Katzen, Hunde (ganze Gattung)
+27. [Pet Poison Helpline](https://www.petpoisonhelpline.com/poison/yucca/) — Toxizität: giftig für Katzen, Hunde (ganze Gattung)
+28. [Blue Cross](https://www.bluecross.org.uk/advice/cat/health-and-injuries/plants-poisonous-to-cats) — Toxizität: giftig für Katzen (ganze Gattung)
+29. [NC State Extension](https://plants.ces.ncsu.edu/plants/yucca-elephantipes/) — Toxizität: giftig für Katzen, Hunde (Art)
+<!-- /Quelle: Toxizitätsrecherche 2026-12 (#3456) -->

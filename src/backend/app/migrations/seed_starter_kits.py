@@ -48,16 +48,14 @@ def run_seed_starter_kits() -> None:
             created += 1
             logger.info("starter_kit_created", kit_id=kit_data["kit_id"], species=len(resolved_keys))
         else:
-            # Update species_keys if changed
+            # The file is the only writer of a kit (no API or service caller), so a stored one follows it in every
+            # field: a warning added later reaches existing installations (#3456).
             existing_doc = existing[0]
-            if existing_doc.get("species_keys", []) != resolved_keys:
-                db.collection(col.STARTER_KITS).update({"_key": existing_doc["_key"], "species_keys": resolved_keys})
+            changed = {field: value for field, value in kit_data.items() if existing_doc.get(field) != value}
+            if changed:
+                db.collection(col.STARTER_KITS).update({"_key": existing_doc["_key"], **changed})
                 updated += 1
-                logger.info(
-                    "starter_kit_species_updated",
-                    kit_id=kit_data["kit_id"],
-                    species=len(resolved_keys),
-                )
+                logger.info("starter_kit_updated", kit_id=kit_data["kit_id"], fields=sorted(changed))
 
     if created or updated:
         logger.info("starter_kits_seeded", created=created, updated=updated, total=len(kits))

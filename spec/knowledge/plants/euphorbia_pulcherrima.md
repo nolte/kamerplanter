@@ -403,3 +403,11 @@ Euphorbia pulcherrima,Weihnachtsstern;Poinsettie;Christmas Star,Euphorbiaceae,Eu
 16. [University of Maryland Extension – Poinsettias](https://extension.umd.edu/resource/poinsettias) — Rückschnitt April/Mai, Neuaustrieb, Pinzieren Juli, Kurztag-Induktion ab Oktober
 <!-- /Quelle: growing-phase-auditor 2026-07 -->
 17. [RHS — Euphorbia pulcherrima](https://www.rhs.org.uk/plants/88057/euphorbia-pulcherrima/details) — Position (Full sun, Partial shade; ohne Vorzug), gelesen
+<!-- Quelle: Toxizitätsrecherche 2026-12 (#3456) -->
+18. [ASPCA APCC](https://www.aspca.org/pet-care/aspca-poison-control/toxic-and-non-toxic-plants/poinsettia) — Toxizität: giftig für Katzen, Hunde (Art)
+19. [Pet Poison Helpline](https://www.petpoisonhelpline.com/poison/poinsettia/) — Toxizität: giftig für Katzen, Hunde (Art)
+20. [CliniTox Zurich](https://www.vetpharm.uzh.ch/GIFTDB/PFLANZEN/0074_tox.htm) — Toxizität: giftig für Katzen, Hunde (Art)
+21. [Bertero 2020 (review)](https://www.frontiersin.org/journals/veterinary-science/articles/10.3389/fvets.2020.00487/full) — Toxizität: giftig für Katzen, Hunde (Art)
+22. [Siroka 2023 (Toxins review)](https://mdpi-res.com/d_attachment/toxins/toxins-15-00346/article_deploy/toxins-15-00346.pdf) — Toxizität: giftig für Katzen, Hunde (Art)
+23. [Blue Cross](https://www.bluecross.org.uk/advice/cat/health-and-injuries/plants-poisonous-to-cats) — Toxizität: giftig für Katzen (Art)
+<!-- /Quelle: Toxizitätsrecherche 2026-12 (#3456) -->

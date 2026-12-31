@@ -95,6 +95,7 @@ export default function StarterKitStep({
                   />
                   <Chip
                     label={t(`enums.starterKitDifficulty.${kit.difficulty}`)}
+                    data-testid="kit-difficulty"
                     size="small"
                     variant="outlined"
                     color={
@@ -108,6 +109,7 @@ export default function StarterKitStep({
                   {kit.toxicity_warning && (
                     <Chip
                       label={t('pages.onboarding.kitToxicityWarning')}
+                      data-testid="kit-toxicity-warning"
                       size="small"
                       color="warning"
                     />
@@ -118,6 +120,16 @@ export default function StarterKitStep({
           );
         })}
       </Box>
+
+      {/* A kit without the toxicity chip is not an all-clear (REQ-001, #3456). */}
+      <Typography
+        variant="body2"
+        color="text.secondary"
+        sx={{ mt: 2 }}
+        data-testid="kit-toxicity-note"
+      >
+        {t('pages.onboarding.kitToxicityNote')}
+      </Typography>
 
       {/* Optional: skip hint */}
       <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 2 }}>

@@ -42,6 +42,7 @@ from app.api.v1.phases.router import router as phases_router
 EXPECTED_PATHS: frozenset[str] = frozenset(
     {
         "/plant-instances/{plant_key}/phases/current",
+        "/plant-instances/{plant_key}/phases/current/targets",
         "/plant-instances/{plant_key}/phases/transition",
         "/plant-instances/{plant_key}/phases/history",
         "/plant-instances/{plant_key}/phases/history/{history_key}",

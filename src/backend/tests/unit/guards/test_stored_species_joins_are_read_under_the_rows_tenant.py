@@ -366,8 +366,9 @@ def _nearest_let(text: str, position: int) -> str | None:
 
 #: The species collection as an AQL query spells it: an f-string placeholder, a literal prefix, a bind variable.
 _SPECIES_COLLECTION = re.compile(r"\{col\.SPECIES\}|[\"']species/?[\"']|@species\w*\b")
-#: A key read from a stored row, not a bind variable: ``p.species_key``, ``edge.planned_species_key``.
-_STORED_SPECIES_KEY = re.compile(r"\b\w+\.(?:planned_)?species_key\b")
+#: A key read from a stored row, not a bind variable: ``p.species_key``, ``edge.planned_species_key``, or the
+#: ``{species_key}`` of a shared AQL fragment, which its callers fill with such a field.
+_STORED_SPECIES_KEY = re.compile(r"\b\w+\.(?:planned_)?species_key\b|\{species_key\}")
 _GATED_SPECIES_TARGETS = ("stored_species", "stored_sp")
 
 
@@ -456,9 +457,10 @@ class TestGuardA:
         """Pinned so a scan that stopped matching cannot pass as "nothing to gate"."""
         assert _species_population(modules) == {
             "data_access/arango/calendar_source_repository.py": 2,
-            "data_access/arango/garden_plan_repository.py": 2,
+            "data_access/arango/garden_plan_repository.py": 1,
             "data_access/arango/plant_instance_repository.py": 2,
             "data_access/arango/plant_state_repository.py": 2,
+            "data_access/arango/species_phases.py": 1,
             "data_access/arango/task_repository.py": 2,
         }
 

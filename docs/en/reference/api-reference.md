@@ -2219,6 +2219,24 @@ Besides the phase, the days in it and the next phase, the response names the exp
 | `expected_harvest_date` | date \| null | The day the harvest is expected to open: the start of the current phase plus the durations up to the harvest phase, with the species' own values. `null` when there is no single date (plant kept as a perennial, premature bolting, species without a harvest, removed plant) |
 | `is_harvest_open` | boolean | The plant stands in a phase whose harvest has opened. `false` with a past date means the phase change is due |
 
+### Climate and Nutrient Targets of a Plant's Current Phase {#ziele-der-aktuellen-phase}
+
+```
+GET /api/v1/plant-instances/{plant_key}/phases/current/targets
+```
+
+Use this endpoint instead of `GET /api/v1/profiles/…/{phase_key}` when you start from a plant: if its species follows a phase sequence, `phase_key` is not the key of a growth phase. Every role may read; the plant of another garden answers `404`. <!-- REQ-003, #3477 -->
+
+| Field | Type | Meaning |
+|-------|------|---------|
+| `phase` | string | Name of the current phase, empty without a phase |
+| `phase_key` | string \| null | The plant's phase key |
+| `growth_phase_key` | string \| null | The species' growth phase the targets come from. `null` when the species has no growth phase of that name or more than one, when the phase key belongs to a phase of another species, or when your garden may not read the species |
+| `requirement_profile` | object \| null | Climate and light targets, fields as in `GET /api/v1/profiles/requirements/{phase_key}` |
+| `nutrient_profile` | object \| null | Nutrient targets, fields as in `GET /api/v1/profiles/nutrients/{phase_key}` |
+
+A profile of `null` means the catalogue has no value for this phase. The response is still `200`.
+
 ### List the Tenant's Active Plant Instances in a Phase Definition
 
 Returns the calling tenant's **active** plant instances whose current phase resolves to the given phase definition. Tenant-scoped (SEC-001) — an empty tenant context is rejected server-side rather than returning another tenant's data.

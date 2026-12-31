@@ -365,3 +365,13 @@ Ligustrum vulgare,"Gewöhnlicher Liguster;Rainweide;Common Privet",Oleaceae,Ligu
 11. [RHS — Ligustrum vulgare](https://www.rhs.org.uk/plants/10108/ligustrum-vulgare/details) — Position „Full sun, Partial shade"; kein Pflanzabstand angegeben
 12. [RHS — Hedges: Selection Tips](https://www.rhs.org.uk/plants/types/hedges/choosing) — Abstandsschlüssel; für Ligustrum vulgare keine Abstandszahl
 <!-- /Quelle: Steckbrief-Erweiterung 2026-06 -->
+<!-- Quelle: Toxizitätsrecherche 2026-12 (#3456) -->
+13. [ASPCA APCC](https://www.aspca.org/pet-care/aspca-poison-control/toxic-and-non-toxic-plants/common-privet) — Toxizität: giftig für Hunde (Art)
+14. [NC State Extension](https://plants.ces.ncsu.edu/plants/ligustrum-vulgare/) — Toxizität: giftig für Hunde, Kinder (Art)
+15. [Pet Poison Helpline](https://www.petpoisonhelpline.com/poison/privet/) — Toxizität: giftig für Hunde (ganze Gattung)
+16. [GIZ Bonn](https://gizbonn.de/giftzentrale-bonn/pflanzen) — Toxizität: giftig für Kinder (Art)
+17. [BfR](https://www.bfr.bund.de/cm/350/risiko-pflanze-einschaetzung-und-hinweise.pdf) — Toxizität: giftig für Kinder (Art)
+18. [DGUV](https://publikationen.dguv.de/widgets/pdf/download/article/1384) — Toxizität: giftig für Kinder (Art)
+19. [RHS/HTA](https://www.rhs.org.uk/prevention-protection/potentially-harmful-garden-plants) — Toxizität: giftig für Kinder (ganze Gattung)
+20. [Giftnotruf Berlin](https://giftnotruf.charite.de/fileadmin/user_upload/microsites/ohne_AZ/m_cc05/giftnotruf/pdf/Giftnotruf-Berlin-Info.pdf) — Toxizität: giftig für Kinder (ganze Gattung)
+<!-- /Quelle: Toxizitätsrecherche 2026-12 (#3456) -->

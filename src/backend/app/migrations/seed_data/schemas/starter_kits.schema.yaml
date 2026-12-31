@@ -41,7 +41,7 @@ $defs:
         enum: [beginner, intermediate, advanced]
       icon:
         type: string
-        description: "Icon identifier (e.g. herbs, houseplant, cannabis, pet_friendly)"
+        description: "Icon identifier (e.g. herbs, houseplant, cannabis)"
       plant_count_suggestion:
         type: integer
         minimum: 1

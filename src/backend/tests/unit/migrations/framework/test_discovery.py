@@ -158,7 +158,8 @@ class TestLoadMigrations:
         # v0110 removes the values only it writes, v0111 the null keys and unchanged label copies (spec/privacy 09 §11).
         # v0112 removes the placed_in edges it marked backfilled_by = "v0112" (#2952), v0120 its descended_from
         # edges by the same kind of marker (#3468). v0118 removes the two fields that did not exist before it (#3465).
-        # v0119 puts the one retired seed value back into the seed row that has none (#3467).
+        # v0119 puts the one retired seed value back into the seed row that has none (#3467). v0121 puts back
+        # the toxicity values it kept on the row (#3456).
         assert migrations[0].reversible is True
         assert {m.version for m in migrations[1:] if m.reversible} == {
             "0104",
@@ -168,6 +169,7 @@ class TestLoadMigrations:
             "0118",
             "0119",
             "0120",
+            "0121",
         }
 
 

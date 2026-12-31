@@ -463,6 +463,11 @@ new_species:
     rotation_pause_years: null  # MISSING: rotation_pause_years — no sourced value in Steckbrief (E-10)
 
   - scientific_name: "Helleborus niger"
+    toxicity:  # 3+ independent sources per group, see the fact sheet (#3456); a missing group is unknown
+      is_toxic_cats: true
+      is_toxic_dogs: true
+      is_toxic_children: true
+      severity: severe
     # seed-profile-backfill 2026-07 (#301) — from Steckbrief §Saatgut, >=2 sources
     seed_profile:
       germination_temp_min_c: 4
@@ -521,6 +526,9 @@ new_species:
     rotation_pause_years: null  # MISSING: rotation_pause_years — no sourced value in Steckbrief (E-10)
 
   - scientific_name: "Hemerocallis spp."
+    toxicity:  # 3+ independent sources per group, see the fact sheet (#3456); a missing group is unknown
+      is_toxic_cats: true
+      severity: severe
     propagation_configs:
       - method: division
         months: [3, 4]
@@ -621,6 +629,10 @@ new_species:
     rotation_pause_years: null  # MISSING: rotation_pause_years — no sourced value in Steckbrief (E-10)
 
   - scientific_name: "Hydrangea macrophylla"
+    toxicity:  # 3+ independent sources per group, see the fact sheet (#3456); a missing group is unknown
+      is_toxic_dogs: true
+      is_toxic_children: true
+      # severity unset: the sources disagree, see the fact sheet
     propagation_configs:
       - method: cutting
         months: [6, 7]
@@ -674,6 +686,10 @@ new_species:
     rotation_pause_years: null  # MISSING: rotation_pause_years — no sourced value in Steckbrief (E-10)
 
   - scientific_name: "Ligustrum vulgare"
+    toxicity:  # 3+ independent sources per group, see the fact sheet (#3456); a missing group is unknown
+      is_toxic_dogs: true
+      is_toxic_children: true
+      severity: moderate
     propagation_configs:
       - method: cutting
         months: [6, 7]
@@ -828,6 +844,11 @@ new_species:
     rotation_pause_years: null  # MISSING: rotation_pause_years — no sourced value in Steckbrief (E-10)
 
   - scientific_name: "Rhododendron spp."
+    toxicity:  # 3+ independent sources per group, see the fact sheet (#3456); a missing group is unknown
+      is_toxic_cats: true
+      is_toxic_dogs: true
+      is_toxic_children: true
+      severity: severe
     propagation_configs:
       - method: layering
         months: [6, 7, 8]
@@ -1002,6 +1023,9 @@ new_species:
     rotation_pause_years: null  # MISSING: rotation_pause_years — no sourced value in Steckbrief (E-10)
 
   - scientific_name: "Viburnum opulus"
+    toxicity:  # 3+ independent sources per group, see the fact sheet (#3456); a missing group is unknown
+      is_toxic_children: true
+      severity: mild
     propagation_configs:
       - method: cutting
         months: [6, 7, 8]
@@ -1570,6 +1594,9 @@ new_species:
     rotation_pause_years: null  # MISSING: rotation_pause_years — no sourced value in Steckbrief (E-10)
 
   - scientific_name: "Sambucus nigra"
+    toxicity:  # 3+ independent sources per group, see the fact sheet (#3456); a missing group is unknown
+      is_toxic_children: true
+      severity: moderate
     propagation_configs:
       - method: cutting
         months: [11, 12, 1, 2]
@@ -1682,6 +1709,10 @@ new_species:
     rotation_pause_years: null  # MISSING: rotation_pause_years — no sourced value in Steckbrief (E-10)
 
   - scientific_name: "Vitis vinifera"
+    toxicity:  # 3+ independent sources per group, see the fact sheet (#3456); a missing group is unknown
+      is_toxic_dogs: true
+      toxic_parts: [fruits]
+      severity: severe
     propagation_configs:
       - method: cutting
         months: [1, 2, 3]
@@ -2086,6 +2117,12 @@ new_species:
     rotation_pause_years: null  # MISSING: rotation_pause_years — no sourced value in Steckbrief (E-10)
 
   - scientific_name: "Rheum rhabarbarum"
+    toxicity:  # 3+ independent sources per group, see the fact sheet (#3456); a missing group is unknown
+      is_toxic_cats: true
+      is_toxic_dogs: true
+      is_toxic_children: true
+      toxic_parts: [leaves]
+      severity: severe
     # seed-profile-backfill 2026-07 (#301) — from Steckbrief §Saatgut, >=2 sources
     seed_profile:
       germination_temp_min_c: 13
@@ -2222,6 +2259,9 @@ new_species:
   # ---------- Green manure / cover crops ----------
 
   - scientific_name: "Lupinus polyphyllus"
+    toxicity:  # 3+ independent sources per group, see the fact sheet (#3456); a missing group is unknown
+      is_toxic_children: true
+      # severity unset: the sources disagree, see the fact sheet
     # seed-profile-backfill 2026-07 (#301) — from Steckbrief §Saatgut, >=2 sources
     seed_profile:
       germination_temp_min_c: 12
@@ -3094,6 +3134,10 @@ species_enrichment:
     rotation_pause_years: null  # MISSING: rotation_pause_years — no sourced value in Steckbrief (E-10)
 
   "Solanum tuberosum":
+    toxicity:  # 3+ independent sources per group, see the fact sheet (#3456); a missing group is unknown
+      is_toxic_children: true
+      toxic_parts: [green parts, sprouts]
+      severity: severe
     propagation_configs:
       - method: tuber
         months: [3, 4]

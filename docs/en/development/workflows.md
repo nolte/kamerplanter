@@ -139,6 +139,19 @@ the coupling #1405 dissolves:
     A shadow under an *unrelated* name, which is precisely the `pre-pr` over
     `quality-gate` shape, is invisible there and still needs a reading pass.
 
+### Shared Rules for Plant Data
+
+Agents and skills that judge plant data read the source rule, the pest rules and the
+persona profiles from `.claude/reference/plant-data-rules/`. That is a copy from
+`nolte/kamerplanter-goose`; the pre-commit hook `plant-data-rules` goes red on any hand
+edit. Change the rule there first, then take it over:
+
+```bash
+task plant-data-rules:update -- <kamerplanter-goose checkout> --ref origin/develop
+```
+
+Nothing checks automatically whether a newer version exists.
+
 ---
 
 ## Model Selection

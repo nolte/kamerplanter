@@ -385,3 +385,9 @@ Pelargonium zonale,"Zimmerpelargonie;Zonale Geranie;Stehende Geranie;Zonal Geran
 28. [RHS — Pelargonium zonale](https://www.rhs.org.uk/plants/12407/pelargonium-zonale/details) — Position „Full sun, Partial shade“ ohne Vorzug; kein Pflanzabstand angegeben
 29. [RHS — How to grow pelargoniums (Growing Guide)](https://www.rhs.org.uk/plants/pelargonium/growing-guide) — „Most flower best in full sun … Zonal cultivars will tolerate some shade“; kein Pflanzabstand angegeben
 <!-- /Quelle: seed-profile-backfill 2026-07 -->
+<!-- Quelle: Toxizitätsrecherche 2026-12 (#3456) -->
+30. [ASPCA APCC](https://www.aspca.org/pet-care/aspca-poison-control/toxic-and-non-toxic-plants/geranium) — Toxizität: giftig für Katzen, Hunde (ganze Gattung)
+31. [Pet Poison Helpline](https://www.petpoisonhelpline.com/poison/geranium/) — Toxizität: giftig für Katzen (ganze Gattung)
+32. [Siroka 2023 (Toxins review)](https://mdpi-res.com/d_attachment/toxins/toxins-15-00346/article_deploy/toxins-15-00346.pdf) — Toxizität: giftig für Katzen, Hunde (ganze Gattung)
+33. [American Kennel Club](https://www.akc.org/expert-advice/health/poisonous-plants-for-dogs/) — Toxizität: giftig für Hunde (ganze Gattung)
+<!-- /Quelle: Toxizitätsrecherche 2026-12 (#3456) -->

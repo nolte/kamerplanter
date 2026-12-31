@@ -25,14 +25,21 @@ Fachliche Grundlage und Feld-Definitionen: `spec/req/REQ-010_IPM-System.md`
 (Pflanzenschutz/IPM-Stammdaten) und `spec/req/REQ-044_Schaedlingserkennung.md`
 (Erkennungs-Taxonomie, Schadbild-Modus). Lies sie bei Bedarf als Referenz.
 
-**Kanonische Fassung der Beurteilungsordnung:** Die fachlichen Regeln dieses
-Skills — Signaturtabelle der Ernährungsweisen, Zuordnung Taxon zu `pest_type`,
-Größenordnungen der Generationsdauern, Indoor-/Outdoor-Unterscheidung,
-IPM-Reihenfolge — stehen kanonisch in `nolte/kamerplanter-goose` unter
-`spec/process/pest-pressure-assessment/`. Dieser Skill bleibt zuständig für die
-**Dateien dieses Repositories** (`ipm.yaml`, `pest_taxonomy.py`); das dortige
-Verfahren beurteilt, was der MCP-Server liefert. Ändert sich eine Fachregel,
-gehört sie zuerst ins Spec.
+**Gemeinsame Regeln — zuerst lesen:** Zwei Dateien unter
+`.claude/reference/plant-data-rules/`, Kopien der kanonischen Fassung in
+`nolte/kamerplanter-goose`:
+
+- `pest-rules.md` (`spec/process/pest-pressure-assessment/`): Ernährungsweise gegen
+  Schadbild, Taxon gegen `pest_type`, Entwicklung gegen Temperatur, Situation,
+  Nützlinge, IPM-Reihenfolge, Karenz und Wirkstoffwechsel.
+- `source-rules.md` (`spec/process/species-baseline-verification/`): Quellenhierarchie,
+  Zahl der Quellen und Konfidenzstufen für jeden Korrekturvorschlag.
+
+Sind sie nicht lesbar, brich ab und melde das. Dieser Skill bleibt zuständig für die
+**Dateien dieses Repositories** (`ipm.yaml`, `pest_taxonomy.py`). Felder, die
+`pest-rules.md` als „nicht erfasst" nennt (Luftfeuchte, Wirtspflanzen, Monitoring),
+gibt es hier: dafür gelten die Dimensionen B, D und E. Ändert sich eine Fachregel,
+gehört sie zuerst ins Spec, dann wird die Kopie aktualisiert.
 
 ## Abgrenzung (warum Skill statt Agent)
 
@@ -72,16 +79,13 @@ Beachte die Feld-Verfügbarkeit je nach Branch — siehe `## Gotchas` am Ende.
 
 ## Schritt 2: Fachliche Prüfdimensionen (pro Schädling)
 
-Prüfe jeden Schädling gegen **alle** folgenden Dimensionen. In Klammern stehen
-die klassischen Fehlerquellen, auf die du gezielt achtest.
+Prüfe jeden Schädling gegen `pest-rules.md` **und** gegen alle folgenden Dimensionen,
+die nur hier stehen. In Klammern stehen die klassischen Fehlerquellen, auf die du
+gezielt achtest.
 
 ### A — Taxonomie & Klassifikation
-- `scientific_name` ist ein gültiger Taxon-Name (Binomen oder bewusst Familien-/
-  Überfamilien-Rang wie `Aphididae`, `Sciaridae`, `Coccoidea`). Rang konsistent
-  zu `common_name`/`common_names_i18n` (seit #2955 statt `common_name_de`).
-- `pest_type` **passt zum Taxon**: Milben/Spinnentiere → `arachnid`,
-  Insekten → `insect`, Schnecken → `gastropod`, Fadenwürmer → `nematode`,
-  Wirbeltiere → `mammal`. (Häufiger Fehler: Spinnmilbe als `insect`.)
+- `scientific_name` und `pest_type`: Test 2 in `pest-rules.md`. Der Rang ist zusätzlich
+  konsistent zu `common_name`/`common_names_i18n` (seit #2955 statt `common_name_de`).
 - `gbif_taxon_key` ist plausibel und ACCEPTED für genau diesen Namen
   (bei Unsicherheit per `WebSearch`/GBIF gegenprüfen).
 - `detection_slug` verweist auf einen existierenden `PestTaxon.slug`; der dortige
@@ -101,15 +105,7 @@ die klassischen Fehlerquellen, auf die du gezielt achtest.
   Blattläuse leicht; sehr kleine/versteckte Stadien → `hard`).
 
 ### C — Schadbild (`damage_symptoms` / `symptom_hint_de` / `affected_plant_parts`)
-- Das Schadbild passt zur **Ernährungsweise**:
-  - **Phloem-/Saftsauger mit Honigtau**: Blattläuse, Weiße Fliege, Schild- &
-    Schmierläuse → Honigtau + Rußtau sind korrekt.
-  - **Zellsauger OHNE Honigtau**: Spinnmilben, Thripse → Sprenkelung/Silberglanz,
-    **kein Honigtau**. (Klassischer Fachfehler: Honigtau bei Milben/Thrips.)
-  - **Fraßschädlinge**: Raupen, Erdflöhe, Käfer, Schnecken → Loch-/Buchtenfraß,
-    Kot/Frass, Schleimspuren (Schnecke). Kein Saugschaden.
-  - **Wurzel-/Substratschädlinge**: Trauermücken-Larven, Nematoden → Welke,
-    Wurzelfraß; oberirdisch unspezifisch.
+- Das Schadbild passt zur **Ernährungsweise**: Test 1 in `pest-rules.md`.
 - `affected_plant_parts` deckt sich mit dem beschriebenen Schadbild und mit
   `monitoring_hints`.
 
@@ -127,8 +123,7 @@ die klassischen Fehlerquellen, auf die du gezielt achtest.
   Weiße Fliege/Trauermücke, Blautafeln für Thrips, Klopfprobe über weißem Papier
   für Thrips/Milben, Lupenkontrolle der Blattunterseite, Leimringe etc.
   (Fehler: Klebetafeln gegen Spinnmilben, die nicht fliegen.)
-- IPM-Hierarchie respektiert (Prävention → Monitoring → biologisch → chemisch);
-  keine reine Chemie-Empfehlung ohne Vorstufen.
+- Reihenfolge der Maßnahmen: „From identification to control" in `pest-rules.md`.
 
 ### F — Indoor- vs. Outdoor-Plausibilität (Pflichtdimension)
 Beurteile für **jeden** Schädling explizit beide Umgebungen:
@@ -141,11 +136,9 @@ Beurteile für **jeden** Schädling explizit beide Umgebungen:
   „Mulch/Falllaub entfernen", „Schneckenkorn", „Absammeln am Abend" sind
   Freiland-Maßnahmen. Markiere Tipps, die nur für eine Umgebung gelten, aber
   pauschal formuliert sind.
-- **Nützlings-Strategie**: Indoor i. d. R. **gezielte Einbringung** von
-  Nützlingen (Encarsia gegen Weiße Fliege, Raubmilben gegen Spinnmilbe/Thrips —
-  vgl. `preys_on`); Freiland eher **Förderung/Erhaltung** natürlicher Gegenspieler.
-  Prüfe, ob die in `pest_treatments`/`preys_on` verknüpften Nützlinge zum
-  Schädling **und** zur Umgebung passen.
+- **Nützlings-Strategie**: Einbringen oder Fördern nach `pest-rules.md`. Prüfe, ob die
+  in `pest_treatments`/`preys_on` verknüpften Nützlinge zum Schädling **und** zur
+  Umgebung passen (Encarsia gegen Weiße Fliege, Raubmilben gegen Spinnmilbe/Thrips).
 - **Saisonalität/Überwinterung** im Freiland berücksichtigt, wo relevant.
 
 ### G — Mehrsprachigkeit & Querbezüge
@@ -160,14 +153,15 @@ Beurteile für **jeden** Schädling explizit beide Umgebungen:
 ### H — Sicherheit & Agronomie (bei verknüpften Treatments)
 - Chemische Treatments: `safety_interval_days` (Karenz) plausibel und > 0;
   Wirkstoff real existierend; keine unzulässigen/verbotenen Wirkstoffe empfohlen.
-- Resistenzmanagement: keine Empfehlung, denselben Wirkmechanismus dauerhaft
-  einzusetzen (Bezug REQ-010 ResistanceManager).
+- Resistenzmanagement nach `pest-rules.md` (Bezug REQ-010 ResistanceManager).
 
 ## Schritt 3: Bericht erstellen
 
 Gib einen strukturierten Bericht in **Deutsch** aus. Pro Befund:
 **`Schweregrad` · `Schädling` · `Feld/Datei:Zeile` · Beobachtung · biologische
-Begründung · konkreter Korrekturvorschlag**.
+Begründung · konkreter Korrekturvorschlag · Konfidenz + Quellen**. Einen
+Korrekturvorschlag gibt es nur bei Established; darunter bleibt der Wert stehen und
+der Befund nennt den Zweifel.
 
 Schweregrade:
 - 🔴 **Kritisch** — fachlich falsch, würde zu falscher Bekämpfung/Pflanzenschaden
@@ -189,7 +183,8 @@ Abschluss-Struktur:
 ### <scientific_name> (<common_names_i18n.de>)
 - 🔴 [Dimension C] ipm.yaml:LINE — <Beobachtung>
   Begründung: <Biologie>
-  Vorschlag: <korrigierter Text/Wert>
+  Vorschlag: <korrigierter Text/Wert, nur bei Established>
+  Konfidenz: ✅/⚠️/❓ · Quellen: <GBIF/CABI/EPPO/Extension>
 ...
 
 ## Indoor/Outdoor-Matrix
@@ -213,9 +208,6 @@ am Ende an, kritische/wichtige Befunde auf Wunsch in `ipm.yaml` /
   (Branch `feat/pest-detail-page` / PR #258) und sind ggf. noch **nicht** auf
   `develop`. Fehlen sie, prüfe nur die vorhandenen Felder und vermerke das
   fehlende Profil als **Lücke (🟡 Hinweis)**, nicht als Fehler.
-- **Familien-/Überfamilien-Rang ist Absicht.** Einträge wie `Aphididae`,
-  `Sciaridae` oder `Coccoidea` sind bewusst nicht auf Art-Ebene — kein Befund,
-  solange `common_name`/`pest_type` konsistent sind.
 - **`WebSearch` ist deferred.** In diesem Repo wird das Tool erst per
   `ToolSearch` geladen; nutze es gezielt nur bei echter Unsicherheit
   (Taxonomie/GBIF-Key/Generationszeit), nicht für jeden Eintrag.

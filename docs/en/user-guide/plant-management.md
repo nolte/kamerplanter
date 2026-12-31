@@ -62,7 +62,18 @@ Where the data is available, the warning shows:
 - **Toxic plant parts** — e.g. leaves, seeds, root
 - **Toxic compounds** — the named toxic substances, where documented
 
-If a species is verifiably non-toxic, or no toxicity data is recorded for it, no warning appears — so there is no false alarm for harmless species.
+#### When data is missing
+
+For many species it is not known whether they are toxic to children, cats or dogs. This applies to shipped species as well as to the ones you create. The page then tells you, also at every expertise level:
+
+| What is known | What you see |
+|---------------|--------------|
+| Toxic to at least one group | The warning. Groups without data are listed in it under **Unknown for**. |
+| Nothing at all | The notice **Toxicity data unknown — be careful with pets and small children.** |
+| Not toxic to some groups, unknown for others | The same notice with the unknown groups. |
+| Confirmed not toxic to all three groups | Neither a warning nor a notice. |
+
+Unknown does not mean non-toxic: if in doubt, keep the plant out of reach.
 
 !!! note "Two distinct toxicity fields"
     The warning is based on the structured `toxicity` field (scale: non-toxic/mildly/moderately/severely toxic, with affected groups, plant parts, and compounds). This is **not the same** as the `toxicity_severity` field listed in the field table above (scale: low/moderate/high, focused only on cats/dogs). Both fields are maintained independently and are not automatically converted into each other.

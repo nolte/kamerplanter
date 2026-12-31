@@ -51,7 +51,7 @@ Das Array ist optional in `SpeciesCreate` (Standard: leere Liste) und in `Specie
 
 #### Species — Feld `toxicity` / `allergen_info`
 
-Das Objektfeld `toxicity` erfasst die Giftigkeit einer Art getrennt für Katzen, Hunde und Kinder (`is_toxic_cats`/`is_toxic_dogs`/`is_toxic_children`), die betroffenen Pflanzenteile (`toxic_parts`), die verantwortlichen Wirkstoffe (`toxic_compounds`) sowie den Schweregrad (`severity`: `none`/`mild`/`moderate`/`severe`). `allergen_info` ergänzt Kontakt- und Pollenallergen-Flags. Das flache Passthrough-Feld `toxicity_severity` (`low`/`moderate`/`high`) bleibt aus historischen Daten erhalten und wird **nicht** auf `toxicity.severity` gemappt. Alle Felder sind optional (`null`, wenn nicht gepflegt).
+Das Objektfeld `toxicity` erfasst die Giftigkeit einer Art getrennt für Katzen, Hunde und Kinder (`is_toxic_cats`/`is_toxic_dogs`/`is_toxic_children`), die betroffenen Pflanzenteile (`toxic_parts`), die verantwortlichen Wirkstoffe (`toxic_compounds`) sowie den Schweregrad (`severity`: `none`/`mild`/`moderate`/`severe`). `allergen_info` ergänzt Kontakt- und Pollenallergen-Flags. Auch dort heißt `null` unbekannt. Jede der drei Gruppen ist `true` (giftig), `false` (belegt nicht giftig) oder `null` bzw. nicht vorhanden (unbekannt, die Vorgabe); lies unbekannt nie als „nicht giftig“. Die Migration v0121 bewahrt die Werte, die sie auf unbekannt gesetzt hat, in `toxicity_before_v0121` auf. Das flache Passthrough-Feld `toxicity_severity` (`low`/`moderate`/`high`) bleibt aus historischen Daten erhalten und wird **nicht** auf `toxicity.severity` gemappt. Alle Felder sind optional (`null`, wenn nicht gepflegt).
 
 #### Species — Feld `seed_profile`
 

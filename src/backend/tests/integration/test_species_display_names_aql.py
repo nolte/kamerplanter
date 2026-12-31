@@ -156,6 +156,34 @@ class TestPlantInstanceDashboardGrid:
         assert all("species_common_names" not in row and "species_common_names_i18n" not in row for row in rows)
         assert {row["species_key"]: row["species_scientific_name"] for row in rows}["only_en"] == "Cucurbita maxima"
 
+    @pytest.mark.parametrize(("language", "sequence_name"), [("de", "Blüte"), ("en", "Flowering")])
+    def test_the_card_names_the_phase_of_either_key_space(self, db, language: str, sequence_name: str) -> None:
+        """#3477: a sequence entry's name comes from its definition, also when a growth phase shares its key."""
+        db.collection(col.PHASE_DEFINITIONS).insert(
+            {"_key": "pd", "name": "flowering", "display_name": "Flowering", "display_name_de": "Blüte"}
+        )
+        db.collection(col.PHASE_SEQUENCE_ENTRIES).insert_many(
+            [{"_key": "entry", "phase_definition_key": "pd"}, {"_key": "no_definition", "phase_definition_key": "x"}]
+        )
+        db.collection(col.GROWTH_PHASES).insert_many(
+            [
+                {"_key": "entry", "name": "seedling", "display_name": "Foreign"},
+                {"_key": "gp", "name": "vegetative", "display_name": "Vegetative"},
+            ]
+        )
+        for key in ("entry", "gp", "no_definition"):
+            db.collection(col.PLANT_INSTANCES).insert(
+                {"_key": key, "tenant_key": A, "instance_id": key, "removed_on": None, "current_phase_key": key}
+            )
+
+        rows = ArangoPlantInstanceRepository(db).list_active_for_tenant(A, 50, language=language)
+
+        assert {row["_key"]: row["phase_name"] for row in rows} == {
+            "entry": sequence_name,
+            "gp": "Vegetative",
+            "no_definition": None,
+        }
+
 
 class TestPlantStates:
     def test_a_standing_plant_is_named_by_the_rule(self, db) -> None:

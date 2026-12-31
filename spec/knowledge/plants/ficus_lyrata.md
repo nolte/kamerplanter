@@ -69,7 +69,7 @@
 | Giftig für Kinder | true | `species.toxicity.is_toxic_children` |
 | Giftige Pflanzenteile | leaves, stems, sap (Milchsaft) | `species.toxicity.toxic_parts` |
 | Giftige Inhaltsstoffe | ficin, ficusin (proteolytic_enzymes), latex_sap | `species.toxicity.toxic_compounds` |
-| Schweregrad | moderate | `species.toxicity.severity` |
+| Schweregrad | mild | `species.toxicity.severity` |
 | Kontaktallergen | true (Milchsaft — Latexallergie-Kreuzreaktion möglich; Handschuhe beim Schneiden/Umtopfen!) | `species.allergen_info.contact_allergen` |
 | Pollenallergen | false | `species.allergen_info.pollen_allergen` |
 
@@ -359,3 +359,10 @@ Little Fiddle,Ficus lyrata,"ornamental;compact",clone
 10. [PictureThis — How to Overwinter Ficus lyrata](https://www.picturethisai.com/care/overwinter/Ficus_lyrata.html) — Überwinterung, Mindesttemperatur <!-- Quelle: Steckbrief-Erweiterung 2026-06 -->
 11. [Plant Addicts — Growing Ficus Outdoors](https://plantaddicts.com/growing-ficus-outdoors/) — Temperaturschwelle für Wuchsstillstand (~10°C) <!-- Quelle: Steckbrief-Erweiterung 2026-06 -->
 12. [Zhen & Bugbee — Far-red / R:FR im Pflanzenbestand (Kontext Far-Red-Fraction)](https://academic.oup.com/jxb/article/76/3/712/7727419) — R:FR-Verhältnis offenes vs. Kronendach-Licht <!-- Quelle: Steckbrief-Erweiterung 2026-06 -->
+<!-- Quelle: Toxizitätsrecherche 2026-12 (#3456) -->
+13. [ASPCA APCC](https://www.aspca.org/pet-care/aspca-poison-control/toxic-and-non-toxic-plants/weeping-fig) — Toxizität: giftig für Katzen, Hunde (ganze Gattung)
+14. [Siroka 2023 (Toxins review)](https://mdpi-res.com/d_attachment/toxins/toxins-15-00346/article_deploy/toxins-15-00346.pdf) — Toxizität: giftig für Katzen, Hunde (Art)
+15. [NC State Extension](https://plants.ces.ncsu.edu/plants/ficus-lyrata/) — Toxizität: giftig für Katzen, Hunde (Art)
+16. [Pet Poison Helpline](https://www.petpoisonhelpline.com/poison/ficus/) — Toxizität: giftig für Katzen, Hunde (ganze Gattung)
+17. [Cats Protection](https://www.cats.org.uk/media/sbljeren/cats_protection_guide_indoor_plants.pdf) — Toxizität: giftig für Katzen (Art)
+<!-- /Quelle: Toxizitätsrecherche 2026-12 (#3456) -->

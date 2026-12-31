@@ -424,7 +424,7 @@ REQ-020 v1.6 — Smart-Home-Deaktivierung
 
 **Expected Results**:
 - Die Karte `[data-testid="kit-zimmerpflanzen"]` zeigt einen Chip "Toxizitätswarnung" (gelb/warning color)
-- Das Kit "Zimmerpflanzen (haustierfreundlich)" (`[data-testid="kit-zimmerpflanzen-haustierfreundlich"]`) zeigt KEINEN Toxizitätswarnung-Chip
+- Das Kit "Blattschmuck-Zimmerpflanzen" (`[data-testid="kit-zimmerpflanzen-haustierfreundlich"]`) zeigt KEINEN Toxizitätswarnung-Chip
 
 **Postconditions**:
 - Kein Zustandswechsel

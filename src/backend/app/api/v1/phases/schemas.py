@@ -1,6 +1,8 @@
 from datetime import date, datetime
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
+
+from app.api.v1.profiles.schemas import NutrientProfileResponse, RequirementProfileResponse
 
 
 class TransitionRequest(BaseModel):
@@ -22,6 +24,24 @@ class CurrentPhaseResponse(BaseModel):
     expected_harvest_date: date | None = None
     #: The plant stands in a phase whose harvest has opened. ``False`` with a past date: the phase change is due.
     is_harvest_open: bool = False
+
+
+class PhaseTargetsResponse(BaseModel):
+    """The catalogue's targets for the phase a plant stands in (#3477)."""
+
+    phase: str = Field(description="Name of the plant's current phase; empty when it has none.")
+    phase_key: str | None = Field(description="The plant's phase key: a phase-sequence entry or a growth phase.")
+    growth_phase_key: str | None = Field(
+        default=None,
+        description="The growth phase the targets belong to; null = the species has none, or more than one, of the "
+        "phase's name.",
+    )
+    requirement_profile: RequirementProfileResponse | None = Field(
+        default=None, description="Climate and light targets; null = the catalogue has no value for this phase."
+    )
+    nutrient_profile: NutrientProfileResponse | None = Field(
+        default=None, description="Nutrient targets; null = the catalogue has no value for this phase."
+    )
 
 
 class PhaseHistoryResponse(BaseModel):

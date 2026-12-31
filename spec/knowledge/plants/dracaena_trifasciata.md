@@ -401,3 +401,11 @@ Futura Superba,Dracaena trifasciata,"ornamental;variegated;compact",clone
 14. [Biology Insights — Snake Plant Temperature Tolerance and Ideal Conditions](https://biologyinsights.com/snake-plant-temperature-tolerance-and-ideal-conditions/) — Optimaltemperatur 18–27/29°C, Mindesttemperatur 10°C
 <!-- /Quelle: Steckbrief-Erweiterung 2026-06 -->
 15. [RHS — Dracaena trifasciata](https://www.rhs.org.uk/plants/530138/dracaena-trifasciata/details) — Position Full sun/Partial shade ohne bevorzugte Stufe (kein light_requirement gesetzt)
+<!-- Quelle: Toxizitätsrecherche 2026-12 (#3456) -->
+16. [ASPCA APCC](https://www.aspca.org/pet-care/aspca-poison-control/toxic-and-non-toxic-plants/golden-birds-nest) — Toxizität: giftig für Katzen, Hunde (Art)
+17. [University of Georgia Extension](https://fieldreport.caes.uga.edu/news/these-25-plants-are-toxic-to-pets/) — Toxizität: giftig für Katzen, Hunde (Art)
+18. [Pet Poison Helpline](https://www.petpoisonhelpline.com/poison/sansevieria/) — Toxizität: giftig für Katzen (Art)
+19. [Siroka 2023 (Toxins review)](https://mdpi-res.com/d_attachment/toxins/toxins-15-00346/article_deploy/toxins-15-00346.pdf) — Toxizität: giftig für Katzen, Hunde (Art)
+20. [Cats Protection](https://www.cats.org.uk/media/sbljeren/cats_protection_guide_indoor_plants.pdf) — Toxizität: giftig für Katzen (Art)
+21. [CliniTox Zurich](https://www.vetpharm.uzh.ch/GIFTDB/PFLANZEN/0113_tox.htm) — Toxizität: giftig für Hunde (Art)
+<!-- /Quelle: Toxizitätsrecherche 2026-12 (#3456) -->

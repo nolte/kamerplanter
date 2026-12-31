@@ -1,6 +1,7 @@
 import client from '../client';
 import type {
   CurrentPhaseResponse,
+  PhaseTargets,
   PhaseHistoryDateUpdate,
   PhaseHistoryEntry,
   TransitionRequest,
@@ -20,6 +21,14 @@ import type {
 export async function getCurrentPhase(plantKey: string): Promise<CurrentPhaseResponse> {
   const { data } = await client.get<CurrentPhaseResponse>(
     `/plant-instances/${plantKey}/phases/current`,
+  );
+  return data;
+}
+
+/** The climate and nutrient targets of the plant's current phase, for plants with and without a phase sequence. */
+export async function getCurrentPhaseTargets(plantKey: string): Promise<PhaseTargets> {
+  const { data } = await client.get<PhaseTargets>(
+    `/plant-instances/${plantKey}/phases/current/targets`,
   );
   return data;
 }

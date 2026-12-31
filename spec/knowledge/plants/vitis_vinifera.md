@@ -422,3 +422,11 @@ Vitis vinifera,"Weinrebe;Weintraube;Grape Vine",Vitaceae,Vitis,perennial,day_neu
 18. RHS — How to grow grapes (Pflanzabstand 1,2–1,5 m, Reihen 1,5–1,8 m im Hausgarten; sonniger Standort; Düngung): https://www.rhs.org.uk/fruit/grapes/grow-your-own
 19. UC IPM — Grape Fertilization Guide (Düngebedarf gering, Übermaß fördert Wuchs): https://ipm.ucanr.edu/home-and-landscape/grape-fertilization-guide/
 <!-- /Quelle: Steckbrief-Erweiterung 2026-06 -->
+<!-- Quelle: Toxizitätsrecherche 2026-12 (#3456) -->
+20. [Pet Poison Helpline](https://www.petpoisonhelpline.com/poison/grapes/) — Toxizität: giftig für Hunde (ganze Gattung)
+21. [CliniTox Zurich](https://www.vetpharm.uzh.ch/GIFTDB/PFLANZEN/0054_tox.htm) — Toxizität: giftig für Hunde (Art)
+22. [Blue Cross](https://www.bluecross.org.uk/advice/dog/health-and-injuries/plants-poisonous-to-dogs) — Toxizität: giftig für Hunde (Art)
+23. [PDSA](https://www.pdsa.org.uk/pet-help-and-advice/looking-after-your-pet/all-pets/poisonous-plants) — Toxizität: giftig für Hunde (Art)
+24. [MSD Vet Manual (grape chapter)](https://www.msdvetmanual.com/toxicology/food-hazards/grape-raisin-and-tamarind-vitis-spp-tamarindus-spp-toxicosis-in-dogs) — Toxizität: giftig für Hunde (ganze Gattung)
+25. [Cornell Riney Canine Health Center](https://www.vet.cornell.edu/departments-centers-and-institutes/riney-canine-health-center/canine-health-information/grape-and-raisin-toxicity) — Toxizität: giftig für Hunde (ganze Gattung)
+<!-- /Quelle: Toxizitätsrecherche 2026-12 (#3456) -->
