@@ -1473,7 +1473,7 @@ def get_task_service() -> TaskService:
         harvests=get_harvest_service(),
         fertilizers=get_fertilizer_repo(),
         # Built lazily, only for a care-reminder task: every completing or skipping path mirrors it (#2960).
-        care_mirror=get_care_reminder_service,
+        care_mirror=lambda: get_care_reminder_service().for_one_action(),
     )
 
 
@@ -2232,6 +2232,9 @@ def get_care_reminder_service() -> CareReminderService:
         site_repo=get_site_repo(),
         is_human_account=_is_human_account,
         plants_watered_by_a_plan=_plants_watered_by_a_plan,
+        # F-9 (ADR-008) — done, skipped and confirmed are one transaction, whichever service it starts in.
+        completion=get_task_completion_repo(),
+        next_in_series=lambda task: get_task_service().next_occurrence_of(task),
     )
 
 

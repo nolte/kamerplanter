@@ -431,12 +431,18 @@ class TestAReopenedTaskDropsItsCompletionRecord:
         return str(meta["_key"])
 
     def _service(self, db):
+        from app.data_access.arango.task_completion_repository import ArangoTaskCompletionRepository
         from app.data_access.arango.task_repository import ArangoTaskRepository
         from app.domain.engines.dependency_resolver import DependencyResolver
         from app.domain.engines.hst_validator import HSTValidator
         from app.domain.services.task_service import TaskService
 
-        return TaskService(ArangoTaskRepository(db), HSTValidator(), DependencyResolver())
+        return TaskService(
+            ArangoTaskRepository(db),
+            HSTValidator(),
+            DependencyResolver(),
+            completion=ArangoTaskCompletionRepository(db),
+        )
 
     @pytest.mark.parametrize("field", sorted(_COMPLETION))
     def test_reopen_task_clears_it(self, db, task_key, field):

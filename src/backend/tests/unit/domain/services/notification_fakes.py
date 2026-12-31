@@ -120,16 +120,10 @@ class FakeNotificationRepo:
             and row.data.get("task_key") == task_key
             and (row.user_key, row.tenant_key) == (tapped.user_key, tapped.tenant_key)
         )
-        # A new object: the caller still holds the row as it read it, and a release puts those stamps back.
+        # A new object: the caller still holds the row as it read it.
         stamps = {"read_at": tapped.read_at or claimed_at, "acted_at": claimed_at, "acted_action_id": action_id}
         self._store[notification.key or ""] = tapped.model_copy(update=stamps)
         return self._store[notification.key or ""], won
-
-    def release_care_confirmation(self, notification: Notification, claimed_at: datetime) -> None:
-        row = self._store.get(notification.key or "")
-        if row is not None and row.acted_at == claimed_at:
-            row.read_at, row.acted_at = notification.read_at, notification.acted_at
-            row.acted_action_id = notification.acted_action_id
 
     def purge_expired(self, *, read_before: datetime, unread_before: datetime, batch: int) -> int:
         """The rule of ``ArangoNotificationRepository.purge_expired``, held to the same case table (#3426)."""

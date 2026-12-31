@@ -12,10 +12,12 @@ from typing import TYPE_CHECKING, Any
 import structlog
 from celery.exceptions import SoftTimeLimitExceeded
 
+from app.common.datetimes import as_utc
 from app.common.enums import ReminderType
 from app.common.exceptions import ValidationError, WriteConflictError
 from app.common.log_privacy import log_subject, log_tenant, loggable_endpoint_host, loggable_error
 from app.common.notification_targets import ha_channel_grant_references, validate_ha_channel_config
+from app.common.stored_documents import naming_what_it_was_needed_for, owned_or_conflict
 from app.common.url_safety import validate_apprise_urls, validate_push_endpoint
 from app.domain.engines.apprise_url_secrets import APPRISE_CHANNEL, URLS, URLS_ENCRYPTED, resolve_masked_urls
 from app.domain.engines.notification_engine import NotificationEngine
@@ -61,8 +63,28 @@ def _frost_bed_label(name: str) -> str:
 #: reminder recurs in less than a day, so the window cannot swallow the confirmation of a later occurrence.
 CONFIRM_REPLAY_WINDOW = timedelta(minutes=5)
 
-#: Attempts to claim a confirmation while other calls write the same rows.
-_CLAIM_ATTEMPTS = 8
+#: Attempts at a write a person waits for while other calls write the same rows.
+_ATTEMPTS = 8
+#: No attempt begins later than this. One attempt at a row somebody else holds takes the second the server waits for
+#: the lock, which no request can shorten: the second one still begins, and the reader has an answer after about 2 s.
+_LAST_ATTEMPT_AFTER_SECONDS = 1.2
+
+
+def _again_after_a_conflict[T](write: Callable[[], T]) -> T:
+    """*write*, repeated for a short while when another call holds its documents; the last refusal is raised.
+
+    The pause is random. Two claims on different rows of one task each write both rows, so they can refuse each
+    other; with equal pauses they did so again on every attempt and both callers got the conflict.
+    """
+    started = time.monotonic()
+    for attempt in range(1, _ATTEMPTS):
+        try:
+            return write()
+        except WriteConflictError:
+            if time.monotonic() - started > _LAST_ATTEMPT_AFTER_SECONDS:
+                raise
+            time.sleep(random.uniform(0.01, 0.05) * attempt)  # noqa: S311 — spacing, not a secret
+    return write()
 
 
 def require_accepted_action(notification: Notification, action_id: str) -> None:
@@ -443,9 +465,19 @@ class NotificationService:
         (SEC-B4). A row without a recipient is nobody's (MT-045.8, #2144): it used
         to pass the owner check for every member, although no inbox lists it.
         Backs the §4.2 actionable callback, which must inspect the
-        notification's source before confirming it.
+        notification's source before confirming it. A row that no longer satisfies the
+        model is a 409 for its recipient and absent for everybody else (#1061).
         """
-        notif = self._notification_repo.get(notification_key)
+        repo = self._notification_repo
+        notif = owned_or_conflict(
+            lambda: repo.get(notification_key),
+            lambda: (
+                repo.stored_owner(notification_key) == tenant_key
+                and (user_key is None or repo.stored_recipient(notification_key) == user_key)
+            ),
+            entity="Notification",
+            key=notification_key,
+        )
         if notif is None:
             return None
         if notif.tenant_key != tenant_key:
@@ -456,18 +488,12 @@ class NotificationService:
 
     def mark_read(self, notification_key: str, tenant_key: str, user_key: str | None = None) -> Notification | None:
         """Mark a notification as read. Returns None if not found or ownership check fails."""
-        notif = self._notification_repo.get(notification_key)
-        if notif is None:
-            return None
-        if notif.tenant_key != tenant_key:
-            return None
-        # Verify the requesting user owns this notification
-        if user_key is not None and notif.user_key != user_key:
+        if self.get_notification(notification_key, tenant_key, user_key) is None:
             return None
         # notification-write-ok: user-action: the reader marked their own row read
         # (REQ-030 §5.2). Nothing at the source changed — the reader did — so this write
         # is not on the propagation path.
-        return self._notification_repo.mark_read(notification_key, datetime.now(UTC))
+        return _again_after_a_conflict(lambda: self._notification_repo.mark_read(notification_key, datetime.now(UTC)))
 
     def mark_acted(
         self,
@@ -476,7 +502,7 @@ class NotificationService:
         action_id: str,
         user_key: str | None = None,
     ) -> Notification | None:
-        """Mark a notification action as performed. Returns None if not found or ownership check fails.
+        """Mark a notification action as performed, and the row read. None if not found or ownership check fails.
 
         The latest action is the one stored, with one exception: a dismissal does not replace an action already
         taken, so a confirmed reminder does not read as dismissed afterwards (#3397).
@@ -484,20 +510,25 @@ class NotificationService:
         Raises:
             ValidationError: the notification does not know the action (422).
         """
-        notif = self._notification_repo.get(notification_key)
+        notif = self.get_notification(notification_key, tenant_key, user_key)
         if notif is None:
             return None
-        if notif.tenant_key != tenant_key:
-            return None
-        # Verify the requesting user owns this notification
-        if user_key is not None and notif.user_key != user_key:
-            return None
         require_accepted_action(notif, action_id)
-        if action_id == DISMISS_ACTION and notif.acted_at is not None and notif.acted_action_id is not None:
-            return notif
-        # notification-write-ok: user-action: the reader acted on their own row
-        # (REQ-030 §5.2), same class as mark_read above.
-        return self._notification_repo.mark_acted(notification_key, datetime.now(UTC), action_id)
+        keeps_its_action = (
+            action_id == DISMISS_ACTION and notif.acted_at is not None and notif.acted_action_id is not None
+        )
+        return _again_after_a_conflict(
+            lambda: self._stamp_acted(notification_key, datetime.now(UTC), None if keeps_its_action else action_id)
+        )
+
+    def _stamp_acted(self, notification_key: str, now: datetime, action_id: str | None) -> Notification | None:
+        """Mark the reader's row read, and acted on with *action_id*; ``None`` leaves a stored action as it is."""
+        # notification-write-ok: user-action: the reader acted on their own row (REQ-030 §5.2), as in mark_read.
+        read = self._notification_repo.mark_read(notification_key, now)
+        if action_id is None:
+            return read
+        # notification-write-ok: user-action: the same tap
+        return self._notification_repo.mark_acted(notification_key, now, action_id)
 
     def confirm_care_notification(
         self,
@@ -514,7 +545,7 @@ class NotificationService:
 
         **Once per announced task.** The row is claimed for the task it named when it was read. Of any number of
         calls, at the same time or one after the other and on any of the recipient's rows for that task, one records.
-        A claim whose confirmation fails is given back, unless the confirmation was stored before the failure.
+        Claim and care are stored in one transaction (F-9): a confirmation that fails leaves no claim behind.
         A task that was reopened after it was confirmed can be confirmed again.
 
         **Not before it is due.** A row that names a task whose day has not come refuses the confirmation (422) and
@@ -524,57 +555,88 @@ class NotificationService:
         over (:meth:`NotificationPropagationService.announce_due_care_notification`). A repeated call that names its
         task (``task_key_given``) is told apart by the route. One that names none looks like a confirmation of
         the next watering; it is taken for a repetition while the last confirmation is younger than
-        :data:`CONFIRM_REPLAY_WINDOW`.
+        :data:`CONFIRM_REPLAY_WINDOW` and the task the row names was not reopened since.
+
+        Raises:
+            StoredDocumentInvalidError: a document the confirmation needs can no longer be read; nothing is stored.
+            WriteConflictError: somebody else held one of the documents for about two seconds; nothing is stored.
         """
         reminder = notification.confirmable_reminder()
         if reminder is None:
             raise ValueError("Not a confirmable care notification; call require_accepted_action first.")
         plant_key, reminder_type = reminder
+        with naming_what_it_was_needed_for(f"the {reminder_type.value} of plant '{plant_key}'"):
+            self._confirm_care(
+                notification,
+                action_id,
+                plant_key,
+                reminder_type,
+                care=care,
+                task_key_given=task_key_given,
+                user_key=user_key,
+            )
+        return self._notification_repo.get(notification.key or "") or notification
+
+    def _confirm_care(
+        self,
+        notification: Notification,
+        action_id: str,
+        plant_key: str,
+        reminder_type: ReminderType,
+        *,
+        care: CareReminderService,
+        task_key_given: bool,
+        user_key: str,
+    ) -> None:
         tenant_key = notification.tenant_key
         task_key = notification.data.get("task_key")
         now = datetime.now(UTC)
+        reopened_at = as_utc(care.reopened_at(task_key, tenant_key=tenant_key))
+        if notification.is_confirmed(reopened_at=reopened_at):
+            return
+        # A call that names no task has only the window to tell a repetition; a reopened task was taken back.
+        since = now if task_key_given else max(now - CONFIRM_REPLAY_WINDOW, reopened_at or now - CONFIRM_REPLAY_WINDOW)
+        if not task_key_given and care.confirmed_since(plant_key, reminder_type, since, tenant_key=tenant_key):
+            if task_key and not care.is_completed_reminder(task_key, plant_key, tenant_key=tenant_key):
+                return  # it announces the next occurrence, which stays open
+            _again_after_a_conflict(
+                lambda: self._claim(self._notification_repo, notification, action_id, now, reopened_at)
+            )
+            return
+        care.require_due_reminder(task_key, plant_key, reminder_type, tenant_key=tenant_key)
 
-        repeated = not task_key_given and care.confirmed_since(
-            plant_key, reminder_type, now - CONFIRM_REPLAY_WINDOW, tenant_key=tenant_key
+        # The claim holds the rows until the care is stored or refused. A second call waits for them, and its next
+        # attempt sees what the first one stored; care recorded meanwhile on another path records nothing either.
+        _again_after_a_conflict(
+            lambda: care.confirm_announced_reminder(
+                plant_key,
+                reminder_type,
+                announced_task_key=task_key,
+                tenant_key=tenant_key,
+                user_key=user_key,
+                answered_since=since,
+                claim=lambda context: self._claim(
+                    context.notifications if context.atomic else self._notification_repo,
+                    notification,
+                    action_id,
+                    now,
+                    reopened_at,
+                ),
+            )
         )
-        if repeated and task_key and not care.is_completed_reminder(task_key, plant_key, tenant_key=tenant_key):
-            return notification  # it announces the next occurrence, which stays open
-        reopened_at = care.reopened_at(task_key, tenant_key=tenant_key)
-        if not repeated and not notification.is_confirmed(reopened_at=reopened_at):
-            care.require_due_reminder(task_key, plant_key, reminder_type, tenant_key=tenant_key)
 
-        claim = self._claim_care_confirmation(notification, action_id, now, reopened_at)
-        if claim is not None and claim[1] and not repeated:
-            try:
-                care.confirm_announced_reminder(
-                    plant_key, reminder_type, announced_task_key=task_key, tenant_key=tenant_key, user_key=user_key
-                )
-            except Exception:
-                if not care.confirmed_since(plant_key, reminder_type, now, tenant_key=tenant_key):
-                    # notification-write-ok: user-action: takes back the claim of a "Done" whose care was not recorded
-                    self._notification_repo.release_care_confirmation(notification, now)
-                raise
-        return self._notification_repo.get(notification.key or "") or notification
-
-    def _claim_care_confirmation(
-        self, notification: Notification, action_id: str, now: datetime, reopened_at: datetime | None
-    ) -> tuple[Notification, bool] | None:
-        """Claim, again after a write conflict: the next attempt sees what the other call wrote.
-
-        The pause is random. Two claims on different rows of one task each write both rows, so they can refuse
-        each other; with equal pauses they did so again on every attempt and both callers got the conflict.
-        """
-        for attempt in range(1, _CLAIM_ATTEMPTS + 1):
-            try:
-                # notification-write-ok: user-action: the user taps "Done" on their own notification (REQ-030 §4.2)
-                return self._notification_repo.claim_care_confirmation(
-                    notification, action_id, now, reopened_at=reopened_at
-                )
-            except WriteConflictError:
-                if attempt == _CLAIM_ATTEMPTS:
-                    raise
-                time.sleep(random.uniform(0.01, 0.05) * attempt)  # noqa: S311 — spacing, not a secret
-        return None
+    @staticmethod
+    def _claim(
+        notification_repo: INotificationRepository,
+        notification: Notification,
+        action_id: str,
+        now: datetime,
+        reopened_at: datetime | None,
+    ) -> bool:
+        """Stamp the row confirmed; whether this call is the one that may record the care."""
+        # notification-write-ok: user-action: the user taps "Done" on their own notification (REQ-030 §4.2)
+        claimed = notification_repo.claim_care_confirmation(notification, action_id, now, reopened_at=reopened_at)
+        return claimed is not None and claimed[1]
 
     # ── Preferences ───────────────────────────────────────────────────
 

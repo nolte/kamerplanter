@@ -180,7 +180,7 @@ class _Fixture:
             col.WF_HAS_PHASE: self.phase_edges,
         }
         repo = ArangoTaskRepository(ReplayingDatabase(aql, collections))
-        service = TaskService(repo, MagicMock(), MagicMock())
+        service = TaskService(repo, MagicMock(), MagicMock(), completion=MagicMock())
 
         app = FastAPI()
         app.include_router(tasks_router, prefix="/api/v1/t/{tenant_slug}")

@@ -10,6 +10,7 @@ from datetime import UTC, datetime
 from unittest.mock import MagicMock
 
 import pytest
+from arango.exceptions import DocumentUpdateError
 
 from app.data_access.arango.notification_repository import (
     NOTIFICATIONS,
@@ -186,36 +187,47 @@ class TestListForUserSince:
         assert repo.list_for_user_since("u1", datetime(2026, 6, 13, tzinfo=UTC)) == []
 
 
+def _gone() -> DocumentUpdateError:
+    error = DocumentUpdateError.__new__(DocumentUpdateError)
+    error.error_code = 1202
+    return error
+
+
 class TestMarkRead:
     def test_returns_updated_model_and_isoformats_timestamp(self, repo, mock_db):
         read_at = datetime(2026, 6, 14, 9, 0, 0, tzinfo=UTC)
-        mock_db.aql.execute.return_value = iter([_notif_doc(read_at=read_at.isoformat())])
+        update = mock_db.collection.return_value.update
+        update.return_value = {"new": _notif_doc(read_at=read_at.isoformat())}
 
         result = repo.mark_read("n1", read_at)
 
         assert isinstance(result, Notification)
-        bind_vars = mock_db.aql.execute.call_args.kwargs["bind_vars"]
-        assert bind_vars == {"key": "n1", "read_at": read_at.isoformat()}
+        written = update.call_args.args[0]
+        written.pop("updated_at")
+        assert written == {"_key": "n1", "read_at": read_at.isoformat()}
 
     def test_returns_none_when_not_found(self, repo, mock_db):
-        mock_db.aql.execute.return_value = iter([])
+        mock_db.collection.return_value.update.side_effect = _gone()
 
         assert repo.mark_read("missing", datetime(2026, 6, 14, tzinfo=UTC)) is None
 
 
 class TestMarkActed:
-    def test_returns_updated_model(self, repo, mock_db):
+    @pytest.mark.parametrize("action", [None, "confirm"])
+    def test_returns_updated_model(self, repo, mock_db, action):
         acted_at = datetime(2026, 6, 14, 10, 0, 0, tzinfo=UTC)
-        mock_db.aql.execute.return_value = iter([_notif_doc(acted_at=acted_at.isoformat())])
+        update = mock_db.collection.return_value.update
+        update.return_value = {"new": _notif_doc(acted_at=acted_at.isoformat())}
 
-        result = repo.mark_acted("n1", acted_at)
+        result = repo.mark_acted("n1", acted_at, action)
 
         assert isinstance(result, Notification)
-        bind_vars = mock_db.aql.execute.call_args.kwargs["bind_vars"]
-        assert bind_vars["acted_at"] == acted_at.isoformat()
+        written = update.call_args.args[0]
+        assert written["acted_at"] == acted_at.isoformat()
+        assert ("acted_action_id" in written) == (action is not None)  # closing keeps what the reader chose
 
     def test_returns_none_when_not_found(self, repo, mock_db):
-        mock_db.aql.execute.return_value = iter([])
+        mock_db.collection.return_value.update.side_effect = _gone()
 
         assert repo.mark_acted("n1", datetime(2026, 6, 14, tzinfo=UTC)) is None
 

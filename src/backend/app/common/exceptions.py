@@ -87,11 +87,23 @@ class StoredDocumentInvalidError(KamerplanterError):
     ``stored`` is the raw document, for the caller that must decide ownership before the 409 may be answered
     (a foreign tenant's legacy row reads as absent, not as a 409 - no existence oracle). It is never part of
     the response.
+
+    ``needed_for`` names what the request wanted to write (``task 'k1'``) when the document was read on the way and
+    its key is not known.
     """
 
-    def __init__(self, entity: str, key: str, fields: list[str], *, stored: dict[str, Any] | None = None) -> None:
+    def __init__(
+        self,
+        entity: str,
+        key: str,
+        fields: list[str],
+        *,
+        stored: dict[str, Any] | None = None,
+        needed_for: str | None = None,
+    ) -> None:
+        which = f"'{key}'" if needed_for is None else f"needed for {needed_for}"
         super().__init__(
-            message=f"The stored {entity} '{key}' does not satisfy the current model.",
+            message=f"The stored {entity} {which} does not satisfy the current model.",
             error_code="STORED_DOCUMENT_INVALID",
             status_code=409,
             details=[
@@ -174,7 +186,10 @@ class TransactionTimeBudgetExceededError(KamerplanterError):
     def __init__(self, entity: str, *, budget_seconds: float, elapsed_seconds: float) -> None:
         reason = f"took {elapsed_seconds:.2f} s against a budget of {budget_seconds:g} s"
         super().__init__(
-            message=f"Transaction on '{entity}' exceeded its time budget ({reason}) and was aborted.",
+            message=(
+                f"Transaction on '{entity}' exceeded its time budget ({reason}) and was aborted. "
+                "Nothing was stored; split the request into smaller ones."
+            ),
             error_code="TRANSACTION_TIME_BUDGET_EXCEEDED",
             status_code=422,
             # ``request``, not a field name: no input field caused this, so a client

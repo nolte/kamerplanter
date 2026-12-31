@@ -3,9 +3,10 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from app.common.enums import ConfirmAction, ReminderType
+from app.common.datetimes import as_utc
 from app.common.exceptions import ValidationError
 from app.common.source_changes import source_change_batch
+from app.common.stored_documents import naming_what_it_was_needed_for
 from app.common.tenant_guard import verify_tenant_ownership
 from app.domain.engines.nutrient_engine import RunoffAnalyzer
 from app.domain.engines.watering_engine import WateringEngine
@@ -15,14 +16,15 @@ from app.domain.interfaces.nutrient_plan_repository import INutrientPlanReposito
 from app.domain.interfaces.plant_instance_repository import IPlantInstanceRepository
 from app.domain.interfaces.planting_run_repository import IPlantingRunRepository
 from app.domain.interfaces.site_repository import ISiteRepository
+from app.domain.interfaces.task_completion_repository import TransitionContext, require_transition
 from app.domain.interfaces.task_repository import ITaskRepository
 from app.domain.interfaces.watering_log_repository import IWateringLogRepository
-from app.domain.models.care_reminder import CareConfirmation
 from app.domain.models.watering_log import (
     WateringLog,
     WateringLogFertilizer,
     find_watering_log_violations,
 )
+from app.domain.services.answer_time import AnswerTime
 from app.domain.services.feeding_references import (
     FillEventAnchors,
     require_owned_fill_event,
@@ -44,10 +46,9 @@ from app.domain.services.watering_confirmation_scope import (
     require_confirmable_run,
     watered_run_plants,
 )
-from app.domain.services.watering_deferral_service import answers_deferred_reminder
 
 if TYPE_CHECKING:
-    from app.domain.services.care_reminder_service import CareReminderService
+    from app.domain.services.care_reminder_service import CareAnswer, CareAnswered, CareReminderService
 
 
 class WateringLogService:
@@ -67,6 +68,7 @@ class WateringLogService:
         planned_method: PlannedMethod | None = None,
         left_out: PlantsLeftOut | None = None,
     ) -> None:
+        require_transition(care_service, repo, missing="care_service", service="WateringLogService")
         self._repo = repo
         # The plants of the run no plan waters now (#3450).
         self._left_out = left_out
@@ -87,6 +89,7 @@ class WateringLogService:
 
     # ── CRUD ─────────────────────────────────────────────────────────────
 
+    @source_change_batch()
     def create_log(self, log: WateringLog, *, tenant_key: str) -> dict:
         """Create a watering log of ``tenant_key`` and return it with any warnings.
 
@@ -100,19 +103,23 @@ class WateringLogService:
         """
         if not tenant_key:
             raise ValueError("create_log is tenant-scoped and requires a non-empty tenant_key (#2107).")
+        time = AnswerTime("watering_log")
         log.tenant_key = tenant_key
+        log.logged_at = as_utc(log.logged_at)  # compared with stored instants below
         self._assert_fertilizers_visible(log)
         # The stored references under the log's tenant (#1872 C6, C7).
-        if log.tank_fill_event_key:
-            require_owned_fill_event(self._fill_event_anchors, log.tank_fill_event_key, log.tenant_key)
-        if log.nutrient_plan_key:
-            require_readable_nutrient_plan(self._nutrient_plan_repo, log.nutrient_plan_key, log.tenant_key)
+        with naming_what_it_was_needed_for("the watering log"):
+            if log.tank_fill_event_key:
+                require_owned_fill_event(self._fill_event_anchors, log.tank_fill_event_key, log.tenant_key)
+            if log.nutrient_plan_key:
+                require_readable_nutrient_plan(self._nutrient_plan_repo, log.nutrient_plan_key, log.tenant_key)
         # Every slot under the log's tenant, before anything is read through it
         # or written (#1871 B4): the slots were taken as given — LOG_SLOT edges to
         # any tenant's slots, and the first one's location, read unscoped, shaped
         # the warnings (an oracle). resolve_owned_slot answers 404 alike for a
         # foreign and an unknown slot.
-        owned = [resolve_owned_slot(self._site_repo, key, log.tenant_key) for key in log.slot_keys]
+        with naming_what_it_was_needed_for("the watering log"):
+            owned = [resolve_owned_slot(self._site_repo, key, log.tenant_key) for key in log.slot_keys]
         irrigation_system = owned[0][1].irrigation_system if owned else None
 
         # Reuse WateringEngine for validation
@@ -127,61 +134,53 @@ class WateringLogService:
         )
         warnings = self._engine.validate_and_warn(compat_event, irrigation_system)
 
-        created = self._repo.create(log)
-
-        # Record the confirmation for each plant so "Zuletzt gegossen" updates, then
-        # advance the watering care-reminder task exactly like the task-queue
-        # completion bridge (#548): complete the open watering task and schedule the
-        # next occurrence. Without this the Gießprotokoll path left the task
-        # ``pending`` forever, so the activity plan / dashboard kept showing a stale
-        # open task even though watering had been logged.
-        if self._care_repo and log.plant_keys:
-            now = datetime.now(UTC)
-            for plant_key in log.plant_keys:
-                if plant_key == "_compat":
-                    continue
-                # Fail-closed tenant guard (SEC-001): resolve the plant and skip the
-                # whole care-state block for a missing or foreign-tenant plant_key
-                # *before* any confirmation/edge is written. Tenant isolation must
-                # not rely on key-unguessability, so a tenant-A caller supplying a
-                # tenant-B plant_key writes no CareConfirmation into tenant B's care
-                # graph. Mirrors the defense-in-depth guard in
-                # ``care_reminder_service.confirm_reminder`` / ``advance_watering_
-                # task_after_log`` (silent skip, never a 403 that leaks existence).
-                plant = self._plant_repo.get_by_key(plant_key) if self._plant_repo else None
-                if plant is None or plant.tenant_key != log.tenant_key:
-                    continue
-                profile = self._care_repo.get_profile_by_plant_key(plant_key)
-                if profile is None:
-                    continue
-                confirmation = CareConfirmation(
-                    plant_key=plant_key,
-                    care_profile_key=profile.key or "",
-                    reminder_type=ReminderType.WATERING,
-                    action=ConfirmAction.CONFIRMED,
-                    confirmed_at=now,
-                    watering_log_key=created.key,
-                    interval_base_days=(
-                        self._care_service.watering_base_days(profile) if self._care_service is not None else None
-                    ),
-                    closes_deferred_task=answers_deferred_reminder(
-                        self._task_repo, plant_key, ReminderType.WATERING, tenant_key=log.tenant_key
-                    ),
-                )
-                saved = self._care_repo.create_confirmation(confirmation)
-                if saved.key and profile.key:
-                    self._care_repo.create_confirmation_edges(saved.key, profile.key, plant_key)
-                # Tenant-scoped, idempotent task advancement through the shared CARE
-                # helpers. ``log.tenant_key`` gates it so a foreign-tenant plant is
-                # never touched.
-                if self._care_service is not None:
-                    self._care_service.advance_watering_task_after_log(
-                        plant_key,
-                        saved,
-                        tenant_key=log.tenant_key,
-                    )
+        if self._care_service is None:
+            return {"log": self._repo.create(log), "warnings": warnings}
+        # The entry answers the watering reminder of each of its plants exactly like ticking the task off (#548), in
+        # one transaction with the log (F-9). A plant that is missing, belongs to another tenant (SEC-001) or has no
+        # care profile is passed over without a word: nothing about it is written, and nothing is disclosed.
+        care = self._care_service.for_one_action()
+        log.logged_at = log.logged_at or datetime.now(UTC)
+        prepared = [
+            self._prepare_answer(care, log, plant_key, tenant_key=tenant_key, time=time)
+            for plant_key in sorted(set(log.plant_keys) - {"_compat"})
+        ]
+        answers = [answer for answer in prepared if answer is not None]
+        with care.transition(
+            tenant_key=tenant_key,
+            answers=len(answers),
+            spent_seconds=time.spent(),
+            watering_logs=self._repo,
+        ) as context:
+            created = context.watering_logs.create(log)
+            answered = [
+                self._write_answer(care, context, answer, tenant_key=tenant_key, log_key=created.key)
+                for answer in answers
+            ]
+        for each in answered:
+            care.learn_from(each, tenant_key=tenant_key)
 
         return {"log": created, "warnings": warnings}
+
+    @staticmethod
+    def _prepare_answer(
+        care: CareReminderService, log: WateringLog, plant_key: str, *, tenant_key: str, time: AnswerTime
+    ) -> CareAnswer | None:
+        time.require_time_to_store()
+        with naming_what_it_was_needed_for(f"the watering of plant '{plant_key}'"):
+            return care.prepare_watering_log_answer(plant_key, log, tenant_key=tenant_key)
+
+    @staticmethod
+    def _write_answer(
+        care: CareReminderService,
+        context: TransitionContext,
+        answer: CareAnswer,
+        *,
+        tenant_key: str,
+        log_key: str | None,
+    ) -> CareAnswered:
+        with naming_what_it_was_needed_for(f"the watering of plant '{answer.confirmation.plant_key}'"):
+            return care.write_care_answer(context, answer, tenant_key=tenant_key, watering_log_key=log_key)
 
     def _assert_fertilizers_visible(self, log: WateringLog) -> None:
         assert_fertilizers_visible(

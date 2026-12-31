@@ -27,10 +27,13 @@ import pytest
 
 from app.common.datetimes import today_utc
 from app.common.enums import ConfirmAction, ReminderType, TaskCategory, TaskStatus
+from app.common.exceptions import NotFoundError
 from app.domain.engines.care_reminder_engine import CareReminderEngine
 from app.domain.models.care_reminder import CareConfirmation, CareProfile
 from app.domain.models.task import Task
-from app.domain.services.care_reminder_service import CareReminderService
+from app.domain.models.watering_log import WateringLog
+from app.domain.services.care_reminder_service import CareAnswered, CareReminderService
+from tests.support.transition_fakes import answer_by_log
 from tests.unit.domain.services.care_task_fakes import FakeTaskRepo
 
 PLANT_KEY = "plant-1"
@@ -115,6 +118,13 @@ def _confirmation(when: datetime | None = None) -> CareConfirmation:
     )
 
 
+def _logged(service: CareReminderService, confirmation: CareConfirmation) -> Task | None:
+    """The next watering an entry in the watering log scheduled."""
+    answered = answer_by_log(service, PLANT_KEY, confirmation, tenant_key=TENANT)
+    assert answered is not None
+    return answered.next_task
+
+
 # ── the defect: the follow-up occurrence ──
 
 
@@ -124,7 +134,7 @@ def test_watering_log_advance_schedules_exactly_one_follow_up() -> None:
     service = _service(repo)
     confirmed_at = datetime.now(UTC)
 
-    created = service.advance_watering_task_after_log(PLANT_KEY, _confirmation(confirmed_at), tenant_key=TENANT)
+    created = _logged(service, _confirmation(confirmed_at))
 
     assert created is not None
     # The due task was closed …
@@ -173,8 +183,8 @@ def test_second_log_the_same_day_keeps_exactly_one_pending_task() -> None:
     repo = FakeTaskRepo([_due_watering_task()])
     service = _service(repo)
 
-    service.advance_watering_task_after_log(PLANT_KEY, _confirmation(), tenant_key=TENANT)
-    service.advance_watering_task_after_log(PLANT_KEY, _confirmation(), tenant_key=TENANT)
+    _logged(service, _confirmation())
+    _logged(service, _confirmation())
 
     assert len(repo.open_care_tasks(ReminderType.WATERING)) == 1
 
@@ -184,7 +194,7 @@ def test_advance_without_auto_create_closes_but_schedules_nothing() -> None:
     repo = FakeTaskRepo([_due_watering_task()])
     service = _service(repo, auto_create=False)
 
-    assert service.advance_watering_task_after_log(PLANT_KEY, _confirmation(), tenant_key=TENANT) is None
+    assert _logged(service, _confirmation()) is None
     assert repo.open_care_tasks(ReminderType.WATERING) == []
     assert next(task for task in repo.store if task.key == "task-due").status == TaskStatus.COMPLETED
 
@@ -220,7 +230,7 @@ def test_advance_is_a_no_op_when_a_foreign_path_closed_the_task_today() -> None:
     repo = FakeTaskRepo([_completed_today_task()])
     service = _service(repo)
 
-    created = service.advance_watering_task_after_log(PLANT_KEY, _confirmation(), tenant_key=TENANT)
+    created = _logged(service, _confirmation())
 
     assert created is None
     assert repo.open_care_tasks(ReminderType.WATERING) == []
@@ -270,6 +280,26 @@ def test_advance_for_a_plant_the_tenant_does_not_own_touches_nothing(plant_tenan
     service = _service(repo)
     service._plant_repo.get_by_key.return_value.tenant_key = plant_tenant  # type: ignore[union-attr]
 
-    assert service.advance_watering_task_after_log(PLANT_KEY, _confirmation(), tenant_key=caller_tenant) is None
+    assert answer_by_log(service, PLANT_KEY, _confirmation(), tenant_key=caller_tenant) is None
     assert repo.created == []
     assert repo.updated == []
+
+
+def test_a_prepared_answer_is_written_only_for_the_tenant_it_was_prepared_for() -> None:
+    """#2107: both write steps check the tenant themselves, not only the step that prepared the answer."""
+    repo = FakeTaskRepo([_due_watering_task()])
+    service = _service(repo)
+    log = WateringLog(tenant_key=TENANT, logged_at=datetime.now(UTC), volume_liters=1.0, plant_keys=[PLANT_KEY])
+    answer = service.prepare_watering_log_answer(PLANT_KEY, log, tenant_key=TENANT)
+    assert answer is not None
+
+    with (
+        pytest.raises(NotFoundError),
+        service.transition(tenant_key="tenant-B") as context,
+    ):
+        service.write_care_answer(context, answer, tenant_key="tenant-B")
+    with pytest.raises(NotFoundError):
+        service.learn_from(CareAnswered(answer, answer.confirmation, None), tenant_key="tenant-B")
+
+    assert (repo.created, repo.updated) == ([], [])
+    service._repo.create_confirmation.assert_not_called()  # type: ignore[attr-defined]

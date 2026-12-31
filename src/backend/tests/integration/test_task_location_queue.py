@@ -16,6 +16,7 @@ from arango import ArangoClient
 
 from app.common.exceptions import NotFoundError
 from app.data_access.arango import collections as col
+from app.data_access.arango.task_completion_repository import ArangoTaskCompletionRepository
 from app.data_access.arango.task_repository import ArangoTaskRepository
 from app.domain.engines.dependency_resolver import DependencyResolver
 from app.domain.engines.hst_validator import HSTValidator
@@ -223,7 +224,9 @@ def _task_templates(database) -> None:
 
 def test_the_recurring_tasks_of_a_bed_template_are_stored_with_their_rule_and_both_edges(database, repo) -> None:
     _task_templates(database)
-    service = TaskService(repo, HSTValidator(), DependencyResolver())
+    service = TaskService(
+        repo, HSTValidator(), DependencyResolver(), completion=ArangoTaskCompletionRepository(database)
+    )
 
     created = service.create_recurring_tasks_for_bed(["tt_refill", "tt_own"], bed_key="bed_new", tenant_key=A)
 
@@ -241,7 +244,9 @@ def test_the_recurring_tasks_of_a_bed_template_are_stored_with_their_rule_and_bo
 @pytest.mark.parametrize("refused", ["tt_foreign", "tt_nobodys"])
 def test_a_foreign_task_template_writes_no_task_and_no_edge(database, repo, refused: str) -> None:
     _task_templates(database)
-    service = TaskService(repo, HSTValidator(), DependencyResolver())
+    service = TaskService(
+        repo, HSTValidator(), DependencyResolver(), completion=ArangoTaskCompletionRepository(database)
+    )
 
     with pytest.raises(NotFoundError):
         service.create_recurring_tasks_for_bed(["tt_refill", refused], bed_key="bed_new", tenant_key=A)

@@ -13,11 +13,13 @@ from datetime import UTC, datetime
 import pytest
 
 from app.common.enums import ReminderType
+from app.domain.interfaces.task_completion_repository import TransitionContext
 from app.domain.models.notification import Notification, NotificationStatus
 from app.domain.models.task import Task
 from app.domain.services.notification_propagation_service import (
     NotificationPropagationService,
 )
+from app.domain.services.task_service import TaskService
 from tests.unit.domain.services.notification_fakes import FakeNotificationRepo
 
 
@@ -465,3 +467,71 @@ class TestTenantIsolation:
         )
         service.on_care_confirmed(tenant_key="t1", plant_key="plant1", reminder_type=ReminderType.WATERING)
         assert repo.get(foreign.key).read_at is None
+
+
+# ── F-9: the two failure policies ────────────────────────────────────────────
+
+
+class _Failing(FakeNotificationRepo):
+    """Every write named in ``broken`` fails."""
+
+    broken: tuple[str, ...] = ()
+
+    def __getattribute__(self, name: str):  # noqa: ANN204
+        if name in type(self).broken:
+
+            def fail(*_args: object, **_kwargs: object) -> None:
+                raise RuntimeError(f"{name} failed")
+
+            return fail
+        return super().__getattribute__(name)
+
+
+_HOOKS = {
+    "the lookup": ("list_by_group_key", lambda s: s.on_task_completed(_task())),
+    "a new note": ("create", lambda s: s.sync_task_due_notification(_task(key="task2", _key="task2"))),
+    "a changed note": (
+        "update",
+        lambda s: s.sync_task_due_notification(_task(due_date=datetime(2026, 8, 2, tzinfo=UTC))),
+    ),
+    "marking it read": ("mark_read", lambda s: s.on_task_completed(_task())),
+    "marking it acted on": ("mark_acted", lambda s: s.on_task_completed(_task())),
+}
+
+
+class TestTheTwoFailurePolicies:
+    """acceptance-5: a failure is raised inside the transition and only logged outside of it."""
+
+    @pytest.fixture
+    def failing(self, request):
+        method = _HOOKS[request.param][0]
+        repo = type("_Broken", (_Failing,), {})()
+        NotificationPropagationService(repo).sync_task_due_notification(_task())
+        type(repo).broken = (method,)
+        return repo, _HOOKS[request.param][1]
+
+    @pytest.mark.parametrize("failing", _HOOKS, indirect=True)
+    def test_within_a_transition_the_failure_is_raised(self, failing):
+        repo, hook = failing
+        context = TransitionContext(None, None, None, repo)  # type: ignore[arg-type]
+
+        with pytest.raises(RuntimeError, match="failed"):
+            hook(NotificationPropagationService(FakeNotificationRepo()).within(context))
+
+    @pytest.mark.parametrize("failing", _HOOKS, indirect=True)
+    def test_outside_of_it_the_mutation_goes_on(self, failing):
+        """Swallowed here or by the one place ``TaskService`` calls the hooks from."""
+        repo, hook = failing
+        tasks = TaskService(None, None, None, notification_propagation=NotificationPropagationService(repo))  # type: ignore[arg-type]
+
+        tasks._propagate(hook)  # noqa: SLF001
+
+    def test_the_bound_service_writes_through_the_transaction_and_leaves_the_other_alone(self):
+        own, inside = FakeNotificationRepo(), FakeNotificationRepo()
+        service = NotificationPropagationService(own)
+
+        service.within(TransitionContext(None, None, None, inside)).sync_task_due_notification(_task())  # type: ignore[arg-type]
+        assert (len(own.all_rows()), len(inside.all_rows())) == (0, 1)
+
+        service.sync_task_due_notification(_task())
+        assert len(own.all_rows()) == 1

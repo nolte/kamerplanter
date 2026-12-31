@@ -29,6 +29,7 @@ from app.common.enums import TenantRole
 from app.common.error_handlers import app_error_handler
 from app.common.exceptions import KamerplanterError
 from app.data_access.arango import collections as col
+from app.data_access.arango.task_completion_repository import ArangoTaskCompletionRepository
 from app.data_access.arango.task_repository import ArangoTaskRepository
 from app.domain.engines.dependency_resolver import DependencyResolver
 from app.domain.engines.hst_validator import HSTValidator
@@ -102,7 +103,9 @@ def repo(db) -> ArangoTaskRepository:
 
 
 def _client(repo: ArangoTaskRepository, role: TenantRole = TenantRole.GROWER) -> TestClient:
-    service = TaskService(repo, HSTValidator(), DependencyResolver())
+    service = TaskService(
+        repo, HSTValidator(), DependencyResolver(), completion=ArangoTaskCompletionRepository(repo._db)
+    )
     app = FastAPI()
     app.include_router(tasks_router, prefix="/api/v1/t/{tenant_slug}")
     app.add_exception_handler(KamerplanterError, app_error_handler)

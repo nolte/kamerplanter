@@ -178,10 +178,13 @@ def mark_acted(
     also for simultaneous requests and for two of your notifications about the same task; a request naming a task the
     notification no longer announces changes nothing and answers 200 with the notification as it is. Without
     `task_key` a confirmation within five minutes of the last one for the same plant and reminder type counts as a
-    repetition and records nothing; after that it confirms whatever the notification announces. A task completed
-    elsewhere is not recorded again. An open reminder that is **not due yet** is a 422 (`reminder_not_due`): record
-    early care with `POST /care-reminders/plants/{plant_key}/confirm`. A later `dismiss` does not replace a stored
-    action.
+    repetition and records nothing, unless the task was reopened since; after that it confirms whatever the
+    notification announces. A task completed elsewhere is not recorded again. An open reminder that is **not due
+    yet** is a 422 (`reminder_not_due`): record early care with `POST /care-reminders/plants/{plant_key}/confirm`. A
+    later `dismiss` does not replace a stored action.
+
+    **When it fails, nothing is stored** (#1061): the notification stays open and the request can be repeated. While
+    another request writes the same notification, this one waits for about two seconds and then answers 409.
 
     **The confirming branch is rank-gated, the rest of the route is not** (#1441).
     Stamping read/acted is per-user state that belongs to the addressee whatever
@@ -225,8 +228,7 @@ def mark_acted(
         )
         return _notification_response(confirmed)
 
-    # Stamp read + acted so the notification drops out of the unread badge.
-    service.mark_read(notification_key, ctx.tenant_key, user_key=ctx.user_key)
+    # Stamps read + acted, so the notification drops out of the unread badge.
     result = service.mark_acted(notification_key, ctx.tenant_key, action_id, user_key=ctx.user_key)
     if result is None:
         raise NotFoundError(entity="Notification", key=notification_key)

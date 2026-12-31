@@ -42,9 +42,8 @@ defect. It is in the scan's roots and still invisible to it. The same hole cover
 any clear routed through a helper, a ``setattr(obj, name, None)``, and a ``None``
 that only ever arrives as a parameter default.
 
-``_REVIEWED`` is therefore a floor on the class, not a proof of its size. Two of
-the entries below (``dormancy_care_activator.activate`` and
-``care_reminder_service.confirm_reminder``) are visible at all only because the
+``_REVIEWED`` is therefore a floor on the class, not a proof of its size. One of
+the entries below (``dormancy_care_activator.activate``) is visible at all only because the
 scan resolves locals bound to ``None`` — the first draft missed ``activate``
 entirely, which is what that resolution was added for.
 
@@ -146,10 +145,6 @@ _REVIEWED: dict[str, str] = {
         "SAFE — `error_message` is a local carried into a freshly constructed ControlEvent that "
         "is inserted (create_event); the update on this path writes the actuator, not the event."
     ),
-    "care_reminder_service::confirm_reminder": (
-        "SAFE — `watering_log_key` is a local initialised to None and only ever written onto a "
-        "newly created CareConfirmation."
-    ),
     "import_service::confirm": (
         "SAFE — the name is `update_fn`, a local callable initialised to None; no model field."
     ),
@@ -245,7 +240,6 @@ _SITE_REPOSITORY: dict[str, str | None] = {
     "plant_diary_service::update_entry": None,
     "actuator_service::_dispatch": None,
     "garden_resource_service::patch_location": None,
-    "care_reminder_service::confirm_reminder": None,
     "import_service::confirm": None,
     "plant_photo_service::assess_photo": None,
     "privacy_service::grant_consent": "consent_repository.ArangoConsentRepository",

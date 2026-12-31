@@ -35,11 +35,12 @@ second time to use it — which is what a plain predicate would have cost them.
 from typing import Protocol
 
 from app.common.exceptions import NotFoundError, StoredDocumentInvalidError
+from app.common.stored_documents import read_if_owned
 from app.domain.models.site import Location, Site, Slot
 
 
 class SiteAnchorSource(Protocol):
-    """The three reads an ownership walk needs.
+    """The three reads an ownership walk needs, and whose a location or site is that cannot be read.
 
     Narrower than ``ISiteRepository`` on purpose: this states what the anchor
     depends on, so a collaborator that satisfies it — a test double included —
@@ -51,6 +52,19 @@ class SiteAnchorSource(Protocol):
     def get_location_by_key(self, key: str) -> Location | None: ...
 
     def get_slot_by_key(self, key: str) -> Slot | None: ...
+
+    def stored_owner(self, key: str) -> str | None:
+        """The tenant stored on the **site** ``key``."""
+
+    def stored_location_site(self, key: str) -> str | None: ...
+
+
+def _read_location(source: SiteAnchorSource, location_key: str, tenant_key: str) -> Location | None:
+    """``get_location_by_key``, except that an unreadable location of another tenant reads as absent (#1061)."""
+    return read_if_owned(
+        lambda: source.get_location_by_key(location_key),
+        lambda: bool(tenant_key) and source.stored_owner(source.stored_location_site(location_key) or "") == tenant_key,
+    )
 
 
 def require_owned_site(
@@ -66,7 +80,11 @@ def require_owned_site(
     which is usually the location or slot whose site this is — see the module
     docstring for why the message must not name the site.
     """
-    site = source.get_site_by_key(site_key) if site_key and tenant_key else None
+    site = None
+    if site_key and tenant_key:
+        site = read_if_owned(
+            lambda: source.get_site_by_key(site_key), lambda: source.stored_owner(site_key) == tenant_key
+        )
     # An empty ``tenant_key`` is no tenant (#2107): it used to match a legacy site
     # whose own ``tenant_key`` was ``""`` and hand out its tree.
     if site is None or site.tenant_key != tenant_key:
@@ -84,7 +102,7 @@ def resolve_owned_location(
     Refuses when the location does not exist, when it names no site, and when
     that site belongs to another tenant — all three with the same answer.
     """
-    location = source.get_location_by_key(location_key) if location_key else None
+    location = _read_location(source, location_key, tenant_key) if location_key else None
     if location is None:
         raise NotFoundError("Location", location_key)
     require_owned_site(source, location.site_key, tenant_key, "Location", location_key)
@@ -105,7 +123,7 @@ def resolve_owned_slot(
     slot = read_slot(source, slot_key, tenant_key) if slot_key else None
     if slot is None:
         raise NotFoundError("Slot", slot_key)
-    location = source.get_location_by_key(slot.location_key) if slot.location_key else None
+    location = _read_location(source, slot.location_key, tenant_key) if slot.location_key else None
     if location is None:
         raise NotFoundError("Slot", slot_key)
     require_owned_site(source, location.site_key, tenant_key, "Slot", slot_key)

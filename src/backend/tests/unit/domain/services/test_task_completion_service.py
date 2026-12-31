@@ -478,15 +478,30 @@ class TestBatch:
 
         assert completion.calls == 0
 
-    def test_a_follow_up_that_fails_after_the_commit_does_not_turn_the_batch_into_an_error(self, world):
-        # The transaction is committed; the next-occurrence spawn of task 1 raising must not hide that both are done.
+    def test_a_next_occurrence_that_cannot_be_stored_takes_the_whole_batch_back(self, world):
+        """F-9 acceptance-2 and -4: no task of the batch is done without what belongs to it."""
         service, tasks, completion, *_ = world
         tasks.store["t1"] = tasks.store["t1"].model_copy(update={"recurrence_rule": "FREQ=DAILY"})
 
-        def boom(_task, *, tenant_key):
+        def boom(_task):
             raise RuntimeError("spawn failed")
 
-        service._create_next_recurring_task = boom  # noqa: SLF001 — the follow-up under test
+        tasks.create_task = boom
+
+        with pytest.raises(RuntimeError):
+            service.batch_status_change(["t1", "t2"], "complete", tenant_key=TENANT, actor=GROWER)
+
+        assert {tasks.store[key].status for key in ("t1", "t2")} == {TaskStatus.PENDING}
+        assert completion.completed == []
+
+    def test_dependents_that_fail_after_the_commit_do_not_turn_the_batch_into_an_error(self, world):
+        # The transaction is committed; moving the dependents of task 1 raising must not hide that both are done.
+        service, _tasks, completion, *_ = world
+
+        def boom(_task):
+            raise RuntimeError("dependents failed")
+
+        service._after_completion = boom  # noqa: SLF001 — the follow-up under test
 
         succeeded, failed = service.batch_status_change(["t1", "t2"], "complete", tenant_key=TENANT, actor=GROWER)
 

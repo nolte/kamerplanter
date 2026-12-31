@@ -1,5 +1,7 @@
 """ArangoDB repository for notifications."""
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from typing import Any, cast
 
@@ -9,6 +11,7 @@ from arango.exceptions import AQLQueryExecuteError
 from pydantic import BaseModel
 
 from app.common.enums import TaskStatus
+from app.common.exceptions import NotFoundError
 from app.data_access.arango import collections as col
 from app.data_access.arango.base_repository import BaseArangoRepository
 from app.data_access.arango.conflicts import conflict_error_for
@@ -37,6 +40,21 @@ _RETENTION_CLOCK = (
 _FINISHED_TASK_STATUSES = (TaskStatus.COMPLETED.value, TaskStatus.SKIPPED.value, TaskStatus.FAILED.value)
 
 
+@contextmanager
+def _held_row_as_conflict() -> Iterator[None]:
+    """A row another transaction holds is a :class:`WriteConflictError`, never a 500.
+
+    A completion holds the rows it closes until it commits (F-9), and the reader may tap one of them meanwhile.
+    """
+    try:
+        yield
+    except AQLQueryExecuteError as exc:
+        mapped = conflict_error_for(exc, entity=NOTIFICATIONS)
+        if mapped is None:
+            raise
+        raise mapped from exc
+
+
 class ArangoNotificationRepository(BaseArangoRepository[Notification], INotificationRepository):
     """ArangoDB-backed notification repository."""
 
@@ -61,9 +79,9 @@ class ArangoNotificationRepository(BaseArangoRepository[Notification], INotifica
     #: * ``NotificationPropagationService._update_single`` — ``_safe_lookup`` then
     #:   attribute assignment on the loaded row.
     #:
-    #: ``mark_read``/``mark_acted``/``claim_escalation_level`` and the care-confirmation claim are hand-written AQL
-    #: ``UPDATE ... WITH`` statements and set their field explicitly; every other
-    #: engine path only ``create``s.
+    #: ``mark_read``/``mark_acted`` write their fields only (:meth:`_stamp`); ``claim_escalation_level`` and the
+    #: care-confirmation claim are hand-written AQL ``UPDATE ... WITH`` statements and set their field explicitly;
+    #: every other engine path only ``create``s.
     _update_is_full_replace = True
 
     def __init__(self, db: StandardDatabase) -> None:
@@ -96,6 +114,10 @@ class ArangoNotificationRepository(BaseArangoRepository[Notification], INotifica
 
     def get(self, key: str) -> Notification | None:
         return super().get_by_key(key)
+
+    def stored_recipient(self, key: str) -> str | None:
+        doc = self._get_doc(key)
+        return None if doc is None else str(doc.get("user_key") or "")
 
     def update(self, key: str, model: Notification) -> Notification:
         """Rewrite a notification from a full model — except its ``escalation_level`` (#3135).
@@ -197,36 +219,28 @@ class ArangoNotificationRepository(BaseArangoRepository[Notification], INotifica
         return [self._to_notification(doc) for doc in cursor]
 
     def mark_read(self, key: str, read_at: datetime) -> Notification | None:
-        """Mark a notification as read."""
-        query = f"UPDATE @key WITH {{ read_at: @read_at, updated_at: @read_at }} IN {NOTIFICATIONS} RETURN NEW"
-        cursor = self._db.aql.execute(
-            query,
-            bind_vars={"key": key, "read_at": read_at.isoformat()},
-        )
-        doc = next(cursor, None)
-        if doc is None:
-            return None
-        return self._to_notification(doc)
+        """Mark a notification as read; ``None`` when it is gone."""
+        return self._stamp(key, {"read_at": read_at.isoformat()})
 
     def mark_acted(self, key: str, acted_at: datetime, action_id: str | None = None) -> Notification | None:
-        """Mark a notification action as performed, and which one it was (#3397).
+        """Mark a notification action as performed, and which one it was (#3397); ``None`` when it is gone.
 
         Without an ``action_id`` (the source was completed elsewhere) a stored one stays: closing the row
         does not undo what its reader chose.
         """
-        query = (
-            "UPDATE @key WITH MERGE({ acted_at: @acted_at, updated_at: @acted_at }, "
-            "@action_id == null ? {} : { acted_action_id: @action_id }) "
-            f"IN {NOTIFICATIONS} RETURN NEW"
-        )
-        cursor = self._db.aql.execute(
-            query,
-            bind_vars={"key": key, "acted_at": acted_at.isoformat(), "action_id": action_id},
-        )
-        doc = next(cursor, None)
-        if doc is None:
+        chosen = {"acted_action_id": action_id} if action_id is not None else {}
+        return self._stamp(key, {"acted_at": acted_at.isoformat(), **chosen})
+
+    def _stamp(self, key: str, fields: dict[str, Any]) -> Notification | None:
+        """Write *fields* through the document API; a row another transaction holds is a :class:`WriteConflictError`.
+
+        Not AQL: a completion closes the rows of every reminder it answers in one transaction, and there each AQL
+        ``UPDATE`` costs more the more the transaction wrote before (14 ms against 3 ms after 400 writes, #1061).
+        """
+        try:
+            return self._to_notification(self._update_doc_fields(key, fields))
+        except NotFoundError:
             return None
-        return self._to_notification(doc)
 
     def claim_care_confirmation(
         self, notification: Notification, action_id: str, claimed_at: datetime, *, reopened_at: datetime | None = None
@@ -254,7 +268,7 @@ class ArangoNotificationRepository(BaseArangoRepository[Notification], INotifica
             "RETURN { row: NEW, won: LENGTH(confirmed) == 0 }"
         )
         task_key = notification.data.get("task_key")
-        try:
+        with _held_row_as_conflict():
             cursor = cast(
                 Cursor,
                 self._db.aql.execute(
@@ -273,30 +287,10 @@ class ArangoNotificationRepository(BaseArangoRepository[Notification], INotifica
                 ),
             )
             results = list(cursor)
-        except AQLQueryExecuteError as exc:
-            mapped = conflict_error_for(exc, entity=NOTIFICATIONS)
-            if mapped is None:
-                raise
-            raise mapped from exc
         for result in results:
             if result["row"]["_key"] == notification.key:
                 return self._to_notification(result["row"]), bool(result["won"])
         return None
-
-    def release_care_confirmation(self, notification: Notification, claimed_at: datetime) -> None:
-        """See the interface."""
-        before = notification.model_dump(mode="json", include={"read_at", "acted_at", "acted_action_id"})
-        self._db.aql.execute(
-            f"FOR doc IN {NOTIFICATIONS} "
-            "FILTER doc._key == @key AND doc.tenant_key == @tenant_key AND doc.acted_at == @claimed_at "
-            f"UPDATE doc WITH @before IN {NOTIFICATIONS}",
-            bind_vars={
-                "key": notification.key or "",
-                "tenant_key": notification.tenant_key,
-                "claimed_at": claimed_at.isoformat(),
-                "before": before,
-            },
-        )
 
     def claim_escalation_level(
         self, key: str, *, tenant_key: str, escalation_level: int, due_date: str
@@ -339,7 +333,8 @@ class ArangoNotificationRepository(BaseArangoRepository[Notification], INotifica
             "due_date": due_date,
             "now": datetime.now(UTC).isoformat(),
         }
-        cursor = cast(Cursor, self._db.aql.execute(query, bind_vars=bind_vars))
+        with _held_row_as_conflict():
+            cursor = cast(Cursor, self._db.aql.execute(query, bind_vars=bind_vars))
         doc = next(cursor, None)
         if doc is None:
             return None
@@ -426,7 +421,8 @@ class ArangoNotificationRepository(BaseArangoRepository[Notification], INotifica
             "level": level,
             "now": datetime.now(UTC).isoformat(),
         }
-        cursor = cast(Cursor, self._db.aql.execute(query, bind_vars=bind_vars))
+        with _held_row_as_conflict():
+            cursor = cast(Cursor, self._db.aql.execute(query, bind_vars=bind_vars))
         return next(cursor, None) is not None
 
     def exists_by_group_key(self, group_key: str, *, tenant_key: str) -> bool:
@@ -457,6 +453,9 @@ class ArangoNotificationRepository(BaseArangoRepository[Notification], INotifica
         so a source→notification mutation (Issue #742) can never reach another
         tenant's rows. Index-backed by the ``(group_key, tenant_key)`` persistent
         index (Issue #409, F2).
+
+        A row that no longer satisfies the model is logged and left out: the caller lets the rows follow their
+        source, and one broken row must not keep a task from ever being completed (#1061).
         """
         query = (
             f"FOR doc IN {NOTIFICATIONS} "
@@ -468,7 +467,7 @@ class ArangoNotificationRepository(BaseArangoRepository[Notification], INotifica
             query,
             bind_vars={"group_key": group_key, "tenant_key": tenant_key},
         )
-        return [self._to_notification(doc) for doc in cursor]
+        return list(self._wrap_each_or_skip([self._from_doc(doc) for doc in cursor]))
 
     def find_notified_user_keys(self, group_key: str, *, tenant_key: str) -> set[str]:
         """Return the ``user_key`` set already notified for ``(group_key, tenant_key)``.

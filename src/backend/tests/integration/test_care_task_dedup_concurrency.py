@@ -110,6 +110,7 @@ def _make_service(db):
     """
     from app.data_access.arango.care_reminder_repository import ArangoCareReminderRepository
     from app.data_access.arango.plant_instance_repository import ArangoPlantInstanceRepository
+    from app.data_access.arango.task_completion_repository import ArangoTaskCompletionRepository
     from app.data_access.arango.task_repository import ArangoTaskRepository
     from app.domain.engines.care_reminder_engine import CareReminderEngine
     from app.domain.services.care_reminder_service import CareReminderService
@@ -119,6 +120,7 @@ def _make_service(db):
         CareReminderEngine(),
         task_repo=ArangoTaskRepository(db),
         plant_repo=ArangoPlantInstanceRepository(db),
+        completion=ArangoTaskCompletionRepository(db),
     )
 
 

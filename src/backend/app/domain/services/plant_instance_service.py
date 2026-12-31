@@ -18,6 +18,7 @@ from app.common.enums import (
 )
 from app.common.exceptions import DuplicateError, InvalidStatusTransitionError, NotFoundError, ValidationError
 from app.common.log_privacy import log_tenant, loggable_error
+from app.common.stored_documents import owned_or_conflict
 from app.common.tenant_guard import verify_tenant_ownership
 from app.common.types import PlantID, SlotKey, SpeciesKey
 from app.data_access.arango.base_repository import get_all_pages
@@ -195,19 +196,24 @@ class PlantInstanceService:
         return get_all_pages(self._repo, tenant_key=tenant_key)
 
     def get_plant(self, key: PlantID, tenant_key: str = "") -> PlantInstance:
-        plant = self._repo.get_or_raise(key)
-        if tenant_key:
-            verify_tenant_ownership(plant, tenant_key, "PlantInstance")
-        return plant
+        return self._get_owned_plant(key, tenant_key) if tenant_key else self._repo.get_or_raise(key)
 
     def _get_owned_plant(self, key: PlantID, tenant_key: str) -> PlantInstance:
         """Load a plant ``tenant_key`` owns, for a write (#2107).
 
         Unconditional, unlike :meth:`get_plant`'s ``if tenant_key``: an empty tenant
         is refused by :func:`verify_tenant_ownership` like a foreign one, so a write
-        path can never skip the check by passing nothing.
+        path can never skip the check by passing nothing. A stored plant that no longer satisfies the model is the
+        409 for its tenant and the 404 for every other (#1061).
         """
-        plant = self._repo.get_or_raise(key)
+        plant = owned_or_conflict(
+            lambda: self._repo.get_or_raise(key),
+            lambda: bool(tenant_key) and self._repo.stored_owner(key) == tenant_key,
+            entity="PlantInstance",
+            key=key,
+        )
+        if plant is None:
+            raise NotFoundError("PlantInstance", key)
         verify_tenant_ownership(plant, tenant_key, "PlantInstance")
         return plant
 

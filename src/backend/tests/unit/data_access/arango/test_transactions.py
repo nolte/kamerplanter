@@ -572,3 +572,42 @@ class TestTheHandleIsNotTheDriver:
                 _ = txn.collection(DOCS)._missing
             with pytest.raises(AttributeError):
                 _ = txn.aql._missing
+
+
+class TestABlockOnAnOpenTransactionJoinsIt:
+    """F-9: the repositories of one transition write in one transaction, also those that open their own."""
+
+    def test_only_the_outer_block_commits_and_both_writes_are_published_together(self):
+        db = _db()
+
+        with stream_transaction(db, write=[DOCS, EDGES]) as txn:  # type: ignore[arg-type]
+            txn.collection(DOCS).insert({"slug": "a"})
+            with stream_transaction(txn, write=[EDGES]) as joined:
+                assert joined is txn
+                joined.collection(EDGES).insert({"_from": "x/a", "_to": "x/b"})
+            assert _tx(db).commits == 0 and _tx(db).published == {}
+
+        assert (_tx(db).commits, _tx(db).aborts) == (1, 0)
+        assert {name: len(docs) for name, docs in _tx(db).published.items()} == {DOCS: 1, EDGES: 1}
+
+    def test_an_error_after_a_joined_block_takes_its_writes_back(self):
+        db = _db()
+
+        with pytest.raises(RuntimeError), stream_transaction(db, write=[DOCS]) as txn:  # type: ignore[arg-type]
+            with stream_transaction(txn, write=[DOCS]) as joined:
+                joined.collection(DOCS).insert({"slug": "a"})
+            raise RuntimeError("later")
+
+        assert (_tx(db).commits, _tx(db).aborts, _tx(db).published) == (0, 1, {})
+
+    def test_a_collection_the_open_transaction_does_not_declare_is_refused_before_anything_is_written(self):
+        db = _db()
+
+        with (
+            pytest.raises(ValueError, match=EDGES),
+            stream_transaction(db, write=[DOCS]) as txn,  # type: ignore[arg-type]
+            stream_transaction(txn, write=[DOCS, EDGES]),
+        ):
+            pytest.fail("the block ran")
+
+        assert (_tx(db).commits, _tx(db).aborts) == (0, 1)

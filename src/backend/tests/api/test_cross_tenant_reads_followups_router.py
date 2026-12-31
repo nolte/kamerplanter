@@ -40,6 +40,7 @@ from app.data_access.arango.watering_log_repository import ArangoWateringLogRepo
 from app.domain.engines.watering_engine import WateringEngine
 from app.domain.engines.watering_volume_engine import WateringVolumeEngine
 from app.domain.models.tenant_context import TenantContext
+from app.domain.services.care_reminder_service import CareReminderService
 from app.domain.services.watering_log_service import WateringLogService
 from app.domain.services.watering_service import WateringService
 from tests.support.tenant_replay import ReplayingAql, ReplayingDatabase, apply_predicates
@@ -205,7 +206,9 @@ def _watering_log_client() -> TestClient:
     collection = MagicMock()
     collection.get.side_effect = lambda key: logs.get(key)
     repo = ArangoWateringLogRepository(ReplayingDatabase(aql, {col.WATERING_LOGS: collection}))
-    service = WateringLogService(repo, WateringEngine(), MagicMock())
+    service = WateringLogService(
+        repo, WateringEngine(), MagicMock(), care_service=CareReminderService(MagicMock(), MagicMock())
+    )
     return _client(watering_logs_router, get_watering_log_service, service)
 
 

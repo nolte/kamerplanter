@@ -1,9 +1,10 @@
-from abc import ABC, abstractmethod
+from abc import abstractmethod
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 
 from app.common.enums import FrostRisk
 from app.common.types import LocationKey, PlantInstanceKey, SiteKey, SlotKey
+from app.domain.interfaces.stored_owner import IStoredOwner
 from app.domain.models.site import Location, Site, Slot
 
 
@@ -22,7 +23,14 @@ class SiteDeletion:
     location_photo_refs: tuple[str, ...] = ()
 
 
-class ISiteRepository(ABC):
+class ISiteRepository(IStoredOwner):
+    def stored_location_site(self, key: str) -> str | None:
+        """The ``site_key`` stored on the location ``key``, also of one that no longer satisfies its model.
+
+        A location names no tenant; its site does (:meth:`stored_owner`). ``None`` when nothing is known.
+        """
+        return None
+
     @abstractmethod
     def get_all_sites(self, offset: int = 0, limit: int = 50, *, tenant_key: str) -> tuple[list[Site], int]:
         """Sites, optionally narrowed to one tenant.

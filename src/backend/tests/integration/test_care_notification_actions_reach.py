@@ -11,7 +11,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from threading import Barrier, local
 from typing import Any
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from arango import ArangoClient
@@ -29,6 +29,7 @@ from app.common.enums import AdminScope, ReminderType, TenantRole
 from app.common.error_handlers import app_error_handler
 from app.common.exceptions import KamerplanterError, WriteConflictError
 from app.data_access.arango import collections as col
+from app.data_access.arango.care_reminder_repository import ArangoCareReminderRepository
 from app.data_access.arango.notification_repository import ArangoNotificationRepository
 from app.data_access.external.ha_notification_channel import HomeAssistantNotificationChannel
 from app.domain.engines.notification_channel_registry import NotificationChannelRegistry
@@ -956,6 +957,78 @@ class TestARepeatedConfirmation:
         assert [answer.status_code for answer in answers] == [200, 200], [answer.text for answer in answers]
         assert _watered(db) == (1, 1)
 
+    def test_a_confirmation_refused_by_the_other_call_is_stored_all_the_same(self, db, client, plant_row) -> None:  # noqa: ANN001
+        """F-9: a second call may hold a document of the confirmation's transaction; it was told "done" already."""
+        create, attempts = ArangoCareReminderRepository.create_confirmation_logged, []
+
+        def refused_once(self: Any, *args: Any, **kwargs: Any) -> Any:
+            attempts.append(1)
+            if len(attempts) == 1:
+                raise WriteConflictError(col.CARE_CONFIRMATIONS)
+            return create(self, *args, **kwargs)
+
+        with patch.object(ArangoCareReminderRepository, "create_confirmation_logged", refused_once):
+            answer = _act(client, plant_row, "confirm", "k1")
+
+        assert (answer.status_code, len(attempts)) == (200, 2), answer.text
+        assert _watered(db) == (1, 1)
+
+    @pytest.mark.parametrize("started", [0, -2], ids=["began after the tap", "began before the tap"])
+    @pytest.mark.parametrize("task_key", ["k1", None], ids=["the row names the task", "the row names none"])
+    def test_a_care_overview_that_confirms_first_leaves_nothing_to_repeat(
+        self, db, client, task, task_key, started
+    ) -> None:  # noqa: ANN001
+        """The overview's confirmation commits between two attempts of "Done" (#1061)."""
+        db.collection(col.NOTIFICATIONS).insert(_plant_row(task_key=task_key))
+        create, attempts = ArangoCareReminderRepository.create_confirmation_logged, []
+
+        def the_overview_first(self: Any, confirmation: Any, **kwargs: Any) -> Any:
+            attempts.append(1)
+            if len(attempts) == 1:
+                raise WriteConflictError(col.CARE_CONFIRMATIONS)
+            if len(attempts) == 2:  # the overview's
+                confirmation.confirmed_at += timedelta(seconds=started)
+            return create(self, confirmation, **kwargs)
+
+        opened, transition = [], CareReminderService.transition
+
+        def open_transition(self: Any, **kwargs: Any) -> Any:
+            opened.append(1)
+            if len(opened) == 2:
+                _confirm_in_the_overview()
+            return transition(self, **kwargs)
+
+        with (
+            patch.object(ArangoCareReminderRepository, "create_confirmation_logged", the_overview_first),
+            patch.object(CareReminderService, "transition", open_transition),
+        ):
+            answer = _act(client, "n1", "confirm")
+
+        assert answer.status_code == 200, answer.text
+        assert len(attempts) == 2, "control: refused once, then recorded by the overview alone"
+        assert _watered(db) == (1, 1)
+
+    def test_a_task_completed_just_before_the_transaction_opens_records_nothing_more(
+        self,
+        db,  # noqa: ANN001
+        client,  # noqa: ANN001
+        plant_row,  # noqa: ANN001
+    ) -> None:
+        """ "Once per announced task" is decided inside the transaction (#1061)."""
+        opened, transition = [], CareReminderService.transition
+
+        def another_first(self: Any, **kwargs: Any) -> Any:
+            opened.append(1)
+            if len(opened) == 1:
+                _confirm_in_the_overview()
+            return transition(self, **kwargs)
+
+        with patch.object(CareReminderService, "transition", another_first):
+            answer = _act(client, plant_row, "confirm", "k1")
+
+        assert (answer.status_code, len(opened)) == (200, 2), answer.text
+        assert _watered(db) == (1, 1)
+
     @pytest.mark.parametrize("tapped", ["plant", "daily"])
     def test_a_task_reopened_after_a_mistaken_tap_is_announced_and_confirmable_again(
         self,
@@ -994,6 +1067,18 @@ class TestARepeatedConfirmation:
 
         assert _act(client, plant_row, "confirm", "k1").status_code == 200
         assert _watered(db) == (1, 1)
+
+    def test_an_old_client_confirms_again_right_after_a_reopen(self, db, client, plant_row) -> None:  # noqa: ANN001
+        """The five minutes in which a call without a task counts as a repetition end with the reopen (#1061)."""
+        assert _act(client, plant_row, "confirm").status_code == 200
+        db.collection(col.TASKS).delete(_open_watering(db)["_key"])
+        assert client.post(f"{BASE}/tasks/k1/reopen").status_code == 200
+
+        for _ in range(2):
+            assert _act(client, plant_row, "confirm").status_code == 200
+
+        assert _watered(db) == (2, 2)
+        assert db.collection(col.TASKS).get("k1")["status"] == "completed"
 
     def test_an_old_row_that_names_no_task_is_closed_without_a_second_record(self, db, client, plant_row) -> None:  # noqa: ANN001
         db.collection(col.NOTIFICATIONS).insert(_plant_row("old", task_key=None, group_key="care:u1:watering"))

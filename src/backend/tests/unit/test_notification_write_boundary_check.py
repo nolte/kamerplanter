@@ -109,7 +109,6 @@ class TestItCanFail:
                     self._notification_repo.claim_escalation_level(n.key, tenant_key="t", escalation_level=1)
                     self._notification_repo.reset_escalation_level(n.key, tenant_key="t")
                     self._notification_repo.claim_care_confirmation(n, "confirm", now, reopened_at=None)
-                    self._notification_repo.release_care_confirmation(n, now)
                     self._notification_repo.create_edges(n.key, [], [])
                     self._notification_repo.purge_expired(read_before=now, unread_before=now, batch=10)
             """

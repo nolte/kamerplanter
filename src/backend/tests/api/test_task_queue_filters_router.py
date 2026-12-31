@@ -98,7 +98,7 @@ def _client(rows: list[dict[str, Any]]) -> TestClient:
     repo = ArangoTaskRepository(ReplayingDatabase(aql))
     # The real dependency resolver: the queue filters its result through it, and a
     # MagicMock would return an empty set and mask what the query returned.
-    service = TaskService(repo, MagicMock(), DependencyResolver())
+    service = TaskService(repo, MagicMock(), DependencyResolver(), completion=MagicMock())
 
     app = FastAPI()
     app.include_router(tasks_router, prefix="/api/v1/t/{tenant_slug}")

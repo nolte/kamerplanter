@@ -1,5 +1,6 @@
 from collections.abc import Callable, Sequence
-from dataclasses import replace
+from contextlib import AbstractContextManager
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, time, timedelta
 from functools import partial
 from typing import TYPE_CHECKING, Any, Protocol
@@ -20,13 +21,15 @@ from app.common.exceptions import (
     KarenzViolationError,
     NotFoundError,
     PlanError,
+    StoredDocumentInvalidError,
     TaskAlreadyClosedError,
     TaskMissingError,
     ValidationError,
     WriteConflictError,
 )
-from app.common.log_privacy import log_tenant
+from app.common.log_privacy import log_tenant, loggable_error
 from app.common.source_changes import source_change_batch
+from app.common.stored_documents import naming_what_it_was_needed_for, owned_or_conflict
 from app.common.tenant_guard import verify_tenant_ownership, verify_tenant_read_access
 from app.domain.engines.dependency_resolver import DependencyResolver
 from app.domain.engines.hst_validator import HSTValidator
@@ -34,7 +37,12 @@ from app.domain.engines.recurrence_engine import RecurrenceEngine
 from app.domain.engines.task_completion_engine import HARVEST_BATCHES, TaskCompletionEngine
 from app.domain.interfaces.attachment_repository import IAttachmentRepository
 from app.domain.interfaces.fertilizer_repository import IFertilizerRepository
-from app.domain.interfaces.task_completion_repository import ITaskCompletionRepository
+from app.domain.interfaces.task_completion_repository import (
+    ITaskCompletionRepository,
+    TransitionContext,
+    require_transition,
+    without_transaction,
+)
 from app.domain.interfaces.task_repository import ITaskRepository
 from app.domain.models.care_event import UNDO_REASON, CareEvent, CareEventInput, CareEventOrigin
 from app.domain.models.client_event import (
@@ -64,11 +72,17 @@ from app.domain.models.task_completion import (
     TaskCompletionOutcome,
     UndoWrite,
 )
+from app.domain.services.answer_time import AnswerTime
 from app.domain.services.care_event_service import check_performed_instant, check_void_allowed
-from app.domain.services.notification_propagation_service import NotificationPropagationService
+from app.domain.services.notification_propagation_service import (
+    DueRecipients,
+    NotificationPropagationService,
+    is_due_by_today,
+)
 
 if TYPE_CHECKING:
     from app.domain.services.care_event_service import CareEventService
+    from app.domain.services.care_reminder_service import CareAnswer, CareAnswered
     from app.domain.services.harvest_service import HarvestService
 
 logger = structlog.get_logger(__name__)
@@ -293,14 +307,36 @@ def _redate(task: Task, due_date: datetime | None, *, previous_due: datetime | N
 
 
 class CareTaskMirror(Protocol):
-    """The care-state bridge of a care-reminder task (REQ-022, ``CareReminderService``): confirmation, care event and
-    the next occurrence. Every path that completes or skips a task reaches it through :class:`TaskService` (#2960)."""
+    """The care state behind a care-reminder task (REQ-022, ``CareReminderService``): confirmation, care event, the
+    next occurrence and the learned interval. Every path that completes or skips a task reaches it through
+    :class:`TaskService` (#2960), in the transaction of the completion (F-9)."""
+
+    def prepare_care_task_completion(
+        self, task: Task, *, tenant_key: str, user_key: str, completion_client_event_id: str | None
+    ) -> CareAnswer | None: ...
+
+    def prepare_care_task_skip(self, task: Task, *, tenant_key: str) -> CareAnswer | None: ...
+
+    def write_care_answer(
+        self, context: TransitionContext, answer: CareAnswer, *, tenant_key: str, closed_task: Task | None = None
+    ) -> CareAnswered: ...
+
+    def learn_from(self, answered: CareAnswered, *, tenant_key: str) -> None: ...
 
     def record_care_task_completion(
         self, task: Task, *, tenant_key: str, user_key: str, completion_client_event_id: str | None = None
     ) -> object: ...
 
-    def record_care_task_skip(self, task: Task, *, tenant_key: str) -> object: ...
+
+@dataclass(frozen=True)
+class _FollowUp:
+    """What is stored together with one completion, read and computed before the transaction opens (F-9)."""
+
+    task_key: str
+    next_task: Task | None = None
+    #: Who is told about ``next_task``, if it is due already; the members are read before the transaction.
+    recipients: DueRecipients | None = None
+    care: CareAnswer | None = None
 
 
 def _is_plant_care_reminder(task: Task) -> bool:
@@ -323,14 +359,19 @@ class TaskService:
         fertilizers: IFertilizerRepository | None = None,
         care_mirror: Callable[[], CareTaskMirror] | None = None,
     ) -> None:
+        require_transition(completion, repo, missing="completion", service="TaskService")
         self._repo = repo
+        if care_mirror is not None and completion is None:
+            raise ValueError(
+                "The care state of a task is written in its completion transaction: wire `completion` too."
+            )
         #: Built only when a care-reminder task is completed or skipped (#2960): the one place every completing path -
         #: the single route, the batch, a replay - mirrors such a task into the plant's care state. Without it (unit
         #: tests, the Celery beat) a completion closes the task alone.
         self._care_mirror = care_mirror
         # The atomic completion transition (REQ-053 WP 4.3, ADR-008 phase 3 for tasks). All three are supplied by
-        # the DI factory; a service built without them (unit tests, the Celery beat) keeps the plain
-        # single-document completion and writes no care-log line.
+        # the DI factory; a service over doubles built without them keeps the plain single-document completion and
+        # writes no care-log line.
         self._completion = completion
         self._care_events = care_events
         self._harvests = harvests
@@ -1254,6 +1295,13 @@ class TaskService:
 
             structlog.get_logger().warning("task_notification_propagation_failed")
 
+    def _tell(self, context: TransitionContext, action: Callable[[NotificationPropagationService], None]) -> None:
+        """Let the notification follow inside the transition: a failure takes the whole transition back (F-9)."""
+        if self._notifications is None or not context.atomic:
+            self._propagate(action)
+            return
+        action(self._notifications.within(context))
+
     def announce_task(self, task: Task) -> None:
         """Bring the due reminder in line with *task*, best effort (REQ-030 §3.8b, #3473).
 
@@ -1349,8 +1397,16 @@ class TaskService:
             )
 
     def get_task(self, key: str, *, tenant_key: str) -> Task:
+        """The tenant's task; one that no longer satisfies the model is a 409 for its tenant, a 404 for any other."""
         self._require_tenant_key(tenant_key, "get_task")
-        task = self._repo.get_task_or_raise(key)
+        task = owned_or_conflict(
+            lambda: self._repo.get_task_or_raise(key),
+            lambda: self._repo.stored_owner(key) == tenant_key,
+            entity="Task",
+            key=key,
+        )
+        if task is None:
+            raise NotFoundError("Task", key)
         verify_tenant_ownership(task, tenant_key, "Task")
         return task
 
@@ -1380,6 +1436,9 @@ class TaskService:
             self._require_member_assignee(user_key, tenant_key)
         except NotFoundError:
             return None
+        except PydanticValidationError as exc:
+            # Whether the assignee left cannot be told: the series goes on as it was (#1061).
+            logger.warning("task_completion.assignee_unreadable", entity=exc.title)
         return user_key
 
     def create_task(self, task: Task, *, actor_user_key: str = "") -> Task:
@@ -1933,54 +1992,147 @@ class TaskService:
         )
         return replace(domain, document={**domain.document, "batch_id": batch_id})
 
-    def _commit_completions(self, writes: list[CompletionWrite], tasks: list[Task], *, tenant_key: str) -> list[Task]:
-        """Store the prepared completions; one transaction when the transition is wired, else task by task."""
+    def _commit_completions(
+        self,
+        writes: list[CompletionWrite],
+        tasks: list[Task],
+        follow_ups: list[_FollowUp],
+        mirror: CareTaskMirror | None,
+        *,
+        tenant_key: str,
+        time: AnswerTime,
+    ) -> tuple[list[Task], list[CareAnswered]]:
+        """Store the prepared completions with everything that belongs to them, in ONE transaction (F-9).
+
+        That is the task, its care-log line and specialist document, the next occurrence, the care state and the
+        in-app notification. ``tasks`` are the tasks as the completion stores them. Answers the stored tasks and what
+        the plants' intervals can be learned from, which the caller does after the commit.
+        """
+        answered: list[CareAnswered] = []
+        follow_up = partial(
+            self._store_follow_ups, follow_ups=follow_ups, mirror=mirror, answered=answered, tenant_key=tenant_key
+        )
         if self._completion is not None:
-            self._completion.complete(writes, tenant_key=tenant_key)
-            return [self._repo.get_task_or_raise(write.task_key) for write in writes]
-        return [self._repo.update_task(task.key or "", task) for task in tasks]
+            self._completion.complete(writes, tenant_key=tenant_key, follow_up=follow_up, spent_seconds=time.spent())
+            return [self._repo.get_task_or_raise(write.task_key) for write in writes], answered
+        stored = [self._repo.update_task(task.key or "", task) for task in tasks]
+        with self._transition(tenant_key=tenant_key) as context:
+            follow_up(context)
+        return stored, answered
 
-    def _mirror_care_completion(
-        self, task: Task, *, tenant_key: str, actor: CompletionActor | None, client_event_id: str | None
+    def _transition(self, *, tenant_key: str) -> AbstractContextManager[TransitionContext]:
+        """The transaction of the transition; the service's own repository for one built without it (unit tests)."""
+        if self._completion is not None:
+            return self._completion.transition(tenant_key=tenant_key)
+        return without_transaction(tasks=self._repo)
+
+    def _store_follow_ups(
+        self,
+        context: TransitionContext,
+        *,
+        follow_ups: list[_FollowUp],
+        mirror: CareTaskMirror | None,
+        answered: list[CareAnswered],
+        tenant_key: str,
     ) -> None:
-        """Mirror a completed care-reminder task of a plant into its care state; the performer is the caller (§32.8).
+        """Write what belongs to each completion; ``answered`` holds afterwards what can be learned from."""
+        stored = [self._store_follow_up(context, each, mirror, tenant_key=tenant_key) for each in follow_ups]
+        answered[:] = [care for care in stored if care is not None]
 
-        The dedup key is THIS request's id, never the task's stored one: a completion without an id after a reopen
-        leaves an earlier completion's id on the task. A completion without a verified caller mirrors nothing.
+    def _mirror_for(self, tasks: list[Task], actor: CompletionActor | None) -> CareTaskMirror | None:
+        """The care service, built once for all ``tasks`` and only if one of them is a plant's care reminder.
+
+        A completion without a verified caller leaves the care state alone: a care event names who did it (§32.8).
         """
         build = self._care_mirror
-        if build is None or actor is None or not _is_plant_care_reminder(task):
-            return
-        mirror: CareTaskMirror = build()
-        mirror.record_care_task_completion(
-            task, tenant_key=tenant_key, user_key=actor.user_key, completion_client_event_id=client_event_id
-        )
+        if build is None or actor is None or not any(_is_plant_care_reminder(task) for task in tasks):
+            return None
+        return build()
 
-    def _after_completion(
+    def _prepare_follow_up(
         self,
-        completed: Task,
-        as_stored: Task,
+        task: Task,
+        mirror: CareTaskMirror | None,
+        recipients: DueRecipients | None,
         *,
         tenant_key: str,
         actor: CompletionActor | None,
-        client_event_id: str | None = None,
-    ) -> None:
-        """What follows the committed completion: dependents, the next occurrence, the notification and, last, the
-        care-state mirror of a care reminder (not atomic)."""
+        stamp: ClientEventStamp | None,
+    ) -> _FollowUp:
+        """*task* is the task as the completion stores it, ``stamp`` the id of THIS request - never read off the task: a
+        completion without an id after a reopen leaves the id of the earlier completion on it."""
+        next_task = self.next_occurrence_of(task)
+        if next_task is not None and recipients is not None and is_due_by_today(next_task.due_date):
+            recipients = self._readable_recipients(recipients, next_task)
+        care: CareAnswer | None = None
+        if mirror is not None and actor is not None and _is_plant_care_reminder(task):
+            care = mirror.prepare_care_task_completion(
+                task,
+                tenant_key=tenant_key,
+                user_key=actor.user_key,
+                completion_client_event_id=stamp.client_event_id if stamp is not None else None,
+            )
+        return _FollowUp(task.key or "", next_task, recipients, care)
+
+    def _due_recipients(self, tenant_key: str) -> DueRecipients | None:
+        return self._notifications.due_recipients_of(tenant_key) if self._notifications is not None else None
+
+    @staticmethod
+    def _readable_recipients(recipients: DueRecipients, next_task: Task) -> DueRecipients | None:
+        """*recipients* with the members of *next_task* read now, not in the transaction.
+
+        ``None`` when a membership or an account cannot be read: the completion counts, and the daily run announces
+        the task once it can (#1061).
+        """
+        try:
+            recipients.of(next_task, [])
+        except PydanticValidationError as exc:
+            logger.warning(
+                "task_completion.recipients_unreadable", after=next_task.parent_recurring_task_key, entity=exc.title
+            )
+            return None
+        return recipients
+
+    def _store_follow_up(
+        self, context: TransitionContext, follow_up: _FollowUp, mirror: CareTaskMirror | None, *, tenant_key: str
+    ) -> CareAnswered | None:
+        """The next occurrence, the notifications and the care state of one completed task, in its transaction."""
+        with naming_what_it_was_needed_for(f"task '{follow_up.task_key}'"):
+            completed = context.tasks.get_task_or_raise(follow_up.task_key)
+            next_task = follow_up.next_task
+            if next_task is not None and not self._has_next_occurrence(context.tasks, completed, tenant_key=tenant_key):
+                created = context.tasks.create_task(next_task)
+                if follow_up.recipients is not None:
+                    self._tell(
+                        context, lambda p: p.sync_task_due_notification(created, recipients=follow_up.recipients)
+                    )
+            # Mark the task's open due notification done (badge drops, #742).
+            self._tell(context, lambda p: p.on_task_completed(completed))
+            if mirror is None or follow_up.care is None:
+                return None
+            return mirror.write_care_answer(context, follow_up.care, tenant_key=tenant_key, closed_task=completed)
+
+    def _after_completion(self, as_stored: Task) -> None:
+        """What follows the committed completion on its own: dependent tasks (not atomic)."""
         # Reschedule dependents if late. Coerce both operands to timezone-aware UTC first: a date-only due_date is
-        # stored naive and would otherwise crash the comparison (and abort the recurrence spawn below).
+        # stored naive and would otherwise crash the comparison.
         due_aware = _as_aware_utc(as_stored.due_date)
         completed_aware = _as_aware_utc(as_stored.completed_at)
         if due_aware and completed_aware and completed_aware > due_aware:
-            self._reschedule_dependents(as_stored.key or "", as_stored)
+            try:
+                self._reschedule_dependents(as_stored.key or "", as_stored)
+            except PydanticValidationError as exc:
+                # A task beside it that can no longer be read: this one is completed and stored (#1061).
+                logger.error("task_completion.dependents_unreadable", task_key=as_stored.key, entity=exc.title)
 
-        # Create next recurring task if applicable
-        if as_stored.recurrence_rule:
-            self._create_next_recurring_task(completed, tenant_key=tenant_key)
-
-        # Mark the task's open due notification done (badge drops, #742).
-        self._propagate(lambda p: p.on_task_completed(completed))
-        self._mirror_care_completion(completed, tenant_key=tenant_key, actor=actor, client_event_id=client_event_id)
+    def _learn(self, answered: list[CareAnswered], *, tenant_key: str) -> None:
+        """Let the plants' intervals follow what was just confirmed; a failure is logged by the care service."""
+        build = self._care_mirror
+        if build is None or not answered:
+            return
+        mirror: CareTaskMirror = build()
+        for each in answered:
+            mirror.learn_from(each, tenant_key=tenant_key)
 
     @source_change_batch()
     def complete_task(
@@ -2002,8 +2154,9 @@ class TaskService:
         With an ``actor`` and a task bound to a bed the care event (``trigger = task``) and — per §12.1 — the
         ``watering_events`` / ``feeding_events`` / ``harvest_batches`` document are written in the same stream
         transaction as the status change (GP-FR-083, GP-ACC-024): an error in any of them leaves the task as it was.
-        A task without a bed, or a caller without an actor, closes the task alone. The recurrence spawn, the
-        dependents and the notification follow the commit (their own ADR-008 strand, E-02).
+        A task without a bed, or a caller without an actor, logs none. The next occurrence, the in-app notification
+        and, for a care reminder, the plant's care state are stored in that same transaction (F-9): either the task is
+        done and everything says so, or nothing changed. Dependents and the learned interval follow the commit.
         """
         updated, as_stored = self._commit_completion(
             key,
@@ -2016,14 +2169,9 @@ class TaskService:
             details=details,
             actor=actor,
             stamp=stamp,
+            time=AnswerTime("task_completion"),
         )
-        self._after_completion(
-            updated,
-            as_stored,
-            tenant_key=tenant_key,
-            actor=actor,
-            client_event_id=stamp.client_event_id if stamp is not None else None,
-        )
+        self._after_completion(as_stored)
         return updated
 
     def _commit_completion(
@@ -2039,24 +2187,33 @@ class TaskService:
         details: TaskCompletionDetails | None,
         actor: CompletionActor | None,
         stamp: ClientEventStamp | None,
+        time: AnswerTime,
     ) -> tuple[Task, Task]:
-        """Load, prepare and commit one completion; the follow-ups are the caller's. ``(as committed, as loaded)``."""
+        """Load, prepare and commit one completion. ``(as committed, as prepared)``."""
         task = self._task_for_completion(key, tenant_key=tenant_key)
-        prepared = self._prepare_completion(
-            task,
-            completion_notes=completion_notes,
-            actual_minutes=actual_minutes,
-            photo_refs=photo_refs,
-            difficulty_rating=difficulty_rating,
-            quality_rating=quality_rating,
-            details=details,
-            actor=actor,
-            tenant_key=tenant_key,
-            taken_batch_ids=set(),
-            stamp=stamp,
+        mirror = self._mirror_for([task], actor)
+        with naming_what_it_was_needed_for(f"task '{key}'"):
+            prepared = self._prepare_completion(
+                task,
+                completion_notes=completion_notes,
+                actual_minutes=actual_minutes,
+                photo_refs=photo_refs,
+                difficulty_rating=difficulty_rating,
+                quality_rating=quality_rating,
+                details=details,
+                actor=actor,
+                tenant_key=tenant_key,
+                taken_batch_ids=set(),
+                stamp=stamp,
+            )
+            follow_up = self._prepare_follow_up(
+                task, mirror, self._due_recipients(tenant_key), tenant_key=tenant_key, actor=actor, stamp=stamp
+            )
+        stored, answered = self._commit_completions(
+            [prepared], [task], [follow_up], mirror, tenant_key=tenant_key, time=time
         )
-        updated = self._commit_completions([prepared], [task], tenant_key=tenant_key)[0]
-        return updated, task
+        self._learn(answered, tenant_key=tenant_key)
+        return stored[0], task
 
     @source_change_batch()
     def complete_task_once(
@@ -2114,9 +2271,11 @@ class TaskService:
         if self._tombstoned(stamps, tenant_key=tenant_key):
             raise ClientEventDeletedError()
         committed: tuple[Task, Task] | None = None
+        time = AnswerTime("task_completion")
         for attempt in range(_CLIENT_WRITE_ATTEMPTS):
-            # Only the commit of the completion may lead to the replay path: a follow-up error after the commit
-            # (the next occurrence, the notification) surfaces as it does without an id.
+            # Only the commit of the completion may lead to the replay path. It holds the next occurrence and the
+            # notification as well (F-9), so a lost race over one of them is tried again like one over the task. An
+            # error after the commit (the dependents) surfaces as it does without an id.
             try:
                 committed = self._commit_completion(
                     key,
@@ -2129,6 +2288,7 @@ class TaskService:
                     details=details,
                     actor=actor,
                     stamp=stamp,
+                    time=time,
                 )
             except (TaskAlreadyClosedError, DuplicateError, WriteConflictError) as exc:
                 if isinstance(exc, DuplicateError) and not is_client_event_conflict(exc.details):
@@ -2144,21 +2304,39 @@ class TaskService:
         if committed is None:  # pragma: no cover - the loop breaks with a commit or raises
             raise AssertionError("unreachable")
         updated, as_stored = committed
-        self._after_completion(
-            updated, as_stored, tenant_key=tenant_key, actor=actor, client_event_id=stamp.client_event_id
-        )
+        self._after_completion(as_stored)
         return TaskCompletionOutcome(updated, client_event_id=stamp.client_event_id)
 
     def _replayed_completion(
         self, replayed: Task, stamp: ClientEventStamp, *, tenant_key: str, actor: CompletionActor | None
     ) -> TaskCompletionOutcome:
-        """A replay runs the care mirror again - a first attempt may have died between its commit and the mirror -
-        unless the task was reopened since; the mirror is idempotent per id (REQ-053 WP 9.3)."""
+        """The completion stored before, with the next occurrence and the notification of that time (F-9).
+
+        The next occurrence and the notification were committed with it, so nothing of them is written again. Only the
+        care state is asked for once more: a completion of an earlier version may have died before it."""
         if replayed.status == TaskStatus.COMPLETED.value:
-            self._mirror_care_completion(
-                replayed, tenant_key=tenant_key, actor=actor, client_event_id=stamp.client_event_id
-            )
+            self._repeat_care_completion(replayed, stamp, tenant_key=tenant_key, actor=actor)
         return TaskCompletionOutcome(replayed, replayed=True, client_event_id=stamp.client_event_id)
+
+    def _repeat_care_completion(
+        self, replayed: Task, stamp: ClientEventStamp, *, tenant_key: str, actor: CompletionActor | None
+    ) -> None:
+        """Make up for a care state a version before F-9 lost; written once per id of the request (WP 9.3).
+
+        The completion itself is stored. A plant that cannot be read any more keeps nothing from being answered so.
+        """
+        mirror = self._mirror_for([replayed], actor)
+        if mirror is None or actor is None:
+            return
+        try:
+            mirror.record_care_task_completion(
+                replayed,
+                tenant_key=tenant_key,
+                user_key=actor.user_key,
+                completion_client_event_id=stamp.client_event_id,
+            )
+        except (PydanticValidationError, StoredDocumentInvalidError) as exc:
+            logger.warning("task_completion.care_state_unreadable", task_key=replayed.key, error=loggable_error(exc))
 
     def _reschedule_dependents(self, key: str, task: Task) -> None:
         # ``tenant_key`` is part of the guard, not an optional extra: the
@@ -2194,20 +2372,22 @@ class TaskService:
                 _redate(dep_task, datetime.fromisoformat(r["new_due_date"]), previous_due=dep_task.due_date)
                 self.announce_task(self._repo.update_task(r["task_key"], dep_task))
 
-    def _create_next_recurring_task(self, completed_task: Task, *, tenant_key: str) -> Task | None:
-        """Create the next instance of a recurring task after completion - once per task, not once per completion.
+    @staticmethod
+    def _has_next_occurrence(tasks: ITaskRepository, completed: Task, *, tenant_key: str) -> bool:
+        """Whether an earlier completion of this task created the next one: once per task, not once per completion.
 
         A task that was reopened may have spawned its next occurrence already; that one stays (it may be edited,
         assigned or done by now), and the completion that follows the reopen adds no second one (#3367, operator
         decision 2026-12-25). A reopen is the one transition back from ``completed``, so only a reopened task pays the
-        lookup. Check and create are not one statement: like every follow-up of a completion this runs after the commit.
+        lookup. Asked in the transaction that closes the task, so two completions cannot both read "no" (F-9).
         """
-        if not completed_task.recurrence_rule:
-            return None
+        return completed.reopened_at is not None and tasks.has_recurrence_follow_up(
+            completed.key or "", tenant_key=tenant_key
+        )
 
-        if completed_task.reopened_at is not None and self._repo.has_recurrence_follow_up(
-            completed_task.key or "", tenant_key=tenant_key
-        ):
+    def next_occurrence_of(self, completed_task: Task) -> Task | None:
+        """The next task of a recurring one, built and not stored; ``None`` when nothing recurs or the series ended."""
+        if not completed_task.recurrence_rule:
             return None
 
         # Check end date
@@ -2219,7 +2399,7 @@ class TaskService:
         if next_dt is None:
             return None
 
-        new_task = Task(
+        return Task(
             tenant_key=completed_task.tenant_key,
             name=completed_task.name,
             name_de=completed_task.name_de,
@@ -2251,9 +2431,6 @@ class TaskService:
             recurrence_end_date=completed_task.recurrence_end_date,
             parent_recurring_task_key=completed_task.key,
         )
-        created = self._repo.create_task(new_task)
-        self.announce_task(created)
-        return created
 
     def _compute_next_recurrence(self, rule: str, after: datetime) -> datetime | None:
         """Delegate to the shared :class:`RecurrenceEngine` (kept for callers/tests).
@@ -2263,24 +2440,39 @@ class TaskService:
         """
         return self._recurrence.next_occurrence(rule, after)
 
+    @source_change_batch()
     def skip_task(self, key: str, *, tenant_key: str, reason: str | None = None) -> Task:
-        """Close an open task as not done; ``reason`` becomes its note (``completion_notes``)."""
+        """Close an open task as not done; ``reason`` becomes its note (``completion_notes``).
+
+        The skip sibling of :meth:`complete_task`, for the single route and the batch: task, notification and, for a
+        care reminder, the plant's care state (#2960) are stored in one transaction (F-9).
+        """
         task = self.get_task(key, tenant_key=tenant_key)
+        self._require_skippable(task)
+        build = self._care_mirror
+        mirror = build() if build is not None and _is_plant_care_reminder(task) else None
+        task.settle_reminder_type()  # the care state asks for it
+        with naming_what_it_was_needed_for(f"task '{key}'"):
+            care = mirror.prepare_care_task_skip(task, tenant_key=tenant_key) if mirror is not None else None
+        with self._transition(tenant_key=tenant_key) as context, naming_what_it_was_needed_for(f"task '{key}'"):
+            # Read again: what somebody else changed since is neither overwritten nor skipped a second time.
+            current = context.tasks.get_task_or_raise(key)
+            self._require_skippable(current)
+            current.settle_reminder_type()
+            current.status = TaskStatus.SKIPPED
+            current.completed_at = datetime.now(UTC)
+            if reason is not None:
+                current.completion_notes = reason
+            updated = context.tasks.update_task(key, current)
+            self._tell(context, lambda p: p.on_task_completed(updated))
+            if mirror is not None and care is not None:
+                mirror.write_care_answer(context, care, tenant_key=tenant_key, closed_task=updated)
+        return updated
+
+    @staticmethod
+    def _require_skippable(task: Task) -> None:
         if task.status not in ("pending", "in_progress"):
             raise ValidationError(f"Cannot skip task in status '{task.status}'.")
-        task.settle_reminder_type()
-        task.status = "skipped"
-        task.completed_at = datetime.now(UTC)
-        if reason is not None:
-            task.completion_notes = reason
-        updated = self._repo.update_task(key, task)
-        self._propagate(lambda p: p.on_task_completed(updated))
-        # The skip sibling of the completion mirror (#2960): the single route and the batch both skip through here.
-        build = self._care_mirror
-        if build is not None and _is_plant_care_reminder(updated):
-            mirror: CareTaskMirror = build()
-            mirror.record_care_task_skip(updated, tenant_key=tenant_key)
-        return updated
 
     # ── Suggestions (REQ-053 GP-FR-086, GP-API-040) ──
     #
@@ -2703,7 +2895,7 @@ class TaskService:
                     failed.append({"key": tk, "error": f"Unknown action: {action}", "code": None})
                     continue
                 succeeded.append(tk)
-            except (NotFoundError, ValidationError) as e:
+            except (NotFoundError, ValidationError, StoredDocumentInvalidError, WriteConflictError) as e:
                 failed.append({"key": tk, "error": str(e), "code": e.error_code})
         return succeeded, failed
 
@@ -2726,16 +2918,23 @@ class TaskService:
                 f"A batch completes at most {MAX_BATCH_COMPLETION} tasks.",
                 details=[{"field": "task_keys", "message": f"at most {MAX_BATCH_COMPLETION}"}],
             )
+        time = AnswerTime("task_completion")  # one bound for all attempts
         if client_event_id is None:
             return self._batch_complete_pass(
-                keys, completion_notes, tenant_key=tenant_key, details=details, actor=actor, stamps={}
+                keys, completion_notes, tenant_key=tenant_key, details=details, actor=actor, stamps={}, time=time
             )
         digest = self._completion_digest(keys, actor=actor, completion_notes=completion_notes, details=details)
         stamps = {key: ClientEventStamp(batch_item_client_event_id(client_event_id, key), digest) for key in keys}
         for attempt in range(_CLIENT_WRITE_ATTEMPTS):
             try:
                 return self._batch_complete_pass(
-                    keys, completion_notes, tenant_key=tenant_key, details=details, actor=actor, stamps=stamps
+                    keys,
+                    completion_notes,
+                    tenant_key=tenant_key,
+                    details=details,
+                    actor=actor,
+                    stamps=stamps,
+                    time=time,
                 )
             except (TaskAlreadyClosedError, DuplicateError, WriteConflictError) as exc:
                 # A task of the batch was closed, or its id taken, between the pass's reads and its commit - by a
@@ -2756,6 +2955,7 @@ class TaskService:
         details: TaskCompletionDetails | None,
         actor: CompletionActor | None,
         stamps: dict[str, ClientEventStamp],
+        time: AnswerTime,
     ) -> tuple[list[str], list[dict[str, str]]]:
         """One attempt at a batch completion; ``stamps`` (per task) is empty without a ``client_event_id``."""
         # Per task (WP 9.3): a task its id closed before is a replay - succeeded, nothing written for it.
@@ -2770,18 +2970,24 @@ class TaskService:
         ]
         # All keys first: a foreign or unknown one is a 404 for the whole batch (GP-API-032) — before any write and
         # before any status is judged, so the answer cannot tell a foreign task from an absent one.
-        tasks = [
-            self._task_for_completion(key, tenant_key=tenant_key)
-            for key in keys
-            if key not in replayed and key not in deleted
-        ]
-        prepared: list[CompletionWrite] = []
-        ready: list[Task] = []
-        taken_batch_ids: set[str] = set()
-        for task in tasks:
+        tasks: list[Task] = []
+        for key in keys:
+            if key in replayed or key in deleted:
+                continue
             try:
-                prepared.append(
-                    self._prepare_completion(
+                tasks.append(self._task_for_completion(key, tenant_key=tenant_key))
+            except StoredDocumentInvalidError as e:  # the tenant's own task (#1061)
+                failed.append({"key": key, "error": str(e), "code": e.error_code})
+        ready: list[tuple[CompletionWrite, Task, _FollowUp]] = []
+        taken_batch_ids: set[str] = set()
+        mirror = self._mirror_for(tasks, actor)
+        recipients = self._due_recipients(tenant_key)
+        for task in tasks:
+            stamp = stamps.get(task.key or "")
+            time.require_time_to_store()
+            try:
+                with naming_what_it_was_needed_for(f"task '{task.key}'"):
+                    write = self._prepare_completion(
                         task,
                         completion_notes=completion_notes,
                         actual_minutes=None,
@@ -2792,13 +2998,16 @@ class TaskService:
                         actor=actor,
                         tenant_key=tenant_key,
                         taken_batch_ids=taken_batch_ids,
-                        stamp=stamps.get(task.key or ""),
+                        stamp=stamp,
                     )
-                )
-                ready.append(task)
-            except (ValidationError, KarenzViolationError, TaskAlreadyClosedError) as e:
-                # Not completable (closed already, another status, missing photo) or a harvest inside its safety
-                # interval: this task is reported with its code and left out. A refused reference of the care fields
+                    follow_up = self._prepare_follow_up(
+                        task, mirror, recipients, tenant_key=tenant_key, actor=actor, stamp=stamp
+                    )
+                ready.append((write, task, follow_up))
+            except (ValidationError, KarenzViolationError, TaskAlreadyClosedError, StoredDocumentInvalidError) as e:
+                # Not completable (closed already, another status, missing photo), a harvest inside its safety
+                # interval, or a record it depends on that can no longer be read (#1061): this task is reported with
+                # its code and left out. A refused reference of the care fields
                 # (a plant outside the bed) is the request's error and fails the whole batch with its own code.
                 failed.append({"key": task.key or "", "error": str(e), "code": e.error_code})
         # A replayed task gets its care mirror again, like a replay of the single route (idempotent per id).
@@ -2806,36 +3015,28 @@ class TaskService:
             if task.status == TaskStatus.COMPLETED.value:
                 self._guarded_follow_up(
                     task,
-                    partial(
-                        self._mirror_care_completion,
-                        task,
-                        tenant_key=tenant_key,
-                        actor=actor,
-                        client_event_id=stamps[key].client_event_id,
-                    ),
+                    partial(self._repeat_care_completion, task, stamps[key], tenant_key=tenant_key, actor=actor),
                 )
         if not ready:
             return [key for key in keys if key in replayed], failed
-        stored = self._commit_completions(prepared, ready, tenant_key=tenant_key)
-        for completed, as_stored in zip(stored, ready, strict=True):
-            stamp = stamps.get(as_stored.key or "")
-            self._guarded_follow_up(
-                completed,
-                partial(
-                    self._after_completion,
-                    completed,
-                    as_stored,
-                    tenant_key=tenant_key,
-                    actor=actor,
-                    client_event_id=stamp.client_event_id if stamp is not None else None,
-                ),
-            )
+        completed = [task for _, task, _ in ready]
+        stored, answered = self._commit_completions(
+            [write for write, _, _ in ready],
+            completed,
+            [follow_up for _, _, follow_up in ready],
+            mirror,
+            tenant_key=tenant_key,
+            time=time,
+        )
+        for as_stored in completed:
+            self._guarded_follow_up(as_stored, partial(self._after_completion, as_stored))
+        self._learn(answered, tenant_key=tenant_key)
         done = replayed | {task.key or "" for task in stored}
         return [key for key in keys if key in done], failed
 
     @staticmethod
     def _guarded_follow_up(task: Task, follow_up: Callable[[], None]) -> None:
-        """The batch is committed: one task's follow-up (care mirror, next occurrence, notification) failing must not
+        """The batch is committed: one task's dependents, or the repeated care state of a replay, failing must not
         turn the answer into a 500 for tasks that are completed, nor starve the follow-up of the rest."""
         try:
             follow_up()

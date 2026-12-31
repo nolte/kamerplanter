@@ -79,7 +79,7 @@ def _build(account_type: str, tenant_key: str = TENANT_A) -> tuple[TestClient, _
 
     aql = ReplayingAql().route(_LOOKUP_MARKER, _lookup)
     db = ReplayingDatabase(aql, {col.TASKS: tasks, col.HAS_TASK: has_task})
-    service = TaskService(ArangoTaskRepository(db), MagicMock(), MagicMock())
+    service = TaskService(ArangoTaskRepository(db), MagicMock(), MagicMock(), completion=MagicMock())
     entity_guard = _RecordingEntityGuard()
 
     app = FastAPI()
@@ -280,7 +280,7 @@ class TestTenantIsolation:
 
         aql = ReplayingAql().route(_LOOKUP_MARKER, _lookup)
         db = ReplayingDatabase(aql, {col.TASKS: tasks, col.HAS_TASK: has_task})
-        service = TaskService(ArangoTaskRepository(db), MagicMock(), MagicMock())
+        service = TaskService(ArangoTaskRepository(db), MagicMock(), MagicMock(), completion=MagicMock())
 
         from app.common.dependencies import get_task_service
 

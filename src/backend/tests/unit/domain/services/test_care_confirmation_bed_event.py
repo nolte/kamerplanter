@@ -209,7 +209,6 @@ def test_a_care_task_completion_logs_the_same_event() -> None:
         CareProfile(_key="cp-1", plant_key="plant-1"),
         ReminderType.WATERING,
     )
-    service.complete_care_task_with_log = lambda *a, **k: None  # type: ignore[method-assign]
 
     service.record_care_task_completion(task, tenant_key=OWN, user_key="u-queue")
 

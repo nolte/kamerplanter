@@ -27,7 +27,7 @@ Wiederholung und Nachzug haben je genau einen Besitzer. Aufgaben, Pflegeerinneru
 | 1 — Recurrence-Engine | Gespeicherte Regeln sind `RRULE`. Einige Stellen rechnen noch selbst; ein Test verhindert neue. |
 | 2 — Intervall | Umgesetzt. |
 | 3 — Propagation | Umgesetzt. Ein Prüfer im Pflicht-Job lehnt jeden Schreibzugriff am Dienst vorbei ab. |
-| 4 — Abschluss | Umgesetzt für Aufgaben; Erinnerung und Benachrichtigung ziehen danach nach, noch nicht in derselben Transaktion. |
+| 4 — Abschluss | Umgesetzt für Aufgaben und Pflegeerinnerungen: Aufgabe, Bestätigung, Folgeaufgabe und Benachrichtigung stehen in einer Transaktion. Offen ist die Bestätigung eines Gießplan-Termins für einen ganzen Durchlauf. |
 
 ## Konsequenzen
 
@@ -41,7 +41,7 @@ Wiederholung und Nachzug haben je genau einen Besitzer. Aufgaben, Pflegeerinneru
 
 - Der Umbau betrifft große Dateien und kollidiert mit paralleler Arbeit daran.
 - Der Prüfer sieht einen Schreibzugriff am falschen Ort, aber keinen fehlenden Nachzug. Dafür braucht jede Kante einen Test.
-- Der Nachzug ist best-effort: Scheitert er, bleibt die Benachrichtigung bis zum Morgenversand auf dem alten Stand.
+- Außerhalb des Abschlusses ist der Nachzug best-effort: Scheitert er, bleibt die Benachrichtigung bis zum Morgenversand auf dem alten Stand.
 
 ## Bewertete Alternativen
 

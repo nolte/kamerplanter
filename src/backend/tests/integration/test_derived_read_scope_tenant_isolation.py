@@ -47,6 +47,7 @@ from app.data_access.arango.graph_repository import ArangoGraphRepository
 from app.data_access.arango.harvest_repository import ArangoHarvestRepository
 from app.data_access.arango.site_repository import ArangoSiteRepository
 from app.data_access.arango.species_repository import ArangoSpeciesRepository
+from app.data_access.arango.task_completion_repository import ArangoTaskCompletionRepository
 from app.data_access.arango.task_repository import ArangoTaskRepository
 from app.data_access.arango.watering_log_repository import ArangoWateringLogRepository
 from app.domain.engines.dependency_resolver import DependencyResolver
@@ -255,7 +256,9 @@ def db(database):
 
 
 def _task_service(db) -> TaskService:
-    return TaskService(ArangoTaskRepository(db), HSTValidator(), DependencyResolver())
+    return TaskService(
+        ArangoTaskRepository(db), HSTValidator(), DependencyResolver(), completion=ArangoTaskCompletionRepository(db)
+    )
 
 
 def _client(overrides: dict, *, tenant_key: str = TENANT_A, slug: str = SLUG_A):
@@ -325,7 +328,9 @@ class TestFertilizerNamesResolveInsideTheTenant:
                 ],
             }
         )
-        service = WateringLogService(ArangoWateringLogRepository(db), WateringEngine(), ArangoSiteRepository(db))
+        service = WateringLogService(
+            ArangoWateringLogRepository(db), WateringEngine(), ArangoSiteRepository(db), care_service=MagicMock()
+        )
         client = _client({get_watering_log_service: lambda: service})
 
         response = client.get(f"/api/v1/t/{SLUG_A}/watering-logs/log-a")

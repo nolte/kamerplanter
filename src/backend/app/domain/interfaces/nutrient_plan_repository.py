@@ -1,11 +1,12 @@
-from abc import ABC, abstractmethod
+from abc import abstractmethod
 from typing import Any
 
 from app.common.types import FertilizerKey, NutrientPlanKey, NutrientPlanPhaseEntryKey
+from app.domain.interfaces.stored_owner import IStoredOwner
 from app.domain.models.nutrient_plan import NutrientPlan, NutrientPlanPhaseEntry
 
 
-class INutrientPlanRepository(ABC):
+class INutrientPlanRepository(IStoredOwner):
     # ── Plan CRUD ────────────────────────────────────────────────────
 
     @abstractmethod

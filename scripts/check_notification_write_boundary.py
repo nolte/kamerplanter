@@ -23,7 +23,7 @@ Counting definition (the shared vocabulary, F-6 acceptance-1)
 
 A **site** is a call to a mutating method — ``create``, ``update``, ``delete``,
 ``mark_read``, ``mark_acted``, ``claim_escalation_level``,
-``reset_escalation_level``, ``claim_care_confirmation``, ``release_care_confirmation``,
+``reset_escalation_level``, ``claim_care_confirmation``,
 ``create_edges``, ``purge_expired``: the write half of ``INotificationRepository`` —
 on a receiver this scan resolves to a notification repository, in any module
 except the owner (``notification_propagation_service.py``).
@@ -164,7 +164,6 @@ MUTATING_METHODS = frozenset(
         "claim_escalation_level",
         "reset_escalation_level",
         "claim_care_confirmation",
-        "release_care_confirmation",
         "create_edges",
         "purge_expired",
     }

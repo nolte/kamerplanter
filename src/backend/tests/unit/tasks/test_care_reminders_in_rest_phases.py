@@ -27,6 +27,7 @@ from app.domain.models.task import Task
 from app.domain.services.care_reminder_service import CareReminderService, PlantInPhase
 from app.domain.services.notification_propagation_service import NotificationPropagationService
 from tests.support.care_daily_run import run_care_reminders
+from tests.support.transition_fakes import answer_by_log
 from tests.unit.domain.services.care_task_fakes import FakeTaskRepo
 from tests.unit.domain.services.notification_fakes import FakeNotificationRepo
 
@@ -216,7 +217,9 @@ def test_no_path_creates_a_watering_task_for_a_plant_in_dry_storage() -> None:
     """A watering logged in dry storage is recorded; it does not schedule the next one."""
     world = _World("dry_storage")
 
-    assert world.service.advance_watering_task_after_log(PLANT, tenant_key=TENANT) is None
+    answered = answer_by_log(world.service, PLANT, tenant_key=TENANT)
+
+    assert answered is not None and answered.next_task is None
     assert world.tasks.store == []
 
 

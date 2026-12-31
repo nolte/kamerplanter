@@ -14,7 +14,7 @@ from app.data_access.arango import collections as col
 from app.data_access.arango.base_repository import BaseArangoRepository
 from app.data_access.arango.client_event_tombstones import record_tombstone, tombstoned_ids
 from app.data_access.arango.conflicts import UNIQUE_CONSTRAINT_VIOLATED, WRITE_WRITE_CONFLICT
-from app.data_access.arango.document_reads import get_document
+from app.data_access.arango.document_reads import get_document, readable_rows
 from app.data_access.arango.query_builder import aql_field
 from app.data_access.arango.tenant_scope import readable_or_null, tenant_union_predicate
 from app.data_access.arango.transactions import StreamTransaction, stream_transaction
@@ -745,7 +745,8 @@ class ArangoTaskRepository(BaseArangoRepository[Task], ITaskRepository):
                 ),
             ),
         )
-        return [Task(**self._from_doc(doc)) for doc in cursor]
+        # A task that can no longer be read is left out: the completion then reads it by key and refuses it by name.
+        return readable_rows(Task, (self._from_doc(doc) for doc in cursor), read="completion_replays")
 
     def client_event_tombstones(self, client_event_ids: list[str], *, tenant_key: str) -> set[str]:
         self._require_tenant_key(tenant_key, "client_event_tombstones")

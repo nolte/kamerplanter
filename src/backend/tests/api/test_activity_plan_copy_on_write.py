@@ -173,7 +173,7 @@ class _Fixture:
             .route(col.TASK_TEMPLATES, self._task_templates_of_workflow)
         )
         self.repo = ArangoTaskRepository(ReplayingDatabase(self.aql, collections))
-        self.task_service = TaskService(self.repo, MagicMock(), MagicMock())
+        self.task_service = TaskService(self.repo, MagicMock(), MagicMock(), completion=MagicMock())
         # A global species: the service refuses a tenant request it cannot place
         # without a species repository (review of #1876, SEC-004).
         species_repo = MagicMock()

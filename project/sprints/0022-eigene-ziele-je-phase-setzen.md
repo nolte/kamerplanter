@@ -1,11 +1,11 @@
 ---
 number: 22
-status: active
+status: closed
 started: 2026-12-31
-ended: null
+ended: 2026-12-31
 value_statement: Wer es besser weiß als der Katalog, setzt auf der Pflanzenseite eigene Klima- und Lichtziele für eine Phase und kann jederzeit zum Katalogwert zurück.
-artifact_ref: null
-last_commit: null
+artifact_ref: "develop@86643a3d (PR #3490)"
+last_commit: 86643a3ddba9d388067051d60a5650078c28accf
 roadmap_items: [R-30]
 features: [F-58, F-59]
 ---

@@ -22,6 +22,7 @@ from app.data_access.arango import collections as col
 from app.data_access.arango.care_reminder_repository import ArangoCareReminderRepository
 from app.data_access.arango.plant_instance_repository import ArangoPlantInstanceRepository
 from app.data_access.arango.site_repository import ArangoSiteRepository
+from app.data_access.arango.task_completion_repository import ArangoTaskCompletionRepository
 from app.data_access.arango.task_repository import ArangoTaskRepository
 from app.data_access.arango.watering_log_repository import ArangoWateringLogRepository
 from app.domain.engines.care_reminder_engine import CareReminderEngine
@@ -257,6 +258,7 @@ def _care_service(db) -> CareReminderService:
         plant_repo=ArangoPlantInstanceRepository(db),
         watering_log_repo=ArangoWateringLogRepository(db),
         site_repo=ArangoSiteRepository(db),
+        completion=ArangoTaskCompletionRepository(db),
     )
 
 
