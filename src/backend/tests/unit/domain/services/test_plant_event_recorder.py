@@ -48,6 +48,9 @@ class _Index(IPlantEventRepository):
         self.written += len(plan.drafts)
         return []
 
+    def list_timeline(self, plant_key, criteria, *, tenant_key, limit, after):  # noqa: ANN001, ANN201
+        raise AssertionError("the recorder reads no timeline")
+
 
 @pytest.fixture
 def clock(monkeypatch) -> _Clock:
