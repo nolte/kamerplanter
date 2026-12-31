@@ -1259,6 +1259,8 @@
         "activeInfo": "The archive is being created. This list updates by itself.",
         "completedInfo": "Ready. You can download it until {{date}}; after that it is deleted.",
         "completedNoExpiryInfo": "Ready. You can download the archive now.",
+        "nulledReferences_one": "The archive leaves out {{formatted}} reference to a deleted entry. The record itself and its amounts are included.",
+        "nulledReferences_other": "The archive leaves out {{formatted}} references to deleted entries. The records themselves and their amounts are included.",
         "expiredInfo": "Expired: the archive was deleted after 72 hours. Request a new export if you need one.",
         "failureReason": {
           "too_large": "Failed: the archive would be larger than the export limit – the storage this garden may use (plus 10 %), but at most the size an import of this installation accepts.",
@@ -3109,6 +3111,7 @@
     },
     "fertilizers": {
       "title": "Fertilizers",
+      "stillDosed": "A nutrient plan still doses this fertilizer. Take it out of the plan first.",
       "listIntro": "Manage all fertilizers with their NPK values, EC contributions, and mixing order here.",
       "createIntro": "Add a new fertilizer with its NPK profile, EC contribution, and mixing priority.",
       "create": "Create Fertilizer",

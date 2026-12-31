@@ -2,6 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, beforeEach, afterAll, vi } from 'vitest';
 import i18n from 'i18next';
+import { ApiError } from '@/api/errors';
 import type { Fertilizer, FertilizerStock, Incompatibility, NutrientPlanUsage } from '@/api/types';
 
 const navigate = vi.fn();
@@ -343,6 +344,31 @@ describe('FertilizerDetailPage', () => {
 
     resolveDelete();
     await waitFor(() => expect(navigate).toHaveBeenCalledWith('/duengung/fertilizers'));
+  });
+
+  it('says that a nutrient plan still doses the fertilizer', async () => {
+    deleteFertilizer.mockRejectedValue(
+      new ApiError(
+        {
+          error_id: 'err',
+          error_code: 'RESOURCE_IN_USE',
+          message: 'Fertilizer cannot be removed',
+          details: [],
+          timestamp: '',
+          path: '',
+          method: 'DELETE',
+        },
+        409,
+      ),
+    );
+    const user = userEvent.setup();
+    renderWithProviders(<FertilizerDetailPage />);
+
+    await user.click(await screen.findByTestId('delete-button'));
+    await user.click(await screen.findByTestId('confirm-dialog-confirm'));
+
+    expect(await screen.findByText(i18n.t('pages.fertilizers.stillDosed'))).toBeInTheDocument();
+    expect(navigate).not.toHaveBeenCalled();
   });
 
   it('does not navigate when the delete request fails', async () => {

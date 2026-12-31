@@ -344,6 +344,20 @@ export default function TenantExportCard({ slug, tenantKey, tenantName }: Tenant
                         <Typography variant="body2" color="text.secondary">
                           {statusLine(item)}
                         </Typography>
+                        {item.status === 'completed' &&
+                          (item.counts.nulled_references ?? 0) > 0 && (
+                            // F-61: only the export knows what was already gone; the import cannot count it.
+                            <Typography
+                              variant="body2"
+                              color="text.secondary"
+                              data-testid={`tenant-export-nulled-references-${item.key}`}
+                            >
+                              {t('pages.tenants.export.nulledReferences', {
+                                count: item.counts.nulled_references,
+                                formatted: formatNumber(item.counts.nulled_references),
+                              })}
+                            </Typography>
+                          )}
                         {item.status === 'failed' && item.failure_detail && (
                           // not_importable (REQ-056 §8.3 v1.9): the import's limit the archive would break.
                           <Typography

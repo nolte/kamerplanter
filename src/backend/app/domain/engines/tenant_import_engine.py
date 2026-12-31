@@ -251,6 +251,7 @@ class TenantImportEngine:
         entry = self._entries.get(collection)
         if entry is None:
             raise TenantArchiveError("IMPORT_FORMAT_UNSUPPORTED", f"{collection}: not a collection of a tenant")
+        self._check_plan_travels(entry, document)
         claimed = document.get(entry.tenant_field)
         if claimed == self._source:
             return
@@ -270,6 +271,21 @@ class TenantImportEngine:
             f"{collection}: a row that belongs to no tenant of the archive (no tenant key, no parent row)",
             entries=[f"{collection}/{document.get('_key')}"],
         )
+
+    def _check_plan_travels(self, entry: TenantErasureEntry, document: dict[str, Any]) -> None:
+        """A part of a plan needs its plan in the archive (F-61).
+
+        The readers select the parts by the plan alone, so a part under a shared plan of the target would show up in
+        every garden there. An export cannot write one: a plan is deleted together with its parts.
+        """
+        for parent in entry.parents:
+            plan_key = document.get(parent.field)
+            if parent.collection in self._hybrid and plan_key and plan_key not in self._table(parent.collection):
+                raise TenantArchiveError(
+                    "IMPORT_FORMAT_UNSUPPORTED",
+                    f"{entry.collection}: a row whose parent in {parent.collection} is not in the archive",
+                    entries=[f"{entry.collection}/{document.get('_key')}"],
+                )
 
     def catalogue_requirements(self) -> dict[str, set[str]]:
         """Every global catalogue row the archive points at and cannot do without: ``collection -> keys``.

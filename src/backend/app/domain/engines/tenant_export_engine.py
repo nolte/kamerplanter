@@ -474,6 +474,8 @@ class TenantExportEngine:
         # No secret: the record a phase change is undone by (REQ-013 §4.3b) is good for 24 hours in the garden it was
         # written in, and names rows that may be gone by the time of the import.
         "phase_histories": ("run_transition",),
+        # No secret: it names a row migration v0123 stamped *here*; its ``down`` must not empty an imported row.
+        "task_templates": ("tenant_key_stamped_by",),
     }
 
     #: Field names that look like a secret (``*_ref``, ``*token*``, ``*secret*``, ``*encrypted*``,

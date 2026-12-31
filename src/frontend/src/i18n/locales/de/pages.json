@@ -1259,6 +1259,8 @@
         "activeInfo": "Das Archiv wird erstellt. Diese Liste aktualisiert sich von selbst.",
         "completedInfo": "Fertig. Herunterladen kannst du es bis {{date}}; danach wird es gelöscht.",
         "completedNoExpiryInfo": "Fertig. Du kannst das Archiv jetzt herunterladen.",
+        "nulledReferences_one": "Das Archiv enthält {{formatted}} Verweis auf einen gelöschten Eintrag nicht mehr. Der Datensatz selbst und seine Mengen sind enthalten.",
+        "nulledReferences_other": "Das Archiv enthält {{formatted}} Verweise auf gelöschte Einträge nicht mehr. Die Datensätze selbst und ihre Mengen sind enthalten.",
         "expiredInfo": "Abgelaufen: Das Archiv wurde nach 72 Stunden gelöscht. Fordere bei Bedarf einen neuen Export an.",
         "failureReason": {
           "too_large": "Fehlgeschlagen: Das Archiv wäre größer als die Exportgrenze – der Speicher, den dieser Garten nutzen darf (plus 10 %), höchstens aber die Größe, die ein Import dieser Installation annimmt.",
@@ -3109,6 +3111,7 @@
     },
     "fertilizers": {
       "title": "Düngemittel",
+      "stillDosed": "Ein Nährstoffplan dosiert diesen Dünger noch. Nimm ihn zuerst aus dem Plan.",
       "listIntro": "Hier verwaltest du alle Düngemittel mit ihren NPK-Werten, EC-Beiträgen und Mischungsreihenfolge.",
       "createIntro": "Erfasse ein neues Düngemittel mit NPK-Profil, EC-Beitrag und Mischungspriorität.",
       "create": "Düngemittel erstellen",

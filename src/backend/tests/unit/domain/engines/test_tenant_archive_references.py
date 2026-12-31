@@ -201,6 +201,47 @@ def test_a_plan_of_an_older_archive_is_never_joined_to_the_steps_of_another_gard
     assert engine.nulled_references == 1
 
 
+@pytest.mark.parametrize(
+    ("collection", "field", "plans"),
+    [
+        ("task_templates", "workflow_template_key", "workflow_templates"),
+        ("workflow_phases", "workflow_template_key", "workflow_templates"),
+        ("nutrient_plan_phase_entries", "plan_key", "nutrient_plans"),
+    ],
+)
+class TestAPartOfAPlanTravelsWithItsPlan:
+    """The readers of a plan select its parts by the plan alone: a part under a shared plan reaches every garden."""
+
+    def test_a_part_of_a_plan_outside_the_archive_is_refused(self, collection: str, field: str, plans: str) -> None:
+        engine = _engine(**{collection: [{"_key": "part", "tenant_key": SOURCE, field: "shared-plan"}]})
+
+        with pytest.raises(TenantArchiveError) as refused:
+            engine.validate_documents()
+
+        assert refused.value.code == "IMPORT_FORMAT_UNSUPPORTED"
+        assert refused.value.entries == [f"{collection}/part"]
+
+    @pytest.mark.parametrize("plan", ["own-plan", None, ""])
+    def test_a_part_of_an_archived_plan_or_of_none_is_taken(
+        self, collection: str, field: str, plans: str, plan: str | None
+    ) -> None:
+        rows = {
+            plans: [{"_key": "own-plan", "tenant_key": SOURCE}],
+            collection: [{"_key": "part", "tenant_key": SOURCE, field: plan}],
+        }
+
+        _engine(**rows).validate_documents()
+
+
+def test_the_marker_of_the_migration_stays_behind() -> None:
+    """``down`` of v0123 empties the steps it marked in this installation, never an imported one."""
+    engine = _engine(
+        task_templates=[{"_key": "step", "tenant_key": SOURCE, "tenant_key_stamped_by": "v0123"}],
+    )
+
+    assert "tenant_key_stamped_by" not in _row(engine, "task_templates")
+
+
 class TestPhotos:
     def test_a_pest_photo_follows_its_attachment(self) -> None:
         engine = _engine(

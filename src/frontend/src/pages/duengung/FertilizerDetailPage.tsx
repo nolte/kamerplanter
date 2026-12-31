@@ -62,7 +62,7 @@ import { setBreadcrumbs } from '@/store/slices/uiSlice';
 import * as fertApi from '@/api/endpoints/fertilizers';
 import FertilizerUsageGantt from './FertilizerUsageGantt';
 import type { Fertilizer, FertilizerStock, FertilizerStockCreate, Incompatibility, NutrientPlanUsage } from '@/api/types';
-import { errorKey } from '@/api/errors';
+import { errorKey, isApiError } from '@/api/errors';
 import { toLocalIsoDate } from '@/utils/calendarDay';
 import { formatDate, formatFixed, formatNumberWithUnit } from '@/utils/formatting';
 
@@ -398,7 +398,11 @@ export default function FertilizerDetailPage() {
       notification.success(t('common.delete'));
       navigate('/duengung/fertilizers');
     } catch (err) {
-      handleError(err);
+      if (isApiError(err) && err.errorCode === 'RESOURCE_IN_USE') {
+        notification.error(t('pages.fertilizers.stillDosed'));
+      } else {
+        handleError(err);
+      }
     } finally {
       setDeleting(false);
     }
