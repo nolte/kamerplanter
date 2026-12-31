@@ -56,7 +56,7 @@ import json
 import re
 import zipfile
 import zlib
-from collections.abc import Collection, Generator, Iterable, Iterator
+from collections.abc import Callable, Collection, Generator, Iterable, Iterator
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import IO, Any, Literal
@@ -150,26 +150,33 @@ class TenantReference(BaseModel):
     discriminator: str | None = None
     by_value: dict[str, str] = Field(default_factory=dict)
     reason: str | None = None
-    #: ``internal`` into a hybrid catalogue only: the key records history - where a copy came from (#2528), what was
-    #: given (F-61). The import still
+    #: ``internal`` into a hybrid catalogue only: the key records where a copy came from (#2528). The import still
     #: resolves it against the archive and the target's catalogue, but a key found in neither is cleared and counted
     #: (``nulled_references``) instead of refusing the archive (REQ-056 §8.4 step 1).
     provenance: bool = False
     #: ``polymorphic`` only: the path is the ``key`` of an object that names its target itself (``{kind, key}``,
     #: ``{collection, key}``), so the discriminator is read there. A key found nowhere empties the **whole** object and
-    #: is counted, it never refuses: half of it would be a reference without a target (F-61).
+    #: is counted: half of it would be a reference without a target (F-61). Into a catalogue it refuses first.
     whole_object: bool = False
-    #: ``attachment`` and provenance only: the model needs a value. A key found nowhere becomes a fresh one that names
-    #: no document, and is counted.
+    #: ``attachment``: the model needs a value, so a key found nowhere becomes a fresh one that names no document.
+    #: ``history``: the model needs a value, so the export writes an empty text.
     required: bool = False
+    #: What was given (F-61). Deleting a product keeps the rows that name it, so the **export** empties a key its own
+    #: installation no longer has and counts it (:func:`settle_history`). A key still in the archive names a product
+    #: the source had: one the target lacks refuses like every catalogue entry (operator decision, #3393).
+    history: bool = False
 
 
 def _internal(*targets: str) -> TenantReference:
     return TenantReference(kind="internal", targets=targets)
 
 
-def _provenance(*targets: str, required: bool = False) -> TenantReference:
-    return TenantReference(kind="internal", targets=targets, provenance=True, required=required)
+def _provenance(*targets: str) -> TenantReference:
+    return TenantReference(kind="internal", targets=targets, provenance=True)
+
+
+def _history(*targets: str, required: bool = False) -> TenantReference:
+    return TenantReference(kind="internal", targets=targets, history=True, required=required)
 
 
 def _global(*targets: str) -> TenantReference:
@@ -559,9 +566,7 @@ class TenantExportEngine:
         "matched_species_key": _internal("species"),
         "cultivar_key": _internal("cultivars"),
         "fertilizer_key": _internal("fertilizers"),
-        # What was given is history: deleting an own fertilizer keeps the feeding rows (F-61), so its key is cleared and
-        # counted. The dose stays, and the label where the row has one.
-        "product_key": _provenance("fertilizers"),
+        "product_key": _history("fertilizers"),
         "substrate_key": _internal("substrates"),
         "nutrient_plan_key": _internal("nutrient_plans"),
         "default_nutrient_plan_key": _internal("nutrient_plans"),
@@ -642,8 +647,8 @@ class TenantExportEngine:
             "rotation_entry.family_key": _global("botanical_families"),
             "rotation_entry.species_key": _internal("species"),
             # F-61: the product and the mirrored document are named by a pair. The product is history (its label stays
-            # beside it), so a missing one empties the pair instead of refusing the garden.
-            "product_ref.key": _object("kind", fertilizer="fertilizers"),
+            # beside it).
+            "product_ref.key": _object("kind", fertilizer="fertilizers").model_copy(update={"history": True}),
             "source_ref.key": _object(
                 "collection",
                 watering_events="watering_events",
@@ -688,20 +693,20 @@ class TenantExportEngine:
         "burping_events": {"batch_key": _internal("post_harvest_batches")},
         "propagation_events": {"batch_key": _internal("propagation_batches")},
         "tank_fill_events": {
-            "fertilizers_used.product_key": _provenance("fertilizers"),
+            "fertilizers_used.product_key": _history("fertilizers"),
             "performed_by_user_key": _ACCOUNT_REF,
         },
         "watering_events": {
-            "fertilizers_used.product_key": _provenance("fertilizers"),
+            "fertilizers_used.product_key": _history("fertilizers"),
             "performed_by_user_key": _ACCOUNT_REF,
         },
         "maintenance_logs": {"performed_by_user_key": _ACCOUNT_REF},
         "feeding_events": {
-            "fertilizers_used.fertilizer_key": _provenance("fertilizers", required=True),
+            "fertilizers_used.fertilizer_key": _history("fertilizers", required=True),
             "performed_by_user_key": _ACCOUNT_REF,
         },
         "watering_logs": {
-            "fertilizers_used.fertilizer_key": _provenance("fertilizers", required=True),
+            "fertilizers_used.fertilizer_key": _history("fertilizers", required=True),
             "performed_by_user_key": _ACCOUNT_REF,
         },
         "workflow_templates": {
@@ -820,8 +825,10 @@ class TenantExportEngine:
         names_itself = reference.kind == "polymorphic" and reference.discriminator and where.count(".") > 1
         if reference.whole_object and not (names_itself and where.endswith(".key")):
             raise ValueError(f"{where}: whole_object needs the 'key' of an object that names its target")
-        if reference.required and reference.kind != "attachment" and not reference.provenance:
-            raise ValueError(f"{where}: required needs kind 'attachment' or provenance, not '{reference.kind}'")
+        if reference.required and reference.kind != "attachment" and not reference.history:
+            raise ValueError(f"{where}: required needs kind 'attachment' or history, not '{reference.kind}'")
+        if reference.history and not (reference.kind == "internal" or reference.whole_object):
+            raise ValueError(f"{where}: history needs kind 'internal' or whole_object, not '{reference.kind}'")
 
     @classmethod
     def _require_provenance_contract(cls, where: str, reference: TenantReference) -> None:
@@ -946,6 +953,66 @@ def archive_document(document: dict[str, Any], *, collection: str | None = None)
         dotted: str = path
         kept = _without(kept, dotted.split("."))
     return kept
+
+
+def _history_of(collection: str) -> list[tuple[list[str], TenantReference]]:
+    refs = TenantExportEngine.references_of(collection)
+    return [(path.split("."), ref) for path, ref in refs.items() if ref.history]
+
+
+def history_keys(collection: str, document: dict[str, Any]) -> dict[str, set[str]]:
+    """Catalogue -> the keys the history references of *document* name (F-61)."""
+    named: dict[str, set[str]] = {}
+    for segments, reference in _history_of(collection):
+
+        def note(value: Any, reference: TenantReference = reference, field: str = segments[-1]) -> Any:
+            for target, key in _history_target(value, reference, field):
+                named.setdefault(target, set()).add(key)
+            return value
+
+        _replaced(document, segments[:-1] if reference.whole_object else segments, note)
+    return named
+
+
+def settle_history(collection: str, document: dict[str, Any], known: dict[str, set[str]]) -> tuple[dict[str, Any], int]:
+    """A copy of *document* without the history references that are in no *known* row, and how many were emptied.
+
+    The export calls it with the rows of its own installation, so the archive states what was gone at the source.
+    """
+    emptied = 0
+    for segments, reference in _history_of(collection):
+
+        def settle(value: Any, reference: TenantReference = reference, field: str = segments[-1]) -> Any:
+            nonlocal emptied
+            if all(key in known.get(target, set()) for target, key in _history_target(value, reference, field)):
+                return value
+            emptied += 1
+            return "" if reference.required else None
+
+        document = _replaced(document, segments[:-1] if reference.whole_object else segments, settle)
+    return document, emptied
+
+
+def _history_target(value: Any, reference: TenantReference, field: str) -> list[tuple[str, str]]:
+    """``[(catalogue, key)]`` of one stored value, or ``[]`` when it names no product."""
+    if not reference.whole_object:
+        target, key = reference.targets[0], value
+    elif isinstance(value, dict):
+        target, key = reference.by_value.get(str(value.get(reference.discriminator or "")), ""), value.get(field)
+    else:
+        return []
+    return [(target, key)] if target and isinstance(key, str) and key else []
+
+
+def _replaced(node: Any, segments: list[str], change: Callable[[Any], Any]) -> Any:
+    """A copy of *node* with *change* applied to the value at *segments* (lists are walked transparently)."""
+    if isinstance(node, list):
+        return [_replaced(item, segments, change) for item in node]
+    if not segments:
+        return change(node)
+    if not isinstance(node, dict) or segments[0] not in node:
+        return node
+    return {**node, segments[0]: _replaced(node[segments[0]], segments[1:], change)}
 
 
 def _without(node: Any, segments: list[str]) -> Any:

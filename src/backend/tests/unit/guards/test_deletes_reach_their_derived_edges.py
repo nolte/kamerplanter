@@ -98,7 +98,9 @@ REFERENCE_DECISIONS: dict[tuple[str, str], str] = {
     ("activity_key", "activities"): _REIMPORT_REFUSED,
     ("cultivar_key", "cultivars"): _REIMPORT_REFUSED,
     ("default_nutrient_plan_key", "nutrient_plans"): _REIMPORT_REFUSED,
-    ("delivery_channels.fertilizer_dosages.fertilizer_key", "fertilizers"): _REIMPORT_REFUSED,
+    ("delivery_channels.fertilizer_dosages.fertilizer_key", "fertilizers"): (
+        "FertilizerService.delete_fertilizer refuses with 409 while a nutrient plan doses the product (F-61)"
+    ),
     ("nutrient_plan_key", "nutrient_plans"): _REIMPORT_REFUSED,
     ("mix_components.substrate_key", "substrates"): (
         "a mix keeps the components it was mixed from; delete_substrate refuses only while a plant or a run uses "
@@ -328,7 +330,7 @@ def internal_reference_pairs() -> set[tuple[str, str, bool]]:
         if ref.kind != "internal":
             continue
         for target in ref.targets:
-            pairs.add((path, target, bool(getattr(ref, "provenance", False))))
+            pairs.add((path, target, bool(ref.provenance or ref.history)))
     return pairs
 
 
@@ -337,8 +339,9 @@ def reference_pairs_needing_a_decision() -> dict[tuple[str, str], list[str]]:
 
     The import clears an internal key the archive does not hold — unless the target is a (hybrid) catalogue: then
     the key may name a row of the target installation, and a missing one refuses the archive. A ``provenance``
-    reference is cleared and counted even there (#2528). So only a non-provenance pair whose target is a catalogue
-    and has a delete path needs a pinned decision.
+    reference is cleared and counted even there (#2528), and a ``history`` one
+    is emptied by the export (F-61). So only a pair of neither kind whose target is a catalogue and has a delete path
+    needs a pinned decision.
     """
     catalogues = set(TenantExportEngine.HYBRID_CATALOGUES) | set(TenantExportEngine.global_catalogues())
     deletes: dict[str, list[DeletePath]] = {}

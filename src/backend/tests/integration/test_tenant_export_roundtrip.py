@@ -2081,6 +2081,29 @@ def test_a_deleted_own_fertilizer_leaves_the_history_in_the_archive(source, targ
     assert logged["ml_per_liter"] == 1.5
     _, poured = line("watering_events")
     assert (poured["product_key"], poured["product_name"]) == (None, "Own")
-    for key in (dose["fertilizer_key"], logged["fertilizer_key"]):
-        assert key and key != "fert-gone" and not target.collection("fertilizers").has(key)
-    assert finished.report["nulled_references"] >= 4
+    assert (dose["fertilizer_key"], logged["fertilizer_key"]) == ("", "")
+    # The source knew the product was gone: its archive says so, and the export counts it.
+    (request,) = source.collection("tenant_export_requests").all()
+    assert request["counts"]["nulled_references"] == 4
+
+
+def test_a_shared_fertilizer_the_target_lacks_refuses_and_is_named(source, target, tmp_path) -> None:
+    """Operator decision 2026-12-31 (#3393): what the source has and the target lacks refuses, history included."""
+    seeded = _seed_tenant(source, A)
+    source.collection("fertilizers").insert({"_key": "fert-shared", "product_name": "Shared", "brand": "S"})
+    source.collection("feeding_events").insert(
+        {
+            "tenant_key": A,
+            "plant_key": seeded["plant"],
+            "application_method": "drench",
+            "product_key": "fert-shared",
+            "fertilizers_used": [{"fertilizer_key": "fert-shared", "ml_applied": 4.0}],
+        }
+    )
+    archive = _export(_service(source, tmp_path / "src"), source, A)
+
+    refused = _request_and_run(_service(target, tmp_path / "dst"), archive, {})
+
+    assert (refused.status, refused.failure_reason) == ("failed", "IMPORT_MISSING_CATALOG_ENTRIES")
+    assert refused.failure_entries == ["fertilizers/fert-shared"]
+    assert not target.collection("feeding_events").count()

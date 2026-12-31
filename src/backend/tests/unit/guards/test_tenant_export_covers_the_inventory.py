@@ -394,14 +394,28 @@ class TestTheProvenanceContract:
             "*.source_workflow_key",
             "nutrient_plans.cloned_from_key",
             "task_templates.source_template_key",
-            # F-61: what was given stays history when its own fertilizer is deleted.
+        }
+        assert {"cloned_from"} == TenantExportEngine.PROVENANCE_EDGES
+
+    def test_the_history_paths_are_exactly_the_reviewed_ones(self) -> None:
+        """What the export empties when its own installation no longer has it (F-61)."""
+        paths = {
+            f"{collection}.{path}"
+            for collection, refs in (
+                ("*", TenantExportEngine.FIELD_REFERENCES),
+                *TenantExportEngine.COLLECTION_REFERENCES.items(),
+            )
+            for path, ref in refs.items()
+            if ref.history
+        }
+        assert paths == {
             "*.product_key",
+            "care_events.product_ref.key",
             "feeding_events.fertilizers_used.fertilizer_key",
             "tank_fill_events.fertilizers_used.product_key",
             "watering_events.fertilizers_used.product_key",
             "watering_logs.fertilizers_used.fertilizer_key",
         }
-        assert {"cloned_from"} == TenantExportEngine.PROVENANCE_EDGES
 
     def test_a_provenance_reference_outside_a_hybrid_catalogue_fails_validation(self, monkeypatch) -> None:
         refs = {**TenantExportEngine.COLLECTION_REFERENCES}

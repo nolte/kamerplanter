@@ -7,7 +7,13 @@ from itertools import count
 import pytest
 
 from app.domain.engines.care_event_backfill_mapper import SOURCE_COLLECTIONS
-from app.domain.engines.tenant_export_engine import TenantArchiveError, TenantExportEngine, TenantReference
+from app.domain.engines.tenant_export_engine import (
+    TenantArchiveError,
+    TenantExportEngine,
+    TenantReference,
+    history_keys,
+    settle_history,
+)
 from app.domain.engines.tenant_import_engine import TenantImportEngine
 from app.domain.engines.watering_task_purity import plan_task_channel
 from app.domain.models.pest_image import PestImageContribution
@@ -17,10 +23,13 @@ from app.domain.models.tenant_export import TenantArchive
 SOURCE, TARGET = "ten-src", "ten-new"
 
 
-def _engine(*, edges: dict[str, list[dict]] | None = None, **collections: list[dict]) -> TenantImportEngine:
+def _engine(
+    *, edges: dict[str, list[dict]] | None = None, level: str | None = "0123", **collections: list[dict]
+) -> TenantImportEngine:
     archive = TenantArchive(
         format="kamerplanter-tenant-export/1",
         source_tenant_key=SOURCE,
+        source_migration=level,
         tenant={"name": "Garden", "slug": "garden"},
         collections=collections,
         edges=edges or {},
@@ -54,7 +63,7 @@ class TestTheCareLog:
     def test_a_shared_fertilizer_is_looked_up_and_kept(self) -> None:
         engine = _engine(care_events=[_event(product_ref={"kind": "fertilizer", "key": "f-global"})])
 
-        assert engine.catalogue_needs() == ({}, {"fertilizers": {"f-global"}})
+        assert engine.catalogue_needs() == ({"fertilizers": {"f-global"}}, {})
         row = _row(engine, "care_events", existing=frozenset({"fertilizers/f-global"}))
         assert row["product_ref"] == {"kind": "fertilizer", "key": "f-global"}
         assert engine.nulled_references == 0
@@ -76,7 +85,6 @@ class TestTheCareLog:
         [
             {"source_ref": {"collection": "feeding_events", "key": "gone"}},
             {"source_ref": {"collection": "users", "key": "u1"}},
-            {"product_ref": {"kind": "fertilizer", "key": "gone"}},
             {"product_ref": {"kind": "potion", "key": "gone"}},
         ],
     )
@@ -119,38 +127,63 @@ class TestTheOriginOfACopy:
 
 
 class TestWhatWasGiven:
-    """Deleting an own fertilizer keeps the feeding rows; the archive must not be refused for them."""
+    """A product deleted in the source is settled by its export; one the target lacks refuses (#3393)."""
 
-    def test_an_optional_product_is_emptied_and_a_required_one_names_nothing(self) -> None:
-        engine = _engine(
-            feeding_events=[
-                {
-                    "_key": "e",
-                    "tenant_key": SOURCE,
-                    "product_key": "gone",
-                    "fertilizers_used": [{"fertilizer_key": "gone", "ml_applied": 4.0}],
-                }
-            ]
-        )
-        assert engine.catalogue_needs() == ({}, {"fertilizers": {"gone"}})
+    ROW = {
+        "_key": "e",
+        "product_key": "gone",
+        "fertilizers_used": [
+            {"fertilizer_key": "gone", "ml_applied": 4.0},
+            {"fertilizer_key": "here", "ml_applied": 1.0},
+        ],
+    }
 
-        row = _row(engine, "feeding_events")
+    def test_the_import_refuses_a_product_the_archive_still_names(self) -> None:
+        engine = _engine(feeding_events=[{**self.ROW, "tenant_key": SOURCE}])
 
-        (dose,) = row["fertilizers_used"]
-        assert (row["product_key"], dose["ml_applied"]) == (None, 4.0)
-        assert dose["fertilizer_key"].startswith("new-") and dose["fertilizer_key"] != row["_key"]
-        assert engine.nulled_references == 2
+        assert engine.catalogue_needs() == ({"fertilizers": {"gone", "here"}}, {})
+
+    def test_the_export_empties_what_is_gone_and_keeps_the_dose(self) -> None:
+        assert history_keys("feeding_events", self.ROW) == {"fertilizers": {"gone", "here"}}
+
+        settled, emptied = settle_history("feeding_events", self.ROW, {"fertilizers": {"here"}})
+
+        assert settled == {
+            "_key": "e",
+            "product_key": None,
+            "fertilizers_used": [
+                {"fertilizer_key": "", "ml_applied": 4.0},
+                {"fertilizer_key": "here", "ml_applied": 1.0},
+            ],
+        }
+        assert emptied == 2
+        assert self.ROW["product_key"] == "gone"  # the stored row is not touched
+
+    def test_the_export_empties_the_product_of_a_care_event_as_a_whole(self) -> None:
+        event = _event(product_ref={"kind": "fertilizer", "key": "gone"})
+
+        assert history_keys("care_events", event) == {"fertilizers": {"gone"}}
+        settled, emptied = settle_history("care_events", event, {"fertilizers": set()})
+        assert (settled["product_ref"], emptied) == (None, 1)
+        assert settle_history("care_events", event, {"fertilizers": {"gone"}}) == (event, 0)
+
+    def test_an_older_archive_still_loses_only_the_product_of_a_care_event(self) -> None:
+        """Before v0123 no export looked at the pair, so the archive cannot say whether its source had the product."""
+        event = _event(product_ref={"kind": "fertilizer", "key": "gone"})
+
+        for level in (None, "0122"):
+            engine = _engine(level=level, care_events=[event])
+            assert engine.catalogue_needs() == ({}, {"fertilizers": {"gone"}})
+            assert _row(engine, "care_events")["product_ref"] is None
+        assert _engine(care_events=[event]).catalogue_needs() == ({"fertilizers": {"gone"}}, {})
 
     def test_a_dose_of_a_plan_still_refuses(self) -> None:
         """A plan is applied, not remembered: losing its product would change what it doses."""
         dosage = {"fertilizer_key": "gone", "ml_per_liter": 1.0}
-        engine = _engine(
-            nutrient_plans=[{"_key": "p", "tenant_key": SOURCE}],
-            nutrient_plan_phase_entries=[
-                {"_key": "e", "plan_key": "p", "delivery_channels": [{"fertilizer_dosages": [dosage]}]}
-            ],
-        )
+        entry = {"_key": "e", "plan_key": "p", "delivery_channels": [{"fertilizer_dosages": [dosage]}]}
+        engine = _engine(nutrient_plans=[{"_key": "p", "tenant_key": SOURCE}], nutrient_plan_phase_entries=[entry])
         assert engine.catalogue_requirements() == {"fertilizers": {"gone"}}
+        assert history_keys("nutrient_plan_phase_entries", entry) == {}
 
 
 def test_a_plan_of_a_phase_sequence_asks_for_a_sequence_or_a_lifecycle() -> None:

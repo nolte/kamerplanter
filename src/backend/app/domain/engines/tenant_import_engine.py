@@ -42,7 +42,10 @@ Rules per reference kind (``TenantReference.kind``):
 * ``polymorphic`` — the sibling discriminator names the collection, then as
   ``internal``; an unknown discriminator clears the reference. An object that names
   its own target (``whole_object``: product and source of a care event, F-61) is
-  followed the same way or emptied as a whole and counted; it never refuses.
+  followed the same way; one whose target is no catalogue is emptied as a whole and
+  counted. A product the target lacks refuses like any catalogue entry (#3393): the
+  export empties what its own installation no longer had (``TenantReference.history``).
+  Only an archive older than v0123, whose export never looked at the pair, loses it.
 
 Edges (SEC-002): only an edge collection of :attr:`TenantExportEngine.IMPORTABLE_EDGES`
 is written, and only an edge with at least one end in the archive (or on the tenant
@@ -85,6 +88,10 @@ from app.domain.models.tenant_export import TenantArchive
 #: The migration since which a stored ``false`` of a toxicity group is a sourced claim (#3456). In an older archive
 #: it may as well be the former model default.
 _TOXICITY_UNKNOWN_SINCE = "0121"
+
+#: The migration since which an export empties the products its installation no longer has (F-61). An older archive
+#: cannot say whether its source still had the product of a care event.
+_HISTORY_SETTLED_SINCE = "0123"
 
 #: Sentinel for "drop this value" while rewriting.
 _CLEARED = object()
@@ -292,13 +299,14 @@ class TenantImportEngine:
 
     def _catalogue_needs(self) -> tuple[dict[str, set[str]], dict[str, set[str]]]:
         """``(refusing, optional)`` catalogue keys of every row and edge of the archive."""
+        settled = (self._archive.source_migration or "") >= _HISTORY_SETTLED_SINCE
         needed: dict[str, set[str]] = {}
         optional: dict[str, set[str]] = {}
         for collection, documents in self._archive.collections.items():
             for row in documents:
                 document: dict[str, Any] = row
                 for reference, value, holder in self._references_in(collection, document):
-                    clears = reference.provenance or reference.whole_object
+                    clears = reference.provenance or (reference.whole_object and not settled)
                     self._require_catalogue(optional if clears else needed, reference, value, holder)
         for name, edges in self._archive.edges.items():
             for row in edges:
@@ -534,7 +542,7 @@ class TenantImportEngine:
         if not targets:
             self.nulled_references += 1
             return _CLEARED
-        return self._internal(value, targets, existing_global, required=reference.required)
+        return self._internal(value, targets, existing_global)
 
     def _internal(
         self, value: str, targets: tuple[str, ...], existing_global: set[str], *, required: bool = False
