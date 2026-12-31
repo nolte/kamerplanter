@@ -148,6 +148,21 @@ describe('PlantInstanceDetailPage — targets of the current phase', () => {
     expect(askedByPhaseKey).toEqual([]);
   });
 
+  it('shows the catalogue profile when the answer carries no garden targets', async () => {
+    serve(CLIMATE, null);
+    server.use(
+      http.get(TARGETS_URL, () => {
+        // JSON drops an undefined field: the answer of a server that does not know the garden's targets.
+        return HttpResponse.json({ ...answer(CLIMATE, null), climate: undefined });
+      }),
+    );
+    await openPhases();
+
+    const targets = await screen.findByTestId('plant-phase-targets', {}, { timeout: WAIT_BUDGET });
+    expect(within(targets).getByText('17 h')).toBeInTheDocument();
+    expect(within(targets).queryByText(i18n.t('pages.profiles.noCatalogueValue'))).toBeNull();
+  });
+
   it('says that the catalogue has no value and offers to generate nothing', async () => {
     serve(null, null);
     await openPhases();

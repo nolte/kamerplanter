@@ -2707,7 +2707,8 @@
       "orphanRemove": "Remove values",
       "orphanRemoveNamed": "Remove values for {{phase}}",
       "orphanConfirm": "Your own values for {{phase}} will be removed. You cannot undo this.",
-      "orphanRemoved": "Values removed."
+      "orphanRemoved": "Values removed.",
+      "orphanNone": "All values without a phase are removed."
     },
     "calculations": {
       "title": "Calculations",
@@ -9031,18 +9032,18 @@
           "groupNoPhase_one": "{{hours}} hours of light for {{count}} plant",
           "groupNoPhase_other": "{{hours}} hours of light for {{count}} plants",
           "unknownTitle": "Light needs not known for every plant",
-          "photoperiodUnknown_one": "For {{count}} plant no light duration from the species profile or entered by you exists for its current phase, at most a default or template value. Whether it fits the lamp's schedule therefore cannot be checked. Enter the light duration in the phase profile of the species, then the plant counts.",
-          "photoperiodUnknown_other": "For {{count}} plants no light duration from the species profile or entered by you exists for their current phase, at most a default or template value. Whether they fit the lamp's schedule therefore cannot be checked. Enter the light duration in the phase profile of the species, then the plants count.",
-          "alsoUnknown_one": "For {{count}} more plant no light duration from the species profile or entered by you exists; it is not counted. Enter the light duration in the phase profile of the species, then it counts.",
-          "alsoUnknown_other": "For {{count}} more plants no light duration from the species profile or entered by you exists; they are not counted. Enter the light duration in the phase profile of the species, then they count.",
+          "photoperiodUnknown_one": "For {{count}} plant no light duration from the species profile or entered by you exists for its current phase, at most a default or template value. Whether it fits the lamp's schedule therefore cannot be checked. Enter the light duration on the page of the plant, in the “Phases” tab under “Change targets”, then the plant counts.",
+          "photoperiodUnknown_other": "For {{count}} plants no light duration from the species profile or entered by you exists for their current phase, at most a default or template value. Whether they fit the lamp's schedule therefore cannot be checked. Enter the light duration on the page of each plant, in the “Phases” tab under “Change targets”, then the plants count.",
+          "alsoUnknown_one": "For {{count}} more plant no light duration from the species profile or entered by you exists; it is not counted. Enter the light duration on the page of the plant, in the “Phases” tab under “Change targets”, then it counts.",
+          "alsoUnknown_other": "For {{count}} more plants no light duration from the species profile or entered by you exists; they are not counted. Enter the light duration on the page of each plant, in the “Phases” tab under “Change targets”, then they count.",
           "unknownPlants": "Affected: {{names}}.",
           "unknownPlantsMore_one": "Affected: {{names}} and {{count}} more.",
           "unknownPlantsMore_other": "Affected: {{names}} and {{count}} more.",
           "dataErrorPlantStated": "{{name}} ({{hours}} h of light, critical day length {{critical}} h from the species)",
           "dataErrorPlantAssumed": "{{name}} ({{hours}} h of light, critical day length {{critical}} h as standard assumption, the species states none)",
           "dataErrorTitle": "Light duration does not fit a short-day plant",
-          "dataError_one": "{{count}} short-day plant is flowering, but its phase profile states {{groups}}. That is above its critical day length, and short-day plants only flower when days are short. Most likely the light duration in the phase profile or the photoperiod type of the species is entered wrongly. Check both. For an autoflower variety (day-neutral) the value can be right. The plant is not counted when the light durations are compared.",
-          "dataError_other": "{{count}} short-day plants are flowering, but their phase profiles state {{groups}}. That is above their critical day length, and short-day plants only flower when days are short. Most likely the light duration in the phase profile or the photoperiod type of the species is entered wrongly. Check both. For an autoflower variety (day-neutral) the value can be right. The plants are not counted when the light durations are compared."
+          "dataError_one": "{{count}} short-day plant is flowering, but its phase profile states {{groups}}. That is above its critical day length, and short-day plants only flower when days are short. Most likely the light duration in the phase profile or the photoperiod type of the species is entered wrongly. Check both; you change the light duration on the page of the plant, in the “Phases” tab. For an autoflower variety (day-neutral) the value can be right. The plant is not counted when the light durations are compared.",
+          "dataError_other": "{{count}} short-day plants are flowering, but their phase profiles state {{groups}}. That is above their critical day length, and short-day plants only flower when days are short. Most likely the light duration in the phase profile or the photoperiod type of the species is entered wrongly. Check both; you change the light duration on the page of the plant, in the “Phases” tab. For an autoflower variety (day-neutral) the value can be right. The plants are not counted when the light durations are compared."
         }
       },
       "siteLoadFailed": "The site data could not be loaded. Until then, the defaults for a garden apply – for an indoor site, weather and frost hints and the grid are then wrong.",

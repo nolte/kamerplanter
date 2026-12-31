@@ -30,19 +30,21 @@ const LONG = { timeout: WAIT_BUDGET };
 
 let changes: unknown[];
 
-/** The plant's targets, and what the backend answers to a change. */
+const TARGETS_URL = '*/plant-instances/:key/phases/current/targets';
+
+const plantTargets = (climate: GardenPhaseTargets, profile: object | null = null) => ({
+  phase: climate.phase_name,
+  phase_key: 'entry-1',
+  growth_phase_key: null,
+  requirement_profile: profile,
+  climate,
+  nutrient_profile: null,
+});
+
+/** The plant's targets before and after a change; the answer to the change is the later one. */
 function serve(climate: GardenPhaseTargets, changed: GardenPhaseTargets = climate) {
   server.use(
-    http.get('*/plant-instances/:key/phases/current/targets', () =>
-      HttpResponse.json({
-        phase: climate.phase_name,
-        phase_key: 'entry-1',
-        growth_phase_key: null,
-        requirement_profile: null,
-        climate,
-        nutrient_profile: null,
-      }),
-    ),
+    http.get(TARGETS_URL, () => HttpResponse.json(plantTargets(changes.length > 0 ? changed : climate))),
     http.patch(PATCH_URL, async ({ request, params }) => {
       changes.push({
         species: params.species,
@@ -212,6 +214,101 @@ describe('Own phase targets on the plant page', () => {
     expect(note).toHaveTextContent('Dein Wert 32 °C liegt weit weg vom Katalogwert 24 °C.');
   });
 
+  it('names the origin of the catalogue value again after the reset of an own light duration', async () => {
+    const own = gardenPhaseTargets(CATALOGUE, { photoperiod_hours: 16 });
+    const reset = gardenPhaseTargets(CATALOGUE);
+    serve(own, reset);
+    server.use(
+      http.get(TARGETS_URL, () =>
+        HttpResponse.json(
+          changes.length > 0
+            ? plantTargets(reset, { photoperiod_hours: 17, photoperiod_source: 'generated' })
+            : plantTargets(own, { photoperiod_hours: 16, photoperiod_source: 'sourced' }),
+        ),
+      ),
+    );
+    const { user } = await openDialog();
+
+    await user.click(screen.getByTestId('reset-garden-target-photoperiod_hours'));
+    await user.click(save());
+
+    const source = await screen.findByTestId('profile-photoperiod-source', {}, LONG);
+    await waitFor(() => expect(source).toHaveTextContent('aus der Phasenvorlage erzeugt'), LONG);
+  });
+
+  it('shows the plant what applies to it after a change, not the answer for the phase name', async () => {
+    // Two phases of the species share the name: the answer to the change knows no catalogue value, the plant does.
+    serve(gardenPhaseTargets(CATALOGUE), gardenPhaseTargets(null, { photoperiod_hours: 16 }));
+    server.use(
+      http.get(TARGETS_URL, () =>
+        HttpResponse.json(plantTargets(gardenPhaseTargets(CATALOGUE, changes.length > 0 ? { photoperiod_hours: 16 } : {}))),
+      ),
+    );
+    const { user } = await openDialog();
+
+    await user.type(input('photoperiod_hours'), '16');
+    await user.click(save());
+
+    await waitFor(() => expect(row('photoperiod_hours')).toHaveTextContent('Eigener Wert'), LONG);
+    await waitFor(() => expect(row('photoperiod_hours')).toHaveTextContent('Katalog: 17 h'), LONG);
+  });
+
+  it('keeps the saved value in sight when the targets cannot be read again', async () => {
+    serve(gardenPhaseTargets(CATALOGUE), gardenPhaseTargets(CATALOGUE, { photoperiod_hours: 16 }));
+    let reads = 0;
+    server.use(
+      http.get(TARGETS_URL, () => {
+        reads += 1;
+        return changes.length > 0
+          ? HttpResponse.json({ error_code: 'INTERNAL_ERROR', message: 'x' }, { status: 500 })
+          : HttpResponse.json(plantTargets(gardenPhaseTargets(CATALOGUE), { photoperiod_source: 'generated' }));
+      }),
+    );
+    const { user } = await openDialog();
+
+    await user.type(input('photoperiod_hours'), '16');
+    await user.click(save());
+
+    await waitFor(() => expect(reads).toBe(2), LONG);
+    await waitFor(() => expect(row('photoperiod_hours')).toHaveTextContent('Eigener Wert'), LONG);
+    expect(screen.queryByTestId('error-display')).toBeNull();
+  });
+
+  it('states the two temperatures the server compared, not the ones on the page', async () => {
+    serve(gardenPhaseTargets(CATALOGUE));
+    server.use(
+      http.patch(PATCH_URL, () =>
+        HttpResponse.json(
+          {
+            error_id: 'err_1',
+            error_code: 'VALIDATION_ERROR',
+            message: 'x',
+            details: [
+              {
+                field: 'temperature_night_c',
+                reason: 'English reason',
+                code: 'NIGHT_NOT_COOLER',
+                value: 23,
+                // Another member lowered the day meanwhile; the page still shows 24 °C.
+                reference_value: 21.5,
+              },
+            ],
+          },
+          { status: 422 },
+        ),
+      ),
+    );
+    const { user } = await openDialog();
+
+    await user.type(input('temperature_night_c'), '23');
+    await user.click(save());
+
+    await waitFor(
+      () => expect(screen.getByTestId('form-field-temperature_night_c')).toHaveTextContent('Nacht: 23 °C, Tag: 21,5 °C.'),
+      LONG,
+    );
+  });
+
   it('explains a refused night at the field with both values and keeps the dialog open', async () => {
     serve(gardenPhaseTargets(CATALOGUE));
     server.use(
@@ -221,7 +318,9 @@ describe('Own phase targets on the plant page', () => {
             error_id: 'err_1',
             error_code: 'VALIDATION_ERROR',
             message: 'x',
-            details: [{ field: 'temperature_night_c', reason: 'English reason', code: 'NIGHT_NOT_COOLER' }],
+            details: [
+              { field: 'temperature_night_c', reason: 'English reason', code: 'NIGHT_NOT_COOLER', value: 26, reference_value: 24 },
+            ],
           },
           { status: 422 },
         ),
@@ -351,10 +450,28 @@ describe('Own targets of a phase that is gone', () => {
     expect(changes).toEqual([]);
     await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Werte entfernen' }));
 
-    await waitFor(() => expect(screen.queryByTestId('orphaned-targets')).toBeNull(), LONG);
+    await waitFor(() => expect(screen.queryByTestId('orphaned-targets-row-old-phase')).toBeNull(), LONG);
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Eigene Ziele ohne Phase' })).toHaveFocus(), LONG);
+    expect(screen.getByTestId('orphaned-targets')).toHaveTextContent('Alle Werte ohne Phase sind entfernt.');
     expect(changes).toMatchObject([
       { species: 'sp-1', phase: 'old-phase', body: { photoperiod_hours: null, no_vpd_target: null } },
     ]);
+  });
+
+  it('shows nothing when every own target has its phase', async () => {
+    let answered = false;
+    serve(LIVE);
+    server.use(
+      http.get('*/t/test-tenant/species/:species/phase-targets', () => {
+        answered = true;
+        return HttpResponse.json({ phases: [LIVE] });
+      }),
+    );
+    renderWithProviders(<OrphanedTargetsSection speciesKey="sp-1" />, { store: createTestStore(tenantState('grower')) });
+
+    await waitFor(() => expect(answered).toBe(true), LONG);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.queryByTestId('orphaned-targets')).toBeNull();
   });
 
   it('offers a viewer no removal', async () => {

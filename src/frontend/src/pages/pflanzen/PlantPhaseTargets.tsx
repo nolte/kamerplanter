@@ -36,6 +36,8 @@ export default function PlantPhaseTargets({ plantKey, phaseKey, speciesKey, spec
   const [loadError, setLoadError] = useState<string | null>(null);
   // A retry runs through the effect as well, so switching the plant drops its late answer.
   const [attempt, setAttempt] = useState(0);
+  // The answer to the last change, until the targets were read again.
+  const [saved, setSaved] = useState<GardenPhaseTargets | null>(null);
   const headingId = useId();
   const status = loadError ? 'failed' : targets ? 'ready' : 'loading';
   const { attachRegion, beginRetry, failureId } = useRetryFocus(status, headingId);
@@ -60,6 +62,26 @@ export default function PlantPhaseTargets({ plantKey, phaseKey, speciesKey, spec
     };
   }, [plantKey, phaseKey, attempt]);
 
+  // The answer to a change is about the phase name, not about this plant, and leaves the profile beside it out. So
+  // the targets are read again, with the page staying as it is; if that fails, the saved values remain in sight.
+  useEffect(() => {
+    if (!saved) return;
+    let cancelled = false;
+    const refresh = async () => {
+      try {
+        const loaded = await phasesApi.getCurrentPhaseTargets(plantKey);
+        if (!cancelled) setTargets(loaded);
+      } catch (err) {
+        if (!cancelled) captureHandledError(err, { source: 'PlantPhaseTargets' });
+      }
+      if (!cancelled) setSaved(null);
+    };
+    void refresh();
+    return () => {
+      cancelled = true;
+    };
+  }, [saved, plantKey]);
+
   const retry = () => {
     beginRetry();
     setAttempt((n) => n + 1);
@@ -67,9 +89,12 @@ export default function PlantPhaseTargets({ plantKey, phaseKey, speciesKey, spec
 
   const { phase, climate = null, requirement_profile: catalogue, nutrient_profile: nutrients = null } = targets ?? {};
   const phaseLabel = phase ? t(`enums.phaseName.${phase}`, { defaultValue: phase }) : '';
-  const nothingKnown = !climate?.has_catalogue_profile && !climate?.has_own_values && !nutrients;
-  const showChanged = (changed: GardenPhaseTargets) =>
-    setTargets((shown) => (shown ? { ...shown, climate: changed } : shown));
+  const nothingKnown = !climate?.has_catalogue_profile && !climate?.has_own_values && !catalogue && !nutrients;
+  const showChanged = (changed: GardenPhaseTargets) => {
+    // Without the old profile: it states the origin of the light hours from before the change.
+    setTargets((shown) => (shown ? { ...shown, climate: changed, requirement_profile: null } : shown));
+    setSaved(changed);
+  };
 
   return (
     <Box ref={attachRegion}>
@@ -90,7 +115,9 @@ export default function PlantPhaseTargets({ plantKey, phaseKey, speciesKey, spec
             />
           )}
           <ProfileCards
-            reqProfile={null}
+            // An answer without the garden's targets still shows the profile.
+            reqProfile={climate ? null : (catalogue ?? null)}
+            readOnly
             nutProfile={nutrients}
             climateCard={
               climate ? (

@@ -162,7 +162,9 @@ describe('TentRulesSection', () => {
         'at most a default or template value.',
     );
     // #2857: the grower is told what to do - a default or template value never counts.
-    expect(alert).toHaveTextContent('Enter the light duration in the phase profile of the species, then the plants count.');
+    expect(alert).toHaveTextContent(
+      'Enter the light duration on the page of each plant, in the “Phases” tab under “Change targets”, then the plants count.',
+    );
   });
 
   /** #2857: the German text says why a stored value does not count and what to do, in the informal "du". */
@@ -186,7 +188,7 @@ describe('TentRulesSection', () => {
         'Für 1 Pflanze ist zur aktuellen Phase keine Lichtdauer aus dem Steckbrief oder von dir eingetragen, ' +
           'höchstens ein Standard- oder Vorlagenwert.',
       );
-      expect(alert).toHaveTextContent('Trag die Lichtdauer im Phasenprofil der Art ein, dann zählt die Pflanze mit.');
+      expect(alert).toHaveTextContent('Trag die Lichtdauer auf der Seite der Pflanze im Reiter „Phasen“ unter „Ziele ändern“ ein, dann zählt die Pflanze mit.');
       // No sentence starts with the formal "Sie".
       expect(alert.textContent ?? '').not.toMatch(/(^|[.!?;:]\s*)Sie\b/);
     });

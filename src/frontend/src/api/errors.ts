@@ -215,6 +215,9 @@ export interface FieldViolation {
   reason: string;
   /** Stable machine-readable marker, e.g. `watering_target_required`. */
   code: string;
+  /** The refused value and the one it was compared with, where the code states them (`NIGHT_NOT_COOLER`). */
+  value?: number | null;
+  referenceValue?: number | null;
 }
 
 /**
@@ -244,6 +247,8 @@ export function getFieldViolations(error: unknown): FieldViolation[] {
       field: detail.field.replace(/^body\./, ''),
       reason: detail.reason,
       code: detail.code,
+      value: detail.value,
+      referenceValue: detail.reference_value,
     }));
 }
 

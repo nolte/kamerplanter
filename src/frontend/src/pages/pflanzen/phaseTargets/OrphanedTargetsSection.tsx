@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
@@ -27,7 +27,8 @@ const NOTHING: GardenPhaseTargetsUpdate = {
 /**
  * The garden's own targets for phases the species no longer has, e.g. after a rename (REQ-003 §3a, #3460).
  *
- * They have no effect. Nothing is shown when there are none.
+ * They have no effect. Nothing is shown when there are none; only after a removal here the section stays, so the focus
+ * has a heading to go to when the button is gone.
  */
 export default function OrphanedTargetsSection({ speciesKey }: { speciesKey: string }) {
   const { t } = useTranslation();
@@ -39,6 +40,9 @@ export default function OrphanedTargetsSection({ speciesKey }: { speciesKey: str
   const [attempt, setAttempt] = useState(0);
   const [asked, setAsked] = useState<GardenPhaseTargets | null>(null);
   const [removing, setRemoving] = useState(false);
+  const [removedHere, setRemovedHere] = useState(false);
+  const headingRef = useRef<HTMLHeadingElement | null>(null);
+  const focusHeading = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -66,6 +70,8 @@ export default function OrphanedTargetsSection({ speciesKey }: { speciesKey: str
     try {
       await changePhaseTargets(speciesKey, asked.phase_name, NOTHING);
       setOrphans((shown) => shown.filter((targets) => targets.phase_name !== asked.phase_name));
+      setRemovedHere(true);
+      focusHeading.current = true;
       notification.success(t('pages.gardenTargets.orphanRemoved'));
       setAsked(null);
     } catch (err) {
@@ -76,18 +82,18 @@ export default function OrphanedTargetsSection({ speciesKey }: { speciesKey: str
   };
 
   if (loadError) return <ErrorDisplay error={loadError} onRetry={() => setAttempt((n) => n + 1)} />;
-  if (orphans.length === 0) return null;
+  if (orphans.length === 0 && !removedHere) return null;
 
   const phaseLabel = (targets: GardenPhaseTargets) =>
     t(`enums.phaseName.${targets.phase_name}`, { defaultValue: targets.phase_name });
 
   return (
     <Box component="section" sx={{ mt: 4 }} data-testid="orphaned-targets">
-      <Typography variant="h6" component="h2">
+      <Typography variant="h6" component="h2" ref={headingRef} tabIndex={-1}>
         {t('pages.gardenTargets.orphanTitle')}
       </Typography>
       <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-        {t('pages.gardenTargets.orphanIntro')}
+        {t(orphans.length > 0 ? 'pages.gardenTargets.orphanIntro' : 'pages.gardenTargets.orphanNone')}
       </Typography>
       {orphans.map((targets) => (
         <Card key={targets.phase_name} variant="outlined" sx={{ mb: 1 }} data-testid={`orphaned-targets-row-${targets.phase_name}`}>
@@ -129,6 +135,10 @@ export default function OrphanedTargetsSection({ speciesKey }: { speciesKey: str
         loading={removing}
         onConfirm={() => void removeAsked()}
         onCancel={() => setAsked(null)}
+        onExited={() => {
+          if (focusHeading.current) headingRef.current?.focus();
+          focusHeading.current = false;
+        }}
       />
     </Box>
   );

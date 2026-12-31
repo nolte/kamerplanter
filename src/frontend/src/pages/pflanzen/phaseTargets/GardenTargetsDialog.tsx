@@ -88,7 +88,7 @@ export default function GardenTargetsDialog({ open, onClose, onSaved, climate, s
   useResetShowAllFieldsOnClose(open);
   const [saving, setSaving] = useState(false);
 
-  const { control, handleSubmit, reset, setValue, setError, getValues } = useDialogForm<FormData>({
+  const { control, handleSubmit, reset, setValue, setError } = useDialogForm<FormData>({
     resolver: zodResolver(schema),
     defaultValues: ownValues(climate),
   });
@@ -101,18 +101,18 @@ export default function GardenTargetsDialog({ open, onClose, onSaved, climate, s
 
   const applyViolation = useCallback(
     (violation: FieldViolation) => {
-      if (violation.code !== NIGHT_NOT_COOLER) return applyFieldViolation(violation);
-      const applying = (name: PhaseTargetName) =>
-        formatNumberWithUnit(getValues(name) ?? climate.targets[name].catalogue_value, '°C');
-      const pair = { night: applying('temperature_night_c'), day: applying('temperature_day_c') };
+      const { code, value: night, referenceValue: day } = violation;
+      if (code !== NIGHT_NOT_COOLER || night == null || day == null) return applyFieldViolation(violation);
+      // The server's numbers: the page may still show the values from before another member's change.
+      const pair = { night: formatNumberWithUnit(night, '°C'), day: formatNumberWithUnit(day, '°C') };
       setError(
         'temperature_night_c',
-        { type: violation.code, message: t('pages.gardenTargets.nightNotCooler', pair) },
+        { type: code, message: t('pages.gardenTargets.nightNotCooler', pair) },
         { shouldFocus: true },
       );
       return true;
     },
-    [applyFieldViolation, climate, getValues, setError, t],
+    [applyFieldViolation, setError, t],
   );
 
   const change = (name: keyof FormData, value: null | false) =>

@@ -305,6 +305,9 @@ export interface ApiErrorDetail {
   due_date?: string | null;
   /** The planting run that owns the plant's phase; set on the `phase.run_owned` detail of a 409 (REQ-003 §3 1a). */
   run_key?: string;
+  /** The refused value and the one it was compared with; set on the `NIGHT_NOT_COOLER` detail of a 422 (REQ-003 §3a). */
+  value?: number | null;
+  reference_value?: number | null;
 }
 
 // Botanical Families
