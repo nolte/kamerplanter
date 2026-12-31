@@ -1,0 +1,173 @@
+# yaml-language-server: $schema=./schemas/care_hints.schema.yaml
+#
+# Legal and good-practice hints. NOT LOADED YET (see activities_garden.yaml).
+#
+# Hints only, never a block. No level says "permitted": a missing hint means "nothing on file".
+# source.verified_at is the day the norm's text was read; it is not a legal review.
+# Rules of a country are never carried over to another one.
+topics:
+  - slug: woody-cutting-period
+    labels: { de: "Schnittzeiten für Gehölze", en: "Cutting periods for woody plants" }
+  - slug: nesting
+    labels: { de: "Nester und Ruhestätten", en: "Nests and resting places" }
+  - slug: tree-protection
+    labels: { de: "Baumschutz", en: "Tree protection" }
+  - slug: power-tool-noise
+    labels: { de: "Lärm durch Gartengeräte", en: "Noise from garden tools" }
+  - slug: green-waste
+    labels: { de: "Grünabfall", en: "Green waste" }
+  - slug: invasive-plants
+    labels: { de: "Invasive Pflanzen", en: "Invasive plants" }
+
+hints:
+  - slug: de-woody-heavy-cut
+    topic: woody-cutting-period
+    kind: legal
+    level: prohibited
+    jurisdiction: DE
+    applies_to:
+      target_types: [hedge, shrub, subshrub, climber]
+      interventions: [coppice, remove]
+    period: { from: "03-01", to: "09-30" }
+    texts:
+      de: "Vom 1. März bis 30. September ist es verboten, Hecken, Gebüsche und andere Gehölze abzuschneiden, auf den Stock zu setzen oder zu beseitigen. Es gibt Ausnahmen, zum Beispiel für behördlich angeordnete Maßnahmen."
+      en: "From 1 March to 30 September it is prohibited to cut down, coppice or remove hedges, bushes and other woody plants. There are exceptions, for example for measures ordered by an authority."
+    source:
+      norm: "§ 39 Abs. 5 Satz 1 Nr. 2 BNatSchG"
+      url: https://www.gesetze-im-internet.de/bnatschg_2009/__39.html
+      verified_at: "2026-12-30"
+
+  - slug: de-woody-unclear-cut
+    topic: woody-cutting-period
+    kind: legal
+    level: restricted
+    jurisdiction: DE
+    applies_to:
+      target_types: [hedge, shrub, subshrub, climber]
+      interventions: [thin-out, cut-back]
+    period: { from: "03-01", to: "09-30" }
+    texts:
+      de: "Vom 1. März bis 30. September sind nur schonende Form- und Pflegeschnitte zulässig. Ob dieser Schnitt noch dazugehört, hängt vom Umfang ab. Im Zweifel hilft die untere Naturschutzbehörde."
+      en: "From 1 March to 30 September only gentle shaping and maintenance cuts are allowed. Whether this cut still counts depends on its extent. If in doubt, ask the local nature conservation authority."
+    source:
+      norm: "§ 39 Abs. 5 Satz 1 Nr. 2 BNatSchG"
+      url: https://www.gesetze-im-internet.de/bnatschg_2009/__39.html
+      verified_at: "2026-12-30"
+    open_issue: "The norm does not define where a gentle maintenance cut ends; case law was not read."
+
+  - slug: de-woody-trim
+    topic: woody-cutting-period
+    kind: legal
+    level: info
+    jurisdiction: DE
+    applies_to:
+      target_types: [hedge, shrub, subshrub, climber]
+      interventions: [trim]
+    period: { from: "03-01", to: "09-30" }
+    texts:
+      de: "Vom 1. März bis 30. September darf nur der Zuwachs schonend entfernt werden. Nicht ins alte Holz schneiden."
+      en: "From 1 March to 30 September only the new growth may be removed gently. Do not cut into old wood."
+    source:
+      norm: "§ 39 Abs. 5 Satz 1 Nr. 2 BNatSchG"
+      url: https://www.gesetze-im-internet.de/bnatschg_2009/__39.html
+      verified_at: "2026-12-30"
+
+  - slug: de-tree-cut
+    topic: woody-cutting-period
+    kind: legal
+    level: restricted
+    jurisdiction: DE
+    applies_to:
+      target_types: [tree]
+      interventions: [thin-out, cut-back, coppice, remove]
+    period: { from: "03-01", to: "09-30" }
+    texts:
+      de: "Vom 1. März bis 30. September dürfen Bäume nicht abgeschnitten oder beseitigt werden. Ausgenommen sind unter anderem Bäume auf gärtnerisch genutzten Grundflächen. Ob dein Garten dazugehört, sagt das Gesetz nicht ausdrücklich. Schonende Pflegeschnitte sind zulässig."
+      en: "From 1 March to 30 September trees must not be cut down or removed. Trees on land used for gardening are among the exceptions. The law does not say explicitly whether your garden counts. Gentle maintenance cuts are allowed."
+    source:
+      norm: "§ 39 Abs. 5 Satz 1 Nr. 2 BNatSchG"
+      url: https://www.gesetze-im-internet.de/bnatschg_2009/__39.html
+      verified_at: "2026-12-30"
+    open_issue: "Whether a private garden is land used for gardening was not verified against case law or commentary."
+
+  - slug: de-nesting
+    topic: nesting
+    kind: legal
+    level: prohibited
+    jurisdiction: DE
+    applies_to: {}
+    texts:
+      de: "Nester und andere Ruhestätten besonders geschützter Tiere dürfen nicht beschädigt oder zerstört werden. Das Gesetz nennt dafür keinen Zeitraum. Findest du ein Nest, verschiebe die Arbeit."
+      en: "Nests and other resting places of specially protected animals must not be damaged or destroyed. The law names no period for this. If you find a nest, postpone the work."
+    source:
+      norm: "§ 44 Abs. 1 Nr. 3 BNatSchG"
+      url: https://www.gesetze-im-internet.de/bnatschg_2009/__44.html
+      verified_at: "2026-12-30"
+
+  - slug: nesting-good-practice
+    topic: nesting
+    kind: good_practice
+    level: info
+    applies_to: {}
+    texts:
+      de: "Schau vor dem Schnitt nach Nestern und Höhlen. Brüten Tiere darin, warte, bis die Jungen ausgezogen sind. Welche Regeln an deinem Ort gelten, weiß die Naturschutzbehörde."
+      en: "Look for nests and cavities before cutting. If animals are breeding, wait until the young have left. The nature conservation authority knows the rules for your area."
+
+  - slug: de-tree-protection
+    topic: tree-protection
+    kind: legal
+    level: info
+    jurisdiction: DE
+    applies_to: {}
+    texts:
+      de: "Bäume und Hecken können örtlich geschützt sein, etwa durch eine Baumschutzsatzung. Frage vor dem Fällen oder einem starken Schnitt bei deiner Gemeinde nach."
+      en: "Trees and hedges may be protected locally, for example by a tree protection by-law. Ask your municipality before felling or heavy pruning."
+    source:
+      norm: "§ 29 BNatSchG"
+      url: https://www.gesetze-im-internet.de/bnatschg_2009/__29.html
+      verified_at: "2026-12-30"
+
+  - slug: de-power-tool-noise
+    topic: power-tool-noise
+    kind: legal
+    level: restricted
+    jurisdiction: DE
+    applies_to: {}
+    texts:
+      de: "In Wohngebieten dürfen viele motorbetriebene Gartengeräte an Sonn- und Feiertagen gar nicht und werktags von 20 bis 7 Uhr nicht laufen. Für einige Geräte gelten engere Zeiten. Deine Gemeinde kann mehr regeln."
+      en: "In residential areas many powered garden tools must not run on Sundays and public holidays, nor on working days from 8 pm to 7 am. Tighter times apply to some tools. Your municipality may have further rules."
+    source:
+      norm: "§ 7 der 32. BImSchV"
+      url: https://www.gesetze-im-internet.de/bimschv_32/__7.html
+      verified_at: "2026-12-30"
+    open_issue: "The annex listing the tools was not read; which tools fall under it is open."
+
+  - slug: de-green-waste
+    topic: green-waste
+    kind: legal
+    level: info
+    jurisdiction: DE
+    applies_to: {}
+    texts:
+      de: "Schnittgut kannst du kompostieren oder zur Grünabfallsammlung bringen. Beseitigt werden darf Abfall nur in zugelassenen Anlagen. Ob Verbrennen ausnahmsweise erlaubt ist, regelt dein Bundesland."
+      en: "You can compost clippings or take them to green-waste collection. Waste may only be disposed of in approved facilities. Your federal state decides whether burning is allowed as an exception."
+    source:
+      norm: "§ 28 KrWG"
+      url: https://www.gesetze-im-internet.de/krwg/__28.html
+      verified_at: "2026-12-30"
+    open_issue: "State rules on burning garden waste were not read."
+
+  - slug: de-invasive-plants
+    topic: invasive-plants
+    kind: legal
+    level: info
+    jurisdiction: DE
+    applies_to: {}
+    texts:
+      de: "Gebietsfremde Pflanzen dürfen nicht ohne Genehmigung in der freien Natur ausgebracht werden. Entsorge Ausläufer und Schnittgut deshalb nie in Wald oder Feld."
+      en: "Non-native plants must not be released into the open countryside without a permit. Never dump runners or clippings in woods or fields."
+    source:
+      norm: "§ 40 Abs. 1 BNatSchG"
+      url: https://www.gesetze-im-internet.de/bnatschg_2009/__40.html
+      verified_at: "2026-12-30"
+    open_issue: "The EU list of invasive species (Regulation 1143/2014) was not read."

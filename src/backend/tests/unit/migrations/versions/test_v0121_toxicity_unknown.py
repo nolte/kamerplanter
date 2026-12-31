@@ -11,7 +11,7 @@ from app.migrations.yaml_loader import load_yaml
 
 #: Species whose shipped "not toxic" was corrected after v0121. The frozen table stays as it was applied; name the
 #: species here instead.
-CORRECTED_SINCE: frozenset[str] = frozenset()
+CORRECTED_SINCE: frozenset[str] = frozenset({"cornus mas"})
 
 
 def _shipped_all_clear() -> dict[str, tuple[str, ...]]:

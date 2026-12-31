@@ -1231,6 +1231,13 @@ new_species:
     green_manure_suitable: false
     pruning_type: summer_pruning
     pruning_months: [7, 8]
+    toxicity:
+      is_toxic_cats: true
+      is_toxic_dogs: true
+      is_toxic_children: true  # PROBABLE: two sources, not established
+      severity: null  # one source only (NC State: medium)
+      toxic_parts: [stems, leaves, seeds]
+      toxic_compounds: [cyanogenic glycosides]
     photosynthesis_type: c3
     shade_tolerance: full_sun
     effective_root_depth_cm: 60
@@ -1286,6 +1293,13 @@ new_species:
     green_manure_suitable: false
     pruning_type: after_harvest
     pruning_months: [8, 9]
+    toxicity:
+      is_toxic_cats: true
+      is_toxic_dogs: true
+      # is_toxic_children: unknown, one source only (pits of stone fruits in general). NOT a safety clearance.
+      severity: null
+      toxic_parts: [stems, leaves, seeds]
+      toxic_compounds: [cyanogenic glycosides]
     photosynthesis_type: c3
     shade_tolerance: full_sun
     effective_root_depth_cm: 100

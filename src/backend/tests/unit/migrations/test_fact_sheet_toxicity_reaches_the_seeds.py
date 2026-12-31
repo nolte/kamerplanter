@@ -32,6 +32,25 @@ _GROUPS = ("cats", "dogs", "children")
 #: Sheets whose name differs from the seeded one by more than an author or a synonym.
 _SEEDED_AS = {"mentha x piperita": "mentha piperita", "phalaenopsis spp.": "phalaenopsis hybrida"}
 
+#: Sheets of garden shrubs and trees whose species is not in the seeds yet (REQ-001 needs three sources per value
+#: first). An entry leaves this list with the seed; its toxic groups are then checked like every other sheet's.
+NOT_SEEDED_YET = frozenset(
+    {
+        "acer_campestre.md",
+        "betula_pendula.md",
+        "buddleja_davidii.md",
+        "carpinus_betulus.md",
+        "crataegus_monogyna.md",
+        "fagus_sylvatica.md",
+        "hydrangea_paniculata.md",
+        "philadelphus_coronarius.md",
+        "prunus_laurocerasus.md",
+        "spiraea_japonica.md",
+        "taxus_baccata.md",
+        "thuja_occidentalis.md",
+    }
+)
+
 #: Species -> what its sheet calls toxic and the seeds do not state. ``severity`` stands for a sheet that rates the
 #: plant toxic without naming a group.
 AWAITING_SOURCES: dict[str, frozenset[str]] = {
@@ -83,8 +102,6 @@ AWAITING_SOURCES: dict[str, frozenset[str]] = {
     "petroselinum crispum": frozenset({"cats", "dogs"}),
     "phaseolus vulgaris": frozenset({"cats", "dogs", "children"}),
     "physalis peruviana": frozenset({"cats", "dogs", "children"}),
-    "prunus avium": frozenset({"severity"}),
-    "prunus domestica": frozenset({"severity"}),
     "salvia rosmarinus": frozenset({"cats", "dogs"}),
     "sambucus nigra": frozenset({"cats", "dogs"}),
     "schefflera arboricola": frozenset({"children"}),
@@ -128,6 +145,9 @@ CLOSED_SINCE: dict[str, frozenset[str]] = {
     "oxalis triangularis": frozenset({"cats", "dogs"}),
     "pelargonium zonale": frozenset({"cats", "dogs"}),
     "philodendron hederaceum": frozenset({"cats", "dogs", "children"}),
+    # The sheets of both now name the groups; the severity itself stays unknown.
+    "prunus avium": frozenset({"severity"}),
+    "prunus domestica": frozenset({"severity"}),
     "rheum rhabarbarum": frozenset({"cats", "dogs", "children"}),
     "rhododendron simsii": frozenset({"cats", "dogs", "children"}),
     "rhododendron spp.": frozenset({"cats", "dogs", "children"}),
@@ -180,7 +200,7 @@ def _called_toxic(sheet: str) -> set[str]:
     if groups:
         return groups
     severity = re.match(r"[a-z_]*", _cell(sheet, "species.toxicity.severity"))
-    return {"severity"} if severity and severity.group() not in ("", "none") else set()
+    return {"severity"} if severity and severity.group() not in ("", "none", "unknown") else set()
 
 
 def _seed_name(sheet_name: str, names: set[str]) -> str | None:
@@ -194,7 +214,7 @@ def _seed_name(sheet_name: str, names: set[str]) -> str | None:
 
 @cache
 def _sheets() -> dict[str, set[str]]:
-    """Seeded species -> what its sheets call toxic; a sheet without a seeded species is an error."""
+    """Seeded species -> what its sheets call toxic; an unlisted sheet without a seeded species is an error."""
     names, _ = _seeded()
     called: dict[str, set[str]] = {}
     lost: list[str] = []
@@ -202,10 +222,11 @@ def _sheets() -> dict[str, set[str]]:
         sheet = path.read_text(encoding="utf-8")
         name = _seed_name(_cell(sheet, "species.scientific_name"), names)
         if name is None:
-            lost.append(path.name)
+            if path.name not in NOT_SEEDED_YET:
+                lost.append(path.name)
         else:
             called.setdefault(name, set()).update(_called_toxic(sheet))
-    assert not lost, f"sheets that name no seeded species (add them to _SEEDED_AS): {lost}"
+    assert not lost, f"sheets that name no seeded species (see _SEEDED_AS and NOT_SEEDED_YET): {lost}"
     return called
 
 
@@ -232,6 +253,16 @@ def test_the_sheets_and_the_seeds_are_read() -> None:
     assert called["helleborus niger"] == {"cats", "dogs", "children"}
     assert called["adiantum raddianum"] == set()
     assert stated["aloe vera"].is_toxic_cats is True and stated["allium cepa"].is_toxic_dogs is True
+
+
+def test_a_sheet_listed_as_not_seeded_exists_and_has_no_seed() -> None:
+    names, _ = _seeded()
+    seeded = {
+        file_name: name
+        for file_name in sorted(NOT_SEEDED_YET)
+        if (name := _seed_name(_cell((_SHEETS / file_name).read_text("utf-8"), "species.scientific_name"), names))
+    }
+    assert not seeded, f"These species are seeded by now; take their sheets off NOT_SEEDED_YET: {seeded}"
 
 
 def test_what_a_sheet_calls_toxic_is_seeded_or_listed() -> None:

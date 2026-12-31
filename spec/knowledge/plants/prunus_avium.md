@@ -68,13 +68,13 @@
 
 | Feld | Wert | KA-Feld |
 |------|------|---------|
-| Giftig für Katzen | false | `species.toxicity.is_toxic_cats` |
-| Giftig für Hunde | false | `species.toxicity.is_toxic_dogs` |
-| Giftig für Kinder | false | `species.toxicity.is_toxic_children` |
-| Giftige Pflanzenteile | Kerne und Blätter enthalten Amygdalin; Früchte sicher | `species.toxicity.toxic_parts` |
-| Giftige Inhaltsstoffe | Amygdalin (Kerne; bei Knacken freigesetzt) | `species.toxicity.toxic_compounds` |
-| Schweregrad | mild | `species.toxicity.severity` |
-| Kontaktallergen | false | `species.allergen_info.contact_allergen` |
+| Giftig für Katzen | true (ASPCA, Pet Poison Helpline, NC State) | `species.toxicity.is_toxic_cats` |
+| Giftig für Hunde | true (ASPCA, Pet Poison Helpline, NC State) | `species.toxicity.is_toxic_dogs` |
+| Giftig für Kinder | true (Steinkerne, wenn sie zerkaut oder zermahlen werden; ganz verschluckte Kerne schaden in der Regel nicht) | `species.toxicity.is_toxic_children` |
+| Giftige Pflanzenteile | Stängel, Blätter, Samen; beim Welken besonders giftig (ASPCA). Reifes Fruchtfleisch nimmt die Pet Poison Helpline aus, NC State nennt auch dort Spuren | `species.toxicity.toxic_parts` |
+| Giftige Inhaltsstoffe | cyanogene Glykoside | `species.toxicity.toxic_compounds` |
+| Schweregrad | unknown <!-- DATEN FEHLEN: nur eine Quelle, NC State nennt „Medium“ --> | `species.toxicity.severity` |
+| Kontaktallergen | unknown <!-- DATEN FEHLEN: nur eine Quelle, NC State nennt keine Kontaktdermatitis --> | `species.allergen_info.contact_allergen` |
 | Pollenallergen | true | `species.allergen_info.pollen_allergen` |
 
 ### 1.5 Rückschnitt
@@ -84,7 +84,7 @@
 | Rückschnitt-Typ | summer_pruning | `species.pruning_type` |
 | Rückschnitt-Monate | 7, 8 (Juli–August nach der Ernte) | `species.pruning_months` |
 
-**KRITISCH:** Kirschbäume NUR im Sommer schneiden (August–September nach Ernte) — NIEMALS im Winter oder Frühjahr! Wundverschluss durch Cambium-Aktivität im Sommer schneller; Infektionsrisiko durch Holzschutzkrankheiten (Nectria, Scharkavirus-Eintritt durch Wunden) im Winter viel höher.
+**KRITISCH:** Kirschbäume im Juli und August nach der Ernte schneiden, nicht von Oktober bis Februar. Wundverschluss durch Cambium-Aktivität im Sommer schneller; Infektionsrisiko durch Rindenkrankheiten, Bleiglanz und Bakterienbrand im Winter höher. Belege: `spec/analysis/garden-pruning-evidence-fruit.md`.
 
 ### 1.6 Anbaubedingungen
 
@@ -231,7 +231,7 @@ Kirschbäume brauchen weniger Stickstoff als Birnen. Überdüngung fördert star
 | Apr–Mai | Blüte / Bestäubung | Spätfrostschutz bei Bedarf; Befruchter-Blüte kontrollieren | hoch |
 | Jun | Ernte Frühsorten | Vögel schützen (Netz); Ernte morgens | hoch |
 | Jul–Aug | Ernte Spätsorten | Vollreif ernten; Regenschutz beachten | hoch |
-| Aug–Sep | Schnitt NACH Ernte | NUR im Sommer schneiden! Werkzeuge desinfizieren | hoch |
+| Jul–Aug | Schnitt NACH Ernte | NUR im Sommer schneiden! Werkzeuge desinfizieren | hoch |
 | Ganzjährig | Monilia-Kontrolle | Befallene Früchte sofort entfernen + vernichten | mittel |
 
 ### 4.3 Überwinterung
@@ -368,3 +368,15 @@ Prunus avium,"Süßkirsche;Vogelkirsche;Sweet Cherry",Rosaceae,Prunus,perennial,
 18. RHS, How to grow cherries: https://www.rhs.org.uk/fruit/cherries/grow-your-own (Sonne/Position; kein Pflanzabstand)
 19. RHS Prunus avium: https://www.rhs.org.uk/plants/13950/i-prunus-avium-i/details (Full sun)
 <!-- /Quelle: Steckbrief-Erweiterung 2026-06 -->
+<!-- Quelle: Giftigkeit 2026-12 -->
+20. [ASPCA — Cherry (*Prunus* spp.)](https://www.aspca.org/pet-care/animal-poison-control/toxic-and-non-toxic-plants/cherry) — giftig für Hunde, Katzen, Pferde; Pflanzenteile, Wirkstoffe
+21. [Pet Poison Helpline — Cherry (*Prunus* sp.)](https://www.petpoisonhelpline.com/poison/cherry/) — Hunde, Katzen; alle Teile außer dem reifen Fruchtfleisch
+22. [NC State Extension — Prunus avium](https://plants.ces.ncsu.edu/plants/prunus-avium/) — Menschen, Katzen, Hunde, Pferde; Kerne und Fruchtstiele am stärksten belastet
+23. [National Capital Poison Center — Are cherry pits really poisonous?](https://www.poison.org/articles/i-swallowed-a-cherry-pit-184) — zerkaute Steinobstkerne setzen Blausäure frei; Kinder sollen sie ausspucken
+<!-- /Quelle: Giftigkeit 2026-12 -->
+
+### Wahrscheinliche Werte
+
+Erfasst sind hier nur die Giftigkeitsangaben; die übrigen Felder dieses Steckbriefs sind noch nicht nach Belegstufe geprüft.
+
+- Giftig für Kinder: true (Quellen 22, 23)

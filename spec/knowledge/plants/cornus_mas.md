@@ -74,23 +74,23 @@
 
 | Feld | Wert | KA-Feld |
 |------|------|---------|
-| Giftig für Katzen | false | `species.toxicity.is_toxic_cats` |
-| Giftig für Hunde | false | `species.toxicity.is_toxic_dogs` |
-| Giftig für Kinder | false | `species.toxicity.is_toxic_children` |
-| Giftige Pflanzenteile | keine (reife Früchte essbar) | `species.toxicity.toxic_parts` |
-| Giftige Inhaltsstoffe | keine bekannt | `species.toxicity.toxic_compounds` |
-| Schweregrad | none | `species.toxicity.severity` |
-| Kontaktallergen | false | `species.allergen_info.contact_allergen` |
-| Pollenallergen | false | `species.allergen_info.pollen_allergen` |
+| Giftig für Katzen | unknown <!-- DATEN FEHLEN --> | `species.toxicity.is_toxic_cats` |
+| Giftig für Hunde | unknown <!-- DATEN FEHLEN --> | `species.toxicity.is_toxic_dogs` |
+| Giftig für Kinder | unknown <!-- DATEN FEHLEN --> | `species.toxicity.is_toxic_children` |
+| Giftige Pflanzenteile | unknown <!-- DATEN FEHLEN: nicht belegt; dass reife Früchte gegessen werden, sagt nichts über Haustiere --> | `species.toxicity.toxic_parts` |
+| Giftige Inhaltsstoffe | unknown <!-- DATEN FEHLEN --> | `species.toxicity.toxic_compounds` |
+| Schweregrad | unknown <!-- DATEN FEHLEN: nur eine Quelle, PFAF schreibt „Known Hazards: None known“; das ist kein Freibrief --> | `species.toxicity.severity` |
+| Kontaktallergen | unknown <!-- DATEN FEHLEN --> | `species.allergen_info.contact_allergen` |
+| Pollenallergen | unknown <!-- DATEN FEHLEN --> | `species.allergen_info.pollen_allergen` |
 
 ### 1.5 Rückschnitt
 
 | Feld | Wert | KA-Feld |
 |------|------|---------|
 | Rückschnitt-Typ | after_harvest | `species.pruning_type` |
-| Rückschnitt-Monate | 6 (nach Blüte im Juni) oder 8 (nach Ernte) | `species.pruning_months` |
+| Rückschnitt-Monate | 4, 5 (nach der Blüte) | `species.pruning_months` |
 
-**Hinweis:** Schnitt NUR direkt nach der Blüte (nicht im Winter — Knospen für nächstes Jahr sitzen an altem Holz). Verjüngungsschnitt alle 5–8 Jahre; älteste Triebe bodennah entfernen. Toleriert aber starken Rückschnitt gut.
+**Hinweis:** Schnitt nur direkt nach der Blüte und zurückhaltend; er mindert den Fruchtansatz. Nicht im Winter schneiden, die Knospen sitzen am alten Holz. Ob die Art starken Rückschnitt verträgt, ist widersprüchlich belegt. Belege: `spec/analysis/garden-pruning-evidence-ornamental.md`.
 
 ### 1.6 Anbaubedingungen
 
@@ -261,7 +261,7 @@ Kornelkirsche ist sehr anspruchslos — auf normalen Böden kaum Düngung nötig
 | Monat | Arbeitsschritt | Beschreibung | Priorität |
 |-------|---------------|--------------|-----------|
 | Feb–Mär | Blüte bewundern | Erste Bienenweide; keine Eingriffe | niedrig |
-| Jun | Schnitt nach Blüte | Leicht formen; älteste Triebe entfernen | mittel |
+| Apr–Mai | Schnitt nach Blüte | Leicht formen; älteste Triebe entfernen | mittel |
 | Aug–Sep | Ernte | Vollreife Früchte; Marmelade, Likör, Mus | mittel |
 | Okt | Kompost | Kompostgabe | niedrig |
 

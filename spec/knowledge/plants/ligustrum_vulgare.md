@@ -85,9 +85,9 @@
 | Feld | Wert | KA-Feld |
 |------|------|---------|
 | Rückschnitt-Typ | summer_pruning | `species.pruning_type` |
-| Rückschnitt-Monate | 6, 8 (nach Blüte + Sommerrückschnitt); optional auch 3 | `species.pruning_months` |
+| Rückschnitt-Monate | 6, 8 (Formschnitt); Verjüngung nur im Februar | `species.pruning_months` |
 
-**Hinweis:** Liguster verträgt starken Rückschnitt sehr gut. Formschnitt 2–3 Mal im Jahr: Juni (nach Blüte), August, optional März. Für dichte Hecke: junge Pflanzen stark schneiden. Nur NICHT in der Brutzeit (April–Juli) schneiden (Vogelschutz §39 BNatSchG) — außer notwendige Pflegeschnitte.
+**Hinweis:** Liguster verträgt starken Rückschnitt sehr gut. Formschnitt ein- bis zweimal im Jahr: Juni und August. Für dichte Hecke: junge Pflanzen stark schneiden. Starke Verjüngung vor März abschließen. Rechtliche Hinweise zu Schnittzeiten und Nestern stehen in `care_hints.yaml`. Belege: `spec/analysis/garden-pruning-evidence-ornamental.md`.
 
 ### 1.6 Anbaubedingungen
 
@@ -245,7 +245,7 @@ Etablierte Ligusterhecken brauchen kaum Düngung — Mulchen reicht oft. Nur fü
 | Jun | Formschnitt 1 | Nach der Blüte; auf gewünschte Form bringen | hoch |
 | Aug | Formschnitt 2 | Sommerrückschnitt; für dichte Hecke | hoch |
 | Sep–Okt | Beeren reifen | Dekorativ; GIFTIG; ggf. entfernen (Kinder/Haustiere) | mittel |
-| Mär | Optionaler Rückschnitt | Starker Verjüngungsschnitt wenn nötig | niedrig |
+| Feb | Optionaler Rückschnitt | Starker Verjüngungsschnitt wenn nötig | niedrig |
 
 ### 4.3 Überwinterung
 

@@ -1,0 +1,90 @@
+# yaml-language-server: $schema=./schemas/jurisdictions.schema.yaml
+#
+# Legal areas for garden-care hints. NOT LOADED YET (see activities_garden.yaml).
+#
+# A hint of a country applies in its subdivisions. garden_law_review states how far the area's OWN law was read
+# (project/requirements/garden-shrub-care.md §5): while it is not "reviewed", the UI has to say so.
+jurisdictions:
+  - code: DE
+    labels: { de: "Deutschland", en: "Germany" }
+    garden_law_review: partial
+    reviewed_at: "2026-12-30"
+    notes: "Read: BNatSchG §§ 29, 39, 40, 40a, 44, 69; 32. BImSchV § 7 without its annex; KrWG § 28."
+  - code: DE-BW
+    parent: DE
+    labels: { de: "Baden-Württemberg", en: "Baden-Württemberg" }
+    garden_law_review: not_reviewed
+  - code: DE-BY
+    parent: DE
+    labels: { de: "Bayern", en: "Bavaria" }
+    garden_law_review: partial
+    reviewed_at: "2026-12-30"
+    notes: "BayNatSchG Art. 16 read; it protects hedges in the open countryside."
+  - code: DE-BE
+    parent: DE
+    labels: { de: "Berlin", en: "Berlin" }
+    garden_law_review: not_reviewed
+  - code: DE-BB
+    parent: DE
+    labels: { de: "Brandenburg", en: "Brandenburg" }
+    garden_law_review: not_reviewed
+  - code: DE-HB
+    parent: DE
+    labels: { de: "Bremen", en: "Bremen" }
+    garden_law_review: not_reviewed
+  - code: DE-HH
+    parent: DE
+    labels: { de: "Hamburg", en: "Hamburg" }
+    garden_law_review: not_reviewed
+  - code: DE-HE
+    parent: DE
+    labels: { de: "Hessen", en: "Hesse" }
+    garden_law_review: not_reviewed
+  - code: DE-MV
+    parent: DE
+    labels: { de: "Mecklenburg-Vorpommern", en: "Mecklenburg-Western Pomerania" }
+    garden_law_review: not_reviewed
+  - code: DE-NI
+    parent: DE
+    labels: { de: "Niedersachsen", en: "Lower Saxony" }
+    garden_law_review: partial
+    reviewed_at: "2026-12-30"
+    notes: "§ 22 (hedge banks) read in the 2010 version; currency open."
+  - code: DE-NW
+    parent: DE
+    labels: { de: "Nordrhein-Westfalen", en: "North Rhine-Westphalia" }
+    garden_law_review: not_reviewed
+  - code: DE-RP
+    parent: DE
+    labels: { de: "Rheinland-Pfalz", en: "Rhineland-Palatinate" }
+    garden_law_review: not_reviewed
+  - code: DE-SL
+    parent: DE
+    labels: { de: "Saarland", en: "Saarland" }
+    garden_law_review: not_reviewed
+  - code: DE-SN
+    parent: DE
+    labels: { de: "Sachsen", en: "Saxony" }
+    garden_law_review: partial
+    reviewed_at: "2026-12-30"
+    notes: "§ 22 (tree protection) read in the 2007 version; currency open."
+  - code: DE-ST
+    parent: DE
+    labels: { de: "Sachsen-Anhalt", en: "Saxony-Anhalt" }
+    garden_law_review: not_reviewed
+  - code: DE-SH
+    parent: DE
+    labels: { de: "Schleswig-Holstein", en: "Schleswig-Holstein" }
+    garden_law_review: partial
+    reviewed_at: "2026-12-30"
+    notes: "LNatSchG § 18 read; § 21 (hedge banks, Knicks) not read."
+  - code: DE-TH
+    parent: DE
+    labels: { de: "Thüringen", en: "Thuringia" }
+    garden_law_review: not_reviewed
+  - code: AT
+    labels: { de: "Österreich", en: "Austria" }
+    garden_law_review: not_reviewed
+  - code: CH
+    labels: { de: "Schweiz", en: "Switzerland" }
+    garden_law_review: not_reviewed
