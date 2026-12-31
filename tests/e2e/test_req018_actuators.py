@@ -2,11 +2,12 @@
 
 Spec-TC Mapping (test -> spec/e2e-testcases/TC-REQ-018.md):
   test_environment_control_page_opens -> TC-018-073
+  test_an_active_emergency_stop_is_shown_and_lifted -> TC-018-074
 """
 
 from __future__ import annotations
 
-from collections.abc import Generator
+from collections.abc import Callable, Generator
 
 import pytest
 
@@ -50,3 +51,39 @@ class TestActuatorsRouteReachable:
 
         assert "Umgebungssteuerung" in page.title()
         assert page.is_emergency_stop_visible()
+
+
+@pytest.fixture
+def active_emergency_stop(e2e_seed_data: dict, base_url: str) -> Generator[Callable[[], dict]]:
+    """Trigger a water-leak stop over the API, yield a reader of the status, and lift whatever is left."""
+    url = f"{base_url.rstrip('/')}/api/v1/t/{e2e_seed_data['tenant_slug']}/emergency-stop"
+    _post, _get = _api_helpers(_fresh_access_token(e2e_seed_data, base_url))
+
+    def status() -> dict:
+        code, body = _get(url)
+        assert code == 200, f"could not read the emergency stop: {code} {body}"
+        return body
+
+    code, triggered = _post(url, {"scenario": "water_leak"})
+    assert code == 200 and triggered["automation_locked"] is True, (
+        f"could not trigger: {code} {triggered}"
+    )
+    yield status
+    left = [stop["key"] for stop in status()["stops"]]
+    if left:
+        code, body = _post(f"{url}/lift", {"stop_keys": left})
+        assert code == 200, f"could not lift the emergency stop: {code} {body}"
+
+
+class TestActiveEmergencyStop:
+    def test_an_active_emergency_stop_is_shown_and_lifted(
+        self, smart_home_enabled, active_emergency_stop, browser, base_url
+    ):
+        """TC-018-074: the page names scenario and time of an active stop and lifts it after a confirmation."""
+        page = EnvironmentControlPage(browser, base_url).open()
+
+        assert "Wasseraustritt, ausgelöst am" in page.active_stop_text()
+        assert active_emergency_stop()["active"] is True
+
+        page.lift_emergency_stop()
+        assert active_emergency_stop()["active"] is False

@@ -2,7 +2,7 @@
 req_id: REQ-018
 title: Umgebungssteuerung, Aktorik-Integration & Automatisierungsregeln
 category: Automatisierung
-test_count: 73
+test_count: 74
 coverage_areas:
   - Aktoren-Verwaltung (CRUD, Typen, Protokolle)
   - Location-Zuordnung von Aktoren
@@ -1956,6 +1956,32 @@ REQ-018 schliesst den Regelkreis zwischen Sensorik (REQ-005, Input) und Aktorik 
 
 ---
 
+### TC-018-074: Aktive Notabschaltung wird angezeigt und aufgehoben
+
+**Requirement**: REQ-018 § 1 — Sperre nach einer Notabschaltung (v1.6, #3471)
+**Priority**: High
+**Category**: Zustandswechsel
+**Preconditions**:
+- Nutzer ist als Gaertner oder Leitung eingeloggt
+- Smart-Home-Funktionen sind in den Einstellungen aktiviert
+- Eine Notabschaltung "Wasseraustritt" ist aktiv
+
+**Testschritte**:
+1. Nutzer navigiert zur Umgebungssteuerung (`/umgebungssteuerung`)
+2. Nutzer klickt in der roten Meldung auf "Notabschaltung aufheben"
+3. Nutzer bestaetigt den Dialog
+
+**Erwartete Ergebnisse**:
+- Vor Schritt 2: Die Meldung nennt Szenario und Zeitpunkt sowie jedes gesperrte Geraet
+- Nach Schritt 3: Die Meldung verschwindet, die Notabschaltung ist aufgehoben
+
+**Nachbedingungen**:
+- Keine Notabschaltung aktiv; die Automatik uebernimmt beim naechsten Durchlauf
+
+**Tags**: [req-018, notabschaltung, sperre, freigabe]
+
+---
+
 ## Coverage-Zusammenfassung
 
 | Spezifikations-Abschnitt | Beschreibung | Testfaelle |
@@ -1970,7 +1996,7 @@ REQ-018 schliesst den Regelkreis zwischen Sensorik (REQ-005, Input) und Aktorik 
 | § 1 Business Case — Substratfeuchte-Bewaesserung | Sensorgesteuerte Bewaesserung | TC-018-016 (implizit via Regel-Erstellung) |
 | § 1 Business Case — Konfliktgruppen | co2_ventilation, heat_cool | TC-018-053, TC-018-069 |
 | § 1 Business Case — Fail-Safe-States | Default-Zustand bei Kommunikationsverlust | TC-018-048, TC-018-049 |
-| § 1 Business Case — Notabschaltung | Emergency-Stop 3 Szenarien | TC-018-050–052 |
+| § 1 Business Case — Notabschaltung | Emergency-Stop 3 Szenarien, Sperre und Freigabe | TC-018-050–052, TC-018-074 |
 | § 2 ArangoDB-Modell — Location-Override | Standort-Profil vs. Phasen-Profil | TC-018-071 |
 | § 3 Aktoren-CRUD | POST/GET/PUT/DELETE | TC-018-001–007 |
 | § 3 Protokoll-Validierung | HA erfordert ha_entity_id, MQTT erfordert mqtt_command_topic | TC-018-003–005 |
