@@ -2,7 +2,7 @@
 req_id: REQ-003
 title: Phänologische Phasensteuerung & Ressourcen-Profile
 category: Wachstumslogik
-test_count: 49
+test_count: 50
 coverage_areas:
   - Core-Lifecycle-Journey — Phasenwechsel treiben (self-provisioning)
   - Lebenszyklus-Konfiguration (LifecycleConfigSection)
@@ -19,7 +19,7 @@ coverage_areas:
   - Autoflower-Cultivar-Verhalten (Photoperiode konstant, HST-Warnung)
   - Dauerkulturen (Perennial, Zyklus-Neustart, Saison-Tracking)
 generated: 2026-03-21
-version: "2.3"
+version: "2.4"
 ---
 
 # Testfälle: REQ-003 — Phänologische Phasensteuerung & Ressourcen-Profile
@@ -1318,6 +1318,34 @@ Alle Test-IDs folgen dem Schema `TC-003-NNN`.
 
 ---
 
+## TC-003-050: Eigene Klima- und Lichtziele eines Gartens setzen, sehen und zurücksetzen
+
+**Anforderung**: REQ-003 §3a
+**Priorität**: High
+**Kategorie**: Ressourcenprofile / Eigene Ziele
+
+**Vorbedingungen:**
+- Zwei Pflanzen der Art *Ocimum basilicum* (Basilikum) stehen in derselben Phase; der Katalog nennt dafür eine Beleuchtungsdauer
+- Der Nutzer hat die Rolle Gärtner oder Leitung
+
+**Testschritte:**
+1. Nutzer öffnet die erste Pflanze, Tab „Phasen“, und klickt „Ziele ändern“
+2. Nutzer trägt bei „Lichtstunden pro Tag“ eine Stunde weniger als im Katalog ein und speichert
+3. Nutzer öffnet die zweite Pflanze, Tab „Phasen“
+4. Nutzer klickt „Ziele ändern“, „Alle auf den Katalog zurücksetzen“ und speichert
+
+**Erwartetes Ergebnis:**
+- Der Dialog nennt vor dem Speichern Art, Phase und dass die Werte für alle diese Pflanzen im Garten gelten
+- Die zweite Pflanze zeigt den neuen Wert als „Eigener Wert“ und den Katalogwert daneben
+- Nach dem Zurücksetzen gilt wieder der Katalogwert
+
+**Nachbedingungen:**
+- Der Garten hat für die Phase keine eigenen Werte
+
+**Tags**: [req-003, garden-phase-targets, self-provisioning]
+
+---
+
 ## Abdeckungsmatrix
 
 | Spezifikationsabschnitt | Testfälle |
@@ -1348,6 +1376,7 @@ Alle Test-IDs folgen dem Schema `TC-003-NNN`.
 | Core-Lifecycle-Journey — Phasenwechsel vorwärts (self-provisioning) | TC-003-046, TC-003-048 |
 | Core-Lifecycle-Journey — Rückwärts-Sperre + Korrekturmodus | TC-003-047 |
 | E6 — Vorzeitiges Schossen im Phasenwechsel-Dialog | TC-003-049 |
+| §3a — Eigene Klima- und Lichtziele eines Gartens | TC-003-050 |
 | §6 Testszenario 2 — VPD außerhalb Zielbereich | TC-003-027, TC-003-028 |
 | §6 Testszenario 4 — Gradueller Photoperioden-Wechsel | TC-003-030 |
 | §6 Testszenario 5/6/7 — Perennial Apfelbaum | TC-003-036, TC-003-037, TC-003-038 |

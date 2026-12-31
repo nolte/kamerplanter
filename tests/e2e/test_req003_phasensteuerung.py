@@ -31,18 +31,21 @@ Spec-TC Mapping (test TC -> spec/e2e-testcases/TC-REQ-003.md):
   TC-REQ-003-028  ->  TC-003-010  Wachstumsphase loeschen -- Bestaetigungsdialog
   TC-REQ-003-029  ->  TC-003-023  Phasentransition -- Kein Lifecycle (Phase Options)
   TC-REQ-003-030  ->  TC-003-019  Manuelle Phasentransition -- URL-Struktur
+  TestGardenPhaseTargets  ->  TC-003-050  Eigene Ziele eines Gartens setzen, sehen, zurücksetzen
 """
 
 from __future__ import annotations
 
 from pathlib import Path
 from typing import Callable
+from urllib.parse import quote
 
 import pytest
 from selenium.webdriver.remote.webdriver import WebDriver
 
+from ._garden_plan_helpers import species, tenant_get, tenant_request, unique_tag, utc_today
 from ._journey_helpers import provision_plant
-from .pages import PlantInstanceListExt, PlantInstanceDetailExt
+from .pages import GardenTargetsPage, PlantInstanceDetailExt, PlantInstanceListExt
 from .pages.plant_instance_list_page import PlantInstanceListPage
 
 
@@ -1238,3 +1241,92 @@ class TestCoreLifecycleJourneyPhaseTransitions:
             "TC-REQ-003-J049 FAIL: The dialog must offer no target phase from premature bolting"
         )
         plant_detail.cancel_transition()
+
+
+# ==============================================================================
+# TC-003-050: a garden's own climate and light targets (REQ-003 §3a, F-59)
+# ==============================================================================
+
+
+@pytest.fixture
+def two_plants_of_one_species(base_url: str, e2e_seed_data: dict):
+    """Two fresh basil plants in the same phase: ``(first key, second key, targets path)``.
+
+    Own targets apply garden-wide, so whatever the test leaves is reset afterwards.
+    """
+    basil = species(base_url, e2e_seed_data, "Ocimum basilicum")
+    plants = []
+    for number in (1, 2):
+        status, plant = tenant_request(
+            base_url,
+            e2e_seed_data,
+            "POST",
+            "/plant-instances",
+            {
+                "instance_id": f"GT-{unique_tag()}-{number}",
+                "species_key": basil["key"],
+                "planted_on": utc_today().isoformat(),
+            },
+        )
+        assert status == 201 and isinstance(plant, dict), (
+            f"Self-provisioning failed: POST /plant-instances answered {status}: {plant!r}"
+        )
+        plants.append(plant)
+    phase = plants[0]["current_phase"]
+    assert phase and phase == plants[1]["current_phase"], (
+        f"Self-provisioning failed: both plants need the same phase, got "
+        f"{[plant['current_phase'] for plant in plants]}"
+    )
+    path = f"/species/{basil['key']}/phase-targets/phase?phase_name={quote(phase)}"
+    yield plants[0]["key"], plants[1]["key"], path
+    status, body = tenant_request(
+        base_url, e2e_seed_data, "PATCH", path, {"photoperiod_hours": None}
+    )
+    assert status == 200, f"Clean-up failed: PATCH {path} answered {status}: {body!r}"
+
+
+class TestGardenPhaseTargets:
+    """TC-003-050: set an own target, see it on every plant of the species and phase, reset it."""
+
+    @pytest.mark.core_crud
+    def test_set_see_and_reset_an_own_target(
+        self,
+        browser: WebDriver,
+        base_url: str,
+        e2e_seed_data: dict,
+        two_plants_of_one_species: tuple[str, str, str],
+        screenshot: Callable[..., Path],
+    ) -> None:
+        """TC-003-050: the light hours of a phase, from the catalogue to an own value and back."""
+        first, second, path = two_plants_of_one_species
+        catalogue = tenant_get(base_url, e2e_seed_data, path)["targets"]["photoperiod_hours"]
+        assert catalogue["source"] == "catalogue" and catalogue["value"], (
+            f"TC-003-050: basil needs light hours in the catalogue, got {catalogue}"
+        )
+        own = int(catalogue["value"]) - 1
+        page = GardenTargetsPage(browser, base_url).open(first)
+        screenshot("TC-003-050_01_catalogue", "Ziele der Phase aus dem Katalog")
+        assert page.source_of("photoperiod_hours") == "catalogue"
+
+        scope = page.open_dialog()
+        screenshot("TC-003-050_02_dialog", "Dialog Eigene Ziele")
+        assert "Ocimum basilicum" in scope and "alle Pflanzen" in scope, (
+            f"TC-003-050: the dialog must say whose plants the change reaches, it says {scope!r}"
+        )
+        page.fill("photoperiod_hours", str(own))
+        page.save()
+        page.wait_for_source("photoperiod_hours", "garden")
+
+        page.open(second)
+        screenshot("TC-003-050_03_other_plant", "Eigener Wert auf der zweiten Pflanze")
+        shown = page.text_of("photoperiod_hours")
+        assert "Eigener Wert" in shown and f"{own} h" in shown and "Katalog:" in shown, (
+            f"TC-003-050: the other plant must show {own} h beside the catalogue value, got {shown!r}"
+        )
+
+        page.open_dialog()
+        page.reset_all()
+        page.save()
+        page.wait_for_source("photoperiod_hours", "catalogue")
+        screenshot("TC-003-050_04_reset", "Wieder der Katalogwert")
+        assert tenant_get(base_url, e2e_seed_data, path)["has_own_values"] is False
