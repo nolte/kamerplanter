@@ -1172,6 +1172,16 @@
       "photo": "Photo",
       "note": "Note"
     },
+    "milestoneKind": {
+      "new_leaf": "New leaf",
+      "flower": "Flower",
+      "fruit": "Fruit",
+      "recovered": "Recovered",
+      "first_root": "First root",
+      "germination": "Germination",
+      "repot": "Repotted",
+      "other": "Something else"
+    },
     "diaryAnalysisState": {
       "none": "Not marked",
       "requested": "Waiting for analysis",

@@ -125,6 +125,14 @@ export default function DiaryEntryCard({
                 label={t(`enums.diaryEntryType.${entry.entry_type}`)}
                 data-testid="diary-entry-type"
               />
+              {entry.milestone_kind && (
+                <Chip
+                  size="small"
+                  variant="outlined"
+                  label={t(`enums.milestoneKind.${entry.milestone_kind}`)}
+                  data-testid="diary-entry-milestone-kind"
+                />
+              )}
               <DiaryAnalysisStateChip state={state} claimedAt={entry.analysis_claimed_at} />
             </Box>
             <Typography
