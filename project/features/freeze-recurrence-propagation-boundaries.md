@@ -80,19 +80,19 @@ beides ist kein Umfang dieses Features mehr.
 
 ## Acceptance criteria
 
-- [ ] **acceptance-1** Der F-6-Scanner für Benachrichtigungs-Writes (Grenze b) läuft im Zero-Threshold-Modus als Hook im bestehenden required Job `static / Static CI Tests`; ein synthetischer Verstoß gegen Grenze (b) macht den Hook rot. Grenze (a) ist F-7 acceptance-6 (F-38 am 2026-12-25 storniert).
+- [x] **acceptance-1** Der F-6-Scanner für Benachrichtigungs-Writes (Grenze b) läuft im Zero-Threshold-Modus als Hook im bestehenden required Job `static / Static CI Tests`; ein synthetischer Verstoß gegen Grenze (b) macht den Hook rot. Grenze (a) ist F-7 acceptance-6 (F-38 am 2026-12-25 storniert).
 - ~~**acceptance-2**~~ Gestrichen am 2026-12-25: Vakuum-Selbsttests und die Begründungspflicht der Marker sind mit F-6 geliefert. Die Nummer wird nicht neu vergeben.
-- [ ] **acceptance-3** `BACKEND.md` dokumentiert die Grenzregeln samt der Fehlerpolitik der Propagation, wie sie heute gilt (best-effort, Nachholen); die Grenze zum atomaren Abschluss-Übergang trägt F-9 nach.
+- [x] **acceptance-3** `BACKEND.md` dokumentiert die Grenzregeln samt der Fehlerpolitik der Propagation, wie sie heute gilt (best-effort, Nachholen); die Grenze zum atomaren Abschluss-Übergang trägt F-9 nach.
 - ~~**acceptance-4**~~ Gestrichen am 2026-12-25: REQ-022 (v3.0) und REQ-030 (v1.13) tragen die Zuständigkeitsgrenzen seit dem 2026-10-15. Die Nummer wird nicht neu vergeben.
-- [ ] **acceptance-5** ADR-008 ist in die MkDocs-Doku-Serie gespiegelt (DE-kanonisch + EN-Mirror, DOCS.md-Konventionen) unter einer eigenen Doku-Nummer, weil die Nummer 008 dort schon vergeben ist.
+- [x] **acceptance-5** ADR-008 ist in die MkDocs-Doku-Serie gespiegelt (DE-kanonisch + EN-Mirror, DOCS.md-Konventionen) unter einer eigenen Doku-Nummer, weil die Nummer 008 dort schon vergeben ist.
 
 ## Test hooks
 
-- **acceptance-1** — pre-commit-Hook-Lauf für `scripts/check_notification_write_boundary.py` im required Job + Selbsttest Zero-Threshold (synthetischer Write → rot); Deckentest entfernt, Pin auf `escalate_overdue` grün — pending
+- **acceptance-1** — Hook `notification-write-boundary` in `.pre-commit-config.yaml`; `src/backend/tests/unit/test_notification_write_boundary_check.py::TestTheRatchet::test_the_scanner_is_a_hook_in_gate_mode` und die Tests desselben Moduls zum synthetischen Write (rot). Der Deckentest bleibt vorerst neben dem Hook stehen: Er macht auch einen reinen Backend-Lauf rot (belegt am 2026-12-31) — passing
 - **acceptance-2** — entfällt, Kriterium am 2026-12-25 gestrichen (Bestand aus F-6) — skipped
-- **acceptance-3** — Review-Check BACKEND.md-Abschnitt — pending
+- **acceptance-3** — `spec/style-guides/BACKEND.md` §8a „Wiederholung und Propagation (ADR-008)“ (belegt am 2026-12-31) — passing
 - **acceptance-4** — entfällt, Kriterium am 2026-12-25 gestrichen (seit 2026-10-15 erfüllt) — skipped
-- **acceptance-5** — docs-Build (`mkdocs build --strict`) über die gespiegelte Seite in `docs/de/adr/` und `docs/en/adr/` mit eigener Doku-Nummer und Index-Eintrag — pending
+- **acceptance-5** — `docs/{de,en}/adr/013-wiederholung-und-propagation.md` mit Index-Eintrag, `mkdocs build --strict` ohne Fehler (belegt am 2026-12-31) — passing
 
 ## Consistency notes
 
