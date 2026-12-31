@@ -30,6 +30,7 @@ Kamerplanter uses ArangoDB as its primary database — a multi-model system comb
 | `lifecycle_configs` | Lifecycle definitions per species | `species_key`, `lifecycle_type` |
 | `growth_phases` | Individual growth phases | `name`, `order`, `lifecycle_config_key` |
 | `requirement_profiles` | Environmental requirements per phase | `vpd_target_kpa`, `temperature_day_c`, `ppfd` |
+| `garden_phase_targets` | A garden's own climate and light targets per species and phase; only the fields that are set | `tenant_key`, `species_key`, `phase_name` (unique together), `photoperiod_hours`, `vpd_target_kpa` |
 | `nutrient_profiles` | Nutrient profiles per phase | `npk_ratio`, `target_ec_ms`, `target_ph` |
 | `phase_transition_rules` | Transition criteria between phases | `from_phase_key`, `to_phase_key`, `trigger_type`, `gdd_threshold` |
 | `phase_histories` | Log of past phase transitions | `entered_at`, `exited_at`, `actual_duration_days` |

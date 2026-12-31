@@ -79,6 +79,7 @@ from app.domain.models.care_reminder import CareConfirmation, CareProfile
 from app.domain.models.feeding_event import FeedingEvent
 from app.domain.models.fertilizer import Fertilizer, FertilizerStock
 from app.domain.models.garden_object import GardenObject
+from app.domain.models.garden_phase_targets import GardenPhaseTargets
 from app.domain.models.ha_publish_setting import HaPublishSetting
 from app.domain.models.harvest import HarvestBatch, HarvestObservation, QualityAssessment, YieldMetric
 from app.domain.models.identification import IdentificationRequest
@@ -167,6 +168,7 @@ DOCUMENT_MODELS: Mapping[str, tuple[type[BaseModel], ...]] = {
     "fish_stocks": (FishStock,),
     "garden_objects": (GardenObject,),
     "ha_publish_settings": (HaPublishSetting,),
+    "garden_phase_targets": (GardenPhaseTargets,),
     "harvest_batches": (HarvestBatch,),
     "harvest_observations": (HarvestObservation,),
     "identification_requests": (IdentificationRequest,),

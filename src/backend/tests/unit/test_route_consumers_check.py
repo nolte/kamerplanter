@@ -415,9 +415,14 @@ class TestTheRouteOperand:
 
         +1 (2026-12-31): the read of the tank widget (REQ-009 §1.9, F-54): ``GET /t/{slug}/tanks/overview``. Consumed
         in the same change by ``getTankOverview`` (``api/endpoints/tanks.ts``).
+
+        +3 (2026-12-31): a garden's own phase targets (REQ-003 §3a, F-58/F-59): ``GET /t/{slug}/species/{species_key}/
+        phase-targets`` and ``PATCH …/phase-targets/phase``, consumed in the same change by
+        ``src/frontend/src/api/endpoints/phaseTargets.ts``, and ``GET …/phase-targets/phase``, read by the E2E test of
+        the journey (``tests/e2e/test_req003_phasensteuerung.py``).
         """
         app = checker.load_app(REPO_ROOT / "src" / "backend")
-        assert len(checker.collect_operations(app)) == 940
+        assert len(checker.collect_operations(app)) == 943
 
     def test_it_reads_the_gate_from_the_factory_not_the_closure(self) -> None:
         """Every guard in ``app/common/auth.py`` returns a closure named ``_check``.

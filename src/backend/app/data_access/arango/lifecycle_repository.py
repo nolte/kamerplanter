@@ -12,7 +12,7 @@ from app.common.types import PhaseKey, PlantID, ProfileKey
 from app.data_access.arango import collections as col
 from app.data_access.arango.base_repository import BaseArangoRepository
 from app.data_access.arango.conflicts import conflict_error_for, is_document_not_found
-from app.data_access.arango.species_phases import growth_phase_of
+from app.data_access.arango.species_phases import growth_phase_named, growth_phase_of, phase_names_of_species
 from app.data_access.arango.transactions import StreamTransaction, TransactionAql, stream_transaction
 from app.domain.interfaces.phase_repository import IPhaseRepository
 from app.domain.models.lifecycle import GrowthPhase, LifecycleConfig
@@ -361,6 +361,28 @@ class ArangoLifecycleRepository(BaseArangoRepository[LifecycleConfig], IPhaseRep
         )
         row = next(iter(cursor), None)
         return GrowthPhase(**self._from_doc(row)) if row else None
+
+    def get_growth_phase_by_name(self, phase_name: str, *, species_key: str, tenant_key: str) -> GrowthPhase | None:
+        cursor = self._db.aql.execute(
+            f"""
+                    {growth_phase_named("@phase_name", "@species_key")}
+                    RETURN growth_phase
+            """,
+            bind_vars={"phase_name": phase_name, "species_key": species_key, "tenant_key": tenant_key},
+        )
+        row = next(iter(cast(Cursor, cursor)), None)
+        return GrowthPhase(**self._from_doc(row)) if row else None
+
+    def get_phase_names_of_species(self, species_key: str, *, tenant_key: str) -> frozenset[str]:
+        cursor = self._db.aql.execute(
+            f"""
+                    {phase_names_of_species("@species_key")}
+                    FOR name IN phase_names
+                        RETURN name
+            """,
+            bind_vars={"species_key": species_key, "tenant_key": tenant_key},
+        )
+        return frozenset(name for name in cast(Cursor, cursor) if name)
 
     def _first_profile(self, edges: str, phase_id: str) -> dict[str, Any] | None:
         """The phase's profile; of several the one with the lowest key, as the garden planner reads it (#3477)."""

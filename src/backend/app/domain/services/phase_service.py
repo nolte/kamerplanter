@@ -21,6 +21,7 @@ from app.domain.engines.expected_harvest import (
 from app.domain.engines.phase_entry_overrides import effective_entry_values, entries_of_species
 from app.domain.engines.phase_key_resolver import PhaseKeyResolver, ResolvedPhase
 from app.domain.engines.phase_role_map import core_phase, growing_restart_order
+from app.domain.engines.phase_target_resolver import ResolvedPhaseTargets
 from app.domain.engines.phase_transition_engine import PhaseTransitionEngine
 from app.domain.engines.resource_profile_generator import ResourceProfileGenerator
 from app.domain.interfaces.phase_repository import IPhaseRepository
@@ -35,6 +36,7 @@ from app.domain.models.phase_sequence import PhaseSequenceEntry, linear_path
 from app.domain.models.plant_instance import PlantInstance
 from app.domain.services.fields_kept_on_edit import keep_stored_fields
 from app.domain.services.phase_change_follower import PhaseChangeFollowerFactory, follow_phase_changes
+from app.domain.services.phase_target_service import PhaseTargetService
 from app.domain.services.species_visibility import readable_species
 
 logger = structlog.get_logger()
@@ -68,10 +70,11 @@ class SequenceAutoTarget:
 
 @dataclass(frozen=True)
 class PlantPhaseTargets:
-    """The catalogue's climate and nutrient targets for the phase a plant stands in (#3477).
+    """The climate and nutrient targets for the phase a plant stands in (#3477), the garden's own values applied.
 
     ``growth_phase`` is the catalogue phase they belong to; without one, or without a profile on it, the catalogue has
-    no value and the profile is ``None``.
+    no value and the profile is ``None``. ``climate`` names per target the value that applies, the catalogue's and
+    where it comes from (#3460); it can hold own values without a catalogue profile.
     """
 
     phase_key: PhaseKey | None
@@ -79,6 +82,10 @@ class PlantPhaseTargets:
     growth_phase: GrowthPhase | None = None
     requirement: RequirementProfile | None = None
     nutrient: NutrientProfile | None = None
+    climate: ResolvedPhaseTargets | None = None
+    species_key: str = ""
+    #: Whether the species has the phase, so that the garden can set own targets for it.
+    phase_exists: bool = False
 
 
 def _entered_by_a_person(profile: RequirementProfile) -> RequirementProfile:
@@ -128,9 +135,12 @@ class PhaseService:
         run_repo: IPlantingRunRepository | None = None,
         species_repo: ISpeciesRepository | None = None,
         phase_change_follower: PhaseChangeFollowerFactory | None = None,
+        phase_targets: PhaseTargetService | None = None,
     ) -> None:
         # Moves the open watering reminder to the interval of the phase the plant stands in now (F-8).
         self._phase_change_follower = phase_change_follower
+        # Lays the garden's own targets over the catalogue's (#3460); without it the catalogue alone answers.
+        self._phase_targets = phase_targets or PhaseTargetService(phase_repo)
         # Says whether the species yields a harvest at all; without it every species is taken to (its own default).
         self._species_repo = species_repo
         # Answers which run owns a plant (REQ-003 §3 1a). Optional for a service that changes no phase by hand.
@@ -356,17 +366,22 @@ class PhaseService:
         growth_phase = self._repo.get_growth_phase_for_targets(
             phase_key, species_key=plant.species_key, tenant_key=tenant_key
         )
-        if growth_phase is None or not growth_phase.key:
-            return PlantPhaseTargets(phase_key=phase_key, phase_name=phase_name)
+        climate = self._phase_targets.resolve(
+            growth_phase, species_key=plant.species_key, phase_name=phase_name, tenant_key=tenant_key
+        )
         return PlantPhaseTargets(
             phase_key=phase_key,
             phase_name=phase_name,
             growth_phase=growth_phase,
-            requirement=self._repo.get_requirement_profile(growth_phase.key),
-            nutrient=self._repo.get_nutrient_profile(growth_phase.key),
+            requirement=climate.requirement,
+            nutrient=self._repo.get_nutrient_profile(growth_phase.key) if growth_phase and growth_phase.key else None,
+            climate=climate,
+            species_key=plant.species_key or "",
+            phase_exists=self._phase_targets.phase_exists(plant.species_key, phase_name, tenant_key=tenant_key),
         )
 
     def get_requirement_profile(self, phase_key: PhaseKey) -> RequirementProfile:
+        """The catalogue's profile, for the catalogue maintenance; a garden's targets come from the target service."""
         profile = self._repo.get_requirement_profile(phase_key)
         if profile is None:
             raise NotFoundError("RequirementProfile", phase_key)

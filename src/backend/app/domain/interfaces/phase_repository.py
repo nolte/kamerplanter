@@ -62,6 +62,17 @@ class IPhaseRepository(ABC):
         """
 
     @abstractmethod
+    def get_growth_phase_by_name(self, phase_name: str, *, species_key: str, tenant_key: str) -> GrowthPhase | None:
+        """The growth phase of that name in the species' lifecycles, if exactly one has it (the rule above, by name)."""
+
+    @abstractmethod
+    def get_phase_names_of_species(self, species_key: str, *, tenant_key: str) -> frozenset[str]:
+        """The names of every phase the species has: its growth phases and the entries of its phase sequence.
+
+        Empty when ``tenant_key`` may not read the species.
+        """
+
+    @abstractmethod
     def get_requirement_profile(self, phase_key: PhaseKey) -> RequirementProfile | None: ...
 
     @abstractmethod

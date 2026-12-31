@@ -780,7 +780,7 @@ class TenantExportService:
                 keys: list[str] = []
                 writer.write_lines(
                     f"collections/{entry.collection}.jsonl",
-                    self._pages(entry, tenant_key, parent_keys, keys, attachments, history, beat),
+                    self._pages(entry, tenant_key, parent_keys, keys, attachments, history, beat, exported_ids),
                 )
                 exported_ids.update(f"{entry.collection}/{key}" for key in keys)
                 if entry.collection in parents:
@@ -825,17 +825,31 @@ class TenantExportService:
         attachments: list[dict[str, Any]],
         history: _History,
         beat: Callable[[], None],
+        exported_ids: set[str],
     ) -> Iterator[list[dict[str, Any]]]:
         """The tenant's rows of *entry*, page by page, as the archive carries them; records keys and attachments."""
         for page in self._store.iter_tenant_rows(
             entry, tenant_key=tenant_key, parent_keys=parent_keys, page_size=PAGE_SIZE
         ):
+            if entry.collection == "garden_phase_targets":
+                page = self._targets_of_carried_species(page, exported_ids)
             keys.extend(str(doc["_key"]) for doc in page)
             if entry.collection == "attachments":
                 attachments.extend(page)
             beat()
             rows = [archive_document(doc, collection=entry.collection) for doc in page]
             yield history.settled(entry.collection, rows)
+
+    def _targets_of_carried_species(self, page: list[dict[str, Any]], exported_ids: set[str]) -> list[dict[str, Any]]:
+        """REQ-003 §3a - only own targets whose species is in the archive or in the global catalogue.
+
+        A species the garden only borrowed (share still open or revoked) or that is gone reaches no target
+        installation, and its values apply to no plant there; carried, they would end the export as not importable.
+        The inventory lists the species before their targets, so the tenant's own are in *exported_ids*.
+        """
+        borrowed = {str(row["species_key"]) for row in page if f"species/{row['species_key']}" not in exported_ids}
+        catalogue = self._store.existing_global_keys("species", sorted(borrowed))
+        return [row for row in page if row["species_key"] not in borrowed - catalogue]
 
     def _write_edges(self, writer: TenantArchiveWriter, exported_ids: set[str], beat: Callable[[], None]) -> None:
         """Every edge with both ends in the archive, or one end in it and the other a global catalogue row."""

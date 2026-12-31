@@ -2280,10 +2280,50 @@ Nutze diesen Endpunkt statt `GET /api/v1/profiles/…/{phase_key}`, wenn du von 
 | `phase` | string | Name der aktuellen Phase, leer ohne Phase |
 | `phase_key` | string \| null | Phasenschlüssel der Pflanze |
 | `growth_phase_key` | string \| null | Wachstumsphase der Art, von der die Ziele stammen. `null`, wenn die Art keine oder mehrere Wachstumsphasen dieses Namens hat, wenn der Phasenschlüssel zur Phase einer anderen Art gehört oder wenn dein Garten die Art nicht lesen darf |
-| `requirement_profile` | Objekt \| null | Klima- und Lichtziele, Felder wie in `GET /api/v1/profiles/requirements/{phase_key}` |
+| `requirement_profile` | Objekt \| null | Klima- und Lichtziele des Katalogs mit den eigenen Werten des Gartens, Felder wie in `GET /api/v1/profiles/requirements/{phase_key}` |
+| `climate` | Objekt \| null | Dieselben Ziele je Feld mit Katalogwert, Herkunft und Hinweisen, siehe [Eigene Phasenziele](#eigene-phasenziele). `null` ohne Phase |
 | `nutrient_profile` | Objekt \| null | Nährstoffziele, Felder wie in `GET /api/v1/profiles/nutrients/{phase_key}` |
 
-Ein Profil mit `null` heißt: Der Katalog hat für diese Phase keinen Wert. Die Antwort ist trotzdem `200`.
+Ein Profil mit `null` heißt: Der Katalog hat für diese Phase keinen Wert. Die Antwort ist trotzdem `200`. Eigene Werte des Gartens stehen dann nur in `climate`.
+
+### Eigene Phasenziele eines Gartens {#eigene-phasenziele}
+
+Ein Garten kann Klima- und Lichtziele je Art und Phase selbst setzen. Der Katalog ändert sich dabei nicht. <!-- REQ-003 §3a, #3460 -->
+
+| Methode und Pfad | Zweck | Rolle |
+|------------------|-------|-------|
+| `GET /api/v1/t/{tenant_slug}/species/{species_key}/phase-targets` | Alle Phasen der Art, für die der Garten eigene Werte hat (`phases`) | alle |
+| `GET /api/v1/t/{tenant_slug}/species/{species_key}/phase-targets/phase?phase_name=…` | Ziele einer Phase | alle |
+| `PATCH /api/v1/t/{tenant_slug}/species/{species_key}/phase-targets/phase?phase_name=…` | Werte setzen oder zurücksetzen | grower, lead |
+
+`phase_name` ist der Name der Phase, zum Beispiel `vegetative`. Im Body von `PATCH` stehen nur die Felder, die du ändern willst; `null` setzt ein Feld auf den Katalog zurück:
+
+```json
+{"photoperiod_hours": 16, "humidity_day_percent": null}
+```
+
+| Feld | Einheit | Grenzen |
+|------|---------|---------|
+| `light_ppfd_target` | µmol/m²/s | 0–2000 |
+| `photoperiod_hours` | h | 0–24 |
+| `temperature_day_c`, `temperature_night_c` | °C | −10 bis 45 |
+| `humidity_day_percent`, `humidity_night_percent` | % | 0–100 |
+| `vpd_target_kpa` | kPa | 0–5 |
+| `no_vpd_target` | — | `true`: Die Phase hat in diesem Garten kein VPD-Ziel |
+| `co2_ppm` | ppm | 0–2000 |
+
+Die Antwort nennt unter `targets` je Feld `value` (gilt), `catalogue_value` und `source`:
+
+| `source` | Bedeutung |
+|----------|-----------|
+| `garden` | Eigener Wert des Gartens |
+| `catalogue` | Wert des Katalogs |
+| `climate` | Nur beim VPD-Ziel: aus Temperatur und Luftfeuchtigkeit am Tag berechnet, weil das niedriger ist als das Ziel des Katalogs |
+| `none` | Der Katalog hat für die Phase kein Profil, und der Garten hat nichts gesetzt |
+
+`notes` nennt Auffälliges, das nicht abgelehnt wird: `far_from_catalogue`, `vpd_mismatch` (mit `matching_humidity_percent`) und `night_not_cooler` (der Katalog hat sich geändert, oder zwei Mitglieder haben gleichzeitig gespeichert). `phase_exists: false` heißt: Die Art hat die Phase nicht mehr, die Werte wirken nicht und lassen sich nur noch zurücksetzen.
+
+Fehler: `403` für die Rolle viewer, `404` für eine Art, die dein Garten nicht lesen darf, und beim Setzen für eine unbekannte Phase, `422` außerhalb der Grenzen oder wenn die Nacht nicht kühler wäre als der Tag (`details[].code`: `NIGHT_NOT_COOLER`, `value` ist die Nacht, `reference_value` der Tag). Eigene Werte einer Art, die dein Garten nicht mehr lesen darf, kannst du noch auf `null` setzen.
 
 ### Aktive Pflanzinstanzen des Mandanten in einer Phasendefinition auflisten
 

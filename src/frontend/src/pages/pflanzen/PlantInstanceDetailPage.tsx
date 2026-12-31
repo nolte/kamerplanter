@@ -112,7 +112,12 @@ import * as careApi from '@/api/endpoints/careReminders';
 import * as taskApi from '@/api/endpoints/tasks';
 import type { ConfirmReminderOptions } from '@/api/endpoints/careReminders';
 import type { PlantInstance, CurrentPhaseResponse, PhaseHistoryEntry, Cultivar, NutrientPlan, NutrientPlanPhaseEntry, PlanWeek, Fertilizer, WateringLog, GrowthPhase, Species, Site, Location as SiteLocation, Slot, CareConfirmation, SubstrateType, TaskItem } from '@/api/types';
-import { getPlantDisplayName, getPlantLabel, orderCommonNamesForLanguage } from '@/utils/plantDisplay';
+import {
+  getPlantDisplayName,
+  getPlantLabel,
+  getSpeciesOptionLabel,
+  orderCommonNamesForLanguage,
+} from '@/utils/plantDisplay';
 import SubstrateSelectField from '@/components/form/SubstrateSelectField';
 import HaPublishToggle from '@/components/ha/HaPublishToggle';
 import PlantPhotoGallery from './photos/PlantPhotoGallery';
@@ -2154,6 +2159,7 @@ export default function PlantInstanceDetailPage() {
               plantKey={key}
               phaseKey={currentPhase.phase_key}
               speciesKey={plant.species_key}
+              speciesName={species ? getSpeciesOptionLabel(species, i18n.language) : plant.species_key}
             />
           )}
         </>

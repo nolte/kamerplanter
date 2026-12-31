@@ -107,6 +107,9 @@ USER_FAVORITES = "user_favorites"
 # REQ-045 v2.0 — personal dashboards, one document per dashboard, bound to a user in a tenant
 DASHBOARDS = "dashboards"
 
+# REQ-003 §3a — a garden's own climate and light targets per species and phase name (#3460)
+GARDEN_PHASE_TARGETS = "garden_phase_targets"
+
 # REQ-012 Import
 IMPORT_JOBS = "import_jobs"
 
@@ -338,6 +341,7 @@ DOCUMENT_COLLECTIONS = [
     SUBSTRATE_BATCHES,
     PLANT_INSTANCES,
     REQUIREMENT_PROFILES,
+    GARDEN_PHASE_TARGETS,
     NUTRIENT_PROFILES,
     PHASE_TRANSITION_RULES,
     PHASE_HISTORIES,
@@ -2689,6 +2693,11 @@ def ensure_collections(db: StandardDatabase) -> dict[str, bool]:
     uses_overwintering_template_col = db.collection(USES_OVERWINTERING_TEMPLATE)
     uses_overwintering_template_col.add_persistent_index(fields=["_from"], unique=True)
     uses_overwintering_template_col.add_persistent_index(fields=["_to"], unique=False)
+
+    # REQ-003 §3a — one record per garden, species and phase name; the species index serves the species delete
+    garden_phase_targets_col = db.collection(GARDEN_PHASE_TARGETS)
+    garden_phase_targets_col.add_persistent_index(fields=["tenant_key", "species_key", "phase_name"], unique=True)
+    garden_phase_targets_col.add_persistent_index(fields=["species_key"], unique=False)
 
     # REQ-047 Season state indexes — one state per site (unique site_key within a
     # tenant); the has_season_state edge is 1:1 on _from.

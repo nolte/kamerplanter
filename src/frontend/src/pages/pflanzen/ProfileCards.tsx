@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
@@ -17,14 +18,17 @@ interface Props {
   reqProfile: RequirementProfile | null;
   nutProfile: NutrientProfile | null;
   readOnly?: boolean;
+  /** Stands in for the card of `reqProfile`, e.g. the garden's own targets. */
+  climateCard?: ReactNode;
 }
 
 /** The climate and the nutrient targets of one phase, side by side; a missing one is left out. */
-export default function ProfileCards({ reqProfile, nutProfile, readOnly }: Props) {
+export default function ProfileCards({ reqProfile, nutProfile, readOnly, climateCard }: Props) {
   const { t } = useTranslation();
 
   return (
     <Grid container spacing={2}>
+      {climateCard && <Grid size={{ xs: 12, md: 6 }}>{climateCard}</Grid>}
       {reqProfile && (
         <Grid size={{ xs: 12, md: 6 }}>
           <Card variant="outlined">

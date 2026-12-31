@@ -27,6 +27,10 @@ class ErrorDetail(BaseModel):
     purpose: str | None = None
     #: Set by ``reminder_not_due`` (422, #3397): the UTC calendar day the reminder is due (``YYYY-MM-DD``).
     due_date: str | None = None
+    #: Set by ``NIGHT_NOT_COOLER`` (422, #3460): the refused value and the one it was compared with, so a client can
+    #: state both in its own language instead of parsing ``reason``.
+    value: float | None = None
+    reference_value: float | None = None
 
 
 class ErrorResponse(BaseModel):

@@ -27,6 +27,7 @@ from app.domain.services.feeding_references import (
     require_readable_nutrient_plan,
 )
 from app.domain.services.fertilizer_references import assert_fertilizers_visible
+from app.domain.services.phase_target_service import PhaseTargetService
 from app.domain.services.run_watering_history import close_answered_plan_tasks
 from app.domain.services.species_visibility import readable_cultivar, readable_species
 from app.domain.services.watering_care_confirmation import confirm_care_of_watered_plants
@@ -84,7 +85,10 @@ class WateringService:
         planned_method: PlannedMethod | None = None,
         left_out: PlantsLeftOut | None = None,
         care_service: CareReminderService | None = None,
+        phase_targets: PhaseTargetService | None = None,
     ) -> None:
+        # The phase's targets as they apply in the garden (REQ-003 §3a, #3460).
+        self._phase_targets = phase_targets
         self._repo = repo
         # The plants of the run no plan waters now (#3450).
         self._left_out = left_out
@@ -473,8 +477,13 @@ class WateringService:
                 growth_phase = lifecycle_repo.get_phase_by_key(plant.current_phase_key)
                 if growth_phase:
                     phase_name = growth_phase.name
-                if hasattr(lifecycle_repo, "get_requirement_profile"):
-                    req_profile = lifecycle_repo.get_requirement_profile(plant.current_phase_key)
+                if growth_phase and self._phase_targets is not None:
+                    req_profile = self._phase_targets.resolve(
+                        growth_phase,
+                        species_key=plant.species_key,
+                        phase_name=growth_phase.name,
+                        tenant_key=tenant_key,
+                    ).requirement
                     if req_profile and req_profile.irrigation_volume_ml_per_plant > 0:
                         phase_irrigation_vol = req_profile.irrigation_volume_ml_per_plant
 

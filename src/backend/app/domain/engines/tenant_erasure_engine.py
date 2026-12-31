@@ -155,6 +155,8 @@ class TenantErasureEngine:
         # (``tenant_has_access``, #1638) stays: that tenant's plants point at it.
         TenantErasureEntry(collection="species", action="delete", keep_if_granted_via="tenant_has_access"),
         TenantErasureEntry(collection="cultivars", action="delete", keep_if_granted_via="tenant_has_access"),
+        # REQ-003 §3a (F-58) — the garden's own climate and light targets, of its own and of catalogue species.
+        _delete("garden_phase_targets"),
         _delete("fertilizers"),
         _delete("fertilizer_stocks"),
         _delete("stock_transactions"),

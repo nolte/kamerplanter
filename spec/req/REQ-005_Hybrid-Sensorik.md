@@ -7,13 +7,14 @@ Kategorie: Monitoring
 Fokus: Beides
 Technologie: Python, Home Assistant API, MQTT, TimescaleDB
 Status: Entwurf
-Version: 2.14 (F-30: die Prognoseregel für Gieß-Erinnerungen ist gestrichen, gemessener Regen wirkt über REQ-037 §3.4); 2.13 (#3243: Neuberechnen nach dem Löschen dauerhaft vorgemerkt und im Hintergrund nachgeholt); 2.12 (#3140 / F-16: Löschen von Messwerten berechnet seinen Zeitraum in den Stunden- und Tageswerten neu); 2.11 (#2934: Wetterabruf im Abrufintervall, Frost und Bewässerung nach jedem erfolgreichen Abruf und täglich); 2.10 (#2112 / MT-015: Single-Household-Instanz, HA-Entity-Freigaben je Mandant); 2.9 (Rechte-Tabelle auf REQ-049 §3.3/§3.4 umgestellt)
+Version: 2.15 (#3460: Alarmschwellen je Phase sind nicht gebaut, Quelle wäre REQ-003 §3a); 2.14 (F-30: die Prognoseregel für Gieß-Erinnerungen ist gestrichen, gemessener Regen wirkt über REQ-037 §3.4); 2.13 (#3243: Neuberechnen nach dem Löschen dauerhaft vorgemerkt und im Hintergrund nachgeholt); 2.12 (#3140 / F-16: Löschen von Messwerten berechnet seinen Zeitraum in den Stunden- und Tageswerten neu); 2.11 (#2934: Wetterabruf im Abrufintervall, Frost und Bewässerung nach jedem erfolgreichen Abruf und täglich); 2.10 (#2112 / MT-015: Single-Household-Instanz, HA-Entity-Freigaben je Mandant); 2.9 (Rechte-Tabelle auf REQ-049 §3.3/§3.4 umgestellt)
 ```
 
 ### Changelog
 
 | Version | Datum | Änderungen |
 |---------|-------|-----------|
+| 2.15 | 2026-12-31 | **#3460 (F-58):** Phasenabhängige Alarmschwellen sind nicht gebaut. Als ihre Quelle war `PhaseControlProfile` genannt; es sind die geltenden Phasenziele nach REQ-003 §3a, eigene Werte des Gartens eingeschlossen. |
 | 2.14 | 2026-12-26 | **F-30 (#3266, Betreiberentscheidung 2026-12-10: nur gemessener Regen verschiebt):** Die Regel „mehr als 5 mm Regen vorhergesagt → Gieß-Erinnerung unterdrücken oder verschieben“ ist gestrichen, mit dem Task `adjust_watering_reminders`, dem Hinweis „Es regnet — Gießen wahrscheinlich nicht nötig“ und Szenario 9. Sie war nie gebaut. An ihre Stelle tritt das Verschieben nach der Bodenwasser-Bilanz (REQ-037 §3.4). |
 | 2.13 | 2026-12-09 | **#3243 (Betreiberentscheidung: Outbox in TimescaleDB):** Das Löschen von Messwerten schreibt die Neuberechnungs-Fenster in derselben Transaktion in die Tabelle `aggregate_refresh_outbox` (Migration 004); der Beat `catch_up_aggregate_refreshes` (alle 5 Minuten) holt sie nach und wiederholt ein gescheitertes Neuberechnen. Ersetzt die Grenze aus v2.12 „Zeitraum geht bei gescheitertem Neuberechnen verloren“; Sensor-Löschen und Mandantenlöschung warten nicht mehr auf das Neuberechnen. Rollback und Aufräumlauf eines Imports berechnen weiterhin vor der Rückkehr neu. Eine Rohwert- oder Stundenwert-Policy ohne lesbares `drop_after` blockiert das Löschen nicht mehr (außer beim Import-Rollback), sondern das Nachholen. Nach dem Review: Reihenfolge „nie versucht, dann am längsten nicht versucht“ (scheiternde Zeilen halten neuere nicht auf), Warnung `aggregate_refresh_pending_stuck` ab dem fünften Fehlversuch, keine Dead-Letter-Ablage, Zeitlimit zählt keinen Fehlversuch; Advisory-Lock zwischen der Messwert-Phase eines Imports und jedem Nachholen (gemessen: ein Nachholen zwischen zwei Seiten des Imports hinterließ einen falschen Stundenwert in der Überlappung); Migration 004 nur beim Start der API. Nach dem zweiten Review: Sperre exklusiv (Importe schreiben ihre Messwerte nacheinander), Warten mit Heartbeat und Obergrenze, Prüfung der Sperrverbindung je Seite, das weiche Zeitlimit bricht das laufende Statement ab und zählt eine Unterbrechung (`interrupted_count`), Neuberechnen der Policy-Fenster am Ende des Imports. Nach dem dritten Review: Das weiche Zeitlimit einer Mandantenlöschung (`resume_tenant_erasures`, `run_tenant_erasure`) unterbricht das sofortige Neuberechnen eines gescheiterten Imports wie das Nachholen (Unterbrechung statt Fehlversuch, der Task endet); Zeitpunkt, Fristen, Stichtage und Policy-Reichweite liest der Import erst, wenn er die Sperre hält. |
 | 2.12 | 2026-12-09 | **#3140 / F-16 (Betreiberentscheidung F, 2026-11-28):** Neuer Abschnitt „Löschen von Messwerten“ in §3: Das Löschen der Messwerte eines Sensors oder eines Mandanten entfernt Rohwerte, Stunden- und Tageswerte und berechnet danach den gelöschten Zeitraum an **einer** Stelle im Datenzugriff gezielt neu, Stundenwerte nur innerhalb der Rohwert-, Tageswerte nur innerhalb der Stundenwert-Aufbewahrung. Vorher blieb der Zeitraum in TimescaleDB vorgemerkt; ein späteres Neuberechnen darüber hätte Stunden- und Tageswerte anderer Mandanten löschen können. Gilt auch für Rollback und Aufräumlauf eines Mandanten-Imports (REQ-056 §8.4 Schritt 7). Nach dem Review von PR #3242: Fensterende an der Grenze der Refresh-Policy, unlesbare Retention-Policy als Fehler, ehrliche Grenzen der Zusage bei gescheitertem Neuberechnen, `metadata` der Erfassung höchstens 131072 Zeichen und 32 Ebenen (`422`, Verhaltensänderung für API-Nutzer). |
@@ -1402,7 +1403,7 @@ class SensorDefinition(BaseModel):
     # Hinweis: Alert-Schwellenwerte sind phasenabhängig (REQ-003).
     # VPD-Ziel vegetativ: 0.8-1.5 kPa, Blüte: 0.4-0.8 kPa.
     # Statische Schwellenwerte hier sind Sicherheits-Maxima;
-    # phasenspezifische Thresholds kommen aus PhaseControlProfile.
+    # Phasenspezifische Thresholds sind nicht gebaut; Quelle wären die geltenden Phasenziele (REQ-003 §3a).
     sensor_model: Optional[str] = None
     accuracy_percent: Optional[float] = Field(None, ge=0, le=100)
     mounting_height_cm: Optional[int] = Field(None, ge=0, le=500,
@@ -1925,7 +1926,7 @@ Geprüft wird immer gegen den Mandanten des **Elternobjekts** (Tank, Standort, L
 - [ ] **Leaf-VPD:** Blatttemperatur-basierte VPD-Berechnung (leaf_temp ParameterType)
 - [ ] **Erweiterte ParameterTypes:** leaf_temp, substrate_temp, water_temp, do, orp, flow_rate, air_velocity
 - [ ] **Zweistufige Anomalie-Schwelle:** Z-Score > 3.0 = warning, > 4.0 = critical; gleitendes Fenster konfigurierbar
-- [ ] **Phasenabhängige Alerts:** PhaseAlertProfile mit dynamischen Schwellenwerten aus REQ-003 PhaseControlProfile
+- [ ] **Phasenabhängige Alerts:** Nicht gebaut. PhaseAlertProfile mit dynamischen Schwellenwerten aus den geltenden Phasenzielen (REQ-003 §3a)
 - [ ] **Sensorplatzierung:** mounting_height_cm, mounting_position, representative_area_m2 als Qualitätsfaktoren
 - [ ] **Parameterspezifische Ausfall-Schwellen:** Schnell-veränderliche Parameter (temp, VPD: 2h) vs. träge (EC, soil_moisture: 6-8h)
 - [ ] **Parameterspezifische Interpolation:** ppfd max 0.5h, soil_moisture bis 6h, temp/humidity 2h

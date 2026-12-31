@@ -218,7 +218,34 @@ Once the run is in "Harvesting", completed or cancelled, you change the phase on
 
 Each phase has its own resource profile. When you open the detail view of a phase (tab **Growth Phases** → click a phase), you see the target values:
 
-On a plant's page, the **Phases** tab shows the climate and nutrient targets of its current phase. They come from the catalogue of the species, and you can only read them there. If the catalogue has no value for the phase, the page says so.
+On a plant's page, the **Phases** tab shows the climate and nutrient targets of its current phase. They come from the catalogue of the species; you can change the climate and light targets for your garden. If the catalogue has no value for the phase, the page says so.
+
+### Set Your Own Targets {#eigene-ziele}
+
+If your experience with a species is different, set your own climate and light targets. <!-- REQ-003 §3a, #3460 -->
+
+1. Open a plant of the species and the **Phases** tab.
+2. On the **Climate and light** card, choose **Change targets**. You need the role grower or lead for this.
+3. Enter only the values you want to change. Fields you leave empty keep following the catalogue.
+4. Save.
+
+Your values apply in your garden to **all plants of this species in this phase**, not only to the one. The catalogue and other gardens do not change. Every value of yours is marked **Your own value**, with the catalogue value next to it.
+
+The dialog shows light intensity (PPFD), VPD and CO₂ from the experience level expert. On the other levels, show them with **Show all fields**.
+
+**Reset:** the arrow icon in a field resets one value, **Reset all to the catalogue** resets all of them. After that, the current catalogue value applies.
+
+You should know these rules:
+
+- The night must be cooler than the day. Otherwise Kamerplanter does not save the values and names both temperatures.
+- A value far from the catalogue applies anyway. You see a note.
+- Your own VPD target applies even if temperature and humidity do not match it. The note names the humidity that does.
+- If you change only the day temperature or humidity, Kamerplanter calculates the VPD from them. If it is lower than the target in the catalogue, the calculated value applies, because air that is too dry does more harm than air that is too humid.
+- If a phase needs no VPD target, switch on **No VPD target**.
+
+Your own hours of light also count for the [Tent rules](garden-plan.md) in the garden plan.
+
+If the species no longer has a phase, your values for it have no effect. You find them on the page of the species in the **Lifecycle Configuration** tab under **Your own targets without a phase** and can remove them there.
 
 ### VPD Target (Vapor Pressure Deficit)
 

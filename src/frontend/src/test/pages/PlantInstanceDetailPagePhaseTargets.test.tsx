@@ -14,6 +14,7 @@ vi.mock('react-router-dom', async () => {
 
 import PlantInstanceDetailPage from '@/pages/pflanzen/PlantInstanceDetailPage';
 import PlantPhaseTargets from '@/pages/pflanzen/PlantPhaseTargets';
+import { gardenPhaseTargets } from '../gardenPhaseTargets';
 import { createTestStore, renderWithProviders } from '../helpers';
 import { server } from '../mocks/server';
 import { WAIT_BUDGET } from '../waitBudget';
@@ -58,17 +59,18 @@ const TARGETS_URL = '*/plant-instances/:key/phases/current/targets';
 
 let askedByPhaseKey: string[];
 
-function answer(climate: object | null, nutrients: object | null, phase = 'vegetative') {
+function answer(climate: typeof CLIMATE | null, nutrients: object | null, phase = 'vegetative') {
   return {
     phase,
     phase_key: 'entry-vegetative',
     growth_phase_key: climate || nutrients ? 'gp-veg' : null,
     requirement_profile: climate,
+    climate: gardenPhaseTargets(climate),
     nutrient_profile: nutrients,
   };
 }
 
-function serve(climate: object | null, nutrients: object | null, phase = 'vegetative') {
+function serve(climate: typeof CLIMATE | null, nutrients: object | null, phase = 'vegetative') {
   const plant = {
     key: 'plant-1',
     instance_id: 'TOM-001',
@@ -144,6 +146,21 @@ describe('PlantInstanceDetailPage — targets of the current phase', () => {
     expect(screen.getByText('1,4 mS/cm')).toBeInTheDocument();
     expect(screen.queryByText('9 h')).toBeNull();
     expect(askedByPhaseKey).toEqual([]);
+  });
+
+  it('shows the catalogue profile when the answer carries no garden targets', async () => {
+    serve(CLIMATE, null);
+    server.use(
+      http.get(TARGETS_URL, () => {
+        // JSON drops an undefined field: the answer of a server that does not know the garden's targets.
+        return HttpResponse.json({ ...answer(CLIMATE, null), climate: undefined });
+      }),
+    );
+    await openPhases();
+
+    const targets = await screen.findByTestId('plant-phase-targets', {}, { timeout: WAIT_BUDGET });
+    expect(within(targets).getByText('17 h')).toBeInTheDocument();
+    expect(within(targets).queryByText(i18n.t('pages.profiles.noCatalogueValue'))).toBeNull();
   });
 
   it('says that the catalogue has no value and offers to generate nothing', async () => {
@@ -254,7 +271,7 @@ describe('PlantInstanceDetailPage — targets of the current phase', () => {
     const show = (plantKey: string) => (
       <Provider store={store}>
         <MemoryRouter>
-          <PlantPhaseTargets plantKey={plantKey} phaseKey="entry-vegetative" speciesKey="sp-1" />
+          <PlantPhaseTargets plantKey={plantKey} phaseKey="entry-vegetative" speciesKey="sp-1" speciesName="Tomate" />
         </MemoryRouter>
       </Provider>
     );
