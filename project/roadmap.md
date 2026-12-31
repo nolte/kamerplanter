@@ -859,8 +859,8 @@ project/requirements/tenant-import-natural-keys.md — kein Interview; Richtung 
 vom Betreiber entschieden, der Rest Festlegungen der Planung. U_gate 0.6 liegt unter
 τ_high 0.8; eine ausdrückliche Übersteuerung des Gates im Wortlaut des Betreibers liegt nicht vor.
 Baut auf R-19 (done) auf. mvp: false, target_sprint: null: nicht eingeplant. Der
-feature-consistency-reviewer prüfte F-55 bis F-57 am 2026-12-31 (needs-edit, eingearbeitet); F-61 und F-62
-sind danach aus F-56 herausgelöst und ungeprüft. Alle fünf sind draft. Outcomes O-5 (Selbst-Hoster, Sicherung
+feature-consistency-reviewer prüfte die Features am 2026-12-31 zweimal
+(7d07de255, 23873e6bf); die Befunde sind eingearbeitet. Outcomes O-5 (Selbst-Hoster, Sicherung
 und Umzug) und O-7 (Hoheit über die eigenen Daten). -->
 
 ### R-30 — Eigene Klima- und Lichtziele je Phase
@@ -902,4 +902,4 @@ project/requirements/garden-phase-targets.md — kein Interview; sechs Entscheid
 der Rest Festlegungen der Planung. U_gate 0.65 liegt unter τ_high 0.8; eine ausdrückliche
 Übersteuerung des Gates im Wortlaut des Betreibers liegt nicht vor. mvp: false,
 target_sprint: null: nicht eingeplant. Der feature-consistency-reviewer prüfte F-58 bis F-60
-am 2026-12-31 (needs-edit, eingearbeitet, geänderter Wortlaut ungeprüft); alle drei sind draft. -->
+am 2026-12-31 zweimal (7d07de255, 23873e6bf), Befunde eingearbeitet; alle drei sind draft. -->

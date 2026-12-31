@@ -9,7 +9,7 @@ ended: null
 verifies_sprint_value: null
 consistency_check:
   performed_at: 2026-12-31
-  agent_version: feature-consistency-reviewer@7d07de255
+  agent_version: feature-consistency-reviewer@23873e6bf
   findings:
     - kind: drift
       target: "docs/de/user-guide/actuator-control.md:234"
@@ -26,6 +26,11 @@ consistency_check:
       resolution: proceed
       evidence: "limits 5-45 C, PPFD and CO2 up to 2000, day/night difference -4 to 12 C"
       rationale: "All limits are named in acceptance-4."
+    - kind: clean
+      target: "spec/req/REQ-018_Umgebungssteuerung.md:1348"
+      resolution: proceed
+      evidence: "co2_enrichment_ppm is sent as target value of co2_ppm (:1348-1352); null means no dosing (:288)"
+      rationale: "Same quantity; the open CO2 risk is closed."
 ---
 
 ## Description
@@ -63,7 +68,9 @@ Dimmer, Übergangstage oder Bewässerungstakt, bleiben am Profil.
 
 **Konsistenzlauf 2026-12-31** (`feature-consistency-reviewer`, nur lesend, kein Test), Stand `7d07de255`. **Verdikt: needs-edit**, Schnitt und Reihenfolge in Ordnung. Die Befunde sind eingearbeitet. Eine Genauigkeit: Der gespeicherte Datensatz wird beim Schreiben trotz `model_copy` erneut geprüft (`base_repository.py:1215-1235`); die Lücke betrifft nur die aufgelösten Gartenziele. Neben dem Gate ist die offene Betreiberfrage unten ein eigener Grund für `draft`.
 
-**Bleibt `draft`:** Der geänderte Wortlaut ist nicht erneut geprüft, und `U_gate` liegt unter 0,8 ohne festgehaltene Übersteuerung durch den Betreiber.
+**Schlusslauf 2026-12-31** (derselbe Agent, nur lesend), Stand `23873e6bf`. Die Lesung zu `model_copy` ist bestätigt, das CO2-Risiko geklärt.
+
+**Bleibt `draft`:** Die Bestätigung der Anforderungen durch den Betreiber (`U_gate` unter 0,8) und seine Antwort zu neuen Steuerprofilen sind angefragt und stehen aus.
 
 Eigene Lesung der Planung (develop `8a790b8a4`), ohne Testlauf:
 
@@ -78,7 +85,7 @@ Eigene Lesung der Planung (develop `8a790b8a4`), ohne Testlauf:
 - **Bricht vorhandene Skripte** mit Ansage (Betreiberentscheidung 2026-12-31). Ob jemand die Schnittstelle nutzt, ist nicht bekannt.
 - **Zuordnen ist nicht umkehrbar:** Mit Art und Phase entfallen die bisher gespeicherten Zielwerte des Profils. Die Doku empfiehlt, sie vorher als Gartenziele zu übernehmen.
 - **DLI und Tag-Nacht-Differenz** (`target_dli_mol`, `dif_target_c`) bleiben am Profil, obwohl sie von Licht und Temperatur abhängen; ein Widerspruch ist möglich.
-- **CO2:** `co2_enrichment_ppm` wird mit dem Phasenziel `co2_ppm` gleichgesetzt. Beides ist als Konzentration in der Luft gelesen; vor `ready` prüfen.
+- **CO2:** Leer heißt am Steuerprofil „keine Dosierung“.
 
 ## Open questions
 

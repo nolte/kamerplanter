@@ -161,8 +161,8 @@ keine Installation gelaufen; „gemessen“ verweist auf die Messung in #3393 vo
   - _dimension_: `edge_cases` · _status_: `assumed` · _source_: technische Festlegung der Hauptsitzung, 2026-12-31, umkehrbar; keine Betreiberentscheidung
 - **R18** — IF der wissenschaftliche Name einer eigenen Art im Ziel vergeben ist, THEN SHALL die Vorprüfung ablehnen und die Art nennen. (F-62)
   - _dimension_: `edge_cases` · _status_: `assumed` · _source_: `collections.py:2460`; #2063
-- **R19** — Eine Art, die ein anderer Garten freigegeben hat, SHALL wie ein Katalogeintrag über den Namen im gemeinsamen Katalog des Ziels gesucht werden; ohne Treffer gilt R6. Eine Freigabe SHALL nie entstehen. (F-56)
-  - _dimension_: `edge_cases` · _status_: `assumed` · _source_: `tenant_export_store.py:50`; R6
+- **R19** — Eine Art oder Sorte, die ein anderer Garten freigegeben hat, SHALL wie ein Katalogeintrag über den Namen im gemeinsamen Katalog des Ziels gesucht werden; ohne Treffer gilt R6. Eine Freigabe SHALL nie entstehen. (F-56)
+  - _dimension_: `edge_cases` · _status_: `assumed` · _source_: `tenant_export_store.py:50`; `species_repository.py:210`; R6
 
 ### Was der Nutzer bei einer Ablehnung sieht
 

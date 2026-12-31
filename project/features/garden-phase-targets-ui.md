@@ -9,7 +9,7 @@ ended: null
 verifies_sprint_value: null
 consistency_check:
   performed_at: 2026-12-31
-  agent_version: feature-consistency-reviewer@7d07de255
+  agent_version: feature-consistency-reviewer@23873e6bf
   findings:
     - kind: drift
       target: "docs/de/guides/vpd-optimization.md:155"
@@ -26,6 +26,11 @@ consistency_check:
       resolution: proceed
       evidence: "F-58 stores and applies 'no VPD target'; F-59 lets the user choose it"
       rationale: "Storage and operation, no work twice; paragraph in Consistency notes."
+    - kind: clean
+      target: "closing run at 23873e6bf"
+      resolution: proceed
+      evidence: "edited wording read again; no new finding"
+      rationale: "Ready in wording."
 ---
 
 ## Description
@@ -67,7 +72,9 @@ Luftfeuchte zum Ziel passen würde.
 
 **Konsistenzlauf 2026-12-31** (`feature-consistency-reviewer`, nur lesend, kein Test), Stand `7d07de255`. **Verdikt: needs-edit**, Schnitt und Reihenfolge in Ordnung. Alle Befunde sind eingearbeitet (`acceptance-5`, `acceptance-6`, Doku-Liste).
 
-**Bleibt `draft`:** Der geänderte Wortlaut ist nicht erneut geprüft, und `U_gate` liegt unter 0,8 ohne festgehaltene Übersteuerung durch den Betreiber.
+**Schlusslauf 2026-12-31** (derselbe Agent, nur lesend), Stand `23873e6bf`. Wortlaut ohne Beanstandung.
+
+**Bleibt `draft`:** Die Bestätigung der Anforderungen durch den Betreiber (`U_gate` unter 0,8) ist angefragt und steht aus.
 
 Eigene Lesung der Planung (develop `8a790b8a4`), ohne Testlauf:
 

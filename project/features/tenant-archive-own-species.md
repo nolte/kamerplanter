@@ -8,9 +8,14 @@ created: 2026-12-31
 ended: null
 verifies_sprint_value: null
 consistency_check:
-  performed_at: null
-  agent_version: null
-  findings: []
+  performed_at: 2026-12-31
+  agent_version: feature-consistency-reviewer@23873e6bf
+  findings:
+    - kind: overlap
+      target: "F-56"
+      resolution: proceed
+      evidence: "both change export and import; F-56 finds a referenced row by name, F-62 adds the rows an own species brings along"
+      rationale: "F-62 is split out of F-56 and builds on it; paragraph in Consistency notes."
 ---
 
 ## Description
@@ -39,7 +44,13 @@ vor dem Schreiben ab und nennt sie.
 
 ## Consistency notes
 
-**Kein eigener Konsistenzlauf.** Dieses Feature ist aus F-56 herausgelöst, nachdem der `feature-consistency-reviewer` am 2026-12-31 F-56 geprüft hatte. Seine Befunde sind die Grundlage, der neue Zuschnitt ist aber nicht geprüft; `consistency_check` bleibt leer, und das Feature bleibt `draft`. Eigene Lesung der Planung (develop `8a790b8a4`), ohne Testlauf:
+**Konsistenzlauf 2026-12-31** (`feature-consistency-reviewer`, nur lesend, kein Test), Stand `23873e6bf`. Wortlaut ohne Beanstandung.
+
+**Überlappung mit F-56 (proceed).** Beide ändern Export und Import. F-56 legt fest, wie ein Verweis auf einen gemeinsamen Eintrag im Ziel gefunden wird; F-62 legt fest, welche Datensätze einer eigenen Art zusätzlich mitreisen. Kein Kriterium steht doppelt, und F-62 setzt F-56 voraus.
+
+**Bleibt `draft`:** Die Bestätigung der Anforderungen durch den Betreiber (`U_gate` unter 0,8) ist angefragt und steht aus.
+
+Eigene Lesung der Planung (develop `8a790b8a4`), ohne Testlauf:
 
 - **Festlegung der Hauptsitzung, 2026-12-31** (technisch, umkehrbar, **keine Betreiberentscheidung**): Lebenszyklen, Wachstumsphasen und Profile eigener Arten reisen im Archiv mit. Damit ist die offene Frage aus F-56 erledigt.
 - **Heute:** Die fünf Collections gelten als gemeinsamer Katalog (`tenant_erasure_engine.py:322-326`), ihre Kanten sind vom Import ausgeschlossen (`tenant_export_engine.py`, `EXCLUDED_EDGES`). Die Kante `has_lifecycle` wird aber exportiert und verlangt den Lebenszyklus im Ziel (`:360`, `tenant_import_engine.py:293-302`).

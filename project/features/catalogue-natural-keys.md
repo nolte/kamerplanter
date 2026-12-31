@@ -9,7 +9,7 @@ ended: null
 verifies_sprint_value: null
 consistency_check:
   performed_at: 2026-12-31
-  agent_version: feature-consistency-reviewer@7d07de255
+  agent_version: feature-consistency-reviewer@23873e6bf
   findings:
     - kind: drift
       target: "domain/services/nutrient_plan_service.py:112"
@@ -31,6 +31,11 @@ consistency_check:
       resolution: proceed
       evidence: "ensure_unique_index_when_clean runs at startup, so the index appears only at the next start after the cleanup"
       rationale: "Reused; the gap until then is stated in acceptance-5."
+    - kind: drift
+      target: "acceptance-6"
+      resolution: proceed
+      evidence: "a lifecycle always has its has_lifecycle edge, a growth phase its consists_of edge, so 'nothing points at it' can never be met"
+      rationale: "Condition limited to references of gardens; catalogue edges go with the row."
 ---
 
 ## Description
@@ -58,7 +63,7 @@ Name).
 - [ ] **acceptance-3** Eine Installation mit vorhandenen Duplikaten startet nach dem Update; kein Eintrag wird dabei geändert, zusammengelegt oder gelöscht.
 - [ ] **acceptance-4** Ein Plattform-Admin sieht die vorhandenen Duplikate je Katalog mit Namen und den abweichenden Angaben; wer kein Plattform-Admin ist, bekommt die Liste nicht. Nach dem Umbenennen verschwindet der Eintrag aus der Liste.
 - [ ] **acceptance-5** Zwei gleichzeitige Anlagen desselben Namens ergeben genau einen Eintrag, sofern der Katalog beim letzten Start keine Duplikate hatte.
-- [ ] **acceptance-6** Der Plattform-Admin kann jeden gelisteten Eintrag klären: umbenennen, auch gemeinsame Nährstoffpläne, Workflow-Phasen und Aufgabenvorlagen; entfernen bei doppelten Lebenszyklen, Wachstumsphasen und Phasenfolge-Einträgen, sofern nichts mehr darauf zeigt. Ein Garten kann gemeinsame Einträge weiterhin nicht ändern.
+- [ ] **acceptance-6** Der Plattform-Admin kann jeden gelisteten Eintrag klären: umbenennen, auch gemeinsame Nährstoffpläne, Workflow-Phasen und Aufgabenvorlagen; entfernen bei doppelten Lebenszyklen, Wachstumsphasen und Phasenfolge-Einträgen, sofern kein Garten mehr darauf verweist; die Verknüpfungen im Katalog gehen mit. Ein Garten kann gemeinsame Einträge weiterhin nicht ändern.
 - [ ] **acceptance-7** Ein umbenannter mitgelieferter Eintrag behält seinen neuen Namen; der nächste Start legt ihn nicht unter dem alten Namen neu an.
 
 ## Test hooks
@@ -68,14 +73,16 @@ Name).
 - **acceptance-3** — integration test of the migration on a database with duplicates: row count and contents unchanged, second run a no-op, `down` removes only what `up` added — pending
 - **acceptance-4** — API test (platform admin 200, tenant lead 403) + vitest for the list and its empty state — pending
 - **acceptance-5** — integration test with two parallel inserts per catalogue — pending
-- **acceptance-6** — API test per catalogue: platform admin resolves a listed duplicate, tenant lead is refused, a referenced row is not removed — pending
+- **acceptance-6** — API test per catalogue: platform admin resolves a listed duplicate, tenant lead is refused, a row a garden refers to is not removed, a removed row leaves no catalogue edge behind — pending
 - **acceptance-7** — integration test: rename one shipped row per seeded catalogue, run the seeds again, compare row count and name — pending
 
 ## Consistency notes
 
 **Konsistenzlauf 2026-12-31** (`feature-consistency-reviewer`, nur lesend, kein Test), Stand `7d07de255`. **Verdikt: needs-edit**, Schnitt und Reihenfolge in Ordnung. Alle fünf Befunde sind im Code bestätigt und eingearbeitet (`acceptance-5` bis `acceptance-7`, Schreibwege, Rücknahme).
 
-**Bleibt `draft`:** Der geänderte Wortlaut ist nicht erneut geprüft, und `U_gate` liegt unter 0,8 ohne festgehaltene Übersteuerung durch den Betreiber.
+**Schlusslauf 2026-12-31** (derselbe Agent, nur lesend), Stand `23873e6bf`. Ein Befund, eingearbeitet: Die Bedingung in `acceptance-6` war so nie erfüllbar.
+
+**Bleibt `draft`:** Die Bestätigung der Anforderungen durch den Betreiber (`U_gate` unter 0,8) ist angefragt und steht aus.
 
 Eigene Lesung der Planung (develop `8a790b8a4`), ohne Testlauf:
 
@@ -89,7 +96,7 @@ Eigene Lesung der Planung (develop `8a790b8a4`), ohne Testlauf:
 - **Bis zum nächsten Start** nach dem Aufräumen schützt nur die Prüfung im Dienst; der eindeutige Index entsteht erst dann.
 - **Schon früher umbenannte Seed-Einträge** erkennt die Migration nicht; der Lader hat sie womöglich bereits neu angelegt. Sie stehen dann unter zwei Namen im Katalog und sind keine Duplikate nach dieser Regel.
 - **Produktionsdaten nicht geprüft:** Ob und wie viele Duplikate es gibt, ist unbekannt. Die Seed-Dateien enthalten keine, die der Lader nicht schon abfängt.
-- **Löschen statt Umbenennen** kann Verweise von Gärten treffen. Deshalb gibt es Entfernen nur ohne Verweise.
+- **Löschen statt Umbenennen** kann Verweise von Gärten treffen. Deshalb gibt es Entfernen nur, wenn kein Garten darauf verweist. Verweisen Gärten auf beide Duplikate, lässt sich keines entfernen; diese Gärten sind exportierbar, aber nicht importierbar.
 
 ## Implementation notes
 

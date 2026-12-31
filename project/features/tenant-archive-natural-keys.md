@@ -9,7 +9,7 @@ ended: null
 verifies_sprint_value: null
 consistency_check:
   performed_at: 2026-12-31
-  agent_version: feature-consistency-reviewer@7d07de255
+  agent_version: feature-consistency-reviewer@23873e6bf
   findings:
     - kind: overlap
       target: "F-61"
@@ -31,6 +31,11 @@ consistency_check:
       resolution: proceed
       evidence: "the export reads its archive back with the import check"
       rationale: "The operator decided that the export continues; the read-back gets an exception."
+    - kind: drift
+      target: "data_access/arango/species_repository.py:210"
+      resolution: proceed
+      evidence: "cultivars can be shared with another garden like species"
+      rationale: "acceptance-3 names both."
 ---
 
 ## Description
@@ -55,7 +60,7 @@ Installation, die sie geschrieben hat. Der Garten muss neu exportiert werden.
 
 - [ ] **acceptance-1** Ein Garten lässt sich aus einer Installation in eine zweite, getrennt eingerichtete einspielen; Pflanzen, Phasen, Verläufe, Befunde, Substrate und Aufgaben zeigen dort dieselben Namen wie in der Quelle.
 - [ ] **acceptance-2** Bezeichnet eine Nummer im Ziel einen anderen Eintrag als in der Quelle, wird nie dieser andere Eintrag übernommen, weder in Feldern noch in Verknüpfungen.
-- [ ] **acceptance-3** Fehlt ein Eintrag im Ziel oder gibt es ihn dort mehrfach, endet die Vorprüfung mit einer Ablehnung, die ihn nennt; es entsteht kein Garten, und der Katalog des Ziels ist unverändert. Das gilt auch für eine Art, die ein anderer Garten freigegeben hat: Sie wird im gemeinsamen Katalog des Ziels gesucht; eine Freigabe entsteht nie.
+- [ ] **acceptance-3** Fehlt ein Eintrag im Ziel oder gibt es ihn dort mehrfach, endet die Vorprüfung mit einer Ablehnung, die ihn nennt; es entsteht kein Garten, und der Katalog des Ziels ist unverändert. Das gilt auch für eine Art oder Sorte, die ein anderer Garten freigegeben hat: Sie wird im gemeinsamen Katalog des Ziels gesucht; eine Freigabe entsteht nie.
 - [ ] **acceptance-4** Ist ein Name in der Quelle nicht eindeutig, gelingt der Export mit einem Hinweis auf den Eintrag; der Import dieses Archivs wird abgelehnt, bis der Admin den Eintrag in der Quelle geklärt hat und neu exportiert wurde.
 - [ ] **acceptance-5** Ein Archiv ohne Namen wird abgelehnt, auch in der Installation, die es geschrieben hat, mit der Aufforderung, den Garten neu zu exportieren.
 - [ ] **acceptance-6** Wurde ein Eintrag seit dem Export in derselben Installation umbenannt, findet der Import ihn trotzdem; ein anderer Eintrag, der inzwischen die alte Nummer trägt, wird nicht genommen.
@@ -65,7 +70,7 @@ Installation, die sie geschrieben hat. Der Garten muss neu exportiert werden.
 
 - **acceptance-1** — `tests/integration/test_tenant_import_foreign_installation.py:264` (strict xfail today) without the marker, extended by one reference per catalogue of the identity table — pending
 - **acceptance-2** — same file `:276` (strict xfail today) without the marker; case for an edge and for `soil_profile.substrate_key` — pending
-- **acceptance-3** — integration test: missing row, two rows; granted species with and without a shared namesake in the target, no `tenant_has_access` edge written; catalogue compared before and after — pending
+- **acceptance-3** — integration test: missing row, two rows; granted species and cultivar with and without a shared namesake in the target, no `tenant_has_access` edge written; catalogue compared before and after — pending
 - **acceptance-4** — integration test: duplicate name in the source, export `completed`, import refused although the target has exactly one row — pending
 - **acceptance-5** — unit test with a stored archive of format `/1` — pending
 - **acceptance-6** — integration test: rename in the same installation; delete and re-create under the same key with another `created_at` — pending
@@ -75,7 +80,9 @@ Installation, die sie geschrieben hat. Der Garten muss neu exportiert werden.
 
 **Konsistenzlauf 2026-12-31** (`feature-consistency-reviewer`, nur lesend, kein Test), Stand `7d07de255`. **Verdikt: needs-edit**, Schnitt und Reihenfolge in Ordnung. Alle sechs Befunde sind im Code bestätigt. Der Umfang ist geteilt: F-61 (Verweise erklären) kommt vorher, F-62 (eigene Arten) danach.
 
-**Bleibt `draft`:** Der geänderte Wortlaut ist nicht erneut geprüft, und `U_gate` liegt unter 0,8 ohne festgehaltene Übersteuerung durch den Betreiber.
+**Schlusslauf 2026-12-31** (derselbe Agent, nur lesend), Stand `23873e6bf`. Ein Befund und ein Risiko, eingearbeitet: Auch Sorten können freigegeben sein (`acceptance-3`).
+
+**Bleibt `draft`:** Die Bestätigung der Anforderungen durch den Betreiber (`U_gate` unter 0,8) ist angefragt und steht aus.
 
 Eigene Lesung der Planung (develop `8a790b8a4`), ohne Testlauf:
 
@@ -92,12 +99,13 @@ Eigene Lesung der Planung (develop `8a790b8a4`), ohne Testlauf:
 - **Alte Sicherungen verlieren ihren Wert.** Wer ein altes Archiv hat und dessen Garten nicht mehr, kann ihn nicht mehr einspielen. Versionshinweise und Runbook müssen das **vor** der Auslieferung sagen.
 - **Gleicher Name, andere Werte.** Heißt ein Nährstoffplan im Ziel gleich, hat aber andere Mengen, gelten nach dem Umzug die des Ziels. Der Import vergleicht Inhalte nicht.
 - **Fehlendes `created_at`** bei einzelnen Seed-Einträgen (z. B. `seed_location_types.py`, `seed_fish_species.py` schreiben direkt): Dort greift acceptance-6 nicht, der Import lehnt ab. Diese beiden Kataloge haben feste Schlüssel.
+- **Freigegebene Art, Name vergeben.** Gehört der Artname im Ziel einem anderen Garten, kann der Admin die Art nicht anlegen (`collections.py:2460`); auch eine Wiederherstellung in derselben Installation wird dann abgelehnt.
 - **Neues Format nur in eine Richtung:** Eine ältere Kamerplanter-Version liest neue Archive nicht.
 
 ## Implementation notes
 
 - **Zu ändern:** `TenantExportEngine` (`ARCHIVE_FORMAT` auf `/2`, neuer signierter Teil mit Katalog, altem Schlüssel, Namen, `created_at`, Kennzeichen „mehrdeutig“; Leser lehnt `/1` mit eigener Meldung ab), `TenantExportService` (Schreiben des Teils, `_catalogue_rows`, `_require_readable_records`, `_require_importable`), `TenantImportEngine` (`_rewrite_value` für `global`, `_internal`, `_resolve_id`: umschreiben statt behalten), `tenant_export_store.py` (Suche nach Namen neben `existing_global_keys`). Die drei Phasen-Collections hinter `current_phase_key` und `phase_histories.phase_key` müssen beim Export unterschieden werden. REQ-056, Runbook DE/EN.
-Freigegebene Arten: Beim Schreiben des Katalogteils den Namen auch für freigegebene, nicht nur für gemeinsame Zeilen lesen.
+Freigegebene Arten und Sorten: Beim Schreiben des Katalogteils den Namen auch für freigegebene, nicht nur für gemeinsame Zeilen lesen.
 - **Migration:** keine; gespeicherte Daten ändern sich nicht. **Rücknahme:** Die vorige Version läuft weiter, liest aber die neuen Archive nicht.
 - **Für Nutzer:** Umzug in eine andere Installation wird möglich. Alte Archive müssen durch neue ersetzt werden.
 

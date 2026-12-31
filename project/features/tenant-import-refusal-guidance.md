@@ -9,7 +9,7 @@ ended: null
 verifies_sprint_value: null
 consistency_check:
   performed_at: 2026-12-31
-  agent_version: feature-consistency-reviewer@7d07de255
+  agent_version: feature-consistency-reviewer@23873e6bf
   findings:
     - kind: drift
       target: "domain/services/activity_plan_service.py:215-235"
@@ -26,6 +26,11 @@ consistency_check:
       resolution: proceed
       evidence: "the import list shows the same entries (TenantImportList.tsx:360-383)"
       rationale: "F-33 is done; both views get the same rendering."
+    - kind: clean
+      target: "closing run at 23873e6bf"
+      resolution: proceed
+      evidence: "edited wording read again; no new finding"
+      rationale: "Ready in wording."
 ---
 
 ## Description
@@ -62,7 +67,9 @@ abgelehnt würde.
 
 **Konsistenzlauf 2026-12-31** (`feature-consistency-reviewer`, nur lesend, kein Test), Stand `7d07de255`. **Verdikt: needs-edit**, Schnitt und Reihenfolge in Ordnung. Alle drei Befunde sind im Code bestätigt und eingearbeitet.
 
-**Bleibt `draft`:** Der geänderte Wortlaut ist nicht erneut geprüft, und `U_gate` liegt unter 0,8 ohne festgehaltene Übersteuerung durch den Betreiber.
+**Schlusslauf 2026-12-31** (derselbe Agent, nur lesend), Stand `23873e6bf`. Wortlaut ohne Beanstandung.
+
+**Bleibt `draft`:** Die Bestätigung der Anforderungen durch den Betreiber (`U_gate` unter 0,8) ist angefragt und steht aus.
 
 Eigene Lesung der Planung (develop `8a790b8a4`), ohne Testlauf:
 

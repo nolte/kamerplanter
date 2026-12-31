@@ -9,7 +9,7 @@ ended: null
 verifies_sprint_value: null
 consistency_check:
   performed_at: 2026-12-31
-  agent_version: feature-consistency-reviewer@7d07de255
+  agent_version: feature-consistency-reviewer@23873e6bf
   findings:
     - kind: drift
       target: "domain/services/watering_service.py:471"
@@ -31,6 +31,11 @@ consistency_check:
       resolution: proceed
       evidence: "get_plant_phase_targets and growth_phase_of (#3477)"
       rationale: "The garden values are laid on top; no second phase rule."
+    - kind: clean
+      target: "closing run at 23873e6bf"
+      resolution: proceed
+      evidence: "edited wording read again; no new finding"
+      rationale: "Ready in wording."
 ---
 
 ## Description
@@ -74,7 +79,9 @@ Anforderungs-Artefakt, R10).
 
 **Konsistenzlauf 2026-12-31** (`feature-consistency-reviewer`, nur lesend, kein Test), Stand `7d07de255`. **Verdikt: needs-edit**, Schnitt und Reihenfolge in Ordnung. Die Befunde sind im Code bestätigt und eingearbeitet, der Übersicht halber in vorhandene Kriterien: „kein VPD-Ziel“ in `acceptance-5`, eigener Wert ohne Katalogwert in `acceptance-2`, Hinweis bei fernen Werten in `acceptance-4`, Werte ohne Phase in `acceptance-7`.
 
-**Bleibt `draft`:** Der geänderte Wortlaut ist nicht erneut geprüft, und `U_gate` liegt unter 0,8 ohne festgehaltene Übersteuerung durch den Betreiber.
+**Schlusslauf 2026-12-31** (derselbe Agent, nur lesend), Stand `23873e6bf`. Wortlaut ohne Beanstandung.
+
+**Bleibt `draft`:** Die Bestätigung der Anforderungen durch den Betreiber (`U_gate` unter 0,8) ist angefragt und steht aus.
 
 Eigene Lesung der Planung (develop `8a790b8a4`), ohne Testlauf:
 
