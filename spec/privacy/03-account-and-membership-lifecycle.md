@@ -263,6 +263,7 @@ Vertrag; `02` listet jedes Feld):
 | Mitgliedschaften, Standortzuweisungen, angenommene Einladungen | gelöscht | unverändert | — |
 | persönliche(r) Mandant(en) im Besitz der betroffenen Person | gelöscht mit allem darin (auch Zeilen anderer Mitglieder, die zum Anfragezeitpunkt benachrichtigt wurden; Ausnahme `retained_late_joiner`) | unverändert | REQ-025 Q-E1/Q-E5 |
 | Zeilen in geteilten Mandanten, die die betroffene Person verfasst/ausgeführt hat (Pflegeereignisse, Tagebuch, Aufgabenkommentare, Gartenobjekte, Beetvorlagen, Anhänge, manuelle Überschreibungen, Importjobs, Wetterkonfigurationen, verworfene Tipps, versendete Einladungen) | Konto-Referenzen → `_anonymized`; **sämtlicher Freitext bleibt erhalten**; Fotos bleiben erhalten; `original_filename` geleert, **`caption` bleibt** (LEG-20); EXIF erneut entfernt **nur in aktuellen Mitgliedsmandanten** (Audit 2026-11-22: LEG-55, §10.3) | Konto-Referenzen → Marker **und** ein `privacy_review_items`-Eintrag je Zeile mit prüfbarem Freitext (`04` §5); `attachments.original_filename` geleert (PRIV-211) | `04` |
+| `tasks.acting_user_key` | Marker | Marker | — |
 | `tasks.assigned_to_user_key` | Marker | Marker (unverändert; eine Aufgabe, die niemandem zugewiesen ist) | — |
 | `sites.plan.plan_updated_by` | Marker | Marker | — |
 | gesetzlich aufzubewahrende Zeilen (`harvest_batches`, `quality_assessments`, `treatment_applications`, `inspections`) | Key → Tombstone, typisierter Anzeigename geleert; `notes` bleiben — auch in Mandanten ohne Aufzeichnungspflicht 3–5 J. (Audit 2026-11-22, `CONFIRMED`) | unverändert **vorbehaltlich LEG-03/LEG-04**: hat der Mandant keine Aufbewahrungspflicht, MÜSSEN diese Zeilen stattdessen als `shared_history` behandelt werden (Marker, Prüfung) | `06` §3 |
@@ -341,7 +342,7 @@ B, kein Zugriff, nur `active` löst auf).
 | 11 | `care_events.material`, `measurements[].source/extraction_method` | B | **B, unerreichbar** (weder Schwärzung noch R-25) | B | L | `domain/models/care_event.py:83, 166, 254–256` |
 | 12 | `care_events.photo_refs` / Anhänge | B | Bytes B, `created_by` M, `original_filename` G, `caption` B, EXIF erneut gestrippt **nur in aktuellen Mitgliedsmandanten** (LEG-55) | B | L (Prefix-Purge) | `erasure_engine.py:358–378, 502–516`; `privacy_service.py:3302–3369` |
 | 13 | Tagebuch (`created_by`, `analysis_*`) / Text, Titel, Tags, KI-Analyse | B | Kontofelder M; Freitext **B** | B | L | `erasure_engine.py:291–317`; `tenant_erasure_engine.py:182` |
-| 14 | Aufgaben: Zuweisung / Kommentare | B | `assigned_to_user_key` M; Kommentar-`created_by` M, Text B | Zuweisung im Mandanten geleert; Kommentare B | L | `erasure_engine.py:123–137, 321–333`; `tenant_service.py:3824ff.` |
+| 14 | Aufgaben: Zuweisung / Kommentare | B | `assigned_to_user_key` und `acting_user_key` M; Kommentar-`created_by` M, Text B | Zuweisung im Mandanten geleert; Kommentare B | L | `erasure_engine.py:123–137, 321–333`; `tenant_service.py:3824ff.` |
 | 15 | Gartenobjekte, Beetvorlagen (`created_by`) / `label`, `notes`, `name` | B | M / Text **B** | B | L (globale Vorlagen `tenant_key=null` bleiben) | `erasure_engine.py:247–268`; `tenant_erasure_engine.py:112, 119` |
 | 16 | Locations (Namen/Notizen, inkl. aus Vorlage kopierte Namen) | B | B (kein Kontofeld) | B | L | `garden_plan_service.py:771`; `tenant_erasure_engine.py:108` |
 | 17 | `sites.plan.plan_updated_by` | B | M | B | L | `erasure_engine.py:138–149` |
@@ -464,7 +465,7 @@ nächster Lauf verarbeitet nach; Guard-Test: jeder Retention-Task ruft `held_sub
 `leave_tenant`, `remove_member`, `admin_remove_membership`, Entfernen von Service-Accounts:
 INV-1-Schutz (das letzte `management` kann nicht austreten), Step-up für das Entfernen, Mitgliedschaftszeile gelöscht
 samt Kanten und `location_assignments`, `security_audit_log`-Zeile, `_end_membership` leert
-`tasks.assigned_to_user_key` in diesem Mandanten und löscht die Kalender-Feeds des Mitglieds dort.
+`tasks.assigned_to_user_key` und `tasks.acting_user_key` in diesem Mandanten und löscht die Kalender-Feeds des Mitglieds dort.
 **Sonst ändert sich nichts**: jede `performed_by`/`created_by`/`actor`-Referenz des ehemaligen
 Mitglieds bleibt, sein Anzeigename wird weiterhin für alle Mitglieder aufgelöst, der Pflegelog-Filter nach
 dieser Person funktioniert weiterhin für Leads, ihre Zeilen bleiben mit ihrem Namen in CSV-Exporten. (Audit 2026-11-22, `CONFIRMED`: `membership_repository.py:130–142`;

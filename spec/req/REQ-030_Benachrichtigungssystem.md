@@ -7,7 +7,7 @@ Kategorie: Pflege & Kommunikation
 Fokus: Beides
 Technologie: Python, FastAPI, Celery, Redis, ArangoDB, React, TypeScript, MUI, Home Assistant
 Status: Entwurf
-Version: 1.17 (#3466: Pflege-Zusammenfassung in Home Assistant ab zwei Pflanzen, §3.2); 1.16 (#3426: Aufbewahrung der Benachrichtigungen, §7); 1.15 (#3397: bestätigte Pflege-Benachrichtigung bleibt gelesen, bis die nächste Fälligkeit eintritt, §7); 1.14 (#3397: Aktion eines Rückrufs wird geprüft und gespeichert, §7); 1.13 (ADR-008 Accepted: §3.8a Zuständigkeitsgrenzen — ein Propagationspfad über `NotificationPropagationService`, kein direkter Notification-Write aus Task-/Care-Services; Task-Abschluss als ein Übergang mit `care_event`, REQ-053 §12/§13); 1.12 (#2249: Web-Push folgt keiner Weiterleitung, 10-s-Zeitlimit, Rebinding bleibt Restrisiko); 1.11 (#2117: ein Push-Endpunkt je Konto, Abmelden entfernt die Registrierung); 1.10 (#2112 / MT-015: HA-Benachrichtigungsziele nur mit Freigabe des Mandanten); 1.9 (#2113 umgesetzt: Apprise-URLs Fernet-verschlüsselt gespeichert, API maskiert); 1.8 (REQ-055: Typen `social.*`); 1.7 (#1948 umgesetzt: E-Mail-Kanal liest den Bestätigungsnachweis `email_confirmed_at`); 1.6 (#1996 umgesetzt: private Apprise-Ziele nur mit Betreiber-Schalter)
+Version: 1.18 (#3473: `task.due` erscheint am Fälligkeitstag, für jeden Weg, auf dem eine Aufgabe entsteht, §3.8b); 1.17 (#3466: Pflege-Zusammenfassung in Home Assistant ab zwei Pflanzen, §3.2); 1.16 (#3426: Aufbewahrung der Benachrichtigungen, §7); 1.15 (#3397: bestätigte Pflege-Benachrichtigung bleibt gelesen, bis die nächste Fälligkeit eintritt, §7); 1.14 (#3397: Aktion eines Rückrufs wird geprüft und gespeichert, §7); 1.13 (ADR-008 Accepted: §3.8a Zuständigkeitsgrenzen — ein Propagationspfad über `NotificationPropagationService`, kein direkter Notification-Write aus Task-/Care-Services; Task-Abschluss als ein Übergang mit `care_event`, REQ-053 §12/§13); 1.12 (#2249: Web-Push folgt keiner Weiterleitung, 10-s-Zeitlimit, Rebinding bleibt Restrisiko); 1.11 (#2117: ein Push-Endpunkt je Konto, Abmelden entfernt die Registrierung); 1.10 (#2112 / MT-015: HA-Benachrichtigungsziele nur mit Freigabe des Mandanten); 1.9 (#2113 umgesetzt: Apprise-URLs Fernet-verschlüsselt gespeichert, API maskiert); 1.8 (REQ-055: Typen `social.*`); 1.7 (#1948 umgesetzt: E-Mail-Kanal liest den Bestätigungsnachweis `email_confirmed_at`); 1.6 (#1996 umgesetzt: private Apprise-Ziele nur mit Betreiber-Schalter)
 Abhaengigkeit: REQ-022 v2.4 (Pflegeerinnerungen), REQ-006 v2.7 (Aufgabenplanung), REQ-018 v1.0 (Umgebungssteuerung), REQ-024 v1.3 (Mandantenverwaltung), REQ-023 v1.7 (Service Accounts)
 ```
 
@@ -15,6 +15,7 @@ Abhaengigkeit: REQ-022 v2.4 (Pflegeerinnerungen), REQ-006 v2.7 (Aufgabenplanung)
 
 | Version | Datum | Änderungen |
 |---------|-------|-----------|
+| 1.18 | 2026-12-31 | **#3473, Betreiberentscheidungen 2026-12-30/31.** §3.8b neu: `task.due` erscheint am Fälligkeitstag statt beim Anlegen, für jede Aufgabe gleich, auf welchem Weg sie entsteht. Empfänger ist die handelnde Person, sonst die zugewiesene, sonst jedes Mitglied, das Aufgaben bearbeiten darf. §3.9: `notifications.dispatch_due_care` kündigt sie an. Clients, die den Posteingang lesen, sehen eine künftige Aufgabe erst an ihrem Fälligkeitstag. |
 | 1.17 | 2026-12-30 | **#3466, Betreiberentscheidung 2026-12-30.** §3.2: Ab zwei faelligen Pflanzen eine Zusammenfassung (`kamerplanter_care_summary`) ohne Bestaetigungs-Aktion; eine einzelne Pflanze behaelt ihre. Der Schalter "Zusammenfassung" schaltet sie ab. Inhalt des Events, Kennung der persistenten Benachrichtigung und Zustellergebnis je Benachrichtigung festgelegt; Szenario 9 angepasst. |
 | 1.16 | 2026-12-30 | **#3426, Betreiberentscheidung 2026-12-30.** §7: Gelesene Benachrichtigungen werden 90 Tage nach dem Lesen, ungelesene 180 Tage nach dem Anlegen endgültig gelöscht (NFR-011 R-48); Zeilen, die eine laufende Erinnerung tragen, bleiben. |
 | 1.15 | 2026-12-29 | **#3397, Betreiberentscheidung 2026-12-29 „Gelesen bis fällig“.** §7: Nach dem Bestätigen bleibt die Pflege-Benachrichtigung gelesen und bearbeitet; die nächste Fälligkeit übernimmt die Zeile erst, wenn sie eintritt, und macht sie dann ungelesen und bestätigbar. §3.9: der Tagesversand kündigt jede fällige offene Pflegeaufgabe auf der Zeile ihrer Pflanze an, nur für aktive Mitglieder. Über eine Benachrichtigung ist nur eine fällige Aufgabe bestätigbar (sonst 422 `reminder_not_due`). Eine bei der ersten Ankündigung schon überfällige Aufgabe löst keine rückwirkenden Eskalationen aus (Betreiberentscheidung 2026-12-29). Ersetzt die Regel aus 1.14, nach der die Zeile sofort die nächste Fälligkeit trug und ungelesen blieb. |
@@ -1105,6 +1106,43 @@ Benachrichtigungen behalten ihre Fachlichkeit (Routing, Batching, Quiet Hours, E
 
 **Abgrenzung zu REQ-053:** REQ-053 Welle 4 setzt Grenze 4 **nur für den Task-Abschluss** um. Der eine offene Notification-Write außerhalb des Propagationspfads und die fehlenden Propagationskanten (#769-Klasse) aus `.audits/adr-008-phase-0-inventory/2026-09-01-inventory.md` bleiben ein eigener ADR-008-Strang (Phase 2) mit eigenen Issues. Die Kanalzustellung (§3.2–§3.6, §3.9) ist von ADR-008 nicht berührt und bleibt asynchron.
 
+### 3.8b Fällige Aufgaben ankündigen (#3473)
+
+**Wann.** `task.due` erscheint am Fälligkeitstag, nicht beim Anlegen. Der Tag ist der UTC-Kalendertag wie in §7. Ist die Aufgabe beim Anlegen, Aktivieren oder Verschieben schon fällig, erscheint sie sofort. An allen anderen Tagen kündigt der Morgenversand (§3.9) sie an. Er betrachtet die offenen Aufgaben der letzten sieben Tage und holt damit einen ausgefallenen Morgen nach; ältere bleiben unberührt.
+
+**Für welche Aufgaben.** Für jede offene Aufgabe mit Fälligkeitsdatum, auf welchem Weg sie auch entsteht: einzeln angelegt, aus einem Workflow, geklont, vom Beet auf die Pflanzen verteilt, als nächste Wiederholung, durch einen Phasenwechsel aktiviert, als Vorschlag angenommen, wieder geöffnet oder von der Installation erzeugt (Tankwartung, Substratspülung, Gießplan, Schalten von Hand nach REQ-018). Jede Aufgabe hat ihren eigenen Eintrag, es gibt keinen Sammeleintrag. Ohne `task.due` bleiben:
+
+- Aufgaben ohne Fälligkeitsdatum,
+- Pflegeerinnerungen einer Pflanze (sie erscheinen als `care.<Art>`, §7),
+- ruhende Aufgaben bis zu ihrer Aktivierung,
+- Vorschläge, solange sie niemand angenommen hat.
+
+**An wen.** Gefragt wird bei jeder Ankündigung neu, in dieser Reihenfolge:
+
+1. die handelnde Person: wer die Aufgabe angelegt, geklont, verteilt, angenommen oder den Workflow gestartet hat. Wird eine ruhende Aufgabe aktiviert, ist es die Person, die die Phase gewechselt hat, sofern die Aufgabe niemandem zugewiesen ist;
+2. die Person, der die Aufgabe zugewiesen ist;
+3. jedes aktive Mitglied, dessen Rolle Aufgaben bearbeiten darf (`lead`, `grower`).
+
+Wer den Garten verlassen hat oder Aufgaben nicht mehr bearbeiten darf, wird übergangen. Ein Service-Account wird ebenfalls übergangen, weil ihn niemand liest. Eine spätere Bearbeitung ändert nicht, wer erinnert wird. Die handelnde Person steht als `Task.acting_user_key` an der Aufgabe. Nur der Server setzt das Feld, und keine API gibt es aus (NFR-011 R-22).
+
+**Nachziehen.**
+
+| Ereignis | Folge für `task.due` |
+|----------|----------------------|
+| Erledigt, übersprungen oder durch eine bestätigte Bewässerung beantwortet | bei allen Empfängern erledigt |
+| Auf einen späteren Tag verschoben | erledigt bis zum neuen Fälligkeitstag, dann wieder ungelesen |
+| Fälligkeitsdatum entfernt | erledigt |
+| Wieder geöffnet | wieder ungelesen, wenn fällig |
+| Neu zugewiesen, nachdem alle erinnert wurden | nur die zugewiesene Person behält den Eintrag |
+| Phasenwechsel zurückgenommen (REQ-013 §4.3b) | entfernt, bis die Phase wieder erreicht ist |
+| Gelöscht | entfernt |
+
+Je Aufgabe und Empfänger gibt es genau eine Zeile. Ihr Schlüssel folgt aus beiden, deshalb können zwei gleichzeitige Läufe sie nicht doppelt anlegen. Nach dem Schreiben liest der Morgenversand die Aufgabe noch einmal; hat sie sich inzwischen geändert, zieht er sofort nach.
+
+**Einträge aus früheren Versionen.** Sie wurden schon beim Anlegen geschrieben. Ein ungelesener Eintrag bleibt stehen und wird am Fälligkeitstag weiterverwendet, ein gelesener wird dann wieder ungelesen. Wer ihn hat, gilt als handelnde Person. Eine Migration ist nicht nötig.
+
+**Kanäle.** `task.due` erscheint nur im Benachrichtigungs-Center. Ruhezeiten gelten für Zustellkanäle und wirken deshalb erst, wenn ein Kanal den Typ zustellt.
+
 ### 3.9 Celery-Tasks
 
 ```python
@@ -1124,6 +1162,9 @@ def dispatch_due_care_notifications() -> dict:
     2. Kuendige jeden auf der Benachrichtigung seiner Pflanze an (ungelesen, §7 "Gelesen bis faellig")
     3. Gruppiere die heute faelligen nach User + Notification-Type
     4. Sende Batched Notifications via NotificationEngine
+
+    Vorher je Mandant: heute faellige Aufgaben als `task.due` ankuendigen (§3.8b). Ein Fehler dabei haelt den
+    Pflegeversand nicht auf.
     """
     ...
 
@@ -1763,6 +1804,7 @@ Ein Rückruf aus Home Assistant zu einer gelöschten Benachrichtigung ergibt `40
 - [ ] **InAppChannel:** Fallback wenn kein externer Kanal aktiv
 - [ ] **NotificationEngine:** Routing, Batching, Quiet Hours, Dedup, Eskalation
 - [ ] **Celery Tasks:** dispatch_due_care (06:05; mit morgendlicher Kette nach der Verschiebung, spaetestens 06:25, REQ-037 §3.3), escalate_overdue (12:00), daily_summary (06:30, mit Kette direkt nach dem Versand), email_digests (07:00)
+- [x] **Fällige Aufgaben (§3.8b, #3473):** genau ein `task.due` je Aufgabe und Empfänger am Fälligkeitstag, auf jedem Weg, auf dem eine Aufgabe entsteht
 - [ ] **HA Client Erweiterung:** fire_event, create_persistent_notification, call_service, dismiss
 - [ ] **HA Custom Integration:** Neue Event-Typen, Sensor-Entities (tasks_due_today, tasks_overdue, next_watering, care_overdue)
 - [ ] **HA Automation Blueprints:** Care Push, Frostwarnung→Heizung, TTS-Zusammenfassung

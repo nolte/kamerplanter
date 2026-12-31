@@ -321,7 +321,7 @@ untereinander verknüpfbar bleiben müssen:
 | Qualitätsbewertung (QualityAssessment) | `assessed_by_key` | Tombstone-Hash `anon_…` | `assessed_by` |
 | Behandlung (TreatmentApplication) | `applied_by_key` | Tombstone-Hash `anon_…` | `applied_by` |
 | Inspektion (Inspection) | `inspected_by_key` | Tombstone-Hash `anon_…` | `inspector` |
-| Aufgabe (Task) | `assigned_to_user_key` | Markierung `_anonymized` | — |
+| Aufgabe (Task) | `assigned_to_user_key`, `acting_user_key` | Markierung `_anonymized` | — |
 | Tagebucheintrag (PlantDiaryEntry) | `created_by`, `analysis_requested_by`, `analysis_claimed_by` | Markierung `_anonymized` | — |
 | Aufgaben-Kommentar | `created_by` | Markierung `_anonymized` | — |
 | Einladung, die du verschickt hast | `invited_by_user_key` | Markierung `_anonymized` | — |

@@ -184,6 +184,10 @@ Graphical garden and bed planning (REQ-053), documented under [Garden Plan](../u
     - **API:** `GET /emergency-stop` and `POST /emergency-stop/lift` are new. A command against an active emergency stop needs `confirm_locked`, otherwise it answers `409 ACTUATOR_LOCKED`.
     - **Irrigation zones** with an MQTT actuator no longer show consumption from its runtime, because it was never switched.
     - **API:** `POST /emergency-stop` additionally returns `task_created`, the actuators in `failed` for which a task was created.
+- **Upgrade note: tasks appear in the notification center on their due day** (issue #3473, REQ-030 v1.18). An individually created task used to appear when it was created, and tasks from a workflow template, a clone, a spread over the plants, a phase change or Kamerplanter itself (tank maintenance, substrate flush, watering plan, switching by hand) never appeared. Now every task appears on the day it is due (UTC). Whoever created or started it is reminded, otherwise the assignee, otherwise everyone who may edit tasks.
+    - **After the upgrade**, the next morning run also announces open tasks that became due in the last seven days. Older ones are left alone. Existing entries are kept.
+    - **Clients that read the inbox** (Android app, Home Assistant) see a future task only on its due day.
+    - **Fixed:** a task added to a running workflow execution can only be assigned to an active member of the garden (otherwise `404`), as when creating a task.
 - **Upgrade note: Home Assistant gets a care summary** (issue #3466, REQ-030 v1.17). If at least two plants are due in the morning, one message arrives instead of one per reminder. This was intended but never took effect.
     - **Adapt your automations:** in this case Kamerplanter fires `kamerplanter_care_summary` and **no** `kamerplanter_notification` per reminder. The new event names all plants and notifications; the guide has an [example](../guides/home-assistant-integration.md#care-summary).
     - **The summary has no button to confirm.** If only one plant is due, the button stays.
