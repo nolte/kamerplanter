@@ -218,6 +218,9 @@ Einstellungen sind optional.
 
 - **Kein Eintrag doppelt:** `tasks-due` schließt `category == "care_reminder"` aus (#508), und zwar in der Abfrage, vor
   der Begrenzung. Blockierte Aufgaben fehlen wie in der Aufgabenliste. `has_more` sagt, dass es weitere gibt.
+- **Gießen nach Plan:** Die Aufgabe eines Gießplans nennt nur ihren Pflanzdurchlauf. Sie zählt zum Standort des
+  Durchlaufs und zu jedem Standort, an dem seine lebenden Pflanzen stehen, und heißt nach dem Durchlauf, nicht nach
+  ihrem technischen Namen.
 - **Handlungsbedarf** heißt: eine überfällige Aufgabe oder eine überfällige Pflege-Erinnerung. Heute Fälliges zählt
   nicht dazu.
 - **Keine Pflegelogik in der Oberfläche:** Ob und wann eine Pflege fällig ist, entscheidet allein der Server mit der

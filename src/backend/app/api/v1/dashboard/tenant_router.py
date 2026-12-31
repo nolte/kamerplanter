@@ -71,8 +71,13 @@ class DueTaskResponse(BaseModel):
     urgency: Literal["overdue", "due_today"]
     plant_key: str | None = None
     plant_name: str | None = None
-    location_key: str | None = None
-    location_name: str | None = None
+    location_key: str | None = Field(default=None, description="null without a location and with several.")
+    location_name: str | None = Field(default=None, description="With several locations their names, comma-separated.")
+    is_planned_watering: bool = Field(
+        default=False, description="A watering of a run's nutrient plan; its ``name`` is a technical key."
+    )
+    planned_run: str | None = Field(default=None, description="The run a planned watering is for.")
+    planned_channel: str | None = Field(default=None, description="The delivery channel of a planned watering.")
 
 
 class DueTasksResponse(BaseModel):

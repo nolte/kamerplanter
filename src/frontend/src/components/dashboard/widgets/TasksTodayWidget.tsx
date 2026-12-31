@@ -43,7 +43,9 @@ export default function TasksTodayWidget({ widgetKey, config, editMode = false }
     >
       <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0 }}>
         {tasks.map((task) => {
-          const name = localizedText(i18n.language, { de: task.name_de, en: task.name });
+          const name = task.is_planned_watering
+            ? [t('dashboard.widgets.tasks_today.plannedWatering'), task.planned_run].filter(Boolean).join(' – ')
+            : localizedText(i18n.language, { de: task.name_de, en: task.name });
           const id = `task:${task.key}`;
           return (
             <DueRow
@@ -78,7 +80,7 @@ export default function TasksTodayWidget({ widgetKey, config, editMode = false }
                   {name}
                 </Typography>
                 <Typography variant="caption" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>
-                  {[task.plant_name, task.location_name].filter(Boolean).join(' · ')}
+                  {[task.plant_name, task.location_name, task.planned_channel].filter(Boolean).join(' · ')}
                 </Typography>
               </WidgetLink>
             </DueRow>

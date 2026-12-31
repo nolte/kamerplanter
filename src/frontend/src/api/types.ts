@@ -5066,8 +5066,13 @@ export interface DashboardDueTask {
   urgency: 'overdue' | 'due_today';
   plant_key: string | null;
   plant_name: string | null;
+  /** `null` without a location and with several; `location_name` then lists them. */
   location_key: string | null;
   location_name: string | null;
+  /** A watering of a run's nutrient plan; its `name` is a technical key. */
+  is_planned_watering?: boolean;
+  planned_run?: string | null;
+  planned_channel?: string | null;
 }
 
 export interface DashboardDueTasks {

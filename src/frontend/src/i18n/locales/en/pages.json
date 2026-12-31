@@ -9344,7 +9344,8 @@
         "emptyLocation": "Nothing to do at this location today.",
         "doneTask": "Done: {{task}}",
         "completed": "“{{task}}” is done.",
-        "more": "Show more tasks"
+        "more": "Show more tasks",
+        "plannedWatering": "Planned watering"
       },
       "care_reminders": {
         "label": "Care reminders",

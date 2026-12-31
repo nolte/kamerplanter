@@ -1673,7 +1673,7 @@ Every widget loads its own data, with its settings as parameters. Every member m
 | `GET` | `/api/v1/t/{slug}/care-reminders/dashboard` | `location_key`, `reminder_type` (repeatable), `range_days` (0–7) |
 
 - `location_key` includes the areas below it. If the location no longer exists, the answer is `404`.
-- `tasks-due` contains neither care tasks nor blocked ones; `has_more` says whether there are more than `limit`.
+- `tasks-due` contains neither care tasks nor blocked ones; `has_more` says whether there are more than `limit`. For a planned watering (`is_planned_watering`) `name` is a technical key; `planned_run` and `planned_channel` name the run and the channel. If a run stands at several locations, `location_name` lists them and `location_key` is `null`.
 - `care-reminders/dashboard` without parameters answers as before. New fields per entry: `location_key`, `location_name`, `photo_uri`, `rain_deferred`, `task_key` and `occurrence`.
 - `POST /api/v1/care-reminders/plants/{plant_key}/confirm` and `…/snooze` accept this `occurrence`. If the reminder was answered in the meantime, the answer is `409` with the code `care_reminder.already_answered`, and nothing is recorded twice.
 

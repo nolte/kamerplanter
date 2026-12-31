@@ -62,7 +62,7 @@ Bei diesen Widgets öffnet ein Klick auf die freie Fläche des Panels keine List
 
 Drei Widgets zeigen dir, was gerade ansteht, und lassen sich einzeln einstellen: <!-- REQ-009 §1.8 -->
 
-- **Aufgaben heute** listet Aufgaben, die heute fällig oder überfällig sind, mit Pflanze oder Standort. **„Erledigt"** hakt eine Aufgabe ab.
+- **Aufgaben heute** listet Aufgaben, die heute fällig oder überfällig sind, mit Pflanze oder Standort. **„Erledigt"** hakt eine Aufgabe ab. Gießen nach einem Nährstoffplan steht dort mit dem Namen des Pflanzdurchlaufs, bei jedem Standort seiner Pflanzen.
 - **Pflege-Erinnerungen** zeigt Gießen, Düngen und Umtopfen mit Foto und Fälligkeit. **„Erledigt"** trägt die Pflege ein, **„Später"** verschiebt sie um einen Tag.
 - **Pflanzen-Übersicht** zählt deine Pflanzen je Phase oder je Standort und nennt die Pflanzen, bei denen eine Aufgabe oder Pflege überfällig ist.
 

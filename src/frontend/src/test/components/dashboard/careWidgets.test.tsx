@@ -86,7 +86,15 @@ const reminder = (fields: Partial<CareDashboardEntry> = {}): CareDashboardEntry 
 
 const failure = (status: number, code: string) =>
   new ApiError(
-    { error_id: 'e', error_code: code, message: 'x', details: [], timestamp: '', path: '/', method: 'POST' },
+    {
+      error_id: 'e',
+      error_code: code,
+      message: 'x',
+      details: [],
+      timestamp: '',
+      path: '/',
+      method: 'POST',
+    },
     status,
   );
 
@@ -144,7 +152,11 @@ describe('TasksTodayWidget', () => {
 
     await screen.findAllByTestId('due-task-t1');
     expect(api.getDueTasks).toHaveBeenCalledWith({ limit: 5, include_overdue: true });
-    expect(api.getDueTasks).toHaveBeenCalledWith({ location_key: 'bed', limit: 3, include_overdue: false });
+    expect(api.getDueTasks).toHaveBeenCalledWith({
+      location_key: 'bed',
+      limit: 3,
+      include_overdue: false,
+    });
   });
 
   it('ticks a task off and loads again', async () => {
@@ -191,9 +203,54 @@ describe('TasksTodayWidget', () => {
     expect(await screen.findByText(i18n.t('errors.server'))).toBeInTheDocument();
     expect(screen.getByTestId('due-task-t1')).toBeInTheDocument();
   });
+
+  it('gives the focus back to the button after a failed action', async () => {
+    let fail: (error: Error) => void = () => {};
+    api.completeTask.mockReturnValue(new Promise((_, reject) => (fail = reject)));
+    showTasks();
+    const done = within(await screen.findByTestId('due-task-t1')).getByRole('button', {
+      name: /Schneiden/,
+    });
+    await userEvent.click(done);
+    // A browser takes the focus from a button that gets disabled, jsdom does not.
+    act(() => done.blur());
+
+    await act(async () => fail(failure(500, 'INTERNAL_ERROR')));
+
+    await waitFor(() => expect(done).toHaveFocus());
+  });
+
+  it('names a planned watering after its run, not by its technical name', async () => {
+    const planned = {
+      ...DUE.items[0],
+      name: 'watering:42:drip:2026-04-20',
+      name_de: null,
+      plant_name: null,
+      location_name: 'Balkon, Beet',
+      is_planned_watering: true,
+      planned_run: 'Tomaten',
+      planned_channel: 'drip',
+    };
+    api.getDueTasks.mockResolvedValue({ items: [planned], has_more: false });
+    showTasks();
+
+    const row = await screen.findByTestId('due-task-t1');
+    expect(row).toHaveTextContent('Gießen nach Plan – Tomaten');
+    expect(row).toHaveTextContent('Balkon, Beet · drip');
+    expect(row).not.toHaveTextContent('watering:');
+  });
 });
 
 describe('CareRemindersWidget', () => {
+  it('lets its two buttons wrap in a narrow widget', async () => {
+    showCare();
+    const row = await screen.findByTestId('care-reminder-p1-watering');
+
+    expect(within(row).getByTestId('care-reminder-confirm').parentElement).toHaveStyle({
+      flexWrap: 'wrap',
+    });
+  });
+
   it('asks for the settings of the instance', async () => {
     showCare([{}, { location_key: 'bed', reminder_type: 'repotting', range_days: 7 }]);
 
@@ -216,7 +273,9 @@ describe('CareRemindersWidget', () => {
 
     await userEvent.click(within(row).getByRole('button', { name: /Erledigt.*Gießen.*Aloe/ }));
 
-    expect(api.confirmReminder).toHaveBeenCalledWith('p1', 'watering', { occurrence: 'watering:first' });
+    expect(api.confirmReminder).toHaveBeenCalledWith('p1', 'watering', {
+      occurrence: 'watering:first',
+    });
     expect(await screen.findByTestId('widget-care_reminders-empty')).toBeInTheDocument();
   });
 
@@ -308,7 +367,10 @@ describe('ActivePlantsWidget', () => {
   });
 
   it('groups as set', async () => {
-    api.getPlantsOverview.mockResolvedValue({ ...OVERVIEW, groups: [{ key: 'bed', name: 'Beet', count: 4 }] });
+    api.getPlantsOverview.mockResolvedValue({
+      ...OVERVIEW,
+      groups: [{ key: 'bed', name: 'Beet', count: 4 }],
+    });
     showPlants([{ group_by: 'location' }]);
 
     expect(await screen.findByTestId('plant-group-bed')).toHaveTextContent('Beet');

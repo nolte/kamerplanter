@@ -6,7 +6,11 @@ import ErrorOutlineIcon from '@mui/icons-material/ErrorOutlined';
 import { formatDate } from '@/utils/formatting';
 
 const URGENCY = {
-  overdue: { labelKey: 'dashboard.widgets.shared.overdue', color: 'error', icon: <ErrorOutlineIcon /> },
+  overdue: {
+    labelKey: 'dashboard.widgets.shared.overdue',
+    color: 'error',
+    icon: <ErrorOutlineIcon />,
+  },
   due_today: { labelKey: 'dashboard.widgets.shared.dueToday', color: 'warning', icon: undefined },
   upcoming: { labelKey: 'dashboard.widgets.shared.upcoming', color: 'default', icon: undefined },
 } as const;
@@ -47,7 +51,19 @@ export default function DueRow({
           icon={icon}
           label={[t(labelKey), ...(dueDate ? [formatDate(dueDate)] : [])].join(' · ')}
         />
-        {actions && <Box sx={{ display: 'flex', gap: 1, ml: 'auto' }}>{actions}</Box>}
+        {actions && (
+          <Box
+            sx={{
+              display: 'flex',
+              flexWrap: 'wrap',
+              justifyContent: 'flex-end',
+              columnGap: 1,
+              ml: 'auto',
+            }}
+          >
+            {actions}
+          </Box>
+        )}
       </Box>
     </Box>
   );

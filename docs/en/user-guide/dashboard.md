@@ -62,7 +62,7 @@ For these widgets, clicking the panel's empty area no longer opens a list — in
 
 Three widgets show you what is due right now, and each can be set up on its own: <!-- REQ-009 §1.8 -->
 
-- **Tasks today** lists tasks that are due today or overdue, with the plant or location. **"Done"** ticks a task off.
+- **Tasks today** lists tasks that are due today or overdue, with the plant or location. **"Done"** ticks a task off. Watering from a nutrient plan is listed with the name of its planting run, at every location where its plants stand.
 - **Care reminders** shows watering, fertilizing and repotting with a photo and the due date. **"Done"** records the care, **"Later"** postpones it by one day.
 - **Plant overview** counts your plants per phase or per location and names the plants with an overdue task or overdue care.
 

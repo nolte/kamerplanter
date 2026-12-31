@@ -1673,7 +1673,7 @@ Jedes Widget lädt seine Daten selbst, mit seinen Einstellungen als Parametern. 
 | `GET` | `/api/v1/t/{slug}/care-reminders/dashboard` | `location_key`, `reminder_type` (mehrfach möglich), `range_days` (0–7) |
 
 - `location_key` schließt die Bereiche darunter ein. Gibt es den Standort nicht mehr, ist die Antwort `404`.
-- `tasks-due` enthält keine Pflege-Aufgaben und keine blockierten; `has_more` sagt, ob es mehr als `limit` gibt.
+- `tasks-due` enthält keine Pflege-Aufgaben und keine blockierten; `has_more` sagt, ob es mehr als `limit` gibt. Bei einem Gießen nach Plan (`is_planned_watering`) ist `name` ein technischer Schlüssel; `planned_run` und `planned_channel` nennen Durchlauf und Kanal. Steht ein Durchlauf an mehreren Standorten, zählt `location_name` sie auf und `location_key` ist `null`.
 - `care-reminders/dashboard` ohne Parameter antwortet wie bisher. Neue Felder je Eintrag: `location_key`, `location_name`, `photo_uri`, `rain_deferred`, `task_key` und `occurrence`.
 - `POST /api/v1/care-reminders/plants/{plant_key}/confirm` und `…/snooze` nehmen dieses `occurrence` entgegen. Wurde die Erinnerung inzwischen beantwortet, ist die Antwort `409` mit dem Code `care_reminder.already_answered`, und nichts wird doppelt eingetragen.
 

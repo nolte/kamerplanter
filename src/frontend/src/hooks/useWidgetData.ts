@@ -77,9 +77,10 @@ export function useWidgetActions(): WidgetActions {
         }
         await refreshWidgetData();
       });
-      // The row is gone and the focus with it: a keyboard user goes on in the list, not at the top of the page.
+      // The button was disabled meanwhile, or its row is gone, and the focus with it: a keyboard user goes on at the
+      // button or in the list, not at the top of the page.
       setTimeout(() => {
-        if (!button.isConnected && document.activeElement === document.body) list?.focus();
+        if (document.activeElement === document.body) (button.isConnected ? button : list)?.focus();
       });
     },
     [handleError, notification, t],

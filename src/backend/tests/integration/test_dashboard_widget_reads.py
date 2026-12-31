@@ -158,6 +158,72 @@ def test_names_are_joined_for_the_tenants_own_documents_only(db) -> None:
     assert (rows["unbound"]["plant_name"], rows["unbound"]["location_name"]) == (None, None)
 
 
+@pytest.fixture
+def plan_tasks(db):
+    """Watering-plan tasks carry their run only (``watering_tasks.py``); each run stands somewhere else."""
+    runs = {
+        "spread": {"name": "Tomatoes", "tenant_key": T},
+        "at_home": {"name": "Herbs", "tenant_key": T, "location_key": "bed"},
+        "left": {"name": "Moved", "tenant_key": T},
+        "foreign_run": {"name": "Secret", "tenant_key": OTHER, "location_key": "bed"},
+    }
+    edges = [("spread", "aloe", None), ("spread", "basil", None), ("spread", "gone", None), ("left", "aloe", "2026-04")]
+    rows = {
+        col.PLANTING_RUNS: [{"_key": key, **run} for key, run in runs.items()],
+        col.RUN_CONTAINS: [
+            {
+                "_key": f"{run}-{plant}",
+                "_from": f"{col.PLANTING_RUNS}/{run}",
+                "_to": f"{col.PLANT_INSTANCES}/{plant}",
+                "detached_at": detached,
+            }
+            for run, plant, detached in edges
+        ],
+        col.TASKS: [
+            _task(f"plan_{run}", "2026-04-29", (None, None), planting_run_key=run, name=f"watering:{run}:{tail}")
+            | {"category": "feeding"}
+            for run, tail in (
+                ("spread", "drip:2026-04-29"),
+                ("at_home", "2026-04-29"),
+                ("left", "2026-04-29"),
+                ("foreign_run", "2026-04-29"),
+            )
+        ],
+    }
+    for name, documents in rows.items():
+        db.collection(name).insert_many(documents)
+    yield
+    for name, documents in rows.items():
+        for document in documents:
+            db.collection(name).delete(document["_key"])
+
+
+def _plan_rows(db, **settings: Any) -> dict[str, dict[str, Any]]:
+    return {row["key"]: row for row in _due(db, include_overdue=False, **settings) if row["key"] != "today"}
+
+
+@pytest.mark.parametrize(
+    ("location", "expected"),
+    [("bed", {"plan_spread", "plan_at_home"}), ("balcony", {"plan_spread"}), ("foreign", set())],
+)
+def test_a_plan_watering_is_due_at_every_location_of_its_run(db, plan_tasks, location: str, expected: set[str]) -> None:
+    assert set(_plan_rows(db, location_keys=[location])) == expected
+
+
+def test_a_plan_watering_names_its_run_and_where_it_stands(db, plan_tasks) -> None:
+    rows = _plan_rows(db)
+
+    assert {key: (r["planned_run"], r["location_key"], r["location_name"]) for key, r in rows.items()} == {
+        "plan_spread": ("Tomatoes", None, "Balcony, Bed"),
+        "plan_at_home": ("Herbs", "bed", "Bed"),
+        "plan_left": ("Moved", None, None),
+        "plan_foreign_run": (None, None, None),
+    }
+    assert {key: r["planned_channel"] for key, r in rows.items() if r["planned_channel"]} == {"plan_spread": "drip"}
+    assert {r["is_planned_watering"] for r in rows.values()} == {True}
+    assert not _due(db)[0]["is_planned_watering"]
+
+
 def test_overdue_tasks_are_counted_per_living_plant(db) -> None:
     assert ArangoTaskRepository(db).list_plants_with_overdue_tasks(TODAY, tenant_key=T) == [
         {"plant_key": "aloe", "plant_name": "Aloe", "overdue_tasks": 2}

@@ -9344,7 +9344,8 @@
         "emptyLocation": "An diesem Standort ist heute nichts zu tun.",
         "doneTask": "Erledigt: {{task}}",
         "completed": "„{{task}}“ ist erledigt.",
-        "more": "Weitere Aufgaben anzeigen"
+        "more": "Weitere Aufgaben anzeigen",
+        "plannedWatering": "Gießen nach Plan"
       },
       "care_reminders": {
         "label": "Pflege-Erinnerungen",
