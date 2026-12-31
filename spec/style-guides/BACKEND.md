@@ -691,7 +691,31 @@ self._notification_repo.update(row.key, {"data": {...}})
 
 - **Idempotent** ueber `group_key`: derselbe Lauf ein zweites Mal aendert nichts.
 - **Fail-closed je Mandant:** ohne aufloesbaren `tenant_key` wird nichts geschrieben.
-- **Best-effort nach der Quelle:** Der Nachzug laeuft synchron, nachdem die Quelle geschrieben ist. Scheitert er, bleibt die Quellaenderung bestehen und der Fehler steht im Log; er geht nie an den Aufrufer. `SoftTimeLimitExceeded` wird durchgereicht. Nachgeholt wird am Morgen: `dispatch_due_care` kuendigt an, was am Tag faellig ist.
+- **Best-effort nach der Quelle** (ausser im Abschluss-Uebergang, siehe c): Der Nachzug laeuft synchron, nachdem die Quelle geschrieben ist. Scheitert er, bleibt die Quellaenderung bestehen und der Fehler steht im Log; er geht nie an den Aufrufer. `SoftTimeLimitExceeded` wird durchgereicht. Nachgeholt wird am Morgen: `dispatch_due_care` kuendigt an, was am Tag faellig ist.
+
+**c) Erledigt, uebersprungen und bestaetigt ist ein Uebergang, und er ist atomar.** Aufgabe, Bestaetigung, Folgeaufgabe und Benachrichtigung schreibt eine Transaktion von `ITaskCompletionRepository` (`complete` bzw. `transition`).
+
+Welche der zwei Fehlerpolitiken gilt, entscheidet die Kante, nicht der Aufrufer:
+
+| Kante | Politik | Ein Fehler im Nachzug |
+|---|---|---|
+| erledigt, uebersprungen, bestaetigt | alles oder nichts: `self._notifications.within(context)` | nimmt den ganzen Uebergang zurueck |
+| verschoben, zugewiesen, bearbeitet, geloescht, angelegt | best-effort: `self._propagate(...)` | steht im Log, die Quelle bleibt geaendert |
+
+Der Grund: Eine erledigte Aufgabe, deren Erinnerung weiterlaeuft, fuehrt zu doppeltem Giessen. Ein verschobener Termin mit altem Hinweis ist am naechsten Morgen berichtigt.
+
+```python
+answer = self.prepare_care_task_skip(task, tenant_key=tenant_key)  # reads: before the transaction
+with self.transition(tenant_key=tenant_key) as context:
+    context.tasks.update_task(key, task)                           # writes: only through the context
+    self._tell(context, lambda p: p.on_task_completed(task))
+self.learn_from(answered)                                          # what may fail alone: after the commit
+```
+
+- **In der Transaktion wird nichts von aussen gelesen und nichts zugestellt.** Zeitbudget und Sperren laufen; Kanaele verschickt der taegliche Lauf aus gespeicherten Zeilen.
+- **Ein Repository mit eigener Transaktion** tritt der offenen bei, wenn es auf ihrem Handle gebaut ist. Seine Collections muessen dort deklariert sein, sonst `ValueError`.
+- **Ein Konflikt** (`WriteConflictError`, 409) hat nichts geschrieben. Darin wird nicht wiederholt, die Transaktion liest ihren eigenen Stand.
+- Durchgesetzt von `tests/unit/guards/test_one_completion_transition.py`; ein neuer Weg oder Schreibzugriff kommt in die Tabelle von `tests/integration/test_atomic_completion_transition.py`.
 
 ---
 

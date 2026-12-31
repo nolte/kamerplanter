@@ -27,7 +27,7 @@ Recurrence and propagation have exactly one owner each. Tasks, care reminders an
 | 1 — recurrence engine | Stored rules are `RRULE`. A few places still compute dates themselves; a test prevents new ones. |
 | 2 — interval | Implemented. |
 | 3 — propagation | Implemented. A check in the required job refuses every write that bypasses the service. |
-| 4 — completion | Implemented for tasks; reminder and notification follow afterwards, not yet in the same transaction. |
+| 4 — completion | Implemented for tasks and care reminders: task, confirmation, follow-up task and notification are stored in one transaction. Still open: confirming a watering schedule date for a whole planting run. |
 
 ## Consequences
 
@@ -41,7 +41,7 @@ Recurrence and propagation have exactly one owner each. Tasks, care reminders an
 
 - The rework touches large files and collides with parallel work on them.
 - The check sees a write in the wrong place, but not a missing propagation. Each edge needs a test for that.
-- Propagation is best effort: if it fails, the notification keeps the old state until the morning run.
+- Outside a completion, propagation is best effort: if it fails, the notification keeps the old state until the morning run.
 
 ## Alternatives considered
 

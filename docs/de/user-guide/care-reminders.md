@@ -41,6 +41,8 @@ Hat die Pflege eine offene Aufgabe, wandert deren Fälligkeit mit **Später** mi
 !!! tip "Adaptives Lernen"
     Wenn du eine Pflanze konsequent 8 statt 7 Tage nach der letzten Bestätigung gießt, passt das System das Intervall nach 3 aufeinanderfolgenden Bestätigungen automatisch an. Der Lerneffekt ist auf ±1 Tag pro Schritt begrenzt und kann das Intervall maximal um ±30 % gegenüber dem Basisintervall verändern. Ein Gießintervall, das du selbst eingestellt hast, ändert das System nicht. Das gelernte Intervall gilt ab der nächsten Gieß-Aufgabe.
 
+    Das gilt auf jedem Weg: **Erledigt** auf der Pflegekarte, das Häkchen in der Aufgabenliste und ein Eintrag im [Gießprotokoll](watering-log.md). Gezählt wird ab dem Tag, an dem du gegossen hast. Nicht gelernt wird aus einer nach Regen verschobenen Aufgabe, einer Blattspritzung oder einem zusätzlichen Gießen.
+
 ### Wenn sich das Gießintervall mit der Phase ändert {#giessintervall-mit-der-phase}
 
 Wechselt die Pflanze in eine Phase mit einem anderen Gießintervall, bekommt die offene Gieß-Aufgabe sofort den passenden Termin, und ihre Benachrichtigung zieht mit. Kamerplanter legt dabei keine zusätzliche Aufgabe an. Wird das Intervall kürzer, ist die Aufgabe frühestens heute fällig. Wird es später wieder länger, rückt sie nach hinten, gezählt ab dem letzten Gießen. Dasselbe gilt, wenn die Pflanze in die Winterruhe geht oder sie verlässt.
@@ -56,6 +58,8 @@ Schließt eine Bestätigung eine offene, fällige Gieß-Aufgabe, legt Kamerplant
 - ein neuer Eintrag im [Gießprotokoll](watering-log.md)
 
 Voraussetzung ist, dass im Pflegeprofil der Schalter **Gießaufgaben automatisch erstellen** aktiv ist.
+
+Aufgabe, Bestätigung, Folgeaufgabe und Benachrichtigung werden zusammen gespeichert. Bekommst du beim Abhaken eine Fehlermeldung, ist nichts davon gespeichert und die Aufgabe noch offen: Hake sie einfach noch einmal ab.
 
 !!! note "Geändertes Verhalten"
     Bis zu dieser Version endete die Kette an dieser Stelle: Die Folgeaufgabe wurde nicht angelegt, sondern erst beim nächtlichen Planungslauf nachgezogen. Für den Rest des Tages stand deshalb keine offene Gieß-Aufgabe mehr in der Warteschlange — am auffälligsten beim Abschließen direkt aus der Aufgaben-Warteschlange heraus. Die Pflegekarte selbst war davon nicht betroffen, sie richtet sich nach dem Zeitpunkt deiner letzten Bestätigung. <!-- REQ-022 -->

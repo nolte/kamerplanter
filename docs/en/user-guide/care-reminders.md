@@ -41,6 +41,8 @@ If the care has an open task, **Later** moves its due date as well, and its noti
 !!! tip "Adaptive learning"
     If you consistently water a plant 8 instead of 7 days after the last confirmation, the system adjusts the interval automatically after 3 consecutive confirmations. The learning effect is limited to ±1 day per step and can change the interval by a maximum of ±30 % relative to the base interval. The system does not change a watering interval you set yourself. The learned interval applies from the next watering task on.
 
+    This works on every route: **Done** on the care card, the checkmark in the task list and an entry in the [watering log](watering-log.md). The day you watered counts. Nothing is learned from a task postponed after rain, a foliar spray or an extra watering.
+
 ### When the Watering Interval Changes with the Phase {#giessintervall-mit-der-phase}
 
 When the plant enters a phase with another watering interval, the open watering task gets the matching date right away, and its notification follows. Kamerplanter does not create an additional task. If the interval becomes shorter, the task is due today at the earliest. If it becomes longer again later, the task moves back, counted from the last watering. The same applies when the plant enters or leaves dormancy.
@@ -56,6 +58,8 @@ Whenever a confirmation closes an open, due watering task, Kamerplanter creates 
 - a new entry in the [watering log](watering-log.md)
 
 This requires the **Auto-create watering tasks** switch to be enabled in the care profile.
+
+Task, confirmation, follow-up task and notification are saved together. If you get an error when ticking a task off, none of it was saved and the task is still open: simply tick it off again.
 
 !!! note "Changed behaviour"
     Up to this version the chain ended here: the follow-up task was not created and only appeared with the nightly planning run. For the rest of that day no open watering task was left in the queue — most noticeably when completing the task straight from the task queue. The care card itself was unaffected, as it follows the timestamp of your last confirmation. <!-- REQ-022 -->

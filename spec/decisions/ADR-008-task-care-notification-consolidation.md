@@ -242,6 +242,12 @@ einzeln gebaut (#769). Ohne festgehaltene Grenze wiederholt sich das.
   `POST /tasks/batch/status`, `reopen` — als der eine Übergang, der atomar einen
   `care_event` schreibt (REQ-053 GP-FR-083). Erinnerungs- und
   Notification-Seite des Übergangs bleiben offen und im eigenen Strang.
+  **Erledigt am 2026-12-31 (F-9) für Aufgaben und Pflegeerinnerungen:** Der
+  Übergang (`ITaskCompletionRepository`) schreibt Aufgabe, Bestätigung,
+  Folgeaufgabe und Benachrichtigung in einer Transaktion, auch beim Überspringen,
+  beim Bestätigen und beim Gießprotokoll; ein zweiter Dienst ist nicht
+  entstanden. Offen ist die Bestätigung eines Gießplan-Termins für einen ganzen
+  Durchlauf (`confirm_watering`), die F-9 nicht nennt.
 - **Phase 4 — Grenzen festschreiben.** Regeln in `BACKEND.md` aufnehmen und, wo
   praktikabel, als statischen Check mit Negativkontrolle absichern. Ohne diese
   Phase ist die Konsolidierung erneut nur eine Momentaufnahme.
