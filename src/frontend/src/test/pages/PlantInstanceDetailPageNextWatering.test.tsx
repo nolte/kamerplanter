@@ -53,8 +53,8 @@ function seed({ next, history = [WATERED], taskDue }: Seed) {
       }),
     ),
     http.get('*/care-reminders/plants/:key/history', () => HttpResponse.json(history)),
-    http.get('*/tasks', () =>
-      HttpResponse.json(taskDue ? [{ key: 't1', reminder_type: 'watering', due_date: taskDue }] : []),
+    http.get(/\/tasks(\/plants\/pi-1)?$/, () =>
+      HttpResponse.json(taskDue ? [{ key: 't1', name: 'Water', name_de: 'Gießen', category: 'care_reminder', status: 'pending', priority: 'medium', reminder_type: 'watering', due_date: taskDue }] : []),
     ),
   );
 }
@@ -118,32 +118,30 @@ describe('PlantInstanceDetailPage — next watering (#1061)', () => {
     expect(screen.queryByTestId('plant-next-watering')).toBeNull();
   });
 
+  // 10 March on the server is 10 March for the gardener; "today" is the gardener's own day.
   it.each([
-    ['2026-03-10T00:30:00Z', '2026-03-10T00:00:00Z', 'heute'],
-    ['2026-03-10T23:30:00Z', '2026-03-10T00:00:00Z', 'heute'],
-    ['2026-03-10T10:00:00Z', '2026-03-10T21:59:00Z', 'heute'],
-    ['2026-03-09T00:10:00Z', '2026-03-10T00:00:00Z', 'morgen'],
-    ['2026-03-09T10:00:00Z', '2026-03-10T21:59:00Z', 'morgen'],
-    ['2026-03-08T12:00:00Z', '2026-03-10T00:00:00Z', 'in 2 Tagen'],
-    ['2026-03-11T00:10:00Z', '2026-03-10T21:59:00Z', 'überfällig'],
-    ['2026-03-11T00:10:00Z', '2026-03-10T00:00:00Z', 'überfällig'],
-  ])('counts calendar days: at %s a task due %s is "%s"', async (now, taskDue, label) => {
+    ['Europe/Berlin', '2026-03-09T23:30:00Z', '2026-03-10T00:00:00Z', 'heute', 'Heute'],
+    ['Europe/Berlin', '2026-03-10T22:30:00Z', '2026-03-10T00:00:00Z', 'heute', 'Heute'],
+    ['Europe/Berlin', '2026-03-10T23:30:00Z', '2026-03-10T00:00:00Z', 'überfällig', 'Gestern fällig'],
+    ['Europe/Berlin', '2026-03-10T10:00:00Z', '2026-03-10T22:59:00Z', 'heute', 'Heute'],
+    ['Europe/Berlin', '2026-03-09T10:00:00Z', '2026-03-10T22:59:00Z', 'morgen', 'Morgen'],
+    ['America/New_York', '2026-03-10T15:00:00Z', '2026-03-10T00:00:00Z', 'heute', 'Heute'],
+    ['America/New_York', '2026-03-11T02:00:00Z', '2026-03-10T00:00:00Z', 'heute', 'Heute'],
+    ['America/New_York', '2026-03-10T15:00:00Z', '2026-03-11T03:59:00Z', 'heute', 'Heute'],
+    ['America/New_York', '2026-03-08T15:00:00Z', '2026-03-10T00:00:00Z', 'in 2 Tagen', '2 Tagen'],
+  ])('%s at %s: a task due %s is "%s" on the card and in the task tab', async (zone, now, due, card, row) => {
+    vi.stubEnv('TZ', zone);
     at(now);
-    seed({ taskDue });
+    seed({ taskDue: due });
     open();
-
     expect(await screen.findByTestId('plant-next-watering', {}, QUERY_TIMEOUT)).toHaveTextContent(
-      `10.03.2026 (${label})`,
+      `10.03.2026 (${card})`,
     );
-  });
+    cleanup();
 
-  it('names the due day of the server west of Greenwich too', async () => {
-    vi.stubEnv('TZ', 'America/New_York');
-    at('2026-03-10T15:00:00Z');
-    seed({ taskDue: '2026-03-10T00:00:00Z' });
-    open();
-
-    expect(await screen.findByTestId('plant-next-watering', {}, QUERY_TIMEOUT)).toHaveTextContent('10.03.2026 (heute)');
+    renderWithProviders(<PlantInstanceDetailPage />, { route: '/pflanzen/plant-instances/pi-1#tasks' });
+    const cell = await screen.findByTestId('task-due-label', {}, QUERY_TIMEOUT);
+    expect(cell.textContent?.toLowerCase()).toContain(row.toLowerCase());
   });
 
   it('names no date before the first answer to a reminder, as before', async () => {

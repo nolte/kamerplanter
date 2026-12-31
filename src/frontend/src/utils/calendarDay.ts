@@ -11,6 +11,10 @@
  *   The backend derives every "today" from `today_utc()` (BACKEND.md §12a); a client value that has to agree
  *   with a server decision — the active nutrient week, "not in the future", "overdue" — mirrors that clock.
  *
+ * A **due day** has a helper of its own ({@link dueDayOf}, {@link daysUntilDue}): the day is the server's, "today" is
+ * the reader's. The garden plan's "overdue" (`features/gardenPlanner/model/overdue.ts`) stays on UTC, like its
+ * Python twin.
+ *
  * Cutting the date part off `toISOString()` does not say which one it means, which is how the wrong one
  * kept getting picked; `src/test/guards/calendarDayHasOneHelper.test.ts` refuses it in production code.
  */
@@ -36,16 +40,36 @@ export function toUtcIsoDate(date: Date = new Date()): string {
  * (`2026-03-10T23:30:00`) is UTC, a bare date (`2026-03-10`) is that day. `null` when absent or unreadable.
  */
 export function utcDayOf(value: string | Date | null | undefined): string | null {
+  const instant = instantOf(value);
+  return instant && toUtcIsoDate(instant);
+}
+
+/** The instant of an ISO value; one without a zone is UTC. `null` when absent or unreadable. */
+function instantOf(value: string | Date | null | undefined): Date | null {
   if (value == null || value === '') return null;
-  let time: number;
-  if (value instanceof Date) {
-    time = value.getTime();
-  } else {
-    const zoned = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(value) || !value.includes('T') ? value : `${value}Z`;
-    time = Date.parse(zoned);
-  }
-  if (Number.isNaN(time)) return null;
-  return toUtcIsoDate(new Date(time));
+  if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value;
+  const zoned = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(value) || !value.includes('T') ? value : `${value}Z`;
+  const time = Date.parse(zoned);
+  return Number.isNaN(time) ? null : new Date(time);
+}
+
+/**
+ * The calendar day something is due, `null` when absent or unreadable. The server stores a due *day* as its midnight
+ * in UTC: that day is meant everywhere, west of Greenwich too. A due *time* falls on the reader's local day.
+ */
+export function dueDayOf(due: string | null | undefined): string | null {
+  const instant = instantOf(due);
+  if (!instant) return null;
+  return instant.getTime() % MS_PER_DAY === 0 ? toUtcIsoDate(instant) : toLocalIsoDate(instant);
+}
+
+/**
+ * Days from the reader's today to the due day: 0 today, 1 tomorrow, negative when overdue; `undefined` without one.
+ * Today is the local day, so a task of 10 March is due today from the reader's own midnight on.
+ */
+export function daysUntilDue(due: string | null | undefined, now: Date = new Date()): number | undefined {
+  const day = dueDayOf(due);
+  return day === null ? undefined : utcCalendarDaysBetween(toLocalIsoDate(now), day);
 }
 
 /**

@@ -102,7 +102,7 @@ import { useTableLocalState } from '@/hooks/useTableState';
 import * as plantApi from '@/api/endpoints/plantInstances';
 import * as phasesApi from '@/api/endpoints/phases';
 import { loadSpeciesPhases } from '@/utils/speciesPhases';
-import { utcCalendarDaysBetween, utcDayOf } from '@/utils/calendarDay';
+import { daysUntilDue, dueDayOf, utcCalendarDaysBetween } from '@/utils/calendarDay';
 import * as speciesApi from '@/api/endpoints/species';
 import * as planApi from '@/api/endpoints/nutrient-plans';
 import * as fertApi from '@/api/endpoints/fertilizers';
@@ -1066,16 +1066,12 @@ export default function PlantInstanceDetailPage() {
 
   // Helper: format a due date as a relative label
   const formatRelativeDueDate = (dueDate: string | null): string => {
-    if (!dueDate) return '—';
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const due = new Date(dueDate);
-    due.setHours(0, 0, 0, 0);
-    const diffDays = Math.round((due.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+    const diffDays = daysUntilDue(dueDate);
+    if (diffDays === undefined) return '—';
     if (diffDays === 0) return t('pages.plantInstances.taskDueDateToday');
     if (diffDays === 1) return t('pages.plantInstances.taskDueDateTomorrow');
     if (diffDays > 1) return t('pages.plantInstances.taskDueDateInDays', { count: diffDays });
-    if (diffDays === -1) return t('pages.plantInstances.taskDueDateOverdueToday');
+    if (diffDays === -1) return t('pages.plantInstances.taskDueDateYesterday');
     return t('pages.plantInstances.taskDueDateOverdue', { count: Math.abs(diffDays) });
   };
 
@@ -1111,17 +1107,10 @@ export default function PlantInstanceDetailPage() {
     [activeTasks],
   );
 
-  // Midnight boundary for overdue comparisons, stable within a render pass.
-  const today = useMemo(() => {
-    const d = new Date();
-    d.setHours(0, 0, 0, 0);
-    return d;
-  }, []);
-
   // Count overdue active tasks (due date in the past)
   const overdueCount = useMemo(
-    () => activeTasks.filter((t) => t.due_date && new Date(t.due_date) < today).length,
-    [activeTasks, today],
+    () => activeTasks.filter((t) => (daysUntilDue(t.due_date) ?? 0) < 0).length,
+    [activeTasks],
   );
 
   // Status chip color mapping
@@ -1584,13 +1573,12 @@ export default function PlantInstanceDetailPage() {
                     </Box>
                     {(() => {
                       // The open task's day, else the reminder's as the server states it (#1061)
-                      const nextDay = utcDayOf(
+                      const nextDay = dueDayOf(
                         nextWateringTask?.due_date
                           ?? (wateringAnswers.length > 0 ? wateringProfile?.next_watering_on : null),
                       );
-                      const daysSince = utcCalendarDaysBetween(nextDay);
-                      if (daysSince === undefined) return null;
-                      const days = -daysSince;
+                      const days = daysUntilDue(nextDay);
+                      if (days === undefined) return null;
                       const daysLabel =
                         days === 0 ? t('pages.plantInstances.today')
                         : days === 1 ? t('pages.plantInstances.tomorrow')
@@ -2589,7 +2577,7 @@ export default function PlantInstanceDetailPage() {
                           </Box>
                           {task.due_date && (
                             <Typography variant="caption" color="text.secondary" sx={{ whiteSpace: 'nowrap' }}>
-                              {formatDate(task.due_date)}
+                              {formatDate(dueDayOf(task.due_date))}
                             </Typography>
                           )}
                         </Box>
@@ -2651,10 +2639,11 @@ export default function PlantInstanceDetailPage() {
                         label: t('pages.tasks.dueDate'),
                         render: (row) => {
                           const relative = formatRelativeDueDate(row.due_date);
-                          const isOverdue = row.due_date && new Date(row.due_date) < today;
+                          const isOverdue = (daysUntilDue(row.due_date) ?? 0) < 0;
                           return (
                             <Typography
                               variant="body2"
+                              data-testid="task-due-label"
                               color={isOverdue ? 'error' : 'text.primary'} sx={{ fontWeight: isOverdue ? 600 : undefined }}>
                               {relative}
                             </Typography>

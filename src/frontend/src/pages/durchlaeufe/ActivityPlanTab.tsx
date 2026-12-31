@@ -48,6 +48,7 @@ import ConfirmDialog from '@/components/common/ConfirmDialog';
 import * as activityPlanApi from '@/api/endpoints/activityPlans';
 import * as taskApi from '@/api/endpoints/tasks';
 import type { ActivityPlanResponse, TaskTemplateResponse, TaskItem } from '@/api/types';
+import { daysUntilDue } from '@/utils/calendarDay';
 
 // ── Shared color maps ───────────────────────────────────────────────
 
@@ -179,13 +180,10 @@ function classifyTaskState(task: TaskItem, now: Date): TaskCycleState {
   if (task.status === 'completed') return 'completed';
   if (task.status === 'skipped') return 'skipped';
   const recurring = task.category === RECURRING_REMINDER_CATEGORY;
-  if (!task.due_date) return recurring ? 'scheduled' : 'due';
-  const due = new Date(task.due_date);
-  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const todayEnd = new Date(todayStart);
-  todayEnd.setDate(todayEnd.getDate() + 1);
-  if (due < todayStart) return 'overdue';
-  if (due < todayEnd) return 'due';
+  const days = daysUntilDue(task.due_date, now);
+  if (days === undefined) return recurring ? 'scheduled' : 'due';
+  if (days < 0) return 'overdue';
+  if (days === 0) return 'due';
   // Future-due: a recurring reminder is "scheduled" (satisfied this cycle), a
   // one-off planned activity stays pending in the plan.
   return recurring ? 'scheduled' : 'due';

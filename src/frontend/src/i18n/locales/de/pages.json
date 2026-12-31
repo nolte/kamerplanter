@@ -2456,7 +2456,7 @@
       "taskDueDateTomorrow": "Morgen",
       "taskDueDateInDays": "in {{count}} Tagen",
       "taskDueDateOverdue": "Überfällig ({{count}} Tage)",
-      "taskDueDateOverdueToday": "Heute fällig",
+      "taskDueDateYesterday": "Gestern fällig",
       "taskCompleteQuick": "Als erledigt markieren",
       "taskCompleted": "Aufgabe als erledigt markiert.",
       "infoIntro": "Übersicht über diese Pflanzeninstanz: aktueller Standort, Wachstumsphase, Gießstatus und verknüpfte Stammdaten.",

@@ -2456,7 +2456,7 @@
       "taskDueDateTomorrow": "Tomorrow",
       "taskDueDateInDays": "in {{count}} days",
       "taskDueDateOverdue": "Overdue ({{count}} days)",
-      "taskDueDateOverdueToday": "Due today",
+      "taskDueDateYesterday": "Due yesterday",
       "taskCompleteQuick": "Mark as done",
       "taskCompleted": "Task marked as done.",
       "infoIntro": "Overview of this plant instance: current location, growth phase, watering status, and linked master data.",

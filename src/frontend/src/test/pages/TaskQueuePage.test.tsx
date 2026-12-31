@@ -328,3 +328,44 @@ describe('TaskQueuePage — card action touch targets', () => {
     }
   });
 });
+
+describe('TaskQueuePage — the due day is the day of the reader (#1061)', () => {
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+    vi.unstubAllEnvs();
+  });
+
+  it.each([
+    ['America/New_York', '2026-03-10T15:00:00Z'],
+    ['Europe/Berlin', '2026-03-09T23:30:00Z'],
+  ])('%s at %s: a task and a reminder of 10 March stand under today', async (zone, now) => {
+    vi.stubEnv('TZ', zone);
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(now) });
+    seedHandlers();
+    await i18n.changeLanguage('de');
+    server.use(
+      http.get(`${TASKS}/queue`, () => HttpResponse.json([makeTask({ due_date: '2026-03-10T00:00:00Z' })])),
+      http.get(`${CARE}/dashboard`, () =>
+        HttpResponse.json([
+          {
+            plant_key: 'p1',
+            plant_name: 'Basilikum',
+            species_name: null,
+            reminder_type: 'watering',
+            // The server counts UTC days: at 00:30 in Berlin the reminder is still ahead.
+            urgency: zone === 'Europe/Berlin' ? 'upcoming' : 'due_today',
+            due_date: '2026-03-10',
+            care_profile_key: 'cp',
+            task_key: null,
+          },
+        ]),
+      ),
+    );
+    renderWithProviders(<TaskQueuePage />, { route: '/aufgaben/queue' });
+
+    const today = await screen.findByTestId('task-section-today');
+    expect(await within(today).findByText('Tomate giessen')).toBeInTheDocument();
+    expect(await within(today).findByText('Basilikum')).toBeInTheDocument();
+  });
+});

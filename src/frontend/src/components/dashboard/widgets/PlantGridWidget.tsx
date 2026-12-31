@@ -28,6 +28,7 @@ import { ColumnFilterBar, type ColumnFilterDef } from '@/components/common/Colum
 import { useWidgetPayload } from '@/components/dashboard/DashboardDataContext';
 import { dashboardWidgetCatalog } from '@/config/dashboardWidgetCatalog';
 import { compareText, formatDate, humanizeSlug } from '@/utils/formatting';
+import { dueDayOf } from '@/utils/calendarDay';
 import type { WidgetComponentProps } from '@/components/dashboard/widgetRegistry';
 
 /**
@@ -695,7 +696,7 @@ function PlantGridCard({ plant, format, linkTargets, t }: PlantGridCardProps) {
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, color: 'text.secondary', minWidth: 0 }}>
           <EventIcon fontSize="inherit" aria-hidden="true" sx={{ flexShrink: 0 }} />
           <Typography variant="caption" noWrap>
-            {t('dashboard.plantGrid.card.nextDue', { date: formatDate(plant.next_due_date) })}
+            {t('dashboard.plantGrid.card.nextDue', { date: formatDate(dueDayOf(plant.next_due_date)) })}
           </Typography>
         </Box>
       )}

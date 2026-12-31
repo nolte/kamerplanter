@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { toLocalIsoDate, toUtcIsoDate, utcCalendarDaysBetween, utcDayOf } from '@/utils/calendarDay';
+import { daysUntilDue, dueDayOf, toLocalIsoDate, toUtcIsoDate, utcCalendarDaysBetween, utcDayOf } from '@/utils/calendarDay';
 import { computeCurrentWeek } from '@/utils/weekCalculation';
 
 /**
@@ -91,5 +91,38 @@ describe('calendarDay (#3016)', () => {
       vi.setSystemTime(new Date('2026-11-16T23:30:00Z')); // 2026-11-17 00:30 CET
       expect(computeCurrentWeek('2026-11-10T12:00:00Z')).toBe(1);
     });
+  });
+});
+
+describe('dueDayOf / daysUntilDue — the day a task is due, for the person who reads it (#1061)', () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it.each([
+    ['Europe/Berlin', '2026-03-10', '2026-03-10'],
+    ['America/New_York', '2026-03-10', '2026-03-10'],
+    ['America/New_York', '2026-03-10T00:00:00Z', '2026-03-10'],
+    ['America/New_York', '2026-03-10T00:00:00+00:00', '2026-03-10'],
+    ['America/New_York', '2026-03-10T00:00:00', '2026-03-10'],
+    // The planner stores the end of the user's day.
+    ['America/New_York', '2026-03-11T03:59:00Z', '2026-03-10'],
+    ['Europe/Berlin', '2026-03-10T22:59:00Z', '2026-03-10'],
+  ])('%s: %s is due on %s', (zone, due, day) => {
+    vi.stubEnv('TZ', zone);
+    expect(dueDayOf(due)).toBe(day);
+  });
+
+  it.each([
+    ['Europe/Berlin', '2026-03-09T23:30:00Z', 0],
+    ['Europe/Berlin', '2026-03-10T23:30:00Z', -1],
+    ['America/New_York', '2026-03-11T02:00:00Z', 0],
+    ['America/New_York', '2026-03-09T15:00:00Z', 1],
+  ])('%s at %s: 10 March is %i day(s) ahead', (zone, now, days) => {
+    vi.stubEnv('TZ', zone);
+    expect(daysUntilDue('2026-03-10T00:00:00Z', new Date(now))).toBe(days);
+  });
+
+  it.each([null, undefined, '', 'soon'])('answers nothing for %j', (value) => {
+    expect(dueDayOf(value)).toBeNull();
+    expect(daysUntilDue(value)).toBeUndefined();
   });
 });

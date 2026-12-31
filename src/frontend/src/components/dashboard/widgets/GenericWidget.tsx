@@ -31,6 +31,7 @@ import { useLocalizedField } from '@/hooks/useLocalizedField';
 import { useModuleVisibility } from '@/hooks/useModuleVisibility';
 import { dashboardWidgetCatalog, type WidgetKey } from '@/config/dashboardWidgetCatalog';
 import { formatDate } from '@/utils/formatting';
+import { dueDayOf } from '@/utils/calendarDay';
 import type { WidgetComponentProps } from '@/components/dashboard/widgetRegistry';
 
 /**
@@ -264,7 +265,7 @@ export default function GenericWidget({ widgetKey, editMode = false }: WidgetCom
                     // ellipsis on primary content, UI-NFR-008) — only secondary
                     // metadata may truncate.
                     const primary = l(ev, 'name') || t('dashboard.events.untitled');
-                    const secondary = formatDate(ev.due_date);
+                    const secondary = formatDate(dueDayOf(ev.due_date));
                     const rowLinkable = taskRowsLinkable && Boolean(ev._key);
                     // Deep-link the row to its single task (#461). The Chip is a
                     // non-interactive `secondaryAction` rendered *outside* the
