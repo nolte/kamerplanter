@@ -29,6 +29,7 @@ import CultivarListSection from './CultivarListSection';
 import GrowingPeriodsSection from './GrowingPeriodsSection';
 import SpeciesOverview from './SpeciesOverviewSection';
 import LifecycleConfigSection from '@/pages/pflanzen/LifecycleConfigSection';
+import OrphanedTargetsSection from '@/pages/pflanzen/phaseTargets/OrphanedTargetsSection';
 import SpeciesWorkflowsSection from './SpeciesWorkflowsSection';
 import SpeciesEditTab from './species-detail/SpeciesEditTab';
 import ToxicityBadge from './species-detail/ToxicityBadge';
@@ -329,6 +330,7 @@ export default function SpeciesDetailPage() {
       </TabPanel>
       <TabPanel index={lifecycleIdx} value={tab} idPrefix="species">
         {key && <LifecycleConfigSection speciesKey={key} />}
+        {key && <OrphanedTargetsSection speciesKey={key} />}
       </TabPanel>
       <TabPanel index={workflowsIdx} value={tab} idPrefix="species">
         {key && <SpeciesWorkflowsSection speciesKey={key} />}

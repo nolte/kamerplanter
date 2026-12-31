@@ -1404,12 +1404,66 @@ export interface NutrientProfile {
   updated_at: string | null;
 }
 
-/** The catalogue's targets for the phase a plant stands in (#3477); a `null` profile = the catalogue has no value. */
+/** The climate and light targets a garden can set itself, in display order (REQ-003 §3a, #3460). */
+export type PhaseTargetName =
+  | 'light_ppfd_target'
+  | 'photoperiod_hours'
+  | 'temperature_day_c'
+  | 'temperature_night_c'
+  | 'humidity_day_percent'
+  | 'humidity_night_percent'
+  | 'vpd_target_kpa'
+  | 'co2_ppm';
+
+/**
+ * Where a target comes from: `garden` = own value, `climate` = the VPD the garden's own temperature or humidity gives
+ * because it is lower than the catalogue's target, `none` = nobody states one.
+ */
+export type PhaseTargetSource = 'garden' | 'catalogue' | 'climate' | 'none';
+
+export interface PhaseTarget {
+  /** The value that applies; `null` = there is no target. */
+  value: number | null;
+  catalogue_value: number | null;
+  source: PhaseTargetSource;
+}
+
+export interface PhaseTargetNote {
+  code: 'far_from_catalogue' | 'night_not_cooler' | 'vpd_mismatch';
+  field: PhaseTargetName;
+  value: number;
+  reference_value: number;
+  /** `vpd_mismatch` only: the day humidity that reaches the target; `null` = none does. */
+  matching_humidity_percent: number | null;
+}
+
+/** The targets of one phase of a species as they apply in the garden. */
+export interface GardenPhaseTargets {
+  species_key: string;
+  phase_name: string;
+  /** `false` = the species no longer has the phase: own values have no effect and can only be reset. */
+  phase_exists: boolean;
+  has_catalogue_profile: boolean;
+  has_own_values: boolean;
+  targets: Record<PhaseTargetName, PhaseTarget>;
+  notes: PhaseTargetNote[];
+}
+
+/** Own targets to change: a field left out keeps its state, `null` resets it to the catalogue. */
+export type GardenPhaseTargetsUpdate = Partial<Record<PhaseTargetName, number | null>> & {
+  no_vpd_target?: true | null;
+};
+
+/**
+ * The targets for the phase a plant stands in (#3477), the garden's own values applied; a `null` profile = the
+ * catalogue has no value. `climate` is `null` when the plant has no phase.
+ */
 export interface PhaseTargets {
   phase: string;
   phase_key: string | null;
   growth_phase_key: string | null;
   requirement_profile: RequirementProfile | null;
+  climate: GardenPhaseTargets | null;
   nutrient_profile: NutrientProfile | null;
 }
 

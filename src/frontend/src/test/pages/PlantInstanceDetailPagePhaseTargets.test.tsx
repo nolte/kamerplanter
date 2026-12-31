@@ -14,6 +14,7 @@ vi.mock('react-router-dom', async () => {
 
 import PlantInstanceDetailPage from '@/pages/pflanzen/PlantInstanceDetailPage';
 import PlantPhaseTargets from '@/pages/pflanzen/PlantPhaseTargets';
+import { gardenPhaseTargets } from '../gardenPhaseTargets';
 import { createTestStore, renderWithProviders } from '../helpers';
 import { server } from '../mocks/server';
 import { WAIT_BUDGET } from '../waitBudget';
@@ -58,17 +59,18 @@ const TARGETS_URL = '*/plant-instances/:key/phases/current/targets';
 
 let askedByPhaseKey: string[];
 
-function answer(climate: object | null, nutrients: object | null, phase = 'vegetative') {
+function answer(climate: typeof CLIMATE | null, nutrients: object | null, phase = 'vegetative') {
   return {
     phase,
     phase_key: 'entry-vegetative',
     growth_phase_key: climate || nutrients ? 'gp-veg' : null,
     requirement_profile: climate,
+    climate: gardenPhaseTargets(climate),
     nutrient_profile: nutrients,
   };
 }
 
-function serve(climate: object | null, nutrients: object | null, phase = 'vegetative') {
+function serve(climate: typeof CLIMATE | null, nutrients: object | null, phase = 'vegetative') {
   const plant = {
     key: 'plant-1',
     instance_id: 'TOM-001',
@@ -254,7 +256,7 @@ describe('PlantInstanceDetailPage — targets of the current phase', () => {
     const show = (plantKey: string) => (
       <Provider store={store}>
         <MemoryRouter>
-          <PlantPhaseTargets plantKey={plantKey} phaseKey="entry-vegetative" speciesKey="sp-1" />
+          <PlantPhaseTargets plantKey={plantKey} phaseKey="entry-vegetative" speciesKey="sp-1" speciesName="Tomate" />
         </MemoryRouter>
       </Provider>
     );

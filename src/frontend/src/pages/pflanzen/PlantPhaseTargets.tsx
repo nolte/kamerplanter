@@ -8,9 +8,10 @@ import ErrorDisplay from '@/components/common/ErrorDisplay';
 import LoadingSkeleton from '@/components/common/LoadingSkeleton';
 import { errorKey } from '@/api/errors';
 import * as phasesApi from '@/api/endpoints/phases';
-import type { PhaseTargets } from '@/api/types';
+import type { GardenPhaseTargets, PhaseTargets } from '@/api/types';
 import { useRetryFocus } from '@/hooks/useRetryFocus';
 import { captureHandledError } from '@/observability/errorTracking';
+import GardenTargetsCard from './phaseTargets/GardenTargetsCard';
 import ProfileCards from './ProfileCards';
 
 interface Props {
@@ -18,14 +19,17 @@ interface Props {
   /** The plant's current phase key; only a change of it reloads the targets. */
   phaseKey: string;
   speciesKey: string;
+  /** Name of the species, to say whose plants a change reaches. */
+  speciesName: string;
 }
 
 /**
- * The catalogue's climate and nutrient targets for the phase a plant stands in, read-only (#3477).
+ * The climate and nutrient targets for the phase a plant stands in (#3477). The climate and light targets carry the
+ * garden's own values and can be changed here for the garden (REQ-003 §3a, #3460); the catalogue cannot.
  *
  * Asked by plant, not by phase key: on a phase sequence that key names no growth phase.
  */
-export default function PlantPhaseTargets({ plantKey, phaseKey, speciesKey }: Props) {
+export default function PlantPhaseTargets({ plantKey, phaseKey, speciesKey, speciesName }: Props) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const [targets, setTargets] = useState<PhaseTargets | null>(null);
@@ -61,7 +65,11 @@ export default function PlantPhaseTargets({ plantKey, phaseKey, speciesKey }: Pr
     setAttempt((n) => n + 1);
   };
 
-  const { phase, requirement_profile: climate = null, nutrient_profile: nutrients = null } = targets ?? {};
+  const { phase, climate = null, requirement_profile: catalogue, nutrient_profile: nutrients = null } = targets ?? {};
+  const phaseLabel = phase ? t(`enums.phaseName.${phase}`, { defaultValue: phase }) : '';
+  const nothingKnown = !climate?.has_catalogue_profile && !climate?.has_own_values && !nutrients;
+  const showChanged = (changed: GardenPhaseTargets) =>
+    setTargets((shown) => (shown ? { ...shown, climate: changed } : shown));
 
   return (
     <Box ref={attachRegion}>
@@ -71,24 +79,35 @@ export default function PlantPhaseTargets({ plantKey, phaseKey, speciesKey }: Pr
         <Box sx={{ mt: 3 }} data-testid="plant-phase-targets">
           <Typography variant="h6" id={headingId} tabIndex={-1} sx={{ mb: 2 }}>
             {phase
-              ? t('pages.profiles.phaseHeading', { phase: t(`enums.phaseName.${phase}`, { defaultValue: phase }) })
+              ? t('pages.profiles.phaseHeading', { phase: phaseLabel })
               : t('pages.profiles.currentPhaseHeading')}
           </Typography>
-          {climate || nutrients ? (
-            <>
-              <ProfileCards reqProfile={climate} nutProfile={nutrients} readOnly />
-              {!(climate && nutrients) && (
-                <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-                  {t(climate ? 'pages.profiles.noCatalogueNutrients' : 'pages.profiles.noCatalogueClimate')}
-                </Typography>
-              )}
-            </>
-          ) : (
+          {nothingKnown && (
             <EmptyState
               message={t('pages.profiles.noCatalogueValue')}
               actionLabel={speciesKey ? t('pages.plantInstances.viewSpecies') : undefined}
               onAction={speciesKey ? () => navigate(`/stammdaten/species/${speciesKey}`) : undefined}
             />
+          )}
+          <ProfileCards
+            reqProfile={null}
+            nutProfile={nutrients}
+            climateCard={
+              climate ? (
+                <GardenTargetsCard
+                  climate={climate}
+                  speciesName={speciesName}
+                  phaseLabel={phaseLabel}
+                  photoperiodSource={catalogue ? (catalogue.photoperiod_source ?? null) : undefined}
+                  onChanged={showChanged}
+                />
+              ) : undefined
+            }
+          />
+          {!nothingKnown && !nutrients && (
+            <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+              {t('pages.profiles.noCatalogueNutrients')}
+            </Typography>
           )}
         </Box>
       )}
