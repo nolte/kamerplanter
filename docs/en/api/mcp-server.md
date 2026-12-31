@@ -226,7 +226,7 @@ Because the role applies per garden, the same key can write in your own garden a
 | `set_plant_substrate` | Set a plant's substrate and/or batch **without touching any other field**. The only previous path was the full-replacement `PUT`, which erased the location, cultivar, name and — with some irony — the batch reference itself |
 | `get_location` | A location's own properties — type, climate zone, frost exposure. `list_plants_at_location` returns the plants and never the location, and whether a bed is frost-exposed decides which medium belongs there |
 | `list_overwintering_profiles` | Overwintering profiles: protection method, storage conditions, timing |
-| `list_starter_kits` | Starter kits for getting going |
+| `list_starter_kits` | Starter kits for getting going; a kit without a toxicity warning is not an all-clear |
 | `list_phase_definitions` | Growth-phase definitions behind the lifecycle logic — the individual building blocks, not the sequences |
 | `get_species_phase_sequence` | The phase sequence a species actually runs on: cycle type, whether it repeats, whether a rest period is required — plus the ordered phases with their effective duration, the "terminal" and "harvest allowed" flags and the day of the phase from which harvest is allowed |
 | `list_phase_sequences` | The catalogue of all phase sequences — so you can not only establish that an assignment is wrong but name the right one |

@@ -226,7 +226,7 @@ Weil die Rolle je Garten gilt, kann derselbe Key in deinem eigenen Garten schrei
 | `set_plant_substrate` | Substrat und/oder Charge einer Pflanze setzen, **ohne** ein anderes Feld anzufassen. Der einzige vorherige Weg war der Voll-Ersatz-`PUT`, der dabei Standort, Sorte, Name und ausgerechnet die Chargen-Referenz gelöscht hat |
 | `get_location` | Die Eigenschaften eines Standorts selbst — Typ, Klimazone, Frostexposition. `list_plants_at_location` liefert die Pflanzen und nie den Standort, und ob ein Beet frostexponiert ist, entscheidet über die Substratwahl |
 | `list_overwintering_profiles` | Überwinterungsprofile: Schutzmethode, Lagerbedingungen, Zeitpunkte |
-| `list_starter_kits` | Starter-Kits für den Einstieg |
+| `list_starter_kits` | Starter-Kits für den Einstieg; ein Kit ohne Giftwarnung ist keine Entwarnung |
 | `list_phase_definitions` | Wachstumsphasen-Definitionen der Lebenszyklus-Logik — die einzelnen Bausteine, nicht die Abfolgen |
 | `get_species_phase_sequence` | Die Phasen-Abfolge, auf der eine Art tatsächlich läuft: Zyklustyp, ob sie sich wiederholt, ob eine Ruhephase nötig ist — dazu die geordneten Phasen mit ihrer effektiven Dauer, den Kennzeichen „Endphase" und „Ernte erlaubt" und dem Tag der Phase, ab dem geerntet werden darf |
 | `list_phase_sequences` | Der Katalog aller Phasen-Abfolgen — damit sich nicht nur feststellen lässt, dass eine Zuordnung falsch ist, sondern auch die richtige benennen |

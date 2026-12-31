@@ -454,8 +454,10 @@ async def test_starter_kits_are_tenant_scoped_and_filterable():
             return [_Named("Indoor-Tomate")]
 
     svc = _Svc()
-    await ListStarterKits().run(_ctx(starter_kit_service=svc), ListStarterKits.Input(difficulty="beginner"))
+    response = await ListStarterKits().run(_ctx(starter_kit_service=svc), ListStarterKits.Input(difficulty="beginner"))
     assert svc.seen == ("home", "beginner")
+    # A kit without the warning may hold species of unknown toxicity (#3456).
+    assert "toxicity_warning false is not an all-clear" in response.summary
 
 
 @pytest.mark.asyncio
