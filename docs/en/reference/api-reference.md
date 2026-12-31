@@ -2162,16 +2162,18 @@ The response contains the targets that apply and in addition:
 | `problems[].code` | Meaning |
 |-------------------|---------|
 | `target_missing` | Neither the garden nor the catalogue states this target |
+| `phase_doubled` | The catalogue has more than one growth phase of this name. None of its values applies therefore, and your garden states none of its own for this target |
 | `target_out_of_range` | The profile does not accept the value |
 | `day_too_warm`, `night_too_warm` | Day and night are too far apart |
 | `phase_not_found` | The species no longer has a phase of this name; all targets are `null` |
 | `species_not_available` | The species is deleted, or your garden may no longer see it; all targets are `null` |
+| `targets_unreadable` | A stored record behind the targets is not valid; `reason` names it and the fields. All targets are `null` |
 
-A profile that is not linked still accepts target values with `PUT`. When you send `species_key` and `phase_name`, it is linked: the stored targets are dropped for good. Note them first. A link can be changed, but not removed.
+A profile that is not linked still accepts target values with `PUT`; a target value of `null` is ignored there and the stored value stays. When you send `species_key` and `phase_name`, it is linked: the stored targets are dropped for good. Note them first. A link can be changed, but not removed.
 
 `POST .../apply` notes the profile at the location and replaces the previous one. It switches no device. Its fields `target_dli_mol` and `dif_target_c` can contradict the garden's targets; this is not checked.
 
-Errors: `404` for a species your garden may not see, for a phase the species does not have, and for a profile of another garden. `422` when species or phase is missing, when target values are not accepted, when the profile does not accept a target that applies, and when applying a profile with `problems`; `details[]` names each field.
+Errors: `404` for a species your garden may not see, for a phase the species does not have, and for a profile of another garden. `422` when species or phase is missing, when target values are not accepted, when the profile does not accept a target that applies, and when applying a profile with `problems`; `details[]` names each field. The names of your garden's phase targets, such as `photoperiod_hours`, are no fields here and are always refused with `422`. `409` when others keep changing the profile at the same time; try again then.
 
 ### Safety guarantees
 

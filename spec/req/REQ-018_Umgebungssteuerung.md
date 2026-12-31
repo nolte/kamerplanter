@@ -301,11 +301,13 @@ Die Oberfläche nennt jedes Gerät aus `failed` namentlich in einer Meldung, die
 | `target_vpd_kpa` | `vpd_target_kpa` | 0–5 kPa | nein, leer = kein VPD-Ziel |
 | `co2_enrichment_ppm` | `co2_ppm` | 0–2000 ppm | nein, leer = keine Dosierung |
 
-**Anlegen und Zuordnen.** Beim Anlegen sind Art und Phase Pflicht (422, die Meldung nennt jedes fehlende Feld und wo die Ziele gesetzt werden). Zielwerte werden mit 422 abgelehnt, sobald der Aufruf Art oder Phase nennt oder das Profil zugeordnet ist, auch als `null`. Eine Zuordnung lässt sich ändern, nicht entfernen. Eine Art, die der Garten nicht sehen darf, und eine Phase, die die Art nicht hat, sind 404. Lässt das Profil ein geltendes Ziel nicht zu oder fehlt ein Pflichtziel, wird mit 422 und dem Wert abgelehnt.
+**Anlegen und Zuordnen.** Beim Anlegen sind Art und Phase Pflicht (422, die Meldung nennt jedes fehlende Feld und wo die Ziele gesetzt werden). Zielwerte werden mit 422 abgelehnt, sobald der Aufruf Art oder Phase nennt oder das Profil zugeordnet ist, auch als `null`. Dasselbe gilt immer für die Namen der Phasenziele des Gartens (`photoperiod_hours` usw.): Sie sind keine Felder eines Profils. An einem nicht zugeordneten Profil bleibt ein Zielwert `null` ohne Wirkung. Eine Zuordnung lässt sich ändern, nicht entfernen. Eine Art, die der Garten nicht sehen darf, und eine Phase, die die Art nicht hat, sind 404. Lässt das Profil ein geltendes Ziel nicht zu oder fehlt ein Pflichtziel, wird mit 422 und dem Wert abgelehnt.
 
 **Profile von vor v1.8** (`is_linked: false`) bleiben mit eigenen Zielen lesbar, änderbar, anwendbar und löschbar. Werden Art und Phase ergänzt, beides zusammen, entfallen die gespeicherten Ziele endgültig. Auch Archive dürfen solche Profile noch enthalten.
 
-**Später unbrauchbar.** Wird ein Ziel unzulässig, gibt es die Phase nicht mehr oder darf der Garten die Art nicht mehr sehen, bleibt das Profil in Liste und Einzelabruf lesbar und nennt das unter `problems`; ohne Phase oder Art sind die Ziele leer. Anwenden wird mit 422 abgelehnt, neu Zuordnen und Löschen bleiben möglich.
+**Später unbrauchbar.** Wird ein Ziel unzulässig, gibt es die Phase nicht mehr oder darf der Garten die Art nicht mehr sehen, bleibt das Profil in Liste und Einzelabruf lesbar und nennt das unter `problems`; ohne Phase oder Art sind die Ziele leer. Anwenden wird mit 422 abgelehnt, neu Zuordnen und Löschen bleiben möglich. Ein fehlerhafter Datensatz hinter den Zielen und eine im Katalog doppelt vorhandene Phase stehen dort ebenso (`targets_unreadable`, `phase_doubled`); die übrigen Profile der Liste sind nicht betroffen.
+
+**Gleichzeitige Änderungen.** Das Ergebnis zweier Änderungen ist immer das einer Reihenfolge: Wer später schreibt, wird gegen den dann gespeicherten Stand geprüft. Eine Geräteeinstellung hebt keine Zuordnung auf, ein Zielwert wird nach einer Zuordnung mit 422 abgelehnt. Kommen immer neue Änderungen dazwischen, antwortet die Schnittstelle mit 409.
 
 **Anwenden** merkt das Profil am Standort (Kante `location_profile`). Kein Gerät wird dadurch geschaltet, und kein Dienst regelt danach.
 

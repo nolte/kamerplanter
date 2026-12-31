@@ -124,7 +124,7 @@ Gab es schon vor dem Update Einträge mit gleichem Namen, ändert Kamerplanter d
 Ist alles geklärt, meldet die Karte „Kein gemeinsamer Katalogeintrag trägt einen Namen doppelt.“
 
 !!! warning "Entfernen ist endgültig"
-    Einen entfernten Eintrag holst du nur aus einer Datensicherung zurück. Solange Einträge von Gärten auf ihn verweisen, lehnt Kamerplanter das Entfernen ab und nennt ihre Zahl, aber keine Gärten. Entferne dann den anderen Eintrag, falls auf den niemand verweist. Bei einer Wachstumsphase zählen auch eigene Klima- und Lichtziele, Steuerprofile und die Gießabstände eigener Sorten eines Gartens, die sonst ihre Phase verlören.
+    Einen entfernten Eintrag holst du nur aus einer Datensicherung zurück. Solange andere Einträge auf ihn verweisen, fast immer solche von Gärten, lehnt Kamerplanter das Entfernen ab und nennt ihre Zahl, aber keine Gärten. Entferne dann den anderen Eintrag, falls auf den niemand verweist. Bei einer Wachstumsphase zählen auch eigene Klima- und Lichtziele und Steuerprofile eines Gartens, Gießabstände von Sorten (auch von gemeinsamen, die du selbst ändern kannst) und Aufgaben, die auf den Beginn der Phase warten: Sie alle verlören sonst ihre Phase.
 
 !!! tip "Nach dem Aufräumen neu starten"
     Den Schutz vor zwei gleichzeitigen Anlagen richtet Kamerplanter beim Start ein, und nur für Kataloge ohne Duplikate. Starte das Backend nach dem Klären einmal neu.

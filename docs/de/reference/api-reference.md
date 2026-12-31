@@ -2162,16 +2162,18 @@ Die Antwort enthält die geltenden Ziele und zusätzlich:
 | `problems[].code` | Bedeutung |
 |-------------------|-----------|
 | `target_missing` | Weder Garten noch Katalog nennen dieses Ziel |
+| `phase_doubled` | Der Katalog hat mehrere Wachstumsphasen dieses Namens. Darum gilt keiner seiner Werte, und dein Garten nennt für dieses Ziel keinen eigenen |
 | `target_out_of_range` | Das Profil lässt den Wert nicht zu |
 | `day_too_warm`, `night_too_warm` | Der Abstand zwischen Tag und Nacht ist zu groß |
 | `phase_not_found` | Die Art hat keine Phase dieses Namens mehr; alle Ziele sind `null` |
 | `species_not_available` | Die Art ist gelöscht, oder dein Garten darf sie nicht mehr sehen; alle Ziele sind `null` |
+| `targets_unreadable` | Ein gespeicherter Datensatz hinter den Zielen ist fehlerhaft; `reason` nennt ihn und die Felder. Alle Ziele sind `null` |
 
-Ein nicht zugeordnetes Profil nimmt mit `PUT` weiter Zielwerte an. Schickst du `species_key` und `phase_name`, ist es zugeordnet: Die gespeicherten Zielwerte fallen endgültig weg. Notiere sie vorher. Eine Zuordnung kannst du ändern, aber nicht entfernen.
+Ein nicht zugeordnetes Profil nimmt mit `PUT` weiter Zielwerte an; ein Zielwert `null` wird dort ignoriert, der gespeicherte Wert bleibt. Schickst du `species_key` und `phase_name`, ist es zugeordnet: Die gespeicherten Zielwerte fallen endgültig weg. Notiere sie vorher. Eine Zuordnung kannst du ändern, aber nicht entfernen.
 
 `POST .../apply` merkt sich das Profil am Standort und ersetzt das bisherige. Es schaltet kein Gerät. Seine Felder `target_dli_mol` und `dif_target_c` können den Zielen des Gartens widersprechen; geprüft wird das nicht.
 
-Fehler: `404` für eine Art, die dein Garten nicht sehen darf, für eine Phase, die die Art nicht hat, und für das Profil eines anderen Gartens. `422`, wenn Art oder Phase fehlt, wenn Zielwerte nicht angenommen werden, wenn das Profil ein geltendes Ziel nicht zulässt und beim Anwenden eines Profils mit `problems`; `details[]` nennt jedes Feld.
+Fehler: `404` für eine Art, die dein Garten nicht sehen darf, für eine Phase, die die Art nicht hat, und für das Profil eines anderen Gartens. `422`, wenn Art oder Phase fehlt, wenn Zielwerte nicht angenommen werden, wenn das Profil ein geltendes Ziel nicht zulässt und beim Anwenden eines Profils mit `problems`; `details[]` nennt jedes Feld. Die Namen der Phasenziele deines Gartens, etwa `photoperiod_hours`, sind hier keine Felder und werden immer mit `422` abgelehnt. `409`, wenn andere das Profil ständig zugleich ändern; versuche es dann noch einmal.
 
 ### Sicherheitsgarantien
 
