@@ -150,21 +150,26 @@ VPD directly affects how quickly the plant takes up water. At high VPD (>1.5 kPa
 
 ## Configuring VPD in Kamerplanter
 
-Kamerplanter allows you to adjust phase-specific VPD target values per requirement profile:
+The VPD target of a phase comes from the catalogue of the species. You can change it for your garden: <!-- REQ-003 §3a, #3460 -->
 
-1. Navigate to **Master Data > [Species] > Lifecycle > [Phase] > Requirement Profile**.
-2. Adjust `vpd_target_kpa` and the min/max boundaries. Leave the VPD target empty if the phase has none, for example a dormant tuber; the profile then shows "No target".
-3. When sensor data is available, Kamerplanter compares the measured value against the target range and shows warnings in the dashboard.
+1. Open a plant of the species and the **Phases** tab.
+2. On the **Climate and light** card, choose **Change targets**. If you do not see the field **VPD Target**, choose **Show all fields**.
+3. Enter your target in kPa and save. If the phase has none, for example a dormant tuber, switch on **No VPD target**.
+
+The target applies in your garden to all plants of this species in this phase. If temperature and humidity do not match it, a note tells you which humidity you need. More on this: [Set Your Own Targets](../user-guide/growth-phases.md#eigene-ziele).
+
+!!! warning "Not yet implemented"
+    Kamerplanter does not compare measured values with the VPD target yet and does not warn you when they differ.
 
 !!! example "Custom VPD targets for sensitive cultivars"
-    Tropical plants like chili or basil are more sensitive to high VPD. Set the vegetative target range tighter to 0.7–1.0 kPa for these species.
+    Tropical plants like chili or basil are more sensitive to high VPD. Set the VPD target of the vegetative phase lower for these species, for example to 0.8 kPa.
 
 ---
 
 ## Frequently Asked Questions
 
 ??? question "Do I need to calculate VPD every day?"
-    No. Once you know optimal temperature–humidity combinations for your growth phase (e.g. 25 °C / 60 % for vegetative), set those as targets on your controller. Kamerplanter will alert you via sensor-based warnings if conditions drift outside the target range.
+    No. Once you know optimal temperature–humidity combinations for your growth phase (e.g. 25 °C / 60 % for vegetative), set those as targets on your controller. Check the readings yourself; there are no warnings for deviations yet.
 
 ??? question "Leaf temperature vs. air temperature — which do I measure?"
     Standard hygrometers measure air temperature and humidity. That is sufficient for practical use. Leaf temperature is typically 1–3 °C below air temperature. For highest accuracy, an infrared thermometer can be aimed directly at the leaf.

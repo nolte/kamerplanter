@@ -218,7 +218,34 @@ Steht der Durchlauf auf „Ernte“, oder ist er abgeschlossen oder abgebrochen,
 
 Jede Phase hat ein eigenes Ressourcen-Profil. Wenn du die Detailansicht einer Phase aufrufst (Tab **Wachstumsphasen** → Phase anklicken), siehst du die Zielwerte:
 
-Auf der Seite einer Pflanze stehen im Tab **Phasen** die Klima- und Nährstoffziele ihrer aktuellen Phase. Sie stammen aus dem Katalog der Art, und du kannst sie dort nur lesen. Hat der Katalog für die Phase keinen Wert, sagt die Seite das.
+Auf der Seite einer Pflanze stehen im Tab **Phasen** die Klima- und Nährstoffziele ihrer aktuellen Phase. Sie stammen aus dem Katalog der Art; die Klima- und Lichtziele kannst du für deinen Garten ändern. Hat der Katalog für die Phase keinen Wert, sagt die Seite das.
+
+### Eigene Ziele setzen {#eigene-ziele}
+
+Hast du mit einer Art andere Erfahrungen gemacht, setzt du eigene Klima- und Lichtziele. <!-- REQ-003 §3a, #3460 -->
+
+1. Öffne eine Pflanze der Art und den Tab **Phasen**.
+2. Wähle auf der Karte **Klima und Licht** den Knopf **Ziele ändern**. Du brauchst dafür die Rolle Gärtner oder Leitung.
+3. Trag nur die Werte ein, die du ändern willst. Felder, die du leer lässt, folgen weiter dem Katalog.
+4. Speichere.
+
+Deine Werte gelten in deinem Garten für **alle Pflanzen dieser Art in dieser Phase**, nicht nur für die eine. Der Katalog und andere Gärten ändern sich nicht. Jeder eigene Wert ist als **Eigener Wert** markiert, der Katalogwert steht daneben.
+
+Lichtstärke (PPFD), VPD und CO₂ zeigt der Dialog ab der Erfahrungsstufe Experte. Auf den anderen Stufen blendest du sie mit **Alle Felder anzeigen** ein.
+
+**Zurücksetzen:** Das Pfeil-Symbol am Feld setzt einen Wert zurück, **Alle auf den Katalog zurücksetzen** alle. Danach gilt der aktuelle Katalogwert.
+
+Diese Regeln solltest du kennen:
+
+- Die Nacht muss kühler sein als der Tag. Sonst speichert Kamerplanter die Werte nicht und nennt dir beide Temperaturen.
+- Liegt ein Wert weit weg vom Katalog, gilt er trotzdem. Du siehst einen Hinweis.
+- Dein eigenes VPD-Ziel gilt auch dann, wenn Temperatur und Luftfeuchtigkeit nicht dazu passen. Der Hinweis nennt dir die Luftfeuchtigkeit, mit der es passt.
+- Änderst du nur Temperatur oder Luftfeuchtigkeit am Tag, berechnet Kamerplanter daraus den VPD. Ist er niedriger als das Ziel im Katalog, gilt der berechnete Wert, denn zu trockene Luft schadet mehr als zu feuchte.
+- Braucht eine Phase kein VPD-Ziel, schalte **Kein VPD-Ziel** ein.
+
+Eine eigene Zahl an Lichtstunden zählt auch bei den [Zelt-Regeln](garden-plan.md) im Gartenplan.
+
+Gibt es eine Phase bei der Art nicht mehr, wirken deine Werte dafür nicht. Du findest sie auf der Seite der Art im Tab **Lebenszyklus-Konfiguration** unter **Eigene Ziele ohne Phase** und kannst sie dort entfernen.
 
 ### VPD-Zielwert (Dampfdruckdefizit)
 

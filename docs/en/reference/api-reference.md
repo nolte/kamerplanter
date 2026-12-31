@@ -2280,10 +2280,50 @@ Use this endpoint instead of `GET /api/v1/profiles/…/{phase_key}` when you sta
 | `phase` | string | Name of the current phase, empty without a phase |
 | `phase_key` | string \| null | The plant's phase key |
 | `growth_phase_key` | string \| null | The species' growth phase the targets come from. `null` when the species has no growth phase of that name or more than one, when the phase key belongs to a phase of another species, or when your garden may not read the species |
-| `requirement_profile` | object \| null | Climate and light targets, fields as in `GET /api/v1/profiles/requirements/{phase_key}` |
+| `requirement_profile` | object \| null | The catalogue's climate and light targets with the garden's own values, fields as in `GET /api/v1/profiles/requirements/{phase_key}` |
+| `climate` | object \| null | The same targets per field with catalogue value, origin and notes, see [Own Phase Targets](#eigene-phasenziele). `null` without a phase |
 | `nutrient_profile` | object \| null | Nutrient targets, fields as in `GET /api/v1/profiles/nutrients/{phase_key}` |
 
-A profile of `null` means the catalogue has no value for this phase. The response is still `200`.
+A profile of `null` means the catalogue has no value for this phase. The response is still `200`. The garden's own values are then only in `climate`.
+
+### A Garden's Own Phase Targets {#eigene-phasenziele}
+
+A garden can set climate and light targets per species and phase itself. The catalogue does not change. <!-- REQ-003 §3a, #3460 -->
+
+| Method and path | Purpose | Role |
+|-----------------|---------|------|
+| `GET /api/v1/t/{tenant_slug}/species/{species_key}/phase-targets` | All phases of the species the garden has own values for (`phases`) | all |
+| `GET /api/v1/t/{tenant_slug}/species/{species_key}/phase-targets/phase?phase_name=…` | Targets of one phase | all |
+| `PATCH /api/v1/t/{tenant_slug}/species/{species_key}/phase-targets/phase?phase_name=…` | Set or reset values | grower, lead |
+
+`phase_name` is the name of the phase, for example `vegetative`. The body of `PATCH` carries only the fields you want to change; `null` resets a field to the catalogue:
+
+```json
+{"photoperiod_hours": 16, "humidity_day_percent": null}
+```
+
+| Field | Unit | Limits |
+|-------|------|--------|
+| `light_ppfd_target` | µmol/m²/s | 0–2000 |
+| `photoperiod_hours` | h | 0–24 |
+| `temperature_day_c`, `temperature_night_c` | °C | −10 to 45 |
+| `humidity_day_percent`, `humidity_night_percent` | % | 0–100 |
+| `vpd_target_kpa` | kPa | 0–5 |
+| `no_vpd_target` | — | `true`: the phase has no VPD target in this garden |
+| `co2_ppm` | ppm | 0–2000 |
+
+Under `targets`, the response names `value` (applies), `catalogue_value` and `source` per field:
+
+| `source` | Meaning |
+|----------|---------|
+| `garden` | The garden's own value |
+| `catalogue` | The catalogue's value |
+| `climate` | VPD target only: calculated from the day temperature and humidity, because that is lower than the catalogue's target |
+| `none` | The catalogue has no profile for the phase and the garden set nothing |
+
+`notes` names what stands out without being refused: `far_from_catalogue`, `vpd_mismatch` (with `matching_humidity_percent`) and `night_not_cooler`. `phase_exists: false` means the species no longer has the phase; the values have no effect and can only be reset.
+
+Errors: `403` for the role viewer, `404` for a species your garden may not read and, when setting, for an unknown phase, `422` outside the limits or when the night would not be cooler than the day (`details[].code`: `NIGHT_NOT_COOLER`).
 
 ### List the Tenant's Active Plant Instances in a Phase Definition
 

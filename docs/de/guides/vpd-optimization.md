@@ -150,21 +150,26 @@ VPD beeinflusst direkt, wie schnell die Pflanze Wasser aufnimmt. Bei hohem VPD (
 
 ## VPD in Kamerplanter konfigurieren
 
-Kamerplanter erlaubt, phasenbezogene VPD-Zielwerte pro Anforderungsprofil anzupassen:
+Das VPD-Ziel einer Phase stammt aus dem Katalog der Art. Für deinen Garten kannst du es ändern: <!-- REQ-003 §3a, #3460 -->
 
-1. Navigiere zu **Stammdaten > [Art] > Lebenszyklus > [Phase] > Anforderungsprofil**.
-2. Passe `vpd_target_kpa` und die Min/Max-Grenzen an. Lass den VPD-Zielwert leer, wenn die Phase keinen hat, zum Beispiel bei einer ruhenden Knolle; das Profil zeigt dann „Kein Zielwert“.
-3. Kamerplanter vergleicht bei vorhandenen Sensordaten den gemessenen Wert mit dem Zielkorridor und zeigt Warnungen im Dashboard.
+1. Öffne eine Pflanze der Art und den Tab **Phasen**.
+2. Wähle auf der Karte **Klima und Licht** den Knopf **Ziele ändern**. Siehst du das Feld **VPD-Zielwert** nicht, wähle **Alle Felder anzeigen**.
+3. Trag dein Ziel in kPa ein und speichere. Hat die Phase keins, zum Beispiel bei einer ruhenden Knolle, schalte **Kein VPD-Ziel** ein.
+
+Das Ziel gilt in deinem Garten für alle Pflanzen dieser Art in dieser Phase. Passen Temperatur und Luftfeuchtigkeit nicht dazu, sagt dir ein Hinweis, welche Luftfeuchtigkeit du brauchst. Mehr dazu: [Eigene Ziele setzen](../user-guide/growth-phases.md#eigene-ziele).
+
+!!! warning "Noch nicht implementiert"
+    Kamerplanter vergleicht gemessene Werte noch nicht mit dem VPD-Ziel und warnt dich nicht, wenn sie abweichen.
 
 !!! example "Angepasste VPD-Ziele für empfindliche Sorten"
-    Tropische Pflanzen wie Chili oder Basilikum reagieren empfindlicher auf hohes VPD. Setze den Vegetativ-Zielkorridor enger auf 0,7–1,0 kPa für diese Arten.
+    Tropische Pflanzen wie Chili oder Basilikum reagieren empfindlicher auf hohes VPD. Setze das VPD-Ziel der vegetativen Phase für diese Arten niedriger, zum Beispiel auf 0,8 kPa.
 
 ---
 
 ## Häufige Fragen
 
 ??? question "Muss ich VPD täglich berechnen?"
-    Nein. Wenn du einmal optimale Temperatur-Luftfeuchte-Kombinationen für deine Wachstumsphase kennst (z. B. 25 °C / 60 % für Vegetativ), kannst du diese als Richtwerte am Controller einstellen. Kamerplanter unterstützt dich mit Warnungen, wenn Sensordaten vom Zielkorridor abweichen.
+    Nein. Wenn du einmal optimale Temperatur-Luftfeuchte-Kombinationen für deine Wachstumsphase kennst (z. B. 25 °C / 60 % für Vegetativ), kannst du diese als Richtwerte am Controller einstellen. Prüfe die Messwerte selbst; Warnungen bei Abweichungen gibt es noch nicht.
 
 ??? question "Blatttemperatur vs. Lufttemperatur — was messe ich?"
     Standard-Hygrometer messen Lufttemperatur und -feuchte. Das ist für die Praxis ausreichend. Die Blatttemperatur liegt typisch 1–3 °C unter der Lufttemperatur. Für höchste Genauigkeit kann ein Infrarot-Thermometer direkt auf das Blatt gerichtet werden.
