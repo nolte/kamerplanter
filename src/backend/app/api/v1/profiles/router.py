@@ -3,6 +3,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Path
 
 from app.api.mapping import to_response
+from app.api.v1.profiles.mapping import nutrient_response_with_guidance as _nutrient_response_with_guidance
 from app.api.v1.profiles.schemas import (
     GenerateDefaultProfilesResponse,
     NutrientProfileCreate,
@@ -13,7 +14,6 @@ from app.api.v1.profiles.schemas import (
 from app.common.auth import get_current_user, require_platform_admin
 from app.common.dependencies import get_phase_service
 from app.common.openapi_responses import NOT_FOUND_RESPONSE, UNAUTHORIZED_RESPONSE
-from app.domain.engines.phase_resource_resolver import nutrient_profile_guidance
 from app.domain.models.phase import NutrientProfile, RequirementProfile
 from app.domain.services.phase_service import PhaseService
 
@@ -23,20 +23,6 @@ router = APIRouter(
     dependencies=[Depends(get_current_user)],
     responses={**UNAUTHORIZED_RESPONSE, **NOT_FOUND_RESPONSE},
 )
-
-
-def _nutrient_response_with_guidance(profile: NutrientProfile) -> NutrientProfileResponse:
-    """Map a stored nutrient profile to its response, enriched with E8 guidance.
-
-    The feed/pH-gating rules live in the domain (:func:`nutrient_profile_guidance`);
-    this presentation-layer helper only maps their result onto the response so the
-    plant-detail view can surface flush/rest (0:0:0) and pH warnings.
-    """
-    response = to_response(profile, NutrientProfileResponse)
-    feed, micros_available, ph_note = nutrient_profile_guidance(
-        profile.npk_ratio, profile.target_ec_ms, profile.target_ph
-    )
-    return response.model_copy(update={"feed": feed, "micros_available": micros_available, "ph_note": ph_note})
 
 
 @router.get("/requirements/{phase_key}", response_model=RequirementProfileResponse)

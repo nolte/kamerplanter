@@ -11,6 +11,7 @@ from app.common.types import PhaseKey, PlantID, ProfileKey
 from app.data_access.arango import collections as col
 from app.data_access.arango.base_repository import BaseArangoRepository
 from app.data_access.arango.conflicts import conflict_error_for, is_document_not_found
+from app.data_access.arango.species_phases import growth_phase_of
 from app.data_access.arango.transactions import StreamTransaction, TransactionAql, stream_transaction
 from app.domain.interfaces.phase_repository import IPhaseRepository
 from app.domain.models.lifecycle import GrowthPhase, LifecycleConfig
@@ -327,6 +328,19 @@ class ArangoLifecycleRepository(BaseArangoRepository[LifecycleConfig], IPhaseRep
                 "nut_name": col.NUTRIENT_PROFILES,
             },
         )
+
+    def get_growth_phase_for_targets(
+        self, phase_key: PhaseKey, *, species_key: str | None, tenant_key: str
+    ) -> GrowthPhase | None:
+        cursor = self._db.aql.execute(
+            f"""
+                    {growth_phase_of("@phase_key", "@species_key")}
+                    RETURN growth_phase
+            """,
+            bind_vars={"phase_key": phase_key, "species_key": species_key, "tenant_key": tenant_key},
+        )
+        row = next(iter(cursor), None)
+        return GrowthPhase(**self._from_doc(row)) if row else None
 
     # ── Requirement Profile ───────────────────────────────────────────
 

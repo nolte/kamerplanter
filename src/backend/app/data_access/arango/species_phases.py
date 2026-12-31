@@ -10,6 +10,7 @@ from __future__ import annotations
 from typing import Any
 
 from app.data_access.arango import collections as col
+from app.data_access.arango.tenant_scope import readable_or_null
 from app.domain.engines.phase_entry_overrides import effective_entry_values
 from app.domain.models.phase_sequence import PhaseEntryOverride
 
@@ -25,6 +26,48 @@ def phase_name_of(doc_var: str) -> str:
               ? DOCUMENT(CONCAT('{col.PHASE_DEFINITIONS}/', phase_entry.phase_definition_key)).name
               : DOCUMENT(CONCAT('{col.GROWTH_PHASES}/', {doc_var}.current_phase_key)).name) || ''
           )[0]"""
+
+
+def growth_phase_of(phase_key: str, species_key: str) -> str:
+    """AQL ``LET``s: the growth phase whose catalogue targets apply to a plant in phase ``phase_key`` (#3477).
+
+    The one owner of that rule; the garden planner and the plant page both read it. ``phase_key`` and ``species_key``
+    are AQL expressions (``p.current_phase_key``, ``@phase_key``); the query binds ``@tenant_key``. It leaves:
+
+    * ``entry`` / ``definition`` - the phase-sequence entry behind the key and its definition, else ``null``;
+    * ``legacy`` - the growth phase the key names itself, only when no entry has that key: the two key spaces may
+      share a key, and an entry's key must not reach the targets of an unrelated growth phase;
+    * ``phase_code`` - the phase's name;
+    * ``species`` - the species document when the tenant may read it, else ``null``;
+    * ``growth_phase`` - ``legacy``, or for an entry the growth phase of that name in the species' lifecycles, and
+      only when exactly one has it. Two or none: ``null``, never guessed.
+
+    The stored species key is not proof of read access (#3274): a plant may name another tenant's private species. The
+    walk starts from the gated document, never from the key.
+    """
+    return f"""
+                    LET entry = {phase_key} == null ? null : DOCUMENT("{col.PHASE_SEQUENCE_ENTRIES}", {phase_key})
+                    LET definition = entry == null
+                        ? null
+                        : DOCUMENT("{col.PHASE_DEFINITIONS}", entry.phase_definition_key)
+                    LET legacy = ({phase_key} == null OR entry != null)
+                        ? null
+                        : DOCUMENT("{col.GROWTH_PHASES}", {phase_key})
+                    LET phase_code = entry != null
+                        ? (definition == null ? null : definition.name)
+                        : (legacy == null ? null : legacy.name)
+                    LET stored_species = ({species_key} == null OR {species_key} == "")
+                        ? null
+                        : DOCUMENT("{col.SPECIES}", {species_key})
+                    LET species = {readable_or_null(doc_var="stored_species")}
+                    LET candidates = (legacy != null OR phase_code == null OR species == null) ? [] : (
+                        FOR lifecycle IN 1..1 OUTBOUND species {col.HAS_LIFECYCLE}
+                            FOR candidate IN 1..1 OUTBOUND lifecycle {col.CONSISTS_OF}
+                                FILTER candidate.name == phase_code
+                                LIMIT 2
+                                RETURN candidate
+                    )
+                    LET growth_phase = legacy != null ? legacy : (LENGTH(candidates) == 1 ? candidates[0] : null)"""
 
 
 #: The species' phases, joined into the row of one plant: ``phase_binding`` and ``sequence_phases`` (the sequence and

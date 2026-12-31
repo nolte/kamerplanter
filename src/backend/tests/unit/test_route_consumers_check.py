@@ -396,9 +396,12 @@ class TestTheRouteOperand:
         ``PUT …/dashboards/order``, ``PATCH``/``DELETE …/dashboards/{key}``, ``POST …/dashboards/{key}/reset``,
         ``POST …/dashboards/{key}/views`` and ``DELETE …/dashboards/{key}/views/{view_id}``. Consumed in the same
         change by ``changeDashboards`` (``api/endpoints/dashboards.ts``).
+
+        +1: ``GET /plant-instances/{plant_key}/phases/current/targets`` (#3477) - the catalogue targets of a plant's
+        phase; consumed by ``getCurrentPhaseTargets`` in ``src/frontend/src/api/endpoints/phases.ts``.
         """
         app = checker.load_app(REPO_ROOT / "src" / "backend")
-        assert len(checker.collect_operations(app)) == 932
+        assert len(checker.collect_operations(app)) == 933
 
     def test_it_reads_the_gate_from_the_factory_not_the_closure(self) -> None:
         """Every guard in ``app/common/auth.py`` returns a closure named ``_check``.

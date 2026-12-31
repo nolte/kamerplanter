@@ -447,10 +447,11 @@ class WateringService:
             if self._phase_seq_repo:
                 entry = self._phase_seq_repo.get_entry_by_key(plant.current_phase_key)
                 if entry:
+                    # The key is an entry's: whether or not its definition exists, it names no growth phase (#3477).
+                    resolved_from_seq = True
                     defn = self._phase_seq_repo.get_definition_by_key(entry.phase_definition_key)
                     if defn:
                         phase_name = defn.name
-                        resolved_from_seq = True
 
             # Fallback to LifecycleConfig
             if not resolved_from_seq and self._lifecycle_repo:

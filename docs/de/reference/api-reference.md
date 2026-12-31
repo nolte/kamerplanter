@@ -2219,6 +2219,24 @@ Neben Phase, Tagen in der Phase und nächster Phase nennt die Antwort den erwart
 | `expected_harvest_date` | date \| null | Tag, an dem die Ernte voraussichtlich öffnet: Beginn der laufenden Phase plus die Dauern bis zur Erntephase, mit den eigenen Werten der Art. `null`, wenn es kein einzelnes Datum gibt (mehrjährig geführte Pflanze, vorzeitiges Schossen, Art ohne Ernte, entfernte Pflanze) |
 | `is_harvest_open` | boolean | Die Pflanze steht in einer Phase, deren Ernte geöffnet hat. `false` bei vergangenem Datum heißt: Der Phasenwechsel ist fällig |
 
+### Klima- und Nährstoffziele der aktuellen Phase einer Pflanze {#ziele-der-aktuellen-phase}
+
+```
+GET /api/v1/plant-instances/{plant_key}/phases/current/targets
+```
+
+Nutze diesen Endpunkt statt `GET /api/v1/profiles/…/{phase_key}`, wenn du von einer Pflanze ausgehst: Folgt ihre Art einem Phasenablauf, ist `phase_key` kein Schlüssel einer Wachstumsphase. Jede Rolle darf lesen; die Pflanze eines anderen Gartens ergibt `404`. <!-- REQ-003, #3477 -->
+
+| Feld | Typ | Bedeutung |
+|------|-----|----------|
+| `phase` | string | Name der aktuellen Phase, leer ohne Phase |
+| `phase_key` | string \| null | Phasenschlüssel der Pflanze |
+| `growth_phase_key` | string \| null | Wachstumsphase der Art, von der die Ziele stammen. `null`, wenn die Art keine oder mehrere Wachstumsphasen dieses Namens hat |
+| `requirement_profile` | Objekt \| null | Klima- und Lichtziele, Felder wie in `GET /api/v1/profiles/requirements/{phase_key}` |
+| `nutrient_profile` | Objekt \| null | Nährstoffziele, Felder wie in `GET /api/v1/profiles/nutrients/{phase_key}` |
+
+Ein Profil mit `null` heißt: Der Katalog hat für diese Phase keinen Wert. Die Antwort ist trotzdem `200`.
+
 ### Aktive Pflanzinstanzen des Mandanten in einer Phasendefinition auflisten
 
 Liefert die **aktiven** Pflanzinstanzen des aufrufenden Mandanten, deren aktuelle Phase auf die angegebene Phasendefinition aufgelöst wird. Mandantengescopt (SEC-001) — ein leerer Mandanten-Kontext wird serverseitig abgelehnt, statt fremde Daten zu liefern.
