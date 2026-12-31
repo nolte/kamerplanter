@@ -1,0 +1,213 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import Box from '@mui/material/Box';
+import Button from '@mui/material/Button';
+import CircularProgress from '@mui/material/CircularProgress';
+import Typography from '@mui/material/Typography';
+import { visuallyHidden } from '@mui/utils';
+import EmojiEventsIcon from '@mui/icons-material/EmojiEvents';
+import EmptyState from '@/components/common/EmptyState';
+import ErrorDisplay from '@/components/common/ErrorDisplay';
+import LoadingSkeleton from '@/components/common/LoadingSkeleton';
+import { errorKey } from '@/api/errors';
+import { listPlantTimeline } from '@/api/endpoints/plantTimeline';
+import type { PlantTimelineEvent } from '@/api/types';
+import { useAbortableLoad } from '@/hooks/useAbortableLoad';
+import { useApiError } from '@/hooks/useApiError';
+import { useTenantPermissions } from '@/hooks/useTenantPermissions';
+import DiaryEntryDialog from '../diary/DiaryEntryDialog';
+import TimelineBackfill from './TimelineBackfill';
+import TimelineFilters from './TimelineFilters';
+import TimelineItem from './TimelineItem';
+import { groupEvents } from './timelineEvents';
+import { hasFilters, isRangeInvalid, NO_TIMELINE_FILTERS, timelineParams } from './timelineFilterState';
+
+interface PlantTimelineTabProps {
+  plantInstanceKey: string;
+  /** The plant left the garden: nothing more to record. */
+  readOnly?: boolean;
+}
+
+/**
+ * REQ-055 §10 (F-27) — the "Verlauf" tab: everything that happened to a plant, newest first.
+ *
+ * Read-only but for one action: "Meilenstein festhalten" writes a diary entry, and the recorder makes the event of it
+ * (PS-EVT-003). A plant older than the event index has gaps here, and the tab says so instead of looking complete
+ * (PS-EVT-008).
+ */
+export default function PlantTimelineTab({ plantInstanceKey, readOnly = false }: PlantTimelineTabProps) {
+  const { t } = useTranslation();
+  const { handleError } = useApiError();
+  const { canEdit } = useTenantPermissions();
+  const canRecord = canEdit && !readOnly;
+  const beginLoad = useAbortableLoad();
+
+  const [events, setEvents] = useState<PlantTimelineEvent[]>([]);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [filters, setFilters] = useState(NO_TIMELINE_FILTERS);
+  const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const endRef = useRef<HTMLParagraphElement>(null);
+
+  const load = useCallback(async () => {
+    if (isRangeInvalid(filters)) return;
+    const ticket = beginLoad();
+    setLoading(true);
+    setLoadingMore(false);
+    setError(null);
+    try {
+      const page = await listPlantTimeline(plantInstanceKey, timelineParams(filters), ticket.signal);
+      if (!ticket.isCurrent()) return;
+      setEvents(page.items);
+      setNextCursor(page.next_cursor);
+    } catch (err) {
+      if (ticket.isCurrent()) setError(errorKey(err, 'errors.loadFailed'));
+    } finally {
+      if (ticket.isCurrent()) setLoading(false);
+    }
+  }, [beginLoad, filters, plantInstanceKey]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  // The list on the page still belongs to the last valid days; there is nothing to page through for these.
+  const rangeInvalid = isRangeInvalid(filters);
+  const loadMore = async () => {
+    if (loadingMore || nextCursor === null || rangeInvalid) return;
+    const ticket = beginLoad();
+    setLoadingMore(true);
+    try {
+      const page = await listPlantTimeline(
+        plantInstanceKey,
+        { ...timelineParams(filters), cursor: nextCursor },
+        ticket.signal,
+      );
+      if (!ticket.isCurrent()) return;
+      setEvents((shown) => [...shown, ...page.items]);
+      setNextCursor(page.next_cursor);
+    } catch (err) {
+      if (ticket.isCurrent()) handleError(err);
+    } finally {
+      if (ticket.isCurrent()) setLoadingMore(false);
+    }
+  };
+
+  // The button that loaded the last page is gone; keep the keyboard where the list goes on.
+  const pagedRef = useRef(false);
+  useEffect(() => {
+    if (nextCursor !== null) pagedRef.current = true;
+    else if (pagedRef.current && !loading) {
+      pagedRef.current = false;
+      if (document.activeElement === document.body) endRef.current?.focus();
+    }
+  }, [nextCursor, loading]);
+
+  const reload = () => {
+    // A filter could hide the entry just written.
+    if (hasFilters(filters)) setFilters(NO_TIMELINE_FILTERS);
+    else void load();
+  };
+
+  const groups = useMemo(() => groupEvents(events), [events]);
+  const filtered = hasFilters(filters);
+  const reachesPlanting = events.some((event) => event.event_type === 'planted');
+  const endKey = filtered
+    ? 'pages.plantTimeline.endOfMatches'
+    : reachesPlanting
+      ? 'pages.plantTimeline.end'
+      : 'pages.plantTimeline.olderMissing';
+
+  return (
+    <Box data-testid="plant-timeline-tab" sx={{ maxWidth: 960 }}>
+      <Box
+        sx={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: 2, mb: 2 }}
+      >
+        <Box sx={{ flex: '1 1 260px' }}>
+          <Typography component="h2" variant="subtitle1" sx={{ fontWeight: 600 }}>
+            {t('pages.plantTimeline.sectionTitle')}
+          </Typography>
+          <Typography variant="body2" color="text.secondary">
+            {t('pages.plantTimeline.intro')}
+          </Typography>
+        </Box>
+        {canRecord && (
+          <Button
+            variant="contained"
+            startIcon={<EmojiEventsIcon />}
+            onClick={() => setDialogOpen(true)}
+            sx={{ minHeight: 44, alignSelf: 'flex-start' }}
+            data-testid="timeline-record-milestone"
+          >
+            {t('pages.plantTimeline.recordMilestone')}
+          </Button>
+        )}
+      </Box>
+
+      {canEdit && <TimelineBackfill plantInstanceKey={plantInstanceKey} onRefresh={reload} />}
+
+      <TimelineFilters value={filters} onChange={setFilters} />
+
+      <Box role="status" sx={visuallyHidden} data-testid="timeline-live-region">
+        {!loading && !error && events.length > 0
+          ? t('pages.plantTimeline.loaded', { count: events.length })
+          : ''}
+      </Box>
+
+      {loading ? (
+        <LoadingSkeleton variant="card" />
+      ) : error ? (
+        <ErrorDisplay error={error} onRetry={load} />
+      ) : events.length === 0 ? (
+        <EmptyState
+          message={t(filtered ? 'pages.plantTimeline.noMatchTitle' : 'pages.plantTimeline.emptyTitle')}
+          description={t(
+            filtered ? 'pages.plantTimeline.noMatchDescription' : 'pages.plantTimeline.emptyDescription',
+          )}
+        />
+      ) : (
+        <>
+          <Box component="ul" sx={{ m: 0, p: 0 }} data-testid="timeline-list">
+            {groups.map((group) => (
+              <TimelineItem key={group.events[0].key} group={group} />
+            ))}
+          </Box>
+          {nextCursor !== null ? (
+            <Button
+              onClick={() => void loadMore()}
+              // Not `disabled` or `loading`: both would take the focus away from the button.
+              aria-disabled={loadingMore || rangeInvalid}
+              aria-busy={loadingMore}
+              startIcon={loadingMore ? <CircularProgress size={16} color="inherit" aria-hidden /> : undefined}
+              sx={{ minHeight: 44 }}
+              data-testid="timeline-load-more"
+            >
+              {t(loadingMore ? 'common.loading' : 'pages.plantTimeline.loadMore')}
+            </Button>
+          ) : (
+            <Typography
+              ref={endRef}
+              tabIndex={-1}
+              variant="body2"
+              color="text.secondary"
+              data-testid="timeline-end"
+            >
+              {t(endKey)}
+            </Typography>
+          )}
+        </>
+      )}
+
+      <DiaryEntryDialog
+        open={dialogOpen}
+        plantInstanceKey={plantInstanceKey}
+        entry={null}
+        milestoneOnly
+        onClose={() => setDialogOpen(false)}
+        onSaved={reload}
+      />
+    </Box>
+  );
+}

@@ -181,7 +181,7 @@ No optional consent is needed for the core functions of the system. However, som
 !!! info "What attributing error reports does"
     If the operator has switched error tracking on and an error occurs in one of your requests, an error report goes to the tracker — without request contents, without IP address and without the requested path. With your consent it additionally carries a pseudonym of your account and your garden, never name or email. This lets an error that affects you be traced specifically. If you revoke, this applies from your next request.
 
-A password check against known breaches and a consent for external master-data enrichment are no longer in the list: the password check does not exist, and enriching species master data (GBIF, Perenual) sends species names only, no data about you. If you had granted either, the entry stays visible in your data export and is deleted with your account.
+A password check against known breaches and a consent for external master-data enrichment are no longer in the list: the password check does not exist, and enriching species master data (GBIF, Perenual) sends only the names of shipped species, no data about you and no names you entered. If you had granted either, the entry stays visible in your data export and is deleted with your account.
 
 ### Error reports from the browser
 
@@ -409,6 +409,12 @@ Files are retained because they belong to the plant record and, for cultivation 
 If you [contributed your own photos as reference images for plant recognition](plant-identification.md#assigning-the-photo-to-the-new-plant), those contributions are removed on account deletion too: the system deletes the feature vector computed from them from the recognition base. Curated reference images contributed by other users are unaffected.
 
 The same applies to your own [contributed pest photos](pest-detail.md#contribute-your-own-photos): if such a photo was ever promoted by a platform admin for pest recognition, account deletion removes the recognition vector computed from it — regardless of whether the promotion was still active or had already been reverted at the time of deletion.
+
+### What Happened to Your Plants, after Account Deletion
+
+Kamerplanter keeps an index of events for every plant: planted, watered, fertilized, phase changed, harvested and so on. It is derived from the entries you make anyway and holds none of their texts. Each event says who carried it out, as far as the entry does.
+
+If you delete your account, the events stay with the plant, but the reference to you and your name beside it are removed. Events from your AI detections (pest, disease) are deleted together with the detection. Your data export lists every event you carried out.
 
 ### Tenant Deletion
 

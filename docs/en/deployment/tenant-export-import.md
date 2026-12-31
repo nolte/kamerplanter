@@ -85,6 +85,8 @@ Your installation signs every archive it writes (`manifest.json`, field `signatu
 !!! warning "Not in the archive"
     The keys of integrations (for example the OpenWeatherMap key of a weather source) are removed from the archive. Set them up again in the target installation.
 
+    The event index of the plants (`plant_events`) is missing as well: it is derived from watering logs, diary, phases and the other entries, and those are in the archive. After the import a background task rebuilds it from them, with the origin “Added later”. Moves between slots and entries that cannot be assigned to a plant for certain do not come back.
+
 ---
 
 ## Importing an archive (platform admin)

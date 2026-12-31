@@ -1,8 +1,10 @@
 import client, { tenantClient } from '../client';
 import type {
   CareProfile,
+  CareProfileUpdate,
   CareConfirmation,
   CareDashboardEntry,
+  CareDashboardFilter,
   ReminderType,
 } from '../types';
 
@@ -19,13 +21,21 @@ export interface ConfirmReminderOptions {
   fertilizers_used?: ConfirmFeedingDetail[];
   measured_ec?: number;
   measured_ph?: number;
+  /** The dashboard entry's `occurrence`: a reminder answered since is a 409 instead of a second entry. */
+  occurrence?: string;
 }
 
-export async function getDashboard(): Promise<CareDashboardEntry[]> {
+export async function getDashboard(filter?: CareDashboardFilter): Promise<CareDashboardEntry[]> {
   // Tenant-scoped: tenantClient prepends /t/{slug} so only the active tenant's
   // plants are aggregated (cross-tenant isolation enforced server-side).
   // No hemisphere parameter: the server reads it per plant from the plant's site (#3201).
-  const { data } = await tenantClient.get<CareDashboardEntry[]>(`${BASE}/dashboard`);
+  const { data } = filter
+    ? await tenantClient.get<CareDashboardEntry[]>(`${BASE}/dashboard`, {
+        params: filter,
+        // `reminder_type=a&reminder_type=b`, as the server reads a repeated parameter.
+        paramsSerializer: { indexes: null },
+      })
+    : await tenantClient.get<CareDashboardEntry[]>(`${BASE}/dashboard`);
   return data;
 }
 
@@ -44,7 +54,7 @@ export async function getOrCreateProfile(plantKey: string): Promise<CareProfile>
 
 export async function updateProfile(
   plantKey: string,
-  updates: Partial<CareProfile>,
+  updates: CareProfileUpdate,
 ): Promise<CareProfile> {
   const { data } = await client.patch<CareProfile>(
     `${BASE}/plants/${plantKey}/profile`,
@@ -67,6 +77,7 @@ export async function confirmReminder(
       fertilizers_used: options?.fertilizers_used,
       measured_ec: options?.measured_ec,
       measured_ph: options?.measured_ph,
+      occurrence: options?.occurrence,
     },
   );
   return data;
@@ -76,10 +87,11 @@ export async function snoozeReminder(
   plantKey: string,
   reminderType: ReminderType,
   snoozeDays = 1,
+  occurrence?: string,
 ): Promise<CareConfirmation> {
   const { data } = await client.post<CareConfirmation>(
     `${BASE}/plants/${plantKey}/snooze`,
-    { reminder_type: reminderType, snooze_days: snoozeDays },
+    { reminder_type: reminderType, snooze_days: snoozeDays, occurrence },
   );
   return data;
 }

@@ -24,12 +24,13 @@
         "speciesKeyHelper": "Optional: which species is this success statistic for?",
         "speciesLoading": "Loading species…",
         "sectionPlants": "Plants involved",
-        "sectionPlantsIntro": "Pick the plants involved by name — you can select several.",
+        "sectionPlantsIntro": "Pick the plants involved by name — you can select several. If you name source and result plants, Kamerplanter links them in the lineage. The entry doesn't create new plants.",
         "parentKeys": "Source plants",
         "parentKeysGraft": "Rootstock(s)",
         "childKeys": "Result plants",
         "childKeysGraft": "Scion",
         "parentPlantsHelper": "Pick one or more plants by name.",
+        "parentPlantsHelperSeed": "Pick the mother plant first, then the father plant for a cross.",
         "childPlantsHelper": "Pick the plants produced by this propagation, by name.",
         "plantsLoading": "Loading plants…",
         "notes": "Notes"
@@ -99,11 +100,39 @@
       "actuatorCreated": "Actuator created.",
       "commandSent": "Command sent.",
       "commandQueued": "Device is not directly reachable — the command was queued as a manual task instead.",
+      "commandFailed": "The device was not switched, and no task could be created either. Switch it by hand.",
       "emergencyStop": "Emergency stop",
-      "emergencyConfirm": "All powered devices will be switched off (fire scenario). This action cannot be undone. Continue?",
+      "emergencyConfirm": "All power consumers are switched off (fire scenario). Roof vent, shade screen and energy screen stay as they are. The automation stays locked for all these devices until someone lifts the emergency stop. Continue?",
+      "emergencyLock": {
+        "title": "Emergency stop active",
+        "since": "{{scenario}}, triggered on {{time}}",
+        "devices": "The automation is locked for these devices until someone lifts the emergency stop:",
+        "noDevices": "No existing device is affected. A matching device you create now is locked at once.",
+        "deviceOff": "{{name}}: switched off",
+        "deviceOffOpen": "{{name}}: not confirmed as off, check it and switch it off by hand",
+        "deviceOn": "{{name}}: switched on",
+        "deviceOnOpen": "{{name}}: not confirmed as on, check it and switch it on by hand",
+        "deviceHold": "{{name}}: stays as it is",
+        "lift": "Lift emergency stop",
+        "liftTitle": "Lift the emergency stop?",
+        "liftConfirm": "At its next run the automation controls the devices again. Schedules and rules can switch them on right away. Lift the emergency stop only when the danger is over.",
+        "lifted": "Emergency stop lifted. The automation takes over at its next run.",
+        "stillActive": "Another emergency stop was triggered in the meantime. The lock stays in place.",
+        "liftNeedsGrower": "Members with the role “Grower” or higher can lift the emergency stop.",
+        "unknown": "Kamerplanter could not check whether an emergency stop is active. Reload the page.",
+        "notStored": "The lock could not be stored. The automation can switch devices back on. Trigger the emergency stop again.",
+        "chip": "Locked (emergency stop)",
+        "commandTitle": "Switch the device despite the emergency stop?",
+        "commandConfirm": "An active emergency stop applies to “{{name}}”. Switch the device only if you are sure there is no danger. The automation stays locked."
+      },
       "offlineWarning": "The connection may be down. Switching on and off is locked. The emergency stop stays available; if it cannot reach the server, you see an error message.",
       "emergencyDone": "Emergency stop executed: {{count}} actuator(s) switched off.",
-      "emergencyPartialFailure": "Emergency stop partially executed: {{stoppedCount}} actuator(s) switched off, {{failedCount}} actuator(s) could NOT be switched off ({{failedNames}}). Please check and disconnect these devices manually right away.",
+      "emergencyPartialFailure": "Emergency stop incomplete: {{stoppedCount}} actuator(s) switched off, {{failedCount}} actuator(s) could NOT be switched off.",
+      "emergencySwitchByHand": "Switch these devices off by hand right away:",
+      "emergencyFailedWithTask": "{{name}} (task created)",
+      "emergencyFailedWithoutTask": "{{name}} (no task created)",
+      "emergencyReportManual": "Manual actuators: press “Turn off” on the card as soon as you have switched the device off, and complete the task only after that. Otherwise Kamerplanter keeps showing it as on.",
+      "mqttUnavailable": "MQTT control is not available yet. Kamerplanter does not switch this device but creates a task for manual operation.",
       "summary": "{{total}} actuator(s), {{online}} online.",
       "online": "Online",
       "offline": "Offline",
@@ -132,7 +161,7 @@
         "haEntityId": "Home Assistant entity ID",
         "haEntityHelp": "e.g. light.growzelt_1 or switch.exhaust",
         "mqttTopic": "MQTT command topic",
-        "mqttTopicHelp": "e.g. growroom1/actuator1/set — the topic commands are published to.",
+        "mqttTopicHelp": "e.g. growroom1/actuator1/set — the topic commands will be published to later.",
         "manualProtocolHint": "With manual control the system never sends direct commands to a device. Instead, every action creates a manual task.",
         "powerWatts": "Power draw",
         "powerWattsHelp": "Optional, used for the consumption overview.",
@@ -1525,6 +1554,8 @@
         "severityLabel": "Severity",
         "partsLabel": "Toxic plant parts",
         "compoundsLabel": "Toxic compounds",
+        "unknown": "Toxicity data unknown — be careful with pets and small children.",
+        "unknownGroupsLabel": "Unknown for",
         "affected": {
           "children": "Children",
           "cats": "Cats",
@@ -1639,7 +1670,7 @@
       "filterResultCount": "{{count}} of {{total}} species",
       "filterAll": "All",
       "filterFavorites": "Favorites",
-      "filterSowNow": "Sow Now",
+      "filterSowNow": "Sow Now (assuming frost until {{date}})",
       "filterIndoor": "Indoor Suitable",
       "filterContainer": "Container",
       "filterBalcony": "Balcony/Terrace",
@@ -1975,6 +2006,31 @@
       "timezone": "Timezone",
       "timezoneHelper": "Determines task timings and sunrise/sunset for this site. Type to search, e.g. for a nearby city.",
       "timezoneNoResults": "No matching timezone found",
+      "frostDates": {
+        "title": "Frost dates",
+        "intro": "The sowing calendar uses these dates: frost-sensitive plants only go outside after the last frost and after the Ice Saints. Only day and month count, they apply to every year.",
+        "greenhouseHint": "In a greenhouse, frost does not hold back sowing; there, the season automation uses the dates.",
+        "last_frost_date_avg": "Last frost in spring",
+        "first_frost_date_avg": "First frost in autumn",
+        "eisheilige_date": "Ice Saints (last day)",
+        "day": "Day",
+        "month": "Month",
+        "clear": "Clear",
+        "clearLabel": "Clear {{name}}",
+        "bothRequired": "Please enter day and month, or leave both empty.",
+        "noSuchDay": "The chosen month does not have this day.",
+        "source": {
+          "manual": "Source: entered by you or your team.",
+          "zone": "Source: reference value of the climate zone. Enter your own date if you know it better.",
+          "unknown": "Source: stored earlier, origin unknown.",
+          "unsaved": "Your own entry, not saved yet.",
+          "assumed": "No date stored. Kamerplanter assumes {{date}}.",
+          "none": "No date stored.",
+          "clearedLast": "After saving, the reference value of the climate zone applies, or {{date}} if there is none.",
+          "clearedEisheilige": "After saving, Kamerplanter assumes {{date}}.",
+          "clearedFirst": "After saving, the reference value of the climate zone applies, if there is one."
+        }
+      },
       "soilWater": {
         "title": "Soil water",
         "intro": "How much water the soil can hold decides how long rain and watering last. With it, Kamerplanter keeps a soil-water balance over several days for the beds of this site.",
@@ -2367,6 +2423,11 @@
       "harvestOpenSince_other": "ready for {{count}} days",
       "harvestToday": "Today",
       "wateringInterval": "Watering Interval",
+      "wateringIntervalDays_one": "{{count}} day",
+      "wateringIntervalDays_other": "{{count}} days",
+      "noWateringNow": "No watering at the moment",
+      "wateredByNutrientPlan": "The nutrient plan sets the dates",
+      "adjustedForWinter": "adjusted for winter",
       "wateringPerPhase": "Watering Interval per Phase",
       "cultivarOverride": "Cultivar override",
       "phaseDefault": "Species default",
@@ -2580,6 +2641,11 @@
       "nutrients": "Nutrient Profile",
       "generateDefaults": "Generate Defaults",
       "noProfiles": "No profile yet. Generate defaults or enter values manually.",
+      "phaseHeading": "{{phase}} – profile",
+      "currentPhaseHeading": "Profile of the current phase",
+      "noCatalogueValue": "The catalogue has no climate and nutrient targets for this phase.",
+      "noCatalogueClimate": "The catalogue has no climate targets for this phase.",
+      "noCatalogueNutrients": "The catalogue has no nutrient targets for this phase.",
       "lightPpfd": "Light PPFD",
       "photoperiodHours": "Photoperiod (h)",
       "photoperiodSourceUnknown": "origin unknown",
@@ -3521,6 +3587,9 @@
       "fertilizerRowDose": "Dose (ml/L)",
       "fertilizerRowAdd": "Add fertilizer",
       "fertilizerRowRemove": "Remove fertilizer",
+      "mixingSteps": "Mixing steps",
+      "mixingOrderNote": "Add the fertilizers to the water in exactly this order. It follows the mixing priority stored for each fertilizer.",
+      "equalSplitNote": "Without a recipe dose, the EC budget was split equally between the base fertilizers. The manufacturer's ratio may differ, for example for A/B products. Compare the amounts with the label before you mix.",
       "mixingProtocolIntro": "Calculates the exact per-fertilizer dosing for a nutrient solution with a desired EC and pH target. Use it when you want to mix a batch of feed water precisely.",
       "flushingIntro": "Builds a flush schedule that gradually lowers the EC (nutrient level) in the final days before harvest to wash residual nutrients out of the plant.",
       "runoffAnalysisIntro": "Compares the EC and pH of the solution you feed in and the runoff (drainage) water to detect nutrient build-up or deficiency in the root zone. Useful for pots with drainage.",
@@ -4357,6 +4426,24 @@
       "careStyleHelper": "Determines the suggested default intervals for watering, fertilizing, and repotting. Choose \"Custom\" to enter all values freely.",
       "humidityCheckInterval": "Humidity Check Interval (days)",
       "wateringIntervalLearned": "Learned Watering Interval",
+      "wateringIntervalInForce_one": "Currently in force: {{count}} day ({{source}})",
+      "wateringIntervalInForce_other": "Currently in force: {{count}} days ({{source}})",
+      "wateringIntervalSource": {
+        "rest": "value of the rest phase",
+        "user": "set by you",
+        "learned": "learned from your confirmations",
+        "species": "value of the species or cultivar",
+        "phase": "value of the growth phase",
+        "template": "care style template",
+        "unknown": "stored value, origin unknown"
+      },
+      "ownWateringInterval": "Use my own interval",
+      "ownWateringIntervalOnHelper": "Your value applies in every phase that is not a rest phase.",
+      "ownWateringIntervalOffHelper": "Kamerplanter picks the interval. The line above says whether it is learned or comes from species, phase or care style.",
+      "generatedIntervalAfterSaving": "After saving, Kamerplanter picks the interval again.",
+      "wateringIntervalWithoutPlan_one": "The nutrient plan currently sets the dates. Without it: {{count}} day ({{source}})",
+      "wateringIntervalWithoutPlan_other": "The nutrient plan currently sets the dates. Without it: {{count}} days ({{source}})",
+      "intervalOutOfRange": "Enter a whole number from {{min}} to {{max}}.",
       "fertilizingIntervalLearned": "Learned Fertilizing Interval",
       "sectionWatering": "Watering & Care Intervals",
       "sectionAdvanced": "Advanced",
@@ -4403,6 +4490,7 @@
       "selectKitOptional": "This selection is optional — you can set everything up manually.",
       "kitPlantCount": "{{count}} plants",
       "kitToxicityWarning": "Toxic to pets",
+      "kitToxicityNote": "A kit without the \"Toxic to pets\" label is not an all-clear. What is known about the toxicity of a plant is on its species page.",
       "siteName": "Location Name",
       "plantCount": "Number of Plants",
       "complete": "Complete Setup",
@@ -4836,6 +4924,12 @@
         "viewDetails": "View species details",
         "indoorPlant": "Houseplant",
         "filterByCategory": "Filter by category",
+        "assumed": "(assumed)",
+        "assumedHintSite": "Not all frost dates are stored for this site. For the ones marked as assumed, the calendar uses a default date.",
+        "openSite": "Enter frost dates",
+        "assumedHintNoSite": "Without a site, the calendar uses assumed frost dates. Choose a site to use its frost dates.",
+        "protectedSiteHint": "This site is protected. Frost-sensitive plants do not wait for the Ice Saints here.",
+        "closedByFrost": "No date for planting out: {{names}}. These plants are frost-sensitive, and their sowing months end before it is frost-free outside.",
         "legend": "Legend"
       },
       "seasonOverview": {
@@ -5089,6 +5183,84 @@
         "error": "The fetch could not be started. Check your connection and try again."
       }
     },
+    "plantTimeline": {
+      "tabTitle": "History",
+      "sectionTitle": "What happened to this plant",
+      "intro": "This is what Kamerplanter has recorded about this plant, newest first. The entries appear by themselves when you water, take a photo or write in the diary.",
+      "backfill": {
+        "action": "Add earlier entries",
+        "confirmTitle": "Add earlier entries?",
+        "confirm_one": "{{count}} entry from the watering log, diary, phases and photos is missing here. Kamerplanter adds it in the background.",
+        "confirm_other": "{{count}} entries from the watering log, diary, phases and photos are missing here. Kamerplanter adds them in the background.",
+        "leftOut_one": "{{count}} more cannot be assigned to this plant for certain and is left out.",
+        "leftOut_other": "{{count}} more cannot be assigned to this plant for certain and are left out.",
+        "start": "Add entries",
+        "started": "The earlier entries are being added. This usually takes less than a minute.",
+        "running": "Entries are being added to this plant right now. Check again in a moment.",
+        "tooMany": "Earlier entries were added many times in your garden in the last hour. Try again later.",
+        "unavailable": "Earlier entries cannot be added right now. Try again in a moment.",
+        "onlyLeftOut_one": "Nothing can be added. {{count}} entry cannot be assigned to this plant for certain and is left out.",
+        "onlyLeftOut_other": "Nothing can be added. {{count}} entries cannot be assigned to this plant for certain and are left out.",
+        "nothing": "Nothing is missing: everything that can be assigned is already here.",
+        "refresh": "Refresh"
+      },
+      "recordMilestone": "Record a milestone",
+      "loadMore": "Load older entries",
+      "loaded_one": "{{count}} entry loaded",
+      "loaded_other": "{{count}} entries loaded",
+      "showAll_one": "Show {{count}} more",
+      "showAll_other": "Show {{count}} more",
+      "showLess": "Show less",
+      "originUnknownHint": "The entry does not say who or what caused this.",
+      "groupTitle": "{{number}} × {{type}}",
+      "newPhase": "New phase: {{phase}}",
+      "careDone": "Done: {{care}}",
+      "notShown": "Not shown",
+      "whoSees": "Who can see this? {{who}}",
+      "origin": "Origin: {{origin}}",
+      "actor": {
+        "me": "You",
+        "someone": "Someone else"
+      },
+      "propagationRole": {
+        "parent": "as the mother plant",
+        "child": "as an offspring"
+      },
+      "measured": {
+        "height_cm": "Height {{value}}",
+        "leaf_length_cm": "Leaf length {{value}}",
+        "stem_diameter_mm": "Stem {{value}}",
+        "leaf_count": "Leaves: {{value}}",
+        "count": "Count: {{value}}"
+      },
+      "source": {
+        "diary": "Open the diary",
+        "phases": "Open the phases",
+        "photos": "Open the photos",
+        "watering": "Open the watering log",
+        "feeding": "Open the feeding",
+        "harvest": "Open the harvest",
+        "propagation": "Open propagation",
+        "plant": "Open the plant data"
+      },
+      "filters": {
+        "types": "Kind",
+        "more": "More filters",
+        "fewer": "Fewer filters",
+        "origins": "Origin",
+        "from": "From",
+        "to": "To",
+        "rangeInvalid": "The end date is before the start date.",
+        "reset": "Reset filters"
+      },
+      "emptyTitle": "Nothing here yet",
+      "emptyDescription": "That does not mean nothing happened: Kamerplanter still adds earlier entries and leaves out what cannot be assigned for certain. For everything, look at the diary, phases, watering log and photos.",
+      "noMatchTitle": "Nothing found",
+      "noMatchDescription": "No entry matches these filters.",
+      "endOfMatches": "There are no more entries for these filters.",
+      "olderMissing": "Older entries may be missing here: Kamerplanter only adds what can be assigned for certain. For everything, look at the diary, phases, watering log and photos.",
+      "end": "Nothing more has been recorded since planting."
+    },
     "plantDiary": {
       "tabTitle": "Diary",
       "sectionTitle": "Diary of this plant",
@@ -5107,6 +5279,9 @@
       "emptyDescriptionRead": "Nothing has been recorded for this plant yet. Adding entries requires write permission in this tenant.",
       "formIntro": "Everything except the description is optional. Photos are uploaded as soon as you select them.",
       "entryType": "Entry type",
+      "milestoneKind": "Kind of milestone",
+      "milestoneKindHint": "Optional. Says what your plant has achieved, for example a new leaf.",
+      "milestoneKindNone": "Not specified",
       "title": "Title",
       "titleHint": "Optional. Without a title the entry type is shown instead.",
       "text": "Description",
@@ -9038,9 +9213,21 @@
       }
     }
   },
+  "errors": {
+    "DASHBOARD_LIMIT_REACHED": "A garden can have at most 10 dashboards. Delete one you no longer need first.",
+    "DASHBOARD_VIEW_LIMIT_REACHED": "A dashboard can have at most 10 views. Delete one you no longer need first.",
+    "LAST_DASHBOARD": "The last dashboard cannot be deleted, only reset.",
+    "LAST_DASHBOARD_VIEW": "The last view cannot be deleted, only reset.",
+    "DASHBOARD_STRUCTURE_CONFLICT": "Your dashboards were changed elsewhere in the meantime. The current state is loaded, please try again.",
+    "careReminderAnswered": "This care reminder was already done or postponed in the meantime."
+  },
   "dashboard": {
+    "takeover": {
+      "left_one": "One dashboard from light mode could not be taken over, usually because the garden already has 10 dashboards. It stays saved in this browser.",
+      "left_other": "{{count}} dashboards from light mode could not be taken over, usually because the garden already has 10 dashboards. They stay saved in this browser."
+    },
     "manageWidgets": "Manage widgets",
-    "coachmark": "You can personalize your dashboard: add, arrange and resize widgets — via “Edit” or in the settings.",
+    "coachmark": "You can personalize your dashboard: use “Edit” to add, arrange and resize widgets.",
     "loading": {
       "announcement": "Dashboard is loading..."
     },
@@ -9048,7 +9235,9 @@
       "title": "Your dashboard is empty",
       "hint": "Add widgets from the catalog to build your start page.",
       "chooseWidgets": "Choose widgets",
-      "restoreDefault": "Restore default"
+      "restoreDefault": "Restore default",
+      "unavailableTitle": "No widget is available right now",
+      "unavailableHint": "The widgets of this view are still stored but cannot be used right now, for example because their module is hidden. They reappear as soon as they are available."
     },
     "widgetError": {
       "title": "Widget could not be loaded",
@@ -9093,37 +9282,76 @@
       "mobile": "Mobile",
       "applyToAll": "Apply the current arrangement to all breakpoints",
       "applyToAllShort": "Apply to all",
-      "phoneHint": "On a phone you change the order and size of your widgets in the settings – via “Manage widgets” (gear icon). Arranging by dragging is available from a screen width of 600 px.",
+      "phoneHint": "On a phone you change which widgets this view shows, their order and their size in the settings – via “Manage widgets” (gear icon). Arranging by dragging is available from a screen width of 600 px.",
       "pausedOnPhone": "You cannot edit the dashboard on this narrow screen. Your changes are not saved yet: save or discard them – or widen the window to continue.",
       "saveFailed": "Your layout could not be saved. Your changes are still here: try again, or discard them with “Cancel”.",
       "removeOf": "Remove {{widget}}",
       "saveAnyway": "Save anyway",
       "saveConflict": "This dashboard has been changed elsewhere in the meantime, for example on another device. “Save anyway” replaces that version with yours; “Cancel” keeps it.",
-      "endedByGardenChange": "The garden has changed. Your unsaved changes to the previous garden’s dashboard were not applied."
+      "endedByGardenChange": "The garden has changed. Your unsaved changes to the previous garden’s dashboard were not applied.",
+      "viewGone": "This view no longer exists: it was deleted elsewhere, for example on another device. Your changes can no longer be saved here; “Cancel” discards them.",
+      "endedByOtherView": "The view you were editing is no longer shown here: your dashboards were changed elsewhere, for example on another device. Your unsaved changes were not applied."
     },
     "config": {
       "title": "Configure {{widget}}",
       "noOptions": "No options available",
       "fields": {
         "location": "Location",
-        "timeframe_days": "Timeframe (days)"
+        "timeframe_days": "Timeframe (days)",
+        "location_key": "Location",
+        "limit": "Number of tasks",
+        "include_overdue": "Show overdue tasks",
+        "reminder_type": "Type of care",
+        "range_days": "Period",
+        "group_by": "Group by"
       },
       "errors": {
         "text": "Please enter a text.",
         "maxLength": "At most {{max}} characters.",
-        "integer": "Please enter a whole number from {{min}} to {{max}}."
+        "integer": "Please enter a whole number from {{min}} to {{max}}.",
+        "choice": "Please choose one of the values offered."
       },
-      "range": "Whole number from {{min}} to {{max}}"
+      "range": "Whole number from {{min}} to {{max}}",
+      "all": "All",
+      "choices": {
+        "reminder_type": {
+          "watering": "Watering",
+          "fertilizing": "Fertilizing",
+          "repotting": "Repotting"
+        },
+        "range_days": {
+          "0": "Today",
+          "3": "Next 3 days",
+          "7": "Next 7 days"
+        },
+        "group_by": {
+          "phase": "Phase",
+          "location": "Location"
+        }
+      },
+      "location": {
+        "all": "All locations",
+        "help": "Areas inside the location are included.",
+        "gone": "This location no longer exists. Choose another one or “All locations”.",
+        "goneOption": "Deleted location"
+      }
     },
     "settings": {
       "title": "Dashboard widgets",
-      "subtitle": "Choose which widgets appear on your start page, arrange them and adjust their size.",
+      "subtitle": "Choose which widgets this view shows, arrange them and adjust their size.",
       "reset": "Restore default",
       "arrange": "Arrange & size",
-      "noActive": "No active widgets. Enable widgets from the catalog below.",
+      "noActive": "No active widgets. Add widgets from the catalog below.",
       "saveConflict": "Your dashboard has been changed elsewhere in the meantime. You now see the saved version – your last change was not applied. Make it again if you still want it.",
       "saveFailed": "Your change could not be saved. Please try again.",
-      "gardenChanged": "The garden has changed in the meantime. Your last change was not applied. Check which garden is selected and make the change again if you still want it."
+      "gardenChanged": "The garden has changed in the meantime. Your last change was not applied. Check which garden is selected and make the change again if you still want it.",
+      "viewGone": "This view was deleted elsewhere in the meantime. Your last change was not applied.",
+      "onTheDashboard": "You edit dashboards, views and widgets directly on the dashboard.",
+      "editDashboards": "Edit dashboards",
+      "editing": "You are editing the view “{{view}}” of the dashboard “{{dashboard}}”.",
+      "isOnDashboard": "On the dashboard",
+      "added": "{{widget}} added",
+      "wasReset": "Reset to the default"
     },
     "events": {
       "none": "Nothing scheduled in the next 7 days.",
@@ -9173,27 +9401,47 @@
         "description": "Direct tiles to frequently used areas."
       },
       "active_plants_summary": {
-        "label": "Active plants",
-        "description": "Overview of your active plants.",
-        "metrics": {
-          "plants_total": "Plants total",
-          "plants_active": "Active"
-        }
+        "label": "Plant overview",
+        "description": "How many plants are in which phase or at which location, and which of them need something right now.",
+        "empty": "You have no plants yet.",
+        "total_one": "{{count}} plant",
+        "total_other": "{{count}} plants",
+        "noPhase": "No phase",
+        "noLocation": "No location",
+        "openGroup": "{{group}}: {{count}} – open list",
+        "attention": "Needs something ({{count}})",
+        "noAttention": "Nothing is overdue right now.",
+        "overdueTasks_one": "{{count}} overdue task",
+        "overdueTasks_other": "{{count}} overdue tasks",
+        "overdueCare": "Overdue: {{types}}",
+        "more_one": "and {{count}} more",
+        "more_other": "and {{count}} more",
+        "add": "Add a plant"
       },
       "tasks_today": {
         "label": "Tasks today",
-        "description": "Tasks due and overdue today.",
-        "metrics": {
-          "open_tasks_today": "Due today",
-          "overdue_tasks": "Overdue"
-        }
+        "description": "Tasks due today and overdue ones. You can tick them off right here.",
+        "empty": "Nothing to do today.",
+        "emptyLocation": "Nothing to do at this location today.",
+        "doneTask": "Done: {{task}}",
+        "completed": "“{{task}}” is done.",
+        "more": "Show more tasks",
+        "plannedWatering": "Planned watering"
       },
       "care_reminders": {
         "label": "Care reminders",
-        "description": "Upcoming care reminders.",
-        "metrics": {
-          "care_reminders_due": "Reminders due"
-        }
+        "description": "Watering, fertilizing and repotting of the coming days. You can confirm them here or postpone them.",
+        "empty": "No plant needs care right now.",
+        "emptyLocation": "No plant at this location needs care right now.",
+        "later": "Later",
+        "confirmReminder": "Done: {{type}} – {{plant}}",
+        "snoozeReminder": "Later: postpone {{type}} – {{plant}} by one day",
+        "confirmed": "{{type}} – {{plant}}: done.",
+        "snoozed": "{{type}} – {{plant}}: postponed until tomorrow.",
+        "more_one": "Show {{count}} more reminder",
+        "more_other": "Show {{count}} more reminders",
+        "moreHidden_one": "{{count}} more reminder",
+        "moreHidden_other": "{{count}} more reminders"
       },
       "daily_tip": {
         "label": "Tip of the day",
@@ -9251,13 +9499,106 @@
         "description": "Growth phases of your plants over time."
       },
       "plant_grid": {
-        "label": "Plant grid",
+        "label": "Plant tiles",
         "description": "Tile overview of all your plants."
+      },
+      "shared": {
+        "loadError": "This could not be loaded right now.",
+        "locationGone": "The chosen location no longer exists. Choose another one in the settings of this widget.",
+        "alreadyDone": "This was already done in the meantime. The list is up to date again.",
+        "overdue": "Overdue",
+        "dueToday": "Due today",
+        "upcoming": "Upcoming",
+        "done": "Done"
       }
     },
     "unknownWidget": "Unknown widget",
     "unavailable": "Not available",
-    "loadFailed": "Your dashboard could not be loaded."
+    "loadFailed": "Your dashboard could not be loaded.",
+    "views": {
+      "unnamedDashboard": "My dashboard",
+      "unnamedView": "View {{number}}",
+      "title": "{{dashboard}} – {{view}}",
+      "dashboard": "Dashboard",
+      "tabs": "Views",
+      "notFoundHint": "The dashboard or the view may have been deleted, or it belongs to another garden.",
+      "view": "View",
+      "manageOf": "Manage {{what}}: {{name}}",
+      "create": {
+        "dashboard": "New dashboard",
+        "view": "New view"
+      },
+      "newDashboard": "Dashboard {{number}}",
+      "rename": "Rename",
+      "renameTitle": {
+        "dashboard": "Rename dashboard",
+        "view": "Rename view"
+      },
+      "duplicate": "Duplicate",
+      "copyOf": "{{name}} (copy)",
+      "setDefault": "Make default",
+      "reset": "Reset",
+      "resetTitle": {
+        "dashboard": "Reset dashboard?",
+        "view": "Reset view?"
+      },
+      "deleteTitle": {
+        "dashboard": "Delete dashboard?",
+        "view": "Delete view?"
+      },
+      "limit": {
+        "dashboard": "A garden can have no more than {{max}} dashboards. Delete one to make room.",
+        "view": "A dashboard can have no more than {{max}} views. Delete one to make room."
+      },
+      "startsWith": "What should it start with?",
+      "starts": {
+        "default": {
+          "label": "The default",
+          "description": "A copy of the widgets that match your experience level."
+        },
+        "empty": {
+          "label": "Empty",
+          "description": "No widgets. You add them yourself afterwards."
+        }
+      },
+      "confirm": {
+        "deleteDashboard_one": "“{{name}}” is deleted with its view. This cannot be undone.",
+        "deleteDashboard_other": "“{{name}}” is deleted with its {{count}} views. This cannot be undone.",
+        "deleteView": "“{{name}}” is deleted. This cannot be undone.",
+        "reset": "“{{name}}” then shows the default of your experience level again. Your widgets and their arrangement are lost. This cannot be undone.",
+        "resetDashboard_one": "“{{name}}” then shows the default of your experience level again. Your widgets and their arrangement are lost, and one other view is deleted. This cannot be undone.",
+        "resetDashboard_other": "“{{name}}” then shows the default of your experience level again. Your widgets and their arrangement are lost, and {{count}} other views are deleted. This cannot be undone."
+      },
+      "done": {
+        "created": "“{{name}}” created",
+        "renamed": "Renamed to “{{name}}”",
+        "default": "“{{name}}” is now your default dashboard",
+        "moved": "“{{name}}” is now at position {{position}} of {{total}}",
+        "reset": "“{{name}}” reset",
+        "deleted": "“{{name}}” deleted"
+      },
+      "forward": {
+        "view": "Move left",
+        "dashboard": "Move up"
+      },
+      "back": {
+        "view": "Move right",
+        "dashboard": "Move down"
+      },
+      "locked": "While you are editing widgets, dashboards and views cannot be managed.",
+      "dialogClosed": "“{{name}}” is no longer shown here because your dashboards were changed elsewhere. The dialog was closed and nothing was applied."
+    },
+    "numberedWidget": "{{widget}} ({{number}})",
+    "catalog": {
+      "title": "Add widget",
+      "intro": "You can add the same widget more than once. Nothing is stored until you save the dashboard.",
+      "search": "Search widgets",
+      "noMatch": "No widget matches “{{search}}”.",
+      "full": "A view can have no more than {{max}} widgets. Remove one to make room.",
+      "addOf": "Add {{widget}}",
+      "onDashboard": "On the dashboard: {{count}}",
+      "added": "{{widget}} added. On the dashboard: {{count}}"
+    }
   },
   "storageSettings": {
     "title": "Storage",

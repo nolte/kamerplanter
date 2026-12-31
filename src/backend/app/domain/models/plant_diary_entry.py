@@ -8,6 +8,7 @@ from app.common.enums import (
     DiaryEntryType,
     DiaryEnvironmentOrigin,
     DiaryEnvironmentStatus,
+    MilestoneKind,
 )
 
 
@@ -87,6 +88,8 @@ class PlantDiaryEntry(BaseModel):
     tenant_key: str = ""
     plant_key: str = ""
     entry_type: DiaryEntryType
+    #: What a milestone is about; only with ``entry_type = milestone`` (REQ-051 v1.3), checked by the service.
+    milestone_kind: MilestoneKind | None = None
     title: str | None = Field(default=None, max_length=200)
     text: str = Field(min_length=1, max_length=5000)
     #: REQ-013 §2.3 — at most five ``attachment_id`` references (never raw S3

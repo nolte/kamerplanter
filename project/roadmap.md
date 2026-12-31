@@ -318,7 +318,7 @@ detail: fine
 outcomes: [O-1, O-2]
 target_sprint: 9
 mvp: true
-status: active
+status: done
 ```
 
 Heute hat jeder Nutzer genau ein Dashboard, für alle Gärten gleich, und die
@@ -330,9 +330,9 @@ Filter. Aufgaben, Pflege-Erinnerungen und die Pflanzenübersicht zeigen
 Pflanze, Fälligkeit und Dringlichkeit und lassen sich direkt abhaken. Das
 bisherige Layout wird übernommen.
 
-- [ ] F-22 — Dashboard-Modell v3 pro Nutzer und Mandant (`dashboard-model-v3`) — zuerst
-- [ ] F-23 — Dashboards und Ansichten verwalten (`dashboard-and-view-management`)
-- [ ] F-24 — Handlungsfähige Pflege-Widgets (`actionable-care-widgets`)
+- [x] F-22 — Dashboard-Modell v3 pro Nutzer und Mandant (`dashboard-model-v3`) — zuerst
+- [x] F-23 — Dashboards und Ansichten verwalten (`dashboard-and-view-management`)
+- [x] F-24 — Handlungsfähige Pflege-Widgets (`actionable-care-widgets`)
 
 <!-- Herkunft: Epic #2502 (issue-backlog-partition 2026-11-16 → requirements-elicit →
 roadmap-plan, 2026-11-17). Anforderungs-Gate erfüllt: project/requirements/multi-dashboard.md
@@ -478,7 +478,7 @@ detail: fine
 outcomes: [O-1, O-2]
 target_sprint: 10
 mvp: true
-status: proposed
+status: active
 ```
 
 Jede Pflanze bekommt eine Timeline: eine chronologische Sicht auf alles, was

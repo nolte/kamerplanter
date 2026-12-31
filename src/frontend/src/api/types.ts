@@ -138,6 +138,90 @@ export type PlantingRunStatus = 'planned' | 'active' | 'harvesting' | 'completed
 export type SuccessionPlanStatus = 'planned' | 'active' | 'completed' | 'cancelled';
 export type DiaryEntryType =
   'observation' | 'problem' | 'milestone' | 'measurement' | 'photo' | 'note';
+/** What can happen to a plant (REQ-055 §11.2). */
+export type PlantEventType =
+  | 'planted'
+  | 'phase_changed'
+  | 'watered'
+  | 'fertilized'
+  | 'care_done'
+  | 'repotted'
+  | 'pruned'
+  | 'moved'
+  | 'new_leaf'
+  | 'flower'
+  | 'fruit'
+  | 'recovered'
+  | 'milestone'
+  | 'measurement'
+  | 'photo_added'
+  | 'journal_entry'
+  | 'problem_noted'
+  | 'pest_detected'
+  | 'disease_detected'
+  | 'treatment_applied'
+  | 'harvested'
+  | 'propagated'
+  | 'removed';
+/** Who or what caused a plant event (REQ-055 §11.3); `unknown` when its source does not say. */
+export type EventOrigin =
+  | 'user'
+  | 'system'
+  | 'sensor'
+  | 'home_assistant'
+  | 'automation'
+  | 'ai'
+  | 'import'
+  | 'backfill'
+  | 'unknown';
+export type EventVisibility = 'internal' | 'followers' | 'public';
+
+/** One thing that happened to a plant, as `GET …/timeline` sends it. */
+export interface PlantTimelineEvent {
+  key: string;
+  event_type: PlantEventType;
+  /** A source that knows only the day is midnight UTC of that day. */
+  occurred_at: string;
+  origin: EventOrigin;
+  actor: {
+    kind: 'user' | 'system' | 'sensor' | 'integration' | 'ai' | 'import' | 'unknown';
+    is_me: boolean;
+    /** `null` when nobody is named or the reader may not see who it was. */
+    name: string | null;
+  };
+  visibility: EventVisibility;
+  /** `null` when the record is gone. */
+  source_ref: { collection: string; key: string } | null;
+  /** Title of the diary entry. */
+  title: string | null;
+  /** Details by event type; a field without a value is absent. */
+  payload: Record<string, unknown>;
+}
+
+export interface PlantTimelinePage {
+  items: PlantTimelineEvent[];
+  /** `null` on the last page. */
+  next_cursor: string | null;
+}
+
+/** What a run would add to a timeline (REQ-055 §23.3, F-26). */
+export interface TimelineBackfillPreview {
+  total: number;
+  by_type: Partial<Record<PlantEventType, number>>;
+  /** Records that cannot be told to concern this plant, or to be an event. */
+  left_out: number;
+}
+
+/** What a diary entry of type `milestone` is about (REQ-051 v1.3). */
+export type MilestoneKind =
+  | 'new_leaf'
+  | 'flower'
+  | 'fruit'
+  | 'recovered'
+  | 'first_root'
+  | 'germination'
+  | 'repot'
+  | 'other';
 export type FertilizerType =
   | 'base'
   | 'supplement'
@@ -326,13 +410,15 @@ export type ToxicitySeverity = 'none' | 'mild' | 'moderate' | 'severe';
 
 /**
  * Structured toxicity profile of a species (REQ-001 — pet/child safety).
+ * Per group: `true` = toxic, `false` = confirmed not toxic, `null` = unknown.
+ * Never read `null` as "not toxic" — compare with `=== false`, not falsiness.
  * Rendered level-independently by the detail page so the warning is never
  * hidden behind an expertise-level gate.
  */
 export interface Toxicity {
-  is_toxic_cats: boolean;
-  is_toxic_dogs: boolean;
-  is_toxic_children: boolean;
+  is_toxic_cats: boolean | null;
+  is_toxic_dogs: boolean | null;
+  is_toxic_children: boolean | null;
   toxic_parts: string[];
   toxic_compounds: string[];
   severity: ToxicitySeverity | null;
@@ -627,6 +713,9 @@ export interface SitePlanSettings {
   plan_updated_at?: string | null;
 }
 
+/** `manual` = entered on the site, `zone` = reference value of its hardiness zone. */
+export type FrostDateSource = 'manual' | 'zone';
+
 export interface Site {
   key: string;
   name: string;
@@ -640,6 +729,9 @@ export interface Site {
   last_frost_date_avg: string | null;
   first_frost_date_avg: string | null;
   eisheilige_date: string | null;
+  /** Origin of the two dates above; `null` = no date, or stored before origins were recorded (#3467). */
+  last_frost_date_source?: FrostDateSource | null;
+  first_frost_date_source?: FrostDateSource | null;
   hardiness_zone?: string | null;
   hardiness_zone_source?: HardinessZoneSource;
   hardiness_zone_resolved_at?: string | null;
@@ -695,6 +787,7 @@ export interface SiteCreate {
   total_area_m2?: number;
   timezone?: string;
   water_config?: SiteWaterConfig | null;
+  /** Frost dates: day and month count. An omitted key keeps the stored date, `null` clears it (#3467). */
   last_frost_date_avg?: string | null;
   first_frost_date_avg?: string | null;
   eisheilige_date?: string | null;
@@ -1311,6 +1404,15 @@ export interface NutrientProfile {
   updated_at: string | null;
 }
 
+/** The catalogue's targets for the phase a plant stands in (#3477); a `null` profile = the catalogue has no value. */
+export interface PhaseTargets {
+  phase: string;
+  phase_key: string | null;
+  growth_phase_key: string | null;
+  requirement_profile: RequirementProfile | null;
+  nutrient_profile: NutrientProfile | null;
+}
+
 export interface NutrientProfileCreate {
   phase_key: string;
   npk_ratio?: [number, number, number];
@@ -1643,6 +1745,8 @@ export interface PlantDiaryEntry {
   key: string;
   plant_key: string;
   entry_type: DiaryEntryType;
+  /** Only a milestone carries one. */
+  milestone_kind?: MilestoneKind | null;
   title: string | null;
   text: string;
   photo_refs: string[];
@@ -1701,6 +1805,8 @@ export interface PlantDiaryEntry {
 /** POST body for a new diary entry (`DiaryEntryCreateRequest`). */
 export interface PlantDiaryEntryCreate {
   entry_type: DiaryEntryType;
+  /** Only with `entry_type: 'milestone'`; the server answers 422 otherwise. */
+  milestone_kind?: MilestoneKind | null;
   title?: string | null;
   text: string;
   photo_refs?: string[];
@@ -1720,6 +1826,8 @@ export interface PlantDiaryEntryCreate {
 /** PUT body for an existing diary entry (`DiaryEntryUpdateRequest`). */
 export interface PlantDiaryEntryUpdate {
   entry_type?: DiaryEntryType;
+  /** `null` clears it; the server clears it itself when the entry stops being a milestone. */
+  milestone_kind?: MilestoneKind | null;
   title?: string | null;
   text?: string;
   photo_refs?: string[];
@@ -3112,6 +3220,8 @@ export interface MixingProtocolResponse {
   ec_net: number;
   ec_ph_reserve: number;
   valid: boolean;
+  /** No recipe dose: several base fertilizers got equal shares of the EC budget. */
+  equal_split: boolean;
 }
 
 // ── Area-based dosing (REQ-004 W-013, AP-11) ────────────────────────
@@ -3273,6 +3383,8 @@ export interface EcBudgetResponse {
   tolerance: number;
   valid: boolean;
   living_soil_bypass: boolean;
+  /** No recipe dose: several base fertilizers got equal shares of the EC budget. */
+  equal_split: boolean;
   segments: EcSegment[];
   warnings: string[];
   dosage_table: Array<{
@@ -4937,6 +5049,21 @@ export type ReminderType =
 export type ConfirmAction = 'confirmed' | 'snoozed' | 'skipped';
 export type WateringMethod = 'soak' | 'drench_and_drain' | 'top_water' | 'bottom_water';
 
+/** Which source decides the watering interval of a plant (REQ-022 §3). */
+export type WateringIntervalSource =
+  | 'rest'
+  | 'user'
+  | 'learned'
+  | 'species'
+  | 'phase'
+  | 'template'
+  | 'unknown';
+
+export interface CareProfileUpdate extends Partial<CareProfile> {
+  /** true: the interval is the user's own, also when it equals the stored one; false: back to the generated one. */
+  use_own_watering_interval?: boolean;
+}
+
 export interface CareProfile {
   key: string;
   care_style: CareStyleType;
@@ -4959,6 +5086,15 @@ export interface CareProfile {
   auto_create_pest_check_task: boolean;
   watering_interval_learned: number | null;
   fertilizing_interval_learned: number | null;
+  /** Origin of the stored `watering_interval_days`; null when it is not known. */
+  watering_interval_source?: 'user' | 'species' | 'template' | null;
+  /** Interval the watering reminders use now, before season and winter care (#3465). Absent on an older server. */
+  effective_watering_interval_days?: number;
+  effective_watering_interval_source?: WateringIntervalSource;
+  /** The effective interval with season and winter care; null while winter care or the phase stops the watering, or a plan waters. */
+  watering_interval_days_now?: number | null;
+  /** A nutrient plan waters the plant today and sets the dates instead of the interval. */
+  watered_by_nutrient_plan?: boolean;
   notes: string | null;
   auto_generated: boolean;
   plant_key: string;
@@ -4987,7 +5123,61 @@ export interface CareDashboardEntry {
   urgency: 'overdue' | 'due_today' | 'upcoming' | 'not_due';
   due_date: string | null;
   care_profile_key: string;
+  /** The open care task: confirming the reminder means completing it. */
   task_key: string | null;
+  location_key?: string | null;
+  location_name?: string | null;
+  photo_uri?: string | null;
+  /** Moved by the soil-water balance to a day that is still ahead. */
+  rain_deferred?: boolean;
+  /** Names the reminder; sent back with the answer, a second one is a 409. */
+  occurrence?: string;
+}
+
+/** What `GET /care-reminders/dashboard` can be limited to (REQ-022 §4). */
+export interface CareDashboardFilter {
+  location_key?: string;
+  reminder_type?: ReminderType[];
+  range_days?: number;
+}
+
+/** Settings of the `tasks_today` widget as `GET /dashboard/tasks-due` takes them. */
+export interface DueTasksFilter {
+  location_key?: string;
+  limit: number;
+  include_overdue: boolean;
+}
+
+export interface DashboardDueTask {
+  key: string;
+  name: string;
+  name_de: string | null;
+  due_date: string;
+  urgency: 'overdue' | 'due_today';
+  plant_key: string | null;
+  plant_name: string | null;
+  /** `null` without a location and with several; `location_name` then lists them. */
+  location_key: string | null;
+  location_name: string | null;
+  /** A watering of a run's nutrient plan; its `name` is a technical key. */
+  is_planned_watering?: boolean;
+  planned_run?: string | null;
+  planned_channel?: string | null;
+}
+
+export interface DashboardDueTasks {
+  items: DashboardDueTask[];
+  has_more: boolean;
+}
+
+export type PlantGrouping = 'phase' | 'location';
+
+export interface DashboardPlantsOverview {
+  plants_active: number;
+  /** `key`: the phase's name or the location's key; `null` for plants without one. */
+  groups: { key: string | null; name: string | null; count: number }[];
+  attention_total: number;
+  attention: { plant_key: string; plant_name: string; overdue_tasks: number; overdue_care: ReminderType[] }[];
 }
 
 // ── REQ-020 Onboarding ──────────────────────────────────────────────
@@ -5311,12 +5501,19 @@ export interface SowingCalendarEntry {
   link_species_key: string;
   plant_category: string | null;
   bars: SowingBar[];
+  /** Codes for a missing bar, e.g. `sowing_months_before_frost_end`; absent from an older backend. */
+  notes?: string[];
 }
 
 export interface FrostConfig {
   last_frost_date: string;
   first_frost_date: string | null;
   eisheilige_date: string;
+  /** `default` = nothing stored, the date is assumed. Absent from an older backend. */
+  last_frost_source?: FrostDateSource | 'unknown' | 'default';
+  eisheilige_assumed?: boolean;
+  /** Greenhouse, room, tent, windowsill: frost-sensitive species are not held back. */
+  protected_site?: boolean;
 }
 
 export interface SowingCalendarResponse {
@@ -7684,6 +7881,28 @@ export interface EmergencyStopResult {
    * dispatch failure never aborts the rest of the emergency stop). The UI
    * MUST surface these instead of silently reporting a full success. */
   failed: string[];
+  /** The subset of `failed` for which a manual task was created (#3463); absent on an older backend. */
+  task_created?: string[];
+  /** `false`: the stop could not be stored, so the automation may switch the devices back on (#3471). */
+  automation_locked?: boolean;
+}
+
+/** What an active emergency stop asks of a device; `hold` locks it without moving it. */
+export type StopDemand = 'off' | 'on' | 'hold';
+
+export interface LockedDevice {
+  actuator_key: string;
+  name: string;
+  demand: StopDemand;
+  /** `false`: nobody confirmed the demand since the stop; somebody has to check the device. */
+  fulfilled: boolean;
+}
+
+/** The active emergency stops of the tenant and the devices they lock for the automation (#3471). */
+export interface EmergencyStopStatus {
+  active: boolean;
+  stops: { key: string; scenario: EmergencyStopScenario; triggered_at: string }[];
+  devices: LockedDevice[];
 }
 
 // ── REQ-016 InvenTree integration (optional) ────────────────────────────

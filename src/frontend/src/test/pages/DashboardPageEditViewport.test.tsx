@@ -88,10 +88,10 @@ function storeWithLayout(layout: DashboardLayout) {
         smart_home_enabled: false,
         module_visibility: {},
       },
-      dashboards: loadedDashboards(layout),
       loading: false,
       error: null,
     },
+    dashboards: loadedDashboards(layout),
   });
 }
 
@@ -322,7 +322,7 @@ describe('DashboardPage — leaving an edit session with unsaved changes at 600p
   it.each([TABLET, 1024])('asks before a navigation drops the changes (%ipx)', async (width) => {
     const { user, router } = await openDirtySession(width);
 
-    await user.click(screen.getByTestId('dashboard-manage-link'));
+    act(() => void router.navigate('/settings/display#dashboard'));
 
     expect(await screen.findByTestId('confirm-dialog')).toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/');
@@ -338,7 +338,7 @@ describe('DashboardPage — leaving an edit session with unsaved changes at 600p
   it('leaves once the user confirms, without asking a second time', async () => {
     const { user, router } = await openDirtySession(1024);
 
-    await user.click(screen.getByTestId('dashboard-manage-link'));
+    act(() => void router.navigate('/settings/display#dashboard'));
     await user.click(await screen.findByTestId('confirm-dialog-confirm'));
 
     await waitFor(() => expect(router.state.location.hash).toBe(SETTINGS_HASH));
@@ -361,7 +361,7 @@ describe('DashboardPage — leaving an edit session with unsaved changes at 600p
     const { user, router } = await openDirtySession(1024);
 
     await user.click(screen.getByTestId('dashboard-edit-save'));
-    await user.click(screen.getByTestId('dashboard-manage-link'));
+    act(() => void router.navigate('/settings/display#dashboard'));
 
     await waitFor(() => expect(router.state.location.hash).toBe(SETTINGS_HASH));
     expect(screen.queryByTestId('confirm-dialog')).not.toBeInTheDocument();
@@ -371,7 +371,7 @@ describe('DashboardPage — leaving an edit session with unsaved changes at 600p
     const { user, router } = await openDirtySession(1024);
 
     await user.click(screen.getByTestId('dashboard-edit-cancel'));
-    await user.click(screen.getByTestId('dashboard-manage-link'));
+    act(() => void router.navigate('/settings/display#dashboard'));
 
     await waitFor(() => expect(router.state.location.hash).toBe(SETTINGS_HASH));
     expect(screen.queryByTestId('confirm-dialog')).not.toBeInTheDocument();
@@ -384,7 +384,7 @@ describe('DashboardPage — leaving an edit session with unsaved changes at 600p
     await user.click(await screen.findByTestId('dashboard-edit-toggle'));
     await user.click(await screen.findByTestId('grid-click-without-move'));
 
-    await user.click(screen.getByTestId('dashboard-manage-link'));
+    act(() => void router.navigate('/settings/display#dashboard'));
 
     await waitFor(() => expect(router.state.location.hash).toBe(SETTINGS_HASH));
     expect(screen.queryByTestId('confirm-dialog')).not.toBeInTheDocument();

@@ -1,3 +1,5 @@
+from collections.abc import Callable
+
 from arango import ArangoClient
 from arango.database import StandardDatabase
 from arango.exceptions import DatabaseCreateError, DatabasePropertiesError
@@ -18,8 +20,10 @@ class ArangoDatabaseAccessError(RuntimeError):
 
 
 class ArangoConnection:
-    def __init__(self, settings: Settings) -> None:
+    def __init__(self, settings: Settings, *, on_open: Callable[[StandardDatabase], None] | None = None) -> None:
+        """``on_open`` gets the handle once, before anyone else does."""
         self._settings = settings
+        self._on_open = on_open
         self._client: ArangoClient | None = None
         self._db: StandardDatabase | None = None
 
@@ -58,6 +62,8 @@ class ArangoConnection:
             else:
                 raise
 
+        if self._on_open is not None:
+            self._on_open(database)
         self._db = database
         return self._db
 

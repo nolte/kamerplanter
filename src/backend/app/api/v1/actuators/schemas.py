@@ -15,6 +15,7 @@ from app.common.enums import (
     RuleType,
     ScheduleType,
 )
+from app.domain.engines.emergency_stop_engine import StopDemand
 from app.domain.models.actuator import (
     HysteresisConfig,
     RuleAction,
@@ -98,6 +99,8 @@ class CommandRequest(BaseModel):
     # SEC-002: reject non-finite numeric values (NaN/Infinity) at the boundary —
     # they would otherwise defeat the comparison-based clamp downstream.
     value: float | None = Field(default=None, allow_inf_nan=False)
+    #: The person confirmed a command that contradicts an active emergency stop (409 ``ACTUATOR_LOCKED`` without it).
+    confirm_locked: bool = False
 
 
 class OverrideCreate(BaseModel):
@@ -303,6 +306,8 @@ class ActuatorStateResponse(BaseModel):
     is_online: bool
     last_state_change: datetime | None = None
     has_override: bool
+    #: What an active emergency stop asks of the device; ``None``: not locked.
+    emergency_lock: StopDemand | None = None
 
 
 class ActuatorEventStatsResponse(BaseModel):
@@ -341,9 +346,49 @@ class RuleTestResponse(BaseModel):
 
 
 class EmergencyStopResponse(BaseModel):
-    """Outcome of an emergency-stop scenario dispatch."""
+    """Outcome of an emergency-stop scenario dispatch (actuator keys, REQ-018 §1).
+
+    ``stopped``/``forced_on``: the command was handed over to the device's system.
+    ``failed``: the device was not reached and must be switched by hand.
+    ``task_created``: the subset of ``failed`` for which a manual task was created.
+    """
 
     scenario: str
     stopped: list[str]
     forced_on: list[str]
     failed: list[str]
+    task_created: list[str] = Field(default_factory=list)
+    #: ``False``: the stop could not be stored, so the automation is **not** locked.
+    automation_locked: bool = True
+
+
+class ActiveEmergencyStop(BaseModel):
+    """One active stop. Who triggered it is not disclosed (data minimisation, REQ-018 §1)."""
+
+    key: str = Field(examples=["4711"])
+    scenario: EmergencyStopScenario = Field(examples=["water_leak"])
+    triggered_at: datetime = Field(examples=["2026-12-31T10:15:00Z"])
+
+
+class LockedDevice(BaseModel):
+    """A device the active stops lock for the automation."""
+
+    actuator_key: str = Field(examples=["act_1"])
+    name: str = Field(examples=["Bewässerungsventil Zelt 1"])
+    demand: StopDemand = Field(examples=["off"])
+    #: ``True`` only when the demand was confirmed since the stop; otherwise somebody has to check the device.
+    fulfilled: bool
+
+
+class EmergencyStatusResponse(BaseModel):
+    """The active emergency stops of the tenant (``GET /emergency-stop``, #3471)."""
+
+    active: bool = Field(examples=[True])
+    stops: list[ActiveEmergencyStop]
+    devices: list[LockedDevice]
+
+
+class EmergencyLiftRequest(BaseModel):
+    """The stops to lift: the ones the person saw. One triggered meanwhile stays active."""
+
+    stop_keys: list[str] = Field(min_length=1, max_length=200, examples=[["4711"]])

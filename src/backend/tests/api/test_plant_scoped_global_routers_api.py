@@ -57,6 +57,8 @@ from app.common.exceptions import KamerplanterError, NotFoundError
 from app.domain.models.care_reminder import CareConfirmation, CareProfile
 from app.domain.models.phase import PhaseHistory
 from app.domain.models.plant_instance import PlantInstance
+from app.domain.services.care_reminder_service import WateringIntervalInForce
+from app.domain.services.phase_service import PlantPhaseTargets
 from app.domain.services.plant_instance_service import PlantInstanceService
 
 _USER = "user_1"
@@ -74,6 +76,7 @@ FOREIGN_PLANT = "plant_foreign"
 #: and say nothing about the other nine.
 ROUTES: list[tuple[str, str, dict[str, Any] | None]] = [
     ("GET", "/api/v1/plant-instances/{k}/phases/current", None),
+    ("GET", "/api/v1/plant-instances/{k}/phases/current/targets", None),
     ("POST", "/api/v1/plant-instances/{k}/phases/transition", {"target_phase_key": "gp_veg", "force": True}),
     ("GET", "/api/v1/plant-instances/{k}/phases/history", None),
     ("PATCH", "/api/v1/plant-instances/{k}/phases/history/h1", {"entered_at": "2026-01-01T00:00:00Z"}),
@@ -171,6 +174,7 @@ def _doubled_services() -> tuple[Any, Any]:
         "days_in_phase": 3,
         "next_phase": "Flowering",
     }
+    phase.get_plant_phase_targets.return_value = PlantPhaseTargets(phase_key="gp_veg", phase_name="Vegetative")
     phase.get_phase_history.return_value = []
     plant = PlantInstance(
         _key=OWN_PLANT,
@@ -193,6 +197,7 @@ def _doubled_services() -> tuple[Any, Any]:
     care.get_or_create_profile.return_value = profile
     care.update_profile.return_value = profile
     care.reset_profile.return_value = profile
+    care.watering_interval_in_force.return_value = WateringIntervalInForce(7, "template", 7)
     confirmation = CareConfirmation(
         _key="cc1",
         plant_key=OWN_PLANT,
@@ -477,6 +482,7 @@ WRITE_ROUTES_WITH_RANK: list[tuple[str, str, dict[str, Any] | None, TenantRole]]
 #: lands here — "I could not think of a write" is not one.
 READ_ONLY_ROUTES: dict[tuple[str, str], str] = {
     ("GET", "/api/v1/plant-instances/{k}/phases/current"): "reads the current phase",
+    ("GET", "/api/v1/plant-instances/{k}/phases/current/targets"): "reads the targets of the current phase",
     ("GET", "/api/v1/plant-instances/{k}/phases/history"): "reads recorded history",
     ("GET", "/api/v1/care-reminders/plants/{k}/history"): "reads confirmations",
     ("GET", "/api/v1/care-reminders/plants/{k}/profile"): (

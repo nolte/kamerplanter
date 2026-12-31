@@ -7,7 +7,7 @@ Kategorie: Visualisierung / Benutzerführung
 Fokus: Frontend (mit Backend-Persistenz)
 Technologie: FastAPI, React 19, ArangoDB, react-grid-layout (lazy), MUI 7, Redux Toolkit, TanStack Query
 Status: Entwurf
-Version: 2.1 (Dashboard-Modell v3: mehrere Dashboards mit Ansichten je Nutzer und Mandant, gemeinsamer Widget-Katalog)
+Version: 2.3 (Einstellungen der Pflege-Widgets, F-24); 2.2 (Dashboard-Modell v3 und Verwaltung: mehrere Dashboards mit Ansichten je Nutzer und Mandant, gemeinsamer Widget-Katalog)
 Abhängigkeit: REQ-009 (Dashboard-Widget-Katalog & Datenquellen — SSOT), REQ-021 (Erfahrungsstufen), REQ-042 (Modulare Feature-Sichtbarkeit), REQ-024 (Multi-Tenant/Permission-Matrix), REQ-027 (Light-Modus), REQ-020 (Onboarding), REQ-022 (Pflegeerinnerungen), REQ-031 (KI-Daily-Tip), UI-NFR-001 (Responsive), UI-NFR-002 (Barrierefreiheit), UI-NFR-003 (Bundle-Budget), UI-NFR-012 (PWA-Offline), UI-NFR-019 (Kiosk-Modus), NFR-007 (Performance)
 ```
 
@@ -15,6 +15,8 @@ Abhängigkeit: REQ-009 (Dashboard-Widget-Katalog & Datenquellen — SSOT), REQ-0
 
 | Version | Datum | Änderungen |
 |---------|-------|-----------|
+| 2.3 | 2026-12-31 | **Einstellungen der Pflege-Widgets (F-24, Epic #2502).** §3.3a: neuer Typ `boolean` sowie `choices`, `default` und `format: location`; Einstellungen für `tasks_today`, `care_reminders` und `active_plants_summary`. §3.2: Diese drei Widgets laden je Instanz selbst (REQ-009 §1.8). §3.5: `plant_grid` ab „Einsteiger“ im Standard. |
+| 2.2 | 2026-12-30 | **Dashboards und Ansichten verwalten (F-23, Epic #2502; Betreiberentscheidungen vom 2026-12-30).** Anlegen, Umbenennen, Duplizieren, Sortieren, Löschen und Zurücksetzen auf jeder Breite, höchstens 10 Dashboards je Mandant und 10 Ansichten je Dashboard (§2.1, §3.2); jede Ansicht hat eine eigene Adresse, eine unbekannte ist 404 (§3.10). Aus dem Light-Modus wandern **alle** lokalen Dashboards ins Konto, auch neben schon vorhandene (§3.7, bisher „der Server gewinnt“). Widgets kommen ab 600 px aus einem Katalog auf dem Dashboard, auch mehrfach; die Einstellungssektion ist ab 600 px nur noch ein Link und bearbeitet darunter die Ansicht, aus der sie geöffnet wurde (§3.8). |
 | 2.1 | 2026-12-30 | **Mandantenwechsel, Übernahme und Reste (F-22, Epic #2502).** §3.7: Das lokale Dashboard wartet auf eine offene Übernahme des früheren Light-Modus-Gartens und wandert in den übernommenen Garten; es wird nie vor der Bestätigung des Servers gelöscht. Jeder Wechsel des aktiven Mandanten verwirft die geladenen Dashboards, und ein Speichern nennt seine Ansicht. §3.8: Eine Bearbeitungssitzung endet mit einem Hinweis, wenn der Garten wechselt. §4.1: Ein Rest einer beendeten Mitgliedschaft steht in der Datenauskunft und wird beim erneuten Beitritt gelöscht. |
 | 2.0 | 2026-12-30 | **Dashboard-Modell v3 (F-22, Epic #2502).** Dashboards gehören einem Nutzer **in einem Mandanten** und liegen in der neuen Collection `dashboards` (§2, bisher „keine neuen Collections"): Dashboard → Ansichten → Layout. Das bisherige `dashboard_layout` an der `UserPreference` wird beim Lesen als erstes Dashboard abgeleitet und erst beim ersten Schreiben übernommen; es bleibt unverändert stehen (§2.2). Neue Endpunkte `…/dashboards` mit Revisionsprüfung je Ansicht (§3.2). **Ein** Widget-Katalog für Frontend und Backend samt Einstellungsschema; ungültige Einstellungen eines bekannten Widgets sind 422 (§3.3a). Unbekannte und modul-ausgeblendete Widgets bleiben beim Speichern erhalten und lassen sich im Bearbeiten-Modus bzw. in der Einstellungssektion entfernen (§3.6, Szenarien 3/5). Jedes Mitglied, auch mit Leserechten, verwaltet seine eigenen Dashboards; API-Schlüssel sind ausgeschlossen (§4). Lebenszyklus: nicht im Mandanten-Archiv, gelöscht mit Mandant, Mitgliedschaft und Konto, Teil der Datenauskunft (§4.1). Betreiberentscheidungen 2026-11-17 und 2026-12-25. |
 | 1.5 | 2026-12-26 | **Bearbeiten-Modus: Sitzung endet nur durch den Nutzer oder nach erfolgreichem Speichern (§3.8).** Der Widget-Inhalt ist im Bearbeiten-Modus inert — eigene Schaltflächen und Links eines Widgets sind weder anklickbar noch per Tab erreichbar; Kebab-Menü und Größen-Griff bleiben bedienbar (Betreiberentscheidung 2026-12-26, #3375). „Speichern" beendet die Sitzung erst, wenn das Layout gespeichert ist; schlägt das Speichern fehl, bleiben Arbeitskopie und ungespeicherter Zustand erhalten, eine Fehlermeldung erscheint, und der optimistisch gesetzte Store-Wert wird zurückgenommen (UI-NFR-008 R-009, #3371). |
@@ -31,8 +33,8 @@ REQ-009 liefert einen reichen Katalog an Dashboard-Widgets, legt aber in v2.1 (K
 
 **Design-Prinzipien:**
 
-- **Konfiguration in den Einstellungen (Primärfläche):** Widget-Auswahl, Widget-Konfiguration, Zurücksetzen und (barrierefreie) Reihenfolge-Steuerung leben in `Einstellungen → Dashboard`. Das ist die verbindliche, vollständig tastaturbedienbare Konfigurationsfläche (UI-NFR-002).
-- **Direktmanipulation als Zusatz:** Ergänzend bietet das Dashboard einen „Bearbeiten"-Modus mit Drag-and-Drop/Resize (react-grid-layout). Beide Flächen schreiben denselben Zustand (`dashboard_layout`).
+- **Bearbeitet wird auf dem Dashboard (v2.2):** Dashboards und Ansichten verwaltet man auf jeder Breite direkt dort. Widgets fügt man ab 600 px im „Bearbeiten"-Modus hinzu und ordnet sie dort an, per Ziehen oder gleichwertig über Menü und Tastatur (UI-NFR-002).
+- **Einstellungssektion für das Smartphone:** Unter 600 px gibt es keinen „Bearbeiten"-Modus; Hinzufügen, Entfernen, Konfigurieren, Zurücksetzen, Reihenfolge und Größe leben dort in `Einstellungen → Dashboard`. Beide Flächen schreiben dieselbe Ansicht.
 - **Sinnvoller Default statt leerer Startseite:** Ohne gespeichertes Layout leitet das System aus Erfahrungsstufe (REQ-021) + Modul-Sichtbarkeit (REQ-042) ein Default-Layout ab. Personalisierung ist rein **additiv/überschreibend** — genau wie `module_visibility` (REQ-042).
 - **Katalog-getrieben:** Verfügbare Widgets stammen aus einem deklarativen Katalog (`dashboardWidgetCatalog`, Frontend) mit Backend-Gegenstück — analog zum bewährten `moduleCatalog ↔ KNOWN_MODULE_KEYS`-Muster (REQ-042). Neue Widgets werden durch einen Katalog-Eintrag registriert, nicht durch Code an der Seite.
 - **Respektiert bestehende Sichtbarkeits-Gates:** Ein Widget ist nur wählbar/darstellbar, wenn sein zugrundeliegendes Modul sichtbar (REQ-042), im Tenant erlaubt (REQ-024) und im aktuellen Modus verfügbar ist (Light-Modus REQ-027).
@@ -58,7 +60,8 @@ REQ-009 liefert einen reichen Katalog an Dashboard-Widgets, legt aber in v2.1 (K
 | **Pro-Breakpoint-Layouts (getrennt Desktop/Tablet/Mobile)** | ✅ (v1.2; `placements` je Breakpoint, fehlender Breakpoint aus `lg` abgeleitet) | — |
 | **Discoverability: Deep-Link `/dashboard` → Einstellungen (U-004)** | ✅ (v1.2) | — |
 | **Discoverability: einmaliger First-Use-Coachmark (U-005)** | ✅ (v1.2) | — |
-| Dashboards und Ansichten anlegen, benennen, sortieren, löschen (Oberfläche, bis zu 10 je Mandant bzw. Dashboard) | — | ✅ (F-23, auf dem Modell aus v2.0) |
+| Dashboards und Ansichten anlegen, umbenennen, duplizieren, sortieren, löschen, zurücksetzen (bis zu 10 je Mandant bzw. Dashboard) | ✅ (v2.2, F-23) | — |
+| Dashboard aus einer thematischen Vorlage anlegen | — | ✅ (F-53) |
 | Dashboards teilen / als Tenant-Default publizieren | — | ✅ |
 | Custom-Widgets via Plugin-API | — | ✅ (REQ-009 Phase 2) |
 | WebSocket-Live-Deltas | — | ✅ (REQ-009 Phase 2) |
@@ -109,9 +112,15 @@ Dashboards liegen seit v2.0 in der Collection **`dashboards`**: ein Dokument je 
 - **`placements`** hält je Breakpoint (`lg`/`md`/`sm`) die *Positionen*; ein fehlender Breakpoint wird aus `lg`
   abgeleitet.
 - Grenzen gegen übergroße Dokumente: höchstens 100 Widgets je Ansicht, `config` je Widget höchstens 4096 Zeichen
-  JSON. Die fachlichen Grenzen (10 Dashboards, 10 Ansichten) gehören zur Verwaltung (F-23); das Modell schließt sie
-  nicht aus.
-- Zurücksetzen = `layout` der Ansicht auf `null` setzen.
+  JSON.
+- **Fachliche Grenzen (v2.2):** höchstens **10 Dashboards** je Nutzer und Mandant, höchstens **10 Ansichten** je
+  Dashboard, mindestens je eines. Der Server erzwingt sie auch bei gleichzeitigen Anfragen (§3.2).
+- **Namen:** 1 bis 60 Zeichen ohne Leerraum am Rand; doppelte sind erlaubt. `null` heißt „nicht benannt", die
+  Oberfläche zeigt eine übersetzte Vorgabe.
+- **Standard:** Es gilt das erste Dashboard mit `is_default`, ohne ein solches das erste. Ein fehlender Standard ist
+  damit kein Fehler.
+- Eine **Ansicht** zurücksetzen = ihr `layout` auf `null` setzen. Ein **Dashboard** zurücksetzen = die erste Ansicht
+  zurücksetzen und die übrigen löschen; der Name des Dashboards bleibt.
 
 ### 2.2 Übernahme des bisherigen Layouts (lazy)
 
@@ -121,6 +130,9 @@ Dashboards liegen seit v2.0 in der Collection **`dashboards`**: ein Dokument je 
   mit dem Speichern nicht.
 - **Der erste Schreibvorgang speichert es.** Zwei gleichzeitige erste Schreibvorgänge treffen denselben `_key`; der
   zweite wird wie jeder andere Konflikt behandelt (§3.2).
+- **Auch das Verwalten speichert es zuerst (v2.2).** Legt der Nutzer ein zweites Dashboard an, bevor das abgeleitete
+  gespeichert ist, werden beide in derselben Transaktion gespeichert. Sonst verschwände das bisherige Layout, sobald
+  irgendein Dashboard existiert.
 - Ein Nutzer in mehreren Mandanten übernimmt sein bisheriges Layout in jeden; danach entwickeln sie sich getrennt.
 - **Das alte Feld bleibt stehen.** Es wird weder gelöscht noch mitgeschrieben: Ein älterer Client und eine auf die
   Vorversion zurückgesetzte Installation arbeiten mit dem Stand vor der Übernahme weiter. Mitschreiben würde die
@@ -229,10 +241,29 @@ unbekannte `widget_key`s weiterhin (Warn-Log), damit sich an der bestehenden Sch
 |---------|------|-------|
 | `GET` | `/dashboards` | eigene Dashboards im Mandanten, sortiert nach `order`; ohne gespeichertes das abgeleitete (§2.2) |
 | `PATCH` | `/dashboards/{key}/views/{view_id}` | Layout **einer** Ansicht schreiben: `{ "base_revision": int, "layout": DashboardLayout \| null }`; Antwort ist das Dashboard |
+| `POST` | `/dashboards` | Dashboard anlegen: `{ "name", "views": [{ "name", "layout" }] }` oder als Kopie `{ "name", "copy_of" }`; **201** mit dem neuen Dashboard, es steht an letzter Stelle. `replace_untouched: true` (für die Übernahme, §3.7): Ist das einzige vorhandene Dashboard nie geändert worden, tritt das neue an seine Stelle |
+| `PATCH` | `/dashboards/{key}` | `{ "name"?, "is_default"?: true, "views"?: [{ "view_id", "name" }] }`: umbenennen, als Standard festlegen, Ansichten umbenennen und sortieren |
+| `PUT` | `/dashboards/order` | `{ "keys": [...] }`: Dashboards sortieren; Antwort ist die Liste |
+| `DELETE` | `/dashboards/{key}` | Dashboard löschen (**204**); war es der Standard, wird das erste verbleibende zum Standard |
+| `POST` | `/dashboards/{key}/reset` | Dashboard zurücksetzen (§2.1) |
+| `POST` | `/dashboards/{key}/views` | Ansicht anlegen: `{ "name", "layout" }` oder als Kopie `{ "name", "copy_of" }`; **201** mit dem Dashboard, die neue Ansicht ist die letzte |
+| `DELETE` | `/dashboards/{key}/views/{view_id}` | Ansicht löschen; Antwort ist das Dashboard |
 | `GET` | `/dashboard/widgets/catalog` | verfügbarer Widget-Katalog des aktuellen Nutzers (§3.3) |
 | `GET`/`PATCH` | `/user-preferences` | unverändert; `dashboard_layout` nur noch für ältere Clients (§2.2) |
 
-Anlegen, Umbenennen, Sortieren und Löschen von Dashboards und Ansichten ergänzt F-23.
+**Verwalten (v2.2, F-23).**
+
+- **Womit ein Dashboard beginnt, entscheidet der Client** und schickt die Ansichten mit: leer (Layout ohne Widgets) oder
+  eine Kopie des Standards der Erfahrungsstufe (§3.5). Vorlagen (F-53) brauchen deshalb keinen weiteren Endpunkt. Eine
+  Kopie des Standards ist fest; erst nach dem Zurücksetzen folgt die Ansicht wieder der Erfahrungsstufe.
+- Kopien bekommen neue Ansichts-Kennungen und sind vom Original unabhängig.
+- **422** mit eigenem Code: `DASHBOARD_LIMIT_REACHED`, `DASHBOARD_VIEW_LIMIT_REACHED`, `LAST_DASHBOARD` und
+  `LAST_DASHBOARD_VIEW` (das letzte lässt sich nur zurücksetzen).
+- **409** `DASHBOARD_STRUCTURE_CONFLICT`, wenn die Liste beim Sortieren oder Umbenennen nicht genau die gespeicherten
+  Dashboards bzw. Ansichten nennt: Dann wurde inzwischen woanders etwas angelegt oder gelöscht.
+- **Alle Regeln über mehrere Dashboards gelten auch gleichzeitig.** Jede Verwaltung liest die Dashboards des Nutzers im
+  Mandanten, prüft und schreibt in einer Transaktion mit exklusiver Sperre auf `dashboards`. Zwei gleichzeitige
+  Löschungen lassen eines übrig, zwei gleichzeitige Anlagen überschreiten die Grenze nicht.
 
 **Zwei Geräte, eine Ansicht (Revisionsprüfung).** Der Client schickt mit `base_revision` die Revision, auf der seine
 Änderung beruht. Stimmt sie nicht mit der gespeicherten überein, antwortet der Server **409**
@@ -248,7 +279,8 @@ Ein fremdes Dashboard — anderer Nutzer oder anderer Mandant — und eine unbek
 **Datenquelle der Widget-Inhalte:** REQ-045 fügt **keine** eigenen Datenendpunkte hinzu. Widget-Inhalte
 kommen aus REQ-009: dem Aggregations-Endpunkt `GET …/dashboard/aggregated?widgets=<keys>` (Initial-Load)
 und den per-Widget-Polls (REQ-009 §1.5). REQ-045 verlangt, dass `aggregated` die **aktiven Widget-Keys
-des Nutzers** akzeptiert und nur deren Payloads liefert (N+1-Vermeidung).
+des Nutzers** akzeptiert und nur deren Payloads liefert (N+1-Vermeidung). Ausnahme sind die Widgets aus REQ-009 §1.8:
+Ihre Einstellungen gelten je Instanz, deshalb lädt jede Instanz selbst.
 
 ### 3.3 Backend — Widget-Katalog-Endpunkt (server-autoritative Verfügbarkeit)
 
@@ -287,14 +319,24 @@ werden beim Rendern des Dashboards übersprungen (kein leerer Container) — ana
 `requires_ai` und `config_schema`. Das Frontend liest die Datei zur Laufzeit; das Backend-Image enthält das Frontend
 nicht, deshalb führt `dashboard_widget_catalog.py` dieselben Werte, und ein Contract-Test vergleicht **alle** Felder.
 
-`config_schema` ordnet jedem Einstellungsnamen einen Typ zu: `string` (mit `max_length`) oder `integer` (mit `minimum`
-und `maximum`). Alle Einstellungen sind optional; ein leeres Schema heißt „keine Einstellungen" (`hasConfig` folgt
+`config_schema` ordnet jedem Einstellungsnamen einen Typ zu: `string` (mit `max_length`), `integer` (mit `minimum`
+und `maximum`) oder `boolean`. `choices` nennt die einzigen erlaubten Werte, `default` den Wert, der ohne Einstellung
+gilt, `format: location` den Schlüssel eines Standorts, den der Dialog zur Auswahl anbietet. Ob es den Standort noch
+gibt, prüft das Speichern nicht: Ein gelöschter Standort würde sonst jedes weitere Speichern der Ansicht blockieren.
+Alle Einstellungen sind optional; ein leeres Schema heißt „keine Einstellungen" (`hasConfig` folgt
 daraus).
 
 | Widget | Einstellung | Regel |
 |--------|-------------|-------|
 | `weather_forecast` | `location` | Text, höchstens 200 Zeichen |
 | `harvest_forecast` | `timeframe_days` | ganze Zahl, 1–365 |
+| `tasks_today` | `location_key` | Standort |
+| `tasks_today` | `limit` | ganze Zahl, 1–20 (Standard 5) |
+| `tasks_today` | `include_overdue` | ja/nein (Standard ja) |
+| `care_reminders` | `location_key` | Standort |
+| `care_reminders` | `reminder_type` | `watering`, `fertilizing` oder `repotting` (ohne: alle drei) |
+| `care_reminders` | `range_days` | 0, 3 oder 7 (Standard 3) |
+| `active_plants_summary` | `group_by` | `phase` oder `location` (Standard `phase`) |
 
 - **Schreiben:** Eine unbekannte Einstellung oder ein Wert außerhalb des Schemas ist bei einem bekannten Widget
   **422** mit dem Feld `layout.widgets[i].config.<name>`. Der Konfigurations-Dialog prüft gegen dasselbe Schema und
@@ -352,7 +394,7 @@ sehen ein aufgeräumtes, gestapeltes Grundset; höhere Stufen erhalten additiv m
 export const DEFAULT_WIDGETS_BY_LEVEL: Record<ExperienceLevel, WidgetKey[]> = {
   beginner: [
     'quick_actions', 'tasks_today', 'care_reminders',
-    'active_plants_summary', 'daily_tip', 'winter_protection', 'weather_forecast',
+    'active_plants_summary', 'plant_grid', 'daily_tip', 'winter_protection', 'weather_forecast',
     'onboarding_progress', // nur solange Onboarding unvollständig (REQ-020)
   ],
   intermediate: [
@@ -361,7 +403,7 @@ export const DEFAULT_WIDGETS_BY_LEVEL: Record<ExperienceLevel, WidgetKey[]> = {
   ],
   expert: [
     // alle Intermediate-Widgets, plus:
-    'sensor_live', 'tank_status', 'phase_timeline', 'vpd_gauge', 'plant_grid',
+    'sensor_live', 'tank_status', 'phase_timeline', 'vpd_gauge',
   ],
 };
 ```
@@ -392,49 +434,58 @@ nicht verfügbar):
 
 ### 3.7 Frontend — Persistenz (Redux, Light-/Full-Modus)
 
-Die Dashboards des aktiven Mandanten liegen im `userPreferencesSlice` neben den Nutzereinstellungen;
-`saveDashboardLayout` schreibt die gezeigte Ansicht (heute: die erste Ansicht des Standard-Dashboards).
+Die Dashboards des aktiven Mandanten liegen in einem eigenen, nachgeladenen Slice (`dashboardsSlice`, UI-NFR-003);
+`saveDashboardLayout` schreibt die genannte Ansicht, das Verwalten (§3.2) läuft in derselben Reihenfolge wie das Speichern.
 
 - **Full-Modus:** `GET`/`PATCH …/dashboards` (§3.2). Bis die Dashboards geladen sind, zeigt die Seite den
   Ladezustand; schlägt das Laden fehl, eine Fehlermeldung mit „Erneut versuchen", und es wird nichts gespeichert.
-- **Light-Modus:** dasselbe Modell in `localStorage` (`kp-dashboards`, `dashboardLayoutStorage.ts`). Das frühere
+- **Light-Modus:** dasselbe Modell, dieselbe Verwaltung und dieselben Grenzen in `localStorage` (`kp-dashboards`, `dashboardLayoutStorage.ts`). Das frühere
   Layout (`kp-dashboard-layout`) wird genauso übernommen wie auf dem Server: beim Lesen abgeleitet, beim ersten
   Schreiben gespeichert, das alte Feld bleibt stehen.
-- **Übernahme nach der Registrierung:** Nach der Anmeldung wandert das lokale Dashboard einmalig in den aktiven
-  Mandanten, wenn dort noch kein eigenes Layout besteht. Besteht dort schon eines, gewinnt der Server, und der lokale
-  Stand wird verworfen.
+- **Übernahme nach der Registrierung (v2.2, Betreiberentscheidung 2026-12-30):** Nach der Anmeldung wandern **alle**
+  lokalen Dashboards mit ihren Ansichten und Namen in den aktiven Mandanten.
+  - Hat das Konto dort schon eigene Dashboards, werden die lokalen **angehängt**, bis die Grenze von 10 erreicht ist.
+    Was nicht passt, bleibt lokal liegen, und eine Meldung nennt die Anzahl, für dieselbe Anzahl nur einmal. Ist wieder
+    Platz, wandert es beim nächsten Start.
+  - Gibt es dort nur das nie angepasste abgeleitete Dashboard, treten die lokalen an seine Stelle, und das lokale
+    Standard-Dashboard wird der Standard.
+  - Ein nie angepasstes lokales Dashboard wird nicht übernommen.
   - **Offene Übernahme des früheren Light-Modus-Gartens (REQ-027 §7a):** Hat das Konto darüber noch zu entscheiden,
-    wartet das lokale Dashboard. Wird der Garten übernommen, wandert es in **diesen** Garten; wird abgelehnt oder ist
-    nichts offen, in den aktiven. „Später entscheiden" lässt es liegen.
-  - **Nichts geht verloren:** Der lokale Stand wird erst gelöscht, wenn der Server das Schreiben bestätigt hat oder
-    dort bereits ein eigenes Layout liegt. Jeder Fehler, auch bei der Frage nach einer offenen Übernahme, lässt ihn
-    für den nächsten Start liegen.
+    warten die lokalen Dashboards. Wird der Garten übernommen, wandern sie in **diesen** Garten; wird abgelehnt oder ist
+    nichts offen, in den aktiven. „Später entscheiden" lässt sie liegen.
+  - **Nichts geht verloren:** Jedes lokale Dashboard wird erst entfernt, wenn der Server genau dieses gespeichert hat.
+    Jeder Fehler, auch bei der Frage nach einer offenen Übernahme, lässt den Rest für den nächsten Start liegen.
 - **Abmelden und jeder Wechsel des aktiven Mandanten** (Umschalter, abgelehnter Mandant, neu geladene Mandantenliste)
-  verwerfen die geladenen Dashboards im Store. Jedes Speichern nennt die Ansicht, für die das Layout gemacht wurde; wird
-  inzwischen eine andere gezeigt, wird es abgelehnt und nichts geschrieben.
+  verwerfen die geladenen Dashboards im Store. Jedes Speichern nennt die Ansicht, für die das Layout gemacht wurde; gibt es
+  sie unter den geladenen nicht mehr, wird es abgelehnt und nichts geschrieben.
 - **Debounce:** Drag/Resize-Interaktionen werden vor dem Persistieren gebündelt (≈500 ms) — kein PATCH pro Pixel.
 
 ### 3.8 Frontend — Konfigurationsfläche (Einstellungen) + Bearbeiten-Modus
 
-**Primärfläche — `Einstellungen → Dashboard`** (`DashboardSettingsTab.tsx`, Deep-Link `/settings/display#dashboard`,
-analog `ModulesSettingsTab.tsx`):
+**`Einstellungen → Dashboard`** (`DashboardSettingsTab.tsx`, Deep-Link `/settings/display#dashboard`):
 
-- Accordion je `category`; pro Widget ein Switch „auf Dashboard anzeigen".
-- Widgets mit `hasConfig` bieten einen Konfigurations-Dialog (z.B. Standort-Auswahl für `sensor_live`,
-  Zeitraum für `harvest_forecast`).
-- **Barrierefreie Reihenfolge/Größe (UI-NFR-002):** „Nach oben/unten"-Buttons und Größen-Stepper pro Widget
-  — vollwertige, tastaturbedienbare Alternative zum Drag-and-Drop.
-- **Breakpoint-Umschalter (v1.2):** Ein Segmented-Control „Desktop / Tablet / Mobile" wählt, für welchen
-  Breakpoint (`lg`/`md`/`sm`) Reihenfolge und Größe bearbeitet werden. Ein „für alle Breakpoints
-  übernehmen"-Button kopiert die aktuelle Anordnung in die übrigen `placements`.
-- „Auf Standard zurücksetzen"-Button (→ `saveDashboardLayout(null)`).
-- Nicht verfügbare Widgets ausgegraut mit i18n-Begründung (`unavailable_reason`).
+- **Ab 600 px (v2.2)** enthält die Sektion nur den Link „Dashboards bearbeiten" zum Dashboard.
+- **Unter 600 px** bearbeitet sie die Ansicht, aus der sie geöffnet wurde, und nennt Dashboard und Ansicht beim Namen.
+  Direkt geöffnet gilt die zuletzt geöffnete Ansicht, die sich die App lokal je Mandant merkt; gibt es keine oder
+  existiert sie nicht mehr, die erste Ansicht des Standard-Dashboards. Eine Auswahl von Dashboard oder Ansicht bietet
+  die Sektion nicht.
+  - Katalog als Accordion je `category`: „Hinzufügen" je Widget, höchstens eine Instanz; ist das Widget schon da, steht
+    dort „Auf dem Dashboard". Den früheren Schalter gibt es nicht mehr.
+  - Liste der aktiven Widgets: entfernen **je Instanz**, konfigurieren (`hasConfig`), „Nach oben/unten" und Größe.
+  - „Auf Standard zurücksetzen" setzt die Ansicht zurück (`layout: null`).
+  - Nicht verfügbare Widgets ausgegraut mit i18n-Begründung (`unavailable_reason`).
+  - **Breakpoint-Umschalter (v1.2):** Ein Segmented-Control „Desktop / Tablet / Mobile" wählt, für welchen
+    Breakpoint (`lg`/`md`/`sm`) Reihenfolge und Größe bearbeitet werden. Ein „für alle Breakpoints
+    übernehmen"-Button kopiert die aktuelle Anordnung in die übrigen `placements`.
+- **Mehrere Instanzen desselben Widgets** tragen überall unterschiedliche Bezeichnungen, sichtbar und als zugänglicher
+  Name: „Aufgaben heute (1)", „Aufgaben heute (2)", gezählt nach der Reihenfolge in `widgets`, damit Umsortieren den
+  Namen nicht ändert.
 
 **Discoverability (U-004 / U-005, v1.2):**
 
-- **Deep-Link von `/dashboard` (U-004):** Im Seiten-Header sitzt neben dem „Bearbeiten"-Toggle ein
-  zweiter Icon-Button „⚙ Widgets verwalten" mit Deep-Link auf `/settings/display#dashboard`. Zusätzlich öffnet das
-  Widget-Kebab-Menü (unten) „Konfigurieren" den Config-Dialog **inline** — ohne Zwangsnavigation zu Settings.
+- **„⚙ Widgets verwalten" im Seiten-Header (U-004, v2.2):** Ab 600 px startet der Knopf den Bearbeiten-Modus mit
+  geöffnetem Widget-Katalog. Unter 600 px führt er zur Einstellungssektion und gibt ihr die gezeigte Ansicht mit. Das
+  Widget-Kebab-Menü (unten) öffnet „Konfigurieren" **inline**, ohne Umweg über die Einstellungen.
 - **First-Use-Coachmark (U-005):** Beim ersten Dashboard-Besuch erscheint ein einmaliger, schließbarer
   Hinweis („Du kannst dein Dashboard anpassen …"), gemerkt über das localStorage-Flag
   `dashboard_personalization_hint_dismissed`. Für Beginner besonders wertvoll (kleinstes Default-Set).
@@ -444,12 +495,19 @@ analog `ModulesSettingsTab.tsx`):
 - Toggle „Bearbeiten"; darunter wird `react-grid-layout` (als `ResponsiveReactGridLayout`) **erst jetzt**
   per `React.lazy()` nachgeladen; Drag-and-Drop + Resize innerhalb `min/maxSize` wirken auf den im
   Breakpoint-Umschalter gewählten Breakpoint; „Speichern"/„Abbrechen".
+- **Widget-Katalog auf dem Dashboard (v2.2, ab 600 px):** „Widget hinzufügen" im Bearbeiten-Modus öffnet einen Dialog mit
+  Suche über Name und Beschreibung, gegliedert nach `category`. Dasselbe Widget lässt sich mehrfach hinzufügen, der
+  Dialog bleibt dafür offen. Hinzugefügtes landet in der Arbeitskopie und wird erst mit „Speichern" geschrieben. Nicht
+  verfügbare Widgets sind ausgegraut mit Begründung; bei 100 Widgets ist das Hinzufügen gesperrt und erklärt. Unter
+  600 px bietet das Dashboard kein Hinzufügen an.
 - **Widget-Inhalt ist inert (Betreiberentscheidung 2026-12-26, #3375):** Solange das Layout bearbeitet
   wird, ist der Inhalt jedes Widgets inert — seine eigenen Schaltflächen und Links sind weder anklickbar
   noch per Tab erreichbar. Das Kebab-Menü und der Größen-Griff bleiben bedienbar. Die ganze Kachel ist
   der Zieh-Griff; ein Tippen auf eine Schaltfläche im Widget verlässt die Seite deshalb nicht, sondern
   greift die Kachel.
-- **Eine Sitzung gehört zu ihrer Ansicht (v2.0):** Wechselt der Garten, während eine Bearbeitung offen ist, endet sie,
+- **Eine Sitzung gehört zu ihrer Ansicht (v2.0):** Vor dem Wechsel der Ansicht fragt eine
+  Bearbeitung mit ungespeicherten Änderungen nach (UI-NFR-008 R-007), und das Verwalten von Dashboards und Ansichten ist
+  so lange gesperrt. Wechselt der Garten, während eine Bearbeitung offen ist, endet sie,
   sobald das andere Dashboard gezeigt wird. Ungespeicherte Änderungen werden nicht übernommen, und ein Hinweis sagt das.
   Bis dahin ist „Speichern" gesperrt. In der Einstellungssektion schließt sich ein offener Konfigurationsdialog.
 - **Speichern beendet die Sitzung erst bei Erfolg (UI-NFR-008 R-009, #3371):** „Speichern" wartet auf die
@@ -500,14 +558,38 @@ Beide Flächen mutieren denselben `DashboardLayout` (`widgets` + `placements[bre
   Widget-Fehler zeigt Inline-Fehler + Retry, blockiert aber nicht das gesamte Dashboard.
 - **Empty-/Loading-States:** je Widget verpflichtend (REQ-009 DoD).
 - **Leeres Dashboard (0 Widgets, U-003):** Deaktiviert der Nutzer alle Widgets (`widgets == []`), rendert
-  `/dashboard` **keine** leere Seite, sondern einen Empty-State mit CTA („Widgets auswählen" →
-  `/settings/display#dashboard`) **und** „Standard wiederherstellen" (→ `saveDashboardLayout(null)`).
+  `/dashboard` **keine** leere Seite, sondern einen Empty-State mit CTA „Widgets auswählen" (ab 600 px der
+  Bearbeiten-Modus mit geöffnetem Katalog, darunter die Einstellungssektion) **und** „Standard wiederherstellen"
+  (→ `layout: null` für die Ansicht).
 - **Initial-Load parallel, nicht sequenziell (UI-NFR-003 TTI, O-001):** `GET …/user-preferences` und
   `GET …/dashboard/widgets/catalog` werden parallel geladen; `…/dashboard/aggregated?widgets=…` startet
   sofort mit den rohen `widget_key`s aus `dashboard_layout` (nicht auf `catalog.available` warten) — die
   Verfügbarkeits-Filterung passiert client-seitig beim Rendern.
 - **PWA-Offline (UI-NFR-012):** Layout ist lokal gecacht → Dashboard ist offline sofort strukturiert
   sichtbar; Widget-Daten aus Cache; KI-Widgets zeigen „Online erforderlich".
+
+### 3.10 Frontend — Adressen, Auswahl und Verwalten (v2.2, F-23)
+
+- **Adressen:** `/dashboard/<dashboard>/<ansicht>` mit `_key` und `view_id`, nicht mit Namen: Umbenennen bricht kein
+  Lesezeichen. `/dashboard` zeigt die erste Ansicht des Standard-Dashboards und bleibt stehen (kein Umleiten, es ist die
+  Startadresse der App); `/dashboard/<dashboard>` zeigt dessen erste Ansicht.
+- **Unbekannte oder gelöschte Adresse:** 404-Seite mit Link zum Standard-Dashboard (UI-NFR-005 R-018) und dem Hinweis, dass
+  das Dashboard zu einem anderen Garten gehören kann. Die App wechselt den Garten nicht selbst. Solange geladen wird,
+  erscheint keine 404-Seite, und ein Ladefehler ist keine 404.
+- **Gartenwechsel:** führt von einer Ansichtsadresse zu `/dashboard`; die alte Adresse gibt es im neuen Garten nicht.
+- **Auswahl:** oben das Dashboard, darunter die Ansichten als Tabs (mobil scrollbar), jeder Tab ein Link. Bei nur einem
+  Dashboard steht sein Name, bei nur einer Ansicht entfallen die Tabs.
+- **Verwalten auf jeder Breite:** je ein Menü für Dashboard und Ansicht mit Anlegen, Umbenennen, Duplizieren,
+  Verschieben (Dashboards „Nach oben"/„Nach unten", Ansichten „Nach links"/„Nach rechts"), Zurücksetzen und Löschen; am Dashboard zusätzlich „Als Standard festlegen". Kein Schritt braucht
+  Ziehen, jedes Ziel misst mindestens 48 px.
+- **Dialoge gehören zu dem, wofür sie geöffnet wurden:** Zeigt die Seite inzwischen etwas anderes, weil die Dashboards
+  anderswo geändert wurden, schließt sich der Dialog mit einem Hinweis; er ändert nie das, was stattdessen gezeigt wird.
+- **Rückfragen:** vor Löschen und Zurücksetzen, auch bei „Standard wiederherstellen" im leeren Dashboard. Eine Ansicht,
+  deren Widgets nur gerade nicht verfügbar sind, gilt nicht als leer und bietet das nicht an. Das Zurücksetzen eines Dashboards nennt, wie viele weitere Ansichten es
+  löscht. Beim letzten Dashboard und bei der letzten Ansicht gibt es nur Zurücksetzen.
+- **Anlegen:** Name und Start: leer oder Standard der Erfahrungsstufe. Die Auswahl ist eine Liste, damit weitere Starts
+  (F-53) ohne Umbau dazukommen. Eine neue Ansicht bietet dieselbe Wahl.
+- **An der Grenze** (§2.1) sagt eine Meldung, warum nichts mehr angelegt werden kann.
 
 ## 4. Authentifizierung & Autorisierung
 
@@ -516,7 +598,7 @@ Beide Flächen mutieren denselben `DashboardLayout` (`widgets` + `placements[bre
 
 | Ressource/Endpoint | Lesen | Schreiben | Löschen/Reset |
 |--------------------|-------|-----------|---------------|
-| Eigene Dashboards (`…/dashboards`) | Alle Rollen | Alle Rollen | Alle Rollen (`layout: null`) |
+| Eigene Dashboards und Ansichten (`…/dashboards`) | Alle Rollen | Alle Rollen (auch anlegen, sortieren, Standard) | Alle Rollen |
 | `dashboard_layout` (Teil der eigenen `UserPreference`, ältere Clients) | Alle Rollen | Alle Rollen | Alle Rollen (via PATCH `null`) |
 
 > Die Rollenangaben folgen REQ-049 §3.1. Der Zusatz „nur den eigenen" ist **kein** Rollenbegriff — „Eigentümer (self)" stand hier bis #1216 als einer — sondern ein Prädikat auf Service-Ebene: jede Rolle erreicht ausschließlich ihre eigenen Dashboards, und das erzwingt der Service, nicht die Rechtetabelle. Auch Beobachter schreiben (v2.0): Ein Dashboard ist eine persönliche Ansicht, keine Mandantendatei. API-Schlüssel, ob auf einen Mandanten beschränkt oder nicht, werden auf allen `…/dashboards`-Routen mit 403 abgelehnt: Ein Dashboard gehört zur Oberfläche, nicht zu einer Integration.
@@ -579,17 +661,22 @@ Beide Flächen mutieren denselben `DashboardLayout` (`widgets` + `placements[bre
 
 - [ ] **Widget-Katalog synchron:** Contract-Test stellt sicher, dass Frontend-Katalog, Backend-Katalog und
       `dashboard-widgets.json` in allen Feldern deckungsgleich sind (Größen, Modul-Bindung, Einstellungsschema, §3.3a).
-- [ ] **Hinzufügen/Entfernen:** Nutzer kann Widgets aus dem Katalog im Settings-Tab an-/abwählen; Änderung
-      persistiert und ist nach Reload sichtbar.
+- [ ] **Hinzufügen/Entfernen:** Ab 600 px über den Katalog auf dem Dashboard, dasselbe Widget auch mehrfach; darunter in
+      der Einstellungssektion, je Widget eine Instanz. Entfernt wird je Instanz.
+- [ ] **Verwalten (v2.2):** Dashboards und Ansichten lassen sich auf jeder Breite anlegen, umbenennen, duplizieren,
+      sortieren, zurücksetzen und löschen; Grenzen, letztes Dashboard, letzte Ansicht und Standard wie in §2.1 und §3.2.
+- [ ] **Bisheriges Layout beim Anlegen (v2.2):** Wer vor dem ersten Speichern ein zweites Dashboard anlegt, behält das
+      bisherige.
+- [ ] **Adressen (v2.2):** Jede Ansicht ist unter ihrer Adresse erreichbar, eine unbekannte ist 404 (§3.10).
 - [ ] **Anordnen (Drag-and-Drop):** Im Bearbeiten-Modus auf `/dashboard` lassen sich Widgets per Maus/Touch
       verschieben und in der Größe (innerhalb `min/maxSize`) ändern.
 - [ ] **Pro-Breakpoint-Layouts (v1.2):** Der Breakpoint-Umschalter (Desktop/Tablet/Mobile) bearbeitet
       `placements[lg|md|sm]` getrennt; ein fehlender Breakpoint wird aus `lg` abgeleitet; „für alle
       übernehmen" kopiert die aktuelle Anordnung. `widgets` (welche Widgets) bleibt breakpoint-übergreifend gleich.
-- [ ] **Discoverability (v1.2, U-004/U-005):** „⚙ Widgets verwalten"-Deep-Link im `/dashboard`-Header →
-      `/settings/display#dashboard`; einmaliger First-Use-Coachmark (localStorage `dashboard_personalization_hint_dismissed`).
+- [ ] **Discoverability (U-004/U-005):** „⚙ Widgets verwalten" im `/dashboard`-Header öffnet ab 600 px den Katalog,
+      darunter die Einstellungssektion; einmaliger First-Use-Coachmark (localStorage `dashboard_personalization_hint_dismissed`).
 - [ ] **Barrierefreie Alternative (UI-NFR-002):** Reihenfolge und Größe sind vollständig über
-      Tastatur/Buttons im Settings-Tab steuerbar — ohne Drag-and-Drop.
+      Tastatur/Menü steuerbar, ab 600 px im Bearbeiten-Modus, darunter in der Einstellungssektion — ohne Drag-and-Drop.
 - [ ] **Per-Widget-Konfiguration:** Widgets mit `hasConfig` bieten einen Konfig-Dialog; Config wird in
       `widget.config` persistiert und beim Rendern angewendet.
 - [ ] **Default aus Erfahrungsstufe:** Ohne gespeichertes Layout rendert das aus `experience_level`
@@ -603,7 +690,7 @@ Beide Flächen mutieren denselben `DashboardLayout` (`widgets` + `placements[bre
 - [ ] **Gleichzeitige Änderung:** Eine veraltete `base_revision` ist 409 und überschreibt nichts.
 - [ ] **Lebenszyklus (§4.1):** Löschung mit Mitgliedschaft, Mandant und Konto; Auskunft ja, Mandanten-Archiv nein.
 - [ ] **Light-Modus (REQ-027):** Layout wird in `localStorage` gehalten; `community_activity` nicht
-      wählbar; `daily_tip` nur mit Whitelist-AI-Provider. Signup-Migration übernimmt lokales Layout.
+      wählbar; `daily_tip` nur mit Whitelist-AI-Provider. Die Übernahme nach der Registrierung bringt alle lokalen Dashboards mit (§3.7).
 - [ ] **Gating (REQ-042/REQ-024):** Widget, dessen Modul ausgeblendet oder dessen Datenquelle nicht
       erlaubt ist, erscheint im Settings-Tab ausgegraut (mit Begründung) und wird nicht gerendert.
 - [ ] **Nicht verfügbare Widgets:** Ein unbekanntes oder gesperrtes Widget bleibt beim Speichern erhalten, ist in der
@@ -623,8 +710,8 @@ Beide Flächen mutieren denselben `DashboardLayout` (`widgets` + `placements[bre
 **Szenario 1: Widget hinzufügen und anordnen**
 ```
 GIVEN: Nutzer (Full-Modus) mit Default-Layout (ohne gespeichertes dashboard_layout)
-WHEN:  Nutzer aktiviert im Settings-Tab das Widget "sensor_live" und verschiebt es
-       im Bearbeiten-Modus an Position (0,0)
+WHEN:  Nutzer fügt im Bearbeiten-Modus das Widget "sensor_live" aus dem Katalog hinzu,
+       verschiebt es an Position (0,0) und speichert
 THEN:  - PATCH …/dashboards/{key}/views/{view_id} persistiert das Layout mit "sensor_live" @ (0,0)
        - Nach Reload zeigt /dashboard "sensor_live" oben links
        - Alle übrigen Default-Widgets bleiben erhalten
@@ -674,13 +761,12 @@ GIVEN: Anonymer Light-Modus-Nutzer passt sein Dashboard an
 WHEN:  Layout gespeichert, danach Registrierung (Light → Full)
 THEN:  - Vor Signup liegt das Layout in localStorage (kein Backend-Call)
        - "community_activity" war nicht wählbar
-       - Nach Signup ist das lokale Layout einmalig auf den Server migriert
-         (localStorage danach geleert)
+       - Nach Signup steht das lokale Dashboard im aktiven Garten (§3.7) und ist erst danach lokal entfernt
 ```
 
 **Szenario 7: Barrierefreie Reihenfolge (UI-NFR-002)**
 ```
-GIVEN: Nutzer navigiert per Tastatur in den Dashboard-Settings-Tab
+GIVEN: Nutzer öffnet unter 600 px per Tastatur die Einstellungssektion Dashboard
 WHEN:  Fokus auf Widget "tasks_today", Aktivierung des "Nach oben"-Buttons
 THEN:  - Widget rückt in der Reihenfolge eine Position nach oben
        - Änderung ist ohne Maus/Drag-and-Drop möglich und wird persistiert
@@ -698,11 +784,11 @@ THEN:  - "harvest_forecast" zeigt Inline-Fehler + Retry-Button
 
 **Szenario 9: Leeres Dashboard (0 Widgets)**
 ```
-GIVEN: Nutzer entfernt im Settings-Tab alle Widgets (dashboard_layout.widgets == [])
+GIVEN: Nutzer entfernt alle Widgets der Ansicht (layout.widgets == [])
 WHEN:  /dashboard lädt
 THEN:  - Statt einer leeren Seite erscheint ein Empty-State mit Text + zwei CTAs
-       - "Widgets auswählen" verlinkt nach /settings/display#dashboard
-       - "Standard wiederherstellen" setzt dashboard_layout=null (Erfahrungsstufen-Default)
+       - "Widgets auswählen" öffnet ab 600 px den Widget-Katalog, darunter die Einstellungssektion
+       - "Standard wiederherstellen" setzt layout=null (Erfahrungsstufen-Default)
 ```
 
 **Szenario 10: Pro-Breakpoint-Layout (v1.2)**
@@ -741,6 +827,29 @@ GIVEN: Mitglied mit eigenem Dashboard in Mandant A und Mandant B
 WHEN:  Das Mitglied verlässt A
 THEN:  - Sein Dashboard in A ist gelöscht, das in B unverändert
        - Nach einem erneuten Beitritt zu A erscheint wieder das abgeleitete erste Dashboard
+```
+
+**Szenario 14: Zweites Dashboard vor dem ersten Speichern (v2.2)**
+```
+GIVEN: Nutzer mit bisherigem Layout; im Mandanten ist noch kein Dashboard gespeichert
+WHEN:  Nutzer legt das Dashboard "Balkon" an
+THEN:  - GET …/dashboards liefert zwei: das bisherige (weiter Standard, Layout unverändert) und "Balkon"
+```
+
+**Szenario 15: Übernahme neben eigenen Dashboards (v2.2)**
+```
+GIVEN: Drei lokale Dashboards aus dem Light-Modus; das Konto hat im aktiven Garten schon acht
+WHEN:  Nutzer meldet sich an
+THEN:  - Zwei lokale Dashboards stehen als neuntes und zehntes im Garten, die acht sind unverändert
+       - Das dritte bleibt lokal gespeichert, eine Meldung nennt es
+```
+
+**Szenario 16: Letztes Dashboard (v2.2)**
+```
+GIVEN: Ein einziges Dashboard mit drei Ansichten
+WHEN:  Nutzer öffnet das Menü des Dashboards
+THEN:  - Löschen gibt es nicht; Zurücksetzen fragt nach und nennt zwei weitere Ansichten
+       - Danach hat das Dashboard eine Ansicht mit dem Standard der Erfahrungsstufe, sein Name ist unverändert
 ```
 
 ---

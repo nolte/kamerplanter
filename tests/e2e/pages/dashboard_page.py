@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from typing import Any
 from urllib.parse import urlparse
 
@@ -255,6 +256,24 @@ class DashboardPage(BasePage):
     #: points to the order/size controls in the settings, takes its place.
     EDIT_PHONE_HINT = (By.CSS_SELECTOR, "[data-testid='dashboard-edit-phone-hint']")
     MANAGE_LINK = (By.CSS_SELECTOR, "[data-testid='dashboard-manage-link']")
+    #: The settings entry of the sidebar: a way off the page that exists at every width.
+    NAV_SETTINGS = (By.CSS_SELECTOR, "[data-testid='nav-settings']")
+
+    # REQ-045 §3.10 -- several dashboards and views, each at an address of its own.
+    VIEW_TABS = (By.CSS_SELECTOR, "[data-testid='dashboard-tabs'] [role='tab']")
+    NAME_DIALOG = (By.CSS_SELECTOR, "[data-testid='dashboard-name-dialog']")
+    CONFIRM_DIALOG_CONFIRM = (By.CSS_SELECTOR, "[data-testid='confirm-dialog-confirm']")
+    NOT_FOUND = (By.CSS_SELECTOR, "[data-testid='not-found-page']")
+    NOT_FOUND_HOME = (By.CSS_SELECTOR, "[data-testid='error-go-home']")
+
+    # REQ-045 §3.8 -- the widget catalog, offered on the dashboard from 600 px.
+    ADD_WIDGET = (By.CSS_SELECTOR, "[data-testid='dashboard-add-widget']")
+    CATALOG = (By.CSS_SELECTOR, "[data-testid='widget-catalog-dialog']")
+    CATALOG_SEARCH = (By.CSS_SELECTOR, "[data-testid='widget-catalog-search']")
+    CATALOG_ITEMS = (By.CSS_SELECTOR, "[data-testid^='widget-catalog-item-']")
+    CATALOG_CLOSE = (By.CSS_SELECTOR, "[data-testid='widget-catalog-close']")
+    #: The care widget has loaded and has nothing to list (REQ-009 §1.8).
+    CARE_WIDGET_EMPTY = (By.CSS_SELECTOR, "[data-testid='widget-care_reminders-empty']")
     PAGE_TITLE = (By.CSS_SELECTOR, "[data-testid='dashboard-page'] [data-testid='page-title']")
 
     def __init__(self, driver: WebDriver, base_url: str) -> None:
@@ -274,6 +293,25 @@ class DashboardPage(BasePage):
         which do not exist at all until the same commit that mounts the root.
         """
         self.wait_for_element(self.WIDGET_QUICK_ACTIONS, timeout=timeout)
+
+    def wait_until_settled(self, timeout: int = DEFAULT_TIMEOUT) -> None:
+        """Wait until the dashboard is loaded and no colour is fading any more.
+
+        "Edit" is disabled until the dashboard is loaded and then fades to its
+        enabled colour. A contrast scan inside those 250 ms measures a colour
+        nobody reads, on a button that is no longer exempt as disabled.
+        """
+        self.wait_for_quick_actions_widget(timeout=timeout)
+        self.poll(timeout).until(
+            lambda d: d.execute_script(
+                """
+                const edit = document.querySelector('[data-testid="dashboard-edit-toggle"]');
+                return !edit?.disabled
+                  && !document.getAnimations().some((a) => a instanceof CSSTransition);
+                """
+            ),
+            message="the dashboard did not settle: its edit button stayed disabled or a colour kept fading",
+        )
 
     def get_welcome_text(self) -> str:
         return self.wait_for_element_visible(self.WELCOME).text
@@ -450,14 +488,15 @@ class DashboardPage(BasePage):
             self.driver.find_elements(*self.EDIT_CANCEL)
         )
 
-    def leave_through_manage_link(self, timeout: int = DEFAULT_TIMEOUT) -> str:
-        """Click "Widgets verwalten" and return how the navigation ended.
+    def leave_through_settings(self, timeout: int = DEFAULT_TIMEOUT) -> str:
+        """Click "Einstellungen" in the sidebar and return how the navigation ended.
 
         ``"left"`` when the browser is off the dashboard, ``"asked"`` when the
         unsaved-changes dialog stopped it. Both are named outcomes; the wait
         ends on whichever comes first.
         """
-        self.wait_and_click(self.MANAGE_LINK, timeout=timeout)
+        self.ensure_sidebar_open(timeout=timeout)
+        self.scroll_and_click(self.wait_for_element(self.NAV_SETTINGS, timeout=timeout))
 
         def _outcome(driver: WebDriver) -> str | bool:
             if driver.find_elements(*self.CONFIRM_DIALOG):
@@ -468,7 +507,7 @@ class DashboardPage(BasePage):
 
         return self.poll(timeout).until(
             _outcome,
-            message="clicking 'Widgets verwalten' neither left the dashboard nor asked",
+            message="clicking 'Einstellungen' neither left the dashboard nor asked",
         )
 
     def stay_on_page(self, timeout: int = DEFAULT_TIMEOUT) -> None:
@@ -522,3 +561,185 @@ class DashboardPage(BasePage):
         """Return whether the "Widgets verwalten" link is shown, and its box size."""
         link = self.wait_for_element_visible(self.MANAGE_LINK)
         return {"displayed": link.is_displayed(), **link.size}
+
+    # ── Dashboards and views (REQ-045 §3.10) ──────────────────────────────
+
+    def current_path(self) -> str:
+        """The path of the address shown, without a trailing slash."""
+        return urlparse(self.driver.current_url).path.rstrip("/")
+
+    def open_address(self, path: str) -> None:
+        """Load *path* like a bookmark: a full page load, not a step of the router."""
+        self.navigate(path)
+
+    def wait_for_shown(self, name: str, timeout: int = DEFAULT_TIMEOUT) -> None:
+        """Wait until the page title names *name* (a dashboard, or one of its views)."""
+        self.poll(timeout).until(
+            lambda d: any(name in (el.text or "") for el in d.find_elements(*self.PAGE_TITLE)),
+            message=f"the page title never named {name!r}",
+        )
+
+    def view_names(self) -> list[str]:
+        """The tabs of the shown dashboard; empty when it has one view only."""
+        return [tab.text for tab in self.driver.find_elements(*self.VIEW_TABS)]
+
+    def wait_for_view_names(self, names: list[str], timeout: int = DEFAULT_TIMEOUT) -> None:
+        """Wait until the tabs read *names*, in this order."""
+        self.poll(timeout).until(
+            lambda _d: self.view_names() == names,
+            message=f"the tabs never read {names}",
+        )
+
+    def choose_by_keyboard(self, scope: str, action: str, timeout: int = DEFAULT_TIMEOUT) -> None:
+        """Choose *action* in the menu of the ``dashboard`` or the ``view``, with keys only.
+
+        Enter opens the menu, which takes the focus; the arrow keys move it to
+        the entry, which is where a pointer-only menu would fail.
+        """
+        button = (By.CSS_SELECTOR, f"[data-testid='dashboard-manage-{scope}']")
+        self.wait_for_element_clickable(button, timeout=timeout).send_keys(Keys.ENTER)
+        wanted = f"dashboard-manage-{scope}-{action}"
+        self.wait_for_element_visible(
+            (By.CSS_SELECTOR, f"[data-testid='{wanted}']"), timeout=timeout
+        )
+        self.poll(timeout).until(
+            lambda d: d.switch_to.active_element.get_attribute("role") == "menuitem",
+            message="opening the menu did not move the focus into it",
+        )
+        for _ in range(len(self.driver.find_elements(By.CSS_SELECTOR, "[role='menuitem']"))):
+            focused = self.driver.switch_to.active_element
+            if focused.get_attribute("data-testid") == wanted:
+                focused.send_keys(Keys.ENTER)
+                return
+            focused.send_keys(Keys.ARROW_DOWN)
+        raise AssertionError(f"the arrow keys never reached {wanted!r}")
+
+    def name_by_keyboard(self, name: str, timeout: int = DEFAULT_TIMEOUT) -> None:
+        """Type *name* into the name dialog, which has the focus when it opens, and confirm with Enter."""
+        self.wait_for_element_visible(self.NAME_DIALOG, timeout=timeout)
+        self.poll(timeout).until(
+            lambda d: d.switch_to.active_element.tag_name == "input",
+            message="the name field did not take the focus when the dialog opened",
+        )
+        field = self.driver.switch_to.active_element
+        field.send_keys(Keys.CONTROL, "a")
+        field.send_keys(name)
+        field.send_keys(Keys.ENTER)
+        self.poll(timeout).until(
+            lambda d: not d.find_elements(*self.NAME_DIALOG),
+            message=f"the name dialog did not close after naming {name!r}",
+        )
+
+    def confirm_by_keyboard(self, timeout: int = DEFAULT_TIMEOUT) -> None:
+        """Answer the confirmation dialog with its confirming button, with Enter."""
+        self.wait_for_element_clickable(self.CONFIRM_DIALOG_CONFIRM, timeout=timeout).send_keys(
+            Keys.ENTER
+        )
+        self.poll(timeout).until(
+            lambda d: not d.find_elements(*self.CONFIRM_DIALOG),
+            message="the confirmation dialog did not close",
+        )
+
+    def measure_view_controls(self) -> dict[str, dict[str, float]]:
+        """Width and height of the two menu buttons and of every tab."""
+        controls = {
+            scope: self.wait_for_element_visible(
+                (By.CSS_SELECTOR, f"[data-testid='dashboard-manage-{scope}']")
+            )
+            for scope in ("dashboard", "view")
+        }
+        controls |= {f"tab {tab.text}": tab for tab in self.driver.find_elements(*self.VIEW_TABS)}
+        return {name: element.rect for name, element in controls.items()}
+
+    def is_not_found_shown(self, timeout: int = DEFAULT_TIMEOUT) -> bool:
+        """Whether the "not found" page appears within *timeout*."""
+        return self.is_visible_within(self.NOT_FOUND, timeout=timeout)
+
+    def go_home_from_not_found(self, timeout: int = DEFAULT_TIMEOUT) -> None:
+        """Follow the link of the "not found" page to the dashboard."""
+        self.wait_and_click(self.NOT_FOUND_HOME, timeout=timeout)
+        self.wait_for_element(self.PAGE, timeout=timeout)
+
+    # ── Widget catalog (REQ-045 §3.8) ─────────────────────────────────────
+
+    def open_catalog(self, timeout: int = DEFAULT_TIMEOUT) -> None:
+        """Open the catalog with the gear; that starts an edit session."""
+        self.wait_and_click(self.MANAGE_LINK, timeout=timeout)
+        self.wait_for_element_visible(self.CATALOG, timeout=timeout)
+
+    def search_catalog(
+        self, text: str, expected: list[str], timeout: int = DEFAULT_TIMEOUT
+    ) -> None:
+        """Search the catalog and wait until it offers exactly the widgets *expected*."""
+        self.wait_for_element_visible(self.CATALOG_SEARCH, timeout=timeout).send_keys(text)
+        self.poll(timeout).until(
+            lambda d: (
+                [
+                    (el.get_attribute("data-testid") or "").removeprefix("widget-catalog-item-")
+                    for el in d.find_elements(*self.CATALOG_ITEMS)
+                ]
+                == expected
+            ),
+            message=f"searching {text!r} never left exactly {expected}",
+        )
+
+    def add_from_catalog(self, widget_key: str) -> None:
+        """Press "Hinzufügen" of *widget_key* in the open catalog."""
+        self.wait_and_click((By.CSS_SELECTOR, f"[data-testid='widget-catalog-add-{widget_key}']"))
+
+    def close_catalog(self, timeout: int = DEFAULT_TIMEOUT) -> None:
+        """Close the catalog; the edit session stays open."""
+        self.wait_and_click(self.CATALOG_CLOSE, timeout=timeout)
+        self.poll(timeout).until(
+            lambda d: not d.find_elements(*self.CATALOG),
+            message="the widget catalog did not close",
+        )
+
+    def widget_menu_names(self, widget_key: str) -> list[str]:
+        """The accessible names of the tile menus of *widget_key*, one per widget of this kind."""
+        return [
+            el.get_attribute("aria-label") or ""
+            for el in self.driver.find_elements(
+                By.CSS_SELECTOR,
+                f"[data-testid='dashboard-edit-grid'] [data-testid='widget-menu-{widget_key}']",
+            )
+        ]
+
+    def keep_dashboard_locally(self, dashboard: dict[str, Any]) -> None:
+        """Make *dashboard* the browser's own, where light mode keeps them (``lib/localDashboards.ts``)."""
+        self.driver.execute_script(
+            "window.localStorage.setItem('kp-dashboards', arguments[0]);", json.dumps([dashboard])
+        )
+
+    # -- Care reminders in the widget (REQ-009 §1.8) -----------------------------
+
+    @staticmethod
+    def _care_reminder(plant_key: str, reminder_type: str) -> tuple[str, str]:
+        return (By.CSS_SELECTOR, f"[data-testid='care-reminder-{plant_key}-{reminder_type}']")
+
+    def wait_for_care_reminder(
+        self, plant_key: str, reminder_type: str, timeout: int = DEFAULT_TIMEOUT
+    ) -> None:
+        """Wait until the care widget lists the reminder of this plant."""
+        self.wait_for_element_visible(self._care_reminder(plant_key, reminder_type), timeout)
+
+    def care_reminder_actions(
+        self, plant_key: str, reminder_type: str
+    ) -> dict[str, tuple[float, float]]:
+        """The accessible name of every action of a listed reminder, with its size in CSS px."""
+        row = self.driver.find_element(*self._care_reminder(plant_key, reminder_type))
+        return {
+            button.accessible_name: (button.size["width"], button.size["height"])
+            for button in row.find_elements(By.TAG_NAME, "button")
+        }
+
+    def confirm_care_reminder(self, plant_key: str, reminder_type: str) -> None:
+        """Press "done" at a listed reminder."""
+        css = self._care_reminder(plant_key, reminder_type)[1]
+        self.wait_for_element_clickable(
+            (By.CSS_SELECTOR, f"{css} [data-testid='care-reminder-confirm']")
+        ).click()
+
+    def wait_for_no_care_reminders(self, timeout: int = DEFAULT_TIMEOUT) -> None:
+        """Wait until the care widget says that nothing is due; a failed load does not say that."""
+        self.wait_for_element_visible(self.CARE_WIDGET_EMPTY, timeout)

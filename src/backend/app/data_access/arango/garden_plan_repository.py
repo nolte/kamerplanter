@@ -55,6 +55,7 @@ from app.data_access.arango.slot_rules_fence import (
     require_fence,
     take_slot_rules,
 )
+from app.data_access.arango.species_phases import growth_phase_of
 from app.data_access.arango.tenant_scope import readable_or_null, tenant_union_with_grants_predicate
 from app.data_access.arango.transactions import StreamTransaction, TransactionCollection, stream_transaction
 from app.data_access.arango.watering_queries import last_waterings
@@ -879,12 +880,7 @@ class ArangoGardenPlanRepository(IGardenPlanRepository):
             "@plants": col.PLANT_INSTANCES,
             "@slots": col.SLOTS,
             "@has_lifecycle": col.HAS_LIFECYCLE,
-            "@consists_of": col.CONSISTS_OF,
             "@requires_profile": col.REQUIRES_PROFILE,
-            "entries": col.PHASE_SEQUENCE_ENTRIES,
-            "definitions": col.PHASE_DEFINITIONS,
-            "phases": col.GROWTH_PHASES,
-            "species": col.SPECIES,
             "tenant_key": tenant_key,
             "location": location_key,
             "limit": MAX_PHOTOPERIOD_PLANTS,
@@ -905,31 +901,7 @@ class ArangoGardenPlanRepository(IGardenPlanRepository):
                     FILTER p.location_key == @location OR (p.location_key == null AND p.slot_key IN location_slots)
                     SORT p._key ASC
                     LIMIT @limit
-                    LET entry = p.current_phase_key == null ? null : DOCUMENT(@entries, p.current_phase_key)
-                    LET definition = entry == null ? null : DOCUMENT(@definitions, entry.phase_definition_key)
-                    LET legacy = (p.current_phase_key == null OR entry != null)
-                        ? null
-                        : DOCUMENT(@phases, p.current_phase_key)
-                    LET phase_code = entry != null
-                        ? (definition == null ? null : definition.name)
-                        : (legacy == null ? null : legacy.name)
-                    // A legacy growth phase is the plant's own key: the id wins. A sequence entry carries no growth
-                    // phase id, only its definition's name - bridged to the growth phase of that name in the
-                    // species' lifecycle, and only when exactly one matches. Two or none: unknown, never guessed.
-                    // The stored species key is not proof of read access (#3274): a legacy plant may name another
-                    // tenant's private species. Both lifecycle walks start from the gated document, never the key.
-                    LET stored_species = (p.species_key == null OR p.species_key == "")
-                        ? null
-                        : DOCUMENT(@species, p.species_key)
-                    LET species = {_READABLE_STORED_SPECIES}
-                    LET candidates = (legacy != null OR phase_code == null OR species == null) ? [] : (
-                        FOR lifecycle IN 1..1 OUTBOUND species @@has_lifecycle
-                            FOR candidate IN 1..1 OUTBOUND lifecycle @@consists_of
-                                FILTER candidate.name == phase_code
-                                LIMIT 2
-                                RETURN candidate
-                    )
-                    LET growth_phase = legacy != null ? legacy : (LENGTH(candidates) == 1 ? candidates[0] : null)
+                    {growth_phase_of("p.current_phase_key", "p.species_key")}
                     // The species' photoperiod type (#2857): day-neutral plants leave the conflict, short-day ones
                     // in flowering are checked for a long-day profile.
                     LET species_lifecycle = species == null ? null : FIRST(

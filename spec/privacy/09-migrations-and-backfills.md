@@ -236,7 +236,7 @@ jemand anderes“), serverseitiges Stempeln, Marker-Regeln der Löschung, Beats 
 Phasen wie §2a: `precheck` prüft zusätzlich, dass die Modelle dieses Builds die neuen Felder mit Default `None`
 (Label: Grenze 80) tragen und dass jedes neue Schlüsselfeld im Löschinventar
 (`ErasureEngine.EXCLUDED_USER_REFERENCES` — die Felder sind bis E13 immer `null`; E13 ersetzt die Ausnahme durch
-eine Marker-Regel, sobald es stempelt) und im Mandantenexport (`TenantExportEngine.COLLECTION_REFERENCES`, Art
+eine Marker-Regel, sobald es stempelt; für `watering_events` und `watering_logs` seit F-27 geschehen) und im Mandantenexport (`TenantExportEngine.COLLECTION_REFERENCES`, Art
 `account`) deklariert ist. `apply` ist je Mandant eine Stream-Transaktion über alle Schritte; `verify` zählt alle
 Schritte erneut. Kein Request-Schema trägt ein `*_user_key` (PRIV-705, Unit-Test), die Response-Schemas sind
 unverändert.

@@ -1682,7 +1682,7 @@ REQ-030 schliesst die Zustellluecke von REQ-022 (Pflegeerinnerungen) und REQ-006
 3. Nutzer öffnet erneut das Notification-Center (ggf. nach Reload)
 
 **Erwartete Ergebnisse**:
-- **(Soll)** Die Benachrichtigung zeigt den neuen Fälligkeitstermin bzw. verschwindet aus dem "heute"-Kontext, bis der neue Termin erreicht ist
+- Die Benachrichtigung zeigt den neuen Fälligkeitstermin, ist gelesen und wird am neuen Fälligkeitstag wieder ungelesen (REQ-030 §3.8b)
 - Es existiert **kein** Duplikat; das ungelesen-Badge zählt keine veraltete "heute fällig"-Benachrichtigung mehr
 
 **Nachbedingungen**:

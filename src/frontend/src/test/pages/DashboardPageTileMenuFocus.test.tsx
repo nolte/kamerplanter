@@ -48,7 +48,7 @@ describe('DashboardPage — focus after "Configure" from the tile menu', () => {
   ])('returns to the menu button when the dialog is %s', async (_, finish) => {
     const user = userEvent.setup();
     const store = createTestStore({
-      userPreferences: { preferences: null, loading: false, error: null, dashboards: loadedDashboards(LAYOUT) },
+      dashboards: loadedDashboards(LAYOUT),
     });
     renderWithProviders(<DashboardPage />, { store });
     await user.click(await screen.findByTestId('dashboard-edit-toggle'));

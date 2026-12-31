@@ -284,21 +284,35 @@ class Toxicity(BaseModel):
     import. The flat ``Species.toxicity_severity`` field uses a *different* scale
     (low/moderate/high) and is intentionally kept separate — the two must not be
     conflated or auto-mapped.
+
+    Each group is toxic (``True``), not toxic (``False``) or unknown (``None``, the
+    default, #3456). ``False`` is a sourced claim, never a placeholder: a reader must
+    not treat ``None`` as "not toxic", so test ``is False``, not falsiness.
     """
 
-    is_toxic_cats: bool = False
-    is_toxic_dogs: bool = False
-    is_toxic_children: bool = False
+    is_toxic_cats: bool | None = Field(default=None, description="Toxic to cats; null = unknown, not 'not toxic'.")
+    is_toxic_dogs: bool | None = Field(default=None, description="Toxic to dogs; null = unknown, not 'not toxic'.")
+    is_toxic_children: bool | None = Field(
+        default=None, description="Toxic to children; null = unknown, not 'not toxic'."
+    )
     toxic_parts: list[str] = Field(default_factory=list)
     toxic_compounds: list[str] = Field(default_factory=list)
+    #: ``none`` says nothing about a group whose own value is unknown.
     severity: ToxicitySeverity | None = None
+
+    @property
+    def states_nothing(self) -> bool:
+        """Whether no group, part, compound or severity is recorded: the same as having no toxicity data."""
+        groups = (self.is_toxic_cats, self.is_toxic_dogs, self.is_toxic_children)
+        return self.severity is None and not self.toxic_parts and not self.toxic_compounds and groups == (None,) * 3
 
 
 class AllergenInfo(BaseModel):
     """Allergen properties of a species (REQ-001 — contact / pollen allergens)."""
 
-    contact_allergen: bool = False
-    pollen_allergen: bool = False
+    #: ``None`` = unknown, never "no allergen" (#3456). No migration: every value ever seeded was stated.
+    contact_allergen: bool | None = None
+    pollen_allergen: bool | None = None
 
 
 class SeedProfile(BaseModel):
@@ -463,7 +477,7 @@ class Species(BaseModel):
     toxicity: Toxicity | None = Field(
         default=None,
         description="Canonical toxicity profile (pet/child safety). Consumed on import so the "
-        "structured toxicity data is no longer lost.",
+        "structured toxicity data is no longer lost. ``None`` = unknown (#3456).",
     )
     allergen_info: AllergenInfo | None = Field(
         default=None,
@@ -614,6 +628,12 @@ class Species(BaseModel):
     updated_at: datetime | None = None
 
     model_config = {"populate_by_name": True}
+
+    @field_validator("toxicity")
+    @classmethod
+    def _toxicity_without_a_statement_is_missing(cls, v: Toxicity | None) -> Toxicity | None:
+        """One spelling of "unknown": an empty object would block the seeds, which fill only what is not stored."""
+        return None if v is None or v.states_nothing else v
 
     @field_validator(
         "direct_sow_months",

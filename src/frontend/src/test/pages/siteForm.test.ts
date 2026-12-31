@@ -12,6 +12,8 @@ import {
   isDayOfYear,
   thresholdsToFields,
   thresholdsToPayload,
+  frostDatesToFields,
+  frostDatesToPayload,
   type SiteFormData,
 } from '@/pages/standorte/siteForm';
 
@@ -36,6 +38,7 @@ const baseForm: SiteFormData = {
   timezone: 'UTC',
   ...thresholdsToFields(null),
   soil_water_capacity_default_mm_per_dm: null,
+  ...frostDatesToFields(null),
 };
 
 describe('siteForm — WEATHER_RELEVANT_SITE_TYPES SSOT', () => {
@@ -268,5 +271,62 @@ describe('INDOOR_PLAN_SITE_TYPES (REQ-053 WP 10.8, GP-FR-182)', () => {
     const both = [...INDOOR_PLAN_SITE_TYPES, ...WEATHER_RELEVANT_SITE_TYPES];
     expect(new Set(both).size).toBe(both.length);
     expect([...both].sort()).toEqual([...SITE_TYPE_VALUES].sort());
+  });
+});
+
+describe('siteForm — frost dates (#3467)', () => {
+  const site = { last_frost_date_avg: '2026-05-08', first_frost_date_avg: null, eisheilige_date: '2026-05-13' };
+  const dates = (last: { day: number | null; month: number | null }): SiteFormData => ({
+    ...baseForm,
+    frost_dates: { ...frostDatesToFields(null).frost_dates, last_frost_date_avg: last },
+  });
+
+  it('reads day and month and drops the stored year', () => {
+    expect(frostDatesToFields(site).frost_dates).toEqual({
+      last_frost_date_avg: { day: 8, month: 5 },
+      first_frost_date_avg: { day: null, month: null },
+      eisheilige_date: { day: 13, month: 5 },
+    });
+  });
+
+  it('sends only a changed date, null for a cleared one', () => {
+    const { frost_dates } = frostDatesToFields(site);
+    expect(frostDatesToPayload({ type: 'outdoor', frost_dates }, site)).toEqual({});
+    expect(
+      frostDatesToPayload(
+        {
+          type: 'outdoor',
+          frost_dates: {
+            last_frost_date_avg: { day: null, month: null },
+            first_frost_date_avg: { day: 29, month: 2 },
+            eisheilige_date: frost_dates.eisheilige_date,
+          },
+        },
+        site,
+      ),
+    ).toEqual({ last_frost_date_avg: null, first_frost_date_avg: '2000-02-29' });
+  });
+
+  it.each([
+    [{ day: 15, month: null }, 'month', 'pages.sites.frostDates.bothRequired'],
+    [{ day: null, month: 5 }, 'day', 'pages.sites.frostDates.bothRequired'],
+    [{ day: 31, month: 4 }, 'day', 'pages.sites.frostDates.noSuchDay'],
+  ])('refuses %o', async (value, field, message) => {
+    const { errors } = await runResolver(buildSiteResolver(identityT), dates(value));
+    expect(errors).toMatchObject({ frost_dates: { last_frost_date_avg: { [field]: { message } } } });
+  });
+
+  it('neither checks nor sends the dates of a type whose form hides them', async () => {
+    const hidden: SiteFormData = { ...dates({ day: 15, month: null }), type: 'indoor' };
+    const { errors } = await runResolver(buildSiteResolver(identityT), hidden);
+    expect(errors).toEqual({});
+    expect(frostDatesToPayload(hidden, site)).toEqual({});
+  });
+
+  it('accepts an empty date and 29 February', async () => {
+    for (const value of [{ day: null, month: null }, { day: 29, month: 2 }]) {
+      const { errors } = await runResolver(buildSiteResolver(identityT), dates(value));
+      expect(errors).toEqual({});
+    }
   });
 });

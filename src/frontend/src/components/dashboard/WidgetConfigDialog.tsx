@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Dialog from '@mui/material/Dialog';
 import DialogTitle from '@mui/material/DialogTitle';
@@ -9,18 +9,22 @@ import Button from '@mui/material/Button';
 import Stack from '@mui/material/Stack';
 import useMediaQuery from '@mui/material/useMediaQuery';
 import { useTheme } from '@mui/material/styles';
+import WidgetConfigField from '@/components/dashboard/WidgetConfigField';
 import { widgetDefinition, widgetLabelKey } from '@/config/dashboardWidgetCatalog';
 import { configValueError } from '@/lib/widgetConfig';
 
 export default function WidgetConfigDialog({
   open,
   widgetKey,
+  label,
   config,
   onClose,
   onSave,
 }: {
   open: boolean;
   widgetKey: string;
+  /** What the widget is called when that is more than its kind: numbered when the view holds several of the same. */
+  label?: string;
   config: Record<string, unknown>;
   onClose: () => void;
   onSave: (config: Record<string, unknown>) => void;
@@ -35,11 +39,11 @@ export default function WidgetConfigDialog({
   // as "remove this setting" (`badInput` is the only sign of it).
   const [unreadable, setUnreadable] = useState<Record<string, boolean>>({});
 
-  const change = (name: string, isNumber: boolean, text: string) =>
+  const change = (name: string, value: unknown) =>
     setDraft((prev) => {
       const next = { ...prev };
-      if (text === '') delete next[name];
-      else next[name] = isNumber ? Number(text) : text;
+      if (value === undefined) delete next[name];
+      else next[name] = value;
       return next;
     });
   const errorOf = ([name, rule]: (typeof fields)[number]) => {
@@ -64,7 +68,7 @@ export default function WidgetConfigDialog({
       data-testid="widget-config-dialog"
     >
       <DialogTitle id="widget-config-dialog-title">
-        {t('dashboard.config.title', { widget: t(widgetLabelKey(widgetKey)) })}
+        {t('dashboard.config.title', { widget: label ?? t(widgetLabelKey(widgetKey)) })}
       </DialogTitle>
       <DialogContent>
         <Stack spacing={2} sx={{ mt: 1 }}>
@@ -78,29 +82,16 @@ export default function WidgetConfigDialog({
           )}
           {fields.map((field, idx) => {
             const [name, rule] = field;
-            const isNumber = rule.type === 'integer';
-            const error = errorOf(field);
-            const range = isNumber && t('dashboard.config.range', { min: rule.minimum, max: rule.maximum });
             return (
-              <TextField
+              <WidgetConfigField
                 key={name}
-                label={t(`dashboard.config.fields.${name}`, { defaultValue: name })}
-                type={isNumber ? 'number' : 'text'}
+                name={name}
+                rule={rule}
+                value={draft[name]}
+                error={errorOf(field)}
                 autoFocus={idx === 0}
-                value={(draft[name] as string | number | undefined) ?? ''}
-                onChange={(e) => change(name, isNumber, e.target.value)}
-                error={error !== null}
-                helperText={error ? t(error.messageKey, { ...error.values }) : range}
-                fullWidth
-                slotProps={{
-                  htmlInput: {
-                    // Not `onChange`: React leaves it out while the reported value stays empty.
-                    onInput: ({ currentTarget }: FormEvent<HTMLInputElement>) =>
-                      setUnreadable((prev) => ({ ...prev, [name]: currentTarget.validity.badInput })),
-                    'data-testid': `config-field-${name}`,
-                    ...(isNumber ? { inputMode: 'numeric', min: rule.minimum, max: rule.maximum } : {}),
-                  },
-                }}
+                onChange={(value) => change(name, value)}
+                onUnreadable={(isUnreadable) => setUnreadable((prev) => ({ ...prev, [name]: isUnreadable }))}
               />
             );
           })}

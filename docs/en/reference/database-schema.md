@@ -51,7 +51,7 @@ The array is optional in `SpeciesCreate` (default: empty list) and always presen
 
 #### Species — field `toxicity` / `allergen_info`
 
-The `toxicity` object field captures a species' toxicity separately for cats, dogs and children (`is_toxic_cats`/`is_toxic_dogs`/`is_toxic_children`), the affected plant parts (`toxic_parts`), the responsible compounds (`toxic_compounds`) and the severity (`severity`: `none`/`mild`/`moderate`/`severe`). `allergen_info` adds contact- and pollen-allergen flags. The flat passthrough field `toxicity_severity` (`low`/`moderate`/`high`) is preserved from historical data and is **not** mapped onto `toxicity.severity`. All fields are optional (`null` when not maintained).
+The `toxicity` object field captures a species' toxicity separately for cats, dogs and children (`is_toxic_cats`/`is_toxic_dogs`/`is_toxic_children`), the affected plant parts (`toxic_parts`), the responsible compounds (`toxic_compounds`) and the severity (`severity`: `none`/`mild`/`moderate`/`severe`). `allergen_info` adds contact- and pollen-allergen flags. There, too, `null` means unknown. Each of the three groups is `true` (toxic), `false` (confirmed not toxic) or `null`/absent (unknown, the default); never read unknown as "not toxic". Migration v0121 keeps the values it turned into unknown in `toxicity_before_v0121`. The flat passthrough field `toxicity_severity` (`low`/`moderate`/`high`) is preserved from historical data and is **not** mapped onto `toxicity.severity`. All fields are optional (`null` when not maintained).
 
 #### Species — field `seed_profile`
 
@@ -175,7 +175,7 @@ planned → active → harvesting → completed
 
 | Collection | Description | Key fields |
 |-----------|-------------|-----------|
-| `propagation_events` | Propagation events — currently only the automatic pup-clone case (D10) | `method` (`clone`), `parent_plant_keys[]`, `child_plant_keys[]`, `happened_at` |
+| `propagation_events` | Propagation events — recorded by you or by the automatic pup (D10) | `method`, `parent_plant_keys[]`, `child_plant_keys[]`, `happened_at` |
 
 ### Miscellaneous
 
@@ -227,7 +227,7 @@ planned → active → harvesting → completed
 | `current_phase` | `plant_instances` | `growth_phases` | Current phase of plant |
 | `phase_history_edge` | `plant_instances` | `phase_histories` | Plant's phase history |
 | `follows_plan` | `plant_instances` | `nutrient_plans` | Plant follows nutrient plan |
-| `descended_from` | `plant_instances` (pup) | `plant_instances` (mother) | Genetic lineage — currently only the automatic pup-clone case for monocarpic plants (REQ-017) |
+| `descended_from` | `plant_instances` (descendant) | `plant_instances` (parent) | Genetic lineage from propagation events and automatic pups. `relationship`: `clone`, `seed_mother`, `seed_father`, `rootstock` or `division`; `propagation_event_key`: the event that created the edge (REQ-017) |
 
 ### Planting Run Graph
 

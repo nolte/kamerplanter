@@ -190,6 +190,7 @@ class TaskCompletionEngine:
             return None  # a watering event is a volume on plants; a bare "gegossen" is the care event alone
         watering = WateringEvent(
             tenant_key=event.tenant_key,
+            performed_by_user_key=event.performed_by_user_key,
             watered_at=event.performed_at,
             application_method=ApplicationMethod.DRENCH,
             volume_liters=litres,
@@ -243,6 +244,7 @@ class TaskCompletionEngine:
             used.append(FeedingEventFertilizer(fertilizer_key=product_key, ml_applied=round(product_ml, 3)))
         feeding = FeedingEvent(
             tenant_key=event.tenant_key,
+            performed_by_user_key=event.performed_by_user_key,
             plant_key=plant_keys[0] if plant_keys else "",
             timestamp=event.performed_at,
             application_method=ApplicationMethod.DRENCH if product_ml is not None else ApplicationMethod.TOP_DRESS,

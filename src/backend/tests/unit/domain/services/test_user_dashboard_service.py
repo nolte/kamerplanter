@@ -6,7 +6,16 @@ from typing import Any
 
 import pytest
 
-from app.common.exceptions import DashboardRevisionConflictError, NotFoundError, ValidationError
+from app.common.exceptions import (
+    DashboardLimitReachedError,
+    DashboardRevisionConflictError,
+    DashboardStructureConflictError,
+    DashboardViewLimitReachedError,
+    LastDashboardError,
+    LastDashboardViewError,
+    NotFoundError,
+    ValidationError,
+)
 from app.domain.models.user_dashboard import DashboardView, UserDashboard
 from app.domain.models.user_preference import DashboardLayout, DashboardWidgetInstance, WidgetPlacement
 from app.domain.services.user_dashboard_service import (
@@ -208,6 +217,10 @@ def test_an_unknown_widget_is_stored_as_sent() -> None:
         ("weather_forecast", {"location": "x" * 201}, "location"),
         ("weather_forecast", {"location": None}, "location"),
         ("tasks_today", {"colour": "red"}, "colour"),
+        ("tasks_today", {"include_overdue": 1}, "include_overdue"),
+        ("care_reminders", {"range_days": 5}, "range_days"),
+        ("care_reminders", {"range_days": False}, "range_days"),
+        ("care_reminders", {"reminder_type": "pest_check"}, "reminder_type"),
     ],
 )
 def test_an_invalid_config_of_a_known_widget_is_422(widget: str, config: dict[str, Any], field: str) -> None:
@@ -244,6 +257,18 @@ def test_a_valid_config_is_stored() -> None:
     assert saved.views[0].layout.widgets[0].config == {"timeframe_days": 365}
 
 
+def test_the_care_widgets_take_their_settings_and_a_location_that_may_be_gone() -> None:
+    """F-24: a location deleted later must not block saving the view it is stored in."""
+    service, _ = _world()
+    (mine,) = service.list_dashboards("ana", tenant_key="t1")
+    config = {"location_key": "deleted", "limit": 3, "include_overdue": False}
+
+    saved = _save(service, mine, _layout("tasks_today", config=config), base=0)
+
+    assert saved.views[0].layout is not None
+    assert saved.views[0].layout.widgets[0].config == config
+
+
 def test_a_config_nobody_ever_checked_does_not_lock_the_view() -> None:
     """The old layout took any config; what the read hands out must be accepted when it comes back."""
     before = _layout("harvest_forecast", config={"timeframe_days": 0, "colour": "red"})
@@ -273,3 +298,220 @@ def test_an_oversized_view_is_422() -> None:
         _save(service, mine, twice, base=1)
 
     assert repo.writes == 1
+
+
+# ── Managing dashboards and views (v2.2, F-23) ──
+
+
+def _create(service: UserDashboardService, name: str | None = "Balkon", *layouts: DashboardLayout | None, **owner: str):
+    owner = {"user_key": "ana", "tenant_key": "t1"} | owner
+    views = [DashboardView(view_id="same", name=f"V{i}", layout=layout) for i, layout in enumerate(layouts or (None,))]
+    return service.create_dashboard(name=name, views=views, **owner)
+
+
+def _mine(service: UserDashboardService) -> list[UserDashboard]:
+    return service.list_dashboards("ana", tenant_key="t1")
+
+
+_ANA = {"user_key": "ana", "tenant_key": "t1"}
+
+
+def test_creating_a_second_dashboard_keeps_the_layout_of_before() -> None:
+    before = _layout("tasks_today", "plant_grid")
+    service, _ = _world(ana=before)
+    (derived,) = _mine(service)
+
+    created = _create(service)
+
+    first, second = _mine(service)
+    assert (first.key, first.is_default) == (derived.key, True)
+    assert [(v.view_id, v.revision, v.layout) for v in first.views] == [(derived.views[0].view_id, 0, before)]
+    assert (second.key, second.is_default) == (created.key, False)
+
+
+def test_only_an_untouched_dashboard_is_replaced() -> None:
+    def _take_over(service: UserDashboardService) -> UserDashboard:
+        return service.create_dashboard(
+            name="Lokal",
+            views=[DashboardView(view_id="x", layout=_layout("tasks_today"))],
+            replace_untouched=True,
+            **_ANA,
+        )
+
+    service, _ = _world()
+    moved = _take_over(service)
+    assert [(d.key, d.is_default) for d in _mine(service)] == [(moved.key, True)]
+    _take_over(service)
+    assert len(_mine(service)) == 2
+
+    customized, _ = _world(ana=_layout("plant_grid"))
+    _take_over(customized)
+    assert [d.is_default for d in _mine(customized)] == [True, False]
+
+    renamed, _ = _world()
+    renamed.update_dashboard(_mine(renamed)[0].key or "", rename=("Meins",), **_ANA)
+    _take_over(renamed)
+    reset, _ = _world()
+    _save(reset, _mine(reset)[0], None, base=0)
+    _take_over(reset)
+    assert [len(_mine(s)) for s in (renamed, reset)] == [2, 2]
+
+
+def test_a_new_dashboard_stores_the_views_sent_under_ids_of_their_own() -> None:
+    service, _ = _world()
+
+    created = _create(service, "Balkon", _layout("tasks_today"), None)
+
+    assert [(v.name, v.revision, v.layout) for v in created.views] == [
+        ("V0", 1, _layout("tasks_today")),
+        ("V1", 1, None),
+    ]
+    assert len({v.view_id for v in created.views} - {"same"}) == 2
+
+
+def test_the_eleventh_dashboard_is_refused() -> None:
+    service, _ = _world()
+    for _ in range(9):
+        _create(service)
+
+    with pytest.raises(DashboardLimitReachedError):
+        _create(service)
+    with pytest.raises(DashboardLimitReachedError):
+        service.duplicate_dashboard(_mine(service)[0].key or "", name=None, **_ANA)
+    assert len(_mine(service)) == 10
+    _create(service, tenant_key="t2")
+    _create(service, user_key="ben")
+
+
+def test_a_copy_is_independent_of_its_original() -> None:
+    service, _ = _world()
+    original = _create(service, "Balkon", _layout("tasks_today"), _layout("plant_grid"))
+
+    copy = service.duplicate_dashboard(original.key or "", name="Kopie", **_ANA)
+
+    assert copy.name == "Kopie"
+    assert [(v.name, v.layout) for v in copy.views] == [(v.name, v.layout) for v in original.views]
+    assert not {v.view_id for v in copy.views} & {v.view_id for v in original.views}
+    _save(service, copy, None, base=1)
+    assert service.get_dashboard(original.key or "", "ana", tenant_key="t1") == original
+
+
+def test_a_dashboard_is_renamed_and_becomes_the_only_default() -> None:
+    service, _ = _world()
+    second = _create(service)
+
+    changed = service.update_dashboard(second.key or "", rename=("Terrasse",), make_default=True, **_ANA)
+
+    assert (changed.name, changed.is_default) == ("Terrasse", True)
+    assert [d.is_default for d in _mine(service)] == [False, True]
+    assert service.update_dashboard(second.key or "", rename=(None,), **_ANA).name is None
+    assert service.update_dashboard(second.key or "", make_default=True, **_ANA).views == second.views
+
+
+def test_views_are_named_and_ordered_together() -> None:
+    service, _ = _world()
+    dashboard = _create(service, "Balkon", _layout("tasks_today"), None)
+    a, b = dashboard.views
+
+    changed = service.update_dashboard(dashboard.key or "", views=[(b.view_id, "Neu"), (a.view_id, a.name)], **_ANA)
+
+    assert [(v.view_id, v.name, v.layout) for v in changed.views] == [
+        (b.view_id, "Neu", None),
+        (a.view_id, "V0", _layout("tasks_today")),
+    ]
+    for wrong in ([a.view_id], [a.view_id, a.view_id], [a.view_id, b.view_id, "x"]):
+        with pytest.raises(DashboardStructureConflictError):
+            service.update_dashboard(dashboard.key or "", views=[(view_id, None) for view_id in wrong], **_ANA)
+
+
+def test_dashboards_are_ordered_and_a_stale_list_is_refused() -> None:
+    service, _ = _world()
+    _create(service)
+    first, second = [d.key or "" for d in _mine(service)]
+
+    assert [d.key for d in service.order_dashboards([second, first], **_ANA)] == [second, first]
+    assert [d.is_default for d in _mine(service)] == [False, True]
+    for wrong in ([first], [first, first], [first, second, "x"]):
+        with pytest.raises(DashboardStructureConflictError):
+            service.order_dashboards(wrong, **_ANA)
+
+
+def test_deleting_the_default_makes_the_first_remaining_one_the_default() -> None:
+    service, _ = _world(ana=_layout("tasks_today"))
+    second, third = _create(service), _create(service)
+
+    service.delete_dashboard(_mine(service)[0].key or "", **_ANA)
+
+    assert [(d.key, d.is_default) for d in _mine(service)] == [(second.key, True), (third.key, False)]
+    service.delete_dashboard(third.key or "", **_ANA)
+    with pytest.raises(LastDashboardError):
+        service.delete_dashboard(second.key or "", **_ANA)
+    assert [d.key for d in _mine(service)] == [second.key]
+
+
+def test_a_reset_leaves_one_view_with_the_level_default() -> None:
+    service, _ = _world()
+    dashboard = _create(service, "Balkon", _layout("tasks_today"), _layout("plant_grid"))
+    first = dashboard.views[0]
+
+    reset = service.reset_dashboard(dashboard.key or "", **_ANA)
+
+    assert reset.name == "Balkon"
+    assert [(v.view_id, v.revision, v.layout) for v in reset.views] == [(first.view_id, 2, None)]
+    with pytest.raises(DashboardRevisionConflictError):
+        _save(service, dashboard, _layout("tasks_today"), base=1)
+
+
+def test_views_are_added_copied_and_deleted_within_the_limits() -> None:
+    service, _ = _world(ana=_layout("tasks_today"))
+    (first,) = _mine(service)
+    key, view_id = first.key or "", first.views[0].view_id
+
+    with pytest.raises(LastDashboardViewError):
+        service.delete_view(key, view_id, **_ANA)
+    added = service.create_view(key, name="Neu", layout=_layout("plant_grid"), **_ANA)
+    copied = service.duplicate_view(key, view_id, name="Kopie", **_ANA)
+
+    assert added.views[0] == first.views[0]
+    assert [(v.name, v.layout) for v in copied.views[1:]] == [
+        ("Neu", _layout("plant_grid")),
+        ("Kopie", _layout("tasks_today")),
+    ]
+    for _ in range(7):
+        service.create_view(key, name=None, layout=None, **_ANA)
+    with pytest.raises(DashboardViewLimitReachedError):
+        service.create_view(key, name=None, layout=None, **_ANA)
+    assert len(service.delete_view(key, view_id, **_ANA).views) == 9
+
+
+def test_every_layout_sent_is_checked() -> None:
+    service, repo = _world()
+    invalid = _layout("harvest_forecast", config={"timeframe_days": 0})
+
+    with pytest.raises(ValidationError):
+        _create(service, "Balkon", None, invalid)
+    with pytest.raises(ValidationError):
+        service.create_view(_mine(service)[0].key or "", name=None, layout=invalid, **_ANA)
+    assert repo.writes == 0
+
+
+@pytest.mark.parametrize("owner", [{"user_key": "ben"}, {"tenant_key": "t2"}], ids=["other user", "other tenant"])
+def test_managing_reaches_only_the_callers_dashboards(owner: dict[str, str]) -> None:
+    service, _ = _world()
+    dashboard = _create(service, "Balkon", None, None)
+    key, view_id = dashboard.key or "", dashboard.views[0].view_id
+    before = _mine(service)
+    other = _ANA | owner
+
+    for attempt in (
+        lambda: service.duplicate_dashboard(key, name=None, **other),
+        lambda: service.update_dashboard(key, rename=("X",), **other),
+        lambda: service.delete_dashboard(key, **other),
+        lambda: service.reset_dashboard(key, **other),
+        lambda: service.create_view(key, name=None, layout=None, **other),
+        lambda: service.duplicate_view(key, view_id, name=None, **other),
+        lambda: service.delete_view(key, view_id, **other),
+    ):
+        with pytest.raises(NotFoundError):
+            attempt()
+    assert _mine(service) == before

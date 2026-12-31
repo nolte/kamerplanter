@@ -34,8 +34,12 @@ Every care card offers three actions:
 2. **Done** (checkmark icon) — confirms the care. The system records the time and calculates the next appointment.
 3. **Later** (snooze icon) — postpones the reminder by one day by default, without changing the time of your last confirmation.
 
+If the care has an open task, **Later** moves its due date as well. If you water on the same day after all, that counts for the postponed task: it is done, and the next one follows after the usual interval.
+
+**Done** and **Later** are also available right on the dashboard, in the [Care reminders](dashboard.md#care-widgets) widget.
+
 !!! tip "Adaptive learning"
-    If you consistently water a plant 8 instead of 7 days after the last confirmation, the system adjusts the interval automatically after 3 consecutive confirmations. The learning effect is limited to ±1 day per step and can change the interval by a maximum of ±30 % relative to the base interval.
+    If you consistently water a plant 8 instead of 7 days after the last confirmation, the system adjusts the interval automatically after 3 consecutive confirmations. The learning effect is limited to ±1 day per step and can change the interval by a maximum of ±30 % relative to the base interval. The system does not change a watering interval you set yourself.
 
 ### The Next Watering Task Is Created Immediately {#naechste-giess-aufgabe}
 
@@ -95,6 +99,29 @@ Each plant has a **care profile** with the care intervals for that specific plan
 
 In the edit dialog you enable or disable each reminder type individually (toggle) and adjust its interval with a slider; for watering you additionally choose the watering method, for fertilizing the active months.
 
+### Which Watering Interval Applies {#giessintervall-vorrang}
+
+The watering interval has several sources. The first one that has a value applies:
+
+1. **Your value:** the interval you changed in the care profile
+2. **Learned:** the interval that follows from your confirmations
+3. **Species or cultivar:** the value from the plant's master data, for example 17 days for a Zamioculcas
+4. **Phase:** the value of the current growth phase
+5. **Care style:** the value from the table below
+
+For succulents and cacti without a value of their species, the longer interval of phase and care style applies. The same goes for the care style "Custom".
+
+In rest phases the interval of the rest phase still applies, even if you set your own. If a [nutrient plan](planting-runs.md) waters the plant, the plan sets the dates in the overview and the tasks. The watering forecast in the calendar still uses the interval. In winter the winter factor is added, see "Seasonal Adjustment".
+
+The overview tab of the plant and the care profile, below the slider, show which interval applies and where it comes from.
+
+**Your own interval:** move the slider or turn on **Use my own interval**. The switch helps if you want to keep exactly the value shown. Turn it off and Kamerplanter picks the interval again after saving. If a nutrient plan is watering the plant, that is shown there too.
+
+**Reset to Default** in the care profile discards your value and the learned interval. If you change the care style, an interval from the template follows it; your own stays.
+
+!!! note "Older profiles"
+    For some older profiles it is no longer possible to tell whether you set the interval yourself. Kamerplanter then uses the longer interval, because too much water does more harm than too little. If it does not fit, change the interval in the care profile.
+
 ### Care Style Presets
 
 The system knows predefined care styles for typical houseplant groups. Use the **Care Style** field in the edit dialog to choose one of the following ten presets — the base values apply to summer; in winter the watering interval is multiplied by the winter factor:
@@ -119,7 +146,7 @@ Kamerplanter generates reminders for the following six care tasks:
 
 | Reminder Type | Trigger |
 |---------------|---------|
-| **Watering** | Interval since last confirmation, seasonally adjusted |
+| **Watering** | [Interval](#giessintervall-vorrang) since last confirmation, seasonally adjusted |
 | **Fertilizing** | Interval + only within the care style's active months, only if a nutrient plan is assigned |
 | **Repotting** | Months since last repotting |
 | **Pest Check** | Fixed interval (varies by care style, default 14 days) |
@@ -222,7 +249,7 @@ For all unlisted families the fallback style `tropical` applies, unless a specie
 ## Frequently Asked Questions
 
 ??? question "The reminder appears too late — can I adjust this?"
-    Yes. Open the plant's care profile and reduce the interval using the slider. Alternatively, the system will recognise the pattern after a few confirmations and adjust the interval automatically.
+    Yes. Open the plant's care profile and reduce the interval using the slider. Your value applies from the next reminder in every phase that is not a rest phase. If you have not set a watering interval, the system recognises the pattern after a few confirmations and adjusts it automatically.
 
 ??? question "I forgot to water a plant — how do I reset the counter?"
     Confirm the care manually via **Done** in the task overview (Source "Care"). The system resets the time to "now", regardless of when the last confirmation was.

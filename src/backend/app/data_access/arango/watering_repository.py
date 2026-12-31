@@ -5,6 +5,7 @@ from typing import Any
 from arango.database import StandardDatabase
 
 from app.common.enums import ApplicationMethod
+from app.common.source_changes import SourceAction
 from app.common.types import LocationKey, PlantInstanceKey
 from app.data_access.arango import collections as col
 from app.data_access.arango.base_repository import BaseArangoRepository
@@ -75,6 +76,7 @@ class ArangoWateringRepository(BaseArangoRepository[WateringEvent], IWateringRep
             plant_id = f"{col.PLANT_INSTANCES}/{plant_key}"
             self.create_edge(col.WATERED_PLANT, event_id, plant_id)
 
+        self._report_change(SourceAction.CREATED, doc["_key"], doc)
         return created
 
     # ── Queries ────────────────────────────────────────────────────────

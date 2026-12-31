@@ -255,8 +255,8 @@ Details: [Configure Storage](../user-guide/object-storage.md), [Helm Charts — 
 
 | Feature | Required services | Activation/deactivation | Mandatory secrets/prerequisites | Resource impact | Startup gate? |
 |---|---|---|---|---|---|
-| GBIF (taxonomic data) | Backend | Always active, keyless public API | — | — | No |
-| Perenual | Backend | `PERENUAL_API_KEY` set | `PERENUAL_API_KEY` | — | No |
+| GBIF (taxonomic data) | Backend, Celery Beat + worker | Active by default, no key. `ENRICHMENT_SCHEDULED_SYNC_ENABLED=false` turns the automatic sync off | — | outbound HTTPS requests, daily and weekly, with names of shipped species only | No |
+| Perenual | Backend, Celery Beat + worker | `PERENUAL_API_KEY` set; automatic sync through the same switch as GBIF | `PERENUAL_API_KEY` | same as GBIF | No |
 | Tréflé | Backend | `TREFLE_API_KEY` set | `TREFLE_API_KEY` | — | No |
 
 ---

@@ -236,6 +236,8 @@ def test_undo_restores_the_state_before_the_transition(client: TestClient, db: A
     moved = run.advance().json()
     assert sorted(moved["moved_plant_keys"]) == sorted([behind, other])
     assert db.collection("tasks").get("undo-a-task")["status"] == "pending"
+    reminders = {"group_key": "task.due:undo-a-task"}
+    assert [row["user_key"] for row in db.collection("notifications").find(reminders)] == ["u-lead"]  # #3473
     status = run.status()
     assert status["available"] is True
     assert (status["undoes_phase_name"], status["restores_phase_name"]) == ("ripening", "vegetative")
@@ -251,6 +253,7 @@ def test_undo_restores_the_state_before_the_transition(client: TestClient, db: A
     assert body["restored_phase_name"] == "vegetative"
     assert datetime.fromisoformat(body["restored_phase_started_at"]) == datetime.fromisoformat(_STARTED)
 
+    assert list(db.collection("notifications").find(reminders)) == []
     # Run, plants, histories and the task are what they were, the original start of the phase included.
     after = run.snapshot()
     assert set(after) == set(before)

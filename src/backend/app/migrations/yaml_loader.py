@@ -17,7 +17,11 @@ def load_yaml(filename: str) -> Any:
     return load_yaml_path(SEED_DATA_DIR / filename)
 
 
-def load_yaml_path(path: Path) -> Any:
-    """Load and parse the YAML file at ``path`` (``yaml.safe_load``)."""
+def load_yaml_path(path: Path, *, fast: bool = False) -> Any:
+    """Load and parse the YAML file at ``path`` (``yaml.safe_load``).
+
+    ``fast`` uses libyaml's safe loader where it is installed, for a caller a request waits on.
+    """
+    loader = getattr(yaml, "CSafeLoader", yaml.SafeLoader) if fast else yaml.SafeLoader
     with open(path, encoding="utf-8") as f:
-        return yaml.safe_load(f)
+        return yaml.load(f, Loader=loader)  # noqa: S506 - a safe loader either way

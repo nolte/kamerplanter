@@ -496,7 +496,6 @@ def test_a_task_the_beat_creates_is_announced_on_the_reminder_row() -> None:
     with freeze_time(FIRST_DUE + timedelta(days=8, hours=6)):
         created = world.care.ensure_and_announce_next_watering_task(
             world.care._repo.get_profile_by_plant_key(PLANT_KEY),
-            phase_watering_interval=None,
             tenant_key=TENANT,
             is_active_member=_member,
         )
@@ -719,9 +718,7 @@ def test_the_next_beat_announces_an_open_task_whose_announcement_was_lost() -> N
 
     # Run 2 finds it open, creates nothing — and catches the row up.
     with freeze_time(FIRST_DUE + timedelta(days=9, hours=6)):
-        again = world.care.ensure_and_announce_next_watering_task(
-            profile, phase_watering_interval=None, tenant_key=TENANT, is_active_member=_member
-        )
+        again = world.care.ensure_and_announce_next_watering_task(profile, tenant_key=TENANT, is_active_member=_member)
     assert again is None
     reminder = _reminder(world)
     assert reminder.data["task_key"] == created.key
@@ -731,9 +728,7 @@ def test_the_next_beat_announces_an_open_task_whose_announcement_was_lost() -> N
     # Run 3: the row is on the open task already — nothing is written.
     updates_before = list(world.notifications.updates)
     with freeze_time(FIRST_DUE + timedelta(days=10, hours=6)):
-        world.care.ensure_and_announce_next_watering_task(
-            profile, phase_watering_interval=None, tenant_key=TENANT, is_active_member=_member
-        )
+        world.care.ensure_and_announce_next_watering_task(profile, tenant_key=TENANT, is_active_member=_member)
     assert world.notifications.updates == updates_before
 
 

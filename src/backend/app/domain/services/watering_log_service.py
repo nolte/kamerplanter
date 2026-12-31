@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING
 
 from app.common.enums import ConfirmAction, ReminderType
 from app.common.exceptions import ValidationError
+from app.common.source_changes import source_change_batch
 from app.common.tenant_guard import verify_tenant_ownership
 from app.domain.engines.nutrient_engine import RunoffAnalyzer
 from app.domain.engines.watering_engine import WateringEngine
@@ -160,6 +161,9 @@ class WateringLogService:
                     action=ConfirmAction.CONFIRMED,
                     confirmed_at=now,
                     watering_log_key=created.key,
+                    interval_base_days=(
+                        self._care_service.watering_base_days(profile) if self._care_service is not None else None
+                    ),
                     closes_deferred_task=answers_deferred_reminder(
                         self._task_repo, plant_key, ReminderType.WATERING, tenant_key=log.tenant_key
                     ),
@@ -364,6 +368,7 @@ class WateringLogService:
 
     # ── Confirm / Quick-confirm ──────────────────────────────────────────
 
+    @source_change_batch()
     def confirm_watering(
         self,
         run_key: str,
@@ -375,6 +380,7 @@ class WateringLogService:
         channel_id: str | None = None,
         *,
         tenant_key: str,
+        user_key: str,
     ) -> dict:
         """Confirm a scheduled watering task: create ONE WateringLog, complete task.
 
@@ -382,7 +388,8 @@ class WateringLogService:
         created ``WateringLog`` so this task-confirmation path — like the direct
         create path — produces a tenant-bound log that the global Gießprotokoll
         view (which filters strictly on ``tenant_key``) surfaces instead of
-        silently dropping as an empty-tenant orphan.
+        silently dropping as an empty-tenant orphan. ``user_key`` is the caller, stored as the one who watered; it has
+        no default, so no path can forget it.
         """
         if self._run_repo is None or self._task_repo is None:
             raise ValueError("confirm_watering requires run_repo and task_repo")
@@ -435,6 +442,7 @@ class WateringLogService:
 
         watering_log = WateringLog(
             tenant_key=tenant_key,
+            performed_by_user_key=user_key,
             logged_at=now,
             application_method=application_method,
             volume_liters=volume_liters or 1.0,
@@ -453,13 +461,19 @@ class WateringLogService:
         created_log = self._repo.create(watering_log)
 
         # Every open plan task this watering answers, named or not: the run tab confirms a date (#3450).
-        task_completed = (
-            close_answered_plan_tasks(self._task_repo, run_key, channel_id, tenant_key=tenant_key, watered_at=now) > 0
+        on_closed = self._care_service.end_task_notifications if self._care_service is not None else None
+        closed = close_answered_plan_tasks(
+            self._task_repo, run_key, channel_id, tenant_key=tenant_key, watered_at=now, on_closed=on_closed
         )
+        task_completed = closed > 0
         # Only the tenant's own task is completed; a foreign one is treated as
         # missing — same answer, nothing changed (#1864 sweep, L8).
-        if task_doc and self._task_repo.complete_task_unless_settled(task_doc, tenant_key=tenant_key, completed_at=now):
-            task_completed = True
+        if task_doc:
+            named = self._task_repo.complete_task_unless_settled(task_doc, tenant_key=tenant_key, completed_at=now)
+            if named:
+                task_completed = True
+                if on_closed is not None:
+                    on_closed(named)
 
         confirm_care_of_watered_plants(
             plant_keys,
@@ -481,7 +495,7 @@ class WateringLogService:
         }
 
     def quick_confirm_watering(
-        self, run_key: str, task_key: str, *, channel_id: str | None = None, tenant_key: str
+        self, run_key: str, task_key: str, *, channel_id: str | None = None, tenant_key: str, user_key: str
     ) -> dict:
         """Quick confirm using plan defaults -- no overrides."""
-        return self.confirm_watering(run_key, task_key, channel_id=channel_id, tenant_key=tenant_key)
+        return self.confirm_watering(run_key, task_key, channel_id=channel_id, tenant_key=tenant_key, user_key=user_key)

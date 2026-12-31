@@ -13,6 +13,7 @@ import time
 import structlog
 from arango.database import StandardDatabase
 
+from app.common.source_changes import source_changes_suspended
 from app.migrations.framework import tracking
 from app.migrations.framework.base import Migration
 from app.migrations.framework.discovery import load_migrations, normalize_version, validate_sequence
@@ -122,6 +123,7 @@ class MigrationRunner:
         self._check_linear(applied)
         return [m for m in self._migrations if m.version not in applied]
 
+    @source_changes_suspended()
     def upgrade(
         self,
         db: StandardDatabase,
@@ -191,6 +193,7 @@ class MigrationRunner:
         finally:
             tracking.release_lock(db, owner)
 
+    @source_changes_suspended()
     def downgrade(
         self,
         db: StandardDatabase,

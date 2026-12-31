@@ -17,6 +17,7 @@ def engine() -> WateringForecastEngine:
 def profile() -> CareProfile:
     return CareProfile(
         watering_interval_days=7,
+        watering_interval_source="template",
         winter_watering_multiplier=1.5,
         plant_key="test-plant",
     )
@@ -64,6 +65,7 @@ def test_learned_interval_used(engine: WateringForecastEngine) -> None:
     profile = CareProfile(
         watering_interval_days=7,
         watering_interval_learned=5,
+        watering_interval_learned_base=7,
         winter_watering_multiplier=2.0,
         plant_key="test",
     )

@@ -115,15 +115,18 @@ Use the category chips (e.g. Vegetable, Herb, Balcony Plant, Bulb / Tuber) to fi
 
 !!! tip "Priority rules for date calculation"
     - If explicit **direct-sow months** are set for a species, they take priority over the "days after last frost" calculation.
-    - For **frost-sensitive** species, the planting-out date is automatically never placed before the Ice Saints.
+    - **Frost-sensitive** species go outside on the day after the Ice Saints at the earliest, and not before the last frost. If the species needs a gap after the last frost, it is added. This also applies to fixed direct-sow months, which then only decide the end.
+    - If the direct-sow months end before that day, there is no planting-out bar. A note above the calendar names the species concerned.
+    - In a **greenhouse, indoors, in a grow tent, and on a windowsill**, frost does not hold back sowing. Without a stored last frost, the calendar uses 1 May there. Species without a frost sensitivity, sowings from July onwards, and sites in the southern hemisphere also follow the stored months alone.
+    - The **Sow Now** filter in the species list applies the same rule but does not know your site: it always uses 15 May, not your frost dates.
     - **Growth** bars are automatically inserted into the gap between sowing/planting and harvest/bloom, unless explicit growth months are set.
 
 ### Choosing Year and Site
 
 Use the year navigation at the top of the calendar to switch the displayed calendar year; use the site filter to restrict the view to one site.
 
-!!! info "Frost data only configurable via the API"
-    The last frost date and the Ice Saints are currently **not** maintained through a form field on the site — there is no corresponding input field in the site form. Without your own values, Kamerplanter uses fixed defaults for Central Europe (1 May last frost, 15 May Ice Saints). Anyone wanting to set custom values can currently only do so via the technical API.
+!!! info "Frost dates of your site"
+    You enter the last frost and the Ice Saints [on the site](locations-substrates.md#entering-frost-dates). If a date is missing, the calendar uses 15 May and marks it as **(assumed)**; the hint below takes you to the site. Without a selected site, 15 May applies as well.
 
 ---
 

@@ -19,23 +19,20 @@ Richtigkeit**. Ein Eintrag kann schema-valide und trotzdem fachlich falsch sein
 Sei praezise und belege jeden Befund. Wenn du dir bei Keimtemperaturen,
 Stratifikationsbedarf, Salztoleranz (Maas-Hoffman) oder Photosynthese-Typ
 unsicher bist, verifiziere mit `WebSearch` (ISTA, RHS, University-Extension,
-POWO/WCVP, FAO, GBIF) statt zu raten — mindestens 2 unabhaengige Quellen je
-fachlichem Wert (3-Quellen-Regel bei Korrektur-Vorschlaegen).
+POWO/WCVP, FAO, GBIF) statt zu raten.
 
 Fachliche Grundlage: `spec/req/REQ-001_Stammdatenverwaltung.md`,
 `spec/req/REQ-006_Aufgabenplanung.md`, `spec/req/REQ-017_Vermehrungsmanagement.md`
 und die Feld-Definitionen in `src/backend/app/domain/models/species.py`.
 
-**Kanonische Fassung der Beurteilungsordnung:** Die fachlichen Regeln dieses
-Skills — Saatgut- und Keimpruefungen, Klima-/Herkunftskonsistenz,
-felduebergreifende Widersprueche, Quellenhierarchie und Konfidenzstufen — stehen
-kanonisch in `nolte/kamerplanter-goose` unter
-`spec/process/species-baseline-verification/`.
-Dieser Skill bleibt zustaendig fuer die **Dateien dieses Repositories**
-(`plant_info_*.yaml`, `species.yaml`); das dortige Verfahren beurteilt, was der
-MCP-Server liefert — und dokumentiert dabei gemessen, welche der hier geprueften
-Felder ueber MCP gar nicht ausgespielt werden. Aendert sich eine Fachregel,
-gehoert sie zuerst ins Spec.
+**Gemeinsame Regeln — zuerst lesen:** Quellenhierarchie, Zahl der Quellen,
+Konfidenzstufen und die Plausibilitaetspruefungen (Saatgut, Klima/Herkunft, Zeiten,
+felduebergreifend) stehen in `.claude/reference/plant-data-rules/source-rules.md`. Das ist die
+Kopie der kanonischen Fassung in `nolte/kamerplanter-goose`,
+`spec/process/species-baseline-verification/`. Ist die Datei nicht lesbar, brich ab
+und melde das. Dieser Skill bleibt zustaendig fuer die **Dateien dieses
+Repositories** (`plant_info_*.yaml`, `species.yaml`). Aendert sich eine Fachregel,
+gehoert sie zuerst ins Spec, dann wird die Kopie aktualisiert.
 
 ## Abgrenzung (warum Skill statt Agent)
 
@@ -76,21 +73,15 @@ Lies — je nach `$ARGUMENTS` — die relevanten Quellen vollstaendig:
 
 ## Schritt 2: Fachliche Pruefdimensionen (pro Species)
 
-Pruefe jede Species gegen **alle** folgenden Dimensionen. In Klammern die
-klassischen Fehlerquellen.
+Pruefe jede Species gegen die Plausibilitaetspruefungen in `source-rules.md` **und**
+gegen alle folgenden Dimensionen, die nur hier stehen. In Klammern die klassischen
+Fehlerquellen.
 
 ### A — Saatgut & Keimung (`seed_profile`)
-- `germination_temp_min_c` < `germination_temp_max_c`, Bereich biologisch sinnvoll
-  fuer die Art (Kaltkeimer 2–10 °C vs. Waermekeimer 20–30 °C). (Fehler: einheitlich
-  20–25 °C fuer alle Arten.)
-- `sowing_depth_cm` passt zur Samengroesse UND zu `light_germination`: **Lichtkeimer
-  (`light`) nur andruecken (≈0 cm)**, Dunkelkeimer bedecken. (Klassischer Fehler:
-  Lichtkeimer 1 cm tief.)
-- `light_germination` korrekt: viele feinsamige Arten (Salat, Basilikum, Begonie)
-  sind Lichtkeimer; grosssamige (Bohne, Kuerbis) Dunkelkeimer.
-- `pretreatment` fachlich noetig/korrekt: Kaltkeimer/temperate Gehoelze →
-  `cold_stratification`; hartschalige Samen (Lupine, Passiflora) → `scarification`;
-  langsam quellende → `presoak`. (Fehler: Stratifikation bei tropischen Arten.)
+Die Regeln zu Keimtemperatur, Saattiefe, Licht-/Dunkelkeimer und Vorbehandlung stehen
+in `source-rules.md` („Seed and germination"). Artbeispiele dazu:
+- Lichtkeimer: Salat, Basilikum, Begonie. Dunkelkeimer: Bohne, Kuerbis.
+- Hartschalige Samen (`scarification`): Lupine, Passiflora.
 - `seed_viability_years` plausibel (Zwiebel ~1–2 J, Tomate ~4–6 J, Bohne ~3 J).
 - `days_to_germination` konsistent zur Keimtemperatur.
 
@@ -120,7 +111,7 @@ klassischen Fehlerquellen.
   als hochgiftig oder Giftpflanze als ungiftig.)
 - **Vorhandensein pruefen, nicht nur Plausibilitaet:** Ein ganz fehlender
   `toxicity`-Block bei einer essbaren Art oder Zimmerpflanze ist 🔴 (siehe
-  Gotchas) — die Domaene liest sonst „nicht giftig", wo niemand nachgesehen hat.
+  Gotchas) — die Domaene zeigt dann „unbekannt", und die Sicherheitsfrage bleibt offen.
 - `allergen_info` (Kontakt-/Pollenallergen) plausibel.
 
 ### E — Vermehrung (`propagation_configs`)
@@ -171,8 +162,8 @@ Abschluss-Struktur:
 ```
 
 Wende **keine** Aenderungen automatisch an — dieser Skill ist eine Pruefung.
-Wende die 3-Quellen-Regel an: Korrektur-Vorschlaege nur bei ✅ GESICHERT, sonst
-`[UNVERIFIED]` markieren und Originalwert beibehalten. Biete am Ende an,
+Korrektur-Vorschlaege nur bei ✅ (Established); bei ⚠️ (Probable) und ❓ (Uncertain,
+Unverifiable) `[UNVERIFIED]` markieren und Originalwert beibehalten. Biete am Ende an,
 kritische/wichtige Befunde auf Wunsch in den `plant_info_*.yaml` zu korrigieren.
 
 ## Gotchas
@@ -183,10 +174,9 @@ kritische/wichtige Befunde auf Wunsch in den `plant_info_*.yaml` zu korrigieren.
 - **`toxicity` existiert in zwei Repraesentationen** (`toxicity`-Objekt mit
   `severity` none/mild/moderate/severe UND flaches `toxicity_severity` low/moderate/
   high). Beide sind gueltig; nicht als Fehler melden, aber auf Konsistenz achten.
-- **Fehlendes `toxicity` ist 🔴, nicht 🟡.** Anders als beim `seed_profile` ist
-  die Absent-Field-Semantik hier nicht harmlos: Ohne den Block liest die Domaene
-  die Modell-Defaults `is_toxic_cats/dogs/children = False`, und eine nie
-  gefuehrte Recherche wird still zur Entwarnung gegenueber Kindern und
+- **Fehlendes `toxicity` ist 🔴, nicht 🟡.** Seit #3456 liest die Domaene einen
+  fehlenden Block oder eine fehlende Gruppe als **unbekannt**, nicht als ungiftig.
+  Trotzdem fehlt damit eine Sicherheitsangabe gegenueber Kindern und
   Haustieren (#1005). Bei essbaren Arten und Zimmerpflanzen ist ein fehlender
   Toxizitaetsblock ein **kritischer Befund**. Ebenso 🔴: drei Booleans auf
   `false` ohne Beleg. Zulaessig ist nur ein belegter Block oder ein explizit als

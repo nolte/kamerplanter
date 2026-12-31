@@ -162,8 +162,17 @@ class TestTheFrozenValues:
         }
         #: #3420: the field did not exist at the freeze, so it needs no correction either.
         added_later.add(("phase_histories", "undone_by_user_key"))
+        #: F-25: a collection that did not exist at the freeze.
+        added_later.add(("plant_events", "actor.user_key"))
         #: REQ-045 v2.0 (#2502, F-22): a collection of after the freeze; its rows are deleted, never tombstoned.
         added_later.add(("dashboards", "user_key"))
+        #: #3471, #3473: fields that did not exist at the freeze either.
+        added_later |= {("emergency_stops", "triggered_by"), ("emergency_stops", "lifted_by")}
+        added_later.add(("tasks", "acting_user_key"))
+        #: F-27: stamped from then on; before, always null (watering) or not there (feeding), so never a tombstone.
+        added_later |= {
+            (name, "performed_by_user_key") for name in ("watering_events", "watering_logs", "feeding_events")
+        }
         assert set(v0109.UNDECLARED_CELLS) == set(ErasureEngine.tombstone_watch_fields()) - corrected - added_later
         assert not set(v0109.UNDECLARED_CELLS) & ErasureEngine.tombstone_allowlist()
 

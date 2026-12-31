@@ -773,7 +773,9 @@ class TestWateringCyclePropagation:
         pflege.click_edit_profile_on_card(plant_key)
         pflege.wait_for_profile_dialog()
         persisted_value = pflege.get_interval_slider_value("watering-interval-slider")
-        assert persisted_value == preset_value, (
-            "TC-REQ-022-037 FAIL: Expected the succulent preset watering interval "
-            f"({preset_value}) to persist, got {persisted_value}"
+        # The dialog shows the interval in force. A succulent gets the longer of its phase and
+        # its template (#3465), so the switch may lengthen the value shown before, never shorten it.
+        assert persisted_value >= preset_value, (
+            "TC-REQ-022-037 FAIL: Expected the succulent preset to water no more often than "
+            f"before the switch ({preset_value}), got {persisted_value}"
         )

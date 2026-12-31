@@ -192,6 +192,12 @@ class PropagationService:
             self._require_readable_species(event.species_key, tenant)
 
     def create_event(self, event: PropagationEvent) -> PropagationEvent:
+        """Record a propagation; the result plants it names are linked to the source plants, none is created (#3468).
+
+        Raises:
+            NotFoundError: a reference is unknown to, or not readable by, the event's tenant.
+            LineageCycleError: a result plant is a source plant or an ancestor of one.
+        """
         prop = self._require_prop()
         self._require_event_references(event)
         if event.happened_at is None:

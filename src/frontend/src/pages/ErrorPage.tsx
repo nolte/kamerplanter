@@ -10,6 +10,8 @@ import PageTitle from '@/components/layout/PageTitle';
 export interface ErrorPageProps {
   statusCode?: number;
   onRetry?: () => void;
+  /** Why it may have happened, where the page knows more than the status code says. */
+  hint?: string;
   /**
    * Whether this page owns the `main` landmark. Default `true`, which is right for
    * a whole-page route that replaces the layout.
@@ -22,7 +24,7 @@ export interface ErrorPageProps {
   landmark?: boolean;
 }
 
-export default function ErrorPage({ statusCode = 500, onRetry, landmark = true }: ErrorPageProps) {
+export default function ErrorPage({ statusCode = 500, onRetry, hint, landmark = true }: ErrorPageProps) {
   const { t } = useTranslation();
   const navigate = useNavigate();
 
@@ -65,7 +67,7 @@ export default function ErrorPage({ statusCode = 500, onRetry, landmark = true }
         color="text.secondary"
         sx={{ mb: 4, maxWidth: 480, mx: 'auto' }}
       >
-        {message}
+        {hint ? `${message} ${hint}` : message}
       </Typography>
 
       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ justifyContent: 'center' }}>

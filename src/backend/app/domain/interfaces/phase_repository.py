@@ -50,6 +50,18 @@ class IPhaseRepository(ABC):
     def delete_phase(self, key: PhaseKey) -> bool: ...
 
     @abstractmethod
+    def get_growth_phase_for_targets(
+        self, phase_key: PhaseKey, *, species_key: str | None, tenant_key: str
+    ) -> GrowthPhase | None:
+        """The growth phase whose climate and nutrient targets apply to a plant of ``species_key`` in ``phase_key``.
+
+        ``phase_key`` is a plant's phase key and may name a phase-sequence entry: then it is the growth phase of the
+        same name in the species' lifecycles, if exactly one has it. Any other key names the growth phase itself, if it
+        belongs to one of those lifecycles. ``None`` = the species has no unambiguous phase for the key, or
+        ``tenant_key`` may not read the species.
+        """
+
+    @abstractmethod
     def get_requirement_profile(self, phase_key: PhaseKey) -> RequirementProfile | None: ...
 
     @abstractmethod

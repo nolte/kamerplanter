@@ -34,6 +34,22 @@ describe('dashboardSlice', () => {
     });
   });
 
+  it('an answer overtaken by a later request is dropped: it is the data of the view shown before', async () => {
+    let answerFirst: (value: unknown) => void = () => {};
+    apiMock.getAggregated
+      .mockReturnValueOnce(new Promise((resolve) => (answerFirst = resolve)))
+      .mockResolvedValueOnce({ widgets: { tank_status: 'second' } });
+    const store = createStore();
+
+    const first = store.dispatch(fetchAggregated(['tasks_today']));
+    await store.dispatch(fetchAggregated(['tank_status']));
+    answerFirst({ widgets: { tasks_today: 'first' } });
+    await first;
+
+    expect(store.getState().dashboard.aggregated).toEqual({ tank_status: 'second' });
+    expect(store.getState().dashboard.aggregatedLoading).toBe(false);
+  });
+
   describe('fetchWidgetCatalog', () => {
     it('sets loading on pending', () => {
       const state = reducer(undefined, { type: fetchWidgetCatalog.pending.type });

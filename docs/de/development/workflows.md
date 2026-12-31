@@ -141,6 +141,19 @@ Agenten wäre wieder genau die Kopplung, die #1405 auflöst:
     also genau die Form `pre-pr` über `quality-gate`, ist dort unsichtbar und
     braucht weiter einen Lesedurchgang.
 
+### Gemeinsame Regeln für Pflanzendaten
+
+Agenten und Skills, die Pflanzendaten beurteilen, lesen Quellenregel, Schädlingsregeln
+und Persona-Profile aus `.claude/reference/plant-data-rules/`. Das ist eine Kopie aus
+`nolte/kamerplanter-goose`; der Pre-Commit-Hook `plant-data-rules` rötet bei jeder
+Änderung von Hand. Ändere die Regel zuerst dort und übernimm sie dann:
+
+```bash
+task plant-data-rules:update -- <kamerplanter-goose-Checkout> --ref origin/develop
+```
+
+Ob es eine neuere Fassung gibt, prüft niemand automatisch.
+
 ---
 
 ## Modellwahl

@@ -240,6 +240,66 @@ describe('PropagationPage', () => {
     expect(screen.getByText(/Keine Nachkommen/)).toBeInTheDocument();
   });
 
+  it('reads the lineage on screen again after a propagation was recorded (#3468)', async () => {
+    const user = userEvent.setup();
+    let recorded = false;
+    server.use(
+      http.get(`${T}/plant-instances/:key/lineage`, ({ params }) =>
+        HttpResponse.json({
+          plant_key: params.key,
+          paths: [],
+          ancestors: recorded ? [{ key: 'mother-1', instance_id: 'M-1', plant_name: 'Mutter 1' }] : [],
+        }),
+      ),
+      http.get(`${T}/plant-instances/:key/descendants`, ({ params }) =>
+        HttpResponse.json({ plant_key: params.key, descendants: [] }),
+      ),
+      http.post(`${T}/propagation/events`, () => {
+        recorded = true;
+        return HttpResponse.json({ ...EVENT, _key: 'new3' }, { status: 201 });
+      }),
+    );
+    renderWithProviders(<PropagationPage />, { route: '/vermehrung#lineage' });
+    await pickByName(user, document.body, 'lineage-plant-key', 'Ableger', /Ableger Gruen/);
+    await user.click(screen.getByTestId('trace-button'));
+    expect(await screen.findByText(/Keine Vorfahren/)).toBeInTheDocument();
+
+    await user.click(screen.getByTestId('create-event-button'));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByTestId('form-submit-button'));
+
+    expect(await screen.findByText('Mutter 1')).toBeInTheDocument();
+  });
+
+  it('marks the result plants when the backend refuses a lineage cycle (#3468)', async () => {
+    const user = userEvent.setup();
+    server.use(
+      http.post(`${T}/propagation/events`, () =>
+        HttpResponse.json(
+          {
+            error_id: 'err_1',
+            error_code: 'LINEAGE_CYCLE',
+            message: 'A plant cannot descend from itself or from one of its descendants.',
+            details: [{ field: 'child_plant_keys', reason: 'english', code: 'LINEAGE_CYCLE' }],
+            timestamp: '2026-12-30T00:00:00Z',
+            path: '/',
+            method: 'POST',
+          },
+          { status: 422 },
+        ),
+      ),
+    );
+    renderWithProviders(<PropagationPage />);
+    await user.click(await screen.findByTestId('create-event-button'));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByTestId('form-submit-button'));
+
+    const field = within(dialog).getByTestId('form-field-child_plant_keys');
+    expect(
+      await within(field).findByText(/nicht von sich selbst oder von einem ihrer Nachkommen/),
+    ).toBeInTheDocument();
+  });
+
   it('shows a neutral fallback (never a raw key) for unnamed lineage nodes', async () => {
     const user = userEvent.setup();
     server.use(

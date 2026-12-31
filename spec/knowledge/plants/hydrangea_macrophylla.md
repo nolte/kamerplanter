@@ -70,9 +70,11 @@
 | Giftig für Kinder | true | `species.toxicity.is_toxic_children` |
 | Giftige Pflanzenteile | alle Pflanzenteile | `species.toxicity.toxic_parts` |
 | Giftige Inhaltsstoffe | Hydrangin, Cyanoglykoside | `species.toxicity.toxic_compounds` |
-| Schweregrad | moderate | `species.toxicity.severity` |
+| Schweregrad | – (nicht festgelegt, Quellen uneinig) | `species.toxicity.severity` |
 | Kontaktallergen | true (Kontaktdermatitis möglich) | `species.allergen_info.contact_allergen` |
 | Pollenallergen | false | `species.allergen_info.pollen_allergen` |
+
+**Schweregrad:** UC ANR führt die Pflanze für Menschen in der höchsten Giftklasse, NC State nennt die Giftigkeit gering; CliniTox stuft sie für Tiere als schwach giftig ein. Der Wert bleibt deshalb leer.
 
 ### 1.5 Rückschnitt
 
@@ -342,3 +344,13 @@ Hydrangea macrophylla,"Bauernhortensie;Ballhortensie;Hortensie;Bigleaf Hydrangea
 12. [Gardening Know How — Best Varieties of Hydrangea for Shade](https://www.gardeningknowhow.com/ornamental/shrubs/hydrangea/shade-hydrangeas.htm) — Schatten-/Sonnentoleranz (partial_shade), Lichtbedarf
 13. [RHS — Hydrangea macrophylla (H)](https://www.rhs.org.uk/plants/40792/hydrangea-macrophylla-h/details) — Lichtanspruch (Halbschatten laut Kulturtext); kein Pflanzabstand angegeben
 <!-- /Quelle: Steckbrief-Erweiterung 2026-06 -->
+<!-- Quelle: Toxizitätsrecherche 2026-12 (#3456) -->
+14. [CliniTox Zurich](https://www.vetpharm.uzh.ch/GIFTDB/PFLANZEN/0176_tox.htm) — Toxizität: giftig für Hunde (Art)
+15. [Royal Kennel Club](https://www.royalkennelclub.com/toadstools) — Toxizität: giftig für Hunde (ganze Gattung)
+16. [American Kennel Club](https://www.akc.org/expert-advice/health/poisonous-plants-for-dogs/) — Toxizität: giftig für Hunde (ganze Gattung)
+17. [NC State Extension](https://plants.ces.ncsu.edu/plants/hydrangea-macrophylla/) — Toxizität: giftig für Hunde, Kinder (Art)
+18. [UC ANR](https://class.ucanr.edu/sites/default/files/2020-08/331780.pdf) — Toxizität: giftig für Kinder (Art)
+19. [CAPQ Quebec](https://www.ciusss-capitalenationale.gouv.qc.ca/antipoison/sites/d8/files/Microsites/CAPQ/dep-capq-plantes-toxiques-fra_web.pdf) — Toxizität: giftig für Kinder (ganze Gattung)
+20. [Canadian English-language poison lists (Alberta/Ontario/SickKids, largely the same list)](https://aboutkidshealth.ca/plant-safety) — Toxizität: giftig für Kinder (ganze Gattung)
+21. [Utah Poison Control Center](https://poisoncontrol.utah.edu/sites/g/files/zrelqx281/files/media/documents/2021/PlantGuide.pdf) — Toxizität: giftig für Kinder (ganze Gattung)
+<!-- /Quelle: Toxizitätsrecherche 2026-12 (#3456) -->

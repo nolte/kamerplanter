@@ -55,7 +55,14 @@ class _Tasks:
         return self.source
 
     def clone_task(
-        self, key, due_date_offset_days=None, target_entity_key=None, target_entity_type=None, *, tenant_key
+        self,
+        key,
+        due_date_offset_days=None,
+        target_entity_key=None,
+        target_entity_type=None,
+        *,
+        tenant_key,
+        actor_user_key="",
     ):
         self.cloned.append((target_entity_type, target_entity_key))
         return self.source.model_copy(update={"key": "t2", "entity_key": target_entity_key or "plant_mine"})

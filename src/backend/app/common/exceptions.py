@@ -267,6 +267,38 @@ class TaskNotDeferredError(PlanError):
         )
 
 
+class CareReminderAnsweredError(PlanError):
+    """409 ``care_reminder.already_answered``: the reminder the caller saw was confirmed or snoozed since (F-24)."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            "care_reminder.already_answered",
+            "This care reminder was already confirmed or postponed; nothing was written.",
+            status_code=409,
+            field="occurrence",
+        )
+
+
+class TimelineBackfillRunningError(PlanError):
+    """409 ``timeline.backfill_running``: the events of this plant are being backfilled already (REQ-055 PS-SEC-037)."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            "timeline.backfill_running", "The timeline of this plant is already being completed.", status_code=409
+        )
+
+
+class TimelineBackfillUnavailableError(PlanError):
+    """503 ``timeline.backfill_unavailable``: the run could not be handed to a worker; nothing was started."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            "timeline.backfill_unavailable",
+            "The timeline cannot be completed right now. Try again shortly.",
+            status_code=503,
+        )
+
+
 class TaskMissingError(NotFoundError):
     """404 ``task.missing``: the task to complete is gone - deleted, or never the caller's tenant's (WP 9.3).
 
@@ -319,6 +351,59 @@ class DashboardRevisionConflictError(KamerplanterError):
                 }
             ],
         )
+
+
+class DashboardStructureConflictError(KamerplanterError):
+    """409: the dashboards or views named are not the stored ones; one was added or deleted elsewhere (REQ-045 §3.2)."""
+
+    def __init__(self, field: str) -> None:
+        super().__init__(
+            message="The dashboards were changed elsewhere; reload them and try again.",
+            error_code="DASHBOARD_STRUCTURE_CONFLICT",
+            status_code=409,
+            details=[
+                {
+                    "field": field,
+                    "reason": "Does not name exactly the stored entries.",
+                    "code": "DASHBOARD_STRUCTURE_CONFLICT",
+                }
+            ],
+        )
+
+
+class _DashboardRuleError(KamerplanterError):
+    """422: a bound on the number of dashboards or views (REQ-045 §2.1)."""
+
+    code: str
+    reason: str
+
+    def __init__(self) -> None:
+        super().__init__(
+            message=self.reason,
+            error_code=self.code,
+            status_code=422,
+            details=[{"field": "dashboard", "reason": self.reason, "code": self.code}],
+        )
+
+
+class DashboardLimitReachedError(_DashboardRuleError):
+    code = "DASHBOARD_LIMIT_REACHED"
+    reason = "No more dashboards can be created in this tenant."
+
+
+class DashboardViewLimitReachedError(_DashboardRuleError):
+    code = "DASHBOARD_VIEW_LIMIT_REACHED"
+    reason = "No more views can be created in this dashboard."
+
+
+class LastDashboardError(_DashboardRuleError):
+    code = "LAST_DASHBOARD"
+    reason = "The last dashboard cannot be deleted, only reset."
+
+
+class LastDashboardViewError(_DashboardRuleError):
+    code = "LAST_DASHBOARD_VIEW"
+    reason = "The last view of a dashboard cannot be deleted, only reset."
 
 
 class PlanValidationError(KamerplanterError):
@@ -493,6 +578,30 @@ class ValidationError(KamerplanterError):
         )
 
 
+class ActuatorLockedError(KamerplanterError):
+    """A person's command contradicts an active emergency stop (REQ-018 §1, #3471)."""
+
+    def __init__(self, demand: str, *, confirmable: bool) -> None:
+        super().__init__(
+            message="An active emergency stop locks this actuator."
+            + (" Repeat the command with confirm_locked=true to switch it anyway." if confirmable else ""),
+            error_code="ACTUATOR_LOCKED",
+            status_code=409,
+            details=[{"field": "confirm_locked" if confirmable else "actuator_key", "reason": f"Must be: {demand}"}],
+        )
+
+
+class EmergencyStopInProgressError(KamerplanterError):
+    """The stop to lift is still switching devices off (REQ-018 §1, #3471)."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            message="This emergency stop is still being carried out. Try again in a moment.",
+            error_code="EMERGENCY_STOP_IN_PROGRESS",
+            status_code=409,
+        )
+
+
 class OAuthAutoLinkRefusedError(ValidationError):
     """The OAuth address matches a local account, and one side is unverified (#1403).
 
@@ -507,6 +616,16 @@ class OAuthAutoLinkRefusedError(ValidationError):
     a GitHub provider registered without the `user:email` scope, so this is an
     ordinary path rather than a corner.
     """
+
+
+class MilestoneKindRequiresMilestoneError(ValidationError):
+    """``milestone_kind`` on a diary entry that is no milestone (REQ-051 v1.3, REQ-055 PS-EVT-013)."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            message="milestone_kind is only allowed on a diary entry of type 'milestone'.",
+            details=[{"field": "milestone_kind", "code": "diary.milestone_kind_requires_milestone"}],
+        )
 
 
 class RecurrenceRuleRequiredError(ValidationError):
@@ -528,6 +647,28 @@ class RecurrenceRuleRequiredError(ValidationError):
             details=[{"field": "recurrence_rule", "code": "recurrence.rrule_required"}],
         )
         self.error_code = "recurrence.rrule_required"
+
+
+class LineageCycleError(KamerplanterError):
+    """REQ-017 (#3468): the recorded parents and results would make a plant its own ancestor.
+
+    422 like the other domain rules a request body breaks; the code is its own, so the form can say what is wrong.
+    The field is the result side: the parents are where the lineage starts, the results are what it may not reach.
+    """
+
+    def __init__(self) -> None:
+        super().__init__(
+            message="A plant cannot descend from itself or from one of its descendants.",
+            error_code="LINEAGE_CYCLE",
+            status_code=422,
+            details=[
+                {
+                    "field": "child_plant_keys",
+                    "reason": "A result plant is one of the source plants or an ancestor of one.",
+                    "code": "LINEAGE_CYCLE",
+                }
+            ],
+        )
 
 
 class WinterPathViolationError(KamerplanterError):

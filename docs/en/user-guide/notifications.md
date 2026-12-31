@@ -41,8 +41,8 @@ Each card has a colored left border indicating urgency:
 
 If the underlying task or care reminder changes, the matching notification in the center follows along automatically — you never have to clean it up yourself:
 
-- **Rescheduled** — move a task to a new date, and its notification immediately shows the new due date.
-- **Reassigned** — reassign a task to another member, and that person receives a new assignment notification; your own due notification for that task disappears in the process.
+- **Rescheduled** — move a task to a later day, and its notification counts as done. On the new due day it is unread again.
+- **Reassigned** — reassign a task to another member, and that person receives an assignment notification. If you created the task, you are still reminded of it yourself.
 - **Deleted** — delete a task, and its notification disappears from the center too.
 - **Completed** — complete a task, and its notification is automatically marked done and no longer counts toward the unread badge.
 - **Watering interval changed** — change the interval of a care reminder (e.g. watering), and the existing reminder notification updates with the new date; no second, duplicate reminder is created for the same plant and reminder type.
@@ -50,6 +50,21 @@ If the underlying task or care reminder changes, the matching notification in th
 
 !!! note "Only the in-app center reacts immediately"
     This synchronization applies to the in-app notification center. Messages already delivered through an external channel (Home Assistant, email, browser push, Apprise) are not recalled or re-sent afterward — only the display in the center and the unread badge follow the change immediately. <!-- REQ-030 -->
+
+### When You Are Reminded of a Task {#task-due}
+
+A task appears in the center on the day it is due (calendar day in UTC), not when it is created. If you create a task that is due today or already overdue, it appears at once. Tasks without a due date create no notification. If you turned on the [daily digest](#email), due tasks are in the email too.
+
+This applies to every task, whether you create it individually, from a workflow template, by cloning, or by spreading a bed task over its plants. Each task has its own entry.
+
+| Task | Who is reminded |
+|------|-----------------|
+| You created, cloned, spread or accepted it, or started the workflow | You |
+| It was waiting for a phase and is assigned to someone | The assignee |
+| It was waiting for a phase and is assigned to nobody | Whoever changed the phase; after an automatic change, everyone who may edit tasks |
+| Kamerplanter created it, for example for tank maintenance, the watering plan or switching a device by hand | The assignee, otherwise everyone who may edit tasks |
+
+When one person completes the task, the notification is done for everyone. Anyone who has left the garden or may only view it is no longer reminded. Instead, Kamerplanter reminds the assignee or everyone who may edit tasks.
 
 ### Done Directly From the Notification
 
@@ -92,15 +107,15 @@ Available options:
 
 - **HA Persistent Notifications** — the message appears as a banner in the Home Assistant frontend (default: on)
 - **Mobile Push (Companion App)** — sends to all companion app devices registered in Home Assistant (default: on)
-- **Text-to-Speech (TTS)** — reads the message aloud through a selected speaker entity (e.g. `media_player.kitchen`); disabled by default and requires specifying the entity ID
+- **Text-to-Speech (TTS)** — reads the message aloud through a selected speaker entity (e.g. `media_player.kitchen`); disabled by default and requires specifying the entity ID. For a summary you only hear how many tasks and plants there are
 
 !!! info "Allowed targets"
     The text-to-speech entity ID must be a `media_player.*` or `tts.*` entity. Kamerplanter only calls services in the `notify` and `tts` domains of Home Assistant; any other value is rejected when you save. An invalid value saved earlier is no longer sent — correct it so the settings can be saved again.
 
-Additionally, Kamerplanter fires a Home Assistant event for every notification (e.g. `kamerplanter_care_due`), which you can use to trigger your own HA automations — for example, opening an irrigation valve on a watering reminder.
+Additionally, Kamerplanter fires a Home Assistant event you can use to trigger your own automations: `kamerplanter_notification` for every single message, `kamerplanter_care_summary` for the summary of several care reminders. The [Home Assistant guide](../guides/home-assistant-integration.md#care-summary) has an example.
 
 !!! tip "Multiple reminders are bundled"
-    If several care reminders occur at the same time, the Home Assistant channel merges them into a single summary message instead of overwhelming you with many individual notifications.
+    If at least two plants are due in the morning, you get one summary in Home Assistant instead of many single messages. It has no button to confirm; you can complete the care in Kamerplanter. If only one plant is due, each of its reminders arrives on its own, with the **Done** button. In the Home Assistant frontend, a new summary replaces the one from the day before, and a single reminder removes it.
 
 ### Email
 
@@ -109,7 +124,7 @@ The email channel sends notifications to the **confirmed email address of your a
 Choose the delivery mode:
 
 - **Immediate** — every notification is sent as a separate email
-- **Daily digest** — all of the day's notifications are bundled into a single email
+- **Daily digest** — the notifications of the last 24 hours are bundled into a single email, 100 at most. This includes tasks that became due that day. Tasks that Kamerplanter reminds you of late appear only in the notification center.
 
 Delivery uses the email channel configured by your operator — either an SMTP server (mail-sending server) or the Resend service (see [Environment Variables — Email](../reference/environment-variables.md#email)). If neither is configured, development mode only prints emails to the backend log.
 
@@ -175,7 +190,12 @@ Under **Quiet hours**, set a daily time window (default: 22:00–07:00) during w
 
 ### Batching
 
-Multiple reminders that fall due at the same time are combined into a single message within a batching window (default: 30 minutes, adjustable from 1 to 120 minutes) instead of being delivered individually.
+Kamerplanter combines the care reminders due in the morning into one message for email and Apprise, and for Home Assistant from two due plants on. Browser push arrives once per reminder.
+
+If you turn **Batching** off, every reminder reaches Home Assistant on its own, with a button to confirm. The switch is on by default and only affects Home Assistant.
+
+!!! warning "Not yet implemented"
+    The **batching window** is saved but does not affect delivery yet.
 
 ### Daily Summary
 

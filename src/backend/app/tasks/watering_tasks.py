@@ -52,6 +52,7 @@ def generate_watering_tasks() -> dict:
         plan_task_prefix,
     )
     from app.tasks.plan_watering import run_watering
+    from app.tasks.task_notifications import announce_task, end_task_notifications
     from app.tasks.tenant_gate import ActiveTenants
 
     run_repo = get_planting_run_repo()
@@ -122,7 +123,12 @@ def generate_watering_tasks() -> dict:
                 # Midnight of that day: a task the user opened again since then stays open.
                 watered_at = datetime(recorded.year, recorded.month, recorded.day, tzinfo=UTC)
                 close_answered_plan_tasks(
-                    task_repo, run_key, channel_id, tenant_key=run_tenant_key, watered_at=watered_at
+                    task_repo,
+                    run_key,
+                    channel_id,
+                    tenant_key=run_tenant_key,
+                    watered_at=watered_at,
+                    on_closed=end_task_notifications,
                 )
             settled = last_settled_task_date(
                 task_repo,
@@ -171,6 +177,7 @@ def generate_watering_tasks() -> dict:
                 skipped_count += 1
                 continue
             created_count += 1
+            announce_task(created)
 
     logger.info(
         "watering_tasks_generated",

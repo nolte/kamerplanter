@@ -129,6 +129,7 @@ class RecordFeedingEvent(WriteToolBase):
         plant, _fertilizers = self._resolve(ctx, args)
         event = FeedingEvent(
             tenant_key=ctx.tenant_key,
+            performed_by_user_key=ctx.principal.account_key,
             plant_key=plant.key,
             application_method=args.application_method,
             is_supplemental=args.is_supplemental,

@@ -36,6 +36,7 @@ Diese Trennung ist Absicht: Du erfasst dort, wo du die Pflanze gerade vor dir ha
 Im Dialog trägst du ein:
 
 - **Art des Eintrags** — Beobachtung, Problem, Meilenstein, Messung, Foto oder Notiz.
+- **Art des Meilensteins** — erscheint nur beim Typ Meilenstein und ist optional: Neues Blatt, Blüte, Frucht, Wieder gesund, Erste Wurzel, Keimung, Umgetopft oder Etwas anderes. Du siehst sie später neben der Art des Eintrags. Änderst du die Art des Eintrags, entfällt sie.
 - **Titel** — optional; ohne Titel wird die Art des Eintrags angezeigt.
 - **Beschreibung** — der einzige Pflichtwert; beschreibe frei, was du beobachtest.
 - **Tags** — freie Stichworte, mit Enter bestätigt.

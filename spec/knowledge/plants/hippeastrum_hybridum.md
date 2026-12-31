@@ -408,3 +408,16 @@ Hippeastrum hybridum,Amaryllis;Ritterstern;Knight's Star Lily,Amaryllidaceae,Hip
 15. [RHS – Hippeastrum Growing Guide](https://www.rhs.org.uk/plants/hippeastrum/growing-guide) — Vermehrung durch Samen (Aussaat Frühjahr, 21°C, bis 6 Jahre bis Blüte) und Brutzwiebeln (offsets, 3–4 Jahre bis Blüte); Blüte „winter to spring", Pflanzung Okt–Jan
 16. [University of Wisconsin Horticulture – Amaryllis, Hippeastrum](https://hort.extension.wisc.edu/articles/amaryllis-hippeastrum/) — Drei Vermehrungswege bestätigt: „separating offsets, dividing bulbs, and growing from seed"; Dormanz optional (nicht obligat), nur zur Blühterminsteuerung
 17. [Gardener's Path – How to Grow Amaryllis (Hippeastrum) from Seed](https://gardenerspath.com/plants/flowers/propagate-amaryllis-seed/) — Samenvermehrung möglich, 3–5 Jahre bis zur ersten Blüte, Handbestäubung/Samenernte beschrieben
+<!-- Quelle: Toxizitätsrecherche 2026-12 (#3456) -->
+18. [ASPCA APCC](https://www.aspca.org/pet-care/aspca-poison-control/toxic-and-non-toxic-plants/amaryllis) — Toxizität: giftig für Katzen, Hunde (ganze Gattung)
+19. [Siroka 2023 (Toxins review)](https://mdpi-res.com/d_attachment/toxins/toxins-15-00346/article_deploy/toxins-15-00346.pdf) — Toxizität: giftig für Katzen, Hunde (ganze Gattung)
+20. [Katzen Magazin leaflet](https://assets.contentstack.io/v3/assets/blt7f746f0684174ee8/bltea5c773830b22457/KatzenMagazin_Merkblatt_Giftpflanzen.pdf) — Toxizität: giftig für Katzen (ganze Gattung)
+21. [Cats Protection](https://www.cats.org.uk/media/sbljeren/cats_protection_guide_indoor_plants.pdf) — Toxizität: giftig für Katzen (ganze Gattung)
+22. [Pet Poison Helpline](https://www.petpoisonhelpline.com/poison/amaryllis/) — Toxizität: giftig für Katzen, Hunde (ganze Gattung)
+23. [Royal Kennel Club](https://www.royalkennelclub.com/toadstools) — Toxizität: giftig für Hunde (ganze Gattung)
+24. [NC State Extension](https://plants.ces.ncsu.edu/plants/hippeastrum/) — Toxizität: giftig für Hunde, Kinder (ganze Gattung)
+25. [RHS/HTA](https://www.rhs.org.uk/prevention-protection/potentially-harmful-garden-plants) — Toxizität: giftig für Kinder (ganze Gattung)
+26. [UC ANR](https://ccfruitandnuts.ucanr.edu/sites/default/files/2022-02/363609.pdf) — Toxizität: giftig für Kinder (ganze Gattung)
+27. [UConn Extension](https://homegarden.cahnr.uconn.edu/factsheets/houseplants-safe-and-toxic-varieties/) — Toxizität: giftig für Kinder (ganze Gattung)
+28. [Canadian English-language poison lists (Alberta/Ontario/SickKids, largely the same list)](https://aboutkidshealth.ca/plant-safety) — Toxizität: giftig für Kinder (ganze Gattung)
+<!-- /Quelle: Toxizitätsrecherche 2026-12 (#3456) -->

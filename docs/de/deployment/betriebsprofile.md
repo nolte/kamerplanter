@@ -34,7 +34,7 @@ Jede Kamerplanter-Installation besteht aus einem **Kern** (immer erforderlich) u
 | **Reranker Service** | Cross-Encoder Re-Ranking für höhere RAG-Präzision (ADR-007) | 1,5–4 GB RAM | `RERANKER_URL` **am Knowledge Service** (leer = deaktiviert) |
 | **TimescaleDB** | Zeitreihendaten von Sensoren, automatisches Downsampling | 256--512 MB RAM | `TIMESCALEDB_ENABLED` |
 | **Home Assistant** | Sensor- und Aktor-Integration (Temperatur, Luftfeuchte, Lampen) | Extern | `HA_URL` + `HA_ACCESS_TOKEN` |
-| **Externe Datenanreicherung** | Pflanzendaten von GBIF und Perenual automatisch ergänzen | — | `PERENUAL_API_KEY` |
+| **Externe Datenanreicherung** | Mitgelieferte Arten automatisch mit Daten von GBIF und Perenual ergänzen | — | `ENRICHMENT_SCHEDULED_SYNC_ENABLED` (Standard: an), `PERENUAL_API_KEY` |
 
 !!! info "KI-Assistent — Betreiber-Schalter und Provider-Wahl sind getrennt"
     `AI_FEATURES_ENABLED` ist ein reiner **Backend-Schalter** (Stufe 1 des dreistufigen Freischalt-Mechanismus, siehe [Für technische Nutzer / Self-Hoster](../user-guide/ai-assistant.md#fuer-technische-nutzer-self-hoster)): `false` lässt alle `/ai/*`-Endpunkte mit HTTP 404 antworten. Er bestimmt **nicht**, welches Sprachmodell verwendet wird — das ist `LLM_PROVIDER` (`ollama`, `anthropic`, `openai_compatible`) **am eigenständigen Knowledge Service** (`src/knowledge-service/`), nicht am Backend. Es gibt kein `AI_DEFAULT_PROVIDER`, kein `AI_OLLAMA_URL`/`AI_OLLAMA_MODEL` und kein `AI_FALLBACK_PROVIDER` im Backend — diese früher hier dokumentierten Variablen existieren im Code nicht. Details: [KI-Provider einrichten](../user-guide/ai-providers.md), [Umgebungsvariablen — KI-Assistent](../reference/environment-variables.md#ki-assistent).
@@ -54,7 +54,7 @@ Die folgende Matrix zeigt fünf vordefinierte Profile. Jedes Profil ist eine Emp
 | **Reranker Service** | — | — | Optional | Optional | Ja |
 | **TimescaleDB** | — | — | Optional | Ja | Ja |
 | **Home Assistant** | — | Optional | Optional | Ja | Optional |
-| **Externe Anreicherung** | — | Optional | Ja | Ja | Ja |
+| **Externe Anreicherung** (abschaltbar) | Ja | Ja | Ja | Ja | Ja |
 | **Celery Worker** | Ja | Ja | Ja | Ja | Ja |
 | **Zielgruppe** | Raspberry Pi, Ausprobieren | Hobby-Gärtner, Home-Server | Engagierte Hobbyisten, kleine Gemeinschaftsgärten | Indoor-Growing, große Gemeinschaftsgärten | Managed Hosting, mehrere Mandanten |
 | **RAM gesamt** | ~1 GB | ~3 GB | ~4 GB | ~6 GB | ~8 GB |
@@ -78,6 +78,7 @@ Du willst Kamerplanter schnell ausprobieren oder hast nur wenige Zimmerpflanzen.
 - [x] Backend + Frontend
 - [x] ArangoDB + Valkey
 - [x] Celery Worker + Beat
+- [x] Externe Anreicherung (GBIF, [abschaltbar](../guides/data-enrichment.md#fuer-technische-nutzer-self-hoster))
 - [ ] KI-Assistent
 - [ ] TimescaleDB
 - [ ] Home Assistant
@@ -147,7 +148,7 @@ Du hast 10--50 Pflanzen und einen Home-Server (NAS, alter Desktop, NUC). Du möc
 - [x] Knowledge Service + Embedding Service + VectorDB (nötig, damit Ollama vom KI-Assistenten überhaupt erreicht wird)
 - [ ] TimescaleDB
 - [ ] Home Assistant (optional)
-- [ ] Externe Anreicherung (optional)
+- [x] Externe Anreicherung (GBIF; Perenual mit API-Key)
 
 !!! note "Ollama allein reicht nicht"
     Das Backend spricht **nie** direkt mit Ollama. Die Provider-Anbindung (`LLM_PROVIDER`) liegt am **Knowledge Service** — er ruft Ollama auf und liefert das Ergebnis über `KNOWLEDGE_SERVICE_URL` an das Backend zurück. Ohne laufenden Knowledge Service (+ Embedding Service für die Ähnlichkeitssuche, + VectorDB als Vektorspeicher) bleiben die KI-Endpunkte funktionslos, selbst wenn Ollama läuft.
@@ -457,7 +458,8 @@ Die Profile oben sind Empfehlungen. Du kannst jede Komponente einzeln aktivieren
 | Sensordaten-Zeitreihen? | `TIMESCALEDB_ENABLED` | `true` / `false` |
 | Re-Ranking (höhere Präzision)? (Knowledge Service) | `RERANKER_URL` | HTTP-URL des Reranker-Service (leer = deaktiviert) |
 | Home Assistant? | `HA_URL` + `HA_ACCESS_TOKEN` | URL + Token (leer = deaktiviert) |
-| Pflanzendaten-Anreicherung? | `PERENUAL_API_KEY` | API-Key (leer = nur GBIF) |
+| Pflanzendaten-Anreicherung? | `ENRICHMENT_SCHEDULED_SYNC_ENABLED` | `true` (Standard) / `false` (kein automatischer Abgleich) |
+| Perenual als zweite Quelle? | `PERENUAL_API_KEY` | API-Key (leer = nur GBIF) |
 
 !!! warning "`VECTORDB_ENABLED` ist kein Backend-Schalter"
     `VECTORDB_ENABLED` taucht in `.env.example` als **reines Docker-Compose-Profil-Flag** auf (`docker-compose --profile vectordb up`) — es ist keine vom Kamerplanter-Backend gelesene Umgebungsvariable und steuert dort nichts. Das Backend aktiviert die Anbindung an die KI-/RAG-Kette ausschließlich über `KNOWLEDGE_SERVICE_ENABLED` (KI-Assistent) und `INFERENCE_SERVICE_ENABLED` (Pflanzen-/Schädlings-Bilderkennung, siehe [Bilderkennung in Betrieb nehmen](inference-service.md)).

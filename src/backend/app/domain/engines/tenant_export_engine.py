@@ -220,6 +220,8 @@ class TenantExportEngine:
         "calendar_feeds": "iCal subscription tokens of this installation's accounts are credentials",
         "ai_conversations": "an account's chat transcripts with a provider configuration that is not exported",
         "ai_tip_cache": "a cache, regenerated on demand",
+        # REQ-055 §37 (F-25, operator decision 2026-11-17)
+        "plant_events": "an index derived from the exported documents; rebuilt from them after the import (F-26)",
         "import_jobs": "short-lived CSV upload jobs of this installation",
         "mcp_idempotency_record": "short-lived MCP replay protection of this installation",
         # REQ-053 WP 9.3: random ids of deleted buffered writes; replay protection of this installation, aged out by
@@ -436,6 +438,10 @@ class TenantExportEngine:
         }
     )
 
+    #: Edge attributes that hold the key of an exported row: ``attribute -> collection``. The import gives the row a
+    #: new key, so it rewrites the attribute with it (#3468).
+    EDGE_KEY_ATTRIBUTES: dict[str, str] = {"propagation_event_key": "propagation_events"}
+
     #: Fields an export removes before a row leaves the installation (SEC-005): an encrypted secret
     #: or a reference to one is configured anew in the target. Dot paths; lists are walked.
     REDACTED_FIELDS: dict[str, tuple[str, ...]] = {
@@ -538,6 +544,9 @@ class TenantExportEngine:
         "tank_fill_event_key": _internal("tank_fill_events"),
         # Control
         "actuator_key": _internal("actuators"),
+        "actuator_keys": _internal("actuators"),
+        "failed_actuator_keys": _internal("actuators"),
+        "latched_rule_keys": _internal("control_rules"),
         "triggered_by_rule_key": _internal("control_rules"),
         "triggered_by_schedule_key": _internal("control_schedules"),
         # Aquaponics
@@ -641,7 +650,10 @@ class TenantExportEngine:
             "performed_by_user_key": _ACCOUNT_REF,
         },
         "maintenance_logs": {"performed_by_user_key": _ACCOUNT_REF},
-        "feeding_events": {"fertilizers_used.fertilizer_key": _internal("fertilizers")},
+        "feeding_events": {
+            "fertilizers_used.fertilizer_key": _internal("fertilizers"),
+            "performed_by_user_key": _ACCOUNT_REF,
+        },
         "watering_logs": {
             "fertilizers_used.fertilizer_key": _internal("fertilizers"),
             "performed_by_user_key": _ACCOUNT_REF,

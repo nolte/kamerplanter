@@ -1,9 +1,13 @@
 # REQ-015-A Aussaatkalender -- Berechnungsregeln
 
 > **Bezug:** REQ-015 Kalenderansicht, §3.8 Aussaatkalender-Modus
-> **Version:** 1.2
+> **Version:** 1.3
 > **Erstellt:** 2026-03-06
 > **Status:** Entwurf
+
+| Version | Datum | Aenderung |
+|---------|-------|-----------|
+| 1.3 | 2026-12-30 | **Frostregel auch bei festen Aussaatmonaten (#3467, Betreiberentscheidung 2026-12-30):** §3.2 gilt fuer `direct_sow_months` und Fallback; Hinweis bei Perioden, die vor dem frostsicheren Tag enden; Ausnahmen benannt. §4: angenommener letzter Frost 15. Mai (im Code bisher 1. Mai), Eingabe am Standort, Herkunft der Termine, Loeschen, Kennzeichnung angenommener Termine; kein angenommener erster Frost. |
 
 ---
 
@@ -52,7 +56,7 @@ Der Aussaatkalender zeigt pro Pflanze bis zu **vier Phasen** als horizontale Zei
 | **1 (bevorzugt)** | `direct_sow_months` | Liste von Monaten (z.B. `[3, 4, 5, 6]`) | Pro zusammenhaengende Periode ein Balken: 1. des Startmonats bis letzter Tag des Endmonats |
 | **2 (Fallback)** | `sowing_outdoor_after_last_frost_days` | Tage nach letztem Frost (z.B. `0`) | `start = letzter_frost + tage`, Dauer: 14 Tage |
 
-**Regel: Wenn `direct_sow_months` vorhanden ist, wird `sowing_outdoor_after_last_frost_days` IGNORIERT.**
+**Regel: Wenn `direct_sow_months` vorhanden ist, entsteht aus `sowing_outdoor_after_last_frost_days` kein eigener Balken.** Bei frostempfindlichen Arten geht der Wert aber als Abstand in die Frostregel ein (siehe unten).
 
 Begruendung: `direct_sow_months` liefert den praeziseren, monatsgenauen Aussaatzeitraum direkt aus den Stammdaten. `sowing_outdoor_after_last_frost_days` ist ein berechneter Naeherungswert relativ zum Frosttermin und dient nur als Fallback fuer Pflanzen ohne explizite Direktsaat-Monate.
 
@@ -62,10 +66,23 @@ Siehe §6 (Mehrere Aussaat-Perioden).
 **Clipping bei Voranzucht-Ueberlappung:**
 Wenn `direct_sow_months` zeitlich vor dem Ende der Voranzucht beginnen (z.B. Petersilie: Voranzucht Mitte Maerz bis Mitte Mai, Direktsaat ab Maerz), wird der Auspflanzen-Balken auf den Tag nach Ende der Voranzucht gekuerzt. Dadurch bleibt die chronologische Reihenfolge (§5.1) erhalten. Wenn eine `direct_sow_months`-Periode vollstaendig von der Voranzucht abgedeckt wird, entfaellt der Auspflanzen-Balken fuer diese Periode.
 
-**Eisheiligen-Verzoegerung (nur bei Fallback-Berechnung):**
-- Wenn `frost_sensitivity == 'sensitive'` UND der berechnete Auspflanz-Start vor den Eisheiligen liegt:
-  `start = max(start, eisheilige_date + 1 Tag)`
-- Gilt nur fuer `sowing_outdoor_after_last_frost_days`, NICHT fuer `direct_sow_months` (dort ist die Frostempfindlichkeit bereits in den Stammdaten beruecksichtigt)
+**Frostregel fuer frostempfindliche Arten (beide Datenquellen, #3467):**
+
+Fuer Arten mit `frost_sensitivity == 'sensitive'` beginnt der Auspflanzen-Balken fruehestens am frostsicheren Tag:
+
+`frostsicher = max(letzter_frost + (sowing_outdoor_after_last_frost_days oder 0), eisheilige_date + 1 Tag)`
+
+- **`direct_sow_months`:** Der Start der Periode ist `max(1. des Startmonats, frostsicher)`. Die Monate begrenzen weiterhin das Ende. Die Regel gilt fuer Perioden, die im ersten Halbjahr beginnen (Startmonat bis Juni).
+- **Fallback:** `start = frostsicher`, Dauer 14 Tage.
+- **Periode endet vor dem frostsicheren Tag:** Der Auspflanzen-Balken dieser Periode entfaellt. Bleibt kein Auspflanzen-Balken uebrig, traegt der Eintrag den Hinweis `sowing_months_before_frost_end`, und der Kalender nennt die Art in einem sichtbaren Hinweistext. Ernte- und Bluete-Balken bleiben; ein Wachstums-Balken ohne vorausgehende Aussaat entsteht nicht. Der Eintrag wird auch ohne Balken geliefert.
+
+Nicht angewendet wird die Regel bei:
+
+- Perioden, die im Juli oder spaeter beginnen oder ueber den Jahreswechsel laufen (z.B. `[11, 12, 1, 2]`),
+- unbekannter oder anderer Frostempfindlichkeit (`moderate`, `hardy`, `very_hardy`, leer): Hier gelten die Monate unveraendert,
+- geschuetzten Standorten (`Site.type` = `greenhouse`, `indoor`, `windowsill`, `grow_tent`). Dem Frost ausgesetzt sind `outdoor` und `balcony`. Es entscheidet der Typ der Site, nicht die Frostexposition einer einzelnen Location,
+- Standorten auf der Suedhalbkugel: Dort bleiben die Monate wie bisher.
+
 
 ### 3.3 Wachstum (Growth)
 
@@ -140,11 +157,32 @@ Die Frosttermine werden auf Site-Level konfiguriert (REQ-002) und vom Aussaatkal
 
 | Feld | Typ | Default | Beschreibung |
 |------|-----|---------|-------------|
-| `last_frost_date_avg` | `date` | 15. Mai | Durchschnittlicher letzter Frost |
-| `first_frost_date_avg` | `date` | 5. Oktober | Durchschnittlicher erster Frost (Herbst) |
-| `eisheilige_date` | `date` | 15. Mai | Eisheilige -- vertikale Markierung im Kalender |
+| `last_frost_date_avg` | `date` | 15. Mai (angenommen); geschuetzter Standort (§3.2): 1. Mai | Durchschnittlicher letzter Frost |
+| `first_frost_date_avg` | `date` | -- (keine Annahme) | Durchschnittlicher erster Frost (Herbst); im Aussaatkalender nur Anzeige |
+| `eisheilige_date` | `date` | 15. Mai (angenommen) | Eisheilige -- vertikale Markierung im Kalender |
 
-**Eisheiligen-Linie:** Wird als vertikale gestrichelte Linie (rot) im Kalender dargestellt. Rein visuell -- beeinflusst die Balken-Berechnung nur bei `sowing_outdoor_after_last_frost_days` mit `frost_sensitivity == 'sensitive'`.
+**Annahme am geschuetzten Standort:** Dort haelt Frost die Aussaat nicht zurueck. Der letzte Frost ist nur der Bezugspunkt fuer "Wochen vor" und "Tage nach letztem Frost"; ohne hinterlegten Termin bleibt er beim 1. Mai, damit die spaetere Freiland-Annahme Voranzucht und Pflanzung nicht verzoegert.
+
+**Nur Tag und Monat zaehlen.** Das gespeicherte Jahr hat keine Bedeutung; der Kalender uebertraegt den Termin auf das angezeigte Jahr (29. Februar im Nichtschaltjahr: 28. Februar). Das Formular am Standort fragt deshalb nur Tag und Monat ab.
+
+**Herkunft (`last_frost_date_source`, `first_frost_date_source`):**
+
+| Wert | Bedeutung | Aenderung durch die Winterhaertezonen-Ableitung (REQ-039) |
+|------|-----------|------------------------------------------------------------|
+| `manual` | Am Standort eingetragen | nie |
+| `zone` | Richtwert der Winterhaertezone | folgt der Zone, solange das Datum dem Richtwert der bisherigen Zone entspricht; sonst gilt es als eingetragen |
+| `null` bei gesetztem Datum | Aeltere Angabe unbekannter Herkunft | nie |
+| `null` ohne Datum | Kein Termin hinterlegt | wird mit dem Richtwert befuellt |
+
+Die Eisheiligen haben keinen Richtwert der Zone und deshalb keine Herkunft.
+
+**Geaenderte Zone:** Aendert eine Bearbeitung des Standorts die Klimazone, folgt ein unveraenderter Richtwert der neuen Zone; hat sie keinen Richtwert, wird der Termin geleert.
+
+**Loeschen:** Ein geloeschter Termin faellt auf den Richtwert der Winterhaertezone des Standorts zurueck, ohne Richtwert auf die Annahme der Tabelle oben.
+
+**Angenommene Termine sind gekennzeichnet:** Die Antwort traegt `last_frost_source` (`manual`, `zone`, `unknown`, `default`), `eisheilige_assumed` und `protected_site`. Der Kalender markiert angenommene Termine und verweist auf die Eingabe am Standort. Ohne gewaehlten Standort gelten die Annahmen.
+
+**Eisheiligen-Linie:** Wird als vertikale gestrichelte Linie (rot) im Kalender dargestellt. Sie beeinflusst die Balken nur bei Arten mit `frost_sensitivity == 'sensitive'` (§3.2).
 
 **Heute-Markierung:** Vertikale Hervorhebung der aktuellen Kalenderwoche (nur wenn das angezeigte Jahr dem aktuellen Jahr entspricht).
 
@@ -326,7 +364,7 @@ Wenn `growing_periods` leer ist, werden die folgenden Species-Level-Felder autom
 | Feld | Typ | Beispiel | Wirkung im Aussaatkalender |
 |------|-----|---------|---------------------------|
 | `allows_harvest` | `bool` | `true` | Entscheidet: Ernte vs. Bluete |
-| `frost_sensitivity` | `FrostTolerance` | `sensitive` | Eisheiligen-Verzoegerung (nur Fallback) |
+| `frost_sensitivity` | `FrostTolerance` | `sensitive` | Frostregel (§3.2), bei festen Monaten und Fallback |
 | `traits` | `list[str]` | `['ornamental']` | Erkennung Zierpflanze |
 
 ---
@@ -345,6 +383,14 @@ Wenn `growing_periods` leer ist, werden die folgenden Species-Level-Felder autom
 - [ ] Phasen bilden eine zusammenhaengende Zeitlinie ohne Luecken — der Wachstums-Balken schliesst jede Luecke zwischen Auspflanzen-Ende und Ernte-/Bluete-Beginn
 - [ ] Jahresuebergreifende `harvest_months` (z.B. Aug-Mär) erzeugen einen Balken bis 31. Dez (kein doppelter Jan-Mär-Balken im selben Jahr)
 - [ ] Pflanzen ohne Aussaat-Daten erscheinen nicht im Kalender
+
+### Frostregel (§3.2, §4)
+
+- [ ] Frostempfindliche Art mit `direct_sow_months` ab April/Mai: Auspflanzen beginnt fruehestens am Tag nach den Eisheiligen und nicht vor letztem Frost + Offset
+- [ ] Endet die Periode vorher, fehlt der Balken, und der Kalender nennt die Art im Hinweis
+- [ ] Unbekannte Frostempfindlichkeit, Herbst- und Jahreswechsel-Perioden, geschuetzte Standorte und Suedhalbkugel bleiben bei den Monaten
+- [ ] Ohne hinterlegten Termin gilt der 15. Mai (geschuetzter Standort: letzter Frost 1. Mai), und der Kalender kennzeichnet ihn als angenommen
+- [ ] Ein eingetragener Termin wird von der Winterhaertezonen-Ableitung nie ueberschrieben
 
 ### Mehrere Anbauzeitraeume (GrowingPeriod)
 

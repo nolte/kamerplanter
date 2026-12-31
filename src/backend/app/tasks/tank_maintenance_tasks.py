@@ -22,6 +22,7 @@ def generate_tank_maintenance_tasks() -> dict:
     from app.common.dependencies import get_tank_repo, get_task_repo, get_tenant_repo
     from app.common.enums import TaskCategory, TaskPriority, TaskStatus
     from app.domain.models.task import Task
+    from app.tasks.task_notifications import announce_task
     from app.tasks.tenant_gate import ActiveTenants
 
     maintenance_to_task_priority = {
@@ -120,7 +121,7 @@ def generate_tank_maintenance_tasks() -> dict:
             status=TaskStatus.PENDING,
             priority=task_priority,
         )
-        task_repo.create_task(task)
+        announce_task(task_repo.create_task(task))
         created_count += 1
 
     logger.info(
@@ -312,6 +313,7 @@ def check_runoff_trends() -> dict:
     from app.common.enums import PhaseName, TaskCategory, TaskPriority, TaskStatus
     from app.data_access.arango.species_phases import phase_name_of
     from app.domain.models.task import Task
+    from app.tasks.task_notifications import announce_task
     from app.tasks.tenant_gate import ActiveTenants
 
     feeding_repo = get_feeding_repo()
@@ -418,7 +420,7 @@ def check_runoff_trends() -> dict:
             status=TaskStatus.PENDING,
             priority=TaskPriority.HIGH,
         )
-        task_repo.create_task(task)
+        announce_task(task_repo.create_task(task))
         created += 1
 
     logger.info(

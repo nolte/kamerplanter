@@ -345,3 +345,10 @@ Sambucus nigra,"Schwarzer Holunder;Fliederbeere;Hollerbusch;Black Elderberry",Ad
 10. [Frontiers in Plant Science — Interactive Effects of Chilling, Photoperiod, and Forcing Temperature on Flowering Phenology of Temperate Woody Plants](https://www.frontiersin.org/journals/plant-science/articles/10.3389/fpls.2020.00443/full) — Temperatur-/Chilling-Steuerung der Blühphänologie (Beleg day_neutral statt long_day)
 11. RHS Sambucus nigra: https://www.rhs.org.uk/plants/16391/sambucus-nigra/details (Position Full sun / Partial shade; Spread 2,5–4 m)
 <!-- /Quelle: Steckbrief-Erweiterung 2026-06 -->
+<!-- Quelle: Toxizitätsrecherche 2026-12 (#3456) -->
+12. [BfR](https://www.bundesanzeiger.de/pub/publication/cb9rFDxrsetJdU4RBZu/content/cb9rFDxrsetJdU4RBZu/BAnz%20AT%2002.07.2021%20B4.pdf) — Toxizität: giftig für Kinder (Art)
+13. [UC ANR](https://class.ucanr.edu/sites/default/files/2020-08/331780.pdf) — Toxizität: giftig für Kinder (ganze Gattung)
+14. [NC State Extension](https://plants.ces.ncsu.edu/plants/sambucus-nigra/) — Toxizität: giftig für Kinder (Art)
+15. [DGUV](https://publikationen.dguv.de/widgets/pdf/download/article/1384) — Toxizität: giftig für Kinder (Art)
+16. [Utah Poison Control Center](https://poisoncontrol.utah.edu/sites/g/files/zrelqx281/files/media/documents/2021/PlantGuide.pdf) — Toxizität: giftig für Kinder (ganze Gattung)
+<!-- /Quelle: Toxizitätsrecherche 2026-12 (#3456) -->

@@ -198,6 +198,8 @@ class ChannelResult(BaseModel):
     success: bool
     error: str | None = None
     external_id: str | None = None
+    #: The members a failed batch did not deliver (#3466). Empty on a failure means all of them.
+    failed_notification_keys: list[str] = Field(default_factory=list)
     #: Push endpoints the push service reported as gone (HTTP 404/410, #1827).
     #: Structured, so the sender can prune them — until #1827 they were encoded
     #: into ``error`` as ``expired:<endpoint>,…`` and nothing parsed them. Never

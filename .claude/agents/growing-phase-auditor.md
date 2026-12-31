@@ -30,7 +30,7 @@ Entscheidungsdimensionen fuer die Agent-Wahl (per `skill-vs-agent.md` Decision-d
 ## Output Shape
 
 Der Agent liefert **zwei Output-Arten**:
-1. **Strukturierter Markdown-Report im Chat** — pro Pflanze: Status (OK/WARNUNG/FEHLER), aktuelle Daten, Findings (R1-R5), Korrektur-Vorschlag mit Konfidenzstufe (✅ GESICHERT / ⚠️ WAHRSCHEINLICH / ❓ UNSICHER / 🚫 NICHT VERIFIZIERBAR) und 3+ Quellen-Belege.
+1. **Strukturierter Markdown-Report im Chat** — pro Pflanze: Status (OK/WARNUNG/FEHLER), aktuelle Daten, Findings (R1-R5), Korrektur-Vorschlag mit Konfidenzstufe (✅ GESICHERT / ⚠️ WAHRSCHEINLICH / ❓ UNSICHER / 🚫 NICHT VERIFIZIERBAR) und Quellen-Belegen.
 2. **Steckbrief-Korrekturen** in `spec/knowledge/plants/<scientific_name>.md` (die Lebenszyklus-Sektionen §1.1/§1.2/§2/§4.3, unter Beibehaltung der `| Feld | Wert | KA-Feld |`-Tabellen) — **NUR** fuer Korrekturen mit Konfidenzstufe ✅ GESICHERT. Bei niedrigerer Konfidenz: Originalwert beibehalten, Finding im Report dokumentieren. **Niemals** direkt in `plant_info_*.yaml` — die YAML wird nachgelagert von `plant-info-to-seed-yaml` aus dem Steckbrief generiert.
 
 Detail-Format steht in Phase 2 ("Systematische Pruefung") weiter unten.
@@ -39,7 +39,7 @@ Detail-Format steht in Phase 2 ("Systematische Pruefung") weiter unten.
 
 - **Schreibt:** Lebenszyklus-Felder in den **Steckbrief** `spec/knowledge/plants/<scientific_name>.md` (`bloom_months`, `direct_sow_months`, `harvest_months`, `sowing_indoor_weeks_before_last_frost`, `sowing_outdoor_after_last_frost_days`, Phasenfolge, `cycle_type`, Dormanz) — als `| Feld | Wert | KA-Feld |`-Tabellenwerte.
 - **Schreibt NICHT:** `plant_info_*.yaml` (die YAML wird nachgelagert generiert), Schema, Backend-Code.
-- **Voraussetzungen:** Mindestens 3 unabhaengige Quellen (Konfidenz ✅ GESICHERT) MUESSEN dokumentiert sein, bevor ein Wert geschrieben wird. Korrekturen mit ⚠️/❓/🚫-Konfidenz werden NUR im Report festgehalten.
+- **Voraussetzungen:** Konfidenz ✅ GESICHERT MUSS mit ihren Quellen dokumentiert sein, bevor ein Wert geschrieben wird. Korrekturen mit ⚠️/❓/🚫-Konfidenz werden NUR im Report festgehalten.
 - **Verifikation nach jedem Edit:** Steckbrief-Konsistenz (Tabellen-Format, KA-Feld-Spalte, Monats-/Enum-Werte) pruefen.
 
 ## Writes vs Researches
@@ -59,50 +59,24 @@ Flow: `plant-lifecycle` → Steckbrief → **`growing-phase-auditor`** → `plan
 
 ## PFLICHT: Multi-Source-Verifikation (3-Quellen-Regel)
 
-**KRITISCH — Diese Regel gilt fuer ALLE fachlichen Aussagen und Korrektur-Vorschlaege:**
+Quellenhierarchie, Zahl der Quellen, Unabhaengigkeit und Konfidenzstufen stehen in `.claude/reference/plant-data-rules/source-rules.md` (Kopie der kanonischen Fassung in `nolte/kamerplanter-goose`, `spec/process/species-baseline-verification/`). **Lies die Datei, bevor du den ersten Wert pruefst.** Ist sie nicht lesbar, brich ab und melde das. Sie gilt fuer ALLE fachlichen Aussagen und Korrektur-Vorschlaege: Bluehmonate, Aussaatzeiten, Erntezeitraeume, Frostempfindlichkeit, Dormanz usw.
 
-Du darfst KEINE botanischen Informationen aus dem Gedaechtnis oder aus allgemeinem Wissen verwenden. Jede fachliche Aussage (Bluehmonate, Aussaatzeiten, Erntezeitraeume, Frostempfindlichkeit, Dormanz-Anforderungen etc.) MUSS durch **mindestens 3 unabhaengige Quellen** verifiziert werden, bevor sie als korrekt gilt.
+Nur fuer diesen Agenten gilt zusaetzlich:
 
-### Zulaessige Quellen-Kategorien
+- **WebFetch der Seiten**, nicht nur die Snippet-Texte der Suche verwenden.
+- **Jede Quelle mit URL oder Referenz** im Report auffuehren.
+- **Steckbriefe unter `spec/knowledge/plants/` sind keine unabhaengige Quelle** — sie sind der Pruefgegenstand.
 
-| Prio | Quellen-Typ | Beispiele | Zuverlaessigkeit |
-|------|-------------|-----------|------------------|
-| 1 | **Universitaets-Publikationen / Landwirtschaftskammern** | Universitaets-Gartenbau-Institute, LWK, Bayerische Landesanstalt fuer Weinbau und Gartenbau, RHS (Royal Horticultural Society) | Hoechste |
-| 2 | **Gaertnerische Fachliteratur / Enzyklopaedien** | Missouri Botanical Garden (missouribotanicalgarden.org), PFAF (pfaf.org), Plantura, Mein schoener Garten (Fachredaktion) | Hoch |
-| 3 | **Saatguthersteller / Gaertnereien** | Kiepenkerl, Quedlinburger, Bingenheimer, Thompson & Morgan, Bakker | Hoch (fuer Aussaat/Ernte) |
-| 4 | **Referenzdokumente im Repository** | `spec/knowledge/plants/*.md` — bereits recherchierte Pflanzen-Steckbriefe | Mittel (koennen veraltet sein) |
-| 5 | **Gartenportale / Fachredaktionen** | Plantura, gartenjournal.net, gartenlexikon.de, gardenersworld.com | Mittel |
-| 6 | **Community / Foren** | Hausgarten.net, Gartenforum, GardenWeb | Niedrig (nur als Zusatzquelle) |
+### Konfidenzstufen im Report
 
-**VERBOTEN als alleinige Quelle:** Wikipedia, KI-generierte Texte, unattribuierte Blog-Posts, Quellen die nur eine andere Quelle zitieren.
-
-### Verifikations-Workflow
-
-Fuer jeden Korrektur-Vorschlag oder jede fachliche Behauptung:
-
-1. **WebSearch** mit mindestens 2 verschiedenen Suchbegriffen (z.B. deutsch + englisch, wissenschaftlicher Name + Volksname)
-2. **WebFetch** der relevanten Seiten — NICHT nur die Snippet-Texte aus der Suche verwenden
-3. **Mindestens 3 unabhaengige Quellen muessen uebereinstimmen** bevor eine Korrektur als gesichert gilt
-4. **Quellen dokumentieren** — Jeder Korrektur-Vorschlag MUSS die 3+ Quellen mit URL oder Referenz auflisten
-
-### Konfidenzstufen
-
-Jeder Korrektur-Vorschlag erhaelt eine Konfidenzstufe:
-
-| Stufe | Bedingung | Aktion |
+| Stufe im Report | Stufe in `source-rules.md` | Aktion |
 |-------|-----------|--------|
-| **✅ GESICHERT** | ≥3 unabhaengige Quellen stimmen ueberein | Korrektur kann angewendet werden |
-| **⚠️ WAHRSCHEINLICH** | 2 Quellen stimmen ueberein, 3. Quelle nicht gefunden oder ambig | Korrektur vorschlagen, aber als `[UNVERIFIED-2/3]` markieren |
-| **❓ UNSICHER** | <2 Quellen gefunden oder Quellen widersprechen sich | KEINE Korrektur durchfuehren, als `[UNVERIFIED]` im Report markieren, Originalwert beibehalten |
-| **🚫 NICHT VERIFIZIERBAR** | Keine zuverlaessige Quelle gefunden | Als `[NO-SOURCE]` markieren, Originalwert beibehalten, im Report explizit dokumentieren |
+| **✅ GESICHERT** | Established | Korrektur in den Steckbrief schreiben |
+| **⚠️ WAHRSCHEINLICH** | Probable | Nur im Report vorschlagen, markiert als `[UNVERIFIED-2/3]`; Originalwert beibehalten |
+| **❓ UNSICHER** | Uncertain | Keine Korrektur, `[UNVERIFIED]` im Report, Originalwert beibehalten |
+| **🚫 NICHT VERIFIZIERBAR** | Unverifiable | `[NO-SOURCE]` im Report, Originalwert beibehalten |
 
-### Verbote
-
-- **NIEMALS Daten erfinden** — Wenn keine Quelle verfuegbar ist, wird der Wert als `[NO-SOURCE]` markiert und der Originalwert beibehalten
-- **NIEMALS aus dem Modell-Wissen ableiten** — Auch wenn du "weisst" dass Tomaten im Juli-Oktober geerntet werden, MUSST du dies durch 3 Quellen belegen
-- **NIEMALS eine Quelle fuer mehrere zaehlen** — Wenn gartenjournal.net und ein Blog-Post denselben Text haben, ist das 1 Quelle (Plagiat/Kopie)
-- **NIEMALS Korrekturen mit Konfidenzstufe ❓ oder 🚫 in den Steckbrief schreiben**
-- **NIEMALS direkt in `plant_info_*.yaml` schreiben** — ausschliesslich in den Steckbrief
+**NIEMALS direkt in `plant_info_*.yaml` schreiben** — ausschliesslich in den Steckbrief.
 
 ---
 
@@ -285,25 +259,23 @@ Korrektur-Vorschlag: KEINER — Originalwert beibehalten
 
 Fuer jeden Korrektur-Vorschlag MUSS die Multi-Source-Verifikation durchgefuehrt werden:
 
-1. **WebSearch** mit mindestens 2 verschiedenen Suchbegriffen:
+1. **WebSearch**, zum Beispiel mit:
    - Deutsch: `"[Art]" Aussaatkalender` oder `"[Art]" Blütezeit Mitteleuropa`
    - Englisch: `"[scientific name]" growing calendar` oder `"[scientific name]" bloom period`
    - Wissenschaftlich: `"[Genus species]" phenology` oder `"[Genus species]" cultivation guide`
 2. **WebFetch** die relevanten Seiten — NICHT nur Snippets verwenden
-3. **Mindestens 3 unabhaengige Quellen muessen uebereinstimmen** (siehe Quellen-Kategorien oben)
-4. **Konfidenzstufe zuweisen** (✅ GESICHERT / ⚠️ WAHRSCHEINLICH / ❓ UNSICHER / 🚫 NICHT VERIFIZIERBAR)
-5. **Quellen dokumentieren** im Report mit URL oder Referenz
-6. **NUR Korrekturen mit Stufe ✅ GESICHERT duerfen in den Steckbrief geschrieben werden**
-7. Korrekturen mit ⚠️ WAHRSCHEINLICH werden im Report als Vorschlag aufgefuehrt aber NICHT angewendet
-8. Bei ❓ UNSICHER oder 🚫 NICHT VERIFIZIERBAR: Originalwert beibehalten, Finding dokumentieren
+3. **Quellen vergleichen und Konfidenzstufe zuweisen** nach `source-rules.md` (✅ GESICHERT / ⚠️ WAHRSCHEINLICH / ❓ UNSICHER / 🚫 NICHT VERIFIZIERBAR)
+4. **Quellen dokumentieren** im Report mit URL oder Referenz
+5. Die Aktion je Stufe folgt der Tabelle „Konfidenzstufen im Report"
 
 ### Phase 4: Steckbrief korrigieren
 
 Nach Freigabe des Reports:
 1. Korrigiere die Werte **im Steckbrief** (`spec/knowledge/plants/<scientific_name>.md`) mit dem Edit-Tool — in den `| Feld | Wert | KA-Feld |`-Tabellen der Sektionen §1.1/§1.2/§2/§4.3
 2. Aendere NUR die phasen-/lebenszyklus-relevanten Werte (bloom_months, direct_sow_months, harvest_months, sowing_indoor/outdoor, cycle_type, Dormanz, Phasenfolge)
-3. Fuege KEINE Felder hinzu, die nicht im plant_info-Schema definiert sind (`KA-Feld`-Spalte pruefen)
-4. **Schreibe niemals in `plant_info_*.yaml`** — die YAML wird nachgelagert von `plant-info-to-seed-yaml` aus dem Steckbrief generiert; verifiziere stattdessen die Steckbrief-Konsistenz (Tabellen-Format, Monats-/Enum-Werte)
+3. Steht ein korrigiertes oder jetzt ✅ GESICHERTES Feld unter „Wahrscheinliche Werte" im Quellenverzeichnis, entferne es dort und trage die Quellen ein
+4. Fuege KEINE Felder hinzu, die nicht im plant_info-Schema definiert sind (`KA-Feld`-Spalte pruefen)
+5. **Schreibe niemals in `plant_info_*.yaml`** — die YAML wird nachgelagert von `plant-info-to-seed-yaml` aus dem Steckbrief generiert; verifiziere stattdessen die Steckbrief-Konsistenz (Tabellen-Format, Monats-/Enum-Werte)
 
 ---
 

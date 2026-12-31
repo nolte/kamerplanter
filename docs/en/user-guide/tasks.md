@@ -167,7 +167,7 @@ Navigate to **Tasks → Workflow Templates** (`/aufgaben/workflows`). Kamerplant
 
 1. Click **Apply Template** next to the desired template.
 2. Select the matching target entity (plant, planting run, site, or tank — depending on the template).
-3. Confirm — all tasks are created immediately. Due dates are calculated from today according to the day offsets stored in the template.
+3. Confirm — all tasks are created immediately. Due dates are calculated from today according to the day offsets stored in the template. Kamerplanter [reminds you of tasks with a due date on their due day](notifications.md#task-due).
 
 ### Creating Your Own Templates
 

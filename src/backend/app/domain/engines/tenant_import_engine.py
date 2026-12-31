@@ -77,6 +77,10 @@ from app.domain.models.task import reminder_type_spelled_by_name
 from app.domain.models.tenant_erasure import TenantErasureEntry
 from app.domain.models.tenant_export import TenantArchive
 
+#: The migration since which a stored ``false`` of a toxicity group is a sourced claim (#3456). In an older archive
+#: it may as well be the former model default.
+_TOXICITY_UNKNOWN_SINCE = "0121"
+
 #: Sentinel for "drop this value" while rewriting.
 _CLEARED = object()
 
@@ -336,6 +340,8 @@ class TenantImportEngine:
             _drop_unresolved_underlay(rewritten)
         if collection == "tasks":
             _fill_reminder_type(rewritten)
+        if collection == "species" and (self._archive.source_migration or "") < _TOXICITY_UNKNOWN_SINCE:
+            _forget_unsourced_all_clear(rewritten)
         entry = self._entries.get(collection)
         if entry is not None and entry.tenant_field in rewritten:
             # SEC-001 — whatever the archive said, a row the import writes is the new tenant's.
@@ -373,6 +379,11 @@ class TenantImportEngine:
         if "tenant_key" in rewritten:
             self._rewrite_tenant(rewritten["tenant_key"])
             rewritten["tenant_key"] = self._target
+        for name, collection in TenantExportEngine.EDGE_KEY_ATTRIBUTES.items():
+            if name in rewritten:
+                # Empty rather than gone when the row is not in the archive: an edge without the attribute is the
+                # clonal-pup spawn's (``has_clonal_pup``).
+                rewritten[name] = self._new_key(collection, str(rewritten[name])) or ""
         return rewritten
 
     def _owned_end(self, document_id: str) -> bool:
@@ -513,6 +524,22 @@ def _fill_reminder_type(task: dict[str, Any]) -> None:
     spelled = reminder_type_spelled_by_name(str(task.get("name") or ""))
     if spelled is not None:
         task["reminder_type"] = spelled.value
+
+
+def _forget_unsourced_all_clear(species: dict[str, Any]) -> None:
+    """Make the "not toxic" of an archive older than v0121 unknown (REQ-001, #3456).
+
+    No migration runs over imported rows, and an archive does not say whether a ``false`` was researched. A tenant's
+    own species never had a way to enter one, so nothing a person stated is lost. ``True`` is kept.
+    """
+    toxicity = species.get("toxicity")
+    if not isinstance(toxicity, dict):
+        return
+    unsourced = [g for g in ("is_toxic_cats", "is_toxic_dogs", "is_toxic_children") if toxicity.get(g) is False]
+    for group in unsourced:
+        del toxicity[group]
+    if unsourced and toxicity.get("severity") == "none":
+        del toxicity["severity"]
 
 
 def _drop_unresolved_underlay(site: dict[str, Any]) -> None:

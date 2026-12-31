@@ -136,6 +136,27 @@ describe('TenantSwitcher', () => {
     expect(getActiveTenantSlug()).toBe('gemeinschaft');
   });
 
+  it.each([
+    ['/dashboard/dash-1/view-1', '/dashboard'],
+    ['/standorte/sites', '/standorte/sites'],
+  ])('reloads %s of one garden as %s of the other (REQ-045 §3.10)', async (open, reloaded) => {
+    const user = userEvent.setup();
+    const before = originalLocation.pathname;
+    window.history.replaceState(null, '', open);
+    Object.defineProperty(window, 'location', {
+      configurable: true,
+      value: { ...originalLocation, pathname: open, reload: reloadMock },
+    });
+    renderWithProviders(<TenantSwitcher />, { store: storeWith(personalTenant, [personalTenant, orgTenant]) });
+
+    await user.click(screen.getByRole('button', { name: /Mein Garten/ }));
+    await user.click(screen.getByRole('menuitem', { name: /Gemeinschaftsgarten/ }));
+
+    await waitFor(() => expect(reloadMock).toHaveBeenCalledTimes(1));
+    expect(originalLocation.pathname).toBe(reloaded);
+    window.history.replaceState(null, '', before);
+  });
+
   it('does not reload when selecting the already-active tenant', async () => {
     const user = userEvent.setup();
     renderWithProviders(<TenantSwitcher />, {

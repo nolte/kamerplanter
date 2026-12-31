@@ -15,7 +15,7 @@ from app.api.v1.admin.recognition.schemas import (
     RecognitionStatusResponse,
 )
 from app.common.auth import require_platform_admin
-from app.common.dependencies import get_reference_image_repo, get_species_repo
+from app.common.dependencies import get_reference_image_repo, get_shipped_species_keys
 from app.common.openapi_responses import UNAUTHORIZED_RESPONSE
 from app.config.settings import settings
 from app.data_access.external.inference_service_client import InferenceServiceClient
@@ -43,13 +43,13 @@ def get_recognition_status(_user: User = Depends(require_platform_admin)) -> Rec
     ready = client.is_ready() if settings.inference_service_enabled else False
     info = client.modelinfo() if ready else None
 
-    rows = get_reference_image_repo().coverage_report()
+    # Total = every species the bulk run covers (not just those already acquired), so the
+    # coverage reads "0 of 210" before the first acquisition run, not "0 of 0". Tenant-owned
+    # species (#2173) and global rows that do not ship (#3472) count on neither side: the
+    # bulk run never acquires them, so they would leave the coverage short forever.
+    shipped_keys = get_shipped_species_keys()
+    rows = [r for r in get_reference_image_repo().coverage_report() if r.get("species_key") in shipped_keys]
     usable = sum(1 for r in rows if r.get("usable_for_recognition"))
-    # Total = all global species (not just those already acquired), so the
-    # coverage reads "0 of 210" before the first acquisition run, not "0 of 0".
-    # Global only: the acquisition never indexes a tenant-owned species (#2173),
-    # so counting those would leave the coverage short forever.
-    _, total_species = get_species_repo().get_all(offset=0, limit=1, tenant_key="")
 
     # Is the local DINOv2 adapter registered and configured?
     from app.domain.services.identification_registry import IdentificationAdapterRegistry
@@ -72,7 +72,7 @@ def get_recognition_status(_user: User = Depends(require_platform_admin)) -> Rec
             license=(info or {}).get("license"),
         ),
         coverage=CoverageSummary(
-            total_species=total_species,
+            total_species=len(shipped_keys),
             processed_species=len(rows),
             usable_species=usable,
         ),

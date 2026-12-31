@@ -112,7 +112,7 @@ describe('every routed page has a breadcrumb (#3018 N-16, UI-NFR-005 R-014)', ()
   it('reads a real route table', () => {
     // A traversal that found nothing would make every check below vacuous.
     expect(SHELL_PAGES.length).toBeGreaterThan(70);
-    expect(SHELL_PAGES.map((r) => r.pattern)).toContain('dashboard');
+    expect(SHELL_PAGES.map((r) => r.pattern)).toContain('dashboard/:dashboardKey?/:viewId?');
   });
 
   it.each(SHELL_PAGES.flatMap((route) => concreteUrls(route.pattern).map((url) => [route.pattern, url] as const)))(

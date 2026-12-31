@@ -181,7 +181,7 @@ Für die Grundfunktionen des Systems ist keine optionale Einwilligung nötig. Ei
 !!! info "Was die Fehlerbericht-Zuordnung bewirkt"
     Hat der Betreiber Fehler-Tracking eingeschaltet und tritt bei einer deiner Anfragen ein Fehler auf, geht ein Fehlerbericht an den Tracker — ohne Anfrage-Inhalte, ohne IP-Adresse und ohne den aufgerufenen Pfad. Mit deiner Einwilligung trägt er zusätzlich ein Pseudonym deines Kontos und deines Gartens, nie Name oder E-Mail. So lässt sich ein Fehler, der dich betrifft, gezielt nachverfolgen. Widerrufst du, gilt das ab deiner nächsten Anfrage.
 
-Eine Passwort-Prüfung gegen bekannte Datenlecks und eine Einwilligung für die externe Stammdatenanreicherung gibt es nicht mehr in der Liste: Die Passwort-Prüfung existiert nicht, und die Anreicherung von Arten-Stammdaten (GBIF, Perenual) überträgt nur Artnamen, keine Daten über dich. Hattest du eine der beiden erteilt, bleibt der Eintrag in deinem Datenexport sichtbar und wird mit deinem Konto gelöscht.
+Eine Passwort-Prüfung gegen bekannte Datenlecks und eine Einwilligung für die externe Stammdatenanreicherung gibt es nicht mehr in der Liste: Die Passwort-Prüfung existiert nicht, und die Anreicherung von Arten-Stammdaten (GBIF, Perenual) überträgt nur die Namen mitgelieferter Arten, keine Daten über dich und keine Namen, die du eingegeben hast. Hattest du eine der beiden erteilt, bleibt der Eintrag in deinem Datenexport sichtbar und wird mit deinem Konto gelöscht.
 
 ### Fehlerberichte aus dem Browser
 
@@ -409,6 +409,12 @@ Die Dateien verbleiben, weil sie zum Pflanzendatensatz gehören und bei Anbauver
 Hast du eigene Fotos als [Referenzbild zur Bilderkennung beigetragen](plant-identification.md#foto-der-neuen-pflanze-zuordnen), werden auch diese Beiträge bei der Account-Löschung entfernt: Das System löscht den daraus berechneten Merkmalsvektor aus der Erkennungsbasis. Kuratierte Referenzbilder anderer Nutzer bleiben davon unberührt.
 
 Dasselbe gilt für eigene [Schädlingsfotos, die du beigetragen hast](pest-detail.md#eigene-fotos-beitragen): Wurde ein solches Foto jemals von einem Platform-Admin für die Schädlingserkennung freigegeben, entfernt die Account-Löschung den daraus berechneten Erkennungsvektor — unabhängig davon, ob die Freigabe zum Zeitpunkt der Löschung noch aktiv war oder bereits zurückgenommen wurde.
+
+### Was mit deinen Pflanzen geschah, nach der Account-Löschung
+
+Kamerplanter führt zu jeder Pflanze einen Index der Ereignisse: gepflanzt, gegossen, gedüngt, Phase gewechselt, geerntet und so weiter. Er entsteht aus den Einträgen, die du ohnehin anlegst, und enthält keine Texte daraus. Zu jedem Ereignis steht, wer es ausgeführt hat, soweit der Eintrag das sagt.
+
+Löschst du deinen Account, bleiben die Ereignisse bei der Pflanze, aber der Verweis auf dich und dein Name daneben werden entfernt. Ereignisse aus deinen KI-Erkennungen (Schädling, Krankheit) werden zusammen mit der Erkennung gelöscht. In deiner Datenauskunft stehen alle Ereignisse, die du ausgeführt hast.
 
 ### Mandantenlöschung
 

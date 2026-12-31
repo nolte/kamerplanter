@@ -568,7 +568,7 @@ class TestCareConfirmAction:
         )
 
         new_count = pflege.get_care_card_count()
-        assert new_count < initial_count or not pflege.has_care_card(plant_key, reminder_type), (
+        assert new_count < initial_count or not pflege.is_care_card_due(plant_key, reminder_type), (
             f"TC-REQ-022-031 FAIL: Expected card count to decrease after confirm. "
             f"Before: {initial_count}, After: {new_count}"
         )

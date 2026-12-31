@@ -33,6 +33,7 @@ from .print_button_page import PrintButtonPage
 from .plant_instance_detail_page import PlantInstanceDetailPage
 from .plant_instance_list_page import PlantInstanceListPage
 from .plant_photo_gallery_page import PlantPhotoGalleryPage
+from .plant_timeline_page import PlantTimelinePage
 from .planting_run_detail_page import PlantingRunDetailPage
 from .planting_run_list_page import PlantingRunListPage
 from .privacy_settings_page import PrivacySettingsPage
@@ -94,6 +95,7 @@ __all__ = [
     "PlantInstanceListExt",
     "PlantInstanceListPage",
     "PlantPhotoGalleryPage",
+    "PlantTimelinePage",
     "PlantingRunDetailPage",
     "PlantingRunListPage",
     "PrintButtonPage",

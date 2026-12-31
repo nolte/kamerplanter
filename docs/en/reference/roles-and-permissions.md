@@ -87,8 +87,9 @@ The practical gain: rights are granted **individually** rather than as a package
 | Manage tanks and nutrient solutions | No | Yes | Yes | — | — |
 | Confirm care reminders | No | Yes | Yes | — | — |
 | Create, edit, delete diary entries | No | Yes | Yes | — | — |
+| Add earlier entries to the history of a plant | No | Yes | Yes | — | — |
 | Mark diary entries for AI analysis‡ | No | Yes | Yes | — | — |
-| Operate actuators (switch, emergency stop) | No | Yes | Yes | — | — |
+| Operate actuators (switch, trigger and lift an emergency stop) | No | Yes | Yes | — | — |
 | **Set up** actuators and sensors | No | No | No | No | **Yes** |
 | Connect Home Assistant, MQTT, InvenTree | No | No | No | No | **Yes** |
 | Run imports, maintain enrichment sources | No | No | No | No | **Yes** |

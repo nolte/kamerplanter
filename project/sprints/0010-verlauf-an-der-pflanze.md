@@ -1,11 +1,11 @@
 ---
 number: 10
-status: planned
-started: null
+status: active
+started: 2026-12-31
 ended: null
 value_statement: Wer eine Pflanze öffnet, sieht im Tab „Verlauf“ chronologisch, was mit ihr passiert ist – Gießen, Düngen, Phasenwechsel, Fotos, Tagebuch – samt Herkunft; auch für Pflanzen, die es schon vorher gab.
 artifact_ref: null
-last_commit: null
+last_commit: d79293b2073c8bd79fb9f8bbc8fb37a7f49fb147
 roadmap_items: [R-23]
 features: [F-25, F-27, F-26]
 ---
@@ -42,9 +42,9 @@ bis 9 weder `planned` noch `active` sind.
 
 ## Features
 
-- [F-25](../features/plant-event-recorder.md) — status: ready
-- [F-27](../features/plant-timeline-tab.md) — status: ready
-- [F-26](../features/plant-event-backfill.md) — status: ready
+- [F-25](../features/plant-event-recorder.md) — status: in_progress
+- [F-27](../features/plant-timeline-tab.md) — status: done
+- [F-26](../features/plant-event-backfill.md) — status: in_progress
 
 ## Out of scope
 

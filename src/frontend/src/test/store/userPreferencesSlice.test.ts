@@ -5,13 +5,9 @@ import reducer, {
   fetchPreferences,
   updateUserPreferences,
   saveModuleVisibility,
-  saveDashboardLayout,
   migrateLocalModuleVisibility,
-  dashboardStored,
-  fetchDashboards,
 } from '@/store/slices/userPreferencesSlice';
-import { loadedDashboards, userDashboard } from '../helpers';
-import type { UserPreference, DashboardLayout } from '@/api/types';
+import type { UserPreference } from '@/api/types';
 
 const prefWith = (over: Partial<UserPreference> = {}): UserPreference =>
   ({ experience_level: 'intermediate', ...over }) as UserPreference;
@@ -145,59 +141,6 @@ describe('userPreferencesSlice', () => {
         payload: null,
       });
       expect(next.preferences).toEqual(existing);
-    });
-  });
-
-  // REQ-045 dashboards
-  describe('saveDashboardLayout', () => {
-    const layout = { widgets: [{ id: 'w1' }] } as unknown as DashboardLayout;
-    const change = { layout, dashboardKey: 'dash-1', viewId: 'view-1' };
-    const withLayout = (stored: DashboardLayout | null) => ({
-      ...stateWith(prefWith()),
-      dashboards: loadedDashboards(stored),
-    });
-    const shown = (state: ReturnType<typeof reducer>) => state.dashboards?.items[0]?.views[0].layout;
-
-    it('optimistically applies the arg layout on pending', () => {
-      const next = reducer(withLayout(null), saveDashboardLayout.pending('r1', change));
-      expect(shown(next)).toEqual(layout);
-    });
-
-    it('reconciles with the layout the server stored on fulfilled', () => {
-      const stored = userDashboard({ widgets: [] } as unknown as DashboardLayout, 2);
-      let next = reducer(withLayout(null), saveDashboardLayout.pending('r1', change));
-      next = reducer(next, dashboardStored(stored));
-      next = reducer(next, saveDashboardLayout.fulfilled(stored, 'r1', change));
-      expect(next.dashboards?.items[0].views[0]).toEqual(stored.views[0]);
-    });
-
-    it('pending is a no-op without loaded dashboards', () => {
-      const next = reducer(stateWith(null), saveDashboardLayout.pending('r1', change));
-      expect(next.dashboards?.items).toEqual([]);
-      expect(next.dashboards?.saving).toEqual([]);
-    });
-  });
-
-  describe('fetchDashboards', () => {
-    it('drops the answer of an earlier load', () => {
-      const late = { ...userDashboard(null), key: 'late' };
-      let next = reducer(undefined, fetchDashboards.pending('load-1'));
-      next = reducer(next, fetchDashboards.pending('load-2'));
-      next = reducer(next, fetchDashboards.fulfilled([late], 'load-1'));
-      expect(next.dashboards).toMatchObject({ status: 'loading', items: [] });
-      next = reducer(next, fetchDashboards.fulfilled([userDashboard(null)], 'load-2'));
-      expect(next.dashboards).toMatchObject({ status: 'ready', items: [{ key: 'dash-1' }] });
-    });
-
-    it('says so when it fails, and keeps what a reload could not replace', () => {
-      let next = reducer(undefined, fetchDashboards.pending('load-1'));
-      next = reducer(next, fetchDashboards.rejected(new Error('down'), 'load-1'));
-      expect(next.dashboards?.status).toBe('failed');
-
-      next = { ...stateWith(null), dashboards: loadedDashboards(null) };
-      next = reducer(next, fetchDashboards.pending('load-2'));
-      next = reducer(next, fetchDashboards.rejected(new Error('down'), 'load-2'));
-      expect(next.dashboards).toMatchObject({ status: 'ready', items: [{ key: 'dash-1' }] });
     });
   });
 });

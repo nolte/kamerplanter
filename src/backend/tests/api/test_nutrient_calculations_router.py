@@ -125,6 +125,27 @@ def _fertilizers() -> dict[str, Fertilizer]:
             fertilizer_type=FertilizerType.BASE,
             ec_contribution_per_ml=0.1,
         ),
+        "sulfate": Fertilizer(
+            _key="sulfate",
+            product_name="Sulfate B",
+            fertilizer_type=FertilizerType.BASE,
+            ec_contribution_per_ml=0.1,
+            mixing_priority=20,
+        ),
+        "calmag": Fertilizer(
+            _key="calmag",
+            product_name="CalMag",
+            fertilizer_type=FertilizerType.SUPPLEMENT,
+            ec_contribution_per_ml=0.1,
+            mixing_priority=8,
+        ),
+        "silica": Fertilizer(
+            _key="silica",
+            product_name="Silica",
+            fertilizer_type=FertilizerType.SUPPLEMENT,
+            ec_contribution_per_ml=0.1,
+            mixing_priority=5,
+        ),
         "hornspaene": Fertilizer(
             _key="hornspaene",
             product_name="Hornspäne",
@@ -224,6 +245,112 @@ class TestMixingProtocol:
         assert data["ph_adjustment"]["direction"] == "down"
         # Additive transparency fields
         assert {"ec_net", "ec_ph_reserve", "valid"} <= data.keys()
+
+
+class TestMixingOrder:
+    """The request names the sulfate product first; the stored priorities put CalMag first (#3464)."""
+
+    def test_mixing_protocol_puts_calmag_before_sulfate(self, client):
+        response = client.post(
+            "/api/v1/t/personal/nutrient-calculations/mixing-protocol",
+            json={
+                "target_volume_liters": 10.0,
+                "target_ec_ms": 1.5,
+                "target_ph": 5.8,
+                "base_water_ec": 0.3,
+                "base_water_ph": 7.2,
+                "fertilizer_keys": ["sulfate", "calmag"],
+                "recipe_ml_per_liter": {"sulfate": 8.0, "calmag": 1.0},
+            },
+        )
+        assert response.status_code == 200
+        data = response.json()
+        assert [d["fertilizer_key"] for d in data["dosages"]] == ["calmag", "sulfate"]
+        assert data["instructions"][1].startswith("2. Add CalMag")
+        assert data["instructions"][2].startswith("3. Add Sulfate B")
+        assert data["equal_split"] is False
+
+    def test_mixing_protocol_says_when_the_ec_was_split_equally(self, client):
+        response = client.post(
+            "/api/v1/t/personal/nutrient-calculations/mixing-protocol",
+            json={
+                "target_volume_liters": 10.0,
+                "target_ec_ms": 1.5,
+                "target_ph": 5.8,
+                "base_water_ec": 0.3,
+                "base_water_ph": 7.2,
+                "fertilizer_keys": ["sulfate", "fert-a"],
+            },
+        )
+        assert response.json()["equal_split"] is True
+
+    def test_ec_budget_sorts_the_products_and_the_pre_deductions(self, client):
+        def budget(**extra) -> dict:
+            response = client.post(
+                "/api/v1/t/personal/nutrient-calculations/ec-budget",
+                json={"base_water_ec": 0.3, "target_ec": 1.8, "volume_liters": 10.0, **extra},
+            )
+            assert response.status_code == 200
+            return response.json()
+
+        listed = budget(
+            fertilizer_keys=[
+                {"key": "sulfate", "recipe_ml_per_liter": 8.0},
+                {"key": "calmag", "recipe_ml_per_liter": 1.0},
+            ]
+        )
+        assert [r["key"] for r in listed["dosage_table"]] == ["calmag", "sulfate"]
+
+        # The slots carry the stored priority too: named the wrong way round, they come out in the stored order.
+        swapped = budget(
+            fertilizer_keys=[{"key": "sulfate"}],
+            silicate_key="calmag",
+            silicate_dose_ml_per_liter=0.5,
+            calmag_key="silica",
+            calmag_dose_ml_per_liter=0.5,
+        )
+        assert [r["key"] for r in swapped["dosage_table"]] == ["silica", "calmag", "sulfate"]
+        assert [r["product_name"] for r in swapped["dosage_table"]] == ["Silica", "CalMag", "Sulfate B"]
+
+    def test_ec_budget_doses_a_double_entry_once_with_the_lower_dose(self, client):
+        response = client.post(
+            "/api/v1/t/personal/nutrient-calculations/ec-budget",
+            json={
+                "base_water_ec": 0.3,
+                "target_ec": 1.8,
+                "volume_liters": 10.0,
+                "fertilizer_keys": [
+                    {"key": "capped", "recipe_ml_per_liter": 1.0},
+                    {"key": "silica", "recipe_ml_per_liter": 0.2},
+                    {"key": "silica", "recipe_ml_per_liter": 0.5},
+                    {"key": "silica"},
+                    {"key": "fert-a", "recipe_ml_per_liter": 8.0},
+                ],
+                "calmag_key": "capped",
+                "calmag_dose_ml_per_liter": 1.0,
+            },
+        )
+        assert response.status_code == 200
+        doses = [(r["key"], r["ml_per_liter"]) for r in response.json()["dosage_table"] if r["key"] != "fert-a"]
+        assert doses == [("silica", 0.2), ("capped", 1.0)]
+
+    @pytest.mark.parametrize("entered", [[0.5, 0], [0, 0.5], [0, None]])
+    def test_ec_budget_counts_an_entered_zero_as_the_lowest_dose(self, client, entered):
+        response = client.post(
+            "/api/v1/t/personal/nutrient-calculations/ec-budget",
+            json={
+                "base_water_ec": 0.3,
+                "target_ec": 1.8,
+                "volume_liters": 10.0,
+                "fertilizer_keys": [
+                    {"key": "fert-a", "recipe_ml_per_liter": 8.0},
+                    *({"key": "silica", "recipe_ml_per_liter": dose} for dose in entered),
+                ],
+            },
+        )
+        data = response.json()
+        assert [r["key"] for r in data["dosage_table"]] == ["fert-a"]
+        assert "Silica: not dosed, because a dose of 0 was entered for it." in data["warnings"]
 
 
 # ── Area dosing (AP-11) ──────────────────────────────────────────────

@@ -92,6 +92,7 @@ class GetSowingCalendar(ToolBase):
                 "species_name": e.species_name,
                 "common_name": e.common_name,
                 "bars": [_bar(b) for b in e.bars],
+                "notes": e.notes,
             }
             for e in page
         ]
@@ -111,6 +112,9 @@ class GetSowingCalendar(ToolBase):
                     "last_frost_date": frost.last_frost_date,
                     "first_frost_date": frost.first_frost_date,
                     "eisheilige_date": frost.eisheilige_date,
+                    "last_frost_source": frost.last_frost_source,
+                    "eisheilige_assumed": frost.eisheilige_assumed,
+                    "protected_site": frost.protected_site,
                 },
                 "items": items,
             },

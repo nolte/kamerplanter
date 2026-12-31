@@ -12,6 +12,7 @@ import Popover from '@mui/material/Popover';
 import Tabs from '@mui/material/Tabs';
 import Tab from '@mui/material/Tab';
 import DataTable from '@/components/common/DataTable';
+import { isWeatherRelevantSiteType } from '@/pages/standorte/siteForm';
 import type { Column } from '@/components/common/DataTable';
 import Collapse from '@mui/material/Collapse';
 import TextField from '@mui/material/TextField';
@@ -75,7 +76,8 @@ import { isPlainPrimaryClick } from '@/utils/isPlainPrimaryClick';
 import { useRequestLanguage } from '@/hooks/useRequestLanguage';
 import { confirmReminder } from '@/api/endpoints/careReminders';
 import type { CalendarEvent, CalendarEventCategory, CalendarFeed } from '@/api/types';
-import { getEventCategoryColor, readableTextOn } from '@/theme/domainColors';
+import { getEventCategoryColor } from '@/theme/domainColors';
+import { readableTextOn } from '@/theme/readableText';
 import { kamiCalendar } from '@/assets/brand/illustrations';
 import PlantFilterTree from './PlantFilterTree';
 import { formatDateWith, formatTime, formatWeekdayNames } from '@/utils/formatting';
@@ -1064,6 +1066,7 @@ export default function CalendarPage() {
             favorites={sowingFavorites}
             onToggleFavorite={handleToggleSowingFavorite}
             showFavoritesOnly={showFavoritesOnly}
+            siteKey={sites.find((s) => s.key === selectedSiteKey && isWeatherRelevantSiteType(s.type))?.key}
           />
         )
       ) : viewMode === 'season' ? (

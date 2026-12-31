@@ -382,3 +382,23 @@ Rhododendron simsii,"Zimmerazalee;Indische Azalee;Topf-Azalee;Sims Azalea;Indian
 24. [REQ-003_Phasensteuerung.md, Spec-Audit 2026-07-02 D11](spec/req/REQ-003_Phasensteuerung.md) — Photoperiodische Zier-Induktions-Template (Weihnachtsstern/Kalanchoe-Analogon): perennierende/polykarpe Zierpflanzen mit Ruhephase führen `is_recurring: true`, NICHT `is_terminal: true` — Zyklus wird über `is_cycle_restart` fortgesetzt, nicht terminiert
 RHS -- Indoor azaleas (Aspect: Light, dappled shade; „cool, partially shaded position“; Lichtanspruch): https://www.rhs.org.uk/plants/rhododendron/indoor-azaleas
 <!-- /Quelle: Growing-Phase-Audit 2026-07 -->
+<!-- Quelle: Toxizitätsrecherche 2026-12 (#3456) -->
+25. [ASPCA APCC](https://www.aspca.org/pet-care/aspca-poison-control/toxic-and-non-toxic-plants/rhododendron) — Toxizität: giftig für Katzen, Hunde (ganze Gattung)
+26. [Pet Poison Helpline](https://www.petpoisonhelpline.com/poison/azalea/) — Toxizität: giftig für Katzen (ganze Gattung)
+27. [Bertero 2020 (review)](https://www.frontiersin.org/journals/veterinary-science/articles/10.3389/fvets.2020.00487/full) — Toxizität: giftig für Katzen, Hunde (ganze Gattung)
+28. [Siroka 2023 (Toxins review)](https://mdpi-res.com/d_attachment/toxins/toxins-15-00346/article_deploy/toxins-15-00346.pdf) — Toxizität: giftig für Katzen, Hunde (ganze Gattung)
+29. [Katzen Magazin leaflet](https://assets.contentstack.io/v3/assets/blt7f746f0684174ee8/bltea5c773830b22457/KatzenMagazin_Merkblatt_Giftpflanzen.pdf) — Toxizität: giftig für Katzen (Art)
+30. [ASPCA APCC](https://www.aspca.org/pet-care/aspca-poison-control/toxic-and-non-toxic-plants/azalea) — Toxizität: giftig für Katzen (ganze Gattung)
+31. [Pet Poison Helpline](https://www.petpoisonhelpline.com/poison/rhododendrons/) — Toxizität: giftig für Hunde (ganze Gattung)
+32. [CliniTox Zurich](https://www.vetpharm.uzh.ch/GIFTDB/PFLANZEN/0076_tox.htm) — Toxizität: giftig für Hunde (Art)
+33. [Blue Cross](https://www.bluecross.org.uk/advice/dog/health-and-injuries/plants-poisonous-to-dogs) — Toxizität: giftig für Hunde (ganze Gattung)
+34. [American Kennel Club](https://www.akc.org/expert-advice/health/poisonous-plants-for-dogs/) — Toxizität: giftig für Hunde (ganze Gattung)
+35. [GIZ Bonn](https://gizbonn.de/giftzentrale-bonn/pflanzen) — Toxizität: giftig für Kinder (ganze Gattung)
+36. [BfR](https://www.bundesanzeiger.de/pub/publication/cb9rFDxrsetJdU4RBZu/content/cb9rFDxrsetJdU4RBZu/BAnz%20AT%2002.07.2021%20B4.pdf) — Toxizität: giftig für Kinder (ganze Gattung)
+37. [Giftnotruf Berlin](https://giftnotruf.charite.de/fileadmin/user_upload/microsites/ohne_AZ/m_cc05/giftnotruf/pdf/Giftnotruf-Berlin-Info.pdf) — Toxizität: giftig für Kinder (ganze Gattung)
+38. [RHS/HTA](https://www.rhs.org.uk/prevention-protection/potentially-harmful-garden-plants) — Toxizität: giftig für Kinder (ganze Gattung)
+39. [UC ANR](https://class.ucanr.edu/sites/default/files/2020-08/331780.pdf) — Toxizität: giftig für Kinder (ganze Gattung)
+40. [US Poison Control](https://www.poison.org/articles/plant) — Toxizität: giftig für Kinder (ganze Gattung)
+41. [NC State Extension](https://plants.ces.ncsu.edu/plants/rhododendron/) — Toxizität: giftig für Kinder (ganze Gattung)
+42. [CAPQ Quebec](https://www.ciusss-capitalenationale.gouv.qc.ca/antipoison/sites/d8/files/Microsites/CAPQ/dep-capq-plantes-toxiques-fra_web.pdf) — Toxizität: giftig für Kinder (Art)
+<!-- /Quelle: Toxizitätsrecherche 2026-12 (#3456) -->

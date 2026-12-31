@@ -239,6 +239,15 @@ _DECIDED: dict[str, dict[str, _Decision]] = {
     },
     "app/api/v1/sites/tenant_router.py::update_site": {
         "weather_source_priority": _Decision(_Verdict.KEPT, _PR_2212),
+        **{
+            field: _Decision(
+                _Verdict.NONE_IN_MERGE_MODE,
+                "#3467: SiteService._apply_frost_dates decides the origin of a frost date; left at None the stored "
+                "one survives the merge. A body cannot name it.",
+                ArangoSiteRepository,
+            )
+            for field in ("last_frost_date_source", "first_frost_date_source")
+        },
         "plan": _Decision(
             _Verdict.NONE_IN_MERGE_MODE,
             "REQ-053 §20.2 (WP 1.7, #2326): the garden plan is written only by the plan service (WP 1.8); "

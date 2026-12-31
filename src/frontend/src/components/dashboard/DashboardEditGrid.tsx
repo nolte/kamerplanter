@@ -84,6 +84,7 @@ export default function DashboardEditGrid({
   breakpoint: 'lg' | 'md' | 'sm';
   onChange: (placements: WidgetPlacement[]) => void;
   widgetProps: (instance: DashboardWidgetInstance) => {
+    label?: string;
     isFirst: boolean;
     isLast: boolean;
     unavailableReasonKey?: string | null;

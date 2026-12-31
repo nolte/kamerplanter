@@ -1,7 +1,7 @@
 ---
 id: F-26
 title: Nachtragen und Abgleich des Ereignisindex
-status: ready
+status: in_progress
 roadmap_item: R-23
 sprint: 10
 created: 2026-11-17
@@ -56,19 +56,19 @@ importierte Ereignisse führen nie zu einem Post.
 
 ## Acceptance criteria
 
-- [ ] **acceptance-1** Der Bestand wird idempotent nachgetragen — per Migration für alle Pflanzen und beim ersten Öffnen des Verlaufs einer Pflanze über einen eingestellten Hintergrundauftrag —, mit fachlichem Zeitpunkt, Herkunft „nachgetragen“ und Sichtbarkeit „intern“.
-- [ ] **acceptance-2** Ein Gärtner stößt das Nachtragen für eine Pflanze an und kann vorher die Anzahl sehen; wer nur Leserechte hat, kann es nicht anstoßen; je Pflanze läuft höchstens ein Lauf, je Mandant höchstens 20 pro Stunde.
-- [ ] **acceptance-3** Ein regelmäßiger Abgleich erzeugt verpasste Ereignisse nach, ohne Doppelte.
-- [ ] **acceptance-4** Nach einem Mandanten-Import ist der Verlauf jeder Pflanze aus ihren Quellen wieder aufgebaut; die Ereignisse tragen die Herkunft „nachgetragen“, und Umsetz-Ereignisse zwischen Slots werden nicht wieder aufgebaut.
-- [ ] **acceptance-5** Nachgetragene, abgeglichene und importierte Ereignisse sind dauerhaft so gekennzeichnet, dass sie nie einen Post auslösen; REQ-055 (PS-EVT-015, AB-26, Anhang F) stimmt mit PS-SOC-023 überein.
+- [x] **acceptance-1** Der Bestand wird idempotent nachgetragen — per Migration für alle Pflanzen und beim ersten Öffnen des Verlaufs einer Pflanze über einen eingestellten Hintergrundauftrag —, mit fachlichem Zeitpunkt, Herkunft „nachgetragen“ und Sichtbarkeit „intern“.
+- [x] **acceptance-2** Ein Gärtner stößt das Nachtragen für eine Pflanze an und kann vorher die Anzahl sehen; wer nur Leserechte hat, kann es nicht anstoßen; je Pflanze läuft höchstens ein Lauf, je Mandant höchstens 20 pro Stunde.
+- [x] **acceptance-3** Ein regelmäßiger Abgleich erzeugt verpasste Ereignisse nach, ohne Doppelte.
+- [x] **acceptance-4** Nach einem Mandanten-Import ist der Verlauf jeder Pflanze aus ihren Quellen wieder aufgebaut; die Ereignisse tragen die Herkunft „nachgetragen“, und Umsetz-Ereignisse zwischen Slots werden nicht wieder aufgebaut.
+- [x] **acceptance-5** Nachgetragene, abgeglichene und importierte Ereignisse sind dauerhaft so gekennzeichnet, dass sie nie einen Post auslösen; REQ-055 (PS-EVT-015, AB-26, Anhang F) stimmt mit PS-SOC-023 überein.
 
 ## Test hooks
 
-- **acceptance-1** — migration dry-run/apply test; `GET …/timeline` (route owned by F-27, which lands first) enqueues without writing; idempotency via unique index — pending
-- **acceptance-2** — router tests: dry-run count, viewer backfill 403 on `ResourceType.PLANT` (moved here from F-27), 409 while running, 429 at 21/h (`tenant_rate_limit_key`) + vitest on the history tab: the backfill button with the dry-run count is shown from grower on and absent for a viewer — pending
-- **acceptance-3** — task test: deleted event re-created once; beat entry satisfies MT-051 guard — pending
-- **acceptance-4** — tenant import roundtrip test rebuilds events with origin backfill and without move events — pending
-- **acceptance-5** — model test of the origin flag + spec diff review — pending
+- **acceptance-1** — `src/backend/tests/integration/test_v0122_plant_event_backfill.py` (dry run, apply, broker down, way back), `src/backend/tests/integration/test_plant_event_backfill.py` (`test_a_backfilled_event_is_the_recorded_one_but_for_origin_and_recording_time` over every source collection, `test_what_was_recorded_live_is_left_as_it_is`, `test_the_recorder_arriving_second_adds_nothing`, `TestMeanwhile`), `src/backend/tests/api/test_plant_timeline_router.py` (`TestOpeningATimeline`: the `GET` enqueues and writes nothing)
+- **acceptance-2** — `src/backend/tests/api/test_plant_timeline_router.py` (`TestBackfillRoute`: count, viewer 403, foreign plant 404, 409, 429 on the 21st run, 503), `src/frontend/src/test/pages/TimelineBackfill.test.tsx` (count before the start, absent for a viewer)
+- **acceptance-3** — `test_plant_event_backfill.py` (`TestReconciliation`, `TestSlices`), `src/backend/tests/unit/tasks/test_plant_event_tasks.py`, MT-051 guard `test_every_task_is_scheduled_or_dispatched.py`
+- **acceptance-4** — `src/backend/tests/integration/test_tenant_export_roundtrip.py::test_the_timelines_are_told_again_after_an_import`; no move: `test_plant_event_backfill.py::test_a_plant_that_was_removed_has_both_ends_and_no_move`
+- **acceptance-5** — `src/backend/tests/unit/domain/models/test_plant_event_model.py::test_an_event_told_after_the_fact_never_posts`, `test_plant_event_backfill.py::test_a_later_edit_leaves_the_mark_of_a_backfilled_event`; REQ-055 v1.10 (PS-EVT-015, PS-SOC-023, AB-26, Anhang F)
 
 ## Consistency notes
 

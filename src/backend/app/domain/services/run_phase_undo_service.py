@@ -19,6 +19,7 @@ from app.domain.models.run_phase_undo import (
     RunPhaseUndoRefusal,
     RunPhaseUndoStatus,
 )
+from app.domain.services.notification_propagation_service import NotificationPropagationService
 
 
 class RunPhaseUndoService:
@@ -33,11 +34,13 @@ class RunPhaseUndoService:
         engine: RunPhaseUndoEngine,
         resolver: PhaseKeyResolver,
         user_repo: IUserRepository,
+        notifications: NotificationPropagationService | None = None,
     ) -> None:
         self._repo = repo
         self._engine = engine
         self._resolver = resolver
         self._user_repo = user_repo
+        self._notifications = notifications
 
     def status(self, run_key: PlantingRunKey, *, tenant_key: str) -> RunPhaseUndoStatus:
         """Whether the undo is available now, and what it would do."""
@@ -68,6 +71,9 @@ class RunPhaseUndoService:
 
         plan = self._repo.undo(run_key, decide, tenant_key=tenant_key, user_key=user_key, at=now)
         record = plan.record
+        if self._notifications is not None:
+            for task_key in plan.returning_task_keys:  # they wait for their phase again (#3473)
+                self._notifications.withdraw_task_due(task_key, tenant_key=tenant_key)
         return RunPhaseUndoOutcome(
             run_key=run_key,
             undone_phase_name=self._name(plan.entry.phase_key) or plan.entry.phase_name,

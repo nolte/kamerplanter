@@ -391,9 +391,30 @@ class TestTheRouteOperand:
         +3 (2026-12-30): the caller's dashboards in a tenant (REQ-045 v2.0, #2502 F-22): ``GET /t/{slug}/dashboards``,
         ``GET …/dashboards/{key}`` and ``PATCH …/dashboards/{key}/views/{view_id}``. ``api/endpoints/dashboards.ts``
         consumes the list and the write in the same change; the read of one is for F-23's ``/dashboard/<d>/<v>``.
+
+        +7 (2026-12-30): managing dashboards and views (REQ-045, #2502 F-23): ``POST /t/{slug}/dashboards``,
+        ``PUT …/dashboards/order``, ``PATCH``/``DELETE …/dashboards/{key}``, ``POST …/dashboards/{key}/reset``,
+        ``POST …/dashboards/{key}/views`` and ``DELETE …/dashboards/{key}/views/{view_id}``. Consumed in the same
+        change by ``changeDashboards`` (``api/endpoints/dashboards.ts``).
+
+        +1: ``GET /plant-instances/{plant_key}/phases/current/targets`` (#3477) - the catalogue targets of a plant's
+        phase; consumed by ``getCurrentPhaseTargets`` in ``src/frontend/src/api/endpoints/phases.ts``.
+
+        +2 (2026-12-31): the active emergency stops and their release (REQ-018 §1, #3471): ``GET /t/{slug}/
+        emergency-stop`` and ``POST …/emergency-stop/lift``. Consumed in the same change by
+        ``getEmergencyStopStatus`` and ``liftEmergencyStop`` (``api/endpoints/environment.ts``).
+
+        +2 (2026-12-31): the reads of the care widgets (REQ-045, F-24): ``GET /t/{slug}/dashboard/tasks-due`` and
+        ``GET …/dashboard/plants-overview``. Consumed in the same change by ``api/endpoints/dashboard.ts``.
+
+        +1 (2026-12-31): ``GET /t/{slug}/plant-instances/{key}/timeline`` (REQ-055 §23.3, F-27). Consumed in the same
+        change by ``listPlantTimeline`` in ``src/frontend/src/api/endpoints/plantTimeline.ts``.
+
+        +1 (2026-12-31): ``POST /t/{slug}/plant-instances/{key}/timeline/backfill`` (REQ-055 §23.3, F-26). Consumed in
+        the same change by ``previewTimelineBackfill`` and ``startTimelineBackfill`` (same file).
         """
         app = checker.load_app(REPO_ROOT / "src" / "backend")
-        assert len(checker.collect_operations(app)) == 925
+        assert len(checker.collect_operations(app)) == 939
 
     def test_it_reads_the_gate_from_the_factory_not_the_closure(self) -> None:
         """Every guard in ``app/common/auth.py`` returns a closure named ``_check``.

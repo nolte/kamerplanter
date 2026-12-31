@@ -366,3 +366,24 @@ class TestTheSubstrateRecordsEnumDecidesTheRetention:
 
 if __name__ == "__main__":  # pragma: no cover
     pytest.main([__file__, "-q"])
+
+
+class TestSequenceEntryIsNoGrowthPhase:
+    """#3477: an entry whose definition is gone fell through to the growth phase that happens to share its key."""
+
+    def test_the_volume_of_a_growth_phase_with_the_entry_key_is_not_used(self):
+        plant = _plant(current_phase_key="4711")
+        expected = _service(plant, _species()).suggest_volume("p1", tenant_key=TENANT_KEY)
+
+        service = _service(plant, _species())
+        service._phase_seq_repo = SimpleNamespace(
+            get_entry_by_key=lambda _key: SimpleNamespace(phase_definition_key="gone"),
+            get_definition_by_key=lambda _key: None,
+        )
+        service._lifecycle_repo = SimpleNamespace(
+            get_phase_by_key=lambda _key: SimpleNamespace(name="flowering"),
+            get_requirement_profile=lambda _key: SimpleNamespace(irrigation_volume_ml_per_plant=5000),
+        )
+        suggestion = service.suggest_volume("p1", tenant_key=TENANT_KEY)
+
+        assert (suggestion.volume_ml, suggestion.source) == (expected.volume_ml, expected.source)

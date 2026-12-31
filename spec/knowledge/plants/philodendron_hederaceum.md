@@ -74,9 +74,11 @@
 | Giftig für Kinder | true | `species.toxicity.is_toxic_children` |
 | Giftige Pflanzenteile | leaves, stems | `species.toxicity.toxic_parts` |
 | Giftige Inhaltsstoffe | calcium_oxalate_raphides | `species.toxicity.toxic_compounds` |
-| Schweregrad | moderate | `species.toxicity.severity` |
+| Schweregrad | – (nicht festgelegt, Quellen uneinig) | `species.toxicity.severity` |
 | Kontaktallergen | true (Milchsaft kann Kontaktdermatitis auslösen) | `species.allergen_info.contact_allergen` |
 | Pollenallergen | false | `species.allergen_info.pollen_allergen` |
+
+**Schweregrad:** Die meisten Quellen beschreiben örtliche Reizung und Erbrechen, Siroka 2023 dagegen auch Nerven- und Nierensymptome bei Katzen. Der Wert bleibt deshalb leer.
 
 ### 1.5 Rückschnitt
 
@@ -355,3 +357,16 @@ Lemon Lime,Philodendron hederaceum,"ornamental;chartreuse_leaves",clone
 16. [Greg — Best Soil for Philodendron hederaceum (pH)](https://greg.app/philodendron-hederaceum-var-hederaceum-soil/) — Boden-pH-Vorzug (leicht sauer bis neutral)
 17. [RHS — Philodendron hederaceum](https://www.rhs.org.uk/plants/514461/philodendron-hederaceum/details) — Position „Partial shade“; Kulturtext „bright but diffused light“
 <!-- /Quelle: Steckbrief-Erweiterung 2026-06 -->
+<!-- Quelle: Toxizitätsrecherche 2026-12 (#3456) -->
+18. [ASPCA APCC](https://www.aspca.org/pet-care/aspca-poison-control/toxic-and-non-toxic-plants/heartleaf-philodendron) — Toxizität: giftig für Katzen, Hunde (Art)
+19. [Pet Poison Helpline](https://www.petpoisonhelpline.com/seasonal/summer/) — Toxizität: giftig für Katzen, Hunde (ganze Gattung)
+20. [Siroka 2023 (Toxins review)](https://mdpi-res.com/d_attachment/toxins/toxins-15-00346/article_deploy/toxins-15-00346.pdf) — Toxizität: giftig für Katzen, Hunde (ganze Gattung)
+21. [Cats Protection](https://www.cats.org.uk/media/sbljeren/cats_protection_guide_indoor_plants.pdf) — Toxizität: giftig für Katzen (Art)
+22. [Katzen Magazin leaflet](https://assets.contentstack.io/v3/assets/blt7f746f0684174ee8/bltea5c773830b22457/KatzenMagazin_Merkblatt_Giftpflanzen.pdf) — Toxizität: giftig für Katzen (ganze Gattung)
+23. [RHS/HTA](https://www.rhs.org.uk/prevention-protection/potentially-harmful-garden-plants) — Toxizität: giftig für Kinder (ganze Gattung)
+24. [UC ANR](https://class.ucanr.edu/sites/default/files/2020-08/331780.pdf) — Toxizität: giftig für Kinder (ganze Gattung)
+25. [US Poison Control](https://www.poison.org/articles/plant) — Toxizität: giftig für Kinder (ganze Gattung)
+26. [UConn Extension](https://homegarden.cahnr.uconn.edu/factsheets/houseplants-safe-and-toxic-varieties/) — Toxizität: giftig für Kinder (ganze Gattung)
+27. [Giftnotruf Berlin](https://giftnotruf.charite.de/fileadmin/user_upload/microsites/ohne_AZ/m_cc05/giftnotruf/pdf/Giftnotruf-Berlin-Info.pdf) — Toxizität: giftig für Kinder (ganze Gattung)
+28. [NC State Extension](https://plants.ces.ncsu.edu/plants/philodendron-hederaceum/) — Toxizität: giftig für Kinder (Art)
+<!-- /Quelle: Toxizitätsrecherche 2026-12 (#3456) -->

@@ -141,7 +141,9 @@ def test_uinfr002_a02_a_seeded_violation_is_reported(browser: WebDriver, base_ur
     list. The seeded element fails `color-contrast` (wcag2aa) by a wide margin
     and disappears on the next navigation, so it cannot leak into TC-UINFR002-001.
     """
-    browser.get(base_url)
+    dashboard = DashboardPage(browser, base_url)
+    dashboard.open()
+    dashboard.wait_until_settled()
     before = run_axe(browser)
     pre_existing = [v for v in before if v.get("id") == "color-contrast"]
     assert not pre_existing, (
@@ -172,7 +174,7 @@ def test_uinfr002_a02_a_seeded_violation_is_reported(browser: WebDriver, base_ur
 #: root mounted, which is before the first fetch resolved
 #: (`site_list_page.py`, `wait_for_list_content`).
 _DARK_PAGES: tuple[tuple[str, type[BasePage], str], ...] = (
-    ("dashboard", DashboardPage, "wait_for_quick_actions_widget"),
+    ("dashboard", DashboardPage, "wait_until_settled"),
     ("plant-list", PlantInstanceListPage, "wait_for_list_content"),
     ("species-list", SpeciesListPage, "wait_for_list_settled"),
     ("site-list", SiteListPage, "wait_for_sites_settled"),

@@ -7,9 +7,12 @@ from app.api.v1.phases.schemas import (
     CurrentPhaseResponse,
     PhaseHistoryDateUpdate,
     PhaseHistoryResponse,
+    PhaseTargetsResponse,
     TransitionRequest,
 )
 from app.api.v1.plant_instances.schemas import PlantResponse
+from app.api.v1.profiles.mapping import nutrient_response_with_guidance
+from app.api.v1.profiles.schemas import RequirementProfileResponse
 from app.common.auth import get_active_tenant_context, get_current_user, require_active_tenant_role
 from app.common.dependencies import get_phase_service, get_plant_instance_service
 from app.common.enums import TenantRole
@@ -57,6 +60,29 @@ def get_current_phase(
     return CurrentPhaseResponse(**result)
 
 
+@router.get("/current/targets", response_model=PhaseTargetsResponse)
+def get_current_phase_targets(
+    plant_key: Annotated[str, Path(description="Document key of the plant instance.")],
+    service: PhaseService = Depends(get_phase_service),
+    ctx: TenantContext = Depends(get_active_tenant_context),
+) -> PhaseTargetsResponse:
+    """Return the catalogue's climate and nutrient targets for the plant's current phase.
+
+    A plant on a phase sequence gets the targets of its species' growth phase of the same name, if exactly one has it.
+    Without an unambiguous phase or without a stored profile the fields are `null`: the catalogue has no value.
+    """
+    targets = service.get_plant_phase_targets(plant_key, tenant_key=ctx.tenant_key)
+    return PhaseTargetsResponse(
+        phase=targets.phase_name,
+        phase_key=targets.phase_key,
+        growth_phase_key=targets.growth_phase.key if targets.growth_phase else None,
+        requirement_profile=to_response(targets.requirement, RequirementProfileResponse)
+        if targets.requirement
+        else None,
+        nutrient_profile=nutrient_response_with_guidance(targets.nutrient) if targets.nutrient else None,
+    )
+
+
 @router.post(
     "/transition",
     response_model=PlantResponse,
@@ -76,7 +102,12 @@ def transition_phase(
     `details[0]` carries `run_key`, `plant_key` and `remediation`. Premature bolting is the exception (REQ-003 E6).
     """
     plant = service.transition_phase(
-        plant_key, body.target_phase_key, body.reason, tenant_key=ctx.tenant_key, force=body.force
+        plant_key,
+        body.target_phase_key,
+        body.reason,
+        tenant_key=ctx.tenant_key,
+        force=body.force,
+        actor_user_key=ctx.user_key,
     )
     phase_name = plant_service.resolve_phase_name(plant.current_phase_key or "")
     return to_response(plant, PlantResponse, current_phase=phase_name)

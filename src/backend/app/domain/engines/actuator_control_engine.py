@@ -23,7 +23,7 @@ import math
 from dataclasses import dataclass
 from datetime import datetime
 
-from app.common.enums import ActionCommand, ConditionOperator, ControlEventSource
+from app.common.enums import ActionCommand, ActuatorType, ConditionOperator, ControlEventSource
 from app.domain.models.actuator import (
     Actuator,
     ControlRule,
@@ -38,6 +38,16 @@ PRIORITY_MANUAL_OVERRIDE = 1000
 PRIORITY_SAFETY_RULE = 900
 PRIORITY_RULE = 500
 PRIORITY_SCHEDULE = 100
+
+#: What becomes of a device a rule holds **on** when the rule's reading is missing: the fail-safe states of
+#: REQ-018 §1, and the air pump, which supplies the roots with oxygen. ``None`` keeps the last state and leaves
+#: the device to its schedule. Every other type goes off.
+_FAIL_SAFE_WITHOUT_READING: dict[ActuatorType, str | None] = {
+    ActuatorType.EXHAUST_FAN: "on",
+    ActuatorType.CHILLER: "on",
+    ActuatorType.AIR_PUMP: "on",
+    ActuatorType.LIGHT: None,
+}
 
 
 def clamp_to_bounds(value: float | None, min_value: float | None, max_value: float | None) -> float | None:
@@ -69,6 +79,11 @@ def clamp_to_bounds(value: float | None, min_value: float | None, max_value: flo
     if max_value is not None and value > max_value:
         return max_value
     return value
+
+
+def target_state(command: str, value: float | None) -> str:
+    """The state a command drives the device to: ``off`` for ``turn_off`` and for the value ``0``."""
+    return "off" if command == ActionCommand.TURN_OFF.value or value == 0 else "on"
 
 
 def derive_actuator_command(
@@ -118,29 +133,37 @@ class ControlEngine:
         sensor_readings: dict[str, float],
         now: datetime,
     ) -> DesiredState | None:
-        """Return the highest-priority desired state, or ``None`` if unchanged."""
+        """Return the highest-priority desired state, or ``None`` if unchanged.
+
+        A rule holds its device from its on threshold to its off threshold; then the schedule applies
+        again (REQ-018 §1, scenario 3). Inside the band that takes ``actuator.latched_rule_keys``: the
+        reading alone does not tell whether the rule or the schedule switched the device.
+
+        A missing reading does not end a hold: see :meth:`_without_reading`.
+        """
         candidates: list[DesiredState] = []
+        released: list[DesiredState] = []
 
         override_state = self._evaluate_override(active_override, now)
         if override_state is not None:
             candidates.append(override_state)
 
-        # Safety rules first, then regular rules (distinct priority bands).
         for rule in active_rules:
-            if not rule.is_active or not rule.is_safety_rule:
+            if not rule.is_active:
                 continue
-            result = self._evaluate_rule(rule, sensor_readings, actuator, now)
+            band = PRIORITY_SAFETY_RULE if rule.is_safety_rule else PRIORITY_RULE
+            if sensor_readings.get(rule.sensor_parameter) is None:
+                result = self._without_reading(rule, actuator, now)
+            else:
+                result = self._evaluate_rule(rule, sensor_readings, actuator, now)
             if result is not None:
-                result.priority = PRIORITY_SAFETY_RULE + rule.priority
-                candidates.append(result)
-
-        for rule in active_rules:
-            if not rule.is_active or rule.is_safety_rule:
+                result.priority = band + rule.priority
+                (released if result.state != self._action_state(rule) else candidates).append(result)
                 continue
-            result = self._evaluate_rule(rule, sensor_readings, actuator, now)
-            if result is not None:
-                result.priority = PRIORITY_RULE + rule.priority
-                candidates.append(result)
+            claim = self._claim(rule, sensor_readings, actuator)
+            if claim is not None:
+                claim.priority = band + rule.priority
+                candidates.append(claim)
 
         for schedule in active_schedules:
             if not schedule.is_active:
@@ -150,11 +173,13 @@ class ControlEngine:
                 result.priority = PRIORITY_SCHEDULE + schedule.priority
                 candidates.append(result)
 
+        # A rule past its off threshold no longer wants anything: the device goes off only when nobody
+        # else claims it. As a claim of its own, that "off" alternated with an open schedule window (#3471).
+        candidates = candidates or released
         if not candidates:
             return None
 
-        candidates.sort(key=lambda c: c.priority, reverse=True)
-        winner = candidates[0]
+        winner = max(candidates, key=lambda c: (c.priority, c.state == "off"))
 
         if self._is_same_state(actuator, winner):
             return None
@@ -206,6 +231,39 @@ class ControlEngine:
                 return True
         return False
 
+    def rule_still_backs(self, rule: ControlRule, state: str, sensor_readings: dict[str, float]) -> bool:
+        """Whether *rule*, which asked for *state*, has no reason to change it: inside its band or beyond.
+
+        Without a reading it backs only "off", the safe side.
+        """
+        reading = sensor_readings.get(rule.sensor_parameter)
+        if not rule.is_active:
+            return False
+        if reading is None:
+            return state == "off"
+        if state == self._action_state(rule):
+            return self._check_condition(rule.condition, reading, rule.hysteresis.off_threshold)
+        return not self._check_condition(rule.condition, reading, rule.hysteresis.on_threshold)
+
+    def latched_rules(
+        self, active_rules: list[ControlRule], sensor_readings: dict[str, float], before: list[str]
+    ) -> list[str]:
+        """Keys of the rules that fired and have not reached their off threshold; no reading changes nothing."""
+        latched: list[str] = []
+        for rule in active_rules:
+            reading = sensor_readings.get(rule.sensor_parameter)
+            if not rule.is_active or rule.key is None:
+                continue
+            fired_before = rule.key in before
+            if reading is None:
+                stays = fired_before
+            else:
+                threshold = rule.hysteresis.off_threshold if fired_before else rule.hysteresis.on_threshold
+                stays = self._check_condition(rule.condition, reading, threshold)
+            if stays:
+                latched.append(rule.key)
+        return sorted(latched)
+
     def is_same_state(self, actuator: Actuator, desired: DesiredState) -> bool:
         """Whether *actuator* already is in *desired* (no dispatch needed)."""
         return self._is_same_state(actuator, desired)
@@ -256,17 +314,18 @@ class ControlEngine:
 
         source = ControlEventSource.SAFETY if rule.is_safety_rule else ControlEventSource.RULE
 
-        if not is_on and should_turn_on:
+        action_state = self._action_state(rule)
+        if is_on != (action_state == "on") and should_turn_on:
             return DesiredState(
                 command=rule.action.command.value,
                 value=rule.action.value,
-                state="off" if rule.action.value == 0 else "on",
+                state=action_state,
                 source=source,
                 source_key=rule.key,
                 priority=0,
                 sensor_reading=reading,
             )
-        if is_on and should_turn_off:
+        if is_on and action_state == "on" and should_turn_off:
             return DesiredState(
                 command=ActionCommand.TURN_OFF.value,
                 value=None,
@@ -277,6 +336,66 @@ class ControlEngine:
                 sensor_reading=reading,
             )
         return None
+
+    def _without_reading(self, rule: ControlRule, actuator: Actuator, now: datetime) -> DesiredState | None:
+        """What a rule that holds its device wants while its reading is missing (REQ-018 §1, #3471).
+
+        One that holds the device **off** ("soil too wet") goes on holding it: too much water is worse than too
+        little. One that holds it **on** cannot tell any more when to stop, so the device goes to its fail-safe
+        state: "off" for most, which yields to an open schedule window like every release.
+        """
+        is_on = (actuator.current_state or "off") != "off"
+        held = self._action_state(rule)
+        if rule.key not in actuator.latched_rule_keys or is_on != (held == "on"):
+            return None
+        state: str | None = "off"
+        if held == "on":
+            state = actuator.fail_safe_state or _FAIL_SAFE_WITHOUT_READING.get(actuator.actuator_type, "off")
+        if state not in ("on", "off"):
+            return None
+        if state != held and actuator.last_state_change is not None:
+            running = (now - actuator.last_state_change).total_seconds()
+            if running < rule.hysteresis.min_on_duration_seconds:
+                return None
+        command, value = (
+            (rule.action.command.value, rule.action.value) if state == held else (ActionCommand.TURN_OFF.value, None)
+        )
+        return DesiredState(
+            command=command,
+            value=value,
+            state=state,
+            source=ControlEventSource.SAFETY if rule.is_safety_rule else ControlEventSource.RULE,
+            source_key=rule.key,
+            priority=0,
+        )
+
+    def _claim(self, rule: ControlRule, sensor_readings: dict[str, float], actuator: Actuator) -> DesiredState | None:
+        """The claim of a rule on a device that already is in the state the rule asks for (#3463, #3471).
+
+        ``_evaluate_rule`` is edge-triggered and says nothing then, so a lower priority — a schedule
+        outside its window — won, and the next tick the rule switched the device back. The claim carries
+        the rule's own level: a schedule that runs the fan at 50 % does not keep it there.
+        """
+        reading = sensor_readings.get(rule.sensor_parameter)
+        state = self._action_state(rule)
+        if reading is None or ("off" if (actuator.current_state or "off") == "off" else "on") != state:
+            return None
+        fires = self._check_condition(rule.condition, reading, rule.hysteresis.on_threshold)
+        if not fires and rule.key not in actuator.latched_rule_keys:
+            return None
+        return DesiredState(
+            command=rule.action.command.value,
+            value=rule.action.value,
+            state=state,
+            source=ControlEventSource.SAFETY if rule.is_safety_rule else ControlEventSource.RULE,
+            source_key=rule.key,
+            priority=0,
+            sensor_reading=reading,
+        )
+
+    @staticmethod
+    def _action_state(rule: ControlRule) -> str:
+        return target_state(rule.action.command.value, rule.action.value)
 
     def _check_condition(self, condition: RuleCondition, value: float, threshold: float) -> bool:
         op = condition.operator
@@ -359,34 +478,31 @@ class ControlEngine:
 
 
 class HomeAssistantCommandMapper:
-    """Translates a Kamerplanter command into an HA ``(domain, service, data)``."""
+    """Translates a Kamerplanter command into an HA ``(domain, service, data)``.
 
-    _MAPPING: dict[str, dict[str, tuple[str, str, str | None]]] = {
-        "light": {
-            "turn_on": ("light", "turn_on", None),
-            "turn_off": ("light", "turn_off", None),
-            "set_value": ("light", "turn_on", "brightness_pct"),
-        },
-        "exhaust_fan": {
-            "turn_on": ("fan", "turn_on", None),
-            "turn_off": ("fan", "turn_off", None),
-            "set_value": ("fan", "set_percentage", "percentage"),
-        },
-        "circulation_fan": {
-            "turn_on": ("fan", "turn_on", None),
-            "turn_off": ("fan", "turn_off", None),
-            "set_value": ("fan", "set_percentage", "percentage"),
-        },
-        "heater": {
-            "turn_on": ("climate", "turn_on", None),
-            "turn_off": ("climate", "turn_off", None),
-            "set_value": ("climate", "set_temperature", "temperature"),
-        },
-        "humidifier": {
-            "turn_on": ("humidifier", "turn_on", None),
-            "turn_off": ("humidifier", "turn_off", None),
-            "set_value": ("humidifier", "set_humidity", "humidity"),
-        },
+    The service domain is the entity's own: Home Assistant answers ``fan.turn_off`` for
+    ``switch.exhaust_fan`` with 200 and switches nothing (#3463). A domain without the service
+    (``cover.turn_on``) is refused by Home Assistant, and the command fails visibly.
+    """
+
+    #: ``set_value`` service and data key per entity domain that takes a numeric level.
+    _VALUE_SERVICES: dict[str, tuple[str, str]] = {
+        "light": ("turn_on", "brightness_pct"),
+        "fan": ("set_percentage", "percentage"),
+        "climate": ("set_temperature", "temperature"),
+        "humidifier": ("set_humidity", "humidity"),
+    }
+    #: On/off services of domains that do not call them ``turn_on`` / ``turn_off``.
+    _ON_OFF_SERVICES: dict[str, tuple[str, str]] = {"valve": ("open_valve", "close_valve")}
+    #: Domains whose entities are switched through another domain's service.
+    _SERVICE_DOMAIN: dict[str, str] = {"group": "homeassistant"}
+    #: Domain per device type for a stored entity id without one.
+    _TYPE_DOMAIN: dict[str, str] = {
+        "light": "light",
+        "exhaust_fan": "fan",
+        "circulation_fan": "fan",
+        "heater": "climate",
+        "humidifier": "humidifier",
     }
 
     def map_command(
@@ -396,24 +512,19 @@ class HomeAssistantCommandMapper:
         command: str,
         value: float | None,
     ) -> tuple[str, str, dict]:
-        """Return ``(domain, service, service_data)`` for an HA service call."""
-        type_map = self._MAPPING.get(actuator_type)
-        if type_map is None:
-            # Fallback: treat as a generic switch.
-            service = "turn_off" if command == "turn_off" else "turn_on"
-            return ("switch", service, {"entity_id": entity_id})
+        """Return ``(domain, service, service_data)`` for an HA service call.
 
-        entry = type_map.get(command)
-        if entry is None:
-            service = "turn_off" if command == "turn_off" else "turn_on"
-            domain = type_map.get("turn_on", ("switch", "turn_on", None))[0]
-            return (domain, service, {"entity_id": entity_id})
-
-        domain, service, data_key = entry
+        A numeric level for an entity that only knows on and off becomes on, or off for ``0``.
+        """
+        prefix, dot, _ = entity_id.partition(".")
+        domain = prefix if dot else self._TYPE_DOMAIN.get(actuator_type, "switch")
         data: dict = {"entity_id": entity_id}
-        if data_key is not None and value is not None:
-            data[data_key] = value
-        return (domain, service, data)
+        if command == ActionCommand.SET_VALUE.value and value is not None and domain in self._VALUE_SERVICES:
+            service, data_key = self._VALUE_SERVICES[domain]
+            return (domain, service, {**data, data_key: value})
+        on, off = self._ON_OFF_SERVICES.get(domain, ("turn_on", "turn_off"))
+        service = off if target_state(command, value) == "off" else on
+        return (self._SERVICE_DOMAIN.get(domain, domain), service, data)
 
 
 class PhaseTransitionHandler:

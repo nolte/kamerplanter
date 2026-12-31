@@ -133,6 +133,25 @@ def test_polymorphic_and_storage_references() -> None:
     assert plant["photo_refs"] == [engine.mapping["attachments"]["a1"], f"t/{TARGET}/plant/x.jpg"]
 
 
+@pytest.mark.parametrize(
+    ("level", "expected"),
+    [
+        (None, {"is_toxic_cats": True}),
+        ("0120", {"is_toxic_cats": True}),
+        ("0121", {"is_toxic_cats": True, "is_toxic_dogs": False, "severity": "none"}),
+    ],
+)
+def test_an_older_archive_brings_no_unsourced_all_clear(level: str | None, expected: dict[str, object]) -> None:
+    """Before v0121 a ``false`` could be the model default, and no migration runs over imported rows (#3456)."""
+    stored = {"is_toxic_cats": True, "is_toxic_dogs": False, "severity": "none"}
+    archive = _archive(species=[{"_key": "s", "tenant_key": SOURCE, "scientific_name": "Hedera", "toxicity": stored}])
+    engine = _engine(archive.model_copy(update={"source_migration": level}))
+
+    row = engine.remap_document("species", archive.collections["species"][0], existing_global=set())
+
+    assert row["toxicity"] == expected
+
+
 def test_a_care_task_of_an_older_archive_gets_its_reminder_type() -> None:
     """The rows are inserted raw, and v0117 has already run on the target (#3398)."""
     care = {"tenant_key": SOURCE, "category": "care_reminder"}

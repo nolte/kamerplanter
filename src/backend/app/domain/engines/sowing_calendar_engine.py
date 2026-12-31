@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import date, timedelta
+from typing import Literal
 
 from pydantic import BaseModel, model_validator
 
@@ -12,8 +13,18 @@ from app.domain.models.species_names import CANONICAL_NAME_LANGUAGE, localized_v
 
 # ── Default frost dates (Central Europe) ──────────────────────────────
 
-DEFAULT_LAST_FROST = date(2026, 5, 1)
+#: Assumed where a site stores no date (REQ-015-A §4, operator decision on #3467). The only place that names them.
+DEFAULT_LAST_FROST = date(2026, 5, 15)
+#: The same for a protected site (greenhouse, room, tent, windowsill). Frost does not hold sowing back there; the date
+#: only anchors "weeks before" and "days after last frost", so the later outdoor assumption must not delay them.
+DEFAULT_LAST_FROST_PROTECTED = date(2026, 5, 1)
 DEFAULT_EISHEILIGE = date(2026, 5, 15)
+
+#: The frost rule holds back sowing windows that open in the first half of the year; autumn sowing is not its subject.
+LAST_FROST_RULE_MONTH = 6
+
+#: Entry note: the fixed sowing months end before the earliest frost-safe day, so there is no planting bar.
+NOTE_SOWING_MONTHS_BEFORE_FROST_END = "sowing_months_before_frost_end"
 
 
 # ── Pydantic models ──────────────────────────────────────────────────
@@ -23,6 +34,13 @@ class FrostConfig(BaseModel):
     last_frost_date: date = DEFAULT_LAST_FROST
     first_frost_date: date | None = None
     eisheilige_date: date = DEFAULT_EISHEILIGE
+    #: ``default`` = no date stored, the assumed one is used; ``unknown`` = stored before origins were recorded.
+    last_frost_source: Literal["manual", "zone", "unknown", "default"] = "default"
+    eisheilige_assumed: bool = True
+    #: Greenhouse, room, tent, windowsill: frost outside does not hold back planting.
+    protected_site: bool = False
+    #: The Ice Saints are a northern date; south of the equator fixed sowing months stay as they are.
+    southern_hemisphere: bool = False
 
 
 class SowingBar(BaseModel):
@@ -41,6 +59,8 @@ class SowingCalendarEntry(BaseModel):
     link_species_key: str = ""
     plant_category: str | None = None
     bars: list[SowingBar] = []
+    #: Codes that explain a missing bar, e.g. ``NOTE_SOWING_MONTHS_BEFORE_FROST_END``.
+    notes: list[str] = []
 
 
 # ── Growing period — one self-contained sowing-to-harvest timeline ───
@@ -144,13 +164,14 @@ class SowingCalendarEngine:
         """Calculate bars for the first growing period (backward compat)."""
         if not sp.growing_periods:
             return []
-        return self._calculate_period_bars(
+        bars, _notes = self._calculate_period_bars(
             sp.growing_periods[0],
             frost_config,
             year,
             is_ornamental=PlantTrait.ORNAMENTAL in sp.traits or not sp.allows_harvest,
             frost_sensitivity=sp.frost_sensitivity,
         )
+        return bars
 
     def _calculate_period_bars(
         self,
@@ -160,8 +181,10 @@ class SowingCalendarEngine:
         *,
         is_ornamental: bool = False,
         frost_sensitivity: FrostTolerance | None = None,
-    ) -> list[SowingBar]:
+    ) -> tuple[list[SowingBar], list[str]]:
+        """The bars of one growing period and the notes that explain a missing one."""
         bars: list[SowingBar] = []
+        notes: list[str] = []
         last_frost = replace_year(frost_config.last_frost_date, year)
         eisheilige = replace_year(frost_config.eisheilige_date, year)
 
@@ -182,12 +205,22 @@ class SowingCalendarEngine:
 
         # 2. Outdoor planting — direct_sow_months preferred, fallback to days-after-frost.
         #    When indoor sowing exists, clip outdoor start to after indoor end (§5.1).
+        #    A frost-sensitive species in the open waits for the frost-safe day on both paths (§3.2, #3467).
+        earliest_safe = max(
+            last_frost + timedelta(days=period.sowing_outdoor_after_last_frost_days or 0),
+            eisheilige + timedelta(days=1),
+        )
+        frost_rule = frost_sensitivity == FrostTolerance.SENSITIVE and not frost_config.protected_site
+        closed_by_frost = False
         indoor_end_date = bars[-1].end_date if bars and bars[-1].phase == "indoor_sowing" else None
         if period.direct_sow_months:
             for period_start, period_end in _split_into_periods(period.direct_sow_months):
                 ds, de = _period_dates(year, period_start, period_end)
                 if indoor_end_date and ds <= indoor_end_date:
                     ds = indoor_end_date + timedelta(days=1)
+                if frost_rule and not frost_config.southern_hemisphere and period_start <= LAST_FROST_RULE_MONTH:
+                    ds = max(ds, earliest_safe)
+                    closed_by_frost = closed_by_frost or earliest_safe > de
                 if ds > de:
                     continue
                 bars.append(
@@ -201,8 +234,8 @@ class SowingCalendarEngine:
                 )
         elif period.sowing_outdoor_after_last_frost_days is not None:
             outdoor_start = last_frost + timedelta(days=period.sowing_outdoor_after_last_frost_days)
-            if frost_sensitivity == FrostTolerance.SENSITIVE:
-                outdoor_start = max(outdoor_start, eisheilige + timedelta(days=1))
+            if frost_rule:
+                outdoor_start = earliest_safe
             outdoor_planting_end = outdoor_start + timedelta(days=13)
             bars.append(
                 SowingBar(
@@ -213,6 +246,9 @@ class SowingCalendarEngine:
                     label="outdoor_planting",
                 )
             )
+
+        if closed_by_frost and not any(b.phase == "outdoor_planting" for b in bars):
+            notes.append(NOTE_SOWING_MONTHS_BEFORE_FROST_END)
 
         # 3. Harvest or Flowering months
         #    Clip terminal bars: harvest/bloom cannot start before planting/indoor ends (§5.3).
@@ -353,8 +389,9 @@ class SowingCalendarEngine:
                         )
 
             # 4-fallback: No sowing bars but terminal bars exist (indoor ornamentals).
-            # Fill all non-terminal months with growth.
-            if not sowing_bars and terminal_bars:
+            # Fill all non-terminal months with growth - not for a sowing window the frost closed:
+            # nothing was sown, so nothing grows.
+            if not sowing_bars and terminal_bars and not notes:
                 terminal_months_set: set[int] = set()
                 for tb in terminal_bars:
                     sm = tb.start_date.month
@@ -378,7 +415,7 @@ class SowingCalendarEngine:
                             )
                         )
 
-        return bars
+        return bars, notes
 
     def build_calendar(
         self,
@@ -401,14 +438,14 @@ class SowingCalendarEngine:
             is_ornamental = PlantTrait.ORNAMENTAL in sp.traits or not sp.allows_harvest
 
             for i, period in enumerate(sp.growing_periods):
-                bars = self._calculate_period_bars(
+                bars, notes = self._calculate_period_bars(
                     period,
                     frost_config,
                     year,
                     is_ornamental=is_ornamental,
                     frost_sensitivity=sp.frost_sensitivity,
                 )
-                if not bars:
+                if not bars and not notes:
                     continue
 
                 if len(sp.growing_periods) > 1:
@@ -427,6 +464,7 @@ class SowingCalendarEngine:
                         link_species_key=sp.key,
                         plant_category=sp.plant_category,
                         bars=bars,
+                        notes=notes,
                     )
                 )
 

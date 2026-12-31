@@ -8,6 +8,7 @@ import structlog
 from app.common.datetimes import today_utc
 from app.common.exceptions import NotFoundError
 from app.common.log_privacy import loggable_error
+from app.common.source_changes import source_change_batch
 from app.common.tenant_guard import verify_tenant_ownership
 from app.common.types import LocationKey, PlantInstanceKey, WateringEventKey
 from app.domain.engines.watering_engine import WateringEngine
@@ -215,6 +216,7 @@ class WateringService:
 
     # ── Confirm / Quick-confirm ─────────────────────────────────────────
 
+    @source_change_batch()
     def confirm_watering(
         self,
         run_key: str,
@@ -226,6 +228,7 @@ class WateringService:
         channel_id: str | None = None,
         *,
         tenant_key: str,
+        user_key: str,
     ) -> dict:
         """Confirm a scheduled watering task: create WateringEvent + FeedingEvents, complete task.
 
@@ -242,6 +245,9 @@ class WateringService:
         ``WateringLogService.confirm_watering`` was given the same treatment under
         #580; this one was simply missed, and nothing noticed because no read
         filtered. Migration ``v0034`` repairs the rows already written.
+
+        ``user_key`` is the caller, stored on both as the one who did the work; it has no default, so no path can
+        forget it.
         """
         if self._run_repo is None or self._task_repo is None:
             raise ValueError("confirm_watering requires run_repo and task_repo")
@@ -282,6 +288,7 @@ class WateringService:
         )
         event = WateringEvent(
             tenant_key=tenant_key,
+            performed_by_user_key=user_key,
             watered_at=now,
             application_method=application_method,
             volume_liters=volume_liters or 1.0,
@@ -303,6 +310,7 @@ class WateringService:
                     event_key = created_event.key if hasattr(created_event, "key") else None
                     feeding = FeedingEvent(
                         tenant_key=tenant_key,
+                        performed_by_user_key=user_key,
                         plant_key=plant_key,
                         timestamp=now,
                         application_method=application_method,
@@ -314,13 +322,19 @@ class WateringService:
                     feeding_events_created += 1
 
         # Every open plan task this watering answers, named or not: the run tab confirms a date (#3450).
-        task_completed = (
-            close_answered_plan_tasks(self._task_repo, run_key, channel_id, tenant_key=tenant_key, watered_at=now) > 0
+        on_closed = self._care_service.end_task_notifications if self._care_service is not None else None
+        closed = close_answered_plan_tasks(
+            self._task_repo, run_key, channel_id, tenant_key=tenant_key, watered_at=now, on_closed=on_closed
         )
+        task_completed = closed > 0
         # Only the tenant's own task is completed; a foreign one is treated as
         # missing — same answer, nothing changed (#1864 sweep, L8).
-        if task_doc and self._task_repo.complete_task_unless_settled(task_doc, tenant_key=tenant_key, completed_at=now):
-            task_completed = True
+        if task_doc:
+            named = self._task_repo.complete_task_unless_settled(task_doc, tenant_key=tenant_key, completed_at=now)
+            if named:
+                task_completed = True
+                if on_closed is not None:
+                    on_closed(named)
 
         confirm_care_of_watered_plants(
             plant_keys,
@@ -342,10 +356,10 @@ class WateringService:
         }
 
     def quick_confirm_watering(
-        self, run_key: str, task_key: str, *, channel_id: str | None = None, tenant_key: str
+        self, run_key: str, task_key: str, *, channel_id: str | None = None, tenant_key: str, user_key: str
     ) -> dict:
         """Quick confirm using plan defaults — no overrides."""
-        return self.confirm_watering(run_key, task_key, channel_id=channel_id, tenant_key=tenant_key)
+        return self.confirm_watering(run_key, task_key, channel_id=channel_id, tenant_key=tenant_key, user_key=user_key)
 
     # ── Volume suggestion ─────────────────────────────────────────────
 
@@ -447,10 +461,11 @@ class WateringService:
             if self._phase_seq_repo:
                 entry = self._phase_seq_repo.get_entry_by_key(plant.current_phase_key)
                 if entry:
+                    # The key is an entry's: whether or not its definition exists, it names no growth phase (#3477).
+                    resolved_from_seq = True
                     defn = self._phase_seq_repo.get_definition_by_key(entry.phase_definition_key)
                     if defn:
                         phase_name = defn.name
-                        resolved_from_seq = True
 
             # Fallback to LifecycleConfig
             if not resolved_from_seq and self._lifecycle_repo:

@@ -112,6 +112,22 @@ describe('initial bundle exclusions (#3023)', () => {
     expect(importsDynamically(code, module)).toBe(true);
   });
 
+  // F-23: the dashboards slice, the widget catalog and the take-over load with the page, or when there is a local
+  // dashboard to take over. `dashboardsFollowTheTenant` and `localDashboards` are what the entry keeps of them.
+  it('the entry does not import the dashboards slice or the storage of local dashboards', () => {
+    const lazy = /(slices\/dashboardsSlice|lib\/dashboardLayoutStorage|localDashboardTakeover)$/;
+    const entry = [
+      '/src/store/rootReducer.ts',
+      '/src/store/dashboardsFollowTheTenant.ts',
+      '/src/store/slices/userPreferencesSlice.ts',
+      '/src/lib/localDashboards.ts',
+      '/src/auth/AuthProvider.tsx',
+      '/src/components/tenants/LightModeTakeoverDialog.tsx',
+    ];
+    expect(entry.filter((path) => importsStatically(source(path), lazy))).toEqual([]);
+    expect(importsDynamically(source('/src/lib/localDashboards.ts'), lazy)).toBe(true);
+  });
+
   describe('detectors', () => {
     it('importsStatically sees default, named, side-effect and re-export imports, not type-only ones', () => {
       expect(importsStatically("import a from '@/assets/illustrations/errors/error-404.svg';", ERROR_ILLUSTRATION)).toBe(

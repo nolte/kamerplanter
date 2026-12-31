@@ -10,6 +10,7 @@ from datetime import UTC, date, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 import structlog
+from celery.exceptions import SoftTimeLimitExceeded
 
 from app.common.enums import ReminderType
 from app.common.exceptions import ValidationError, WriteConflictError
@@ -150,6 +151,9 @@ class NotificationService:
 
         A care task of no known type (``reminder_type`` ``None``) is announced as ``care.reminder`` without a
         confirming action: there is nothing the tap could record.
+
+        A user who cannot be served is logged and skipped. Only when nobody could be served is the last error raised:
+        nothing was sent then, so the caller may start again (#3466).
         """
         if not due_tasks:
             return {"status": "empty", "users_notified": 0}
@@ -161,46 +165,31 @@ class NotificationService:
 
         users_notified = 0
         total_sent = 0
+        failure: Exception | None = None
 
         for user_key, tasks in by_user.items():
-            notifications = []
-            for task in tasks:
-                urgency_map = {
-                    "overdue": NotificationUrgency.HIGH,
-                    "due_today": NotificationUrgency.NORMAL,
-                    "upcoming": NotificationUrgency.LOW,
-                }
-                urgency = urgency_map.get(task.get("urgency", "normal"), NotificationUrgency.NORMAL)
-
-                raw_type = task.get("reminder_type")
-                reminder_type = ReminderType(raw_type) if raw_type else None
-                kind = reminder_type.value if reminder_type is not None else "reminder"
-                plant_key = task.get("plant_key") or ""
-
-                notification = Notification(
-                    notification_type=f"{CARE_TYPE_PREFIX}{kind}",
-                    title=f"{task.get('plant_name', 'Plant')}",
-                    body=f"{kind} due: {task.get('plant_name', '')}",
-                    urgency=urgency,
-                    data=care_notification_data(
-                        plant_key=plant_key,
-                        reminder_type=reminder_type,
-                        task_key=task.get("task_key"),
-                        due_date=task.get("due_date"),
-                    ),
-                    actions=care_notification_actions(plant_key=plant_key, reminder_type=reminder_type),
-                    group_key=f"care:{user_key}:{kind}",
-                )
-                notifications.append(notification)
-
-            if notifications:
+            try:
                 result = await self._engine.notify_batch(
                     user_key=user_key,
                     tenant_key=tenant_key,
-                    notifications=notifications,
+                    notifications=self._due_care_notifications(user_key, tasks),
                 )
-                users_notified += 1
-                total_sent += result.get("sent", 0)
+            except SoftTimeLimitExceeded:
+                raise
+            except Exception as exc:
+                failure = exc
+                logger.error(
+                    "care_notifications_user_failed",
+                    subject=log_subject(user_key),
+                    tenant=log_tenant(tenant_key),
+                    error=loggable_error(exc, user_key=user_key),
+                )
+                continue
+            users_notified += 1
+            total_sent += result.get("sent", 0)
+
+        if failure is not None and not users_notified:
+            raise failure
 
         logger.info(
             "care_notifications_sent",
@@ -214,6 +203,40 @@ class NotificationService:
             "users_notified": users_notified,
             "total_sent": total_sent,
         }
+
+    @staticmethod
+    def _due_care_notifications(user_key: str, tasks: list[dict[str, Any]]) -> list[Notification]:
+        """One notification per due care task of *user_key*."""
+        notifications = []
+        for task in tasks:
+            urgency_map = {
+                "overdue": NotificationUrgency.HIGH,
+                "due_today": NotificationUrgency.NORMAL,
+                "upcoming": NotificationUrgency.LOW,
+            }
+            urgency = urgency_map.get(task.get("urgency", "normal"), NotificationUrgency.NORMAL)
+
+            raw_type = task.get("reminder_type")
+            reminder_type = ReminderType(raw_type) if raw_type else None
+            kind = reminder_type.value if reminder_type is not None else "reminder"
+            plant_key = task.get("plant_key") or ""
+
+            notification = Notification(
+                notification_type=f"{CARE_TYPE_PREFIX}{kind}",
+                title=f"{task.get('plant_name', 'Plant')}",
+                body=f"{kind} due: {task.get('plant_name', '')}",
+                urgency=urgency,
+                data=care_notification_data(
+                    plant_key=plant_key,
+                    reminder_type=reminder_type,
+                    task_key=task.get("task_key"),
+                    due_date=task.get("due_date"),
+                ),
+                actions=care_notification_actions(plant_key=plant_key, reminder_type=reminder_type),
+                group_key=f"care:{user_key}:{kind}",
+            )
+            notifications.append(notification)
+        return notifications
 
     async def send_frost_forecast_notifications(
         self,

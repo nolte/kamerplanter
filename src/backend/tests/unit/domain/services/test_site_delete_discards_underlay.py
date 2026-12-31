@@ -172,6 +172,7 @@ def test_the_request_wiring_hands_the_site_service_the_underlay_service(monkeypa
     """Production builds the underlay service only when a delete has a picture to discard (a provider)."""
     monkeypatch.setattr(dependencies, "get_site_repo", MagicMock)
     monkeypatch.setattr(dependencies, "get_tank_repo", MagicMock)
+    monkeypatch.setattr(dependencies, "get_hardiness_zone_repo", MagicMock)
 
     service = dependencies.get_site_service()
 

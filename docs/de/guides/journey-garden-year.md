@@ -65,7 +65,7 @@ Zwei Begriffe begleiten dich als Freilandgärtner:in bei jeder Zeitplanung — b
 Der Vorteil der Phänologie gegenüber einem festen Datum: Sie berücksichtigt automatisch, ob ein Frühjahr früh oder spät dran ist — ganz gleich, was der Kalender sagt.
 
 !!! info "So bildet Kamerplanter das aktuell ab"
-    Der Aussaatkalender markiert die Eisheiligen als gestrichelte Linie (Standardtermin: 15. Mai) und verschiebt den Auspflanz-Termin frostempfindlicher Arten automatisch nicht davor — siehe [Vorrangregeln der Terminberechnung](../user-guide/calendar.md#aussaatkalender-freiland). Ein eigenes Datum für die Eisheiligen oder den letzten Frost lässt sich aktuell nur über die technische API hinterlegen, nicht über ein Formularfeld am Standort.
+    Der Aussaatkalender markiert die Eisheiligen als gestrichelte Linie (Standardtermin: 15. Mai) und verschiebt den Auspflanz-Termin frostempfindlicher Arten automatisch nicht davor — siehe [Vorrangregeln der Terminberechnung](../user-guide/calendar.md#aussaatkalender-freiland). Deine eigenen Termine trägst du [am Standort](../user-guide/locations-substrates.md#frosttermine-eintragen) ein.
 
     Für die Phänologie gibt es unter den [Aufgaben-Kategorien](../user-guide/tasks.md#aufgaben-kategorien) bereits die Kategorie **Phänologische Aufgabe** für Aufgaben, die an ein Naturereignis statt an ein festes Datum gebunden sind. Eine automatische Erkennung von Naturereignissen (z. B. über eine Phänologie-Datenquelle) oder ein automatisch generierter phänologischer Kalender existiert noch nicht — du legst eine phänologische Aufgabe aktuell manuell an und trägst dein eigenes Beobachtungsdatum als Fälligkeit ein.
 
@@ -103,7 +103,7 @@ Kamerplanter leitet aus den GPS-Koordinaten deines Standorts automatisch ab, in 
 ## Häufige Fragen
 
 ??? question "Wo trage ich meinen letzten Frosttermin ein, wenn er von den Standardwerten abweicht?"
-    Aktuell nur über die technische API — es gibt noch kein Formularfeld am Standort dafür. Ohne eigene Angabe verwendet Kamerplanter feste Standardwerte für Mitteleuropa (1. Mai letzter Frost, 15. Mai Eisheilige). Details: [Aussaatkalender — Jahr und Standort wählen](../user-guide/calendar.md#jahr-und-standort-wahlen).
+    Auf der Detailseite deines Standorts im Abschnitt **Frosttermine**, siehe [Frosttermine eintragen](../user-guide/locations-substrates.md#frosttermine-eintragen). Ohne Angabe rechnet Kamerplanter mit dem 15. Mai als letztem Frost und als Eisheiligen.
 
 ??? question "Kann ich eine Aufgabe an die Forsythienblüte statt an ein Datum binden?"
     Du kannst eine Aufgabe der Kategorie „Phänologische Aufgabe" anlegen und ihr ein Fälligkeitsdatum geben, sobald du die Forsythienblüte in deiner Umgebung selbst beobachtet hast. Eine automatische Erkennung des Ereignisses gibt es noch nicht — die Beobachtung bleibt vorerst deine Aufgabe.

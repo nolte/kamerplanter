@@ -39,14 +39,15 @@ class ArangoSpeciesRepository(BaseArangoRepository[Species], ISpeciesRepository)
         selects the visibility:
 
         * ``None`` — no scoping: the whole catalogue. This is the *system-context*
-          read used by seed/import/enrichment/reference-image/calendar paths that
+          read used by seed/import/calendar paths that
           must see every species regardless of owner; it is never reachable from
           the global HTTP list route, which always passes a resolved key.
         * a string (including ``""``) — the three-arm hybrid-catalogue union
           (:func:`~app.data_access.arango.tenant_scope.tenant_union_predicate`):
           the caller's own rows **plus** the global seeds, never a *foreign*
           tenant's rows (#324 both directions). An empty ``""`` (anonymous /
-          light-mode / no personal tenant) collapses the union to global-only.
+          light-mode / no personal tenant) collapses the union to global-only,
+          which is also what enrichment (#3472) and reference images (#2173) read.
 
         The union is the F-4 shared helper, not a fifth inline copy, so this read
         narrows the collection identically to the botanical-family species reads

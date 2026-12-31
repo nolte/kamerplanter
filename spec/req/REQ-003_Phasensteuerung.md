@@ -7,13 +7,14 @@ Kategorie: Wachstumslogik
 Fokus: Beides
 Technologie: Python, ArangoDB
 Status: Entwurf
-Version: 2.36 (#3446: Zyklus-Neustart führt in die erste Wachstumsphase nach der Ruhe, REQ-047 §3.5.1); 2.35 (#3433: erwarteter Erntebeginn einer Pflanze hat einen Ort, §3 Artabweichungen); 2.34 (#3420: Rückgängigmachen des letzten Durchlaufwechsels ist kein Rückwärtswechsel, §3 1a); 2.33 (#3402: Erntebeginn der Speisezwiebel in `vegetative`); 2.32 (#3402: Erntebeginn innerhalb der Phase, `harvest_from_day`); 2.31 (#3402: Artabweichungen an der Sequenz-Bindung, D1-Erntefenster berichtigt); 2.30 (#3417: `vpd_target_kpa` darf leer sein); 2.29 (#3404: automatische Wechsel bleiben für Pflanzen eines aktiven Durchlaufs erlaubt, §3 1a); 2.28 (#3404: Run-Membership-Guard mit Ausnahme für vorzeitiges Schossen, §3 1a); 2.27 (#3152 F-35: vorzeitiges Schossen im Phasensequenz-Modell, E6); 2.26 (#2888 F-20: `juglone` ist kein Erreger eines Ausfalls); 2.25 (#2888 F-19: E5-Tabelle trennt `unknown` von leerer Ursache); 2.24 (#2888 F-19: Feldnamen von Erreger und Bestätigung am Ausfall, E5); 2.23 (#2888 F-18: Ursache `bolting` und Ursachenklasse `failure_cause_class` am Ausfall, E5); 2.22 (#2857 Teil B: `photoperiod_type = unspecified` als Vorgabe, kein Photo-Trigger); 2.21 (#2857: Herkunft der Lichtdauer `photoperiod_source` am Anforderungsprofil); 2.20 (E8: keine EC-Skalierung nach Zehrerstufe, E-17 Variante A); 2.19 (Rechte-Tabelle auf REQ-049 §3.3/§3.4 umgestellt)
+Version: 2.37 (#3477: Klima- und Nährstoffziele einer Pflanze über den Phasennamen, §3 Artabweichungen); 2.36 (#3446: Zyklus-Neustart führt in die erste Wachstumsphase nach der Ruhe, REQ-047 §3.5.1); 2.35 (#3433: erwarteter Erntebeginn einer Pflanze hat einen Ort, §3 Artabweichungen); 2.34 (#3420: Rückgängigmachen des letzten Durchlaufwechsels ist kein Rückwärtswechsel, §3 1a); 2.33 (#3402: Erntebeginn der Speisezwiebel in `vegetative`); 2.32 (#3402: Erntebeginn innerhalb der Phase, `harvest_from_day`); 2.31 (#3402: Artabweichungen an der Sequenz-Bindung, D1-Erntefenster berichtigt); 2.30 (#3417: `vpd_target_kpa` darf leer sein); 2.29 (#3404: automatische Wechsel bleiben für Pflanzen eines aktiven Durchlaufs erlaubt, §3 1a); 2.28 (#3404: Run-Membership-Guard mit Ausnahme für vorzeitiges Schossen, §3 1a); 2.27 (#3152 F-35: vorzeitiges Schossen im Phasensequenz-Modell, E6); 2.26 (#2888 F-20: `juglone` ist kein Erreger eines Ausfalls); 2.25 (#2888 F-19: E5-Tabelle trennt `unknown` von leerer Ursache); 2.24 (#2888 F-19: Feldnamen von Erreger und Bestätigung am Ausfall, E5); 2.23 (#2888 F-18: Ursache `bolting` und Ursachenklasse `failure_cause_class` am Ausfall, E5); 2.22 (#2857 Teil B: `photoperiod_type = unspecified` als Vorgabe, kein Photo-Trigger); 2.21 (#2857: Herkunft der Lichtdauer `photoperiod_source` am Anforderungsprofil); 2.20 (E8: keine EC-Skalierung nach Zehrerstufe, E-17 Variante A); 2.19 (Rechte-Tabelle auf REQ-049 §3.3/§3.4 umgestellt)
 ```
 
 ### Changelog
 
 | Version | Datum | Änderungen |
 |---------|-------|-----------|
+| 2.37 | 2026-12-31 | **#3477:** Welche Klima- und Nährstoffziele für die aktuelle Phase einer Pflanze gelten, steht an einem Ort (neuer Absatz „Zielwerte der aktuellen Phase einer Pflanze“). Pflanzen mit Phasensequenz zeigten auf der Pflanzenseite keine, weil der Schlüssel ihres Sequenz-Eintrags als Schlüssel einer Wachstumsphase gelesen wurde. Ziele gibt es nur aus Wachstumsphasen der eigenen, lesbaren Art; das gilt auch für den Beetplaner. Die Pflanzenkarten im Dashboard nennen die Phase auch bei Arten mit Phasensequenz. Neuer Endpunkt `GET …/phases/current/targets`. Additiv, keine Migration. |
 | 2.36 | 2026-12-30 | **#3446 (Betreiberentscheidung 2026-12-30):** Ist der Neustart-Eintrag einer Sequenz selbst eine Ruhephase, führt der Zyklus-Neustart in die nächste Wachstumsphase. Der Wechsel aus der Ruhe, die den Umlauf schließt, in eine beliebige Wachstumsphase beginnt den neuen Zyklus; `cycle_number` steigt je Umlauf genau einmal. Regel und Zählweise: REQ-047 §3.5.1. |
 | 2.35 | 2026-12-30 | **#3433:** Der erwartete Erntebeginn einer Pflanze hat genau einen Ort im Backend und folgt der wirksamen Phasensequenz der Art; Pflanzenseite, Kalender-Phasenbalken, Gießvorschau, Sortenseite und Phasenvorlagen eines Workflows lesen dieselben Phasen (neuer Absatz „Erwarteter Erntebeginn“ nach den Artabweichungen). Neue Felder `expected_harvest_date` und `is_harvest_open` in `GET …/phases/current`. |
 | 2.34 | 2026-12-29 | **#3420 (Betreiberentscheidung 2026-12-29):** Der letzte Phasenwechsel eines Durchlaufs lässt sich 24 Stunden lang durch die Leitung rückgängig machen (REQ-013 §4.3b). Das Verbot des Rückwärtswechsels bleibt unverändert (§3 1a). Verlaufseinträge erhalten dafür `run_transition`, `undone_at` und `undone_by_user_key`. |
@@ -1584,6 +1585,27 @@ Der Tag, an dem die Ernte voraussichtlich öffnet, wird an genau einem Ort berec
 Dieselbe Reihenfolge — erst die Phasensequenz mit den Artabweichungen, sonst die Wachstumsphasen — gilt für jeden Leser
 der Phasen einer Art: Phasenbalken und Gießvorschau im Kalender (REQ-015), Phasentabelle der Sorte, Phasenvorlagen eines
 Workflows, Phasenname im Tankplan und die Auswahl für die Spülaufgabe (REQ-004-A §4.5).
+
+**Zielwerte der aktuellen Phase einer Pflanze (#3477):**
+
+`requirement_profiles` und `nutrient_profiles` hängen an der Wachstumsphase (`growth_phases`) einer Art. Der
+Phasenschlüssel einer Pflanze mit Phasensequenz nennt dagegen einen Eintrag der Sequenz, die sich viele Arten teilen.
+Welche Wachstumsphase die Ziele liefert, entscheidet genau eine Regel
+(`app/data_access/arango/species_phases.py`, `growth_phase_of`); Pflanzenseite und Beetplaner (REQ-053 §9.2a) nutzen sie:
+
+- **Mit Phasensequenz:** die Wachstumsphase der Art mit demselben Phasennamen, wenn es genau eine gibt. Bei keiner oder
+  mehreren gibt es keinen Wert; es wird nicht geraten.
+- **Ohne Phasensequenz:** die Wachstumsphase, die der Schlüssel nennt, wenn sie zu einem Lebenszyklus der Art gehört.
+  Nach einem Wechsel der Art kann der Schlüssel noch eine Phase der früheren Art nennen; dann gibt es keinen Wert.
+- **Nicht lesbare Art:** Darf der Mandant die Art der Pflanze nicht lesen, gibt es keinen Wert.
+- **Mehrere Profile an einer Phase:** Es gilt das mit dem kleinsten Schlüssel.
+- Nennt ein Schlüssel einen Sequenz-Eintrag, gilt er nie zugleich als Schlüssel einer Wachstumsphase, auch wenn es dort
+  denselben Schlüssel gibt.
+- Eine Art, die der Mandant nicht lesen darf, liefert einer Pflanze mit Phasensequenz keine Ziele.
+
+`GET /api/v1/plant-instances/{key}/phases/current/targets` liefert beide Profile; ein leeres Profil (`null`) heißt, dass
+der Katalog keinen Wert hat. Die Pflanzenseite sagt das und bietet dort nicht an, Standardwerte zu erzeugen: Die Profile
+gehören dem Katalog, nicht der Pflanze.
 
 <!-- Spec-Audit 2026-07-02 D4: Maturity-gated Phasenverzweigung (Juvenil-Skip) -->
 **Reifegrad-abhängige Phasenverzweigung (Juvenil-Skip):**

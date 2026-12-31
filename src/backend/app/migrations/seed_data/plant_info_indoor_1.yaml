@@ -1851,8 +1851,9 @@ species_enrichment:
 
   "Aphelandra squarrosa":
     scientific_name: "Aphelandra squarrosa"
-    # Mildly irritant sap but not ASPCA-listed as toxic
-    is_toxic: false
+    # TOXICITY-UNKNOWN: mildly irritant sap, not listed by the ASPCA. Not being listed is no safety clearance (#3456).
+    toxicity:
+      severity: null
 
   # Toxicity data not verified from 3 sources — research required
   # "Ardisia crenata":

@@ -584,11 +584,14 @@ class TestErasure:
         # lists: accepted invitations go, sent ones lose the inviter; the
         # pest-reference attachments whose bytes are gone go, the rest are
         # anonymised; the subject's own contributions go, ones they promoted as
-        # admin lose the promoter. Any other overlap is a contradiction.
+        # admin lose the promoter. F-25: the timeline event of an AI finding goes
+        # with the finding, every other event loses its actor. Any other overlap
+        # is a contradiction.
         assert set(erasure.deleted_collections) & set(erasure.anonymized_collections) == {
             "invitations",
             "attachments",
             "pest_image_contributions",
+            "plant_events",
         }
 
     def test_erasure_blocked_when_active_exists(

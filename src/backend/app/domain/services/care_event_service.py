@@ -82,7 +82,11 @@ from app.domain.models.site import Location
 from app.domain.models.task_completion import DomainDocument
 from app.domain.services.attachment_service import AttachmentService
 from app.domain.services.client_event_writes import insert_or_read_winner
-from app.domain.services.location_ownership import resolve_owned_location
+from app.domain.services.location_ownership import (
+    location_subtree,
+    owned_location_subtree,
+    resolve_owned_location,
+)
 from app.observability.garden_plan_metrics import record_care_event_created
 
 logger = structlog.get_logger()
@@ -113,18 +117,6 @@ AREA_DOSE_CATEGORIES: frozenset[str] = frozenset({"feeding", "soil_amendment", "
 def _not_found(field: str) -> PlanValidationError:
     """422 ``reference.not_found`` — one text for a missing and for another tenant's key (GP-NFR-058)."""
     return PlanValidationError([(None, field, ERROR_REFERENCE_NOT_FOUND, {})])
-
-
-def _subtree(locations: list[Location], root_key: str) -> list[str]:
-    """``root_key`` and every location below it, by ``parent_location_key`` (a site holds a few hundred at most)."""
-    children: dict[str, list[str]] = {}
-    for location in locations:
-        if location.key and location.parent_location_key:
-            children.setdefault(location.parent_location_key, []).append(location.key)
-    found = [root_key]
-    for key in found:  # grows while iterating: a breadth-first walk
-        found.extend(child for child in children.get(key, []) if child not in found)
-    return found
 
 
 def check_void_allowed(event: CareEvent, *, reason: str, user_key: str, role: TenantRole) -> None:
@@ -259,8 +251,7 @@ class CareEventService:
 
     def location_subtree(self, location_key: str, *, tenant_key: str) -> list[str]:
         """``location_key`` and every location below it, for a bed the tenant owns (404 otherwise)."""
-        location = resolve_owned_location(self._sites, location_key, tenant_key)
-        return _subtree(self._sites.get_locations_by_site(location.site_key), location.key or location_key)
+        return owned_location_subtree(self._sites, location_key, tenant_key)
 
     def location_scope(self, location_key: str, *, include_children: bool, tenant_key: str) -> list[str]:
         """The location itself, plus everything below it when ``include_children`` (GP-API-030); 404 if foreign."""
@@ -273,7 +264,7 @@ class CareEventService:
         """``plant_keys`` ⊆ the tenant's plants standing in the bed's subtree (GP-NFR-058)."""
         if not plant_keys:
             return
-        subtree = _subtree(self._sites.get_locations_by_site(location.site_key), location.key or "")
+        subtree = location_subtree(self._sites.get_locations_by_site(location.site_key), location.key or "")
         found = self._repo.plants_in_locations(plant_keys, subtree, tenant_key=tenant_key)
         if found != set(plant_keys):
             raise _not_found("plant_keys")
@@ -642,7 +633,7 @@ class CareEventService:
             return None
         plants = list(event.plant_keys)
         if not plants:
-            subtree = _subtree(self._sites.get_locations_by_site(event.site_key), event.location_key)
+            subtree = location_subtree(self._sites.get_locations_by_site(event.site_key), event.location_key)
             plants = self._repo.plant_keys_standing_in(subtree, tenant_key=tenant_key, limit=MAX_PLANTS_PER_EVENT + 1)
             if len(plants) > MAX_PLANTS_PER_EVENT:
                 raise PlanError(

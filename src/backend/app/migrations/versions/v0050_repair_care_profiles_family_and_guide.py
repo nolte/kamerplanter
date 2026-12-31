@@ -167,8 +167,11 @@ _PRESERVED_FIELDS: frozenset[str] = frozenset({"key", "plant_key", "created_at"}
 #: and ``update_profile`` already resets them when the base is edited (#622).
 _LEARNED_FIELDS: frozenset[str] = frozenset({"watering_interval_learned", "fertilizing_interval_learned"})
 
-#: Never part of the comparison: assigned by the repository on write.
-_VOLATILE_FIELDS: frozenset[str] = frozenset({"updated_at"})
+#: Never part of the comparison: assigned by the repository on write, or added to the model after this version (#3465);
+#: a stored profile this migration reads cannot hold the latter, and v0118 fills them.
+_VOLATILE_FIELDS: frozenset[str] = frozenset(
+    {"updated_at", "watering_interval_source", "watering_interval_learned_base"}
+)
 
 #: **What the broken bootstrap actually wrote**, frozen as a literal (2026-09-17).
 #:

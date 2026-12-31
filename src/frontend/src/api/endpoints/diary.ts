@@ -3,6 +3,7 @@ import type {
   DiaryOverviewResponse,
   DiaryAnalysisState,
   DiaryEntryType,
+  MilestoneKind,
   PlantDiaryEntry,
   PlantDiaryEntryCreate,
   PlantDiaryEntryUpdate,
@@ -36,6 +37,18 @@ export const DIARY_ENTRY_TYPES: readonly DiaryEntryType[] = [
   'photo',
   'note',
 ] as const;
+
+/** What a milestone can be about, in the order REQ-051 lists them. */
+export const MILESTONE_KINDS = [
+  'new_leaf',
+  'flower',
+  'fruit',
+  'recovered',
+  'first_root',
+  'germination',
+  'repot',
+  'other',
+] as const satisfies readonly MilestoneKind[];
 
 /** Every analysis state, in state-machine order (§2.2). */
 export const DIARY_ANALYSIS_STATES: readonly DiaryAnalysisState[] = [

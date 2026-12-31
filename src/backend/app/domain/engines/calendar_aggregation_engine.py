@@ -12,6 +12,8 @@ from app.common.enums import (
 )
 from app.domain.engines.care_reminder_engine import silenced_reminder_types
 from app.domain.engines.nutrient_plan_engine import PlanPosition, resolve_plan_entry
+from app.domain.engines.watering_forecast_engine import PhaseInterval, WateringForecastEngine, phase_on
+from app.domain.engines.watering_interval_resolver import phase_watering, resolve_watering_interval
 from app.domain.engines.watering_volume_engine import SUBSTRATE_WATERING_RATIO as _SUBSTRATE_WATERING_RATIO
 from app.domain.models.calendar import CalendarEvent, CalendarEventsQuery
 
@@ -75,6 +77,8 @@ class _PhaseSpan:
     status: str
     history_key: str | None
     watering_interval_days: int | None
+    #: The phase is defined for the plant's species alone (#3465).
+    is_species_phase: bool = False
 
 
 class CalendarAggregationEngine:
@@ -264,12 +268,9 @@ class CalendarAggregationEngine:
     ) -> list[CalendarEvent]:
         """Project future watering dates from CareProfiles of active plant instances.
 
-        Phase-aware interval resolution:
-          1. Cultivar.phase_watering_overrides[phase_name]  (user-maintained per cultivar)
-          2. watering_interval_days of the species' phase    (phase sequence, else lifecycle)
-          3. CareProfile.watering_interval_days               (flat fallback)
+        The interval of each day is the one the reminder uses (REQ-022, #3465): the phase the plant is in that day,
+        its species and its care profile go through ``resolve_watering_interval``.
         """
-        from app.domain.engines.watering_forecast_engine import WateringForecastEngine
         from app.domain.models.care_reminder import CareProfile
 
         forecast_engine = WateringForecastEngine()
@@ -315,8 +316,7 @@ class CalendarAggregationEngine:
                 (end for span, end in zip(spans, ends, strict=True) if span.status == "current"), date.max
             )
 
-            # Build phase intervals from lifecycle + cultivar overrides
-            phase_intervals = self._build_phase_intervals(spans, doc.get("cultivar_phase_overrides"))
+            phase_intervals = self._build_phase_intervals(doc, spans, ends)
 
             forecast_dates = forecast_engine.generate_forecast(
                 profile=profile,
@@ -326,18 +326,12 @@ class CalendarAggregationEngine:
                 # The hemisphere of the plant's site, stamped on the row by the service
                 # (REQ-022, #3201); a row without one is read as northern.
                 hemisphere=doc.get("hemisphere") or "north",
-                phase_intervals=phase_intervals or None,
+                phase_intervals=phase_intervals,
                 winter_care_until=winter_care_until,
             )
 
             plant_label = doc.get("plant_name") or doc.get("instance_id") or ""
-            # Find the effective interval for metadata (current phase or fallback)
-            current_interval = profile.watering_interval_days
-            if phase_intervals:
-                for pi in phase_intervals:
-                    if pi.start_date <= now.date() <= pi.end_date:
-                        current_interval = pi.interval_days
-                        break
+            current_interval = resolve_watering_interval(profile, phase_on(now.date(), phase_intervals))
 
             # Resolve active nutrient plan phase entry for dosage hints
             dosage_meta = self._resolve_dosage_metadata(doc, now, fertilizer_names)
@@ -521,30 +515,58 @@ class CalendarAggregationEngine:
                     status=status,
                     history_key=h.get("_key") if h else None,
                     watering_interval_days=gp.get("watering_interval_days"),
+                    is_species_phase=bool(gp.get("is_species_phase")),
                 )
             )
         return spans
 
-    def _build_phase_intervals(self, spans: list[_PhaseSpan], cultivar_overrides: dict[str, int] | None) -> list:
-        """Build PhaseInterval list from the plant's dated phases + cultivar overrides.
+    def _build_phase_intervals(
+        self, doc: dict[str, Any], spans: list[_PhaseSpan], ends: list[date]
+    ) -> list[PhaseInterval]:
+        """What each dated phase of the plant, and its species there, say about the watering interval.
 
-        Resolution: cultivar override > phase default.
-        Only returns intervals for phases that have a watering_interval_days.
+        ``ends`` are the last days of the spans; a phase that outlasts its duration goes on. A plant without dated
+        phases is read as staying in its current one. A day outside every phase has the general value of the species.
         """
-        from app.domain.engines.watering_forecast_engine import PhaseInterval
-
-        cultivar_map = cultivar_overrides or {}
+        phases = doc.get("growth_phases") or []
+        # Under a phase sequence ``phases`` are the shared ones; an empty ``species_phases`` says the species has none.
+        own_phases = [
+            (gp.get("name") or "", gp.get("watering_interval_days")) for gp in doc.get("species_phases", phases)
+        ]
+        dated = [
+            (span.name, span.watering_interval_days, span.is_species_phase, span.start.date(), end)
+            for span, end in zip(spans, ends, strict=True)
+        ]
+        if not dated:
+            current: dict[str, Any] = next((gp for gp in phases if gp.get("_key") == doc.get("current_phase_key")), {})
+            dated = [
+                (
+                    doc.get("current_phase") or "",
+                    current.get("watering_interval_days"),
+                    bool(current.get("is_species_phase")),
+                    date.min,
+                    date.max,
+                )
+            ]
+        dated.append(("", None, False, date.min, date.max))
         intervals: list[PhaseInterval] = []
-        for span in spans:
-            interval = cultivar_map.get(span.name) or span.watering_interval_days
-            if interval is None:
-                continue
+        for name, days, is_species_phase, start, end in dated:
+            said = phase_watering(
+                name,
+                days,
+                is_species_phase=is_species_phase,
+                own_phases=own_phases,
+                cultivar_overrides=doc.get("cultivar_phase_overrides"),
+                guide_days=doc.get("watering_guide_days"),
+            )
             intervals.append(
                 PhaseInterval(
-                    phase_name=span.name,
-                    start_date=span.start.date(),
-                    end_date=span.end.date(),
-                    interval_days=interval,
+                    phase_name=name,
+                    start_date=start,
+                    end_date=end,
+                    interval_days=said.phase_days,
+                    species_days=said.species_days,
+                    guide_days=said.guide_days,
                 )
             )
         return intervals

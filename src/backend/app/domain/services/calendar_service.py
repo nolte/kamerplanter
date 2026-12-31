@@ -4,7 +4,7 @@ from datetime import date, datetime, timedelta
 import structlog
 
 from app.common.datetimes import replace_year, today_utc
-from app.common.enums import TenantRole
+from app.common.enums import FROST_RULE_SITE_TYPES, TenantRole
 from app.common.exceptions import FeedExpiredError, ForbiddenError, NotFoundError
 from app.common.tenant_guard import verify_tenant_ownership
 from app.data_access.arango.base_repository import get_all_pages
@@ -15,6 +15,9 @@ from app.domain.engines.season_overview_engine import (
     TaskEvent,
 )
 from app.domain.engines.sowing_calendar_engine import (
+    DEFAULT_EISHEILIGE,
+    DEFAULT_LAST_FROST,
+    DEFAULT_LAST_FROST_PROTECTED,
     LIFECYCLE_PHASE_COLORS,
     FrostConfig,
     GrowingPeriodData,
@@ -42,6 +45,7 @@ from app.domain.models.species_names import CANONICAL_NAME_LANGUAGE
 from app.domain.services.ical_generator import ICalGenerator
 from app.domain.services.plant_hemisphere import HemisphereCache, hemisphere_of_placement
 from app.domain.services.planting_run_service import PlantingRunService
+from app.domain.services.season_signal_resolver import hemisphere_from_site
 from app.domain.services.species_visibility import readable_species
 
 logger = structlog.get_logger()
@@ -495,15 +499,21 @@ class CalendarService:
         )
 
     def _build_frost_config(self, site: Site | None, year: int) -> FrostConfig:
-        if site is not None:
-            return FrostConfig(
-                last_frost_date=replace_year(site.last_frost_date_avg or date(year, 5, 1), year),
-                first_frost_date=(replace_year(site.first_frost_date_avg, year) if site.first_frost_date_avg else None),
-                eisheilige_date=replace_year(site.eisheilige_date or date(year, 5, 15), year),
-            )
+        """The frost dates the calendar computes with; a missing one is assumed and marked so (REQ-015-A §4)."""
+        last_frost = site.last_frost_date_avg if site is not None else None
+        first_frost = site.first_frost_date_avg if site is not None else None
+        eisheilige = site.eisheilige_date if site is not None else None
+        protected = site is not None and site.type not in FROST_RULE_SITE_TYPES
+        assumed_last_frost = DEFAULT_LAST_FROST_PROTECTED if protected else DEFAULT_LAST_FROST
+        stored_source = (site.last_frost_date_source if site is not None else None) or "unknown"
         return FrostConfig(
-            last_frost_date=date(year, 5, 1),
-            eisheilige_date=date(year, 5, 15),
+            last_frost_date=replace_year(last_frost or assumed_last_frost, year),
+            first_frost_date=replace_year(first_frost, year) if first_frost is not None else None,
+            eisheilige_date=replace_year(eisheilige or DEFAULT_EISHEILIGE, year),
+            last_frost_source=stored_source if last_frost is not None else "default",
+            eisheilige_assumed=eisheilige is None,
+            protected_site=protected,
+            southern_hemisphere=site is not None and hemisphere_from_site(site) == "south",
         )
 
     # ── iCal generation ──────────────────────────────────────────────

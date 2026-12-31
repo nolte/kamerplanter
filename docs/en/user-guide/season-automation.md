@@ -60,7 +60,7 @@ Kamerplanter automatically uses the best available source for each site. This so
 With **live weather**, Kamerplanter also shows you a frost countdown ("First frost in 4 days") as soon as a concrete frost forecast is available. Without live data, you instead see the typical date from your site's climate data ("First frost typically around 25 October").
 
 !!! note "Frost dates for your site"
-    The average frost dates (last frost in spring, first frost in autumn) are part of the site data. If you don't enter them yourself, Kamerplanter automatically derives them from your site's [climate normals](weather-sources.md#climate-at-the-site), provided GPS coordinates are set — with no action needed from you. Only when that isn't possible either does the rough seasonal calendar estimate apply. The separate sowing calendar uses its own fixed defaults when data is missing, see the [Calendar](calendar.md). <!-- REQ-047 -->
+    The average frost dates (last frost in spring, first frost in autumn) are part of the site data. If you don't enter them yourself, Kamerplanter automatically derives them from your site's [climate normals](weather-sources.md#climate-at-the-site), provided GPS coordinates are set — with no action needed from you. Only when that isn't possible either does the rough seasonal calendar estimate apply. You enter your own dates [on the site](locations-substrates.md#entering-frost-dates). The sowing calendar uses 15 May when data is missing, see the [Calendar](calendar.md). <!-- REQ-047 -->
     <!-- REQ-041 -->
 
 ---

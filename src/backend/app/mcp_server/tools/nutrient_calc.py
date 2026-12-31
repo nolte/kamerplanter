@@ -143,6 +143,7 @@ class CalculateMixingProtocol(ToolBase):
                     ec_contribution_uncertain=fert.ec_contribution_uncertain,
                     max_dose_ml_per_liter=fert.max_dose_ml_per_liter,
                     fertilizer_type=fert.fertilizer_type,
+                    mixing_priority=fert.mixing_priority,
                 )
             )
 
@@ -218,6 +219,9 @@ class CalculateMixingProtocol(ToolBase):
             "ec_net": result.ec_net,
             "ec_ph_reserve": result.ec_ph_reserve,
             "calculated_ec": result.ec_final,
+            # No recipe reaches this tool, so several base products share the EC equally. The manufacturer's ratio
+            # (A/B products) may differ; the caller has to be able to say so.
+            "equal_split": result.equal_split,
             # Order matters: the sequence prevents precipitation (REQ-004).
             "dosages": dosages,
             "instructions": result.dosage_instructions,

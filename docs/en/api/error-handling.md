@@ -107,6 +107,11 @@ All API errors follow a consistent JSON format. Every error response contains a 
 | `PHASE_TRANSITION_INVALID` | 422 | Invalid phase status transition (e.g. backward transition) |
 | `INVALID_STATUS_TRANSITION` | 422 | Invalid status change of an object |
 | `DASHBOARD_REVISION_CONFLICT` | 409 | The dashboard view was changed in the meantime; nothing was written |
+| `DASHBOARD_STRUCTURE_CONFLICT` | 409 | The dashboards or views named are not exactly the stored ones; nothing was written |
+| `DASHBOARD_LIMIT_REACHED` | 422 | You already have 10 dashboards in the tenant |
+| `DASHBOARD_VIEW_LIMIT_REACHED` | 422 | The dashboard already has 10 views |
+| `LAST_DASHBOARD` | 422 | The last dashboard cannot be deleted, only reset |
+| `LAST_DASHBOARD_VIEW` | 422 | The last view cannot be deleted, only reset |
 | `INVALID_RUN_STATE` | 409 | Operation not allowed in the current state |
 
 ### Plant Protection and Harvest Errors

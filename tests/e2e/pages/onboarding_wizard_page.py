@@ -658,12 +658,12 @@ class OnboardingWizardPage(BasePage):
         elements = self.driver.find_elements(*locator)
         if not elements:
             return False
-        chips = elements[0].find_elements(By.CSS_SELECTOR, ".MuiChip-colorWarning")
+        chips = elements[0].find_elements(By.CSS_SELECTOR, "[data-testid='kit-toxicity-warning']")
         return len(chips) > 0
 
     def get_kit_difficulty_chip_color(self, kit_id: str) -> str:
         """Return the MUI color class of the difficulty chip for a kit."""
-        locator = (By.CSS_SELECTOR, f"[data-testid='kit-{kit_id}'] .MuiChip-root:last-child")
+        locator = (By.CSS_SELECTOR, f"[data-testid='kit-{kit_id}'] [data-testid='kit-difficulty']")
         elements = self.driver.find_elements(*locator)
         if not elements:
             return ""

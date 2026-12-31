@@ -2,7 +2,7 @@
   "glossary": {
     "aktor": {
       "short": "Ein Gerät, das etwas physisch steuert (Licht, Lüfter, Pumpe, Ventil)",
-      "long": "Ein Aktor führt Befehle physisch aus — er schaltet eine Lampe, dreht einen Lüfter oder öffnet ein Bewässerungsventil. Anders als ein Sensor (der nur misst) verändert der Aktor aktiv die Umgebung. Aktoren werden über Home Assistant, MQTT oder manuell gesteuert.",
+      "long": "Ein Aktor führt Befehle physisch aus — er schaltet eine Lampe, dreht einen Lüfter oder öffnet ein Bewässerungsventil. Anders als ein Sensor (der nur misst) verändert der Aktor aktiv die Umgebung. Aktoren werden über Home Assistant oder manuell gesteuert; MQTT ist noch nicht verfügbar.",
       "beginnerTip": "Denk an einen Aktor wie einen fernsteuerbaren Schalter: Licht, Abluft, Heizung, Pumpe — alles, was du an- und ausschalten kannst.",
       "category": "allgemein"
     },

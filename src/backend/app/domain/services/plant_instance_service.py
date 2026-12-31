@@ -57,6 +57,7 @@ from app.domain.services.slot_occupancy import plants_standing_on, require_free_
 from app.domain.services.species_visibility import readable_cultivar, readable_species
 
 if TYPE_CHECKING:
+    from app.domain.services.notification_propagation_service import NotificationPropagationService
     from app.domain.services.overwintering_materializer import OverwinteringMaterializer
     from app.domain.services.overwintering_profile_service import OverwinteringProfileService
     from app.domain.services.species_service import SpeciesService
@@ -86,8 +87,11 @@ class PlantInstanceService:
         species_service: SpeciesService | None = None,
         reservation_repo: IPlantingReservationRepository | None = None,
         family_repo: FamilySource | None = None,
+        notifications: NotificationPropagationService | None = None,
     ) -> None:
         self._repo = plant_repo
+        # REQ-030 §3.8b (#3473): the notifications of a task that goes with its plant. Wired in production.
+        self._notifications = notifications
         # REQ-053 §11.3a Nr. 1 (#2888 F-19): the plant's botanical family decides whether an ``unknown`` loss
         # gets the wilt follow-up. Optional like the other catalogue reads; without it no family is wilt-prone.
         self._family_repo = family_repo
@@ -704,6 +708,7 @@ class PlantInstanceService:
         phase_name: str,
         *,
         trigger: TransitionTrigger = TransitionTrigger.MANUAL,
+        actor_user_key: str = "",  # part of the callback contract; an automatic change has no actor
     ) -> PlantInstance | None:
         """Post-transition seam: spawn one clonal pup for a terminal monocarpic mother.
 
@@ -796,8 +801,9 @@ class PlantInstanceService:
             return None
 
         # Fallback edge-based guard (covers a pup whose instance_id was later
-        # changed): a mother that already has a descendant must not spawn again.
-        if self._repo.has_descendants(mother.key):
+        # changed): a mother whose pup is linked must not spawn again. A cutting
+        # recorded by hand is no pup (#3468).
+        if self._repo.has_clonal_pup(mother.key):
             logger.warning(
                 "clonal_pup_spawn_skipped_existing_descendant",
                 mother_key=mother.key,
@@ -876,7 +882,7 @@ class PlantInstanceService:
 
         Reached when the pup document already exists (a prior spawn wrote it but a
         transient failure struck before the edge/event). If the mother still has no
-        descendant edge the edge — and the provenance event that goes with it — are
+        linked pup the edge — and the provenance event that goes with it — are
         created now; otherwise the lineage is already complete and this is a no-op.
         Never issues a second ``create`` for the pup, so the unique ``instance_id``
         index is never violated.
@@ -887,7 +893,7 @@ class PlantInstanceService:
                 "clonal_pup_backfill_skipped_no_key", mother_key=mother.key, tenant=log_tenant(mother.tenant_key)
             )
             return
-        if self._repo.has_descendants(mother.key):
+        if self._repo.has_clonal_pup(mother.key):
             # Doc + edge both present — fully consistent, nothing to do.
             logger.debug("clonal_pup_already_complete", mother_key=mother.key, pup_key=pup.key)
             return
@@ -1300,6 +1306,8 @@ class PlantInstanceService:
         for task in self._task_repo.get_tasks_for_plant(key, tenant_key=tenant_key):
             if task.key and task.status in self._OPEN_TASK_STATUSES:
                 self._task_repo.delete_task(task.key)
+                if self._notifications is not None:
+                    self._notifications.forget_task(task)
                 deleted += 1
         return deleted
 
@@ -1334,6 +1342,8 @@ class PlantInstanceService:
             for task in self._task_repo.get_tasks_for_run(run.key, tenant_key=tenant_key):
                 if task.key and task.status in self._OPEN_TASK_STATUSES:
                     self._task_repo.delete_task(task.key)
+                    if self._notifications is not None:
+                        self._notifications.forget_task(task)
                     deleted += 1
         return deleted
 

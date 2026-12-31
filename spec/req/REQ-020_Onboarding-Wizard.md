@@ -7,7 +7,7 @@ Kategorie: Benutzerführung
 Fokus: Frontend (Backend-Unterstützung für Starter-Kits und Präferenzen)
 Technologie: React, TypeScript, MUI, Redux Toolkit, FastAPI, ArangoDB
 Status: Entwurf
-Version: 1.11 (Plan-Matching über die Art↔Plan-Relation)
+Version: 1.12 (#3456: Gifthinweis der Kits nach Steckbrief, kein Sicherheitsversprechen ohne Beleg); 1.11 (Plan-Matching über die Art↔Plan-Relation)
 Abhängigkeit: REQ-001 v4.0 (Stammdaten-Scoping), REQ-004 v3.2 (Nährstoffpläne), REQ-024 v1.3 (Platform-Tenant), REQ-027 v1.2 (Moduswechsel)
 ```
 
@@ -15,6 +15,7 @@ Abhängigkeit: REQ-001 v4.0 (Stammdaten-Scoping), REQ-004 v3.2 (Nährstoffpläne
 
 | Version | Datum | Änderungen |
 |---------|-------|-----------|
+| 1.12 | 2026-12-31 | **#3456:** `toxicity_warning` ist ein Ja/Nein-Hinweis und folgt dem Steckbrief; die unbelegten `safe`-Werte entfallen. Das Kit `zimmerpflanzen-haustierfreundlich` heißt „Blattschmuck-Zimmerpflanzen“ und verspricht keine Sicherheit mehr, der Schlüssel bleibt. |
 | 1.11 | 2026-09-24 | **Nährstoffplan-Matching filtert auf eine echte Relation.** `get_matching_nutrient_plans` lieferte jeden für den Mandanten sichtbaren Vorlagen-Plan; die übergebenen `species_keys` wurden angenommen und ignoriert, weil das Datenmodell keine Beziehung zwischen Art und Plan kannte. Die Matching-Logik unten nannte „Tags, `recommended_substrate_type` oder `species_keys` auf dem StarterKit" — nichts davon trägt eine Art-Zuordnung. Betreiberentscheidung 2026-09-23: Die Relation ist `NutrientPlan.species_keys` (REQ-004), gepflegt auf den mitgelieferten Vorlagen aus deren Quelldokument, und **ein Plan ohne Relation passt zu keiner Art**. Rückfall auf Familien- oder Sortenebene ist nicht spezifiziert und nicht gebaut. (#1618) |
 | 1.10 | 2026-08-22 | **Favoriten sind serverseitig, und §2 nennt alle sechs Zieltypen.** Die Liste stand auf `species | nutrient_plans | fertilizers`, während `_resolve_collection` zusätzlich `activities` und `botanical_families` auflöste; Substrate waren in der Oberfläche favorisierbar und in **keiner** Anforderung als Ziel genannt — sie lagen nur im `localStorage`. Mit #1233 sind alle sechs serverseitig, und `add_favorite` kaskadiert dort, wo `DELETE` schon aufräumt: die in §1 zugesagte Dünger-Kaskade lief bis dahin ausschließlich im Onboarding-Assistenten. (#1233) |
 | 1.9 | 2026-08-22 | **Persönliche Datensätze: Rolle und Eigentümerprüfung getrennt.** Onboarding-Status, User Preferences und Favoriten trugen `Alle Rollen (eigene)` in den Schreibspalten — ein Ausdruck, den REQ-049 §3.1 nicht kennt und der nebenbei den Beobachter zum Schreiber machte. Jetzt `Alle Rollen` beim Lesen, `Ab Gärtner` beim Anlegen/Ändern/Löschen; dass jede Rolle ausschließlich den eigenen Satz erreicht, steht als Service-Prädikat in „Besonderheiten". REQ-049 §3.1 hält die Regel jetzt allgemein fest. (#1216) |
@@ -204,7 +205,7 @@ Voraussetzung: Enterprise-Modus, Tenant hat nur tenant-eigene Species (keine glo
     - `site_type: Literal['indoor', 'outdoor', 'windowsill', 'balcony', 'greenhouse', 'grow_tent']`
     - `species_keys: list[str]` (Referenzen auf Species-Dokumente)
     - `cultivar_keys: list[str]` (Optionale Cultivar-Referenzen)
-    - `toxicity_warning: Optional[dict]` (Toxizitätshinweis, z.B. `{"cats": "warning", "dogs": "warning", "children": "warning"}`. Werte: `"safe"`, `"caution"`, `"warning"`, `"danger"`. Wird aus dem höchsten `ToxicityInfo.severity`-Wert der enthaltenen Species abgeleitet — siehe REQ-001 Species-Toxizität.)
+    - `toxicity_warning: bool` (Gifthinweis des Kits, Regel siehe „Toxizitätswarnungen pro Kit“)
     - `workflow_template_keys: list[str]` (Optionale WorkflowTemplate-Referenzen aus REQ-006)
     - `includes_nutrient_plan: bool` (Ob ein vereinfachter Düngeplan mitgeliefert wird)
     - `nutrient_plan_keys: list[str]` (Referenzen auf NutrientPlan-Dokumente — passende Nährstoffpläne für dieses Kit, z.B. `["nutrient_plans/tomate-plagron-terra", "nutrient_plans/basilikum-plagron-terra"]`)
@@ -680,7 +681,7 @@ class OnboardingService:
 | `balkon-tomaten` | Balkon-Tomaten | *Solanum lycopersicum* | Tiny Tim, Balkonstar, Tumbling Tom Red | `beginner` |
 | `kleines-gemusebeet` | Kleines Gemüsebeet | *Solanum lycopersicum*, *Ocimum basilicum*, *Lactuca sativa*, *Phaseolus vulgaris*, *Daucus carota* | Cherry-Tomate, Kopfsalat Maikönig, Buschbohne Saxa | `beginner` |
 | `zimmerpflanzen` | Zimmerpflanzen | *Monstera deliciosa*, *Ficus lyrata*, *Epipremnum aureum*, *Dracaena trifasciata* (syn. *Sansevieria trifasciata*) | Golden Pothos, Ficus lyrata 'Bambino' | `beginner` |
-| `zimmerpflanzen-haustierfreundlich` | Zimmerpflanzen (haustierfreundlich) | *Chlorophytum comosum*, *Chamaedorea elegans*, *Pilea peperomioides*, *Maranta leuconeura* | Grünlilie, Bergpalme, Glückstaler, Pfeilwurz | `beginner` |
+| `zimmerpflanzen-haustierfreundlich` | Blattschmuck-Zimmerpflanzen | *Chlorophytum comosum*, *Chamaedorea elegans*, *Pilea peperomioides*, *Maranta leuconeura* | Grünlilie, Bergpalme, Glückstaler, Pfeilwurz | `beginner` |
 | `indoor-growzelt` | Indoor Growzelt | *Cannabis sativa* | Northern Lights Auto, White Widow, Critical Mass | `intermediate` |
 | `chili-zucht` | Chili-Zucht (Einsteiger) | *Capsicum annuum* | Jalapeño, Cayenne, Hungarian Wax | `beginner` |
 | `superhot-chili` | Superhot-Chili | *Capsicum chinense*, *Capsicum annuum* | Habanero Orange, Carolina Reaper, Trinidad Scorpion | `advanced` |
@@ -714,24 +715,21 @@ Das Kit `balkon-blumen-voranzucht` erstellt zusätzlich:
 
 **Toxizitätswarnungen pro Kit:**
 
-| Kit-ID | `toxicity_warning` |
-|--------|-------------------|
-| `fensterbank-kraeuter` | `{"cats": "safe", "dogs": "safe", "children": "safe"}` |
-| `balkon-tomaten` | `{"cats": "caution", "dogs": "caution", "children": "safe"}` |
-| `kleines-gemusebeet` | `{"cats": "caution", "dogs": "caution", "children": "safe"}` |
-| `zimmerpflanzen` | `{"cats": "warning", "dogs": "warning", "children": "warning"}` |
-| `zimmerpflanzen-haustierfreundlich` | `{"cats": "safe", "dogs": "safe", "children": "safe"}` |
-| `indoor-growzelt` | `{"cats": "caution", "dogs": "caution", "children": "danger"}` |
-| `chili-zucht` | `{"cats": "safe", "dogs": "safe", "children": "safe"}` |
-| `superhot-chili` | `{"cats": "safe", "dogs": "safe", "children": "caution"}` |
-| `microgreens` | `{"cats": "safe", "dogs": "safe", "children": "safe"}` |
-| `balkon-blumen` | `{"cats": "caution", "dogs": "caution", "children": "safe"}` |
-| `balkon-blumen-voranzucht` | `{"cats": "caution", "dogs": "caution", "children": "safe"}` |
+Das Kit warnt (`true`), sobald der Steckbrief oder die Saatdaten eine enthaltene Art für eine Gruppe giftig nennen. Für die Warnung genügt der Steckbrief; ein gespeicherter Toxizitätswert braucht drei Quellen (REQ-001). `false` heißt „kein Hinweis bekannt“, nicht „sicher“. Kein Text, Symbol oder Schlagwort eines Kits verspricht Sicherheit, solange für eine enthaltene Art eine Gruppe unbekannt ist. Der Seed hält gespeicherte Kits auf dem Stand der Datei.
 
-<!-- Quelle: Agrarbiologie-Review AB-015, 2026-03 -->
-> **Toxizitäts-Korrektur (AB-015):** Die Balkonblumen-Kits enthalten *Tagetes patula* (mild toxisch: Thiophenderivate, kutane Irritation bei Katzen/Hunden, ASPCA) und *Lobelia erinus* (moderat toxisch: Lobeliin-Alkaloid, ASPCA/Giftnotruf Bonn). Daher `"caution"` statt `"safe"` für cats/dogs. *Pelargonium zonale* ist ebenfalls mild toxisch (Geraniol/Linalool). Children: `"safe"`, da die enthaltenen Species bei oraler Aufnahme nur milde Symptome verursachen.
-
-Hinweis: Tomate (*Solanum lycopersicum*) enthält Solanin/Tomatidin in Blättern und unreifen Früchten — milde Toxizität für Haustiere. Alle vier Zimmerpflanzen-Kit-Species sind für Haustiere toxisch (Calciumoxalat-Raphide bzw. Saponine).
+| Kit-ID | `toxicity_warning` | Grund |
+|--------|--------------------|-------|
+| `fensterbank-kraeuter` | `true` | Petersilie, Schnittlauch |
+| `zimmerpflanzen` | `true` | Monstera, Efeutute, Bogenhanf |
+| `zimmerpflanzen-haustierfreundlich` | `false` | unbekannt: keine belegten Daten |
+| `balkon-blumen` | `true` | *Pelargonium zonale* |
+| `balkon-blumen-voranzucht` | `true` | *Pelargonium zonale* |
+| `balkon-tomaten` | `true` | Tomate |
+| `kleines-gemusebeet` | `false` | kein Steckbrief nennt eine Art giftig |
+| `chili-zucht` | `true` | *Capsicum annuum* |
+| `indoor-growzelt` | `true` | Hanf, Tomate |
+| `superhot-chili` | `true` | *Capsicum annuum* |
+| `microgreens` | `false` | kein Steckbrief nennt eine Art giftig |
 
 Jedes Kit liefert für jede enthaltene Species:
 - Vollständige BotanicalFamily-Referenz (aus bestehenden Seed-Daten)

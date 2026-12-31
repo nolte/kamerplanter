@@ -28,7 +28,7 @@ Most panels are more than a read-only overview: click or tap a panel outside of 
 | Panel | Takes you to |
 |-------|----------------|
 | Tasks today · Care reminders | [Tasks](tasks.md) |
-| Active plants · Plant grid | [Plant Management](plant-management.md) |
+| Plant overview · Plant tiles | [Plant Management](plant-management.md) |
 | Tank status | [Tank Management](tanks.md) |
 | Winter protection | [Overwintering](overwintering.md) |
 | Plant-protection alerts | [Pest Management](pest-management.md) |
@@ -46,20 +46,38 @@ A panel only links you to places you're actually allowed to navigate to: if the 
 
 ### Jumping Directly to a Single Entry
 
-Three widgets go one step further than plain panel navigation: they display individual entries and link each one directly to its own detail page.
+Some widgets go one step further than plain panel navigation: they display individual entries and link each one directly to its own detail page.
 
-- **Plant grid** (tile grid): Here, the whole tile doesn't link to a single destination — name, species, location, and the phase chip are each their own link to the matching detail page. See "Plant Grid" further below for details.
-- **Tasks today** and **Next events**: Tap or click a single task row to go directly to that task's detail page. The **Tasks today** widget now also shows the upcoming tasks as a list, in addition to its counts.
+- **Plant tiles** (tile grid): Here, the whole tile doesn't link to a single destination — name, species, location, and the phase chip are each their own link to the matching detail page. See "Plant Tiles" further below for details.
+- **Next events**: Tap or click a single row to go directly to the task.
+- **Tasks today**, **Care reminders** and **Plant overview**: Here the name leads to the task or the plant. You can also finish tasks and care right in the widget, see [Finish care and tasks directly](#care-widgets).
 
-For these three widgets, clicking the panel's empty area no longer opens a list — instead, a dedicated arrow icon at the top of the widget header ("open list") still takes you to the matching overview page, while each row or tile takes you straight to the individual entry.
+For these widgets, clicking the panel's empty area no longer opens a list — instead, a dedicated arrow icon at the top of the widget header ("open list") still takes you to the matching overview page, while each row or tile takes you straight to the individual entry.
 
 ---
 
 ## Dashboard Sections at a Glance
 
-### Plant Grid
+### Finish Care and Tasks Directly {#care-widgets}
 
-The **Plant grid** widget shows every active plant of yours as its own card.
+Three widgets show you what is due right now, and each can be set up on its own: <!-- REQ-009 §1.8 -->
+
+- **Tasks today** lists tasks that are due today or overdue, with the plant or location. **"Done"** ticks a task off. Watering from a nutrient plan is listed with the name of its planting run, at every location where its plants stand.
+- **Care reminders** shows watering, fertilizing and repotting with a photo and the due date. **"Done"** records the care, **"Later"** postpones it by one day.
+- **Plant overview** counts your plants per phase or per location and names the plants with an overdue task or overdue care.
+
+Overdue entries are marked with a color and an icon. Care only appears under care reminders, never a second time among the tasks. What is due is decided by the same calculation as in the task list and on the plant page.
+
+!!! note "Watering postponed because of rain"
+    If Kamerplanter has [postponed a watering because of rain](care-reminders.md#giess-erinnerung-nach-regen), it is not in the widget until its new date. You find the reason and **Bring back** in the task list.
+
+If somebody else has already done the care, the widget tells you and reloads the list. Nothing is recorded twice. With read-only rights (viewer role) you see the same details, but no buttons.
+
+How to set a widget to a location, a type of care or a period is described under [Setting up widgets](dashboard-personalization.md#setting-up-widgets).
+
+### Plant Tiles
+
+The **Plant tiles** widget shows every active plant of yours as its own card.
 
 The card's title is the plant's speaking name: if you've given it its own name, the card shows that; otherwise it shows the species' common name, with the cultivar name added when one is set. The internal instance number (e.g. "No. 7432") is additionally shown small as a reference — never on its own as the sole title.
 
@@ -156,7 +174,7 @@ The dashboard adapts to your experience level (configurable under **Settings →
 
 **Expert:**
 - Full metrics view
-- Additional panels: Tank status, Phase timeline, Plant grid
+- Additional panels: Tank status, Phase timeline
 - Yield trends and comparisons
 
 !!! tip "Show all fields"
@@ -170,7 +188,7 @@ The dashboard adapts to your experience level (configurable under **Settings →
     Sensor data appears on the dashboard only when at least one sensor is configured and active. If you have no smart home integration, use manual measurements — these appear on the dashboard too, labelled "Manual".
 
 ??? question "Can I customize the dashboard or rearrange widgets?"
-    Yes. Using **Settings → Display & behaviour → Dashboard** or the **Edit** mode directly on the dashboard, you can choose widgets, arrange them via drag-and-drop (or via keyboard-operable buttons), and resize them. See [Personalizing Your Dashboard](dashboard-personalization.md) for details.
+    Yes. You can create several dashboards and views, and in **Edit** mode directly on the dashboard you can add widgets, arrange them via drag-and-drop (or via keyboard-operable menus), and resize them. On a phone you edit the widgets in the settings. See [Personalizing Your Dashboard](dashboard-personalization.md) for details.
 
 ??? question "Why do some plants not appear on the dashboard?"
     The dashboard shows only **active** plants (not completed, not removed). Plants in a completed planting run no longer appear. If an active plant is missing, check that it is in the correct tenant.

@@ -1,4 +1,6 @@
 # yaml-language-server: $schema=./schemas/starter_kits.schema.yaml
+# toxicity_warning: true as soon as a fact sheet (spec/knowledge/plants) or the seeds call a plant of the kit toxic.
+# No text may promise safety while a group of one of its species is unknown (#3456). The seed keeps stored kits equal.
 starter_kits:
   - kit_id: fensterbank-kraeuter
     name_i18n:
@@ -16,7 +18,7 @@ starter_kits:
       - Ocimum basilicum
       - Petroselinum crispum
       - Allium schoenoprasum
-    toxicity_warning: false
+    toxicity_warning: true
     includes_nutrient_plan: false
     nutrient_plan_keys: []
     tags: [herbs, kitchen, beginner]
@@ -46,13 +48,13 @@ starter_kits:
 
   - kit_id: zimmerpflanzen-haustierfreundlich
     name_i18n:
-      de: Haustierfreundliche Zimmerpflanzen
-      en: Pet-Friendly Houseplants
+      de: Blattschmuck-Zimmerpflanzen
+      en: Foliage Houseplants
     description_i18n:
-      de: "Calathea, Grünlilie und Pilea — sicher für Katzen und Hunde."
-      en: "Calathea, Spider Plant, and Pilea — safe for cats and dogs."
+      de: "Calathea, Grünlilie und Pilea — dekorative Blätter für drinnen."
+      en: "Calathea, Spider Plant, and Pilea — decorative leaves for indoors."
     difficulty: beginner
-    icon: pet_friendly
+    icon: houseplant
     plant_count_suggestion: 3
     site_type: indoor
     species_keys: []
@@ -63,7 +65,7 @@ starter_kits:
     toxicity_warning: false
     includes_nutrient_plan: false
     nutrient_plan_keys: []
-    tags: [houseplants, pet-friendly, safe]
+    tags: [houseplants, indoor, foliage]
     sort_order: 2
 
   - kit_id: balkon-blumen
@@ -82,7 +84,7 @@ starter_kits:
       - Pelargonium zonale
       - Petunia x hybrida
       - Verbena x hybrida
-    toxicity_warning: false
+    toxicity_warning: true
     includes_nutrient_plan: false
     nutrient_plan_keys: []
     tags: [flowers, balcony, beginner]
@@ -104,7 +106,7 @@ starter_kits:
       - Pelargonium zonale
       - Petunia x hybrida
       - Verbena x hybrida
-    toxicity_warning: false
+    toxicity_warning: true
     includes_nutrient_plan: true
     nutrient_plan_keys: []
     tags: [flowers, balcony, seedling, pre-cultivation]
@@ -124,7 +126,7 @@ starter_kits:
     species_keys: []
     species_names:
       - Solanum lycopersicum
-    toxicity_warning: false
+    toxicity_warning: true
     includes_nutrient_plan: true
     nutrient_plan_keys: []
     tags: [vegetables, balcony, tomatoes]
@@ -166,7 +168,7 @@ starter_kits:
     species_keys: []
     species_names:
       - Capsicum annuum
-    toxicity_warning: false
+    toxicity_warning: true
     includes_nutrient_plan: true
     nutrient_plan_keys: []
     tags: [chili, spicy, indoor]
@@ -187,7 +189,7 @@ starter_kits:
     species_names:
       - Cannabis sativa
       - Solanum lycopersicum
-    toxicity_warning: false
+    toxicity_warning: true
     includes_nutrient_plan: true
     nutrient_plan_keys: []
     tags: [indoor, grow-tent, controlled]
@@ -207,7 +209,7 @@ starter_kits:
     species_keys: []
     species_names:
       - Capsicum annuum
-    toxicity_warning: false
+    toxicity_warning: true
     includes_nutrient_plan: true
     nutrient_plan_keys: []
     tags: [chili, superhot, advanced]

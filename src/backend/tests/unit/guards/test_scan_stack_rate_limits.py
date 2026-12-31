@@ -151,6 +151,11 @@ _LEFT_AT_PRODUCTION: dict[str, str] = {
         "Authenticated bed-template import (POST /t/{slug}/bed-templates/import), per tenant. Not measured on the "
         "scan stack; the same gate order as rate_limit_plan_import (authentication before the tenant budget)."
     ),
+    "rate_limit_timeline_backfill": (
+        "Authenticated timeline backfill (POST /t/{slug}/plant-instances/{key}/timeline/backfill), per tenant. Not "
+        "measured on the scan stack; the same gate order as rate_limit_plan_import."
+    ),
+    "rate_limit_timeline_backfill_requests": "The per-account bucket of the same authenticated route.",
     "rate_limit_plan_csv_import": (
         "Authenticated CSV bed list import (POST /t/{slug}/sites/{key}/beds/import-csv), per account: "
         "401 x 25 anonymously."

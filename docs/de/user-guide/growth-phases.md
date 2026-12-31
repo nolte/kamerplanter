@@ -218,6 +218,8 @@ Steht der Durchlauf auf „Ernte“, oder ist er abgeschlossen oder abgebrochen,
 
 Jede Phase hat ein eigenes Ressourcen-Profil. Wenn du die Detailansicht einer Phase aufrufst (Tab **Wachstumsphasen** → Phase anklicken), siehst du die Zielwerte:
 
+Auf der Seite einer Pflanze stehen im Tab **Phasen** die Klima- und Nährstoffziele ihrer aktuellen Phase. Sie stammen aus dem Katalog der Art, und du kannst sie dort nur lesen. Hat der Katalog für die Phase keinen Wert, sagt die Seite das.
+
 ### VPD-Zielwert (Dampfdruckdefizit)
 
 Das Dampfdruckdefizit (VPD) beschreibt, wie stark die Luft Feuchtigkeit von den Blättern "zieht". Zu hoch belastet die Pflanze durch Trockenstress, zu niedrig fördert Schimmel.

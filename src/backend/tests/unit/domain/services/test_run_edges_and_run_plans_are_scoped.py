@@ -156,7 +156,7 @@ def _confirm_world(*, plan_readable: bool) -> SimpleNamespace:
 
 def test_an_unreadable_run_plan_is_no_plan_for_a_watering_event() -> None:
     world = _confirm_world(plan_readable=False)
-    world.events.confirm_watering(RUN, "", tenant_key=OWN)
+    world.events.confirm_watering(RUN, "", tenant_key=OWN, user_key="u1")
     (event,) = world.created
     assert event.nutrient_plan_key is None
     assert event.application_method == "drench"
@@ -166,7 +166,7 @@ def test_an_unreadable_run_plan_is_no_plan_for_a_watering_event() -> None:
 
 def test_an_unreadable_run_plan_is_no_plan_for_a_watering_log() -> None:
     world = _confirm_world(plan_readable=False)
-    world.logs.confirm_watering(RUN, "", tenant_key=OWN)
+    world.logs.confirm_watering(RUN, "", tenant_key=OWN, user_key="u1")
     (log,) = world.created
     assert log.nutrient_plan_key is None
     assert log.application_method == "drench"
@@ -174,7 +174,7 @@ def test_an_unreadable_run_plan_is_no_plan_for_a_watering_log() -> None:
 
 def test_a_readable_run_plan_is_followed() -> None:
     world = _confirm_world(plan_readable=True)
-    world.events.confirm_watering(RUN, "", tenant_key=OWN)
+    world.events.confirm_watering(RUN, "", tenant_key=OWN, user_key="u1")
     (event,) = world.created
     assert event.nutrient_plan_key == "plan_b"
     assert event.application_method == "fertigation"
@@ -182,7 +182,7 @@ def test_a_readable_run_plan_is_followed() -> None:
 
 def test_a_watering_event_and_its_feeding_events_leave_out_a_foreign_plant_on_a_run_edge() -> None:
     world = _confirm_world(plan_readable=True)
-    world.events.confirm_watering(RUN, "", tenant_key=OWN)
+    world.events.confirm_watering(RUN, "", tenant_key=OWN, user_key="u1")
     (event,) = world.created
     assert event.plant_keys == ["p_own"]
     assert [c.args[0].plant_key for c in world.feeding.create.call_args_list] == ["p_own"]
@@ -190,7 +190,7 @@ def test_a_watering_event_and_its_feeding_events_leave_out_a_foreign_plant_on_a_
 
 def test_a_watering_log_leaves_out_a_foreign_plant_and_its_slot() -> None:
     world = _confirm_world(plan_readable=False)
-    world.logs.confirm_watering(RUN, "", tenant_key=OWN)
+    world.logs.confirm_watering(RUN, "", tenant_key=OWN, user_key="u1")
     (log,) = world.created
     assert log.plant_keys == ["p_own"]
     assert log.slot_keys == ["slot_own"]

@@ -274,6 +274,10 @@ _REFERENCE_FIELDS: dict[str, str] = {
     "actuator.ControlEvent.triggered_by_rule_key": _I,
     "actuator.ControlEvent.triggered_by_schedule_key": _I,
     "actuator.ControlRule.actuator_key": _V,
+    # #3471: set by the control loop and by the stop itself from the tenant's own rows; no request carries them.
+    "actuator.Actuator.latched_rule_keys": _I,
+    "actuator.EmergencyStop.actuator_keys": _I,
+    "actuator.EmergencyStop.failed_actuator_keys": _I,
     "actuator.ControlRule.sensor_location_key": _V,  # #1872 C5
     "actuator.ControlSchedule.actuator_key": _V,
     "actuator.ManualOverride.actuator_key": _V,
@@ -291,12 +295,20 @@ _REFERENCE_FIELDS: dict[str, str] = {
     "aquaponik.SupplementationEvent.system_key": _V,
     "aquaponik.WaterTest.system_key": _V,
     "attachment.Attachment.storage_key": _I,
+    # REQ-055 §11 (F-25): derived from stored source documents, no request carries them; the plant is resolved under
+    # the tenant the source states (`ArangoPlantEventRepository.apply`).
+    "plant_event.PlantEvent.plant_instance_key": _V,
+    "plant_event.EventDraft.target_keys": _N,
+    "plant_event.EventDraft.slot_keys": _N,
+    "plant_event.EventDraft.location_keys": _N,
+    "plant_event.PlantEvent.place_key": _V,
     # REQ-056 §13.3 (#2138) — the requester of a tenant export and the archive's object key, both set by
     # TenantExportService (the requester is the authenticated caller, the key is derived from the request).
     "tenant_export.TenantExportRequest.requested_by_user_key": _A,
     "tenant_export.TenantExportRequest.storage_key": _I,
     "calendar.CalendarFeed.user_key": _A,
     "user_dashboard.UserDashboard.user_key": _A,
+    "feeding_event.FeedingEvent.performed_by_user_key": _A,  # REQ-055 PS-EVT-007: server-set, no request carries it
     "feeding_event.FeedingEvent.plant_key": _V,
     "feeding_event.FeedingEvent.tank_fill_event_key": _V,  # through the tank (#1872 C6)
     "feeding_event.FeedingEvent.watering_event_key": _I,
@@ -439,6 +451,7 @@ _REFERENCE_FIELDS: dict[str, str] = {
     "task.Task.entity_key": _V,  # edge-writing types resolved, any other type refused (#1872 C10)
     "task.Task.planting_run_key": _I,
     "task.Task.assigned_to_user_key": _V,  # #1871 B9
+    "task.Task.acting_user_key": _A,  # #3473: set by the server; membership is read before every reminder
     "task.Task.parent_recurring_task_key": _I,
     "task.Task.activity_key": _I,
     "task.Task.template_key": _I,

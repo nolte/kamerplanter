@@ -381,3 +381,12 @@ Kalanchoe blossfeldiana,"Flammendes Käthchen;Kalanchoe;Flaming Katy;Christmas K
 20. [Zimmerpflanzen-FAQ — Kalanchoe blossfeldiana](https://zimmerpflanzen-faq.de/kalanchoe-blossfeldiana/) — Blütezeit Winter–Frühjahr (erste Knospen Dez/Jan), Stamm- und Blattstecklinge
 21. [RHS — Kalanchoe blossfeldiana](https://www.rhs.org.uk/plants/78810/kalanchoe-blossfeldiana/details) — Lichtanspruch (Position: Partial shade)
 <!-- /Quelle: growing-phase-auditor 2026-07 -->
+<!-- Quelle: Toxizitätsrecherche 2026-12 (#3456) -->
+22. [ASPCA APCC](https://www.aspca.org/pet-care/aspca-poison-control/toxic-and-non-toxic-plants/kalanchoe) — Toxizität: giftig für Katzen, Hunde (ganze Gattung)
+23. [Pet Poison Helpline](https://www.petpoisonhelpline.com/poison/kalanchoe/) — Toxizität: giftig für Katzen, Hunde (ganze Gattung)
+24. [Smith 2004 (dvm360 toxicology brief)](https://www.dvm360.com/view/toxicology-brief-kalanchoe-species-poisoning-pets) — Toxizität: giftig für Katzen, Hunde (ganze Gattung)
+25. [Siroka 2023 (Toxins review)](https://mdpi-res.com/d_attachment/toxins/toxins-15-00346/article_deploy/toxins-15-00346.pdf) — Toxizität: giftig für Katzen, Hunde (Art)
+26. [CliniTox Zurich](https://www.vetpharm.uzh.ch/GIFTDB/PFLANZEN/0133_tox.htm) — Toxizität: giftig für Katzen (Art)
+27. [Cats Protection](https://www.cats.org.uk/media/sbljeren/cats_protection_guide_indoor_plants.pdf) — Toxizität: giftig für Katzen (ganze Gattung)
+28. [NC State Extension](https://plants.ces.ncsu.edu/plants/kalanchoe-blossfeldiana/) — Toxizität: giftig für Hunde (Art)
+<!-- /Quelle: Toxizitätsrecherche 2026-12 (#3456) -->

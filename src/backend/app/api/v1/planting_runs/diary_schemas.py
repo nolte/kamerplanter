@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -7,6 +8,7 @@ from app.common.enums import (
     DiaryEntryType,
     DiaryEnvironmentOrigin,
     DiaryEnvironmentStatus,
+    MilestoneKind,
 )
 from app.domain.models.plant_diary_entry import DiaryAnalysis, PlantDiaryEntry
 from app.domain.models.tenant_context import TenantContext
@@ -46,6 +48,8 @@ class DiaryEnvironmentReadingResponse(BaseModel):
 
 class DiaryEntryCreateRequest(BaseModel):
     entry_type: DiaryEntryType
+    #: REQ-051 v1.3: only with ``entry_type = milestone``, else 422 ``diary.milestone_kind_requires_milestone``.
+    milestone_kind: MilestoneKind | None = None
     title: str | None = Field(default=None, max_length=200)
     text: str = Field(min_length=1, max_length=5000)
     photo_refs: list[str] = Field(default_factory=list, max_length=MAX_PHOTO_REFS)
@@ -64,11 +68,18 @@ class DiaryEntryCreateRequest(BaseModel):
 
 class DiaryEntryUpdateRequest(BaseModel):
     entry_type: DiaryEntryType | None = None
+    #: An explicit ``null`` clears it; it also goes when the entry stops being a milestone.
+    milestone_kind: MilestoneKind | None = None
     title: str | None = Field(default=None, max_length=200)
     text: str | None = Field(default=None, min_length=1, max_length=5000)
     photo_refs: list[str] | None = Field(default=None, max_length=MAX_PHOTO_REFS)
     tags: list[str] | None = None
     measurements: dict | None = None
+
+    def changes(self) -> dict[str, Any]:
+        """The fields to write: a ``null`` means "not mentioned", except for the milestone kind, which it clears."""
+        cleared = {"milestone_kind"} & {name for name in self.model_fields_set if getattr(self, name) is None}
+        return {**self.model_dump(exclude_none=True), **dict.fromkeys(cleared)}
 
 
 # REQ-050: the analysis fields are deliberately absent from both request schemas
@@ -83,6 +94,7 @@ class DiaryEntryResponse(BaseModel):
     key: str
     plant_key: str
     entry_type: DiaryEntryType
+    milestone_kind: MilestoneKind | None = None
     title: str | None
     text: str
     photo_refs: list[str]
@@ -255,6 +267,7 @@ def diary_entry_response(entry: PlantDiaryEntry, *, can_request_analysis: bool) 
         key=entry.key or "",
         plant_key=entry.plant_key,
         entry_type=entry.entry_type,
+        milestone_kind=entry.milestone_kind,
         title=entry.title,
         text=entry.text,
         photo_refs=entry.photo_refs,

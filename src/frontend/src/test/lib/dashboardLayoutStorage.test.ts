@@ -2,7 +2,10 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import {
   readLocalDashboards,
   writeLocalDashboardView,
-  clearLocalDashboards,
+  changeLocalDashboards,
+  isUntouched,
+  removeLocalDashboard,
+  shouldReportLeftDashboards,
   isPersonalizationHintDismissed,
   dismissPersonalizationHint,
 } from '@/lib/dashboardLayoutStorage';
@@ -122,19 +125,134 @@ describe('dashboardLayoutStorage', () => {
     });
   });
 
-  describe('clearLocalDashboards', () => {
-    it('removes the dashboards and the former layout', () => {
+  // REQ-045 §3.2 — Light mode follows the rules of the server.
+  describe('changeLocalDashboards', () => {
+    const create = (name: string | null = 'Balkon') =>
+      changeLocalDashboards({ type: 'create', name, views: [{ name: null, layout }] }).dashboard!;
+    const all = () => readLocalDashboards();
+    const code = (run: () => unknown) => {
+      try {
+        run();
+      } catch (error) {
+        return (error as { code?: string }).code;
+      }
+      return 'done';
+    };
+
+    it('stores the derived first dashboard together with the second one', () => {
       storageMap.set(LEGACY_KEY, JSON.stringify(layout));
-      write(layout, 0);
-      clearLocalDashboards();
+      const created = create();
+      expect(all().map((d) => [d.key, d.is_default, d.order, d.views[0].layout])).toEqual([
+        ['local', true, 0, layout],
+        [created.key, false, 1, layout],
+      ]);
+    });
+
+    it('copies under new ids', () => {
+      const original = create();
+      const copy = changeLocalDashboards({ type: 'duplicate', key: original.key, name: 'Kopie' }).dashboard!;
+      expect(copy.key).not.toBe(original.key);
+      expect(copy.views[0].view_id).not.toBe(original.views[0].view_id);
+      expect(copy.views[0].layout).toEqual(layout);
+      const { dashboard } = changeLocalDashboards({
+        type: 'duplicateView',
+        key: copy.key,
+        viewId: copy.views[0].view_id,
+        name: 'V2',
+      });
+      expect(dashboard!.views.map((v) => [v.name, v.layout])).toEqual([[null, layout], ['V2', layout]]);
+      expect(new Set(dashboard!.views.map((v) => v.view_id)).size).toBe(2);
+    });
+
+    it('renames, marks the only default and names and orders the views', () => {
+      const { key } = create();
+      changeLocalDashboards({ type: 'createView', key, view: { name: 'B', layout: null } });
+      const [a, b] = all()[1].views.map((v) => v.view_id);
+      changeLocalDashboards({
+        type: 'update',
+        key,
+        name: 'Neu',
+        isDefault: true,
+        views: [{ view_id: b, name: null }, { view_id: a, name: 'A' }],
+      });
+      expect(all().map((d) => d.is_default)).toEqual([false, true]);
+      expect(all()[1].name).toBe('Neu');
+      expect(all()[1].views.map((v) => [v.view_id, v.name])).toEqual([[b, null], [a, 'A']]);
+      changeLocalDashboards({ type: 'update', key, isDefault: true });
+      expect(all()[1].name).toBe('Neu');
+    });
+
+    it('orders the dashboards and deletes the default in favour of the first remaining one', () => {
+      const [b, c] = [create('B').key, create('C').key];
+      changeLocalDashboards({ type: 'order', keys: [c, 'local', b] });
+      expect(all().map((d) => d.key)).toEqual([c, 'local', b]);
+      expect(code(() => changeLocalDashboards({ type: 'order', keys: [c, b, b] }))).toBe('DASHBOARD_STRUCTURE_CONFLICT');
+      changeLocalDashboards({ type: 'delete', key: 'local' });
+      expect(all().map((d) => [d.key, d.is_default])).toEqual([[c, true], [b, false]]);
+    });
+
+    it('resets a dashboard to its first view with the default', () => {
+      const { key, views } = create();
+      changeLocalDashboards({ type: 'createView', key, view: { name: 'B', layout } });
+      const { dashboard } = changeLocalDashboards({ type: 'reset', key });
+      expect(dashboard).toMatchObject({ name: 'Balkon', views: [{ view_id: views[0].view_id, revision: 2, layout: null }] });
+      expect(dashboard!.views).toHaveLength(1);
+      changeLocalDashboards({ type: 'createView', key, view: { name: 'B', layout } });
+      const [first, second] = all()[1].views.map((v) => v.view_id);
+      expect(changeLocalDashboards({ type: 'deleteView', key, viewId: first }).dashboard!.views[0].view_id).toBe(second);
+    });
+
+    it('refuses with the codes of the server and stores nothing', () => {
+      expect(code(() => changeLocalDashboards({ type: 'delete', key: 'local' }))).toBe('LAST_DASHBOARD');
+      const lastView = { type: 'deleteView', key: 'local', viewId: 'view-1' } as const;
+      expect(code(() => changeLocalDashboards(lastView))).toBe('LAST_DASHBOARD_VIEW');
+      expect(code(() => changeLocalDashboards({ type: 'reset', key: 'gone' }))).toBe('ENTITY_NOT_FOUND');
+      for (const keys of [[], ['local', 'local'], ['x']]) {
+        expect(code(() => changeLocalDashboards({ type: 'order', keys }))).toBe('DASHBOARD_STRUCTURE_CONFLICT');
+      }
+      expect(mockLocalStorage.setItem).not.toHaveBeenCalled();
+
+      const view = { name: null, layout: null };
+      for (let i = 0; i < 9; i += 1) {
+        create();
+        changeLocalDashboards({ type: 'createView', key: 'local', view });
+      }
+      const before = storageMap.get(KEY);
+      expect(code(create)).toBe('DASHBOARD_LIMIT_REACHED');
+      expect(code(() => changeLocalDashboards({ type: 'duplicate', key: 'local', name: null }))).toBe('DASHBOARD_LIMIT_REACHED');
+      expect(code(() => changeLocalDashboards({ type: 'createView', key: 'local', view }))).toBe('DASHBOARD_VIEW_LIMIT_REACHED');
+      expect(storageMap.get(KEY)).toBe(before);
+    });
+  });
+
+  describe('the take-over into an account (§3.7)', () => {
+    it('forgets one dashboard and keeps the others', () => {
+      storageMap.set(LEGACY_KEY, JSON.stringify(layout));
+      const other = changeLocalDashboards({ type: 'create', name: 'B', views: [{ name: null, layout }] }).dashboard!;
+      removeLocalDashboard('local');
+      expect(readLocalDashboards().map((d) => d.key)).toEqual([other.key]);
+      removeLocalDashboard(other.key);
       expect([...storageMap.keys()]).toEqual([]);
     });
 
-    it('swallows storage errors silently', () => {
-      mockLocalStorage.removeItem.mockImplementation(() => {
-        throw new Error('SecurityError');
-      });
-      expect(() => clearLocalDashboards()).not.toThrow();
+    it('forgets what holds nothing once the rest is moved', () => {
+      const other = changeLocalDashboards({ type: 'create', name: 'B', views: [{ name: null, layout }] }).dashboard!;
+      removeLocalDashboard(other.key);
+      expect([...storageMap.keys()]).toEqual([]);
+    });
+
+    it('a dashboard without a layout, a name or a second view holds nothing', () => {
+      const [first] = readLocalDashboards();
+      const [view] = first.views;
+      expect(isUntouched(first)).toBe(true);
+      expect(isUntouched({ ...first, name: 'Balkon' })).toBe(false);
+      expect(isUntouched({ ...first, views: [{ ...view, layout }] })).toBe(false);
+      expect(isUntouched({ ...first, views: [{ ...view, name: 'Oben' }] })).toBe(false);
+      expect(isUntouched({ ...first, views: [view, { ...view, view_id: 'b' }] })).toBe(false);
+    });
+
+    it('reports the same number of dashboards left only once', () => {
+      expect([2, 2, 1, 0, 1].map(shouldReportLeftDashboards)).toEqual([true, false, true, false, true]);
     });
   });
 

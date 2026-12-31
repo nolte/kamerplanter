@@ -11,7 +11,7 @@ actuator deletion requires ADMIN.
 
 from __future__ import annotations
 
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Path, Query
 
@@ -25,6 +25,8 @@ from app.api.v1.actuators.schemas import (
     ApplyProfileRequest,
     CommandRequest,
     ControlEventResponse,
+    EmergencyLiftRequest,
+    EmergencyStatusResponse,
     EmergencyStopRequest,
     EmergencyStopResponse,
     OverrideCreate,
@@ -141,8 +143,19 @@ def send_command(
     ctx: TenantContext = Depends(require_tenant_role(TenantRole.GROWER)),
     service: ActuatorService = Depends(get_actuator_service),
 ):
-    """Send a manual command to an actuator."""
-    event = service.send_command(actuator_key, body.command, body.value, tenant_key=ctx.tenant_key, user=ctx.user_key)
+    """Send a manual command to an actuator.
+
+    A command that contradicts an active emergency stop answers 409 ``ACTUATOR_LOCKED`` unless
+    ``confirm_locked`` is set; the lock of the automation stays either way.
+    """
+    event = service.send_command(
+        actuator_key,
+        body.command,
+        body.value,
+        tenant_key=ctx.tenant_key,
+        user=ctx.user_key,
+        confirm_locked=body.confirm_locked,
+    )
     return to_response(event, ControlEventResponse)
 
 
@@ -509,5 +522,24 @@ def emergency_stop(
     ctx: TenantContext = Depends(require_tenant_role(TenantRole.GROWER)),
     service: ActuatorService = Depends(get_actuator_service),
 ):
-    """Switch off the actuators affected by a predefined emergency scenario."""
+    """Switch the actuators of a predefined emergency scenario and lock them for the automation until it is lifted."""
     return service.emergency_stop(body.scenario.value, ctx.user_key, tenant_key=ctx.tenant_key)
+
+
+@router.get("/emergency-stop", response_model=EmergencyStatusResponse)
+def get_emergency_status(
+    ctx: TenantContext = Depends(get_current_tenant),
+    service: ActuatorService = Depends(get_actuator_service),
+) -> dict[str, Any]:
+    """Return the tenant's active emergency stops and the devices they lock."""
+    return service.emergency_status(tenant_key=ctx.tenant_key)
+
+
+@router.post("/emergency-stop/lift", response_model=EmergencyStatusResponse)
+def lift_emergency_stop(
+    body: EmergencyLiftRequest,
+    ctx: TenantContext = Depends(require_tenant_role(TenantRole.GROWER)),
+    service: ActuatorService = Depends(get_actuator_service),
+) -> dict[str, Any]:
+    """Lift the named emergency stops; the automation takes over again at its next run."""
+    return service.lift_emergency_stop(body.stop_keys, ctx.user_key, tenant_key=ctx.tenant_key)

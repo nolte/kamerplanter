@@ -1,6 +1,7 @@
 from collections.abc import Collection
 from typing import Any, cast
 
+from arango.cursor import Cursor
 from arango.database import StandardDatabase
 
 from app.common.datetimes import replace_year, today_utc
@@ -11,7 +12,7 @@ from app.data_access.arango.base_repository import BaseArangoRepository, FilterT
 from app.data_access.arango.document_reads import get_document
 from app.data_access.arango.graph_edges import edges_touching, remove_edges
 from app.data_access.arango.tenant_scope import readable_or_null
-from app.data_access.arango.transactions import stream_transaction
+from app.data_access.arango.transactions import lock_timeout_as_conflict, stream_transaction
 from app.domain.interfaces.plant_instance_repository import IPlantInstanceRepository
 from app.domain.models.plant_instance import PHASE_FIELDS, PlantInstance
 from app.domain.models.species_names import CANONICAL_NAME_LANGUAGE, localized_vernacular_name
@@ -27,7 +28,9 @@ _READABLE_STORED_CULTIVAR = readable_or_null(doc_var="stored_cultivar")
 
 #: Every named-graph edge that can end at a plant — derived, so a relation registered later goes with the plant (#2560).
 _PLANT_EDGES = edges_touching(col.PLANT_INSTANCES)
-_PLANT_DELETE_WRITE: tuple[str, ...] = tuple(dict.fromkeys((col.PLANT_INSTANCES, *(e for e, _ in _PLANT_EDGES))))
+_PLANT_DELETE_WRITE: tuple[str, ...] = tuple(
+    dict.fromkeys((col.PLANT_INSTANCES, col.PLANT_EVENTS, *(e for e, _ in _PLANT_EDGES)))
+)
 
 
 class ArangoPlantInstanceRepository(BaseArangoRepository[PlantInstance], IPlantInstanceRepository):
@@ -155,17 +158,25 @@ class ArangoPlantInstanceRepository(BaseArangoRepository[PlantInstance], IPlantI
         ``placed_in``, ``phase_history_edge``, ``current_phase`` and ``descended_from`` and left the other relations
         of the graph (``run_contains``, ``care_event_for``, ``watered_plant``, ``has_task`` …) on a plant that was
         gone. ``descended_from`` (REQ-017 / D10 lineage) is in the set on both ends: a plant can be the child or the
-        mother, and an orphaned inbound edge would keep ``has_descendants(mother)`` true and block a re-spawn.
+        mother, and an orphaned inbound edge would keep ``has_clonal_pup(mother)`` true and block a re-spawn.
 
         Returns:
             ``True`` when the plant was removed, ``False`` when it did not exist (nothing is written then).
         """
         plant_id = f"{col.PLANT_INSTANCES}/{key}"
-        with stream_transaction(self._db, write=_PLANT_DELETE_WRITE, entity="plant_instance") as txn:
+        with (
+            lock_timeout_as_conflict("plant_instance"),
+            stream_transaction(self._db, write=_PLANT_DELETE_WRITE, entity="plant_instance") as txn,
+        ):
             if not list(txn.aql.execute("LET p = DOCUMENT(@id) FILTER p != null RETURN 1", bind_vars={"id": plant_id})):
                 return False
             for edge, field_name in _PLANT_EDGES:
                 remove_edges(txn, edge, field_name, [plant_id])
+            # The event index names the plant by key, not by an edge (REQ-055 PS-EVT-016).
+            txn.aql.execute(
+                "FOR e IN @@events FILTER e.plant_instance_key == @key REMOVE e IN @@events",
+                bind_vars={"@events": col.PLANT_EVENTS, "key": key},
+            )
             txn.collection(col.PLANT_INSTANCES).delete(key)
         return True
 
@@ -237,23 +248,27 @@ class ArangoPlantInstanceRepository(BaseArangoRepository[PlantInstance], IPlantI
         """Link a clonal pup back to its mother: child (descendant) → mother (ancestor)."""
         child_id = f"{col.PLANT_INSTANCES}/{child_key}"
         mother_id = f"{col.PLANT_INSTANCES}/{mother_key}"
-        self.create_edge(col.DESCENDED_FROM, child_id, mother_id)
+        self.create_edge(col.DESCENDED_FROM, child_id, mother_id, {"relationship": "clone"})
 
-    def has_descendants(self, mother_key: PlantID) -> bool:
-        """Whether ``mother_key`` already has a descendant (inbound descended_from edge).
+    def has_clonal_pup(self, mother_key: PlantID) -> bool:
+        """Whether the clonal-pup spawn already gave ``mother_key`` a linked pup (D10 idempotency guard).
 
-        The edge points child → mother, so descendants are the *inbound* neighbours
-        of the mother vertex. Only the existence is needed (D10 idempotency guard),
-        so the traversal is capped at a single hop and stops at the first match.
+        The mother may have other descendants: a cutting recorded by hand is linked too (#3468) and must not keep her
+        pup from being spawned. The spawn's own edge names no propagation event; where a recorded event made the edge
+        to the pup, the pup's ``mother_key`` - which only the spawn writes - still tells.
         """
-        mother_id = f"{col.PLANT_INSTANCES}/{mother_key}"
         query = """
         FOR v, e IN 1..1 INBOUND @mother_id GRAPH 'kamerplanter_graph'
           OPTIONS {edgeCollections: [@edge_col]}
+          FILTER e.propagation_event_key == null OR v.mother_key == @mother_key
           LIMIT 1
           RETURN 1
         """
-        bind_vars = {"mother_id": mother_id, "edge_col": col.DESCENDED_FROM}
+        bind_vars = {
+            "mother_id": f"{col.PLANT_INSTANCES}/{mother_key}",
+            "mother_key": mother_key,
+            "edge_col": col.DESCENDED_FROM,
+        }
         cursor = self._db.aql.execute(query, bind_vars=bind_vars)
         return next(cursor, None) is not None
 
@@ -465,6 +480,61 @@ class ArangoPlantInstanceRepository(BaseArangoRepository[PlantInstance], IPlantI
         cursor = self._db.aql.execute(query, bind_vars=bind_vars)
         return int(next(cursor, 0) or 0)
 
+    def count_active_by_phase(self, *, tenant_key: str) -> list[dict[str, Any]]:
+        """Living plants of the tenant per growth phase, the largest group first (REQ-009 §1.8).
+
+        ``current_phase_key`` names a phase-sequence entry or, on older plants, a growth phase; both lead to the
+        phase's name. A plant without a readable phase counts under ``key = null``.
+        """
+        self._require_tenant_key(tenant_key, "count_active_by_phase")
+        query = """
+        FOR p IN @@col
+          FILTER p.tenant_key == @tenant_key AND p.removed_on == null
+          COLLECT phase_key = p.current_phase_key WITH COUNT INTO plants
+          LET entry = phase_key != null ? DOCUMENT(@entry_col, phase_key) : null
+          LET definition = entry != null ? DOCUMENT(@definition_col, entry.phase_definition_key) : null
+          LET phase = definition != null
+            ? definition : (phase_key != null ? DOCUMENT(@phase_col, phase_key) : null)
+          COLLECT name = phase.name INTO groups KEEP plants, phase
+          LET total = SUM(groups[*].plants)
+          SORT total DESC, name ASC
+          LET labels = groups[* FILTER CURRENT.phase.display_name].phase.display_name
+          RETURN { key: name, name: FIRST(labels) || name, count: total }
+        """
+        bind_vars: dict[str, Any] = {
+            "@col": self._collection_name,
+            "tenant_key": tenant_key,
+            "entry_col": col.PHASE_SEQUENCE_ENTRIES,
+            "definition_col": col.PHASE_DEFINITIONS,
+            "phase_col": col.GROWTH_PHASES,
+        }
+        return list(cast(Cursor, self._db.aql.execute(query, bind_vars=bind_vars)))
+
+    def count_active_by_location(self, *, tenant_key: str) -> list[dict[str, Any]]:
+        """Living plants of the tenant per location, the largest group first (REQ-009 §1.8).
+
+        A plant without a location of the tenant (its site's tenant decides) counts under ``key = null``.
+        """
+        self._require_tenant_key(tenant_key, "count_active_by_location")
+        query = """
+        FOR p IN @@col
+          FILTER p.tenant_key == @tenant_key AND p.removed_on == null
+          COLLECT location_key = p.location_key WITH COUNT INTO plants
+          LET location = location_key != null ? DOCUMENT(@location_col, location_key) : null
+          LET site = location != null ? DOCUMENT(@site_col, location.site_key) : null
+          LET owned = site != null AND site.tenant_key == @tenant_key ? location : null
+          COLLECT key = owned._key, name = owned.name AGGREGATE total = SUM(plants)
+          SORT total DESC, name ASC
+          RETURN { key, name, count: total }
+        """
+        bind_vars: dict[str, Any] = {
+            "@col": self._collection_name,
+            "tenant_key": tenant_key,
+            "location_col": col.LOCATIONS,
+            "site_col": col.SITES,
+        }
+        return list(cast(Cursor, self._db.aql.execute(query, bind_vars=bind_vars)))
+
     def list_active_for_tenant(
         self, tenant_key: str, limit: int, *, language: str = CANONICAL_NAME_LANGUAGE
     ) -> list[dict[str, Any]]:
@@ -521,13 +591,18 @@ class ArangoPlantInstanceRepository(BaseArangoRepository[PlantInstance], IPlantI
           LET cultivar = """
             + _READABLE_STORED_CULTIVAR
             + """
-          LET phase = p.current_phase_key != null ? DOCUMENT(@phase_col, p.current_phase_key) : null
           // #488 FIX-02 (R5): resolve the phase-definition key for the card's phase
           // deep link. ``current_phase_key`` points at a ``PhaseSequenceEntry`` on the
           // preferred path; ``DOCUMENT`` returns null for the legacy ``GrowthPhase``
           // path (whose key lives in a different collection), leaving
           // ``phase_definition_key`` null so the chip renders without a link (A4).
           LET phase_entry = p.current_phase_key != null ? DOCUMENT(@entry_col, p.current_phase_key) : null
+          // The name comes from the entry's definition; a growth phase that shares the entry's key is another
+          // phase (#3477). A growth phase has no German name of its own.
+          LET phase_definition = phase_entry != null
+            ? DOCUMENT(@definition_col, phase_entry.phase_definition_key) : null
+          LET phase = p.current_phase_key == null OR phase_entry != null
+            ? null : DOCUMENT(@phase_col, p.current_phase_key)
           LET location = p.location_key != null ? DOCUMENT(@location_col, p.location_key) : null
           // Anchored on the parent site, for the reason spelled out on the sibling
           // query above: ``location.tenant_key`` is persisted empty by the write
@@ -567,7 +642,10 @@ class ArangoPlantInstanceRepository(BaseArangoRepository[PlantInstance], IPlantI
             cultivar_name: cultivar != null ? cultivar.name : null,
             phase_key: p.current_phase_key,
             phase_definition_key: phase_entry != null ? phase_entry.phase_definition_key : null,
-            phase_name: phase != null ? (phase.display_name != "" ? phase.display_name : phase.name) : null,
+            phase_name: phase_entry != null
+              ? ((@german ? phase_definition.display_name_de : null)
+                || phase_definition.display_name || phase_definition.name)
+              : (phase != null ? (phase.display_name != "" ? phase.display_name : phase.name) : null),
             location_key: p.location_key,
             location_name: location_site != null AND location_site.tenant_key == @tenant_key ? location.name : null,
             has_open_task: has_open_task,
@@ -584,6 +662,8 @@ class ArangoPlantInstanceRepository(BaseArangoRepository[PlantInstance], IPlantI
             "species_col": col.SPECIES,
             "phase_col": col.GROWTH_PHASES,
             "entry_col": col.PHASE_SEQUENCE_ENTRIES,
+            "definition_col": col.PHASE_DEFINITIONS,
+            "german": language == "de",
             "location_col": col.LOCATIONS,
             "site_col": col.SITES,
             "plant_entity_type": "plant_instance",

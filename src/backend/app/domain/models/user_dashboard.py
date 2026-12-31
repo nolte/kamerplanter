@@ -7,6 +7,9 @@ from pydantic import BaseModel, Field, field_validator
 from app.domain.models.user_preference import DashboardLayout
 
 DASHBOARD_SCHEMA_VERSION = 3
+MAX_DASHBOARDS_PER_TENANT = 10
+MAX_VIEWS_PER_DASHBOARD = 10
+MAX_NAME_LENGTH = 60
 
 
 class DashboardView(BaseModel):

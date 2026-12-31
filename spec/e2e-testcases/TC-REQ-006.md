@@ -2122,7 +2122,7 @@ Dieses Dokument enthält alle End-to-End-Testfälle für REQ-006 aus der Perspek
 **Erwartetes Ergebnis**:
 - **(Soll)** Die bestehende Benachrichtigung zeigt den aktualisierten Titel "Topping — verschoben" und den neuen Fälligkeitstermin — **keine** veraltete "heute fällig"-Benachrichtigung bleibt bestehen und **kein** Duplikat wird angelegt
 - Die Aufgabenliste zeigt die Aufgabe in der Gruppe "Diese Woche"/"Zukunft"
-- *Ist-Referenz: aktuell aktualisiert `dispatch_due_care` Benachrichtigungen nur periodisch (06:05 UTC) aus dem Ist-Zustand; eine bereits gesendete Benachrichtigung wird nicht aktiv überschrieben — dieser Testfall dokumentiert die Soll-Kopplung.*
+- Die Benachrichtigung ist gelesen und wird am neuen Fälligkeitstag wieder ungelesen (REQ-030 §3.8b)
 
 **Nachbedingungen**: Benachrichtigung spiegelt den aktuellen Aufgaben-Zustand
 

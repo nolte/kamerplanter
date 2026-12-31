@@ -531,6 +531,34 @@ _TENANT_ALLOWLIST: dict[str, tuple[Reason, str]] = {
     # ── Per-user state. The row belongs to the caller, not to the tenant, so a
     # domain role is the wrong axis: a viewer manages their own favourites,
     # notifications and onboarding exactly as a lead does.
+    "dashboards.tenant_router.create_dashboard": (
+        Reason.PER_USER,
+        "the caller's own dashboards: a viewer manages theirs as a lead does (REQ-045 §4, F-23)",
+    ),
+    "dashboards.tenant_router.create_view": (
+        Reason.PER_USER,
+        "the caller's own dashboards: a viewer manages theirs as a lead does (REQ-045 §4, F-23)",
+    ),
+    "dashboards.tenant_router.delete_dashboard": (
+        Reason.PER_USER,
+        "the caller's own dashboards: a viewer manages theirs as a lead does (REQ-045 §4, F-23)",
+    ),
+    "dashboards.tenant_router.delete_view": (
+        Reason.PER_USER,
+        "the caller's own dashboards: a viewer manages theirs as a lead does (REQ-045 §4, F-23)",
+    ),
+    "dashboards.tenant_router.order_dashboards": (
+        Reason.PER_USER,
+        "the caller's own dashboards: a viewer manages theirs as a lead does (REQ-045 §4, F-23)",
+    ),
+    "dashboards.tenant_router.reset_dashboard": (
+        Reason.PER_USER,
+        "the caller's own dashboards: a viewer manages theirs as a lead does (REQ-045 §4, F-23)",
+    ),
+    "dashboards.tenant_router.update_dashboard": (
+        Reason.PER_USER,
+        "the caller's own dashboards: a viewer manages theirs as a lead does (REQ-045 §4, F-23)",
+    ),
     "dashboards.tenant_router.update_view_layout": (
         Reason.PER_USER,
         "the caller's own dashboard: a viewer arranges theirs as a lead does (REQ-045 §4, F-22)",
@@ -1301,8 +1329,12 @@ class TestTenantWriteGates:
         member may call, and the cheapest way past the sweep above has always been
         to add the twenty-eighth. A twenty-eighth is not automatically wrong — it
         should cost a conversation, and the issue is where the argument goes.
+
+        28 -> 35 with #2502 (F-23): the seven routes that manage a member's own dashboards. All are
+        ``Reason.PER_USER``, REQ-045 §4 gives them to every role, and that another member's dashboard is a
+        404 is pinned by ``test_managing_reaches_only_the_callers_dashboards``.
         """
-        assert len(_TENANT_ALLOWLIST) <= 28, (
+        assert len(_TENANT_ALLOWLIST) <= 35, (
             f"_TENANT_ALLOWLIST has grown to {len(_TENANT_ALLOWLIST)} entries. Adding a route here lets "
             "every member of a tenant call it whatever their role; say why in the issue, not only in the dict."
         )
@@ -2496,7 +2528,7 @@ def control_dict_loop(repos: dict[str, InventedRepository]):
 
 
 #: The genuine-gap ceiling of `test_the_unresolved_receiver_count_does_not_grow` (#2039, #3144, #3148); baseline 2217.
-_GENUINE_UNRESOLVED_CEILING = 2278
+_GENUINE_UNRESOLVED_CEILING = 2321
 
 
 class TestTheDetectorTypesWhatIsWrittenDown:
@@ -3134,7 +3166,8 @@ class TestAnUnknownAnnotationIsUntyped:
 
 _EMERGENCY_STOP = ("POST", "/api/v1/t/{tenant_slug}/emergency-stop")
 _TASK_INSERT = "app.data_access.arango.task_repository::ArangoTaskRepository.create_task"
-_FALLBACK_TASK = "app.domain.services.actuator_service::ActuatorService._create_fallback_task"
+#: Named `_create_fallback_task` until #3463.
+_FALLBACK_TASK = "app.domain.services.actuator_service::ActuatorService._ensure_fallback_task"
 
 
 class TestTheActuatorFallbackTaskIsAWrite:
@@ -3142,7 +3175,7 @@ class TestTheActuatorFallbackTaskIsAWrite:
 
     `ActuatorService._task_repo` was annotated `Any | None`, so
     `self._task_repo.create_task(task)` neither resolved nor fell back, and
-    `_create_fallback_task` did not read as a writer. It is now annotated with
+    `_ensure_fallback_task` did not read as a writer. It is now annotated with
     `ITaskRepository` and resolves by TYPE — not by the name fallback, which
     reaches every `create_task` of the tree (``TaskService.create_task`` among
     them) and so names sinks the real path never touches.
@@ -3839,6 +3872,20 @@ class TestPersistingReadsAreSweptLikeWrites:
         a container is not: one call — ``data = load_yaml(...) or {}`` in
         ``seed_phase_ownership``, ``Any | dict`` — moved external → genuine. Same
         61 of headroom.
+
+        Raised by 26 on 2026-12-31 (F-25), without new headroom: the base measured
+        2274, the branch 2300. Listed call by call, none is a write that hides: 9
+        ``append``/``extend``/``items`` on the plain lists and dicts of the event
+        plan and the transaction, 9 ``get``/``startswith``/``fromkeys`` on stored
+        rows and ``dict``, 5 on a ``date``/``datetime`` or a rebound ``value``, and
+        5 calls of an injected ``Callable`` (two ``dict.fromkeys`` of the erasure
+        executor went away).
+
+        Raised by 17 on 2026-12-31 (F-26), again without new headroom: 2300 before,
+        2317 after. Listed call by call, none is a write that hides: 6 calls of an
+        injected ``Callable`` (queueing a run, asking whether a garden is active), 3
+        ``append``/``update`` on the plain lists and dict of a recall, and ``get``
+        on stored rows inside comprehensions.
         """
         assert genuine_unresolved_call_count() < _GENUINE_UNRESOLVED_CEILING, (
             f"{genuine_unresolved_call_count()} attribute calls resolve to no receiver type and no external "

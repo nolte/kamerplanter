@@ -333,6 +333,7 @@ class TestRecordFeedingEvent:
 
         stored = feeding.created[0]
         assert stored.tenant_key == TENANT
+        assert stored.performed_by_user_key == "u-1"  # the caller of the tool (REQ-055 PS-EVT-007)
         assert stored.volume_applied_liters == 2.5
         assert stored.measured_ec_before == 1.6
         assert stored.measured_ph_before == 6.1

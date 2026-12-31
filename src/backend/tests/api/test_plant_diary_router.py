@@ -75,7 +75,7 @@ def _full_mode(monkeypatch):
 def _error_handler(request: Request, exc: KamerplanterError) -> JSONResponse:
     return JSONResponse(
         status_code=exc.status_code,
-        content={"error_code": exc.error_code, "message": exc.message},
+        content={"error_code": exc.error_code, "message": exc.message, "details": exc.details},
     )
 
 
@@ -928,3 +928,54 @@ class TestCanRequestAnalysisIsFilledEverywhere:
 
         assert refused.status_code == 403, refused.text
         assert repo.docs["own-1"]["analysis_state"] == "none"
+
+
+class TestMilestoneKind:
+    """REQ-051 v1.3, F-25 acceptance-5 — what a milestone is about; on any other entry it is refused."""
+
+    MILESTONE = {"entry_type": "milestone", "milestone_kind": "new_leaf", "text": "Endlich."}
+    CODE = "diary.milestone_kind_requires_milestone"
+
+    def _created(self, client) -> str:
+        answer = client.post(_plant_url(), json=self.MILESTONE)
+        assert answer.status_code == 201, answer.text
+        assert answer.json()["milestone_kind"] == "new_leaf"
+        return answer.json()["key"]
+
+    def test_a_milestone_carries_its_kind_or_none(self):
+        client, _ = _build()
+        key = self._created(client)
+        assert client.get(_plant_url(f"/{key}")).json()["milestone_kind"] == "new_leaf"
+        plain = client.post(_plant_url(), json={"entry_type": "milestone", "text": "x"})
+        assert (plain.status_code, plain.json()["milestone_kind"]) == (201, None)
+
+    @pytest.mark.parametrize("url", [_plant_url(), _run_plant_diary_url()])
+    def test_another_entry_with_a_kind_is_refused_and_not_stored(self, url):
+        client, repo = _build()
+        answer = client.post(url, json={**self.MILESTONE, "entry_type": "note"})
+        assert answer.status_code == 422
+        assert self.CODE in str(answer.json()["details"])
+        assert repo.docs == {}
+
+    def test_an_unknown_kind_is_a_422(self):
+        client, _ = _build()
+        assert client.post(_plant_url(), json={**self.MILESTONE, "milestone_kind": "party"}).status_code == 422
+
+    def test_an_edit_sets_keeps_and_clears_it(self):
+        client, _ = _build()
+        url = _plant_url(f"/{self._created(client)}")
+        assert client.put(url, json={"title": "Neu"}).json()["milestone_kind"] == "new_leaf"
+        assert client.put(url, json={"milestone_kind": "fruit"}).json()["milestone_kind"] == "fruit"
+        assert client.put(url, json={"milestone_kind": None}).json()["milestone_kind"] is None
+
+    def test_an_entry_that_stops_being_a_milestone_loses_it(self):
+        client, _ = _build()
+        url = _plant_url(f"/{self._created(client)}")
+        changed = client.put(url, json={"entry_type": "note"})
+        assert (changed.status_code, changed.json()["milestone_kind"]) == (200, None)
+
+    def test_an_edit_that_puts_a_kind_on_another_entry_is_refused(self):
+        client, repo = _build()
+        key = self._created(client)
+        answer = client.put(_plant_url(f"/{key}"), json={"entry_type": "note", "milestone_kind": "fruit"})
+        assert (answer.status_code, repo.docs[key]["entry_type"]) == (422, "milestone")

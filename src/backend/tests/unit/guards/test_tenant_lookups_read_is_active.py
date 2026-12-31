@@ -97,6 +97,11 @@ _SITES: dict[str, tuple[str, str, str]] = {
         "tenant",
         "the public iCal feed serves a tenant's calendar only while that tenant is active (#2226 review SEC-001)",
     ),
+    "app/common/dependencies.py:get_plant_event_backfill_service.tenant_is_active": (
+        _READS,
+        "tenant",
+        "a background run writes the plant events of an active garden only (REQ-055 PS-EVT-023, F-26)",
+    ),
     # -- lookups that hand the document to a caller which is itself a site --------------
     f"{_TS}:TenantService.get_tenant": (_DECIDED, "", "returns the document; its callers are sites"),
     f"{_TS}:TenantService.get_tenant_by_slug": (_DECIDED, "", "returns the document; its callers are sites"),
@@ -149,6 +154,11 @@ _SITES: dict[str, tuple[str, str, str]] = {
         _DECIDED,
         "",
         "reads AI settings of ctx.tenant_key, which get_current_tenant already resolved",
+    ),
+    "app/domain/services/plant_timeline_service.py:PlantTimelineService._names_allowed": (
+        _DECIDED,
+        "",
+        "reads the kind of garden of viewer.tenant_key, which get_current_tenant already resolved (REQ-055 F-27)",
     ),
     f"{_TS}:TenantService.delete_tenant": (_DECIDED, "", "erasure must reach a deactivated tenant"),
     f"{_TS}:TenantService.erase_abandoned_import": (

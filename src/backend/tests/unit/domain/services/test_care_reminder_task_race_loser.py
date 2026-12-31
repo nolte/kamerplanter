@@ -85,6 +85,8 @@ def test_service_watering_path_returns_none_when_it_loses_the_race():
 
     plant_repo = MagicMock()
     plant_repo.get_by_key.return_value = SimpleNamespace(
+        species_key=None,
+        cultivar_key=None,
         plant_name="Basil",
         instance_id="P-1",
         tenant_key="tenant-a",

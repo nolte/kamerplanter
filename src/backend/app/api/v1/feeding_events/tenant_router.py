@@ -45,7 +45,7 @@ def create_event(
     service: FeedingService = Depends(get_feeding_service),
 ):
     """Record a new feeding event for the tenant."""
-    event = FeedingEvent(**body.model_dump(), tenant_key=ctx.tenant_key)
+    event = FeedingEvent(**body.model_dump(), tenant_key=ctx.tenant_key, performed_by_user_key=ctx.user_key)
     created = service.create_event(event, tenant_key=ctx.tenant_key)
     return _event_response(created)
 

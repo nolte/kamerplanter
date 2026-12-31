@@ -181,3 +181,27 @@ def find_owned_locations(
         if owned_site[site_key] and location.key and location.key in wanted:
             found[location.key] = location
     return found
+
+
+class LocationTreeSource(SiteAnchorSource, Protocol):
+    """The anchor reads plus every location of one site."""
+
+    def get_locations_by_site(self, site_key: str) -> list[Location]: ...
+
+
+def location_subtree(locations: list[Location], root_key: str) -> list[str]:
+    """``root_key`` and every location below it, by ``parent_location_key`` (a site holds a few hundred at most)."""
+    children: dict[str, list[str]] = {}
+    for location in locations:
+        if location.key and location.parent_location_key:
+            children.setdefault(location.parent_location_key, []).append(location.key)
+    found = [root_key]
+    for key in found:  # grows while iterating: a breadth-first walk
+        found.extend(child for child in children.get(key, []) if child not in found)
+    return found
+
+
+def owned_location_subtree(source: LocationTreeSource, location_key: str, tenant_key: str) -> list[str]:
+    """:func:`location_subtree` of a location ``tenant_key`` owns, else ``NotFoundError``."""
+    location = resolve_owned_location(source, location_key, tenant_key)
+    return location_subtree(source.get_locations_by_site(location.site_key), location.key or location_key)

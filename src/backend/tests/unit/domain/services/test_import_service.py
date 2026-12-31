@@ -99,6 +99,16 @@ def test_import_update_fallback_create_without_a_tenant_stays_global():
 # ── #2 species full-column mapping ──────────────────────────────────────
 
 
+def test_an_imported_species_has_unknown_toxicity():
+    """The CSV has no toxicity column; an import must not store "not toxic" (#3456)."""
+    svc, species_repo, family_repo = _service()
+    family_repo.get_by_name.return_value = _family("fam_rosaceae")
+
+    svc._get_create_fn(EntityType.SPECIES)(_FULL_SPECIES_DATA)
+
+    assert species_repo.upsert_by_normalized_scientific_name.call_args[0][0].toxicity is None
+
+
 def test_create_species_maps_all_template_columns():
     svc, species_repo, family_repo = _service()
     family_repo.get_by_name.return_value = _family("fam_rosaceae")

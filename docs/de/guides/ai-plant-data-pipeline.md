@@ -51,7 +51,8 @@ Claude Code erkennt den Kontext und aktiviert den `plant-info-document-generator
     - Schädlinge und Krankheiten mit Nützlingen
     - Pflege- und Überwinterungshinweise
     - Fruchtfolge und Mischkultur-Partner
-3. **Dokument erstellen** -- Schreibt ein vollständiges Dokument mit allen Kamerplanter-Feldreferenzen
+3. **Quellen zählen** -- Drei unabhängige Quellen machen einen Wert gesichert, zwei nur wahrscheinlich. Wahrscheinliche Werte stehen gesammelt im Quellenverzeichnis des Dokuments, darunter bleibt das Feld offen
+4. **Dokument erstellen** -- Schreibt ein vollständiges Dokument mit allen Kamerplanter-Feldreferenzen
 
 ### Ergebnis
 

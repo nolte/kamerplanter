@@ -60,6 +60,7 @@ from app.domain.models.species import (
 from app.migrations.cultivar_seed import build_cultivar, global_cultivars
 from app.migrations.framework.report import SeedFilesAbortedError
 from app.migrations.seed_catalogue_species import catalogue_species, name_held_by_tenant
+from app.migrations.seed_enrichment import fill_empty_fields, keep_known_toxicity
 from app.migrations.seed_phase_ownership import only_patches_phases, phases_owned_elsewhere
 from app.migrations.seed_photoperiod_source import resolve_lifecycle_config_species, stamp_steckbrief_photoperiod
 from app.migrations.yaml_loader import load_yaml
@@ -280,19 +281,23 @@ def _flat_toxicity_to_model(source: dict[str, Any]) -> Toxicity:
     """Fold the flat toxicity convention of one enrichment entry into a ``Toxicity``.
 
     ``is_toxic: false`` (no ``toxic_to``) becomes a verified-non-toxic profile with
-    all booleans False and empty lists. ``toxicity_severity`` is deliberately NOT
+    all booleans False and empty lists. ``toxic_to`` names the groups known to be
+    affected; a group it leaves out is unknown, not cleared (#3456). ``toxicity_severity`` is deliberately NOT
     mapped onto ``Toxicity.severity`` — the two use different scales (see
     ``Species.toxicity_severity`` / ``ToxicitySeverity``), so ``severity`` stays None.
     """
-    if not source.get("is_toxic"):
+    is_toxic = source.get("is_toxic")
+    if is_toxic is False:
+        return Toxicity(is_toxic_cats=False, is_toxic_dogs=False, is_toxic_children=False)
+    if is_toxic is None:
         return Toxicity()
 
     toxic_to = source.get("toxic_to") or []
     toxin = source.get("toxin")
     return Toxicity(
-        is_toxic_cats="cats" in toxic_to,
-        is_toxic_dogs="dogs" in toxic_to,
-        is_toxic_children=("humans" in toxic_to) or ("children" in toxic_to),
+        is_toxic_cats="cats" in toxic_to or None,
+        is_toxic_dogs="dogs" in toxic_to or None,
+        is_toxic_children="humans" in toxic_to or "children" in toxic_to or None,
         toxic_parts=source.get("toxic_parts") or [],
         toxic_compounds=[toxin] if toxin else [],
         severity=None,
@@ -585,6 +590,7 @@ def _seed_yaml_file(yaml_filename: str) -> None:  # noqa: C901, PLR0912, PLR0915
             sp.family_key = sp.family_key or stored.family_key
             # Declared in species.yaml, not here: the model default would empty a stored value on every boot.
             sp.premature_bolting_from_phases = sp.premature_bolting_from_phases or stored.premature_bolting_from_phases
+            keep_known_toxicity(sp, stored)
             species_repo.update(stored.key or "", sp)
             logger.info("species_updated", name=sp.scientific_name, source=yaml_filename)
             continue
@@ -605,16 +611,16 @@ def _seed_yaml_file(yaml_filename: str) -> None:  # noqa: C901, PLR0912, PLR0915
 
     # ── S3: Enrich existing species ──────────────────────────────────────
     for sci_name, updates in species_enrichment.items():
-        existing = catalogue_species(species_repo, sci_name)
-        if not existing:
+        enriched = catalogue_species(species_repo, sci_name)
+        if not enriched:
             logger.info("enrichment_species_not_found", name=sci_name)
             continue
 
-        species_key_map[sci_name] = existing.key or ""
-        needs_update = False
+        species_key_map[sci_name] = enriched.key or ""
+        known: dict[str, Any] = {}
 
         for field, value in updates.items():
-            if field not in type(existing).model_fields:
+            if field not in type(enriched).model_fields:
                 # Defense-in-depth against field drift: a single unknown field must
                 # not crash the whole file's enrichment. Skip it, keep the rest.
                 logger.warning(
@@ -624,13 +630,10 @@ def _seed_yaml_file(yaml_filename: str) -> None:  # noqa: C901, PLR0912, PLR0915
                     source=yaml_filename,
                 )
                 continue
-            current = getattr(existing, field, None)
-            if current is None or current == "" or current == []:
-                setattr(existing, field, value)
-                needs_update = True
+            known[field] = value
 
-        if needs_update:
-            species_repo.update(existing.key or "", existing)
+        if fill_empty_fields(enriched, known):
+            species_repo.update(enriched.key or "", enriched)
             logger.info("species_enriched", name=sci_name, source=yaml_filename)
 
     # Resolve species keys for companion/cultivar references

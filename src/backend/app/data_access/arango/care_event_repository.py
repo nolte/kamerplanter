@@ -27,6 +27,7 @@ from pydantic import BaseModel
 from pydantic import ValidationError as PydanticValidationError
 
 from app.common.exceptions import DuplicateError, ForbiddenError, NotFoundError, PlanError, WriteConflictError
+from app.common.source_changes import SourceAction
 from app.data_access.arango import collections as col
 from app.data_access.arango.base_repository import BaseArangoRepository
 from app.data_access.arango.transactions import StreamTransaction, TransactionAql, stream_transaction
@@ -1170,6 +1171,8 @@ class ArangoCareEventRepository(BaseArangoRepository[CareEvent], ICareEventRepos
             failures = [outcome for outcome in cast("list[Any]", outcomes) if isinstance(outcome, Exception)]
             if failures:
                 raise failures[0]
+            for doc in fresh:
+                self._report_change(SourceAction.EDITED, str(doc["_key"]))
             # R-25 reaches the product name a line copied into its feeding event as well (#2854).
             label_vars: dict[str, Any] = {
                 "@feedings": col.FEEDING_EVENTS,
@@ -1194,4 +1197,6 @@ class ArangoCareEventRepository(BaseArangoRepository[CareEvent], ICareEventRepos
         failures = [outcome for outcome in cast("list[Any]", outcomes) if isinstance(outcome, Exception)]
         if failures:
             raise failures[0]
+        for key in event_keys:
+            self._report_change(SourceAction.EDITED, key)
         return len(event_keys)

@@ -67,6 +67,7 @@ from app.domain.models.actuator import (
     ControlEvent,
     ControlRule,
     ControlSchedule,
+    EmergencyStop,
     ManualOverride,
     PhaseControlProfile,
 )
@@ -157,6 +158,7 @@ DOCUMENT_MODELS: Mapping[str, tuple[type[BaseModel], ...]] = {
     "control_schedules": (ControlSchedule,),
     "cultivars": (Cultivar,),
     "drying_progress": (DryingProgress,),
+    "emergency_stops": (EmergencyStop,),
     "equipment": (Equipment,),
     "feeding_events": (FeedingEvent,),
     "fertilizer_stocks": (FertilizerStock,),

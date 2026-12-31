@@ -291,7 +291,7 @@ def test_a_confirmation_does_not_record_a_foreign_task_key() -> None:
     original = module.require_confirmable_run
     module.require_confirmable_run = lambda *a, **k: None
     try:
-        service.confirm_watering("run_own", "task_b", tenant_key=OWN)
+        service.confirm_watering("run_own", "task_b", tenant_key=OWN, user_key="u1")
     finally:
         module.require_confirmable_run = original
 

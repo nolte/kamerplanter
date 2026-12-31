@@ -1,5 +1,6 @@
 import { createListenerMiddleware } from '@reduxjs/toolkit';
 import { setActiveTenantSlug } from '@/api/client';
+import { LAST_VIEW_KEY } from '@/lib/localDashboards';
 import { releasePushSubscription } from '@/lib/pushSubscription';
 import { clearOfflineData, postNamespace, takeWriteQueueDiscardApproval } from '@/pwa/offlineData';
 import { isSessionEnd, type rootReducer } from './rootReducer';
@@ -20,6 +21,7 @@ type SessionState = ReturnType<typeof rootReducer>;
  *   in place, the next account's `loadMyTenants` would resume the previous
  *   account's tenant when it is a member there too, and every request in between
  *   carried the previous account's `X-Active-Tenant`;
+ * - the dashboard view opened last (REQ-045 §3.8);
  * - the browser's push subscription. The logout thunk has already removed the
  *   server copy (it still had a token); on a forced sign-out there is no token,
  *   so only the browser side ends here and the backend prunes its copy when the
@@ -44,6 +46,7 @@ sessionListener.startListening({
     setActiveTenantSlug(null);
     try {
       localStorage.removeItem(ACTIVE_TENANT_KEY);
+      localStorage.removeItem(LAST_VIEW_KEY);
     } catch {
       // Storage unavailable (private mode) — nothing persisted to remove.
     }

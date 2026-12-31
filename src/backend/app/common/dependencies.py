@@ -251,6 +251,7 @@ if TYPE_CHECKING:
     from app.domain.services.calendar_service import CalendarService
     from app.domain.services.cv_diagnosis_service import CvDiagnosisService
     from app.domain.services.dashboard_service import DashboardService
+    from app.domain.services.dashboard_widget_service import DashboardWidgetService
     from app.domain.services.data_subject_service import DataSubjectService
     from app.domain.services.diagnose_service import DiagnoseService
     from app.domain.services.entitlement_service import EntitlementService
@@ -279,7 +280,9 @@ if TYPE_CHECKING:
     from app.domain.services.phase_sequence_service import PhaseSequenceService
     from app.domain.services.plan_service import PlanService
     from app.domain.services.plant_diary_service import PlantDiaryService
+    from app.domain.services.plant_event_backfill_service import PlantEventBackfillService
     from app.domain.services.plant_photo_service import PlantPhotoService
+    from app.domain.services.plant_timeline_service import PlantTimelineService
     from app.domain.services.print_service import PrintService
     from app.domain.services.privacy_service import PrivacyService
     from app.domain.services.quarter_climate_service import QuarterClimateService
@@ -310,10 +313,27 @@ _timescale_connection = None
 _object_storage = None
 
 
+def bind_plant_event_recorder(db: StandardDatabase) -> None:
+    """Record the plant events of every write made through ``db`` (REQ-055 PS-EVT-015).
+
+    Bound to the one handle the API process and the Celery worker each open, so no service has to call it.
+    """
+    from app.common.source_changes import bind_source_listener
+    from app.data_access.arango.plant_event_repository import ArangoPlantEventRepository
+    from app.domain.engines.plant_event_engine import PlantEventEngine
+    from app.domain.services.plant_event_recorder import PlantEventRecorder
+    from app.observability.plant_event_metrics import record_recorder_failure
+
+    recorder = PlantEventRecorder(
+        ArangoPlantEventRepository(db), PlantEventEngine(), on_failure=record_recorder_failure
+    )
+    bind_source_listener(db, recorder.record)
+
+
 def get_connection() -> ArangoConnection:
     global _connection
     if _connection is None:
-        _connection = ArangoConnection(settings)
+        _connection = ArangoConnection(settings, on_open=bind_plant_event_recorder)
     return _connection
 
 
@@ -383,6 +403,8 @@ def get_actuator_service() -> ActuatorService:
         site_repo=get_site_repo(),
         # MT-015 (#2112): an actuator only switches an entity granted to its tenant.
         ha_entity_grants=get_ha_entity_grant_service(),
+        # Closes the manual tasks a later command made obsolete, with their notifications (#3463).
+        task_service=get_task_service,
     )
 
 
@@ -477,6 +499,7 @@ def get_site_service() -> SiteService:
         underlay=get_garden_plan_underlay_service,
         # REQ-053 WP 8.18: the bed photos of a deleted site go with it (unless another carrier names them).
         photos=get_location_photo_service,
+        zone_catalog=get_hardiness_zone_repo().get_by_zone,
     )
 
 
@@ -794,6 +817,8 @@ def get_plant_instance_service() -> PlantInstanceService:
         reservation_repo=get_planting_reservation_repo(),
         # REQ-053 §11.3a Nr. 1 (#2888 F-19): the family decides the wilt follow-up of an ``unknown`` loss.
         family_repo=get_family_repo(),
+        # REQ-030 §3.8b (#3473): a removed plant's open tasks go, and their notifications with them.
+        notifications=get_notification_propagation_service(),
     )
 
 
@@ -889,8 +914,28 @@ def get_sync_run_repo() -> ArangoSyncRunRepository:
     return ArangoSyncRunRepository(get_db())
 
 
+def get_shipped_species_keys() -> set[str]:
+    """Keys of the global species that ship: what the bulk reference image run covers (#3472)."""
+    from app.data_access.arango.base_repository import get_all_pages
+    from app.migrations import shipped_species
+
+    return {
+        s.key
+        for s in get_all_pages(get_species_repo(), tenant_key="")
+        if s.key and shipped_species.is_shipped_species_name(s.scientific_name)
+    }
+
+
 def get_enrichment_engine() -> EnrichmentEngine:
-    return EnrichmentEngine(get_species_repo(), get_mapping_repo(), get_sync_run_repo(), get_family_repo())
+    from app.migrations.shipped_species import is_shipped_species_name
+
+    return EnrichmentEngine(
+        get_species_repo(),
+        get_mapping_repo(),
+        get_sync_run_repo(),
+        get_family_repo(),
+        is_shipped=is_shipped_species_name,
+    )
 
 
 def get_enrichment_service() -> EnrichmentService:
@@ -905,6 +950,65 @@ def get_plant_diary_repo() -> ArangoPlantDiaryRepository:
     from app.data_access.arango.plant_diary_repository import ArangoPlantDiaryRepository
 
     return ArangoPlantDiaryRepository(get_db())
+
+
+def get_plant_timeline_service() -> PlantTimelineService:
+    """REQ-055 §10 (F-27) — reads the plant event index; the recorder is its only writer."""
+    from app.data_access.arango.plant_event_repository import ArangoPlantEventRepository
+    from app.domain.services.plant_timeline_service import PlantTimelineService
+
+    return PlantTimelineService(
+        event_repo=ArangoPlantEventRepository(get_db()),
+        plant_repo=get_plant_repo(),
+        tenant_repo=get_tenant_repo(),
+    )
+
+
+def dispatch_plant_event_backfill(plant_key: str, tenant_key: str, token: str) -> None:
+    """Queue the backfill of one plant (REQ-055 PS-EVT-006); by task name, like :func:`dispatch_adjacency_recompute`."""
+    from app.tasks import celery_app
+
+    celery_app.send_task(
+        "plant_events.backfill_plant",
+        args=(plant_key, tenant_key, token),
+        retry=True,
+        retry_policy={"max_retries": 1, "interval_start": 0, "interval_max": 1},
+    )
+
+
+def dispatch_plant_event_reconcile(tenant_key: str, *, after: str | None = None, token: str | None = None) -> None:
+    """Queue the reconciliation of one garden, from the plant ``after`` on (REQ-055 PS-EVT-023)."""
+    from app.tasks import celery_app
+
+    celery_app.send_task(
+        "plant_events.reconcile_tenant",
+        kwargs={"tenant_key": tenant_key, "after": after, "token": token},
+        retry=True,
+        retry_policy={"max_retries": 1, "interval_start": 0, "interval_max": 1},
+    )
+
+
+def get_plant_event_backfill_service() -> PlantEventBackfillService:
+    """REQ-055 §10.2 (F-26) — tells the events of a plant from its sources, as the recorder would have."""
+    from app.data_access.arango.plant_event_repository import ArangoPlantEventRepository
+    from app.data_access.external.plant_event_run_lock import RedisPlantEventRunLock
+    from app.domain.engines.plant_event_engine import PlantEventEngine
+    from app.domain.engines.plant_event_recall_engine import PlantEventRecallEngine
+    from app.domain.services.plant_event_backfill_service import PlantEventBackfillService
+
+    def tenant_is_active(tenant_key: str) -> bool:
+        tenant = get_tenant_repo().get_by_key(tenant_key)
+        return tenant is not None and bool(tenant.is_active)
+
+    return PlantEventBackfillService(
+        ArangoPlantEventRepository(get_db()),
+        get_plant_repo(),
+        PlantEventRecallEngine(PlantEventEngine()),
+        RedisPlantEventRunLock(_get_redis_client()),
+        dispatch_plant=dispatch_plant_event_backfill,
+        dispatch_tenant=dispatch_plant_event_reconcile,
+        tenant_is_active=tenant_is_active,
+    )
 
 
 def get_diary_analysis_consent_checker() -> Callable[[str], bool]:
@@ -1061,6 +1165,7 @@ def get_run_phase_undo_service() -> RunPhaseUndoService:
         RunPhaseUndoEngine(),
         PhaseKeyResolver(get_lifecycle_repo(), get_phase_sequence_repo()),
         get_user_repo(),
+        get_notification_propagation_service(),
     )
 
 
@@ -1308,7 +1413,12 @@ def get_notification_propagation_service() -> NotificationPropagationService:
         NotificationPropagationService,
     )
 
-    return NotificationPropagationService(get_notification_repo())
+    return NotificationPropagationService(
+        get_notification_repo(),
+        # #3473 — who is told about a due task: only a person whose membership still allows editing tasks.
+        membership_repo=get_membership_repo(),
+        is_human_account=_is_human_account,
+    )
 
 
 def get_task_completion_repo() -> ArangoTaskCompletionRepository:
@@ -1852,6 +1962,7 @@ def get_tenant_export_service() -> TenantExportService:
         import_max_upload_bytes=tenant_import_max_upload_bytes(settings),
         dispatch_export=dispatch_export,
         dispatch_import=dispatch_import,
+        rebuild_timelines=dispatch_plant_event_reconcile,
         signing_key=resolve_export_signing_key(
             dedicated_secret=settings.tenant_export_signing_secret, jwt_secret=settings.jwt_secret_key
         ),
@@ -2094,7 +2205,15 @@ def get_care_reminder_service() -> CareReminderService:
         fertilizer_repo=get_fertilizer_repo(),
         site_repo=get_site_repo(),
         is_human_account=_is_human_account,
+        plants_watered_by_a_plan=_plants_watered_by_a_plan,
     )
+
+
+def _plants_watered_by_a_plan(tenant_key: str) -> set[str]:
+    """The tenant's plants a nutrient plan waters today - the very answer the daily care run uses (#3450)."""
+    from app.tasks.plan_watering import plants_watered_by_a_plan
+
+    return plants_watered_by_a_plan(get_planting_run_repo(), get_nutrient_plan_repo(), tenant_key=tenant_key)
 
 
 def _is_human_account(user_key: str) -> bool:
@@ -3086,6 +3205,18 @@ def get_dashboard_service() -> DashboardService:
         task_repo=get_task_repo(),
         tank_repo=get_tank_repo(),
         care_repo=get_care_reminder_repo(),
+    )
+
+
+def get_dashboard_widget_service() -> DashboardWidgetService:
+    """The reads of the dashboard widgets that load their own data (REQ-009 §1.8)."""
+    from app.domain.services.dashboard_widget_service import DashboardWidgetService
+
+    return DashboardWidgetService(
+        plant_repo=get_plant_repo(),
+        task_repo=get_task_repo(),
+        site_repo=get_site_repo(),
+        care_service=get_care_reminder_service(),
     )
 
 

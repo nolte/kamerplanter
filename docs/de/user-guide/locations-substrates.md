@@ -126,10 +126,24 @@ Wenn du dein Leitungswasser oder eine Umkehrosmose-Anlage nutzt, hinterlege die 
 Klicke auf **Speichern**. Die Site erscheint nun in der Übersicht.
 
 !!! info "Für technische Nutzer"
-    Neben Name, Typ, GPS-Koordinaten, Klimazone, Fläche und Zeitzone kennt eine Site im Hintergrund auch durchschnittliche Frost-Termine (letzter Frost im Frühjahr, erster Frost im Herbst, Datum der Eisheiligen). Diese Einstellung ist derzeit nur über die API verfügbar — im Site-Formular ist sie noch nicht editierbar. Der Nutzen: Ist für eine Site eine GPS-Position hinterlegt, kann Kamerplanter daraus die tatsächliche Tageslänge an deinem Standort berechnen und automatische, photoperiodisch ausgelöste Phasenübergänge (z. B. den Blüteeinsatz bei Freiland-Kurztagspflanzen) korrekt auswerten — siehe [Automatische Phasenübergänge](growth-phases.md#automatische-phasenübergänge). Frost-Termine fließen zusätzlich in den Aussaatkalender ein.
+    Der Nutzen der GPS-Position geht über das Wetter hinaus: Kamerplanter kann daraus die tatsächliche Tageslänge an deinem Standort berechnen und automatische, photoperiodisch ausgelöste Phasenübergänge (z. B. den Blüteeinsatz bei Freiland-Kurztagspflanzen) korrekt auswerten — siehe [Automatische Phasenübergänge](growth-phases.md#automatische-phasenübergänge).
 
 !!! tip "GPS-Koordinaten ermöglichen Wetterquellen"
     Für Sites vom Typ Außenbereich, Gewächshaus oder Balkon schaltet eine hinterlegte GPS-Position zusätzlich den Abschnitt **Wetterquelle** auf der Standort-Detailseite frei — dort wählst und priorisierst du öffentliche Wetterdienste oder eine Home-Assistant-Quelle, siehe [Wetterquellen je Standort](weather-sources.md).
+
+### Frosttermine eintragen {#frosttermine-eintragen}
+
+Für Sites vom Typ Außenbereich, Balkon und Gewächshaus enthält die Detailseite den Abschnitt **Frosttermine**. Beim Anlegen einer Site siehst du ihn ab der Mittelstufe. Du gibst nur Tag und Monat an, die Termine gelten für jedes Jahr.
+
+| Termin | Wirkung | Ohne Angabe |
+|--------|---------|-------------|
+| Letzter Frost im Frühjahr | Beginn der Auspflanzzeit und Voranzucht im [Aussaatkalender](calendar.md#aussaatkalender-freiland), [Saison-Automatik](season-automation.md) | 15. Mai im Aussaatkalender, im Gewächshaus 1. Mai |
+| Erster Frost im Herbst | [Saison-Automatik](season-automation.md) | keine Annahme im Aussaatkalender |
+| Eisheilige (letzter Tag) | Frostempfindliche Pflanzen kommen erst am Tag danach nach draußen | 15. Mai |
+
+Unter jedem Termin steht, woher er stammt: von dir oder deinem Team eingetragen, Richtwert der Klimazone oder früher gespeichert mit unbekannter Herkunft. Eingetragene Termine und solche unbekannter Herkunft überschreibt Kamerplanter nie; ein Richtwert folgt der Klimazone.
+
+Mit **Löschen** und anschließendem Speichern gilt wieder der Richtwert der Klimazone. Gibt es keinen, rechnet der Aussaatkalender mit dem 15. Mai, im Gewächshaus mit dem 1. Mai als letztem Frost.
 
 ### Sonne und Erreichbarkeit für die Gartenplanung {#sonne-und-erreichbarkeit-einstellen}
 

@@ -280,6 +280,7 @@ class TestTheBuild:
 
     def test_no_request_schema_accepts_a_key_field(self) -> None:
         """PRIV-705: the key is the server's; a body can neither set nor smuggle it."""
+        from app.api.v1.feeding_events import schemas as feeding_schemas
         from app.api.v1.nutrient_plans import schemas as plan_schemas
         from app.api.v1.tanks import schemas as tank_schemas
         from app.api.v1.tasks import schemas as task_schemas
@@ -287,7 +288,7 @@ class TestTheBuild:
         from app.api.v1.watering_logs import schemas as log_schemas
 
         key_fields = {step.key_field for step in COPY_STEPS}
-        for module in (plan_schemas, tank_schemas, task_schemas, event_schemas, log_schemas):
+        for module in (feeding_schemas, plan_schemas, tank_schemas, task_schemas, event_schemas, log_schemas):
             for name in dir(module):
                 schema = getattr(module, name)
                 if not (isinstance(schema, type) and hasattr(schema, "model_fields")):

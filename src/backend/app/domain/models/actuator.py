@@ -24,6 +24,7 @@ from app.common.enums import (
     ActuatorType,
     ConditionOperator,
     ControlEventSource,
+    EmergencyStopScenario,
     RuleType,
     ScheduleType,
 )
@@ -136,6 +137,8 @@ class Actuator(BaseModel):
     fail_safe_state: str | None = None
     fail_safe_value: float | None = None
     conflict_group: str | None = Field(default=None, max_length=50)
+    #: Rules that fired and have not reached their off threshold yet (REQ-018 §1); written by the control loop.
+    latched_rule_keys: list[str] = Field(default_factory=list)
     installed_on: date | None = None
     notes: str | None = Field(default=None, max_length=2000)
     created_at: datetime | None = None
@@ -225,6 +228,8 @@ class ControlEvent(BaseModel):
     triggered_by_rule_key: str | None = None
     triggered_by_schedule_key: str | None = None
     triggered_by_user: str | None = None
+    # The person sent it although they were told about an active emergency stop (#3471).
+    confirmed_against_stop: bool = False
     sensor_reading_at_trigger: float | None = None
     notes: str | None = Field(default=None, max_length=2000)
 
@@ -260,6 +265,26 @@ class ManualOverride(BaseModel):
         if self.override_value is None and self.override_state is None:
             raise ValueError("either override_value or override_state is required")
         return self
+
+
+class EmergencyStop(BaseModel):
+    """One triggered emergency stop; it locks the automation until it is lifted (REQ-018 §1, #3471)."""
+
+    key: str | None = Field(default=None, alias="_key")
+    tenant_key: str = ""
+    scenario: EmergencyStopScenario
+    triggered_by: str = Field(min_length=1, max_length=100)
+    triggered_at: datetime
+    #: Every affected device has been addressed; before that, the stop cannot be lifted.
+    completed_at: datetime | None = None
+    actuator_keys: list[str] = Field(default_factory=list)
+    failed_actuator_keys: list[str] = Field(default_factory=list)
+    lifted_by: str | None = None
+    lifted_at: datetime | None = None
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
+
+    model_config = {"populate_by_name": True}
 
 
 class PhaseControlProfile(BaseModel):

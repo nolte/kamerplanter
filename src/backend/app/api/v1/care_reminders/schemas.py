@@ -1,10 +1,11 @@
 from datetime import datetime
 from types import UnionType
-from typing import Union, get_args, get_origin
+from typing import Literal, Union, get_args, get_origin
 
 from pydantic import BaseModel, Field, model_validator
 
 from app.common.enums import CareStyleType, ConfirmAction, ReminderType, WateringMethod
+from app.domain.engines.watering_interval_resolver import IntervalSource
 from app.domain.models.care_reminder import CareProfile
 
 
@@ -40,6 +41,22 @@ class CareProfileResponse(BaseModel):
     auto_create_pest_check_task: bool
     watering_interval_learned: int | None = None
     fertilizing_interval_learned: int | None = None
+    watering_interval_source: Literal["user", "species", "template"] | None = Field(
+        default=None, description="Origin of the stored `watering_interval_days`; `null` when it is not known."
+    )
+    effective_watering_interval_days: int = Field(
+        description="Interval the watering reminders use now, before season and winter care. The first source with a "
+        "value decides, so it can differ from the stored `watering_interval_days`."
+    )
+    effective_watering_interval_source: IntervalSource = Field(description="Source of the effective interval.")
+    watering_interval_days_now: int | None = Field(
+        default=None,
+        description="Days until the next reminder: the effective interval with season and winter care. `null` while "
+        "winter care or the phase stops the watering, or a nutrient plan waters the plant.",
+    )
+    watered_by_nutrient_plan: bool = Field(
+        default=False, description="A nutrient plan waters the plant today and sets the dates instead of the interval."
+    )
     notes: str | None = None
     auto_generated: bool
     plant_key: str
@@ -67,6 +84,18 @@ class CareProfileUpdate(BaseModel):
     auto_create_repotting_task: bool | None = None
     auto_create_pest_check_task: bool | None = None
     notes: str | None = None
+    use_own_watering_interval: bool | None = Field(
+        default=None,
+        description="`true` makes `watering_interval_days` (sent or stored) the user's own interval, also when it "
+        "equals the stored one. `false` gives an own interval back for the generated one. Omitted, only a changed "
+        "`watering_interval_days` becomes the user's own.",
+    )
+
+    @model_validator(mode="after")
+    def _no_interval_for_the_generated_one(self) -> CareProfileUpdate:
+        if self.use_own_watering_interval is False and self.watering_interval_days is not None:
+            raise ValueError("use_own_watering_interval=false takes no watering_interval_days; omit one of the two.")
+        return self
 
     @model_validator(mode="after")
     def _reject_null_where_null_is_not_a_value(self) -> CareProfileUpdate:
@@ -118,6 +147,12 @@ class FeedingDetailSchema(BaseModel):
     ml_applied: float = Field(gt=0)
 
 
+_OCCURRENCE = (
+    "The occurrence of the dashboard entry this answers. If the reminder was answered since, the request is refused "
+    "with 409 care_reminder.already_answered."
+)
+
+
 class ConfirmRequest(BaseModel):
     reminder_type: ReminderType
     notes: str | None = None
@@ -125,11 +160,13 @@ class ConfirmRequest(BaseModel):
     fertilizers_used: list[FeedingDetailSchema] | None = None
     measured_ec: float | None = Field(default=None, ge=0)
     measured_ph: float | None = Field(default=None, ge=0, le=14)
+    occurrence: str | None = Field(default=None, max_length=300, description=_OCCURRENCE)
 
 
 class SnoozeRequest(BaseModel):
     reminder_type: ReminderType
     snooze_days: int = Field(default=1, ge=1, le=7)
+    occurrence: str | None = Field(default=None, max_length=300, description=_OCCURRENCE)
 
 
 class CareConfirmationResponse(BaseModel):
@@ -154,3 +191,8 @@ class CareDashboardEntryResponse(BaseModel):
     due_date: str | None = None
     care_profile_key: str
     task_key: str | None = None
+    location_key: str | None = None
+    location_name: str | None = None
+    photo_uri: str | None = Field(default=None, description="Thumbnail of the plant's cover photo.")
+    rain_deferred: bool = False
+    occurrence: str = ""

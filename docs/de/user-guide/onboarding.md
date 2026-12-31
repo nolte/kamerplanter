@@ -76,7 +76,7 @@ Du siehst alle Starter-Kits, die für deine Umgebung passen. Jede Karte zeigt:
 - **Toxizitätshinweis**, wenn Pflanzen für Haustiere oder Kinder problematisch sein können
 
 !!! warning "Achtung: Toxizitätshinweis"
-    Starter-Kits, die Pflanzen mit Giftigkeitshinweisen enthalten, werden deutlich markiert. Lies den Hinweis, bevor du ein solches Kit auswählst.
+    Starter-Kits, die Pflanzen mit Giftigkeitshinweisen enthalten, werden deutlich markiert. Lies den Hinweis, bevor du ein solches Kit auswählst. Ein Kit ohne Hinweis ist keine Entwarnung: Was über die Giftigkeit einer Pflanze bekannt ist, steht auf der Seite ihrer Art.
 
 Wähle das Kit, das am besten zu dir passt — du kannst es nach dem Wizard nicht mehr automatisch wechseln, aber jederzeit weitere Pflanzen manuell anlegen.
 

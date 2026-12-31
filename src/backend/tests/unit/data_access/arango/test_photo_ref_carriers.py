@@ -150,6 +150,11 @@ _NOT_AN_ATTACHMENT_REFERENCE: dict[str, str] = {
     "_CareEventFields.product_ref": "{kind, key} of a fertilizer in the request (WP 4.1), not an attachment",
     "TaskCompletionDetails.product_ref": "{kind, key} of a fertilizer in the completion request (WP 4.3)",
     "CompletedTask.domain_ref": "{collection, key} of the specialist document a completion wrote (WP 4.3)",
+    "PlantEvent.source_ref": "{collection, key} of the document an event is derived from (REQ-055 §11.1, F-25)",
+    # A copy of what the source names (photo, diary entry, care line, inspection). The sources are scanned: a derived
+    # index must not keep a file alive that its source has let go.
+    "PlantEvent.attachment_ids": "copied from the event's source document, which is already scanned (F-25)",
+    "EventDraft.attachment_ids": "the same copy before it is written, never stored (F-25)",
     "Task.source_run_ref": "points at a PlantingRun, not an attachment",
     "Task.external_ref": "an external system's identifier (InvenTree et al.), not a document key",
     "WeatherSourcePublicConfig.api_key_ref": "names a secret in the key store, not an attachment",
@@ -171,6 +176,9 @@ _NOT_AN_ATTACHMENT_REFERENCE: dict[str, str] = {
     # REQ-053 WP 8.18 (#2661): transient, never stored. The ids a committed bed delete read from the deleted beds'
     # ``photo_refs`` in its transaction, handed to the discard - which asks the reference scan before anything goes.
     "PlanBatchOutcome.released_photo_refs": "the deleted beds' photo_refs, read in the transaction; never stored",
+    "CareDashboardEntry.photo_ref": "read per request from a photo of the plant, a scanned carrier; never stored",
+    "TimelineRow.source_ref": "{collection, key} of the document an event came from, as read (F-27), not an attachment",
+    "TimelineEntry.source_ref": "the same reference as it is answered (F-27), not an attachment",
     "PlanBatchResult.released_photo_refs": "the same ids carried to the caller (excluded from the response)",
     "PlanImportReport.released_photo_refs": "the same ids of a replace import or restore (excluded from the response)",
     # The answer of ``GET /locations/{key}/photos``: a copy of ``Location.cover_photo_ref``, which is scanned.

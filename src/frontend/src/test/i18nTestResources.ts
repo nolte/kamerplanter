@@ -40,6 +40,8 @@ export const deFull: Record<string, unknown> = {
   ...dePages,
   ...deEnums,
   ...deGlossary,
+  // In both files; `addResourceBundle` merges them deeply (error codes only a page meets stay out of the core).
+  errors: { ...deCore.errors, ...dePages.errors },
 };
 
 export const enFull: Record<string, unknown> = {
@@ -47,4 +49,5 @@ export const enFull: Record<string, unknown> = {
   ...enPages,
   ...enEnums,
   ...enGlossary,
+  errors: { ...enCore.errors, ...enPages.errors },
 };
