@@ -143,48 +143,51 @@ describe('WidgetFrame', () => {
   });
 
   describe('Issue #439 — Widget Navigation (WP-4/5)', () => {
-    it('renders as a navigable link in read-only mode when widget has navigateTo (care_reminders)', () => {
-      // care_reminders has navigateTo: '/aufgaben/queue' and — unlike the
-      // entity-list widgets (#461) — keeps the whole-panel link.
-      const careInst: DashboardWidgetInstance = {
+    it('renders as a navigable link in read-only mode when widget has navigateTo (ipm_alerts)', () => {
+      // ipm_alerts has navigateTo: '/pflanzenschutz/pests' and — unlike the
+      // entity-list widgets (#461, F-24) — keeps the whole-panel link.
+      const alertsInst: DashboardWidgetInstance = {
         instance_id: 'inst-1',
-        widget_key: 'care_reminders',
+        widget_key: 'ipm_alerts',
         config: {},
       } as DashboardWidgetInstance;
-      renderWithProviders(<WidgetFrame {...makeProps({ instance: careInst, editMode: false })} />);
-      const navLink = screen.getByTestId('widget-nav-care_reminders');
+      renderWithProviders(<WidgetFrame {...makeProps({ instance: alertsInst, editMode: false })} />);
+      const navLink = screen.getByTestId('widget-nav-ipm_alerts');
       expect(navLink).toBeInTheDocument();
       expect(navLink.tagName).toBe('A'); // CardActionArea renders as <a> with RouterLink.
-      expect(navLink).toHaveAttribute('href', '/aufgaben/queue');
-      expect(screen.getByTestId('widget-nav-affordance-care_reminders')).toBeInTheDocument();
+      expect(navLink).toHaveAttribute('href', '/pflanzenschutz/pests');
+      expect(screen.getByTestId('widget-nav-affordance-ipm_alerts')).toBeInTheDocument();
     });
 
     it('names the panel link by its visible content, not by an aria-label replacing it (#3017, L-11)', () => {
-      const careInst: DashboardWidgetInstance = {
+      const alertsInst: DashboardWidgetInstance = {
         instance_id: 'inst-1',
-        widget_key: 'care_reminders',
+        widget_key: 'ipm_alerts',
         config: {},
       } as DashboardWidgetInstance;
-      renderWithProviders(<WidgetFrame {...makeProps({ instance: careInst, editMode: false })} />);
-      const navLink = screen.getByTestId('widget-nav-care_reminders');
+      renderWithProviders(<WidgetFrame {...makeProps({ instance: alertsInst, editMode: false })} />);
+      const navLink = screen.getByTestId('widget-nav-ipm_alerts');
       expect(navLink).not.toHaveAttribute('aria-label');
       // WCAG 2.5.3: the visible text is part of the name; the hidden phrase only adds the purpose.
       const name = navLink.textContent ?? '';
       expect(name).toContain('widget body');
       expect(name).toContain(
-        i18n.t('dashboard.nav.openWidget', { widget: i18n.t('dashboard.widgets.care_reminders.label') }),
+        i18n.t('dashboard.nav.openWidget', { widget: i18n.t('dashboard.widgets.ipm_alerts.label') }),
       );
     });
 
-    it('skips the panel-level link for entity-list widgets (#461, tasks_today)', () => {
-      // tasks_today renders its own deep-linkable rows + header "open list" link,
-      // so it must NOT be wrapped in a panel <a> (would nest a row <a>).
-      renderWithProviders(<WidgetFrame {...makeProps({ editMode: false })} />);
-      expect(screen.queryByTestId('widget-nav-tasks_today')).not.toBeInTheDocument();
-      expect(screen.queryByTestId('widget-nav-affordance-tasks_today')).not.toBeInTheDocument();
-      // The widget body itself still renders.
-      expect(screen.getByTestId('stub-widget')).toBeInTheDocument();
-    });
+    it.each(['tasks_today', 'care_reminders', 'active_plants_summary'])(
+      'skips the panel-level link for a widget with rows and buttons of its own (#461, F-24: %s)',
+      (widgetKey) => {
+        // A button or a row link inside a panel <a> is invalid HTML, and a tap on it would leave the page.
+        const instance = { instance_id: 'inst-1', widget_key: widgetKey, config: {} } as DashboardWidgetInstance;
+        renderWithProviders(<WidgetFrame {...makeProps({ instance, editMode: false })} />);
+        expect(screen.queryByTestId(`widget-nav-${widgetKey}`)).not.toBeInTheDocument();
+        expect(screen.queryByTestId(`widget-nav-affordance-${widgetKey}`)).not.toBeInTheDocument();
+        // The widget body itself still renders.
+        expect(screen.getByTestId('stub-widget')).toBeInTheDocument();
+      },
+    );
 
     it('does not render as navigable for static widgets (weather_forecast)', () => {
       // weather_forecast has no navigateTo in the catalog
@@ -207,19 +210,19 @@ describe('WidgetFrame', () => {
       expect(screen.getByTestId('widget-menu-tasks_today')).toBeInTheDocument();
     });
 
-    it('respects module visibility gating — no link when target path is hidden (care_reminders)', () => {
-      // Hide the tasks module so care_reminders navigation is gated out
-      const careInst: DashboardWidgetInstance = {
+    it('respects module visibility gating — no link when target path is hidden (ipm_alerts)', () => {
+      // Hide the IPM module so ipm_alerts navigation is gated out
+      const alertsInst: DashboardWidgetInstance = {
         instance_id: 'inst-1',
-        widget_key: 'care_reminders',
+        widget_key: 'ipm_alerts',
         config: {},
       } as DashboardWidgetInstance;
-      const isPathVisibleMock = vi.fn((_path: string) => _path !== '/aufgaben/queue');
+      const isPathVisibleMock = vi.fn((_path: string) => _path !== '/pflanzenschutz/pests');
       moduleVisibilityMock.useModuleVisibility.mockReturnValue({ isPathVisible: isPathVisibleMock });
-      renderWithProviders(<WidgetFrame {...makeProps({ instance: careInst, editMode: false })} />);
+      renderWithProviders(<WidgetFrame {...makeProps({ instance: alertsInst, editMode: false })} />);
       // Widget should not be navigable when its target path is hidden (REQ-042 gating).
-      expect(screen.queryByTestId('widget-nav-care_reminders')).not.toBeInTheDocument();
-      expect(screen.queryByTestId('widget-nav-affordance-care_reminders')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('widget-nav-ipm_alerts')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('widget-nav-affordance-ipm_alerts')).not.toBeInTheDocument();
     });
 
     it('skips navigation wrapper for self-navigating widgets (winter_protection)', () => {

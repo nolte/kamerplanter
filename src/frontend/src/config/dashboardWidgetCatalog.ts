@@ -14,10 +14,16 @@ export type WidgetKey = keyof typeof contract.widgets;
 
 /** The rule for one configuration value of a widget; every value is optional. */
 export interface WidgetConfigRule {
-  type: 'string' | 'integer';
+  type: 'string' | 'integer' | 'boolean';
   max_length?: number;
   minimum?: number;
   maximum?: number;
+  /** The only values allowed; the dialog offers them for choosing. */
+  choices?: (string | number)[];
+  /** What applies without the setting. */
+  default?: string | number | boolean;
+  /** `location`: the key of a location; it may have been deleted since. */
+  format?: 'location';
 }
 
 interface ContractWidget {
@@ -136,6 +142,7 @@ const BEGINNER_WIDGETS: WidgetKey[] = [
   'tasks_today',
   'care_reminders',
   'active_plants_summary',
+  'plant_grid',
   'daily_tip',
   'winter_protection',
   'weather_forecast',
@@ -152,7 +159,6 @@ const EXPERT_WIDGETS: WidgetKey[] = [
   ...INTERMEDIATE_WIDGETS,
   'tank_status',
   'phase_timeline',
-  'plant_grid',
 ];
 
 export const DEFAULT_WIDGETS_BY_LEVEL: Record<ExperienceLevel, WidgetKey[]> = {

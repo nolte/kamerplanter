@@ -9137,7 +9137,8 @@
     "DASHBOARD_VIEW_LIMIT_REACHED": "A dashboard can have at most 10 views. Delete one you no longer need first.",
     "LAST_DASHBOARD": "The last dashboard cannot be deleted, only reset.",
     "LAST_DASHBOARD_VIEW": "The last view cannot be deleted, only reset.",
-    "DASHBOARD_STRUCTURE_CONFLICT": "Your dashboards were changed elsewhere in the meantime. The current state is loaded, please try again."
+    "DASHBOARD_STRUCTURE_CONFLICT": "Your dashboards were changed elsewhere in the meantime. The current state is loaded, please try again.",
+    "careReminderAnswered": "This care reminder was already done or postponed in the meantime."
   },
   "dashboard": {
     "takeover": {
@@ -9215,14 +9216,44 @@
       "noOptions": "No options available",
       "fields": {
         "location": "Location",
-        "timeframe_days": "Timeframe (days)"
+        "timeframe_days": "Timeframe (days)",
+        "location_key": "Location",
+        "limit": "Number of tasks",
+        "include_overdue": "Show overdue tasks",
+        "reminder_type": "Type of care",
+        "range_days": "Period",
+        "group_by": "Group by"
       },
       "errors": {
         "text": "Please enter a text.",
         "maxLength": "At most {{max}} characters.",
-        "integer": "Please enter a whole number from {{min}} to {{max}}."
+        "integer": "Please enter a whole number from {{min}} to {{max}}.",
+        "choice": "Please choose one of the values offered."
       },
-      "range": "Whole number from {{min}} to {{max}}"
+      "range": "Whole number from {{min}} to {{max}}",
+      "all": "All",
+      "choices": {
+        "reminder_type": {
+          "watering": "Watering",
+          "fertilizing": "Fertilizing",
+          "repotting": "Repotting"
+        },
+        "range_days": {
+          "0": "Today",
+          "3": "Next 3 days",
+          "7": "Next 7 days"
+        },
+        "group_by": {
+          "phase": "Phase",
+          "location": "Location"
+        }
+      },
+      "location": {
+        "all": "All locations",
+        "help": "Areas inside the location are included.",
+        "gone": "This location no longer exists. Choose another one or “All locations”.",
+        "goneOption": "Deleted location"
+      }
     },
     "settings": {
       "title": "Dashboard widgets",
@@ -9289,27 +9320,46 @@
         "description": "Direct tiles to frequently used areas."
       },
       "active_plants_summary": {
-        "label": "Active plants",
-        "description": "Overview of your active plants.",
-        "metrics": {
-          "plants_total": "Plants total",
-          "plants_active": "Active"
-        }
+        "label": "Plant overview",
+        "description": "How many plants are in which phase or at which location, and which of them need something right now.",
+        "empty": "You have no plants yet.",
+        "total_one": "{{count}} plant",
+        "total_other": "{{count}} plants",
+        "noPhase": "No phase",
+        "noLocation": "No location",
+        "openGroup": "{{group}}: {{count}} – open list",
+        "attention": "Needs something ({{count}})",
+        "noAttention": "Nothing is overdue right now.",
+        "overdueTasks_one": "{{count}} overdue task",
+        "overdueTasks_other": "{{count}} overdue tasks",
+        "overdueCare": "Overdue: {{types}}",
+        "more_one": "and {{count}} more",
+        "more_other": "and {{count}} more",
+        "add": "Add a plant"
       },
       "tasks_today": {
         "label": "Tasks today",
-        "description": "Tasks due and overdue today.",
-        "metrics": {
-          "open_tasks_today": "Due today",
-          "overdue_tasks": "Overdue"
-        }
+        "description": "Tasks due today and overdue ones. You can tick them off right here.",
+        "empty": "Nothing to do today.",
+        "emptyLocation": "Nothing to do at this location today.",
+        "doneTask": "Done: {{task}}",
+        "completed": "“{{task}}” is done.",
+        "more": "Show more tasks"
       },
       "care_reminders": {
         "label": "Care reminders",
-        "description": "Upcoming care reminders.",
-        "metrics": {
-          "care_reminders_due": "Reminders due"
-        }
+        "description": "Watering, fertilizing and repotting of the coming days. You can confirm them here or postpone them.",
+        "empty": "No plant needs care right now.",
+        "emptyLocation": "No plant at this location needs care right now.",
+        "later": "Later",
+        "confirmReminder": "Done: {{type}} – {{plant}}",
+        "snoozeReminder": "Later: postpone {{type}} – {{plant}} by one day",
+        "confirmed": "{{type}} – {{plant}}: done.",
+        "snoozed": "{{type}} – {{plant}}: postponed until tomorrow.",
+        "more_one": "Show {{count}} more reminder",
+        "more_other": "Show {{count}} more reminders",
+        "moreHidden_one": "{{count}} more reminder",
+        "moreHidden_other": "{{count}} more reminders"
       },
       "daily_tip": {
         "label": "Tip of the day",
@@ -9367,8 +9417,17 @@
         "description": "Growth phases of your plants over time."
       },
       "plant_grid": {
-        "label": "Plant grid",
+        "label": "Plant tiles",
         "description": "Tile overview of all your plants."
+      },
+      "shared": {
+        "loadError": "This could not be loaded right now.",
+        "locationGone": "The chosen location no longer exists. Choose another one in the settings of this widget.",
+        "alreadyDone": "This was already done in the meantime. The list is up to date again.",
+        "overdue": "Overdue",
+        "dueToday": "Due today",
+        "upcoming": "Upcoming",
+        "done": "Done"
       }
     },
     "unknownWidget": "Unknown widget",

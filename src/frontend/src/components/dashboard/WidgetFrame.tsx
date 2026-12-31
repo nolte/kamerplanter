@@ -44,6 +44,8 @@ import type { DashboardWidgetInstance } from '@/api/types';
 const SELF_NAVIGATING_KEYS: ReadonlySet<string> = new Set([
   'winter_protection',
   'tasks_today',
+  'care_reminders',
+  'active_plants_summary',
   'next_calendar_events',
   'plant_grid',
 ]);

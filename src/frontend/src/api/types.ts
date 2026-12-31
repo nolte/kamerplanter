@@ -5033,7 +5033,56 @@ export interface CareDashboardEntry {
   urgency: 'overdue' | 'due_today' | 'upcoming' | 'not_due';
   due_date: string | null;
   care_profile_key: string;
+  /** The open care task: confirming the reminder means completing it. */
   task_key: string | null;
+  location_key?: string | null;
+  location_name?: string | null;
+  photo_uri?: string | null;
+  /** Moved by the soil-water balance to a day that is still ahead. */
+  rain_deferred?: boolean;
+  /** Names the reminder; sent back with the answer, a second one is a 409. */
+  occurrence?: string;
+}
+
+/** What `GET /care-reminders/dashboard` can be limited to (REQ-022 §4). */
+export interface CareDashboardFilter {
+  location_key?: string;
+  reminder_type?: ReminderType[];
+  range_days?: number;
+}
+
+/** Settings of the `tasks_today` widget as `GET /dashboard/tasks-due` takes them. */
+export interface DueTasksFilter {
+  location_key?: string;
+  limit: number;
+  include_overdue: boolean;
+}
+
+export interface DashboardDueTask {
+  key: string;
+  name: string;
+  name_de: string | null;
+  due_date: string;
+  urgency: 'overdue' | 'due_today';
+  plant_key: string | null;
+  plant_name: string | null;
+  location_key: string | null;
+  location_name: string | null;
+}
+
+export interface DashboardDueTasks {
+  items: DashboardDueTask[];
+  has_more: boolean;
+}
+
+export type PlantGrouping = 'phase' | 'location';
+
+export interface DashboardPlantsOverview {
+  plants_active: number;
+  /** `key`: the phase's name or the location's key; `null` for plants without one. */
+  groups: { key: string | null; name: string | null; count: number }[];
+  attention_total: number;
+  attention: { plant_key: string; plant_name: string; overdue_tasks: number; overdue_care: ReminderType[] }[];
 }
 
 // ── REQ-020 Onboarding ──────────────────────────────────────────────
