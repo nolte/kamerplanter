@@ -21,7 +21,7 @@ import HelpTooltip from '@/components/common/HelpTooltip';
 import UnsavedChangesGuard from '@/components/form/UnsavedChangesGuard';
 import LoadingSkeleton from '@/components/common/LoadingSkeleton';
 import ErrorDisplay from '@/components/common/ErrorDisplay';
-import { errorKey, isApiError } from '@/api/errors';
+import { errorKey, getExistingEntry, isApiError } from '@/api/errors';
 import GrowthPhaseListSection from './GrowthPhaseListSection';
 import { useNotification } from '@/hooks/useNotification';
 import { useApiError } from '@/hooks/useApiError';
@@ -184,7 +184,8 @@ export default function LifecycleConfigSection({ speciesKey }: Props) {
       setLifecycle(result);
       notification.success(t('common.save'));
     } catch (err) {
-      handleError(err);
+      if (getExistingEntry(err) === null) handleError(err);
+      else notification.error(t('pages.lifecycle.alreadyExists'));
     } finally {
       setSaving(false);
     }

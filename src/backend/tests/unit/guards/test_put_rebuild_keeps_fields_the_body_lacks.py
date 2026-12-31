@@ -176,13 +176,26 @@ _KEPT_BY_SERVICE: dict[str, tuple[str, ...]] = {
 _PR_2212 = "Repaired by PR #2212 (#2181) in SiteService."
 
 #: The measured verdict for every other missing field, per handler.
+#: F-55: excluded from every dump of the model; ``write_catalogue_row`` stores it only when a seed loader states it.
+_SHIPPED_AS = {
+    "shipped_as": _Decision(
+        _Verdict.NONE_IN_MERGE_MODE,
+        "Written by the seed loaders only; an edit leaves the stored name of the seed file alone - measured in "
+        "tests/integration/test_catalogue_identity.py.",
+        BaseArangoRepository,
+    )
+}
+
 _DECIDED: dict[str, dict[str, _Decision]] = {
     "app/api/v1/species/router.py::update_species": {
         "scientific_name_normalized": _Decision(
             _Verdict.DERIVED, "Species' model validator derives it from scientific_name, which the body carries."
         ),
     },
+    "app/api/v1/growth_phases/router.py::update_phase": _SHIPPED_AS,
+    "app/api/v1/substrates/router.py::update_substrate": _SHIPPED_AS,
     "app/api/v1/cultivars/router.py::update_cultivar": {
+        **_SHIPPED_AS,
         "origin": _Decision(_Verdict.KEPT, "SpeciesService.update_cultivar sets it from the stored cultivar."),
         "watering_guide_override": _Decision(
             _Verdict.NONE_IN_MERGE_MODE,

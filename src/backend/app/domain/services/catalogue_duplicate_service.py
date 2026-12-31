@@ -22,8 +22,9 @@ class CatalogueDuplicateService:
     def __init__(self, repo: ICatalogueDuplicateRepository) -> None:
         self._repo = repo
 
-    def list_groups(self) -> list[CatalogueDuplicateGroup]:
+    def list_groups(self, *, is_platform_admin: bool) -> list[CatalogueDuplicateGroup]:
         """The shared rows that carry one name, per catalogue."""
+        require_platform_admin_for_global_catalogue(is_platform_admin=is_platform_admin, entity="catalogue duplicates")
         return self._repo.list_groups()
 
     def rename(self, catalogue: SharedCatalogue, key: str, name: str, *, is_platform_admin: bool) -> None:

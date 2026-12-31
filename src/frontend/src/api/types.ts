@@ -305,6 +305,8 @@ export interface ApiErrorDetail {
   due_date?: string | null;
   /** How many entries of gardens refer to a shared catalogue entry; set on the `catalogue_entry_in_use` detail (F-55). */
   references?: number | null;
+  /** Set by `DUPLICATE_ENTRY` in a shared catalogue (F-55): the entry that holds the name. */
+  existing?: string | null;
   /** The planting run that owns the plant's phase; set on the `phase.run_owned` detail of a 409 (REQ-003 §3 1a). */
   run_key?: string;
   /** The refused value and the one it was compared with; set on the `NIGHT_NOT_COOLER` detail of a 422 (REQ-003 §3a). */

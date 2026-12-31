@@ -25,10 +25,11 @@ from app.common.enums import (
     PhotoperiodType,
     StressTolerance,
 )
+from app.data_access.arango import collections as col
 from app.data_access.arango.base_repository import get_all_pages, read_all_pages
 from app.data_access.arango.phase_sequence_repository import BOUND_BY_SEED
 from app.domain.calculators.scientific_name import normalize_scientific_name
-from app.domain.engines.catalogue_identity import comparison_key, rows_by_seed_name
+from app.domain.engines.catalogue_identity import SeedRows
 from app.domain.engines.resource_profile_generator import ResourceProfileGenerator
 from app.domain.interfaces.species_repository import ISpeciesRepository
 from app.domain.models.botanical_family import BotanicalFamily
@@ -43,7 +44,7 @@ from app.migrations.seed_photoperiod_source import (
     apply_steckbrief_phase_photoperiods,
     parse_steckbrief_phase_photoperiods,
 )
-from app.migrations.shipped_rows import ship
+from app.migrations.shipped_rows import left_alone, ship
 from app.migrations.yaml_loader import load_yaml
 
 logger = structlog.get_logger()
@@ -153,7 +154,6 @@ def link_indoor_species_to_phase_sequence() -> None:
     a species minted after seeding is not left unbound the way the identify flow used to
     leave it.
     """
-    from app.data_access.arango import collections as col
     from app.domain.engines.cycle_resolver import resolve_effective_cycle
     from app.domain.engines.phase_sequence_resolver import (
         INDOOR_DEFAULT_SEQUENCE,
@@ -176,13 +176,14 @@ def link_indoor_species_to_phase_sequence() -> None:
     # later boot. ``verify_all_species_bound`` runs at the end of that job and reports at
     # error level if it was not, so this early return can no longer be silent-by-default.
     all_seqs = read_all_pages(ps_repo.get_all_sequences)  # every sequence, not the first 500 (#2025)
-    seq_key_by_name: dict[str, str] = {name: (s.key or "") for name, s in rows_by_seed_name(all_seqs).items()}
-    indoor_key = seq_key_by_name.get(comparison_key(INDOOR_DEFAULT_SEQUENCE), "")
+    sequences = SeedRows(all_seqs)
+    indoor = sequences.linked(INDOOR_DEFAULT_SEQUENCE)
+    indoor_key = (indoor.key or "") if indoor is not None else ""
     if not indoor_key:
         logger.warning(
             "indoor_default_sequence_not_found",
             reason="phase sequences not seeded yet; deferred to the post-seed reconcile job",
-            sequences_present=len(seq_key_by_name),
+            sequences_present=len(all_seqs),
         )
         return
 
@@ -230,7 +231,8 @@ def link_indoor_species_to_phase_sequence() -> None:
             growth_habit=_enum_value(sp.growth_habit),
         )
 
-        target_key = seq_key_by_name.get(comparison_key(target_name), "")
+        target = sequences.linked(target_name) if target_name else None
+        target_key = (target.key or "") if target is not None else ""
         if target_key:
             fine_typed += 1
         else:
@@ -284,7 +286,6 @@ def verify_all_species_bound(*, limit: int = 25) -> list[str]:
     scientific names for callers/tests; never raises — a report is not a gate, and
     failing the seed here would take the whole install down for a data gap.
     """
-    from app.data_access.arango import collections as col
 
     db = get_db()
     unbound: list[str] = list(
@@ -354,7 +355,6 @@ def report_binding_divergence(*, limit: int = 25) -> list[dict[str, str]]:
 
     Returns ``[{scientific_name, bound_to, resolver_says}]``; never raises.
     """
-    from app.data_access.arango import collections as col
     from app.data_access.arango.phase_sequence_repository import BOUND_BY_MANUAL
     from app.domain.engines.cycle_resolver import resolve_effective_cycle
     from app.domain.engines.phase_sequence_resolver import (
@@ -460,7 +460,6 @@ def report_unreachable_plant_phases(*, limit: int = 25) -> list[dict[str, str]]:
 
     Returns ``[{plant_id, kind, detail}]``; never raises.
     """
-    from app.data_access.arango import collections as col
     from app.domain.engines.phase_reachability import find_unreachable_phases
 
     db = get_db()
@@ -526,10 +525,14 @@ def seed_cultivars(
         if not sp_key:
             logger.info("cultivar_species_not_found", species=sci_name)
             continue
-        existing_cv_map = rows_by_seed_name(global_cultivars(species_repo, sp_key))
+        stored = SeedRows(global_cultivars(species_repo, sp_key))
         for cv_data in cv_list:
             cultivar = build_cultivar(cv_data, sp_key)
-            found_cv = existing_cv_map.get(comparison_key(cv_data["name"]))
+            found_cv = stored.shipped(cv_data["name"])
+            holder = stored.linked(cv_data["name"])
+            if found_cv is None and holder is not None:
+                left_alone(col.CULTIVARS, cv_data["name"], holder)
+                continue
             ship(cultivar, found_cv)
             if found_cv:
                 species_repo.update_cultivar(found_cv.key or "", cultivar)
@@ -537,6 +540,24 @@ def seed_cultivars(
             else:
                 species_repo.create_cultivar(cultivar)
                 logger.info("cultivar_created", species=sci_name, cultivar=cv_data["name"])
+
+
+def _stored_step(steps: list[TaskTemplate], seed: TaskTemplate) -> tuple[TaskTemplate | None, TaskTemplate | None]:
+    """The shipped step of ``seed`` and, when there is none, the entry that holds its place in the workflow.
+
+    The workflow phase is part of what names a step (:data:`NATURAL_KEYS`), so a step of the same name in another
+    phase is another step. Only the mark of a shipped row is followed into another phase: the seed takes the row back
+    to its own phase, unless the name is taken there.
+    """
+    phase_key = seed.workflow_phase_key or ""
+    in_phase = SeedRows([step for step in steps if (step.workflow_phase_key or "") == phase_key])
+    marked = SeedRows([step for step in steps if step.shipped_as]).shipped(seed.name)
+    if marked is None:
+        found = in_phase.shipped(seed.name)
+        return found, (in_phase.linked(seed.name) if found is None else None)
+    if in_phase.linked(marked.name) is not None:
+        seed.workflow_phase_key, seed.trigger_phase = marked.workflow_phase_key, marked.trigger_phase
+    return marked, None
 
 
 def run_seed() -> None:  # noqa: C901, PLR0912, PLR0915
@@ -958,7 +979,13 @@ def run_seed() -> None:  # noqa: C901, PLR0912, PLR0915
             stress_tolerance=ph_data.get("stress_tolerance", ""),
             trigger_phase=ph_data.get("trigger_phase"),
         )
-        found_phase = rows_by_seed_name(task_repo.get_phases_for_workflow(wf_key)).get(comparison_key(phase.name))
+        stored_phases = SeedRows(task_repo.get_phases_for_workflow(wf_key))
+        found_phase = stored_phases.shipped(phase.name)
+        holder = stored_phases.linked(phase.name)
+        if found_phase is None and holder is not None:
+            left_alone(col.WORKFLOW_PHASES, phase.name, holder)
+            phase_key_map.setdefault(wf_key, {})[ph_data["name"]] = holder.key or ""
+            continue
         ship(phase, found_phase)
         if found_phase:
             task_repo.update_phase(found_phase.key or "", phase)
@@ -969,11 +996,7 @@ def run_seed() -> None:  # noqa: C901, PLR0912, PLR0915
             phase_key_map.setdefault(wf_key, {})[ph_data["name"]] = created_phase.key or ""
             logger.info("workflow_phase_created", name=ph_data["name"], workflow=wf_name)
 
-    # Build lookup of existing task templates per workflow
-    existing_tt_map: dict[str, dict[str, TaskTemplate]] = {}
-    for _wf_name, wf_key in wf_key_map.items():
-        existing_tts = task_repo.get_task_templates_for_workflow(wf_key)
-        existing_tt_map[wf_key] = rows_by_seed_name(existing_tts)
+    stored_steps = {wf_key: task_repo.get_task_templates_for_workflow(wf_key) for wf_key in wf_key_map.values()}
 
     for tt_data in workflow_data.get("task_templates", []):
         wf_name = tt_data["workflow_name"]
@@ -1000,7 +1023,10 @@ def run_seed() -> None:  # noqa: C901, PLR0912, PLR0915
             timer_duration_seconds=tt_data.get("timer_duration_seconds"),
             timer_label=tt_data.get("timer_label"),
         )
-        found_tt = existing_tt_map.get(wf_key, {}).get(comparison_key(tt_data["name"]))
+        found_tt, step_holder = _stored_step(stored_steps[wf_key], tt)
+        if found_tt is None and step_holder is not None:
+            left_alone(col.TASK_TEMPLATES, tt.name, step_holder)
+            continue
         ship(tt, found_tt)
         if found_tt:
             task_repo.update_task_template(found_tt.key or "", tt)

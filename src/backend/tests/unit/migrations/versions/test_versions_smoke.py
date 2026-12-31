@@ -54,6 +54,10 @@ class _NoopCollection:
     def configure(self, *args, **kwargs):  # pragma: no cover - never reached on bootstrapped db
         raise AssertionError("no computed value should be configured when the bootstrap already added it")
 
+    def delete_index(self, *args, **kwargs):
+        # v0124 (F-55): its down takes away the index a bootstrapped volume has.
+        return True
+
     def indexes(self):
         # Models a bootstrapped-but-empty database: ``ensure_collections`` already
         # created every persistent index, so a structural index migration
@@ -211,7 +215,7 @@ class _NoopCollection:
             {"type": "persistent", "fields": col.CLIENT_EVENT_TOMBSTONE_INDEX_FIELDS, "unique": True},
             {"type": "ttl", "fields": col.CLIENT_EVENT_TOMBSTONE_TTL_FIELDS, "unique": False},
             # v0124 (F-55): the natural key of the shared catalogue rows is bootstrapped unique+sparse.
-            {"type": "persistent", "fields": [IDENTITY_FIELD], "unique": True, "sparse": True},
+            {"id": "i/1", "type": "persistent", "fields": [IDENTITY_FIELD], "unique": True, "sparse": True},
         ]
 
     def add_persistent_index(self, *args, **kwargs):  # pragma: no cover - never reached on bootstrapped db

@@ -2437,8 +2437,8 @@ Gemeinsame Katalogeinträge mit gleichem Namen auflisten und klären. Nur für P
 | Methode | Pfad | Beschreibung |
 |---|---|---|
 | `GET` | `/api/v1/admin/catalogue-duplicates` | Gruppen gleich benannter Einträge: `catalogue`, `label`, `resolved_by` (`rename` oder `remove`) und `rows` mit `key`, `name`, `created_at`, `dependents` und `differences` (abweichende Felder) |
-| `PATCH` | `/api/v1/admin/catalogue-duplicates/{catalogue}/{key}` | Name ändern (`{"name": "…"}`, `204`); `409 DUPLICATE_ENTRY` bei vergebenem Namen |
-| `DELETE` | `/api/v1/admin/catalogue-duplicates/{catalogue}/{key}` | Duplikat ohne eigenen Namen entfernen (`204`); `409 RESOURCE_IN_USE`, solange Gärten darauf verweisen (`details[0].references`) oder wenn es der einzige Eintrag ist |
+| `PATCH` | `/api/v1/admin/catalogue-duplicates/{catalogue}/{key}` | Name ändern (`{"name": "…"}`, `204`); `409 DUPLICATE_ENTRY` bei vergebenem Namen (`details[0].existing` nennt den vorhandenen Eintrag) |
+| `DELETE` | `/api/v1/admin/catalogue-duplicates/{catalogue}/{key}` | Duplikat ohne eigenen Namen entfernen (`204`); `409 RESOURCE_IN_USE`, solange Gärten darauf verweisen (`details[0].references`) oder wenn es der einzige Eintrag ist (`details[0].code: catalogue_entry_not_duplicated`) |
 
 `catalogue` ist `cultivars`, `substrates`, `phase_sequences`, `phase_sequence_entries`, `lifecycle_configs`, `growth_phases`, `nutrient_plans`, `workflow_phases` oder `task_templates`.
 

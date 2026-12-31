@@ -190,6 +190,7 @@ def test_a_renamed_row_leaves_the_list(db: Any, on: Parents, call: Any, catalogu
     back = call("PATCH", f"/{catalogue}/{second}", json={"name": "eins"})
     assert back.status_code == 409, back.text
     assert "Eins" in back.json()["message"]
+    assert back.json()["details"][0]["existing"].endswith("Eins")
     assert first not in back.text
 
 
@@ -232,6 +233,7 @@ def test_a_removed_row_takes_its_links_with_it(db: Any, on: Parents, call: Any, 
     assert call("GET").json() == []
     last = call("DELETE", f"/{catalogue}/{first}")
     assert last.status_code == 409, last.text
+    assert last.json()["details"][0]["code"] == "catalogue_entry_not_duplicated"
     assert db.collection(catalogue).get(first) is not None
 
 

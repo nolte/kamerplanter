@@ -117,11 +117,11 @@ The rule covers cultivars, substrates, phase sequences and their entries, lifecy
 
 If there were entries with the same name before the update, Kamerplanter leaves them as they are. You find them in [platform administration](#opening-platform-administration) on the **Duplicate catalogue entries** card, per catalogue with the details in which they differ:
 
-1. Compare the entries. For entries without a name of their own the card says how many entries hang on them.
+1. Compare the entries. For entries without a name of their own the card says what belongs to them, for example how many growth phases.
 2. Give one of the entries another name with **Rename**. Only the name changes, for all gardens; display names in other languages stay. For substrates you change the German name.
-3. You resolve lifecycles, growth phases and entries of a phase sequence with **Remove**. Their links in the catalogue go with them, for a lifecycle its growth phases and their target values too.
+3. You resolve lifecycles, growth phases and entries of a phase sequence with **Remove**. Their links in the catalogue go with them, for a growth phase its climate and nutrient targets and its transition rules, for a lifecycle all its growth phases. The confirmation states the number and date of the entry that goes.
 
-Once everything is resolved, the card reports "No shared catalogue entry carries a name twice."
+Once everything is resolved, the card reports "No two shared catalogue entries have the same name."
 
 !!! warning "Removing is final"
     You get a removed entry back only from a backup. As long as entries of gardens refer to it, Kamerplanter refuses to remove it and states their number, but no gardens. Remove the other entry then, if nobody refers to that one.
@@ -130,6 +130,9 @@ Once everything is resolved, the card reports "No shared catalogue entry carries
     Kamerplanter sets up the protection against two simultaneous creations at startup, and only for catalogues without duplicates. Restart the backend once after resolving them.
 
 If you rename a shipped entry, it keeps its new name after restarts and updates as well.
+
+!!! note "Your own entry with the name of a shipped one"
+    If you created a shared entry that has the name of a shipped one and only differs in letter case (such as "San marzano" for "San Marzano"), it stays your entry: startup and update change nothing about it. The shipped entry is not added, because the name is taken; shipped data that needs it uses yours. If you want the shipped one, give yours another name and restart the backend. The log lists such entries as `seed_name_held_by_own_entry`.
 
 ---
 

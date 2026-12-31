@@ -12,6 +12,15 @@ from app.domain.interfaces.catalogue_duplicate_repository import ICatalogueDupli
 from app.domain.services.catalogue_duplicate_service import CatalogueDuplicateService
 
 
+def test_only_the_platform_admin_sees_the_list() -> None:
+    repo = create_autospec(ICatalogueDuplicateRepository, instance=True)
+
+    with pytest.raises(ForbiddenError):
+        CatalogueDuplicateService(repo).list_groups(is_platform_admin=False)
+
+    repo.list_groups.assert_not_called()
+
+
 def test_only_the_platform_admin_changes_a_shared_row() -> None:
     repo = create_autospec(ICatalogueDuplicateRepository, instance=True)
     service = CatalogueDuplicateService(repo)

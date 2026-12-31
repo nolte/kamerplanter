@@ -96,6 +96,17 @@ def test_a_shared_row_cannot_be_renamed_onto_a_taken_name(
     written.update(second.key, "Zwei")  # its own name is no conflict
 
 
+@each
+def test_an_edit_keeps_the_name_of_the_seed_file(db: Any, catalogue: SharedCatalogue, written: Catalogue) -> None:
+    """A person's edit does not carry ``shipped_as``; without it the next start would ship the row once more."""
+    key = written.create("Eins").key
+    db.collection(catalogue).update({"_key": key, "shipped_as": "Eins"})
+
+    written.update(key, "Eins" if catalogue in BY_REFERENCE else "Zwei")
+
+    assert db.collection(catalogue).get(key)["shipped_as"] == "Eins"
+
+
 def test_a_clone_cannot_take_a_shared_name(db: Any, on: Parents) -> None:
     from app.data_access.arango.nutrient_plan_repository import ArangoNutrientPlanRepository
     from app.data_access.arango.phase_sequence_repository import ArangoPhaseSequenceRepository

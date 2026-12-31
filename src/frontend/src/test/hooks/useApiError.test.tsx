@@ -258,3 +258,19 @@ describe('useApiError — quota refusals (REQ-056 §6.2/§7.2, AK-45)', () => {
     expect(message).not.toContain('English backend message');
   });
 });
+
+describe('useApiError — a second shared catalogue entry (F-55)', () => {
+  it.each([
+    ['de', 'Im gemeinsamen Katalog gibt es schon „Solanum lycopersicum / Roma“.'],
+    ['en', 'The shared catalogue already has “Solanum lycopersicum / Roma”.'],
+  ])('names the entry there is in %s', async (language, text) => {
+    mockEnqueue.mockClear();
+    await (await import('i18next')).default.changeLanguage(language);
+    const detail = { field: 'name', reason: 'taken', code: 'DUPLICATE_ENTRY', existing: 'Solanum lycopersicum / Roma' };
+    const { result } = renderHook(() => useApiError(), { wrapper });
+
+    result.current.handleError(makeApiError('DUPLICATE_ENTRY', 'English backend message', [detail], 409));
+
+    expect(mockEnqueue.mock.calls.map(([message]) => message)).toEqual([text]);
+  });
+});

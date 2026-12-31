@@ -64,7 +64,14 @@ class ActivityPlanEngine:
         skill_level: str | None = None,
         species: Species | None = None,
         family_name: str = "",
+        shared: bool = False,
     ) -> tuple[WorkflowTemplate, list[TaskTemplate]]:
+        """The plan and its steps, not stored yet.
+
+        Args:
+            shared: Whether every garden gets to read the plan. Only then do its steps need a name each (F-55); a
+                garden's own plan names two steps alike when their activities are.
+        """
         if not phases or not activities:
             wt = WorkflowTemplate(
                 name=species_name,
@@ -106,7 +113,8 @@ class ActivityPlanEngine:
 
             all_templates.extend(templates)
 
-        self._number_repeated_names(all_templates)
+        if shared:
+            self._number_repeated_names(all_templates)
         total_days = sum(p.typical_duration_days for p in sorted_phases)
 
         wt = WorkflowTemplate(
@@ -121,9 +129,11 @@ class ActivityPlanEngine:
 
     @staticmethod
     def _number_repeated_names(templates: list[TaskTemplate]) -> None:
-        """Give each step of the plan a name of its own: a shared plan holds a name once (F-55).
+        """Give each step of a shared plan a name of its own (F-55).
 
-        Names repeat when two activities differ in letter case only, or when two phases of the species share a name.
+        A name is unique per workflow phase, and a generated plan has none: its steps say the phase in
+        ``trigger_phase``, which is not part of the natural key. So the name is unique in the whole plan. Names repeat
+        when two activities differ in letter case only, or when two phases of the species share a name.
         """
         taken = {comparison_key(tt.name) for tt in templates}
         seen: set[str] = set()

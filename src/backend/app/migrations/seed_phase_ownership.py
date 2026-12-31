@@ -17,10 +17,11 @@ them. A species no seed file gives phases keeps the loaders' previous behaviour.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from functools import cache
 from typing import Any
 
+from app.domain.models.lifecycle import GrowthPhase
 from app.migrations.yaml_loader import load_yaml
 
 #: The single-file phase sources besides ``seed_plant_info_extended.YAML_FILES``.
@@ -45,6 +46,22 @@ def species_with_seeded_phases() -> frozenset[str]:
 def phases_owned_elsewhere(scientific_name: str, own_phase_data: Mapping[str, object]) -> bool:
     """Whether a loader whose file carries ``own_phase_data`` must leave the species' phases alone."""
     return scientific_name not in own_phase_data and scientific_name in species_with_seeded_phases()
+
+
+def replaceable_phases(phases: Iterable[GrowthPhase]) -> bool:
+    """Whether a loader may replace all ``phases`` of a species by the ones of its file.
+
+    It replaces the generic phases ``seed_data`` gives every new species, and phases a seed file shipped. One phase
+    that is neither is someone's own - or a shipped one that was renamed before the update that marks them (F-55) -
+    and plants stand on it: then the species keeps its phases.
+    """
+    generic = _generic_phase_names()
+    return all(phase.shipped_as or phase.name in generic for phase in phases)
+
+
+@cache
+def _generic_phase_names() -> frozenset[str]:
+    return frozenset(phase["name"] for phase in load_yaml("species.yaml")["default_phases"])
 
 
 def only_patches_phases(phase_entries: Sequence[Mapping[str, Any]]) -> bool:

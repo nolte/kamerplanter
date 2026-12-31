@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import ast
 import re
+from collections.abc import Callable
 from pathlib import Path
 
 import app
@@ -34,6 +35,27 @@ OUTSIDE = {
     "data_access/arango/task_repository.py::_insert_in": "writes a task and its edges",
     "data_access/arango/task_repository.py::reorder_phases": "writes the order only",
     "data_access/arango/task_repository.py::delete_phase": "clears the identity with the phase it names",
+}
+
+
+#: Writers that get their collection from the caller -> why no shared row changes its name or its owner by them.
+ANY_COLLECTION = {
+    "data_access/arango/base_repository.py::create_edge": "edges only",
+    "data_access/arango/care_event_repository.py::write_domain_document": "the document of a care event and its edges",
+    "data_access/arango/catalogue_duplicate_repository.py::_remove": "removes rows; updates a workflow template",
+    "data_access/arango/erasure_executor.py::_anonymize": "replaces the reference to an account, never a name",
+    "data_access/arango/erasure_executor.py::_pseudonymize": "audit collections only",
+    "data_access/arango/guarded_update.py::update_if_unchanged": "called for the slots of the garden plan only",
+    "data_access/arango/planting_run_repository.py::_insert_all": "a run, its plants and their edges",
+    "data_access/arango/tenant_erasure_executor.py::_pseudonymize_batch": "replaces the reference to an account",
+    "data_access/arango/tenant_export_store.py::insert_documents": (
+        "tenant import: every document gets the garden's tenant_key or a parent of the garden, so it has no identity; "
+        "test_an_archive_carries_neither_field keeps a stored one out"
+    ),
+    "data_access/arango/tenant_repository.py::_insert_in": "tenant, membership and invitation documents",
+    "migrations/support/null_tenant_keys.py::normalise_null_tenant_keys": (
+        "activities and workflow templates; null and empty mean the same owner"
+    ),
 }
 
 
@@ -72,21 +94,91 @@ def _writes_outside(function: ast.AST) -> bool:
     return False
 
 
-def _found() -> set[str]:
+def _texts(node: ast.AST) -> str:
+    return " ".join(
+        inner.value for inner in ast.walk(node) if isinstance(inner, ast.Constant) and isinstance(inner.value, str)
+    )
+
+
+def _takes_any_collection(function: ast.FunctionDef, module: ast.Module) -> bool:
+    """A write whose collection is not written out where it happens: ``@@collection`` or ``db.collection(name)``."""
+    queries = {
+        target.id: _texts(node.value)
+        for node in module.body
+        if isinstance(node, ast.Assign)
+        for target in node.targets
+        if isinstance(target, ast.Name)
+    }
+    assigned = {
+        target.id: node.value
+        for node in ast.walk(function)
+        if isinstance(node, ast.Assign)
+        for target in node.targets
+        if isinstance(target, ast.Name)
+    }
+    # ``self._collection_name`` is what the repository was built on: fixed, unless that is a catalogue.
+    built_on_a_catalogue = any(
+        isinstance(node, ast.Call)
+        and ast.unparse(node.func) == "super().__init__"
+        and any(isinstance(arg, ast.Attribute) and arg.attr in CONSTANTS for arg in node.args)
+        for node in ast.walk(module)
+    )
+
+    def is_fixed(node: ast.expr) -> bool:
+        """``col.TASKS``, ``TASKS``, ``"tasks"``."""
+        name = node.attr if isinstance(node, ast.Attribute) else getattr(node, "id", "")
+        if name == "_collection_name":
+            return not built_on_a_catalogue
+        return isinstance(node, ast.Constant) or name.isupper()
+
+    bound = [
+        value
+        for node in ast.walk(function)
+        if isinstance(node, ast.Dict)
+        for key, value in zip(node.keys, node.values, strict=True)
+        if isinstance(key, ast.Constant) and str(key.value).startswith("@")
+    ]
+    named = " ".join(queries.get(node.id, "") for node in ast.walk(function) if isinstance(node, ast.Name))
+    text = f"{_texts(function)} {named}"
+    if "@@" in text and AQL_WRITE.search(text) and any(not is_fixed(value) for value in bound):
+        return True
+    for node in ast.walk(function):
+        if not (isinstance(node, ast.Call) and getattr(node.func, "attr", None) in DRIVER_WRITES):
+            continue
+        receiver = node.func.value  # type: ignore[attr-defined]
+        if isinstance(receiver, ast.Name):
+            receiver = assigned.get(receiver.id, receiver)
+        if (
+            isinstance(receiver, ast.Call)
+            and getattr(receiver.func, "attr", None) == "collection"
+            and receiver.args
+            and not is_fixed(receiver.args[0])
+        ):
+            return True
+    return False
+
+
+def _found(writes: Callable[[ast.FunctionDef, ast.Module], bool]) -> set[str]:
     found: set[str] = set()
     for path in sorted(APP.rglob("*.py")):
         relative = path.relative_to(APP).as_posix()
         # A migration states the shape of its own version; v0124 and later ones run after the ones before.
         if relative.startswith(("migrations/versions/", "migrations/migrate_")):
             continue
-        for function in _functions(ast.parse(path.read_text(encoding="utf-8"))):
-            if _names_a_catalogue(function) and _writes_outside(function):
+        module = ast.parse(path.read_text(encoding="utf-8"))
+        for function in _functions(module):
+            if writes(function, module):
                 found.add(f"{relative}::{function.name}")
     return found
 
 
 def test_every_write_of_a_catalogue_row_keeps_the_identity() -> None:
-    assert _found() == set(OUTSIDE)
+    assert _found(lambda function, _module: _names_a_catalogue(function) and _writes_outside(function)) == set(OUTSIDE)
+
+
+def test_every_write_into_a_collection_named_elsewhere_says_why_it_is_safe() -> None:
+    """The text of such a write names no catalogue, so the test above cannot see it."""
+    assert _found(_takes_any_collection) == set(ANY_COLLECTION)
 
 
 def test_the_generic_repository_writes_run_through_the_check() -> None:

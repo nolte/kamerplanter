@@ -117,9 +117,9 @@ Die Regel gilt für Sorten, Substrate, Phasenfolgen und ihre Einträge, Lebenszy
 
 Gab es schon vor dem Update Einträge mit gleichem Namen, ändert Kamerplanter daran nichts. Du findest sie in der [Plattform-Verwaltung](#plattform-verwaltung-oeffnen) in der Karte **Doppelte Katalogeinträge**, je Katalog mit den Angaben, in denen sie sich unterscheiden:
 
-1. Vergleiche die Einträge. Bei Einträgen ohne eigenen Namen steht dabei, wie viele Einträge daran hängen.
+1. Vergleiche die Einträge. Bei Einträgen ohne eigenen Namen steht dabei, was dazugehört, zum Beispiel wie viele Wachstumsphasen.
 2. Gib einem der Einträge mit **Umbenennen** einen anderen Namen. Es ändert sich nur der Name, für alle Gärten; Anzeigenamen in anderen Sprachen bleiben. Bei Substraten änderst du den deutschen Namen.
-3. Lebenszyklen, Wachstumsphasen und Einträge einer Phasenfolge klärst du mit **Entfernen**. Ihre Verknüpfungen im Katalog gehen mit, bei einem Lebenszyklus auch seine Wachstumsphasen mit ihren Zielwerten.
+3. Lebenszyklen, Wachstumsphasen und Einträge einer Phasenfolge klärst du mit **Entfernen**. Ihre Verknüpfungen im Katalog gehen mit, bei einer Wachstumsphase ihre Klima- und Nährstoffziele und ihre Übergangsregeln, bei einem Lebenszyklus alle seine Wachstumsphasen. Die Rückfrage nennt Nummer und Datum des Eintrags, der wegfällt.
 
 Ist alles geklärt, meldet die Karte „Kein gemeinsamer Katalogeintrag trägt einen Namen doppelt.“
 
@@ -130,6 +130,9 @@ Ist alles geklärt, meldet die Karte „Kein gemeinsamer Katalogeintrag trägt e
     Den Schutz vor zwei gleichzeitigen Anlagen richtet Kamerplanter beim Start ein, und nur für Kataloge ohne Duplikate. Starte das Backend nach dem Klären einmal neu.
 
 Benennst du einen mitgelieferten Eintrag um, behält er seinen neuen Namen auch nach Neustarts und Updates.
+
+!!! note "Eigener Eintrag mit dem Namen eines mitgelieferten"
+    Hast du einen gemeinsamen Eintrag angelegt, der wie ein mitgelieferter heißt und nur anders geschrieben ist (etwa „San marzano“ statt „San Marzano“), bleibt er dein Eintrag: Start und Update ändern nichts daran. Der mitgelieferte Eintrag kommt nicht dazu, weil der Name vergeben ist; mitgelieferte Daten, die ihn brauchen, nutzen deinen. Willst du den mitgelieferten haben, gib deinem einen anderen Namen und starte das Backend neu. Im Protokoll findest du solche Einträge unter `seed_name_held_by_own_entry`.
 
 ---
 

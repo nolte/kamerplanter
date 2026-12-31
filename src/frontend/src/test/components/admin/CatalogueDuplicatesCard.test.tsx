@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
@@ -57,6 +57,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  vi.unstubAllGlobals();
   await i18n.changeLanguage('en');
 });
 
@@ -71,7 +72,7 @@ describe('CatalogueDuplicatesCard — F-55', () => {
     expect(first).toHaveTextContent('Züchter');
     expect(first).toHaveTextContent('Heinz');
     expect(within(group).getByTestId('catalogue-duplicate-row-b')).toHaveTextContent('keine Angabe');
-    expect(screen.getByTestId('catalogue-duplicate-row-l1')).toHaveTextContent('5 Einträge hängen daran');
+    expect(screen.getByTestId('catalogue-duplicate-row-l1')).toHaveTextContent('5 Wachstumsphasen gehören dazu');
     expect(screen.getByTestId('catalogue-duplicate-row-l1')).toHaveTextContent('Keine abweichenden Angaben.');
   });
 
@@ -163,6 +164,188 @@ describe('CatalogueDuplicatesCard — F-55', () => {
       await screen.findByText('Nicht entfernt: 3 Einträge in Gärten verweisen noch darauf.'),
     ).toBeInTheDocument();
     expect(screen.getByTestId('catalogue-duplicate-lifecycle_configs')).toBeInTheDocument();
+  });
+
+  it('asks for the entry itself: its number, its date, what goes with it and what stays', async () => {
+    const third = { key: 'l3', name: null, created_at: null, dependents: 0, differences: {} };
+    const phase = { ...LIFECYCLE.rows[0], dependents: null };
+    groups = [
+      { ...LIFECYCLE, rows: [LIFECYCLE.rows[0], { ...LIFECYCLE.rows[1], created_at: '2026-01-02T10:00:00Z' }, third] },
+      { ...LIFECYCLE, catalogue: 'growth_phases', rows: [{ ...phase, key: 'p1' }, { ...phase, key: 'p2' }] },
+    ];
+    renderWithProviders(<CatalogueDuplicatesCard />);
+
+    await userEvent.click(await screen.findByTestId('catalogue-remove-l2'));
+    const confirm = await screen.findByRole('alertdialog');
+    expect(confirm).toHaveTextContent(/Eintrag 2 – angelegt am 0?2\.0?1\.2026/);
+    expect(confirm).toHaveTextContent('Die anderen 2 Einträge bleiben.');
+    await userEvent.click(within(confirm).getByRole('button', { name: 'Abbrechen' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+
+    await userEvent.click(screen.getByTestId('catalogue-remove-p1'));
+    const phaseConfirm = await screen.findByRole('alertdialog');
+    expect(phaseConfirm).toHaveTextContent('mit ihren Klima- und Nährstoffzielen, ihren Übergangsregeln');
+    expect(phaseConfirm).toHaveTextContent('Der andere Eintrag bleibt.');
+  });
+
+  it.each([
+    ['is gone', () => HttpResponse.json({ error_id: 'e', error_code: 'ENTITY_NOT_FOUND', message: 'x', details: [] }, { status: 404 })],
+    ['is the only one left', () => refusal('RESOURCE_IN_USE', { field: 'key', code: 'catalogue_entry_not_duplicated' })],
+  ])('reloads the list and says so when the entry %s', async (_case, answer) => {
+    server.use(
+      http.delete(`${URL}/lifecycle_configs/l2`, () => {
+        groups = [CULTIVAR];
+        return answer();
+      }),
+    );
+    renderWithProviders(<CatalogueDuplicatesCard />);
+
+    await userEvent.click(await screen.findByTestId('catalogue-remove-l2'));
+    await userEvent.click(await screen.findByTestId('confirm-dialog-confirm'));
+
+    expect(await screen.findByText('Inzwischen geklärt, die Liste wurde neu geladen.')).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.queryByTestId('catalogue-duplicate-lifecycle_configs')).not.toBeInTheDocument(),
+    );
+  });
+
+  it('reloads the list when the entry to rename is gone, and keeps the dialog when the name is taken', async () => {
+    let status = 409;
+    server.use(
+      http.patch(`${URL}/cultivars/b`, () => {
+        if (status === 409) return refusal('DUPLICATE_ENTRY', { field: 'name', code: 'DUPLICATE_ENTRY', existing: 'Roma VF' });
+        groups = [LIFECYCLE];
+        return HttpResponse.json({ error_id: 'e', error_code: 'ENTITY_NOT_FOUND', message: 'x', details: [] }, { status });
+      }),
+    );
+    let loads = 0;
+    server.use(
+      http.get(URL, () => {
+        loads += 1;
+        return HttpResponse.json(groups);
+      }),
+    );
+    renderWithProviders(<CatalogueDuplicatesCard />);
+
+    await userEvent.click(await screen.findByTestId('catalogue-rename-b'));
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.type(within(dialog).getByRole('textbox'), ' VF');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Umbenennen' }));
+    expect(await screen.findByText('Im gemeinsamen Katalog gibt es schon „Roma VF“.')).toBeInTheDocument();
+    await waitFor(() => expect(loads).toBe(2));
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+
+    status = 404;
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Umbenennen' }));
+    expect(await screen.findByText('Inzwischen geklärt, die Liste wurde neu geladen.')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  it('does not send the name the entry already has', async () => {
+    const sent = vi.fn();
+    server.use(
+      http.patch(`${URL}/cultivars/b`, () => {
+        sent();
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    renderWithProviders(<CatalogueDuplicatesCard />);
+
+    await userEvent.click(await screen.findByTestId('catalogue-rename-b'));
+    const dialog = await screen.findByRole('dialog', { name: 'Eintrag 2 umbenennen' });
+    const input = within(dialog).getByRole('textbox');
+    await userEvent.clear(input);
+    await userEvent.type(input, ' ROMA ');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Umbenennen' }));
+
+    expect(await within(dialog).findByText(/Das ist derselbe Name/)).toBeInTheDocument();
+    expect(sent).not.toHaveBeenCalled();
+  });
+
+  it('moves focus to the heading once the closing dialog has given it back', async () => {
+    // A frame that comes before React has closed the dialog - 5 of 88 runs lost the focus to that.
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+      callback(0);
+      return 0;
+    });
+    server.use(
+      http.patch(`${URL}/cultivars/b`, () => {
+        groups = [LIFECYCLE];
+        return new HttpResponse(null, { status: 204 });
+      }),
+      http.delete(`${URL}/lifecycle_configs/l2`, () => {
+        groups = [];
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    renderWithProviders(<CatalogueDuplicatesCard />);
+    const heading = () => screen.getByRole('heading', { name: 'Doppelte Katalogeinträge' });
+
+    await userEvent.click(await screen.findByTestId('catalogue-rename-b'));
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.type(within(dialog).getByRole('textbox'), ' alt');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Umbenennen' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await waitFor(() => expect(heading()).toHaveFocus());
+
+    await userEvent.click(await screen.findByTestId('catalogue-remove-l2'));
+    await userEvent.click(await screen.findByTestId('confirm-dialog-confirm'));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+    await waitFor(() => expect(heading()).toHaveFocus());
+    await screen.findByTestId('catalogue-duplicates-empty');
+    expect(heading()).toHaveFocus();
+  });
+
+  it('does not call the list empty while it loads again after an error', async () => {
+    let answer: () => void = () => undefined;
+    server.use(http.get(URL, () => HttpResponse.json({}, { status: 500 }), { once: true }));
+    renderWithProviders(<CatalogueDuplicatesCard />);
+    const retry = await screen.findByTestId('catalogue-duplicates-error-retry');
+    server.use(
+      http.get(URL, async () => {
+        await new Promise<void>((resolve) => {
+          answer = resolve;
+        });
+        return HttpResponse.json([]);
+      }),
+    );
+
+    await userEvent.click(retry);
+
+    expect(await screen.findByTestId('loading-skeleton')).toBeInTheDocument();
+    expect(screen.queryByTestId('catalogue-duplicates-empty')).not.toBeInTheDocument();
+    answer();
+    expect(await screen.findByTestId('catalogue-duplicates-empty')).toBeInTheDocument();
+  });
+
+  it('puts values into words: no field name, no enum value, no JSON', async () => {
+    const differences = {
+      seed_type: 'open_pollinated',
+      composition: { kokosfaser_fein: 0.7, eigene_erde: 0.3 },
+      watering_guide_override: { interval_days: 3, watering_method: 'top_water', practical_tip: null, seasonal_adjustments: [{ months: [1, 2], interval_days: 9 }] },
+      phase_watering_overrides: { flowering: 2 },
+      watering_schedule: { schedule_mode: 'weekdays', weekday_schedule: [0, 2] },
+      mix_components: [{ substrate_key: '4711', fraction: 0.5 }],
+      breeding_year: 1998,
+      some_old_field: 'x',
+    };
+    groups = [{ ...CULTIVAR, rows: [{ ...CULTIVAR.rows[0], differences }, CULTIVAR.rows[1]] }];
+    renderWithProviders(<CatalogueDuplicatesCard />);
+
+    const row = await screen.findByTestId('catalogue-duplicate-row-a');
+    for (const text of [
+      'Samenfest',
+      'Feine Kokosfaser: 0,7, Eigene Erde: 0,3',
+      'Intervall (Tage): 3, Gießmethode: Von oben gießen, Anpassungen nach Jahreszeit: Monate: Januar, Februar, Intervall (Tage): 9',
+      'Blüte: 2',
+      'Rhythmus: Feste Wochentage, Wochentage: Montag, Mittwoch',
+      'Anteil: 0,5',
+      '1998',
+      'Weitere Angabe',
+    ]) {
+      expect(row).toHaveTextContent(text);
+    }
+    expect(row.textContent).not.toMatch(/[{}_]|4711/);
   });
 
   it('names every catalogue in both languages', () => {

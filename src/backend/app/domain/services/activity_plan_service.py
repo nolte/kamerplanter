@@ -179,6 +179,7 @@ class ActivityPlanService:
             skill_level=skill_level,
             species=species,
             family_name=family_name,
+            shared=not tenant_key,
         )
 
         # Persist WorkflowTemplate

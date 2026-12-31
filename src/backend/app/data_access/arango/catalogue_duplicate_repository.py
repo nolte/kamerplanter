@@ -9,7 +9,7 @@ from arango.cursor import Cursor
 from arango.database import StandardDatabase
 
 from app.common.enums import SharedCatalogue
-from app.common.exceptions import CatalogueEntryInUseError, NotFoundError, ResourceInUseError
+from app.common.exceptions import CatalogueEntryInUseError, CatalogueEntryNotDuplicatedError, NotFoundError
 from app.data_access.arango import collections as col
 from app.data_access.arango.base_repository import BaseArangoRepository
 from app.data_access.arango.catalogue_identity import document_loader
@@ -154,7 +154,7 @@ class ArangoCatalogueDuplicateRepository(ICatalogueDuplicateRepository):
             identity = self._shared_row(catalogue, load(catalogue, key), key, load)
             same = f"FOR d IN @@c FILTER d.{aql_field(IDENTITY_FIELD)} == @identity AND d._key != @key LIMIT 1 RETURN 1"
             if not list(txn.aql.execute(same, bind_vars={"@c": catalogue.value, "identity": identity, "key": key})):
-                raise ResourceInUseError(entity, "it is the only shared entry of its name")
+                raise CatalogueEntryNotDuplicatedError(entity)
 
             targets = {catalogue.value: [key]}
             if catalogue == SharedCatalogue.LIFECYCLE_CONFIGS:

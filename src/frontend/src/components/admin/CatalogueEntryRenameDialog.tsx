@@ -12,6 +12,7 @@ import FormActions from '@/components/form/FormActions';
 import FormDialog from '@/components/form/FormDialog';
 import FormTextField from '@/components/form/FormTextField';
 import UnsavedChangesGuard from '@/components/form/UnsavedChangesGuard';
+import { isApiError, isCatalogueEntryResolved } from '@/api/errors';
 import { renameCatalogueEntry } from '@/api/endpoints/catalogueDuplicates';
 import type { CatalogueDuplicateRow, SharedCatalogue } from '@/api/types';
 import { useApiError } from '@/hooks/useApiError';
@@ -32,18 +33,34 @@ interface FormData {
 }
 
 interface CatalogueEntryRenameDialogProps {
+  open: boolean;
   catalogue: SharedCatalogue;
   row: CatalogueDuplicateRow;
+  /** Its place in the list, which is how the list calls it: the name is what all of them share. */
+  number: number;
   onClose: () => void;
   onRenamed: () => void;
+  /** The entry is not there any more. */
+  onGone: () => void;
+  /** Another entry has the new name; the dialog stays open. */
+  onTaken: () => void;
+  onExited: () => void;
 }
+
+/** How the backend compares names (`comparison_key`). */
+const compared = (name: string) => name.normalize('NFC').trim().toLowerCase();
 
 /** Gives one shared catalogue entry another name and changes nothing else (F-55). */
 export default function CatalogueEntryRenameDialog({
+  open,
   catalogue,
   row,
+  number,
   onClose,
   onRenamed,
+  onGone,
+  onTaken,
+  onExited,
 }: CatalogueEntryRenameDialogProps) {
   const { t } = useTranslation();
   const theme = useTheme();
@@ -58,9 +75,10 @@ export default function CatalogueEntryRenameDialog({
           .string()
           .trim()
           .min(1, t('validation.required'))
-          .max(NAME_MAX, t('pages.catalogueDuplicates.rename.tooLong', { max: NAME_MAX })),
+          .max(NAME_MAX, t('pages.catalogueDuplicates.rename.tooLong', { max: NAME_MAX }))
+          .refine((name) => compared(name) !== compared(row.name ?? ''), t('pages.catalogueDuplicates.rename.unchanged')),
       }),
-    [t],
+    [row.name, t],
   );
   const {
     control,
@@ -77,7 +95,12 @@ export default function CatalogueEntryRenameDialog({
       reset(data);
       onRenamed();
     } catch (err) {
+      if (isCatalogueEntryResolved(err)) {
+        onGone();
+        return;
+      }
       handleError(err, applyFieldViolation);
+      if (isApiError(err) && err.statusCode === 409) onTaken();
     } finally {
       setSaving(false);
     }
@@ -86,7 +109,8 @@ export default function CatalogueEntryRenameDialog({
   return (
     <FormDialog
       control={control}
-      open
+      open={open}
+      slotProps={{ transition: { onExited } }}
       onClose={saving ? undefined : onClose}
       fullScreen={fullScreen}
       maxWidth="sm"
@@ -96,7 +120,7 @@ export default function CatalogueEntryRenameDialog({
     >
       <UnsavedChangesGuard dirty={isDirty} />
       <DialogTitle id="catalogue-rename-title">
-        {t('pages.catalogueDuplicates.rename.title', { name: row.name ?? '' })}
+        {t('pages.catalogueDuplicates.rename.title', { number })}
       </DialogTitle>
       <DialogContent>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>

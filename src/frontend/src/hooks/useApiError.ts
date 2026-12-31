@@ -1,6 +1,6 @@
 import { useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { errorKey, errorKeyForCode, getFieldViolations, isApiError, type FieldViolation } from '@/api/errors';
+import { errorKey, errorKeyForCode, getExistingEntry, getFieldViolations, isApiError, type FieldViolation } from '@/api/errors';
 import { useNotification } from './useNotification';
 
 /**
@@ -46,6 +46,11 @@ export function useApiError() {
       // backend's English `message` never reaches the toast. A violation the form
       // already shows pairs with the generic "check your input" unless the code
       // itself has a more specific translation (DUPLICATE_ENTRY, a quota, ...).
+      const existing = getExistingEntry(error);
+      if (existing !== null) {
+        notification.error(t('errors.existingEntry', { name: existing }));
+        return;
+      }
       const specific = isApiError(error) ? errorKeyForCode(error.errorCode) : null;
       const key =
         mappedFieldError && (specific === null || specific === 'errors.validation')

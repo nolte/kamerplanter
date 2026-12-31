@@ -404,6 +404,7 @@
     "notFound": "The requested resource was not found.",
     "validation": "Please check your input.",
     "duplicate": "An entry with this name already exists.",
+    "existingEntry": "The shared catalogue already has “{{name}}”.",
     "unknown": "An unknown error occurred.",
     "loadFailed": "Failed to load data.",
     "optionsLoadFailed": "Selection options could not be loaded.",

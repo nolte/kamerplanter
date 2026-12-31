@@ -4,8 +4,6 @@ Provides common functions for upserting fertilizers, nutrient plans,
 and phase entries so all seed scripts consistently sync YAML → DB.
 """
 
-from typing import Any
-
 import structlog
 from arango.database import StandardDatabase
 
@@ -13,10 +11,10 @@ from app.common.exceptions import DuplicateError, WriteConflictError
 from app.data_access.arango import collections as col
 from app.data_access.arango.fertilizer_repository import ArangoFertilizerRepository
 from app.data_access.arango.nutrient_plan_repository import ArangoNutrientPlanRepository
-from app.domain.engines.catalogue_identity import comparison_key, rows_by_seed_name
+from app.domain.engines.catalogue_identity import SeedRows
 from app.domain.models.fertilizer import Fertilizer
 from app.domain.models.nutrient_plan import NutrientPlan, NutrientPlanPhaseEntry
-from app.migrations.shipped_rows import ship
+from app.migrations.shipped_rows import left_alone, ship
 from app.migrations.yaml_loader import load_yaml
 
 logger = structlog.get_logger()
@@ -167,8 +165,8 @@ def resolve_plan_species_keys(
     return keys
 
 
-def global_plan_map(plan_repo: ArangoNutrientPlanRepository) -> dict[str, NutrientPlan]:
-    """``comparison key of the seed name → global plan`` for the nutrient-plan seed loaders (#1957).
+def global_plan_map(plan_repo: ArangoNutrientPlanRepository) -> SeedRows[NutrientPlan]:
+    """The global plans by the name in the seed file, for the nutrient-plan seed loaders (#1957).
 
     A seed is matched to a row only when that row is global (``tenant_key`` empty),
     through :meth:`ArangoNutrientPlanRepository.get_global_plans`: not a paged
@@ -179,14 +177,14 @@ def global_plan_map(plan_repo: ArangoNutrientPlanRepository) -> dict[str, Nutrie
     not carry). The first row per name wins; the rows come ordered by ``_key``. A plan the
     platform admin renamed is found by the name it was shipped under (F-55).
     """
-    return rows_by_seed_name(plan_repo.get_global_plans())
+    return SeedRows(plan_repo.get_global_plans())
 
 
 def upsert_nutrient_plan_with_entries(
     plan_repo: ArangoNutrientPlanRepository,
     plan: NutrientPlan,
     desired_entries: list[NutrientPlanPhaseEntry],
-    existing_plan_map: dict[str, Any],
+    existing_plan_map: SeedRows[NutrientPlan],
     *,
     species_keys: list[str],
 ) -> str:
@@ -196,9 +194,16 @@ def upsert_nutrient_plan_with_entries(
     :func:`resolve_plan_species_keys`. Keyword-only with no default so a seed
     loader cannot upsert a plan without deciding its relation (#948 drift
     class); the seed is the source of truth for it and overwrites it on every run.
+
+    An own entry that holds the plan's name in another spelling stays as it is, entries included; its key is
+    returned, so what refers to the plan refers to it (F-55).
     """
     plan.species_keys = list(species_keys)
-    existing = existing_plan_map.get(comparison_key(plan.name))
+    existing = existing_plan_map.shipped(plan.name)
+    holder = existing_plan_map.linked(plan.name)
+    if existing is None and holder is not None:
+        left_alone(col.NUTRIENT_PLANS, plan.name, holder)
+        return holder.key or ""
     ship(plan, existing)
     if existing is not None:
         plan_key = existing.key or ""

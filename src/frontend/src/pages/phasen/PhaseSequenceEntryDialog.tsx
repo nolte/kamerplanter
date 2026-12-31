@@ -38,6 +38,9 @@ const schema = z.object({
 
 type FormData = z.infer<typeof schema>;
 
+/** A phase stands in a sequence once; the entry has no name the refusal could be about (F-55). */
+const VIOLATIONS = { messageKeys: { DUPLICATE_ENTRY: 'pages.phaseSequences.entryExists' } } as const;
+
 interface Props {
   open: boolean;
   onClose: () => void;
@@ -83,7 +86,7 @@ export default function PhaseSequenceEntryDialog({
     resolver: zodResolver(schema),
     defaultValues,
   });
-  const applyFieldViolation = useFormFieldViolations(control);
+  const applyFieldViolation = useFormFieldViolations(control, VIOLATIONS);
 
   useEffect(() => {
     if (open && entry) {

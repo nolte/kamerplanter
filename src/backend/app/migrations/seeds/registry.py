@@ -54,6 +54,7 @@ from app.config.settings import settings
 from app.migrations.framework import tracking
 from app.migrations.framework.report import MigrationLockError, SeedBarrierTimeoutError, SeedLockLostError
 from app.migrations.framework.runner import BARRIER_POLL_INTERVAL_SECONDS, BARRIER_TIMEOUT_SECONDS
+from app.migrations.shipped_rows import start_of_a_seed_run
 
 logger = structlog.get_logger()
 
@@ -286,6 +287,7 @@ def run_seeds(db: StandardDatabase, jobs: list[SeedJob] | None = None) -> None:
     selected = jobs if jobs is not None else _build_jobs()
     fingerprint = seed_fingerprint((job.name for job in selected), build_revision=settings.build_revision)
     owner, seen = _acquire_seed_lock(db)
+    start_of_a_seed_run()
     try:
         current = tracking.seed_run_marker(db)
         if _seeded_while_waiting(seen, current, fingerprint):

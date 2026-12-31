@@ -33,6 +33,8 @@ class ErrorDetail(BaseModel):
     reference_value: float | None = None
     #: Set by ``catalogue_entry_in_use`` (409, F-55): how many entries of gardens refer to the shared catalogue entry.
     references: int | None = None
+    #: Set by ``DUPLICATE_ENTRY`` (409) in a shared catalogue (F-55): the names of the entry that holds the name.
+    existing: str | None = None
 
 
 class ErrorResponse(BaseModel):

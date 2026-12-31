@@ -172,6 +172,14 @@ function computeTotalDuration(seq: PhaseSequence): number {
   return linearPath(seq.entries).reduce((sum, e) => sum + e.effective_duration_days, 0);
 }
 
+/** "Name (copy)", "Name (copy 2)", ...: a shared name exists once, whatever its letter case (F-55). */
+function copyName(name: string, suffix: string, existing: PhaseSequence[]): string {
+  const taken = new Set(existing.map((seq) => seq.name.trim().toLowerCase()));
+  let copy = `${name} (${suffix})`;
+  for (let number = 2; taken.has(copy.toLowerCase()); number += 1) copy = `${name} (${suffix} ${number})`;
+  return copy;
+}
+
 export default function PhaseSequenceListPage() {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
@@ -237,7 +245,7 @@ export default function PhaseSequenceListPage() {
   const handleClone = async (seq: PhaseSequence) => {
     try {
       const cloned = await phaseSequenceApi.clonePhaseSequence(seq.key, {
-        new_name: `${getDisplayName(seq)} (${t('pages.phaseSequences.copySuffix')})`,
+        new_name: copyName(getDisplayName(seq), t('pages.phaseSequences.copySuffix'), sequences),
       });
       notification.success(t('pages.phaseSequences.sequenceCloned'));
       navigate(`/phasen/ablaeufe/${cloned.key}`);

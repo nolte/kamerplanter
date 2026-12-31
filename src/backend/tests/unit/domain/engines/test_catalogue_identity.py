@@ -10,9 +10,9 @@ from app.common.enums import ActivityCategory
 from app.domain.engines.activity_plan_engine import ActivityPlanEngine
 from app.domain.engines.catalogue_identity import (
     NATURAL_KEYS,
+    SeedRows,
     comparison_key,
     describe,
-    rows_by_seed_name,
     shared_identity,
 )
 from app.domain.models.activity import Activity
@@ -70,6 +70,12 @@ def test_a_growth_phase_is_named_by_its_species_not_by_its_lifecycle() -> None:
     assert describe("growth_phases", first, _load) == "Ocimum basilicum / seedling"
 
 
+def test_a_substrate_is_described_without_the_enum_value_of_its_type() -> None:
+    row = {"type": "soil", "brand": "Canna", "name_de": "Terra"}
+
+    assert describe("substrates", row, _load) == "Canna / Terra"
+
+
 def test_every_catalogue_states_how_a_duplicate_is_resolved() -> None:
     for collection, declared in NATURAL_KEYS.items():
         assert (declared.resolved_by == "rename") == (declared.name_field is not None), collection
@@ -80,13 +86,59 @@ def test_a_shipped_row_is_found_by_its_first_name_and_wins_over_one_that_took_it
     renamed = PhaseSequence(_key="1", name="Neu", display_name="Neu", shipped_as="indoor_default")
     took_it = PhaseSequence(_key="2", name="Indoor_Default", display_name="x")
 
-    found = rows_by_seed_name([took_it, renamed])
+    found = SeedRows([took_it, renamed])
 
-    assert found["indoor_default"] is renamed
-    assert found["neu"] is renamed
+    assert found.shipped("indoor_default") is renamed
+    assert found.linked("indoor_default") is renamed
 
 
-def test_a_generated_plan_names_each_step_once() -> None:
+def _sequence(name: str, shipped_as: str | None = None) -> PhaseSequence:
+    return PhaseSequence(_key=name, name=name, display_name="x", shipped_as=shipped_as)
+
+
+def test_a_row_from_before_the_mark_is_the_shipped_one_by_its_exact_name_only() -> None:
+    variant, exact = _sequence("Indoor_Default"), _sequence("indoor_default")
+
+    assert SeedRows([variant, exact]).shipped("indoor_default") is exact
+    assert SeedRows([variant]).shipped("indoor_default") is None
+
+
+@pytest.mark.parametrize("holder", [_sequence("Indoor_Default"), _sequence("indoor_default", shipped_as="other")])
+def test_an_entry_that_only_holds_the_name_is_linked_and_never_the_shipped_one(holder: PhaseSequence) -> None:
+    rows = SeedRows([holder])
+
+    assert rows.linked("indoor_default") is holder
+    assert rows.shipped("indoor_default") is None
+
+
+def _plan_of(names: tuple[str, ...], *, shared: bool, phases: tuple[str, ...] = ("vegetative",)) -> list[str]:
+    activities = [
+        Activity(_key=str(n), name=name, category=ActivityCategory.PRUNING, sort_order=n)
+        for n, name in enumerate(names)
+    ]
+    grown = [
+        GrowthPhase(name=name, lifecycle_key="l1", typical_duration_days=60, sequence_order=n)
+        for n, name in enumerate(phases)
+    ]
+    _plan, steps = ActivityPlanEngine().generate_plan(
+        species_name="Basil", phases=grown, activities=activities, shared=shared
+    )
+    return [step.name for step in steps]
+
+
+def test_a_gardens_own_plan_keeps_the_names_of_the_activities() -> None:
+    names = ("Topping", "topping", "topping (2)")
+
+    assert _plan_of(names, shared=False) == list(names)
+    assert _plan_of(("Topping",), shared=False, phases=("same", "same")) == ["Topping", "Topping"]
+
+
+def test_steps_of_a_shared_plan_differ_across_its_phases_because_they_name_none() -> None:
+    """The workflow phase is part of what names a step, but a generated step has none."""
+    assert _plan_of(("Topping",), shared=True, phases=("same", "same")) == ["Topping", "Topping (2)"]
+
+
+def test_a_generated_shared_plan_names_each_step_once() -> None:
     """A shared plan holds a name once, so two activities that differ in letter case only must not end in a 409."""
     activities = [
         Activity(_key=str(n), name=name, category=ActivityCategory.PRUNING, sort_order=n)
@@ -94,7 +146,9 @@ def test_a_generated_plan_names_each_step_once() -> None:
     ]
     phase = GrowthPhase(name="vegetative", lifecycle_key="l1", typical_duration_days=60, sequence_order=1)
 
-    _plan, steps = ActivityPlanEngine().generate_plan(species_name="Basil", phases=[phase], activities=activities)
+    _plan, steps = ActivityPlanEngine().generate_plan(
+        species_name="Basil", phases=[phase], activities=activities, shared=True
+    )
 
     names = [comparison_key(step.name) for step in steps]
     assert len(steps) == 3

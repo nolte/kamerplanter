@@ -39,6 +39,8 @@ class KeyPart:
     refers_to: str | None = None
     #: ``(field, collection)`` of the parent row that carries :attr:`field`; ``None`` when the row does.
     through: tuple[str, str] | None = None
+    #: Whether :func:`describe` says it; not for an enum value, which is a word of the code.
+    spoken: bool = True
 
 
 @dataclass(frozen=True)
@@ -71,7 +73,7 @@ NATURAL_KEYS: dict[str, NaturalKey] = {
         owner_through=(("species_key", "species"),),
     ),
     "substrates": NaturalKey(
-        parts=(KeyPart("type"), KeyPart("brand"), KeyPart("name_de")),
+        parts=(KeyPart("type", spoken=False), KeyPart("brand"), KeyPart("name_de")),
         resolved_by="rename",
         name_field="name_de",
         named_by=("brand", "name_de"),
@@ -159,26 +161,54 @@ def _named(row: Any) -> str:
     return str(row.name)
 
 
-def rows_by_seed_name[Row](rows: Iterable[Row], name_of: Callable[[Row], str] = _named) -> dict[str, Row]:
-    """Shared rows by the :func:`comparison_key` of the name the code and the seed files know them by.
+class SeedRows[Row]:
+    """The shared rows of one catalogue as the code and the seed files look for them: by the name in the seed file.
 
-    That is the name they were shipped under, also after the platform admin renamed them; a row no seed file ships goes
-    by its own name. Of several rows the shipped one wins, then the first.
+    Two questions, because the answers differ. :meth:`shipped` is the row a seed loader wrote and may write again;
+    :meth:`linked` is the row a seed or the code refers to by that name. A row that has the name in another spelling,
+    or took it over in a rename, is **someone's own entry**: it holds the name, so no second one can exist, and it is
+    linked - but no loader ever writes to it (F-55, #3393).
     """
-    found: dict[str, Row] = {}
-    shipped: dict[str, Row] = {}
-    for row in rows:
-        found.setdefault(comparison_key(name_of(row)), row)
+
+    def __init__(
+        self,
+        rows: Iterable[Row],
+        name_of: Callable[[Row], str] = _named,
+        folded: Callable[[str], str] = comparison_key,
+    ) -> None:
+        self._name_of = name_of
+        self._folded = folded
+        self._marked: dict[str, Row] = {}
+        self._exact: dict[str, Row] = {}
+        self._holders: dict[str, Row] = {}
+        for row in rows:
+            self.add(row)
+
+    def add(self, row: Row) -> None:
+        """Take in a row; of several rows of one name the first counts."""
+        name = self._name_of(row)
         shipped_as: str | None = getattr(row, SHIPPED_FIELD, None)
         if shipped_as:
-            shipped.setdefault(comparison_key(shipped_as), row)
-    return found | shipped
+            self._marked.setdefault(self._folded(shipped_as), row)
+        else:
+            self._exact.setdefault(name, row)
+        self._holders.setdefault(self._folded(name), row)
+
+    def shipped(self, name: str) -> Row | None:
+        """The row shipped as ``name``, also after a rename; a row from before the mark is known by its exact name."""
+        return self._marked.get(self._folded(name)) or self._exact.get(name)
+
+    def linked(self, name: str) -> Row | None:
+        """The row ``name`` stands for: the shipped one, else the entry that holds the name."""
+        return self.shipped(name) or self._holders.get(self._folded(name))
 
 
 def describe(collection: str, row: Mapping[str, Any], load: Load) -> str:
     """A shared row as a person reads it: the names its natural key consists of, never a key."""
     names: list[str] = []
     for part in NATURAL_KEYS[collection].parts:
+        if not part.spoken:
+            continue
         source: Mapping[str, Any] = row
         if part.through is not None:
             source = load(part.through[1], str(row.get(part.through[0]) or "")) or {}

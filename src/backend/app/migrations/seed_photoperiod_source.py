@@ -20,7 +20,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from app.common.enums import PhotoperiodSource, PhotoperiodType
-from app.domain.engines.catalogue_identity import comparison_key, rows_by_seed_name
+from app.domain.engines.catalogue_identity import SeedRows
 from app.domain.interfaces.phase_repository import IPhaseRepository
 from app.domain.interfaces.species_repository import ISpeciesRepository
 from app.domain.models.lifecycle import GrowthPhase, LifecycleConfig
@@ -157,9 +157,9 @@ def apply_steckbrief_phase_photoperiods(
         lifecycle = repo.get_lifecycle_by_species(species_key)
         if lifecycle is None or not lifecycle.key:
             continue
-        by_name = rows_by_seed_name(repo.get_phases_by_lifecycle(lifecycle.key))
+        stored_phases = SeedRows(repo.get_phases_by_lifecycle(lifecycle.key))
         for stated_phase in phases:
-            phase = by_name.get(comparison_key(stated_phase.phase_name))
+            phase = stored_phases.shipped(stated_phase.phase_name)
             if phase is None or not phase.key:
                 continue
             profile = repo.get_requirement_profile(phase.key)

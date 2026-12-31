@@ -1,6 +1,5 @@
 import { useCallback, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { TFunction } from 'i18next';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Card from '@mui/material/Card';
@@ -11,16 +10,17 @@ import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import DeleteIcon from '@mui/icons-material/Delete';
 import EditIcon from '@mui/icons-material/Edit';
 import CatalogueEntryRenameDialog from '@/components/admin/CatalogueEntryRenameDialog';
+import { entryName, fieldLabel, valueText } from '@/components/admin/catalogueEntryText';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import LoadingSkeleton from '@/components/common/LoadingSkeleton';
 import OptionsLoadError from '@/components/common/OptionsLoadError';
 import { listCatalogueDuplicates, removeCatalogueDuplicate } from '@/api/endpoints/catalogueDuplicates';
-import { getGardenReferences } from '@/api/errors';
+import { getGardenReferences, isCatalogueEntryResolved } from '@/api/errors';
 import type { CatalogueDuplicateGroup, CatalogueDuplicateRow } from '@/api/types';
 import { useApiError } from '@/hooks/useApiError';
 import { useAsyncOptions } from '@/hooks/useAsyncOptions';
 import { useNotification } from '@/hooks/useNotification';
-import { formatDate, formatNumber } from '@/utils/formatting';
+import { formatNumber } from '@/utils/formatting';
 
 /** 48 px touch target on phones (UI-NFR-001 R-011). */
 const TOUCH_SX = { minHeight: { xs: 48, sm: 36 } } as const;
@@ -28,16 +28,7 @@ const TOUCH_SX = { minHeight: { xs: 48, sm: 36 } } as const;
 interface Selected {
   group: CatalogueDuplicateGroup;
   row: CatalogueDuplicateRow;
-}
-
-function valueText(value: unknown, t: TFunction): string {
-  if (value === null || value === undefined || value === '') return t('pages.catalogueDuplicates.noValue');
-  if (typeof value === 'boolean') return t(value ? 'common.yes' : 'common.no');
-  if (typeof value === 'number') return formatNumber(value);
-  if (Array.isArray(value)) {
-    return value.length ? value.map((v) => valueText(v, t)).join(', ') : t('pages.catalogueDuplicates.noValue');
-  }
-  return typeof value === 'object' ? JSON.stringify(value) : String(value);
+  index: number;
 }
 
 /**
@@ -51,25 +42,39 @@ export default function CatalogueDuplicatesCard() {
   const { t } = useTranslation();
   const notify = useNotification();
   const { handleError } = useApiError();
-  const { options: groups, settled, error, reload } = useAsyncOptions(listCatalogueDuplicates);
+  const { options: groups, loading, settled, error, reload } = useAsyncOptions(listCatalogueDuplicates);
+  // Both kept after their dialog closes: its text must not change while it fades out.
   const [renaming, setRenaming] = useState<Selected | null>(null);
-  // Kept after the dialog closes: its text must not change while it fades out.
+  const [renameOpen, setRenameOpen] = useState(false);
   const [removing, setRemoving] = useState<Selected | null>(null);
   const [removeOpen, setRemoveOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  // The button that opened a dialog is gone once its entry is resolved, so focus goes to the heading (WCAG 2.4.3).
+  // The button that opened a dialog is gone once its entry is resolved, so focus goes to the heading (WCAG 2.4.3) -
+  // after the closing transition: until then the page is aria-hidden and the dialog gives focus back to that button.
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const leavesList = useRef(false);
+  const settleFocus = useCallback(() => {
+    if (leavesList.current) headingRef.current?.focus();
+    leavesList.current = false;
+  }, []);
 
+  const close = useCallback(() => {
+    leavesList.current = true;
+    setRenameOpen(false);
+    setRemoveOpen(false);
+    reload();
+  }, [reload]);
   const resolved = useCallback(
     (messageKey: string) => {
       notify.success(t(messageKey));
-      setRenaming(null);
-      setRemoveOpen(false);
-      reload();
-      requestAnimationFrame(() => headingRef.current?.focus());
+      close();
     },
-    [notify, reload, t],
+    [close, notify, t],
   );
+  const resolvedMeanwhile = useCallback(() => {
+    notify.info(t('pages.catalogueDuplicates.resolvedMeanwhile'));
+    close();
+  }, [close, notify, t]);
 
   const confirmRemove = async () => {
     if (!removing) return;
@@ -78,18 +83,23 @@ export default function CatalogueDuplicatesCard() {
       await removeCatalogueDuplicate(removing.group.catalogue, removing.row.key);
       resolved('pages.catalogueDuplicates.remove.done');
     } catch (err) {
+      if (isCatalogueEntryResolved(err)) {
+        resolvedMeanwhile();
+        return;
+      }
       const references = getGardenReferences(err);
       if (references === null) handleError(err);
       else notify.error(t('pages.catalogueDuplicates.remove.inUse', { count: references }));
       setRemoveOpen(false);
+      reload();
     } finally {
       setBusy(false);
     }
   };
 
-  const describeRow = (row: CatalogueDuplicateRow, index: number) =>
-    t('pages.catalogueDuplicates.entry', { number: index + 1 }) +
-    (row.created_at ? ` – ${t('pages.catalogueDuplicates.createdAt', { date: formatDate(row.created_at) })}` : '');
+  // Known only once a load has ended well and no other one is under way.
+  const empty = settled && !loading && !error && groups.length === 0;
+  const waiting = groups.length === 0 && !empty && !error;
 
   return (
     <Card variant="outlined" data-testid="catalogue-duplicates-card">
@@ -107,7 +117,7 @@ export default function CatalogueDuplicatesCard() {
           {t('pages.catalogueDuplicates.intro')}
         </Typography>
 
-        {!settled && <LoadingSkeleton variant="card" />}
+        {waiting && <LoadingSkeleton variant="card" />}
         {error && (
           <OptionsLoadError
             onRetry={reload}
@@ -115,7 +125,7 @@ export default function CatalogueDuplicatesCard() {
             data-testid="catalogue-duplicates-error"
           />
         )}
-        {settled && !error && groups.length === 0 && (
+        {empty && (
           <Typography variant="body2" role="status" data-testid="catalogue-duplicates-empty">
             {t('pages.catalogueDuplicates.empty')}
           </Typography>
@@ -157,11 +167,11 @@ export default function CatalogueDuplicatesCard() {
                         data-testid={`catalogue-duplicate-row-${row.key}`}
                       >
                         <Typography variant="body2" sx={{ fontWeight: 'fontWeightMedium' }}>
-                          {describeRow(row, index)}
+                          {entryName(row, index, t)}
                         </Typography>
                         {row.dependents !== null && (
                           <Typography variant="body2" color="text.secondary">
-                            {t('pages.catalogueDuplicates.dependents', { count: row.dependents })}
+                            {t(`pages.catalogueDuplicates.dependents.${group.catalogue}`, { count: row.dependents })}
                           </Typography>
                         )}
                         {differences.length === 0 ? (
@@ -173,12 +183,10 @@ export default function CatalogueDuplicatesCard() {
                             {differences.map(([field, value]) => (
                               <Box key={field} sx={{ mb: 0.5 }}>
                                 <Typography component="dt" variant="caption" color="text.secondary">
-                                  {t(`pages.catalogueDuplicates.fields.${field}`, {
-                                    defaultValue: field.replace(/_/g, ' '),
-                                  })}
+                                  {fieldLabel(field, t)}
                                 </Typography>
                                 <Typography component="dd" variant="body2" sx={{ m: 0, overflowWrap: 'anywhere' }}>
-                                  {valueText(value, t)}
+                                  {valueText(field, value, t)}
                                 </Typography>
                               </Box>
                             ))}
@@ -188,7 +196,10 @@ export default function CatalogueDuplicatesCard() {
                           <Button
                             size="small"
                             startIcon={<EditIcon />}
-                            onClick={() => setRenaming({ group, row })}
+                            onClick={() => {
+                              setRenaming({ group, row, index });
+                              setRenameOpen(true);
+                            }}
                             aria-label={t('pages.catalogueDuplicates.rename.action', {
                               label: group.label,
                               number: index + 1,
@@ -204,7 +215,7 @@ export default function CatalogueDuplicatesCard() {
                             color="error"
                             startIcon={<DeleteIcon />}
                             onClick={() => {
-                              setRemoving({ group, row });
+                              setRemoving({ group, row, index });
                               setRemoveOpen(true);
                             }}
                             aria-label={t('pages.catalogueDuplicates.remove.action', {
@@ -229,10 +240,19 @@ export default function CatalogueDuplicatesCard() {
 
       {renaming && (
         <CatalogueEntryRenameDialog
+          key={renaming.row.key}
+          open={renameOpen}
           catalogue={renaming.group.catalogue}
           row={renaming.row}
-          onClose={() => setRenaming(null)}
+          number={renaming.index + 1}
+          onClose={() => setRenameOpen(false)}
           onRenamed={() => resolved('pages.catalogueDuplicates.rename.done')}
+          onGone={resolvedMeanwhile}
+          onTaken={reload}
+          onExited={() => {
+            setRenaming(null);
+            settleFocus();
+          }}
         />
       )}
       <ConfirmDialog
@@ -240,12 +260,10 @@ export default function CatalogueDuplicatesCard() {
         title={t('pages.catalogueDuplicates.remove.title')}
         message={
           removing
-            ? t(
-                removing.group.catalogue === 'lifecycle_configs'
-                  ? 'pages.catalogueDuplicates.remove.messageLifecycle'
-                  : 'pages.catalogueDuplicates.remove.message',
-                { label: removing.group.label },
-              )
+            ? `${t(`pages.catalogueDuplicates.remove.message.${removing.group.catalogue}`, {
+                label: removing.group.label,
+                entry: entryName(removing.row, removing.index, t),
+              })} ${t('pages.catalogueDuplicates.remove.stays', { count: removing.group.rows.length - 1 })}`
             : ''
         }
         confirmLabel={t('pages.catalogueDuplicates.remove.button')}
@@ -253,6 +271,7 @@ export default function CatalogueDuplicatesCard() {
         loading={busy}
         onConfirm={() => void confirmRemove()}
         onCancel={() => setRemoveOpen(false)}
+        onExited={settleFocus}
       />
     </Card>
   );

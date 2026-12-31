@@ -42,7 +42,8 @@ from app.common.enums import (
     WateringMethod,
     WoodStage,
 )
-from app.domain.engines.catalogue_identity import comparison_key, rows_by_seed_name
+from app.data_access.arango import collections as col
+from app.domain.engines.catalogue_identity import SeedRows
 from app.domain.models.botanical_family import BotanicalFamily, PhRange
 from app.domain.models.lifecycle import GrowthPhase, LifecycleConfig
 from app.domain.models.phase import NutrientProfile, RequirementProfile
@@ -60,9 +61,9 @@ from app.migrations.cultivar_seed import build_cultivar, global_cultivars
 from app.migrations.seed_catalogue_species import catalogue_species, name_held_by_tenant
 from app.migrations.seed_enrichment import fill_empty_fields, keep_known_toxicity
 from app.migrations.seed_ipm_rows import seed_ipm_rows
-from app.migrations.seed_phase_ownership import only_patches_phases, phases_owned_elsewhere
+from app.migrations.seed_phase_ownership import only_patches_phases, phases_owned_elsewhere, replaceable_phases
 from app.migrations.seed_photoperiod_source import resolve_lifecycle_config_species, stamp_steckbrief_photoperiod
-from app.migrations.shipped_rows import mark_shipped, ship
+from app.migrations.shipped_rows import left_alone, mark_shipped, ship
 from app.migrations.yaml_loader import load_yaml
 
 logger = structlog.get_logger()
@@ -546,18 +547,20 @@ def run_seed_plant_info() -> None:  # noqa: C901, PLR0912, PLR0915
 
             # Check if phases are already art-specific
             existing_phases = lifecycle_repo.get_phases_by_lifecycle(lc_key)
-            existing_phase_map = rows_by_seed_name(existing_phases)
+            stored_phases = SeedRows(existing_phases)
             # Update existing phases: descriptions, durations, flags, and profiles
             if sci_name in phase_data:
                 first_phase_name = phase_data[sci_name][0]["phase"]["name"]
-                if comparison_key(first_phase_name) in existing_phase_map:
+                if stored_phases.linked(first_phase_name) is not None or not replaceable_phases(existing_phases):
                     updated_count = 0
                     for phase_entry in phase_data[sci_name]:
                         p = phase_entry["phase"]
                         req = phase_entry["requirement"]
                         nut = phase_entry["nutrient"]
-                        stored_phase = existing_phase_map.get(comparison_key(p["name"]))
-                        if not stored_phase:
+                        stored_phase = stored_phases.shipped(p["name"])
+                        if stored_phase is None:
+                            if (holder := stored_phases.linked(p["name"])) is not None:
+                                left_alone(col.GROWTH_PHASES, p["name"], holder)
                             continue
                         # Patch phase fields
                         changed = stored_phase.shipped_as is None
@@ -767,19 +770,24 @@ def run_seed_plant_info() -> None:  # noqa: C901, PLR0912, PLR0915
         # Only *global* rows are seed-match candidates (SEC-002, #1090): a
         # tenant-owned cultivar of the same name must not suppress the shared
         # catalogue entry for everyone else.
-        existing_cultivars = rows_by_seed_name(global_cultivars(species_repo, sp_key))
+        existing_cultivars = SeedRows(global_cultivars(species_repo, sp_key))
 
         for cv_entry in cv_list:
             cv_name = cv_entry["name"]
-            stored_cultivar = existing_cultivars.get(comparison_key(cv_name))
+            stored_cultivar = existing_cultivars.shipped(cv_name)
             if stored_cultivar is not None:
                 mark_shipped(stored_cultivar, cv_name, species_repo.update_cultivar)
                 logger.info("cultivar_exists", species=sci_name, cultivar=cv_name)
                 continue
 
+            holder = existing_cultivars.linked(cv_name)
+            if holder is not None:
+                left_alone(col.CULTIVARS, cv_name, holder)
+                continue
+
             cultivar = build_cultivar(cv_entry, sp_key)
             ship(cultivar)
-            existing_cultivars[comparison_key(cv_name)] = species_repo.create_cultivar(cultivar)
+            existing_cultivars.add(species_repo.create_cultivar(cultivar))
             logger.info("cultivar_created", species=sci_name, cultivar=cv_name)
 
     # ── S6: Companion planting edges ─────────────────────────────────────

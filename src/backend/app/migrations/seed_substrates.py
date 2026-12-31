@@ -18,23 +18,52 @@ from typing import Any
 import structlog
 
 from app.common.dependencies import get_substrate_repo
-from app.data_access.arango.substrate_repository import ArangoSubstrateRepository
-from app.domain.engines.catalogue_identity import NATURAL_KEYS, comparison_key, rows_by_seed_name
+from app.data_access.arango import collections as col
+from app.domain.engines.catalogue_identity import NATURAL_KEYS, SeedRows, comparison_key
 from app.domain.models.substrate import Substrate
+from app.migrations.shipped_rows import left_alone
 from app.migrations.yaml_loader import load_yaml
 
 logger = structlog.get_logger()
+
+_SEPARATOR = " | "
 
 
 def _seed_name(substrate: Substrate) -> str:
     """The parts of the natural key in one string: a substrate has no single field that names it."""
     row = substrate.model_dump(mode="json")
-    return " | ".join(comparison_key(row[part.field]) for part in NATURAL_KEYS["substrates"].parts)
+    return _SEPARATOR.join(str(row[part.field] or "") for part in NATURAL_KEYS["substrates"].parts)
 
 
-def _existing_substrates(repo: ArangoSubstrateRepository) -> dict[str, Substrate]:
-    """The global (seeded) substrates by seed name, never a tenant's mix."""
-    return rows_by_seed_name(repo.get_global_substrates(), _seed_name)
+def _folded(seed_name: str) -> str:
+    return _SEPARATOR.join(comparison_key(part) for part in seed_name.split(_SEPARATOR))
+
+
+def _name_before_the_update(substrate: Substrate) -> tuple[str, str]:
+    """What this loader told substrates apart by before F-55: the brand counted only without a German name."""
+    return substrate.type.value, substrate.name_de or substrate.brand or ""
+
+
+def _find_shipped(stored: list[Substrate], seeds: list[Substrate]) -> dict[str, Substrate]:
+    """``seed name -> the row this loader shipped``.
+
+    On the first start after the update no row carries ``shipped_as``. A row whose brand was edited since it was
+    shipped is then recognised once more the way the loader did it before; afterwards the mark says it.
+    """
+    rows = SeedRows(stored, _seed_name, _folded)
+    found = {name: row for seed in seeds if (row := rows.shipped(name := _seed_name(seed))) is not None}
+    if any(row.shipped_as for row in stored):
+        return found
+    taken = {row.key for row in found.values()}
+    earlier: dict[tuple[str, str], Substrate] = {}
+    for row in stored:
+        if row.key not in taken:
+            earlier.setdefault(_name_before_the_update(row), row)
+    for seed in seeds:
+        name = _seed_name(seed)
+        if rows.linked(name) is None and (row := earlier.pop(_name_before_the_update(seed), None)) is not None:
+            found[name] = row
+    return found
 
 
 def run_seed_substrates() -> None:
@@ -42,22 +71,28 @@ def run_seed_substrates() -> None:
     repo = get_substrate_repo()
     data = load_yaml("substrates.yaml")
     raw_substrates: list[dict[str, Any]] = data.get("substrates", [])
+    seeds = [Substrate.model_validate(raw) for raw in raw_substrates]
 
-    existing = _existing_substrates(repo)
+    # The global (seeded) substrates, never a tenant's mix.
+    stored = repo.get_global_substrates()
+    shipped = _find_shipped(stored, seeds)
+    rows = SeedRows(stored, _seed_name, _folded)
 
     created = 0
-    for raw in raw_substrates:
-        substrate = Substrate.model_validate(raw)
+    for substrate in seeds:
         seed_name = _seed_name(substrate)
-        stored = existing.get(seed_name)
-        if stored is not None:
-            if stored.shipped_as is None:
-                stored.shipped_as = seed_name
-                repo.update_substrate(stored.key or "", stored)
+        known = shipped.get(seed_name)
+        if known is not None:
+            if known.shipped_as is None:
+                repo.mark_substrate_shipped(known.key or "", seed_name)
+            continue
+        holder = rows.linked(seed_name)
+        if holder is not None:
+            left_alone(col.SUBSTRATES, seed_name, holder)
             continue
 
         substrate.shipped_as = seed_name
-        existing[seed_name] = repo.create_substrate(substrate)
+        rows.add(repo.create_substrate(substrate))
         created += 1
         logger.info(
             "substrate_seeded",

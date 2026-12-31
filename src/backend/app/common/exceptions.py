@@ -139,6 +139,7 @@ class CatalogueDuplicateError(DuplicateError):
         super().__init__(entity, field, existing)
         self.message = f"A shared {entity} '{existing}' already exists."
         self.args = (self.message,)
+        self.details = [{**detail, "existing": existing} for detail in self.details]
 
 
 class WriteConflictError(KamerplanterError):
@@ -1618,6 +1619,20 @@ class ResourceInUseError(KamerplanterError):
             status_code=409,
             details=[{"field": "key", "reason": reason, "code": "RESOURCE_IN_USE"}],
         )
+
+
+class CatalogueEntryNotDuplicatedError(ResourceInUseError):
+    """The shared catalogue row is the only one of its name by now, so there is nothing to resolve (F-55, #3393)."""
+
+    def __init__(self, entity: str) -> None:
+        super().__init__(entity, "it is the only shared entry of its name")
+        self.details = [
+            {
+                "field": "key",
+                "reason": "it is the only shared entry of its name",
+                "code": "catalogue_entry_not_duplicated",
+            }
+        ]
 
 
 class CatalogueEntryInUseError(ResourceInUseError):

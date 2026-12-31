@@ -181,7 +181,8 @@ const INDIRECT_LOOKUP_SHAPES: { name: string; test: (expression: string) => bool
     test: (e) => /^`\$\{(?:base|listPrefix|empty|boundaryTexts)\}\.[\s\S]*`$/.test(e),
     coverage:
       'the head is a prop/parameter; the prefixes the callers pass are key-shaped literals checked by ' +
-      'layer 3, the suffix is not checked against them',
+      'layer 3, the suffix is not checked against them; those of catalogueEntryFields.json, with every ' +
+      'suffix, by test_catalogue_entry_labels.py in the backend',
   },
   {
     name: 'fallback array',
