@@ -1,7 +1,7 @@
 ---
 id: F-27
 title: Verlauf-Tab an der Pflanze
-status: ready
+status: in_progress
 roadmap_item: R-23
 sprint: 10
 created: 2026-11-17
