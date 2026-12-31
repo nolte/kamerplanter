@@ -92,9 +92,9 @@ Completion-Transition → 4 Freeze); ADR-008 wird dabei von `Proposed` auf
 `Accepted` gehoben.
 
 - [ ] F-7 — Jede Wiederholung durch die eine RecurrenceEngine — abschluss-verankert (`unify-recurrence-engine`) — Sprint 13
-- [ ] F-8 — Jeder Propagations-Write durch den einen NotificationPropagationService (`unify-notification-propagation`) — Sprint 11
-- [ ] F-37 — Verschobene und neu angelegte Termine ziehen ihre Benachrichtigung nach (`propagate-moved-due-dates`) — Sprint 11
-- [ ] F-10 — Grenzen einfrieren — Gate für Benachrichtigungs-Writes, BACKEND.md, ADR-008 in der Doku (`freeze-recurrence-propagation-boundaries`) — Sprint 11
+- [x] F-8 — Jeder Propagations-Write durch den einen NotificationPropagationService (`unify-notification-propagation`) — Sprint 11
+- [x] F-37 — Verschobene und neu angelegte Termine ziehen ihre Benachrichtigung nach (`propagate-moved-due-dates`) — Sprint 11
+- [x] F-10 — Grenzen einfrieren — Gate für Benachrichtigungs-Writes, BACKEND.md, ADR-008 in der Doku (`freeze-recurrence-propagation-boundaries`) — Sprint 11
 - [x] F-9 — Ein atomarer Abschluss-Übergang für Aufgabe, Erinnerung und Benachrichtigung (`atomic-completion-transition`) — Sprint 12
 
 <!-- Herkunft: Issue #1061 (issue-orchestrate → roadmap-plan, 2026-08-09).
