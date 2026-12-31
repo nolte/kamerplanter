@@ -402,16 +402,11 @@ class ArangoTankRepository(BaseArangoRepository[Tank], ITankRepository):
         The level in percent is the one :meth:`count_below_threshold` judges: the latest state that carries it.
         """
         self._require_tenant_key(tenant_key, "list_readings")
-        query = (
-            """
+        query = f"""
         FOR tank IN @@tanks
           FILTER tank.tenant_key == @tenant_key
-          LET percent = """
-            + _latest_level("fill_level_percent")
-            + """
-          LET liters = """
-            + _latest_level("fill_level_liters")
-            + """
+          LET percent = {_latest_level("fill_level_percent")}
+          LET liters = {_latest_level("fill_level_liters")}
           LET schedules = (
             FOR s IN @@schedules
               FILTER s.tank_key == tank._key AND s.is_active == true
@@ -424,7 +419,7 @@ class ArangoTankRepository(BaseArangoRepository[Tank], ITankRepository):
               COLLECT kind = l.maintenance_type AGGREGATE at = MAX(DATE_TIMESTAMP(l.performed_at))
               RETURN [kind, DATE_ISO8601(at)]
           )
-          RETURN {
+          RETURN {{
             tank_key: tank._key,
             tank_name: tank.name,
             low_threshold_percent: tank.low_threshold_percent != null
@@ -436,9 +431,8 @@ class ArangoTankRepository(BaseArangoRepository[Tank], ITankRepository):
             fill_liters_at: liters.at,
             schedules: schedules,
             last_performed: ZIP(performed[*][0], performed[*][1])
-          }
+          }}
         """
-        )
         bind_vars = {
             "@tanks": self._collection_name,
             "@states": col.TANK_STATES,
@@ -464,14 +458,11 @@ class ArangoTankRepository(BaseArangoRepository[Tank], ITankRepository):
         empty-tenant sentinel is rejected up-front (SEC-B4).
         """
         self._require_tenant_key(tenant_key, "count_below_threshold")
-        query = (
-            """
+        query = f"""
         RETURN LENGTH(
           FOR tank IN @@tanks
             FILTER tank.tenant_key == @tenant_key
-            LET latest_fill = """
-            + _latest_level("fill_level_percent")
-            + """.level
+            LET latest_fill = {_latest_level("fill_level_percent")}.level
             LET threshold = tank.low_threshold_percent != null
               ? tank.low_threshold_percent
               : @default_threshold
@@ -479,7 +470,6 @@ class ArangoTankRepository(BaseArangoRepository[Tank], ITankRepository):
             RETURN 1
         )
         """
-        )
         bind_vars = {
             "@tanks": self._collection_name,
             "@states": col.TANK_STATES,
