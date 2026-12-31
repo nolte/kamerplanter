@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link as RouterLink } from 'react-router-dom';
 import Avatar from '@mui/material/Avatar';
@@ -27,6 +27,7 @@ const PHOTO_PX = 48;
 
 function PlantPhoto({ uri }: { uri: string | null | undefined }) {
   const [failed, setFailed] = useState(false);
+  const fail = useCallback(() => setFailed(true), []);
   if (!uri || failed) {
     return (
       <Avatar variant="rounded" aria-hidden="true" sx={{ width: PHOTO_PX, height: PHOTO_PX }}>
@@ -36,7 +37,7 @@ function PlantPhoto({ uri }: { uri: string | null | undefined }) {
   }
   return (
     <Box sx={{ width: PHOTO_PX, height: PHOTO_PX, flexShrink: 0, borderRadius: 1, overflow: 'hidden' }}>
-      <AuthImage uri={uri} alt="" onError={() => setFailed(true)} />
+      <AuthImage uri={uri} alt="" onError={fail} />
     </Box>
   );
 }

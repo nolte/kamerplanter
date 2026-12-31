@@ -10,6 +10,7 @@ import OptionsLoadError from '@/components/common/OptionsLoadError';
 import type { WidgetConfigRule } from '@/config/dashboardWidgetCatalog';
 import { useAsyncOptions } from '@/hooks/useAsyncOptions';
 import type { ConfigError } from '@/lib/widgetConfig';
+import { compareText } from '@/utils/formatting';
 
 interface WidgetConfigFieldProps {
   name: string;
@@ -53,7 +54,7 @@ function LocationField({ name, value, autoFocus, onChange }: WidgetConfigFieldPr
   const known = settled && !loading && !error;
   const gone = known && selected !== null && !labels.has(selected);
   const labelOf = (key: string) => labels.get(key) ?? t('dashboard.config.location.goneOption');
-  const keys = [...labels.keys()].sort((a, b) => labelOf(a).localeCompare(labelOf(b)));
+  const keys = [...labels.keys()].sort((a, b) => compareText(labelOf(a), labelOf(b)));
 
   return (
     <>
