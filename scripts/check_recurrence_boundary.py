@@ -27,7 +27,8 @@ A **site** is one of these ways to move a date or datetime:
 
 * ``base ± timedelta(...)``, also ``+=``/``-=``, ``timedelta(days=1) * n``, under an
   import alias, and with the duration behind a name the module binds
-  (``step = timedelta(...)``; ``step: timedelta``; ``self._step``);
+  (``step = timedelta(...)``; ``step: timedelta``; ``self._step``; ``td = timedelta``;
+  ``step, unit = timedelta(...), "day"``; ``last + (step := timedelta(...))``);
 * the same with ``relativedelta``;
 * a calendar part computed in place: ``day.replace(month=day.month + n)``,
   ``date(year + 1, month, day)``;
@@ -69,6 +70,11 @@ not arithmetic on dates:
   recovery window. These *are* one date derived from another, but nothing about
   them repeats.
 
+None of them counts *by itself*. The scan reads names, not intent: inside a function whose
+name says ``next``, ``due``, ``upcoming``, ``occurrence``, ``snooze`` or ``postpone``, a TTL or a
+lookback is reported like a cadence and needs the marker described below. So does one bound
+to such a name (``due_cutoff = now - timedelta(...)``).
+
 The line between the last group and a real cadence is a judgement, and where the
 words happen to collide (``safety_interval_days`` reads as a cadence and is not
 one) the answer is written **at the site**, not hidden in this file — see the
@@ -105,15 +111,18 @@ one-directional (they *under*-count, so nothing can fake progress):
 * **A duration from elsewhere.** A duration that arrives through an unannotated
   parameter or an import is not recognised; only what the module itself binds or
   annotates as ``timedelta`` is.
+* **A number from elsewhere.** ``n = schedule.interval_days`` is followed to
+  ``timedelta(days=n)`` inside its own function and the functions nested in it. A number that
+  arrives as a parameter, a loop variable (``for n in schedule.intervals``), an attribute
+  (``self._n``) or a dictionary entry says only what its own name says.
+* **A constructor behind a call**: ``partial(timedelta, days=n)``, ``getattr(dt, "timedelta")``.
 * **A cadence behind a helper.** ``self._advance(base, schedule)`` hides the
   arithmetic in a callee this scan attributes to that callee, not to the caller —
   and if the callee's names carry none of the three signals, to nobody.
 * **A cadence with anonymous names.** ``base + timedelta(days=n)`` inside a
   function called ``_step`` carries no signal at all and is invisible.
-* **Anything outside the scan root** (default ``src/backend/app``), the frontend
-  above all. One place there computes a next date: the plant page adds the watering
-  interval to the last confirmation when the plant has no open watering task
-  (``PlantInstanceDetailPage.tsx``, reported in #1061).
+* **Anything outside the scan root** (default ``src/backend/app``). The frontend has a
+  guard of its own, ``src/frontend/src/test/guards/recurringDatesComeFromTheServer.test.ts``.
 
 So a green run says that no *known spelling* advances a cadence outside the engine. That
 each path gets its date from the engine is pinned by
@@ -292,10 +301,11 @@ class Durations:
     """Which expressions of one module are durations, and which words say what they are made of.
 
     A name counts module-wide: ``step`` bound to a duration in one function makes every ``step`` of the module one.
-    That over-reports rather than misses, and a false hit still needs one of the signals.
+    That over-reports rather than misses, and a false hit still needs one of the signals. A plain number
+    (``n = schedule.interval_days``) counts only where it is visible: in its own function and those inside it.
     """
 
-    def __init__(self, nodes: list[ast.AST]) -> None:
+    def __init__(self, nodes: list[ast.AST], ranges: list[tuple[int, int, str]]) -> None:
         self._constructors = set(DURATION_CALLS)
         #: Name -> the expressions it is bound to; an annotated parameter has none.
         self._bound: dict[str, list[ast.expr]] = {}
@@ -304,12 +314,22 @@ class Durations:
                 self._constructors |= {a.asname for a in node.names if a.asname and a.name in DURATION_CALLS}
             elif isinstance(node, ast.arg) and node.annotation is not None and self._names_a_duration(node.annotation):
                 self._bound.setdefault(node.arg, [])
+        bindings: list[tuple[str, ast.expr]] = []
+        #: Name -> ``(first line, last line, expression)``: where a binding is visible, and what it binds.
+        self._visible: dict[str, list[tuple[int, int, ast.expr]]] = {}
+        for node in nodes:
+            for name, value in self._bindings(node):
+                bindings.append((name, value))
+                start, end = _innermost_range(ranges, node.lineno)  # type: ignore[attr-defined]
+                self._visible.setdefault(name, []).append((start, end, value))
         # A name may be bound to another name, so repeat until nothing is added.
-        bindings = [pair for node in nodes for pair in self._bindings(node)]
         grew = True
         while grew:
             grew = False
             for name, value in bindings:
+                if self._name_of(value) in self._constructors and name not in self._constructors:
+                    self._constructors.add(name)
+                    grew = True
                 if value not in self._bound.get(name, []) and self.is_duration(value):
                     self._bound.setdefault(name, []).append(value)
                     grew = True
@@ -320,10 +340,23 @@ class Durations:
             targets: list[ast.expr] = list(node.targets)
         elif isinstance(node, (ast.AnnAssign, ast.NamedExpr)) and node.value is not None:
             targets = [node.target]
+        elif isinstance(node, ast.AugAssign):
+            # `m += 1` binds `m` to `m + 1`.
+            return Durations._bound_names(node.target, ast.BinOp(node.target, node.op, node.value))
         else:
             return []
         assert node.value is not None
-        return [(name, node.value) for name in (target_name(t).rsplit(".", 1)[-1] for t in targets) if name]
+        return [pair for target in targets for pair in Durations._bound_names(target, node.value)]
+
+    @staticmethod
+    def _bound_names(target: ast.expr, value: ast.expr) -> list[tuple[str, ast.expr]]:
+        """``(name, expression)`` of one target; ``a, b = x, y`` pairs them, ``a, b = f()`` gives both the call."""
+        if isinstance(target, (ast.Tuple, ast.List)):
+            paired = isinstance(value, (ast.Tuple, ast.List)) and len(value.elts) == len(target.elts)
+            values = value.elts if paired else [value] * len(target.elts)  # type: ignore[attr-defined]
+            return [pair for t, v in zip(target.elts, values, strict=True) for pair in Durations._bound_names(t, v)]
+        name = target_name(target).rsplit(".", 1)[-1]
+        return [(name, value)] if name else []
 
     def _names_a_duration(self, annotation: ast.expr) -> bool:
         return any(name in DURATION_CALLS for name in identifier_names(annotation))
@@ -349,14 +382,26 @@ class Durations:
             )
         if isinstance(node, ast.UnaryOp):
             return self.is_duration(node.operand)
+        if isinstance(node, ast.NamedExpr):
+            return self.is_duration(node.value)
         if isinstance(node, ast.IfExp):
             return self.is_duration(node.body) or self.is_duration(node.orelse)
         return self._name_of(node) in self._bound
 
-    def words(self, node: ast.AST) -> frozenset[str]:
+    def behind(self, node: ast.expr, line: int) -> list[ast.expr]:
+        """*node* and every expression bound to a plain name in it, as far as it is visible at *line*."""
+        found, seen = [node], set()
+        for current in found:
+            for child in ast.walk(current):
+                if isinstance(child, ast.Name) and child.id not in seen:
+                    seen.add(child.id)
+                    found += [value for start, end, value in self._visible.get(child.id, []) if start <= line <= end]
+        return found
+
+    def words(self, node: ast.expr, line: int) -> frozenset[str]:
         """The vocabulary of a duration, that of the expressions behind its names included."""
         found: set[str] = set()
-        queue, seen = [node], set()
+        queue, seen = self.behind(node, line), set()
         while queue:
             current = queue.pop()
             for name in identifier_names(current):
@@ -378,6 +423,11 @@ def function_ranges(nodes: list[ast.AST]) -> list[tuple[int, int, str]]:
             ranges.append((node.lineno, node.end_lineno or node.lineno, node.name))
     # Narrowest range last, so a linear scan ends on the innermost enclosing one.
     return sorted(ranges, key=lambda entry: entry[1] - entry[0], reverse=True)
+
+
+def _innermost_range(ranges: list[tuple[int, int, str]], line: int) -> tuple[int, int]:
+    """First and last line of the innermost function containing *line*; the whole module without one."""
+    return next(((start, end) for start, end, _ in reversed(ranges) if start <= line <= end), (0, sys.maxsize))
 
 
 def enclosing_function(ranges: list[tuple[int, int, str]], line: int) -> str:
@@ -481,8 +531,8 @@ def _computes(node: ast.expr) -> bool:
     return any(isinstance(sub, ast.BinOp) and isinstance(sub.op, (ast.Add, ast.Sub)) for sub in ast.walk(node))
 
 
-def _moved_part(node: ast.Call) -> bool:
-    """Whether *node* builds a date from a year, month, day or running count it computes in place."""
+def _moved_part(node: ast.Call, durations: Durations) -> bool:
+    """Whether *node* builds a date from a year, month, day or running count computed there or behind a name."""
     name = called_name(node)
     parts = [keyword.value for keyword in node.keywords if keyword.arg in CALENDAR_PARTS]
     if name in CALENDAR_CALLS:
@@ -491,7 +541,7 @@ def _moved_part(node: ast.Call) -> bool:
         parts += node.args[:1]
     elif name != "replace":
         return False
-    return any(_computes(part) for part in parts)
+    return any(_computes(source) for part in parts for source in durations.behind(part, node.lineno))
 
 
 def _aql_words(text: str) -> frozenset[str]:
@@ -532,10 +582,12 @@ def _strings(tree: ast.Module) -> list[tuple[int, str]]:
     return found
 
 
-def _shifts(tree: ast.Module, nodes: list[ast.AST]) -> list[tuple[int, frozenset[str], str]]:
+def _shifts(
+    tree: ast.Module, nodes: list[ast.AST], ranges: list[tuple[int, int, str]]
+) -> list[tuple[int, frozenset[str], str]]:
     """Every moved date in the module as ``(line, words of what it is moved by, binding)``."""
     bindings = binding_map(nodes)
-    durations = Durations(nodes)
+    durations = Durations(nodes, ranges)
     found: list[tuple[int, frozenset[str], str]] = []
     for node in nodes:
         if isinstance(node, ast.AugAssign):
@@ -544,14 +596,14 @@ def _shifts(tree: ast.Module, nodes: list[ast.AST]) -> list[tuple[int, frozenset
                 and durations.is_duration(node.value)
                 and not durations.is_duration(node.target)
             ):
-                found.append((node.lineno, durations.words(node.value), target_name(node.target)))
+                found.append((node.lineno, durations.words(node.value, node.lineno), target_name(node.target)))
         elif isinstance(node, ast.BinOp) and isinstance(node.op, (ast.Add, ast.Sub)):
             for side, other in ((node.right, node.left), (node.left, node.right)):
                 if durations.is_duration(side) and not durations.is_duration(other):
-                    found.append((node.lineno, durations.words(side), bindings.get(id(node), "")))
+                    found.append((node.lineno, durations.words(side, node.lineno), bindings.get(id(node), "")))
                     break
-        elif isinstance(node, ast.Call) and _moved_part(node):
-            found.append((node.lineno, durations.words(node), bindings.get(id(node), "")))
+        elif isinstance(node, ast.Call) and _moved_part(node, durations):
+            found.append((node.lineno, durations.words(node, node.lineno), bindings.get(id(node), "")))
     for line, text in _strings(tree):
         if _AQL_SHIFT.search(text):
             # The variable holding a query says nothing about the date inside it.
@@ -593,7 +645,7 @@ def scan_source(path: Path, source: str) -> list[Site]:
         detail = lines[line - 1].strip() if 0 < line <= len(lines) else ""
         sites.append(Site(path, line, kinds, enclosing_function(ranges, line), detail, reason))
 
-    for line, words, binding in _shifts(tree, nodes):
+    for line, words, binding in _shifts(tree, nodes, ranges):
         kinds: list[str] = []
         if words & CADENCE_TOKENS:
             kinds.append("cadence_operand")

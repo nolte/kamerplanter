@@ -229,12 +229,35 @@ class TestEverySpelling:
             "return db.execute(\"RETURN DATE_ADD(@last, @interval_days, 'day')\")",
             "return db.execute(\"RETURN date_subtract(@last, -1 * s.interval_days, 'day')\")",
             "return db.execute(f\"RETURN DATE_ADD(@last, {schedule.interval_days}, 'day')\")",
+            # The number, the constructor or the calendar part behind a name of the same function.
+            "n = schedule.interval_days\n    return last + timedelta(days=n)",
+            "n = schedule.interval_days\n    while last < db:\n        last += timedelta(days=n)\n    return last",
+            "a = schedule.interval_days\n    n = max(a, 1)\n    return last + timedelta(days=n)",
+            "n: int = schedule.interval_days\n    step = timedelta(days=n)\n    return last + step",
+            "n, unit = schedule.interval_days, 'day'\n    return last + timedelta(days=n)",
+            "return last + (step := timedelta(days=schedule.interval_days))",
+            "td = timedelta\n    return last + td(days=schedule.interval_days)",
+            "td = dt.timedelta\n    return last + td(days=schedule.interval_days)",
+            "step, unit = timedelta(days=schedule.interval_days), 'day'\n    return last + step",
+            "y = last.year + schedule.interval_years\n    return last.replace(year=y)",
+            "m = last.month\n    m += schedule.interval_months\n    return date(last.year, m, 1)",
         ],
     )
     def test_a_cadence_is_seen(self, body: str) -> None:
         sites = _spelled(body, "compute(self, last, schedule, db)")
         assert kinds_at(sites) == {"cadence_operand"}
         assert not any(site.justified for site in sites)
+
+    def test_a_calendar_part_behind_a_name_is_seen(self) -> None:
+        sites = _spelled("y = last.year + 1\n    return last.replace(year=y)", "next_flowering(last)")
+        assert kinds_at(sites) == {"occurrence_context"}
+
+    def test_a_number_of_another_function_says_nothing_about_this_one(self) -> None:
+        source = (
+            "from datetime import timedelta\n\ndef a(s):\n    n = s.interval_days\n    return n\n\n"
+            "def b(now, n):\n    return now - timedelta(days=n)\n"
+        )
+        assert scan(source) == []
 
     def test_an_import_alias_is_seen_through(self) -> None:
         sites = scan(
