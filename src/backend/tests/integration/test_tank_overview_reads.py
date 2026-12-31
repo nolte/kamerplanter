@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
@@ -23,6 +23,9 @@ pytestmark = [
 _DB_NAME = run_database_name("tank_overview_reads")
 T = "ten_a"
 OTHER = "ten_b"
+#: A garden whose tanks Home Assistant has reported on for a while.
+LONG = "ten_long"
+LONG_STATES = 3000
 
 
 @pytest.fixture(scope="module")
@@ -88,6 +91,22 @@ def _seed(database: Any) -> None:
         _log("old", "cleaning", 7),
         _log("foreign", "cleaning", 7),
     )
+    insert(col.TANKS, *(_tank(key, LONG) for key in ("percent", "liters", "ph_only", "one_second")))
+    begin = datetime(2026, 1, 1, tzinfo=UTC)
+    for tank, metric in (("percent", "fill_level_percent"), ("liters", "fill_level_liters"), ("ph_only", "ph")):
+        insert(
+            col.TANK_STATES,
+            *(
+                {"tank_key": tank, "recorded_at": (begin + timedelta(minutes=5 * i)).isoformat(), metric: 7}
+                for i in range(LONG_STATES)
+            ),
+        )
+    # The two spellings the writers leave: the base repository's and Pydantic's. As text the older one is the last.
+    insert(
+        col.TANK_STATES,
+        {"tank_key": "one_second", "recorded_at": "2026-04-05T09:00:00.500000+00:00", "fill_level_percent": 80},
+        {"tank_key": "one_second", "recorded_at": "2026-04-05T09:00:00Z", "fill_level_percent": 10},
+    )
 
 
 def _at(day: int) -> datetime:
@@ -123,3 +142,46 @@ def test_low_agrees_with_the_number_of_the_summary(db, tenant: str) -> None:
 def test_no_garden_reads_nothing(db) -> None:
     with pytest.raises(ValueError, match="tenant"):
         ArangoTankRepository(db).list_readings(tenant_key="")
+
+
+def test_two_readings_in_one_second_are_ordered_by_the_instant(db) -> None:
+    repo = ArangoTankRepository(db)
+    readings = {r.tank_key: r for r in repo.list_readings(tenant_key=LONG)}
+
+    assert readings["one_second"].fill_level_percent == 80
+    # Only ``percent`` (7 %) is low.
+    assert repo.count_below_threshold(LONG) == 1
+
+
+class _RecordingAql:
+    """Hands every statement on and keeps it."""
+
+    def __init__(self, db: Any) -> None:
+        self._db = db
+        self.aql = self
+        self.statements: list[tuple[str, dict[str, Any]]] = []
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._db, name)
+
+    def execute(self, query: str, bind_vars: dict[str, Any]) -> Any:
+        self.statements.append((query, bind_vars))
+        return self._db.aql.execute(query, bind_vars=bind_vars)
+
+
+@pytest.mark.parametrize("read", ["list_readings", "count_below_threshold"])
+def test_the_latest_level_is_found_without_reading_every_state(db, read: str) -> None:
+    """The count runs with every dashboard summary, and a year of five-minute states is 105 000 rows per tank.
+
+    ``ph_only`` never reported a level: the search must not walk its states to find that out.
+    """
+    recording = _RecordingAql(db)
+    getattr(ArangoTankRepository(recording), read)(tenant_key=LONG)
+    [(query, bind_vars)] = recording.statements
+
+    nodes = [n for n in db.aql.explain(query, bind_vars=bind_vars)["nodes"] if n.get("collection") == col.TANK_STATES]
+    assert {n["type"] for n in nodes} == {"IndexNode"}
+    assert ["tank_key", "recorded_at"] in [index["fields"] for n in nodes for index in n["indexes"]]
+
+    statistics = db.aql.execute(query, bind_vars=bind_vars, profile=True).statistics()
+    assert statistics["scanned_index"] + statistics["scanned_full"] < 100

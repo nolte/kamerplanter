@@ -123,7 +123,12 @@ _PLACEHOLDER = "__EXPR__"
 #: function)``, each with the reason. An entry is a decision someone wrote down,
 #: and :func:`test_every_allowlist_entry_still_matches_a_site` keeps an entry
 #: from outliving its site — the repair of a listed site must delete its entry.
-_ALLOWLIST: dict[tuple[str, str], str] = {}
+_ALLOWLIST: dict[tuple[str, str], str] = {
+    ("data_access/arango/tank_repository.py", "_latest_level"): (
+        "narrows by the index to the states of the newest second - every writer stores UTC - and the instant decides "
+        "between those (pinned by test_two_readings_in_one_second_are_ordered_by_the_instant)"
+    ),
+}
 
 #: ``.filter(field, op, value)`` calls with a non-literal field. They forward
 #: :data:`FilterTriple` lists; the literal triples are checked where written.
@@ -138,6 +143,9 @@ _PASS_THROUGH: dict[tuple[str, str], str] = {
 #: name is built in Python and this guard cannot read it. Pinned so that a new
 #: one is a diff to this file, not a silent narrowing.
 _EXPECTED_UNRESOLVED: dict[tuple[str, str], str] = {
+    ("data_access/arango/tank_repository.py", "_latest_level"): (
+        "s.{aql_field(field)} > null: the field is one of the two fill levels (a Literal), a number"
+    ),
     ("data_access/arango/query_builder.py", "build_list"): (
         "SORT {self._sort}: the key is AQLBuilder.sort's output, which sorts_as_instant decides "
         "(pinned by test_the_builder_sorts_timestamps_as_instants)"
