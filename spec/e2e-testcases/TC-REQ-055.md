@@ -255,7 +255,9 @@ sind je Fall frisch zu erzeugen.
 **Priority**: P2
 **Category**: Anzeige
 **Preconditions**:
-- Seed-Satz „Profil", Lena, Mona hat 3 Fotos, 12× Gießen, einen Phasenwechsel (zeitbasiert); Profil von Mona angelegt
+- Seed-Satz „Profil", Lena, Mona hat 3 Fotos, 12× Gießen, einen Phasenwechsel (zeitbasiert)
+- Die Daten sind **nach** Einführung des Ereignis-Recorders (F-25) über die API angelegt; aus dem Bestand nachgetragene Ereignisse (F-26) tragen „nachgetragen" statt „Mensch"
+- Den zeitbasierten Phasenwechsel legt der Seed an: `check_auto_transitions` ist absichtlich nicht eingeplant
 
 **Testschritte**:
 1. Lena öffnet den Tab „Verlauf" auf Monas Detailseite
