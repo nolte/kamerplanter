@@ -1,6 +1,6 @@
-from collections.abc import Callable, Collection, Iterator
+from collections.abc import Callable, Collection, Iterator, Sequence
 from datetime import UTC, datetime
-from typing import Any, ClassVar, Literal
+from typing import Any, ClassVar, Literal, cast
 
 import structlog
 from arango.database import StandardDatabase
@@ -602,6 +602,20 @@ class BaseArangoRepository[TModel: BaseModel]:
                     self.verify_entity_ownership(collection, value, tenant_key)
             else:
                 self.verify_entities_ownership(collection, value, tenant_key)
+
+    def _verify_owned_references_of(self, models: Sequence[BaseModel]) -> None:
+        """:meth:`_verify_owned_references` for many rows of one tenant: one read per collection, not one per row."""
+        if not self._owned_reference_fields:
+            return
+        tenants = {getattr(model, "tenant_key", "") or "" for model in models}
+        if len(tenants) != 1 or "" in tenants:
+            raise ValueError(f"{self._collection_name}: rows written together belong to exactly one tenant (#948).")
+        for field, collection in self._owned_reference_fields.items():
+            keys: list[str] = []
+            for model in models:
+                value = getattr(model, field, None)
+                keys.extend([value] if isinstance(value, str) else value or [])
+            self.verify_entities_ownership(collection, keys, next(iter(tenants)))
 
     @staticmethod
     def _reference_identity(value: Any) -> Any:
@@ -1256,6 +1270,37 @@ class BaseArangoRepository[TModel: BaseModel]:
         self._verify_owned_references(model)
         return self._wrap(self._insert_doc(model, default_now_fields=default_now_fields))
 
+    def create_many(self, models: Sequence[TModel], *, default_now_fields: tuple[str, ...] = ()) -> list[TModel]:
+        """:meth:`create` for many documents of one tenant in ONE request, in the order given (#3493).
+
+        For a repository built on the handle of a transaction: there one refused document takes back all of them.
+        """
+        if not models:
+            return []
+        self._verify_owned_references_of(models)
+        rows = [self._insert_payload(model, default_now_fields=default_now_fields) for model in models]
+        stored = self._insert_rows(self._collection_name, rows)
+        for doc in stored:
+            self._report_change(SourceAction.CREATED, doc["_key"], doc)
+        return self._wrap_many([self._from_doc(doc) for doc in stored])
+
+    def _insert_rows(self, collection_name: str, rows: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
+        """Insert *rows* in one request and raise on the first one the server refuses, never an inline error list."""
+        if collection_name in NATURAL_KEYS:
+            raise ValueError(f"{collection_name}: catalogue rows are named one by one; use create (F-55).")
+        if not rows:
+            return []
+        try:
+            results = self._db.collection(collection_name).insert_many(
+                rows, return_new=True, raise_on_document_error=True
+            )
+        except ArangoServerError as exc:
+            mapped = conflict_error_for(exc, entity=collection_name)
+            if mapped is not None:
+                raise mapped from exc
+            raise
+        return [result["new"] for result in cast("list[dict[str, Any]]", results)]
+
     def update(self, key: str, model: TModel) -> TModel:
         """Replace a document from a full model, re-validating it first (#968).
 
@@ -1395,6 +1440,14 @@ class BaseArangoRepository[TModel: BaseModel]:
                 raise mapped from exc
             raise
         return result["new"]
+
+    def insert_edges(self, edge_collection: str, edges: Sequence[tuple[str, str, dict[str, Any]]]) -> None:
+        """:meth:`create_edge` for many ``(from, to, attributes)`` in one request."""
+        now = self._now()
+        self._insert_rows(
+            edge_collection,
+            [{"_from": source, "_to": target, "created_at": now, **data} for source, target, data in edges],
+        )
 
     def create_edge_if_absent(
         self,

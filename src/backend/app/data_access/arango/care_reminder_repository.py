@@ -1,4 +1,4 @@
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import date, datetime
 from typing import Any, cast
 
@@ -178,6 +178,9 @@ class ArangoCareReminderRepository(BaseArangoRepository[CareProfile], ICareRemin
 
     def create_confirmation(self, confirmation: CareConfirmation) -> CareConfirmation:
         return self._confirmations.create(confirmation)
+
+    def create_confirmations(self, confirmations: Sequence[CareConfirmation]) -> None:
+        self._confirmations.create_many(confirmations)
 
     def create_confirmation_logged(
         self,

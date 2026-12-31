@@ -160,7 +160,7 @@ def test_an_unreadable_run_plan_is_no_plan_for_a_watering_event() -> None:
     (event,) = world.created
     assert event.nutrient_plan_key is None
     assert event.application_method == "drench"
-    world.feeding.create.assert_not_called()
+    world.feeding.create_many.assert_not_called()
     world.plans.get_readable_or_raise.assert_called_once_with("plan_b", tenant_key=OWN)
 
 
@@ -185,7 +185,7 @@ def test_a_watering_event_and_its_feeding_events_leave_out_a_foreign_plant_on_a_
     world.events.confirm_watering(RUN, "", tenant_key=OWN, user_key="u1")
     (event,) = world.created
     assert event.plant_keys == ["p_own"]
-    assert [c.args[0].plant_key for c in world.feeding.create.call_args_list] == ["p_own"]
+    assert [e.plant_key for e in world.feeding.create_many.call_args.args[0]] == ["p_own"]
 
 
 def test_a_watering_log_leaves_out_a_foreign_plant_and_its_slot() -> None:

@@ -296,7 +296,8 @@ def test_a_confirmation_does_not_record_a_foreign_task_key() -> None:
         module.require_confirmable_run = original
 
     assert repo.create.call_args.args[0].task_key is None
-    task_repo.complete_task_unless_settled.assert_not_called()
+    completed = [task.key for call in task_repo.complete_tasks_unless_settled.call_args_list for task in call.args[0]]
+    assert completed == []
 
 
 def test_a_tip_context_type_must_be_known() -> None:

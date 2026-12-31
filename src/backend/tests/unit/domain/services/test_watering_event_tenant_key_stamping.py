@@ -29,6 +29,7 @@ from app.common.enums import PlantingRunStatus, PlantingRunType
 from app.domain.models.feeding_event import FeedingEvent
 from app.domain.models.nutrient_plan import NutrientPlan
 from app.domain.models.planting_run import PlantingRun, PlantingRunEntry
+from app.domain.models.task import Task
 from app.domain.models.watering_event import WateringEvent
 from app.domain.services.planting_run_service import PlantingRunService
 from app.domain.services.watering_service import WateringService
@@ -65,9 +66,9 @@ class FakeFeedingRepo:
     def __init__(self) -> None:
         self.events: list[FeedingEvent] = []
 
-    def create(self, event: FeedingEvent) -> FeedingEvent:
-        self.events.append(event)
-        return event
+    def create_many(self, events: list[FeedingEvent]) -> list[FeedingEvent]:
+        self.events.extend(events)
+        return events
 
 
 def _service() -> tuple[WateringService, FakeWateringRepo, FakeFeedingRepo]:
@@ -85,7 +86,8 @@ def _service() -> tuple[WateringService, FakeWateringRepo, FakeFeedingRepo]:
     # resolves both before anything is written.
     run_repo.get_by_key.return_value = SimpleNamespace(tenant_key=TENANT)
     task_repo = MagicMock()
-    task_repo.get_by_key.return_value = SimpleNamespace(tenant_key=TENANT)
+    task_repo.get_by_key.return_value = Task(_key="task-1", tenant_key=TENANT, name="Water")
+    task_repo.complete_tasks_unless_settled.side_effect = lambda tasks, **_scope: tasks
 
     service = WateringService(
         repo=watering_repo,

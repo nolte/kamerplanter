@@ -1,13 +1,13 @@
 """ArangoDB repository for notifications."""
 
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from typing import Any, cast
 
 from arango.cursor import Cursor
 from arango.database import StandardDatabase
-from arango.exceptions import AQLQueryExecuteError
+from arango.exceptions import AQLQueryExecuteError, ArangoServerError
 from pydantic import BaseModel
 
 from app.common.enums import TaskStatus
@@ -231,6 +231,18 @@ class ArangoNotificationRepository(BaseArangoRepository[Notification], INotifica
         chosen = {"acted_action_id": action_id} if action_id is not None else {}
         return self._stamp(key, {"acted_at": acted_at.isoformat(), **chosen})
 
+    def mark_done(self, keys: Sequence[str], done_at: datetime) -> None:
+        if not keys:
+            return
+        stamps = {"read_at": done_at.isoformat(), "acted_at": done_at.isoformat(), "updated_at": self._now()}
+        try:
+            self.collection.update_many([{"_key": key, **stamps} for key in keys], raise_on_document_error=True)
+        except ArangoServerError as exc:
+            mapped = conflict_error_for(exc, entity=NOTIFICATIONS)
+            if mapped is None:
+                raise
+            raise mapped from exc
+
     def _stamp(self, key: str, fields: dict[str, Any]) -> Notification | None:
         """Write *fields* through the document API; a row another transaction holds is a :class:`WriteConflictError`.
 
@@ -445,6 +457,18 @@ class ArangoNotificationRepository(BaseArangoRepository[Notification], INotifica
             bind_vars={"group_key": group_key, "tenant_key": tenant_key},
         )
         return next(cursor, None) is not None
+
+    def list_by_group_keys(self, group_keys: Sequence[str], *, tenant_key: str) -> list[Notification]:
+        """:meth:`list_by_group_key` for many groups in one read; a row that cannot be read is left out as there."""
+        if not group_keys:
+            return []
+        query = (
+            f"FOR doc IN {NOTIFICATIONS} "
+            "FILTER doc.group_key IN @group_keys AND doc.tenant_key == @tenant_key "
+            "RETURN doc"
+        )
+        cursor = self._db.aql.execute(query, bind_vars={"group_keys": list(group_keys), "tenant_key": tenant_key})
+        return list(self._wrap_each_or_skip([self._from_doc(doc) for doc in cast(Cursor, cursor)]))
 
     def list_by_group_key(self, group_key: str, *, tenant_key: str) -> list[Notification]:
         """Return every notification carrying ``(group_key, tenant_key)`` (newest first).

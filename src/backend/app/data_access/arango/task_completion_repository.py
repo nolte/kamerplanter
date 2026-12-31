@@ -39,10 +39,12 @@ from app.data_access.arango.care_event_repository import (
     write_domain_document,
 )
 from app.data_access.arango.care_reminder_repository import ArangoCareReminderRepository
+from app.data_access.arango.feeding_repository import ArangoFeedingRepository
 from app.data_access.arango.notification_repository import ArangoNotificationRepository
 from app.data_access.arango.task_repository import ArangoTaskRepository
 from app.data_access.arango.transactions import DEFAULT_TIME_BUDGET_SECONDS, StreamTransaction, stream_transaction
 from app.data_access.arango.watering_log_repository import ArangoWateringLogRepository
+from app.data_access.arango.watering_repository import ArangoWateringRepository
 from app.domain.interfaces.task_completion_repository import ITaskCompletionRepository, TransitionContext
 from app.domain.models.care_event import CareEvent
 from app.domain.models.task_completion import MAX_ANSWER_SECONDS, CompletedTask, CompletionWrite, UndoWrite
@@ -76,7 +78,8 @@ _COMPLETION_WRITE: tuple[str, ...] = (
 _UNDO_WRITE: tuple[str, ...] = (col.TASKS, col.CARE_EVENTS, *_DOMAIN_WRITE, *SOIL_PROFILE_WRITE_COLLECTIONS)
 
 #: What a completion, a skip or a confirmation writes beside the task's own documents (F-9): the next occurrence with
-#: its edges, the care confirmation, the watering log and the in-app notification.
+#: its edges, the care confirmation, the watering log, the in-app notification, and the watering and feeding events of
+#: a whole run (#3493).
 _FOLLOW_UP_WRITE: tuple[str, ...] = (
     col.TASKS,
     col.HAS_TASK,
@@ -89,9 +92,14 @@ _FOLLOW_UP_WRITE: tuple[str, ...] = (
     col.LOG_SLOT,
     col.LOG_PLANT,
     col.LOG_FERTILIZER,
+    col.WATERING_EVENTS,
+    col.WATERED_PLANT,
+    col.FEEDING_EVENTS,
+    col.FED_BY,
+    col.FEEDING_USED,
     col.NOTIFICATIONS,
 )
-#: The watering log checks that its plants are the tenant's before it is stored.
+#: A watering and a feeding check that their plants are the tenant's before they are stored.
 _FOLLOW_UP_READ: tuple[str, ...] = (col.PLANT_INSTANCES,)
 
 #: One answered reminder is about 30 round trips (50 to 90 ms measured on a busy local server), so the default budget
@@ -151,6 +159,8 @@ def _context(txn: StreamTransaction) -> TransitionContext:
         tasks=ArangoTaskRepository(db),
         care=ArangoCareReminderRepository(db),
         watering_logs=ArangoWateringLogRepository(db),
+        watering_events=ArangoWateringRepository(db),
+        feeding_events=ArangoFeedingRepository(db),
         notifications=ArangoNotificationRepository(db),
     )
 

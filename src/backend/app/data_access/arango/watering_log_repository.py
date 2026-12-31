@@ -35,25 +35,17 @@ class ArangoWateringLogRepository(BaseArangoRepository[WateringLog], IWateringLo
 
         log_id = f"{col.WATERING_LOGS}/{created.key}"
 
-        # Create LOG_SLOT edges (WateringLog -> Slot)
-        for slot_key in log.slot_keys:
-            slot_id = f"{col.SLOTS}/{slot_key}"
-            self.create_edge(col.LOG_SLOT, log_id, slot_id)
-
-        # Create LOG_PLANT edges (WateringLog -> PlantInstance)
-        for plant_key in log.plant_keys:
-            plant_id = f"{col.PLANT_INSTANCES}/{plant_key}"
-            self.create_edge(col.LOG_PLANT, log_id, plant_id)
-
-        # Create LOG_FERTILIZER edges (WateringLog -> Fertilizer)
-        for fert in log.fertilizers_used:
-            fert_id = f"{col.FERTILIZERS}/{fert.fertilizer_key}"
-            self.create_edge(
-                col.LOG_FERTILIZER,
-                log_id,
-                fert_id,
-                {"ml_per_liter": fert.ml_per_liter},
-            )
+        self.insert_edges(col.LOG_SLOT, [(log_id, f"{col.SLOTS}/{slot_key}", {}) for slot_key in log.slot_keys])
+        self.insert_edges(
+            col.LOG_PLANT, [(log_id, f"{col.PLANT_INSTANCES}/{plant_key}", {}) for plant_key in log.plant_keys]
+        )
+        self.insert_edges(
+            col.LOG_FERTILIZER,
+            [
+                (log_id, f"{col.FERTILIZERS}/{fert.fertilizer_key}", {"ml_per_liter": fert.ml_per_liter})
+                for fert in log.fertilizers_used
+            ],
+        )
 
         return created
 

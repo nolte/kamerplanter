@@ -31,8 +31,9 @@ from __future__ import annotations
 from collections.abc import Collection
 from typing import Any, Protocol
 
-from app.common.enums import ApplicationMethod
-from app.common.exceptions import NotFoundError, ValidationError
+from app.common.enums import ApplicationMethod, TaskStatus
+from app.common.exceptions import NotFoundError, TaskAlreadyClosedError, ValidationError
+from app.common.stored_documents import read_if_owned
 from app.domain.engines.watering_task_purity import plan_task_channel
 from app.domain.models.nutrient_plan import NutrientPlanPhaseEntry, WateringSchedule
 from app.domain.services.feeding_references import require_readable_nutrient_plan
@@ -98,17 +99,37 @@ def require_confirmable_run(run_repo: Any, run_key: str, *, tenant_key: str) -> 
     Raises:
         NotFoundError: the run does not exist or is another tenant's.
     """
-    run = run_repo.get_by_key(run_key) if run_key else None
+    run = _readable_own(run_repo, run_key, tenant_key=tenant_key)
     if run is None or getattr(run, "tenant_key", None) != tenant_key:
         raise NotFoundError("PlantingRun", run_key)
 
 
 def own_task_or_none(task_repo: Any, task_key: str, *, tenant_key: str) -> Any:
     """The task ``task_key`` if it is the tenant's, else ``None`` — foreign and missing alike."""
-    task = task_repo.get_by_key(task_key) if task_key else None
+    task = _readable_own(task_repo, task_key, tenant_key=tenant_key)
     if task is None or getattr(task, "tenant_key", None) != tenant_key:
         return None
     return task
+
+
+def require_open_task(task: Any) -> None:
+    """Refuse to confirm the watering of a task that is answered already: it would be stored twice (#3493).
+
+    A day names no task, and two waterings on one day are allowed; there nothing tells a repeat from a second one.
+
+    Raises:
+        TaskAlreadyClosedError: 409 - the task is completed or skipped.
+    """
+    status = getattr(task, "status", None)
+    if status in (TaskStatus.COMPLETED, TaskStatus.SKIPPED):
+        raise TaskAlreadyClosedError(TaskStatus(status).value)
+
+
+def _readable_own(repo: Any, key: str, *, tenant_key: str) -> Any:
+    """The document ``key``; one that cannot be read concerns its own tenant only and is absent for any other."""
+    if not key:
+        return None
+    return read_if_owned(lambda: repo.get_by_key(key), lambda: repo.stored_owner(key) == tenant_key)
 
 
 def readable_run_plan(run_repo: Any, plan_repo: Any, run_key: str, *, tenant_key: str) -> tuple[str | None, Any]:
@@ -127,7 +148,7 @@ def own_run_plants(run_repo: Any, plant_repo: Any, run_key: str, *, tenant_key: 
     rows: list[dict[str, Any]] = []
     for row in run_repo.get_run_plants(run_key, include_detached=False):
         plant_key = row.get("_key") or ""
-        plant = plant_repo.get_by_key(plant_key) if plant_repo is not None and plant_key else None
+        plant = _readable_own(plant_repo, plant_key, tenant_key=tenant_key) if plant_repo is not None else None
         if plant is not None and tenant_key and getattr(plant, "tenant_key", None) == tenant_key:
             rows.append(row)
     return rows

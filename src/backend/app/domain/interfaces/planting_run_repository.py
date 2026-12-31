@@ -1,13 +1,14 @@
-from abc import ABC, abstractmethod
+from abc import abstractmethod
 from collections.abc import Collection, Sequence
 from typing import Any
 
 from app.common.types import PlantID, PlantingRunEntryKey, PlantingRunKey
+from app.domain.interfaces.stored_owner import IStoredOwner
 from app.domain.models.phase import PhaseHistory
 from app.domain.models.planting_run import PlantDraft, PlantingRun, PlantingRunEntry
 
 
-class IPlantingRunRepository(ABC):
+class IPlantingRunRepository(IStoredOwner):
     # ── Run CRUD ──────────────────────────────────────────────────────
 
     @abstractmethod

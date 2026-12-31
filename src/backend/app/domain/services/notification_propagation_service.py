@@ -43,7 +43,7 @@ Design (why here / why sync):
 from __future__ import annotations
 
 import hashlib
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from copy import copy
 from datetime import UTC, date, datetime
 from enum import StrEnum
@@ -81,6 +81,11 @@ def _task_due_group_key(task_key: str) -> str:
 
 def _task_assigned_group_key(task_key: str) -> str:
     return f"task.assigned:{task_key}"
+
+
+def _task_group_keys(task_key: str) -> tuple[str, str]:
+    """Both groups that announce the task itself."""
+    return _task_due_group_key(task_key), _task_assigned_group_key(task_key)
 
 
 def _care_group_key(reminder_type: ReminderType | str, plant_key: str) -> str:
@@ -489,7 +494,7 @@ class NotificationPropagationService:
         """
         if not task.tenant_key or not task.key:
             return
-        for gk in (_task_due_group_key(task.key), _task_assigned_group_key(task.key)):
+        for gk in _task_group_keys(task.key):
             self._mark_group_done(self._safe_lookup(gk, task.tenant_key))
 
         if task.is_told_by_the_care_path and task.entity_key:
@@ -512,7 +517,7 @@ class NotificationPropagationService:
         """
         if not task.tenant_key or not task.key:
             return
-        for gk in (_task_due_group_key(task.key), _task_assigned_group_key(task.key)):
+        for gk in _task_group_keys(task.key):
             for notif in self._safe_lookup(gk, task.tenant_key):
                 self._delete(notif)
 
@@ -773,6 +778,22 @@ class NotificationPropagationService:
             return
         group_key = _care_group_key(reminder_type, plant_key)
         self._mark_group_done(self._safe_lookup(group_key, tenant_key))
+
+    def on_run_watered(self, *, tenant_key: str, answered: Sequence[Task], plant_keys: Sequence[str]) -> None:
+        """What :meth:`on_task_completed` does for each of ``answered`` and :meth:`on_care_confirmed` for the watering
+        of each plant, in one read and one write: a run has hundreds of plants (#3493)."""
+        if not tenant_key:
+            return
+        groups = [group for task in answered if task.key for group in _task_group_keys(task.key)]
+        groups += [
+            _care_group_key(task.reminder_type, task.entity_key)
+            for task in answered
+            if task.is_told_by_the_care_path and task.entity_key and task.reminder_type is not None
+        ]
+        groups += [_care_group_key(ReminderType.WATERING, plant_key) for plant_key in plant_keys]
+        rows = self._repo.list_by_group_keys(groups, tenant_key=tenant_key)
+        still_open = [row.key for row in rows if row.key and (row.read_at is None or row.acted_at is None)]
+        self._repo.mark_done(still_open, datetime.now(UTC))
 
     # ── Escalation hook ───────────────────────────────────────────────
 

@@ -27,6 +27,7 @@ from app.domain.models.planting_run import PlantingRun
 from app.domain.models.task import Task
 from app.domain.services.watering_log_service import WateringLogService
 from app.domain.services.watering_service import WateringService
+from tests.support.transition_fakes import ManyTasks
 
 TENANT = "t_a"
 
@@ -59,7 +60,7 @@ class _Plants:
         return SimpleNamespace(key=key, tenant_key=owners[key])
 
 
-class _Tasks:
+class _Tasks(ManyTasks):
     def __init__(self) -> None:
         self.task = Task(_key="task_a", tenant_key=TENANT, name="Gießen A")
         self.updated: list[str] = []
@@ -94,10 +95,9 @@ class _CareRepo:
             return CareProfile(_key="profile_1", plant_key=plant_key, tenant_key=TENANT)
         return None
 
-    def create_confirmation(self, confirmation: CareConfirmation) -> CareConfirmation:
-        assert isinstance(confirmation, CareConfirmation)
-        self.confirmations.append(confirmation)
-        return confirmation
+    def create_confirmations(self, confirmations: list[CareConfirmation]) -> None:
+        assert all(isinstance(confirmation, CareConfirmation) for confirmation in confirmations)
+        self.confirmations.extend(confirmations)
 
 
 def _event_service(tasks: _Tasks, care: _CareRepo) -> WateringService:

@@ -1,5 +1,5 @@
 from abc import ABC, abstractmethod
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import datetime
 
 from app.common.enums import ReminderType
@@ -56,6 +56,10 @@ class ICareReminderRepository(ABC):
 
     @abstractmethod
     def create_confirmation(self, confirmation: CareConfirmation) -> CareConfirmation: ...
+
+    @abstractmethod
+    def create_confirmations(self, confirmations: Sequence[CareConfirmation]) -> None:
+        """Store all of *confirmations* in one request: the watering of a whole run (#3493)."""
 
     def find_confirmation_by_completion(
         self, plant_key: str, completion_client_event_id: str

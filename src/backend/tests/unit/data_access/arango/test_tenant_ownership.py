@@ -28,6 +28,12 @@ def _returns(db, doc):
     db.collection.return_value.get.return_value = doc
 
 
+def _owned_by(db, **owners):
+    db.aql.execute.side_effect = lambda _query, bind_vars: iter(
+        [[key, owners[key]] for key in bind_vars["keys"] if key in owners]
+    )
+
+
 class TestVerifyEntityOwnership:
     def test_same_tenant_passes(self, db):
         _returns(db, {"_key": "plant_1", "tenant_key": "tenant_anna"})
@@ -81,16 +87,21 @@ class TestVerifyEntityOwnership:
 
 class TestVerifyEntitiesOwnership:
     def test_all_owned_passes(self, db):
-        _returns(db, {"_key": "k", "tenant_key": "tenant_anna"})
-        verify_entities_ownership(db, col.PLANT_INSTANCES, ["a", "b"], "tenant_anna")
+        """One read, however many keys: a run has hundreds of plants (#3493)."""
+        _owned_by(db, a="tenant_anna", b="", c=None)
+        verify_entities_ownership(db, col.PLANT_INSTANCES, ["a", "b", "c"], "tenant_anna")
+        assert (db.aql.execute.call_count, db.collection.call_count) == (1, 0)
 
-    def test_one_foreign_raises(self, db):
-        def _get(key):
-            return {"_key": key, "tenant_key": "tenant_bob" if key == "b" else "tenant_anna"}
-
-        db.collection.return_value.get.side_effect = _get
-        with pytest.raises(NotFoundError):
+    @pytest.mark.parametrize("owners", [{"a": "tenant_anna", "b": "tenant_bob"}, {"a": "tenant_anna"}])
+    def test_one_foreign_or_missing_raises(self, db, owners):
+        _owned_by(db, **owners)
+        with pytest.raises(NotFoundError, match="'b'"):
             verify_entities_ownership(db, col.PLANT_INSTANCES, ["a", "b"], "tenant_anna")
+
+    def test_an_off_allowlist_collection_raises_without_db_hit(self, db):
+        with pytest.raises(NotFoundError):
+            verify_entities_ownership(db, "users", ["a", "b"], "tenant_anna")
+        assert (db.aql.execute.call_count, db.collection.call_count) == (0, 0)
 
     def test_falsy_and_duplicate_keys_skipped(self, db):
         _returns(db, {"_key": "a", "tenant_key": "tenant_anna"})

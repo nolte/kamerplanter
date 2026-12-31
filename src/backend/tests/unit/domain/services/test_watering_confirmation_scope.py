@@ -26,6 +26,7 @@ from app.domain.models.planting_run import PlantingRun
 from app.domain.models.task import Task
 from app.domain.services.watering_log_service import WateringLogService
 from app.domain.services.watering_service import WateringService
+from tests.support.transition_fakes import ManyTasks
 
 TENANT = "t_a"
 
@@ -54,7 +55,7 @@ class _Plants:
         return SimpleNamespace(key=key, tenant_key="t_a" if key.endswith("run_a") else "t_b")
 
 
-class _Tasks:
+class _Tasks(ManyTasks):
     def __init__(self) -> None:
         self.tasks = {
             "task_a": Task(_key="task_a", tenant_key="t_a", name="Gießen A"),

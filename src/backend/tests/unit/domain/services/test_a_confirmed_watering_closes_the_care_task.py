@@ -60,7 +60,7 @@ class _World:
         self.notes = MagicMock()
         care_repo, plants, runs = MagicMock(), MagicMock(), MagicMock()
         self.confirmations: list[CareConfirmation] = []
-        care_repo.create_confirmation.side_effect = lambda item: (self.confirmations.append(item), item)[1]
+        care_repo.create_confirmations.side_effect = self.confirmations.extend
         care_repo.get_last_confirmation.side_effect = lambda plant, _type: next(
             (item for item in reversed(self.confirmations) if item.plant_key == plant), None
         )
@@ -122,9 +122,7 @@ def test_the_generated_watering_reminder_of_a_watered_plant_is_done(path: str, d
     world = _World(path, _care_task(days=days))
 
     assert world.confirm() == {"grows-watering": "completed"}
-    world.notes.on_care_confirmed.assert_called_once_with(
-        tenant_key=TENANT, plant_key="grows", reminder_type=ReminderType.WATERING
-    )
+    world.notes.on_run_watered.assert_called_once_with(tenant_key=TENANT, answered=[], plant_keys=["grows"])
 
 
 def test_no_next_task_is_put_beside_the_plan(path: str) -> None:
@@ -157,7 +155,7 @@ def test_every_other_task_stays_as_it_is(path: str, task: Task) -> None:
     world = _World(path, task)
 
     assert world.confirm() == {task.key: task.status}
-    world.notes.on_care_confirmed.assert_not_called()
+    world.notes.on_run_watered.assert_called_once_with(tenant_key=TENANT, answered=[], plant_keys=[])
 
 
 def test_a_plant_of_another_tenant_keeps_its_reminder(path: str) -> None:
@@ -180,23 +178,21 @@ def test_a_task_the_user_closes_meanwhile_keeps_its_answer(path: str) -> None:
 
     world.confirm()
 
-    world.notes.on_care_confirmed.assert_not_called()
+    world.notes.on_run_watered.assert_called_once_with(tenant_key=TENANT, answered=[], plant_keys=[])
 
 
-def test_a_task_that_cannot_be_closed_does_not_fail_the_stored_watering(path: str) -> None:
-    """A retry would record the watering twice; the open task is what remains visible."""
+def test_a_reminder_that_cannot_be_closed_fails_the_whole_watering(path: str) -> None:
+    """Nothing is stored then (#3493), so a retry records it once: see ``test_run_watering_is_atomic``."""
     world = _World(path, _care_task(), _care_task("rests"))
-    complete = world.tasks.complete_task_unless_settled
 
-    def fail_for_the_first(task: Task, **scope: Any) -> Task | None:
-        if task.entity_key == "grows":
-            raise RuntimeError("write failed")
-        return complete(task, **scope)
+    def fail(_task: Task, **_scope: Any) -> Task | None:
+        raise RuntimeError("write failed")
 
-    world.tasks.complete_task_unless_settled = fail_for_the_first  # type: ignore[method-assign]
+    world.tasks.complete_task_unless_settled = fail  # type: ignore[method-assign]
 
-    assert world.confirm() == {"grows-watering": "pending", "rests-watering": "completed"}
-    assert [item.plant_key for item in world.confirmations] == ["grows", "rests"]
+    with pytest.raises(RuntimeError, match="write failed"):
+        world.confirm()
+    world.notes.on_run_watered.assert_not_called()
 
 
 def test_the_next_daily_run_counts_from_the_confirmed_watering(path: str) -> None:
