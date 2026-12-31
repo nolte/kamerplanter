@@ -2619,6 +2619,8 @@
       "nutrients": "Nutrient Profile",
       "generateDefaults": "Generate Defaults",
       "noProfiles": "No profile yet. Generate defaults or enter values manually.",
+      "phaseHeading": "{{phase}} – profile",
+      "currentPhaseHeading": "Profile of the current phase",
       "noCatalogueValue": "The catalogue has no climate and nutrient targets for this phase.",
       "noCatalogueClimate": "The catalogue has no climate targets for this phase.",
       "noCatalogueNutrients": "The catalogue has no nutrient targets for this phase.",

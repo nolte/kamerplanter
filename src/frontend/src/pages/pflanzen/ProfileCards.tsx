@@ -9,7 +9,9 @@ import Alert from '@mui/material/Alert';
 import AlertTitle from '@mui/material/AlertTitle';
 import Chip from '@mui/material/Chip';
 import Tooltip from '@mui/material/Tooltip';
+import HelpTooltip from '@/components/common/HelpTooltip';
 import type { RequirementProfile, NutrientProfile } from '@/api/types';
+import { formatNumber, formatNumberWithUnit } from '@/utils/formatting';
 
 interface Props {
   reqProfile: RequirementProfile | null;
@@ -30,10 +32,11 @@ export default function ProfileCards({ reqProfile, nutProfile, readOnly }: Props
               <Typography variant="subtitle2" color="text.secondary" sx={{ mb: 1.5 }}>
                 {t('pages.profiles.requirements')}
               </Typography>
-              <ProfileRow label={`${t('pages.profiles.lightPpfd')} (PPFD)`} value={reqProfile.light_ppfd_target} />
+              <ProfileRow term="ppfd" label={t('pages.profiles.lightPpfd')} value={formatNumberWithUnit(reqProfile.light_ppfd_target, 'µmol/m²/s')} />
               <ProfileRow
+                term="photoperiod"
                 label={t('pages.profiles.photoperiodHours')}
-                value={`${reqProfile.photoperiod_hours} h`}
+                value={formatNumberWithUnit(reqProfile.photoperiod_hours, 'h')}
                 detail={
                   reqProfile.photoperiod_source
                     ? t(`enums.photoperiodSource.${reqProfile.photoperiod_source}`)
@@ -47,11 +50,11 @@ export default function ProfileCards({ reqProfile, nutProfile, readOnly }: Props
                 </Typography>
               )}
               <Divider sx={{ my: 1 }} />
-              <ProfileRow label={t('pages.profiles.tempDay')} value={`${reqProfile.temperature_day_c} °C`} />
-              <ProfileRow label={t('pages.profiles.tempNight')} value={`${reqProfile.temperature_night_c} °C`} />
-              <ProfileRow label={t('pages.profiles.humidityDay')} value={`${reqProfile.humidity_day_percent} %`} />
-              <ProfileRow label={t('pages.profiles.humidityNight')} value={`${reqProfile.humidity_night_percent} %`} />
-              <ProfileRow label={`VPD ${t('pages.profiles.vpdTarget')}`} value={reqProfile.vpd_target_kpa === null ? t('pages.profiles.vpdTargetNone') : `${reqProfile.vpd_target_kpa} kPa`} />
+              <ProfileRow label={t('pages.profiles.tempDay')} value={formatNumberWithUnit(reqProfile.temperature_day_c, '°C')} />
+              <ProfileRow label={t('pages.profiles.tempNight')} value={formatNumberWithUnit(reqProfile.temperature_night_c, '°C')} />
+              <ProfileRow term="rh" label={t('pages.profiles.humidityDay')} value={formatNumberWithUnit(reqProfile.humidity_day_percent, '%')} />
+              <ProfileRow label={t('pages.profiles.humidityNight')} value={formatNumberWithUnit(reqProfile.humidity_night_percent, '%')} />
+              <ProfileRow term="vpd" label={t('pages.profiles.vpdTarget')} value={reqProfile.vpd_target_kpa === null ? t('pages.profiles.vpdTargetNone') : formatNumberWithUnit(reqProfile.vpd_target_kpa, 'kPa')} />
             </CardContent>
           </Card>
         </Grid>
@@ -95,12 +98,12 @@ export default function ProfileCards({ reqProfile, nutProfile, readOnly }: Props
                   ) : null}
                 </Alert>
               )}
-              <ProfileRow label={t('pages.profiles.npkRatio')} value={nutProfile.npk_ratio.join(' – ')} />
+              <ProfileRow term="npk" label={t('pages.profiles.npkRatio')} value={nutProfile.npk_ratio.map((part) => formatNumber(part)).join(' – ')} />
               <Divider sx={{ my: 1 }} />
-              <ProfileRow label="EC" value={`${nutProfile.target_ec_ms} mS/cm`} />
-              <ProfileRow label="pH" value={nutProfile.target_ph} />
-              {nutProfile.calcium_ppm != null && <ProfileRow label="Ca" value={`${nutProfile.calcium_ppm} ppm`} />}
-              {nutProfile.magnesium_ppm != null && <ProfileRow label="Mg" value={`${nutProfile.magnesium_ppm} ppm`} />}
+              <ProfileRow term="ec" label="EC" value={formatNumberWithUnit(nutProfile.target_ec_ms, 'mS/cm')} />
+              <ProfileRow term="ph" label="pH" value={formatNumber(nutProfile.target_ph)} />
+              {nutProfile.calcium_ppm != null && <ProfileRow label="Ca" value={formatNumberWithUnit(nutProfile.calcium_ppm, 'ppm')} />}
+              {nutProfile.magnesium_ppm != null && <ProfileRow label="Mg" value={formatNumberWithUnit(nutProfile.magnesium_ppm, 'ppm')} />}
             </CardContent>
           </Card>
         </Grid>
@@ -111,16 +114,21 @@ export default function ProfileCards({ reqProfile, nutProfile, readOnly }: Props
 
 interface ProfileRowProps {
   label: string;
-  value: string | number;
+  value: string;
+  /** Glossary key of a technical term in the label (UI-NFR-011). */
+  term?: string;
   /** A second line under the value, e.g. where the value came from (#2857). */
   detail?: string;
   detailTestId?: string;
 }
 
-function ProfileRow({ label, value, detail, detailTestId }: ProfileRowProps) {
+function ProfileRow({ label, value, term, detail, detailTestId }: ProfileRowProps) {
   return (
     <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: 1, py: 0.5 }}>
-      <Typography variant="body2" color="text.secondary">{label}</Typography>
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+        <Typography variant="body2" color="text.secondary">{label}</Typography>
+        {term && <HelpTooltip term={term} iconOnly />}
+      </Box>
       <Box sx={{ textAlign: 'right' }}>
         <Typography variant="body2">{value}</Typography>
         {detail && (

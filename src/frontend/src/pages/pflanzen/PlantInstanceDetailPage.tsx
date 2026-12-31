@@ -2150,7 +2150,7 @@ export default function PlantInstanceDetailPage() {
             <PlantPhaseTargets
               plantKey={key}
               phaseKey={currentPhase.phase_key}
-              phaseName={currentPhase.phase}
+              speciesKey={plant.species_key}
             />
           )}
         </>
