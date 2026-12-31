@@ -290,6 +290,20 @@ class Task(BaseModel):
         """
         return self.watering_deferral is not None or self.deferral_restored_on is not None
 
+    @property
+    def is_told_by_the_care_path(self) -> bool:
+        """Whether the plant's own ``care.<type>`` notification tells about this task, so it gets no ``task.due``.
+
+        The one question both sides ask (REQ-030 §3.8b, #3473): the care path announces exactly these, and
+        ``task.due`` every other task. A care reminder of no known type or on anything but a plant is not one.
+        """
+        return (
+            self.category == TaskCategory.CARE_REMINDER
+            and self.entity_type == "plant_instance"
+            and bool(self.entity_key)
+            and self.reminder_type is not None
+        )
+
     def settle_reminder_type(self) -> None:
         """Bring :attr:`reminder_type` in line with the category, on a WRITE of the task (#3398).
 

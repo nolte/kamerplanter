@@ -1129,7 +1129,6 @@ class ArangoTaskRepository(BaseArangoRepository[Task], ITaskRepository):
             FILTER doc.tenant_key == @tenant_key
             FILTER doc.status IN @open_statuses
             FILTER doc.suggested != true
-            FILTER NOT (doc.category == @care_category AND doc.entity_key != null AND doc.entity_key != "")
             LET due = DATE_TIMESTAMP(doc.due_date)
             FILTER due != null
             FILTER due >= DATE_TIMESTAMP(@due_from) AND due < DATE_TIMESTAMP(@due_before)
@@ -1139,13 +1138,14 @@ class ArangoTaskRepository(BaseArangoRepository[Task], ITaskRepository):
         bind_vars: dict[str, Any] = {
             "@col": self._collection_name,
             "tenant_key": tenant_key,
-            "care_category": self._CARE_CATEGORY,
             "open_statuses": self._CARE_OPEN_STATUSES,
             "due_from": due_from.isoformat(),
             "due_before": due_before.isoformat(),
         }
         cursor = cast(Cursor, self._db.aql.execute(query, bind_vars=bind_vars))
-        return [self.wrap_document(dict(doc)) for doc in cursor]
+        # The model decides, not a second spelling of the rule in AQL (#3473).
+        tasks = (self.wrap_document(dict(doc)) for doc in cursor)
+        return [task for task in tasks if not task.is_told_by_the_care_path]
 
     def list_open_care_reminders_due(
         self,

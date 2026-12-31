@@ -104,7 +104,13 @@ class TestTaskDueSync:
     def test_plant_scoped_care_reminder_task_is_skipped(self, service, repo):
         # A plant-scoped care task is owned by the care path → skipped here.
         service.sync_task_due_notification(
-            _task(category="care_reminder", entity_key="plant1", acting_user_key="owner")
+            _task(
+                category="care_reminder",
+                entity_type="plant_instance",
+                entity_key="plant1",
+                reminder_type="watering",
+                acting_user_key="owner",
+            )
         )
         assert repo.all_rows() == []
 

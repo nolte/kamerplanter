@@ -16,7 +16,8 @@ Design (why here / why sync):
   **synchronously** inside the existing sync service layer. It deliberately does
   **not** re-dispatch through the async :class:`NotificationEngine`: channel
   delivery (Home Assistant / e-mail / Web Push) stays on the periodic/engine path,
-  so a mere update or reschedule never fires a duplicate push.
+  so a mere update or reschedule never fires a duplicate push. The opt-in e-mail digest reads the rows of the last
+  24 hours, these included (``list_for_user_since``).
 * **No layering cycle.** This service depends only on repositories (the notifications,
   and the memberships that decide who is told about a due task). ``TaskService`` / ``CareReminderService``
   depend on *this* service — an acyclic Service→Service edge.
@@ -37,6 +38,7 @@ import hashlib
 from collections.abc import Callable
 from datetime import UTC, date, datetime
 from enum import StrEnum
+from functools import cached_property
 
 import structlog
 from celery.exceptions import SoftTimeLimitExceeded
@@ -192,6 +194,48 @@ def _group_kind(group_key: str | None) -> str | None:
     return group_key.split(":", 1)[0] if group_key else None
 
 
+class DueRecipients:
+    """Who is reminded of a tenant's due tasks (REQ-030 §3.8b, #3473); the members are read once, on first use.
+
+    One rule for everybody named: an active membership of an active account a person signs in to, with a role that may
+    edit tasks. Who fails it is passed over, as if nobody were named.
+    """
+
+    def __init__(
+        self, memberships: IMembershipRepository | None, is_human_account: Callable[[str], bool], tenant_key: str
+    ) -> None:
+        self._memberships = memberships
+        self._is_human_account = is_human_account
+        self._tenant_key = tenant_key
+        self._human: dict[str, bool] = {}
+
+    @cached_property
+    def _editors(self) -> list[str]:
+        if self._memberships is None:
+            return []
+        members = self._memberships.active_memberships_of(tenant_key=self._tenant_key)
+        return [member.user_key for member in members if MembershipEngine.can_edit_resource(member.role)]
+
+    def of(self, task: Task, rows: list[Notification]) -> list[str]:
+        """The acting user, else the assignee, else every member who may edit tasks.
+
+        A row of a version before #3473 stands for the acting user that version did not store.
+        """
+        acting = [task.acting_user_key] if task.acting_user_key else [r.user_key for r in rows if _is_older_row(r)]
+        for user_key in (*acting, task.assigned_to_user_key):
+            if user_key and self._can_be_told(user_key):
+                return [user_key]
+        return [user_key for user_key in self._editors if self._is_person(user_key)]
+
+    def _can_be_told(self, user_key: str) -> bool:
+        return self._memberships is None or (user_key in self._editors and self._is_person(user_key))
+
+    def _is_person(self, user_key: str) -> bool:
+        if user_key not in self._human:
+            self._human[user_key] = self._is_human_account(user_key)
+        return self._human[user_key]
+
+
 class NotificationPropagationService:
     """Keep in-app notifications in sync with their source task/care reminder."""
 
@@ -210,13 +254,13 @@ class NotificationPropagationService:
 
     # ── Task hooks ────────────────────────────────────────────────────
 
-    def sync_task_due_notification(self, task: Task) -> None:
+    def sync_task_due_notification(self, task: Task, *, recipients: DueRecipients | None = None) -> None:
         """Bring the task's ``task.due`` rows in line with the task: one per recipient, from its due day on (#3473).
 
         The only place that announces a due task. Every path that creates, activates or changes a task calls it, and so
         does the morning dispatch for each task that is due by then. It may run any number of times:
 
-        * **due today (UTC) or earlier**: every recipient (:meth:`_due_recipients`) has one row. It becomes unread
+        * **due today (UTC) or earlier**: every recipient (:class:`DueRecipients`) has one row. It becomes unread
           again when it was closed before the due day, while it waited for that day, or before the task was reopened.
           Whoever is no longer a recipient loses the row;
         * **due later**: nothing is announced. A row that already named another day is closed and waits. An unread one
@@ -224,12 +268,13 @@ class NotificationPropagationService:
         * **finished or without a date**: the rows are closed for everybody;
         * **dormant, or a suggestion nobody accepted**: there is no reminder.
 
-        Only *plant-scoped* care reminders are left to the care path (:meth:`sync_care_notification`), so the two never
-        double-notify; one moved in the task editor takes the plant's row along, if that row names it (#3397).
+        Only what the care path tells about is left to it (:attr:`Task.is_told_by_the_care_path`,
+        :meth:`sync_care_notification`), so no task has both rows or none; one moved in the task editor takes the
+        plant's row along, if that row names it (#3397).
 
         A failing read or write is raised. A caller that must not fail with it uses :meth:`announce_task`.
         """
-        if task.category == "care_reminder" and task.entity_key:
+        if task.is_told_by_the_care_path:
             self._retime_care_row(task)
             return
         if not task.tenant_key or not task.key:
@@ -250,14 +295,14 @@ class NotificationPropagationService:
                     self._mark_group_done([row])
             return
 
-        recipients = self._due_recipients(task, rows)
-        if not recipients:
+        told = (recipients or self.due_recipients_of(task.tenant_key)).of(task, rows)
+        if not told:
             self._mark_group_done(rows)
             return
         for row in rows:
-            if row.user_key not in recipients:
+            if row.user_key not in told:
                 self._delete(row)
-        for user_key in recipients:
+        for user_key in told:
             own = [row for row in rows if row.user_key == user_key]
             if own:
                 self._refresh_due_row(own, task, becomes_unread=self._is_announced_again(own[0], task))
@@ -273,40 +318,23 @@ class NotificationPropagationService:
         except Exception:
             logger.warning("notification_propagation_announce_failed", task_key=task.key, exc_info=True)
 
+    def forget_task(self, task: Task) -> None:
+        """:meth:`on_task_deleted` for a caller whose own work must not fail with the notification."""
+        try:
+            self.on_task_deleted(task)
+        except SoftTimeLimitExceeded:
+            raise
+        except Exception:
+            logger.warning("notification_propagation_withdrawal_failed", task_key=task.key, exc_info=True)
+
     def withdraw_task_due(self, task_key: str, *, tenant_key: str) -> None:
         """Remove the ``task.due`` rows of a task that waits for its phase again or is only a suggestion."""
         for row in self._safe_lookup(_task_due_group_key(task_key), tenant_key):
             self._delete(row)
 
-    def _due_recipients(self, task: Task, rows: list[Notification]) -> list[str]:
-        """Who is reminded: the acting user, else the assignee, else every member who may edit tasks.
-
-        Asked at every announcement, so who left the garden or lost the role is not told. A row of a version before
-        #3473 stands for the acting user that version did not store.
-        """
-        acting = [task.acting_user_key] if task.acting_user_key else [r.user_key for r in rows if _is_older_row(r)]
-        for user_key in (*acting, task.assigned_to_user_key):
-            if user_key and self._may_be_reminded(user_key, task.tenant_key):
-                return [user_key]
-        if self._memberships is None:
-            return []
-        members = self._memberships.active_memberships_of(tenant_key=task.tenant_key)
-        return [
-            member.user_key
-            for member in members
-            if MembershipEngine.can_edit_resource(member.role) and self._is_human_account(member.user_key)
-        ]
-
-    def _may_be_reminded(self, user_key: str, tenant_key: str) -> bool:
-        if self._memberships is None:
-            return True
-        membership = self._memberships.get_by_user_and_tenant(user_key, tenant_key)
-        return (
-            membership is not None
-            and membership.is_active
-            and MembershipEngine.can_edit_resource(membership.role)
-            and self._is_human_account(user_key)
-        )
+    def due_recipients_of(self, tenant_key: str) -> DueRecipients:
+        """Who can be reminded in the tenant; hand one to every task of a run, so the members are read once."""
+        return DueRecipients(self._memberships, self._is_human_account, tenant_key)
 
     @staticmethod
     def _is_announced_again(row: Notification, task: Task) -> bool:
@@ -442,7 +470,7 @@ class NotificationPropagationService:
         for gk in (_task_due_group_key(task.key), _task_assigned_group_key(task.key)):
             self._mark_group_done(self._safe_lookup(gk, task.tenant_key))
 
-        if task.category == "care_reminder" and task.entity_key:
+        if task.is_told_by_the_care_path and task.entity_key:
             reminder_type = task.reminder_type
             if reminder_type is not None:
                 self.on_care_confirmed(
@@ -466,7 +494,7 @@ class NotificationPropagationService:
             for notif in self._safe_lookup(gk, task.tenant_key):
                 self._delete(notif)
 
-        if task.category == "care_reminder" and task.entity_key:
+        if task.is_told_by_the_care_path and task.entity_key:
             reminder_type = task.reminder_type
             if reminder_type is None:
                 return

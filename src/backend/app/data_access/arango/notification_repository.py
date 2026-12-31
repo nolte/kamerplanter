@@ -168,15 +168,22 @@ class ArangoNotificationRepository(BaseArangoRepository[Notification], INotifica
         """List a user's notifications created at/after ``since``, newest first.
 
         Used by the daily email digest (REQ-030) to collect the notifications
-        of the trailing window.
+        of the trailing window. A ``task.due`` that was announced after its due
+        day (the catch-up, #3473) is left out, and the others fill only the room
+        every other kind leaves: they never push a frost warning out of *limit*.
         """
         query = (
             f"FOR doc IN {NOTIFICATIONS} "
             f"FILTER doc.user_key == @user_key "
             f"AND DATE_TIMESTAMP(doc.created_at) != null "
             f"AND DATE_TIMESTAMP(doc.created_at) >= DATE_TIMESTAMP(@since) "
-            f"SORT DATE_TIMESTAMP(doc.created_at) DESC "
+            f"LET is_task_due = doc.notification_type == 'task.due' "
+            f"LET due = DATE_TIMESTAMP(doc.data.due_date) "
+            f"FILTER NOT (is_task_due AND due != null "
+            f"AND due < DATE_TIMESTAMP(DATE_TRUNC(doc.created_at, 'day'))) "
+            f"SORT is_task_due, DATE_TIMESTAMP(doc.created_at) DESC "
             f"LIMIT @limit "
+            f"SORT DATE_TIMESTAMP(doc.created_at) DESC "
             f"RETURN doc"
         )
         cursor = self._db.aql.execute(

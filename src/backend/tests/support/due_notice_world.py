@@ -30,15 +30,27 @@ class Members:
 
     def __init__(self, roles: dict[str, TenantRole]) -> None:
         self.roles = dict(roles)
+        #: Accounts switched off; their membership stays active.
+        self.deactivated: set[str] = set()
+        self.reads = 0
 
     def get_by_user_and_tenant(self, user_key: str, tenant_key: str) -> SimpleNamespace | None:
+        self.reads += 1
         role = self.roles.get(user_key)
         if role is None or tenant_key != TENANT:
             return None
         return SimpleNamespace(user_key=user_key, role=role, is_active=True)
 
     def active_memberships_of(self, *, tenant_key: str) -> list[SimpleNamespace]:
-        return [m for key in self.roles if (m := self.get_by_user_and_tenant(key, tenant_key)) is not None]
+        """Leaves out deactivated accounts, as the repository does."""
+        self.reads += 1
+        if tenant_key != TENANT:
+            return []
+        return [
+            SimpleNamespace(user_key=key, role=role, is_active=True)
+            for key, role in self.roles.items()
+            if key not in self.deactivated
+        ]
 
 
 class Tasks:
@@ -78,7 +90,7 @@ class Tasks:
             if row.tenant_key == tenant_key
             and row.status in OPEN
             and not row.suggested
-            and not (row.category == "care_reminder" and row.entity_key)
+            and not row.is_told_by_the_care_path
             and row.due_date is not None
             and due_from <= row.due_date < due_before
         ]

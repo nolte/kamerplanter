@@ -226,6 +226,17 @@ class TestTheDueTasks:
         assert tasks.announce_due_tasks.call_count == 2
         assert ("send", "t-a") in journal.events
 
+    def test_the_care_reminders_of_every_tenant_go_out_first(self, world, tasks: MagicMock) -> None:  # noqa: ANN001
+        """A run that hits its time limit among the tasks has sent the care reminders."""
+        _store, journal = world
+        tasks.announce_due_tasks.side_effect = lambda *, tenant_key: journal.events.append(("tasks", tenant_key)) or 1
+        from app.tasks.notification_tasks import dispatch_due_care_notifications
+
+        dispatch_due_care_notifications()
+
+        kinds = [event[0] for event in journal.events]
+        assert kinds.index("tasks") > max(place for place, kind in enumerate(kinds) if kind == "send")
+
     def test_a_run_that_is_out_of_time_stops(self, tasks: MagicMock) -> None:
         tasks.announce_due_tasks.side_effect = SoftTimeLimitExceeded()
         from app.tasks.notification_tasks import dispatch_due_care_notifications

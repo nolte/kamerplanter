@@ -797,6 +797,8 @@ def get_plant_instance_service() -> PlantInstanceService:
         reservation_repo=get_planting_reservation_repo(),
         # REQ-053 §11.3a Nr. 1 (#2888 F-19): the family decides the wilt follow-up of an ``unknown`` loss.
         family_repo=get_family_repo(),
+        # REQ-030 §3.8b (#3473): a removed plant's open tasks go, and their notifications with them.
+        notifications=get_notification_propagation_service(),
     )
 
 

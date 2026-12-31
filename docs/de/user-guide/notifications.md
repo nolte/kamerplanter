@@ -53,7 +53,7 @@ Jede Karte ist links farblich nach Dringlichkeit markiert:
 
 ### Wann du an eine Aufgabe erinnert wirst {#aufgabe-faellig}
 
-Eine Aufgabe erscheint im Center an dem Tag, an dem sie fällig ist (Kalendertag in UTC), nicht schon beim Anlegen. Legst du eine Aufgabe an, die heute fällig oder schon überfällig ist, erscheint sie sofort. Aufgaben ohne Fälligkeitsdatum erzeugen keine Benachrichtigung.
+Eine Aufgabe erscheint im Center an dem Tag, an dem sie fällig ist (Kalendertag in UTC), nicht schon beim Anlegen. Legst du eine Aufgabe an, die heute fällig oder schon überfällig ist, erscheint sie sofort. Aufgaben ohne Fälligkeitsdatum erzeugen keine Benachrichtigung. Hast du die [tägliche Zusammenfassung](#e-mail) eingeschaltet, stehen fällige Aufgaben auch in der E-Mail.
 
 Das gilt für jede Aufgabe, ob du sie einzeln anlegst, aus einer Workflow-Vorlage erzeugst, klonst oder von einem Beet auf die Pflanzen verteilst. Jede Aufgabe hat ihren eigenen Eintrag.
 
@@ -124,7 +124,7 @@ Der E-Mail-Kanal schickt Benachrichtigungen an die **bestätigte E-Mail-Adresse 
 Wähle den Zustellmodus:
 
 - **Sofort** — jede Benachrichtigung wird einzeln als E-Mail verschickt
-- **Tägliche Zusammenfassung** — alle Benachrichtigungen des Tages werden in einer einzigen E-Mail gebündelt
+- **Tägliche Zusammenfassung** — die Benachrichtigungen der letzten 24 Stunden werden in einer einzigen E-Mail gebündelt, höchstens 100. Dazu gehören auch Aufgaben, die an diesem Tag fällig wurden. Aufgaben, an die Kamerplanter verspätet erinnert, stehen nur im Benachrichtigungs-Center.
 
 Der Versand erfolgt über den vom Betreiber konfigurierten E-Mail-Kanal — entweder einen SMTP-Server (Mailversand-Server) oder den Dienst Resend (siehe [Umgebungsvariablen — E-Mail](../reference/environment-variables.md#e-mail)). Ist keiner davon eingerichtet, gibt der Entwicklungsmodus E-Mails nur im Backend-Log aus.
 

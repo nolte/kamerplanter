@@ -214,6 +214,22 @@ class TestRecipients:
         world.morning()
         assert world.told("a") == ["grower", "lead"]
 
+    @pytest.mark.parametrize("field", ["acting_user_key", "assigned_to_user_key"])
+    def test_a_deactivated_account_does_not_stand_in_for_the_others(self, world: World, field: str) -> None:
+        world.members.roles["extra"] = TenantRole.GROWER
+        world.members.deactivated.add("extra")
+        world.task(**{field: "extra"})
+        world.morning()
+        assert world.told("a") == ["grower", "lead"]
+
+    def test_the_morning_run_reads_the_members_once(self, world: World) -> None:
+        for number in range(5):
+            world.task(f"t{number}")
+        world.members.reads = 0
+        world.morning()
+        assert len(world.told()) == 10
+        assert world.members.reads == 1
+
     def test_a_service_account_does_not_stand_in_for_a_person(self, world: World) -> None:
         world.members.roles["robot"] = TenantRole.GROWER
         world.task(acting_user_key="robot", assigned_to_user_key="grower")

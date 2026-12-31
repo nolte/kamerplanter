@@ -1254,14 +1254,15 @@ class TaskService:
         # recurrence-owner-ok: the bounds of a query window; nothing here sets a due date.
         since, until = today - timedelta(days=DUE_CATCH_UP_DAYS), today + timedelta(days=1)
         due = self._repo.list_open_tasks_due(tenant_key=tenant_key, due_from=since, due_before=until)
+        recipients = self._notifications.due_recipients_of(tenant_key)
         for task in due:
             try:
-                self._notifications.sync_task_due_notification(task)
+                self._notifications.sync_task_due_notification(task, recipients=recipients)
                 current = self._repo.get_task_by_key(task.key or "")
                 if current is None:
                     self._notifications.on_task_deleted(task)
                 elif current != task:
-                    self._notifications.sync_task_due_notification(current)
+                    self._notifications.sync_task_due_notification(current, recipients=recipients)
             except SoftTimeLimitExceeded:
                 raise  # an ``Exception`` too: the run is out of time
             except Exception:

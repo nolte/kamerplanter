@@ -1108,12 +1108,12 @@ Benachrichtigungen behalten ihre Fachlichkeit (Routing, Batching, Quiet Hours, E
 
 ### 3.8b Fällige Aufgaben ankündigen (#3473)
 
-**Wann.** `task.due` erscheint am Fälligkeitstag, nicht beim Anlegen. Der Tag ist der UTC-Kalendertag wie in §7. Ist die Aufgabe beim Anlegen, Aktivieren oder Verschieben schon fällig, erscheint sie sofort. An allen anderen Tagen kündigt der Morgenversand (§3.9) sie an. Er betrachtet die offenen Aufgaben der letzten sieben Tage und holt damit einen ausgefallenen Morgen nach; ältere bleiben unberührt.
+**Wann.** `task.due` erscheint am Fälligkeitstag, nicht beim Anlegen. Der Tag ist der UTC-Kalendertag wie in §7. Ist die Aufgabe beim Anlegen, Aktivieren oder Verschieben schon fällig, erscheint sie sofort. An allen anderen Tagen kündigt der Morgenversand (§3.9) sie an. Er betrachtet die offenen Aufgaben der letzten sieben Tage und holt damit einen ausgefallenen Morgen nach; ältere bleiben unberührt. Die Aufgaben kommen nach den Pflegeerinnerungen aller Mandanten an die Reihe, damit ein Lauf an seiner Zeitgrenze keine Pflegeerinnerung kostet.
 
 **Für welche Aufgaben.** Für jede offene Aufgabe mit Fälligkeitsdatum, auf welchem Weg sie auch entsteht: einzeln angelegt, aus einem Workflow, geklont, vom Beet auf die Pflanzen verteilt, als nächste Wiederholung, durch einen Phasenwechsel aktiviert, als Vorschlag angenommen, wieder geöffnet oder von der Installation erzeugt (Tankwartung, Substratspülung, Gießplan, Schalten von Hand nach REQ-018). Jede Aufgabe hat ihren eigenen Eintrag, es gibt keinen Sammeleintrag. Ohne `task.due` bleiben:
 
 - Aufgaben ohne Fälligkeitsdatum,
-- Pflegeerinnerungen einer Pflanze (sie erscheinen als `care.<Art>`, §7),
+- Pflegeerinnerungen einer Pflanze mit bekannter Art (sie erscheinen als `care.<Art>`, §7). Eine Pflegeaufgabe ohne Art oder an einem Beet hat dort keine Zeile und bekommt deshalb `task.due`,
 - ruhende Aufgaben bis zu ihrer Aktivierung,
 - Vorschläge, solange sie niemand angenommen hat.
 
@@ -1123,7 +1123,7 @@ Benachrichtigungen behalten ihre Fachlichkeit (Routing, Batching, Quiet Hours, E
 2. die Person, der die Aufgabe zugewiesen ist;
 3. jedes aktive Mitglied, dessen Rolle Aufgaben bearbeiten darf (`lead`, `grower`).
 
-Wer den Garten verlassen hat oder Aufgaben nicht mehr bearbeiten darf, wird übergangen. Ein Service-Account wird ebenfalls übergangen, weil ihn niemand liest. Eine spätere Bearbeitung ändert nicht, wer erinnert wird. Die handelnde Person steht als `Task.acting_user_key` an der Aufgabe. Nur der Server setzt das Feld, und keine API gibt es aus (NFR-011 R-22).
+Wer den Garten verlassen hat oder Aufgaben nicht mehr bearbeiten darf, wird übergangen. Ein deaktiviertes Konto und ein Service-Account werden ebenfalls übergangen, weil sie niemand liest. Eine spätere Bearbeitung ändert nicht, wer erinnert wird. Die handelnde Person steht als `Task.acting_user_key` an der Aufgabe. Nur der Server setzt das Feld, und keine API gibt es aus (NFR-011 R-22).
 
 **Nachziehen.**
 
@@ -1135,13 +1135,13 @@ Wer den Garten verlassen hat oder Aufgaben nicht mehr bearbeiten darf, wird übe
 | Wieder geöffnet | wieder ungelesen, wenn fällig |
 | Neu zugewiesen, nachdem alle erinnert wurden | nur die zugewiesene Person behält den Eintrag |
 | Phasenwechsel zurückgenommen (REQ-013 §4.3b) | entfernt, bis die Phase wieder erreicht ist |
-| Gelöscht | entfernt |
+| Gelöscht, auch zusammen mit der Pflanze oder der letzten Pflanze eines Durchlaufs | entfernt |
 
 Je Aufgabe und Empfänger gibt es genau eine Zeile. Ihr Schlüssel folgt aus beiden, deshalb können zwei gleichzeitige Läufe sie nicht doppelt anlegen. Nach dem Schreiben liest der Morgenversand die Aufgabe noch einmal; hat sie sich inzwischen geändert, zieht er sofort nach.
 
 **Einträge aus früheren Versionen.** Sie wurden schon beim Anlegen geschrieben. Ein ungelesener Eintrag bleibt stehen und wird am Fälligkeitstag weiterverwendet, ein gelesener wird dann wieder ungelesen. Wer ihn hat, gilt als handelnde Person. Eine Migration ist nicht nötig.
 
-**Kanäle.** `task.due` erscheint nur im Benachrichtigungs-Center. Ruhezeiten gelten für Zustellkanäle und wirken deshalb erst, wenn ein Kanal den Typ zustellt.
+**Kanäle.** `task.due` erscheint im Benachrichtigungs-Center und in der täglichen E-Mail-Zusammenfassung, wenn die Person sie eingeschaltet hat (§3.4). Kein anderer Kanal stellt den Typ zu; Ruhezeiten wirken deshalb nicht auf ihn. In die Zusammenfassung kommen nur Aufgaben, die an ihrem Fälligkeitstag angekündigt wurden, keine nachgeholten. Sie fasst höchstens 100 Benachrichtigungen; `task.due` füllt nur den Platz, den alle anderen Arten lassen, und verdrängt damit keine Frostwarnung.
 
 ### 3.9 Celery-Tasks
 
@@ -1163,8 +1163,8 @@ def dispatch_due_care_notifications() -> dict:
     3. Gruppiere die heute faelligen nach User + Notification-Type
     4. Sende Batched Notifications via NotificationEngine
 
-    Vorher je Mandant: heute faellige Aufgaben als `task.due` ankuendigen (§3.8b). Ein Fehler dabei haelt den
-    Pflegeversand nicht auf.
+    Danach je Mandant: heute faellige Aufgaben als `task.due` ankuendigen (§3.8b). Ein Fehler dabei laesst den
+    Pflegeversand unberuehrt.
     """
     ...
 
@@ -1745,7 +1745,7 @@ Komfort, die Grenze liegt im Backend.
 
 Tagesversand und Propagationspfad schreiben dieselben `data`-Felder (`plant_key`, `reminder_type`,
 `task_key`, `due_date`, `action_url`) und dieselben `actions`. Eine Pflegeaufgabe ohne Erinnerungstyp
-wird als `care.reminder` ohne Bestaetigungs-Aktion zugestellt.
+wird als `care.reminder` ohne Bestaetigungs-Aktion zugestellt, wenn sie zugewiesen ist; zusaetzlich bekommt sie `task.due` (§3.8b).
 
 **HA → Backend Kommunikation:**
 Die HA-Integration nutzt den bestehenden **Service Account** (REQ-023 v1.7) oder **API-Key** fuer Rueckkanal-Calls (Actionable Button Callbacks → CareConfirmation). Der Rueckruf aus Abschnitt 4.2 laeuft ueber denselben Endpunkt und unterliegt damit derselben Rangbedingung.

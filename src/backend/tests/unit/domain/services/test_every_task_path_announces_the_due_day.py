@@ -94,6 +94,20 @@ def _reopen(world: World, due: datetime | None, assignee: str | None) -> None:
     world.service.reopen_task("done", tenant_key=TENANT)
 
 
+def _untyped_care(world: World, due: datetime | None, assignee: str | None) -> None:
+    """A care task whose free name spells no reminder type: the care path has no row for it."""
+    task = _new(due, assignee, category="care_reminder", entity_type="plant_instance", entity_key="p1")
+    world.service.create_task(task, actor_user_key="lead")
+
+
+def _bed_care(world: World, due: datetime | None, assignee: str | None) -> None:
+    """A care task on a bed: the care path tells about plants only."""
+    fields = {"category": "care_reminder", "reminder_type": "watering"}
+    world.service.create_task(
+        _new(due, assignee, entity_type="location", entity_key="b1", **fields), actor_user_key="lead"
+    )
+
+
 def _system(world: World, due: datetime | None, assignee: str | None) -> None:
     """The instance's own tasks: tank care, substrate flush, plan watering, hand switching."""
     world.notices.sync_task_due_notification(world.task("system", due_date=due, assigned_to_user_key=assignee))
@@ -111,6 +125,8 @@ PATHS: dict[str, tuple[Drive, list[str], list[str] | None]] = {
     "dormant, phase changed by the instance": (_activation(""), EDITORS, ["grower"]),
     "accept_suggestion": (_accept, ["lead"], ["lead"]),
     "reopen_task": (_reopen, ["lead"], ["lead"]),
+    "plant care of no known type": (_untyped_care, ["lead"], ["lead"]),
+    "care of a bed": (_bed_care, ["lead"], ["lead"]),
     "task of the instance": (_system, EDITORS, ["grower"]),
 }
 
@@ -184,7 +200,8 @@ def test_the_next_occurrence_keeps_the_owner_of_the_series() -> None:
 
 def test_a_plant_care_reminder_gets_no_task_due() -> None:
     world = World()
-    world.task("care", category="care_reminder", entity_type="plant_instance", entity_key="p1")
+    fields = {"category": "care_reminder", "reminder_type": "watering"}
+    world.task("care", entity_type="plant_instance", entity_key="p1", **fields)
     world.morning()
     assert world.due_rows() == []
 

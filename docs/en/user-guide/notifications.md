@@ -53,7 +53,7 @@ If the underlying task or care reminder changes, the matching notification in th
 
 ### When You Are Reminded of a Task {#task-due}
 
-A task appears in the center on the day it is due (calendar day in UTC), not when it is created. If you create a task that is due today or already overdue, it appears at once. Tasks without a due date create no notification.
+A task appears in the center on the day it is due (calendar day in UTC), not when it is created. If you create a task that is due today or already overdue, it appears at once. Tasks without a due date create no notification. If you turned on the [daily digest](#email), due tasks are in the email too.
 
 This applies to every task, whether you create it individually, from a workflow template, by cloning, or by spreading a bed task over its plants. Each task has its own entry.
 
@@ -124,7 +124,7 @@ The email channel sends notifications to the **confirmed email address of your a
 Choose the delivery mode:
 
 - **Immediate** — every notification is sent as a separate email
-- **Daily digest** — all of the day's notifications are bundled into a single email
+- **Daily digest** — the notifications of the last 24 hours are bundled into a single email, 100 at most. This includes tasks that became due that day. Tasks that Kamerplanter reminds you of late appear only in the notification center.
 
 Delivery uses the email channel configured by your operator — either an SMTP server (mail-sending server) or the Resend service (see [Environment Variables — Email](../reference/environment-variables.md#email)). If neither is configured, development mode only prints emails to the backend log.
 

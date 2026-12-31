@@ -21,6 +21,7 @@ from app.common.enums import TenantRole
 from app.common.error_handlers import app_error_handler
 from app.common.exceptions import KamerplanterError
 from app.data_access.arango import collections as col
+from app.data_access.arango.notification_repository import ArangoNotificationRepository
 from app.data_access.arango.task_repository import ArangoTaskRepository
 from app.domain.models.tenant_context import TenantContext
 from app.domain.models.user import User
@@ -183,13 +184,25 @@ class TestTheMorningDispatch:
         _store(db, "completed", status="completed")
         _store(db, "dormant", status="dormant")
         _store(db, "suggestion", suggested=True)
-        _store(db, "care-of-a-plant", category="care_reminder", entity_key="p1", entity_type="plant_instance")
+        plant_care = {"category": "care_reminder", "entity_key": "p1", "entity_type": "plant_instance"}
+        _store(db, "care-of-a-plant", **plant_care, reminder_type="watering")
+        _store(db, "care-of-no-known-type", **plant_care)
+        _store(
+            db,
+            "care-of-a-bed",
+            category="care_reminder",
+            entity_key="b1",
+            entity_type="location",
+            reminder_type="watering",
+        )
         _store(db, "foreign", tenant_key=OTHER)
         db.collection(col.TASKS).insert({"tenant_key": T, "name": "dateless", "status": "pending"})
 
         _dispatch_due_care()
 
         assert {title for title, _user in _told(db)} == {
+            "care-of-no-known-type",
+            "care-of-a-bed",
             "first-moment",
             "last-moment",
             "naive",
@@ -217,3 +230,32 @@ def test_who_leaves_is_neither_assignee_nor_acting_user_of_that_garden_any_more(
         "untouched": ("lead", None),
         "foreign": ("grower", "grower"),
     }
+
+
+class TestTheDailyMail:
+    """The opt-in digest takes the last 24 hours, the newest 100 rows (REQ-030 §3.8b)."""
+
+    def _digest(self, db: Any) -> list[str]:  # noqa: ANN401
+        since = datetime.now(UTC) - timedelta(hours=24)
+        return [row.title for row in ArangoNotificationRepository(db).list_for_user_since("grower", since)]
+
+    def test_a_task_due_today_is_in_it_one_of_the_catch_up_is_not(self, db) -> None:  # noqa: ANN001
+        _store(db, "today", acting_user_key="grower")
+        _store(db, "late", noon(-3), acting_user_key="grower")
+        _dispatch_due_care()
+
+        assert _told(db) == [("late", "grower"), ("today", "grower")]
+        assert self._digest(db) == ["today"]
+
+    def test_due_tasks_do_not_push_out_a_frost_warning(self, db) -> None:  # noqa: ANN001
+        early = (datetime.now(UTC) - timedelta(hours=2)).isoformat()
+        base = {"user_key": "grower", "tenant_key": T, "body": "", "urgency": "critical", "status": "delivered"}
+        frost = {**base, "notification_type": "weather.frost", "title": "Frost", "created_at": early}
+        db.collection(col.NOTIFICATIONS).insert(frost)
+        for number in range(101):
+            _store(db, f"t{number}", acting_user_key="grower")
+        _dispatch_due_care()
+
+        titles = self._digest(db)
+        assert "Frost" in titles
+        assert len(titles) == 100

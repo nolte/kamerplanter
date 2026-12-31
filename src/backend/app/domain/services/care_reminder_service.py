@@ -2764,6 +2764,7 @@ class CareReminderService:
             task is None
             or task.tenant_key != tenant_key
             or task.status not in (TaskStatus.PENDING, TaskStatus.IN_PROGRESS)
+            or not task.is_told_by_the_care_path
             or task.reminder_type is None
             or not task.entity_key
         ):

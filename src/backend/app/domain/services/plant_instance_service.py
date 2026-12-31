@@ -57,6 +57,7 @@ from app.domain.services.slot_occupancy import plants_standing_on, require_free_
 from app.domain.services.species_visibility import readable_cultivar, readable_species
 
 if TYPE_CHECKING:
+    from app.domain.services.notification_propagation_service import NotificationPropagationService
     from app.domain.services.overwintering_materializer import OverwinteringMaterializer
     from app.domain.services.overwintering_profile_service import OverwinteringProfileService
     from app.domain.services.species_service import SpeciesService
@@ -86,8 +87,11 @@ class PlantInstanceService:
         species_service: SpeciesService | None = None,
         reservation_repo: IPlantingReservationRepository | None = None,
         family_repo: FamilySource | None = None,
+        notifications: NotificationPropagationService | None = None,
     ) -> None:
         self._repo = plant_repo
+        # REQ-030 §3.8b (#3473): the notifications of a task that goes with its plant. Wired in production.
+        self._notifications = notifications
         # REQ-053 §11.3a Nr. 1 (#2888 F-19): the plant's botanical family decides whether an ``unknown`` loss
         # gets the wilt follow-up. Optional like the other catalogue reads; without it no family is wilt-prone.
         self._family_repo = family_repo
@@ -1302,6 +1306,8 @@ class PlantInstanceService:
         for task in self._task_repo.get_tasks_for_plant(key, tenant_key=tenant_key):
             if task.key and task.status in self._OPEN_TASK_STATUSES:
                 self._task_repo.delete_task(task.key)
+                if self._notifications is not None:
+                    self._notifications.forget_task(task)
                 deleted += 1
         return deleted
 
@@ -1336,6 +1342,8 @@ class PlantInstanceService:
             for task in self._task_repo.get_tasks_for_run(run.key, tenant_key=tenant_key):
                 if task.key and task.status in self._OPEN_TASK_STATUSES:
                     self._task_repo.delete_task(task.key)
+                    if self._notifications is not None:
+                        self._notifications.forget_task(task)
                     deleted += 1
         return deleted
 
