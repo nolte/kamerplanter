@@ -414,10 +414,11 @@ class TestReconciliation:
 
         photo = _photo(db)
         db.collection(col.PLANT_EVENTS).update_match(
-            {"event_type": "photo_added"}, {"source_deleted_at": AT.isoformat()}
+            {"event_type": "photo_added"},
+            {"source_deleted_at": AT.isoformat(), "occurred_at": "2020-01-01T00:00:00+00:00"},
         )
         backfill.night()
-        backfill.plant()
+        assert backfill.plant().completed
         assert [e["source_ref"]["key"] for e in events(db, gone=True) if e["event_type"] == "photo_added"] == [photo]
         assert ("p1", "photo_added") not in seen(db)
 
@@ -560,7 +561,8 @@ class TestMeanwhile:
 
         def interrupted(self, *args: Any, **kwargs: Any):
             if not done:
-                done.append(action())
+                done.append(True)
+                action()
             return write(self, *args, **kwargs)
 
         monkeypatch.setattr(ArangoPlantEventRepository, "write_recall", interrupted)
@@ -577,7 +579,14 @@ class TestMeanwhile:
         )
         assert backfill.plant().completed
         (event,) = [e for e in events(db) if e["event_type"] == "fertilized"]
-        assert event["payload"]["total_volume_liters"] == 7
+        # Never written as it was read first: version 1 is the changed one.
+        assert (event["payload"]["total_volume_liters"], event["payload_version"]) == (7, 1)
+
+    def test_an_event_recorded_meanwhile_is_kept_as_the_only_one(self, db, backfill: Backfill, monkeypatch) -> None:
+        self._feeding(db)
+        self._between(monkeypatch, lambda: Backfill(db).plant())
+        assert backfill.plant().completed
+        assert sorted(seen(db)) == [("p1", "fertilized"), ("p1", "planted")]
 
     def test_a_deleted_source_gives_no_event(self, db, backfill: Backfill, monkeypatch) -> None:
         key = self._feeding(db)
