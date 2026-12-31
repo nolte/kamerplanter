@@ -222,8 +222,10 @@ def _seed(database, plan: ErasurePlan) -> dict[str, dict[str, list[str]]]:
                     "tenant_key": TENANT,
                     "marker": f"marker-{step.collection}-{owner}",
                     **_REQUIRED_SHAPE.get(step.collection, {}),
-                    **step.where,
                 }
+                for name, value in step.where.items():  # a condition may lie one object down, beside the reference
+                    head, nested = name.partition(".")[0], _nest(name, value)
+                    doc[head] = {**doc[head], **nested[head]} if "." in name and head in doc else nested[head]
                 record(owner, step.collection, database.collection(step.collection).insert(doc)["_id"])
 
     for step in plan.steps:

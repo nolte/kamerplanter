@@ -296,28 +296,29 @@ class ArangoPlantEventRepository(IPlantEventRepository):
         stays = draft.is_edit and by_place
         if draft.is_edit and draft.source.collection != col.PLANT_INSTANCES:
             edit = {"source": source, "event_type": draft.event_type}
-            writes.edits.append(edit)
+            writes.edits = [edit]
             if not by_place:
-                writes.named.append({**edit, "plants": [plant["key"] for plant in plants]})
+                writes.named = [{**edit, "plants": [plant["key"] for plant in plants]}]
             elif draft.names_plants:
                 before = draft.before.target_keys if draft.before else []
                 dropped = [key for key in before if key not in draft.target_keys]
                 day = draft.occurred_at.date().isoformat()
-                writes.placed.append({**edit, "places": draft.place_keys, "dropped": dropped, "day": day})
+                writes.placed = [{**edit, "places": draft.place_keys, "dropped": dropped, "day": day}]
         if stays:
             event = self._event(draft, {"key": "-", "tenant_key": "-", "place": None}, now)
             fields = _EDITABLE if keeps_actor else (*_EDITABLE, "origin", "actor")
-            writes.in_place.append({"source": source, "changes": {name: event[name] for name in fields}})
+            writes.in_place = [{"source": source, "changes": {name: event[name] for name in fields}}]
         for plant in plants:
             event = self._event(draft, plant, now)
-            writes.rows.append(
+            changes = {name: event[name] for name in (*_EDITABLE, "place_key")}
+            writes.rows += [
                 {
                     "event": event,
-                    "changes": {name: event[name] for name in (*_EDITABLE, "place_key")},
+                    "changes": changes,
                     "is_edit": draft.is_edit and not stays,
                     "keeps_actor": keeps_actor,
                 }
-            )
+            ]
         return writes
 
     @staticmethod
