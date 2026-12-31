@@ -25,19 +25,28 @@ from pathlib import Path
 import pytest
 
 from app.domain.services.care_reminder_service import CareReminderService
+from app.domain.services.watering_log_service import WateringLogService
+from app.domain.services.watering_service import WateringService
 from tests.support.execution_guards import find_project_root
 
 _APP = find_project_root(Path(__file__)) / "app"
 
 #: The confirmation paths of ``CareReminderService`` that end in a care event with a performer.
-_PERFORMER_METHODS = ("confirm_reminder", "record_care_task_completion", "_bed_event_for")
+_CARE_METHODS = ("confirm_reminder", "record_care_task_completion", "_bed_event_for", "complete_care_task_with_log")
+#: The confirmations of a planned watering: the caller is the one who watered (REQ-055 PS-EVT-007, F-27).
+_WATERING_METHODS = ("confirm_watering", "quick_confirm_watering")
+_PERFORMER_METHODS = _CARE_METHODS + _WATERING_METHODS
 
 
-@pytest.mark.parametrize("method", _PERFORMER_METHODS)
-def test_the_performer_is_a_required_keyword(method: str) -> None:
-    parameter = inspect.signature(getattr(CareReminderService, method)).parameters.get("user_key")
+@pytest.mark.parametrize(
+    ("service", "method"),
+    [(CareReminderService, method) for method in _CARE_METHODS]
+    + [(service, method) for service in (WateringService, WateringLogService) for method in _WATERING_METHODS],
+)
+def test_the_performer_is_a_required_keyword(service: type, method: str) -> None:
+    parameter = inspect.signature(getattr(service, method)).parameters.get("user_key")
 
-    assert parameter is not None, f"CareReminderService.{method} lost its user_key parameter"
+    assert parameter is not None, f"{service.__name__}.{method} lost its user_key parameter"
     assert parameter.kind is inspect.Parameter.KEYWORD_ONLY, f"{method}: user_key must be keyword-only"
     assert parameter.default is inspect.Parameter.empty, (
         f"{method}: user_key has a default again - an entry path that forgets it would store no performer (#2517)"
@@ -64,7 +73,8 @@ def _calls_without_performer() -> tuple[list[str], int]:
 def test_every_confirmation_call_names_its_performer() -> None:
     missing, seen = _calls_without_performer()
 
-    # REST, notification action, task queue, MCP, plus the two internal _bed_event_for calls. A drop below means the
-    # scan no longer finds the paths it claims to check.
-    assert seen >= 6, f"the scan found only {seen} confirmation calls - it no longer sees the entry paths"
+    # REST, notification action, task queue, MCP, the two internal _bed_event_for calls, the care-task log, and per
+    # watering service the two routes and the quick confirmation. A drop below means the scan no longer finds the
+    # paths it claims to check.
+    assert seen >= 13, f"the scan found only {seen} confirmation calls - it no longer sees the entry paths"
     assert missing == [], "a confirmation path stores no performer:\n" + "\n".join(missing)

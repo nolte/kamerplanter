@@ -1,0 +1,85 @@
+"""Reading the timeline of a plant (REQ-055 §10, F-27). It writes nothing: events come from their sources."""
+
+from __future__ import annotations
+
+from app.common.tenant_guard import verify_tenant_ownership
+from app.domain.engines.membership_engine import MembershipEngine
+from app.domain.interfaces.plant_event_repository import IPlantEventRepository
+from app.domain.interfaces.plant_instance_repository import IPlantInstanceRepository
+from app.domain.interfaces.tenant_repository import ITenantRepository
+from app.domain.models.plant_timeline import (
+    TimelineActor,
+    TimelineCursor,
+    TimelineEntry,
+    TimelineFilter,
+    TimelinePage,
+    TimelineRow,
+    shown_payload,
+)
+from app.domain.models.tenant_context import TenantContext
+
+
+class PlantTimelineService:
+    def __init__(
+        self,
+        event_repo: IPlantEventRepository,
+        plant_repo: IPlantInstanceRepository,
+        tenant_repo: ITenantRepository,
+    ) -> None:
+        self._event_repo = event_repo
+        self._plant_repo = plant_repo
+        self._tenant_repo = tenant_repo
+
+    def list_events(
+        self,
+        plant_key: str,
+        criteria: TimelineFilter,
+        *,
+        viewer: TenantContext,
+        viewer_is_service_account: bool,
+        limit: int,
+        cursor: TimelineCursor | None = None,
+    ) -> TimelinePage:
+        """One page of a plant's events, newest first (PS-EVT-001).
+
+        Raises:
+            NotFoundError: the plant does not exist or belongs to another garden.
+        """
+        plant = self._plant_repo.get_or_raise(plant_key)
+        verify_tenant_ownership(plant, viewer.tenant_key, "PlantInstance")
+        rows = self._event_repo.list_timeline(
+            plant_key, criteria, tenant_key=viewer.tenant_key, limit=limit + 1, after=cursor
+        )
+        shown = rows[:limit]
+        names_allowed = not viewer_is_service_account and self._names_allowed(viewer)
+        last = shown[-1] if len(rows) > limit else None
+        return TimelinePage(
+            items=[self._entry(row, viewer.user_key, names_allowed) for row in shown],
+            next_cursor=TimelineCursor.of(last.occurred_at, last.key).encode() if last is not None else None,
+        )
+
+    def _names_allowed(self, viewer: TenantContext) -> bool:
+        if MembershipEngine.always_sees_who_acted(viewer.role, viewer.admin_scopes):
+            return True
+        tenant = self._tenant_repo.get_by_key(viewer.tenant_key)
+        return tenant is not None and MembershipEngine.members_see_who_acted(
+            tenant.tenant_type, tenant.settings.organization_kind
+        )
+
+    @staticmethod
+    def _entry(row: TimelineRow, viewer_user_key: str, names_allowed: bool) -> TimelineEntry:
+        is_me = row.actor.user_key is not None and row.actor.user_key == viewer_user_key
+        name = row.actor.label
+        if row.actor.user_key is not None:
+            name = row.member_name if names_allowed and not is_me else None
+        return TimelineEntry(
+            key=row.key,
+            event_type=row.event_type,
+            occurred_at=row.occurred_at,
+            origin=row.origin,
+            actor=TimelineActor(kind=row.actor.kind, is_me=is_me, name=name),
+            visibility=row.visibility,
+            source_ref=row.source_ref if row.source_exists else None,
+            title=row.source_title,
+            payload=shown_payload(row.event_type, row.payload),
+        )

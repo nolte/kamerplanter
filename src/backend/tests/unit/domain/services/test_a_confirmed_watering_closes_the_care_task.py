@@ -107,7 +107,7 @@ class _World:
         self.service: Any = service(store, WateringEngine(), site_repo=MagicMock(), **shared)
 
     def confirm(self) -> dict[str, str]:
-        self.service.confirm_watering("run", "2026-12-30", tenant_key=TENANT)
+        self.service.confirm_watering("run", "2026-12-30", tenant_key=TENANT, user_key="u1")
         return {task.key or "": task.status for task in self.tasks.store}
 
 

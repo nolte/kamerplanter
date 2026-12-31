@@ -106,6 +106,7 @@ OPENAPI_TAGS: list[dict[str, str]] = [
     },
     {"name": "plant-instances", "description": "Individual plant instances and their lifecycle."},
     {"name": "plant-photos", "description": "Plant photo gallery (NFR-013)."},
+    {"name": "plant-timeline", "description": "What happened to a plant, newest first, read-only (REQ-055 §10)."},
     {"name": "planting-runs", "description": "Planting runs: grouped grow cycles (REQ-013)."},
     {"name": "post-harvest", "description": "Post-harvest processing: drying, curing (REQ-008)."},
     {"name": "print", "description": "Printable views and export documents (REQ-032)."},

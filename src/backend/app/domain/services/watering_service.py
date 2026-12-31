@@ -228,6 +228,7 @@ class WateringService:
         channel_id: str | None = None,
         *,
         tenant_key: str,
+        user_key: str,
     ) -> dict:
         """Confirm a scheduled watering task: create WateringEvent + FeedingEvents, complete task.
 
@@ -244,6 +245,9 @@ class WateringService:
         ``WateringLogService.confirm_watering`` was given the same treatment under
         #580; this one was simply missed, and nothing noticed because no read
         filtered. Migration ``v0034`` repairs the rows already written.
+
+        ``user_key`` is the caller, stored on both as the one who did the work; it has no default, so no path can
+        forget it.
         """
         if self._run_repo is None or self._task_repo is None:
             raise ValueError("confirm_watering requires run_repo and task_repo")
@@ -284,6 +288,7 @@ class WateringService:
         )
         event = WateringEvent(
             tenant_key=tenant_key,
+            performed_by_user_key=user_key,
             watered_at=now,
             application_method=application_method,
             volume_liters=volume_liters or 1.0,
@@ -305,6 +310,7 @@ class WateringService:
                     event_key = created_event.key if hasattr(created_event, "key") else None
                     feeding = FeedingEvent(
                         tenant_key=tenant_key,
+                        performed_by_user_key=user_key,
                         plant_key=plant_key,
                         timestamp=now,
                         application_method=application_method,
@@ -350,10 +356,10 @@ class WateringService:
         }
 
     def quick_confirm_watering(
-        self, run_key: str, task_key: str, *, channel_id: str | None = None, tenant_key: str
+        self, run_key: str, task_key: str, *, channel_id: str | None = None, tenant_key: str, user_key: str
     ) -> dict:
         """Quick confirm using plan defaults — no overrides."""
-        return self.confirm_watering(run_key, task_key, channel_id=channel_id, tenant_key=tenant_key)
+        return self.confirm_watering(run_key, task_key, channel_id=channel_id, tenant_key=tenant_key, user_key=user_key)
 
     # ── Volume suggestion ─────────────────────────────────────────────
 

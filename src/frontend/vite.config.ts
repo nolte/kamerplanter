@@ -35,6 +35,8 @@ function manualChunks(id: string): string | undefined {
   ) {
     return 'vendor-react';
   }
+  // The Grid generator of `@mui/system` serves lazy pages only; the group below would pull it into the eager chunk.
+  if (/[\\/]node_modules[\\/]@mui[\\/]system[\\/]Grid[\\/]/.test(id)) return undefined;
   // Only MUI's styling foundation (theme, system, emotion) is grouped. The `@mui/material`
   // *components* are deliberately left to automatic splitting (#3023): a blanket
   // `@mui/material` group pulled every component any lazy page uses (Autocomplete, Slider,
@@ -47,8 +49,10 @@ function manualChunks(id: string): string | undefined {
   ) {
     return 'vendor-mui';
   }
+  // No `reselect` here: Redux Toolkit brings its own copy inside its folder. The other copies belong to the chart and
+  // tree libraries of lazy pages.
   if (
-    /[\\/]node_modules[\\/](@reduxjs[\\/]toolkit|react-redux|redux|redux-thunk|immer|reselect)[\\/]/.test(
+    /[\\/]node_modules[\\/](@reduxjs[\\/]toolkit|react-redux|redux|redux-thunk|immer)[\\/]/.test(
       id,
     )
   ) {

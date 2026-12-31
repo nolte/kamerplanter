@@ -122,6 +122,8 @@ import TaskCreateDialog from '@/pages/aufgaben/TaskCreateDialog';
 import { captureHandledError } from '@/observability/errorTracking';
 import { formatDate, formatDateTime, formatDateWith } from '@/utils/formatting';
 
+// REQ-055 §10: read only when the tab is opened.
+const PlantTimelineTab = lazy(() => import('./timeline/PlantTimelineTab'));
 // #2888 F-20: the offer after a soil-borne loss loads only when a loss proposes one.
 const SoilHazardFollowUpDialog = lazy(() => import('@/features/gardenPlanner/bed/SoilHazardFollowUpDialog'));
 
@@ -205,9 +207,9 @@ export default function PlantInstanceDetailPage() {
   const [labelDialogOpen, setLabelDialogOpen] = useState(false);
   // `useTabUrl` maps position to hash, so every index here is positional — the
   // `setTab(8)` calls in the info tab point at "photos" by number, not by name.
-  // The diary is appended at the end (index 9) for exactly that reason:
-  // inserting it earlier would silently repoint those calls at another tab.
-  const [tab, setTab] = useTabUrl(['info', 'phases', 'nutrient-plan', 'watering-log', 'care', 'activity-plan', 'tasks', 'edit', 'photos', 'diary']);
+  // The diary (index 9) and the timeline (index 10) are appended at the end for
+  // exactly that reason: inserting them earlier would silently repoint those calls.
+  const [tab, setTab] = useTabUrl(['info', 'phases', 'nutrient-plan', 'watering-log', 'care', 'activity-plan', 'tasks', 'edit', 'photos', 'diary', 'timeline']);
   // Bumped whenever a gallery change may have altered the cover photo, so the
   // info-tab cover preview re-resolves (REQ-034 §2.3 / AC-06).
   const [coverVersion, setCoverVersion] = useState(0);
@@ -1278,6 +1280,7 @@ export default function PlantInstanceDetailPage() {
         <Tab label={t('common.edit')} data-testid="edit-tab" />
         <Tab label={t('pages.plantPhotos.tabTitle')} data-testid="photos-tab" />
         <Tab label={t('pages.plantDiary.tabTitle')} data-testid="diary-tab" />
+        <Tab label={t('pages.plantTimeline.tabTitle')} data-testid="timeline-tab" />
       </Tabs>
 
       {sectionLoadError && (
@@ -2947,6 +2950,13 @@ export default function PlantInstanceDetailPage() {
       {/* Tab 9: Diary (REQ-051 §6.1) */}
       {tab === 9 && key && (
         <PlantDiaryTab plantInstanceKey={key} readOnly={!!plant?.removed_on} />
+      )}
+
+      {/* Tab 10: what happened to the plant (REQ-055 §10). For every plant, in every mode. */}
+      {tab === 10 && key && (
+        <Suspense fallback={<LoadingSkeleton variant="card" />}>
+          <PlantTimelineTab key={key} plantInstanceKey={key} readOnly={!!plant?.removed_on} />
+        </Suspense>
       )}
 
       <TerminationDialog

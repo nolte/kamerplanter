@@ -1,12 +1,13 @@
 # SPEC-05 — Zugriffs- und Sichtbarkeitsmatrix
 
 ```
-Paket: spec/privacy · Version 1.2 · 2026-11-22 · gemessen gegen develop 24d1c2988; Nachtrag #2839 (develop 343afbb97)
+Paket: spec/privacy · Version 1.3 · 2026-12-31 · gemessen gegen develop 24d1c2988; Nachtrag #2839 (develop 343afbb97)
 Gemessen gegen: develop 007a4ea90 (Audit 2026-11-22)
 Anforderungs-IDs: PRIV-300 … PRIV-339
 Abhängig von: REQ-049 (Rollen), REQ-024 (Mandanten), 01 §4 (Zurechnungsrollen), 03 §3 (ehemalige Mitglieder),
 06 §5 / 15 DA-04 (Personengruppen), 13 (L-09, L-10)
 Änderung v1.1: Defaults der Sichtbarkeit je Mandantenklasse, Rollennamen vereinheitlicht (W-12), Legende PRIV-316.
+Änderung v1.3: Verlauf einer Pflanze (REQ-055 PS-EVT-007) in §3.1 eingeordnet.
 Änderungen 1.2: gemessener Ist-Stand je Matrixzeile (§3.2: LEG-02, LEG-28, LEG-29, LEG-38, LEG-39, LEG-51, LEG-53);
 Widerspruch PRIV-300 ↔ PRIV-301 aufgelöst; Klassifizierung inert (LEG-30, §4); neue Anforderungen PRIV-317…PRIV-324
 (Betriebsmodus „Organisation mit Beschäftigten“, Aufgaben-Leistungsfelder, Aktorbefehle, Export per API-Key, eigene
@@ -119,6 +120,10 @@ ist in diesem Paket nur die Kurzform für `lead ∧ management` und erscheint ni
 - **Gesetzlich aufzubewahrende Zeilen** (`06` §3): die/der Anwendende bzw. Erntende einer `treatment_applications` /
   `harvest_batches`-Zeile folgt **P**, solange das Konto existiert; nach der Löschung wird das Pseudonym
   nie dargestellt (Zustand `erased`); der typisierte Anzeigename ist geleert [v].
+- **Verlauf einer Pflanze** (`GET …/plant-instances/{key}/timeline`, REQ-055 PS-EVT-007): folgt Zeile **P** und liest
+  den Default von `attribution_visibility` je Mandantenklasse (PRIV-301), solange die Einstellung selbst nicht gebaut
+  ist. Eine Organisation ganz ohne Angabe (`organization_kind = null`) nennt PRIV-301 nicht (`unknown_legacy` zählt als `all_members`); der Verlauf behandelt sie wie
+  `leads_and_self`. Ehemalige Mitglieder sind ab dem Austritt **R** (strenger als „> N Tage“).
 - **Light-Modus**: ein einzelner Systemnutzer; die Matrix kollabiert für den
   einzigen Akteur auf „Lead ∧ Management"; es entstehen keine Zustände `former_member`/`erased` (keine Konten).
 

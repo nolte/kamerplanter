@@ -130,7 +130,7 @@ def path(request: pytest.FixtureRequest) -> str:
 def test_confirming_a_date_closes_the_open_plan_task(path: str, confirm: str) -> None:
     world = _World(path, _plan_task("open", days_ago=2))
 
-    result = getattr(world.service, confirm)("run", "2026-12-30", tenant_key=TENANT)
+    result = getattr(world.service, confirm)("run", "2026-12-30", tenant_key=TENANT, user_key="u1")
 
     assert world.tasks.closed() == {"open"}
     assert result["task_completed"] is True
@@ -142,7 +142,7 @@ def test_a_deferred_task_is_answered_as_well(path: str) -> None:
         path, _plan_task("deferred", days_ago=2, due_date=NOW + timedelta(days=1), watering_deferral=deferral)
     )
 
-    world.service.confirm_watering("run", "2026-12-30", tenant_key=TENANT)
+    world.service.confirm_watering("run", "2026-12-30", tenant_key=TENANT, user_key="u1")
 
     assert world.tasks.closed() == {"deferred"}
 
@@ -151,7 +151,7 @@ def test_a_deferred_task_is_answered_as_well(path: str) -> None:
 def test_a_channel_answers_only_its_own_task(path: str, confirm: str) -> None:
     world = _World(path, _plan_task("tank", channel="tank"), _plan_task("leaf", channel="leaf"))
 
-    getattr(world.service, confirm)("run", "2026-12-30", channel_id="tank", tenant_key=TENANT)
+    getattr(world.service, confirm)("run", "2026-12-30", channel_id="tank", tenant_key=TENANT, user_key="u1")
 
     assert world.tasks.closed() == {"tank"}
     assert world.written[0].channel_id == "tank"
@@ -165,7 +165,7 @@ def test_a_named_task_takes_its_older_siblings_and_names_the_channel(path: str) 
         _plan_task("leaf", channel="leaf"),
     )
 
-    world.service.confirm_watering("run", "today", tenant_key=TENANT)
+    world.service.confirm_watering("run", "today", tenant_key=TENANT, user_key="u1")
 
     assert world.tasks.closed() == {"today", "older"}
     assert world.written[0].channel_id == "tank"
@@ -180,7 +180,7 @@ def test_nothing_else_is_closed(path: str) -> None:
         _plan_task("skipped", status=TaskStatus.SKIPPED),
     )
 
-    result = world.service.confirm_watering("run", "2026-12-30", tenant_key=TENANT)
+    result = world.service.confirm_watering("run", "2026-12-30", tenant_key=TENANT, user_key="u1")
 
     assert world.tasks.closed() == set()
     assert result["task_completed"] is False
@@ -190,7 +190,7 @@ def test_the_method_comes_from_what_the_plan_waters_today(path: str) -> None:
     """An override of the phase, or a channel, applies its own method - not the one of the plan-level schedule."""
     world = _World(path, method=ApplicationMethod.TOP_DRESS)
 
-    world.service.confirm_watering("run", "2026-12-30", tenant_key=TENANT)
+    world.service.confirm_watering("run", "2026-12-30", tenant_key=TENANT, user_key="u1")
 
     assert {item.application_method for item in [*world.written, *world.fed]} == {ApplicationMethod.TOP_DRESS}
 
@@ -200,7 +200,7 @@ def test_a_channel_the_plan_does_not_have_is_refused_and_nothing_is_written(path
     world = _World(path, _plan_task("tank", channel="tank"))
 
     with pytest.raises(ValidationError) as refused:
-        getattr(world.service, confirm)("run", "tank", channel_id="gone", tenant_key=TENANT)
+        getattr(world.service, confirm)("run", "tank", channel_id="gone", tenant_key=TENANT, user_key="u1")
 
     assert refused.value.status_code == 422
     assert refused.value.details[0]["field"] == "channel_id"
@@ -211,7 +211,7 @@ def test_a_channel_the_plan_does_not_have_is_refused_and_nothing_is_written(path
 def test_a_task_of_a_channel_that_left_the_plan_can_still_be_confirmed(path: str, sent: str | None) -> None:
     world = _World(path, _plan_task("old", channel="gone"))
 
-    world.service.confirm_watering("run", "old", channel_id=sent, tenant_key=TENANT)
+    world.service.confirm_watering("run", "old", channel_id=sent, tenant_key=TENANT, user_key="u1")
 
     assert world.tasks.closed() == {"old"}
 
@@ -221,7 +221,7 @@ def test_a_task_skipped_meanwhile_stays_skipped(path: str, named: str) -> None:
     world = _World(path, _plan_task("open"))
     world.tasks.skipped_meanwhile = {"open"}
 
-    result = world.service.confirm_watering("run", named, tenant_key=TENANT)
+    result = world.service.confirm_watering("run", named, tenant_key=TENANT, user_key="u1")
 
     assert world.tasks.tasks["open"].status == TaskStatus.SKIPPED
     assert result["task_completed"] is False
@@ -237,7 +237,7 @@ def test_a_confirmed_watering_is_not_recorded_for_a_plant_at_dry_rest(
 ) -> None:
     world = _World(path, dry=dry)
 
-    world.service.confirm_watering("run", "2026-12-30", tenant_key=TENANT)
+    world.service.confirm_watering("run", "2026-12-30", tenant_key=TENANT, user_key="u1")
 
     assert world.written[0].plant_keys == reached
     assert [feeding.plant_key for feeding in world.fed] == (reached if path == "events" else [])
@@ -250,7 +250,7 @@ def test_a_confirmed_feeding_is_not_recorded_for_a_plant_that_gets_no_fertilizer
     """The channel of the confirmation decides; here only ``tank`` stands for one that feeds."""
     world = _World(path, dry=set(), unfed=frozenset({"bulb"}))
 
-    world.service.confirm_watering("run", "2026-12-30", channel_id=channel, tenant_key=TENANT)
+    world.service.confirm_watering("run", "2026-12-30", channel_id=channel, tenant_key=TENANT, user_key="u1")
 
     assert world.written[0].plant_keys == reached
     assert [event.plant_key for event in world.fed] == (reached if path == "events" else [])
@@ -263,6 +263,6 @@ def test_the_due_reminder_of_the_answered_task_is_closed(path: str, confirm: str
     world = _World(path, _plan_task("open"))
     world.service._care_service = care = MagicMock()
 
-    getattr(world.service, confirm)("run", "open" if named else "2026-12-30", tenant_key=TENANT)
+    getattr(world.service, confirm)("run", "open" if named else "2026-12-30", tenant_key=TENANT, user_key="u1")
 
     assert [call.args[0].key for call in care.end_task_notifications.call_args_list] == ["open"]

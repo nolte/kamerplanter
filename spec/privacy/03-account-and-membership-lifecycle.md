@@ -337,7 +337,7 @@ B, kein Zugriff, nur `active` löst auf).
 | 6 | Schädlings-Referenzbilder (eigene) | B | L (Bytes + Dokument), Embeddings L (pgvector) | B | L | `erasure_engine.py:517–547, 733–739, 826–835` |
 | 7 | Persönlicher Mandant (Eigentum) inkl. Zeilen anderer Mitglieder | Einladungen widerrufen, Mitglieder benachrichtigt | L über Mandanteninventar (Ausnahme `retained_late_joiner`: Owner M, `name/slug` umbenannt) | — | — | `privacy_service.py:3138–3145`; `erasure_engine.py:458–485` |
 | 8 | Organisation (letzte `management`) | geregelt beim Antrag | Übergabe an Lead oder `orphaned` → Mandantenlöschung | INV-1 verhindert Austritt | — | `privacy_service.py:960, 996, 3146–3151` |
-| 9 | `care_events` Kontofelder (5) | B (Name sichtbar) | M | B (Name sichtbar, filterbar) | L | `erasure_engine.py:162–236`; `tenant_erasure_engine.py:117` |
+| 9 | `care_events` Kontofelder (5); seit F-27 ebenso `performed_by_user_key` von `watering_events`, `watering_logs`, `feeding_events` | B (Name sichtbar) | M | B (Name sichtbar, filterbar) | L | `erasure_engine.py:162–236`; `tenant_erasure_engine.py:117` |
 | 10 | `care_events` Freitexte (`summary`, `reason`, `observed_outcome`, `product_label`, `performed_by_label`, `void_reason`, `redaction_reason`) | B | **B** (nur manuelle Lead-Schwärzung; R-25 nach 5 J. `[redacted]`) | B | L | `care_event_repository.py:573–595, 1020–1084` |
 | 11 | `care_events.material`, `measurements[].source/extraction_method` | B | **B, unerreichbar** (weder Schwärzung noch R-25) | B | L | `domain/models/care_event.py:83, 166, 254–256` |
 | 12 | `care_events.photo_refs` / Anhänge | B | Bytes B, `created_by` M, `original_filename` G, `caption` B, EXIF erneut gestrippt **nur in aktuellen Mitgliedsmandanten** (LEG-55) | B | L (Prefix-Purge) | `erasure_engine.py:358–378, 502–516`; `privacy_service.py:3302–3369` |
@@ -351,7 +351,7 @@ B, kein Zugriff, nur `active` löst auf).
 | 19 | `garden_plan_audit.user_key` / `summary` / `snapshot` | B | M / B / **B** (per Restore zurückspielbar, LEG-34) | B | L | `erasure_engine.py:269–283`; `tenant_erasure_engine.py:122`; R-26 Purge 365 d |
 | 20 | Gesetzliche Zeilen `harvest_batches`, `quality_assessments`, `treatment_applications`, `inspections`: `*_by_key` / Namensfeld / `notes` | B | **P** / G / B | B | **P** (auch für lebende Konten) / G / B; Purge nach R-16 (5 J.) bzw. R-17/R-18 (3 J.) | `erasure_engine.py:84–122, 237–246`; `tenant_erasure_engine.py:189–209, 353–366` |
 | 21 | `yield_metrics` | — | — | — | B bis R-16 | `tenant_erasure_engine.py:196–201` |
-| 22 | Gieß-/Tank-/Wartungsprotokolle `performed_by` (Freitextname), `notes`; `performed_by_user_key` (immer `null`) | B | **B** (ausgeschlossen) | B | L | `erasure_engine.py:948–1014` |
+| 22 | Gieß-/Tank-/Wartungsprotokolle `performed_by` (Freitextname), `notes`; `performed_by_user_key` der Tank- und Wartungsprotokolle (immer `null`) | B | **B** (ausgeschlossen) | B | L | `erasure_engine.py:948–1014` |
 | 23 | Gesendete / angenommene Einladungen | B (persönl. Mandant: widerrufen) | `invited_by_user_key` M / L | — | L | `erasure_engine.py:334–345, 813–825` |
 | 24 | Importjobs, Wetterkonfiguration, manuelle Overrides, Notabschaltungen (`emergency_stops.{triggered_by, lifted_by}`), verworfene Tipps | B | Kontofeld M, Inhalt (z. B. `manual_overrides.reason`) B | B | L | `erasure_engine.py:412–457` |
 | 25 | Mandanten-Export-/Importanträge | B | `requested_by_user_key` M | B | Export-Anträge L; Archive per Prefix L; sonst R-05/R-40 | `erasure_engine.py:391–411`; `tenant_export_service.py:1384–1416` |

@@ -1,0 +1,69 @@
+# Verlauf
+
+Der Tab **Verlauf** zeigt dir an einer Stelle, was mit einer Pflanze passiert ist: gegossen, gedüngt, umgetopft, neue Phase, Foto, Tagebucheintrag, Ernte und mehr. Das Neueste steht oben.
+
+---
+
+## Voraussetzungen
+
+- Du hast mindestens eine Pflanze angelegt.
+- Alle Mitglieder deines Gartens können den Verlauf lesen, auch **Beobachter**. Einen Meilenstein festhalten können **Gärtner** und **Leitung**.
+- Den Tab gibt es an jeder Pflanze, auch im [Light-Modus](light-mode.md). Du musst nichts einschalten.
+
+---
+
+## Den Verlauf öffnen
+
+1. Öffne im Seitenmenü deine **Pflanzen** und wähle eine Pflanze.
+2. Wähle ganz rechts den Tab **Verlauf**.
+
+Die Einträge entstehen von selbst, zum Beispiel wenn du gießt, ein Foto hinzufügst oder ins [Tagebuch](plant-diary.md) schreibst. Über **Ältere laden** holst du weitere Einträge.
+
+!!! info "Älteres kann fehlen"
+    Kamerplanter sammelt den Verlauf erst ab der Version, mit der er eingeführt wurde. Was du davor festgehalten hast, ist noch da, steht aber nicht im Verlauf: Du findest es in den Tabs Tagebuch, Phasen, Gießprotokoll und Fotos. Ein leerer Verlauf heißt also nicht, dass nichts passiert ist. Solange er nicht bis zum Pflanzen zurückreicht, steht dieser Hinweis auch am Ende der Liste.
+
+---
+
+## Was in einer Zeile steht
+
+| Angabe | Bedeutung |
+|--------|-----------|
+| Symbol und Text | Was passiert ist, bei Bedarf mit Einzelheiten wie Blattlänge oder Erntemenge |
+| Datum | Wie lange es her ist, zum Beispiel „vor 3 Tagen“. Den genauen Zeitpunkt siehst du, wenn du mit der Maus darauf zeigst, es länger antippst oder mit der Tabulatortaste ansteuerst. Ist nur der Tag bekannt, steht dort nur das Datum. Der Zeitraum-Filter richtet sich dann nach diesem Tag, egal in welcher Zeitzone du bist. |
+| Herkunft | Wer oder was den Eintrag ausgelöst hat (siehe unten) |
+| Schloss und „Nicht gezeigt“ | Der Eintrag ist nur in deinem Garten zu sehen |
+| Link | Führt zur Quelle, zum Beispiel zum Tagebuch oder zum Eintrag im Gießprotokoll. Er fehlt, wenn es die Quelle nicht mehr gibt oder sie keine eigene Seite hat. |
+
+Löschst du die Quelle, verschwindet auch der Eintrag aus dem Verlauf.
+
+Passiert dasselbe innerhalb von 24 Stunden mehrmals, stehen die Einträge zusammen auf einer Karte, zum Beispiel „3 × Gegossen“. Es geht nichts verloren: Bei mehr als drei Einträgen öffnest du den Rest mit **weitere zeigen**.
+
+### Herkunft
+
+- **Du** — du hast es selbst eingetragen.
+- **Ein Name** oder **Jemand anderes** — eine andere Person aus deinem Garten. Ob du ihren Namen siehst, hängt vom Garten ab: Die Leitung und alle mit dem Verwaltungsrecht „Verwaltung“ sehen ihn immer. Die übrigen Gärtner und Beobachter sehen ihn in privaten Gärten und Gemeinschaftsgärten, in Vereinen und sonstigen Organisationen und in solchen, die es vor der Einteilung nach Arten schon gab. In Betrieben sehen sie ihn nicht, ebenso wenig in einer Organisation ganz ohne Angabe zur Art. Wer den Garten verlassen hat, wird nicht mehr genannt. Steht beim Gießen unter **Durchgeführt von** ein Name, zeigt der Verlauf für alle diesen Namen und nicht, wer es eingetragen hat.
+- **Kamerplanter** — das Programm hat es selbst ausgelöst.
+- **KI** — ein KI-Agent hat es eingetragen.
+- **Nachgetragen** — der Eintrag wurde später aus vorhandenen Daten ergänzt.
+- **Herkunft unbekannt** — die Quelle sagt nicht, wer oder was es war. Das gilt für alles, was du vor diesem Update gegossen oder gedüngt hast, für das Einpflanzen, Umsetzen und Entfernen, für Vermehrungen und für bestätigte Pflege wie Umtopfen an einer Pflanze ohne Beet.
+
+---
+
+## Filtern
+
+Tippe auf eine Art wie **Gegossen** oder **Foto**, um nur diese Einträge zu sehen. Du kannst mehrere wählen. Unter **Mehr Filter** findest du weitere Arten, die Herkunft und einen Zeitraum. **Filter zurücksetzen** zeigt wieder alles.
+
+---
+
+## Einen Meilenstein festhalten
+
+Mit **Meilenstein festhalten** schreibst du ein besonderes Ereignis auf, etwa das erste neue Blatt. Kamerplanter legt dafür einen Tagebucheintrag vom Typ Meilenstein an; du findest ihn danach im Verlauf und im [Tagebuch](plant-diary.md) und kannst ihn dort ändern oder löschen. Bei einer entfernten Pflanze gibt es die Schaltfläche nicht.
+
+---
+
+## Siehe auch
+
+- [Tagebuch](plant-diary.md)
+- [Gießprotokoll](watering-log.md)
+- [Pflanzenfoto-Galerie](plant-photos.md)
+- [Wachstumsphasen](growth-phases.md)

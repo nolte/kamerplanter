@@ -1427,6 +1427,7 @@ class CareReminderService:
                 # global Gießprotokoll view, which filters strictly on tenant_key
                 # (#580). The tenant was verified to own the plant above.
                 tenant_key=tenant_key,
+                performed_by_user_key=user_key or None,
                 logged_at=now,
                 application_method=ApplicationMethod.DRENCH,
                 volume_liters=effective_volume,
@@ -1872,7 +1873,9 @@ class CareReminderService:
             if not completion_id or self._repo.find_confirmation_by_completion(plant_key, completion_id) is None:
                 raise
             return self._next_watering_after(profile, reminder_type, task, tenant_key=tenant_key)
-        self.complete_care_task_with_log(task.key or "", plant_key, reminder_type, tenant_key=tenant_key)
+        self.complete_care_task_with_log(
+            task.key or "", plant_key, reminder_type, tenant_key=tenant_key, user_key=user_key
+        )
         return self._next_watering_after(profile, reminder_type, task, tenant_key=tenant_key)
 
     def _next_watering_after(
@@ -2085,6 +2088,7 @@ class CareReminderService:
         reminder_type: ReminderType,
         *,
         tenant_key: str,
+        user_key: str,
     ) -> None:
         """Create a WateringLog when a watering/fertilizing task is completed via task queue.
 
@@ -2093,7 +2097,8 @@ class CareReminderService:
         path — yields a tenant-bound log the global Gießprotokoll view surfaces
         instead of dropping as an empty-tenant orphan. It is keyword-only without a
         default and verified to own the plant first (#2107): a foreign or unknown
-        plant gets no log (silent no-op, no existence oracle).
+        plant gets no log (silent no-op, no existence oracle). ``user_key`` is the completing caller, stored as the
+        one who did the work.
         """
         if self._watering_log_repo is None:
             return
@@ -2106,6 +2111,7 @@ class CareReminderService:
         slot_keys = self._resolve_slot_keys(plant_key)
         watering_log = WateringLog(
             tenant_key=tenant_key,
+            performed_by_user_key=user_key or None,
             logged_at=now,
             application_method=ApplicationMethod.DRENCH,
             volume_liters=1.0,

@@ -1,7 +1,7 @@
 ---
 id: F-27
 title: Verlauf-Tab an der Pflanze
-status: ready
+status: in_progress
 roadmap_item: R-23
 sprint: 10
 created: 2026-11-17
@@ -47,19 +47,19 @@ Ereignis entsteht. Der Tab ist für jede Pflanze da, auch im einfachen Modus.
 
 ## Acceptance criteria
 
-- [ ] **acceptance-1** Der Tab „Verlauf“ zeigt die Ereignisse einer Pflanze, das Neueste zuerst, je Zeile mit Symbol, Kurztext, relativem Datum (genauer Zeitpunkt als Tooltip), Herkunftskennzeichen, Sichtbarkeitssymbol, Status „nicht gezeigt“ und Link zur Quelle; die Liste lädt seitenweise nach und lässt sich nach Art, Herkunft und Zeitraum filtern.
-- [ ] **acceptance-2** „Meilenstein festhalten“ ist die einzige schreibende Aktion und legt einen Tagebucheintrag vom Typ Meilenstein an; einen zweiten Erfassungsweg gibt es nicht.
-- [ ] **acceptance-3** Ereignisse derselben Art innerhalb von 24 Stunden erscheinen auf einer gemeinsamen Karte; die Einzelereignisse bleiben erhalten.
-- [ ] **acceptance-4** Der Tab ist für jede Pflanze immer sichtbar — im einfachen und im vollen Modus, ohne Identität und ohne Verbindung zu einem Dienst — und hängt nicht am Modul für Veröffentlichungen; alle Mitglieder lesen.
-- [ ] **acceptance-5** Sichtbare Texte verwenden die Begriffsliste (DE „Verlauf“, nie „Timeline“) in DE und EN, und die Nutzerdoku beschreibt den Verlauf.
+- [x] **acceptance-1** Der Tab „Verlauf“ zeigt die Ereignisse einer Pflanze, das Neueste zuerst, je Zeile mit Symbol, Kurztext, relativem Datum (genauer Zeitpunkt als Tooltip), Herkunftskennzeichen, Sichtbarkeitssymbol, Status „nicht gezeigt“ und Link zur Quelle; die Liste lädt seitenweise nach und lässt sich nach Art, Herkunft und Zeitraum filtern.
+- [x] **acceptance-2** „Meilenstein festhalten“ ist die einzige schreibende Aktion und legt einen Tagebucheintrag vom Typ Meilenstein an; einen zweiten Erfassungsweg gibt es nicht.
+- [x] **acceptance-3** Ereignisse derselben Art innerhalb von 24 Stunden erscheinen auf einer gemeinsamen Karte; die Einzelereignisse bleiben erhalten.
+- [x] **acceptance-4** Der Tab ist für jede Pflanze immer sichtbar — im einfachen und im vollen Modus, ohne Identität und ohne Verbindung zu einem Dienst — und hängt nicht am Modul für Veröffentlichungen; alle Mitglieder lesen.
+- [x] **acceptance-5** Sichtbare Texte verwenden die Begriffsliste (DE „Verlauf“, nie „Timeline“) in DE und EN, und die Nutzerdoku beschreibt den Verlauf.
 
 ## Test hooks
 
-- **acceptance-1** — router tests for `GET …/timeline` (owned by this feature); vitest on the timeline tab (row fields, pagination, filters) + E2E TC-055-006 (the seed creates the data through the API after the recorder exists, otherwise the origin is 'nachgetragen') — pending
-- **acceptance-2** — vitest: action creates a milestone diary entry; backend has no event write endpoint — pending
-- **acceptance-3** — vitest grouping within 24 h — pending
-- **acceptance-4** — vitest in light mode without identity; router test (viewer 200) on `ResourceType.PLANT`; F-27 ships no backfill button; button, count preview and the 403 test live in F-26 — pending
-- **acceptance-5** — i18n completeness + vocabulary check (no visible "Timeline"); `mkdocs build --strict` — pending
+- **acceptance-1** — `src/backend/tests/api/test_plant_timeline_router.py`, `src/backend/tests/integration/test_plant_timeline.py` (`TestScope`, `TestOrderAndPages`, `TestRecordedEvents`, `TestFilters`, `TestWhatIsSent`), `src/frontend/src/test/pages/PlantTimelineTab.test.tsx` ("a row", "pages and filters", "gaps are not silence"), `src/frontend/src/test/utils/relativeTime.test.ts`; E2E TC-055-006 in `tests/e2e/test_req055_plant_timeline.py`, written with this feature and not run yet, without the time-based phase change (no route makes one)
+- **acceptance-2** — `PlantTimelineTab.test.tsx` ("the one writing action"), `test_plant_timeline_router.py::test_the_timeline_is_read_only`
+- **acceptance-3** — `PlantTimelineTab.test.tsx` ("one card for a day")
+- **acceptance-4** — `src/frontend/src/test/pages/PlantInstanceDetailPageTimelineTab.test.tsx` (light and full mode, last tab), `test_plant_timeline_router.py::test_every_member_reads`; F-27 ships no backfill button; button, count preview and the 403 test live in F-26
+- **acceptance-5** — `PlantTimelineTab.test.tsx` ("words"), `src/frontend/src/test/i18n/keyCatalog.test.ts`; user guide `docs/{de,en}/user-guide/plant-timeline.md`, `mkdocs build --strict`
 
 ## Consistency notes
 

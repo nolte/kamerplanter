@@ -105,14 +105,14 @@ class TestConfirmWateringStampsTheTenant:
         """The property #947 would otherwise have broken, not just "the field is set"."""
         service, watering_repo, _ = _service()
 
-        service.confirm_watering(run_key=RUN_KEY, task_key="task-1", tenant_key=TENANT)
+        service.confirm_watering(run_key=RUN_KEY, task_key="task-1", tenant_key=TENANT, user_key="u1")
 
         assert [e.key for e in watering_repo.get_by_plant(PLANT_KEY, tenant_key=TENANT)] == ["we-1"]
 
     def test_the_derived_feeding_events_are_stamped_too(self):
         service, _, feeding_repo = _service()
 
-        service.confirm_watering(run_key=RUN_KEY, task_key="task-1", tenant_key=TENANT)
+        service.confirm_watering(run_key=RUN_KEY, task_key="task-1", tenant_key=TENANT, user_key="u1")
 
         assert feeding_repo.events
         assert all(e.tenant_key == TENANT for e in feeding_repo.events)
@@ -120,7 +120,7 @@ class TestConfirmWateringStampsTheTenant:
     def test_quick_confirm_stamps_the_same_way(self):
         service, watering_repo, feeding_repo = _service()
 
-        service.quick_confirm_watering(RUN_KEY, "task-1", tenant_key=TENANT)
+        service.quick_confirm_watering(RUN_KEY, "task-1", tenant_key=TENANT, user_key="u1")
 
         assert watering_repo.events[0].tenant_key == TENANT
         assert all(e.tenant_key == TENANT for e in feeding_repo.events)
@@ -129,7 +129,7 @@ class TestConfirmWateringStampsTheTenant:
         """The positive direction's counterpart: the stamp is a real boundary."""
         service, watering_repo, _ = _service()
 
-        service.confirm_watering(run_key=RUN_KEY, task_key="task-1", tenant_key=TENANT)
+        service.confirm_watering(run_key=RUN_KEY, task_key="task-1", tenant_key=TENANT, user_key="u1")
 
         assert watering_repo.get_by_plant(PLANT_KEY, tenant_key="tenant-B") == []
 

@@ -76,7 +76,7 @@ Der **Seed-Satz „Profil"**:
 | Person / Mandant | Zweck |
 |------------------|-------|
 | Lena (UZG-001), persönlicher Mandant, Erfahrungsstufe Anfänger, Modul „Pflanzen-Posts" nicht sichtbar | Monstera „Mona" (Art *Monstera deliciosa*), 3 Fotos, 12× gegossen, erster Eintrag März 2024, kein Profil. Kein Mastodon. |
-| Julia (ZG-003), persönlicher Mandant, Erfahrungsstufe Fortgeschritten, Modul „Pflanzen-Posts" sichtbar, Zustimmung zur Übertragung an Mastodon noch nicht erteilt, sofern nicht anders genannt | Monstera „Mona" mit Profil (Stufe „Nur ich und mein Haushalt"). Mock-Server `plants.test` in der Serverliste. |
+| Julia (ZG-003), persönlicher Mandant, Erfahrungsstufe Fortgeschritten, Modul „Pflanzen-Posts" sichtbar, Zustimmung zur Übertragung an Mastodon noch nicht erteilt, sofern nicht anders genannt | Monstera „Mona" mit Profil (Stufe „Nur in diesem Garten"). Mock-Server `plants.test` in der Serverliste. |
 | Max (ZG-001), persönlicher Mandant | Pflanze der Gattung Cannabis „Greta". Betreiber-Einstellung zu regulierten Arten: gesperrt (Standard). |
 | Tom (Leitung) und Aisha (Gärtnerin), Organisations-Mandant „Gemeinschaftsgarten" (ZG-004) | Freigabe-Regel: Leitung prüft (`review_by = lead`); Pflanze „Rosi" (Rose). Garten-Konto auf dem Mock verknüpft. |
 | Plattform-Betreiber | Zugang zum Betreiber-Bereich „Pflanzen-Posts". |
@@ -145,7 +145,7 @@ sind je Fall frisch zu erzeugen.
 
 **Erwartete Ergebnisse**:
 - Der Beispielsatz wechselt mit dem Umschalter zwischen Ich-Ton und sachlicher Fassung
-- Vorne stehen „Nur ich und mein Haushalt" (vorgewählt) und „Jeder mit dem Link"; „Für alle im Netz auffindbar" ist nicht sichtbar, sondern erst unter „Mehr Optionen"
+- Vorne stehen „Nur in diesem Garten" (vorgewählt) und „Jeder mit dem Link"; „Für alle im Netz auffindbar" ist nicht sichtbar, sondern erst unter „Mehr Optionen"
 - Bei „Jeder mit dem Link" steht: „Wer den Link hat, kann das Profil sehen — auch wenn er ihn weitergibt. Dein Name und dein Wohnort stehen nicht drin." und „Das sehen andere: Name, Art, Sorte, ‚Seit {Jahr}', deine Beschreibung, Fotos und Meilensteine, die du zeigst. Das sehen sie nie: Wohnort, Sensorwerte, Dünger, Notizen, dein Name." sowie „Den Link finden Suchmaschinen nicht. Wer ihn hat, kann ihn aber weitergeben."
 - Beim ersten Mal erscheint einmalig: „Auf deinen Fotos können Fenster, Straßenschilder oder Personen zu sehen sein. Schau kurz drüber." ohne Pflicht-Kästchen
 - Die Vorschau zeigt Lenas eigenes Foto von Mona, vor dem Speichern
@@ -174,13 +174,13 @@ sind je Fall frisch zu erzeugen.
 
 **Testschritte**:
 1. Lena startet „Profil anlegen" und bestätigt in Schritt 1 den Namen
-2. In Schritt 2 lässt sie „Nur ich und mein Haushalt" ausgewählt
+2. In Schritt 2 lässt sie „Nur in diesem Garten" ausgewählt
 3. Lena liest in Schritt 3 den Button und klickt ihn
 
 **Erwartete Ergebnisse**:
 - Der Foto-Hinweis erscheint nicht (nur bei Stufen jenseits des Haushalts)
 - Der Button in Schritt 3 heißt „Speichern" (`identity-publish`); es gibt keinen Button „Link kopieren" und keinen „Teilen"-Button
-- Nach dem Speichern zeigt der Tab „Profil" die Profil-Karte mit der Stufe „Nur ich und mein Haushalt" und keinen Link
+- Nach dem Speichern zeigt der Tab „Profil" die Profil-Karte mit der Stufe „Nur in diesem Garten" und keinen Link
 
 **Nachbedingungen**:
 - Mona hat ein Profil, das nur Lena und ihr Haushalt sehen
@@ -236,7 +236,7 @@ sind je Fall frisch zu erzeugen.
 
 **Erwartete Ergebnisse**:
 - Überschriften lauten „Profil", „Verlauf", „Wer darf das sehen?", „Adresse"
-- Stufen heißen „Nur ich und mein Haushalt", „Jeder mit dem Link", „Für alle im Netz auffindbar"
+- Stufen heißen „Nur in diesem Garten", „Jeder mit dem Link", „Für alle im Netz auffindbar"
 - Nirgends erscheinen Mastodon, Provider, Policy, Timeline, Handle, Slug, Identität, unlisted, Allowlist, Admin, Mitglied, Nutzer
 - Wo Rollen vorkommen, heißen sie Beobachter, Gärtner, Leitung
 
@@ -255,7 +255,9 @@ sind je Fall frisch zu erzeugen.
 **Priority**: P2
 **Category**: Anzeige
 **Preconditions**:
-- Seed-Satz „Profil", Lena, Mona hat 3 Fotos, 12× Gießen, einen Phasenwechsel (zeitbasiert); Profil von Mona angelegt
+- Seed-Satz „Profil", Lena, Mona hat 3 Fotos, 12× Gießen, einen Phasenwechsel (zeitbasiert)
+- Die Daten sind **nach** Einführung des Ereignis-Recorders (F-25) über die API angelegt; aus dem Bestand nachgetragene Ereignisse (F-26) tragen „nachgetragen" statt „Mensch"
+- Den zeitbasierten Phasenwechsel legt der Seed an: `check_auto_transitions` ist absichtlich nicht eingeplant
 
 **Testschritte**:
 1. Lena öffnet den Tab „Verlauf" auf Monas Detailseite
@@ -413,7 +415,7 @@ sind je Fall frisch zu erzeugen.
 
 **Erwartete Ergebnisse**:
 - „Profil verbergen" ist gut sichtbar und als umkehrbar beschriftet; getrennt davon steht „Profil löschen"
-- Die Stufe steht auf „Nur ich und mein Haushalt"
+- Die Stufe steht auf „Nur in diesem Garten"
 - Profil und Bild liefern im zweiten Kontext „nicht gefunden"
 - Der Verlauf ist unverändert vorhanden
 - Nach Schritt 5 ist das Profil wieder erreichbar
@@ -463,7 +465,7 @@ sind je Fall frisch zu erzeugen.
 **Priority**: P1
 **Category**: Happy Path / Privatsphäre
 **Preconditions**:
-- Julia, Mona mit Profil „Nur ich und mein Haushalt"; Standort der Site ist hinterlegt; zweiter nicht eingeloggter Browser-Kontext
+- Julia, Mona mit Profil „Nur in diesem Garten"; Standort der Site ist hinterlegt; zweiter nicht eingeloggter Browser-Kontext
 
 **Testschritte**:
 1. Julia öffnet unter „Wer darf das sehen?" „Mehr Optionen" (`identity-visibility-public`)
@@ -696,13 +698,13 @@ sind je Fall frisch zu erzeugen.
 1. Max öffnet den Tab „Profil" von Greta und legt ein Profil an
 2. Max versucht in „Wer darf das sehen?", „Jeder mit dem Link" und „Für alle im Netz auffindbar" zu wählen
 3. Max liest den Erklärtext
-4. Max wählt „Nur ich und mein Haushalt" und speichert
+4. Max wählt „Nur in diesem Garten" und speichert
 5. Max öffnet den Tab „Verlauf"; Max versucht, bei einem Modul-Zugang „Mit Mastodon verknüpfen" zu starten
 
 **Erwartete Ergebnisse**:
 - „Jeder mit dem Link" und „Für alle im Netz auffindbar" sind deaktiviert und lassen sich nicht anklicken
 - Ein Erklärtext nennt das Werbeverbot für Cannabis und enthält den Satz „Wenn das ein Irrtum ist, melde es"
-- „Nur ich und mein Haushalt" ist wählbar und lässt sich speichern
+- „Nur in diesem Garten" ist wählbar und lässt sich speichern
 - Der Verlauf funktioniert unverändert
 - „Mit Mastodon verknüpfen" ist für Greta nicht startbar; ein Hinweis nennt denselben Grund
 

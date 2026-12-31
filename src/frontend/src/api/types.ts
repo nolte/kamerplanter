@@ -138,6 +138,72 @@ export type PlantingRunStatus = 'planned' | 'active' | 'harvesting' | 'completed
 export type SuccessionPlanStatus = 'planned' | 'active' | 'completed' | 'cancelled';
 export type DiaryEntryType =
   'observation' | 'problem' | 'milestone' | 'measurement' | 'photo' | 'note';
+/** What can happen to a plant (REQ-055 §11.2). */
+export type PlantEventType =
+  | 'planted'
+  | 'phase_changed'
+  | 'watered'
+  | 'fertilized'
+  | 'care_done'
+  | 'repotted'
+  | 'pruned'
+  | 'moved'
+  | 'new_leaf'
+  | 'flower'
+  | 'fruit'
+  | 'recovered'
+  | 'milestone'
+  | 'measurement'
+  | 'photo_added'
+  | 'journal_entry'
+  | 'problem_noted'
+  | 'pest_detected'
+  | 'disease_detected'
+  | 'treatment_applied'
+  | 'harvested'
+  | 'propagated'
+  | 'removed';
+/** Who or what caused a plant event (REQ-055 §11.3); `unknown` when its source does not say. */
+export type EventOrigin =
+  | 'user'
+  | 'system'
+  | 'sensor'
+  | 'home_assistant'
+  | 'automation'
+  | 'ai'
+  | 'import'
+  | 'backfill'
+  | 'unknown';
+export type EventVisibility = 'internal' | 'followers' | 'public';
+
+/** One thing that happened to a plant, as `GET …/timeline` sends it. */
+export interface PlantTimelineEvent {
+  key: string;
+  event_type: PlantEventType;
+  /** A source that knows only the day is midnight UTC of that day. */
+  occurred_at: string;
+  origin: EventOrigin;
+  actor: {
+    kind: 'user' | 'system' | 'sensor' | 'integration' | 'ai' | 'import' | 'unknown';
+    is_me: boolean;
+    /** `null` when nobody is named or the reader may not see who it was. */
+    name: string | null;
+  };
+  visibility: EventVisibility;
+  /** `null` when the record is gone. */
+  source_ref: { collection: string; key: string } | null;
+  /** Title of the diary entry. */
+  title: string | null;
+  /** Details by event type; a field without a value is absent. */
+  payload: Record<string, unknown>;
+}
+
+export interface PlantTimelinePage {
+  items: PlantTimelineEvent[];
+  /** `null` on the last page. */
+  next_cursor: string | null;
+}
+
 /** What a diary entry of type `milestone` is about (REQ-051 v1.3). */
 export type MilestoneKind =
   | 'new_leaf'

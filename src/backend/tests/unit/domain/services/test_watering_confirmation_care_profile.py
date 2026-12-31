@@ -132,7 +132,7 @@ _FACTORIES = {"events": _event_service, "logs": _log_service}
 def test_confirm_writes_a_valid_confirmation_for_a_plant_with_a_profile(path: str) -> None:
     tasks, care = _Tasks(), _CareRepo()
 
-    result = _FACTORIES[path](tasks, care).confirm_watering("run_a", "task_a", tenant_key=TENANT)
+    result = _FACTORIES[path](tasks, care).confirm_watering("run_a", "task_a", tenant_key=TENANT, user_key="u1")
 
     assert result["task_completed"] is True
     assert tasks.updated == ["task_a"]
@@ -145,7 +145,7 @@ def test_confirm_writes_a_valid_confirmation_for_a_plant_with_a_profile(path: st
 def test_a_plant_without_a_care_profile_is_skipped_not_fatal(path: str) -> None:
     tasks, care = _Tasks(), _CareRepo()
 
-    _FACTORIES[path](tasks, care).confirm_watering("run_a", "task_a", tenant_key=TENANT)
+    _FACTORIES[path](tasks, care).confirm_watering("run_a", "task_a", tenant_key=TENANT, user_key="u1")
 
     assert "plant_without_profile" not in [c.plant_key for c in care.confirmations]
 
@@ -155,6 +155,6 @@ def test_a_foreign_tenant_plant_in_the_run_gets_no_confirmation(path: str) -> No
     """SEC-001: the profile lookup is not tenant-scoped, so the plant is resolved under the tenant first."""
     tasks, care = _Tasks(), _CareRepo()
 
-    _FACTORIES[path](tasks, care).confirm_watering("run_a", "task_a", tenant_key=TENANT)
+    _FACTORIES[path](tasks, care).confirm_watering("run_a", "task_a", tenant_key=TENANT, user_key="u1")
 
     assert "plant_foreign" not in [c.plant_key for c in care.confirmations]

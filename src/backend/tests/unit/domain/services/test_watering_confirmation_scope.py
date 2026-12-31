@@ -110,9 +110,9 @@ def test_a_foreign_or_unknown_run_is_refused_before_anything_is_written(path: st
     service = _FACTORIES[path](tasks, store)
 
     with pytest.raises(NotFoundError):
-        service.confirm_watering(run, "task_a", tenant_key=TENANT)
+        service.confirm_watering(run, "task_a", tenant_key=TENANT, user_key="u1")
     with pytest.raises(NotFoundError):
-        service.quick_confirm_watering(run, "task_a", tenant_key=TENANT)
+        service.quick_confirm_watering(run, "task_a", tenant_key=TENANT, user_key="u1")
 
     assert tasks.updated == []
     assert store.created == []
@@ -125,7 +125,7 @@ def test_a_foreign_or_unknown_run_is_refused_before_anything_is_written(path: st
 def test_a_task_that_is_not_the_tenants_is_never_completed_and_looks_like_a_missing_one(path: str, task: str) -> None:
     tasks, store = _Tasks(), _Store()
 
-    result = _FACTORIES[path](tasks, store).confirm_watering("run_a", task, tenant_key=TENANT)
+    result = _FACTORIES[path](tasks, store).confirm_watering("run_a", task, tenant_key=TENANT, user_key="u1")
 
     assert tasks.updated == []
     assert result["task_completed"] is False
@@ -136,7 +136,7 @@ def test_a_task_that_is_not_the_tenants_is_never_completed_and_looks_like_a_miss
 def test_the_tenants_own_task_is_completed(path: str) -> None:
     tasks, store = _Tasks(), _Store()
 
-    result = _FACTORIES[path](tasks, store).confirm_watering("run_a", "task_a", tenant_key=TENANT)
+    result = _FACTORIES[path](tasks, store).confirm_watering("run_a", "task_a", tenant_key=TENANT, user_key="u1")
 
     assert tasks.updated == ["task_a"]
     assert result["task_completed"] is True

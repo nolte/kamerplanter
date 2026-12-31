@@ -8,11 +8,10 @@ import {
   getEventCategoryColor,
   getMetricColor,
   getPhaseColor,
-  paintedOver,
   phaseColorKey,
   planPhaseColor,
-  readableTextOn,
 } from '@/theme/domainColors';
+import { paintedOver, readableTextOn } from '@/theme/readableText';
 
 /**
  * #3021 — the domain colour tokens and their lookups. The lookups are what every view calls, so they are tested
