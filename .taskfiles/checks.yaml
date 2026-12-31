@@ -148,7 +148,7 @@ tasks:
       NOT a pre-commit hook and NOT in `task check` yet, deliberately: the gate
       mode is red today — the debt it measures is the point — and NFR-018 §2
       forbids shipping a gate that cannot pass. It joins the required `static`
-      lane in ADR-008 phase 4 (F-10), once phases 1-2 have driven the count to
+      lane with feature F-7 (ADR-008 phase 4), once that has driven the count to
       zero. Until then the growth ratchet lives in
       src/backend/tests/unit/test_recurrence_boundary_check.py, which runs in the
       backend unit tier and carries the named register of what is still open.
@@ -169,8 +169,8 @@ tasks:
       gone stale. Pass --inventory for the never-failing phase-0 instrument,
       --json for machine-readable output.
 
-      Same wiring status, and the same reason for it, as
-      check:recurrence-boundary above.
+      Also runs as a pre-commit hook in the required `static` lane, threshold
+      zero (ADR-008 phase 4, feature F-10).
 
       READ THE DOCSTRING BEFORE TRUSTING A ZERO HERE. This counts writes made in
       the wrong place. It cannot see the propagation that never happens — a

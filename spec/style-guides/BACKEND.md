@@ -663,6 +663,38 @@ class TankEngine:
 
 ---
 
+## 8a. Wiederholung und Propagation (ADR-008)
+
+Zwei Mechaniken haben je genau einen Besitzer. Ein zweiter Weg ist ein Defekt, auch wenn er heute dasselbe Ergebnis liefert.
+
+**a) Der naechste Termin kommt aus der `RecurrenceEngine`.** Eine Domaenen-Engine bestimmt das Intervall ("alle 6 Tage"), die `RecurrenceEngine` das Datum ("also am 14."). Kein Service rechnet eine Kadenz mit eigenem `timedelta(days=...)` weiter.
+
+- Pruefer: `task check:recurrence-boundary`. Er ist noch kein Hook, weil offene Stellen bestehen (Register in `tests/unit/test_recurrence_boundary_check.py`); neue Stellen macht dieser Test rot.
+- Eine Datumsrechnung ohne Kadenz bekommt am Ort `# recurrence-owner-ok: <Grund>`.
+
+**b) Eine Quellaenderung erreicht ihre Benachrichtigung nur ueber den `NotificationPropagationService`.** Kein anderer Service, Task oder Router schreibt fuer sie in ein Notification-Repository.
+
+```python
+# Good: the source is written, then the owner of the propagation follows it
+self._task_repo.update_task(task.key, task)
+self._propagate(lambda p: p.sync_care_notification(...))
+
+# Bad: a second way to the same row
+self._notification_repo.update(row.key, {"data": {...}})
+```
+
+- Durchgesetzt vom Hook `notification-write-boundary` im Pflicht-Job `static / Static CI Tests`, Schwelle null.
+- Kein Nachzug und deshalb am Ort zu erklaeren: `# notification-write-ok: event|user-action|retention: <Grund>`.
+- Der Hook sieht einen Write am falschen Ort, nicht einen **fehlenden** Nachzug. Wer einen Weg ergaenzt, der ein Faelligkeitsdatum aendert, schreibt einen Test, der Aufgabe **und** Benachrichtigung prueft. Wer die Phase einer Pflanze schreibt, ruft `follow_phase_change` auf.
+
+**Regeln fuer jeden Nachzug:**
+
+- **Idempotent** ueber `group_key`: derselbe Lauf ein zweites Mal aendert nichts.
+- **Fail-closed je Mandant:** ohne aufloesbaren `tenant_key` wird nichts geschrieben.
+- **Best-effort nach der Quelle:** Der Nachzug laeuft synchron, nachdem die Quelle geschrieben ist. Scheitert er, bleibt die Quellaenderung bestehen und der Fehler steht im Log; er geht nie an den Aufrufer. `SoftTimeLimitExceeded` wird durchgereicht. Nachgeholt wird am Morgen: `dispatch_due_care` kuendigt an, was am Tag faellig ist.
+
+---
+
 ## 9. Repository-Pattern
 
 ### 9.1 Interface (ABC)
