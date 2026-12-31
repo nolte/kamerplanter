@@ -294,6 +294,25 @@ class DashboardPage(BasePage):
         """
         self.wait_for_element(self.WIDGET_QUICK_ACTIONS, timeout=timeout)
 
+    def wait_until_settled(self, timeout: int = DEFAULT_TIMEOUT) -> None:
+        """Wait until the dashboard is loaded and no colour is fading any more.
+
+        "Edit" is disabled until the dashboard is loaded and then fades to its
+        enabled colour. A contrast scan inside those 250 ms measures a colour
+        nobody reads, on a button that is no longer exempt as disabled.
+        """
+        self.wait_for_quick_actions_widget(timeout=timeout)
+        self.poll(timeout).until(
+            lambda d: d.execute_script(
+                """
+                const edit = document.querySelector('[data-testid="dashboard-edit-toggle"]');
+                return !edit?.disabled
+                  && !document.getAnimations().some((a) => a instanceof CSSTransition);
+                """
+            ),
+            message="the dashboard did not settle: its edit button stayed disabled or a colour kept fading",
+        )
+
     def get_welcome_text(self) -> str:
         return self.wait_for_element_visible(self.WELCOME).text
 
