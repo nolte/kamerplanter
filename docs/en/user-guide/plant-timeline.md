@@ -29,7 +29,7 @@ The entries appear by themselves, for example when you water, add a photo or wri
 | Detail | Meaning |
 |--------|---------|
 | Symbol and text | What happened, with details such as leaf length or harvest amount where there are any |
-| Date | How long ago it was, for example “3 days ago”. Point at it with the mouse, press and hold it, or reach it with the Tab key to see the exact time. If only the day is known, you see only the date. |
+| Date | How long ago it was, for example “3 days ago”. Point at it with the mouse, press and hold it, or reach it with the Tab key to see the exact time. If only the day is known, you see only the date. The period filter then goes by that day, whatever time zone you are in. |
 | Origin | Who or what caused the entry (see below) |
 | Lock and “Not shown” | The entry can only be seen inside your garden |
 | Link | Leads to the source, for example the diary or the watering log entry. It is missing when the source is gone or has no page of its own. |
@@ -41,11 +41,11 @@ When the same thing happens several times within 24 hours, the entries share one
 ### Origin
 
 - **You** — you entered it yourself.
-- **A name** or **Someone else** — another person from your garden. Whether you see the name depends on the garden: leads and everyone with the “Management” permission always see it. The other growers and viewers see it in personal and community gardens, but not in commercial ones or in organisations whose kind is not set. People who have left the garden are no longer named.
+- **A name** or **Someone else** — another person from your garden. Whether you see the name depends on the garden: leads and everyone with the “Management” permission always see it. The other growers and viewers see it in personal and community gardens, in associations and other organisations, and in those that existed before kinds were introduced. They do not see it in commercial organisations, nor in one without any information about its kind. People who have left the garden are no longer named.
 - **Kamerplanter** — the application did it by itself.
 - **AI** — an AI agent entered it.
 - **Added later** — the entry was filled in later from existing data.
-- **Origin unknown** — the source does not say who or what it was.
+- **Origin unknown** — the source does not say who or what it was. This applies to everything you watered or fertilized before this update, to planting, moving and removing, to propagations, and to confirmed care such as repotting on a plant without a bed.
 
 ---
 

@@ -29,7 +29,7 @@ Die Einträge entstehen von selbst, zum Beispiel wenn du gießt, ein Foto hinzuf
 | Angabe | Bedeutung |
 |--------|-----------|
 | Symbol und Text | Was passiert ist, bei Bedarf mit Einzelheiten wie Blattlänge oder Erntemenge |
-| Datum | Wie lange es her ist, zum Beispiel „vor 3 Tagen“. Den genauen Zeitpunkt siehst du, wenn du mit der Maus darauf zeigst, es länger antippst oder mit der Tabulatortaste ansteuerst. Ist nur der Tag bekannt, steht dort nur das Datum. |
+| Datum | Wie lange es her ist, zum Beispiel „vor 3 Tagen“. Den genauen Zeitpunkt siehst du, wenn du mit der Maus darauf zeigst, es länger antippst oder mit der Tabulatortaste ansteuerst. Ist nur der Tag bekannt, steht dort nur das Datum. Der Zeitraum-Filter richtet sich dann nach diesem Tag, egal in welcher Zeitzone du bist. |
 | Herkunft | Wer oder was den Eintrag ausgelöst hat (siehe unten) |
 | Schloss und „Nicht gezeigt“ | Der Eintrag ist nur in deinem Garten zu sehen |
 | Link | Führt zur Quelle, zum Beispiel zum Tagebuch oder zum Eintrag im Gießprotokoll. Er fehlt, wenn es die Quelle nicht mehr gibt oder sie keine eigene Seite hat. |
@@ -41,11 +41,11 @@ Passiert dasselbe innerhalb von 24 Stunden mehrmals, stehen die Einträge zusamm
 ### Herkunft
 
 - **Du** — du hast es selbst eingetragen.
-- **Ein Name** oder **Jemand anderes** — eine andere Person aus deinem Garten. Ob du ihren Namen siehst, hängt vom Garten ab: Die Leitung und alle mit dem Verwaltungsrecht „Verwaltung“ sehen ihn immer. Die übrigen Gärtner und Beobachter sehen ihn in privaten Gärten und Gemeinschaftsgärten, nicht aber in Betrieben und in Organisationen, deren Art nicht festgelegt ist. Wer den Garten verlassen hat, wird nicht mehr genannt.
+- **Ein Name** oder **Jemand anderes** — eine andere Person aus deinem Garten. Ob du ihren Namen siehst, hängt vom Garten ab: Die Leitung und alle mit dem Verwaltungsrecht „Verwaltung“ sehen ihn immer. Die übrigen Gärtner und Beobachter sehen ihn in privaten Gärten und Gemeinschaftsgärten, in Vereinen und sonstigen Organisationen und in solchen, die es vor der Einteilung nach Arten schon gab. In Betrieben sehen sie ihn nicht, ebenso wenig in einer Organisation ganz ohne Angabe zur Art. Wer den Garten verlassen hat, wird nicht mehr genannt.
 - **Kamerplanter** — das Programm hat es selbst ausgelöst.
 - **KI** — ein KI-Agent hat es eingetragen.
 - **Nachgetragen** — der Eintrag wurde später aus vorhandenen Daten ergänzt.
-- **Herkunft unbekannt** — die Quelle sagt nicht, wer oder was es war.
+- **Herkunft unbekannt** — die Quelle sagt nicht, wer oder was es war. Das gilt für alles, was du vor diesem Update gegossen oder gedüngt hast, für das Einpflanzen, Umsetzen und Entfernen, für Vermehrungen und für bestätigte Pflege wie Umtopfen an einer Pflanze ohne Beet.
 
 ---
 
