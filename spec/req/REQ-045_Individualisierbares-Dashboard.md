@@ -7,7 +7,7 @@ Kategorie: Visualisierung / Benutzerführung
 Fokus: Frontend (mit Backend-Persistenz)
 Technologie: FastAPI, React 19, ArangoDB, react-grid-layout (lazy), MUI 7, Redux Toolkit, TanStack Query
 Status: Entwurf
-Version: 2.2 (Dashboard-Modell v3 und Verwaltung: mehrere Dashboards mit Ansichten je Nutzer und Mandant, gemeinsamer Widget-Katalog)
+Version: 2.3 (Einstellungen der Pflege-Widgets, F-24); 2.2 (Dashboard-Modell v3 und Verwaltung: mehrere Dashboards mit Ansichten je Nutzer und Mandant, gemeinsamer Widget-Katalog)
 Abhängigkeit: REQ-009 (Dashboard-Widget-Katalog & Datenquellen — SSOT), REQ-021 (Erfahrungsstufen), REQ-042 (Modulare Feature-Sichtbarkeit), REQ-024 (Multi-Tenant/Permission-Matrix), REQ-027 (Light-Modus), REQ-020 (Onboarding), REQ-022 (Pflegeerinnerungen), REQ-031 (KI-Daily-Tip), UI-NFR-001 (Responsive), UI-NFR-002 (Barrierefreiheit), UI-NFR-003 (Bundle-Budget), UI-NFR-012 (PWA-Offline), UI-NFR-019 (Kiosk-Modus), NFR-007 (Performance)
 ```
 
@@ -15,6 +15,7 @@ Abhängigkeit: REQ-009 (Dashboard-Widget-Katalog & Datenquellen — SSOT), REQ-0
 
 | Version | Datum | Änderungen |
 |---------|-------|-----------|
+| 2.3 | 2026-12-31 | **Einstellungen der Pflege-Widgets (F-24, Epic #2502).** §3.3a: neuer Typ `boolean` sowie `choices`, `default` und `format: location`; Einstellungen für `tasks_today`, `care_reminders` und `active_plants_summary`. §3.2: Diese drei Widgets laden je Instanz selbst (REQ-009 §1.8). §3.5: `plant_grid` ab „Einsteiger“ im Standard. |
 | 2.2 | 2026-12-30 | **Dashboards und Ansichten verwalten (F-23, Epic #2502; Betreiberentscheidungen vom 2026-12-30).** Anlegen, Umbenennen, Duplizieren, Sortieren, Löschen und Zurücksetzen auf jeder Breite, höchstens 10 Dashboards je Mandant und 10 Ansichten je Dashboard (§2.1, §3.2); jede Ansicht hat eine eigene Adresse, eine unbekannte ist 404 (§3.10). Aus dem Light-Modus wandern **alle** lokalen Dashboards ins Konto, auch neben schon vorhandene (§3.7, bisher „der Server gewinnt“). Widgets kommen ab 600 px aus einem Katalog auf dem Dashboard, auch mehrfach; die Einstellungssektion ist ab 600 px nur noch ein Link und bearbeitet darunter die Ansicht, aus der sie geöffnet wurde (§3.8). |
 | 2.1 | 2026-12-30 | **Mandantenwechsel, Übernahme und Reste (F-22, Epic #2502).** §3.7: Das lokale Dashboard wartet auf eine offene Übernahme des früheren Light-Modus-Gartens und wandert in den übernommenen Garten; es wird nie vor der Bestätigung des Servers gelöscht. Jeder Wechsel des aktiven Mandanten verwirft die geladenen Dashboards, und ein Speichern nennt seine Ansicht. §3.8: Eine Bearbeitungssitzung endet mit einem Hinweis, wenn der Garten wechselt. §4.1: Ein Rest einer beendeten Mitgliedschaft steht in der Datenauskunft und wird beim erneuten Beitritt gelöscht. |
 | 2.0 | 2026-12-30 | **Dashboard-Modell v3 (F-22, Epic #2502).** Dashboards gehören einem Nutzer **in einem Mandanten** und liegen in der neuen Collection `dashboards` (§2, bisher „keine neuen Collections"): Dashboard → Ansichten → Layout. Das bisherige `dashboard_layout` an der `UserPreference` wird beim Lesen als erstes Dashboard abgeleitet und erst beim ersten Schreiben übernommen; es bleibt unverändert stehen (§2.2). Neue Endpunkte `…/dashboards` mit Revisionsprüfung je Ansicht (§3.2). **Ein** Widget-Katalog für Frontend und Backend samt Einstellungsschema; ungültige Einstellungen eines bekannten Widgets sind 422 (§3.3a). Unbekannte und modul-ausgeblendete Widgets bleiben beim Speichern erhalten und lassen sich im Bearbeiten-Modus bzw. in der Einstellungssektion entfernen (§3.6, Szenarien 3/5). Jedes Mitglied, auch mit Leserechten, verwaltet seine eigenen Dashboards; API-Schlüssel sind ausgeschlossen (§4). Lebenszyklus: nicht im Mandanten-Archiv, gelöscht mit Mandant, Mitgliedschaft und Konto, Teil der Datenauskunft (§4.1). Betreiberentscheidungen 2026-11-17 und 2026-12-25. |
@@ -278,7 +279,8 @@ Ein fremdes Dashboard — anderer Nutzer oder anderer Mandant — und eine unbek
 **Datenquelle der Widget-Inhalte:** REQ-045 fügt **keine** eigenen Datenendpunkte hinzu. Widget-Inhalte
 kommen aus REQ-009: dem Aggregations-Endpunkt `GET …/dashboard/aggregated?widgets=<keys>` (Initial-Load)
 und den per-Widget-Polls (REQ-009 §1.5). REQ-045 verlangt, dass `aggregated` die **aktiven Widget-Keys
-des Nutzers** akzeptiert und nur deren Payloads liefert (N+1-Vermeidung).
+des Nutzers** akzeptiert und nur deren Payloads liefert (N+1-Vermeidung). Ausnahme sind die Widgets aus REQ-009 §1.8:
+Ihre Einstellungen gelten je Instanz, deshalb lädt jede Instanz selbst.
 
 ### 3.3 Backend — Widget-Katalog-Endpunkt (server-autoritative Verfügbarkeit)
 
@@ -317,14 +319,24 @@ werden beim Rendern des Dashboards übersprungen (kein leerer Container) — ana
 `requires_ai` und `config_schema`. Das Frontend liest die Datei zur Laufzeit; das Backend-Image enthält das Frontend
 nicht, deshalb führt `dashboard_widget_catalog.py` dieselben Werte, und ein Contract-Test vergleicht **alle** Felder.
 
-`config_schema` ordnet jedem Einstellungsnamen einen Typ zu: `string` (mit `max_length`) oder `integer` (mit `minimum`
-und `maximum`). Alle Einstellungen sind optional; ein leeres Schema heißt „keine Einstellungen" (`hasConfig` folgt
+`config_schema` ordnet jedem Einstellungsnamen einen Typ zu: `string` (mit `max_length`), `integer` (mit `minimum`
+und `maximum`) oder `boolean`. `choices` nennt die einzigen erlaubten Werte, `default` den Wert, der ohne Einstellung
+gilt, `format: location` den Schlüssel eines Standorts, den der Dialog zur Auswahl anbietet. Ob es den Standort noch
+gibt, prüft das Speichern nicht: Ein gelöschter Standort würde sonst jedes weitere Speichern der Ansicht blockieren.
+Alle Einstellungen sind optional; ein leeres Schema heißt „keine Einstellungen" (`hasConfig` folgt
 daraus).
 
 | Widget | Einstellung | Regel |
 |--------|-------------|-------|
 | `weather_forecast` | `location` | Text, höchstens 200 Zeichen |
 | `harvest_forecast` | `timeframe_days` | ganze Zahl, 1–365 |
+| `tasks_today` | `location_key` | Standort |
+| `tasks_today` | `limit` | ganze Zahl, 1–20 (Standard 5) |
+| `tasks_today` | `include_overdue` | ja/nein (Standard ja) |
+| `care_reminders` | `location_key` | Standort |
+| `care_reminders` | `reminder_type` | `watering`, `fertilizing` oder `repotting` (ohne: alle drei) |
+| `care_reminders` | `range_days` | 0, 3 oder 7 (Standard 3) |
+| `active_plants_summary` | `group_by` | `phase` oder `location` (Standard `phase`) |
 
 - **Schreiben:** Eine unbekannte Einstellung oder ein Wert außerhalb des Schemas ist bei einem bekannten Widget
   **422** mit dem Feld `layout.widgets[i].config.<name>`. Der Konfigurations-Dialog prüft gegen dasselbe Schema und
@@ -382,7 +394,7 @@ sehen ein aufgeräumtes, gestapeltes Grundset; höhere Stufen erhalten additiv m
 export const DEFAULT_WIDGETS_BY_LEVEL: Record<ExperienceLevel, WidgetKey[]> = {
   beginner: [
     'quick_actions', 'tasks_today', 'care_reminders',
-    'active_plants_summary', 'daily_tip', 'winter_protection', 'weather_forecast',
+    'active_plants_summary', 'plant_grid', 'daily_tip', 'winter_protection', 'weather_forecast',
     'onboarding_progress', // nur solange Onboarding unvollständig (REQ-020)
   ],
   intermediate: [
@@ -391,7 +403,7 @@ export const DEFAULT_WIDGETS_BY_LEVEL: Record<ExperienceLevel, WidgetKey[]> = {
   ],
   expert: [
     // alle Intermediate-Widgets, plus:
-    'sensor_live', 'tank_status', 'phase_timeline', 'vpd_gauge', 'plant_grid',
+    'sensor_live', 'tank_status', 'phase_timeline', 'vpd_gauge',
   ],
 };
 ```

@@ -7,7 +7,7 @@ Kategorie: Visualisierung
 Fokus: Beides
 Technologie: FastAPI, React 19, ArangoDB, Recharts (v1), Polling (v1) / WebSocket (Phase 2)
 Status: Entwurf
-Version: 2.4 (Dashboards je Nutzer und Mandant nach REQ-045 v2.0)
+Version: 2.5 (Handlungsfähige Pflege-Widgets, F-24)
 Abhängigkeit: REQ-021 (Erfahrungsstufen), REQ-022 (Pflegeerinnerungen), REQ-024 v1.3 (Multi-Tenant), REQ-027 v1.4 (Light-Modus), REQ-031 v2.1 (KI-Daily-Tip), REQ-032 (Drucksicht), UI-NFR-001, UI-NFR-003 (Bundle-Budget), UI-NFR-012 (PWA-Offline), UI-NFR-019 (Kiosk-Variante), NFR-007 (Performance)
 ```
 
@@ -15,6 +15,7 @@ Abhängigkeit: REQ-021 (Erfahrungsstufen), REQ-022 (Pflegeerinnerungen), REQ-024
 
 | Version | Datum | Änderungen |
 |---------|-------|-----------|
+| 2.5 | 2026-12-31 | **Handlungsfähige Pflege-Widgets (F-24, #2502):** `tasks_today`, `care_reminders` und `active_plants_summary` zeigen Pflanze, Fälligkeit und Dringlichkeit, lassen sich je Instanz einstellen und laden ihre Daten selbst (neuer §1.8). Aufgaben werden im Widget abgehakt, Pflege-Erinnerungen bestätigt oder auf später verschoben; mit Leserechten gibt es keine Aktionsknöpfe. `plant_grid` gehört ab „Einsteiger“ zum Standard (§1.6); gespeicherte Layouts bleiben unverändert. |
 | 2.4 | 2026-12-30 | **Angleichung an REQ-045 v2.0 (F-22, #2502):** Dashboard-Konfiguration liegt je Nutzer und Mandant in `dashboards` (Dashboard → Ansichten → Layout); Modell, Katalog und Einstellungsschema stehen in REQ-045 §2/§3.3a. Jedes Mitglied verwaltet seine eigenen, auch mit Leserechten. Kein Teilen (`is_public`) in v1. |
 | 2.1 | 2026-04-27 | **W-020 Konsolidierung:** Konflikte mit jüngeren Specs aufgelöst (siehe §1.4). v1-Scope: REST-Polling statt WebSocket (UI-NFR-012 Konsistenz, W-011), festes Layout pro Erfahrungsstufe (REQ-021) statt Drag-and-Drop, Recharts statt Plotly+D3.js (UI-NFR-003 Bundle-Budget W-016). WebSocket + Drag-Drop + ML-Optimierungs-Suggestions in Phase 2. Cross-Refs zu REQ-022, REQ-024, REQ-027, UI-NFR-019 ergänzt. Neue Sektionen: §1.4 Konsolidierung, §1.5 Erfahrungsstufen-Sets, §1.6 Light-Modus-Verhalten. |
 | 2.0 | (vorher) | Maximal Erweitert — 6 Dashboard-Typen, Drag&Drop, WebSocket, Plotly/D3, ML-Forecasts. |
@@ -173,7 +174,7 @@ Pro Erfahrungsstufe ein Default-Set von Widgets. User kann einzelne Widgets via 
 DEFAULT_VISIBILITY_BY_EXPERTISE: dict[ExpertiseLevel, list[str]] = {
     ExpertiseLevel.BEGINNER: [
         "tasks_today", "care_reminders", "daily_tip",
-        "active_plants_summary", "weather_forecast",
+        "active_plants_summary", "plant_grid", "weather_forecast",
         "onboarding_progress",  # nur solange unvollständig
     ],
     ExpertiseLevel.INTERMEDIATE: [
@@ -188,6 +189,8 @@ DEFAULT_VISIBILITY_BY_EXPERTISE: dict[ExpertiseLevel, list[str]] = {
 }
 ```
 
+`plant_grid` (Pflanzen-Kacheln) gehört seit v2.5 ab „Einsteiger“ zum Standard. Wer kein eigenes Layout gespeichert hat, sieht die Kacheln sofort; ein gespeichertes Layout bleibt, wie es ist.
+
 Bei Erfahrungsstufen-Wechsel werden neue Default-Widgets sichtbar; explizite User-Overrides bleiben erhalten (z.B. Beginner hat `ipm_alerts` manuell aktiviert → bleibt nach Wechsel zu Intermediate aktiv).
 
 ### 1.7 Light-Modus-Verhalten (REQ-027 v1.4)
@@ -200,6 +203,37 @@ Bei Erfahrungsstufen-Wechsel werden neue Default-Widgets sichtbar; explizite Use
 
 Im Light-Modus bekommt der System-User automatisch ein Default-Layout (Intermediate-Set mit `community_activity` gefiltert).
 <!-- /Quelle: Widerspruchsanalyse W-020 -->
+
+### 1.8 Handlungsfähige Pflege-Widgets (F-24)
+
+Drei Widgets zeigen nicht nur Zahlen, sondern einzelne Einträge. Jede Instanz lädt ihre Daten **selbst**, mit ihren
+eigenen Einstellungen (Schema: REQ-045 §3.3a). Instanzen mit gleichen Einstellungen teilen sich eine Anfrage. Alle
+Einstellungen sind optional.
+
+| Widget | Zeigt | Aktionen | Einstellungen (Standard) | Quelle |
+|--------|-------|----------|--------------------------|--------|
+| `tasks_today` | heute fällige und überfällige Aufgaben mit Pflanze oder Standort, Fälligkeit, Dringlichkeit | abhaken, öffnen | Standort (alle), Anzahl 1–20 (5), Überfällige zeigen (ja) | `GET …/dashboard/tasks-due` |
+| `care_reminders` | Gießen, Düngen, Umtopfen mit Foto, Name, Fälligkeit | bestätigen, auf später verschieben | Standort (alle), Pflegeart (alle drei), Zeitraum heute/3/7 Tage (3) | `GET …/care-reminders/dashboard` (REQ-022 §4) |
+| `active_plants_summary` | Anzahl je Phase oder Standort, Pflanzen mit Handlungsbedarf | öffnen | Gruppierung Phase/Standort (Phase) | `GET …/dashboard/plants-overview` |
+
+- **Kein Eintrag doppelt:** `tasks-due` schließt `category == "care_reminder"` aus (#508), und zwar in der Abfrage, vor
+  der Begrenzung. Blockierte Aufgaben fehlen wie in der Aufgabenliste. `has_more` sagt, dass es weitere gibt.
+- **Handlungsbedarf** heißt: eine überfällige Aufgabe oder eine überfällige Pflege-Erinnerung. Heute Fälliges zählt
+  nicht dazu.
+- **Keine Pflegelogik in der Oberfläche:** Ob und wann eine Pflege fällig ist, entscheidet allein der Server mit der
+  Regel aus REQ-022 §3; ein Widget zeigt nie eine Gießerinnerung, die die Aufgabenliste nicht kennt.
+- **Regenverschobene Gießaufgaben** (REQ-037 §3.4) erscheinen im Widget bis zu ihrem Zieltag nicht, auch nicht als
+  „demnächst“. Vermerk und Zurückholen bleiben in der Aufgabenliste.
+- **Standortfilter:** Er schließt die Bereiche unter dem gewählten Standort ein. Gibt es den Standort nicht mehr,
+  antwortet der Server 404; das Widget sagt das und verweist auf seine Einstellungen. Es zeigt dann nicht
+  stillschweigend alles.
+- **Schon erledigt:** Hat jemand die Aufgabe oder Erinnerung inzwischen erledigt (409) oder gelöscht (404), sagt das
+  Widget das ruhig und lädt neu. Es entsteht kein zweiter Gießeintrag. Nach jeder Aktion laden alle Instanzen neu.
+- **Rechte:** Abhaken, Bestätigen und Verschieben gehen ab Gärtner (REQ-024). Mit Leserechten fehlen die Knöpfe, und
+  der Server lehnt mit 403 ab.
+- **Zustände:** Laden, leer und Fehler sind unterscheidbar. Ein Fehler nennt sich so und bietet „Erneut versuchen“; er
+  sieht nie aus wie „nichts zu tun“.
+- **Bearbeiten-Modus:** Zeilenlinks und Knöpfe sind inaktiv (REQ-045 §3.8). Tippziele sind mindestens 44 px groß.
 
 ## 2. ArangoDB-Modellierung
 
@@ -1367,13 +1401,14 @@ Beide Karten sind im Dashboard-Layout fix positioniert (nicht über React-Grid-L
 - [ ] **REST-Polling:** Per-Widget-Intervalle gemäß §1.5; Polling pausiert bei Tab-Wechsel (Page Visibility API) und im Offline-Modus (UI-NFR-012)
 - [ ] **Mobile-Responsive:** Touch-optimiert; auf Smartphones (< 600px) Widgets vertikal gestapelt; Touch-Targets ≥ 44px (UI-NFR-001)
 - [ ] **Dark-Mode:** Automatisch basierend auf System-Preference (UI-NFR-009)
-- [ ] **Festes Layout pro Erfahrungsstufe (REQ-021):** Beginner sieht 5–6 Widgets, Intermediate 9–10, Expert alle 13 (kontextuell gefiltert) — Show/Hide einzelner Widgets pro User möglich
+- [ ] **Festes Layout pro Erfahrungsstufe (REQ-021):** Beginner sieht 6–7 Widgets, Intermediate 9–10, Expert alle 13 (kontextuell gefiltert) — Show/Hide einzelner Widgets pro User möglich
 - [ ] **13 Widget-Typen:** tasks_today, care_reminders, daily_tip, weather_forecast, active_plants_summary, ipm_alerts, harvest_forecast, next_calendar_events, community_activity, sensor_live, tank_status, phase_timeline, onboarding_progress (siehe §1.5)
 - [ ] **VPD Calculator:** Live-Berechnung mit Zielbereich-Anzeige
 - [ ] **Alert Center:** Kritische Warnungen prominent (`ipm_alerts` mit Karenz-Snapshot ADR-001)
 - [ ] **Harvest Calendar:** Wochen-Vorschau (`harvest_forecast`)
 - [ ] **KI-Daily-Tip:** `daily_tip`-Widget integriert (REQ-031 §6.3)
 - [ ] **Care-Reminders:** `care_reminders`-Widget integriert (REQ-022)
+- [ ] **Handlungsfähige Widgets (§1.8):** abhaken, bestätigen, verschieben im Widget; je Instanz eigene Einstellungen; keine Knöpfe mit Leserechten
 - [ ] **PDF-Export:** Verweis auf REQ-032 (Drucksicht) — kein eigener Export-Code
 - [ ] **Multi-Tenant:** Bei Tenant-Wechsel (REQ-024 Tenant-Switcher) lädt Dashboard mit Daten des neuen Tenants neu; Permissions via REQ-024 Permission-Matrix
 - [ ] **Light-Modus (REQ-027):** Dashboard funktional verfügbar; `community_activity` ausgeblendet; `daily_tip` nur mit Whitelist-AI-Provider
