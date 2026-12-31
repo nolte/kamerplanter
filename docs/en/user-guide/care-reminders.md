@@ -59,7 +59,7 @@ Whenever a confirmation closes an open, due watering task, Kamerplanter creates 
 
 This requires the **Auto-create watering tasks** switch to be enabled in the care profile.
 
-Task, confirmation, follow-up task and notification are saved together. If you get an error when ticking a task off, none of it was saved and the task is still open: simply tick it off again.
+Task, confirmation, follow-up task and notification are saved together. If you get an error when ticking a task off, none of it was saved and the task is still open: simply tick it off again. The same goes for **Done** in a notification.
 
 !!! note "Changed behaviour"
     Up to this version the chain ended here: the follow-up task was not created and only appeared with the nightly planning run. For the rest of that day no open watering task was left in the queue — most noticeably when completing the task straight from the task queue. The care card itself was unaffected, as it follows the timestamp of your last confirmation. <!-- REQ-022 -->

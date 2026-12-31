@@ -59,7 +59,7 @@ Schließt eine Bestätigung eine offene, fällige Gieß-Aufgabe, legt Kamerplant
 
 Voraussetzung ist, dass im Pflegeprofil der Schalter **Gießaufgaben automatisch erstellen** aktiv ist.
 
-Aufgabe, Bestätigung, Folgeaufgabe und Benachrichtigung werden zusammen gespeichert. Bekommst du beim Abhaken eine Fehlermeldung, ist nichts davon gespeichert und die Aufgabe noch offen: Hake sie einfach noch einmal ab.
+Aufgabe, Bestätigung, Folgeaufgabe und Benachrichtigung werden zusammen gespeichert. Bekommst du beim Abhaken eine Fehlermeldung, ist nichts davon gespeichert und die Aufgabe noch offen: Hake sie einfach noch einmal ab. Das gilt auch für **Erledigt** in einer Benachrichtigung.
 
 !!! note "Geändertes Verhalten"
     Bis zu dieser Version endete die Kette an dieser Stelle: Die Folgeaufgabe wurde nicht angelegt, sondern erst beim nächtlichen Planungslauf nachgezogen. Für den Rest des Tages stand deshalb keine offene Gieß-Aufgabe mehr in der Warteschlange — am auffälligsten beim Abschließen direkt aus der Aufgaben-Warteschlange heraus. Die Pflegekarte selbst war davon nicht betroffen, sie richtet sich nach dem Zeitpunkt deiner letzten Bestätigung. <!-- REQ-022 -->
