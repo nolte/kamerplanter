@@ -14,18 +14,25 @@ from typing import Any
 import pytest
 
 from app.common.async_bridge import run_async
+from app.common.exceptions import NotFoundError
+from app.domain.engines import tenant_export_engine
 from app.domain.engines.catalogue_identity import CATALOGUE_KEYS
+from app.domain.engines.tenant_export_engine import manifest_signature
+from app.domain.engines.tenant_import_engine import TenantImportEngine
 from app.domain.services.tenant_export_service import StepUpFactors
 from tests.integration.test_tenant_export_roundtrip import (  # noqa: F401 - the two databases are fixtures
     LEAD,
+    SIGNING_KEY,
     A,
     B,
     _export,
     _parts,
     _person,
+    _prechecked,
     _request_and_run,
     _seed_tenant,
     _service,
+    _start,
     source,
     target,
 )
@@ -175,6 +182,99 @@ def test_a_species_no_longer_shared_gets_no_name(source, tmp_path) -> None:  # n
     assert f"Capsicum {B}" not in repr(source.collection("tenant_export_requests").get(request.key))
 
 
+def test_an_edge_to_a_shared_species_nothing_else_refers_to_stays_behind(source, target, tmp_path) -> None:  # noqa: F811
+    seeded, _ = _seed_tenant(source, A), _seed_tenant(source, B)
+    theirs = f"species/{B}-sp-own"
+    source.collection("tenant_has_access").insert({"_from": f"tenants/{A}", "_to": theirs})
+    source.collection("compatible_with").insert({"_from": f"species/{seeded['sp-own']}", "_to": theirs})
+
+    archive, notes = _exported(source, tmp_path)
+
+    assert notes == []
+    assert f"Capsicum {B}" not in repr(_parts(archive))
+    newest = max(source.collection("tenant_export_requests"), key=lambda row: row["requested_at"])
+    assert newest["counts"]["omitted_edges"] == 1
+    _imported(target, archive, tmp_path)
+
+
+# ── the catalogue changes between the check and the write ─────────────
+
+
+def test_an_entry_deleted_after_the_check_founds_no_garden(source, target, tmp_path, monkeypatch) -> None:  # noqa: F811
+    _seed_tenant(source, A)
+    archive, _ = _exported(source, tmp_path)
+    dst = _service(target, tmp_path / "dst")
+    founded: list[str] = []
+    found = dst._tenant_service.found_imported_tenant
+
+    def found_and_lose_the_pest(**kwargs: Any) -> Any:
+        founded.append(kwargs["tenant_key"])
+        target.collection("pests").delete("pest-1")
+        return found(**kwargs)
+
+    monkeypatch.setattr(dst._tenant_service, "found_imported_tenant", found_and_lose_the_pest)
+
+    finished = _request_and_run(dst, archive, {})
+
+    assert (finished.status, finished.failure_reason) == ("awaiting_start", "IMPORT_MISSING_CATALOG_ENTRIES")
+    assert [(r.name, r.reason) for r in finished.catalogue_refusals] == [("Tetranychus urticae", "missing")]
+    assert finished.target_tenant_key is None
+    (tenant_key,) = founded
+    assert not target.collection("tenants").has(tenant_key)
+    assert not list(target.collection("plant_instances").find({"tenant_key": tenant_key}))
+
+
+# ── acceptance-5: an archive from before the names ────────────────────
+
+
+def _format_1(archive: bytes) -> bytes:
+    """*archive* as the version before F-56 wrote it: no ``catalogue.jsonl``, format 1, signed by this installation."""
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(archive)) as opened:
+        manifest = json.loads(opened.read("manifest.json"))
+        manifest.pop("signature")
+        files = manifest["files"]
+        files.pop("catalogue.jsonl")
+        manifest["format"] = "kamerplanter-tenant-export/1"
+        manifest["signature"] = {"alg": "HMAC-SHA256", "value": manifest_signature(manifest, SIGNING_KEY)}
+        with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as written:
+            for name in files:
+                written.writestr(name, opened.read(name))
+            written.writestr("manifest.json", json.dumps(manifest))
+    return buffer.getvalue()
+
+
+def test_an_uploaded_format_1_archive_is_refused(source, tmp_path) -> None:  # noqa: F811
+    _seed_tenant(source, A)
+    archive, _ = _exported(source, tmp_path)
+    assert _refused(source, _format_1(archive), tmp_path) == ("IMPORT_FORMAT_OUTDATED", [])
+
+
+def test_a_format_1_archive_checked_before_the_update_ends_at_its_start(source, target, tmp_path, monkeypatch) -> None:  # noqa: F811
+    """No restart could succeed: the record ends and the upload is deleted, instead of waiting for another start."""
+    _seed_tenant(source, A)
+    archive = _format_1(_exported(source, tmp_path)[0])
+    dst = _service(target, tmp_path / "dst")
+    with monkeypatch.context() as before_the_update:
+        before_the_update.setattr(tenant_export_engine, "OUTDATED_FORMATS", frozenset())
+        before_the_update.setattr(tenant_export_engine, "ARCHIVE_FORMAT", "kamerplanter-tenant-export/1")
+        # The old version looked the entries up by their keys.
+        before_the_update.setattr(dst, "_catalogue_rows", lambda _archive, _needs: ({}, []))
+        before_the_update.setattr(TenantImportEngine, "validate_models", lambda *_args, **_kwargs: None)
+        checked = _prechecked(dst, archive)
+    assert (checked.status, checked.verified) == ("awaiting_start", True), checked
+    before = _written(target)
+    started = _start(dst, checked.key or "", {}, None)
+
+    ended = run_async(dst.run_import(started.key or ""))
+
+    assert ended is not None and (ended.status, ended.failure_reason) == ("failed", "IMPORT_FORMAT_OUTDATED")
+    assert ended.upload_storage_key is None
+    with pytest.raises(NotFoundError):
+        run_async(dst._storage.get_object(checked.upload_storage_key or ""))
+    assert _written(target) == before
+
+
 # ── acceptance-4: ambiguous in the source ─────────────────────────────
 
 
@@ -234,8 +334,6 @@ def test_a_renamed_entry_is_found_in_the_installation_that_wrote_the_archive(sou
     source.collection("plant_instances").update({"_key": seeded["plant"], "nutrient_plan_key": "np"})
     archive, _ = _exported(source, tmp_path)
     source.collection("nutrient_plans").update({"_key": "np", "name": "New name"})
-    # Somebody took the free name since: the plant still means the renamed plan.
-    source.collection("nutrient_plans").insert({"_key": "np-2", "name": "Old name", "created_at": _LATER})
     before = _written(source)["nutrient_plans"]
 
     finished = _request_and_run(_service(source, tmp_path / "dst"), archive, {})
@@ -244,6 +342,49 @@ def test_a_renamed_entry_is_found_in_the_installation_that_wrote_the_archive(sou
     (plant,) = source.collection("plant_instances").find({"tenant_key": finished.target_tenant_key})
     assert plant["nutrient_plan_key"] == "np"
     assert _written(source)["nutrient_plans"] == before
+
+
+def test_a_renamed_entry_whose_old_name_another_one_has_is_refused(source, target, tmp_path) -> None:  # noqa: F811
+    """Name and entry lead to different places: neither is picked. A reference that only states an origin is cleared."""
+    seeded = _seed_tenant(source, A)
+    _without_own_species(source, seeded)
+    substrate = {"type": "coco", "tenant_key": ""}
+    for db in (source, target):
+        # The two databases were restored from one dump.
+        db.collection("nutrient_plans").insert({"_key": "np", "name": "Old name", "created_at": _THEN})
+        db.collection("substrates").insert({"_key": "sub", **substrate, "name_de": "Kokos", "created_at": _THEN})
+    source.collection("locations").insert(
+        {
+            "_key": "bed-f56",
+            "site_key": seeded["site"],
+            "name": "Bed",
+            "area_m2": 1.0,
+            "soil_profile": {"substrate_key": "sub"},
+        }
+    )
+    source.collection("plant_instances").update({"_key": seeded["plant"], "nutrient_plan_key": "np"})
+    archive, _ = _exported(source, tmp_path)
+    unchanged = _request_and_run(_service(target, tmp_path / "dst"), archive, {})
+    assert unchanged.status == "completed", unchanged
+    for collection, field, extra in (("nutrient_plans", "name", {}), ("substrates", "name_de", substrate)):
+        (row,) = target.collection(collection).find({"created_at": _THEN})
+        target.collection(collection).update({"_key": row["_key"], field: "New name"})
+        target.collection(collection).insert({**extra, field: row[field], "created_at": _LATER})
+
+    assert _refused(target, archive, tmp_path) == (
+        "IMPORT_AMBIGUOUS_CATALOG_ENTRIES",
+        [("nutrient_plans", "Old name", "name_reused")],
+    )
+
+    # Settled for the plan; the substrate is only where the bed's soil came from.
+    target.collection("nutrient_plans").delete_match({"created_at": _LATER})
+    finished = _request_and_run(_service(target, tmp_path / "dst"), archive, {})
+    assert finished.status == "completed", finished
+    # One more than before the renames: the seeded garden holds a dangling plant key of its own.
+    assert finished.report["nulled_references"] == unchanged.report.get("nulled_references", 0) + 1
+    sites = {site["_key"] for site in target.collection("sites").find({"tenant_key": finished.target_tenant_key})}
+    (bed,) = [row for row in target.collection("locations").find({"name": "Bed"}) if row["site_key"] in sites]
+    assert not bed["soil_profile"].get("substrate_key")
 
 
 def test_another_entry_under_the_old_key_is_not_taken(source, tmp_path) -> None:  # noqa: F811

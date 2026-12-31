@@ -815,7 +815,7 @@ class TenantExportService:
                 exported_ids.update(f"{entry.collection}/{key}" for key in keys)
                 if entry.collection in parents:
                     parent_keys[entry.collection] = keys
-            self._write_edges(writer, exported_ids, beat, tenant_key=tenant_key, used=used)
+            omitted_edges = self._write_edges(writer, exported_ids, beat, tenant_key=tenant_key, used=used)
             writer.write_lines(CATALOGUE_NAME, [self._names_of(used, exported_ids, tenant_key)])
             beat()
             writer.write_lines(MEMBERS_NAME, [self._members_of(tenant_key)])
@@ -843,6 +843,8 @@ class TenantExportService:
             counts = writer.finish(manifest, signing_key=self._signing_key)
             if history.emptied:
                 counts["nulled_references"] = history.emptied
+            if omitted_edges:
+                counts["omitted_edges"] = omitted_edges
             return counts
         except BaseException:
             writer.abort()
@@ -923,8 +925,15 @@ class TenantExportService:
         *,
         tenant_key: str,
         used: _CatalogueUse,
-    ) -> None:
-        """Every edge with both ends in the archive, or one end in it and the other a catalogue row it can name."""
+    ) -> int:
+        """Every edge with both ends in the archive, or one end in it and the other a catalogue row it can name.
+
+        Returns how many were left out because they lead to another garden's species or cultivar that no record of the
+        garden refers to: like its targets (:meth:`_targets_of_carried_species`), such an edge alone could make the
+        archive unimportable.
+        """
+        omitted = 0
+        referred_to = used.ids("species") | used.ids("cultivars")
         catalogues = TenantExportEngine.global_catalogues()
         hybrid = TenantExportEngine.HYBRID_CATALOGUES
         exported_ids = exported_ids | TenantExportEngine.run_history_owners(exported_ids)
@@ -946,13 +955,14 @@ class TenantExportService:
                 for collection, keys in foreign_hybrid.items()
                 for key in self._store.existing_global_keys(collection, sorted(keys))
             }
-            global_ids |= {
+            granted = {
                 f"{collection}/{key}"
                 for collection, keys in foreign_hybrid.items()
                 for key in keys
                 if f"{collection}/{key}" not in global_ids
                 and self._granted_row(tenant_key, collection, key) is not None
             }
+            global_ids |= granted & referred_to
             for edge in candidates:
                 ends_ok = True
                 for end in ("_from", "_to"):
@@ -969,8 +979,11 @@ class TenantExportService:
                     for end in ("_from", "_to"):
                         if str(edge[end]) not in exported_ids:
                             used.add_end(str(edge[end]))
+                elif (granted - referred_to) & {str(edge["_from"]), str(edge["_to"])}:
+                    omitted += 1
             beat()
             writer.write_lines(f"{EDGES_DIR}{edge_collection}.jsonl", [kept])
+        return omitted
 
     def _write_readings(self, writer: TenantArchiveWriter, tenant_key: str, beat: Callable[[], None]) -> int:
         """``timeseries/readings.csv``: the tenant's readings, streamed (REQ-056 §8.3); the rows written.
@@ -1775,6 +1788,11 @@ class TenantExportService:
             # §8.4 step 6 — the target plan admits fewer bytes or photos than the archive holds, or the plan was
             # lowered since the start (checked before the founding; the members once more after it); a mapped
             # account or the starter no longer qualifies (SEC-003).
+            if exc.error_code == "IMPORT_FORMAT_OUTDATED":
+                # Pre-checked before an update: no start of this archive can succeed any more (F-56).
+                ended = self._fail_import(claimed, exc.error_code)
+                await self._delete_upload_of_ended(ended, upload_key)
+                return ended
             return self._return_to_start(claimed, exc.error_code, entries=_reasons(exc), catalogue=_refused_rows(exc))
         except Exception as exc:  # noqa: BLE001 - recorded; the rollback removed what the run wrote
             logger.error("tenant_import.failed", error_type=type(exc).__name__)
@@ -2777,7 +2795,7 @@ def _refused(exc: TenantArchiveError) -> TenantImportRefusedError:
 def _catalogue_refused(refusals: list[CatalogueRefusal]) -> TenantArchiveError:
     """The refusal of an archive that names catalogue rows without a place here."""
     entries = sorted(f"{refusal.catalogue}/{refusal.name}" for refusal in refusals)
-    if all(refusal.reason in ("ambiguous", "ambiguous_in_source") for refusal in refusals):
+    if all(refusal.reason in ("ambiguous", "ambiguous_in_source", "name_reused") for refusal in refusals):
         return TenantArchiveError(
             "IMPORT_AMBIGUOUS_CATALOG_ENTRIES",
             "The archive points at catalogue entries whose name is not unique.",
@@ -2834,7 +2852,12 @@ def _shown_type(mime: str) -> str:
 
 
 def _reasons(exc: KamerplanterError) -> list[str]:
-    """The entries a refusal names (``details[].reason``) — its message when it lists none."""
+    """The entries a refusal names (``details[].reason``) — its message when it lists none.
+
+    An outdated archive names nothing beyond its code, so its record carries no English sentence as an entry.
+    """
+    if exc.error_code == "IMPORT_FORMAT_OUTDATED":
+        return []
     return [str(detail["reason"]) for detail in exc.details if "reason" in detail]
 
 

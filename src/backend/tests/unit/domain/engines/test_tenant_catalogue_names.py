@@ -32,7 +32,7 @@ def _elsewhere(rows: Rows) -> Rows:
 
     def new(collection: str, key: str) -> str:
         fixed = any(part.field == "_key" for part in CATALOGUE_KEYS[collection].parts)
-        return key if fixed or not key else f"other-{key}"
+        return key if fixed or not key else (f"9{key}" if collection == "location_types" else f"other-{key}")
 
     moved: Rows = {}
     for collection, held in rows.items():
@@ -83,7 +83,9 @@ class TestEveryCatalogueOfTheTable:
         resolver = _resolver(lines(shared_rows()), there)
 
         assert resolver.resolve([collection], key) is None
-        assert resolver.targets[f"{collection}/{key}"] == (key if fixed else f"other-{key}")
+        assert resolver.targets[f"{collection}/{key}"] == (
+            key if fixed else f"9{key}" if collection == "location_types" else f"other-{key}"
+        )
 
     @pytest.mark.parametrize(("collection", "key"), _ALL)
     def test_a_missing_row_is_refused_by_the_name_the_archive_gives_it(self, collection: str, key: str) -> None:
@@ -103,7 +105,8 @@ class TestEveryCatalogueOfTheTable:
     )
     def test_a_name_two_rows_have_is_refused_on_either_side(self, collection: str, key: str) -> None:
         twice = shared_rows()
-        twice[collection]["twin"] = {**twice[collection][key], "_key": "twin"}
+        twin = "4712" if collection == "location_types" else "twin"
+        twice[collection][twin] = {**twice[collection][key], "_key": twin}
         there = _elsewhere(twice)
 
         assert _reason(_resolver(lines(shared_rows()), there), collection, key) == "ambiguous"
@@ -199,14 +202,24 @@ def _row_with(path: str, reference: Any, key: str, discriminated: str | None) ->
 
 class TestTheRules:
     def test_a_renamed_row_of_the_same_installation_is_found(self) -> None:
-        """Acceptance-6: also when another row has the old name by now."""
+        """Acceptance-6."""
         now = shared_rows()
         now["pests"]["pest"]["scientific_name"] = "Tetranychus cinnabarinus"
-        now["pests"]["new"] = {"_key": "new", "scientific_name": "Tetranychus urticae", "created_at": "later"}
         resolver = _resolver(lines(shared_rows()), now)
 
         assert resolver.resolve(["pests"], "pest") is None
         assert resolver.targets == {"pests/pest": "pest"}
+
+    def test_the_old_name_of_a_renamed_row_on_another_row_is_refused(self) -> None:
+        """Name and row lead to two different places, e.g. in one of two databases restored from one dump."""
+        now = shared_rows()
+        now["species"]["sp-known"]["scientific_name"] = "Solanum pimpinellifolium"
+        now["species"]["new"] = {"_key": "new", "scientific_name": "Solanum lycopersicum", "created_at": "later"}
+        resolver = _resolver(lines(shared_rows()), now)
+
+        assert _reason(resolver, "species", "sp-known") == "name_reused"
+        assert _reason(resolver, "growth_phases", "gp") == "name_reused"
+        assert resolver.targets == {}
 
     @pytest.mark.parametrize("created_at", ["2026-09-09T00:00:00+00:00", None, ""])
     def test_another_row_that_took_over_the_key_is_not_taken(self, created_at: str | None) -> None:
@@ -283,13 +296,33 @@ class TestTheRules:
             "lifecycle_configs": {"species_key": "theirs"},
         }
 
-    def test_the_first_declared_catalogue_that_has_the_key_is_named(self) -> None:
-        """``current_phase_key`` names a sequence entry or a growth phase; both catalogues may hold the key."""
+    def test_a_key_two_catalogues_hold_is_ambiguous_only_where_both_are_meant(self) -> None:
+        """``current_phase_key`` names a sequence entry or a growth phase; the row does not say which."""
         rows = shared_rows()
         rows["growth_phases"]["pse-1"] = {**rows["growth_phases"]["gp"], "_key": "pse-1", "name": "flowering"}
         namer = CatalogueNamer(reader(rows), granted=lambda _c, _k: None, own=lambda _c, _k: False)
-        namer.add(["phase_sequence_entries", "growth_phases"], "pse-1")
-        assert "growth_phases" not in {entry.collection for entry in namer.entries}
+        targets = ["phase_sequence_entries", "growth_phases"]
+        namer.add(targets, "pse-1")
+        namer.add(targets, "gp")
+        resolver = _resolver([entry.model_dump() for entry in namer.entries], rows)
+
+        both, one = resolver.resolve(targets, "pse-1"), resolver.resolve(targets, "gp")
+
+        assert both is not None and (both.name, both.reason) == ("Annual / vegetative", "ambiguous_in_source")
+        assert one is None
+        # An edge says which catalogue it ends in.
+        assert resolver.resolve(["growth_phases"], "pse-1") is None
+
+    @pytest.mark.parametrize("lost_in", ["source", "target"])
+    def test_a_shipped_location_type_that_lost_its_flag_is_the_same_type(self, lost_in: str) -> None:
+        """Edits before #2221 cleared ``is_system``; a key that is a word came from the seed all the same."""
+        source, there = shared_rows(), shared_rows()
+        source["location_types"] = {"bed": {"_key": "bed", "name": "Beet", "is_system": lost_in != "source"}}
+        there["location_types"] = {"bed": {"_key": "bed", "name": "Hochbeet", "is_system": lost_in != "target"}}
+        resolver = _resolver(lines(source), there)
+
+        assert resolver.resolve(["location_types"], "bed") is None
+        assert resolver.targets == {"location_types/bed": "bed"}
 
     def test_each_catalogue_is_read_once_whatever_the_archive_lists(self) -> None:
         reads: Counter[str] = Counter()

@@ -33,7 +33,7 @@ def shared_rows() -> Rows:
         "workflow_phases/wp": {"workflow_template_key": "wt", "name": "Spring"},
         "task_templates/tt": {"workflow_template_key": "wt", "workflow_phase_key": "wp", "name": "Prune"},
         "harvest_indicators/hi": {"species_key": "sp-known", "indicator_type": "color", "measurement_unit": "%"},
-        "location_types/lt": {"name": "Cold frame"},
+        "location_types/4711": {"name": "Cold frame"},
         "bed_templates/sys_bed_2x1": {"name": "Bed 2x1"},
         "fish_species/tilapia": {"common_name": "Tilapia"},
         "hardiness_zones/7b": {"zone": "7b"},

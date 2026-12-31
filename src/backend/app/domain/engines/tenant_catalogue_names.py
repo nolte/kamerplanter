@@ -11,9 +11,10 @@ archive ever reaches a query.
 Rules of :class:`CatalogueResolver`, in this order:
 
 1. several shared rows had the name in the source, or have it here: refused, nobody can say which one is meant;
-2. the row under the same key was created at the same instant: it is the same row of the same installation, also after
-   a rename. A key alone never counts;
-3. exactly one shared row has the name: that one;
+2. exactly one shared row has the name: that one - unless the row under the same key, created at the same instant, is
+   another one. It is the row of the source, renamed since, and somebody else has its name: refused as well;
+3. no row has the name, and the row under the same key was created at the same instant: that one, renamed since. A key
+   alone never counts;
 4. otherwise the row is missing. Nothing similar is taken, and nothing is created.
 
 A row below another one (a phase of a life cycle, a step of a plan) is named through its parents, so the rules apply at
@@ -109,11 +110,13 @@ class CatalogueNamer:
         return [self._entries[key] for key in sorted(self._entries)]
 
     def add(self, targets: Iterable[str], key: str) -> None:
-        """Name the row *key* of the first of *targets* that has it; a key no target has gets no line."""
+        """Name the row *key* of every one of *targets* that has it; a key no target has gets no line.
+
+        More than one line for a reference means that nothing says which row it is: the resolver refuses it.
+        """
         for collection in targets:
-            if collection in CATALOGUE_KEYS and self._row(collection, key) is not None:
+            if collection in CATALOGUE_KEYS:
                 self._entry(collection, key)
-                return
 
     def _row(self, collection: str, key: str) -> Row | None:
         if not key:
@@ -177,14 +180,16 @@ class CatalogueResolver:
     def resolve(self, targets: Iterable[str], key: str) -> CatalogueRefusal | None:
         """Place the row a reference names; the refusal when it has no place here.
 
-        A reference that may point into several catalogues means the one the archive names the key for.
+        A reference that may point into several catalogues means the one the archive names the key for; one it names
+        in several is ambiguous.
         """
         candidates = list(targets)
-        collection = next((name for name in candidates if (name, key) in self._entries), None)
-        if collection is None:
+        named = [name for name in candidates if (name, key) in self._entries]
+        if not named:
             # The export names every row it finds, so no line means: no row there either.
             return CatalogueRefusal(catalogue=candidates[0], name=key, reason="missing")
-        reason = self._place(collection, key)
+        collection = named[0]
+        reason = self._place(collection, key) if len(named) == 1 else "ambiguous_in_source"
         if reason is None:
             return None
         return CatalogueRefusal(catalogue=collection, name=self.spoken(collection, key) or key, reason=reason)
@@ -241,9 +246,10 @@ class CatalogueResolver:
         holders = self._shared.holders(entry.collection, name_identity(entry.collection, here)) if here else []
         if len(holders) > 1:
             return _Refused("ambiguous")
-        if self._is_the_same_row(entry):
-            return entry.key
-        return holders[0] if holders else _Refused("missing")
+        renamed_since = entry.key not in holders and self._is_the_same_row(entry)
+        if holders:
+            return _Refused("name_reused") if renamed_since else holders[0]
+        return entry.key if renamed_since else _Refused("missing")
 
     def _is_the_same_row(self, entry: ArchivedCatalogueEntry) -> bool:
         """The row under the same key was created at the same instant (microseconds, set once and never changed)."""

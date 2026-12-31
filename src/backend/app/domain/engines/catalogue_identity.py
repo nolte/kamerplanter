@@ -81,7 +81,8 @@ class NaturalKey:
     owner_through: tuple[tuple[str, str], ...] = ()
     #: Whether a row that names no owner is a shared one of its own, instead of one nobody can place.
     owner_optional: bool = False
-    #: The flag of the rows a seed ships under a fixed key; they are named by that key, whatever they are called.
+    #: The flag of the rows a seed ships under a fixed key; they are named by that key, whatever they are called. A
+    #: key that is a word counts as well: only a seed gives one, and rows from before #2221 may have lost the flag.
     fixed_key_flag: str | None = None
 
 
@@ -188,7 +189,7 @@ CATALOGUE_KEYS: dict[str, NaturalKey] = {
         owner_through=(("species_key", "species"),),
         owner_optional=True,
     ),
-    # A type an admin created has a key of this installation, so it goes by its name.
+    # A shipped type goes by its key, one an admin created by its name: its key is a number of this installation.
     "location_types": NaturalKey(
         parts=(KeyPart("name"),),
         resolved_by="rename",
@@ -224,7 +225,8 @@ def natural_name(collection: str, row: Mapping[str, Any], load: Load) -> dict[st
     Says nothing about whose row it is; :func:`shared_identity` does.
     """
     declared = CATALOGUE_KEYS[collection]
-    fixed = declared.fixed_key_flag and row.get(declared.fixed_key_flag)
+    key: str = str(row.get("_key") or "0")
+    fixed = declared.fixed_key_flag and (row.get(declared.fixed_key_flag) or not key.isdigit())
     name: dict[str, str] = {}
     for part in (_FIXED_KEY,) if fixed else declared.parts:
         source: Mapping[str, Any] = row

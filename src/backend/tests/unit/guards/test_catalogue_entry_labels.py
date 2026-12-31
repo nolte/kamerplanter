@@ -18,7 +18,8 @@ from pydantic import BaseModel
 
 from app.data_access.arango.catalogue_duplicate_repository import _compared
 from app.data_access.arango.collection_entity_names import COLLECTION_ENTITY_MODELS
-from app.domain.engines.catalogue_identity import NATURAL_KEYS
+from app.domain.engines.catalogue_identity import CATALOGUE_KEYS, NATURAL_KEYS
+from app.domain.models.tenant_export import CatalogueRefusalReason
 from tests.support.repo_scripts import find_repo_root
 
 ROOT = find_repo_root(Path(__file__).resolve())
@@ -105,3 +106,20 @@ def test_every_shipped_substrate_material_has_a_translation(language: str) -> No
 
     assert materials
     assert sorted(materials - set(known)) == []
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_every_catalogue_an_archive_may_name_has_a_word(language: str) -> None:
+    """F-56: an export or import that names an entry says what it is; ``other`` is for a catalogue from elsewhere."""
+    kinds = _translations(language)["enums"]["catalogueEntryKind"]
+    assert kinds.keys() == {*CATALOGUE_KEYS, "other"}
+    assert all(kinds.values())
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_every_reason_of_a_refused_entry_has_its_texts(language: str) -> None:
+    texts = _translations(language)
+    reasons = set(get_args(CatalogueRefusalReason.__value__))
+    assert texts["enums"]["catalogueRefusalReason"].keys() == reasons
+    assert texts["pages"]["tenantImports"]["status"]["catalogueAdvice"].keys() == reasons
+    assert texts["pages"]["tenants"]["export"]["notes"]["reason"].keys() == reasons

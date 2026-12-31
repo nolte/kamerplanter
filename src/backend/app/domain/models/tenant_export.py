@@ -98,7 +98,10 @@ type TenantExportFailureReason = Literal[
 #: row has the name; ``ambiguous`` - several have; ``ambiguous_in_source`` - several had where the archive was written;
 #: ``own_species`` - the row belongs to a species the garden owns, and such rows do not travel yet (F-62); ``unnamed`` -
 #: the row stands in the source, but nothing names it.
-type CatalogueRefusalReason = Literal["missing", "ambiguous", "ambiguous_in_source", "own_species", "unnamed"]
+#: ``name_reused``: the entry was renamed since the export and another one has its name now.
+type CatalogueRefusalReason = Literal[
+    "missing", "ambiguous", "ambiguous_in_source", "name_reused", "own_species", "unnamed"
+]
 
 
 class CatalogueRefusal(BaseModel):
