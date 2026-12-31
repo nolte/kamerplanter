@@ -66,7 +66,7 @@ def _care_overview(world: _World, kind: ReminderType) -> None:
 
 
 def _widget(world: _World, kind: ReminderType) -> None:
-    seen = world.service._occurrence_of(kind, world.last("aloe", kind))
+    seen = world.service._occurrence_of(kind, world.care.last_confirmation_key("aloe", kind))
     world.service.confirm_reminder("aloe", kind, tenant_key=TENANT, user_key="u", occurrence=seen)
 
 

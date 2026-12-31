@@ -1,10 +1,15 @@
-from abc import ABC, abstractmethod
+from abc import abstractmethod
 from datetime import datetime
 
+from app.domain.interfaces.stored_owner import IStoredOwner
 from app.domain.models.notification import Notification, NotificationStatus
 
 
-class INotificationRepository(ABC):
+class INotificationRepository(IStoredOwner):
+    def stored_recipient(self, key: str) -> str | None:
+        """The ``user_key`` stored on the notification ``key``, also of one that no longer satisfies its model."""
+        return None
+
     @abstractmethod
     def create(self, notification: Notification) -> Notification: ...
 
@@ -76,11 +81,6 @@ class INotificationRepository(ABC):
         Raises:
             WriteConflictError: a concurrent claim held one of the rows; claim again.
         """
-        ...
-
-    @abstractmethod
-    def release_care_confirmation(self, notification: Notification, claimed_at: datetime) -> None:
-        """Put the stamps of *notification*, as read before the claim, back — only while the claim still stands."""
         ...
 
     @abstractmethod

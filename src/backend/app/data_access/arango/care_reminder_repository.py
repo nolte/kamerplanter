@@ -267,6 +267,17 @@ class ArangoCareReminderRepository(BaseArangoRepository[CareProfile], ICareRemin
         )
         return results[0] if results else None
 
+    def last_confirmation_key(self, plant_key: str, reminder_type: ReminderType) -> str | None:
+        """See the interface."""
+        docs = self._confirmations._find_docs(  # noqa: SLF001 - its own repository of the confirmations
+            [("plant_key", "==", plant_key), ("reminder_type", "==", reminder_type.value)],
+            sort="confirmed_at",
+            sort_direction="DESC",
+            offset=0,
+            limit=1,
+        )
+        return str(docs[0]["_key"]) if docs else None
+
     def was_confirmed_since(self, plant_key: str, reminder_type: ReminderType, since: datetime) -> bool:
         """See the interface. An existence query: no page a run of snoozes could push the confirmation out of."""
         cursor = cast(

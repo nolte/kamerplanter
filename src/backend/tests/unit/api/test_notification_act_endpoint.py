@@ -14,6 +14,7 @@ import pytest
 from app.api.v1.notifications.tenant_router import mark_acted
 from app.common.enums import ReminderType, TenantRole
 from app.common.exceptions import NotFoundError, ValidationError
+from app.domain.interfaces.task_completion_repository import without_transaction
 from app.domain.models.notification import Notification, NotificationAction, NotificationStatus
 from app.domain.models.tenant_context import TenantContext
 from app.domain.services.notification_service import NotificationService
@@ -57,8 +58,19 @@ class _CareStub:
         self.confirm_calls: list[dict] = []
 
     def confirm_announced_reminder(
-        self, plant_key, reminder_type, *, announced_task_key=None, tenant_key="", user_key="", answered_since=None
+        self,
+        plant_key,
+        reminder_type,
+        *,
+        announced_task_key=None,
+        tenant_key="",
+        user_key="",
+        answered_since=None,
+        claim,
     ):
+        with without_transaction() as context:
+            if not claim(context):
+                return
         self.confirm_calls.append(
             {
                 "plant_key": plant_key,

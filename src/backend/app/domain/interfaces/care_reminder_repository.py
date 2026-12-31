@@ -99,6 +99,10 @@ class ICareReminderRepository(ABC):
     ) -> CareConfirmation | None: ...
 
     @abstractmethod
+    def last_confirmation_key(self, plant_key: str, reminder_type: ReminderType) -> str | None:
+        """The key of what :meth:`get_last_confirmation` answers, also of an answer that can no longer be read."""
+
+    @abstractmethod
     def was_confirmed_since(self, plant_key: str, reminder_type: ReminderType, since: datetime) -> bool:
         """Whether a CONFIRMED confirmation (not a snooze or skip) of this reminder exists from *since* on."""
         ...

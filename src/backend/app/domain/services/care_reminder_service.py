@@ -32,7 +32,7 @@ from app.common.exceptions import (
 )
 from app.common.log_privacy import log_tenant, loggable_error
 from app.common.source_changes import source_change_batch
-from app.common.stored_documents import naming_what_it_was_needed_for
+from app.common.stored_documents import naming_what_it_was_needed_for, read_if_owned
 from app.data_access.arango.base_repository import get_all_pages
 from app.domain.engines.care_event_backfill_mapper import CARE_CONFIRMATIONS, TRIGGER_REMINDER, BedAnchor, map_document
 from app.domain.engines.care_reminder_engine import CARE_STYLE_PRESETS, CareReminderEngine, silenced_reminder_types
@@ -83,7 +83,12 @@ from app.domain.models.species_names import CANONICAL_NAME_LANGUAGE, localized_c
 from app.domain.models.task import CARE_AUTOMATION_SOURCE, Task
 from app.domain.models.watering_log import WateringLog, WateringLogFertilizer
 from app.domain.services.fertilizer_references import assert_fertilizers_visible
-from app.domain.services.location_ownership import LocationTreeSource, find_owned_location, owned_location_subtree
+from app.domain.services.location_ownership import (
+    LocationTreeSource,
+    find_owned_location,
+    owned_location_subtree,
+    read_slot,
+)
 from app.domain.services.notification_propagation_service import (
     DueAnnouncement,
     NotificationPropagationService,
@@ -638,11 +643,15 @@ class CareReminderService:
         "no tenant", never "every tenant"), and a service built without a
         ``plant_repo``, which cannot verify anything and therefore owns nothing.
         Until #2107 the last two *skipped* the check — the inert-guard shape this
-        predicate replaces.
+        predicate replaces. A plant that can no longer be read is refused by its model
+        only for its own tenant (:func:`~app.common.stored_documents.read_if_owned`).
         """
-        if not tenant_key or self._plant_repo is None:
+        plants = self._plant_repo
+        if not tenant_key or plants is None:
             return None
-        plant = self._plant_repo.get_by_key(plant_key)
+        plant = read_if_owned(
+            lambda: plants.get_by_key(plant_key), lambda: plants.stored_owner(plant_key) == tenant_key
+        )
         if plant is None or plant.tenant_key != tenant_key:
             return None
         return plant
@@ -1581,7 +1590,7 @@ class CareReminderService:
         # slot's location - the same walk the backfill scan makes, so live and backfilled lines agree.
         location_key = plant.location_key
         if not location_key and plant.slot_key:
-            slot = self._site_repo.get_slot_by_key(plant.slot_key)
+            slot = read_slot(self._site_repo, plant.slot_key, tenant_key)
             location_key = slot.location_key if slot is not None else None
         if not location_key:
             return _NO_EVENT
@@ -1637,12 +1646,14 @@ class CareReminderService:
         occurrence: str | None = None,
         announced_task_key: str | None = None,
         answered_since: datetime | None = None,
+        claim: Callable[[TransitionContext], bool] | None = None,
     ) -> CareConfirmation:
         """Confirm a care reminder for a plant ``tenant_key`` owns.
 
         ``occurrence`` is what the caller's dashboard entry carried (F-24). A reminder answered since is refused with
         :class:`CareReminderAnsweredError` and nothing is written; without it every call confirms, as before.
-        ``announced_task_key`` and ``answered_since`` refuse the same way (:meth:`confirm_announced_reminder`).
+        ``announced_task_key``, ``answered_since`` and ``claim`` refuse the same way
+        (:meth:`confirm_announced_reminder`).
 
         ``user_key`` (keyword-only, no default) is the confirming caller: the performer of the care event the
         confirmation logs (REQ-053 §32.8 Pkt. 2, #2517) and the recipient of the follow-up care notification.
@@ -1653,7 +1664,9 @@ class CareReminderService:
         existence is not disclosed across the boundary. Until #2107 the check ran
         only ``if tenant_key`` — an opt-in the REST route did not opt into for months.
         """
-        plant = self._require_owned_plant(plant_key, tenant_key)
+        needed_for = f"the {reminder_type.value} of plant '{plant_key}'"
+        with naming_what_it_was_needed_for(needed_for):
+            plant = self._require_owned_plant(plant_key, tenant_key)
 
         # #1713: the fertilizer lines are request values and end up on the
         # WateringLog below. Checked against the tenant the log will carry, and
@@ -1667,11 +1680,9 @@ class CareReminderService:
                 owner="CareReminderService",
             )
 
-        profile = self._repo.get_profile_by_plant_key(plant_key)
-        if profile is None:
+        with naming_what_it_was_needed_for(needed_for):
             profile = self._get_or_create_profile(plant_key, may_create=True)
-
-        claim = self._claim_occurrence(plant_key, reminder_type, occurrence)
+        answer_id = self._claim_occurrence(plant_key, reminder_type, occurrence)
         now = datetime.now(UTC)
         is_feeding_type = reminder_type in (ReminderType.WATERING, ReminderType.FERTILIZING)
         watering_log: WateringLog | None = None
@@ -1685,7 +1696,7 @@ class CareReminderService:
                 logged_at=now,
                 application_method=ApplicationMethod.DRENCH,
                 volume_liters=volume_liters or 1.0,
-                slot_keys=self._resolve_slot_keys(plant_key) or ["default"],
+                slot_keys=[plant.slot_key or "default"],
                 plant_keys=[plant_key],
                 ec_before=measured_ec,
                 ph_before=measured_ph,
@@ -1695,7 +1706,6 @@ class CareReminderService:
                 ],
                 notes=notes,
             )
-        needed_for = f"the {reminder_type.value} of plant '{plant_key}'"
         with naming_what_it_was_needed_for(needed_for):
             answer = self._care_answer(
                 plant,
@@ -1706,7 +1716,7 @@ class CareReminderService:
                 tenant_key=tenant_key,
                 user_key=user_key,
                 notes=notes,
-                completion_client_event_id=claim,
+                completion_client_event_id=answer_id,
                 watering_log=watering_log,
                 event_for=self._bed_event_for(
                     plant,
@@ -1718,19 +1728,22 @@ class CareReminderService:
                 ),
                 next_in_series=self._series_after(plant_key, reminder_type, tenant_key=tenant_key),
             )
+        answered: CareAnswered | None = None
         try:
             with self.transition(tenant_key=tenant_key) as context, naming_what_it_was_needed_for(needed_for):
-                if self._is_answered(
+                may_record = claim is None or claim(context)
+                if may_record and not self._is_answered(
                     context, plant_key, reminder_type, announced_task_key, answered_since, tenant_key=tenant_key
                 ):
-                    raise CareReminderAnsweredError
-                answered = self.write_care_answer(context, answer, tenant_key=tenant_key)
+                    answered = self.write_care_answer(context, answer, tenant_key=tenant_key)
         except (DuplicateError, WriteConflictError) as exc:
             # Another request answered at the same time: its watering counts, and of this one nothing is stored. After a
             # 1200 it may still be uncommitted, so that stays a conflict the caller can repeat.
-            if claim and is_client_event_conflict(exc.details):
+            if answer_id and is_client_event_conflict(exc.details):
                 raise CareReminderAnsweredError from exc
             raise
+        if answered is None:
+            raise CareReminderAnsweredError  # after the commit: what ``claim`` stamped stays
         self.learn_from(answered, tenant_key=tenant_key)
         return answered.confirmation
 
@@ -2066,6 +2079,7 @@ class CareReminderService:
         tenant_key: str,
         user_key: str,
         answered_since: datetime | None = None,
+        claim: Callable[[TransitionContext], bool] | None = None,
     ) -> CareConfirmation | None:
         """Confirm the reminder a notification announces — once per announced task (REQ-030 §4.2, #3397).
 
@@ -2076,6 +2090,8 @@ class CareReminderService:
         Args:
             answered_since: Record nothing either if the reminder was confirmed at or after this instant. For a row
                 that names no task, nothing else tells that somebody confirmed the same care just now.
+            claim: Stamps the notification in the transaction of the confirmation and says whether this call may
+                record the care. A confirmation that fails takes the stamp back with it (#1061).
 
         Returns:
             The confirmation, or ``None`` when the announced reminder was answered before. Both are asked inside the
@@ -2089,6 +2105,7 @@ class CareReminderService:
                 user_key=user_key,
                 announced_task_key=announced_task_key,
                 answered_since=answered_since,
+                claim=claim,
             )
         except CareReminderAnsweredError:
             return None
@@ -2098,25 +2115,26 @@ class CareReminderService:
         return self._names_completed_reminder(self._task_repo, task_key, plant_key, tenant_key=tenant_key)
 
     @staticmethod
-    def _names_completed_reminder(
-        tasks: ITaskRepository | None, task_key: str | None, plant_key: str, *, tenant_key: str
-    ) -> bool:
+    def _named_task(tasks: ITaskRepository | None, task_key: str | None, *, tenant_key: str) -> Task | None:
+        """The tenant's task behind the key a notification names; ``None`` for an unknown or a foreign one."""
         if not task_key or tasks is None:
-            return False
-        task = tasks.get_task_by_key(task_key)
-        return (
-            task is not None
-            and task.tenant_key == tenant_key
-            and task.entity_key == plant_key
-            and task.status == TaskStatus.COMPLETED.value
+            return None
+        task = read_if_owned(
+            lambda: tasks.get_task_by_key(task_key), lambda: tasks.stored_owner(task_key) == tenant_key
         )
+        return task if task is not None and task.tenant_key == tenant_key else None
+
+    @classmethod
+    def _names_completed_reminder(
+        cls, tasks: ITaskRepository | None, task_key: str | None, plant_key: str, *, tenant_key: str
+    ) -> bool:
+        task = cls._named_task(tasks, task_key, tenant_key=tenant_key)
+        return task is not None and task.entity_key == plant_key and task.status == TaskStatus.COMPLETED.value
 
     def reopened_at(self, task_key: str | None, *, tenant_key: str) -> datetime | None:
         """When the tenant's task was last reopened, ``None`` if never: a confirmation from before is taken back."""
-        if not task_key or self._task_repo is None:
-            return None
-        task = self._task_repo.get_task_by_key(task_key)
-        return task.reopened_at if task is not None and task.tenant_key == tenant_key else None
+        task = self._named_task(self._task_repo, task_key, tenant_key=tenant_key)
+        return task.reopened_at if task is not None else None
 
     def require_due_reminder(
         self, task_key: str | None, plant_key: str, reminder_type: ReminderType, *, tenant_key: str
@@ -2131,7 +2149,7 @@ class CareReminderService:
         if self._task_repo is None:
             return
         if task_key:
-            task = self._task_repo.get_task_by_key(task_key)
+            task = self._named_task(self._task_repo, task_key, tenant_key=tenant_key)
         else:
             task = self._task_repo.find_open_care_task(
                 plant_key, reminder_type, tenant_key, include_completed_today=False
@@ -2611,20 +2629,21 @@ class CareReminderService:
         )
         return utc_day(due) if due is not None else None
 
-    def _occurrence_of(self, reminder_type: ReminderType, last: CareConfirmation | None) -> str:
-        """The name of the reminder that is open after *last*: every answer opens the next one."""
-        return f"{reminder_type.value}:{(last.key if last is not None else None) or _FIRST_OCCURRENCE}"
+    @staticmethod
+    def _occurrence_of(reminder_type: ReminderType, last_key: str | None) -> str:
+        """The name of the reminder that is open after the answer *last_key*: every answer opens the next one."""
+        return f"{reminder_type.value}:{last_key or _FIRST_OCCURRENCE}"
 
     def _claim_occurrence(self, plant_key: str, reminder_type: ReminderType, occurrence: str | None) -> str | None:
         """The id that makes the answer to *occurrence* unique per plant in the store, or ``None`` without one.
 
         A reminder answered before is refused here; of two answers at the same time the unique index of
-        ``completion_client_event_id`` admits one.
+        ``completion_client_event_id`` admits one. Only the key of the last answer is asked for: one that can no
+        longer be read must not refuse the next (#1061).
         """
         if occurrence is None:
             return None
-        last = self._repo.get_last_confirmation(plant_key, reminder_type)
-        if occurrence != self._occurrence_of(reminder_type, last):
+        if occurrence != self._occurrence_of(reminder_type, self._repo.last_confirmation_key(plant_key, reminder_type)):
             raise CareReminderAnsweredError
         return f"reminder:{occurrence}"
 
@@ -2823,7 +2842,7 @@ class CareReminderService:
                         rain_deferred=(
                             task is not None and task.watering_deferral is not None and urgency == "upcoming"
                         ),
-                        occurrence=self._occurrence_of(rt, last),
+                        occurrence=self._occurrence_of(rt, last.key if last is not None else None),
                     )
                 )
         return entries

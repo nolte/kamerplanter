@@ -84,6 +84,7 @@ class _World:
             adaptive_learning_enabled=False,
         )
         care.get_last_confirmation.side_effect = self.last
+        care.last_confirmation_key.side_effect = lambda *args: getattr(self.last(*args), "key", None)
         care.create_confirmation.side_effect = self._insert
         care.create_confirmation_logged.side_effect = lambda confirmation, **_k: self._insert(confirmation)
         self.care = care
@@ -273,6 +274,7 @@ class TestAnsweredOnce:
         seen = world.entries()["aloe"].occurrence
         _confirm(world, seen)
         world.care.get_last_confirmation.side_effect = lambda *_a: None
+        world.care.last_confirmation_key.side_effect = lambda *_a: None
         if lost == "write conflict":
             world.care.create_confirmation_logged.side_effect = WriteConflictError("care_confirmations")
 

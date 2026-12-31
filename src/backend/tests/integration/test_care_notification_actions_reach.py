@@ -978,23 +978,34 @@ class TestARepeatedConfirmation:
     def test_a_care_overview_that_confirms_first_leaves_nothing_to_repeat(
         self, db, client, task, task_key, started
     ) -> None:  # noqa: ANN001
-        """The overview's confirmation commits between "Done" being claimed and its second attempt (#1061)."""
+        """The overview's confirmation commits between two attempts of "Done" (#1061)."""
         db.collection(col.NOTIFICATIONS).insert(_plant_row(task_key=task_key))
         create, attempts = ArangoCareReminderRepository.create_confirmation_logged, []
 
         def the_overview_first(self: Any, confirmation: Any, **kwargs: Any) -> Any:
             attempts.append(1)
             if len(attempts) == 1:
-                _confirm_in_the_overview()
                 raise WriteConflictError(col.CARE_CONFIRMATIONS)
-            if len(attempts) == 2:
+            if len(attempts) == 2:  # the overview's
                 confirmation.confirmed_at += timedelta(seconds=started)
             return create(self, confirmation, **kwargs)
 
-        with patch.object(ArangoCareReminderRepository, "create_confirmation_logged", the_overview_first):
+        opened, transition = [], CareReminderService.transition
+
+        def open_transition(self: Any, **kwargs: Any) -> Any:
+            opened.append(1)
+            if len(opened) == 2:
+                _confirm_in_the_overview()
+            return transition(self, **kwargs)
+
+        with (
+            patch.object(ArangoCareReminderRepository, "create_confirmation_logged", the_overview_first),
+            patch.object(CareReminderService, "transition", open_transition),
+        ):
             answer = _act(client, "n1", "confirm")
 
         assert answer.status_code == 200, answer.text
+        assert len(attempts) == 2, "control: refused once, then recorded by the overview alone"
         assert _watered(db) == (1, 1)
 
     def test_a_task_completed_just_before_the_transaction_opens_records_nothing_more(
@@ -1056,6 +1067,18 @@ class TestARepeatedConfirmation:
 
         assert _act(client, plant_row, "confirm", "k1").status_code == 200
         assert _watered(db) == (1, 1)
+
+    def test_an_old_client_confirms_again_right_after_a_reopen(self, db, client, plant_row) -> None:  # noqa: ANN001
+        """The five minutes in which a call without a task counts as a repetition end with the reopen (#1061)."""
+        assert _act(client, plant_row, "confirm").status_code == 200
+        db.collection(col.TASKS).delete(_open_watering(db)["_key"])
+        assert client.post(f"{BASE}/tasks/k1/reopen").status_code == 200
+
+        for _ in range(2):
+            assert _act(client, plant_row, "confirm").status_code == 200
+
+        assert _watered(db) == (2, 2)
+        assert db.collection(col.TASKS).get("k1")["status"] == "completed"
 
     def test_an_old_row_that_names_no_task_is_closed_without_a_second_record(self, db, client, plant_row) -> None:  # noqa: ANN001
         db.collection(col.NOTIFICATIONS).insert(_plant_row("old", task_key=None, group_key="care:u1:watering"))

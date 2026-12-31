@@ -115,6 +115,10 @@ class ArangoNotificationRepository(BaseArangoRepository[Notification], INotifica
     def get(self, key: str) -> Notification | None:
         return super().get_by_key(key)
 
+    def stored_recipient(self, key: str) -> str | None:
+        doc = self._get_doc(key)
+        return None if doc is None else str(doc.get("user_key") or "")
+
     def update(self, key: str, model: Notification) -> Notification:
         """Rewrite a notification from a full model — except its ``escalation_level`` (#3135).
 
@@ -287,22 +291,6 @@ class ArangoNotificationRepository(BaseArangoRepository[Notification], INotifica
             if result["row"]["_key"] == notification.key:
                 return self._to_notification(result["row"]), bool(result["won"])
         return None
-
-    def release_care_confirmation(self, notification: Notification, claimed_at: datetime) -> None:
-        """See the interface."""
-        before = notification.model_dump(mode="json", include={"read_at", "acted_at", "acted_action_id"})
-        with _held_row_as_conflict():
-            self._db.aql.execute(
-                f"FOR doc IN {NOTIFICATIONS} "
-                "FILTER doc._key == @key AND doc.tenant_key == @tenant_key AND doc.acted_at == @claimed_at "
-                f"UPDATE doc WITH @before IN {NOTIFICATIONS}",
-                bind_vars={
-                    "key": notification.key or "",
-                    "tenant_key": notification.tenant_key,
-                    "claimed_at": claimed_at.isoformat(),
-                    "before": before,
-                },
-            )
 
     def claim_escalation_level(
         self, key: str, *, tenant_key: str, escalation_level: int, due_date: str
