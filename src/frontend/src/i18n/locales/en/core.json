@@ -387,6 +387,8 @@
     }
   },
   "errors": {
+    "ACTUATOR_LOCKED": "An active emergency stop applies to this device.",
+    "EMERGENCY_STOP_IN_PROGRESS": "The emergency stop is still running. Try again in a few minutes.",
     "network": "Network error. Please check your connection.",
     "networkTimeout": "The request timed out. Please try again.",
     "server": "Server error: Please try again later.",

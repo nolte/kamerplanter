@@ -7739,6 +7739,26 @@ export interface EmergencyStopResult {
   failed: string[];
   /** The subset of `failed` for which a manual task was created (#3463); absent on an older backend. */
   task_created?: string[];
+  /** `false`: the stop could not be stored, so the automation may switch the devices back on (#3471). */
+  automation_locked?: boolean;
+}
+
+/** What an active emergency stop asks of a device; `hold` locks it without moving it. */
+export type StopDemand = 'off' | 'on' | 'hold';
+
+export interface LockedDevice {
+  actuator_key: string;
+  name: string;
+  demand: StopDemand;
+  /** `false`: somebody still has to switch the device. */
+  fulfilled: boolean;
+}
+
+/** The active emergency stops of the tenant and the devices they lock for the automation (#3471). */
+export interface EmergencyStopStatus {
+  active: boolean;
+  stops: { key: string; scenario: EmergencyStopScenario; triggered_at: string }[];
+  devices: LockedDevice[];
 }
 
 // ── REQ-016 InvenTree integration (optional) ────────────────────────────

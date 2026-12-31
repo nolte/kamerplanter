@@ -21,6 +21,11 @@
       "fogger": "Vernebler",
       "generic_switch": "Allgemeiner Schalter"
     },
+    "emergencyStopScenario": {
+      "water_leak": "Wasseraustritt",
+      "co2_leak": "CO₂-Austritt",
+      "fire_alarm": "Brand"
+    },
     "actuatorProtocol": {
       "home_assistant": "Home Assistant",
       "mqtt": "MQTT",

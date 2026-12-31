@@ -387,6 +387,8 @@
     }
   },
   "errors": {
+    "ACTUATOR_LOCKED": "Für dieses Gerät gilt eine aktive Notabschaltung.",
+    "EMERGENCY_STOP_IN_PROGRESS": "Die Notabschaltung läuft noch. Versuche es in ein paar Minuten noch einmal.",
     "network": "Netzwerkfehler. Bitte überprüfe deine Verbindung.",
     "networkTimeout": "Die Anfrage hat zu lange gedauert. Bitte versuche es erneut.",
     "server": "Serverfehler: Bitte versuche es später erneut.",

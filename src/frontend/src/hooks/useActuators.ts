@@ -1,19 +1,21 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import * as api from '@/api/endpoints/environment';
 import { useApiError } from './useApiError';
-import type { Actuator } from '@/api/types';
+import type { Actuator, EmergencyStopStatus } from '@/api/types';
 
 interface UseActuatorsResult {
   actuators: Actuator[];
   loading: boolean;
   /** `true` once a list read succeeded: only then is an empty list known to be empty. */
   loaded: boolean;
-  /** Re-fetches the actuator list, e.g. after a command or creation. */
+  /** The active emergency stops; `null` before the first read, `'unknown'` when it failed. */
+  stopStatus: EmergencyStopStatus | 'unknown' | null;
+  /** Re-fetches the actuator list and the emergency stops, e.g. after a command or creation. */
   reload: () => void;
 }
 
 /**
- * Loads the tenant's actuators on mount.
+ * Loads the tenant's actuators and its active emergency stops on mount.
  *
  * The async loader lives inside the effect body so `setState` is never called
  * synchronously at the top level of the effect callback (mirrors
@@ -24,6 +26,7 @@ export function useActuators(): UseActuatorsResult {
   const [actuators, setActuators] = useState<Actuator[]>([]);
   const [loading, setLoading] = useState(true);
   const [loaded, setLoaded] = useState(false);
+  const [stopStatus, setStopStatus] = useState<EmergencyStopStatus | 'unknown' | null>(null);
   const [reloadToken, setReloadToken] = useState(0);
 
   useEffect(() => {
@@ -42,7 +45,18 @@ export function useActuators(): UseActuatorsResult {
         if (!cancelled) setLoading(false);
       }
     };
+    // Apart from the list: a failing read of one must not hide the other.
+    const loadStops = async () => {
+      let status: EmergencyStopStatus | 'unknown' = 'unknown';
+      try {
+        status = await api.getEmergencyStopStatus();
+      } catch {
+        // The page shows that it does not know, instead of showing no lock.
+      }
+      if (!cancelled) setStopStatus(status);
+    };
     void load();
+    void loadStops();
     return () => {
       cancelled = true;
     };
@@ -51,7 +65,7 @@ export function useActuators(): UseActuatorsResult {
   const reload = useCallback(() => setReloadToken((t) => t + 1), []);
 
   return useMemo(
-    () => ({ actuators, loading, loaded, reload }),
-    [actuators, loading, loaded, reload],
+    () => ({ actuators, loading, loaded, stopStatus, reload }),
+    [actuators, loading, loaded, stopStatus, reload],
   );
 }
