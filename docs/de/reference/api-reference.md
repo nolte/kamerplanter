@@ -1662,6 +1662,21 @@ Solange du nichts gespeichert hast, liefert der Server ein abgeleitetes erstes D
 
 `base_revision` ist die `revision` der Ansicht, auf der deine Änderung beruht. `layout: null` stellt die Grundauswahl wieder her. Die Antwort ist das ganze Dashboard mit der neuen Revision.
 
+### Lesen für die Pflege-Widgets {#dashboard-widget-reads}
+
+Jedes Widget lädt seine Daten selbst, mit seinen Einstellungen als Parametern. Lesen darf jedes Mitglied. <!-- REQ-009 §1.8 -->
+
+| Methode | Pfad | Parameter |
+|---------|------|-----------|
+| `GET` | `/api/v1/t/{slug}/dashboard/tasks-due` | `location_key`, `limit` (1–20, Vorgabe 5), `include_overdue` (Vorgabe `true`) |
+| `GET` | `/api/v1/t/{slug}/dashboard/plants-overview` | `group_by`: `phase` (Vorgabe) oder `location` |
+| `GET` | `/api/v1/t/{slug}/care-reminders/dashboard` | `location_key`, `reminder_type` (mehrfach möglich), `range_days` (0–7) |
+
+- `location_key` schließt die Bereiche darunter ein. Gibt es den Standort nicht mehr, ist die Antwort `404`.
+- `tasks-due` enthält keine Pflege-Aufgaben und keine blockierten; `has_more` sagt, ob es mehr als `limit` gibt.
+- `care-reminders/dashboard` ohne Parameter antwortet wie bisher. Neue Felder je Eintrag: `location_key`, `location_name`, `photo_uri`, `rain_deferred`, `task_key` und `occurrence`.
+- `POST /api/v1/care-reminders/plants/{plant_key}/confirm` und `…/snooze` nehmen dieses `occurrence` entgegen. Wurde die Erinnerung inzwischen beantwortet, ist die Antwort `409` mit dem Code `care_reminder.already_answered`, und nichts wird doppelt eingetragen.
+
 ### Dashboards und Ansichten verwalten
 
 Je Mandant sind höchstens 10 Dashboards möglich, je Dashboard höchstens 10 Ansichten. Namen haben 1 bis 60 Zeichen und dürfen doppelt vorkommen; `null` heißt „nicht benannt".

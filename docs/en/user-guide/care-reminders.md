@@ -34,6 +34,10 @@ Every care card offers three actions:
 2. **Done** (checkmark icon) — confirms the care. The system records the time and calculates the next appointment.
 3. **Later** (snooze icon) — postpones the reminder by one day by default, without changing the time of your last confirmation.
 
+If the care has an open task, **Later** moves its due date as well.
+
+**Done** and **Later** are also available right on the dashboard, in the [Care reminders](dashboard.md#care-widgets) widget.
+
 !!! tip "Adaptive learning"
     If you consistently water a plant 8 instead of 7 days after the last confirmation, the system adjusts the interval automatically after 3 consecutive confirmations. The learning effect is limited to ±1 day per step and can change the interval by a maximum of ±30 % relative to the base interval. The system does not change a watering interval you set yourself.
 

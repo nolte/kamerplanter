@@ -58,12 +58,71 @@ zum Standard.
 
 ## Acceptance criteria
 
-- [ ] **acceptance-1** „Aufgaben heute“ zeigt fällige und überfällige Aufgaben mit Pflanze bzw. Standort, Fälligkeit und Dringlichkeit (Überfälliges hervorgehoben), ohne Pflegeaufgaben doppelt zu zeigen; eine Aufgabe lässt sich abhaken oder per Tipp öffnen; einstellbar sind Standort, Anzahl und ob Überfälliges erscheint.
-- [ ] **acceptance-2** „Pflege-Erinnerungen“ zeigt Gießen, Düngen und Umtopfen der kommenden Tage mit Foto bzw. Name und Fälligkeit; eine Erinnerung lässt sich bestätigen oder verschieben; eine wegen Regen verschobene Gießaufgabe erscheint im Widget nicht (Vermerk und Zurückholen bleiben in der Aufgabenliste); einstellbar sind Standort, Pflegeart und Zeitraum (heute, 3 oder 7 Tage).
-- [ ] **acceptance-3** „Pflanzen-Übersicht“ zeigt die Anzahl je Phase oder je Standort und die Pflanzen mit Handlungsbedarf (überfällige Aufgabe oder Pflege) mit Link zur Pflanze bzw. zur gefilterten Liste; einstellbar ist die Gruppierung.
-- [ ] **acceptance-4** Mehrere Instanzen desselben Widgets zeigen jeweils die Daten ihres eigenen Filters; alle Aktionen laufen über die bestehenden Aufgaben- und Pflege-Schnittstellen, ohne Pflegelogik in der Oberfläche.
-- [ ] **acceptance-5** Wer nur Leserechte hat, sieht die Widgets ohne Aktionsknöpfe; jedes Widget hat einen hilfreichen Leer-, Lade- und Fehlerzustand.
-- [ ] **acceptance-6** Die Pflanzen-Kacheln sind ab der Stufe „Einsteiger“ Teil des Standard-Dashboards.
+- [x] **acceptance-1** „Aufgaben heute“ zeigt fällige und überfällige Aufgaben mit Pflanze bzw. Standort, Fälligkeit und Dringlichkeit (Überfälliges hervorgehoben), ohne Pflegeaufgaben doppelt zu zeigen; eine Aufgabe lässt sich abhaken oder per Tipp öffnen; einstellbar sind Standort, Anzahl und ob Überfälliges erscheint.
+- [x] **acceptance-2** „Pflege-Erinnerungen“ zeigt Gießen, Düngen und Umtopfen der kommenden Tage mit Foto bzw. Name und Fälligkeit; eine Erinnerung lässt sich bestätigen oder verschieben; eine wegen Regen verschobene Gießaufgabe erscheint im Widget nicht (Vermerk und Zurückholen bleiben in der Aufgabenliste); einstellbar sind Standort, Pflegeart und Zeitraum (heute, 3 oder 7 Tage).
+- [x] **acceptance-3** „Pflanzen-Übersicht“ zeigt die Anzahl je Phase oder je Standort und die Pflanzen mit Handlungsbedarf (überfällige Aufgabe oder Pflege) mit Link zur Pflanze bzw. zur gefilterten Liste; einstellbar ist die Gruppierung.
+- [x] **acceptance-4** Mehrere Instanzen desselben Widgets zeigen jeweils die Daten ihres eigenen Filters; alle Aktionen laufen über die bestehenden Aufgaben- und Pflege-Schnittstellen, ohne Pflegelogik in der Oberfläche.
+- [x] **acceptance-5** Wer nur Leserechte hat, sieht die Widgets ohne Aktionsknöpfe; jedes Widget hat einen hilfreichen Leer-, Lade- und Fehlerzustand.
+- [x] **acceptance-6** Die Pflanzen-Kacheln sind ab der Stufe „Einsteiger“ Teil des Standard-Dashboards.
+
+## Test hooks
+
+- **acceptance-1** — `src/backend/tests/integration/test_dashboard_widget_reads.py` (#508 exclusion, limit, location), `src/backend/tests/api/test_dashboard_widget_reads_api.py`; vitest `src/frontend/src/test/components/dashboard/careWidgets.test.tsx` (done action, link, settings) — passing
+- **acceptance-2** — `src/backend/tests/unit/domain/services/test_care_dashboard_for_widgets.py` (location, photo, range, rain-deferred not due, default answer for `TaskQueuePage` unchanged, answered once); vitest `src/frontend/src/test/components/dashboard/careWidgets.test.tsx` (confirm, snooze, rain-deferred not rendered, also not as upcoming); E2E `tests/e2e/test_req009_care_widgets.py` TC-009-044 — passing
+- **acceptance-3** — `src/backend/tests/unit/domain/services/test_dashboard_widget_service.py` ("needs action") and the integration test above; vitest `src/frontend/src/test/components/dashboard/careWidgets.test.tsx` (links, grouping) — passing
+- **acceptance-4** — vitest `src/frontend/src/test/components/dashboard/careWidgets.test.tsx` (two instances with different location filters, shared request for the same filter) — passing
+- **acceptance-5** — vitest `src/frontend/src/test/components/dashboard/careWidgets.test.tsx` (viewer role, empty/loading/error); `src/backend/tests/api/test_dashboard_widget_reads_api.py` (403 for viewers); E2E TC-009-045 — passing
+- **acceptance-6** — `src/backend/tests/contracts/test_dashboard_widgets_contract.py` and `src/frontend/src/test/contracts/dashboardWidgets.contract.test.ts` — passing
+
+## Consistency notes'. Operator decision 2026-12-25: the widget only hides rain-deferred tasks."
+    - kind: drift
+      target: src/backend/app/api/v1/tasks/tenant_router.py:777
+      resolution: proceed
+      evidence: "POST /tasks/{key}/complete is since REQ-053 WP 9.3 a transaction with care-log row, 409 task.already_closed, client_event_id and rate limit (:777-798; schemas.py:366-380). The role is established: require_permission(TASK, UPDATE) at :783."
+    - kind: drift
+      target: src/frontend/src/components/dashboard/WidgetFrame.tsx:41
+      resolution: proceed
+      evidence: "Only tasks_today is in SELF_NAVIGATING_KEYS (:41-46). care_reminders and active_plants_summary have navigateTo (dashboardWidgetCatalog.ts:111-112) and sit inside a panel link in read mode (:120-166). In edit mode row links must be inactive (widgetRegistry.ts:15-20)."
+    - kind: prior-art
+      target: src/frontend/src/components/dashboard/widgets/PlantGridWidget.tsx:33
+      resolution: proceed
+      evidence: "plant_grid already shows phase, location and next due date per plant, marks plants with an open task (has_open_task, :94) and filters by phase, location and open task (:56-67). acceptance-3 asks for similar content in active_plants_summary, acceptance-6 puts both into the beginner default."
+    - kind: prior-art
+      target: src/frontend/src/pages/aufgaben/TaskQueuePage.tsx:686
+      resolution: proceed
+      evidence: "The task list is the only reader of /care-reminders/dashboard and filters client-side (:686-723, comment :698-705: 'takes no parameters'). The extension of acceptance-2 must serve this reader unchanged."
+    - kind: drift
+      target: src/frontend/src/config/dashboardWidgetCatalog.ts:111
+      resolution: proceed
+      evidence: "care_reminders hangs on module 'tasks' in the frontend (:111) and on 'care' in the backend (dashboard_widget_catalog.py:54). Which module hides the widget is decided by F-22 acceptance-3."
+---
+
+**Follow-up check 2026-12-25 (after the criteria edits).** No gate blocker. The hook of acceptance-2 now checks the clause at the widget, not only at the endpoint. Reading recorded: with a range of 3 or 7 days a watering task deferred to the day after tomorrow stays invisible in the widget until its target day, while other watering tasks of that day appear as upcoming; this follows from acceptance-2 as decided. F-30's notes (`rain-deferred-watering-reminder.md` "Offene Punkte", sprint 6 "Out of scope") carried the opposite assignment and got a dated addendum.
+
+## Description
+
+Die Widgets „Aufgaben heute“, „Pflege-Erinnerungen“ und „Pflanzen-Übersicht“
+zeigen heute vor allem Zahlen und Titel. Um eine Pflanze zu gießen oder eine
+Aufgabe abzuhaken, muss man erst in eine andere Ansicht wechseln, und wer nur
+einen Bereich sehen will, kann nicht filtern.
+
+Nach dieser Änderung zeigen die drei Widgets, um welche Pflanze es geht, wann
+etwas fällig ist und wie dringend; Überfälliges ist hervorgehoben. Aufgaben
+lassen sich direkt abhaken, Pflege-Erinnerungen bestätigen oder auf später
+verschieben. Jedes Widget lässt sich auf einen Standort, eine Pflegeart oder
+einen Zeitraum einstellen, sodass man es mehrfach nutzen kann — etwa
+„Gewächshaus“ und „Balkon“ nebeneinander. Wer nur Leserechte hat, sieht die
+Angaben ohne Aktionsknöpfe. Die Pflanzen-Kacheln gehören schon für Einsteiger
+zum Standard.
+
+## Acceptance criteria
+
+- [x] **acceptance-1** „Aufgaben heute“ zeigt fällige und überfällige Aufgaben mit Pflanze bzw. Standort, Fälligkeit und Dringlichkeit (Überfälliges hervorgehoben), ohne Pflegeaufgaben doppelt zu zeigen; eine Aufgabe lässt sich abhaken oder per Tipp öffnen; einstellbar sind Standort, Anzahl und ob Überfälliges erscheint.
+- [x] **acceptance-2** „Pflege-Erinnerungen“ zeigt Gießen, Düngen und Umtopfen der kommenden Tage mit Foto bzw. Name und Fälligkeit; eine Erinnerung lässt sich bestätigen oder verschieben; eine wegen Regen verschobene Gießaufgabe erscheint im Widget nicht (Vermerk und Zurückholen bleiben in der Aufgabenliste); einstellbar sind Standort, Pflegeart und Zeitraum (heute, 3 oder 7 Tage).
+- [x] **acceptance-3** „Pflanzen-Übersicht“ zeigt die Anzahl je Phase oder je Standort und die Pflanzen mit Handlungsbedarf (überfällige Aufgabe oder Pflege) mit Link zur Pflanze bzw. zur gefilterten Liste; einstellbar ist die Gruppierung.
+- [x] **acceptance-4** Mehrere Instanzen desselben Widgets zeigen jeweils die Daten ihres eigenen Filters; alle Aktionen laufen über die bestehenden Aufgaben- und Pflege-Schnittstellen, ohne Pflegelogik in der Oberfläche.
+- [x] **acceptance-5** Wer nur Leserechte hat, sieht die Widgets ohne Aktionsknöpfe; jedes Widget hat einen hilfreichen Leer-, Lade- und Fehlerzustand.
+- [x] **acceptance-6** Die Pflanzen-Kacheln sind ab der Stufe „Einsteiger“ Teil des Standard-Dashboards.
 
 ## Test hooks
 

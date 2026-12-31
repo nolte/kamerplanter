@@ -34,6 +34,10 @@ Jede Pflegekarte bietet drei Aktionen:
 2. **Erledigt** (Häkchen-Symbol) — bestätigt die Pflege. Das System merkt sich den Zeitpunkt und berechnet den nächsten Termin.
 3. **Später** (Schlummer-Symbol) — verschiebt die Erinnerung standardmäßig um einen Tag, ohne den Zeitpunkt der letzten Bestätigung zu verändern.
 
+Hat die Pflege eine offene Aufgabe, wandert deren Fälligkeit mit **Später** mit.
+
+**Erledigt** und **Später** gibt es auch direkt auf dem Dashboard, im Widget [Pflege-Erinnerungen](dashboard.md#pflege-widgets).
+
 !!! tip "Adaptives Lernen"
     Wenn du eine Pflanze konsequent 8 statt 7 Tage nach der letzten Bestätigung gießt, passt das System das Intervall nach 3 aufeinanderfolgenden Bestätigungen automatisch an. Der Lerneffekt ist auf ±1 Tag pro Schritt begrenzt und kann das Intervall maximal um ±30 % gegenüber dem Basisintervall verändern. Ein Gießintervall, das du selbst eingestellt hast, ändert das System nicht.
 

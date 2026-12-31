@@ -161,13 +161,13 @@ Many widget panels are also destinations: outside of edit mode, clicking a panel
 | Widget | Description |
 |--------|-------------|
 | Quick actions | Direct tiles to frequently used areas. |
-| Tasks today | Tasks due and overdue today. |
-| Care reminders | Upcoming care reminders. |
-| Active plants | Overview of your active plants. |
+| Tasks today | Tasks due today and overdue ones, to tick off directly. |
+| Care reminders | Watering, fertilizing and repotting of the coming days, to confirm or postpone directly. |
+| Plant overview | Number of your plants per phase or location, and the plants that need something right now. |
 | Setup progress | Your progress through initial setup (only shown while onboarding is incomplete). |
 
 !!! note "Tasks today and Care reminders never overlap"
-    Both tiles never double-count the same task: **Care reminders** shows only tasks in the "care reminder" category, while **Tasks today** shows all other due and overdue tasks.
+    The two widgets never show the same thing twice: care only appears under **Care reminders**, all other due and overdue tasks appear under **Tasks today**.
 
 ### Insights
 
@@ -186,7 +186,7 @@ Many widget panels are also destinations: outside of edit mode, clicking a panel
 | Plant-protection alerts | Current pest and disease alerts. |
 | Next events | Your next calendar entries. |
 | Phase timeline | Growth phases of your plants over time. |
-| Plant grid | Tile overview of all your plants. |
+| Plant tiles | Tile overview of all your plants. |
 
 ### Monitoring
 
@@ -194,8 +194,23 @@ Many widget panels are also destinations: outside of edit mode, clicking a panel
 |--------|-------------|
 | Tank status | Fill levels of your nutrient tanks. |
 
-!!! example "Example: a widget with its own configuration"
-    The **Harvest forecast** widget offers a configuration dialog where you set the forecast timeframe in days. Choose **Configure** in the widget's menu to open it (on a phone: the gear icon next to the widget in the settings). The dialog does not accept a value outside the allowed range; emptying a field restores the default.
+### Setting Up Widgets {#setting-up-widgets}
+
+Four widgets have settings of their own:
+
+| Widget | Settings |
+|--------|----------|
+| Tasks today | Location, number of tasks (1 to 20, default 5), show overdue tasks |
+| Care reminders | Location, type of care (watering, fertilizing, repotting), period (today, next 3 or 7 days, default 3) |
+| Plant overview | Group by phase or location |
+| Harvest forecast | Timeframe in days |
+
+Choose **Configure** in the widget's menu (on a phone: the gear icon next to the widget in the settings). The dialog does not accept a value outside the allowed range; emptying a field restores the default.
+
+!!! example "Example: greenhouse and balcony side by side"
+    Add **Care reminders** twice and choose a different location for each. Every widget only loads the plants of its location, including the areas inside it.
+
+If you delete a location that a widget is set to, the widget shows a notice and you choose another one.
 
 ---
 
@@ -203,9 +218,9 @@ Many widget panels are also destinations: outside of edit mode, clicking a panel
 
 Without a personal adjustment, your dashboard shows a sensible base selection that depends on your [experience level](onboarding.md):
 
-- **Beginner:** Quick actions, Tasks today, Care reminders, Active plants, Tip of the day, Winter protection, Weather forecast, Setup progress
+- **Beginner:** Quick actions, Tasks today, Care reminders, Plant overview, Plant tiles, Tip of the day, Winter protection, Weather forecast, Setup progress
 - **Intermediate:** all Beginner widgets, plus Plant-protection alerts, Harvest forecast, Next events, Community activity
-- **Expert:** all Intermediate widgets, plus Tank status, Phase timeline, Plant grid
+- **Expert:** all Intermediate widgets, plus Tank status, Phase timeline
 
 ### Restoring the default
 
