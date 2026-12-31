@@ -458,6 +458,7 @@ class TestGuardA:
         assert _species_population(modules) == {
             "data_access/arango/calendar_source_repository.py": 2,
             "data_access/arango/garden_plan_repository.py": 1,
+            "data_access/arango/plant_identity_repository.py": 1,
             "data_access/arango/plant_instance_repository.py": 2,
             "data_access/arango/plant_state_repository.py": 2,
             "data_access/arango/species_phases.py": 1,

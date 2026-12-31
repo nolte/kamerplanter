@@ -50,6 +50,10 @@ STORAGE_FORM = re.compile(r"_(?:encrypted|hash)$")
 #: re-checked: an entry that no longer names a matching field fails.
 DECIDED: dict[tuple[str, str], str] = {
     ("auth.TokenPair", "access_token"): "response DTO handed to the client once; never persisted",
+    ("plant_identity.PlantIdentity", "unlisted_access_token"): (
+        "part of a link the garden has to show again (REQ-055 PS-PI-019), so a hash would not do; it opens one "
+        "profile the garden chose to show, is replaced with the address and never exported (F-39)"
+    ),
     ("invitation.InvitationLink", "token"): (
         "response DTO returned to the inviting lead once; the stored invitation keeps token_hash only"
     ),

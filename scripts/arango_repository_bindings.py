@@ -85,6 +85,9 @@ MODEL_COLLECTIONS_BY_HAND: dict[str, str] = {
     "SitePlan": "sites",  # embedded in the site document (ArangoSiteRepository), REQ-053 WP 1.7
     "PlantEvent": "plant_events",  # plant_event_repository (AQL), REQ-055 F-25
     "PlantEventActor": "plant_events",  # embedded in the event document
+    "PlantIdentity": "plant_identities",  # plant_identity_repository (AQL), REQ-055 F-39
+    "SocialAuditEvent": "social_audit_events",  # plant_identity_lifecycle.write_audit
+    "SocialActor": "social_audit_events",  # embedded in the audit row
     # F-17 (#3140): lists embedded in the import record (ArangoTenantImportRequestRepository).
     "TenantImportConfirmation": "tenant_import_requests",
     "TenantImportPreviewMember": "tenant_import_requests",

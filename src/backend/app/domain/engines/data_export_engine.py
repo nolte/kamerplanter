@@ -461,6 +461,41 @@ class DataExportEngine:
             label="Plant events you caused",
             fields=["_key", "plant_instance_key", "event_type", "occurred_at", "origin", "payload", "created_at"],
         ),
+        # REQ-055 PS-PRI-051 (F-39): the plant profiles the subject created, in any tenant, and what the subject did to
+        # profiles. The secret part of the link to an unlisted profile is a credential of the garden: left out.
+        DataSourceDefinition(
+            collection="plant_identities",
+            tenant_scoped=True,
+            filter_field="created_by",
+            label="Plant profiles you created",
+            fields=[
+                "_key",
+                "plant_instance_key",
+                "public_slug",
+                "slug_history",
+                "display_name",
+                "bio",
+                "ambience_text",
+                "origin_text",
+                "since_date",
+                "location_disclosure",
+                "location_label",
+                "links",
+                "language",
+                "visibility",
+                "status",
+                "created_at",
+                "updated_at",
+                "published_at",
+            ],
+        ),
+        DataSourceDefinition(
+            collection="social_audit_events",
+            tenant_scoped=True,
+            filter_field="actor.user_key",
+            label="What you did to plant profiles",
+            fields=["action", "subject", "details", "occurred_at"],
+        ),
         # #2976 (REQ-017): the rooting protocols the subject last saved, in any tenant they belong to. The
         # erasure removes the reference (ErasureEngine), so the protocol is disclosed by it (R2 of
         # scripts/check_privacy_inventory.py); the account key itself is not a field of the disclosure.

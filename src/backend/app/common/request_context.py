@@ -28,6 +28,8 @@ from contextvars import ContextVar
 from dataclasses import dataclass, field
 from typing import Any
 
+import structlog
+
 from app.common.log_privacy import log_subject, log_tenant
 
 #: The structlog keys the holder contributes to a line, in this order.
@@ -119,3 +121,9 @@ def merge_request_telemetry(
         for key, value in telemetry.fields().items():
             event_dict.setdefault(key, value)
     return event_dict
+
+
+def current_request_id() -> str | None:
+    """The request (or the task it dispatched) an audit row belongs to, as the log lines name it."""
+    value = structlog.contextvars.get_contextvars().get("request_id")
+    return str(value) if value else None

@@ -279,6 +279,7 @@ class TenantExportEngine:
         "ai_audit_log": _AUDIT,
         "mcp_audit_log": _AUDIT,
         "security_audit_log": _AUDIT,
+        "social_audit_events": _AUDIT,
         "garden_plan_audit": _AUDIT,  # REQ-053 SR-011: the plan change log names this installation's accounts
         "tenant_erasure_records": "the proof of a tenant deletion in this installation",
         "tenant_export_requests": "export requests are not exported (§8.3)",
@@ -508,6 +509,8 @@ class TenantExportEngine:
         "nutrient_plans": _SHARED_ROW_FIELDS,
         "substrates": _SHARED_ROW_FIELDS,
         "workflow_phases": _SHARED_ROW_FIELDS,
+        # A credential, and the addresses this profile had here: they bind this installation, not the next (F-39).
+        "plant_identities": ("unlisted_access_token", "slug_history", "held_slugs", "slug_changed_at"),
     }
 
     #: Field names that look like a secret (``*_ref``, ``*token*``, ``*secret*``, ``*encrypted*``,
@@ -584,6 +587,7 @@ class TenantExportEngine:
         "plant_key": _internal("plant_instances"),
         "plant_keys": _internal("plant_instances"),
         "plant_instance_key": _internal("plant_instances"),
+        "former_plant_instance_key": _internal("plant_instances"),
         "mother_key": _internal("plant_instances"),
         "source_plant_key": _internal("plant_instances"),
         "child_plant_keys": _internal("plant_instances"),
@@ -759,6 +763,7 @@ class TenantExportEngine:
             "environment.sensor_key": _internal("sensors"),
             "analysis.analyzed_photo_ids": _ATTACHMENT_REF,
         },
+        "plant_identities": {"avatar_attachment_id": _ATTACHMENT_REF, "header_attachment_id": _ATTACHMENT_REF},
         "pest_image_contributions": {
             "attachment_id": TenantReference(kind="attachment", targets=("attachments",), required=True)
         },

@@ -83,3 +83,7 @@ type CalendarFeedKey = str
 
 # Activities (Stammdaten)
 type ActivityKey = str
+
+# REQ-055 Plant identity
+type PlantIdentityKey = str
+type SocialAuditEventKey = str
