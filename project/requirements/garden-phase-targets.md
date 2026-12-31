@@ -5,13 +5,14 @@ Aufbau nach spec/project/requirements-elicitation/ und nach dem Muster von
 project/requirements/dashboard-templates.md.
 
 Kein Interview: Der Betreiber hat am 2026-12-30 die vier offenen Punkte aus
-Issue #3460 entschieden. `confirmed` ist nur, was dort oder im Issue steht; alles
-Übrige ist ein Vorschlag und `assumed`. Eine Rückspiegelung (teach-back) steht aus.
+Issue #3460 entschieden und am 2026-12-31 die zwei Fragen dieses Entwurfs.
+`confirmed` ist nur, was dort oder im Issue steht; alles Übrige ist ein Vorschlag
+und `assumed`. Eine Rückspiegelung des Gesamtbilds (teach-back) steht aus.
 
 `c_d` ist ein Unsicherheits-Proxy, aus der Beleglage geschätzt, nicht aus einem
 Selbstkonsistenz-Lauf.
 
-Code-Stand der Anker: develop `cde386476`, gelesen am 2026-12-31. Kein Test und
+Code-Stand der Anker: develop `8a790b8a4`, gelesen am 2026-12-31. Kein Test und
 keine Installation gelaufen. Pfade ohne Präfix liegen unter src/backend/app/,
 Frontend-Pfade unter src/frontend/src/.
 -->
@@ -34,17 +35,18 @@ Frontend-Pfade unter src/frontend/src/.
   an der Wachstumsphase einer Art. Temperatur hat dort keine Grenzen, PPFD und
   CO2 keine Obergrenze; die Nacht muss kühler sein als der Tag (`:73`).
   „Kein VPD-Ziel“ ist ein gültiger Zustand, nie 0.
-- **Auf der Pflanzenseite fehlen die Ziele heute für Pflanzen mit Phasenfolge.**
-  Die Seite fragt mit dem Schlüssel des Folgen-Eintrags
-  (`pages/pflanzen/PlantInstanceDetailPage.tsx:2121-2127`), gesucht wird aber
-  eine Wachstumsphase (`data_access/arango/lifecycle_repository.py:333`). Aus dem
-  Code abgeleitet, nicht ausprobiert. Der Beetplaner löst es über den
-  **Phasennamen**, wenn genau eine Wachstumsphase der Art so heißt
-  (`data_access/arango/garden_plan_repository.py:903-947`).
-- **`PhaseControlProfile`** (`domain/models/actuator.py:265-302`) hat eigene
+- **Die Pflanzenseite zeigt die Katalogwerte seit #3477 auch für Pflanzen mit
+  Phasenfolge.** `PhaseService.get_plant_phase_targets`
+  (`domain/services/phase_service.py:339`) beantwortet
+  `GET …/current/targets` (`api/v1/phases/router.py:63`). Die Regel „Eintrag der
+  Folge → Phasenname → genau eine Wachstumsphase der Art mit diesem Namen“ steht
+  an einer Stelle, `growth_phase_of` (`data_access/arango/species_phases.py`);
+  Pflanzenseite und Beetplaner nutzen sie beide. Eigene Werte kennt sie nicht.
+  Der erste Entwurf nannte das noch als Lücke.
+- **`PhaseControlProfile`** (`domain/models/actuator.py:290`) hat eigene
   Zielwerte, nennt aber weder Art noch Phase, nur einen freien Namen. Keine
   Oberfläche; `apply` schreibt nur eine Verknüpfung zum Standort
-  (`data_access/arango/actuator_repository.py:359-360`), und kein gefundener Code
+  (`data_access/arango/actuator_repository.py:390-394`), und kein gefundener Code
   steuert danach etwas.
 - **Der Katalog passt oft nicht zu sich selbst.** Aus Tagestemperatur und
   -feuchte berechnet, weicht der VPD in 199 von 294 ausgewerteten Seed-Profilen
@@ -59,11 +61,11 @@ Frontend-Pfade unter src/frontend/src/.
 
 | Leser | Stelle | Künftig |
 |---|---|---|
-| Pflanzenseite | `api/v1/profiles/router.py:42-49` → `domain/services/phase_service.py:318` → `lifecycle_repository.py:333`; Frontend `api/endpoints/phases.ts:136-140`, `pages/pflanzen/ProfilesSection.tsx:51` | Resolver, über eine Garten-Route |
-| Beleuchtungshinweise im Beetplaner | `garden_plan_repository.py:942-961` → `domain/services/garden_resource_service.py:423-424` → `domain/engines/tent_rules_engine.py` | Resolver; ein eigener Wert gilt als belegt |
-| Gießvorschlag | `domain/services/watering_service.py:461-464`, nur die Gießmenge | Resolver; Ergebnis ändert sich vorerst nicht |
-| `PhaseControlProfile` | `domain/services/actuator_service.py:640-662` | Resolver (Entscheidung 1) |
-| Katalogpflege | `pages/pflanzen/GrowthPhaseListSection.tsx:379`, `ProfileEditDialog.tsx`, `phase_service.py:324-354`, Seeds und Migrationen | bleibt am Katalog (Ausnahme) |
+| Pflanzenseite | `api/v1/phases/router.py:63` → `domain/services/phase_service.py:339`; Frontend `api/endpoints/phases.ts:29`, `pages/pflanzen/PlantPhaseTargets.tsx` | Resolver, dieselbe Garten-Route |
+| Beleuchtungshinweise im Beetplaner | `data_access/arango/garden_plan_repository.py:872` (`load_location_photoperiods`, `:933`) → `domain/services/garden_resource_service.py:423-424` → `domain/engines/tent_rules_engine.py` | Resolver; ein eigener Wert gilt als belegt |
+| Gießvorschlag | `domain/services/watering_service.py:470-473`, nur die Gießmenge, nur ohne Phasenfolge | Resolver; Ergebnis ändert sich vorerst nicht |
+| `PhaseControlProfile` | `domain/services/actuator_service.py:1143-1168` | Resolver (Entscheidung 1) |
+| Katalogpflege | `api/v1/profiles/router.py:28-95`, `pages/pflanzen/ProfilesSection.tsx`, `ProfileEditDialog.tsx`, `phase_service.py:365-401`, Seeds und Migrationen | bleibt am Katalog (Ausnahme) |
 
 **Keine Leser**, anders als das Issue annimmt: VPD- und Lichtrechner
 (`api/v1/calculations/router.py:66-88`, nur die Eingaben und feste Bereiche je
@@ -74,9 +76,13 @@ mitgelieferte API-Beschreibung).
 
 ## Understanding KPI
 
-- Schwellen `τ_low = 0.4`, `τ_high = 0.8`. `U_gate` = **0.55** (`edge_cases`).
-- Abbruch: kein Sättigungs-Abbruch. Die Bestätigung dieses Entwurfs ist die
-  fehlende Rückspiegelung; vorher keine Zerlegung in Features.
+- Schwellen `τ_low = 0.4`, `τ_high = 0.8`. `U_gate` = **0.65** (`non_functional`),
+  vor den Antworten vom 2026-12-31 0.55 (`edge_cases`).
+- Abbruch: kein Sättigungs-Abbruch. Die Betreiberfragen sind beantwortet,
+  `U_gate` liegt aber unter `τ_high`, und die Vorschläge sind nicht im Einzelnen
+  bestätigt. Die Zerlegung in F-58 bis F-60 geschieht auf Anordnung vom
+  2026-12-31; eine Übersteuerung des Gates im Wortlaut des Betreibers liegt nicht
+  vor. Die Features bleiben `draft`.
 
 ### Gap matrix
 
@@ -88,7 +94,7 @@ mitgelieferte API-Beschreibung).
 | `domain_objects` | yes | 0.7 | interpretation | „Art + Phase“ als Art + Phasenname gelesen |
 | `actors` | yes | 0.85 | specification | Rollen im Issue; Light-Modus abgeleitet |
 | `acceptance_criteria` | yes | 0.7 | specification | Kriterien im Issue, als Entwurf bezeichnet |
-| `edge_cases` | yes | 0.55 | specification | VPD-Widerspruch und Altbestand offen (E1, E2) |
+| `edge_cases` | yes | 0.7 | specification | eigenes VPD-Ziel und Altbestand entschieden (D5, D6); Katalog-VPD bei eigenem Klima ist ein Vorschlag (R13) |
 | `scope_boundaries` | yes | 0.8 | specification | erste Felder und Geltungsbereich entschieden |
 
 ## Requirements
@@ -125,22 +131,22 @@ mitgelieferte API-Beschreibung).
   - _dimension_: `edge_cases` · _status_: `assumed` · _source_: `phase.py:73`
 - **R12** — WHEN erst eine spätere Katalogänderung ein Paar ungültig macht, SHALL die Seite weiter funktionieren, die eigenen Werte unverändert lassen und auf den Widerspruch hinweisen.
   - _dimension_: `edge_cases` · _status_: `assumed` · _source_: Folge aus R2
-- **R13** — Sobald der Garten Tagestemperatur, Tagesfeuchte oder VPD selbst setzt, SHALL das System den VPD aus Temperatur und Feuchte am Tag berechnen und bei mehr als 0,2 kPa Abstand beide Zahlen zeigen. Welche gilt, regelt E1. Ohne eigenen Wert bleibt der Katalog unverändert und ohne Hinweis. Gespeicherte Werte werden nie still umgerechnet. Gilt „kein VPD-Ziel“, wird nichts berechnet.
-  - _dimension_: `edge_cases` · _status_: `assumed` · _source_: Code-Befund Katalog; `domain/calculators/vpd_calculator.py`
+- **R13** — Sobald der Garten Tagestemperatur, Tagesfeuchte oder VPD selbst setzt, SHALL das System den VPD aus Temperatur und Feuchte am Tag berechnen und bei mehr als 0,2 kPa Abstand beide Zahlen zeigen. Ein **eigenes** VPD-Ziel gilt dann trotzdem. Stammt das VPD-Ziel aus dem Katalog und nur Temperatur oder Feuchte vom Garten, gilt der niedrigere der beiden Werte. Ohne eigenen Wert bleibt der Katalog unverändert und ohne Hinweis. Gespeicherte Werte werden nie still umgerechnet. Gilt „kein VPD-Ziel“, wird nichts berechnet.
+  - _dimension_: `edge_cases` · _status_: `confirmed` (eigenes Ziel gilt, Widerspruch wird gezeigt), `assumed` (Katalogfall, Schwelle) · _source_: D5; Regel „im Zweifel der niedrigere Wert“; `domain/calculators/vpd_calculator.py`
 
 ### Ein Resolver, Altbestand, Lebensdauer
 
 - **R14** — Jeder Leser der Tabelle SHALL über den einen Resolver gehen, der je Feld geltenden Wert, Katalogwert und Herkunft liefert. Ein Guard-Test SHALL scheitern, wenn anderer Code `requirement_profiles` oder `requires_profile` liest; ausgenommen ist nur die Katalogpflege.
   - _dimension_: `non_functional` · _status_: `confirmed` · _source_: Issue
-- **R15** — Der Resolver SHALL die Phase für Pflanzen mit und ohne Phasenfolge finden, damit die Pflanzenseite ihre Ziele zeigt.
-  - _dimension_: `functional` · _status_: `assumed` · _source_: Code-Befund; ohne das wäre das erste Kriterium des Issues nicht erfüllbar
-- **R16** — `PhaseControlProfile` SHALL die sechs Zielgrößen aus dieser Quelle nehmen und dafür Art und Phase nennen. Eigene Felder behält es nur für die Geräteseite (Dimmer, Übergangstage, Bewässerungstakt und Ähnliches). Liegt ein Ziel außerhalb dessen, was es zulässt (etwa unter 5 °C), lehnt es das Zuordnen ab. Vorhandene Zeilen regelt E2.
-  - _dimension_: `constraints` · _status_: `confirmed` (eine Quelle), `assumed` (Rest) · _source_: Entscheidung 1
+- **R15** — Der Resolver SHALL die Phase für Pflanzen mit und ohne Phasenfolge finden. Dafür SHALL er die Regel `growth_phase_of` aus #3477 nutzen und keine zweite einführen.
+  - _dimension_: `functional` · _status_: `assumed` · _source_: Code-Befund; für Katalogwerte bereits umgesetzt
+- **R16** — `PhaseControlProfile` SHALL die sechs Zielgrößen aus dieser Quelle nehmen und dafür Art und Phase nennen. Eigene Felder behält es nur für die Geräteseite (Dimmer, Übergangstage, Bewässerungstakt und Ähnliches). Liegt ein Ziel außerhalb dessen, was es zulässt (etwa unter 5 °C), lehnt es das Zuordnen ab. Vorhandene Zeilen SHALL unverändert lesbar und löschbar bleiben, bis jemand Art und Phase ergänzt; von da an SHALL die Schnittstelle direkte Zielwerte mit einer Erklärung ablehnen.
+  - _dimension_: `constraints` · _status_: `confirmed` (eine Quelle, Altbestand, Ablehnung), `assumed` (Rest) · _source_: Entscheidung 1; D6
 - **R17** — Eigene Werte SHALL im Garten-Export stehen, beim Import wiederkommen und mit dem Garten gelöscht werden. Beim Umzug in eine andere Installation SHALL die Art über ihren Namen gefunden werden (`tenant-import-natural-keys.md`, #3393). Wird eine eigene Art des Gartens gelöscht, gehen ihre Werte mit.
   - _dimension_: `functional` · _status_: `confirmed` (Export, Import, Löschen), `assumed` (Rest) · _source_: Issue
 - **R18** — Der Datensatz SHALL keinen Namen und kein Konto speichern, nur den Zeitpunkt der Änderung.
   - _dimension_: `non_functional` · _status_: `assumed` · _source_: Datensparsamkeit, REQ-025
-- **R19** — Die Kriterien des Issues SHALL gelten, ergänzt um: eine Pflanze mit Phasenfolge zeigt Ziele (R15), zwei Arten mit derselben Folge bleiben getrennt (R1), eine Katalogkorrektur erreicht jedes nicht gesetzte Feld (R2). REQ-003, REQ-005, REQ-018, REQ-024, Nutzerdoku (DE/EN) und API-Referenz werden angepasst, die Spezifikation zuerst.
+- **R19** — Die Kriterien des Issues SHALL gelten, ergänzt um: der eigene Wert gilt für Pflanzen mit und ohne Phasenfolge (R15), zwei Arten mit derselben Folge bleiben getrennt (R1), eine Katalogkorrektur erreicht jedes nicht gesetzte Feld (R2). REQ-003, REQ-005, REQ-018, REQ-024, Nutzerdoku (DE/EN) und API-Referenz werden angepasst, die Spezifikation zuerst.
   - _dimension_: `acceptance_criteria` · _status_: `assumed` · _source_: Issue
 
 ## Surviving assumptions / open risks
@@ -154,29 +160,20 @@ mitgelieferte API-Beschreibung).
   oder jemand die Schnittstelle nutzt; ob Arten mit mehreren Lebenszyklen
   vorkommen (dann gilt R4).
 
-## Offene Entscheidungen
+## Entscheidungen
 
-- **E1 — Welcher VPD gilt, wenn das eigene VPD-Ziel nicht zu Temperatur und
-  Luftfeuchte passt?** Beispiel: Ziel 1,4 kPa, aber 24 °C und 65 % ergeben 1,0.
-  - **Empfehlung:** der niedrigere, hier 1,0, nach deiner Regel „im Zweifel der
-    niedrigere Wert“. Beide Zahlen bleiben sichtbar, mit dem Hinweis, welche
-    Luftfeuchte zum eigenen Ziel passen würde.
-  - **Folge:** Pflanzen bekommen keinen zu trockenen Zielwert. Ein höheres
-    eigenes Ziel wirkt aber erst, wenn auch Temperatur oder Feuchte angepasst
-    sind. Niedriger VPD heißt feuchtere Luft, und die erhöht in der Blüte das
-    Schimmelrisiko: „Niedriger“ ist hier nicht immer die sichere Seite.
-  - **Alternative:** Das selbst gesetzte VPD-Ziel gilt immer, der Widerspruch
-    erscheint nur als Hinweis. Das folgt dem Grower, lässt aber zwei Ziele
-    stehen, die nicht zugleich erreichbar sind.
-- **E2 — Was geschieht mit vorhandenen Steuerprofilen (`PhaseControlProfile`)?**
-  Sie lassen sich nur über die Programmierschnittstelle anlegen und steuern heute
-  nach allem, was im Code zu finden ist, nichts. Sie nennen weder Art noch Phase,
-  lassen sich also nicht automatisch zuordnen.
-  - **Empfehlung:** behalten und als „nicht zugeordnet“ lesbar und löschbar
-    lassen. Erst wenn jemand Art und Phase ergänzt, kommen die Ziele aus der neuen
-    Quelle. Zielwerte direkt in ein Steuerprofil zu schreiben, lehnt die
-    Schnittstelle dann mit einer Erklärung ab.
-  - **Folge:** Nichts geht verloren und nichts wird geraten. Wer die
-    Schnittstelle heute nutzt, muss sein Skript anpassen.
-  - **Alternative:** vorhandene Profile mit der Umstellung löschen. Das ist
-    einfacher, aber die Werte sind weg.
+Betreiber, Kommentare an Issue #3460. Keine Betreiberfrage dieses Artefakts ist
+mehr offen; F-60 führt eine Folgefrage zu neuen Steuerprofilen.
+
+- **2026-12-30:** (1) eine Quelle je Garten, `PhaseControlProfile` nimmt seine
+  Werte daraus; (2) Geltung Art + Phase im Garten; (3) nur geänderte Felder
+  speichern; (4) zuerst PPFD, Beleuchtungsdauer, Temperatur, Feuchte, VPD, CO2.
+- **2026-12-31, D5 — Widerspricht ein eigenes VPD-Ziel den Zielen für Temperatur
+  und Luftfeuchte,** gilt das eigene Ziel, und der Widerspruch wird angezeigt.
+  Der Entwurf hatte den niedrigeren Wert empfohlen; er gilt nur noch für den
+  Katalogfall in R13. (R13)
+- **2026-12-31, D6 — Vorhandene `PhaseControlProfile`-Zeilen** bleiben, bis Art
+  und Phase ergänzt sind. Von da an lehnt die Schnittstelle direkte Zielwerte ab;
+  Skripte müssen angepasst werden. (R16)
+
+Umsetzung: Roadmap R-30 mit F-58, F-59 und F-60.

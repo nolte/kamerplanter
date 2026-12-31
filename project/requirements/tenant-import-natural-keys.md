@@ -5,14 +5,15 @@ Aufbau nach spec/project/requirements-elicitation/ und nach dem Muster von
 project/requirements/dashboard-templates.md.
 
 Kein Interview: Der Betreiber hat am 2026-12-28 die Richtung entschieden und am
-2026-12-30 einen Entwurf mit Vorschlägen bestellt, den er einmal bestätigt
-(Kommentare an Issue #3393). `confirmed` ist nur, was dort steht; alles Übrige
-ist ein Vorschlag und `assumed`. Eine Rückspiegelung (teach-back) steht aus.
+2026-12-30 einen Entwurf mit Vorschlägen bestellt. Die drei offenen Fragen des
+Entwurfs hat er am 2026-12-31 entschieden (Kommentare an Issue #3393).
+`confirmed` ist nur, was dort steht; alles Übrige ist ein Vorschlag und
+`assumed`. Eine Rückspiegelung des Gesamtbilds (teach-back) steht aus.
 
 `c_d` ist ein Unsicherheits-Proxy, aus der Beleglage geschätzt, nicht aus einem
 Selbstkonsistenz-Lauf.
 
-Code-Stand der Anker: develop `cde386476`, gelesen am 2026-12-31. Kein Test und
+Code-Stand der Anker: develop `8a790b8a4`, gelesen am 2026-12-31. Kein Test und
 keine Installation gelaufen; „gemessen“ verweist auf die Messung in #3393 vom
 2026-12-28. Pfade ohne Präfix liegen unter src/backend/app/.
 -->
@@ -34,8 +35,8 @@ keine Installation gelaufen; „gemessen“ verweist auf die Messung in #3393 vo
 - **Die Prüfung fragt nur, ob ein Schlüssel existiert, nicht was er bezeichnet**
   (`domain/services/tenant_export_service.py:1430`,
   `data_access/arango/tenant_export_store.py:154`). Der Verweis bleibt danach
-  unverändert, in Feldern (`domain/engines/tenant_import_engine.py:468-469`,
-  `:476-484`) wie in Kanten (`:493-502`). Gemessen: Der Import endet
+  unverändert, in Feldern (`domain/engines/tenant_import_engine.py:479`,
+  `:487`) wie in Kanten (`:504`). Gemessen: Der Import endet
   `completed`, und aus Tomate wird Hopfen.
 - **Zwei frische Server überlappen sich.** Gemessen: 26 von 41
   Schädlings-Schlüsseln nannten eine andere Zeile, in einem anderen Paar 26 von
@@ -43,8 +44,8 @@ keine Installation gelaufen; „gemessen“ verweist auf die Messung in #3393 vo
   wurde nicht beobachtet.
 - **Ein Phasen-Schlüssel ist nicht typisiert:** `current_phase_key` und
   `phase_histories.phase_key` zeigen auf eine von drei Collections
-  (`domain/engines/tenant_export_engine.py:557`, `:616`).
-- **Das Substrat am Standort lehnt nie ab** (`:589`): fehlt es, wird das Feld
+  (`domain/engines/tenant_export_engine.py:566`, `:625`).
+- **Das Substrat am Standort lehnt nie ab** (`:598`): fehlt es, wird das Feld
   geleert; gehört der Schlüssel einem anderen Substrat, wird das übernommen.
 - **`verified` beweist nicht dieselbe Installation.** Geprüft wird eine Signatur
   mit `TENANT_EXPORT_SIGNING_SECRET` oder dem JWT-Secret
@@ -52,14 +53,14 @@ keine Installation gelaufen; „gemessen“ verweist auf die Messung in #3393 vo
   eine neu aufgesetzte Datenbank bestehen sie auch. Unsignierte Archive werden
   als „nicht verifiziert“ angenommen. `source_instance_id` ist je Archiv zufällig
   (`:793`).
-- **Alte Leser lehnen ein neues Format ab** (`tenant_export_engine.py:75`, `:1326`).
+- **Alte Leser lehnen ein neues Format ab** (`tenant_export_engine.py:75`, `:1335`).
 - **Eindeutig in der Datenbank** (`data_access/arango/collections.py`): Arten
-  `:2436`, Pflanzenfamilien `:2444`, Dünger `:2497`, Schädlinge `:2511`,
-  Krankheiten `:2514`, Behandlungen `:2517`, Arbeitsablauf-Vorlagen `:2567`,
-  Aktivitäten `:2709`, Phasen `:2745`, Nützlinge `:2805`, Erntezeichen `:2331`
-  (nur, solange keine Duplikate da sind, `:2360`).
+  `:2460`, Pflanzenfamilien `:2468`, Dünger `:2521`, Schädlinge `:2535`,
+  Krankheiten `:2538`, Behandlungen `:2541`, Arbeitsablauf-Vorlagen `:2591`,
+  Aktivitäten `:2733`, Phasen `:2769`, Nützlinge `:2829`, Erntezeichen `:2355`
+  (nur, solange keine Duplikate da sind, `:2384`).
 - **Nicht eindeutig:** die neun Kataloge aus der Entscheidung. Bei
-  Phasen-Einträgen ist nur die Position je Folge eindeutig (`:2748`).
+  Phasen-Einträgen ist nur die Position je Folge eindeutig (`:2772`).
 - **Zwei gleichnamige eigene Vorlagen eines Gartens sind erlaubt und kommen vor**
   („Gießen“ an Tag 3 und Tag 10, `migrations/seed_data.py:562`). Eine Regel über
   alle Zeilen würde sie verbieten.
@@ -70,25 +71,35 @@ keine Installation gelaufen; „gemessen“ verweist auf die Messung in #3393 vo
 - **Pflegepläne entstehen erst bei Bedarf** und sind dann global
   (`domain/services/activity_plan_service.py:210-230`). Im Ziel fehlen sie, bis
   jemand den Plan der Art öffnet.
+- **Der Export liest sein Archiv zurück wie ein Import**
+  (`tenant_export_service.py:728`). Ohne Ausnahme würde ein doppelter Name
+  deshalb auch den Export scheitern lassen.
+- **Lebenszyklus und Wachstumsphasen einer eigenen Art reisen nicht mit**
+  (`domain/engines/tenant_erasure_engine.py:322-323`: Katalog). Anlegen kann sie
+  nur ein Plattform-Admin; eigene Arten hängen sonst an einer gemeinsamen
+  Phasenfolge (`domain/services/species_service.py`, `bind_default`).
 
 ## Understanding KPI
 
-- Schwellen `τ_low = 0.4`, `τ_high = 0.8`. `U_gate` = **0.5** (`edge_cases`).
-- Abbruch: kein Sättigungs-Abbruch, der Betreiber hat statt des Interviews einen
-  Entwurf bestellt. Seine Bestätigung ist die fehlende Rückspiegelung; vorher
-  keine Zerlegung in Features.
+- Schwellen `τ_low = 0.4`, `τ_high = 0.8`. `U_gate` = **0.6** (`acceptance_criteria`),
+  vor den Antworten vom 2026-12-31 0.5 (`edge_cases`).
+- Abbruch: kein Sättigungs-Abbruch. Die drei Betreiberfragen sind beantwortet,
+  `U_gate` liegt aber unter `τ_high`, und die Vorschläge sind nicht im Einzelnen
+  bestätigt. Die Zerlegung in F-55 bis F-57 geschieht auf Anordnung vom
+  2026-12-31; eine Übersteuerung des Gates im Wortlaut des Betreibers liegt nicht
+  vor. Die Features bleiben `draft`.
 
 ### Gap matrix
 
 | Dimension | Applicable | `c_d` | Uncertainty source | Evidence event |
 |---|---|---|---|---|
-| `functional` | yes | 0.75 | specification | Richtung entschieden (2026-12-28); Umbenennung und Ablehnungstext sind Vorschläge |
+| `functional` | yes | 0.75 | specification | Richtung (2026-12-28) und Ablehnungsfälle (2026-12-31) entschieden; Umbenennung und Ablehnungstext sind Vorschläge |
 | `non_functional` | yes | 0.7 | specification | nicht gefragt; „nichts schreiben vor der Prüfung“ gilt heute |
 | `constraints` | yes | 0.8 | specification | natürliche Schlüssel, keine festen Seed-Schlüssel, Regel zuerst: entschieden |
 | `domain_objects` | yes | 0.65 | specification | Schlüssel je Katalog aus Indizes und Seed-Abgleich abgeleitet, nicht bestätigt |
 | `actors` | yes | 0.8 | interpretation | Plattform-Admin, unverändert aus REQ-056 §8.4 |
 | `acceptance_criteria` | yes | 0.6 | specification | Zieltest liegt vor (`tests/integration/test_tenant_import_foreign_installation.py:264`, `:276`, strikte xfails) |
-| `edge_cases` | yes | 0.5 | specification | alte Archive, Duplikate und fehlende Einträge offen (E1–E3) |
+| `edge_cases` | yes | 0.7 | specification | alte Archive, Duplikate und fehlende Einträge entschieden (D1–D3); eigene Arten mit eigenem Lebenszyklus offen |
 | `scope_boundaries` | yes | 0.7 | specification | Handzuordnung und Inhaltsvergleich vom Entwurf ausgeschlossen |
 
 ## Requirements
@@ -122,8 +133,8 @@ keine Installation gelaufen; „gemessen“ verweist auf die Messung in #3393 vo
   - _dimension_: `domain_objects` · _status_: `assumed` · _source_: Code-Befund „Gießen“
 - **R3** — WHEN ein Admin einen globalen Eintrag anlegt oder umbenennt und der natürliche Schlüssel vergeben ist, SHALL das System mit einer Meldung ablehnen, die den vorhandenen Eintrag nennt. Groß- und Kleinschreibung sowie Leerzeichen am Rand zählen nicht.
   - _dimension_: `functional` · _status_: `assumed` · _source_: abgeleitet aus der Entscheidung „Regel zuerst“
-- **R4** — WHEN beim Einführen der Regel Duplikate bestehen, SHALL eine Migration inhaltlich gleiche zusammenführen und alle Verweise umhängen; abweichende behandelt E2. Die Installation startet in jedem Fall.
-  - _dimension_: `edge_cases` · _status_: `assumed` · _source_: Muster `ensure_unique_index_when_clean`, Migrationen v0026 und v0076
+- **R4** — WHEN beim Einführen der Regel Duplikate bestehen, SHALL das System nichts zusammenlegen oder löschen, sondern sie dem Plattform-Admin auflisten, der sie umbenennt oder löscht. Die Installation startet in jedem Fall; die Regel gilt sofort für neue und geänderte Einträge.
+  - _dimension_: `edge_cases` · _status_: `confirmed` (Admin klärt, nichts automatisch), `assumed` (Start, Liste) · _source_: D2; Muster `ensure_unique_index_when_clean`. Der erste Entwurf wollte gleiche Einträge automatisch zusammenführen; D2 schließt das aus.
 
 ### Import
 
@@ -133,14 +144,14 @@ keine Installation gelaufen; „gemessen“ verweist auf die Messung in #3393 vo
   - _dimension_: `edge_cases` · _status_: `confirmed` (Ablehnung), `assumed` (Zeitpunkt, wie heute) · _source_: Entscheidung 2026-12-28; REQ-056 §8.4
 - **R7** — **Umbenannt, gleiche Installation:** WHEN der Name nicht gefunden wird, aber der alte Schlüssel im selben Katalog existiert und `created_at` übereinstimmt, SHALL der Import diese Zeile nehmen; es ist nachweislich derselbe Eintrag. Fehlt `created_at`, gilt R6.
   - _dimension_: `edge_cases` · _status_: `assumed` · _source_: `created_at` wird beim Anlegen gesetzt und nie geändert (`base_repository.py:750`, `:827`)
-- **R8** — **Umbenannt, andere Installation, vom Admin angelegt oder anderer Seed-Stand:** SHALL wie ein fehlender Eintrag behandelt werden (R6, E3). Es wird nie ein ähnlicher Name angenommen.
-  - _dimension_: `edge_cases` · _status_: `assumed` · _source_: abgeleitet aus R6
+- **R8** — **Umbenannt, andere Installation, vom Admin angelegt oder anderer Seed-Stand:** SHALL wie ein fehlender Eintrag abgelehnt und beim Namen genannt werden; der Admin legt ihn an. Der Import legt nie einen Katalogeintrag an und nimmt nie einen ähnlichen Namen.
+  - _dimension_: `edge_cases` · _status_: `confirmed` (D3), `assumed` (kein ähnlicher Name) · _source_: D3
 - **R9** — Herkunftsangaben, etwa das Substrat am Standort, SHALL genauso über den Namen aufgelöst werden. Ohne eindeutigen Treffer leert der Import sie und zählt sie im Bericht, statt abzulehnen.
   - _dimension_: `functional` · _status_: `assumed` · _source_: heutiges Verhalten bei fehlendem Eintrag (#2528)
-- **R10** — Der Export SHALL scheitern und den Eintrag nennen, wenn sein natürlicher Schlüssel in der Quelle nicht eindeutig ist. So entsteht kein Archiv, das niemand einspielen kann.
-  - _dimension_: `edge_cases` · _status_: `assumed` · _source_: Prüfung nach dem Export (`tenant_export_service.py:728`)
-- **R11** — Das Archiv SHALL eine neue Formatkennung tragen. Ältere Installationen lehnen es mit der vorhandenen Formatmeldung ab. Für Archive im alten Format gilt E1.
-  - _dimension_: `constraints` · _status_: `assumed` · _source_: Code-Befund Format
+- **R10** — WHEN der natürliche Schlüssel in der **Quelle** nicht eindeutig ist, SHALL der Export trotzdem gelingen, den Eintrag im Archiv als mehrdeutig kennzeichnen und die Person, die exportiert, darauf hinweisen. Der Import lehnt ein so gekennzeichnetes Archiv ab, auch wenn das Ziel nur einen Eintrag dieses Namens hat; sonst käme womöglich der mit den falschen Werten an.
+  - _dimension_: `edge_cases` · _status_: `confirmed` (Export geht, Import nicht), `assumed` (Kennzeichnung, Hinweis) · _source_: D2; ersetzt den Vorschlag des ersten Entwurfs, den Export scheitern zu lassen
+- **R11** — Das Archiv SHALL eine neue Formatkennung tragen. Ältere Installationen lehnen es mit der vorhandenen Formatmeldung ab. Jedes Archiv im alten Format SHALL abgelehnt werden, auch in der Installation, die es geschrieben hat, mit dem Hinweis, den Garten neu zu exportieren.
+  - _dimension_: `constraints` · _status_: `confirmed` (Ablehnung), `assumed` (Formatkennung) · _source_: D1
 
 ### Was der Nutzer bei einer Ablehnung sieht
 
@@ -151,7 +162,7 @@ keine Installation gelaufen; „gemessen“ verweist auf die Messung in #3393 vo
 
 ### Abnahme
 
-- **R14** — Beide strikten xfails SHALL bestehen: Umzug zwischen zwei getrennt befüllten Installationen ohne vertauschte Einträge, und kein `completed` bei fremder Bedeutung eines Schlüssels. Dazu je ein Test für jeden Katalog der Tabelle, für R7, für „mehrfach“ und für ein altes Archiv (E1).
+- **R14** — Beide strikten xfails SHALL ohne Markierung bestehen: Umzug zwischen zwei getrennt befüllten Installationen ohne vertauschte Einträge, und kein `completed` bei fremder Bedeutung eines Schlüssels. Dazu je ein Test für jeden Katalog der Tabelle, für R7, für „mehrfach“ und für ein altes Archiv (D1).
   - _dimension_: `acceptance_criteria` · _status_: `assumed` · _source_: #3393
 - **R15** — REQ-056 und das Runbook `docs/{de,en}/deployment/tenant-export-import.md` SHALL angepasst werden; die Warnung dort entfällt erst mit R14.
   - _dimension_: `scope_boundaries` · _status_: `assumed` · _source_: `tenant-export-import.md:5`
@@ -165,34 +176,25 @@ keine Installation gelaufen; „gemessen“ verweist auf die Messung in #3393 vo
 - **Nicht geprüft:** Duplikate in der Produktion; ob jeder Seed-Eintrag
   `created_at` trägt (fehlt es, greift nur R7 nicht); ob Admins heute schon
   doppelte Lebenszyklen angelegt haben; Verweise auf Arten, die ein anderer
-  Garten freigegeben hat.
+  Garten freigegeben hat; ob Wachstumsphasen eigener Arten in Verläufen
+  vorkommen (siehe F-56, offene Frage 1).
+- **Verlust alter Sicherungen.** Mit D1 ist ein heruntergeladenes altes Archiv
+  wertlos, wenn der Garten nicht mehr besteht. Das gehört in Versionshinweise und
+  Runbook, bevor die Umstellung ausgeliefert wird.
+- **Umbenannte Seed-Einträge** legt der Lader womöglich beim nächsten Start unter
+  dem alten Namen neu an, weil er über den Namen abgleicht (nicht geprüft).
 
-## Offene Entscheidungen
+## Entscheidungen
 
-- **E1 — Was geschieht mit Archiven, die schon heruntergeladen wurden?** Sie
-  enthalten nur Nummern, keine Namen.
-  - **Empfehlung:** ablehnen, sobald sie auf einen Katalogeintrag verweisen, mit
-    dem Hinweis, den Garten in der Quelle neu zu exportieren.
-  - **Folge:** Falsche Zuordnungen sind ausgeschlossen. Ein altes Archiv lässt
-    sich aber auch in der eigenen Installation nicht mehr einspielen; existiert
-    der Garten nicht mehr, hilft nur die Datenbank-Sicherung.
-  - **Alternative:** alte Archive mit gültiger Signatur weiter annehmen. Bei zwei
-    Installationen mit demselben Geheimnis oder einer neu aufgesetzten Datenbank
-    bliebe die stille Verwechslung möglich.
-- **E2 — Was geschieht mit gleichnamigen Katalogeinträgen, die sich inhaltlich
-  unterscheiden?** (Ob es sie bei dir gibt, ist nicht geprüft.)
-  - **Empfehlung:** nichts automatisch zusammenlegen. Das System listet sie dem
-    Admin, der einen umbenennt oder löscht.
-  - **Folge:** Es gehen keine Werte verloren. Bis dahin lassen sich Gärten, die
-    einen solchen Eintrag nutzen, nicht exportieren oder importieren.
-  - **Alternative:** den ältesten behalten und die übrigen automatisch
-    zusammenlegen. Das ist sofort sauber, aber abweichende Werte sind weg.
-- **E3 — Was geschieht, wenn ein Eintrag im Ziel fehlt, etwa eine selbst
-  angelegte Sorte?**
-  - **Empfehlung:** ablehnen und die fehlenden Einträge beim Namen nennen; der
-    Admin legt sie an und startet neu.
-  - **Folge:** Der gemeinsame Katalog des Ziels ändert sich nie durch ein fremdes
-    Archiv. Bei vielen eigenen Einträgen ist das Handarbeit.
-  - **Alternative:** fehlende Einträge als eigene Einträge des neuen Gartens
-    mitbringen. Das ist bequemer, aber deutlich mehr Arbeit, und nicht jeder
-    Katalog kennt Einträge, die nur einem Garten gehören (etwa Schädlinge).
+Betreiber, 2026-12-31, Kommentar an Issue #3393. Keine Betreiberfrage dieses
+Artefakts ist mehr offen.
+
+- **D1 — Alte Archive ohne Namen** werden abgelehnt, der Garten wird neu
+  exportiert. Das gilt auch für dieselbe Installation. (R11)
+- **D2 — Gleichnamige Katalogeinträge mit verschiedenem Inhalt** klärt der Admin.
+  Der Export läuft weiter, nur der Import wird bis dahin abgelehnt. Nichts wird
+  automatisch zusammengelegt oder verworfen. (R4, R10)
+- **D3 — Fehlt ein Eintrag im Ziel,** wird der Import abgelehnt und nennt ihn; der
+  Admin legt ihn an. Ein fremdes Archiv ändert den gemeinsamen Katalog nie. (R8)
+
+Umsetzung: Roadmap R-29 mit F-55, F-56 und F-57.
