@@ -77,13 +77,13 @@
 
 | Feld | Wert | KA-Feld |
 |------|------|---------|
-| Giftig für Katzen | false | `species.toxicity.is_toxic_cats` |
-| Giftig für Hunde | false | `species.toxicity.is_toxic_dogs` |
-| Giftig für Kinder | false (Früchte; Kerne meiden) | `species.toxicity.is_toxic_children` |
-| Giftige Pflanzenteile | Kerne (Amygdalin → Blausäure), Blätter | `species.toxicity.toxic_parts` |
-| Giftige Inhaltsstoffe | Amygdalin (Cyanogenes Glycosid) in Kernen | `species.toxicity.toxic_compounds` |
-| Schweregrad | mild (Früchte sicher; Kerne nicht zerkauen) | `species.toxicity.severity` |
-| Kontaktallergen | false | `species.allergen_info.contact_allergen` |
+| Giftig für Katzen | true (ASPCA, Pet Poison Helpline, NC State) | `species.toxicity.is_toxic_cats` |
+| Giftig für Hunde | true (ASPCA, Pet Poison Helpline, NC State) | `species.toxicity.is_toxic_dogs` |
+| Giftig für Kinder | unknown <!-- DATEN FEHLEN: nur eine Quelle, die Giftzentrale NCPC warnt allgemein vor zerkauten Steinobstkernen --> | `species.toxicity.is_toxic_children` |
+| Giftige Pflanzenteile | Stängel, Blätter, Samen; beim Welken besonders giftig (ASPCA) | `species.toxicity.toxic_parts` |
+| Giftige Inhaltsstoffe | cyanogene Glykoside | `species.toxicity.toxic_compounds` |
+| Schweregrad | unknown <!-- DATEN FEHLEN --> | `species.toxicity.severity` |
+| Kontaktallergen | unknown <!-- DATEN FEHLEN --> | `species.allergen_info.contact_allergen` |
 | Pollenallergen | true (Kreuzreaktion mit Birkenpollenallergie) | `species.allergen_info.pollen_allergen` |
 
 ### 1.5 Rückschnitt
@@ -427,3 +427,15 @@ Elena,Prunus domestica,,,"groß;frühreifend",,,vegetatively_propagated
 17. Sächs. LfL, Berichte aus dem Obstbau, Heft 4/2004: https://publikationen.sachsen.de/bdb/artikel/14041/documents/16506 (Pflaume 4 × 2,5 m, Spindel)
 18. RHS, How to grow plums: https://www.rhs.org.uk/fruit/plums/grow-your-own (full sun)
 <!-- /Quelle: Steckbrief-Erweiterung 2026-06 -->
+<!-- Quelle: Giftigkeit 2026-12 -->
+19. [ASPCA — Plum (*Prunus domestica*)](https://www.aspca.org/pet-care/animal-poison-control/toxic-and-non-toxic-plants/plum) — giftig für Hunde, Katzen, Pferde; Pflanzenteile, Wirkstoffe
+20. [Pet Poison Helpline — Cherry (*Prunus* sp.)](https://www.petpoisonhelpline.com/poison/cherry/) — Hunde, Katzen; Angabe für die Gattung
+21. [NC State Extension — Prunus domestica](https://plants.ces.ncsu.edu/plants/prunus-domestica/) — Problem für Katzen, Hunde, Pferde
+22. [National Capital Poison Center — Are cherry pits really poisonous?](https://www.poison.org/articles/i-swallowed-a-cherry-pit-184) — Steinobstkerne allgemein
+<!-- /Quelle: Giftigkeit 2026-12 -->
+
+### Wahrscheinliche Werte
+
+Erfasst sind hier nur die Giftigkeitsangaben; die übrigen Felder dieses Steckbriefs sind noch nicht nach Belegstufe geprüft.
+
+Keine.

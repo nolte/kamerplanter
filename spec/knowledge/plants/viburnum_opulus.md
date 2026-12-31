@@ -231,7 +231,7 @@ Viburnum opulus ist ein genügsamer Einheimischer und braucht auf normalen Garte
 |-------|---------------|--------------|-----------|
 | Jun | Schnitt nach Blüte | Leicht formen; älteste Triebe entfernen | mittel |
 | Sep–Nov | Beeren reifen | Dekorativ; für Vögel lassen | niedrig |
-| Mär | Verjüngungsschnitt | Alle 5–7 Jahre; alte Triebe bodennah | niedrig |
+| Feb | Verjüngungsschnitt | Nur bei Bedarf, bis Ende Februar abschließen (§ 39 BNatSchG); Zeitpunkt für die Art kaum belegt | niedrig |
 
 ### 4.3 Überwinterung
 

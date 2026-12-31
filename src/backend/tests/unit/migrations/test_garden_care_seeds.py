@@ -102,3 +102,37 @@ def test_profile_references_resolve(profile: dict[str, Any]) -> None:
         assert not avoided & set(cut["timing"]["fallback_months"])
     fact_sheet = SEED_DIR.parents[4] / profile["evidence"]["ref"]
     assert fact_sheet.is_file(), fact_sheet
+
+
+def _hard_cuts() -> list[tuple[str, list[int]]]:
+    """Every seeded cut that fells, coppices or rejuvenates, with its fallback months.
+
+    A profile cut inherits the intervention of its activity unless it sets its own.
+    """
+    activities = {row["slug"]: row for row in _load("activities_garden.yaml")["activities"]}
+    cuts = [(slug, slug, row.get("intervention"), row["timing"]) for slug, row in activities.items() if "timing" in row]
+    for profile in _load("pruning_profiles.yaml")["profiles"]:
+        for cut in profile["cuts"]:
+            slug = cut["activity"]
+            intervention = cut.get("intervention", activities[slug].get("intervention"))
+            cuts.append((f"{profile['scientific_name']}: {slug}", slug, intervention, [cut["timing"]]))
+    return [
+        (label, window["fallback_months"])
+        for label, slug, intervention, windows in cuts
+        if intervention in {"coppice", "remove"} or "rejuvenation" in slug
+        for window in windows
+        if "fallback_months" in window
+    ]
+
+
+def test_hard_cuts_exist() -> None:
+    """The guard below must not pass because its selection is empty."""
+    labels = {label for label, _ in _hard_cuts()}
+    assert {"hedge-rejuvenation", "shrub-rejuvenation", "tree-felling", "hedge-removal"} <= labels
+    assert "Rubus idaeus: berry-shrub-cut" in labels
+
+
+@pytest.mark.parametrize(("label", "months"), _hard_cuts(), ids=lambda value: value if isinstance(value, str) else "")
+def test_hard_cuts_stay_out_of_the_prohibited_period(label: str, months: list[int]) -> None:
+    """§ 39 (5) no. 2 BNatSchG: no cutting down, coppicing or removing from 1 March to 30 September."""
+    assert not set(months) & set(range(3, 10)), label

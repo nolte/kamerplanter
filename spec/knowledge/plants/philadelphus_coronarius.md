@@ -21,24 +21,24 @@
 | Ordnung | Cornales | `botanical_families.order` |
 | Wuchsform | shrub | `species.growth_habit` |
 | Pflanzentyp | `shrub` | `species.kc_plant_type` |
-| Wurzeltyp | fibrous (Herzwurzler ohne Ausläufer [3], nur eine Quelle) | `species.root_type` |
+| Wurzeltyp | <!-- DATEN FEHLEN: nur eine Quelle, NaturaDB: Herzwurzler ohne Ausläufer --> | `species.root_type` |
 | Lebenszyklus | perennial | `lifecycle_configs.cycle_type` |
 | Blühstrategie (flowering strategy) | polycarpic | `lifecycle_configs.flowering_strategy` |
-| Photoperiode | nicht belegt <!-- DATEN FEHLEN --> | `lifecycle_configs.photoperiod_type` |
-| USDA Zonen | 4a–8b [2] | `species.hardiness_zones` |
+| Photoperiode | <!-- DATEN FEHLEN: nicht belegt --> | `lifecycle_configs.photoperiod_type` |
+| USDA Zonen | 5a–8b (NC State 4–8 [2]; NaturaDB bis Zone 5 [3]) | `species.hardiness_zones` |
 | Frostempfindlichkeit | hardy [2][3][4] | `species.frost_sensitivity` |
 | Winterhärte-Detail | RHS H6, etwa -20 bis -15 °C [4]; bis -28 °C [3] | `species.hardiness_detail` |
-| Heimat | nicht belegt <!-- DATEN FEHLEN --> | `species.native_habitat` |
-| Allelopathie-Score | nicht belegt <!-- DATEN FEHLEN --> | `species.allelopathy_score` |
-| Nährstoffbedarf-Stufe | nicht belegt <!-- DATEN FEHLEN --> | `species.nutrient_demand_level` |
+| Heimat | Nordosttürkei bis Kaukasus [2][4] | `species.native_habitat` |
+| Allelopathie-Score | <!-- DATEN FEHLEN: nicht belegt --> | `species.allelopathy_score` |
+| Nährstoffbedarf-Stufe | <!-- DATEN FEHLEN: nicht belegt --> | `species.nutrient_demand_level` |
 | Gründüngung geeignet | false (Gehölz) | `species.green_manure_suitable` |
-| Photosynthese-Typ (photosynthesis type) | c3 (nicht belegt, gattungsübliche Annahme) <!-- DATEN FEHLEN --> | `species.photosynthesis_type` |
-| GDD-Basistemperatur (base temp, °C) | nicht belegt <!-- DATEN FEHLEN --> | `species.base_temp` |
-| Lebensdauer (Jahre) | nicht belegt <!-- DATEN FEHLEN --> | `lifecycle_configs.typical_lifespan_years` |
-| Dormanz erforderlich (dormancy required) | nicht belegt (sommergrün [4]) <!-- DATEN FEHLEN --> | `lifecycle_configs.dormancy_required` |
-| Vernalisation/Chilling erforderlich (chilling) | nicht belegt <!-- DATEN FEHLEN --> | `lifecycle_configs.vernalization_required` |
-| Vernalisation/Chilling Mindest-Tage | nicht belegt <!-- DATEN FEHLEN --> | `lifecycle_configs.vernalization_min_days` |
-| Kritische Tageslänge (h) | nicht belegt <!-- DATEN FEHLEN --> | `lifecycle_configs.critical_day_length_hours` |
+| Photosynthese-Typ (photosynthesis type) | <!-- DATEN FEHLEN: nicht belegt --> | `species.photosynthesis_type` |
+| GDD-Basistemperatur (base temp, °C) | <!-- DATEN FEHLEN: nicht belegt --> | `species.base_temp` |
+| Lebensdauer (Jahre) | <!-- DATEN FEHLEN: nicht belegt --> | `lifecycle_configs.typical_lifespan_years` |
+| Dormanz erforderlich (dormancy required) | <!-- DATEN FEHLEN: nicht belegt (sommergrün [4]) --> | `lifecycle_configs.dormancy_required` |
+| Vernalisation/Chilling erforderlich (chilling) | <!-- DATEN FEHLEN: nicht belegt --> | `lifecycle_configs.vernalization_required` |
+| Vernalisation/Chilling Mindest-Tage | <!-- DATEN FEHLEN: nicht belegt --> | `lifecycle_configs.vernalization_min_days` |
+| Kritische Tageslänge (h) | <!-- DATEN FEHLEN: nicht belegt --> | `lifecycle_configs.critical_day_length_hours` |
 
 ### 1.2 Aussaat- & Erntezeiten
 
@@ -112,37 +112,37 @@ Empfehlung: schrittweise über mehrere Jahre, im Zweifel ein Fünftel pro Jahr.
 
 | Feld | Wert | KA-Feld |
 |------|------|---------|
-| Topfkultur geeignet | nicht belegt <!-- DATEN FEHLEN --> | `species.container_suitable` |
-| Empf. Topfvolumen (L) | nicht belegt | `species.recommended_container_volume_l` |
-| Min. Topftiefe (cm) | nicht belegt | `species.min_container_depth_cm` |
+| Topfkultur geeignet | <!-- DATEN FEHLEN: nicht belegt --> | `species.container_suitable` |
+| Empf. Topfvolumen (L) | <!-- DATEN FEHLEN: nicht belegt --> | `species.recommended_container_volume_l` |
+| Min. Topftiefe (cm) | <!-- DATEN FEHLEN: nicht belegt --> | `species.min_container_depth_cm` |
 | Wuchshöhe (cm) | 150–370 (150–250 [4]; 200–300, gelegentlich 500 [3]; 300–370 [2]) | `species.mature_height_cm` |
-| Wuchsbreite (cm) | 80–370 (80–120 [3]; 150–250 [4]; 300–370 [2]; Quellen weichen stark ab) | `species.mature_width_cm` |
-| Platzbedarf Freiland (cm) | nicht belegt <!-- DATEN FEHLEN --> | `species.spacing_cm` |
+| Wuchsbreite (cm) | <!-- DATEN FEHLEN: Quellen widersprechen sich: NaturaDB 80–120, RHS 150–250, NC State 300–370 --> | `species.mature_width_cm` |
+| Platzbedarf Freiland (cm) | <!-- DATEN FEHLEN: nicht belegt --> | `species.spacing_cm` |
 | Indoor-Anbau | no | `species.indoor_suitable` |
-| Balkon-/Terrassenanbau | nicht belegt | `species.balcony_suitable` |
+| Balkon-/Terrassenanbau | <!-- DATEN FEHLEN: nicht belegt --> | `species.balcony_suitable` |
 | Gewächshaus empfohlen | false | `species.greenhouse_recommended` |
 | Rankhilfe/Stütze nötig | false | `species.support_required` |
-| Substrat-Empfehlung (Topf) | nicht belegt (Freiland: fruchtbar, durchlässig [1][2]) | — |
+| Substrat-Empfehlung (Topf) | <!-- DATEN FEHLEN: nicht belegt (Freiland: fruchtbar, durchlässig [1][2]) --> | — |
 
 ### 1.7 Umgebungs-Physiologie & Standortqualität
 
 | Feld | Wert | KA-Feld |
 |------|------|---------|
-| Lichtkompensationspunkt min (LCP, PPFD µmol/m²/s) | nicht belegt <!-- DATEN FEHLEN --> | `species.light_compensation_point_ppfd_min` |
-| Lichtkompensationspunkt max (LCP, PPFD µmol/m²/s) | nicht belegt <!-- DATEN FEHLEN --> | `species.light_compensation_point_ppfd_max` |
+| Lichtkompensationspunkt min (LCP, PPFD µmol/m²/s) | <!-- DATEN FEHLEN: nicht belegt --> | `species.light_compensation_point_ppfd_min` |
+| Lichtkompensationspunkt max (LCP, PPFD µmol/m²/s) | <!-- DATEN FEHLEN: nicht belegt --> | `species.light_compensation_point_ppfd_max` |
 | Schatten-/Sonnentoleranz (shade tolerance) | partial_shade | `species.shade_tolerance` |
-| Effektive Wurzeltiefe (effective root depth, cm) | nicht belegt <!-- DATEN FEHLEN --> | `species.effective_root_depth_cm` |
-| Staunässe-Toleranz (waterlogging tolerance) | sensitive (verträgt schlechte Drainage nicht [2]) | `species.waterlogging_tolerance` |
-| Salztoleranz-Klasse (salt tolerance class) | nicht belegt <!-- DATEN FEHLEN --> | `species.salt_tolerance_class` |
-| Salztoleranz ECe-Schwelle (dS/m, Substrat-ECe) | nicht belegt <!-- DATEN FEHLEN --> | `species.salt_tolerance_ece_threshold_ds_m` |
-| Salztoleranz Slope (%/dS/m) | nicht belegt <!-- DATEN FEHLEN --> | `species.salt_tolerance_slope_pct` |
+| Effektive Wurzeltiefe (effective root depth, cm) | <!-- DATEN FEHLEN: nicht belegt --> | `species.effective_root_depth_cm` |
+| Staunässe-Toleranz (waterlogging tolerance) | <!-- DATEN FEHLEN: nur eine Quelle, NC State: verträgt schlechte Drainage nicht --> | `species.waterlogging_tolerance` |
+| Salztoleranz-Klasse (salt tolerance class) | <!-- DATEN FEHLEN: nicht belegt --> | `species.salt_tolerance_class` |
+| Salztoleranz ECe-Schwelle (dS/m, Substrat-ECe) | <!-- DATEN FEHLEN: nicht belegt --> | `species.salt_tolerance_ece_threshold_ds_m` |
+| Salztoleranz Slope (%/dS/m) | <!-- DATEN FEHLEN: nicht belegt --> | `species.salt_tolerance_slope_pct` |
 | Boden-pH-Vorzug (min–max) | sauer bis alkalisch vertragen [4], kalkhaltig bevorzugt [3]; Zahlenspanne nicht belegt <!-- DATEN FEHLEN --> | `species.soil_ph_preference` |
 
 ### 1.9 Pflanzabstand und Reihenabstand
 
 | Feld | Wert | KA-Feld |
 |------|------|---------|
-| Pflanzabstand in der Reihe (cm) | nicht belegt <!-- DATEN FEHLEN --> | `species.spacing_cm` |
+| Pflanzabstand in der Reihe (cm) | <!-- DATEN FEHLEN: nicht belegt --> | `species.spacing_cm` |
 | Reihenabstand (cm) | — (freie Pflanzung) | `species.row_spacing_cm` |
 | Quelle Abstände | — (RHS verweist auf die Endbreite laut Etikett [1]) | — |
 
@@ -150,7 +150,7 @@ Empfehlung: schrittweise über mehrere Jahre, im Zweifel ein Fünftel pro Jahr.
 
 | Feld | Wert | KA-Feld |
 |------|------|---------|
-| Lichtanspruch (Standort) | full_sun | `species.light_requirement` |
+| Lichtanspruch (Standort) | <!-- DATEN FEHLEN: Quellen nennen Sonne bis Halbschatten ohne klare Bevorzugung --> | `species.light_requirement` |
 | Schattentoleranz | partial_shade | `species.shade_tolerance` |
 | Quelle Lichtbedarf | RHS [1][4], NC State [2], NaturaDB [3] (mehr Sonne, mehr Blüten) | — |
 
@@ -162,9 +162,9 @@ Empfehlung: schrittweise über mehrere Jahre, im Zweifel ein Fünftel pro Jahr.
 
 | Phase | Dauer (Tage) | Reihenfolge | Terminal | Ernte erlaubt | Stresstoleranz |
 |-------|-------------|-------------|----------|---------------|----------------|
-| Blüte (Mai–Juni) | nicht belegt | 1 | false | false | nicht belegt |
-| Triebwachstum (Sommer) | nicht belegt | 2 | false | false | nicht belegt |
-| Winterruhe | nicht belegt | 3 | true | false | nicht belegt |
+| Blüte (Mai–Juni) | <!-- DATEN FEHLEN: nicht belegt --> | 1 | false | false | <!-- DATEN FEHLEN: nicht belegt --> |
+| Triebwachstum (Sommer) | <!-- DATEN FEHLEN: nicht belegt --> | 2 | false | false | <!-- DATEN FEHLEN: nicht belegt --> |
+| Winterruhe | <!-- DATEN FEHLEN: nicht belegt --> | 3 | true | false | <!-- DATEN FEHLEN: nicht belegt --> |
 
 <!-- DATEN FEHLEN: Phasendauern und Stresstoleranz -->
 
@@ -174,21 +174,21 @@ Empfehlung: schrittweise über mehrere Jahre, im Zweifel ein Fünftel pro Jahr.
 
 | Parameter | Wert | KA-Feld |
 |-----------|------|---------|
-| Licht PPFD (µmol/m²/s) | nicht belegt | `requirement_profiles.light_ppfd_target` |
-| DLI (mol/m²/Tag) | nicht belegt | `requirement_profiles.dli_target_mol` |
-| Photoperiode (Stunden) | nicht belegt | `requirement_profiles.photoperiod_hours` |
-| Temperatur Tag (°C) | nicht belegt | `requirement_profiles.temperature_day_c` |
-| Temperatur Nacht (°C) | nicht belegt | `requirement_profiles.temperature_night_c` |
-| Luftfeuchtigkeit Tag (%) | nicht belegt | `requirement_profiles.humidity_day_percent` |
-| Luftfeuchtigkeit Nacht (%) | nicht belegt | `requirement_profiles.humidity_night_percent` |
-| VPD-Ziel (kPa) | nicht belegt | `requirement_profiles.vpd_target_kpa` |
-| VPD-Schwelle (kPa) | nicht belegt | `requirement_profiles.vpd_threshold_kpa` |
-| VPD-Sensitivität (VPD sensitivity) | nicht belegt | `requirement_profiles.vpd_sensitivity` |
-| Photosynthese-T_opt (°C) | nicht belegt | `requirement_profiles.photosynthesis_temp_opt_c` |
-| Far-Red-Fraction FR/(R+FR) | nicht belegt | `requirement_profiles.far_red_fraction` |
-| CO₂ (ppm) | nicht belegt | `requirement_profiles.co2_ppm` |
-| Gießintervall (Tage) | nicht belegt | `requirement_profiles.irrigation_frequency_days` |
-| Gießmenge (ml/Pflanze) | nicht belegt | `requirement_profiles.irrigation_volume_ml_per_plant` |
+| Licht PPFD (µmol/m²/s) | <!-- DATEN FEHLEN: nicht belegt --> | `requirement_profiles.light_ppfd_target` |
+| DLI (mol/m²/Tag) | <!-- DATEN FEHLEN: nicht belegt --> | `requirement_profiles.dli_target_mol` |
+| Photoperiode (Stunden) | <!-- DATEN FEHLEN: nicht belegt --> | `requirement_profiles.photoperiod_hours` |
+| Temperatur Tag (°C) | <!-- DATEN FEHLEN: nicht belegt --> | `requirement_profiles.temperature_day_c` |
+| Temperatur Nacht (°C) | <!-- DATEN FEHLEN: nicht belegt --> | `requirement_profiles.temperature_night_c` |
+| Luftfeuchtigkeit Tag (%) | <!-- DATEN FEHLEN: nicht belegt --> | `requirement_profiles.humidity_day_percent` |
+| Luftfeuchtigkeit Nacht (%) | <!-- DATEN FEHLEN: nicht belegt --> | `requirement_profiles.humidity_night_percent` |
+| VPD-Ziel (kPa) | <!-- DATEN FEHLEN: nicht belegt --> | `requirement_profiles.vpd_target_kpa` |
+| VPD-Schwelle (kPa) | <!-- DATEN FEHLEN: nicht belegt --> | `requirement_profiles.vpd_threshold_kpa` |
+| VPD-Sensitivität (VPD sensitivity) | <!-- DATEN FEHLEN: nicht belegt --> | `requirement_profiles.vpd_sensitivity` |
+| Photosynthese-T_opt (°C) | <!-- DATEN FEHLEN: nicht belegt --> | `requirement_profiles.photosynthesis_temp_opt_c` |
+| Far-Red-Fraction FR/(R+FR) | <!-- DATEN FEHLEN: nicht belegt --> | `requirement_profiles.far_red_fraction` |
+| CO₂ (ppm) | <!-- DATEN FEHLEN: nicht belegt --> | `requirement_profiles.co2_ppm` |
+| Gießintervall (Tage) | <!-- DATEN FEHLEN: nicht belegt --> | `requirement_profiles.irrigation_frequency_days` |
+| Gießmenge (ml/Pflanze) | <!-- DATEN FEHLEN: nicht belegt --> | `requirement_profiles.irrigation_volume_ml_per_plant` |
 
 <!-- DATEN FEHLEN -->
 
@@ -196,7 +196,7 @@ Empfehlung: schrittweise über mehrere Jahre, im Zweifel ein Fünftel pro Jahr.
 
 | Phase | NPK-Verhältnis | EC (mS) | pH | Ca (ppm) | Mg (ppm) | S (ppm) | Fe (ppm) | Mn (ppm) | Zn (ppm) | Cu (ppm) | Mo (ppm) |
 |-------|----------------|---------|-----|----------|----------|---------|----------|----------|----------|----------|----------|
-| alle | nicht belegt | nicht belegt | nicht belegt | – | – | – | – | – | – | – | – |
+| alle | <!-- DATEN FEHLEN: nicht belegt --> | <!-- DATEN FEHLEN: nicht belegt --> | <!-- DATEN FEHLEN: nicht belegt --> | – | – | – | – | – | – | – | – |
 
 <!-- DATEN FEHLEN -->
 
@@ -210,8 +210,8 @@ Empfehlung: schrittweise über mehrere Jahre, im Zweifel ein Fünftel pro Jahr.
 
 | Produkt | Marke | Typ | Ausbringrate | Saison | Geeignet für |
 |---------|-------|-----|-------------|--------|-------------|
-| Gut verrotteter Kompost oder Mist | eigen | organisch | nicht belegt | zur Pflanzung [1] | Bodenverbesserung |
-| Mulch | — | organisch | nicht belegt | Spätherbst bis Spätwinter [1] | Feuchte, Unkrautunterdrückung |
+| Gut verrotteter Kompost oder Mist | eigen | organisch | <!-- DATEN FEHLEN: nicht belegt --> | zur Pflanzung [1] | Bodenverbesserung |
+| Mulch | — | organisch | <!-- DATEN FEHLEN: nicht belegt --> | Spätherbst bis Spätwinter [1] | Feuchte, Unkrautunterdrückung |
 
 Produktbezogene Düngerempfehlungen sind nicht belegt. <!-- DATEN FEHLEN -->
 
@@ -219,7 +219,7 @@ Produktbezogene Düngerempfehlungen sind nicht belegt. <!-- DATEN FEHLEN -->
 
 | Zeitpunkt | NPK-Fokus | Produkt | Menge | Hinweis |
 |-----------|-----------|---------|-------|---------|
-| nicht belegt | — | — | — | <!-- DATEN FEHLEN --> |
+| <!-- DATEN FEHLEN: nicht belegt --> | — | — | — | <!-- DATEN FEHLEN --> |
 
 ### 3.3 Besondere Hinweise zur Düngung
 
@@ -233,15 +233,15 @@ Ein Düngeprogramm ist aus den Quellen nicht ableitbar.
 
 | Feld | Wert | KA-Feld |
 |------|------|---------|
-| Pflege-Stil | nicht belegt <!-- DATEN FEHLEN --> | `care_profiles.care_style` |
-| Gießintervall Sommer (Tage) | nicht belegt | `care_profiles.watering_interval_days` |
-| Winter-Multiplikator | nicht belegt | `care_profiles.winter_watering_multiplier` |
-| Gießmethode | nicht belegt | `care_profiles.watering_method` |
-| Wasserqualität-Hinweis | nicht belegt | `care_profiles.water_quality_hint` |
-| Düngeintervall (Tage) | nicht belegt | `care_profiles.fertilizing_interval_days` |
-| Dünge-Aktivmonate | nicht belegt | `care_profiles.fertilizing_active_months` |
+| Pflege-Stil | <!-- DATEN FEHLEN: nicht belegt --> | `care_profiles.care_style` |
+| Gießintervall Sommer (Tage) | <!-- DATEN FEHLEN: nicht belegt --> | `care_profiles.watering_interval_days` |
+| Winter-Multiplikator | <!-- DATEN FEHLEN: nicht belegt --> | `care_profiles.winter_watering_multiplier` |
+| Gießmethode | <!-- DATEN FEHLEN: nicht belegt --> | `care_profiles.watering_method` |
+| Wasserqualität-Hinweis | <!-- DATEN FEHLEN: nicht belegt --> | `care_profiles.water_quality_hint` |
+| Düngeintervall (Tage) | <!-- DATEN FEHLEN: nicht belegt --> | `care_profiles.fertilizing_interval_days` |
+| Dünge-Aktivmonate | <!-- DATEN FEHLEN: nicht belegt --> | `care_profiles.fertilizing_active_months` |
 | Umtopfintervall (Monate) | — (Freilandgehölz) | `care_profiles.repotting_interval_months` |
-| Schädlingskontroll-Intervall (Tage) | nicht belegt | `care_profiles.pest_check_interval_days` |
+| Schädlingskontroll-Intervall (Tage) | <!-- DATEN FEHLEN: nicht belegt --> | `care_profiles.pest_check_interval_days` |
 | Luftfeuchtigkeitsprüfung | false | `care_profiles.humidity_check_enabled` |
 
 ### 4.2 Pflegearbeiten im Jahresverlauf
@@ -271,18 +271,18 @@ Ein Düngeprogramm ist aus den Quellen nicht ableitbar.
 | Schädling | Wissenschaftl. Name | Symptome | Betroffene Teile | Anfällige Phasen | Erkennungsschwierigkeit |
 |-----------|-------------------|----------|-------------------|-------------------|------------------------|
 | Schwarze Bohnenlaus (Winter- und Frühjahrswirt) [1] | Aphis fabae | Kolonien, gerollte Blätter; meist tolerierbar | leaf, shoot | Frühjahr, Frühsommer | easy |
-| Schildläuse [2] | Coccoidea | nicht belegt | stem | nicht belegt | nicht belegt |
-| Minierfliegen und andere Blattminierer [2] | nicht belegt | nicht belegt | leaf | vegetative | nicht belegt |
-| Nematoden [2] | Nematoda | nicht belegt | nicht belegt | nicht belegt | nicht belegt |
+| Schildläuse [2] | Coccoidea | <!-- DATEN FEHLEN: nicht belegt --> | stem | <!-- DATEN FEHLEN: nicht belegt --> | <!-- DATEN FEHLEN: nicht belegt --> |
+| Minierfliegen und andere Blattminierer [2] | <!-- DATEN FEHLEN: nicht belegt --> | <!-- DATEN FEHLEN: nicht belegt --> | leaf | vegetative | <!-- DATEN FEHLEN: nicht belegt --> |
+| Nematoden [2] | Nematoda | <!-- DATEN FEHLEN: nicht belegt --> | <!-- DATEN FEHLEN: nicht belegt --> | <!-- DATEN FEHLEN: nicht belegt --> | <!-- DATEN FEHLEN: nicht belegt --> |
 
 ### 5.2 Häufige Krankheiten
 
 | Krankheit | Erregertyp | Symptome | Auslöser | Inkubation (Tage) | Anfällige Phasen |
 |-----------|-----------|----------|----------|-------------------|------------------|
-| Blattflecken [2] | nicht belegt | nicht belegt | nicht belegt | nicht belegt | vegetative |
-| Echter Mehltau [2] | fungal | nicht belegt | nicht belegt | nicht belegt | vegetative |
-| Rost [2] | fungal | nicht belegt | nicht belegt | nicht belegt | vegetative |
-| Rindenkrebs (canker) [2] | nicht belegt | nicht belegt | nicht belegt | nicht belegt | alle |
+| Blattflecken [2] | <!-- DATEN FEHLEN: nicht belegt --> | <!-- DATEN FEHLEN: nicht belegt --> | <!-- DATEN FEHLEN: nicht belegt --> | <!-- DATEN FEHLEN: nicht belegt --> | vegetative |
+| Echter Mehltau [2] | fungal | <!-- DATEN FEHLEN: nicht belegt --> | <!-- DATEN FEHLEN: nicht belegt --> | <!-- DATEN FEHLEN: nicht belegt --> | vegetative |
+| Rost [2] | fungal | <!-- DATEN FEHLEN: nicht belegt --> | <!-- DATEN FEHLEN: nicht belegt --> | <!-- DATEN FEHLEN: nicht belegt --> | vegetative |
+| Rindenkrebs (canker) [2] | <!-- DATEN FEHLEN: nicht belegt --> | <!-- DATEN FEHLEN: nicht belegt --> | <!-- DATEN FEHLEN: nicht belegt --> | <!-- DATEN FEHLEN: nicht belegt --> | alle |
 
 ### 5.3 Behandlungsmethoden
 
@@ -294,7 +294,7 @@ Ein Düngeprogramm ist aus den Quellen nicht ableitbar.
 
 | Nützling | Wissenschaftl. Name | Ziel-Schädling | Ausbringrate/m² | Etablierungszeit |
 |----------|--------------------|----------------|-----------------|------------------|
-| nicht belegt | — | — | — | — |
+| <!-- DATEN FEHLEN: nicht belegt --> | — | — | — | — |
 
 ---
 
@@ -304,7 +304,7 @@ Ein Düngeprogramm ist aus den Quellen nicht ableitbar.
 
 | Partner | Wissenschaftl. Name | Kompatibilitäts-Score | Nutzen | KA-Edge |
 |---------|-------------------|----------------------|--------|---------|
-| nicht belegt | — | — | <!-- DATEN FEHLEN --> | `compatible_with` |
+| <!-- DATEN FEHLEN: nicht belegt --> | — | — | <!-- DATEN FEHLEN --> | `compatible_with` |
 
 ---
 
@@ -322,7 +322,7 @@ Ein Düngeprogramm ist aus den Quellen nicht ableitbar.
 
 ```csv
 scientific_name,common_names,family,genus,cycle_type,photoperiod_type,growth_habit,root_type,hardiness_zones,allelopathy_score,native_habitat,container_suitable,recommended_container_volume_l,min_container_depth_cm,mature_height_cm,mature_width_cm,spacing_cm,indoor_suitable,balcony_suitable,greenhouse_recommended,support_required,nutrient_demand_level,green_manure_suitable,frost_sensitivity,bloom_months
-Philadelphus coronarius,"Europäischer Pfeifenstrauch;Bauernjasmin;Fragrant Mock Orange",Hydrangeaceae,Philadelphus,perennial,,shrub,fibrous,"4a;4b;5a;5b;6a;6b;7a;7b;8a;8b",,,,,,370,370,,no,,false,false,,false,hardy,"5;6"
+Philadelphus coronarius,"Europäischer Pfeifenstrauch;Bauernjasmin;Fragrant Mock Orange",Hydrangeaceae,Philadelphus,perennial,,shrub,,"5a;5b;6a;6b;7a;7b;8a;8b",,"Nordosttürkei bis Kaukasus",,,,370,,,no,,false,false,,false,hardy,"5;6"
 ```
 
 ---
@@ -335,3 +335,14 @@ Philadelphus coronarius,"Europäischer Pfeifenstrauch;Bauernjasmin;Fragrant Mock
 4. [RHS: Philadelphus coronarius, Pflanzendetails](https://www.rhs.org.uk/plants/92563/wd/details)
 5. [Gartenakademie Rheinland-Pfalz: Schnittkurs "Aufbaukurs" (Unterlage von 2001)](https://www.gartenakademie.rlp.de/Internet/global/Themen.nsf/(Web_P_GA_XP_Boden_Pflanze)/2F98103E0DA1B202C12571490037743C/$FILE/Aufbaukurs%20Schnitt%20fuer%20Kommunalbedienstete%20mit%20Bilder.pdf)
 6. [Pet Poison Helpline: Mock Orange](https://www.petpoisonhelpline.com/poison/mock-orange/)
+
+**Einstufungen der App ohne Quellenanspruch:** Pflanzentyp, Rückschnitt-Typ, Lebenszyklus, Blühstrategie, Eignung für Indoor und Gewächshaus, Rankhilfe, Gründüngung, Umtopfintervall, Luftfeuchtigkeitsprüfung, die Winterhärte-Einstufung und Winter-Maßnahme in Abschnitt 4.3 sowie Felder mit „—“ sind aus der Wuchsform abgeleitet. Das Winterhärte-Detail gibt die genannte Quelle wieder.
+
+### Wahrscheinliche Werte
+
+- USDA Zonen: 5a–8b (NC State 4–8; NaturaDB bis Zone 5) (Quellen 2, 3)
+- Heimat: Nordosttürkei bis Kaukasus (Quellen 2, 4)
+- Blütemonate: 5, 6 (weiß, duftend) (Quellen 2, 4)
+- Schwierigkeit: easy (bewurzelt meist leicht; Blüte nach zwei bis drei Jahren) (Quellen 1, 3)
+- Rückschnitt-Monate: 6, 7 (direkt nach der Blüte) (Quellen 1, 2)
+- Wuchshöhe (cm): 150–370 (150–250; 200–300, gelegentlich 500; 300–370) (Quellen 2, 3, 4)

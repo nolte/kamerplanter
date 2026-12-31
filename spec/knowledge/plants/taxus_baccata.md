@@ -28,7 +28,7 @@
 | Blühstrategie (flowering strategy) | polycarpic | `lifecycle_configs.flowering_strategy` |
 | Photoperiode | <!-- DATEN FEHLEN: nicht belegt --> | `lifecycle_configs.photoperiod_type` |
 | GDD-Basistemperatur (base temp, °C) | <!-- DATEN FEHLEN: nicht belegt --> | `species.base_temp` |
-| Lebensdauer (Jahre) | mehrere Jahrhunderte (mindestens 600; nur Wikipedia gelesen) | `lifecycle_configs.typical_lifespan_years` |
+| Lebensdauer (Jahre) | <!-- DATEN FEHLEN: nur Wikipedia gelesen, dort mindestens 600 --> | `lifecycle_configs.typical_lifespan_years` |
 | Dormanz erforderlich (dormancy required) | <!-- DATEN FEHLEN: nicht belegt --> | `lifecycle_configs.dormancy_required` |
 | Vernalisation erforderlich (vernalization / chilling) | <!-- DATEN FEHLEN: nicht belegt --> | `lifecycle_configs.vernalization_required` |
 | Chilling-Mindestdauer (Tage) | <!-- DATEN FEHLEN: nicht belegt --> | `lifecycle_configs.vernalization_min_days` |
@@ -92,7 +92,7 @@
 |------------|-----------------|------------------------|----------|
 | Formschnitt (nur Zuwachs) | sehr gut | 7–8; alternativ/zusätzlich 4 | 1–2 Schnitte je Jahr (RHS: Sommer und Herbst; Gartenakademie RLP für Nadelgehölze: April, zweiter Schnitt Juli/August). Unten breiter als oben halten |
 | Aufbauschnitt | gut | 6–8 | In den ersten zwei Jahren Leittrieb nicht kappen, nur sparrige Seitentriebe einkürzen (RHS, immergrüne Nadelgehölze) |
-| Verjüngungsschnitt / auf den Stock setzen | gut, auch ins alte Holz | 3–4 (vor bzw. zu Beginn des Austriebs) | Bis etwa 50 % in Höhe oder Breite in einem Schnitt möglich; bei stärkerem Eingriff auf 2–3 Jahre verteilen (erst eine Seite, dann die andere, dann die Höhe). Danach bei Trockenheit wässern und mulchen (RHS) |
+| Verjüngungsschnitt / auf den Stock setzen | gut, auch ins alte Holz | 2 (vor dem Austrieb, vor Beginn der Verbotszeit am 1. März). Die RHS nennt für Immergrüne die Mitte des Frühjahrs; das ist die britische Sicht und fällt in Deutschland in die Verbotszeit | Bis etwa 50 % in Höhe oder Breite in einem Schnitt möglich; bei stärkerem Eingriff auf 2–3 Jahre verteilen (erst eine Seite, dann die andere, dann die Höhe). Danach bei Trockenheit wässern und mulchen (RHS) |
 
 **Vermeiden:** Radikalen Komplettschnitt geschwächter Pflanzen; Schnittgut in Reichweite von Kindern, Hunden, Katzen oder Weidetieren; Arbeiten ohne Handschuhe.
 
@@ -107,7 +107,7 @@
 | Min. Topftiefe (cm) | <!-- DATEN FEHLEN: nicht belegt --> | `species.min_container_depth_cm` |
 | Wuchshöhe (cm) | 900–2000 (ungeschnitten) | `species.mature_height_cm` |
 | Wuchsbreite (cm) | 500–800 und mehr (ungeschnitten) | `species.mature_width_cm` |
-| Platzbedarf Freiland (cm) | 45–60 (Hecke) | `species.spacing_cm` |
+| Platzbedarf Freiland (cm) | <!-- DATEN FEHLEN: nur eine Quelle, RHS nennt 45–60 für Hecken --> | `species.spacing_cm` |
 | Indoor-Anbau | no | `species.indoor_suitable` |
 | Balkon-/Terrassenanbau | <!-- DATEN FEHLEN: nicht belegt --> | `species.balcony_suitable` |
 | Gewächshaus empfohlen | false | `species.greenhouse_recommended` |
@@ -132,7 +132,7 @@
 
 | Feld | Wert | KA-Feld |
 |------|------|---------|
-| Pflanzabstand in der Reihe (cm) | 45–60 | `species.spacing_cm` |
+| Pflanzabstand in der Reihe (cm) | <!-- DATEN FEHLEN: nur eine Quelle, RHS nennt 45–60 für Hecken --> | `species.spacing_cm` |
 | Reihenabstand (cm) | — (freie Pflanzung, keine Reihenkultur) | `species.row_spacing_cm` |
 | Quelle Abstände | [RHS — Hedges: Selection Tips](https://www.rhs.org.uk/plants/types/hedges/choosing) (Code 4–6; bei armem Boden etwas enger) | — |
 
@@ -224,7 +224,7 @@ Keine artspezifischen Angaben belegt. Bei Bedarf nach Bodenprobe düngen.
 
 | Monat | Arbeitsschritt | Beschreibung | Priorität |
 |-------|---------------|--------------|-----------|
-| Mär–Apr | Verjüngungsschnitt | Nur bei Bedarf; care_hints.yaml beachten | niedrig |
+| Feb | Verjüngungsschnitt | Nur bei Bedarf; bis Ende Februar abschließen (§ 39 BNatSchG), siehe care_hints.yaml | niedrig |
 | Apr | Erster Formschnitt (optional) | Nur Zuwachs | niedrig |
 | Jul–Aug | Formschnitt | Hauptschnitt, Schnittgut vollständig entfernen | hoch |
 | Sep–Okt | Samenmäntel prüfen | Fruchtende Triebe entfernen, wenn Kinder oder Tiere Zugang haben | mittel |
@@ -311,7 +311,7 @@ Keine artspezifischen Angaben belegt. Bei Bedarf nach Bodenprobe düngen.
 
 ```csv
 scientific_name,common_names,family,genus,cycle_type,photoperiod_type,growth_habit,root_type,hardiness_zones,allelopathy_score,native_habitat,container_suitable,recommended_container_volume_l,min_container_depth_cm,mature_height_cm,mature_width_cm,spacing_cm,indoor_suitable,balcony_suitable,greenhouse_recommended,support_required,nutrient_demand_level,green_manure_suitable,frost_sensitivity,bloom_months
-Taxus baccata,"Europäische Eibe;Gemeine Eibe;English Yew",Taxaceae,Taxus,perennial,,tree,,"6a;6b;7a;7b",,"Europa, Nordafrika, Südwestasien",,,,1500,600,45,no,,false,false,,false,hardy,"3;4"
+Taxus baccata,"Europäische Eibe;Gemeine Eibe;English Yew",Taxaceae,Taxus,perennial,,tree,,"6a;6b;7a;7b",,"Europa, Nordafrika, Südwestasien",,,,1500,600,,no,,false,false,,false,hardy,"3;4"
 ```
 
 ---
@@ -335,3 +335,15 @@ Gelesen (Seitenabruf):
 13. [Oregon State — Taxus baccata](https://landscapeplants.oregonstate.edu/plants/taxus-baccata) — Zonen, Wuchs, Zweihäusigkeit
 14. [InfoFlora — Taxus baccata](https://www.infoflora.ch/de/flora/taxus-baccata.html) — Blütezeit, Höhe
 15. [Wikipedia — Taxus baccata](https://en.wikipedia.org/wiki/Taxus_baccata) — nur Alter, Pollen
+16. [Vetmeduni Wien — Folder „Giftige Gartenpflanzen für Tiere“ (PDF)](https://www.vetmeduni.ac.at/fileadmin/v/tierernaehrung/Folder_Giftpflanzen_VetmeduniVienna.pdf) — alle Tiere empfindlich, besonders Pferde
+
+**Einstufungen der App ohne Quellenanspruch:** Pflanzentyp, Rückschnitt-Typ, Lebenszyklus, Blühstrategie, Eignung für Indoor und Gewächshaus, Rankhilfe, Gründüngung, Umtopfintervall, Luftfeuchtigkeitsprüfung, die Winterhärte-Einstufung und Winter-Maßnahme in Abschnitt 4.3 sowie Felder mit „—“ sind aus der Wuchsform abgeleitet. Das Winterhärte-Detail gibt die genannte Quelle wieder.
+
+### Wahrscheinliche Werte
+
+- USDA Zonen: 6a–7b (NC State; Oregon State: winterhart bis Zone (5)6) (Quellen 12, 13)
+- Rückschnitt-Monate: 7, 8 (Formschnitt; optional zusätzlich 4) (Quellen 3, 7)
+- Wuchshöhe (cm): 900–2000 (ungeschnitten) (Quellen 12, 13)
+- Wuchsbreite (cm): 500–800 und mehr (ungeschnitten) (Quellen 12, 13)
+- Schatten-/Sonnentoleranz: deep_shade (Quellen 1, 13)
+- Staunässe-Toleranz: sensitive (Quellen 1, 12)

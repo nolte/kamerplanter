@@ -1,9 +1,10 @@
 # Anforderungen — Garten- und Gehölzpflege
 
-**Status:** Entwurf 0.4, 2026-12-30. Grundsatzentscheidungen und Startumfang stehen (§7).
-**Zielgruppe:** `spec/target-audiences/UZG-010_Hausgartenbesitzer.md`
+**Status:** Entwurf 0.5, 2026-12-31. Grundsatzentscheidungen und Startumfang stehen (§7).
+**Zielgruppe:** `spec/target-audiences/UZG-010_Hausgartenbesitzer.md`. Diese Gruppe ist beobachtet, nicht aktiv.
+**Aktive Hauptgruppe und Bedarfs-ID:** offen. Keine Bedarfs-ID der aktiven Gruppen (`spec/target-audiences/README.md`) deckt Hecken und Sträucher ab; am nächsten liegt ZG-002. Vor REQ-057 muss der Betreiber die Gruppe aktivieren oder einen Bedarf ergänzen. Zu beachten sind die No-Gos N1 (Empfehlung passt nicht zu Klima oder Frost), N2 (eine Regel sperrt, statt zu beraten) und N3 (Erfassung je Einzelpflanze).
 **Tätigkeiten:** `project/requirements/garden-activity-catalog.md`
-**Nächster Schritt:** offene Rechtsfragen und Datenkonflikte (§6.7) klären, danach REQ-057.
+**Nächster Schritt:** Zielgruppe festlegen, offene Rechtsfragen und Datenkonflikte (§6.6, §6.7) klären, danach REQ-057.
 
 ## 1. Ziel
 
@@ -24,7 +25,7 @@ Gemessen auf `develop` bei `2ab993941`.
 | `Site` | GPS (daraus Hemisphäre), Winterhärtezone, Frosttermine | **Kein Land, kein Bundesland** |
 | Naturschutzrecht | In keiner REQ enthalten | Vollständig neu |
 
-**Bestehender Datenkonflikt:** Der Steckbrief `ligustrum_vulgare.md` (Zeile 248) empfiehlt für März einen „starken Verjüngungsschnitt". Bei Hecken fällt das in die Verbotszeit nach § 39 BNatSchG. Alle Gehölz-Steckbriefe sind darauf zu prüfen.
+**Behobener Datenkonflikt:** Einige Steckbriefe legten den starken Verjüngungsschnitt in den März oder später, zum Beispiel `ligustrum_vulgare.md`, Eibe und Kirschlorbeer. Bei Hecken fällt das in die Verbotszeit nach § 39 BNatSchG. Die Termine stehen jetzt im Februar; abweichende britische Angaben sind als solche gekennzeichnet.
 
 ## 3. Funktionskatalog
 
@@ -148,7 +149,7 @@ Die Seed-Grundlagen liegen in `src/backend/app/migrations/seed_data/`, die Schem
 | `care_hints.yaml` | `care_hints.schema.yaml` | 10 Hinweise in 6 Themen, mit Norm, Quelle und Lesedatum |
 | `jurisdictions.yaml` | `jurisdictions.schema.yaml` | Deutschland mit 16 Ländern, Österreich, Schweiz, je mit Prüfstand |
 
-Gemeinsame Definitionen stehen in `garden_care_defs.schema.yaml`. Querverweise prüft `tests/unit/migrations/test_garden_care_seeds.py`.
+Gemeinsame Definitionen stehen in `garden_care_defs.schema.yaml`. Querverweise prüft `tests/unit/migrations/test_garden_care_seeds.py`. Derselbe Test stellt sicher, dass keine Verjüngung und kein Schnitt auf den Stock einen Monat zwischen März und September trägt.
 
 **Noch wird keine dieser Dateien geladen.** `activities.yaml` bleibt der aktive Katalog. Beim Bau des Loaders gehen beide in einen Katalog über; `overlaps_activity` markiert die vier Überschneidungen.
 
@@ -160,19 +161,28 @@ Das Schema trennt, wie gut ein Wert belegt ist (`status`) und wer ihn geprüft h
 
 - **Belege:** Für Tätigkeiten und Schnittprofile wurden Fachquellen gelesen. Kein Eintrag ist als Ganzes dreifach belegt, deshalb steht nirgends `sourced`. Den Stand je Wert nennen die Belegdateien `spec/analysis/garden-*-evidence*.md`.
 - **KI-Prüfung:** Ein Agrarbiologie-Agent hat alles geprüft. Berichte: `spec/analysis/agrobiology-review-garden-*.md`.
+- **Steckbriefe:** Ein Wert steht nur mit mindestens zwei übereinstimmenden Quellen im Feld. Werte mit genau zwei Quellen listet jeder neue Steckbrief unter „Wahrscheinliche Werte“; einzelne oder widersprüchliche Angaben stehen nur als zugeordnete Notiz.
 - **Fachperson:** Noch keine Prüfung. Die App darf die Daten nicht als fachlich validiert bezeichnen.
 
 **Muss eine Fachperson entscheiden:**
 
 | Thema | Vorläufiger Stand |
 |-------|-------------------|
+| Grenze zwischen schonendem Pflegeschnitt und Auslichten (§ 39 Abs. 5 BNatSchG, juristisch) | „eingeschränkt“ statt „verboten“ |
+| Ist ein Privatgarten eine „gärtnerisch genutzte Grundfläche“ (juristisch)? | Hinweis, keine Freigabe |
 | Zeitraum der Kronenpflege | Juni bis August; Vogelschutz spricht für den Winter |
 | Späte Pflaumen und Zwetschgen | kein automatischer Termin, Quellen widersprechen sich |
+| Steinobst erziehen | Juli bis August; die RHS schneidet junge Bäume im zeitigen Frühjahr, Pflaumen nach dem Knospenaufbruch. Keine Quelle nennt den Sommer für die Erziehung |
 | Verjüngung bei Kornelkirsche, Rotbuche, Rhododendron, veredeltem Flieder | bei der Kornelkirsche ausgeschlossen |
 | Winterauslichten bei Schneeball und Weigelie | gesperrt, Schnitt nach der Blüte |
 | Heckenschnitt im August | erlaubt bis Monatsende |
 | Schnittmonate Rhododendron und Bauernhortensie | schwach belegt |
-| Giftigkeit und Winterhärte Kirschlorbeer | vorsorglich „stark giftig“ und schutzbedürftig |
+| Schweregrad Kirschlorbeer | unbekannt: Gesundheit.gv.at „mäßig“, NC State „high“, VetPharm Zürich „stark giftig ++“. Bis zur Prüfung wie stark giftig behandeln |
+| Winterhärte Kirschlorbeer | Frostempfindlichkeit offen (RHS H5), Überwinterung vorsorglich mit Schutz |
+| Kornelkirsche: Giftigkeit | unbekannt; nur PFAF nennt „keine bekannten Gefahren“ |
+| Süßkirsche und Pflaume: Schweregrad, Pflaume auch für Kinder | unbekannt; Hund und Katze sind belegt, die Kirsche für Kinder nur wahrscheinlich |
+| Lebensbaum für Hund und Katze, Schweregrad | unbekannt; BfR warnt allgemein für Tiere |
+| Rispenhortensie: Schweregrad | unbekannt; „low“ gilt nur für die Gattung |
 
 **Schnitt und Verbotszeit:** Viele fachlich empfohlene Schnitte liegen zwischen dem 1. März und dem 30. September und gehen über den reinen Formschnitt hinaus, zum Beispiel bei Forsythie, Flieder und Rosen. Ob das noch „schonende Form- und Pflegeschnitte" sind, ist rechtlich nicht geklärt. Die Hinweise stufen sie deshalb als „eingeschränkt" ein, nicht als „verboten".
 
@@ -180,9 +190,8 @@ Das Schema trennt, wie gut ein Wert belegt ist (`status`) und wer ihn geprüft h
 
 - **Aktive Seeds widersprechen den Belegen:** Kornelkirsche (Schnitt November bis Januar), Buchsbaum (September), Apfel (Januar).
 - **Neue Arten:** Zwölf Steckbriefe sind angelegt, die Arten aber noch nicht als Seed. Erst danach können sie Schnittprofile bekommen. Beim Lebensbaum ist das wichtig, weil er aus altem Holz nicht wieder austreibt.
-- **Fehlende Giftigkeitsangaben:** `Species.toxicity` kennt je Gruppe nur giftig oder nicht giftig (`src/backend/app/domain/models/species.py:289`). Fehlt die Angabe ganz, zeigt `ToxicityBadge.tsx` nichts an, genau wie bei ungiftigen Arten. Vor dem Seed der neuen Arten braucht das Modell „unbekannt".
-- **Betrifft auch den aktiven Katalog:** 41 vorhandene Arten sind laut Steckbrief giftig, ihre Seeds enthalten aber keine Angabe. Elf davon stuft der Steckbrief als stark giftig ein, zum Beispiel Christrose, Lupine und Rhododendron. Das ist ein eigener Fehler außerhalb der Gartenpflege (#3456).
-- **Steinobst erziehen:** Der Sommertermin Juli bis August ist eine Annahme ohne Quelle.
+- **Giftigkeit beim Seed der neuen Arten:** Seit #3456 kennt das Modell „unbekannt“ (`null`), und die App zeigt es an. Fehlende Angaben der Steckbriefe werden als unbekannt übernommen, nie als „nicht giftig“. `test_fact_sheet_toxicity_reaches_the_seeds.py` führt die zwölf Steckbriefe ohne Seed in einer Liste, die nur kürzer werden darf.
+- **Kornelkirsche auf bestehenden Installationen:** Der Seed nennt die Art nicht mehr „nicht giftig“. Wer Migration v0121 schon ausgeführt hat, behält den alten Wert, weil der Start keine Werte löscht. Dafür braucht es eine neue Migration.
 - **Gestaffelte Verjüngung:** Das Schema kann „nur über mehrere Jahre" noch nicht ausdrücken. Betroffen sind Bauernhortensie, Rhododendron und Flieder.
 
 ## 7. Entscheidungen

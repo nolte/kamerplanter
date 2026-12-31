@@ -74,14 +74,14 @@
 
 | Feld | Wert | KA-Feld |
 |------|------|---------|
-| Giftig für Katzen | false | `species.toxicity.is_toxic_cats` |
-| Giftig für Hunde | false | `species.toxicity.is_toxic_dogs` |
-| Giftig für Kinder | false | `species.toxicity.is_toxic_children` |
-| Giftige Pflanzenteile | keine (reife Früchte essbar) | `species.toxicity.toxic_parts` |
-| Giftige Inhaltsstoffe | keine bekannt | `species.toxicity.toxic_compounds` |
-| Schweregrad | none | `species.toxicity.severity` |
-| Kontaktallergen | false | `species.allergen_info.contact_allergen` |
-| Pollenallergen | false | `species.allergen_info.pollen_allergen` |
+| Giftig für Katzen | unknown <!-- DATEN FEHLEN --> | `species.toxicity.is_toxic_cats` |
+| Giftig für Hunde | unknown <!-- DATEN FEHLEN --> | `species.toxicity.is_toxic_dogs` |
+| Giftig für Kinder | unknown <!-- DATEN FEHLEN --> | `species.toxicity.is_toxic_children` |
+| Giftige Pflanzenteile | unknown <!-- DATEN FEHLEN: nicht belegt; dass reife Früchte gegessen werden, sagt nichts über Haustiere --> | `species.toxicity.toxic_parts` |
+| Giftige Inhaltsstoffe | unknown <!-- DATEN FEHLEN --> | `species.toxicity.toxic_compounds` |
+| Schweregrad | unknown <!-- DATEN FEHLEN: nur eine Quelle, PFAF schreibt „Known Hazards: None known“; das ist kein Freibrief --> | `species.toxicity.severity` |
+| Kontaktallergen | unknown <!-- DATEN FEHLEN --> | `species.allergen_info.contact_allergen` |
+| Pollenallergen | unknown <!-- DATEN FEHLEN --> | `species.allergen_info.pollen_allergen` |
 
 ### 1.5 Rückschnitt
 

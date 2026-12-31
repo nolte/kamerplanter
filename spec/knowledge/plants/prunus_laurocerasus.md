@@ -35,7 +35,7 @@
 | Chilling-Mindestdauer (Tage) | <!-- DATEN FEHLEN: nicht belegt --> | `lifecycle_configs.vernalization_min_days` |
 | Kritische Tageslänge (h) | <!-- DATEN FEHLEN: nicht belegt --> | `lifecycle_configs.critical_day_length_hours` |
 | USDA Zonen | 6a–8b | `species.hardiness_zones` |
-| Frostempfindlichkeit | moderate | `species.frost_sensitivity` |
+| Frostempfindlichkeit | <!-- DATEN FEHLEN: Einordnung offen: RHS H5, NC State und Oregon State ab Zone 6; nach langen kalten Wintern sind Schäden möglich --> | `species.frost_sensitivity` |
 | Winterhärte-Detail | RHS H5 (in Großbritannien meist auch in strengen Wintern hart); nach langen kalten Wintern sind Schäden möglich; Sorten unterscheiden sich | `species.hardiness_detail` |
 | Heimat | Südlicher Balkan, Kleinasien | `species.native_habitat` |
 | Allelopathie-Score | <!-- DATEN FEHLEN: nicht belegt --> | `species.allelopathy_score` |
@@ -70,14 +70,14 @@
 | Giftig für Kinder | true | `species.toxicity.is_toxic_children` |
 | Giftige Pflanzenteile | Blätter und Samen (am stärksten), Stängel; Fruchtfleisch in geringerem Maß | `species.toxicity.toxic_parts` |
 | Giftige Inhaltsstoffe | Cyanogene Glykoside (Freisetzung von Blausäure) | `species.toxicity.toxic_compounds` |
-| Schweregrad | severe (vorsorglich; Quellen uneinheitlich, siehe unten) | `species.toxicity.severity` |
+| Schweregrad | unknown <!-- DATEN FEHLEN: Quellen widersprechen sich: VetPharm Zürich „stark giftig ++“, NC State „high“, Gesundheit.gv.at „mäßige Giftigkeit“; bis zur Fachprüfung wie eine stark giftige Pflanze behandeln --> | `species.toxicity.severity` |
 | Kontaktallergen | unknown <!-- DATEN FEHLEN: widersprüchlich/nicht belegt --> | `species.allergen_info.contact_allergen` |
 | Pollenallergen | unknown <!-- DATEN FEHLEN: nicht belegt --> | `species.allergen_info.pollen_allergen` |
 
 **Belege:**
 - **Kinder:** GIZ Bonn: bis zu drei Beeren verursachen meist keine Symptome, sofern die Kerne nicht zerkaut wurden. Bei zerkauten Kernen oder Blättern und im Zweifel sofort den Giftnotruf anrufen; nach mehreren Beeren oder Blättern Bauchschmerzen, Übelkeit, Erbrechen, selten Kopfschmerz, Schwindel, verlangsamte Atmung, Bewusstlosigkeit. Blätter müssen gründlich zerkaut werden, damit Blausäure frei wird.
 - **Haustiere:** NC State: hohe Giftigkeit, Problem für Katzen, Hunde und Pferde; welkendes Material besonders giftig. RHS: beim Verzehr schädlich für Haustiere (u. a. Hunde, Kaninchen).
-- **Schweregrad:** VetPharm Zürich „stark giftig ++“, NC State „high“, Gesundheit.gv.at „mäßige Giftigkeit“.
+- **Schweregrad:** VetPharm Zürich „stark giftig ++“, NC State „high“, Gesundheit.gv.at „mäßige Giftigkeit“. Die Quellen widersprechen sich; bis eine Fachperson entscheidet, wie eine stark giftige Pflanze behandeln.
 - **Notfall:** GIZ Bonn 0228 19240; Tox Info Suisse 145. Bei Tieren zum Tierarzt.
 
 ### 1.5 Rückschnitt
@@ -93,7 +93,7 @@
 |------------|-----------------|------------------------|----------|
 | Formschnitt (nur Zuwachs) | sehr gut | 6 (Ende Juni), optional 8 | 1–2 Schnitte in der Wachstumszeit; möglichst mit Gartenschere oder Astschere, da die Heckenschere große Blätter zerschneidet und braune Ränder hinterlässt (RHS, Stihl) |
 | Aufbauschnitt | gut | 4–5 | In den ersten zwei Jahren Leittrieb schonen, sparrige Seitentriebe im Frühjahr einkürzen (RHS, immergrüne Heckenpflanzen) |
-| Verjüngungsschnitt / auf den Stock setzen | gut (Rückschnitt auf ca. 50 cm beschrieben) | 3–4 (RHS für Immergrüne: mittleres Frühjahr); Stihl: Spätwinter, frostfrei | Bei mehr als 50 % Reduktion auf 2–3 Jahre verteilen (RHS, allgemein für Hecken); Totholz entfernen; bei Trockenheit wässern |
+| Verjüngungsschnitt / auf den Stock setzen | gut (Rückschnitt auf ca. 50 cm beschrieben) | 2 (Spätwinter bis Ende Februar, frostfrei; Stihl). Die RHS nennt für Immergrüne die Mitte des Frühjahrs; das ist die britische Sicht und fällt in Deutschland in die Verbotszeit ab 1. März | Bei mehr als 50 % Reduktion auf 2–3 Jahre verteilen (RHS, allgemein für Hecken); Totholz entfernen; bei Trockenheit wässern |
 
 **Vermeiden:** Schnitt bei Frost, Nässe oder praller Hitze; Staunässe nach dem Schnitt; Schnittgut für Tiere zugänglich liegen lassen (welkendes Laub); Arbeiten ohne Handschuhe. Ein Herbstschnitt kann die Blüte im Folgejahr kosten (Stihl).
 
@@ -107,8 +107,8 @@
 | Empf. Topfvolumen (L) | <!-- DATEN FEHLEN: nicht belegt --> | `species.recommended_container_volume_l` |
 | Min. Topftiefe (cm) | <!-- DATEN FEHLEN: nicht belegt --> | `species.min_container_depth_cm` |
 | Wuchshöhe (cm) | 300–800 (ungeschnitten; kompakte Sorten deutlich kleiner) | `species.mature_height_cm` |
-| Wuchsbreite (cm) | 250–800 und mehr (Quellen weichen stark ab) | `species.mature_width_cm` |
-| Platzbedarf Freiland (cm) | 60 (Hecke) | `species.spacing_cm` |
+| Wuchsbreite (cm) | <!-- DATEN FEHLEN: Quellen widersprechen sich: NC State 240–300, RHS über 800 --> | `species.mature_width_cm` |
+| Platzbedarf Freiland (cm) | <!-- DATEN FEHLEN: nur eine Quelle, RHS nennt 60 für die Sorte 'Rotundifolia' --> | `species.spacing_cm` |
 | Indoor-Anbau | no | `species.indoor_suitable` |
 | Balkon-/Terrassenanbau | <!-- DATEN FEHLEN: nicht belegt --> | `species.balcony_suitable` |
 | Gewächshaus empfohlen | false | `species.greenhouse_recommended` |
@@ -121,7 +121,7 @@
 |------|------|---------|
 | Lichtkompensationspunkt min (PPFD µmol/m²/s) | <!-- DATEN FEHLEN: nicht belegt --> | `species.light_compensation_point_ppfd_min` |
 | Lichtkompensationspunkt max (PPFD µmol/m²/s) | <!-- DATEN FEHLEN: nicht belegt --> | `species.light_compensation_point_ppfd_max` |
-| Schatten-/Sonnentoleranz (shade tolerance) | deep_shade (NC State) | `species.shade_tolerance` |
+| Schatten-/Sonnentoleranz (shade tolerance) | deep_shade | `species.shade_tolerance` |
 | Effektive Wurzeltiefe (cm) | <!-- DATEN FEHLEN: nicht belegt --> | `species.effective_root_depth_cm` |
 | Staunässe-Toleranz (waterlogging tolerance) | sensitive | `species.waterlogging_tolerance` |
 | Salztoleranz-Klasse (salt tolerance class) | <!-- DATEN FEHLEN: nicht belegt --> | `species.salt_tolerance_class` |
@@ -133,7 +133,7 @@
 
 | Feld | Wert | KA-Feld |
 |------|------|---------|
-| Pflanzabstand in der Reihe (cm) | 60 | `species.spacing_cm` |
+| Pflanzabstand in der Reihe (cm) | <!-- DATEN FEHLEN: nur eine Quelle, RHS nennt 60 für die Sorte 'Rotundifolia' --> | `species.spacing_cm` |
 | Reihenabstand (cm) | — (freie Pflanzung, keine Reihenkultur) | `species.row_spacing_cm` |
 | Quelle Abstände | [RHS — Hedges: Selection Tips](https://www.rhs.org.uk/plants/types/hedges/choosing) (Angabe für Sorte 'Rotundifolia') | — |
 
@@ -225,7 +225,7 @@ Keine artspezifischen Angaben belegt.
 
 | Monat | Arbeitsschritt | Beschreibung | Priorität |
 |-------|---------------|--------------|-----------|
-| Mär–Apr | Verjüngungsschnitt | Nur bei Bedarf; care_hints.yaml beachten | niedrig |
+| Feb | Verjüngungsschnitt | Nur bei Bedarf; bis Ende Februar abschließen (§ 39 BNatSchG), siehe care_hints.yaml | niedrig |
 | Jun | Formschnitt | Triebweise schneiden | hoch |
 | Aug | Zweiter Formschnitt | Optional | niedrig |
 | Aug–Sep | Fruchtstände entfernen | Bei Kindern oder Tieren; begrenzt Ausbreitung durch Vögel | mittel |
@@ -311,7 +311,7 @@ Keine artspezifischen Angaben belegt.
 
 ```csv
 scientific_name,common_names,family,genus,cycle_type,photoperiod_type,growth_habit,root_type,hardiness_zones,allelopathy_score,native_habitat,container_suitable,recommended_container_volume_l,min_container_depth_cm,mature_height_cm,mature_width_cm,spacing_cm,indoor_suitable,balcony_suitable,greenhouse_recommended,support_required,nutrient_demand_level,green_manure_suitable,frost_sensitivity,bloom_months
-Prunus laurocerasus,"Kirschlorbeer;Lorbeerkirsche;Cherry Laurel",Rosaceae,Prunus,perennial,,shrub,,"6a;6b;7a;7b;8a;8b",,"Südlicher Balkan, Kleinasien",,,,400,300,60,no,,false,false,,false,moderate,"4;5"
+Prunus laurocerasus,"Kirschlorbeer;Lorbeerkirsche;Cherry Laurel",Rosaceae,Prunus,perennial,,shrub,,"6a;6b;7a;7b;8a;8b",,"Südlicher Balkan, Kleinasien",,,,400,,,no,,false,false,,false,,"4;5"
 ```
 
 ---
@@ -331,3 +331,15 @@ Gelesen (Seitenabruf):
 9. [VetPharm Zürich — Prunus laurocerasus](https://www.vetpharm.uzh.ch/GIFTDB/PFLANZEN/0060_bot.htm) — Giftigkeit, Blüte
 10. [Gesundheit.gv.at — Vergiftung: Pflanzen](https://www.gesundheit.gv.at/krankheiten/vergiftungsinformation/vergiftung-pflanzen.html) — Einstufung
 11. [Hessische Gartenakademie — Hecken-Alternativen](https://llh.hessen.de/bildung/hessische-gartenakademie/freizeit-garten/ziergarten-balkon/hecken-alternativen/) — Invasivität, Giftigkeit
+12. [Vetmeduni Wien — Folder „Giftige Gartenpflanzen für Tiere“ (PDF)](https://www.vetmeduni.ac.at/fileadmin/v/tierernaehrung/Folder_Giftpflanzen_VetmeduniVienna.pdf) — alle Tiere empfindlich
+
+**Einstufungen der App ohne Quellenanspruch:** Pflanzentyp, Rückschnitt-Typ, Lebenszyklus, Blühstrategie, Eignung für Indoor und Gewächshaus, Rankhilfe, Gründüngung, Umtopfintervall, Luftfeuchtigkeitsprüfung, die Winterhärte-Einstufung und Winter-Maßnahme in Abschnitt 4.3 sowie Felder mit „—“ sind aus der Wuchsform abgeleitet. Das Winterhärte-Detail gibt die genannte Quelle wieder.
+
+### Wahrscheinliche Werte
+
+- USDA Zonen: 6a–8b (Quellen 6, 7)
+- Giftig für Katzen: true (Quellen 6, 12)
+- Rückschnitt-Monate: 6 (optional zusätzlich 8) (Quellen 2, 5)
+- Wuchshöhe (cm): 300–800 (ungeschnitten; kompakte Sorten deutlich kleiner) (Quellen 1, 6, 7)
+- Schatten-/Sonnentoleranz: deep_shade (Quellen 6, 7)
+- Staunässe-Toleranz: sensitive (Quellen 5, 7)

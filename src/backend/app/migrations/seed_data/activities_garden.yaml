@@ -96,7 +96,7 @@ activities:
     target_types: [hedge]
     intervention: coppice
     timing:
-      - { anchor: before_bud_break, fallback_months: [2, 3] }
+      - { anchor: before_bud_break, fallback_months: [2] }
     recurrence: { kind: as_needed }
     hint_topics: [woody-cutting-period, nesting, power-tool-noise, green-waste]
     skill_level: intermediate
@@ -272,7 +272,7 @@ activities:
     target_types: [shrub]
     intervention: coppice
     timing:
-      - { anchor: before_bud_break, fallback_months: [2, 3] }
+      - { anchor: before_bud_break, fallback_months: [2] }
     recurrence: { kind: as_needed }
     hint_topics: [woody-cutting-period, nesting, green-waste]
     skill_level: intermediate

@@ -21,24 +21,24 @@
 | Ordnung | Fagales | `botanical_families.order` |
 | Wuchsform | tree | `species.growth_habit` |
 | Pflanzentyp | `tree` | `species.kc_plant_type` |
-| Wurzeltyp | fibrous (mäßig tiefes, intensiv verzweigtes Herzwurzelsystem [1]) | `species.root_type` |
+| Wurzeltyp | fibrous (mäßig tiefes, intensiv verzweigtes Herzwurzelsystem [1]; Herzwurzler [7]) | `species.root_type` |
 | Lebenszyklus | perennial | `lifecycle_configs.cycle_type` |
 | Blühstrategie (flowering strategy) | polycarpic (blüht ab 5–10 Jahren, danach meist jährlich [1]) | `lifecycle_configs.flowering_strategy` |
-| Photoperiode | nicht belegt <!-- DATEN FEHLEN --> | `lifecycle_configs.photoperiod_type` |
-| USDA Zonen | 2a–7b [3] | `species.hardiness_zones` |
+| Photoperiode | <!-- DATEN FEHLEN: nicht belegt --> | `lifecycle_configs.photoperiod_type` |
+| USDA Zonen | 2a–7b [3]; ab Zone 2 [7] | `species.hardiness_zones` |
 | Frostempfindlichkeit | very_hardy [1][3][7] | `species.frost_sensitivity` |
 | Winterhärte-Detail | Bis unter -40 °C; junge Triebe überstehen in der Vegetationszeit -5 °C [1]; bis -45 °C [7] | `species.hardiness_detail` |
-| Heimat | Europa bis Sibirien (eurosibirisch) [1] | `species.native_habitat` |
-| Allelopathie-Score | nicht belegt <!-- DATEN FEHLEN --> | `species.allelopathy_score` |
-| Nährstoffbedarf-Stufe | nicht belegt <!-- DATEN FEHLEN --> | `species.nutrient_demand_level` |
+| Heimat | Europa bis Sibirien (eurosibirisch) [1]; Europa und Asien [3] | `species.native_habitat` |
+| Allelopathie-Score | <!-- DATEN FEHLEN: nicht belegt --> | `species.allelopathy_score` |
+| Nährstoffbedarf-Stufe | <!-- DATEN FEHLEN: nicht belegt --> | `species.nutrient_demand_level` |
 | Gründüngung geeignet | false (Gehölz) | `species.green_manure_suitable` |
-| Photosynthese-Typ (photosynthesis type) | c3 (nicht belegt, gattungsübliche Annahme) <!-- DATEN FEHLEN --> | `species.photosynthesis_type` |
-| GDD-Basistemperatur (base temp, °C) | nicht belegt <!-- DATEN FEHLEN --> | `species.base_temp` |
+| Photosynthese-Typ (photosynthesis type) | <!-- DATEN FEHLEN: nicht belegt --> | `species.photosynthesis_type` |
+| GDD-Basistemperatur (base temp, °C) | <!-- DATEN FEHLEN: nicht belegt --> | `species.base_temp` |
 | Lebensdauer (Jahre) | 100–120, selten älter [1]; bis etwa 150 [7] | `lifecycle_configs.typical_lifespan_years` |
-| Dormanz erforderlich (dormancy required) | nicht belegt (sommergrün [1]) <!-- DATEN FEHLEN --> | `lifecycle_configs.dormancy_required` |
-| Vernalisation/Chilling erforderlich (chilling) | nicht belegt <!-- DATEN FEHLEN --> | `lifecycle_configs.vernalization_required` |
-| Vernalisation/Chilling Mindest-Tage | nicht belegt <!-- DATEN FEHLEN --> | `lifecycle_configs.vernalization_min_days` |
-| Kritische Tageslänge (h) | nicht belegt <!-- DATEN FEHLEN --> | `lifecycle_configs.critical_day_length_hours` |
+| Dormanz erforderlich (dormancy required) | <!-- DATEN FEHLEN: nicht belegt (sommergrün [1]) --> | `lifecycle_configs.dormancy_required` |
+| Vernalisation/Chilling erforderlich (chilling) | <!-- DATEN FEHLEN: nicht belegt --> | `lifecycle_configs.vernalization_required` |
+| Vernalisation/Chilling Mindest-Tage | <!-- DATEN FEHLEN: nicht belegt --> | `lifecycle_configs.vernalization_min_days` |
+| Kritische Tageslänge (h) | <!-- DATEN FEHLEN: nicht belegt --> | `lifecycle_configs.critical_day_length_hours` |
 
 ### 1.2 Aussaat- & Erntezeiten
 
@@ -48,7 +48,7 @@
 | Direktsaat nach letztem Frost (Tage) | — | `species.sowing_outdoor_after_last_frost_days` |
 | Direktsaat-Monate | — | `species.direct_sow_months` |
 | Erntemonate | — (Ziergehölz) | `species.harvest_months` |
-| Blütemonate | 4, 5 (Kätzchen mit dem Laubaustrieb) [1][5] | `species.bloom_months` |
+| Blütemonate | 4, 5 (Kätzchen mit dem Laubaustrieb) [3][5] | `species.bloom_months` |
 
 **Blühholz:** Die männlichen Kätzchen sitzen an der Spitze vorjähriger Triebe und überwintern nackt; die weiblichen Kätzchen stehen an beblätterten Kurztrieben [1] (nur eine Quelle). Für den Hausgarten ist die Blüte kein Schnittkriterium.
 
@@ -56,8 +56,8 @@
 
 | Feld | Wert | KA-Feld |
 |------|------|---------|
-| Vermehrungsmethoden | seed (Aussaat frisch im Herbst oder nach Kühllagerung im Februar, Lichtkeimung an der Oberfläche, 10–15 °C [6]), cutting_stem (krautige Stecklinge April–Juni, 18–24 °C [6]) | `species.propagation_methods` |
-| Schwierigkeit | moderate (Stecklinge: schon 50 % Erfolg gelten als gut [6]) | `species.propagation_difficulty` |
+| Vermehrungsmethoden | seed (Aussaat frisch im Herbst oder nach Kühllagerung im Februar, Lichtkeimung an der Oberfläche, 10–15 °C [6]) <!-- nur RHS nennt krautige Stecklinge, April–Juni bei 18–24 °C --> | `species.propagation_methods` |
+| Schwierigkeit | <!-- DATEN FEHLEN: nur eine Quelle, RHS: bei Stecklingen gelten 50 % Erfolg als gut --> | `species.propagation_difficulty` |
 
 ### 1.4 Toxizität & Allergene
 
@@ -79,7 +79,7 @@
 | Feld | Wert | KA-Feld |
 |------|------|---------|
 | Rückschnitt-Typ | summer_pruning | `species.pruning_type` |
-| Rückschnitt-Monate | 8, 9 (nur bei Bedarf) | `species.pruning_months` |
+| Rückschnitt-Monate | 8 (nur bei Bedarf) | `species.pruning_months` |
 
 #### Schnittart
 
@@ -99,7 +99,7 @@ Die Quellen widersprechen sich im genauen Fenster; einig sind sie, dass Spätwin
 | Gartenakademie RLP [4] | stark blutende Gehölze im frühen Winter oder im Sommer (Birke nicht namentlich genannt) |
 | NaturaDB [7] | nur im Sommer bei voller Belaubung; Totholz jederzeit |
 
-Die Festlegung auf August/September ist eine eigene Ableitung aus der Schnittmenge "Spätsommer/Sommer" [4][7][9]; der frühe Winter (etwa November/Dezember) ist nach [4][6][9] die Alternative. Die Zuordnung der Jahreszeiten zu Monaten stammt nicht aus den Quellen.
+Die Festlegung auf August ist die Schnittmenge aus „Spätsommer" [9] und „Sommer" [4][7]; der frühe Winter (etwa November/Dezember) ist nach [4][6][9] die Alternative. Die Zuordnung der Jahreszeiten zu Monaten stammt nicht aus den Quellen.
 
 #### Verjüngung
 
@@ -115,14 +115,14 @@ Ein Verjüngungsschnitt ist nicht vorgesehen: kein starker Rückschnitt [6]. All
 
 | Feld | Wert | KA-Feld |
 |------|------|---------|
-| Topfkultur geeignet | no (Großbaum) | `species.container_suitable` |
+| Topfkultur geeignet | <!-- DATEN FEHLEN: keine Quelle; Großbaum --> | `species.container_suitable` |
 | Empf. Topfvolumen (L) | — | `species.recommended_container_volume_l` |
 | Min. Topftiefe (cm) | — | `species.min_container_depth_cm` |
 | Wuchshöhe (cm) | 1000–3000 [3][5][7]; bis 3500 [1] | `species.mature_height_cm` |
 | Wuchsbreite (cm) | 300–1000 [3][7] | `species.mature_width_cm` |
-| Platzbedarf Freiland (cm) | nicht belegt <!-- DATEN FEHLEN --> | `species.spacing_cm` |
+| Platzbedarf Freiland (cm) | <!-- DATEN FEHLEN: nicht belegt --> | `species.spacing_cm` |
 | Indoor-Anbau | no | `species.indoor_suitable` |
-| Balkon-/Terrassenanbau | no | `species.balcony_suitable` |
+| Balkon-/Terrassenanbau | <!-- DATEN FEHLEN: keine Quelle; Großbaum --> | `species.balcony_suitable` |
 | Gewächshaus empfohlen | false | `species.greenhouse_recommended` |
 | Rankhilfe/Stütze nötig | false | `species.support_required` |
 | Substrat-Empfehlung (Topf) | — (Freiland: mäßig fruchtbar, frisch, durchlässig [6]) | — |
@@ -131,14 +131,14 @@ Ein Verjüngungsschnitt ist nicht vorgesehen: kein starker Rückschnitt [6]. All
 
 | Feld | Wert | KA-Feld |
 |------|------|---------|
-| Lichtkompensationspunkt min (LCP, PPFD µmol/m²/s) | nicht belegt <!-- DATEN FEHLEN --> | `species.light_compensation_point_ppfd_min` |
-| Lichtkompensationspunkt max (LCP, PPFD µmol/m²/s) | nicht belegt <!-- DATEN FEHLEN --> | `species.light_compensation_point_ppfd_max` |
+| Lichtkompensationspunkt min (LCP, PPFD µmol/m²/s) | <!-- DATEN FEHLEN: nicht belegt --> | `species.light_compensation_point_ppfd_min` |
+| Lichtkompensationspunkt max (LCP, PPFD µmol/m²/s) | <!-- DATEN FEHLEN: nicht belegt --> | `species.light_compensation_point_ppfd_max` |
 | Schatten-/Sonnentoleranz (shade tolerance) | full_sun | `species.shade_tolerance` |
-| Effektive Wurzeltiefe (effective root depth, cm) | nicht belegt <!-- DATEN FEHLEN --> | `species.effective_root_depth_cm` |
-| Staunässe-Toleranz (waterlogging tolerance) | moderate (gelegentliche Nässe wird vertragen, anhaltende führt zu Schäden [6]) | `species.waterlogging_tolerance` |
-| Salztoleranz-Klasse (salt tolerance class) | nicht belegt <!-- DATEN FEHLEN --> | `species.salt_tolerance_class` |
-| Salztoleranz ECe-Schwelle (dS/m, Substrat-ECe) | nicht belegt <!-- DATEN FEHLEN --> | `species.salt_tolerance_ece_threshold_ds_m` |
-| Salztoleranz Slope (%/dS/m) | nicht belegt <!-- DATEN FEHLEN --> | `species.salt_tolerance_slope_pct` |
+| Effektive Wurzeltiefe (effective root depth, cm) | <!-- DATEN FEHLEN: nicht belegt --> | `species.effective_root_depth_cm` |
+| Staunässe-Toleranz (waterlogging tolerance) | <!-- DATEN FEHLEN: nur eine Quelle, RHS: gelegentliche Nässe wird vertragen, anhaltende führt zu Schäden --> | `species.waterlogging_tolerance` |
+| Salztoleranz-Klasse (salt tolerance class) | <!-- DATEN FEHLEN: nicht belegt --> | `species.salt_tolerance_class` |
+| Salztoleranz ECe-Schwelle (dS/m, Substrat-ECe) | <!-- DATEN FEHLEN: nicht belegt --> | `species.salt_tolerance_ece_threshold_ds_m` |
+| Salztoleranz Slope (%/dS/m) | <!-- DATEN FEHLEN: nicht belegt --> | `species.salt_tolerance_slope_pct` |
 | Boden-pH-Vorzug (min–max) | sauer bis neutral [3][7]; Zahlenspanne nicht belegt <!-- DATEN FEHLEN --> | `species.soil_ph_preference` |
 
 ### 1.9 Pflanzabstand und Reihenabstand
@@ -165,10 +165,10 @@ Ein Verjüngungsschnitt ist nicht vorgesehen: kein starker Rückschnitt [6]. All
 
 | Phase | Dauer (Tage) | Reihenfolge | Terminal | Ernte erlaubt | Stresstoleranz |
 |-------|-------------|-------------|----------|---------------|----------------|
-| Blüte (Frühjahr) | nicht belegt | 1 | false | false | nicht belegt |
-| Triebwachstum (Sommer) | nicht belegt | 2 | false | false | nicht belegt |
-| Fruchtreife und Samenflug (Juli–Oktober [1]) | nicht belegt | 3 | false | false | nicht belegt |
-| Winterruhe | nicht belegt | 4 | true | false | nicht belegt |
+| Blüte (Frühjahr) | <!-- DATEN FEHLEN: nicht belegt --> | 1 | false | false | <!-- DATEN FEHLEN: nicht belegt --> |
+| Triebwachstum (Sommer) | <!-- DATEN FEHLEN: nicht belegt --> | 2 | false | false | <!-- DATEN FEHLEN: nicht belegt --> |
+| Fruchtreife und Samenflug (Juli–Oktober [1]) | <!-- DATEN FEHLEN: nicht belegt --> | 3 | false | false | <!-- DATEN FEHLEN: nicht belegt --> |
+| Winterruhe | <!-- DATEN FEHLEN: nicht belegt --> | 4 | true | false | <!-- DATEN FEHLEN: nicht belegt --> |
 
 <!-- DATEN FEHLEN: Phasendauern und Stresstoleranz -->
 
@@ -178,21 +178,21 @@ Ein Verjüngungsschnitt ist nicht vorgesehen: kein starker Rückschnitt [6]. All
 
 | Parameter | Wert | KA-Feld |
 |-----------|------|---------|
-| Licht PPFD (µmol/m²/s) | nicht belegt | `requirement_profiles.light_ppfd_target` |
-| DLI (mol/m²/Tag) | nicht belegt | `requirement_profiles.dli_target_mol` |
-| Photoperiode (Stunden) | nicht belegt | `requirement_profiles.photoperiod_hours` |
-| Temperatur Tag (°C) | nicht belegt | `requirement_profiles.temperature_day_c` |
-| Temperatur Nacht (°C) | nicht belegt | `requirement_profiles.temperature_night_c` |
-| Luftfeuchtigkeit Tag (%) | nicht belegt | `requirement_profiles.humidity_day_percent` |
-| Luftfeuchtigkeit Nacht (%) | nicht belegt | `requirement_profiles.humidity_night_percent` |
-| VPD-Ziel (kPa) | nicht belegt | `requirement_profiles.vpd_target_kpa` |
-| VPD-Schwelle (kPa) | nicht belegt | `requirement_profiles.vpd_threshold_kpa` |
-| VPD-Sensitivität (VPD sensitivity) | nicht belegt | `requirement_profiles.vpd_sensitivity` |
-| Photosynthese-T_opt (°C) | nicht belegt | `requirement_profiles.photosynthesis_temp_opt_c` |
-| Far-Red-Fraction FR/(R+FR) | nicht belegt | `requirement_profiles.far_red_fraction` |
-| CO₂ (ppm) | nicht belegt | `requirement_profiles.co2_ppm` |
-| Gießintervall (Tage) | nicht belegt | `requirement_profiles.irrigation_frequency_days` |
-| Gießmenge (ml/Pflanze) | nicht belegt | `requirement_profiles.irrigation_volume_ml_per_plant` |
+| Licht PPFD (µmol/m²/s) | <!-- DATEN FEHLEN: nicht belegt --> | `requirement_profiles.light_ppfd_target` |
+| DLI (mol/m²/Tag) | <!-- DATEN FEHLEN: nicht belegt --> | `requirement_profiles.dli_target_mol` |
+| Photoperiode (Stunden) | <!-- DATEN FEHLEN: nicht belegt --> | `requirement_profiles.photoperiod_hours` |
+| Temperatur Tag (°C) | <!-- DATEN FEHLEN: nicht belegt --> | `requirement_profiles.temperature_day_c` |
+| Temperatur Nacht (°C) | <!-- DATEN FEHLEN: nicht belegt --> | `requirement_profiles.temperature_night_c` |
+| Luftfeuchtigkeit Tag (%) | <!-- DATEN FEHLEN: nicht belegt --> | `requirement_profiles.humidity_day_percent` |
+| Luftfeuchtigkeit Nacht (%) | <!-- DATEN FEHLEN: nicht belegt --> | `requirement_profiles.humidity_night_percent` |
+| VPD-Ziel (kPa) | <!-- DATEN FEHLEN: nicht belegt --> | `requirement_profiles.vpd_target_kpa` |
+| VPD-Schwelle (kPa) | <!-- DATEN FEHLEN: nicht belegt --> | `requirement_profiles.vpd_threshold_kpa` |
+| VPD-Sensitivität (VPD sensitivity) | <!-- DATEN FEHLEN: nicht belegt --> | `requirement_profiles.vpd_sensitivity` |
+| Photosynthese-T_opt (°C) | <!-- DATEN FEHLEN: nicht belegt --> | `requirement_profiles.photosynthesis_temp_opt_c` |
+| Far-Red-Fraction FR/(R+FR) | <!-- DATEN FEHLEN: nicht belegt --> | `requirement_profiles.far_red_fraction` |
+| CO₂ (ppm) | <!-- DATEN FEHLEN: nicht belegt --> | `requirement_profiles.co2_ppm` |
+| Gießintervall (Tage) | <!-- DATEN FEHLEN: nicht belegt --> | `requirement_profiles.irrigation_frequency_days` |
+| Gießmenge (ml/Pflanze) | <!-- DATEN FEHLEN: nicht belegt --> | `requirement_profiles.irrigation_volume_ml_per_plant` |
 
 <!-- DATEN FEHLEN: Freilandbaum, keine Sollwerte in den gelesenen Quellen -->
 
@@ -200,7 +200,7 @@ Ein Verjüngungsschnitt ist nicht vorgesehen: kein starker Rückschnitt [6]. All
 
 | Phase | NPK-Verhältnis | EC (mS) | pH | Ca (ppm) | Mg (ppm) | S (ppm) | Fe (ppm) | Mn (ppm) | Zn (ppm) | Cu (ppm) | Mo (ppm) |
 |-------|----------------|---------|-----|----------|----------|---------|----------|----------|----------|----------|----------|
-| alle | nicht belegt | nicht belegt | nicht belegt | – | – | – | – | – | – | – | – |
+| alle | <!-- DATEN FEHLEN: nicht belegt --> | <!-- DATEN FEHLEN: nicht belegt --> | <!-- DATEN FEHLEN: nicht belegt --> | – | – | – | – | – | – | – | – |
 
 <!-- DATEN FEHLEN -->
 
@@ -214,7 +214,7 @@ Ein Verjüngungsschnitt ist nicht vorgesehen: kein starker Rückschnitt [6]. All
 
 | Produkt | Marke | Typ | Ausbringrate | Saison | Geeignet für |
 |---------|-------|-----|-------------|--------|-------------|
-| Gartenkompost oder Laubkompost als Mulch | eigen | organisch | mindestens 5 cm Schicht, Stammfuß frei [6] | nicht belegt | junge Bäume |
+| Gartenkompost oder Laubkompost als Mulch | eigen | organisch | mindestens 5 cm Schicht, Stammfuß frei [6] | <!-- DATEN FEHLEN: nicht belegt --> | junge Bäume |
 
 Produktbezogene Düngerempfehlungen für Birken sind nicht belegt. <!-- DATEN FEHLEN -->
 
@@ -222,7 +222,7 @@ Produktbezogene Düngerempfehlungen für Birken sind nicht belegt. <!-- DATEN FE
 
 | Zeitpunkt | NPK-Fokus | Produkt | Menge | Hinweis |
 |-----------|-----------|---------|-------|---------|
-| nicht belegt | nicht belegt | — | — | eingewachsene Bäume: kein Plan belegt <!-- DATEN FEHLEN --> |
+| <!-- DATEN FEHLEN: nicht belegt --> | <!-- DATEN FEHLEN: nicht belegt --> | — | — | eingewachsene Bäume: kein Plan belegt <!-- DATEN FEHLEN --> |
 
 ### 3.3 Besondere Hinweise zur Düngung
 
@@ -236,15 +236,15 @@ Die Birke verträgt arme Böden [1][6]. Ein Düngeprogramm ist aus den Quellen n
 
 | Feld | Wert | KA-Feld |
 |------|------|---------|
-| Pflege-Stil | nicht belegt <!-- DATEN FEHLEN --> | `care_profiles.care_style` |
-| Gießintervall Sommer (Tage) | nicht belegt (junge Bäume bei Trockenheit feucht halten [3]) | `care_profiles.watering_interval_days` |
-| Winter-Multiplikator | nicht belegt | `care_profiles.winter_watering_multiplier` |
-| Gießmethode | nicht belegt | `care_profiles.watering_method` |
-| Wasserqualität-Hinweis | nicht belegt | `care_profiles.water_quality_hint` |
-| Düngeintervall (Tage) | nicht belegt | `care_profiles.fertilizing_interval_days` |
-| Dünge-Aktivmonate | nicht belegt | `care_profiles.fertilizing_active_months` |
+| Pflege-Stil | <!-- DATEN FEHLEN: nicht belegt --> | `care_profiles.care_style` |
+| Gießintervall Sommer (Tage) | <!-- DATEN FEHLEN: nicht belegt (junge Bäume bei Trockenheit feucht halten [3]) --> | `care_profiles.watering_interval_days` |
+| Winter-Multiplikator | <!-- DATEN FEHLEN: nicht belegt --> | `care_profiles.winter_watering_multiplier` |
+| Gießmethode | <!-- DATEN FEHLEN: nicht belegt --> | `care_profiles.watering_method` |
+| Wasserqualität-Hinweis | <!-- DATEN FEHLEN: nicht belegt --> | `care_profiles.water_quality_hint` |
+| Düngeintervall (Tage) | <!-- DATEN FEHLEN: nicht belegt --> | `care_profiles.fertilizing_interval_days` |
+| Dünge-Aktivmonate | <!-- DATEN FEHLEN: nicht belegt --> | `care_profiles.fertilizing_active_months` |
 | Umtopfintervall (Monate) | — (Freilandgehölz) | `care_profiles.repotting_interval_months` |
-| Schädlingskontroll-Intervall (Tage) | nicht belegt | `care_profiles.pest_check_interval_days` |
+| Schädlingskontroll-Intervall (Tage) | <!-- DATEN FEHLEN: nicht belegt --> | `care_profiles.pest_check_interval_days` |
 | Luftfeuchtigkeitsprüfung | false | `care_profiles.humidity_check_enabled` |
 
 ### 4.2 Pflegearbeiten im Jahresverlauf
@@ -252,7 +252,7 @@ Die Birke verträgt arme Böden [1][6]. Ein Düngeprogramm ist aus den Quellen n
 | Monat | Arbeitsschritt | Beschreibung | Priorität |
 |-------|---------------|--------------|-----------|
 | Apr–Mai | Pollenflug beachten | Blütezeit [1][5] | mittel |
-| Aug–Sep | Bedarfsschnitt | Nur Totholz und störende Äste | niedrig |
+| Aug | Bedarfsschnitt | Nur Totholz und störende Äste | niedrig |
 | Nov–Mär | Pflanzung | Bei frostfreiem, nicht nassem Boden; wurzelnackt November bis Anfang März [6] | mittel |
 
 ### 4.3 Überwinterung
@@ -273,17 +273,17 @@ Die Birke verträgt arme Böden [1][6]. Ein Düngeprogramm ist aus den Quellen n
 
 | Schädling | Wissenschaftl. Name | Symptome | Betroffene Teile | Anfällige Phasen | Erkennungsschwierigkeit |
 |-----------|-------------------|----------|-------------------|-------------------|------------------------|
-| Blattläuse [3][5] | Aphidina | nicht belegt | leaf | vegetative | nicht belegt |
+| Blattläuse [3][5] | Aphidina | <!-- DATEN FEHLEN: nicht belegt --> | leaf | vegetative | <!-- DATEN FEHLEN: nicht belegt --> |
 | Wildverbiss und Rindenschäden [6] | — | abgezogene Rinde an Jungbäumen | stem | alle | easy |
 
 ### 5.2 Häufige Krankheiten
 
 | Krankheit | Erregertyp | Symptome | Auslöser | Inkubation (Tage) | Anfällige Phasen |
 |-----------|-----------|----------|----------|-------------------|------------------|
-| Echter Mehltau [6] | fungal | nicht belegt | nicht belegt | nicht belegt | vegetative |
-| Hallimasch (honey fungus) [6] | fungal | Absterbeerscheinungen | nicht belegt | nicht belegt | alle |
-| Phytophthora-Wurzelfäule [6] | oomycete | Absterbeerscheinungen | Staunässe | nicht belegt | alle |
-| Verticillium-Welke [6] | fungal | Welke | Stress | nicht belegt | alle |
+| Echter Mehltau [6] | fungal | <!-- DATEN FEHLEN: nicht belegt --> | <!-- DATEN FEHLEN: nicht belegt --> | <!-- DATEN FEHLEN: nicht belegt --> | vegetative |
+| Hallimasch (honey fungus) [6] | fungal | Absterbeerscheinungen | <!-- DATEN FEHLEN: nicht belegt --> | <!-- DATEN FEHLEN: nicht belegt --> | alle |
+| Phytophthora-Wurzelfäule [6] | oomycete | Absterbeerscheinungen | Staunässe | <!-- DATEN FEHLEN: nicht belegt --> | alle |
+| Verticillium-Welke [6] | fungal | Welke | Stress | <!-- DATEN FEHLEN: nicht belegt --> | alle |
 
 ### 5.3 Behandlungsmethoden
 
@@ -306,7 +306,7 @@ Die Birke verträgt arme Böden [1][6]. Ein Düngeprogramm ist aus den Quellen n
 
 | Partner | Wissenschaftl. Name | Kompatibilitäts-Score | Nutzen | KA-Edge |
 |---------|-------------------|----------------------|--------|---------|
-| nicht belegt | — | — | Die Wurzeln gelten als sehr konkurrenzstark [7] <!-- DATEN FEHLEN --> | `compatible_with` |
+| <!-- DATEN FEHLEN: nicht belegt --> | — | — | Die Wurzeln gelten als sehr konkurrenzstark [7] <!-- DATEN FEHLEN --> | `compatible_with` |
 
 ---
 
@@ -324,7 +324,7 @@ Die Birke verträgt arme Böden [1][6]. Ein Düngeprogramm ist aus den Quellen n
 
 ```csv
 scientific_name,common_names,family,genus,cycle_type,photoperiod_type,growth_habit,root_type,hardiness_zones,allelopathy_score,native_habitat,container_suitable,recommended_container_volume_l,min_container_depth_cm,mature_height_cm,mature_width_cm,spacing_cm,indoor_suitable,balcony_suitable,greenhouse_recommended,support_required,nutrient_demand_level,green_manure_suitable,frost_sensitivity,bloom_months
-Betula pendula,"Hänge-Birke;Warzen-Birke;Sand-Birke;Silver Birch",Betulaceae,Betula,perennial,,tree,fibrous,"2a;2b;3a;3b;4a;4b;5a;5b;6a;6b;7a;7b",,"Europa bis Sibirien",no,,,3000,1000,,no,no,false,false,,false,very_hardy,"4;5"
+Betula pendula,"Hänge-Birke;Warzen-Birke;Sand-Birke;Silver Birch",Betulaceae,Betula,perennial,,tree,fibrous,"2a;2b;3a;3b;4a;4b;5a;5b;6a;6b;7a;7b",,"Europa bis Sibirien",,,,3000,1000,,no,,false,false,,false,very_hardy,"4;5"
 ```
 
 ---
@@ -341,3 +341,20 @@ Betula pendula,"Hänge-Birke;Warzen-Birke;Sand-Birke;Silver Birch",Betulaceae,Be
 9. [RHS: Bleeding from pruning cuts](https://www.rhs.org.uk/pruning/bleeding-from-cuts)
 
 (Nummer 2 ist nicht vergeben.)
+
+**Einstufungen der App ohne Quellenanspruch:** Pflanzentyp, Rückschnitt-Typ, Lebenszyklus, Blühstrategie, Eignung für Indoor und Gewächshaus, Rankhilfe, Gründüngung, Umtopfintervall, Luftfeuchtigkeitsprüfung, die Winterhärte-Einstufung und Winter-Maßnahme in Abschnitt 4.3 sowie Felder mit „—“ sind aus der Wuchsform abgeleitet. Das Winterhärte-Detail gibt die genannte Quelle wieder.
+
+### Wahrscheinliche Werte
+
+- Wurzeltyp: fibrous (mäßig tiefes, intensiv verzweigtes Herzwurzelsystem; Herzwurzler) (Quellen 1, 7)
+- USDA Zonen: 2a–7b; ab Zone 2 (Quellen 3, 7)
+- Heimat: Europa bis Sibirien (eurosibirisch); Europa und Asien (Quellen 1, 3)
+- Lebensdauer (Jahre): 100–120, selten älter; bis etwa 150 (Quellen 1, 7)
+- Blütemonate: 4, 5 (Kätzchen mit dem Laubaustrieb) (Quellen 3, 5)
+- Vermehrungsmethoden: seed (Aussaat frisch im Herbst oder nach Kühllagerung im Februar, Lichtkeimung an der Oberfläche, 10–15 °C) (Quellen 3, 6)
+- Pollenallergen: true (stark) (Quellen 7, 8)
+- Rückschnitt-Monate: 8 (nur bei Bedarf) (Quellen 7, 9)
+- Wuchshöhe (cm): 1000–3000; bis 3500 (Quellen 3, 5, 7)
+- Wuchsbreite (cm): 300–1000 (Quellen 3, 7)
+- Schatten-/Sonnentoleranz: full_sun (Quellen 1, 7)
+- Lichtanspruch (Standort): full_sun (Quellen 1, 7)

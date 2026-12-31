@@ -189,6 +189,7 @@
 | Sommerhimbeere, Grund | nicht angegeben | alte Ruten übertragen Rutenkrankheiten auf Jungruten | 3/3, einig | S-Beeren, HD, SN-Ruten |
 | Herbsthimbeere, Anker | vor Austrieb | im Winter bis zeitigen Frühjahr, spätestens vor Austrieb | 3/3, einig | LWG-Himbeere, S-Beeren, RHS-Himbeere (UK); auch SN-Himbeere (Winter) |
 | Herbsthimbeere, Monate | 2, 3 | 2, 3 | 2/3 je Monat, einig | Februar: LWG-Himbeere, RHS-Himbeere (UK); März: LWG-Himbeere, S-Beeren |
+| Herbsthimbeere, Monate im Seed | 2 | nur Februar, obwohl auch der März belegt ist: Bodennahes Abschneiden fällt ab dem 1. März in die Verbotszeit (§ 39 Abs. 5 BNatSchG) | abgeleitet | — |
 | Herbsthimbeere, alle Ruten bodennah | ja | ja, wenn nur die Herbsternte gewünscht ist | 3/3, einig | LWG-Himbeere, S-Beeren, RHS-Himbeere (UK); auch SN-Himbeere |
 | Meiden | keine Angabe | nicht belegt | 0/3 | — |
 | Verjüngung | nicht angegeben | nicht belegt | 0/3 | — |

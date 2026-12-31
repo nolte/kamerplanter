@@ -33,10 +33,10 @@
 | Vernalisation erforderlich (vernalization / chilling) | <!-- DATEN FEHLEN: nicht belegt --> | `lifecycle_configs.vernalization_required` |
 | Chilling-Mindestdauer (Tage) | <!-- DATEN FEHLEN: nicht belegt --> | `lifecycle_configs.vernalization_min_days` |
 | Kritische Tageslänge (h) | <!-- DATEN FEHLEN: nicht belegt --> | `lifecycle_configs.critical_day_length_hours` |
-| USDA Zonen | 3a–7b | `species.hardiness_zones` |
+| USDA Zonen | <!-- DATEN FEHLEN: nur eine Quelle, NC State nennt 3a–7b --> | `species.hardiness_zones` |
 | Frostempfindlichkeit | very_hardy | `species.frost_sensitivity` |
 | Winterhärte-Detail | RHS H7 (unter -20 °C, Sorte 'Smaragd'); Schäden durch Frosttrocknis bei gefrorenem Boden und Sonne, Schneebruch möglich | `species.hardiness_detail` |
-| Heimat | Östliches Nordamerika (nur Suchausschnitt Missouri Botanical Garden) | `species.native_habitat` |
+| Heimat | Östliches Nordamerika | `species.native_habitat` |
 | Allelopathie-Score | <!-- DATEN FEHLEN: nicht belegt --> | `species.allelopathy_score` |
 | Nährstoffbedarf-Stufe | <!-- DATEN FEHLEN: nicht belegt --> | `species.nutrient_demand_level` |
 | Gründüngung geeignet | false | `species.green_manure_suitable` |
@@ -49,7 +49,7 @@
 | Direktsaat nach letztem Frost (Tage) | — | `species.sowing_outdoor_after_last_frost_days` |
 | Direktsaat-Monate | — | `species.direct_sow_months` |
 | Erntemonate | — (Zierpflanze, giftig) | `species.harvest_months` |
-| Blütemonate | 4, 5 (unscheinbar; BfR, nur eine gelesene Quelle) | `species.bloom_months` |
+| Blütemonate | <!-- DATEN FEHLEN: Quellen widersprechen sich: BfR April bis Mai, GIZ Bonn Sommer --> | `species.bloom_months` |
 
 **Pflanzzeit:** Herbst ab Oktober/November bevorzugt (Hessische Gartenakademie); Containerware fast ganzjährig, Ballenware im Spätsommer (LWG Bayern).
 
@@ -64,18 +64,18 @@
 
 | Feld | Wert | KA-Feld |
 |------|------|---------|
-| Giftig für Katzen | true | `species.toxicity.is_toxic_cats` |
-| Giftig für Hunde | true | `species.toxicity.is_toxic_dogs` |
+| Giftig für Katzen | unknown <!-- DATEN FEHLEN: keine Quelle nennt Katzen ausdrücklich; BfR: giftig für Tiere, nicht verfüttern --> | `species.toxicity.is_toxic_cats` |
+| Giftig für Hunde | unknown <!-- DATEN FEHLEN: keine Quelle nennt Hunde ausdrücklich; BfR: giftig für Tiere, nicht verfüttern --> | `species.toxicity.is_toxic_dogs` |
 | Giftig für Kinder | true | `species.toxicity.is_toxic_children` |
 | Giftige Pflanzenteile | Zweigspitzen (vor allem), Zapfen, Holz | `species.toxicity.toxic_parts` |
 | Giftige Inhaltsstoffe | Ätherische Öle mit Monoterpenen, u. a. Thujon | `species.toxicity.toxic_compounds` |
-| Schweregrad | moderate | `species.toxicity.severity` |
+| Schweregrad | unknown <!-- DATEN FEHLEN: nur Gesundheit.gv.at stuft für Menschen ein („mäßige Giftigkeit“); VetPharm Zürich nennt für Tiere „sehr stark giftig +++“ --> | `species.toxicity.severity` |
 | Kontaktallergen | true (Hautreizung, allergieähnliche Reaktion) | `species.allergen_info.contact_allergen` |
 | Pollenallergen | unknown <!-- DATEN FEHLEN: nicht belegt --> | `species.allergen_info.pollen_allergen` |
 
 **Belege:**
 - **Kinder:** GIZ Bonn: giftig, kritische Dosis nicht bekannt; meist Magen-Darm-Beschwerden, selten Leber- und Nierenschäden oder Krämpfe. BfR: giftig für Menschen; nach sehr großen Mengen (v. a. als Tee) Bewusstseinsstörungen und Krämpfe. Gesundheit.gv.at: „mäßige Giftigkeit“, bei Kleinkindern Arzt aufsuchen.
-- **Haustiere:** BfR: giftig für Tiere, nicht verfüttern. Eine eigene Fachquelle mit Angaben speziell zu Hund und Katze wurde nicht vollständig gelesen; die Einstufung `true` stützt sich auf die allgemeine Tierwarnung.
+- **Haustiere:** BfR: giftig für Tiere, nicht verfüttern. VetPharm Zürich: „sehr stark giftig +++“, alle Pflanzenteile. Der Folder der Vetmeduni Wien nennt Pferd und Rind als empfindlich. Hund und Katze nennt keine gelesene Quelle ausdrücklich, deshalb steht dort `unknown`. Das ist keine Entwarnung: Schnittgut für alle Tiere unzugänglich halten.
 - **Notfall:** GIZ Bonn 0228 19240; Tox Info Suisse 145. Bei Tieren zum Tierarzt.
 
 ### 1.5 Rückschnitt
@@ -91,7 +91,7 @@
 |------------|-----------------|------------------------|----------|
 | Formschnitt (nur Zuwachs) | gut | 6–7 (Gartenakademie RLP für Nadelgehölze auch 4 und 7–8) | Jährlich ab Pflanzung, Trapezform (oben schmaler), nur im grünen Bereich; nicht an sonnigen Tagen (LWG) |
 | Aufbauschnitt | gut | 6–7 | Von Anfang an jährlich; Leittrieb bis zur Zielhöhe nicht kappen, sparrige Seitentriebe einkürzen (RHS, immergrüne Nadelgehölze) |
-| Verjüngungsschnitt / auf den Stock setzen | **nicht verträglich** | keine | Nicht durchführen. Verkahlte oder überalterte Hecken ersetzen. Höhe notfalls um höchstens ein Drittel reduzieren (RHS für Nadelgehölze, April; nur begrenzt verlässlich) |
+| Verjüngungsschnitt / auf den Stock setzen | **nicht verträglich** | keine | Nicht durchführen. Verkahlte oder überalterte Hecken ersetzen. Die RHS lässt bei Nadelgehölzen notfalls ein Drittel der Höhe wegnehmen, im April; das ist die britische Sicht und fällt in Deutschland in die Verbotszeit (1. März bis 30. September) |
 
 **Vermeiden:** Schnitt ins alte Holz; Jahre ohne Formschnitt (innen und im Schatten verkahlt die Hecke, später nicht mehr verkleinerbar); Schnitt bei praller Sonne; späten Schnitt nach August (RHS: kahle Stellen möglich).
 
@@ -104,9 +104,9 @@
 | Topfkultur geeignet | <!-- DATEN FEHLEN: nicht belegt --> | `species.container_suitable` |
 | Empf. Topfvolumen (L) | <!-- DATEN FEHLEN: nicht belegt --> | `species.recommended_container_volume_l` |
 | Min. Topftiefe (cm) | <!-- DATEN FEHLEN: nicht belegt --> | `species.min_container_depth_cm` |
-| Wuchshöhe (cm) | 600–2000 (Wildform; Sorte 'Smaragd' 150–250) | `species.mature_height_cm` |
-| Wuchsbreite (cm) | 300–450 (Wildform; 'Smaragd' 150–250) | `species.mature_width_cm` |
-| Platzbedarf Freiland (cm) | 40–50 (Hecke) | `species.spacing_cm` |
+| Wuchshöhe (cm) | 1200–1800 (Wildform; Sorte 'Smaragd' 150–250) | `species.mature_height_cm` |
+| Wuchsbreite (cm) | <!-- DATEN FEHLEN: nur eine Quelle, NC State nennt 300–450; Sorte 'Smaragd' laut RHS 150–250 --> | `species.mature_width_cm` |
+| Platzbedarf Freiland (cm) | <!-- DATEN FEHLEN: nur eine Quelle, Hessische Gartenakademie nennt 40–50 für Hecken --> | `species.spacing_cm` |
 | Indoor-Anbau | no | `species.indoor_suitable` |
 | Balkon-/Terrassenanbau | <!-- DATEN FEHLEN: nicht belegt --> | `species.balcony_suitable` |
 | Gewächshaus empfohlen | false | `species.greenhouse_recommended` |
@@ -121,17 +121,17 @@
 | Lichtkompensationspunkt max (PPFD µmol/m²/s) | <!-- DATEN FEHLEN: nicht belegt --> | `species.light_compensation_point_ppfd_max` |
 | Schatten-/Sonnentoleranz (shade tolerance) | partial_shade | `species.shade_tolerance` |
 | Effektive Wurzeltiefe (cm) | <!-- DATEN FEHLEN: nicht belegt --> | `species.effective_root_depth_cm` |
-| Staunässe-Toleranz (waterlogging tolerance) | sensitive | `species.waterlogging_tolerance` |
-| Salztoleranz-Klasse (salt tolerance class) | sensitive (Streusalzschäden, LWG) | `species.salt_tolerance_class` |
+| Staunässe-Toleranz (waterlogging tolerance) | <!-- DATEN FEHLEN: Quellen widersprechen sich: LWG Bayern und Hessische Gartenakademie raten von Staunässe ab, NC State nennt nasse Standorte verträglich --> | `species.waterlogging_tolerance` |
+| Salztoleranz-Klasse (salt tolerance class) | <!-- DATEN FEHLEN: nur eine Quelle, LWG Bayern beschreibt Streusalzschäden --> | `species.salt_tolerance_class` |
 | Salztoleranz ECe-Schwelle (dS/m, Substrat-ECe) | <!-- DATEN FEHLEN: nicht belegt --> | `species.salt_tolerance_ece_threshold_ds_m` |
 | Salztoleranz Slope (%/dS/m) | <!-- DATEN FEHLEN: nicht belegt --> | `species.salt_tolerance_slope_pct` |
-| Boden-pH-Vorzug (min–max) | 6.0–8.0 (NC State; auch darüber) | `species.soil_ph_preference` |
+| Boden-pH-Vorzug (min–max) | <!-- DATEN FEHLEN: nur eine Quelle, NC State nennt neutral bis alkalisch --> | `species.soil_ph_preference` |
 
 ### 1.9 Pflanzabstand und Reihenabstand
 
 | Feld | Wert | KA-Feld |
 |------|------|---------|
-| Pflanzabstand in der Reihe (cm) | 40–50 | `species.spacing_cm` |
+| Pflanzabstand in der Reihe (cm) | <!-- DATEN FEHLEN: nur eine Quelle, Hessische Gartenakademie nennt 40–50 für Hecken --> | `species.spacing_cm` |
 | Reihenabstand (cm) | — (freie Pflanzung, keine Reihenkultur) | `species.row_spacing_cm` |
 | Quelle Abstände | [Hessische Gartenakademie — Lebensbaum-Hecken](https://llh.hessen.de/bildung/hessische-gartenakademie/freizeit-garten/ziergarten-balkon/lebensbaum-hecken/) | — |
 
@@ -177,7 +177,7 @@ Die Dauern sind nicht quellenbelegt.
 | Photosynthese-T_opt (°C) | <!-- DATEN FEHLEN: nicht belegt --> | `requirement_profiles.photosynthesis_temp_opt_c` |
 | Far-Red-Fraction FR/(R+FR) | <!-- DATEN FEHLEN: nicht belegt --> | `requirement_profiles.far_red_fraction` |
 | CO₂ (ppm) | <!-- DATEN FEHLEN: Freiland, kein Zielwert --> | `requirement_profiles.co2_ppm` |
-| Gießintervall (Tage) | 2–7 nur im Anwuchsjahr (1–3 mal pro Woche durchdringend) | `requirement_profiles.irrigation_frequency_days` |
+| Gießintervall (Tage) | <!-- DATEN FEHLEN: nur eine Quelle, im Anwuchsjahr 1–3 mal pro Woche durchdringend --> | `requirement_profiles.irrigation_frequency_days` |
 | Gießmenge (ml/Pflanze) | <!-- DATEN FEHLEN: nicht belegt --> | `requirement_profiles.irrigation_volume_ml_per_plant` |
 
 ### 2.3 Nährstoffprofile je Phase
@@ -192,18 +192,18 @@ Die Dauern sind nicht quellenbelegt.
 
 | Produkt | Marke | Typ | Ausbringrate | Saison | Geeignet für |
 |---------|-------|-----|-------------|--------|-------------|
-| Mehrnährstoffdünger mit Magnesium | <!-- DATEN FEHLEN: keine Marke belegt --> | mineralisch oder organisch-mineralisch | ca. 25 g je laufendem Meter | Frühjahr, 2. und 3. Standjahr | junge Hecken |
-| Kompost | eigen | organisch | ca. 1 L je laufendem Meter, beidseitig | zu Vegetationsbeginn | ältere Hecken |
+| Mehrnährstoffdünger mit Magnesium | <!-- DATEN FEHLEN: keine Marke belegt --> | <!-- DATEN FEHLEN: nicht belegt --> | <!-- DATEN FEHLEN: nur eine Quelle, LWG Bayern nennt 25 g je laufendem Meter als einmalige Gabe --> | Frühjahr im 2. und 3. Jahr nach der Pflanzung (LWG Bayern) | junge Hecken |
+| Kompost | eigen | organisch | <!-- DATEN FEHLEN: nur eine Quelle, LWG Bayern: 1 L je laufendem Meter auf beiden Seiten reicht aus --> | zu Beginn der Wachstumszeit in den Folgejahren (LWG Bayern) | ältere Hecken |
 
 ### 3.2 Düngungsplan
 
 | Monat | Phase | Produkt | Menge | Hinweise |
 |-------|-------|---------|-------|----------|
-| März–April | Austrieb | siehe 3.1 | siehe 3.1 | Einmal jährlich |
+| <!-- DATEN FEHLEN: kein Monat belegt, LWG Bayern nennt das Frühjahr --> | Austrieb | siehe 3.1 | siehe 3.1 | nur nach Bedarf; die Hessische Gartenakademie rät zur Bodenprobe |
 
 ### 3.3 Besondere Hinweise zur Düngung
 
-Nicht überdüngen (Versalzung). Am besten nach Bodenprobe düngen (LWG Bayern, Hessische Gartenakademie).
+Sparsam düngen, starkes Düngen trägt zur Versalzung bei (LWG Bayern). Bedarfsgerecht nach einer Bodenprobe düngen (Hessische Gartenakademie). Die beiden Mengen in 3.1 stammen aus einer Quelle und sind keine Empfehlung der App.
 
 ---
 
@@ -216,10 +216,10 @@ Nicht überdüngen (Versalzung). Am besten nach Bodenprobe düngen (LWG Bayern, 
 | Pflege-Stil | <!-- DATEN FEHLEN: kein passender belegter Stil für Freilandgehölze --> | `care_profiles.care_style` |
 | Gießintervall Sommer (Tage) | etabliert: nur bei längerer Trockenheit <!-- DATEN FEHLEN: kein Intervall belegt --> | `care_profiles.watering_interval_days` |
 | Winter-Multiplikator | <!-- DATEN FEHLEN: nicht belegt --> | `care_profiles.winter_watering_multiplier` |
-| Gießmethode | soak (durchdringend) | `care_profiles.watering_method` |
+| Gießmethode | <!-- DATEN FEHLEN: nur eine Quelle, LWG Bayern: durchdringend wässern --> | `care_profiles.watering_method` |
 | Wasserqualität-Hinweis | <!-- DATEN FEHLEN: nicht belegt --> | `care_profiles.water_quality_hint` |
-| Düngeintervall (Tage) | 365 | `care_profiles.fertilizing_interval_days` |
-| Dünge-Aktivmonate | 3–4 | `care_profiles.fertilizing_active_months` |
+| Düngeintervall (Tage) | <!-- DATEN FEHLEN: kein Intervall belegt --> | `care_profiles.fertilizing_interval_days` |
+| Dünge-Aktivmonate | <!-- DATEN FEHLEN: kein Monat belegt, LWG Bayern nennt das Frühjahr --> | `care_profiles.fertilizing_active_months` |
 | Umtopfintervall (Monate) | 0 (Freilandpflanze) | `care_profiles.repotting_interval_months` |
 | Schädlingskontroll-Intervall (Tage) | <!-- DATEN FEHLEN: nicht belegt --> | `care_profiles.pest_check_interval_days` |
 | Luftfeuchtigkeitsprüfung | false | `care_profiles.humidity_check_enabled` |
@@ -229,9 +229,8 @@ Nicht überdüngen (Versalzung). Am besten nach Bodenprobe düngen (LWG Bayern, 
 | Monat | Arbeitsschritt | Beschreibung | Priorität |
 |-------|---------------|--------------|-----------|
 | Jan–Feb | Wintergießen | In langen trockenen, sonnigen, frostfreien Perioden wässern | hoch |
-| Mär–Apr | Düngung | Siehe 3.1 | mittel |
+| Frühjahr | Düngung prüfen | Nur nach Bedarf, siehe 3.1 bis 3.3 | niedrig |
 | Jun–Jul | Formschnitt | Nur im Grünen, nicht bei Sonne | hoch |
-| Mär–Mai | Miniermotte kontrollieren | Braune, befallene Triebspitzen vor dem Falterflug ausschneiden (Zeitraum: Fachwissen der KI-Prüfung, nicht mit Quellen belegt) | mittel |
 | Sep–Nov | Pflanzung | Neue Hecken setzen | mittel |
 
 ### 4.3 Überwinterung
@@ -242,7 +241,7 @@ Nicht überdüngen (Versalzung). Am besten nach Bodenprobe düngen (LWG Bayern, 
 | Winter-Maßnahme | none | `overwintering_profiles.winter_action` |
 | Frühlings-Maßnahme | <!-- DATEN FEHLEN: keine nötig belegt --> | `overwintering_profiles.spring_action` |
 | Frühlings-Maßnahme Monat | — | `overwintering_profiles.spring_action_month` |
-| Winter-Gießen | reduced (nur bei Trockenheit, frostfrei) | `overwintering_profiles.winter_watering` |
+| Winter-Gießen | <!-- DATEN FEHLEN: nur eine Quelle, LWG Bayern: bei Trockenheit an frostfreien Tagen gießen --> | `overwintering_profiles.winter_watering` |
 
 ---
 
@@ -319,7 +318,7 @@ Nicht überdüngen (Versalzung). Am besten nach Bodenprobe düngen (LWG Bayern, 
 
 ```csv
 scientific_name,common_names,family,genus,cycle_type,photoperiod_type,growth_habit,root_type,hardiness_zones,allelopathy_score,native_habitat,container_suitable,recommended_container_volume_l,min_container_depth_cm,mature_height_cm,mature_width_cm,spacing_cm,indoor_suitable,balcony_suitable,greenhouse_recommended,support_required,nutrient_demand_level,green_manure_suitable,frost_sensitivity,bloom_months
-Thuja occidentalis,"Abendländischer Lebensbaum;Lebensbaum;American Arborvitae",Cupressaceae,Thuja,perennial,,tree,,"3a;3b;4a;4b;5a;5b;6a;6b;7a;7b",,"Östliches Nordamerika",,,,1500,400,40,no,,false,false,,false,very_hardy,"4;5"
+Thuja occidentalis,"Abendländischer Lebensbaum;Lebensbaum;American Arborvitae",Cupressaceae,Thuja,perennial,,tree,,,,"Östliches Nordamerika",,,,1500,,,no,,false,false,,false,very_hardy,
 ```
 
 ---
@@ -339,5 +338,18 @@ Gelesen (Seitenabruf):
 9. [GIZ Bonn — Lebensbaum](https://gizbonn.de/giftzentrale-bonn/pflanzen/lebensbaum) — Giftigkeit
 10. [BfR-Giftgarten — Lebensbaum](https://www.bfr.bund.de/bfr-giftgarten/lebensbaum/) — Giftigkeit, Tiere, Blüte
 11. [Gesundheit.gv.at — Vergiftung: Pflanzen](https://www.gesundheit.gv.at/krankheiten/vergiftungsinformation/vergiftung-pflanzen.html) — Einstufung
+12. [Vetmeduni Wien — Folder „Giftige Gartenpflanzen für Tiere“ (PDF)](https://www.vetmeduni.ac.at/fileadmin/v/tierernaehrung/Folder_Giftpflanzen_VetmeduniVienna.pdf) — empfindlich: Pferd, Rind; Hund und Katze nicht genannt
+13. [VetPharm Zürich — Thuja occidentalis](https://www.vetpharm.uzh.ch/GIFTDB/PFLANZEN/0040_bot.htm) — „sehr stark giftig +++“, alle Pflanzenteile
 
 Nur als Suchausschnitt gesehen: [Missouri Botanical Garden](https://missouribotanicalgarden.org/PlantFinder/PlantFinderDetails.aspx?kempercode=c246) (Heimat, Zonen 2–7, Höhe 6–12 m).
+
+**Einstufungen der App ohne Quellenanspruch:** Pflanzentyp, Rückschnitt-Typ, Lebenszyklus, Blühstrategie, Eignung für Indoor und Gewächshaus, Rankhilfe, Gründüngung, Umtopfintervall, Luftfeuchtigkeitsprüfung, die Winterhärte-Einstufung und Winter-Maßnahme in Abschnitt 4.3 sowie Felder mit „—“ sind aus der Wuchsform abgeleitet. Das Winterhärte-Detail gibt die genannte Quelle wieder.
+
+### Wahrscheinliche Werte
+
+- Frostempfindlichkeit: very_hardy (Quellen 7, 8)
+- Heimat: Östliches Nordamerika (Quellen 2, 8)
+- Rückschnitt-Monate: 6, 7 (Quellen 1, 6)
+- Wuchshöhe (cm): 1200–1800 (Wildform; Sorte 'Smaragd' 150–250) (Quellen 8, 10)
+- Schatten-/Sonnentoleranz: partial_shade (Quellen 2, 8)
+- Lichtanspruch (Standort): full_sun (Quellen 7, 8)

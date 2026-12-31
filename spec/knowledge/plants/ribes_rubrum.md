@@ -228,7 +228,7 @@ Zwei Düngungen im Frühjahr: Ende Februar (Startdüngung) und Ende April (Fruch
 | Feb–Mär | Pflanzschnitt | Zu dichte Äste entfernen; 6–10 kräftige Triebe stehen lassen | hoch |
 | Apr | Zweite Düngung | NPK-Dünger bei Fruchtansatz | mittel |
 | Jun–Jul | Ernte | Trauben vollständig ernten wenn rot; Vogelnetz! | hoch |
-| Jul–Aug | Schnitt nach Ernte | 3-jährige Äste entfernen; Verjüngungsschnitt | hoch |
+| Jul–Aug | Schnitt nach Ernte | 3-jährige Äste entfernen (Auslichten) | hoch |
 | Okt–Nov | Mulchen | Kompost als Mulchschicht 5–8 cm | niedrig |
 
 ### 4.3 Überwinterung

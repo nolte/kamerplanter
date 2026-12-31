@@ -21,24 +21,24 @@
 | Ordnung | Cornales (nicht gegen POWO geprüft) | `botanical_families.order` |
 | Wuchsform | shrub | `species.growth_habit` |
 | Pflanzentyp | `shrub` | `species.kc_plant_type` |
-| Wurzeltyp | nicht belegt (nur „flach wurzelnd", NC State) <!-- DATEN FEHLEN --> | `species.root_type` |
+| Wurzeltyp | <!-- DATEN FEHLEN: nicht belegt (nur „flach wurzelnd", NC State) --> | `species.root_type` |
 | Lebenszyklus | perennial | `lifecycle_configs.cycle_type` |
 | Blühstrategie (flowering strategy) | polycarpic (ausdauernd, blüht jährlich am neuen Trieb) | `lifecycle_configs.flowering_strategy` |
-| Photoperiode | nicht belegt <!-- DATEN FEHLEN --> | `lifecycle_configs.photoperiod_type` |
+| Photoperiode | <!-- DATEN FEHLEN: nicht belegt --> | `lifecycle_configs.photoperiod_type` |
 | USDA Zonen | 3a–8b | `species.hardiness_zones` |
 | Frostempfindlichkeit | hardy | `species.frost_sensitivity` |
 | Winterhärte-Detail | RHS H5; USDA 3–8; in einem finnischen Versuch LT50 von -37 °C bei 'Grandiflora' (Trees and Shrubs Online) | `species.hardiness_detail` |
 | Heimat | Süd- und Ostchina, Taiwan, Japan, Sachalin, Kurilen | `species.native_habitat` |
-| Allelopathie-Score | nicht belegt <!-- DATEN FEHLEN --> | `species.allelopathy_score` |
-| Nährstoffbedarf-Stufe | nicht belegt <!-- DATEN FEHLEN --> | `species.nutrient_demand_level` |
+| Allelopathie-Score | <!-- DATEN FEHLEN: nicht belegt --> | `species.allelopathy_score` |
+| Nährstoffbedarf-Stufe | <!-- DATEN FEHLEN: nicht belegt --> | `species.nutrient_demand_level` |
 | Gründüngung geeignet | false | `species.green_manure_suitable` |
-| Photosynthese-Typ (photosynthesis type) | nicht belegt <!-- DATEN FEHLEN --> | `species.photosynthesis_type` |
-| GDD-Basistemperatur (base temp, °C) | nicht belegt <!-- DATEN FEHLEN --> | `species.base_temp` |
-| Lebensdauer (Jahre) | nicht belegt <!-- DATEN FEHLEN --> | `lifecycle_configs.typical_lifespan_years` |
-| Dormanz erforderlich (dormancy required) | nicht belegt (sommergrün) <!-- DATEN FEHLEN --> | `lifecycle_configs.dormancy_required` |
-| Vernalisation/Chilling erforderlich (chilling) | nicht belegt <!-- DATEN FEHLEN --> | `lifecycle_configs.vernalization_required` |
-| Vernalisation/Chilling Mindest-Tage | nicht belegt <!-- DATEN FEHLEN --> | `lifecycle_configs.vernalization_min_days` |
-| Kritische Tageslänge (h) | nicht belegt <!-- DATEN FEHLEN --> | `lifecycle_configs.critical_day_length_hours` |
+| Photosynthese-Typ (photosynthesis type) | <!-- DATEN FEHLEN: nicht belegt --> | `species.photosynthesis_type` |
+| GDD-Basistemperatur (base temp, °C) | <!-- DATEN FEHLEN: nicht belegt --> | `species.base_temp` |
+| Lebensdauer (Jahre) | <!-- DATEN FEHLEN: nicht belegt --> | `lifecycle_configs.typical_lifespan_years` |
+| Dormanz erforderlich (dormancy required) | <!-- DATEN FEHLEN: nicht belegt (sommergrün) --> | `lifecycle_configs.dormancy_required` |
+| Vernalisation/Chilling erforderlich (chilling) | <!-- DATEN FEHLEN: nicht belegt --> | `lifecycle_configs.vernalization_required` |
+| Vernalisation/Chilling Mindest-Tage | <!-- DATEN FEHLEN: nicht belegt --> | `lifecycle_configs.vernalization_min_days` |
+| Kritische Tageslänge (h) | <!-- DATEN FEHLEN: nicht belegt --> | `lifecycle_configs.critical_day_length_hours` |
 
 ### 1.2 Aussaat- & Erntezeiten
 
@@ -54,8 +54,8 @@
 
 | Feld | Wert | KA-Feld |
 |------|------|---------|
-| Vermehrungsmethoden | cutting_stem (außerdem Samen; NC State) | `species.propagation_methods` |
-| Schwierigkeit | nicht belegt <!-- DATEN FEHLEN --> | `species.propagation_difficulty` |
+| Vermehrungsmethoden | <!-- DATEN FEHLEN: nur eine Quelle, NC State nennt Samen und Stecklinge --> | `species.propagation_methods` |
+| Schwierigkeit | <!-- DATEN FEHLEN: nicht belegt --> | `species.propagation_difficulty` |
 
 ### 1.4 Toxizität & Allergene
 
@@ -64,13 +64,13 @@
 | Giftig für Katzen | true | `species.toxicity.is_toxic_cats` |
 | Giftig für Hunde | true | `species.toxicity.is_toxic_dogs` |
 | Giftig für Kinder | true (bei Verzehr, v. a. größerer Mengen) | `species.toxicity.is_toxic_children` |
-| Giftige Pflanzenteile | Blätter, Blüten, Stängel, Rinde (Gattungsangabe) | `species.toxicity.toxic_parts` |
+| Giftige Pflanzenteile | alle Pflanzenteile (Gattungsangabe) | `species.toxicity.toxic_parts` |
 | Giftige Inhaltsstoffe | cyanogene Glykoside (Gattungsangabe) | `species.toxicity.toxic_compounds` |
-| Schweregrad | mild | `species.toxicity.severity` |
-| Kontaktallergen | nicht belegt <!-- DATEN FEHLEN --> | `species.allergen_info.contact_allergen` |
-| Pollenallergen | nicht belegt <!-- DATEN FEHLEN --> | `species.allergen_info.pollen_allergen` |
+| Schweregrad | unknown <!-- DATEN FEHLEN: nur eine Quelle und nur zur Gattung, NC State nennt „Low“ --> | `species.toxicity.severity` |
+| Kontaktallergen | unknown <!-- DATEN FEHLEN --> | `species.allergen_info.contact_allergen` |
+| Pollenallergen | unknown <!-- DATEN FEHLEN --> | `species.allergen_info.pollen_allergen` |
 
-> **Einschränkung:** Artbezogen belegt ist nur die Markierung bei NC State („poisonous to humans", „problem for cats/dogs", ohne Schweregrad). Pflanzenteile, Inhaltsstoffe und „low severity" stammen aus dem Gattungsprofil (dort: nur *H. macrophylla* sicher als giftig bekannt); die ASPCA-Angabe bezieht sich auf *H. arborescens*.
+> **Einschränkung:** Nur NC State markiert die Art selbst („poisonous to humans", „problem for cats/dogs/horses", ohne Schweregrad). Die übrigen Angaben gelten der Gattung: Pet Poison Helpline nennt dabei „PeeGee", eine Sorte dieser Art, AboutKidsHealth führt Hortensien in der Liste giftiger Pflanzen. Das Gattungsprofil von NC State nennt nur *H. macrophylla* sicher als giftig und stuft sie als „low" ein. Die ASPCA-Angabe bezieht sich auf *H. arborescens*. Auch für Pferde ist die Pflanze ein Problem (NC State).
 
 ### 1.5 Rückschnitt
 
@@ -106,37 +106,37 @@
 
 | Feld | Wert | KA-Feld |
 |------|------|---------|
-| Topfkultur geeignet | nicht belegt <!-- DATEN FEHLEN --> | `species.container_suitable` |
-| Empf. Topfvolumen (L) | nicht belegt <!-- DATEN FEHLEN --> | `species.recommended_container_volume_l` |
-| Min. Topftiefe (cm) | nicht belegt <!-- DATEN FEHLEN --> | `species.min_container_depth_cm` |
+| Topfkultur geeignet | <!-- DATEN FEHLEN: nicht belegt --> | `species.container_suitable` |
+| Empf. Topfvolumen (L) | <!-- DATEN FEHLEN: nicht belegt --> | `species.recommended_container_volume_l` |
+| Min. Topftiefe (cm) | <!-- DATEN FEHLEN: nicht belegt --> | `species.min_container_depth_cm` |
 | Wuchshöhe (cm) | 240–450 ungeschnitten (bis 760 möglich); mit jährlichem Rückschnitt deutlich niedriger | `species.mature_height_cm` |
-| Wuchsbreite (cm) | 180–760 (stark sorten- und schnittabhängig) | `species.mature_width_cm` |
-| Platzbedarf Freiland (cm) | nicht belegt <!-- DATEN FEHLEN --> | `species.spacing_cm` |
+| Wuchsbreite (cm) | <!-- DATEN FEHLEN: nur eine Quelle, NC State nennt 180–760 --> | `species.mature_width_cm` |
+| Platzbedarf Freiland (cm) | <!-- DATEN FEHLEN: nicht belegt --> | `species.spacing_cm` |
 | Indoor-Anbau | no | `species.indoor_suitable` |
-| Balkon-/Terrassenanbau | nicht belegt <!-- DATEN FEHLEN --> | `species.balcony_suitable` |
+| Balkon-/Terrassenanbau | <!-- DATEN FEHLEN: nicht belegt --> | `species.balcony_suitable` |
 | Gewächshaus empfohlen | false | `species.greenhouse_recommended` |
 | Rankhilfe/Stütze nötig | false (Triebe sind windbrüchig) | `species.support_required` |
-| Substrat-Empfehlung (Topf) | nicht belegt; Freiland: sauer bis neutral, Mulchschicht | — |
+| Substrat-Empfehlung (Topf) | <!-- DATEN FEHLEN: nicht belegt; Freiland: sauer bis neutral, Mulchschicht --> | — |
 
 ### 1.7 Umgebungs-Physiologie & Standortqualität
 
 | Feld | Wert | KA-Feld |
 |------|------|---------|
-| Lichtkompensationspunkt min (LCP, PPFD µmol/m²/s) | nicht belegt <!-- DATEN FEHLEN --> | `species.light_compensation_point_ppfd_min` |
-| Lichtkompensationspunkt max (LCP, PPFD µmol/m²/s) | nicht belegt <!-- DATEN FEHLEN --> | `species.light_compensation_point_ppfd_max` |
-| Schatten-/Sonnentoleranz (shade tolerance) | partial_shade | `species.shade_tolerance` |
-| Effektive Wurzeltiefe (effective root depth, cm) | nicht belegt <!-- DATEN FEHLEN --> | `species.effective_root_depth_cm` |
-| Staunässe-Toleranz (waterlogging tolerance) | nicht belegt <!-- DATEN FEHLEN --> | `species.waterlogging_tolerance` |
-| Salztoleranz-Klasse (salt tolerance class) | nicht belegt <!-- DATEN FEHLEN --> | `species.salt_tolerance_class` |
-| Salztoleranz ECe-Schwelle (dS/m, Substrat-ECe) | nicht belegt <!-- DATEN FEHLEN --> | `species.salt_tolerance_ece_threshold_ds_m` |
-| Salztoleranz Slope (%/dS/m) | nicht belegt <!-- DATEN FEHLEN --> | `species.salt_tolerance_slope_pct` |
-| Boden-pH-Vorzug (min–max) | nicht belegt (qualitativ sauer bis neutral) <!-- DATEN FEHLEN --> | `species.soil_ph_preference` |
+| Lichtkompensationspunkt min (LCP, PPFD µmol/m²/s) | <!-- DATEN FEHLEN: nicht belegt --> | `species.light_compensation_point_ppfd_min` |
+| Lichtkompensationspunkt max (LCP, PPFD µmol/m²/s) | <!-- DATEN FEHLEN: nicht belegt --> | `species.light_compensation_point_ppfd_max` |
+| Schatten-/Sonnentoleranz (shade tolerance) | <!-- DATEN FEHLEN: nur eine Quelle, NC State: Morgensonne und Nachmittagsschatten; volle Sonne wird vertragen --> | `species.shade_tolerance` |
+| Effektive Wurzeltiefe (effective root depth, cm) | <!-- DATEN FEHLEN: nicht belegt --> | `species.effective_root_depth_cm` |
+| Staunässe-Toleranz (waterlogging tolerance) | <!-- DATEN FEHLEN: nicht belegt --> | `species.waterlogging_tolerance` |
+| Salztoleranz-Klasse (salt tolerance class) | <!-- DATEN FEHLEN: nicht belegt --> | `species.salt_tolerance_class` |
+| Salztoleranz ECe-Schwelle (dS/m, Substrat-ECe) | <!-- DATEN FEHLEN: nicht belegt --> | `species.salt_tolerance_ece_threshold_ds_m` |
+| Salztoleranz Slope (%/dS/m) | <!-- DATEN FEHLEN: nicht belegt --> | `species.salt_tolerance_slope_pct` |
+| Boden-pH-Vorzug (min–max) | <!-- DATEN FEHLEN: nicht belegt (qualitativ sauer bis neutral) --> | `species.soil_ph_preference` |
 
 ### 1.9 Pflanzabstand und Reihenabstand
 
 | Feld | Wert | KA-Feld |
 |------|------|---------|
-| Pflanzabstand in der Reihe (cm) | nicht belegt <!-- DATEN FEHLEN --> | `species.spacing_cm` |
+| Pflanzabstand in der Reihe (cm) | <!-- DATEN FEHLEN: nicht belegt --> | `species.spacing_cm` |
 | Reihenabstand (cm) | — (freie Pflanzung) | `species.row_spacing_cm` |
 | Quelle Abstände | — | — |
 
@@ -144,8 +144,8 @@
 
 | Feld | Wert | KA-Feld |
 |------|------|---------|
-| Lichtanspruch (Standort) | partial_shade (Morgensonne, Nachmittagsschatten; volle Sonne wird vertragen) | `species.light_requirement` |
-| Schattentoleranz | partial_shade | `species.shade_tolerance` |
+| Lichtanspruch (Standort) | <!-- DATEN FEHLEN: nur eine Quelle, NC State: Morgensonne und Nachmittagsschatten; volle Sonne wird vertragen --> | `species.light_requirement` |
+| Schattentoleranz | <!-- DATEN FEHLEN: nur eine Quelle, NC State: Morgensonne und Nachmittagsschatten; volle Sonne wird vertragen --> | `species.shade_tolerance` |
 | Quelle Lichtbedarf | NC State Extension, https://plants.ces.ncsu.edu/plants/hydrangea-paniculata/ | — |
 
 ---
@@ -156,10 +156,10 @@
 
 | Phase | Dauer (Tage) | Reihenfolge | Terminal | Ernte erlaubt | Stresstoleranz |
 |-------|-------------|-------------|----------|---------------|----------------|
-| Triebwachstum (Frühjahr) | nicht belegt | 1 | false | false | nicht belegt |
-| Blüte (Sommer) | nicht belegt | 2 | false | false | nicht belegt |
-| Abreife (Herbst) | nicht belegt | 3 | false | false | nicht belegt |
-| Winterruhe | nicht belegt | 4 | true | false | high |
+| Triebwachstum (Frühjahr) | <!-- DATEN FEHLEN: nicht belegt --> | 1 | false | false | <!-- DATEN FEHLEN: nicht belegt --> |
+| Blüte (Sommer) | <!-- DATEN FEHLEN: nicht belegt --> | 2 | false | false | <!-- DATEN FEHLEN: nicht belegt --> |
+| Abreife (Herbst) | <!-- DATEN FEHLEN: nicht belegt --> | 3 | false | false | <!-- DATEN FEHLEN: nicht belegt --> |
+| Winterruhe | <!-- DATEN FEHLEN: nicht belegt --> | 4 | true | false | high |
 
 ### 2.2 Phasen-Anforderungsprofile
 
@@ -167,21 +167,21 @@
 
 | Parameter | Wert | KA-Feld |
 |-----------|------|---------|
-| Licht PPFD (µmol/m²/s) | nicht belegt | `requirement_profiles.light_ppfd_target` |
-| DLI (mol/m²/Tag) | nicht belegt | `requirement_profiles.dli_target_mol` |
-| Photoperiode (Stunden) | nicht belegt | `requirement_profiles.photoperiod_hours` |
-| Temperatur Tag (°C) | nicht belegt | `requirement_profiles.temperature_day_c` |
-| Temperatur Nacht (°C) | nicht belegt | `requirement_profiles.temperature_night_c` |
-| Luftfeuchtigkeit Tag (%) | nicht belegt | `requirement_profiles.humidity_day_percent` |
-| Luftfeuchtigkeit Nacht (%) | nicht belegt | `requirement_profiles.humidity_night_percent` |
-| VPD-Ziel (kPa) | nicht belegt | `requirement_profiles.vpd_target_kpa` |
-| VPD-Schwelle (kPa) | nicht belegt | `requirement_profiles.vpd_threshold_kpa` |
-| VPD-Sensitivität (VPD sensitivity) | nicht belegt | `requirement_profiles.vpd_sensitivity` |
-| Photosynthese-T_opt (°C) | nicht belegt | `requirement_profiles.photosynthesis_temp_opt_c` |
-| Far-Red-Fraction FR/(R+FR) | nicht belegt | `requirement_profiles.far_red_fraction` |
+| Licht PPFD (µmol/m²/s) | <!-- DATEN FEHLEN: nicht belegt --> | `requirement_profiles.light_ppfd_target` |
+| DLI (mol/m²/Tag) | <!-- DATEN FEHLEN: nicht belegt --> | `requirement_profiles.dli_target_mol` |
+| Photoperiode (Stunden) | <!-- DATEN FEHLEN: nicht belegt --> | `requirement_profiles.photoperiod_hours` |
+| Temperatur Tag (°C) | <!-- DATEN FEHLEN: nicht belegt --> | `requirement_profiles.temperature_day_c` |
+| Temperatur Nacht (°C) | <!-- DATEN FEHLEN: nicht belegt --> | `requirement_profiles.temperature_night_c` |
+| Luftfeuchtigkeit Tag (%) | <!-- DATEN FEHLEN: nicht belegt --> | `requirement_profiles.humidity_day_percent` |
+| Luftfeuchtigkeit Nacht (%) | <!-- DATEN FEHLEN: nicht belegt --> | `requirement_profiles.humidity_night_percent` |
+| VPD-Ziel (kPa) | <!-- DATEN FEHLEN: nicht belegt --> | `requirement_profiles.vpd_target_kpa` |
+| VPD-Schwelle (kPa) | <!-- DATEN FEHLEN: nicht belegt --> | `requirement_profiles.vpd_threshold_kpa` |
+| VPD-Sensitivität (VPD sensitivity) | <!-- DATEN FEHLEN: nicht belegt --> | `requirement_profiles.vpd_sensitivity` |
+| Photosynthese-T_opt (°C) | <!-- DATEN FEHLEN: nicht belegt --> | `requirement_profiles.photosynthesis_temp_opt_c` |
+| Far-Red-Fraction FR/(R+FR) | <!-- DATEN FEHLEN: nicht belegt --> | `requirement_profiles.far_red_fraction` |
 | CO₂ (ppm) | — (Freiland) | `requirement_profiles.co2_ppm` |
-| Gießintervall (Tage) | nicht belegt | `requirement_profiles.irrigation_frequency_days` |
-| Gießmenge (ml/Pflanze) | nicht belegt | `requirement_profiles.irrigation_volume_ml_per_plant` |
+| Gießintervall (Tage) | <!-- DATEN FEHLEN: nicht belegt --> | `requirement_profiles.irrigation_frequency_days` |
+| Gießmenge (ml/Pflanze) | <!-- DATEN FEHLEN: nicht belegt --> | `requirement_profiles.irrigation_volume_ml_per_plant` |
 
 <!-- DATEN FEHLEN: Anforderungsprofil -->
 
@@ -189,7 +189,7 @@
 
 | Phase | NPK-Verhältnis | EC (mS) | pH | Ca (ppm) | Mg (ppm) | S (ppm) | Fe (ppm) | Mn (ppm) | Zn (ppm) | Cu (ppm) | Mo (ppm) |
 |-------|----------------|---------|-----|----------|----------|---------|----------|----------|----------|----------|----------|
-| alle | nicht belegt | – | – | – | – | – | – | – | – | – | – |
+| alle | <!-- DATEN FEHLEN: nicht belegt --> | – | – | – | – | – | – | – | – | – | – |
 
 <!-- DATEN FEHLEN: artspezifische Nährstoffprofile -->
 
@@ -203,13 +203,13 @@
 
 | Produkt | Marke | Typ | Ausbringrate | Saison | Geeignet für |
 |---------|-------|-----|-------------|--------|-------------|
-| nicht belegt | – | – | – | – | – |
+| <!-- DATEN FEHLEN: nicht belegt --> | – | – | – | – | – |
 
 ### 3.2 Düngungsplan
 
 | Zeitpunkt | NPK-Fokus | Produkt | Menge | Hinweis |
 |-----------|-----------|---------|-------|---------|
-| nicht belegt | – | – | – | – |
+| <!-- DATEN FEHLEN: nicht belegt --> | – | – | – | – |
 
 ### 3.3 Besondere Hinweise zur Düngung
 
@@ -223,15 +223,15 @@ nicht belegt <!-- DATEN FEHLEN: keine Fachquelle zur Düngung gelesen -->
 
 | Feld | Wert | KA-Feld |
 |------|------|---------|
-| Pflege-Stil | nicht belegt | `care_profiles.care_style` |
-| Gießintervall Sommer (Tage) | nicht belegt | `care_profiles.watering_interval_days` |
-| Winter-Multiplikator | nicht belegt | `care_profiles.winter_watering_multiplier` |
-| Gießmethode | nicht belegt | `care_profiles.watering_method` |
-| Wasserqualität-Hinweis | nicht belegt | `care_profiles.water_quality_hint` |
-| Düngeintervall (Tage) | nicht belegt | `care_profiles.fertilizing_interval_days` |
-| Dünge-Aktivmonate | nicht belegt | `care_profiles.fertilizing_active_months` |
+| Pflege-Stil | <!-- DATEN FEHLEN: nicht belegt --> | `care_profiles.care_style` |
+| Gießintervall Sommer (Tage) | <!-- DATEN FEHLEN: nicht belegt --> | `care_profiles.watering_interval_days` |
+| Winter-Multiplikator | <!-- DATEN FEHLEN: nicht belegt --> | `care_profiles.winter_watering_multiplier` |
+| Gießmethode | <!-- DATEN FEHLEN: nicht belegt --> | `care_profiles.watering_method` |
+| Wasserqualität-Hinweis | <!-- DATEN FEHLEN: nicht belegt --> | `care_profiles.water_quality_hint` |
+| Düngeintervall (Tage) | <!-- DATEN FEHLEN: nicht belegt --> | `care_profiles.fertilizing_interval_days` |
+| Dünge-Aktivmonate | <!-- DATEN FEHLEN: nicht belegt --> | `care_profiles.fertilizing_active_months` |
 | Umtopfintervall (Monate) | — (Freilandgehölz) | `care_profiles.repotting_interval_months` |
-| Schädlingskontroll-Intervall (Tage) | nicht belegt | `care_profiles.pest_check_interval_days` |
+| Schädlingskontroll-Intervall (Tage) | <!-- DATEN FEHLEN: nicht belegt --> | `care_profiles.pest_check_interval_days` |
 | Luftfeuchtigkeitsprüfung | false | `care_profiles.humidity_check_enabled` |
 
 ### 4.2 Pflegearbeiten im Jahresverlauf
@@ -263,31 +263,31 @@ Laut NC State selten problematisch; Wildverbiss möglich.
 
 | Schädling | Wissenschaftl. Name | Symptome | Betroffene Teile | Anfällige Phasen | Erkennungsschwierigkeit |
 |-----------|-------------------|----------|-------------------|-------------------|------------------------|
-| Blattläuse | Aphidoidea | nicht belegt | nicht belegt | nicht belegt | nicht belegt |
-| Schildläuse | Coccoidea | nicht belegt | nicht belegt | nicht belegt | nicht belegt |
-| Milben | Acari | nicht belegt | nicht belegt | nicht belegt | nicht belegt |
-| Nematoden | Nematoda | nicht belegt | nicht belegt | nicht belegt | nicht belegt |
+| Blattläuse | Aphidoidea | <!-- DATEN FEHLEN: nicht belegt --> | <!-- DATEN FEHLEN: nicht belegt --> | <!-- DATEN FEHLEN: nicht belegt --> | <!-- DATEN FEHLEN: nicht belegt --> |
+| Schildläuse | Coccoidea | <!-- DATEN FEHLEN: nicht belegt --> | <!-- DATEN FEHLEN: nicht belegt --> | <!-- DATEN FEHLEN: nicht belegt --> | <!-- DATEN FEHLEN: nicht belegt --> |
+| Milben | Acari | <!-- DATEN FEHLEN: nicht belegt --> | <!-- DATEN FEHLEN: nicht belegt --> | <!-- DATEN FEHLEN: nicht belegt --> | <!-- DATEN FEHLEN: nicht belegt --> |
+| Nematoden | Nematoda | <!-- DATEN FEHLEN: nicht belegt --> | <!-- DATEN FEHLEN: nicht belegt --> | <!-- DATEN FEHLEN: nicht belegt --> | <!-- DATEN FEHLEN: nicht belegt --> |
 
 ### 5.2 Häufige Krankheiten
 
 | Krankheit | Erregertyp | Symptome | Auslöser | Inkubation (Tage) | Anfällige Phasen |
 |-----------|-----------|----------|----------|-------------------|------------------|
-| Echter Mehltau | fungal | nicht belegt | nicht belegt | nicht belegt | nicht belegt |
-| Blattflecken | nicht belegt | nicht belegt | nicht belegt | nicht belegt | nicht belegt |
-| Rost | fungal | nicht belegt | nicht belegt | nicht belegt | nicht belegt |
-| Bakterielle Welke | bacterial | nicht belegt | nicht belegt | nicht belegt | nicht belegt |
+| Echter Mehltau | fungal | <!-- DATEN FEHLEN: nicht belegt --> | <!-- DATEN FEHLEN: nicht belegt --> | <!-- DATEN FEHLEN: nicht belegt --> | <!-- DATEN FEHLEN: nicht belegt --> |
+| Blattflecken | <!-- DATEN FEHLEN: nicht belegt --> | <!-- DATEN FEHLEN: nicht belegt --> | <!-- DATEN FEHLEN: nicht belegt --> | <!-- DATEN FEHLEN: nicht belegt --> | <!-- DATEN FEHLEN: nicht belegt --> |
+| Rost | fungal | <!-- DATEN FEHLEN: nicht belegt --> | <!-- DATEN FEHLEN: nicht belegt --> | <!-- DATEN FEHLEN: nicht belegt --> | <!-- DATEN FEHLEN: nicht belegt --> |
+| Bakterielle Welke | bacterial | <!-- DATEN FEHLEN: nicht belegt --> | <!-- DATEN FEHLEN: nicht belegt --> | <!-- DATEN FEHLEN: nicht belegt --> | <!-- DATEN FEHLEN: nicht belegt --> |
 
 ### 5.3 Behandlungsmethoden
 
 | Methode | Typ | Wirkstoff | Anwendung | Karenzzeit (Tage) | Gegen |
 |---------|-----|-----------|-----------|-------------------|-------|
-| nicht belegt | – | – | – | – | – |
+| <!-- DATEN FEHLEN: nicht belegt --> | – | – | – | – | – |
 
 ### 5.4 Nützlinge (Biologische Bekämpfung)
 
 | Nützling | Wissenschaftl. Name | Ziel-Schädling | Ausbringrate/m² | Etablierungszeit |
 |----------|--------------------|----------------|-----------------|------------------|
-| nicht belegt | – | – | – | – |
+| <!-- DATEN FEHLEN: nicht belegt --> | – | – | – | – |
 
 ---
 
@@ -297,7 +297,7 @@ Laut NC State selten problematisch; Wildverbiss möglich.
 
 | Partner | Wissenschaftl. Name | Kompatibilitäts-Score | Nutzen | KA-Edge |
 |---------|-------------------|----------------------|--------|---------|
-| nicht belegt | – | – | – | `compatible_with` |
+| <!-- DATEN FEHLEN: nicht belegt --> | – | – | – | `compatible_with` |
 
 ---
 
@@ -305,7 +305,7 @@ Laut NC State selten problematisch; Wildverbiss möglich.
 
 | Art | Wissenschaftl. Name | Ähnlichkeit | Vorteil gegenüber Hydrangea paniculata |
 |-----|-------------------|-------------|------------------------------------------|
-| Waldhortensie | Hydrangea arborescens | gleiche Gattung, ebenfalls Sommerblüher | nicht belegt |
+| Waldhortensie | Hydrangea arborescens | gleiche Gattung, ebenfalls Sommerblüher | <!-- DATEN FEHLEN: nicht belegt --> |
 
 Bekannte Sorten (bei NC State geführt): 'Grandiflora', 'Limelight'.
 
@@ -317,7 +317,7 @@ Bekannte Sorten (bei NC State geführt): 'Grandiflora', 'Limelight'.
 
 ```csv
 scientific_name,common_names,family,genus,cycle_type,photoperiod_type,growth_habit,root_type,hardiness_zones,allelopathy_score,native_habitat,container_suitable,recommended_container_volume_l,min_container_depth_cm,mature_height_cm,mature_width_cm,spacing_cm,indoor_suitable,balcony_suitable,greenhouse_recommended,support_required,nutrient_demand_level,green_manure_suitable,frost_sensitivity,bloom_months
-Hydrangea paniculata,"Rispenhortensie;Panicle Hydrangea",Hydrangeaceae,Hydrangea,perennial,,shrub,,"3a;3b;4a;4b;5a;5b;6a;6b;7a;7b;8a;8b",,"China, Japan, Taiwan, Sachalin, Kurilen",,,,450,760,,no,,false,false,,false,hardy,"7;8;9"
+Hydrangea paniculata,"Rispenhortensie;Panicle Hydrangea",Hydrangeaceae,Hydrangea,perennial,,shrub,,"3a;3b;4a;4b;5a;5b;6a;6b;7a;7b;8a;8b",,"China, Japan, Taiwan, Sachalin, Kurilen",,,,450,,,no,,false,false,,false,hardy,"7;8;9"
 ```
 
 ---
@@ -334,3 +334,21 @@ Gelesen (Seite bzw. PDF abgerufen):
 6. [LWG Bayern, Gartenakademie — Ziersträucher jetzt schneiden](https://www.lwg.bayern.de/gartenakademie/gartendokumente/gartencast/213100/index.php)
 7. [Gartenakademie RLP — Schnitt von Ziersträuchern](https://www.gartenakademie.rlp.de/Gartenakademie/-/Zierpflanzen/SchnittvonZierstraeuchern)
 8. [DLR Rheinpfalz — Das Grüne Blatt 4/2007](https://www.bienenkunde.rlp.de/Internet/global/themen.nsf/0/5D166D082CB636B2C125777A004CF117/$FILE/GrBl2007-04.pdf)
+9. [Pet Poison Helpline — Hydrangea](https://www.petpoisonhelpline.com/poison/hydrangea/) — Gattung, „PeeGee“ namentlich; Hunde und Katzen
+10. [AboutKidsHealth (SickKids) — Plant safety](https://aboutkidshealth.ca/plant-safety) — Hydrangea in der Liste für Kinder giftiger Pflanzen (Gattung)
+
+**Einstufungen der App ohne Quellenanspruch:** Pflanzentyp, Rückschnitt-Typ, Lebenszyklus, Blühstrategie, Eignung für Indoor und Gewächshaus, Rankhilfe, Gründüngung, Umtopfintervall, Luftfeuchtigkeitsprüfung, die Winterhärte-Einstufung und Winter-Maßnahme in Abschnitt 4.3 sowie Felder mit „—“ sind aus der Wuchsform abgeleitet. Das Winterhärte-Detail gibt die genannte Quelle wieder.
+
+### Wahrscheinliche Werte
+
+- USDA Zonen: 3a–8b (Quellen 1, 4)
+- Frostempfindlichkeit: hardy (Quellen 1, 4)
+- Heimat: Süd- und Ostchina, Taiwan, Japan, Sachalin, Kurilen (Quellen 1, 4)
+- Blütemonate: 7, 8, 9 (am diesjährigen Holz) (Quellen 1, 4)
+- Giftig für Katzen: true (Quellen 1, 9)
+- Giftig für Hunde: true (Quellen 1, 9)
+- Giftig für Kinder: true (bei Verzehr, v. a. größerer Mengen) (Quellen 1, 10)
+- Giftige Pflanzenteile: alle Pflanzenteile (Gattungsangabe) (Quellen 2, 9)
+- Giftige Inhaltsstoffe: cyanogene Glykoside (Gattungsangabe) (Quellen 2, 9)
+- Rückschnitt-Monate: 3 (Quellen 6, 8)
+- Wuchshöhe (cm): 240–450 ungeschnitten (bis 760 möglich); mit jährlichem Rückschnitt deutlich niedriger (Quellen 1, 4)

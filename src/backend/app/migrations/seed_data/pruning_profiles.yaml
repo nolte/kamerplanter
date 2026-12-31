@@ -113,7 +113,7 @@ profiles:
         - "https://s3.amazonaws.com/assets.cce.cornell.edu/attachments/61027/Timing_of_Maintenance_Pruning_of_Woody_Ornamentals_-_CCEOC.pdf?1678795373"
       reviews:
         - { by: ai_agent, reviewed_at: "2026-12-30", ref: spec/analysis/agrobiology-review-garden-pruning.md }
-      open_issue: "The live seed prunes in months 11, 12, 1 and the fact sheet names June; both contradict the sources. Tolerance of hard pruning is open."
+      open_issue: "The live seed prunes in months 11, 12, 1, which contradicts the sources. Tolerance of hard pruning is open."
 
   - scientific_name: "Forsythia x intermedia"
     flowering_wood: old
@@ -197,7 +197,7 @@ profiles:
         - "https://extension.colostate.edu/resource/pruning-flowering-shrubs/"
       reviews:
         - { by: ai_agent, reviewed_at: "2026-12-30", ref: spec/analysis/agrobiology-review-garden-pruning.md }
-      open_issue: "The fact sheet offers a strong rejuvenation cut in March and quotes the breeding season as April to July; both need correcting there. August is sourced for hedges in general only."
+      open_issue: "August is sourced for hedges in general only."
 
   - scientific_name: "Malus domestica"
     flowering_wood: old
@@ -253,7 +253,7 @@ profiles:
         - "https://www.heidelberg.de/7071_34581_34997_35029_213755_316535_407657_2473112_5508826_5510271.html"
       reviews:
         - { by: ai_agent, reviewed_at: "2026-12-30", ref: spec/analysis/agrobiology-review-garden-pruning.md }
-      open_issue: "The months for summer training are an assumption without a source."
+      open_issue: "The months for summer training conflict with the RHS, which prunes young cherry trees in early spring, and no source read names July and August for training; an expert has to decide."
 
   - scientific_name: "Prunus domestica"
     flowering_wood: old
@@ -285,9 +285,10 @@ profiles:
         - "https://publikationen.sachsen.de/bdb/artikel/23396/documents/75487"
         - "https://www.lwg.bayern.de/mam/cms06/gartenakademie/dateien/winterschnitt_apfel_infoschrift_3164.pdf"
         - "https://www.heidelberg.de/7071_34581_34997_35029_213755_316535_407657_2473112_5508826_5510271.html"
+        - "https://www.rhs.org.uk/fruit/plums/grow-your-own"
       reviews:
         - { by: ai_agent, reviewed_at: "2026-12-30", ref: spec/analysis/agrobiology-review-garden-pruning.md }
-      open_issue: "Late cultivars harvested from the end of September run into the months to avoid; sources disagree. Offer no date for them until an expert has decided. The months for summer training are an assumption without a source."
+      open_issue: "Late cultivars harvested from the end of September run into the months to avoid; sources disagree. Offer no date for them until an expert has decided. The months for summer training conflict with the RHS, which prunes young plum trees in early spring after the buds open, and no source read names July and August for training; an expert has to decide."
 
   - scientific_name: "Pyrus communis"
     flowering_wood: old
@@ -492,7 +493,7 @@ profiles:
           slug: autumn-bearing
           labels: { de: "Herbsthimbeere", en: "Autumn-bearing raspberry" }
         intervention: coppice
-        timing: { anchor: before_bud_break, fallback_months: [2, 3] }
+        timing: { anchor: before_bud_break, fallback_months: [2] }
         notes:
           de: "Alle Ruten bodennah abschneiden."
           en: "Cut all canes at the ground."

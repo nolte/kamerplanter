@@ -21,24 +21,24 @@
 | Ordnung | Rosales | `botanical_families.order` |
 | Wuchsform | shrub (Mittel- bis Großstrauch, auch kleiner Baum [2]) | `species.growth_habit` |
 | Pflanzentyp | `shrub` | `species.kc_plant_type` |
-| Wurzeltyp | taproot (tiefwurzelnd [4], nur eine Quelle) | `species.root_type` |
+| Wurzeltyp | <!-- DATEN FEHLEN: nur eine Quelle, NaturaDB: Tiefwurzler --> | `species.root_type` |
 | Lebenszyklus | perennial | `lifecycle_configs.cycle_type` |
 | Blühstrategie (flowering strategy) | polycarpic | `lifecycle_configs.flowering_strategy` |
-| Photoperiode | nicht belegt <!-- DATEN FEHLEN --> | `lifecycle_configs.photoperiod_type` |
-| USDA Zonen | ab Zone 5 [4]; Obergrenze nicht belegt <!-- DATEN FEHLEN --> | `species.hardiness_zones` |
+| Photoperiode | <!-- DATEN FEHLEN: nicht belegt --> | `lifecycle_configs.photoperiod_type` |
+| USDA Zonen | <!-- DATEN FEHLEN: nur eine Quelle, NaturaDB nennt ab Zone 5 --> | `species.hardiness_zones` |
 | Frostempfindlichkeit | very_hardy [3][4] | `species.frost_sensitivity` |
 | Winterhärte-Detail | RHS H7 [3]; bis -28 °C [4] | `species.hardiness_detail` |
-| Heimat | Europa bis Westasien, Nordafrika; Wälder, Waldränder, Hecken [2] | `species.native_habitat` |
-| Allelopathie-Score | nicht belegt <!-- DATEN FEHLEN --> | `species.allelopathy_score` |
+| Heimat | Europa bis Westasien, Nordafrika; Wälder, Waldränder, Hecken [2][4] | `species.native_habitat` |
+| Allelopathie-Score | <!-- DATEN FEHLEN: nicht belegt --> | `species.allelopathy_score` |
 | Nährstoffbedarf-Stufe | nicht belegt <!-- DATEN FEHLEN --> (BUND: stickstoffarmer Boden [2]) | `species.nutrient_demand_level` |
 | Gründüngung geeignet | false (Gehölz) | `species.green_manure_suitable` |
-| Photosynthese-Typ (photosynthesis type) | c3 (nicht belegt, gattungsübliche Annahme) <!-- DATEN FEHLEN --> | `species.photosynthesis_type` |
-| GDD-Basistemperatur (base temp, °C) | nicht belegt <!-- DATEN FEHLEN --> | `species.base_temp` |
-| Lebensdauer (Jahre) | einzelne Exemplare bis 500 [2] (nur eine Quelle, kein typischer Wert) | `lifecycle_configs.typical_lifespan_years` |
-| Dormanz erforderlich (dormancy required) | nicht belegt (sommergrün) <!-- DATEN FEHLEN --> | `lifecycle_configs.dormancy_required` |
-| Vernalisation/Chilling erforderlich (chilling) | nicht belegt <!-- DATEN FEHLEN --> | `lifecycle_configs.vernalization_required` |
-| Vernalisation/Chilling Mindest-Tage | nicht belegt <!-- DATEN FEHLEN --> | `lifecycle_configs.vernalization_min_days` |
-| Kritische Tageslänge (h) | nicht belegt <!-- DATEN FEHLEN --> | `lifecycle_configs.critical_day_length_hours` |
+| Photosynthese-Typ (photosynthesis type) | <!-- DATEN FEHLEN: nicht belegt --> | `species.photosynthesis_type` |
+| GDD-Basistemperatur (base temp, °C) | <!-- DATEN FEHLEN: nicht belegt --> | `species.base_temp` |
+| Lebensdauer (Jahre) | <!-- DATEN FEHLEN: nur eine Quelle und kein typischer Wert, BUND: einzelne Exemplare bis 500 --> | `lifecycle_configs.typical_lifespan_years` |
+| Dormanz erforderlich (dormancy required) | <!-- DATEN FEHLEN: nicht belegt (sommergrün) --> | `lifecycle_configs.dormancy_required` |
+| Vernalisation/Chilling erforderlich (chilling) | <!-- DATEN FEHLEN: nicht belegt --> | `lifecycle_configs.vernalization_required` |
+| Vernalisation/Chilling Mindest-Tage | <!-- DATEN FEHLEN: nicht belegt --> | `lifecycle_configs.vernalization_min_days` |
+| Kritische Tageslänge (h) | <!-- DATEN FEHLEN: nicht belegt --> | `lifecycle_configs.critical_day_length_hours` |
 
 ### 1.2 Aussaat- & Erntezeiten
 
@@ -46,8 +46,8 @@
 |------|------|---------|
 | Vorkultur (Wochen vor letztem Frost) | — | `species.sowing_indoor_weeks_before_last_frost` |
 | Direktsaat nach letztem Frost (Tage) | — | `species.sowing_outdoor_after_last_frost_days` |
-| Direktsaat-Monate | 9 (Saatgut im Spätsommer sammeln und säen; Keimung unregelmäßig, oft erst nach dem zweiten Winter [1]; Monat abgeleitet) | `species.direct_sow_months` |
-| Erntemonate | 9, 10 (Früchte [2], Wildobst) | `species.harvest_months` |
+| Direktsaat-Monate | <!-- DATEN FEHLEN: nur eine Quelle, RHS: Saatgut im Spätsommer sammeln und säen; Keimung unregelmäßig, oft erst nach dem zweiten Winter --> | `species.direct_sow_months` |
+| Erntemonate | 9, 10 (Früchte [2][4], Wildobst) | `species.harvest_months` |
 | Blütemonate | 5, 6 [2][3][6] | `species.bloom_months` |
 
 **Blühholz:** Blüten und Früchte entwickeln sich am mehrjährigen Holz [2]; Blütenknospen bilden sich an mindestens einjährigem, ausgereiftem Holz [7]. Jährlich streng geschnittene Hecken blühen kaum [7]; längere Schnittintervalle verbessern die Blüte [1].
@@ -56,8 +56,8 @@
 
 | Feld | Wert | KA-Feld |
 |------|------|---------|
-| Vermehrungsmethoden | seed [1]; Sorten werden auf Sämlingsunterlagen veredelt [1]. Stecklinge sind sehr schwierig [1] | `species.propagation_methods` |
-| Schwierigkeit | difficult (unregelmäßige Keimung, Stratifikation über Winter) [1] | `species.propagation_difficulty` |
+| Vermehrungsmethoden | seed [1][4]; Sorten werden auf Sämlingsunterlagen veredelt [1]. Stecklinge sind sehr schwierig [1] | `species.propagation_methods` |
+| Schwierigkeit | <!-- DATEN FEHLEN: nur eine Quelle, RHS: unregelmäßige Keimung, Stratifikation über Winter --> | `species.propagation_difficulty` |
 
 ### 1.4 Toxizität & Allergene
 
@@ -66,8 +66,8 @@
 | Giftig für Katzen | unknown (RHS: Früchte nicht an Haustiere [3]; ASPCA "non-toxic" nur für die verwandte Art C. douglasii [8]) <!-- DATEN FEHLEN --> | `species.toxicity.is_toxic_cats` |
 | Giftig für Hunde | unknown (wie oben) <!-- DATEN FEHLEN --> | `species.toxicity.is_toxic_dogs` |
 | Giftig für Kinder | unknown: Fruchtfleisch ungiftig [9][2], Kerne laut RHS toxinhaltig [3], rohe Früchte können leichte Magenbeschwerden machen [6] | `species.toxicity.is_toxic_children` |
-| Giftige Pflanzenteile | Samen [3] (nur eine Quelle) | `species.toxicity.toxic_parts` |
-| Giftige Inhaltsstoffe | nicht belegt <!-- DATEN FEHLEN --> | `species.toxicity.toxic_compounds` |
+| Giftige Pflanzenteile | unknown <!-- DATEN FEHLEN: nur eine Quelle, RHS: Samen enthalten Giftstoffe --> | `species.toxicity.toxic_parts` |
+| Giftige Inhaltsstoffe | <!-- DATEN FEHLEN: nicht belegt --> | `species.toxicity.toxic_compounds` |
 | Schweregrad | unknown <!-- DATEN FEHLEN --> | `species.toxicity.severity` |
 | Kontaktallergen | unknown <!-- DATEN FEHLEN --> | `species.allergen_info.contact_allergen` |
 | Pollenallergen | unknown <!-- DATEN FEHLEN --> | `species.allergen_info.pollen_allergen` |
@@ -119,14 +119,14 @@ Werkzeug desinfizieren: 15–30 Sekunden in 70-prozentigen Alkohol tauchen oder 
 
 | Feld | Wert | KA-Feld |
 |------|------|---------|
-| Topfkultur geeignet | no (Wildgehölz, tiefwurzelnd [4]; Einstufung abgeleitet) | `species.container_suitable` |
+| Topfkultur geeignet | <!-- DATEN FEHLEN: keine Quelle; Wildgehölz, laut NaturaDB tiefwurzelnd --> | `species.container_suitable` |
 | Empf. Topfvolumen (L) | — | `species.recommended_container_volume_l` |
 | Min. Topftiefe (cm) | — | `species.min_container_depth_cm` |
 | Wuchshöhe (cm) | 300–1000 [2][3][4]; bis 1500 [6]; als Hecke bis 300, gut auf 140–250 zu halten [1] | `species.mature_height_cm` |
-| Wuchsbreite (cm) | 100–800 (Quellen weichen stark ab: 100–300 [4], 400–800 [3]) | `species.mature_width_cm` |
-| Platzbedarf Freiland (cm) | Hecke 45–60 [1] | `species.spacing_cm` |
+| Wuchsbreite (cm) | <!-- DATEN FEHLEN: Quellen widersprechen sich: NaturaDB 100–300, RHS 400–800 --> | `species.mature_width_cm` |
+| Platzbedarf Freiland (cm) | <!-- DATEN FEHLEN: nur eine Quelle, RHS nennt 45–60 für Hecken --> | `species.spacing_cm` |
 | Indoor-Anbau | no | `species.indoor_suitable` |
-| Balkon-/Terrassenanbau | no | `species.balcony_suitable` |
+| Balkon-/Terrassenanbau | <!-- DATEN FEHLEN: keine Quelle --> | `species.balcony_suitable` |
 | Gewächshaus empfohlen | false | `species.greenhouse_recommended` |
 | Rankhilfe/Stütze nötig | false | `species.support_required` |
 | Substrat-Empfehlung (Topf) | — (Freiland: fast jeder Boden außer sehr sauer [2], keine Staunässe [1][3]) | — |
@@ -135,29 +135,29 @@ Werkzeug desinfizieren: 15–30 Sekunden in 70-prozentigen Alkohol tauchen oder 
 
 | Feld | Wert | KA-Feld |
 |------|------|---------|
-| Lichtkompensationspunkt min (LCP, PPFD µmol/m²/s) | nicht belegt <!-- DATEN FEHLEN --> | `species.light_compensation_point_ppfd_min` |
-| Lichtkompensationspunkt max (LCP, PPFD µmol/m²/s) | nicht belegt <!-- DATEN FEHLEN --> | `species.light_compensation_point_ppfd_max` |
+| Lichtkompensationspunkt min (LCP, PPFD µmol/m²/s) | <!-- DATEN FEHLEN: nicht belegt --> | `species.light_compensation_point_ppfd_min` |
+| Lichtkompensationspunkt max (LCP, PPFD µmol/m²/s) | <!-- DATEN FEHLEN: nicht belegt --> | `species.light_compensation_point_ppfd_max` |
 | Schatten-/Sonnentoleranz (shade tolerance) | partial_shade | `species.shade_tolerance` |
-| Effektive Wurzeltiefe (effective root depth, cm) | nicht belegt <!-- DATEN FEHLEN --> | `species.effective_root_depth_cm` |
-| Staunässe-Toleranz (waterlogging tolerance) | sensitive (nasse Böden gehen, Staunässe nicht [1][3]) | `species.waterlogging_tolerance` |
-| Salztoleranz-Klasse (salt tolerance class) | nicht belegt <!-- DATEN FEHLEN --> | `species.salt_tolerance_class` |
-| Salztoleranz ECe-Schwelle (dS/m, Substrat-ECe) | nicht belegt <!-- DATEN FEHLEN --> | `species.salt_tolerance_ece_threshold_ds_m` |
-| Salztoleranz Slope (%/dS/m) | nicht belegt <!-- DATEN FEHLEN --> | `species.salt_tolerance_slope_pct` |
+| Effektive Wurzeltiefe (effective root depth, cm) | <!-- DATEN FEHLEN: nicht belegt --> | `species.effective_root_depth_cm` |
+| Staunässe-Toleranz (waterlogging tolerance) | <!-- DATEN FEHLEN: nur eine Quelle, RHS: nasse Böden gehen, Staunässe nicht --> | `species.waterlogging_tolerance` |
+| Salztoleranz-Klasse (salt tolerance class) | <!-- DATEN FEHLEN: nicht belegt --> | `species.salt_tolerance_class` |
+| Salztoleranz ECe-Schwelle (dS/m, Substrat-ECe) | <!-- DATEN FEHLEN: nicht belegt --> | `species.salt_tolerance_ece_threshold_ds_m` |
+| Salztoleranz Slope (%/dS/m) | <!-- DATEN FEHLEN: nicht belegt --> | `species.salt_tolerance_slope_pct` |
 | Boden-pH-Vorzug (min–max) | neutral bis alkalisch bevorzugt [2][4], verträgt auch sauer [3]; Zahlenspanne nicht belegt <!-- DATEN FEHLEN --> | `species.soil_ph_preference` |
 
 ### 1.9 Pflanzabstand und Reihenabstand
 
 | Feld | Wert | KA-Feld |
 |------|------|---------|
-| Pflanzabstand in der Reihe (cm) | 45–60 | `species.spacing_cm` |
-| Reihenabstand (cm) | nicht belegt (zweireihig möglich [1]) <!-- DATEN FEHLEN --> | `species.row_spacing_cm` |
+| Pflanzabstand in der Reihe (cm) | <!-- DATEN FEHLEN: nur eine Quelle, RHS nennt 45–60 für Hecken --> | `species.spacing_cm` |
+| Reihenabstand (cm) | <!-- DATEN FEHLEN: nicht belegt (zweireihig möglich [1]) --> | `species.row_spacing_cm` |
 | Quelle Abstände | [RHS, How to grow hawthorn](https://www.rhs.org.uk/plants/hawthorn/growing-guide) (gilt für Heckenpflanzung) | — |
 
 ### 1.10 Lichtbedarf
 
 | Feld | Wert | KA-Feld |
 |------|------|---------|
-| Lichtanspruch (Standort) | full_sun | `species.light_requirement` |
+| Lichtanspruch (Standort) | <!-- DATEN FEHLEN: Quellen nennen Sonne bis Halbschatten ohne klare Bevorzugung --> | `species.light_requirement` |
 | Schattentoleranz | partial_shade | `species.shade_tolerance` |
 | Quelle Lichtbedarf | RHS [1][3], BUND [2], NaturaDB [4] | — |
 
@@ -169,10 +169,10 @@ Werkzeug desinfizieren: 15–30 Sekunden in 70-prozentigen Alkohol tauchen oder 
 
 | Phase | Dauer (Tage) | Reihenfolge | Terminal | Ernte erlaubt | Stresstoleranz |
 |-------|-------------|-------------|----------|---------------|----------------|
-| Blüte (Mai–Juni) | nicht belegt | 1 | false | false | nicht belegt |
-| Fruchtentwicklung (Sommer) | nicht belegt | 2 | false | false | nicht belegt |
-| Fruchtreife (September–Oktober) | nicht belegt | 3 | false | true | nicht belegt |
-| Winterruhe | nicht belegt | 4 | true | false | nicht belegt |
+| Blüte (Mai–Juni) | <!-- DATEN FEHLEN: nicht belegt --> | 1 | false | false | <!-- DATEN FEHLEN: nicht belegt --> |
+| Fruchtentwicklung (Sommer) | <!-- DATEN FEHLEN: nicht belegt --> | 2 | false | false | <!-- DATEN FEHLEN: nicht belegt --> |
+| Fruchtreife (September–Oktober) | <!-- DATEN FEHLEN: nicht belegt --> | 3 | false | true | <!-- DATEN FEHLEN: nicht belegt --> |
+| Winterruhe | <!-- DATEN FEHLEN: nicht belegt --> | 4 | true | false | <!-- DATEN FEHLEN: nicht belegt --> |
 
 <!-- DATEN FEHLEN: Phasendauern und Stresstoleranz -->
 
@@ -182,21 +182,21 @@ Werkzeug desinfizieren: 15–30 Sekunden in 70-prozentigen Alkohol tauchen oder 
 
 | Parameter | Wert | KA-Feld |
 |-----------|------|---------|
-| Licht PPFD (µmol/m²/s) | nicht belegt | `requirement_profiles.light_ppfd_target` |
-| DLI (mol/m²/Tag) | nicht belegt | `requirement_profiles.dli_target_mol` |
-| Photoperiode (Stunden) | nicht belegt | `requirement_profiles.photoperiod_hours` |
-| Temperatur Tag (°C) | nicht belegt | `requirement_profiles.temperature_day_c` |
-| Temperatur Nacht (°C) | nicht belegt | `requirement_profiles.temperature_night_c` |
-| Luftfeuchtigkeit Tag (%) | nicht belegt | `requirement_profiles.humidity_day_percent` |
-| Luftfeuchtigkeit Nacht (%) | nicht belegt | `requirement_profiles.humidity_night_percent` |
-| VPD-Ziel (kPa) | nicht belegt | `requirement_profiles.vpd_target_kpa` |
-| VPD-Schwelle (kPa) | nicht belegt | `requirement_profiles.vpd_threshold_kpa` |
-| VPD-Sensitivität (VPD sensitivity) | nicht belegt | `requirement_profiles.vpd_sensitivity` |
-| Photosynthese-T_opt (°C) | nicht belegt | `requirement_profiles.photosynthesis_temp_opt_c` |
-| Far-Red-Fraction FR/(R+FR) | nicht belegt | `requirement_profiles.far_red_fraction` |
-| CO₂ (ppm) | nicht belegt | `requirement_profiles.co2_ppm` |
-| Gießintervall (Tage) | nicht belegt | `requirement_profiles.irrigation_frequency_days` |
-| Gießmenge (ml/Pflanze) | nicht belegt | `requirement_profiles.irrigation_volume_ml_per_plant` |
+| Licht PPFD (µmol/m²/s) | <!-- DATEN FEHLEN: nicht belegt --> | `requirement_profiles.light_ppfd_target` |
+| DLI (mol/m²/Tag) | <!-- DATEN FEHLEN: nicht belegt --> | `requirement_profiles.dli_target_mol` |
+| Photoperiode (Stunden) | <!-- DATEN FEHLEN: nicht belegt --> | `requirement_profiles.photoperiod_hours` |
+| Temperatur Tag (°C) | <!-- DATEN FEHLEN: nicht belegt --> | `requirement_profiles.temperature_day_c` |
+| Temperatur Nacht (°C) | <!-- DATEN FEHLEN: nicht belegt --> | `requirement_profiles.temperature_night_c` |
+| Luftfeuchtigkeit Tag (%) | <!-- DATEN FEHLEN: nicht belegt --> | `requirement_profiles.humidity_day_percent` |
+| Luftfeuchtigkeit Nacht (%) | <!-- DATEN FEHLEN: nicht belegt --> | `requirement_profiles.humidity_night_percent` |
+| VPD-Ziel (kPa) | <!-- DATEN FEHLEN: nicht belegt --> | `requirement_profiles.vpd_target_kpa` |
+| VPD-Schwelle (kPa) | <!-- DATEN FEHLEN: nicht belegt --> | `requirement_profiles.vpd_threshold_kpa` |
+| VPD-Sensitivität (VPD sensitivity) | <!-- DATEN FEHLEN: nicht belegt --> | `requirement_profiles.vpd_sensitivity` |
+| Photosynthese-T_opt (°C) | <!-- DATEN FEHLEN: nicht belegt --> | `requirement_profiles.photosynthesis_temp_opt_c` |
+| Far-Red-Fraction FR/(R+FR) | <!-- DATEN FEHLEN: nicht belegt --> | `requirement_profiles.far_red_fraction` |
+| CO₂ (ppm) | <!-- DATEN FEHLEN: nicht belegt --> | `requirement_profiles.co2_ppm` |
+| Gießintervall (Tage) | <!-- DATEN FEHLEN: nicht belegt --> | `requirement_profiles.irrigation_frequency_days` |
+| Gießmenge (ml/Pflanze) | <!-- DATEN FEHLEN: nicht belegt --> | `requirement_profiles.irrigation_volume_ml_per_plant` |
 
 <!-- DATEN FEHLEN -->
 
@@ -204,7 +204,7 @@ Werkzeug desinfizieren: 15–30 Sekunden in 70-prozentigen Alkohol tauchen oder 
 
 | Phase | NPK-Verhältnis | EC (mS) | pH | Ca (ppm) | Mg (ppm) | S (ppm) | Fe (ppm) | Mn (ppm) | Zn (ppm) | Cu (ppm) | Mo (ppm) |
 |-------|----------------|---------|-----|----------|----------|---------|----------|----------|----------|----------|----------|
-| alle | nicht belegt | nicht belegt | nicht belegt | – | – | – | – | – | – | – | – |
+| alle | <!-- DATEN FEHLEN: nicht belegt --> | <!-- DATEN FEHLEN: nicht belegt --> | <!-- DATEN FEHLEN: nicht belegt --> | – | – | – | – | – | – | – | – |
 
 <!-- DATEN FEHLEN -->
 
@@ -218,13 +218,13 @@ Werkzeug desinfizieren: 15–30 Sekunden in 70-prozentigen Alkohol tauchen oder 
 
 | Produkt | Marke | Typ | Ausbringrate | Saison | Geeignet für |
 |---------|-------|-----|-------------|--------|-------------|
-| nicht belegt | — | — | — | — | <!-- DATEN FEHLEN --> |
+| <!-- DATEN FEHLEN: nicht belegt --> | — | — | — | — | <!-- DATEN FEHLEN --> |
 
 ### 3.2 Düngungsplan
 
 | Zeitpunkt | NPK-Fokus | Produkt | Menge | Hinweis |
 |-----------|-----------|---------|-------|---------|
-| nicht belegt | — | — | — | <!-- DATEN FEHLEN --> |
+| <!-- DATEN FEHLEN: nicht belegt --> | — | — | — | <!-- DATEN FEHLEN --> |
 
 ### 3.3 Besondere Hinweise zur Düngung
 
@@ -238,15 +238,15 @@ Der Weißdorn ist anspruchslos [2]. Ein Düngeprogramm ist aus den Quellen nicht
 
 | Feld | Wert | KA-Feld |
 |------|------|---------|
-| Pflege-Stil | nicht belegt <!-- DATEN FEHLEN --> | `care_profiles.care_style` |
-| Gießintervall Sommer (Tage) | nicht belegt | `care_profiles.watering_interval_days` |
-| Winter-Multiplikator | nicht belegt | `care_profiles.winter_watering_multiplier` |
-| Gießmethode | nicht belegt | `care_profiles.watering_method` |
-| Wasserqualität-Hinweis | nicht belegt | `care_profiles.water_quality_hint` |
-| Düngeintervall (Tage) | nicht belegt | `care_profiles.fertilizing_interval_days` |
-| Dünge-Aktivmonate | nicht belegt | `care_profiles.fertilizing_active_months` |
+| Pflege-Stil | <!-- DATEN FEHLEN: nicht belegt --> | `care_profiles.care_style` |
+| Gießintervall Sommer (Tage) | <!-- DATEN FEHLEN: nicht belegt --> | `care_profiles.watering_interval_days` |
+| Winter-Multiplikator | <!-- DATEN FEHLEN: nicht belegt --> | `care_profiles.winter_watering_multiplier` |
+| Gießmethode | <!-- DATEN FEHLEN: nicht belegt --> | `care_profiles.watering_method` |
+| Wasserqualität-Hinweis | <!-- DATEN FEHLEN: nicht belegt --> | `care_profiles.water_quality_hint` |
+| Düngeintervall (Tage) | <!-- DATEN FEHLEN: nicht belegt --> | `care_profiles.fertilizing_interval_days` |
+| Dünge-Aktivmonate | <!-- DATEN FEHLEN: nicht belegt --> | `care_profiles.fertilizing_active_months` |
 | Umtopfintervall (Monate) | — (Freilandgehölz) | `care_profiles.repotting_interval_months` |
-| Schädlingskontroll-Intervall (Tage) | nicht belegt (Feuerbrand: Kontrolle in der Vegetationsperiode [11]) | `care_profiles.pest_check_interval_days` |
+| Schädlingskontroll-Intervall (Tage) | <!-- DATEN FEHLEN: nicht belegt (Feuerbrand: Kontrolle in der Vegetationsperiode [11]) --> | `care_profiles.pest_check_interval_days` |
 | Luftfeuchtigkeitsprüfung | false | `care_profiles.humidity_check_enabled` |
 
 ### 4.2 Pflegearbeiten im Jahresverlauf
@@ -283,10 +283,10 @@ Der Weißdorn ist anspruchslos [2]. Ein Düngeprogramm ist aus den Quellen nicht
 
 | Krankheit | Erregertyp | Symptome | Auslöser | Inkubation (Tage) | Anfällige Phasen |
 |-----------|-----------|----------|----------|-------------------|------------------|
-| Feuerbrand (Erwinia amylovora) [10][11] | bacterial | braun-schwarze, welke Blüten und Triebe; hakenförmig gekrümmte Triebspitzen; bernsteinfarbener Schleim; "wie verbrannt" | feuchtwarme Witterung; Verbreitung durch Regen, Wind, Insekten, Werkzeug | nicht belegt | Blüte, Triebwachstum |
-| Blattfleckenpilze [1] | fungal | dunkle Flecken mit grauer Mitte | nicht belegt | nicht belegt | vegetative |
-| Echter Mehltau [1] | fungal | nicht belegt | Trockenheit | nicht belegt | vegetative |
-| Hallimasch [1] | fungal | Kümmern, Absterben | nicht belegt | nicht belegt | alle |
+| Feuerbrand (Erwinia amylovora) [10][11] | bacterial | braun-schwarze, welke Blüten und Triebe; hakenförmig gekrümmte Triebspitzen; bernsteinfarbener Schleim; "wie verbrannt" | feuchtwarme Witterung; Verbreitung durch Regen, Wind, Insekten, Werkzeug | <!-- DATEN FEHLEN: nicht belegt --> | Blüte, Triebwachstum |
+| Blattfleckenpilze [1] | fungal | dunkle Flecken mit grauer Mitte | <!-- DATEN FEHLEN: nicht belegt --> | <!-- DATEN FEHLEN: nicht belegt --> | vegetative |
+| Echter Mehltau [1] | fungal | <!-- DATEN FEHLEN: nicht belegt --> | Trockenheit | <!-- DATEN FEHLEN: nicht belegt --> | vegetative |
+| Hallimasch [1] | fungal | Kümmern, Absterben | <!-- DATEN FEHLEN: nicht belegt --> | <!-- DATEN FEHLEN: nicht belegt --> | alle |
 
 **Feuerbrand im Hausgarten:** Weißdorn ist eine hochanfällige Wirtspflanze und kann Kernobst (Apfel, Birne, Quitte) gefährden [10]. In der Nähe von Obstanlagen, Baumschulen, Kleingartenanlagen und Streuobstwiesen (bis 500 m) rät das LfULG von hochanfälligen Wirtspflanzen ab; größere Hecken besser gemischt als rein aus Weißdorn pflanzen [10]. Symptome sind mit Monilia, Pseudomonas syringae, Fusarium oder Trockenschäden verwechselbar [11].
 
@@ -313,7 +313,7 @@ Der Weißdorn ist anspruchslos [2]. Ein Düngeprogramm ist aus den Quellen nicht
 
 | Partner | Wissenschaftl. Name | Kompatibilitäts-Score | Nutzen | KA-Edge |
 |---------|-------------------|----------------------|--------|---------|
-| nicht belegt | — | — | Mischhecke mit Nichtwirten senkt das Feuerbrandrisiko [10]; konkrete Partner nicht belegt <!-- DATEN FEHLEN --> | `compatible_with` |
+| <!-- DATEN FEHLEN: nicht belegt --> | — | — | Mischhecke mit Nichtwirten senkt das Feuerbrandrisiko [10]; konkrete Partner nicht belegt <!-- DATEN FEHLEN --> | `compatible_with` |
 
 ---
 
@@ -331,7 +331,7 @@ Der Weißdorn ist anspruchslos [2]. Ein Düngeprogramm ist aus den Quellen nicht
 
 ```csv
 scientific_name,common_names,family,genus,cycle_type,photoperiod_type,growth_habit,root_type,hardiness_zones,allelopathy_score,native_habitat,container_suitable,recommended_container_volume_l,min_container_depth_cm,mature_height_cm,mature_width_cm,spacing_cm,indoor_suitable,balcony_suitable,greenhouse_recommended,support_required,nutrient_demand_level,green_manure_suitable,frost_sensitivity,bloom_months
-Crataegus monogyna,"Eingriffeliger Weißdorn;Hagedorn;Common Hawthorn",Rosaceae,Crataegus,perennial,,shrub,taproot,,,"Europa bis Westasien, Nordafrika",no,,,1000,800,50,no,no,false,false,,false,very_hardy,"5;6"
+Crataegus monogyna,"Eingriffeliger Weißdorn;Hagedorn;Common Hawthorn",Rosaceae,Crataegus,perennial,,shrub,,,,"Europa bis Westasien, Nordafrika",,,,1000,,,no,,false,false,,false,very_hardy,"5;6"
 ```
 
 ---
@@ -351,3 +351,14 @@ Crataegus monogyna,"Eingriffeliger Weißdorn;Hagedorn;Common Hawthorn",Rosaceae,
 12. [Gartenakademie Rheinland-Pfalz: Schnittkurs "Aufbaukurs" (Unterlage von 2001)](https://www.gartenakademie.rlp.de/Internet/global/Themen.nsf/(Web_P_GA_XP_Boden_Pflanze)/2F98103E0DA1B202C12571490037743C/$FILE/Aufbaukurs%20Schnitt%20fuer%20Kommunalbedienstete%20mit%20Bilder.pdf)
 
 (Nummer 5 ist nicht vergeben.)
+
+**Einstufungen der App ohne Quellenanspruch:** Pflanzentyp, Rückschnitt-Typ, Lebenszyklus, Blühstrategie, Eignung für Indoor und Gewächshaus, Rankhilfe, Gründüngung, Umtopfintervall, Luftfeuchtigkeitsprüfung, die Winterhärte-Einstufung und Winter-Maßnahme in Abschnitt 4.3 sowie Felder mit „—“ sind aus der Wuchsform abgeleitet. Das Winterhärte-Detail gibt die genannte Quelle wieder.
+
+### Wahrscheinliche Werte
+
+- Frostempfindlichkeit: very_hardy (Quellen 3, 4)
+- Heimat: Europa bis Westasien, Nordafrika; Wälder, Waldränder, Hecken (Quellen 2, 4)
+- Erntemonate: 9, 10 (Früchte, Wildobst) (Quellen 2, 4)
+- Vermehrungsmethoden: seed; Sorten werden auf Sämlingsunterlagen veredelt. Stecklinge sind sehr schwierig (Quellen 1, 4)
+- Rückschnitt-Monate: 1, 2 (Quellen 1, 7)
+- Wuchshöhe (cm): 300–1000; bis 1500; als Hecke bis 300, gut auf 140–250 zu halten (Quellen 2, 3, 4)

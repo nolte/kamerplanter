@@ -1599,7 +1599,6 @@ overwintering_profiles:
     species_scientific_name: Thuja occidentalis
     hardiness_rating: hardy
     winter_action: none
-    winter_watering: reduced
   - _key: thymus_vulgaris
     species_scientific_name: Thymus vulgaris
     hardiness_rating: hardy
