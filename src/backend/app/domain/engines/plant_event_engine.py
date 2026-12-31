@@ -620,7 +620,7 @@ class PlantEventEngine:
 
     @staticmethod
     def _read_phase(document: Document) -> Reading | None:
-        reason = str(document.get("transition_reason") or "")
+        reason: str = str(document.get("transition_reason") or "")
         if reason in STARTING_REASONS or reason.startswith(_REPAIR_REASON_PREFIX) or document.get("undone_at"):
             return None
         name = str(document.get("phase_name") or "")

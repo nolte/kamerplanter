@@ -409,9 +409,12 @@ class TestTheRouteOperand:
 
         +1 (2026-12-31): ``GET /t/{slug}/plant-instances/{key}/timeline`` (REQ-055 §23.3, F-27). Consumed in the same
         change by ``listPlantTimeline`` in ``src/frontend/src/api/endpoints/plantTimeline.ts``.
+
+        +1 (2026-12-31): ``POST /t/{slug}/plant-instances/{key}/timeline/backfill`` (REQ-055 §23.3, F-26). Consumed in
+        the same change by ``previewTimelineBackfill`` and ``startTimelineBackfill`` (same file).
         """
         app = checker.load_app(REPO_ROOT / "src" / "backend")
-        assert len(checker.collect_operations(app)) == 938
+        assert len(checker.collect_operations(app)) == 939
 
     def test_it_reads_the_gate_from_the_factory_not_the_closure(self) -> None:
         """Every guard in ``app/common/auth.py`` returns a closure named ``_check``.

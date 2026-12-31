@@ -633,7 +633,7 @@ class ArangoPlantEventRepository(IPlantEventRepository):
     def load_history(
         self, plant_key: str, *, tenant_key: str, since: datetime | None, until: float
     ) -> PlantHistory | None:
-        plant = next(iter(self._documents(col.PLANT_INSTANCES, [plant_key], until)), None)
+        plant: dict[str, Any] | None = next(iter(self._documents(col.PLANT_INSTANCES, [plant_key], until)), None)
         if plant is None or not tenant_key or plant.get("tenant_key") != tenant_key:
             return None
         owner: dict[str, Any] = {"plant_key": plant_key, "tenant_key": tenant_key}

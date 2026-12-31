@@ -209,7 +209,8 @@ class PlantEventRecallEngine:
         """
         if stored.is_hidden:
             return False
-        source, (collection, key) = stored.source, stored.source_ref
+        source: Document | None = stored.source
+        collection, key = stored.source_ref
         if source is None:
             return True
         if collection == _PLANTS:
@@ -301,7 +302,7 @@ def _as_it_began(entry: Document, phases: Iterable[Document]) -> Document | None
         for other in phases
         if other["_key"] != entry["_key"] and other.get("exited_at") and not other.get("undone_at")
     ]
-    before = next((other for at, other in ended if at == entered), None)
+    before: Document | None = next((other for at, other in ended if at == entered), None)
     if before is not None:
         reason = before.get("transition_reason")
     elif not entry.get("exited_at") and _never_written_again(entry):

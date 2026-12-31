@@ -98,7 +98,7 @@ class PlantEventBackfillMigration(Migration):
     def up(self, db: StandardDatabase, *, dry_run: bool = False) -> MigrationReport:
         if not self._has_collections(db):
             return self._report(scanned=0, changed=0, dry_run=dry_run, details={})
-        counted = next(iter(cast(Cursor, db.aql.execute(self.COUNT))))
+        counted = next(iter(cast(Cursor, db.aql.execute(self.COUNT))), {"plants": 0, "open": 0})
         details: dict[str, Any] = {"plants_without_history": int(counted["open"]), "queued": False}
         if counted["open"] and not dry_run:
             details["queued"] = self._enqueue()
@@ -108,7 +108,7 @@ class PlantEventBackfillMigration(Migration):
     def down(self, db: StandardDatabase, *, dry_run: bool = False) -> MigrationReport:
         if not self._has_collections(db):
             return self._report(scanned=0, changed=0, dry_run=dry_run, details={})
-        marked = int(next(iter(cast(Cursor, db.aql.execute(self.COUNT_MARKED)))))
+        marked = int(next(iter(cast(Cursor, db.aql.execute(self.COUNT_MARKED))), 0))
         if dry_run:
             return self._report(scanned=marked, changed=0, dry_run=True, details={"will_remove": marked})
         removed = 0
