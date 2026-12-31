@@ -446,6 +446,7 @@
     "INVALID_RUN_STATE": "The run isn't in the right state for this.",
     "INVALID_TOKEN": "The link is invalid or has expired.",
     "KARENZ_VIOLATION": "The waiting period after a plant-protection treatment is still running – harvesting isn't allowed yet.",
+    "LINEAGE_CYCLE": "A plant can't descend from itself or from one of its descendants. Check the source and result plants.",
     "PHASE_TRANSITION_INVALID": "This phase change isn't possible.",
     "PRESIGN_UPLOAD_UNSUPPORTED": "The storage doesn't support this upload path.",
     "REGISTRATION_NOT_ALLOWED": "Registration isn't possible here right now.",

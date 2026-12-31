@@ -105,7 +105,13 @@ class TestServicePathUsesFactory:
         # the tenant predicate (#2107) needs the plant to be there.
         plant_repo = MagicMock()
         plant_repo.get_by_key.return_value = SimpleNamespace(
-            key="plant-1", tenant_key="tenant-1", plant_name=None, instance_id=None, current_phase_key=None
+            species_key=None,
+            cultivar_key=None,
+            key="plant-1",
+            tenant_key="tenant-1",
+            plant_name=None,
+            instance_id=None,
+            current_phase_key=None,
         )
         return CareReminderService(care_repo, CareReminderEngine(), task_repo, plant_repo=plant_repo)
 
@@ -146,6 +152,8 @@ class TestServicePathUsesFactory:
         task_repo.create_task.side_effect = lambda task: task
         service = self._service(task_repo, MagicMock())
         plant = SimpleNamespace(
+            species_key=None,
+            cultivar_key=None,
             key="plant-1",
             plant_name="Monstera",
             instance_id="m1",

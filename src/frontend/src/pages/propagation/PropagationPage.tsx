@@ -43,11 +43,13 @@ export default function PropagationPage(): ReactElement {
 
   const [tab, setTab] = useTabUrl(PROPAGATION_TABS);
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [recordedCount, setRecordedCount] = useState(0);
 
   const handleCreated = useCallback(() => {
     setDialogOpen(false);
     notification.success(t('pages.propagation.eventCreated'));
     reload();
+    setRecordedCount((n) => n + 1);
   }, [notification, t, reload]);
 
   const columns = useMemo<Column<PropagationEvent>[]>(
@@ -205,7 +207,7 @@ export default function PropagationPage(): ReactElement {
       </TabPanel>
 
       <TabPanel index={1} value={tab} idPrefix="propagation">
-        <LineagePanel />
+        <LineagePanel refreshKey={recordedCount} />
       </TabPanel>
 
       <PropagationEventDialog

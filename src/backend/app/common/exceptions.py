@@ -583,6 +583,28 @@ class RecurrenceRuleRequiredError(ValidationError):
         self.error_code = "recurrence.rrule_required"
 
 
+class LineageCycleError(KamerplanterError):
+    """REQ-017 (#3468): the recorded parents and results would make a plant its own ancestor.
+
+    422 like the other domain rules a request body breaks; the code is its own, so the form can say what is wrong.
+    The field is the result side: the parents are where the lineage starts, the results are what it may not reach.
+    """
+
+    def __init__(self) -> None:
+        super().__init__(
+            message="A plant cannot descend from itself or from one of its descendants.",
+            error_code="LINEAGE_CYCLE",
+            status_code=422,
+            details=[
+                {
+                    "field": "child_plant_keys",
+                    "reason": "A result plant is one of the source plants or an ancestor of one.",
+                    "code": "LINEAGE_CYCLE",
+                }
+            ],
+        )
+
+
 class WinterPathViolationError(KamerplanterError):
     """REQ-022 §D5 — ``OverwinteringProfile.winter_action`` contradicts the
     hardiness-derived winter path (in-situ path A vs. relocated path B)."""

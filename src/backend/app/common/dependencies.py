@@ -479,6 +479,7 @@ def get_site_service() -> SiteService:
         underlay=get_garden_plan_underlay_service,
         # REQ-053 WP 8.18: the bed photos of a deleted site go with it (unless another carrier names them).
         photos=get_location_photo_service,
+        zone_catalog=get_hardiness_zone_repo().get_by_zone,
     )
 
 
@@ -2116,7 +2117,15 @@ def get_care_reminder_service() -> CareReminderService:
         fertilizer_repo=get_fertilizer_repo(),
         site_repo=get_site_repo(),
         is_human_account=_is_human_account,
+        plants_watered_by_a_plan=_plants_watered_by_a_plan,
     )
+
+
+def _plants_watered_by_a_plan(tenant_key: str) -> set[str]:
+    """The tenant's plants a nutrient plan waters today - the very answer the daily care run uses (#3450)."""
+    from app.tasks.plan_watering import plants_watered_by_a_plan
+
+    return plants_watered_by_a_plan(get_planting_run_repo(), get_nutrient_plan_repo(), tenant_key=tenant_key)
 
 
 def _is_human_account(user_key: str) -> bool:

@@ -7,7 +7,7 @@ Kategorie: Visualisierung & Integration
 Fokus: Beides
 Technologie: Python, FastAPI, ArangoDB, React (FullCalendar), iCalendar (RFC 5545)
 Status: Entwurf
-Version: 1.10 (Phasenbalken und Gießvorschau lesen die Phasensequenz der Art, §3.3; #3433); 1.9 (öffentlicher Abruf `feed.ics` wieder eingebunden: einheitliche 404-Antwort, Rate-Limit `RATE_LIMIT_CALENDAR_FEED`, `Cache-Control: no-store`, Abo-URL aus der Routenvorlage, Feld `ical_url` mit `https://`; Security-Review: Feed nur solange sein Eigentümer aktives Mitglied mit aktivem Konto ist, Feeds enden mit der Mitgliedschaft, Leitungsliste `?scope=all`, RFC-5545-Escaping mit Zeilenfaltung, ungenutzter Standortfilter `site_key` entfernt, Abo-URL aus `APP_BASE_URL`, Ereignis-Obergrenze und Rate-Limit je Token; Re-Review: Einzelabruf `GET …/feeds/{key}` nur eigener Feed oder Leitung, Filter-Update ersetzt statt mischt, Unicode-Zeilenumbrüche NEL/LS/PS im Escaping, `APP_BASE_URL` ohne `http(s)://` warnt beim Start, Abo-URL ergänzt das Schema; #2226)
+Version: 1.11 (Frostregel auch bei festen Aussaatmonaten, Herkunft und Kennzeichnung der Frosttermine, §3.8, Details REQ-015-A v1.3; #3467); 1.10 (Phasenbalken und Gießvorschau lesen die Phasensequenz der Art, §3.3; #3433); 1.9 (öffentlicher Abruf `feed.ics` wieder eingebunden: einheitliche 404-Antwort, Rate-Limit `RATE_LIMIT_CALENDAR_FEED`, `Cache-Control: no-store`, Abo-URL aus der Routenvorlage, Feld `ical_url` mit `https://`; Security-Review: Feed nur solange sein Eigentümer aktives Mitglied mit aktivem Konto ist, Feeds enden mit der Mitgliedschaft, Leitungsliste `?scope=all`, RFC-5545-Escaping mit Zeilenfaltung, ungenutzter Standortfilter `site_key` entfernt, Abo-URL aus `APP_BASE_URL`, Ereignis-Obergrenze und Rate-Limit je Token; Re-Review: Einzelabruf `GET …/feeds/{key}` nur eigener Feed oder Leitung, Filter-Update ersetzt statt mischt, Unicode-Zeilenumbrüche NEL/LS/PS im Escaping, `APP_BASE_URL` ohne `http(s)://` warnt beim Start, Abo-URL ergänzt das Schema; #2226)
 ```
 
 ## 1. Business Case
@@ -1103,7 +1103,7 @@ Die Frosttermine werden auf der `:Site`-Node in REQ-002 konfiguriert und hier re
 | USDA 8a | ~1. April | ~15. November |
 
 **Eisheiligen-Markierung:**
-Eine vertikale Linie bei den Eisheiligen (11.–15. Mai, konfigurierbar) markiert den sicheren Zeitpunkt für frostempfindliche Pflanzen. Pflanzen mit `frost_sensitivity: 'tender'` werden erst NACH dieser Linie zum Auspflanzen vorgeschlagen.
+Eine vertikale Linie bei den Eisheiligen (11.–15. Mai, konfigurierbar) markiert den sicheren Zeitpunkt für frostempfindliche Pflanzen. Pflanzen mit `frost_sensitivity: 'sensitive'` werden erst NACH dieser Linie und nach dem letzten Frost zum Auspflanzen vorgeschlagen, auch wenn feste Aussaatmonate (`direct_sow_months`) früher beginnen. Verbindlich sind Regel und Ausnahmen in REQ-015-A §3.2; das Code-Beispiel unten ist vereinfacht.
 
 **Beispiel-Darstellung (vereinfacht):**
 ```
@@ -1257,7 +1257,7 @@ class SowingCalendarEngine:
 
         # 2. Auspflanzen / Direktsaat
         days_after = species.get("sowing_outdoor_after_last_frost_days", 0)
-        frost_sensitive = species.get("frost_sensitivity") == "tender"
+        frost_sensitive = species.get("frost_sensitivity") == "sensitive"
         if frost_sensitive:
             outdoor_start = max(
                 last_frost + timedelta(days=days_after),
@@ -1358,7 +1358,7 @@ class SowingCalendarEngine:
                 species_name=sp["common_name"],
                 cultivar_key=sp.get("cultivar_key"),
                 cultivar_name=sp.get("cultivar_name"),
-                frost_sensitive=sp.get("frost_sensitivity") == "tender",
+                frost_sensitive=sp.get("frost_sensitivity") == "sensitive",
                 is_ornamental="ornamental" in sp.get("traits", []),
                 annual_repeat=sp.get("annual_repeat", False),
                 bars=bars,
@@ -1798,9 +1798,12 @@ mode: single
   "year": 2026,
   "site_id": "site_garten1",
   "frost_config": {
-    "last_frost_date_avg": "2026-05-15",
-    "first_frost_date_avg": "2026-10-05",
-    "eisheilige_date": "2026-05-15"
+    "last_frost_date": "2026-05-15",
+    "first_frost_date": null,
+    "eisheilige_date": "2026-05-15",
+    "last_frost_source": "default",
+    "eisheilige_assumed": true,
+    "protected_site": false
   },
   "entries": [
     {
@@ -1988,9 +1991,9 @@ adressierten Mandanten, sofern nicht anders angegeben.
 - [ ] Performance: Aggregations-Query liefert ≤500 Events in <200ms
 - [ ] Keine neue ArangoDB-Collection für Events — nur `calendar_feeds` für Feed-Konfiguration
 - [ ] Aussaatkalender zeigt horizontale Zeitbalken pro Pflanze (Voranzucht, Direktsaat, Wachstum, Ernte)
-- [ ] Frosttermine (letzter/erster Frost, Eisheilige) sind pro Site konfigurierbar
+- [ ] Frosttermine (letzter/erster Frost, Eisheilige) sind pro Site im Formular konfigurierbar, mit Herkunft (REQ-015-A §4)
 - [ ] Eisheiligen-Markierung ist als vertikale Linie sichtbar
-- [ ] Frostempfindliche Pflanzen (`frost_sensitivity: tender`) werden erst nach Eisheiligen zum Auspflanzen vorgeschlagen
+- [ ] Frostempfindliche Pflanzen (`frost_sensitivity: sensitive`) werden erst nach Eisheiligen zum Auspflanzen vorgeschlagen, auch bei festen Aussaatmonaten
 - [ ] Aussaatkalender unterstützt Filter: geplante Pflanzen vs. alle verfügbaren
 - [ ] Druckversion des Aussaatkalenders ist abrufbar
 - [ ] Saisonübersicht zeigt 12 Monatskarten mit Saat-/Ernte-/Task-Zählern
@@ -2058,7 +2061,7 @@ AND Tap auf Event öffnet Bottom-Sheet mit Details
 **Szenario 6: Aussaatkalender mit Frosttermin**
 ```
 GIVEN eine Site "Garten Süd" hat last_frost_date_avg = 15. Mai
-AND Paprika hat sowing_indoor_weeks_before_last_frost = 10, frost_sensitivity = "tender"
+AND Paprika hat sowing_indoor_weeks_before_last_frost = 10, frost_sensitivity = "sensitive"
 AND Möhre hat direct_sow_months = [3,4,5,6,7], frost_sensitivity = "hardy"
 WHEN ich den Aussaatkalender für 2026 und Site "Garten Süd" öffne
 THEN zeigt Paprika einen gelben Voranzucht-Balken ab ca. Anfang März

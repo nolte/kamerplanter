@@ -65,7 +65,7 @@ Two concepts accompany you as an outdoor gardener whenever you plan timing — b
 The advantage of phenology over a fixed date: it automatically accounts for whether a given spring is early or late — regardless of what the calendar says.
 
 !!! info "How Kamerplanter reflects this today"
-    The sowing calendar marks the Ice Saints as a dashed line (default date: 15 May) and automatically never places the planting-out date of frost-sensitive species before it — see [Priority rules for date calculation](../user-guide/calendar.md#sowing-calendar-outdoor). A custom date for the Ice Saints or the last frost can currently only be set via the technical API, not through a form field on the site.
+    The sowing calendar marks the Ice Saints as a dashed line (default date: 15 May) and automatically never places the planting-out date of frost-sensitive species before it — see [Priority rules for date calculation](../user-guide/calendar.md#sowing-calendar-outdoor). You enter your own dates [on the site](../user-guide/locations-substrates.md#entering-frost-dates).
 
     For phenology, the [task categories](../user-guide/tasks.md#task-categories) already include a **Phenological Task** category for tasks tied to a natural event rather than a fixed date. Automatic detection of natural events (e.g. from a phenology data source) or an automatically generated phenological calendar does not exist yet. You currently create a phenological task manually and enter your own observation date as the due date.
 
@@ -103,7 +103,7 @@ Kamerplanter automatically derives which USDA hardiness zone your site is in fro
 ## Frequently Asked Questions
 
 ??? question "Where do I enter my last frost date if it differs from the defaults?"
-    Currently only via the technical API — there is no form field on the site for this yet. Without your own value, Kamerplanter uses fixed defaults for Central Europe (1 May last frost, 15 May Ice Saints). Details: [Sowing Calendar — Choosing Year and Site](../user-guide/calendar.md#choosing-year-and-site).
+    On the detail page of your site, in the section **Frost dates**, see [Entering frost dates](../user-guide/locations-substrates.md#entering-frost-dates). Without a value, Kamerplanter uses 15 May as last frost and as Ice Saints.
 
 ??? question "Can I tie a task to the forsythia bloom instead of a date?"
     You can create a task in the "Phenological Task" category and give it a due date once you have observed the forsythia bloom in your area yourself. There is no automatic detection of the event yet — the observation remains your job for now.

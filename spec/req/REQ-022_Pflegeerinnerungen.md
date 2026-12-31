@@ -7,7 +7,7 @@ Kategorie: Pflege & Erinnerungen
 Fokus: Beides
 Technologie: Python, FastAPI, ArangoDB, Celery, React, TypeScript, MUI
 Status: Entwurf
-Version: 3.3 (Gießplan-Guard nur, solange der Plan die Pflanze heute wirklich gießt, #3450); 3.2 (#3446: Ruhephasen-Regel für alle Pflegeerinnerungen); 3.1 (F-30: Verschieben der Gieß-Erinnerung nach REQ-037 §3.4, Lernsperre `closes_deferred_task`); 3.0 (ADR-008 Accepted: Zuständigkeitsgrenzen übernommen — Intervall-Autorität bleibt hier, Terminmechanik in der `RecurrenceEngine` als RRULE; Verweis auf REQ-053 §12/§13 `care_events`); 2.9 (Rechte-Tabelle auf REQ-049 §3.3/§3.4 umgestellt)
+Version: 3.4 (Vorrang des Gießintervalls, #3465); 3.3 (Gießplan-Guard nur, solange der Plan die Pflanze heute wirklich gießt, #3450); 3.2 (#3446: Ruhephasen-Regel für alle Pflegeerinnerungen); 3.1 (F-30: Verschieben der Gieß-Erinnerung nach REQ-037 §3.4, Lernsperre `closes_deferred_task`); 3.0 (ADR-008 Accepted: Zuständigkeitsgrenzen übernommen — Intervall-Autorität bleibt hier, Terminmechanik in der `RecurrenceEngine` als RRULE; Verweis auf REQ-053 §12/§13 `care_events`); 2.9 (Rechte-Tabelle auf REQ-049 §3.3/§3.4 umgestellt)
 ```
 
 ## Versionshistorie
@@ -23,6 +23,7 @@ Version: 3.3 (Gießplan-Guard nur, solange der Plan die Pflanze heute wirklich g
 | 3.1 | 2026-12-26 | **F-30 (#3266):** §3 „Zuständigkeitsgrenzen“ verweist auf das Verschieben der Gieß-Erinnerung nach der Bodenwasser-Bilanz (REQ-037 §3.4) und grenzt es vom Schlummern ab; neues Feld `closes_deferred_task` an `care_confirmations` als Lernsperre. |
 | 3.2 | 2026-12-30 | **Ruhephasen (#3446, zwei Betreiberentscheidungen 2026-12-30):** `DORMANCY_PHASES` ist durch eine Regel aus Phase und Pflegeprofil ersetzt (§3 „Ruhephasen"): `dry_storage`/`winter_hull_change` nur Kontrolle; `dormancy` ebenso, das Gießen richtet sich dort nach der Winterpflege (`dormancy_watering`); die übrigen Ruhephasen und `maintenance` ohne Düngen; `senescence`/`hardening_off`/`acclimatization` ohne Einschränkung. Sie gilt für Dashboard, erzeugte Aufgaben, Saisonwechsel und Gießvorschau; Verhalten beim Eintritt und beim Verlassen festgelegt. |
 | 3.3 | 2026-12-30 | **Gießplan-Guard (#3450):** Er greift nur, solange der Plan die Pflanze heute gießt. Trocken ruhende Pflanzen gießt kein Plan; die Regel „Ruhephasen“ gilt auch für Gießaufgaben und Gießtermine eines Runs. Gilt für die Phase kein Eintrag, laufen Gieß- und Dünge-Erinnerung weiter. Gilt wieder einer, schließt die tägliche Planung die offenen Gieß- und Düngeaufgaben, die sie selbst erzeugt hat, als `skipped`. Die Winterpflege „kein Gießen“ gilt in allen Ruhephasen, nicht nur in `dormancy`. Eine Pflanze, deren Phase das Düngen stumm schaltet, behält ihre Gieß-Erinnerung, solange der Plan nur düngend gießt. |
+| 3.4 | 2026-12-30 | **Vorrang des Gießintervalls (#3465, Betreiberentscheidung 2026-12-30):** Neuer Abschnitt in §3. Es gilt die erste Quelle mit einem Wert: vom Nutzer gesetzt, gelernt, Art oder Sorte, Phase, allgemeine Vorlage. Bisher ging der Wert der geteilten Phase allem vor (fünf Tage für eine Zamioculcas). Neue Felder `watering_interval_source`, `watering_interval_learned_base` (`care_profiles`) und `interval_base_days` (`care_confirmations`). Dashboard, Aufgabe, Vorschau und Kalender lesen dieselbe Regel. Sukkulenten und Kakteen ohne eigenen Wert der Art bekommen das längere aus Phase und Vorlage (zweite Betreiberentscheidung 2026-12-30). Die API nennt das geltende Intervall samt Quelle; `use_own_watering_interval` setzt einen eigenen Wert auch dann, wenn er dem gespeicherten gleicht. |
 
 ## 1. Business Case
 
@@ -202,11 +203,39 @@ Dünge-Erinnerungen werden nur generiert, wenn **beide** Bedingungen erfüllt si
 
 Biologische Begründung: Eine ruhende Knolle verbraucht kein Wasser und fault in nassem Substrat. Düngung während der Ruhe kann Salzstress verursachen, da die Pflanze keine aktive Nährstoffaufnahme betreibt: Überschüssige Ionen akkumulieren im Substrat und können osmotischen Stress auslösen. Bei `repotting_recovery` sind die Wurzeln noch nicht etabliert.
 
+**Vorrang des Gießintervalls (#3465, Betreiberentscheidung 2026-12-30):**
+
+Das Gießintervall kommt aus der ersten Quelle, die einen Wert hat:
+
+| Rang | Quelle | Woher |
+|------|--------|-------|
+| 1 | vom Nutzer gesetzt | `watering_interval_days` mit `watering_interval_source = "user"` |
+| 2 | gelernt | `watering_interval_learned`, solange `watering_interval_learned_base` das Intervall ist, das ohne Lernen gälte |
+| 3 | Art oder Sorte | zuerst der Wert für die Phase: `Cultivar.phase_watering_overrides`, dann eine nur für diese Art angelegte Phase, dann die eigenen Wachstumsphasen der Art; danach der allgemeine Wert aus der Gießanleitung (`watering_guide`, `watering_interval_source = "species"`) |
+| 4 | Phase | `watering_interval_days` der geteilten Phasendefinition |
+| 5 | allgemeine Vorlage | Preset des Pflegestils (`watering_interval_source = "template"`) |
+
+- **Davor stehen** unverändert die Regel „Ruhephasen“ (#3446) und der Gießplan-Guard (#3450). In einer Ruhephase gilt das Intervall der Ruhephase vor allen fünf Quellen, nur ein Wert der Sorte für genau diese Phase geht ihm vor. Saisonfaktor und Winterpflege wirken danach auf das Ergebnis.
+- **Leitsatz:** Zu viel Wasser schadet mehr als zu wenig. Wo die Daten nichts entscheiden, gilt das längere Intervall.
+- **Eigener Wert der Art oder geteilte Phase:** Eine Phase gehört der Art, wenn weder Definition noch Ablauf mitgeliefert sind (`is_system`) und der Ablauf die Art nennt (`species_key`). Wachstumsphasen am eigenen Lebenszyklus der Art gelten als Wert der Art, außer sie tragen noch den Standardwert, den jede Art ohne eigene Daten bekommt (Jungpflanze 2, vegetativ 3, Blüte 2, Spülen 1, Reife 2 Tage). Eine Tomate behält so die Werte ihrer Phase.
+- **Andere Phasennamen:** Heißt die Phase im Ablauf anders als bei der Art (`active_growth` statt `vegetative`), zählen die Phasen der gleichen Grundart, fehlen auch sie, die vegetativen. Bei mehreren gilt das längste Intervall.
+- **Sukkulenten und Kakteen** (`care_style` `succulent`, `cactus`; Betreiberentscheidung 2026-12-30): Hat die Art oder Sorte keinen eigenen Wert, gilt das längere aus Phase (Rang 4) und Vorlage (Rang 5). Dasselbe gilt für `custom`: Der Stil sagt nichts über die Pflanze, sie kann ein Kaktus sein. Für die übrigen Pflegestile bleibt die Reihenfolge. Als Vorlage zählt mindestens die des gewählten Stils, auch wenn noch der kürzere Wert der Familie gespeichert ist.
+- **Die Gießanleitung wird beim Rechnen gelesen**, nicht nur beim Erzeugen des Profils. Eine später ergänzte Anleitung wirkt so auch auf bestehende Pflanzen.
+- **Vom Nutzer gesetzt** ist das Intervall, wenn sich sein Wert in einer Bearbeitung ändert oder wenn `use_own_watering_interval = true` mitkommt, auch bei gleichem Wert. `false` gibt ein eigenes Intervall zurück und ist zusammen mit `watering_interval_days` ein 422. Fehlt das Feld, setzt ein unverändertes Intervall in einem ganzen Profil nichts.
+- **Wechsel des Pflegestils:** Stammt das gespeicherte Intervall aus der Vorlage, gilt danach die Vorlage des neuen Stils (außer bei `custom`). Ein eigener Wert und der Wert der Art bleiben.
+- **Anzeige:** Die Profil-Antwort nennt das geltende Intervall (`effective_watering_interval_days`), seine Quelle (`effective_watering_interval_source`: `rest`, `user`, `learned`, `species`, `phase`, `template`, `unknown`) und den Wert mit Saisonfaktor und Winterpflege (`watering_interval_days_now`, `null` = kein Termin aus dem Intervall: Winterpflege, stille Phase oder gießender Plan). `watered_by_nutrient_plan` sagt, dass heute ein Plan die Termine vorgibt. Oberflächen zeigen diese Werte und rechnen nicht selbst. Der Dialog beginnt mit dem geltenden Intervall, in einer Ruhephase mit dem gespeicherten. Ein leeres oder unzulässiges Zahlenfeld verhindert das Speichern.
+- **Winterfaktor aus der Gießanleitung:** Winterintervall geteilt durch Intervall, höchstens 5,0. Unter 1 (bei Lithops steht 1 Tag mit 0 ml für „nicht gießen“) gilt der Faktor des Pflegestils.
+- **Fehlerhafte Daten einer Pflanze** verhindern nicht das Dashboard der anderen: Die Pflanze wird protokolliert und ausgelassen.
+- **Zurücksetzen** macht das Intervall wieder zu einem erzeugten, die offenen Aufgaben folgen.
+- **Bestand:** Die Herkunft älterer Profile leitet v0118 ab: gleich dem heute erzeugten Wert = erzeugt; abweichend auf einem bearbeiteten Profil = vom Nutzer, außer der Wert ist ein früherer Standardwert (7 Tage oder das Preset des Pflegestils), dann bleibt die Herkunft leer. Lässt sie sich nicht ableiten, bleibt das Feld leer, und es gilt das längere aus gespeichertem und erzeugtem Intervall. Ein gelerntes Intervall ohne vermerkte Basis kann aus zu frühen Erinnerungen stammen. Es gilt nur, wenn es das Intervall nicht verkürzt.
+- **Eine Regel, alle Wege:** Dashboard, erzeugte Aufgaben samt Anleitungstext, Vorschau und Kalender fragen `watering_interval_resolver`.
+
 **Adaptive Learning (Intervallanpassung):**
 Das System lernt aus dem tatsächlichen Bestätigungsmuster des Nutzers:
 - Wenn 3 aufeinanderfolgende Bestätigungen konsistent ≥1 Tag über dem Intervall liegen → Intervall um 1 Tag erhöhen
 - Wenn 3 aufeinanderfolgende Bestätigungen konsistent ≥1 Tag unter dem Intervall liegen → Intervall um 1 Tag verringern
-- Maximale Abweichung vom Species-Default: ±30% (Sicherheitsgrenze — verhindert, dass ein vergesslicher Nutzer das Gießintervall versehentlich auf 30 Tage "trainiert")
+- Beim Gießen ist die Basis das Intervall, das ohne Lernen gilt (Abschnitt „Vorrang des Gießintervalls“). Es zählen nur Bestätigungen, die auf dieselbe Basis folgen (`interval_base_days`); wechselt die Basis mit der Phase, beginnt das Lernen neu. Ein vom Nutzer gesetztes Intervall und eine Ruhephase werden nicht angepasst (#3465)
+- Maximale Abweichung von der Basis: ±30% (Sicherheitsgrenze — verhindert, dass ein vergesslicher Nutzer das Gießintervall versehentlich auf 30 Tage "trainiert")
 - Adaptive Learning ist pro Erinnerungstyp und pro Pflanze individuell
 
 **Integration mit REQ-006 Task-System:**
@@ -242,7 +271,9 @@ Care-Reminder-Tasks werden **direkt** vom `CareReminderEngine` erstellt — sie 
     - `humidity_check_enabled: bool` (Default aus care_style-Preset — `true` für `calathea`, `fern`, `tropical`; `false` für Rest)
     - `humidity_check_interval_days: int` (Default: 14 — nur relevant wenn `humidity_check_enabled`)
     - `adaptive_learning_enabled: bool` (Default: `true`)
+    - `watering_interval_source: Optional[Literal['user', 'species', 'template']]` (Herkunft von `watering_interval_days`; `null` = nicht bekannt, #3465)
     - `watering_interval_learned: Optional[float]` (Gelerntes Intervall, `null` = noch nicht adaptiert)
+    - `watering_interval_learned_base: Optional[int]` (Intervall, aus dem das gelernte entstand, #3465)
     - `fertilizing_interval_learned: Optional[float]`
     - `notes: Optional[str]` (Freitext-Notiz des Nutzers, z.B. "Mag kein Leitungswasser")
     - `dormancy_care_mode: bool` (Default `False`; aktiver Winterruhe-Pflegeplan — gesetzt/gelöscht durch SeasonState-Übergänge, REQ-047; nicht direkt nutzer-editierbar)
@@ -260,6 +291,7 @@ Care-Reminder-Tasks werden **direkt** vom `CareReminderEngine` erstellt — sie 
     - `confirmed_at: datetime`
     - `snooze_days: Optional[int]` (Default: 2, nur bei `action='snoozed'`)
     - `closes_deferred_task: bool` (Default: `false`; die beantwortete Gieß-Erinnerung war verschoben, REQ-037 §3.4)
+    - `interval_base_days: Optional[int]` (Gießintervall ohne Lernen, das ab dieser Bestätigung gilt, #3465)
     - `task_key: Optional[str]` (Referenz auf den bestätigten Task, wenn vorhanden)
     - `notes: Optional[str]` (Optionale Notiz, z.B. "Blätter leicht welk")
     - `interval_at_time: int` (Gültiges Intervall zum Zeitpunkt der Bestätigung — für Adaptive Learning)
@@ -453,6 +485,7 @@ FOR entity IN UNION_DISTINCT(
   ) ?? 'northern'
   LET winter_months = site_hemisphere == 'southern' ? [5, 6, 7, 8] : [11, 12, 1, 2]
   LET is_winter = current_month IN winter_months
+  // Vereinfacht: Die Quelle des Intervalls bestimmt §3 „Vorrang des Gießintervalls“ (#3465)
   LET watering_base = profile.watering_interval_learned != null
     ? profile.watering_interval_learned
     : profile.watering_interval_days
@@ -1122,7 +1155,7 @@ class CareReminderEngine:
         hemisphere: str = 'northern',
         current_phase: Optional[str] = None,
     ) -> Optional[int]:
-        """Gibt das effektive Intervall zurück (gelernt > konfiguriert, saisonal angepasst).
+        """Gibt das effektive Intervall zurück (Quelle nach „Vorrang des Gießintervalls“, saisonal angepasst).
 
         Sonderbehandlung acclimatization-Phase (U-005):
         Während der Eingewöhnung nach Kauf/Umtopfen wird das Gießintervall
@@ -1131,7 +1164,7 @@ class CareReminderEngine:
         Substrat beim Kauf oft bereits durchfeuchtet.
         """
         if reminder_type == 'watering':
-            base = profile.watering_interval_learned or profile.watering_interval_days
+            base = resolve_watering_interval(profile, phase)  # §3 „Vorrang des Gießintervalls“
             if date.today().month in self._get_winter_months(hemisphere):
                 interval = round(base * profile.winter_watering_multiplier)
             else:
@@ -1886,6 +1919,10 @@ Bedarf Aufgaben von Pflege-Erinnerungen.
 - [ ] Umtopf-Erinnerungen zeigen zusätzlich einen Symptom-Check-Hinweis an (Wurzeln aus Ablaufloch, schnelle Austrocknung, verlangsamtes Wachstum)
 - [ ] Luftfeuchte-Check-Erinnerungen erscheinen saisonal (Heizperiode Okt–Mär NH) für feuchtigkeitsempfindliche Presets (calathea, fern, tropical)
 - [ ] Gießintervall wird in der `acclimatization`-Phase automatisch um Faktor 1.3 verlängert (Wurzeln nach Kauf/Umtopfen noch nicht etabliert)
+- [ ] Das Gießintervall folgt dem Vorrang aus §3 (Nutzer, gelernt, Art oder Sorte, Phase, Vorlage); eine Zamioculcas in `active_growth` wird im Bereich ihres Steckbriefs erinnert (14–21 Tage)
+- [ ] Ein geändertes Gießintervall ändert die nächste Erinnerung in jeder Phase, die keine Ruhephase ist
+- [ ] Pflege-Dashboard und erzeugte Gießaufgabe nennen denselben Tag
+- [ ] Pflanzenseite und Pflegedialog zeigen das geltende Intervall mit seiner Quelle; ein eigener Wert lässt sich auch setzen, wenn er dem angezeigten gleicht
 - [ ] Alle Bestätigungen werden als immutable CareConfirmation-Events gespeichert
 - [ ] Celery-Beat generiert täglich fehlende Tasks (idempotent, keine Duplikate)
 - [ ] **Gießplan-Guard:** WATERING und FERTILIZING Erinnerungen werden unterdrückt für Pflanzen in aktivem Run mit NutrientPlan+WateringSchedule, solange der Plan die Pflanze heute gießt (REQ-004 §4.7, #3450). Offene, automatisch erzeugte Gieß- und Düngeaufgaben dieser Pflanzen werden als `skipped` geschlossen; eigene, begonnene, wieder geöffnete und wiederkehrende Aufgaben bleiben offen

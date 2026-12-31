@@ -93,8 +93,9 @@ export default function PlantInstanceAutocompleteField<T extends FieldValues>({
       control={control}
       render={({ field, fieldState: { error } }) => {
         const value: PlantInstanceOption | PlantInstanceOption[] | null = multiple
-          ? sortedOptions.filter(
-              (o) => Array.isArray(field.value) && field.value.includes(o.instance.key),
+          ? // In the order of the value, not of the options: the first source plant of a seed is the mother (#3468).
+            ((field.value ?? []) as string[]).flatMap(
+              (key) => sortedOptions.find((o) => o.instance.key === key) ?? [],
             )
           : (sortedOptions.find((o) => o.instance.key === field.value) ?? null);
 

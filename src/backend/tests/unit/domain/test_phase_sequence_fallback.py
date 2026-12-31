@@ -408,7 +408,7 @@ class TestCareReminderServicePhaseSequenceFallback:
             phase_seq_repo=self.phase_seq_repo,
         )
 
-        result = service._get_phase_watering_interval("plant-1")
+        result = service._phase_watering_of("plant-1").phase_days
         assert result == 5
         # LifecycleConfig should NOT be queried
         self.lifecycle_repo.get_phase_by_key.assert_not_called()
@@ -431,5 +431,5 @@ class TestCareReminderServicePhaseSequenceFallback:
             phase_seq_repo=self.phase_seq_repo,
         )
 
-        result = service._get_phase_watering_interval("plant-1")
+        result = service._phase_watering_of("plant-1").phase_days
         assert result == 7

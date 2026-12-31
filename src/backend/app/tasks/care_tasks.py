@@ -45,10 +45,8 @@ def generate_due_care_reminders(tenant_key: str | None = None) -> dict:
 
     from app.common.dependencies import (
         get_care_reminder_service,
-        get_lifecycle_repo,
         get_membership_repo,
         get_nutrient_plan_repo,
-        get_phase_sequence_repo,
         get_plant_repo,
         get_planting_run_repo,
         get_season_state_repo,
@@ -70,8 +68,6 @@ def generate_due_care_reminders(tenant_key: str | None = None) -> dict:
     run_repo = get_planting_run_repo()
     plant_repo = get_plant_repo()
     nutrient_plan_repo = get_nutrient_plan_repo()
-    lifecycle_repo = get_lifecycle_repo()
-    phase_seq_repo = get_phase_sequence_repo()
     season_repo = get_season_state_repo()
     tenant_is_active = ActiveTenants(get_tenant_repo())
     is_active_member = ActiveMembers(get_membership_repo(), get_tenant_repo())
@@ -194,29 +190,11 @@ def generate_due_care_reminders(tenant_key: str | None = None) -> dict:
 
         # Always ensure next watering task exists (unless plant has active run schedule)
         if not has_plan:
-            # Resolve phase-specific watering interval — prefer PhaseSequence, fallback to LifecycleConfig
-            phase_interval = None
-            if plant.current_phase_key:
-                # Try PhaseSequence first
-                resolved = False
-                if phase_seq_repo:
-                    entry = phase_seq_repo.get_entry_by_key(plant.current_phase_key)
-                    if entry:
-                        defn = phase_seq_repo.get_definition_by_key(entry.phase_definition_key)
-                        if defn and defn.watering_interval_days:
-                            phase_interval = defn.watering_interval_days
-                            resolved = True
-                # Fallback to LifecycleConfig
-                if not resolved:
-                    phase = lifecycle_repo.get_phase_by_key(plant.current_phase_key)
-                    if phase and phase.watering_interval_days:
-                        phase_interval = phase.watering_interval_days
             # The tenant of the plant this iteration loaded and gated above (#2107):
             # the sweep spans tenants, each plant is processed for its own.
             # #3135 — announced on the plant's care reminder row like every other creator.
             task = care_service.ensure_and_announce_next_watering_task(
                 profile,
-                phase_watering_interval=phase_interval,
                 tenant_key=plant.tenant_key,
                 is_active_member=is_active_member,
                 current=current,

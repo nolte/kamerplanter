@@ -90,8 +90,8 @@ class TestCoreJourneyConfirmWateringReminder:
         )
 
         pflege.open()
-        assert not pflege.has_care_card(key, "watering"), (
-            f"TC-REQ-022-J087 FAIL: Watering reminder for '{instance_id}' should be gone "
+        assert not pflege.is_care_card_due(key, "watering"), (
+            f"TC-REQ-022-J087 FAIL: Watering reminder for '{instance_id}' should no longer be due "
             f"after confirmation"
         )
 
@@ -129,7 +129,7 @@ class TestCoreJourneyReminderPersistsConfirmed:
             "TC-REQ-022-J088_after-reload",
             f"Care dashboard after reload — reminder for {instance_id} not due",
         )
-        assert not pflege.has_care_card(key, "watering"), (
+        assert not pflege.is_care_card_due(key, "watering"), (
             f"TC-REQ-022-J088 FAIL: After reload the watering reminder for '{instance_id}' "
             f"should remain confirmed (not due)"
         )

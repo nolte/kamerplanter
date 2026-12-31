@@ -60,7 +60,7 @@ Kamerplanter nutzt für jeden Standort automatisch die beste verfügbare Quelle.
 Bei **Live-Wetter** zeigt dir Kamerplanter zusätzlich einen Frost-Countdown („Erster Frost in 4 Tagen"), sobald eine konkrete Frostvorhersage vorliegt. Ohne Live-Daten siehst du stattdessen den typischen Termin aus den Klimadaten deines Standorts („Erster Frost typisch um 25. Oktober").
 
 !!! note "Frost-Termine für deinen Standort"
-    Die durchschnittlichen Frost-Termine (letzter Frost im Frühjahr, erster Frost im Herbst) sind Teil der Standort-Daten. Trägst du sie nicht selbst ein, leitet Kamerplanter sie automatisch aus den [Klimanormalen](weather-sources.md#klima-am-standort) deines Standorts ab, sofern GPS-Koordinaten hinterlegt sind — ganz ohne dein Zutun. Erst wenn auch das nicht möglich ist, greift die grobe Kalender-Schätzung nach Jahreszeit. Der separate Aussaatkalender verwendet bei fehlenden Angaben eigene feste Vorgabewerte, siehe [Kalender](calendar.md). <!-- REQ-047 -->
+    Die durchschnittlichen Frost-Termine (letzter Frost im Frühjahr, erster Frost im Herbst) sind Teil der Standort-Daten. Trägst du sie nicht selbst ein, leitet Kamerplanter sie automatisch aus den [Klimanormalen](weather-sources.md#klima-am-standort) deines Standorts ab, sofern GPS-Koordinaten hinterlegt sind — ganz ohne dein Zutun. Erst wenn auch das nicht möglich ist, greift die grobe Kalender-Schätzung nach Jahreszeit. Eigene Termine trägst du [am Standort](locations-substrates.md#frosttermine-eintragen) ein. Der Aussaatkalender rechnet bei fehlenden Angaben mit dem 15. Mai, siehe [Kalender](calendar.md). <!-- REQ-047 -->
     <!-- REQ-041 -->
 
 ---

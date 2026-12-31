@@ -7,7 +7,7 @@ Kategorie: Pflanzenvermehrung
 Fokus: Beides
 Technologie: Python, FastAPI, ArangoDB
 Status: Entwurf
-Version: 1.7 (Protokoll-Autor als Kontoschlüssel `author_user_key`, #2976)
+Version: 1.8 (Vermehrungsevent verknüpft Quell- und Ergebnis-Pflanzen, #3468)
 ```
 
 <!-- Spec-Audit 2026-07-02 D2 -->
@@ -15,6 +15,7 @@ Version: 1.7 (Protokoll-Autor als Kontoschlüssel `author_user_key`, #2976)
 
 | Version | Datum | Änderung |
 |---------|-------|----------|
+| 1.8 | 2026-12-30 | **Abstammung aus dem Vermehrungsevent (#3468, Betreiberentscheidung 2026-12-30):** Ein Event, das Quell- und Ergebnis-Pflanzen nennt, schreibt die `descended_from`-Kanten selbst. Es **verknüpft vorhandene** Pflanzen und legt **keine** an; das gilt auch für das Nachtragen des Ergebnisses und die Batch-Finalisierung (Szenarien 2, 6 und 7 angepasst). Regeln in §2 „Abstammung aus einem Vermehrungsevent“; Kantenattribute auf das reduziert, was geschrieben wird. Bestand: Migration v0120. |
 | 1.7 | 2026-11-16 | **Datenschutzkorrektur #2976 (Betreiberentscheidung D3):** `RootingProtocol.author` (roher Kontoschlüssel der zuletzt speichernden Person, an jedes Mitglied ausgegeben, von der Kontolöschung nicht erreicht) heißt jetzt `author_user_key: Optional[str]` — serverseitig aus dem Aufrufer gestempelt, in keinem Request-Schema. Die API-Antwort trägt im Feld `author` den **Anzeigenamen** oder `anonymisiert`, nie den Schlüssel; die Kontolöschung schreibt den Marker `_anonymized`, das Protokoll bleibt erhalten. Bestand: Migration v0114 (spec/privacy/09 §5a). Globale Vorlagen haben keinen Autor (Seed-Beispiele angepasst). |
 | 1.5 | 2026-07-12 | **Plan WP-6f (Härtung):** Das Feld `Cultivar.seed_type` ist von Freitext auf das neue `SeedType`-Enum umgestellt (`common/enums.py`). Zulässige Werte — abgeleitet aus dem Saatgut-Bestand plus botanisch sinnvollen Ergänzungen: `open_pollinated` (samenfest), `f1_hybrid` (F1-Hybride), `f2` (F2-Generation), `landrace` (Landsorte), `clone` (vegetativ vermehrt). Der 3-Wege-Enum-Sync (`enums.py` ↔ `_defs.schema.yaml` ↔ `api/types.ts`) sowie i18n `enums.seedType.*` (de/en) sind konsistent; ein CI-Gate (`test_plant_property_enum_sync.py`) erzwingt die Konsistenz. **Abwärtskompatibel:** Alt-Bestand mit Freitext (`""`, Legacy-`cultivar` → `clone`, Unbekanntes → `null`) lädt weiterhin ohne Enum-Crash; keine Migration nötig. |
 | 1.4 | 2026-07-02 | **Spec-Audit D2:** Vollständige **Phasen-Eintrittsmatrix** ergänzt (§5), die jedem der 12 `PropagationMethod`-Werte genau einen Lebenszyklus-Eintrittspunkt mit fachlicher Begründung zuordnet — zuvor waren nur `seed_sowing → germination` und `cutting → seedling` definiert, die übrigen 10 Methoden hatten keinen Eintrittspunkt. **Naming-Vereinheitlichung:** Der Steckling-/Einwurzelungs-Start heißt kanonisch **`rooting`** (ersetzt `seedling` in diesem Dokument); `Bewurzelung` (REQ-003) und `Einwurzelung` (Knowledge-Base-Steckbriefe) sind Synonyme. Der Phasenwert `rooting` wird parallel in REQ-003 zum kanonischen `PhaseType`-Literal ergänzt und hier nur referenziert. |
@@ -202,10 +203,12 @@ Das System prüft die Veredelungskompatibilität mehrstufig:
 ```
 # Abstammung (Kernstück — Graph-Traversal)
 descended_from:       plant_instances → plant_instances           // Kind → Elternteil (gerichtet)
-                      {relationship: Literal['clone', 'seed_mother', 'seed_father', 'rootstock', 'scion', 'division'],
-                       generation: int,
-                       generation_type: Literal['clonal', 'filial'],  // clonal = vegetativ (Mutationslast), filial = generativ (F1/F2)
-                       propagation_event_key: str}
+                      {relationship: Optional[Literal['clone', 'seed_mother', 'seed_father', 'rootstock', 'division']],
+                       propagation_event_key: Optional[str],     // Event, das die Kante angelegt hat; fehlt beim automatischen Kindel
+                       created_at: datetime,
+                       backfilled_by: Optional[str]}             // nur Kanten der Migration ("v0120")
+                      // Generation und Generationstyp (klonal/filial) stehen nicht auf der Kante: Sie ergeben sich aus Graph-Tiefe
+                      // und relationship und würden veralten, sobald weiter oben eine Verbindung dazukommt.
 
 # Vermehrungsevent-Verknüpfungen
 propagated_from:      propagation_events → plant_instances        // Event ← Quellpflanze (Mutter)
@@ -227,6 +230,19 @@ graft_compatible_with: species → species                          // Bekannte 
                         notes: Optional[str],                     // z.B. "Beaufort F1 als Standard-Unterlage"
                         source: Literal['literature', 'experience', 'trial']}
 ```
+
+#### Abstammung aus einem Vermehrungsevent (#3468)
+
+Nennt ein Event Quell-Pflanzen (`parent_plant_keys`) **und** Ergebnis-Pflanzen (`child_plant_keys`), entsteht für jedes Paar eine Kante Ergebnis → Quelle.
+
+- **Verknüpfen, nicht anlegen.** Alle genannten Pflanzen müssen schon existieren. Das Event legt keine Pflanze an, auch nicht beim Nachtragen des Ergebnisses. Nennt es nur eine Seite, entsteht keine Kante.
+- **Alles oder nichts.** Event und Kanten entstehen in einer Transaktion.
+- **Mandant.** Quell- und Ergebnis-Pflanzen gehören zum Mandanten des Events; eine fremde Pflanze antwortet wie eine unbekannte (404).
+- **Eine Kante je Paar.** Ist das Paar schon verbunden (anderes Event oder automatisches Kindel), bleibt die vorhandene Kante unverändert.
+- **Keine Zyklen.** Würde eine Pflanze ihr eigener Vorfahre, auch über vorhandene Kanten oder durch zwei gleichzeitige Events, wird das Event mit `422 LINEAGE_CYCLE` abgelehnt.
+- **Elternrolle (`relationship`).** Steckling, Klon, Absenker, Kindel: `clone`. Teilung: `division`. Veredelung: `rootstock` (Quelle ist die Unterlage, Ergebnis das Edelreis). Aussaat: die erste Quell-Pflanze ist `seed_mother`, jede weitere `seed_father`; eine einzelne (Vater unbekannt) ist die Mutter. Sonstiges: keine Rolle.
+- **Automatisches Kindel (REQ-003 D10).** Von Hand erfasste Nachkommen zählen nicht als Kindel; eine monokarpe Mutter mit erfassten Stecklingen bekommt es trotzdem.
+- **Bestand.** Migration v0120 ergänzt die Kanten der früheren Events, deren Pflanzen noch existieren und zum Mandanten gehören. Events, die einen Zyklus ergäben, überspringt und protokolliert sie. Bei mehreren Aussaat-Eltern bleibt die Rolle leer, weil sie nie abgefragt wurde. `down` entfernt genau diese Kanten.
 
 **ArangoDB-Graph-Definition:**
 ```json
@@ -301,7 +317,7 @@ LET lineage = (
             species: ancestor.species_key,
             cultivar: ancestor.cultivar_key,
             relationship: edge.relationship,
-            generation: edge.generation,
+            generation: LENGTH(path.edges),
             propagation_event: edge.propagation_event_key
         }
 )
@@ -323,7 +339,6 @@ LET descendants = (
         RETURN {
             plant_key: child._key,
             plant_name: child.name,
-            generation: edge.generation,
             relationship: edge.relationship,
             depth: LENGTH(path.edges)
         }
@@ -1313,7 +1328,6 @@ class LineageEngine:
             parent_map.setdefault(child, []).append({
                 'key': parent,
                 'relationship': edge.get('relationship'),
-                'generation': edge.get('generation', 0),
             })
 
         def _build(node_key: str, depth: int = 0) -> dict:
@@ -1321,7 +1335,7 @@ class LineageEngine:
             for parent in parent_map.get(node_key, []):
                 parent_node = _build(parent['key'], depth + 1)
                 parent_node['relationship'] = parent['relationship']
-                parent_node['generation'] = parent['generation']
+                parent_node['generation'] = depth + 1  # aus der Tiefe, nicht von der Kante
                 node['parents'].append(parent_node)
             return node
 
@@ -1586,6 +1600,7 @@ Jede `PropagationMethod` erzeugt PlantInstances in genau einer definierten Eintr
 - [ ] **Substrat-Integration:** substrate_batch_key (REQ-019), medium_ph, medium_ec_ms auf PropagationEvent
 - [ ] **Retirement-Empfehlung:** Automatische Warnung bei niedriger Gesundheit oder sinkender Erfolgsrate
 - [ ] **Genetische Abstammung:** descended_from-Graph mit beliebig tiefer Traversierung
+- [ ] **Verknüpfung aus dem Event:** Quell- und Ergebnis-Pflanzen eines Events sind im Abstammungsgraphen verbunden, ohne Dubletten und ohne Zyklen (§2, #3468)
 - [ ] **Klon-Baum:** Alle Nachkommen einer Mutterpflanze abrufbar
 - [ ] **Generationszählung:** Automatisch berechnet aus Graph-Tiefe
 - [ ] **Veredelungs-Kompatibilität:** Mehrstufig: explizite graft_compatible_with-Edges > Taxonomie-Heuristik
@@ -1628,9 +1643,20 @@ WHEN: PATCH /api/v1/propagation/events/prop_evt_001/outcome
 THEN:
   - success_rate automatisch berechnet: 0.8 (80%)
   - failure_count: 2
-  - 8 neue PlantInstances angelegt (in rooting-Phase — Cannabis-Stecklinge, method=cutting; siehe Phasen-Eintrittsmatrix §5)
-  - resulted_in-Edges zu allen 8 Pflanzen
-  - descended_from-Edges (relationship: "clone", generation: Mutter+1)
+  - Keine neuen PlantInstances: Der Nutzer legt die Pflanzen selbst an (in rooting-Phase, siehe Phasen-Eintrittsmatrix §5)
+  - Bereits vorhandene descended_from-Edges bleiben unverändert
+
+GIVEN: Mutterpflanze "GSC Mother #1" und die vorhandenen Pflanzen "GSC #1" und "GSC #2"
+WHEN: POST /api/v1/propagation/events
+      Body: { method: "cutting", quantity: 2, parent_plant_keys: ["gsc_mother_1"], child_plant_keys: ["gsc_1", "gsc_2"] }
+THEN:
+  - 2 descended_from-Edges (relationship: "clone", propagation_event_key: das Event)
+  - Die Mutter steht in der Abstammung beider Pflanzen, beide stehen unter den Nachkommen der Mutter
+  - Dieselbe Anfrage noch einmal: ein weiteres Event, aber keine weitere Edge
+
+WHEN: Ein Event nennt "GSC #1" als Quelle und "GSC Mother #1" als Ergebnis
+THEN:
+  - 422 LINEAGE_CYCLE, weder Event noch Edge gespeichert
 ```
 
 **Szenario 3: Abstammungslinie über 3 Generationen**
@@ -1677,17 +1703,16 @@ THEN:
 GIVEN: Mutterpflanze "Haze Mother" (Cannabis, Samen-Trägerin),
        Vaterpflanze "Kush Father" (Cannabis, Pollenspender)
 WHEN: POST /api/v1/propagation/events
-      Body: { event_type: "seed_sowing", quantity: 20,
-              mother_plant_key: "haze_mother",
-              father_plant_key: "kush_father",
+      Body: { method: "seed", quantity: 20,
+              parent_plant_keys: ["haze_mother", "kush_father"],
+              child_plant_keys: ["f1_plant_1"],
               protocol_key: "proto_seed_general" }
 THEN:
   - PropagationEvent erstellt
-  - propagated_from-Edge zu "Haze Mother"
-  - 2 descended_from-Edges vorbereitet:
-    - relationship: "seed_mother" → "Haze Mother"
+  - 2 descended_from-Edges von "f1_plant_1":
+    - relationship: "seed_mother" → "Haze Mother" (zuerst genannt)
     - relationship: "seed_father" → "Kush Father"
-  - Ergebnis-Pflanzen erhalten beide Eltern im Lineage-Graph
+  - Die vorhandene Ergebnis-Pflanze hat beide Eltern im Lineage-Graph
 ```
 
 **Szenario 7: Batch-Finalisierung mit PlantingRun-Übergabe**
@@ -1699,7 +1724,7 @@ WHEN: POST /api/v1/propagation/batches/batch_gsc_spring26/finalize
 THEN:
   - Batch-Status → "completed"
   - total_survived: 8, overall_success_rate: 0.8
-  - 8 PlantInstances werden zu PlantingRun "GSC Grow Cycle #5" hinzugefügt
+  - Die vorhandenen Ergebnis-Pflanzen (keine neuen, #3468) werden zu PlantingRun "GSC Grow Cycle #5" hinzugefügt
   - batch_feeds_run-Edge erstellt
   - PlantingRun enthält nun 8 Einträge
 ```

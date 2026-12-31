@@ -1228,6 +1228,7 @@ class TestGuardC:
             "data_access/arango/planting_run_repository.py:ArangoPlantingRunRepository.update_entry": True,
             "data_access/arango/watering_log_repository.py:ArangoWateringLogRepository.update_fields": False,
             "data_access/arango/watering_repository.py:ArangoWateringRepository.create": True,
+            "data_access/repositories/propagation_repository.py:PropagationRepository.create_event": True,  # #3468
             "data_access/repositories/propagation_repository.py:PropagationRepository.update_plant_fields": False,
         }
 

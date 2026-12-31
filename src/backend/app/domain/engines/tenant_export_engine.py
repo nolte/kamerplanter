@@ -436,6 +436,10 @@ class TenantExportEngine:
         }
     )
 
+    #: Edge attributes that hold the key of an exported row: ``attribute -> collection``. The import gives the row a
+    #: new key, so it rewrites the attribute with it (#3468).
+    EDGE_KEY_ATTRIBUTES: dict[str, str] = {"propagation_event_key": "propagation_events"}
+
     #: Fields an export removes before a row leaves the installation (SEC-005): an encrypted secret
     #: or a reference to one is configured anew in the target. Dot paths; lists are walked.
     REDACTED_FIELDS: dict[str, tuple[str, ...]] = {

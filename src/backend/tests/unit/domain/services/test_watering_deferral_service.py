@@ -72,7 +72,13 @@ class _World:
         self.notifications = FakeNotificationRepo()
         self.demands = InMemoryIrrigationDemandRepo([demand] if demand else [])
         self.plant = SimpleNamespace(
-            key=PLANT_KEY, plant_name=PLANT_LABEL, instance_id="MON-1", tenant_key=TENANT, removed_on=None
+            species_key=None,
+            cultivar_key=None,
+            key=PLANT_KEY,
+            plant_name=PLANT_LABEL,
+            instance_id="MON-1",
+            tenant_key=TENANT,
+            removed_on=None,
         )
         plants = MagicMock()
         plants.get_by_key.side_effect = lambda key: self.plant if key == PLANT_KEY else None

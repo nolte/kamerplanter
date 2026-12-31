@@ -441,6 +441,18 @@ Die Regen-Überschreibung eines Beets (`rain_exposed` in `locations[]`) steht eb
 
 ---
 
+### Frosttermine eines Standorts (REQ-015-A)
+
+`POST /api/v1/t/{slug}/sites` und `PUT /api/v1/t/{slug}/sites/{key}` nehmen `last_frost_date_avg`, `first_frost_date_avg` und `eisheilige_date` als Datum. Nur Tag und Monat zählen, das Jahr ist beliebig. Beim Ändern gilt:
+
+- Schlüssel weggelassen: Der gespeicherte Termin bleibt.
+- Datum: Der Termin wird gespeichert, bei geändertem Tag oder Monat mit der Herkunft `manual`.
+- `null`: Der Termin wird gelöscht. Letzter und erster Frost fallen auf den Richtwert der Winterhärtezone zurück (Herkunft `zone`), sofern es einen gibt. Bisher behielt `null` den gespeicherten Termin.
+
+Die Antwort nennt die Herkunft in `last_frost_date_source` und `first_frost_date_source`: `manual`, `zone` oder `null` (kein Termin oder unbekannte Herkunft). Im Body wird sie ignoriert.
+
+`GET /api/v1/t/{slug}/calendar/sowing` liefert in `frost_config` zusätzlich `last_frost_source` (`manual`, `zone`, `unknown`, `default` = angenommen), `eisheilige_assumed` und `protected_site`. Ein Eintrag mit `notes: ["sowing_months_before_frost_end"]` hat keinen Auspflanz-Balken, weil seine Direktsaat-Monate vor dem frostsicheren Tag enden.
+
 ### Bodenwasser-Bilanz: Standardwert und Regen-Überschreibung (REQ-037)
 
 Zwei Felder steuern die Bodenwasser-Bilanz des Gießbedarfs; beide ändert nur die Rolle `lead`. Der Gießbedarf selbst hat keinen eigenen Endpunkt, er fließt über die Pflegeerinnerungen und den Gießmengen-Vorschlag ein.
@@ -1272,7 +1284,7 @@ Die maßgebliche Abstammungsbeziehung ist zusätzlich als Graph-Kante `descended
 ### Auslöser und Verhalten
 
 - Der automatische Kindel-Spawn wird ausgelöst, sobald eine als monokarpisch konfigurierte Pflanzenart (`flowering_strategy: "monocarpic"`) automatisch in eine ihrer terminalen reproduktiven Phasen (Blüte, Fruchtentwicklung oder Reife) übergeht.
-- Genau eine neue Pflanzinstanz wird angelegt; ein erneutes Auswerten desselben Übergangs erzeugt **kein** zweites Kindel (idempotent — geprüft über das Vorhandensein einer eingehenden `descended_from`-Kante der Mutter).
+- Genau eine neue Pflanzinstanz wird angelegt; ein erneutes Auswerten desselben Übergangs erzeugt **kein** zweites Kindel (idempotent — geprüft über die `descended_from`-Kante des Kindels; von Hand erfasste Stecklinge der Mutter zählen nicht).
 - Das Kindel übernimmt `tenant_key`, `species_key`, `cultivar_key` und den Standort der Mutter, **aber keinen Platz** (`slot_key: null`) — die Mutterpflanze behält ihren Platz, während sie seneszent auswelkt. Als `planted_on` wird das Datum des Übergangs übernommen.
 - Zusätzlich zur Kante wird ein `PropagationEvent` mit `method: "clone"` persistiert (Mutter → Kindel).
 

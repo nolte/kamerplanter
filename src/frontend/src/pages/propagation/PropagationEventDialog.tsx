@@ -61,6 +61,9 @@ const schema = z.object({
 
 type FormData = z.infer<typeof schema>;
 
+/** Stable for `useFormFieldViolations`: a cycle is marked on the result plants (#3468). */
+const VIOLATIONS = { messageKeys: { LINEAGE_CYCLE: 'errors.LINEAGE_CYCLE' } };
+
 interface Props {
   open: boolean;
   onClose: () => void;
@@ -100,11 +103,12 @@ export default function PropagationEventDialog({ open, onClose, onCreated }: Pro
     reset,
     formState: { isDirty, isSubmitting },
   } = useDialogForm<FormData>({ resolver: zodResolver(schema), defaultValues: defaults });
-  const applyFieldViolation = useFormFieldViolations(control);
+  const applyFieldViolation = useFormFieldViolations(control, VIOLATIONS);
 
   const method = useWatch({ control, name: 'method' });
   const isGraft = method === 'graft';
   const isCutting = method === 'cutting';
+  const isSeed = method === 'seed';
 
 
   const onSubmit = async (data: FormData) => {
@@ -219,7 +223,9 @@ export default function PropagationEventDialog({ open, onClose, onCreated }: Pro
             helperText={
               plantsLoading
                 ? t('pages.propagation.fields.plantsLoading')
-                : t('pages.propagation.fields.parentPlantsHelper')
+                : isSeed
+                  ? t('pages.propagation.fields.parentPlantsHelperSeed')
+                  : t('pages.propagation.fields.parentPlantsHelper')
             }
           />
           <PlantInstanceAutocompleteField

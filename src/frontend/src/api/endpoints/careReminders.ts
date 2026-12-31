@@ -1,6 +1,7 @@
 import client, { tenantClient } from '../client';
 import type {
   CareProfile,
+  CareProfileUpdate,
   CareConfirmation,
   CareDashboardEntry,
   ReminderType,
@@ -44,7 +45,7 @@ export async function getOrCreateProfile(plantKey: string): Promise<CareProfile>
 
 export async function updateProfile(
   plantKey: string,
-  updates: Partial<CareProfile>,
+  updates: CareProfileUpdate,
 ): Promise<CareProfile> {
   const { data } = await client.patch<CareProfile>(
     `${BASE}/plants/${plantKey}/profile`,

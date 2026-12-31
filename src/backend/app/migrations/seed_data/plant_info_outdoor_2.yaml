@@ -2603,6 +2603,38 @@ new_species:
 # ==============================================================================
 
 species_enrichment:
+  "Hemerocallis spp.":
+    # Steckbrief §4 care_profiles (#3465): interval, method, hint, winter factor; the longer value of a range.
+    watering_guide:
+      interval_days: 5
+      volume_ml_min: 500
+      volume_ml_max: 1500
+      watering_method: drench_and_drain
+      water_quality_hint: "Normales Leitungswasser; einmal eingewachsen sehr trockenheitstolerant; keine Staunässe"
+      practical_tip: null
+      seasonal_adjustments:
+        - label: "Winter (Nov-Feb)"
+          months: [11, 12, 1, 2]
+          interval_days: 30
+          volume_ml_min: 0
+          volume_ml_max: 0
+
+  "Hosta spp.":
+    # Steckbrief §4 care_profiles (#3465): interval, method, hint, winter factor; the longer value of a range.
+    watering_guide:
+      interval_days: 7
+      volume_ml_min: 500
+      volume_ml_max: 2000
+      watering_method: drench_and_drain
+      water_quality_hint: "Normales Leitungswasser; feuchter Boden gewünscht; kein Staunässe; gleichmäßige Feuchtigkeit"
+      practical_tip: null
+      seasonal_adjustments:
+        - label: "Winter (Nov-Feb)"
+          months: [11, 12, 1, 2]
+          interval_days: 35
+          volume_ml_min: 0
+          volume_ml_max: 0
+
   "Lactuca sativa":
     propagation_configs:
       - method: seed
@@ -3078,10 +3110,12 @@ species_enrichment:
     indoor_suitable: "no"
     balcony_suitable: limited
     greenhouse_recommended: false
-    frost_sensitivity: sensitive
+    # moderate as in species.yaml: the foliage is tender, but the tubers go into the ground before the Ice Saints.
+    frost_sensitivity: moderate
     harvest_months: [6, 7, 8, 9, 10]
     bloom_months: [6, 7]
-    sowing_indoor_weeks_before_last_frost: 5
+    # No sowing_indoor_weeks_before_last_frost: pre-sprouting tubers is not raising plants indoors, and the value
+    # moved the planting bar from April to the end of the pre-sprouting (#3467, migration v0119).
     sowing_outdoor_after_last_frost_days: 7
     direct_sow_months: [4, 5]
     nutrient_demand_level: heavy_feeder

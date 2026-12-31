@@ -373,6 +373,11 @@ class TenantImportEngine:
         if "tenant_key" in rewritten:
             self._rewrite_tenant(rewritten["tenant_key"])
             rewritten["tenant_key"] = self._target
+        for name, collection in TenantExportEngine.EDGE_KEY_ATTRIBUTES.items():
+            if name in rewritten:
+                # Empty rather than gone when the row is not in the archive: an edge without the attribute is the
+                # clonal-pup spawn's (``has_clonal_pup``).
+                rewritten[name] = self._new_key(collection, str(rewritten[name])) or ""
         return rewritten
 
     def _owned_end(self, document_id: str) -> bool:

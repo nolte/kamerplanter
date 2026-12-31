@@ -90,6 +90,8 @@ def _service(repo: FakeTaskRepo, *, auto_create: bool = True) -> CareReminderSer
     care_repo.create_confirmation.side_effect = lambda c: CareConfirmation(**{**c.model_dump(), "_key": "conf-1"})
 
     plant = SimpleNamespace(
+        species_key=None,
+        cultivar_key=None,
         key=PLANT_KEY,
         plant_name="Strawberry",
         instance_id="FRAGA-0712-TCJ",

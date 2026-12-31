@@ -627,6 +627,9 @@ export interface SitePlanSettings {
   plan_updated_at?: string | null;
 }
 
+/** `manual` = entered on the site, `zone` = reference value of its hardiness zone. */
+export type FrostDateSource = 'manual' | 'zone';
+
 export interface Site {
   key: string;
   name: string;
@@ -640,6 +643,9 @@ export interface Site {
   last_frost_date_avg: string | null;
   first_frost_date_avg: string | null;
   eisheilige_date: string | null;
+  /** Origin of the two dates above; `null` = no date, or stored before origins were recorded (#3467). */
+  last_frost_date_source?: FrostDateSource | null;
+  first_frost_date_source?: FrostDateSource | null;
   hardiness_zone?: string | null;
   hardiness_zone_source?: HardinessZoneSource;
   hardiness_zone_resolved_at?: string | null;
@@ -695,6 +701,7 @@ export interface SiteCreate {
   total_area_m2?: number;
   timezone?: string;
   water_config?: SiteWaterConfig | null;
+  /** Frost dates: day and month count. An omitted key keeps the stored date, `null` clears it (#3467). */
   last_frost_date_avg?: string | null;
   first_frost_date_avg?: string | null;
   eisheilige_date?: string | null;
@@ -4941,6 +4948,21 @@ export type ReminderType =
 export type ConfirmAction = 'confirmed' | 'snoozed' | 'skipped';
 export type WateringMethod = 'soak' | 'drench_and_drain' | 'top_water' | 'bottom_water';
 
+/** Which source decides the watering interval of a plant (REQ-022 §3). */
+export type WateringIntervalSource =
+  | 'rest'
+  | 'user'
+  | 'learned'
+  | 'species'
+  | 'phase'
+  | 'template'
+  | 'unknown';
+
+export interface CareProfileUpdate extends Partial<CareProfile> {
+  /** true: the interval is the user's own, also when it equals the stored one; false: back to the generated one. */
+  use_own_watering_interval?: boolean;
+}
+
 export interface CareProfile {
   key: string;
   care_style: CareStyleType;
@@ -4963,6 +4985,15 @@ export interface CareProfile {
   auto_create_pest_check_task: boolean;
   watering_interval_learned: number | null;
   fertilizing_interval_learned: number | null;
+  /** Origin of the stored `watering_interval_days`; null when it is not known. */
+  watering_interval_source?: 'user' | 'species' | 'template' | null;
+  /** Interval the watering reminders use now, before season and winter care (#3465). Absent on an older server. */
+  effective_watering_interval_days?: number;
+  effective_watering_interval_source?: WateringIntervalSource;
+  /** The effective interval with season and winter care; null while winter care or the phase stops the watering, or a plan waters. */
+  watering_interval_days_now?: number | null;
+  /** A nutrient plan waters the plant today and sets the dates instead of the interval. */
+  watered_by_nutrient_plan?: boolean;
   notes: string | null;
   auto_generated: boolean;
   plant_key: string;
@@ -5315,12 +5346,19 @@ export interface SowingCalendarEntry {
   link_species_key: string;
   plant_category: string | null;
   bars: SowingBar[];
+  /** Codes for a missing bar, e.g. `sowing_months_before_frost_end`; absent from an older backend. */
+  notes?: string[];
 }
 
 export interface FrostConfig {
   last_frost_date: string;
   first_frost_date: string | null;
   eisheilige_date: string;
+  /** `default` = nothing stored, the date is assumed. Absent from an older backend. */
+  last_frost_source?: FrostDateSource | 'unknown' | 'default';
+  eisheilige_assumed?: boolean;
+  /** Greenhouse, room, tent, windowsill: frost-sensitive species are not held back. */
+  protected_site?: boolean;
 }
 
 export interface SowingCalendarResponse {

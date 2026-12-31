@@ -209,7 +209,7 @@ Because the role applies per garden, the same key can write in your own garden a
 | `list_nutrient_plans` | Available nutrient plans — your own plus global templates |
 | `get_nutrient_plan` | One plan with every phase: NPK ratio, target EC, nutrients, week window |
 | `get_plant_nutrient_plan` | The plan that applies to a specific plant |
-| `get_sowing_calendar` | Sowing, planting-out and harvest windows per species, shifted against your site's frost dates |
+| `get_sowing_calendar` | Sowing, planting-out and harvest windows per species, shifted against your site's frost dates; names assumed frost dates and species without a frost-safe sowing window |
 | `list_pests` / `get_pest` | Search pests — by damage symptom too. The detail view shows counter-measures (gentlest first) **and matching beneficial insects**, specialists first |
 | `list_diseases` / `get_disease` | Diseases: pathogen, incubation period, triggering conditions, affected plant parts |
 | `get_treatment` | One treatment in detail — with the **safety interval** before harvest, protective equipment and application |

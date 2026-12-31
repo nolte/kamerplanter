@@ -87,6 +87,8 @@ class FakeWateringLogRepo:
 
 def _plant(tenant_key: str = TENANT) -> SimpleNamespace:
     return SimpleNamespace(
+        species_key=None,
+        cultivar_key=None,
         key=PLANT_KEY,
         plant_name="Strawberry",
         instance_id="FRAGA-0712-TCJ",

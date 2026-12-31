@@ -59,7 +59,7 @@ Beispiel: Ein Feigenbaum, der laut Stammdaten mindestens Zone 8a benötigt, an e
 
 ## Frost-Richtwerte für den Aussaatkalender
 
-Jeder Zonen-Katalogeintrag trägt typische Termine für den letzten und ersten Frost. Solange du für deinen Standort noch keine eigenen Frostdaten oder eine Wetter-API-Anbindung eingerichtet hast, füllt Kamerplanter diese Richtwerte automatisch in die Frosttermin-Felder deines [Aussaatkalenders](../user-guide/calendar.md) ein — sobald die Winterhärtezone deines Standorts einmal ermittelt wurde.
+Jeder Zonen-Katalogeintrag trägt typische Termine für den letzten und ersten Frost. Sobald die Winterhärtezone deines Standorts einmal ermittelt wurde, füllt Kamerplanter damit die leeren [Frosttermine deines Standorts](../user-guide/locations-substrates.md#frosttermine-eintragen), mit denen der [Aussaatkalender](../user-guide/calendar.md) rechnet. Termine, die du selbst eingetragen hast, bleiben unverändert.
 
 ---
 

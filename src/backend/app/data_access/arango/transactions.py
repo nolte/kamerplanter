@@ -68,9 +68,9 @@ import structlog
 from arango.aql import AQL
 from arango.collection import StandardCollection
 from arango.database import StandardDatabase, TransactionDatabase
-from arango.exceptions import AQLQueryExecuteError, ArangoServerError, TransactionCommitError
+from arango.exceptions import AQLQueryExecuteError, ArangoServerError, TransactionCommitError, TransactionInitError
 
-from app.common.exceptions import KamerplanterError, TransactionTimeBudgetExceededError
+from app.common.exceptions import KamerplanterError, TransactionTimeBudgetExceededError, WriteConflictError
 from app.data_access.arango.conflicts import QUERY_KILLED, conflict_error_for
 
 logger = structlog.get_logger()
@@ -418,3 +418,23 @@ def stream_transaction(
         elapsed_seconds=round(handle.elapsed_seconds(), 3),
         write=list(write),
     )
+
+
+#: ArangoDB's "lock timeout": another transaction held a declared collection for the whole lock wait.
+_LOCK_TIMEOUT = 18
+
+
+@contextmanager
+def lock_timeout_as_conflict(entity: str) -> Iterator[None]:
+    """Answer a collection lock that was not granted in time as a 409 instead of the driver's error.
+
+    For a request that competes with an ``exclusive`` transaction: nothing was written and trying again helps, which
+    is what a conflict tells the client. Not part of :func:`stream_transaction`, whose callers may have to tell the
+    two apart.
+    """
+    try:
+        yield
+    except TransactionInitError as exc:
+        if exc.error_code == _LOCK_TIMEOUT:
+            raise WriteConflictError(entity) from exc
+        raise

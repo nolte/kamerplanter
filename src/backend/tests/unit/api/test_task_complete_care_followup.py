@@ -101,6 +101,8 @@ def care_stack() -> tuple[CareReminderService, FakeTaskRepo]:
 
     plant_repo = MagicMock()
     plant_repo.get_by_key.return_value = SimpleNamespace(
+        species_key=None,
+        cultivar_key=None,
         key=PLANT_KEY,
         plant_name="Strawberry",
         instance_id="FRAGA-0712-TCJ",

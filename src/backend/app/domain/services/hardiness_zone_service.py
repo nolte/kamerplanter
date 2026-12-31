@@ -12,11 +12,12 @@ A ``manual`` zone assignment is never overwritten by the automatic refresh.
 
 from __future__ import annotations
 
-from datetime import UTC, date, datetime
+from datetime import UTC, datetime
 
 from app.common.exceptions import NotFoundError, ValidationError
 from app.data_access.arango.hardiness_zone_repository import ArangoHardinessZoneRepository
 from app.domain.engines.hardiness_zone_resolver import derive_from_climate_normals
+from app.domain.engines.site_frost_dates import zone_frost_updates
 from app.domain.interfaces.climate_normal_repository import IClimateNormalRepository
 from app.domain.interfaces.site_repository import ISiteRepository
 from app.domain.models.hardiness_zone import HardinessZone
@@ -109,8 +110,15 @@ class HardinessZoneService:
             )
         zone_label, mean_minimum = derivation
         now = datetime.now(UTC)
+        # The fetch above can take seconds. The site is read again so that a zone or a frost date a member
+        # entered meanwhile is neither filled over nor written back from the stale copy (#3467).
+        site = self._load_site(site_key, tenant_key)
+        if site.hardiness_zone_source == "manual" and site.hardiness_zone and not force:
+            return site
 
         zone_doc = self._zone_repo.get_by_zone(zone_label)
+        previous_label = site.hardiness_zone or site.climate_zone
+        previous_zone_doc = self._zone_repo.get_by_zone(previous_label) if previous_label else None
         updated = site.model_copy(
             update={
                 "hardiness_zone": zone_label,
@@ -121,7 +129,7 @@ class HardinessZoneService:
                 "hardiness_zone_source": "derived_gps",
                 "hardiness_zone_resolved_at": now,
                 "mean_annual_minimum_c": mean_minimum,
-                **self._frost_defaults(site, zone_doc, now.year),
+                **zone_frost_updates(site, zone_doc, now.year, previous_zone_doc=previous_zone_doc),
             }
         )
         saved = self._site_repo.update_site(site_key, updated)
@@ -136,25 +144,3 @@ class HardinessZoneService:
             if derivation is not None:
                 return derivation
         return None
-
-    @staticmethod
-    def _frost_defaults(site: Site, zone_doc: HardinessZone | None, year: int) -> dict[str, date]:
-        """Pre-fill the REQ-015 frost anchors from the zone catalog, when unset.
-
-        Only fields that are still ``None`` on the site are populated, so a
-        manually entered or weather-API-derived frost date is never overwritten.
-        """
-        if zone_doc is None:
-            return {}
-        updates: dict[str, date] = {}
-        if site.last_frost_date_avg is None and zone_doc.typical_last_frost_md:
-            updates["last_frost_date_avg"] = _month_day_to_date(zone_doc.typical_last_frost_md, year)
-        if site.first_frost_date_avg is None and zone_doc.typical_first_frost_md:
-            updates["first_frost_date_avg"] = _month_day_to_date(zone_doc.typical_first_frost_md, year)
-        return updates
-
-
-def _month_day_to_date(month_day: str, year: int) -> date:
-    """Convert a ``MM-DD`` frost anchor to a concrete :class:`date` in ``year``."""
-    month, day = (int(part) for part in month_day.split("-"))
-    return date(year, month, day)

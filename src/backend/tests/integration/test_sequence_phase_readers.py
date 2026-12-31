@@ -195,6 +195,45 @@ def test_the_watering_preview_carries_the_sequences_intervals(db: Any) -> None:
     )
 
 
+def test_the_watering_preview_carries_what_the_species_own_phases_say(db: Any) -> None:
+    """#3465 — the fact sheet's 17 days, not the 5 of the shared phase, on every previewed day."""
+    _stand(db, "p1", "Zamioculcas zamiifolia", "active_growth")
+    repo = ArangoCalendarSourceRepository(db)
+    (row,) = repo.list_watering_forecast_rows(tenant_key=TENANT)
+    active_growth = next(p for p in row["growth_phases"] if p["name"] == "active_growth")
+    assert (active_growth["watering_interval_days"], active_growth["is_species_phase"]) == (5, False)
+    assert {p["name"]: p["watering_interval_days"] for p in row["species_phases"]} == {"vegetative": 17, "dormancy": 35}
+
+    today = today_utc()
+    events = CalendarService(None, CalendarAggregationEngine(), repo).get_events(  # type: ignore[arg-type]
+        CalendarEventsQuery(start_date=today, end_date=today + timedelta(days=40), tenant_key=TENANT)
+    )
+    stated = {e.metadata["interval_days"] for e in events if e.category == CalendarEventCategory.WATERING_FORECAST}
+    assert stated == {17}
+
+
+def test_a_phase_defined_for_one_species_is_told_from_a_shared_one(db: Any) -> None:
+    _stand(db, "p1", "Zamioculcas zamiifolia", "active_growth")
+    species = _species_key(db, "Zamioculcas zamiifolia")
+    sequence = ArangoPhaseSequenceRepository(db).get_sequence_by_species(species)
+    definition = ArangoPhaseSequenceRepository(db).get_definition_by_name("active_growth")
+    assert sequence is not None and definition is not None
+    before = [
+        (col.PHASE_SEQUENCES, {"_key": sequence.key, "is_system": True, "species_key": sequence.species_key}),
+        (col.PHASE_DEFINITIONS, {"_key": definition.key, "is_system": True}),
+    ]
+    db.collection(col.PHASE_SEQUENCES).update({"_key": sequence.key, "is_system": False, "species_key": species})
+    db.collection(col.PHASE_DEFINITIONS).update({"_key": definition.key, "is_system": False})
+    try:
+        (row,) = ArangoCalendarSourceRepository(db).list_watering_forecast_rows(tenant_key=TENANT)
+        own = {p["name"]: p["is_species_phase"] for p in row["growth_phases"]}
+        assert own.pop("active_growth") is True
+        assert set(own.values()) == {False}
+    finally:
+        for name, document in before:
+            db.collection(name).update(document)
+
+
 def test_a_species_without_a_sequence_keeps_its_growth_phases_in_the_calendar(db: Any) -> None:
     """The legacy path of the same statement: no binding, so the lifecycle's phases and the legacy phase key."""
     db.collection(col.SPECIES).insert({"_key": "sp_old", "scientific_name": "Vetus planta", "tenant_key": ""})

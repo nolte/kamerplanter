@@ -156,9 +156,19 @@ class TestLoadMigrations:
         # Baseline is reversible; so is v0104 (REQ-053 M4), which marks every line it writes (trigger = backfill +
         # source_ref) and deletes exactly those in ``down`` (M-6). Any other reversible version must be declared here:
         # v0110 removes the values only it writes, v0111 the null keys and unchanged label copies (spec/privacy 09 §11).
-        # v0112 removes the placed_in edges it marked backfilled_by = "v0112" (#2952).
+        # v0112 removes the placed_in edges it marked backfilled_by = "v0112" (#2952), v0120 its descended_from
+        # edges by the same kind of marker (#3468). v0118 removes the two fields that did not exist before it (#3465).
+        # v0119 puts the one retired seed value back into the seed row that has none (#3467).
         assert migrations[0].reversible is True
-        assert {m.version for m in migrations[1:] if m.reversible} == {"0104", "0110", "0111", "0112"}
+        assert {m.version for m in migrations[1:] if m.reversible} == {
+            "0104",
+            "0110",
+            "0111",
+            "0112",
+            "0118",
+            "0119",
+            "0120",
+        }
 
 
 class TestValidateSequence:

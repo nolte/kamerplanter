@@ -1,0 +1,24 @@
+{
+  "$comment": "REQ-015-A §3.2/§4 - one frost rule in two places: the sowing calendar (backend, sowing_calendar_engine.py) and the 'Sow now' filter (frontend, utils/frostRule.ts). Both halves check these cases: src/backend/tests/unit/guards/test_sow_now_filter_matches_the_sowing_calendar.py and src/frontend/src/test/contracts/sowingFrostRule.contract.test.ts. `sowable` holds without any stored frost date. A year-crossing window is only checked up to December: the calendar draws it to the end of the year.",
+  "assumed": { "last_frost": "05-15", "last_frost_protected": "05-01", "eisheilige": "05-15" },
+  "cases": [
+    { "id": "sensitive, last day held back", "frost_sensitivity": "sensitive", "offset_days": null, "months": [5, 6], "date": "2027-05-15", "sowable": false },
+    { "id": "sensitive, day after the Ice Saints", "frost_sensitivity": "sensitive", "offset_days": null, "months": [5, 6], "date": "2027-05-16", "sowable": true },
+    { "id": "sensitive, offset zero", "frost_sensitivity": "sensitive", "offset_days": 0, "months": [5, 6], "date": "2027-05-16", "sowable": true },
+    { "id": "sensitive, offset not reached", "frost_sensitivity": "sensitive", "offset_days": 14, "months": [5, 6], "date": "2027-05-28", "sowable": false },
+    { "id": "sensitive, offset reached", "frost_sensitivity": "sensitive", "offset_days": 14, "months": [5, 6], "date": "2027-05-29", "sowable": true },
+    { "id": "sensitive, months end before the frost", "frost_sensitivity": "sensitive", "offset_days": null, "months": [3, 4], "date": "2027-04-20", "sowable": false },
+    { "id": "sensitive, months still limit the end", "frost_sensitivity": "sensitive", "offset_days": null, "months": [5, 6], "date": "2027-07-01", "sowable": false },
+    { "id": "sensitive, window opening in June", "frost_sensitivity": "sensitive", "offset_days": 30, "months": [6, 7], "date": "2027-06-10", "sowable": false },
+    { "id": "sensitive, window opening in July", "frost_sensitivity": "sensitive", "offset_days": 90, "months": [7, 8], "date": "2027-07-01", "sowable": true },
+    { "id": "sensitive, autumn", "frost_sensitivity": "sensitive", "offset_days": null, "months": [9, 10], "date": "2027-09-01", "sowable": true },
+    { "id": "sensitive, second window after a closed one", "frost_sensitivity": "sensitive", "offset_days": null, "months": [4, 9], "date": "2027-09-01", "sowable": true },
+    { "id": "sensitive, year-crossing window", "frost_sensitivity": "sensitive", "offset_days": null, "months": [11, 12, 1, 2], "date": "2027-11-05", "sowable": true },
+    { "id": "sensitive, all year", "frost_sensitivity": "sensitive", "offset_days": null, "months": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], "date": "2027-02-10", "sowable": false },
+    { "id": "sensitive, all year after the frost", "frost_sensitivity": "sensitive", "offset_days": null, "months": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], "date": "2027-10-10", "sowable": true },
+    { "id": "moderate keeps its months", "frost_sensitivity": "moderate", "offset_days": 7, "months": [4, 5], "date": "2027-04-01", "sowable": true },
+    { "id": "hardy keeps its months", "frost_sensitivity": "hardy", "offset_days": null, "months": [3], "date": "2027-03-01", "sowable": true },
+    { "id": "unknown keeps its months", "frost_sensitivity": null, "offset_days": null, "months": [4, 5], "date": "2027-04-01", "sowable": true },
+    { "id": "outside the months", "frost_sensitivity": null, "offset_days": null, "months": [4, 5], "date": "2027-06-01", "sowable": false }
+  ]
+}

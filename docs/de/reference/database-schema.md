@@ -175,7 +175,7 @@ planned → active → harvesting → completed
 
 | Collection | Beschreibung | Wichtige Felder |
 |-----------|-------------|----------------|
-| `propagation_events` | Vermehrungsereignisse — aktuell nur der automatische Kindel-Klon-Fall (D10) | `method` (`clone`), `parent_plant_keys[]`, `child_plant_keys[]`, `happened_at` |
+| `propagation_events` | Vermehrungsereignisse — von dir erfasst oder vom automatischen Kindel (D10) | `method`, `parent_plant_keys[]`, `child_plant_keys[]`, `happened_at` |
 
 ### Sonstiges
 
@@ -227,7 +227,7 @@ planned → active → harvesting → completed
 | `current_phase` | `plant_instances` | `growth_phases` | Aktuelle Phase der Pflanze |
 | `phase_history_edge` | `plant_instances` | `phase_histories` | Phasenhistorie der Pflanze |
 | `follows_plan` | `plant_instances` | `nutrient_plans` | Pflanze folgt Nährlösungsplan |
-| `descended_from` | `plant_instances` (Kindel) | `plant_instances` (Mutter) | Genetische Abstammung — aktuell nur der automatische Kindel-Klon-Fall bei monokarpischen Pflanzen (REQ-017) |
+| `descended_from` | `plant_instances` (Nachkomme) | `plant_instances` (Elternteil) | Genetische Abstammung aus Vermehrungsereignissen und automatischen Kindeln. `relationship`: `clone`, `seed_mother`, `seed_father`, `rootstock` oder `division`; `propagation_event_key`: das Ereignis, das die Kante angelegt hat (REQ-017) |
 
 ### Pflanzdurchlauf-Graph
 

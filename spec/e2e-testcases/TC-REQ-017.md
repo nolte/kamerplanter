@@ -2056,11 +2056,13 @@ Die primaeren UI-Bereiche sind:
 - Nutzer ist eingeloggt
 
 **Testschritte**:
-1. Nutzer navigiert zur Vermehrungs-Einstiegsseite (`/propagation`)
+1. Nutzer navigiert zur Vermehrungs-Einstiegsseite (`/vermehrung`)
+2. Nutzer wechselt auf den Tab "Abstammung & Veredelung"
 
 **Erwartete Ergebnisse**:
 - Die Seite laedt ohne Fehler
 - Ein Markierungstext oder -bereich fuer "Vermehrungsmanagement" ist sichtbar
+- Der Tab zeigt die Pflanzenauswahl der Abstammungssuche
 
 **Nachbedingungen**:
 - Kein Status geaendert

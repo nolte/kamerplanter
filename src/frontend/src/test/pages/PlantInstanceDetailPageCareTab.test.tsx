@@ -192,18 +192,19 @@ describe('PlantInstanceDetailPage — Care tab (#577)', () => {
 
     renderWithProviders(<PlantInstanceDetailPage />, { route: CARE_ROUTE });
 
-    await waitFor(() => expect(releases).toHaveLength(1), QUERY_TIMEOUT);
-    act(() => releases[0]());
+    // Two reads: the watering section of the page (#3465) and the tab.
+    await waitFor(() => expect(releases).toHaveLength(2), QUERY_TIMEOUT);
+    act(() => releases.forEach((release) => release()));
     await screen.findByTestId('care-profile-form', {}, QUERY_TIMEOUT);
 
-    // Leave the tab and come back: a second read starts.
+    // Leave the tab and come back: a further read starts.
     const tabs = screen.getAllByRole('tab');
     fireEvent.click(tabs[0]);
     fireEvent.click(screen.getAllByRole('tab')[4]);
-    await waitFor(() => expect(releases).toHaveLength(2), QUERY_TIMEOUT);
+    await waitFor(() => expect(releases).toHaveLength(3), QUERY_TIMEOUT);
     expect(screen.queryByTestId('care-profile-form')).toBeNull();
 
-    act(() => releases[1]());
+    act(() => releases[2]());
     await screen.findByTestId('care-profile-form', {}, QUERY_TIMEOUT);
     fireEvent.click(screen.getByTestId('fertilizing-month-10'));
     expect(screen.getByTestId('fertilizing-month-10')).toHaveAttribute('aria-pressed', 'true');

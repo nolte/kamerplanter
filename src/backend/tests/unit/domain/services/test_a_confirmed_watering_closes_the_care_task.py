@@ -68,6 +68,8 @@ class _World:
             _key=f"cp-{key}", plant_key=key, watering_interval_days=7, winter_watering_multiplier=1.0
         )
         plants.get_by_key.side_effect = lambda key: SimpleNamespace(
+            species_key=None,
+            cultivar_key=None,
             key=key,
             tenant_key=TENANT if key == "grows" else plant_tenant,
             plant_name=key,

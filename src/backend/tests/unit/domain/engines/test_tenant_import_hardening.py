@@ -124,6 +124,21 @@ class TestEdgesStayInsideTheTenant:
         )
         assert edge is not None and edge["tenant_key"] == TARGET
 
+    def test_a_lineage_edge_names_the_imported_event(self) -> None:
+        """#3468: the event gets a new key, so the edge that names it must follow."""
+        archive = _archive(
+            plant_instances=[{"_key": "m", "tenant_key": SOURCE}, {"_key": "a", "tenant_key": SOURCE}],
+            propagation_events=[{"_key": "e1", "tenant_key": SOURCE}],
+        )
+        engine = _engine(archive)
+        edge = {"_from": "plant_instances/a", "_to": "plant_instances/m", "relationship": "clone"}
+        known = engine.remap_edge({**edge, "propagation_event_key": "e1"}, existing_global=set())
+        unknown = engine.remap_edge({**edge, "propagation_event_key": "nowhere"}, existing_global=set())
+        event = engine.remap_document("propagation_events", {"_key": "e1", "tenant_key": SOURCE}, existing_global=set())
+        assert known is not None and known["propagation_event_key"] == event["_key"] != "e1"
+        # Still marked as an event's edge: without the attribute it would read as the clonal-pup spawn's.
+        assert unknown is not None and unknown["propagation_event_key"] == ""
+
     def test_the_importable_and_excluded_edges_do_not_overlap(self) -> None:
         assert TenantExportEngine.IMPORTABLE_EDGES.isdisjoint(TenantExportEngine.EXCLUDED_EDGES)
         assert "tenant_has_access" in TenantExportEngine.EXCLUDED_EDGES

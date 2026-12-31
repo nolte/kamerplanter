@@ -35,6 +35,8 @@ import GpsDetectButton from './GpsDetectButton';
 import {
   buildSiteResolver,
   gpsToPayload,
+  frostDatesToFields,
+  frostDatesToPayload,
   isWeatherRelevantSiteType,
   siteTypeOptions,
   soilWaterDefaultToPayload,
@@ -42,6 +44,7 @@ import {
   type SiteFormData,
 } from './siteForm';
 import SoilWaterCapacityField from './SoilWaterCapacityField';
+import SiteFrostDatesFields from './SiteFrostDatesFields';
 
 // The garden-planning thresholds are not part of the create dialog: a new site starts with the defaults
 // (WP 8.24) and they are changed on the site page. They sit in the form values so the shared schema holds.
@@ -56,6 +59,7 @@ const DEFAULT_VALUES: SiteFormData = {
   ...thresholdsToFields(null),
   // REQ-037 v1.6 (F-29): no preset (REQ-053 E-10).
   soil_water_capacity_default_mm_per_dm: null,
+  ...frostDatesToFields(null),
 };
 
 interface Props {
@@ -120,6 +124,7 @@ export default function SiteCreateDialog({ open, onClose, onCreated }: Props) {
         timezone: data.timezone,
         water_config: waterConfig,
         ...soilWaterDefaultToPayload(data, canChangeSoilWaterSettings),
+        ...frostDatesToPayload(data, null),
       });
       notification.success(t('common.create'));
       reset();
@@ -182,6 +187,14 @@ export default function SiteCreateDialog({ open, onClose, onCreated }: Props) {
           <ExpertiseFieldWrapper minLevel={fc.total_area_m2.level}>
             <FormNumberField name="total_area_m2" control={control} label={t('pages.sites.totalArea')} helperText={t('pages.sites.totalAreaHelper')} min={0} />
           </ExpertiseFieldWrapper>
+          {weatherEnabledForType && (
+            <ExpertiseFieldWrapper minLevel={fc.frost_dates.level}>
+              <Typography variant="subtitle1" component="h2" sx={{ mt: 1 }}>
+                {t('pages.sites.frostDates.title')}
+              </Typography>
+              <SiteFrostDatesFields control={control} setValue={setValue} />
+            </ExpertiseFieldWrapper>
+          )}
           {/* water config (intermediate+) */}
           <ExpertiseFieldWrapper minLevel={fc.water_config.level}>
             <WaterSourceSection value={waterConfig} onChange={setWaterConfig} />

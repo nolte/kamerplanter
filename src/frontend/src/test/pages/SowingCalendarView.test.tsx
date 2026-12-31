@@ -1,4 +1,4 @@
-import { cleanup, screen } from '@testing-library/react';
+import { cleanup, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import i18n from 'i18next';
@@ -271,5 +271,77 @@ describe('SowingCalendarView', () => {
       screen.queryByRole('group', { name: i18n.t('pages.calendar.sowingCalendar.filterByCategory') }),
     ).toBeNull();
     expect(screen.getByText('Alpha')).toBeInTheDocument();
+  });
+
+  // #3467: an assumed date and a planting window the frost closes are named, not left to be guessed.
+  const renderFrost = (config: Partial<FrostConfig>, entries = richEntries(), siteKey?: string) =>
+    renderWithProviders(
+      <SowingCalendarView
+        entries={entries}
+        frostConfig={{ ...frost, ...config }}
+        year={Y}
+        favorites={new Set()}
+        onToggleFavorite={vi.fn()}
+        showFavoritesOnly={false}
+        siteKey={siteKey}
+      />,
+    );
+
+  it('marks assumed frost dates and links to the site that lacks them', () => {
+    renderFrost({ last_frost_source: 'default', eisheilige_assumed: true }, richEntries(), 'site-1');
+
+    expect(screen.getAllByText(/\(assumed\)/)).toHaveLength(2);
+    expect(within(screen.getByTestId('sowing-assumed-frost-hint')).getByRole('link')).toHaveAttribute(
+      'href',
+      '/standorte/sites/site-1',
+    );
+  });
+
+  it('explains an assumed Ice Saints date beside a stored last frost', () => {
+    renderFrost({ last_frost_source: 'manual', eisheilige_assumed: true }, richEntries(), 'site-1');
+
+    expect(screen.getAllByText(/\(assumed\)/)).toHaveLength(1);
+    expect(within(screen.getByTestId('sowing-assumed-frost-hint')).getByRole('link')).toBeInTheDocument();
+  });
+
+  it('shows no assumption for stored dates', () => {
+    renderFrost({ last_frost_source: 'manual', eisheilige_assumed: false }, richEntries(), 'site-1');
+
+    expect(screen.queryByText(/\(assumed\)/)).not.toBeInTheDocument();
+    expect(screen.queryByTestId('sowing-assumed-frost-hint')).not.toBeInTheDocument();
+  });
+
+  it('says that a protected site is not held back by frost', () => {
+    renderFrost({ last_frost_source: 'default', protected_site: true });
+
+    expect(screen.getByTestId('sowing-protected-site-hint')).toBeInTheDocument();
+    // The chip says "(assumed)", so the hint explains it here as well; a room has no field to link to.
+    expect(screen.getByTestId('sowing-assumed-frost-hint')).toHaveTextContent('for this site');
+    expect(within(screen.getByTestId('sowing-assumed-frost-hint')).queryByRole('link')).not.toBeInTheDocument();
+  });
+
+  it('shows the calendar day of a frost date west of Greenwich', () => {
+    vi.stubEnv('TZ', 'America/New_York');
+    try {
+      expect(new Date(2027, 0, 1).getTimezoneOffset()).toBe(300);
+      renderFrost({ last_frost_date: `${Y}-05-08` });
+      expect(screen.getByText(/Last frost.*May 8/i)).toBeInTheDocument();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('names a species whose sowing months end before the frost does, also without any bar', () => {
+    const closed = entry({
+      species_key: 'sp-closed',
+      common_name: 'Early Bean',
+      plant_category: null,
+      bars: [],
+      notes: ['sowing_months_before_frost_end'],
+    });
+    renderFrost({}, [...richEntries(), closed]);
+
+    expect(screen.getByTestId('sowing-closed-by-frost')).toHaveTextContent('Early Bean');
+    expect(screen.getByTestId('sowing-closed-by-frost')).not.toHaveTextContent('Basil');
   });
 });

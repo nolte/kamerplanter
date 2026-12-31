@@ -33,6 +33,8 @@ import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import { fetchSpeciesList } from '@/store/slices/speciesSlice';
 import { useTableUrlState } from '@/hooks/useTableState';
 import { useSowingFavorites } from '@/hooks/useSowingFavorites';
+import { formatDateWith } from '@/utils/formatting';
+import { DEFAULT_FROST_DAY, isSowableOn } from '@/utils/frostRule';
 import type { Species, GrowthHabit, DataOrigin } from '@/api/types';
 import { fetchPlantInstances } from '@/store/slices/plantInstancesSlice';
 import { fetchIdentificationStatus } from '@/store/slices/identificationSlice';
@@ -121,10 +123,8 @@ function matchesToggleFilter(
   switch (filter) {
     case 'favoritesOnly':
       return isFavorite(species.key);
-    case 'sowNow': {
-      const month = new Date().getMonth() + 1;
-      return (species.direct_sow_months ?? []).includes(month);
-    }
+    case 'sowNow':
+      return isSowableOn(species, new Date());
     case 'indoor':
       return species.indoor_suitable === 'yes' || species.indoor_suitable === 'limited';
     case 'container':
@@ -400,9 +400,14 @@ export default function SpeciesListPage() {
     },
   ];
 
+  // The filter knows no site, so it says which frost date it assumes.
+  const assumedFrostDay = formatDateWith(new Date(2000, DEFAULT_FROST_DAY.month - 1, DEFAULT_FROST_DAY.day), {
+    day: 'numeric',
+    month: 'short',
+  });
   const filterChips: { key: ToggleFilter; label: string; icon?: React.ReactElement }[] = [
     { key: 'favoritesOnly', label: t('pages.species.filterFavorites'), icon: <StarIcon /> },
-    { key: 'sowNow', label: t('pages.species.filterSowNow'), icon: <YardIcon /> },
+    { key: 'sowNow', label: t('pages.species.filterSowNow', { date: assumedFrostDay }), icon: <YardIcon /> },
     { key: 'indoor', label: t('pages.species.filterIndoor') },
     { key: 'container', label: t('pages.species.filterContainer') },
     { key: 'balcony', label: t('pages.species.filterBalcony') },
