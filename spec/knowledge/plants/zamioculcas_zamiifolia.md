@@ -369,3 +369,8 @@ Zenzi,Zamioculcas zamiifolia,"ornamental;compact;curled_leaflets",clone
 17. [Evergreen Growers — Mealybug Destroyer Cryptolaemus montrouzieri](https://www.evergreengrowers.com/mealybug-destroyer-cryptolaemus-montrouzieri-group-cryp.html) — Ausbringrate Mealybug Destroyer (Nützlinge)
 RHS -- Zamioculcas zamiifolia (Position/Aspect: Full shade, Partial shade; Lichtanspruch): https://www.rhs.org.uk/plants/19185/zamioculcas-zamiifolia/details
 <!-- /Quelle: Steckbrief-Erweiterung 2026-06 -->
+<!-- Quelle: Toxizitätsrecherche 2026-12 (#3456) -->
+18. [GIZ Bonn](https://gizbonn.de/giftzentrale-bonn/pflanzen) — Toxizität: giftig für Kinder (Art)
+19. [RHS/HTA](https://www.rhs.org.uk/prevention-protection/potentially-harmful-garden-plants) — Toxizität: giftig für Kinder (Art)
+20. [UConn Extension](https://homegarden.cahnr.uconn.edu/factsheets/houseplants-safe-and-toxic-varieties/) — Toxizität: giftig für Kinder (Art)
+<!-- /Quelle: Toxizitätsrecherche 2026-12 (#3456) -->

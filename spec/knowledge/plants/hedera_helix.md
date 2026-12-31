@@ -366,3 +366,19 @@ Needlepoint,Hedera helix,"ornamental;narrow_leaves;compact",clone
 14. [Metaphycus helvolus — Wikipedia (parasitises Coccus hesperidum)](https://en.wikipedia.org/wiki/Metaphycus_helvolus) — Wirt-Zuordnung Erzwespe → Braune Weichschildlaus
 <!-- /Quelle: Steckbrief-Erweiterung 2026-06 -->
 15. [RHS — Hedera helix (Plant details)](https://www.rhs.org.uk/plants/43091/hedera-helix/details) — Position: Full shade, Full sun, Partial shade (Spanne ohne Vorzug; kein Pflanzabstand)
+<!-- Quelle: Toxizitätsrecherche 2026-12 (#3456) -->
+16. [ASPCA APCC](https://www.aspca.org/pet-care/aspca-poison-control/toxic-and-non-toxic-plants/english-ivy) — Toxizität: giftig für Katzen, Hunde (Art)
+17. [Siroka 2023 (Toxins review)](https://mdpi-res.com/d_attachment/toxins/toxins-15-00346/article_deploy/toxins-15-00346.pdf) — Toxizität: giftig für Katzen, Hunde (Art)
+18. [Cats Protection](https://www.cats.org.uk/media/sbljeren/cats_protection_guide_indoor_plants.pdf) — Toxizität: giftig für Katzen (Art)
+19. [Katzen Magazin leaflet](https://assets.contentstack.io/v3/assets/blt7f746f0684174ee8/bltea5c773830b22457/KatzenMagazin_Merkblatt_Giftpflanzen.pdf) — Toxizität: giftig für Katzen (Art)
+20. [Pet Poison Helpline](https://www.petpoisonhelpline.com/poison/english-ivy/) — Toxizität: giftig für Hunde (Art)
+21. [Blue Cross](https://www.bluecross.org.uk/advice/dog/health-and-injuries/plants-poisonous-to-dogs) — Toxizität: giftig für Hunde (Art)
+22. [Royal Kennel Club](https://www.royalkennelclub.com/toadstools) — Toxizität: giftig für Hunde (ganze Gattung)
+23. [GIZ Bonn](https://gizbonn.de/giftzentrale-bonn/pflanzen) — Toxizität: giftig für Kinder (Art)
+24. [BfR](https://www.bfr.bund.de/cm/350/risiko-pflanze-einschaetzung-und-hinweise.pdf) — Toxizität: giftig für Kinder (Art)
+25. [DGUV](https://publikationen.dguv.de/widgets/pdf/download/article/1384) — Toxizität: giftig für Kinder (Art)
+26. [RHS/HTA](https://www.rhs.org.uk/prevention-protection/potentially-harmful-garden-plants) — Toxizität: giftig für Kinder (ganze Gattung)
+27. [Giftnotruf Berlin](https://giftnotruf.charite.de/fileadmin/user_upload/microsites/ohne_AZ/m_cc05/giftnotruf/pdf/Giftnotruf-Berlin-Info.pdf) — Toxizität: giftig für Kinder (Art)
+28. [UC ANR](https://class.ucanr.edu/sites/default/files/2020-08/331780.pdf) — Toxizität: giftig für Kinder (Art)
+29. [NC State Extension](https://plants.ces.ncsu.edu/plants/hedera-helix/) — Toxizität: giftig für Kinder (Art)
+<!-- /Quelle: Toxizitätsrecherche 2026-12 (#3456) -->

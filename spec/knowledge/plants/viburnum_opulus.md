@@ -72,7 +72,7 @@
 | Giftig für Kinder | true | `species.toxicity.is_toxic_children` |
 | Giftige Pflanzenteile | Beeren (roh), Samen, Rinde; Blätter weniger | `species.toxicity.toxic_parts` |
 | Giftige Inhaltsstoffe | Viburnin, Viopudsid (Cyanogene Glykoside) | `species.toxicity.toxic_compounds` |
-| Schweregrad | moderate | `species.toxicity.severity` |
+| Schweregrad | mild | `species.toxicity.severity` |
 | Kontaktallergen | false | `species.allergen_info.contact_allergen` |
 | Pollenallergen | false | `species.allergen_info.pollen_allergen` |
 
@@ -353,3 +353,9 @@ Viburnum opulus,"Gewöhnlicher Schneeball;Gemeiner Schneeball;Guelder-rose",Adox
 16. RHS -- Viburnum opulus (Position: Full sun, Partial shade; kein Vorzug; Endgröße): https://www.rhs.org.uk/plants/18919/wd/details
 17. RHS -- Viburnum: growing guide (kein Pflanzabstand für die Art): https://www.rhs.org.uk/plants/viburnum/growing-guide
 <!-- /Quelle: Steckbrief-Erweiterung 2026-06 -->
+<!-- Quelle: Toxizitätsrecherche 2026-12 (#3456) -->
+18. [GIZ Bonn](https://gizbonn.de/giftzentrale-bonn/pflanzen) — Toxizität: giftig für Kinder (Art)
+19. [BfR](https://www.bfr.bund.de/cm/350/risiko-pflanze-einschaetzung-und-hinweise.pdf) — Toxizität: giftig für Kinder (Art)
+20. [DGUV](https://publikationen.dguv.de/widgets/pdf/download/article/1384) — Toxizität: giftig für Kinder (Art)
+21. [Giftnotruf Berlin](https://giftnotruf.charite.de/fileadmin/user_upload/microsites/ohne_AZ/m_cc05/giftnotruf/pdf/Giftnotruf-Berlin-Info.pdf) — Toxizität: giftig für Kinder (ganze Gattung)
+<!-- /Quelle: Toxizitätsrecherche 2026-12 (#3456) -->

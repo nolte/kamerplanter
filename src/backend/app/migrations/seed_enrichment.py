@@ -55,3 +55,13 @@ def fill_unknown_toxicity(species: Species, shipped: Toxicity | Mapping[str, Any
         return False
     species.toxicity = stored.model_copy(update=updates)
     return True
+
+
+def keep_known_toxicity(shipped: Species, stored: Species) -> None:
+    """Let a full write of *shipped* over *stored* follow the same rule: known parts stay, unknown ones are filled.
+
+    Without it, the entry's empty ``toxic_parts`` and its groups would replace what an operator entered, on every start.
+    """
+    merged = stored.model_copy()
+    fill_unknown_toxicity(merged, shipped.toxicity)
+    shipped.toxicity = merged.toxicity

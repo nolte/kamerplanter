@@ -345,3 +345,9 @@ Tradescantia zebrina,"Dreimasterblume;Silbrige Tradescantie;Wandering Dude;Silve
 20. [Bugs for Growers — Biocontrol of Fungus Gnats](https://blog.bugsforgrowers.com/natural-predators/entomopathogenic-nematodes/beneficial-nematodes/two-biocontrol-agents-for-effective-control-of-fungus-gnats/) — Steinernema feltiae Ausbringrate gegen Trauermücken
 RHS -- Tradescantia zebrina (Position/Aspect: Full sun, Partial shade; Lichtanspruch): https://www.rhs.org.uk/plants/79575/tradescantia-zebrina/details
 <!-- /Quelle: Steckbrief-Erweiterung 2026-06 -->
+<!-- Quelle: Toxizitätsrecherche 2026-12 (#3456) -->
+21. [Siroka 2023 (Toxins review)](https://mdpi-res.com/d_attachment/toxins/toxins-15-00346/article_deploy/toxins-15-00346.pdf) — Toxizität: giftig für Katzen, Hunde (ganze Gattung)
+22. [Cats Protection](https://www.cats.org.uk/media/sbljeren/cats_protection_guide_indoor_plants.pdf) — Toxizität: giftig für Katzen (ganze Gattung)
+23. [NC State Extension](https://plants.ces.ncsu.edu/plants/tradescantia-zebrina/) — Toxizität: giftig für Katzen, Hunde (Art)
+24. [CliniTox Zurich](https://www.vetpharm.uzh.ch/GIFTDB/PFLANZEN/0161_tox.htm) — Toxizität: giftig für Hunde (Art)
+<!-- /Quelle: Toxizitätsrecherche 2026-12 (#3456) -->

@@ -71,7 +71,7 @@
 | Giftig für Kinder | false (mild bitter, kaum Menge verzehrt) | `species.toxicity.is_toxic_children` |
 | Giftige Pflanzenteile | all (Blätter, Stängel, Zwiebeln) | `species.toxicity.toxic_parts` |
 | Giftige Inhaltsstoffe | oxalic_acid (Oxalsäure — kann Nierensteine bei übermäßigem Konsum fördern) | `species.toxicity.toxic_compounds` |
-| Schweregrad | mild | `species.toxicity.severity` |
+| Schweregrad | moderate | `species.toxicity.severity` |
 | Kontaktallergen | false | `species.allergen_info.contact_allergen` |
 | Pollenallergen | false | `species.allergen_info.pollen_allergen` |
 
@@ -344,3 +344,8 @@ Oxalis triangularis,"Lila Sauerklee;Glücksklee;Purple Shamrock;False Shamrock",
 20. [Epic Gardening — Oxalis Triangularis](https://www.epicgardening.com/oxalis-triangularis/) — Zonen 8–11 (optimal 8–9), Dormanz-Häufigkeit (jährlich, ggf. 2× bei Hitzestress), Dauer ca. 2–3 Monate
 21. [RHS — Oxalis triangularis](https://www.rhs.org.uk/plants/50979/oxalis-triangularis/details) — Position „Partial shade“ vs. Kulturtext „full sun in a sheltered position“ (widersprüchlich)
 <!-- /Quelle: growing-phase-auditor 2026-07 -->
+<!-- Quelle: Toxizitätsrecherche 2026-12 (#3456) -->
+22. [ASPCA APCC](https://www.aspca.org/pet-care/aspca-poison-control/toxic-and-non-toxic-plants/shamrock-plant) — Toxizität: giftig für Katzen, Hunde (ganze Gattung)
+23. [Pet Poison Helpline](https://www.petpoisonhelpline.com/poison/shamrock/) — Toxizität: giftig für Katzen, Hunde (ganze Gattung)
+24. [Siroka 2023 (Toxins review)](https://mdpi-res.com/d_attachment/toxins/toxins-15-00346/article_deploy/toxins-15-00346.pdf) — Toxizität: giftig für Katzen, Hunde (ganze Gattung)
+<!-- /Quelle: Toxizitätsrecherche 2026-12 (#3456) -->

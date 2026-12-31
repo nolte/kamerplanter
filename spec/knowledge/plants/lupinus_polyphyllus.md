@@ -339,3 +339,12 @@ Lupinus polyphyllus,"Vielblättrige Lupine;Gartenlupine;Garden Lupin",Fabaceae,L
 14. [RHS — How to grow lupins (Growing Guide)](https://www.rhs.org.uk/plants/lupins/growing-guide) — „full sun", Schatten vermeiden; kein Pflanzabstand angegeben
 15. [Ramula, Mousavi & Kalske (2023) — Rhizobial benefits to an herbaceous invader depend on context and symbiotic strain, Plant and Soil 490:603–616](https://link.springer.com/article/10.1007/s11104-023-06105-4) — Knöllchenbildung (Bradyrhizobium) an Lupinus polyphyllus
 <!-- /Quelle: Steckbrief-Erweiterung 2026-06 -->
+<!-- Quelle: Toxizitätsrecherche 2026-12 (#3456) -->
+16. [GIZ Bonn](https://gizbonn.de/giftzentrale-bonn/pflanzen) — Toxizität: giftig für Kinder (Art)
+17. [RHS/HTA](https://www.rhs.org.uk/prevention-protection/potentially-harmful-garden-plants) — Toxizität: giftig für Kinder (ganze Gattung)
+18. [UC ANR](https://class.ucanr.edu/sites/default/files/2020-08/331780.pdf) — Toxizität: giftig für Kinder (ganze Gattung)
+19. [CAPQ Quebec](https://www.ciusss-capitalenationale.gouv.qc.ca/antipoison/sites/d8/files/Microsites/CAPQ/dep-capq-plantes-toxiques-fra_web.pdf) — Toxizität: giftig für Kinder (ganze Gattung)
+20. [Canadian English-language poison lists (Alberta/Ontario/SickKids, largely the same list)](https://aboutkidshealth.ca/plant-safety) — Toxizität: giftig für Kinder (ganze Gattung)
+21. [Utah Poison Control Center](https://poisoncontrol.utah.edu/sites/g/files/zrelqx281/files/media/documents/2021/PlantGuide.pdf) — Toxizität: giftig für Kinder (ganze Gattung)
+22. [NC State Extension](https://plants.ces.ncsu.edu/plants/lupinus/) — Toxizität: giftig für Kinder (ganze Gattung)
+<!-- /Quelle: Toxizitätsrecherche 2026-12 (#3456) -->

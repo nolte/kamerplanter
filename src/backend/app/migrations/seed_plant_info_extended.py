@@ -60,7 +60,7 @@ from app.domain.models.species import (
 from app.migrations.cultivar_seed import build_cultivar, global_cultivars
 from app.migrations.framework.report import SeedFilesAbortedError
 from app.migrations.seed_catalogue_species import catalogue_species, name_held_by_tenant
-from app.migrations.seed_enrichment import fill_empty_fields
+from app.migrations.seed_enrichment import fill_empty_fields, keep_known_toxicity
 from app.migrations.seed_phase_ownership import only_patches_phases, phases_owned_elsewhere
 from app.migrations.seed_photoperiod_source import resolve_lifecycle_config_species, stamp_steckbrief_photoperiod
 from app.migrations.yaml_loader import load_yaml
@@ -590,6 +590,7 @@ def _seed_yaml_file(yaml_filename: str) -> None:  # noqa: C901, PLR0912, PLR0915
             sp.family_key = sp.family_key or stored.family_key
             # Declared in species.yaml, not here: the model default would empty a stored value on every boot.
             sp.premature_bolting_from_phases = sp.premature_bolting_from_phases or stored.premature_bolting_from_phases
+            keep_known_toxicity(sp, stored)
             species_repo.update(stored.key or "", sp)
             logger.info("species_updated", name=sp.scientific_name, source=yaml_filename)
             continue

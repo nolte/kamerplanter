@@ -332,6 +332,10 @@ new_species_family_map:
 
 new_species:
   - scientific_name: "Dracaena trifasciata"
+    toxicity:  # 3+ independent sources per group, see the fact sheet (#3456); a missing group is unknown
+      is_toxic_cats: true
+      is_toxic_dogs: true
+      severity: mild
     propagation_configs:
       - method: division
         months: [4, 5, 6]
@@ -491,6 +495,10 @@ new_species:
   # Enrichment fields moved to species_enrichment section below.
 
   - scientific_name: "Euphorbia pulcherrima"
+    toxicity:  # 3+ independent sources per group, see the fact sheet (#3456); a missing group is unknown
+      is_toxic_cats: true
+      is_toxic_dogs: true
+      severity: mild
     propagation_configs:
       - method: cutting
         months: [6, 7, 8]
@@ -541,6 +549,8 @@ new_species:
     rotation_pause_years: null  # MISSING: rotation_pause_years — no sourced value in Steckbrief (E-10)
 
   - scientific_name: "Fatsia japonica"
+    toxicity:  # 3+ independent sources per group, see the fact sheet (#3456); a missing group is unknown
+      is_toxic_children: false
     # seed-profile-backfill 2026-07 (#301) — from Steckbrief §Saatgut, >=2 sources
     seed_profile:
       germination_temp_min_c: 18
@@ -599,6 +609,10 @@ new_species:
     rotation_pause_years: null  # MISSING: rotation_pause_years — no sourced value in Steckbrief (E-10)
 
   - scientific_name: "Ficus benjamina"
+    toxicity:  # 3+ independent sources per group, see the fact sheet (#3456); a missing group is unknown
+      is_toxic_cats: true
+      is_toxic_dogs: true
+      severity: mild
     propagation_configs:
       - method: cutting
         months: [5, 6, 7]
@@ -655,6 +669,10 @@ new_species:
     rotation_pause_years: null  # MISSING: rotation_pause_years — no sourced value in Steckbrief (E-10)
 
   - scientific_name: "Ficus elastica"
+    toxicity:  # 3+ independent sources per group, see the fact sheet (#3456); a missing group is unknown
+      is_toxic_cats: true
+      is_toxic_dogs: true
+      severity: mild
     propagation_configs:
       - method: cutting
         months: [5, 6, 7]
@@ -709,6 +727,10 @@ new_species:
     rotation_pause_years: null  # MISSING: rotation_pause_years — no sourced value in Steckbrief (E-10)
 
   - scientific_name: "Ficus lyrata"
+    toxicity:  # 3+ independent sources per group, see the fact sheet (#3456); a missing group is unknown
+      is_toxic_cats: true
+      is_toxic_dogs: true
+      severity: mild
     propagation_configs:
       - method: cutting
         months: [5, 6, 7]
@@ -1125,6 +1147,11 @@ new_species:
     rotation_pause_years: null  # MISSING: rotation_pause_years — no sourced value in Steckbrief (E-10)
 
   - scientific_name: "Hedera helix"
+    toxicity:  # 3+ independent sources per group, see the fact sheet (#3456); a missing group is unknown
+      is_toxic_cats: true
+      is_toxic_dogs: true
+      is_toxic_children: true
+      severity: moderate
     propagation_configs:
       - method: cutting
         months: [7, 8, 9]
@@ -1245,6 +1272,11 @@ new_species:
     rotation_pause_years: null  # MISSING: rotation_pause_years — no sourced value in Steckbrief (E-10)
 
   - scientific_name: "Hippeastrum hybridum"
+    toxicity:  # 3+ independent sources per group, see the fact sheet (#3456); a missing group is unknown
+      is_toxic_cats: true
+      is_toxic_dogs: true
+      is_toxic_children: true
+      severity: severe
     propagation_configs:
       - method: bulb
         months: [4, 5]
@@ -1525,6 +1557,10 @@ new_species:
     rotation_pause_years: null  # MISSING: rotation_pause_years — no sourced value in Steckbrief (E-10)
 
   - scientific_name: "Kalanchoe blossfeldiana"
+    toxicity:  # 3+ independent sources per group, see the fact sheet (#3456); a missing group is unknown
+      is_toxic_cats: true
+      is_toxic_dogs: true
+      severity: severe
     propagation_configs:
       - method: cutting
         months: [4, 5, 6]
@@ -1583,6 +1619,10 @@ new_species:
     rotation_pause_years: null  # MISSING: rotation_pause_years — no sourced value in Steckbrief (E-10)
 
   - scientific_name: "Kalanchoe daigremontiana"
+    toxicity:  # 3+ independent sources per group, see the fact sheet (#3456); a missing group is unknown
+      is_toxic_cats: true
+      is_toxic_dogs: true
+      severity: severe
     propagation_configs:
       - method: offset
         months: [4, 5, 6]
@@ -1933,6 +1973,11 @@ species_enrichment:
           volume_ml_max: 50
 
   "Epipremnum aureum":
+    toxicity:  # 3+ independent sources per group, see the fact sheet (#3456); a missing group is unknown
+      is_toxic_cats: true
+      is_toxic_dogs: true
+      is_toxic_children: true
+      severity: moderate
     propagation_configs:
       - method: cutting
         months: [4, 5, 6]

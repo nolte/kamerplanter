@@ -368,3 +368,10 @@ Hemerocallis spp.,"Taglilie;Daylily",Asphodelaceae,Hemerocallis,perennial,day_ne
 13. [Hou et al. (2025), PMC — HfCOL2 / CONSTANS-like in Hemerocallis flowering](https://pmc.ncbi.nlm.nih.gov/articles/PMC12252332/) — Blühregulation entwicklungs-/zirkadian gesteuert, keine eindeutige Lang-/Kurztag-Klassifikation → tagneutral
 <!-- /Quelle: Steckbrief-Erweiterung 2026-06 -->
 14. [Illinois Extension — Daylily](https://extension.illinois.edu/landscaping/daylily) — Pflanzabstand 10–16 inches (25–40 cm)
+<!-- Quelle: Toxizitätsrecherche 2026-12 (#3456) -->
+15. [ASPCA APCC](https://www.aspca.org/pet-care/aspca-poison-control/toxic-and-non-toxic-plants/day-lilies-many-varieties) — Toxizität: giftig für Katzen (ganze Gattung)
+16. [Pet Poison Helpline](https://www.petpoisonhelpline.com/poison/day-lily/) — Toxizität: giftig für Katzen (ganze Gattung)
+17. [Blue Cross](https://www.bluecross.org.uk/advice/cat/health-and-injuries/plants-poisonous-to-cats) — Toxizität: giftig für Katzen (ganze Gattung)
+18. [University of Georgia Extension](https://fieldreport.caes.uga.edu/news/these-25-plants-are-toxic-to-pets/) — Toxizität: giftig für Katzen (ganze Gattung)
+19. [WCVM Saskatchewan](https://wcvmtoday.usask.ca/articles/2024/05/good-to-know-for-cat-owners-lilies-are-a-real-threat-to-their-pets-lives.php) — Toxizität: giftig für Katzen (ganze Gattung)
+<!-- /Quelle: Toxizitätsrecherche 2026-12 (#3456) -->

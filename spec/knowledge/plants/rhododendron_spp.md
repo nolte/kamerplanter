@@ -402,3 +402,21 @@ Rhododendron spp.,"Rhododendron;Alpenrose",Ericaceae,Rhododendron,perennial,day_
 15. RHS — Rhododendron: Growing guide (Standort in lichtem Halbschatten („dappled shade“)): https://www.rhs.org.uk/plants/rhododendron/growing-guide
 16. Plantura — Rhododendron pflanzen (Pflanzabstand 50–100 cm; halbschattiger Standort): https://www.plantura.garden/gehoelze/rhododendron/rhododendron-pflanzen
 <!-- /Quelle: Steckbrief-Erweiterung 2026-06 -->
+<!-- Quelle: Toxizitätsrecherche 2026-12 (#3456) -->
+17. [ASPCA APCC](https://www.aspca.org/pet-care/aspca-poison-control/toxic-and-non-toxic-plants/rhododendron) — Toxizität: giftig für Katzen, Hunde (ganze Gattung)
+18. [Pet Poison Helpline](https://www.petpoisonhelpline.com/poison/azalea/) — Toxizität: giftig für Katzen (ganze Gattung)
+19. [Bertero 2020 (review)](https://www.frontiersin.org/journals/veterinary-science/articles/10.3389/fvets.2020.00487/full) — Toxizität: giftig für Katzen, Hunde (ganze Gattung)
+20. [Siroka 2023 (Toxins review)](https://mdpi-res.com/d_attachment/toxins/toxins-15-00346/article_deploy/toxins-15-00346.pdf) — Toxizität: giftig für Katzen, Hunde (ganze Gattung)
+21. [Katzen Magazin leaflet](https://assets.contentstack.io/v3/assets/blt7f746f0684174ee8/bltea5c773830b22457/KatzenMagazin_Merkblatt_Giftpflanzen.pdf) — Toxizität: giftig für Katzen (Art)
+22. [Pet Poison Helpline](https://www.petpoisonhelpline.com/poison/rhododendrons/) — Toxizität: giftig für Hunde (ganze Gattung)
+23. [CliniTox Zurich](https://www.vetpharm.uzh.ch/GIFTDB/PFLANZEN/0076_tox.htm) — Toxizität: giftig für Hunde (Art)
+24. [Blue Cross](https://www.bluecross.org.uk/advice/dog/health-and-injuries/plants-poisonous-to-dogs) — Toxizität: giftig für Hunde (ganze Gattung)
+25. [American Kennel Club](https://www.akc.org/expert-advice/health/poisonous-plants-for-dogs/) — Toxizität: giftig für Hunde (ganze Gattung)
+26. [GIZ Bonn](https://gizbonn.de/giftzentrale-bonn/pflanzen) — Toxizität: giftig für Kinder (ganze Gattung)
+27. [BfR](https://www.bundesanzeiger.de/pub/publication/cb9rFDxrsetJdU4RBZu/content/cb9rFDxrsetJdU4RBZu/BAnz%20AT%2002.07.2021%20B4.pdf) — Toxizität: giftig für Kinder (ganze Gattung)
+28. [Giftnotruf Berlin](https://giftnotruf.charite.de/fileadmin/user_upload/microsites/ohne_AZ/m_cc05/giftnotruf/pdf/Giftnotruf-Berlin-Info.pdf) — Toxizität: giftig für Kinder (ganze Gattung)
+29. [RHS/HTA](https://www.rhs.org.uk/prevention-protection/potentially-harmful-garden-plants) — Toxizität: giftig für Kinder (ganze Gattung)
+30. [UC ANR](https://class.ucanr.edu/sites/default/files/2020-08/331780.pdf) — Toxizität: giftig für Kinder (ganze Gattung)
+31. [US Poison Control](https://www.poison.org/articles/plant) — Toxizität: giftig für Kinder (ganze Gattung)
+32. [NC State Extension](https://plants.ces.ncsu.edu/plants/rhododendron/) — Toxizität: giftig für Kinder (ganze Gattung)
+<!-- /Quelle: Toxizitätsrecherche 2026-12 (#3456) -->

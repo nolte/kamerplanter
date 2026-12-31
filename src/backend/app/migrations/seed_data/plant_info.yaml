@@ -290,6 +290,11 @@ species_enrichment:
           volume_ml_max: 100
 
   "Monstera deliciosa":
+    toxicity:  # 3+ independent sources per group, see the fact sheet (#3456); a missing group is unknown
+      is_toxic_cats: true
+      is_toxic_dogs: true
+      is_toxic_children: true
+      severity: mild
     propagation_configs:
       - method: cutting
         months: [4, 5, 6]

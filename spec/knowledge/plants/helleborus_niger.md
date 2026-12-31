@@ -419,3 +419,17 @@ Helleborus niger,"Christrose;Weihnachtsrose;Christmas Rose",Ranunculaceae,Helleb
 16. [Zhen & Bugbee 2022, New Phytologist — Photosynthesis in sun and shade: importance of far-red photons](https://nph.onlinelibrary.wiley.com/doi/10.1111/nph.18375) — Far-Red-Fraction Anker offenes/beschattetes Lichtmilieu
 <!-- /Quelle: Steckbrief-Erweiterung 2026-06 -->
 17. [Proven Winners — Snowbells Christmas Rose (Helleborus niger)](https://www.provenwinners.com/plants/helleborus/snowbells-christmas-rose-helleborus-niger) — Pflanzabstand 30–36 cm (12–14 Inches)
+<!-- Quelle: Toxizitätsrecherche 2026-12 (#3456) -->
+18. [ASPCA APCC](https://www.aspca.org/pet-care/aspca-poison-control/toxic-and-non-toxic-plants/hellebore) — Toxizität: giftig für Katzen, Hunde (Art)
+19. [Pet Poison Helpline](https://www.petpoisonhelpline.com/poison/hellebore/) — Toxizität: giftig für Katzen (ganze Gattung)
+20. [Katzen Magazin leaflet](https://assets.contentstack.io/v3/assets/blt7f746f0684174ee8/bltea5c773830b22457/KatzenMagazin_Merkblatt_Giftpflanzen.pdf) — Toxizität: giftig für Katzen (Art)
+21. [NC State Extension](https://plants.ces.ncsu.edu/plants/helleborus-niger/) — Toxizität: giftig für Katzen, Hunde (Art)
+22. [CliniTox Zurich](https://www.vetpharm.uzh.ch/GIFTDB/PFLANZEN/0099_tox.htm) — Toxizität: giftig für Hunde (Art)
+23. [GIZ Bonn](https://gizbonn.de/giftzentrale-bonn/pflanzen) — Toxizität: giftig für Kinder (Art)
+24. [BfR](https://www.bundesanzeiger.de/pub/publication/cb9rFDxrsetJdU4RBZu/content/cb9rFDxrsetJdU4RBZu/BAnz%20AT%2002.07.2021%20B4.pdf) — Toxizität: giftig für Kinder (ganze Gattung)
+25. [Giftnotruf Berlin](https://giftnotruf.charite.de/fileadmin/user_upload/microsites/ohne_AZ/m_cc05/giftnotruf/pdf/Giftnotruf-Berlin-Info.pdf) — Toxizität: giftig für Kinder (Art)
+26. [RHS/HTA](https://www.rhs.org.uk/prevention-protection/potentially-harmful-garden-plants) — Toxizität: giftig für Kinder (ganze Gattung)
+27. [UC ANR](https://class.ucanr.edu/sites/default/files/2020-08/331780.pdf) — Toxizität: giftig für Kinder (ganze Gattung)
+28. [BfR](https://www.bfr.bund.de/cm/350/risiko-pflanze-einschaetzung-und-hinweise.pdf) — Toxizität: giftig für Kinder (Art)
+29. [DGUV](https://publikationen.dguv.de/widgets/pdf/download/article/1384) — Toxizität: giftig für Kinder (Art)
+<!-- /Quelle: Toxizitätsrecherche 2026-12 (#3456) -->

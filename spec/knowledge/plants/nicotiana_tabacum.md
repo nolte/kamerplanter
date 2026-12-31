@@ -519,3 +519,13 @@ Oriental Izmir,Nicotiana tabacum,"oriental_type;aromatic;small_leaf;sun_cured",1
 17. [CORESTA — Pre-chilling improves tobacco seed germination](https://www.coresta.org/abstracts/pre-chilling-improves-tobacco-nicotiana-tabacum-l-seed-germination-27921.html) — Optionale Vorkühlung als Keimförderung
 18. [Weberseeds — Nicotiana tabacum, Tobacco](https://weberseeds.nl/eshop/en/Seeds/Seeds-A-Z/Nicotiana-tabacum-Tobacco::110.html) — Tausendkornmasse Cross-Check
 <!-- /Quelle: Seed-Profile-Backfill (Issue #301, Batch 8) 2026-07 -->
+<!-- Quelle: Toxizitätsrecherche 2026-12 (#3456) -->
+19. [CliniTox Zurich](https://www.vetpharm.uzh.ch/GIFTDB/PFLANZEN/0090_tox.htm) — Toxizität: giftig für Hunde (Art)
+20. [Pet Poison Helpline](https://www.petpoisonhelpline.com/poison/tobacco/) — Toxizität: giftig für Hunde (Art)
+21. [MSPCA-Angell](https://www.mspca.org/angell_services/nicotine-toxicity/) — Toxizität: giftig für Hunde (Tabakprodukte)
+22. [GIZ Bonn](https://gizbonn.de/giftzentrale-bonn/pflanzen) — Toxizität: giftig für Kinder (Art)
+23. [NC State Extension](https://plants.ces.ncsu.edu/plants/nicotiana-tabacum/) — Toxizität: giftig für Kinder (Art)
+24. [UC ANR](https://class.ucanr.edu/sites/default/files/2020-08/331780.pdf) — Toxizität: giftig für Kinder (ganze Gattung)
+25. [RHS/HTA](https://www.rhs.org.uk/prevention-protection/potentially-harmful-garden-plants) — Toxizität: giftig für Kinder (ganze Gattung)
+26. [CAPQ Quebec](https://www.ciusss-capitalenationale.gouv.qc.ca/antipoison/sites/d8/files/Microsites/CAPQ/dep-capq-plantes-toxiques-fra_web.pdf) — Toxizität: giftig für Kinder (Art)
+<!-- /Quelle: Toxizitätsrecherche 2026-12 (#3456) -->

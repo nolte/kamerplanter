@@ -50,6 +50,9 @@ new_species_family_map:
 # ──────────────────────────────────────────────
 new_species:
   - scientific_name: "Monstera adansonii"
+    toxicity:  # 3+ independent sources per group, see the fact sheet (#3456); a missing group is unknown
+      is_toxic_cats: true
+      severity: mild
     allows_harvest: false  # #1002: ornamental — its Steckbrief records no Erntemonate
     propagation_configs:
       - method: cutting
@@ -264,6 +267,10 @@ new_species:
     rotation_pause_years: null  # MISSING: rotation_pause_years — no sourced value in Steckbrief (E-10)
 
   - scientific_name: "Oxalis triangularis"
+    toxicity:  # 3+ independent sources per group, see the fact sheet (#3456); a missing group is unknown
+      is_toxic_cats: true
+      is_toxic_dogs: true
+      severity: moderate
     allows_harvest: false  # #1002: ornamental — its Steckbrief records no Erntemonate
     propagation_configs:
       - method: bulb
@@ -379,6 +386,10 @@ new_species:
     rotation_pause_years: null  # MISSING: rotation_pause_years — no sourced value in Steckbrief (E-10)
 
   - scientific_name: "Pelargonium zonale"
+    toxicity:  # 3+ independent sources per group, see the fact sheet (#3456); a missing group is unknown
+      is_toxic_cats: true
+      is_toxic_dogs: true
+      severity: mild
     allows_harvest: false  # #1002: ornamental — its Steckbrief records no Erntemonate
     # seed-profile-backfill 2026-07 (#301) — from Steckbrief §Saatgut, >=2 sources
     seed_profile:
@@ -543,6 +554,11 @@ new_species:
     rotation_pause_years: null  # MISSING: rotation_pause_years — no sourced value in Steckbrief (E-10)
 
   - scientific_name: "Philodendron hederaceum"
+    toxicity:  # 3+ independent sources per group, see the fact sheet (#3456); a missing group is unknown
+      is_toxic_cats: true
+      is_toxic_dogs: true
+      is_toxic_children: true
+      severity: moderate
     allows_harvest: false  # #1002: ornamental — its Steckbrief records no Erntemonate
     propagation_configs:
       - method: cutting
@@ -792,6 +808,11 @@ new_species:
     rotation_pause_years: null  # MISSING: rotation_pause_years — no sourced value in Steckbrief (E-10)
 
   - scientific_name: "Rhododendron simsii"
+    toxicity:  # 3+ independent sources per group, see the fact sheet (#3456); a missing group is unknown
+      is_toxic_cats: true
+      is_toxic_dogs: true
+      is_toxic_children: true
+      severity: severe
     allows_harvest: false  # #1002: ornamental — its Steckbrief records no Erntemonate
     propagation_configs:
       - method: cutting
@@ -848,6 +869,10 @@ new_species:
     rotation_pause_years: null  # MISSING: rotation_pause_years — no sourced value in Steckbrief (E-10)
 
   - scientific_name: "Schefflera arboricola"
+    toxicity:  # 3+ independent sources per group, see the fact sheet (#3456); a missing group is unknown
+      is_toxic_cats: true
+      is_toxic_dogs: true
+      severity: mild
     allows_harvest: false  # #1002: ornamental — its Steckbrief records no Erntemonate
     propagation_configs:
       - method: cutting
@@ -1319,6 +1344,10 @@ new_species:
     rotation_pause_years: null  # MISSING: rotation_pause_years — no sourced value in Steckbrief (E-10)
 
   - scientific_name: "Tradescantia zebrina"
+    toxicity:  # 3+ independent sources per group, see the fact sheet (#3456); a missing group is unknown
+      is_toxic_cats: true
+      is_toxic_dogs: true
+      severity: mild
     allows_harvest: false  # #1002: ornamental — its Steckbrief records no Erntemonate
     propagation_configs:
       - method: cutting
@@ -1422,6 +1451,10 @@ new_species:
     rotation_pause_years: null  # MISSING: rotation_pause_years — no sourced value in Steckbrief (E-10)
 
   - scientific_name: "Yucca elephantipes"
+    toxicity:  # 3+ independent sources per group, see the fact sheet (#3456); a missing group is unknown
+      is_toxic_cats: true
+      is_toxic_dogs: true
+      severity: mild
     allows_harvest: false  # #1002: ornamental — its Steckbrief records no Erntemonate
     propagation_configs:
       - method: cutting
@@ -1474,6 +1507,9 @@ new_species:
     rotation_pause_years: null  # MISSING: rotation_pause_years — no sourced value in Steckbrief (E-10)
 
   - scientific_name: "Zamioculcas zamiifolia"
+    toxicity:  # 3+ independent sources per group, see the fact sheet (#3456); a missing group is unknown
+      is_toxic_children: true
+      severity: moderate
     allows_harvest: false  # #1002: ornamental — its Steckbrief records no Erntemonate
     propagation_configs:
       - method: leaf_cutting
@@ -1527,6 +1563,11 @@ new_species:
     rotation_pause_years: null  # MISSING: rotation_pause_years — no sourced value in Steckbrief (E-10)
 
   - scientific_name: "Zantedeschia aethiopica"
+    toxicity:  # 3+ independent sources per group, see the fact sheet (#3456); a missing group is unknown
+      is_toxic_cats: true
+      is_toxic_dogs: true
+      is_toxic_children: true
+      severity: moderate
     allows_harvest: false  # #1002: ornamental — its Steckbrief records no Erntemonate
     propagation_configs:
       - method: rhizome_division

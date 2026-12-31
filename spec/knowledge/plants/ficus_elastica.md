@@ -71,7 +71,7 @@
 | Giftig für Kinder | true | `species.toxicity.is_toxic_children` |
 | Giftige Pflanzenteile | leaves, stems, sap (Milchsaft) | `species.toxicity.toxic_parts` |
 | Giftige Inhaltsstoffe | ficin, ficusin, latex_sap | `species.toxicity.toxic_compounds` |
-| Schweregrad | moderate | `species.toxicity.severity` |
+| Schweregrad | mild | `species.toxicity.severity` |
 | Kontaktallergen | true (Latex-Allergie Kreuzreaktion möglich — Handschuhe beim Schneiden!) | `species.allergen_info.contact_allergen` |
 | Pollenallergen | false | `species.allergen_info.pollen_allergen` |
 
@@ -362,3 +362,11 @@ Doescheri,Ficus elastica,"ornamental;variegated;gray_cream",clone
 19. [Applied Bio-nomics — Encarsia formosa](https://appliedbio-nomics.com/product/encarsia-formosa/) — Weiße-Fliege-Parasitoid, Ausbringrate
 <!-- /Quelle: Steckbrief-Erweiterung 2026-06 -->
 20. [RHS — Ficus elastica](https://www.rhs.org.uk/plants/95720/ficus-elastica/details) — Position (Full sun, Partial shade; ohne Vorzug), gelesen
+<!-- Quelle: Toxizitätsrecherche 2026-12 (#3456) -->
+21. [ASPCA APCC](https://www.aspca.org/pet-care/aspca-poison-control/toxic-and-non-toxic-plants/weeping-fig) — Toxizität: giftig für Katzen, Hunde (ganze Gattung)
+22. [Siroka 2023 (Toxins review)](https://mdpi-res.com/d_attachment/toxins/toxins-15-00346/article_deploy/toxins-15-00346.pdf) — Toxizität: giftig für Katzen, Hunde (Art)
+23. [Pet Poison Helpline](https://www.petpoisonhelpline.com/poison/rubber-tree-plant/) — Toxizität: giftig für Katzen, Hunde (Art)
+24. [NC State Extension](https://plants.ces.ncsu.edu/plants/ficus-elastica/) — Toxizität: giftig für Katzen, Hunde (Art)
+25. [Katzen Magazin leaflet](https://assets.contentstack.io/v3/assets/blt7f746f0684174ee8/bltea5c773830b22457/KatzenMagazin_Merkblatt_Giftpflanzen.pdf) — Toxizität: giftig für Katzen (Art)
+26. [Cats Protection](https://www.cats.org.uk/media/sbljeren/cats_protection_guide_indoor_plants.pdf) — Toxizität: giftig für Katzen (ganze Gattung)
+<!-- /Quelle: Toxizitätsrecherche 2026-12 (#3456) -->

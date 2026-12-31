@@ -70,14 +70,14 @@
 |------|------|---------|
 | Giftig für Katzen | true | `species.toxicity.is_toxic_cats` |
 | Giftig für Hunde | true | `species.toxicity.is_toxic_dogs` |
-| Giftig für Kinder | true | `species.toxicity.is_toxic_children` |
+| Giftig für Kinder | false | `species.toxicity.is_toxic_children` |
 | Giftige Pflanzenteile | leaves, stems, berries | `species.toxicity.toxic_parts` |
 | Giftige Inhaltsstoffe | saponins, fatsin | `species.toxicity.toxic_compounds` |
 | Schweregrad | mild | `species.toxicity.severity` |
 | Kontaktallergen | true (Saft kann Kontaktdermatitis verursachen) | `species.allergen_info.contact_allergen` |
 | Pollenallergen | false | `species.allergen_info.pollen_allergen` |
 
-**Hinweis:** ASPCA listet Fatsia japonica als giftig für Katzen und Hunde (Saponine). Symptome bei Verschlucken: Erbrechen, Durchfall, Speichelfluss. Schweregrad gering bei normalen Kontaktmengen.
+**Hinweis:** Für Katzen und Hunde widersprechen sich die Quellen: ASPCA führt Fatsia japonica als ungiftig, eine Übersichtsarbeit (Siroka 2023) nennt sie wegen ihrer Polyine und Saponine giftig. Der Wert für Haustiere gilt deshalb als unbekannt und steht nicht in den Saatdaten.
 
 ### 1.5 Rückschnitt
 
@@ -354,7 +354,7 @@ Fatsia japonica,"Zimmeraralie;Japanische Aralie;Japanese Aralia;Paperplant",Aral
 1. [Healthy Houseplants — Fatsia japonica](https://www.healthyhouseplants.com/indoor-houseplants/japanese-aralia-fatsia-japonica-complete-care-growing-guide/) — Pflegehinweise
 2. [NC State Extension — Fatsia japonica](https://plants.ces.ncsu.edu/plants/fatsia-japonica/) — Botanische Daten, USDA-Zonen
 3. [Gardening Know How — Japanese Aralia](https://www.gardeningknowhow.com/houseplants/aralia-plants/japanese-aralia-care.htm) — Kulturdaten
-4. [ASPCA Animal Poison Control](https://www.aspca.org/) — Toxizität (giftig für Katzen und Hunde, Saponine)
+4. [ASPCA Animal Poison Control](https://www.aspca.org/pet-care/aspca-poison-control/toxic-and-non-toxic-plants/japanese-aralia) — Toxizität (nicht giftig für Katzen und Hunde)
 <!-- Quelle: Steckbrief-Erweiterung 2026-06 -->
 5. [RHS — Fatsia japonica](https://www.rhs.org.uk/plants/7147/fatsia-japonica/details) — Boden-pH (acid/neutral/alkaline), Sonnen-/Schattentoleranz (Vollsonne bis Vollschatten), Winterhärte H5, Maße
 6. [Clemson HGIC — Fatsia](https://hgic.clemson.edu/factsheet/fatsia/) — Schattentoleranz (deep shade), Boden, Schädlinge, nützlingsfördernde Blüten
@@ -376,3 +376,9 @@ Fatsia japonica,"Zimmeraralie;Japanische Aralie;Japanese Aralia;Paperplant",Aral
 18. [RP Seeds — Fatsia japonica 20 seeds](https://www.rpseeds.co.uk/products/fatsia-japonica-japanese-aralia-seeds) — Kommerzielle Saatgut-Referenz
 <!-- /Quelle: seed-profile-backfill 2026-07 -->
 19. [RHS — How to grow Fatsia (Lichtbedarf)](https://www.rhs.org.uk/plants/fatsia/how-to-grow-fatsia) — „do best in partial shade", gelesen für 1.10
+<!-- Quelle: Toxizitätsrecherche 2026-12 (#3456) -->
+20. [UConn Extension](https://homegarden.cahnr.uconn.edu/factsheets/houseplants-safe-and-toxic-varieties/) — Toxizität: nicht giftig für Kinder (Art)
+21. [CAPQ Quebec](https://www.ciusss-capitalenationale.gouv.qc.ca/antipoison/sites/d8/files/Microsites/CAPQ/dep-capq-plantes-toxiques-fra_web.pdf) — Toxizität: nicht giftig für Kinder (Art)
+22. [Children's of Alabama (Regional Poison Control Center)](https://www.childrensal.org/non-toxic-plants) — Toxizität: nicht giftig für Kinder (Art)
+23. [Siroka 2023 (Toxins review)](https://mdpi-res.com/d_attachment/toxins/toxins-15-00346/article_deploy/toxins-15-00346.pdf) — Toxizität: giftig für Katzen, Hunde (Art; widerspricht ASPCA)
+<!-- /Quelle: Toxizitätsrecherche 2026-12 (#3456) -->
