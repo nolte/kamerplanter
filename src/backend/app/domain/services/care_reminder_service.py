@@ -435,6 +435,8 @@ class WateringIntervalInForce(NamedTuple):
     days_now: int | None
     #: A nutrient plan waters the plant today, so the interval dates nothing.
     by_plan: bool = False
+    #: The day the watering reminder is due, after a postponement too; ``None`` where ``days_now`` is.
+    next_on: date | None = None
 
 
 class _PhaseValue(NamedTuple):
@@ -1375,8 +1377,9 @@ class CareReminderService:
         return self._interval_now(profile, ReminderType.WATERING)
 
     def watering_interval_in_force(self, profile: CareProfile, *, tenant_key: str) -> WateringIntervalInForce:
-        """The interval the plant's watering reminders use now, and its source, for whoever shows it (#3465).
+        """The interval the plant's watering reminders use now, its source and the next date, for whoever shows it.
 
+        The date is the reminder's own, so a page adds no interval to a date itself (#3465, #1061).
         No next reminder is dated while a nutrient plan of ``tenant_key`` waters the plant or its phase silences it.
         """
         decided = decide_watering_interval(profile, self._phase_watering_of(profile.plant_key))
@@ -1384,7 +1387,8 @@ class CareReminderService:
         plant = self._owned_plant(profile.plant_key, tenant_key)
         silent = by_plan or (plant is not None and self._phase_silences_watering(plant, profile))
         days_now = None if silent else self._watering_interval_now(profile)
-        return WateringIntervalInForce(decided.days, decided.source, days_now, by_plan)
+        next_on = None if days_now is None else self._due_day_now(profile, ReminderType.WATERING, tenant_key)
+        return WateringIntervalInForce(decided.days, decided.source, days_now, by_plan, next_on)
 
     def _interval_now(
         self, profile: CareProfile, reminder_type: ReminderType, *, phase: PhaseWatering | None = None

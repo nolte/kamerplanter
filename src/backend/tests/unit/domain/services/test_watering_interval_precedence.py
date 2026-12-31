@@ -634,3 +634,46 @@ def test_a_plant_the_plan_waters_states_so_and_no_next_reminder() -> None:
 def test_a_phase_that_silences_watering_states_no_next_reminder() -> None:
     plant = tomato("dry_storage")
     assert (plant.in_force.days_now, plant.in_force.by_plan) == (None, False)
+
+
+# ── the reminder's own next date, for whoever shows it (#1061) ───────────────
+
+
+def _next_date_as_listed(plant: Bench) -> str | None:
+    """The date the care dashboard lists, whatever is still ahead included."""
+    entries = plant.service.get_care_dashboard_for_tenant(tenant_key=TENANT, range_days=90)
+    return next((e.due_date for e in entries if e.reminder_type == ReminderType.WATERING), None)
+
+
+def test_the_next_date_is_the_interval_after_the_watering() -> None:
+    plant = zamioculcas()
+    plant.watered(days_ago=5)
+    assert plant.in_force.next_on == date(2026, 6, 27)
+    assert _next_date_as_listed(plant) == "2026-06-27"
+
+
+def test_after_a_postponement_the_next_date_is_the_postponed_one() -> None:
+    """The plant page used to add the interval to the postponement: 2 July instead of 18 June."""
+    plant = zamioculcas()
+    plant.watered(days_ago=0)
+    assert plant.last is not None
+    plant.last = plant.last.model_copy(update={"action": ConfirmAction.SNOOZED, "snooze_days": 3})
+    assert plant.in_force.next_on == date(2026, 6, 18)
+    assert _next_date_as_listed(plant) == "2026-06-18"
+
+
+def test_an_open_task_states_the_next_date() -> None:
+    plant = zamioculcas()
+    plant.watered(days_ago=5)
+    plant.next_task()
+    plant.tasks[-1] = plant.tasks[-1].model_copy(update={"due_date": datetime(2026, 6, 20, 23, 30, tzinfo=UTC)})
+    assert plant.in_force.next_on == date(2026, 6, 20)
+
+
+def test_no_next_date_while_a_plan_waters_or_the_phase_is_silent() -> None:
+    by_plan = tomato("flowering")
+    by_plan.watered(days_ago=1)
+    by_plan.watered_by_plan = {"p1"}
+    silent = tomato("dry_storage")
+    silent.watered(days_ago=1)
+    assert (by_plan.in_force.next_on, silent.in_force.next_on) == (None, None)

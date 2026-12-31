@@ -102,7 +102,7 @@ import { useTableLocalState } from '@/hooks/useTableState';
 import * as plantApi from '@/api/endpoints/plantInstances';
 import * as phasesApi from '@/api/endpoints/phases';
 import { loadSpeciesPhases } from '@/utils/speciesPhases';
-import { utcCalendarDaysBetween } from '@/utils/calendarDay';
+import { utcCalendarDaysBetween, utcDayOf } from '@/utils/calendarDay';
 import * as speciesApi from '@/api/endpoints/species';
 import * as planApi from '@/api/endpoints/nutrient-plans';
 import * as fertApi from '@/api/endpoints/fertilizers';
@@ -307,7 +307,9 @@ export default function PlantInstanceDetailPage() {
   const [wateringProfile, setWateringProfile] = useState<import('@/api/types').CareProfile | null>(null);
 
   // Watering state
-  const [lastWatering, setLastWatering] = useState<CareConfirmation | null>(null);
+  // Every answer to the watering reminder, newest first: a postponed or skipped one is no watering.
+  const [wateringAnswers, setWateringAnswers] = useState<CareConfirmation[]>([]);
+  const lastWatering = wateringAnswers.find((answer) => answer.action === 'confirmed') ?? null;
   const [confirmingWatering, setConfirmingWatering] = useState(false);
   const [wateringDialogOpen, setWateringDialogOpen] = useState(false);
   const [nextWateringTask, setNextWateringTask] = useState<TaskItem | null>(null);
@@ -526,10 +528,10 @@ export default function PlantInstanceDetailPage() {
       const loadLastWatering = async (): Promise<void> => {
         try {
           const hist = await careApi.getHistory(key, 'watering');
-          if (!isCancelled()) setLastWatering(hist.length > 0 ? hist[0] : null);
+          if (!isCancelled()) setWateringAnswers(hist);
         } catch (err) {
           reportSectionFailure('lastWatering', err);
-          if (!isCancelled()) setLastWatering(null);
+          if (!isCancelled()) setWateringAnswers([]);
         }
       };
 
@@ -824,7 +826,7 @@ export default function PlantInstanceDetailPage() {
     try {
       setConfirmingWatering(true);
       const confirmation = await careApi.confirmReminder(key, 'watering', options);
-      setLastWatering(confirmation);
+      setWateringAnswers((answers) => [confirmation, ...answers]);
       setWateringDialogOpen(false);
       notification.success(t('pages.plantInstances.wateringConfirmed'));
       // Refresh next watering task (confirming creates a new one)
@@ -841,8 +843,9 @@ export default function PlantInstanceDetailPage() {
       try {
         setWateringProfile(await careApi.getOrCreateProfile(key));
       } catch (err) {
-        // The confirmation is saved: the task and the interval shown stay until the next load.
+        // The confirmation is saved: the task and the interval shown stay until the next load, the date is outdated.
         captureHandledError(err, { source: 'PlantInstanceDetailPage.wateringIntervalRefresh' });
+        setWateringProfile((profile) => profile && { ...profile, next_watering_on: null });
       }
     } catch (err) {
       handleError(err);
@@ -1572,7 +1575,7 @@ export default function PlantInstanceDetailPage() {
                         <Typography variant="caption" color="text.secondary">
                           {t('pages.plantInstances.lastWatered')}
                         </Typography>
-                        <Typography variant="body1" sx={{ fontWeight: 500 }}>
+                        <Typography variant="body1" sx={{ fontWeight: 500 }} data-testid="plant-last-watered">
                           {lastWatering
                             ? formatDate(lastWatering.confirmed_at)
                             : '—'}
@@ -1580,14 +1583,14 @@ export default function PlantInstanceDetailPage() {
                       </Box>
                     </Box>
                     {(() => {
-                      // Prefer task due_date, fallback to lastWatering + interval
-                      const nextDate = nextWateringTask?.due_date
-                        ? new Date(nextWateringTask.due_date)
-                        : lastWatering && wateringProfile?.watering_interval_days_now
-                          ? new Date(new Date(lastWatering.confirmed_at).getTime() + wateringProfile.watering_interval_days_now * 86400000)
-                          : null;
-                      if (!nextDate) return null;
-                      const days = Math.ceil((nextDate.getTime() - Date.now()) / 86400000);
+                      // The open task's day, else the reminder's as the server states it (#1061)
+                      const nextDay = utcDayOf(
+                        nextWateringTask?.due_date
+                          ?? (wateringAnswers.length > 0 ? wateringProfile?.next_watering_on : null),
+                      );
+                      const daysSince = utcCalendarDaysBetween(nextDay);
+                      if (daysSince === undefined) return null;
+                      const days = -daysSince;
                       const daysLabel =
                         days === 0 ? t('pages.plantInstances.today')
                         : days === 1 ? t('pages.plantInstances.tomorrow')
@@ -1595,7 +1598,7 @@ export default function PlantInstanceDetailPage() {
                         : t('pages.plantInstances.overdue');
                       const isOverdue = days < 0;
                       return (
-                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }} data-testid="plant-next-watering">
                           <TodayIcon color={isOverdue ? 'error' : 'info'} />
                           <Box>
                             <Typography variant="caption" color="text.secondary">
@@ -1608,10 +1611,10 @@ export default function PlantInstanceDetailPage() {
                                   to={`/aufgaben/tasks/${nextWateringTask.key}`}
                                   underline="hover"
                                 >
-                                  {formatDate(nextDate)} ({daysLabel})
+                                  {formatDate(nextDay)} ({daysLabel})
                                 </Link>
                               ) : (
-                                <>{formatDate(nextDate)} ({daysLabel})</>
+                                <>{formatDate(nextDay)} ({daysLabel})</>
                               )}
                             </Typography>
                           </Box>

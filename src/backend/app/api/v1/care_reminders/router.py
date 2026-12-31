@@ -62,6 +62,7 @@ def _profile_to_response(profile: CareProfile, service: CareReminderService, ten
         effective_watering_interval_source=in_force.source,
         watering_interval_days_now=in_force.days_now,
         watered_by_nutrient_plan=in_force.by_plan,
+        next_watering_on=in_force.next_on,
     )
 
 

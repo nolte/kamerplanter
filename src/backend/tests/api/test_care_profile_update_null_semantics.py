@@ -26,6 +26,7 @@ owns those. Real: the router, the schema and the serialisation decision under te
 
 from __future__ import annotations
 
+from datetime import date
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import MagicMock
@@ -53,7 +54,10 @@ _PATH = f"/api/v1/care-reminders/plants/{_PLANT}/profile"
 def care_service() -> MagicMock:
     service = MagicMock()
     service.update_profile.return_value = CareProfile(_key="cp1", plant_key=_PLANT)
-    service.watering_interval_in_force.return_value = WateringIntervalInForce(17, "species", 25)
+    service.get_or_create_profile.return_value = CareProfile(_key="cp1", plant_key=_PLANT)
+    service.watering_interval_in_force.return_value = WateringIntervalInForce(
+        17, "species", 25, next_on=date(2026, 1, 26)
+    )
     return service
 
 
@@ -197,6 +201,22 @@ def test_the_answer_states_the_interval_in_force_beside_the_stored_one(client: T
     assert (body["effective_watering_interval_days"], body["effective_watering_interval_source"]) == (17, "species")
     assert body["watering_interval_days_now"] == 25
     assert body["watered_by_nutrient_plan"] is False
+
+
+def test_the_answer_states_the_next_watering_date_and_null_without_one(client: TestClient, care_service: MagicMock):
+    """The plant page shows this date and computes none itself (#1061)."""
+    assert client.get(_PATH).json()["next_watering_on"] == "2026-01-26"
+
+    care_service.watering_interval_in_force.return_value = WateringIntervalInForce(17, "species", None, by_plan=True)
+    assert client.get(_PATH).json()["next_watering_on"] is None
+
+
+def test_the_schema_adds_the_date_as_an_optional_field(client: TestClient):
+    schema = client.app.openapi()["components"]["schemas"]["CareProfileResponse"]  # type: ignore[attr-defined]
+    field = schema["properties"]["next_watering_on"]
+    assert {"type": "string", "format": "date"} in field["anyOf"]
+    assert {"type": "null"} in field["anyOf"]
+    assert "next_watering_on" not in schema["required"]
 
 
 def test_the_claim_for_an_own_interval_reaches_the_service(client: TestClient, care_service: MagicMock):
