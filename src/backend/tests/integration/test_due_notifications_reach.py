@@ -5,7 +5,7 @@ Only the authentication is replaced. What a request or the morning dispatch leav
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, time, timedelta
 from typing import Any
 
 import pytest
@@ -16,6 +16,7 @@ from fastapi.testclient import TestClient
 from app.api.v1.tasks.tenant_router import router as tasks_router
 from app.common import auth
 from app.common import dependencies as deps
+from app.common.datetimes import today_utc
 from app.common.enums import TenantRole
 from app.common.error_handlers import app_error_handler
 from app.common.exceptions import KamerplanterError
@@ -25,7 +26,6 @@ from app.domain.models.tenant_context import TenantContext
 from app.domain.models.user import User
 from app.tasks.notification_tasks import _dispatch_due_care
 from tests.support.arango_integration import ARANGO_PASSWORD, ARANGO_URL, ARANGO_USERNAME, run_database_name
-from tests.support.due_notice_world import noon
 
 pytestmark = pytest.mark.usefixtures("arango_db")
 
@@ -33,6 +33,11 @@ TEST_DATABASE = run_database_name("due_notifications")
 T, OTHER = "ten_a", "ten_b"
 ROLES = {"lead": "lead", "grower": "grower", "viewer": "viewer", "robot": "grower"}
 BASE = "/api/v1/t/a"
+
+
+def noon(days: int = 0) -> datetime:
+    """12:00 UTC, *days* from today."""
+    return datetime.combine(today_utc() + timedelta(days=days), time(12), tzinfo=UTC)
 
 
 @pytest.fixture(scope="module")

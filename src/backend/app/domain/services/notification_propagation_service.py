@@ -341,7 +341,8 @@ class NotificationPropagationService:
                     status=NotificationStatus.DELIVERED,
                 )
             )
-        except DuplicateError:
+        except DuplicateError, WriteConflictError:
+            # The other worker is writing this row. Should it roll back, the next morning run writes it.
             logger.info("notification_task_due_already_announced", task_key=task.key)
 
     def _retime_care_row(self, task: Task) -> None:

@@ -443,6 +443,7 @@ _REFERENCE_FIELDS: dict[str, str] = {
     "task.Task.entity_key": _V,  # edge-writing types resolved, any other type refused (#1872 C10)
     "task.Task.planting_run_key": _I,
     "task.Task.assigned_to_user_key": _V,  # #1871 B9
+    "task.Task.acting_user_key": _A,  # #3473: set by the server; membership is read before every reminder
     "task.Task.parent_recurring_task_key": _I,
     "task.Task.activity_key": _I,
     "task.Task.template_key": _I,

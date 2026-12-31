@@ -7,6 +7,7 @@ from datetime import date, timedelta
 import pytest
 
 from app.common.enums import TenantRole
+from app.common.exceptions import WriteConflictError
 from app.domain.models.notification import Notification
 from app.domain.models.task import Task
 from tests.support.due_notice_world import TENANT, World, noon
@@ -56,6 +57,25 @@ class TestWorker:
         monkeypatch.setattr(world.inbox, "list_by_group_key", lambda *_a, **_k: [])  # read before the other wrote
         world.morning()
         assert world.told("a") == ["lead"]
+
+    def test_a_write_conflict_for_one_member_does_not_cost_the_other_theirs(
+        self, world: World, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The server may answer the same race with a conflict (1200) instead of a duplicate (1210), #1458."""
+        world.task()
+        create, refused = world.inbox.create, []
+
+        def conflict_once(row: Notification) -> Notification:
+            if not refused:
+                refused.append(row.user_key)
+                raise WriteConflictError("notifications")
+            return create(row)
+
+        monkeypatch.setattr(world.inbox, "create", conflict_once)
+        world.morning()
+        assert len(world.told("a")) == 1
+        world.morning()
+        assert world.told("a") == ["grower", "lead"]
 
     def test_one_failing_task_does_not_cost_the_others_theirs(
         self, world: World, monkeypatch: pytest.MonkeyPatch
