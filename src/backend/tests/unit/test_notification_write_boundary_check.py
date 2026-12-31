@@ -28,6 +28,7 @@ from pathlib import Path
 import pytest
 import yaml
 
+from app.domain.interfaces.notification_repository import INotificationRepository
 from tests.support.repo_scripts import find_repo_root, load_repo_script
 
 checker = load_repo_script("check_notification_write_boundary")
@@ -107,10 +108,27 @@ class TestItCanFail:
                     self._notification_repo.mark_acted(n.key, now)
                     self._notification_repo.claim_escalation_level(n.key, tenant_key="t", escalation_level=1)
                     self._notification_repo.reset_escalation_level(n.key, tenant_key="t")
+                    self._notification_repo.claim_care_confirmation(n, "confirm", now, reopened_at=None)
+                    self._notification_repo.release_care_confirmation(n, now)
+                    self._notification_repo.create_edges(n.key, [], [])
                     self._notification_repo.purge_expired(read_before=now, unread_before=now, batch=10)
             """
         )
         assert {site.method for site in sites} == set(checker.MUTATING_METHODS)
+
+    def test_every_method_of_the_repository_is_a_known_read_or_watched(self) -> None:
+        """A write method added to the interface must not pass unseen."""
+        reads = ("get", "list_", "find_", "exists_", "count_")
+        writes = {name for name in INotificationRepository.__abstractmethods__ if not name.startswith(reads)}
+        assert writes == set(checker.MUTATING_METHODS)
+
+    @pytest.mark.parametrize("handed_out", ["get_notification_repo()", "deps.get_notification_repo()"])
+    def test_a_write_on_the_factorys_result_is_resolved(self, handed_out: str) -> None:
+        sites = scan(f"""
+            def announce(notification):
+                {handed_out}.create(notification)
+            """)
+        assert [(site.receiver, site.method) for site in sites] == [("get_notification_repo()", "create")]
 
     def test_a_factory_bound_local_is_resolved(self) -> None:
         sites = scan(

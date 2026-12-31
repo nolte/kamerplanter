@@ -23,7 +23,8 @@ Counting definition (the shared vocabulary, F-6 acceptance-1)
 
 A **site** is a call to a mutating method — ``create``, ``update``, ``delete``,
 ``mark_read``, ``mark_acted``, ``claim_escalation_level``,
-``reset_escalation_level``, ``purge_expired``: the write half of ``INotificationRepository`` —
+``reset_escalation_level``, ``claim_care_confirmation``, ``release_care_confirmation``,
+``create_edges``, ``purge_expired``: the write half of ``INotificationRepository`` —
 on a receiver this scan resolves to a notification repository, in any module
 except the owner (``notification_propagation_service.py``).
 
@@ -35,7 +36,8 @@ The receiver is resolved three ways, in this order:
    more importantly — what keeps ``self._repo`` in ``task_service.py`` *out*: it
    is annotated ``ITaskRepository``, so it is a different repository with the
    same attribute name.
-2. **By factory.** A local bound from ``get_notification_repo()``.
+2. **By factory.** A local bound from ``get_notification_repo()``, and a call on
+   the factory's result itself (``get_notification_repo().create(...)``).
 3. **By name.** A receiver whose words contain ``notification`` and
    ``repo``/``repository`` — ``self._notification_repo``.
 
@@ -161,6 +163,9 @@ MUTATING_METHODS = frozenset(
         "mark_acted",
         "claim_escalation_level",
         "reset_escalation_level",
+        "claim_care_confirmation",
+        "release_care_confirmation",
+        "create_edges",
         "purge_expired",
     }
 )
@@ -241,6 +246,14 @@ def dotted(node: ast.expr) -> str:
     return ""
 
 
+def _handed_out_by(node: ast.expr) -> str:
+    """``get_notification_repo()`` when *node* is a call that hands out a notification repository, else ``""``."""
+    if not isinstance(node, ast.Call):
+        return ""
+    callee = node.func.attr if isinstance(node.func, ast.Attribute) else getattr(node.func, "id", "")
+    return f"{callee}()" if callee in REPOSITORY_FACTORIES | REPOSITORY_TYPES else ""
+
+
 def _annotation_names(node: ast.expr | None) -> set[str]:
     """Every bare type name mentioned in an annotation (``X | None`` → ``{X}``)."""
     if node is None:
@@ -293,10 +306,8 @@ def repository_receivers(tree: ast.Module) -> set[str]:
         bound = False
         if isinstance(value, ast.Name) and value.id in parameters:
             bound = True
-        elif isinstance(value, ast.Call):
-            callee = value.func
-            callee_name = callee.attr if isinstance(callee, ast.Attribute) else getattr(callee, "id", "")
-            bound = callee_name in REPOSITORY_FACTORIES or callee_name in REPOSITORY_TYPES
+        elif _handed_out_by(value):
+            bound = True
         if not bound:
             continue
         targets = node.targets if isinstance(node, ast.Assign) else [node.target]
@@ -409,10 +420,10 @@ def scan_source(path: Path, source: str) -> list[Site]:
         method = node.func.attr
         if method not in MUTATING_METHODS:
             continue
-        receiver = dotted(node.func.value)
+        receiver = _handed_out_by(node.func.value) or dotted(node.func.value)
         if not receiver:
             continue
-        if receiver not in receivers and not _looks_like_notification_repo(receiver):
+        if not receiver.endswith("()") and receiver not in receivers and not _looks_like_notification_repo(receiver):
             continue
 
         line = node.lineno
