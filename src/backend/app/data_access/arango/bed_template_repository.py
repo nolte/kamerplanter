@@ -278,6 +278,7 @@ class ArangoBedTemplateRepository(BaseArangoRepository[BedTemplate], IBedTemplat
         return {row["key"]: row["is_bed"] for row in cursor}
 
     def visible_task_template_keys(self, keys: list[str], *, tenant_key: str) -> set[str]:
+        """The keys the tenant may name; a step without an owner is its plan's (``_anchored_task_template``, F-61)."""
         self._require_tenant_key(tenant_key, "visible_task_template_keys")
         if not keys:
             return set()
@@ -286,15 +287,25 @@ class ArangoBedTemplateRepository(BaseArangoRepository[BedTemplate], IBedTemplat
             self._db.aql.execute(
                 """
             FOR t IN @@templates
-                FILTER t._key IN @keys AND (t.tenant_key == @tenant_key OR t.tenant_key == "" OR t.tenant_key == null)
+                FILTER t._key IN @keys
+                LET unstamped = t.tenant_key == null OR t.tenant_key == ""
+                LET plan = unstamped ? FIRST(FOR w IN @@plans FILTER w._key == t.workflow_template_key RETURN w) : null
+                FILTER t.tenant_key == @tenant_key
+                    OR (plan != null AND (plan.tenant_key == null OR plan.tenant_key IN ["", @tenant_key]))
                 RETURN t._key
             """,
-                bind_vars={"@templates": col.TASK_TEMPLATES, "keys": sorted(set(keys)), "tenant_key": tenant_key},
+                bind_vars={
+                    "@templates": col.TASK_TEMPLATES,
+                    "@plans": col.WORKFLOW_TEMPLATES,
+                    "keys": sorted(set(keys)),
+                    "tenant_key": tenant_key,
+                },
             ),
         )
         return {str(key) for key in cursor}
 
     def global_task_template_keys(self, keys: list[str]) -> set[str]:
+        """The keys of steps below a shared plan; one without an owner and without such a plan is not global (F-61)."""
         if not keys:
             return set()
         cursor = cast(
@@ -303,9 +314,15 @@ class ArangoBedTemplateRepository(BaseArangoRepository[BedTemplate], IBedTemplat
                 """
             FOR t IN @@templates
                 FILTER t._key IN @keys AND (t.tenant_key == "" OR t.tenant_key == null)
+                LET plan = FIRST(FOR w IN @@plans FILTER w._key == t.workflow_template_key RETURN w)
+                FILTER plan != null AND (plan.tenant_key == null OR plan.tenant_key == "")
                 RETURN t._key
             """,
-                bind_vars={"@templates": col.TASK_TEMPLATES, "keys": sorted(set(keys))},
+                bind_vars={
+                    "@templates": col.TASK_TEMPLATES,
+                    "@plans": col.WORKFLOW_TEMPLATES,
+                    "keys": sorted(set(keys)),
+                },
             ),
         )
         return {str(key) for key in cursor}

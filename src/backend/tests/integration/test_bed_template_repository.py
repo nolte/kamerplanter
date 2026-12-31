@@ -117,9 +117,12 @@ class TestReads:
         assert (repo.count_owned(tenant_key=A), repo.count_owned(tenant_key=B)) == (1, 1)
 
     def test_task_template_keys_resolve_to_the_tenants_and_the_global_ones(self, repo, db) -> None:
+        db.collection(col.WORKFLOW_TEMPLATES).insert(
+            {"_key": "wf_shared", "tenant_key": "", "name": "shared"}, overwrite=True
+        )
         db.collection(col.TASK_TEMPLATES).insert_many(
             [
-                {"_key": "tt_global", "tenant_key": "", "name": "g"},
+                {"_key": "tt_global", "tenant_key": "", "name": "g", "workflow_template_key": "wf_shared"},
                 {"_key": "tt_a", "tenant_key": A, "name": "a"},
                 {"_key": "tt_b", "tenant_key": B, "name": "b"},
             ]
@@ -132,11 +135,14 @@ class TestReads:
 
     def test_the_global_task_template_keys_admit_no_tenants_own(self, repo, db) -> None:
         # #2529: a system bed template resolves its task templates here, never under the editor's tenant.
+        db.collection(col.WORKFLOW_TEMPLATES).insert(
+            {"_key": "wf_shared", "tenant_key": "", "name": "shared"}, overwrite=True
+        )
         db.collection(col.TASK_TEMPLATES).insert_many(
             [
-                {"_key": "tt_empty", "tenant_key": "", "name": "g"},
-                {"_key": "tt_null", "tenant_key": None, "name": "n"},
-                {"_key": "tt_absent", "name": "x"},
+                {"_key": "tt_empty", "tenant_key": "", "name": "g", "workflow_template_key": "wf_shared"},
+                {"_key": "tt_null", "tenant_key": None, "name": "n", "workflow_template_key": "wf_shared"},
+                {"_key": "tt_absent", "name": "x", "workflow_template_key": "wf_shared"},
                 {"_key": "tt_a", "tenant_key": A, "name": "a"},
             ]
         )
@@ -147,6 +153,20 @@ class TestReads:
             "tt_absent",
         }
         assert repo.global_task_template_keys([]) == set()
+
+    def test_an_unstamped_step_belongs_to_its_plan(self, repo, db) -> None:
+        """F-61: the steps of a garden's own plan copy had no owner and passed here as global ones."""
+        plans = {"wf_global": "", "wf_a": A, "wf_b": B}
+        db.collection(col.WORKFLOW_TEMPLATES).insert_many(
+            [{"_key": key, "tenant_key": owner, "name": key} for key, owner in plans.items()]
+        )
+        steps = {**{f"of_{plan}": plan for plan in plans}, "of_gone": "wf_gone"}
+        db.collection(col.TASK_TEMPLATES).insert_many(
+            [{"_key": k, "tenant_key": "", "name": k, "workflow_template_key": plan} for k, plan in steps.items()]
+        )
+
+        assert repo.visible_task_template_keys(list(steps), tenant_key=A) == {"of_wf_global", "of_wf_a"}
+        assert repo.global_task_template_keys(list(steps)) == {"of_wf_global"}
 
     def test_the_bed_type_flags_name_only_the_types_that_exist(self, repo) -> None:
         assert repo.bed_type_flags(["bed", "greenhouse", "nope"]) == {"bed": True, "greenhouse": False}

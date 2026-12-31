@@ -190,6 +190,7 @@ class ActivityPlanService:
         # Persist TaskTemplates
         for tt in templates:
             tt.workflow_template_key = wt.key
+            tt.tenant_key = tenant_key
             self._task_repo.create_task_template(tt)
 
         return wt

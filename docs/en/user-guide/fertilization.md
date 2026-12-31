@@ -105,6 +105,9 @@ Click **Add Fertilizer**.
 | Tank-Safe | Whether the fertilizer can be stored unchanged in a reservoir tank |
 | Dosage (ml/L) | Standard dosage per litre of water |
 
+!!! note "Deleting a fertilizer"
+    You cannot delete a fertilizer that a nutrient plan still doses. Take it out of the plan first. Feeding and watering entries do not block the deletion; they stay with their amounts.
+
 !!! tip "Dedicated CalMag fertilizer type"
     Choose the **CalMag** type for pure calcium-magnesium supplements. Kamerplanter automatically places fertilizers of this type at the correct point in the mixing order (see below) and in the CalMag demand calculation.
 

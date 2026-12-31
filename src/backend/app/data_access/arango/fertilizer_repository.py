@@ -1,5 +1,6 @@
-from typing import Any
+from typing import Any, cast
 
+from arango.cursor import Cursor
 from arango.database import StandardDatabase
 
 from app.common.types import FertilizerKey, FertilizerStockKey
@@ -273,6 +274,22 @@ class ArangoFertilizerRepository(BaseArangoRepository[Fertilizer], IFertilizerRe
         return True
 
     # ── Reverse lookup ─────────────────────────────────────────────────
+
+    def plans_dosing(self, key: FertilizerKey, *, tenant_key: str) -> tuple[list[str], int]:
+        """The delete's in-use question (F-61). Counted across tenants like a substrate's referrers (#2560, D2): a
+        shared product may be dosed by any tenant. Another tenant's plan is counted, never named."""
+        query = f"""
+        FOR entry IN {col.NUTRIENT_PLAN_PHASE_ENTRIES}
+          FILTER @key IN FLATTEN(entry.delivery_channels[*].fertilizer_dosages[*].fertilizer_key, 2)
+          COLLECT plan_key = entry.plan_key
+          LET plan = DOCUMENT(CONCAT("{col.NUTRIENT_PLANS}/", plan_key))
+          FILTER plan != null
+          SORT plan.name, plan_key
+          RETURN {{ name: plan.name, visible: NOT_NULL(plan.tenant_key, "") IN ["", @tenant_key] }}
+        """
+        rows = list(cast(Cursor, self._db.aql.execute(query, bind_vars={"key": key, "tenant_key": tenant_key})))
+        names = [str(row["name"]) for row in rows if row["visible"]]
+        return names, len(rows) - len(names)
 
     def get_nutrient_plan_usage(self, key: FertilizerKey, *, tenant_key: str) -> list[dict]:
         """Plans that dose this fertilizer, restricted to the caller's own and the global ones (#2099).

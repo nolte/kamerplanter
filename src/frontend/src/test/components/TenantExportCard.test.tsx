@@ -271,6 +271,23 @@ describe('TenantExportCard (REQ-056 §8, #2138)', () => {
     expect(listExports).toHaveBeenCalledTimes(2);
   });
 
+  it('says how many references to deleted entries the archive leaves out (F-61)', async () => {
+    listExports.mockResolvedValue([
+      { ...COMPLETED, counts: { nulled_references: 3 } },
+      exportRecord({
+        key: 'exp-clean',
+        status: 'completed',
+        counts: { 'collections/sites.jsonl': 1 },
+      }),
+    ]);
+    await renderCard();
+
+    expect(await screen.findByTestId('tenant-export-nulled-references-exp-done')).toHaveTextContent(
+      'Das Archiv enthält 3 Verweise auf gelöschte Einträge nicht mehr.',
+    );
+    expect(screen.queryByTestId('tenant-export-nulled-references-exp-clean')).toBeNull();
+  });
+
   it('downloads a completed archive under its export file name', async () => {
     listExports.mockResolvedValue([COMPLETED]);
     downloadExport.mockResolvedValue(new Blob(['zip'], { type: 'application/zip' }));

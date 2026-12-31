@@ -106,7 +106,11 @@ def delete_fertilizer(
     service: FertilizerService = Depends(get_fertilizer_service),
     is_platform_admin: bool = Depends(get_is_platform_admin),
 ):
-    """Delete a fertilizer: the tenant's own product, or a global seed product as platform admin (#2100)."""
+    """Delete a fertilizer: the tenant's own product, or a global seed product as platform admin (#2100).
+
+    Refused with 409 `RESOURCE_IN_USE` while a nutrient plan still doses it; the message names the plans.
+    Feeding and watering entries do not block the delete.
+    """
     service.delete_fertilizer(key, tenant_key=ctx.tenant_key, caller_role=ctx.role, is_platform_admin=is_platform_admin)
 
 

@@ -36,16 +36,23 @@ Rules per reference kind (``TenantReference.kind``):
   tombstone stays as it is.
 * ``storage`` / ``attachment`` — ``t/<source>/…`` becomes ``t/<new>/…``; any other
   object key, or one with a ``..`` segment, refuses the archive (SEC-004); an
-  attachment id is mapped like an internal reference.
+  attachment id is mapped like an internal reference. Where the model needs one
+  (``required``, a pest photo), an id the archive does not hold becomes a fresh key
+  that names no document.
 * ``polymorphic`` — the sibling discriminator names the collection, then as
-  ``internal``; an unknown discriminator clears the reference.
+  ``internal``; an unknown discriminator clears the reference. An object that names
+  its own target (``whole_object``: product and source of a care event, F-61) is
+  followed the same way; one whose target is no catalogue is emptied as a whole and
+  counted. A product the target lacks refuses like any catalogue entry (#3393): the
+  export empties what its own installation no longer had (``TenantReference.history``).
+  Only an archive older than v0123, whose export never looked at the pair, loses it.
 
 Edges (SEC-002): only an edge collection of :attr:`TenantExportEngine.IMPORTABLE_EDGES`
 is written, and only an edge with at least one end in the archive (or on the tenant
 itself) — an edge between two global catalogue rows would change what every tenant
 reads. A ``tenant_key`` on an edge becomes the new tenant's.
 
-A ``*_key`` path no declaration covers refuses the archive
+A reference path no declaration covers refuses the archive
 (``IMPORT_UNDECLARED_REFERENCE``): writing it unchanged is the one thing the
 import must never do. :meth:`TenantImportEngine.validate_documents` applies every
 rule to every row and edge **before** anything is written;
@@ -73,6 +80,7 @@ from app.domain.engines.tenant_export_engine import (
     archive_document,
     is_tombstone_or_pseudonym,
 )
+from app.domain.engines.watering_task_purity import plan_task_name_for_run
 from app.domain.models.task import reminder_type_spelled_by_name
 from app.domain.models.tenant_erasure import TenantErasureEntry
 from app.domain.models.tenant_export import TenantArchive
@@ -80,6 +88,10 @@ from app.domain.models.tenant_export import TenantArchive
 #: The migration since which a stored ``false`` of a toxicity group is a sourced claim (#3456). In an older archive
 #: it may as well be the former model default.
 _TOXICITY_UNKNOWN_SINCE = "0121"
+
+#: The migration since which an export empties the products its installation no longer has (F-61). An older archive
+#: cannot say whether its source still had the product of a care event.
+_HISTORY_SETTLED_SINCE = "0123"
 
 #: Sentinel for "drop this value" while rewriting.
 _CLEARED = object()
@@ -105,6 +117,7 @@ class TenantImportEngine:
         self._source = archive.source_tenant_key
         self._target = target_tenant_key
         self._members: dict[str, str] = dict(member_accounts)
+        self._key_factory = key_factory
         self._exported = set(TenantExportEngine.exported_collections())
         self._entries: dict[str, TenantErasureEntry] = {
             entry.collection: entry for entry in TenantErasureEngine.INVENTORY
@@ -171,7 +184,10 @@ class TenantImportEngine:
                 undeclared.update(
                     f"{name}.{field}"
                     for field in fields
-                    if field[:1] != "_" and TenantExportEngine.looks_like_reference(field) and field != "tenant_key"
+                    if field[:1] != "_"
+                    and TenantExportEngine.looks_like_reference(field)
+                    and field != "tenant_key"
+                    and field not in TenantExportEngine.EDGE_KEY_ATTRIBUTES
                 )
         if undeclared:
             raise TenantArchiveError(
@@ -235,6 +251,7 @@ class TenantImportEngine:
         entry = self._entries.get(collection)
         if entry is None:
             raise TenantArchiveError("IMPORT_FORMAT_UNSUPPORTED", f"{collection}: not a collection of a tenant")
+        self._check_plan_travels(entry, document)
         claimed = document.get(entry.tenant_field)
         if claimed == self._source:
             return
@@ -254,6 +271,21 @@ class TenantImportEngine:
             f"{collection}: a row that belongs to no tenant of the archive (no tenant key, no parent row)",
             entries=[f"{collection}/{document.get('_key')}"],
         )
+
+    def _check_plan_travels(self, entry: TenantErasureEntry, document: dict[str, Any]) -> None:
+        """A part of a plan needs its plan in the archive (F-61).
+
+        The readers select the parts by the plan alone, so a part under a shared plan of the target would show up in
+        every garden there. An export cannot write one: a plan is deleted together with its parts.
+        """
+        for parent in entry.parents:
+            plan_key = document.get(parent.field)
+            if parent.collection in self._hybrid and plan_key and plan_key not in self._table(parent.collection):
+                raise TenantArchiveError(
+                    "IMPORT_FORMAT_UNSUPPORTED",
+                    f"{entry.collection}: a row whose parent in {parent.collection} is not in the archive",
+                    entries=[f"{entry.collection}/{document.get('_key')}"],
+                )
 
     def catalogue_requirements(self) -> dict[str, set[str]]:
         """Every global catalogue row the archive points at and cannot do without: ``collection -> keys``.
@@ -283,14 +315,16 @@ class TenantImportEngine:
 
     def _catalogue_needs(self) -> tuple[dict[str, set[str]], dict[str, set[str]]]:
         """``(refusing, optional)`` catalogue keys of every row and edge of the archive."""
+        settled = (self._archive.source_migration or "") >= _HISTORY_SETTLED_SINCE
         needed: dict[str, set[str]] = {}
         optional: dict[str, set[str]] = {}
         for collection, documents in self._archive.collections.items():
             for row in documents:
                 document: dict[str, Any] = row
-                for reference, value in self._references_in(collection, document):
-                    self._require_catalogue(optional if reference.provenance else needed, reference, value, document)
-        for edges in self._archive.edges.values():
+                for reference, value, holder in self._references_in(collection, document):
+                    clears = reference.provenance or (reference.whole_object and not settled)
+                    self._require_catalogue(optional if clears else needed, reference, value, holder)
+        for name, edges in self._archive.edges.items():
             for row in edges:
                 edge: dict[str, Any] = row
                 for end in ("_from", "_to"):
@@ -299,19 +333,20 @@ class TenantImportEngine:
                     if collection in self._catalogues or (
                         collection in self._hybrid and key not in self._table(collection)
                     ):
-                        needed.setdefault(collection, set()).add(key)
+                        origin = end == "_to" and name in TenantExportEngine.PROVENANCE_EDGES
+                        (optional if origin else needed).setdefault(collection, set()).add(key)
         return needed, optional
 
     def _table(self, collection: str) -> dict[str, str]:
         return self.mapping.get(collection, {})
 
     def _require_catalogue(
-        self, needed: dict[str, set[str]], reference: TenantReference, value: str, document: dict[str, Any]
+        self, needed: dict[str, set[str]], reference: TenantReference, value: str, holder: dict[str, Any]
     ) -> None:
-        targets = self._targets_of(reference, document)
+        targets = self._targets_of(reference, holder)
         if reference.kind == "global":
             needed.setdefault("|".join(targets), set()).add(value)
-        elif reference.kind == "internal" and not any(value in self._table(t) for t in targets):
+        elif reference.kind in ("internal", "polymorphic") and not any(value in self._table(t) for t in targets):
             capable = tuple(t for t in targets if t in self._hybrid or t in self._catalogues)
             if capable:
                 needed.setdefault("|".join(capable), set()).add(value)
@@ -340,6 +375,7 @@ class TenantImportEngine:
             _drop_unresolved_underlay(rewritten)
         if collection == "tasks":
             _fill_reminder_type(rewritten)
+            _rename_plan_task(rewritten, document.get("planting_run_key"))
         if collection == "species" and (self._archive.source_migration or "") < _TOXICITY_UNKNOWN_SINCE:
             _forget_unsourced_all_clear(rewritten)
         entry = self._entries.get(collection)
@@ -368,6 +404,9 @@ class TenantImportEngine:
             if "tenant_key" in edge:
                 self._rewrite_tenant(edge["tenant_key"])
             return None
+        if self._names_a_foreign_step(edge):
+            self.nulled_references += 1
+            return None
         ends: dict[str, str] = {}
         for end in ("_from", "_to"):
             resolved = self._resolve_id(str(edge[end]), existing_global)
@@ -385,6 +424,20 @@ class TenantImportEngine:
                 # clonal-pup spawn's (``has_clonal_pup``).
                 rewritten[name] = self._new_key(collection, str(rewritten[name])) or ""
         return rewritten
+
+    def _names_a_foreign_step(self, edge: dict[str, Any]) -> bool:
+        """A plan of the archive whose step is not in it (F-61).
+
+        A step belongs to exactly one plan, so a row of the target under that key is another garden's step. An archive
+        written before F-61 has such edges: the steps of a garden's own plan copy carried no owner and stayed behind.
+        """
+        plan, _, plan_key = str(edge["_from"]).partition("/")
+        step, _, step_key = str(edge["_to"]).partition("/")
+        return (
+            (plan, step) == ("workflow_templates", "task_templates")
+            and plan_key in self._table(plan)
+            and step_key not in self._table(step)
+        )
 
     def _owned_end(self, document_id: str) -> bool:
         collection, _, key = document_id.partition("/")
@@ -409,20 +462,29 @@ class TenantImportEngine:
 
     # ── internals ──────────────────────────────────────────────────────
 
-    def _targets_of(self, reference: TenantReference, document: dict[str, Any]) -> tuple[str, ...]:
+    def _targets_of(self, reference: TenantReference, holder: dict[str, Any]) -> tuple[str, ...]:
+        """The collections *reference* may point into; *holder* carries the discriminator of a polymorphic one."""
         if reference.kind == "polymorphic":
-            target = reference.by_value.get(str(document.get(reference.discriminator or "")))
+            target = reference.by_value.get(str(holder.get(reference.discriminator or "")))
             return (target,) if target else ()
         return reference.targets
 
-    def _references_in(self, collection: str, document: dict[str, Any]) -> list[tuple[TenantReference, str]]:
-        """Every non-empty string value at a declared reference path of *document*."""
-        found: list[tuple[TenantReference, str]] = []
+    def _references_in(
+        self, collection: str, document: dict[str, Any]
+    ) -> list[tuple[TenantReference, str, dict[str, Any]]]:
+        """Every non-empty string value at a declared reference path of *document*, with the object that carries its
+        discriminator: the object itself for one that names its own target, else the document."""
+        found: list[tuple[TenantReference, str, dict[str, Any]]] = []
         for path, reference in TenantExportEngine.references_of(collection).items():
             dotted: str = path
-            for value in _values_at(document, dotted.split(".")):
-                if isinstance(value, str) and value:
-                    found += [(reference, value)]
+            segments: list[str] = dotted.split(".")
+            holders: list[Any] = _values_at(document, segments[:-1]) if reference.whole_object else [document]
+            for holder in holders:
+                if not isinstance(holder, dict):
+                    continue
+                for value in _values_at(holder, segments[-1:] if reference.whole_object else segments):
+                    if isinstance(value, str) and value:
+                        found += [(reference, value, holder)]
         return found
 
     def _rewrite_path(
@@ -440,19 +502,33 @@ class TenantImportEngine:
         if not isinstance(node, dict) or segments[0] not in node:
             return
         head, rest = segments[0], segments[1:]
-        if rest:
+        whole = reference.whole_object and len(rest) == 1
+        if rest and not whole:
             self._rewrite_path(node[head], rest, reference, document, existing_global)
             return
+
+        def rewritten(value: Any) -> Any:
+            if whole:
+                return self._rewrite_object(value, rest[0], reference, existing_global)
+            return self._rewrite_value(value, reference, document, existing_global)
+
         value = node[head]
         if isinstance(value, list):
-            kept = [self._rewrite_value(item, reference, document, existing_global) for item in value]
+            kept = [rewritten(item) for item in value]
             node[head] = [item for item in kept if item is not _CLEARED]
         else:
-            result = self._rewrite_value(value, reference, document, existing_global)
+            result = rewritten(value)
             node[head] = None if result is _CLEARED else result
 
+    def _rewrite_object(self, value: Any, field: str, reference: TenantReference, existing_global: set[str]) -> Any:
+        """An object that names its target (F-61) with its key rewritten, or cleared as a whole."""
+        if not isinstance(value, dict) or field not in value:
+            return value
+        key = self._rewrite_value(value[field], reference, value, existing_global)
+        return _CLEARED if key is _CLEARED else {**value, field: key}
+
     def _rewrite_value(
-        self, value: Any, reference: TenantReference, document: dict[str, Any], existing_global: set[str]
+        self, value: Any, reference: TenantReference, holder: dict[str, Any], existing_global: set[str]
     ) -> Any:
         if not isinstance(value, str) or not value:
             return value
@@ -475,16 +551,18 @@ class TenantImportEngine:
         if kind == "attachment":
             if "/" in text:
                 return self.rewrite_storage_key(value)
-            return self._internal(value, ("attachments",), existing_global)
+            return self._internal(value, ("attachments",), existing_global, required=reference.required)
         if kind == "global":
             return value
-        targets = self._targets_of(reference, document)
+        targets = self._targets_of(reference, holder)
         if not targets:
             self.nulled_references += 1
             return _CLEARED
         return self._internal(value, targets, existing_global)
 
-    def _internal(self, value: str, targets: tuple[str, ...], existing_global: set[str]) -> Any:
+    def _internal(
+        self, value: str, targets: tuple[str, ...], existing_global: set[str], *, required: bool = False
+    ) -> Any:
         for target in targets:
             mapped = self.mapping.get(target, {}).get(value)
             if mapped is not None:
@@ -492,7 +570,7 @@ class TenantImportEngine:
         if any(f"{target}/{value}" in existing_global for target in targets):
             return value
         self.nulled_references += 1
-        return _CLEARED
+        return self._key_factory() if required else _CLEARED
 
     def _rewrite_tenant(self, value: Any) -> Any:
         if value in (None, ""):
@@ -524,6 +602,17 @@ def _fill_reminder_type(task: dict[str, Any]) -> None:
     spelled = reminder_type_spelled_by_name(str(task.get("name") or ""))
     if spelled is not None:
         task["reminder_type"] = spelled.value
+
+
+def _rename_plan_task(task: dict[str, Any], source_run_key: Any) -> None:
+    """Follow the run in the name of a watering-plan task (F-61).
+
+    The generator writes the run's key into the name and reads it back to tell what it already asked for; under the
+    old key every open task of a restored run would be asked for a second time.
+    """
+    run_key, name = task.get("planting_run_key"), task.get("name")
+    if isinstance(source_run_key, str) and isinstance(run_key, str) and isinstance(name, str):
+        task["name"] = plan_task_name_for_run(name, source_run_key, run_key)
 
 
 def _forget_unsourced_all_clear(species: dict[str, Any]) -> None:

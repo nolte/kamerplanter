@@ -53,6 +53,12 @@ def plan_task_channel(task: Task) -> tuple[bool, str | None]:
     return (True, channel[:-1]) if len(channel) > 1 and channel.endswith(":") else (False, None)
 
 
+def plan_task_name_for_run(name: str, run_key: str, new_run_key: str) -> str:
+    """The generator's task *name* with *run_key* replaced: a restored garden's runs have new keys (F-61)."""
+    prefix = f"watering:{run_key}:"
+    return f"watering:{new_run_key}:{name[len(prefix) :]}" if name.startswith(prefix) else name
+
+
 def plan_task_day(task: Task) -> date | None:
     """The day the generator made a watering-plan task for; its due date moves with a deferral, its name does not."""
     return date.fromisoformat(task.name[-_DATE_LENGTH:]) if plan_task_channel(task)[0] else None

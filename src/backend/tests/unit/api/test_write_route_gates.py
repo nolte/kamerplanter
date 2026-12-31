@@ -2528,7 +2528,7 @@ def control_dict_loop(repos: dict[str, InventedRepository]):
 
 
 #: The genuine-gap ceiling of `test_the_unresolved_receiver_count_does_not_grow` (#2039, #3144, #3148); baseline 2217.
-_GENUINE_UNRESOLVED_CEILING = 2321
+_GENUINE_UNRESOLVED_CEILING = 2332
 
 
 class TestTheDetectorTypesWhatIsWrittenDown:
@@ -3886,6 +3886,12 @@ class TestPersistingReadsAreSweptLikeWrites:
         injected ``Callable`` (queueing a run, asking whether a garden is active), 3
         ``append``/``update`` on the plain lists and dict of a recall, and ``get``
         on stored rows inside comprehensions.
+
+        Raised by 11 on 2026-12-31 (F-61), again without new headroom: 2319 before,
+        2330 after. Listed call by call, none is a write that hides: 5
+        ``get``/``setdefault``/``add`` on plain dicts and sets of the archive engines,
+        3 ``split``/``partition`` on strings, the injected key factory, and 2 calls
+        of the import engine's own pure rewriting from a nested function.
         """
         assert genuine_unresolved_call_count() < _GENUINE_UNRESOLVED_CEILING, (
             f"{genuine_unresolved_call_count()} attribute calls resolve to no receiver type and no external "

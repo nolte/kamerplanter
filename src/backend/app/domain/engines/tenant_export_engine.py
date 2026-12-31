@@ -18,10 +18,12 @@ declared — :attr:`FIELD_REFERENCES` by field name, :attr:`COLLECTION_REFERENCE
 per collection (a ``batch_key`` names a harvest batch in one collection and a
 post-harvest batch in another), and the account fields read off the account
 erasure (:class:`ErasureEngine`), never restated. The guard
-``test_tenant_export_references_are_declared.py`` derives every ``*_key`` /
-``*_keys`` field (nested ones included) of every exported model and fails on one
-that is not declared (AK-31); at import time a document carrying an undeclared
-``*_key`` path is refused rather than written with a stale key that could name a
+``test_tenant_export_covers_the_inventory.py`` derives every ``*_key`` /
+``*_keys`` / ``attachment_id`` field and every ``{kind|collection, key}`` object
+(nested ones included) of every exported model and fails on one that is not
+declared (AK-31, F-61); a field without a fixed shape needs a reference of its own
+or a reason in :attr:`FREE_FORM_FIELDS`. At import time a document carrying an
+undeclared path is refused rather than written with a stale key that could name a
 row of another tenant in the target database.
 
 **The archive format** (``kamerplanter-tenant-export/1``): one ZIP with
@@ -54,7 +56,7 @@ import json
 import re
 import zipfile
 import zlib
-from collections.abc import Generator, Iterable, Iterator
+from collections.abc import Callable, Collection, Generator, Iterable, Iterator
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import IO, Any, Literal
@@ -152,6 +154,17 @@ class TenantReference(BaseModel):
     #: resolves it against the archive and the target's catalogue, but a key found in neither is cleared and counted
     #: (``nulled_references``) instead of refusing the archive (REQ-056 §8.4 step 1).
     provenance: bool = False
+    #: ``polymorphic`` only: the path is the ``key`` of an object that names its target itself (``{kind, key}``,
+    #: ``{collection, key}``), so the discriminator is read there. A key found nowhere empties the **whole** object and
+    #: is counted: half of it would be a reference without a target (F-61). Into a catalogue it refuses first.
+    whole_object: bool = False
+    #: ``attachment``: the model needs a value, so a key found nowhere becomes a fresh one that names no document.
+    #: ``history``: the model needs a value, so the export writes an empty text.
+    required: bool = False
+    #: What was given (F-61). Deleting a product keeps the rows that name it, so the **export** empties a key its own
+    #: installation no longer has and counts it (:func:`settle_history`). A key still in the archive names a product
+    #: the source had: one the target lacks refuses like every catalogue entry (operator decision, #3393).
+    history: bool = False
 
 
 def _internal(*targets: str) -> TenantReference:
@@ -160,6 +173,10 @@ def _internal(*targets: str) -> TenantReference:
 
 def _provenance(*targets: str) -> TenantReference:
     return TenantReference(kind="internal", targets=targets, provenance=True)
+
+
+def _history(*targets: str, required: bool = False) -> TenantReference:
+    return TenantReference(kind="internal", targets=targets, history=True, required=required)
 
 
 def _global(*targets: str) -> TenantReference:
@@ -172,6 +189,10 @@ def _opaque(reason: str) -> TenantReference:
 
 def _polymorphic(discriminator: str, **by_value: str) -> TenantReference:
     return TenantReference(kind="polymorphic", discriminator=discriminator, by_value=by_value)
+
+
+def _object(discriminator: str, **by_value: str) -> TenantReference:
+    return TenantReference(kind="polymorphic", discriminator=discriminator, by_value=by_value, whole_object=True)
 
 
 _ACCOUNT_REF = TenantReference(kind="account")
@@ -442,6 +463,10 @@ class TenantExportEngine:
     #: new key, so it rewrites the attribute with it (#3468).
     EDGE_KEY_ATTRIBUTES: dict[str, str] = {"propagation_event_key": "propagation_events"}
 
+    #: Edge collections whose ``_to`` only says what a row was copied from: a missing one leaves the edge out instead of
+    #: refusing the archive, like the *provenance* field beside it (``nutrient_plans.cloned_from_key``, F-61).
+    PROVENANCE_EDGES: frozenset[str] = frozenset({"cloned_from"})
+
     #: Fields an export removes before a row leaves the installation (SEC-005): an encrypted secret
     #: or a reference to one is configured anew in the target. Dot paths; lists are walked.
     REDACTED_FIELDS: dict[str, tuple[str, ...]] = {
@@ -449,6 +474,8 @@ class TenantExportEngine:
         # No secret: the record a phase change is undone by (REQ-013 §4.3b) is good for 24 hours in the garden it was
         # written in, and names rows that may be gone by the time of the import.
         "phase_histories": ("run_transition",),
+        # No secret: it names a row migration v0123 stamped *here*; its ``down`` must not empty an imported row.
+        "task_templates": ("tenant_key_stamped_by",),
     }
 
     #: Field names that look like a secret (``*_ref``, ``*token*``, ``*secret*``, ``*encrypted*``,
@@ -462,6 +489,21 @@ class TenantExportEngine:
         "ppfd_ref": "a reference PPFD value of a lamp in µmol/m²/s (REQ-053 §9.8), a number, not an id",
         "product_ref": "{kind, key} of a product document of a care event (REQ-053 §20.10), not a credential",
         "source_ref": "{collection, key} of the event a care event mirrors (REQ-053 §20.10), not a credential",
+    }
+
+    #: Fields without a fixed shape that hold no reference, with the reason (F-61). The guard
+    #: ``test_tenant_export_covers_the_inventory.py`` fails on a free dictionary of an exported model that is neither
+    #: here nor declared as a reference.
+    FREE_FORM_FIELDS: dict[str, dict[str, str]] = {
+        "activities": {"recovery_days_by_species": "days by species *name*, as the seed and the editor write it"},
+        "care_events": {"measurements": "values of a lab or EC measurement (``Measurement``), no key among them"},
+        "cultivars": {"phase_watering_overrides": "days by phase *name*"},
+        "harvest_observations": {"measurements": "values a person typed in"},
+        "inspections": {"environmental_conditions": "values a person typed in"},
+        "pest_detections": {"findings.common_names_i18n": "names by language code"},
+        "plant_diary_entries": {"measurements": "values a person typed in"},
+        "species": {"common_names_i18n": "names by language code"},
+        "substrates": {"composition": "shares by component name"},
     }
 
     #: Inventory collections whose global rows carry an empty ``tenant_key`` beside tenant-owned rows:
@@ -526,13 +568,13 @@ class TenantExportEngine:
         "matched_species_key": _internal("species"),
         "cultivar_key": _internal("cultivars"),
         "fertilizer_key": _internal("fertilizers"),
-        "product_key": _internal("fertilizers"),
+        "product_key": _history("fertilizers"),
         "substrate_key": _internal("substrates"),
         "nutrient_plan_key": _internal("nutrient_plans"),
         "default_nutrient_plan_key": _internal("nutrient_plans"),
         "activity_key": _internal("activities"),
         "workflow_template_key": _internal("workflow_templates"),
-        "source_workflow_key": _internal("workflow_templates"),
+        "source_workflow_key": _provenance("workflow_templates"),
         "workflow_phase_key": _internal("workflow_phases"),
         # Work
         "task_key": _internal("tasks"),
@@ -584,7 +626,7 @@ class TenantExportEngine:
         # spec/privacy 08 §3.4 / 09 §5 (v0111): the keyed performer/author fields are account keys. Declared by
         # hand while ErasureEngine.EXCLUDED_USER_REFERENCES (not a rule) holds them: account_fields() reads the
         # rules only. A null — every stored value until PRIV-E13 — passes the import unchanged.
-        "nutrient_plans": {"cloned_from_key": _internal("nutrient_plans"), "author_user_key": _ACCOUNT_REF},
+        "nutrient_plans": {"cloned_from_key": _provenance("nutrient_plans"), "author_user_key": _ACCOUNT_REF},
         "nutrient_plan_phase_entries": {
             "plan_key": _internal("nutrient_plans"),
             "delivery_channels.fertilizer_dosages.fertilizer_key": _internal("fertilizers"),
@@ -598,7 +640,7 @@ class TenantExportEngine:
             "soil_profile.substrate_key": _provenance("substrates"),
             "template_key": _provenance("bed_templates"),
         },
-        "task_templates": {"source_template_key": _internal("task_templates")},
+        "task_templates": {"source_template_key": _provenance("task_templates")},
         # REQ-053 §20.10 (WP 1.9): the supersede chain of the care log points within the collection.
         "care_events": {
             "supersedes_key": _internal("care_events"),
@@ -606,6 +648,17 @@ class TenantExportEngine:
             # WP 3.4 (#2394): a backfilled year names the family (global catalogue) and, optionally, the species.
             "rotation_entry.family_key": _global("botanical_families"),
             "rotation_entry.species_key": _internal("species"),
+            # F-61: the product and the mirrored document are named by a pair. The product is history (its label stays
+            # beside it).
+            "product_ref.key": _object("kind", fertilizer="fertilizers").model_copy(update={"history": True}),
+            "source_ref.key": _object(
+                "collection",
+                watering_events="watering_events",
+                feeding_events="feeding_events",
+                treatment_applications="treatment_applications",
+                harvest_batches="harvest_batches",
+                care_confirmations="care_confirmations",
+            ),
         },
         # REQ-053 §20.11 (WP 7.1, #2467): a zone's water source is a garden object of the same site.
         "irrigation_zones": {"water_source_key": _internal("garden_objects")},
@@ -642,24 +695,37 @@ class TenantExportEngine:
         "burping_events": {"batch_key": _internal("post_harvest_batches")},
         "propagation_events": {"batch_key": _internal("propagation_batches")},
         "tank_fill_events": {
-            "fertilizers_used.product_key": _internal("fertilizers"),
+            "fertilizers_used.product_key": _history("fertilizers"),
             "performed_by_user_key": _ACCOUNT_REF,
         },
         "watering_events": {
-            "fertilizers_used.product_key": _internal("fertilizers"),
+            "fertilizers_used.product_key": _history("fertilizers"),
             "performed_by_user_key": _ACCOUNT_REF,
         },
         "maintenance_logs": {"performed_by_user_key": _ACCOUNT_REF},
         "feeding_events": {
-            "fertilizers_used.fertilizer_key": _internal("fertilizers"),
+            "fertilizers_used.fertilizer_key": _history("fertilizers", required=True),
             "performed_by_user_key": _ACCOUNT_REF,
         },
         "watering_logs": {
-            "fertilizers_used.fertilizer_key": _internal("fertilizers"),
+            "fertilizers_used.fertilizer_key": _history("fertilizers", required=True),
             "performed_by_user_key": _ACCOUNT_REF,
         },
-        "workflow_templates": {"created_by_user_key": _ACCOUNT_REF},
-        "plant_diary_entries": {"environment.sensor_key": _internal("sensors")},
+        "workflow_templates": {
+            "created_by_user_key": _ACCOUNT_REF,
+            # A generated plan carries the key of the species' phase sequence, or of its lifecycle config where it has
+            # none (``ActivityPlanService._species_lifecycle_keys``); the copy of a garden keeps it (F-61).
+            "lifecycle_key": _global("phase_sequences", "lifecycle_configs"),
+        },
+        "plant_diary_entries": {
+            "environment.sensor_key": _internal("sensors"),
+            "analysis.analyzed_photo_ids": _ATTACHMENT_REF,
+        },
+        "pest_image_contributions": {
+            "attachment_id": TenantReference(kind="attachment", targets=("attachments",), required=True)
+        },
+        # The account that switched the device by hand; no account erasure rule names the field, so it is stated here.
+        "control_events": {"triggered_by_user": _ACCOUNT_REF},
         "inspections": {"findings.disease_key": _global("diseases"), "findings.pest_key": _global("pests")},
         "pest_detections": {
             "findings.matched_beneficial_key": _global("beneficials"),
@@ -742,6 +808,7 @@ class TenantExportEngine:
                 reference: TenantReference = ref
                 by_value: dict[str, str] = reference.by_value
                 cls._require_provenance_contract(f"{collection}.{path}", reference)
+                cls._require_shape_contract(f"{collection}.{path}", reference)
                 for target in reference.targets:
                     if reference.kind == "global" and target not in catalogues:
                         raise ValueError(f"{collection}.{path}: '{target}' is not a global catalogue")
@@ -750,6 +817,20 @@ class TenantExportEngine:
                 for target in by_value.values():
                     if target not in exported:
                         raise ValueError(f"{collection}.{path}: '{target}' is not carried by the archive")
+        for attribute, target in cls.EDGE_KEY_ATTRIBUTES.items():
+            if target not in exported:
+                raise ValueError(f"edge attribute {attribute}: '{target}' is not carried by the archive")
+
+    @staticmethod
+    def _require_shape_contract(where: str, reference: TenantReference) -> None:
+        """``whole_object`` and ``required`` only where the import applies them; anywhere else they would do nothing."""
+        names_itself = reference.kind == "polymorphic" and reference.discriminator and where.count(".") > 1
+        if reference.whole_object and not (names_itself and where.endswith(".key")):
+            raise ValueError(f"{where}: whole_object needs the 'key' of an object that names its target")
+        if reference.required and reference.kind != "attachment" and not reference.history:
+            raise ValueError(f"{where}: required needs kind 'attachment' or history, not '{reference.kind}'")
+        if reference.history and not (reference.kind == "internal" or reference.whole_object):
+            raise ValueError(f"{where}: history needs kind 'internal' or whole_object, not '{reference.kind}'")
 
     @classmethod
     def _require_provenance_contract(cls, where: str, reference: TenantReference) -> None:
@@ -787,15 +868,21 @@ class TenantExportEngine:
 
     @staticmethod
     def looks_like_reference(name: str) -> bool:
-        """The shape of a field the import must know: ``*_key`` / ``*_keys``."""
-        return name.endswith(("_key", "_keys"))
+        """The name of a field the import must know: ``*_key(s)``, ``*attachment_id(s)``, ``*photo_id(s)``."""
+        return name.endswith(("_key", "_keys", "attachment_id", "attachment_ids", "photo_id", "photo_ids"))
+
+    @staticmethod
+    def names_its_target(fields: Collection[str]) -> bool:
+        """Whether an object with these *fields* is a reference by itself: ``{kind, key}`` or ``{collection, key}``."""
+        return "key" in fields and ("kind" in fields or "collection" in fields)
 
     @classmethod
     def undeclared_reference_paths(cls, collection: str, document: dict[str, Any]) -> list[str]:
-        """Every ``*_key``/``*_keys`` path in *document* the declarations do not cover (sorted)."""
+        """Every reference path in *document* the declarations do not cover (sorted): a name of
+        :meth:`looks_like_reference`, or the ``key`` of an object that names its target."""
         declared = set(cls.references_of(collection))
         found: set[str] = set()
-        _collect_key_paths(document, "", declared, found)
+        _collect_key_paths(document, "", declared, found, frozenset(cls.FREE_FORM_FIELDS.get(collection, {})))
         return sorted(found)
 
     # ── manifest ──────────────────────────────────────────────────────
@@ -816,15 +903,25 @@ class TenantExportEngine:
         return rows
 
 
-def _collect_key_paths(value: Any, prefix: str, declared: set[str], found: set[str]) -> None:
-    """Add to *found* every ``*_key``/``*_keys`` path under *value* that *declared* does not hold."""
+def _collect_key_paths(
+    value: Any, prefix: str, declared: set[str], found: set[str], free_form: frozenset[str], *, typed_in: bool = False
+) -> None:
+    """Add to *found* every reference path under *value* that *declared* does not hold.
+
+    In a *free_form* field (*typed_in*) a ``kind`` beside a ``key`` is a person's own wording, not an object that names
+    its target; a ``*_key`` name counts there as everywhere.
+    """
     if isinstance(value, list):
         for inner in value:
-            _collect_key_paths(inner, prefix, declared, found)
+            _collect_key_paths(inner, prefix, declared, found, free_form, typed_in=typed_in)
         return
     if not isinstance(value, dict):
         return
     mapping: dict[str, Any] = value
+    if prefix and not typed_in and mapping.get("key") and TenantExportEngine.names_its_target(mapping):
+        path = f"{prefix}key"
+        if path not in declared:
+            found.add(path)
     for name, inner in mapping.items():
         label: str = str(name)
         if label[:1] == "_":
@@ -832,7 +929,7 @@ def _collect_key_paths(value: Any, prefix: str, declared: set[str], found: set[s
         path = f"{prefix}{label}"
         if TenantExportEngine.looks_like_reference(label) and path not in declared:
             found.add(path)
-        _collect_key_paths(inner, f"{path}.", declared, found)
+        _collect_key_paths(inner, f"{path}.", declared, found, free_form, typed_in=typed_in or path in free_form)
 
 
 # ── serialisation ─────────────────────────────────────────────────────
@@ -858,6 +955,66 @@ def archive_document(document: dict[str, Any], *, collection: str | None = None)
         dotted: str = path
         kept = _without(kept, dotted.split("."))
     return kept
+
+
+def _history_of(collection: str) -> list[tuple[list[str], TenantReference]]:
+    refs = TenantExportEngine.references_of(collection)
+    return [(path.split("."), ref) for path, ref in refs.items() if ref.history]
+
+
+def history_keys(collection: str, document: dict[str, Any]) -> dict[str, set[str]]:
+    """Catalogue -> the keys the history references of *document* name (F-61)."""
+    named: dict[str, set[str]] = {}
+    for segments, reference in _history_of(collection):
+
+        def note(value: Any, reference: TenantReference = reference, field: str = segments[-1]) -> Any:
+            for target, key in _history_target(value, reference, field):
+                named.setdefault(target, set()).add(key)
+            return value
+
+        _replaced(document, segments[:-1] if reference.whole_object else segments, note)
+    return named
+
+
+def settle_history(collection: str, document: dict[str, Any], known: dict[str, set[str]]) -> tuple[dict[str, Any], int]:
+    """A copy of *document* without the history references that are in no *known* row, and how many were emptied.
+
+    The export calls it with the rows of its own installation, so the archive states what was gone at the source.
+    """
+    emptied = 0
+    for segments, reference in _history_of(collection):
+
+        def settle(value: Any, reference: TenantReference = reference, field: str = segments[-1]) -> Any:
+            nonlocal emptied
+            if all(key in known.get(target, set()) for target, key in _history_target(value, reference, field)):
+                return value
+            emptied += 1
+            return "" if reference.required else None
+
+        document = _replaced(document, segments[:-1] if reference.whole_object else segments, settle)
+    return document, emptied
+
+
+def _history_target(value: Any, reference: TenantReference, field: str) -> list[tuple[str, str]]:
+    """``[(catalogue, key)]`` of one stored value, or ``[]`` when it names no product."""
+    if not reference.whole_object:
+        target, key = reference.targets[0], value
+    elif isinstance(value, dict):
+        target, key = reference.by_value.get(str(value.get(reference.discriminator or "")), ""), value.get(field)
+    else:
+        return []
+    return [(target, key)] if target and isinstance(key, str) and key else []
+
+
+def _replaced(node: Any, segments: list[str], change: Callable[[Any], Any]) -> Any:
+    """A copy of *node* with *change* applied to the value at *segments* (lists are walked transparently)."""
+    if isinstance(node, list):
+        return [_replaced(item, segments, change) for item in node]
+    if not segments:
+        return change(node)
+    if not isinstance(node, dict) or segments[0] not in node:
+        return node
+    return {**node, segments[0]: _replaced(node[segments[0]], segments[1:], change)}
 
 
 def _without(node: Any, segments: list[str]) -> Any:

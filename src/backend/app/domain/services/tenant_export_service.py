@@ -151,9 +151,11 @@ from app.domain.engines.tenant_export_engine import (
     TenantArchiveWriter,
     TenantExportEngine,
     archive_document,
+    history_keys,
     iter_archive_readings,
     read_tenant_archive,
     readings_csv_rows,
+    settle_history,
 )
 from app.domain.engines.tenant_import_engine import TenantImportEngine, new_document_key
 from app.domain.engines.tenant_readings_engine import (
@@ -771,13 +773,14 @@ class TenantExportService:
             parent_keys: dict[str, list[str]] = {}
             parents = {p.collection for e in TenantExportEngine.exported_entries() for p in e.parents}
             attachments: list[dict[str, Any]] = []
+            history = _History(self._store, tenant_key, present)
             for entry in TenantExportEngine.exported_entries():
                 if entry.collection not in present:
                     continue
                 keys: list[str] = []
                 writer.write_lines(
                     f"collections/{entry.collection}.jsonl",
-                    self._pages(entry, tenant_key, parent_keys, keys, attachments, beat),
+                    self._pages(entry, tenant_key, parent_keys, keys, attachments, history, beat),
                 )
                 exported_ids.update(f"{entry.collection}/{key}" for key in keys)
                 if entry.collection in parents:
@@ -805,7 +808,10 @@ class TenantExportService:
                         "series": ["raw", "hourly", "daily"],
                     }
                 }
-            return writer.finish(manifest, signing_key=self._signing_key)
+            counts = writer.finish(manifest, signing_key=self._signing_key)
+            if history.emptied:
+                counts["nulled_references"] = history.emptied
+            return counts
         except BaseException:
             writer.abort()
             raise
@@ -817,6 +823,7 @@ class TenantExportService:
         parent_keys: dict[str, list[str]],
         keys: list[str],
         attachments: list[dict[str, Any]],
+        history: _History,
         beat: Callable[[], None],
     ) -> Iterator[list[dict[str, Any]]]:
         """The tenant's rows of *entry*, page by page, as the archive carries them; records keys and attachments."""
@@ -827,7 +834,8 @@ class TenantExportService:
             if entry.collection == "attachments":
                 attachments.extend(page)
             beat()
-            yield [archive_document(doc, collection=entry.collection) for doc in page]
+            rows = [archive_document(doc, collection=entry.collection) for doc in page]
+            yield history.settled(entry.collection, rows)
 
     def _write_edges(self, writer: TenantArchiveWriter, exported_ids: set[str], beat: Callable[[], None]) -> None:
         """Every edge with both ends in the archive, or one end in it and the other a global catalogue row."""
@@ -2501,6 +2509,45 @@ class TenantExportService:
                 logger.warning("tenant_import.sweep_upload_delete_failed", error_type=type(exc).__name__)
         logger.warning("tenant_import.abandoned", tenant=log_tenant(target or ""))
         return True
+
+
+class _History:
+    """Empties the products this installation no longer has from the rows of one export, and counts them (F-61)."""
+
+    def __init__(self, store: ITenantDataStore, tenant_key: str, present: set[str]) -> None:
+        self._store = store
+        self._tenant_key = tenant_key
+        self._present = present
+        self._own: dict[str, set[str]] = {}
+        self.emptied = 0
+
+    def settled(self, collection: str, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        named: dict[str, set[str]] = {}
+        for row in rows:
+            for target, keys in history_keys(collection, row).items():
+                named.setdefault(target, set()).update(keys)
+        if not named:
+            return rows
+        known = {target: self._known(target, keys) for target, keys in named.items()}
+        settled: list[dict[str, Any]] = []
+        for row in rows:
+            kept, emptied = settle_history(collection, row, known)
+            settled.append(kept)
+            self.emptied += emptied
+        return settled
+
+    def _known(self, target: str, keys: set[str]) -> set[str]:
+        if target not in self._own:
+            self._own[target] = self._own_keys(target)
+        others = sorted(keys - self._own[target])
+        return self._own[target] | self._store.existing_global_keys(target, others)
+
+    def _own_keys(self, target: str) -> set[str]:
+        entry = next(e for e in TenantExportEngine.exported_entries() if e.collection == target)
+        if target not in self._present:
+            return set()
+        pages = self._store.iter_tenant_rows(entry, tenant_key=self._tenant_key, parent_keys={}, page_size=PAGE_SIZE)
+        return {str(doc["_key"]) for page in pages for doc in page}
 
 
 def _failure_text(text: str, limit: int) -> str:

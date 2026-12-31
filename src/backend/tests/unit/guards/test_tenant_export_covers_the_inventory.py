@@ -12,15 +12,20 @@ than remembered:
 * **Which fields are references (AK-31).** An import gives every document a new
   key, so every field naming another document must be rewritten. The models of
   every exported collection are read (the #1708 derivation maps collections to
-  models), every ``*_key`` / ``*_keys`` field — nested ones through lists and
-  sub-models included — must have a declaration in
-  :meth:`TenantExportEngine.references_of`. An undeclared one would be written
+  models), every ``*_key`` / ``*_keys`` / ``*attachment_id`` field and every object
+  that names its target itself (``{kind|collection, key}``, F-61) — nested ones
+  through lists and sub-models included — must have a declaration in
+  :meth:`TenantExportEngine.references_of`. A field without a fixed shape
+  (``dict[str, Any]``) hides what is in it from this reading, so each one needs a
+  declared reference below it or a reason in
+  :attr:`TenantExportEngine.FREE_FORM_FIELDS`. An undeclared one would be written
   unchanged by an import, pointing at whatever row of whatever tenant carries
   that key in the target database; the import refuses such a document at run
   time as well (``IMPORT_UNDECLARED_REFERENCE``).
 
 What this does not see: a field written by raw AQL that no model declares (the
-run-time refusal covers it), and a reference whose name does not end in ``_key``
+run-time refusal covers it), a key written into a text (a watering-plan task's name
+is followed by hand, ``_rename_plan_task``), and a reference by any other name
 (``photo_refs`` and the account fields like ``created_by`` are declared by hand
 and from the account erasure respectively).
 """
@@ -35,7 +40,7 @@ from collections.abc import Mapping
 from pathlib import Path
 
 import pytest
-from pydantic import BaseModel
+from pydantic import BaseModel, create_model
 
 from app.domain.engines.tenant_document_check import DOCUMENT_MODELS, UNCHECKED_COLLECTIONS, UNCHECKED_MODELS
 from app.domain.engines.tenant_erasure_engine import TenantErasureEngine
@@ -78,8 +83,13 @@ def _inner_models(annotation: object) -> list[type[BaseModel]]:
 
 
 def reference_paths(model: type[BaseModel], prefix: str = "", seen: frozenset[type] = frozenset()) -> set[str]:
-    """Every ``*_key`` / ``*_keys`` field path of *model*, through nested models and lists."""
+    """Every reference path of *model*, through nested models and lists: a name of ``looks_like_reference``, or the
+    ``key`` of a nested object that names its target (``{kind|collection, key}``)."""
     paths: set[str] = set()
+    if prefix and TenantExportEngine.names_its_target(
+        {field.alias or name for name, field in model.model_fields.items()}
+    ):
+        paths.add(f"{prefix}key")
     for name, field in model.model_fields.items():
         alias = field.alias or name
         if alias.startswith("_"):
@@ -96,6 +106,42 @@ def reference_paths(model: type[BaseModel], prefix: str = "", seen: frozenset[ty
 def undeclared_findings(collection: str, paths: set[str]) -> list[str]:
     declared = TenantExportEngine.references_of(collection)
     return [f"{collection}.{path}: not declared as a reference (or opaque)" for path in sorted(paths - set(declared))]
+
+
+def _is_free(annotation: object) -> bool:
+    """Whether *annotation* admits keys or values its type does not fix: ``Any``, ``dict``, ``dict[str, …]``."""
+    if annotation in (typing.Any, object, dict, list):
+        return True
+    args = typing.get_args(annotation)
+    origin = typing.get_origin(annotation)
+    if origin is dict:
+        return typing.get_origin(args[0]) is not typing.Literal or _is_free(args[1])
+    if origin is typing.Annotated:
+        return _is_free(args[0])
+    return origin is not typing.Literal and any(_is_free(arg) for arg in args)
+
+
+def free_form_paths(model: type[BaseModel], prefix: str = "", seen: frozenset[type] = frozenset()) -> set[str]:
+    """Every field path of *model* whose content the model does not describe, through nested models and lists."""
+    paths: set[str] = set()
+    for name, field in model.model_fields.items():
+        path = f"{prefix}{field.alias or name}"
+        if _is_free(field.annotation):
+            paths.add(path)
+        for inner in _inner_models(field.annotation):
+            if inner not in seen:
+                paths |= free_form_paths(inner, f"{path}.", seen | {model})
+    return paths
+
+
+def undecided_free_form_findings(collection: str, paths: set[str]) -> list[str]:
+    declared = TenantExportEngine.references_of(collection)
+    decided = TenantExportEngine.FREE_FORM_FIELDS.get(collection, {})
+    return [
+        f"{collection}.{path}: holds anything - declare the reference in it or say why there is none (FREE_FORM_FIELDS)"
+        for path in sorted(paths)
+        if path not in decided and not any(str(ref).startswith(f"{path}.") for ref in declared)
+    ]
 
 
 @pytest.fixture(scope="module")
@@ -164,6 +210,35 @@ class TestEveryReferenceIsDeclared:
         paths = set().union(*(reference_paths(cls) for cls in models_by_collection["nutrient_plan_phase_entries"]))
         assert "delivery_channels.fertilizer_dosages.fertilizer_key" in paths
 
+    def test_every_free_form_field_is_decided(self, models_by_collection) -> None:
+        """F-61 — ``product_ref`` and ``source_ref`` are ``dict[str, Any]``: no name in the model says they are keys."""
+        findings: list[str] = []
+        for collection, classes in models_by_collection.items():
+            for cls in classes:
+                findings += undecided_free_form_findings(collection, free_form_paths(cls))
+        assert findings == [], "\n".join(findings)
+
+    def test_no_free_form_decision_is_stale(self, models_by_collection) -> None:
+        for collection, decisions in TenantExportEngine.FREE_FORM_FIELDS.items():
+            paths = set().union(*(free_form_paths(cls) for cls in models_by_collection[collection]))
+            assert set(decisions) <= paths, collection
+            assert all(reason.strip() for reason in decisions.values())
+
+    def test_the_care_log_can_follow_every_document_a_line_is_written_for(self) -> None:
+        """A collection a writer points ``source_ref`` at and the import does not know would be emptied silently."""
+        from app.data_access.arango.care_event_repository import WITHDRAWABLE_DOCUMENTS
+        from app.domain.engines.care_event_backfill_mapper import SOURCE_COLLECTIONS
+
+        known = TenantExportEngine.references_of("care_events")["source_ref.key"].by_value
+        assert set(known) == set(SOURCE_COLLECTIONS) | set(WITHDRAWABLE_DOCUMENTS)
+        assert all(value == collection for value, collection in known.items())
+
+    def test_the_products_of_a_care_event_are_the_ones_the_import_knows(self) -> None:
+        from app.domain.models.care_event import ProductRef
+
+        known = TenantExportEngine.references_of("care_events")["product_ref.key"].by_value
+        assert set(known) == set(typing.get_args(ProductRef.model_fields["kind"].annotation))
+
 
 class TestTheDetectorFires:
     def test_a_new_inventory_collection_needs_a_decision(self) -> None:
@@ -181,6 +256,42 @@ class TestTheDetectorFires:
 
         assert undeclared_findings("sites", reference_paths(Outer)) == [
             "sites.parts.brand_new_key: not declared as a reference (or opaque)"
+        ]
+
+    @pytest.mark.parametrize("discriminator", ["kind", "collection"])
+    def test_an_undeclared_object_of_kind_and_key_is_found(self, discriminator: str) -> None:
+        """F-61 acceptance-5 — nested in a model inside a list as well."""
+        named = create_model("Named", **{discriminator: (str, ...), "key": (str, ...)})
+        holder = create_model("Holder", target=(named | None, None))
+        outer = create_model("Outer", origin=(named, ...), links=(list[holder], []))
+
+        assert undeclared_findings("sites", reference_paths(outer)) == [
+            "sites.links.target.key: not declared as a reference (or opaque)",
+            "sites.origin.key: not declared as a reference (or opaque)",
+        ]
+
+    def test_an_undeclared_attachment_is_found(self) -> None:
+        class Outer(BaseModel):
+            cover_attachment_id: str
+            looked_at_photo_ids: list[str] = []
+
+        assert undeclared_findings("sites", reference_paths(Outer)) == [
+            "sites.cover_attachment_id: not declared as a reference (or opaque)",
+            "sites.looked_at_photo_ids: not declared as a reference (or opaque)",
+        ]
+
+    def test_an_undecided_free_form_field_is_found(self) -> None:
+        class Inner(BaseModel):
+            origin: dict[str, typing.Any] | None = None
+
+        class Outer(BaseModel):
+            parts: list[Inner] = []
+            extras: list[dict] = []
+            named: dict[typing.Literal["a"], int] = {}
+
+        assert [f.split(":")[0] for f in undecided_free_form_findings("sites", free_form_paths(Outer))] == [
+            "sites.extras",
+            "sites.parts.origin",
         ]
 
 
@@ -276,7 +387,35 @@ class TestTheProvenanceContract:
             for path, ref in refs.items()
             if ref.provenance
         }
-        assert paths == {"locations.template_key", "locations.soil_profile.substrate_key"}
+        assert paths == {
+            "locations.template_key",
+            "locations.soil_profile.substrate_key",
+            # F-61: what a plan, a workflow or a task template was copied from.
+            "*.source_workflow_key",
+            "nutrient_plans.cloned_from_key",
+            "task_templates.source_template_key",
+        }
+        assert {"cloned_from"} == TenantExportEngine.PROVENANCE_EDGES
+
+    def test_the_history_paths_are_exactly_the_reviewed_ones(self) -> None:
+        """What the export empties when its own installation no longer has it (F-61)."""
+        paths = {
+            f"{collection}.{path}"
+            for collection, refs in (
+                ("*", TenantExportEngine.FIELD_REFERENCES),
+                *TenantExportEngine.COLLECTION_REFERENCES.items(),
+            )
+            for path, ref in refs.items()
+            if ref.history
+        }
+        assert paths == {
+            "*.product_key",
+            "care_events.product_ref.key",
+            "feeding_events.fertilizers_used.fertilizer_key",
+            "tank_fill_events.fertilizers_used.product_key",
+            "watering_events.fertilizers_used.product_key",
+            "watering_logs.fertilizers_used.fertilizer_key",
+        }
 
     def test_a_provenance_reference_outside_a_hybrid_catalogue_fails_validation(self, monkeypatch) -> None:
         refs = {**TenantExportEngine.COLLECTION_REFERENCES}

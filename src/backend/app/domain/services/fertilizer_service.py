@@ -4,7 +4,7 @@ from typing import Any
 from pydantic import ValidationError as PydanticValidationError
 
 from app.common.enums import NutrientDemandLevel, TenantRole
-from app.common.exceptions import ForbiddenError, NotFoundError, ValidationError
+from app.common.exceptions import ForbiddenError, NotFoundError, ResourceInUseError, ValidationError
 from app.common.types import FertilizerKey, FertilizerStockKey
 from app.domain.engines.area_dosing_engine import AreaDosingCalculator, AreaDosingResult
 from app.domain.engines.membership_engine import MembershipEngine
@@ -156,6 +156,13 @@ class FertilizerService:
             is_platform_admin=is_platform_admin,
             can_role_write=MembershipEngine.can_delete_resource,
         )
+        # A plan is applied: a dose without its product would make it wrong, and the garden could not be exported
+        # (F-61). What was given stays readable without the product, so history does not block the delete.
+        names, others = self._repo.plans_dosing(key, tenant_key=tenant_key)
+        if names or others:
+            used_by = [f"nutrient plan(s) {', '.join(f"'{name}'" for name in names)}"] if names else []
+            used_by += [f"{others} plan(s) of other tenants"] if others else []
+            raise ResourceInUseError("Fertilizer", f"still dosed by {' and '.join(used_by)}")
         return self._repo.delete(key)
 
     # ── Stock CRUD ───────────────────────────────────────────────────

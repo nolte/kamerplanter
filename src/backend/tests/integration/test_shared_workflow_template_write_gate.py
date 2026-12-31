@@ -97,14 +97,58 @@ def test_the_phase_and_template_routes_do_not_write_into_a_shared_plan(env) -> N
     assert _doc(env, "task_templates", tt)["name"] == "Water"
 
 
+def _unstamp(env, key: str) -> None:
+    env.db.collection("task_templates").update({"_key": key, "tenant_key": ""})
+
+
+@pytest.mark.parametrize("role", ["viewer", "grower", "lead"])
+def test_an_unstamped_step_of_a_foreign_plan_is_not_found(env, role: str) -> None:
+    """F-61: the steps of a garden's own plan copy were written without an owner; the plan names it."""
+    _, _, tt = _plan(env, "tenant-alice")
+    _unstamp(env, tt)
+    env.caller.as_b(role)
+
+    answers = {
+        "read": env.client.get(f"{BASE}/templates/{tt}").status_code,
+        "unknown": env.client.get(f"{BASE}/templates/no-such-step").status_code,
+    }
+    if role == "lead":
+        answers["write"] = env.client.put(f"{BASE}/templates/{tt}", json={"name": "Hijacked"}).status_code
+        answers["delete"] = env.client.delete(f"{BASE}/templates/{tt}").status_code
+
+    assert set(answers.values()) == {404}, answers
+    assert _doc(env, "task_templates", tt)["name"] == "Water"
+
+
+def test_the_owner_of_the_plan_keeps_an_unstamped_step(env) -> None:
+    _, _, tt = _plan(env, "tenant-bob")
+    _unstamp(env, tt)
+    env.caller.as_b()
+
+    assert env.client.get(f"{BASE}/templates/{tt}").status_code == 200
+    assert env.client.put(f"{BASE}/templates/{tt}", json={"name": "T2"}).status_code == 200
+    assert _doc(env, "task_templates", tt)["tenant_key"] == "tenant-bob"
+
+
+def test_an_unstamped_step_is_shared_only_below_a_shared_plan(env) -> None:
+    _, _, shared = _plan(env)
+    gone, _, orphan = _plan(env, "tenant-alice")
+    _unstamp(env, orphan)
+    env.db.collection("workflow_templates").delete(gone)
+    env.caller.as_b()
+
+    assert env.client.get(f"{BASE}/templates/{shared}").status_code == 200
+    assert env.client.get(f"{BASE}/templates/{orphan}").status_code == 404
+
+
 def test_a_standalone_global_template_is_not_editable(env) -> None:
     from app.data_access.arango import collections as col
     from app.domain.models.task import TaskTemplate
 
     put(env.db, col.TASK_TEMPLATES, TaskTemplate(_key="tt-orphan", tenant_key="", name="Orphan"))
     env.caller.as_b()
-    assert env.client.put(f"{BASE}/templates/tt-orphan", json={"name": "Hijacked"}).status_code == 403
-    assert env.client.delete(f"{BASE}/templates/tt-orphan").status_code == 403
+    assert env.client.put(f"{BASE}/templates/tt-orphan", json={"name": "Hijacked"}).status_code == 404
+    assert env.client.delete(f"{BASE}/templates/tt-orphan").status_code == 404
     assert _doc(env, "task_templates", "tt-orphan")["name"] == "Orphan"
 
 
