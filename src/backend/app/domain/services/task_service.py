@@ -26,6 +26,7 @@ from app.common.exceptions import (
     WriteConflictError,
 )
 from app.common.log_privacy import log_tenant
+from app.common.source_changes import source_change_batch
 from app.common.tenant_guard import verify_tenant_ownership, verify_tenant_read_access
 from app.domain.engines.dependency_resolver import DependencyResolver
 from app.domain.engines.hst_validator import HSTValidator
@@ -1963,6 +1964,7 @@ class TaskService:
         self._propagate(lambda p: p.on_task_completed(completed))
         self._mirror_care_completion(completed, tenant_key=tenant_key, actor=actor, client_event_id=client_event_id)
 
+    @source_change_batch()
     def complete_task(
         self,
         key: str,
@@ -2038,6 +2040,7 @@ class TaskService:
         updated = self._commit_completions([prepared], [task], tenant_key=tenant_key)[0]
         return updated, task
 
+    @source_change_batch()
     def complete_task_once(
         self,
         key: str,
@@ -2623,6 +2626,7 @@ class TaskService:
     # "not found" text an unknown key produces, so the batch envelope is not a
     # cross-tenant oracle either.
 
+    @source_change_batch()
     def batch_status_change(
         self,
         task_keys: list[str],
@@ -2820,6 +2824,7 @@ class TaskService:
         except Exception as exc:  # noqa: BLE001 — see above; the failure is logged by type, never by text
             logger.error("task_completion.follow_up_failed", task_key=task.key, error_type=type(exc).__name__)
 
+    @source_change_batch()
     def batch_reopen(
         self,
         task_keys: list[str],

@@ -1,11 +1,11 @@
 ---
 number: 9
-status: active
+status: closed
 started: 2026-12-30
-ended: null
+ended: 2026-12-31
 value_statement: Wer mehrere Bereiche pflegt, legt sich je Garten eigene Dashboards mit Ansichten an, wechselt zwischen ihnen und hakt fällige Aufgaben und Pflege-Erinnerungen direkt auf dem Dashboard ab; das bisherige Layout bleibt erhalten.
-artifact_ref: null
-last_commit: c6b857f5c
+artifact_ref: "develop@d79293b2 (PR #3481)"
+last_commit: d79293b2073c8bd79fb9f8bbc8fb37a7f49fb147
 roadmap_items: [R-21]
 features: [F-22, F-23, F-24]
 ---
@@ -55,8 +55,8 @@ den Stand von `develop` beim Start.
 ## Features
 
 - [F-22](../features/dashboard-model-v3.md) — status: done
-- [F-23](../features/dashboard-and-view-management.md) — status: in_progress
-- [F-24](../features/actionable-care-widgets.md) — status: ready
+- [F-23](../features/dashboard-and-view-management.md) — status: done
+- [F-24](../features/actionable-care-widgets.md) — status: done
 
 ## Out of scope
 
@@ -78,4 +78,37 @@ den Stand von `develop` beim Start.
 
 ## Review notes
 
-_Populated by `sprint-review` at closure._
+**Abschluss (2026-12-31): `closed`.** Der Übergang lief über `review` nach
+`closed`, im autonomen Lauf mit Betreiberfreigabe vom selben Tag.
+
+**Stand der Features.** F-22, F-23 und F-24 sind `done`, alle Kriterien sind
+abgehakt. Die Umsetzung liegt mit den PRs #3452 (F-22), #3474 (F-23) und #3481
+(F-24) auf `develop`. Kein Feature wurde aus der Liste genommen; es gibt keinen
+Übertrag.
+
+**Wertnachweis.** `features/dashboard-and-view-management.md`, `acceptance-2`
+(abgehakt). Belegt durch `DashboardPageManage.test.tsx`,
+`test_user_dashboard_service.py` und den Browser-Test TC-045-007. Die übrigen
+Satzteile decken F-23 `acceptance-1`, F-24 `acceptance-1` und `-2` und F-22
+`acceptance-2`.
+
+**Browser-Tests.** `e2e-nightly`, Profil `full`, Lauf 52914290015 auf dem
+Zweig von #3481: grün, 869 Tests, darunter TC-045-007 bis -009 und TC-009-044
+und -045. F-23 `acceptance-1` und `-7` waren bis dahin nur wegen dieses
+ausstehenden Laufs offen.
+
+**Artefakt.** `develop@d79293b2 (PR #3481)`, in der Form der Sprints 3 bis 8.
+Geprüft: `git rev-parse d79293b2` →
+`d79293b2073c8bd79fb9f8bbc8fb37a7f49fb147`;
+`git merge-base --is-ancestor d79293b2 HEAD` → Exit 0.
+
+**Release-Kette.** Skipped: release-notes-curate / release-publish-trigger;
+reason: der Betreiber hat festgelegt, kein Release auszulösen; er stößt die
+Veröffentlichung selbst an.
+
+**Blog-Trigger.** Keine unverbrauchten Zurückstellungen
+(`project/blog-triggers/` gibt es nicht).
+
+**Bekannte Grenze, die offen bleibt.** Das Umbenennen einer Ansicht schickt die
+Namen aller Ansichten; ein gleichzeitiges Umbenennen auf einem anderen Gerät
+geht verloren.

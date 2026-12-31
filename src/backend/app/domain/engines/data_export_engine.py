@@ -365,6 +365,15 @@ class DataExportEngine:
             label="Care log entries you redacted",
             fields=["site_key", "location_key", "category", "performed_at", "redacted_at", "redaction_reason"],
         ),
+        # REQ-055 PS-PRI-051 (F-25): the subject's own activity in the timeline of any tenant's plants. ``actor`` is
+        # the subject's own key and is not repeated; the source document is disclosed by its own entry.
+        DataSourceDefinition(
+            collection="plant_events",
+            tenant_scoped=True,
+            filter_field="actor.user_key",
+            label="Plant events you caused",
+            fields=["_key", "plant_instance_key", "event_type", "occurred_at", "origin", "payload", "created_at"],
+        ),
         # #2976 (REQ-017): the rooting protocols the subject last saved, in any tenant they belong to. The
         # erasure removes the reference (ErasureEngine), so the protocol is disclosed by it (R2 of
         # scripts/check_privacy_inventory.py); the account key itself is not a field of the disclosure.

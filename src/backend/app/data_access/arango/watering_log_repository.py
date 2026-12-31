@@ -1,7 +1,9 @@
 from datetime import UTC, datetime
+from typing import Any, cast
 
 from arango.database import StandardDatabase
 
+from app.common.source_changes import SourceAction
 from app.data_access.arango import collections as col
 from app.data_access.arango.base_repository import BaseArangoRepository
 from app.data_access.arango.fertilizer_repository import visible_fertilizer_labels
@@ -112,8 +114,11 @@ class ArangoWateringLogRepository(BaseArangoRepository[WateringLog], IWateringLo
         result = self._db.collection(col.WATERING_LOGS).update(
             {"_key": key, **fields},
             return_new=True,
+            return_old=True,
         )
-        return WateringLog(**self._from_doc(result["new"]))
+        written = cast(dict[str, Any], result)
+        self._report_change(SourceAction.EDITED, key, written["new"], written.get("old"))
+        return WateringLog(**self._from_doc(written["new"]))
 
     # ── Delete ──────────────────────────────────────────────────────────
 

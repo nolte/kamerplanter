@@ -2528,7 +2528,7 @@ def control_dict_loop(repos: dict[str, InventedRepository]):
 
 
 #: The genuine-gap ceiling of `test_the_unresolved_receiver_count_does_not_grow` (#2039, #3144, #3148); baseline 2217.
-_GENUINE_UNRESOLVED_CEILING = 2278
+_GENUINE_UNRESOLVED_CEILING = 2304
 
 
 class TestTheDetectorTypesWhatIsWrittenDown:
@@ -3872,6 +3872,14 @@ class TestPersistingReadsAreSweptLikeWrites:
         a container is not: one call — ``data = load_yaml(...) or {}`` in
         ``seed_phase_ownership``, ``Any | dict`` — moved external → genuine. Same
         61 of headroom.
+
+        Raised by 26 on 2026-12-31 (F-25), without new headroom: the base measured
+        2274, the branch 2300. Listed call by call, none is a write that hides: 9
+        ``append``/``extend``/``items`` on the plain lists and dicts of the event
+        plan and the transaction, 9 ``get``/``startswith``/``fromkeys`` on stored
+        rows and ``dict``, 5 on a ``date``/``datetime`` or a rebound ``value``, and
+        5 calls of an injected ``Callable`` (two ``dict.fromkeys`` of the erasure
+        executor went away).
         """
         assert genuine_unresolved_call_count() < _GENUINE_UNRESOLVED_CEILING, (
             f"{genuine_unresolved_call_count()} attribute calls resolve to no receiver type and no external "

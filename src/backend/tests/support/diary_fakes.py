@@ -100,6 +100,7 @@ class FakeDiaryRepository:
         if doc is None:
             raise NotFoundError("PlantDiaryEntry", key)
         doc.update(entry.model_dump(by_alias=True, mode="json", exclude_none=True))
+        doc["milestone_kind"] = entry.milestone_kind  # the one field whose None the repository writes
         doc["_key"] = key
         doc["_rev"] = self._next_rev()
         return PlantDiaryEntry(**dict(doc))

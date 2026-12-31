@@ -57,6 +57,10 @@ DECLARED: dict[tuple[str, tuple[str, ...]], str] = {
     (col.LOCATION_ASSIGNMENTS, ("membership_key", "location_key")): (
         "membership_key names one membership of one tenant, so the pair is tenant-scoped by its first field"
     ),
+    (col.PLANT_EVENTS, tuple(col.PLANT_EVENT_SOURCE_INDEX_FIELDS)): (
+        "plant_instance_key names one plant of one tenant, and the event takes its tenant from that plant, so the "
+        "index is tenant-scoped by that field (REQ-055 §11.1, F-25)"
+    ),
     (col.TASKS, tuple(col.CARE_TASK_DEDUP_INDEX_FIELDS)): (
         "computed value CARE_TASK_DEDUP_EXPRESSION concatenates @doc.tenant_key first — the tenant "
         "is inside the key (asserted by test_the_care_dedup_key_carries_the_tenant)"

@@ -138,6 +138,16 @@ export type PlantingRunStatus = 'planned' | 'active' | 'harvesting' | 'completed
 export type SuccessionPlanStatus = 'planned' | 'active' | 'completed' | 'cancelled';
 export type DiaryEntryType =
   'observation' | 'problem' | 'milestone' | 'measurement' | 'photo' | 'note';
+/** What a diary entry of type `milestone` is about (REQ-051 v1.3). */
+export type MilestoneKind =
+  | 'new_leaf'
+  | 'flower'
+  | 'fruit'
+  | 'recovered'
+  | 'first_root'
+  | 'germination'
+  | 'repot'
+  | 'other';
 export type FertilizerType =
   | 'base'
   | 'supplement'
@@ -1661,6 +1671,8 @@ export interface PlantDiaryEntry {
   key: string;
   plant_key: string;
   entry_type: DiaryEntryType;
+  /** Only a milestone carries one. */
+  milestone_kind?: MilestoneKind | null;
   title: string | null;
   text: string;
   photo_refs: string[];
@@ -1719,6 +1731,8 @@ export interface PlantDiaryEntry {
 /** POST body for a new diary entry (`DiaryEntryCreateRequest`). */
 export interface PlantDiaryEntryCreate {
   entry_type: DiaryEntryType;
+  /** Only with `entry_type: 'milestone'`; the server answers 422 otherwise. */
+  milestone_kind?: MilestoneKind | null;
   title?: string | null;
   text: string;
   photo_refs?: string[];
@@ -1738,6 +1752,8 @@ export interface PlantDiaryEntryCreate {
 /** PUT body for an existing diary entry (`DiaryEntryUpdateRequest`). */
 export interface PlantDiaryEntryUpdate {
   entry_type?: DiaryEntryType;
+  /** `null` clears it; the server clears it itself when the entry stops being a milestone. */
+  milestone_kind?: MilestoneKind | null;
   title?: string | null;
   text?: string;
   photo_refs?: string[];

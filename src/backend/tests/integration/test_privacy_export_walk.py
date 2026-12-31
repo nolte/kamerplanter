@@ -38,6 +38,7 @@ import json
 import re
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 from unittest.mock import MagicMock
 
 import pytest
@@ -47,6 +48,7 @@ from app.data_access.arango import collections as col
 from app.data_access.arango.personal_data_repository import EDGE_ENDPOINT_FIELDS, ArangoPersonalDataRepository
 from app.domain.engines.data_export_engine import DataExportEngine
 from app.domain.engines.erasure_engine import ErasureEngine
+from app.domain.models.plant_event import PlantEventActor
 from tests.support.arango_integration import ARANGO_PASSWORD, ARANGO_URL, ARANGO_USERNAME, run_database_name
 
 TEST_DATABASE = run_database_name("privacy_export")
@@ -127,7 +129,10 @@ def _document(source, owner: str, *, tenant: str = TENANTS[0]) -> dict:
         doc["_to"] = _edge_row_target(source, owner)
         return doc
     if source.filter_field and source.filter_field != "_key":
-        doc[source.filter_field] = FREE_TEXT_ATTRIBUTION if source.disclosure_gap else owner
+        value: Any = FREE_TEXT_ATTRIBUTION if source.disclosure_gap else owner
+        outer, _, inner = source.filter_field.partition(".")
+        # F-25 - a key one object down (``plant_events.actor.user_key``) is stored nested, as production stores it.
+        doc[outer] = {inner: value} if inner else value
     if source.attribution_gap:
         doc[_DISPLAY_TEXT_FIELD[source.collection]] = FREE_TEXT_ATTRIBUTION
     if source.tenant_scoped:
@@ -207,6 +212,24 @@ def _is_user_key_expr(node: ast.AST) -> bool:
     return False
 
 
+#: The outer field of a dotted ``filter_field`` -> the model stored in it.
+NESTED_MODELS: dict[str, type] = {"actor": PlantEventActor}
+
+
+def _nested_user_key_writers(model: type, field: str) -> list[str]:
+    """Production sites that build *model* with a user key in *field*."""
+    hits: list[str] = []
+    for path in _APP.rglob("*.py"):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == model.__name__:
+                hits += [
+                    f"{path.relative_to(_APP.parent)}:{kw.lineno}"
+                    for kw in node.keywords
+                    if kw.arg == field and _is_user_key_expr(kw.value)
+                ]
+    return hits
+
+
 def _user_key_writers(field: str) -> list[str]:
     """Production sites that assign *field* from something that is a user key.
 
@@ -218,7 +241,13 @@ def _user_key_writers(field: str) -> list[str]:
     scan that accepted it would certify exactly the defect this guard exists for.
     An AQL statement counts when it writes the field from a bind variable of that
     name (``lifted_by: @user_key``, #3471).
+
+    A field one object down counts only where the model of that object is built with
+    the key: ``user_key=`` alone is a keyword of half the application.
     """
+    outer, _, inner = field.partition(".")
+    if inner:
+        return _nested_user_key_writers(NESTED_MODELS[outer], inner)
     aql_write = re.compile(rf"\b{re.escape(field)}\s*:\s*@\w*user_key\b")
 
     hits: list[str] = []

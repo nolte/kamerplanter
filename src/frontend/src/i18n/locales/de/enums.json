@@ -1172,6 +1172,16 @@
       "photo": "Foto",
       "note": "Notiz"
     },
+    "milestoneKind": {
+      "new_leaf": "Neues Blatt",
+      "flower": "Blüte",
+      "fruit": "Frucht",
+      "recovered": "Wieder gesund",
+      "first_root": "Erste Wurzel",
+      "germination": "Keimung",
+      "repot": "Umgetopft",
+      "other": "Etwas anderes"
+    },
     "diaryAnalysisState": {
       "none": "Nicht markiert",
       "requested": "Wartet auf Analyse",

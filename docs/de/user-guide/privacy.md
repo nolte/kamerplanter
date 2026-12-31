@@ -410,6 +410,12 @@ Hast du eigene Fotos als [Referenzbild zur Bilderkennung beigetragen](plant-iden
 
 Dasselbe gilt für eigene [Schädlingsfotos, die du beigetragen hast](pest-detail.md#eigene-fotos-beitragen): Wurde ein solches Foto jemals von einem Platform-Admin für die Schädlingserkennung freigegeben, entfernt die Account-Löschung den daraus berechneten Erkennungsvektor — unabhängig davon, ob die Freigabe zum Zeitpunkt der Löschung noch aktiv war oder bereits zurückgenommen wurde.
 
+### Was mit deinen Pflanzen geschah, nach der Account-Löschung
+
+Kamerplanter führt zu jeder Pflanze einen Index der Ereignisse: gepflanzt, gegossen, gedüngt, Phase gewechselt, geerntet und so weiter. Er entsteht aus den Einträgen, die du ohnehin anlegst, und enthält keine Texte daraus. Zu jedem Ereignis steht, wer es ausgeführt hat, soweit der Eintrag das sagt.
+
+Löschst du deinen Account, bleiben die Ereignisse bei der Pflanze, aber der Verweis auf dich und dein Name daneben werden entfernt. Ereignisse aus deinen KI-Erkennungen (Schädling, Krankheit) werden zusammen mit der Erkennung gelöscht. In deiner Datenauskunft stehen alle Ereignisse, die du ausgeführt hast.
+
 ### Mandantenlöschung
 
 Wenn ein Mandant gelöscht wird (durch den Platform-Admin oder durch ein Mitglied mit der Zusatzberechtigung Verwaltung), legt das System zuerst einen Löschungs-Datensatz an und deaktiviert sofort alle Mitgliedschaften — niemand hat danach noch Zugriff auf den Mandanten — und antwortet mit `202 Accepted`. Die eigentliche Löschung führt danach ein Hintergrund-Worker aus (Issue #1792), nicht mehr die Anfrage selbst. Dort werden alle von Mitgliedern dieses Mandanten beigetragenen Referenzbild- und Schädlingsbild-Vektoren aus der Erkennungsbasis entfernt, danach alle Binärdaten des Mandanten vollständig aus dem Storage — unabhängig vom verwendeten Backend (local-fs oder S3) — durch Löschen aller Objekte mit dem Präfix `t/{tenant_key}/` — sowie alle Sensor-Messwerte des Mandanten aus der Zeitreihen-Datenbank.

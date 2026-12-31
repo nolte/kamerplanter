@@ -123,15 +123,16 @@ class ArangoPersonalDataRepository(IPersonalDataRepository):
                 return []
             query = """
             FOR doc IN @@collection
-              FILTER (doc[@field] == @user_key AND doc.tenant_key IN @tenant_keys)
+              FILTER (doc.@field == @user_key AND doc.tenant_key IN @tenant_keys)
                 OR (
                   @tombstone != null
-                  AND doc[@field] == @tombstone
+                  AND doc.@field == @tombstone
                   AND LENGTH(FOR tenant IN @@tenants FILTER tenant._key == doc.tenant_key LIMIT 1 RETURN 1) == 0
                 )
               RETURN KEEP(doc, @fields)
             """
-            bind_vars["field"] = field
+            # A reference one object down (``actor.user_key``) is bound as its path; ``doc.@field`` takes both.
+            bind_vars["field"] = field.split(".") if "." in field else field
             bind_vars["tenant_keys"] = list(tenant_keys)
             bind_vars["tombstone"] = tombstone
             bind_vars["@tenants"] = col.TENANTS

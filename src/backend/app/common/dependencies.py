@@ -311,10 +311,27 @@ _timescale_connection = None
 _object_storage = None
 
 
+def bind_plant_event_recorder(db: StandardDatabase) -> None:
+    """Record the plant events of every write made through ``db`` (REQ-055 PS-EVT-015).
+
+    Bound to the one handle the API process and the Celery worker each open, so no service has to call it.
+    """
+    from app.common.source_changes import bind_source_listener
+    from app.data_access.arango.plant_event_repository import ArangoPlantEventRepository
+    from app.domain.engines.plant_event_engine import PlantEventEngine
+    from app.domain.services.plant_event_recorder import PlantEventRecorder
+    from app.observability.plant_event_metrics import record_recorder_failure
+
+    recorder = PlantEventRecorder(
+        ArangoPlantEventRepository(db), PlantEventEngine(), on_failure=record_recorder_failure
+    )
+    bind_source_listener(db, recorder.record)
+
+
 def get_connection() -> ArangoConnection:
     global _connection
     if _connection is None:
-        _connection = ArangoConnection(settings)
+        _connection = ArangoConnection(settings, on_open=bind_plant_event_recorder)
     return _connection
 
 

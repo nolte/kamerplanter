@@ -1,11 +1,11 @@
 ---
 id: F-23
 title: Dashboards und Ansichten verwalten
-status: in_progress
+status: done
 roadmap_item: R-21
 sprint: 9
 created: 2026-11-17
-ended: null
+ended: 2026-12-31
 verifies_sprint_value: acceptance-2
 consistency_check:
   performed_at: 2026-12-30
@@ -46,25 +46,25 @@ Widget auch mehrfach. Der bisherige Einstellungs-Tab verweist ab 600 px Breite n
 
 ## Acceptance criteria
 
-- [ ] **acceptance-1** Die Dashboard-Seite zeigt eine Dashboard-Auswahl und Tabs für die Ansichten (mobil scrollbar oder als Auswahl); jede Ansicht ist unter `/dashboard/<dashboard>/<ansicht>` erreichbar, und ohne Pfad öffnet sich die erste Ansicht des Standard-Dashboards.
+- [x] **acceptance-1** Die Dashboard-Seite zeigt eine Dashboard-Auswahl und Tabs für die Ansichten (mobil scrollbar oder als Auswahl); jede Ansicht ist unter `/dashboard/<dashboard>/<ansicht>` erreichbar, und ohne Pfad öffnet sich die erste Ansicht des Standard-Dashboards.
 - [x] **acceptance-2** Dashboards und Ansichten lassen sich anlegen, umbenennen, duplizieren, sortieren und nach Rückfrage löschen; das letzte Dashboard und die letzte Ansicht lassen sich nur zurücksetzen; wird das Standard-Dashboard gelöscht, wird das erste verbleibende zum Standard; ein anderes Dashboard lässt sich per Menü als Standard festlegen; das Zurücksetzen des letzten Dashboards löscht nach Rückfrage auch seine übrigen Ansichten.
 - [x] **acceptance-3** Pro Mandant sind höchstens 10 Dashboards und pro Dashboard höchstens 10 Ansichten möglich; an der Grenze erklärt eine Meldung, warum nichts mehr angelegt werden kann.
 - [x] **acceptance-4** Ein neues Dashboard beginnt leer oder als Kopie des Standards der eigenen Erfahrungsstufe.
 - [x] **acceptance-5** Ab 600 px Breite lassen sich Widgets direkt auf dem Dashboard aus einem durchsuchbaren, nach Kategorien gegliederten Katalog hinzufügen, dasselbe Widget auch mehrfach; unter 600 px bietet das Dashboard kein Hinzufügen an.
 - [x] **acceptance-6** Eine unbekannte oder gelöschte Dashboard- oder Ansichtsadresse zeigt die 404-Seite mit einem Link zum Standard-Dashboard.
-- [ ] **acceptance-7** Alle neuen Bedienelemente sind per Tastatur bzw. Menü ohne Ziehen bedienbar und haben Touch-Ziele von mindestens 48 px.
+- [x] **acceptance-7** Alle neuen Bedienelemente sind per Tastatur bzw. Menü ohne Ziehen bedienbar und haben Touch-Ziele von mindestens 48 px.
 - [x] **acceptance-8** Die Nutzerdoku (DE + EN) beschreibt Dashboards, Ansichten und das Hinzufügen von Widgets.
 - [x] **acceptance-9** Ab 600 px Breite enthält die Einstellungssektion des Dashboards nur noch den Link „Dashboards bearbeiten“. Unter 600 px bearbeitet sie die Ansicht, aus der sie geöffnet wurde – bei direktem Aufruf ohne Herkunft die zuletzt geöffnete Ansicht, die sich die App lokal merkt, und nur wenn es keine gibt, die erste Ansicht des Standard-Dashboards (wie acceptance-1) – und nennt Dashboard und Ansicht beim Namen: Dort lassen sich Widgets hinzufügen (je Widget eine Instanz, statt des bisherigen Schalters) und je Instanz entfernen (auch nicht verfügbare, F-22 acceptance-4), konfigurieren und zurücksetzen sowie Reihenfolge und Größe ändern; zwei Instanzen desselben Widgets tragen unterschiedliche Bezeichnungen, sichtbar und als zugänglicher Name.
 
 ## Test hooks
 
-- **acceptance-1** — `src/frontend/src/test/pages/DashboardPageRouting.test.tsx` green; E2E TC-045-007 in `tests/e2e/test_req045_dashboard_views.py` (direct open of a view's address) — E2E pending, runs in CI only
+- **acceptance-1** — `src/frontend/src/test/pages/DashboardPageRouting.test.tsx` green; E2E TC-045-007 in `tests/e2e/test_req045_dashboard_views.py` (direct open of a view's address) — green (e2e-nightly, profile full, run 52914290015)
 - **acceptance-2** — `src/frontend/src/test/pages/DashboardPageManage.test.tsx`; `src/backend/tests/unit/domain/services/test_user_dashboard_service.py` (default reassignment, reset) — green
 - **acceptance-3** — `test_user_dashboard_service.py`, `src/backend/tests/api/test_dashboards_api.py` (11th dashboard/view → 422); `src/frontend/src/test/pages/DashboardPageManage.test.tsx` (the menu says why) — green
 - **acceptance-4** — `src/frontend/src/test/pages/DashboardPageManage.test.tsx`: empty and a copy of the level's default — green
 - **acceptance-5** — `src/frontend/src/test/pages/DashboardPageCatalog.test.tsx`: search, categories, second instance, no adding at 599 px — green; E2E TC-045-009 in CI
 - **acceptance-6** — `src/frontend/src/test/pages/DashboardPageRouting.test.tsx`: unknown, deleted and foreign addresses → 404 page with link — green; E2E TC-045-008 in CI
-- **acceptance-7** — `src/frontend/src/test/a11y/dashboardViews.a11y.test.tsx` green; keyboard-only path and measured 48 px targets: E2E TC-045-007 — E2E pending, runs in CI only
+- **acceptance-7** — `src/frontend/src/test/a11y/dashboardViews.a11y.test.tsx` green; keyboard-only path and measured 48 px targets: E2E TC-045-007 — green (e2e-nightly, profile full, run 52914290015)
 - **acceptance-8** — `mkdocs build --strict` — green
 - **acceptance-9** — `src/frontend/src/test/pages/DashboardSettingsTab.test.tsx`: link only at 600 px; at 599 px the view it was opened from, the one opened last, the fallbacks, and two instances of a kind — green
 

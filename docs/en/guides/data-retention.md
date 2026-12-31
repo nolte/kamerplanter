@@ -314,6 +314,7 @@ whether the erased account's records must stay linkable to each other for an aud
 | Inspection (Inspection) | `inspected_by_key` | Tombstone hash `anon_…` | `inspector` |
 | Task (Task) | `assigned_to_user_key`, `acting_user_key` | Marker `_anonymized` | — |
 | Diary entry (PlantDiaryEntry) | `created_by`, `analysis_requested_by`, `analysis_claimed_by` | Marker `_anonymized` | — |
+| Plant event (`plant_events`) | `actor.user_key` | Marker `_anonymized` | `actor.label`; events from your own AI detections are deleted with the detection |
 | Task comment | `created_by` | Marker `_anonymized` | — |
 | Invitation you sent | `invited_by_user_key` | Marker `_anonymized` | — |
 | File in a garden (photo, import file) | `created_by` | Marker `_anonymized` | — |

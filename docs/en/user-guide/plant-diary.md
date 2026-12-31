@@ -36,6 +36,7 @@ This split is deliberate: you capture where you already have the plant open, and
 In the dialog you fill in:
 
 - **Entry type** — Observation, Problem, Milestone, Measurement, Photo or Note.
+- **Kind of milestone** — only shown for the Milestone type, and optional: New leaf, Flower, Fruit, Recovered, First root, Germination, Repotted or Something else. You see it next to the entry type later. If you change the entry type, it is dropped.
 - **Title** — optional; without a title the entry type is shown instead.
 - **Description** — the only required value; describe freely what you observe.
 - **Tags** — free-form keywords, confirmed with Enter.

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useFieldArray } from 'react-hook-form';
+import { useFieldArray, useWatch } from 'react-hook-form';
 import { useDialogForm } from '@/hooks/useDialogForm';
 import { useFormFieldViolations } from '@/hooks/useFieldViolations';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -36,6 +36,7 @@ import { useNotification } from '@/hooks/useNotification';
 import {
   DIARY_ENTRY_TYPES,
   DIARY_MAX_PHOTOS,
+  MILESTONE_KINDS,
   createPlantDiaryEntry,
   getPlantEnvironmentPreview,
   updatePlantDiaryEntry,
@@ -47,6 +48,8 @@ import { captureHandledError } from '@/observability/errorTracking';
 
 const schema = z.object({
   entry_type: z.enum(['observation', 'problem', 'milestone', 'measurement', 'photo', 'note']),
+  // Optional, and only asked for on a milestone (REQ-051 v1.3).
+  milestone_kind: z.enum(MILESTONE_KINDS).or(z.literal('')),
   // Mirrors `DiaryEntryCreateRequest`: title optional (max 200), text required
   // (1..5000). Validating client-side only saves a round trip — the backend
   // enforces the same bounds and stays the authority.
@@ -147,6 +150,7 @@ export default function DiaryEntryDialog({
     resolver: zodResolver(schema),
     defaultValues: {
       entry_type: 'observation',
+      milestone_kind: '',
       title: '',
       text: '',
       tags: [],
@@ -154,6 +158,8 @@ export default function DiaryEntryDialog({
     },
   });
   const applyFieldViolation = useFormFieldViolations(control);
+
+  const isMilestone = useWatch({ control, name: 'entry_type' }) === 'milestone';
 
   const { fields, append, remove } = useFieldArray({ control, name: 'measurements' });
 
@@ -164,6 +170,7 @@ export default function DiaryEntryDialog({
     if (!open) return;
     reset({
       entry_type: entry?.entry_type ?? 'observation',
+      milestone_kind: entry?.milestone_kind ?? '',
       title: entry?.title ?? '',
       text: entry?.text ?? '',
       tags: entry?.tags ?? [],
@@ -222,6 +229,7 @@ export default function DiaryEntryDialog({
       try {
         const payload = {
           entry_type: data.entry_type as DiaryEntryType,
+          ...(data.entry_type === 'milestone' && { milestone_kind: data.milestone_kind || null }),
           title: data.title.trim() === '' ? null : data.title.trim(),
           text: data.text,
           tags: data.tags,
@@ -264,6 +272,11 @@ export default function DiaryEntryDialog({
     label: t(`enums.diaryEntryType.${value}`),
   }));
 
+  const milestoneKindOptions = [
+    { value: '', label: t('pages.plantDiary.milestoneKindNone') },
+    ...MILESTONE_KINDS.map((value) => ({ value, label: t(`enums.milestoneKind.${value}`) })),
+  ];
+
   const photoLimitReached = photoRefs.length >= DIARY_MAX_PHOTOS;
 
   return (
@@ -299,6 +312,15 @@ export default function DiaryEntryDialog({
               label={t('pages.plantDiary.title')}
               helperText={t('pages.plantDiary.titleHint')}
             />
+            {isMilestone && (
+              <FormSelectField
+                name="milestone_kind"
+                control={control}
+                label={t('pages.plantDiary.milestoneKind')}
+                helperText={t('pages.plantDiary.milestoneKindHint')}
+                options={milestoneKindOptions}
+              />
+            )}
           </FormRow>
 
           <FormTextField

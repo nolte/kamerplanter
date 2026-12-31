@@ -28,7 +28,9 @@ _READABLE_STORED_CULTIVAR = readable_or_null(doc_var="stored_cultivar")
 
 #: Every named-graph edge that can end at a plant — derived, so a relation registered later goes with the plant (#2560).
 _PLANT_EDGES = edges_touching(col.PLANT_INSTANCES)
-_PLANT_DELETE_WRITE: tuple[str, ...] = tuple(dict.fromkeys((col.PLANT_INSTANCES, *(e for e, _ in _PLANT_EDGES))))
+_PLANT_DELETE_WRITE: tuple[str, ...] = tuple(
+    dict.fromkeys((col.PLANT_INSTANCES, col.PLANT_EVENTS, *(e for e, _ in _PLANT_EDGES)))
+)
 
 
 class ArangoPlantInstanceRepository(BaseArangoRepository[PlantInstance], IPlantInstanceRepository):
@@ -170,6 +172,11 @@ class ArangoPlantInstanceRepository(BaseArangoRepository[PlantInstance], IPlantI
                 return False
             for edge, field_name in _PLANT_EDGES:
                 remove_edges(txn, edge, field_name, [plant_id])
+            # The event index names the plant by key, not by an edge (REQ-055 PS-EVT-016).
+            txn.aql.execute(
+                "FOR e IN @@events FILTER e.plant_instance_key == @key REMOVE e IN @@events",
+                bind_vars={"@events": col.PLANT_EVENTS, "key": key},
+            )
             txn.collection(col.PLANT_INSTANCES).delete(key)
         return True
 

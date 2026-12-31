@@ -7,6 +7,7 @@ from arango.database import StandardDatabase
 from arango.exceptions import AQLQueryExecuteError, DocumentUpdateError
 
 from app.common.exceptions import NotFoundError, WriteConflictError
+from app.common.source_changes import SourceAction, SourceChange
 from app.common.types import PhaseKey, PlantID, ProfileKey
 from app.data_access.arango import collections as col
 from app.data_access.arango.base_repository import BaseArangoRepository
@@ -88,7 +89,11 @@ class _PhaseHistoryRepository(BaseArangoRepository[PhaseHistory]):
           RETURN NEW
         """
         changes = {**changed, "updated_at": self._now()}
-        return PhaseHistory(**self._from_doc(self._unchanged_row(aql, query, key, before, changed=changes)))
+        stored = self._unchanged_row(aql, query, key, before, changed=changes)
+        self._report_history(
+            SourceAction.EDITED, key, aql, stored, {**stored, **{name: read[name] for name in changed}}
+        )
+        return PhaseHistory(**self._from_doc(stored))
 
     def delete_unchanged(self, key: str, *, before: PhaseHistory, aql: AQL | TransactionAql) -> None:
         """Remove the entry under the condition of :meth:`write_changes`."""
@@ -99,6 +104,21 @@ class _PhaseHistoryRepository(BaseArangoRepository[PhaseHistory]):
           RETURN OLD
         """
         self._unchanged_row(aql, query, key, before)
+        self._report_history(SourceAction.DELETED, key, aql)
+
+    def _report_history(
+        self,
+        action: SourceAction,
+        key: str,
+        aql: AQL | TransactionAql | None,
+        document: dict[str, Any] | None = None,
+        previous: dict[str, Any] | None = None,
+    ) -> None:
+        """Report the write, inside a transaction only once it is committed (REQ-055 PS-EVT-015)."""
+        if isinstance(aql, TransactionAql):
+            aql.report_change(SourceChange(col.PHASE_HISTORIES, key, action, document, previous))
+        else:
+            self._report_change(action, key, document, previous)
 
     def _unchanged_row(
         self, aql: AQL | TransactionAql | None, query: str, key: str, before: PhaseHistory, **values: Any

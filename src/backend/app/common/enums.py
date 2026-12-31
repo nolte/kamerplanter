@@ -770,6 +770,19 @@ class DiaryEntryType(StrEnum):
     NOTE = "note"
 
 
+class MilestoneKind(StrEnum):
+    """What a diary entry of type ``milestone`` is about (REQ-051 v1.3, REQ-055 PS-EVT-013)."""
+
+    NEW_LEAF = "new_leaf"
+    FLOWER = "flower"
+    FRUIT = "fruit"
+    RECOVERED = "recovered"
+    FIRST_ROOT = "first_root"
+    GERMINATION = "germination"
+    REPOT = "repot"
+    OTHER = "other"
+
+
 class DiaryAnalysisState(StrEnum):
     """REQ-050 §2.2 — analysis state of a single plant diary entry.
 
@@ -2591,3 +2604,82 @@ CATEGORY_COLORS: dict[CalendarEventCategory, str] = {
     CalendarEventCategory.WATERING_FORECAST: "#42A5F5",
     CalendarEventCategory.CUSTOM: "#607D8B",
 }
+
+
+# ── REQ-055 plant events ──
+
+
+class PlantEventType(StrEnum):
+    """REQ-055 §11.2 — what a plant event says happened. Only the types an existing source can produce (wave 1)."""
+
+    PLANTED = "planted"
+    PHASE_CHANGED = "phase_changed"
+    WATERED = "watered"
+    FERTILIZED = "fertilized"
+    CARE_DONE = "care_done"
+    REPOTTED = "repotted"
+    PRUNED = "pruned"
+    MOVED = "moved"
+    NEW_LEAF = "new_leaf"
+    FLOWER = "flower"
+    FRUIT = "fruit"
+    RECOVERED = "recovered"
+    MILESTONE = "milestone"
+    MEASUREMENT = "measurement"
+    PHOTO_ADDED = "photo_added"
+    JOURNAL_ENTRY = "journal_entry"
+    PROBLEM_NOTED = "problem_noted"
+    PEST_DETECTED = "pest_detected"
+    DISEASE_DETECTED = "disease_detected"
+    TREATMENT_APPLIED = "treatment_applied"
+    HARVESTED = "harvested"
+    PROPAGATED = "propagated"
+    REMOVED = "removed"
+
+
+class PhaseEventLabel(StrEnum):
+    """REQ-055 PS-EVT-019 — how a phase change reads when its target phase has a name people use."""
+
+    GERMINATED = "germinated"
+    FLOWERING_STARTED = "flowering_started"
+
+
+class EventOrigin(StrEnum):
+    """REQ-055 §11.3 — who or what caused the event; ``UNKNOWN`` when the source does not say (never guessed)."""
+
+    USER = "user"
+    SYSTEM = "system"
+    SENSOR = "sensor"
+    HOME_ASSISTANT = "home_assistant"
+    AUTOMATION = "automation"
+    AI = "ai"
+    IMPORT = "import"
+    BACKFILL = "backfill"
+    UNKNOWN = "unknown"
+
+
+class EventActorKind(StrEnum):
+    """REQ-055 §11.1 — ``actor.kind`` of a plant event."""
+
+    USER = "user"
+    SYSTEM = "system"
+    SENSOR = "sensor"
+    INTEGRATION = "integration"
+    AI = "ai"
+    IMPORT = "import"
+    UNKNOWN = "unknown"
+
+
+class EventVisibility(StrEnum):
+    """REQ-055 §11.1 — who may see an event; everything starts ``INTERNAL``."""
+
+    INTERNAL = "internal"
+    FOLLOWERS = "followers"
+    PUBLIC = "public"
+
+
+class PropagationRole(StrEnum):
+    """REQ-055 — which side of a propagation the plant of the event is on."""
+
+    PARENT = "parent"
+    CHILD = "child"

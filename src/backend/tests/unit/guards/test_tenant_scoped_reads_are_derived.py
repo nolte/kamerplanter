@@ -999,6 +999,12 @@ EXCLUSIONS: dict[tuple[str, str], Exclusion] = {
         "with another tenant is counted, not written) and the Celery task asks ActiveTenants before every write — "
         "measured in tests/integration/test_care_events_consistency.py",
     ),
+    ("ArangoPlantEventRepository", "apply"): Exclusion(
+        "system",
+        "the plant event recorder resolves the plants of committed source documents (F-25); one batch may hold several "
+        "tenants, so each draft carries its own: the query admits a plant only under the tenant its source states, and "
+        "returns nothing to a caller - measured in tests/integration/test_plant_event_sources.py",
+    ),
     ("ArangoAttachmentRepository", "find_orphaned_task_photos"): Exclusion(
         "system", "the orphaned task-photo sweep of the storage Celery task (#1393)"
     ),

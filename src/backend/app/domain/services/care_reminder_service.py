@@ -27,6 +27,7 @@ from app.common.exceptions import (
     WriteConflictError,
 )
 from app.common.log_privacy import log_tenant
+from app.common.source_changes import source_change_batch
 from app.data_access.arango.base_repository import get_all_pages
 from app.domain.engines.care_event_backfill_mapper import CARE_CONFIRMATIONS, TRIGGER_REMINDER, BedAnchor, map_document
 from app.domain.engines.care_reminder_engine import CARE_STYLE_PRESETS, CareReminderEngine, silenced_reminder_types
@@ -1358,6 +1359,7 @@ class CareReminderService:
 
         return build
 
+    @source_change_batch()
     def confirm_reminder(
         self,
         plant_key: str,
@@ -1790,6 +1792,7 @@ class CareReminderService:
             tenant_key=tenant_key,
         )
 
+    @source_change_batch()
     def record_care_task_completion(
         self,
         task: Task,
@@ -2074,6 +2077,7 @@ class CareReminderService:
             )
         return closed
 
+    @source_change_batch()
     def complete_care_task_with_log(
         self,
         task_key: str,

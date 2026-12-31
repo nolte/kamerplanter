@@ -33,7 +33,7 @@ import structlog
 from pydantic import ValidationError as PydanticValidationError
 
 from app.common.datetimes import ensure_aware_utc, now_utc
-from app.common.enums import AttachmentCategory, DiaryAnalysisState, DiaryEnvironmentStatus, TenantRole
+from app.common.enums import AttachmentCategory, DiaryAnalysisState, DiaryEntryType, DiaryEnvironmentStatus, TenantRole
 from app.common.exceptions import (
     ConsentRequiredError,
     DiaryAnalysisAlreadyClaimedError,
@@ -43,6 +43,7 @@ from app.common.exceptions import (
     DiaryAnalysisStateError,
     DiaryAnalysisValidationError,
     ForbiddenError,
+    MilestoneKindRequiresMilestoneError,
     NotFoundError,
     ValidationError,
 )
@@ -472,6 +473,9 @@ class PlantDiaryService:
             role=actor_role,
         )
 
+        if entry.milestone_kind is not None and entry.entry_type != DiaryEntryType.MILESTONE:
+            raise MilestoneKindRequiresMilestoneError()
+
         entry.plant_key = plant_key
         snapshot = self._capture_environment(
             plant_key,
@@ -588,6 +592,10 @@ class PlantDiaryService:
         for field, value in data.items():
             if hasattr(existing, field) and field not in protected_fields:
                 setattr(existing, field, value)
+        if existing.milestone_kind is not None and existing.entry_type != DiaryEntryType.MILESTONE:
+            if data.get("milestone_kind") is not None:
+                raise MilestoneKindRequiresMilestoneError()
+            existing.milestone_kind = None  # the entry stopped being a milestone
         existing.updated_at = now_utc()
         return self._repo.update(key, existing)
 

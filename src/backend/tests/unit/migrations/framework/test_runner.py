@@ -6,6 +6,7 @@ import time as _real_time
 
 import pytest
 
+from app.common.source_changes import SourceAction, SourceChange, bind_source_listener, publish
 from app.migrations.framework import runner as runner_module
 from app.migrations.framework import tracking
 from app.migrations.framework.report import (
@@ -272,3 +273,28 @@ class TestRunPendingMigrations:
         assert [r.version for r in reports] == ["0001", "0002"]
         assert reports[-1].precondition_unmet is True
         assert tracking.applied_versions(fake_db) == {"0001"}
+
+
+class TestPlantEvents:
+    def test_no_migration_reports_a_source_change_in_either_direction(self, fake_db, make_migration, monkeypatch):
+        """REQ-055 PS-EVT-015: a migration rewrites the form of a source; nothing happens to a plant."""
+        heard: list[str] = []
+        bind_source_listener(fake_db, lambda changes: heard.extend(change.key for change in changes))
+        migration = make_migration("0001", reversible=True)
+
+        def writing(run, key):
+            def step(db, *, dry_run=False):
+                publish(db, [SourceChange("care_events", key, SourceAction.EDITED)])
+                return run(db, dry_run=dry_run)
+
+            return step
+
+        monkeypatch.setattr(migration, "up", writing(migration.up, "up"))
+        monkeypatch.setattr(migration, "down", writing(migration.down, "down"))
+        runner = MigrationRunner([migration])
+        runner.upgrade(fake_db)
+        runner.downgrade(fake_db, target="0000")
+        assert heard == []
+
+        publish(fake_db, [SourceChange("care_events", "after", SourceAction.EDITED)])
+        assert heard == ["after"]

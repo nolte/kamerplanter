@@ -29,6 +29,7 @@ from arango.database import StandardDatabase
 from pydantic import BaseModel
 
 from app.common.exceptions import DuplicateError, WriteConflictError
+from app.common.source_changes import SourceAction, SourceChange
 from app.data_access.arango import collections as col
 from app.data_access.arango.care_event_repository import CARE_EVENT_WRITE_COLLECTIONS, write_care_event
 from app.data_access.arango.graph_edges import edges_touching, remove_edges
@@ -794,10 +795,16 @@ class ArangoPlantingReservationRepository(IPlantingReservationRepository):
             runs = self._runs_to_end(txn, write.location_key, write.tenant_key, plant_ids)
             end_status = "cancelled" if write.termination_type == "cancelled" else "completed"
             plant_updates = {"removed_on": write.removed_on.isoformat(), "termination_type": write.termination_type}
-            txn.aql.execute(
-                "FOR p IN @@plants FILTER p._id IN @ids UPDATE p WITH MERGE(@fields, {updated_at: @now}) IN @@plants",
+            removed = txn.aql.execute(
+                "FOR p IN @@plants FILTER p._id IN @ids UPDATE p WITH MERGE(@fields, {updated_at: @now}) IN @@plants "
+                "RETURN {old: OLD, new: NEW}",
                 bind_vars={"@plants": col.PLANT_INSTANCES, "ids": plant_ids, "fields": plant_updates, "now": now},
             )
+            for row in removed:
+                plant_key = str(row["new"]["_key"])
+                txn.report_change(
+                    SourceChange(col.PLANT_INSTANCES, plant_key, SourceAction.EDITED, row["new"], row["old"])
+                )
             run_ids = [r["id"] for r in runs]
             txn.aql.execute(
                 "FOR r IN @@runs FILTER r._id IN @ids "

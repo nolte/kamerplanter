@@ -787,7 +787,7 @@ def update_plant_diary_entry(
     """Update a plant-diary entry."""
     service.get_run(key, tenant_key=ctx.tenant_key)
     _load_entry_in_scope(diary_service, entry_key, plant_key, tenant_key=ctx.tenant_key)
-    data = body.model_dump(exclude_none=True)
+    data = body.changes()
     updated = diary_service.update_entry(
         entry_key,
         data,
