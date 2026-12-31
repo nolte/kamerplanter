@@ -28,6 +28,60 @@ def phase_name_of(doc_var: str) -> str:
           )[0]"""
 
 
+def _readable_species(species_key: str) -> str:
+    """AQL ``LET``s: ``species`` - the species document behind ``species_key`` when the tenant may read it."""
+    return f"""LET stored_species = ({species_key} == null OR {species_key} == "")
+                        ? null
+                        : DOCUMENT("{col.SPECIES}", {species_key})
+                    LET species = {readable_or_null(doc_var="stored_species")}"""
+
+
+def _two_phases_of_species(condition: str) -> str:
+    """AQL: the first two growth phases of ``species``' lifecycles that meet ``condition`` (on ``candidate``)."""
+    return f"""(
+                        FOR lifecycle IN 1..1 OUTBOUND species {col.HAS_LIFECYCLE}
+                            FOR candidate IN 1..1 OUTBOUND lifecycle {col.CONSISTS_OF}
+                                FILTER {condition}
+                                LIMIT 2
+                                RETURN candidate
+                    )"""
+
+
+def growth_phase_named(phase_name: str, species_key: str) -> str:
+    """AQL ``LET``s: ``growth_phase`` - the one phase of that name in the species' lifecycles, else ``null``.
+
+    The same rule as :func:`growth_phase_of` for a caller that knows the phase by name instead of a plant's key: two
+    or none are never guessed, and a species the tenant may not read gives nothing. The query binds ``@tenant_key``.
+    """
+    return f"""
+                    {_readable_species(species_key)}
+                    LET candidates = species == null ? [] : {_two_phases_of_species(f"candidate.name == {phase_name}")}
+                    LET growth_phase = LENGTH(candidates) == 1 ? FIRST(candidates) : null"""
+
+
+def phase_names_of_species(species_key: str) -> str:
+    """AQL ``LET``s: ``phase_names`` - the names of the species' growth phases and of its phase sequence's entries.
+
+    The query binds ``@tenant_key``; a species the tenant may not read gives an empty list.
+    """
+    return f"""
+                    {_readable_species(species_key)}
+                    LET growth = species == null ? [] : (
+                        FOR lifecycle IN 1..1 OUTBOUND species {col.HAS_LIFECYCLE}
+                            FOR phase IN 1..1 OUTBOUND lifecycle {col.CONSISTS_OF}
+                                RETURN phase.name
+                    )
+                    LET sequence = species == null ? [] : (
+                        FOR binding IN {col.HAS_PHASE_SEQUENCE}
+                            FILTER binding._from == species._id
+                            FOR entry IN {col.PHASE_SEQUENCE_ENTRIES}
+                                FILTER entry.phase_sequence_key == PARSE_IDENTIFIER(binding._to).key
+                                LET definition = DOCUMENT("{col.PHASE_DEFINITIONS}", entry.phase_definition_key)
+                                RETURN definition == null ? null : definition.name
+                    )
+                    LET phase_names = UNION_DISTINCT(growth, sequence)"""
+
+
 def growth_phase_of(phase_key: str, species_key: str) -> str:
     """AQL ``LET``s: the growth phase whose catalogue targets apply to a plant in phase ``phase_key`` (#3477).
 
@@ -46,6 +100,7 @@ def growth_phase_of(phase_key: str, species_key: str) -> str:
     species was changed its phase key names a phase of the former one. Both are reached by the walk from the gated
     document. ``legacy`` keeps naming the phase the plant stands in; only its targets need the walk.
     """
+    own_phase = "(legacy != null ? candidate._id == legacy._id : candidate.name == phase_code)"
     return f"""
                     LET entry = {phase_key} == null ? null : DOCUMENT("{col.PHASE_SEQUENCE_ENTRIES}", {phase_key})
                     LET definition = entry == null
@@ -57,17 +112,10 @@ def growth_phase_of(phase_key: str, species_key: str) -> str:
                     LET phase_code = entry != null
                         ? (definition == null ? null : definition.name)
                         : (legacy == null ? null : legacy.name)
-                    LET stored_species = ({species_key} == null OR {species_key} == "")
-                        ? null
-                        : DOCUMENT("{col.SPECIES}", {species_key})
-                    LET species = {readable_or_null(doc_var="stored_species")}
-                    LET candidates = (species == null OR (legacy == null AND phase_code == null)) ? [] : (
-                        FOR lifecycle IN 1..1 OUTBOUND species {col.HAS_LIFECYCLE}
-                            FOR candidate IN 1..1 OUTBOUND lifecycle {col.CONSISTS_OF}
-                                FILTER legacy != null ? candidate._id == legacy._id : candidate.name == phase_code
-                                LIMIT 2
-                                RETURN candidate
-                    )
+                    {_readable_species(species_key)}
+                    LET candidates = (species == null OR (legacy == null AND phase_code == null))
+                        ? []
+                        : {_two_phases_of_species(own_phase)}
                     LET growth_phase = (legacy != null OR LENGTH(candidates) == 1) ? FIRST(candidates) : null"""
 
 

@@ -43,6 +43,7 @@ from app.api.v1.observations.tenant_router import router as tenant_observations_
 from app.api.v1.onboarding.tenant_router import router as tenant_onboarding_router
 from app.api.v1.overwintering_profiles.tenant_router import router as tenant_overwintering_profiles_router
 from app.api.v1.pest_detection.tenant_router import router as tenant_pest_detection_router
+from app.api.v1.phase_targets.tenant_router import router as tenant_phase_targets_router
 from app.api.v1.plant_instances.diary_router import router as tenant_plant_diary_router
 from app.api.v1.plant_instances.environment_router import router as tenant_plant_environment_router
 from app.api.v1.plant_instances.photo_router import router as tenant_plant_photos_router
@@ -140,6 +141,7 @@ tenant_scoped_router.include_router(tenant_care_reminders_router)
 tenant_scoped_router.include_router(tenant_dashboard_router)
 tenant_scoped_router.include_router(tenant_dashboards_router)
 tenant_scoped_router.include_router(tenant_overwintering_profiles_router)
+tenant_scoped_router.include_router(tenant_phase_targets_router)
 tenant_scoped_router.include_router(tenant_season_router)
 # REQ-031 KI-Assistent — /t/{slug}/ai/* (three-stage toggle enforced in-router)
 tenant_scoped_router.include_router(tenant_ai_router)

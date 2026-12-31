@@ -34,7 +34,6 @@ _AQL_LOOKUP = re.compile(r"DOCUMENT\((?:CONCAT\()?[^()]*current_phase_key")
 _AFTER_THE_ENTRY = "read only after the sequence entries were asked for the key"
 DECIDED: dict[tuple[str, str], str] = {
     ("domain/services/watering_service.py", "get_phase_by_key"): _AFTER_THE_ENTRY,
-    ("domain/services/watering_service.py", "get_requirement_profile"): _AFTER_THE_ENTRY,
     ("domain/engines/phase_transition_engine.py", "get_transition_rules"): (
         "transition rules exist for growth phases only; a rule counts when it also names the target phase"
     ),

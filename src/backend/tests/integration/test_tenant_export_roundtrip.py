@@ -258,6 +258,11 @@ def _seed_tenant(db, tenant: str, *, marker: str = "") -> dict[str, str]:
             "family_key": "fam-1",
         }
     )
+    # REQ-003 §3a (F-58): own phase targets, for a catalogue species and for the tenant's own.
+    for species, values in (("sp-global", {"photoperiod_hours": 16.0}), (k["sp-own"], {"no_vpd_target": True})):
+        db.collection("garden_phase_targets").insert(
+            {"tenant_key": tenant, "species_key": species, "phase_name": "vegetative", **values}
+        )
     db.collection("attachments").insert(
         {
             "_key": k["att"],

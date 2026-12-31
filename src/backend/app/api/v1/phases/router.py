@@ -3,6 +3,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Path, Query
 
 from app.api.mapping import to_response
+from app.api.v1.phase_targets.schemas import targets_response
 from app.api.v1.phases.schemas import (
     CurrentPhaseResponse,
     PhaseHistoryDateUpdate,
@@ -66,7 +67,7 @@ def get_current_phase_targets(
     service: PhaseService = Depends(get_phase_service),
     ctx: TenantContext = Depends(get_active_tenant_context),
 ) -> PhaseTargetsResponse:
-    """Return the catalogue's climate and nutrient targets for the plant's current phase.
+    """Return the climate and nutrient targets for the plant's current phase, the garden's own values applied.
 
     A plant on a phase sequence gets the targets of its species' growth phase of the same name, if exactly one has it.
     Without an unambiguous phase or without a stored profile the fields are `null`: the catalogue has no value.
@@ -78,6 +79,14 @@ def get_current_phase_targets(
         growth_phase_key=targets.growth_phase.key if targets.growth_phase else None,
         requirement_profile=to_response(targets.requirement, RequirementProfileResponse)
         if targets.requirement
+        else None,
+        climate=targets_response(
+            targets.climate,
+            species_key=targets.species_key,
+            phase_name=targets.phase_name,
+            phase_exists=targets.phase_exists,
+        )
+        if targets.climate
         else None,
         nutrient_profile=nutrient_response_with_guidance(targets.nutrient) if targets.nutrient else None,
     )

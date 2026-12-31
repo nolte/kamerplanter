@@ -24,6 +24,7 @@ from app.data_access.arango.enrichment_repository import (
 from app.data_access.arango.feeding_repository import ArangoFeedingRepository
 from app.data_access.arango.fertilizer_repository import ArangoFertilizerRepository
 from app.data_access.arango.garden_object_repository import ArangoGardenObjectRepository
+from app.data_access.arango.garden_phase_target_repository import ArangoGardenPhaseTargetRepository
 from app.data_access.arango.garden_plan_repository import ArangoGardenPlanRepository
 from app.data_access.arango.graph_repository import ArangoGraphRepository
 from app.data_access.arango.harvest_repository import ArangoHarvestRepository
@@ -134,6 +135,7 @@ from app.domain.services.observation_service import ObservationService
 from app.domain.services.overwintering_profile_service import OverwinteringProfileService
 from app.domain.services.phase_change_follower import PhaseChangeFollower
 from app.domain.services.phase_service import PhaseService
+from app.domain.services.phase_target_service import PhaseTargetService
 from app.domain.services.plant_instance_service import PlantInstanceService
 from app.domain.services.plant_state_service import PlantStateService
 from app.domain.services.planting_reservation_service import PlantingReservationService
@@ -484,7 +486,11 @@ def get_phase_sequence_binder() -> PhaseSequenceBinder:
 
 def get_species_service() -> SpeciesService:
     return SpeciesService(
-        get_species_repo(), get_graph_repo(), get_phase_sequence_binder(), nutrient_plan_repo=get_nutrient_plan_repo()
+        get_species_repo(),
+        get_graph_repo(),
+        get_phase_sequence_binder(),
+        nutrient_plan_repo=get_nutrient_plan_repo(),
+        garden_targets=get_garden_phase_target_repo(),
     )
 
 
@@ -876,6 +882,15 @@ def get_plant_photo_service() -> PlantPhotoService:
     )
 
 
+def get_garden_phase_target_repo() -> ArangoGardenPhaseTargetRepository:
+    return ArangoGardenPhaseTargetRepository(get_db())
+
+
+def get_phase_target_service() -> PhaseTargetService:
+    """REQ-003 §3a (#3460) — the climate and light targets as they apply in a garden."""
+    return PhaseTargetService(get_lifecycle_repo(), get_garden_phase_target_repo(), get_species_repo())
+
+
 def get_phase_service() -> PhaseService:
     service = PhaseService(
         get_lifecycle_repo(),
@@ -885,6 +900,7 @@ def get_phase_service() -> PhaseService:
         run_repo=get_planting_run_repo(),
         species_repo=get_species_repo(),
         phase_change_follower=_phase_change_follower,
+        phase_targets=get_phase_target_service(),
     )
     for callback in _plant_phase_callbacks():
         service.register_on_transition(callback)
@@ -1313,6 +1329,7 @@ def get_watering_service() -> WateringService:
         fill_event_anchors=get_tank_repo(),
         planned_method=_planned_application_method,
         left_out=_plants_left_out,
+        phase_targets=get_phase_target_service(),
     )
 
 

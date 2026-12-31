@@ -2,6 +2,7 @@ from datetime import date, datetime
 
 from pydantic import BaseModel, Field
 
+from app.api.v1.phase_targets.schemas import GardenPhaseTargetsResponse
 from app.api.v1.profiles.schemas import NutrientProfileResponse, RequirementProfileResponse
 
 
@@ -27,7 +28,7 @@ class CurrentPhaseResponse(BaseModel):
 
 
 class PhaseTargetsResponse(BaseModel):
-    """The catalogue's targets for the phase a plant stands in (#3477)."""
+    """The targets for the phase a plant stands in (#3477), the garden's own values applied (#3460)."""
 
     phase: str = Field(description="Name of the plant's current phase; empty when it has none.")
     phase_key: str | None = Field(description="The plant's phase key: a phase-sequence entry or a growth phase.")
@@ -37,7 +38,14 @@ class PhaseTargetsResponse(BaseModel):
         "phase's name.",
     )
     requirement_profile: RequirementProfileResponse | None = Field(
-        default=None, description="Climate and light targets; null = the catalogue has no value for this phase."
+        default=None,
+        description="The catalogue's climate and light targets with the garden's own values laid over them; null = the "
+        "catalogue has no value for this phase. Own values without a catalogue profile are in `climate` only.",
+    )
+    climate: GardenPhaseTargetsResponse | None = Field(
+        default=None,
+        description="Per climate and light target the value that applies, the catalogue's value and the origin; null = "
+        "the plant has no phase.",
     )
     nutrient_profile: NutrientProfileResponse | None = Field(
         default=None, description="Nutrient targets; null = the catalogue has no value for this phase."

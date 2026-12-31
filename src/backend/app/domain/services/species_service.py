@@ -8,6 +8,7 @@ from app.domain.calculators.scientific_name import normalize_scientific_name
 from app.domain.engines.companion_planting_engine import CompanionPlantingEngine
 from app.domain.engines.membership_engine import MembershipEngine
 from app.domain.engines.phase_role_map import core_phase
+from app.domain.interfaces.garden_phase_target_repository import IGardenPhaseTargetRepository
 from app.domain.interfaces.graph_repository import IGraphRepository
 from app.domain.interfaces.species_repository import ISpeciesRepository
 from app.domain.models.species import Cultivar, Species, prune_common_names_i18n
@@ -191,6 +192,7 @@ class SpeciesService:
         phase_sequence_binder: PhaseSequenceBinder | None = None,
         *,
         nutrient_plan_repo: Any | None = None,
+        garden_targets: IGardenPhaseTargetRepository | None = None,
     ) -> None:
         self._repo = species_repo
         self._graph = graph_repo
@@ -200,6 +202,8 @@ class SpeciesService:
         # (and their tests) keep working; when absent, create_species simply does not
         # bind — the same state as before #1006, not a crash.
         self._phase_sequence_binder = phase_sequence_binder
+        # REQ-003 §3a (#3460): the gardens' own targets for a species go with it.
+        self._garden_targets = garden_targets
 
     def list_species(
         self, offset: int = 0, limit: int = 50, *, tenant_key: str | None = None
@@ -799,7 +803,11 @@ class SpeciesService:
             # Delete is the irreversibility boundary (REQ-049 §2.3): only a lead.
             can_role_write=MembershipEngine.can_delete_resource,
         )
-        return self._repo.delete(key)
+        deleted = self._repo.delete(key)
+        # After the species: a failed delete must not cost a garden its values, a row left behind has no effect.
+        if deleted and self._garden_targets is not None:
+            self._garden_targets.delete_for_species(key)
+        return deleted
 
     def search_species(
         self,

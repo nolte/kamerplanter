@@ -61,6 +61,7 @@ from app.data_access.arango.transactions import StreamTransaction, TransactionCo
 from app.data_access.arango.watering_queries import last_waterings
 from app.domain.calculators.overdue_calculator import start_of_utc_day
 from app.domain.engines.garden_plan_engine import ERROR_REFERENCE_NOT_FOUND
+from app.domain.engines.phase_target_resolver import effective_photoperiod
 from app.domain.engines.slot_reservation_engine import LIVE_RUN_STATUSES
 from app.domain.interfaces.garden_plan_repository import (
     MAX_AREA_TYPES,
@@ -881,6 +882,7 @@ class ArangoGardenPlanRepository(IGardenPlanRepository):
             "@slots": col.SLOTS,
             "@has_lifecycle": col.HAS_LIFECYCLE,
             "@requires_profile": col.REQUIRES_PROFILE,
+            "@own_targets": col.GARDEN_PHASE_TARGETS,
             "tenant_key": tenant_key,
             "location": location_key,
             "limit": MAX_PHOTOPERIOD_PLANTS,
@@ -916,8 +918,17 @@ class ArangoGardenPlanRepository(IGardenPlanRepository):
                             LIMIT 1
                             RETURN requirement
                     )
+                    // The garden's own light hours for this species and phase (#3460), by the unique index.
+                    LET own = (species == null OR phase_code == null) ? null : FIRST(
+                        FOR t IN @@own_targets
+                            FILTER t.tenant_key == @tenant_key
+                            FILTER t.species_key == species._key AND t.phase_name == phase_code
+                            LIMIT 1
+                            RETURN t
+                    )
                     RETURN {{
                         plant_key: p._key,
+                        own_photoperiod_hours: own == null ? null : own.photoperiod_hours,
                         display_name: p.plant_name || p.instance_id || p._key,
                         phase_code: phase_code,
                         phase_name: entry != null
@@ -942,19 +953,28 @@ class ArangoGardenPlanRepository(IGardenPlanRepository):
                 bind_vars=bind_vars,
             ),
         )
+        rows = list(cursor)
+        photoperiods = [
+            effective_photoperiod(
+                _photoperiod_or_none(row["own_photoperiod_hours"]),
+                _photoperiod_or_none(row["photoperiod_hours"]),
+                _photoperiod_source_or_none(row["photoperiod_source"]),
+            )
+            for row in rows
+        ]
         return [
             PlantPhotoperiod(
                 plant_key=str(row["plant_key"]),
                 phase_name=_text_or_none(row["phase_name"]),
-                photoperiod_hours=_photoperiod_or_none(row["photoperiod_hours"]),
+                photoperiod_hours=hours,
                 phase_code=_text_or_none(row["phase_code"]),
                 display_name=_text_or_none(row["display_name"]) or str(row["plant_key"]),
                 phase_label=_phase_label_or_none(row),
-                photoperiod_source=_photoperiod_source_or_none(row["photoperiod_source"]),
+                photoperiod_source=source,
                 photoperiod_type=_photoperiod_type_or_none(row["photoperiod_type"]),
                 critical_day_length_hours=_photoperiod_or_none(row["critical_day_length_hours"]),
             )
-            for row in cursor
+            for row, (hours, source) in zip(rows, photoperiods, strict=True)
         ]
 
     def count_active_plants(self, location_keys: list[str], *, tenant_key: str) -> int:
