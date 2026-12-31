@@ -21,7 +21,10 @@ from collections.abc import Iterable, Mapping, Sequence
 from functools import cache
 from typing import Any
 
+from app.domain.engines.catalogue_identity import SeedRows
+from app.domain.interfaces.phase_repository import IPhaseRepository
 from app.domain.models.lifecycle import GrowthPhase
+from app.migrations.shipped_rows import mark_shipped
 from app.migrations.yaml_loader import load_yaml
 
 #: The single-file phase sources besides ``seed_plant_info_extended.YAML_FILES``.
@@ -72,6 +75,27 @@ def _generic_phases() -> dict[str, dict[str, Any]]:
     """``name -> the fields seed_data writes`` of the phases every new species gets."""
     defaults: list[dict[str, Any]] = load_yaml("species.yaml")["default_phases"]
     return {phase["name"]: {k: phase[k] for k in phase if k in GrowthPhase.model_fields} for phase in defaults}
+
+
+def mark_default_phases(repo: IPhaseRepository, species_keys: Iterable[str]) -> int:
+    """Mark the phases an earlier version of ``seed_data`` gave the species; return how many.
+
+    ``seed_data`` leaves the phases of a species it finds alone, so on an installation from before the mark they would
+    stay without it and a later release could not tell them from a person's own. Only a phase that still says exactly
+    what the seed file says is marked.
+    """
+    changed = 0
+    for species_key in species_keys:
+        lifecycle = repo.get_lifecycle_by_species(species_key)
+        if lifecycle is None or not lifecycle.key:
+            continue
+        stored = SeedRows(repo.get_phases_by_lifecycle(lifecycle.key))
+        for name in _generic_phases():
+            phase = stored.shipped(name)
+            if phase is not None and phase.shipped_as is None and _is_shipped(phase):
+                mark_shipped(phase, name, repo.update_phase)
+                changed += 1
+    return changed
 
 
 def only_patches_phases(phase_entries: Sequence[Mapping[str, Any]]) -> bool:

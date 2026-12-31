@@ -16,6 +16,7 @@ from app.data_access.arango.catalogue_identity import document_loader
 from app.data_access.arango.collection_entity_names import COLLECTION_ENTITY_MODELS, entity_name_for_collection
 from app.data_access.arango.graph_edges import edges_touching, remove_edges
 from app.data_access.arango.query_builder import aql_field
+from app.data_access.arango.species_phases import PHASE_NAMES
 from app.data_access.arango.transactions import StreamTransaction, stream_transaction
 from app.domain.engines.catalogue_identity import (
     IDENTITY_FIELD,
@@ -62,6 +63,26 @@ FOR doc IN @@collection
   FILTER doc[@field] IN @keys
   COLLECT key = doc[@field] WITH COUNT INTO total
   RETURN { key, total }
+"""
+
+#: The species and name of growth phases, read before they go.
+_NAMED_PHASES = f"""
+FOR phase IN {col.GROWTH_PHASES}
+  FILTER phase._key IN @keys
+  LET lifecycle = DOCUMENT("{col.LIFECYCLE_CONFIGS}", phase.lifecycle_key)
+  FILTER lifecycle != null
+  RETURN {{ species_key: lifecycle.species_key, name: phase.name }}
+"""
+
+#: The gardens' own targets for one of those phases whose species has no phase of that name any more (REQ-003 §3a).
+_TARGETS_WITHOUT_PHASE = f"""
+FOR gone IN @phases
+  FOR target IN {col.GARDEN_PHASE_TARGETS}
+    FILTER target.species_key == gone.species_key AND target.phase_name == gone.name
+    LET species = DOCUMENT("{col.SPECIES}", target.species_key)
+    {PHASE_NAMES}
+    FILTER target.phase_name NOT IN phase_names
+    RETURN DISTINCT target._id
 """
 
 
@@ -174,9 +195,13 @@ class ArangoCatalogueDuplicateRepository(ICatalogueDuplicateRepository):
                     )
                 )
             referring = {found for name, keys in targets.items() for found in self._garden_references(txn, name, keys)}
+            phases = list(txn.aql.execute(_NAMED_PHASES, bind_vars={"keys": targets.get(col.GROWTH_PHASES, [])}))
+            self._remove(txn, targets)
+            # A garden's own targets name a phase by its name: only what is left tells whether they lose it. Raising
+            # here undoes the removal.
+            referring.update(txn.aql.execute(_TARGETS_WITHOUT_PHASE, bind_vars={"phases": phases}))
             if referring:
                 raise CatalogueEntryInUseError(entity, len(referring))
-            self._remove(txn, targets)
 
     def _garden_references(self, txn: StreamTransaction, target: str, keys: Sequence[str]) -> set[str]:
         """The ids of the rows a garden owns that name one of the rows, by a field or by an edge."""

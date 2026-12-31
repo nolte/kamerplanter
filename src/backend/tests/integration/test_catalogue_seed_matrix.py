@@ -549,6 +549,9 @@ def _compare(world: World, old_state: Snapshot, new_state: Snapshot, may_add: di
         changed = {name for name in old.keys() | new.keys() if name not in ignored and old.get(name) != new.get(name)}
         if changed:
             tell(row_id, "changed " + ", ".join(f"{n}: {old.get(n)!r} -> {new.get(n)!r}" for n in sorted(changed)))
+        fresh = world.shipped_rows.get(row_id, {}).get(SHIPPED_FIELD)
+        if fresh and row_id not in world.own and new.get(SHIPPED_FIELD) != fresh:
+            tell(row_id, f"shipped as {new.get(SHIPPED_FIELD)!r}, on a fresh installation as {fresh!r}")
     names = {
         (row_id.split("/")[0], comparison_key(row.get(_name_field(row, row_id.split("/")[0])))): combination
         for row_id, combination in world.told.items()
@@ -682,6 +685,7 @@ def installation() -> Iterator[Installation]:
         for loader, shipped in loaders.items():
             _before_the_update(world, loader, shipped)
         _a_step_of_the_same_name_in_another_phase(world)
+        _an_edited_default_phase(world)
         # What nobody changed must stay, too.
         before = _snapshot(db)
         interrupted = {
@@ -754,6 +758,27 @@ def stages(installation: Installation) -> dict[str, World]:
 
 
 TWIN = ("task_templates", "same_name_in_another_phase")
+EDITED_DEFAULT = ("growth_phases:seed_data", "edited_default_phase")
+
+
+def _an_edited_default_phase(world: World) -> None:
+    """A person edited one of the phases ``seed_data`` gives a species no file has phases for."""
+    from app.migrations.seed_phase_ownership import species_with_seeded_phases
+
+    outdoor = {entry["scientific_name"] for entry in load_yaml("lifecycles_outdoor.yaml")["lifecycles"]}
+    named = {row["name"] for row in load_yaml("species.yaml")["default_phases"]}
+    lifecycles = {row["species_key"]: row["_key"] for row in world.db.collection(col.LIFECYCLE_CONFIGS).all()}
+    for name, key in sorted(_species(world.db).items()):
+        if name in species_with_seeded_phases() | outdoor or key not in lifecycles:
+            continue
+        phases = sorted(
+            world.db.collection(col.GROWTH_PHASES).find({"lifecycle_key": lifecycles[key]}),
+            key=lambda row: row["sequence_order"],
+        )
+        if {row["name"] for row in phases} == named and not any(row["_id"] in world.told for row in phases):
+            world.own_up(EDITED_DEFAULT, col.GROWTH_PHASES, phases[1]["_key"])
+            return
+    raise AssertionError("no species has the default phases")
 
 
 def _a_step_of_the_same_name_in_another_phase(world: World) -> None:
@@ -839,6 +864,11 @@ def test_a_start_leaves_every_row_as_it_was(stages: dict[str, World], loader: st
 @pytest.mark.parametrize("stage", STAGES)
 def test_a_step_of_the_same_name_in_another_phase_stays(stages: dict[str, World], stage: str) -> None:
     assert stages[stage].found[stage].get(TWIN, []) == []
+
+
+@pytest.mark.parametrize("stage", STAGES)
+def test_an_edited_default_phase_stays_a_persons_own(stages: dict[str, World], stage: str) -> None:
+    assert stages[stage].found[stage].get(EDITED_DEFAULT, []) == []
 
 
 @pytest.mark.parametrize("stage", STAGES)

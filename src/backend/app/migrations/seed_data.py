@@ -39,6 +39,7 @@ from app.domain.models.species import Species
 from app.domain.models.task import TaskTemplate, WorkflowPhase, WorkflowTemplate
 from app.migrations.cultivar_seed import build_cultivar, global_cultivars
 from app.migrations.seed_catalogue_species import catalogue_species, name_held_by_tenant
+from app.migrations.seed_phase_ownership import mark_default_phases
 from app.migrations.seed_photoperiod_source import (
     StatedPhotoperiod,
     apply_steckbrief_phase_photoperiods,
@@ -795,6 +796,8 @@ def run_seed() -> None:  # noqa: C901, PLR0912, PLR0915
             lifecycle_repo.create_nutrient_profile(nut)
 
             logger.info("phase_created", species=sp.scientific_name, phase=phase_data["name"])
+
+    logger.info("default_phases_marked", changed=mark_default_phases(lifecycle_repo, species_key_map.values()))
 
     # ── Light hours the Steckbrief states for default phases (#2857) ─────
     # New and existing lifecycles alike: this is how an installation gets them without a migration.

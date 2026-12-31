@@ -124,7 +124,7 @@ Gab es schon vor dem Update Einträge mit gleichem Namen, ändert Kamerplanter d
 Ist alles geklärt, meldet die Karte „Kein gemeinsamer Katalogeintrag trägt einen Namen doppelt.“
 
 !!! warning "Entfernen ist endgültig"
-    Einen entfernten Eintrag holst du nur aus einer Datensicherung zurück. Solange Einträge von Gärten auf ihn verweisen, lehnt Kamerplanter das Entfernen ab und nennt ihre Zahl, aber keine Gärten. Entferne dann den anderen Eintrag, falls auf den niemand verweist.
+    Einen entfernten Eintrag holst du nur aus einer Datensicherung zurück. Solange Einträge von Gärten auf ihn verweisen, lehnt Kamerplanter das Entfernen ab und nennt ihre Zahl, aber keine Gärten. Entferne dann den anderen Eintrag, falls auf den niemand verweist. Bei einer Wachstumsphase zählen auch eigene Klima- und Lichtziele eines Gartens, die sonst ihre Phase verlören.
 
 !!! tip "Nach dem Aufräumen neu starten"
     Den Schutz vor zwei gleichzeitigen Anlagen richtet Kamerplanter beim Start ein, und nur für Kataloge ohne Duplikate. Starte das Backend nach dem Klären einmal neu.
@@ -133,6 +133,8 @@ Benennst du einen mitgelieferten Eintrag um, gehört er ab dann dir: Neustarts u
 
 !!! note "Eigener Eintrag mit dem Namen eines mitgelieferten"
     Hast du einen gemeinsamen Eintrag angelegt, der wie ein mitgelieferter heißt und nur anders geschrieben ist (etwa „San marzano“ statt „San Marzano“), bleibt er dein Eintrag: Start und Update ändern nichts daran. Der mitgelieferte Eintrag kommt nicht dazu, weil der Name vergeben ist; mitgelieferte Daten, die ihn brauchen, nutzen deinen. Willst du den mitgelieferten haben, gib deinem einen anderen Namen und starte das Backend neu. Im Protokoll findest du solche Einträge unter `seed_name_held_by_own_entry`.
+
+    Heißt dein Eintrag genau wie ein mitgelieferter, gilt er als der mitgelieferte, auch wenn du ihn erst nach dem Update anlegst: Der nächste Start kann ihn mit den mitgelieferten Daten abgleichen.
 
 ---
 

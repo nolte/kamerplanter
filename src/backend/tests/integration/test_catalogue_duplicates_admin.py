@@ -272,6 +272,35 @@ def test_a_row_a_garden_refers_to_is_not_removed(db: Any, on: Parents, call: Any
     assert call("DELETE", f"/{catalogue}/{second}").status_code == 204
 
 
+@pytest.mark.parametrize("catalogue", [c.GROWTH_PHASES, c.LIFECYCLE_CONFIGS])
+def test_own_targets_hold_the_phase_their_name_would_lose(
+    db: Any, on: Parents, call: Any, catalogue: SharedCatalogue
+) -> None:
+    """A garden's own targets name a phase by species and exact name (REQ-003 §3a), not by its key."""
+    changed = {"name": "EINS"} if catalogue == c.GROWTH_PHASES else {}
+    first, second = _duplicate(db, on, catalogue, **changed)
+    phases = db.collection(col.GROWTH_PHASES)
+    if catalogue == c.LIFECYCLE_CONFIGS:
+        phase = phases.insert({"name": "EINS", "lifecycle_key": second})["_id"]
+        db.collection(col.CONSISTS_OF).insert({"_from": f"{catalogue}/{second}", "_to": phase})
+    before = {name: db.collection(name).count() for name in (catalogue, col.GROWTH_PHASES, col.CONSISTS_OF)}
+    targets = db.collection(col.GARDEN_PHASE_TARGETS)
+    own = {"tenant_key": GARDEN, "species_key": on.species, "co2_ppm": 900}
+    kept = phases.get(first)["name"] if catalogue == c.GROWTH_PHASES else "Unbekannt"
+    targets.insert({**own, "phase_name": kept})
+    held = targets.insert({**own, "phase_name": "EINS"})
+
+    refused = call("DELETE", f"/{catalogue}/{second}")
+
+    assert refused.status_code == 409, refused.text
+    assert refused.json()["details"][0]["references"] == 1
+    assert GARDEN not in refused.text
+    assert {name: db.collection(name).count() for name in before} == before, "nothing is removed on the way"
+    targets.delete(held)
+    assert call("DELETE", f"/{catalogue}/{second}").status_code == 204
+    assert targets.count() == 1
+
+
 def test_a_row_of_a_garden_and_the_wrong_way_to_resolve_are_refused(db: Any, on: Parents, call: Any) -> None:
     table = catalogues(db, on)
     own = {name: calls.create_own("Geheim").key for name, calls in table.items() if calls.create_own}

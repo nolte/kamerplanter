@@ -124,7 +124,7 @@ If there were entries with the same name before the update, Kamerplanter leaves 
 Once everything is resolved, the card reports "No two shared catalogue entries have the same name."
 
 !!! warning "Removing is final"
-    You get a removed entry back only from a backup. As long as entries of gardens refer to it, Kamerplanter refuses to remove it and states their number, but no gardens. Remove the other entry then, if nobody refers to that one.
+    You get a removed entry back only from a backup. As long as entries of gardens refer to it, Kamerplanter refuses to remove it and states their number, but no gardens. Remove the other entry then, if nobody refers to that one. For a growth phase, a garden's own climate and light targets that would lose their phase count as well.
 
 !!! tip "Restart after cleaning up"
     Kamerplanter sets up the protection against two simultaneous creations at startup, and only for catalogues without duplicates. Restart the backend once after resolving them.
@@ -133,6 +133,8 @@ If you rename a shipped entry, it is yours from then on: restarts and updates ch
 
 !!! note "Your own entry with the name of a shipped one"
     If you created a shared entry that has the name of a shipped one and only differs in letter case (such as "San marzano" for "San Marzano"), it stays your entry: startup and update change nothing about it. The shipped entry is not added, because the name is taken; shipped data that needs it uses yours. If you want the shipped one, give yours another name and restart the backend. The log lists such entries as `seed_name_held_by_own_entry`.
+
+    If your entry is named exactly like a shipped one, it counts as the shipped one, also when you create it after the update: the next start can bring it in line with the shipped data.
 
 ---
 
