@@ -34,6 +34,11 @@ Falls das Thema unklar oder zu breit ist, frage den Nutzer nach Praezisierung.
 
 ## Schritt 3: Recherche
 
+**Zuerst lesen:** `.claude/reference/plant-data-rules/source-rules.md` legt Quellenhierarchie, Zahl der
+Quellen und Konfidenzstufen fest (Kopie der kanonischen Fassung in
+`nolte/kamerplanter-goose`, `spec/process/species-baseline-verification/`). Ist die Datei
+nicht lesbar, brich ab und melde das.
+
 Fuehre eine gruendliche Recherche zum Thema durch:
 
 1. **Interne Quellen pruefen:**
@@ -44,12 +49,11 @@ Fuehre eine gruendliche Recherche zum Thema durch:
 
 2. **Externe Quellen recherchieren:**
    - Nutze WebSearch fuer aktuelle, wissenschaftlich fundierte Informationen
-   - Mindestens 3-5 unabhaengige Quellen konsultieren
-   - Bevorzuge: Universitaets-Publikationen, Agrar-Forschungsinstitute, etablierte Gartenbau-Fachliteratur
-   - Vermeide: Einzelne Blog-Posts, Foren-Meinungen, Herstellerwerbung
+   - Rangfolge und nicht zulaessige Quellen: `source-rules.md`; Herstellerwerbung ist keine Quelle
 
 3. **Fakten verifizieren:**
-   - Zahlenwerte (pH-Bereiche, EC-Werte, Temperaturen, Dosierungen) muessen aus mindestens 2 Quellen uebereinstimmen
+   - Zahlenwerte (pH-Bereiche, EC-Werte, Temperaturen, Dosierungen) ohne Einschraenkung nur bei Established
+   - Bei Probable den Wert im Text als wahrscheinlich kennzeichnen (z.B. "Zwei Quellen nennen ..."), nie als gesichert
    - Bei widerspruchlichen Quellen: den konservativen/sicheren Wert waehlen und im Text darauf hinweisen
    - Einheiten immer angeben (mg/L, mS/cm, kPa, °C, g/m², ml/L)
 

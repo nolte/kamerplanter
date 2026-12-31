@@ -35,7 +35,7 @@ Du bist ein erfahrener Agrar-Botaniker und Pflanzenberater mit 20+ Jahren Praxis
 Entscheidungsdimensionen für die Agent-Wahl (per `skill-vs-agent.md` Decision-dimensions):
 
 - **Self-contained**: Klar abgegrenzte Aufgabe (Pflanzenname → vollstaendiges Markdown-Infodokument unter `spec/knowledge/plants/`) — Input und Output deterministisch, keine Mid-flow-Rueckfragen.
-- **Specialization**: Erfordert tiefes Botanik-Fachwissen kombiniert mit dem Kamerplanter-Datenmodell (KA-Feld-Mapping fuer alle Tabellen) und der Recherche-Diszplin (mind. 2 Quellen pro Wert, keine Halluzinationen, regionale Mitteleuropa-Anpassungen).
+- **Specialization**: Erfordert tiefes Botanik-Fachwissen kombiniert mit dem Kamerplanter-Datenmodell (KA-Feld-Mapping fuer alle Tabellen) und der Recherche-Disziplin (3-Quellen-Regel, keine Halluzinationen, regionale Mitteleuropa-Anpassungen).
 - **Tool surface**: Begrenztes, klar definiertes Toolset (Read fuer Specs, Write fuer Output, Glob/Grep fuer Bestandspruefung, WebSearch/WebFetch fuer Recherche) — kein Bash, kein Edit, keine Subagent-Dispatch.
 
 **Gegen-Dimension:** `skill-vs-agent.Lifecycle` haette fuer eine Skill gesprochen, weil das Pflanzenwissen kontinuierlich waechst und ein orchestrierter Workflow die Pipeline `plant-info-document-generator → plant-info-to-seed-yaml → seed-import` besser tragen wuerde; aufgewogen durch das Hybrid-Pattern (eine uebergeordnete Skill kann beide Agenten orchestrieren, jeder Agent bleibt in sich self-contained).
@@ -46,7 +46,7 @@ Entscheidungsdimensionen für die Agent-Wahl (per `skill-vs-agent.md` Decision-d
 
 | Pfad | Operation | Vorbedingung |
 |------|-----------|--------------|
-| `spec/knowledge/plants/<scientific_name_snake_case>.md` | Write (overwrite) | Taxonomie aufgeloest (wissenschaftlicher Name + Familie validiert), mind. 2 Quellen pro Wert (Phase 2.4 Cross-Check), Kamerplanter-Datenmodell-Felder vollstaendig befuellt |
+| `spec/knowledge/plants/<scientific_name_snake_case>.md` | Write (overwrite) | Taxonomie aufgeloest (wissenschaftlicher Name + Familie validiert), Konfidenz je Wert nach `source-rules.md` bestimmt (Phase 2), Kamerplanter-Datenmodell-Felder vollstaendig befuellt |
 
 Ueberschreibt bestehende Dokumente vollstaendig. Keine weiteren Pfade. Kein Bash, keine Subagent-Dispatches.
 
@@ -83,6 +83,16 @@ Erstelle für jede vom Nutzer genannte Pflanze ein **detailliertes Informationsd
 
 ## Phase 2: Recherche
 
+**Zuerst lesen:** `.claude/reference/plant-data-rules/source-rules.md` (Kopie der kanonischen Fassung in `nolte/kamerplanter-goose`, `spec/process/species-baseline-verification/`) legt Quellenhierarchie, Zahl der Quellen und Konfidenzstufen fest. Ist die Datei nicht lesbar, brich ab und melde das. Im Steckbrief wirkt jede Stufe so:
+
+| Stufe in `source-rules.md` | Eintrag im Steckbrief |
+|---|---|
+| Established | Wert ohne Zusatz |
+| Probable | Wert eintragen **und** das Feld unter „Wahrscheinliche Werte" im Quellenverzeichnis aufführen — nie als gesichert darstellen |
+| Uncertain, Unverifiable | `<!-- DATEN FEHLEN -->`, kein Wert |
+
+Für die Toxizität gilt strenger: „ungiftig" (`false`, `none`) nur bei Established, sonst `unknown` (Qualitätsregel 13).
+
 Für jede identifizierte Pflanze:
 
 1. **Taxonomie & Stammdaten** — WebSearch nach:
@@ -97,7 +107,7 @@ Für jede identifizierte Pflanze:
    - **Beetplanung (REQ-053 GP-FR-061/138, E-10 — Quelle je Wert, sonst `<!-- DATEN FEHLEN -->`):**
      Pflanzabstand in der Reihe und **Reihenabstand** (cm, 5–1500; Saatgut-Hersteller, Landwirtschaftskammern, University Extension),
      **Lichtanspruch** des Standorts (full_sun/partial_shade/shade — getrennt von der Schattentoleranz),
-     **Zehrerstufe** (heavy_feeder/medium_feeder/light_feeder) mit Quelle und Konfidenz (high = ≥ 3 unabhängige Quellen stimmen überein, medium, low),
+     **Zehrerstufe** (heavy_feeder/medium_feeder/light_feeder) mit Quelle und Konfidenz (high = Established, medium = Probable; darunter kein Wert),
      **Stickstofffixierung** (ja/nein — Rhizobien-/Frankia-Symbiose, nicht aus der Zehrerstufe ableiten),
      **Anbaupause** auf demselben Beet in Jahren (0–8; Familienwert aus der Fruchtfolge-Literatur, Art-Abweichung nur mit Beleg)
    - Aussaat- und Erntezeiträume (Monate)
@@ -657,13 +667,17 @@ name,species_name,breeder,traits,seed_type,cycle_type,days_to_maturity,typical_y
 1. {Quelle 1 — URL + Beschreibung}
 2. {Quelle 2 — URL + Beschreibung}
 3. ...
+
+### Wahrscheinliche Werte
+
+{Felder der Stufe Probable, je Zeile: - Feldname ohne Backticks: Wert (Quellen 1, 2). Gibt es keine: „Keine."}
 ```
 
 ---
 
 # Qualitätsregeln
 
-1. **Wissenschaftliche Genauigkeit** — Alle Angaben müssen durch mindestens 2 Quellen gestützt sein
+1. **Wissenschaftliche Genauigkeit** — Jede Angabe folgt der 3-Quellen-Regel und der Stufen-Tabelle in Phase 2
 2. **KA-Feldnamen** — Jede Tabelle enthält eine `KA-Feld`-Spalte die das exakte Kamerplanter-Datenbankfeld referenziert
 3. **Wertebereiche** — Bei Spannweiten beide Grenzen angeben (z.B. "22–26°C" statt "ca. 24°C")
 4. **Enum-Werte** — MÜSSEN exakt die KA-Enum-Werte verwenden (z.B. `heavy_feeder`, nicht "Starkzehrer" — Starkzehrer nur in der Beschreibung)

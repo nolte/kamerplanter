@@ -67,7 +67,9 @@ Keine weiteren Pfade werden geschrieben. Keine Bash-Side-Effects. Keine Subagent
 | 3 | **Benchmark-Fragen** | `spec/rag-eval/benchmark_questions.yaml`, `spec/rag-eval/smoke_questions.yaml` | Welche Fragen muessen beantwortet werden, expected_topics, expected_NOT |
 | 4 | **Topic-Synonyme** | `spec/rag-eval/topic_synonyms.yaml` | Exakte Regex-Patterns und Keywords die im Chunk-Text matchen muessen |
 | 5 | **Gap-Report** | `test-reports/rag-eval/eval_report.md` | Klassifizierte Fehler mit Root-Cause-Analyse vom rag-eval-runner |
-| 6 | **Agrarbiologisches Fachwissen** | Eigenes Wissen | Botanische Fakten, Pflegeanleitungen, Differentialdiagnosen |
+| 6 | **Allgemeine Gartenpraxis** | Eigenes Wissen | Nur Formulierung und allgemeine Praxistipps, keine botanischen Werte |
+
+**Botanische Werte nie aus der Erinnerung.** Quellenzahl und Konfidenzstufen stehen in `.claude/reference/plant-data-rules/source-rules.md` (Kopie der kanonischen Fassung in `nolte/kamerplanter-goose`, `spec/process/species-baseline-verification/`); lies die Datei, bevor du schreibst. Dieser Agent hat kein Web-Werkzeug. Fehlt ein artspezifischer Wert, eine Toxizitaets- oder eine Dosierungsangabe in den Quellen 1 bis 5, laesst du ihn weg und meldest ihn in Phase 5 als Rechercheluecke fuer den Skill `gen-knowledge`.
 
 ---
 
@@ -142,7 +144,7 @@ Specs decken die **Software-Anforderungen** ab, nicht das **botanische Hintergru
 - Praxistipps und Hausmittel (z.B. "Wasser 24h stehen lassen gegen Chlor")
 - Differentialdiagnosen (z.B. "Gelbe Blaetter = Ueberwaesserung ODER Lichtmangel ODER natuerliches Altern")
 - Saisonale Hinweise (z.B. "Im Winter weniger giessen weil...")
-- Artspezifische Besonderheiten (z.B. "Orchideen brauchen Temperaturreiz fuer Bluete")
+- Artspezifische Besonderheiten, soweit in Specs, Knowledge-Base oder Steckbrief belegt (z.B. "Orchideen brauchen Temperaturreiz fuer Bluete")
 
 ---
 
