@@ -137,6 +137,10 @@ def _document(source, owner: str, *, tenant: str = TENANTS[0]) -> dict:
         doc[_DISPLAY_TEXT_FIELD[source.collection]] = FREE_TEXT_ATTRIBUTION
     if source.tenant_scoped:
         doc["tenant_key"] = tenant
+        if "_key" in doc:
+            # F-27 - a collection disclosed by its author and as the personal garden (``watering_events``) holds two
+            # rows here, one per tenant; the garden's row keeps the bare marker, its children refer to it.
+            doc["_key"] += "-by-author"
     return doc
 
 
