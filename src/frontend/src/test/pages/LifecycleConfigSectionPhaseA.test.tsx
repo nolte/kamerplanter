@@ -196,6 +196,26 @@ describe('LifecycleConfigSection — load failure vs. no lifecycle (#3037)', () 
     createLifecycleConfig.mockReset();
   });
 
+  it('says that the species has a lifecycle when someone else created it meanwhile (F-55)', async () => {
+    getLifecycleConfig.mockRejectedValue(notFound());
+    const existing_parts = [{ code: 'Ocimum basilicum', display_name: '', display_name_de: '' }];
+    const detail = { field: 'species_key', reason: 'taken', code: 'DUPLICATE_ENTRY', existing: 'Ocimum basilicum', existing_parts };
+    createLifecycleConfig.mockRejectedValue(
+      new ApiError(
+        { error_id: 'e', error_code: 'DUPLICATE_ENTRY', message: 'x', details: [detail], timestamp: '', path: '/', method: 'POST' },
+        409,
+      ),
+    );
+    renderWithProviders(<LifecycleConfigSection speciesKey="sp-1" />, {
+      store: createStoreWithExpertise('expert', false, { platformAdmin: true }),
+    });
+
+    await userEvent.click(await screen.findByTestId('form-submit-button'));
+
+    expect(await screen.findByText(/Diese Art hat schon einen Lebenszyklus/)).toBeInTheDocument();
+    expect(screen.queryByText(/mit diesem Namen/)).not.toBeInTheDocument();
+  });
+
   it('shows a failed read with a retry instead of offering to create a lifecycle', async () => {
     getLifecycleConfig.mockRejectedValueOnce(new Error('boom')).mockResolvedValue(makeLifecycle());
     const user = userEvent.setup();

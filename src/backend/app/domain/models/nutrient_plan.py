@@ -229,6 +229,9 @@ class NutrientPlan(BaseModel):
     watering_schedule: WateringSchedule | None = None
     water_mix_ratio_ro_percent: int | None = Field(default=None, ge=0, le=100)
     cycle_restart_from_sequence: int | None = Field(default=None, ge=1)
+    #: The name the seed file ships this row under; it stays when the row is renamed, so the next start finds the row
+    #: again (F-55). Written by the seed loaders, on shared rows only; never part of an answer or of a dump.
+    shipped_as: str | None = Field(default=None, exclude=True)
     created_at: datetime | None = None
     updated_at: datetime | None = None
 

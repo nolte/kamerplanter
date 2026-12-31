@@ -26,6 +26,8 @@ from app.common.enums import (
     StressTolerance,
     Suitability,
 )
+from app.data_access.arango import collections as col
+from app.domain.engines.catalogue_identity import SeedRows
 from app.domain.models.botanical_family import BotanicalFamily, PhRange
 from app.domain.models.lifecycle import GrowthPhase, LifecycleConfig
 from app.domain.models.phase import NutrientProfile, RequirementProfile
@@ -34,8 +36,9 @@ from app.migrations.cultivar_seed import build_cultivar, global_cultivars
 from app.migrations.seed_catalogue_species import catalogue_species, name_held_by_tenant
 from app.migrations.seed_enrichment import fill_empty_fields
 from app.migrations.seed_ipm_rows import seed_ipm_rows
-from app.migrations.seed_phase_ownership import phases_owned_elsewhere
+from app.migrations.seed_phase_ownership import phases_owned_elsewhere, replaceable_phases
 from app.migrations.seed_photoperiod_source import stamp_unchanged_photoperiods
+from app.migrations.shipped_rows import left_alone, mark_shipped, ship
 from app.migrations.yaml_loader import load_yaml
 
 logger = structlog.get_logger()
@@ -405,8 +408,8 @@ def run_seed_adventskalender() -> None:  # noqa: C901, PLR0912, PLR0915
 
             # Check if phases are already art-specific
             existing_phases = lifecycle_repo.get_phases_by_lifecycle(lc_key)
-            has_germination = any(p.name == "germination" for p in existing_phases)
-            if has_germination:
+            stored_phases = SeedRows(existing_phases)
+            if stored_phases.linked("germination") is not None or not replaceable_phases(existing_phases):
                 logger.info("phases_already_artspezifisch", species=sci_name)
                 # The phases stay as they are; their stored light hours that equal the Steckbrief's are sourced (#2857).
                 stated: dict[str, float] = {
@@ -415,6 +418,13 @@ def run_seed_adventskalender() -> None:  # noqa: C901, PLR0912, PLR0915
                     if entry["requirements"]["photoperiod"] is not None
                 }
                 stamp_unchanged_photoperiods(lifecycle_repo, existing_phases, stated)
+                for entry in phase_data.get(sci_name, []):
+                    phase_name = entry["phase"]["name"]
+                    stored_phase = stored_phases.shipped(phase_name)
+                    if stored_phase is not None:
+                        mark_shipped(stored_phase, phase_name, lifecycle_repo.update_phase)
+                    elif (holder := stored_phases.linked(phase_name)) is not None:
+                        left_alone(col.GROWTH_PHASES, phase_name, holder)
                 continue
 
             if phases_owned_elsewhere(sci_name, phase_data):
@@ -465,6 +475,7 @@ def run_seed_adventskalender() -> None:  # noqa: C901, PLR0912, PLR0915
                 is_terminal=p["terminal"],
                 allows_harvest=p["harvest"],
                 stress_tolerance=StressTolerance(p["stress"]),
+                shipped_as=p["name"],
             )
             created_phase = lifecycle_repo.create_phase(phase)
             phase_key = created_phase.key or ""
@@ -509,16 +520,24 @@ def run_seed_adventskalender() -> None:  # noqa: C901, PLR0912, PLR0915
         # Only *global* rows are seed-match candidates (SEC-002, #1090): a
         # tenant-owned cultivar of the same name must not suppress the shared
         # catalogue entry for everyone else.
-        existing_names = {c.name for c in global_cultivars(species_repo, sp_key)}
+        existing_cultivars = SeedRows(global_cultivars(species_repo, sp_key))
 
         for cv_entry in cultivar_list:
             cv_name = cv_entry["name"]
-            if cv_name in existing_names:
+            stored_cultivar = existing_cultivars.shipped(cv_name)
+            if stored_cultivar is not None:
+                mark_shipped(stored_cultivar, cv_name, species_repo.update_cultivar)
                 logger.info("cultivar_exists", species=sci_name, cultivar=cv_name)
                 continue
 
+            holder = existing_cultivars.linked(cv_name)
+            if holder is not None:
+                left_alone(col.CULTIVARS, cv_name, holder)
+                continue
+
             cultivar = build_cultivar(cv_entry, sp_key)
-            species_repo.create_cultivar(cultivar)
+            ship(cultivar)
+            existing_cultivars.add(species_repo.create_cultivar(cultivar))
             logger.info("cultivar_created", species=sci_name, cultivar=cv_name)
 
     # ── §6: Companion planting edges ─────────────────────────────────────

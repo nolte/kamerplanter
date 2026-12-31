@@ -66,6 +66,7 @@ from pydantic import ValidationError as PydanticValidationError
 
 from app.common.csv_export import FORMULA_PREFIXES, csv_number, csv_text
 from app.common.datetimes import floor_utc
+from app.domain.engines.catalogue_identity import IDENTITY_FIELD, SHIPPED_FIELD
 from app.domain.engines.erasure_engine import ErasureEngine
 from app.domain.engines.tenant_erasure_engine import TenantErasureEngine
 from app.domain.models.observation import READING_METADATA_MAX_CHARS, ArchivedReading
@@ -194,6 +195,9 @@ def _polymorphic(discriminator: str, **by_value: str) -> TenantReference:
 def _object(discriminator: str, **by_value: str) -> TenantReference:
     return TenantReference(kind="polymorphic", discriminator=discriminator, by_value=by_value, whole_object=True)
 
+
+#: What only a shared row of a catalogue with a natural key carries (F-55).
+_SHARED_ROW_FIELDS = (IDENTITY_FIELD, SHIPPED_FIELD)
 
 _ACCOUNT_REF = TenantReference(kind="account")
 _TENANT_REF = TenantReference(kind="tenant")
@@ -475,7 +479,12 @@ class TenantExportEngine:
         # written in, and names rows that may be gone by the time of the import.
         "phase_histories": ("run_transition",),
         # No secret: it names a row migration v0123 stamped *here*; its ``down`` must not empty an imported row.
-        "task_templates": ("tenant_key_stamped_by",),
+        "task_templates": ("tenant_key_stamped_by", *_SHARED_ROW_FIELDS),
+        # No secret: a garden's row has neither field, so one in an archive could only claim a shared name (F-55).
+        "cultivars": _SHARED_ROW_FIELDS,
+        "nutrient_plans": _SHARED_ROW_FIELDS,
+        "substrates": _SHARED_ROW_FIELDS,
+        "workflow_phases": _SHARED_ROW_FIELDS,
     }
 
     #: Field names that look like a secret (``*_ref``, ``*token*``, ``*secret*``, ``*encrypted*``,

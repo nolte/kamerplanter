@@ -1,7 +1,7 @@
 import axios from 'axios';
 import i18n from 'i18next';
 import type { Translate } from '@/i18n/translate';
-import type { ApiErrorResponse, ApiErrorDetail } from './types';
+import type { ApiErrorResponse, ApiErrorDetail, CatalogueNamePart } from './types';
 
 export class ApiError extends Error {
   readonly errorId: string;
@@ -268,6 +268,30 @@ export function getOwningRunKey(error: unknown): string | null {
 export function getReminderDueDate(error: unknown): string | null {
   if (!isApiError(error)) return null;
   return error.details.find((d) => d.code === 'reminder_not_due')?.due_date ?? null;
+}
+
+/**
+ * How many entries of gardens refer to the shared catalogue entry, or `null` when the error is not that refusal
+ * (409 `catalogue_entry_in_use`, F-55).
+ */
+export function getGardenReferences(error: unknown): number | null {
+  if (!isApiError(error)) return null;
+  return error.details.find((d) => d.code === 'catalogue_entry_in_use')?.references ?? null;
+}
+
+/**
+ * Whether a duplicated catalogue entry has been resolved elsewhere: it is gone (404), or the only one of its name by
+ * now (409 `catalogue_entry_not_duplicated`, F-55).
+ */
+export function isCatalogueEntryResolved(error: unknown): boolean {
+  if (!isApiError(error)) return false;
+  return error.statusCode === 404 || error.details.some((d) => d.code === 'catalogue_entry_not_duplicated');
+}
+
+/** What the refusal of a second shared catalogue entry calls the one there is (409 `DUPLICATE_ENTRY`, F-55), or `null`. */
+export function getExistingEntry(error: unknown): CatalogueNamePart[] | null {
+  if (!isApiError(error)) return null;
+  return error.details.find((d) => d.existing_parts)?.existing_parts ?? null;
 }
 
 /** Backend error code of a throttled step-up confirmation (429, #1816). */

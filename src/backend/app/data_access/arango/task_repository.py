@@ -18,6 +18,7 @@ from app.data_access.arango.document_reads import get_document, readable_rows
 from app.data_access.arango.query_builder import aql_field
 from app.data_access.arango.tenant_scope import readable_or_null, tenant_union_predicate
 from app.data_access.arango.transactions import StreamTransaction, stream_transaction
+from app.domain.engines.catalogue_identity import IDENTITY_FIELD
 from app.domain.interfaces.task_repository import ITaskRepository
 from app.domain.models.species_names import CANONICAL_NAME_LANGUAGE, localized_common_name
 from app.domain.models.task import (
@@ -406,7 +407,7 @@ class ArangoTaskRepository(BaseArangoRepository[Task], ITaskRepository):
         now = self._now()
         data["created_at"] = now
         data["updated_at"] = now
-        result = coll.insert(data, return_new=True)
+        result = self._write_row(col.WORKFLOW_PHASES, data, lambda row: coll.insert(row, return_new=True), model=phase)
         created = WorkflowPhase(**self._from_doc(result["new"]))
         if phase.workflow_template_key:
             self.create_edge(
@@ -420,7 +421,13 @@ class ArangoTaskRepository(BaseArangoRepository[Task], ITaskRepository):
         coll = self._db.collection(col.WORKFLOW_PHASES)
         data = self._to_doc(phase)
         data["updated_at"] = self._now()
-        result = coll.update({"_key": key, **data}, return_new=True)
+        result = self._write_row(
+            col.WORKFLOW_PHASES,
+            data,
+            lambda row: coll.update({"_key": key, **row}, return_new=True),
+            key=key,
+            model=phase,
+        )
         return WorkflowPhase(**self._from_doc(result["new"]))
 
     def delete_phase(self, key: str) -> bool:
@@ -432,7 +439,8 @@ class ArangoTaskRepository(BaseArangoRepository[Task], ITaskRepository):
         query = (
             f"FOR doc IN {col.TASK_TEMPLATES} "
             f"FILTER doc.workflow_phase_key == @key "
-            f"UPDATE doc WITH {{ workflow_phase_key: null }} IN {col.TASK_TEMPLATES}"
+            # The phase is part of the natural key (F-55); the next write of the step states the new one.
+            f"UPDATE doc WITH {{ workflow_phase_key: null, {IDENTITY_FIELD}: null }} IN {col.TASK_TEMPLATES}"
         )
         self._db.aql.execute(query, bind_vars={"key": key})
         try:
@@ -502,7 +510,9 @@ class ArangoTaskRepository(BaseArangoRepository[Task], ITaskRepository):
         now = self._now()
         data["created_at"] = now
         data["updated_at"] = now
-        result = coll.insert(data, return_new=True)
+        result = self._write_row(
+            col.TASK_TEMPLATES, data, lambda row: coll.insert(row, return_new=True), model=template
+        )
         tt = TaskTemplate(**self._from_doc(result["new"]))
 
         if template.workflow_template_key:
@@ -517,7 +527,13 @@ class ArangoTaskRepository(BaseArangoRepository[Task], ITaskRepository):
         coll = self._db.collection(col.TASK_TEMPLATES)
         data = self._to_doc(template)
         data["updated_at"] = self._now()
-        result = coll.update({"_key": key, **data}, return_new=True)
+        result = self._write_row(
+            col.TASK_TEMPLATES,
+            data,
+            lambda row: coll.update({"_key": key, **row}, return_new=True),
+            key=key,
+            model=template,
+        )
         return TaskTemplate(**self._from_doc(result["new"]))
 
     def delete_task_template(self, key: str) -> bool:

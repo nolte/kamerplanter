@@ -8,12 +8,15 @@ from app.common.dependencies import get_db, get_lifecycle_repo, get_phase_sequen
 from app.common.enums import CycleType, PhotoperiodType, StressTolerance, TransitionTriggerType
 from app.data_access.arango import collections as col
 from app.data_access.arango.base_repository import read_all_pages
+from app.domain.engines.catalogue_identity import SeedRows
 from app.domain.engines.resource_profile_generator import ResourceProfileGenerator
 from app.domain.interfaces.phase_repository import IPhaseRepository
 from app.domain.models.lifecycle import GrowthPhase, LifecycleConfig
 from app.domain.models.phase import PhaseTransitionRule
+from app.domain.models.phase_sequence import PhaseSequence
 from app.migrations.seed_photoperiod_source import fill_unspecified_photoperiod
 from app.migrations.seed_upsert_helpers import load_species_key_map
+from app.migrations.shipped_rows import mark_shipped
 from app.migrations.yaml_loader import load_yaml
 
 logger = structlog.get_logger()
@@ -27,11 +30,16 @@ def _build_species_name_map() -> dict[str, str]:
     return load_species_key_map(get_db())
 
 
-def _build_sequence_name_map() -> dict[str, str]:
-    """Build a name->key lookup for PhaseSequences."""
+def _stored_sequences() -> SeedRows[PhaseSequence]:
+    """The phase sequences by the name in the seed files."""
     ps_repo = get_phase_sequence_repo()
-    seqs = read_all_pages(ps_repo.get_all_sequences)  # not the first 200 (#2025)
-    return {s.name: s.key or "" for s in seqs}
+    return SeedRows(read_all_pages(ps_repo.get_all_sequences))  # not the first 200 (#2025)
+
+
+def _linked_key(rows: SeedRows[Any], name: str) -> str:
+    """The key of the row a seed refers to as ``name``; empty when there is none."""
+    row = rows.linked(name)
+    return (row.key or "") if row is not None else ""
 
 
 def _ensure_has_phase_sequence_edge(
@@ -73,22 +81,22 @@ def _seed_transition_rules(
 
     Rules reference this lifecycle's own growth phases by name (resolved to the
     per-species GrowthPhase keys). A rule is skipped when one with the same
-    ``to_phase`` already governs the ``from_phase``, so re-runs never duplicate.
+    ``to_phase`` already governs the ``from_phase``, so re-runs never duplicate. A rule belongs to its phases: one of
+    a phase that is someone's own is left to them (F-55).
     Returns the number of newly created rules.
     """
     rules_data = entry.get("transition_rules", [])
     if not rules_data:
         return 0
 
-    phases = repo.get_phases_by_lifecycle(lifecycle_key)
-    phase_key_by_name = {p.name: (p.key or "") for p in phases}
+    phases = SeedRows(repo.get_phases_by_lifecycle(lifecycle_key))
 
     created = 0
     for rule_data in rules_data:
         from_name = rule_data["from_phase"]
         to_name = rule_data["to_phase"]
-        from_key = phase_key_by_name.get(from_name)
-        to_key = phase_key_by_name.get(to_name)
+        from_key = _linked_key(phases, from_name)
+        to_key = _linked_key(phases, to_name)
         if not from_key or not to_key:
             logger.warning(
                 "transition_rule_phase_not_found",
@@ -96,6 +104,9 @@ def _seed_transition_rules(
                 from_phase=from_name,
                 to_phase=to_name,
             )
+            continue
+
+        if phases.shipped(from_name) is None or phases.shipped(to_name) is None:
             continue
 
         # Idempotency: skip if a rule to the same target phase already exists.
@@ -217,7 +228,7 @@ def run_seed_lifecycles_outdoor() -> None:
     species_data = load_yaml("species.yaml")
     profile_gen = ResourceProfileGenerator.from_yaml_phases(species_data.get("default_phases", []))
     data = load_yaml("lifecycles_outdoor.yaml")
-    seq_map = _build_sequence_name_map()
+    sequences = _stored_sequences()
     species_name_map = _build_species_name_map()
 
     # Cleanup orphaned lifecycle configs from previous seeds with stale keys
@@ -252,12 +263,17 @@ def run_seed_lifecycles_outdoor() -> None:
                 )
             ps_name = entry.get("phase_sequence")
             if ps_name:
-                ps_key = seq_map.get(ps_name, "")
+                ps_key = _linked_key(sequences, ps_name)
                 if ps_key:
                     if not existing.phase_sequence_key:
                         existing.phase_sequence_key = ps_key
                         repo.update_lifecycle(existing.key or "", existing)
                     _ensure_has_phase_sequence_edge(species_key, ps_key)
+            stored_phases = SeedRows(repo.get_phases_by_lifecycle(existing.key or ""))
+            for phase_data in entry.get("phases", []):
+                stored_phase = stored_phases.shipped(phase_data["name"])
+                if stored_phase is not None:
+                    mark_shipped(stored_phase, phase_data["name"], repo.update_phase)
             # Transition rules are seeded idempotently even for pre-existing lifecycles.
             _seed_transition_rules(repo, existing.key or "", entry)
             skipped += 1
@@ -280,7 +296,7 @@ def run_seed_lifecycles_outdoor() -> None:
         ps_name = entry.get("phase_sequence")
         ps_key: str = ""
         if ps_name:
-            ps_key = seq_map.get(ps_name, "")
+            ps_key = _linked_key(sequences, ps_name)
             if ps_key:
                 created_lc.phase_sequence_key = ps_key
                 repo.update_lifecycle(lc_key, created_lc)
@@ -310,6 +326,7 @@ def run_seed_lifecycles_outdoor() -> None:
                 allows_harvest=phase_data.get("allows_harvest", False),
                 is_recurring=phase_data.get("is_recurring", False),
                 stress_tolerance=StressTolerance(phase_data.get("stress_tolerance", "medium")),
+                shipped_as=phase_data["name"],
             )
             created_phase = repo.create_phase(phase)
             phase_key = created_phase.key or ""

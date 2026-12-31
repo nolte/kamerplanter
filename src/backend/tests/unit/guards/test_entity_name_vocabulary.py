@@ -72,6 +72,9 @@ ENTITY_NAME_ARGUMENTS: dict[str, tuple[int | None, str | None]] = {
 #: with the reason the value cannot leave the vocabulary. Every entry states what
 #: constrains it — "it looked fine" is not one of the reasons.
 DERIVED_ENTITY_SITES: dict[str, str] = {
+    "app/data_access/arango/catalogue_duplicate_repository.py::entity_name_for_collection(catalogue)": (
+        "The table's name for one of the nine ``SharedCatalogue`` members (F-55), each of them mapped to its model."
+    ),
     "app/domain/services/ha_publish_service.py::name": (
         "``_ENTITY_NAMES[entity_type]`` — a closed map of the three publishable types to published "
         "entity names (PlantInstance, Tank, Location); #1872 C8."

@@ -220,6 +220,7 @@ USER_REFERENCE_FIELD = re.compile(
 #: The reason is the claim a reviewer checks; an unplaceable model not named here
 #: is a violation, so a new stored model cannot fall through silently.
 NOT_PERSISTED_MODELS: dict[str, str] = {
+    "CatalogueDuplicateGroup": "read projection of shared catalogue rows (F-55); resolved_by is 'rename' or 'remove'",
     "TenantContext": "request-scoped auth context, built per request (common/auth.py)",
     "ErasurePlan": "the plan itself, built in memory by ErasureEngine.build_erasure_plan",
     "MemberInfo": "read projection of memberships joined with users (tenant_service.list_members)",

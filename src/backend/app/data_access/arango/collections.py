@@ -6,6 +6,7 @@ from arango.database import StandardDatabase
 from arango.exceptions import IndexCreateError
 
 from app.common.enums import TaskCategory, TaskStatus
+from app.domain.engines.catalogue_identity import IDENTITY_FIELD, NATURAL_KEYS
 
 # Document collections
 SPECIES = "species"
@@ -2439,6 +2440,19 @@ def ensure_seed_identity_indexes(db: StandardDatabase) -> None:
         ensure_unique_index_when_clean(db.collection(name), EDGE_PAIR_FIELDS)
 
 
+def ensure_catalogue_identity_indexes(db: StandardDatabase) -> list[str]:
+    """One shared row per natural key (F-55); the catalogues left without the index because they hold duplicates.
+
+    Sparse over a field only shared rows carry, because ArangoDB has no partial index. After the platform admin has
+    resolved the duplicates, the next start creates the missing index.
+    """
+    return [
+        name
+        for name in NATURAL_KEYS
+        if not ensure_unique_index_when_clean(db.collection(name), [IDENTITY_FIELD], sparse=True)
+    ]
+
+
 def has_ttl_index(collection: StandardCollection, fields: list[str]) -> bool:
     """Whether ``collection`` carries a TTL index on exactly ``fields``."""
     rows = cast("list[dict[str, Any]]", collection.indexes())  # a synchronous database answers a list
@@ -2796,6 +2810,8 @@ def ensure_collections(db: StandardDatabase) -> dict[str, bool]:
 
     phase_seq_entries_col = db.collection(PHASE_SEQUENCE_ENTRIES)
     phase_seq_entries_col.add_persistent_index(fields=["phase_sequence_key", "sequence_order"], unique=True)
+
+    ensure_catalogue_identity_indexes(db)
 
     # REQ-025 Privacy indexes
     data_export_requests_col = db.collection(DATA_EXPORT_REQUESTS)

@@ -37,6 +37,7 @@ from typing import Any
 import pytest
 
 from app.data_access.arango import collections as col
+from app.domain.engines.catalogue_identity import IDENTITY_FIELD
 from tests.support.execution_guards import find_project_root
 from tests.unit.guards.test_tenant_scoped_reads_are_derived import PARENT_CHAINS, build_inventory
 
@@ -46,6 +47,13 @@ TENANT_SCOPE_FIELD = "tenant_key"
 
 #: Unique across tenants **on purpose**, with the reason. ``(collection, fields)``.
 DECLARED: dict[tuple[str, tuple[str, ...]], str] = {
+    **{
+        (name, (IDENTITY_FIELD,)): (
+            "stored on shared rows only and sparse, so a tenant's row is never in the index and is refused nothing "
+            "(F-55, asserted by test_a_garden_names_its_rows_as_it_likes)"
+        )
+        for name in (col.CULTIVARS, col.NUTRIENT_PLANS, col.SUBSTRATES, col.TASK_TEMPLATES)
+    },
     (col.CALENDAR_FEEDS, ("token_hash",)): (
         "hash of a secret feed token; the subscription URL carries only the token and is resolved "
         "without a tenant (CalendarFeedRepository.get_by_token_hash), so it must be unique globally"

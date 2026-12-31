@@ -258,3 +258,26 @@ describe('useApiError — quota refusals (REQ-056 §6.2/§7.2, AK-45)', () => {
     expect(message).not.toContain('English backend message');
   });
 });
+
+describe('useApiError — a second shared catalogue entry (F-55)', () => {
+  const part = (code: string, display_name = '', display_name_de = '') => ({ code, display_name, display_name_de });
+  const cultivar = [part('Solanum lycopersicum'), part('Roma')];
+  const phase = [part('Ocimum basilicum'), part('flowering', 'Flowering')];
+
+  it.each([
+    ['de', cultivar, 'Im gemeinsamen Katalog gibt es schon „Solanum lycopersicum / Roma“.'],
+    ['en', cultivar, 'The shared catalogue already has “Solanum lycopersicum / Roma”.'],
+    ['de', phase, 'Im gemeinsamen Katalog gibt es schon „Ocimum basilicum / Blüte“.'],
+    ['en', phase, 'The shared catalogue already has “Ocimum basilicum / Flowering”.'],
+  ])('names the entry there is in %s', async (language, existing_parts, text) => {
+    mockEnqueue.mockClear();
+    await (await import('i18next')).default.changeLanguage(language);
+    const existing = existing_parts.map(({ code }) => code).join(' / ');
+    const detail = { field: 'name', reason: 'taken', code: 'DUPLICATE_ENTRY', existing, existing_parts };
+    const { result } = renderHook(() => useApiError(), { wrapper });
+
+    result.current.handleError(makeApiError('DUPLICATE_ENTRY', 'English backend message', [detail], 409));
+
+    expect(mockEnqueue.mock.calls.map(([message]) => message)).toEqual([text]);
+  });
+});

@@ -404,6 +404,7 @@
     "notFound": "Die angeforderte Ressource wurde nicht gefunden.",
     "validation": "Bitte überprüfe deine Eingaben.",
     "duplicate": "Ein Eintrag mit diesem Namen existiert bereits.",
+    "existingEntry": "Im gemeinsamen Katalog gibt es schon „{{name}}“.",
     "unknown": "Ein unbekannter Fehler ist aufgetreten.",
     "loadFailed": "Die Daten konnten nicht geladen werden.",
     "optionsLoadFailed": "Auswahloptionen konnten nicht geladen werden.",

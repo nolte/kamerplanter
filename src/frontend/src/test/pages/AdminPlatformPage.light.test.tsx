@@ -47,6 +47,8 @@ describe('AdminPlatformPage (light mode) — F-12', () => {
     // The pest-contribution card moved here from the integrations tab and must stay
     // reachable in light mode, where it was reachable before.
     expect(screen.getByTestId('pest-contributions-admin-card')).toBeInTheDocument();
+    // F-55: the duplicated catalogue entries exist in light mode as well.
+    expect(await screen.findByTestId('catalogue-duplicates-card')).toBeInTheDocument();
     // No tenants or users to administer in light mode — and no request for them.
     expect(screen.queryByTestId('admin-oidc-card')).not.toBeInTheDocument();
     expect(screen.queryByTestId('admin-data-load-error')).not.toBeInTheDocument();

@@ -1,3 +1,5 @@
+from typing import Any
+
 from arango.database import StandardDatabase
 
 from app.common.exceptions import ValidationError
@@ -153,6 +155,21 @@ class ArangoSubstrateRepository(BaseArangoRepository[Substrate], ISubstrateRepos
 
     def update_substrate(self, key: SubstrateKey, substrate: Substrate) -> Substrate:
         return super().update(key, substrate)
+
+    def mark_substrates_shipped(self, names: dict[str, str]) -> None:
+        """Record the names the seed file ships these shared rows under (key -> name), all or none (F-55).
+
+        One statement, and nothing but the mark: through :meth:`update_substrate` a row that states no air porosity
+        (``None`` is not stored) would come back with the model's default.
+        """
+        bind_vars: dict[str, Any] = {"@substrates": col.SUBSTRATES, "names": names}
+        self._db.aql.execute(
+            """
+            FOR key IN ATTRIBUTES(@names)
+              UPDATE key WITH { shipped_as: @names[key] } IN @@substrates
+            """,
+            bind_vars=bind_vars,
+        )
 
     def delete_substrate(self, key: SubstrateKey) -> bool:
         """Remove the substrate and every graph edge on it — refused while a plant or a run uses it (#2560, D2).

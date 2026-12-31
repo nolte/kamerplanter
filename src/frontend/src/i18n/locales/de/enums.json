@@ -1505,6 +1505,17 @@
       "lab_test": "Laborbefund",
       "advisory_service": "Pflanzenschutz-Beratung",
       "clear_symptoms": "Eindeutiges Schadbild"
+    },
+    "sharedCatalogue": {
+      "cultivars": "Sorten",
+      "substrates": "Substrate",
+      "phase_sequences": "Phasenabläufe",
+      "phase_sequence_entries": "Einträge eines Phasenablaufs",
+      "lifecycle_configs": "Lebenszyklen",
+      "growth_phases": "Wachstumsphasen",
+      "nutrient_plans": "Nährstoffpläne",
+      "workflow_phases": "Workflow-Phasen",
+      "task_templates": "Aufgabenvorlagen"
     }
   }
 }

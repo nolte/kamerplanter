@@ -3,6 +3,14 @@ from datetime import datetime
 from pydantic import BaseModel, Field
 
 
+class ExistingEntryPart(BaseModel):
+    """One name of a shared catalogue entry; a display name is empty where the catalogue holds none."""
+
+    code: str
+    display_name: str = ""
+    display_name_de: str = ""
+
+
 class ErrorDetail(BaseModel):
     """One entry of the NFR-006 ``details`` list.
 
@@ -31,6 +39,12 @@ class ErrorDetail(BaseModel):
     #: state both in its own language instead of parsing ``reason``.
     value: float | None = None
     reference_value: float | None = None
+    #: Set by ``catalogue_entry_in_use`` (409, F-55): how many entries of gardens refer to the shared catalogue entry.
+    references: int | None = None
+    #: Set by ``DUPLICATE_ENTRY`` (409) in a shared catalogue (F-55): the names of the entry that holds the name.
+    existing: str | None = None
+    #: The same names one by one, each with the display names the catalogue holds for it.
+    existing_parts: list[ExistingEntryPart] | None = None
 
 
 class ErrorResponse(BaseModel):

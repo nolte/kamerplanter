@@ -22,6 +22,7 @@ As a platform admin you see the **Platform administration** entry in the side na
 - the platform's **figures**
 - the ways into the admin pages: **Manage OIDC providers**, **Manage plans** and **Open import** ("Import a garden" card)
 - the **Organizations** (all tenants) and **Users** tables, where the pencil icon opens a tenant or a user account for editing
+- the **Duplicate catalogue entries** card, where you resolve shared entries with the same name (see [Resolving duplicate catalogue entries](#duplicate-catalogue-entries))
 - the **Moderate contributed images** card, where you release users' pest photos to everyone
 
 Every admin page leads back here through its back arrow and the breadcrumb navigation. Anyone who is not a platform admin does not see the entry; opening the address directly shows a notice that the permission is missing.
@@ -29,7 +30,7 @@ Every admin page leads back here through its back arrow and the breadcrumb navig
 !!! info "Formerly under Settings"
     Platform administration used to be the **Platform Mode** tab of your personal **Settings**, and the **Moderate contributed images** card sat in the **Integrations** tab. Settings no longer hold this content. If you bookmarked the old address, you now land on the first settings group — open platform administration from the side navigation. <!-- Issue #2935 -->
 
-In light mode you, as the only operator, are a platform admin automatically. There the page shows the operating mode cards and the **Moderate contributed images** card; figures, tenants, users and the other admin pages exist in full mode only.
+In light mode you, as the only operator, are a platform admin automatically. There the page shows the operating mode cards and the **Duplicate catalogue entries** and **Moderate contributed images** cards; figures, tenants, users and the other admin pages exist in full mode only.
 
 ---
 
@@ -105,6 +106,35 @@ The [API reference](../reference/api-reference.md#plaene-und-kontingente) descri
 You save a single tenant as an archive and bring it back as a **new** tenant — in this or in another installation. The tenant's lead with management or you as a platform admin may export (you also for a suspended or orphaned tenant); only you may import. The archive holds no e-mail addresses, no credentials and no integration secrets. The runbook [Exporting and importing a tenant](../deployment/tenant-export-import.md) shows how. <!-- REQ-056 §8 / Issue #2138 -->
 
 In the interface you export in the **Export** tab of the garden settings. You start an import through the "Import a garden" card; the same page lists every earlier pre-check and import with origin, state and the admins involved. <!-- REQ-056 §15 / F-33 -->
+
+---
+
+## Resolving duplicate catalogue entries {#duplicate-catalogue-entries}
+
+The shared catalogue applies to all gardens. Two entries with the same name make it ambiguous: when a garden moves, it is not clear which entry is meant. Kamerplanter therefore refuses a second shared entry with a taken name and names the existing one. Letter case and blanks at the ends do not count. <!-- REQ-001 §3 / Issue #3393 -->
+
+The rule covers cultivars, substrates, phase sequences and their entries, lifecycles, growth phases, nutrient plans, workflow phases and task templates. A garden's own entries are not affected: they may be named as the garden likes.
+
+If there were entries with the same name before the update, Kamerplanter leaves them as they are. You find them in [platform administration](#opening-platform-administration) on the **Duplicate catalogue entries** card, per catalogue with the details in which they differ:
+
+1. Compare the entries. For entries without a name of their own the card says what belongs to them, for example how many growth phases.
+2. Give one of the entries another name with **Rename**. Only the name changes, for all gardens; display names in other languages stay. For substrates you change the German name.
+3. You resolve lifecycles, growth phases and entries of a phase sequence with **Remove**. Their links in the catalogue go with them, for a growth phase its climate and nutrient targets and its transition rules, for a lifecycle all its growth phases. The confirmation states the number and date of the entry that goes.
+
+Once everything is resolved, the card reports "No two shared catalogue entries have the same name."
+
+!!! warning "Removing is final"
+    You get a removed entry back only from a backup. As long as entries of gardens refer to it, Kamerplanter refuses to remove it and states their number, but no gardens. Remove the other entry then, if nobody refers to that one. For a growth phase, a garden's own climate and light targets that would lose their phase count as well.
+
+!!! tip "Restart after cleaning up"
+    Kamerplanter sets up the protection against two simultaneous creations at startup, and only for catalogues without duplicates. Restart the backend once after resolving them.
+
+If you rename a shipped entry, it is yours from then on: restarts and updates change neither its name nor its content nor what belongs to it, such as the phases of a sequence or of a nutrient plan. Changing the letter case is enough. Improvements an update brings for the entry no longer reach it. A shipped entry whose name you did not change is aligned with the shipped data at every start.
+
+!!! note "Your own entry with the name of a shipped one"
+    If you created a shared entry that has the name of a shipped one and only differs in letter case (such as "San marzano" for "San Marzano"), it stays your entry: startup and update change nothing about it. The shipped entry is not added, because the name is taken; shipped data that needs it uses yours. If you want the shipped one, give yours another name and restart the backend. The log lists such entries as `seed_name_held_by_own_entry`.
+
+    If your entry is named exactly like a shipped one, it counts as the shipped one, also when you create it after the update: the next start can bring it in line with the shipped data.
 
 ---
 

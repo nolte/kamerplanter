@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 from unittest.mock import patch
 
+import pytest
 import yaml
 
 import app.migrations
@@ -34,10 +35,14 @@ class _FakeSubstrateRepo:
 
     def __init__(self) -> None:
         self.stored: list[Substrate] = []
+        self.marked: dict[str, str] = {}
 
     def get_global_substrates(self) -> list[Substrate]:
         """Global rows only, as the real read filters them (``tenant_key`` empty, #2027)."""
         return [s for s in self.stored if not s.tenant_key]
+
+    def mark_substrates_shipped(self, names: dict[str, str]) -> None:
+        self.marked |= names
 
     def create_substrate(self, substrate: Substrate) -> Substrate:
         self.stored.append(substrate)
@@ -110,6 +115,23 @@ def test_a_tenant_mix_with_a_seed_identity_does_not_count_as_the_seed() -> None:
 
     same_identity = [s for s in repo.stored if (s.type, s.name_de) == (first.type, first.name_de)]
     assert sorted(s.tenant_key for s in same_identity) == ["", "t-grower"]
+
+
+@pytest.mark.parametrize("first_start", [True, False])
+def test_an_edited_brand_is_recognised_on_the_first_start_after_the_update_only(first_start: bool) -> None:
+    """F-55: before the mark a substrate was told by type and German name; later such a row is someone's own."""
+    seeds = [Substrate.model_validate(raw) for raw in _raw_entries()]
+    edited = seeds[0].model_copy(update={"key": "edited", "brand": "Andere Marke"})
+    other = seeds[1].model_copy(update={"key": "other", "shipped_as": None if first_start else "something"})
+    repo = _FakeSubstrateRepo()
+    repo.stored += [edited, other]
+
+    with patch("app.migrations.seed_substrates.get_substrate_repo", return_value=repo):
+        run_seed_substrates()
+
+    same = [s for s in repo.stored if (s.type, s.name_de) == (seeds[0].type, seeds[0].name_de)]
+    assert (len(same), "edited" in repo.marked) == ((1, True) if first_start else (2, False))
+    assert edited.brand == "Andere Marke"
 
 
 # ── Registry wiring ───────────────────────────────────────────────────────

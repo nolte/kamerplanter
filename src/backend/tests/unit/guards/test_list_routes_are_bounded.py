@@ -91,6 +91,10 @@ _T = f"{_V1}/t/{{tenant_slug}}"
 #: ``(method, full path)`` → ``(kind, reason)``. Ordered as the app mounts them.
 _CLASSIFIED: dict[tuple[str, str], tuple[str, str]] = {
     # ── platform administration ────────────────────────────────────────────
+    ("GET", f"{_V1}/admin/catalogue-duplicates"): (
+        "catalogue",
+        "the shared catalogue rows that carry one name; no new ones arise since F-55, the platform admin resolves them",
+    ),
     ("GET", f"{_V1}/admin/ha-entity-grants/tenants/{{tenant_key}}"): (
         "per-parent",
         "one tenant's Home Assistant entity allowlist, curated entity by entity by a platform admin (#2112)",

@@ -78,7 +78,8 @@ Alle API-Fehler folgen einem einheitlichen JSON-Format. Jede Fehlerantwort enth�
 | Fehlercode | HTTP | Beschreibung |
 |-----------|------|-------------|
 | `ENTITY_NOT_FOUND` | 404 | Die angeforderte Ressource existiert nicht |
-| `DUPLICATE_ENTRY` | 409 | Ein Eintrag mit diesem Wert existiert bereits |
+| `DUPLICATE_ENTRY` | 409 | Ein Eintrag mit diesem Wert existiert bereits. Ist es ein gemeinsamer Katalogeintrag, nennt ihn `details[0].existing`, mit Anzeigenamen `details[0].existing_parts` |
+| `RESOURCE_IN_USE` | 409 | Der Eintrag wird noch verwendet oder darf nicht fehlen; nichts wurde gelöscht. Verweisen Gärten auf einen gemeinsamen Katalogeintrag, nennt `details[0].references` ihre Zahl |
 | `TRANSACTION_TIME_BUDGET_EXCEEDED` | 422 | Ein atomarer Schreibvorgang (Stream-Transaktion) hat sein Zeitbudget von 10 s überschritten und wurde abgebrochen; es wurde nichts geschrieben. Teile die Anfrage auf oder wiederhole sie mit weniger Operationen |
 | `VALIDATION_ERROR` | 422 | Pydantic-Validierungsfehler (Typen, Pflichtfelder) |
 | `INTERNAL_ERROR` | 500 | Unerwarteter interner Fehler |

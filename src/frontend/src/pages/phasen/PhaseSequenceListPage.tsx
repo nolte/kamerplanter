@@ -36,6 +36,7 @@ import { useTableUrlState } from '@/hooks/useTableState';
 import { useNotification } from '@/hooks/useNotification';
 import { useApiError } from '@/hooks/useApiError';
 import * as phaseSequenceApi from '@/api/endpoints/phaseSequences';
+import { copyName } from '@/utils/catalogueName';
 import { linearPath } from '@/utils/phaseSequenceMapper';
 import type { PhaseSequence } from '@/api/types';
 import { kamiPhaseVegetative } from '@/assets/brand/illustrations';
@@ -237,7 +238,7 @@ export default function PhaseSequenceListPage() {
   const handleClone = async (seq: PhaseSequence) => {
     try {
       const cloned = await phaseSequenceApi.clonePhaseSequence(seq.key, {
-        new_name: `${getDisplayName(seq)} (${t('pages.phaseSequences.copySuffix')})`,
+        new_name: copyName(getDisplayName(seq), t('pages.phaseSequences.copySuffix'), sequences),
       });
       notification.success(t('pages.phaseSequences.sequenceCloned'));
       navigate(`/phasen/ablaeufe/${cloned.key}`);

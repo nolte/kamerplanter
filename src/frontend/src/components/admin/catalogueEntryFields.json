@@ -1,0 +1,35 @@
+{
+  "values": {
+    "application_method": "enums.applicationMethod",
+    "buffer_capacity": "enums.bufferCapacity",
+    "category": "enums.taskCategory",
+    "cultivation_cycle_type": "enums.cycleType",
+    "cycle_type": "enums.cycleType",
+    "dtm_reference": "enums.dtmReference",
+    "flowering_strategy": "enums.floweringStrategy",
+    "growth_determinacy": "enums.growthDeterminacy",
+    "irrigation_strategy": "enums.irrigationStrategy",
+    "optimal_time_of_day": "enums.timeOfDay",
+    "origin": "pages.catalogueDuplicates.values.origin",
+    "phase_stress_tolerance": "enums.stressTolerance",
+    "photoperiod_type": "enums.photoperiodType",
+    "recommended_substrate_type": "enums.substrateType",
+    "reference_substrate_type": "enums.substrateType",
+    "schedule_mode": "pages.catalogueDuplicates.values.scheduleMode",
+    "seed_type": "enums.seedType",
+    "skill_level": "enums.skillLevel",
+    "stress_level": "enums.stressLevel",
+    "stress_tolerance": "enums.stressTolerance",
+    "traits": "enums.plantTrait",
+    "trigger_phase": "enums.phaseName",
+    "trigger_type": "enums.triggerType",
+    "type": "enums.substrateType",
+    "water_retention": "enums.waterRetention",
+    "watering_method": "enums.wateringMethod"
+  },
+  "keys": {
+    "composition": "pages.catalogueDuplicates.values.material",
+    "entry_overrides": "enums.phaseName",
+    "phase_watering_overrides": "enums.phaseName"
+  }
+}

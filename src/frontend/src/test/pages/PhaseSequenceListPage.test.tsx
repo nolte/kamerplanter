@@ -409,6 +409,31 @@ describe('PhaseSequenceListPage', () => {
   });
 
 
+  it('numbers the copy when there is one already, also in another letter case', async () => {
+    const suffix = i18n.t('pages.phaseSequences.copySuffix');
+    let clonedName: string | null = null;
+    useSequences([
+      makeSequence({ is_system: true }),
+      makeSequence({ key: 'c1', name: `tomaten-zyklus (${suffix})`, display_name: 'A', display_name_de: 'A' }),
+      makeSequence({ key: 'c2', name: `Tomaten-Zyklus (${suffix} 2)`, display_name: 'B', display_name_de: 'B' }),
+    ]);
+    server.use(
+      http.post(CLONE_URL, async ({ request }) => {
+        clonedName = ((await request.json()) as { new_name: string }).new_name;
+        return HttpResponse.json(makeSequence({ key: 'c3' }), { status: 201 });
+      }),
+    );
+    renderAsAdmin(<PhaseSequenceListPage />);
+
+    const row = (await screen.findByText('Tomaten-Zyklus')).closest('tr');
+    expect(row).not.toBeNull();
+    await userEvent.click(
+      within(row as HTMLElement).getByRole('button', { name: i18n.t('pages.phaseSequences.duplicate') }),
+    );
+
+    await waitFor(() => expect(clonedName).toBe(`Tomaten-Zyklus (${suffix} 3)`));
+  });
+
   /**
    * #1501 — the non-admin half. A grower of a tenant may READ the
    * installation-wide catalogue and must be offered no control that writes it,

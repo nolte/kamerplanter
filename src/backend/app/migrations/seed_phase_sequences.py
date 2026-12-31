@@ -8,12 +8,15 @@ import structlog
 
 from app.common.dependencies import get_phase_sequence_repo
 from app.common.enums import CycleType, PhotoperiodType, StressTolerance
+from app.data_access.arango import collections as col
 from app.data_access.arango.base_repository import read_all_pages
+from app.domain.engines.catalogue_identity import SeedRows
 from app.domain.models.phase_sequence import (
     PhaseDefinition,
     PhaseSequence,
     PhaseSequenceEntry,
 )
+from app.migrations.shipped_rows import left_alone, ship
 from app.migrations.yaml_loader import load_yaml
 
 logger = structlog.get_logger()
@@ -68,11 +71,16 @@ def run_seed_phase_sequences() -> None:
 
     # Build a lookup of existing sequences by name
     existing_seqs = read_all_pages(repo.get_all_sequences)  # not the first 200 (#2025)
-    seq_by_name: dict[str, PhaseSequence] = {s.name: s for s in existing_seqs}
+    stored_seqs = SeedRows(existing_seqs)
 
     for s in data.get("phase_sequences", []):
         name = s["name"]
-        existing = seq_by_name.get(name)
+        stored_seq = stored_seqs.shipped(name)
+        holder = stored_seqs.linked(name)
+        if stored_seq is None and holder is not None:
+            # Its entries are its own, too: plants stand on them.
+            left_alone(col.PHASE_SEQUENCES, name, holder)
+            continue
 
         seq = PhaseSequence(
             name=name,
@@ -93,9 +101,10 @@ def run_seed_phase_sequences() -> None:
             is_system=s.get("is_system", True),
         )
 
-        if existing:
-            repo.update_sequence(existing.key or "", seq)
-            seq_key = existing.key or ""
+        ship(seq)
+        if stored_seq:
+            repo.update_sequence(stored_seq.key or "", seq)
+            seq_key = stored_seq.key or ""
             seqs_updated += 1
         else:
             created_seq = repo.create_sequence(seq)

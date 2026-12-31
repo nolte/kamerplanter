@@ -272,6 +272,9 @@ class PhaseService:
         binding a different sequence, not by forgetting a field.
         """
         existing = self.get_lifecycle(key)
+        if config.species_key != existing.species_key:
+            # The phases and the catalogue edge stay with the species, so a lifecycle cannot move to another one.
+            raise NotFoundError("LifecycleConfig", key)
         if config.phase_sequence_key is None:
             config.phase_sequence_key = existing.phase_sequence_key
         return self._repo.update_lifecycle(key, config)

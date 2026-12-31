@@ -42,6 +42,8 @@ from app.common.enums import (
     WateringMethod,
     WoodStage,
 )
+from app.data_access.arango import collections as col
+from app.domain.engines.catalogue_identity import SeedRows
 from app.domain.models.botanical_family import BotanicalFamily, PhRange
 from app.domain.models.lifecycle import GrowthPhase, LifecycleConfig
 from app.domain.models.phase import NutrientProfile, RequirementProfile
@@ -59,8 +61,9 @@ from app.migrations.cultivar_seed import build_cultivar, global_cultivars
 from app.migrations.seed_catalogue_species import catalogue_species, name_held_by_tenant
 from app.migrations.seed_enrichment import fill_empty_fields, keep_known_toxicity
 from app.migrations.seed_ipm_rows import seed_ipm_rows
-from app.migrations.seed_phase_ownership import only_patches_phases, phases_owned_elsewhere
+from app.migrations.seed_phase_ownership import only_patches_phases, phases_owned_elsewhere, replaceable_phases
 from app.migrations.seed_photoperiod_source import resolve_lifecycle_config_species, stamp_steckbrief_photoperiod
+from app.migrations.shipped_rows import left_alone, mark_shipped, ship
 from app.migrations.yaml_loader import load_yaml
 
 logger = structlog.get_logger()
@@ -544,50 +547,52 @@ def run_seed_plant_info() -> None:  # noqa: C901, PLR0912, PLR0915
 
             # Check if phases are already art-specific
             existing_phases = lifecycle_repo.get_phases_by_lifecycle(lc_key)
-            phase_names = {p.name for p in existing_phases}
-            existing_phase_map = {p.name: p for p in existing_phases}
+            stored_phases = SeedRows(existing_phases)
             # Update existing phases: descriptions, durations, flags, and profiles
             if sci_name in phase_data:
                 first_phase_name = phase_data[sci_name][0]["phase"]["name"]
-                if first_phase_name in phase_names:
+                if stored_phases.linked(first_phase_name) is not None or not replaceable_phases(existing_phases):
                     updated_count = 0
                     for phase_entry in phase_data[sci_name]:
                         p = phase_entry["phase"]
                         req = phase_entry["requirement"]
                         nut = phase_entry["nutrient"]
-                        existing = existing_phase_map.get(p["name"])
-                        if not existing:
+                        stored_phase = stored_phases.shipped(p["name"])
+                        if stored_phase is None:
+                            if (holder := stored_phases.linked(p["name"])) is not None:
+                                left_alone(col.GROWTH_PHASES, p["name"], holder)
                             continue
                         # Patch phase fields
-                        changed = False
+                        changed = stored_phase.shipped_as is None
+                        stored_phase.shipped_as = stored_phase.shipped_as or p["name"]
                         new_desc = p.get("description", "")
-                        if existing.description != new_desc:
-                            existing.description = new_desc
+                        if stored_phase.description != new_desc:
+                            stored_phase.description = new_desc
                             changed = True
-                        if existing.typical_duration_days != p["duration_days"]:
-                            existing.typical_duration_days = p["duration_days"]
+                        if stored_phase.typical_duration_days != p["duration_days"]:
+                            stored_phase.typical_duration_days = p["duration_days"]
                             changed = True
-                        if existing.allows_harvest != p["allows_harvest"]:
-                            existing.allows_harvest = p["allows_harvest"]
+                        if stored_phase.allows_harvest != p["allows_harvest"]:
+                            stored_phase.allows_harvest = p["allows_harvest"]
                             changed = True
-                        if existing.is_terminal != p["is_terminal"]:
-                            existing.is_terminal = p["is_terminal"]
+                        if stored_phase.is_terminal != p["is_terminal"]:
+                            stored_phase.is_terminal = p["is_terminal"]
                             changed = True
-                        new_display = p.get("display_name", existing.display_name)
-                        if existing.display_name != new_display:
-                            existing.display_name = new_display
+                        new_display = p.get("display_name", stored_phase.display_name)
+                        if stored_phase.display_name != new_display:
+                            stored_phase.display_name = new_display
                             changed = True
                         new_watering = p.get("watering_interval_days")
                         if new_watering is None and req.get("irrigation_frequency_days"):
                             new_watering = int(req["irrigation_frequency_days"])
-                        if existing.watering_interval_days != new_watering:
-                            existing.watering_interval_days = new_watering
+                        if stored_phase.watering_interval_days != new_watering:
+                            stored_phase.watering_interval_days = new_watering
                             changed = True
                         if changed:
-                            lifecycle_repo.update_phase(existing.key or "", existing)
+                            lifecycle_repo.update_phase(stored_phase.key or "", stored_phase)
                             updated_count += 1
                         # Patch requirement profile
-                        req_profile = lifecycle_repo.get_requirement_profile(existing.key or "")
+                        req_profile = lifecycle_repo.get_requirement_profile(stored_phase.key or "")
                         if req_profile and req_profile.key:
                             req_changed = False
                             for field in (
@@ -614,7 +619,7 @@ def run_seed_plant_info() -> None:  # noqa: C901, PLR0912, PLR0915
                                 lifecycle_repo.update_requirement_profile(req_profile.key, req_profile)
                                 updated_count += 1
                         # Patch nutrient profile
-                        nut_profile = lifecycle_repo.get_nutrient_profile(existing.key or "")
+                        nut_profile = lifecycle_repo.get_nutrient_profile(stored_phase.key or "")
                         if nut_profile and nut_profile.key:
                             nut_changed = False
                             for field in ("target_ec_ms", "target_ph", "calcium_ppm", "magnesium_ppm"):
@@ -645,6 +650,9 @@ def run_seed_plant_info() -> None:  # noqa: C901, PLR0912, PLR0915
                 # This file carries no phases for the species and another seed file does:
                 # those phases are that file's, and stay (#2002). Deleting them made two
                 # loaders trade one species' phases on every boot.
+                continue
+
+            if not replaceable_phases(existing_phases):
                 continue
 
             # Delete generic phases (retry on write-write conflict)
@@ -709,6 +717,7 @@ def run_seed_plant_info() -> None:  # noqa: C901, PLR0912, PLR0915
                 is_recurring=p.get("is_recurring", False),
                 stress_tolerance=StressTolerance(p["stress_tolerance"]),
                 watering_interval_days=watering_interval,
+                shipped_as=p["name"],
             )
             created_phase = lifecycle_repo.create_phase(phase)
             phase_key = created_phase.key or ""
@@ -764,16 +773,24 @@ def run_seed_plant_info() -> None:  # noqa: C901, PLR0912, PLR0915
         # Only *global* rows are seed-match candidates (SEC-002, #1090): a
         # tenant-owned cultivar of the same name must not suppress the shared
         # catalogue entry for everyone else.
-        existing_names = {c.name for c in global_cultivars(species_repo, sp_key)}
+        existing_cultivars = SeedRows(global_cultivars(species_repo, sp_key))
 
         for cv_entry in cv_list:
             cv_name = cv_entry["name"]
-            if cv_name in existing_names:
+            stored_cultivar = existing_cultivars.shipped(cv_name)
+            if stored_cultivar is not None:
+                mark_shipped(stored_cultivar, cv_name, species_repo.update_cultivar)
                 logger.info("cultivar_exists", species=sci_name, cultivar=cv_name)
                 continue
 
+            holder = existing_cultivars.linked(cv_name)
+            if holder is not None:
+                left_alone(col.CULTIVARS, cv_name, holder)
+                continue
+
             cultivar = build_cultivar(cv_entry, sp_key)
-            species_repo.create_cultivar(cultivar)
+            ship(cultivar)
+            existing_cultivars.add(species_repo.create_cultivar(cultivar))
             logger.info("cultivar_created", species=sci_name, cultivar=cv_name)
 
     # ── S6: Companion planting edges ─────────────────────────────────────

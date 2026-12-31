@@ -229,7 +229,8 @@ def test_schema_debt_ceilings_are_still_needed() -> None:
 # write path (``tenant_key == ""``, pinned by
 # ``test_seed_cultivar_global_tenant_key.py``). Adding the property to the schema
 # to silence this guard would be the wrong fix.
-_CULTIVAR_MODEL_RUNTIME_ONLY = {"key", "created_at", "updated_at", "origin", "tenant_key"}
+# ``shipped_as`` is written by the loader from ``name`` (F-55); a seed file cannot state it.
+_CULTIVAR_MODEL_RUNTIME_ONLY = {"key", "created_at", "updated_at", "origin", "tenant_key", "shipped_as"}
 # The model's ``species_key`` is supplied through the seed-format map key ``species_name``.
 _CULTIVAR_FIELD_ALIASES = {"species_key": "species_name"}
 # Schema properties that are intentionally descriptive-only (no model counterpart,

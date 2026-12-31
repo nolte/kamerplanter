@@ -20,6 +20,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from app.common.enums import PhotoperiodSource, PhotoperiodType
+from app.domain.engines.catalogue_identity import SeedRows
 from app.domain.interfaces.phase_repository import IPhaseRepository
 from app.domain.interfaces.species_repository import ISpeciesRepository
 from app.domain.models.lifecycle import GrowthPhase, LifecycleConfig
@@ -95,13 +96,14 @@ def stamp_unchanged_photoperiods(
 
     For a loader that never patches existing phases (``seed_adventskalender``): it does not overwrite a stored value,
     so it can only vouch for one that is exactly the stated value. A stored value that differs keeps its origin -
-    it may be a person's edit from before the provenance existed, which nobody can tell any more. ``stated_hours`` maps
-    the phase name to the hours its Steckbrief entry states.
+    it may be a person's edit from before the provenance existed, which nobody can tell any more. So does the profile of
+    a phase that is someone's own (F-55). ``stated_hours`` maps the phase name to the hours its Steckbrief entry states.
     """
+    rows = SeedRows(phases)
     stamped = 0
-    for phase in phases:
-        hours = stated_hours.get(phase.name)
-        if hours is None or not phase.key:
+    for name, hours in stated_hours.items():
+        phase = rows.shipped(name)
+        if phase is None or not phase.key:
             continue
         profile = repo.get_requirement_profile(phase.key)
         if profile is None or not profile.key or profile.photoperiod_source == PhotoperiodSource.SOURCED:
@@ -156,9 +158,9 @@ def apply_steckbrief_phase_photoperiods(
         lifecycle = repo.get_lifecycle_by_species(species_key)
         if lifecycle is None or not lifecycle.key:
             continue
-        by_name: dict[str, GrowthPhase] = {phase.name: phase for phase in repo.get_phases_by_lifecycle(lifecycle.key)}
+        stored_phases = SeedRows(repo.get_phases_by_lifecycle(lifecycle.key))
         for stated_phase in phases:
-            phase = by_name.get(stated_phase.phase_name)
+            phase = stored_phases.shipped(stated_phase.phase_name)
             if phase is None or not phase.key:
                 continue
             profile = repo.get_requirement_profile(phase.key)

@@ -240,6 +240,11 @@ def test_the_inventory_reaches_every_hybrid_service() -> None:
     inventory = _inventory()
     owners = {w.qualname.split(".")[0] for w in inventory}
     assert {"FertilizerService", "SpeciesService", "SubstrateService", "NutrientPlanService", "TaskService"} <= owners
+    admin_only = {w.qualname: w.decision for w in inventory if w.qualname.startswith("CatalogueDuplicateService.")}
+    assert admin_only == {
+        "CatalogueDuplicateService.rename": "admin-gate",
+        "CatalogueDuplicateService.remove": "admin-gate",
+    }
     assert {w.decision for w in inventory} >= {"admin-gate", "owner-only", "owner-compared"}
     assert len(inventory) >= 50, len(inventory)
 

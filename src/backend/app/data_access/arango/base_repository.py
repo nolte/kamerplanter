@@ -11,10 +11,12 @@ from pydantic import ValidationError as PydanticValidationError
 from app.common.exceptions import DuplicateError, NotFoundError, ValidationError, WriteConflictError
 from app.common.source_changes import SourceAction, SourceChange, is_reported, publish
 from app.data_access.arango import tenant_ownership
+from app.data_access.arango.catalogue_identity import write_catalogue_row
 from app.data_access.arango.collection_entity_names import entity_name_for_collection
 from app.data_access.arango.conflicts import conflict_error_for, describe_unique_conflict, extract_unique_field
 from app.data_access.arango.document_reads import get_document
 from app.data_access.arango.query_builder import AQLBuilder
+from app.domain.engines.catalogue_identity import IDENTITY_FIELD, NATURAL_KEYS, SHIPPED_FIELD
 
 logger = structlog.get_logger(__name__)
 
@@ -390,6 +392,7 @@ class BaseArangoRepository[TModel: BaseModel]:
 
     def _from_doc(self, doc: dict[str, Any]) -> dict[str, Any]:
         doc["_key"] = doc.get("_key", doc.get("_id", "").split("/")[-1])
+        doc.pop(IDENTITY_FIELD, None)  # computed for the index, no part of the row a caller sees
         return doc
 
     @classmethod
@@ -783,6 +786,25 @@ class BaseArangoRepository[TModel: BaseModel]:
         """A raw document of this repository as its bound model (the sibling-writer face of :meth:`_wrap`)."""
         return self._wrap(self._from_doc(doc))
 
+    def _write_row(
+        self,
+        collection: str,
+        data: dict[str, Any],
+        write: Callable[[dict[str, Any]], Any],
+        *,
+        key: str | None = None,
+        model: BaseModel | None = None,
+    ) -> Any:
+        """Run the driver call ``write``; for a catalogue with natural keys, check and store the name first (F-55).
+
+        Every insert and update of a repository goes through here, those of a secondary collection as well.
+        """
+        if collection not in NATURAL_KEYS:
+            return write(data)
+        return write_catalogue_row(
+            self._db, collection, data, write, key=key, shipped_as=getattr(model, SHIPPED_FIELD, None)
+        )
+
     def _report_change(
         self,
         action: SourceAction,
@@ -802,7 +824,9 @@ class BaseArangoRepository[TModel: BaseModel]:
     ) -> dict[str, Any]:
         data = self._insert_payload(model, default_now_fields=default_now_fields)
         try:
-            result = self.collection.insert(data, return_new=True)
+            result = self._write_row(
+                self._collection_name, data, lambda row: self.collection.insert(row, return_new=True), model=model
+            )
         except DocumentInsertError as e:
             # #1436 for ``1200``, #1292 for the shared spelling: the mapping lives in
             # one place so the edge path and the transactional pair cannot drift from it.
@@ -855,7 +879,13 @@ class BaseArangoRepository[TModel: BaseModel]:
                 options["merge"] = False
             if is_reported(self._db, self._collection_name):
                 options["return_old"] = True
-            result = self.collection.update({"_key": key, **data}, **options)
+            result = self._write_row(
+                self._collection_name,
+                data,
+                lambda row: self.collection.update({"_key": key, **row}, **options),
+                key=key,
+                model=model,
+            )
         except DocumentUpdateError as e:
             if e.error_code == 1202:  # document not found
                 # The entity, not the collection: ``details[0].entity`` is a contract
@@ -913,7 +943,12 @@ class BaseArangoRepository[TModel: BaseModel]:
         if is_reported(self._db, self._collection_name):
             options["return_old"] = True
         try:
-            result = self.collection.update({**data, "_key": key}, **options)
+            result = self._write_row(
+                self._collection_name,
+                data,
+                lambda row: self.collection.update({**row, "_key": key}, **options),
+                key=key,
+            )
         except DocumentUpdateError as e:
             if e.error_code == 1202:  # document not found
                 # The entity, not the collection: ``details[0].entity`` is a contract

@@ -66,6 +66,9 @@ class WorkflowPhase(BaseModel):
     duration_days: int = Field(default=0, ge=0)
     stress_tolerance: str = ""
     trigger_phase: str | None = None
+    #: The name the seed file ships this row under; it stays when the row is renamed, so the next start finds the row
+    #: again (F-55). Written by the seed loaders, on shared rows only; never part of an answer or of a dump.
+    shipped_as: str | None = Field(default=None, exclude=True)
     created_at: datetime | None = None
     updated_at: datetime | None = None
 
@@ -124,6 +127,9 @@ class TaskTemplate(BaseModel):
     #: such a key onto the row in the caller's copy that it stands for. Without
     #: it the redirect would have to guess from name and phase.
     source_template_key: str | None = None
+    #: The name the seed file ships this row under; it stays when the row is renamed, so the next start finds the row
+    #: again (F-55). Written by the seed loaders, on shared rows only; never part of an answer or of a dump.
+    shipped_as: str | None = Field(default=None, exclude=True)
     created_at: datetime | None = None
     updated_at: datetime | None = None
 

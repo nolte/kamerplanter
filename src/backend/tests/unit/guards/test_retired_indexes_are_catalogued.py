@@ -37,6 +37,10 @@ _VERSIONS_DIR = Path(next(iter(versions_pkg.__path__)))
 
 #: Version modules that drop an index but are not catalogue entries, with the reason.
 NOT_CATALOGUED: dict[str, str] = {
+    "0124": (
+        "only its down drops the index, and it is the index the same version introduced (catalogue_identity); "
+        "no older image knows or re-creates it"
+    ),
     "0026": (
         "drops the non-unique species(scientific_name_normalized) bootstrap index; a re-created "
         "non-unique index imposes no constraint, it only costs storage"

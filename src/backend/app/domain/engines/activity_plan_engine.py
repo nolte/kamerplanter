@@ -1,3 +1,4 @@
+from app.domain.engines.catalogue_identity import comparison_key
 from app.domain.models.activity import Activity
 from app.domain.models.lifecycle import GrowthPhase
 from app.domain.models.species import Species
@@ -63,7 +64,14 @@ class ActivityPlanEngine:
         skill_level: str | None = None,
         species: Species | None = None,
         family_name: str = "",
+        shared: bool = False,
     ) -> tuple[WorkflowTemplate, list[TaskTemplate]]:
+        """The plan and its steps, not stored yet.
+
+        Args:
+            shared: Whether every garden gets to read the plan. Only then do its steps need a name each (F-55); a
+                garden's own plan names two steps alike when their activities are.
+        """
         if not phases or not activities:
             wt = WorkflowTemplate(
                 name=species_name,
@@ -105,6 +113,8 @@ class ActivityPlanEngine:
 
             all_templates.extend(templates)
 
+        if shared:
+            self._number_repeated_names(all_templates)
         total_days = sum(p.typical_duration_days for p in sorted_phases)
 
         wt = WorkflowTemplate(
@@ -116,6 +126,25 @@ class ActivityPlanEngine:
         )
 
         return wt, all_templates
+
+    @staticmethod
+    def _number_repeated_names(templates: list[TaskTemplate]) -> None:
+        """Give each step of a shared plan a name of its own (F-55).
+
+        A name is unique per workflow phase, and a generated plan has none: its steps say the phase in
+        ``trigger_phase``, which is not part of the natural key. So the name is unique in the whole plan. Names repeat
+        when two activities differ in letter case only, or when two phases of the species share a name.
+        """
+        taken = {comparison_key(tt.name) for tt in templates}
+        seen: set[str] = set()
+        for tt in templates:
+            if comparison_key(tt.name) in seen:
+                number = 2
+                while comparison_key(f"{tt.name} ({number})") in taken:
+                    number += 1
+                tt.name, tt.name_de = f"{tt.name} ({number})", f"{tt.name_de} ({number})" if tt.name_de else ""
+                taken.add(comparison_key(tt.name))
+            seen.add(comparison_key(tt.name))
 
     def _bind_activities_to_phases(
         self,

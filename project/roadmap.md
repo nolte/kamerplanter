@@ -76,7 +76,7 @@ detail: fine
 outcomes: [O-8]
 target_sprint: 11
 mvp: true
-status: active
+status: done
 ```
 
 Drei Subsysteme (Tasks/REQ-006, Care-Reminders/REQ-022, Notifications/REQ-030)
@@ -91,7 +91,7 @@ shippbare Phasen (0 Inventar-Baseline → 1 Recurrence → 2 Propagation → 3
 Completion-Transition → 4 Freeze); ADR-008 wird dabei von `Proposed` auf
 `Accepted` gehoben.
 
-- [ ] F-7 — Jede Wiederholung durch die eine RecurrenceEngine — abschluss-verankert (`unify-recurrence-engine`) — Sprint 13
+- [x] F-7 — Jede Wiederholung durch die eine RecurrenceEngine — abschluss-verankert (`unify-recurrence-engine`) — Sprint 13
 - [x] F-8 — Jeder Propagations-Write durch den einen NotificationPropagationService (`unify-notification-propagation`) — Sprint 11
 - [x] F-37 — Verschobene und neu angelegte Termine ziehen ihre Benachrichtigung nach (`propagate-moved-due-dates`) — Sprint 11
 - [x] F-10 — Grenzen einfrieren — Gate für Benachrichtigungs-Writes, BACKEND.md, ADR-008 in der Doku (`freeze-recurrence-propagation-boundaries`) — Sprint 11

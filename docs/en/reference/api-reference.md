@@ -2430,6 +2430,18 @@ Every quota has an upper bound (e.g. `storage_mb` at most 10,000,000, `ai_tokens
 
 `key` matches `^[a-z][a-z0-9_-]{1,39}$` and is immutable. None of these actions asks for a password confirmation; each writes a security-audit entry (`plan_created`, `plan_changed` with `changed_fields` and — for quotas — `limit_changes` with old and new value, `plan_deleted`, `tenant_plan_changed` with `old_plan_key` and `plan_key`). Light mode has none of these routes.
 
+### Duplicate catalogue entries
+
+List and resolve shared catalogue entries with the same name. Platform admins only, in light mode as well. <!-- REQ-001 §3 -->
+
+| Method | Path | Description |
+|---|---|---|
+| `GET` | `/api/v1/admin/catalogue-duplicates` | groups of entries with the same name: `catalogue`, `label`, `label_parts` (the same names one by one: `code`, `display_name`, `display_name_de`), `resolved_by` (`rename` or `remove`) and `rows` with `key`, `name`, `created_at`, `dependents` and `differences` (differing fields) |
+| `PATCH` | `/api/v1/admin/catalogue-duplicates/{catalogue}/{key}` | change the name (`{"name": "…"}`, `204`); `409 DUPLICATE_ENTRY` when it is taken (`details[0].existing` names the existing entry, `existing_parts` one by one with display names) |
+| `DELETE` | `/api/v1/admin/catalogue-duplicates/{catalogue}/{key}` | remove a duplicate without a name of its own (`204`); `409 RESOURCE_IN_USE` while gardens refer to it (`details[0].references`) or when it is the only entry (`details[0].code: catalogue_entry_not_duplicated`) |
+
+`catalogue` is `cultivars`, `substrates`, `phase_sequences`, `phase_sequence_entries`, `lifecycle_configs`, `growth_phases`, `nutrient_plans`, `workflow_phases` or `task_templates`.
+
 ### Exporting and importing a tenant <!-- REQ-056 §8 / Issue #2138 --> {#mandanten-export-import}
 
 Steps, archive content and refusals are described in the runbook [Exporting and importing a tenant](../deployment/tenant-export-import.md). All routes exist in full mode only; none accepts an API key or a service account (`403`).
