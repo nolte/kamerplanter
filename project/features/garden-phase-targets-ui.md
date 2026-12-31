@@ -61,12 +61,12 @@ Luftfeuchte zum Ziel passen würde.
 ## Test hooks
 
 - **acceptance-1** — `src/frontend/src/test/pages/GardenPhaseTargets.test.tsx` ("sends only the changed target", "shows an own value with the catalogue value beside it"), the other plant: `test_garden_phase_targets_reach.py::test_an_own_value_reaches_every_plant_of_the_species_in_the_phase_and_no_other`; E2E `tests/e2e/test_req003_phasensteuerung.py::TestGardenPhaseTargets` (TC-003-050, written, not run yet)
-- **acceptance-2** — `src/frontend/src/test/pages/GardenPhaseTargets.test.tsx` ("resets one target to the catalogue value of today", "resets all own targets at once")
+- **acceptance-2** — `src/frontend/src/test/pages/GardenPhaseTargets.test.tsx` ("resets one target to the catalogue value of today", "resets all own targets at once", "names the origin of the catalogue value again")
 - **acceptance-3** — `src/frontend/src/test/pages/GardenPhaseTargets.test.tsx` ("says before saving which plants the change reaches")
-- **acceptance-4** — `src/frontend/src/test/pages/GardenPhaseTargets.test.tsx` ("keeps a contradicting VPD target", "stores a value far from the catalogue", "explains a refused night at the field", "refuses an impossible value")
+- **acceptance-4** — `src/frontend/src/test/pages/GardenPhaseTargets.test.tsx` ("keeps a contradicting VPD target", "stores a value far from the catalogue", "explains a refused night at the field", "states the two temperatures the server compared", "refuses an impossible value")
 - **acceptance-5** — `src/frontend/src/test/pages/GardenPhaseTargets.test.tsx` (one case per role and per level, "shows a beginner an expert target the garden already set"); the dialog only calls the garden route, in both modes
 - **acceptance-6** — `src/frontend/src/test/pages/GardenPhaseTargets.test.tsx` ("says that the catalogue has no value", "tells no VPD target from not set", "Own targets of a phase that is gone")
-- **acceptance-7** — `src/frontend/src/test/pages/GardenPhaseTargets.test.tsx` ("is accessible, card and dialog, and fills the screen at 599 px", focus after a reset), `src/frontend/src/test/i18n/keyCatalog.test.ts`, `mkdocs build --strict`; the 48 px targets were read in the code, not measured
+- **acceptance-7** — `src/frontend/src/test/pages/GardenPhaseTargets.test.tsx` ("is accessible, card and dialog, and fills the screen at 599 px", focus after a reset and after the last removal), `src/frontend/src/test/i18n/keyCatalog.test.ts`, `mkdocs build --strict`; the 48 px targets were read in the code, not measured
 
 ## Consistency notes
 

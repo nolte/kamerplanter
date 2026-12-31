@@ -487,8 +487,8 @@ Katalogwerts und zählt als belegt. Eine Lichtdauer aus der Phasenvorlage des Ge
 - Zwei oder mehr Gruppen belegter Lichtdauern, mindestens 1 h auseinander → `tent.photoperiod_conflict` (`warning`);
   unbekannte Pflanzen werden am Konflikt mitgezählt und benannt (höchstens fünf Namen).
 - Sonst mindestens zwei beteiligte Pflanzen, davon mindestens eine unbekannt → `tent.photoperiod_unknown` (`info`);
-  der Text sagt, dass nur ein Standard- oder Vorlagenwert vorliegt, und nennt den Schritt: die Lichtdauer im
-  Phasenprofil der Art eintragen.
+  der Text sagt, dass nur ein Standard- oder Vorlagenwert vorliegt, und nennt den Schritt: die Lichtdauer auf
+  der Pflanzenseite eintragen (Reiter „Phasen“, „Ziele ändern“; REQ-003 §3a).
 - Eine belegte und eine unbekannte Pflanze sind nie ein Konflikt, nur `unknown`.
 - Toleranz (1 h), Ausschluss junger Phasen und die Bedingung „eigener Lichtplan“ (Zelt; Regal-Ebene mit eigener
   Lampe) bleiben unverändert. Die Toleranz von 1 h ist eine **Konvention** (Schaltstufe einer Zeitschaltuhr, Lichtpläne

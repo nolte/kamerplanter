@@ -2321,9 +2321,9 @@ Under `targets`, the response names `value` (applies), `catalogue_value` and `so
 | `climate` | VPD target only: calculated from the day temperature and humidity, because that is lower than the catalogue's target |
 | `none` | The catalogue has no profile for the phase and the garden set nothing |
 
-`notes` names what stands out without being refused: `far_from_catalogue`, `vpd_mismatch` (with `matching_humidity_percent`) and `night_not_cooler`. `phase_exists: false` means the species no longer has the phase; the values have no effect and can only be reset.
+`notes` names what stands out without being refused: `far_from_catalogue`, `vpd_mismatch` (with `matching_humidity_percent`) and `night_not_cooler` (the catalogue changed, or two members saved at the same time). `phase_exists: false` means the species no longer has the phase; the values have no effect and can only be reset.
 
-Errors: `403` for the role viewer, `404` for a species your garden may not read and, when setting, for an unknown phase, `422` outside the limits or when the night would not be cooler than the day (`details[].code`: `NIGHT_NOT_COOLER`).
+Errors: `403` for the role viewer, `404` for a species your garden may not read and, when setting, for an unknown phase, `422` outside the limits or when the night would not be cooler than the day (`details[].code`: `NIGHT_NOT_COOLER`, `value` is the night, `reference_value` the day). You can still set your own values to `null` for a species your garden may no longer read.
 
 ### List the Tenant's Active Plant Instances in a Phase Definition
 

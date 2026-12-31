@@ -1714,13 +1714,18 @@ den bloßen Katalogwert.
 
 **Hinweise (`notes`)** lehnen nichts ab: `far_from_catalogue` (weit vom Katalog), `vpd_mismatch` (das VPD-Ziel weicht um
 mehr als 0,2 kPa vom berechneten ab; mit der Luftfeuchte, die zum Ziel passt) und `night_not_cooler` (eine spätere
-Katalogänderung hat das Paar ungültig gemacht).
+Katalogänderung oder zwei gleichzeitige Änderungen haben das Paar ungültig gemacht).
 
 **Abgelehnt (422)** werden Werte außerhalb der Grenzen und eine Änderung der Temperatur, nach der die Nacht nicht kühler
-wäre als der Tag. Geprüft wird das geltende Paar aus eigenem und Katalogwert (`NIGHT_NOT_COOLER`, mit beiden Zahlen).
+wäre als der Tag. Geprüft wird das geltende Paar aus eigenem und Katalogwert (`NIGHT_NOT_COOLER`; `value` ist die Nacht,
+`reference_value` der Tag).
 
-**Phase nicht mehr vorhanden.** Eigene Werte einer Phase, die die Art nicht mehr hat, wirken nicht. Sie bleiben abrufbar
+**Phase nicht mehr vorhanden.** Eigene Werte einer Phase, die die Art nicht mehr hat, wirken nicht, auch nicht für eine
+Pflanze, die noch in dieser Phase steht (die Art hat eine andere Phasensequenz bekommen). Sie bleiben abrufbar
 (`phase_exists: false`), stehen auf der Artseite und lassen sich nur entfernen.
+
+**Art nicht mehr lesbar** (Freigabe entzogen, Art gelöscht). Eigene Werte wirken nicht. Der Garten kann sie nur noch
+zurücksetzen; ohne eigenen Datensatz bleibt es bei 404.
 
 **Schnittstelle** (unter `/api/v1/t/{tenant_slug}`): `GET /species/{key}/phase-targets` listet die Phasen mit eigenen
 Werten; `GET` und `PATCH /species/{key}/phase-targets/phase?phase_name=…` lesen und ändern eine Phase, `null` setzt
@@ -1730,7 +1735,8 @@ zurück. `GET /plant-instances/{key}/phases/current/targets` nennt dasselbe unte
 Speichern Art, Phase und Geltung. PPFD, VPD und CO2 stehen darin ab der Stufe `expert`, darunter hinter „Alle Felder
 anzeigen“; ein schon gesetzter Wert steht dort immer.
 
-**Lebensdauer.** Eigene Werte stehen im Mandanten-Export und sind nach dem Import wieder da (REQ-056 §8). Sie werden mit
+**Lebensdauer.** Eigene Werte stehen im Mandanten-Export und sind nach dem Import wieder da (REQ-056 §8), außer für eine
+Art, die weder dem Garten gehört noch im globalen Katalog steht: Sie fehlt am Ziel, die Werte hätten dort keine Wirkung. Sie werden mit
 dem Mandanten oder mit einer eigenen Art gelöscht.
 
 ---

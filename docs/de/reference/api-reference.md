@@ -2321,9 +2321,9 @@ Die Antwort nennt unter `targets` je Feld `value` (gilt), `catalogue_value` und 
 | `climate` | Nur beim VPD-Ziel: aus Temperatur und Luftfeuchtigkeit am Tag berechnet, weil das niedriger ist als das Ziel des Katalogs |
 | `none` | Der Katalog hat für die Phase kein Profil, und der Garten hat nichts gesetzt |
 
-`notes` nennt Auffälliges, das nicht abgelehnt wird: `far_from_catalogue`, `vpd_mismatch` (mit `matching_humidity_percent`) und `night_not_cooler`. `phase_exists: false` heißt: Die Art hat die Phase nicht mehr, die Werte wirken nicht und lassen sich nur noch zurücksetzen.
+`notes` nennt Auffälliges, das nicht abgelehnt wird: `far_from_catalogue`, `vpd_mismatch` (mit `matching_humidity_percent`) und `night_not_cooler` (der Katalog hat sich geändert, oder zwei Mitglieder haben gleichzeitig gespeichert). `phase_exists: false` heißt: Die Art hat die Phase nicht mehr, die Werte wirken nicht und lassen sich nur noch zurücksetzen.
 
-Fehler: `403` für die Rolle viewer, `404` für eine Art, die dein Garten nicht lesen darf, und beim Setzen für eine unbekannte Phase, `422` außerhalb der Grenzen oder wenn die Nacht nicht kühler wäre als der Tag (`details[].code`: `NIGHT_NOT_COOLER`).
+Fehler: `403` für die Rolle viewer, `404` für eine Art, die dein Garten nicht lesen darf, und beim Setzen für eine unbekannte Phase, `422` außerhalb der Grenzen oder wenn die Nacht nicht kühler wäre als der Tag (`details[].code`: `NIGHT_NOT_COOLER`, `value` ist die Nacht, `reference_value` der Tag). Eigene Werte einer Art, die dein Garten nicht mehr lesen darf, kannst du noch auf `null` setzen.
 
 ### Aktive Pflanzinstanzen des Mandanten in einer Phasendefinition auflisten
 
