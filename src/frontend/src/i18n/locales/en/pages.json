@@ -5199,6 +5199,8 @@
         "running": "Entries are being added to this plant right now. Check again in a moment.",
         "tooMany": "Earlier entries were added many times in your garden in the last hour. Try again later.",
         "unavailable": "Earlier entries cannot be added right now. Try again in a moment.",
+        "onlyLeftOut_one": "Nothing can be added. {{count}} entry cannot be assigned to this plant for certain and is left out.",
+        "onlyLeftOut_other": "Nothing can be added. {{count}} entries cannot be assigned to this plant for certain and are left out.",
         "nothing": "Nothing is missing: everything that can be assigned is already here.",
         "refresh": "Refresh"
       },

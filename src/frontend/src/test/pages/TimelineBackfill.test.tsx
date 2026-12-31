@@ -113,6 +113,16 @@ describe('adding earlier entries', () => {
     expect(asked).not.toContain('start');
   });
 
+  it('says how many records are left out when nothing can be added', async () => {
+    const user = userEvent.setup();
+    serve({ total: 0, left_out: 3 });
+    render('grower');
+    await user.click(await screen.findByTestId('timeline-backfill'));
+    const notice = await screen.findByTestId('timeline-backfill-notice');
+    expect(notice).toHaveTextContent('3 Einträge lassen sich dieser Pflanze nicht sicher zuordnen');
+    expect(notice).not.toHaveTextContent('Es fehlt nichts');
+  });
+
   it('starts nothing when it is cancelled', async () => {
     const user = userEvent.setup();
     const asked = serve({ total: 1, left_out: 0 });

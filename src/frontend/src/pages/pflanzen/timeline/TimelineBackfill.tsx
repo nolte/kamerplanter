@@ -18,6 +18,7 @@ interface TimelineBackfillProps {
 interface Notice {
   severity: 'info' | 'success' | 'warning' | 'error';
   messageKey: string;
+  count?: number;
   /** The list may have grown since. */
   canRefresh?: boolean;
 }
@@ -52,6 +53,12 @@ export default function TimelineBackfill({ plantInstanceKey, onRefresh }: Timeli
       const counted = await previewTimelineBackfill(plantInstanceKey);
       setPreview(counted);
       if (counted.total > 0) setOpen(true);
+      else if (counted.left_out > 0)
+        setNotice({
+          severity: 'info',
+          messageKey: 'pages.plantTimeline.backfill.onlyLeftOut',
+          count: counted.left_out,
+        });
       else setNotice({ severity: 'success', messageKey: 'pages.plantTimeline.backfill.nothing' });
     } catch (err) {
       setNotice(noticeOf(err));
@@ -118,7 +125,7 @@ export default function TimelineBackfill({ plantInstanceKey, onRefresh }: Timeli
               )
             }
           >
-            {t(notice.messageKey)}
+            {t(notice.messageKey, { count: notice.count })}
           </Alert>
         )}
       </Box>

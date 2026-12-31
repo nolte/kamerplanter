@@ -5199,6 +5199,8 @@
         "running": "Diese Pflanze wird gerade nachgetragen. Schau gleich noch einmal nach.",
         "tooMany": "In deinem Garten wurde in der letzten Stunde schon oft nachgetragen. Versuche es später noch einmal.",
         "unavailable": "Nachtragen geht gerade nicht. Versuche es gleich noch einmal.",
+        "onlyLeftOut_one": "Es lässt sich nichts nachtragen. {{count}} Eintrag lässt sich dieser Pflanze nicht sicher zuordnen und bleibt weg.",
+        "onlyLeftOut_other": "Es lässt sich nichts nachtragen. {{count}} Einträge lassen sich dieser Pflanze nicht sicher zuordnen und bleiben weg.",
         "nothing": "Es fehlt nichts: Alles, was sich zuordnen lässt, steht schon im Verlauf.",
         "refresh": "Aktualisieren"
       },
