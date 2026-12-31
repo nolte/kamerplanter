@@ -77,13 +77,15 @@ def active_emergency_stop(e2e_seed_data: dict, base_url: str) -> Generator[Calla
 
 class TestActiveEmergencyStop:
     def test_an_active_emergency_stop_is_shown_and_lifted(
-        self, smart_home_enabled, active_emergency_stop, browser, base_url
+        self, smart_home_enabled, active_emergency_stop, browser, base_url, screenshot
     ):
         """TC-018-074: the page names scenario and time of an active stop and lifts it after a confirmation."""
         page = EnvironmentControlPage(browser, base_url).open()
 
         assert "Wasseraustritt, ausgelöst am" in page.active_stop_text()
         assert active_emergency_stop()["active"] is True
+        screenshot("TC-REQ-018-074_stop-active", "Active emergency stop with its scenario and time")
 
         page.lift_emergency_stop()
         assert active_emergency_stop()["active"] is False
+        screenshot("TC-REQ-018-074_stop-lifted", "Environment page after the stop was lifted")
