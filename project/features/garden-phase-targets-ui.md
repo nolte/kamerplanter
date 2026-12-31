@@ -1,11 +1,11 @@
 ---
 id: F-59
 title: Eigene Phasenziele auf der Pflanzenseite
-status: in_progress
+status: done
 roadmap_item: R-30
 sprint: 22
 created: 2026-12-31
-ended: null
+ended: 2026-12-31
 verifies_sprint_value: acceptance-1
 consistency_check:
   performed_at: 2026-12-31

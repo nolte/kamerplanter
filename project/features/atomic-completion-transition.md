@@ -1,7 +1,7 @@
 ---
 id: F-9
 title: Ein atomarer Abschluss-Übergang für Aufgabe, Erinnerung und Benachrichtigung
-status: ready
+status: in_progress
 roadmap_item: R-15
 sprint: 12
 created: 2026-08-10

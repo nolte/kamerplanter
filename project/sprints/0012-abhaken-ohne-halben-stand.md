@@ -1,7 +1,7 @@
 ---
 number: 12
-status: planned
-started: null
+status: active
+started: 2026-12-31
 ended: null
 value_statement: Wer eine Aufgabe abhakt, überspringt oder eine Pflege bestätigt, bekommt den Folgetermin und die passende Benachrichtigung zuverlässig mit – oder bei einem Fehler gar keine Änderung, nie einen halben Stand.
 artifact_ref: null
