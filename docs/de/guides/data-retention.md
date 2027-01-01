@@ -25,6 +25,8 @@ Grundlage: DSGVO Art. 5 Abs. 1 lit. e. <!-- NFR-011 -->
 | R-12 | Abgelaufene Einladungen | 30 Tage nach Ablauf | Status auf `expired` setzen, nach 30 Tagen Hard-Delete (`app.tasks.tenant_tasks.cleanup_expired_invitations`, täglich 02:00 UTC) | Zweckentfall |
 | R-38 | Sicherheits-Audit (Mitgliedschafts-, Rollen- und Scope-Änderungen; Deaktivierung und E-Mail-Bestätigung eines Kontos durch Platform-Admins; Sperre, Reaktivierung und Löschauftrag eines Mandanten) | 730 Tage (2 Jahre) nach Anlage, fest | Hard-Delete (`security_audit.purge_expired`, täglich 02:55 UTC); bei einer Kontolöschung werden die Kontoschlüssel der Zeile zu Tombstone-Hashes, bei einer Mandantenlöschung bleibt sie bestehen | Art. 32 DSGVO (Nachweis von Zugriffsänderungen), Art. 5(2) |
 | R-48 | Benachrichtigungen im Benachrichtigungs-Center | Gelesen: 90 Tage nach dem Lesen. Ungelesen: 180 Tage nach dem Anlegen | Hard-Delete (`retention.purge_notifications`, täglich 05:35 UTC); Zeilen einer laufenden Erinnerung bleiben, siehe [Benachrichtigungen (R-48)](#benachrichtigungen-r-48) | Art. 5(1)(c), (e) |
+| R-28, R-35 | Adressen von Pflanzenprofilen | Gelöschtes Profil: 90 Tage nach dem Löschen. Frühere Adresse: ein Jahr (weitergeleitet) oder 90 Tage (gesperrt) nach dem Wechsel | Eintrag wird entfernt, die Adresse ist wieder frei (`retention.purge_plant_identity_addresses`, täglich 05:40 UTC) | Art. 6(1)(f) |
+| R-31 | Protokoll der Pflanzenprofile (`social_audit_events`) | 365 Tage | Hard-Delete (`retention.purge_social_audit_events`, täglich 05:45 UTC) | Art. 6(1)(f) |
 
 Jede Frist außer R-11 (TTL-Index), R-06a und R-38 (fest) wird über genau eine Einstellung gelesen (siehe
 [Umgebungsvariablen](../reference/environment-variables.md#datenschutz-dsgvo-req-025-nfr-011)
@@ -324,6 +326,8 @@ untereinander verknüpfbar bleiben müssen:
 | Aufgabe (Task) | `assigned_to_user_key`, `acting_user_key` | Markierung `_anonymized` | — |
 | Tagebucheintrag (PlantDiaryEntry) | `created_by`, `analysis_requested_by`, `analysis_claimed_by` | Markierung `_anonymized` | — |
 | Pflanzen-Ereignis (`plant_events`) | `actor.user_key` | Markierung `_anonymized` | `actor.label`; Ereignisse aus eigenen KI-Erkennungen werden mit der Erkennung gelöscht |
+| Pflanzenprofil (`plant_identities`) | `created_by` | Markierung `_anonymized` | — ; das Profil gehört dem Garten |
+| Protokoll der Pflanzenprofile (`social_audit_events`) | `actor.user_key` | Markierung `_anonymized` | — ; ein Eintrag nennt nur Feldnamen und Stufen |
 | Aufgaben-Kommentar | `created_by` | Markierung `_anonymized` | — |
 | Einladung, die du verschickt hast | `invited_by_user_key` | Markierung `_anonymized` | — |
 | Datei im Garten (Foto, Import-Datei) | `created_by` | Markierung `_anonymized` | — |
@@ -775,6 +779,8 @@ bis zu einen Tag überziehen, also länger speichern als deklariert.
 | R-06a | `retention.purge_expired_tenant_erasure_records` | täglich, 04:50 | fest 5 Jahre (Deckelung) bzw. Ende der aufbewahrten Daten des Mandanten |
 | R-38 | `security_audit.purge_expired` | täglich, 02:55 | fest 730 Tage ab Anlage der Zeile |
 | R-48 | `retention.purge_notifications` | täglich, 05:35 | `RETENTION_NOTIFICATION_READ_DAYS`, `RETENTION_NOTIFICATION_UNREAD_DAYS` |
+| R-28, R-35 | `retention.purge_plant_identity_addresses` | täglich, 05:40 | fest: 90 Tage bzw. Ablaufzeitpunkt der Adresse |
+| R-31 | `retention.purge_social_audit_events` | täglich, 05:45 | fest 365 Tage ab dem Eintrag |
 
 Jeder Task protokolliert seinen Lauf strukturiert (structlog) unter seinem eigenen
 Ereignisnamen mit Zählern, zum Beispiel:

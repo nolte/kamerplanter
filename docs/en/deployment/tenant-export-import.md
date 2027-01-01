@@ -88,6 +88,8 @@ Your installation signs every archive it writes (`manifest.json`, field `signatu
 
     The event index of the plants (`plant_events`) is missing as well: it is derived from watering logs, diary, phases and the other entries, and those are in the archive. After the import a background task rebuilds it from them, with the origin “Added later”. Moves between slots and entries that cannot be assigned to a plant for certain do not come back.
 
+    Plant profiles travel along, but visible in their own garden only: after the import you choose the visibility again. When the address is taken in the target installation, the profile gets it with a random ending. Former addresses, the secret part of a link, and deleted and suspended profiles are not in the archive.
+
 ---
 
 ## Importing an archive (platform admin)
@@ -270,6 +272,7 @@ This check includes the **document check**: the worker holds every record of the
 | `422 IMPORT_MEMBER_NOT_FOUND` | a mapping names an old id that is no member of the archive, an address without an existing, active account, an account twice or an invalid role or permission; `details` names the rows concerned (old id), the import page marks them | correct the mapping, start again |
 | `422 VALIDATION_ERROR` | the chosen plan does not exist, or the body holds an unknown field | correct `plan_key` |
 | `422 MEMBER_LIMIT_REACHED` | the plan admits fewer members than the new garden would have — every mapped account and the owner count (if no member gets lead with management, that is you) | map fewer members or choose a plan with more members |
+| `422 PLANT_IDENTITY_LIMIT_REACHED` | the garden has more plant profiles than the plan admits | choose a plan with more plant profiles |
 | `429` | more than `RATE_LIMIT_TENANT_IMPORT` import requests | try again later |
 | `503 IMPORT_DISPATCH_FAILED` | the server could not hand the start to the background process (because the queue was unreachable, for example); the import waits for its start again without mapping, plan and starter, `failure_reason` names the code | start again in a few minutes; if it persists, check worker and Valkey |
 
@@ -283,6 +286,7 @@ This check includes the **document check**: the worker holds every record of the
 | `MEMBER_LIMIT_REACHED` | the plan was reduced after the start and admits fewer members | map fewer members or choose another plan, start again |
 | `STORAGE_QUOTA_EXCEEDED` | the archive's files are larger than the plan's storage quota (counted as in a running garden: each file once) | choose a plan with more storage, start again |
 | `PHOTO_QUOTA_EXCEEDED` | a plant in the archive has more gallery photos than the plan admits per plant; `failure_entries` names it | choose a plan with more photos per plant, start again |
+| `PLANT_IDENTITY_LIMIT_REACHED` | the garden has more plant profiles than the plan admits | choose a plan with more plant profiles, start again |
 | `IMPORT_FAILED` | the import failed in the middle of writing; everything written is removed | start again; if it fails again, check the server log |
 | `IMPORT_DISPATCH_FAILED` | see "Answer at the start" | start again |
 
