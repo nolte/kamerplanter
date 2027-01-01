@@ -9,6 +9,7 @@ from typing import Annotated, Self
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 from app.common.enums import (
+    AttachmentCategory,
     DatePrecision,
     IdentityStatus,
     IdentityStatusReason,
@@ -84,6 +85,12 @@ class IdentityLink(BaseModel):
     url: HttpsUrl = Field(description="An `https` address.")
 
 
+#: The fields that name a photo of the plant.
+PHOTO_FIELDS = ("avatar_attachment_id", "header_attachment_id")
+#: Where such a photo comes from: the plant's gallery or its diary (§9.2).
+PHOTO_CATEGORIES = (AttachmentCategory.PLANT, AttachmentCategory.DIARY)
+
+
 class SlugHistoryEntry(BaseModel):
     """An address a profile had before. It stays taken until ``valid_until``."""
 
@@ -127,7 +134,7 @@ class PlantIdentity(BaseModel):
     show_lifespan: bool = True
     location_disclosure: LocationDisclosure = LocationDisclosure.NONE
     location_label: LocationLabel | None = None
-    #: Both stay empty until F-41 checks that the photo is one of this plant.
+    #: Each a photo of this plant when it was chosen (PS-SEC-008); whether it still is, is asked at every view.
     avatar_attachment_id: str | None = None
     header_attachment_id: str | None = None
     links: list[IdentityLink] = Field(default_factory=list, max_length=MAX_LINKS)

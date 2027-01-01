@@ -923,6 +923,14 @@ EXCLUSIONS: dict[tuple[str, str], Exclusion] = {
         via="_identity_tenant",
         check="get_by_user_and_tenant",
     ),
+    ("ArangoPlantIdentityRepository", "get_in_open_garden"): Exclusion(
+        "verified",
+        "the profile an encrypted public address was made for (REQ-055 PS-PRI-014, F-41): a visitor has no garden. It "
+        "is used only when the projection shows this picture of it to everybody at this moment",
+        witness="app.domain.services.plant_identity_service::PlantIdentityService.public_picture",
+        via="get_in_open_garden",
+        check="shows_image",
+    ),
     # ── system ─────────────────────────────────────────────────────────────
     ("ArangoPlantIdentityRepository", "purge_addresses"): Exclusion(
         "system", "the installation-wide retention task of the profiles' addresses (NFR-011 R-28, R-35; F-39)"

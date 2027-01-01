@@ -155,10 +155,8 @@ _NOT_AN_ATTACHMENT_REFERENCE: dict[str, str] = {
     # index must not keep a file alive that its source has let go.
     "PlantEvent.attachment_ids": "copied from the event's source document, which is already scanned (F-25)",
     "EventDraft.attachment_ids": "the same copy before it is written, never stored (F-25)",
-    # Always empty for now: no route accepts them (REQ-055 PS-SEC-034, F-39). F-41 opens them for photos of the same
-    # plant, which are scanned through the plant, and has to decide here whether a removed photo empties them.
-    "PlantIdentity.avatar_attachment_id": "never written before F-41; then a photo of the plant, already scanned",
-    "PlantIdentity.header_attachment_id": "never written before F-41; then a photo of the plant, already scanned",
+    "ProfilePreview.avatar_attachment_id": "made from PlantIdentity.avatar_attachment_id, never stored (F-41)",
+    "ProfilePreview.header_attachment_id": "made from PlantIdentity.header_attachment_id, never stored (F-41)",
     "Task.source_run_ref": "points at a PlantingRun, not an attachment",
     "Task.external_ref": "an external system's identifier (InvenTree et al.), not a document key",
     "WeatherSourcePublicConfig.api_key_ref": "names a secret in the key store, not an attachment",
@@ -197,6 +195,8 @@ _RESOLVED_BY_FIELD_TUPLE = {
     "Pest.reference_image_refs",
     "SiteUnderlay.attachment_key",
     "Location.cover_photo_ref",
+    "PlantIdentity.avatar_attachment_id",
+    "PlantIdentity.header_attachment_id",
 }
 
 #: Where a field sits on its collection's document when that is not the field name itself: the underlay is

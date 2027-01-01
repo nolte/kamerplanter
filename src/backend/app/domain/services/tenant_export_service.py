@@ -100,7 +100,7 @@ import secrets
 import tempfile
 import unicodedata
 from collections import Counter
-from collections.abc import AsyncIterator, Callable, Generator, Iterator
+from collections.abc import AsyncIterator, Callable, Generator, Iterator, Mapping
 from contextlib import closing
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -146,6 +146,7 @@ from app.domain.engines.catalogue_identity import CATALOGUE_KEYS
 from app.domain.engines.membership_engine import MembershipEngine
 from app.domain.engines.plant_identity_engine import PlantIdentityEngine
 from app.domain.engines.storage.exif_stripper import UnreadableImageError
+from app.domain.engines.storage.thumbnail_generator import is_rendition_key
 from app.domain.engines.tenant_catalogue_names import (
     CatalogueNamer,
     CatalogueResolver,
@@ -202,6 +203,7 @@ from app.domain.interfaces.tenant_export_store import (
 from app.domain.interfaces.tenant_repository import ITenantRepository
 from app.domain.interfaces.user_repository import IUserRepository
 from app.domain.models.membership import Membership
+from app.domain.models.plant_identity import PHOTO_CATEGORIES
 from app.domain.models.privacy import ANONYMIZED_MARKER
 from app.domain.models.tenant import Tenant
 from app.domain.models.tenant_erasure import TenantErasureEntry
@@ -1648,7 +1650,10 @@ class TenantExportService:
         return noted
 
     def _check_objects(self, archive: TenantArchive) -> None:
-        """Every object belongs to an attachment row of the archive and has a type the target accepts (SEC-010)."""
+        """Every object belongs to an attachment row of the archive and has a type the target accepts (SEC-010).
+
+        None lies where a rendition belongs: it would be served as one, to visitors without an account too (F-41).
+        """
         prefix = f"t/{archive.source_tenant_key}/"
         types: dict[str, str] = {}
         refused: list[str] = []
@@ -1665,6 +1670,8 @@ class TenantExportService:
             allowed = allowed_for(category) if allowed_for is not None else [mime]
             if mime in _NEVER_IMPORTED_TYPES or mime not in allowed:
                 refused.append(f"attachments/{document.get('_key')}: {_shown_type(mime)}")
+            if is_rendition_key(path):
+                refused.append(f"attachments/{document.get('_key')}: no place for an original")
             types[path] = mime
         for path, size in archive.object_sizes.items():
             if path not in types:
@@ -2264,6 +2271,7 @@ class TenantExportService:
                 for row in archive.collections.get("plant_instances", [])
                 if PlantIdentityEngine.plant_had_left(row)
             }
+            photos = _photos_by_plant(archive, engine.mapping)
             for collection in TenantExportEngine.exported_collections():
                 documents = archive.collections.get(collection, [])
                 if collection == _PLANT_PROFILES:
@@ -2276,7 +2284,7 @@ class TenantExportService:
                     if collection == "attachments":
                         batch = [_object_facts(row, archive.objects, tenant_key) for row in batch]
                     elif collection == _PLANT_PROFILES:
-                        batch = self._profiles_of_here(batch, addresses, removed_plants=removed_plants)
+                        batch = self._profiles_of_here(batch, addresses, removed_plants=removed_plants, photos=photos)
                     # Before the write: one that commits although the client sees an error is taken back as well.
                     written.setdefault(collection, []).extend(str(row["_key"]) for row in batch)
                     self._insert_rows(collection, batch)
@@ -2504,13 +2512,24 @@ class TenantExportService:
         self._entitlements.require_for_new_tenant(plan_key, EntitlementDimension.PLANT_IDENTITIES, projected=profiles)
 
     def _profiles_of_here(
-        self, rows: list[dict[str, Any]], given: set[str], *, removed_plants: set[str]
+        self,
+        rows: list[dict[str, Any]],
+        given: set[str],
+        *,
+        removed_plants: set[str],
+        photos: Mapping[str, set[str]],
     ) -> list[dict[str, Any]]:
         """Plant profiles as this installation keeps them (REQ-056 §8.3, F-39); *given* collects their addresses."""
         taken: set[str] = given | self._store.taken_profile_addresses({str(row.get("public_slug")) for row in rows})
         settled = []
         for row in rows:
-            profile = PlantIdentityEngine.imported(row, taken=taken, removed_plants=removed_plants, now=now_utc())
+            profile = PlantIdentityEngine.imported(
+                row,
+                taken=taken,
+                removed_plants=removed_plants,
+                photos=photos.get(row["plant_instance_key"], ()),
+                now=now_utc(),
+            )
             taken.add(profile["public_slug"])
             settled.append(profile)
         given |= taken
@@ -3115,6 +3134,27 @@ def _object_facts(
             return {**row, "sha256": _STREAMED_SHA256, "byte_size": streamed[key[len(prefix) :]]}
         return row
     return {**row, "sha256": hashlib.sha256(data).hexdigest(), "byte_size": len(data)}
+
+
+def _photos_by_plant(archive: TenantArchive, mapping: Mapping[str, Mapping[str, str]]) -> dict[str, set[str]]:
+    """What the archive itself says are photos of each plant (REQ-055 PS-SEC-008, F-41), by the keys given here."""
+
+    def is_photo(row: Mapping[str, object]) -> bool:
+        return row.get("category") in PHOTO_CATEGORIES
+
+    def named_by(row: Mapping[str, object], plant_field: str) -> tuple[object, object]:
+        return row.get(plant_field), row.get("photo_refs")
+
+    kept = {str(row["_key"]) for row in archive.collections.get("attachments", []) if is_photo(row)}
+    named = [named_by(row, "_key") for row in archive.collections.get("plant_instances", [])]
+    named += [named_by(row, "plant_key") for row in archive.collections.get("plant_diary_entries", [])]
+    photos: dict[str, set[str]] = {}
+    for plant_key, refs in named:
+        plant = mapping["plant_instances"].get(str(plant_key))
+        if plant is not None and isinstance(refs, list):
+            own = {mapping["attachments"][ref] for ref in refs if isinstance(ref, str) and ref in kept}
+            photos.setdefault(plant, set()).update(own)
+    return photos
 
 
 def _stored_bytes(archive: TenantArchive) -> int:

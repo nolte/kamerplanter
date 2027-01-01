@@ -260,6 +260,12 @@ if settings.kamerplanter_mode == "light":
 if settings.kamerplanter_mode == "full":
     api_router.include_router(ai_global_router)
 
+# ── REQ-055 pictures of public plant profiles (F-41) ─────────────────
+# Without sign-in, in both modes: whether a picture is shown is decided by the profile's own visibility.
+from app.api.v1.plant_identities.public_media_router import router as public_media_router  # noqa: E402
+
+api_router.include_router(public_media_router)
+
 # ── REQ-035 KI terminology glossary ──────────────────────────────────
 # Knowledge feature (no PII, §6): the public/light endpoints are always mounted;
 # the platform-admin term CRUD is full-mode only. The tenant-scoped read routes

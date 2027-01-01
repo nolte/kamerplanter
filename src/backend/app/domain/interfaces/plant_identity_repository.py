@@ -6,6 +6,7 @@ from datetime import datetime
 
 from app.common.enums import IdentityStatus, IdentityVisibility
 from app.common.types import PlantIdentityKey, PlantInstanceKey, TenantKey, UserKey
+from app.domain.models.attachment import Attachment
 from app.domain.models.plant_identity import IdentityChange, IdentityRow, PlantIdentity
 
 
@@ -19,6 +20,23 @@ class IPlantIdentityRepository(ABC):
     @abstractmethod
     def get_for_plant(self, plant_key: PlantInstanceKey, *, tenant_key: TenantKey) -> IdentityRow | None:
         """The live profile of the plant, or ``None``."""
+
+    @abstractmethod
+    def get_in_open_garden(self, identity_key: PlantIdentityKey) -> IdentityRow | None:
+        """The live profile with this key, for a visitor: ``None`` also while its garden is not active.
+
+        Nothing else is decided here; who may see the profile is up to ``PublicProjectionEngine``.
+        """
+
+    @abstractmethod
+    def photos_of_plant(
+        self, plant_key: PlantInstanceKey, attachment_ids: Collection[str], *, tenant_key: TenantKey
+    ) -> list[Attachment]:
+        """Those of ``attachment_ids`` that are photos of this plant of this garden (PS-SEC-008).
+
+        That is a picture from its gallery or from one of its diary entries. All others are left out alike: another
+        plant's, another garden's, and one that does not exist.
+        """
 
     @abstractmethod
     def tenant_of(self, identity_key: PlantIdentityKey) -> TenantKey | None:
@@ -87,8 +105,9 @@ class IPlantIdentityRepository(ABC):
         """Bring to its end what an older version left behind, which does not know the profiles (F-39).
 
         A profile, or the block of a plant, whose plant is gone ends as with the deletion of the plant. Profiles and
-        log of a garden that is gone are deleted. An account that is gone is replaced by the erasure's marker. Nothing
-        whose plant, garden and account exist is touched. Returns how many records were settled.
+        log of a garden that is gone are deleted. An account that is gone is replaced by the erasure's marker. A
+        profile photo or title image that is no photo of the plant any more is let go of (F-41). Nothing whose plant,
+        garden, account and photos exist is touched. Returns how many records were settled.
         """
 
     @abstractmethod

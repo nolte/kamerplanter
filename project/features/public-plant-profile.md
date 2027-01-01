@@ -127,6 +127,26 @@ wieder veröffentlichen (`acceptance-5`); die gespeicherte Stufe allein reicht
 dafür nicht, F-42 muss festhalten, dass sie nach dem Einschalten bestätigt
 wurde.
 
+**Übergabe aus F-41 (2027-01-01).** Die Bildroute `/api/v1/public/media/{opaque}`
+hat noch keine Begrenzung je Absender und zählt nicht zur Gesamt-Obergrenze;
+beides kommt hier dazu. Alte Bildadressen enden nur, wenn
+`publication_epoch` steigt: Das Sperren durch den Betreiber und das Erneuern
+des geheimen Links müssen den Zähler erhöhen. Die Bildroute entscheidet über
+dieselbe Projektion wie die Seite und öffnet sich mit dem Schalter in
+`get_plant_identity_service` von selbst. „Link rotiert“ aus F-41
+`acceptance-3` wird hier geprüft.
+
+**CORS für `/api/v1/public/*` (2027-01-01, PS-UX-019).** Heute gilt die
+Einstellung der ganzen Anwendung mit `Access-Control-Allow-Credentials: true`
+(`src/backend/app/main.py`). Die öffentlichen Routen dürfen diesen Header nicht
+senden.
+
+**Bild, das niemand gewählt hat (2027-01-01, PS-PRI-013).** Ein neues Profil
+übernimmt das Titelfoto der Pflanze, und das erste hochgeladene Foto wird von
+selbst zum Titelfoto (`src/backend/app/domain/services/plant_photo_service.py:168`).
+Bevor mehr Leute das Profil sehen können, müssen F-42 und F-43 dieses Bild mit
+dem Foto-Hinweis zeigen.
+
 **Sperrvermerk (Betreiberentscheidung 2027-01-01, Issue #2141).** Ein
 gesperrtes Profil darf die Leitung löschen. Die Sperre bleibt dann am
 Tombstone (`status = deleted`, `status_reason = operator`) und geht auf ein

@@ -155,9 +155,8 @@ def test_patch_writes_what_was_sent_empties_on_null_and_keeps_the_rest(db) -> No
 @pytest.mark.parametrize(
     "body",
     [
-        {"avatar_attachment_id": "a1"},
-        {"avatar_attachment_id": None},
-        {"header_attachment_id": None},
+        {"avatar_attachment_id": 1},
+        {"header_attachment_id": "a" * 255},
         {"unknown": 1},
         {"display_name": None},
         {"display_name": "   "},
@@ -181,9 +180,7 @@ def test_patch_refuses_what_it_cannot_store(db, body) -> None:
     assert profile_of(db, "p1") == before
 
 
-@pytest.mark.parametrize(
-    "field", ["avatar_attachment_id", "header_attachment_id", "visibility", "status", "created_by"]
-)
+@pytest.mark.parametrize("field", ["visibility", "status", "created_by"])
 @pytest.mark.parametrize("value", [None, "public"])
 def test_creating_refuses_what_only_another_step_may_set(db, field, value) -> None:
     assert Garden(db).call("POST", "p1", **{field: value}).status_code == 422

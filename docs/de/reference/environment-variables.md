@@ -82,7 +82,7 @@ Seit es Pläne gibt (Issue #2142), sind `TENANT_MAX_MEMBERS_CEILING`, `TENANT_MA
     ```bash
     openssl rand -hex 32
     ```
-    Änderungen des `JWT_SECRET_KEY` machen alle aktiven Tokens ungültig — alle Nutzer werden abgemeldet.
+    Änderungen des `JWT_SECRET_KEY` machen alle aktiven Tokens ungültig — alle Nutzer werden abgemeldet. Auch die Adressen öffentlicher Bilder von Pflanzenprofilen werden daraus abgeleitet; alte Bildadressen gelten danach nicht mehr. Mit dem Standardwert gibt es keine öffentlichen Bilder.
 
 ---
 

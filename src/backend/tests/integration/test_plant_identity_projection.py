@@ -96,8 +96,12 @@ def test_the_preview_of_an_internal_profile_is_what_the_public_page_would_show(d
             "since": "2026-03",
             "location_label": None,
             "links": [],
+            "avatar_url": None,
+            "header_url": None,
             "lifespan": None,
         },
+        "member_avatar_url": None,
+        "member_header_url": None,
     }
     assert profile_of(db, "p1") == before
 
@@ -163,7 +167,14 @@ def test_nothing_where_the_public_page_would_show_nothing(db, plant, stored, lev
     garden.call("POST", plant, bio="Geheim")
     db.collection(col.PLANT_IDENTITIES).update({"_key": profile_of(db, plant)["_key"], **stored})
     response = garden.call("GET", plant, f"/preview?visibility={level}")
-    assert response.json() == {"is_preview": True, "visibility": level, "hidden_because": reason, "profile": None}
+    assert response.json() == {
+        "is_preview": True,
+        "visibility": level,
+        "hidden_because": reason,
+        "profile": None,
+        "member_avatar_url": None,
+        "member_header_url": None,
+    }
 
 
 @pytest.mark.parametrize("status", ["paused", "archived"])

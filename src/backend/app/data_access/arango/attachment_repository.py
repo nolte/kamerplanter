@@ -9,6 +9,7 @@ from arango.cursor import Cursor
 from arango.database import StandardDatabase
 from arango.exceptions import AQLQueryExecuteError
 
+from app.common.datetimes import now_utc
 from app.common.enums import AttachmentCategory
 from app.common.source_changes import SourceAction, SourceChange
 from app.common.stored_documents import owned_or_conflict
@@ -16,10 +17,12 @@ from app.data_access.arango import collections as col
 from app.data_access.arango.base_repository import BaseArangoRepository
 from app.data_access.arango.client_event_tombstones import record_tombstone, record_tombstone_in, tombstoned_ids
 from app.data_access.arango.conflicts import conflict_error_for
+from app.data_access.arango.plant_identity_lifecycle import let_go_of_photo
 from app.data_access.arango.query_builder import aql_field
 from app.data_access.arango.transactions import StreamTransaction, stream_transaction
 from app.domain.interfaces.attachment_repository import UNSET, IAttachmentRepository, _Unset
 from app.domain.models.attachment import Attachment, QualityAssessment
+from app.domain.models.plant_identity import PHOTO_FIELDS
 from app.domain.models.privacy import ANONYMIZED_MARKER as ANONYMIZED_MARKER
 
 # REQ-025 §3.1 — ``ANONYMIZED_MARKER`` (imported above, defined once in
@@ -77,6 +80,9 @@ ATTACHMENT_REF_FIELDS: tuple[tuple[str, str], ...] = (
     # REQ-053 GP-FR-051 (WP 8.18): the bed's cover photo. Always one of its ``photo_refs`` (the model refuses
     # anything else), listed anyway: a destructive query does not rest on that invariant holding.
     (col.LOCATIONS, "cover_photo_ref"),
+    # REQ-055 (F-41): the photo and the title image of a plant's profile. Each is a gallery or diary photo of that
+    # plant and so named by a carrier above as well; listed for the same reason as the cover photo.
+    *((col.PLANT_IDENTITIES, field) for field in PHOTO_FIELDS),
 )
 
 #: Which of the collections above are tenant-scoped, and may therefore have their
@@ -111,6 +117,7 @@ TENANT_SCOPED_REF_COLLECTIONS: frozenset[str] = frozenset(
         col.INSPECTIONS,
         col.PEST_IMAGE_CONTRIBUTIONS,
         col.CARE_EVENTS,  # CareEvent.tenant_key is required (REQ-053 §20.13)
+        col.PLANT_IDENTITIES,  # PlantIdentity.tenant_key is required
         col.SITES,  # Site.tenant_key (the underlay of a site plan, REQ-053 GP-FR-033)
     }
 )
@@ -276,6 +283,8 @@ class ArangoAttachmentRepository(BaseArangoRepository[Attachment], IAttachmentRe
         existing = self.get(key, tenant_key)
         if existing is None:
             return False
+        # First: when it fails, the record is still there and can be deleted again.
+        self.take_off_profiles(key, tenant_key=tenant_key)
         deleted = super().delete(key)
         if deleted and existing.client_event_id:
             # A late replay of the buffered upload must not store the photo again (REQ-053 WP 9.3).
@@ -283,6 +292,9 @@ class ArangoAttachmentRepository(BaseArangoRepository[Attachment], IAttachmentRe
                 self._db, tenant_key=tenant_key, client_event_id=existing.client_event_id, kind="attachment"
             )
         return deleted
+
+    def take_off_profiles(self, key: str, *, tenant_key: str) -> None:
+        let_go_of_photo(self._db, key, tenant_key=tenant_key, now=now_utc())
 
     def update_metadata(
         self,

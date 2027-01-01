@@ -118,6 +118,7 @@ OPENAPI_TAGS: list[dict[str, str]] = [
     {"name": "privacy", "description": "GDPR self-service: data subject rights, Art. 15-21 (REQ-025)."},
     {"name": "profiles", "description": "Nutrient and requirement profiles per growth phase (REQ-003, REQ-004)."},
     {"name": "propagation", "description": "Propagation and genetic lineage: clones, crosses, grafts (REQ-017)."},
+    {"name": "public-media", "description": "Pictures of public plant profiles, without sign-in (REQ-055 §17.2)."},
     {"name": "recognition", "description": "Plant recognition service endpoints."},
     {"name": "season", "description": "Season and phenology information."},
     {

@@ -30,17 +30,26 @@ from app.data_access.arango.document_reads import get_document
 from app.data_access.arango.plant_identity_lifecycle import (
     PROFILE_WRITE,
     delete_profile_of,
+    let_go_of_photos,
     lift_block_left_by_deletion,
     store_change,
     write_audit,
 )
-from app.data_access.arango.query_builder import instant_prefilter_bound
+from app.data_access.arango.query_builder import aql_field, instant_prefilter_bound
 from app.data_access.arango.tenant_scope import readable_or_null
 from app.data_access.arango.transactions import StreamTransaction, lock_timeout_as_conflict, stream_transaction
 from app.domain.engines.plant_identity_engine import TOMBSTONE_DAYS, PlantIdentityEngine
 from app.domain.interfaces.plant_identity_repository import IPlantIdentityRepository
-from app.domain.models.plant_identity import IdentityChange, IdentityRow, PlantIdentity
+from app.domain.models.attachment import Attachment
+from app.domain.models.plant_identity import (
+    PHOTO_CATEGORIES,
+    PHOTO_FIELDS,
+    IdentityChange,
+    IdentityRow,
+    PlantIdentity,
+)
 from app.domain.models.privacy import ANONYMIZED_MARKER
+from app.domain.models.tenant import Tenant
 
 _ENTITY = "plant_identity"
 
@@ -67,6 +76,40 @@ FOR i IN @@identities
   FILTER i.plant_instance_key == @plant_key AND i.tenant_key == @tenant_key
   LIMIT 1
   {_WITH_PLANT}
+"""
+
+#: The pictures ``{ids}`` that are photos of ``plant`` (PS-SEC-008). The attachment, the plant and the diary entry each
+#: belong to the garden ``{tenant}``.
+_PHOTOS = """
+  FOR photo IN @@attachments
+    FILTER photo._key IN {ids} AND photo.tenant_key == {tenant} AND photo.category IN @photo_categories
+    FILTER plant.tenant_key == {tenant}
+    FILTER photo._key IN (plant.photo_refs || []) OR LENGTH(
+      FOR entry IN @@diary
+        FILTER entry.plant_key == plant._key AND entry.tenant_key == {tenant} AND photo._key IN (entry.photo_refs || [])
+        LIMIT 1
+        RETURN 1
+    ) > 0
+    RETURN {value}
+"""
+
+_PHOTOS_OF_PLANT = f"""
+FOR plant IN @@plants
+  FILTER plant._key == @plant_key
+  {_PHOTOS.format(ids="@ids", tenant="@tenant_key", value="photo")}
+"""
+
+#: A plant that is gone ends the whole profile, and a garden being imported is not looked at.
+_PHOTOS_THAT_ARE_GONE = f"""
+FOR i IN @@identities
+  LET shown = REMOVE_VALUE([{", ".join(f"i.{aql_field(name)}" for name in PHOTO_FIELDS)}], null)
+  FILTER LENGTH(shown) > 0 AND i.plant_instance_key != null
+  LET plant = DOCUMENT(@@plants, i.plant_instance_key)
+  LET garden = DOCUMENT(@@tenants, i.tenant_key)
+  FILTER plant != null AND garden != null AND garden.status != @importing
+  LET gone = MINUS(shown, ({_PHOTOS.format(ids="shown", tenant="i.tenant_key", value="photo._key")}))
+  FILTER LENGTH(gone) > 0
+  RETURN {{plant_key: plant._key, photos: gone}}
 """
 
 _HAS_ONE = "FOR i IN @@identities FILTER i.plant_instance_key == @plant_key LIMIT 1 RETURN 1"
@@ -196,6 +239,39 @@ class ArangoPlantIdentityRepository(IPlantIdentityRepository):
     def get_for_plant(self, plant_key: PlantInstanceKey, *, tenant_key: TenantKey) -> IdentityRow | None:
         return self._read(self._db, plant_key, tenant_key)[0]
 
+    def get_in_open_garden(self, identity_key: PlantIdentityKey) -> IdentityRow | None:
+        stored = get_document(self._db.collection(col.PLANT_IDENTITIES), identity_key)
+        if stored is None or stored.get("plant_instance_key") is None:
+            return None
+        garden = get_document(self._db.collection(col.TENANTS), stored["tenant_key"])
+        if garden is None or not Tenant.model_validate(garden).is_active:
+            return None
+        row = self._read(self._db, stored["plant_instance_key"], stored["tenant_key"])[0]
+        return row if row is not None and row.identity.key == identity_key else None
+
+    def photos_of_plant(
+        self, plant_key: PlantInstanceKey, attachment_ids: Collection[str], *, tenant_key: TenantKey
+    ) -> list[Attachment]:
+        if not attachment_ids:
+            return []
+        bind_vars: dict[str, Any] = {
+            **self._photo_sources(),
+            "plant_key": plant_key,
+            "tenant_key": tenant_key,
+            "ids": list(attachment_ids),
+        }
+        found = cast(Cursor, self._db.aql.execute(_PHOTOS_OF_PLANT, bind_vars=bind_vars))
+        return [Attachment.model_validate(photo) for photo in found]
+
+    @staticmethod
+    def _photo_sources() -> dict[str, Any]:
+        return {
+            "@attachments": col.ATTACHMENTS,
+            "@plants": col.PLANT_INSTANCES,
+            "@diary": col.PLANT_DIARY_ENTRIES,
+            "photo_categories": list(PHOTO_CATEGORIES),
+        }
+
     def tenant_of(self, identity_key: PlantIdentityKey) -> TenantKey | None:
         stored = get_document(self._db.collection(col.PLANT_IDENTITIES), identity_key)
         if stored is None or stored.get("status") == IdentityStatus.DELETED:
@@ -308,11 +384,28 @@ class ArangoPlantIdentityRepository(IPlantIdentityRepository):
         log: dict[str, Any] = {"@rows": col.SOCIAL_AUDIT_EVENTS, "@tenants": col.TENANTS, **batch}
         settled += self._in_batches(lambda: self._db.aql.execute(_DROP_ROWS_OF_GONE_GARDENS, bind_vars=log))
         settled += sum(self._end_with_its_plant(plant_key, now=now) for plant_key in self._plants_that_are_gone())
+        settled += self._let_go_of_gone_photos(now=now)
         of_accounts: dict[str, Any] = {"@users": col.USERS, "marker": ANONYMIZED_MARKER, **batch}
         creators = {"@identities": col.PLANT_IDENTITIES, **of_accounts}
         settled += self._in_batches(lambda: self._db.aql.execute(_FORGET_CREATORS, bind_vars=creators))
         actors = {"@audit": col.SOCIAL_AUDIT_EVENTS, **of_accounts}
         return settled + self._in_batches(lambda: self._db.aql.execute(_FORGET_ACTORS, bind_vars=actors))
+
+    def _let_go_of_gone_photos(self, *, now: datetime) -> int:
+        bind_vars: dict[str, Any] = {
+            **self._photo_sources(),
+            "@identities": col.PLANT_IDENTITIES,
+            "@tenants": col.TENANTS,
+            "importing": TenantStatus.IMPORTING.value,
+        }
+        found = list(cast(Cursor, self._db.aql.execute(_PHOTOS_THAT_ARE_GONE, bind_vars=bind_vars)))
+        for row in found:
+            with (
+                lock_timeout_as_conflict(_ENTITY),
+                stream_transaction(self._db, write=PROFILE_WRITE, entity=_ENTITY) as txn,
+            ):
+                let_go_of_photos(txn, row["plant_key"], row["photos"], now=now)
+        return len(found)
 
     def _plants_that_are_gone(self) -> list[str]:
         bind_vars: dict[str, Any] = {

@@ -312,6 +312,11 @@ class TestDataExportEngine:
         assert projected["text"] == "Untere Blätter zeigen braune Flecken."
         assert projected["created_at"] == datetime(2026, 8, 4, 9, 0, tzinfo=UTC)
 
+    def test_a_profile_is_disclosed_with_the_photos_it_names(self):
+        """REQ-055 F-41 - which photo a profile shows is what the subject chose, like its texts."""
+        (entry,) = [s for s in DataExportEngine.USER_DATA_MANIFEST if s.collection == "plant_identities"]
+        assert {"avatar_attachment_id", "header_attachment_id"} <= {*entry.fields}
+
     def test_dashboards_are_disclosed_regardless_of_a_membership(self):
         """REQ-045 §4.1 (#2502) - a leftover in a garden the subject has left is still the subject's data."""
         (entry,) = [source for source in DataExportEngine.USER_DATA_MANIFEST if source.collection == "dashboards"]

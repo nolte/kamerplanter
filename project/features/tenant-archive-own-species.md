@@ -1,11 +1,11 @@
 ---
 id: F-62
 title: Eigene Arten vollständig umziehen
-status: in_progress
+status: done
 roadmap_item: R-29
 sprint: 21
 created: 2026-12-31
-ended: null
+ended: 2027-01-01
 verifies_sprint_value: acceptance-1
 consistency_check:
   performed_at: 2026-12-31

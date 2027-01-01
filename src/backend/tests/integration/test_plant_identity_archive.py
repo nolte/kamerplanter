@@ -9,6 +9,7 @@ from typing import Any
 import pytest
 
 from app.api.v1.auth.router import limiter
+from app.common.async_bridge import run_async
 from app.common.enums import IdentityVisibility, OldSlugMode
 from app.config.settings import settings
 from app.data_access.arango import collections as col
@@ -16,9 +17,11 @@ from app.domain.engines.public_projection_engine import PublicProjectionEngine
 from app.domain.models.plant_event import PlantEvent
 from app.domain.models.plant_identity import PlantIdentity
 from app.domain.models.public_projection import EventTexts, ProjectionSource
+from app.domain.models.tenant_export import TenantArchive
 from tests.integration.test_plant_event_backfill import Backfill
 from tests.integration.test_plant_identity_api import Garden
 from tests.integration.test_tenant_export_roundtrip import (  # noqa: F401 - the two databases are fixtures
+    _SP_GLOBAL,
     LEAD,
     A,
     B,
@@ -304,3 +307,109 @@ def test_an_archive_with_more_profiles_than_the_plan_allows_founds_nothing(targe
     assert (finished.status, finished.failure_reason) == ("awaiting_start", "PLANT_IDENTITY_LIMIT_REACHED")
     assert target.collection("tenants").count() == tenants
     assert target.collection(col.PLANT_IDENTITIES).count() == 0
+
+
+# ── F-41: the photo and the title image ───────────────────────────────
+
+
+def test_the_photo_of_a_profile_arrives_as_the_same_photo_here(source, target, tmp_path) -> None:  # noqa: F811
+    plant = _garden(source)
+    (before,) = _profiles(source, A)
+    assert before["avatar_attachment_id"] == source.collection(col.PLANT_INSTANCES).get(plant)["cover_photo_ref"]
+    archive = _export(_service(source, tmp_path / "src"), source, A)
+    target.collection(col.PLANT_IDENTITIES).truncate()
+    finished = _request_and_run(_service(target, tmp_path / "dst"), archive, {})
+    assert finished.status == "completed", finished
+    (profile,) = _profiles(target, finished.target_tenant_key)
+    photo = target.collection(col.ATTACHMENTS).get(profile["avatar_attachment_id"])
+    assert photo["tenant_key"] == finished.target_tenant_key
+    assert profile["avatar_attachment_id"] != before["avatar_attachment_id"]
+    assert target.collection(col.PLANT_INSTANCES).get(profile["plant_instance_key"])["photo_refs"] == [photo["_key"]]
+
+
+def test_only_a_photo_the_archive_gives_the_same_plant_is_taken_over(target, tmp_path) -> None:  # noqa: F811
+    """PS-SEC-008 also holds for an archive written by hand."""
+    target.collection(col.PLANT_IDENTITIES).truncate()
+    target.collection(col.ATTACHMENTS).insert({"_key": "theirs", "tenant_key": B, "category": "plant"}, overwrite=True)
+    names = {"own": "plant", "written": "diary", "other": "plant", "nobody": "plant", "task": "task"}
+    attachments = [
+        {
+            "_key": key,
+            "tenant_key": "ten-src",
+            "storage_key": f"t/ten-src/{category}/2026/10/{key}.jpg",
+            "mime_type": "image/jpeg",
+            "byte_size": 1,
+            "sha256": "0" * 64,
+            "original_filename": f"{key}.jpg",
+            "created_by": "_anonymized",
+            "category": category,
+        }
+        for key, category in names.items()
+    ]
+    wishes = {
+        "p1": ("own", "written"),
+        "p2": ("own", "nobody"),
+        "p3": ("task", "theirs"),
+        "p4": ("missing", "theirs"),
+    }
+    photos = {"p1": ["own"], "p2": ["other"], "p3": ["task", "theirs"], "p4": ["theirs"]}
+    archive = TenantArchive(
+        format="kamerplanter-tenant-export/2",
+        source_tenant_key="ten-src",
+        tenant={"name": "Forged", "slug": "forged", "settings": {}},
+        collections={
+            "attachments": attachments,
+            "plant_instances": [
+                {
+                    "_key": key,
+                    "tenant_key": "ten-src",
+                    "instance_id": key,
+                    "species_key": "sp-global",
+                    "planted_on": "2026-03-01",
+                    "photo_refs": refs,
+                }
+                for key, refs in photos.items()
+            ],
+            "plant_diary_entries": [
+                {
+                    "_key": "d1",
+                    "tenant_key": "ten-src",
+                    "plant_key": "p1",
+                    "created_by": "_anonymized",
+                    "entry_type": "observation",
+                    "text": "Blatt",
+                    "photo_refs": ["written"],
+                }
+            ],
+            "plant_identities": [
+                {
+                    "_key": f"i-{key}",
+                    "tenant_key": "ten-src",
+                    "display_name": key,
+                    "public_slug": f"forged-{key}",
+                    "plant_instance_key": key,
+                    "avatar_attachment_id": avatar,
+                    "header_attachment_id": header,
+                }
+                for key, (avatar, header) in wishes.items()
+            ],
+        },
+        catalogue=[_SP_GLOBAL],
+        objects={row["storage_key"].removeprefix("t/ten-src/"): row["_key"].encode() for row in attachments},
+    )
+    outcome = run_async(
+        _service(target, tmp_path / "dst").import_archive(
+            archive, actor_user_key="admin", member_grants={}, plan_key="standard"
+        )
+    )
+    given = outcome.key_mapping["attachments"]
+    shown = {
+        row["display_name"]: (row.get("avatar_attachment_id"), row.get("header_attachment_id"))
+        for row in _profiles(target, outcome.tenant_key)
+    }
+    assert shown == {
+        "p1": (given["own"], given["written"]),
+        "p2": (None, None),
+        "p3": (None, None),
+        "p4": (None, None),
+    }

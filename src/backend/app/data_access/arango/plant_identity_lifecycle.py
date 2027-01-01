@@ -7,23 +7,31 @@ finds every such write.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from datetime import datetime
-from typing import Any
+from typing import Any, cast
+
+from arango.cursor import Cursor
+from arango.database import StandardDatabase
 
 from app.common.enums import IdentityStatus, IdentityStatusReason
 from app.data_access.arango import collections as col
-from app.data_access.arango.transactions import StreamTransaction
+from app.data_access.arango.query_builder import aql_field
+from app.data_access.arango.transactions import StreamTransaction, lock_timeout_as_conflict, stream_transaction
 from app.domain.engines.plant_identity_engine import PlantIdentityEngine
-from app.domain.models.plant_identity import (
-    IdentityChange,
-    PlantIdentity,
-)
+from app.domain.models.plant_identity import PHOTO_FIELDS, IdentityChange, PlantIdentity
 
 #: What a transaction that removes plants declares for writing on top of its own collections.
 PROFILE_WRITE: tuple[str, ...] = (col.PLANT_IDENTITIES, col.SOCIAL_AUDIT_EVENTS)
 
 _OF_PLANTS = "FOR i IN @@identities FILTER i.plant_instance_key IN @plants RETURN i"
+
+_SHOWING = f"""
+FOR i IN @@identities
+  FILTER i.tenant_key == @tenant_key AND i.plant_instance_key != null
+  FILTER {" OR ".join(f"i.{aql_field(name)} == @photo" for name in PHOTO_FIELDS)}
+  RETURN i.plant_instance_key
+"""
 
 _LIFT_BLOCK = """
 FOR i IN @@identities
@@ -94,6 +102,23 @@ def lift_block_left_by_deletion(txn: StreamTransaction, plant_key: str) -> bool:
         "operator": IdentityStatusReason.OPERATOR.value,
     }
     return bool(list(txn.aql.execute(_LIFT_BLOCK, bind_vars=bind_vars)))
+
+
+def let_go_of_photo(db: StandardDatabase, attachment_id: str, *, tenant_key: str, now: datetime) -> None:
+    """The photo is about to be deleted: a profile that has it as its photo or title image has none there (F-41)."""
+    bind_vars: dict[str, Any] = {"@identities": col.PLANT_IDENTITIES, "tenant_key": tenant_key, "photo": attachment_id}
+    for plant_key in list(cast(Cursor, db.aql.execute(_SHOWING, bind_vars=bind_vars))):
+        with (
+            lock_timeout_as_conflict(col.PLANT_IDENTITIES),
+            stream_transaction(db, write=PROFILE_WRITE, entity=col.PLANT_IDENTITIES) as txn,
+        ):
+            let_go_of_photos(txn, plant_key, [attachment_id], now=now)
+
+
+def let_go_of_photos(txn: StreamTransaction, plant_key: str, gone: Collection[str], *, now: datetime) -> None:
+    for stored in _profiles_of(txn, [plant_key]):
+        change = PlantIdentityEngine.without_photos(PlantIdentity.model_validate(stored), gone)
+        store_change(txn, stored, change, now=now, actor_key=None)
 
 
 def _profiles_of(txn: StreamTransaction, plant_keys: Sequence[str]) -> list[dict[str, Any]]:

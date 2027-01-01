@@ -144,6 +144,17 @@ def thumbnail_key(original_key: str, size: int) -> str:
     return f"{stem}_t{size}.webp"
 
 
+_RENDITION_ENDINGS = tuple(thumbnail_key("", size) for size in THUMBNAIL_SIZES)
+
+
+def is_rendition_key(key: str) -> bool:
+    """Whether ``key`` is a place :func:`thumbnail_key` gives to a rendition, also for a storage that ignores case.
+
+    An original there would be served as the rendition of another picture, with its capture data.
+    """
+    return key.lower().endswith(_RENDITION_ENDINGS)
+
+
 def rendition_keys(original_key: str, mime_type: str, sizes: tuple[int, ...] = THUMBNAIL_SIZES) -> list[str]:
     """Every rendition key the thumbnail task may have written for an original (#1760).
 
@@ -239,6 +250,7 @@ __all__ = [
     "ThumbnailGenerator",
     "ThumbnailMetadataError",
     "can_render",
+    "is_rendition_key",
     "metadata_keys",
     "rendition_keys",
     "thumbnail_key",

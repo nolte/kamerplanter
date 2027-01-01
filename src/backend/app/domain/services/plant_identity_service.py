@@ -18,6 +18,7 @@ from app.common.enums import (
     VisibilityRestriction,
 )
 from app.common.exceptions import (
+    AttachmentNotFoundError,
     DuplicateError,
     IdentityConfirmSlugMismatchError,
     IdentityMissingError,
@@ -32,13 +33,16 @@ from app.common.log_privacy import log_tenant
 from app.common.tenant_guard import require_owned_document
 from app.common.types import PlantInstanceKey, SpeciesKey, TenantKey
 from app.domain.engines.plant_identity_engine import SUGGESTIONS, PlantIdentityEngine
+from app.domain.engines.public_media_address_engine import PublicMediaAddressEngine
 from app.domain.engines.public_projection_engine import PublicProjectionEngine
 from app.domain.engines.public_text_rules_engine import Phrases, PublicTextRulesEngine, TextFinding
+from app.domain.engines.storage.thumbnail_generator import can_render
 from app.domain.interfaces.membership_repository import IMembershipRepository
 from app.domain.interfaces.plant_identity_repository import IPlantIdentityRepository
 from app.domain.interfaces.plant_instance_repository import IPlantInstanceRepository
 from app.domain.interfaces.species_repository import ISpeciesRepository
-from app.domain.models.plant_identity import IdentityChange, IdentityRow, IdentityView, PlantIdentity
+from app.domain.models.attachment import Attachment
+from app.domain.models.plant_identity import PHOTO_FIELDS, IdentityChange, IdentityRow, IdentityView, PlantIdentity
 from app.domain.models.plant_instance import PlantInstance
 from app.domain.models.public_projection import ProfilePreview, ProjectionSource
 from app.domain.models.species import Cultivar
@@ -71,7 +75,9 @@ class PlantIdentityService:
         public_profiles_enabled: bool,
         allow_regulated_species: bool,
         sign_in_required: bool,
+        image_addresses: PublicMediaAddressEngine | None,
     ) -> None:
+        """Without ``image_addresses`` no profile shows a picture outside its garden."""
         self._repo = repo
         self._plants = plant_repo
         self._species = species_repo
@@ -80,7 +86,9 @@ class PlantIdentityService:
         self._step_up_verifier = step_up_verifier
         self._blocked_terms = blocked_terms
         self._app_base_url = app_base_url
-        self._projection = PublicProjectionEngine(public_profiles_enabled=public_profiles_enabled)
+        self._projection = PublicProjectionEngine(
+            public_profiles_enabled=public_profiles_enabled, image_addresses=image_addresses
+        )
         self._public_profiles_enabled = public_profiles_enabled
         self._allow_regulated = allow_regulated_species
         self._sign_in_required = sign_in_required
@@ -110,12 +118,29 @@ class PlantIdentityService:
         source = ProjectionSource(
             identity=row.identity,
             scientific_name=row.scientific_name,
-            is_regulated=self._restriction(row) == VisibilityRestriction.REGULATED_SPECIES,
+            is_regulated=self._is_regulated(row),
+            photos=self._keys_of(self._photos(row.identity)),
             common_name=self._common_name(plant.species_key, tenant_key, row.identity.language),
             cultivar_name=cultivar.name if cultivar else None,
             removed_on=plant.removed_on,
         )
         return self._projection.profile_at_chosen_level(source, visibility)
+
+    def public_picture(self, address: str) -> tuple[Attachment, int] | None:
+        """The photo behind a public address and the size it is shown in, or ``None`` for everybody else's reason.
+
+        Everything is decided now and by the projection: whether the profile can be seen, at which level, and whether
+        it shows this photo in this place. An address that was not made here is refused without a look at the database.
+        """
+        image = self._projection.image_at(address)
+        row = self._repo.get_in_open_garden(image.identity_key) if image else None
+        if image is None or row is None:
+            return None
+        photos = self._photos(row.identity)
+        source = ProjectionSource(row.identity, is_regulated=self._is_regulated(row), photos=self._keys_of(photos))
+        if not self._projection.shows_image(source, image):
+            return None
+        return next(photo for photo in photos if photo.key == image.attachment_id), image.size
 
     def list_window(
         self,
@@ -148,6 +173,7 @@ class PlantIdentityService:
 
         Raises:
             NotFoundError: the plant does not exist or belongs to another garden.
+            AttachmentNotFoundError: a picture is no photo of this plant, whether it exists or not.
             IdentityPlantRemovedError: the plant is no longer in the garden.
             IdentityExistsError: the plant has a profile.
             IdentitySlugTakenError: somebody has the address that was asked for.
@@ -155,6 +181,7 @@ class PlantIdentityService:
             PlantIdentityAddressLimitError: its deleted profiles hold as many addresses as the quota admits profiles.
         """
         plant = self._own_plant(plant_key, tenant_key)
+        self._require_photos_of_plant(plant_key, values, tenant_key=tenant_key)
         language = values.get("language") or PlantIdentityEngine.language_of(actor.locale)
         common_name = self._common_name(plant.species_key, tenant_key, language)
         base: dict[str, Any] = {
@@ -164,6 +191,7 @@ class PlantIdentityService:
             "display_name": PlantIdentityEngine.first_name(plant.plant_name, common_name, plant.instance_id),
             "since_date": plant.planted_on,
             "language": language,
+            "avatar_attachment_id": self._cover_photo(plant, tenant_key),
             **{name: value for name, value in values.items() if name != "public_slug"},
         }
         wished = values.get("public_slug")
@@ -197,9 +225,15 @@ class PlantIdentityService:
         """Set exactly the fields sent; ``None`` empties one. The address stays (PS-PI-011).
 
         Raises:
+            AttachmentNotFoundError: a new picture is no photo of this plant, whether it exists or not.
             IdentityTextHintsError: people outside the garden may see the profile, and a changed text has a hint that
                 is not in ``confirm_hints``.
         """
+        self._own_plant(plant_key, tenant_key)
+        row = self._repo.get_for_plant(plant_key, tenant_key=tenant_key)
+        # A photo that stays may be one of the plant no longer: the public does not see it, and the night clears it.
+        new = {name: photo for name, photo in values.items() if row is None or photo != getattr(row.identity, name)}
+        self._require_photos_of_plant(plant_key, new, tenant_key=tenant_key)
         return self._change(
             plant_key,
             lambda row: PlantIdentityEngine.change_fields(row.identity, values),
@@ -341,6 +375,35 @@ class PlantIdentityService:
     def _own_plant(self, plant_key: PlantInstanceKey, tenant_key: TenantKey) -> PlantInstance:
         """A plant of another garden answers like one that does not exist, readable or not."""
         return require_owned_document(self._plants.get_or_raise, self._plants, plant_key, tenant_key, "PlantInstance")
+
+    def _require_photos_of_plant(
+        self, plant_key: PlantInstanceKey, values: Mapping[str, Any], *, tenant_key: TenantKey
+    ) -> None:
+        """PS-SEC-008. Another plant's photo and another garden's answer like one that does not exist."""
+        named = [values[field] for field in PHOTO_FIELDS if values.get(field) is not None]
+        own = {photo.key for photo in self._repo.photos_of_plant(plant_key, named, tenant_key=tenant_key)}
+        for attachment_id in named:
+            if attachment_id not in own:
+                raise AttachmentNotFoundError(attachment_id)
+
+    def _cover_photo(self, plant: PlantInstance, tenant_key: TenantKey) -> str | None:
+        """The photo a new profile starts with (§9.2)."""
+        cover = [plant.cover_photo_ref] if plant.cover_photo_ref else []
+        photos = self._repo.photos_of_plant(plant.key or "", cover, tenant_key=tenant_key)
+        return photos[0].key if photos else None
+
+    def _photos(self, identity: PlantIdentity) -> list[Attachment]:
+        """The pictures the profile names, as far as they are photos of its plant that can have a rendition."""
+        named = [photo for field in PHOTO_FIELDS if (photo := getattr(identity, field)) is not None]
+        photos = self._repo.photos_of_plant(identity.plant_instance_key or "", named, tenant_key=identity.tenant_key)
+        return [photo for photo in photos if can_render(photo.mime_type) and not photo.renditions_failed]
+
+    @staticmethod
+    def _keys_of(photos: Collection[Attachment]) -> frozenset[str]:
+        return frozenset(photo.key for photo in photos if photo.key)
+
+    def _is_regulated(self, row: IdentityRow) -> bool:
+        return self._restriction(row) == VisibilityRestriction.REGULATED_SPECIES
 
     def _admit(self, tenant_key: TenantKey, projected: int, given_up_addresses: int) -> None:
         """Deleted profiles cost no quota but keep their addresses from everybody: these have the same limit."""

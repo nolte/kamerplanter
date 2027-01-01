@@ -117,6 +117,13 @@ Gelesen, nicht ausgeführt.
 **Aufbewahrung.** Die Zuordnung von Bildadresse zu Bild verfällt 24 Stunden
 nach der letzten Verwendung und sofort bei jedem Rückzug (REQ-055 R-37).
 
+**Umsetzung (2027-01-01).** Es gibt keine gespeicherte Zuordnung: Die Adresse
+ist verschlüsselt und enthält sie selbst (REQ-055 v1.16, PS-PRI-014). R-37 ist
+damit gegenstandslos, und ein Ausfall von Redis ändert nichts an den Bildern.
+
+**Erst mit F-42 prüfbar (2027-01-01).** „Link rotiert“ aus `acceptance-3` hat
+noch keine Route. Ob die alten Bildadressen dann enden, prüft F-42.
+
 **Stoppbedingung vor der Umsetzung.** Dies ist — zusammen mit F-42 — die
 erste Route, die ohne Anmeldung Daten eines Gartens ausliefert. Das braucht
 das Go des Betreibers vor der Umsetzung.

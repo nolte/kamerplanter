@@ -1,0 +1,42 @@
+"""REQ-055 §17.2 (F-41) — pictures of public plant profiles. No sign-in and no garden in the path."""
+
+from __future__ import annotations
+
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Path
+from fastapi.responses import StreamingResponse
+
+from app.api.v1.attachments.response_headers import harden_download_headers
+from app.common.dependencies import get_public_media_service
+from app.common.openapi_responses import NOT_FOUND_RESPONSE
+from app.domain.engines.storage.thumbnail_generator import THUMBNAIL_MIME_TYPE
+from app.domain.services.public_media_service import PublicMediaService
+
+router = APIRouter(prefix="/public/media", tags=["public-media"], responses=NOT_FOUND_RESPONSE)
+
+#: PS-PRI-014: how long a picture may be shown after its profile was withdrawn.
+_CACHE_CONTROL = "public, max-age=300"
+
+
+@router.head("/{opaque}", include_in_schema=False)  # the server leaves out the body
+@router.get(
+    "/{opaque}",
+    response_class=StreamingResponse,
+    summary="Show a picture of a public plant profile",
+    responses={200: {"description": "The picture, without capture data.", "content": {THUMBNAIL_MIME_TYPE: {}}}},
+)
+async def get_public_picture(
+    opaque: Annotated[str, Path(description="From `avatar_url` or `header_url` of a public profile.")],
+    service: PublicMediaService = Depends(get_public_media_service),
+) -> StreamingResponse:
+    """The address works as long as the profile shows this picture, and says nothing about garden or plant.
+
+    404 `public_media.not_found` in every other case, without the reason. No profile can be public yet, so today that
+    is the answer to every request.
+    """
+    stream = await service.open_picture(opaque)
+    headers = harden_download_headers(
+        {"Cache-Control": _CACHE_CONTROL}, mime_type=THUMBNAIL_MIME_TYPE, requested_disposition="inline"
+    )
+    return StreamingResponse(stream, media_type=THUMBNAIL_MIME_TYPE, headers=headers)

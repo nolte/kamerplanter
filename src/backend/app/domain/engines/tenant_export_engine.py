@@ -1861,7 +1861,8 @@ def _catalogue_entries(rows: list[dict[str, Any]]) -> list[ArchivedCatalogueEntr
 def _object_path(name: str) -> str:
     """The storage path of an ``objects/`` part — refused when it is no path this installation stores."""
     path = name[len(OBJECTS_DIR) :]
-    if not _OBJECT_PATH.match(path) or ".." in path.split("/"):
+    # An empty segment or ``.`` names the file of another spelling, past every check of the path (F-41).
+    if not _OBJECT_PATH.fullmatch(path) or {"", ".", ".."} & set(path.split("/")):
         raise TenantArchiveError("IMPORT_FORMAT_UNSUPPORTED", f"object path not allowed: {name}")
     return path
 
