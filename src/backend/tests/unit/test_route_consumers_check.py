@@ -431,9 +431,12 @@ class TestTheRouteOperand:
 
         +1 (2027-01-01): the preview of a plant profile (REQ-055 §23.1, F-40): ``GET …/plant-instances/{key}/identity/
         preview``. Consumed from F-43 on, like the other routes of the profile.
+
+        +1 (2027-01-01): the pictures of public plant profiles (REQ-055 §17.2, F-41): ``GET /public/media/{opaque}``.
+        Its address is never built in the app: it comes in the answers of a public profile (F-42).
         """
         app = checker.load_app(REPO_ROOT / "src" / "backend")
-        assert len(checker.collect_operations(app)) == 956
+        assert len(checker.collect_operations(app)) == 957
 
     def test_it_reads_the_gate_from_the_factory_not_the_closure(self) -> None:
         """Every guard in ``app/common/auth.py`` returns a closure named ``_check``.

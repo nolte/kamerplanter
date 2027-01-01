@@ -24,8 +24,8 @@ from app.domain.services.plant_photo_service import PlantPhotoService
 from app.domain.services.public_media_service import PublicMediaService
 from app.main import app
 from app.tasks import storage_tasks
+from tests.support.images_with_capture_data import gps_exif
 from tests.support.plant_identity_world import A, service_over
-from tests.unit.domain.engines.storage.conftest import gps_exif
 
 
 class SpiedStorage(LocalFsStorageAdapter):

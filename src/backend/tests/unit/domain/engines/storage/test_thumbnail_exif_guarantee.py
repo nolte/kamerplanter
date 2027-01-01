@@ -43,7 +43,7 @@ from app.domain.engines.storage.thumbnail_generator import (
 )
 from app.domain.models.attachment import Attachment
 from app.domain.services.attachment_service import AttachmentService
-from tests.unit.domain.engines.storage.conftest import (
+from tests.support.images_with_capture_data import (
     CAMERA_MAKE,
     CAMERA_MODEL,
     CAPTURE_TIME,
