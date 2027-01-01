@@ -1,7 +1,7 @@
 """#3510 (REQ-056 §8.4) - a garden's history moves to an installation that lacks the templates and plans it names.
 
 Two databases stand for the two installations. The history is written and read back by the real services, and the
-imported garden is exported and imported once more.
+imported garden is worked with and exported once more.
 """
 
 from __future__ import annotations
@@ -149,6 +149,11 @@ def test_the_history_arrives_is_read_back_and_travels_on(garden, target, tmp_pat
         (tank,) = _keys(target, "tanks")
         (fill,) = app.get_tank_service().get_fill_history(tank)
         assert (fill.nutrient_plan_key, fill.mixing_result_key, fill.volume_liters) == (None, None, 40.0)
+        tasks.reopen_task(done.key or "", tenant_key=new)
+        again = tasks.complete_task(done.key or "", "pinched again", tenant_key=new)
+        assert (again.status, again.template_key, again.completion_notes) == ("completed", None, "pinched again")
+
+    assert _export_as_admin(importer, new)
 
 
 def _keys(db: Any, collection: str) -> list[str]:

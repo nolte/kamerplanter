@@ -483,7 +483,8 @@ class TenantImportEngine:
             dotted: str = path
             segments: list[str] = dotted.split(".")
             self._rewrite_path(rewritten, segments, reference, rewritten, catalogue)
-            if dotted in rewritten and rewritten[dotted] is None:
+            # Only a reference that was there: an archive's own ``null`` stays one and meets the model check.
+            if document.get(dotted) and rewritten.get(dotted) is None:
                 rewritten[dotted] = emptied_value(collection, dotted)
         if collection == "sites":
             _drop_unresolved_underlay(rewritten)

@@ -31,7 +31,7 @@ export function catalogueEntryText(catalogue: string, name: string, t: TFunction
 }
 
 /** Whether `name` is a name; a record from before F-57 does not say so, and a bare number never is one. */
-function isNamed({ name, named }: CatalogueRefusal): boolean {
+export function isNamed({ name, named }: CatalogueRefusal): boolean {
   return named ?? !/^\d+$/.test(name);
 }
 

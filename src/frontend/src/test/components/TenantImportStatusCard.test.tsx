@@ -507,10 +507,38 @@ describe('TenantImportStatusCard (REQ-056 §8.4, #2138)', () => {
       expect(note).not.toHaveTextContent('starte noch nicht');
     });
 
-    it.each([
+    it('does not advise to wait for links that are dead in the source as well', async () => {
+      getImport.mockResolvedValue(
+        record({
+          status: 'awaiting_start',
+          emptied_catalogue_entries: emptied.emptied_catalogue_entries?.filter(
+            ({ named }) => !named,
+          ),
+          emptied_catalogue_entries_total: 1,
+          emptied_records: 1,
+        }),
+      );
+      renderCard({ children: () => <div data-testid="start-form" /> });
+
+      const note = await screen.findByTestId('tenant-import-emptied-links');
+      expect(note).toHaveTextContent('1 Eintrag ohne Namen');
+      expect(note).not.toHaveTextContent('starte noch nicht');
+    });
+
+    it.each<[string, Partial<TenantImport>]>([
       ['a record from before the count', {}],
+      [
+        'the last start refused catalogue entries the pre-check had not',
+        {
+          ...emptied,
+          failure_reason: 'IMPORT_MISSING_CATALOG_ENTRIES',
+          catalogue_refusals: [
+            { catalogue: 'nutrient_plans', name: 'Coco', reason: 'missing', named: true },
+          ],
+        },
+      ],
       ['nothing was emptied', { emptied_catalogue_entries: [], emptied_records: 0 }],
-    ])('stays silent: %s', async (_case, fields: Partial<TenantImport>) => {
+    ])('stays silent: %s', async (_case, fields) => {
       getImport.mockResolvedValue(record({ status: 'awaiting_start', ...fields }));
       renderCard({ children: () => <div data-testid="start-form" /> });
 

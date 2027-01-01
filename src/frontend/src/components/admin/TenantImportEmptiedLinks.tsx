@@ -4,7 +4,7 @@ import AlertTitle from '@mui/material/AlertTitle';
 import Typography from '@mui/material/Typography';
 import EntryList from '@/components/admin/EntryList';
 import type { TenantImport } from '@/api/types';
-import { refusalLines } from '@/utils/catalogueRefusal';
+import { catalogueRefusalsOf, isNamed, refusalLines } from '@/utils/catalogueRefusal';
 import { formatNumber } from '@/utils/formatting';
 
 interface TenantImportEmptiedLinksProps {
@@ -21,7 +21,8 @@ export default function TenantImportEmptiedLinks({ record }: TenantImportEmptied
   const { t } = useTranslation();
   const entries = record.emptied_catalogue_entries ?? [];
   const records = record.emptied_records ?? 0;
-  if (records === 0) return null;
+  // A failed start may have refused entries the pre-check still counted as emptied: the refusal is the newer answer.
+  if (records === 0 || catalogueRefusalsOf(record).refusals.length > 0) return null;
   const phase = record.status === 'completed' ? 'done' : 'before';
   const total = record.emptied_catalogue_entries_total ?? entries.length;
   const key = 'pages.tenantImports.status.emptied';
@@ -43,7 +44,8 @@ export default function TenantImportEmptiedLinks({ record }: TenantImportEmptied
           })}
         </Typography>
       )}
-      {phase === 'before' && (
+      {/* An entry without a name is gone in the source as well: there is no link left to keep. */}
+      {phase === 'before' && entries.some(isNamed) && (
         <Typography variant="body2" sx={{ mt: 1 }}>
           {t(`${key}.keep`)}
         </Typography>
