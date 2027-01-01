@@ -1,11 +1,11 @@
 ---
 id: F-60
 title: Steuerprofile nehmen ihre Ziele aus dem Garten
-status: in_progress
+status: done
 roadmap_item: R-30
 sprint: 23
 created: 2026-12-31
-ended: null
+ended: 2027-01-01
 verifies_sprint_value: acceptance-1
 consistency_check:
   performed_at: 2026-12-31
