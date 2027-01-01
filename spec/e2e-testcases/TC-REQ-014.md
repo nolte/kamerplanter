@@ -1692,9 +1692,11 @@ URL-Muster:
 **Testschritte**:
 1. Nutzer bestaetigt das Giessen im Dialog oder mit "Schnell bestaetigen"
 2. Die Meldung raet, an derselben Stelle noch einmal zu bestaetigen
-3. Nutzer bestaetigt noch einmal
+3. Nutzer schliesst den Dialog und oeffnet ihn fuer denselben Eintrag wieder
+4. Nutzer bestaetigt noch einmal
 
 **Erwartete Ergebnisse**:
+- Der wieder geoeffnete Dialog zeigt die gesendeten Werte, einen Hinweis und "Neues Giessen"
 - Die zweite Bestaetigung meldet Erfolg
 - Der Verlauf einer Pflanze zeigt genau ein Giessen
 - Eine weitere Bestaetigung nach dem Erfolg zaehlt als zweites Giessen

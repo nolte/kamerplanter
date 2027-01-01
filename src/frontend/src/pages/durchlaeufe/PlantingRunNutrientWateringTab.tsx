@@ -48,7 +48,7 @@ interface PlantingRunNutrientWateringTabProps {
   onAssignPlan: (planKey: string) => Promise<void>;
   onOpenRemovePlan: () => void;
   onQuickConfirm: (date: string, channelId?: string, stateKey?: string) => Promise<void>;
-  onOpenConfirmDialog: (dateStr: string, channelId?: string) => void;
+  onOpenConfirmDialog: (dateStr: string, channelId?: string, stateKey?: string) => void;
 }
 
 export default function PlantingRunNutrientWateringTab({
@@ -253,9 +253,7 @@ export default function PlantingRunNutrientWateringTab({
                   channelCalendars={wateringCalendar.channel_calendars ?? []}
                   quickConfirming={quickConfirming}
                   onQuickConfirm={onQuickConfirm}
-                  onConfirm={(dateStr, channelId) => {
-                    onOpenConfirmDialog(dateStr, channelId);
-                  }}
+                  onConfirm={onOpenConfirmDialog}
                   phases={phaseTimelines.length > 0 ? phaseTimelines[0].phases : undefined}
                 />
               )}

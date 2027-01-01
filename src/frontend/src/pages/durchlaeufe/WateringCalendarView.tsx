@@ -79,7 +79,7 @@ interface WateringCalendarViewProps {
   channelCalendars: ChannelCalendarEntry[];
   quickConfirming: string | null;
   onQuickConfirm: (dateStr: string, channelId?: string, stateKey?: string) => void;
-  onConfirm: (dateStr: string, channelId?: string) => void;
+  onConfirm: (dateStr: string, channelId?: string, stateKey?: string) => void;
   phases?: PhaseTimelineEntry[];
 }
 
@@ -564,8 +564,9 @@ export default function WateringCalendarView({
                           <Button
                             size="small"
                             variant="contained"
+                            disabled={quickConfirming === stateKey}
                             onClick={() => {
-                              onConfirm(dateStr, entry.channelId);
+                              onConfirm(dateStr, entry.channelId, stateKey);
                               handleClosePopover();
                             }}
                           >

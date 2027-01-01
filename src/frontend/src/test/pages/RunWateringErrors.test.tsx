@@ -19,21 +19,40 @@ vi.mock('@/pages/durchlaeufe/PlantingRunNutrientWateringTab', () => ({
   default: ({
     quickConfirming,
     onQuickConfirm,
+    onOpenConfirmDialog,
   }: {
     quickConfirming: string | null;
     onQuickConfirm: (date: string, channelId?: string, stateKey?: string) => void;
+    onOpenConfirmDialog: (date: string, channelId?: string, stateKey?: string) => void;
   }) => (
     <>
       <span data-testid="quick-state">{quickConfirming ?? 'idle'}</span>
       <button type="button" onClick={() => onQuickConfirm('2026-12-30')}>quick</button>
       <button type="button" onClick={() => onQuickConfirm('2026-12-31')}>another day</button>
       <button type="button" onClick={() => onQuickConfirm('2026-12-30', 'tank', 'tank-2')}>another time</button>
+      <button type="button" onClick={() => onOpenConfirmDialog('2026-12-30')}>dialog</button>
     </>
   ),
 }));
 
 import PlantingRunDetailPage from '@/pages/durchlaeufe/PlantingRunDetailPage';
 import WateringConfirmDialog from '@/pages/durchlaeufe/WateringConfirmDialog';
+import { useClientEventIds } from '@/hooks/useClientEventIds';
+
+/** The dialog below what outlives it, as the run page has it. */
+function RunDialog({ onConfirmed = vi.fn() }: { onConfirmed?: () => void }) {
+  const eventIds = useClientEventIds();
+  const [open, setOpen] = useState(true);
+  return (
+    <>
+      <WateringConfirmDialog
+        open={open} onClose={() => setOpen(false)} runKey="r1" taskKey="2026-12-30" eventIds={eventIds} entry="e1"
+        onConfirmed={() => { setOpen(false); onConfirmed(); }}
+      />
+      <button type="button" onClick={() => setOpen(true)}>open</button>
+    </>
+  );
+}
 
 const T = '/api/v1/t/:tenant';
 const refusal = (status: number, code: string) => () =>
@@ -69,9 +88,7 @@ describe.each(['de', 'en'])('a refused or lost confirmation of a run (%s)', (lan
   it.each(CASES)('says after %s in the dialog what to do', async (_name, respond, de, en) => {
     server.use(http.post(`${T}/watering-events/confirm`, respond));
     const onConfirmed = vi.fn();
-    renderWithProviders(
-      <WateringConfirmDialog open onClose={vi.fn()} runKey="r1" taskKey="2026-12-30" onConfirmed={onConfirmed} />,
-    );
+    renderWithProviders(<RunDialog onConfirmed={onConfirmed} />);
 
     await userEvent.click(screen.getByTestId('form-submit-button'));
 
@@ -138,6 +155,7 @@ describe('the id of a one-click confirmation', () => {
     expect(ids[0]).toMatch(UUID);
     expect(ids.slice(0, 3)).toEqual([ids[0], ids[0], ids[0]]);
     expect(ids[3]).not.toBe(ids[0]);
+    expect(screen.getByText(/first confirmation may still|erste Bestätigung wird vielleicht/)).toBeInTheDocument();
   }, 30_000);
 
   it('belongs to one entry of the schedule', async () => {
@@ -152,15 +170,13 @@ describe('the id of a one-click confirmation', () => {
 });
 
 describe('the id of the dialog', () => {
-  const dialog = () => (
-    <WateringConfirmDialog open onClose={vi.fn()} runKey="r1" taskKey="2026-12-30" onConfirmed={vi.fn()} />
-  );
+  const dialog = () => <RunDialog />;
+  const volume = () => screen.getByTestId('form-field-volume_liters').querySelector('input')!;
 
   async function submit(sent: unknown[], count: number, liters?: string) {
-    const volume = screen.queryByTestId('form-field-volume_liters')?.querySelector('input');
-    if (liters && volume) {
-      await userEvent.clear(volume);
-      await userEvent.type(volume, liters);
+    if (liters) {
+      await userEvent.clear(volume());
+      await userEvent.type(volume(), liters);
     }
     await userEvent.click(screen.getByTestId('form-submit-button'));
     await waitFor(() => expect(sent).toHaveLength(count), { timeout: WAIT_BUDGET });
@@ -207,26 +223,132 @@ describe('the id of the dialog', () => {
     expect(new Set(sent.map((body) => body.client_event_id)).size).toBe(1);
   });
 
-  it('is a new one when the dialog is opened again', async () => {
-    const sent = answers('confirm', lost);
-    function Reopened() {
-      const [open, setOpen] = useState(true);
-      return (
-        <>
-          <WateringConfirmDialog
-            open={open} onClose={() => setOpen(false)} runKey="r1" taskKey="2026-12-30" onConfirmed={vi.fn()}
-          />
-          <button type="button" onClick={() => setOpen(true)}>open</button>
-        </>
-      );
-    }
-    renderWithProviders(<Reopened />);
-    await submit(sent, 1);
-    await settled();
-    await userEvent.click(screen.getByTestId('form-cancel-button'));
-    await userEvent.click(await screen.findByRole('button', { name: 'open' }, { timeout: WAIT_BUDGET }));
-    await submit(sent, 2);
+  const reopen = async () =>
+    userEvent.click(await screen.findByRole('button', { name: 'open' }, { timeout: WAIT_BUDGET }));
+  const closed = () =>
+    waitFor(() => expect(screen.queryByTestId('watering-confirm-dialog')).not.toBeInTheDocument(), { timeout: WAIT_BUDGET });
+  const pressBackdrop = () =>
+    userEvent.click(screen.getByTestId('watering-confirm-dialog').querySelector('.MuiDialog-container')!);
+  const pressEscape = async () => {
+    volume().focus(); // the pressed button is disabled while sending and has lost the focus
+    await userEvent.keyboard('{Escape}');
+  };
 
+  it.each([
+    ['the backdrop', pressBackdrop],
+    ['Escape', pressEscape],
+  ])('cannot be lost by closing with %s while it is being sent', async (_name, close) => {
+    let answer = (_response: Response) => {};
+    const pending = new Promise<Response>((resolve) => { answer = resolve; });
+    let sent = 0;
+    server.use(http.post(`${T}/watering-events/confirm`, () => { sent += 1; return pending; }));
+    renderWithProviders(dialog());
+    await userEvent.click(screen.getByTestId('form-submit-button'));
+    await waitFor(() => expect(sent).toBe(1), { timeout: WAIT_BUDGET });
+
+    await close();
+    await new Promise((resolve) => setTimeout(resolve, 400)); // longer than the dialog takes to leave
+    expect(screen.getByTestId('watering-confirm-dialog')).toBeInTheDocument();
+
+    answer(stored());
+    await closed();
+  });
+
+  it.each([
+    ['the cancel button', () => userEvent.click(screen.getByTestId('form-cancel-button'))],
+    ['the backdrop', pressBackdrop],
+    ['Escape', pressEscape],
+  ])('and its values are still there after closing with %s, when an answer was lost', async (_name, close) => {
+    const sent = answers('confirm', lost, stored);
+    renderWithProviders(dialog());
+    await submit(sent, 1, '2');
+    await settled();
+    await close();
+    await userEvent.click(await screen.findByTestId('confirm-dialog-confirm', {}, { timeout: WAIT_BUDGET }));
+    await closed();
+    await reopen();
+
+    expect(await screen.findByTestId('watering-confirm-unresolved')).toBeInTheDocument();
+    expect(volume()).toHaveValue(2);
+    await submit(sent, 2);
+    expect(sent[1]).toEqual(sent[0]);
+  });
+
+  it('is a new one only when the user chooses a new watering after a lost answer', async () => {
+    const sent = answers('confirm', lost, stored);
+    renderWithProviders(dialog());
+    expect(screen.queryByTestId('watering-confirm-unresolved')).not.toBeInTheDocument();
+    await submit(sent, 1, '2');
+    await settled();
+
+    await userEvent.click(screen.getByTestId('watering-confirm-new-button'));
+
+    expect(screen.queryByTestId('watering-confirm-unresolved')).not.toBeInTheDocument();
+    expect(volume()).toHaveValue(null);
+    await submit(sent, 2);
     expect(sent[1].client_event_id).not.toBe(sent[0].client_event_id);
   });
+
+  it('is a new one when the dialog is opened again after a success', async () => {
+    const sent = answers('confirm', lost, stored);
+    renderWithProviders(dialog());
+    await submit(sent, 1);
+    await settled();
+    await submit(sent, 2);
+    await closed();
+    await reopen();
+    await submit(sent, 3);
+
+    expect(screen.queryByTestId('watering-confirm-unresolved')).not.toBeInTheDocument();
+    expect(sent[1].client_event_id).toBe(sent[0].client_event_id);
+    expect(sent[2].client_event_id).not.toBe(sent[0].client_event_id);
+  });
+
+  it.each(['WRITE_CONFLICT', 'TRANSACTION_TIME_BUDGET_EXCEEDED'])(
+    'does not say that nothing was stored when %s follows a lost answer',
+    async (code) => {
+      const sent = answers('confirm', lost, refusal(409, code));
+      renderWithProviders(dialog());
+      await submit(sent, 1);
+      await settled();
+      await submit(sent, 2);
+
+      expect(await screen.findByText(/first confirmation may still/, {}, { timeout: WAIT_BUDGET })).toBeInTheDocument();
+      expect(screen.queryByText(/nothing was stored/i)).not.toBeInTheDocument();
+    },
+  );
+});
+
+describe('the dialog and the one-click confirmation of one entry', () => {
+  it('share the id of a one-click confirmation whose answer was lost', async () => {
+    const quick = answers('quick-confirm', lost);
+    const full = answers('confirm', stored);
+    await openRun();
+    await pressQuick('quick', quick, 1);
+    await userEvent.click(screen.getByText('dialog'));
+
+    expect(await screen.findByTestId('watering-confirm-unresolved')).toBeInTheDocument();
+    await userEvent.click(screen.getByTestId('form-submit-button'));
+    await waitFor(() => expect(full).toHaveLength(1), { timeout: WAIT_BUDGET });
+    expect(full[0]).toEqual(quick[0]);
+  }, 30_000);
+
+  it('settle a lost watering with values in the dialog, not with one click', async () => {
+    const quick = answers('quick-confirm', stored);
+    const full = answers('confirm', lost);
+    await openRun();
+    await userEvent.click(screen.getByText('dialog'));
+    const volume = (await screen.findByTestId('form-field-volume_liters')).querySelector('input')!;
+    await userEvent.type(volume, '2');
+    await userEvent.click(screen.getByTestId('form-submit-button'));
+    await waitFor(() => expect(full).toHaveLength(1), { timeout: WAIT_BUDGET });
+    await waitFor(() => expect(screen.getByTestId('form-cancel-button')).toBeEnabled(), { timeout: WAIT_BUDGET });
+    await userEvent.click(screen.getByTestId('form-cancel-button'));
+    await userEvent.click(await screen.findByTestId('confirm-dialog-confirm', {}, { timeout: WAIT_BUDGET }));
+    await waitFor(() => expect(screen.queryByTestId('watering-confirm-dialog')).not.toBeInTheDocument(), { timeout: WAIT_BUDGET });
+    await userEvent.click(screen.getByText('quick'));
+
+    expect(await screen.findByTestId('watering-confirm-unresolved', {}, { timeout: WAIT_BUDGET })).toBeInTheDocument();
+    expect(quick).toHaveLength(0);
+  }, 30_000);
 });

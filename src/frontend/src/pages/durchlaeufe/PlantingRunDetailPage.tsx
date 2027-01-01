@@ -105,6 +105,9 @@ const statusColor: Record<PlantingRunStatus, ChipProps['color']> = {
 // Tab slugs — "edit" removed (now a dialog), "nutrient-plan" + "watering" merged
 const TAB_SLUGS = ['details', 'plants', 'phases', 'nutrient-watering', 'activity-plan'] as const;
 
+/** The dialog without values and the one-click confirmation are the same request to the server. */
+const NO_VALUES = '{}';
+
 export default function PlantingRunDetailPage() {
   const theme = useTheme();
   const fullScreen = useMediaQuery(theme.breakpoints.down('sm'));
@@ -162,6 +165,7 @@ export default function PlantingRunDetailPage() {
   const [confirmDialogOpen, setConfirmDialogOpen] = useState(false);
   const [confirmDate, setConfirmDate] = useState('');
   const [confirmChannelId, setConfirmChannelId] = useState<string | undefined>(undefined);
+  const [confirmEntry, setConfirmEntry] = useState('');
   const [quickConfirming, setQuickConfirming] = useState<string | null>(null);
   const wateringEventIds = useClientEventIds();
   const [removePlanOpen, setRemovePlanOpen] = useState(false);
@@ -539,17 +543,34 @@ export default function PlantingRunDetailPage() {
     setRemovePlanOpen(false);
   };
 
+  /** One entry of the schedule, whichever way it is confirmed. */
+  const wateringEntry = (date: string, channelId?: string, stateKey?: string) =>
+    [key, date, channelId, stateKey].join('|');
+
+  const onOpenConfirmDialog = (date: string, channelId?: string, stateKey?: string) => {
+    setConfirmDate(date);
+    setConfirmChannelId(channelId);
+    setConfirmEntry(wateringEntry(date, channelId, stateKey));
+    setConfirmDialogOpen(true);
+  };
+
   const onQuickConfirm = async (date: string, channelId?: string, stateKey?: string) => {
     if (!key) return;
     const confirmKey = stateKey ?? date;
-    const entry = [key, date, channelId, stateKey].join('|');
+    const entry = wateringEntry(date, channelId, stateKey);
+    const lost = wateringEventIds.unresolved(entry);
+    if (lost !== null && lost !== NO_VALUES) {
+      // Confirmed with values in the dialog, the answer was lost: that watering is settled there first.
+      onOpenConfirmDialog(date, channelId, stateKey);
+      return;
+    }
     try {
       setQuickConfirming(confirmKey);
       const result = await quickConfirmWatering({
         run_key: key,
         task_key: date,
         channel_id: channelId,
-        client_event_id: wateringEventIds.idFor(entry),
+        client_event_id: wateringEventIds.idFor(entry, NO_VALUES),
       });
       wateringEventIds.done(entry);
       notification.success(
@@ -560,7 +581,7 @@ export default function PlantingRunDetailPage() {
       loadWateringData();
     } catch (err) {
       wateringEventIds.failed(entry, err);
-      handleWateringError(err);
+      handleWateringError(err, lost !== null);
     } finally {
       setQuickConfirming(null);
     }
@@ -899,11 +920,7 @@ export default function PlantingRunDetailPage() {
           onAssignPlan={onAssignPlan}
           onOpenRemovePlan={() => setRemovePlanOpen(true)}
           onQuickConfirm={onQuickConfirm}
-          onOpenConfirmDialog={(dateStr, channelId) => {
-            setConfirmDate(dateStr);
-            setConfirmChannelId(channelId);
-            setConfirmDialogOpen(true);
-          }}
+          onOpenConfirmDialog={onOpenConfirmDialog}
         />
       )}
 
@@ -1067,6 +1084,8 @@ export default function PlantingRunDetailPage() {
           runKey={key}
           taskKey={confirmDate}
           channelId={confirmChannelId}
+          eventIds={wateringEventIds}
+          entry={confirmEntry}
           suggestedVolumeLiters={volumeSuggestion?.liters}
           volumeHint={volumeSuggestion?.hint}
           onConfirmed={() => {
