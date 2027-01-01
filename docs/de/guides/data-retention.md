@@ -779,7 +779,7 @@ bis zu einen Tag überziehen, also länger speichern als deklariert.
 | R-06a | `retention.purge_expired_tenant_erasure_records` | täglich, 04:50 | fest 5 Jahre (Deckelung) bzw. Ende der aufbewahrten Daten des Mandanten |
 | R-38 | `security_audit.purge_expired` | täglich, 02:55 | fest 730 Tage ab Anlage der Zeile |
 | R-48 | `retention.purge_notifications` | täglich, 05:35 | `RETENTION_NOTIFICATION_READ_DAYS`, `RETENTION_NOTIFICATION_UNREAD_DAYS` |
-| R-28, R-35 | `retention.purge_plant_identity_addresses` | täglich, 05:40 | fest: 90 Tage bzw. Ablaufzeitpunkt der Adresse |
+| R-28, R-35 | `retention.purge_plant_identity_addresses` | täglich, 05:40 | fest: 90 Tage bzw. Ablaufzeitpunkt der Adresse. Räumt auch auf, was eine ältere Version von gelöschten Pflanzen, Gärten und Konten zurücklässt |
 | R-31 | `retention.purge_social_audit_events` | täglich, 05:45 | fest 365 Tage ab dem Eintrag |
 
 Jeder Task protokolliert seinen Lauf strukturiert (structlog) unter seinem eigenen

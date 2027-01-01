@@ -734,7 +734,7 @@ keeping the record longer than declared.
 | R-06a | `retention.purge_expired_tenant_erasure_records` | daily, 04:50 | fixed 5 years (cap), or the end of the tenant's retained data |
 | R-38 | `security_audit.purge_expired` | daily, 02:55 | fixed 730 days after the row was written |
 | R-48 | `retention.purge_notifications` | daily, 05:35 | `RETENTION_NOTIFICATION_READ_DAYS`, `RETENTION_NOTIFICATION_UNREAD_DAYS` |
-| R-28, R-35 | `retention.purge_plant_identity_addresses` | daily, 05:40 | fixed: 90 days, or the expiry of the address |
+| R-28, R-35 | `retention.purge_plant_identity_addresses` | daily, 05:40 | fixed: 90 days, or the expiry of the address. Also settles what an older version leaves of deleted plants, gardens and accounts |
 | R-31 | `retention.purge_social_audit_events` | daily, 05:45 | fixed 365 days from the entry |
 
 Each task logs its run in structured form (structlog) under its own event name with

@@ -1200,7 +1200,7 @@ A garden can give one of its plants a profile with its own name, text and addres
 
 A new profile is active and visible in its own garden only. Without `display_name` it is called like the plant, else like its species; without `public_slug` the address is made from both names (this counts like an answer "taken", see `429`). An address has 3 to 40 characters: lower-case letters, digits and single hyphens. It is unique across the installation.
 
-Texts hold no control characters and none that reverse the reading direction; only `bio` may have line breaks. A link must lead to a website with `https://`. Spaces, `\`, `"`, `<`, `>`, a user name, IP addresses and names in a local network (`localhost`, `.local`, `.internal`, `.lan`, `fritz.box` and the like) are refused.
+Texts hold no control characters and none that reverse the reading direction; only `bio` may have line breaks. The name of the profile and of a link show at least one visible character. A link must lead to a website with `https://`. Spaces, `\`, `"`, `<`, `>`, a user name, IP addresses and names in a local network (`localhost`, `.local`, `.internal`, `.lan`, `fritz.box` and the like) are refused.
 
 The response names the level that was chosen (`visibility`), the one that applies (`effective_visibility`) and, in `visibility_restriction`, why the two differ: `regulated_species` for cannabis, otherwise `public_profiles_disabled` as long as there is no public page.
 

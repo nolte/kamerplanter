@@ -1200,7 +1200,7 @@ Ein Garten kann einer Pflanze ein Profil mit eigenem Namen, Text und eigener Adr
 
 Ein neues Profil ist aktiv und nur im eigenen Garten sichtbar. Ohne `display_name` heißt es wie die Pflanze, sonst wie ihre Art; ohne `public_slug` entsteht die Adresse aus beiden Namen (das zählt wie eine Antwort „vergeben“, siehe `429`). Eine Adresse hat 3 bis 40 Zeichen: Kleinbuchstaben, Ziffern und einzelne Bindestriche. Sie ist in der ganzen Installation einmalig.
 
-Texte enthalten keine Steuerzeichen und keine Zeichen, die die Leserichtung umkehren; nur `bio` darf Zeilenumbrüche haben. Ein Link muss mit `https://` auf eine Website zeigen. Leerzeichen, `\`, `"`, `<`, `>`, ein Benutzername, IP-Adressen und Namen in einem lokalen Netz (`localhost`, `.local`, `.internal`, `.lan`, `fritz.box` und ähnliche) werden abgelehnt.
+Texte enthalten keine Steuerzeichen und keine Zeichen, die die Leserichtung umkehren; nur `bio` darf Zeilenumbrüche haben. Der Name des Profils und der eines Links zeigen mindestens ein sichtbares Zeichen. Ein Link muss mit `https://` auf eine Website zeigen. Leerzeichen, `\`, `"`, `<`, `>`, ein Benutzername, IP-Adressen und Namen in einem lokalen Netz (`localhost`, `.local`, `.internal`, `.lan`, `fritz.box` und ähnliche) werden abgelehnt.
 
 Die Antwort nennt die gewählte Stufe (`visibility`), die geltende (`effective_visibility`) und mit `visibility_restriction`, warum beide sich unterscheiden: `regulated_species` bei Cannabis, sonst `public_profiles_disabled`, solange es keine öffentliche Seite gibt.
 
