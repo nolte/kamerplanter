@@ -12,6 +12,8 @@ import re
 import unicodedata
 from urllib.parse import urlsplit
 
+import idna
+
 #: No character of an address; a browser drops them, reads them as another one or ends the attribute there.
 _NEVER = frozenset('\\"<>')
 _LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
@@ -61,8 +63,12 @@ def link_url_error(url: str) -> str | None:
 
 
 def _ascii_host(host: str) -> str | None:
-    """The name as it is looked up; a name with letters beyond ASCII is allowed (IDN)."""
+    """The name as a browser looks it up; a name with letters beyond ASCII is allowed (IDN).
+
+    Browsers fold a host by UTS 46, which turns many characters into ASCII: a segmented digit one, letters in boxes.
+    Python's own ``idna`` codec knows those of Unicode 3.2 only. The package comes with ``httpx``.
+    """
     try:
-        return host.encode("idna").decode("ascii").lower()
+        return idna.encode(host, uts46=True, std3_rules=True).decode("ascii").lower()
     except UnicodeError:
         return None

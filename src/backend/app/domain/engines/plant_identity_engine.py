@@ -28,7 +28,7 @@ from app.common.exceptions import (
 )
 from app.common.locale import DEFAULT_LOCALE
 from app.common.request_context import current_request_id
-from app.common.text import without_hidden_characters
+from app.common.text import shows_something, without_hidden_characters
 from app.domain.engines.tenant_engine import TenantEngine
 from app.domain.models.plant_identity import (
     DISPLAY_NAME_MAX_LENGTH,
@@ -128,16 +128,48 @@ _USER_TRANSITIONS: Mapping[IdentityStatus, frozenset[IdentityStatus]] = {
 #: From the closest circle to everybody.
 _LEVELS = (IdentityVisibility.INTERNAL, IdentityVisibility.UNLISTED, IdentityVisibility.PUBLIC)
 
-#: §17.5 — what cannabis is called, and the species that "C." may stand for.
-_HEMP = frozenset({"hanf", "hemp"})
-_CANNABIS = _HEMP | {"cannabis", "marihuana", "marijuana"}
+#: §17.5 — cannabis within a word, also misspelt with one n or a K, and the species that "C." may stand for.
+_CANNABIS = re.compile(r"[ck]an+abis|mari[hj]uana")
 _CANNABIS_SPECIES = frozenset({"sativa", "indica", "ruderalis"})
+#: What hemp is called, and what may stand beside it without making another plant of it: "Sunn hemp", "Hanf-Palme".
+_HEMP = frozenset(
+    {"hanf", "hemp", "nutzhanf", "faserhanf", "industriehanf", "kulturhanf", "medizinalhanf", "hanfpflanze"}
+)
+_OF_HEMP = frozenset(
+    {"echter", "gewohnlicher", "gewoehnlicher", "gemeiner", "indischer", "medizinischer"}
+    | {"industrial", "common", "true", "fibre", "fiber", "medical", "pflanze", "plant"}
+)
+#: Cyrillic and Greek letters that look like a Latin one, in the form they have in the name (a capital may differ).
+_LOOKALIKES = str.maketrans(
+    "\u0410\u0412\u0421\u0415\u041d\u0406\u0408\u041a\u041c\u041e\u0420\u0405\u0422\u0425"
+    "\u0430\u0441\u0501\u0435\u04bb\u0456\u0458\u043a\u043c\u043e\u0440\u0455\u0442\u0443\u0445"
+    "\u0391\u0392\u0395\u0397\u0399\u039a\u039c\u039d\u039f\u03a1\u03a4\u03a7\u03f9"
+    "\u03b1\u03b9\u03ba\u03bd\u03bf\u03c1\u03c5\u03f2",
+    "abcehijkmopstxacdehijkmopstyxabehikmnoptxcaikvopuc",
+)
 
 
 def _words(name: str) -> list[str]:
     """The runs of letters in ``name``, without accents and without characters nobody sees."""
-    plain = "".join(c for c in unicodedata.normalize("NFKD", name) if unicodedata.category(c) not in ("Cf", "Mn"))
-    return re.findall(r"[^\W\d_]+", plain.casefold())
+    return re.findall(r"[^\W\d_]+", _plain(name))
+
+
+def _plain(name: str) -> str:
+    seen = "".join(
+        c
+        for c in unicodedata.normalize("NFKD", name.translate(_LOOKALIKES))
+        if unicodedata.category(c) not in ("Cf", "Mn")
+    )
+    return seen.casefold()
+
+
+def _names_cannabis(name: str) -> bool:
+    """Whether a scientific or common name is one of cannabis. A word counts as one across "-", "." and the like."""
+    words = [word for word in _words(name) if word != "x"]
+    joined = re.sub(r"[^\w\s]|[\d_]", "", _plain(name))
+    short = words[:1] == ["c"] and not _CANNABIS_SPECIES.isdisjoint(words[1:2])
+    hemp = not _HEMP.isdisjoint(words) and _HEMP.union(_OF_HEMP).issuperset(words)
+    return _CANNABIS.search(joined) is not None or short or hemp
 
 
 class PlantIdentityEngine:
@@ -242,7 +274,7 @@ class PlantIdentityEngine:
     def first_name(*names: str | None) -> str:
         """The first of ``names`` that can name a profile. They come from other records, which hold any text."""
         usable = (without_hidden_characters(name or "").strip()[:DISPLAY_NAME_MAX_LENGTH] for name in names)
-        return next(filter(None, usable), "")
+        return next(filter(shows_something, usable), "")
 
     @classmethod
     def change_fields(cls, identity: PlantIdentity, values: Mapping[str, Any]) -> IdentityChange:
@@ -257,14 +289,10 @@ class PlantIdentityEngine:
     @staticmethod
     def is_regulated(scientific_name: str | None, other_names: Iterable[str] = ()) -> bool:
         """Cannabis by its names (§17.5). In doubt yes: a species without a readable name is not shown either."""
-        words = [word for word in _words(scientific_name or "") if word != "x"]
-        if not words or _CANNABIS & set(words) or (words[0] == "c" and words[1:2] and words[1] in _CANNABIS_SPECIES):
+        words = _words(scientific_name or "")
+        if not words or words[0] in _HEMP:  # "Hanf Finola": no scientific name begins with hemp
             return True
-        # "Sunn hemp" and "Hanf-Palme" are other plants: as a common name these two count only on their own.
-        return any(
-            (_CANNABIS - _HEMP) & set(known) or (len(known) == 1 and known[0] in _HEMP)
-            for known in map(_words, other_names)
-        )
+        return any(map(_names_cannabis, (scientific_name or "", *other_names)))
 
     @classmethod
     def restriction(

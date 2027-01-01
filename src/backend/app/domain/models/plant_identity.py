@@ -20,7 +20,7 @@ from app.common.enums import (
     VisibilityRestriction,
 )
 from app.common.link_url import link_url_error
-from app.common.text import hidden_character
+from app.common.text import hidden_character, shows_something
 from app.common.types import PlantIdentityKey, PlantInstanceKey, SocialAuditEventKey, TenantKey, UserKey
 
 SLUG_MIN_LENGTH = 3
@@ -48,6 +48,12 @@ def _nothing_hidden(line: str) -> str:
     return line
 
 
+def _name(line: str) -> str:
+    if not shows_something(line):
+        raise ValueError("This name has no visible character.")
+    return _nothing_hidden(line)
+
+
 def _lines(text: str) -> str:
     lines = text.replace("\r\n", "\n")
     for line in lines.split("\n"):
@@ -60,7 +66,7 @@ def _text(max_length: int) -> StringConstraints:
 
 
 _ONE_LINE = AfterValidator(_nothing_hidden)
-DisplayName = Annotated[str, _text(DISPLAY_NAME_MAX_LENGTH), _ONE_LINE]
+DisplayName = Annotated[str, _text(DISPLAY_NAME_MAX_LENGTH), AfterValidator(_name)]
 Bio = Annotated[str, _text(500), AfterValidator(_lines)]
 AmbienceText = Annotated[str, _text(80), _ONE_LINE]
 OriginText = Annotated[str, _text(120), _ONE_LINE]
@@ -72,7 +78,9 @@ HttpsUrl = Annotated[str, StringConstraints(strip_whitespace=True, max_length=50
 class IdentityLink(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    label: Annotated[str, _text(60), _ONE_LINE] = Field(description="What the link is called on the profile.")
+    label: Annotated[str, _text(60), AfterValidator(_name)] = Field(
+        description="What the link is called on the profile."
+    )
     url: HttpsUrl = Field(description="An `https` address.")
 
 

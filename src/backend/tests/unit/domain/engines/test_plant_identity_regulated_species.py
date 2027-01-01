@@ -39,6 +39,21 @@ SEEDS = Path(app.__file__).parent / "migrations" / "seed_data"
         "Hemp",
         "Marihuana",
         "marijuana",
+        "Canabis sativa",
+        "Kannabis",
+        "CannabisSativa",
+        "Can-nabis sativa",
+        "\u0421annabis sativa",
+        "C\u0430nn\u0430bis s\u0430tiv\u0430",
+        "\u0421. sativa",
+        "\u03f9annabis",
+        "Nutzhanf",
+        "Faserhanf",
+        "Hanfpflanze",
+        "Echter Hanf",
+        "Gewöhnlicher Hanf",
+        "Industrial hemp",
+        "Hanf Finola",
         "",
         "???",
         None,
@@ -61,6 +76,9 @@ def test_a_scientific_name_that_is_or_may_be_cannabis(name) -> None:
         "Apocynum cannabinum",
         "C. sativus",
         "Hanfpalme",
+        "Sunn Hemp",
+        "Crotalaria juncea",
+        "Protea africana bisulcata",
     ],
 )
 def test_a_scientific_name_that_only_looks_like_it(name) -> None:
@@ -68,13 +86,18 @@ def test_a_scientific_name_that_only_looks_like_it(name) -> None:
 
 
 @pytest.mark.parametrize(
-    "common", ["Cannabis", "Hanf", " hemp ", "Marihuana", "Marijuana-Pflanze", "Medizinisches Cannabis"]
+    "common",
+    ["Cannabis", "Hanf", " hemp ", "Marihuana", "Marijuana-Pflanze", "Medizinisches Cannabis"]
+    + ["Canabis", "Kannabis", "CannabisSativa", "Can-nabis", "\u0421annabis", "C. sativa", "C. indica Lam."]
+    + ["Nutzhanf", "Faserhanf", "Hanfpflanze", "Echter Hanf", "Gewöhnlicher Hanf", "Industrial hemp"],
 )
 def test_a_common_name_gives_an_invented_species_away(common) -> None:
     assert PlantIdentityEngine.is_regulated("Planta mea", ["Meine Pflanze", common])
 
 
-@pytest.mark.parametrize("common", ["Hanfpalme", "Bogenhanf", "Sunn hemp", "Manila hemp", "Hemp agrimony", "Canna"])
+@pytest.mark.parametrize(
+    "common", ["Hanfpalme", "Bogenhanf", "Sunn hemp", "Manila hemp", "Hemp agrimony", "Canna", "Hanf-Palme"]
+)
 def test_plants_named_after_hemp_are_not_hemp(common) -> None:
     assert not PlantIdentityEngine.is_regulated("Planta mea", [common])
 

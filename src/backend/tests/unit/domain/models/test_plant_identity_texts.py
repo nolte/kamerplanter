@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import sys
+import unicodedata
+
 import pytest
 from pydantic import TypeAdapter, ValidationError
 
+from app.common.link_url import link_url_error
 from app.domain.models.plant_identity import (
     AmbienceText,
     Bio,
@@ -25,6 +29,21 @@ def test_a_line_holds_no_character_that_hides_or_turns_the_text(line, hidden) ->
         TypeAdapter(line).validate_python(f"Mona{hidden}anoM")
     with pytest.raises(ValidationError):
         IdentityLink(label=f"Mona{hidden}anoM", url="https://example.org")
+
+
+@pytest.mark.parametrize(
+    "name", ["\u200b", " \u200b\ufeff", "\u2060\u00ad", "\ufe0f", "\u3164", "\u2800", "\u0301"], ids=ascii
+)
+def test_a_name_shows_something(name) -> None:
+    with pytest.raises(ValidationError):
+        TypeAdapter(DisplayName).validate_python(name)
+    with pytest.raises(ValidationError):
+        IdentityLink(label=name, url="https://example.org")
+
+
+@pytest.mark.parametrize("name", ["👩\u200d🌾", "❤\ufe0f", "Mo\u200bna", "می\u200cخواهم", "!", "é"], ids=ascii)
+def test_a_name_may_join_what_it_shows(name) -> None:
+    assert TypeAdapter(DisplayName).validate_python(name) == name
 
 
 @pytest.mark.parametrize("hidden", HIDDEN, ids=ascii)
@@ -86,6 +105,9 @@ def test_the_description_has_lines_but_nothing_hidden(hidden) -> None:
         "https://127。0。0。1/",
         "https://ｌocalhost/",
         "https://[fe80::1%25eth0]/",
+        "https://192.168.1.\U0001fbf1/",
+        "https://router.\U0001f13b\U0001f13e\U0001f132\U0001f130\U0001f13b/",
+        "https://fritz.\U0001f131\U0001f13e\U0001f147/",
     ],
     ids=ascii,
 )
@@ -112,3 +134,26 @@ def test_a_link_that_is_refused(url) -> None:
 )
 def test_a_link_that_is_stored_as_it_was_sent(url) -> None:
     assert TypeAdapter(HttpsUrl).validate_python(f"  {url} ") == url
+
+
+def test_no_other_spelling_of_a_letter_leads_into_a_local_network() -> None:
+    """Every character a browser may read as an ASCII letter, a digit or a dot, in the place of that character."""
+    hosts = [
+        *("192.168.1.1", "10.20.30.45", "172.16.0.9", "0x7f.1", "127.86.0.1"),
+        *("app.localhost", "x.localdomain", "router.local", "kp.internal", "x.intranet", "x.private", "x.corp"),
+        *("x.lan", "x.home", "x.home.arpa", "fritz.box", "localhost", "intranet"),
+    ]
+    spellings = {
+        char: read
+        for char in map(chr, range(0x80, sys.maxunicode + 1))
+        if (read := unicodedata.normalize("NFKC", char).casefold()).isascii() and read.replace(".", "").isalnum()
+    }
+    spellings |= dict.fromkeys("\u3002\uff0e\uff61", ".")
+    assert len(spellings) > 1000
+    accepted = [
+        ascii(link)
+        for char, read in spellings.items()
+        for host in hosts
+        if read in host and link_url_error(link := f"https://{host.replace(read, char, 1)}/") is None
+    ]
+    assert accepted == []
