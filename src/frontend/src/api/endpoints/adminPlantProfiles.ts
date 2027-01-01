@@ -7,10 +7,16 @@ import type { ModeratedProfile, ProfileModeration } from '../types';
  */
 const BASE = '/admin/plant-profiles';
 
-/** GET — the blocked profiles, latest first. */
+/** How many blocked profiles are shown: the most one answer holds. */
+export const BLOCKED_PROFILES_SHOWN = 200;
+
+/** GET — the blocked profiles, latest first. One more than {@link BLOCKED_PROFILES_SHOWN} says that there are more. */
 export async function listBlockedProfiles(): Promise<ModeratedProfile[]> {
-  const { data } = await client.get<ModeratedProfile[]>(BASE, { params: { limit: 200 } });
-  return data;
+  const read = async (offset: number, limit: number) =>
+    (await client.get<ModeratedProfile[]>(BASE, { params: { offset, limit } })).data;
+  const shown = await read(0, BLOCKED_PROFILES_SHOWN);
+  if (shown.length < BLOCKED_PROFILES_SHOWN) return shown;
+  return [...shown, ...(await read(BLOCKED_PROFILES_SHOWN, 1))];
 }
 
 /** GET — the profile at an address, blocked or not; 404 when there is none. */

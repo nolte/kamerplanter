@@ -9574,6 +9574,7 @@
       "notFound": "There is no profile at this address.",
       "blocked": "Blocked profiles",
       "empty": "No profile is blocked at the moment.",
+      "more": "These are the {{shown}} profiles that changed last. You find another blocked profile by its address.",
       "noAddress": "Profile without an address",
       "isBlocked": "Blocked",
       "isOpen": "Not blocked",

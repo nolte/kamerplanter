@@ -8,9 +8,47 @@
     <meta name="robots" content="noindex" />
     <meta name="theme-color" content="#2e7d32" />
     <title>Kamerplanter</title>
+    <style>
+      /* Seen when no script came: the app takes its place. Slow connections get some seconds before that. */
+      .without-scripts {
+        visibility: hidden;
+        animation: without-scripts 0s 8s forwards;
+        max-width: 36rem;
+        margin: 0 auto;
+        padding: 4rem 1.5rem;
+        font-family: system-ui, sans-serif;
+        line-height: 1.5;
+        text-align: center;
+      }
+      @keyframes without-scripts {
+        to {
+          visibility: visible;
+        }
+      }
+    </style>
+    <noscript>
+      <style>
+        .without-scripts {
+          visibility: visible;
+          animation: none;
+        }
+      </style>
+    </noscript>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <!-- The same for every address: nothing here knows what the address leads to. -->
+      <main class="without-scripts">
+        <p lang="de">
+          Diese Seite konnte nicht geladen werden. Schalte JavaScript in deinem Browser ein oder
+          versuche es noch einmal und lade die Seite neu.
+        </p>
+        <p lang="en">
+          This page could not be loaded. Turn on JavaScript in your browser, or try again and reload
+          the page.
+        </p>
+      </main>
+    </div>
     <script type="module" src="/src/public.tsx"></script>
   </body>
 </html>

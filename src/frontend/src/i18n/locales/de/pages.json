@@ -9574,6 +9574,7 @@
       "notFound": "Unter dieser Adresse gibt es kein Profil.",
       "blocked": "Gesperrte Profile",
       "empty": "Zurzeit ist kein Profil gesperrt.",
+      "more": "Hier stehen die {{shown}} zuletzt geänderten Profile. Ein anderes gesperrtes Profil findest du über seine Adresse.",
       "noAddress": "Profil ohne Adresse",
       "isBlocked": "Gesperrt",
       "isOpen": "Nicht gesperrt",

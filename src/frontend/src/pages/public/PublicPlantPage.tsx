@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { isAxiosError } from 'axios';
@@ -53,6 +53,7 @@ export default function PublicPlantPage() {
   const [shown, setShown] = useState<Shown>({ state: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const plant = shown.state === 'ready' ? shown.plant : null;
+  const nothing = shown.state === 'loading' || shown.state === 'ready' ? null : shown.state;
   const secret = address.split('~')[1];
   const current = plant ? `${plant.slug}${secret ? `~${secret}` : ''}` : address;
 
@@ -87,51 +88,54 @@ export default function PublicPlantPage() {
       sx={{ minHeight: '100vh', bgcolor: 'background.default' }}
       data-testid="public-plant-page"
     >
-      {shown.state === 'loading' && (
-        <Box
-          role="status"
-          sx={{ display: 'flex', justifyContent: 'center', pt: 12 }}
-          data-testid="public-loading"
-        >
-          <CircularProgress aria-hidden />
-          <Box component="span" sx={visuallyHidden}>
-            {t('pages.publicProfile.loading')}
+      {/* Always there: a screen reader reads out only what changes in a region it knows. */}
+      <Box role="status">
+        {shown.state === 'loading' && (
+          <Box
+            sx={{ display: 'flex', justifyContent: 'center', pt: 12 }}
+            data-testid="public-loading"
+          >
+            <CircularProgress aria-hidden />
+            <Box component="span" sx={visuallyHidden}>
+              {t('pages.publicProfile.loading')}
+            </Box>
           </Box>
+        )}
+        {nothing && <Nothing why={nothing} />}
+      </Box>
+      {nothing && nothing !== 'notFound' && (
+        <Box sx={{ textAlign: 'center' }}>
+          <Button
+            variant="contained"
+            onClick={retry}
+            sx={{ minHeight: 48 }}
+            data-testid="public-retry"
+          >
+            {t('common.retry')}
+          </Button>
         </Box>
       )}
       {plant && <Profile plant={plant} address={current} />}
-      {(shown.state === 'notFound' || shown.state === 'busy' || shown.state === 'failed') && (
-        <Nothing why={shown.state} onRetry={retry} />
-      )}
     </Box>
   );
 }
 
-function Nothing({ why, onRetry }: { why: 'notFound' | 'busy' | 'failed'; onRetry: () => void }) {
+function Nothing({ why }: { why: 'notFound' | 'busy' | 'failed' }) {
   const { t } = useTranslation();
   return (
     <Container
       maxWidth="sm"
-      sx={{ py: { xs: 8, sm: 12 }, textAlign: 'center' }}
+      sx={{ pt: { xs: 8, sm: 12 }, pb: 3, textAlign: 'center' }}
       data-testid={why === 'notFound' ? 'public-not-found' : `public-${why}`}
     >
       <Typography variant="h5" component="h1" gutterBottom>
         {t(`pages.publicProfile.${why}.title`)}
       </Typography>
-      <Typography role="status">{t(`pages.publicProfile.${why}.message`)}</Typography>
-      {why === 'notFound' ? (
+      <Typography>{t(`pages.publicProfile.${why}.message`)}</Typography>
+      {why === 'notFound' && (
         <Typography color="text.secondary" sx={{ mt: 2 }}>
           {t('pages.publicProfile.notFound.hint')}
         </Typography>
-      ) : (
-        <Button
-          variant="contained"
-          onClick={onRetry}
-          sx={{ mt: 3, minHeight: 48 }}
-          data-testid="public-retry"
-        >
-          {t('common.retry')}
-        </Button>
       )}
     </Container>
   );
@@ -142,7 +146,6 @@ function Profile({ plant, address }: { plant: PublicPlant; address: string }) {
   const { profile, language } = plant;
   const [reporting, setReporting] = useState(false);
   const [reported, setReported] = useState(false);
-  const reportButton = useRef<HTMLButtonElement>(null);
 
   return (
     <Container maxWidth="sm" disableGutters sx={{ pb: 6 }} data-testid="public-profile">
@@ -167,7 +170,11 @@ function Profile({ plant, address }: { plant: PublicPlant; address: string }) {
               border: 4,
               borderColor: 'background.default',
             }}
-          />
+            data-testid="public-avatar"
+          >
+            {/* Shown when the picture does not load; the name itself is the heading below. */}
+            {[...profile.display_name.trim()][0]?.toUpperCase()}
+          </Avatar>
         )}
         <Typography
           variant="h4"
@@ -236,7 +243,6 @@ function Profile({ plant, address }: { plant: PublicPlant; address: string }) {
             )}
             {plant.can_report && (
               <Button
-                ref={reportButton}
                 color="inherit"
                 startIcon={<FlagOutlinedIcon />}
                 onClick={() => {

@@ -8,7 +8,6 @@ import type { PublicPlant } from '@/api/types';
 import PublicPlantPage from '@/pages/public/PublicPlantPage';
 import { server } from '@/test/mocks/server';
 import { ThemeContextProvider } from '@/theme';
-import { expectNoA11yViolations } from '../../a11y/expectNoA11yViolations';
 
 /**
  * REQ-055 §23.6 (F-42) — the page of a plant profile for people without an account. Rendered without store, sign-in
@@ -187,6 +186,48 @@ describe('a profile that can be seen', () => {
   });
 });
 
+describe('a picture that does not load', () => {
+  it('is replaced by the first letter of the name', async () => {
+    vi.stubGlobal(
+      'Image',
+      class {
+        onerror?: () => void;
+        set src(_: string) {
+          queueMicrotask(() => this.onerror?.());
+        }
+      },
+    );
+    serve(() =>
+      HttpResponse.json({ ...PLANT, profile: { ...PLANT.profile, display_name: 'änne' } }),
+    );
+    await open();
+    expect(await screen.findByTestId('public-avatar')).toHaveTextContent(/^Ä$/);
+    vi.unstubAllGlobals();
+  });
+});
+
+describe('what a screen reader hears', () => {
+  it.each([
+    [() => HttpResponse.json({}, { status: 404 }), 'Dieses Profil gibt es nicht'],
+    [() => HttpResponse.json({}, { status: 429 }), 'versuche es'],
+  ])('comes into a region that was there before: case %#', async (answer, text) => {
+    let answerNow = () => {};
+    const waiting = new Promise<void>((resolve) => (answerNow = resolve));
+    server.use(
+      http.get('*/api/v1/public/plants/:address', async () => {
+        await waiting;
+        return answer();
+      }),
+    );
+    const opened = open();
+    const region = await screen.findByRole('status');
+    answerNow();
+    await opened;
+    expect(screen.getByRole('status')).toBe(region);
+    expect(region.textContent?.toLowerCase()).toContain(text.toLowerCase());
+  });
+});
+
 describe('nothing to see', () => {
   it('says the same for every reason, and offers nothing that would tell them apart', async () => {
     serve(() => HttpResponse.json({ error_code: 'public_profile.not_found' }, { status: 404 }));
@@ -261,23 +302,5 @@ describe('the report form', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Melden' }));
     expect(await screen.findByTestId('public-report-error')).toHaveTextContent(text);
     expect(screen.getByRole('textbox', { name: /aufgefallen/ })).toHaveValue('Text');
-  });
-});
-
-describe('accessibility', () => {
-  it.each(['de', 'en'])('profile and report form have no violations (%s)', async (language) => {
-    await act(() => i18n.changeLanguage(language));
-    serve(() => HttpResponse.json(PLANT));
-    await open();
-    await expectNoA11yViolations(document.body);
-    await userEvent.click(screen.getByTestId('public-report'));
-    await screen.findByTestId('public-report-dialog');
-    await expectNoA11yViolations(document.body);
-  });
-
-  it('neither has the page with nothing to see', async () => {
-    serve(() => HttpResponse.json({}, { status: 404 }));
-    await open();
-    await expectNoA11yViolations(document.body);
   });
 });

@@ -30,6 +30,9 @@ import { configureZodErrorMap } from '@/validation/zodErrorMap';
 export const SUPPORTED_LOCALES = ['de', 'en'] as const;
 export type SupportedLocale = (typeof SUPPORTED_LOCALES)[number];
 
+/** F-42 — the page for people without an account leaves nothing in the browser, not even the language it found. */
+const isPublicPage = typeof window !== 'undefined' && window.location.pathname.startsWith('/p/');
+
 void i18n
   .use(LanguageDetector)
   .use(initReactI18next)
@@ -48,7 +51,7 @@ void i18n
     },
     detection: {
       order: ['localStorage', 'navigator'],
-      caches: ['localStorage'],
+      caches: isPublicPage ? [] : ['localStorage'],
       lookupLocalStorage: 'kamerplanter-lang',
     },
     react: {

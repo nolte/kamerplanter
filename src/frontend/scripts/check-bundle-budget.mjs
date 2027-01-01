@@ -28,9 +28,9 @@ function gzipBytes(assetPath) {
   return gzipSync(raw, { level: 9 }).length;
 }
 
-/** Extract the asset hrefs referenced from `dist/index.html` by tag type. */
-function parseIndexHtml() {
-  const html = readFileSync(join(distDir, 'index.html'), 'utf8');
+/** Extract the asset hrefs referenced from an HTML entry in `dist` by tag type. */
+function parseHtml(entry) {
+  const html = readFileSync(join(distDir, entry), 'utf8');
   const js = new Set();
   const css = new Set();
 
@@ -108,6 +108,7 @@ export function evaluateBudget({
   dashboardBytes,
   gardenPlannerBytes = null,
   konvaRendererBytes = null,
+  publicJsBytes = null,
   budget,
 }) {
   const checks = [
@@ -133,6 +134,17 @@ export function evaluateBudget({
       requirement: 'R-028',
       actual: dashboardBytes,
       budget: budget.routeChunks.dashboard.gzipKb * 1024,
+      severity: 'error',
+    });
+  }
+
+  // F-42: the page for people without an account is an entry of its own.
+  if (publicJsBytes !== null && budget.publicInitialJsGzipKb) {
+    checks.push({
+      label: 'public.html initial JS (gzip)',
+      requirement: 'REQ-055 F-42',
+      actual: publicJsBytes,
+      budget: budget.publicInitialJsGzipKb * 1024,
       severity: 'error',
     });
   }
@@ -172,7 +184,8 @@ export function evaluateBudget({
 
 function main() {
   const budget = JSON.parse(readFileSync(budgetPath, 'utf8'));
-  const { js, css } = parseIndexHtml();
+  const { js, css } = parseHtml('index.html');
+  const publicJsBytes = parseHtml('public.html').js.reduce((sum, f) => sum + gzipBytes(f), 0);
 
   const initialJsBytes = js.reduce((sum, f) => sum + gzipBytes(f), 0);
   const initialCssBytes = css.reduce((sum, f) => sum + gzipBytes(f), 0);
@@ -213,6 +226,7 @@ function main() {
     dashboardBytes,
     gardenPlannerBytes,
     konvaRendererBytes,
+    publicJsBytes,
     budget,
   });
 

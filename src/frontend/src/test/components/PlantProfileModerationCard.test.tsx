@@ -66,7 +66,12 @@ function serve({
   server.use(
     http.get('/api/v1/admin/plant-profiles', ({ request }) => {
       const address = new URL(request.url).searchParams.get('address');
-      if (address === null) return HttpResponse.json(blocked);
+      const { searchParams } = new URL(request.url);
+      const from = Number(searchParams.get('offset') ?? 0);
+      if (address === null)
+        return HttpResponse.json(
+          blocked.slice(from, from + Number(searchParams.get('limit') ?? 50)),
+        );
       asked.push(address);
       return found ? HttpResponse.json([found]) : HttpResponse.json(NOT_FOUND, { status: 404 });
     }),
@@ -124,6 +129,25 @@ describe('PlantProfileModerationCard', () => {
     await find('nobody');
     expect(await screen.findByTestId('profile-find-nothing')).toBeInTheDocument();
   });
+
+  it.each([
+    [200, false],
+    [201, true],
+  ])(
+    'of %i blocked profiles it shows 200, and says when there are more',
+    async (count, hasMore) => {
+      serve({
+        blocked: Array.from({ length: count }, (_, n) => ({
+          ...BLOCKED,
+          key: `b_${n}`,
+          public_slug: `b-${n}`,
+        })),
+      });
+      await show();
+      expect(await screen.findAllByTestId(/^profile-row-/)).toHaveLength(200);
+      expect(screen.queryByTestId('blocked-profiles-more') !== null).toBe(hasMore);
+    },
+  );
 
   it('needs a reason before it asks anything', async () => {
     serve({ found: OPEN });

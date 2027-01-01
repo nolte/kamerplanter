@@ -21,6 +21,7 @@ import StepUpConfirmDialog, {
 import Form from '@/components/form/Form';
 import FormTextField from '@/components/form/FormTextField';
 import {
+  BLOCKED_PROFILES_SHOWN,
   blockProfile,
   findProfile,
   listBlockedProfiles,
@@ -221,12 +222,17 @@ export default function PlantProfileModerationCard() {
             aria-labelledby="blocked-profiles"
             sx={{ listStyle: 'none', m: 0, p: 0, display: 'grid', gap: 2 }}
           >
-            {blocked.map((profile) => (
+            {blocked.slice(0, BLOCKED_PROFILES_SHOWN).map((profile) => (
               <li key={profile.key}>
                 <ProfileRow profile={profile} onChoose={choose} />
               </li>
             ))}
           </Box>
+        )}
+        {!error && blocked.length > BLOCKED_PROFILES_SHOWN && (
+          <Typography variant="body2" sx={{ mt: 2 }} data-testid="blocked-profiles-more">
+            {t('pages.plantProfileModeration.more', { shown: BLOCKED_PROFILES_SHOWN })}
+          </Typography>
         )}
       </CardContent>
 
