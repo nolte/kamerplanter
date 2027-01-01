@@ -1,8 +1,9 @@
 """#2709 — what ``collection.get`` answers for a key a client can send, and what ``get_document`` makes of it.
 
 Measured against a real ArangoDB, because the whole point is a server answer no double can predict: the
-driver reads 1202 as ``None``, but the dot keys come back as ``DocumentGetError`` 1203 and a key naming
-another collection as ``DocumentParseError``. The raw measurement is pinned next to the helper's answer, so a
+driver reads 1202 as ``None``, but the dot keys come back as ``DocumentGetError`` 1203 (python-arango up to
+8.3) or are refused by the driver as ``DocumentParseError`` (from 8.4), and a key naming another collection
+is a ``DocumentParseError`` in both. The raw measurement is pinned next to the helper's answer, so a
 server or driver release that changes the former shows up here rather than as a 500 in production.
 """
 
@@ -42,13 +43,15 @@ def test_a_malformed_key_the_server_answers_1202_for_is_none_either_way(database
 
 
 @pytest.mark.parametrize("key", ["", ".", ".."])
-def test_a_dot_key_raises_1203_raw_and_is_absent_through_the_helper(database, key: str) -> None:
+def test_a_dot_key_raises_raw_and_is_absent_through_the_helper(database, key: str) -> None:
     locations = database.collection("locations")
 
-    with pytest.raises(DocumentGetError) as raised:
+    with pytest.raises((DocumentGetError, DocumentParseError)) as raised:
         locations.get(key)
 
-    assert raised.value.error_code == 1203
+    # Up to 8.3 the server answers 1203; from 8.4 the driver refuses the key before any request.
+    if isinstance(raised.value, DocumentGetError):
+        assert raised.value.error_code == 1203
     assert get_document(locations, key) is None
 
 
