@@ -2,8 +2,8 @@
 
 A client that buffers a write while offline (UI-NFR-012, GP-UX-024) gives it a ``client_event_id`` - a UUID it
 makes once, when the user acts, and sends with every attempt. The server stores the id **on the object the write
-creates** (the care event, the task's completion, the attachment), under a unique index per tenant, so a replay
-can never create a second object:
+creates** (the care event, the task's completion, the attachment, the watering of a run), under a unique index
+per tenant, so a replay can never create a second object:
 
 * the same id with the same request answers the stored object (200);
 * two attempts at once: the unique index lets one insert win, the other reads the winner;
@@ -46,7 +46,7 @@ CLIENT_EVENT_INDEX_FIELDS: frozenset[str] = frozenset({"client_event_id", "compl
 CLIENT_EVENT_TOMBSTONE_DAYS = 365 + 30
 
 #: ``kind`` of a tombstone: which path's object was deleted.
-TOMBSTONE_KINDS: frozenset[str] = frozenset({"task_completion", "attachment", "care_event"})
+TOMBSTONE_KINDS: frozenset[str] = frozenset({"task_completion", "attachment", "care_event", "run_watering"})
 
 
 def _digest_key() -> bytes:

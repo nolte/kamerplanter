@@ -80,6 +80,7 @@ def world() -> SimpleNamespace:
             active_members=lambda _t: 12,
             active_service_accounts=lambda _t: 1,
             stored_bytes=lambda _t: 0,
+            plant_identities=lambda _t: 2,
             ai_usage=_AiCounters,
         ),
     )
@@ -229,6 +230,7 @@ def test_the_admin_tenant_view_carries_every_dimension(world: SimpleNamespace) -
         "service_accounts",
         "storage_mb",
         "photos_per_instance",
+        "plant_identities",
         "ai_calls_per_user_day",
         "ai_calls_per_tenant_day",
         "ai_tokens_per_tenant_day",
@@ -248,6 +250,7 @@ def test_a_member_sees_the_plan_and_the_usage_without_the_lead_only_rows(world: 
         "members": (40, 12),
         "storage_mb": (2048, 0),
         "photos_per_instance": (50, None),
+        "plant_identities": (50, 2),
         "ai_calls_per_user_day": (50, 3),  # the caller's own count
         "ai_calls_per_tenant_day": (500, 41),
     }

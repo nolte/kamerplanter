@@ -42,6 +42,10 @@ _API_ROOT = _ROOT / "src" / "backend" / "app" / "api" / "v1"
 #: human-scale. "We have not tripped it yet" is not a reason — that was true of
 #: the refresh budget until the suite grew past it.
 _LEFT_AT_PRODUCTION: dict[str, str] = {
+    "rate_limit_identity_slug_suggestions": (
+        "REQ-055 F-39: no page asks for proposed addresses until F-43, so no E2E test reaches the route; the "
+        "budget is counted per account, not per address."
+    ),
     "rate_limit_calendar_feed": (
         "No E2E test fetches a feed.ics URL (#2226): test_req015_calendar.py only reads the "
         "issued URL text, the browser never requests it. Calendar clients poll a subscription "

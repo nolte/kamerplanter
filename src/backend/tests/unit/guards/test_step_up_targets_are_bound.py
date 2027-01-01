@@ -28,8 +28,9 @@ from __future__ import annotations
 
 import ast
 from pathlib import Path
+from typing import get_args
 
-from app.domain.services.step_up_service import TARGETED_ACTIONS
+from app.domain.services.step_up_service import CODE_PURPOSES, TARGETED_ACTIONS, StepUpAction
 
 APP = Path(__file__).resolve().parents[3] / "app"
 _ENTRIES = {"verify", "issue_code", "admit_reauth", "issue_reauth_token"}
@@ -40,7 +41,8 @@ _ENTRIES = {"verify", "issue_code", "admit_reauth", "issue_reauth_token"}
 #: 16 since #2032 (``admin_change_membership_role``, ``change_member_role``, ``remove_member``);
 #: 17 since #2106 (``admin_add_membership``).
 EXPECTED_CALL_SITES = (
-    23  # +1 light_mode_takeover (#1855 SEC-003: ModeSwitchService.decide_takeover, bound to the light-mode tenant);
+    24  # +1 plant_identity_deletion (F-39: PlantIdentityService.delete, bound to the profile);
+    # +1 light_mode_takeover (#1855 SEC-003: ModeSwitchService.decide_takeover, bound to the light-mode tenant);
     # +1 tenant_erasure_cancel (#2123); +3 service_account_change (#2137: create, rotate, remove);
     # +1 change_member_scopes (MT-045.2, #2144: the scope change passes tenant_member_role_change, bound to the
     # membership — the credential-change guard counts it as before, now gated instead of classified)
@@ -101,6 +103,13 @@ def test_the_sweep_finds_the_call_sites() -> None:
     assert len(sites) == EXPECTED_CALL_SITES, [(rel, line) for rel, line, _ in sites]
 
 
+def test_the_mail_can_name_every_act() -> None:
+    """An act without its words fails with a ``KeyError`` after the code is stored and counted (F-39 review)."""
+    acts = set(get_args(StepUpAction.__value__))
+    assert set(CODE_PURPOSES) == acts
+    assert acts >= TARGETED_ACTIONS
+
+
 def test_every_call_site_binds_the_target_its_act_needs() -> None:
     violations = _violations(_call_sites())
     assert not violations, "Step-up calls that do not bind their act's target (#1884):\n  " + "\n  ".join(violations)
@@ -136,3 +145,78 @@ def test_the_predicate_catches_each_drift_shape() -> None:
     assert any("probe.py:5" in v and "with target=None" in v for v in violations)
     assert any("probe.py:7" in v and "names a target" in v for v in violations)
     assert not any("probe.py:9" in v or "probe.py:11" in v for v in violations)
+
+
+# ── A confirmation is not skipped because of the mode ─────────────────────────
+
+#: Functions in which the step-up runs only under a condition, and the condition.
+CONDITIONAL_STEP_UPS = {
+    "domain/services/tenant_service.py::admin_update_tenant": "changes_active",
+    "domain/services/user_service.py::admin_update_user": "changes_trust",
+    # Operator decision 2027-01-01: where nobody signs in, the typed address of the profile is enough (PS-SEC-014).
+    "domain/services/plant_identity_service.py::delete": "self._sign_in_required",
+}
+#: How a function could ask for the mode of the installation.
+_MODE = {"kamerplanter_mode", "light_mode", "_light_mode", "is_light_mode", "sign_in_required", "_sign_in_required"}
+
+
+def _names(node: ast.AST) -> set[str]:
+    return {n.attr if isinstance(n, ast.Attribute) else n.id for n in ast.walk(node) if isinstance(n, _NAMED)}
+
+
+_NAMED = (ast.Attribute, ast.Name)
+
+
+def _conditions(source: str) -> dict[str, tuple[str, bool]]:
+    """For each function that checks a step-up: the conditions around it, and whether the function asks for the mode."""
+    found: dict[str, tuple[str, bool]] = {}
+
+    def visit(function: ast.AST, node: ast.AST, around: tuple[str, ...]) -> None:
+        for child in ast.iter_child_nodes(node):
+            inner = around
+            if isinstance(node, ast.If | ast.IfExp) and child is not node.test:
+                inner = (*around, ast.unparse(node.test))
+            if (
+                isinstance(child, ast.Call)
+                and isinstance(child.func, ast.Attribute)
+                and child.func.attr == "verify"
+                and _receiver_spelling(child.func.value).endswith("step_up_verifier")
+            ):
+                found[function.name] = (" and ".join(inner), bool(_names(function) & _MODE))  # type: ignore[attr-defined]
+            visit(function, child, inner)
+
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+            visit(node, node, ())
+    return found
+
+
+def test_only_the_deletion_of_a_profile_asks_for_the_mode() -> None:
+    found = {
+        f"{path.relative_to(APP)}::{name}": seen
+        for path in sorted(APP.rglob("*.py"))
+        for name, seen in _conditions(path.read_text(encoding="utf-8")).items()
+    }
+    assert {name: condition for name, (condition, _) in found.items() if condition} == CONDITIONAL_STEP_UPS
+    assert {name for name, (_, mode) in found.items() if mode} == {"domain/services/plant_identity_service.py::delete"}
+    verifier = (APP / "domain/services/step_up_service.py").read_text(encoding="utf-8")
+    assert not _names(ast.parse(verifier)) & _MODE, "the verifier itself would exempt every act"
+
+
+def test_the_mode_comes_from_the_settings_of_the_server() -> None:
+    given = [
+        ast.unparse(keyword.value)
+        for path in sorted(APP.rglob("*.py"))
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8")))
+        if isinstance(node, ast.Call)
+        for keyword in node.keywords
+        if keyword.arg == "sign_in_required"
+    ]
+    assert given == ["settings.kamerplanter_mode != 'light'"]
+
+
+def test_both_ways_to_skip_a_step_up_are_seen() -> None:
+    around = "def f(self):\n    if not self.light_mode:\n        self._step_up_verifier.verify(u)\n"
+    before = "def f(self):\n    if self.light_mode:\n        return\n    self._step_up_verifier.verify(u)\n"
+    assert _conditions(around) == {"f": ("not self.light_mode", True)}
+    assert _conditions(before) == {"f": ("", True)}

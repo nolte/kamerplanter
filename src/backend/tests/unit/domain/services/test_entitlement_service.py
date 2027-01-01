@@ -24,6 +24,7 @@ from app.common.exceptions import (
     MemberLimitReachedError,
     NotFoundError,
     PhotoQuotaExceededError,
+    PlantIdentityLimitReachedError,
     ServiceAccountLimitReachedError,
     StorageQuotaExceededError,
     ValidationError,
@@ -83,6 +84,7 @@ def test_the_default_plan_resolves_every_dimension_to_the_settings_defaults() ->
         EntitlementDimension.SERVICE_ACCOUNTS: 20,
         EntitlementDimension.STORAGE_MB: 2048,
         EntitlementDimension.PHOTOS_PER_INSTANCE: 50,
+        EntitlementDimension.PLANT_IDENTITIES: 50,
         EntitlementDimension.AI_CALLS_PER_USER_DAY: 50,
         EntitlementDimension.AI_CALLS_PER_TENANT_DAY: 500,
         EntitlementDimension.AI_TOKENS_PER_TENANT_DAY: 2_000_000,
@@ -128,6 +130,7 @@ def _plan(**limits: int | None) -> Plan:
         (EntitlementDimension.SERVICE_ACCOUNTS, 2, 3, ServiceAccountLimitReachedError),
         (EntitlementDimension.STORAGE_MB, 5, 5 * MB + 1, StorageQuotaExceededError),
         (EntitlementDimension.PHOTOS_PER_INSTANCE, 4, 5, PhotoQuotaExceededError),
+        (EntitlementDimension.PLANT_IDENTITIES, 4, 5, PlantIdentityLimitReachedError),
     ],
 )
 def test_the_creation_past_a_plan_limit_is_refused_with_the_dimensions_own_code(
@@ -146,7 +149,7 @@ def test_the_creation_past_a_plan_limit_is_refused_with_the_dimensions_own_code(
 def test_the_refusals_keep_their_codes_and_statuses() -> None:
     service = _service(
         standard_plan(),
-        _plan(members=1, service_accounts=1, storage_mb=1, photos_per_instance=1),
+        _plan(members=1, service_accounts=1, storage_mb=1, photos_per_instance=1, plant_identities=1),
         tenant=_tenant("small"),
     )
 
@@ -156,6 +159,7 @@ def test_the_refusals_keep_their_codes_and_statuses() -> None:
         (EntitlementDimension.SERVICE_ACCOUNTS, 2),
         (EntitlementDimension.STORAGE_MB, MB + 1),
         (EntitlementDimension.PHOTOS_PER_INSTANCE, 2),
+        (EntitlementDimension.PLANT_IDENTITIES, 2),
     ):
         with pytest.raises(KamerplanterError) as refused:
             service.require(TENANT, dimension, projected=projected)
@@ -166,6 +170,7 @@ def test_the_refusals_keep_their_codes_and_statuses() -> None:
         EntitlementDimension.SERVICE_ACCOUNTS: ("SERVICE_ACCOUNT_LIMIT_REACHED", 422),
         EntitlementDimension.STORAGE_MB: ("STORAGE_QUOTA_EXCEEDED", 409),
         EntitlementDimension.PHOTOS_PER_INSTANCE: ("PHOTO_QUOTA_EXCEEDED", 409),
+        EntitlementDimension.PLANT_IDENTITIES: ("PLANT_IDENTITY_LIMIT_REACHED", 422),
     }
 
 
@@ -314,6 +319,7 @@ def _usage_service() -> tuple[EntitlementService, _AiCounters]:
         active_members=lambda _t: 12,
         active_service_accounts=lambda _t: 2,
         stored_bytes=lambda _t: 731 * MB - 5,
+        plant_identities=lambda _t: 12,
         ai_usage=lambda: counters,
     )
     return _service(sources=sources), counters
@@ -329,6 +335,7 @@ def test_the_usage_view_of_a_member_leaves_out_the_lead_only_dimensions() -> Non
         ("members", 50, 12),
         ("storage_mb", 2048, 731),
         ("photos_per_instance", 50, None),
+        ("plant_identities", 50, 12),
         ("ai_calls_per_user_day", 50, 3),
         ("ai_calls_per_tenant_day", 500, 41),
     ]
@@ -378,6 +385,7 @@ def test_the_platform_tenant_is_held_to_the_instance_settings_whatever_its_plan(
         ("service_accounts", 100_001),
         ("storage_mb", 10_000_001),
         ("photos_per_instance", 100_001),
+        ("plant_identities", 100_001),
         ("ai_calls_per_user_day", 10_000_001),
         ("ai_calls_per_tenant_day", 100_000_001),
         ("ai_tokens_per_tenant_day", 10**12 + 1),
@@ -427,6 +435,7 @@ def test_the_read_model_ignores_an_unknown_limit_field() -> None:  # SEC-001
         (EntitlementDimension.MEMBERS, 3, 4, MemberLimitReachedError),
         (EntitlementDimension.STORAGE_MB, 5, 5 * MB + 1, StorageQuotaExceededError),
         (EntitlementDimension.PHOTOS_PER_INSTANCE, 4, 5, PhotoQuotaExceededError),
+        (EntitlementDimension.PLANT_IDENTITIES, 4, 5, PlantIdentityLimitReachedError),
     ],
 )
 def test_a_new_tenant_is_held_to_the_named_plan_before_it_exists(

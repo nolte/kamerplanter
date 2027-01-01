@@ -1,5 +1,6 @@
 import re
 from collections.abc import Sequence
+from datetime import timedelta
 from typing import TYPE_CHECKING, Any
 
 from app.common.error_ids import new_error_id
@@ -200,12 +201,21 @@ class TransactionTimeBudgetExceededError(KamerplanterError):
     distinguishable from a validation error in logs and in the error catalogue.
     """
 
-    def __init__(self, entity: str, *, budget_seconds: float, elapsed_seconds: float) -> None:
+    def __init__(
+        self,
+        entity: str,
+        *,
+        budget_seconds: float,
+        elapsed_seconds: float,
+        advice: str = "split the request into smaller ones",
+    ) -> None:
+        self.budget_seconds = budget_seconds
+        self.elapsed_seconds = elapsed_seconds
         reason = f"took {elapsed_seconds:.2f} s against a budget of {budget_seconds:g} s"
         super().__init__(
             message=(
                 f"Transaction on '{entity}' exceeded its time budget ({reason}) and was aborted. "
-                "Nothing was stored; split the request into smaller ones."
+                f"Nothing was stored; {advice}."
             ),
             error_code="TRANSACTION_TIME_BUDGET_EXCEEDED",
             status_code=422,
@@ -328,6 +338,136 @@ class TimelineBackfillUnavailableError(PlanError):
             "timeline.backfill_unavailable",
             "The timeline cannot be completed right now. Try again shortly.",
             status_code=503,
+        )
+
+
+class IdentityMissingError(PlanError):
+    """404 ``identity.not_found``: the plant is the garden's and has no profile (REQ-055 §23.7)."""
+
+    def __init__(self) -> None:
+        super().__init__("identity.not_found", "This plant has no profile.", status_code=404)
+
+
+class IdentityExistsError(PlanError):
+    """409 ``identity.already_exists``: a plant has at most one profile (REQ-055 PS-PI-002)."""
+
+    def __init__(self) -> None:
+        super().__init__("identity.already_exists", "This plant already has a profile.", status_code=409)
+
+
+class IdentitySlugInvalidError(PlanError):
+    """422 ``identity.slug_invalid`` (REQ-055 PS-PI-010)."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            "identity.slug_invalid",
+            "An address has 3 to 40 characters: lower-case letters, digits and single hyphens between them.",
+            status_code=422,
+            field="public_slug",
+        )
+
+
+class IdentitySlugReservedError(PlanError):
+    """422 ``identity.slug_reserved`` (REQ-055 PS-PI-010)."""
+
+    def __init__(self) -> None:
+        super().__init__("identity.slug_reserved", "This address is reserved.", status_code=422, field="public_slug")
+
+
+class IdentitySlugTakenError(PlanError):
+    """409 ``identity.slug_taken``: the same answer whoever holds the address, and in whatever state (PS-PI-013)."""
+
+    def __init__(self, suggestions: list[str]) -> None:
+        super().__init__(
+            "identity.slug_taken",
+            "This address is taken.",
+            status_code=409,
+            field="public_slug",
+            suggestions=suggestions,
+        )
+
+
+class IdentitySlugBudgetError(PlanError):
+    """429: too many answers "taken" to one person; no further address is looked up for a while (PS-SEC-037)."""
+
+    def __init__(self, retry_after: int) -> None:
+        self.retry_after = retry_after
+        super().__init__(
+            "identity.slug_check_limit",
+            "Too many addresses were tried. Try again later.",
+            status_code=429,
+            field="public_slug",
+        )
+
+
+class IdentitySlugChangeLimitError(PlanError):
+    """429 ``identity.slug_change_limit``: three changes of address in 30 days (REQ-055 PS-PI-011)."""
+
+    def __init__(self, wait: timedelta) -> None:
+        self.retry_after = max(1, int(wait.total_seconds()))
+        super().__init__(
+            "identity.slug_change_limit",
+            "The address of a profile can be changed three times in 30 days.",
+            status_code=429,
+            field="public_slug",
+        )
+
+
+class IdentityInvalidTransitionError(PlanError):
+    """422 ``identity.invalid_transition`` (REQ-055 §9.5, PS-PI-020)."""
+
+    def __init__(self, current: str, target: str) -> None:
+        super().__init__(
+            "identity.invalid_transition",
+            f"A profile that is {current} cannot become {target}.",
+            status_code=422,
+            field="status",
+        )
+
+
+class IdentityPlantRemovedError(PlanError):
+    """422 ``identity.plant_removed``: a plant that left the garden gets no new profile (REQ-055 §9.5)."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            "identity.plant_removed", "This plant is no longer in the garden.", status_code=422, field="plant"
+        )
+
+
+class IdentityRegulatedSpeciesError(PlanError):
+    """422 ``identity.regulated_species`` (REQ-055 PS-PRI-040)."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            "identity.regulated_species",
+            "Profiles of cannabis plants can only be seen in their own garden: German law (KCanG section 6) forbids "
+            "advertising cannabis. If this is a mistake, report it to the operator of this installation.",
+            status_code=422,
+            field="visibility",
+        )
+
+
+class IdentityPublicProfilesDisabledError(PlanError):
+    """422 ``identity.public_profiles_disabled``: ``SOCIAL_PUBLIC_PROFILES_ENABLED`` is off (REQ-055 §9.5)."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            "identity.public_profiles_disabled",
+            "This installation does not show profiles outside their garden.",
+            status_code=422,
+            field="visibility",
+        )
+
+
+class IdentityConfirmSlugMismatchError(PlanError):
+    """422 ``identity.confirm_slug_mismatch``: the address typed to confirm is not the profile's (PS-SEC-009)."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            "identity.confirm_slug_mismatch",
+            "The address typed does not match the address of this profile.",
+            status_code=422,
+            field="confirm_slug",
         )
 
 
@@ -1163,6 +1303,41 @@ class ServiceAccountLimitReachedError(KamerplanterError):
                     "code": "SERVICE_ACCOUNT_LIMIT_REACHED",
                 }
             ],
+        )
+
+
+class PlantIdentityLimitReachedError(KamerplanterError):
+    """REQ-055 PS-SOC-020 (F-39) — the garden holds as many plant profiles as its plan admits.
+
+    422 like the other limits of what a garden may hold. The quota is ``SOCIAL_MAX_IDENTITIES_PER_TENANT``.
+    """
+
+    def __init__(self, limit: int) -> None:
+        super().__init__(
+            message=f"This garden has reached its limit of {limit} plant profiles.",
+            error_code="PLANT_IDENTITY_LIMIT_REACHED",
+            status_code=422,
+            details=[
+                {
+                    "field": "tenant",
+                    "reason": f"The garden admits at most {limit} plant profiles.",
+                    "code": "PLANT_IDENTITY_LIMIT_REACHED",
+                }
+            ],
+        )
+
+
+class PlantIdentityAddressLimitError(KamerplanterError):
+    """REQ-055 PS-SOC-020 (F-39) — the deleted plant profiles of the garden hold as many addresses as it may have
+    profiles. Without this, creating and deleting in turn would take any number of addresses from everybody."""
+
+    def __init__(self, limit: int) -> None:
+        reason = f"The deleted plant profiles of this garden still hold {limit} addresses or more."
+        super().__init__(
+            message=f"{reason} A new profile is possible once some of them are free again, 90 days after a deletion.",
+            error_code="PLANT_IDENTITY_ADDRESS_LIMIT_REACHED",
+            status_code=422,
+            details=[{"field": "tenant", "reason": reason, "code": "PLANT_IDENTITY_ADDRESS_LIMIT_REACHED"}],
         )
 
 

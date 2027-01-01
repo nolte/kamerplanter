@@ -36,6 +36,7 @@ LIMIT_MAXIMA: dict[str, int] = {
     "service_accounts": 100_000,
     "storage_mb": 10_000_000,
     "photos_per_instance": 100_000,
+    "plant_identities": 100_000,
     "ai_calls_per_user_day": 10_000_000,
     "ai_calls_per_tenant_day": 100_000_000,
     "ai_tokens_per_tenant_day": 10**12,
@@ -77,6 +78,9 @@ class PlanLimits(BaseModel):
         ge=0,
         le=LIMIT_MAXIMA["photos_per_instance"],
         description="null = STORAGE_MAX_PHOTOS_PER_INSTANCE; 0 = UNLIMITED (no photo limit at all).",
+    )
+    plant_identities: int | None = Field(
+        default=None, ge=1, le=LIMIT_MAXIMA["plant_identities"], description="null = SOCIAL_MAX_IDENTITIES_PER_TENANT."
     )
     ai_calls_per_user_day: int | None = Field(
         default=None,

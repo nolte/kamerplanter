@@ -329,6 +329,27 @@ PLANT_EVENT_LOOKUP_INDEXES = (
     (WATERING_EVENTS, "slot_keys[*]"),
 )
 
+#: REQ-055 §22.2 (F-39) - the profile a garden gives one of its plants, and the tombstone of a deleted one.
+PLANT_IDENTITIES = "plant_identities"
+#: ``(fields, unique, sparse)``. ``held_slugs`` lists every address a profile holds, the current one and the earlier
+#: ones: the unique index over its entries is what keeps an address unique across the installation.
+PLANT_IDENTITY_INDEXES: tuple[tuple[tuple[str, ...], bool, bool], ...] = (
+    (("held_slugs[*]",), True, False),
+    (("public_slug",), True, True),
+    (("plant_instance_key",), True, True),
+    (("former_plant_instance_key",), False, True),
+    (("tenant_key", "status"), False, False),
+    (("status", "deleted_at"), False, False),
+)
+
+#: REQ-055 §22.8 (F-39) - who changed what on a profile; keys, field names and levels, never a text.
+SOCIAL_AUDIT_EVENTS = "social_audit_events"
+SOCIAL_AUDIT_INDEXES: tuple[tuple[tuple[str, ...], bool, bool], ...] = (
+    (("tenant_key", "occurred_at"), False, False),
+    (("actor.user_key",), False, True),
+    (("occurred_at",), False, False),
+)
+
 DOCUMENT_COLLECTIONS = [
     SPECIES,
     CULTIVARS,
@@ -499,6 +520,8 @@ DOCUMENT_COLLECTIONS = [
     BED_TEMPLATES,
     # REQ-055 plant event index (F-25): additive, so bootstrap-only (no migration)
     PLANT_EVENTS,
+    PLANT_IDENTITIES,
+    SOCIAL_AUDIT_EVENTS,
 ]
 
 # Edge collections
@@ -1916,6 +1939,9 @@ CARE_EVENT_CLIENT_EVENT_INDEX_FIELDS = ["tenant_key", "client_event_id"]
 CARE_EVENT_CLIENT_ROUND_INDEX_FIELDS = ["tenant_key", "client_round_id"]
 TASK_COMPLETION_CLIENT_EVENT_INDEX_FIELDS = ["tenant_key", "completion_client_event_id"]
 ATTACHMENT_CLIENT_EVENT_INDEX_FIELDS = ["tenant_key", "client_event_id"]
+#: The confirmed watering of a run (#3493), for ``watering_events`` and ``watering_logs``. The field came with the
+#: index, so no stored row can block it and no migration is needed: the bootstrap creates it on the next start.
+RUN_WATERING_CLIENT_EVENT_INDEX_FIELDS = ["tenant_key", "client_event_id"]
 #: One tombstone per deleted object of a buffered write, per tenant; the TTL index ages it out.
 CLIENT_EVENT_TOMBSTONE_INDEX_FIELDS = ["tenant_key", "client_event_id"]
 CLIENT_EVENT_TOMBSTONE_TTL_FIELDS = ["deleted_at"]
@@ -2398,6 +2424,13 @@ def has_unique_index(collection: StandardCollection, fields: list[str], *, spars
         and bool(idx.get("sparse")) == sparse
         for idx in collection.indexes()
     )
+
+
+def ensure_plant_identity_indexes(db: StandardDatabase) -> None:
+    """The indexes of the plant profiles and their audit (REQ-055 §22); the start and v0125 share them."""
+    for name, indexes in ((PLANT_IDENTITIES, PLANT_IDENTITY_INDEXES), (SOCIAL_AUDIT_EVENTS, SOCIAL_AUDIT_INDEXES)):
+        for fields, unique, sparse in indexes:
+            db.collection(name).add_persistent_index(fields=list(fields), unique=unique, sparse=sparse)
 
 
 def ensure_unique_index_when_clean(collection: StandardCollection, fields: list[str], *, sparse: bool = False) -> bool:
@@ -3058,6 +3091,7 @@ def ensure_collections(db: StandardDatabase) -> dict[str, bool]:
         db.collection(lookup_collection).add_persistent_index(
             fields=[lookup_field], unique=False, sparse="[*]" not in lookup_field, in_background=True
         )
+    ensure_plant_identity_indexes(db)
     care_events_col = db.collection(CARE_EVENTS)
     care_events_col.add_persistent_index(
         fields=CARE_EVENT_LOCATION_HISTORY_INDEX_FIELDS, unique=False, in_background=True
@@ -3082,6 +3116,8 @@ def ensure_collections(db: StandardDatabase) -> dict[str, bool]:
         (TASKS, TASK_COMPLETION_CLIENT_EVENT_INDEX_FIELDS),
         (ATTACHMENTS, ATTACHMENT_CLIENT_EVENT_INDEX_FIELDS),
         (CARE_CONFIRMATIONS, CARE_CONFIRMATION_COMPLETION_INDEX_FIELDS),
+        (WATERING_EVENTS, RUN_WATERING_CLIENT_EVENT_INDEX_FIELDS),
+        (WATERING_LOGS, RUN_WATERING_CLIENT_EVENT_INDEX_FIELDS),
     ):
         client_event_indexes[name] = ensure_unique_index_when_clean(db.collection(name), fields, sparse=True)
     ensure_client_event_tombstone_indexes(db)

@@ -395,8 +395,13 @@ class FakeRunRepo:
         self.plant_links.append((run_key, plant_key))
 
     def get_run_plants(self, run_key, include_detached=False):
-        """The plants ``create_plants`` linked to the run (``run_contains``), as key rows."""
-        return [{"_key": plant_key} for linked_run, plant_key in self.plant_links if linked_run == run_key]
+        """The plants ``create_plants`` linked to the run (``run_contains``), as they are stored."""
+        linked = [plant_key for linked_run, plant_key in self.plant_links if linked_run == run_key]
+        stored = {plant_key: self.plant_sink.get_by_key(plant_key) for plant_key in linked}
+        return [
+            plant.model_dump(by_alias=True, mode="json") if plant is not None else {"_key": plant_key}
+            for plant_key, plant in stored.items()
+        ]
 
 
 class FakePlants:

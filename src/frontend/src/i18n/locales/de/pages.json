@@ -4667,6 +4667,13 @@
       "noDates": "Keine kommenden Termine im Zeitraum.",
       "confirm": "Gießen bestätigen",
       "confirmDescription": "Optional kannst du Messwerte zum Gießvorgang erfassen.",
+      "confirmConflict": "Der Durchlauf oder eine seiner Aufgaben hat sich gerade geändert. Es wurde nichts gespeichert, du kannst das Gießen noch einmal bestätigen.",
+      "confirmTooLong": "Das hat zu lange gedauert, und es wurde nichts gespeichert. Versuch es später noch einmal. Klappt es wieder nicht, trag das Gießen in Teilen im Gießprotokoll ein.",
+      "confirmUnanswered": "Es kam keine Antwort. Bestätige das Gießen noch einmal, bevor du die Seite verlässt: Auch wenn es schon gespeichert ist, zählt es nur einmal.",
+      "confirmStillOpen": "Deine erste Bestätigung wird vielleicht noch gespeichert. Warte kurz und bestätige noch einmal: Es zählt nur einmal.",
+      "confirmUnresolved": "Auf die letzte Bestätigung kam keine Antwort. Bestätigst du noch einmal, zählt das Gießen nur einmal. Hast du seitdem ein weiteres Mal gegossen, sieh erst im Verlauf einer Pflanze nach, ob das erste gespeichert ist.",
+      "confirmNew": "Neues Gießen",
+      "confirmStoredBefore": "Dieses Gießen ist schon gespeichert, mit den Werten einer früheren Bestätigung. Die geänderten Werte wurden nicht übernommen. Was gespeichert ist, steht im Verlauf einer Pflanze.",
       "quickConfirm": "Schnell bestätigen",
       "upcomingDates": "Kommende Termine",
       "channelCalendar": "Termine pro Kanal",
@@ -5580,6 +5587,7 @@
         "service_accounts": "Dienstkonten",
         "storage_mb": "MB",
         "photos_per_instance": "Fotos",
+        "plant_identities": "Profile",
         "ai_calls_per_user_day": "Aufrufe",
         "ai_calls_per_tenant_day": "Aufrufe",
         "ai_tokens_per_tenant_day": "Tokens"
@@ -5618,8 +5626,8 @@
             "description": "Wie viele aktive Mitgliedschaften (Dienstkonten eingeschlossen) und Dienstkonten eine Organisation haben darf."
           },
           "storage": {
-            "title": "Speicher und Fotos",
-            "description": "Wie viel Platz Anhänge einer Organisation belegen dürfen und wie viele Fotos eine Pflanze haben darf."
+            "title": "Speicher, Fotos und Profile",
+            "description": "Wie viel Platz Anhänge einer Organisation belegen dürfen, wie viele Fotos eine Pflanze haben darf und wie viele Pflanzen ein Profil haben."
           },
           "ai": {
             "title": "KI-Budgets",
@@ -5631,6 +5639,7 @@
           "service_accounts": "Leer = wie Instanz; mindestens 1.",
           "storage_mb": "In Megabyte. Leer = wie Instanz, 0 = unbegrenzt.",
           "photos_per_instance": "Leer = wie Instanz, 0 = unbegrenzt.",
+          "plant_identities": "Leer = wie Instanz; mindestens 1.",
           "ai_calls_per_user_day": "Je Konto. Leer = wie Instanz, 0 = Budget aus.",
           "ai_calls_per_tenant_day": "Alle Mitglieder zusammen. Leer = wie Instanz, 0 = Budget aus.",
           "ai_tokens_per_tenant_day": "LLM-Tokens aller Mitglieder. Leer = wie Instanz, 0 = Budget aus."

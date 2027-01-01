@@ -78,7 +78,7 @@ function planToForm(plan: Plan | null): FormData {
 /** The dimensions grouped as the form shows them: people, storage, AI. */
 const DIMENSION_GROUPS: readonly { id: string; dimensions: readonly EntitlementDimension[] }[] = [
   { id: 'people', dimensions: ['members', 'service_accounts'] },
-  { id: 'storage', dimensions: ['storage_mb', 'photos_per_instance'] },
+  { id: 'storage', dimensions: ['storage_mb', 'photos_per_instance', 'plant_identities'] },
   { id: 'ai', dimensions: ['ai_calls_per_user_day', 'ai_calls_per_tenant_day', 'ai_tokens_per_tenant_day'] },
 ];
 

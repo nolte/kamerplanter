@@ -4,7 +4,7 @@ from uuid import uuid4
 from app.common.datetimes import ensure_aware_utc, now_utc
 from app.common.enums import TerminationType
 from app.common.exceptions import KarenzViolationError, NotFoundError
-from app.common.tenant_guard import verify_tenant_ownership
+from app.common.tenant_guard import require_owned_document, verify_tenant_ownership
 from app.data_access.arango.base_repository import read_all_pages
 from app.domain.engines.phase_transition_engine import PhaseTransitionEngine
 from app.domain.engines.quality_scoring_engine import QualityScoringEngine
@@ -160,10 +160,9 @@ class HarvestService:
         return self._repo.list_batches_window(offset, limit, tenant_key=tenant_key)
 
     def get_batch(self, key: str, tenant_key: str = "") -> HarvestBatch:
-        batch = self._repo.get_batch_or_raise(key)
-        if tenant_key:
-            verify_tenant_ownership(batch, tenant_key, "HarvestBatch")
-        return batch
+        if not tenant_key:
+            return self._repo.get_batch_or_raise(key)
+        return self._owned_batch(key, tenant_key=tenant_key)
 
     def _owned_batch(self, key: str, *, tenant_key: str) -> HarvestBatch:
         """The harvest batch ``key`` of ``tenant_key``, or 404 — the load every write starts with (#2107).
@@ -171,9 +170,7 @@ class HarvestService:
         :meth:`get_batch` skips the check for an empty tenant; the writes used to
         call it without one and rely on the router's pre-check (check-then-act).
         """
-        batch = self._repo.get_batch_or_raise(key)
-        verify_tenant_ownership(batch, tenant_key, "HarvestBatch")
-        return batch
+        return require_owned_document(self._repo.get_batch_or_raise, self._repo, key, tenant_key, "HarvestBatch")
 
     def create_harvest_batch(self, plant_key: str, batch: HarvestBatch, *, tenant_key: str) -> HarvestBatch:
         """Create a harvest batch of ``tenant_key`` -- enforces Karenz-Gate.

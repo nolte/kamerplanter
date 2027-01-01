@@ -1,11 +1,11 @@
 ---
 number: 23
-status: active
+status: closed
 started: 2027-01-01
-ended: null
+ended: 2027-01-01
 value_statement: Wer Steuerprofile nutzt, pflegt Klima- und Lichtziele nur noch an einer Stelle, und das Profil liefert immer die Ziele, die im Garten gelten.
-artifact_ref: null
-last_commit: null
+artifact_ref: "develop@98f6b834 (PR #3498)"
+last_commit: 98f6b8349fc0a43db3473a664586d67d6c5e2f7b
 roadmap_items: [R-30]
 features: [F-60]
 ---

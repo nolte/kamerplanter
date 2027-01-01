@@ -4667,6 +4667,13 @@
       "noDates": "No upcoming dates in the selected period.",
       "confirm": "Confirm Watering",
       "confirmDescription": "Optionally record measurements for this watering event.",
+      "confirmConflict": "The run or one of its tasks has just changed. Nothing was stored, you can confirm the watering again.",
+      "confirmTooLong": "This took too long, and nothing was stored. Try again later. If it fails again, record the watering in parts in the watering log.",
+      "confirmUnanswered": "There was no answer. Confirm the watering again before you leave the page: even if it is stored already, it counts only once.",
+      "confirmStillOpen": "Your first confirmation may still be being stored. Wait a moment and confirm again: it counts only once.",
+      "confirmUnresolved": "There was no answer to the last confirmation. If you confirm again, the watering counts only once. If you have watered another time since, check the history of a plant first to see whether the first one is stored.",
+      "confirmNew": "New watering",
+      "confirmStoredBefore": "This watering is already stored, with the values of an earlier confirmation. The changed values were not taken over. The history of a plant shows what is stored.",
       "quickConfirm": "Quick Confirm",
       "upcomingDates": "Upcoming Dates",
       "channelCalendar": "Dates per channel",
@@ -5580,6 +5587,7 @@
         "service_accounts": "service accounts",
         "storage_mb": "MB",
         "photos_per_instance": "photos",
+        "plant_identities": "profiles",
         "ai_calls_per_user_day": "calls",
         "ai_calls_per_tenant_day": "calls",
         "ai_tokens_per_tenant_day": "tokens"
@@ -5618,8 +5626,8 @@
             "description": "How many active memberships (service accounts included) and service accounts an organization may have."
           },
           "storage": {
-            "title": "Storage and photos",
-            "description": "How much space an organization's attachments may take and how many photos a plant may have."
+            "title": "Storage, photos and profiles",
+            "description": "How much space an organization's attachments may take, how many photos a plant may have and how many plants a profile."
           },
           "ai": {
             "title": "AI budgets",
@@ -5631,6 +5639,7 @@
           "service_accounts": "Empty = same as instance; at least 1.",
           "storage_mb": "In megabytes. Empty = same as instance, 0 = unlimited.",
           "photos_per_instance": "Empty = same as instance, 0 = unlimited.",
+          "plant_identities": "Empty = same as instance; at least 1.",
           "ai_calls_per_user_day": "Per account. Empty = same as instance, 0 = budget off.",
           "ai_calls_per_tenant_day": "All members together. Empty = same as instance, 0 = budget off.",
           "ai_tokens_per_tenant_day": "LLM tokens of all members. Empty = same as instance, 0 = budget off."

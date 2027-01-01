@@ -72,9 +72,9 @@ class ArangoWateringRepository(BaseArangoRepository[WateringEvent], IWateringRep
 
         # Create WATERED_PLANT edges (WateringEvent → PlantInstance)
         event_id = f"{col.WATERING_EVENTS}/{doc['_key']}"
-        for plant_key in event.plant_keys:
-            plant_id = f"{col.PLANT_INSTANCES}/{plant_key}"
-            self.create_edge(col.WATERED_PLANT, event_id, plant_id)
+        self.insert_edges(
+            col.WATERED_PLANT, [(event_id, f"{col.PLANT_INSTANCES}/{plant_key}", {}) for plant_key in event.plant_keys]
+        )
 
         self._report_change(SourceAction.CREATED, doc["_key"], doc)
         return created

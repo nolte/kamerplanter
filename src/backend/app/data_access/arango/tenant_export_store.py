@@ -19,6 +19,7 @@ from arango.database import StandardDatabase
 from app.data_access.arango import collections as col
 from app.data_access.arango.base_repository import BaseArangoRepository
 from app.data_access.arango.document_reads import get_document
+from app.data_access.arango.plant_identity_repository import ArangoPlantIdentityRepository
 from app.data_access.arango.tenant_erasure_executor import tenant_row_filter
 from app.domain.interfaces.tenant_export_store import (
     ITenantDataStore,
@@ -209,6 +210,9 @@ class ArangoTenantDataStore(ITenantDataStore):
             return set()
         bind_vars: dict[str, Any] = {"@collection": col.SPECIES}
         return {str(name) for name in cast(Cursor, self._db.aql.execute(_SCIENTIFIC_NAMES, bind_vars=bind_vars))}
+
+    def taken_profile_addresses(self, slugs: Collection[str]) -> set[str]:
+        return ArangoPlantIdentityRepository(self._db).taken_slugs(slugs)
 
     def insert_documents(self, collection: str, documents: list[dict[str, Any]]) -> list[str]:
         if not documents:

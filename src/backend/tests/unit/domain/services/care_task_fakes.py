@@ -37,6 +37,7 @@ from datetime import UTC, datetime
 from app.common.enums import ReminderType, TaskCategory, TaskStatus
 from app.common.exceptions import NotFoundError
 from app.domain.models.task import Task
+from tests.support.transition_fakes import ManyTasks
 
 #: Sort floor for tasks without a due date (mirrors AQL's null-last ordering).
 _NO_DUE_DATE = datetime.min.replace(tzinfo=UTC)
@@ -56,7 +57,7 @@ def _type_of(task: Task) -> str:
     return task.reminder_type.value if task.reminder_type is not None else task.name.split("— ")[-1]
 
 
-class FakeTaskRepo:
+class FakeTaskRepo(ManyTasks):
     """In-memory ``ITaskRepository`` slice covering the care-task dedup surface."""
 
     def __init__(self, tasks: list[Task] | None = None) -> None:

@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+from contextlib import AbstractContextManager
 from datetime import UTC, date, datetime
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
+from uuid import UUID
 
 import structlog
 
@@ -9,18 +11,26 @@ from app.common.datetimes import today_utc
 from app.common.exceptions import NotFoundError
 from app.common.log_privacy import loggable_error
 from app.common.source_changes import source_change_batch
-from app.common.tenant_guard import verify_tenant_ownership
+from app.common.tenant_guard import require_owned_document
 from app.common.types import LocationKey, PlantInstanceKey, WateringEventKey
 from app.domain.engines.watering_engine import WateringEngine
 from app.domain.engines.watering_volume_engine import VolumeSuggestion, WateringVolumeEngine
+from app.domain.interfaces.client_watering_repository import IClientWateringRepository
 from app.domain.interfaces.fertilizer_repository import IFertilizerRepository
 from app.domain.interfaces.phase_repository import IPhaseRepository
 from app.domain.interfaces.phase_sequence_repository import IPhaseSequenceRepository
 from app.domain.interfaces.site_repository import ISiteRepository
+from app.domain.interfaces.task_completion_repository import (
+    TransitionContext,
+    require_transition,
+    without_transaction,
+)
 from app.domain.interfaces.task_repository import ITaskRepository
 from app.domain.interfaces.watering_repository import IWateringRepository
+from app.domain.models.client_event import ClientEventStamp
 from app.domain.models.feeding_event import FeedingEvent
 from app.domain.models.watering_event import WateringEvent
+from app.domain.services.answer_time import AnswerTime
 from app.domain.services.feeding_references import (
     FillEventAnchors,
     require_owned_fill_event,
@@ -28,12 +38,17 @@ from app.domain.services.feeding_references import (
 )
 from app.domain.services.fertilizer_references import assert_fertilizers_visible
 from app.domain.services.phase_target_service import PhaseTargetService
-from app.domain.services.run_watering_history import close_answered_plan_tasks
+from app.domain.services.run_watering_history import answer_tasks_of_the_run
+from app.domain.services.run_watering_once import Answer, claim_client_event, confirm_once, stamp_fields
 from app.domain.services.species_visibility import readable_cultivar, readable_species
-from app.domain.services.watering_care_confirmation import confirm_care_of_watered_plants
+from app.domain.services.watering_care_confirmation import (
+    confirm_care_of_watered_plants,
+    prepare_care_of_watered_plants,
+)
 from app.domain.services.watering_confirmation_scope import (
     PlannedMethod,
     PlantsLeftOut,
+    answering_for_the_run,
     confirmed_channel,
     confirmed_method,
     own_run_plants,
@@ -41,6 +56,8 @@ from app.domain.services.watering_confirmation_scope import (
     readable_run_plan,
     require_channel_of_the_plan,
     require_confirmable_run,
+    require_open_task,
+    require_run_as_read,
     watered_run_plants,
 )
 
@@ -84,12 +101,15 @@ class WateringService:
         fill_event_anchors: FillEventAnchors | None = None,
         planned_method: PlannedMethod | None = None,
         left_out: PlantsLeftOut | None = None,
+        client_waterings: IClientWateringRepository | None = None,
         care_service: CareReminderService | None = None,
         phase_targets: PhaseTargetService | None = None,
     ) -> None:
+        require_transition(care_service, repo, missing="care_service", service="WateringService")
         # The phase's targets as they apply in the garden (REQ-003 §3a, #3460).
         self._phase_targets = phase_targets
         self._repo = repo
+        self._client_waterings = client_waterings
         # The plants of the run no plan waters now (#3450).
         self._left_out = left_out
         # How the run's plan applies what is confirmed (#3450).
@@ -159,10 +179,9 @@ class WateringService:
     # ── Read ───────────────────────────────────────────────────────────
 
     def get_event(self, key: WateringEventKey, tenant_key: str = "") -> WateringEvent:
-        event = self._repo.get_or_raise(key)
-        if tenant_key:
-            verify_tenant_ownership(event, tenant_key, "WateringEvent")
-        return event
+        if not tenant_key:
+            return self._repo.get_or_raise(key)
+        return require_owned_document(self._repo.get_or_raise, self._repo, key, tenant_key, "WateringEvent")
 
     def list_events(
         self,
@@ -233,6 +252,7 @@ class WateringService:
         *,
         tenant_key: str,
         user_key: str,
+        client_event_id: UUID | None = None,
     ) -> dict:
         """Confirm a scheduled watering task: create WateringEvent + FeedingEvents, complete task.
 
@@ -252,44 +272,110 @@ class WateringService:
 
         ``user_key`` is the caller, stored on both as the one who did the work; it has no default, so no path can
         forget it.
+
+        With a ``client_event_id`` the same request is stored once, however often it is sent (:func:`confirm_once`).
         """
+        time = AnswerTime("run_watering")  # one bound for all attempts of this request
+        return confirm_once(
+            self._client_waterings,
+            client_event_id,
+            {
+                "run": run_key,
+                "task": task_key,
+                "channel": channel_id,
+                "ec": measured_ec,
+                "ph": measured_ph,
+                "volume": volume_liters,
+                "overrides": overrides,
+            },
+            collection="watering_events",
+            tenant_key=tenant_key,
+            user_key=user_key,
+            store=lambda stamp: self._store_confirmed_watering(
+                run_key,
+                task_key,
+                measured_ec,
+                measured_ph,
+                volume_liters,
+                overrides,
+                channel_id,
+                tenant_key=tenant_key,
+                user_key=user_key,
+                stamp=stamp,
+                time=time,
+            ),
+            answer=lambda stored: {
+                "watering_event_key": stored.key,
+                "feeding_events_created": stored.fed_plants,
+                "task_completed": stored.closed_task,
+                "warnings": [],
+            },
+        )
+
+    def _store_confirmed_watering(
+        self,
+        run_key: str,
+        task_key: str,
+        measured_ec: float | None,
+        measured_ph: float | None,
+        volume_liters: float | None,
+        overrides: dict[str, Any] | None,
+        channel_id: str | None,
+        *,
+        tenant_key: str,
+        user_key: str,
+        stamp: ClientEventStamp | None,
+        time: AnswerTime,
+    ) -> Answer:
+        """:meth:`confirm_watering` once: read everything, then store it in one transaction."""
         if self._run_repo is None or self._task_repo is None:
             raise ValueError("confirm_watering requires run_repo and task_repo")
-        # The run comes from the request body: resolve it under the tenant before
-        # anything is read through it or written (#1864 sweep, L8).
-        require_confirmable_run(self._run_repo, run_key, tenant_key=tenant_key)
+        # Everything is read before the transaction (F-9): the documents are locked in it.
+        with answering_for_the_run(run_key):
+            # The run comes from the request body: resolve it under the tenant before
+            # anything is read through it or written (#1864 sweep, L8).
+            run = require_confirmable_run(self._run_repo, run_key, tenant_key=tenant_key)
 
-        # The task is resolved before anything stores its key (security review of
-        # #1872, S1): only the tenant's own task is completed *and recorded*; any
-        # other value (a foreign key, or the date the schedule UI sends) is kept
-        # off the event, the log and the confirmations.
-        task_doc = own_task_or_none(self._task_repo, task_key, tenant_key=tenant_key)
-        own_task_key = task_key if task_doc else None
-        # A plan task names its channel; the caller need not.
-        task_channel = confirmed_channel(task_doc, run_key)
+            # The task is resolved before anything stores its key (security review of
+            # #1872, S1): only the tenant's own task is completed *and recorded*; any
+            # other value (a foreign key, or the date the schedule UI sends) is kept
+            # off the event, the log and the confirmations.
+            task_doc = own_task_or_none(self._task_repo, task_key, tenant_key=tenant_key)
+            require_open_task(task_doc)
+            own_task_key = task_key if task_doc else None
+            # A plan task names its channel; the caller need not.
+            task_channel = confirmed_channel(task_doc, run_key)
 
-        # The run's plan only when the tenant may read it (#2107 review SEC-002):
-        # an unreadable plan is no plan — its schedule and key are not used.
-        plan_key, plan = readable_run_plan(self._run_repo, self._nutrient_plan_repo, run_key, tenant_key=tenant_key)
-        watering_schedule = getattr(plan, "watering_schedule", None) if plan is not None else None
-        # A task keeps the channel it was made for, even when that has left the plan since.
-        if channel_id and channel_id != task_channel:
-            require_channel_of_the_plan(self._nutrient_plan_repo, plan_key, channel_id)
-        channel_id = channel_id or task_channel
+            # The run's plan only when the tenant may read it (#2107 review SEC-002):
+            # an unreadable plan is no plan — its schedule and key are not used.
+            plan_key, plan = readable_run_plan(self._run_repo, self._nutrient_plan_repo, run_key, tenant_key=tenant_key)
+            watering_schedule = getattr(plan, "watering_schedule", None) if plan is not None else None
+            # A task keeps the channel it was made for, even when that has left the plan since.
+            if channel_id and channel_id != task_channel:
+                require_channel_of_the_plan(self._nutrient_plan_repo, plan_key, channel_id)
+            channel_id = channel_id or task_channel
 
-        # The run's own plants only: a legacy edge to another tenant's plant is
-        # left out of the event/log and of every derived write (SEC-001 sweep).
-        plants = own_run_plants(self._run_repo, self._plant_repo, run_key, tenant_key=tenant_key)
-        plants = watered_run_plants(plants, self._left_out, run_key, channel_id, tenant_key=tenant_key)
-        plant_keys = [p["_key"] for p in plants if p.get("_key")]
-        if not plant_keys:
-            raise ValueError("No active plants found in run")
+            # The run's own plants only: a legacy edge to another tenant's plant is
+            # left out of the event/log and of every derived write (SEC-001 sweep).
+            plants = own_run_plants(self._run_repo, run_key, tenant_key=tenant_key)
+            plants = watered_run_plants(plants, self._left_out, run_key, channel_id, tenant_key=tenant_key)
+            plant_keys = [p["_key"] for p in plants if p.get("_key")]
+            if not plant_keys:
+                raise ValueError("No active plants found in run")
+            application_method = confirmed_method(
+                self._planned_method, watering_schedule, run_key, channel_id, tenant_key=tenant_key
+            )
+            now = datetime.now(UTC)
+            confirmations = prepare_care_of_watered_plants(
+                plants,
+                tenant_key=tenant_key,
+                care_repo=self._care_repo,
+                care_service=self._care_service,
+                confirmed_at=now,
+                task_key=own_task_key,
+            )
 
         # Create watering event
-        now = datetime.now(UTC)
-        application_method = confirmed_method(
-            self._planned_method, watering_schedule, run_key, channel_id, tenant_key=tenant_key
-        )
         event = WateringEvent(
             tenant_key=tenant_key,
             performed_by_user_key=user_key,
@@ -303,67 +389,91 @@ class WateringService:
             task_key=own_task_key,
             channel_id=channel_id,
         )
-        created_event = self._repo.create(event)
-
-        # Create feeding events for each plant
-        feeding_events_created = 0
-        if self._feeding_repo and plan:
-            for plant in plants:
-                plant_key = plant.get("_key", "")
-                if plant_key:
-                    event_key = created_event.key if hasattr(created_event, "key") else None
-                    feeding = FeedingEvent(
-                        tenant_key=tenant_key,
-                        performed_by_user_key=user_key,
-                        plant_key=plant_key,
-                        timestamp=now,
-                        application_method=application_method,
-                        volume_applied_liters=volume_liters or 1.0,
-                        watering_event_key=event_key,
-                        channel_id=channel_id,
-                    )
-                    self._feeding_repo.create(feeding)
-                    feeding_events_created += 1
-
-        # Every open plan task this watering answers, named or not: the run tab confirms a date (#3450).
-        on_closed = self._care_service.end_task_notifications if self._care_service is not None else None
-        closed = close_answered_plan_tasks(
-            self._task_repo, run_key, channel_id, tenant_key=tenant_key, watered_at=now, on_closed=on_closed
-        )
-        task_completed = closed > 0
-        # Only the tenant's own task is completed; a foreign one is treated as
-        # missing — same answer, nothing changed (#1864 sweep, L8).
-        if task_doc:
-            named = self._task_repo.complete_task_unless_settled(task_doc, tenant_key=tenant_key, completed_at=now)
-            if named:
-                task_completed = True
-                if on_closed is not None:
-                    on_closed(named)
-
-        confirm_care_of_watered_plants(
-            plant_keys,
-            application_method,
-            care_repo=self._care_repo,
-            care_service=self._care_service,
-            plant_repo=self._plant_repo,
-            task_repo=self._task_repo,
-            tenant_key=tenant_key,
-            confirmed_at=now,
-            task_key=own_task_key,
-        )
+        # A run with a plan is fed: one feeding event per plant
+        feedings = [
+            FeedingEvent(
+                tenant_key=tenant_key,
+                performed_by_user_key=user_key,
+                plant_key=plant_key,
+                timestamp=now,
+                application_method=application_method,
+                volume_applied_liters=volume_liters or 1.0,
+                channel_id=channel_id,
+            )
+            for plant_key in (plant_keys if self._feeding_repo and plan else [])
+        ]
+        with (
+            answering_for_the_run(run_key),
+            self._transition(tenant_key=tenant_key, plants=len(plant_keys), time=time) as context,
+        ):
+            claim_client_event(context, stamp, tenant_key=tenant_key)
+            require_run_as_read(context, run, plants, tenant_key=tenant_key)
+            answered = answer_tasks_of_the_run(
+                context, task_doc, run_key, channel_id, tenant_key=tenant_key, watered_at=now
+            )
+            created_event = context.watering_events.create(
+                event.model_copy(update=stamp_fields(stamp, closed_task=bool(answered)))
+            )
+            if feedings:
+                context.feeding_events.create_many(
+                    [feeding.model_copy(update={"watering_event_key": created_event.key}) for feeding in feedings]
+                )
+            confirm_care_of_watered_plants(
+                context,
+                confirmations,
+                application_method,
+                care_service=self._care_service,
+                answered=answered,
+                tenant_key=tenant_key,
+                confirmed_at=now,
+            )
 
         return {
-            "watering_event_key": created_event.key if hasattr(created_event, "key") else "",
-            "feeding_events_created": feeding_events_created,
-            "task_completed": task_completed,
+            "watering_event_key": created_event.key or "",
+            "feeding_events_created": len(feedings),
+            "task_completed": bool(answered),
             "warnings": [],
         }
 
+    def _transition(
+        self, *, tenant_key: str, plants: int, time: AnswerTime
+    ) -> AbstractContextManager[TransitionContext]:
+        """The one transaction of the confirmation (F-9); its time grows with the plants."""
+        time.require_time_to_store()
+        if self._care_service is not None:
+            return self._care_service.transition(
+                tenant_key=tenant_key,
+                answers=plants,
+                spent_seconds=time.spent(),
+                watering_events=self._repo,
+                feeding_events=self._feeding_repo,
+            )
+        return without_transaction(
+            tasks=self._task_repo,
+            care=self._care_repo,
+            watering_events=self._repo,
+            feeding_events=self._feeding_repo,
+        )
+
     def quick_confirm_watering(
-        self, run_key: str, task_key: str, *, channel_id: str | None = None, tenant_key: str, user_key: str
+        self,
+        run_key: str,
+        task_key: str,
+        *,
+        channel_id: str | None = None,
+        tenant_key: str,
+        user_key: str,
+        client_event_id: UUID | None = None,
     ) -> dict:
         """Quick confirm using plan defaults — no overrides."""
-        return self.confirm_watering(run_key, task_key, channel_id=channel_id, tenant_key=tenant_key, user_key=user_key)
+        return self.confirm_watering(
+            run_key,
+            task_key,
+            channel_id=channel_id,
+            tenant_key=tenant_key,
+            user_key=user_key,
+            client_event_id=client_event_id,
+        )
 
     # ── Volume suggestion ─────────────────────────────────────────────
 
@@ -680,9 +790,7 @@ class WateringService:
         :class:`NotFoundError` → HTTP 404 for a foreign plant, never 403: a 403
         would confirm that the plant exists in another tenant.
         """
-        if self._plant_repo:
-            plant = self._plant_repo.get_by_key(plant_key)
-            if plant:
-                verify_tenant_ownership(plant, tenant_key, "PlantInstance")
-                return plant
-        raise NotFoundError("PlantInstance", plant_key)
+        if self._plant_repo is None:
+            raise NotFoundError("PlantInstance", plant_key)
+        plants = self._plant_repo
+        return require_owned_document(plants.get_by_key, plants, plant_key, tenant_key, "PlantInstance")

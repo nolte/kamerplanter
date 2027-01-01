@@ -25,6 +25,7 @@ catalog) stay referenceable, mirroring the hybrid-catalog read visibility.
 from __future__ import annotations
 
 from collections.abc import Iterable
+from typing import cast
 
 from arango.database import StandardDatabase
 
@@ -128,10 +129,22 @@ def verify_entities_ownership(
     Verifies every distinct, non-empty key in ``keys`` (order-preserving dedup),
     failing closed on the first violation. Empty/falsy keys are skipped — there
     is nothing to verify — so callers may pass an optional-key list directly.
+    Several keys are one read: the watering of a run names hundreds of plants,
+    inside a transaction (#3493).
     """
-    seen: set[str] = set()
-    for key in keys:
-        if not key or key in seen:
-            continue
-        seen.add(key)
-        verify_entity_ownership(db, collection, key, tenant_key, entity_name=entity_name)
+    distinct = list(dict.fromkeys(key for key in keys if key))
+    if len(distinct) < 2 or not tenant_key or collection not in OWNERSHIP_VERIFIABLE_COLLECTIONS:
+        for key in distinct:
+            verify_entity_ownership(db, collection, key, tenant_key, entity_name=entity_name)
+        return
+    cursor = db.aql.execute(
+        "FOR doc IN @@collection FILTER doc._key IN @keys RETURN [doc._key, doc.tenant_key]",
+        bind_vars={"@collection": collection, "keys": distinct},
+    )
+    visible = {
+        key for key, owner in cast("Iterable[tuple[str, str | None]]", cursor) if (owner or "") in ("", tenant_key)
+    }
+    for key in distinct:
+        if key not in visible:
+            name = entity_name or entity_name_for_collection(collection)
+            raise NotFoundError(name, key)

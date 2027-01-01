@@ -23,6 +23,7 @@ from app.domain.services.phase_service import PhaseService
 from app.domain.services.plant_instance_service import PlantInstanceService
 from app.domain.services.plant_photo_service import PlantPhotoService
 from app.domain.services.planting_run_service import PlantingRunService
+from tests.support.run_rows import run_row
 
 TENANT = "t"
 STARTED = datetime(2026, 5, 1, tzinfo=UTC)
@@ -117,7 +118,7 @@ def _run_service(plants: _Plants, phases: MagicMock | None = None) -> PlantingRu
         location_key="bed",
     )
     runs.get_or_raise.side_effect = runs.get_by_key.side_effect = lambda key: run.model_copy()
-    runs.get_run_plants.side_effect = lambda key, include_detached=False: [{"_key": "p1", "slot_key": "slot_1"}]
+    runs.get_run_plants.side_effect = lambda key, include_detached=False: [run_row("p1", TENANT, slot_key="slot_1")]
     return PlantingRunService(
         run_repo=runs,
         plant_repo=plants,  # type: ignore[arg-type]

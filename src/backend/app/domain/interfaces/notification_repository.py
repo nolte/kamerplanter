@@ -1,4 +1,5 @@
 from abc import abstractmethod
+from collections.abc import Sequence
 from datetime import datetime
 
 from app.domain.interfaces.stored_owner import IStoredOwner
@@ -27,6 +28,14 @@ class INotificationRepository(IStoredOwner):
         deleted, its in-app notification must not linger with a dead ``action_url``.
         """
         ...
+
+    @abstractmethod
+    def list_by_group_keys(self, group_keys: Sequence[str], *, tenant_key: str) -> list[Notification]:
+        """The tenant's rows of many groups in one read, in no particular order; else :meth:`list_by_group_key`."""
+
+    @abstractmethod
+    def mark_done(self, keys: Sequence[str], done_at: datetime) -> None:
+        """Stamp the rows read and acted on in one request; a stored ``acted_action_id`` stays."""
 
     @abstractmethod
     def list_by_group_key(self, group_key: str, *, tenant_key: str) -> list[Notification]:

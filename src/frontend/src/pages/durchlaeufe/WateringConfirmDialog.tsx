@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import FormDialog from '@/components/form/FormDialog';
 import useMediaQuery from '@mui/material/useMediaQuery';
@@ -8,6 +8,7 @@ import DialogContent from '@mui/material/DialogContent';
 import Alert from '@mui/material/Alert';
 import Typography from '@mui/material/Typography';
 import Box from '@mui/material/Box';
+import Button from '@mui/material/Button';
 import { useDialogForm } from '@/hooks/useDialogForm';
 import { useFormFieldViolations } from '@/hooks/useFieldViolations';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -18,7 +19,8 @@ import FormRow from '@/components/form/FormRow';
 import FormActions from '@/components/form/FormActions';
 import HelpTooltip from '@/components/common/HelpTooltip';
 import { useNotification } from '@/hooks/useNotification';
-import { useApiError } from '@/hooks/useApiError';
+import type { ClientEventIds } from '@/hooks/useClientEventIds';
+import { useRunWateringError } from '@/hooks/useRunWateringError';
 import { confirmWatering } from '@/api/endpoints/wateringConfirm';
 import type { WateringConfirmResponse } from '@/api/types';
 
@@ -30,6 +32,14 @@ const schema = z.object({
 
 type FormData = z.infer<typeof schema>;
 
+/** The values as they are sent, and the form of values that were sent before. */
+const sentValues = (data: FormData) => ({
+  measured_ec: data.measured_ec ?? undefined,
+  measured_ph: data.measured_ph ?? undefined,
+  volume_liters: data.volume_liters ?? undefined,
+});
+const EMPTY: FormData = { measured_ec: null, measured_ph: null, volume_liters: null };
+
 interface Props {
   open: boolean;
   onClose: () => void;
@@ -37,6 +47,9 @@ interface Props {
   taskKey: string;
   channelId?: string;
   onConfirmed: () => void;
+  /** The ids of the run's waterings; they outlive the dialog, `entry` names this one (#3493). */
+  eventIds: ClientEventIds;
+  entry: string;
   /** Pre-calculated suggested volume in liters. */
   suggestedVolumeLiters?: number;
   /** Human-readable explanation of how the volume was calculated. */
@@ -50,6 +63,8 @@ export default function WateringConfirmDialog({
   taskKey,
   channelId,
   onConfirmed,
+  eventIds,
+  entry,
   suggestedVolumeLiters,
   volumeHint,
 }: Props) {
@@ -57,9 +72,11 @@ export default function WateringConfirmDialog({
   const fullScreen = useMediaQuery(theme.breakpoints.down('sm'));
   const { t } = useTranslation();
   const notification = useNotification();
-  const { handleError } = useApiError();
+  const { handleError } = useRunWateringError();
   const [saving, setSaving] = useState(false);
   const [result, setResult] = useState<WateringConfirmResponse | null>(null);
+  /** The answer to the last confirmation was lost: this is still about that watering. */
+  const [unresolved, setUnresolved] = useState(false);
 
   const { control, handleSubmit, reset } = useDialogForm<FormData>({
     resolver: zodResolver(schema),
@@ -71,17 +88,22 @@ export default function WateringConfirmDialog({
   });
   const applyFieldViolation = useFormFieldViolations(control);
 
-  // Reset form with suggested volume when dialog opens
+  // Begin with the suggested volume, or with the values of a watering whose answer was lost
+  const begin = useCallback(() => {
+    const sent = eventIds.unresolved(entry);
+    reset(sent === null ? { ...EMPTY, volume_liters: suggestedVolumeLiters ?? null } : { ...EMPTY, ...JSON.parse(sent) });
+    setResult(null);
+    setUnresolved(sent !== null);
+  }, [eventIds, entry, suggestedVolumeLiters, reset]);
+
   useEffect(() => {
-    if (open) {
-      reset({
-        measured_ec: null,
-        measured_ph: null,
-        volume_liters: suggestedVolumeLiters ?? null,
-      });
-      setResult(null);
-    }
-  }, [open, suggestedVolumeLiters, reset]);
+    if (open) begin();
+  }, [open, begin]);
+
+  const handleNewWatering = () => {
+    eventIds.done(entry);
+    begin();
+  };
 
   const handleClose = () => {
     reset();
@@ -90,21 +112,26 @@ export default function WateringConfirmDialog({
   };
 
   const onSubmit = async (data: FormData) => {
+    const values = sentValues(data);
+    const lostBefore = eventIds.unresolved(entry) !== null;
     try {
       setSaving(true);
       const response = await confirmWatering({
         run_key: runKey,
         task_key: taskKey,
         channel_id: channelId,
-        measured_ec: data.measured_ec ?? undefined,
-        measured_ph: data.measured_ph ?? undefined,
-        volume_liters: data.volume_liters ?? undefined,
+        ...values,
+        client_event_id: eventIds.idFor(entry, JSON.stringify(values)),
       });
+      eventIds.done(entry);
+      setUnresolved(false);
       setResult(response);
       notification.success(t('pages.wateringSchedule.confirm'));
       onConfirmed();
     } catch (err) {
-      handleError(err, applyFieldViolation);
+      eventIds.failed(entry, err);
+      setUnresolved(eventIds.unresolved(entry) !== null);
+      handleError(err, lostBefore, applyFieldViolation);
     } finally {
       setSaving(false);
     }
@@ -112,7 +139,7 @@ export default function WateringConfirmDialog({
 
   return (
     <FormDialog control={control} fullScreen={fullScreen} open={open}
-      onClose={handleClose}
+      onClose={saving ? undefined : handleClose}
       maxWidth="sm"
       fullWidth
       data-testid="watering-confirm-dialog"
@@ -151,6 +178,20 @@ export default function WateringConfirmDialog({
             <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
               {t('pages.wateringSchedule.confirmDescription')}
             </Typography>
+            {unresolved && (
+              <Alert
+                severity="warning"
+                sx={{ mb: 2 }}
+                data-testid="watering-confirm-unresolved"
+                action={
+                  <Button color="inherit" size="small" onClick={handleNewWatering} disabled={saving} data-testid="watering-confirm-new-button">
+                    {t('pages.wateringSchedule.confirmNew')}
+                  </Button>
+                }
+              >
+                {t('pages.wateringSchedule.confirmUnresolved')}
+              </Alert>
+            )}
             <FormRow>
               <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 0.5, flex: 1 }}>
                 <FormNumberField

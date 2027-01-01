@@ -37,6 +37,7 @@ from tests.integration.test_tenant_export_roundtrip import (  # noqa: F401 - the
     source,
     target,
 )
+from tests.support.plant_identity_world import ME, service_over
 
 pytestmark = [
     pytest.mark.usefixtures("arango_db"),
@@ -164,9 +165,11 @@ def test_a_phase_another_species_reads_does_not_travel_as_the_gardens(source, tm
 def test_a_failure_after_any_write_leaves_the_database_as_it_was(source, target, tmp_path, monkeypatch) -> None:  # noqa: F811
     """The write commits and the client sees an error: the run does not know these keys, the rollback still finds them.
 
-    Every write step of the import fails once, and every collection is compared with before.
+    Every write step of the import fails once, and every collection is compared with before. The plant has a profile,
+    whose import also writes a log row that is in no archive.
     """
-    _garden_with_own_species(source)
+    garden = _garden_with_own_species(source)
+    service_over(source).create(garden["plant"], {"public_slug": "own-tomato"}, tenant_key=A, actor=ME)
     archive, _ = _exported(source, tmp_path)
     service = _service(target, tmp_path / "dst")
     checked = _prechecked(service, archive)
@@ -201,7 +204,9 @@ def test_a_failure_after_any_write_leaves_the_database_as_it_was(source, target,
         left = {name: after[name].keys() ^ before[name].keys() for name in after if name not in records}
         assert {name: keys for name, keys in left.items() if keys} == {}, calls[-1]
         failed.append(calls[-1])
-    assert set(_BELOW) | {"species", "has_lifecycle", "consists_of"} <= set(failed)
+    assert {*_BELOW, "species", "has_lifecycle", "consists_of", "plant_identities", "social_audit_events"} <= set(
+        failed
+    )
 
 
 # ── a forged archive ───────────────────────────────────────────────────

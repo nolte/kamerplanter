@@ -5636,6 +5636,8 @@ export interface WateringConfirmRequest {
   run_key: string;
   task_key: string;
   channel_id?: string;
+  /** One id per watering, kept over repeats: the server stores it once (#3493). */
+  client_event_id?: string;
   measured_ec?: number;
   measured_ph?: number;
   volume_liters?: number;
@@ -5646,6 +5648,8 @@ export interface WateringQuickConfirmRequest {
   run_key: string;
   task_key: string;
   channel_id?: string;
+  /** One id per watering, kept over repeats: the server stores it once (#3493). */
+  client_event_id?: string;
 }
 
 export interface WateringConfirmResponse {
@@ -6090,6 +6094,7 @@ export type EntitlementDimension =
   | 'service_accounts'
   | 'storage_mb'
   | 'photos_per_instance'
+  | 'plant_identities'
   | 'ai_calls_per_user_day'
   | 'ai_calls_per_tenant_day'
   | 'ai_tokens_per_tenant_day';
@@ -6097,7 +6102,7 @@ export type EntitlementDimension =
 /**
  * The limits of a plan. `null` (or absent) = **the instance setting**; `0` = **unlimited** for
  * `storage_mb` / `photos_per_instance` and **budget off** (no limit) for the three AI budgets —
- * never "nothing allowed". `members` and `service_accounts` are at least 1.
+ * never "nothing allowed". `members`, `service_accounts` and `plant_identities` are at least 1.
  */
 export type PlanLimits = Partial<Record<EntitlementDimension, number | null>>;
 

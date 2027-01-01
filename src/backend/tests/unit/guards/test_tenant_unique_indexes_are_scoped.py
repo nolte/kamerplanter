@@ -58,6 +58,14 @@ DECLARED: dict[tuple[str, tuple[str, ...]], str] = {
         "hash of a secret feed token; the subscription URL carries only the token and is resolved "
         "without a tenant (CalendarFeedRepository.get_by_token_hash), so it must be unique globally"
     ),
+    (col.PLANT_IDENTITIES, ("held_slugs[*]",)): (
+        "the addresses of plant profiles: one of them names one profile of the installation, not of a garden "
+        "(REQ-055 PS-PI-010, F-39); whoever holds a taken one gets the same answer"
+    ),
+    (col.PLANT_IDENTITIES, ("public_slug",)): "the address in use, as held_slugs[*]; found without a garden (F-42)",
+    (col.PLANT_IDENTITIES, ("plant_instance_key",)): (
+        "one profile for each plant; a plant belongs to one garden and the service checks it before the write"
+    ),
     (col.INVITATIONS, ("token_hash",)): (
         "hash of a secret invitation token; the accept link carries only the token and is "
         "resolved before any tenant is known"

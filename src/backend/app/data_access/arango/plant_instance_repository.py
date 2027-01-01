@@ -1,16 +1,18 @@
-from collections.abc import Collection
+from collections.abc import Callable, Collection
 from typing import Any, cast
 
 from arango.cursor import Cursor
 from arango.database import StandardDatabase
+from pydantic import BaseModel
 
-from app.common.datetimes import replace_year, today_utc
+from app.common.datetimes import now_utc, replace_year, today_utc
 from app.common.enums import TaskStatus, TerminationType
 from app.common.types import PlantID, SlotKey
 from app.data_access.arango import collections as col
 from app.data_access.arango.base_repository import BaseArangoRepository, FilterTriple
 from app.data_access.arango.document_reads import get_document
 from app.data_access.arango.graph_edges import edges_touching, remove_edges
+from app.data_access.arango.plant_identity_lifecycle import PROFILE_WRITE, archive_profiles_of, delete_profile_of
 from app.data_access.arango.tenant_scope import readable_or_null
 from app.data_access.arango.transactions import lock_timeout_as_conflict, stream_transaction
 from app.domain.interfaces.plant_instance_repository import IPlantInstanceRepository
@@ -29,7 +31,7 @@ _READABLE_STORED_CULTIVAR = readable_or_null(doc_var="stored_cultivar")
 #: Every named-graph edge that can end at a plant — derived, so a relation registered later goes with the plant (#2560).
 _PLANT_EDGES = edges_touching(col.PLANT_INSTANCES)
 _PLANT_DELETE_WRITE: tuple[str, ...] = tuple(
-    dict.fromkeys((col.PLANT_INSTANCES, col.PLANT_EVENTS, *(e for e, _ in _PLANT_EDGES)))
+    dict.fromkeys((col.PLANT_INSTANCES, col.PLANT_EVENTS, *PROFILE_WRITE, *(e for e, _ in _PLANT_EDGES)))
 )
 
 
@@ -138,6 +140,42 @@ class ArangoPlantInstanceRepository(BaseArangoRepository[PlantInstance], IPlantI
         untouched = PlantInstance.model_fields.keys() - set(fields)
         return cast(PlantInstance, self._wrap(self._update_doc(key, plant, untouched=untouched)))
 
+    def _update_doc(
+        self,
+        key: str,
+        model: BaseModel,
+        *,
+        untouched: Collection[str] = (),
+        merged: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """As inherited; a write that takes the plant out of the garden archives its profile with it."""
+
+        def write(repo: BaseArangoRepository[PlantInstance]) -> dict[str, Any]:
+            return BaseArangoRepository._update_doc(repo, key, model, untouched=untouched, merged=merged)
+
+        leaves = "removed_on" not in untouched and getattr(model, "removed_on", None) is not None
+        return self._with_profile(key, write) if leaves else write(self)
+
+    def _update_doc_fields(self, key: str, fields: dict[str, Any]) -> dict[str, Any]:
+        """See :meth:`_update_doc`."""
+
+        def write(repo: BaseArangoRepository[PlantInstance]) -> dict[str, Any]:
+            return BaseArangoRepository._update_doc_fields(repo, key, fields)
+
+        return self._with_profile(key, write) if fields.get("removed_on") is not None else write(self)
+
+    def _with_profile(
+        self, key: PlantID, write: Callable[[BaseArangoRepository[PlantInstance]], dict[str, Any]]
+    ) -> dict[str, Any]:
+        """Run ``write`` and archive the plant's profile, both or neither (REQ-055 PS-PI-015)."""
+        with (
+            lock_timeout_as_conflict("plant_instance"),
+            stream_transaction(self._db, write=(col.PLANT_INSTANCES, *PROFILE_WRITE), entity="plant_instance") as txn,
+        ):
+            written = write(ArangoPlantInstanceRepository(cast(StandardDatabase, txn)))
+            archive_profiles_of(txn, [key], now=now_utc())
+        return written
+
     def increment_chill_days(self, key: PlantID) -> int | None:
         """One AQL statement: the liveness check and the increment cannot be interleaved (#1970)."""
         query = (
@@ -177,6 +215,7 @@ class ArangoPlantInstanceRepository(BaseArangoRepository[PlantInstance], IPlantI
                 "FOR e IN @@events FILTER e.plant_instance_key == @key REMOVE e IN @@events",
                 bind_vars={"@events": col.PLANT_EVENTS, "key": key},
             )
+            delete_profile_of(txn, key, now=now_utc())
             txn.collection(col.PLANT_INSTANCES).delete(key)
         return True
 

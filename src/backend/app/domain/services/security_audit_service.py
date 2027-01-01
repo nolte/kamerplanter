@@ -27,6 +27,7 @@ import structlog
 
 from app.common.enums import SecurityAuditAction, SecurityAuditVia
 from app.common.log_privacy import log_subject, log_tenant
+from app.common.request_context import current_request_id
 from app.domain.interfaces.security_audit_repository import ISecurityAuditRepository
 from app.domain.models.plan import PlanLimitChange
 from app.domain.models.security_audit import SecurityAuditEntry
@@ -107,7 +108,7 @@ class SecurityAuditService:
             new_role=new_role,
             old_scopes=old_scopes,
             new_scopes=new_scopes,
-            request_id=_current_request_id(),
+            request_id=current_request_id(),
             created_at=datetime.now(UTC),
         )
 
@@ -144,7 +145,7 @@ class SecurityAuditService:
                 via=via,
                 actor_user_key=actor_user_key,
                 target_user_key=target_user_key,
-                request_id=_current_request_id(),
+                request_id=current_request_id(),
                 created_at=datetime.now(UTC),
             )
         )
@@ -176,7 +177,7 @@ class SecurityAuditService:
                 plan_key=plan_key,
                 archive_sha256=archive_sha256,
                 outcome=outcome,
-                request_id=_current_request_id(),
+                request_id=current_request_id(),
                 created_at=datetime.now(UTC),
             )
         )
@@ -204,7 +205,7 @@ class SecurityAuditService:
                 plan_key=plan_key,
                 changed_fields=changed_fields,
                 limit_changes=limit_changes,
-                request_id=_current_request_id(),
+                request_id=current_request_id(),
                 created_at=datetime.now(UTC),
             )
         )
@@ -234,7 +235,7 @@ class SecurityAuditService:
                 platform_admin_granted=platform_admin_granted,
                 step_up_method=step_up_method,
                 reason=reason,
-                request_id=_current_request_id(),
+                request_id=current_request_id(),
                 created_at=datetime.now(UTC),
             )
         )
@@ -250,7 +251,7 @@ class SecurityAuditService:
                 actor_user_key=system_user_key,
                 target_user_key=system_user_key,
                 revoked_counts=revoked_counts,
-                request_id=_current_request_id(),
+                request_id=current_request_id(),
                 created_at=datetime.now(UTC),
             )
         )
@@ -262,8 +263,3 @@ class SecurityAuditService:
 
     def list_recent(self, *, tenant_key: str | None = None, limit: int = 100) -> list[SecurityAuditEntry]:
         return self._repo.list_recent(tenant_key=tenant_key, limit=max(1, min(limit, MAX_READ_LIMIT)))
-
-
-def _current_request_id() -> str | None:
-    value = structlog.contextvars.get_contextvars().get("request_id")
-    return str(value) if value else None

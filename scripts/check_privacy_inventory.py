@@ -275,7 +275,9 @@ NOT_PERSISTED_MODELS: dict[str, str] = {
 #: 88 after #3473: 92 measured (who a task's due reminder goes to; who triggered and who lifted an emergency stop,
 #: #3471).
 #: 90 after F-25 (REQ-055): 93 measured (who acted, on a plant event).
-MIN_USER_REFERENCE_FIELDS = 90
+#: 94 after F-39 (REQ-055): 97 measured, 95 before it (who created a plant profile, and who acted, on a
+#: row of its log).
+MIN_USER_REFERENCE_FIELDS = 94
 
 
 def _class_list_calls(tree: ast.AST, class_name: str, attr: str) -> list[ast.Call]:

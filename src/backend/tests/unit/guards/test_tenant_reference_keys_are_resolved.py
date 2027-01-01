@@ -300,6 +300,10 @@ _REFERENCE_FIELDS: dict[str, str] = {
     # REQ-055 §11 (F-25): derived from stored source documents, no request carries them; the plant is resolved under
     # the tenant the source states (`ArangoPlantEventRepository.apply`).
     "plant_event.PlantEvent.plant_instance_key": _V,
+    # REQ-055 F-39: the plant is loaded and its tenant compared before every read and write (PlantIdentityService),
+    # and once more inside the creating transaction; the former key is copied from it.
+    "plant_identity.PlantIdentity.plant_instance_key": _V,
+    "plant_identity.PlantIdentity.former_plant_instance_key": _I,
     "plant_event.EventDraft.target_keys": _N,
     "plant_event.EventDraft.slot_keys": _N,
     "plant_event.EventDraft.location_keys": _N,

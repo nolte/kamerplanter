@@ -1,0 +1,328 @@
+"""The profile a garden gives one of its plants (REQ-055 §9, §17.5, §23.1; F-39)."""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping
+from functools import partial
+from itertools import islice
+from typing import Any
+
+import structlog
+
+from app.common.datetimes import now_utc
+from app.common.enums import (
+    EntitlementDimension,
+    IdentityStatus,
+    IdentityVisibility,
+    OldSlugMode,
+    VisibilityRestriction,
+)
+from app.common.exceptions import (
+    DuplicateError,
+    IdentityConfirmSlugMismatchError,
+    IdentityMissingError,
+    IdentityPublicProfilesDisabledError,
+    IdentityRegulatedSpeciesError,
+    IdentitySlugTakenError,
+    PlantIdentityAddressLimitError,
+    WriteConflictError,
+)
+from app.common.log_privacy import log_tenant
+from app.common.tenant_guard import verify_tenant_ownership
+from app.common.types import PlantInstanceKey, SpeciesKey, TenantKey
+from app.domain.engines.plant_identity_engine import SUGGESTIONS, PlantIdentityEngine
+from app.domain.interfaces.plant_identity_repository import IPlantIdentityRepository
+from app.domain.interfaces.plant_instance_repository import IPlantInstanceRepository
+from app.domain.interfaces.species_repository import ISpeciesRepository
+from app.domain.models.plant_identity import IdentityChange, IdentityRow, IdentityView, PlantIdentity
+from app.domain.models.plant_instance import PlantInstance
+from app.domain.models.species_names import localized_vernacular_name
+from app.domain.models.user import User
+from app.domain.services.entitlement_service import EntitlementService
+from app.domain.services.species_visibility import readable_species
+from app.domain.services.step_up_service import StepUpVerifier, echo_matches
+
+logger = structlog.get_logger(__name__)
+
+#: How often a proposed address that somebody else took meanwhile is replaced by the next one.
+_PROPOSAL_ATTEMPTS = 3
+#: How many candidates are looked up at once for three free ones.
+_CANDIDATES_PER_READ = 12
+
+
+class PlantIdentityService:
+    def __init__(
+        self,
+        repo: IPlantIdentityRepository,
+        plant_repo: IPlantInstanceRepository,
+        species_repo: ISpeciesRepository,
+        entitlements: EntitlementService,
+        step_up_verifier: StepUpVerifier,
+        *,
+        public_profiles_enabled: bool,
+        allow_regulated_species: bool,
+        sign_in_required: bool,
+    ) -> None:
+        self._repo = repo
+        self._plants = plant_repo
+        self._species = species_repo
+        self._entitlements = entitlements
+        self._step_up_verifier = step_up_verifier
+        self._public_profiles_enabled = public_profiles_enabled
+        self._allow_regulated = allow_regulated_species
+        self._sign_in_required = sign_in_required
+
+    # ── Read ──────────────────────────────────────────────────────────
+
+    def get(self, plant_key: PlantInstanceKey, *, tenant_key: TenantKey) -> IdentityView:
+        self._own_plant(plant_key, tenant_key)
+        row = self._repo.get_for_plant(plant_key, tenant_key=tenant_key)
+        if row is None:
+            raise IdentityMissingError
+        return self._view(row)
+
+    def list_window(
+        self,
+        *,
+        tenant_key: TenantKey,
+        status: IdentityStatus | None = None,
+        visibility: IdentityVisibility | None = None,
+        offset: int = 0,
+        limit: int = 50,
+    ) -> list[IdentityView]:
+        rows = self._repo.list_window(
+            tenant_key=tenant_key, status=status, visibility=visibility, offset=offset, limit=limit
+        )
+        return [self._view(row) for row in rows]
+
+    def suggest_slugs(
+        self, display_name: str, species_key: SpeciesKey | None, *, tenant_key: TenantKey, language: str
+    ) -> list[str]:
+        """Three free addresses. Free now: whether one is still free is decided when the profile is stored."""
+        return self._free_slugs(display_name, self._common_name(species_key, tenant_key, language))
+
+    # ── Write ─────────────────────────────────────────────────────────
+
+    def create(
+        self, plant_key: PlantInstanceKey, values: Mapping[str, Any], *, tenant_key: TenantKey, actor: User
+    ) -> IdentityView:
+        """Give the plant a profile: active, and seen by its garden only (PS-PI-001).
+
+        ``values`` holds the fields that were sent; one that was not gets its default, one sent empty stays empty.
+
+        Raises:
+            NotFoundError: the plant does not exist or belongs to another garden.
+            IdentityPlantRemovedError: the plant is no longer in the garden.
+            IdentityExistsError: the plant has a profile.
+            IdentitySlugTakenError: somebody has the address that was asked for.
+            PlantIdentityLimitReachedError: the garden's quota is used up.
+            PlantIdentityAddressLimitError: its deleted profiles hold as many addresses as the quota admits profiles.
+        """
+        plant = self._own_plant(plant_key, tenant_key)
+        language = values.get("language") or PlantIdentityEngine.language_of(actor.locale)
+        common_name = self._common_name(plant.species_key, tenant_key, language)
+        base: dict[str, Any] = {
+            "tenant_key": tenant_key,
+            "plant_instance_key": plant_key,
+            "created_by": actor.key,
+            "display_name": PlantIdentityEngine.first_name(plant.plant_name, common_name, plant.instance_id),
+            "since_date": plant.planted_on,
+            "language": language,
+            **{name: value for name, value in values.items() if name != "public_slug"},
+        }
+        wished = values.get("public_slug")
+        if wished is not None:
+            PlantIdentityEngine.require_valid_slug(wished)
+        row = self._store_new(base, wished, common_name)
+        logger.info("social_identity_created", tenant=log_tenant(tenant_key))
+        return self._view(row)
+
+    def _store_new(self, base: dict[str, Any], wished: str | None, common_name: str | None) -> IdentityRow:
+        for attempt in range(1, _PROPOSAL_ATTEMPTS + 1):
+            slug = wished or self._free_slugs(base["display_name"], common_name)[0]
+            identity = PlantIdentity.model_validate({**base, "public_slug": slug})
+            try:
+                return self._repo.create(identity, admit=partial(self._admit, base["tenant_key"]))
+            except (DuplicateError, WriteConflictError) as exc:
+                self._require_taken(slug, exc)
+                if wished is not None or attempt == _PROPOSAL_ATTEMPTS:
+                    raise self._taken(base["display_name"], common_name) from exc
+        raise AssertionError("unreachable")  # pragma: no cover
+
+    def update(
+        self, plant_key: PlantInstanceKey, values: Mapping[str, Any], *, tenant_key: TenantKey, actor: User
+    ) -> IdentityView:
+        """Set exactly the fields sent; ``None`` empties one. The address stays (PS-PI-011)."""
+        return self._change(
+            plant_key,
+            lambda row: PlantIdentityEngine.change_fields(row.identity, values),
+            tenant_key=tenant_key,
+            actor=actor,
+        )
+
+    def change_slug(
+        self,
+        plant_key: PlantInstanceKey,
+        slug: str,
+        *,
+        old_slug_mode: OldSlugMode,
+        tenant_key: TenantKey,
+        actor: User,
+    ) -> IdentityView:
+        """PS-PI-011, PS-PI-016. Raises like :meth:`create`, and ``IdentitySlugChangeLimitError``."""
+        plant = self._own_plant(plant_key, tenant_key)
+        name = ""
+
+        def changed(row: IdentityRow) -> IdentityChange:
+            nonlocal name
+            name = row.identity.display_name or ""
+            return PlantIdentityEngine.change_slug(row.identity, slug, old_slug_mode=old_slug_mode, now=now_utc())
+
+        try:
+            return self._change(plant_key, changed, tenant_key=tenant_key, actor=actor)
+        except (DuplicateError, WriteConflictError, IdentitySlugTakenError) as exc:
+            self._require_taken(slug, exc)
+            raise self._taken(name, self._common_name(plant.species_key, tenant_key, actor.locale)) from exc
+
+    def set_visibility(
+        self,
+        plant_key: PlantInstanceKey,
+        visibility: IdentityVisibility,
+        *,
+        allow_indexing: bool,
+        tenant_key: TenantKey,
+        actor: User,
+    ) -> IdentityView:
+        """Choose who may see the profile. Refused above ``internal`` for cannabis and while no page exists."""
+
+        def changed(row: IdentityRow) -> IdentityChange:
+            if visibility != IdentityVisibility.INTERNAL:
+                self._refuse_restricted(row)
+            return PlantIdentityEngine.change_visibility(
+                row.identity, visibility, allow_indexing=allow_indexing, now=now_utc()
+            )
+
+        return self._change(plant_key, changed, tenant_key=tenant_key, actor=actor)
+
+    def set_status(
+        self, plant_key: PlantInstanceKey, status: IdentityStatus, *, tenant_key: TenantKey, actor: User
+    ) -> IdentityView:
+        """Pause, resume or archive (§9.5)."""
+        return self._change(
+            plant_key,
+            lambda row: PlantIdentityEngine.change_status(row.identity, status, plant_removed=row.plant_removed),
+            tenant_key=tenant_key,
+            actor=actor,
+        )
+
+    def delete(
+        self,
+        plant_key: PlantInstanceKey,
+        *,
+        confirm_slug: str,
+        tenant_key: TenantKey,
+        requester: User,
+        current_password: str | None,
+        step_up_code: str | None,
+        step_up_token: str | None,
+        authenticated_with_api_key: bool,
+        client_ip: str | None,
+    ) -> None:
+        """Delete the profile for good, confirmed by its address and the requester's step-up (PS-SEC-014).
+
+        In light mode nobody signs in, so there is no sign-in to confirm: the typed address is enough there (operator
+        decision 2027-01-01). The addresses stay blocked for 90 days; the plant can have a new profile at once, which
+        is blocked when this one was.
+        """
+        identity = self.get(plant_key, tenant_key=tenant_key).identity
+        if not echo_matches(confirm_slug, identity.address):
+            raise IdentityConfirmSlugMismatchError
+        if self._sign_in_required:
+            self._step_up_verifier.verify(
+                requester,
+                action="plant_identity_deletion",
+                target=identity.key or "",
+                echo_ok=True,
+                password=current_password,
+                code=step_up_code,
+                reauth_token=step_up_token,
+                authenticated_with_api_key=authenticated_with_api_key,
+                client_ip=client_ip,
+            )
+
+        def deleted(row: IdentityRow) -> IdentityChange:
+            if row.identity.key != identity.key:  # another profile meanwhile: not the one that was confirmed
+                raise IdentityMissingError
+            return PlantIdentityEngine.tombstone(row.identity, now=now_utc())
+
+        self._change(plant_key, deleted, tenant_key=tenant_key, actor=requester)
+        logger.info("social_identity_deleted", tenant=log_tenant(tenant_key))
+
+    # ── Helpers ───────────────────────────────────────────────────────
+
+    def _change(
+        self,
+        plant_key: PlantInstanceKey,
+        change: Callable[[IdentityRow], IdentityChange],
+        *,
+        tenant_key: TenantKey,
+        actor: User,
+    ) -> IdentityView:
+        self._own_plant(plant_key, tenant_key)
+        return self._view(self._repo.change(plant_key, change, tenant_key=tenant_key, actor_key=actor.key or ""))
+
+    def _own_plant(self, plant_key: PlantInstanceKey, tenant_key: TenantKey) -> PlantInstance:
+        """A plant of another garden answers like one that does not exist."""
+        plant = self._plants.get_or_raise(plant_key)
+        verify_tenant_ownership(plant, tenant_key, "PlantInstance")
+        return plant
+
+    def _admit(self, tenant_key: TenantKey, projected: int, given_up_addresses: int) -> None:
+        """Deleted profiles cost no quota but keep their addresses from everybody: these have the same limit."""
+        limit = self._entitlements.require(tenant_key, EntitlementDimension.PLANT_IDENTITIES, projected=projected)
+        if limit is not None and given_up_addresses >= limit:
+            raise PlantIdentityAddressLimitError(limit)
+
+    def _restriction(self, row: IdentityRow) -> VisibilityRestriction | None:
+        return PlantIdentityEngine.restriction(
+            row.scientific_name,
+            row.other_names,
+            allow_regulated=self._allow_regulated,
+            public_profiles_enabled=self._public_profiles_enabled,
+        )
+
+    def _refuse_restricted(self, row: IdentityRow) -> None:
+        match self._restriction(row):
+            case VisibilityRestriction.REGULATED_SPECIES:
+                raise IdentityRegulatedSpeciesError
+            case VisibilityRestriction.PUBLIC_PROFILES_DISABLED:
+                raise IdentityPublicProfilesDisabledError
+
+    def _view(self, row: IdentityRow) -> IdentityView:
+        restriction = self._restriction(row)
+        return IdentityView(
+            row.identity, PlantIdentityEngine.effective_visibility(row.identity, restriction), restriction
+        )
+
+    def _common_name(self, species_key: SpeciesKey | None, tenant_key: TenantKey, language: str) -> str | None:
+        species = readable_species(self._species, species_key, tenant_key) if species_key else None
+        if species is None:
+            return None
+        return localized_vernacular_name(species.common_names, species.common_names_i18n, language)
+
+    def _require_taken(self, slug: str, exc: Exception) -> None:
+        """A write conflict can also come from another change of the same profile: then it stays a conflict (409)."""
+        if isinstance(exc, WriteConflictError) and not self._repo.taken_slugs([slug]):
+            raise exc
+
+    def _free_slugs(self, display_name: str, common_name: str | None) -> list[str]:
+        candidates = PlantIdentityEngine.slug_candidates(display_name, common_name)
+        free: list[str] = []
+        while len(free) < SUGGESTIONS:
+            batch = list(islice(candidates, _CANDIDATES_PER_READ))
+            taken = self._repo.taken_slugs(batch)
+            free.extend(slug for slug in batch if slug not in taken)
+        return free[:SUGGESTIONS]
+
+    def _taken(self, display_name: str, common_name: str | None) -> IdentitySlugTakenError:
+        return IdentitySlugTakenError(self._free_slugs(display_name, common_name))

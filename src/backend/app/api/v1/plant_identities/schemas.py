@@ -1,0 +1,256 @@
+from __future__ import annotations
+
+from datetime import date, datetime
+from typing import Any, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from app.api.v1.auth.schemas import CredentialStepUp
+from app.common.enums import (
+    DatePrecision,
+    IdentityStatus,
+    IdentityStatusReason,
+    IdentityVisibility,
+    LocationDisclosure,
+    OldSlugMode,
+    SlugEntryMode,
+    VisibilityRestriction,
+)
+from app.domain.models.plant_identity import (
+    MAX_LINKS,
+    AmbienceText,
+    Bio,
+    DisplayName,
+    IdentityLink,
+    IdentityView,
+    LanguageTag,
+    LocationLabel,
+    OriginText,
+)
+
+_ADDRESS = "3 to 40 characters: lower-case letters, digits and single hyphens. Unique across the installation."
+
+#: Fields that always have a value: ``null`` is refused, leaving them out keeps or defaults them.
+_NEVER_NULL = (
+    "display_name",
+    "since_precision",
+    "show_cultivar",
+    "age_display",
+    "show_lifespan",
+    "location_disclosure",
+    "links",
+    "language",
+    "og_preview_enabled",
+    "show_year_review",
+    "show_before_after",
+)
+
+
+class IdentityUpdate(BaseModel):
+    """The fields of a profile. Only those sent are written; `null` empties a field that can be empty.
+
+    There is no field for a profile photo or a title image yet: naming one is refused like any unknown field.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        json_schema_extra={"examples": [{"display_name": "Mona", "bio": "Fensterblatt mit Charakter."}]},
+    )
+
+    display_name: DisplayName | None = Field(
+        default=None, description="Never `null`. When creating: the plant's name, else the common name of its species."
+    )
+    bio: Bio | None = Field(default=None, description="Plain text.")
+    ambience_text: AmbienceText | None = Field(default=None, description='Where it stands, e.g. "Ostfenster, hell".')
+    origin_text: OriginText | None = Field(default=None, description='Where it comes from, e.g. "a cutting".')
+    since_date: date | None = Field(default=None, description="When creating: the day the plant was planted.")
+    since_precision: DatePrecision | None = Field(default=None, description="Never `null`. `month` when creating.")
+    show_cultivar: bool | None = Field(default=None, description="Never `null`. `true` when creating.")
+    age_display: bool | None = Field(default=None, description="Never `null`. `true` when creating.")
+    show_lifespan: bool | None = Field(default=None, description="Never `null`. `true` when creating.")
+    location_disclosure: LocationDisclosure | None = Field(
+        default=None, description="How closely the profile says where the plant lives. Never `null`; `none` at first."
+    )
+    location_label: LocationLabel | None = Field(default=None, description="The place as the profile names it.")
+    links: list[IdentityLink] | None = Field(
+        default=None, max_length=MAX_LINKS, description="Never `null`; `[]` empties it."
+    )
+    language: LanguageTag | None = Field(
+        default=None, description="BCP 47. Never `null`. When creating: the language of the account."
+    )
+    og_preview_enabled: bool | None = Field(default=None, description="Never `null`. `false` when creating.")
+    show_year_review: bool | None = Field(default=None, description="Never `null`. `false` when creating.")
+    show_before_after: bool | None = Field(default=None, description="Never `null`. `false` when creating.")
+
+    @field_validator(*_NEVER_NULL)
+    @classmethod
+    def _always_has_a_value(cls, value: Any) -> Any:
+        """Runs only for a field that was sent."""
+        if value is None:
+            raise ValueError("cannot be null; leave it out to keep it")
+        return value
+
+    def sent(self) -> dict[str, Any]:
+        """The fields of the request and nothing else, an explicit ``null`` included."""
+        return {name: getattr(self, name) for name in self.model_fields_set}
+
+
+class IdentityCreate(IdentityUpdate):
+    """Everything is optional. The profile starts active and is seen by its garden only."""
+
+    public_slug: str | None = Field(
+        default=None, max_length=100, description=f"{_ADDRESS} Left out: a free one is made from the names."
+    )
+
+    @field_validator("public_slug")
+    @classmethod
+    def _slug_is_text(cls, value: str | None) -> str | None:
+        if value is None:
+            raise ValueError("cannot be null; leave it out to get a proposed address")
+        return value
+
+
+class IdentitySlugChange(BaseModel):
+    model_config = ConfigDict(extra="forbid", json_schema_extra={"examples": [{"public_slug": "monstera-mona"}]})
+
+    public_slug: str = Field(max_length=100, description=_ADDRESS)
+    old_slug_mode: OldSlugMode = Field(
+        default=OldSlugMode.REDIRECT,
+        description="`redirect`: the old address leads to the new one for a year. `invalidate`: it stops working "
+        "at once and stays blocked for 90 days.",
+    )
+
+
+class IdentityVisibilityChange(BaseModel):
+    model_config = ConfigDict(extra="forbid", json_schema_extra={"examples": [{"visibility": "internal"}]})
+
+    visibility: IdentityVisibility
+    allow_indexing: bool = Field(default=False, description="Whether search engines may list it; only with `public`.")
+
+
+class IdentityStatusChange(BaseModel):
+    model_config = ConfigDict(extra="forbid", json_schema_extra={"examples": [{"status": "archived"}]})
+
+    status: Literal[IdentityStatus.ACTIVE, IdentityStatus.PAUSED, IdentityStatus.ARCHIVED]
+
+
+class IdentityDelete(CredentialStepUp):
+    """The address of the profile, typed, and the requester's step-up (``plant_identity_deletion``).
+
+    In light mode the step-up is not asked for.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        json_schema_extra={
+            "examples": [{"confirm_slug": "mona-monstera", "current_password": "<your own current password>"}]
+        },
+    )
+
+    confirm_slug: str = Field(max_length=100, description="The current address of the profile.")
+
+
+class SlugSuggestionsResponse(BaseModel):
+    model_config = ConfigDict(
+        json_schema_extra={"examples": [{"suggestions": ["mona-monstera", "mona-monstera-2", "mona-monstera-3"]}]}
+    )
+
+    suggestions: list[str] = Field(description="Three addresses that are free now, best first.")
+
+
+class SlugHistoryResponse(BaseModel):
+    model_config = ConfigDict(
+        json_schema_extra={
+            "examples": [{"slug": "mona", "mode": "redirect", "valid_until": "2027-12-31T09:30:00+00:00"}]
+        }
+    )
+
+    slug: str
+    mode: SlugEntryMode = Field(description="`redirect`: leads to the current address. `blocked`: leads nowhere.")
+    valid_until: datetime = Field(description="After this the address is free for anybody.")
+
+
+class IdentityResponse(BaseModel):
+    model_config = ConfigDict(
+        json_schema_extra={
+            "examples": [
+                {
+                    "key": "48213",
+                    "plant_instance_key": "47110",
+                    "public_slug": "mona-monstera",
+                    "slug_history": [],
+                    "display_name": "Mona",
+                    "bio": "Fensterblatt mit Charakter.",
+                    "ambience_text": "Ostfenster, hell",
+                    "origin_text": None,
+                    "since_date": "2023-04-01",
+                    "since_precision": "month",
+                    "show_cultivar": True,
+                    "age_display": True,
+                    "show_lifespan": True,
+                    "location_disclosure": "none",
+                    "location_label": None,
+                    "links": [],
+                    "language": "de",
+                    "og_preview_enabled": False,
+                    "show_year_review": False,
+                    "show_before_after": False,
+                    "visibility": "internal",
+                    "effective_visibility": "internal",
+                    "visibility_restriction": "public_profiles_disabled",
+                    "allow_indexing": False,
+                    "status": "active",
+                    "status_reason": None,
+                    "created_at": "2026-12-31T09:30:00+00:00",
+                    "updated_at": "2026-12-31T09:30:00+00:00",
+                    "published_at": None,
+                }
+            ]
+        }
+    )
+
+    key: str
+    plant_instance_key: str
+    public_slug: str
+    slug_history: list[SlugHistoryResponse]
+    display_name: str
+    bio: str | None
+    ambience_text: str | None
+    origin_text: str | None
+    since_date: date | None
+    since_precision: DatePrecision
+    show_cultivar: bool
+    age_display: bool
+    show_lifespan: bool
+    location_disclosure: LocationDisclosure
+    location_label: str | None
+    links: list[IdentityLink]
+    language: str
+    og_preview_enabled: bool
+    show_year_review: bool
+    show_before_after: bool
+    visibility: IdentityVisibility = Field(description="The level that was chosen.")
+    effective_visibility: IdentityVisibility = Field(
+        description="The level that applies. `internal` whenever `visibility_restriction` is set."
+    )
+    visibility_restriction: VisibilityRestriction | None = Field(
+        description="Why the profile cannot be seen outside its garden: a cannabis plant, or no page that "
+        "shows profiles. `null`: nothing stands in the way."
+    )
+    allow_indexing: bool
+    status: IdentityStatus
+    status_reason: IdentityStatusReason | None
+    created_at: datetime
+    updated_at: datetime
+    published_at: datetime | None
+
+
+def identity_to_response(view: IdentityView) -> IdentityResponse:
+    """Never the secret part of the link to an unlisted profile, nor who created it (REQ-055 §9.2)."""
+    return IdentityResponse.model_validate(
+        {
+            **view.identity.model_dump(include=set(IdentityResponse.model_fields)),
+            "effective_visibility": view.effective_visibility,
+            "visibility_restriction": view.restriction,
+        }
+    )

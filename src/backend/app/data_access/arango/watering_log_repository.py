@@ -6,7 +6,10 @@ from arango.database import StandardDatabase
 from app.common.source_changes import SourceAction
 from app.data_access.arango import collections as col
 from app.data_access.arango.base_repository import BaseArangoRepository
+from app.data_access.arango.client_event_tombstones import record_tombstone_in
+from app.data_access.arango.document_reads import get_document
 from app.data_access.arango.fertilizer_repository import visible_fertilizer_labels
+from app.data_access.arango.transactions import StreamTransaction
 from app.domain.interfaces.watering_log_repository import IWateringLogRepository
 from app.domain.models.watering_log import WateringLog
 
@@ -35,25 +38,17 @@ class ArangoWateringLogRepository(BaseArangoRepository[WateringLog], IWateringLo
 
         log_id = f"{col.WATERING_LOGS}/{created.key}"
 
-        # Create LOG_SLOT edges (WateringLog -> Slot)
-        for slot_key in log.slot_keys:
-            slot_id = f"{col.SLOTS}/{slot_key}"
-            self.create_edge(col.LOG_SLOT, log_id, slot_id)
-
-        # Create LOG_PLANT edges (WateringLog -> PlantInstance)
-        for plant_key in log.plant_keys:
-            plant_id = f"{col.PLANT_INSTANCES}/{plant_key}"
-            self.create_edge(col.LOG_PLANT, log_id, plant_id)
-
-        # Create LOG_FERTILIZER edges (WateringLog -> Fertilizer)
-        for fert in log.fertilizers_used:
-            fert_id = f"{col.FERTILIZERS}/{fert.fertilizer_key}"
-            self.create_edge(
-                col.LOG_FERTILIZER,
-                log_id,
-                fert_id,
-                {"ml_per_liter": fert.ml_per_liter},
-            )
+        self.insert_edges(col.LOG_SLOT, [(log_id, f"{col.SLOTS}/{slot_key}", {}) for slot_key in log.slot_keys])
+        self.insert_edges(
+            col.LOG_PLANT, [(log_id, f"{col.PLANT_INSTANCES}/{plant_key}", {}) for plant_key in log.plant_keys]
+        )
+        self.insert_edges(
+            col.LOG_FERTILIZER,
+            [
+                (log_id, f"{col.FERTILIZERS}/{fert.fertilizer_key}", {"ml_per_liter": fert.ml_per_liter})
+                for fert in log.fertilizers_used
+            ],
+        )
 
         return created
 
@@ -123,6 +118,15 @@ class ArangoWateringLogRepository(BaseArangoRepository[WateringLog], IWateringLo
     # ── Delete ──────────────────────────────────────────────────────────
 
     def delete(self, key: str) -> bool:
+        stored = get_document(self._db.collection(col.WATERING_LOGS), key) or {}
+        if stored.get("client_event_id"):
+            # First and not best effort: without it, a late repeat of the confirmation would record it again (#3493).
+            record_tombstone_in(
+                cast("StreamTransaction", self._db),
+                tenant_key=str(stored.get("tenant_key") or ""),
+                client_event_id=str(stored["client_event_id"]),
+                kind="run_watering",
+            )
         log_id = f"{col.WATERING_LOGS}/{key}"
         # Delete outbound edges
         self.delete_edges(col.LOG_SLOT, log_id)

@@ -1,3 +1,4 @@
+from collections.abc import Sequence
 from datetime import datetime
 from typing import Any, cast
 
@@ -26,23 +27,34 @@ class ArangoFeedingRepository(BaseArangoRepository[FeedingEvent], IFeedingReposi
 
     def create(self, event: FeedingEvent) -> FeedingEvent:
         created = super().create(event, default_now_fields=("timestamp",))
-
-        # Create FED_BY edge (PlantInstance → FeedingEvent)
-        plant_id = f"{col.PLANT_INSTANCES}/{event.plant_key}"
-        event_id = f"{col.FEEDING_EVENTS}/{created.key}"
-        self.create_edge(col.FED_BY, plant_id, event_id)
-
-        # Create FEEDING_USED edges (FeedingEvent → Fertilizer)
-        for fert_used in event.fertilizers_used:
-            fert_id = f"{col.FERTILIZERS}/{fert_used.fertilizer_key}"
-            self.create_edge(
-                col.FEEDING_USED,
-                event_id,
-                fert_id,
-                {"ml_applied": fert_used.ml_applied},
-            )
-
+        self._link([created])
         return created
+
+    def create_many(
+        self, models: Sequence[FeedingEvent], *, default_now_fields: tuple[str, ...] = ("timestamp",)
+    ) -> list[FeedingEvent]:
+        created = super().create_many(models, default_now_fields=default_now_fields)
+        self._link(created)
+        return created
+
+    def _link(self, events: Sequence[FeedingEvent]) -> None:
+        """The edges of stored events: plant -> event (FED_BY) and event -> fertilizer (FEEDING_USED)."""
+        self.insert_edges(
+            col.FED_BY,
+            [(f"{col.PLANT_INSTANCES}/{e.plant_key}", f"{col.FEEDING_EVENTS}/{e.key}", {}) for e in events],
+        )
+        self.insert_edges(
+            col.FEEDING_USED,
+            [
+                (
+                    f"{col.FEEDING_EVENTS}/{e.key}",
+                    f"{col.FERTILIZERS}/{used.fertilizer_key}",
+                    {"ml_applied": used.ml_applied},
+                )
+                for e in events
+                for used in e.fertilizers_used
+            ],
+        )
 
     def delete(self, key: FeedingEventKey) -> bool:
         event_id = f"{col.FEEDING_EVENTS}/{key}"

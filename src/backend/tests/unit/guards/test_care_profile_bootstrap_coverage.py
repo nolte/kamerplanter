@@ -84,6 +84,9 @@ _DRAFT_ONLY: dict[str, str] = {
         "MCP create_plant builds the plant from its input; execute stores it through "
         "PlantInstanceService.create_plant (which bootstraps), the dry run only checks it (preview_plant)."
     ),
+    "app/domain/services/run_plants.py::own_plant": (
+        "Reads the stored plant out of a run's row (#3493), like a repository does; no plant is created."
+    ),
 }
 
 #: Calls that store a plant row, for the draft-only check.

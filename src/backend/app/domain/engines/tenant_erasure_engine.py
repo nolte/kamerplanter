@@ -188,6 +188,10 @@ class TenantErasureEngine:
         _delete("task_templates", _parent("workflow_template_key", "workflow_templates")),
         # ── Plants and runs ──
         _delete("plant_instances"),
+        # REQ-055 F-39: the profiles of the plants, tombstones included, and the log of what was done to them. The
+        # log is the garden's own (who changed a profile), not proof of access; R-31 clears it sooner otherwise.
+        _delete("plant_identities"),
+        _delete("social_audit_events"),
         _delete("planting_runs"),
         _delete("planting_run_entries"),
         _delete("succession_plans"),

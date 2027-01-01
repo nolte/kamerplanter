@@ -74,6 +74,10 @@ class ITenantDataStore(ABC):
         """The scientific name of every species here, of the catalogue and of every garden, without saying whose."""
 
     @abstractmethod
+    def taken_profile_addresses(self, slugs: Collection[str]) -> set[str]:
+        """Which of *slugs* are the address of a plant profile here, or blocked (F-39)."""
+
+    @abstractmethod
     def insert_documents(self, collection: str, documents: list[dict[str, Any]]) -> list[str]:
         """Insert one batch in one transaction (all or nothing); returns the written keys."""
 

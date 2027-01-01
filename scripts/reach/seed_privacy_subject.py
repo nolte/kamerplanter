@@ -121,6 +121,13 @@ DISTINCT_CONTENT: dict[str, Any] = {
     # behind as residue. The export discloses both, which tells the seeded tenant
     # apart without naming the subject.
     "tenants": lambda key: {"name": f"Reach community garden {key}", "slug": f"reach-community-{key}"},
+    # Model validator: a live profile names a plant and has a name and an address (F-39); the address is a slug and
+    # unique over the installation, which a marker is not.
+    "plant_identities": lambda key: {
+        "plant_instance_key": f"reach-plant-{key}",
+        "display_name": f"Reach profile {key}",
+        "public_slug": f"reach-profile-{key}",
+    },
 }
 
 #: Filter fields that name an edge endpoint; a manifest source filtered on one is

@@ -1,11 +1,13 @@
-from abc import ABC, abstractmethod
+from abc import abstractmethod
+from collections.abc import Sequence
 from datetime import datetime
 
 from app.common.types import FeedingEventKey
+from app.domain.interfaces.stored_owner import IStoredOwner
 from app.domain.models.feeding_event import FeedingEvent
 
 
-class IFeedingRepository(ABC):
+class IFeedingRepository(IStoredOwner):
     # ── CRUD ─────────────────────────────────────────────────────────
 
     @abstractmethod
@@ -38,6 +40,10 @@ class IFeedingRepository(ABC):
 
     @abstractmethod
     def create(self, event: FeedingEvent) -> FeedingEvent: ...
+
+    @abstractmethod
+    def create_many(self, models: Sequence[FeedingEvent]) -> list[FeedingEvent]:
+        """Store the events of one tenant with their edges, in one request per collection (#3493)."""
 
     @abstractmethod
     def update(self, key: FeedingEventKey, event: FeedingEvent) -> FeedingEvent: ...

@@ -26,7 +26,6 @@ text is set in (origin = anchor, ``length_m`` = text height, ``rotation_deg`` = 
 
 from __future__ import annotations
 
-import unicodedata
 from datetime import datetime
 from typing import Annotated, Any, Final, Literal, Self
 
@@ -42,6 +41,7 @@ from app.common.enums import (
     WaterSourceKind,
     WindowGlazing,
 )
+from app.common.text import hidden_character
 from app.domain.calculators.geometry_calculator import BoundingBox, bounding_box
 from app.domain.models.geometry import MAX_DIMENSION_M, MIN_DIMENSION_M, Geometry, round_length
 
@@ -76,11 +76,6 @@ ALLOWED_GEOMETRY_KINDS: dict[GardenObjectType, frozenset[GeometryKind]] = {
 #: The longest caption a ``text_label`` takes (GP-UX-071): one line on the plan, not a note.
 TEXT_LABEL_MAX_CHARS: Final = 80
 
-#: Format characters that turn the reading order of a text (bidi embeddings, overrides and isolates). A caption with
-#: one of them could show other text than it stores (a reversed name), so it is refused like a control character.
-BIDI_FORMAT_CHARS: Final = frozenset("\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069\u200e\u200f\u061c")
-
-
 #: A caption's glyphs fill this share of its box's height (``length_m``); the rest is the line's air.
 TEXT_LABEL_HEIGHT_SHARE: Final = 0.8
 #: Average glyph width as a share of the font size - the estimate the editor sizes a new caption's box with.
@@ -98,16 +93,15 @@ def text_label_font_m(width_m: float, length_m: float, text: str) -> float:
 def text_label_error(text: str) -> str | None:
     """Why ``text`` (already stripped) is no caption, or ``None``: empty, too long, more than one line, a control.
 
-    One line means no line or paragraph break of any kind (``Cc`` holds LF/CR/TAB, ``Zl``/``Zp`` the Unicode
-    separators); the other controls and the bidi format characters are refused for what they could hide.
+    One line means no line or paragraph break of any kind (:func:`~app.common.text.hidden_character`).
     """
     if not text:
         return "A text label needs a text."
     if len(text) > TEXT_LABEL_MAX_CHARS:
         return f"A text label holds at most {TEXT_LABEL_MAX_CHARS} characters, got {len(text)}."
-    for char in text:
-        if unicodedata.category(char) in {"Cc", "Zl", "Zp"} or char in BIDI_FORMAT_CHARS:
-            return f"A text label is one line of text without control characters (U+{ord(char):04X})."
+    hidden = hidden_character(text)
+    if hidden is not None:
+        return f"A text label is one line of text without control characters (U+{ord(hidden):04X})."
     return None
 
 

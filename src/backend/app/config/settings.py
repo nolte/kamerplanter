@@ -480,6 +480,17 @@ class Settings(BaseSettings):
     #: value removes nobody; only the next creation is refused (422 ``SERVICE_ACCOUNT_LIMIT_REACHED``).
     tenant_max_service_accounts: int = Field(default=20, ge=1)
 
+    #: REQ-055 PS-SOC-020 (F-39) — how many plant profiles one tenant may hold, deleted ones not counted. Lowering
+    #: the value deletes nothing; only the next profile is refused (422 ``PLANT_IDENTITY_LIMIT_REACHED``). Deleted
+    #: profiles may hold as many addresses (422 ``PLANT_IDENTITY_ADDRESS_LIMIT_REACHED``).
+    social_max_identities_per_tenant: int = Field(default=50, ge=1)
+    #: REQ-055 PS-NFR-010 — whether a profile may be made visible outside its garden at all. Not read before the
+    #: public page exists (F-42): until then every level above ``internal`` is refused, whatever stands here, so that
+    #: no stored choice becomes public with the update that brings the page.
+    social_public_profiles_enabled: bool = False
+    #: REQ-055 PS-PRI-040 — lifts the block on profiles of cannabis plants. The operator checks the law first.
+    social_allow_regulated_species: bool = False
+
     #: REQ-056 §6.2 (#2142) — how many organisations one account may own (``owner_user_key``), counted in
     #: every state but ``deleted``. ``0`` = no account founds an organisation through ``POST /tenants``;
     #: organisations are then created by the platform operator only. Refused with
@@ -1036,6 +1047,11 @@ class Settings(BaseSettings):
     rate_limit_timeline_backfill: str = "20/hour"
     #: The same route per **account**, previews included: a preview reads as much as a run.
     rate_limit_timeline_backfill_requests: str = "30/minute"
+    #: Answers "this address is taken" of the profile routes (REQ-055 PS-SEC-037, F-39), per **account**: an address is
+    #: unique across the installation, so each answer says that somebody has it. After 30 no address is looked up.
+    rate_limit_identity_slug_taken: str = "30/hour"
+    #: ``GET /t/{slug}/identities/slug-suggestions`` (REQ-055 PS-SEC-037, F-39), per **account**.
+    rate_limit_identity_slug_suggestions: str = "60/hour"
     #: ``POST /t/{slug}/bed-templates/import`` (REQ-053 GP-API-071, WP 9.9), per **tenant**: one document of at most
     #: 256 KB, cheap to check - but the dialog needs several requests (the dry run, a 409 with a proposed name, the
     #: check again, the confirmation). The plan import's 3 a minute would answer 429 inside that normal flow.

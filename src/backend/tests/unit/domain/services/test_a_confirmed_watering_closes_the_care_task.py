@@ -21,6 +21,7 @@ from app.domain.models.task import Task
 from app.domain.services.care_reminder_service import CareReminderService, build_care_reminder_task
 from app.domain.services.watering_log_service import WateringLogService
 from app.domain.services.watering_service import WateringService
+from tests.support.run_rows import run_row
 from tests.unit.domain.services.care_task_fakes import FakeTaskRepo
 
 TENANT = "tenant"
@@ -52,6 +53,10 @@ def _care_task(plant: str = "grows", kind: ReminderType = ReminderType.WATERING,
     return task.model_copy(update={"key": f"{plant}-{kind.value}", **fields})
 
 
+def _profile(key: str) -> CareProfile:
+    return CareProfile(_key=f"cp-{key}", plant_key=key, watering_interval_days=7, winter_watering_multiplier=1.0)
+
+
 class _World:
     def __init__(
         self, path: str, *tasks: Task, left_out: frozenset[str] = frozenset(), plant_tenant: str = TENANT
@@ -60,13 +65,12 @@ class _World:
         self.notes = MagicMock()
         care_repo, plants, runs = MagicMock(), MagicMock(), MagicMock()
         self.confirmations: list[CareConfirmation] = []
-        care_repo.create_confirmation.side_effect = lambda item: (self.confirmations.append(item), item)[1]
+        care_repo.create_confirmations.side_effect = self.confirmations.extend
         care_repo.get_last_confirmation.side_effect = lambda plant, _type: next(
             (item for item in reversed(self.confirmations) if item.plant_key == plant), None
         )
-        care_repo.get_profile_by_plant_key.side_effect = lambda key: CareProfile(
-            _key=f"cp-{key}", plant_key=key, watering_interval_days=7, winter_watering_multiplier=1.0
-        )
+        care_repo.get_profile_by_plant_key.side_effect = _profile
+        care_repo.get_profiles_by_plant_keys.side_effect = lambda keys: {key: _profile(key) for key in keys}
         plants.get_by_key.side_effect = lambda key: SimpleNamespace(
             species_key=None,
             cultivar_key=None,
@@ -83,7 +87,8 @@ class _World:
         runs.get_by_key.return_value = SimpleNamespace(key="run", tenant_key=TENANT)
         runs.get_run_nutrient_plan_key.return_value = None
         runs.get_run_plants.return_value = [
-            {"_key": key, "slot_key": "slot", "current_phase": "vegetative"} for key in ("grows", "rests")
+            run_row(key, owner, slot_key="slot", current_phase="vegetative")
+            for key, owner in (("grows", TENANT), ("rests", plant_tenant))
         ]
         self.method = ApplicationMethod.DRENCH
         self.care = CareReminderService(
@@ -96,7 +101,6 @@ class _World:
         shared: dict[str, Any] = {
             "run_repo": runs,
             "task_repo": self.tasks,
-            "plant_repo": plants,
             "care_repo": care_repo,
             "care_service": self.care,
             "left_out": lambda _run, _channel, *, tenant_key: left_out,
@@ -122,9 +126,7 @@ def test_the_generated_watering_reminder_of_a_watered_plant_is_done(path: str, d
     world = _World(path, _care_task(days=days))
 
     assert world.confirm() == {"grows-watering": "completed"}
-    world.notes.on_care_confirmed.assert_called_once_with(
-        tenant_key=TENANT, plant_key="grows", reminder_type=ReminderType.WATERING
-    )
+    world.notes.on_run_watered.assert_called_once_with(tenant_key=TENANT, answered=[], plant_keys=["grows"])
 
 
 def test_no_next_task_is_put_beside_the_plan(path: str) -> None:
@@ -157,7 +159,7 @@ def test_every_other_task_stays_as_it_is(path: str, task: Task) -> None:
     world = _World(path, task)
 
     assert world.confirm() == {task.key: task.status}
-    world.notes.on_care_confirmed.assert_not_called()
+    world.notes.on_run_watered.assert_called_once_with(tenant_key=TENANT, answered=[], plant_keys=[])
 
 
 def test_a_plant_of_another_tenant_keeps_its_reminder(path: str) -> None:
@@ -180,23 +182,21 @@ def test_a_task_the_user_closes_meanwhile_keeps_its_answer(path: str) -> None:
 
     world.confirm()
 
-    world.notes.on_care_confirmed.assert_not_called()
+    world.notes.on_run_watered.assert_called_once_with(tenant_key=TENANT, answered=[], plant_keys=[])
 
 
-def test_a_task_that_cannot_be_closed_does_not_fail_the_stored_watering(path: str) -> None:
-    """A retry would record the watering twice; the open task is what remains visible."""
+def test_a_reminder_that_cannot_be_closed_fails_the_whole_watering(path: str) -> None:
+    """Nothing is stored then (#3493), so a retry records it once: see ``test_run_watering_is_atomic``."""
     world = _World(path, _care_task(), _care_task("rests"))
-    complete = world.tasks.complete_task_unless_settled
 
-    def fail_for_the_first(task: Task, **scope: Any) -> Task | None:
-        if task.entity_key == "grows":
-            raise RuntimeError("write failed")
-        return complete(task, **scope)
+    def fail(_task: Task, **_scope: Any) -> Task | None:
+        raise RuntimeError("write failed")
 
-    world.tasks.complete_task_unless_settled = fail_for_the_first  # type: ignore[method-assign]
+    world.tasks.complete_task_unless_settled = fail  # type: ignore[method-assign]
 
-    assert world.confirm() == {"grows-watering": "pending", "rests-watering": "completed"}
-    assert [item.plant_key for item in world.confirmations] == ["grows", "rests"]
+    with pytest.raises(RuntimeError, match="write failed"):
+        world.confirm()
+    world.notes.on_run_watered.assert_not_called()
 
 
 def test_the_next_daily_run_counts_from_the_confirmed_watering(path: str) -> None:

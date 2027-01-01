@@ -1416,6 +1416,8 @@ class EntitlementDimension(StrEnum):
       ``409 STORAGE_QUOTA_EXCEEDED``).
     * ``PHOTOS_PER_INSTANCE`` — gallery photos of one plant (``STORAGE_MAX_PHOTOS_PER_INSTANCE``,
       ``0`` = unlimited, ``409 PHOTO_QUOTA_EXCEEDED``).
+    * ``PLANT_IDENTITIES`` — plant profiles of a tenant that are not deleted
+      (``SOCIAL_MAX_IDENTITIES_PER_TENANT``, ``422 PLANT_IDENTITY_LIMIT_REACHED``).
     * ``AI_CALLS_PER_USER_DAY`` / ``AI_CALLS_PER_TENANT_DAY`` / ``AI_TOKENS_PER_TENANT_DAY`` — the daily
       KI budgets of REQ-031 §3 (``AI_BUDGET_*``, ``0`` = budget off, ``429 AI_BUDGET_EXCEEDED``).
     """
@@ -1424,6 +1426,7 @@ class EntitlementDimension(StrEnum):
     SERVICE_ACCOUNTS = "service_accounts"
     STORAGE_MB = "storage_mb"
     PHOTOS_PER_INSTANCE = "photos_per_instance"
+    PLANT_IDENTITIES = "plant_identities"
     AI_CALLS_PER_USER_DAY = "ai_calls_per_user_day"
     AI_CALLS_PER_TENANT_DAY = "ai_calls_per_tenant_day"
     AI_TOKENS_PER_TENANT_DAY = "ai_tokens_per_tenant_day"
@@ -2699,3 +2702,83 @@ class SharedCatalogue(StrEnum):
     NUTRIENT_PLANS = "nutrient_plans"
     WORKFLOW_PHASES = "workflow_phases"
     TASK_TEMPLATES = "task_templates"
+
+
+class IdentityStatus(StrEnum):
+    """REQ-055 §9.5 — the life of a plant profile. ``DELETED`` is a tombstone that only blocks its addresses."""
+
+    ACTIVE = "active"
+    PAUSED = "paused"
+    SUSPENDED = "suspended"
+    ARCHIVED = "archived"
+    DELETED = "deleted"
+
+
+class IdentityStatusReason(StrEnum):
+    """Why a plant profile has its status; ``OPERATOR`` is the platform's block."""
+
+    USER = "user"
+    PLANT_REMOVED = "plant_removed"
+    OPERATOR = "operator"
+
+
+class IdentityVisibility(StrEnum):
+    """REQ-055 §17.1 — who may see a plant profile; every profile starts ``INTERNAL``."""
+
+    INTERNAL = "internal"
+    UNLISTED = "unlisted"
+    PUBLIC = "public"
+
+
+class VisibilityRestriction(StrEnum):
+    """Why a plant profile cannot be seen outside its garden, whatever level was chosen."""
+
+    REGULATED_SPECIES = "regulated_species"
+    PUBLIC_PROFILES_DISABLED = "public_profiles_disabled"
+
+
+class SlugEntryMode(StrEnum):
+    """REQ-055 PS-PI-011 — what an earlier address of a plant profile does until it is free again."""
+
+    REDIRECT = "redirect"
+    BLOCKED = "blocked"
+
+
+class OldSlugMode(StrEnum):
+    """REQ-055 PS-PI-016 — what a change of address does with the old one."""
+
+    REDIRECT = "redirect"
+    INVALIDATE = "invalidate"
+
+
+class LocationDisclosure(StrEnum):
+    """REQ-055 §9.2 — how closely a plant profile says where the plant lives."""
+
+    NONE = "none"
+    COUNTRY = "country"
+    REGION = "region"
+    CITY = "city"
+
+
+class DatePrecision(StrEnum):
+    """REQ-055 §9.2 — how exactly the "since" date of a plant profile is meant."""
+
+    DAY = "day"
+    MONTH = "month"
+    YEAR = "year"
+
+
+class SocialAuditAction(StrEnum):
+    """REQ-055 §22.8 — what a row of ``social_audit_events`` records."""
+
+    IDENTITY_CREATED = "identity.created"
+    IDENTITY_CHANGED = "identity.changed"
+    IDENTITY_STATUS_CHANGED = "identity.status_changed"
+    IDENTITY_DELETED = "identity.deleted"
+
+
+class SocialActorKind(StrEnum):
+    """REQ-055 §22.8 — who acted: a person, or the application itself (the plant left, the import)."""
+
+    USER = "user"
+    SYSTEM = "system"

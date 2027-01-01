@@ -293,6 +293,24 @@ class ErasureEngine:
             ),
         ),
         AnonymizationRule(
+            collection="plant_identities",
+            user_field="created_by",
+            anonymized_value=ANONYMIZED_MARKER,
+            reason=(
+                "REQ-055 PS-PRI-052 (F-39): the profile belongs to a plant of a possibly shared tenant and is "
+                "retained; the reference to the account that created it is removed."
+            ),
+        ),
+        AnonymizationRule(
+            collection="social_audit_events",
+            user_field="actor.user_key",
+            anonymized_value=ANONYMIZED_MARKER,
+            reason=(
+                "REQ-055 PS-PRI-052, NFR-011 R-31 (F-39): the log of the profiles stays for its year; the reference "
+                "to the account that acted is removed. A row holds field names and levels, no text."
+            ),
+        ),
+        AnonymizationRule(
             collection="inspections",
             user_field="inspected_by_key",
             replacement_strategy="tombstone_hash",
