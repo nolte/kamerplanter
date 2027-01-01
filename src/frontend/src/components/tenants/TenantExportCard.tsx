@@ -67,6 +67,9 @@ function formatSize(bytes: number): string {
   return `${formatNumber(bytes / (1024 * 1024), { maximumFractionDigits: 1 })} MB`;
 }
 
+/** The backend keeps up to 200 entries; the card shows the first ones and counts the rest. */
+const MAX_NOTES_SHOWN = 20;
+
 /**
  * The archive is finished, but an import refuses it for these catalogue entries (F-56). An entry that is only missing
  * in this installation's shared catalogue may exist in another one; every other reason is refused everywhere.
@@ -75,19 +78,27 @@ function CatalogueNotes({ notes, testId }: { notes: readonly CatalogueRefusal[];
   const { t } = useTranslation();
   if (notes.length === 0) return null;
   const refusedEverywhere = notes.some(({ reason }) => reason !== 'missing');
+  // Two entries of one name (`ambiguous`) read the same.
+  const lines = [
+    ...new Set(
+      notes.map(({ catalogue, name, reason }) =>
+        t('pages.tenants.export.notes.entry', {
+          entry: catalogueEntryText(catalogue, name, t),
+          reason: t(`pages.tenants.export.notes.reason.${reason}`),
+        }),
+      ),
+    ),
+  ];
+  const hidden = lines.length - MAX_NOTES_SHOWN;
   return (
     <Alert severity="warning" sx={{ mt: 1 }} data-testid={testId}>
       <AlertTitle>{t('pages.tenants.export.notes.title')}</AlertTitle>
       {t(`pages.tenants.export.notes.${refusedEverywhere ? 'everywhere' : 'missing'}`)}
       <Box component="ul" sx={{ m: 0, mt: 1, pl: 2.5, overflowWrap: 'anywhere' }}>
-        {notes.map(({ catalogue, name, reason }) => (
-          <li key={`${catalogue}-${name}-${reason}`}>
-            {t('pages.tenants.export.notes.entry', {
-              entry: catalogueEntryText(catalogue, name, t),
-              reason: t(`pages.tenants.export.notes.reason.${reason}`),
-            })}
-          </li>
+        {lines.slice(0, MAX_NOTES_SHOWN).map((line) => (
+          <li key={line}>{line}</li>
         ))}
+        {hidden > 0 && <li>{t('pages.tenants.export.notes.more', { count: hidden })}</li>}
       </Box>
     </Alert>
   );
@@ -397,6 +408,16 @@ export default function TenantExportCard({ slug, tenantKey, tenantName }: Tenant
                               formatted: formatNumber(item.counts.omitted_edges),
                             })}
                           </Typography>
+                        )}
+                        {item.status === 'completed' && item.format_outdated && (
+                          <Alert
+                            severity="warning"
+                            sx={{ mt: 1 }}
+                            data-testid={`tenant-export-format-outdated-${item.key}`}
+                          >
+                            <AlertTitle>{t('pages.tenants.export.outdated.title')}</AlertTitle>
+                            {t('pages.tenants.export.outdated.info')}
+                          </Alert>
                         )}
                         {item.status === 'completed' && (
                           <CatalogueNotes

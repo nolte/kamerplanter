@@ -1263,11 +1263,17 @@
         "nulledReferences_other": "The archive leaves out {{formatted}} references to deleted entries. The records themselves and their amounts are included.",
         "omittedEdges_one": "The archive leaves out {{formatted}} link to a species or cultivar of another garden, because nothing else in your garden refers to it.",
         "omittedEdges_other": "The archive leaves out {{formatted}} links to species or cultivars of other gardens, because nothing else in your garden refers to them.",
+        "outdated": {
+          "title": "Do not delete the garden: this archive can no longer be imported",
+          "info": "It was written by an older version, and no import takes it any more. Export the garden again."
+        },
         "notes": {
           "title": "Do not delete the garden: this archive cannot be imported yet",
           "everywhere": "Every import refuses this archive until the following entries are settled and you have exported the garden again. Ask the administrators of this installation for that.",
           "missing": "An import refuses this archive as long as the shared catalogue of the target installation does not have the following entries. An administrator has to create them there first.",
           "entry": "{{entry}}: {{reason}}",
+          "more_one": "and one more entry",
+          "more_other": "and {{count}} more entries",
           "reason": {
             "missing": "belongs to another garden and is not in the shared catalogue here",
             "ambiguous": "the name is taken more than once",
@@ -5797,7 +5803,7 @@
         "catalogueRefusal": "{{entry}} – {{reason}}",
         "catalogueEntry": "{{kind}} “{{name}}”",
         "catalogueAdvice": {
-          "missing": "Create missing entries with exactly this name in the shared catalogue, then try the import again.",
+          "missing": "Create missing entries with exactly this name in the shared catalogue, then try the import again. Location types, overwintering templates and fish species are shipped: if one of them is missing, update this installation.",
           "ambiguous": "Rename entries that share a name in the shared catalogue here, or remove the duplicates. Then try the import again.",
           "ambiguous_in_source": "If names are taken more than once in the source, settle the entries there and export the garden again.",
           "name_reused": "An entry was renamed and another one has its old name now. Rename or remove the other one, and the import finds the right one again.",

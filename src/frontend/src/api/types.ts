@@ -6193,6 +6193,8 @@ export interface TenantExport {
   failure_entries: string[];
   /** `completed`: catalogue entries an import of this archive refuses until they are settled (F-56). */
   catalogue_notes?: CatalogueRefusal[];
+  /** The archive has a format no import takes any more. */
+  format_outdated?: boolean;
   size_bytes: number | null;
   /** Rows per archive part (`collections/<name>.jsonl`, …). */
   counts: Record<string, number>;

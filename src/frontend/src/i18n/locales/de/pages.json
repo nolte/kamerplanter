@@ -1263,11 +1263,17 @@
         "nulledReferences_other": "Das Archiv enthält {{formatted}} Verweise auf gelöschte Einträge nicht mehr. Die Datensätze selbst und ihre Mengen sind enthalten.",
         "omittedEdges_one": "Das Archiv enthält {{formatted}} Verknüpfung zu einer Art oder Sorte eines anderen Gartens nicht, weil in deinem Garten sonst nichts auf sie verweist.",
         "omittedEdges_other": "Das Archiv enthält {{formatted}} Verknüpfungen zu Arten oder Sorten anderer Gärten nicht, weil in deinem Garten sonst nichts auf sie verweist.",
+        "outdated": {
+          "title": "Lösche den Garten nicht: Dieses Archiv lässt sich nicht mehr einspielen",
+          "info": "Es stammt aus einer älteren Version, und kein Import nimmt es mehr an. Exportiere den Garten neu."
+        },
         "notes": {
           "title": "Lösche den Garten nicht: Das Archiv lässt sich noch nicht einspielen",
           "everywhere": "Jeder Import lehnt dieses Archiv ab, bis die folgenden Einträge geklärt sind und du den Garten neu exportiert hast. Wende dich dafür an die Administration dieser Installation.",
           "missing": "Ein Import lehnt dieses Archiv ab, solange der gemeinsame Katalog der Zielinstallation die folgenden Einträge nicht enthält. Dort muss eine Administratorin oder ein Administrator sie vorher anlegen.",
           "entry": "{{entry}}: {{reason}}",
+          "more_one": "und ein weiterer Eintrag",
+          "more_other": "und {{count}} weitere Einträge",
           "reason": {
             "missing": "gehört einem anderen Garten und steht hier nicht im gemeinsamen Katalog",
             "ambiguous": "der Name ist mehrfach vergeben",
@@ -5797,7 +5803,7 @@
         "catalogueRefusal": "{{entry}} – {{reason}}",
         "catalogueEntry": "{{kind}} „{{name}}“",
         "catalogueAdvice": {
-          "missing": "Lege fehlende Einträge mit genau diesem Namen im gemeinsamen Katalog an und versuche den Import danach erneut.",
+          "missing": "Lege fehlende Einträge mit genau diesem Namen im gemeinsamen Katalog an und versuche den Import danach erneut. Bereichstypen, Überwinterungsvorlagen und Fischarten werden mitgeliefert: Fehlt einer dieser Einträge, aktualisiere diese Installation.",
           "ambiguous": "Benenne Einträge, die hier denselben Namen tragen, im gemeinsamen Katalog um oder entferne die doppelten. Versuche den Import danach erneut.",
           "ambiguous_in_source": "Sind Namen in der Quelle mehrfach vergeben, kläre die Einträge dort und exportiere den Garten dann neu.",
           "name_reused": "Ein Eintrag wurde umbenannt und ein anderer trägt jetzt seinen alten Namen. Benenne den anderen um oder entferne ihn, dann findet der Import wieder den richtigen.",

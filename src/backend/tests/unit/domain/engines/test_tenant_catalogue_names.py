@@ -296,8 +296,8 @@ class TestTheRules:
             "lifecycle_configs": {"species_key": "theirs"},
         }
 
-    def test_a_key_two_catalogues_hold_is_ambiguous_only_where_both_are_meant(self) -> None:
-        """``current_phase_key`` names a sequence entry or a growth phase; the row does not say which."""
+    def test_a_key_two_catalogues_hold_means_the_row_the_app_shows(self) -> None:
+        """``PhaseKeyResolver`` reads a phase key as a sequence entry first, then as a growth phase."""
         rows = shared_rows()
         rows["growth_phases"]["pse-1"] = {**rows["growth_phases"]["gp"], "_key": "pse-1", "name": "flowering"}
         namer = CatalogueNamer(reader(rows), granted=lambda _c, _k: None, own=lambda _c, _k: False)
@@ -308,10 +308,10 @@ class TestTheRules:
 
         both, one = resolver.resolve(targets, "pse-1"), resolver.resolve(targets, "gp")
 
-        assert both is not None and (both.name, both.reason) == ("Annual / vegetative", "ambiguous_in_source")
-        assert one is None
-        # An edge says which catalogue it ends in.
-        assert resolver.resolve(["growth_phases"], "pse-1") is None
+        assert (both, one) == (None, None)
+        assert resolver.targets["phase_sequence_entries/pse-1"] == "pse-1"
+        assert "growth_phases/pse-1" not in resolver.targets
+        assert resolver.targets["growth_phases/gp"] == "gp"
 
     @pytest.mark.parametrize("lost_in", ["source", "target"])
     def test_a_shipped_location_type_that_lost_its_flag_is_the_same_type(self, lost_in: str) -> None:

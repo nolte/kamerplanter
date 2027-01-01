@@ -22,6 +22,7 @@ from app.domain.services.tenant_export_service import (
     StepUpFactors,
     TenantImportListEntry,
     TenantImportView,
+    is_format_outdated,
 )
 
 
@@ -75,6 +76,8 @@ class TenantExportResponse(BaseModel):
     #: ``completed``: catalogue entries an import of this archive refuses until an admin has settled them and the
     #: garden was exported again.
     catalogue_notes: list[CatalogueRefusalResponse] = []
+    #: ``completed``: written in a format no import takes any more; the garden has to be exported again.
+    format_outdated: bool = False
     size_bytes: int | None = None
     counts: dict[str, int] = {}
     requested_at: datetime
@@ -91,6 +94,7 @@ class TenantExportResponse(BaseModel):
             failure_detail=request.failure_detail,
             failure_entries=request.failure_entries,
             catalogue_notes=CatalogueRefusalResponse.from_refusals(request.catalogue_notes),
+            format_outdated=is_format_outdated(request),
             size_bytes=request.size_bytes,
             counts=request.counts,
             requested_at=request.requested_at,

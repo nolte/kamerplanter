@@ -13,12 +13,14 @@ from typing import Any
 
 import pytest
 
+from app.api.v1.tenant_exports.schemas import TenantExportResponse
 from app.common.async_bridge import run_async
 from app.common.exceptions import NotFoundError
 from app.domain.engines import tenant_export_engine
 from app.domain.engines.catalogue_identity import CATALOGUE_KEYS
 from app.domain.engines.tenant_export_engine import manifest_signature
 from app.domain.engines.tenant_import_engine import TenantImportEngine
+from app.domain.models.tenant_export import TenantExportRequest
 from app.domain.services.tenant_export_service import StepUpFactors
 from tests.integration.test_tenant_export_roundtrip import (  # noqa: F401 - the two databases are fixtures
     LEAD,
@@ -242,6 +244,20 @@ def _format_1(archive: bytes) -> bytes:
                 written.writestr(name, opened.read(name))
             written.writestr("manifest.json", json.dumps(manifest))
     return buffer.getvalue()
+
+
+def test_an_export_finished_before_the_update_is_marked_outdated(source, tmp_path) -> None:  # noqa: F811
+    _seed_tenant(source, A)
+    _export(_service(source, tmp_path / "src"), source, A)
+    stored = max(source.collection("tenant_export_requests"), key=lambda row: row["requested_at"])
+    before_the_update = {name: value for name, value in stored.items() if name != "archive_format"}
+
+    def answer(row: dict[str, Any]) -> bool:
+        return TenantExportResponse.from_request(TenantExportRequest(**row)).format_outdated
+
+    assert answer(stored) is False
+    assert answer(before_the_update) is True
+    assert answer({**before_the_update, "status": "running"}) is False
 
 
 def test_an_uploaded_format_1_archive_is_refused(source, tmp_path) -> None:  # noqa: F811

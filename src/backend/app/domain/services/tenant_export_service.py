@@ -716,6 +716,7 @@ class TenantExportService:
                 "size_bytes": size,
                 "counts": counts,
                 "catalogue_notes": _kept_refusals(notes),
+                "archive_format": ARCHIVE_FORMAT,
                 "completed_at": done,
                 "expires_at": done + self._retention,
                 "updated_at": done,
@@ -2768,6 +2769,11 @@ def _failure_entries(entries: list[str] | None) -> list[str]:
         budget -= size
         kept.append(text)
     return kept
+
+
+def is_format_outdated(request: TenantExportRequest) -> bool:
+    """Whether the finished archive has a format no import takes any more; one without a stated format is format 1."""
+    return request.status == "completed" and request.archive_format != ARCHIVE_FORMAT
 
 
 def _kept_refusals(refusals: list[CatalogueRefusal] | None) -> list[dict[str, Any]]:

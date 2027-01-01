@@ -134,6 +134,8 @@ class TenantExportRequest(BaseModel):
     failure_entries: list[str] = Field(default_factory=list)
     #: ``completed``: the catalogue rows an import of this archive refuses until an admin has settled them (F-56).
     catalogue_notes: list[CatalogueRefusal] = Field(default_factory=list)
+    #: ``completed``: the format of the archive; ``None`` on a row finished before formats were recorded (format 1).
+    archive_format: str | None = None
     #: The archive's object-storage key (``t/<tenant>/tenant_export/<export_key>.zip``). The spec
     #: draft named an attachment key; the archive has no attachment record (it must not count
     #: against the storage quota, nor be exported itself), so the request holds the object key.

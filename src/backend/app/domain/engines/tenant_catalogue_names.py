@@ -110,13 +110,13 @@ class CatalogueNamer:
         return [self._entries[key] for key in sorted(self._entries)]
 
     def add(self, targets: Iterable[str], key: str) -> None:
-        """Name the row *key* of every one of *targets* that has it; a key no target has gets no line.
+        """Name the row *key* of the first of *targets* that has it; a key no target has gets no line.
 
-        More than one line for a reference means that nothing says which row it is: the resolver refuses it.
+        The order is the one the app reads a phase key in (:class:`PhaseKeyResolver`): the first is the row shown.
         """
         for collection in targets:
-            if collection in CATALOGUE_KEYS:
-                self._entry(collection, key)
+            if collection in CATALOGUE_KEYS and self._entry(collection, key) is not None:
+                return
 
     def _row(self, collection: str, key: str) -> Row | None:
         if not key:
@@ -180,16 +180,14 @@ class CatalogueResolver:
     def resolve(self, targets: Iterable[str], key: str) -> CatalogueRefusal | None:
         """Place the row a reference names; the refusal when it has no place here.
 
-        A reference that may point into several catalogues means the one the archive names the key for; one it names
-        in several is ambiguous.
+        A reference that may point into several catalogues means the first one the archive names the key for.
         """
         candidates = list(targets)
-        named = [name for name in candidates if (name, key) in self._entries]
-        if not named:
+        collection = next((name for name in candidates if (name, key) in self._entries), None)
+        if collection is None:
             # The export names every row it finds, so no line means: no row there either.
             return CatalogueRefusal(catalogue=candidates[0], name=key, reason="missing")
-        collection = named[0]
-        reason = self._place(collection, key) if len(named) == 1 else "ambiguous_in_source"
+        reason = self._place(collection, key)
         if reason is None:
             return None
         return CatalogueRefusal(catalogue=collection, name=self.spoken(collection, key) or key, reason=reason)
