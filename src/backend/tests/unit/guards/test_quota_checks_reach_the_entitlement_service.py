@@ -48,6 +48,7 @@ CHECKS: dict[tuple[str, str], EntitlementDimension] = {
         "domain/services/plant_photo_service.py",
         "PlantPhotoService._enforce_photo_quota",
     ): EntitlementDimension.PHOTOS_PER_INSTANCE,
+    ("domain/services/plant_identity_service.py", "PlantIdentityService._admit"): EntitlementDimension.PLANT_IDENTITIES,
 }
 
 #: ``(module, Class.method)`` → the check it must call: the doors through which one more is admitted.
@@ -71,7 +72,12 @@ ALLOWLIST: dict[tuple[str, str], str] = {
 }
 
 #: Providers that must hand the plan resolution to their service.
-WIRED_PROVIDERS = ("get_tenant_service", "get_attachment_service", "get_plant_photo_service")
+WIRED_PROVIDERS = (
+    "get_tenant_service",
+    "get_attachment_service",
+    "get_plant_photo_service",
+    "get_plant_identity_service",
+)
 
 
 def _functions(relative: str) -> dict[str, ast.FunctionDef | ast.AsyncFunctionDef]:

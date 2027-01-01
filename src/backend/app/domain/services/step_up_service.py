@@ -185,6 +185,8 @@ type StepUpAction = Literal[
     "tenant_import",
     # #1855 SEC-003 — deciding the take-over of a former light-mode installation's garden (bound to its key).
     "light_mode_takeover",
+    # REQ-055 PS-SEC-009 (F-39) — a lead deleting the profile of a plant (bound to the profile's key).
+    "plant_identity_deletion",
 ]
 
 #: The acts that act on something other than the requester's own account (#1884).
@@ -207,8 +209,8 @@ type StepUpAction = Literal[
 #: for a creation (the account does not exist yet) and ``<tenant_key>|<service_account_key>`` for a
 #: rotation or a removal — and, since #2138, the tenant's key of ``tenant_export`` and
 #: ``archive:<first 32 hex of the upload's SHA-256>`` of ``tenant_import`` (the tenant does not exist
-#: yet; the archive is named by its content). Every other act acts on the
-#: requester's own account, which the digest already binds; it carries no target.
+#: yet; the archive is named by its content) — and the profile's key of ``plant_identity_deletion``.
+#: Every other act acts on the requester's own account, which the digest already binds; it carries no target.
 TARGETED_ACTIONS: frozenset[str] = frozenset(
     {
         "admin_account_update",
@@ -227,6 +229,7 @@ TARGETED_ACTIONS: frozenset[str] = frozenset(
         "tenant_export",
         "tenant_import",
         "light_mode_takeover",
+        "plant_identity_deletion",
     }
 )
 

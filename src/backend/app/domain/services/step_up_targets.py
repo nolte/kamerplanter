@@ -43,6 +43,8 @@ on a kind of target learns nothing about which targets of that kind exist (403 b
   upload's SHA-256 (the confirmation names the archive by content, PR #2267 review SEC-009);
 * ``light_mode_takeover`` (#1855 SEC-003) — the target is the light-mode garden (``system-tenant``),
   which exists; never the system account itself. Whether the requester may decide is the act's check;
+* ``plant_identity_deletion`` (REQ-055 PS-SEC-009) — the requester may delete plant profiles in the garden the
+  profile belongs to; an unknown profile and one of another garden are one answer (404), as on the route;
 * ``tenant_member_removal`` / ``tenant_member_role_change`` (#2032) — the requester holds
   the ``management`` scope in the tenant the membership belongs to
   (``MembershipEngine.can_manage_members``, the predicate the routes' scope gate
@@ -100,6 +102,7 @@ class StepUpTargetAuthorizer:
         auth_provider_repo: IAuthProviderRepository,
         oidc_config_repo: IOidcConfigRepository,
         takeover_eligibility: Callable[[User], bool] | None = None,
+        identity_tenant: Callable[[str], str | None] | None = None,
     ) -> None:
         self._users = user_repo
         self._memberships = membership_repo
@@ -110,6 +113,8 @@ class StepUpTargetAuthorizer:
         # #1855 R2 review — who may decide the light-mode take-over (``ModeSwitchService.may_decide_takeover``),
         # resolved lazily by the caller: the mode-switch service itself depends on the step-up verifier.
         self._takeover_eligibility = takeover_eligibility
+        #: The garden of a live plant profile, by the profile's key; without it no profile can be named.
+        self._identity_tenant = identity_tenant
 
     def authorize(self, requester: User, *, action: str, target: str) -> None:
         """Refuse (403/404/409/422) a factor for *action* on *target* the requester could not use."""
@@ -163,10 +168,20 @@ class StepUpTargetAuthorizer:
                 raise ValidationError(
                     "A tenant_import target is archive:<the first 32 hex digits of the upload's SHA-256>."
                 )
+        elif action == "plant_identity_deletion":
+            self._authorize_identity_deletion(user_key, target)
         elif action == "light_mode_takeover":
             self._authorize_light_mode_takeover(requester, target)
         else:  # pragma: no cover - a new targeted act must be given its rule here
             raise ForbiddenError("This act cannot be confirmed here.")
+
+    def _authorize_identity_deletion(self, user_key: str, identity_key: str) -> None:
+        tenant_key = self._identity_tenant(identity_key) if self._identity_tenant is not None else None
+        actor = self._memberships.get_by_user_and_tenant(user_key, tenant_key) if tenant_key else None
+        if actor is None or not actor.is_active:
+            raise NotFoundError("PlantIdentity", identity_key)
+        if not MembershipEngine.can_delete_resource(actor.role):
+            raise ForbiddenError("Deleting a plant profile requires the lead role.")
 
     def _authorize_light_mode_takeover(self, requester: User, target: str) -> None:
         """The garden of the former light-mode installation, never for the system account itself (#1855).

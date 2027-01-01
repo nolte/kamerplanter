@@ -5579,6 +5579,7 @@
         "service_accounts": "service accounts",
         "storage_mb": "MB",
         "photos_per_instance": "photos",
+        "plant_identities": "profiles",
         "ai_calls_per_user_day": "calls",
         "ai_calls_per_tenant_day": "calls",
         "ai_tokens_per_tenant_day": "tokens"
@@ -5617,8 +5618,8 @@
             "description": "How many active memberships (service accounts included) and service accounts an organization may have."
           },
           "storage": {
-            "title": "Storage and photos",
-            "description": "How much space an organization's attachments may take and how many photos a plant may have."
+            "title": "Storage, photos and profiles",
+            "description": "How much space an organization's attachments may take, how many photos a plant may have and how many plants a profile."
           },
           "ai": {
             "title": "AI budgets",
@@ -5630,6 +5631,7 @@
           "service_accounts": "Empty = same as instance; at least 1.",
           "storage_mb": "In megabytes. Empty = same as instance, 0 = unlimited.",
           "photos_per_instance": "Empty = same as instance, 0 = unlimited.",
+          "plant_identities": "Empty = same as instance; at least 1.",
           "ai_calls_per_user_day": "Per account. Empty = same as instance, 0 = budget off.",
           "ai_calls_per_tenant_day": "All members together. Empty = same as instance, 0 = budget off.",
           "ai_tokens_per_tenant_day": "LLM tokens of all members. Empty = same as instance, 0 = budget off."

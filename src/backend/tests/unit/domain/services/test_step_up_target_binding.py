@@ -256,6 +256,7 @@ class _World:
             tenant_erasure_repo=erasure_repo,
             auth_provider_repo=providers,
             oidc_config_repo=oidc,
+            identity_tenant={"pi-1": "t-1", "pi-2": "t-2"}.get,
         )
 
     def authorize(self, action: str, target: str) -> None:
@@ -495,3 +496,35 @@ def test_a_light_mode_takeover_factor_is_issued_only_to_an_account_that_may_deci
     assert asked == ["admin-1"]
     with pytest.raises(NotFoundError):  # another target is never the light-mode garden
         world.authorize("light_mode_takeover", "t-1")
+
+
+# ── F-39: the profile of a plant ─────────────────────────────────────────────
+
+
+def _member(world: _World, role: TenantRole, *, is_active: bool = True) -> None:
+    membership = Membership(_key="m-9", user_key="admin-1", tenant_key="t-1", role=role, is_active=is_active)
+    world.policy._memberships.get_by_user_and_tenant.side_effect = lambda u, t: membership if t == "t-1" else None
+
+
+def test_a_lead_obtains_a_factor_for_a_profile_of_its_garden() -> None:
+    world = _World()
+    _member(world, TenantRole.LEAD)
+    world.authorize("plant_identity_deletion", "pi-1")
+
+
+@pytest.mark.parametrize("target", ["pi-2", "pi-404"])
+def test_a_profile_of_another_garden_and_an_unknown_one_are_one_answer(target: str) -> None:
+    world = _World()
+    _member(world, TenantRole.LEAD)
+    with pytest.raises(NotFoundError, match="PlantIdentity"):
+        world.authorize("plant_identity_deletion", target)
+
+
+def test_a_grower_and_a_former_lead_obtain_no_factor_for_a_profile() -> None:
+    world = _World()
+    _member(world, TenantRole.GROWER)
+    with pytest.raises(ForbiddenError):
+        world.authorize("plant_identity_deletion", "pi-1")
+    _member(world, TenantRole.LEAD, is_active=False)
+    with pytest.raises(NotFoundError):
+        world.authorize("plant_identity_deletion", "pi-1")

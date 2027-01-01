@@ -237,6 +237,7 @@ if TYPE_CHECKING:
     from app.domain.interfaces.pest_media_source import PestMediaSource
     from app.domain.interfaces.pest_prototype_store import IPestPrototypeStore
     from app.domain.interfaces.plan_repository import IPlanRepository
+    from app.domain.interfaces.plant_identity_repository import IPlantIdentityRepository
     from app.domain.interfaces.rendition_dispatch_claims import IRenditionDispatchClaims
     from app.domain.models.species import Species
     from app.domain.models.substrate import SubstrateBatch
@@ -285,6 +286,7 @@ if TYPE_CHECKING:
     from app.domain.services.plan_service import PlanService
     from app.domain.services.plant_diary_service import PlantDiaryService
     from app.domain.services.plant_event_backfill_service import PlantEventBackfillService
+    from app.domain.services.plant_identity_service import PlantIdentityService
     from app.domain.services.plant_photo_service import PlantPhotoService
     from app.domain.services.plant_timeline_service import PlantTimelineService
     from app.domain.services.print_service import PrintService
@@ -1012,6 +1014,27 @@ def dispatch_plant_event_reconcile(tenant_key: str, *, after: str | None = None,
     )
 
 
+def get_plant_identity_repo() -> IPlantIdentityRepository:
+    from app.data_access.arango.plant_identity_repository import ArangoPlantIdentityRepository
+
+    return ArangoPlantIdentityRepository(get_db())
+
+
+def get_plant_identity_service() -> PlantIdentityService:
+    """REQ-055 §9 (F-39) — the profiles of plants."""
+    from app.domain.services.plant_identity_service import PlantIdentityService
+
+    return PlantIdentityService(
+        get_plant_identity_repo(),
+        get_plant_repo(),
+        get_species_repo(),
+        entitlements=get_entitlement_service(),
+        step_up_verifier=get_step_up_verifier(),
+        public_profiles_enabled=settings.social_public_profiles_enabled,
+        allow_regulated_species=settings.social_allow_regulated_species,
+    )
+
+
 def get_plant_event_backfill_service() -> PlantEventBackfillService:
     """REQ-055 §10.2 (F-26) — tells the events of a plant from its sources, as the recorder would have."""
     from app.data_access.arango.plant_event_repository import ArangoPlantEventRepository
@@ -1700,6 +1723,7 @@ def get_step_up_verifier() -> StepUpVerifier:
             oidc_config_repo=get_oidc_config_repo(),
             # #1855 R2 review — a ``light_mode_takeover`` factor only for an account that may decide it.
             takeover_eligibility=_may_decide_light_mode_takeover,
+            identity_tenant=lambda identity_key: get_plant_identity_repo().tenant_of(identity_key),
         ),
     )
 
@@ -1909,6 +1933,7 @@ def get_entitlement_service() -> EntitlementService:
                 get_membership_repo().active_service_account_memberships(tenant_key=tenant_key)
             ),
             stored_bytes=lambda tenant_key: get_attachment_repo().sum_bytes_by_tenant(tenant_key),
+            plant_identities=lambda tenant_key: get_plant_identity_repo().count_live(tenant_key=tenant_key),
             ai_usage=get_ai_call_budget,
         ),
     )

@@ -1,0 +1,248 @@
+"""REQ-055 §23.1 (F-39) — the profile a garden gives one of its plants. Every route is for members of the garden."""
+
+from __future__ import annotations
+
+from contextlib import nullcontext
+from typing import Annotated
+
+from fastapi import APIRouter, BackgroundTasks, Depends, Path, Query, Request, Response, status
+
+from app.api.v1.auth.router import limiter, user_rate_limit_key
+from app.api.v1.plant_identities.schemas import (
+    IdentityCreate,
+    IdentityDelete,
+    IdentityResponse,
+    IdentitySlugChange,
+    IdentityStatusChange,
+    IdentityUpdate,
+    IdentityVisibilityChange,
+    SlugSuggestionsResponse,
+    identity_to_response,
+)
+from app.api.v1.plant_identities.slug_budget import slug_lookup_budget
+from app.common.auth import (
+    get_authenticated_with_api_key,
+    get_current_tenant,
+    get_current_user,
+    require_permission,
+)
+from app.common.dependencies import get_plant_event_backfill_service, get_plant_identity_service
+from app.common.enums import IdentityStatus, IdentityVisibility
+from app.common.openapi_responses import (
+    CONFLICT_RESPONSE,
+    FORBIDDEN_RESPONSE,
+    NOT_FOUND_RESPONSE,
+    STEP_UP_RESPONSES,
+    VALIDATION_RESPONSE,
+)
+from app.common.pagination import PaginationParams, get_pagination
+from app.common.request_ip import resolve_client_ip
+from app.config.settings import settings
+from app.core.permissions import Action, ResourceType
+from app.domain.models.tenant_context import TenantContext
+from app.domain.models.user import User
+from app.domain.services.plant_event_backfill_service import PlantEventBackfillService
+from app.domain.services.plant_identity_service import PlantIdentityService
+
+router = APIRouter(tags=["plant-identity"], responses={**NOT_FOUND_RESPONSE, **VALIDATION_RESPONSE})
+
+PlantKey = Annotated[str, Path(description="Document key of the plant instance.")]
+
+_ONE = "/plant-instances/{key}/identity"
+_WRITE_RESPONSES = {**FORBIDDEN_RESPONSE, **CONFLICT_RESPONSE}
+
+
+@router.get("/identities", response_model=list[IdentityResponse], summary="List the plant profiles of the garden")
+def list_identities(
+    status_filter: Annotated[
+        IdentityStatus | None, Query(alias="status", description="Only profiles with this status.")
+    ] = None,
+    visibility: Annotated[
+        IdentityVisibility | None, Query(description="Only profiles for which this level was chosen.")
+    ] = None,
+    pagination: PaginationParams = Depends(get_pagination),
+    ctx: TenantContext = Depends(get_current_tenant),
+    service: PlantIdentityService = Depends(get_plant_identity_service),
+) -> list[IdentityResponse]:
+    """By name. Deleted profiles are never listed."""
+    views = service.list_window(
+        tenant_key=ctx.tenant_key,
+        status=status_filter,
+        visibility=visibility,
+        offset=pagination.offset,
+        limit=pagination.limit,
+    )
+    return [identity_to_response(view) for view in views]
+
+
+@router.get(
+    "/identities/slug-suggestions",
+    response_model=SlugSuggestionsResponse,
+    summary="Propose addresses for a plant profile",
+    responses=FORBIDDEN_RESPONSE,
+)
+@limiter.limit(settings.rate_limit_identity_slug_suggestions, key_func=user_rate_limit_key)
+def suggest_identity_slugs(
+    request: Request,
+    response: Response,
+    display_name: Annotated[str, Query(min_length=1, max_length=60, description="The name the profile will have.")],
+    species_key: Annotated[
+        str | None, Query(max_length=254, description="Species of the plant; its common name goes into the address.")
+    ] = None,
+    ctx: TenantContext = Depends(require_permission(ResourceType.SOCIAL, Action.CREATE)),
+    user: User = Depends(get_current_user),
+    service: PlantIdentityService = Depends(get_plant_identity_service),
+) -> SlugSuggestionsResponse:
+    """Three free addresses, 60 requests an hour for each person."""
+    return SlugSuggestionsResponse(
+        suggestions=service.suggest_slugs(display_name, species_key, tenant_key=ctx.tenant_key, language=user.locale)
+    )
+
+
+@router.get(_ONE, response_model=IdentityResponse, summary="Read the profile of a plant")
+def get_identity(
+    key: PlantKey,
+    ctx: TenantContext = Depends(get_current_tenant),
+    service: PlantIdentityService = Depends(get_plant_identity_service),
+) -> IdentityResponse:
+    """404 `identity.not_found` when the plant has none."""
+    return identity_to_response(service.get(key, tenant_key=ctx.tenant_key))
+
+
+@router.post(
+    _ONE,
+    response_model=IdentityResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Give a plant a profile",
+    responses=_WRITE_RESPONSES,
+)
+def create_identity(
+    request: Request,
+    key: PlantKey,
+    body: IdentityCreate,
+    background_tasks: BackgroundTasks,
+    ctx: TenantContext = Depends(require_permission(ResourceType.SOCIAL, Action.CREATE)),
+    user: User = Depends(get_current_user),
+    service: PlantIdentityService = Depends(get_plant_identity_service),
+    backfill: PlantEventBackfillService = Depends(get_plant_event_backfill_service),
+) -> IdentityResponse:
+    """The profile is active and seen by its garden only.
+
+    409 `identity.slug_taken` with three free addresses when somebody has the one asked for, whoever that is; after
+    30 of these answers in an hour 429. 409 `identity.already_exists`, 422 `PLANT_IDENTITY_LIMIT_REACHED`, 422
+    `identity.plant_removed` for a plant that left the garden.
+    """
+    with slug_lookup_budget(request) if body.public_slug is not None else nullcontext():
+        view = service.create(key, body.sent(), tenant_key=ctx.tenant_key, actor=user)
+    # After the response is sent: an unreachable broker costs the profile nothing (PS-EVT-006).
+    background_tasks.add_task(backfill.on_timeline_opened, key, tenant_key=ctx.tenant_key)
+    return identity_to_response(view)
+
+
+@router.patch(
+    _ONE, response_model=IdentityResponse, summary="Change the fields of a plant profile", responses=_WRITE_RESPONSES
+)
+def update_identity(
+    key: PlantKey,
+    body: IdentityUpdate,
+    ctx: TenantContext = Depends(require_permission(ResourceType.SOCIAL, Action.UPDATE)),
+    user: User = Depends(get_current_user),
+    service: PlantIdentityService = Depends(get_plant_identity_service),
+) -> IdentityResponse:
+    """Only the fields sent. A new name does not change the address."""
+    return identity_to_response(service.update(key, body.sent(), tenant_key=ctx.tenant_key, actor=user))
+
+
+@router.put(
+    f"{_ONE}/slug",
+    response_model=IdentityResponse,
+    summary="Change the address of a plant profile",
+    responses=_WRITE_RESPONSES,
+)
+def change_identity_slug(
+    request: Request,
+    key: PlantKey,
+    body: IdentitySlugChange,
+    ctx: TenantContext = Depends(require_permission(ResourceType.SOCIAL, Action.UPDATE)),
+    user: User = Depends(get_current_user),
+    service: PlantIdentityService = Depends(get_plant_identity_service),
+) -> IdentityResponse:
+    """At most three times in 30 days (429 `identity.slug_change_limit`). 409 as when creating."""
+    with slug_lookup_budget(request):
+        view = service.change_slug(
+            key, body.public_slug, old_slug_mode=body.old_slug_mode, tenant_key=ctx.tenant_key, actor=user
+        )
+    return identity_to_response(view)
+
+
+@router.put(
+    f"{_ONE}/visibility",
+    response_model=IdentityResponse,
+    summary="Choose who may see a plant profile",
+    responses=_WRITE_RESPONSES,
+)
+def change_identity_visibility(
+    key: PlantKey,
+    body: IdentityVisibilityChange,
+    ctx: TenantContext = Depends(require_permission(ResourceType.SOCIAL, Action.UPDATE)),
+    user: User = Depends(get_current_user),
+    service: PlantIdentityService = Depends(get_plant_identity_service),
+) -> IdentityResponse:
+    """`internal` is always possible.
+
+    Above it: 422 `identity.regulated_species` for a cannabis plant, 422 `identity.public_profiles_disabled` unless
+    the operator allows public profiles. No page shows a profile yet, whatever level it has.
+    """
+    view = service.set_visibility(
+        key, body.visibility, allow_indexing=body.allow_indexing, tenant_key=ctx.tenant_key, actor=user
+    )
+    return identity_to_response(view)
+
+
+@router.post(
+    f"{_ONE}/status",
+    response_model=IdentityResponse,
+    summary="Pause, resume or archive a plant profile",
+    responses=_WRITE_RESPONSES,
+)
+def change_identity_status(
+    key: PlantKey,
+    body: IdentityStatusChange,
+    ctx: TenantContext = Depends(require_permission(ResourceType.SOCIAL, Action.UPDATE)),
+    user: User = Depends(get_current_user),
+    service: PlantIdentityService = Depends(get_plant_identity_service),
+) -> IdentityResponse:
+    """422 `identity.invalid_transition` for a step that does not exist, e.g. out of a block by the operator."""
+    return identity_to_response(service.set_status(key, body.status, tenant_key=ctx.tenant_key, actor=user))
+
+
+@router.delete(
+    _ONE,
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Delete the profile of a plant for good",
+    responses={**CONFLICT_RESPONSE, **STEP_UP_RESPONSES},
+)
+def delete_identity(
+    key: PlantKey,
+    body: IdentityDelete,
+    ctx: TenantContext = Depends(require_permission(ResourceType.SOCIAL, Action.DELETE)),
+    user: User = Depends(get_current_user),
+    via_api_key: bool = Depends(get_authenticated_with_api_key),
+    client_ip: str | None = Depends(resolve_client_ip),
+    service: PlantIdentityService = Depends(get_plant_identity_service),
+) -> None:
+    """Leads only, confirmed by the typed address (422 `identity.confirm_slug_mismatch`) and a step-up.
+
+    Its addresses stay blocked for at least 90 days. The plant can have a new profile at once, at another address.
+    """
+    service.delete(
+        key,
+        confirm_slug=body.confirm_slug,
+        tenant_key=ctx.tenant_key,
+        requester=user,
+        current_password=body.current_password,
+        step_up_code=body.step_up_code,
+        step_up_token=body.step_up_token,
+        authenticated_with_api_key=via_api_key,
+        client_ip=client_ip,
+    )

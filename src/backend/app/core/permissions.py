@@ -77,6 +77,8 @@ class ResourceType(StrEnum):
     CARE_EVENT = "care_event"
     IRRIGATION_ZONE = "irrigation_zone"
     BED_TEMPLATE = "bed_template"
+    #: REQ-055 §21 (F-39) — the profile of a plant: read by all, kept by growers and leads, deleted by leads.
+    SOCIAL = "social"
 
 
 class Action(StrEnum):
@@ -149,6 +151,7 @@ _PLANT_DOMAIN: list[ResourceType] = [
     ResourceType.WATERING_EVENT,
     ResourceType.WATERING_LOG,
     ResourceType.GARDEN_OBJECT,
+    ResourceType.SOCIAL,
     ResourceType.CARE_EVENT,
     ResourceType.IRRIGATION_ZONE,
     ResourceType.BED_TEMPLATE,
