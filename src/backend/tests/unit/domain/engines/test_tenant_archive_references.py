@@ -127,7 +127,7 @@ class TestTheOriginOfACopy:
         engine = _engine(nutrient_plans=[{"_key": "c", "tenant_key": SOURCE}], edges={"cloned_from": [edge]})
 
         assert engine.catalogue_needs() == ({}, {"nutrient_plans": {"origin"}})
-        assert engine.remap_edge(edge, catalogue={}) is None
+        assert engine.remap_edge("cloned_from", edge, catalogue={}) is None
 
 
 class TestWhatWasGiven:
@@ -201,7 +201,7 @@ def test_a_plan_of_an_older_archive_is_never_joined_to_the_steps_of_another_gard
     edge = {"_from": "workflow_templates/w", "_to": "task_templates/step"}
     engine = _engine(workflow_templates=[{"_key": "w", "tenant_key": SOURCE}], edges={"wf_contains": [edge]})
 
-    assert engine.remap_edge(edge, catalogue={"task_templates/step": "step"}) is None
+    assert engine.remap_edge("wf_contains", edge, catalogue={"task_templates/step": "step"}) is None
     assert engine.nulled_references == 1
 
 
@@ -304,7 +304,7 @@ def test_the_edge_of_a_propagated_plant_does_not_refuse_the_archive() -> None:
         propagation_events=[{"_key": "e1", "tenant_key": SOURCE}],
         edges={"descended_from": [edge]},
     )
-    rewritten = engine.remap_edge(edge, catalogue={})
+    rewritten = engine.remap_edge("descended_from", edge, catalogue={})
     assert rewritten is not None
     assert rewritten["propagation_event_key"] == engine.mapping["propagation_events"]["e1"]
 

@@ -1114,6 +1114,12 @@ EXCLUSIONS: dict[tuple[str, str], Exclusion] = {
         "the removal of a duplicated shared phase (F-60, #3460) asks whether any garden's or shared cultivar would "
         "lose its watering days; the 409 states the number of rows, never a cultivar or a garden",
     ),
+    ("ArangoTenantDataStore", "scientific_names"): Exclusion(
+        "system",
+        "the garden import's Celery task refuses a species whose scientific name is taken here, whoever has it "
+        "(F-62, #3393): the index on the name is installation-wide. The names stay in the process; the refusal repeats "
+        "the archive's own name and never says whose the other one is",
+    ),
     ("ArangoExternalMappingRepository", "find_unmapped_species"): Exclusion(
         "platform",
         "REQ-011 enrichment sweep, run by the Celery schedule or a platform admin's sync trigger; its "

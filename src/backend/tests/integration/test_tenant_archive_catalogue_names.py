@@ -331,7 +331,9 @@ def test_a_name_the_source_has_twice_exports_with_a_note_and_is_refused_everywhe
     refusal = [("nutrient_plans", "Tomato on coco", "ambiguous_in_source")]
     assert notes == refusal
     assert _refused(target, archive, tmp_path) == ("IMPORT_AMBIGUOUS_CATALOG_ENTRIES", refusal)
-    assert _refused(source, archive, tmp_path) == ("IMPORT_AMBIGUOUS_CATALOG_ENTRIES", refusal)
+    # Beside the garden it came from, the name of its own species is taken as well (F-62).
+    both = [("species", f"Capsicum {A}", "already_exists"), *refusal]
+    assert _refused(source, archive, tmp_path) == ("IMPORT_SPECIES_ALREADY_EXISTS", both)
 
     # Settled in the source and exported again, it goes through.
     source.collection("nutrient_plans").update({"_key": twin, "name": "Tomato on coco, old"})
@@ -340,25 +342,50 @@ def test_a_name_the_source_has_twice_exports_with_a_note_and_is_refused_everywhe
     assert _imported(target, archive, tmp_path)["nutrient_plan_key"] == "np-dst"
 
 
-def test_a_species_with_its_own_life_cycle_exports_with_a_note(source, target, tmp_path) -> None:  # noqa: F811
-    """Until F-62 such rows do not travel; nothing in the target is taken instead."""
+def test_a_species_with_its_own_life_cycle_travels_with_it(source, target, tmp_path) -> None:  # noqa: F811
+    """Since F-62 such rows are the garden's own: no note, and the plant stands in the phase that came along."""
     seeded = _seed_tenant(source, A)
     source.collection("lifecycle_configs").insert({"_key": "lc-own", "species_key": seeded["sp-own"]})
-    source.collection("growth_phases").insert({"_key": "gp-own", "lifecycle_key": "lc-own", "name": "vegetative"})
+    source.collection("growth_phases").insert(
+        {
+            "_key": "gp-own",
+            "lifecycle_key": "lc-own",
+            "name": "vegetative",
+            "typical_duration_days": 30,
+            "sequence_order": 0,
+        }
+    )
     source.collection("plant_instances").update(
         {"_key": seeded["plant"], "species_key": seeded["sp-own"], "current_phase_key": "gp-own"}
     )
     archive, notes = _exported(source, tmp_path)
-    refusal = [("growth_phases", f"Capsicum {A} / vegetative", "own_species")]
-    assert notes == refusal
-    assert _refused(target, archive, tmp_path) == ("IMPORT_MISSING_CATALOG_ENTRIES", refusal)
+    assert notes == []
+    plant = _imported(target, archive, tmp_path)
+    phase = target.collection("growth_phases").get(plant["current_phase_key"])
+    assert phase["_key"] != "gp-own"
+    assert target.collection("lifecycle_configs").get(phase["lifecycle_key"])["species_key"] == plant["species_key"]
+
+
+def test_a_harvest_indicator_of_an_own_species_exports_with_a_note(source, target, tmp_path) -> None:  # noqa: F811
+    """It hangs on a species of the garden and does not travel; nothing in the target is taken instead."""
+    seeded = _seed_tenant(source, A)
+    source.collection("harvest_indicators").insert(
+        {"_key": "hi-own", "species_key": seeded["sp-own"], "indicator_type": "color", "measurement_unit": "f62"}
+    )
+    source.collection("harvest_observations").insert(
+        {"_key": "ho-own", "tenant_key": A, "plant_key": seeded["plant"], "indicator_key": "hi-own"}
+    )
+    archive, notes = _exported(source, tmp_path)
+    ((catalogue, _, reason),) = notes
+    assert (catalogue, reason) == ("harvest_indicators", "own_species")
+    assert _refused(target, archive, tmp_path) == ("IMPORT_MISSING_CATALOG_ENTRIES", notes)
 
 
 # ── acceptance-6: the same installation, later ────────────────────────
 
 
 def _without_own_species(db: Any, seeded: dict[str, str]) -> None:
-    """A species of the garden itself cannot come back beside the one that is still there (F-62)."""
+    """A garden with a species of its own is refused beside the garden it came from: the name is taken (F-62)."""
     db.collection("species").delete(seeded["sp-own"])
     db.collection("garden_phase_targets").delete_match({"species_key": seeded["sp-own"]})
     db.collection("belongs_to_family").delete_match({"_from": f"species/{seeded['sp-own']}"})

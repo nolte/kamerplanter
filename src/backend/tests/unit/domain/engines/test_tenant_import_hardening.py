@@ -106,6 +106,7 @@ class TestEdgesStayInsideTheTenant:
         engine = _engine(archive)
         with pytest.raises(TenantArchiveError):
             engine.remap_edge(
+                "belongs_to_family",
                 archive.edges["belongs_to_family"][0],
                 catalogue={"species/sp-global": "sp-global", "botanical_families/fam-1": "fam-1"},
             )
@@ -120,7 +121,7 @@ class TestEdgesStayInsideTheTenant:
     def test_an_edge_tenant_key_becomes_the_target(self) -> None:
         archive = _archive(sites=[{"_key": "s1", "tenant_key": SOURCE}])
         edge = _engine(archive).remap_edge(
-            {"_from": "sites/s1", "_to": f"tenants/{SOURCE}", "tenant_key": SOURCE}, catalogue={}
+            "belongs_to_tenant", {"_from": "sites/s1", "_to": f"tenants/{SOURCE}", "tenant_key": SOURCE}, catalogue={}
         )
         assert edge is not None and edge["tenant_key"] == TARGET
 
@@ -132,8 +133,8 @@ class TestEdgesStayInsideTheTenant:
         )
         engine = _engine(archive)
         edge = {"_from": "plant_instances/a", "_to": "plant_instances/m", "relationship": "clone"}
-        known = engine.remap_edge({**edge, "propagation_event_key": "e1"}, catalogue={})
-        unknown = engine.remap_edge({**edge, "propagation_event_key": "nowhere"}, catalogue={})
+        known = engine.remap_edge("descended_from", {**edge, "propagation_event_key": "e1"}, catalogue={})
+        unknown = engine.remap_edge("descended_from", {**edge, "propagation_event_key": "nowhere"}, catalogue={})
         event = engine.remap_document("propagation_events", {"_key": "e1", "tenant_key": SOURCE}, catalogue={})
         assert known is not None and known["propagation_event_key"] == event["_key"] != "e1"
         # Still marked as an event's edge: without the attribute it would read as the clonal-pup spawn's.

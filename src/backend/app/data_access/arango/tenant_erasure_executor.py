@@ -121,11 +121,13 @@ def _match(
     A row is the tenant's when it carries the tenant's key or points at a parent
     row of the tenant — minus, with ``keep_if_granted_via``, a row another tenant
     was granted access to (#1769 code review). No field value spares a row that
-    carries the tenant's key: a global seed has an empty one and is never selected. Field names, keys and predicates are
-    bound; the only thing formatted into the string is the clause index.
+    carries the tenant's key: a global seed has an empty one and is never selected. A row that is the tenant's
+    only through its parent (``only_through_parents``) is never selected by its own stamp, and the erasure takes
+    it only once that parent is gone. Field names, keys and predicates are bound; the only thing formatted into
+    the string is the clause index.
     """
-    clauses = ["doc[@tenant_field] == @tenant_key"]
-    binds: dict[str, Any] = {"tenant_field": entry.tenant_field}
+    clauses = [] if entry.only_through_parents else ["doc[@tenant_field] == @tenant_key"]
+    binds: dict[str, Any] = {} if entry.only_through_parents else {"tenant_field": entry.tenant_field}
     for index, parent in enumerate(entry.parents):
         keys = parent_keys.get(parent.collection) or []
         if not keys:
@@ -133,14 +135,23 @@ def _match(
         # A child stamped with ANOTHER tenant that points at this tenant's parent
         # is that tenant's row (a past cross-tenant reference), never ours to
         # delete (#1769 review SEC-004).
-        clauses.append(
-            f"(doc[@field{index}] IN @keys{index} AND MATCHES(doc, @where{index})"
-            " AND (doc.tenant_key == null OR doc.tenant_key == '' OR doc.tenant_key == @tenant_key))"
-        )
+        clause = f"doc[@field{index}] IN @keys{index} AND MATCHES(doc, @where{index})"
+        if not entry.only_through_parents:
+            clause += " AND (doc.tenant_key == null OR doc.tenant_key == '' OR doc.tenant_key == @tenant_key)"
+        elif honour_grants:
+            # The parents went first. One that is still there was kept for another tenant (F-62).
+            clause += (
+                f" AND LENGTH(FOR parent IN @@parent{index} FILTER parent._key == doc[@field{index}]"
+                " LIMIT 1 RETURN 1) == 0"
+            )
+            binds[f"@parent{index}"] = parent.collection
+        clauses.append(f"({clause})")
         binds[f"field{index}"] = parent.field
         binds[f"keys{index}"] = keys
         binds[f"where{index}"] = parent.where
-    match = "(" + " OR ".join(clauses) + ")"
+    match = "(" + (" OR ".join(clauses) or "false") + ")"
+    if entry.only_through_parents:
+        match += " AND @tenant_key != null"  # the callers always bind it, and AQL refuses a bind nothing reads
     if honour_grants and entry.keep_if_granted_via is not None:
         # A grant from any tenant but this one: that tenant's rows point here.
         match += (
@@ -150,6 +161,12 @@ def _match(
         binds["@grants"] = entry.keep_if_granted_via
         binds["tenant_collection"] = tenant_collection
     return match, binds
+
+
+def _also_read(entry: TenantErasureEntry) -> list[str]:
+    """The collections :func:`_match` reads beside the entry's own; a transaction has to declare them."""
+    parents = [parent.collection for parent in entry.parents] if entry.only_through_parents else []
+    return [*([entry.keep_if_granted_via] if entry.keep_if_granted_via else []), *parents]
 
 
 def tenant_row_filter(
@@ -419,9 +436,7 @@ class ArangoTenantErasureExecutor(ITenantErasureExecutor):
         """Remove one batch of rows and every edge touching the removed ones in ONE transaction; (rows, edges)."""
         match, binds = _match(entry, known, plan.tenant_collection)
         write = [entry.collection, *edge_collections]
-        read = (
-            [entry.keep_if_granted_via] if entry.keep_if_granted_via and entry.keep_if_granted_via not in write else []
-        )
+        read = [name for name in _also_read(entry) if name not in write]
         transaction = self._db.begin_transaction(read=read, write=write, allow_implicit=False)
         try:
             removed_ids = list(
@@ -507,7 +522,7 @@ class ArangoTenantErasureExecutor(ITenantErasureExecutor):
         match, binds = _match(entry, known, plan.tenant_collection)
         base = {"@collection": entry.collection, "tenant_key": plan.tenant_key, "keys": keys, **binds}
         write = [entry.collection]
-        read = [entry.keep_if_granted_via] if entry.keep_if_granted_via else []
+        read = _also_read(entry)
         transaction = self._db.begin_transaction(read=read, write=write, allow_implicit=False)
         affected = 0
         try:

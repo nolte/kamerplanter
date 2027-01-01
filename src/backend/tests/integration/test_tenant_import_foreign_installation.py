@@ -369,7 +369,11 @@ def _a_row(db: Any, collection: str) -> str:
 
 
 def _carriers(collection: str) -> tuple[str | None, str | None]:
-    """A declared field of a site and an importable edge that lead into the catalogue."""
+    """A declared field of a site and an importable edge that lead into the catalogue.
+
+    Not an edge between an own species and what it grows by: it never leads into the catalogue (F-62).
+    """
+    not_carriers = TenantExportEngine.PROVENANCE_EDGES | set(TenantExportEngine.OWN_SPECIES_EDGES)
     fields = [
         path
         for path, reference in TenantExportEngine.references_of("sites").items()
@@ -378,7 +382,7 @@ def _carriers(collection: str) -> tuple[str | None, str | None]:
     edges = sorted(
         str(edge["edge_collection"])
         for edge in GRAPH_EDGE_DEFINITIONS
-        if edge["edge_collection"] in TenantExportEngine.IMPORTABLE_EDGES - TenantExportEngine.PROVENANCE_EDGES
+        if edge["edge_collection"] in TenantExportEngine.IMPORTABLE_EDGES - not_carriers
         and collection in edge["to_vertex_collections"] + edge["from_vertex_collections"]
         and edge["edge_collection"] != "belongs_to_tenant"
     )

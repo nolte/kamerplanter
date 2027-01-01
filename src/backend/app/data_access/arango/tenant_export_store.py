@@ -73,6 +73,8 @@ FOR grant IN tenant_has_access
     RETURN KEEP(doc, @fields)
 """
 
+_SCIENTIFIC_NAMES = "FOR doc IN @@collection FILTER doc.scientific_name != null RETURN doc.scientific_name"
+
 _INSERT = "FOR doc IN @docs INSERT doc INTO @@collection RETURN NEW._key"
 
 _REMOVE_KEYS = """
@@ -201,6 +203,12 @@ class ArangoTenantDataStore(ITenantDataStore):
         }
         row = next(iter(cast(Cursor, self._db.aql.execute(_GRANTED_ROW, bind_vars=bind_vars))), None)
         return dict(row) if row is not None else None
+
+    def scientific_names(self) -> set[str]:
+        if not self._db.has_collection(col.SPECIES):
+            return set()
+        bind_vars: dict[str, Any] = {"@collection": col.SPECIES}
+        return {str(name) for name in cast(Cursor, self._db.aql.execute(_SCIENTIFIC_NAMES, bind_vars=bind_vars))}
 
     def insert_documents(self, collection: str, documents: list[dict[str, Any]]) -> list[str]:
         if not documents:

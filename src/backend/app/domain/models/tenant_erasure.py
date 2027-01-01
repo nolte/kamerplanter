@@ -124,6 +124,9 @@ class TenantErasureEntry(BaseModel):
     ``locations``/``slots`` carry a ``tenant_key`` field that no write path fills
     (#1397), so their site is the only reliable anchor.
 
+    A species' life cycle, its phases and their targets carry no tenant key at all: with
+    *only_through_parents* the parent alone decides (F-62).
+
     No field value spares a row that carries the tenant's key: the value-based
     ``keep_when`` exception kept a tenant's own ``is_system`` rows through the
     erasure (#2027 follow-up) and is gone; ``extra="forbid"`` makes an entry that
@@ -138,8 +141,12 @@ class TenantErasureEntry(BaseModel):
     #: API key, whose tenant restriction is ``tenant_scope`` (#1769 review GDPR-007).
     tenant_field: str = "tenant_key"
     parents: tuple[TenantErasureParent, ...] = ()
-    #: An edge collection of access grants (``tenant_has_access``): a row another
-    #: tenant was granted stays, because that tenant's data points at it (#1638).
+    #: The collection has no tenant key of its own: a key stamped on a row is no ownership (#1397), and the
+    #: erasure removes a row only once its parent is gone. What hangs on a species that stays for another
+    #: garden therefore stays with it, also when the grant came after the rows were selected (F-62).
+    only_through_parents: bool = False
+    #: An edge collection; a row something other than this tenant points at through it stays: a species or
+    #: cultivar another tenant was granted (``tenant_has_access``, #1638), a profile another phase uses (F-62).
     keep_if_granted_via: str | None = None
     #: Why the rows are not deleted. Required for ``pseudonymize`` and ``retain``.
     reason: str | None = None
@@ -148,6 +155,9 @@ class TenantErasureEntry(BaseModel):
     def _reason_for_what_stays(self) -> TenantErasureEntry:
         if self.action != "delete" and not (self.reason and self.reason.strip()):
             msg = f"tenant-erasure entry '{self.collection}' keeps rows ({self.action}) and must say why"
+            raise ValueError(msg)
+        if self.only_through_parents and (self.action != "delete" or not self.parents):
+            msg = f"tenant-erasure entry '{self.collection}' is reached only through parents and must declare one"
             raise ValueError(msg)
         return self
 
