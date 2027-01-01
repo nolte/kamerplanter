@@ -38,8 +38,8 @@ class PublicMediaService:
         except NotFoundError:
             pass
         except Exception as exc:  # noqa: BLE001 - another answer would tell a stranger that the picture exists
-            tenant = log_tenant(photo.tenant_key) if photo else None
             # A record that cannot be read is quoted in the text of its error.
             error = type(exc).__name__ if isinstance(exc, ValidationError) else loggable_error(exc)
-            logger.warning("public_media_unreadable", tenant=tenant, error=error)
+            tenant_key = photo.tenant_key if photo else None
+            logger.warning("public_media_unreadable", tenant=log_tenant(tenant_key), error=error)
         raise PublicMediaNotFoundError

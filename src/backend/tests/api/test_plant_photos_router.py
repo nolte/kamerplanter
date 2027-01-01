@@ -67,7 +67,7 @@ class _FakeAttachmentRepo:
         att = self._store.get(key)
         return att if att and att.tenant_key == tenant_key else None
 
-    def take_off_profiles(self, key, tenant_key):
+    def take_off_profiles(self, key, *, tenant_key):
         """No plant profiles here."""
 
     def delete(self, key, tenant_key):

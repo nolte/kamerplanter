@@ -284,7 +284,7 @@ class ArangoAttachmentRepository(BaseArangoRepository[Attachment], IAttachmentRe
         if existing is None:
             return False
         # First: when it fails, the record is still there and can be deleted again.
-        self.take_off_profiles(key, tenant_key)
+        self.take_off_profiles(key, tenant_key=tenant_key)
         deleted = super().delete(key)
         if deleted and existing.client_event_id:
             # A late replay of the buffered upload must not store the photo again (REQ-053 WP 9.3).
@@ -293,7 +293,7 @@ class ArangoAttachmentRepository(BaseArangoRepository[Attachment], IAttachmentRe
             )
         return deleted
 
-    def take_off_profiles(self, key: str, tenant_key: str) -> None:
+    def take_off_profiles(self, key: str, *, tenant_key: str) -> None:
         let_go_of_photo(self._db, key, tenant_key=tenant_key, now=now_utc())
 
     def update_metadata(

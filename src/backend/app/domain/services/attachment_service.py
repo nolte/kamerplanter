@@ -845,7 +845,7 @@ class AttachmentService:
             tenant_key=tenant_key, storage_keys=[attachment.storage_key], excluding=[attachment_id]
         )
         # Before the files: a profile must not show a picture that is half deleted, and when this fails all is there.
-        self._repo.take_off_profiles(attachment_id, tenant_key)
+        self._repo.take_off_profiles(attachment_id, tenant_key=tenant_key)
         if not shared:
             for key in self._object_keys(attachment):
                 await self._storage.delete_object(key)

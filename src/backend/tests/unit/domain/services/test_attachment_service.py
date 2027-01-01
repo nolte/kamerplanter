@@ -71,7 +71,7 @@ class _FakeAttachmentRepo:
             return None
         return att
 
-    def take_off_profiles(self, key, tenant_key):
+    def take_off_profiles(self, key, *, tenant_key):
         """No plant profiles here."""
 
     def delete(self, key: str, tenant_key: str) -> bool:

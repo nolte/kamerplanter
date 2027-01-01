@@ -62,7 +62,7 @@ class IAttachmentRepository(IStoredOwner):
     def delete(self, key: str, tenant_key: str) -> bool: ...
 
     @abstractmethod
-    def take_off_profiles(self, key: str, tenant_key: str) -> None:
+    def take_off_profiles(self, key: str, *, tenant_key: str) -> None:
         """No plant profile of the garden has this photo as its photo or title image any more (REQ-055 §9.2)."""
 
     @abstractmethod
