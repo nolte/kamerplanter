@@ -83,5 +83,14 @@ class IPlantIdentityRepository(ABC):
         """
 
     @abstractmethod
+    def settle_leftovers(self, *, now: datetime) -> int:
+        """Bring to its end what an older version left behind, which does not know the profiles (F-39).
+
+        A profile, or the block of a plant, whose plant is gone ends as with the deletion of the plant. Profiles and
+        log of a garden that is gone are deleted. An account that is gone is replaced by the erasure's marker. Nothing
+        whose plant, garden and account exist is touched. Returns how many records were settled.
+        """
+
+    @abstractmethod
     def purge_audit(self, *, before: datetime) -> int:
         """Delete the audit rows that are older than ``before`` (R-31)."""

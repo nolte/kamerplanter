@@ -11,7 +11,15 @@
 audit in them it refuses: they exist nowhere else, and the audit is the only record of who changed or deleted what. An
 audit row is kept for a year, so once a garden has had a profile ``down`` can refuse for that long, even when every
 profile is deleted. Nothing needs it before: an older version runs with both collections present - it reads neither.
-Who wants them gone at once backs them up and empties them by hand.
+Who wants them gone at once backs them up and empties them by hand. Migrations are undone from the newest down, so
+while this one refuses, v0124 and everything older cannot be undone either.
+
+**What an older version leaves behind.** It runs with both collections present and knows neither. A plant it deletes
+leaves its profile listed and counted against the quota; a garden it deletes leaves its profiles and their log; an
+account it erases stays named in ``created_by`` and in the log. After the next update
+``retention.purge_plant_identity_addresses`` settles all three in its first night (``settle_leftovers``). A plant it
+only takes out of the garden leaves a profile that is not archived; its plant exists, so the night does not touch it.
+
 **Frozen (M-7).** The indexes come from the running code, on purpose: the start compares with the same list.
 """
 

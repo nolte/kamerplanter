@@ -14,7 +14,7 @@ from arango.database import StandardDatabase
 from arango.exceptions import AQLQueryExecuteError
 
 from app.common.datetimes import now_utc
-from app.common.enums import IdentityStatus, IdentityStatusReason, IdentityVisibility
+from app.common.enums import IdentityStatus, IdentityStatusReason, IdentityVisibility, TenantStatus
 from app.common.exceptions import (
     IdentityExistsError,
     IdentityMissingError,
@@ -28,6 +28,7 @@ from app.data_access.arango.conflicts import conflict_error_for
 from app.data_access.arango.document_reads import get_document
 from app.data_access.arango.plant_identity_lifecycle import (
     PROFILE_WRITE,
+    delete_profile_of,
     lift_block_left_by_deletion,
     store_change,
     write_audit,
@@ -38,6 +39,7 @@ from app.data_access.arango.transactions import StreamTransaction, lock_timeout_
 from app.domain.engines.plant_identity_engine import TOMBSTONE_DAYS, PlantIdentityEngine
 from app.domain.interfaces.plant_identity_repository import IPlantIdentityRepository
 from app.domain.models.plant_identity import IdentityChange, IdentityRow, PlantIdentity
+from app.domain.models.privacy import ANONYMIZED_MARKER
 
 _ENTITY = "plant_identity"
 
@@ -141,6 +143,47 @@ FOR e IN @@audit
      AND DATE_TIMESTAMP(e.occurred_at) < DATE_TIMESTAMP(@cutoff)
   LIMIT @batch
   REMOVE e IN @@audit
+  RETURN 1
+"""
+
+#: What a version that does not know the profiles leaves of them (F-39). A garden being imported is not looked at: its
+#: rows arrive one collection after the other.
+_PLANTS_THAT_ARE_GONE = """
+FOR i IN @@identities
+  LET plant_key = i.status == @deleted ? i.former_plant_instance_key : i.plant_instance_key
+  FILTER plant_key != null AND (i.status != @deleted OR i.status_reason == @operator)
+  FILTER DOCUMENT(@@plants, plant_key) == null
+  LET garden = DOCUMENT(@@tenants, i.tenant_key)
+  FILTER garden != null AND garden.status != @importing
+  RETURN DISTINCT plant_key
+"""
+
+_DROP_ROWS_OF_GONE_GARDENS = """
+LET gone = (
+  FOR garden IN UNIQUE(FOR row IN @@rows RETURN row.tenant_key)
+    FILTER DOCUMENT(@@tenants, garden) == null
+    RETURN garden
+)
+FOR row IN @@rows
+  FILTER row.tenant_key IN gone
+  LIMIT @batch
+  REMOVE row IN @@rows
+  RETURN 1
+"""
+
+_FORGET_CREATORS = """
+FOR i IN @@identities
+  FILTER i.created_by != null AND i.created_by != @marker AND DOCUMENT(@@users, i.created_by) == null
+  LIMIT @batch
+  UPDATE i WITH {created_by: @marker} IN @@identities
+  RETURN 1
+"""
+
+_FORGET_ACTORS = """
+FOR e IN @@audit
+  FILTER e.actor.user_key != null AND e.actor.user_key != @marker AND DOCUMENT(@@users, e.actor.user_key) == null
+  LIMIT @batch
+  UPDATE e WITH {actor: {user_key: @marker}} IN @@audit
   RETURN 1
 """
 
@@ -256,6 +299,41 @@ class ArangoPlantIdentityRepository(IPlantIdentityRepository):
         dropped = self._in_batches(lambda: aql.execute(_DROP_TOMBSTONES, bind_vars=bind_vars))
         freed = self._in_batches(lambda: aql.execute(_FREE_ADDRESS_OF_MARKERS, bind_vars=bind_vars))
         return over, dropped + freed
+
+    def settle_leftovers(self, *, now: datetime) -> int:
+        batch = {"batch": _PURGE_BATCH}
+        profiles: dict[str, Any] = {"@rows": col.PLANT_IDENTITIES, "@tenants": col.TENANTS, **batch}
+        settled = self._in_batches(lambda: self._db.aql.execute(_DROP_ROWS_OF_GONE_GARDENS, bind_vars=profiles))
+        log: dict[str, Any] = {"@rows": col.SOCIAL_AUDIT_EVENTS, "@tenants": col.TENANTS, **batch}
+        settled += self._in_batches(lambda: self._db.aql.execute(_DROP_ROWS_OF_GONE_GARDENS, bind_vars=log))
+        settled += sum(self._end_with_its_plant(plant_key, now=now) for plant_key in self._plants_that_are_gone())
+        of_accounts: dict[str, Any] = {"@users": col.USERS, "marker": ANONYMIZED_MARKER, **batch}
+        creators = {"@identities": col.PLANT_IDENTITIES, **of_accounts}
+        settled += self._in_batches(lambda: self._db.aql.execute(_FORGET_CREATORS, bind_vars=creators))
+        actors = {"@audit": col.SOCIAL_AUDIT_EVENTS, **of_accounts}
+        return settled + self._in_batches(lambda: self._db.aql.execute(_FORGET_ACTORS, bind_vars=actors))
+
+    def _plants_that_are_gone(self) -> list[str]:
+        bind_vars: dict[str, Any] = {
+            "@identities": col.PLANT_IDENTITIES,
+            "@plants": col.PLANT_INSTANCES,
+            "@tenants": col.TENANTS,
+            "deleted": IdentityStatus.DELETED.value,
+            "operator": IdentityStatusReason.OPERATOR.value,
+            "importing": TenantStatus.IMPORTING.value,
+        }
+        return list(cast(Cursor, self._db.aql.execute(_PLANTS_THAT_ARE_GONE, bind_vars=bind_vars)))
+
+    def _end_with_its_plant(self, plant_key: str, *, now: datetime) -> bool:
+        """What ``delete`` of the plant does to its profile; nothing when the plant is there after all."""
+        with (
+            lock_timeout_as_conflict(_ENTITY),
+            stream_transaction(self._db, write=PROFILE_WRITE, read=(col.PLANT_INSTANCES,), entity=_ENTITY) as txn,
+        ):
+            if get_document(cast(StandardCollection, txn.collection(col.PLANT_INSTANCES)), plant_key) is not None:
+                return False
+            delete_profile_of(txn, plant_key, now=now)
+        return True
 
     def purge_audit(self, *, before: datetime) -> int:
         cutoff = before.isoformat()

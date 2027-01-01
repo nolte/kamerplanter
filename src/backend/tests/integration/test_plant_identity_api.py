@@ -164,7 +164,13 @@ def test_the_language_of_an_account_is_free_text_and_never_an_error(db, locale, 
 
 @pytest.mark.parametrize(
     ("name", "expected"),
-    [("Mona\u202eanoM", "Mona anoM"), ("Mona\nLisa", "Mona Lisa"), ("\u200e", "Fensterblatt"), ("x" * 90, "x" * 60)],
+    [
+        ("Mona\u202eanoM", "Mona anoM"),
+        ("Mona\nLisa", "Mona Lisa"),
+        ("\u200e", "Fensterblatt"),
+        ("\u200b", "Fensterblatt"),
+        ("x" * 90, "x" * 60),
+    ],
 )
 def test_the_name_of_a_plant_is_free_text_and_never_an_error(db, name, expected) -> None:
     db.collection(col.PLANT_INSTANCES).update({"_key": "p1", "plant_name": name})
@@ -702,7 +708,8 @@ def test_the_nightly_tasks_keep_the_periods(db, monkeypatch) -> None:
         db.collection(col.PLANT_IDENTITIES).update_match(
             {"former_plant_instance_key": plant}, {"deleted_at": (now - timedelta(days=days)).isoformat()}
         )
-    assert purge_plant_identity_addresses() == {"profiles": 0, "tombstones": 1}
+    # The two log rows name an account that this database does not have.
+    assert purge_plant_identity_addresses() == {"profiles": 0, "tombstones": 1, "leftovers": 2}
     first, second, *_ = audit(db)
     for row, days in ((first, 366), (second, 364)):
         db.collection(col.SOCIAL_AUDIT_EVENTS).update(

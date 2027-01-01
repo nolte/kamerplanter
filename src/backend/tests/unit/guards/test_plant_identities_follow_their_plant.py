@@ -184,6 +184,16 @@ def _writes_plants(nodes: list[ast.AST], function: ast.AST, constants: dict[str,
     return False
 
 
+def _given_by_keyword(call: ast.Call) -> list[ast.expr]:
+    """``removed_on`` handed to a call. Any other class than a plant or an order to write only reads it."""
+    name = ast.unparse(call.func).rsplit(".", 1)[-1]
+    if name == "setattr" and len(call.args) == 3 and ast.unparse(call.args[1]) == "'removed_on'":
+        return [call.args[2]]
+    if (name == "cls" or name[:1].isupper()) and not name.endswith(("Write", "PlantInstance")):
+        return []
+    return [keyword.value for keyword in call.keywords if keyword.arg == "removed_on"]
+
+
 def _date_setters(sources: dict[str, str]) -> dict[str, bool]:
     """``module::function`` that sets ``removed_on``, and whether it ever sets it to nothing."""
     found: dict[str, bool] = {}
@@ -208,8 +218,8 @@ def _date_setters(sources: dict[str, str]) -> dict[str, bool]:
                         for key, value in zip(node.keys, node.values, strict=True)
                         if isinstance(key, ast.Constant) and key.value == "removed_on"
                     ]
-                elif isinstance(node, ast.Call) and ast.unparse(node.func).endswith("Write"):
-                    values = [k.value for k in node.keywords if k.arg == "removed_on"]
+                elif isinstance(node, ast.Call):
+                    values = _given_by_keyword(node)
                 for value in values:
                     empties = isinstance(value, ast.Constant) and value.value is None
                     found[f"{module}::{name}"] = found.get(f"{module}::{name}", False) or empties
@@ -225,6 +235,8 @@ def test_every_writer_of_plants_takes_the_profile_along_or_says_why_not(sources:
     writers = _plant_writers(sources)
     assert {name for name, carries in writers.items() if not carries} == NOBODY_LEAVES.keys()
     assert {name for name, carries in writers.items() if carries} == {
+        # No writer of plants: the night after an older version deleted one without its profile.
+        "data_access/arango/plant_identity_repository.py::_end_with_its_plant",
         "data_access/arango/plant_instance_repository.py::_update_doc",
         "data_access/arango/plant_instance_repository.py::_update_doc_fields",
         "data_access/arango/plant_instance_repository.py::_with_profile",
@@ -272,6 +284,10 @@ def test_the_sweep_sees_a_new_removal_and_a_return() -> None:
     "body",
     [
         "repo.update_fields(k, {'removed_on': day})",
+        "repo.update_fields(k, dict(removed_on=day))",
+        "setattr(repo.get(k), 'removed_on', day)",
+        "repo.update_fields(k, removed_on=day)",
+        "repo.update(plant.model_copy(update=dict(plant, removed_on=day)))",
         "fields = {'phase': 1}\n    fields['removed_on'] = day\n    repo.update_fields(k, fields)",
     ],
 )

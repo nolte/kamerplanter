@@ -396,17 +396,23 @@ def purge_notifications() -> dict[str, int | None]:
     default_retry_delay=300,
 )
 def purge_plant_identity_addresses() -> dict[str, int]:
-    """Free the addresses of plant profiles whose time is over (NFR-011 R-28, R-35; REQ-055 §24.2). Idempotent."""
+    """Free the addresses of plant profiles whose time is over (NFR-011 R-28, R-35; REQ-055 §24.2). Idempotent.
+
+    Also settles what an older version left of the profiles when it deleted a plant, a garden or an account (F-39).
+    """
 
     from app.common.dependencies import get_plant_identity_repo
 
     try:
-        profiles, tombstones = get_plant_identity_repo().purge_addresses(now=datetime.now(UTC))
+        now = datetime.now(UTC)
+        profiles, tombstones = get_plant_identity_repo().purge_addresses(now=now)
+        leftovers = get_plant_identity_repo().settle_leftovers(now=now)
     except Exception as exc:
         logger.error("retention.purge_plant_identity_addresses.failed", error_type=type(exc).__name__)
         raise
-    logger.info("retention.purge_plant_identity_addresses.done", profiles=profiles, tombstones=tombstones)
-    return {"profiles": profiles, "tombstones": tombstones}
+    done = {"profiles": profiles, "tombstones": tombstones, "leftovers": leftovers}
+    logger.info("retention.purge_plant_identity_addresses.done", **done)
+    return done
 
 
 @celery_app.task(  # type: ignore[untyped-decorator]
