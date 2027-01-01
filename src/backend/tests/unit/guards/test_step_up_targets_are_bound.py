@@ -28,8 +28,9 @@ from __future__ import annotations
 
 import ast
 from pathlib import Path
+from typing import get_args
 
-from app.domain.services.step_up_service import TARGETED_ACTIONS
+from app.domain.services.step_up_service import CODE_PURPOSES, TARGETED_ACTIONS, StepUpAction
 
 APP = Path(__file__).resolve().parents[3] / "app"
 _ENTRIES = {"verify", "issue_code", "admit_reauth", "issue_reauth_token"}
@@ -100,6 +101,13 @@ def test_the_sweep_finds_the_call_sites() -> None:
     for rel, line, call in sites:
         print(f"  {rel}:{line} {call.func.attr}")  # type: ignore[attr-defined]  # noqa: T201
     assert len(sites) == EXPECTED_CALL_SITES, [(rel, line) for rel, line, _ in sites]
+
+
+def test_the_mail_can_name_every_act() -> None:
+    """An act without its words fails with a ``KeyError`` after the code is stored and counted (F-39 review)."""
+    acts = set(get_args(StepUpAction.__value__))
+    assert set(CODE_PURPOSES) == acts
+    assert acts >= TARGETED_ACTIONS
 
 
 def test_every_call_site_binds_the_target_its_act_needs() -> None:

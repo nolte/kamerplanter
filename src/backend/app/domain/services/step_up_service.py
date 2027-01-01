@@ -292,6 +292,7 @@ CODE_PURPOSES: dict[str, str] = {
     "tenant_export": "export all data of a garden (tenant)",
     "tenant_import": "import a garden (tenant) archive as a platform administrator",
     "light_mode_takeover": "take over or decline the garden of the former light-mode installation",
+    "plant_identity_deletion": "delete the profile of a plant in your garden (tenant)",
 }
 
 #: Attempts per account across all addresses before the account-wide lock starts.
