@@ -47,8 +47,9 @@ _LEFT_AT_PRODUCTION: dict[str, str] = {
         "budget is counted per account, not per address."
     ),
     "rate_limit_identity_changes": (
-        "REQ-055 F-40: no page creates or changes a plant profile until F-43, so no E2E test reaches the routes; the "
-        "budget is counted per account, not per address."
+        "REQ-055 F-40: no page creates or changes a plant profile until F-43. The cases of the public page "
+        "(test_req055_public_profile.py, F-42) arrange theirs through the API: two or three calls for each of four "
+        "profiles in a run, against 120 an hour and account."
     ),
     "rate_limit_calendar_feed": (
         "No E2E test fetches a feed.ics URL (#2226): test_req015_calendar.py only reads the "

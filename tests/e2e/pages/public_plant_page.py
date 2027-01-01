@@ -1,0 +1,67 @@
+"""Page object for a plant profile as people without an account see it, ``/p/{address}`` (REQ-055 §23.6, F-42)."""
+
+from __future__ import annotations
+
+from selenium.webdriver.common.by import By
+from selenium.webdriver.support import expected_conditions as EC
+
+from .base_page import BasePage, SettledState
+
+
+class PublicPlantPage(BasePage):
+    """A bundle of its own without the app around it. Every locator is a ``data-testid``."""
+
+    PROFILE = (By.CSS_SELECTOR, "[data-testid='public-profile']")
+    NOT_FOUND = (By.CSS_SELECTOR, "[data-testid='public-not-found']")
+    REPORT = (By.CSS_SELECTOR, "[data-testid='public-report']")
+    REPORT_DIALOG = (By.CSS_SELECTOR, "[data-testid='public-report-dialog']")
+    REPORT_MESSAGE = (
+        By.CSS_SELECTOR,
+        "[data-testid='form-field-message'] textarea:not([aria-hidden])",
+    )
+    REPORT_SUBMIT = (By.CSS_SELECTOR, "[data-testid='public-report-dialog'] button[type='submit']")
+    REPORT_SENT = (By.CSS_SELECTOR, "[data-testid='public-report-sent']")
+    HEADING = (By.TAG_NAME, "h1")
+    LINKS = (By.CSS_SELECTOR, "[data-testid='public-profile'] a[target='_blank']")
+    APP_NAVIGATION = (By.CSS_SELECTOR, "nav, [data-testid^='nav-'], [data-testid='app-bar']")
+
+    def open(self, address: str) -> SettledState:
+        """Open a shared address as a messenger contact would; either the profile or "nothing to see" settles."""
+        return self.navigate_direct(
+            f"/p/{address}",
+            self.PROFILE,
+            what="public plant profile",
+            extra={"not_found": self.NOT_FOUND},
+        )
+
+    def name(self) -> str:
+        return self.wait_for_element_visible(self.HEADING).text
+
+    def text(self) -> str:
+        return self.get_body_text()
+
+    def has_app_navigation(self) -> bool:
+        return bool(self.driver.find_elements(*self.APP_NAVIGATION))
+
+    def wait_for_address(self, address: str) -> None:
+        """Until the address bar shows the address people can pass on, without what the shell added."""
+        self.poll().until(EC.url_to_be(f"{self.base_url}/p/{address}"))
+
+    def link_relations(self) -> list[str]:
+        return [link.get_attribute("rel") or "" for link in self.driver.find_elements(*self.LINKS)]
+
+    def report(self, reason: str, message: str) -> None:
+        """Fill in and send the report form."""
+        self.scroll_and_click(self.wait_for_element_clickable(self.REPORT))
+        self.wait_for_element_visible(self.REPORT_DIALOG)
+        self.open_select("reason")
+        self.click_menu_option(
+            self.wait_for_element_visible(
+                (By.CSS_SELECTOR, f"li[role='option'][data-value='{reason}']")
+            )
+        )
+        self.wait_for_element_visible(self.REPORT_MESSAGE).send_keys(message)
+
+    def send_report(self) -> None:
+        self.scroll_and_click(self.wait_for_element_clickable(self.REPORT_SUBMIT))
+        self.wait_for_element_visible(self.REPORT_SENT)

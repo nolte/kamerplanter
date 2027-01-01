@@ -93,6 +93,15 @@ services:
       ERASURE_TOMBSTONE_SALT: e2e-test-tombstone-salt-not-for-production-32chars
       LOG_PSEUDONYM_SALT: e2e-test-log-pseudonym-salt-not-for-production-32c
       KAMERPLANTER_MODE: light
+      # REQ-055 F-42: the public plant profile. One Selenium node is one sender for every browser of the suite, and a
+      # page is its shell, its data and its pictures; ten times the production 60/minute.
+      SOCIAL_PUBLIC_RATE_LIMIT: "600/minute"
+      # Off in light mode unless the operator switches it on. The report link needs an address and a mail adapter that
+      # delivers; the port is closed, so the mail itself goes nowhere. Light mode sends no account mails.
+      SOCIAL_PUBLIC_PROFILES_ENABLED: "true"
+      OPERATOR_CONTACT_EMAIL: operator@kamerplanter.example
+      EMAIL_ADAPTER: smtp
+      SMTP_HOST: 127.0.0.1
       # REQ-053 WP 2.9: the garden plan editor tests (test_req053_*.py) save through
       # `POST /plan/batch` and arrange each plan with one `PUT /plan/boundary` and one
       # batch. Production allows 10 a minute per account (GP-NFR-056) — a grower's
@@ -366,6 +375,9 @@ services:
       ERASURE_TOMBSTONE_SALT: e2e-test-tombstone-salt-not-for-production-32chars
       LOG_PSEUDONYM_SALT: e2e-test-log-pseudonym-salt-not-for-production-32c
       KAMERPLANTER_MODE: full
+      # REQ-055 F-42: the public plant profile. One Selenium node is one sender for every browser of the suite, and a
+      # page is its shell, its data and its pictures; ten times the production 60/minute.
+      SOCIAL_PUBLIC_RATE_LIMIT: "600/minute"
       COOKIE_SECURE: "false"
       # Both limits are per **client IP** and sized for production, where one
       # address is roughly one human. This harness violates that assumption by
