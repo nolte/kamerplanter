@@ -1,7 +1,7 @@
 ---
 id: F-40
 title: Öffentliche Projektion aus Positivliste
-status: ready
+status: in_progress
 roadmap_item: R-24
 sprint: 14
 created: 2026-12-26
@@ -60,21 +60,21 @@ Das Feature ist der Projektions-Teil von Issue #2141 (MT-048).
 
 ## Acceptance criteria
 
-- [ ] **acceptance-1** Die öffentliche Sicht entsteht je Sichtbarkeitsstufe aus einer festen Positivliste. Ein Vergleichstest je Stufe belegt, dass sie weder Koordinaten noch Garten, Standort, Stellplatz, Sensorwerte, Produkte, Ersteller, Mitgliedernamen noch irgendeinen internen Schlüssel enthält — auch nicht verschachtelt (MT-048, PS-PRI-002).
-- [ ] **acceptance-2** Der Baustein, der die öffentliche Sicht erzeugt, kann die Modelle für Garten, Standort, Stellplatz, Sensorwerte, Nutzer und Mitgliedschaften nicht einbinden; ein Prüftest schlägt fehl, sobald er es tut (PS-PRI-010, PS-ACC-034, PS-NFR-050).
-- [ ] **acceptance-3** Ein Ereignis ist nie sichtbarer als sein Profil. Titel und Bildunterschrift erscheinen nur, wenn der Projektion die Freigabe für das Feld übergeben wird (die Einstellung dazu kommt mit F-44), Tagebuchtext nie, und das Datum ist auf den Tag gerundet (PS-PRI-001, PS-PRI-002, §23.6).
-- [ ] **acceptance-4** Eine Ortsangabe erscheint öffentlich nur als die vom Nutzer gewählte Stufe (keine, Land, Region, Stadt) mit dem vom Nutzer gewählten Namen; ohne Wahl erscheint kein Ort, auch wenn der Garten Koordinaten hat (PS-PRI-010).
-- [ ] **acceptance-5** Sieht ein Profiltext wie eine Adresse aus oder enthält er den Namen eines Gartenmitglieds, einen Link außerhalb der Profil-Links oder einen Begriff der Sperrliste des Betreibers, erscheint ein Hinweis mit Bestätigung — beim Speichern eines Profils, das nicht nur im Haushalt sichtbar ist, und bevor ein Profil sichtbarer wird (PS-PRI-011, PS-PRI-030, PS-SOC-072).
-- [ ] **acceptance-6** Die Vorschau im eigenen Garten zeigt, was die öffentliche Seite auf der gewählten Stufe liefern würde: Für ein freigegebenes Profil stimmt sie Feld für Feld mit der öffentlichen Antwort überein, Bildadressen ausgenommen (dort wird das Bild verglichen, nicht die Adresse); für ein Profil, das noch nur im Haushalt sichtbar ist, stammt sie aus derselben Projektion (§23.1, PS-UX-004).
+- [x] **acceptance-1** Die öffentliche Sicht entsteht je Sichtbarkeitsstufe aus einer festen Positivliste. Ein Vergleichstest je Stufe belegt, dass sie weder Koordinaten noch Garten, Standort, Stellplatz, Sensorwerte, Produkte, Ersteller, Mitgliedernamen noch irgendeinen internen Schlüssel enthält — auch nicht verschachtelt (MT-048, PS-PRI-002).
+- [x] **acceptance-2** Der Baustein, der die öffentliche Sicht erzeugt, kann die Modelle für Garten, Standort, Stellplatz, Sensorwerte, Nutzer und Mitgliedschaften nicht einbinden; ein Prüftest schlägt fehl, sobald er es tut (PS-PRI-010, PS-ACC-034, PS-NFR-050).
+- [x] **acceptance-3** Ein Ereignis ist nie sichtbarer als sein Profil. Titel und Bildunterschrift erscheinen nur, wenn der Projektion die Freigabe für das Feld übergeben wird (die Einstellung dazu kommt mit F-44), Tagebuchtext nie, und das Datum ist auf den Tag gerundet (PS-PRI-001, PS-PRI-002, §23.6).
+- [x] **acceptance-4** Eine Ortsangabe erscheint öffentlich nur als die vom Nutzer gewählte Stufe (keine, Land, Region, Stadt) mit dem vom Nutzer gewählten Namen; ohne Wahl erscheint kein Ort, auch wenn der Garten Koordinaten hat (PS-PRI-010).
+- [x] **acceptance-5** Sieht ein Profiltext wie eine Adresse aus oder enthält er den Namen eines Gartenmitglieds, einen Link außerhalb der Profil-Links oder einen Begriff der Sperrliste des Betreibers, erscheint ein Hinweis mit Bestätigung — beim Speichern eines Profils, das nicht nur im Haushalt sichtbar ist, und bevor ein Profil sichtbarer wird (PS-PRI-011, PS-PRI-030, PS-SOC-072).
+- [x] **acceptance-6** Die Vorschau im eigenen Garten zeigt, was die öffentliche Seite auf der gewählten Stufe liefern würde: Für ein freigegebenes Profil stimmt sie Feld für Feld mit der öffentlichen Antwort überein, Bildadressen ausgenommen (dort wird das Bild verglichen, nicht die Adresse); für ein Profil, das noch nur im Haushalt sichtbar ist, stammt sie aus derselben Projektion (§23.1, PS-UX-004).
 
 ## Test hooks
 
-- **acceptance-1** — golden tests per visibility level against a deny list that also walks nested fields, after PS-ACC-030 and PS-ACC-017; URL values are checked base64- and URL-decoded — pending
-- **acceptance-2** — import guard after PS-ACC-034 (the projection module imports neither `Location`, `Site`, `Slot`, `SensorReading`, `User` nor `Membership`), with a counter-probe inside the test — pending
-- **acceptance-3** — unit tests: `min(event, identity)`; a milestone title and a photo caption stay out unless the release for the field is passed in (PS-ACC-067, first two cases, tested against the function — the events route arrives with F-44); `occurred_on` carries no time of day — pending
-- **acceptance-4** — integration test after PS-ACC-031 (site with GPS and `location_disclosure = none` → no place name; `city` with label "Hamburg" → exactly "Hamburg") — pending
-- **acceptance-5** — service tests on the rule steps (address heuristic, member display names, links outside the profile links, block list); the member-name step lives outside the guarded projection module; save on a non-internal profile and raise of visibility both return the hint and need the confirmation (PS-ACC-067, third case) — pending
-- **acceptance-6** — integration test: for a shared profile `GET …/identity/preview` equals `GET /api/v1/public/plants/{slug}` field by field except media URLs, where the image bytes are compared (needs F-42's route; until then against the projection function); unit test: the preview of an `internal` profile is produced by the same projection function for the chosen level — pending
+- **acceptance-1** — golden tests per visibility level against a deny list that also walks nested fields, after PS-ACC-030 and PS-ACC-017; URL values are checked base64- and URL-decoded. `tests/unit/domain/engines/test_public_projection.py`: golden answer per level, a fixture with a marker in every field derived from the models, deny list over nested names and base64-/URL-decoded values with a counter-probe, an unknown field on the profile, its links, an event and a payload — done 2027-01-01
+- **acceptance-2** — import guard after PS-ACC-034 (the projection module imports neither `Location`, `Site`, `Slot`, `SensorReading`, `User` nor `Membership`), with a counter-probe inside the test. `tests/unit/guards/test_public_projection_sees_no_place_and_no_person.py`: follows imports through every module, with counter-probes for seven ways to write one and for an import two steps away — done 2027-01-01
+- **acceptance-3** — unit tests: `min(event, identity)`; a milestone title and a photo caption stay out unless the release for the field is passed in (PS-ACC-067, first two cases, tested against the function — the events route arrives with F-44); `occurred_on` carries no time of day. `test_public_projection.py`: level matrix event × profile, title and caption each with and without release, a class `never` against a release, day in the garden's time zone — done 2027-01-01
+- **acceptance-4** — integration test after PS-ACC-031 (site with GPS and `location_disclosure = none` → no place name; `city` with label "Hamburg" → exactly "Hamburg"). `tests/integration/test_plant_identity_projection.py::test_a_place_only_as_the_garden_chose_it_never_from_the_site` (PS-ACC-031, real site with coordinates) and the unit test per level of disclosure — done 2027-01-01
+- **acceptance-5** — service tests on the rule steps (address heuristic, member display names, links outside the profile links, block list); the member-name step lives outside the guarded projection module; save on a non-internal profile and raise of visibility both return the hint and need the confirmation (PS-ACC-067, third case). `tests/unit/domain/engines/test_public_text_rules.py` (each step, misses and false alarms, time on hostile text) and `test_plant_identity_projection.py` (save and raise ask, confirm, change nothing until then; no level opens) — done 2027-01-01
+- **acceptance-6** — integration test: for a shared profile `GET …/identity/preview` equals `GET /api/v1/public/plants/{slug}` field by field except media URLs, where the image bytes are compared (needs F-42's route; until then against the projection function); unit test: the preview of an `internal` profile is produced by the same projection function for the chosen level. `test_plant_identity_projection.py`: preview of an internal profile at both levels, of a shared one against the projection function, `null` with a reason for internal, blocked and regulated; F-42 adds the comparison with the public route — done 2027-01-01
 
 ## Consistency notes
 
@@ -111,6 +111,42 @@ das noch nur im Haushalt sichtbar ist, ihre Bilder zeigt, ist offen: Der
 Mitglieder dürfen in keiner öffentlichen Antwort stehen. In der Vorschau sind
 sie zulässig, weil sie nur im eigenen Garten ausgeliefert wird; der Vergleich
 in `acceptance-6` nimmt Bildadressen deshalb aus.
+
+**Umsetzung 2027-01-01.**
+
+- **Bilder:** Die Projektion hat kein Bildfeld, und die Vorschau nennt keine
+  Bildadresse. F-41 ergänzt `avatar_url` und `header_url` in der Projektion
+  mit der öffentlichen, undurchsichtigen Adresse. Für die Vorschau eines
+  internen Profils, die der öffentliche Bildweg verweigert, legt F-41 die
+  Bildadressen für Mitglieder neben `profile` in die Antwort der Vorschau,
+  nicht in die Projektion; so kann keine davon öffentlich werden.
+- **Pausiert und archiviert:** bleiben sichtbar (REQ-055 §9.5, PS-SEC-010).
+  Nichts zeigen intern, gesperrt, gelöscht und reguliert.
+- **Ereignis ohne freigegebenes Feld:** zeigt Typ, Tag und einen festen Satz
+  (PS-ACC-017), keine Angaben (REQ-055 PS-PRI-003).
+- **Anfang und Ende der Pflanze:** `planted`, `removed` und `propagated` mit
+  `role = child` zeigen ihren Tag nur so genau wie „Seit“ und Lebenszeit und
+  fehlen, wenn das Profil dazu schweigt (REQ-055 PS-PRI-003).
+- **Phasennamen:** nur die der Anwendung (`SYSTEM_PHASE_NAMES`); der Name
+  einer eigenen Phase bleibt im Garten.
+- **Für F-42:** baut `PublicProjectionEngine` mit
+  `SOCIAL_PUBLIC_PROFILES_ENABLED`, setzt `is_regulated` wie die Vorschau aus
+  `PlantIdentityEngine.restriction` und ruft `profile(source)` auf. Die
+  geltende Stufe bestimmt die Engine selbst. `profile_at_chosen_level` gehört der Vorschau; ein Guard-Test lässt
+  keinen anderen Aufrufer zu.
+- **Für F-43:** schickt beim Bestätigen `field`, `hint` und `digest` aller
+  Treffer der Antwort in `confirm_hints` zurück.
+- **Für F-44:** ruft `event` mit den freigegebenen Feldern, den Texten der
+  Quelle und `Site.timezone` auf und wendet die Prüfschritte auf freigegebene
+  Titel und Bildunterschriften an. **Reihenfolge, Cursor und Anzahl richten
+  sich nach dem gezeigten `occurred_on`, nie nach `occurred_at`:** Sonst
+  verrät ein `planted` mit „2024“ zwischen zwei Ereignissen vom 13. und
+  15. März seinen Tag wieder. Ein gröberes Datum steht am Anfang oder Ende
+  seines Zeitraums, für `planted` wie für `removed` immer an derselben Stelle.
+  Ein Ereignis, das `event` weglässt, darf auch keine Zahl und keine
+  Seitengröße verändern.
+- **Für F-50:** nutzt `looks_like_address`, `has_outside_link` und `Phrases`
+  aus `public_text_rules_engine.py`.
 
 **Vom Lauf nicht geprüft.** Ob F-25 die Einstufung der Felder als Metadaten
 am Modell ablegt (PS-NFR-049); der Inhalt des MT-Audits über die Fundstellen

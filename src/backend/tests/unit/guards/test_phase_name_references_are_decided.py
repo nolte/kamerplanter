@@ -58,6 +58,7 @@ DECIDED: dict[str, str] = {
     "phase.PhaseHistory.phase_name": _PAST,
     "plant_event.PhaseChangedPayload.to_phase_label": _PAST,
     "privacy.ErasureRuleOutcome.phase": _OTHER,
+    "public_projection.PublicEventDetails.to_phase_label": _VIEW,
     "run_phase_undo.LastRunPhaseUndo.undone_phase_name": _VIEW,
     "run_phase_undo.RunPhaseUndoOutcome.restored_phase_name": _VIEW,
     "run_phase_undo.RunPhaseUndoOutcome.undone_phase_name": _VIEW,

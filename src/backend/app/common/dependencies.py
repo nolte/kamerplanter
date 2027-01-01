@@ -84,6 +84,7 @@ from app.domain.engines.password_engine import PasswordEngine
 from app.domain.engines.phase_key_resolver import PhaseKeyResolver
 from app.domain.engines.phase_transition_engine import PhaseTransitionEngine
 from app.domain.engines.planting_run_engine import PlantingRunEngine
+from app.domain.engines.public_text_rules_engine import Phrases
 from app.domain.engines.quality_scoring_engine import QualityScoringEngine
 from app.domain.engines.readiness_engine import ReadinessEngine
 from app.domain.engines.recurrence_engine import RecurrenceEngine
@@ -1023,6 +1024,14 @@ def get_plant_identity_repo() -> IPlantIdentityRepository:
     return ArangoPlantIdentityRepository(get_db())
 
 
+@functools.lru_cache(maxsize=1)
+def get_social_blocklist() -> Phrases:
+    """REQ-055 PS-SOC-070 — the operator's terms, read once; ``app.main.lifespan`` reads them at start-up."""
+    from app.data_access.external.social_blocklist import read_social_blocklist
+
+    return read_social_blocklist(settings.social_blocklist_file)
+
+
 def get_plant_identity_service() -> PlantIdentityService:
     """REQ-055 §9 (F-39) — the profiles of plants."""
     from app.domain.services.plant_identity_service import PlantIdentityService
@@ -1031,8 +1040,11 @@ def get_plant_identity_service() -> PlantIdentityService:
         get_plant_identity_repo(),
         get_plant_repo(),
         get_species_repo(),
+        get_membership_repo(),
         entitlements=get_entitlement_service(),
         step_up_verifier=get_step_up_verifier(),
+        blocked_terms=get_social_blocklist(),
+        app_base_url=settings.app_base_url,
         # Whatever SOCIAL_PUBLIC_PROFILES_ENABLED says: a level stored before there is a page would show the profile
         # with the update that brings the page, and nobody would have asked for it. F-42 reads the setting here.
         public_profiles_enabled=False,

@@ -490,6 +490,10 @@ class Settings(BaseSettings):
     social_public_profiles_enabled: bool = False
     #: REQ-055 PS-PRI-040 — lifts the block on profiles of cannabis plants. The operator checks the law first.
     social_allow_regulated_species: bool = False
+    #: REQ-055 PS-SOC-070 — a UTF-8 text file with one term per line ("#" starts a comment). A profile text that holds
+    #: one of them is kept only after a confirmation. Empty = no list. Read once: an unreadable file refuses the
+    #: start of the API, a changed one needs a restart.
+    social_blocklist_file: str = ""
 
     #: REQ-056 §6.2 (#2142) — how many organisations one account may own (``owner_user_key``), counted in
     #: every state but ``deleted``. ``0`` = no account founds an organisation through ``POST /tenants``;
@@ -1052,6 +1056,9 @@ class Settings(BaseSettings):
     rate_limit_identity_slug_taken: str = "30/hour"
     #: ``GET /t/{slug}/identities/slug-suggestions`` (REQ-055 PS-SEC-037, F-39), per **account**.
     rate_limit_identity_slug_suggestions: str = "60/hour"
+    #: Creating a plant profile, changing its fields and its visibility (REQ-055 PS-SEC-037, F-40), per **account** and
+    #: together: the hint ``person_name`` answers whether somebody in the garden has a name.
+    rate_limit_identity_changes: str = "120/hour"
     #: ``POST /t/{slug}/bed-templates/import`` (REQ-053 GP-API-071, WP 9.9), per **tenant**: one document of at most
     #: 256 KB, cheap to check - but the dialog needs several requests (the dry run, a 409 with a proposed name, the
     #: check again, the confirmation). The plan import's 3 a minute would answer 429 inside that normal flow.

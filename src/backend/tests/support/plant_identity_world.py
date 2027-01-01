@@ -7,11 +7,13 @@ from typing import Any
 from arango.database import StandardDatabase
 
 from app.data_access.arango import collections as col
+from app.data_access.arango.membership_repository import ArangoMembershipRepository
 from app.data_access.arango.plan_repository import ArangoPlanRepository
 from app.data_access.arango.plant_identity_repository import ArangoPlantIdentityRepository
 from app.data_access.arango.plant_instance_repository import ArangoPlantInstanceRepository
 from app.data_access.arango.species_repository import ArangoSpeciesRepository
 from app.data_access.arango.tenant_repository import ArangoTenantRepository
+from app.domain.engines.public_text_rules_engine import Phrases
 from app.domain.models.user import User
 from app.domain.services.entitlement_service import EntitlementService
 from app.domain.services.plant_identity_service import PlantIdentityService
@@ -27,6 +29,8 @@ _TOUCHED = (
     col.SPECIES,
     col.TENANTS,
     col.PLANT_EVENTS,
+    col.MEMBERSHIPS,
+    col.USERS,
 )
 
 
@@ -86,14 +90,22 @@ def lay_out(db: StandardDatabase) -> None:
 
 
 def service_over(
-    db: StandardDatabase, *, public: bool = False, regulated: bool = False, step_up: Any = None
+    db: StandardDatabase,
+    *,
+    public: bool = False,
+    regulated: bool = False,
+    step_up: Any = None,
+    blocked: tuple[str, ...] = (),
 ) -> PlantIdentityService:
     return PlantIdentityService(
         ArangoPlantIdentityRepository(db),
         ArangoPlantInstanceRepository(db),
         ArangoSpeciesRepository(db),
+        ArangoMembershipRepository(db),
         EntitlementService(plan_repo=ArangoPlanRepository(db), tenant_repo=ArangoTenantRepository(db)),
         step_up or PassedStepUpVerifier(),
+        blocked_terms=Phrases.of(blocked),
+        app_base_url="https://kamerplanter.example",
         public_profiles_enabled=public,
         allow_regulated_species=regulated,
         sign_in_required=True,

@@ -428,9 +428,12 @@ class TestTheRouteOperand:
         +9 (2027-01-01): the plant profiles (REQ-055 §23.1, F-39): ``/t/{slug}/identities``, ``…/identities/
         slug-suggestions`` and the seven routes of ``…/plant-instances/{key}/identity``. Consumed from F-43 on, which
         builds the pages; until then the integration tests of the feature are their only callers.
+
+        +1 (2027-01-01): the preview of a plant profile (REQ-055 §23.1, F-40): ``GET …/plant-instances/{key}/identity/
+        preview``. Consumed from F-43 on, like the other routes of the profile.
         """
         app = checker.load_app(REPO_ROOT / "src" / "backend")
-        assert len(checker.collect_operations(app)) == 955
+        assert len(checker.collect_operations(app)) == 956
 
     def test_it_reads_the_gate_from_the_factory_not_the_closure(self) -> None:
         """Every guard in ``app/common/auth.py`` returns a closure named ``_check``.

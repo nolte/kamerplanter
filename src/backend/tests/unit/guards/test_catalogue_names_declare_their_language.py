@@ -35,7 +35,10 @@ import app.domain.interfaces as interfaces_pkg
 import app.domain.models as models_pkg
 
 #: ``module.Class`` -> why a single-language name is accepted there. Keep it short.
-_ALLOWED: dict[str, str] = {}
+_ALLOWED: dict[str, str] = {
+    "app.domain.models.public_projection.PublicProfile": "a public answer, not a catalogue entry: "
+    "the one name, already resolved for the language of the profile (REQ-055 §23.6)",
+}
 
 
 def _models() -> dict[str, type[BaseModel]]:

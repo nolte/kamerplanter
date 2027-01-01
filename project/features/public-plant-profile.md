@@ -184,6 +184,13 @@ Planung, widerruflich — REQ-055 regelt den Fall nicht.
 des Helm-Charts mit den vorhandenen Werten erreichbar ist; der Helm-Chart
 und der Ingress wurden vom Konsistenzlauf nicht gelesen.
 
+**Aus der Prüfung von F-40 (2027-01-01).** Vor der ersten öffentlichen Stufe
+zu lösen: Benennt ein Garten seine eigene Art oder Sorte um oder ordnet er die
+Pflanze einer anderen eigenen zu, während das Profil sichtbar ist, müssen die
+Texthinweise auch dort fragen (PS-SOC-072). Die öffentliche Route leitet
+`is_regulated` wie die Vorschau aus `PlantIdentityEngine.restriction` ab; ein
+falsches `False` zeigte ein Cannabis-Profil.
+
 ## Risks
 
 - „Byte für Byte gleich“ bricht leicht an einer einzelnen Kopfzeile oder an der Laufzeit eines Zweigs; der Test muss alle sechs Fälle gegeneinander vergleichen, nicht jeden gegen eine Vorlage.

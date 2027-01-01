@@ -25,6 +25,7 @@ from app.common.dependencies import (
     get_ha_client,
     get_ha_entity_grant_service,
     get_instance_identity_service,
+    get_social_blocklist,
     get_soil_hazard_knowledge_source,
 )
 from app.common.dev_flag import warn_if_dev_conveniences_enabled
@@ -280,6 +281,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     # corrupt or schema-violating seed file fail the boot (fatal, like a migration) instead of the first request
     # that shows a bed's soil hazards.
     get_soil_hazard_knowledge_source().get_table()
+    # REQ-055 PS-SOC-070: a list the operator names and nobody can read must not pass for an empty one.
+    get_social_blocklist()
 
     if settings.kamerplanter_mode == "light":
         logger.info("light_mode_active")

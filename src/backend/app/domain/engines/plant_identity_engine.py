@@ -28,7 +28,7 @@ from app.common.exceptions import (
 )
 from app.common.locale import DEFAULT_LOCALE
 from app.common.request_context import current_request_id
-from app.common.text import shows_something, without_hidden_characters
+from app.common.text import LOOKALIKES, shows_something, without_hidden_characters
 from app.domain.engines.tenant_engine import TenantEngine
 from app.domain.models.plant_identity import (
     DISPLAY_NAME_MAX_LENGTH,
@@ -139,14 +139,6 @@ _OF_HEMP = frozenset(
     {"echter", "gewohnlicher", "gewoehnlicher", "gemeiner", "indischer", "medizinischer"}
     | {"industrial", "common", "true", "fibre", "fiber", "medical", "pflanze", "plant"}
 )
-#: Cyrillic and Greek letters that look like a Latin one, in the form they have in the name (a capital may differ).
-_LOOKALIKES = str.maketrans(
-    "\u0410\u0412\u0421\u0415\u041d\u0406\u0408\u041a\u041c\u041e\u0420\u0405\u0422\u0425"
-    "\u0430\u0441\u0501\u0435\u04bb\u0456\u0458\u043a\u043c\u043e\u0440\u0455\u0442\u0443\u0445"
-    "\u0391\u0392\u0395\u0397\u0399\u039a\u039c\u039d\u039f\u03a1\u03a4\u03a7\u03f9"
-    "\u03b1\u03b9\u03ba\u03bd\u03bf\u03c1\u03c5\u03f2",
-    "abcehijkmopstxacdehijkmopstyxabehikmnoptxcaikvopuc",
-)
 
 
 def _words(name: str) -> list[str]:
@@ -157,7 +149,7 @@ def _words(name: str) -> list[str]:
 def _plain(name: str) -> str:
     seen = "".join(
         c
-        for c in unicodedata.normalize("NFKD", name.translate(_LOOKALIKES))
+        for c in unicodedata.normalize("NFKD", name.translate(LOOKALIKES))
         if unicodedata.category(c) not in ("Cf", "Mn")
     )
     return seen.casefold()
@@ -313,12 +305,17 @@ class PlantIdentityEngine:
         hidden = restriction is not None or identity.status in (IdentityStatus.SUSPENDED, IdentityStatus.DELETED)
         return IdentityVisibility.INTERNAL if hidden else identity.visibility
 
+    @staticmethod
+    def is_raise(old: IdentityVisibility, new: IdentityVisibility) -> bool:
+        """Whether more people would see the profile at ``new``."""
+        return _LEVELS.index(new) > _LEVELS.index(old)
+
     @classmethod
     def change_visibility(
         cls, identity: PlantIdentity, visibility: IdentityVisibility, *, allow_indexing: bool, now: datetime
     ) -> IdentityChange:
         cls._require_kept(identity)
-        if _LEVELS.index(visibility) > _LEVELS.index(identity.visibility):
+        if cls.is_raise(identity.visibility, visibility):
             cls._require_not_blocked(identity)
         changes: dict[str, Any] = {}
         details = SocialAuditDetails()
