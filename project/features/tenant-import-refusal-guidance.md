@@ -61,7 +61,7 @@ abgelehnt würde.
 - **acceptance-3** — vitest `TenantImportStatusCard.test.tsx` (`asks to export again when the archive is of an older format`); unit `test_tenant_import_refusal_guidance.py::TestMoreEntriesThanAreKept::test_an_archive_without_names_lists_nothing`
 - **acceptance-4** — vitest `TenantExportCard.test.tsx` (`warns that no import takes the archive until the entries are settled`, `counts the entries the record could not keep and shows no key`); unit `test_the_export_counts_what_depends_on_a_noted_entry`
 - **acceptance-5** — vitest `src/test/i18n` (key parity), `TenantImportStatusCard.test.tsx` (`states how many entries there are beside the 200 kept: 250`, `counts the entries it lists, not those of the other list`, `renders a name from the archive as text and lets a long one wrap` at 599 px), `adminTenantImports.a11y.test.tsx`; unit `test_the_total_is_kept_beside_the_first_200`
-- **acceptance-6** — `mkdocs build --strict` and a reading of `docs/{de,en}/deployment/tenant-export-import.md` against the refusal codes; the advice for templates and nutrient plans: integration `test_tenant_import_care_plans.py` (`test_a_missing_template_is_settled_by_the_gardens_own_copy_while_only_open_tasks_name_it`, `test_a_missing_nutrient_plan_is_settled_by_the_gardens_own_copy_while_no_record_names_it`)
+- **acceptance-6** — `mkdocs build --strict` and a reading of `docs/{de,en}/deployment/tenant-export-import.md` against the refusal codes; the advice for templates and nutrient plans: integration `test_tenant_import_care_plans.py` (`test_a_missing_template_is_settled_by_the_gardens_own_copy`, `test_a_missing_nutrient_plan_is_settled_by_the_gardens_own_copy`)
 
 ## Consistency notes
 
