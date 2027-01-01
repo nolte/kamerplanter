@@ -828,7 +828,7 @@ detail: fine
 outcomes: [O-5, O-7]
 target_sprint: 20
 mvp: false
-status: proposed
+status: done
 ```
 
 Wer einen Garten exportiert, kann ihn in eine andere Kamerplanter-Installation
@@ -853,7 +853,7 @@ bestehenden Garten.
 - [x] F-55 — Katalogeinträge mit eindeutigem Namen (`catalogue-natural-keys`) — Sprint 20, PR #3494
 - [x] F-56 — Archiv nennt Katalogeinträge beim Namen (`tenant-archive-natural-keys`) — Sprint 20, PR #3497
 - [x] F-62 — Eigene Arten vollständig umziehen (`tenant-archive-own-species`) — Sprint 21, PR #3504
-- [ ] F-57 — Verständliche Ablehnung beim Garten-Import (`tenant-import-refusal-guidance`) — Sprint 21
+- [x] F-57 — Verständliche Ablehnung beim Garten-Import (`tenant-import-refusal-guidance`) — Sprint 21, PR #3509
 
 <!-- Planung 2026-12-31, Herkunft Issue #3393. Anforderungs-Artefakt:
 project/requirements/tenant-import-natural-keys.md — kein Interview; Richtung und drei Fragen

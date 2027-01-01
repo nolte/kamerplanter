@@ -2546,6 +2546,7 @@ def control_dict_loop(repos: dict[str, InventedRepository]):
 #: 2387 -> 2392 (F-57), one above the measured 2391: five more calls on plain values, none on a repository or service -
 #: the resolver's injected ``_own_name`` in ``_missing_plan``, ``startswith`` on a word in ``spoken``, ``append`` on the
 #: list of results in ``generate_shared_plans``, ``dict.fromkeys`` over the plan names, ``model_copy`` in ``_counted``.
+#: 2392 -> 2404 (F-42): twelve more, listed in `test_the_unresolved_receiver_count_does_not_grow`.
 _GENUINE_UNRESOLVED_CEILING = 2404
 
 
