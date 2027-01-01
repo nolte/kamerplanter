@@ -298,6 +298,11 @@ export interface ApiErrorDetail {
   due_date?: string | null;
   /** How many entries refer to a shared catalogue entry; set on the `catalogue_entry_in_use` detail (F-55). */
   references?: number | null;
+  /**
+   * Kinds of the garden's own rows that name its species, e.g. `plants`; set on the `catalogue_entry_in_use` detail
+   * of a refused deletion, missing when only another garden uses it (#3505).
+   */
+  used_by?: string[] | null;
   /** Set by `DUPLICATE_ENTRY` in a shared catalogue (F-55): the entry that holds the name. */
   existing?: string | null;
   /** The same names one by one, to be shown in the reader's language. */

@@ -1562,6 +1562,22 @@
       "editDenied": "Botanical families are global and shared by every tenant, so creating, editing and deleting them is reserved for platform administrators — get in touch with them if something here is missing or wrong."
     },
     "species": {
+      "deleteRefused": {
+        "inUse": "Not deleted: the species is still in use.",
+        "inUseBy": "Not deleted: your garden still uses the species. Affected: {{kinds}}.",
+        "uses": {
+          "plants": "plants (removed ones too)",
+          "planting_runs": "planting runs",
+          "succession_plans": "succession plans",
+          "cultivars": "cultivars",
+          "nutrient_plans": "nutrient plans",
+          "workflow_templates": "workflow templates",
+          "phase_control_profiles": "control profiles",
+          "propagation_events": "propagations",
+          "rooting_protocols": "rooting protocols",
+          "crop_rotation": "crop rotation"
+        }
+      },
       "title": "Species",
       "listIntro": "Plant species form the foundation of master data. Each species belongs to a botanical family and can have multiple cultivars.",
       "createIntro": "Create a new plant species. The scientific name must follow binomial nomenclature (e.g. 'Solanum lycopersicum').",

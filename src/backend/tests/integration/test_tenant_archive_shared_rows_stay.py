@@ -7,6 +7,7 @@ graph that can end at such a row is tried, so a new one is covered without a lin
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from typing import Any
 
 import pytest
@@ -34,15 +35,19 @@ from tests.integration.test_tenant_archive_own_species import (
 from tests.integration.test_tenant_export_roundtrip import (  # noqa: F401 - the two databases are fixtures
     A,
     B,
+    _database,
     _parts,
     _prechecked,
     _request_and_run,
+    _seed_catalogue,
     _service,
     _start,
     source,
     target,
 )
+from tests.support.arango_integration import run_database_name
 from tests.support.plant_identity_world import ME, service_over
+from tests.support.species_rows import naming
 
 pytestmark = [
     pytest.mark.usefixtures("arango_db"),
@@ -89,7 +94,7 @@ def test_what_something_outside_points_at_stays_and_is_reported(source, edge, st
 def test_what_another_gardens_row_names_by_a_field_stays_and_is_reported(source, holder, field, kind, stamp) -> None:  # noqa: F811
     """The species was shared and the share withdrawn: the other garden's plant still stands in the phase (SF3)."""
     garden = _garden_with_own_species(source)
-    source.collection(holder).insert({"_key": "outside", "tenant_key": stamp, field: garden[kind]})
+    source.collection(holder).insert({"_key": "outside", "tenant_key": stamp, **naming(field, garden[kind])})
     source.collection(kind).update({"_key": garden[kind], "tenant_key": A})
 
     report = run_async(_erase(source, A))
@@ -131,7 +136,7 @@ def test_every_field_that_is_asked_for_has_an_index(source) -> None:  # noqa: F8
     missing = [
         (holder, field)
         for holder, field, _kind in NAMED_BY_FIELD
-        if not any(index["fields"][0] == field for index in source.collection(holder).indexes())
+        if not any(index["fields"][0].replace("[*]", "") == field for index in source.collection(holder).indexes())
     ]
     assert missing == []
 
@@ -162,7 +167,19 @@ def test_a_shared_phase_that_names_a_life_cycle_of_the_garden_stays(source) -> N
 
     assert _meaning(source, "sp-shared") == meaning
     assert not source.collection("growth_phases").has(garden["growth_phases"])
-    assert _kept(report)["growth_phases"] == 1
+    assert _kept(report) == {}, "it was never the garden's"
+
+
+def test_a_shared_row_keeps_its_stamp_and_everything_below_it_goes_uncounted(source) -> None:  # noqa: F811
+    """Only the garden's own rows are counted and written (L-C): this phase belongs to another garden's species."""
+    garden, shared = _garden_with_own_species(source), _shared_species(source)
+    source.collection("growth_phases").update(
+        {"_key": shared["growth_phases"], "lifecycle_key": garden["lifecycle_configs"], "tenant_key": B}
+    )
+    before = source.collection("growth_phases").get(shared["growth_phases"])
+    report = run_async(_erase(source, A))
+    assert source.collection("growth_phases").get(shared["growth_phases"]) == before
+    assert _kept(report) == {}
 
 
 def test_a_life_cycle_a_shared_species_reads_stays_with_everything_below_it(source) -> None:  # noqa: F811
@@ -219,54 +236,15 @@ def test_a_phase_another_species_reads_does_not_travel_as_the_gardens(source, tm
 # ── a failed import leaves nothing ─────────────────────────────────────
 
 
-def test_a_failure_after_any_write_leaves_the_database_as_it_was(source, target, tmp_path, monkeypatch) -> None:  # noqa: F811
-    """The write commits and the client sees an error: the run does not know these keys, the rollback still finds them.
+#: Every write step of the import fails once; each case takes every n-th of them, so no single case gets long. An undo
+#: whose first removal fails leaves far more to the garden deletion, so its cases take fewer.
+_CHUNKS, _CHUNKS_OF_THE_SLOW_UNDO = 6, 20
 
-    Every write step of the import fails once, and every collection is compared with before. The plant has a profile,
-    whose import also writes a log row that is in no archive.
-    """
-    garden = _garden_with_own_species(source)
-    service_over(source).create(garden["plant"], {"public_slug": "own-tomato"}, tenant_key=A, actor=ME)
-    archive, _ = _exported(source, tmp_path)
-    service = _service(target, tmp_path / "dst")
-    checked = _prechecked(service, archive)
-    before = _everything(target)
-    insert = ArangoTenantDataStore.insert_documents
-    records = {"tenant_import_requests", "security_audit_log", "tenant_erasure_records"}
-    failed: list[str] = []
-    for step in range(200):
-        calls: list[str] = []
-
-        def committed_but_timed_out(
-            self: ArangoTenantDataStore,
-            collection: str,
-            documents: list[dict[str, Any]],
-            calls: list[str] = calls,
-            step: int = step,
-        ) -> list[str]:
-            keys = insert(self, collection, documents)
-            if documents:
-                calls.append(collection)
-                if len(calls) == step + 1:
-                    raise TimeoutError("read timed out")
-            return keys
-
-        monkeypatch.setattr(ArangoTenantDataStore, "insert_documents", committed_but_timed_out)
-        finished = run_async(service.run_import(_start(service, checked.key or "", {}).key or ""))
-        assert finished is not None
-        if finished.status == "completed":
-            break
-        assert finished.status == "awaiting_start", (calls[-1], finished)
-        after = _everything(target)
-        left = {name: after[name].keys() ^ before[name].keys() for name in after if name not in records}
-        assert {name: keys for name, keys in left.items() if keys} == {}, calls[-1]
-        failed.append(calls[-1])
-    assert {*_BELOW, "species", "has_lifecycle", "consists_of", "plant_identities", "social_audit_events"} <= set(
-        failed
-    )
+#: What the comparison leaves out: the record of the run itself, and what is kept about it by law.
+_RECORDS = {"tenant_import_requests", "security_audit_log", "tenant_erasure_records"}
 
 
-def _fails_after(step: int, calls: list[str]) -> Any:
+def _fails_after(step: int | None, calls: list[str]) -> Any:
     """``insert_documents`` that commits and then reports a failure, at the write number *step*."""
     insert = ArangoTenantDataStore.insert_documents
 
@@ -274,7 +252,7 @@ def _fails_after(step: int, calls: list[str]) -> Any:
         keys = insert(self, collection, documents)
         if documents:
             calls.append(collection)
-            if len(calls) == step + 1:
+            if step is not None and len(calls) == step + 1:
                 raise TimeoutError("read timed out")
         return keys
 
@@ -294,52 +272,125 @@ def _refuses_once(tried: list[str], failing: str | None) -> Any:
     return take
 
 
-def test_a_removal_that_fails_as_well_leaves_nothing_either(source, target, tmp_path, monkeypatch) -> None:  # noqa: F811
+def _left(before: dict[str, Any], after: dict[str, Any]) -> dict[str, int]:
+    """How many rows came or went, per collection."""
+    changed = {name: after[name].keys() ^ before[name].keys() for name in after if name not in _RECORDS}
+    return {name: len(keys) for name, keys in changed.items() if keys}
+
+
+def _attempt(service: Any, checked: Any, patch: Any, step: int | None, *undo: Any) -> tuple[str, list[str]]:
+    """One import that fails at the write number *step*; *undo* replaces the removal. Its status and its writes."""
+    calls: list[str] = []
+    with patch.context() as during:
+        during.setattr(ArangoTenantDataStore, "insert_documents", _fails_after(step, calls))
+        for removal in undo:
+            during.setattr(ArangoTenantDataStore, "remove_documents", removal)
+        finished = run_async(service.run_import(_start(service, checked.key or "", {}).key or ""))
+    assert finished is not None
+    return finished.status, calls
+
+
+@pytest.fixture(scope="module")
+def own_archive(tmp_path_factory) -> bytes:
+    """One archive for every case: a garden with an own species, an inspection, and a plant with a profile, whose
+    import also writes a log row that is in no archive."""
+    name = run_database_name("own_species_archive")
+    system, database = _database(name)
+    _seed_catalogue(database)
+    garden = _garden_with_own_species(database)
+    service_over(database).create(garden["plant"], {"public_slug": "own-tomato"}, tenant_key=A, actor=ME)
+    database.collection("inspections").insert(
+        {"tenant_key": A, "plant_key": garden["plant"], "inspected_at": "2026-04-01T00:00:00+00:00"}
+    )
+    archive, _ = _exported(database, tmp_path_factory.mktemp("own"))
+    system.delete_database(name)
+    return archive
+
+
+@pytest.fixture(scope="module")
+def last_write(own_archive, tmp_path_factory) -> int:
+    """The number of the last write of an import of ``own_archive``, taken from one that completes."""
+    name = run_database_name("own_species_last_write")
+    system, database = _database(name)
+    _seed_catalogue(database)
+    service = _service(database, tmp_path_factory.mktemp("count"))
+    with pytest.MonkeyPatch.context() as patch:
+        status, calls = _attempt(service, _prechecked(service, own_archive), patch, None)
+    system.delete_database(name)
+    assert status == "completed"
+    assert {
+        *_BELOW,
+        *TenantExportEngine.OWN_SPECIES_EDGES,
+        "species",
+        "inspections",
+        "plant_identities",
+        "social_audit_events",
+    } <= set(calls)
+    return len(calls) - 1
+
+
+@pytest.fixture(scope="module")
+def untouched() -> Iterator[Any]:
+    """One target for all the cases below: each of them leaves it as it was, which is what it checks."""
+    name = run_database_name("own_species_untouched")
+    system, database = _database(name)
+    _seed_catalogue(database)
+    yield database
+    system.delete_database(name)
+
+
+@pytest.mark.parametrize("chunk", range(_CHUNKS))
+def test_a_failure_after_any_write_leaves_the_database_as_it_was(
+    untouched, tmp_path, monkeypatch, own_archive, last_write, chunk
+) -> None:
+    """The write commits and the client sees an error: the run does not know these keys, the rollback still finds them.
+
+    Every collection is compared with before.
+    """
+    service = _service(untouched, tmp_path / "dst")
+    checked = _prechecked(service, own_archive)
+    before = _everything(untouched)
+    steps = range(chunk, last_write + 1, _CHUNKS)
+    assert steps
+    for step in steps:
+        status, calls = _attempt(service, checked, monkeypatch, step)
+        assert (status, len(calls)) == ("awaiting_start", step + 1), calls[-1]
+        assert _left(before, _everything(untouched)) == {}, calls[-1]
+
+
+@pytest.mark.parametrize("chunk", range(_CHUNKS_OF_THE_SLOW_UNDO))
+def test_a_removal_that_fails_as_well_leaves_nothing_either(
+    untouched, tmp_path, monkeypatch, own_archive, last_write, chunk
+) -> None:
     """The undo stops at the removal that fails, and the inventory keeps what a garden has to keep by law: one that
     never existed has nothing to keep (SF1).
 
     What is left where the undo stops is everything written up to there, whichever later write had failed. So every
     removal fails once right after its own write, and those of the edges below a species after the last write as well.
     """
-    garden = _garden_with_own_species(source)
-    source.collection("inspections").insert(
-        {"tenant_key": A, "plant_key": garden["plant"], "inspected_at": "2026-04-01T00:00:00+00:00"}
-    )
-    archive, _ = _exported(source, tmp_path)
-    service = _service(target, tmp_path / "dst")
-    checked = _prechecked(service, archive)
-    before = {name: rows.keys() for name, rows in _everything(target).items()}
-    records = {"tenant_import_requests", "security_audit_log", "tenant_erasure_records"}
-    left: dict[tuple[str, str], dict[str, int]] = {}
-
-    def run(step: int, failing: str | None) -> tuple[str, list[str]]:
-        calls: list[str] = []
+    service = _service(untouched, tmp_path / "dst")
+    checked = _prechecked(service, own_archive)
+    before = _everything(untouched)
+    steps = range(chunk, last_write + 1, _CHUNKS_OF_THE_SLOW_UNDO)
+    assert steps
+    for step in steps:
         tried: list[str] = []
-        with monkeypatch.context() as patch:
-            patch.setattr(ArangoTenantDataStore, "insert_documents", _fails_after(step, calls))
-            patch.setattr(ArangoTenantDataStore, "remove_documents", _refuses_once(tried, failing))
-            finished = run_async(service.run_import(_start(service, checked.key or "", {}).key or ""))
-        assert finished is not None
-        if finished.status == "completed":
-            return finished.status, calls
-        assert len(tried) == 1
-        after = {name: rows.keys() for name, rows in _everything(target).items() if name not in records}
-        stayed = {name: len(rows ^ before[name]) for name, rows in after.items() if rows != before[name]}
-        if stayed:
-            left[calls[-1], tried[0]] = stayed
-        return finished.status, calls
+        status, calls = _attempt(service, checked, monkeypatch, step, _refuses_once(tried, None))
+        assert (status, len(calls), len(tried)) == ("awaiting_start", step + 1, 1), calls[-1]
+        assert _left(before, _everything(untouched)) == {}, (calls[-1], tried)
 
-    written: list[str] = []
-    while (attempt := run(len(written), None))[0] != "completed":
-        written = attempt[1]
-    for name, rows in _everything(target).items():
-        for key in rows.keys() - before[name]:
-            target.collection(name).delete(key)
-    checked = _prechecked(service, archive)
-    for failing in sorted({*TenantExportEngine.OWN_SPECIES_EDGES, "inspections"}):
-        run(len(written) - 1, failing)
-    assert left == {}
-    assert {"inspections", *TenantExportEngine.OWN_SPECIES_EDGES} <= set(written)
+
+@pytest.mark.parametrize("failing", sorted({*TenantExportEngine.OWN_SPECIES_EDGES, "inspections"}))
+def test_a_removal_that_fails_after_the_last_write_leaves_nothing_either(
+    untouched, tmp_path, monkeypatch, own_archive, last_write, failing
+) -> None:
+    service = _service(untouched, tmp_path / "dst")
+    checked = _prechecked(service, own_archive)
+    before = _everything(untouched)
+    tried: list[str] = []
+    status, calls = _attempt(service, checked, monkeypatch, last_write, _refuses_once(tried, failing))
+    assert (status, len(calls), tried) == ("awaiting_start", last_write + 1, [failing])
+    assert _left(before, _everything(untouched)) == {}
 
 
 # ── a forged archive ───────────────────────────────────────────────────

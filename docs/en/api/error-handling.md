@@ -79,7 +79,7 @@ All API errors follow a consistent JSON format. Every error response contains a 
 |-----------|------|-------------|
 | `ENTITY_NOT_FOUND` | 404 | The requested resource does not exist |
 | `DUPLICATE_ENTRY` | 409 | An entry with this value already exists. If it is a shared catalogue entry, `details[0].existing` names it, `details[0].existing_parts` with display names |
-| `RESOURCE_IN_USE` | 409 | The entry is still in use or must not be missing; nothing was deleted. If gardens refer to a shared catalogue entry, `details[0].references` states how many entries do |
+| `RESOURCE_IN_USE` | 409 | The entry is still in use or must not be missing; nothing was deleted. If gardens refer to a shared catalogue entry, `details[0].references` states how many entries do. When you delete a species of your own, `details[0].used_by` lists the kinds of your garden's entries that still name it (`plants`, `planting_runs`, `succession_plans`, `cultivars`, `nutrient_plans`, `workflow_templates`, `phase_control_profiles`, `propagation_events`, `rooting_protocols`, `crop_rotation`); if the field is missing, only another garden uses it |
 | `TRANSACTION_TIME_BUDGET_EXCEEDED` | 422 | An atomic write (a stream transaction) ran past its time budget of 10 s and was aborted; nothing was written. Split the request or retry with fewer operations |
 | `VALIDATION_ERROR` | 422 | Pydantic validation error (types, required fields) |
 | `INTERNAL_ERROR` | 500 | Unexpected internal error |

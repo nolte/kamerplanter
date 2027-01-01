@@ -122,8 +122,8 @@ REFERENCE_DECISIONS: dict[tuple[str, str], str] = {
             ("species_key", "species"),
             ("species_keys", "species"),
         ),
-        "pre-existing: deleting a species refuses nothing while a plant, a run or a plan names it, seen since the "
-        "delete has its own method (F-62, #3393); whether it has to refuse is not decided",
+        "species_use.SPECIES_FIELDS decides each of them for a garden's own species (#3505): most refuse the deletion, "
+        "a past recognition is emptied; a shared species is deleted as before",
     ),
 }
 

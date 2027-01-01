@@ -1872,6 +1872,26 @@ class CatalogueEntryInUseError(ResourceInUseError):
         ]
 
 
+class SpeciesInUseError(ResourceInUseError):
+    """A garden's own species is named by a plant, a run or a plan (#3505).
+
+    ``kinds`` are the caller's own: that another garden uses a species it was granted is not told, only that it cannot
+    be deleted.
+    """
+
+    def __init__(self, kinds: list[str]) -> None:
+        reason = f"still used by: {', '.join(kinds)}" if kinds else "it is still in use"
+        super().__init__("Species", reason)
+        self.details = [
+            {
+                "field": "key",
+                "reason": reason,
+                "code": "catalogue_entry_in_use",
+                **({"used_by": kinds} if kinds else {}),
+            }
+        ]
+
+
 class FeatureDisabledError(KamerplanterError):
     """An optional feature is switched off or not configured.
 

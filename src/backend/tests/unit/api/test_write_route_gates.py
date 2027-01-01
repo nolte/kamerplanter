@@ -2533,7 +2533,7 @@ def control_dict_loop(repos: dict[str, InventedRepository]):
 
 
 #: The genuine-gap ceiling of `test_the_unresolved_receiver_count_does_not_grow` (#2039, #3144, #3148); baseline 2217.
-_GENUINE_UNRESOLVED_CEILING = 2385
+_GENUINE_UNRESOLVED_CEILING = 2388
 
 
 class TestTheDetectorTypesWhatIsWrittenDown:

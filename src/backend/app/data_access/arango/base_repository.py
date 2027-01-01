@@ -16,6 +16,7 @@ from app.data_access.arango.collection_entity_names import entity_name_for_colle
 from app.data_access.arango.conflicts import conflict_error_for, describe_unique_conflict, extract_unique_field
 from app.data_access.arango.document_reads import get_document
 from app.data_access.arango.query_builder import AQLBuilder
+from app.data_access.arango.species_use import write_holding_species
 from app.domain.engines.catalogue_identity import IDENTITY_FIELD, NATURAL_KEYS, SHIPPED_FIELD
 
 logger = structlog.get_logger(__name__)
@@ -811,13 +812,18 @@ class BaseArangoRepository[TModel: BaseModel]:
     ) -> Any:
         """Run the driver call ``write``; for a catalogue with natural keys, check and store the name first (F-55).
 
-        Every insert and update of a repository goes through here, those of a secondary collection as well.
+        Every insert and update of a repository goes through here, those of a secondary collection as well. A row that
+        names a species is stored only while the species is there (#3505).
         """
-        if collection not in NATURAL_KEYS:
-            return write(data)
-        return write_catalogue_row(
-            self._db, collection, data, write, key=key, shipped_as=getattr(model, SHIPPED_FIELD, None)
-        )
+
+        def named() -> Any:
+            if collection not in NATURAL_KEYS:
+                return write(data)
+            return write_catalogue_row(
+                self._db, collection, data, write, key=key, shipped_as=getattr(model, SHIPPED_FIELD, None)
+            )
+
+        return write_holding_species(self._db, collection, data, named, key=key)
 
     def _report_change(
         self,

@@ -39,7 +39,7 @@ from app.common.dependencies import (
     get_substrate_service,
 )
 from app.common.enums import TenantRole
-from app.common.exceptions import NotFoundError
+from app.common.exceptions import CatalogueEntryInUseError, NotFoundError
 from app.domain.models.lifecycle import GrowthPhase
 from app.domain.models.location_type import LocationType
 from app.domain.models.species import Species
@@ -113,10 +113,9 @@ class _PhaseRepo(_Store):
         self.written.append(phase)
         return phase.model_copy(update={"key": "new"})
 
-    def count_phase_users(self, key: str) -> int:
-        return self.users
-
-    def delete_phase(self, key: str) -> bool:
+    def delete_phase(self, key: str, *, refuse_used: bool = False) -> bool:
+        if refuse_used and self.users:
+            raise CatalogueEntryInUseError("GrowthPhase", self.users)
         return self.rows.pop(key, None) is not None
 
     create_requirement_profile = create_nutrient_profile = create_phase

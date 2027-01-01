@@ -140,8 +140,11 @@ def _garden_with_own_species(db: Any, tenant: str = A) -> dict[str, str]:
 
 def _everything(db: Any) -> dict[str, dict[str, str]]:
     """Every row of every collection, edges included: ``collection -> key -> revision``."""
-    names = [info["name"] for info in db.collections() if not info["system"]]
-    return {name: {row["_key"]: row["_rev"] for row in db.collection(name)} for name in names}
+    names = sorted(info["name"] for info in db.collections() if not info["system"])
+    # One query for all of them: some tests ask dozens of times, and one request per collection took most of their time.
+    rows = ", ".join(f"`{name}`: (FOR row IN `{name}` RETURN [row._key, row._rev])" for name in names)
+    (found,) = db.aql.execute(f"RETURN {{{rows}}}")
+    return {name: dict(found[name]) for name in names}
 
 
 def _meaning(db: Any, species: str) -> dict[str, Any]:

@@ -47,11 +47,12 @@ class IPhaseRepository(ABC):
     def update_phase(self, key: PhaseKey, phase: GrowthPhase) -> GrowthPhase: ...
 
     @abstractmethod
-    def delete_phase(self, key: PhaseKey) -> bool: ...
+    def delete_phase(self, key: PhaseKey, *, refuse_used: bool = False) -> bool:
+        """Delete the phase; with ``refuse_used`` only while no plant, run, history or template of any garden names it.
 
-    @abstractmethod
-    def count_phase_users(self, key: PhaseKey) -> int:
-        """How many plants, runs, histories and templates of any garden name the phase, by a field or an edge."""
+        Raises:
+            CatalogueEntryInUseError: ``refuse_used`` and somebody does.
+        """
         ...
 
     @abstractmethod

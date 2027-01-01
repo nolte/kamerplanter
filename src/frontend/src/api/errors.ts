@@ -279,6 +279,30 @@ export function getGardenReferences(error: unknown): number | null {
   return error.details.find((d) => d.code === 'catalogue_entry_in_use')?.references ?? null;
 }
 
+/** What can keep a garden's own species from being deleted (#3505, backend `species_use.SPECIES_FIELDS`). */
+export const SPECIES_USES = [
+  'plants',
+  'planting_runs',
+  'succession_plans',
+  'cultivars',
+  'nutrient_plans',
+  'workflow_templates',
+  'phase_control_profiles',
+  'propagation_events',
+  'rooting_protocols',
+  'crop_rotation',
+] as const;
+
+/**
+ * What still uses the species that was to be deleted, or `null` when the error is not that refusal
+ * (409 `catalogue_entry_in_use`, #3505). Empty when the server names nothing of this garden.
+ */
+export function getSpeciesUses(error: unknown): (typeof SPECIES_USES)[number][] | null {
+  if (!isApiError(error)) return null;
+  const detail = error.details.find((d) => d.code === 'catalogue_entry_in_use');
+  return detail ? SPECIES_USES.filter((use) => detail.used_by?.includes(use)) : null;
+}
+
 /**
  * Whether a duplicated catalogue entry has been resolved elsewhere: it is gone (404), or the only one of its name by
  * now (409 `catalogue_entry_not_duplicated`, F-55).

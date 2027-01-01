@@ -19,6 +19,7 @@ from arango.database import StandardDatabase, TransactionDatabase
 from app.common.log_privacy import log_tenant
 from app.data_access.arango.species_tree import clear_stamps, read_for_users, rows_that_go, users_of
 from app.domain.engines.erasure_engine import ANONYMIZED_MARKER, ErasureEngine
+from app.domain.engines.tenant_export_engine import TenantExportEngine
 from app.domain.interfaces.tenant_erasure_executor import ITenantErasureExecutor
 from app.domain.models.privacy import TOMBSTONE_REGEX
 from app.domain.models.tenant_erasure import (
@@ -108,6 +109,15 @@ FOR doc IN @@collection
   FILTER doc[@field] IN @keys
   LET there = LENGTH(FOR parent IN @@above FILTER parent._key == doc[@field] LIMIT 1 RETURN 1)
   RETURN { id: doc._id, above: CONCAT(@name, "/", doc[@field]), is_there: there > 0 }
+"""
+
+_SHARED_BELOW = """
+FOR doc IN @@collection
+  FILTER doc._key IN @keys
+  FILTER LENGTH(FOR parent IN @@above FILTER parent._key == doc[@field] LIMIT 1 RETURN 1) > 0
+  LET from = (FOR link IN @@edge FILTER link._to == doc._id AND IS_SAME_COLLECTION(@name, link._from) RETURN link._from)
+  FILTER LENGTH(from) > 0 AND LENGTH(INTERSECTION(from, @parents)) == 0
+  RETURN doc._key
 """
 
 _COUNT_MATCHING = "FOR doc IN @@collection FILTER {match} COLLECT WITH COUNT INTO remaining RETURN remaining"
@@ -287,6 +297,7 @@ class ArangoTenantErasureExecutor(ITenantErasureExecutor):
         parent_collections = {parent.collection for entry in plan.entries for parent in entry.parents}
         parent_keys: dict[str, list[str]] = {}
         going: frozenset[str] | None = None
+        shared = self._shared_rows_below(plan, entries)
         for entry in entries:
             known = self._with_known(plan, parent_keys)
             if entry.only_through_parents:
@@ -324,7 +335,7 @@ class ArangoTenantErasureExecutor(ITenantErasureExecutor):
         resolved.going = self._rows_below_that_go(entries, resolved)
         report.parent_keys = {name: keys for name, keys in resolved.items() if name in parent_collections and keys}
         report.unreached = self._residue(plan, entries, resolved, existing)
-        self._count_kept(plan, entries, resolved, report)
+        self._count_kept(plan, entries, resolved, report, shared)
         logger.info(
             "tenant_erasure.arango_executed",
             tenant=log_tenant(plan.tenant_key),
@@ -335,6 +346,43 @@ class ArangoTenantErasureExecutor(ITenantErasureExecutor):
             unreached=report.unreached,
         )
         return report
+
+    def _shared_rows_below(self, plan: TenantErasurePlan, entries: list[TenantErasureEntry]) -> frozenset[str]:
+        """Ids of the rows that name a row of the tenant as their parent and belong to another species all the same.
+
+        ``PUT /growth-phases`` could move the field alone. The app reads the edge, so a row that no row of the tenant
+        leads to, and another one does, is that other species'. Read before the first edge goes. In a run that is
+        resumed the parent may be gone already; then the field decides, and nothing keeps the erased garden's stamp.
+        """
+        above = self._with_known(plan, {})
+        shared: set[str] = set()
+        for entry in entries:
+            if not (entry.only_through_parents or entry.keep_if_granted_via):
+                continue
+            keys = {*self._select_keys(entry, plan, above, honour_grants=False)}
+            for parent in entry.parents if entry.only_through_parents else ():
+                (edge,) = (
+                    name
+                    for name, ends in TenantExportEngine.OWN_SPECIES_EDGES.items()
+                    if ends == (parent.collection, entry.collection)
+                )
+                found = self._db.aql.execute(
+                    _SHARED_BELOW,
+                    bind_vars={
+                        "@collection": entry.collection,
+                        "@above": parent.collection,
+                        "@edge": edge,
+                        "name": parent.collection,
+                        "field": parent.field,
+                        "keys": sorted(keys),
+                        "parents": [f"{parent.collection}/{key}" for key in above.get(parent.collection, [])],
+                    },
+                )
+                others = {str(key) for key in cast("Cursor", found)}
+                keys -= others
+                shared |= {f"{entry.collection}/{key}" for key in others}
+            above[entry.collection] = sorted({*above.get(entry.collection, []), *keys})
+        return frozenset(shared)
 
     def _rows_below_that_go(self, entries: list[TenantErasureEntry], known: _KnownKeys) -> frozenset[str]:
         """Ids of the rows below the tenant's species that go: the row above is gone, and nothing that stays uses them.
@@ -693,22 +741,28 @@ class ArangoTenantErasureExecutor(ITenantErasureExecutor):
         entries: Iterable[TenantErasureEntry],
         parent_keys: _KnownKeys,
         report: TenantErasureReport,
+        shared: frozenset[str],
     ) -> None:
         """State on each outcome how many of the tenant's rows stayed because something outside uses them (F-62).
 
-        Below a kept row everything is kept, so its key leads on to its children.
+        Below a kept row everything is kept, so its key leads on to its children. A row of *shared*
+        (:meth:`_shared_rows_below`) is not the tenant's: neither counted nor written.
         """
         outcomes = {outcome.collection: outcome for outcome in report.outcomes}
         above = _KnownKeys({name: list(keys) for name, keys in parent_keys.items()})
         for entry in entries:
             if not (entry.only_through_parents or entry.keep_if_granted_via):
                 continue
-            there = self._select_keys(entry, plan, above, honour_grants=False)
+            there = {
+                key
+                for key in self._select_keys(entry, plan, above, honour_grants=False)
+                if f"{entry.collection}/{key}" not in shared
+            }
             missed = self._select_keys(entry, plan, parent_keys)
-            outcomes[entry.collection].kept = len({*there} - {*missed})
+            outcomes[entry.collection].kept = len(there - {*missed})
             above[entry.collection] = sorted({*above.get(entry.collection, []), *there})
             if entry.only_through_parents:
-                clear_stamps(self._db, [f"{entry.collection}/{key}" for key in {*there} - {*missed}])
+                clear_stamps(self._db, [f"{entry.collection}/{key}" for key in there - {*missed}])
 
     # ── helpers ────────────────────────────────────────────────────────
 

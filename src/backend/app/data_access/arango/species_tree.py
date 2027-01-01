@@ -15,6 +15,7 @@ from arango.cursor import Cursor
 from arango.database import StandardDatabase, TransactionDatabase
 
 from app.data_access.arango import collections as col
+from app.data_access.arango.query_builder import aql_field
 from app.data_access.arango.transactions import StreamTransaction
 from app.domain.engines.tenant_erasure_engine import TenantErasureEngine
 
@@ -32,12 +33,18 @@ BELOW_A_SPECIES: Final[dict[str, tuple[str, str]]] = {
 NAMED_BY_FIELD: Final[tuple[tuple[str, str, str], ...]] = (
     (col.HARVEST_OBSERVATIONS, "indicator_key", col.HARVEST_INDICATORS),
     (col.PHASE_HISTORIES, "phase_key", col.GROWTH_PHASES),
+    # Undoing a run transition (#3420) puts the run and its plants back into these.
+    (col.PHASE_HISTORIES, "run_transition.plants.previous_phase_key", col.GROWTH_PHASES),
+    (col.PHASE_HISTORIES, "run_transition.previous_phase_key", col.GROWTH_PHASES),
     (col.PHASE_TRANSITION_RULES, "to_phase_key", col.GROWTH_PHASES),
     (col.PLANT_INSTANCES, "current_phase_key", col.GROWTH_PHASES),
     (col.PLANTING_RUNS, "current_phase_key", col.GROWTH_PHASES),
     (col.PLANTING_RUNS, "lifecycle_config_key", col.LIFECYCLE_CONFIGS),
     (col.WORKFLOW_TEMPLATES, "lifecycle_key", col.LIFECYCLE_CONFIGS),
 )
+
+#: The lists on the way to a field of :data:`NAMED_BY_FIELD`.
+_LISTS: Final = frozenset({"run_transition.plants"})
 
 #: A user outside the tree is told by its collection alone: how many there are does not matter, and a phase can have
 #: thousands of histories.
@@ -50,16 +57,26 @@ FOR link IN @@edge
   RETURN DISTINCT { id: link._to, by: start IN @tree ? link._from : start }
 """
 
+#: One key after the other: only then does ArangoDB use the index of a field inside a list.
 _NAMED_FROM = """
-FOR row IN @@collection
-  FILTER row[@field] IN @keys
-  RETURN DISTINCT { id: CONCAT(@target, "/", row[@field]), by: @inside ? row._id : @source }
+FOR key IN @keys
+  FOR row IN @@collection
+    FILTER {names}
+    RETURN DISTINCT {{ id: CONCAT(@target, "/", key), by: @inside ? row._id : @source }}
 """
 
 _CLEAR_STAMP = """
 FOR key IN @keys
   UPDATE key WITH { tenant_key: null } IN @@collection OPTIONS { keepNull: false, ignoreErrors: true }
 """
+
+
+def _names_key(path: str) -> str:
+    """The AQL condition that ``row`` names ``key`` at *path*."""
+    above, _, field = path.rpartition(".")
+    if above in _LISTS:
+        return f"key IN row.{aql_field(above)}[*].{aql_field(field)}"
+    return f"row.{aql_field(path)} == key"
 
 
 def edges_onto(collection: str) -> dict[str, list[str]]:
@@ -101,8 +118,9 @@ def users_of(db: _Database, ids: Iterable[str]) -> dict[str, set[str]]:
         for source, field, target in NAMED_BY_FIELD:
             if target == collection:
                 inside = source in BELOW_A_SPECIES
-                named: dict[str, Any] = {"@collection": source, "field": field, "keys": keys, "target": target}
-                note(db.aql.execute(_NAMED_FROM, bind_vars={**named, "source": source, "inside": inside}))
+                named: dict[str, Any] = {"@collection": source, "keys": keys, "target": target, "source": source}
+                query = _NAMED_FROM.format(names=_names_key(field))
+                note(db.aql.execute(query, bind_vars={**named, "inside": inside}))
     return found
 
 
@@ -150,8 +168,6 @@ def count_users_outside(db: _Database, row: str) -> int:
             found.update(cast("Cursor", db.aql.execute(query, bind_vars=binds)))
     for source, field, target in NAMED_BY_FIELD:
         if target == collection and source not in BELOW_A_SPECIES:
-            query = "FOR user IN @@source FILTER user[@field] == @key RETURN user._id"
-            found.update(
-                cast("Cursor", db.aql.execute(query, bind_vars={"@source": source, "field": field, "key": key}))
-            )
+            query = f"FOR key IN [@key] FOR row IN @@source FILTER {_names_key(field)} RETURN row._id"
+            found.update(cast("Cursor", db.aql.execute(query, bind_vars={"@source": source, "key": key})))
     return len(found)

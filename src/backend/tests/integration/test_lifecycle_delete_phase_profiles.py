@@ -9,16 +9,22 @@ phase's and goes with it as well, and one that ends at the phase leads nowhere (
 
 from __future__ import annotations
 
+import threading
+from unittest.mock import MagicMock
+
 import pytest
 
-from app.common.exceptions import NotFoundError
+from app.common.exceptions import CatalogueEntryInUseError, KamerplanterError, NotFoundError
 from app.data_access.arango import collections as col
 from app.data_access.arango.lifecycle_repository import ArangoLifecycleRepository
-from app.data_access.arango.species_tree import NAMED_BY_FIELD
+from app.data_access.arango.species_tree import NAMED_BY_FIELD, count_users_outside
+from app.data_access.arango.transactions import stream_transaction
 from app.domain.models.lifecycle import GrowthPhase
 from app.domain.models.phase import NutrientProfile, PhaseTransitionRule, RequirementProfile
+from app.domain.services.phase_service import PhaseService
 from tests.support.arango_integration import run_database_name
 from tests.support.seed_boot import create_database
+from tests.support.species_rows import naming
 
 pytestmark = [
     pytest.mark.usefixtures("arango_db"),
@@ -82,7 +88,7 @@ def test_a_profile_another_phase_still_points_at_is_kept(repo) -> None:
 
 
 def test_a_failure_part_way_never_leaves_an_edge_to_a_removed_profile(repo, monkeypatch) -> None:
-    """The steps are not one transaction; a failure between them must leave a readable phase.
+    """A failure between the steps must leave a readable phase.
 
     Measured before the reorder: profiles removed first, the edge detach failed, and
     ``get_requirement_profile`` dereferenced the dangling edge (``AttributeError``, a 500).
@@ -92,7 +98,7 @@ def test_a_failure_part_way_never_leaves_an_edge_to_a_removed_profile(repo, monk
     def fail(*_args: object, **_kwargs: object) -> int:
         raise RuntimeError("injected failure while detaching edges")
 
-    monkeypatch.setattr(repo, "delete_edges", fail)
+    monkeypatch.setattr(type(repo), "delete_edges", fail)
     with pytest.raises(RuntimeError):
         repo.delete_phase(phase_key)
     monkeypatch.undo()
@@ -129,10 +135,13 @@ def test_the_rules_that_start_or_end_at_the_phase_go_with_it(repo) -> None:
 def test_a_phase_another_row_names_is_counted_as_used(repo, holder, field) -> None:
     """The service refuses to delete it (F-62); a rule is the species' own and does not count."""
     phase_key, *_ = _phase_with_profiles(repo, "vegetative")
-    assert repo.count_phase_users(phase_key) == 0
+    phase = f"{col.GROWTH_PHASES}/{phase_key}"
+    assert count_users_outside(repo._db, phase) == 0
     for number in range(2):
-        repo._db.collection(holder).insert({"_key": f"u{number}", "instance_id": f"u{number}", field: phase_key})
-    assert repo.count_phase_users(phase_key) == (0 if holder == col.PHASE_TRANSITION_RULES else 2)
+        repo._db.collection(holder).insert(
+            {"_key": f"u{number}", "instance_id": f"u{number}", **naming(field, phase_key)}
+        )
+    assert count_users_outside(repo._db, phase) == (0 if holder == col.PHASE_TRANSITION_RULES else 2)
 
 
 def test_an_edge_from_a_row_outside_counts_as_well(repo) -> None:
@@ -142,7 +151,43 @@ def test_an_edge_from_a_row_outside_counts_as_well(repo) -> None:
         repo._db.collection(col.REQUIRES_PHASE).insert(
             {"_from": f"{col.TASK_TEMPLATES}/{start}", "_to": f"{col.GROWTH_PHASES}/{phase_key}"}
         )
-    assert repo.count_phase_users(phase_key) == 1
+    assert count_users_outside(repo._db, f"{col.GROWTH_PHASES}/{phase_key}") == 1
+
+
+def test_a_used_phase_is_refused_and_keeps_everything(repo) -> None:
+    phase_key, req_key, nut_key = _phase_with_profiles(repo, "vegetative")
+    repo._db.collection(col.PLANT_INSTANCES).insert({"instance_id": "p", "current_phase_key": phase_key})
+    with pytest.raises(CatalogueEntryInUseError) as refused:
+        repo.delete_phase(phase_key, refuse_used=True)
+    assert refused.value.details[0]["references"] == 1
+    for name, key in (
+        (col.GROWTH_PHASES, phase_key),
+        (col.REQUIREMENT_PROFILES, req_key),
+        (col.NUTRIENT_PROFILES, nut_key),
+    ):
+        assert _exists(repo, name, key)
+
+
+def test_a_plant_moved_into_the_phase_meanwhile_keeps_it(repo) -> None:
+    """The count waits for the writer that has not committed yet, and no other one comes between count and deletion."""
+    phase_key, *_ = _phase_with_profiles(repo, "vegetative")
+    raised: list[BaseException] = []
+
+    def delete() -> None:
+        try:
+            PhaseService(repo, MagicMock()).delete_phase(phase_key)
+        except KamerplanterError as exc:
+            raised.append(exc)
+
+    with stream_transaction(repo._db, write=[col.PLANT_INSTANCES]) as txn:
+        txn.collection(col.PLANT_INSTANCES).insert({"instance_id": "late", "current_phase_key": phase_key})
+        deletion = threading.Thread(target=delete)
+        deletion.start()
+        deletion.join(0.7)
+        assert deletion.is_alive(), "it waits for the plant"
+    deletion.join(20)
+    assert [type(error) for error in raised] == [CatalogueEntryInUseError]
+    assert _exists(repo, col.GROWTH_PHASES, phase_key)
 
 
 def test_what_a_failed_delete_left_goes_with_the_next_one(repo, monkeypatch) -> None:

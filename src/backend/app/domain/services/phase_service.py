@@ -8,7 +8,7 @@ import structlog
 
 from app.common.datetimes import ensure_aware_utc, today_utc
 from app.common.enums import CycleType, PhotoperiodSource, PlantingRunStatus, TransitionTrigger
-from app.common.exceptions import CatalogueEntryInUseError, NotFoundError, RunOwnedPlantError, ValidationError
+from app.common.exceptions import NotFoundError, RunOwnedPlantError, ValidationError
 from app.common.tenant_guard import verify_tenant_ownership
 from app.common.types import PhaseKey, PlantID
 from app.domain.engines.cycle_resolver import resolve_effective_cycle
@@ -368,9 +368,7 @@ class PhaseService:
     def delete_phase(self, key: PhaseKey) -> bool:
         """Delete a phase nobody uses; 409 while a plant, a run or a history of any garden names it (F-62)."""
         self.get_phase(key)
-        if users := self._repo.count_phase_users(key):
-            raise CatalogueEntryInUseError("GrowthPhase", users)
-        return self._repo.delete_phase(key)
+        return self._repo.delete_phase(key, refuse_used=True)
 
     # --- Profiles ---
 

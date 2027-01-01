@@ -79,7 +79,7 @@ Alle API-Fehler folgen einem einheitlichen JSON-Format. Jede Fehlerantwort enth�
 |-----------|------|-------------|
 | `ENTITY_NOT_FOUND` | 404 | Die angeforderte Ressource existiert nicht |
 | `DUPLICATE_ENTRY` | 409 | Ein Eintrag mit diesem Wert existiert bereits. Ist es ein gemeinsamer Katalogeintrag, nennt ihn `details[0].existing`, mit Anzeigenamen `details[0].existing_parts` |
-| `RESOURCE_IN_USE` | 409 | Der Eintrag wird noch verwendet oder darf nicht fehlen; nichts wurde gelöscht. Verweisen Gärten auf einen gemeinsamen Katalogeintrag, nennt `details[0].references` ihre Zahl |
+| `RESOURCE_IN_USE` | 409 | Der Eintrag wird noch verwendet oder darf nicht fehlen; nichts wurde gelöscht. Verweisen Gärten auf einen gemeinsamen Katalogeintrag, nennt `details[0].references` ihre Zahl. Beim Löschen einer eigenen Art nennt `details[0].used_by` die Arten von Einträgen deines Gartens, die sie noch nennen (`plants`, `planting_runs`, `succession_plans`, `cultivars`, `nutrient_plans`, `workflow_templates`, `phase_control_profiles`, `propagation_events`, `rooting_protocols`, `crop_rotation`); fehlt das Feld, verwendet sie nur ein anderer Garten |
 | `TRANSACTION_TIME_BUDGET_EXCEEDED` | 422 | Ein atomarer Schreibvorgang (Stream-Transaktion) hat sein Zeitbudget von 10 s überschritten und wurde abgebrochen; es wurde nichts geschrieben. Teile die Anfrage auf oder wiederhole sie mit weniger Operationen |
 | `VALIDATION_ERROR` | 422 | Pydantic-Validierungsfehler (Typen, Pflichtfelder) |
 | `INTERNAL_ERROR` | 500 | Unerwarteter interner Fehler |

@@ -36,8 +36,9 @@ from app.data_access.arango.care_event_repository import CARE_EVENT_WRITE_COLLEC
 from app.data_access.arango.graph_edges import edges_touching, remove_edges
 from app.data_access.arango.plant_identity_lifecycle import PROFILE_WRITE, archive_profiles_of
 from app.data_access.arango.slot_rules_fence import lock_bed, require_fence
+from app.data_access.arango.species_use import holding_species
 from app.data_access.arango.tenant_ownership import verify_entities_ownership
-from app.data_access.arango.transactions import StreamTransaction, stream_transaction
+from app.data_access.arango.transactions import StreamTransaction, lock_timeout_as_conflict, stream_transaction
 from app.domain.engines.slot_reservation_engine import (
     LIVE_RUN_STATUSES,
     STATE_PLANNED,
@@ -95,7 +96,9 @@ _CLEAR_WRITE = (
 )
 #: ``sites`` anchors the stand slots of the bed on the tenant (a slot carries none, E-01).
 _CLEAR_READ = (col.RUN_CONTAINS, col.RUN_AT_LOCATION, col.SITES)
+#: ``species`` is only locked: what names one is stored while it is there (``species_use``, #3505).
 _MIXED_WRITE = (
+    col.SPECIES,
     col.LOCATIONS,
     col.SLOTS,
     col.HAS_SLOT,
@@ -107,6 +110,7 @@ _MIXED_WRITE = (
     col.RUN_PLANNED_AT,
 )
 _QUICK_WRITE = (
+    col.SPECIES,
     col.LOCATIONS,
     col.SLOTS,
     col.HAS_SLOT,
@@ -133,6 +137,7 @@ _THIN_WRITE = tuple(
             col.PHASE_HISTORIES,
             col.PHASE_HISTORY_EDGE,
             col.PLANTING_RUNS,
+            col.SPECIES,
             *CARE_EVENT_WRITE_COLLECTIONS,
         )
     )
@@ -982,12 +987,16 @@ class ArangoPlantingReservationRepository(IPlantingReservationRepository):
     def create_mixed_runs(self, write: MixedRunsWrite) -> MixedRunsOutcome:
         run_keys: list[str] = []
         slot_keys: list[str] = []
-        with stream_transaction(
-            self._db,
-            write=_MIXED_WRITE,
-            entity="mixed_culture_runs",
-            time_budget_seconds=write.time_budget_seconds,
-        ) as txn:
+        with (
+            lock_timeout_as_conflict("mixed_culture_runs"),
+            stream_transaction(
+                self._db,
+                write=_MIXED_WRITE,
+                entity="mixed_culture_runs",
+                time_budget_seconds=write.time_budget_seconds,
+            ) as txn,
+            holding_species(txn, [item.entry.species_key for item in write.runs]),
+        ):
             now = _now()
             require_fence(
                 write.slot_rules_revision, [slot for run in write.runs for slot in run.slots], write="MixedRunsWrite"
@@ -1034,12 +1043,16 @@ class ArangoPlantingReservationRepository(IPlantingReservationRepository):
         return MixedRunsOutcome(run_keys=run_keys, created_slot_keys=slot_keys)
 
     def quick_plant(self, write: QuickPlantWrite) -> QuickPlantOutcome:
-        with stream_transaction(
-            self._db,
-            write=_QUICK_WRITE,
-            entity="quick_planting",
-            time_budget_seconds=write.time_budget_seconds,
-        ) as txn:
+        with (
+            lock_timeout_as_conflict("quick_planting"),
+            stream_transaction(
+                self._db,
+                write=_QUICK_WRITE,
+                entity="quick_planting",
+                time_budget_seconds=write.time_budget_seconds,
+            ) as txn,
+            holding_species(txn, [write.entry.species_key]),
+        ):
             now = _now()
             require_fence(write.slot_rules_revision, write.slots, write="QuickPlantWrite")
             lock_bed(txn, write.location_key, now, revision=write.slot_rules_revision)
@@ -1122,13 +1135,16 @@ class ArangoPlantingReservationRepository(IPlantingReservationRepository):
             raise WriteConflictError("plant_instances", "an instance id was taken concurrently") from None
 
     def _thin_sown_slot(self, write: SlotThinningWrite) -> SlotThinningOutcome:
-        with stream_transaction(
-            self._db,
-            write=_THIN_WRITE,
-            read=_THIN_READ,
-            entity="slot_thinning",
-            time_budget_seconds=write.time_budget_seconds,
-        ) as txn:
+        with (
+            lock_timeout_as_conflict("slot_thinning"),
+            stream_transaction(
+                self._db,
+                write=_THIN_WRITE,
+                read=_THIN_READ,
+                entity="slot_thinning",
+                time_budget_seconds=write.time_budget_seconds,
+            ) as txn,
+        ):
             now = _now()
             self._lock_location(txn, write.location_key, now)
             run_id = f"{col.PLANTING_RUNS}/{write.run_key}"
@@ -1235,6 +1251,8 @@ class ArangoPlantingReservationRepository(IPlantingReservationRepository):
         """
         for tenant_key, cultivar_keys in _cultivars_by_tenant(drafts).items():
             verify_entities_ownership(self._db, col.CULTIVARS, cultivar_keys, tenant_key, entity_name="Cultivar")
+        with holding_species(txn, [item.plant.species_key for item in drafts]):
+            pass  # only the check: the transaction holds ``species`` until it commits
         plants = txn.collection(col.PLANT_INSTANCES)
         placed_in = txn.collection(col.PLACED_IN)
         run_contains = txn.collection(col.RUN_CONTAINS)

@@ -22,6 +22,7 @@ from __future__ import annotations
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
+import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
@@ -37,7 +38,7 @@ from app.common.auth import (
 from app.common.dependencies import get_family_repo, get_species_service
 from app.common.enums import TenantRole
 from app.common.error_handlers import app_error_handler
-from app.common.exceptions import KamerplanterError, NotFoundError
+from app.common.exceptions import KamerplanterError, NotFoundError, SpeciesInUseError
 from app.config.settings import settings
 from app.domain.models.species import Species
 from app.domain.models.tenant_context import TenantContext
@@ -211,6 +212,21 @@ def test_delete_own_species_by_lead_returns_204():
     client = TestClient(_app(repo=repo, active_tenant="t1", role=TenantRole.LEAD))
     assert client.delete("/api/v1/species/own").status_code == 204
     assert repo.deleted == ["own"]
+
+
+@pytest.mark.parametrize(("kinds", "told"), [(["plants"], {"used_by": ["plants"]}), ([], {})], ids=["own", "another"])
+def test_an_own_species_in_use_answers_409_and_names_the_kinds_of_the_garden_alone(monkeypatch, kinds, told):
+    """#3505: what keeps the species reaches the client; that another garden uses it is not told."""
+    repo = _FakeRepo(_catalogue())
+    monkeypatch.setattr(repo, "delete", MagicMock(side_effect=SpeciesInUseError(kinds)))
+    response = TestClient(_app(repo=repo, active_tenant="t1", role=TenantRole.LEAD)).delete("/api/v1/species/own")
+    (detail,) = response.json()["details"]
+    assert (response.status_code, response.json()["error_code"]) == (409, "RESOURCE_IN_USE")
+    assert {name: value for name, value in detail.items() if name != "reason" and value is not None} == {
+        "field": "key",
+        "code": "catalogue_entry_in_use",
+        **told,
+    }
 
 
 def test_global_species_editable_by_platform_admin():

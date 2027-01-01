@@ -18,7 +18,8 @@ from pathlib import Path
 from pydantic import BaseModel
 
 from app.data_access.arango.collections import GRAPH_EDGE_DEFINITIONS
-from app.data_access.arango.species_tree import NAMED_BY_FIELD
+from app.data_access.arango.species_tree import BELOW_A_SPECIES, NAMED_BY_FIELD
+from app.data_access.arango.species_use import SPECIES_FIELDS
 from app.domain.engines.tenant_erasure_engine import TenantErasureEngine
 from app.domain.engines.tenant_export_engine import TenantExportEngine
 from tests.support.execution_guards import find_project_root
@@ -50,6 +51,34 @@ STAYS_OUT: dict[str, str] = {
     "starter_kits": "written by the seed alone, for shared species",
     "users": "favourites are the account's and go with it",
 }
+
+
+#: Fields that name a species or a row below one and have no target in ``TenantExportEngine.references_of``, because the
+#: archive does not carry them: what the field names, or why it names nothing of a garden's.
+WITHOUT_A_DECLARED_TARGET: dict[tuple[str, str], str] = {
+    ("external_mappings", "internal_key"): "nothing: a mapping is written for shared species only (EnrichmentEngine)",
+    # An undo puts the run and its plants back into these, so they keep the phase. Mostly the closed history entry
+    # names it as well, but a run or plant without one has nothing else.
+    ("phase_histories", "run_transition.plants.previous_phase_key"): "growth_phases",
+    ("phase_histories", "run_transition.previous_phase_key"): "growth_phases",
+}
+
+#: Fields whose name says species and which name a fish (REQ-026).
+_FISH = {("fish_stocks", "species_key")}
+
+
+@cache
+def _naming() -> dict[str, set[str]]:
+    return naming_collections(build_inventory(_APP).collection_models)
+
+
+def _targets(collection: str, path: str) -> set[str] | None:
+    """The collections the field may name; ``None`` when nothing declares them."""
+    reference = TenantExportEngine.references_of(collection).get(path)
+    if reference is not None and reference.targets:
+        return set(reference.targets)
+    named = WITHOUT_A_DECLARED_TARGET.get((collection, path))
+    return None if named is None else {named}
 
 
 @cache
@@ -126,13 +155,48 @@ def test_every_field_that_names_a_row_below_a_species_keeps_it() -> None:
     parents = {(entry.collection, parent.field) for entry in TenantErasureEngine.INVENTORY for parent in entry.parents}
     naming = {
         (collection, path, target)
-        for collection, paths in naming_collections(build_inventory(_APP).collection_models).items()
+        for collection, paths in _naming().items()
         for path in paths
-        if (reference := TenantExportEngine.references_of(collection).get(path)) is not None
-        for target in below & set(reference.targets)
+        for target in below & (_targets(collection, path) or set())
         if collection not in below or (collection, path) not in parents
     }
     assert naming == set(NAMED_BY_FIELD)
+
+
+def test_no_field_without_a_target_is_passed_over() -> None:
+    """What the archive does not carry has no declared target; the check above would not see it (L-B)."""
+    inventory = {entry.collection for entry in TenantErasureEngine.INVENTORY}
+    without = {
+        (collection, path)
+        for collection, paths in _naming().items()
+        for path in paths
+        if (collection in inventory or (collection, path) in WITHOUT_A_DECLARED_TARGET)
+        and ((found := TenantExportEngine.references_of(collection).get(path)) is None or not found.targets)
+    }
+    assert without == set(WITHOUT_A_DECLARED_TARGET)
+
+
+def test_every_field_that_names_a_species_says_what_its_deletion_does() -> None:
+    """#3505: a garden's own species is deleted only when nothing that matters names it."""
+    naming = {
+        (collection, path)
+        for collection, paths in _naming().items()
+        for path in paths
+        if path.rpartition(".")[2] == "internal_key"
+        or "species" in path.rpartition(".")[2]
+        or "species" in (_targets(collection, path) or set())
+    }
+    assert naming - _FISH == set(SPECIES_FIELDS)
+    for place, field in SPECIES_FIELDS.items():
+        assert field.decision in {"blocks", "goes", "cleared", "stays"}, place
+        assert field.reason, place
+        assert bool(field.kind) == (field.decision == "blocks"), place
+
+
+def test_what_goes_with_a_species_hangs_below_it() -> None:
+    below = {collection for collection, (_, parent) in BELOW_A_SPECIES.items() if parent == "species"}
+    goes = {collection for (collection, _), field in SPECIES_FIELDS.items() if field.decision == "goes"}
+    assert goes == below | {"garden_phase_targets"}
 
 
 def test_the_derivation_sees_fields_and_edges() -> None:

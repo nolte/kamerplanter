@@ -1562,6 +1562,22 @@
       "editDenied": "Die botanischen Familien sind global und gelten für alle Mandanten. Anlegen, Ändern und Löschen sind deshalb der Plattform-Administration vorbehalten — melde dich dort, wenn hier etwas fehlt oder falsch ist."
     },
     "species": {
+      "deleteRefused": {
+        "inUse": "Nicht gelöscht: Die Art wird noch verwendet.",
+        "inUseBy": "Nicht gelöscht: Dein Garten verwendet die Art noch. Betroffen: {{kinds}}.",
+        "uses": {
+          "plants": "Pflanzen (auch entfernte)",
+          "planting_runs": "Pflanzdurchläufe",
+          "succession_plans": "Staffelanbau",
+          "cultivars": "Sorten",
+          "nutrient_plans": "Nährstoffpläne",
+          "workflow_templates": "Workflow-Vorlagen",
+          "phase_control_profiles": "Steuerprofile",
+          "propagation_events": "Vermehrungen",
+          "rooting_protocols": "Bewurzelungsprotokolle",
+          "crop_rotation": "Fruchtfolge"
+        }
+      },
       "title": "Arten",
       "listIntro": "Pflanzenarten bilden die Grundlage der Stammdaten. Jede Art gehört zu einer Botanischen Familie und kann mehrere Sorten (Cultivare) besitzen.",
       "createIntro": "Lege eine neue Pflanzenart an. Der wissenschaftliche Name muss der binomialen Nomenklatur folgen (z. B. 'Solanum lycopersicum').",

@@ -78,12 +78,15 @@ class ArangoSpeciesRepository(BaseArangoRepository[Species], ISpeciesRepository)
     def delete(self, key: SpeciesKey) -> bool:
         """Delete a species; a garden's own one goes with its life cycle, phases, targets, rules and ripeness signs.
 
+        An own one is refused while a plant, a run or a plan of any garden names it (#3505).
+
         A shared species goes alone, as before: other gardens' plants and histories may name its phases, and which of
         them a platform admin may take away is not decided (REQ-001 §3).
         """
-        if not self.stored_owner(key):
+        owner = self.stored_owner(key)
+        if not owner:
             return super().delete(key)
-        kept = delete_own_species(self._db, key)
+        kept = delete_own_species(self._db, key, owner=owner)
         self._report_change(SourceAction.DELETED, key)
         if kept:
             logger.warning("species.deleted_rows_kept", species_key=key, kept=kept)
