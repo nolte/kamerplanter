@@ -57,6 +57,7 @@ from selenium.common.exceptions import TimeoutException
 from selenium.webdriver.remote.webdriver import WebDriver
 from selenium.webdriver.support.ui import WebDriverWait
 
+from ._auth_helpers import own_account
 from ._export_helpers import complete_task_via_api, write_solid_png
 from ._garden_plan_helpers import (
     BedSpec,
@@ -74,7 +75,6 @@ from ._offline_helpers import (
     app_manifest,
     browser_now_ms,
     cache_names,
-    cdp,
     indexeddb_database_names,
     navigation_entry,
     navigator_online,
@@ -159,58 +159,6 @@ def _wait_stored(driver: WebDriver, read, accept, what: str):
     except TimeoutException as exc:
         raise AssertionError(f"{what}: the server holds {last[0]!r}") from exc
     return last[0]
-
-
-def _own_account(browser: WebDriver, base_url: str) -> dict:
-    """A freshly registered account, signed in in *browser*; a seed dict for the API helpers (full mode).
-
-    TC-053-090 logs out. A logout ends the session's family AND moves the account's access-token generation
-    (#2116, ``AuthService.logout``), so logging out the shared demo account would revoke the API token every
-    parallel worker provisions with. The case therefore runs as its own account and logs only that one out.
-    """
-    import time
-    import uuid
-
-    from ._journey_helpers import _api_request
-    from .conftest import _browser_login
-
-    email = f"e2e-offline-{uuid.uuid4().hex[:10]}@example.com"
-    password = "E2eOffline-12345!"
-    root = base_url.rstrip("/")
-    status, body = _api_request(
-        f"{root}/api/v1/auth/register",
-        "POST",
-        None,
-        {"email": email, "password": password, "display_name": "E2E Offline"},
-    )
-    assert status == 201, f"Self-provisioning failed: register answered {status}: {body!r}"
-    status, login = _api_request(
-        f"{root}/api/v1/auth/login", "POST", None, {"email": email, "password": password}
-    )
-    assert status == 200 and login.get("access_token"), f"login answered {status}: {login!r}"
-    token = login["access_token"]
-    status, tenants = _api_request(f"{root}/api/v1/tenants", "GET", token)
-    assert status == 200 and isinstance(tenants, list) and tenants, f"tenants: {status} {tenants!r}"
-    slug = tenants[0]["slug"]
-    status, body = _api_request(f"{root}/api/v1/t/{slug}/onboarding/skip", "POST", token, {})
-    assert status in (200, 204), (
-        f"Self-provisioning failed: onboarding/skip answered {status}: {body!r}"
-    )
-    # Every cookie, whatever its path: the demo session's refresh cookie is scoped to /api/v1/auth, which
-    # WebDriver's delete_all_cookies does not reach from another page - and ``execute_cdp_cmd`` does not exist on
-    # the Grid's Remote driver. Left behind, the app would refresh into the demo session and the case would log
-    # out the account every parallel worker provisions with.
-    cdp(browser, "Network.clearBrowserCookies")
-    _browser_login(browser, base_url, email, password)
-    signed_in = AccountMenu(browser, base_url).signed_in_email()
-    assert signed_in == email, f"the browser should be signed in as {email!r}, it is {signed_in!r}"
-    return {
-        "access_token": token,
-        "tenant_slug": slug,
-        "email": email,
-        "password": password,
-        "_fresh_token": (token, time.time()),
-    }
 
 
 def _garden_with_task(base_url: str, seed: dict, purpose: str, task_name: str):
@@ -664,7 +612,8 @@ def test_tc_053_090_logout_clears_the_read_cache_and_the_account_cache(
     """TC-053-090 — "Abmelden" removes the IndexedDB plan cache and the account's worker namespace (R-056 a, SR-019).
 
     Source: UI-NFR-012 R-055, R-056 (a); REQ-053 SR-019, WP 9.1/9.2. Full mode (light mode has no logout).
-    Runs as a freshly registered account (``_own_account``): a logout revokes the account's access tokens.
+    Runs as a freshly registered account (``own_account``): a logout ends the session's family and moves the
+    account's access-token generation (#2116), which would revoke the token every parallel worker provisions with.
     Precondition: the worker controls the page, the plan was read (a record in ``kp-plan-cache/plans``) and the tab
     announced its namespace ``kp:{user}:{tenant}`` to the worker (its persisted state ``kp-sw-state`` names it).
     "Abmelden" (nothing buffered, so no confirmation) ends on the login form. Asserted: ``kp-plan-cache`` is no
@@ -678,7 +627,7 @@ def test_tc_053_090_logout_clears_the_read_cache_and_the_account_cache(
     offline plan comes from IndexedDB (TC-053-086). Named as a finding in the WP 9.15 report.
     """
     plan = OfflinePlanPage(browser, base_url)
-    account = _own_account(browser, base_url)
+    account = own_account(browser, base_url, "offline")
     garden = provision_garden(
         base_url,
         account,
