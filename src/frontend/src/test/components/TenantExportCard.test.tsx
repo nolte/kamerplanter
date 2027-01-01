@@ -374,7 +374,7 @@ describe('TenantExportCard (REQ-056 §8, #2138)', () => {
     expect(warning).toHaveTextContent('gemeinsame Katalog der Zielinstallation');
     expect(warning).not.toHaveTextContent('Jeder Import');
     expect(screen.getByTestId('tenant-export-omitted-edges-exp-done')).toHaveTextContent(
-      '2 Verknüpfungen zu Arten oder Sorten anderer Gärten nicht',
+      'Im Archiv fehlen 2 Verknüpfungen, weil ihr anderes Ende nicht mitreist',
     );
   });
 

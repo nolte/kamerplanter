@@ -244,6 +244,7 @@ describe('TenantImportStatusCard (REQ-056 §8.4, #2138)', () => {
     const failed = await screen.findByTestId('tenant-import-failed');
     expect(failed).toHaveTextContent('„Rosa mea / color“');
     expect(failed).toHaveTextContent('hier etwas anzulegen hilft nicht');
+    expect(failed).toHaveTextContent('stammt das Archiv aus einer älteren Version');
     expect(failed).not.toHaveTextContent('Lege');
     expect(failed).not.toHaveTextContent('harvest_indicators');
   });

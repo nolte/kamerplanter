@@ -1261,8 +1261,8 @@
         "completedNoExpiryInfo": "Ready. You can download the archive now.",
         "nulledReferences_one": "The archive leaves out {{formatted}} reference to a deleted entry. The record itself and its amounts are included.",
         "nulledReferences_other": "The archive leaves out {{formatted}} references to deleted entries. The records themselves and their amounts are included.",
-        "omittedEdges_one": "The archive leaves out {{formatted}} link to a species or cultivar of another garden, because nothing else in your garden refers to it.",
-        "omittedEdges_other": "The archive leaves out {{formatted}} links to species or cultivars of other gardens, because nothing else in your garden refers to them.",
+        "omittedEdges_one": "The archive leaves out {{formatted}} link because its other end does not travel, such as the species of another garden.",
+        "omittedEdges_other": "The archive leaves out {{formatted}} links because their other ends do not travel, such as the species of another garden.",
         "outdated": {
           "title": "Do not delete the garden: this archive can no longer be imported",
           "info": "It was written by an older version, and no import takes it any more. Export the garden again."
@@ -5809,7 +5809,7 @@
           "ambiguous": "Rename entries that share a name in the shared catalogue here, or remove the duplicates. Then try the import again.",
           "ambiguous_in_source": "If names are taken more than once in the source, settle the entries there and export the garden again.",
           "name_reused": "An entry was renamed and another one has its old name now. Rename or remove the other one, and the import finds the right one again.",
-          "own_species": "Such an entry does not travel, and creating something here does not help. If it is no harvest indicator, the archive comes from an older version: export the garden again in that case.",
+          "own_species": "Such an entry does not travel, and creating something here does not help. Most likely the archive comes from an older version: export the garden again in that case.",
           "unnamed": "Entries without a name cannot be found again. Name them in the source and export the garden again.",
           "already_exists": "Every scientific name can be used only once here. That is why a copy beside the garden the archive comes from is not possible. If it is another species, rename it in the source and export the garden again."
         },

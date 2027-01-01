@@ -1261,8 +1261,8 @@
         "completedNoExpiryInfo": "Fertig. Du kannst das Archiv jetzt herunterladen.",
         "nulledReferences_one": "Das Archiv enthält {{formatted}} Verweis auf einen gelöschten Eintrag nicht mehr. Der Datensatz selbst und seine Mengen sind enthalten.",
         "nulledReferences_other": "Das Archiv enthält {{formatted}} Verweise auf gelöschte Einträge nicht mehr. Die Datensätze selbst und ihre Mengen sind enthalten.",
-        "omittedEdges_one": "Das Archiv enthält {{formatted}} Verknüpfung zu einer Art oder Sorte eines anderen Gartens nicht, weil in deinem Garten sonst nichts auf sie verweist.",
-        "omittedEdges_other": "Das Archiv enthält {{formatted}} Verknüpfungen zu Arten oder Sorten anderer Gärten nicht, weil in deinem Garten sonst nichts auf sie verweist.",
+        "omittedEdges_one": "Im Archiv fehlt {{formatted}} Verknüpfung, weil ihr anderes Ende nicht mitreist, etwa die Art eines anderen Gartens.",
+        "omittedEdges_other": "Im Archiv fehlen {{formatted}} Verknüpfungen, weil ihr anderes Ende nicht mitreist, etwa die Art eines anderen Gartens.",
         "outdated": {
           "title": "Lösche den Garten nicht: Dieses Archiv lässt sich nicht mehr einspielen",
           "info": "Es stammt aus einer älteren Version, und kein Import nimmt es mehr an. Exportiere den Garten neu."
@@ -5809,7 +5809,7 @@
           "ambiguous": "Benenne Einträge, die hier denselben Namen tragen, im gemeinsamen Katalog um oder entferne die doppelten. Versuche den Import danach erneut.",
           "ambiguous_in_source": "Sind Namen in der Quelle mehrfach vergeben, kläre die Einträge dort und exportiere den Garten dann neu.",
           "name_reused": "Ein Eintrag wurde umbenannt und ein anderer trägt jetzt seinen alten Namen. Benenne den anderen um oder entferne ihn, dann findet der Import wieder den richtigen.",
-          "own_species": "Ein solcher Eintrag reist nicht mit, und hier etwas anzulegen hilft nicht. Ist es kein Erntezeichen, stammt das Archiv aus einer älteren Version: Exportiere den Garten dann neu.",
+          "own_species": "Ein solcher Eintrag reist nicht mit, und hier etwas anzulegen hilft nicht. Meist stammt das Archiv aus einer älteren Version: Exportiere den Garten dann neu.",
           "unnamed": "Einträge ohne Namen lassen sich nicht wiederfinden. Benenne sie in der Quelle und exportiere den Garten dann neu.",
           "already_exists": "Jeder wissenschaftliche Name ist hier nur einmal vergeben. Eine Kopie neben dem Garten, aus dem das Archiv stammt, ist deshalb nicht möglich. Ist es eine andere Art, benenne sie in der Quelle um und exportiere den Garten dann neu."
         },
