@@ -75,8 +75,8 @@ und ein einzelnes Profil sperren; jedes öffentliche Profil trägt einen Link
 - [ ] **acceptance-2** Bei „Jeder mit dem Link“ gehört zur Adresse ein geheimer Teil; „Link neu erzeugen“ macht den alten Link ungültig. Der geheime Teil erscheint in keiner Protokollzeile von Webserver und Anwendung, und er wird beim Klick auf einen Link im Profil nicht an fremde Seiten weitergegeben (PS-PRI-016).
 - [ ] **acceptance-3** Ein internes, gesperrtes oder gelöschtes Profil, das Profil einer gesperrten Art, ein falscher geheimer Teil, eine unbekannte Adresse und jedes Profil bei abgeschalteten öffentlichen Profilen antworten Byte für Byte gleich. Eine alte Adresse leitet nur weiter, wenn ihr Ziel selbst sichtbar ist. Abrufe sind je Absender und insgesamt begrenzt (PS-SEC-010).
 - [ ] **acceptance-4** Ein geteilter Link zeigt in der Link-Vorschau Name und Bild der Pflanze; bei „Jeder mit dem Link“ erst, nachdem der Nutzer die Vorschau im Teilen-Dialog gesehen und bestätigt hat (PS-UX-019).
-- [ ] **acceptance-5** Der Betreiber kann alle öffentlichen Profile abschalten; dann antwortet jedes wie ein nicht vorhandenes, und Profile lassen sich nur noch auf „Nur ich und mein Haushalt“ stellen. Im einfachen Betriebsmodus sind öffentliche Profile aus, bis der Betreiber sie einschaltet (PS-SEC-033, PS-NFR-010, §27).
-- [ ] **acceptance-6** Der Plattform-Admin kann ein einzelnes Profil nach erneuter Anmeldebestätigung sperren und wieder freigeben. Ein gesperrtes Profil antwortet wie ein nicht vorhandenes, seine Bilder ebenso; die gewählte Stufe bleibt gespeichert und gilt nach der Freigabe wieder. Sperren und Freigeben stehen mit einem Grund aus einer festen Liste im Protokoll, ohne Freitext (§9.5, §19.1, §21, PS-SOC-080, PS-NFR-045; Betreiberentscheidungen 2026-12-26).
+- [ ] **acceptance-5** Der Betreiber kann alle öffentlichen Profile abschalten; dann antwortet jedes wie ein nicht vorhandenes, und Profile lassen sich nur noch auf „Nur ich und mein Haushalt“ stellen. Schaltet er sie wieder ein, wird kein Profil von allein wieder öffentlich: Der Nutzer bestätigt die Stufe je Profil neu. Im einfachen Betriebsmodus sind öffentliche Profile aus, bis der Betreiber sie einschaltet (PS-SEC-033, PS-NFR-010, §27).
+- [ ] **acceptance-6** Der Plattform-Admin kann ein einzelnes Profil nach erneuter Anmeldebestätigung sperren und wieder freigeben. Ein gesperrtes Profil antwortet wie ein nicht vorhandenes, seine Bilder ebenso; die gewählte Stufe bleibt gespeichert und gilt nach der Freigabe wieder. Hat die Pflanze den Bestand inzwischen verlassen, führt die Freigabe ins Archiv statt zurück zu „aktiv“. Hat die Leitung das gesperrte Profil gelöscht, hebt der Admin die Sperre am Sperrvermerk der Pflanze auf; ein danach angelegtes Profil beginnt aktiv (REQ-055 PS-PI-017). Sperren und Freigeben stehen mit einem Grund aus einer festen Liste im Protokoll, ohne Freitext (§9.5, §19.1, §21, PS-SOC-080, PS-NFR-045; Betreiberentscheidungen 2026-12-26).
 - [ ] **acceptance-7** Jedes öffentliche Profil trägt den Link „Problem melden“. Er öffnet ein Formular mit festen Gründen und kurzem Text, das als reine Textnachricht an den Betreiber geht; Meldungen sind je Absender, je Profil und insgesamt begrenzt, und über die Nachricht hinaus wird nichts über die meldende Person gespeichert. Das Formular antwortet für jede Adresse gleich, ob es das Profil gibt oder nicht; eine Nachricht geht nur hinaus, wenn das Profil ohne geheimen Teil öffentlich erreichbar ist oder der geheime Teil mitgeschickt wurde (PS-SOC-064, PS-SEC-010, PS-SEC-037; Betreiberentscheidung 2026-12-26).
 
 ## Test hooks
@@ -85,8 +85,8 @@ und ein einzelnes Profil sperren; jedes öffentliche Profil trägt einen Link
 - **acceptance-2** — integration test after PS-ACC-039 (no token 404, token 200, rotated token: old 404, new 200, `Referrer-Policy: no-referrer`); regression test through `loggable_path` (`src/backend/app/common/log_privacy.py:498-521`) and the nginx log guard (`test_nginx_access_log_is_redacted.py`): `{slug}~{token}` and the query parameter `t` never appear; separate hook, not checkable in this repository's tests: the ingress of the Helm chart masks the same part — pending
 - **acceptance-3** — integration test after PS-ACC-058: byte-identical 404 without `ETag` for `internal`, `suspended`, `deleted`, regulated species, wrong token (PS-ACC-039), unknown slug and `SOCIAL_PUBLIC_PROFILES_ENABLED=false`, each compared against each other; old slug of a now internal profile 404 instead of 301; 61st request of one sender 429; global budget test — pending
 - **acceptance-4** — integration test: `GET /p/{slug}` with `Accept: text/html` carries `og:title`, escaped `og:description`, `og:image` from F-41's media URL and the CSP header; for `unlisted` no image until `og_preview_enabled`; nginx test in both config copies: `/p/…` with `Accept: text/html` reaches the backend shell, the shell leads into the SPA without a loop, `Vary: Accept` is set; E2E share-dialog confirmation — pending
-- **acceptance-5** — integration tests: `SOCIAL_PUBLIC_PROFILES_ENABLED=false` → public routes 404 and `PUT …/identity/visibility` above `internal` 422 `identity.public_profiles_disabled`; light mode default off, `GET /p/{slug}` works after opt-in (PS-ACC-059, second half) — pending
-- **acceptance-6** — router tests: suspend and unsuspend need the platform admin (tenant lead 403) and a step-up bound to the identity key (without it 403; `tests/unit/guards/test_step_up_targets_are_bound.py`); a reason outside the fixed list 422; suspended profile and its media URLs 404, byte-identical to unknown; `visibility` unchanged after unsuspend; audit `operator.suspend` for both directions with the reason value, no free text in `details`, plus an entry in `security_audit_log` — pending
+- **acceptance-5** — integration tests: `SOCIAL_PUBLIC_PROFILES_ENABLED=false` → public routes 404 and `PUT …/identity/visibility` above `internal` 422 `identity.public_profiles_disabled`; a level chosen before the switch was turned off does not apply after it is turned on again until somebody chooses it anew; light mode default off, `GET /p/{slug}` works after opt-in (PS-ACC-059, second half) — pending
+- **acceptance-6** — router tests: suspend and unsuspend need the platform admin (tenant lead 403) and a step-up bound to the identity key (without it 403; `tests/unit/guards/test_step_up_targets_are_bound.py`); a reason outside the fixed list 422; suspended profile and its media URLs 404, byte-identical to unknown; `visibility` unchanged after unsuspend; a profile whose plant has left (`removed_on`) becomes `archived` (`plant_removed`); unsuspending a plant whose blocked profile was deleted clears `status_reason` of its tombstone (`lift_block_left_by_deletion` in `plant_identity_lifecycle.py`) and the next profile starts `active`; audit `operator.suspend` for both directions with the reason value, no free text in `details`, plus an entry in `security_audit_log` — pending
 - **acceptance-7** — integration tests on `POST /api/v1/public/plants/{slug}/report`: unknown reason 422, message over 1 000 characters 422, mail is `text/plain` with no user content in subject or headers, limits 5 per day per sender, 20 per slug, 200 overall; no document stores the reporter; identical answer for an unknown slug, an internal profile and a link-only profile without the secret part, and no mail is sent in those three cases; vitest for `public-report` — pending
 
 ## Consistency notes
@@ -116,6 +116,23 @@ Seite `/p/{slug}` als Route der App hat ein Vorbild
 (`src/frontend/src/routes/AppRoutes.tsx:158`, `:185`); die Hülle für die
 Link-Vorschau auf demselben Pfad braucht eine neue Regel im Webserver in
 beiden Kopien der Konfiguration und ein Ziel, das nicht im Kreis leitet.
+
+**Stufen öffnen (Übergabe aus F-39, 2027-01-01).** F-39 lehnt jede Stufe über
+`internal` ab, auch bei `SOCIAL_PUBLIC_PROFILES_ENABLED=true`: Sonst würde eine
+früher gespeicherte Wahl mit dem Update öffentlich, das die Seite bringt.
+F-42 öffnet die Stufen zusammen mit der Seite und liest den Schalter dann in
+`get_plant_identity_service` (`src/backend/app/common/dependencies.py`), wo
+heute ein fester Wert steht. Aus- und Wiedereinschalten darf nicht still
+wieder veröffentlichen (`acceptance-5`); die gespeicherte Stufe allein reicht
+dafür nicht, F-42 muss festhalten, dass sie nach dem Einschalten bestätigt
+wurde.
+
+**Sperrvermerk (Betreiberentscheidung 2027-01-01, Issue #2141).** Ein
+gesperrtes Profil darf die Leitung löschen. Die Sperre bleibt dann am
+Tombstone (`status = deleted`, `status_reason = operator`) und geht auf ein
+neues Profil derselben Pflanze über; je Pflanze trägt immer genau ein
+Datensatz die Sperre. Die Übersicht des Betreibers und die Freigabe müssen
+beide Formen kennen (`acceptance-6`).
 
 **Plattform-Admin.** `acceptance-6` prüft mit `require_platform_admin`
 (`src/backend/app/common/auth.py:665`). REQ-055 PS-SEC-012 nennt

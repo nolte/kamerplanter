@@ -356,7 +356,7 @@ Content-Type: application/json
 | `admin_tenant_update` | the tenant's key |
 | `admin_membership_removal`, `admin_membership_role_change`, `tenant_member_removal`, `tenant_member_role_change` | the membership's key (`membership_key`) |
 | `admin_membership_add` | tenant and account, separated by `\|`: `<tenant_key>\|<user_key>` (the membership does not exist yet) |
-| `plant_identity_deletion` | key of the plant profile (`key` in the response of `GET …/identity`) |
+| `plant_identity_deletion` | key of the plant profile (`key` in the response of `GET …/identity`). In light mode there is no confirmation; the typed address is enough there |
 | `service_account_change` | When creating, the tenant's key; when rotating and removing, `<tenant_key>\|<service_account_key>` <!-- Issue #2137 --> |
 
 The code and the `step_up_token` then hold for that target only: a code requested for account A is refused for account B, without being spent. The route checks the target when it issues the factor — it must exist and you must be allowed to act on it (`403` if not; `404` if it doesn't exist; `409` if the slug of a new OIDC configuration is taken).

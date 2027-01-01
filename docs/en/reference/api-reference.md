@@ -1198,14 +1198,20 @@ A garden can give one of its plants a profile with its own name, text and addres
 | `POST` | `/plant-instances/{key}/identity/status` | `paused`, `active` or `archived` | grower |
 | `DELETE` | `/plant-instances/{key}/identity` | delete for good (`204`): `confirm_slug` and the confirmation `plant_identity_deletion`, see [Authentication](../api/authentication.md) | lead |
 
-A new profile is active and visible in its own garden only. Without `display_name` it is called like the plant, else like its species; without `public_slug` the address is made from both names. An address has 3 to 40 characters: lower-case letters, digits and single hyphens. It is unique across the installation.
+A new profile is active and visible in its own garden only. Without `display_name` it is called like the plant, else like its species; without `public_slug` the address is made from both names (this counts like an answer "taken", see `429`). An address has 3 to 40 characters: lower-case letters, digits and single hyphens. It is unique across the installation.
 
-The response names the level that was chosen (`visibility`), the one that applies (`effective_visibility`) and, in `visibility_restriction`, why the two differ: `regulated_species` for cannabis, `public_profiles_disabled` while `SOCIAL_PUBLIC_PROFILES_ENABLED` is off.
+Texts hold no control characters and none that reverse the reading direction; only `bio` may have line breaks. A link must lead to a website with `https://`. Spaces, `\`, `"`, `<`, `>`, a user name, IP addresses and names in a local network (`localhost`, `.local`, `.internal`, `.lan`, `fritz.box` and the like) are refused.
+
+The response names the level that was chosen (`visibility`), the one that applies (`effective_visibility`) and, in `visibility_restriction`, why the two differ: `regulated_species` for cannabis, otherwise `public_profiles_disabled` as long as there is no public page.
 
 !!! warning "Not implemented yet"
-    There is no public page yet. Even with a higher level nobody outside the garden sees a profile. A profile photo and a title image cannot be set yet; the fields are refused with `422`.
+    There is no public page yet. Every level above `internal` is refused with `422`, even with `SOCIAL_PUBLIC_PROFILES_ENABLED` on. A profile photo and a title image cannot be set yet; the fields are refused with `422`.
 
 When you remove the plant from the garden, its profile is archived. When you delete the plant or the profile, only the blocked address remains.
+
+In light mode nobody signs in. There the typed address (`confirm_slug`) is enough to delete, because there is no sign-in you could confirm.
+
+When the operator has blocked a profile (`suspended`), you can change its texts, lower its level and delete it, but not change its address. After the deletion the plant stays blocked: a new profile starts as `suspended` again.
 
 | Status | `error_code` | Meaning |
 |--------|--------------|---------|
@@ -1215,11 +1221,12 @@ When you remove the plant from the garden, its profile is archived. When you del
 | `409` | `identity.slug_taken` | The address is taken or blocked; `details` names three free ones. The response does not say who has it |
 | `422` | `identity.slug_invalid`, `identity.slug_reserved` | The address has the wrong form or is reserved |
 | `422` | `PLANT_IDENTITY_LIMIT_REACHED` | The garden has as many profiles as its plan allows |
+| `422` | `PLANT_IDENTITY_ADDRESS_LIMIT_REACHED` | Deleted profiles of the garden still hold as many addresses as it may have profiles. Some become free 90 days after a deletion |
 | `422` | `identity.plant_removed` | The plant is no longer in the garden |
-| `422` | `identity.invalid_transition` | There is no such change of status |
+| `422` | `identity.invalid_transition` | There is no such change of status, or the operator has blocked the profile |
 | `422` | `identity.regulated_species`, `identity.public_profiles_disabled` | This level is not allowed |
 | `422` | `identity.confirm_slug_mismatch` | The address typed is not the profile's |
-| `429` | `identity.slug_check_limit` | An address was taken 30 times within an hour (`RATE_LIMIT_IDENTITY_SLUG_TAKEN`) |
+| `429` | `identity.slug_check_limit` | 30 times within an hour an address was taken or a proposed one was used (`RATE_LIMIT_IDENTITY_SLUG_TAKEN`) |
 | `429` | `identity.slug_change_limit` | More than three changes of address in 30 days |
 ## Plant Instances: Removal with Ending Type & Survival Statistics
 

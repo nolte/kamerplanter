@@ -88,7 +88,7 @@ Deine Installation signiert jedes Archiv, das sie schreibt (`manifest.json`, Fel
 
     Auch der Ereignis-Index der Pflanzen (`plant_events`) fehlt: Er ist aus Gießprotokollen, Tagebuch, Phasen und den anderen Einträgen abgeleitet, und die stehen im Archiv. Nach dem Import baut eine Hintergrundaufgabe ihn daraus neu auf, mit der Herkunft „Nachgetragen“. Nicht wieder da sind Umzüge zwischen Stellplätzen und Einträge, die sich keiner Pflanze sicher zuordnen lassen.
 
-    Pflanzenprofile reisen mit, aber nur im eigenen Garten sichtbar: Nach dem Import wählst du die Sichtbarkeit neu. Ist die Adresse in der Zielinstallation vergeben, bekommt das Profil sie mit einem zufälligen Ende. Frühere Adressen, der geheime Teil eines Links sowie gelöschte und gesperrte Profile stehen nicht im Archiv.
+    Pflanzenprofile reisen mit, aber nur im eigenen Garten sichtbar: Nach dem Import wählst du die Sichtbarkeit neu, sobald es mehr als eine gibt. Ist die Adresse in der Zielinstallation vergeben, bekommt das Profil sie mit einem zufälligen Ende. Frühere Adressen, der geheime Teil eines Links sowie gelöschte und gesperrte Profile stehen nicht im Archiv, auch nicht die Sperre einer Pflanze. Das Profil einer Pflanze, die du aus dem Garten entfernt hattest, kommt archiviert an.
 
 ---
 

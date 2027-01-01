@@ -24,7 +24,7 @@ Nachtrag #2502 (2026-12-30, F-22): `dashboards` (eigene Dashboards je Mandant, R
 Nachtrag #3471 (2026-12-31): `emergency_stops.{triggered_by, lifted_by}` (Marker-Regeln, Art.-15-Quellen, REQ-018 v1.6)
 Nachtrag F-27 (2026-12-31): `watering_events`, `watering_logs` und `feeding_events` speichern in `performed_by_user_key`, wer
 gegossen oder gedüngt hat (Marker-Regeln, Art.-15-Quellen, REQ-055 v1.9)
-Nachtrag F-39 (2026-12-31): `plant_identities` (Pflanzenprofil) und `social_audit_events` (Protokoll dazu), REQ-055 v1.11
+Nachtrag F-39 (2026-12-31): `plant_identities` (Pflanzenprofil) und `social_audit_events` (Protokoll dazu), REQ-055 v1.11; Nachtrag 2027-01-01: Sperrvermerk, REQ-055 v1.12
 Anforderungs-IDs: PRIV-030 … PRIV-049 (Inventarregeln)
 Änderung v1.1: `erasure_mirror` statt Raw-Key-Ledger, `migration_reports`, Ableitungswege jenseits der statischen
 Prüfung (§5a); Rechtsgrundlagen-Spalten verweisen auf `06` §2 (PA-nn) und `13` (L-nn).
@@ -226,6 +226,7 @@ M = `management`, PA = Plattform-Admin. Evidenz: VERIFIED_CODE am SHA `007a4ea90
 | ⟂ | `plant_identities.created_by` (REQ-055 §9.2, F-39) — wer das Profil angelegt hat | ATTR `created_by` | ja | Rechenschaft | 6(1)(b) | niemand; keine Antwort und keine öffentliche Seite nennt es | Lebensdauer des Profils | Marker (`erasure_engine.py`); Art.-15-Quelle | Marker | fehlt am Tombstone |
 | | `plant_identities.{display_name, bio, ambience_text, origin_text, location_label, links[]}` | TXT | kann | Pflanzenprofil | 6(1)(b) | Mitglieder; öffentlich erst mit F-42 und nur auf Wahl | Lebensdauer; mit dem Löschen des Profils sofort geleert | behalten (gehört dem Garten) | — | vom Mitglied getippt |
 | | `plant_identities.{public_slug, slug_history, held_slugs}` | TXT | kann (gering) | Adresssperre | 6(1)(f) | Mitglieder | R-28 (90 Tage), R-35 | behalten | — | — |
+| | `plant_identities.{status_reason, former_plant_instance_key, deleted_at}` an einem gelöschten, vom Betreiber gesperrten Profil (Sperrvermerk, REQ-055 PS-PI-017) | ATTR | kann (gering: nur über den Garten) | Sperre durchsetzen | 6(1)(f) | niemand; keine Antwort zeigt ihn | bis zum Aufheben der Sperre, zum Löschen der Pflanze oder des Gartens (R-28) | behalten (kein Kontobezug) | — | kein Profilinhalt, kein Konto |
 | ⟂ | `social_audit_events.actor.user_key` (REQ-055 §22.8, F-39) — wer ein Profil angelegt, geändert oder gelöscht hat; nur Feldnamen und Stufen, kein Freitext | ATTR `performed_by` | ja | Nachweis | 6(1)(f) | niemand (Ansicht folgt) | R-31 (365 Tage) | Marker (`erasure_engine.py`); Art.-15-Quelle | Marker | mit dem Mandanten gelöscht |
 | ⟂ | `plant_diary_entries.{created_by, analysis_requested_by, analysis_claimed_by}` | ATTR | ja | Pflanzenprotokoll | 6(1)(b)/(f) | C (t); alle Mitglieder lesen Einträge [v] | Lebensdauer | Marker [v] | Marker | — |
 | ⟂ | `plant_diary_entries.{title (≤200), text (≤5000), tags, analysis.summary, analysis.findings}` | TXT | kann | Pflanzenprotokoll | 6(1)(b) | alle Mitglieder; `GET /diary?q=` Teilstringsuche [v] | Lebensdauer | behalten [v]; **Prüfung** | Schwärzung | KI-Analyse aus Text abgeleitet (Einwilligung `diary_ai_analysis`) |

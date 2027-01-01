@@ -1198,14 +1198,20 @@ Ein Garten kann einer Pflanze ein Profil mit eigenem Namen, Text und eigener Adr
 | `POST` | `/plant-instances/{key}/identity/status` | `paused`, `active` oder `archived` | Gärtner |
 | `DELETE` | `/plant-instances/{key}/identity` | endgültig löschen (`204`): `confirm_slug` und die Bestätigung `plant_identity_deletion`, siehe [Authentifizierung](../api/authentication.md) | Leitung |
 
-Ein neues Profil ist aktiv und nur im eigenen Garten sichtbar. Ohne `display_name` heißt es wie die Pflanze, sonst wie ihre Art; ohne `public_slug` entsteht die Adresse aus beiden Namen. Eine Adresse hat 3 bis 40 Zeichen: Kleinbuchstaben, Ziffern und einzelne Bindestriche. Sie ist in der ganzen Installation einmalig.
+Ein neues Profil ist aktiv und nur im eigenen Garten sichtbar. Ohne `display_name` heißt es wie die Pflanze, sonst wie ihre Art; ohne `public_slug` entsteht die Adresse aus beiden Namen (das zählt wie eine Antwort „vergeben“, siehe `429`). Eine Adresse hat 3 bis 40 Zeichen: Kleinbuchstaben, Ziffern und einzelne Bindestriche. Sie ist in der ganzen Installation einmalig.
 
-Die Antwort nennt die gewählte Stufe (`visibility`), die geltende (`effective_visibility`) und mit `visibility_restriction`, warum beide sich unterscheiden: `regulated_species` bei Cannabis, `public_profiles_disabled`, solange `SOCIAL_PUBLIC_PROFILES_ENABLED` aus ist.
+Texte enthalten keine Steuerzeichen und keine Zeichen, die die Leserichtung umkehren; nur `bio` darf Zeilenumbrüche haben. Ein Link muss mit `https://` auf eine Website zeigen. Leerzeichen, `\`, `"`, `<`, `>`, ein Benutzername, IP-Adressen und Namen in einem lokalen Netz (`localhost`, `.local`, `.internal`, `.lan`, `fritz.box` und ähnliche) werden abgelehnt.
+
+Die Antwort nennt die gewählte Stufe (`visibility`), die geltende (`effective_visibility`) und mit `visibility_restriction`, warum beide sich unterscheiden: `regulated_species` bei Cannabis, sonst `public_profiles_disabled`, solange es keine öffentliche Seite gibt.
 
 !!! warning "Noch nicht implementiert"
-    Es gibt noch keine öffentliche Seite. Auch mit einer höheren Stufe sieht außerhalb des Gartens niemand ein Profil. Ein Profilbild und ein Titelbild lassen sich noch nicht setzen; die Felder werden mit `422` abgelehnt.
+    Es gibt noch keine öffentliche Seite. Jede Stufe über `internal` wird mit `422` abgelehnt, auch wenn `SOCIAL_PUBLIC_PROFILES_ENABLED` an ist. Ein Profilbild und ein Titelbild lassen sich noch nicht setzen; die Felder werden mit `422` abgelehnt.
 
 Entfernst du die Pflanze aus dem Garten, wird ihr Profil archiviert. Löschst du die Pflanze oder das Profil, bleibt nur die gesperrte Adresse.
+
+Im Light-Modus meldet sich niemand an. Dort genügt zum Löschen die eingetippte Adresse (`confirm_slug`), weil es keine Anmeldung gibt, die du bestätigen könntest.
+
+Hat der Betreiber ein Profil gesperrt (`suspended`), kannst du seine Texte ändern, seine Stufe senken und es löschen, aber nicht seine Adresse wechseln. Nach dem Löschen bleibt die Pflanze gesperrt: Ein neues Profil beginnt wieder als `suspended`.
 
 | Status | `error_code` | Bedeutung |
 |--------|--------------|-----------|
@@ -1215,11 +1221,12 @@ Entfernst du die Pflanze aus dem Garten, wird ihr Profil archiviert. Löschst du
 | `409` | `identity.slug_taken` | Die Adresse ist vergeben oder gesperrt; `details` nennt drei freie. Wer sie hat, steht nicht in der Antwort |
 | `422` | `identity.slug_invalid`, `identity.slug_reserved` | Die Adresse hat die falsche Form oder ist reserviert |
 | `422` | `PLANT_IDENTITY_LIMIT_REACHED` | Der Garten hat so viele Profile, wie sein Plan erlaubt |
+| `422` | `PLANT_IDENTITY_ADDRESS_LIMIT_REACHED` | Gelöschte Profile des Gartens halten noch so viele Adressen, wie er Profile haben darf. 90 Tage nach einer Löschung werden welche frei |
 | `422` | `identity.plant_removed` | Die Pflanze ist nicht mehr im Garten |
-| `422` | `identity.invalid_transition` | Diesen Wechsel des Status gibt es nicht |
+| `422` | `identity.invalid_transition` | Diesen Wechsel des Status gibt es nicht, oder der Betreiber hat das Profil gesperrt |
 | `422` | `identity.regulated_species`, `identity.public_profiles_disabled` | Diese Stufe ist nicht erlaubt |
 | `422` | `identity.confirm_slug_mismatch` | Die eingetippte Adresse ist nicht die des Profils |
-| `429` | `identity.slug_check_limit` | 30-mal in einer Stunde war eine Adresse vergeben (`RATE_LIMIT_IDENTITY_SLUG_TAKEN`) |
+| `429` | `identity.slug_check_limit` | 30-mal in einer Stunde war eine Adresse vergeben oder wurde eine vorgeschlagene übernommen (`RATE_LIMIT_IDENTITY_SLUG_TAKEN`) |
 | `429` | `identity.slug_change_limit` | Mehr als drei Adresswechsel in 30 Tagen |
 ## Pflanzinstanzen: Entfernen mit Abschlussart & Überlebens-Statistik
 

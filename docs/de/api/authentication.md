@@ -356,7 +356,7 @@ Content-Type: application/json
 | `admin_tenant_update` | Schlüssel des Mandanten |
 | `admin_membership_removal`, `admin_membership_role_change`, `tenant_member_removal`, `tenant_member_role_change` | Schlüssel der Mitgliedschaft (`membership_key`) |
 | `admin_membership_add` | Mandant und Konto, getrennt durch `\|`: `<tenant_key>\|<user_key>` (die Mitgliedschaft gibt es noch nicht) |
-| `plant_identity_deletion` | Schlüssel des Pflanzenprofils (`key` in der Antwort von `GET …/identity`) |
+| `plant_identity_deletion` | Schlüssel des Pflanzenprofils (`key` in der Antwort von `GET …/identity`). Im Light-Modus entfällt die Bestätigung, dort genügt die eingetippte Adresse |
 | `service_account_change` | Beim Anlegen der Schlüssel des Mandanten; beim Rotieren und Entfernen `<tenant_key>\|<service_account_key>` <!-- Issue #2137 --> |
 
 Code und `step_up_token` gelten dann nur für dieses Ziel: Ein für Konto A angeforderter Code wird bei Konto B abgelehnt und dabei nicht verbraucht. Die Route prüft das Ziel schon beim Ausstellen — es muss existieren, und du musst darauf handeln dürfen (`403`, wenn nicht; `404`, wenn es nicht existiert; `409`, wenn der Slug beim Anlegen einer OIDC-Konfiguration schon vergeben ist).
