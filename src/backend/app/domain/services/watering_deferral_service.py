@@ -26,7 +26,7 @@ from pydantic import ValidationError as PydanticValidationError
 
 from app.common.datetimes import today_utc
 from app.common.enums import ReminderType
-from app.common.exceptions import TaskNotDeferredError
+from app.common.exceptions import StoredDocumentInvalidError, TaskNotDeferredError
 from app.common.stored_documents import owned_or_conflict
 from app.common.tenant_guard import require_owned_document
 from app.domain.engines.watering_deferral_engine import DeferralDecision, decide_deferral, is_covered_today
@@ -169,17 +169,18 @@ class WateringDeferralService:
                 outcome.examined += 1
                 by_run[task.planting_run_key][channel_id].append(task)
         for run_key, by_channel in by_run.items():
-            run = self._owned_run(run_key, tenant_key)
-            if run is None or run.tenant_key != tenant_key:
-                continue
-            demand = self._demand(run_key, demand_of_run, tenant_key=tenant_key, today=today)
-            if demand is None:
-                continue
             try:
+                run = self._owned_run(run_key, tenant_key)
+                if run is None or run.tenant_key != tenant_key:
+                    continue
+                demand = self._demand(run_key, demand_of_run, tenant_key=tenant_key, today=today)
+                if demand is None:
+                    continue
                 plain = self._plain_channels(run_key, list(by_channel), tenant_key=tenant_key)
-            except PydanticValidationError:
-                # A stored plan that no longer validates says nothing about its channels: leave their tasks alone.
-                logger.warning("watering_deferral_plan_unreadable", run_key=run_key)
+            except (PydanticValidationError, StoredDocumentInvalidError) as exc:
+                # A stored run or plan that no longer validates says nothing about its channels: leave their tasks
+                # alone, and go on with the next run.
+                logger.warning("watering_deferral_plan_unreadable", run_key=run_key, error_type=type(exc).__name__)
                 continue
             for channel_id, tasks in by_channel.items():
                 if channel_id in plain:
