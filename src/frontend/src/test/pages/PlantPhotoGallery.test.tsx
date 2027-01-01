@@ -233,7 +233,11 @@ describe('PlantPhotoGallery (REQ-034 §2.3)', () => {
     await waitFor(() => expect(screen.getByTestId('plant-photo-item')).toBeInTheDocument());
   });
 
-  it('surfaces a quota error (409 PHOTO_QUOTA_EXCEEDED) understandably (AC-15)', async () => {
+  it.each([
+    ['PHOTO_QUOTA_EXCEEDED', /Fotolimit/],
+    ['STORAGE_QUOTA_EXCEEDED', /Speicherplatz des Gartens/],
+    ['STORED_DOCUMENT_INVALID', /Ein gespeicherter Datensatz ist ungültig/],
+  ])('surfaces a refused upload (409 %s) by its code (AC-15, #3496)', async (errorCode, text) => {
     const user = userEvent.setup();
     mockList([]);
     server.use(
@@ -241,7 +245,7 @@ describe('PlantPhotoGallery (REQ-034 §2.3)', () => {
         HttpResponse.json(
           {
             error_id: 'e1',
-            error_code: 'PHOTO_QUOTA_EXCEEDED',
+            error_code: errorCode,
             message: 'quota',
             details: [],
             path: PHOTOS_URL,
@@ -262,7 +266,7 @@ describe('PlantPhotoGallery (REQ-034 §2.3)', () => {
     await user.click(screen.getByTestId('plant-photo-upload-confirm'));
 
     const alert = await screen.findByTestId('plant-photo-upload-error');
-    expect(alert).toHaveTextContent(/Fotolimit/);
+    expect(alert).toHaveTextContent(text);
   });
 
   it('sets a cover photo via the API (AC-06)', async () => {

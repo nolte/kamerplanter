@@ -64,6 +64,24 @@ export function isApiError(error: unknown): error is ApiError {
   return error instanceof ApiError;
 }
 
+/** A stored record no longer fits its model: a 409 that only the operator can repair. */
+const STORED_DOCUMENT_INVALID = 'STORED_DOCUMENT_INVALID';
+
+/**
+ * Whether the server refused because what the user sees is not what is stored any more (409).
+ *
+ * Not every 409: {@link STORED_DOCUMENT_INVALID} names a damaged record, and "somebody else was faster" or
+ * "reload and try again" would be wrong for it (#3496). A reason of its own (a quota, a taken name) has a code.
+ */
+export function isStateConflict(error: unknown): boolean {
+  return isApiError(error) && error.statusCode === 409 && error.errorCode !== STORED_DOCUMENT_INVALID;
+}
+
+/** Whether the request failed on a stored record that no longer fits its model (409). */
+export function isStoredRecordInvalid(error: unknown): boolean {
+  return isApiError(error) && error.errorCode === STORED_DOCUMENT_INVALID;
+}
+
 /**
  * Known backend `error_code`s (and transport codes) → i18n key (FRONTEND.md §10.3, #3013).
  *

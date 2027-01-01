@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
-import { isApiError } from '@/api/errors';
+import { isApiError, isStateConflict } from '@/api/errors';
 import { usePendingWidget } from '@/components/dashboard/DashboardDataContext';
 import { useApiError } from '@/hooks/useApiError';
 import { useNotification } from '@/hooks/useNotification';
@@ -69,7 +69,7 @@ export function useWidgetActions(): WidgetActions {
           await action();
           notification.success(done);
         } catch (error) {
-          if (!isApiError(error) || (error.statusCode !== 409 && error.statusCode !== 404)) {
+          if (!isStateConflict(error) && !(isApiError(error) && error.statusCode === 404)) {
             handleError(error);
             return;
           }

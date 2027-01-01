@@ -12,7 +12,7 @@ import FormActions from '@/components/form/FormActions';
 import FormDialog from '@/components/form/FormDialog';
 import FormTextField from '@/components/form/FormTextField';
 import UnsavedChangesGuard from '@/components/form/UnsavedChangesGuard';
-import { isApiError, isCatalogueEntryResolved } from '@/api/errors';
+import { isCatalogueEntryResolved, isStateConflict } from '@/api/errors';
 import { renameCatalogueEntry } from '@/api/endpoints/catalogueDuplicates';
 import type { CatalogueDuplicateRow, SharedCatalogue } from '@/api/types';
 import { useApiError } from '@/hooks/useApiError';
@@ -95,7 +95,7 @@ export default function CatalogueEntryRenameDialog({
         return;
       }
       handleError(err, applyFieldViolation);
-      if (isApiError(err) && err.statusCode === 409) onTaken();
+      if (isStateConflict(err)) onTaken();
     } finally {
       setSaving(false);
     }
