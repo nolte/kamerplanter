@@ -81,12 +81,14 @@ class PlantIdentitiesMigration(Migration):
         )
 
 
+def _enforces(index: dict[str, Any], *, unique: bool, sparse: bool) -> bool:
+    return bool(index.get("unique")) == unique and bool(index.get("sparse")) == sparse
+
+
 def _has_index(db: StandardDatabase, name: str, fields: tuple[str, ...], *, unique: bool, sparse: bool) -> bool:
     indexes: Any = db.collection(name).indexes()
     return any(
-        isinstance(index, dict)
-        and is_index_on(index, list(fields))
-        and (index["unique"], index["sparse"]) == (unique, sparse)
+        isinstance(index, dict) and is_index_on(index, list(fields)) and _enforces(index, unique=unique, sparse=sparse)
         for index in indexes
     )
 
