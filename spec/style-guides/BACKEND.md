@@ -363,6 +363,26 @@ ist das Muster: Die Funktion *meldet* Verstoesse, statt zu werfen, und jeder
 Leser formt daraus seine eigene Fehlergestalt (422 an der Grenze, `ValueError`
 im Domain-Modell).
 
+**Regeln, die nur das Modell kennt: `as_strict_as`.** Wo das Modell mehr prueft als
+das Schema (Cross-Field-Regel, Grenze, Laenge, Enum), traegt das Schema das
+Modell, das sein Router daraus baut:
+
+```python
+class PhaseEntryCreate(BaseModel):
+    ...
+    _model_rules = as_strict_as(NutrientPlanPhaseEntry, lambda _: {"plan_key": "path"})
+```
+
+`app/api/mapping.py` baut das Modell dann schon bei der Pruefung des Bodys; seine
+Ablehnung ist die des Schemas. Das zweite Argument fuellt, was erst der Router
+ergaenzt oder uebersetzt. Ein Wert, den der Aufrufer nicht geschickt hat, und ein
+durchgelassenes `None` zaehlen nicht als sein Fehler und bleiben der 500er (#966).
+Braucht das Formular einen Code am Feld, gehoert die Regel weiterhin als
+`find_…_violations()` ausgesprochen ins Schema. Die Paare leitet
+`tests/unit/guards/test_request_schemas_refuse_what_their_model_refuses.py` aus den
+Routern ab. Update-Schemas sieht dieser Guard nur, wenn der Router aus ihnen ein
+Modell baut, nicht beim `setattr` im Service.
+
 **Warum die Antwort sonst 500 lautet.** `main.py` registriert einen Handler fuer
 `RequestValidationError` (→ 422) und einen fuer `Exception` (→ 500). Ein
 Domain-Modell, das im Handler gebaut wird, wirft eine blanke
@@ -410,13 +430,9 @@ teurere Fehler sitzt: Der Service schreibt die Felder per `setattr` auf das
 geladene Modell, Pydantic validiert bei Zuweisung nicht — ein unbekannter Wert
 wird also **erst gespeichert und wirft danach**, bei jedem spaeteren Lesen.
 
-**Was das Gate bewusst nicht sieht.** Eine Cross-Field-Regel im Domain-Modell,
-die das Request-Schema nicht nachbildet (die in #970 gemeldete Form), ist
-statisch nicht *entscheidbar*: 32 Paarungen tragen so einen Validator, die
-meisten davon zu Recht, und ob die Regel bei den Feldtypen des Request-Schemas
-ueberhaupt erreichbar ist, steht in ihrer Semantik. Eine Pruefung mit
-Fehlalarmen wird binnen einer Woche stillgelegt und schuetzt danach gar nichts.
-Diesen Teil der Regel setzt das Review durch, nicht das Gate.
+**Was das Skript nicht sieht.** Cross-Field-Regeln, Grenzen und Laengen des
+Domain-Modells stehen nicht in den Annotationen. Sie prueft der Guard zu
+`as_strict_as` (oben) an den Klassen selbst.
 
 **Der zweite blinde Fleck ist strukturell, nicht unentscheidbar.** Das Gate
 paart auf **Konstruktionsstellen**. Ein Router, der das Domain-Modell nie baut,
@@ -736,7 +752,7 @@ self.learn_from(answered)                                          # what may fa
 - **Erst der Mandant, dann das Modell:** Das Modell lehnt ein nicht lesbares Dokument ab, bevor der Aufrufer `tenant_key` vergleichen kann. Jedes Lesen per Schluessel aus einer mandanteneigenen Collection geht deshalb ueber `require_owned_document(...)` (404 fuer fremd und fehlend) oder `read_if_owned(...)` bzw. `owned_or_conflict(...)`: Alle fragen dann das gespeicherte Dokument (`stored_owner`; fuer weitere Collections desselben Repositorys `stored_<name>_owner`). Fuer Standorte und Plaetze ohne eigenen `tenant_key` gilt `location_ownership`, fuer Arten und Sorten `species_visibility`.
     - **Fremd ist wie fehlend:** gleicher Status, gleicher Code, gleicher Text, lesbar oder nicht. Die Antwort nennt das angefragte Dokument, nie sein Elterndokument („Naehrstoffplan nicht gefunden“ verriete, dass es den Eintrag gibt). Nur das eigene nicht lesbare ergibt 409 mit dem Feld.
     - **Filtert die Abfrage selbst nach dem Mandanten,** ist das Dokument immer das eigene; auch dort macht `owned_or_conflict(..., lambda: True, ...)` aus dem Modellfehler die 409.
-    - Durchgesetzt von `tests/unit/guards/test_keyed_reads_compare_the_tenant_first.py` (leitet die Lesestellen aus dem Code ab; eine Ausnahme braucht einen Grund) und `tests/integration/test_foreign_record_answers_like_a_missing_one.py` (fragt jede Route mit Schluessel).
+    - Durchgesetzt von `tests/unit/guards/test_keyed_reads_compare_the_tenant_first.py` (leitet die Lesestellen aus dem Code ab; eine Ausnahme braucht einen Grund) und `tests/support/foreign_record_sweep.py` (fragt jede Route mit Schluessel; laeuft in `tests/integration/test_foreign_record_answers_part_<n>.py`).
 - **Ohne Uebergang kein Dienst:** `TaskService`, `CareReminderService`, `WateringLogService` und `WateringService` lehnen den Bau ueber Datenbank-Repositories ohne `completion` bzw. `care_service` mit `ValueError` ab (`require_transition`). Einzelne Schreibzugriffe gibt es nur ueber Test-Doubles.
 - Durchgesetzt von `tests/unit/guards/test_one_completion_transition.py`; ein neuer Weg oder Schreibzugriff kommt in die Tabelle von `tests/integration/test_atomic_completion_transition.py`.
 
