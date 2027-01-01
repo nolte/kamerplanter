@@ -104,8 +104,22 @@ class _SpeciesRepo(NoGrantsMixin, _Store):
 
 
 class _PhaseRepo(_Store):
+    users = 0
+
     def get_phase_or_raise(self, key: str) -> GrowthPhase:
         return self.get(key)
+
+    def create_phase(self, phase: GrowthPhase) -> GrowthPhase:
+        self.written.append(phase)
+        return phase.model_copy(update={"key": "new"})
+
+    def count_phase_users(self, key: str) -> int:
+        return self.users
+
+    def delete_phase(self, key: str) -> bool:
+        return self.rows.pop(key, None) is not None
+
+    create_requirement_profile = create_nutrient_profile = create_phase
 
     def update_phase(self, key: str, phase: GrowthPhase) -> GrowthPhase:
         return self.write(key, phase)
@@ -353,3 +367,35 @@ def test_a_phase_edit_puts_a_lost_life_cycle_back(client: TestClient, phases) ->
     response = client.put("/api/v1/growth-phases/ph_fruiting", json=_PHASE_EDIT | {"lifecycle_key": "lc_tomato"})
     assert response.status_code == 200
     assert phases.written[-1].lifecycle_key == "lc_tomato"
+
+
+@pytest.mark.parametrize("parent", ["", " "], ids=["empty", "blank"])
+@pytest.mark.parametrize(
+    ("route", "field", "body"),
+    [
+        ("/growth-phases", "lifecycle_key", {"name": "vegetative", "typical_duration_days": 7, "sequence_order": 1}),
+        ("/profiles/requirements", "phase_key", {}),
+        ("/profiles/nutrients", "phase_key", {}),
+    ],
+    ids=["phase", "climate", "nutrients"],
+)
+def test_a_new_row_without_its_parent_is_refused(client: TestClient, phases, route, field, body, parent) -> None:
+    """No edge would lead to it: nothing shows it and no garden owns it (F-62)."""
+    response = client.post(f"/api/v1{route}", json={**body, field: parent})
+
+    assert response.status_code == 422, response.text
+    assert [detail["field"] for detail in response.json()["details"]] == [field]
+    assert phases.written == []
+
+
+@pytest.mark.parametrize("users", [0, 3])
+def test_a_phase_in_use_is_not_deleted(client: TestClient, phases, users: int) -> None:
+    """A plant of any garden may stand in it: it would stand in no phase any more (F-62)."""
+    phases.users = users
+    response = client.delete("/api/v1/growth-phases/ph_fruiting")
+
+    assert response.status_code == (409 if users else 204), response.text
+    assert ("ph_fruiting" in phases.rows) is bool(users)
+    if users:
+        (detail,) = response.json()["details"]
+        assert (detail["code"], detail["references"]) == ("catalogue_entry_in_use", 3)

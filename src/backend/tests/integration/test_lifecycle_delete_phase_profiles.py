@@ -4,7 +4,7 @@
 the two profiles it owned behind, unreachable: every seed that replaced a species'
 phases, and the ``DELETE /growth-phases/{key}`` route, leaked them. Measured on an
 empty database: 155 orphans of each kind after one boot. A transition rule is its first
-phase's and goes with it as well (F-62, #3393).
+phase's and goes with it as well, and one that ends at the phase leads nowhere (F-62, #3393).
 """
 
 from __future__ import annotations
@@ -14,6 +14,7 @@ import pytest
 from app.common.exceptions import NotFoundError
 from app.data_access.arango import collections as col
 from app.data_access.arango.lifecycle_repository import ArangoLifecycleRepository
+from app.data_access.arango.species_tree import NAMED_BY_FIELD
 from app.domain.models.lifecycle import GrowthPhase
 from app.domain.models.phase import NutrientProfile, PhaseTransitionRule, RequirementProfile
 from tests.support.arango_integration import run_database_name
@@ -106,9 +107,9 @@ def _rule(repo: ArangoLifecycleRepository, first: str, second: str) -> str:
     return repo.create_transition_rule(PhaseTransitionRule(from_phase_key=first, to_phase_key=second)).key or ""
 
 
-def test_the_rules_that_start_at_the_phase_go_with_it(repo) -> None:
+def test_the_rules_that_start_or_end_at_the_phase_go_with_it(repo) -> None:
     before, doomed, after = (_phase_with_profiles(repo, name)[0] for name in ("seedling", "vegetative", "flowering"))
-    into, out_of = _rule(repo, before, doomed), _rule(repo, doomed, after)
+    into, out_of, past = _rule(repo, before, doomed), _rule(repo, doomed, after), _rule(repo, before, after)
     shared = _rule(repo, doomed, after)
     repo._db.collection(col.GOVERNED_BY).insert(
         {"_from": f"{col.GROWTH_PHASES}/{after}", "_to": f"{col.PHASE_TRANSITION_RULES}/{shared}"}
@@ -117,8 +118,31 @@ def test_the_rules_that_start_at_the_phase_go_with_it(repo) -> None:
     repo.delete_phase(doomed)
 
     assert not _exists(repo, col.PHASE_TRANSITION_RULES, out_of)
-    assert _exists(repo, col.PHASE_TRANSITION_RULES, into), "the rule of the phase before"
+    assert not _exists(repo, col.PHASE_TRANSITION_RULES, into), "it leads to a phase that is gone"
+    assert [rule.key for rule in repo.get_transition_rules(before)] == [past]
     assert _exists(repo, col.PHASE_TRANSITION_RULES, shared), "another phase still points at it"
+
+
+@pytest.mark.parametrize(
+    ("holder", "field"), [(holder, field) for holder, field, kind in NAMED_BY_FIELD if kind == col.GROWTH_PHASES]
+)
+def test_a_phase_another_row_names_is_counted_as_used(repo, holder, field) -> None:
+    """The service refuses to delete it (F-62); a rule is the species' own and does not count."""
+    phase_key, *_ = _phase_with_profiles(repo, "vegetative")
+    assert repo.count_phase_users(phase_key) == 0
+    for number in range(2):
+        repo._db.collection(holder).insert({"_key": f"u{number}", "instance_id": f"u{number}", field: phase_key})
+    assert repo.count_phase_users(phase_key) == (0 if holder == col.PHASE_TRANSITION_RULES else 2)
+
+
+def test_an_edge_from_a_row_outside_counts_as_well(repo) -> None:
+    phase_key, *_ = _phase_with_profiles(repo, "vegetative")
+    repo._db.collection(col.TASK_TEMPLATES).insert({"_key": "step", "name": "Step"})
+    for start in ("step", "gone"):
+        repo._db.collection(col.REQUIRES_PHASE).insert(
+            {"_from": f"{col.TASK_TEMPLATES}/{start}", "_to": f"{col.GROWTH_PHASES}/{phase_key}"}
+        )
+    assert repo.count_phase_users(phase_key) == 1
 
 
 def test_what_a_failed_delete_left_goes_with_the_next_one(repo, monkeypatch) -> None:

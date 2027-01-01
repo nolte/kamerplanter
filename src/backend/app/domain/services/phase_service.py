@@ -8,7 +8,7 @@ import structlog
 
 from app.common.datetimes import ensure_aware_utc, today_utc
 from app.common.enums import CycleType, PhotoperiodSource, PlantingRunStatus, TransitionTrigger
-from app.common.exceptions import NotFoundError, RunOwnedPlantError
+from app.common.exceptions import CatalogueEntryInUseError, NotFoundError, RunOwnedPlantError, ValidationError
 from app.common.tenant_guard import verify_tenant_ownership
 from app.common.types import PhaseKey, PlantID
 from app.domain.engines.cycle_resolver import resolve_effective_cycle
@@ -338,7 +338,14 @@ class PhaseService:
     def get_phase(self, key: PhaseKey) -> GrowthPhase:
         return self._repo.get_phase_or_raise(key)
 
+    @staticmethod
+    def _require_parent(field: str, key: str) -> None:
+        """A row without a parent has no edge: nothing shows it, and no garden owns it (F-62)."""
+        if not key.strip():
+            raise ValidationError(f"{field} is required.", details=[{"field": field, "reason": "Must name a parent."}])
+
     def create_phase(self, phase: GrowthPhase) -> GrowthPhase:
+        self._require_parent("lifecycle_key", phase.lifecycle_key)
         return self._repo.create_phase(phase)
 
     def update_phase(self, key: PhaseKey, phase: GrowthPhase) -> GrowthPhase:
@@ -359,7 +366,10 @@ class PhaseService:
         return self._repo.update_phase(key, phase)
 
     def delete_phase(self, key: PhaseKey) -> bool:
+        """Delete a phase nobody uses; 409 while a plant, a run or a history of any garden names it (F-62)."""
         self.get_phase(key)
+        if users := self._repo.count_phase_users(key):
+            raise CatalogueEntryInUseError("GrowthPhase", users)
         return self._repo.delete_phase(key)
 
     # --- Profiles ---
@@ -403,6 +413,7 @@ class PhaseService:
 
     def create_requirement_profile(self, profile: RequirementProfile) -> RequirementProfile:
         """Store a profile a person wrote in the profile editor: its photoperiod is ``sourced`` (#2857)."""
+        self._require_parent("phase_key", profile.phase_key)
         return self._repo.create_requirement_profile(_entered_by_a_person(profile))
 
     def update_requirement_profile(self, key: str, profile: RequirementProfile) -> RequirementProfile:
@@ -420,6 +431,7 @@ class PhaseService:
         return profile
 
     def create_nutrient_profile(self, profile: NutrientProfile) -> NutrientProfile:
+        self._require_parent("phase_key", profile.phase_key)
         return self._repo.create_nutrient_profile(profile)
 
     def update_nutrient_profile(self, key: str, profile: NutrientProfile) -> NutrientProfile:

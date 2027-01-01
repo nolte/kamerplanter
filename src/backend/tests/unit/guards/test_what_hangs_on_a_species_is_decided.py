@@ -18,6 +18,7 @@ from pathlib import Path
 from pydantic import BaseModel
 
 from app.data_access.arango.collections import GRAPH_EDGE_DEFINITIONS
+from app.data_access.arango.species_tree import NAMED_BY_FIELD
 from app.domain.engines.tenant_erasure_engine import TenantErasureEngine
 from app.domain.engines.tenant_export_engine import TenantExportEngine
 from tests.support.execution_guards import find_project_root
@@ -117,6 +118,21 @@ def test_every_edge_between_such_rows_needs_both_ends_in_the_archive() -> None:
         if set(definition["from_vertex_collections"]) <= _tree() and set(definition["to_vertex_collections"]) <= below
     }
     assert between == TenantExportEngine.OWN_SPECIES_EDGES
+
+
+def test_every_field_that_names_a_row_below_a_species_keeps_it() -> None:
+    """A garden deletes its own species: what a plant, a history or a plan still names must be known there."""
+    below = TenantExportEngine.owned_by_species()
+    parents = {(entry.collection, parent.field) for entry in TenantErasureEngine.INVENTORY for parent in entry.parents}
+    naming = {
+        (collection, path, target)
+        for collection, paths in naming_collections(build_inventory(_APP).collection_models).items()
+        for path in paths
+        if (reference := TenantExportEngine.references_of(collection).get(path)) is not None
+        for target in below & set(reference.targets)
+        if collection not in below or (collection, path) not in parents
+    }
+    assert naming == set(NAMED_BY_FIELD)
 
 
 def test_the_derivation_sees_fields_and_edges() -> None:

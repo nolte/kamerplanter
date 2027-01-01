@@ -6,7 +6,7 @@ from app.api.mapping import to_response
 from app.api.v1.growth_phases.schemas import PhaseCreate, PhaseResponse
 from app.common.auth import get_current_user, require_platform_admin
 from app.common.dependencies import get_phase_service
-from app.common.openapi_responses import NOT_FOUND_RESPONSE, UNAUTHORIZED_RESPONSE
+from app.common.openapi_responses import CONFLICT_RESPONSE, NOT_FOUND_RESPONSE, UNAUTHORIZED_RESPONSE
 from app.domain.models.lifecycle import GrowthPhase
 from app.domain.services.phase_service import PhaseService
 
@@ -70,11 +70,12 @@ def update_phase(
 @router.delete(
     "/{key}",
     status_code=204,
+    responses=CONFLICT_RESPONSE,
     dependencies=[Depends(require_platform_admin)],
 )
 def delete_phase(
     key: Annotated[str, Path(description="Document key of the growth phase.")],
     service: PhaseService = Depends(get_phase_service),
 ):
-    """Delete a growth phase."""
+    """Delete a growth phase; 409 while a plant, a run, a phase history or a task template of any garden names it."""
     service.delete_phase(key)

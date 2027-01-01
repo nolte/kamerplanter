@@ -13,6 +13,7 @@ from app.data_access.arango import collections as col
 from app.data_access.arango.base_repository import BaseArangoRepository
 from app.data_access.arango.conflicts import conflict_error_for, is_document_not_found
 from app.data_access.arango.species_phases import growth_phase_named, growth_phase_of, phase_names_of_species
+from app.data_access.arango.species_tree import count_users_outside
 from app.data_access.arango.transactions import StreamTransaction, TransactionAql, stream_transaction
 from app.domain.interfaces.phase_repository import IPhaseRepository
 from app.domain.models.lifecycle import GrowthPhase, LifecycleConfig
@@ -263,8 +264,10 @@ class ArangoLifecycleRepository(BaseArangoRepository[LifecycleConfig], IPhaseRep
         #
         # A transition rule is its first phase's (``from_phase_key``, edge ``governed_by``)
         # and goes the same way: left behind, no garden owned it and no deletion found it
-        # (F-62, #3393).
+        # (F-62, #3393). A rule that ends at the phase leads nowhere without it and goes too,
+        # whichever phase it starts from (REQ-001 §3, as when a duplicated phase is removed).
         owned = self._owned_child_ids(key, phase_id)
+        ending = self._rules_ending_at(key)
         self.delete_edges(col.CONSISTS_OF, phase_id, direction="inbound")
         # `next_phase` is a chain (`create_transition_rule` writes
         # from_phase → to_phase), so a phase in the middle carries one edge on each
@@ -276,8 +279,21 @@ class ArangoLifecycleRepository(BaseArangoRepository[LifecycleConfig], IPhaseRep
         self.delete_edges(col.REQUIRES_PROFILE, from_id=phase_id)
         self.delete_edges(col.USES_NUTRIENTS, from_id=phase_id)
         self.delete_edges(col.GOVERNED_BY, from_id=phase_id)
+        for rule in ending:
+            self.delete_edges(col.GOVERNED_BY, vertex_id=f"{col.PHASE_TRANSITION_RULES}/{rule}", direction="inbound")
+        owned["rules"] = sorted({*owned["rules"], *ending})
         self._remove_unreferenced_children(owned)
         return self._phases.delete(key)
+
+    def count_phase_users(self, key: PhaseKey) -> int:
+        return count_users_outside(self._db, f"{col.GROWTH_PHASES}/{key}")
+
+    def _rules_ending_at(self, key: PhaseKey) -> list[str]:
+        cursor = self._db.aql.execute(
+            "FOR r IN @@rules FILTER r.to_phase_key == @key RETURN r._key",
+            bind_vars={"@rules": col.PHASE_TRANSITION_RULES, "key": key},
+        )
+        return [str(rule) for rule in cast(Cursor, cursor)]
 
     def _owned_child_ids(self, key: PhaseKey, phase_id: str) -> dict[str, list[str]]:
         """``{"req": ids, "nut": ids, "rules": ids}`` — what phase ``key`` alone owns (read-only).

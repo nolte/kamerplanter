@@ -50,6 +50,11 @@ class IPhaseRepository(ABC):
     def delete_phase(self, key: PhaseKey) -> bool: ...
 
     @abstractmethod
+    def count_phase_users(self, key: PhaseKey) -> int:
+        """How many plants, runs, histories and templates of any garden name the phase, by a field or an edge."""
+        ...
+
+    @abstractmethod
     def get_growth_phase_for_targets(
         self, phase_key: PhaseKey, *, species_key: str | None, tenant_key: str
     ) -> GrowthPhase | None:
