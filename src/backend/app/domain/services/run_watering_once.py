@@ -25,6 +25,17 @@ logger = structlog.get_logger(__name__)
 type Answer = dict[str, Any]
 
 
+def _as_typed(value: Any) -> Any:
+    """``value`` as a typed field would read it: 1.0 is 1, and a null or an empty object in an object is left out."""
+    if isinstance(value, dict):
+        fields = {name: _as_typed(value[name]) for name in value}
+        return {name: fields[name] for name in fields if fields[name] is not None and fields[name] != {}}
+    if isinstance(value, list):
+        return [_as_typed(item) for item in value]
+    # Not the other way round: an integer may be too large for a float.
+    return int(value) if isinstance(value, float) and value % 1 == 0 else value
+
+
 def confirm_once(
     stored_waterings: IClientWateringRepository | None,
     client_event_id: UUID | None,
@@ -44,7 +55,8 @@ def confirm_once(
     Raises:
         ClientEventMismatchError: 409 - the id belongs to another request.
         ClientEventDeletedError: 404 - what the id stored was deleted since.
-        WriteConflictError: 409 - another request with the id is still storing; it can be repeated.
+        WriteConflictError: 409 - another request with the id is still storing, or what the watering needs changed
+            meanwhile; nothing was stored by this request and it can be repeated.
     """
     if client_event_id is None:
         return store(None)
@@ -52,7 +64,7 @@ def confirm_once(
         raise ValueError("a client_event_id needs the repository of the stored waterings")
     stamp = ClientEventStamp(
         str(client_event_id),
-        client_event_digest({"user": user_key, "collection": collection, "request": request}),
+        client_event_digest({"user": user_key, "collection": collection, "request": _as_typed(request)}),
     )
 
     def first_answer() -> Answer | None:
@@ -69,7 +81,9 @@ def confirm_once(
     if replayed is not None:
         return replayed
     try:
-        outcome = insert_or_read_winner(lambda: store(stamp), first_answer)
+        # One attempt: a second one would read the run again and water it as it is then, although the person confirmed
+        # it as it was. The client repeats with the same id.
+        outcome = insert_or_read_winner(lambda: store(stamp), first_answer, attempts=1)
     except TaskAlreadyClosedError:
         # A named task may have been closed by the first request with this id, between the look above and its read.
         replayed = first_answer()

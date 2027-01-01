@@ -14,6 +14,7 @@ from contextlib import suppress
 from threading import Barrier
 from typing import Any
 from unittest.mock import patch
+from uuid import uuid4
 
 import pytest
 from arango import ArangoClient
@@ -94,19 +95,38 @@ def _service(path: str) -> Any:
     return deps.get_watering_service() if path == "events" else deps.get_watering_log_service()
 
 
-def _confirm(path: str, world: RunWorld, task_key: str, *, quick: bool = False) -> dict[str, Any]:
-    service = _service(path)
+QUICK = pytest.mark.parametrize("quick", [False, True], ids=["confirm", "quick"])
+#: The UI always sends an id, other callers need not.
+WITH_ID = pytest.mark.parametrize("with_id", [False, True], ids=["no id", "an id"])
+
+
+def _confirm(
+    path: str, world: RunWorld, task_key: str, *, quick: bool = False, with_id: bool = False, service: Any = None
+) -> dict[str, Any]:
+    service = service or _service(path)
     confirm = service.quick_confirm_watering if quick else service.confirm_watering
-    return confirm(RUN, task_key, channel_id=world.channel or None, tenant_key=T, user_key=USER)
+    return confirm(
+        RUN,
+        task_key,
+        channel_id=world.channel or None,
+        tenant_key=T,
+        user_key=USER,
+        client_event_id=uuid4() if with_id else None,
+    )
 
 
-@pytest.mark.parametrize("quick", [False, True], ids=["confirm", "quick"])
+@QUICK
 @pytest.mark.parametrize("named", [True, False], ids=["a task", "a day"])
 @pytest.mark.parametrize("which", WORLDS)
 @pytest.mark.parametrize("path", RECORDS)
-def test_no_single_failing_write_leaves_anything_behind(db, path: str, which: str, named: bool, quick: bool) -> None:
+@WITH_ID
+def test_no_single_failing_write_leaves_anything_behind(
+    db, path: str, which: str, named: bool, quick: bool, with_id: bool
+) -> None:
     world = WORLDS[which]
-    run: Callable[[], Any] = lambda: _confirm(path, world, world.named_task if named else A_DAY, quick=quick)  # noqa: E731
+    run: Callable[[], Any] = lambda: _confirm(  # noqa: E731
+        path, world, world.named_task if named else A_DAY, quick=quick, with_id=with_id
+    )
     world.fill(db)
     with recorded_writes() as unhindered:
         run()
@@ -261,7 +281,11 @@ class TestTheSameTaskTwice:
         assert db.collection(col.CARE_CONFIRMATIONS).count() == 2
 
     @pytest.mark.parametrize("path", RECORDS)
-    def test_a_task_settled_while_the_confirmation_reads_is_found_in_the_transaction(self, db, path: str) -> None:
+    @QUICK
+    @WITH_ID
+    def test_a_task_settled_while_the_confirmation_reads_is_found_in_the_transaction(
+        self, db, path: str, quick: bool, with_id: bool
+    ) -> None:
         world = RunWorld(2, "")
         world.fill(db)
         service = _service(path)
@@ -273,7 +297,7 @@ class TestTheSameTaskTwice:
 
         service._planned_method = settled_meanwhile
         with pytest.raises(TaskAlreadyClosedError):
-            service.confirm_watering(RUN, world.named_task, tenant_key=T, user_key=USER)
+            _confirm(path, world, world.named_task, quick=quick, with_id=with_id, service=service)
 
         assert db.collection(RECORDS[path]).count() == 0
         assert _open(db, col.TASKS, status="pending") == ["plan_older", "water_p0", "water_p1"]
@@ -308,7 +332,11 @@ def test_the_reminders_of_many_plants_are_the_ones_read_for_each(db) -> None:
 
 
 @pytest.mark.parametrize("path", RECORDS)
-def test_a_document_the_confirmation_needs_and_cannot_read_refuses_it_by_name(db, path: str) -> None:
+@QUICK
+@WITH_ID
+def test_a_document_the_confirmation_needs_and_cannot_read_refuses_it_by_name(
+    db, path: str, quick: bool, with_id: bool
+) -> None:
     broken = {
         "profile": (col.CARE_PROFILES, "cp_p1", {"watering_interval_days": "often"}),
         "plant": (col.PLANT_INSTANCES, "p1", {"planted_on": "long ago"}),
@@ -321,7 +349,7 @@ def test_a_document_the_confirmation_needs_and_cannot_read_refuses_it_by_name(db
         before = everything(db)
 
         with pytest.raises(StoredDocumentInvalidError, match=RUN):
-            _confirm(path, world, world.named_task)
+            _confirm(path, world, world.named_task, quick=quick, with_id=with_id)
 
         assert everything(db) == before
 
@@ -455,7 +483,8 @@ def test_the_api_answers_a_repeated_confirmation_like_a_repeated_completion(db, 
 
 @pytest.mark.parametrize("phase", ["", "dormancy"], ids=["growing", "at winter rest"])
 @pytest.mark.parametrize("path", RECORDS)
-def test_the_number_of_requests_does_not_grow_with_the_plants(db, path: str, phase: str) -> None:
+@WITH_ID
+def test_the_number_of_requests_does_not_grow_with_the_plants(db, path: str, phase: str, with_id: bool) -> None:
     """Read one by one, a run of 1500 plants ran into the time limit and could not be confirmed at all."""
 
     def requests_for(plants: int) -> int:
@@ -474,7 +503,7 @@ def test_the_number_of_requests_does_not_grow_with_the_plants(db, path: str, pha
             db.collection(col.PLANT_INSTANCES).update_match({"tenant_key": T}, {"current_phase_key": "phase"})
         send = DefaultHTTPClient.send_request
         with patch.object(DefaultHTTPClient, "send_request", autospec=True, side_effect=send) as sent:
-            _confirm(path, world, world.named_task)
+            _confirm(path, world, world.named_task, with_id=with_id)
         assert db.collection(col.CARE_CONFIRMATIONS).count() == plants
         return sent.call_count
 
@@ -483,8 +512,10 @@ def test_the_number_of_requests_does_not_grow_with_the_plants(db, path: str, pha
 
 @pytest.mark.parametrize("where", ["while reading", "while storing"])
 @pytest.mark.parametrize("path", RECORDS)
+@QUICK
+@WITH_ID
 def test_a_confirmation_that_takes_too_long_stores_nothing_and_does_not_ask_to_split_the_run(
-    db, path: str, where: str, monkeypatch: pytest.MonkeyPatch
+    db, path: str, where: str, quick: bool, with_id: bool, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     world = RunWorld(3, "")
     world.fill(db)
@@ -496,7 +527,7 @@ def test_a_confirmation_that_takes_too_long_stores_nothing_and_does_not_ask_to_s
         monkeypatch.setattr(task_completion_repository, "_time_budget", lambda *_: 0.001)
 
     with pytest.raises(TransactionTimeBudgetExceededError, match="Nothing was stored; try again later") as refused:
-        _confirm(path, world, world.named_task)
+        _confirm(path, world, world.named_task, quick=quick, with_id=with_id)
 
     assert (refused.value.status_code, refused.value.error_code) == (422, "TRANSACTION_TIME_BUDGET_EXCEEDED")
     assert "split" not in refused.value.message
@@ -504,7 +535,9 @@ def test_a_confirmation_that_takes_too_long_stores_nothing_and_does_not_ask_to_s
 
 
 @pytest.mark.parametrize("path", RECORDS)
-def test_one_refused_row_of_a_batch_refuses_the_whole_confirmation(db, path: str) -> None:
+@QUICK
+@WITH_ID
+def test_one_refused_row_of_a_batch_refuses_the_whole_confirmation(db, path: str, quick: bool, with_id: bool) -> None:
     """The server answers a batch row by row and reports a refused one in the answer, not as a failed request."""
     world = RunWorld(3, "")
 
@@ -524,7 +557,7 @@ def test_one_refused_row_of_a_batch_refuses_the_whole_confirmation(db, path: str
             return patch.object(StandardCollection, method, write)
 
         with spoiled("insert_many"), spoiled("update_many"):
-            _confirm(path, world, world.named_task)
+            _confirm(path, world, world.named_task, quick=quick, with_id=with_id)
         return batches
 
     world.fill(db)
@@ -562,8 +595,10 @@ def _changed_before_storing(service: Any, change: Callable[[], Any]) -> None:
     ],
 )
 @pytest.mark.parametrize("path", RECORDS)
+@QUICK
+@WITH_ID
 def test_a_run_that_changed_since_it_was_read_is_not_watered(
-    db, path: str, change: str, answer: tuple[int, str]
+    db, path: str, change: str, answer: tuple[int, str], quick: bool, with_id: bool
 ) -> None:
     world = RunWorld(3, "")
     world.fill(db)
@@ -584,14 +619,18 @@ def test_a_run_that_changed_since_it_was_read_is_not_watered(
     _changed_before_storing(service, lambda: (changes[change](), stored.append(everything(db))))
 
     with pytest.raises(KamerplanterError) as refused:
-        service.confirm_watering(RUN, world.named_task, tenant_key=T, user_key=USER)
+        _confirm(path, world, world.named_task, quick=quick, with_id=with_id, service=service)
 
     assert (refused.value.status_code, refused.value.error_code) == answer
     assert [everything(db)] == stored
 
 
 @pytest.mark.parametrize("path", RECORDS)
-def test_a_plant_added_or_a_care_profile_deleted_meanwhile_does_not_refuse_the_watering(db, path: str) -> None:
+@QUICK
+@WITH_ID
+def test_a_plant_added_or_a_care_profile_deleted_meanwhile_does_not_refuse_the_watering(
+    db, path: str, quick: bool, with_id: bool
+) -> None:
     world = RunWorld(2, "")
     world.fill(db)
     db.collection(col.RUN_CONTAINS).delete_match({"_to": f"{col.PLANT_INSTANCES}/p1"})
@@ -604,7 +643,7 @@ def test_a_plant_added_or_a_care_profile_deleted_meanwhile_does_not_refuse_the_w
         db.collection(col.CARE_PROFILES).delete("cp_p0")
 
     _changed_before_storing(service, change)
-    service.confirm_watering(RUN, world.named_task, tenant_key=T, user_key=USER)
+    _confirm(path, world, world.named_task, quick=quick, with_id=with_id, service=service)
 
     (record,) = db.collection(RECORDS[path]).all()
     assert record["plant_keys"] == ["p0"]

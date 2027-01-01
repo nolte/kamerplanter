@@ -201,6 +201,28 @@ def test_the_same_id_with_other_content_is_refused(db, client: TestClient, path:
     assert everything(db) == before
 
 
+@pytest.mark.parametrize(
+    ("first", "again", "status"),
+    [
+        ({"note": 1, "dose": {"ml": 2}}, {"dose": {"ml": 2.0}, "note": 1.0}, 201),
+        ({"note": "a", "dose": None}, {"note": "a"}, 201),
+        ({}, None, 201),
+        ({"note": 10**400}, {"note": 10**400}, 201),
+        ({"note": "a"}, {"note": "b"}, 409),
+        ({"note": True}, {"note": 1}, 409),
+        ({"rows": [None, 1]}, {"rows": [1]}, 409),
+    ],
+)
+def test_untyped_overrides_are_compared_by_value(
+    db, client: TestClient, first: dict[str, Any], again: dict[str, Any] | None, status: int
+) -> None:
+    RunWorld(1, "").fill(db)
+    assert _post(client, "events", client_event_id=str(ID), overrides=first).status_code == 201
+
+    assert _post(client, "events", client_event_id=str(ID), overrides=again).status_code == status
+    assert _stored(db) == 1
+
+
 @pytest.mark.parametrize("what", [{"task_key": "2026-12-01"}, {"run_key": "run2"}, {"channel_id": "drip"}], ids=str)
 @PATHS
 def test_the_same_id_for_another_quick_confirmation_is_refused(
