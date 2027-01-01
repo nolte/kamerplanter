@@ -1,7 +1,7 @@
 ---
 id: F-42
 title: Öffentliches Profil unter /p/{slug}
-status: ready
+status: in_progress
 roadmap_item: R-24
 sprint: 14
 created: 2026-12-26
