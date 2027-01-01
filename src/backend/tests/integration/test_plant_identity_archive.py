@@ -12,6 +12,11 @@ from app.api.v1.auth.router import limiter
 from app.common.enums import IdentityVisibility, OldSlugMode
 from app.config.settings import settings
 from app.data_access.arango import collections as col
+from app.domain.engines.public_projection_engine import PublicProjectionEngine
+from app.domain.models.plant_event import PlantEvent
+from app.domain.models.plant_identity import PlantIdentity
+from app.domain.models.public_projection import EventTexts, ProjectionSource
+from tests.integration.test_plant_event_backfill import Backfill
 from tests.integration.test_plant_identity_api import Garden
 from tests.integration.test_tenant_export_roundtrip import (  # noqa: F401 - the two databases are fixtures
     LEAD,
@@ -126,7 +131,9 @@ def test_an_imported_profile_is_seen_by_its_garden_only_at_a_free_address(source
     assert view.effective_visibility == IdentityVisibility.INTERNAL
 
 
-def _crafted_rows(*profiles: dict[str, Any], removed: tuple[str, ...] = ()) -> bytes:
+def _crafted_rows(
+    *profiles: dict[str, Any], removed: tuple[str, ...] = (), phases: tuple[dict[str, Any], ...] = ()
+) -> bytes:
     plants = [
         {
             "_key": row["plant_instance_key"],
@@ -139,7 +146,14 @@ def _crafted_rows(*profiles: dict[str, Any], removed: tuple[str, ...] = ()) -> b
         for row in profiles
     ]
     rows = [{"_key": f"i{n}", "tenant_key": "ten-src", "display_name": "M", **row} for n, row in enumerate(profiles)]
-    return _crafted({"plant_instances": plants, "plant_identities": rows})
+    began = [
+        {"_from": f"plant_instances/{row['plant_instance_key']}", "_to": f"phase_histories/{row['_key']}"}
+        for row in phases
+    ]
+    return _crafted(
+        {"plant_instances": plants, "plant_identities": rows, "phase_histories": list(phases)},
+        {"phase_history_edge": began},
+    )
 
 
 def test_a_forged_archive_brings_no_level_no_secret_no_block_and_no_address_twice(target, tmp_path) -> None:  # noqa: F811
@@ -213,6 +227,54 @@ def test_a_crafted_archive_brings_only_what_a_profile_may_have_and_both_routes_s
     log = list(target.collection(col.SOCIAL_AUDIT_EVENTS).find({"tenant_key": finished.target_tenant_key}))
     assert {row["subject"]["key"] for row in log} == {row["_key"] for row in stored}
     assert {(row["action"], row["actor"]["kind"]) for row in log} == {("identity.created", "system")}
+
+
+def test_a_phase_name_from_an_archive_goes_out_only_if_the_application_has_it(target, tmp_path) -> None:  # noqa: F811
+    """From the file to the public view: the row, the event told from it, the projection."""
+    target.collection(col.PLANT_IDENTITIES).truncate()
+    written = "Bei Malte, Ostweg 3"
+    phases = tuple(
+        {
+            "_key": f"h-{plant}",
+            "tenant_key": "ten-src",
+            "plant_instance_key": plant,
+            "phase_key": "",
+            "phase_name": name,
+            "entered_at": "2026-04-01T09:00:00+00:00",
+            "transition_reason": "manual",
+        }
+        for plant, name in (("p1", written), ("p2", "flowering"))
+    )
+    archive = _crafted_rows(
+        {"plant_instance_key": "p1", "public_slug": "one"},
+        {"plant_instance_key": "p2", "public_slug": "two"},
+        phases=phases,
+    )
+    finished = _request_and_run(_service(target, tmp_path / "dst"), archive, {})
+    assert finished.status == "completed", finished
+    tenant = finished.target_tenant_key
+    engine = PublicProjectionEngine(public_profiles_enabled=True)
+    told = {}
+    for row in _profiles(target, tenant):
+        plant = row["plant_instance_key"]
+        Backfill(target).service.run_plant(plant, tenant_key=tenant, token="t")
+        (event,) = target.collection(col.PLANT_EVENTS).find(
+            {"plant_instance_key": plant, "event_type": "phase_changed"}
+        )
+        told[row["public_slug"]] = event["payload"]["to_phase_label"]
+        shown = engine.event(
+            PlantEvent.model_validate({**event, "visibility": "public"}),
+            ProjectionSource(
+                identity=PlantIdentity.model_validate({**row, "visibility": "public"}), is_regulated=False
+            ),
+            texts=EventTexts(),
+            released=(),
+            timezone="UTC",
+        )
+        assert shown is not None
+        assert (shown.details and shown.details.to_phase_label) == {"one": None, "two": "flowering"}[row["public_slug"]]
+        assert "Malte" not in shown.model_dump_json()
+    assert told == {"one": written, "two": "flowering"}, "the garden itself keeps the name"
 
 
 def test_an_import_that_fails_leaves_no_audit_row(target, tmp_path, monkeypatch) -> None:  # noqa: F811

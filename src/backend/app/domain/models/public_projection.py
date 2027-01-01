@@ -101,7 +101,10 @@ class PublicEventDetails(_Public):
 
 class PublicEvent(_Public):
     event_type: PlantEventType
-    occurred_on: date
+    occurred_on: str = Field(
+        description="The day in the garden's time zone. Of `planted`, `removed` and the beginning of a propagated "
+        "plant only as exact as the profile says since when the plant is there: `2024`, `2024-03` or `2024-03-14`."
+    )
     is_automatic: bool
     text: str
     title: str | None

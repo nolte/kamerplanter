@@ -8,21 +8,26 @@ import json
 import re
 import types
 from collections.abc import Iterator
+from dataclasses import replace
 from datetime import UTC, date, datetime
 from enum import Enum
+from pathlib import Path
 from typing import Annotated, Any, TypeAliasType, Union, get_args, get_origin
 from urllib.parse import unquote
 
 import pytest
+import yaml
 from pydantic import BaseModel, Field
 
 from app.common.enums import (
+    SYSTEM_PHASE_NAMES,
     EventOrigin,
     EventVisibility,
     IdentityStatus,
     IdentityVisibility,
     LocationDisclosure,
     PhaseEventLabel,
+    PhaseName,
     PlantEventType,
     PreviewHiddenReason,
 )
@@ -42,10 +47,19 @@ from app.domain.models.public_projection import (
 )
 
 INTERNAL, UNLISTED, PUBLIC = IdentityVisibility
+ENGINE = PublicProjectionEngine(public_profiles_enabled=True)
 SHOWN = (UNLISTED, PUBLIC)
 EVERYTHING = frozenset(
     {name for model in PAYLOAD_MODELS.values() for name in model.model_fields} | {*SOURCE_TEXT_CLASSES}
 )
+
+
+def at(source: ProjectionSource, level: IdentityVisibility) -> ProjectionSource:
+    return replace(source, identity=source.identity.model_copy(update={"visibility": level}))
+
+
+def _profile(source: ProjectionSource, level: IdentityVisibility = PUBLIC) -> PublicProfile | None:
+    return ENGINE.profile(at(source, level))
 
 
 # ── A document in which every field can be recognised ─────────────────
@@ -109,8 +123,8 @@ def marked_source(
     identity = marked.build(PlantIdentity, status=status, language="de", location_disclosure=LocationDisclosure.CITY)
     source = ProjectionSource(
         identity=identity,
-        is_regulated=False,
         scientific_name="MARK_scientific",
+        is_regulated=False,
         common_name="MARK_common",
         cultivar_name="MARK_cultivar",
         removed_on=date(2199, 7, 8),
@@ -223,7 +237,7 @@ def profile_source(*, regulated: bool = False, removed_on: date | None = None, *
 
 @pytest.mark.parametrize("level", SHOWN)
 def test_the_profile_at_each_level_is_exactly_this(level) -> None:
-    profile = PublicProjectionEngine.profile(profile_source(), level)
+    profile = _profile(profile_source(), level)
     assert profile is not None
     assert profile.model_dump(mode="json") == GOLDEN
 
@@ -232,7 +246,7 @@ def test_the_profile_at_each_level_is_exactly_this(level) -> None:
 def test_of_a_stored_profile_only_the_named_fields_go_out(level) -> None:
     source, marks = marked_source()
     assert len(marks) > 25
-    profile = PublicProjectionEngine.profile(source, level)
+    profile = _profile(source, level)
     shown = {"display_name", "bio", "ambience_text", "origin_text", "since_date", "location_label"}
     shown |= {"links[].label", "links[].url"}
     assert leaks(profile, marks, shown) == set()
@@ -278,7 +292,7 @@ def test_a_field_added_to_the_profile_or_its_links_stays_private(level) -> None:
     wider = _WiderIdentity.model_construct(
         **{**dict(source.identity), "links": [_WiderLink(label="Blog", url="https://blog.example/mona")]}
     )
-    profile = PublicProjectionEngine.profile(ProjectionSource(identity=wider, is_regulated=False), level)
+    profile = _profile(replace(source, identity=wider), level)
     assert profile is not None
     assert "UNKNOWN" not in profile.model_dump_json()
     assert "added_later" not in profile.model_dump_json()
@@ -292,19 +306,36 @@ def test_a_field_added_to_the_profile_or_its_links_stays_private(level) -> None:
 @pytest.mark.parametrize("regulated", [False, True])
 def test_who_is_shown_at_all(level, status, regulated) -> None:
     source, _ = marked_source(status)
-    source = ProjectionSource(identity=source.identity, is_regulated=regulated)
+    source = at(replace(source, is_regulated=regulated), level)
     expected = level != "internal" and status in ("active", "paused", "archived") and not regulated
-    shown = _event(source=source, level=level)
-    assert (PublicProjectionEngine.profile(source, level) is not None) is expected
-    assert (shown is not None) is expected
-    assert (PublicProjectionEngine.hidden_because(source, level) is None) is expected
+    assert (ENGINE.profile(source) is not None) is expected
+    assert (_event(source=source, level=level) is not None) is expected
+    preview = ENGINE.profile_at_chosen_level(at(source, INTERNAL), level)
+    assert (preview.profile is not None, preview.hidden_because is None) == (expected, expected)
+
+
+def test_with_public_profiles_turned_off_only_the_preview_shows_something() -> None:
+    off = PublicProjectionEngine(public_profiles_enabled=False)
+    assert off.profile(profile_source()) is None
+    assert _event(engine=off) is None
+    assert off.profile_at_chosen_level(profile_source(), PUBLIC).profile == ENGINE.profile(profile_source())
+
+
+@pytest.mark.parametrize("level", ["followers", "everybody", "", None])
+def test_a_level_nobody_knows_shows_nothing(level) -> None:
+    source = profile_source()
+    source = replace(source, identity=source.identity.model_copy(update={"visibility": level}))
+    assert ENGINE.profile(source) is None
+    assert _event(source=source, level=level) is None
+    preview = ENGINE.profile_at_chosen_level(profile_source(), level)
+    assert (preview.profile, preview.hidden_because) == (None, "internal")
 
 
 def test_the_reason_names_what_the_garden_cannot_change_first() -> None:
     regulated = profile_source(regulated=True, status="suspended")
-    assert PublicProjectionEngine.hidden_because(regulated, INTERNAL) == PreviewHiddenReason.REGULATED_SPECIES
+    assert ENGINE.profile_at_chosen_level(regulated, INTERNAL).hidden_because == PreviewHiddenReason.REGULATED_SPECIES
     blocked = profile_source(status="suspended")
-    assert PublicProjectionEngine.hidden_because(blocked, INTERNAL) == PreviewHiddenReason.SUSPENDED
+    assert ENGINE.profile_at_chosen_level(blocked, INTERNAL).hidden_because == PreviewHiddenReason.SUSPENDED
 
 
 # ── What the garden chose ─────────────────────────────────────────────
@@ -312,7 +343,7 @@ def test_the_reason_names_what_the_garden_cannot_change_first() -> None:
 
 @pytest.mark.parametrize("disclosure", LocationDisclosure)
 def test_a_place_only_as_chosen(disclosure) -> None:
-    profile = PublicProjectionEngine.profile(profile_source(location_disclosure=disclosure), PUBLIC)
+    profile = _profile(profile_source(location_disclosure=disclosure), PUBLIC)
     assert profile.location_label == (None if disclosure == "none" else "Hamburg")
     assert ("Hamburg" in profile.model_dump_json()) is (disclosure != "none")
 
@@ -320,10 +351,10 @@ def test_a_place_only_as_chosen(disclosure) -> None:
 @pytest.mark.parametrize(("precision", "since"), [("year", "2024"), ("month", "2024-03"), ("day", "2024-03-14")])
 def test_since_is_as_exact_as_chosen(precision, since) -> None:
     source = profile_source(since_precision=precision, status="archived", removed_on=date(2026, 11, 5))
-    profile = PublicProjectionEngine.profile(source, PUBLIC)
+    profile = _profile(source, PUBLIC)
     assert profile.since == since
     assert profile.lifespan == PublicLifespan(since=since, until="2026-11-05"[: len(since)])
-    hidden = PublicProjectionEngine.profile(
+    hidden = _profile(
         profile_source(since_precision=precision, age_display=False, status="archived", removed_on=date(2026, 11, 5)),
         PUBLIC,
     )
@@ -339,11 +370,11 @@ def test_since_is_as_exact_as_chosen(precision, since) -> None:
     ],
 )
 def test_a_lifespan_only_of_an_archived_plant_that_left_and_if_wanted(fields) -> None:
-    assert PublicProjectionEngine.profile(profile_source(**fields), PUBLIC).lifespan is None
+    assert _profile(profile_source(**fields), PUBLIC).lifespan is None
 
 
 def test_the_cultivar_can_be_hidden() -> None:
-    profile = PublicProjectionEngine.profile(profile_source(show_cultivar=False), PUBLIC)
+    profile = _profile(profile_source(show_cultivar=False), PUBLIC)
     assert "Thai" not in profile.model_dump_json()
 
 
@@ -359,6 +390,7 @@ def _event(
     texts: EventTexts = EventTexts(),  # noqa: B008
     timezone: str = "Europe/Berlin",
     language: str | None = None,
+    engine: PublicProjectionEngine = ENGINE,
     **fields: Any,
 ) -> PublicEvent | None:
     event = PlantEvent.model_validate(
@@ -376,10 +408,9 @@ def _event(
             **fields,
         }
     )
-    return PublicProjectionEngine.event(
+    return engine.event(
         event,
-        source or profile_source(),
-        level,
+        at(source or profile_source(), level),
         texts=texts,
         released=released,
         timezone=timezone,
@@ -430,7 +461,8 @@ def test_an_event_that_is_gone_or_told_by_another_is_not_shown(field) -> None:
 def test_of_a_stored_event_only_what_its_class_allows_goes_out(kind, released, level) -> None:
     marked = Marked()
     payload_model = PAYLOAD_MODELS[kind]
-    payload = marked.build(payload_model, "payload.")
+    phase = {"to_phase_label": "flowering"} if kind == PlantEventType.PHASE_CHANGED else {}
+    payload = marked.build(payload_model, "payload.", **phase)
     event = marked.build(
         PlantEvent,
         event_type=kind,
@@ -441,10 +473,9 @@ def test_of_a_stored_event_only_what_its_class_allows_goes_out(kind, released, l
         aggregated_into=None,
     )
     source, marks = marked_source(marked=marked)
-    shown = PublicProjectionEngine.event(
+    shown = ENGINE.event(
         event,
-        source,
-        level,
+        at(source, level),
         texts=EventTexts(title="MARK_title", caption="MARK_caption"),
         released=released,
         timezone="UTC",
@@ -524,9 +555,7 @@ def test_a_field_added_to_an_event_stays_private(level) -> None:
         source_ref={"collection": "c", "key": "k"},  # type: ignore[arg-type]
         visibility=EventVisibility.PUBLIC,
     )
-    shown = PublicProjectionEngine.event(
-        wider, profile_source(), level, texts=EventTexts(), released=EVERYTHING, timezone="UTC"
-    )
+    shown = ENGINE.event(wider, at(profile_source(), level), texts=EventTexts(), released=EVERYTHING, timezone="UTC")
     assert shown == event
 
 
@@ -550,6 +579,65 @@ def test_title_and_caption_need_their_own_release(name) -> None:
     }
 
 
+# ── The beginning and the end of a plant (PS-PRI-003) ─────────────────
+
+BEGINNINGS: list[dict[str, Any]] = [
+    {"kind": PlantEventType.PLANTED},
+    {"kind": PlantEventType.PROPAGATED, "payload": {"method": "cutting", "role": "child"}},
+]
+
+
+@pytest.mark.parametrize("released", [False, True])
+@pytest.mark.parametrize("number", range(len(BEGINNINGS)))
+@pytest.mark.parametrize(("precision", "day"), [("year", "2024"), ("month", "2024-03"), ("day", "2024-03-14")])
+def test_the_beginning_is_as_exact_as_since(number, precision, day, released) -> None:
+    what = {**BEGINNINGS[number], "occurred_at": "2024-03-14T00:00:00Z", "released": EVERYTHING if released else ()}
+    assert _event(source=profile_source(since_precision=precision), **what).occurred_on == day
+    for silent in ({"age_display": False}, {"since_date": None}):
+        assert _event(source=profile_source(since_precision=precision, **silent), **what) is None
+
+
+def test_a_corrected_since_does_not_make_the_day_of_planting_exact() -> None:
+    source = profile_source(since_date=date(2019, 1, 1), since_precision="year")
+    assert _event(PlantEventType.PLANTED, source=source, occurred_at="2024-03-14T00:00:00Z").occurred_on == "2024"
+
+
+@pytest.mark.parametrize(("precision", "day"), [("year", "2026"), ("month", "2026-11"), ("day", "2026-11-05")])
+def test_the_end_is_as_exact_as_the_lifespan(precision, day) -> None:
+    what = {"kind": PlantEventType.REMOVED, "occurred_at": "2026-11-05T00:00:00Z"}
+    assert _event(source=profile_source(since_precision=precision), **what).occurred_on == day
+    assert _event(source=profile_source(since_precision=precision, age_display=False), **what).occurred_on == day
+    assert _event(source=profile_source(since_precision=precision, show_lifespan=False), **what) is None
+
+
+@pytest.mark.parametrize("kind", sorted({*PlantEventType} - {PlantEventType.PLANTED, PlantEventType.REMOVED}))
+def test_every_other_event_keeps_its_day(kind) -> None:
+    source = profile_source(since_precision="year", age_display=False, show_lifespan=False)
+    assert _event(kind, source=source).occurred_on == "2026-05-04"
+
+
+# ── Names of phases ───────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize("name", ["Bei Malte, Ostweg 3", "Flowering ", "malte", ""])
+def test_a_phase_the_garden_named_itself_stays_unnamed(name) -> None:
+    shown = _event(PlantEventType.PHASE_CHANGED, payload={"to_phase_label": name}, released=EVERYTHING)
+    assert (shown.text, shown.details) == ("🌿 Neue Wachstumsphase.", None)
+
+
+def test_the_phases_of_the_application_are_those_it_ships_and_translates() -> None:
+    backend = Path(__file__).resolve().parents[4]
+    seed = yaml.safe_load((backend / "app/migrations/seed_data/phase_sequences.yaml").read_text(encoding="utf-8"))
+    shipped = {definition["name"] for definition in seed["phase_definitions"]}
+    assert shipped
+    assert shipped | {*PhaseName} <= SYSTEM_PHASE_NAMES
+    for language in SUPPORTED_LOCALES:
+        file = backend.parent / f"frontend/src/i18n/locales/{language}/enums.json"
+        assert set(json.loads(file.read_text(encoding="utf-8"))["enums"]["phaseName"]) == SYSTEM_PHASE_NAMES
+    shown = _event(PlantEventType.PHASE_CHANGED, payload={"to_phase_label": "seedling"})
+    assert shown.details.to_phase_label == "seedling"
+
+
 @pytest.mark.parametrize(
     ("occurred_at", "timezone", "day"),
     [
@@ -561,7 +649,7 @@ def test_title_and_caption_need_their_own_release(name) -> None:
     ],
 )
 def test_the_day_is_the_gardens(occurred_at, timezone, day) -> None:
-    assert str(_event(occurred_at=occurred_at, timezone=timezone).occurred_on) == day
+    assert _event(occurred_at=occurred_at, timezone=timezone).occurred_on == day
 
 
 @pytest.mark.parametrize("origin", EventOrigin)

@@ -99,7 +99,7 @@ def test_the_preview_of_a_shared_profile_is_the_projection_at_its_level(db) -> N
         scientific_name="Monstera deliciosa",
         common_name="Fensterblatt",
     )
-    shown = PublicProjectionEngine.profile(source, level)
+    shown = PublicProjectionEngine(public_profiles_enabled=True).profile(source)
     assert shown is not None
     assert _preview(garden, level=level)["profile"] == shown.model_dump(mode="json")
 

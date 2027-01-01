@@ -972,6 +972,53 @@ class PhaseName(StrEnum):
     DORMANCY = "dormancy"
 
 
+#: Every growth phase the application itself names, as a code the frontend translates (``enums.phaseName``). A garden
+#: can have phases of its own; their names are free text and not in here.
+SYSTEM_PHASE_NAMES: frozenset[str] = frozenset(
+    {
+        "active_growth",
+        "bolting",
+        "bract_coloring",
+        "budding",
+        "climbing",
+        "cloning",
+        "corm_ripening",
+        "curing",
+        "dormancy",
+        "dry_storage",
+        "drying",
+        "establishment",
+        "flowering",
+        "flushing",
+        "fruiting",
+        "germination",
+        "hardening_off",
+        "harvest",
+        "juvenile",
+        "leaf_phase",
+        "maintenance",
+        "mature",
+        "pre_bloom",
+        "pup_establishment",
+        "recovery",
+        "rest_phase",
+        "ripening",
+        "seedling",
+        "senescence",
+        "shaft_growth",
+        "short_day_induction",
+        "sprout_formation",
+        "sprouting",
+        "summer_rest",
+        "tuber_formation",
+        "vegetative",
+        "winter_hull_change",
+        "winter_rest",
+        "young_palm",
+    }
+)
+
+
 class PlanTimeBase(StrEnum):
     """What the weeks of a nutrient-plan phase entry are counted from (REQ-004 v3.11, #3427)."""
 

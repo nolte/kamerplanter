@@ -79,6 +79,7 @@ class PlantIdentityService:
         self._step_up_verifier = step_up_verifier
         self._blocked_terms = blocked_terms
         self._app_base_url = app_base_url
+        self._projection = PublicProjectionEngine(public_profiles_enabled=public_profiles_enabled)
         self._public_profiles_enabled = public_profiles_enabled
         self._allow_regulated = allow_regulated_species
         self._sign_in_required = sign_in_required
@@ -113,11 +114,7 @@ class PlantIdentityService:
             cultivar_name=cultivar.name if cultivar else None,
             removed_on=plant.removed_on,
         )
-        return ProfilePreview(
-            visibility=visibility,
-            profile=PublicProjectionEngine.profile(source, visibility),
-            hidden_because=PublicProjectionEngine.hidden_because(source, visibility),
-        )
+        return self._projection.profile_at_chosen_level(source, visibility)
 
     def list_window(
         self,
