@@ -107,6 +107,16 @@ Unter dem Upload zeigt die Import-Seite die Liste aller Vorprüfungen und Import
 !!! info "Änderung für alle, die die API direkt aufrufen"
     Zuordnung (`member_mapping`) und Plan (`plan_key`) schickst du nicht mehr mit dem Upload, sondern mit dem Start (`POST /api/v1/admin/platform/tenant-imports/<import-key>/start`, als JSON). Ein Upload, der eines der beiden Felder noch mitschickt, bekommt `422 VALIDATION_ERROR` mit einem Hinweis auf die Start-Route. Ein Skript, das bisher nur hochgeladen und auf `completed` gewartet hat, muss nach der Vorprüfung zusätzlich starten — sonst entsteht kein Garten, und der vorgeprüfte Import läuft ab (siehe [Wie lange ein vorgeprüfter Import wartet](#wartezeit-vorpruefung)).
 
+### Einen Garten in eine andere Installation umziehen { #umzug }
+
+1. **Beide Installationen auf denselben Stand bringen.** Der Import nimmt kein Archiv aus einer neueren Installation an.
+2. **In der Quelle exportieren** (siehe [Garten exportieren](#garten-exportieren)). Warnt die Exportliste vor Katalogeinträgen, klärst du zuerst diese und exportierst dann neu.
+3. **Im Ziel hochladen und die Vorprüfung abwarten.** Gemeinsame Katalogeinträge findet der Import über ihren Namen. Fehlt etwas oder ist ein Name doppelt, nennt die Import-Seite jeden Eintrag mit Grund und nächstem Schritt (siehe [Katalogeinträge klären](#katalogeintraege-klaeren)). Es ist dann nichts übernommen.
+4. **Klären und erneut hochladen,** bis die Vorprüfung durchläuft. Danach ordnest du die Mitglieder zu und startest.
+5. **Den neuen Garten ansehen und erst dann den alten löschen.** Bis dahin bleibt der alte Garten deine einzige vollständige Kopie.
+
+Ein Archiv aus einer Version, die Katalogeinträge noch nicht beim Namen nannte, nimmt keine Installation mehr an, auch nicht die, die es geschrieben hat (`IMPORT_FORMAT_OUTDATED`). Exportiere den Garten dann neu.
+
 ### Vorbereiten
 
 - **Mitglieder zuordnen:** Das Archiv kennt die Mitglieder nur über ihre alte interne Kennung (`user_key` in `members.jsonl`); die Vorschau zeigt sie dir mit ihren Anzeigenamen. Für jedes Mitglied, das im neuen Garten wieder dabei sein soll, nennst du beim Start die E-Mail-Adresse eines **bestehenden** Kontos in der Zielinstallation (es muss **aktiv** sein — ein deaktiviertes Konto lehnt der Import ab) **und die Rolle und Zusatzberechtigungen**, die diese Person bekommt. Die Import-Seite wählt Rolle und Zusatzberechtigungen aus dem Archiv vor; vergeben wird nur, was du beim Start bestätigst. Nicht zugeordnete Mitglieder entfallen — die Seite kennzeichnet sie vor dem Start mit „Wird pseudonymisiert“ —, und Einträge, die sie verfasst haben, tragen danach das Pseudonym `_anonymized`.
@@ -257,12 +267,52 @@ Zu dieser Prüfung gehört die **Dokumentprüfung**: Der Worker hält jeden Date
 | `IMPORT_CHECKSUM_MISMATCH` | eine Datei im Archiv passt nicht zur Prüfsumme in `manifest.json` oder fehlt — das Archiv ist beschädigt | eine unbeschädigte Kopie verwenden |
 | `IMPORT_UNDECLARED_REFERENCE` | das Archiv enthält ein Verweisfeld, das diese Installation nicht kennt | beide Installationen auf denselben Stand bringen |
 | `IMPORT_FORMAT_OUTDATED` | Archiv einer älteren Version: Es nennt Katalogeinträge nicht beim Namen, oder ihm fehlt der Lebenszyklus einer eigenen Art | Garten in der Quelle neu exportieren. Auch ein Archiv, das vor dem Update schon vorgeprüft war, endet beim Start so; der Upload wird gelöscht |
-| `IMPORT_MISSING_CATALOG_ENTRIES` | Katalogeinträge fehlen unter ihrem Namen (ausgenommen die [Verweise, die der Import entfernt](#vorbereiten)); die Namen stehen in `failure_entries`, mit Grund in `catalogue_refusals` | gemeinsamen Katalog der Zielinstallation ergänzen (Seed-Stand prüfen) und das Archiv neu hochladen; bei `own_species` siehe [Vorbereiten](#vorbereiten) |
+| `IMPORT_MISSING_CATALOG_ENTRIES` | Katalogeinträge fehlen unter ihrem Namen (ausgenommen die [Verweise, die der Import entfernt](#vorbereiten)); die Namen stehen in `failure_entries`, mit Grund in `catalogue_refusals` | siehe [Katalogeinträge klären](#katalogeintraege-klaeren) |
 | `IMPORT_AMBIGUOUS_CATALOG_ENTRIES` | Der Name eines Eintrags ist im Ziel (`ambiguous`) oder in der Quelle (`ambiguous_in_source`) mehrfach vergeben, oder der Eintrag wurde umbenannt und ein anderer trägt jetzt seinen alten Namen (`name_reused`) | doppelte Einträge klären: im Ziel und dann neu hochladen, in der Quelle und dann neu exportieren; bei `name_reused` den anderen Eintrag umbenennen oder entfernen und neu hochladen |
 | `IMPORT_SPECIES_ALREADY_EXISTS` | eine eigene Art des Gartens trägt einen wissenschaftlichen Namen, den es hier schon gibt (`already_exists`); wem die vorhandene Art gehört, sagt die Meldung nicht | Stammt das Archiv aus einem Garten, der hier noch besteht, in eine andere Installation importieren. Ist es eine andere Art, sie in der Quelle umbenennen und neu exportieren |
 | `IMPORT_DOCUMENT_INVALID` | ein Datensatz passt nicht zum Datenmodell dieser Installation, oder `tenant.json` hat keinen Namen, keinen Kurznamen, keine Einstellungen oder einen Wert falschen Typs; `failure_entries` nennt je Fund `<Datenart>/<Schlüssel>: <Feld>` (zum Beispiel `locations/l1: soil_hazards[0].hazard`) bzw. `tenant.json: <Feld>` — den abgelehnten Wert nennt der Import nirgends | den Garten in der Quellinstallation neu exportieren und das unveränderte Archiv importieren; ein von Hand verändertes Archiv repariert der Import nicht. Stammt das Archiv aus einer älteren Installation, deren Werte es heute nicht mehr gibt, lässt es sich derzeit nicht importieren |
 | `IMPORT_STORAGE` | das hochgeladene Archiv war im Dateispeicher nicht mehr lesbar | Dateispeicher prüfen, Archiv neu hochladen |
 | `IMPORT_ABANDONED` | die Vorprüfung oder ein Lauf blieb sechs Stunden ohne Fortschritt (zum Beispiel nach einem Neustart des Workers) | Archiv neu hochladen |
+
+#### Katalogeinträge klären { #katalogeintraege-klaeren }
+
+Scheitert der Import an Katalogeinträgen, nennt die Import-Seite jeden beim Namen, mit Grund und Zahl der Datensätze deines Gartens, die darauf verweisen. Gespeichert werden höchstens 200 Einträge; sind es mehr, steht die Gesamtzahl dabei. Es ist nichts übernommen.
+
+| Meldung | Grund in `catalogue_refusals` | Was du tust |
+|---|---|---|
+| fehlt hier | `missing` | Hängt vom Katalog ab, siehe [Was bei einem fehlenden Eintrag hilft](#fehlender-eintrag) |
+| fehlt hier, mit dem Angebot, Pflegepläne zu erzeugen | `missing` mit `care_plan` | Klicke auf **Fehlenden Pflegeplan erzeugen** und lade das Archiv erneut hoch |
+| Name hier mehrfach vergeben | `ambiguous` | Benenne unter **Plattform-Verwaltung > Doppelte Katalogeinträge** einen der Einträge um oder entferne ihn, dann lade das Archiv erneut hoch |
+| Name in der Quelle mehrfach vergeben | `ambiguous_in_source` | Kläre die Einträge in der Quelle und exportiere den Garten neu |
+| Name hier inzwischen an einen anderen Eintrag vergeben | `name_reused` | Benenne den anderen Eintrag um oder entferne ihn, dann lade das Archiv erneut hoch |
+| gehört zu einer eigenen Art des Gartens und reist nicht mit | `own_species` | Exportiere den Garten neu, wenn das Archiv älter ist; sonst ändere im Quellgarten den Verweis (siehe [Vorbereiten](#vorbereiten)) |
+| hat in der Quelle keinen Namen | `unnamed` | Benenne den Eintrag in der Quelle und exportiere den Garten neu |
+| gibt es hier schon | `already_exists` | Importiere in eine Installation ohne diese Art. Ist es eine andere Art, benenne sie in der Quelle um und exportiere neu |
+
+Einträge ohne Namen zeigt die Seite nur als Zahl je Katalog und Grund, mit der Summe der Datensätze, die darauf verweisen.
+
+##### Was bei einem fehlenden Eintrag hilft { #fehlender-eintrag }
+
+Der Import sucht nur im gemeinsamen Katalog. Arten, Sorten, Substrate, Dünger, Nährstoffpläne und Vorlagen, die du anlegst, gehören aber immer deinem Garten, auch wenn du Plattform-Admin bist. Sie helfen dem Import deshalb nicht.
+
+| Was fehlt | Was hilft |
+|---|---|
+| Pflanzenfamilie, Schädling, Krankheit, Behandlung, Tätigkeit, Phase, Phasenablauf, Lebenszyklus, Wachstumsphase | Lege den Eintrag als Plattform-Admin mit genau diesem Namen an und lade das Archiv erneut hoch |
+| Bereichstyp, Erntemerkmal | Aktualisiere diese Installation. Hat jemand den Eintrag in der Quelle selbst angelegt, lege ihn als Plattform-Admin über die API an (`POST /api/v1/location-types`, `POST /api/v1/admin/harvest-indicators`); ein Formular gibt es nicht |
+| Art, Sorte, Substrat, Dünger | Aktualisiere diese Installation. Heißt der gemeinsame Eintrag hier nur anders, benenne ihn als Plattform-Admin um. Sonst gibt es derzeit keinen Weg |
+| Nützling, Fischart, Winterhärtezone, Überwinterungsvorlage, Starter-Kit, Datenquelle, Beetvorlage | Aktualisiere diese Installation. Sonst gibt es derzeit keinen Weg |
+| Workflow-Vorlage, Workflow-Phase, Aufgabenvorlage | Aktualisiere diese Installation, wenn die Quelle neuer ist. Prüfe sonst zuerst die Quelle: Wurde dort schon eine Aufgabe daraus erledigt (auch eine, die du wieder geöffnet hast) oder die Vorlage als Workflow zugewiesen, gibt es derzeit keinen Weg; lösche dann nichts. Brauchst du die Aufgaben weiter, dupliziere die Vorlage und weise deine Kopie zu: Sie gehört dem Garten und reist mit. Lösche danach alle Aufgaben aus der alten Vorlage, auch übersprungene; begonnene überspringst du vorher. Gelöschte Aufgaben sind endgültig weg. Exportiere den Garten dann neu |
+| Nährstoffplan | Aktualisiere diese Installation, wenn die Quelle neuer ist. Sonst klone den Plan in der Quelle, weise den Klon allen Pflanzen und Durchläufen zu, die den alten nutzen, und exportiere den Garten neu |
+| Eintrag ohne Namen | Es gibt ihn auch in der Quelle nicht mehr. Ändere dort die Datensätze, die darauf verweisen, und exportiere den Garten neu |
+
+!!! warning "Wo es derzeit keinen Weg gibt"
+    Erledigte Aufgaben und zugewiesene Workflows behalten ihre Vorlage, Gieß- und Tankeinträge ihren Nährstoffplan. Beides lässt sich nachträglich nicht ändern. Fehlt eine solche Vorlage oder ein solcher Plan auch nach dem Update, lässt sich der Garten in dieser Installation nicht einspielen. **Lösche den Garten in der Quelle dann nicht.**
+
+**Fehlende Pflegepläne erzeugen.** Kamerplanter erzeugt den gemeinsamen Pflegeplan einer Art erst, wenn ihn jemand öffnet. Im Ziel kann er deshalb fehlen, obwohl es die Art gibt. Ein Plattform-Admin erzeugt ihn dann direkt aus der Meldung, auch wenn sein eigener Garten schon eine eigene Kopie hat. Vorhandene Pläne bleiben unverändert, ein zweiter Klick schadet nicht. Je Klick entstehen höchstens 20 Pläne. Der Import startet danach nicht von selbst.
+
+Das Angebot fehlt, wenn es die Art hier noch nicht gibt, wenn sie keine Phasen hat oder wenn zwei gemeinsame Arten denselben Namen tragen (ausgeliefert ist das bei „Dahlie“ so). Fehlt die Art, hilft nur ein [Update](#fehlender-eintrag). Gibt es sie, öffne ihren Plan in einem Garten ohne eigene Kopie. Der erzeugte Plan entsteht aus den Tätigkeiten dieser Installation. Fehlt hier eine Tätigkeit der Quelle, lege sie an, **bevor** du den Plan erzeugst: Einem vorhandenen gemeinsamen Plan fügt niemand mehr Schritte hinzu.
+
+Steht im Ergebnis „war schon da“, erzeugt den Plan vielleicht gerade jemand anderes. Warte dann einen Moment, bevor du das Archiv hochlädst. Nennt die Meldung nicht alle Einträge, können beim nächsten Versuch weitere erscheinen.
 
 **Beim Start** prüft das Backend deine Bestätigung, die Zuordnung, den Plan und die Mitgliederzahl, bevor es den Lauf anstößt. Eine Ablehnung legt nichts an und ändert den Import nicht: Er wartet weiter auf seinen Start, und du startest ihn nach der Korrektur erneut, ohne das Archiv neu hochzuladen.
 
@@ -306,7 +356,7 @@ Endet ein Import mit `completed` oder `failed`, leert er Mitgliederliste und Bes
 
 ### Die Importliste { #importliste }
 
-Unter dem Upload zeigt die Import-Seite alle Vorprüfungen und Importe, die neuesten zuerst: Datum des Uploads, Herkunft (Name und Kurzname des archivierten Gartens), den neuen Garten, wer hochgeladen und wer gestartet hat, den Zustand — während eines Laufs mit seinem Schritt („Archiv prüfen“, „Datensätze schreiben“, „Messwerte“) — und bei einem Fehler den Code mit den ersten Einträgen. Mitglieder des Archivs nennt die Liste nie, auch nicht ihre Zahl. Stammt das Archiv aus einem persönlichen Garten, trägt es den Namen seiner Besitzerin oder seines Besitzers: Löscht diese Person ihr Konto, verschwindet die Herkunft aus dem Eintrag. Mit **Öffnen** holst du einen Eintrag in die Statuskarte. Solange ein Eintrag läuft, liest die Seite die Liste alle fünf Sekunden neu.
+Unter dem Upload zeigt die Import-Seite alle Vorprüfungen und Importe, die neuesten zuerst: Datum des Uploads, Herkunft (Name und Kurzname des archivierten Gartens), den neuen Garten, wer hochgeladen und wer gestartet hat, den Zustand — während eines Laufs mit seinem Schritt („Archiv prüfen“, „Datensätze schreiben“, „Messwerte“) — und bei einem Fehler den Code mit den ersten Einträgen, Katalogeinträge mit Grund und Zahl der betroffenen Datensätze. Die nächsten Schritte stehen in der Statuskarte. Mitglieder des Archivs nennt die Liste nie, auch nicht ihre Zahl. Stammt das Archiv aus einem persönlichen Garten, trägt es den Namen seiner Besitzerin oder seines Besitzers: Löscht diese Person ihr Konto, verschwindet die Herkunft aus dem Eintrag. Mit **Öffnen** holst du einen Eintrag in die Statuskarte. Solange ein Eintrag läuft, liest die Seite die Liste alle fünf Sekunden neu.
 
 Auch ein Archiv, das die Vorprüfung ablehnt (`IMPORT_FORMAT_UNSUPPORTED`, `IMPORT_DOCUMENT_INVALID` …), steht als `failed` mit Code und Einträgen in der Liste. Was schon vor dem Speichern abgelehnt wird — fehlende Plattform-Admin-Rolle, zu großes Archiv, fehlende Bestätigung —, legt keinen Datensatz an und steht nur im Sicherheitsprotokoll; Anfragen ohne Anmeldung und `413` vor jeder Anmeldung hinterlassen gar nichts.
 

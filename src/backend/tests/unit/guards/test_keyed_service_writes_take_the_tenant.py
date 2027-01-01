@@ -254,6 +254,11 @@ _NOT_TENANT_ADDRESSED: dict[str, str] = {
         "cross-tenant moderation of contributed pest images; the only route is behind require_platform_admin "
         "(app/api/v1/admin/pests/router.py:181)"
     ),
+    "ActivityPlanService.generate_shared_plans": (
+        "takes the names of plans, not a key, and writes only shared plans (tenant_key ''): it looks at shared "
+        "species alone, never changes an existing plan; called by TenantExportService.generate_missing_care_plans "
+        "behind require_platform_admin, which passes the names a stored refusal offers (F-57)"
+    ),
 }
 
 

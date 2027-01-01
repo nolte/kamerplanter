@@ -6194,6 +6194,19 @@ export interface CatalogueRefusal {
   /** The entry as the archive names it; its key in the archive when it has no name. */
   name: string;
   reason: CatalogueRefusalReason;
+  /** `false`: `name` is only a key, never to be shown. Missing on a record from before F-57. */
+  named?: boolean;
+  /** How many records of the archived garden refer to the entry; `null` when nobody counted. */
+  affected_records?: number | null;
+  /** The shared care plan the entry is or belongs to, when {@link ImportCarePlanResult} can be asked for. */
+  care_plan?: string | null;
+}
+
+/** One shared care plan of a refused import (F-57) — `TenantImportCarePlanResponse`. */
+export interface ImportCarePlanResult {
+  name: string;
+  /** `postponed`: one call generates a limited number; the same call again generates the next ones. */
+  outcome: 'created' | 'exists' | 'unavailable' | 'postponed';
 }
 
 /**
@@ -6211,6 +6224,8 @@ export interface TenantExport {
   failure_entries: string[];
   /** `completed`: catalogue entries an import of this archive refuses until they are settled (F-56). */
   catalogue_notes?: CatalogueRefusal[];
+  /** How many such entries there are; `catalogue_notes` holds at most 200. */
+  catalogue_notes_total?: number | null;
   /** The archive has a format no import takes any more. */
   format_outdated?: boolean;
   size_bytes: number | null;
@@ -6314,6 +6329,8 @@ export interface TenantImport {
   missing_catalog_entries: string[];
   /** The catalogue entries the failure names, each with its reason (F-56). */
   catalogue_refusals?: CatalogueRefusal[];
+  /** How many entries there are, listed or not; `null` when that is not known. */
+  failure_entries_total?: number | null;
   requested_at: string;
   completed_at: string | null;
 }
@@ -6346,6 +6363,9 @@ export interface TenantImportListEntry {
   failure_reason: string | null;
   /** At most 200 entries the failure names — identifiers, never a content. */
   failure_entries: string[];
+  failure_entries_total?: number | null;
+  /** The catalogue entries among them with reason and number of records, as on the import itself. */
+  catalogue_refusals?: CatalogueRefusal[];
 }
 
 /**

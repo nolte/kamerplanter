@@ -101,6 +101,10 @@ _CLASSIFIED: dict[tuple[str, str], tuple[str, str]] = {
     ),
     ("GET", f"{_V1}/admin/oidc-providers"): ("tenant-config", "OIDC providers configured by a platform admin"),
     ("GET", f"{_V1}/admin/platform/security-audit"): ("capped-query", "newest rows first, ?limit ≤ MAX_READ_LIMIT"),
+    ("POST", f"{_V1}/admin/platform/tenant-imports/{{import_key}}/care-plans"): (
+        "per-parent",
+        "one result per care plan a refused import names; its record keeps at most MAX_FAILURE_ENTRIES (200) entries",
+    ),
     ("GET", f"{_V1}/admin/platform/plans"): (
         "tenant-config",
         "the plan catalogue, created plan by plan by a platform admin (REQ-056 §7.6, #2142)",

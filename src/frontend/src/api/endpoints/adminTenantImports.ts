@@ -1,6 +1,7 @@
 import client from '@/api/client';
 import type {
   CredentialStepUp,
+  ImportCarePlanResult,
   TenantImport,
   TenantImportListEntry,
   TenantImportStartRequest,
@@ -102,6 +103,17 @@ export async function startTenantImport(
 /** The import's state and, once it ran, its report (counts per collection) — `404` for an unknown key. */
 export async function getTenantImport(importKey: string): Promise<TenantImport> {
   const { data } = await client.get<TenantImport>(`${BASE}/${encodeURIComponent(importKey)}`);
+  return data;
+}
+
+/**
+ * Generate the shared care plans this import was refused for (F-57). No body: the server takes the plans from the
+ * stored refusal. A plan that is there stays as it is, so repeating the call changes nothing.
+ */
+export async function generateImportCarePlans(importKey: string): Promise<ImportCarePlanResult[]> {
+  const { data } = await client.post<ImportCarePlanResult[]>(
+    `${BASE}/${encodeURIComponent(importKey)}/care-plans`,
+  );
   return data;
 }
 

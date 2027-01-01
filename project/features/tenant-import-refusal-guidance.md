@@ -56,12 +56,12 @@ abgelehnt würde.
 
 ## Test hooks
 
-- **acceptance-1** — vitest `src/frontend/src/test/components/TenantImportStatusCard.test.tsx`: one case per reason; backend unit test for the entries — pending
-- **acceptance-2** — integration test: refuse, generate the shared plan, import completes; second case with an own copy in the admin's garden — pending
-- **acceptance-3** — vitest + backend unit test for the reason of an archive of format `/1` — pending
-- **acceptance-4** — vitest for `TenantExportCard` — pending
-- **acceptance-5** — i18n key parity; vitest with 250 entries; `resizeViewport` at 599 px; `adminTenantImports.a11y.test.tsx` — pending
-- **acceptance-6** — `mkdocs build --strict` and a reading against the refusal codes — pending
+- **acceptance-1** — vitest `src/frontend/src/test/components/TenantImportStatusCard.test.tsx` (`says for "<reason>" what is wrong, for how many records and what helps`, `shows no internal number, whatever the age of the record`, `asks to create a missing entry only where that helps`, `adds up the records of entries without a name`), `AdminTenantImportsPage.test.tsx` (`shows the entries of a refusal in the list as on the card`); unit `test_tenant_import_refusal_guidance.py` (`TestHowManyRecordsDependOnAnEntry`, `TestTheNames`); E2E `test_req056_tenant_import_refusal.py` (TC-023-087)
+- **acceptance-2** — integration `test_tenant_import_care_plans.py::test_refused_generated_and_imported` (`no-copy`, `the-admins-garden-has-its-own-copy`), `test_a_plan_of_a_species_the_target_lacks_is_not_offered`, `test_an_activity_added_before_the_plan_is_generated_gives_it_its_step`; unit `test_activity_plan_service.py::TestMissingSharedPlans`; API `test_tenant_export_routes.py` (`test_the_offered_plans_are_generated_whatever_the_body_says`, `test_the_plans_are_generated_by_nobody_else`)
+- **acceptance-3** — vitest `TenantImportStatusCard.test.tsx` (`asks to export again when the archive is of an older format`); unit `test_tenant_import_refusal_guidance.py::TestMoreEntriesThanAreKept::test_an_archive_without_names_lists_nothing`
+- **acceptance-4** — vitest `TenantExportCard.test.tsx` (`warns that no import takes the archive until the entries are settled`, `counts the entries the record could not keep and shows no key`); unit `test_the_export_counts_what_depends_on_a_noted_entry`
+- **acceptance-5** — vitest `src/test/i18n` (key parity), `TenantImportStatusCard.test.tsx` (`states how many entries there are beside the 200 kept: 250`, `counts the entries it lists, not those of the other list`, `renders a name from the archive as text and lets a long one wrap` at 599 px), `adminTenantImports.a11y.test.tsx`; unit `test_the_total_is_kept_beside_the_first_200`
+- **acceptance-6** — `mkdocs build --strict` and a reading of `docs/{de,en}/deployment/tenant-export-import.md` against the refusal codes; the advice for templates and nutrient plans: integration `test_tenant_import_care_plans.py` (`test_a_missing_template_is_settled_by_the_gardens_own_copy_while_only_open_tasks_name_it`, `test_a_missing_nutrient_plan_is_settled_by_the_gardens_own_copy_while_no_record_names_it`)
 
 ## Consistency notes
 

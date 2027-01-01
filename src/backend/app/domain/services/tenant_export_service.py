@@ -225,6 +225,7 @@ from app.domain.models.tenant_export import (
     stored_member_grants,
 )
 from app.domain.models.user import User, allows_interactive_auth
+from app.domain.services.activity_plan_service import ActivityPlanService, SharedPlanResult
 from app.domain.services.entitlement_service import EntitlementService
 from app.domain.services.security_audit_service import SecurityAuditService
 from app.domain.services.step_up_service import StepUpVerifier
@@ -421,6 +422,7 @@ class TenantExportService:
         max_object_bytes: int | None = None,
         readings: IObservationRepository | None = None,
         stored_body: Callable[[bytes, str], bytes] | None = None,
+        activity_plans: ActivityPlanService | None = None,
     ) -> None:
         if exports_per_day < 1:
             raise ValueError("exports_per_day must be at least 1")
@@ -451,6 +453,8 @@ class TenantExportService:
         self._stored_body = stored_body
         #: ``None`` without TimescaleDB (``TIMESCALEDB_ENABLED=false``): the archive then has no readings part.
         self._readings: IObservationRepository | None = readings
+        #: Generates the shared care plans a refused import names (F-57); ``None``: none is offered.
+        self._activity_plans: ActivityPlanService | None = activity_plans
 
     def _now(self) -> datetime:
         clock = self._clock
@@ -721,7 +725,13 @@ class TenantExportService:
                 notes = self._require_importable(target, heartbeat=lambda: self._beat(claimed))
             except TenantArchiveError as exc:
                 logger.info("tenant_export.not_importable", tenant=log_tenant(claimed.tenant_key), code=exc.code)
-                return self._fail_export(claimed, "not_importable", detail=str(exc), entries=exc.entries)
+                return self._fail_export(
+                    claimed,
+                    "not_importable",
+                    detail=str(exc),
+                    entries=exc.entries,
+                    total=_entries_total(exc.code, len(exc.entries)),
+                )
             except Exception as exc:  # noqa: BLE001 - any other failure of the read-back ends the run, never `running`
                 logger.error(
                     "tenant_export.read_back_failed",
@@ -749,6 +759,7 @@ class TenantExportService:
                 "size_bytes": size,
                 "counts": counts,
                 "catalogue_notes": _kept_refusals(notes),
+                "catalogue_notes_total": len(notes),
                 "archive_format": ARCHIVE_FORMAT,
                 "completed_at": done,
                 "expires_at": done + self._retention,
@@ -768,6 +779,7 @@ class TenantExportService:
         *,
         detail: str | None = None,
         entries: list[str] | None = None,
+        total: int | None = None,
     ) -> TenantExportRequest | None:
         now = self._now()
         return self._exports.update_fields(
@@ -777,6 +789,7 @@ class TenantExportService:
                 "failure_reason": reason,
                 "failure_detail": _failure_text(detail, 2 * _MAX_FAILURE_ENTRY_CHARS) if detail else detail,
                 "failure_entries": _failure_entries(entries),
+                "failure_entries_total": total,
                 "completed_at": None,
                 "updated_at": now,
             },
@@ -1361,6 +1374,7 @@ class TenantExportService:
                 "started_at": now,
                 "failure_reason": None,
                 "failure_entries": [],
+                "failure_entries_total": None,
                 "missing_catalog_entries": [],
                 "catalogue_refusals": [],
                 "completed_at": None,
@@ -1399,6 +1413,24 @@ class TenantExportService:
         self._audit_import(requester, digest, "started")
         logger.info("tenant_import.started", subject=log_subject(requester.key))
         return self._view(started, requester)
+
+    def generate_missing_care_plans(
+        self, import_key: str, *, requester: User, authenticated_with_api_key: bool
+    ) -> list[SharedPlanResult]:
+        """Generate the shared care plans the refusal of *import_key* offers (F-57 acceptance-2).
+
+        A platform admin in person. The names come from the stored refusal, never from the request, and a plan is
+        built like the one every garden gets when it opens the plan of a shared species. A plan that is there is left
+        alone, so a second click changes nothing. The record stays as it is: the archive is checked again when the
+        admin uploads or starts it.
+        """
+        request = self._require_import_admin(import_key, requester, authenticated_with_api_key)
+        names = list(dict.fromkeys(r.care_plan for r in request.catalogue_refusals if r.care_plan))
+        if self._activity_plans is None or not names:
+            return []
+        results = self._activity_plans.generate_shared_plans(names)
+        logger.info("tenant_import.care_plans_generated", created=sum(r.outcome == "created" for r in results))
+        return results
 
     def audit_refused_import(self, *, requester: User, code: str, archive_sha256: str | None = None) -> None:
         """``tenant_import_requested`` with ``refused:<code>`` and the account as actor (I9, AK-53).
@@ -1631,15 +1663,20 @@ class TenantExportService:
         """
         needs = engine.catalogue_needs()
         catalogue, refusals = self._catalogue_rows(archive, needs)
-        taken = [] if reading_back else self._taken_species(archive.collections.get("species", []))
         noted: list[CatalogueRefusal] = []
         if reading_back:
             named = {(entry.collection, entry.key) for entry in archive.catalogue}
-            noted = [refusal for refusal, ids in refusals if ids & named]
+            # A plan is offered where the archive is imported, never where it was written.
+            noted = [
+                refusal.model_copy(update={"care_plan": None})
+                for refusal in _counted(engine, [(refusal, ids) for refusal, ids in refusals if ids & named])
+            ]
             refusals = [(refusal, ids) for refusal, ids in refusals if not ids & named]
             catalogue = {f"{collection}/{key}": key for collection, key in named} | catalogue
-        if refusals or taken:
-            raise _catalogue_refused([*taken, *(refusal for refusal, _ in refusals)])
+        else:
+            refusals = [*self._taken_species(archive.collections.get("species", [])), *refusals]
+        if refusals:
+            raise _catalogue_refused(self._with_offered_plans(_counted(engine, refusals)))
 
         def finish(collection: str, row: dict[str, Any]) -> dict[str, Any]:
             if collection != "attachments":
@@ -1685,20 +1722,33 @@ class TenantExportService:
                 entries=refused,
             )
 
-    def _taken_species(self, brought: list[dict[str, Any]]) -> list[CatalogueRefusal]:
+    def _with_offered_plans(self, refusals: list[CatalogueRefusal]) -> list[CatalogueRefusal]:
+        """*refusals* naming only the care plans this installation can generate (F-57, acceptance-2)."""
+        missing = {refusal.care_plan for refusal in refusals if refusal.care_plan}
+        plans = self._activity_plans
+        possible = plans.generatable_shared_plans(missing) if plans is not None and missing else set()
+        return [
+            refusal if refusal.care_plan in possible else refusal.model_copy(update={"care_plan": None})
+            for refusal in refusals
+        ]
+
+    def _taken_species(self, brought: list[dict[str, Any]]) -> list[_Unplaced]:
         """The species the garden brings whose scientific name this installation already has (F-62).
 
         Compared as the unique index over the catalogue and every garden compares them: the same spelling. Another
         spelling is no obstacle here, as it was none where the garden comes from. The answer is the same whoever has
         the name, so it never tells that another garden does.
         """
-        names = {str(species["scientific_name"]) for species in brought if "scientific_name" in species}
-        taken = names & self._store.scientific_names() if names else set()
-        return [CatalogueRefusal(catalogue="species", name=name, reason="already_exists") for name in sorted(taken)]
+        named = {str(row["scientific_name"]): str(row["_key"]) for row in brought if "scientific_name" in row}
+        taken = named.keys() & self._store.scientific_names() if named else set()
+        return [
+            (CatalogueRefusal(catalogue="species", name=name, reason="already_exists"), {("species", named[name])})
+            for name in sorted(taken)
+        ]
 
     def _catalogue_rows(
         self, archive: TenantArchive, needs: tuple[dict[str, set[str]], dict[str, set[str]]]
-    ) -> tuple[dict[str, str], list[tuple[CatalogueRefusal, set[tuple[str, str]]]]]:
+    ) -> tuple[dict[str, str], list[_Unplaced]]:
         """Find every catalogue row the archive refers to by the name it gives it (F-56, #3393).
 
         Returns ``"<collection>/<archive key>" -> "<key here>"`` and, for each reference that has no place here, the
@@ -1708,7 +1758,7 @@ class TenantExportService:
         refusal: the rewrite clears and counts it.
         """
         resolver = CatalogueResolver(archive.catalogue, self._shared_rows(), own_name=_own_names(archive))
-        refusals: list[tuple[CatalogueRefusal, set[tuple[str, str]]]] = []
+        refusals: list[_Unplaced] = []
         needed: dict[str, set[str]]
         for needed, refusing in zip(needs, (True, False), strict=True):
             targets: str
@@ -1838,7 +1888,13 @@ class TenantExportService:
         except _ImportTakenOverError:
             return self._taken_over(import_key)
         except TenantImportRefusedError as exc:
-            ended = self._fail_import(claimed, exc.error_code, entries=_reasons(exc), catalogue=_refused_rows(exc))
+            ended = self._fail_import(
+                claimed,
+                exc.error_code,
+                entries=_reasons(exc),
+                total=_refused_total(exc),
+                catalogue=_refused_rows(exc),
+            )
             await self._delete_upload_of_ended(ended, upload_key)
             return ended
         except _UploadMissingError:
@@ -1928,7 +1984,13 @@ class TenantExportService:
                 ended = self._fail_import(claimed, exc.error_code)
                 await self._delete_upload_of_ended(ended, upload_key)
                 return ended
-            return self._return_to_start(claimed, exc.error_code, entries=_reasons(exc), catalogue=_refused_rows(exc))
+            return self._return_to_start(
+                claimed,
+                exc.error_code,
+                entries=_reasons(exc),
+                total=_refused_total(exc),
+                catalogue=_refused_rows(exc),
+            )
         except Exception as exc:  # noqa: BLE001 - recorded; the rollback removed what the run wrote
             logger.error("tenant_import.failed", error_type=type(exc).__name__)
             return self._return_to_start(claimed, "IMPORT_FAILED")
@@ -2073,6 +2135,7 @@ class TenantExportService:
         code: str,
         *,
         entries: list[str] | None = None,
+        total: int | None = None,
         catalogue: list[CatalogueRefusal] | None = None,
         cleanup_pending_tenant: str | None = None,
     ) -> TenantImportRequest | None:
@@ -2099,6 +2162,7 @@ class TenantExportService:
             "status": "cleanup_pending" if pending else "failed",
             "failure_reason": code,
             "failure_entries": listed,
+            "failure_entries_total": total,
             "missing_catalog_entries": listed if code == "IMPORT_MISSING_CATALOG_ENTRIES" else [],
             "catalogue_refusals": _kept_refusals(catalogue),
             "target_tenant_key": cleanup_pending_tenant if pending else None,
@@ -2129,6 +2193,7 @@ class TenantExportService:
         code: str,
         *,
         entries: list[str] | None = None,
+        total: int | None = None,
         catalogue: list[CatalogueRefusal] | None = None,
     ) -> TenantImportRequest | None:
         """A started run failed and founded nothing: ``awaiting_start`` again, with its code (F-17 acceptance-6).
@@ -2139,7 +2204,7 @@ class TenantExportService:
         (:meth:`_fail_import`) and is startable once the sweep has erased it.
         """
         if self._still_importing_target(request):
-            return self._fail_import(request, code, entries=entries, catalogue=catalogue)
+            return self._fail_import(request, code, entries=entries, total=total, catalogue=catalogue)
         listed = _failure_entries(entries)
         returned = self._imports.transition(
             request.key or "",
@@ -2148,6 +2213,7 @@ class TenantExportService:
                 "status": "awaiting_start",
                 "failure_reason": code,
                 "failure_entries": listed,
+                "failure_entries_total": total,
                 "missing_catalog_entries": listed if code == "IMPORT_MISSING_CATALOG_ENTRIES" else [],
                 "catalogue_refusals": _kept_refusals(catalogue),
                 "target_tenant_key": None,
@@ -2260,9 +2326,9 @@ class TenantExportService:
             )
             # Once more: the catalogue may have changed since the verification.
             catalogue, refusals = self._catalogue_rows(archive, engine.catalogue_needs())
-            taken = self._taken_species(archive.collections.get("species", []))
-            if refusals or taken:
-                raise _refused(_catalogue_refused([*taken, *(refusal for refusal, _ in refusals)]))
+            refusals = [*self._taken_species(archive.collections.get("species", [])), *refusals]
+            if refusals:
+                raise _refused(_catalogue_refused(self._with_offered_plans(_counted(engine, refusals))))
             beat()
             report: dict[str, int] = {}
             addresses: set[str] = set()
@@ -2364,7 +2430,7 @@ class TenantExportService:
         except Exception as exc:
             taken = self._taken_species(rows) if collection == "species" else []
             if taken:
-                raise _refused(_catalogue_refused(taken)) from exc
+                raise _refused(_catalogue_refused([refusal for refusal, _ in taken])) from exc
             raise
 
     def _import_readings(
@@ -2829,7 +2895,11 @@ class TenantExportService:
             # F-17 acceptance-6 — the half tenant of a failed start is gone and the upload is still stored: the
             # record is startable again, as after a run that rolled back cleanly.
             returned = self._return_to_start(
-                claimed, code, entries=claimed.failure_entries, catalogue=claimed.catalogue_refusals
+                claimed,
+                code,
+                entries=claimed.failure_entries,
+                total=claimed.failure_entries_total,
+                catalogue=claimed.catalogue_refusals,
             )
             if returned is None or returned.status != "awaiting_start":
                 # Another writer took the record meanwhile, or its tenant is still importing: not this sweep's.
@@ -2995,12 +3065,42 @@ def _kept_refusals(refusals: list[CatalogueRefusal] | None) -> list[dict[str, An
     budget = _MAX_FAILURE_ENTRIES_BYTES
     for refusal in (refusals or [])[:MAX_FAILURE_ENTRIES]:
         name = _failure_text(refusal.name, _MAX_FAILURE_ENTRY_CHARS)
-        size = len(name.encode("utf-8")) + len(refusal.catalogue)
+        plan = _failure_text(refusal.care_plan, _MAX_FAILURE_ENTRY_CHARS) if refusal.care_plan else None
+        size = len(name.encode("utf-8")) + len(refusal.catalogue) + len((plan or "").encode("utf-8"))
         if size > budget:
             break
         budget -= size
-        kept.append({**refusal.model_dump(), "name": name})
+        kept.append({**refusal.model_dump(), "name": name, "care_plan": plan})
     return kept
+
+
+#: A catalogue row without a place here and the ``(collection, archive key)`` the reference may mean.
+type _Unplaced = tuple[CatalogueRefusal, set[tuple[str, str]]]
+
+
+def _counted(engine: TenantImportEngine, unplaced: list[_Unplaced]) -> list[CatalogueRefusal]:
+    """One refusal per name and reason, each with the number of the garden's records that refer to it (F-57)."""
+    merged: dict[tuple[str, str, str], _Unplaced] = {}
+    for refusal, ids in unplaced:
+        same = (refusal.catalogue, refusal.name, refusal.reason)
+        first, known = merged.get(same, (refusal, set()))
+        merged[same] = (first, known | ids)
+    records = engine.dependants({row for _, ids in merged.values() for row in ids}) if merged else {}
+    return [
+        refusal.model_copy(update={"affected_records": len(set().union(*(records[row] for row in ids)))})
+        for refusal, ids in merged.values()
+    ]
+
+
+def _entries_total(code: str, found: int) -> int | None:
+    """How many entries a check found; ``None`` when it stopped looking at the most a record keeps."""
+    return None if code == "IMPORT_DOCUMENT_INVALID" and found >= MAX_FAILURE_ENTRIES else found
+
+
+def _refused_total(exc: KamerplanterError) -> int | None:
+    if isinstance(exc, TenantImportRefusedError) and exc.entries_total:
+        return _entries_total(exc.error_code, exc.entries_total)
+    return len(_reasons(exc))
 
 
 def _refused_rows(exc: KamerplanterError) -> list[CatalogueRefusal]:

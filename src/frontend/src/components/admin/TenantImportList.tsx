@@ -15,7 +15,7 @@ import {
   listTenantImports,
 } from '@/api/endpoints/adminTenantImports';
 import type { TenantImportListEntry, TenantImportStatus } from '@/api/types';
-import { catalogueEntryText } from '@/utils/catalogueRefusal';
+import { catalogueRefusalsOf, refusalLines, unlistedEntries } from '@/utils/catalogueRefusal';
 import { formatDateTime } from '@/utils/formatting';
 import { isActiveImport } from '@/utils/tenantImport';
 
@@ -348,7 +348,7 @@ function StatusCell({ row }: { row: TenantImportListEntry }) {
   );
 }
 
-/** The failure code and the first entries it names; the status card shows the full text. */
+/** The failure code and the first entries it names; the status card shows all of them and the next steps. */
 function FailureCell({ row }: { row: TenantImportListEntry }) {
   const { t } = useTranslation();
   if (!row.failure_reason) {
@@ -358,14 +358,18 @@ function FailureCell({ row }: { row: TenantImportListEntry }) {
       </Typography>
     );
   }
-  const rest = row.failure_entries.length - SHOWN_ENTRIES;
-  /** `<collection>/<name>` of a catalogue refusal in words, anything else as it is. */
-  const entryText = (entry: string): string => {
-    const slash = entry.indexOf('/');
-    return row.failure_reason?.endsWith('_CATALOG_ENTRIES') && slash > 0
-      ? catalogueEntryText(entry.slice(0, slash), entry.slice(slash + 1), t)
-      : entry;
-  };
+  const { refusals } = catalogueRefusalsOf(row);
+  const lines =
+    refusals.length > 0
+      ? refusalLines(refusals, t, (entry, reason) =>
+          t('pages.tenantImports.status.catalogueRefusal', {
+            entry,
+            reason: t(`enums.catalogueRefusalReason.${reason}`),
+          }),
+        )
+      : row.failure_entries;
+  /** What the record could not keep counts as well. */
+  const rest = Math.max(lines.length - SHOWN_ENTRIES, 0) + unlistedEntries(row);
   return (
     <Box data-testid={`tenant-import-list-failure-${row.key}`} sx={{ minWidth: 0 }}>
       <Typography variant="body2" sx={{ fontFamily: 'monospace', wordBreak: 'break-all' }}>
@@ -376,23 +380,28 @@ function FailureCell({ row }: { row: TenantImportListEntry }) {
           {t('pages.tenantImports.list.lastRun')}
         </Typography>
       )}
-      {row.failure_entries.length > 0 && (
+      {lines.length > 0 && (
         <Box
           component="ul"
           sx={{
             m: 0,
             mt: 0.5,
             pl: 2,
-            fontFamily: 'monospace',
             fontSize: '0.75rem',
-            wordBreak: 'break-all',
+            overflowWrap: 'anywhere',
+            ...(refusals.length === 0 && { fontFamily: 'monospace' }),
           }}
         >
-          {row.failure_entries.slice(0, SHOWN_ENTRIES).map((entry, index) => (
-            <li key={`${index}-${entry}`}>{entryText(entry)}</li>
+          {lines.slice(0, SHOWN_ENTRIES).map((line, index) => (
+            <li key={`${index}-${line}`}>{line}</li>
           ))}
           {rest > 0 && <li>{t('pages.tenantImports.list.moreEntries', { count: rest })}</li>}
         </Box>
+      )}
+      {refusals.length > 0 && (
+        <Typography variant="caption" component="p" sx={{ mt: 0.5 }}>
+          {t('pages.tenantImports.list.nothingTakenOver')}
+        </Typography>
       )}
     </Box>
   );

@@ -573,7 +573,7 @@ def test_a_name_taken_during_the_import_leaves_no_garden(source, target, tmp_pat
     finished = run_async(service.run_import(started.key or ""))
 
     assert finished is not None and finished.status == "awaiting_start", finished
-    assert (finished.failure_reason, [tuple(r.model_dump().values()) for r in finished.catalogue_refusals]) == _TAKEN
+    assert (finished.failure_reason, [(r.catalogue, r.name, r.reason) for r in finished.catalogue_refusals]) == _TAKEN
     after = _everything(target)
     grown = {name for name in after if after[name] != before[name]}
     assert grown <= {"species", "tenant_import_requests", "security_audit_log", "tenant_erasure_records"}

@@ -1018,6 +1018,12 @@
       "unnamed": "hat in der Quelle keinen Namen",
       "already_exists": "gibt es hier schon"
     },
+    "sharedPlanOutcome": {
+      "created": "erzeugt",
+      "exists": "war schon da",
+      "unavailable": "lässt sich hier nicht erzeugen",
+      "postponed": "noch offen"
+    },
     "tenantImportStatus": {
       "pending": "Angefordert",
       "validating": "Wird geprüft",

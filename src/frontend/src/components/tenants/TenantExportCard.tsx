@@ -19,7 +19,7 @@ import type { CatalogueRefusal, TenantExport, TenantExportStatus } from '@/api/t
 import StepUpConfirmDialog from '@/components/common/StepUpConfirmDialog';
 import type { StepUpConfirmation } from '@/components/common/StepUpConfirmDialog';
 import { useStepUpResume } from '@/hooks/useStepUpReauth';
-import { catalogueEntryText } from '@/utils/catalogueRefusal';
+import { refusalLines } from '@/utils/catalogueRefusal';
 import { formatDateTime, formatNumber } from '@/utils/formatting';
 import { toCredentialStepUpBody } from '@/utils/stepUp';
 
@@ -74,22 +74,32 @@ const MAX_NOTES_SHOWN = 20;
  * The archive is finished, but an import refuses it for these catalogue entries (F-56). An entry that is only missing
  * in this installation's shared catalogue may exist in another one; every other reason is refused everywhere.
  */
-function CatalogueNotes({ notes, testId }: { notes: readonly CatalogueRefusal[]; testId: string }) {
+function CatalogueNotes({
+  notes,
+  total,
+  testId,
+}: {
+  notes: readonly CatalogueRefusal[];
+  /** How many there are; the record keeps at most 200. */
+  total: number | null | undefined;
+  testId: string;
+}) {
   const { t } = useTranslation();
   if (notes.length === 0) return null;
   const refusedEverywhere = notes.some(({ reason }) => reason !== 'missing');
   // Two entries of one name (`ambiguous`) read the same.
   const lines = [
     ...new Set(
-      notes.map(({ catalogue, name, reason }) =>
+      refusalLines(notes, t, (entry, reason) =>
         t('pages.tenants.export.notes.entry', {
-          entry: catalogueEntryText(catalogue, name, t),
+          entry,
           reason: t(`pages.tenants.export.notes.reason.${reason}`),
         }),
       ),
     ),
   ];
-  const hidden = lines.length - MAX_NOTES_SHOWN;
+  const unkept = Math.max((total ?? 0) - notes.length, 0);
+  const hidden = Math.max(lines.length - MAX_NOTES_SHOWN, 0) + unkept;
   return (
     <Alert severity="warning" sx={{ mt: 1 }} data-testid={testId}>
       <AlertTitle>{t('pages.tenants.export.notes.title')}</AlertTitle>
@@ -422,6 +432,7 @@ export default function TenantExportCard({ slug, tenantKey, tenantName }: Tenant
                         {item.status === 'completed' && (
                           <CatalogueNotes
                             notes={item.catalogue_notes ?? []}
+                            total={item.catalogue_notes_total}
                             testId={`tenant-export-catalogue-notes-${item.key}`}
                           />
                         )}

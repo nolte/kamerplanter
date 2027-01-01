@@ -48,8 +48,8 @@ dem Ereignisindex aus F-25 auf — und wenn kein anderer Sprint `active` ist.
 
 - [F-39](../features/plant-identity.md) — status: done (PR #3499, develop@f86747d9)
 - [F-40](../features/public-projection-engine.md) — status: done (PR #3500, develop@455df7fc)
-- [F-41](../features/public-media-delivery.md) — status: in_progress
-- [F-42](../features/public-plant-profile.md) — status: ready
+- [F-41](../features/public-media-delivery.md) — status: done (PR #3508, develop@5a049fc5)
+- [F-42](../features/public-plant-profile.md) — status: in_progress
 - [F-43](../features/plant-profile-tab.md) — status: ready
 
 ## Out of scope

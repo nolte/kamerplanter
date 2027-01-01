@@ -17,11 +17,11 @@ import VerifiedIcon from '@mui/icons-material/Verified';
 import GppMaybeIcon from '@mui/icons-material/GppMaybe';
 import HourglassEmptyIcon from '@mui/icons-material/HourglassEmpty';
 import RemoveModeratorOutlinedIcon from '@mui/icons-material/RemoveModeratorOutlined';
+import TenantImportRefusal from '@/components/admin/TenantImportRefusal';
 import { getTenantImport } from '@/api/endpoints/adminTenantImports';
 import { isApiError } from '@/api/errors';
 import type { TenantImport, TenantImportStatus } from '@/api/types';
 import { formatDateTime, formatNumber } from '@/utils/formatting';
-import { catalogueEntryText, reasonsOf } from '@/utils/catalogueRefusal';
 import { compareCodes } from '@/utils/compareCodes';
 import { failureCodeKey, isActiveImport, isWrittenReportEntry } from '@/utils/tenantImport';
 
@@ -93,7 +93,7 @@ interface TenantImportStatusCardProps {
  * import is `pending`, `validating` or `running`; a failed read keeps the last state and the
  * polling. Once completed it shows the rows written per collection (counts only — the server keeps
  * no contents) and links the new garden; a failure is explained by its code and the entries it
- * names (at most 200 identifiers from the archive, never a content — REQ-056 §8.4 v1.9). Since the
+ * names, with the next step ({@link TenantImportRefusal}). Since the
  * upload answer no longer opens the archive, an import whose archive turns out to be damaged ends
  * here, not at the upload. Whether the archive carried this installation's signature is shown once
  * the background run has read it: an unsigned archive is imported, but its contents were not
@@ -185,33 +185,6 @@ export default function TenantImportStatusCard({
     () =>
       reportRows.reduce((sum, [key, count]) => (isWrittenReportEntry(key) ? sum + count : sum), 0),
     [reportRows],
-  );
-
-  /** What the failure names (REQ-056 §8.4 v1.9); an older record carries only the catalogue list. */
-  const failureEntries = useMemo(() => {
-    if (state.status !== 'data') return [];
-    const { failure_entries: entries, missing_catalog_entries: missing } = state.record;
-    const refusals = state.record.catalogue_refusals ?? [];
-    if (refusals.length > 0) {
-      return refusals.map(({ catalogue, name, reason }) =>
-        t('pages.tenantImports.status.catalogueRefusal', {
-          entry: catalogueEntryText(catalogue, name, t),
-          reason: t(`enums.catalogueRefusalReason.${reason}`),
-        }),
-      );
-    }
-    return entries.length > 0 ? entries : missing;
-  }, [state, t]);
-
-  /** What to do, once per reason: it differs, e.g. an entry of an own species cannot be created here. */
-  const advice = useMemo(
-    () =>
-      state.status === 'data'
-        ? reasonsOf(state.record.catalogue_refusals ?? []).map((reason) =>
-            t(`pages.tenantImports.status.catalogueAdvice.${reason}`),
-          )
-        : [],
-    [state, t],
   );
 
   const verified = state.status === 'data' ? state.record.verified : null;
@@ -413,9 +386,7 @@ export default function TenantImportStatusCard({
                     {t('pages.tenantImports.status.cleanupPendingInfo')}
                   </Typography>
                 )}
-                {failureEntries.length > 0 && (
-                  <FailureEntries entries={failureEntries} advice={advice} />
-                )}
+                <TenantImportRefusal record={state.record} />
               </Alert>
             )}
 
@@ -435,9 +406,7 @@ export default function TenantImportStatusCard({
                 <Typography variant="body2" sx={{ mt: 1 }}>
                   {t('pages.tenantImports.status.lastRunFailedInfo')}
                 </Typography>
-                {failureEntries.length > 0 && (
-                  <FailureEntries entries={failureEntries} advice={advice} />
-                )}
+                <TenantImportRefusal record={state.record} />
               </Alert>
             )}
 
@@ -495,37 +464,5 @@ export default function TenantImportStatusCard({
         )}
       </CardContent>
     </Card>
-  );
-}
-
-/** The entries a failure names — identifiers from the archive, never a content. */
-function FailureEntries({
-  entries,
-  advice,
-}: {
-  entries: readonly string[];
-  advice: readonly string[];
-}) {
-  const { t } = useTranslation();
-  return (
-    <>
-      {advice.map((text) => (
-        <Typography key={text} variant="body2" sx={{ mt: 1 }} data-testid="tenant-import-advice">
-          {text}
-        </Typography>
-      ))}
-      <Typography variant="body2" component="p" sx={{ mt: 1, fontWeight: 500 }}>
-        {t('pages.tenantImports.status.failureEntriesTitle', { count: entries.length })}
-      </Typography>
-      <Box
-        component="ul"
-        sx={{ m: 0, mt: 0.5, pl: 2.5, fontFamily: 'monospace', wordBreak: 'break-all' }}
-        data-testid="tenant-import-missing-entries"
-      >
-        {entries.map((entry, index) => (
-          <li key={`${index}-${entry}`}>{entry}</li>
-        ))}
-      </Box>
-    </>
   );
 }

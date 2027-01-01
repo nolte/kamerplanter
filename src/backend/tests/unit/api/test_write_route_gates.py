@@ -2536,7 +2536,10 @@ def control_dict_loop(repos: dict[str, InventedRepository]):
 #: 2385 -> 2387 (#3505), one above the measured 2386: four more calls on plain values, none on a repository or
 #: service (``using.items()`` in ``own_species_deletion``, ``path.endswith()`` in ``species_use``, ``above.get()``
 #: twice in ``tenant_erasure_executor``); #3506 took two others away.
-_GENUINE_UNRESOLVED_CEILING = 2387
+#: 2387 -> 2392 (F-57), one above the measured 2391: five more calls on plain values, none on a repository or service -
+#: the resolver's injected ``_own_name`` in ``_missing_plan``, ``startswith`` on a word in ``spoken``, ``append`` on the
+#: list of results in ``generate_shared_plans``, ``dict.fromkeys`` over the plan names, ``model_copy`` in ``_counted``.
+_GENUINE_UNRESOLVED_CEILING = 2392
 
 
 class TestTheDetectorTypesWhatIsWrittenDown:

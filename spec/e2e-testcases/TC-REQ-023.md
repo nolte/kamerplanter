@@ -2,7 +2,7 @@
 req_id: REQ-023
 title: Benutzerverwaltung & Authentifizierung
 category: Plattform & Sicherheit
-test_count: 82
+test_count: 87
 coverage_areas:
   - Registrierungsseite (/register)
   - Login-Seite (/login)
@@ -1608,6 +1608,32 @@ Diese Datei enthält alle E2E-Testfälle für die Benutzerverwaltung und Authent
 
 ---
 
+### TC-023-087: Abgelehnter Garten-Import nennt den nächsten Schritt
+
+**Requirement**: REQ-056 §8.4 „Was eine Ablehnung sagt“; F-57 (#3393) acceptance-1, acceptance-5
+**Priority**: High
+**Category**: Fehlermeldung
+
+**Vorbedingungen**:
+- Full-Modus, Nutzer ist Platform-Admin mit Passwort
+- Ein Garten-Archiv im Format 2 liegt vor, dessen drei Pflanzen zu einer gemeinsamen Art gehören, die es hier nicht gibt
+
+**Testschritte**:
+1. Nutzer ruft `/admin/tenant-imports` auf und wählt das Archiv
+2. Nutzer fordert die Vorprüfung an und bestätigt sie mit dem Passwort
+3. Nutzer wartet, bis die Vorprüfung endet
+
+**Erwartete Ergebnisse**:
+- Die Meldung „Import gescheitert“ sagt, dass nichts übernommen wurde
+- Sie nennt die Art beim Namen, den Grund „fehlt hier“ und „3 Datensätze betroffen“
+- Sie nennt den nächsten Schritt: diese Installation aktualisieren; sie rät nicht, die Art anzulegen
+- Die interne Nummer der Art erscheint nicht
+- Die Meldung ist ohne horizontales Scrollen lesbar
+
+**Tags**: [REQ-056, REQ-023, platform-admin, import, full-mode]
+
+---
+
 ## Abschnitt 13: Service Accounts
 
 ### TC-023-060: Service Account Liste — Einstiegspunkt (Tenant-Admin)
@@ -2111,7 +2137,7 @@ Die folgenden Testfälle decken den QR-Kopplungsdialog ab (REQ-023 §3.8/§4.6, 
 | §4.2 AccountSettings Konto | Account-Löschung | TC-023-046 bis TC-023-048 |
 | §4.4 Axios-Interceptor | Automatischer Token-Refresh | TC-023-072 |
 | §4.5 Route Guards | ProtectedRoute, PublicOnlyRoute | TC-023-016 bis TC-023-017 |
-| §5a Platform-Admin | Plattform-Verwaltung `/admin/platform` | TC-023-050 bis TC-023-059, TC-023-080, TC-023-081, TC-023-086 |
+| §5a Platform-Admin | Plattform-Verwaltung `/admin/platform` | TC-023-050 bis TC-023-059, TC-023-080, TC-023-081, TC-023-086, TC-023-087 |
 | §5a.5 Tenant-Notfallverwaltung | Notfall-Admin, Suspendierung | TC-023-052 bis TC-023-059 |
 | §5b Service Accounts | Erstellen, Lifecycle, Key-Rotation | TC-023-060 bis TC-023-068 |
 | §3.2 OAuth-Callback | OAuthCallbackPage | TC-023-069 bis TC-023-070 |
