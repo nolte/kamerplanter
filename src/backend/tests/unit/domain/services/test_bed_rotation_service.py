@@ -54,7 +54,7 @@ def _frozen_today():
         yield
 
 
-THIS_YEAR = datetime.now(UTC).year
+THIS_YEAR = TODAY.year
 GROWER = TenantRole.GROWER
 LEAD = TenantRole.LEAD
 VIEWER = TenantRole.VIEWER
