@@ -7,7 +7,7 @@ from typing import Any, cast
 from arango.cursor import Cursor
 from arango.database import StandardDatabase
 
-from app.common.exceptions import ClientEventDeletedError, DuplicateError
+from app.common.exceptions import ClientEventDeletedError, DuplicateError, WriteConflictError
 from app.data_access.arango import collections as col
 from app.domain.interfaces.client_watering_repository import ClientWatering, IClientWateringRepository
 
@@ -79,6 +79,8 @@ class ArangoClientWateringRepository(IClientWateringRepository):
             )
         except DuplicateError as exc:
             raise ClientEventDeletedError() from exc
+        except WriteConflictError:
+            raise  # another transaction holds the id; the caller looks for what it has stored and tries again
         tombstones.delete(held["_key"])
         if self.find(client_event_id, tenant_key=tenant_key) is not None:
             raise DuplicateError("watering", "client_event_id", client_event_id)
