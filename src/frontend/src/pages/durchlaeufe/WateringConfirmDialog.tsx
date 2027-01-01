@@ -18,6 +18,7 @@ import FormRow from '@/components/form/FormRow';
 import FormActions from '@/components/form/FormActions';
 import HelpTooltip from '@/components/common/HelpTooltip';
 import { useNotification } from '@/hooks/useNotification';
+import { useClientEventIds } from '@/hooks/useClientEventIds';
 import { useRunWateringError } from '@/hooks/useRunWateringError';
 import { confirmWatering } from '@/api/endpoints/wateringConfirm';
 import type { WateringConfirmResponse } from '@/api/types';
@@ -29,6 +30,9 @@ const schema = z.object({
 });
 
 type FormData = z.infer<typeof schema>;
+
+/** One watering per opened dialog. */
+const THIS_WATERING = 'dialog';
 
 interface Props {
   open: boolean;
@@ -58,6 +62,7 @@ export default function WateringConfirmDialog({
   const { t } = useTranslation();
   const notification = useNotification();
   const { handleError } = useRunWateringError();
+  const eventIds = useClientEventIds();
   const [saving, setSaving] = useState(false);
   const [result, setResult] = useState<WateringConfirmResponse | null>(null);
 
@@ -83,6 +88,10 @@ export default function WateringConfirmDialog({
     }
   }, [open, suggestedVolumeLiters, reset]);
 
+  useEffect(() => {
+    if (open) eventIds.done(THIS_WATERING);
+  }, [open, eventIds]);
+
   const handleClose = () => {
     reset();
     setResult(null);
@@ -90,20 +99,26 @@ export default function WateringConfirmDialog({
   };
 
   const onSubmit = async (data: FormData) => {
+    const watering = {
+      run_key: runKey,
+      task_key: taskKey,
+      channel_id: channelId,
+      measured_ec: data.measured_ec ?? undefined,
+      measured_ph: data.measured_ph ?? undefined,
+      volume_liters: data.volume_liters ?? undefined,
+    };
     try {
       setSaving(true);
       const response = await confirmWatering({
-        run_key: runKey,
-        task_key: taskKey,
-        channel_id: channelId,
-        measured_ec: data.measured_ec ?? undefined,
-        measured_ph: data.measured_ph ?? undefined,
-        volume_liters: data.volume_liters ?? undefined,
+        ...watering,
+        client_event_id: eventIds.idFor(THIS_WATERING, JSON.stringify(watering)),
       });
+      eventIds.done(THIS_WATERING);
       setResult(response);
       notification.success(t('pages.wateringSchedule.confirm'));
       onConfirmed();
     } catch (err) {
+      eventIds.failed(THIS_WATERING, err);
       handleError(err, applyFieldViolation);
     } finally {
       setSaving(false);

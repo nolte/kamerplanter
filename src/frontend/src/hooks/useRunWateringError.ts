@@ -14,8 +14,8 @@ function isUnanswered(error: unknown): boolean {
 /**
  * {@link useApiError} for confirming the watering of a whole run, which is stored completely or not at all (#3493).
  *
- * A day can be confirmed any number of times, so a text may ask to repeat only when nothing was stored; without an
- * answer the user has to look first.
+ * A repeat carries the id of the first attempt ({@link useClientEventIds}), so without an answer the user simply
+ * confirms again. With changed amounts the server says that the first ones are stored.
  */
 export function useRunWateringError() {
   const { t } = useTranslation();
@@ -26,6 +26,7 @@ export function useRunWateringError() {
     (error: unknown, applyFieldViolation?: FieldViolationHandler) => {
       const code = isApiError(error) ? error.errorCode : null;
       if (code === 'WRITE_CONFLICT') notification.error(t('pages.wateringSchedule.confirmConflict'));
+      else if (code === 'client_event.payload_mismatch') notification.error(t('pages.wateringSchedule.confirmStoredBefore'));
       else if (code === 'TRANSACTION_TIME_BUDGET_EXCEEDED') notification.error(t('pages.wateringSchedule.confirmTooLong'));
       else if (isUnanswered(error)) notification.error(t('pages.wateringSchedule.confirmUnanswered'));
       else handleApiError(error, applyFieldViolation);

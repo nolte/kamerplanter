@@ -54,6 +54,7 @@ import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import RequiresConnectivity from '@/components/common/RequiresConnectivity';
 import { useTenantPermissions } from '@/hooks/useTenantPermissions';
 import { useApiError } from '@/hooks/useApiError';
+import { useClientEventIds } from '@/hooks/useClientEventIds';
 import { useRunWateringError } from '@/hooks/useRunWateringError';
 import { useAbortableLoad } from '@/hooks/useAbortableLoad';
 import { useWateringVolumeSuggestion } from '@/hooks/useWateringVolumeSuggestion';
@@ -162,6 +163,7 @@ export default function PlantingRunDetailPage() {
   const [confirmDate, setConfirmDate] = useState('');
   const [confirmChannelId, setConfirmChannelId] = useState<string | undefined>(undefined);
   const [quickConfirming, setQuickConfirming] = useState<string | null>(null);
+  const wateringEventIds = useClientEventIds();
   const [removePlanOpen, setRemovePlanOpen] = useState(false);
   const [removingPlan, setRemovingPlan] = useState(false);
 
@@ -540,13 +542,16 @@ export default function PlantingRunDetailPage() {
   const onQuickConfirm = async (date: string, channelId?: string, stateKey?: string) => {
     if (!key) return;
     const confirmKey = stateKey ?? date;
+    const entry = [key, date, channelId, stateKey].join('|');
     try {
       setQuickConfirming(confirmKey);
       const result = await quickConfirmWatering({
         run_key: key,
         task_key: date,
         channel_id: channelId,
+        client_event_id: wateringEventIds.idFor(entry),
       });
+      wateringEventIds.done(entry);
       notification.success(
         t('pages.wateringSchedule.feedingEventsCreated', {
           count: result.feeding_events_created,
@@ -554,6 +559,7 @@ export default function PlantingRunDetailPage() {
       );
       loadWateringData();
     } catch (err) {
+      wateringEventIds.failed(entry, err);
       handleWateringError(err);
     } finally {
       setQuickConfirming(null);
