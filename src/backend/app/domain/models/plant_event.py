@@ -215,6 +215,14 @@ PAYLOAD_MODELS: Mapping[PlantEventType, type[EventPayload]] = {
     PlantEventType.REMOVED: RemovedPayload,
 }
 
+#: The same classes for the texts of a source that no event holds (PS-EVT-014, PS-PRI-002).
+SOURCE_TEXT_CLASSES: Mapping[str, FieldClass] = {
+    "title": FieldClass.OPTIONAL,
+    "caption": FieldClass.OPTIONAL,
+    "text": FieldClass.NEVER,
+    "note": FieldClass.NEVER,
+}
+
 
 class PlantEventActor(BaseModel):
     """Who acted. ``label`` is a name the source holds for a person without an account here."""

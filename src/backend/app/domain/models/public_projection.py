@@ -1,0 +1,118 @@
+"""What people outside the garden may see of a plant profile and its events (REQ-055 §23.6, F-40).
+
+Only ``PublicProjectionEngine`` builds these models. A field that is not here cannot leave the garden. Images are
+missing on purpose: their public addresses come with F-41.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import date
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from app.common.enums import (
+    HarvestType,
+    IdentityVisibility,
+    MilestoneKind,
+    PlantEventType,
+    PreviewHiddenReason,
+    PropagationMethod,
+    PropagationRole,
+    TerminationType,
+)
+from app.domain.models.plant_identity import PlantIdentity
+
+
+@dataclass(frozen=True)
+class ProjectionSource:
+    """A profile with what other records say about its plant. The caller resolves them for the garden."""
+
+    identity: PlantIdentity
+    #: The installation shows no profile of this species (PS-PRI-040).
+    is_regulated: bool
+    scientific_name: str | None = None
+    common_name: str | None = None
+    cultivar_name: str | None = None
+    removed_on: date | None = None
+
+
+@dataclass(frozen=True)
+class EventTexts:
+    """Texts of an event's source that can be released. The body of a diary entry has no place here."""
+
+    title: str | None = None
+    caption: str | None = None
+
+
+class _Public(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+class PublicLink(_Public):
+    label: str
+    url: str
+
+
+class PublicLifespan(_Public):
+    """Both as exact as the profile says since when the plant is there."""
+
+    since: str | None
+    until: str
+
+
+class PublicProfile(_Public):
+    display_name: str
+    scientific_name: str | None
+    common_name: str | None
+    cultivar: str | None
+    bio: str | None
+    ambience_text: str | None
+    origin_text: str | None
+    since: str | None = Field(description="`2024`, `2024-03` or `2024-03-14`, as exact as the garden chose.")
+    location_label: str | None = Field(description="The place in the garden's own words; `null` unless it shows one.")
+    links: list[PublicLink]
+    lifespan: PublicLifespan | None = Field(description="Only of an archived profile whose plant left the garden.")
+
+
+class PublicEventDetails(_Public):
+    """Every payload field that can be released, whatever its event type.
+
+    ``FIELD_CLASSES`` decides which of them an event shows; a test holds the two together.
+    """
+
+    to_phase_label: str | None = None
+    label: str | None = None
+    care_category: str | None = None
+    height_cm: float | None = None
+    leaf_count: float | None = None
+    leaf_length_cm: float | None = None
+    stem_diameter_mm: float | None = None
+    count: float | None = None
+    milestone_kind: MilestoneKind | None = None
+    pest_name: str | None = None
+    harvest_type: HarvestType | None = None
+    quantity: float | None = None
+    unit: str | None = None
+    method: PropagationMethod | None = None
+    role: PropagationRole | None = None
+    termination_type: TerminationType | None = None
+
+
+class PublicEvent(_Public):
+    event_type: PlantEventType
+    occurred_on: date
+    is_automatic: bool
+    text: str
+    title: str | None
+    caption: str | None
+    details: PublicEventDetails | None
+
+
+@dataclass(frozen=True)
+class ProfilePreview:
+    """What the public page would show at ``visibility``; without a profile, why it would show nothing."""
+
+    visibility: IdentityVisibility
+    profile: PublicProfile | None
+    hidden_because: PreviewHiddenReason | None

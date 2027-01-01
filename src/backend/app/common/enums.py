@@ -2737,6 +2737,23 @@ class VisibilityRestriction(StrEnum):
     PUBLIC_PROFILES_DISABLED = "public_profiles_disabled"
 
 
+class TextHint(StrEnum):
+    """REQ-055 PS-SOC-072 — what a text other people will read may contain without its author meaning it."""
+
+    ADDRESS = "address"
+    PERSON_NAME = "person_name"
+    OUTSIDE_LINK = "outside_link"
+    BLOCKED_TERM = "blocked_term"
+
+
+class PreviewHiddenReason(StrEnum):
+    """Why the public page of a plant profile would show nothing."""
+
+    INTERNAL = "internal"
+    SUSPENDED = "suspended"
+    REGULATED_SPECIES = "regulated_species"
+
+
 class SlugEntryMode(StrEnum):
     """REQ-055 PS-PI-011 — what an earlier address of a plant profile does until it is free again."""
 
