@@ -14,6 +14,8 @@ Nachtrag #3140 (2026-12-09, F-33): Importliste — Herkunft `tenant_import_reque
 bis R-40 und ist für jeden Plattform-Admin sichtbar; Vorschau endet spätestens 24 h nach dem Upload (`expired`, REQ-056 v1.15)
 Nachtrag #3229 (2026-12-09): `tenant_import_requests.member_grants[]` (Zuordnung des Starts, jetzt als Liste mit
 `archive_key`) und `tenant_import_requests.failure_entries` — beide bei einer Kontolöschung → Marker (Listenregeln)
+Nachtrag #3393 (2026-12-31, F-56): `tenant_export_requests.catalogue_notes[]` und `tenant_import_requests.catalogue_refusals[]`
+nennen Katalogeinträge (Art, Sorte …) mit ihrem Namen aus dem Archiv, keine Personendaten; Fristen wie der Datensatz (R-40)
 Nachtrag #3426 (2026-12-30): `notifications` — Frist R-48 umgesetzt (Betreiberentscheidung 2026-12-30; Prüfung DSB offen);
 Auskunft zusätzlich `acted_at`, `acted_action_id`, `data` reduziert auf `task_key`/`plant_key` (REQ-025 v1.45)
 Nachtrag #3420 (2026-12-29): `phase_histories.undone_by_user_key` (Marker-Regel, Art.-15-Quelle)

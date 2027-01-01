@@ -6165,6 +6165,19 @@ export type TenantExportFailureReason =
   | 'storage_unavailable'
   | 'internal_error';
 
+/** Why an import has no place for a shared catalogue entry of an archive (REQ-056 §8.4, F-56). */
+export type CatalogueRefusalReason =
+  'missing' | 'ambiguous' | 'ambiguous_in_source' | 'name_reused' | 'own_species' | 'unnamed';
+
+/** A shared catalogue entry an archive names, as `CatalogueRefusalResponse` of the backend. */
+export interface CatalogueRefusal {
+  /** The collection, e.g. `species`. */
+  catalogue: string;
+  /** The entry as the archive names it; its key in the archive when it has no name. */
+  name: string;
+  reason: CatalogueRefusalReason;
+}
+
 /**
  * One tenant export request — `TenantExportResponse` of `POST/GET /tenants/{slug}/exports`.
  * The archive itself is read through the download route.
@@ -6178,6 +6191,10 @@ export interface TenantExport {
   failure_detail: string | null;
   /** `not_importable`: at most 200 affected entries (part and object paths). */
   failure_entries: string[];
+  /** `completed`: catalogue entries an import of this archive refuses until they are settled (F-56). */
+  catalogue_notes?: CatalogueRefusal[];
+  /** The archive has a format no import takes any more. */
+  format_outdated?: boolean;
   size_bytes: number | null;
   /** Rows per archive part (`collections/<name>.jsonl`, …). */
   counts: Record<string, number>;
@@ -6234,7 +6251,7 @@ export interface TenantImportMember {
 export interface TenantImport {
   key: string;
   status: TenantImportStatus;
-  /** The archive's format, e.g. `kamerplanter-tenant-export/1`. */
+  /** The archive's format, e.g. `kamerplanter-tenant-export/2`. */
   source_format: string;
   /** The new tenant's key, once the run founded it. */
   target_tenant_key: string | null;
@@ -6277,6 +6294,8 @@ export interface TenantImport {
   failure_entries: string[];
   /** The `IMPORT_MISSING_CATALOG_ENTRIES` subset of `failure_entries` (older records carry only this). */
   missing_catalog_entries: string[];
+  /** The catalogue entries the failure names, each with its reason (F-56). */
+  catalogue_refusals?: CatalogueRefusal[];
   requested_at: string;
   completed_at: string | null;
 }

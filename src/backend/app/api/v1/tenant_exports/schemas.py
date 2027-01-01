@@ -8,6 +8,8 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.api.v1.auth.schemas import CredentialStepUp
 from app.domain.models.tenant_export import (
+    CatalogueRefusal,
+    CatalogueRefusalReason,
     TenantExportFailureReason,
     TenantExportOrigin,
     TenantExportRequest,
@@ -20,7 +22,31 @@ from app.domain.services.tenant_export_service import (
     StepUpFactors,
     TenantImportListEntry,
     TenantImportView,
+    is_format_outdated,
 )
+
+
+class CatalogueRefusalResponse(BaseModel):
+    """A shared catalogue entry of an archive an import has no place for (REQ-056 §8.4, F-56).
+
+    ``missing``: the installation has no such entry; ``ambiguous``: several have the name; ``ambiguous_in_source``:
+    several had it where the garden was exported; ``own_species``: it belongs to a species of the garden itself, which
+    does not travel yet; ``unnamed``: the entry has no name to look it up by.
+    """
+
+    model_config = ConfigDict(
+        json_schema_extra={"examples": [{"catalogue": "pests", "name": "Tetranychus urticae", "reason": "missing"}]}
+    )
+
+    #: The collection, e.g. ``species``.
+    catalogue: str
+    #: The entry as the archive names it, parents first; its key in the archive when it has no name.
+    name: str
+    reason: CatalogueRefusalReason
+
+    @classmethod
+    def from_refusals(cls, refusals: list[CatalogueRefusal]) -> list[CatalogueRefusalResponse]:
+        return [cls(catalogue=r.catalogue, name=r.name, reason=r.reason) for r in refusals]
 
 
 class TenantExportCreateRequest(CredentialStepUp):
@@ -47,6 +73,11 @@ class TenantExportResponse(BaseModel):
     #: ``not_importable``: at most 200 affected entries (part and object paths, or ``<collection>/<key>: <field
     #: path>`` of a record the data model refuses, #3204), never a content.
     failure_entries: list[str] = []
+    #: ``completed``: catalogue entries an import of this archive refuses until an admin has settled them and the
+    #: garden was exported again.
+    catalogue_notes: list[CatalogueRefusalResponse] = []
+    #: ``completed``: written in a format no import takes any more; the garden has to be exported again.
+    format_outdated: bool = False
     size_bytes: int | None = None
     counts: dict[str, int] = {}
     requested_at: datetime
@@ -62,6 +93,8 @@ class TenantExportResponse(BaseModel):
             failure_reason=request.failure_reason,
             failure_detail=request.failure_detail,
             failure_entries=request.failure_entries,
+            catalogue_notes=CatalogueRefusalResponse.from_refusals(request.catalogue_notes),
+            format_outdated=is_format_outdated(request),
             size_bytes=request.size_bytes,
             counts=request.counts,
             requested_at=request.requested_at,
@@ -167,6 +200,9 @@ class TenantImportResponse(BaseModel):
     #: At most 200 entries the failure names, for every code: identifiers from the archive, never a content.
     failure_entries: list[str] = []
     missing_catalog_entries: list[str] = []
+    #: The catalogue entries the failure names, each with its reason (``IMPORT_MISSING_CATALOG_ENTRIES``,
+    #: ``IMPORT_AMBIGUOUS_CATALOG_ENTRIES``).
+    catalogue_refusals: list[CatalogueRefusalResponse] = []
     requested_at: datetime
     completed_at: datetime | None = None
 
@@ -208,6 +244,7 @@ class TenantImportResponse(BaseModel):
             failure_reason=request.failure_reason,
             failure_entries=request.failure_entries,
             missing_catalog_entries=request.missing_catalog_entries,
+            catalogue_refusals=CatalogueRefusalResponse.from_refusals(request.catalogue_refusals),
             requested_at=request.requested_at,
             completed_at=request.completed_at,
         )

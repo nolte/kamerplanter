@@ -63,7 +63,7 @@ class TestImport:
     def test_the_binding_is_imported_unchanged_under_the_target_tenant(self, with_yesterday: bool) -> None:
         exported = archive_document(_weather_config(with_yesterday=with_yesterday), collection="weather_source_configs")
         archive = TenantArchive(
-            format="kamerplanter-tenant-export/1",
+            format="kamerplanter-tenant-export/2",
             source_tenant_key=SOURCE,
             tenant={"name": "Garden", "slug": "garden", "settings": {}},
             collections={
@@ -79,8 +79,8 @@ class TestImport:
 
         TenantImportEngine.validate_structure(archive)
         engine.validate_documents()
-        engine.validate_models(existing_global=set())
-        written = engine.remap_document("weather_source_configs", exported, existing_global=set())
+        engine.validate_models(catalogue={})
+        written = engine.remap_document("weather_source_configs", exported, catalogue={})
 
         assert written["tenant_key"] == TARGET
         mapping = written["sources"][0]["config"]["sensor_mapping"]

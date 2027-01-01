@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNotification } from '@/hooks/useNotification';
 import Alert from '@mui/material/Alert';
+import AlertTitle from '@mui/material/AlertTitle';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Card from '@mui/material/Card';
@@ -14,10 +15,11 @@ import ArchiveIcon from '@mui/icons-material/Archive';
 import DownloadIcon from '@mui/icons-material/Download';
 import * as tenantApi from '@/api/endpoints/tenants';
 import { isApiError, parseApiError } from '@/api/errors';
-import type { TenantExport, TenantExportStatus } from '@/api/types';
+import type { CatalogueRefusal, TenantExport, TenantExportStatus } from '@/api/types';
 import StepUpConfirmDialog from '@/components/common/StepUpConfirmDialog';
 import type { StepUpConfirmation } from '@/components/common/StepUpConfirmDialog';
 import { useStepUpResume } from '@/hooks/useStepUpReauth';
+import { catalogueEntryText } from '@/utils/catalogueRefusal';
 import { formatDateTime, formatNumber } from '@/utils/formatting';
 import { toCredentialStepUpBody } from '@/utils/stepUp';
 
@@ -63,6 +65,43 @@ function formatSize(bytes: number): string {
     return `${formatNumber(Math.max(1, Math.round(bytes / 1024)))} kB`;
   }
   return `${formatNumber(bytes / (1024 * 1024), { maximumFractionDigits: 1 })} MB`;
+}
+
+/** The backend keeps up to 200 entries; the card shows the first ones and counts the rest. */
+const MAX_NOTES_SHOWN = 20;
+
+/**
+ * The archive is finished, but an import refuses it for these catalogue entries (F-56). An entry that is only missing
+ * in this installation's shared catalogue may exist in another one; every other reason is refused everywhere.
+ */
+function CatalogueNotes({ notes, testId }: { notes: readonly CatalogueRefusal[]; testId: string }) {
+  const { t } = useTranslation();
+  if (notes.length === 0) return null;
+  const refusedEverywhere = notes.some(({ reason }) => reason !== 'missing');
+  // Two entries of one name (`ambiguous`) read the same.
+  const lines = [
+    ...new Set(
+      notes.map(({ catalogue, name, reason }) =>
+        t('pages.tenants.export.notes.entry', {
+          entry: catalogueEntryText(catalogue, name, t),
+          reason: t(`pages.tenants.export.notes.reason.${reason}`),
+        }),
+      ),
+    ),
+  ];
+  const hidden = lines.length - MAX_NOTES_SHOWN;
+  return (
+    <Alert severity="warning" sx={{ mt: 1 }} data-testid={testId}>
+      <AlertTitle>{t('pages.tenants.export.notes.title')}</AlertTitle>
+      {t(`pages.tenants.export.notes.${refusedEverywhere ? 'everywhere' : 'missing'}`)}
+      <Box component="ul" sx={{ m: 0, mt: 1, pl: 2.5, overflowWrap: 'anywhere' }}>
+        {lines.slice(0, MAX_NOTES_SHOWN).map((line) => (
+          <li key={line}>{line}</li>
+        ))}
+        {hidden > 0 && <li>{t('pages.tenants.export.notes.more', { count: hidden })}</li>}
+      </Box>
+    </Alert>
+  );
 }
 
 interface TenantExportCardProps {
@@ -358,6 +397,34 @@ export default function TenantExportCard({ slug, tenantKey, tenantName }: Tenant
                               })}
                             </Typography>
                           )}
+                        {item.status === 'completed' && (item.counts.omitted_edges ?? 0) > 0 && (
+                          <Typography
+                            variant="body2"
+                            color="text.secondary"
+                            data-testid={`tenant-export-omitted-edges-${item.key}`}
+                          >
+                            {t('pages.tenants.export.omittedEdges', {
+                              count: item.counts.omitted_edges,
+                              formatted: formatNumber(item.counts.omitted_edges),
+                            })}
+                          </Typography>
+                        )}
+                        {item.status === 'completed' && item.format_outdated && (
+                          <Alert
+                            severity="warning"
+                            sx={{ mt: 1 }}
+                            data-testid={`tenant-export-format-outdated-${item.key}`}
+                          >
+                            <AlertTitle>{t('pages.tenants.export.outdated.title')}</AlertTitle>
+                            {t('pages.tenants.export.outdated.info')}
+                          </Alert>
+                        )}
+                        {item.status === 'completed' && (
+                          <CatalogueNotes
+                            notes={item.catalogue_notes ?? []}
+                            testId={`tenant-export-catalogue-notes-${item.key}`}
+                          />
+                        )}
                         {item.status === 'failed' && item.failure_detail && (
                           // not_importable (REQ-056 §8.3 v1.9): the import's limit the archive would break.
                           <Typography

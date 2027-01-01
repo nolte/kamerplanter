@@ -54,6 +54,22 @@ class ITenantDataStore(ABC):
         """
 
     @abstractmethod
+    def shared_catalogue_rows(
+        self, collection: str, fields: list[str], *, any_row: bool = False
+    ) -> list[dict[str, Any]]:
+        """*fields* of every **shared** row of a catalogue; an empty list for a collection that is not there.
+
+        *any_row* as in :meth:`existing_global_keys`. The whole catalogue, so the number of reads depends on how many
+        catalogues an archive refers to and never on what it lists.
+        """
+
+    @abstractmethod
+    def granted_catalogue_row(
+        self, collection: str, key: str, fields: list[str], *, tenant_key: str
+    ) -> dict[str, Any] | None:
+        """*fields* of the row *key* of another garden, only while it is granted to *tenant_key* (#1092)."""
+
+    @abstractmethod
     def insert_documents(self, collection: str, documents: list[dict[str, Any]]) -> list[str]:
         """Insert one batch in one transaction (all or nothing); returns the written keys."""
 

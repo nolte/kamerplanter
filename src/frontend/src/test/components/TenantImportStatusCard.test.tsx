@@ -27,7 +27,7 @@ function record(overrides: Partial<TenantImport> = {}): TenantImport {
   return {
     key: 'imp-1',
     status: 'pending',
-    source_format: 'kamerplanter-tenant-export/1',
+    source_format: 'kamerplanter-tenant-export/2',
     target_tenant_key: null,
     plan_key: null,
     verified: true,
@@ -194,6 +194,69 @@ describe('TenantImportStatusCard (REQ-056 §8.4, #2138)', () => {
 
     await userEvent.click(screen.getByTestId('tenant-import-dismiss'));
     expect(onDismiss).toHaveBeenCalled();
+  });
+
+  it('names each catalogue entry with the reason it has no place here (F-56)', async () => {
+    getImport.mockResolvedValue(
+      record({
+        status: 'failed',
+        failure_reason: 'IMPORT_AMBIGUOUS_CATALOG_ENTRIES',
+        failure_entries: ['pests/Aphis & fabae', 'substrates/Kokos'],
+        catalogue_refusals: [
+          { catalogue: 'pests', name: 'Aphis & fabae', reason: 'ambiguous' },
+          { catalogue: 'substrates', name: 'Kokos', reason: 'ambiguous_in_source' },
+        ],
+      }),
+    );
+    renderCard();
+
+    expect(await screen.findByTestId('tenant-import-failed')).toHaveTextContent(
+      'deren Name nicht eindeutig ist',
+    );
+    const entries = within(screen.getByTestId('tenant-import-missing-entries')).getAllByRole(
+      'listitem',
+    );
+    expect(entries.map((entry) => entry.textContent)).toEqual([
+      'Schädling „Aphis & fabae“ – Name hier mehrfach vergeben',
+      'Substrat „Kokos“ – Name in der Quelle mehrfach vergeben',
+    ]);
+    expect(
+      screen.getAllByTestId('tenant-import-advice').map((advice) => advice.textContent),
+    ).toEqual([
+      expect.stringContaining('im gemeinsamen Katalog um'),
+      expect.stringContaining('exportiere den Garten dann neu'),
+    ]);
+  });
+
+  it('does not ask to create an entry that belongs to a species of the garden (F-56)', async () => {
+    getImport.mockResolvedValue(
+      record({
+        status: 'failed',
+        failure_reason: 'IMPORT_MISSING_CATALOG_ENTRIES',
+        failure_entries: ['growth_phases/Rosa mea / Blüte'],
+        catalogue_refusals: [
+          { catalogue: 'growth_phases', name: 'Rosa mea / Blüte', reason: 'own_species' },
+        ],
+      }),
+    );
+    renderCard();
+
+    const failed = await screen.findByTestId('tenant-import-failed');
+    expect(failed).toHaveTextContent('Wachstumsphase „Rosa mea / Blüte“');
+    expect(failed).toHaveTextContent('reisen noch nicht mit');
+    expect(failed).not.toHaveTextContent('Lege');
+    expect(failed).not.toHaveTextContent('growth_phases');
+  });
+
+  it('asks to export again when the archive is of an older format (F-56)', async () => {
+    getImport.mockResolvedValue(
+      record({ status: 'failed', failure_reason: 'IMPORT_FORMAT_OUTDATED' }),
+    );
+    renderCard();
+
+    expect(await screen.findByTestId('tenant-import-failed')).toHaveTextContent(
+      'Exportiere den Garten neu',
+    );
   });
 
   it('names the entries of any failure code — here a member key the archive does not hold (#3140)', async () => {

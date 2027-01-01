@@ -60,7 +60,7 @@ def _seed(
             "_key": key,
             "requested_by_user_key": "admin-probe",
             "status": status,
-            "source_format": "kamerplanter-tenant-export/1",
+            "source_format": "kamerplanter-tenant-export/2",
             "requested_at": uploaded.isoformat(),
             "updated_at": touched.isoformat(),
             **extra,

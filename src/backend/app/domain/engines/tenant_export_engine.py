@@ -26,15 +26,18 @@ or a reason in :attr:`FREE_FORM_FIELDS`. At import time a document carrying an
 undeclared path is refused rather than written with a stale key that could name a
 row of another tenant in the target database.
 
-**The archive format** (``kamerplanter-tenant-export/1``): one ZIP with
+**The archive format** (``kamerplanter-tenant-export/2``): one ZIP with
 ``manifest.json`` (format, source migration level, creation time, a random source
 instance id, per part the row count and the SHA-256), ``tenant.json``,
-``collections/<name>.jsonl``, ``edges/<name>.jsonl``, ``members.jsonl`` and
-``objects/<path>`` (the originals of the tenant's attachments, path relative to
+``collections/<name>.jsonl``, ``edges/<name>.jsonl``, ``members.jsonl``,
+``catalogue.jsonl`` (the name of every shared catalogue row the records and edges
+refer to, F-56) and ``objects/<path>`` (the originals of the tenant's attachments, path relative to
 ``t/<tenant_key>/``). :class:`TenantArchiveWriter` writes it into a caller-supplied
-binary file, :func:`read_tenant_archive` verifies and parses one.
+binary file, :func:`read_tenant_archive` verifies and parses one. Format 1 named
+catalogue rows by key only, which means another row elsewhere; it is refused
+(``IMPORT_FORMAT_OUTDATED``) and the garden has to be exported again (#3393).
 
-**Optional parts** (``timeseries/``, #2138): format 1 carries the tenant's TimescaleDB readings as
+**Optional parts** (``timeseries/``, #2138): the format carries the tenant's TimescaleDB readings as
 ``timeseries/readings.csv`` when the source has any (:data:`READINGS_COLUMNS`; the manifest lists its
 hash like every part and describes it under ``timeseries``). The reader checks that every
 ``timeseries/`` part is listed and matches its checksum, streaming it — the part is never held in memory,
@@ -66,20 +69,31 @@ from pydantic import ValidationError as PydanticValidationError
 
 from app.common.csv_export import FORMULA_PREFIXES, csv_number, csv_text
 from app.common.datetimes import floor_utc
-from app.domain.engines.catalogue_identity import IDENTITY_FIELD, SHIPPED_FIELD
+from app.domain.engines.catalogue_identity import CATALOGUE_KEYS, IDENTITY_FIELD, SHIPPED_FIELD, name_parts
 from app.domain.engines.erasure_engine import ErasureEngine
 from app.domain.engines.tenant_erasure_engine import TenantErasureEngine
 from app.domain.models.observation import READING_METADATA_MAX_CHARS, ArchivedReading
 from app.domain.models.privacy import ANONYMIZED_MARKER, is_tombstone
 from app.domain.models.tenant_erasure import TenantErasureEntry
-from app.domain.models.tenant_export import TenantArchive, TenantArchiveMember, TenantArchiveReadings
+from app.domain.models.tenant_export import (
+    ArchivedCatalogueEntry,
+    CatalogueRefusal,
+    TenantArchive,
+    TenantArchiveMember,
+    TenantArchiveReadings,
+)
 
 #: The archive format this code writes and reads. A new incompatible format gets a new number.
-ARCHIVE_FORMAT = "kamerplanter-tenant-export/1"
+ARCHIVE_FORMAT = "kamerplanter-tenant-export/2"
+
+#: Formats this code wrote before and reads no more: they name shared catalogue rows by key only (F-56, #3393).
+OUTDATED_FORMATS = frozenset({"kamerplanter-tenant-export/1"})
 
 MANIFEST_NAME = "manifest.json"
 TENANT_NAME = "tenant.json"
 MEMBERS_NAME = "members.jsonl"
+#: The names of the shared catalogue rows the archive refers to (:class:`ArchivedCatalogueEntry`).
+CATALOGUE_NAME = "catalogue.jsonl"
 COLLECTIONS_DIR = "collections/"
 EDGES_DIR = "edges/"
 OBJECTS_DIR = "objects/"
@@ -211,10 +225,19 @@ _AUDIT = "an audit log with its own retention; it proves what happened in this i
 class TenantArchiveError(ValueError):
     """The archive is not one this installation can import (format, checksum, content). Nothing was written."""
 
-    def __init__(self, code: str, message: str, *, entries: list[str] | None = None) -> None:
+    def __init__(
+        self,
+        code: str,
+        message: str,
+        *,
+        entries: list[str] | None = None,
+        catalogue: list[CatalogueRefusal] | None = None,
+    ) -> None:
         super().__init__(message)
         self.code = code
         self.entries = entries or []
+        #: The shared catalogue rows the refusal is about, each with its reason (F-56).
+        self.catalogue = catalogue or []
 
 
 class TenantExportEngine:
@@ -533,6 +556,12 @@ class TenantExportEngine:
         }
     )
 
+    #: Catalogues nothing can name a shared row of, with the reason. No field of an exported collection points into one
+    #: (:meth:`validate`), and an edge onto a shared row of one stays out of the archive.
+    UNNAMED_CATALOGUES: dict[str, str] = {
+        "nutrient_plan_phase_entries": "the entry of a shared plan; a garden refers to the plan itself",
+    }
+
     #: Reference fields by name, valid in every exported collection unless overridden below.
     FIELD_REFERENCES: dict[str, TenantReference] = {
         "tenant_key": _TENANT_REF,
@@ -826,6 +855,9 @@ class TenantExportEngine:
                 for target in by_value.values():
                     if target not in exported:
                         raise ValueError(f"{collection}.{path}: '{target}' is not carried by the archive")
+                for target in (*reference.targets, *by_value.values()):
+                    if (target in catalogues or target in cls.HYBRID_CATALOGUES) and target not in CATALOGUE_KEYS:
+                        raise ValueError(f"{collection}.{path}: nothing names a shared row of '{target}'")
         for attribute, target in cls.EDGE_KEY_ATTRIBUTES.items():
             if target not in exported:
                 raise ValueError(f"edge attribute {attribute}: '{target}' is not carried by the archive")
@@ -876,6 +908,41 @@ class TenantExportEngine:
         return refs
 
     @staticmethod
+    def targets_of(reference: TenantReference, holder: dict[str, Any]) -> tuple[str, ...]:
+        """The collections *reference* may point into; *holder* carries the discriminator of a polymorphic one."""
+        if reference.kind == "polymorphic":
+            target = reference.by_value.get(str(holder.get(reference.discriminator or "")))
+            return (target,) if target else ()
+        return reference.targets
+
+    @classmethod
+    def references_in(
+        cls, collection: str, document: dict[str, Any]
+    ) -> list[tuple[TenantReference, str, dict[str, Any]]]:
+        """Every non-empty string value at a declared reference path of *document*, with the object that carries its
+        discriminator: the object itself for one that names its own target, else the document."""
+        found: list[tuple[TenantReference, str, dict[str, Any]]] = []
+        for path, reference in cls.references_of(collection).items():
+            dotted: str = path
+            segments: list[str] = dotted.split(".")
+            holders: list[Any] = _values_at(document, segments[:-1]) if reference.whole_object else [document]
+            for holder in holders:
+                if not isinstance(holder, dict):
+                    continue
+                for value in _values_at(holder, segments[-1:] if reference.whole_object else segments):
+                    if isinstance(value, str) and value:
+                        found += [(reference, value, holder)]
+        return found
+
+    @classmethod
+    def catalogue_targets(cls, reference: TenantReference, holder: dict[str, Any]) -> tuple[str, ...]:
+        """The catalogues among the targets of *reference*: where a key the archive does not carry is looked for."""
+        if reference.kind not in ("internal", "polymorphic", "global"):
+            return ()
+        catalogues = cls.global_catalogues()
+        return tuple(t for t in cls.targets_of(reference, holder) if t in cls.HYBRID_CATALOGUES or t in catalogues)
+
+    @staticmethod
     def looks_like_reference(name: str) -> bool:
         """The name of a field the import must know: ``*_key(s)``, ``*attachment_id(s)``, ``*photo_id(s)``."""
         return name.endswith(("_key", "_keys", "attachment_id", "attachment_ids", "photo_id", "photo_ids"))
@@ -910,6 +977,18 @@ class TenantExportEngine:
             }
         )
         return rows
+
+
+def _values_at(node: Any, segments: list[str]) -> list[Any]:
+    """Every value at *segments* in *node*, walking lists transparently (lists at the leaf are flattened)."""
+    if isinstance(node, list):
+        return [value for item in node for value in _values_at(item, segments)]
+    if not isinstance(node, dict) or segments[0] not in node:
+        return []
+    value = node[segments[0]]
+    if len(segments) > 1:
+        return _values_at(value, segments[1:])
+    return list(value) if isinstance(value, list) else [value]
 
 
 def _collect_key_paths(
@@ -1226,6 +1305,9 @@ MAX_DOCUMENT_BYTES = 128 * 1024 * 1024
 MAX_ROWS_PER_PART = 250_000
 MAX_ROWS = 1_000_000
 
+#: Lines of ``catalogue.jsonl``: more than every shared catalogue row a garden could name.
+MAX_CATALOGUE_ENTRIES = 50_000
+
 #: Unpacked size over packed size above which an entry is a decompression bomb, not a document.
 #: Deflated JSONL of real rows stays far below it (repeated keys reach 10-20x); a run of ``{}\n``
 #: deflates about 1000x.
@@ -1501,6 +1583,12 @@ def _read(
         infos = _checked_directory(archive, limits)
         parsed = _loads(archive.read(MANIFEST_NAME), MANIFEST_NAME)
         manifest: dict[str, Any] = parsed if isinstance(parsed, dict) else {}
+        if str(manifest.get("format")) in OUTDATED_FORMATS:
+            raise TenantArchiveError(
+                "IMPORT_FORMAT_OUTDATED",
+                "the archive was written by an older version and does not name its catalogue entries; "
+                "export the garden again",
+            )
         if manifest.get("format") != ARCHIVE_FORMAT:
             raise TenantArchiveError(
                 "IMPORT_FORMAT_UNSUPPORTED", f"unknown archive format (this installation reads {ARCHIVE_FORMAT})"
@@ -1596,6 +1684,7 @@ def _assemble(
     objects: dict[str, bytes] = {}
     object_sizes: dict[str, int] = {}
     members: list[TenantArchiveMember] = []
+    catalogue: list[ArchivedCatalogueEntry] = []
     rows_left = limits.rows
     budget = _NodeBudget(MAX_JSON_NODES)
 
@@ -1613,6 +1702,8 @@ def _assemble(
                 members = [TenantArchiveMember(**row) for row in parsed_rows(data, name)]
             except PydanticValidationError as exc:
                 raise TenantArchiveError("IMPORT_FORMAT_UNSUPPORTED", "members.jsonl has the wrong shape") from exc
+        elif name == CATALOGUE_NAME:
+            catalogue = _catalogue_entries(parsed_rows(data, name))
         elif name.startswith(COLLECTIONS_DIR) and name.endswith(".jsonl"):
             collection = name[len(COLLECTIONS_DIR) : -len(".jsonl")]
             _require_name(collection, name)
@@ -1637,11 +1728,41 @@ def _assemble(
         collections=collections,
         edges=edges,
         members=members,
+        catalogue=catalogue,
         objects=objects,
         object_sizes=object_sizes,
         verified=verified,
         ignored_parts=ignored or {},
     )
+
+
+def _catalogue_entries(rows: list[dict[str, Any]]) -> list[ArchivedCatalogueEntry]:
+    """The lines of ``catalogue.jsonl``: a known catalogue, the declared fields of its name, each row once."""
+    if len(rows) > MAX_CATALOGUE_ENTRIES:
+        raise TenantArchiveError(
+            "IMPORT_FORMAT_UNSUPPORTED", f"{CATALOGUE_NAME}: more than {MAX_CATALOGUE_ENTRIES} entries"
+        )
+    entries: list[ArchivedCatalogueEntry] = []
+    seen: set[tuple[str, str]] = set()
+    for number, row in enumerate(rows, start=1):
+        try:
+            entry = ArchivedCatalogueEntry(**row)
+        except (PydanticValidationError, TypeError) as exc:
+            raise TenantArchiveError(
+                "IMPORT_FORMAT_UNSUPPORTED", f"{CATALOGUE_NAME}: line {number} has the wrong shape"
+            ) from exc
+        known = entry.collection in CATALOGUE_KEYS
+        if not known or (entry.name is not None and name_parts(entry.collection, entry.name) is None):
+            raise TenantArchiveError(
+                "IMPORT_FORMAT_UNSUPPORTED", f"{CATALOGUE_NAME}: line {number} names no catalogue row known here"
+            )
+        if (entry.collection, entry.key) in seen:
+            raise TenantArchiveError(
+                "IMPORT_FORMAT_UNSUPPORTED", f"{CATALOGUE_NAME}: line {number} names a row a second time"
+            )
+        seen.add((entry.collection, entry.key))
+        entries.append(entry)
+    return entries
 
 
 def _object_path(name: str) -> str:

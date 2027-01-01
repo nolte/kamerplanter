@@ -1261,6 +1261,28 @@
         "completedNoExpiryInfo": "Ready. You can download the archive now.",
         "nulledReferences_one": "The archive leaves out {{formatted}} reference to a deleted entry. The record itself and its amounts are included.",
         "nulledReferences_other": "The archive leaves out {{formatted}} references to deleted entries. The records themselves and their amounts are included.",
+        "omittedEdges_one": "The archive leaves out {{formatted}} link to a species or cultivar of another garden, because nothing else in your garden refers to it.",
+        "omittedEdges_other": "The archive leaves out {{formatted}} links to species or cultivars of other gardens, because nothing else in your garden refers to them.",
+        "outdated": {
+          "title": "Do not delete the garden: this archive can no longer be imported",
+          "info": "It was written by an older version, and no import takes it any more. Export the garden again."
+        },
+        "notes": {
+          "title": "Do not delete the garden: this archive cannot be imported yet",
+          "everywhere": "Every import refuses this archive until the following entries are settled and you have exported the garden again. Ask the administrators of this installation for that.",
+          "missing": "An import refuses this archive as long as the shared catalogue of the target installation does not have the following entries. An administrator has to create them there first.",
+          "entry": "{{entry}}: {{reason}}",
+          "more_one": "and one more entry",
+          "more_other": "and {{count}} more entries",
+          "reason": {
+            "missing": "belongs to another garden and is not in the shared catalogue here",
+            "ambiguous": "the name is taken more than once",
+            "ambiguous_in_source": "the name is taken more than once",
+            "name_reused": "the name belongs to another entry by now",
+            "own_species": "belongs to a species of the garden's own and cannot travel yet",
+            "unnamed": "has no name"
+          }
+        },
         "expiredInfo": "Expired: the archive was deleted after 72 hours. Request a new export if you need one.",
         "failureReason": {
           "too_large": "Failed: the archive would be larger than the export limit – the storage this garden may use (plus 10 %), but at most the size an import of this installation accepts.",
@@ -5654,7 +5676,7 @@
       "resumed": "You signed in again. Choose the archive once more and upload it within five minutes — the confirmation only holds for exactly this file.",
       "archive": {
         "title": "Archive",
-        "description": "Choose the ZIP file a garden export produced (format kamerplanter-tenant-export/1). Do not change the file: checksums and signature are checked on import.",
+        "description": "Choose the ZIP file a garden export produced (format kamerplanter-tenant-export/2). Do not change the file: checksums and signature are checked on import.",
         "select": "Choose archive",
         "change": "Choose another archive",
         "none": "No archive chosen yet.",
@@ -5731,9 +5753,11 @@
       },
       "failure": {
         "IMPORT_FORMAT_UNSUPPORTED": "While reading it, the archive turned out to be invalid (format, migration level or foreign records). Nothing was taken over.",
+        "IMPORT_FORMAT_OUTDATED": "The archive comes from an older Kamerplanter version and does not name its catalogue entries yet. No installation accepts such archives any more, not even the one that wrote them. Export the garden again and upload the new archive.",
         "IMPORT_CHECKSUM_MISMATCH": "The checksums of the stored archive did not match. Nothing was taken over; upload the archive again.",
         "IMPORT_UNDECLARED_REFERENCE": "The archive contained references this installation does not know. Nothing was taken over.",
-        "IMPORT_MISSING_CATALOG_ENTRIES": "The archive points at catalogue entries this installation does not have (listed below). Nothing was taken over; create the entries and upload the archive again.",
+        "IMPORT_MISSING_CATALOG_ENTRIES": "The archive points at catalogue entries that cannot be matched here (listed below). Nothing was taken over.",
+        "IMPORT_AMBIGUOUS_CATALOG_ENTRIES": "The archive points at catalogue entries whose name is not unique (listed below). Nothing was taken over.",
         "IMPORT_MEMBER_NOT_FOUND": "A mapped account was no longer active during the import, or a mapping names a key that is no member of the archive (listed below). Nothing was taken over; correct the mapping.",
         "IMPORT_DOCUMENT_INVALID": "Records of the archive do not match this installation's data model, or the details of the garden itself (name, short name, description, settings) are missing or have the wrong type. Listed below for each affected record: area (collection), key and field; the refused value is not shown. Nothing was taken over. Usually the archive was edited by hand or is damaged; it may also come from an older version or carry data that was already invalid at the source — export the garden again and import the unchanged ZIP file.",
         "MEMBER_LIMIT_REACHED": "During the import the plan admitted fewer members than were mapped. Nothing was taken over.",
@@ -5776,6 +5800,16 @@
         "cleanupPendingInfo": "Part of the garden could not be removed right away. It stays unreachable for everyone and is deleted by the hourly clean-up job.",
         "lastRunFailedTitle": "The last start failed — no garden was created",
         "lastRunFailedInfo": "The uploaded archive is still there. Adjust the mapping or the plan below and start the import again, without uploading the archive again.",
+        "catalogueRefusal": "{{entry}} – {{reason}}",
+        "catalogueEntry": "{{kind}} “{{name}}”",
+        "catalogueAdvice": {
+          "missing": "Create missing entries with exactly this name in the shared catalogue, then try the import again. Location types, overwintering templates and fish species are shipped: if one of them is missing, update this installation.",
+          "ambiguous": "Rename entries that share a name in the shared catalogue here, or remove the duplicates. Then try the import again.",
+          "ambiguous_in_source": "If names are taken more than once in the source, settle the entries there and export the garden again.",
+          "name_reused": "An entry was renamed and another one has its old name now. Rename or remove the other one, and the import finds the right one again.",
+          "own_species": "Entries of the garden's own species do not travel yet. That is why this garden cannot be imported yet; creating something here does not help.",
+          "unnamed": "Entries without a name cannot be found again. Name them in the source and export the garden again."
+        },
         "failureEntriesTitle_one": "Affected entry:",
         "failureEntriesTitle_other": "Affected entries ({{count}}):",
         "reportTitle": "Records written per collection",

@@ -17,7 +17,7 @@ from __future__ import annotations
 import hashlib
 import io
 import os
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
@@ -50,6 +50,7 @@ from app.domain.models.tenant_export import TenantExportRequest, TenantImportCon
 from app.domain.models.user import User
 from app.domain.services.entitlement_service import EntitlementService
 from app.domain.services.tenant_export_service import StepUpFactors, TenantExportService
+from tests.support.catalogue_names import lines, shared_rows
 from tests.support.entitlement_doubles import InMemoryPlanRepository, standard_plan
 
 NOW = datetime(2026, 10, 11, 12, 0, tzinfo=UTC)
@@ -282,6 +283,16 @@ class _Store:
     def existing_global_keys(self, collection: str, keys: list[str], *, any_row: bool = False) -> set[str]:
         return {key for key in keys if f"{collection}/{key}" in _TARGET_CATALOGUE}
 
+    def shared_catalogue_rows(
+        self, collection: str, fields: list[str], *, any_row: bool = False
+    ) -> list[dict[str, Any]]:
+        return _rows_of(_TARGET_CATALOGUE, collection)
+
+    def granted_catalogue_row(
+        self, collection: str, key: str, fields: list[str], *, tenant_key: str
+    ) -> dict[str, Any] | None:
+        return None
+
     def remove_documents(self, collection: str, keys: list[str]) -> int:
         """A rollback's removal: nothing was written by the double, so nothing is removed (SCR-008)."""
         return 0
@@ -289,6 +300,11 @@ class _Store:
 
 #: The target's catalogue the plain store double knows: the species every valid plant row of an archive names.
 _TARGET_CATALOGUE = frozenset({"species/sp-known"})
+
+
+def _rows_of(ids: Iterable[str], collection: str) -> list[dict[str, Any]]:
+    """The shared rows *ids* of *collection*, as a store reads them."""
+    return [row for key, row in shared_rows().get(collection, {}).items() if f"{collection}/{key}" in ids]
 
 
 def _plant_row(key: str, **fields: Any) -> dict[str, Any]:
@@ -708,6 +724,7 @@ def _archive_bytes(
     site: dict[str, Any] | None = None,
     collections: dict[str, list[dict[str, Any]]] | None = None,
     readings: list[Any] | None = None,
+    catalogue: list[dict[str, Any]] | None = None,
 ) -> bytes:
     from app.domain.engines.tenant_export_engine import (
         READINGS_COLUMNS,
@@ -732,6 +749,8 @@ def _archive_bytes(
         writer.write_lines("collections/locations.jsonl", [locations])
     for name, rows in (collections or {}).items():
         writer.write_lines(f"collections/{name}.jsonl", [rows])
+    # The installation that wrote the archive had every row of the test catalogue.
+    writer.write_lines("catalogue.jsonl", [lines(shared_rows()) if catalogue is None else catalogue])
     writer.write_lines(
         "members.jsonl",
         [
@@ -743,7 +762,7 @@ def _archive_bytes(
         writer.write_csv(READINGS_NAME, READINGS_COLUMNS, [readings_csv_rows(readings)])
     for path, data in (objects or {}).items():
         writer.write_object(path, data)
-    writer.finish({"format": "kamerplanter-tenant-export/1", "source_tenant_key": "t-src"}, signing_key=signing_key)
+    writer.finish({"format": "kamerplanter-tenant-export/2", "source_tenant_key": "t-src"}, signing_key=signing_key)
     return buffer.getvalue()
 
 
@@ -869,16 +888,21 @@ class TestTheArchiveIsAuthenticated:
 
 
 class _CatalogueStore(_Store):
-    """A target whose catalogue holds exactly ``rows`` (``"<collection>/<key>"``); records every lookup."""
+    """A target whose catalogue holds exactly ``rows`` (``"<collection>/<key>"``); records every catalogue read."""
 
     def __init__(self, *rows: str) -> None:
         super().__init__()
         self.rows = set(rows)
-        self.asked: list[tuple[str, tuple[str, ...]]] = []
+        self.asked: list[str] = []
 
-    def existing_global_keys(self, collection: str, keys: list[str], *, any_row: bool = False) -> set[str]:
-        self.asked.append((collection, tuple(keys)))
-        return {key for key in keys if f"{collection}/{key}" in self.rows}
+    def shared_catalogue_rows(
+        self, collection: str, fields: list[str], *, any_row: bool = False
+    ) -> list[dict[str, Any]]:
+        self.asked.append(collection)
+        return _rows_of(self.rows, collection)
+
+
+_SEQUENCE_ENTRY = ("species/sp-known", "phase_sequences/seq", "phase_definitions/pd", "phase_sequence_entries/pse-1")
 
 
 class TestAPlantsPhaseMayBeASequenceEntry:
@@ -890,7 +914,7 @@ class TestAPlantsPhaseMayBeASequenceEntry:
     """
 
     def test_a_phase_the_target_has_as_a_sequence_entry_is_not_missing(self, world, monkeypatch) -> None:
-        store = _CatalogueStore("species/sp-known", "phase_sequence_entries/pse-1")
+        store = _CatalogueStore(*_SEQUENCE_ENTRY)
         service = world.build(store=store)
         monkeypatch.setattr(service, "import_archive", _imported)
 
@@ -900,7 +924,7 @@ class TestAPlantsPhaseMayBeASequenceEntry:
 
     def test_a_history_row_of_such_a_phase_is_not_missing_either(self, world, monkeypatch) -> None:
         """``phase_histories.phase_key`` holds the same key the transition wrote to the plant."""
-        store = _CatalogueStore("species/sp-known", "phase_sequence_entries/pse-1")
+        store = _CatalogueStore(*_SEQUENCE_ENTRY)
         service = world.build(store=store)
         monkeypatch.setattr(service, "import_archive", _imported)
         history = {
@@ -939,25 +963,29 @@ class TestProvenanceReferencesNeverRefuse:
     def test_a_missing_provenance_key_does_not_refuse_the_verification(self, world, monkeypatch) -> None:
         store = _CatalogueStore()
         service = world.build(store=store)
-        listed: list[list[str]] = []
+        listed: list[Any] = []
         real = service._catalogue_rows
 
-        def recording(needs: Any, **kwargs: Any) -> Any:
-            existing, missing = real(needs, **kwargs)
-            listed.append(missing)
-            return existing, missing
+        def recording(archive: Any, needs: Any) -> Any:
+            found, refusals = real(archive, needs)
+            listed.append(refusals)
+            return found, refusals
 
         monkeypatch.setattr(service, "_catalogue_rows", recording)
         monkeypatch.setattr(service, "import_archive", _imported)
 
-        finished = _run(service, _archive_bytes(locations=[self._BED]))
+        rows = shared_rows()
+        rows["bed_templates"]["tpl-gone"] = {"_key": "tpl-gone"}
+        rows["substrates"]["sub-gone"] = {"_key": "sub-gone", "type": "soil", "brand": "", "name_de": "Gone"}
+
+        finished = _run(service, _archive_bytes(locations=[self._BED], catalogue=lines(rows)))
 
         assert finished.status == "completed", finished.failure_entries
         # F-17: the pre-check and the started run each verify the archive once.
         assert listed == [[], []], "the verification must not list a provenance key as missing"
-        # F-32 review SCR-001: the document check validates the row as written, so the verification resolves the
-        # provenance keys too (in the same one pass, D7) - a key the target has must not be cleared there.
-        assert {asked[0] for asked in store.asked} >= {"bed_templates", "substrates"}
+        # F-32 review SCR-001: the document check validates the row as written, so the verification looks the
+        # provenance keys up too (in the same one pass, D7) - a key the target has must not be cleared there.
+        assert set(store.asked) >= {"bed_templates", "substrates"}
 
     def test_each_catalogue_check_reads_the_archive_once(self, world, monkeypatch) -> None:
         """D7: ``_catalogue_rows`` gets the ``(refusing, optional)`` pair of one ``_catalogue_needs`` pass."""
@@ -990,20 +1018,21 @@ class TestProvenanceReferencesNeverRefuse:
         assert finished.failure_entries == finished.missing_catalog_entries == ["species/sp-gone"]
 
     def test_a_provenance_key_is_still_resolved_against_the_target(self, world) -> None:
-        """Skipping the lookup would leave an existing system template out of ``existing`` and clear a valid key."""
+        """Skipping the lookup would leave an existing system template out of the result and clear a valid key."""
         from app.domain.engines.tenant_export_engine import read_tenant_archive
         from app.domain.engines.tenant_import_engine import TenantImportEngine
 
         store = _CatalogueStore("bed_templates/sys_bed_2x1")
         bed = {**self._BED, "template_key": "sys_bed_2x1"}
-        archive = read_tenant_archive(io.BytesIO(_archive_bytes(locations=[bed])))
+        rows = shared_rows()
+        rows["substrates"]["sub-gone"] = {"_key": "sub-gone", "type": "soil", "brand": "", "name_de": "Gone"}
+        archive = read_tenant_archive(io.BytesIO(_archive_bytes(locations=[bed], catalogue=lines(rows))))
         engine = TenantImportEngine(archive, target_tenant_key="t-new", member_accounts={})
 
-        existing, missing = world.build(store=store)._catalogue_rows(engine.catalogue_needs())
+        found, refusals = world.build(store=store)._catalogue_rows(archive, engine.catalogue_needs())
 
-        assert existing == {"bed_templates/sys_bed_2x1"} and missing == []
-        assert ("bed_templates", ("sys_bed_2x1",)) in store.asked
-        assert ("substrates", ("sub-gone",)) in store.asked
+        assert found == {"bed_templates/sys_bed_2x1": "sys_bed_2x1"} and refusals == []
+        assert set(store.asked) == {"bed_templates", "substrates"}
 
 
 class TestTheStepUpComesFirstAndNamesTheArchive:
@@ -1094,7 +1123,7 @@ class TestADeadImportIsSwept:
                 "_key": "imp-x",
                 "requested_by_user_key": "u-admin",
                 "status": "running",
-                "source_format": "kamerplanter-tenant-export/1",
+                "source_format": "kamerplanter-tenant-export/2",
                 "target_tenant_key": "t-half",
                 "upload_storage_key": "tenant-imports/imp-x.zip",
                 "requested_at": NOW,
@@ -1126,7 +1155,7 @@ def _archive_with_sites_part(data: bytes, *, compression: int) -> bytes:
         "tenant.json": {"rows": 1, "sha256": hashlib.sha256(tenant).hexdigest()},
         "collections/sites.jsonl": {"rows": 0, "sha256": hashlib.sha256(data).hexdigest()},
     }
-    manifest = json.dumps({"format": "kamerplanter-tenant-export/1", "source_tenant_key": "t-src", "files": files})
+    manifest = json.dumps({"format": "kamerplanter-tenant-export/2", "source_tenant_key": "t-src", "files": files})
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w") as out:
         out.writestr("manifest.json", manifest, compress_type=zipfile.ZIP_DEFLATED)
@@ -1228,7 +1257,7 @@ class TestTheSmallerRoundTwoFindings:
                 "requested_by_user_key": "u-admin",
                 "status": "cleanup_pending",
                 "failure_reason": "IMPORT_FAILED",
-                "source_format": "kamerplanter-tenant-export/1",
+                "source_format": "kamerplanter-tenant-export/2",
                 "target_tenant_key": "t-half",
                 "requested_at": NOW,
                 "updated_at": NOW,
@@ -2239,12 +2268,12 @@ class TestAnExportWithARowTheDataModelRefusesIsNotImportable:
         beats: list[str] = []
         real = service._require_readable_records
 
-        def counted(archive: Any, engine: Any, *, heartbeat: Any = None) -> None:
+        def counted(archive: Any, engine: Any, *, heartbeat: Any = None, **kwargs: Any) -> Any:
             def beat() -> None:
                 beats.append("beat")
                 heartbeat()
 
-            real(archive, engine, heartbeat=beat)
+            return real(archive, engine, heartbeat=beat, **kwargs)
 
         monkeypatch.setattr(service, "_require_readable_records", counted)
 
@@ -2274,7 +2303,7 @@ class TestTheUploadDecidesOnlyWhatNeedsNoArchive:
         assert (accepted.status, accepted.verified, accepted.source_format) == (
             "pending",
             None,
-            "kamerplanter-tenant-export/1",
+            "kamerplanter-tenant-export/2",
         )
         assert accepted.member_grants == [] and accepted.plan_key is None  # F-17: both come with the start
         assert world.storage.objects[accepted.upload_storage_key or ""] == _corrupt_zip()

@@ -243,7 +243,7 @@ def _confirmation_kept(db: StandardDatabase, cutoff: str) -> set[str]:
 _IMPORT_RECORD = {
     "requested_by_user_key": USER,
     "status": "awaiting_start",
-    "source_format": "kamerplanter-tenant-export/1",
+    "source_format": "kamerplanter-tenant-export/2",
 }
 
 

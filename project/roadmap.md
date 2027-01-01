@@ -850,7 +850,7 @@ Import; Vergleich der Inhalte gleichnamiger Einträge; Zusammenführen in einen
 bestehenden Garten.
 
 - [x] F-61 — Archiv kennt jeden Verweis im Garten (`tenant-archive-declared-references`) — außerhalb der Sprints, PR #3488
-- [ ] F-55 — Katalogeinträge mit eindeutigem Namen (`catalogue-natural-keys`) — Sprint 20, zuerst
+- [x] F-55 — Katalogeinträge mit eindeutigem Namen (`catalogue-natural-keys`) — Sprint 20, PR #3494
 - [ ] F-56 — Archiv nennt Katalogeinträge beim Namen (`tenant-archive-natural-keys`) — Sprint 20, nach F-55 und F-61
 - [ ] F-62 — Eigene Arten vollständig umziehen (`tenant-archive-own-species`) — Sprint 21, zuerst
 - [ ] F-57 — Verständliche Ablehnung beim Garten-Import (`tenant-import-refusal-guidance`) — Sprint 21

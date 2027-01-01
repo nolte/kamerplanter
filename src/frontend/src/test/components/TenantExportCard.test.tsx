@@ -288,6 +288,96 @@ describe('TenantExportCard (REQ-056 §8, #2138)', () => {
     expect(screen.queryByTestId('tenant-export-nulled-references-exp-clean')).toBeNull();
   });
 
+  it('warns that no import takes the archive until the entries are settled (F-56)', async () => {
+    listExports.mockResolvedValue([
+      {
+        ...COMPLETED,
+        catalogue_notes: [
+          { catalogue: 'nutrient_plans', name: 'Tomate & Co', reason: 'ambiguous_in_source' },
+          { catalogue: 'species', name: 'Capsicum rarum', reason: 'missing' },
+        ],
+      },
+      exportRecord({ key: 'exp-clean', status: 'completed', catalogue_notes: [] }),
+    ]);
+    const { container } = await renderCard();
+
+    const warning = await screen.findByTestId('tenant-export-catalogue-notes-exp-done');
+    expect(warning).toHaveTextContent('Lösche den Garten nicht');
+    expect(warning).toHaveTextContent('Jeder Import lehnt dieses Archiv ab');
+    expect(
+      within(warning)
+        .getAllByRole('listitem')
+        .map((entry) => entry.textContent),
+    ).toEqual([
+      'Nährstoffplan „Tomate & Co“: der Name ist mehrfach vergeben',
+      'Art „Capsicum rarum“: gehört einem anderen Garten und steht hier nicht im gemeinsamen Katalog',
+    ]);
+    expect(warning).not.toHaveTextContent('nutrient_plans');
+    expect(screen.queryByTestId('tenant-export-catalogue-notes-exp-clean')).toBeNull();
+    // The archive stays downloadable: another installation or a later one may take it.
+    expect(screen.getByTestId('download-tenant-export-exp-done')).toBeEnabled();
+    await expectNoA11yViolations(container);
+  });
+
+  it('warns about an archive in a format no import takes any more (F-56)', async () => {
+    listExports.mockResolvedValue([
+      { ...COMPLETED, format_outdated: true },
+      exportRecord({ key: 'exp-clean', status: 'completed', format_outdated: false }),
+    ]);
+    const { container } = await renderCard();
+
+    const warning = await screen.findByTestId('tenant-export-format-outdated-exp-done');
+    expect(warning).toHaveTextContent('Lösche den Garten nicht');
+    expect(warning).toHaveTextContent('Exportiere den Garten neu');
+    expect(screen.queryByTestId('tenant-export-format-outdated-exp-clean')).toBeNull();
+    await expectNoA11yViolations(container);
+  });
+
+  it('names a doubled entry once and counts what it does not list (F-56)', async () => {
+    const note = (name: string) => ({
+      catalogue: 'pests',
+      name,
+      reason: 'ambiguous_in_source' as const,
+    });
+    listExports.mockResolvedValue([
+      {
+        ...COMPLETED,
+        catalogue_notes: [
+          note('Doppelt'),
+          note('Doppelt'),
+          ...Array.from({ length: 24 }, (_, i) => note(`Pest ${i}`)),
+        ],
+      },
+    ]);
+    await renderCard();
+
+    const warning = await screen.findByTestId('tenant-export-catalogue-notes-exp-done');
+    const entries = within(warning)
+      .getAllByRole('listitem')
+      .map((entry) => entry.textContent);
+    expect(entries.filter((entry) => entry?.includes('Doppelt'))).toHaveLength(1);
+    expect(entries).toHaveLength(21);
+    expect(entries[entries.length - 1]).toBe('und 5 weitere Einträge');
+  });
+
+  it('says where an archive with entries of another garden can still be imported (F-56)', async () => {
+    listExports.mockResolvedValue([
+      {
+        ...COMPLETED,
+        counts: { omitted_edges: 2 },
+        catalogue_notes: [{ catalogue: 'species', name: 'Capsicum rarum', reason: 'missing' }],
+      },
+    ]);
+    await renderCard();
+
+    const warning = await screen.findByTestId('tenant-export-catalogue-notes-exp-done');
+    expect(warning).toHaveTextContent('gemeinsame Katalog der Zielinstallation');
+    expect(warning).not.toHaveTextContent('Jeder Import');
+    expect(screen.getByTestId('tenant-export-omitted-edges-exp-done')).toHaveTextContent(
+      '2 Verknüpfungen zu Arten oder Sorten anderer Gärten nicht',
+    );
+  });
+
   it('downloads a completed archive under its export file name', async () => {
     listExports.mockResolvedValue([COMPLETED]);
     downloadExport.mockResolvedValue(new Blob(['zip'], { type: 'application/zip' }));

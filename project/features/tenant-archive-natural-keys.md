@@ -1,7 +1,7 @@
 ---
 id: F-56
 title: Archiv nennt Katalogeinträge beim Namen
-status: ready
+status: in_progress
 roadmap_item: R-29
 sprint: 20
 created: 2026-12-31
@@ -58,23 +58,23 @@ Installation, die sie geschrieben hat. Der Garten muss neu exportiert werden.
 
 ## Acceptance criteria
 
-- [ ] **acceptance-1** Ein Garten lässt sich aus einer Installation in eine zweite, getrennt eingerichtete einspielen; Pflanzen, Phasen, Verläufe, Befunde, Substrate und Aufgaben zeigen dort dieselben Namen wie in der Quelle.
-- [ ] **acceptance-2** Bezeichnet eine Nummer im Ziel einen anderen Eintrag als in der Quelle, wird nie dieser andere Eintrag übernommen, weder in Feldern noch in Verknüpfungen.
-- [ ] **acceptance-3** Fehlt ein Eintrag im Ziel oder gibt es ihn dort mehrfach, endet die Vorprüfung mit einer Ablehnung, die ihn nennt; es entsteht kein Garten, und der Katalog des Ziels ist unverändert. Das gilt auch für eine Art oder Sorte, die ein anderer Garten freigegeben hat: Sie wird im gemeinsamen Katalog des Ziels gesucht; eine Freigabe entsteht nie.
-- [ ] **acceptance-4** Ist ein Name in der Quelle nicht eindeutig, gelingt der Export mit einem Hinweis auf den Eintrag; der Import dieses Archivs wird abgelehnt, bis der Admin den Eintrag in der Quelle geklärt hat und neu exportiert wurde.
-- [ ] **acceptance-5** Ein Archiv ohne Namen wird abgelehnt, auch in der Installation, die es geschrieben hat, mit der Aufforderung, den Garten neu zu exportieren.
-- [ ] **acceptance-6** Wurde ein Eintrag seit dem Export in derselben Installation umbenannt, findet der Import ihn trotzdem; ein anderer Eintrag, der inzwischen die alte Nummer trägt, wird nicht genommen.
-- [ ] **acceptance-7** Ein Herkunftsverweis ohne eindeutigen Treffer, etwa das Substrat eines Standorts, wird geleert und im Bericht gezählt statt abgelehnt; mit Treffer zeigt er auf den gleichnamigen Eintrag.
+- [x] **acceptance-1** Ein Garten lässt sich aus einer Installation in eine zweite, getrennt eingerichtete einspielen; Pflanzen, Phasen, Verläufe, Befunde, Substrate und Aufgaben zeigen dort dieselben Namen wie in der Quelle.
+- [x] **acceptance-2** Bezeichnet eine Nummer im Ziel einen anderen Eintrag als in der Quelle, wird nie dieser andere Eintrag übernommen, weder in Feldern noch in Verknüpfungen.
+- [x] **acceptance-3** Fehlt ein Eintrag im Ziel oder gibt es ihn dort mehrfach, endet die Vorprüfung mit einer Ablehnung, die ihn nennt; es entsteht kein Garten, und der Katalog des Ziels ist unverändert. Das gilt auch für eine Art oder Sorte, die ein anderer Garten freigegeben hat: Sie wird im gemeinsamen Katalog des Ziels gesucht; eine Freigabe entsteht nie.
+- [x] **acceptance-4** Ist ein Name in der Quelle nicht eindeutig, gelingt der Export mit einem Hinweis auf den Eintrag; der Import dieses Archivs wird abgelehnt, bis der Admin den Eintrag in der Quelle geklärt hat und neu exportiert wurde.
+- [x] **acceptance-5** Ein Archiv ohne Namen wird abgelehnt, auch in der Installation, die es geschrieben hat, mit der Aufforderung, den Garten neu zu exportieren.
+- [x] **acceptance-6** Wurde ein Eintrag seit dem Export in derselben Installation umbenannt, findet der Import ihn trotzdem; ein anderer Eintrag, der inzwischen die alte Nummer trägt, wird nicht genommen.
+- [x] **acceptance-7** Ein Herkunftsverweis ohne eindeutigen Treffer, etwa das Substrat eines Standorts, wird geleert und im Bericht gezählt statt abgelehnt; mit Treffer zeigt er auf den gleichnamigen Eintrag.
 
 ## Test hooks
 
-- **acceptance-1** — `tests/integration/test_tenant_import_foreign_installation.py:264` (strict xfail today) without the marker, extended by one reference per catalogue of the identity table — pending
-- **acceptance-2** — same file `:276` (strict xfail today) without the marker; case for an edge and for `soil_profile.substrate_key` — pending
-- **acceptance-3** — integration test: missing row, two rows; granted species and cultivar with and without a shared namesake in the target, no `tenant_has_access` edge written; catalogue compared before and after — pending
-- **acceptance-4** — integration test: duplicate name in the source, export `completed`, import refused although the target has exactly one row — pending
-- **acceptance-5** — unit test with a stored archive of format `/1` — pending
-- **acceptance-6** — integration test: rename in the same installation; delete and re-create under the same key with another `created_at` — pending
-- **acceptance-7** — `tests/integration/test_tenant_export_roundtrip.py` (REQ-056 AK-50) extended by a target row under another key — pending
+- **acceptance-1** — `tests/integration/test_tenant_import_foreign_installation.py`: `test_the_archive_imports_into_another_installation` (strict xfail before), `test_every_catalogue_is_reached_and_keeps_its_meaning` (one field and one edge per catalogue of the identity table) — passing locally 2026-12-31
+- **acceptance-2** — same file: `test_an_import_never_resolves_a_reference_to_another_row` (strict xfail before), `test_no_reference_follows_its_old_key_to_another_row` (fields, edges, `soil_profile.substrate_key`); `tests/unit/domain/engines/test_tenant_catalogue_names.py`: every declared reference shape — passing locally 2026-12-31
+- **acceptance-3** — `tests/integration/test_tenant_archive_catalogue_names.py`: missing, doubled, shared species and cultivar with and without a namesake, everything compared before and after — passing locally 2026-12-31
+- **acceptance-4** — `tests/integration/test_tenant_archive_catalogue_names.py`: `test_a_name_the_source_has_twice_exports_with_a_note_and_is_refused_everywhere` — passing locally 2026-12-31
+- **acceptance-5** — `tests/unit/domain/engines/test_tenant_catalogue_names.py`: `test_format_1_is_refused_with_the_request_to_export_again`; `tests/integration/test_tenant_archive_catalogue_names.py`: `test_an_uploaded_format_1_archive_is_refused`, `test_a_format_1_archive_checked_before_the_update_ends_at_its_start`; `src/frontend/src/test/components/TenantImportStatusCard.test.tsx` — passing locally 2026-12-31
+- **acceptance-6** — `tests/integration/test_tenant_archive_catalogue_names.py`: `test_a_renamed_entry_is_found_in_the_installation_that_wrote_the_archive`, `test_a_renamed_entry_whose_old_name_another_one_has_is_refused`, `test_another_entry_under_the_old_key_is_not_taken` — passing locally 2026-12-31
+- **acceptance-7** — `tests/integration/test_tenant_export_roundtrip.py`: `test_a_bed_whose_template_and_substrate_are_gone_imports_with_the_references_cleared` (REQ-056 AK-50, with a substrate under another key and a doubled one) — passing locally 2026-12-31
 
 ## Consistency notes
 
@@ -93,6 +93,8 @@ Eigene Lesung der Planung (develop `8a790b8a4`), ohne Testlauf:
 - **Abweichung in der Spec:** REQ-056 §8.4 Schritt 1, AK-34 und AK-50 beschreiben die Prüfung nach Schlüssel. Die Spec wird zuerst geändert.
 - **Neu seit dem Entwurf:** `EDGE_KEY_ATTRIBUTES` (#3468) verweist nur auf Datensätze des Archivs und ist nicht betroffen.
 - **Überschneidung:** F-17 (Vorprüfung), F-32 (Dokumentprüfung, nutzt `existing_global` beim Umschreiben) und F-33 sind `done`; ihre Kriterien bleiben gültig. F-55 und F-61 müssen vorher fertig sein. F-58 bringt eine neue Collection mit Artverweis; sie braucht nur ihre Deklaration.
+
+**Entscheidung der Hauptsession 2026-12-31 (Review, zu R7):** Der Name geht vor. Führen Name und Eintrag (gleiche Nummer, gleicher Anlagezeitpunkt) zu verschiedenen Zeilen, lehnt der Import ab und wählt keine. So kann es kommen, wenn zwei Installationen aus einer Sicherung stammen und eine den Eintrag umbenennt und seinen alten Namen neu vergibt.
 
 ## Risks
 

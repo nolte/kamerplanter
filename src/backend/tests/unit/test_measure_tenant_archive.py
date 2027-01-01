@@ -24,7 +24,7 @@ def _archive(path: Path, *, objects: int, object_bytes: int = 1024) -> Path:
     writer.write_lines("members.jsonl", [[{"user_key": "u1", "role": "lead"}]])
     for i in range(objects):
         writer.write_object(f"plant/2026/11/p{i}.jpg", os.urandom(object_bytes))
-    writer.finish({"format": "kamerplanter-tenant-export/1", "source_tenant_key": "t-src"})
+    writer.finish({"format": "kamerplanter-tenant-export/2", "source_tenant_key": "t-src"})
     path.write_bytes(buffer.getvalue())
     return path
 

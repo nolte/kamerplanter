@@ -364,7 +364,7 @@ def test_the_authorizer_admits_the_import_target_the_service_and_the_record_stat
         TenantImportView(
             request=TenantImportRequest(
                 requested_by_user_key="admin-1",
-                source_format="kamerplanter-tenant-export/1",
+                source_format="kamerplanter-tenant-export/2",
                 archive_sha256=digest,
                 requested_at=datetime(2026, 12, 6, 12, tzinfo=UTC),
             ),

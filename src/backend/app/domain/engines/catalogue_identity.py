@@ -10,6 +10,9 @@ catalogues that had no unique name, the fields that name a shared row instead. T
 * the seed loaders (:func:`comparison_key`).
 
 A row a garden owns has no identity here: gardens may use a name as often as they like.
+
+:data:`CATALOGUE_KEYS` adds the catalogues whose shared rows always had a unique name or a fixed key. A garden archive
+names every shared row it refers to by this table (F-56, :mod:`~app.domain.engines.tenant_catalogue_names`).
 """
 
 from __future__ import annotations
@@ -20,6 +23,8 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any, Literal
 
+from app.domain.calculators.scientific_name import normalize_scientific_name
+
 #: Stored on shared rows only: :func:`shared_identity` of the row. A sparse unique index spans it.
 IDENTITY_FIELD = "catalogue_identity"
 
@@ -28,6 +33,20 @@ SHIPPED_FIELD = "shipped_as"
 
 #: ``(collection, key) -> document``: how :func:`shared_identity` reads the rows a row refers to.
 Load = Callable[[str, str], Mapping[str, Any] | None]
+
+
+def comparison_key(text: object) -> str:
+    """How names are compared everywhere: letter case and blanks at the ends do not count."""
+    return "" if text is None else unicodedata.normalize("NFC", str(text)).strip().lower()
+
+
+def _botanical(text: object) -> str:
+    """A species is compared as its unique index compares it: the spelling of the hybrid sign does not count either."""
+    return normalize_scientific_name(comparison_key(text))
+
+
+def _exact(text: object) -> str:
+    return "" if text is None else str(text)
 
 
 @dataclass(frozen=True)
@@ -41,6 +60,8 @@ class KeyPart:
     through: tuple[str, str] | None = None
     #: Whether :func:`describe` says it; not for an enum value, which is a word of the code.
     spoken: bool = True
+    #: How two values of the field are compared; not for a reference.
+    compared: Callable[[object], str] = comparison_key
 
 
 @dataclass(frozen=True)
@@ -58,7 +79,15 @@ class NaturalKey:
     carries_tenant: bool = False
     #: ``(field, collection)`` steps to the row that owns this one. A row below a garden's row is the garden's.
     owner_through: tuple[tuple[str, str], ...] = ()
+    #: Whether a row that names no owner is a shared one of its own, instead of one nobody can place.
+    owner_optional: bool = False
+    #: The flag of the rows a seed ships under a fixed key; they are named by that key, whatever they are called. A
+    #: key that is a word counts as well: only a seed gives one, and rows from before #2221 may have lost the flag.
+    fixed_key_flag: str | None = None
 
+
+#: The part of a row that is named by its key, which is the same in every installation.
+_FIXED_KEY = KeyPart("_key", compared=_exact)
 
 _SPECIES = KeyPart("species_key", refers_to="species")
 _BY_NAME = ("name",)
@@ -125,36 +154,118 @@ NATURAL_KEYS: dict[str, NaturalKey] = {
 }
 
 
-def comparison_key(text: object) -> str:
-    """How names are compared everywhere: letter case and blanks at the ends do not count."""
-    return "" if text is None else unicodedata.normalize("NFC", str(text)).strip().lower()
+def _by_name(
+    *fields: str, compared: Callable[[object], str] = comparison_key, carries_tenant: bool = False
+) -> NaturalKey:
+    return NaturalKey(
+        parts=tuple(KeyPart(field, compared=compared) for field in fields),
+        resolved_by="rename",
+        name_field=fields[0],
+        named_by=fields,
+        carries_tenant=carries_tenant,
+    )
+
+
+def _by_key(*, carries_tenant: bool = False) -> NaturalKey:
+    return NaturalKey(parts=(_FIXED_KEY,), resolved_by="remove", carries_tenant=carries_tenant)
+
+
+#: Every catalogue a garden's row or edge may point into: the nine above and those that were unique before F-55.
+CATALOGUE_KEYS: dict[str, NaturalKey] = {
+    **NATURAL_KEYS,
+    "species": _by_name("scientific_name", compared=_botanical, carries_tenant=True),
+    "pests": _by_name("scientific_name"),
+    "diseases": _by_name("scientific_name"),
+    "botanical_families": _by_name("name"),
+    "treatments": _by_name("name"),
+    "phase_definitions": _by_name("name"),
+    "beneficials": _by_name("slug"),
+    "fertilizers": _by_name("product_name", "brand", carries_tenant=True),
+    "activities": _by_name("name", carries_tenant=True),
+    "workflow_templates": _by_name("name", carries_tenant=True),
+    "harvest_indicators": NaturalKey(
+        parts=(_SPECIES, KeyPart("indicator_type"), KeyPart("measurement_unit")),
+        resolved_by="remove",
+        owner_through=(("species_key", "species"),),
+        owner_optional=True,
+    ),
+    # A shipped type goes by its key, one an admin created by its name: its key is a number of this installation.
+    "location_types": NaturalKey(
+        parts=(KeyPart("name"),),
+        resolved_by="rename",
+        name_field="name",
+        named_by=_BY_NAME,
+        fixed_key_flag="is_system",
+    ),
+    "bed_templates": _by_key(carries_tenant=True),
+    "fish_species": _by_key(),
+    "hardiness_zones": _by_key(),
+    "overwintering_profile_templates": _by_key(),
+    "starter_kits": _by_name("kit_id"),
+    "external_sources": _by_name("source_key"),
+}
+
+
+def named_by_fixed_key(name: Mapping[str, Any]) -> bool:
+    """Whether a name of :func:`natural_name` is the row's own key."""
+    return set(name) == {_FIXED_KEY.field}
+
+
+def name_parts(collection: str, name: Mapping[str, Any]) -> tuple[KeyPart, ...] | None:
+    """The parts a name of *collection* consists of; ``None`` when its fields are not the declared ones."""
+    declared = CATALOGUE_KEYS[collection]
+    if declared.fixed_key_flag and named_by_fixed_key(name):
+        return (_FIXED_KEY,)
+    return declared.parts if set(name) == {part.field for part in declared.parts} else None
+
+
+def natural_name(collection: str, row: Mapping[str, Any], load: Load) -> dict[str, str]:
+    """The fields that name a row as they are stored: ``{field: text, or key of the row it refers to}``.
+
+    Says nothing about whose row it is; :func:`shared_identity` does.
+    """
+    declared = CATALOGUE_KEYS[collection]
+    key: str = str(row.get("_key") or "0")
+    fixed = declared.fixed_key_flag and (row.get(declared.fixed_key_flag) or not key.isdigit())
+    name: dict[str, str] = {}
+    for part in (_FIXED_KEY,) if fixed else declared.parts:
+        source: Mapping[str, Any] = row
+        if part.through is not None:
+            source = load(part.through[1], str(row.get(part.through[0]) or "")) or {}
+        name[part.field] = str(source.get(part.field) or "")
+    return name
+
+
+def name_identity(collection: str, name: Mapping[str, str]) -> str | None:
+    """The comparable form of a name; ``None`` for a name that says nothing."""
+    declared = CATALOGUE_KEYS[collection]
+    parts = name_parts(collection, name)
+    if parts is None:
+        return None
+    fixed = named_by_fixed_key(name)
+    if declared.named_by and not fixed and not any(comparison_key(name.get(field)) for field in declared.named_by):
+        return None
+    values = [name[part.field] if part.refers_to else part.compared(name[part.field]) for part in parts]
+    if not any(values):
+        return None
+    return json.dumps({_FIXED_KEY.field: values[0]} if fixed else values, ensure_ascii=False)
 
 
 def shared_identity(collection: str, row: Mapping[str, Any], load: Load) -> str | None:
     """The comparable natural key of a **shared** row; ``None`` for a garden's row and for one nothing names."""
-    declared = NATURAL_KEYS[collection]
+    declared = CATALOGUE_KEYS[collection]
     if declared.carries_tenant and row.get("tenant_key"):
         return None
-    if declared.named_by and not any(comparison_key(row.get(name)) for name in declared.named_by):
-        return None
     owner: Mapping[str, Any] = row
-    for field, parent_collection in declared.owner_through:
+    unowned = declared.owner_optional and not row.get(declared.owner_through[0][0])
+    for field, parent_collection in () if unowned else declared.owner_through:
         parent = load(parent_collection, str(owner.get(field) or ""))
         if parent is None:
             return None
         owner = parent
-    if declared.owner_through and owner.get("tenant_key"):
+    if declared.owner_through and not unowned and owner.get("tenant_key"):
         return None
-    values: list[str] = []
-    for part in declared.parts:
-        source: Mapping[str, Any] = row
-        if part.through is not None:
-            source = load(part.through[1], str(row.get(part.through[0]) or "")) or {}
-        value = source.get(part.field)
-        values.append(str(value or "") if part.refers_to else comparison_key(value))
-    if not any(values):
-        return None
-    return json.dumps(values, ensure_ascii=False)
+    return name_identity(collection, natural_name(collection, row, load))
 
 
 def _named(row: Any) -> str:

@@ -54,6 +54,11 @@ installation's HMAC signature; a foreign or unsigned archive is imported as *unv
 request says so). Roles never come from the archive: the admin confirms each mapped member's
 role and scopes.
 
+**Catalogue rows go by name** (REQ-056 §8.4, F-56, #3393): a key means another row in another installation. The
+export writes ``catalogue.jsonl`` with the name of every shared row the archive refers to, the import finds the row
+by it (:mod:`~app.domain.engines.tenant_catalogue_names`) and refuses one it does not find exactly once - before the
+garden is founded, and without ever writing the shared catalogue.
+
 **Quotas of the target plan** (REQ-056 §8.4 step 6, AK-46): the new tenant does not exist yet, so
 the archive is held against the plan the import founds it on (``EntitlementService.require_for_new_tenant``)
 — the members it will have (the mapped accounts and the owner), the bytes its attachments will hold
@@ -98,6 +103,7 @@ from collections.abc import AsyncIterator, Callable, Generator, Iterator
 from contextlib import closing
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from functools import partial
 from typing import IO, Any, cast
 
 import structlog
@@ -130,8 +136,15 @@ from app.common.exceptions import (
     ValidationError,
 )
 from app.common.log_privacy import log_subject, log_tenant
+from app.domain.engines.catalogue_identity import CATALOGUE_KEYS
 from app.domain.engines.membership_engine import MembershipEngine
 from app.domain.engines.storage.exif_stripper import UnreadableImageError
+from app.domain.engines.tenant_catalogue_names import (
+    CatalogueNamer,
+    CatalogueResolver,
+    SharedRows,
+    fields_read,
+)
 from app.domain.engines.tenant_document_check import (
     DOCUMENT_INVALID,
     DOCUMENT_INVALID_MESSAGE,
@@ -141,6 +154,7 @@ from app.domain.engines.tenant_document_check import (
 from app.domain.engines.tenant_export_engine import (
     ARCHIVE_FORMAT,
     ARCHIVE_STORAGE_CATEGORY,
+    CATALOGUE_NAME,
     EDGES_DIR,
     MEMBERS_NAME,
     READINGS_COLUMNS,
@@ -187,6 +201,7 @@ from app.domain.models.tenant_export import (
     IMPORT_CONFIRMATION_TTL,
     MAX_FAILURE_ENTRIES,
     PRECHECK_VALIDITY,
+    CatalogueRefusal,
     TenantArchive,
     TenantArchiveReadings,
     TenantExportOrigin,
@@ -217,6 +232,9 @@ _REFUSED = "Exporting a tenant requires the lead role and the management scope."
 
 #: States the management may export in (AK-27); a platform admin may in every state but ``deleted``.
 _MANAGEMENT_STATES = frozenset({TenantStatus.ACTIVE, TenantStatus.PENDING_DELETION})
+
+#: Catalogues whose rows a garden may share with another one (``tenant_has_access``, #1092).
+_GRANTABLE = frozenset({"species", "cultivars"})
 
 #: Rows read per query and written per transaction.
 PAGE_SIZE = 500
@@ -667,7 +685,7 @@ class TenantExportService:
                 return self._fail_export(claimed, "internal_error")
             size = target.tell()
             try:
-                self._require_importable(target, heartbeat=lambda: self._beat(claimed))
+                notes = self._require_importable(target, heartbeat=lambda: self._beat(claimed))
             except TenantArchiveError as exc:
                 logger.info("tenant_export.not_importable", tenant=log_tenant(claimed.tenant_key), code=exc.code)
                 return self._fail_export(claimed, "not_importable", detail=str(exc), entries=exc.entries)
@@ -697,6 +715,8 @@ class TenantExportService:
                 "storage_key": storage_key,
                 "size_bytes": size,
                 "counts": counts,
+                "catalogue_notes": _kept_refusals(notes),
+                "archive_format": ARCHIVE_FORMAT,
                 "completed_at": done,
                 "expires_at": done + self._retention,
                 "updated_at": done,
@@ -729,7 +749,9 @@ class TenantExportService:
             },
         )
 
-    def _require_importable(self, archive_file: IO[bytes], *, heartbeat: Callable[[], object] | None = None) -> None:
+    def _require_importable(
+        self, archive_file: IO[bytes], *, heartbeat: Callable[[], object] | None = None
+    ) -> list[CatalogueRefusal]:
         """Read the finished archive as the import of this installation would (REQ-056 §8.3 v1.14, AK-51).
 
         The import's own reader with the import's own bounds (:meth:`_read_archive` — entries, manifest and
@@ -742,6 +764,11 @@ class TenantExportService:
         that refuses: the message names the violated limit, the entries what is refused (``<collection>/<key>: <field
         path>``, never a value). The parsed archive is discarded at once.
 
+        **One exception** (F-56 acceptance-4, #3393): a shared catalogue row the archive names and an import would
+        refuse - a name several rows have, a row of an own species, a granted species without a namesake in the
+        shared catalogue - ends no export, because only an admin can settle it. It is returned, and the finished
+        export states it. A reference to a row that is not there at all still ends the run.
+
         Objects are streamed (``keep_objects=False``, #3140): each is decompressed in chunks, its checksum and
         length checked, its bytes dropped — the same verdict as the import's, without holding the archive's
         photos in the worker's memory. Not covered: the import's image decoding (:meth:`_with_stored_bodies`),
@@ -751,7 +778,7 @@ class TenantExportService:
         archive = self._read_archive(archive_file, keep_objects=False)
         engine = self._checked_records(archive)
         self._check_objects(archive)
-        self._require_readable_records(archive, engine, heartbeat=heartbeat)
+        return self._require_readable_records(archive, engine, heartbeat=heartbeat, reading_back=True)
 
     async def write_archive(
         self,
@@ -774,18 +801,24 @@ class TenantExportService:
             parents = {p.collection for e in TenantExportEngine.exported_entries() for p in e.parents}
             attachments: list[dict[str, Any]] = []
             history = _History(self._store, tenant_key, present)
-            for entry in TenantExportEngine.exported_entries():
+            used = _CatalogueUse()
+            # Last, because which of them travel depends on the species the other rows refer to.
+            for entry in sorted(
+                TenantExportEngine.exported_entries(), key=lambda e: e.collection == "garden_phase_targets"
+            ):
                 if entry.collection not in present:
                     continue
                 keys: list[str] = []
                 writer.write_lines(
                     f"collections/{entry.collection}.jsonl",
-                    self._pages(entry, tenant_key, parent_keys, keys, attachments, history, beat, exported_ids),
+                    self._pages(entry, tenant_key, parent_keys, keys, attachments, history, beat, exported_ids, used),
                 )
                 exported_ids.update(f"{entry.collection}/{key}" for key in keys)
                 if entry.collection in parents:
                     parent_keys[entry.collection] = keys
-            self._write_edges(writer, exported_ids, beat)
+            omitted_edges = self._write_edges(writer, exported_ids, beat, tenant_key=tenant_key, used=used)
+            writer.write_lines(CATALOGUE_NAME, [self._names_of(used, exported_ids, tenant_key)])
+            beat()
             writer.write_lines(MEMBERS_NAME, [self._members_of(tenant_key)])
             readings = self._write_readings(writer, tenant_key, beat)
             await self._write_objects(writer, tenant_key, attachments, beat)
@@ -811,6 +844,8 @@ class TenantExportService:
             counts = writer.finish(manifest, signing_key=self._signing_key)
             if history.emptied:
                 counts["nulled_references"] = history.emptied
+            if omitted_edges:
+                counts["omitted_edges"] = omitted_edges
             return counts
         except BaseException:
             writer.abort()
@@ -826,33 +861,80 @@ class TenantExportService:
         history: _History,
         beat: Callable[[], None],
         exported_ids: set[str],
+        used: _CatalogueUse,
     ) -> Iterator[list[dict[str, Any]]]:
-        """The tenant's rows of *entry*, page by page, as the archive carries them; records keys and attachments."""
+        """The tenant's rows of *entry*, page by page, as the archive carries them; records keys, attachments and
+        the catalogue rows they refer to."""
         for page in self._store.iter_tenant_rows(
             entry, tenant_key=tenant_key, parent_keys=parent_keys, page_size=PAGE_SIZE
         ):
             if entry.collection == "garden_phase_targets":
-                page = self._targets_of_carried_species(page, exported_ids)
+                page = self._targets_of_carried_species(page, exported_ids | used.ids("species"))
             keys.extend(str(doc["_key"]) for doc in page)
             if entry.collection == "attachments":
                 attachments.extend(page)
             beat()
             rows = [archive_document(doc, collection=entry.collection) for doc in page]
-            yield history.settled(entry.collection, rows)
+            settled = history.settled(entry.collection, rows)
+            used.collect(entry.collection, settled)
+            yield settled
 
     def _targets_of_carried_species(self, page: list[dict[str, Any]], exported_ids: set[str]) -> list[dict[str, Any]]:
-        """REQ-003 §3a - only own targets whose species is in the archive or in the global catalogue.
+        """REQ-003 §3a - only own targets whose species travels with the garden or is in the shared catalogue.
 
-        A species the garden only borrowed (share still open or revoked) or that is gone reaches no target
-        installation, and its values apply to no plant there; carried, they would end the export as not importable.
-        The inventory lists the species before their targets, so the tenant's own are in *exported_ids*.
+        *exported_ids* holds the species the archive carries and those its other rows refer to: these are looked up by
+        name in the target (F-56), and their targets go with them. A species of another garden that nothing here
+        refers to stays behind with its targets: carried, they alone could make the archive unimportable.
         """
         borrowed = {str(row["species_key"]) for row in page if f"species/{row['species_key']}" not in exported_ids}
         catalogue = self._store.existing_global_keys("species", sorted(borrowed))
         return [row for row in page if row["species_key"] not in borrowed - catalogue]
 
-    def _write_edges(self, writer: TenantArchiveWriter, exported_ids: set[str], beat: Callable[[], None]) -> None:
-        """Every edge with both ends in the archive, or one end in it and the other a global catalogue row."""
+    def _shared_rows(self) -> SharedRows:
+        """This installation's shared catalogue rows, each catalogue read once when first asked for."""
+        catalogues = TenantExportEngine.global_catalogues()
+        return SharedRows(
+            lambda collection: self._store.shared_catalogue_rows(
+                collection, fields_read(collection), any_row=collection in catalogues
+            )
+        )
+
+    def _granted_row(self, tenant_key: str, collection: str, key: str) -> dict[str, Any] | None:
+        """A species or cultivar another garden shares with *tenant_key*; anything else is nobody's to name."""
+        if collection not in _GRANTABLE:
+            return None
+        return self._store.granted_catalogue_row(collection, key, fields_read(collection), tenant_key=tenant_key)
+
+    def _names_of(self, used: _CatalogueUse, exported_ids: set[str], tenant_key: str) -> list[dict[str, Any]]:
+        """``catalogue.jsonl``: the name of every catalogue row the archive refers to and does not carry (F-56)."""
+        namer = CatalogueNamer(
+            self._shared_rows(),
+            granted=partial(self._granted_row, tenant_key),
+            own=lambda collection, key: f"{collection}/{key}" in exported_ids,
+        )
+        for (targets, catalogues), keys in sorted(used.keys.items()):
+            for key in sorted(keys):
+                if not any(f"{target}/{key}" in exported_ids for target in targets):
+                    namer.add(catalogues, key)
+        return [entry.model_dump(mode="json") for entry in namer.entries]
+
+    def _write_edges(
+        self,
+        writer: TenantArchiveWriter,
+        exported_ids: set[str],
+        beat: Callable[[], None],
+        *,
+        tenant_key: str,
+        used: _CatalogueUse,
+    ) -> int:
+        """Every edge with both ends in the archive, or one end in it and the other a catalogue row it can name.
+
+        Returns how many were left out because they lead to another garden's species or cultivar that no record of the
+        garden refers to: like its targets (:meth:`_targets_of_carried_species`), such an edge alone could make the
+        archive unimportable.
+        """
+        omitted = 0
+        referred_to = used.ids("species") | used.ids("cultivars")
         catalogues = TenantExportEngine.global_catalogues()
         hybrid = TenantExportEngine.HYBRID_CATALOGUES
         exported_ids = exported_ids | TenantExportEngine.run_history_owners(exported_ids)
@@ -874,18 +956,35 @@ class TenantExportService:
                 for collection, keys in foreign_hybrid.items()
                 for key in self._store.existing_global_keys(collection, sorted(keys))
             }
+            granted = {
+                f"{collection}/{key}"
+                for collection, keys in foreign_hybrid.items()
+                for key in keys
+                if f"{collection}/{key}" not in global_ids
+                and self._granted_row(tenant_key, collection, key) is not None
+            }
+            global_ids |= granted & referred_to
             for edge in candidates:
                 ends_ok = True
                 for end in ("_from", "_to"):
                     end_id = str(edge[end])
                     collection = _split_id(end_id)[0]
-                    if end_id in exported_ids or collection in catalogues or end_id in global_ids:
+                    if end_id in exported_ids:
+                        continue
+                    known = collection in catalogues or end_id in global_ids
+                    if known and collection not in TenantExportEngine.UNNAMED_CATALOGUES:
                         continue
                     ends_ok = False
                 if ends_ok:
                     kept.append(archive_document(edge))
+                    for end in ("_from", "_to"):
+                        if str(edge[end]) not in exported_ids:
+                            used.add_end(str(edge[end]))
+                elif (granted - referred_to) & {str(edge["_from"]), str(edge["_to"])}:
+                    omitted += 1
             beat()
             writer.write_lines(f"{EDGES_DIR}{edge_collection}.jsonl", [kept])
+        return omitted
 
     def _write_readings(self, writer: TenantArchiveWriter, tenant_key: str, beat: Callable[[], None]) -> int:
         """``timeseries/readings.csv``: the tenant's readings, streamed (REQ-056 §8.3); the rows written.
@@ -1149,6 +1248,7 @@ class TenantExportService:
                 "failure_reason": None,
                 "failure_entries": [],
                 "missing_catalog_entries": [],
+                "catalogue_refusals": [],
                 "completed_at": None,
                 "updated_at": now,
             },
@@ -1367,7 +1467,7 @@ class TenantExportService:
             # run verifies the stored original upload, so an object is stripped once, never twice in a row.
             archive = self._with_stored_bodies(archive)
         except TenantArchiveError as exc:
-            raise TenantImportRefusedError(exc.code, str(exc), exc.entries) from exc
+            raise _refused(exc) from exc
         level = self._store.migration_level()
         if archive.source_migration and level and archive.source_migration > level:
             raise TenantImportRefusedError(
@@ -1377,7 +1477,7 @@ class TenantExportService:
         try:
             self._require_readable_records(archive, engine, heartbeat=heartbeat)
         except TenantArchiveError as exc:
-            raise TenantImportRefusedError(exc.code, str(exc), exc.entries) from None
+            raise _refused(exc) from None
         return archive
 
     @staticmethod
@@ -1394,31 +1494,42 @@ class TenantExportService:
         return engine
 
     def _require_readable_records(
-        self, archive: TenantArchive, engine: TenantImportEngine, *, heartbeat: Callable[[], object] | None = None
-    ) -> None:
-        """The catalogue rows the archive names exist, and the data model accepts every row as the import writes it.
+        self,
+        archive: TenantArchive,
+        engine: TenantImportEngine,
+        *,
+        heartbeat: Callable[[], object] | None = None,
+        reading_back: bool = False,
+    ) -> list[CatalogueRefusal]:
+        """Find the catalogue rows the archive names, and hold every row as the import writes it against the model.
 
         One call, shared by the import's verification and the export's read-back (#3204), so both refuse the same
         rows with the same entries (``IMPORT_DOCUMENT_INVALID``, :meth:`TenantImportEngine.validate_models`).
         F-32 review SCR-001: the document check needs the catalogue rows the write resolves against - with an empty
         set the rewrite would clear every catalogue reference. So the provenance references are resolved too (one
         pass, D7). An attachment row is checked with the facts of its object (:func:`_object_facts`); *archive* is
-        the one whose objects the import stores, or the read-back's, which kept only their sizes.
+        the one whose objects the import stores, or the read-back's, which kept only their sizes. *reading_back*
+        returns the rows the archive names and an import would refuse instead of raising
+        (:meth:`_require_importable`); for the document check they stand for themselves.
         """
-        existing, missing = self._catalogue_rows(engine.catalogue_needs())
-        if missing:
-            raise TenantArchiveError(
-                "IMPORT_MISSING_CATALOG_ENTRIES",
-                "The archive points at catalogue entries this installation does not have.",
-                entries=missing,
-            )
+        needs = engine.catalogue_needs()
+        catalogue, refusals = self._catalogue_rows(archive, needs)
+        noted: list[CatalogueRefusal] = []
+        if reading_back:
+            named = {(entry.collection, entry.key) for entry in archive.catalogue}
+            noted = [refusal for refusal, ids in refusals if ids & named]
+            refusals = [(refusal, ids) for refusal, ids in refusals if not ids & named]
+            catalogue = {f"{collection}/{key}": key for collection, key in named} | catalogue
+        if refusals:
+            raise _catalogue_refused([refusal for refusal, _ in refusals])
 
         def finish(collection: str, row: dict[str, Any]) -> dict[str, Any]:
             if collection != "attachments":
                 return row
             return _object_facts(row, archive.objects, engine.target_tenant_key, streamed=archive.object_sizes)
 
-        engine.validate_models(existing_global=existing, heartbeat=heartbeat, finish=finish)
+        engine.validate_models(catalogue=catalogue, heartbeat=heartbeat, finish=finish)
+        return noted
 
     def _check_objects(self, archive: TenantArchive) -> None:
         """Every object belongs to an attachment row of the archive and has a type the target accepts (SEC-010)."""
@@ -1452,40 +1563,28 @@ class TenantExportService:
             )
 
     def _catalogue_rows(
-        self,
-        needs: tuple[dict[str, set[str]], dict[str, set[str]]],
-        *,
-        resolve_optional: bool = True,
-    ) -> tuple[set[str], list[str]]:
-        """``(existing "<collection>/<key>", missing "<collection>/<key>")`` of every catalogue row referenced.
+        self, archive: TenantArchive, needs: tuple[dict[str, set[str]], dict[str, set[str]]]
+    ) -> tuple[dict[str, str], list[tuple[CatalogueRefusal, set[tuple[str, str]]]]]:
+        """Find every catalogue row the archive refers to by the name it gives it (F-56, #3393).
 
-        *needs* is :meth:`TenantImportEngine.catalogue_needs` - ``(refusing, optional)`` from one pass over the
-        archive (D7). Provenance references (#2528, the optional half) are resolved too - an existing system row
-        must land in ``existing`` or the rewrite would clear a valid key - but a missing one is not a refusal: the
-        rewrite clears and counts it. A caller that only wants ``missing`` passes ``resolve_optional=False`` and
-        skips the lookups whose answer it would discard.
+        Returns ``"<collection>/<archive key>" -> "<key here>"`` and, for each reference that has no place here, the
+        refusal with the ``(collection, archive key)`` it may mean. *needs* is
+        :meth:`TenantImportEngine.catalogue_needs` - ``(refusing, optional)`` from one pass over the archive (D7).
+        Provenance references (#2528, the optional half) are looked up too, but one without a place here is no
+        refusal: the rewrite clears and counts it.
         """
-        existing: set[str] = set()
-        missing: list[str] = []
-        catalogues = TenantExportEngine.global_catalogues()
-        refusing_needs, optional_needs = needs
-        requirements: list[tuple[dict[str, set[str]], bool]] = [(refusing_needs, True)]
-        if resolve_optional:
-            requirements.append((optional_needs, False))
+        resolver = CatalogueResolver(archive.catalogue, self._shared_rows(), own_name=_own_names(archive))
+        refusals: list[tuple[CatalogueRefusal, set[tuple[str, str]]]] = []
         needed: dict[str, set[str]]
-        targets: str
-        for needed, refusing in requirements:
-            for targets, keys in needed.items():
-                found: set[str] = set()
-                for collection in targets.split("|"):
-                    # I10 — no row of a pure catalogue is a tenant's: a legacy ``tenant_key`` stamp on one
-                    # (v0004, kept on operator-created harvest indicators by v0070) is not ownership.
-                    hits = self._store.existing_global_keys(collection, sorted(keys), any_row=collection in catalogues)
-                    existing.update(f"{collection}/{key}" for key in hits)
-                    found |= hits
-                if refusing:
-                    missing.extend(f"{targets.split('|')[0]}/{key}" for key in sorted(keys - found))
-        return existing, sorted(missing)
+        for needed, refusing in zip(needs, (True, False), strict=True):
+            targets: str
+            for targets, keys in sorted(needed.items()):
+                collections = targets.split("|")
+                for key in sorted(keys):
+                    refusal = resolver.resolve(collections, key)
+                    if refusal is not None and refusing:
+                        refusals += [(refusal, {(collection, key) for collection in collections})]
+        return resolver.targets, refusals
 
     def _resolve_member_mapping(
         self, member_mapping: dict[str, dict[str, Any]], *, archive_members: set[str]
@@ -1605,7 +1704,7 @@ class TenantExportService:
         except _ImportTakenOverError:
             return self._taken_over(import_key)
         except TenantImportRefusedError as exc:
-            ended = self._fail_import(claimed, exc.error_code, entries=_reasons(exc))
+            ended = self._fail_import(claimed, exc.error_code, entries=_reasons(exc), catalogue=_refused_rows(exc))
             await self._delete_upload_of_ended(ended, upload_key)
             return ended
         except _UploadMissingError:
@@ -1690,7 +1789,12 @@ class TenantExportService:
             # §8.4 step 6 — the target plan admits fewer bytes or photos than the archive holds, or the plan was
             # lowered since the start (checked before the founding; the members once more after it); a mapped
             # account or the starter no longer qualifies (SEC-003).
-            return self._return_to_start(claimed, exc.error_code, entries=_reasons(exc))
+            if exc.error_code == "IMPORT_FORMAT_OUTDATED":
+                # Pre-checked before an update: no start of this archive can succeed any more (F-56).
+                ended = self._fail_import(claimed, exc.error_code)
+                await self._delete_upload_of_ended(ended, upload_key)
+                return ended
+            return self._return_to_start(claimed, exc.error_code, entries=_reasons(exc), catalogue=_refused_rows(exc))
         except Exception as exc:  # noqa: BLE001 - recorded; the rollback removed what the run wrote
             logger.error("tenant_import.failed", error_type=type(exc).__name__)
             return self._return_to_start(claimed, "IMPORT_FAILED")
@@ -1835,6 +1939,7 @@ class TenantExportService:
         code: str,
         *,
         entries: list[str] | None = None,
+        catalogue: list[CatalogueRefusal] | None = None,
         cleanup_pending_tenant: str | None = None,
     ) -> TenantImportRequest | None:
         """End the request ``failed`` — or ``cleanup_pending`` with the tenant's key when a rollback left rows.
@@ -1861,6 +1966,7 @@ class TenantExportService:
             "failure_reason": code,
             "failure_entries": listed,
             "missing_catalog_entries": listed if code == "IMPORT_MISSING_CATALOG_ENTRIES" else [],
+            "catalogue_refusals": _kept_refusals(catalogue),
             "target_tenant_key": cleanup_pending_tenant if pending else None,
             "completed_at": None if pending else now,
             "updated_at": now,
@@ -1884,7 +1990,12 @@ class TenantExportService:
         return ended
 
     def _return_to_start(
-        self, request: TenantImportRequest, code: str, *, entries: list[str] | None = None
+        self,
+        request: TenantImportRequest,
+        code: str,
+        *,
+        entries: list[str] | None = None,
+        catalogue: list[CatalogueRefusal] | None = None,
     ) -> TenantImportRequest | None:
         """A started run failed and founded nothing: ``awaiting_start`` again, with its code (F-17 acceptance-6).
 
@@ -1894,7 +2005,7 @@ class TenantExportService:
         (:meth:`_fail_import`) and is startable once the sweep has erased it.
         """
         if self._still_importing_target(request):
-            return self._fail_import(request, code, entries=entries)
+            return self._fail_import(request, code, entries=entries, catalogue=catalogue)
         listed = _failure_entries(entries)
         returned = self._imports.transition(
             request.key or "",
@@ -1904,6 +2015,7 @@ class TenantExportService:
                 "failure_reason": code,
                 "failure_entries": listed,
                 "missing_catalog_entries": listed if code == "IMPORT_MISSING_CATALOG_ENTRIES" else [],
+                "catalogue_refusals": _kept_refusals(catalogue),
                 "target_tenant_key": None,
                 "member_grants": [],
                 "phase": None,
@@ -2012,18 +2124,17 @@ class TenantExportService:
                 founder_scopes=list(owner_grant.admin_scopes) if owner_grant is not None else None,
                 tenant_key=tenant_key,
             )
-            existing_global, missing = self._catalogue_rows(engine.catalogue_needs())
-            if missing:
-                raise TenantImportRefusedError(
-                    "IMPORT_MISSING_CATALOG_ENTRIES", "catalogue entries vanished during the import", missing
-                )
+            # Once more: the catalogue may have changed since the verification.
+            catalogue, refusals = self._catalogue_rows(archive, engine.catalogue_needs())
+            if refusals:
+                raise _refused(_catalogue_refused([refusal for refusal, _ in refusals]))
             beat()
             report: dict[str, int] = {}
             for collection in TenantExportEngine.exported_collections():
                 documents = archive.collections.get(collection, [])
                 for start in range(0, len(documents), PAGE_SIZE):
                     batch = [
-                        engine.remap_document(collection, document, existing_global=existing_global)
+                        engine.remap_document(collection, document, catalogue=catalogue)
                         for document in documents[start : start + PAGE_SIZE]
                     ]
                     if collection == "attachments":
@@ -2040,7 +2151,7 @@ class TenantExportService:
                 remapped = [
                     rewritten
                     for edge in edges
-                    if (rewritten := engine.remap_edge(edge, existing_global=existing_global)) is not None
+                    if (rewritten := engine.remap_edge(edge, catalogue=catalogue)) is not None
                 ]
                 for start in range(0, len(remapped), PAGE_SIZE):
                     keys = self._store.insert_documents(name, remapped[start : start + PAGE_SIZE])
@@ -2507,7 +2618,9 @@ class TenantExportService:
         if code != "IMPORT_ABANDONED" and claimed.upload_storage_key and claimed.started_by_user_key:
             # F-17 acceptance-6 — the half tenant of a failed start is gone and the upload is still stored: the
             # record is startable again, as after a run that rolled back cleanly.
-            returned = self._return_to_start(claimed, code, entries=claimed.failure_entries)
+            returned = self._return_to_start(
+                claimed, code, entries=claimed.failure_entries, catalogue=claimed.catalogue_refusals
+            )
             if returned is None or returned.status != "awaiting_start":
                 # Another writer took the record meanwhile, or its tenant is still importing: not this sweep's.
                 return False
@@ -2658,6 +2771,85 @@ def _failure_entries(entries: list[str] | None) -> list[str]:
     return kept
 
 
+def is_format_outdated(request: TenantExportRequest) -> bool:
+    """Whether the finished archive has a format no import takes any more; one without a stated format is format 1."""
+    return request.status == "completed" and request.archive_format != ARCHIVE_FORMAT
+
+
+def _kept_refusals(refusals: list[CatalogueRefusal] | None) -> list[dict[str, Any]]:
+    """The catalogue rows a record keeps, bounded like :func:`_failure_entries`: the names are the archive's."""
+    kept: list[dict[str, Any]] = []
+    budget = _MAX_FAILURE_ENTRIES_BYTES
+    for refusal in (refusals or [])[:MAX_FAILURE_ENTRIES]:
+        name = _failure_text(refusal.name, _MAX_FAILURE_ENTRY_CHARS)
+        size = len(name.encode("utf-8")) + len(refusal.catalogue)
+        if size > budget:
+            break
+        budget -= size
+        kept.append({**refusal.model_dump(), "name": name})
+    return kept
+
+
+def _refused_rows(exc: KamerplanterError) -> list[CatalogueRefusal]:
+    return exc.catalogue if isinstance(exc, TenantImportRefusedError) else []
+
+
+def _refused(exc: TenantArchiveError) -> TenantImportRefusedError:
+    return TenantImportRefusedError(exc.code, str(exc), exc.entries, catalogue=exc.catalogue)
+
+
+def _catalogue_refused(refusals: list[CatalogueRefusal]) -> TenantArchiveError:
+    """The refusal of an archive that names catalogue rows without a place here."""
+    entries = sorted(f"{refusal.catalogue}/{refusal.name}" for refusal in refusals)
+    if all(refusal.reason in ("ambiguous", "ambiguous_in_source", "name_reused") for refusal in refusals):
+        return TenantArchiveError(
+            "IMPORT_AMBIGUOUS_CATALOG_ENTRIES",
+            "The archive points at catalogue entries whose name is not unique.",
+            entries=entries,
+            catalogue=refusals,
+        )
+    return TenantArchiveError(
+        "IMPORT_MISSING_CATALOG_ENTRIES",
+        "The archive points at catalogue entries this installation does not have.",
+        entries=entries,
+        catalogue=refusals,
+    )
+
+
+def _own_names(archive: TenantArchive) -> Callable[[str, str], str | None]:
+    """What a record of *archive* is called (its key when it has no name); ``None`` for a row it does not carry."""
+    names: dict[tuple[str, str], str] = {}
+    for collection in CATALOGUE_KEYS:
+        name_field = CATALOGUE_KEYS[collection].name_field or "_key"
+        row: dict[str, Any]
+        for row in archive.collections.get(collection, []):
+            names[collection, str(row["_key"])] = str(row.get(name_field) or row["_key"])
+    return lambda collection, key: names.get((collection, key))
+
+
+class _CatalogueUse:
+    """The catalogue rows the rows and edges of one export refer to: ``(targets, catalogues among them) -> keys``."""
+
+    def __init__(self) -> None:
+        self.keys: dict[tuple[tuple[str, ...], tuple[str, ...]], set[str]] = {}
+
+    def collect(self, collection: str, rows: list[dict[str, Any]]) -> None:
+        for row in rows:
+            for reference, key, holder in TenantExportEngine.references_in(collection, row):
+                catalogues = TenantExportEngine.catalogue_targets(reference, holder)
+                if catalogues:
+                    targets = TenantExportEngine.targets_of(reference, holder)
+                    self.keys.setdefault((targets, catalogues), set()).add(key)
+
+    def add_end(self, document_id: str) -> None:
+        collection, _, key = document_id.partition("/")
+        self.keys.setdefault(((collection,), (collection,)), set()).add(key)
+
+    def ids(self, collection: str) -> set[str]:
+        """``"<collection>/<key>"`` of every row referred to in *collection* alone."""
+        return {f"{collection}/{key}" for key in self.keys.get(((collection,), (collection,)), ())}
+
+
 def _shown_type(mime: str) -> str:
     """A stated MIME type as a failure entry prints it: as stated when it has the shape of one, else a label."""
     if not mime:
@@ -2666,7 +2858,12 @@ def _shown_type(mime: str) -> str:
 
 
 def _reasons(exc: KamerplanterError) -> list[str]:
-    """The entries a refusal names (``details[].reason``) — its message when it lists none."""
+    """The entries a refusal names (``details[].reason``) — its message when it lists none.
+
+    An outdated archive names nothing beyond its code, so its record carries no English sentence as an entry.
+    """
+    if exc.error_code == "IMPORT_FORMAT_OUTDATED":
+        return []
     return [str(detail["reason"]) for detail in exc.details if "reason" in detail]
 
 
