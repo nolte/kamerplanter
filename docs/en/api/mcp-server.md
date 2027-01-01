@@ -181,7 +181,7 @@ Because the role applies per garden, the same key can write in your own garden a
 ## Tool Catalog (current state)
 
 !!! note "Partially available: tool scope"
-    74 tools are implemented, which covers reading fairly thoroughly, plus the five diary-analysis tools (see [Diary Analysis: External Agents](#diary-analysis-external-agents)) and the eight tools of the growth-phase layer (see [Growth Phases and Lifecycle](#growth-phases-and-lifecycle)). For the remaining **writing**, gaps remain: setup macros for apartment/growbox/outdoor garden, bulk plant creation, changing and deleting sites and locations, and writing back a harvest (`record_harvest`) or an applied treatment (`apply_treatment`). Expansion is a documented follow-up.
+    76 tools are implemented, which covers reading fairly thoroughly, plus the five diary-analysis tools (see [Diary Analysis: External Agents](#diary-analysis-external-agents)) and the eight tools of the growth-phase layer (see [Growth Phases and Lifecycle](#growth-phases-and-lifecycle)). For the remaining **writing**, gaps remain: setup macros for apartment/growbox/outdoor garden, bulk plant creation, changing and deleting sites and locations, and writing back a harvest (`record_harvest`) or an applied treatment (`apply_treatment`). Expansion is a documented follow-up.
 
 !!! info "New: what an analysis agent can write back"
     Five tools were added that externally operated analysis agents needed. Each one ships paired with the read tool that finds its result again — a write no read tool surfaces afterwards counts as a defect here:
@@ -224,7 +224,7 @@ Because the role applies per garden, the same key can write in your own garden a
 | `list_substrate_batches` / `get_substrate_batch` | A substrate's mixed batches with their pH/EC history and cycle count. This is what makes a plant's `substrate_batch_key` resolvable |
 | `check_batch_reusability` | Whether *this* batch may be reused — a decision from its own history, not a catalogue fact — and which treatments it needs first |
 | `set_plant_substrate` | Set a plant's substrate and/or batch **without touching any other field**. The only previous path was the full-replacement `PUT`, which erased the location, cultivar, name and — with some irony — the batch reference itself |
-| `get_location` | A location's own properties — type, climate zone, frost exposure. `list_plants_at_location` returns the plants and never the location, and whether a bed is frost-exposed decides which medium belongs there |
+| `get_location` | A location's own properties — type, area, light, frost exposure; the hardiness zone and the frost dates belong to the site above it (`get_site`). `list_plants_at_location` returns the plants and never the location, and whether a bed is frost-exposed decides which medium belongs there |
 | `list_overwintering_profiles` | Overwintering profiles: protection method, storage conditions, timing |
 | `list_starter_kits` | Starter kits for getting going; a kit without a toxicity warning is not an all-clear |
 | `list_phase_definitions` | Growth-phase definitions behind the lifecycle logic — the individual building blocks, not the sequences |
@@ -234,6 +234,8 @@ Because the role applies per garden, the same key can write in your own garden a
 | `get_species_lifecycle` | A species' lifecycle: annual or perennial, whether it dies after flowering (monocarpic) or flowers again (polycarpic), life expectancy, dormancy requirement |
 | `get_plant_phase_status` | A plant's phase state: days in phase, next phase, cycle number, whether a harvest is scheduled — plus a `phase_state` that tells "never started", "stuck in an unresolvable phase", "between cycles" and "running" apart |
 | `get_plant_phase_history` | A plant's phase history with the reason, date and actual duration of each transition |
+| `list_sites` | List your sites (apartment, garden, greenhouse …) with key, name and type — including those without plants. Paged with `offset`/`limit` (at most 100); the answer names the total (`total`) |
+| `get_site` | Read one site: type, timezone, area, hardiness zone and frost dates with their origin, Ice Saints date and water profile. What is not stored is `null` (see [Reading a site](#reading-a-site)). A site of another garden counts as not found |
 | `list_hardiness_zones` | Hardiness zones with their temperature ranges |
 | `search_glossary` | Look up domain terms from the glossary (VPD, EC, safety interval …) |
 | `search_plant_knowledge` | Search the knowledge base (RAG) — returns **citable** source references with a score, so a rationale can name where it came from. Tenant-independent; only the query itself leaves the instance |
@@ -249,6 +251,18 @@ Because the role applies per garden, the same key can write in your own garden a
 | `list_pending_diary_analyses` | Work queue of diary entries marked for AI analysis — no free text, no images (see [Diary Analysis: External Agents](#diary-analysis-external-agents)) |
 | `get_diary_entry` | One diary entry with its plant context, without image data |
 | `get_diary_entry_photos` | A diary entry's photos as image content blocks — the only tool in the palette that returns anything other than text |
+
+### Reading a site {#reading-a-site}
+
+`get_site` tells what you entered apart from what nobody entered:
+
+- **`null` means: not stored.** An agent should then ask instead of assuming a value. This also covers an area of `0` and ion values of `0` in the tap water (alkalinity, general hardness, calcium, magnesium, chlorine, chloramine): Kamerplanter stores `0` when the field was left empty.
+- **`is_form_preset: true`** on a water profile means it holds exactly the values the form starts with. Most likely nobody measured them.
+- **`timezone_is_default: true`** means the timezone is `UTC`, as on every new site.
+- **Frost dates** count by month and day. Their origin is `manual` (entered), `zone` (reference value of the hardiness zone) or `null` (unknown).
+
+!!! info "Where you live stays in Kamerplanter"
+    `get_site` does not return your coordinates, only whether they are set (`has_coordinates`). The free text of the climate zone, the source note of the tap water, the weather sources and the garden plan are missing from the answer as well. The agent does see the site's **name**: do not put your address in it.
 
 ### Write tools (`mcp.write`)
 
