@@ -54,6 +54,7 @@ import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import RequiresConnectivity from '@/components/common/RequiresConnectivity';
 import { useTenantPermissions } from '@/hooks/useTenantPermissions';
 import { useApiError } from '@/hooks/useApiError';
+import { useRunWateringError } from '@/hooks/useRunWateringError';
 import { useAbortableLoad } from '@/hooks/useAbortableLoad';
 import { useWateringVolumeSuggestion } from '@/hooks/useWateringVolumeSuggestion';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
@@ -112,6 +113,7 @@ export default function PlantingRunDetailPage() {
   const dispatch = useAppDispatch();
   const notification = useNotification();
   const { handleError } = useApiError();
+  const { handleError: handleWateringError } = useRunWateringError();
   // Only `DELETE /planting-runs/{key}` is lead-only
   // (`require_permission(PLANTING_RUN, DELETE)`); batch-remove, detach and the
   // nutrient-plan unlink are UPDATE routes and stay grower-writable (#1467).
@@ -552,7 +554,7 @@ export default function PlantingRunDetailPage() {
       );
       loadWateringData();
     } catch (err) {
-      handleError(err);
+      handleWateringError(err);
     } finally {
       setQuickConfirming(null);
     }

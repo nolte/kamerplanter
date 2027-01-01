@@ -18,7 +18,7 @@ import FormRow from '@/components/form/FormRow';
 import FormActions from '@/components/form/FormActions';
 import HelpTooltip from '@/components/common/HelpTooltip';
 import { useNotification } from '@/hooks/useNotification';
-import { useApiError } from '@/hooks/useApiError';
+import { useRunWateringError } from '@/hooks/useRunWateringError';
 import { confirmWatering } from '@/api/endpoints/wateringConfirm';
 import type { WateringConfirmResponse } from '@/api/types';
 
@@ -57,7 +57,7 @@ export default function WateringConfirmDialog({
   const fullScreen = useMediaQuery(theme.breakpoints.down('sm'));
   const { t } = useTranslation();
   const notification = useNotification();
-  const { handleError } = useApiError();
+  const { handleError } = useRunWateringError();
   const [saving, setSaving] = useState(false);
   const [result, setResult] = useState<WateringConfirmResponse | null>(null);
 
