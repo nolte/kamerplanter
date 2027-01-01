@@ -12,6 +12,7 @@ from app.data_access.arango.tenant_scope import (
     tenant_union_predicate,
     tenant_union_with_grants_predicate,
 )
+from app.data_access.arango.transactions import StreamTransaction
 from app.domain.calculators.scientific_name import normalize_scientific_name
 from app.domain.interfaces.species_repository import ISpeciesRepository
 from app.domain.models.species import Cultivar, Species
@@ -508,6 +509,22 @@ class ArangoSpeciesRepository(BaseArangoRepository[Species], ISpeciesRepository)
         )
         cursor = self._db.aql.execute(query, bind_vars=query_vars)
         return [Cultivar(**self._from_doc(doc)) for doc in cursor]
+
+    @staticmethod
+    def cultivars_watered_by_phase(txn: StreamTransaction, phases: list[dict[str, str]]) -> list[str]:
+        """The ids of all cultivars with watering days for one of ``phases`` (``species_key``, ``name``), for a count.
+
+        System context: the platform admin who removes a duplicated phase must learn that watering days would be lost,
+        in whichever garden. The caller only counts the ids; no cultivar and no garden may be shown from them.
+        """
+        query = f"""
+        FOR gone IN @phases
+          FOR doc IN {col.CULTIVARS}
+            FILTER doc.species_key == gone.species_key
+            FILTER HAS(doc.phase_watering_overrides || {{}}, gone.name)
+            RETURN DISTINCT doc._id
+        """
+        return list(txn.aql.execute(query, bind_vars={"phases": phases}))
 
     def create_cultivar(self, cultivar: Cultivar) -> Cultivar:
         created = self._cultivars.create(cultivar)

@@ -17,6 +17,7 @@ from app.data_access.arango.collection_entity_names import COLLECTION_ENTITY_MOD
 from app.data_access.arango.graph_edges import edges_touching, remove_edges
 from app.data_access.arango.query_builder import aql_field
 from app.data_access.arango.species_phases import phase_names_of_species
+from app.data_access.arango.species_repository import ArangoSpeciesRepository
 from app.data_access.arango.transactions import StreamTransaction, stream_transaction
 from app.domain.engines.catalogue_identity import (
     IDENTITY_FIELD,
@@ -74,15 +75,21 @@ FOR phase IN {col.GROWTH_PHASES}
   RETURN {{ species_key: lifecycle.species_key, name: phase.name }}
 """
 
-#: The rows that name one of those phases by its name, once the species has no phase of that name any more: a garden's
-#: own targets (REQ-003 §3a) and control profiles (F-60), the watering days of a cultivar, also of a shared one, and the
-#: dormant tasks that wait for the phase, by the rule of ``get_dormant_tasks_for_phase``. Every other field that
-#: holds a phase name is decided in ``tests/unit/guards/test_phase_name_references_are_decided.py``.
+#: Those of ``@phases`` whose species has no phase of that name any more.
 #: Bound with an empty ``@tenant_key``: the species of a shared row is a shared one.
-_ROWS_WITHOUT_PHASE = f"""
+_LOST_PHASES = f"""
 FOR gone IN @phases
   {phase_names_of_species("gone.species_key")}
   FILTER gone.name NOT IN phase_names
+  RETURN gone
+"""
+
+#: The rows that name one of the lost phases by its name: a garden's own targets (REQ-003 §3a) and control profiles
+#: (F-60), and the dormant tasks that wait for the phase, by the rule of ``get_dormant_tasks_for_phase``. The watering
+#: days of cultivars are read by ``ArangoSpeciesRepository.cultivars_watered_by_phase``. Every other field that
+#: holds a phase name is decided in ``tests/unit/guards/test_phase_name_references_are_decided.py``.
+_ROWS_NAMING_PHASE = f"""
+FOR gone IN @phases
   FOR id IN UNION_DISTINCT(
     (FOR target IN {col.GARDEN_PHASE_TARGETS}
       FILTER target.species_key == gone.species_key AND target.phase_name == gone.name
@@ -95,11 +102,7 @@ FOR gone IN @phases
       FILTER (task.trigger_phase_override == null ? task.trigger_phase : task.trigger_phase_override) == gone.name
       LET plant = DOCUMENT("{col.PLANT_INSTANCES}", task.entity_key)
       FILTER plant != null AND plant.removed_on == null AND plant.species_key == gone.species_key
-      RETURN task._id),
-    (FOR cultivar IN {col.CULTIVARS}
-      FILTER cultivar.species_key == gone.species_key
-      FILTER HAS(cultivar.phase_watering_overrides || {{}}, gone.name)
-      RETURN cultivar._id)
+      RETURN task._id)
   )
     RETURN DISTINCT id
 """
@@ -218,7 +221,10 @@ class ArangoCatalogueDuplicateRepository(ICatalogueDuplicateRepository):
             self._remove(txn, targets)
             # Some rows name a phase by its name: only what is left tells whether they lose it. Raising
             # here undoes the removal.
-            referring.update(txn.aql.execute(_ROWS_WITHOUT_PHASE, bind_vars={"phases": phases, "tenant_key": ""}))
+            lost = list(txn.aql.execute(_LOST_PHASES, bind_vars={"phases": phases, "tenant_key": ""}))
+            if lost:
+                referring.update(txn.aql.execute(_ROWS_NAMING_PHASE, bind_vars={"phases": lost}))
+                referring.update(ArangoSpeciesRepository.cultivars_watered_by_phase(txn, lost))
             if referring:
                 raise CatalogueEntryInUseError(entity, len(referring))
 

@@ -41,9 +41,9 @@ class ArangoGardenPhaseTargetRepository(BaseArangoRepository[GardenPhaseTargets]
 
     def get_readable_for_phase(
         self, species_key: str, phase_name: str, *, tenant_key: str
-    ) -> GardenPhaseTargets | None:
+    ) -> tuple[GardenPhaseTargets | None, frozenset[str]]:
         doc = self._row_of_phase(species_key, phase_name, tenant_key)
-        return self._readable(doc) if doc else None
+        return (self._readable(doc), unreadable_targets(doc)) if doc else (None, frozenset())
 
     def _readable(self, doc: dict[str, Any]) -> GardenPhaseTargets:
         broken = unreadable_targets(doc)

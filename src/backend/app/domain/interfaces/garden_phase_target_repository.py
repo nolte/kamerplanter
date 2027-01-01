@@ -14,9 +14,11 @@ class IGardenPhaseTargetRepository(ABC):
     @abstractmethod
     def get_readable_for_phase(
         self, species_key: str, phase_name: str, *, tenant_key: str
-    ) -> GardenPhaseTargets | None:
-        """Like :meth:`get_for_phase`, without the stored values that are not valid: what a member starts from who
-        changes the record. :meth:`change` removes those values."""
+    ) -> tuple[GardenPhaseTargets | None, frozenset[str]]:
+        """Like :meth:`get_for_phase`, without the stored values that are not valid, and the names of those.
+
+        For the pages on which a member sees and repairs the record. :meth:`change` resets the values left out.
+        """
 
     @abstractmethod
     def list_for_species(self, species_key: str, *, tenant_key: str) -> list[GardenPhaseTargets]:

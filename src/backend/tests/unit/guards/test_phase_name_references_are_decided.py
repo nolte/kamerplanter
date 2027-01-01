@@ -6,16 +6,16 @@ targets were covered by hand (F-55); control profiles, the watering days of a cu
 
 The scan reads every model under ``app/domain/models`` and takes each field with ``phase`` in its name that can hold
 text, except keys. Each one is decided in :data:`DECIDED`; one that is held is also in :data:`HELD_IN` and in the part
-of the query that reads its collection. Held are the rows of gardens, and shared cultivars: their watering days would be
-lost the same way, in every garden.
+of the queries that reads its collection. Held are the rows of gardens, and shared cultivars: their watering days would
+be lost the same way, in every garden.
 
 Its limits:
 
 * A phase name in a field that is not called so, in a free-form dictionary, in a raw row without a model, or on an edge
   (``has_phase_sequence.entry_overrides``) is not seen.
 * Whether a written reason is (still) true is not checked, also not when a new reader of the field appears.
-* The query is searched for the names of the collection and the field, not run: whether it finds the row, and only that
-  one, is tested in ``tests/integration/test_catalogue_duplicates_admin.py``.
+* The queries are searched for the names of the collection and the field, not run: whether they find the row, and only
+  that one, is tested in ``tests/integration/test_catalogue_duplicates_admin.py``.
 * It is about removing duplicated shared rows alone. A phase that a garden or the platform deletes or renames on another
   way is not covered.
 """
@@ -27,11 +27,13 @@ import pkgutil
 import re
 from collections.abc import Iterable
 from typing import Any, get_args
+from unittest.mock import MagicMock
 
 from pydantic import BaseModel
 
 import app.domain.models as models
-from app.data_access.arango.catalogue_duplicate_repository import _ROWS_WITHOUT_PHASE
+from app.data_access.arango.catalogue_duplicate_repository import _ROWS_NAMING_PHASE
+from app.data_access.arango.species_repository import ArangoSpeciesRepository
 
 _HELD = "held: the removal is refused while a row names the phase"
 _NO_SPECIES = "a general phase name, matched against the phases of any species; no species' phase is meant"
@@ -125,15 +127,24 @@ def test_every_field_that_names_a_phase_is_decided() -> None:
 
     assert not (found - DECIDED.keys()), (
         f"names a phase by its name: {sorted(found - DECIDED.keys())}. If the row means a phase of a species, "
-        "add it to _ROWS_WITHOUT_PHASE (catalogue_duplicate_repository.py) and mark it held; otherwise say why not."
+        "add it to _ROWS_NAMING_PHASE (catalogue_duplicate_repository.py) and mark it held; otherwise say why not."
     )
     assert not (DECIDED.keys() - found), f"decided but gone, remove: {sorted(DECIDED.keys() - found)}"
 
 
+def _cultivar_query() -> str:
+    txn = MagicMock()
+    txn.aql.execute.return_value = []
+    ArangoSpeciesRepository.cultivars_watered_by_phase(txn, [])
+    query: str = txn.aql.execute.call_args.args[0]
+    return query
+
+
 def test_a_held_field_is_in_the_query() -> None:
     assert HELD_IN.keys() == {name for name, reason in DECIDED.items() if reason == _HELD}
-    # Each loop of the query by the collection it reads.
-    loops = dict(re.findall(r"\bFOR \w+ IN (\w+)\b(.*?)(?=\bFOR \w+ IN\b|\Z)", _ROWS_WITHOUT_PHASE, re.DOTALL))
+    queries = _ROWS_NAMING_PHASE + _cultivar_query()
+    # Each loop of the queries by the collection it reads.
+    loops = dict(re.findall(r"\bFOR \w+ IN (\w+)\b(.*?)(?=\bFOR \w+ IN\b|\Z)", queries, re.DOTALL))
     for name, collection in HELD_IN.items():
         assert re.search(rf"\.{name.rsplit('.', 1)[1]}\b", loops.get(collection, "")), name
 

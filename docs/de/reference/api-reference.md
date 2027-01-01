@@ -2167,7 +2167,7 @@ Die Antwort enthält die geltenden Ziele und zusätzlich:
 | `day_too_warm`, `night_too_warm` | Der Abstand zwischen Tag und Nacht ist zu groß |
 | `phase_not_found` | Die Art hat keine Phase dieses Namens mehr; alle Ziele sind `null` |
 | `species_not_available` | Die Art ist gelöscht, oder dein Garten darf sie nicht mehr sehen; alle Ziele sind `null` |
-| `targets_unreadable` | Ein gespeicherter Datensatz hinter den Zielen ist fehlerhaft; `reason` nennt ihn und die Felder. Alle Ziele sind `null`. Ist es dein eigener Datensatz, behebt ihn jede Änderung an den [Zielen der Phase](#eigene-phasenziele): Der ungültige Wert wird zurückgesetzt |
+| `targets_unreadable` | Ein gespeicherter Datensatz hinter den Zielen ist fehlerhaft; `reason` nennt ihn und die Felder. Alle Ziele sind `null`. Ist es dein eigener Datensatz, behebt ihn jede Änderung an den [Zielen der Phase](#eigene-phasenziele): Der ungültige Wert wird zurückgesetzt. Wäre die Nacht dadurch nicht kühler als der Tag, antwortet die Änderung mit `422`; setze dann eine der beiden Temperaturen mit |
 
 Ein nicht zugeordnetes Profil nimmt mit `PUT` weiter Zielwerte an; ein Zielwert `null` wird dort ignoriert, der gespeicherte Wert bleibt. Schickst du `species_key` und `phase_name`, ist es zugeordnet: Die gespeicherten Zielwerte fallen endgültig weg. Notiere sie vorher. Eine Zuordnung kannst du ändern, aber nicht entfernen.
 

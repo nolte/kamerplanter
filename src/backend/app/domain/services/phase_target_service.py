@@ -83,7 +83,8 @@ class PhaseTargetService:
 
         ``growth_phase`` is the catalogue phase the caller matched by the rule of ``growth_phase_of``; ``None`` = the
         catalogue has no unambiguous one. Own values of a species the garden may no longer read, or of a phase the
-        species no longer has, do not apply.
+        species no longer has, do not apply. A stored value that is not valid counts as not set, so the page on which
+        a member repairs it opens; :meth:`find_targets` reports it instead, for a device that is to follow it.
         """
         catalogue = (
             self._phases.get_requirement_profile(growth_phase.key)
@@ -103,7 +104,7 @@ class PhaseTargetService:
         A stored value that is not valid counts as not set: a member opens the phase to set it again.
         """
         repo = self._require_species(species_key, tenant_key)
-        own = repo.get_readable_for_phase(species_key, phase_name, tenant_key=tenant_key)
+        own, _dropped = repo.get_readable_for_phase(species_key, phase_name, tenant_key=tenant_key)
         exists = self.phase_exists(species_key, phase_name, tenant_key=tenant_key)
         if not exists and own is None:
             raise NotFoundError("GrowthPhase", phase_name)
@@ -147,10 +148,15 @@ class PhaseTargetService:
         Raises:
             NotFoundError: the garden may not read the species, or the species has no such phase. Values left over
                 from a phase or a species that is gone can still be reset, not extended.
-            ValidationError: with the change the night would not be cooler than the day.
+            ValidationError: with the change, or with the temperature it resets, the night would not be cooler than
+                the day. Both values are named, and setting either one settles it.
         """
         repo = self._target_repo()
-        stored = repo.get_readable_for_phase(species_key, phase_name, tenant_key=tenant_key) if tenant_key else None
+        stored, dropped = (
+            repo.get_readable_for_phase(species_key, phase_name, tenant_key=tenant_key)
+            if tenant_key
+            else (None, frozenset())
+        )
         sets_a_value = any(value is not None for value in changes.values())
         if stored is None or not changes or sets_a_value:
             # A garden may always take back what it stored, also for a species it can no longer read.
@@ -160,7 +166,8 @@ class PhaseTargetService:
             raise NotFoundError("GrowthPhase", phase_name)
         before = stored or GardenPhaseTargets(tenant_key=tenant_key, species_key=species_key, phase_name=phase_name)
         wanted = before.with_changes(changes)
-        if exists and changes.keys() & _TEMPERATURES:
+        # Writing resets the dropped values, and a temperature that falls back to the catalogue can break the pair too.
+        if exists and changes and (changes.keys() | dropped) & _TEMPERATURES:
             self._refuse_a_night_not_cooler(self._view(species_key, phase_name, wanted, exists, tenant_key).resolved)
         if changes and not (stored is None and wanted.is_empty):
             stored = repo.change(species_key, phase_name, changes, tenant_key=tenant_key)
@@ -202,7 +209,7 @@ class PhaseTargetService:
             return None
         if readable_species(self._species, species_key, tenant_key) is None:
             return None
-        own = self._targets.get_for_phase(species_key, phase_name, tenant_key=tenant_key)
+        own, _dropped = self._targets.get_readable_for_phase(species_key, phase_name, tenant_key=tenant_key)
         # Without own values there is nothing to rule out, so the phase names are not asked for.
         return own if own and self.phase_exists(species_key, phase_name, tenant_key=tenant_key) else None
 

@@ -315,6 +315,10 @@ _BROKEN = {
 }
 
 
+def _break(db: Any, values: dict[str, Any]) -> None:
+    db.collection("garden_phase_targets").update_match({"species_key": "tomato"}, values)
+
+
 @pytest.mark.parametrize("broken", _BROKEN.values(), ids=_BROKEN.keys())
 @pytest.mark.parametrize("names_the_field", [True, False], ids=["same field", "other field"])
 def test_an_unreadable_record_is_repaired_by_a_new_value(
@@ -339,6 +343,59 @@ def test_an_unreadable_record_is_repaired_by_a_new_value(
     own = {name: row[name] for name in row if name in (*TARGET_FIELDS, "no_vpd_target")}
     assert own == {"photoperiod_hours": 16, **change}
     assert _hours(client, db, _plant(db, "p1", "tomato", "gp-tomato")) == (16, "garden")
+
+
+@pytest.mark.parametrize("broken", _BROKEN.values(), ids=_BROKEN.keys())
+def test_the_plant_page_opens_with_an_unreadable_record_and_saving_repairs_it(
+    client: TestClient, db: Any, broken: dict[str, Any]
+) -> None:
+    """The dialog that sets the value again is opened from that page, so the page must not fail over the record."""
+    plant = _plant(db, "p1", "tomato", "gp-tomato")
+    _set(client, {"photoperiod_hours": 16})
+    _break(db, broken)
+
+    assert _hours(client, db, plant) == (16, "garden")
+    _set(client, {"humidity_day_percent": 55})
+
+    (row,) = db.collection("garden_phase_targets").all()
+    assert not broken.keys() & row.keys()
+    assert _hours(client, db, plant) == (16, "garden")
+
+
+def test_the_page_and_the_planner_agree_on_light_hours_that_are_not_valid(client: TestClient, db: Any) -> None:
+    plant = _plant(db, "p1", "tomato", "gp-tomato")
+    _set(client, {"photoperiod_hours": 16})
+    _break(db, {"photoperiod_hours": 99})
+    assert _hours(client, db, plant) == (18, "catalogue")
+
+
+@pytest.mark.parametrize(
+    "change",
+    [{"humidity_day_percent": 55}, {"humidity_day_percent": None}, {"temperature_night_c": 31}],
+    ids=["sets another field", "resets another field", "sets the night"],
+)
+def test_a_reset_that_leaves_a_night_warmer_than_the_day_is_refused(
+    client: TestClient, db: Any, change: dict[str, Any]
+) -> None:
+    """Own day 99 is not valid; without it the catalogue's 25 stands beside the own night of 30."""
+    db.collection("requirement_profiles").update({"_key": "rp-tomato", "temperature_day_c": 25.0})
+    _set(client, {"temperature_day_c": 32, "temperature_night_c": 30})
+    _break(db, {"temperature_day_c": 99})
+    (before,) = db.collection("garden_phase_targets").all()
+    url = "/api/v1/t/garden/species/tomato/phase-targets/phase"
+
+    refused = client.patch(url, params={"phase_name": "vegetative"}, json=change)
+
+    assert refused.status_code == 422, refused.text
+    (detail,) = refused.json()["details"]
+    night = change.get("temperature_night_c", 30)
+    assert (detail["code"], detail["value"], detail["reference_value"]) == ("NIGHT_NOT_COOLER", night, 25)
+    assert detail["reason"] == f"The night ({night} °C, garden) must be cooler than the day (25 °C, catalogue)."
+    assert db.collection("garden_phase_targets").all().next() == before
+
+    _set(client, {**change, "temperature_night_c": 18})
+    (row,) = db.collection("garden_phase_targets").all()
+    assert (row.get("temperature_day_c"), row["temperature_night_c"]) == (None, 18)
 
 
 def test_a_reset_removes_an_unreadable_record(client: TestClient, db: Any) -> None:
@@ -395,3 +452,23 @@ def test_the_watering_suggestion_still_reads_the_catalogues_volume(client: TestC
 
     assert (before.volume_ml, before.source) == (777, "phase_requirement_profile")
     assert after == before
+
+
+@pytest.mark.parametrize(
+    "broken",
+    [*_BROKEN.values(), {"temperature_day_c": 99}, {"humidity_day_percent": -5}, {"photoperiod_hours": 99}],
+    ids=[*_BROKEN.keys(), "day temperature", "day humidity", "light hours"],
+)
+def test_an_unreadable_own_value_never_gives_more_water(client: TestClient, db: Any, broken: dict[str, Any]) -> None:
+    """The volume is the catalogue's, and no own value has a part in it: not more than with a hot, dry own climate,
+    and not more than without own values."""
+    _plant(db, "p1", "tomato", "gp-tomato")
+    without_own = get_watering_service().suggest_volume("p1", tenant_key=_TENANT)
+    _set(client, {"temperature_day_c": 34, "humidity_day_percent": 30})
+    with_valid = get_watering_service().suggest_volume("p1", tenant_key=_TENANT)
+    _break(db, broken)
+
+    suggested = get_watering_service().suggest_volume("p1", tenant_key=_TENANT)
+
+    assert suggested.volume_ml <= min(without_own.volume_ml, with_valid.volume_ml) == 777
+    assert suggested.source == "phase_requirement_profile"

@@ -1730,10 +1730,12 @@ Pflanze, die noch in dieser Phase steht (die Art hat eine andere Phasensequenz b
 **Art nicht mehr lesbar** (Freigabe entzogen, Art gelöscht). Eigene Werte wirken nicht. Der Garten kann sie nur noch
 zurücksetzen, und zwar über die API, weil die Seite der Art nicht erreichbar ist; ohne eigenen Datensatz bleibt es bei 404.
 
-**Ungültiger gespeicherter Wert** (außerhalb der Grenzen, zwei Aussagen zum VPD). Beim Lesen und Ändern der eigenen
-Ziele zählt er als nicht gesetzt, damit ein Mitglied ihn neu setzen kann. Die nächste Änderung der Phase, gleich an
-welchem Feld, setzt ihn zurück; gültige Werte bleiben. Bis dahin nennt ein Steuerprofil das Problem
-`targets_unreadable` (REQ-018 §2).
+**Ungültiger gespeicherter Wert** (außerhalb der Grenzen, zwei Aussagen zum VPD). Auf der Pflanzenseite, beim Lesen und
+beim Ändern der eigenen Ziele zählt er als nicht gesetzt, damit ein Mitglied ihn neu setzen kann. Die nächste Änderung
+der Phase, gleich an welchem Feld, setzt ihn zurück; gültige Werte bleiben. Fällt dabei eine Temperatur auf den
+Katalogwert zurück und wäre die Nacht dann nicht kühler als der Tag, wird die Änderung mit `NIGHT_NOT_COOLER` abgelehnt,
+bis das Paar stimmt. Das Katalogvolumen der Gießempfehlung hängt von keinem eigenen Wert ab, ein ungültiger erhöht es
+also nicht. Bis zur Änderung nennt ein Steuerprofil das Problem `targets_unreadable` (REQ-018 §2).
 
 **Schnittstelle** (unter `/api/v1/t/{tenant_slug}`): `GET /species/{key}/phase-targets` listet die Phasen mit eigenen
 Werten; `GET` und `PATCH /species/{key}/phase-targets/phase?phase_name=…` lesen und ändern eine Phase, `null` setzt
