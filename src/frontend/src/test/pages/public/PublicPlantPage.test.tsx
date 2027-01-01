@@ -114,7 +114,8 @@ describe('a profile that can be seen', () => {
       '/api/v1/public/media/avatar',
     );
     expect(screen.getByTestId('public-footer')).toHaveTextContent('Erstellt mit Kamerplanter');
-    expect(document.title).toBe('Mona');
+    // Title and robots follow in an effect, which may run after the profile is on the page.
+    await waitFor(() => expect(document.title).toBe('Mona'));
   });
 
   it('tells no other site where a visitor came from', async () => {
@@ -160,7 +161,9 @@ describe('a profile that can be seen', () => {
     async (allow_indexing, robots) => {
       serve(() => HttpResponse.json({ ...PLANT, allow_indexing }));
       await open();
-      expect(document.querySelector('meta[name="robots"]')).toHaveAttribute('content', robots);
+      await waitFor(() =>
+        expect(document.querySelector('meta[name="robots"]')).toHaveAttribute('content', robots),
+      );
     },
   );
 
