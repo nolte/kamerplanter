@@ -107,6 +107,16 @@ Below the upload the import page shows the list of all pre-checks and imports (s
 !!! info "Change for anyone calling the API directly"
     You no longer send the mapping (`member_mapping`) and the plan (`plan_key`) with the upload, but with the start (`POST /api/v1/admin/platform/tenant-imports/<import-key>/start`, as JSON). An upload that still sends either field gets `422 VALIDATION_ERROR` with a pointer to the start route. A script that so far only uploaded and waited for `completed` must also start after the pre-check — otherwise no garden is created, and the pre-checked import expires (see [How long a pre-checked import waits](#pre-check-wait)).
 
+### Moving a garden to another installation { #moving }
+
+1. **Bring both installations to the same version.** The import accepts no archive from a newer installation.
+2. **Export in the source** (see [Exporting a garden](#exporting-a-garden)). If the export list warns about catalogue entries, settle those first and export again.
+3. **Upload in the target and wait for the pre-check.** The import finds shared catalogue entries by their name. If something is missing or a name is taken twice, the import page names every entry with its reason and the next step (see [Settling catalogue entries](#settling-catalogue-entries)). Nothing has been taken over then.
+4. **Settle and upload again** until the pre-check passes. Then map the members and start.
+5. **Look at the new garden, and only then delete the old one.** Until then the old garden is your only complete copy.
+
+No installation accepts an archive from a version that did not name its catalogue entries yet, not even the one that wrote it (`IMPORT_FORMAT_OUTDATED`). Export the garden again in that case.
+
 ### Preparation
 
 - **Map the members:** the archive knows the members only by their old internal id (`user_key` in `members.jsonl`); the preview shows them to you with their display names. For every member who should be part of the new garden, you name at the start the e-mail address of an **existing** account in the target installation (it must be **active** — the import refuses a deactivated account) **and the role and permissions** that person gets. The import page pre-selects role and permissions from the archive; only what you confirm at the start is granted. Unmapped members are dropped — the page marks them _Will be pseudonymised_ before the start —, and entries they wrote then carry the pseudonym `_anonymized`.
@@ -257,12 +267,33 @@ This check includes the **document check**: the worker holds every record of the
 | `IMPORT_CHECKSUM_MISMATCH` | a file in the archive does not match the checksum in `manifest.json` or is missing — the archive is damaged | use an undamaged copy |
 | `IMPORT_UNDECLARED_REFERENCE` | the archive holds a reference field this installation does not know | bring both installations to the same version |
 | `IMPORT_FORMAT_OUTDATED` | an archive of an older version: it does not name its catalogue entries, or it lacks the life cycle of one of the garden's own species | export the garden again in the source. An archive that was pre-checked before the update ends this way at its start as well; the upload is deleted |
-| `IMPORT_MISSING_CATALOG_ENTRIES` | catalogue entries are missing under their name (other than the [references the import clears](#preparation)); `failure_entries` lists the names, `catalogue_refusals` the reasons | complete the target's shared catalogue (check the seed level) and upload the archive again; for `own_species` see [Preparation](#preparation) |
+| `IMPORT_MISSING_CATALOG_ENTRIES` | catalogue entries are missing under their name (other than the [references the import clears](#preparation)); `failure_entries` lists the names, `catalogue_refusals` the reasons | see [Settling catalogue entries](#settling-catalogue-entries) |
 | `IMPORT_AMBIGUOUS_CATALOG_ENTRIES` | the name of an entry is taken more than once in the target (`ambiguous`) or in the source (`ambiguous_in_source`), or the entry was renamed and another one has its old name now (`name_reused`) | settle the duplicates: in the target, then upload again; in the source, then export again; for `name_reused` rename or remove the other entry and upload again |
 | `IMPORT_SPECIES_ALREADY_EXISTS` | one of the garden's own species has a scientific name that already exists here (`already_exists`); the message does not say whose the existing species is | if the archive comes from a garden that still exists here, import it into another installation. If it is another species, rename it in the source and export again |
 | `IMPORT_DOCUMENT_INVALID` | a record does not match this installation's data model, or `tenant.json` has no name, no short name, no settings or a value of the wrong type; `failure_entries` names each finding as `<record type>/<key>: <field>` (for example `locations/l1: soil_hazards[0].hazard`) or `tenant.json: <field>` — the import never names the refused value | export the garden again in the source installation and import the unchanged archive; the import does not repair an archive edited by hand. An archive from an older installation whose values no longer exist cannot be imported at present |
 | `IMPORT_STORAGE` | the uploaded archive could no longer be read from the file storage | check the file storage, upload the archive again |
 | `IMPORT_ABANDONED` | the pre-check or a run went six hours without progress (after a worker restart, for example) | upload the archive again |
+
+#### Settling catalogue entries { #settling-catalogue-entries }
+
+When the import fails on catalogue entries, the import page names each of them, with its reason and the number of your garden's records that refer to it. At most 200 entries are kept; if there are more, the total is stated. Nothing has been taken over.
+
+| Message | Reason in `catalogue_refusals` | What you do |
+|---|---|---|
+| missing here | `missing` | Create the entry with exactly this name in the shared catalogue and upload the archive again. Location types, overwintering templates and fish species are shipped: if one of them is missing, update the installation |
+| missing here, with the offer to generate care plans | `missing` with `care_plan` | Click **Generate the missing care plan** and upload the archive again |
+| name taken more than once here | `ambiguous` | Rename or remove one of the entries under **Platform administration > Duplicate catalogue entries**, then upload the archive again |
+| name taken more than once in the source | `ambiguous_in_source` | Settle the entries in the source and export the garden again |
+| name now belongs to another entry here | `name_reused` | Rename or remove the other entry, then upload the archive again |
+| belongs to a species of the garden's own and does not travel | `own_species` | Export the garden again if the archive is older; otherwise change the reference in the source garden (see [Preparation](#preparation)) |
+| has no name in the source | `unnamed` | Name the entry in the source and export the garden again |
+| already exists here | `already_exists` | Import into an installation without this species. If it is another species, rename it in the source and export again |
+
+The page shows entries without a name only as a number per catalogue.
+
+**Generating missing care plans.** Kamerplanter generates the shared care plan of a species only when somebody opens it. It can therefore be missing in the target although the species exists. A platform admin then generates it right from the message, even if their own garden already has its own copy. Existing plans stay as they are, and a second click does no harm. One click generates at most 20 plans. The import does not start by itself afterwards.
+
+The offer is missing when the species does not exist here yet, when it has no phases, or when two shared species have the same name (as shipped, this is the case for the German name “Dahlie”). Create the species first in that case, or open its plan in a garden without an own copy. The generated plan is built from the activities of this installation. If they differ from the source, single steps can still be missing; the next pre-check names them. Create them yourself then.
 
 **At the start** the backend checks your confirmation, the mapping, the plan and the number of members before it triggers the run. A refusal creates nothing and does not change the import: it keeps waiting for its start, and you start it again after the correction, without uploading the archive again.
 
@@ -306,7 +337,7 @@ When an import ends `completed` or `failed`, it clears member list and confirmat
 
 ### The import list { #import-list }
 
-Below the upload the import page shows every pre-check and import, newest first: the upload date, the origin (name and short name of the archived garden), the new garden, who uploaded and who started, the state — during a run with its step (_checking the archive_, _writing records_, _readings_) — and, on a fault, the code with the first entries. The list never names the archive's members, not even their number. An archive of a personal garden carries its owner's name: when that person deletes their account, the origin disappears from the entry. **Open** brings an entry into the status card. While an entry runs, the page reads the list again every five seconds.
+Below the upload the import page shows every pre-check and import, newest first: the upload date, the origin (name and short name of the archived garden), the new garden, who uploaded and who started, the state — during a run with its step (_checking the archive_, _writing records_, _readings_) — and, on a fault, the code with the first entries, catalogue entries with their reason and the number of affected records. The next steps are on the status card. The list never names the archive's members, not even their number. An archive of a personal garden carries its owner's name: when that person deletes their account, the origin disappears from the entry. **Open** brings an entry into the status card. While an entry runs, the page reads the list again every five seconds.
 
 An archive the pre-check refuses (`IMPORT_FORMAT_UNSUPPORTED`, `IMPORT_DOCUMENT_INVALID` …) is listed as `failed` with code and entries too. What is refused before it is stored — a missing platform-admin role, an archive too large, a missing confirmation — creates no record and is only in the security log; requests without a sign-in and a `413` before any sign-in leave nothing.
 
