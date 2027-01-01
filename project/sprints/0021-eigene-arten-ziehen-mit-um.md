@@ -41,7 +41,7 @@ stabilised` führt (Feature-Spec §Lifecycle and gates). Heute steht dort
 
 ## Features
 
-- [F-62](../features/tenant-archive-own-species.md) — status: ready
+- [F-62](../features/tenant-archive-own-species.md) — status: in_progress (parallel zu Sprint 14 umgesetzt; der Sprint bleibt `planned`, weil nur ein Sprint `active` ist)
 - [F-57](../features/tenant-import-refusal-guidance.md) — status: ready
 
 ## Out of scope
