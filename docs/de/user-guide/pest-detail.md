@@ -87,7 +87,7 @@ Das sind Maßnahmen, die du in deiner Pflege- und Anbaupraxis umsetzen kannst, o
 
 Biologische Mittel setzen auf natürliche Wirkstoffe oder lebende Organismen:
 
-- **Nützlinge** (z. B. Raubmilben gegen Spinnmilben, Schlupfwespen gegen Trauermücken) — sie erscheinen auch im Abschnitt [Passende Nützlinge](#passende-nuetzlinge) weiter unten
+- **Nützlinge** (z. B. Raubmilben gegen Spinnmilben, Schlupfwespen gegen die Gewächshaus-Weiße-Fliege) — sie erscheinen auch im Abschnitt [Passende Nützlinge](#passende-nuetzlinge) weiter unten
 - **Neem-Öl** (Wirkstoff Azadirachtin) — hemmt Fraß und Reproduktion; wirkt auf Larven stärker als auf Adulttiere
 - **Pyrethrin-Extrakte** (aus Chrysanthemen) — schnell abbaubar, auch für Nützlinge schädlich, daher nicht zusammen mit Nützlingsfreisetzen anwenden
 
@@ -138,7 +138,7 @@ Die in der Detailseite aufgelisteten Nützlinge sind für genau diese Schädling
 | **Bezugshinweis** | Nützlinge sind Lebewesen, die du über Fachhandel oder spezialisierte Anbieter bestellen kannst — der Betreiber hinterlegt hier optional Bezugshinweise |
 
 !!! note "Kein Nützling angezeigt?"
-    Dann ist für diese Art keiner hinterlegt. Das heißt nicht, dass es keinen natürlichen Gegenspieler gibt. Manche Paare fehlen mit Absicht: *Encarsia formosa* hilft gegen die Gewächshaus-Weiße-Fliege, befällt aber die Kohlmottenschildlaus nicht, und bei der Tabakmottenschildlaus widersprechen sich die Quellen.
+    Dann ist für diese Art keiner hinterlegt. Das heißt nicht, dass es keinen natürlichen Gegenspieler gibt. Manche Paare fehlen mit Absicht: *Encarsia formosa* hilft gegen die Gewächshaus-Weiße-Fliege, befällt aber die Kohlmottenschildlaus nicht, und bei der Tabakmottenschildlaus widersprechen sich die Quellen. Dasselbe gilt für Marienkäfer gegen die Kohlmottenschildlaus.
 
     Marienkäfer, Florfliegen, Schwebfliegen und Raubmilben stehen für ganze Familien. Frag beim Kauf nach der Art, die zu deinem Schädling passt, zum Beispiel *Cryptolaemus montrouzieri* gegen die Zitrusschmierlaus.
 

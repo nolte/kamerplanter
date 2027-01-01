@@ -53,7 +53,7 @@ EXPECTED: dict[str, set[str]] = {
     "Chaetosiphon fragaefolii": {"ladybird", "lacewing", "hoverfly"},
     "Rhopalosiphum nymphaeae": {"ladybird"},
     "Bemisia tabaci": {"predatory_mite"},
-    "Aleyrodes proletella": {"ladybird"},
+    "Aleyrodes proletella": set(),  # checked: none the sources agree on
     "Planococcus citri": {"ladybird", "lacewing"},
 }
 
@@ -155,20 +155,21 @@ def test_a_release_names_no_beneficial_the_pest_does_not_list() -> None:
 def test_every_added_pair_sits_under_its_sources() -> None:
     """In ``preys_on`` each prey is a line of its own, its ``# Source:`` comments directly above it."""
     lines = Path(pest_taxonomy.__file__).read_text(encoding="utf-8").splitlines()
-    sources: dict[tuple[str, str], int] = {}
-    beneficial, inside, above = "", False, 0
+    sources: dict[tuple[str, str], set[str]] = {}
+    beneficial, inside = "", False
+    above: set[str] = set()
     for line in (raw.strip() for raw in lines):
         if found := re.fullmatch(r'slug="(\w+)",', line):
             beneficial = found[1]
         elif line == "preys_on=[":
-            inside, above = True, 0
+            inside, above = True, set()
         elif inside and line == "],":
             inside = False
-        elif inside and re.match(r"# Source: https://\S+", line):
-            above += 1
+        elif inside and (found := re.match(r"# Source: (https://\S+)", line)):
+            above.add(found[1])
         elif inside and (found := re.fullmatch(r'"(\w+)",', line)):
             sources[(beneficial, found[1])] = above
-            above = 0
+            above = set()
 
     assert set(sources) == {(b.slug, prey) for b in beneficial_taxa() for prey in b.preys_on}
-    assert {pair for pair, count in sources.items() if count < 2} == PAIRS_WITHOUT_A_RECORDED_SOURCE
+    assert {pair for pair, urls in sources.items() if len(urls) < 2} == PAIRS_WITHOUT_A_RECORDED_SOURCE

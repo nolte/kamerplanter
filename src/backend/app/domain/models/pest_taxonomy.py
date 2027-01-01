@@ -449,7 +449,10 @@ _PESTS: list[PestTaxon] = [
 # relative of a listed pest is not covered by it. A new pair needs two independent sources
 # that name this pest and this enemy, as ``# Source:`` lines above the slug (REQ-010 v1.11;
 # ``tests/unit/migrations/test_pest_beneficial_links.py``). Checked and not linked:
-# waterlily_aphid with hoverfly (one source only) and with lacewing (no source found).
+# waterlily_aphid with hoverfly (one source only) and with lacewing (no source found);
+# cabbage_whitefly with ladybird: Clitostethus arcuatus preys on it, but the sources conflict on
+# control - effective in https://doi.org/10.1111/j.1439-0418.1986.tb00930.x, "unzureichendes
+# Regulationspotential" and given up in the field trials of https://orgprints.org/id/eprint/18149/
 _BENEFICIALS: list[PestTaxon] = [
     PestTaxon(
         slug="ladybird",
@@ -471,7 +474,7 @@ _BENEFICIALS: list[PestTaxon] = [
             # Source: https://doi.org/10.1017/s0007485325000288
             "potato_aphid",
             # Source: https://doi.org/10.1590/0001-3765201920181001
-            # Source: https://ask.ifas.ufl.edu/publication/HS253
+            # Source: https://openalex.org/W2992363897
             "strawberry_aphid",
             # Source: https://doi.org/10.3390/insects15090633
             # Source: https://uwm.edu/field-station/bug-of-the-week/waterlily-aphid/
@@ -480,10 +483,6 @@ _BENEFICIALS: list[PestTaxon] = [
             # Source: https://ipm.ucanr.edu/agriculture/citrus/mealybugs/
             # Source: https://doi.org/10.3923/pjbs.2010.216.222
             "citrus_mealybug",
-            # Clitostethus arcuatus, a whitefly specialist of the family.
-            # Source: https://doi.org/10.1111/j.1439-0418.1986.tb00930.x
-            # Source: https://doi.org/10.1007/s10526-007-9101-5
-            "cabbage_whitefly",
         ],
     ),
     PestTaxon(
@@ -509,7 +508,7 @@ _BENEFICIALS: list[PestTaxon] = [
             # Source: https://doi.org/10.1080/09583150600827850
             "strawberry_aphid",
             # Source: https://ipm.ucanr.edu/agriculture/avocado/longtailed-mealybug/
-            # Source: https://ask.ifas.ufl.edu/publication/IN1149
+            # Source: https://ojs.openagrar.de/index.php/NachrichtenblattDPD/article/view/3638
             "mealybug",
             # Source: https://ipm.ucanr.edu/agriculture/citrus/mealybugs/
             # Source: https://doi.org/10.3923/pjbs.2010.216.222
