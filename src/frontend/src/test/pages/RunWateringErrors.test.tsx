@@ -21,12 +21,12 @@ vi.mock('@/pages/durchlaeufe/PlantingRunNutrientWateringTab', () => ({
     onQuickConfirm,
     onOpenConfirmDialog,
   }: {
-    quickConfirming: string | null;
+    quickConfirming: ReadonlySet<string>;
     onQuickConfirm: (date: string, channelId?: string, stateKey?: string) => void;
     onOpenConfirmDialog: (date: string, channelId?: string, stateKey?: string) => void;
   }) => (
     <>
-      <span data-testid="quick-state">{quickConfirming ?? 'idle'}</span>
+      <span data-testid="quick-state">{[...quickConfirming].join() || 'idle'}</span>
       <button type="button" onClick={() => onQuickConfirm('2026-12-30')}>quick</button>
       <button type="button" onClick={() => onQuickConfirm('2026-12-31')}>another day</button>
       <button type="button" onClick={() => onQuickConfirm('2026-12-30', 'tank', 'tank-2')}>another time</button>
@@ -168,6 +168,30 @@ describe('the id of a one-click confirmation', () => {
     expect(new Set(sent.map((body) => body.client_event_id)).size).toBe(3);
   }, 30_000);
 });
+
+it('keeps an entry locked while its own confirmation runs, also when another one is answered', async () => {
+  let answer = (_response: Response) => {};
+  const slow = new Promise<Response>((resolve) => { answer = resolve; });
+  const sent: string[] = [];
+  server.use(
+    http.post(`${T}/watering-events/quick-confirm`, async ({ request }) => {
+      const { task_key: day } = (await request.json()) as { task_key: string };
+      sent.push(day);
+      return day === '2026-12-30' ? slow : stored();
+    }),
+  );
+  await openRun();
+  const state = screen.getByTestId('quick-state');
+  await userEvent.click(screen.getByText('quick'));
+  await userEvent.click(screen.getByText('another day'));
+  await waitFor(() => expect(sent).toEqual(['2026-12-30', '2026-12-31']), { timeout: WAIT_BUDGET });
+
+  await waitFor(() => expect(state).not.toHaveTextContent('2026-12-31'), { timeout: WAIT_BUDGET });
+  expect(state).toHaveTextContent('2026-12-30');
+
+  answer(stored());
+  await waitFor(() => expect(state).toHaveTextContent('idle'), { timeout: WAIT_BUDGET });
+}, 30_000);
 
 describe('the id of the dialog', () => {
   const dialog = () => <RunDialog />;

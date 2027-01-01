@@ -166,7 +166,8 @@ export default function PlantingRunDetailPage() {
   const [confirmDate, setConfirmDate] = useState('');
   const [confirmChannelId, setConfirmChannelId] = useState<string | undefined>(undefined);
   const [confirmEntry, setConfirmEntry] = useState('');
-  const [quickConfirming, setQuickConfirming] = useState<string | null>(null);
+  // All that are under way: an entry must stay locked until its own answer is there (#3493)
+  const [quickConfirming, setQuickConfirming] = useState<ReadonlySet<string>>(new Set());
   const wateringEventIds = useClientEventIds();
   const [removePlanOpen, setRemovePlanOpen] = useState(false);
   const [removingPlan, setRemovingPlan] = useState(false);
@@ -565,7 +566,7 @@ export default function PlantingRunDetailPage() {
       return;
     }
     try {
-      setQuickConfirming(confirmKey);
+      setQuickConfirming((running) => new Set(running).add(confirmKey));
       const result = await quickConfirmWatering({
         run_key: key,
         task_key: date,
@@ -583,7 +584,7 @@ export default function PlantingRunDetailPage() {
       wateringEventIds.failed(entry, err);
       handleWateringError(err, lost !== null);
     } finally {
-      setQuickConfirming(null);
+      setQuickConfirming((running) => new Set([...running].filter((other) => other !== confirmKey)));
     }
   };
 

@@ -41,7 +41,7 @@ interface PlantingRunNutrientWateringTabProps {
   nutrientData: RunNutrientData;
   fertilizers: Fertilizer[];
   wateringCalendar: WateringScheduleCalendarResponse | null;
-  quickConfirming: string | null;
+  quickConfirming: ReadonlySet<string>;
   phaseTimelines: SpeciesPhaseTimeline[];
   planKey: string | null;
   siteKey: string | null;

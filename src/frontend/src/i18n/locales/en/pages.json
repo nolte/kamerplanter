@@ -4672,7 +4672,7 @@
       "confirmStillOpen": "Your first confirmation may still be being stored. Wait a moment and confirm again: it counts only once.",
       "confirmUnresolved": "There was no answer to the last confirmation. If you confirm again, the watering counts only once. If you have watered another time since, check the history of a plant first to see whether the first one is stored.",
       "confirmNew": "New watering",
-      "confirmStoredBefore": "This watering is already stored, with the values of your first confirmation. The changed values were not taken over.",
+      "confirmStoredBefore": "This watering is already stored, with the values of an earlier confirmation. The changed values were not taken over. The history of a plant shows what is stored.",
       "quickConfirm": "Quick Confirm",
       "upcomingDates": "Upcoming Dates",
       "channelCalendar": "Dates per channel",

@@ -4672,7 +4672,7 @@
       "confirmStillOpen": "Deine erste Bestätigung wird vielleicht noch gespeichert. Warte kurz und bestätige noch einmal: Es zählt nur einmal.",
       "confirmUnresolved": "Auf die letzte Bestätigung kam keine Antwort. Bestätigst du noch einmal, zählt das Gießen nur einmal. Hast du seitdem ein weiteres Mal gegossen, sieh erst im Verlauf einer Pflanze nach, ob das erste gespeichert ist.",
       "confirmNew": "Neues Gießen",
-      "confirmStoredBefore": "Dieses Gießen ist schon gespeichert, mit den Werten deiner ersten Bestätigung. Die geänderten Werte wurden nicht übernommen.",
+      "confirmStoredBefore": "Dieses Gießen ist schon gespeichert, mit den Werten einer früheren Bestätigung. Die geänderten Werte wurden nicht übernommen. Was gespeichert ist, steht im Verlauf einer Pflanze.",
       "quickConfirm": "Schnell bestätigen",
       "upcomingDates": "Kommende Termine",
       "channelCalendar": "Termine pro Kanal",
