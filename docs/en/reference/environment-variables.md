@@ -82,7 +82,7 @@ With plans (issue #2142), `TENANT_MAX_MEMBERS_CEILING`, `TENANT_MAX_SERVICE_ACCO
     ```bash
     openssl rand -hex 32
     ```
-    Changing `JWT_SECRET_KEY` invalidates all active tokens — all users will be logged out.
+    Changing `JWT_SECRET_KEY` invalidates all active tokens — all users will be logged out. The addresses of public images of plant profiles are derived from it too; old image addresses stop working. With the default value there are no public images.
 
 ---
 

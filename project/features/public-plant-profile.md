@@ -127,6 +127,14 @@ wieder veröffentlichen (`acceptance-5`); die gespeicherte Stufe allein reicht
 dafür nicht, F-42 muss festhalten, dass sie nach dem Einschalten bestätigt
 wurde.
 
+**Übergabe aus F-41 (2027-01-01).** Die Bildroute `/api/v1/public/media/{opaque}`
+hat noch keine Begrenzung je Absender und zählt nicht zur Gesamt-Obergrenze;
+beides kommt hier dazu. Alte Bildadressen enden nur, wenn
+`publication_epoch` steigt: Das Sperren durch den Betreiber und das Erneuern
+des geheimen Links müssen den Zähler erhöhen. Die Bildroute entscheidet über
+dieselbe Projektion wie die Seite und öffnet sich mit dem Schalter in
+`get_plant_identity_service` von selbst.
+
 **Sperrvermerk (Betreiberentscheidung 2027-01-01, Issue #2141).** Ein
 gesperrtes Profil darf die Leitung löschen. Die Sperre bleibt dann am
 Tombstone (`status = deleted`, `status_reason = operator`) und geht auf ein
