@@ -174,6 +174,7 @@ class TenantErasureEngine:
         _of_own_species("requirement_profiles", _parent("phase_key", "growth_phases"), shared_via="requires_profile"),
         _of_own_species("nutrient_profiles", _parent("phase_key", "growth_phases"), shared_via="uses_nutrients"),
         _of_own_species("phase_transition_rules", _parent("from_phase_key", "growth_phases"), shared_via="governed_by"),
+        _of_own_species("harvest_indicators", _parent("species_key", "species"), shared_via="has_harvest_indicator"),
         # REQ-003 §3a (F-58) — the garden's own climate and light targets, of its own and of catalogue species.
         _delete("garden_phase_targets"),
         # After the species: the export leaves out a profile whose species it does not carry (F-60).
@@ -340,7 +341,6 @@ class TenantErasureEngine:
         "pests": _CATALOGUE + "." + _LEGACY_STAMP + _IPM_STAMP_REMOVED,
         "diseases": _CATALOGUE + "." + _LEGACY_STAMP + _IPM_STAMP_REMOVED,
         "treatments": _CATALOGUE + "." + _LEGACY_STAMP + _IPM_STAMP_REMOVED,
-        "harvest_indicators": _CATALOGUE + "." + _LEGACY_STAMP,
         "beneficials": _CATALOGUE,
         "botanical_families": _CATALOGUE,
         "fish_species": _CATALOGUE,

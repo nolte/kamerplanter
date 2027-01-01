@@ -335,7 +335,7 @@ class TenantExportEngine:
         "shares_pest_risk": _CATALOGUE_EDGE,
         "targets_disease": _CATALOGUE_EDGE,
         "targets_pest": _CATALOGUE_EDGE,
-        "vulnerable_in_phase": _CATALOGUE_EDGE,
+        "vulnerable_in_phase": "declared in the graph, written by nothing; a pest is a catalogue row",
     }
 
     #: The edge collections an archive may carry and an import writes — an allowlist, not "whatever the
@@ -503,6 +503,7 @@ class TenantExportEngine:
         "governed_by": ("growth_phases", "phase_transition_rules"),
         "requires_profile": ("growth_phases", "requirement_profiles"),
         "uses_nutrients": ("growth_phases", "nutrient_profiles"),
+        "has_harvest_indicator": ("species", "harvest_indicators"),
     }
 
     #: Edge collections whose ``_to`` only says what a row was copied from: a missing one leaves the edge out instead of
@@ -529,6 +530,7 @@ class TenantExportEngine:
         "requirement_profiles": ("tenant_key",),
         "nutrient_profiles": ("tenant_key",),
         "phase_transition_rules": ("tenant_key",),
+        "harvest_indicators": ("tenant_key",),
     }
 
     #: Field names that look like a secret (``*_ref``, ``*token*``, ``*secret*``, ``*encrypted*``,
@@ -583,6 +585,7 @@ class TenantExportEngine:
             "requirement_profiles",
             "nutrient_profiles",
             "phase_transition_rules",
+            "harvest_indicators",
         }
     )
 
@@ -678,7 +681,7 @@ class TenantExportEngine:
         # config is the fallback, a bare phase definition the legacy shape. Without the first target no
         # garden with a plant of a sequenced species could be exported (v0.6.0, found by the F-15 manual run).
         "current_phase_key": _global("phase_sequence_entries", "growth_phases", "phase_definitions"),
-        "indicator_key": _global("harvest_indicators"),
+        "indicator_key": _internal("harvest_indicators"),
         "treatment_key": _global("treatments"),
         "pest_key": _global("pests"),
         "matched_pest_key": _global("pests"),

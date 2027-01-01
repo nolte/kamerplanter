@@ -950,10 +950,11 @@ class TenantExportService:
     ) -> int:
         """Every edge with both ends in the archive, or one end in it and the other a catalogue row it can name.
 
-        Returns how many were left out because they lead to another garden's species or cultivar that no record of the
-        garden refers to: like its targets (:meth:`_rows_of_carried_species`), such an edge alone could make the
-        archive unimportable. Counted as well: an edge between an own species and what it grows by with an end that
-        does not travel (F-62).
+        Returns how many were left out, whatever the reason: an end that is gone, a row of another garden, a shared row
+        nothing names, or an own species' edge to a row that does not travel (F-62). An edge to another garden's
+        species or cultivar stays behind even where the garden may read it, unless a record of the garden refers to it
+        as well: like its targets (:meth:`_rows_of_carried_species`), such an edge alone could make the archive
+        unimportable.
         """
         omitted = 0
         referred_to = used.ids("species") | used.ids("cultivars")
@@ -1007,7 +1008,7 @@ class TenantExportService:
                     for end in ("_from", "_to"):
                         if str(edge[end]) not in exported_ids:
                             used.add_end(str(edge[end]))
-                elif (granted - referred_to) & {str(edge["_from"]), str(edge["_to"])}:
+                else:
                     omitted += 1
             beat()
             writer.write_lines(f"{EDGES_DIR}{edge_collection}.jsonl", [kept])

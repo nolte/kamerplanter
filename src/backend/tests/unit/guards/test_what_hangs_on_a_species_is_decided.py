@@ -1,0 +1,140 @@
+"""F-62 (#3393, REQ-056 §8.3) - every collection that hangs on a species or on what it grows by is decided.
+
+A garden's own species travels with everything that belongs to it and is deleted with it. Two things say that a row
+belongs to one: a field of its model that names a species, a life cycle, a phase, a target, a rule or a harvest
+indicator, and an edge of the named graph. Both are read here, so the next collection of that kind needs an answer:
+
+* it is in the erasure inventory: it travels, or ``TenantExportEngine.EXCLUDED`` says why not; or
+* :data:`STAYS_OUT` says why it is neither.
+"""
+
+from __future__ import annotations
+
+import importlib
+import re
+from functools import cache
+from pathlib import Path
+
+from pydantic import BaseModel
+
+from app.data_access.arango.collections import GRAPH_EDGE_DEFINITIONS
+from app.domain.engines.tenant_erasure_engine import TenantErasureEngine
+from app.domain.engines.tenant_export_engine import TenantExportEngine
+from tests.support.execution_guards import find_project_root
+from tests.unit.guards.test_tenant_export_covers_the_inventory import reference_paths
+from tests.unit.guards.test_tenant_scoped_reads_are_derived import build_inventory
+
+_APP = find_project_root(Path(__file__)) / "app"
+
+#: A field that names a species or a row below one. ``internal_key`` names it beside ``internal_collection``.
+_NAMES_ONE = re.compile(
+    r"(?:^|_)(?:species|lifecycle(?:_config)?|phase|(?:requirement|nutrient)_profile|transition_rule|indicator"
+    r"|internal)_keys?$"
+)
+
+_SHARED = "a shared catalogue row the species points at; the import finds it by its name"
+
+#: Collections that hang on a species or a phase and are not the garden's, with the reason.
+STAYS_OUT: dict[str, str] = {
+    "botanical_families": _SHARED,
+    "diseases": _SHARED,
+    "external_mappings": "the enrichment writes one for shared species only (EnrichmentEngine)",
+    "external_sources": _SHARED,
+    "fish_species": _SHARED,
+    "onboarding_states": "an account's wizard state; it goes with the account and never travels",
+    "overwintering_profile_templates": "written by the seed alone, for shared species",
+    "pests": _SHARED,
+    "phase_sequences": _SHARED,
+    "reference_image_jobs": "the image search runs for shared species only; a garden's answers 404 there (#2173)",
+    "starter_kits": "written by the seed alone, for shared species",
+    "users": "favourites are the account's and go with it",
+}
+
+
+@cache
+def _tree() -> frozenset[str]:
+    return frozenset({"species"}) | TenantExportEngine.owned_by_species()
+
+
+def naming_collections(collection_models: dict[str, set[tuple[str, str]]]) -> dict[str, set[str]]:
+    """``collection -> paths`` of every stored model that names a species or a row below one."""
+    found: dict[str, set[str]] = {}
+    for collection, classes in collection_models.items():
+        for module, name in classes:
+            model = getattr(importlib.import_module(module), name, None)
+            if not (isinstance(model, type) and issubclass(model, BaseModel)):
+                continue
+            paths = {path for path in reference_paths(model) if _NAMES_ONE.search(path.rpartition(".")[2])}
+            if paths:
+                found.setdefault(collection, set()).update(paths)
+    return found
+
+
+def joined_collections(definitions: list[dict[str, object]]) -> dict[str, set[str]]:
+    """``collection -> edges`` of every vertex collection an edge joins with a species or a row below one."""
+    found: dict[str, set[str]] = {}
+    for definition in definitions:
+        ends = set(definition["from_vertex_collections"]), set(definition["to_vertex_collections"])  # type: ignore[call-overload]
+        for one, other in (ends, ends[::-1]):
+            if one & _tree():
+                for collection in other:
+                    found.setdefault(collection, set()).add(str(definition["edge_collection"]))
+    return found
+
+
+@cache
+def _hanging() -> dict[str, set[str]]:
+    found = naming_collections(build_inventory(_APP).collection_models)
+    for collection, edges in joined_collections(GRAPH_EDGE_DEFINITIONS).items():
+        found.setdefault(collection, set()).update(f"edge {edge}" for edge in edges)
+    return found
+
+
+def test_every_collection_that_hangs_on_a_species_is_decided() -> None:
+    inventory = {entry.collection for entry in TenantErasureEngine.INVENTORY}
+    undecided = {
+        collection: sorted(by)
+        for collection, by in _hanging().items()
+        if collection not in inventory | set(STAYS_OUT) | {TenantErasureEngine.TENANT_COLLECTION}
+    }
+    assert undecided == {}, "take it into the erasure inventory or say in STAYS_OUT why it is not the garden's"
+
+
+def test_no_decision_is_stale() -> None:
+    inventory = {entry.collection for entry in TenantErasureEngine.INVENTORY}
+    assert set(STAYS_OUT) <= set(_hanging()) - inventory
+
+
+def test_every_edge_between_such_rows_needs_both_ends_in_the_archive() -> None:
+    """What joins a species with a row below it, or two such rows, is an own-species edge with exactly these ends."""
+    below = TenantExportEngine.owned_by_species()
+    between = {
+        str(definition["edge_collection"]): (
+            *definition["from_vertex_collections"],
+            *definition["to_vertex_collections"],
+        )
+        for definition in GRAPH_EDGE_DEFINITIONS
+        if set(definition["from_vertex_collections"]) <= _tree() and set(definition["to_vertex_collections"]) <= below
+    }
+    assert between == TenantExportEngine.OWN_SPECIES_EDGES
+
+
+def test_the_derivation_sees_fields_and_edges() -> None:
+    hanging = _hanging()
+    assert {"species_key", "edge has_harvest_indicator"} <= hanging["harvest_indicators"]
+    assert {"from_phase_key", "to_phase_key"} <= hanging["phase_transition_rules"]
+    assert hanging["external_mappings"] == {"internal_key"}
+    assert "edge has_phase_sequence" in hanging["phase_sequences"]
+    assert len(hanging) >= 30
+
+
+def test_a_new_collection_is_seen() -> None:
+    """Falsification: a model with such a field and an edge to an unknown collection both surface."""
+    models = {"new_rows": {("app.domain.models.harvest", "HarvestIndicator")}}
+    assert naming_collections(models) == {"new_rows": {"species_key"}}
+    edge = {
+        "edge_collection": "new_edge",
+        "from_vertex_collections": ["growth_phases"],
+        "to_vertex_collections": ["new_rows"],
+    }
+    assert joined_collections([edge]) == {"new_rows": {"new_edge"}}

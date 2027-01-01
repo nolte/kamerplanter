@@ -81,7 +81,7 @@ from app.domain.models.fertilizer import Fertilizer, FertilizerStock
 from app.domain.models.garden_object import GardenObject
 from app.domain.models.garden_phase_targets import GardenPhaseTargets
 from app.domain.models.ha_publish_setting import HaPublishSetting
-from app.domain.models.harvest import HarvestBatch, HarvestObservation, QualityAssessment, YieldMetric
+from app.domain.models.harvest import HarvestBatch, HarvestIndicator, HarvestObservation, QualityAssessment, YieldMetric
 from app.domain.models.identification import IdentificationRequest
 from app.domain.models.inventree import Equipment
 from app.domain.models.ipm import Inspection, TreatmentApplication
@@ -172,6 +172,7 @@ DOCUMENT_MODELS: Mapping[str, tuple[type[BaseModel], ...]] = {
     "ha_publish_settings": (HaPublishSetting,),
     "garden_phase_targets": (GardenPhaseTargets,),
     "harvest_batches": (HarvestBatch,),
+    "harvest_indicators": (HarvestIndicator,),
     "harvest_observations": (HarvestObservation,),
     "identification_requests": (IdentificationRequest,),
     "inspections": (Inspection,),

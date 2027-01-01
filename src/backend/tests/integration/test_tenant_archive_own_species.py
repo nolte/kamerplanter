@@ -19,11 +19,13 @@ import pytest
 
 from app.common.async_bridge import run_async
 from app.data_access.arango import collections as col
+from app.data_access.arango.harvest_repository import ArangoHarvestRepository
 from app.data_access.arango.lifecycle_repository import ArangoLifecycleRepository
 from app.data_access.arango.tenant_erasure_executor import ArangoTenantErasureExecutor
 from app.data_access.arango.tenant_export_store import ArangoTenantDataStore
 from app.domain.engines.tenant_erasure_engine import TenantErasureEngine
 from app.domain.engines.tenant_export_engine import TenantExportEngine
+from app.domain.models.harvest import HarvestIndicator, HarvestObservation
 from app.domain.models.lifecycle import GrowthPhase, LifecycleConfig
 from app.domain.models.phase import NutrientProfile, PhaseTransitionRule, RequirementProfile
 from app.domain.services.tenant_export_service import TenantExportService
@@ -52,13 +54,21 @@ pytestmark = [
     pytest.mark.allow_db_connection("two databases of a real server stand for the two installations"),
 ]
 
-#: The five collections no row of which names a garden, parents first.
-_BELOW = ("lifecycle_configs", "growth_phases", "requirement_profiles", "nutrient_profiles", "phase_transition_rules")
+#: The six collections no row of which names a garden, parents first.
+_BELOW = (
+    "lifecycle_configs",
+    "growth_phases",
+    "requirement_profiles",
+    "nutrient_profiles",
+    "phase_transition_rules",
+    "harvest_indicators",
+)
 _EDGES = tuple(TenantExportEngine.OWN_SPECIES_EDGES)
 
 
 def _grow(db: Any, species: str) -> dict[str, str]:
-    """Life cycle, two phases, both targets of the first and a rule between them, written as the app writes them."""
+    """Life cycle, two phases, both targets of the first, a rule between them and a sign of ripeness, as the app writes
+    them."""
     lifecycles = ArangoLifecycleRepository(db)
     cycle = lifecycles.create_lifecycle(LifecycleConfig(species_key=species, typical_lifespan_years=3))
     first, second = (
@@ -78,6 +88,9 @@ def _grow(db: Any, species: str) -> dict[str, str]:
             from_phase_key=first.key or "", to_phase_key=second.key or "", required_conditions={"min_height_cm": 30}
         )
     )
+    sign = ArangoHarvestRepository(db).create_indicator(
+        HarvestIndicator(species_key=species, indicator_type="color", measurement_unit="f62", reliability_score=0.8)
+    )
     return {
         "lifecycle_configs": cycle.key or "",
         "growth_phases": first.key or "",
@@ -85,6 +98,7 @@ def _grow(db: Any, species: str) -> dict[str, str]:
         "requirement_profiles": climate.key or "",
         "nutrient_profiles": food.key or "",
         "phase_transition_rules": rule.key or "",
+        "harvest_indicators": sign.key or "",
     }
 
 
@@ -106,6 +120,9 @@ def _garden_with_own_species(db: Any, tenant: str = A) -> dict[str, str]:
     )
     db.collection("current_phase").insert(
         {"_from": f"plant_instances/{seeded['plant']}", "_to": f"growth_phases/{grown['growth_phases']}"}
+    )
+    ArangoHarvestRepository(db).create_observation(
+        HarvestObservation(plant_key=seeded["plant"], indicator_key=grown["harvest_indicators"]), tenant_key=tenant
     )
     db.collection("phase_control_profiles").insert(
         {
@@ -157,7 +174,9 @@ def _meaning(db: Any, species: str) -> dict[str, Any]:
                 "next_by_its_rule": [edge["transition_rule_key"] for edge in chain] == [rule.key for rule in rules],
             }
         )
-    return {"cycle": plain(cycle), "phases": described}
+    signs = [plain(sign) for sign in ArangoHarvestRepository(db).get_indicators_for_species(species)]
+    assert len(list(db.collection("has_harvest_indicator").find({"_from": f"species/{species}"}))) == len(signs)
+    return {"cycle": plain(cycle), "phases": described, "signs": signs}
 
 
 # ── acceptance-1: the move ────────────────────────────────────────────
@@ -202,6 +221,11 @@ def test_an_own_species_arrives_with_everything_it_grows_by(seeded_installations
     phase = there.collection("growth_phases").get(plant["current_phase_key"])
     assert phase["name"] == "vegetative"
     assert (history["phase_key"], edge["_to"]) == (phase["_key"], phase["_id"])
+    # So does the observation, by its field and by its edge, to the sign of ripeness.
+    (observed,) = there.collection("harvest_observations").find({"plant_key": plant["_key"]})
+    (used,) = there.collection("uses_indicator").find({"_from": observed["_id"]})
+    sign = there.collection("harvest_indicators").get(observed["indicator_key"])
+    assert (sign["species_key"], used["_to"]) == (plant["species_key"], sign["_id"])
     # What the garden itself says about the species names a phase: it finds the one that came along (F-58, F-60).
     lifecycles = ArangoLifecycleRepository(there)
     for collection, name in (("garden_phase_targets", "vegetative"), ("phase_control_profiles", "flowering")):
@@ -219,6 +243,7 @@ def test_an_own_species_arrives_with_everything_it_grows_by(seeded_installations
         "requirement_profiles": 1,
         "nutrient_profiles": 1,
         "phase_transition_rules": 1,
+        "harvest_indicators": 1,
     }
     # No row that was there has changed.
     for name, rows in before.items():
@@ -244,6 +269,20 @@ def test_what_cannot_travel_is_counted(source, tmp_path) -> None:  # noqa: F811
     assert request["counts"]["omitted_edges"] == 3
     assert len(parts["collections/phase_transition_rules.jsonl"]) == 1
     assert len(parts["collections/requirement_profiles.jsonl"]) == 1
+
+
+def test_an_edge_that_leads_nowhere_is_counted(source, tmp_path) -> None:  # noqa: F811
+    """No edge goes silently, whether its other end is gone or is a species another garden never shared."""
+    seeded, theirs = _garden_with_own_species(source), _garden_with_own_species(source, B)
+    own = f"species/{seeded['sp-own']}"
+    for other in ("species/gone", f"species/{theirs['sp-own']}"):
+        source.collection("compatible_with").insert({"_from": own, "_to": other})
+
+    parts = _parts(_export(_service(source, tmp_path), source, A))
+
+    (request,) = source.collection("tenant_export_requests")
+    assert request["counts"]["omitted_edges"] == 2
+    assert not parts.get("edges/compatible_with.jsonl")
 
 
 def test_a_legacy_stamp_decides_nothing(source, target, tmp_path) -> None:  # noqa: F811
@@ -286,6 +325,9 @@ def _own_rows() -> dict[str, list[dict[str, Any]]]:
         "requirement_profiles": [{"_key": "own-req", "phase_key": "own-p1"}],
         "nutrient_profiles": [{"_key": "own-nut", "phase_key": "own-p1"}],
         "phase_transition_rules": [{"_key": "own-rule", "from_phase_key": "own-p1", "to_phase_key": "own-p2"}],
+        "harvest_indicators": [
+            {"_key": "own-sign", "species_key": "own-sp", "indicator_type": "color", "measurement_unit": "f62"}
+        ],
     }
 
 
@@ -299,6 +341,7 @@ def _own_edges() -> dict[str, list[dict[str, Any]]]:
         "governed_by": [{"_from": "growth_phases/own-p1", "_to": "phase_transition_rules/own-rule"}],
         "requires_profile": [{"_from": "growth_phases/own-p1", "_to": "requirement_profiles/own-req"}],
         "uses_nutrients": [{"_from": "growth_phases/own-p1", "_to": "nutrient_profiles/own-nut"}],
+        "has_harvest_indicator": [{"_from": "species/own-sp", "_to": "harvest_indicators/own-sign"}],
     }
 
 
@@ -310,6 +353,7 @@ _FIELDS = [
     ("nutrient_profiles", "phase_key", "growth_phases"),
     ("phase_transition_rules", "from_phase_key", "growth_phases"),
     ("phase_transition_rules", "to_phase_key", "growth_phases"),
+    ("harvest_indicators", "species_key", "species"),
 ]
 _OWNERS = ("shared", "foreign", "unknown")
 #: Every field pointed at something else. A rule may lack a second phase: it then names nobody's row.
@@ -351,10 +395,14 @@ def _grow_second_cycle(db: Any) -> dict[str, str]:
 
 def _named(collection: str, key: str) -> list[dict[str, Any]]:
     """``catalogue.jsonl`` says what the key is, so the way through the names is open as well."""
-    lines = [{"collection": "lifecycle_configs", "key": key, "name": {"species_key": "sp-global"}}]
-    if collection == "growth_phases":
-        lines = [{"collection": collection, "key": key, "name": {"species_key": "sp-global", "name": "vegetative"}}]
-    return lines if collection in ("lifecycle_configs", "growth_phases") else []
+    names = {
+        "lifecycle_configs": {},
+        "growth_phases": {"name": "vegetative"},
+        "harvest_indicators": {"indicator_type": "color", "measurement_unit": "f62"},
+    }
+    if collection not in names:
+        return []
+    return [{"collection": collection, "key": key, "name": {"species_key": "sp-global", **names[collection]}}]
 
 
 def _assert_refused_untouched(db: Any, archive: bytes, tmp_path: Any) -> None:
@@ -449,11 +497,24 @@ def _field_names(collection: str) -> set[str]:
     return {name for model in DOCUMENT_MODELS[collection] for name in model.model_fields}
 
 
-def test_an_archive_from_before_the_life_cycle_travelled_has_to_be_exported_again(target, tmp_path) -> None:  # noqa: F811
-    """Format 2 as F-56 wrote it: the edge onto the life cycle of an own species, the life cycle only by name."""
-    rows = {"species": _own_rows()["species"]}
-    edges = {"has_lifecycle": _own_edges()["has_lifecycle"]}
-    named = [{"collection": "lifecycle_configs", "key": "own-lc", "name": {"species_key": "own-sp"}}]
+@pytest.mark.parametrize(
+    ("edge", "line"),
+    [
+        ("has_lifecycle", {"collection": "lifecycle_configs", "key": "own-lc", "name": {"species_key": "own-sp"}}),
+        (
+            "has_harvest_indicator",
+            {
+                "collection": "harvest_indicators",
+                "key": "own-sign",
+                "name": {"species_key": "own-sp", "indicator_type": "color", "measurement_unit": "f62"},
+            },
+        ),
+    ],
+    ids=["life-cycle", "harvest-indicator"],
+)
+def test_an_archive_from_before_these_rows_travelled_has_to_be_exported_again(target, tmp_path, edge, line) -> None:  # noqa: F811
+    """Format 2 as F-56 wrote it: the edge onto a row below an own species, the row itself only by name."""
+    rows, edges, named = {"species": _own_rows()["species"]}, {edge: _own_edges()[edge]}, [line]
     before = _everything(target)
     finished = _request_and_run(_service(target, tmp_path), _crafted(rows, edges, named), {})
     assert (finished.status, finished.failure_reason) == ("failed", "IMPORT_FORMAT_OUTDATED")
@@ -673,11 +734,14 @@ def test_a_second_attempt_takes_what_the_first_did_not_reach(source) -> None:  #
     assert {name: keys & after[name].keys() for name, keys in own.items()} == dict.fromkeys(own, set())
 
 
-def test_a_target_another_species_phase_uses_too_stays(source) -> None:  # noqa: F811
+def test_what_another_species_uses_too_stays(source) -> None:  # noqa: F811
     garden = _garden_with_own_species(source)
     target_id = f"requirement_profiles/{garden['requirement_profiles']}"
     source.collection("requires_profile").insert({"_from": "growth_phases/gp-veg", "_to": target_id})
+    sign_id = f"harvest_indicators/{garden['harvest_indicators']}"
+    source.collection("has_harvest_indicator").insert({"_from": "species/sp-global", "_to": sign_id})
     report = run_async(_erase(source, A))
     assert report.unreached == []
     assert source.collection("requirement_profiles").has(garden["requirement_profiles"])
     assert not source.collection("nutrient_profiles").has(garden["nutrient_profiles"])
+    assert source.collection("harvest_indicators").has(garden["harvest_indicators"])

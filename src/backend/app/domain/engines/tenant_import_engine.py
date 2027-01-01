@@ -454,11 +454,11 @@ class TenantImportEngine:
         from_carried, to_carried = self._carried_end(source, expected[0]), self._carried_end(target, expected[1])
         if from_carried and to_carried:
             return
-        if name == "has_lifecycle" and from_carried and target.startswith(f"{expected[1]}/"):
-            # An archive from before F-62 carries this edge of an own species but not the life cycle behind it.
+        if expected[0] == "species" and from_carried and target.startswith(f"{expected[1]}/"):
+            # An archive from before F-62 carries this edge of an own species but not the row behind it.
             raise TenantArchiveError(
                 "IMPORT_FORMAT_OUTDATED",
-                "The archive leaves out the life cycle of a species of its garden. Export the garden again.",
+                "The archive leaves out what a species of its garden grows by. Export the garden again.",
             )
         raise TenantArchiveError(
             "IMPORT_FORMAT_UNSUPPORTED",

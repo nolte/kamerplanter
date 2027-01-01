@@ -366,8 +366,8 @@ def test_a_species_with_its_own_life_cycle_travels_with_it(source, target, tmp_p
     assert target.collection("lifecycle_configs").get(phase["lifecycle_key"])["species_key"] == plant["species_key"]
 
 
-def test_a_harvest_indicator_of_an_own_species_exports_with_a_note(source, target, tmp_path) -> None:  # noqa: F811
-    """It hangs on a species of the garden and does not travel; nothing in the target is taken instead."""
+def test_a_harvest_indicator_of_an_own_species_travels_with_it(source, target, tmp_path) -> None:  # noqa: F811
+    """Until F-62 took it in, such a row exported with the note ``own_species`` and every import refused it."""
     seeded = _seed_tenant(source, A)
     source.collection("harvest_indicators").insert(
         {"_key": "hi-own", "species_key": seeded["sp-own"], "indicator_type": "color", "measurement_unit": "f62"}
@@ -376,9 +376,12 @@ def test_a_harvest_indicator_of_an_own_species_exports_with_a_note(source, targe
         {"_key": "ho-own", "tenant_key": A, "plant_key": seeded["plant"], "indicator_key": "hi-own"}
     )
     archive, notes = _exported(source, tmp_path)
-    ((catalogue, _, reason),) = notes
-    assert (catalogue, reason) == ("harvest_indicators", "own_species")
-    assert _refused(target, archive, tmp_path) == ("IMPORT_MISSING_CATALOG_ENTRIES", notes)
+    assert notes == []
+    plant = _imported(target, archive, tmp_path)
+    (observed,) = target.collection("harvest_observations").find({"plant_key": plant["_key"]})
+    sign = target.collection("harvest_indicators").get(observed["indicator_key"])
+    (species,) = target.collection("species").find({"tenant_key": plant["tenant_key"]})
+    assert sign["_key"] != "hi-own" and sign["species_key"] == species["_key"]
 
 
 # ── acceptance-6: the same installation, later ────────────────────────
