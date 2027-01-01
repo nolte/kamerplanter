@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from collections.abc import Callable, Collection
 from dataclasses import replace
 from datetime import datetime, timedelta
@@ -10,22 +11,40 @@ from typing import Any, cast
 from arango.collection import StandardCollection
 from arango.cursor import Cursor
 from arango.database import StandardDatabase
+from arango.exceptions import AQLQueryExecuteError
 
 from app.common.datetimes import now_utc
-from app.common.enums import IdentityStatus, IdentityVisibility, SocialAuditAction
-from app.common.exceptions import IdentityExistsError, IdentityMissingError, IdentityPlantRemovedError, NotFoundError
+from app.common.enums import IdentityStatus, IdentityStatusReason, IdentityVisibility
+from app.common.exceptions import (
+    IdentityExistsError,
+    IdentityMissingError,
+    IdentityPlantRemovedError,
+    NotFoundError,
+    WriteConflictError,
+)
 from app.common.types import PlantIdentityKey, PlantInstanceKey, TenantKey, UserKey
 from app.data_access.arango import collections as col
+from app.data_access.arango.conflicts import conflict_error_for
 from app.data_access.arango.document_reads import get_document
-from app.data_access.arango.plant_identity_lifecycle import PROFILE_WRITE, store_change, write_audit
+from app.data_access.arango.plant_identity_lifecycle import (
+    PROFILE_WRITE,
+    lift_block_left_by_deletion,
+    store_change,
+    write_audit,
+)
 from app.data_access.arango.query_builder import instant_prefilter_bound
 from app.data_access.arango.tenant_scope import readable_or_null
 from app.data_access.arango.transactions import StreamTransaction, lock_timeout_as_conflict, stream_transaction
-from app.domain.engines.plant_identity_engine import TOMBSTONE_DAYS
+from app.domain.engines.plant_identity_engine import TOMBSTONE_DAYS, PlantIdentityEngine
 from app.domain.interfaces.plant_identity_repository import IPlantIdentityRepository
-from app.domain.models.plant_identity import IdentityChange, IdentityRow, PlantIdentity, SocialAuditDetails
+from app.domain.models.plant_identity import IdentityChange, IdentityRow, PlantIdentity
 
 _ENTITY = "plant_identity"
+
+#: The nightly deletions: how much at once, and how often a batch may lose against somebody else's write.
+_PURGE_BATCH = 500
+_PURGE_ATTEMPTS = 5
+_PURGE_PAUSE_SECONDS = 0.2
 
 #: Read with a profile: what decides whether its plant is of a regulated species, as this garden may read it.
 _WITH_PLANT = f"""
@@ -63,6 +82,14 @@ _COUNT = """
 RETURN LENGTH(FOR i IN @@identities FILTER i.tenant_key == @tenant_key AND i.status != @deleted RETURN 1)
 """
 
+_COUNT_GIVEN_UP_ADDRESSES = """
+RETURN SUM(
+  FOR i IN @@identities
+    FILTER i.tenant_key == @tenant_key AND i.status == @deleted
+    RETURN LENGTH(i.held_slugs)
+)
+"""
+
 _TAKEN = """
 FOR slug IN @slugs
   FILTER LENGTH(FOR i IN @@identities FILTER slug IN i.held_slugs[*] LIMIT 1 RETURN 1) > 0
@@ -78,6 +105,7 @@ FOR i IN @@identities
       RETURN e
   )
   FILTER LENGTH(kept) < LENGTH(i.slug_history)
+  LIMIT @batch
   UPDATE i WITH {slug_history: kept, held_slugs: UNION_DISTINCT([i.public_slug], kept[*].slug)} IN @@identities
   RETURN 1
 """
@@ -88,7 +116,22 @@ FOR i IN @@identities
   FILTER i.deleted_at <= @cutoff_slack AND DATE_TIMESTAMP(i.deleted_at) != null
      AND DATE_TIMESTAMP(i.deleted_at) <= DATE_TIMESTAMP(@cutoff)
   FILTER LENGTH(i.slug_history || []) == 0
+  FILTER i.status_reason != @operator
+  LIMIT @batch
   REMOVE i IN @@identities
+  RETURN 1
+"""
+
+#: The platform's block of a plant outlives the addresses of its deleted profile: free for others, they do not bring
+#: the blocked profile back.
+_FREE_ADDRESS_OF_MARKERS = """
+FOR i IN @@identities
+  FILTER i.status == @deleted AND i.status_reason == @operator AND i.public_slug != null
+  FILTER i.deleted_at <= @cutoff_slack AND DATE_TIMESTAMP(i.deleted_at) != null
+     AND DATE_TIMESTAMP(i.deleted_at) <= DATE_TIMESTAMP(@cutoff)
+  FILTER LENGTH(i.slug_history || []) == 0
+  LIMIT @batch
+  UPDATE i WITH {public_slug: null, held_slugs: []} IN @@identities OPTIONS {keepNull: false}
   RETURN 1
 """
 
@@ -96,6 +139,7 @@ _DROP_AUDIT = """
 FOR e IN @@audit
   FILTER e.occurred_at < @cutoff_slack AND DATE_TIMESTAMP(e.occurred_at) != null
      AND DATE_TIMESTAMP(e.occurred_at) < DATE_TIMESTAMP(@cutoff)
+  LIMIT @batch
   REMOVE e IN @@audit
   RETURN 1
 """
@@ -140,7 +184,7 @@ class ArangoPlantIdentityRepository(IPlantIdentityRepository):
         bind_vars: dict[str, Any] = {"@identities": col.PLANT_IDENTITIES, "slugs": list(slugs)}
         return set(cast(Cursor, self._db.aql.execute(_TAKEN, bind_vars=bind_vars)))
 
-    def create(self, identity: PlantIdentity, *, admit: Callable[[int], object]) -> IdentityRow:
+    def create(self, identity: PlantIdentity, *, admit: Callable[[int, int], object]) -> IdentityRow:
         now = now_utc()
         plant_key, tenant_key = identity.plant_instance_key or "", identity.tenant_key
         # Exclusive: the count and the insert are one step, and no plant leaves the garden in between.
@@ -162,11 +206,11 @@ class ArangoPlantIdentityRepository(IPlantIdentityRepository):
             of_plant = {"@identities": col.PLANT_IDENTITIES, "plant_key": plant_key}
             if list(txn.aql.execute(_HAS_ONE, bind_vars=of_plant)):
                 raise IdentityExistsError
-            admit(self._count(txn, tenant_key) + 1)
-            document = identity.model_dump(mode="json", exclude={"key"}, exclude_none=True)
+            admit(self._count(txn, tenant_key) + 1, self._given_up_addresses(txn, tenant_key))
+            created = PlantIdentityEngine.created(identity, plant_blocked=lift_block_left_by_deletion(txn, plant_key))
+            document = created.identity.model_dump(mode="json", exclude={"key"}, exclude_none=True)
             document |= {"created_at": now.isoformat(), "updated_at": now.isoformat()}
             stored = txn.collection(col.PLANT_IDENTITIES).insert(document, return_new=True)["new"]
-            created = IdentityChange(identity, SocialAuditAction.IDENTITY_CREATED, SocialAuditDetails())
             write_audit(txn, stored["_key"], created, tenant_key=tenant_key, now=now, actor_key=identity.created_by)
         row = self.get_for_plant(plant_key, tenant_key=tenant_key)
         if row is None:  # deleted between the commit and this read
@@ -197,26 +241,53 @@ class ArangoPlantIdentityRepository(IPlantIdentityRepository):
         return replace(row, identity=PlantIdentity.model_validate(written))
 
     def purge_addresses(self, *, now: datetime) -> tuple[int, int]:
-        identities: dict[str, Any] = {"@identities": col.PLANT_IDENTITIES}
-        moment = now.isoformat()
-        over = list(cast(Cursor, self._db.aql.execute(_DROP_OVER_ADDRESSES, bind_vars={**identities, "now": moment})))
+        identities: dict[str, Any] = {"@identities": col.PLANT_IDENTITIES, "batch": _PURGE_BATCH}
+        aql = self._db.aql
+        over_vars = {**identities, "now": now.isoformat()}
+        over = self._in_batches(lambda: aql.execute(_DROP_OVER_ADDRESSES, bind_vars=over_vars))
         cutoff = (now - timedelta(days=TOMBSTONE_DAYS)).isoformat()
         bind_vars = {
             **identities,
             "deleted": IdentityStatus.DELETED.value,
+            "operator": IdentityStatusReason.OPERATOR.value,
             "cutoff": cutoff,
             "cutoff_slack": instant_prefilter_bound(cutoff),
         }
-        return len(over), len(list(cast(Cursor, self._db.aql.execute(_DROP_TOMBSTONES, bind_vars=bind_vars))))
+        dropped = self._in_batches(lambda: aql.execute(_DROP_TOMBSTONES, bind_vars=bind_vars))
+        freed = self._in_batches(lambda: aql.execute(_FREE_ADDRESS_OF_MARKERS, bind_vars=bind_vars))
+        return over, dropped + freed
 
     def purge_audit(self, *, before: datetime) -> int:
         cutoff = before.isoformat()
         bind_vars: dict[str, Any] = {
             "@audit": col.SOCIAL_AUDIT_EVENTS,
+            "batch": _PURGE_BATCH,
             "cutoff": cutoff,
             "cutoff_slack": instant_prefilter_bound(cutoff),
         }
-        return len(list(cast(Cursor, self._db.aql.execute(_DROP_AUDIT, bind_vars=bind_vars))))
+        return self._in_batches(lambda: self._db.aql.execute(_DROP_AUDIT, bind_vars=bind_vars))
+
+    @staticmethod
+    def _in_batches(drop_batch: Callable[[], object]) -> int:
+        """Run ``drop_batch`` until it finds nothing more. Somebody changing one of the profiles at the same moment
+        costs one batch another try, not everybody's addresses another day."""
+        done = lost = 0
+        while True:
+            try:
+                cursor = cast(Cursor, drop_batch())
+            except AQLQueryExecuteError as exc:
+                conflict = conflict_error_for(exc, entity=_ENTITY)
+                lost += 1
+                if not isinstance(conflict, WriteConflictError):
+                    raise
+                if lost == _PURGE_ATTEMPTS:
+                    raise conflict from exc
+                time.sleep(_PURGE_PAUSE_SECONDS * lost)
+                continue
+            changed = len(list(cursor))
+            done += changed
+            if changed < _PURGE_BATCH:
+                return done
 
     # ── Reads ─────────────────────────────────────────────────────────
 
@@ -243,6 +314,15 @@ class ArangoPlantIdentityRepository(IPlantIdentityRepository):
             "deleted": IdentityStatus.DELETED.value,
         }
         return int(next(iter(cast(Cursor, db.aql.execute(_COUNT, bind_vars=bind_vars)))))
+
+    @staticmethod
+    def _given_up_addresses(txn: StreamTransaction, tenant_key: str) -> int:
+        bind_vars: dict[str, Any] = {
+            "@identities": col.PLANT_IDENTITIES,
+            "tenant_key": tenant_key,
+            "deleted": IdentityStatus.DELETED.value,
+        }
+        return int(next(iter(txn.aql.execute(_COUNT_GIVEN_UP_ADDRESSES, bind_vars=bind_vars))))
 
 
 def _row(found: dict[str, Any]) -> IdentityRow:

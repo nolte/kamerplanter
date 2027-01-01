@@ -11,23 +11,26 @@ from collections.abc import Sequence
 from datetime import datetime
 from typing import Any
 
-from app.common.enums import IdentityStatus, SocialActorKind
-from app.common.request_context import current_request_id
+from app.common.enums import IdentityStatus, IdentityStatusReason
 from app.data_access.arango import collections as col
 from app.data_access.arango.transactions import StreamTransaction
 from app.domain.engines.plant_identity_engine import PlantIdentityEngine
 from app.domain.models.plant_identity import (
     IdentityChange,
     PlantIdentity,
-    SocialActor,
-    SocialAuditEvent,
-    SocialAuditSubject,
 )
 
 #: What a transaction that removes plants declares for writing on top of its own collections.
 PROFILE_WRITE: tuple[str, ...] = (col.PLANT_IDENTITIES, col.SOCIAL_AUDIT_EVENTS)
 
 _OF_PLANTS = "FOR i IN @@identities FILTER i.plant_instance_key IN @plants RETURN i"
+
+_LIFT_BLOCK = """
+FOR i IN @@identities
+  FILTER i.former_plant_instance_key == @plant AND i.status == @deleted AND i.status_reason == @operator
+  UPDATE i WITH {status_reason: null} IN @@identities OPTIONS {keepNull: false}
+  RETURN 1
+"""
 
 
 def store_change(
@@ -59,17 +62,7 @@ def write_audit(
     now: datetime,
     actor_key: str | None,
 ) -> None:
-    kind = SocialActorKind.USER if actor_key else SocialActorKind.SYSTEM
-    event = SocialAuditEvent(
-        tenant_key=tenant_key,
-        occurred_at=now,
-        actor=SocialActor(kind=kind, user_key=actor_key),
-        action=change.action,
-        subject=SocialAuditSubject(type="plant_identity", key=identity_key),
-        request_id=current_request_id(),
-    )
-    if change.details is not None:
-        event.details = change.details
+    event = PlantIdentityEngine.audit_event(change, identity_key, tenant_key=tenant_key, now=now, actor_key=actor_key)
     txn.collection(col.SOCIAL_AUDIT_EVENTS).insert(event.model_dump(mode="json", exclude={"key"}, exclude_none=True))
 
 
@@ -82,10 +75,25 @@ def archive_profiles_of(txn: StreamTransaction, plant_keys: Sequence[str], *, no
 
 
 def delete_profile_of(txn: StreamTransaction, plant_key: str, *, now: datetime) -> None:
-    """The plant is deleted: its profile leaves only its blocked addresses."""
+    """The plant is deleted: its profile leaves only its blocked addresses, and the platform's block ends."""
     for stored in _profiles_of(txn, [plant_key]):
         change = PlantIdentityEngine.tombstone(PlantIdentity.model_validate(stored), now=now, plant_removed=True)
         store_change(txn, stored, change, now=now, actor_key=None)
+    lift_block_left_by_deletion(txn, plant_key)
+
+
+def lift_block_left_by_deletion(txn: StreamTransaction, plant_key: str) -> bool:
+    """Make the marker of a deleted, blocked profile an ordinary tombstone; whether there was one.
+
+    The block of a plant has one bearer: the profile, or what is left of a deleted one.
+    """
+    bind_vars: dict[str, Any] = {
+        "@identities": col.PLANT_IDENTITIES,
+        "plant": plant_key,
+        "deleted": IdentityStatus.DELETED.value,
+        "operator": IdentityStatusReason.OPERATOR.value,
+    }
+    return bool(list(txn.aql.execute(_LIFT_BLOCK, bind_vars=bind_vars)))
 
 
 def _profiles_of(txn: StreamTransaction, plant_keys: Sequence[str]) -> list[dict[str, Any]]:

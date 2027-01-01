@@ -30,6 +30,7 @@ from app.common.exceptions import (
 )
 from app.config.settings import settings
 from app.data_access.arango import collections as col
+from app.data_access.arango import plant_identity_repository
 from app.data_access.arango.plant_identity_repository import ArangoPlantIdentityRepository
 from app.data_access.arango.plant_instance_repository import ArangoPlantInstanceRepository
 from app.domain.engines.password_engine import PasswordEngine
@@ -66,7 +67,9 @@ def db(database):
 class Garden:
     """One member's client. ``opened`` collects the plants whose past was asked for."""
 
-    def __init__(self, db, tenant: str = A, role: TenantRole = LEAD, user=PERSON, **service: Any) -> None:
+    def __init__(
+        self, db, tenant: str = A, role: TenantRole = LEAD, user=PERSON, *, api_key=False, built=None, **service: Any
+    ) -> None:
         self.opened: list[tuple[str, str]] = []
         app = FastAPI()
         app.include_router(router, prefix="/api/v1/t/{tenant_slug}")
@@ -82,17 +85,17 @@ class Garden:
             tenant_key=tenant, tenant_slug=tenant, user_key=user.key, role=role
         )
         app.dependency_overrides[get_current_user] = me
-        app.dependency_overrides[get_authenticated_with_api_key] = lambda: False
-        app.dependency_overrides[get_plant_identity_service] = lambda: service_over(db, **service)
+        app.dependency_overrides[get_authenticated_with_api_key] = lambda: api_key
+        app.dependency_overrides[get_plant_identity_service] = lambda: built or service_over(db, **service)
         app.dependency_overrides[get_plant_event_backfill_service] = lambda: self
         self._http = TestClient(app)
 
     def on_timeline_opened(self, plant_key: str, *, tenant_key: str) -> None:
         self.opened.append((plant_key, tenant_key))
 
-    def call(self, method: str, plant: str, part: str = "", **body: Any):
+    def call(self, method: str, plant: str, part: str = "", headers: dict[str, str] | None = None, **body: Any):
         path = f"/api/v1/t/a/plant-instances/{plant}/identity{part}"
-        return self._http.request(method, path, **({} if method == "GET" else {"json": body}))
+        return self._http.request(method, path, headers=headers, **({} if method == "GET" else {"json": body}))
 
     def list(self, **params: Any):
         return self._http.get("/api/v1/t/a/identities", params=params)
@@ -419,7 +422,8 @@ def test_a_person_is_told_thirty_times_that_an_address_is_taken(db, monkeypatch)
         refused = garden.call("POST", "p1", public_slug=slug)
         assert _error(refused) == (429, "identity.slug_check_limit")
         assert int(refused.headers["Retry-After"]) > 0
-    assert garden.call("POST", "p1").status_code == 201  # without a wish nothing is asked
+    assert garden.call("POST", "p1").status_code == 429  # the address it would get tells the same
+    service_over(db).create("p1", {}, tenant_key=A, actor=ME)
     assert _error(garden.call("PUT", "p1", "/slug", public_slug="held")) == (429, "identity.slug_check_limit")
     somebody_else = PERSON.model_copy(update={"key": "other"})
     assert Garden(db, user=somebody_else).call("POST", "p2", public_slug="held").status_code == 409
@@ -565,7 +569,7 @@ def test_the_list_is_the_gardens_own_and_paged(db) -> None:
     assert garden.list(visibility="public").json() == []
 
 
-# ── acceptance-5: deletion ────────────────────────────────────────────
+# ── acceptance-4 and -5: deletion ─────────────────────────────────────
 
 
 class _Codes:
@@ -598,14 +602,6 @@ def test_deleting_asks_for_the_address_and_the_password(db) -> None:
     assert garden.call("POST", "p1", public_slug="mona-2").status_code == 201
 
 
-def test_a_blocked_profile_is_not_deleted_to_start_anew(db) -> None:
-    garden = Garden(db)
-    garden.call("POST", "p1", public_slug="mona")
-    db.collection(col.PLANT_IDENTITIES).update_match({"plant_instance_key": "p1"}, {"status": "suspended"})
-    refused = garden.call("DELETE", "p1", confirm_slug="mona")
-    assert _error(refused) == (422, "identity.invalid_transition")
-
-
 def test_the_night_frees_addresses_after_their_time_and_not_before(db) -> None:
     service = service_over(db)
     service.create("p1", {"public_slug": "one"}, tenant_key=A, actor=ME)
@@ -622,6 +618,63 @@ def test_the_night_frees_addresses_after_their_time_and_not_before(db) -> None:
     assert repo.purge_addresses(now=now + timedelta(days=366)) == (1, 0)
     assert repo.taken_slugs(everything) == {"four"}
     assert profile_of(db, "p2")["public_slug"] == "four"
+
+
+def _tombstones(db, number: int) -> None:
+    db.collection(col.PLANT_IDENTITIES).insert_many(
+        [
+            {
+                "_key": f"gone{n}",
+                "tenant_key": A,
+                "former_plant_instance_key": f"gone{n}",
+                "public_slug": f"gone-{n}",
+                "held_slugs": [f"gone-{n}"],
+                "status": "deleted",
+                "deleted_at": "2026-01-01T00:00:00+00:00",
+            }
+            for n in range(number)
+        ]
+    )
+
+
+def test_the_night_works_in_portions_until_nothing_is_left(db, monkeypatch) -> None:
+    monkeypatch.setattr(plant_identity_repository, "_PURGE_BATCH", 2)
+    _tombstones(db, 5)
+    repo = ArangoPlantIdentityRepository(db)
+    assert repo.purge_addresses(now=datetime.now(UTC)) == (0, 5)
+    for plant in ("p1", "p2", "p3"):
+        service_over(db).create(plant, {}, tenant_key=A, actor=ME)
+    assert repo.purge_audit(before=datetime.now(UTC) + timedelta(seconds=1)) == 3
+
+
+def test_somebody_writing_at_the_same_moment_does_not_end_the_night(db, monkeypatch) -> None:
+    _tombstones(db, 2)
+    repo = ArangoPlantIdentityRepository(db)
+    held = db.begin_transaction(write=[col.PLANT_IDENTITIES])
+    held.collection(col.PLANT_IDENTITIES).update({"_key": "gone1", "updated_at": "now"})
+    waited = []
+
+    def pause(seconds: float) -> None:
+        waited.append(seconds)
+        held.abort_transaction()
+
+    monkeypatch.setattr(plant_identity_repository.time, "sleep", pause)
+    assert repo.purge_addresses(now=datetime.now(UTC)) == (0, 2)
+    assert len(waited) == 1
+
+
+def test_the_night_gives_up_after_a_few_tries_and_is_tried_again(db, monkeypatch) -> None:
+    _tombstones(db, 1)
+    monkeypatch.setattr(plant_identity_repository.time, "sleep", lambda seconds: None)
+    held = db.begin_transaction(write=[col.PLANT_IDENTITIES])
+    try:
+        held.collection(col.PLANT_IDENTITIES).update({"_key": "gone0", "updated_at": "now"})
+        with pytest.raises(WriteConflictError):
+            ArangoPlantIdentityRepository(db).purge_addresses(now=datetime.now(UTC))
+    finally:
+        held.abort_transaction()
+    for task in (purge_plant_identity_addresses, purge_social_audit_events):
+        assert WriteConflictError in task.autoretry_for
 
 
 def test_the_audit_is_kept_a_year_and_holds_no_text(db) -> None:
@@ -658,7 +711,7 @@ def test_the_nightly_tasks_keep_the_periods(db, monkeypatch) -> None:
     assert purge_social_audit_events() == 1
 
 
-# ── acceptance-6: who may ─────────────────────────────────────────────
+# ── acceptance-4: who may ─────────────────────────────────────────────
 
 WRITES = [
     ("POST", "", {}),

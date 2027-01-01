@@ -24,6 +24,7 @@ from app.common.exceptions import (
     IdentityPublicProfilesDisabledError,
     IdentityRegulatedSpeciesError,
     IdentitySlugTakenError,
+    PlantIdentityAddressLimitError,
     WriteConflictError,
 )
 from app.common.log_privacy import log_tenant
@@ -60,6 +61,7 @@ class PlantIdentityService:
         *,
         public_profiles_enabled: bool,
         allow_regulated_species: bool,
+        sign_in_required: bool,
     ) -> None:
         self._repo = repo
         self._plants = plant_repo
@@ -68,6 +70,7 @@ class PlantIdentityService:
         self._step_up_verifier = step_up_verifier
         self._public_profiles_enabled = public_profiles_enabled
         self._allow_regulated = allow_regulated_species
+        self._sign_in_required = sign_in_required
 
     # ── Read ──────────────────────────────────────────────────────────
 
@@ -113,6 +116,7 @@ class PlantIdentityService:
             IdentityExistsError: the plant has a profile.
             IdentitySlugTakenError: somebody has the address that was asked for.
             PlantIdentityLimitReachedError: the garden's quota is used up.
+            PlantIdentityAddressLimitError: its deleted profiles hold as many addresses as the quota admits profiles.
         """
         plant = self._own_plant(plant_key, tenant_key)
         language = values.get("language") or PlantIdentityEngine.language_of(actor.locale)
@@ -224,29 +228,32 @@ class PlantIdentityService:
         authenticated_with_api_key: bool,
         client_ip: str | None,
     ) -> None:
-        """Delete the profile for good, confirmed by its address and the requester's step-up (PS-SEC-009).
+        """Delete the profile for good, confirmed by its address and the requester's step-up (PS-SEC-014).
 
-        The addresses stay blocked for 90 days; the plant can have a new profile at once.
+        In light mode nobody signs in, so there is no sign-in to confirm: the typed address is enough there (operator
+        decision 2027-01-01). The addresses stay blocked for 90 days; the plant can have a new profile at once, which
+        is blocked when this one was.
         """
         identity = self.get(plant_key, tenant_key=tenant_key).identity
-        if not echo_matches(confirm_slug, identity.public_slug):
+        if not echo_matches(confirm_slug, identity.address):
             raise IdentityConfirmSlugMismatchError
-        self._step_up_verifier.verify(
-            requester,
-            action="plant_identity_deletion",
-            target=identity.key or "",
-            echo_ok=True,
-            password=current_password,
-            code=step_up_code,
-            reauth_token=step_up_token,
-            authenticated_with_api_key=authenticated_with_api_key,
-            client_ip=client_ip,
-        )
+        if self._sign_in_required:
+            self._step_up_verifier.verify(
+                requester,
+                action="plant_identity_deletion",
+                target=identity.key or "",
+                echo_ok=True,
+                password=current_password,
+                code=step_up_code,
+                reauth_token=step_up_token,
+                authenticated_with_api_key=authenticated_with_api_key,
+                client_ip=client_ip,
+            )
 
         def deleted(row: IdentityRow) -> IdentityChange:
             if row.identity.key != identity.key:  # another profile meanwhile: not the one that was confirmed
                 raise IdentityMissingError
-            return PlantIdentityEngine.deleted_by_person(row.identity, now=now_utc())
+            return PlantIdentityEngine.tombstone(row.identity, now=now_utc())
 
         self._change(plant_key, deleted, tenant_key=tenant_key, actor=requester)
         logger.info("social_identity_deleted", tenant=log_tenant(tenant_key))
@@ -270,8 +277,11 @@ class PlantIdentityService:
         verify_tenant_ownership(plant, tenant_key, "PlantInstance")
         return plant
 
-    def _admit(self, tenant_key: TenantKey, projected: int) -> None:
-        self._entitlements.require(tenant_key, EntitlementDimension.PLANT_IDENTITIES, projected=projected)
+    def _admit(self, tenant_key: TenantKey, projected: int, given_up_addresses: int) -> None:
+        """Deleted profiles cost no quota but keep their addresses from everybody: these have the same limit."""
+        limit = self._entitlements.require(tenant_key, EntitlementDimension.PLANT_IDENTITIES, projected=projected)
+        if limit is not None and given_up_addresses >= limit:
+            raise PlantIdentityAddressLimitError(limit)
 
     def _restriction(self, row: IdentityRow) -> VisibilityRestriction | None:
         return PlantIdentityEngine.restriction(

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from contextlib import nullcontext
 from typing import Annotated
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Path, Query, Request, Response, status
@@ -126,13 +125,15 @@ def create_identity(
     service: PlantIdentityService = Depends(get_plant_identity_service),
     backfill: PlantEventBackfillService = Depends(get_plant_event_backfill_service),
 ) -> IdentityResponse:
-    """The profile is active and seen by its garden only.
+    """The profile is active and seen by its garden only. It is `suspended` from the start when the operator had
+    blocked an earlier, deleted profile of the same plant.
 
-    409 `identity.slug_taken` with three free addresses when somebody has the one asked for, whoever that is; after
-    30 of these answers in an hour 429. 409 `identity.already_exists`, 422 `PLANT_IDENTITY_LIMIT_REACHED`, 422
-    `identity.plant_removed` for a plant that left the garden.
+    409 `identity.slug_taken` with three free addresses when somebody has the one asked for, whoever that is. After
+    30 of these answers in an hour 429; a profile created without a wished address counts as one. 409
+    `identity.already_exists`, 422 `PLANT_IDENTITY_LIMIT_REACHED`, 422 `PLANT_IDENTITY_ADDRESS_LIMIT_REACHED` while
+    deleted profiles hold as many addresses, 422 `identity.plant_removed` for a plant that left the garden.
     """
-    with slug_lookup_budget(request) if body.public_slug is not None else nullcontext():
+    with slug_lookup_budget(request, proposes=body.public_slug is None):
         view = service.create(key, body.sent(), tenant_key=ctx.tenant_key, actor=user)
     # After the response is sent: an unreachable broker costs the profile nothing (PS-EVT-006).
     background_tasks.add_task(backfill.on_timeline_opened, key, tenant_key=ctx.tenant_key)
@@ -167,7 +168,10 @@ def change_identity_slug(
     user: User = Depends(get_current_user),
     service: PlantIdentityService = Depends(get_plant_identity_service),
 ) -> IdentityResponse:
-    """At most three times in 30 days (429 `identity.slug_change_limit`). 409 as when creating."""
+    """At most three times in 30 days (429 `identity.slug_change_limit`). 409 as when creating.
+
+    422 `identity.invalid_transition` while the operator blocks the profile.
+    """
     with slug_lookup_budget(request):
         view = service.change_slug(
             key, body.public_slug, old_slug_mode=body.old_slug_mode, tenant_key=ctx.tenant_key, actor=user
@@ -190,8 +194,8 @@ def change_identity_visibility(
 ) -> IdentityResponse:
     """`internal` is always possible.
 
-    Above it: 422 `identity.regulated_species` for a cannabis plant, 422 `identity.public_profiles_disabled` unless
-    the operator allows public profiles. No page shows a profile yet, whatever level it has.
+    Above it: 422 `identity.regulated_species` for a cannabis plant, 422 `identity.public_profiles_disabled` for
+    every other one, in every installation: there is no page yet that shows a profile.
     """
     view = service.set_visibility(
         key, body.visibility, allow_indexing=body.allow_indexing, tenant_key=ctx.tenant_key, actor=user
@@ -231,9 +235,11 @@ def delete_identity(
     client_ip: str | None = Depends(resolve_client_ip),
     service: PlantIdentityService = Depends(get_plant_identity_service),
 ) -> None:
-    """Leads only, confirmed by the typed address (422 `identity.confirm_slug_mismatch`) and a step-up.
+    """Leads only, confirmed by the typed address (422 `identity.confirm_slug_mismatch`) and a step-up. In light
+    mode, where nobody signs in, the typed address is enough.
 
-    Its addresses stay blocked for at least 90 days. The plant can have a new profile at once, at another address.
+    Its addresses stay blocked for at least 90 days. The plant can have a new profile at once, at another address. A
+    profile the operator blocked can be deleted too; a new one of the same plant is blocked again.
     """
     service.delete(
         key,

@@ -15,6 +15,7 @@ from app.common.enums import (
     IdentityVisibility,
     OldSlugMode,
     SlugEntryMode,
+    SocialActorKind,
     SocialAuditAction,
     VisibilityRestriction,
 )
@@ -26,6 +27,7 @@ from app.common.exceptions import (
     IdentitySlugTakenError,
 )
 from app.common.locale import DEFAULT_LOCALE
+from app.common.request_context import current_request_id
 from app.common.text import without_hidden_characters
 from app.domain.engines.tenant_engine import TenantEngine
 from app.domain.models.plant_identity import (
@@ -38,7 +40,10 @@ from app.domain.models.plant_identity import (
     IdentityChange,
     PlantIdentity,
     SlugHistoryEntry,
+    SocialActor,
     SocialAuditDetails,
+    SocialAuditEvent,
+    SocialAuditSubject,
 )
 
 #: PS-PI-011, PS-PI-016, §9.5.
@@ -120,6 +125,9 @@ _USER_TRANSITIONS: Mapping[IdentityStatus, frozenset[IdentityStatus]] = {
     IdentityStatus.ARCHIVED: frozenset({IdentityStatus.ACTIVE}),
 }
 
+#: From the closest circle to everybody.
+_LEVELS = (IdentityVisibility.INTERNAL, IdentityVisibility.UNLISTED, IdentityVisibility.PUBLIC)
+
 #: §17.5 — what cannabis is called, and the species that "C." may stand for.
 _HEMP = frozenset({"hanf", "hemp"})
 _CANNABIS = _HEMP | {"cannabis", "marihuana", "marijuana"}
@@ -178,6 +186,7 @@ class PlantIdentityEngine:
     ) -> IdentityChange:
         """Give the profile another address; the old one redirects for a year or is blocked (PS-PI-016)."""
         cls._require_kept(identity)
+        cls._require_not_blocked(identity)
         cls.require_valid_slug(slug)
         if slug == identity.public_slug:
             return IdentityChange(identity, SocialAuditAction.IDENTITY_CHANGED, None)
@@ -194,7 +203,7 @@ class PlantIdentityEngine:
         mode = SlugEntryMode.REDIRECT if redirects else SlugEntryMode.BLOCKED
         history.append(
             SlugHistoryEntry(
-                slug=identity.public_slug,
+                slug=identity.address,
                 mode=mode,
                 valid_until=now + timedelta(days=REDIRECT_DAYS if redirects else TOMBSTONE_DAYS),
             )
@@ -223,6 +232,7 @@ class PlantIdentityEngine:
     @staticmethod
     def language_of(locale: str) -> str:
         """The language of an account as a language tag. An account holds free text: ``de_DE``, ``DE``, ``german``."""
+        primary: str
         primary, hyphen, rest = locale.strip().replace("_", "-").partition("-")
         tag = primary.lower() + hyphen + rest
         fits = re.fullmatch(LANGUAGE_PATTERN, tag) and len(tag) <= LANGUAGE_MAX_LENGTH
@@ -280,6 +290,8 @@ class PlantIdentityEngine:
         cls, identity: PlantIdentity, visibility: IdentityVisibility, *, allow_indexing: bool, now: datetime
     ) -> IdentityChange:
         cls._require_kept(identity)
+        if _LEVELS.index(visibility) > _LEVELS.index(identity.visibility):
+            cls._require_not_blocked(identity)
         changes: dict[str, Any] = {}
         details = SocialAuditDetails()
         if visibility != identity.visibility:
@@ -301,6 +313,15 @@ class PlantIdentityEngine:
         )
 
     # ── Life ──────────────────────────────────────────────────────────
+
+    @classmethod
+    def created(cls, identity: PlantIdentity, *, plant_blocked: bool) -> IdentityChange:
+        """A new profile. That of a plant whose deleted profile the platform had blocked starts blocked."""
+        details = SocialAuditDetails()
+        if plant_blocked:
+            details.to_status, details.reason = IdentityStatus.SUSPENDED, IdentityStatusReason.OPERATOR
+            identity = cls._with(identity, {"status": details.to_status, "status_reason": details.reason})
+        return IdentityChange(identity, SocialAuditAction.IDENTITY_CREATED, details)
 
     @classmethod
     def change_status(cls, identity: PlantIdentity, status: IdentityStatus, *, plant_removed: bool) -> IdentityChange:
@@ -333,9 +354,14 @@ class PlantIdentityEngine:
 
     @classmethod
     def tombstone(cls, identity: PlantIdentity, *, now: datetime, plant_removed: bool = False) -> IdentityChange:
-        """What a deleted profile leaves: its addresses, blocked, and nothing it said (§9.5)."""
+        """What a deleted profile leaves: its addresses, blocked, and nothing it said (§9.5).
+
+        A profile the platform blocked also leaves the block: deleting it and starting anew would undo it otherwise.
+        When the plant is deleted too, ``lift_block_left_by_deletion`` ends it.
+        """
         if identity.status == IdentityStatus.DELETED:
             raise IdentityInvalidTransitionError(identity.status, IdentityStatus.DELETED)
+        blocked = identity.status == IdentityStatus.SUSPENDED
         until = now + timedelta(days=TOMBSTONE_DAYS)
         left = PlantIdentity(
             _key=identity.key,
@@ -347,19 +373,13 @@ class PlantIdentityEngine:
                 for entry in identity.slug_history
             ],
             status=IdentityStatus.DELETED,
+            status_reason=IdentityStatusReason.OPERATOR if blocked else None,
             deleted_at=now,
         )
         reason = IdentityStatusReason.PLANT_REMOVED if plant_removed else IdentityStatusReason.USER
         return IdentityChange(
             left, SocialAuditAction.IDENTITY_DELETED, SocialAuditDetails(from_status=identity.status, reason=reason)
         )
-
-    @classmethod
-    def deleted_by_person(cls, identity: PlantIdentity, *, now: datetime) -> IdentityChange:
-        """A lead deletes. A blocked profile stays: deleting it and starting anew would undo the block."""
-        if identity.status == IdentityStatus.SUSPENDED:
-            raise IdentityInvalidTransitionError(identity.status, IdentityStatus.DELETED)
-        return cls.tombstone(identity, now=now)
 
     # ── Archive of a garden ───────────────────────────────────────────
 
@@ -368,19 +388,27 @@ class PlantIdentityEngine:
         """Whether a stored profile goes into, or comes out of, a garden archive (REQ-056 §8.3)."""
         return row.get("status") not in (IdentityStatus.DELETED, IdentityStatus.SUSPENDED)
 
+    @staticmethod
+    def plant_had_left(plant: Mapping[str, Any]) -> bool:
+        """Whether a plant of an archive had left its garden."""
+        return plant.get("removed_on") is not None
+
     @classmethod
-    def imported(cls, row: Mapping[str, Any], *, taken: Collection[str]) -> dict[str, Any]:
+    def imported(
+        cls, row: Mapping[str, Any], *, taken: Collection[str], removed_plants: Collection[str], now: datetime
+    ) -> dict[str, Any]:
         """A profile from an archive: seen by its garden only, at an address that is free here.
 
-        ``taken`` holds the wished addresses that this installation or an earlier row of the archive has.
+        ``taken`` holds the wished addresses that this installation or an earlier row of the archive has. Anybody can
+        edit an archive, so a field is taken over by name or not at all. ``removed_plants`` are the plants of the
+        archive that had left their garden.
         """
-        kept = {name: value for name, value in row.items() if name not in _NOT_IMPORTED}
         slug = str(row.get("public_slug") or "")
         if slug in taken or not cls.is_usable_slug(slug):
             base = slug if cls.is_usable_slug(slug) else str(row.get("display_name") or "")
             slug = f"{cls._transliterated(base)[: SLUG_MAX_LENGTH - 7].strip('-') or 'plant'}-{secrets.token_hex(3)}"
-        return {
-            **kept,
+        profile: dict[str, Any] = {
+            **{name: row[name] for name in _IMPORTED if row.get(name) is not None},
             "public_slug": slug,
             "held_slugs": [slug],
             "slug_history": [],
@@ -388,7 +416,41 @@ class PlantIdentityEngine:
             "visibility": IdentityVisibility.INTERNAL.value,
             "allow_indexing": False,
             "publication_epoch": 0,
+            "created_at": row.get("created_at") or now.isoformat(),
+            "updated_at": now.isoformat(),
         }
+        if row.get("plant_instance_key") in removed_plants:
+            profile["status"] = IdentityStatus.ARCHIVED.value
+            profile["status_reason"] = IdentityStatusReason.PLANT_REMOVED.value
+        elif row.get("status_reason") == IdentityStatusReason.USER:
+            profile["status_reason"] = IdentityStatusReason.USER.value
+        return profile
+
+    # ── Audit ─────────────────────────────────────────────────────────
+
+    @staticmethod
+    def audit_event(
+        change: IdentityChange, identity_key: str, *, tenant_key: str, now: datetime, actor_key: str | None
+    ) -> SocialAuditEvent:
+        """The row about ``change``. Without an account the application itself acted."""
+        kind = SocialActorKind.USER if actor_key else SocialActorKind.SYSTEM
+        return SocialAuditEvent(
+            tenant_key=tenant_key,
+            occurred_at=now,
+            actor=SocialActor(kind=kind, user_key=actor_key),
+            action=change.action,
+            subject=SocialAuditSubject(type="plant_identity", key=identity_key),
+            details=change.details or SocialAuditDetails(),
+            request_id=current_request_id(),
+        )
+
+    @classmethod
+    def import_audit(cls, profile: Mapping[str, Any], *, now: datetime) -> dict[str, Any]:
+        """The row about a profile that :meth:`imported` made."""
+        identity = PlantIdentity.model_validate(profile)
+        change = IdentityChange(identity, SocialAuditAction.IDENTITY_CREATED, SocialAuditDetails())
+        event = cls.audit_event(change, identity.key or "", tenant_key=identity.tenant_key, now=now, actor_key=None)
+        return event.model_dump(mode="json", exclude={"key"}, exclude_none=True)
 
     # ── Helpers ───────────────────────────────────────────────────────
 
@@ -398,11 +460,38 @@ class PlantIdentityEngine:
             raise IdentityInvalidTransitionError(identity.status, identity.status)
 
     @staticmethod
+    def _require_not_blocked(identity: PlantIdentity) -> None:
+        if identity.status == IdentityStatus.SUSPENDED:
+            raise IdentityInvalidTransitionError(identity.status, identity.status)
+
+    @staticmethod
     def _with(identity: PlantIdentity, changes: Mapping[str, Any]) -> PlantIdentity:
         """``identity`` with ``changes``, validated as a whole (``model_copy`` would not)."""
         fields = {name: getattr(identity, name) for name in PlantIdentity.model_fields}
         return PlantIdentity.model_validate({**fields, **changes})
 
 
-#: What a profile from an archive never brings along, whatever the archive says.
-_NOT_IMPORTED = frozenset({"unlisted_access_token", "published_at", "former_plant_instance_key", "deleted_at"})
+#: What a profile from an archive brings along; the rest starts as in a new one. No image before F-41 checks that it
+#: shows this plant, and no consent to a preview: it was given for a link that does not work here.
+_IMPORTED = (
+    "_key",
+    "tenant_key",
+    "plant_instance_key",
+    "display_name",
+    "bio",
+    "ambience_text",
+    "origin_text",
+    "since_date",
+    "since_precision",
+    "show_cultivar",
+    "age_display",
+    "show_lifespan",
+    "location_disclosure",
+    "location_label",
+    "links",
+    "language",
+    "show_year_review",
+    "show_before_after",
+    "status",
+    "created_by",
+)

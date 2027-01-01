@@ -1,4 +1,4 @@
-"""REQ-055 PS-PI-015, F-39 acceptance-4 — no plant leaves the garden and leaves its profile behind.
+"""REQ-055 PS-PI-015, F-39 acceptance-5 — no plant leaves the garden and leaves its profile behind.
 
 Two sweeps over ``app/``. The first finds every function that writes ``plant_instances``: it takes the profile along in
 the same transaction, or is named here with the reason why no plant leaves by it. The second finds every place that
@@ -40,6 +40,14 @@ _WRITE_CALLS = {
 }
 _WRITE_AQL = re.compile(r"\b(?:UPDATE|REPLACE|REMOVE|UPSERT)\b[^\n]*\b(?:WITH|IN|INSERT)\b")
 
+#: The same with the collection written into the query, as ``{col.PLANT_INSTANCES}`` in an f-string or by its name:
+#: from the keyword to the collection it writes, with no other statement in between.
+_WRITE_AQL_NAMES_PLANTS = re.compile(
+    r"\b(?:UPDATE|REPLACE|REMOVE|UPSERT|INSERT)\b(?:(?!\b(?:UPDATE|REPLACE|REMOVE|UPSERT|FOR)\b).)*?"
+    r"\b(?:IN|INTO)\s+(?:PLANT_INSTANCES|plant_instances)\b",
+    re.DOTALL,
+)
+
 #: Writers of ``plant_instances`` by which no plant leaves the garden.
 NOBODY_LEAVES: dict[str, str] = {
     "data_access/arango/lifecycle_repository.py::_write_plant_phase": "the phase and its start",
@@ -48,6 +56,7 @@ NOBODY_LEAVES: dict[str, str] = {
     "data_access/arango/planting_reservation_repository.py::mark_slot_sown": "writes the slot; reads the plants",
     "data_access/arango/planting_run_repository.py::detach_plant": "ends the edge to the run; the plant stays",
     "data_access/arango/planting_run_repository.py::start_with_plants": "creates the plants of a run",
+    "data_access/arango/run_phase_undo_repository.py::undo": "the phase before; only plants that are in the garden",
     "data_access/repositories/propagation_repository.py::update_plant_fields": "the flags of a mother plant",
 }
 
@@ -57,6 +66,7 @@ LEAVES: dict[str, str] = {
     "domain/services/plant_instance_service.py::remove_plant": "write_fields",
     "domain/services/planting_run_service.py::batch_remove": "write_fields",
     "domain/services/planting_reservation_service.py::clear_bed": "ClearBedWrite, stored by clear_bed",
+    "data_access/arango/planting_reservation_repository.py::clear_bed": "takes the profiles along itself",
 }
 
 
@@ -108,6 +118,24 @@ def _names_plants(node: ast.AST) -> bool:
     )
 
 
+def _text(node: ast.AST, constants: dict[str, ast.expr]) -> str:
+    """A query as it is written, with the last name of each thing filled into it: ``{col.TASKS}`` -> ``TASKS``."""
+    match node:
+        case ast.Constant(value=str() as value):
+            return value
+        case ast.JoinedStr(values=parts):
+            return "".join(_text(part, constants) for part in parts)
+        case ast.FormattedValue(value=value):
+            return _text(value, constants)
+        case ast.Name(id=name) if name in constants:
+            return _text(constants[name], constants)
+        case ast.Name(id=name) | ast.Attribute(attr=name):
+            return name
+        case ast.BinOp(left=left, right=right):
+            return _text(left, constants) + _text(right, constants)
+    return ""
+
+
 def _writes_plants(nodes: list[ast.AST], function: ast.AST, constants: dict[str, ast.expr]) -> bool:
     handles = {
         node.targets[0].id
@@ -125,6 +153,8 @@ def _writes_plants(nodes: list[ast.AST], function: ast.AST, constants: dict[str,
                 isinstance(receiver, ast.Call) and _names_plants(receiver)
             ):
                 return True
+        if isinstance(node, ast.Constant | ast.JoinedStr) and _WRITE_AQL_NAMES_PLANTS.search(_text(node, constants)):
+            return True
         if isinstance(node, ast.Call) and ast.unparse(node.func).endswith("execute"):
             text = "".join(
                 str(n.value)
@@ -163,10 +193,21 @@ def _date_setters(sources: dict[str, str]) -> dict[str, bool]:
         for name, function, _ in _functions(source):
             for node in ast.walk(function):
                 values: list[ast.expr] = []
-                if isinstance(node, ast.Assign) and any(
-                    isinstance(t, ast.Attribute) and t.attr == "removed_on" for t in node.targets
+                if (
+                    isinstance(node, ast.Assign)
+                    and any(isinstance(t, ast.Attribute) and t.attr == "removed_on" for t in node.targets)
+                    or isinstance(node, ast.Assign)
+                    and any(
+                        isinstance(t, ast.Subscript) and ast.unparse(t.slice) == "'removed_on'" for t in node.targets
+                    )
                 ):
                     values = [node.value]
+                elif isinstance(node, ast.Dict):
+                    values = [
+                        value
+                        for key, value in zip(node.keys, node.values, strict=True)
+                        if isinstance(key, ast.Constant) and key.value == "removed_on"
+                    ]
                 elif isinstance(node, ast.Call) and ast.unparse(node.func).endswith("Write"):
                     values = [k.value for k in node.keywords if k.arg == "removed_on"]
                 for value in values:
@@ -203,12 +244,38 @@ def test_every_place_that_removes_a_plant_is_known_and_none_brings_one_back(sour
         "plants = txn.collection(col.PLANT_INSTANCES)\n    plants.delete('p')",
         "txn.aql.execute('FOR p IN @@p REMOVE p IN @@p', bind_vars={'@p': col.PLANT_INSTANCES})",
         "query = 'UPDATE @k WITH {} IN @@p'\n    db.aql.execute(query, bind_vars={'@p': 'plant_instances'})",
+        "db.aql.execute(f'FOR p IN {col.PLANT_INSTANCES} UPDATE p WITH {{}} IN {col.PLANT_INSTANCES}')",
+        "db.aql.execute(_QUERY)",
+        "db.aql.execute(_LONGER)",
     ],
 )
 def test_the_sweep_sees_a_new_writer(body: str) -> None:
-    assert _plant_writers({"new.py": f"def leave(self, txn, db):\n    {body}\n"}) == {"new.py::leave": False}
+    constants = (
+        '_QUERY = f"""FOR p IN @p\n  UPDATE p WITH {{\n    a: 1\n  }} IN {col.PLANT_INSTANCES}"""\n'
+        "_LONGER = f'{_QUERY} RETURN NEW'\n"
+    )
+    source = f"{constants}def leave(self, txn, db):\n    {body}\n"
+    assert _plant_writers({"new.py": source}) == {"new.py::leave": False}
+
+
+def test_a_query_that_only_reads_the_plants_is_no_writer() -> None:
+    source = "def read(db):\n    db.aql.execute(f'FOR p IN {col.PLANT_INSTANCES} UPDATE p WITH {{}} IN {col.TASKS}')\n"
+    assert _plant_writers({"new.py": source}) == {}
 
 
 def test_the_sweep_sees_a_new_removal_and_a_return() -> None:
     source = "def back(plant):\n    plant.removed_on = None\n"
     assert _date_setters({"domain/new.py": source}) == {"domain/new.py::back": True}
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "repo.update_fields(k, {'removed_on': day})",
+        "fields = {'phase': 1}\n    fields['removed_on'] = day\n    repo.update_fields(k, fields)",
+    ],
+)
+def test_the_sweep_sees_a_removal_by_field_name(body: str) -> None:
+    source = f"def leave(repo, k):\n    {body}\n"
+    assert _date_setters({"domain/new.py": source}) == {"domain/new.py::leave": False}
+    assert _date_setters({"domain/new.py": source.replace("day", "None")}) == {"domain/new.py::leave": True}

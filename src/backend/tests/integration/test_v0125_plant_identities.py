@@ -66,6 +66,17 @@ def test_up_adds_an_index_that_is_missing(old_volume) -> None:
     assert migration.up(old_volume).details["indexes"] == ["plant_identities:held_slugs[*]"]
 
 
+def test_an_index_that_is_not_unique_does_not_count_as_the_unique_one(old_volume) -> None:
+    migration.up(old_volume)
+    identities = old_volume.collection(col.PLANT_IDENTITIES)
+    held = next(i for i in identities.indexes() if i["fields"] == ["held_slugs[*]"])
+    identities.delete_index(held["id"])
+    identities.add_persistent_index(fields=["held_slugs[*]"], unique=False)
+    assert migration.up(old_volume).details["indexes"] == ["plant_identities:held_slugs[*]"]
+    assert (("held_slugs[*]",), True, False) in _indexes(old_volume)[col.PLANT_IDENTITIES]
+    assert migration.up(old_volume).changed == 0
+
+
 def test_down_removes_both_while_they_are_empty(old_volume) -> None:
     migration.up(old_volume)
     assert migration.down(old_volume, dry_run=True).changed == 0

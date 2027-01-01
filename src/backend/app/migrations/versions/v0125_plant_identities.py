@@ -8,8 +8,10 @@
 **Idempotent (M-3).** What exists already is not created again.
 **Dry run (M-5).** Names what is missing, creates nothing.
 **Reversible (M-6).** ``down`` removes both collections as long as neither holds a document. With profiles or their
-audit in them it refuses: they exist nowhere else. An older version runs with both collections present - it reads
-neither.
+audit in them it refuses: they exist nowhere else, and the audit is the only record of who changed or deleted what. An
+audit row is kept for a year, so once a garden has had a profile ``down`` can refuse for that long, even when every
+profile is deleted. Nothing needs it before: an older version runs with both collections present - it reads neither.
+Who wants them gone at once backs them up and empties them by hand.
 **Frozen (M-7).** The indexes come from the running code, on purpose: the start compares with the same list.
 """
 
@@ -44,8 +46,8 @@ class PlantIdentitiesMigration(Migration):
         indexes = [
             f"{name}:{','.join(fields)}"
             for name, specs in _COLLECTIONS.items()
-            for fields, _unique, _sparse in specs
-            if name in collections or not _has_index(db, name, fields)
+            for fields, unique, sparse in specs
+            if name in collections or not _has_index(db, name, fields, unique=unique, sparse=sparse)
         ]
         if not dry_run and (collections or indexes):
             for name in collections:
@@ -79,9 +81,14 @@ class PlantIdentitiesMigration(Migration):
         )
 
 
-def _has_index(db: StandardDatabase, name: str, fields: tuple[str, ...]) -> bool:
+def _has_index(db: StandardDatabase, name: str, fields: tuple[str, ...], *, unique: bool, sparse: bool) -> bool:
     indexes: Any = db.collection(name).indexes()
-    return any(isinstance(index, dict) and is_index_on(index, list(fields)) for index in indexes)
+    return any(
+        isinstance(index, dict)
+        and is_index_on(index, list(fields))
+        and (index["unique"], index["sparse"]) == (unique, sparse)
+        for index in indexes
+    )
 
 
 def _count(db: StandardDatabase, name: str) -> int:

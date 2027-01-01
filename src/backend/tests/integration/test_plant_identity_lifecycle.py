@@ -1,4 +1,4 @@
-"""REQ-055 PS-PI-015, F-39 acceptance-4 — the profile follows its plant out of the garden, in one transaction."""
+"""REQ-055 PS-PI-015, F-39 acceptance-5 — the profile follows its plant out of the garden, in one transaction."""
 
 from __future__ import annotations
 

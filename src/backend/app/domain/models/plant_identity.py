@@ -85,7 +85,11 @@ class SlugHistoryEntry(BaseModel):
 
 
 class PlantIdentity(BaseModel):
-    """One profile. With ``status = deleted`` a tombstone: it only keeps its addresses taken (§9.5)."""
+    """One profile. With ``status = deleted`` a tombstone: it keeps its addresses taken (§9.5).
+
+    A tombstone with ``status_reason = operator`` is also the platform's block of its plant, until the block is lifted
+    or the plant is deleted. It outlives its addresses; only then ``public_slug`` is ``None``.
+    """
 
     model_config = ConfigDict(populate_by_name=True)
 
@@ -95,7 +99,9 @@ class PlantIdentity(BaseModel):
     plant_instance_key: PlantInstanceKey | None = None
     former_plant_instance_key: PlantInstanceKey | None = None
 
-    public_slug: str = Field(min_length=SLUG_MIN_LENGTH, max_length=SLUG_MAX_LENGTH, pattern=SLUG_PATTERN)
+    public_slug: str | None = Field(
+        default=None, min_length=SLUG_MIN_LENGTH, max_length=SLUG_MAX_LENGTH, pattern=SLUG_PATTERN
+    )
     slug_history: list[SlugHistoryEntry] = Field(default_factory=list)
     #: Derived: every address above. A unique index over the entries decides whether an address is free (PS-PI-010).
     held_slugs: list[str] = Field(default_factory=list)
@@ -139,13 +145,21 @@ class PlantIdentity(BaseModel):
 
     @model_validator(mode="after")
     def _consistent(self) -> Self:
-        self.held_slugs = list(dict.fromkeys([self.public_slug, *(entry.slug for entry in self.slug_history)]))
+        addresses = [self.public_slug, *(entry.slug for entry in self.slug_history)]
+        self.held_slugs = [slug for slug in dict.fromkeys(addresses) if slug is not None]
         if self.status == IdentityStatus.DELETED:
             if self.plant_instance_key is not None or self.deleted_at is None:
                 raise ValueError("A deleted profile names no plant and says when it was deleted.")
-        elif self.plant_instance_key is None or self.display_name is None:
-            raise ValueError("A profile belongs to a plant and has a name.")
+        elif self.plant_instance_key is None or self.display_name is None or self.public_slug is None:
+            raise ValueError("A profile belongs to a plant and has a name and an address.")
         return self
+
+    @property
+    def address(self) -> str:
+        """``public_slug`` of a profile that is not deleted: it always has one."""
+        if self.public_slug is None:
+            raise ValueError("The addresses of this deleted profile are free again.")
+        return self.public_slug
 
 
 class SocialActor(BaseModel):

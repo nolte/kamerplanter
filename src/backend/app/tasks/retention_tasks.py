@@ -64,6 +64,7 @@ from datetime import UTC, datetime, timedelta
 import structlog
 
 from app.common.async_bridge import run_async
+from app.common.exceptions import WriteConflictError
 from app.domain.engines.plant_identity_engine import SOCIAL_AUDIT_RETENTION_DAYS
 from app.tasks import celery_app
 from app.tasks.task_bridge import TaskAttempt, run_async_task
@@ -390,7 +391,7 @@ def purge_notifications() -> dict[str, int | None]:
 
 @celery_app.task(  # type: ignore[untyped-decorator]
     name="retention.purge_plant_identity_addresses",
-    autoretry_for=(ConnectionError, TimeoutError),
+    autoretry_for=(ConnectionError, TimeoutError, WriteConflictError),
     max_retries=3,
     default_retry_delay=300,
 )
@@ -410,7 +411,7 @@ def purge_plant_identity_addresses() -> dict[str, int]:
 
 @celery_app.task(  # type: ignore[untyped-decorator]
     name="retention.purge_social_audit_events",
-    autoretry_for=(ConnectionError, TimeoutError),
+    autoretry_for=(ConnectionError, TimeoutError, WriteConflictError),
     max_retries=3,
     default_retry_delay=300,
 )

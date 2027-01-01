@@ -45,8 +45,11 @@ class IPlantIdentityRepository(ABC):
         """Which of ``slugs`` some profile of this installation holds; for proposals only (PS-PI-010)."""
 
     @abstractmethod
-    def create(self, identity: PlantIdentity, *, admit: Callable[[int], object]) -> IdentityRow:
-        """Store a new profile. ``admit`` gets the number of live profiles with this one and refuses by raising.
+    def create(self, identity: PlantIdentity, *, admit: Callable[[int, int], object]) -> IdentityRow:
+        """Store a new profile; blocked when the platform had blocked a deleted one of the same plant.
+
+        ``admit`` gets the number of live profiles with this one and the number of addresses that deleted profiles of
+        the garden still hold, and refuses by raising.
 
         Raises:
             NotFoundError: the plant is gone or belongs to another garden.
@@ -75,7 +78,8 @@ class IPlantIdentityRepository(ABC):
     def purge_addresses(self, *, now: datetime) -> tuple[int, int]:
         """Drop earlier addresses whose time is over (R-35), then the tombstones that hold none (R-28).
 
-        Returns how many profiles lost an address and how many tombstones were removed.
+        A tombstone that is the platform's block of its plant gives its address back and stays. Returns how many
+        profiles lost an address and how many tombstones gave up their last one.
         """
 
     @abstractmethod

@@ -1318,6 +1318,20 @@ class PlantIdentityLimitReachedError(KamerplanterError):
         )
 
 
+class PlantIdentityAddressLimitError(KamerplanterError):
+    """REQ-055 PS-SOC-020 (F-39) — the deleted plant profiles of the garden hold as many addresses as it may have
+    profiles. Without this, creating and deleting in turn would take any number of addresses from everybody."""
+
+    def __init__(self, limit: int) -> None:
+        reason = f"The deleted plant profiles of this garden still hold {limit} addresses or more."
+        super().__init__(
+            message=f"{reason} A new profile is possible once some of them are free again, 90 days after a deletion.",
+            error_code="PLANT_IDENTITY_ADDRESS_LIMIT_REACHED",
+            status_code=422,
+            details=[{"field": "tenant", "reason": reason, "code": "PLANT_IDENTITY_ADDRESS_LIMIT_REACHED"}],
+        )
+
+
 class OrganizationLimitReachedError(KamerplanterError):
     """REQ-056 §6.2 (#2142) — the account already owns as many organisations as it may found.
 

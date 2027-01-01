@@ -21,8 +21,10 @@ _BUCKET = "identity-slug-taken"
 
 
 @contextmanager
-def slug_lookup_budget(request: Request) -> Iterator[None]:
+def slug_lookup_budget(request: Request, *, proposes: bool = False) -> Iterator[None]:
     """Count the answers "taken" of the wrapped call. With none left the call does not run.
+
+    ``proposes``: the call finds the address itself, and ``mona-2`` says that ``mona`` is taken. It always counts.
 
     Before, not after: a call that ran could still tell a free address (stored) from a taken one (429).
     """
@@ -40,6 +42,8 @@ def slug_lookup_budget(request: Request) -> Iterator[None]:
         raise refusal()
     try:
         yield
+        if proposes:
+            counter.hit(limit, _BUCKET, person)
     except IdentitySlugTakenError as exc:
         if not counter.hit(limit, _BUCKET, person):
             raise refusal() from exc

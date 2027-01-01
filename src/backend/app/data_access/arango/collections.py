@@ -335,7 +335,7 @@ PLANT_IDENTITIES = "plant_identities"
 #: ones: the unique index over its entries is what keeps an address unique across the installation.
 PLANT_IDENTITY_INDEXES: tuple[tuple[tuple[str, ...], bool, bool], ...] = (
     (("held_slugs[*]",), True, False),
-    (("public_slug",), True, False),
+    (("public_slug",), True, True),
     (("plant_instance_key",), True, True),
     (("former_plant_instance_key",), False, True),
     (("tenant_key", "status"), False, False),

@@ -481,10 +481,12 @@ class Settings(BaseSettings):
     tenant_max_service_accounts: int = Field(default=20, ge=1)
 
     #: REQ-055 PS-SOC-020 (F-39) — how many plant profiles one tenant may hold, deleted ones not counted. Lowering
-    #: the value deletes nothing; only the next profile is refused (422 ``PLANT_IDENTITY_LIMIT_REACHED``).
+    #: the value deletes nothing; only the next profile is refused (422 ``PLANT_IDENTITY_LIMIT_REACHED``). Deleted
+    #: profiles may hold as many addresses (422 ``PLANT_IDENTITY_ADDRESS_LIMIT_REACHED``).
     social_max_identities_per_tenant: int = Field(default=50, ge=1)
-    #: REQ-055 PS-NFR-010 — whether a profile may be made visible outside its garden at all. Off until the public
-    #: page exists (F-42): nothing would show the profile, whatever level was chosen.
+    #: REQ-055 PS-NFR-010 — whether a profile may be made visible outside its garden at all. Not read before the
+    #: public page exists (F-42): until then every level above ``internal`` is refused, whatever stands here, so that
+    #: no stored choice becomes public with the update that brings the page.
     social_public_profiles_enabled: bool = False
     #: REQ-055 PS-PRI-040 — lifts the block on profiles of cannabis plants. The operator checks the law first.
     social_allow_regulated_species: bool = False

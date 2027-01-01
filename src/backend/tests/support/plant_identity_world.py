@@ -96,6 +96,7 @@ def service_over(
         step_up or PassedStepUpVerifier(),
         public_profiles_enabled=public,
         allow_regulated_species=regulated,
+        sign_in_required=True,
     )
 
 

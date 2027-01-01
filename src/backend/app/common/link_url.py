@@ -32,10 +32,13 @@ _LOCAL_NAMES = (
     "fritz.box",
 )
 
+#: Control and format characters, and every kind of space.
+_HIDDEN_CATEGORIES = ("Cc", "Cf", "Zl", "Zp", "Zs")
+
 
 def link_url_error(url: str) -> str | None:
     """Why ``url`` is no link for a public page, or ``None``."""
-    if any(char in _NEVER or char.isspace() or unicodedata.category(char) in ("Cc", "Cf") for char in url):
+    if any(char in _NEVER or unicodedata.category(char) in _HIDDEN_CATEGORIES for char in url):
         return "A link holds no spaces, control characters, quotes, angle brackets or backslashes."
     try:
         parts = urlsplit(url)

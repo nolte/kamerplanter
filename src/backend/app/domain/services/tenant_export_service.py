@@ -109,6 +109,7 @@ from typing import IO, Any, cast
 import structlog
 
 from app.common.async_bridge import run_async
+from app.common.datetimes import now_utc
 from app.common.enums import (
     AdminScope,
     EntitlementDimension,
@@ -2143,6 +2144,11 @@ class TenantExportService:
             beat()
             report: dict[str, int] = {}
             addresses: set[str] = set()
+            removed_plants = {
+                engine.mapping["plant_instances"][str(row["_key"])]
+                for row in archive.collections.get("plant_instances", [])
+                if PlantIdentityEngine.plant_had_left(row)
+            }
             for collection in TenantExportEngine.exported_collections():
                 documents = archive.collections.get(collection, [])
                 if collection == _PLANT_PROFILES:
@@ -2155,8 +2161,12 @@ class TenantExportService:
                     if collection == "attachments":
                         batch = [_object_facts(row, archive.objects, tenant_key) for row in batch]
                     elif collection == _PLANT_PROFILES:
-                        batch = self._with_addresses_of_here(batch, addresses)
+                        batch = self._profiles_of_here(batch, addresses, removed_plants=removed_plants)
                     written.setdefault(collection, []).extend(self._store.insert_documents(collection, batch))
+                    if collection == _PLANT_PROFILES:
+                        log = [PlantIdentityEngine.import_audit(profile, now=now_utc()) for profile in batch]
+                        keys = self._store.insert_documents("social_audit_events", log)
+                        written.setdefault("social_audit_events", []).extend(keys)
                     beat()
                 if documents:
                     report[collection] = len(documents)
@@ -2359,12 +2369,14 @@ class TenantExportService:
         profiles = sum(map(PlantIdentityEngine.travels, archive.collections.get(_PLANT_PROFILES, [])))
         self._entitlements.require_for_new_tenant(plan_key, EntitlementDimension.PLANT_IDENTITIES, projected=profiles)
 
-    def _with_addresses_of_here(self, rows: list[dict[str, Any]], given: set[str]) -> list[dict[str, Any]]:
+    def _profiles_of_here(
+        self, rows: list[dict[str, Any]], given: set[str], *, removed_plants: set[str]
+    ) -> list[dict[str, Any]]:
         """Plant profiles as this installation keeps them (REQ-056 §8.3, F-39); *given* collects their addresses."""
         taken: set[str] = given | self._store.taken_profile_addresses({str(row.get("public_slug")) for row in rows})
         settled = []
         for row in rows:
-            profile = PlantIdentityEngine.imported(row, taken=taken)
+            profile = PlantIdentityEngine.imported(row, taken=taken, removed_plants=removed_plants, now=now_utc())
             taken.add(profile["public_slug"])
             settled.append(profile)
         given |= taken

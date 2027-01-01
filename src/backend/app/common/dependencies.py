@@ -1030,8 +1030,11 @@ def get_plant_identity_service() -> PlantIdentityService:
         get_species_repo(),
         entitlements=get_entitlement_service(),
         step_up_verifier=get_step_up_verifier(),
-        public_profiles_enabled=settings.social_public_profiles_enabled,
+        # Whatever SOCIAL_PUBLIC_PROFILES_ENABLED says: a level stored before there is a page would show the profile
+        # with the update that brings the page, and nobody would have asked for it. F-42 reads the setting here.
+        public_profiles_enabled=False,
         allow_regulated_species=settings.social_allow_regulated_species,
+        sign_in_required=settings.kamerplanter_mode != "light",
     )
 
 
