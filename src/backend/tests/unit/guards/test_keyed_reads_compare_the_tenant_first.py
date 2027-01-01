@@ -57,7 +57,7 @@ EXCEPTIONS: dict[str, str] = {
     f"{_ENGINES}.lineage_engine::LineageEngine.check_graft_compatibility -> get_or_raise": _OWN_PLANTS,
     f"{_ENGINES}.substrate_lifecycle_manager::SubstrateLifecycleManager.check_or_raise -> get_batch_by_key": _UNREACHED,
     f"{_ENGINES}.substrate_lifecycle_manager::SubstrateLifecycleManager.check_reusability -> get_batch_by_key": (
-        _UNREACHED
+        "SubstrateService.check_reusability and .prepare_reuse resolve the batch through get_batch first"
     ),
     "domain.services.calendar_service::CalendarService.generate_ical_for_feed -> get_by_token_hash": _SECRET,
     f"{_CARE}._announce_due -> get_task_by_key": "a beat re-reads a task it listed under the tenant",
@@ -91,6 +91,9 @@ EXCEPTIONS: dict[str, str] = {
     f"{_SEASON}._enter_dormancy -> activate": _SEASON_BEAT,
     f"{_SEASON}._leave_dormancy -> deactivate": _SEASON_BEAT,
     f"{_SEASON}._leave_dormancy -> get_profile_by_plant_key": _SEASON_BEAT,
+    "domain.services.plant_identity_service::PlantIdentityService._store_new -> PlantIdentity(**)": (
+        "a new profile made from the request, not a stored one; the plant was resolved under the tenant"
+    ),
     "domain.services.step_up_targets::StepUpTargetAuthorizer.authorize -> get_by_key": _PLATFORM,
     f"{_TASK}._commit_completions -> get_task_or_raise": _OWN_TASKS,
     f"{_TASK}._store_follow_up -> get_task_or_raise": _OWN_TASKS,
@@ -347,6 +350,26 @@ _BAD = {
         """,
         ("show", "get_with_revision", "never"),
     ),
+    **{
+        f"built by hand from {spelling}": (
+            f"""
+            def show(self, key: str, *, tenant_key: str) -> Record:
+                doc = self._collection.get(key)
+                record = Record(**{spelling})
+                if record.tenant_key != tenant_key:
+                    raise LookupError
+                return record
+            """,
+            ("show", "Record(**)", "late"),
+        )
+        for spelling in (
+            "doc",
+            "{k: v for k, v in doc.items() if k != '_id'}",
+            "{**doc}",
+            "{**doc, 'name': ''}",
+            "self._rows(key)[0]",
+        )
+    },
     "never compared": (
         """
         def show(self, key: str, *, tenant_key: str) -> str:

@@ -70,6 +70,17 @@ def _service(site, normals, zone_doc=_zone("7a")):
 
 
 class TestResolveForSite:
+    @pytest.mark.parametrize(("tenant_key", "is_found"), [("", True), ("t1", False)])
+    def test_a_site_from_before_the_tenants_still_gets_its_zone(self, tenant_key: str, is_found: bool) -> None:
+        """v0004 leaves ``tenant_key`` empty while an installation has no tenant; the beat passes it on as it is."""
+        service, site_repo, *_ = _service(_site(tenant_key=""), [_normal(tenant_key="")])
+        if is_found:
+            assert service.resolve_for_site("site1", tenant_key=tenant_key).hardiness_zone == "7a"
+        else:
+            with pytest.raises(NotFoundError):
+                service.resolve_for_site("site1", tenant_key=tenant_key)
+        assert site_repo.update_site.called is is_found
+
     def test_derives_zone_and_persists(self) -> None:
         service, site_repo, _climate, zone_repo = _service(_site(), [_normal()])
 

@@ -2,7 +2,7 @@ from collections.abc import Callable
 from typing import Any
 
 from app.common.enums import DataOrigin, TenantRole
-from app.common.exceptions import ForbiddenError, NotFoundError, ValidationError
+from app.common.exceptions import ForbiddenError, NotFoundError, StoredDocumentInvalidError, ValidationError
 from app.common.stored_documents import owned_or_conflict
 from app.common.types import CultivarKey, FamilyKey, SpeciesKey
 from app.domain.calculators.scientific_name import normalize_scientific_name
@@ -942,13 +942,19 @@ class SpeciesService:
         which is both the honest answer and strictly less information. It is also
         role-independent, so it cannot be probed by varying privileges.
         """
-        cultivar = (
-            self._repo.get_cultivar_or_raise(key)
-            if tenant_key is None
-            # Own, global or explicitly granted (#1092) - the rule of the list query, because a
-            # cultivar that lists but 404s when opened is a share shipped half-done.
-            else readable_cultivar(self._repo, key, tenant_key, read=self._repo.get_cultivar_or_raise)
-        )
+        try:
+            cultivar = (
+                self._repo.get_cultivar_or_raise(key)
+                if tenant_key is None
+                # Own, global or explicitly granted (#1092) - the rule of the list query, because a
+                # cultivar that lists but 404s when opened is a share shipped half-done.
+                else readable_cultivar(self._repo, key, tenant_key, read=self._repo.get_cultivar_or_raise)
+            )
+        except StoredDocumentInvalidError:
+            # The order above holds for a damaged row too: under a species that is not its own it is absent.
+            if species_key is not None and self._repo.stored_cultivar_species(key) != species_key:
+                raise NotFoundError("Cultivar", key) from None
+            raise
         if cultivar is None or (species_key is not None and cultivar.species_key != species_key):
             raise NotFoundError("Cultivar", key)
         return cultivar

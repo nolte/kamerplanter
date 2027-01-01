@@ -22,6 +22,7 @@ from app.common.exceptions import (
     NotFoundError,
     WriteConflictError,
 )
+from app.common.stored_documents import owned_or_conflict
 from app.common.types import PlantIdentityKey, PlantInstanceKey, TenantKey, UserKey
 from app.data_access.arango import collections as col
 from app.data_access.arango.conflicts import conflict_error_for
@@ -383,7 +384,11 @@ class ArangoPlantIdentityRepository(IPlantIdentityRepository):
     ) -> tuple[IdentityRow | None, dict[str, Any]]:
         bind_vars = {**self._bound(tenant_key), "plant_key": plant_key}
         found = list(cast(Cursor, db.aql.execute(_FOR_PLANT, bind_vars=bind_vars)))
-        return (_row(found[0]), dict(found[0]["identity"])) if found else (None, {})
+        if not found:
+            return None, {}
+        # The query compared the garden: a profile that cannot be read is its own.
+        row = owned_or_conflict(lambda: _row(found[0]), lambda: True, entity="PlantIdentity", key=plant_key)
+        return row, dict(found[0]["identity"])
 
     def _count(self, db: StandardDatabase | StreamTransaction, tenant_key: str) -> int:
         bind_vars: dict[str, Any] = {

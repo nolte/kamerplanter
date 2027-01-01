@@ -29,7 +29,7 @@ from app.common.exceptions import (
     WriteConflictError,
 )
 from app.common.log_privacy import log_tenant
-from app.common.tenant_guard import verify_tenant_ownership
+from app.common.tenant_guard import require_owned_document
 from app.common.types import PlantInstanceKey, SpeciesKey, TenantKey
 from app.domain.engines.plant_identity_engine import SUGGESTIONS, PlantIdentityEngine
 from app.domain.engines.public_projection_engine import PublicProjectionEngine
@@ -339,10 +339,8 @@ class PlantIdentityService:
         return changed
 
     def _own_plant(self, plant_key: PlantInstanceKey, tenant_key: TenantKey) -> PlantInstance:
-        """A plant of another garden answers like one that does not exist."""
-        plant = self._plants.get_or_raise(plant_key)
-        verify_tenant_ownership(plant, tenant_key, "PlantInstance")
-        return plant
+        """A plant of another garden answers like one that does not exist, readable or not."""
+        return require_owned_document(self._plants.get_or_raise, self._plants, plant_key, tenant_key, "PlantInstance")
 
     def _admit(self, tenant_key: TenantKey, projected: int, given_up_addresses: int) -> None:
         """Deleted profiles cost no quota but keep their addresses from everybody: these have the same limit."""

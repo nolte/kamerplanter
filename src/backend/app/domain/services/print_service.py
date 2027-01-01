@@ -20,7 +20,7 @@ from app.domain.models.location_type import LocationType
 from app.domain.models.site import Location, Site
 from app.domain.models.species_names import localized_common_name
 from app.domain.services.care_reminder_service import CareReminderService
-from app.domain.services.location_ownership import find_owned_location, require_owned_site, resolve_owned_location
+from app.domain.services.location_ownership import find_owned_location, read_location, require_owned_site
 from app.domain.services.nutrient_plan_service import NutrientPlanService
 from app.domain.services.species_visibility import readable_cultivar, readable_species
 
@@ -457,7 +457,9 @@ class PrintService:
         """
         if self._site_repo is None or not location_key:
             raise NotFoundError("Location", location_key)
-        location = resolve_owned_location(self._site_repo, location_key, tenant_key)
+        location = read_location(self._site_repo, location_key, tenant_key)
+        if location is None:
+            raise NotFoundError("Location", location_key)
         site = require_owned_site(self._site_repo, location.site_key, tenant_key, "Location", location_key)
         return location, site
 

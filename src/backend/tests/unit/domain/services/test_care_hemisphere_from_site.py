@@ -185,6 +185,18 @@ def test_an_own_slot_that_fails_validation_answers_north_instead_of_raising() ->
     assert hemisphere_of_plant(sites, _plant(slot_key="slot-south")) == "north"
 
 
+def test_a_listing_reads_the_site_once_for_plants_that_name_only_their_location() -> None:
+    sites, memo = _Sites(), HemisphereCache()
+    read, reads = sites.get_site_by_key, []
+    sites.get_site_by_key = lambda key: reads.append(key) or read(key)  # type: ignore[method-assign]
+
+    for number in range(3):
+        plant = _plant(f"plant-{number}", location_key="loc-south")
+        assert hemisphere_of_plant(sites, plant, cache=memo) == "south"
+
+    assert reads == ["site-south"]
+
+
 def test_one_memo_shared_across_tenants_does_not_carry_an_answer_over() -> None:
     """The memo is keyed by tenant and site: a foreign plant's north must not become the owner's answer."""
     memo: HemisphereCache = {}

@@ -15,7 +15,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 
 from app.common.exceptions import NotFoundError, ValidationError
-from app.common.tenant_guard import require_owned_document
+from app.common.stored_documents import owned_or_conflict
 from app.data_access.arango.hardiness_zone_repository import ArangoHardinessZoneRepository
 from app.domain.engines.hardiness_zone_resolver import derive_from_climate_normals
 from app.domain.engines.site_frost_dates import zone_frost_updates
@@ -62,8 +62,20 @@ class HardinessZoneService:
     # ── Per-site ─────────────────────────────────────────────────────────
 
     def _load_site(self, site_key: str, tenant_key: str) -> Site:
-        """Tenant-guarded site load (fail-closed: foreign/unknown → 404)."""
-        return require_owned_document(self._site_repo.get_site_by_key, self._site_repo, site_key, tenant_key, "Site")
+        """Tenant-guarded site load (fail-closed: foreign/unknown → 404).
+
+        An empty ``tenant_key`` is the site's own one here, not a missing one: migration v0004 leaves it empty while
+        an installation has no tenant yet, and the nightly run passes it on as it is stored. A route always has one.
+        """
+        site = owned_or_conflict(
+            lambda: self._site_repo.get_site_by_key(site_key),
+            lambda: self._site_repo.stored_owner(site_key) == tenant_key,
+            entity="Site",
+            key=site_key,
+        )
+        if site is None or site.tenant_key != tenant_key:
+            raise NotFoundError("Site", site_key)
+        return site
 
     def get_site_hardiness(self, site_key: str, tenant_key: str) -> tuple[Site, HardinessZone | None]:
         """Return the site plus its resolved zone catalog entry (or ``None``)."""

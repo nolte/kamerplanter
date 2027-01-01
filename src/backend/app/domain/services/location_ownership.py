@@ -61,7 +61,7 @@ class SiteAnchorSource(Protocol):
     def stored_location_site(self, key: str) -> str | None: ...
 
 
-def _read_location(source: SiteAnchorSource, location_key: str, tenant_key: str) -> Location | None:
+def read_location(source: SiteAnchorSource, location_key: str, tenant_key: str) -> Location | None:
     """``get_location_by_key``, except that an unreadable location of another tenant reads as absent (#1061)."""
     return owned_or_conflict(
         lambda: source.get_location_by_key(location_key),
@@ -109,7 +109,7 @@ def resolve_owned_location(
     Refuses when the location does not exist, when it names no site, and when
     that site belongs to another tenant — all three with the same answer.
     """
-    location = _read_location(source, location_key, tenant_key) if location_key else None
+    location = read_location(source, location_key, tenant_key) if location_key else None
     if location is None:
         raise NotFoundError("Location", location_key)
     require_owned_site(source, location.site_key, tenant_key, "Location", location_key)
@@ -130,7 +130,7 @@ def resolve_owned_slot(
     slot = read_slot(source, slot_key, tenant_key) if slot_key else None
     if slot is None:
         raise NotFoundError("Slot", slot_key)
-    location = _read_location(source, slot.location_key, tenant_key) if slot.location_key else None
+    location = read_location(source, slot.location_key, tenant_key) if slot.location_key else None
     if location is None:
         raise NotFoundError("Slot", slot_key)
     require_owned_site(source, location.site_key, tenant_key, "Slot", slot_key)

@@ -64,6 +64,7 @@ _BY_MODEL: dict[str, dict[str, Any]] = {
     "MaintenanceSchedule": {"interval_days": 30},
     "ManualOverride": {"expires_at": "2026-05-02T08:00:00+00:00", "override_value": 1.0},
     "PhaseControlProfile": {"species_key": OWN, "phase_name": "vegetative"},
+    "PlantIdentity": {"plant_instance_key": OWN, "display_name": "Tomato", "public_slug": "tomato"},
     "PlantingRunEntry": {"id_prefix": "TOM"},
     "WateringLog": {"plant_keys": [OWN]},
 }

@@ -165,6 +165,26 @@ def _owners_named_in(expression: ast.AST) -> set[str]:
     return owners
 
 
+def _is_one_document(expression: ast.expr) -> bool:
+    """``doc``, ``rows[0]``, ``self._from_doc(doc)``, ``{k: v for k, v in doc.items() if …}``, ``{**doc}``.
+
+    Not ``{**stored.model_dump(), **changes}`` (a record that was read before) nor one whose ``tenant_key`` is given.
+    """
+    if isinstance(expression, ast.DictComp):
+        source = expression.generators[0].iter
+        return isinstance(source, ast.Call) and _callee(source) == "items" and not source.args
+    if isinstance(expression, ast.Dict):
+        given = {k.value for k in expression.keys if isinstance(k, ast.Constant)}
+        spread = [v for k, v in zip(expression.keys, expression.values, strict=True) if k is None]
+        return (
+            len(spread) == 1
+            and _is_one_document(spread[0])
+            and "tenant_key" not in given
+            and not any(isinstance(n, ast.Call) and "dump" in _callee(n) for n in ast.walk(spread[0]))
+        )
+    return isinstance(expression, ast.Name | ast.Attribute | ast.Subscript | ast.Call)
+
+
 def _says_no_tenant(test: ast.expr) -> bool | None:
     """``True`` for ``not tenant_key`` / ``tenant_key is None``, ``False`` for their opposites, else ``None``."""
     if isinstance(test, ast.UnaryOp) and isinstance(test.op, ast.Not) and _is_tenant(test.operand):
@@ -385,7 +405,7 @@ class KeyedReads:
         func = call.func
         if isinstance(func, ast.Name) and func.id in self.models:
             whole = not call.args and len(call.keywords) == 1 and call.keywords[0].arg is None
-            return func.id if whole and isinstance(call.keywords[0].value, ast.Name | ast.Call) else None
+            return func.id if whole and _is_one_document(call.keywords[0].value) else None
         if isinstance(func, ast.Attribute) and func.attr == "model_validate":
             name = ast.unparse(func.value)
             return name if name in self.models else None
