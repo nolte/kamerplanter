@@ -1193,6 +1193,7 @@ A garden can give one of its plants a profile with its own name, text and addres
 | `GET` | `/identities` | the garden's profiles by name; filters `status` and `visibility`, plus `offset` and `limit` | viewer |
 | `GET` | `/identities/slug-suggestions?display_name=&species_key=` | three free addresses | grower |
 | `GET` | `/plant-instances/{key}/identity` | the plant's profile | viewer |
+| `GET` | `/plant-instances/{key}/identity/preview` | show what the public page would show; `visibility` chooses the level (`unlisted` when left out) | viewer |
 | `POST` | `/plant-instances/{key}/identity` | create a profile (`201`); every field is optional | grower |
 | `PATCH` | `/plant-instances/{key}/identity` | change only the fields sent; `null` empties a field that can be empty | grower |
 | `PUT` | `/plant-instances/{key}/identity/slug` | change the address: `{"public_slug": "…", "old_slug_mode": "redirect"}`. `redirect` forwards the old one for a year, `invalidate` blocks it at once for 90 days | grower |
@@ -1209,6 +1210,10 @@ The response names the level that was chosen (`visibility`), the one that applie
 !!! warning "Not implemented yet"
     There is no public page yet. Every level above `internal` is refused with `422`, even with `SOCIAL_PUBLIC_PROFILES_ENABLED` on. A profile photo and a title image cannot be set yet; the fields are refused with `422`.
 
+**Preview.** `GET …/identity/preview` changes nothing and carries `is_preview: true`. `profile` holds only what is meant for people outside the garden: names, texts, "since" and the lifespan as exact as you chose with `since_precision`, the place only in your own words and only if `location_disclosure` is not `none`, and the links. Keys, garden, location, readings and people are never in it. The preview also works as long as there is no public page. If the page would show nothing, `profile` is `null` and `hidden_because` gives the reason: `internal`, `suspended` or `regulated_species`. Images are still missing.
+
+**Hints about texts.** Before more people see a profile, and when you change a text of a profile that is already visible outside the garden, the application checks the name, description, surroundings, origin, place and the names of the links. If it finds something, it answers `409 identity.text_hints`. `details` names the field and, in `hint`, the kind: `address` (looks like an address), `person_name` (name of a person from the garden), `outside_link` (web or e-mail address that is not one of the profile's links) or `blocked_term` (a term from the operator's list). The response does not say which word is meant. To keep the text, send the same request with `"confirm_hints": true`. The check can be wrong and misses some things; read your texts once more yourself.
+
 When you remove the plant from the garden, its profile is archived. When you delete the plant or the profile, only the blocked address remains.
 
 In light mode nobody signs in. There the typed address (`confirm_slug`) is enough to delete, because there is no sign-in you could confirm.
@@ -1221,6 +1226,7 @@ When the operator has blocked a profile (`suspended`), you can change its texts,
 | `404` | `ENTITY_NOT_FOUND` | Plant unknown or in another garden |
 | `409` | `identity.already_exists` | The plant already has a profile |
 | `409` | `identity.slug_taken` | The address is taken or blocked; `details` names three free ones. The response does not say who has it |
+| `409` | `identity.text_hints` | A text other people could read may say too much; `confirm_hints` keeps it as it is |
 | `422` | `identity.slug_invalid`, `identity.slug_reserved` | The address has the wrong form or is reserved |
 | `422` | `PLANT_IDENTITY_LIMIT_REACHED` | The garden has as many profiles as its plan allows |
 | `422` | `PLANT_IDENTITY_ADDRESS_LIMIT_REACHED` | Deleted profiles of the garden still hold as many addresses as it may have profiles. Some become free 90 days after a deletion |

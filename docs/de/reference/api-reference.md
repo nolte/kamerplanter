@@ -1193,6 +1193,7 @@ Ein Garten kann einer Pflanze ein Profil mit eigenem Namen, Text und eigener Adr
 | `GET` | `/identities` | Profile des Gartens nach Name; Filter `status` und `visibility`, dazu `offset` und `limit` | Betrachter |
 | `GET` | `/identities/slug-suggestions?display_name=&species_key=` | drei freie Adressen | Gärtner |
 | `GET` | `/plant-instances/{key}/identity` | Profil der Pflanze | Betrachter |
+| `GET` | `/plant-instances/{key}/identity/preview` | zeigen, was die öffentliche Seite zeigen würde; `visibility` wählt die Stufe (ohne Angabe `unlisted`) | Betrachter |
 | `POST` | `/plant-instances/{key}/identity` | Profil anlegen (`201`); jedes Feld ist freiwillig | Gärtner |
 | `PATCH` | `/plant-instances/{key}/identity` | nur die gesendeten Felder ändern; `null` leert ein Feld, das leer sein darf | Gärtner |
 | `PUT` | `/plant-instances/{key}/identity/slug` | Adresse ändern: `{"public_slug": "…", "old_slug_mode": "redirect"}`. `redirect` leitet die alte ein Jahr lang weiter, `invalidate` sperrt sie sofort für 90 Tage | Gärtner |
@@ -1209,6 +1210,10 @@ Die Antwort nennt die gewählte Stufe (`visibility`), die geltende (`effective_v
 !!! warning "Noch nicht implementiert"
     Es gibt noch keine öffentliche Seite. Jede Stufe über `internal` wird mit `422` abgelehnt, auch wenn `SOCIAL_PUBLIC_PROFILES_ENABLED` an ist. Ein Profilbild und ein Titelbild lassen sich noch nicht setzen; die Felder werden mit `422` abgelehnt.
 
+**Vorschau.** `GET …/identity/preview` ändert nichts und trägt `is_preview: true`. `profile` enthält nur, was für Leute außerhalb des Gartens bestimmt ist: Namen, Texte, „Seit“ und Lebenszeit so genau, wie du es mit `since_precision` gewählt hast, den Ort nur mit deiner eigenen Bezeichnung und nur, wenn `location_disclosure` nicht `none` ist, und die Links. Schlüssel, Garten, Standort, Messwerte und Personen stehen nie darin. Die Vorschau funktioniert auch, solange es keine öffentliche Seite gibt. Würde die Seite nichts zeigen, ist `profile` `null` und `hidden_because` nennt den Grund: `internal`, `suspended` oder `regulated_species`. Bilder fehlen noch.
+
+**Hinweise auf Texte.** Bevor mehr Leute ein Profil sehen und wenn du einen Text eines Profils änderst, das schon außerhalb des Gartens sichtbar ist, prüft die Anwendung Name, Beschreibung, Umgebung, Herkunft, Ort und die Namen der Links. Findet sie etwas, antwortet sie mit `409 identity.text_hints`. `details` nennt das Feld und in `hint` die Art: `address` (sieht wie eine Adresse aus), `person_name` (Name einer Person aus dem Garten), `outside_link` (Web- oder E-Mail-Adresse, die kein Link des Profils ist) oder `blocked_term` (Begriff aus der Liste des Betreibers). Welches Wort gemeint ist, steht nicht in der Antwort. Willst du den Text behalten, sende dieselbe Anfrage mit `"confirm_hints": true`. Die Prüfung kann sich irren und übersieht manches; lies deine Texte selbst noch einmal.
+
 Entfernst du die Pflanze aus dem Garten, wird ihr Profil archiviert. Löschst du die Pflanze oder das Profil, bleibt nur die gesperrte Adresse.
 
 Im Light-Modus meldet sich niemand an. Dort genügt zum Löschen die eingetippte Adresse (`confirm_slug`), weil es keine Anmeldung gibt, die du bestätigen könntest.
@@ -1221,6 +1226,7 @@ Hat der Betreiber ein Profil gesperrt (`suspended`), kannst du seine Texte ände
 | `404` | `ENTITY_NOT_FOUND` | Pflanze unbekannt oder in einem anderen Garten |
 | `409` | `identity.already_exists` | Die Pflanze hat schon ein Profil |
 | `409` | `identity.slug_taken` | Die Adresse ist vergeben oder gesperrt; `details` nennt drei freie. Wer sie hat, steht nicht in der Antwort |
+| `409` | `identity.text_hints` | Ein Text, den andere lesen könnten, sagt vielleicht zu viel; mit `confirm_hints` bleibt er, wie er ist |
 | `422` | `identity.slug_invalid`, `identity.slug_reserved` | Die Adresse hat die falsche Form oder ist reserviert |
 | `422` | `PLANT_IDENTITY_LIMIT_REACHED` | Der Garten hat so viele Profile, wie sein Plan erlaubt |
 | `422` | `PLANT_IDENTITY_ADDRESS_LIMIT_REACHED` | Gelöschte Profile des Gartens halten noch so viele Adressen, wie er Profile haben darf. 90 Tage nach einer Löschung werden welche frei |
