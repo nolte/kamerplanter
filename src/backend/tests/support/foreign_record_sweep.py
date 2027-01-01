@@ -214,9 +214,13 @@ class _World:
         found = []
         for name in self.names:
             expected = {
-                d["_key"] for d in self.documents.get(name, ()) if self.own_broken or d["_key"] != rv.OWN_BROKEN
+                d["_key"]: d for d in self.documents.get(name, ()) if self.own_broken or d["_key"] != rv.OWN_BROKEN
             }
-            if {d["_key"] for d in self.db.collection(name).all()} != expected:
+            held = {
+                d["_key"]: {field: value for field, value in d.items() if field not in ("_id", "_rev")}
+                for d in self.db.collection(name).all()
+            }
+            if held != expected:
                 found.append(name)
         return found
 
