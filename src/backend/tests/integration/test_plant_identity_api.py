@@ -10,7 +10,9 @@ from typing import Any
 
 import pytest
 from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
 from fastapi.testclient import TestClient
+from slowapi.errors import RateLimitExceeded
 
 from app.api.v1.auth.router import limiter
 from app.api.v1.plant_identities.router import router
@@ -69,6 +71,8 @@ class Garden:
         app = FastAPI()
         app.include_router(router, prefix="/api/v1/t/{tenant_slug}")
         app.add_exception_handler(KamerplanterError, app_error_handler)
+        app.add_exception_handler(RateLimitExceeded, lambda request, exc: JSONResponse({}, status_code=429))
+        app.state.limiter = limiter
 
         def me(request: Request):
             request.state.kp_principal = (None, user)
@@ -365,7 +369,16 @@ def test_the_quota_holds_against_two_at_once(db, monkeypatch) -> None:
     assert Garden(db, B).call("POST", "b1").status_code == 201
 
 
+def test_a_person_gets_suggestions_sixty_times_an_hour(db) -> None:
+    garden = Garden(db)
+    answers = [garden.suggest(display_name="Mona").status_code for _ in range(61)]
+    assert answers == [200] * 60 + [429]
+    somebody_else = PERSON.model_copy(update={"key": "other"})
+    assert Garden(db, user=somebody_else).suggest(display_name="Mona").status_code == 200
+
+
 def test_a_person_is_told_thirty_times_that_an_address_is_taken(db, monkeypatch) -> None:
+    assert type(settings).model_fields["rate_limit_identity_slug_taken"].default == "30/hour"
     monkeypatch.setattr(settings, "rate_limit_identity_slug_taken", "2/hour")
     Garden(db, B).call("POST", "b1", public_slug="held")
     garden = Garden(db)

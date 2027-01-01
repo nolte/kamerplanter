@@ -424,9 +424,13 @@ class TestTheRouteOperand:
         +3 (2026-12-31): the duplicated shared catalogue entries (F-55, #3393): ``GET /admin/catalogue-duplicates``,
         ``PATCH``/``DELETE …/{catalogue}/{key}``. Consumed in the same change by ``listCatalogueDuplicates``,
         ``renameCatalogueEntry`` and ``removeCatalogueDuplicate`` (``api/endpoints/catalogueDuplicates.ts``).
+
+        +9 (2027-01-01): the plant profiles (REQ-055 §23.1, F-39): ``/t/{slug}/identities``, ``…/identities/
+        slug-suggestions`` and the seven routes of ``…/plant-instances/{key}/identity``. Consumed from F-43 on, which
+        builds the pages; until then the integration tests of the feature are their only callers.
         """
         app = checker.load_app(REPO_ROOT / "src" / "backend")
-        assert len(checker.collect_operations(app)) == 946
+        assert len(checker.collect_operations(app)) == 955
 
     def test_it_reads_the_gate_from_the_factory_not_the_closure(self) -> None:
         """Every guard in ``app/common/auth.py`` returns a closure named ``_check``.

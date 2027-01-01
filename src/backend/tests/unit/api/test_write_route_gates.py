@@ -2533,7 +2533,7 @@ def control_dict_loop(repos: dict[str, InventedRepository]):
 
 
 #: The genuine-gap ceiling of `test_the_unresolved_receiver_count_does_not_grow` (#2039, #3144, #3148); baseline 2217.
-_GENUINE_UNRESOLVED_CEILING = 2363
+_GENUINE_UNRESOLVED_CEILING = 2360
 
 
 class TestTheDetectorTypesWhatIsWrittenDown:
@@ -3914,11 +3914,10 @@ class TestPersistingReadsAreSweptLikeWrites:
         (``part.compared``), ``SharedRows._read``, and what the namer and the
         resolver ask about a row (``_own``, ``_granted``, ``_own_name`` twice).
 
-        Raised by 11 on 2026-12-31 (F-39), without headroom: 2351 before, 2362 after its receivers were annotated.
-        None of the 11 is a write that hides: 4 ``get`` on a stored plant, its transaction handle and an archive row,
-        ``isoformat``, ``rstrip`` and ``dict.fromkeys``, the limiter's window reading, the injected question which
-        garden a profile belongs to, a refusal called from a nested function, and v0125's call of the index helper
-        the start uses too.
+        Raised by 8 on 2026-12-31 (F-39), without headroom: 2351 before, 2359 after its receivers were annotated.
+        None of the 8 is a write that hides: ``get`` on an archive row, ``isoformat``, ``rstrip`` and
+        ``dict.fromkeys``, the limiter's window reading, the injected question which garden a profile belongs to, a
+        refusal called from a nested function, and v0125's call of the index helper the start uses too.
         """
         assert genuine_unresolved_call_count() < _GENUINE_UNRESOLVED_CEILING, (
             f"{genuine_unresolved_call_count()} attribute calls resolve to no receiver type and no external "
