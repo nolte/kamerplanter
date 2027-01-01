@@ -20,7 +20,7 @@ ways the code base uses:
 ``admin-gate``      a :mod:`~app.domain.services.catalogue_authorization` gate — the
                     global row is a platform admin's (``is_platform_admin`` is a
                     parameter of every one of them), the foreign row is 404;
-``owner-only``      ``verify_tenant_ownership`` or ``for_write=True`` — the global row
+``owner-only``      ``verify_tenant_ownership``, ``require_owned_document`` or ``for_write=True`` — the global row
                     is as unwritable as a foreign one (nutrient plans);
 ``owner-compared``  an ``if`` on ``<row>.tenant_key`` that raises or forks and does
                     **not** name the empty owner — the shared-workflow refusal /
@@ -56,6 +56,7 @@ from pathlib import Path
 
 from app.domain.services import catalogue_authorization
 from tests.support.execution_guards import find_project_root
+from tests.support.tenant_collections import HYBRID_CATALOGUES
 from tests.unit.api._write_call_graph import CallGraph, call_graph
 from tests.unit.guards import test_tenant_scoped_reads_are_derived as derived
 
@@ -79,6 +80,7 @@ _WRITES_NO_HYBRID_ROW: dict[str, str] = {
         "reads readable task templates (own or global) and writes new tasks of the caller on a bed; no template "
         "row is written (GP-FR-087, #2897)"
     ),
+    "NutrientPlanService.clone_plan": "reads a readable plan (own or global) and writes a new copy owned by the caller",
     "NutrientPlanService.remove_plant_plan": (
         "deletes the plant's own follows_plan edge, the plan is not written; the plant is verified in the "
         "repository (verify_entity_ownership, #2107)"
@@ -141,13 +143,23 @@ def _admits_the_global_owner(test: ast.expr) -> bool:
     return False
 
 
+def _reads_through_the_helper(calls: list[ast.Call], *, or_shared: bool) -> bool:
+    """``require_owned_document`` decides as ``verify_tenant_ownership``; with ``or_shared`` it admits."""
+    return any(
+        _call_name(c) == "require_owned_document" and any(k.arg == "or_shared" for k in c.keywords) == or_shared
+        for c in calls
+    )
+
+
 def decision_of(nodes: list[ast.AST]) -> str | None:
     """Which of the three global-arm decisions *nodes* make, if any."""
     calls = [n for node in nodes for n in ast.walk(node) if isinstance(n, ast.Call)]
     names = {_call_name(c) for c in calls}
     if names & _GATES:
         return "admin-gate"
-    if "verify_tenant_ownership" in names or any(
+    if "verify_tenant_ownership" in names or _reads_through_the_helper(calls, or_shared=False):
+        return "owner-only"
+    if any(
         k.arg == "for_write" and isinstance(k.value, ast.Constant) and k.value.value is True
         for c in calls
         for k in c.keywords
@@ -174,7 +186,7 @@ def decision_of(nodes: list[ast.AST]) -> str | None:
 def _hybrid_repositories() -> frozenset[str]:
     constants = derived.bindings.collection_constants(_APP)
     classes = derived.bindings.repository_classes(_APP, constants, include_plain=True)
-    return frozenset(name for name, repo in classes.items() if repo.collection in derived.HYBRID_CATALOGUES)
+    return frozenset(name for name, repo in classes.items() if repo.collection in HYBRID_CATALOGUES)
 
 
 def _writes_a_hybrid_row(graph: CallGraph, function_id: str, hybrid: frozenset[str]) -> bool:
@@ -205,8 +217,10 @@ def hybrid_writes(root: Path, graph: CallGraph) -> list[HybridWrite]:
                 if fn.name.startswith("_") or function_id not in writers:
                     continue
                 nodes = _closure(fn, klass, functions)
-                names = {_call_name(c) for node in nodes for c in ast.walk(node) if isinstance(c, ast.Call)}
+                calls = [c for node in nodes for c in ast.walk(node) if isinstance(c, ast.Call)]
+                names = {_call_name(c) for c in calls}
                 admits = "verify_tenant_read_access" in names or bool(names & _GATES)
+                admits = admits or _reads_through_the_helper(calls, or_shared=True)
                 if admits or _writes_a_hybrid_row(graph, function_id, hybrid):
                     found.append(HybridWrite(f"{klass.name}.{fn.name}", decision_of(nodes)))
     return found

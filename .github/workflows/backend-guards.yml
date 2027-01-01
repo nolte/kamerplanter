@@ -501,6 +501,7 @@ jobs:
             integration:
               - 'src/backend/**'
               - '!src/backend/tests/unit/**'
+              - 'scripts/arango_repository_bindings.py'
               - 'Taskfile.yaml'
               - '.taskfiles/**'
               - '.github/workflows/backend-guards.yml'

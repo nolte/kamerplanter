@@ -132,9 +132,9 @@ from pathlib import Path
 import pytest
 
 from app.data_access.arango import collections as col
-from app.domain.services.favorites_service import _TENANT_OWNED_CATALOG_COLLECTIONS
 from tests.support.execution_guards import find_project_root
 from tests.support.repo_scripts import load_repo_script
+from tests.support.tenant_collections import PARENT_CHAINS, place_models
 from tests.unit.api._write_call_graph import _COLLECTION_MUTATORS, _QUERY_WRITE, call_graph
 
 bindings = load_repo_script("arango_repository_bindings")
@@ -142,64 +142,6 @@ bindings = load_repo_script("arango_repository_bindings")
 _APP = find_project_root(Path(__file__)) / "app"
 
 # ── The declarations: collection-level, once ─────────────────────────────────
-
-#: Hybrid catalogues: global seeds (``tenant_key == ""``) plus tenant rows, read
-#: through the ``tenant_scope`` union. The favouritable set is held equal to the
-#: models by ``test_favoritable_collections_declare_ownership.py``; cultivars are
-#: added because #1090 made them tenant-ownable while ``v0038`` left the whole
-#: legacy population global — the same shape, not favouritable.
-#: Workflow and task templates follow the same convention (``TaskTemplate``'s
-#: own comment: ``""`` is the hybrid-catalogue marker), and their reads go
-#: through ``verify_tenant_read_access``, the hybrid read check.
-HYBRID_CATALOGUES: frozenset[str] = frozenset(_TENANT_OWNED_CATALOG_COLLECTIONS) | {
-    col.CULTIVARS,
-    col.WORKFLOW_TEMPLATES,
-    col.TASK_TEMPLATES,
-}
-
-#: Collections whose tenant is reachable only through a parent document, as
-#: ``collection -> ((foreign-key field, parent collection), ...)``. More than one
-#: pair means "exactly one of these parents" (``Sensor`` validates at most one).
-#: ``locations`` and ``slots`` used to declare a ``tenant_key`` field no write path
-#: filled (#1397); #2107 removed it — the site is the only document in the chain
-#: that carries a tenant, and ``test_parent_scoped_models_declare_no_tenant.py``
-#: holds every collection declared here to a model without the field.
-#:
-#: Checked both ways by :class:`TestTheParentChainsAreDeclaredOnceAndComplete`:
-#: every field named here exists on the model and every parent carries a tenant,
-#: and every non-tenant model with a foreign key onto a tenant-bearing collection
-#: is declared here — so a new child collection cannot be forgotten.
-PARENT_CHAINS: dict[str, tuple[tuple[str, str], ...]] = {
-    col.MAINTENANCE_LOGS: (("tank_key", col.TANKS),),
-    col.MAINTENANCE_SCHEDULES: (("tank_key", col.TANKS),),
-    col.TANK_STATES: (("tank_key", col.TANKS),),
-    col.TANK_FILL_EVENTS: (("tank_key", col.TANKS),),
-    col.CARE_PROFILES: (("plant_key", col.PLANT_INSTANCES),),
-    col.CARE_CONFIRMATIONS: (("plant_key", col.PLANT_INSTANCES),),
-    col.HARVEST_OBSERVATIONS: (("plant_key", col.PLANT_INSTANCES),),
-    col.PHASE_HISTORIES: (("plant_instance_key", col.PLANT_INSTANCES),),
-    col.QUALITY_ASSESSMENTS: (("batch_key", col.HARVEST_BATCHES),),
-    col.YIELD_METRICS: (("batch_key", col.HARVEST_BATCHES),),
-    col.DRYING_PROGRESS: (("batch_key", col.POST_HARVEST_BATCHES),),
-    col.STORAGE_OBSERVATIONS: (("batch_key", col.POST_HARVEST_BATCHES),),
-    col.MOLD_ALERTS: (("batch_key", col.POST_HARVEST_BATCHES),),
-    col.BURPING_EVENTS: (("batch_key", col.POST_HARVEST_BATCHES),),
-    col.NUTRIENT_PLAN_PHASE_ENTRIES: (("plan_key", col.NUTRIENT_PLANS),),
-    col.SENSORS: (("tank_key", col.TANKS), ("site_key", col.SITES), ("location_key", col.LOCATIONS)),
-    col.LOCATIONS: (("site_key", col.SITES),),
-    col.SLOTS: (("location_key", col.LOCATIONS),),
-    # REQ-053 §20.4 (E-01): a garden object belongs to its site like a location does.
-    col.GARDEN_OBJECTS: (("site_key", col.SITES),),
-    col.TASK_COMMENTS: (("task_key", col.TASKS),),
-    col.TASK_AUDIT_ENTRIES: (("task_key", col.TASKS),),
-    # ``entity_key`` is polymorphic over ``entity_type`` — every target owns it.
-    col.WORKFLOW_EXECUTIONS: (
-        ("entity_key", col.PLANT_INSTANCES),
-        ("entity_key", col.LOCATIONS),
-        ("entity_key", col.TANKS),
-        ("entity_key", col.PLANTING_RUNS),
-    ),
-}
 
 #: Non-tenant collections owned by an **account**, not a tenant: a reference from
 #: one of them onto a tenant-bearing collection is a pointer the account wrote,
@@ -557,35 +499,11 @@ def build_inventory(app_root: Path) -> Inventory:
     inventoried = {n for n, r in classes.items() if n in repositories or _uses_arango(r)}
     inventory.duplicate_class_names = sorted(n for n, count in seen_names.items() if count > 1 and n in inventoried)
 
-    # Model identity per binding, resolved through the repository's own imports.
-    for repo in classes.values():
-        pairs = []
-        if repo.model and repo.collection:
-            pairs.append((repo.model, repo.collection))
-        for attribute, model in repo.attribute_models.items():
-            pairs.append((model, repo.attributes[attribute]))
-        for model, collection in pairs:
-            module = repo.imports.get(model)
-            if module is not None and (module, model) in fields:
-                inventory.collection_models[collection].add((module, model))
-
-    # Models the repositories write without a ``BaseArangoRepository[M]`` binding,
-    # placed by the same declaration the privacy inventory reads (#1700).
-    for model, collection in bindings.MODEL_COLLECTIONS_BY_HAND.items():
-        defined = [ident for ident in fields if ident[1] == model]
-        if len(defined) == 1:
-            inventory.collection_models[collection].add(defined[0])
-        else:
-            inventory.unplaceable_by_hand.append(f"{model}: {len(defined)} definitions")
-
-    for collection, models in inventory.collection_models.items():
-        if any("tenant_key" in fields[m] for m in models):
-            inventory.tenant_models |= {m for m in models if "tenant_key" in fields[m]}
-            inventory.tenant_collections[collection] = "hybrid" if collection in HYBRID_CATALOGUES else "own"
-    for collection in HYBRID_CATALOGUES:
-        inventory.tenant_collections[collection] = "hybrid"
-    for collection in PARENT_CHAINS:
-        inventory.tenant_collections[collection] = "parent"
+    placed = place_models(classes, fields)
+    inventory.collection_models = placed.collection_models
+    inventory.tenant_models = placed.tenant_models
+    inventory.tenant_collections = placed.tenant_collections
+    inventory.unplaceable_by_hand = placed.unplaceable_by_hand
 
     repository_writers = _base_repository_writers(app_root)
 
