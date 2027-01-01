@@ -178,7 +178,7 @@ class TaskTemplateCreate(BaseModel):
     require_all_checklist_items: bool = False
 
     _model_rules = as_strict_as(
-        TaskTemplate, lambda sent: {"category": ACTIVITY_TO_TASK_CATEGORY.get(sent["category"], sent["category"])}
+        TaskTemplate, translate={"category": lambda sent: ACTIVITY_TO_TASK_CATEGORY.get(sent, sent)}
     )
 
 
@@ -294,7 +294,8 @@ class TaskCreate(BaseModel):
         ),
     )
 
-    _model_rules = as_strict_as(Task, lambda _: {"origin": TaskOrigin.USER})
+    # The origin of the body is never the one of the task, see above.
+    _model_rules = as_strict_as(Task, translate={"origin": lambda _: TaskOrigin.USER})
 
 
 class TaskUpdate(BaseModel):

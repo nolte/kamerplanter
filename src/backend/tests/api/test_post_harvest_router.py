@@ -203,3 +203,28 @@ def test_drying_progress_within_start_weight_is_created():
 
     assert resp.status_code == 201
     assert resp.json()["current_weight_g"] == 180.0
+
+
+# ── Observations (#3496) ───────────────────────────────────────────────
+
+
+def test_an_observation_is_created():
+    service, batch_key = _real_service_with_batch()
+    client = TestClient(_build_app(service, TenantRole.GROWER))
+
+    for body in ({}, {"rh_percent": 45.0, "visual_condition": "excellent", "aroma_quality": "off", "observer": "Lisa"}):
+        resp = client.post(f"{BASE}/post-harvest/{batch_key}/observations", json=body)
+
+        assert resp.status_code == 201, resp.text
+        assert resp.json()["visual_condition"] == body.get("visual_condition", "good")
+        assert resp.json()["aroma_quality"] == body.get("aroma_quality", "good")
+
+
+def test_an_unknown_condition_is_a_422_that_names_its_field():
+    service, batch_key = _real_service_with_batch()
+    client = TestClient(_build_app(service, TenantRole.GROWER))
+
+    resp = client.post(f"{BASE}/post-harvest/{batch_key}/observations", json={"visual_condition": "no-such"})
+
+    assert resp.status_code == 422
+    assert "visual_condition" in resp.text

@@ -374,10 +374,15 @@ class PhaseEntryCreate(BaseModel):
 ```
 
 `app/api/mapping.py` baut das Modell dann schon bei der Pruefung des Bodys; seine
-Ablehnung ist die des Schemas. Das zweite Argument fuellt, was erst der Router
-ergaenzt oder uebersetzt. Ein Wert, den der Aufrufer nicht geschickt hat, und ein
-durchgelassenes `None` zaehlen nicht als sein Fehler und bleiben der 500er (#966).
-Braucht das Formular einen Code am Feld, gehoert die Regel weiterhin als
+Ablehnung ist die des Schemas und steht am Feld, das sie meint. Das zweite Argument
+ergaenzt, was erst der Router weiss; einen gesendeten Wert ersetzt es nie. Reicht der
+Router einen Wert uebersetzt weiter, steht das in
+`translate={"category": lambda sent: ...}`. Ein Wert, den der Aufrufer nicht geschickt
+hat, und ein durchgelassenes `None` zaehlen nicht als sein Fehler und bleiben der 500er
+(#966). Der Guard (unten) schickt jedem dieser Schemas einen gueltigen kleinsten und
+einen gueltigen vollen Body; laesst der sich nicht ableiten, braucht es ein Beispiel in
+`tests/support/request_model_rules.py`.
+Braucht das Formular einen eigenen Code am Feld, gehoert die Regel weiterhin als
 `find_…_violations()` ausgesprochen ins Schema. Die Paare leitet
 `tests/unit/guards/test_request_schemas_refuse_what_their_model_refuses.py` aus den
 Routern ab. Update-Schemas sieht dieser Guard nur, wenn der Router aus ihnen ein

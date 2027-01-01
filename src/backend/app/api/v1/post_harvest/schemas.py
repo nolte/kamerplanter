@@ -41,8 +41,7 @@ class ObservationCreate(BaseModel):
     observer: str = ""
     notes: str | None = None
 
-    # The router refuses an unknown condition itself and names the field.
-    _model_rules = as_strict_as(StorageObservation, lambda _: {"visual_condition": None, "aroma_quality": None})
+    _model_rules = as_strict_as(StorageObservation)
 
 
 class PostHarvestBatchResponse(BaseModel):

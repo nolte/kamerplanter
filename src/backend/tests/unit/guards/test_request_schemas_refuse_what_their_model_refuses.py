@@ -14,7 +14,14 @@ from pydantic import BaseModel, Field, ValidationError, model_validator
 
 from app.api.mapping import as_strict_as
 from app.common.enums import ApplicationMethod
-from tests.support.request_model_rules import built_from_requests, constructions, refusals_of_the_model_alone, strict_as
+from tests.support.request_model_rules import (
+    built_from_requests,
+    constructions,
+    name_of,
+    refusals_of_the_model_alone,
+    strict_as,
+    valid_body,
+)
 
 
 def test_every_schema_carries_the_rules_of_its_model() -> None:
@@ -31,13 +38,32 @@ def test_every_schema_carries_the_rules_of_its_model() -> None:
 def test_what_the_router_adds_is_filled_in() -> None:
     """Without it the model stops at the missing field and its cross-field rules are never asked."""
     missing = {
-        (schema.__name__, name)
+        (name_of(schema), name)
         for (schema, model) in built_from_requests()
-        if model in strict_as(schema) and strict_as(schema)[model] is None
+        if model in strict_as(schema)
         for name, field in model.model_fields.items()
-        if field.is_required() and name not in schema.model_fields
+        if field.is_required()
+        and name not in schema.model_fields
+        and name not in strict_as(schema)[model](schema(**valid_body(schema, full=False)))
     }
     assert not missing
+
+
+_WITH_MODEL_RULES = sorted({schema for schema, _ in built_from_requests() if strict_as(schema)}, key=name_of)
+
+
+@pytest.mark.parametrize("full", [False, True], ids=["minimal", "full"])
+@pytest.mark.parametrize("schema", _WITH_MODEL_RULES, ids=[name_of(schema) for schema in _WITH_MODEL_RULES])
+def test_a_valid_body_is_accepted_by_the_schema_and_its_model(schema: type[BaseModel], full: bool) -> None:
+    """Rules that refuse every body pass every other test here (B1 of the review of #3496).
+
+    The model is asked once more by itself: where the schema does not blame the caller for a refusal, such as of a
+    field nobody adds, the cross-field rules were never asked. A schema whose body cannot be derived needs an example
+    in ``tests/support/request_model_rules.py``.
+    """
+    body = schema(**valid_body(schema, full=full))
+    for model, values in strict_as(schema).items():
+        model(**values(body))
 
 
 class _Model(BaseModel):
@@ -64,17 +90,36 @@ class _Strict(_Weak):
 
 
 @pytest.mark.parametrize(
-    ("body", "reason"),
+    ("body", "field", "reason"),
     [
-        ({"start": 5, "end": 2}, "ends before it starts"),
-        ({"start": 0}, "start: Input should be greater than or equal to 1"),
-        ({"method": "no-such"}, "method: Input should be"),
+        ({"start": 5, "end": 2}, (), "ends before it starts"),
+        ({"start": 0}, ("start",), "greater than or equal to 1"),
+        ({"method": "no-such"}, ("method",), "Input should be"),
     ],
 )
-def test_the_refusal_of_the_model_is_the_schemas(body: dict, reason: str) -> None:
+def test_the_refusal_of_the_model_is_the_schemas(body: dict, field: tuple, reason: str) -> None:
     _Weak(**body)
-    with pytest.raises(ValidationError, match=reason):
+    with pytest.raises(ValidationError, match=reason) as refused:
         _Strict(**body)
+    assert [error["loc"] for error in refused.value.errors()] == [field]
+
+
+def test_what_the_router_adds_never_replaces_what_was_sent() -> None:
+    class Adding(_Weak):
+        _model_rules = as_strict_as(_Model, lambda _: {"owner": "route", "method": None})
+
+    assert Adding(method="foliar").method == "foliar"
+
+
+def test_a_translated_value_is_still_the_callers() -> None:
+    class Translating(_Weak):
+        _model_rules = as_strict_as(
+            _Model, lambda _: {"owner": "route"}, translate={"method": lambda sent: {"soak": "drench"}.get(sent, sent)}
+        )
+
+    assert Translating(method="soak").method == "soak"
+    with pytest.raises(ValidationError, match="method"):
+        Translating(method="no-such")
 
 
 def test_a_none_and_a_missing_value_stay_the_routers() -> None:
@@ -83,6 +128,17 @@ def test_a_none_and_a_missing_value_stay_the_routers() -> None:
     class Unfilled(_Weak):
         _model_rules = as_strict_as(_Model)
 
+    class BadDefault(_Weak):
+        end: int = 0
+        method: str = "no-such"
+        _model_rules = as_strict_as(_Model, lambda _: {"owner": "route"})
+
+    class Owned(_Weak):
+        owner: str | None = None
+        _model_rules = as_strict_as(_Model)
+
+    assert BadDefault().method == "no-such"
+    assert Owned(owner=None).owner is None
     assert _Strict(start=None).start is None
     assert Unfilled(end=3).end == 3
 
