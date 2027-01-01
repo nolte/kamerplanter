@@ -17,7 +17,7 @@ coverage_areas:
   - Garten-Konto im Organisations-Mandanten (Governance Leitung, Austritt)
   - Betrieb (ohne Social-Feature, Kill-Switch, Light-Modus)
 generated: "2026-10-04"
-version: "1.4"
+version: "1.5"
 ---
 
 # Testfälle REQ-055: Plant Identity / Plant Social
@@ -354,11 +354,13 @@ sind je Fall frisch zu erzeugen.
 2. Der Test öffnet dieselbe Adresse ohne den Zusatz (`…/p/mona-monstera`)
 3. Der Test öffnet eine nie vergebene Adresse (`…/p/gibt-es-nicht`)
 4. Der Test vergleicht die Seiten aus Schritt 2 und 3
+5. Der Test öffnet den Link und die nie vergebene Adresse in einem Browser ohne JavaScript
 
 **Erwartete Ergebnisse**:
 - Mit Link zeigt das Profil ohne Navigation der App Header, Avatar, Name, botanischen Namen kursiv, „Seit …", Verlauf mit Fotos und die Fußzeile „Problem melden" (`public-profile`, `public-report`)
 - Ohne den Zusatz erscheint die Seite „nicht gefunden"
 - Die Seiten aus Schritt 2 und 3 sind sichtbar identisch; man kann nicht erkennen, dass die Adresse existiert
+- Ohne JavaScript steht auf beiden Seiten derselbe Text auf Deutsch und Englisch, der sagt, was zu tun ist; er nennt weder Pflanze noch Profil
 - Das Profil zeigt keinen Wohnort, keinen Namen von Lena und keine Notizen
 
 **Nachbedingungen**:
@@ -1490,7 +1492,7 @@ sind je Fall frisch zu erzeugen.
 
 **Erwartete Ergebnisse**:
 - Nach dem Sperren sieht der Besucher dieselbe Seite wie bei einer Adresse, die es nicht gibt
-- Nach dem Aufheben sieht der Besucher das Profil wieder
+- Nach dem Aufheben sieht der Besucher das Profil wieder; ein Profil, das vor der Sperre pausiert oder archiviert war, ist es auch danach
 
 **Nachbedingungen**:
 - Das Profil ist nicht gesperrt

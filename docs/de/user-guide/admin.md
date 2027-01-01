@@ -146,9 +146,13 @@ Ein Garten kann das Profil einer Pflanze ohne Anmeldung zeigen: allen, die den L
 ### Vorbereiten
 
 - **Erlauben oder abschalten:** Mit `SOCIAL_PUBLIC_PROFILES_ENABLED`. Ohne Angabe ist es im Full-Modus an und im Light-Modus aus. Schaltest du es ab, ist kein Profil mehr zu sehen; nach dem Wiedereinschalten wählt jeder Garten seine Stufe neu.
-- **Meldungen annehmen:** Trage in `OPERATOR_CONTACT_EMAIL` deine Adresse ein und richte den Mailversand ein. Erst dann zeigen die Profile den Link **Problem melden**. Ohne ihn erfährst du von Missbrauch nur auf anderem Weg.
+- **Nach einer Änderung alle Instanzen neu starten:** Der Schalter gilt für die ganze Installation. Startet auch nur ein Backend mit ausgeschaltetem Schalter, zeigen alle anderen ebenfalls keine Profile mehr, bis du allen denselben Wert gibst und sie neu startest. Im Protokoll steht dann einmal `public_profiles_on_without_a_period`.
+- **Meldungen annehmen:** Trage in `OPERATOR_CONTACT_EMAIL` deine Adresse ein und richte den Mailversand ein. Erst dann zeigen die Profile den Link **Problem melden**. Ohne ihn erfährst du von Missbrauch nur auf anderem Weg. Je Tag kommen höchstens 20 Meldungen zu einer Adresse und 200 insgesamt an. Diese Grenzen teilen sich alle: Wer sie mit Absicht aufbraucht, verhindert bis zum nächsten Tag weitere Meldungen. Ist die Gesamtgrenze erreicht, steht `profile_reports_used_up` im Protokoll.
 - **Geheime Links schützen:** Der Link eines Profils „für alle mit dem Link“ enthält seinen geheimen Teil. Kamerplanter und der Webserver der Oberfläche schreiben ihn in kein Protokoll. Dein Ingress oder Reverse Proxy tut es vielleicht: Schalte dort das Zugriffsprotokoll für `/p/` und `/api/v1/public/plants/` ab oder kürze die Adressen.
 - **Eigener Reverse Proxy:** Leite `/p/` an das Frontend weiter, wie jede andere Seite.
+
+!!! danger "Light-Modus: nicht die ganze Anwendung ins Internet stellen"
+    Im Light-Modus meldet sich niemand an. Wer die Anwendung erreicht, kann alles lesen und ändern. Zeigst du dort öffentliche Profile, mach aus dem Internet nur diese Pfade erreichbar: `/p/`, `/api/v1/public/` und die statischen Dateien der Oberfläche (`/assets/`). Alles andere muss dein Reverse Proxy abweisen.
 
 Alle Einstellungen stehen in den [Umgebungsvariablen](../reference/environment-variables.md).
 
@@ -160,7 +164,7 @@ Alle Einstellungen stehen in den [Umgebungsvariablen](../reference/environment-v
 
 Außerhalb des Gartens sieht das Profil und seine Bilder danach niemand mehr; ein Browser kann ein schon geladenes Bild noch fünf Minuten zeigen. Der Garten behält das Profil und kann es bearbeiten oder löschen. Grund und Zeitpunkt stehen im Protokoll, ohne freien Text.
 
-Mit **Sperre aufheben** gilt wieder, was der Garten eingestellt hat; das Profil kann sofort öffentlich sein. Hat der Garten das gesperrte Profil gelöscht, bleibt es in der Liste: Solange die Sperre besteht, ist auch ein neues Profil dieser Pflanze gesperrt.
+Mit **Sperre aufheben** gilt wieder, was der Garten eingestellt hat; das Profil kann sofort öffentlich sein. War es vor der Sperre pausiert oder archiviert, bleibt es das. Hat der Garten das gesperrte Profil gelöscht, bleibt es in der Liste: Solange die Sperre besteht, ist auch ein neues Profil dieser Pflanze gesperrt.
 
 ---
 

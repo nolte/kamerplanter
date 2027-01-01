@@ -146,9 +146,13 @@ A garden can show the profile of a plant without sign-in: to everybody who has t
 ### Preparing
 
 - **Allow or switch off:** with `SOCIAL_PUBLIC_PROFILES_ENABLED`. Left empty, it is on in full mode and off in light mode. When you switch it off, no profile can be seen any more; after you switch it on again, each garden chooses its level anew.
-- **Take reports:** put your address into `OPERATOR_CONTACT_EMAIL` and set up mail delivery. Only then do the profiles show the link **Report a problem**. Without it you learn about abuse only in other ways.
+- **Restart all instances after a change:** the switch is one for the whole installation. If a single backend starts with the switch off, all others show no profiles either, until you give all of them the same value and restart them. The log then says `public_profiles_on_without_a_period` once.
+- **Take reports:** put your address into `OPERATOR_CONTACT_EMAIL` and set up mail delivery. Only then do the profiles show the link **Report a problem**. Without it you learn about abuse only in other ways. At most 20 reports about one address and 200 in all arrive per day. Everybody shares these limits: whoever uses them up on purpose prevents further reports until the next day. When the overall limit is reached, the log says `profile_reports_used_up`.
 - **Protect secret links:** the link of a profile "for everybody with the link" contains its secret part. Kamerplanter and the web server of the interface write it to no log. Your ingress or reverse proxy may: switch off the access log for `/p/` and `/api/v1/public/plants/` there, or shorten the addresses.
 - **Your own reverse proxy:** forward `/p/` to the frontend like every other page.
+
+!!! danger "Light mode: do not put the whole application on the internet"
+    In light mode nobody signs in. Whoever reaches the application can read and change everything. If you show public profiles there, make only these paths reachable from the internet: `/p/`, `/api/v1/public/` and the static files of the interface (`/assets/`). Your reverse proxy must refuse everything else.
 
 All settings are listed under [environment variables](../reference/environment-variables.md).
 
@@ -160,7 +164,7 @@ All settings are listed under [environment variables](../reference/environment-v
 
 Nobody outside the garden sees the profile and its pictures after that; a browser can still show a picture it has loaded for five minutes. The garden keeps the profile and can edit or delete it. Reason and time are in the log, without free text.
 
-With **Lift the block**, what the garden chose applies again; the profile can be public at once. If the garden deleted the blocked profile, it stays in the list: as long as the block stands, a new profile of this plant is blocked too.
+With **Lift the block**, what the garden chose applies again; the profile can be public at once. If it was paused or archived before the block, it stays so. If the garden deleted the blocked profile, it stays in the list: as long as the block stands, a new profile of this plant is blocked too.
 
 ---
 
