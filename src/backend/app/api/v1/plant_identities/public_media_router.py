@@ -19,6 +19,7 @@ router = APIRouter(prefix="/public/media", tags=["public-media"], responses=NOT_
 _CACHE_CONTROL = "public, max-age=300"
 
 
+@router.head("/{opaque}", include_in_schema=False)  # the server leaves out the body
 @router.get(
     "/{opaque}",
     response_class=StreamingResponse,

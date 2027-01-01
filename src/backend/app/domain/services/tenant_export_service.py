@@ -146,6 +146,7 @@ from app.domain.engines.catalogue_identity import CATALOGUE_KEYS
 from app.domain.engines.membership_engine import MembershipEngine
 from app.domain.engines.plant_identity_engine import PlantIdentityEngine
 from app.domain.engines.storage.exif_stripper import UnreadableImageError
+from app.domain.engines.storage.thumbnail_generator import is_rendition_key
 from app.domain.engines.tenant_catalogue_names import (
     CatalogueNamer,
     CatalogueResolver,
@@ -1649,7 +1650,10 @@ class TenantExportService:
         return noted
 
     def _check_objects(self, archive: TenantArchive) -> None:
-        """Every object belongs to an attachment row of the archive and has a type the target accepts (SEC-010)."""
+        """Every object belongs to an attachment row of the archive and has a type the target accepts (SEC-010).
+
+        None lies where a rendition belongs: it would be served as one, to visitors without an account too (F-41).
+        """
         prefix = f"t/{archive.source_tenant_key}/"
         types: dict[str, str] = {}
         refused: list[str] = []
@@ -1666,6 +1670,8 @@ class TenantExportService:
             allowed = allowed_for(category) if allowed_for is not None else [mime]
             if mime in _NEVER_IMPORTED_TYPES or mime not in allowed:
                 refused.append(f"attachments/{document.get('_key')}: {_shown_type(mime)}")
+            if is_rendition_key(path):
+                refused.append(f"attachments/{document.get('_key')}: no place for an original")
             types[path] = mime
         for path, size in archive.object_sizes.items():
             if path not in types:

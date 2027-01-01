@@ -52,7 +52,8 @@ class Pictures:
         self.storage = SpiedStorage(root)
         self.repo = ArangoAttachmentRepository(db)
         self.queued: list[str] = []
-        settings = Settings(storage_strip_exif=False)
+        types = "image/jpeg,image/gif"  # an operator may admit GIF
+        settings = Settings(storage_strip_exif=False, storage_allowed_mime_types_plant=types)
         self.attachments = AttachmentService(self.storage, self.repo, settings)
         self.gallery = PlantPhotoService(ArangoPlantInstanceRepository(db), self.repo, self.attachments, settings)
         monkeypatch.setattr(storage_tasks, "get_object_storage", lambda: self.storage)
@@ -60,18 +61,28 @@ class Pictures:
         monkeypatch.setattr(storage_tasks.generate_thumbnails, "delay", lambda key, tenant: self.queued.append(key))
 
     def upload(
-        self, tenant: str = A, *, category: AttachmentCategory = AttachmentCategory.PLANT, rendered: bool = True
+        self,
+        tenant: str = A,
+        *,
+        category: AttachmentCategory = AttachmentCategory.PLANT,
+        rendered: bool = True,
+        form: str = "JPEG",
     ) -> str:
         """A photo of no plant yet. Each has other pixels, so that none shares its file with another one."""
         self._made += 1
         data = io.BytesIO()
-        Image.new("RGB", (1700, 900 + self._made), (40, 120, 60)).save(data, "JPEG", exif=gps_exif().tobytes())
+        picture = Image.new("RGB", (1700, 900 + self._made), (40, 120, 60))
+        if form == "GIF":
+            second = Image.new("RGB", picture.size, (120, 40, 60))
+            picture.save(data, form, save_all=True, append_images=[second], comment=b"SecretPhone X")
+        else:
+            picture.save(data, form, exif=gps_exif().tobytes())
         photo = asyncio.run(
             self.attachments.upload(
                 tenant_key=tenant,
                 user_key="me",
                 data=data.getvalue(),
-                mime_type="image/jpeg",
+                mime_type=f"image/{form.lower()}",
                 original_filename="garten-hinterhof.jpg",
                 category=category,
             )

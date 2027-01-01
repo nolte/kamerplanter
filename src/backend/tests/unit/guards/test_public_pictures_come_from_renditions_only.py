@@ -14,6 +14,7 @@ PUBLIC = (
     "domain/services/public_media_service.py",
     "domain/engines/public_media_address_engine.py",
     "domain/engines/public_projection_engine.py",
+    "domain/services/plant_identity_service.py",
 )
 #: What ``AttachmentService`` offers besides a finished rendition, and what the storage offers directly.
 OTHER_WAYS = {

@@ -6,9 +6,11 @@ import asyncio
 from collections.abc import AsyncIterator
 
 import structlog
+from pydantic import ValidationError
 
 from app.common.exceptions import NotFoundError, PublicMediaNotFoundError
 from app.common.log_privacy import log_tenant, loggable_error
+from app.domain.models.attachment import Attachment
 from app.domain.services.attachment_service import AttachmentService
 from app.domain.services.plant_identity_service import PlantIdentityService
 
@@ -27,14 +29,17 @@ class PublicMediaService:
         Raises:
             PublicMediaNotFoundError: in every other case, whatever the reason.
         """
-        found = await asyncio.to_thread(self._identities.public_picture, address)
-        if found is None:
-            raise PublicMediaNotFoundError
-        photo, size = found
+        photo: Attachment | None = None
         try:
-            return await self._attachments.open_thumbnail_stream(photo, size)
+            found = await asyncio.to_thread(self._identities.public_picture, address)
+            if found is not None:
+                photo, size = found
+                return await self._attachments.open_thumbnail_stream(photo, size)
         except NotFoundError:
-            raise PublicMediaNotFoundError from None
+            pass
         except Exception as exc:  # noqa: BLE001 - another answer would tell a stranger that the picture exists
-            logger.warning("public_media_unreadable", tenant=log_tenant(photo.tenant_key), error=loggable_error(exc))
-            raise PublicMediaNotFoundError from None
+            tenant = log_tenant(photo.tenant_key) if photo else None
+            # A record that cannot be read is quoted in the text of its error.
+            error = type(exc).__name__ if isinstance(exc, ValidationError) else loggable_error(exc)
+            logger.warning("public_media_unreadable", tenant=tenant, error=error)
+        raise PublicMediaNotFoundError

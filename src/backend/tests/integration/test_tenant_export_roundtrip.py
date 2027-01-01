@@ -74,6 +74,7 @@ from app.data_access.timescale.null_observation_repository import NullObservatio
 from app.data_access.vectordb.noop_reference_index_store import NoopReferenceIndexStore
 from app.domain.engines.invitation_engine import InvitationEngine
 from app.domain.engines.membership_engine import MembershipEngine
+from app.domain.engines.storage.thumbnail_generator import THUMBNAIL_SIZES, thumbnail_key
 from app.domain.engines.tenant_engine import TenantEngine
 from app.domain.engines.tenant_export_engine import TenantArchiveWriter, read_tenant_archive
 from app.domain.engines.tenant_import_engine import TenantImportEngine
@@ -969,6 +970,7 @@ def _crafted(
     entries: dict[str, list[dict]],
     edges: dict[str, list[dict]] | None = None,
     catalogue: list[dict[str, Any]] | None = None,
+    objects: dict[str, bytes] | None = None,
 ) -> bytes:
     """An archive written by hand (unsigned), the way an attacker would."""
     buffer = io.BytesIO()
@@ -980,8 +982,56 @@ def _crafted(
         writer.write_lines(f"edges/{name}.jsonl", [rows])
     writer.write_lines("catalogue.jsonl", [[_SP_GLOBAL, *(catalogue or [])]])
     writer.write_lines("members.jsonl", [[]])
+    for path, data in (objects or {}).items():
+        writer.write_object(path, data)
     writer.finish({"format": "kamerplanter-tenant-export/2", "source_tenant_key": "ten-src"})
     return buffer.getvalue()
+
+
+_PHOTO_PATH = "diary/2026/10/own.jpg"
+_RENDITION_PATHS = [thumbnail_key(_PHOTO_PATH, size) for size in THUMBNAIL_SIZES]
+
+
+@pytest.mark.parametrize(
+    ("path", "is_taken"),
+    [
+        ("diary/2026/10/other.jpg", True),
+        ("diary/2026/10/own_t512.jpg", True),
+        *((path, False) for path in _RENDITION_PATHS),
+        # The same file for a file system without case, and for the local storage (``\\`` is ``/`` there).
+        (_RENDITION_PATHS[1].upper(), False),
+        (f"{_RENDITION_PATHS[1]}\\", False),
+        (f"{_RENDITION_PATHS[1]}\\.", False),
+    ],
+)
+def test_an_archive_cannot_put_an_original_where_a_rendition_belongs(target, tmp_path, path, is_taken) -> None:
+    """F-41: a rendition is served as free of capture data, to strangers too. An original there would be served."""
+    originals = {_PHOTO_PATH: b"own", path: b"original with capture data"}
+    attachments = [
+        {
+            "_key": f"a{number}",
+            "tenant_key": "ten-src",
+            "storage_key": f"t/ten-src/{name}",
+            "mime_type": "image/jpeg",
+            "byte_size": len(data),
+            "sha256": hashlib.sha256(data).hexdigest(),
+            "original_filename": "photo.jpg",
+            "created_by": "_anonymized",
+            "category": "diary",
+        }
+        for number, (name, data) in enumerate(originals.items())
+    ]
+    archive = _crafted({"attachments": attachments}, objects=originals)
+    finished = _request_and_run(_service(target, tmp_path / "dst"), archive, {})
+    stored = {file.read_bytes() for file in (tmp_path / "dst").rglob("*") if file.is_file()}
+    if is_taken:
+        assert finished.status == "completed", finished
+        assert set(originals.values()) <= stored
+        return
+    assert (finished.status, finished.failure_reason) == ("failed", "IMPORT_FORMAT_UNSUPPORTED")
+    named = ("attachments/a1: no place for an original", f"object path not allowed: objects/{path}")
+    assert set(finished.failure_entries) & set(named), finished.failure_entries
+    assert not set(originals.values()) & stored
 
 
 @pytest.mark.parametrize(

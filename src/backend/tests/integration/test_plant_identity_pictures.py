@@ -8,15 +8,20 @@ import io
 import json
 import re
 from datetime import UTC, datetime
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from arango.exceptions import ServerConnectionError
 from PIL import Image
+from structlog.testing import capture_logs
 
 from app.api.v1.auth.router import limiter
 from app.common.enums import AttachmentCategory
 from app.data_access.arango import collections as col
 from app.data_access.arango.plant_identity_repository import ArangoPlantIdentityRepository
+from app.data_access.arango.plant_instance_repository import ArangoPlantInstanceRepository
+from app.data_access.storage.s3_adapter import S3StorageAdapter
 from app.domain.engines.public_media_address_engine import PublicImage
 from app.domain.engines.storage import thumbnail_generator
 from app.domain.engines.storage.thumbnail_generator import metadata_keys
@@ -159,6 +164,12 @@ def _suspend(db, garden) -> None:
     _stored(db, status="suspended", status_reason="operator", publication_epoch=99)
 
 
+def _plant_left(db, garden) -> None:
+    """The plant is removed (``removed_on``): its profile goes to the archive in the same write."""
+    ArangoPlantInstanceRepository(db).update_fields("p1", {"removed_on": "2026-11-13"})
+    assert profile_of(db, "p1")["status"] == "archived"
+
+
 TRIGGERS = {
     "withdrawn": lambda db, garden: garden.call("PUT", "p1", "/visibility", visibility="internal"),
     "link only": lambda db, garden: garden.call("PUT", "p1", "/visibility", visibility="unlisted"),
@@ -169,6 +180,10 @@ TRIGGERS = {
     "deleted": lambda db, garden: garden.call("DELETE", "p1", confirm_slug="mona"),
     "other photo": lambda db, garden: garden.call("PATCH", "p1", avatar_attachment_id=None),
     "plant gone": lambda db, garden: db.collection(col.PLANT_INSTANCES).delete("p1"),
+    "plant left the garden": _plant_left,
+    "plant in another garden": lambda db, garden: db.collection(col.PLANT_INSTANCES).update(
+        {"_key": "p1", "tenant_key": B}
+    ),
 }
 
 
@@ -184,7 +199,7 @@ def test_what_ends_a_publication_ends_its_addresses(db, pictures, garden, trigge
     assert getattr(done, "status_code", 200) in (200, 204), done.text
     assert visitor.get(seen["avatar_url"]).status_code == 404
     assert visitor.get(other["avatar_url"]).status_code == 200
-    if trigger in ("link only", "paused", "archived", "new address"):
+    if trigger in ("link only", "paused", "archived", "new address", "plant left the garden"):
         again = _seen(garden)["avatar_url"]
         assert again != seen["avatar_url"]
         assert visitor.get(again).status_code == 200
@@ -247,6 +262,99 @@ def test_serving_never_reads_an_original(pictures, garden) -> None:
     assert _only_renditions(pictures)
 
 
+def test_a_gif_is_shown_as_one_still_picture(pictures, garden) -> None:
+    avatar = pictures.of_plant(form="GIF")
+    path = pictures.storage._path_for(pictures.repo.get(avatar, A).storage_key)
+    assert b"SecretPhone X" in path.read_bytes()
+    seen = _shared(garden, avatar_attachment_id=avatar)
+    answer = pictures.visitor().get(seen["avatar_url"])
+    assert (answer.status_code, answer.headers["content-type"]) == (200, "image/webp")
+    shown = Image.open(io.BytesIO(answer.content))
+    assert (shown.format, getattr(shown, "n_frames", 1)) == ("WEBP", 1)
+    assert b"SecretPhone X" not in answer.content
+
+
+def test_from_an_s3_storage_it_is_the_same_picture_and_no_address_of_the_storage(pictures, garden) -> None:
+    """The real adapter over a client that answers ``GetObject`` only. Any other call, a presigned one too, fails."""
+    photo = pictures.of_plant()
+    seen = _shared(garden, avatar_attachment_id=photo, header_attachment_id=pictures.of_plant(rendered=False))
+    asked: list[str] = []
+    opened: list[io.BytesIO] = []
+    files = pictures.storage
+
+    class NoSuchKey(Exception):  # noqa: N818 - the name of the service
+        pass
+
+    class Client:
+        exceptions = SimpleNamespace(NoSuchKey=NoSuchKey)
+
+        def get_object(self, *, Bucket: str, Key: str) -> dict[str, Any]:  # noqa: N803 - the names of the service
+            asked.append(Key)
+            if not files._path_for(Key).exists():
+                raise NoSuchKey
+            opened.append(io.BytesIO(files._path_for(Key).read_bytes()))
+            return {"Body": opened[-1]}
+
+    adapter = S3StorageAdapter(
+        endpoint_url="https://storage.invalid",
+        region="eu-central-1",
+        bucket="bk",
+        access_key_id="x",
+        secret_access_key="y",
+        use_path_style=True,
+    )
+    adapter._client = Client()
+    visitor = pictures.visitor()
+    local = visitor.get(seen["avatar_url"])
+    missing = _answer(visitor.get(UNKNOWN))
+    pictures.attachments._storage = adapter
+    answer = visitor.get(seen["avatar_url"], follow_redirects=False)
+    assert (answer.status_code, answer.content) == (200, local.content)
+    assert "location" not in answer.headers
+    assert [body.closed for body in opened] == [True]
+    assert _answer(visitor.get(seen["header_url"])) == missing
+    assert len(asked) == 2
+    assert all(re.search(r"_t(512|1280)\.webp$", key) for key in asked)
+
+
+@pytest.mark.parametrize(
+    "headers", [{"Range": "bytes=0-9"}, {"If-None-Match": "*"}, {"If-Modified-Since": "Fri, 01 Jan 2100 00:00:00 GMT"}]
+)
+def test_a_conditional_or_partial_request_gets_the_whole_picture(pictures, garden, headers) -> None:
+    """No 206 and no 304: each would be a second way to say that the picture exists."""
+    seen = _shared(garden, avatar_attachment_id=pictures.of_plant())
+    visitor = pictures.visitor()
+    plain = visitor.get(seen["avatar_url"])
+    answer = visitor.get(seen["avatar_url"], headers=headers)
+    assert (answer.status_code, answer.content) == (200, plain.content)
+    assert {"etag", "last-modified", "accept-ranges", "content-range"} & answer.headers.keys() == set()
+    assert _answer(visitor.get(UNKNOWN, headers=headers)) == _answer(visitor.get(UNKNOWN))
+
+
+def test_head_answers_like_get_without_the_picture(pictures, garden) -> None:
+    seen = _shared(
+        garden, avatar_attachment_id=pictures.of_plant(), header_attachment_id=pictures.of_plant(rendered=False)
+    )
+    visitor = pictures.visitor()
+    pictures.storage.read.clear()
+
+    def asked(method: str, url: str) -> tuple[int, dict[str, str]]:
+        answer = visitor.request(method, url)
+        assert (answer.content == b"") is (method == "HEAD")
+        headers = {name: value for name, value in answer.headers.items() if name not in ("x-request-id", "date")}
+        if "content-length" in headers:  # the "no" repeats method and address as they were sent
+            headers["content-length"] = str(int(headers["content-length"]) - len(method + url))
+        return answer.status_code, headers
+
+    shown = asked("HEAD", seen["avatar_url"])
+    assert shown[0] == 200
+    assert shown == asked("GET", seen["avatar_url"])
+    refused = [asked(method, url) for method in ("GET", "HEAD") for url in (seen["header_url"], UNKNOWN)]
+    assert refused[0][0] == 404
+    assert refused == [refused[0]] * 4
+    assert _only_renditions(pictures)
+
+
 # ── acceptance-5: only photos of this plant ───────────────────────────
 
 
@@ -281,6 +389,20 @@ def test_only_a_photo_of_this_plant_in_this_garden_is_taken(db, pictures, garden
         assert (taken.status_code, taken.json()[field]) == (200, photo)
 
 
+def test_a_photo_that_stays_as_it_is_does_not_stop_another_change(db, pictures, garden) -> None:
+    """A form sends every field. The diary let go of the photo; the public does not see it, the night clears it."""
+    diary, other = pictures.of_diary(), pictures.of_plant("p2")
+    _shared(garden, avatar_attachment_id=diary)
+    db.collection(col.PLANT_DIARY_ENTRIES).truncate()
+    sent = garden.call("PATCH", "p1", bio="Neu", avatar_attachment_id=diary, header_attachment_id=None)
+    assert sent.status_code == 200, sent.text
+    assert (sent.json()["bio"], sent.json()["avatar_attachment_id"]) == ("Neu", diary)
+    assert _seen(garden)["avatar_url"] is None
+    for changed in ({"header_attachment_id": diary}, {"avatar_attachment_id": other}):
+        assert garden.call("PATCH", "p1", bio="Nie", **changed).status_code == 404
+    assert profile_of(db, "p1")["bio"] == "Neu"
+
+
 def test_a_new_profile_starts_with_the_cover_photo_of_the_plant(db, pictures, garden) -> None:
     """§9.2."""
     for plant in ("p1", "p2"):
@@ -297,7 +419,30 @@ def test_a_new_profile_starts_with_the_cover_photo_of_the_plant(db, pictures, ga
 # ── Every "no" is the same one ────────────────────────────────────────
 
 
-def test_every_no_answers_the_same(db, pictures, garden) -> None:
+def _database_away(*_: Any, **__: Any) -> None:
+    raise ServerConnectionError("no answer")
+
+
+@pytest.mark.parametrize("why", ["database away", "unreadable"])
+def test_a_lookup_that_fails_is_logged_without_naming_the_garden(db, pictures, garden, monkeypatch, why) -> None:
+    """The visitor hears "no"; the operator has to hear the rest."""
+    avatar = pictures.of_plant()
+    seen = _shared(garden, avatar_attachment_id=avatar)
+    if why == "database away":
+        monkeypatch.setattr(ArangoPlantIdentityRepository, "get_in_open_garden", _database_away)
+    else:
+        _stored(db, visibility="what somebody wrote")
+    visitor = pictures.visitor()
+    with capture_logs() as logs:
+        assert visitor.get(seen["avatar_url"]).status_code == 404
+        assert visitor.get(UNKNOWN).status_code == 404
+    told = [line for line in logs if line["event"] == "public_media_unreadable"]
+    assert [line["log_level"] for line in told] == ["warning"]
+    private = (A, avatar, seen["avatar_url"].removeprefix(MEDIA), "what somebody wrote")
+    assert not any(word in str(told) for word in private), told
+
+
+def test_every_no_answers_the_same(db, pictures, garden, monkeypatch) -> None:
     avatar = pictures.of_plant()
     seen = _shared(garden, avatar_attachment_id=avatar, header_attachment_id=pictures.of_plant(rendered=False))
     key = profile_of(db, "p1")["_key"]
@@ -335,6 +480,15 @@ def test_every_no_answers_the_same(db, pictures, garden) -> None:
     pictures.storage.fails_with = ConnectionError("storage of ten_a is down")
     answers["storage down"] = _answer(pictures.visitor().get(shown))
     pictures.storage.fails_with = None
+    with monkeypatch.context() as away:
+        away.setattr(ArangoPlantIdentityRepository, "get_in_open_garden", _database_away)
+        answers["database down"] = _answer(pictures.visitor().get(shown))
+    _stored(db, visibility="nonsense")
+    answers["unreadable profile"] = _answer(pictures.visitor().get(shown))
+    _stored(db, visibility="public")
+    db.collection(col.ATTACHMENTS).update({"_key": avatar, "byte_size": "nonsense"})
+    answers["unreadable photo"] = _answer(pictures.visitor().get(shown))
+    db.collection(col.ATTACHMENTS).update({"_key": avatar, "byte_size": 1})
 
     expected = answers["made up"]
     assert (expected[0], expected[1]["error_code"], expected[2]["cache-control"]) == (
@@ -362,24 +516,31 @@ def _night(db) -> int:
     return ArangoPlantIdentityRepository(db).settle_leftovers(now=datetime.now(UTC))
 
 
-def test_deleting_a_photo_takes_it_off_the_profile(db, pictures, garden) -> None:
-    avatar, header = pictures.of_plant(), pictures.of_plant()
-    seen = _shared(garden, avatar_attachment_id=avatar, header_attachment_id=header)
-    asyncio.run(pictures.gallery.delete_photo("p1", avatar, tenant_key=A))
+PLACES = {"avatar": "header", "header": "avatar"}
+
+
+@pytest.mark.parametrize("place", list(PLACES))
+def test_deleting_a_photo_takes_it_off_the_profile(db, pictures, garden, place) -> None:
+    other = PLACES[place]
+    gone, kept = pictures.of_plant(), pictures.of_plant()
+    seen = _shared(garden, **{f"{place}_attachment_id": gone, f"{other}_attachment_id": kept})
+    asyncio.run(pictures.gallery.delete_photo("p1", gone, tenant_key=A))
     profile = profile_of(db, "p1")
-    assert (profile.get("avatar_attachment_id"), profile["header_attachment_id"]) == (None, header)
+    assert (profile.get(f"{place}_attachment_id"), profile[f"{other}_attachment_id"]) == (None, kept)
     last = audit(db)[-1]
-    assert (last["action"], last["details"]) == ("identity.changed", {"fields": ["avatar_attachment_id"]})
+    assert (last["action"], last["details"]) == ("identity.changed", {"fields": [f"{place}_attachment_id"]})
     assert last["actor"]["kind"] == "system"
     visitor = pictures.visitor()
-    assert visitor.get(seen["avatar_url"]).status_code == 404
-    assert visitor.get(seen["header_url"]).status_code == 200
+    assert visitor.get(seen[f"{place}_url"]).status_code == 404
+    assert visitor.get(seen[f"{other}_url"]).status_code == 200
 
 
-def test_a_photo_that_the_profile_cannot_let_go_of_is_not_deleted(db, pictures, garden, monkeypatch) -> None:
-    """The gallery would name a record that is gone; asked again, it is deleted."""
-    avatar = pictures.of_plant()
-    _shared(garden, avatar_attachment_id=avatar)
+@pytest.mark.parametrize("place", list(PLACES))
+def test_a_photo_that_the_profile_cannot_let_go_of_is_not_deleted(db, pictures, garden, monkeypatch, place) -> None:
+    """Neither its record nor its files: the gallery would name a picture that is gone. Asked again, it is deleted."""
+    photo = pictures.of_plant()
+    seen = _shared(garden, **{f"{place}_attachment_id": photo})
+    original = pictures.storage._path_for(pictures.repo.get(photo, A).storage_key)
     from app.data_access.arango import attachment_repository
 
     def fails(*_: Any, **__: Any) -> None:
@@ -388,25 +549,45 @@ def test_a_photo_that_the_profile_cannot_let_go_of_is_not_deleted(db, pictures, 
     with monkeypatch.context() as patched:
         patched.setattr(attachment_repository, "let_go_of_photo", fails)
         with pytest.raises(RuntimeError):
-            asyncio.run(pictures.gallery.delete_photo("p1", avatar, tenant_key=A))
+            asyncio.run(pictures.gallery.delete_photo("p1", photo, tenant_key=A))
+    assert pictures.repo.get(photo, A) is not None
+    assert original.exists()
+    assert pictures.visitor().get(seen[f"{place}_url"]).status_code == 200
+    asyncio.run(pictures.gallery.delete_photo("p1", photo, tenant_key=A))
+    assert pictures.repo.get(photo, A) is None
+    assert not original.exists()
+    assert f"{place}_attachment_id" not in profile_of(db, "p1")
+
+
+def test_a_photo_whose_files_cannot_be_deleted_is_off_the_profile_already(db, pictures, garden, monkeypatch) -> None:
+    """In doubt the public sees less. The record stays, so that the photo can be deleted again."""
+    avatar = pictures.of_plant()
+    _shared(garden, avatar_attachment_id=avatar)
+
+    async def fails(key: str) -> None:
+        raise ConnectionError
+
+    monkeypatch.setattr(pictures.storage, "delete_object", fails)
+    with pytest.raises(ConnectionError):
+        asyncio.run(pictures.gallery.delete_photo("p1", avatar, tenant_key=A))
     assert pictures.repo.get(avatar, A) is not None
-    asyncio.run(pictures.gallery.delete_photo("p1", avatar, tenant_key=A))
-    assert pictures.repo.get(avatar, A) is None
     assert "avatar_attachment_id" not in profile_of(db, "p1")
 
 
-def test_the_night_takes_off_what_is_no_photo_of_the_plant_any_more(db, pictures, garden) -> None:
+@pytest.mark.parametrize("place", list(PLACES))
+def test_the_night_takes_off_what_is_no_photo_of_the_plant_any_more(db, pictures, garden, place) -> None:
     """A diary entry that lets go of a photo does not delete it. The public does not wait for the night."""
+    other = PLACES[place]
     diary, kept = pictures.of_diary(), pictures.of_plant()
-    seen = _shared(garden, avatar_attachment_id=diary, header_attachment_id=kept)
+    seen = _shared(garden, **{f"{place}_attachment_id": diary, f"{other}_attachment_id": kept})
     visitor = pictures.visitor()
-    assert visitor.get(seen["avatar_url"]).status_code == 200
+    assert visitor.get(seen[f"{place}_url"]).status_code == 200
     assert _night(db) == 0
     db.collection(col.PLANT_DIARY_ENTRIES).update({"_key": f"d_{diary}", "photo_refs": []})
-    assert visitor.get(seen["avatar_url"]).status_code == 404
+    assert visitor.get(seen[f"{place}_url"]).status_code == 404
     assert _night(db) == 1
     profile = profile_of(db, "p1")
-    assert ("avatar_attachment_id" in profile, profile["header_attachment_id"]) == (False, kept)
+    assert (f"{place}_attachment_id" in profile, profile[f"{other}_attachment_id"]) == (False, kept)
     assert _night(db) == 0
 
 

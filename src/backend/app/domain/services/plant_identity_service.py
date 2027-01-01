@@ -225,12 +225,15 @@ class PlantIdentityService:
         """Set exactly the fields sent; ``None`` empties one. The address stays (PS-PI-011).
 
         Raises:
-            AttachmentNotFoundError: a picture is no photo of this plant, whether it exists or not.
+            AttachmentNotFoundError: a new picture is no photo of this plant, whether it exists or not.
             IdentityTextHintsError: people outside the garden may see the profile, and a changed text has a hint that
                 is not in ``confirm_hints``.
         """
         self._own_plant(plant_key, tenant_key)
-        self._require_photos_of_plant(plant_key, values, tenant_key=tenant_key)
+        row = self._repo.get_for_plant(plant_key, tenant_key=tenant_key)
+        # A photo that stays may be one of the plant no longer: the public does not see it, and the night clears it.
+        new = {name: photo for name, photo in values.items() if row is None or photo != getattr(row.identity, name)}
+        self._require_photos_of_plant(plant_key, new, tenant_key=tenant_key)
         return self._change(
             plant_key,
             lambda row: PlantIdentityEngine.change_fields(row.identity, values),

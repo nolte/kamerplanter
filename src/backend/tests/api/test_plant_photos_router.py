@@ -67,6 +67,9 @@ class _FakeAttachmentRepo:
         att = self._store.get(key)
         return att if att and att.tenant_key == tenant_key else None
 
+    def take_off_profiles(self, key, tenant_key):
+        """No plant profiles here."""
+
     def delete(self, key, tenant_key):
         record = self.get(key, tenant_key)
         if record is not None and record.client_event_id:  # the tombstone the Arango repository leaves (WP 9.3)
