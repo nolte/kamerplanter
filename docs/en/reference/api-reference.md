@@ -2167,7 +2167,7 @@ The response contains the targets that apply and in addition:
 | `day_too_warm`, `night_too_warm` | Day and night are too far apart |
 | `phase_not_found` | The species no longer has a phase of this name; all targets are `null` |
 | `species_not_available` | The species is deleted, or your garden may no longer see it; all targets are `null` |
-| `targets_unreadable` | A stored record behind the targets is not valid; `reason` names it and the fields. All targets are `null` |
+| `targets_unreadable` | A stored record behind the targets is not valid; `reason` names it and the fields. All targets are `null`. If it is your own record, any change to the [targets of the phase](#eigene-phasenziele) repairs it: the value that is not valid is reset |
 
 A profile that is not linked still accepts target values with `PUT`; a target value of `null` is ignored there and the stored value stays. When you send `species_key` and `phase_name`, it is linked: the stored targets are dropped for good. Note them first. A link can be changed, but not removed.
 

@@ -20,6 +20,11 @@ class FakeGardenPhaseTargetRepository(IGardenPhaseTargetRepository):
     def get_for_phase(self, species_key: str, phase_name: str, *, tenant_key: str) -> GardenPhaseTargets | None:
         return self.records.get((tenant_key, species_key, phase_name))
 
+    def get_readable_for_phase(
+        self, species_key: str, phase_name: str, *, tenant_key: str
+    ) -> GardenPhaseTargets | None:
+        return self.get_for_phase(species_key, phase_name, tenant_key=tenant_key)
+
     def list_for_species(self, species_key: str, *, tenant_key: str) -> list[GardenPhaseTargets]:
         return [r for (t, s, _p), r in sorted(self.records.items()) if (t, s) == (tenant_key, species_key)]
 

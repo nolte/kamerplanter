@@ -14,7 +14,7 @@ Version: 2.41 (#3460, F-60: Steuerprofile lesen die geltenden Ziele, §3a); 2.40
 
 | Version | Datum | Änderungen |
 |---------|-------|-----------|
-| 2.41 | 2026-12-31 | **#3460, F-60:** §3a: Auch Steuerprofile (REQ-018 §2) lesen die geltenden Ziele. |
+| 2.41 | 2026-12-31 | **#3460, F-60:** §3a: Auch Steuerprofile (REQ-018 §2) lesen die geltenden Ziele. Ein Wert, der die Grenzen verletzt, verhindert das Lesen und Ändern der eigenen Ziele nicht mehr; eine Änderung setzt ihn zurück. |
 | 2.40 | 2026-12-31 | **#3393, F-56:** §3a „Lebensdauer“: Verweist der Garten auf die Art eines anderen Gartens, reisen seine Zielwerte zu ihr im Archiv mit; die Art wird im Ziel über ihren Namen gefunden (REQ-056 §8.4). |
 | 2.39 | 2026-12-31 | **#3393, F-55 (Betreiberentscheidung 2026-12-31):** Gemeinsame Phasenfolgen (Name), Einträge einer Phasenfolge (Folge + Phase), Lebenszyklen (Art) und Wachstumsphasen (Art + Phasenname) sind eindeutig; Regel, Meldung und Klärung vorhandener Duplikate stehen in REQ-001 §3 „Eindeutige Namen gemeinsamer Katalogeinträge“. Der Resolver (§D14) findet eine mitgelieferte Phasenfolge auch nach einer Umbenennung über ihren Seed-Namen. |
 | 2.38 | 2026-12-31 | **#3460 (F-58, F-59; Betreiberentscheidungen 2026-12-30 und 2026-12-31):** Ein Garten kann eigene Klima- und Lichtziele je Art und Phase setzen und auf den Katalogwert zurücksetzen (neuer §3a). Eine Stelle löst auf, welcher Wert gilt; Pflanzenseite, Beetplaner und Gießvorschlag nutzen sie. Die Grenzen im Modell von §3 „Datenvalidierung“ gelten nicht für den Katalog (berichtigt). Additiv, keine Migration. |
@@ -1729,6 +1729,11 @@ Pflanze, die noch in dieser Phase steht (die Art hat eine andere Phasensequenz b
 
 **Art nicht mehr lesbar** (Freigabe entzogen, Art gelöscht). Eigene Werte wirken nicht. Der Garten kann sie nur noch
 zurücksetzen, und zwar über die API, weil die Seite der Art nicht erreichbar ist; ohne eigenen Datensatz bleibt es bei 404.
+
+**Ungültiger gespeicherter Wert** (außerhalb der Grenzen, zwei Aussagen zum VPD). Beim Lesen und Ändern der eigenen
+Ziele zählt er als nicht gesetzt, damit ein Mitglied ihn neu setzen kann. Die nächste Änderung der Phase, gleich an
+welchem Feld, setzt ihn zurück; gültige Werte bleiben. Bis dahin nennt ein Steuerprofil das Problem
+`targets_unreadable` (REQ-018 §2).
 
 **Schnittstelle** (unter `/api/v1/t/{tenant_slug}`): `GET /species/{key}/phase-targets` listet die Phasen mit eigenen
 Werten; `GET` und `PATCH /species/{key}/phase-targets/phase?phase_name=…` lesen und ändern eine Phase, `null` setzt

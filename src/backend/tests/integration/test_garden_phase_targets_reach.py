@@ -25,6 +25,7 @@ from app.common.exceptions import KamerplanterError
 from app.data_access.arango.garden_phase_target_repository import ArangoGardenPhaseTargetRepository
 from app.data_access.arango.garden_plan_repository import ArangoGardenPlanRepository
 from app.data_access.arango.membership_repository import ArangoMembershipRepository
+from app.domain.models.garden_phase_targets import TARGET_FIELDS
 from app.domain.models.membership import Membership
 from app.domain.models.user import User
 from tests.support.arango_integration import run_database_name
@@ -305,6 +306,66 @@ def test_two_members_writing_at_once_keep_both_values(database: Any, db: Any) ->
 
     (stored,) = repo.list_for_species("tomato", tenant_key=_TENANT)
     assert (stored.photoperiod_hours, stored.co2_ppm, stored.humidity_day_percent) == (16.0, 900, 60)
+
+
+_BROKEN = {
+    "below its limit": {"vpd_target_kpa": -1},
+    "not a number": {"co2_ppm": "much"},
+    "two statements about the VPD": {"vpd_target_kpa": 1.1, "no_vpd_target": True},
+}
+
+
+@pytest.mark.parametrize("broken", _BROKEN.values(), ids=_BROKEN.keys())
+@pytest.mark.parametrize("names_the_field", [True, False], ids=["same field", "other field"])
+def test_an_unreadable_record_is_repaired_by_a_new_value(
+    client: TestClient, db: Any, broken: dict[str, Any], names_the_field: bool
+) -> None:
+    """F-60: stored by hand or by an older version. What was valid stays; what was not is set again or reset."""
+    _set(client, {"photoperiod_hours": 16})
+    db.collection("garden_phase_targets").update_match({"species_key": "tomato"}, broken)
+    url = "/api/v1/t/garden/species/tomato/phase-targets"
+    field = next(iter(broken))
+
+    shown = client.get(f"{url}/phase", params={"phase_name": "vegetative"})
+    listed = client.get(url)
+    assert (shown.status_code, listed.status_code) == (200, 200)
+    assert shown.json()["targets"]["photoperiod_hours"]["value"] == 16
+    assert shown.json()["targets"][field]["source"] != "garden"
+
+    change = {field: 1} if names_the_field else {"humidity_day_percent": 55}
+    _set(client, change)
+
+    (row,) = db.collection("garden_phase_targets").all()
+    own = {name: row[name] for name in row if name in (*TARGET_FIELDS, "no_vpd_target")}
+    assert own == {"photoperiod_hours": 16, **change}
+    assert _hours(client, db, _plant(db, "p1", "tomato", "gp-tomato")) == (16, "garden")
+
+
+def test_a_reset_removes_an_unreadable_record(client: TestClient, db: Any) -> None:
+    _set(client, {"vpd_target_kpa": 1.2})
+    db.collection("garden_phase_targets").update_match({"species_key": "tomato"}, {"vpd_target_kpa": -1})
+    _set(client, {"photoperiod_hours": None})
+    assert db.collection("garden_phase_targets").count() == 0
+
+
+def test_a_repair_keeps_the_value_another_member_sets_meanwhile(database: Any, db: Any, monkeypatch) -> None:
+    repo = ArangoGardenPhaseTargetRepository(database)
+    repo.change("tomato", "vegetative", {"vpd_target_kpa": 1.2}, tenant_key=_TENANT)
+    records = db.collection("garden_phase_targets")
+    records.update_match({"species_key": "tomato"}, {"vpd_target_kpa": -1})
+    write = repo._write
+
+    def then_another_member_repairs(*args: Any) -> dict[str, Any]:
+        row = write(*args)
+        if row["vpd_target_kpa"] == -1:
+            records.update({"_key": row["_key"], "vpd_target_kpa": 0.9})
+        return row
+
+    monkeypatch.setattr(repo, "_write", then_another_member_repairs)
+    stored = repo.change("tomato", "vegetative", {"co2_ppm": 900}, tenant_key=_TENANT)
+
+    assert stored is not None
+    assert (stored.vpd_target_kpa, stored.co2_ppm) == (0.9, 900)
 
 
 def test_the_repository_refuses_a_field_that_is_no_target(database: Any, db: Any) -> None:

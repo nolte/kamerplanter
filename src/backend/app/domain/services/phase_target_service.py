@@ -98,9 +98,12 @@ class PhaseTargetService:
         return phase_name in self._phases.get_phase_names_of_species(species_key, tenant_key=tenant_key)
 
     def get_targets(self, species_key: str, phase_name: str, *, tenant_key: str) -> SpeciesPhaseTargets:
-        """The targets of one phase; 404 for a phase the species does not have and the garden set nothing for."""
+        """The targets of one phase; 404 for a phase the species does not have and the garden set nothing for.
+
+        A stored value that is not valid counts as not set: a member opens the phase to set it again.
+        """
         repo = self._require_species(species_key, tenant_key)
-        own = repo.get_for_phase(species_key, phase_name, tenant_key=tenant_key)
+        own = repo.get_readable_for_phase(species_key, phase_name, tenant_key=tenant_key)
         exists = self.phase_exists(species_key, phase_name, tenant_key=tenant_key)
         if not exists and own is None:
             raise NotFoundError("GrowthPhase", phase_name)
@@ -139,13 +142,15 @@ class PhaseTargetService:
     ) -> SpeciesPhaseTargets:
         """Set the fields in ``changes`` for the garden; ``None`` resets one to the catalogue.
 
+        A stored value that is not valid does not stand in the way; the change resets it.
+
         Raises:
             NotFoundError: the garden may not read the species, or the species has no such phase. Values left over
                 from a phase or a species that is gone can still be reset, not extended.
             ValidationError: with the change the night would not be cooler than the day.
         """
         repo = self._target_repo()
-        stored = repo.get_for_phase(species_key, phase_name, tenant_key=tenant_key) if tenant_key else None
+        stored = repo.get_readable_for_phase(species_key, phase_name, tenant_key=tenant_key) if tenant_key else None
         sets_a_value = any(value is not None for value in changes.values())
         if stored is None or not changes or sets_a_value:
             # A garden may always take back what it stored, also for a species it can no longer read.
