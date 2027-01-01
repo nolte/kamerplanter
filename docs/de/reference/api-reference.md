@@ -455,6 +455,21 @@ Die Antwort nennt die Herkunft in `last_frost_date_source` und `first_frost_date
 
 `GET /api/v1/t/{slug}/calendar/sowing` liefert in `frost_config` zusätzlich `last_frost_source` (`manual`, `zone`, `unknown`, `default` = angenommen), `eisheilige_assumed` und `protected_site`. Ein Eintrag mit `notes: ["sowing_months_before_frost_end"]` hat keinen Auspflanz-Balken, weil seine Direktsaat-Monate vor dem frostsicheren Tag enden.
 
+### Winterhärtezone wählen oder leeren (REQ-039) {#winterhaertezone-waehlen-oder-leeren}
+
+`POST /api/v1/t/{slug}/sites` und `PUT /api/v1/t/{slug}/sites/{key}` nehmen die Zone in `hardiness_zone` oder in `climate_zone`. Beim Anlegen gilt eine Zone in einem der beiden Felder als gewählt: Beide Felder tragen sie, die Herkunft ist `manual`. Beim Ändern gilt:
+
+| Body | Wirkung |
+|------|---------|
+| `hardiness_zone` gesetzt | Diese Zone, Herkunft `manual`. Entspricht sie dem gespeicherten Wert und nennt `climate_zone` eine neue Zone, gilt `climate_zone` |
+| `climate_zone` mit einer anderen Zone (`1a`–`13b`) als gespeichert | Diese Zone, Herkunft `manual` |
+| `climate_zone: ""`, bisher nicht leer | Keine Zone mehr |
+| `climate_zone: ""` und `hardiness_zone: null` | Keine Zone mehr, auch wenn `climate_zone` schon leer war |
+| Beide weggelassen, oder `climate_zone` wie gespeichert | Zone und Herkunft bleiben |
+| `climate_zone` mit anderem Text | Der Text wird gespeichert und nie als Zone verwendet; `hardiness_zone` bleibt |
+
+Eine gewählte Zone füllt leere Frosttermine mit ihrem Richtwert und ersetzt frühere Richtwerte; eingetragene Termine bleiben.
+
 ### Bodenwasser-Bilanz: Standardwert und Regen-Überschreibung (REQ-037)
 
 Zwei Felder steuern die Bodenwasser-Bilanz des Gießbedarfs; beide ändert nur die Rolle `lead`. Der Gießbedarf selbst hat keinen eigenen Endpunkt, er fließt über die Pflegeerinnerungen und den Gießmengen-Vorschlag ein.
@@ -1006,7 +1021,7 @@ GET /api/v1/t/{tenant_slug}/sites/{site_key}/climate-normals
 
 ## Winterhärtezonen (USDA) <!-- REQ-039 --> {#winterhaertezonen-usda}
 
-Automatische Ableitung der USDA-Winterhärtezone eines Standorts aus seinen [Klimanormalen](#standort-klimanormalen-nasa-power) (kälteste Monats-Tiefsttemperatur), nach dem lizenzfreien USDA-Zonenschema (26 Halbzonen `1a`–`13b`, keine proprietären USDA-/PHZM-/PRISM-Kartendaten). Ersetzt für den Ampel-Vergleich das freie Textfeld `Site.climate_zone`, das aus Kompatibilitätsgründen weiterhin mitgepflegt und automatisch synchron gehalten wird. Speist die [Winterhärte-Ampel](../user-guide/overwintering.md) mehrjähriger Pflanzen. <!-- REQ-039 -->
+Automatische Ableitung der USDA-Winterhärtezone eines Standorts aus seinen [Klimanormalen](#standort-klimanormalen-nasa-power) (kälteste Monats-Tiefsttemperatur), nach dem lizenzfreien USDA-Zonenschema (26 Halbzonen `1a`–`13b`, keine proprietären USDA-/PHZM-/PRISM-Kartendaten). Ersetzt für den Ampel-Vergleich das freie Textfeld `Site.climate_zone`, das aus Kompatibilitätsgründen weiterhin mitgepflegt und beim Schreiben synchron gehalten wird (siehe [Zone wählen oder leeren](#winterhaertezone-waehlen-oder-leeren)). Speist die [Winterhärte-Ampel](../user-guide/overwintering.md) mehrjähriger Pflanzen. <!-- REQ-039 -->
 
 Der globale Katalog ist Referenzdaten (wie botanische Familien) und liegt ohne Mandanten-Präfix unter `/api/v1/hardiness-zones`; die Ableitung und der Lesezugriff pro Standort sind mandantenscoped unter `/api/v1/t/{tenant_slug}/sites/{site_key}/`. Alle Endpunkte erfordern ein gültiges JWT-Token.
 
@@ -1085,7 +1100,7 @@ POST /api/v1/t/{tenant_slug}/sites/{site_key}/resolve-hardiness-zone
 |-----------|-----|---------|-------------|
 | `force` | boolean | `false` | Bei `true` wird auch eine bereits **manuell** gesetzte Zone verworfen und neu aus den Klimanormalen abgeleitet. |
 
-Ohne `force=true` bleibt eine manuell gesetzte Zone (`hardiness_zone_source: manual`) unangetastet — der Endpunkt liefert dann unverändert die vorhandene Zone zurück. Befüllt zusätzlich, sofern noch nicht gesetzt, die Frost-Richtwerte des Standorts (`last_frost_date_avg`, `first_frost_date_avg`) aus dem Katalog-Eintrag der ermittelten Zone. Ein regulärer `PUT`-Aufruf auf den Standort mit gesetztem `hardiness_zone`-Feld im Request-Body markiert die Zone stattdessen direkt als `manual`.
+Ohne `force=true` bleibt eine manuell gesetzte Zone (`hardiness_zone_source: manual`) unangetastet — der Endpunkt liefert dann unverändert die vorhandene Zone zurück. Befüllt zusätzlich, sofern noch nicht gesetzt, die Frost-Richtwerte des Standorts (`last_frost_date_avg`, `first_frost_date_avg`) aus dem Katalog-Eintrag der ermittelten Zone. Steht eine gewählte Zone bisher nur in `climate_zone`, wird sie dabei als `hardiness_zone` mit der Herkunft `manual` übernommen. Text in `climate_zone`, der keine Zone ist, bleibt bei einer Ableitung stehen.
 
 **Response (200):** `SiteHardinessResponse` (siehe oben).
 

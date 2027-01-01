@@ -455,6 +455,21 @@ The response names the origin in `last_frost_date_source` and `first_frost_date_
 
 `GET /api/v1/t/{slug}/calendar/sowing` additionally returns `last_frost_source` (`manual`, `zone`, `unknown`, `default` = assumed), `eisheilige_assumed` and `protected_site` in `frost_config`. An entry with `notes: ["sowing_months_before_frost_end"]` has no planting-out bar because its direct-sow months end before the frost-safe day.
 
+### Choosing or clearing the hardiness zone (REQ-039) {#choosing-or-clearing-the-hardiness-zone}
+
+`POST /api/v1/t/{slug}/sites` and `PUT /api/v1/t/{slug}/sites/{key}` take the zone in `hardiness_zone` or in `climate_zone`. On create, a zone in either field counts as chosen: both fields carry it, with the origin `manual`. On update:
+
+| Body | Effect |
+|------|--------|
+| `hardiness_zone` set | This zone, origin `manual`. If it equals the stored value and `climate_zone` names a new zone, `climate_zone` applies |
+| `climate_zone` with another zone (`1a`–`13b`) than stored | This zone, origin `manual` |
+| `climate_zone: ""`, not empty before | No zone any more |
+| `climate_zone: ""` and `hardiness_zone: null` | No zone any more, even if `climate_zone` was empty already |
+| Both left out, or `climate_zone` as stored | Zone and origin stay |
+| `climate_zone` with other text | The text is stored and never used as a zone; `hardiness_zone` stays |
+
+A chosen zone fills empty frost dates with its reference value and replaces earlier reference values; entered dates stay.
+
 ### Soil-water balance: default and rain override (REQ-037)
 
 Two fields control the soil-water balance of the watering demand; only the `lead` role changes either. The watering demand itself has no endpoint of its own; it flows in through the care reminders and the suggested watering volume.
@@ -1006,7 +1021,7 @@ GET /api/v1/t/{tenant_slug}/sites/{site_key}/climate-normals
 
 ## Hardiness Zones (USDA) <!-- REQ-039 --> {#hardiness-zones-usda}
 
-Automatic derivation of a site's USDA hardiness zone from its [climate normals](#site-climate-normals-nasa-power) (coldest monthly mean minimum temperature), following the license-free USDA zone schema (26 half-zones `1a`–`13b`, no proprietary USDA/PHZM/PRISM map data). Replaces the free-text `Site.climate_zone` field for the traffic-light comparison, which is kept for compatibility and automatically synced. Feeds the [hardiness traffic light](../user-guide/overwintering.md) for perennial plants. <!-- REQ-039 -->
+Automatic derivation of a site's USDA hardiness zone from its [climate normals](#site-climate-normals-nasa-power) (coldest monthly mean minimum temperature), following the license-free USDA zone schema (26 half-zones `1a`–`13b`, no proprietary USDA/PHZM/PRISM map data). Replaces the free-text `Site.climate_zone` field for the traffic-light comparison, which is kept for compatibility and synced on every write (see [Choosing or clearing the zone](#choosing-or-clearing-the-hardiness-zone)). Feeds the [hardiness traffic light](../user-guide/overwintering.md) for perennial plants. <!-- REQ-039 -->
 
 The global catalog is reference data (like botanical families) and lives without a tenant prefix under `/api/v1/hardiness-zones`; per-site derivation and read access are tenant-scoped under `/api/v1/t/{tenant_slug}/sites/{site_key}/`. All endpoints require a valid JWT token.
 
@@ -1085,7 +1100,7 @@ POST /api/v1/t/{tenant_slug}/sites/{site_key}/resolve-hardiness-zone
 |-----------|------|---------|-------------|
 | `force` | boolean | `false` | When `true`, discards an already **manually** set zone as well and re-derives it from the climate normals. |
 
-Without `force=true`, a manually set zone (`hardiness_zone_source: manual`) is left untouched — the endpoint then returns the existing zone unchanged. It also pre-fills the site's frost reference dates (`last_frost_date_avg`, `first_frost_date_avg`) from the derived zone's catalog entry, when not already set. A regular `PUT` call on the site with `hardiness_zone` set in the request body instead marks the zone directly as `manual`.
+Without `force=true`, a manually set zone (`hardiness_zone_source: manual`) is left untouched — the endpoint then returns the existing zone unchanged. It also pre-fills the site's frost reference dates (`last_frost_date_avg`, `first_frost_date_avg`) from the derived zone's catalog entry, when not already set. A chosen zone that only `climate_zone` holds so far is taken over as `hardiness_zone` with the origin `manual`. Text in `climate_zone` that is not a zone survives a derivation.
 
 **Response (200):** `SiteHardinessResponse` (see above).
 

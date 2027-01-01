@@ -1,7 +1,7 @@
 # Climate Zones & Hardiness
 
-!!! info "API only / operator configuration"
-    Kamerplanter already computes your site's hardiness zone fully automatically in the background — from your GPS coordinates and your site's long-term climate data. In the site form of the web interface, however, you currently only see the result reflected in the existing free-text **Climate zone** field (see [Locations & Substrates](../user-guide/locations-substrates.md#filling-in-basic-data)) — a dedicated button to trigger an immediate re-derivation and a provenance display ("automatically derived" / "manually set") don't exist there yet. The full feature is already available via the REST API — see [For Technical Users / Self-Hosters](#for-technical-users-self-hosters) below. <!-- REQ-039 -->
+!!! info "Origin of the zone only visible via the API"
+    In the site form you see and choose the hardiness zone in the **Climate Zone** field (see [Locations & Substrates](../user-guide/locations-substrates.md#filling-in-basic-data)). The form does not show yet whether it was derived automatically or chosen by hand; the REST API does, see [For Technical Users / Self-Hosters](#for-technical-users-self-hosters) below. <!-- REQ-039 -->
 
 Kamerplanter determines how winter-hardy your site is automatically from your GPS coordinates — you don't have to look up which zone you're in yourself. This zone feeds the hardiness traffic light for your perennial plants (see [Overwintering](../user-guide/overwintering.md)) and helps you see whether a species will survive at your site without extra protection.
 
@@ -13,7 +13,7 @@ Hardiness zones (following the scheme of the **U.S. Department of Agriculture (U
 
 For Germany, Austria, and Switzerland, zones **5a to 9a** are the most relevant: alpine and highland elevations tend to sit at 5a–6a, the common lowlands at 6b–7b, and the mildest special locations (Rhine valley, Lake Constance, Ticino) reach 8a to 9a.
 
-This zone scheme ties several things together in Kamerplanter: the structured **hardiness zone** field of a site (automatically derived or manually set), a species' hardiness rating in master data, and its four-level frost sensitivity rating (from "sensitive" to "very hardy"). The former free-text **Climate zone** field on a site (see [Locations & Substrates](../user-guide/locations-substrates.md)) remains for compatibility — Kamerplanter automatically keeps it in sync with the derived or manually set zone. <!-- REQ-039 -->
+This zone scheme ties several things together in Kamerplanter: the structured **hardiness zone** field of a site (automatically derived or manually set), a species' hardiness rating in master data, and its four-level frost sensitivity rating (from "sensitive" to "very hardy"). In the site form the field is called **Climate Zone** (see [Locations & Substrates](../user-guide/locations-substrates.md)). <!-- REQ-039 -->
 
 ---
 
@@ -32,7 +32,7 @@ flowchart LR
 For locations in Germany, Austria, and Switzerland, Kamerplanter does not use a ready-made map — a freely licensed DACH hardiness zone map does not exist. Instead, Kamerplanter calculates the zone itself: from the coldest monthly mean minimum temperature of your site's long-term [climate normals](../user-guide/weather-sources.md#climate-at-the-site), classified into one of 26 USDA half-zones (`1a`–`13b`) using a fixed, license-free temperature-band schema — no proprietary USDA/PHZM/PRISM map data is used.
 
 - **Automatic background computation**: Once GPS coordinates are set for your outdoor or greenhouse site and at least one usable climate-normal record is available, a quarterly background task (on the 1st of January, April, July, and October) recomputes the zone automatically — with no action needed from you, just like the [climate normals](../user-guide/weather-sources.md#climate-at-the-site) themselves.
-- **Manual override**: You can override the derived zone by hand at any time — for example, if your site has a known microclimate (courtyard, south-facing slope). A manually set zone is never overwritten again by the automatic refresh. This currently only works via the API — a control for it in the site form doesn't exist yet (see [For Technical Users / Self-Hosters](#for-technical-users-self-hosters) below).
+- **Manual override**: You can override the derived zone by hand at any time — for example, if your site has a known microclimate (courtyard, south-facing slope). A manually set zone is never overwritten again by the automatic refresh. To do so, choose another **Climate Zone** in the site form and save. If you clear the field and save, the site has no zone any more and Kamerplanter can derive it again.
 - **Traceability**: For every derived zone, Kamerplanter stores where it came from (automatically derived from GPS coordinates or manually set) and when it was last computed — also currently only retrievable via the API, not yet shown in the site form.
 - **GPS only, no postal code**: Derivation currently works exclusively from GPS coordinates; postal-code-based derivation is not (yet) implemented.
 
@@ -40,7 +40,7 @@ For locations in Germany, Austria, and Switzerland, Kamerplanter does not use a 
 
 ## The Hardiness Traffic Light
 
-The hardiness traffic light (see [Overwintering](../user-guide/overwintering.md)) compares a species' hardiness rating with the hardiness zone of its site. It prefers the structured, automatically derived zone; if no zone has been computed yet for a site, it falls back to the free text in the **Climate zone** field. <!-- REQ-022, REQ-039 -->
+The hardiness traffic light (see [Overwintering](../user-guide/overwintering.md)) compares a species' hardiness rating with the hardiness zone of its site. It prefers the structured, automatically derived zone; if no zone has been computed yet for a site, it falls back to the older content of the **Climate Zone** field. <!-- REQ-022, REQ-039 -->
 
 Kamerplanter checks the following rules in order — the first one that matches decides the traffic light:
 
@@ -59,7 +59,7 @@ Example: A fig tree that, according to master data, needs at least zone 8a, at a
 
 ## Frost Reference Dates for the Sowing Calendar
 
-Every zone catalog entry carries typical dates for the last and first frost. Once your site's hardiness zone has been derived, Kamerplanter uses them to fill the empty [frost dates of your site](../user-guide/locations-substrates.md#entering-frost-dates), which the [sowing calendar](../user-guide/calendar.md) works with. Dates you entered yourself stay unchanged.
+Every zone catalog entry carries typical dates for the last and first frost. Once your site's hardiness zone has been derived or you have chosen it, Kamerplanter uses them to fill the empty [frost dates of your site](../user-guide/locations-substrates.md#entering-frost-dates), which the [sowing calendar](../user-guide/calendar.md) works with. If you change the zone, these reference values change with it. Dates you entered yourself stay unchanged.
 
 ---
 
@@ -91,14 +91,14 @@ curl -X POST -H "Authorization: Bearer <JWT>" \
   "http://localhost:8000/api/v1/t/<tenant-slug>/sites/<site_key>/resolve-hardiness-zone"
 ```
 
-An already manually set zone is left untouched unless you force the re-derivation with `?force=true`. To set a zone manually (and permanently protect it from the automatic refresh), use the regular site update and pass `hardiness_zone` in the request body — see [Environment Variables — Hardiness Zones](../reference/environment-variables.md#hardiness-zones-usda) and [API Reference — Hardiness Zones](../reference/api-reference.md#hardiness-zones-usda) for details.
+An already manually set zone is left untouched unless you force the re-derivation with `?force=true`. To set a zone manually (and permanently protect it from the automatic refresh), use the site form, or the regular site update with `hardiness_zone` in the request body — see [Environment Variables — Hardiness Zones](../reference/environment-variables.md#hardiness-zones-usda) and [API Reference — Hardiness Zones](../reference/api-reference.md#hardiness-zones-usda) for details.
 
 ---
 
 ## Frequently Asked Questions
 
 ??? question "Can I override the automatically derived zone?"
-    Yes, this is always possible. A manually set zone is no longer overwritten by the automatic refresh. Setting it currently only works via the API (see above).
+    Yes, this is always possible. A manually set zone is no longer overwritten by the automatic refresh. Choose it in the **Climate Zone** field of the site form.
 
 ??? question "Where does the climate data for the zone derivation come from?"
     From the same [climate normals](../user-guide/weather-sources.md#climate-at-the-site) that also feed the "Climate at the Site" section: the satellite- and model-based reanalysis service **NASA POWER** from NASA Earth observation (CC BY 4.0 license, no registration and no API key needed). A ready-made US hardiness zone map (e.g. phzmapi.org) only covers the US and is not used for DACH locations — Kamerplanter instead calculates the zone itself from the temperature-band schema.
@@ -106,8 +106,11 @@ An already manually set zone is left untouched unless you force the re-derivatio
 ??? question "What happens if I haven't entered GPS coordinates?"
     Without GPS coordinates, a zone cannot be derived automatically, since climate normals also won't be fetched for your site in that case. You can still set the zone manually.
 
-??? question "Why don't I see a button to derive the zone automatically in the site form?"
-    This doesn't exist in the web interface yet — the derivation instead runs automatically in the background via a quarterly task once GPS coordinates and climate normals are available for your site. Triggering it manually and immediately is currently only possible via the API.
+??? question "How do I have the zone derived right away?"
+    Save the GPS coordinates and click **Detect climate zone from GPS** on the site's detail page. A zone you chose by hand is kept: clear the **Climate Zone** field first, save, then click the button.
+
+??? question "What does “Also stored, but without effect” below the field mean?"
+    Besides the zone that applies, another value is stored on the site: a text, or a zone you chose in the form earlier, when the choice did not take effect yet. The zone in the field applies. If another one should apply, choose it there and save. A text disappears once you clear the field and save.
 
 ---
 
