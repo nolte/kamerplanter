@@ -179,6 +179,7 @@ def test_every_no_is_the_same_answer(db, garden, monkeypatch) -> None:
 
     ask("nothing there", "nobody", "x", "UPPER", "a" * 5000, "%C3%A4%00", "admin", "-", "~", "~~", f"nobody~{secret}")
     ask("no or wrong secret", "liselotte", "liselotte~", "liselotte~wrong", "lisa", "lisa~wrong", "lisa~%F0%9F%8C%B1")
+    ask("secret in the query", "liselotte?t=wrong", "lisa?t=", "only-here?t=wrong", "nobody?t=wrong")
     ask("internal", "only-here", "only-here~")
     ask("switch off", public=False)
     with monkeypatch.context() as broken:

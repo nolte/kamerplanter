@@ -136,6 +136,13 @@ describe('a profile that can be seen', () => {
     expect(screen.queryByTestId('public-footer')).not.toBeInTheDocument();
   });
 
+  it('offers no report when the operator takes none', async () => {
+    serve(() => HttpResponse.json({ ...PLANT, can_report: false }));
+    await open();
+    expect(screen.getByTestId('public-footer')).toBeInTheDocument();
+    expect(screen.queryByTestId('public-report')).not.toBeInTheDocument();
+  });
+
   it.each([
     [{ since: '2020', until: '2024-03-14' }, '2020 bis 14.03.2024'],
     [{ since: null, until: '2024' }, 'bis 2024'],

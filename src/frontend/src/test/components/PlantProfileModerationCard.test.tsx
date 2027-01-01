@@ -144,6 +144,14 @@ describe('PlantProfileModerationCard', () => {
     const dialog = await screen.findByRole('alertdialog', { name: 'Profil sperren' });
     expect(dialog).toHaveTextContent('mona');
     expect(acts).toEqual([]);
+    const password = within(dialog).getByTestId('moderate-profile-password').querySelector('input');
+    await userEvent.type(password as HTMLInputElement, 'secret');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Sperren' }));
+    await waitFor(() =>
+      expect(acts).toEqual([
+        ['pid_1', 'block', { reason: 'personal_data', current_password: 'secret' }],
+      ]),
+    );
   });
 
   it('light mode: blocks after a plain confirmation', async () => {
