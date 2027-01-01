@@ -2072,6 +2072,8 @@ def get_tenant_export_service() -> TenantExportService:
         max_object_bytes=settings.storage_max_file_size_mb * 1024 * 1024,
         # REQ-056 §8.3 (#2138) — readings travel as timeseries/readings.csv only with TimescaleDB.
         readings=get_observation_repo() if settings.timescaledb_enabled else None,
+        # F-57 (#3393) — the shared care plans a refused import names can be generated from its message.
+        activity_plans=get_activity_plan_service(),
     )
 
 

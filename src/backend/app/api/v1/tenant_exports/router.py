@@ -23,6 +23,7 @@ from app.api.v1.auth.router import limiter, user_rate_limit_key
 from app.api.v1.tenant_exports.schemas import (
     TenantExportCreateRequest,
     TenantExportResponse,
+    TenantImportCarePlanResponse,
     TenantImportConfirmRequest,
     TenantImportListEntryResponse,
     TenantImportResponse,
@@ -402,6 +403,28 @@ def admin_start_tenant_import(
         plan_key=body.plan_key,
     )
     return TenantImportResponse.from_view(started)
+
+
+@admin_router.post("/tenant-imports/{import_key}/care-plans", response_model=list[TenantImportCarePlanResponse])
+@limiter.limit(settings.rate_limit_tenant_import, key_func=user_rate_limit_key)
+def admin_generate_import_care_plans(
+    request: Request,
+    import_key: str = Path(description="Key of the refused import."),
+    _audited: None = Depends(audit_refused_import_caller),
+    admin: User = Depends(require_platform_admin),
+    via_api_key: bool = Depends(get_authenticated_with_api_key),
+    service: TenantExportService = Depends(get_tenant_export_service),
+) -> list[TenantImportCarePlanResponse]:
+    """Generate the shared care plans this import was refused for (F-57) — platform admin in person, no body.
+
+    Exactly the plans the stored refusal names in ``catalogue_refusals[].care_plan``, each built like the one every
+    garden gets when it opens the plan of a shared species for the first time. A plan that is there is never rebuilt,
+    so repeating the call changes nothing. The import itself is not started again: upload the archive once more, or
+    start the import when the record still waits for its start. An empty list: the refusal names no such plan.
+    """
+    return TenantImportCarePlanResponse.from_results(
+        service.generate_missing_care_plans(import_key, requester=admin, authenticated_with_api_key=via_api_key)
+    )
 
 
 @admin_router.get(IMPORT_ROUTE, response_model=list[TenantImportListEntryResponse])

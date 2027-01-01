@@ -109,11 +109,12 @@ _LEFT_AT_PRODUCTION: dict[str, str] = {
         "nothing the suite uses."
     ),
     "rate_limit_tenant_import": (
-        "No E2E test imports a tenant archive (grep over tests/e2e finds no call to "
-        "/admin/platform/tenant-imports, #2138), and the import has no UI yet (REQ-056 §15). A "
-        "platform admin imports a handful of archives at most; the hourly per-account budget "
-        "bounds a route that reads, verifies and stores a whole upload, so raising it here would "
-        "test nothing the suite uses."
+        "One E2E case uploads a tenant archive: TC-023-087 (test_req056_tenant_import_refusal.py, "
+        "F-57) sends one request per run, against the seeded platform admin's budget of ten an hour. "
+        "The same budget covers the confirmation, the start and the generation of care plans, which "
+        "no E2E test calls. An upload is a deliberate action, never on a bootstrap or navigation "
+        "path, so the suite's load does not scale with page opens. If further journeys upload an "
+        "archive, this entry is wrong and the limit needs raising."
     ),
     "rate_limit_bed_template_import": (
         "One E2E case imports a bed-template file: TC-053-092 (test_req053_wave9_export.py, #2756) "

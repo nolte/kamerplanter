@@ -1,6 +1,6 @@
 """#2138 (REQ-056 AK-26, AK-43, §14) — the export/import routes over HTTP.
 
-* full mode mounts all eleven routes, light mode none of them (AK-43);
+* full mode mounts all twelve routes, light mode none of them (AK-43);
 * ``POST /tenants/{slug}/exports`` answers ``202`` with the request; an API key reaches the
   service flagged and is refused there with ``403``; a missing step-up is ``401``; a foreign or
   unknown slug is the same ``403`` (AK-26) — through the production router and the real
@@ -48,6 +48,8 @@ ROUTES = {
     # F-17 (#3140): the confirmation and the start of a pre-checked import.
     "POST /api/v1/admin/platform/tenant-imports/{import_key}/confirm",
     "POST /api/v1/admin/platform/tenant-imports/{import_key}/start",
+    # F-57 (#3393): the shared care plans a refused import names.
+    "POST /api/v1/admin/platform/tenant-imports/{import_key}/care-plans",
     # F-33 (#3140): the import list.
     "GET /api/v1/admin/platform/tenant-imports",
 }
@@ -353,7 +355,12 @@ def test_the_new_routes_carry_the_imports_rate_limit() -> None:
 
     expected = [str(parse(settings.rate_limit_tenant_import))]
     module = "app.api.v1.tenant_exports.router"
-    for name in ("admin_import_tenant", "admin_confirm_tenant_import", "admin_start_tenant_import"):
+    for name in (
+        "admin_import_tenant",
+        "admin_confirm_tenant_import",
+        "admin_start_tenant_import",
+        "admin_generate_import_care_plans",
+    ):
         assert [str(limit.limit) for limit in limiter._route_limits[f"{module}.{name}"]] == expected, name
 
 
@@ -403,3 +410,60 @@ def test_the_list_refuses_a_member_who_is_no_platform_admin_and_an_api_key(clien
     assert client.http.get(TENANT_IMPORT_PATH).status_code == 403  # LEAD: the route's gate
     client.user, client.admin, client.api_key = ADMIN, True, True
     assert client.http.get(TENANT_IMPORT_PATH).status_code == 403  # the service refuses an API key
+
+
+# ── F-57 (#3393) — what the refusal says, and the care plans it offers ──
+
+
+def _refused_for_a_plan(client) -> tuple[str, object]:
+    """An import refused for a step of a missing plan; the record's key and the plan double."""
+    from tests.unit.domain.services.test_tenant_export_service import _archive_bytes
+    from tests.unit.domain.services.test_tenant_import_refusal_guidance import (
+        _PLAN_ROWS,
+        _everything_but,
+        _Plans,
+        _task,
+    )
+
+    plans = _Plans("Tomato care")
+    client.service = client.world.build(store=_everything_but(*_PLAN_ROWS), activity_plans=plans)
+    client.app.dependency_overrides[get_tenant_export_service] = lambda: client.service
+    data = _archive_bytes(collections={"tasks": [_task("t1", template_key="tt")]})
+    return _uploaded_and_checked(client, data)["key"], plans
+
+
+def test_record_and_list_say_the_same_about_a_refusal(import_client) -> None:
+    key, _ = _refused_for_a_plan(import_client)
+    record = import_client.http.get(f"{TENANT_IMPORT_PATH}/{key}").json()
+    [entry] = import_client.http.get(TENANT_IMPORT_PATH).json()
+    assert record["catalogue_refusals"] == [
+        {
+            "catalogue": "task_templates",
+            "name": "Tomato care / Spring / Prune",
+            "reason": "missing",
+            "named": True,
+            "affected_records": 1,
+            "care_plan": "Tomato care",
+        }
+    ]
+    assert entry["catalogue_refusals"] == record["catalogue_refusals"]
+    assert entry["failure_entries_total"] == record["failure_entries_total"] == 1
+
+
+def test_the_offered_plans_are_generated_whatever_the_body_says(import_client) -> None:
+    key, plans = _refused_for_a_plan(import_client)
+    response = import_client.http.post(f"{TENANT_IMPORT_PATH}/{key}/care-plans", json={"names": ["Something else"]})
+    assert (response.status_code, response.json()) == (200, [{"name": "Tomato care", "outcome": "created"}])
+    assert plans.generated == ["Tomato care"]
+
+
+def test_the_plans_are_generated_by_nobody_else(import_client) -> None:
+    key, plans = _refused_for_a_plan(import_client)
+    path = f"{TENANT_IMPORT_PATH}/{key}/care-plans"
+    import_client.api_key = True
+    assert import_client.http.post(path).status_code == 403
+    import_client.api_key, import_client.user, import_client.admin = False, LEAD, False
+    assert import_client.http.post(path).status_code == 403
+    import_client.user = None
+    assert import_client.http.post(path).status_code == 401
+    assert plans.generated == []

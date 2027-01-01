@@ -434,9 +434,13 @@ class TestTheRouteOperand:
 
         +1 (2027-01-01): the pictures of public plant profiles (REQ-055 §17.2, F-41): ``GET /public/media/{opaque}``.
         Its address is never built in the app: it comes in the answers of a public profile (F-42).
+
+        +1 (2027-01-01): the shared care plans a refused garden import names (F-57, #3393): ``POST /admin/platform/
+        tenant-imports/{import_key}/care-plans``. Consumed in the same change by ``generateImportCarePlans``
+        (``api/endpoints/adminTenantImports.ts``) from the message on the import page.
         """
         app = checker.load_app(REPO_ROOT / "src" / "backend")
-        assert len(checker.collect_operations(app)) == 957
+        assert len(checker.collect_operations(app)) == 958
 
     def test_it_reads_the_gate_from_the_factory_not_the_closure(self) -> None:
         """Every guard in ``app/common/auth.py`` returns a closure named ``_check``.

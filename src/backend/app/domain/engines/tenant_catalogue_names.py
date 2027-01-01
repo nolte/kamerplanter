@@ -38,6 +38,9 @@ from app.domain.models.tenant_export import ArchivedCatalogueEntry, CatalogueRef
 
 type Row = Mapping[str, Any]
 
+#: Where the shared care plans stand.
+_PLANS = "workflow_templates"
+
 
 def fields_read(collection: str) -> list[str]:
     """The fields of a row of *collection* that naming it needs."""
@@ -186,11 +189,29 @@ class CatalogueResolver:
         collection = next((name for name in candidates if (name, key) in self._entries), None)
         if collection is None:
             # The export names every row it finds, so no line means: no row there either.
-            return CatalogueRefusal(catalogue=candidates[0], name=key, reason="missing")
+            return CatalogueRefusal(catalogue=candidates[0], name=key, reason="missing", named=False)
         reason = self._place(collection, key)
         if reason is None:
             return None
-        return CatalogueRefusal(catalogue=collection, name=self.spoken(collection, key) or key, reason=reason)
+        spoken = self.spoken(collection, key)
+        return CatalogueRefusal(
+            catalogue=collection,
+            name=spoken or key,
+            reason=reason,
+            named=bool(spoken),
+            care_plan=self._missing_plan(collection, key) if reason == "missing" else None,
+        )
+
+    def _missing_plan(self, collection: str, key: str) -> str | None:
+        """The name of the shared plan the row is or belongs to, when the plan itself is what is missing (F-57)."""
+        entry = self._entries[collection, key]
+        plan_key: str | None = key
+        if collection != _PLANS:
+            above = next((p.field for p in CATALOGUE_KEYS[collection].parts if p.refers_to == _PLANS), None)
+            plan_key = entry.name.get(above) if above and entry.name else None
+        if not plan_key or self._own_name(_PLANS, plan_key) is not None or self._place(_PLANS, plan_key) != "missing":
+            return None
+        return self.spoken(_PLANS, plan_key) or None
 
     def lists(self, targets: Iterable[str], key: str) -> bool:
         """Whether the archive has a line for the row a reference names."""
@@ -208,7 +229,9 @@ class CatalogueResolver:
                 value = self._own_name(part.refers_to, value) or self.spoken(part.refers_to, value)
             if value.strip() and part.spoken:
                 words.append(value.strip())
-        return " / ".join(words)
+        # A step in a phase of a plan names the plan twice: itself and through the phase.
+        said = [word for at, word in enumerate(words) if not any(w.startswith(f"{word} / ") for w in words[at + 1 :])]
+        return " / ".join(said)
 
     def _place(self, collection: str, key: str) -> CatalogueRefusalReason | None:
         """Look the row up, each at most once; ``None`` when it was found (:attr:`targets`)."""

@@ -70,7 +70,7 @@ from __future__ import annotations
 
 import copy
 import uuid
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Collection, Mapping
 from typing import Any
 
 from app.common.enums import TaskCategory
@@ -350,15 +350,15 @@ class TenantImportEngine:
 
     def _catalogue_needs(self) -> tuple[dict[str, set[str]], dict[str, set[str]]]:
         """``(refusing, optional)`` catalogue keys of every row and edge of the archive."""
-        settled = (self._archive.source_migration or "") >= _HISTORY_SETTLED_SINCE
         needed: dict[str, set[str]] = {}
         optional: dict[str, set[str]] = {}
         for collection, documents in self._archive.collections.items():
             for row in documents:
                 document: dict[str, Any] = row
                 for reference, value, holder in TenantExportEngine.references_in(collection, document):
-                    clears = reference.provenance or (reference.whole_object and not settled)
-                    self._require_catalogue(optional if clears else needed, reference, value, holder)
+                    self._require_catalogue(
+                        optional if self._is_cleared(reference) else needed, reference, value, holder
+                    )
         for name, edges in self._archive.edges.items():
             for row in edges:
                 edge: dict[str, Any] = row
@@ -368,10 +368,44 @@ class TenantImportEngine:
                     if collection in self._catalogues or (
                         collection in self._hybrid and key not in self._table(collection)
                     ):
-                        origin = end == "_to" and name in TenantExportEngine.PROVENANCE_EDGES
-                        left_out = name in TenantExportEngine.SEEDED_ONTO_OWN_ROWS
-                        (optional if origin or left_out else needed).setdefault(collection, set()).add(key)
+                        (optional if self._is_left_out(name, end) else needed).setdefault(collection, set()).add(key)
         return needed, optional
+
+    def _is_cleared(self, reference: TenantReference) -> bool:
+        """Whether a reference without a place here is emptied instead of refusing the archive."""
+        settled = (self._archive.source_migration or "") >= _HISTORY_SETTLED_SINCE
+        return reference.provenance or (reference.whole_object and not settled)
+
+    @staticmethod
+    def _is_left_out(edge_collection: str, end: str) -> bool:
+        """Whether an edge whose *end* has no place here is dropped instead of refusing the archive."""
+        origin = end == "_to" and edge_collection in TenantExportEngine.PROVENANCE_EDGES
+        return origin or edge_collection in TenantExportEngine.SEEDED_ONTO_OWN_ROWS
+
+    def dependants(self, rows: Collection[tuple[str, str]]) -> dict[tuple[str, str], set[str]]:
+        """``(collection, archive key) -> ids`` of the garden's records that refer to each of *rows* (F-57).
+
+        Another pass over the archive, so only for a refusal. A record counts once however often it names the row, and
+        an edge counts as the record at its other end. References that never refuse do not count.
+        """
+        wanted = set(rows)
+        found: dict[tuple[str, str], set[str]] = {row: set() for row in wanted}
+        for collection, documents in self._archive.collections.items():
+            for row in documents:
+                document: dict[str, Any] = row
+                for reference, value, holder in TenantExportEngine.references_in(collection, document):
+                    for target in TenantExportEngine.targets_of(reference, holder):
+                        if (target, value) in wanted and not self._is_cleared(reference):
+                            found[target, value].add(f"{collection}/{document['_key']}")
+        for name, edges in self._archive.edges.items():
+            for row in edges:
+                edge: dict[str, Any] = row
+                for end, other in (("_from", "_to"), ("_to", "_from")):
+                    document_id: str = str(edge[end])
+                    collection, _, key = document_id.partition("/")
+                    if (collection, key) in wanted and not self._is_left_out(name, end):
+                        found[collection, key].add(str(edge[other]))
+        return found
 
     def _table(self, collection: str) -> dict[str, str]:
         return self.mapping.get(collection, {})

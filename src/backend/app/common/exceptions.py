@@ -1442,6 +1442,8 @@ class TenantImportRefusedError(KamerplanterError):
         listed = (entries or [])[:200]
         #: The shared catalogue rows the refusal names, each with its reason (F-56).
         self.catalogue = catalogue or []
+        #: How many entries there are; the details list at most 200 (F-57).
+        self.entries_total = len(entries or [])
         super().__init__(
             message=message,
             error_code=code,

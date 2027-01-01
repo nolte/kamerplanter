@@ -18,6 +18,7 @@ from app.domain.models.tenant_export import (
     TenantImportStatus,
     import_step_up_target,
 )
+from app.domain.services.activity_plan_service import SharedPlanOutcome, SharedPlanResult
 from app.domain.services.tenant_export_service import (
     StepUpFactors,
     TenantImportListEntry,
@@ -37,7 +38,18 @@ class CatalogueRefusalResponse(BaseModel):
     """
 
     model_config = ConfigDict(
-        json_schema_extra={"examples": [{"catalogue": "pests", "name": "Tetranychus urticae", "reason": "missing"}]}
+        json_schema_extra={
+            "examples": [
+                {
+                    "catalogue": "task_templates",
+                    "name": "Tomate / Ausgeizen",
+                    "reason": "missing",
+                    "named": True,
+                    "affected_records": 3,
+                    "care_plan": "Tomate",
+                }
+            ]
+        }
     )
 
     #: The collection, e.g. ``species``.
@@ -45,10 +57,16 @@ class CatalogueRefusalResponse(BaseModel):
     #: The entry as the archive names it, parents first; its key in the archive when it has no name.
     name: str
     reason: CatalogueRefusalReason
+    #: ``False``: ``name`` is only the entry's key in the archive, nothing to show to a person.
+    named: bool = True
+    #: How many records of the archived garden refer to the entry; ``null`` on a record from before F-57.
+    affected_records: int | None = None
+    #: The shared care plan the entry is or belongs to, when ``POST …/{import_key}/care-plans`` can generate it here.
+    care_plan: str | None = None
 
     @classmethod
     def from_refusals(cls, refusals: list[CatalogueRefusal]) -> list[CatalogueRefusalResponse]:
-        return [cls(catalogue=r.catalogue, name=r.name, reason=r.reason) for r in refusals]
+        return [cls(**refusal.model_dump()) for refusal in refusals]
 
 
 class TenantExportCreateRequest(CredentialStepUp):
@@ -75,9 +93,13 @@ class TenantExportResponse(BaseModel):
     #: ``not_importable``: at most 200 affected entries (part and object paths, or ``<collection>/<key>: <field
     #: path>`` of a record the data model refuses, #3204), never a content.
     failure_entries: list[str] = []
+    #: How many entries there are, listed or not; ``null`` when that is not known.
+    failure_entries_total: int | None = None
     #: ``completed``: catalogue entries an import of this archive refuses until an admin has settled them and the
     #: garden was exported again.
     catalogue_notes: list[CatalogueRefusalResponse] = []
+    #: How many such entries there are, listed or not; ``null`` on an export from before F-57.
+    catalogue_notes_total: int | None = None
     #: ``completed``: written in a format no import takes any more; the garden has to be exported again.
     format_outdated: bool = False
     size_bytes: int | None = None
@@ -95,7 +117,9 @@ class TenantExportResponse(BaseModel):
             failure_reason=request.failure_reason,
             failure_detail=request.failure_detail,
             failure_entries=request.failure_entries,
+            failure_entries_total=request.failure_entries_total,
             catalogue_notes=CatalogueRefusalResponse.from_refusals(request.catalogue_notes),
+            catalogue_notes_total=request.catalogue_notes_total,
             format_outdated=is_format_outdated(request),
             size_bytes=request.size_bytes,
             counts=request.counts,
@@ -201,6 +225,8 @@ class TenantImportResponse(BaseModel):
     failure_reason: str | None = None
     #: At most 200 entries the failure names, for every code: identifiers from the archive, never a content.
     failure_entries: list[str] = []
+    #: How many entries there are, listed or not; ``null`` when that is not known.
+    failure_entries_total: int | None = None
     missing_catalog_entries: list[str] = []
     #: The catalogue entries the failure names, each with its reason (``IMPORT_MISSING_CATALOG_ENTRIES``,
     #: ``IMPORT_AMBIGUOUS_CATALOG_ENTRIES``).
@@ -245,6 +271,7 @@ class TenantImportResponse(BaseModel):
             report=request.report,
             failure_reason=request.failure_reason,
             failure_entries=request.failure_entries,
+            failure_entries_total=request.failure_entries_total,
             missing_catalog_entries=request.missing_catalog_entries,
             catalogue_refusals=CatalogueRefusalResponse.from_refusals(request.catalogue_refusals),
             requested_at=request.requested_at,
@@ -282,6 +309,9 @@ class TenantImportListEntryResponse(BaseModel):
     failure_reason: str | None = None
     #: At most 200 entries the failure names: identifiers from the archive, never a content.
     failure_entries: list[str] = []
+    failure_entries_total: int | None = None
+    #: The catalogue entries among them with reason and number of records, as on the import itself.
+    catalogue_refusals: list[CatalogueRefusalResponse] = []
 
     model_config = ConfigDict(
         json_schema_extra={
@@ -305,6 +335,8 @@ class TenantImportListEntryResponse(BaseModel):
                     "started_by_name": None,
                     "failure_reason": "IMPORT_DOCUMENT_INVALID",
                     "failure_entries": ["plant_instances/p1: planted_on"],
+                    "failure_entries_total": 1,
+                    "catalogue_refusals": [],
                 }
             ]
         }
@@ -333,4 +365,24 @@ class TenantImportListEntryResponse(BaseModel):
             failure_reason=request.failure_reason,
             # An older record carries only the catalogue subset.
             failure_entries=request.failure_entries or request.missing_catalog_entries,
+            failure_entries_total=request.failure_entries_total,
+            catalogue_refusals=CatalogueRefusalResponse.from_refusals(request.catalogue_refusals),
         )
+
+
+class TenantImportCarePlanResponse(BaseModel):
+    """What became of one shared care plan the refusal names (F-57).
+
+    ``created``: generated now; ``exists``: it is there already, nothing was changed; ``unavailable``: no single shared
+    species with phases has this name here; ``postponed``: one call generates a limited number, send the request again.
+    """
+
+    model_config = ConfigDict(json_schema_extra={"examples": [{"name": "Tomate", "outcome": "created"}]})
+
+    #: The plan as the archive names it.
+    name: str
+    outcome: SharedPlanOutcome
+
+    @classmethod
+    def from_results(cls, results: list[SharedPlanResult]) -> list[TenantImportCarePlanResponse]:
+        return [cls(name=result.name, outcome=result.outcome) for result in results]

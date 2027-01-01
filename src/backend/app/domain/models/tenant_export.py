@@ -114,6 +114,12 @@ class CatalogueRefusal(BaseModel):
     #: The names its natural key consists of; for a row nothing names its key in the archive.
     name: str
     reason: CatalogueRefusalReason
+    #: ``False``: :attr:`name` is only a key of the archive, which says nothing to a reader (F-57).
+    named: bool = True
+    #: Records of the archived garden that refer to the row, each counted once; ``None`` when nobody counted them.
+    affected_records: int | None = None
+    #: The shared care plan the row is or belongs to, when it is missing here and can be generated here (F-57).
+    care_plan: str | None = None
 
 
 #: Entries a failed export or import keeps on its record (REQ-056 §8.3, §8.4 v1.9).
@@ -135,8 +141,12 @@ class TenantExportRequest(BaseModel):
     #: ``not_importable``: at most :data:`MAX_FAILURE_ENTRIES` affected entries — part and object paths, catalogue
     #: rows, or ``<collection>/<key>: <field path>`` of a row the data model refuses (#3204); never a value.
     failure_entries: list[str] = Field(default_factory=list)
+    #: How many entries the check found, kept or not (F-57); ``None`` on a record from before.
+    failure_entries_total: int | None = None
     #: ``completed``: the catalogue rows an import of this archive refuses until an admin has settled them (F-56).
     catalogue_notes: list[CatalogueRefusal] = Field(default_factory=list)
+    #: How many such rows there are, kept or not (F-57).
+    catalogue_notes_total: int | None = None
     #: ``completed``: the format of the archive; ``None`` on a row finished before formats were recorded (format 1).
     archive_format: str | None = None
     #: The archive's object-storage key (``t/<tenant>/tenant_export/<export_key>.zip``). The spec
@@ -264,6 +274,8 @@ class TenantImportRequest(BaseModel):
     #: never a content.
     #: Each printable (no control or bidi characters), cut to 256 characters, all within 16 KiB (#3140 review).
     failure_entries: list[str] = Field(default_factory=list)
+    #: How many entries the failure has, kept or not (F-57); ``None`` on a record from before.
+    failure_entries_total: int | None = None
     #: The ``IMPORT_MISSING_CATALOG_ENTRIES`` subset of ``failure_entries``, kept for existing clients.
     missing_catalog_entries: list[str] = Field(default_factory=list)
     #: The catalogue rows the failure names, each with its reason (F-56); ``failure_entries`` holds the same as text.

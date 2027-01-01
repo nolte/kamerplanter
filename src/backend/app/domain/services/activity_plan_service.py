@@ -1,10 +1,13 @@
-from typing import Any
+from collections.abc import Collection, Iterable
+from dataclasses import dataclass
+from typing import Any, Literal
 
-from app.common.exceptions import NotFoundError, ValidationError
+from app.common.exceptions import DuplicateError, NotFoundError, ValidationError, WriteConflictError
 from app.common.stored_documents import owned_or_conflict
 from app.common.tenant_guard import require_owned_document
 from app.data_access.arango.base_repository import get_all_pages
 from app.domain.engines.activity_plan_engine import ActivityPlanEngine
+from app.domain.engines.catalogue_identity import comparison_key
 from app.domain.engines.phase_entry_overrides import entries_of_species
 from app.domain.interfaces.activity_repository import IActivityRepository
 from app.domain.interfaces.phase_repository import IPhaseRepository
@@ -18,6 +21,22 @@ from app.domain.models.planting_run import PlantingRun
 from app.domain.models.species_names import CANONICAL_NAME_LANGUAGE, localized_common_name
 from app.domain.models.task import Task, WorkflowTemplate
 from app.domain.services.species_visibility import readable_species
+
+#: ``created``: generated now; ``exists``: the species has a shared plan or the name is taken, nothing was changed;
+#: ``unavailable``: no single shared species with phases has the name; ``postponed``: more plans were asked for than one
+#: call generates, ask again.
+type SharedPlanOutcome = Literal["created", "exists", "unavailable", "postponed"]
+
+#: Plans one call of :meth:`ActivityPlanService.generate_shared_plans` writes: it runs inside a request.
+MAX_PLANS_PER_CALL = 20
+
+
+@dataclass(frozen=True)
+class SharedPlanResult:
+    """What became of one shared plan asked for by name."""
+
+    name: str
+    outcome: SharedPlanOutcome
 
 
 class ActivityPlanService:
@@ -191,12 +210,77 @@ class ActivityPlanService:
         wt = self._task_repo.create_workflow_template(wt)
 
         # Persist TaskTemplates
-        for tt in templates:
-            tt.workflow_template_key = wt.key
-            tt.tenant_key = tenant_key
-            self._task_repo.create_task_template(tt)
+        try:
+            for tt in templates:
+                tt.workflow_template_key = wt.key
+                tt.tenant_key = tenant_key
+                self._task_repo.create_task_template(tt)
+        except Exception:
+            # Half a plan reads as a complete one, and nothing would ever add the other steps.
+            self._task_repo.delete_task_templates_for_workflow(wt.key or "")
+            self._task_repo.delete_workflow_template(wt.key or "")
+            raise
 
         return wt
+
+    def _shared_species_by_plan_name(self) -> dict[str, str]:
+        """``comparable plan name -> key`` of every shared species; a name two of them have is left out.
+
+        A generated plan is called what :meth:`_resolve_species_info` calls its species.
+        """
+        keys: dict[str, set[str]] = {}
+        for species in get_all_pages(self._species_repo, tenant_key="") if self._species_repo else []:
+            if species.key and not species.tenant_key:
+                name = localized_common_name(
+                    species.common_names, species.common_names_i18n, species.scientific_name, CANONICAL_NAME_LANGUAGE
+                )
+                keys.setdefault(comparison_key(name), set()).add(species.key)
+        return {name: next(iter(found)) for name, found in keys.items() if len(found) == 1}
+
+    def generatable_shared_plans(self, names: Collection[str]) -> set[str]:
+        """Which of *names* :meth:`generate_shared_plans` would generate as things stand (F-57)."""
+        species = self._shared_species_by_plan_name()
+        return {
+            name
+            for name in names
+            if (key := species.get(comparison_key(name))) is not None
+            and self._species_lifecycle_keys(key)
+            and self._task_repo.get_auto_generated_workflow_for_species(key, tenant_key="") is None
+        }
+
+    def generate_shared_plans(self, names: Iterable[str]) -> list[SharedPlanResult]:
+        """Generate the shared plans called *names*, as opening the plan of a shared species does (F-57, #3393).
+
+        Nobody's own copy is looked at: it answers for its garden only, while an import needs the shared plan. A plan
+        that is there is neither rebuilt nor changed, so calling this again does no harm.
+        """
+        species = self._shared_species_by_plan_name()
+        results: list[SharedPlanResult] = []
+        for name in names:
+            full = sum(result.outcome == "created" for result in results) >= MAX_PLANS_PER_CALL
+            results.append(SharedPlanResult(name=name, outcome=self._generate_shared(species, name, postpone=full)))
+        return results
+
+    def _generate_shared(self, species: dict[str, str], name: str, *, postpone: bool) -> SharedPlanOutcome:
+        key = species.get(comparison_key(name))
+        if key is None:
+            return "unavailable"
+        if self._task_repo.get_auto_generated_workflow_for_species(key, tenant_key="") is not None:
+            return "exists"
+        if postpone:
+            return "postponed"
+        try:
+            self.generate_plan(key, tenant_key="")
+        except DuplicateError:
+            return "exists"
+        except WriteConflictError:
+            # Somebody else generates it at this moment: theirs counts once it is there.
+            if self._task_repo.get_auto_generated_workflow_for_species(key, tenant_key="") is None:
+                raise
+            return "exists"
+        except ValidationError:
+            return "unavailable"
+        return "created"
 
     def get_or_generate_for_species(
         self,
