@@ -20,6 +20,7 @@ from typing import TYPE_CHECKING
 import structlog
 
 from app.common.enums import ReminderType, TaskPriority
+from app.common.stored_documents import owned_or_conflict
 from app.common.tenant_guard import verify_tenant_ownership
 from app.domain.engines.care_reminder_engine import evaluate_quarter_climate_violation
 from app.domain.engines.sensor_metrics import is_air_temperature
@@ -68,7 +69,12 @@ class QuarterClimateService:
         tenants and passes each plant's own tenant; a caller that addresses a plant
         by a key it was handed cannot leave the check out.
         """
-        plant = self._plant_repo.get_by_key(plant_key)
+        plant = owned_or_conflict(
+            lambda: self._plant_repo.get_by_key(plant_key),
+            lambda: bool(tenant_key) and self._plant_repo.stored_owner(plant_key) == tenant_key,
+            entity="PlantInstance",
+            key=plant_key,
+        )
         if plant is None:
             return None
         verify_tenant_ownership(plant, tenant_key, "PlantInstance")

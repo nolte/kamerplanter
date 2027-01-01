@@ -1,7 +1,8 @@
 import re
 
 from app.common.enums import DataOrigin, DuplicateStrategy, EntityType, ImportJobStatus, TenantRole
-from app.common.exceptions import ForbiddenError, NotFoundError, ValidationError
+from app.common.exceptions import ForbiddenError, ValidationError
+from app.common.tenant_guard import require_owned_document
 from app.config.settings import settings
 from app.data_access.arango.base_repository import get_all_pages
 from app.domain.engines.csv_parser import CsvParser
@@ -134,12 +135,9 @@ class ImportService:
         and migration ``v0052`` deletes those rows, because a row no caller can
         ever address is not data, it is residue.
         """
-        job = self._repo.get_or_raise(key)
         if tenant_key is None:
-            return job
-        if not tenant_key or job.tenant_key != tenant_key:
-            raise NotFoundError("ImportJob", key)
-        return job
+            return self._repo.get_or_raise(key)
+        return require_owned_document(self._repo.get_or_raise, self._repo, key, tenant_key, "ImportJob")
 
     def list_jobs(
         self, offset: int = 0, limit: int = 50, *, tenant_key: str | None = None

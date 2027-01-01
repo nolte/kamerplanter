@@ -3,6 +3,8 @@ from datetime import date
 
 from app.common.enums import IrrigationStrategy, SubstrateType, TenantRole
 from app.common.exceptions import ForbiddenError, NotFoundError, ValidationError
+from app.common.stored_documents import owned_or_conflict
+from app.common.tenant_guard import require_owned_document
 from app.common.types import BatchKey, SlotKey, SubstrateKey
 from app.domain.engines.membership_engine import MembershipEngine
 from app.domain.engines.substrate_lifecycle_manager import SubstrateLifecycleManager
@@ -62,8 +64,15 @@ class SubstrateService:
         so the by-key route cannot be used as a cross-tenant existence oracle.
         Same shape as ``SpeciesService.get_species``.
         """
-        substrate = self._repo.get_substrate_or_raise(key)
-        if tenant_key is not None and substrate.tenant_key not in (tenant_key, ""):
+        if tenant_key is None:
+            return self._repo.get_substrate_or_raise(key)
+        substrate = owned_or_conflict(
+            lambda: self._repo.get_substrate_or_raise(key),
+            lambda: self._repo.stored_owner(key) in (tenant_key, ""),
+            entity="Substrate",
+            key=key,
+        )
+        if substrate is None or substrate.tenant_key not in (tenant_key, ""):
             raise NotFoundError("Substrate", key)
         return substrate
 
@@ -117,7 +126,7 @@ class SubstrateService:
         caller_role: TenantRole,
         is_platform_admin: bool,
     ) -> Substrate:
-        existing = self.get_substrate(key)
+        existing = self.get_substrate(key, tenant_key=tenant_key)
         self._authorize_write(
             existing, key, tenant_key, caller_role, is_platform_admin, MembershipEngine.can_edit_resource
         )
@@ -136,7 +145,7 @@ class SubstrateService:
         caller_role: TenantRole,
         is_platform_admin: bool,
     ) -> bool:
-        existing = self.get_substrate(key)
+        existing = self.get_substrate(key, tenant_key=tenant_key)
         self._authorize_write(
             existing, key, tenant_key, caller_role, is_platform_admin, MembershipEngine.can_delete_resource
         )
@@ -155,10 +164,11 @@ class SubstrateService:
         and ``""`` is not a shareable global marker here but the mark of a row the
         ``v0043`` backfill could not attribute.
         """
-        batch = self._repo.get_batch_or_raise(key)
-        if tenant_key is not None and batch.tenant_key != tenant_key:
-            raise NotFoundError("SubstrateBatch", key)
-        return batch
+        if tenant_key is None:
+            return self._repo.get_batch_or_raise(key)
+        return require_owned_document(
+            self._repo.get_batch_or_raise, self._repo.stored_batch_owner, key, tenant_key, "SubstrateBatch"
+        )
 
     def create_batch(
         self,

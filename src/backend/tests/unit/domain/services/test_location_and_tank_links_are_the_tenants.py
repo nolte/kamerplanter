@@ -41,6 +41,9 @@ class _EquipmentRepo:
         self.created.append(equipment)
         return equipment
 
+    def stored_equipment_owner(self, key: str) -> str | None:
+        return self.item.tenant_key if key == self.item.key else None
+
     def get_equipment_or_raise(self, key: str) -> Equipment:
         if key != "eq_own":
             raise NotFoundError("Equipment", key)

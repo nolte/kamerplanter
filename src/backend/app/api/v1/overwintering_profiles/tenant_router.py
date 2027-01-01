@@ -24,6 +24,8 @@ from app.common.exceptions import NotFoundError
 from app.common.locale import get_request_locale
 from app.common.openapi_responses import CRUD_RESPONSES
 from app.common.pagination import PaginationParams, get_pagination
+from app.common.stored_documents import owned_or_conflict
+from app.common.tenant_guard import require_owned_document
 from app.core.permissions import Action, ResourceType
 from app.data_access.arango.plant_instance_repository import ArangoPlantInstanceRepository
 from app.data_access.arango.site_repository import ArangoSiteRepository
@@ -102,9 +104,9 @@ def auto_generate_overwintering_profile(
     # Resolve species frost data from the plant/species when not supplied inline.
     species_key = body.species_key
     if species_key is None and body.plant_key:
-        plant = plant_repo.get_by_key(body.plant_key)
-        if plant is not None:
-            species_key = plant.species_key
+        species_key = require_owned_document(
+            plant_repo.get_by_key, plant_repo, body.plant_key, ctx.tenant_key, "PlantInstance"
+        ).species_key
 
     # The species drives frost sensitivity, hardiness zone and — for the tuber
     # dig-and-store path (B3) — whether the plant is a geophyte.
@@ -120,7 +122,13 @@ def auto_generate_overwintering_profile(
 
     # Resolve the site climate zone (tenant-checked).
     if body.site_key and site_zone is None:
-        site = site_repo.get_by_key(body.site_key)
+        site_key = body.site_key
+        site = owned_or_conflict(
+            lambda: site_repo.get_by_key(site_key),
+            lambda: site_repo.stored_owner(site_key) == ctx.tenant_key,
+            entity="Site",
+            key=site_key,
+        )
         if site is not None and site.tenant_key == ctx.tenant_key:
             # REQ-039: structured hardiness zone wins over legacy free-text.
             site_zone = getattr(site, "hardiness_zone", None) or site.climate_zone or None

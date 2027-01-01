@@ -46,10 +46,6 @@ _TENANT_POSITION = 3
 _RESOLVES = "resolves"
 _LISTED = "listed"
 
-_ROTATION_REASON = (
-    "echoes botanical family keys (global catalogue), never a species name; an unreadable species' family is"
-    " the only thing it could carry, and only as a key the caller's own plant history already implies"
-)
 _NEIGHBOUR_NAME_REASON = (
     "names a neighbour only when the species has a global companion edge; the app has no tenant write path"
     " for those edges (seed-only), so a tenant's private species cannot be that neighbour (re-judged #2082)"
@@ -115,10 +111,7 @@ _READERS: dict[str, tuple[str, str]] = {
     # lookups moved into ``TimelineResolver.species`` (WP 8.12, #2655), which calls ``readable_species`` with the
     # tenant it was built for; it takes a bare ``key``, so this selector no longer sees the timeline reader.
     "app/domain/engines/crop_rotation_validator.py:CropRotationValidator.visible_species": (_RESOLVES, ""),
-    "app/domain/engines/crop_rotation_validator.py:CropRotationValidator.validate_planting": (
-        _LISTED,
-        _ROTATION_REASON,
-    ),
+    "app/domain/engines/crop_rotation_validator.py:CropRotationValidator.validate_planting": (_RESOLVES, ""),
     "app/domain/services/aquaponik_service.py:AquaponikService.create_stock": (
         _LISTED,
         f"the stock's species key comes from the request and is not a plant row; {_FISH_REASON}",

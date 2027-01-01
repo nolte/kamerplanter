@@ -51,7 +51,7 @@ from __future__ import annotations
 import pytest
 
 from app.common.enums import TenantRole
-from app.common.exceptions import NotFoundError
+from app.common.exceptions import NotFoundError, StoredDocumentInvalidError
 from app.domain.models.species import Cultivar, Species
 from app.domain.services.species_service import SpeciesService
 from tests.support.grant_fakes import NoGrantsMixin
@@ -124,6 +124,22 @@ def test_get_under_the_wrong_species_is_404(service):
 
 def test_get_under_the_right_species_is_unchanged(service):
     assert service.get_cultivar("cv_own", species_key="sp_basil", tenant_key="t1").name == "Own Basil"
+
+
+@pytest.mark.parametrize(
+    ("species_key", "answer"), [("sp_rose", NotFoundError), ("sp_basil", StoredDocumentInvalidError)]
+)
+def test_a_damaged_cultivar_is_absent_under_the_wrong_species(service, repo, species_key, answer):
+    """#3496: the 409 names the record, so it may only answer for the address the record has."""
+
+    def damaged(_key: str) -> Cultivar:
+        return Cultivar.model_validate({"name": "Own Basil", "species_key": "sp_basil", "traits": 7})
+
+    repo.get_cultivar_or_raise = damaged
+    repo.stored_cultivar_owner = lambda _key: "t1"
+    repo.stored_cultivar_species = lambda _key: "sp_basil"
+    with pytest.raises(answer):
+        service.get_cultivar("cv_own", species_key=species_key, tenant_key="t1")
 
 
 def test_get_without_a_species_key_stays_the_system_read(service):

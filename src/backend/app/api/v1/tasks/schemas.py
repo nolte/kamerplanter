@@ -4,8 +4,10 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.api.mapping import as_strict_as
 from app.api.v1.attachments.schemas import ThumbnailUris
-from app.common.enums import ReminderType, WorkflowTargetType
+from app.common.enums import ReminderType, TaskOrigin, WorkflowTargetType
+from app.domain.models.task import Task, TaskTemplate, WorkflowPhase, WorkflowTemplate
 from app.domain.models.task_completion import MAX_BATCH_COMPLETION, TaskCompletionDetails
 
 #: The task keys one batch request may carry (#2757, SEC-004): the documented "at most 200 tasks" of
@@ -19,6 +21,19 @@ MAX_TASK_KEY_LENGTH = 64
 TaskKey = Annotated[str, Field(min_length=1, max_length=MAX_TASK_KEY_LENGTH)]
 
 # ── Checklist ──
+
+
+ACTIVITY_TO_TASK_CATEGORY: dict[str, str] = {
+    "training_hst": "training",
+    "training_lst": "training",
+    "pruning": "pruning",
+    "ausgeizen": "ausgeizen",
+    "transplant": "transplant",
+    "harvest_prep": "harvest",
+    "propagation": "maintenance",
+    "inspection": "observation",
+    "general": "maintenance",
+}
 
 
 class ChecklistItemSchema(BaseModel):
@@ -46,6 +61,8 @@ class WorkflowTemplateCreate(BaseModel):
     # refuses ``is_system``) and, until the #2027 follow-up, kept it through the tenant
     # erasure. Held for every write body by tests/unit/guards/test_request_bodies_accept_no_system_flag.py.
     target_entity_types: list[str] = Field(default_factory=lambda: ["plant_instance"])
+
+    _model_rules = as_strict_as(WorkflowTemplate)
 
 
 class WorkflowTemplateUpdate(BaseModel):
@@ -92,6 +109,8 @@ class WorkflowPhaseCreate(BaseModel):
     duration_days: int = 0
     stress_tolerance: str = ""
     trigger_phase: str | None = None
+
+    _model_rules = as_strict_as(WorkflowPhase)
 
 
 class WorkflowPhaseUpdate(BaseModel):
@@ -157,6 +176,10 @@ class TaskTemplateCreate(BaseModel):
     sequence_order: int = 0
     default_checklist: list[ChecklistItemSchema] = Field(default_factory=list)
     require_all_checklist_items: bool = False
+
+    _model_rules = as_strict_as(
+        TaskTemplate, translate={"category": lambda sent: ACTIVITY_TO_TASK_CATEGORY.get(sent, sent)}
+    )
 
 
 class TaskTemplateUpdate(BaseModel):
@@ -270,6 +293,9 @@ class TaskCreate(BaseModel):
             "creates nothing."
         ),
     )
+
+    # The origin of the body is never the one of the task, see above.
+    _model_rules = as_strict_as(Task, translate={"origin": lambda _: TaskOrigin.USER})
 
 
 class TaskUpdate(BaseModel):
@@ -626,6 +652,8 @@ class WorkflowAddTaskRequest(BaseModel):
     estimated_duration_minutes: int | None = None
     tags: list[str] = Field(default_factory=list)
     checklist: list[ChecklistItemSchema] = Field(default_factory=list)
+
+    _model_rules = as_strict_as(Task)
 
 
 # ── Task Photos (REQ-006, NFR-013) ──

@@ -7051,6 +7051,7 @@
             "generic": "That did not work. Please try again.",
             "rateLimited": "Too many requests in a short time. Wait a moment and try again.",
             "conflict": "Someone changed this at the same time. Reload the zone and try again.",
+            "unreadable": "A stored record is invalid. Please report this to the operator.",
             "referenceNotFound": "A chosen bed or water source is not known to the server yet. Save the plan first."
           },
           "status": {

@@ -25,6 +25,9 @@ class ArangoCalendarFeedRepository(BaseArangoRepository[CalendarFeed], ICalendar
     def save(self, feed: CalendarFeed) -> CalendarFeed:
         return super().create(feed)
 
+    def stored_subscriber(self, key: str) -> str | None:
+        return self.stored_field(key, "user_key")
+
     def get_by_token_hash(self, token_hash: str) -> CalendarFeed | None:
         """The feed whose stored token digest is ``token_hash``; ``None`` for an empty digest (#2171)."""
         if not token_hash:

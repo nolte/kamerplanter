@@ -3,6 +3,7 @@ from typing import Self
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+from app.api.mapping import as_strict_as
 from app.common.enums import (
     ClimactericClass,
     DataOrigin,
@@ -21,6 +22,7 @@ from app.domain.models.species import (
     PhotosynthesisType,
     PropagationConfig,
     ShadeTolerance,
+    Species,
     Toxicity,
     WateringGuide,
     WaterloggingTolerance,
@@ -113,6 +115,8 @@ class SpeciesCreate(BaseModel):
         if self.common_names_i18n is not None:
             self.common_names_i18n = validate_common_names_i18n(self.common_names, self.common_names_i18n)
         return self
+
+    _model_rules = as_strict_as(Species)
 
 
 class SpeciesResponse(BaseModel):

@@ -1,11 +1,12 @@
-from abc import ABC, abstractmethod
+from abc import abstractmethod
 from datetime import datetime
 from typing import Any
 
+from app.domain.interfaces.stored_owner import IStoredOwner
 from app.domain.models.invitation import Invitation
 
 
-class IInvitationRepository(ABC):
+class IInvitationRepository(IStoredOwner):
     @abstractmethod
     def get_by_key(self, key: str) -> Invitation | None: ...
 

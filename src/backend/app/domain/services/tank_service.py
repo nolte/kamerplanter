@@ -9,6 +9,7 @@ from pydantic import ValidationError as ModelValidationError
 from app.common.datetimes import today_utc
 from app.common.enums import IrrigationSystem, MaintenanceStatus
 from app.common.exceptions import NotFoundError, ValidationError
+from app.common.stored_documents import owned_or_conflict
 from app.common.tenant_guard import require_owned_document
 from app.common.types import MaintenanceScheduleKey, PlantingRunKey, TankKey
 from app.data_access.arango.base_repository import get_all_pages
@@ -341,8 +342,13 @@ class TankService:
         tenant's schedule. A foreign and an unknown schedule answer the same.
         """
         self._owned_tank(tank_key, tenant_key=tenant_key)
-        schedule = self._repo.get_schedule_or_raise(key)
-        if schedule.tank_key != tank_key:
+        schedule = owned_or_conflict(
+            lambda: self._repo.get_schedule_or_raise(key),
+            lambda: self._repo.stored_schedule_tank(key) == tank_key,
+            entity="MaintenanceSchedule",
+            key=key,
+        )
+        if schedule is None or schedule.tank_key != tank_key:
             raise NotFoundError("MaintenanceSchedule", key)
         return schedule
 

@@ -704,3 +704,36 @@ def test_a_foreign_plant_answers_like_a_missing_one(db, method, part, body) -> N
     ]
     assert str(said[0]).replace("b1", "nope") == str(said[1])
     assert profile_of(db, "b1") == before
+
+
+@pytest.mark.parametrize(("method", "part", "body"), [("GET", "", {}), *WRITES], ids=lambda v: str(v))
+@pytest.mark.parametrize("damaged", [col.PLANT_INSTANCES, col.PLANT_IDENTITIES])
+def test_a_damaged_record_of_another_garden_answers_like_a_missing_one(db, damaged, method, part, body) -> None:
+    """#3496: the model's refusal would say that the key exists."""
+    Garden(db, B).call("POST", "b1", public_slug="mona")
+    _damage(db, damaged, "b1")
+    garden = Garden(db)
+    foreign, missing = (garden.call(method, key, part, **body) for key in ("b1", "nope"))
+    assert foreign.status_code == missing.status_code == 404
+    said = [
+        {k: v for k, v in r.json().items() if k not in ("error_id", "timestamp", "path")} for r in (foreign, missing)
+    ]
+    assert str(said[0]).replace("b1", "nope") == str(said[1])
+
+
+@pytest.mark.parametrize(
+    ("method", "part", "body"), [("GET", "", {}), *(w for w in WRITES if w[:2] != ("POST", ""))], ids=lambda v: str(v)
+)
+def test_the_own_damaged_profile_is_a_conflict_that_names_the_field(db, method, part, body) -> None:
+    garden = Garden(db)
+    garden.call("POST", "p1", public_slug="mona")
+    _damage(db, col.PLANT_IDENTITIES, "p1")
+    answer = garden.call(method, "p1", part, **body)
+    assert _error(answer) == (409, "STORED_DOCUMENT_INVALID")
+    assert "language" in answer.text
+
+
+def _damage(db, collection: str, plant_key: str) -> None:
+    key = plant_key if collection == col.PLANT_INSTANCES else profile_of(db, plant_key)["_key"]
+    field = "planted_on" if collection == col.PLANT_INSTANCES else "language"
+    db.collection(collection).update({"_key": key, field: "not one"})

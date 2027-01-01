@@ -3,6 +3,7 @@ from typing import Self
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+from app.api.mapping import as_strict_as
 from app.common.enums import (
     FrostTolerance,
     GrowthHabit,
@@ -10,7 +11,7 @@ from app.common.enums import (
     PollinationType,
     RootDepth,
 )
-from app.domain.models.botanical_family import PhRange
+from app.domain.models.botanical_family import BotanicalFamily, PhRange
 
 
 class FamilyCreate(BaseModel):
@@ -62,6 +63,8 @@ class FamilyCreate(BaseModel):
             )
             raise ValueError(msg)
         return self
+
+    _model_rules = as_strict_as(BotanicalFamily)
 
 
 class FamilyResponse(BaseModel):

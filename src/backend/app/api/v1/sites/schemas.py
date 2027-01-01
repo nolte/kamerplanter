@@ -2,6 +2,7 @@ from datetime import date, datetime
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.api.mapping import as_strict_as
 from app.common.enums import SiteType
 from app.domain.models.geometry import Geometry
 from app.domain.models.site import (
@@ -10,6 +11,7 @@ from app.domain.models.site import (
     FrostDateSource,
     HardinessZoneSource,
     ReachThresholds,
+    Site,
     SunClassThresholds,
     WindowThresholds,
 )
@@ -126,6 +128,8 @@ class SiteCreate(BaseModel):
             "key out to keep the stored value."
         ),
     )
+
+    _model_rules = as_strict_as(Site)
 
 
 class SiteResponse(BaseModel):

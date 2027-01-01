@@ -26,7 +26,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from app.common.enums import TenantRole
-from app.common.exceptions import NotFoundError
+from app.common.exceptions import NotFoundError, StoredDocumentInvalidError
 from app.domain.engines.token_engine import TokenEngine
 from app.domain.models.calendar import CalendarFeed
 from app.domain.services.calendar_service import CalendarService
@@ -196,3 +196,25 @@ def test_the_tenant_is_required_and_keyword_only(service) -> None:
         service.delete_feed("f1", OWNER)  # type: ignore[misc]
     with pytest.raises(TypeError):
         service.regenerate_token("f1", tenant_key=OWNER)  # type: ignore[call-arg]
+
+
+class TestAFeedItsModelRefuses:
+    """#3496: unreadable, it answers a colleague like an unknown one; its member and a lead are told the field."""
+
+    @pytest.fixture
+    def unreadable(self, repo: MagicMock) -> MagicMock:
+        repo.get_or_raise.side_effect = lambda _key: CalendarFeed(name=["no name"])
+        repo.stored_owner.return_value = OWNER
+        repo.stored_subscriber.return_value = FEED_OWNER
+        return repo
+
+    @pytest.mark.parametrize("user_key", [COLLEAGUE, ""])
+    def test_a_colleague(self, service, unreadable, user_key) -> None:
+        with pytest.raises(NotFoundError) as refused:
+            service.get_feed("f1", tenant_key=OWNER, user_key=user_key, role=TenantRole.GROWER)
+        assert refused.value.message == NotFoundError("CalendarFeed", "f1").message
+
+    @pytest.mark.parametrize("caller", [MINE, {"user_key": COLLEAGUE, "role": TenantRole.LEAD}])
+    def test_who_manages_it(self, service, unreadable, caller) -> None:
+        with pytest.raises(StoredDocumentInvalidError):
+            service.get_feed("f1", tenant_key=OWNER, **caller)

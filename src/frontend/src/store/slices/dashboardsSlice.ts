@@ -10,7 +10,7 @@ import {
 } from '@/api/endpoints/dashboards';
 import { getTakeoverStatus } from '@/api/endpoints/system';
 import { getActiveTenantSlug } from '@/api/client';
-import { isApiError } from '@/api/errors';
+import { isApiError, isStateConflict } from '@/api/errors';
 import { isLightMode } from '@/config/mode';
 import {
   changeLocalDashboards,
@@ -152,7 +152,7 @@ export const saveDashboardLayout = createAsyncThunk<
 
 /** Whether a change was refused because what is shown is not what is stored, by the server or by this browser. */
 function isOutdated(error: unknown): boolean {
-  if (isApiError(error)) return error.statusCode === 409 || error.statusCode === 404;
+  if (isApiError(error)) return isStateConflict(error) || error.statusCode === 404;
   const { code } = error as { code?: unknown };
   return code === 'DASHBOARD_STRUCTURE_CONFLICT' || code === 'ENTITY_NOT_FOUND';
 }

@@ -26,6 +26,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from app.common.enums import PlantingRunStatus, PlantingRunType
+from app.common.exceptions import ValidationError
 from app.domain.models.feeding_event import FeedingEvent
 from app.domain.models.nutrient_plan import NutrientPlan
 from app.domain.models.planting_run import PlantingRun, PlantingRunEntry
@@ -141,6 +142,30 @@ class TestConfirmWateringStampsTheTenant:
 
         with pytest.raises(TypeError):
             service.confirm_watering(run_key=RUN_KEY, task_key="task-1")
+
+
+class TestWateringNothing:
+    """A watering without a plant was a 500 (``ValueError`` / ``IndexError``); it is the caller's mistake (#3496)."""
+
+    def test_a_run_without_active_plants_is_refused(self):
+        service, watering_repo, _ = _service()
+        service._run_repo.get_run_plants.return_value = []
+
+        with pytest.raises(ValidationError) as refused:
+            service.confirm_watering(RUN_KEY, "task-1", tenant_key=TENANT, user_key="user-1")
+
+        assert refused.value.details[0]["code"] == "RUN_WITHOUT_ACTIVE_PLANTS"
+        assert watering_repo.events == []
+
+    def test_an_event_without_plants_is_refused(self):
+        service, watering_repo, _ = _service()
+        event = WateringEvent(tenant_key=TENANT, volume_liters=1.0, plant_keys=[])
+
+        with pytest.raises(ValidationError) as refused:
+            service.create_event(event, tenant_key=TENANT)
+
+        assert refused.value.details[0]["code"] == "WATERING_WITHOUT_PLANTS"
+        assert watering_repo.events == []
 
 
 class TestBatchCreatedPlantsCarryTheirRunsTenant:

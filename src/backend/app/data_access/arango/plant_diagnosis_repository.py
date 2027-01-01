@@ -8,6 +8,7 @@ never f-string interpolation.
 
 from app.common.enums import DiagnosisCategory
 from app.common.exceptions import NotFoundError
+from app.common.stored_documents import owned_or_conflict
 from app.data_access.arango import collections as col
 from app.data_access.arango.base_repository import BaseArangoRepository
 from app.data_access.arango.document_reads import get_document
@@ -106,7 +107,12 @@ class ArangoPlantDiagnosisRepository(BaseArangoRepository[PlantDiagnosisRequest]
 
     def get(self, key: str, tenant_key: str) -> PlantDiagnosisRequest | None:
         self._require_tenant_key(tenant_key, "get")
-        request = super().get_by_key(key)
+        request = owned_or_conflict(
+            lambda: self.get_by_key(key),
+            lambda: self.stored_owner(key) == tenant_key,
+            entity="PlantDiagnosisRequest",
+            key=key,
+        )
         if request is None or request.tenant_key != tenant_key:
             return None
         return request

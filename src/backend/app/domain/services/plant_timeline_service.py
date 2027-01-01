@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from app.common.tenant_guard import verify_tenant_ownership
+from app.common.tenant_guard import require_owned_document
 from app.domain.engines.membership_engine import MembershipEngine
 from app.domain.interfaces.plant_event_repository import IPlantEventRepository
 from app.domain.interfaces.plant_instance_repository import IPlantInstanceRepository
@@ -45,8 +45,9 @@ class PlantTimelineService:
         Raises:
             NotFoundError: the plant does not exist or belongs to another garden.
         """
-        plant = self._plant_repo.get_or_raise(plant_key)
-        verify_tenant_ownership(plant, viewer.tenant_key, "PlantInstance")
+        require_owned_document(
+            self._plant_repo.get_or_raise, self._plant_repo, plant_key, viewer.tenant_key, "PlantInstance"
+        )
         rows = self._event_repo.list_timeline(
             plant_key, criteria, tenant_key=viewer.tenant_key, limit=limit + 1, after=cursor
         )

@@ -44,6 +44,7 @@ from app.common.dependencies import get_propagation_service
 from app.common.enums import TenantRole
 from app.common.openapi_responses import NOT_FOUND_RESPONSE
 from app.common.pagination import PaginationParams, get_pagination
+from app.common.stored_documents import owned_or_conflict
 from app.domain.engines.lineage_engine import GraftCompatibilityResult
 from app.domain.models.plant_instance import PlantInstance
 from app.domain.models.propagation import (
@@ -337,7 +338,8 @@ def get_mother(
     service: PropagationService = Depends(get_propagation_service),
 ):
     """Return a single mother plant by its plant-instance key."""
-    return MotherResponse(**service.get_mother(plant_key, tenant_key=ctx.tenant_key))
+    doc = service.get_mother(plant_key, tenant_key=ctx.tenant_key)
+    return owned_or_conflict(lambda: MotherResponse(**doc), lambda: True, entity="PlantInstance", key=plant_key)
 
 
 @router.patch("/propagation/mothers/{plant_key}/designate", response_model=MotherResponse)

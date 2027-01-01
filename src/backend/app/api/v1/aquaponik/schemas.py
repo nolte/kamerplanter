@@ -6,6 +6,7 @@ from datetime import date, datetime
 
 from pydantic import BaseModel, Field, model_validator
 
+from app.api.mapping import as_strict_as
 from app.common.enums import (
     AquaponicSupplementType,
     AquaponicSystemType,
@@ -18,6 +19,7 @@ from app.common.enums import (
     TemperatureZone,
     WaterTestSource,
 )
+from app.domain.models.aquaponik import FishStock
 
 # ── AquaponicSystem ─────────────────────────────────────────────────────
 
@@ -103,6 +105,8 @@ class FishStockCreate(BaseModel):
     avg_weight_g: float = Field(gt=0)
     stocking_date: date
     notes: str | None = None
+
+    _model_rules = as_strict_as(FishStock, lambda sent: {"initial_count": sent["count"]})
 
 
 class FishStockUpdate(BaseModel):

@@ -1,11 +1,16 @@
-from abc import ABC, abstractmethod
+from abc import abstractmethod
 from typing import Any
 
 from app.common.types import CalendarFeedKey
+from app.domain.interfaces.stored_owner import IStoredOwner
 from app.domain.models.calendar import CalendarFeed
 
 
-class ICalendarFeedRepository(ABC):
+class ICalendarFeedRepository(IStoredOwner):
+    @abstractmethod
+    def stored_subscriber(self, key: str) -> str | None:
+        """The ``user_key`` stored on the feed ``key``, also of one that no longer satisfies its model."""
+
     @abstractmethod
     def save(self, feed: CalendarFeed) -> CalendarFeed: ...
 

@@ -15,7 +15,8 @@ export const BED_PHOTO_LIMIT = 50;
 export function bedPhotoUploadError(t: TFunction, error: unknown): string | null {
   if (!isApiError(error)) return null;
   if (error.errorCode === PHOTO_LIMIT_REACHED) return t('pages.bed.photos.limitReached', { max: BED_PHOTO_LIMIT });
-  if (error.errorCode === 'PHOTO_QUOTA_EXCEEDED' || error.statusCode === 409) return t('pages.bed.photos.quotaExceeded');
+  if (error.errorCode === 'PHOTO_QUOTA_EXCEEDED' || error.errorCode === 'STORAGE_QUOTA_EXCEEDED')
+    return t('pages.bed.photos.quotaExceeded');
   if (error.statusCode === 403) return t('pages.bed.photos.uploadForbidden');
   return null;
 }

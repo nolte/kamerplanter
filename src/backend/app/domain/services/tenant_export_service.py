@@ -138,6 +138,7 @@ from app.common.exceptions import (
     ValidationError,
 )
 from app.common.log_privacy import log_subject, log_tenant
+from app.common.stored_documents import owned_or_conflict
 from app.domain.engines.catalogue_identity import CATALOGUE_KEYS
 from app.domain.engines.membership_engine import MembershipEngine
 from app.domain.engines.plant_identity_engine import PlantIdentityEngine
@@ -616,7 +617,12 @@ class TenantExportService:
         """
         self._require_person(requester, authenticated_with_api_key)
         tenant = self._resolve_for(requester=requester, origin=origin, slug=slug, tenant_key=tenant_key)
-        request = self._exports.get(export_key)
+        request = owned_or_conflict(
+            lambda: self._exports.get(export_key),
+            lambda: self._exports.stored_owner(export_key) == tenant.key,
+            entity="TenantExportRequest",
+            key=export_key,
+        )
         if request is None or request.tenant_key != tenant.key or request.requested_by_user_key != requester.key:
             raise NotFoundError("TenantExportRequest", export_key)
         expires_at = request.expires_at

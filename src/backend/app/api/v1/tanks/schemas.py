@@ -3,6 +3,7 @@ from typing import Self
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from app.api.mapping import as_strict_as
 from app.common.enums import (
     FillType,
     MaintenancePriority,
@@ -12,7 +13,13 @@ from app.common.enums import (
     TankType,
     WaterSource,
 )
-from app.domain.models.tank import maintenance_schedule_violation, tank_fill_violation
+from app.domain.models.sensor import Sensor
+from app.domain.models.tank import (
+    MaintenanceSchedule,
+    TankFillEvent,
+    maintenance_schedule_violation,
+    tank_fill_violation,
+)
 
 # ── Tank schemas ────────────────────────────────────────────────────
 
@@ -148,6 +155,8 @@ class MaintenanceScheduleCreate(BaseModel):
         if violation:
             raise ValueError(violation)
         return self
+
+    _model_rules = as_strict_as(MaintenanceSchedule)
 
 
 class MaintenanceScheduleUpdate(BaseModel):
@@ -303,6 +312,8 @@ class TankFillEventCreate(BaseModel):
             raise ValueError(violation)
         return self
 
+    _model_rules = as_strict_as(TankFillEvent)
+
 
 class TankFillEventResponse(BaseModel):
     key: str
@@ -374,6 +385,8 @@ class SensorCreate(BaseModel):
     unit_of_measurement: str | None = None
     mqtt_topic: str | None = None
     tank_key: str | None = None
+
+    _model_rules = as_strict_as(Sensor)
 
 
 class SensorUpdate(BaseModel):

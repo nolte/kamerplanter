@@ -19,7 +19,7 @@ from app.common.enums import (
 from app.common.exceptions import DuplicateError, InvalidStatusTransitionError, NotFoundError, ValidationError
 from app.common.log_privacy import log_tenant, loggable_error
 from app.common.stored_documents import owned_or_conflict
-from app.common.tenant_guard import verify_tenant_ownership
+from app.common.tenant_guard import require_owned_document, verify_tenant_ownership
 from app.common.types import PlantID, SlotKey, SpeciesKey
 from app.data_access.arango.base_repository import get_all_pages
 from app.domain.engines.companion_planting_engine import CompanionPlantingEngine
@@ -51,7 +51,12 @@ from app.domain.models.survival_stats import (
     TerminationCauseCount,
     TerminationTypeCount,
 )
-from app.domain.services.location_ownership import require_owned_site
+from app.domain.services.location_ownership import (
+    read_slot,
+    require_owned_site,
+    resolve_owned_location,
+    resolve_owned_slot,
+)
 from app.domain.services.plant_hemisphere import hemisphere_of_plant
 from app.domain.services.propagation_service import PropagationService
 from app.domain.services.slot_occupancy import plants_standing_on, require_free_position
@@ -234,10 +239,9 @@ class PlantInstanceService:
         """
         if not plant.site_key:
             return
-        site = self._site_repo.get_site_by_key(plant.site_key)
-        if site is None:
-            raise NotFoundError("Site", plant.site_key)
-        verify_tenant_ownership(site, plant.tenant_key, "Site")
+        require_owned_document(
+            self._site_repo.get_site_by_key, self._site_repo, plant.site_key, plant.tenant_key, "Site"
+        )
 
     # ── Caller-supplied reference resolution (#1335) ──────────────────────
 
@@ -464,13 +468,7 @@ class PlantInstanceService:
         tenant_key = plant.tenant_key
         slot_location: Location | None = None
         if plant.slot_key is not None:
-            slot = self._site_repo.get_slot_by_key(plant.slot_key)
-            slot_location = (
-                self._site_repo.get_location_by_key(slot.location_key) if slot and slot.location_key else None
-            )
-            if slot is None or slot_location is None:
-                raise NotFoundError("Slot", plant.slot_key)
-            self._require_owned_site(slot_location.site_key, tenant_key, "Slot", plant.slot_key)
+            slot, slot_location = resolve_owned_slot(self._site_repo, plant.slot_key, tenant_key)
             if plant.location_key and plant.location_key != slot.location_key:
                 raise ValidationError(
                     f"Slot '{plant.slot_key}' is not in location '{plant.location_key}'.",
@@ -490,11 +488,8 @@ class PlantInstanceService:
             location = (
                 slot_location
                 if slot_location is not None and slot_location.key == plant.location_key
-                else self._site_repo.get_location_by_key(plant.location_key)
+                else resolve_owned_location(self._site_repo, plant.location_key, tenant_key)
             )
-            if location is None:
-                raise NotFoundError("Location", plant.location_key)
-            self._require_owned_site(location.site_key, tenant_key, "Location", plant.location_key)
             if plant.site_key and location.site_key != plant.site_key:
                 raise ValidationError(
                     f"Location '{plant.location_key}' is not part of site '{plant.site_key}'.",
@@ -682,7 +677,7 @@ class PlantInstanceService:
             self._phase_repo.create_phase_history(history)
 
         if plant.slot_key:
-            self._occupy_slot(plant.slot_key)
+            self._occupy_slot(plant.slot_key, tenant_key=tenant_key)
 
         # REQ-047 §3.4 — eager overwintering materialisation. A plant created on an
         # outdoor/greenhouse site derives its winter profile immediately, instead of
@@ -1011,7 +1006,7 @@ class PlantInstanceService:
             if existing.slot_key:
                 self._release_slot(existing.slot_key, tenant_key=tenant_key, leaving=key)
             if plant.slot_key:
-                self._occupy_slot(plant.slot_key)
+                self._occupy_slot(plant.slot_key, tenant_key=tenant_key)
         self._sync_overwintering_on_move(updated, old_site_key)
         return updated
 
@@ -1019,7 +1014,7 @@ class PlantInstanceService:
 
     def _require_free_position(self, slot_key: str, tenant_key: str) -> None:
         """Refuse a single plant on a taken ``position`` slot (409); rows and zones take several plants."""
-        slot = self._site_repo.get_slot_by_key(slot_key)
+        slot = read_slot(self._site_repo, slot_key, tenant_key)
         if slot is not None:
             require_free_position(
                 slot,
@@ -1029,16 +1024,16 @@ class PlantInstanceService:
                 today=today_utc(),
             )
 
-    def _occupy_slot(self, slot_key: str) -> None:
+    def _occupy_slot(self, slot_key: str, *, tenant_key: str) -> None:
         """Mark the slot occupied - the flag alone (#2727): writing back a whole slot read earlier reverted a
         PATCH /slots (role, geometry, capacity) that landed in between."""
-        if self._site_repo.get_slot_by_key(slot_key) is not None:
+        if read_slot(self._site_repo, slot_key, tenant_key) is not None:
             self._site_repo.set_slot_occupied(slot_key, True)
 
     def _release_slot(self, slot_key: str, *, tenant_key: str, leaving: str) -> None:
         """Free the slot's flag only when no plant is left on it (``<= 1`` freed a zone while a second plant
         still stood on it, #2727 review)."""
-        if self._site_repo.get_slot_by_key(slot_key) is not None and not plants_standing_on(
+        if read_slot(self._site_repo, slot_key, tenant_key) is not None and not plants_standing_on(
             self._repo, slot_key, tenant_key=tenant_key, leaving=leaving
         ):
             self._site_repo.set_slot_occupied(slot_key, False)

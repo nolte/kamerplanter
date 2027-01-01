@@ -59,6 +59,7 @@ from collections.abc import Callable
 
 from app.common.enums import TenantRole
 from app.common.exceptions import DuplicateError, ForbiddenError, NotFoundError, ValidationError
+from app.common.stored_documents import owned_or_conflict
 from app.domain.engines.membership_engine import MembershipEngine
 from app.domain.engines.tenant_erasure_engine import TenantErasureEngine
 from app.domain.interfaces.auth_provider_repository import IAuthProviderRepository
@@ -225,10 +226,18 @@ class StepUpTargetAuthorizer:
             raise NotFoundError("User", account_key)
 
     def _authorize_tenant_member_act(self, user_key: str, membership_key: str) -> None:
-        membership = self._memberships.get_by_key(membership_key)
-        actor = self._memberships.get_by_user_and_tenant(user_key, membership.tenant_key) if membership else None
-        if not (actor and actor.is_active and MembershipEngine.can_manage_members(actor.admin_scopes)):
+        membership = owned_or_conflict(
+            lambda: self._memberships.get_by_key(membership_key),
+            lambda: self._may_manage_members(user_key, self._memberships.stored_owner(membership_key)),
+            entity="Membership",
+            key=membership_key,
+        )
+        if membership is None or not self._may_manage_members(user_key, membership.tenant_key):
             raise ForbiddenError("Managing members requires the management scope in the membership's tenant.")
+
+    def _may_manage_members(self, user_key: str, tenant_key: str | None) -> bool:
+        actor = self._memberships.get_by_user_and_tenant(user_key, tenant_key) if tenant_key else None
+        return bool(actor and actor.is_active and MembershipEngine.can_manage_members(actor.admin_scopes))
 
     def _authorize_tenant_export(self, user_key: str, tenant_key: str) -> None:
         membership = self._memberships.get_by_user_and_tenant(user_key, tenant_key)

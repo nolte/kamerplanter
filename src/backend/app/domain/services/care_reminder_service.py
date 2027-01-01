@@ -32,7 +32,7 @@ from app.common.exceptions import (
 )
 from app.common.log_privacy import log_tenant, loggable_error
 from app.common.source_changes import source_change_batch
-from app.common.stored_documents import naming_what_it_was_needed_for, read_if_owned
+from app.common.stored_documents import naming_what_it_was_needed_for, owned_or_conflict
 from app.data_access.arango.base_repository import get_all_pages
 from app.domain.engines.care_event_backfill_mapper import CARE_CONFIRMATIONS, TRIGGER_REMINDER, BedAnchor, map_document
 from app.domain.engines.care_reminder_engine import CARE_STYLE_PRESETS, CareReminderEngine, silenced_reminder_types
@@ -648,13 +648,16 @@ class CareReminderService:
         ``plant_repo``, which cannot verify anything and therefore owns nothing.
         Until #2107 the last two *skipped* the check — the inert-guard shape this
         predicate replaces. A plant that can no longer be read is refused by its model
-        only for its own tenant (:func:`~app.common.stored_documents.read_if_owned`).
+        only for its own tenant (:func:`~app.common.stored_documents.owned_or_conflict`).
         """
         plants = self._plant_repo
         if not tenant_key or plants is None:
             return None
-        plant = read_if_owned(
-            lambda: plants.get_by_key(plant_key), lambda: plants.stored_owner(plant_key) == tenant_key
+        plant = owned_or_conflict(
+            lambda: plants.get_by_key(plant_key),
+            lambda: plants.stored_owner(plant_key) == tenant_key,
+            entity="PlantInstance",
+            key=plant_key,
         )
         if plant is None or plant.tenant_key != tenant_key:
             return None
@@ -2127,8 +2130,11 @@ class CareReminderService:
         """The tenant's task behind the key a notification names; ``None`` for an unknown or a foreign one."""
         if not task_key or tasks is None:
             return None
-        task = read_if_owned(
-            lambda: tasks.get_task_by_key(task_key), lambda: tasks.stored_owner(task_key) == tenant_key
+        task = owned_or_conflict(
+            lambda: tasks.get_task_by_key(task_key),
+            lambda: tasks.stored_owner(task_key) == tenant_key,
+            entity="Task",
+            key=task_key,
         )
         return task if task is not None and task.tenant_key == tenant_key else None
 

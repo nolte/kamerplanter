@@ -51,6 +51,9 @@ class _Repo:
             raise NotFoundError("Location", key)
         return self.locations[key]
 
+    def get_location_by_key(self, key):
+        return self.locations.get(key)
+
     def get_site_or_raise(self, key):
         if key not in self.sites:
             raise NotFoundError("Site", key)

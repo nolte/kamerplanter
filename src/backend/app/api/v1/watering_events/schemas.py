@@ -3,6 +3,9 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field
 
+from app.api.mapping import as_strict_as
+from app.domain.models.watering_event import WateringEvent
+
 # ── Snapshot ────────────────────────────────────────────────────────
 
 
@@ -32,6 +35,8 @@ class WateringEventCreate(BaseModel):
     water_source: str | None = None
     performed_by: str | None = None
     notes: str | None = None
+
+    _model_rules = as_strict_as(WateringEvent)
 
 
 class WateringEventResponse(BaseModel):

@@ -31,6 +31,7 @@ from arango.database import StandardDatabase
 from pydantic import BaseModel
 
 from app.common.exceptions import NotFoundError, PlanValidationError, WriteConflictError
+from app.common.stored_documents import owned_or_conflict
 from app.common.types import IrrigationZoneKey, LocationKey, SiteKey
 from app.data_access.arango import collections as col
 from app.data_access.arango.base_repository import BaseArangoRepository
@@ -179,7 +180,10 @@ class ArangoIrrigationZoneRepository(BaseArangoRepository[IrrigationZone], IIrri
             ),
         )
         doc = next(cursor, None)
-        return self._wrapped(doc) if doc is not None else None
+        if doc is None:
+            return None
+        # The query admitted the tenant: what the model refuses here is its own document.
+        return owned_or_conflict(lambda: self._wrapped(doc), lambda: True, entity="IrrigationZone", key=key)
 
     def zone_application_efficiency(self, key: IrrigationZoneKey, *, tenant_key: str) -> object:
         """The stored ``application_efficiency`` of the tenant's zone, projected; ``None`` when absent or foreign.

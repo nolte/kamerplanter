@@ -346,6 +346,19 @@ describe('CareRemindersWidget', () => {
   });
 });
 
+describe('an answer refused for a damaged record', () => {
+  it('is an error, not "already done" (409 STORED_DOCUMENT_INVALID, #3496)', async () => {
+    api.confirmReminder.mockRejectedValue(failure(409, 'STORED_DOCUMENT_INVALID'));
+    showCare([{}]);
+    await screen.findAllByTestId('care-reminder-p1-watering');
+
+    await userEvent.click(screen.getAllByRole('button', { name: /Erledigt/ })[0]);
+
+    expect(await screen.findByText(/Ein gespeicherter Datensatz ist ungültig/)).toBeInTheDocument();
+    expect(screen.queryByText(/inzwischen schon erledigt/)).not.toBeInTheDocument();
+  });
+});
+
 describe('ActivePlantsWidget', () => {
   it('counts per phase and links to the filtered list', async () => {
     showPlants();

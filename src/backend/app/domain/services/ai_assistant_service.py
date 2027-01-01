@@ -12,11 +12,13 @@ from __future__ import annotations
 import time
 from collections.abc import AsyncIterator, Callable
 from datetime import UTC, datetime, timedelta
-from typing import Any, get_args
+from typing import get_args
 
 import structlog
 
 from app.common.exceptions import AiDisabledError, ExternalSourceError, NotFoundError, ValidationError
+from app.common.stored_documents import owned_or_conflict
+from app.common.tenant_guard import require_owned_document
 from app.data_access.arango.ai_repository import (
     ArangoAiConversationRepository,
     ArangoAiProviderRepository,
@@ -31,11 +33,15 @@ from app.domain.guards.consent_guard import (
     AI_TENANT_DATA_ACCESS,
     ConsentGuard,
 )
+from app.domain.interfaces.feeding_repository import IFeedingRepository
 from app.domain.interfaces.knowledge_service import (
     ConfidenceLevel,
     IKnowledgeService,
     QuestionContext,
 )
+from app.domain.interfaces.plant_instance_repository import IPlantInstanceRepository
+from app.domain.interfaces.planting_run_repository import IPlantingRunRepository
+from app.domain.interfaces.task_repository import ITaskRepository
 from app.domain.models.ai_assistant import (
     AiConversation,
     AiResponse,
@@ -76,20 +82,18 @@ class AiAssistantService:
         context_resolver: ContextResolver | None = None,
         tip_engine: TipEngine | None = None,
         explain_engine: ExplainEngine | None = None,
-        plant_repo: Any | None = None,
-        planting_run_repo: Any | None = None,
-        task_lookup: Callable[[str], Any] | None = None,
-        feeding_event_lookup: Callable[[str], Any] | None = None,
+        plant_repo: IPlantInstanceRepository | None = None,
+        planting_run_repo: IPlantingRunRepository | None = None,
+        task_repo: ITaskRepository | None = None,
+        feeding_event_repo: IFeedingRepository | None = None,
     ) -> None:
         # #1872 C9: a plant / run context key is resolved under the tenant before
         # anything stores it (tip cards, conversations, audit) or a resolver reads it.
-        self._context_owners: dict[str, tuple[str, Callable[[str], Any] | None]] = {
-            "plant_instance": ("PlantInstance", plant_repo.get_by_key if plant_repo is not None else None),
-            "planting_run": ("PlantingRun", planting_run_repo.get_by_key if planting_run_repo is not None else None),
-            # explain() subjects that name an entity (security review of #1872, S2).
-            "task": ("Task", task_lookup),
-            "feeding_event": ("FeedingEvent", feeding_event_lookup),
-        }
+        self._plants = plant_repo
+        self._runs = planting_run_repo
+        # explain() subjects that name an entity (security review of #1872, S2).
+        self._tasks = task_repo
+        self._feedings = feeding_event_repo
         # #2110 (MT-013): required, not optional — a service built without it
         # would make every LLM call of this class unbounded again, silently.
         self._budget = call_budget
@@ -112,13 +116,24 @@ class AiAssistantService:
         types (``general``, ``daily``, ``term``, ``explain``) name no entity.
         Fails closed without the repository.
         """
-        owner = self._context_owners.get(context_type)
-        if owner is None or not context_key:
+        if not context_key:
             return
-        name, lookup = owner
-        entity = lookup(context_key) if lookup is not None else None
-        if entity is None or getattr(entity, "tenant_key", None) != tenant_key:
-            raise NotFoundError(name, context_key)
+        if context_type == "plant_instance":
+            if self._plants is None:
+                raise NotFoundError("PlantInstance", context_key)
+            require_owned_document(self._plants.get_by_key, self._plants, context_key, tenant_key, "PlantInstance")
+        elif context_type == "planting_run":
+            if self._runs is None:
+                raise NotFoundError("PlantingRun", context_key)
+            require_owned_document(self._runs.get_by_key, self._runs, context_key, tenant_key, "PlantingRun")
+        elif context_type == "task":
+            if self._tasks is None:
+                raise NotFoundError("Task", context_key)
+            require_owned_document(self._tasks.get_task_by_key, self._tasks, context_key, tenant_key, "Task")
+        elif context_type == "feeding_event":
+            if self._feedings is None:
+                raise NotFoundError("FeedingEvent", context_key)
+            require_owned_document(self._feedings.get_by_key, self._feedings, context_key, tenant_key, "FeedingEvent")
 
     # ── Provider helpers ───────────────────────────────────────────────
 
@@ -406,7 +421,12 @@ class AiAssistantService:
 
     def dismiss_tip(self, ctx: TenantContext, tip_key: str) -> None:
         """Mark a tip as dismissed (tenant-scoped)."""
-        tip = self._tip_cache.get_by_key(tip_key)
+        tip = owned_or_conflict(
+            lambda: self._tip_cache.get_by_key(tip_key),
+            lambda: self._tip_cache.stored_owner(tip_key) == ctx.tenant_key,
+            entity="AiTipCard",
+            key=tip_key,
+        )
         if tip is None or tip.tenant_key != ctx.tenant_key:
             return
         tip.dismissed_at = datetime.now(UTC)
@@ -422,7 +442,12 @@ class AiAssistantService:
 
     def mark_tip_acted_on(self, ctx: TenantContext, tip_key: str) -> None:
         """Mark a tip as acted on (tenant-scoped)."""
-        tip = self._tip_cache.get_by_key(tip_key)
+        tip = owned_or_conflict(
+            lambda: self._tip_cache.get_by_key(tip_key),
+            lambda: self._tip_cache.stored_owner(tip_key) == ctx.tenant_key,
+            entity="AiTipCard",
+            key=tip_key,
+        )
         if tip is None or tip.tenant_key != ctx.tenant_key:
             return
         tip.acted_on_at = datetime.now(UTC)
@@ -700,7 +725,15 @@ class AiAssistantService:
         return self._conversations.list_for_user(ctx.tenant_key, ctx.user_key, offset=offset, limit=limit)
 
     def get_conversation(self, ctx: TenantContext, key: str) -> AiConversation | None:
-        conv = self._conversations.get_by_key(key)
+        conv = owned_or_conflict(
+            lambda: self._conversations.get_by_key(key),
+            lambda: (
+                self._conversations.stored_owner(key) == ctx.tenant_key
+                and self._conversations.stored_field(key, "user_key") == ctx.user_key
+            ),
+            entity="AiConversation",
+            key=key,
+        )
         # SEC-002: a conversation is private to its owner. Scoping on tenant_key
         # alone lets any tenant member read/inject into a peer's chat (IDOR);
         # enforce ownership too, mirroring ``list_for_user`` semantics.
@@ -731,9 +764,8 @@ class AiAssistantService:
 
     def delete_conversation(self, ctx: TenantContext, key: str) -> bool:
         """DSGVO Art. 17 — hard-delete a caller-owned conversation (§7.5)."""
-        conv = self._conversations.get_by_key(key)
         # SEC-002: only the owner may delete — tenant scoping alone is an IDOR.
-        if conv is None or conv.tenant_key != ctx.tenant_key or conv.user_key != ctx.user_key:
+        if self.get_conversation(ctx, key) is None:
             return False
         return self._conversations.delete(key)
 

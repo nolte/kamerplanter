@@ -8,7 +8,7 @@ from uuid import UUID
 import structlog
 
 from app.common.datetimes import today_utc
-from app.common.exceptions import NotFoundError
+from app.common.exceptions import NotFoundError, ValidationError
 from app.common.log_privacy import loggable_error
 from app.common.source_changes import source_change_batch
 from app.common.tenant_guard import require_owned_document
@@ -149,6 +149,11 @@ class WateringService:
         if not tenant_key:
             raise ValueError("create_event is tenant-scoped and requires a non-empty tenant_key (#2107).")
         event.tenant_key = tenant_key
+        if not event.plant_keys:
+            reason = "A watering event needs at least one plant."
+            raise ValidationError(
+                reason, details=[{"field": "plant_keys", "reason": reason, "code": "WATERING_WITHOUT_PLANTS"}]
+            )
         assert_fertilizers_visible(
             self._fertilizer_repo,
             (f.product_key for f in event.fertilizers_used),
@@ -361,7 +366,10 @@ class WateringService:
             plants = watered_run_plants(plants, self._left_out, run_key, channel_id, tenant_key=tenant_key)
             plant_keys = [p["_key"] for p in plants if p.get("_key")]
             if not plant_keys:
-                raise ValueError("No active plants found in run")
+                reason = "No plant of this planting run was watered: none is active, or all were left out."
+                raise ValidationError(
+                    reason, details=[{"field": "run_key", "reason": reason, "code": "RUN_WITHOUT_ACTIVE_PLANTS"}]
+                )
             application_method = confirmed_method(
                 self._planned_method, watering_schedule, run_key, channel_id, tenant_key=tenant_key
             )

@@ -48,7 +48,8 @@ from app.common.exceptions import (
     WriteConflictError,
 )
 from app.common.log_privacy import loggable_error
-from app.common.tenant_guard import verify_tenant_ownership
+from app.common.stored_documents import owned_or_conflict
+from app.common.tenant_guard import require_owned_document, verify_tenant_ownership
 from app.data_access.arango.actuator_repository import ArangoActuatorRepository
 from app.domain.engines.actuator_control_engine import (
     ControlEngine,
@@ -96,7 +97,7 @@ from app.domain.services.ha_entity_grant_service import (
     only_granted,
     require_granted,
 )
-from app.domain.services.location_ownership import require_owned_site
+from app.domain.services.location_ownership import resolve_owned_location
 from app.domain.services.phase_target_service import UnreadablePhaseTargets
 
 if TYPE_CHECKING:
@@ -209,9 +210,7 @@ class ActuatorService:
         return self._repo.list_for_location(location_key, tenant_key)
 
     def get_actuator(self, key: str, *, tenant_key: str) -> Actuator:
-        actuator = self._repo.get_or_raise(key)
-        verify_tenant_ownership(actuator, tenant_key, "Actuator")
-        return actuator
+        return require_owned_document(self._repo.get_or_raise, self._repo, key, tenant_key, "Actuator")
 
     def create_actuator(self, location_key: str, actuator: Actuator, *, tenant_key: str) -> Actuator:
         self._verify_location(location_key, tenant_key=tenant_key)
@@ -245,12 +244,9 @@ class ActuatorService:
         check refuses rather than passes: an actuator is a device that acts on the
         physical world, so "cannot tell" is not a reason to proceed.
         """
-        location = self._repo.get_location(location_key)
-        if location is None:
-            raise NotFoundError("Location", location_key)
         if self._site_repo is None:
             raise NotFoundError("Location", location_key)
-        require_owned_site(self._site_repo, location.site_key, tenant_key, "Location", location_key)
+        resolve_owned_location(self._site_repo, location_key, tenant_key)
 
     # ── Command dispatch & graceful degradation ──────────────────────────
 
@@ -846,8 +842,13 @@ class ActuatorService:
 
     def _get_schedule(self, actuator_key: str, schedule_key: str, *, tenant_key: str) -> ControlSchedule:
         self.get_actuator(actuator_key, tenant_key=tenant_key)
-        schedule = self._repo.get_schedule_or_raise(schedule_key)
-        verify_tenant_ownership(schedule, tenant_key, "ControlSchedule")
+        schedule = require_owned_document(
+            self._repo.get_schedule_or_raise,
+            self._repo.stored_schedule_owner,
+            schedule_key,
+            tenant_key,
+            "ControlSchedule",
+        )
         if schedule.actuator_key != actuator_key:
             raise ValidationError("ControlSchedule does not belong to this actuator.")
         return schedule
@@ -897,15 +898,17 @@ class ActuatorService:
 
     def test_rule(self, rule_key: str, sensor_readings: dict[str, float], *, tenant_key: str) -> dict[str, Any]:
         """Dry-run a rule against supplied sensor readings — no side effects."""
-        rule = self._repo.get_rule_or_raise(rule_key)
-        verify_tenant_ownership(rule, tenant_key, "ControlRule")
+        rule = require_owned_document(
+            self._repo.get_rule_or_raise, self._repo.stored_rule_owner, rule_key, tenant_key, "ControlRule"
+        )
         actuator = self.get_actuator(rule.actuator_key, tenant_key=tenant_key)
         return self._engine.test_rule(rule, actuator, sensor_readings, self._now())
 
     def _get_rule(self, actuator_key: str, rule_key: str, *, tenant_key: str) -> ControlRule:
         self.get_actuator(actuator_key, tenant_key=tenant_key)
-        rule = self._repo.get_rule_or_raise(rule_key)
-        verify_tenant_ownership(rule, tenant_key, "ControlRule")
+        rule = require_owned_document(
+            self._repo.get_rule_or_raise, self._repo.stored_rule_owner, rule_key, tenant_key, "ControlRule"
+        )
         if rule.actuator_key != actuator_key:
             raise ValidationError("ControlRule does not belong to this actuator.")
         return rule
@@ -1206,7 +1209,15 @@ class ActuatorService:
             WriteConflictError: the profile keeps being changed by others.
         """
         for attempt in range(1, _PROFILE_WRITE_ATTEMPTS + 1):
-            profile, revision = self._repo.get_profile_with_revision(key)
+            loaded = owned_or_conflict(
+                lambda: self._repo.get_profile_with_revision(key),
+                lambda: self._repo.stored_profile_owner(key) == tenant_key,
+                entity="PhaseControlProfile",
+                key=key,
+            )
+            if loaded is None:
+                raise NotFoundError("PhaseControlProfile", key)
+            profile, revision = loaded
             changed = self._changed_profile(profile, data, tenant_key=tenant_key)
             try:
                 stored = self._repo.replace_profile(key, changed, expected_revision=revision)
@@ -1262,9 +1273,9 @@ class ActuatorService:
         return {"profile_key": key, "location_key": location_key, "applied": True}
 
     def _owned_profile(self, key: str, *, tenant_key: str) -> PhaseControlProfile:
-        profile = self._repo.get_profile_or_raise(key)
-        verify_tenant_ownership(profile, tenant_key, "PhaseControlProfile")
-        return profile
+        return require_owned_document(
+            self._repo.get_profile_or_raise, self._repo.stored_profile_owner, key, tenant_key, "PhaseControlProfile"
+        )
 
     def _with_targets(self, profiles: list[PhaseControlProfile], *, tenant_key: str) -> list[AppliedControlProfile]:
         """The profiles with the targets that apply; each species and each phase is read once."""
@@ -1479,9 +1490,16 @@ class ActuatorService:
         Nothing is switched, the automation takes over at its next run. The exception is a device
         another active stop now asks something else of: the exhaust fan of a CO₂ leak, once the fire is over.
         """
-        stops = [self._repo.get_emergency_stop_or_raise(key) for key in stop_keys]
-        for stop in stops:
-            verify_tenant_ownership(stop, tenant_key, "EmergencyStop")
+        stops = [
+            require_owned_document(
+                self._repo.get_emergency_stop_or_raise,
+                self._repo.stored_emergency_stop_owner,
+                key,
+                tenant_key,
+                "EmergencyStop",
+            )
+            for key in stop_keys
+        ]
         now = self._now()
         running = [stop for stop in stops if stop.lifted_at is None and stop.completed_at is None]
         if any(now - stop.triggered_at < _STOP_RUNS_AT_MOST for stop in running):

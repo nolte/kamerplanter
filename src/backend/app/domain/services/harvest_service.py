@@ -3,8 +3,9 @@ from uuid import uuid4
 
 from app.common.datetimes import ensure_aware_utc, now_utc
 from app.common.enums import TerminationType
-from app.common.exceptions import KarenzViolationError, NotFoundError
-from app.common.tenant_guard import require_owned_document, verify_tenant_ownership
+from app.common.exceptions import KarenzViolationError
+from app.common.stored_documents import owned_or_conflict
+from app.common.tenant_guard import require_owned_document
 from app.data_access.arango.base_repository import read_all_pages
 from app.domain.engines.phase_transition_engine import PhaseTransitionEngine
 from app.domain.engines.quality_scoring_engine import QualityScoringEngine
@@ -306,15 +307,25 @@ class HarvestService:
         if self._plant_repo is None or self._phase_engine is None:
             raise RuntimeError("complete_harvest requires plant_repo and phase_engine to be wired")
 
-        plant = self._plant_repo.get_by_key(plant_key)
-        if plant is None:
-            raise NotFoundError("PlantInstance", plant_key)
-        verify_tenant_ownership(plant, tenant_key, "PlantInstance")
+        plant = require_owned_document(
+            self._plant_repo.get_by_key, self._plant_repo, plant_key, tenant_key, "PlantInstance"
+        )
 
         if plant.termination_type is not None or plant.removed_on is not None:
             return plant
 
         return self._phase_engine.terminate(plant_key, TerminationType.HARVESTED, on_date=on_date)
+
+    def _owned_plant_or_none(self, plant_key: str, tenant_key: str) -> PlantInstance | None:
+        plants = self._plant_repo
+        if plants is None:
+            return None
+        return owned_or_conflict(
+            lambda: plants.get_by_key(plant_key),
+            lambda: plants.stored_owner(plant_key) == tenant_key,
+            entity="PlantInstance",
+            key=plant_key,
+        )
 
     def complete_harvest_for_run(
         self,
@@ -338,15 +349,14 @@ class HarvestService:
         if self._run_repo is None or self._plant_repo is None or self._phase_engine is None:
             raise RuntimeError("complete_harvest_for_run requires run_repo, plant_repo and phase_engine to be wired")
 
-        run = self._run_repo.get_or_raise(run_key)
-        verify_tenant_ownership(run, tenant_key, "PlantingRun")
+        require_owned_document(self._run_repo.get_or_raise, self._run_repo, run_key, tenant_key, "PlantingRun")
 
         completed: list[str] = []
         for row in self._run_repo.get_run_plants(run_key, include_detached=False):
             plant_key = row.get("_key") or row.get("key", "")
             if not plant_key:
                 continue
-            plant = self._plant_repo.get_by_key(plant_key)
+            plant = self._owned_plant_or_none(plant_key, tenant_key)
             if plant is None or plant.tenant_key != tenant_key:
                 continue
             if plant.termination_type is not None or plant.removed_on is not None:

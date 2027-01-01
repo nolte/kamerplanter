@@ -11,6 +11,10 @@ from app.domain.models.tank import MaintenanceLog, MaintenanceSchedule, Tank, Ta
 
 
 class ITankRepository(IStoredOwner):
+    def stored_schedule_tank(self, key: str) -> str | None:
+        """The ``tank_key`` stored on the maintenance schedule ``key``, as :meth:`stored_fill_event_tank`."""
+        return None
+
     def stored_fill_event_tank(self, key: str) -> str | None:
         """The ``tank_key`` stored on the fill event ``key``, also of one that no longer satisfies its model."""
         return None

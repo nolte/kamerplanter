@@ -91,6 +91,9 @@ def _service(template: TaskTemplate | None = None) -> tuple[TaskService, MagicMo
     )
     wire_or_raise(repo, "WorkflowPhase", by_key="get_phase_by_key", or_raise="get_phase_or_raise")
     repo.get_workflow_template_by_key.side_effect = lambda key: WORKFLOWS.get(key)
+    repo.stored_workflow_template_owner.side_effect = lambda key: (
+        WORKFLOWS[key].tenant_key if key in WORKFLOWS else None
+    )
     repo.get_phase_by_key.side_effect = lambda key: PHASES.get(key)
     repo.get_task_template_by_key.return_value = template
     repo.create_task_template.side_effect = lambda tt: tt

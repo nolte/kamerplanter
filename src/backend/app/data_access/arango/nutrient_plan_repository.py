@@ -5,7 +5,7 @@ from typing import Any, ClassVar
 from arango.database import StandardDatabase
 
 from app.common.exceptions import NotFoundError
-from app.common.stored_documents import read_if_owned
+from app.common.stored_documents import owned_or_conflict
 from app.common.types import FertilizerKey, NutrientPlanKey, NutrientPlanPhaseEntryKey
 from app.data_access.arango import collections as col
 from app.data_access.arango.base_repository import BaseArangoRepository
@@ -187,7 +187,12 @@ class ArangoNutrientPlanRepository(BaseArangoRepository[NutrientPlan], INutrient
         :func:`~app.common.tenant_guard.verify_tenant_ownership`.
         """
         self._require_tenant_key(tenant_key, "get_readable_or_raise")
-        plan = read_if_owned(lambda: self.get_or_raise(key), lambda: self.stored_owner(key) in ("", tenant_key))
+        plan = owned_or_conflict(
+            lambda: self.get_or_raise(key),
+            lambda: self.stored_owner(key) in ("", tenant_key),
+            entity="NutrientPlan",
+            key=key,
+        )
         if plan is None or plan.tenant_key not in ("", tenant_key):
             raise NotFoundError("NutrientPlan", key)
         return plan
@@ -222,6 +227,9 @@ class ArangoNutrientPlanRepository(BaseArangoRepository[NutrientPlan], INutrient
 
     def get_phase_entry_by_key(self, key: NutrientPlanPhaseEntryKey) -> NutrientPlanPhaseEntry | None:
         return self._phase_entries.get_by_key(key)
+
+    def stored_phase_entry_plan(self, key: str) -> str | None:
+        return self._phase_entries.stored_field(key, "plan_key")
 
     def get_phase_entry_or_raise(self, key: NutrientPlanPhaseEntryKey) -> NutrientPlanPhaseEntry:
         return self._phase_entries.get_or_raise(key)

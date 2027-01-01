@@ -28,6 +28,7 @@ from pydantic import ValidationError as PydanticValidationError
 
 from app.common.exceptions import DuplicateError, ForbiddenError, NotFoundError, PlanError, WriteConflictError
 from app.common.source_changes import SourceAction
+from app.common.stored_documents import owned_or_conflict
 from app.data_access.arango import collections as col
 from app.data_access.arango.base_repository import BaseArangoRepository
 from app.data_access.arango.transactions import StreamTransaction, TransactionAql, stream_transaction
@@ -694,7 +695,10 @@ class ArangoCareEventRepository(BaseArangoRepository[CareEvent], ICareEventRepos
             ),
         )
         doc = next(cursor, None)
-        return self._wrapped(doc) if doc is not None else None
+        if doc is None:
+            return None
+        # The query admitted the tenant: what the model refuses here is its own document.
+        return owned_or_conflict(lambda: self._wrapped(doc), lambda: True, entity="CareEvent", key=key)
 
     def get_row(self, key: str, *, tenant_key: str) -> CareEventRow | None:
         self._require_tenant_key(tenant_key, "get_row")
@@ -721,7 +725,10 @@ class ArangoCareEventRepository(BaseArangoRepository[CareEvent], ICareEventRepos
             ),
         )
         row = next(cursor, None)
-        return self._row(row) if row is not None else None
+        if row is None:
+            return None
+        # The query admitted the tenant: what the model refuses here is its own document.
+        return owned_or_conflict(lambda: self._row(row), lambda: True, entity="CareEvent", key=key)
 
     def find_key_by_client_event_id(self, client_event_id: str, *, tenant_key: str) -> str | None:
         self._require_tenant_key(tenant_key, "find_key_by_client_event_id")

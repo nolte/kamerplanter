@@ -19,7 +19,7 @@ import ImageCapturePanel from '@/components/identification/ImageCapturePanel';
 import { useExpertiseLevel } from '@/hooks/useExpertiseLevel';
 import { GALLERY_MAX_EDGE, GALLERY_JPEG_QUALITY } from '@/utils/imageNormalization';
 import { uploadPlantPhoto } from '@/api/endpoints/plantPhotos';
-import { isApiError } from '@/api/errors';
+import { isApiError, isStateConflict, isStoredRecordInvalid, parseApiError } from '@/api/errors';
 
 const GALLERY_NORMALIZE_OPTIONS = { maxEdge: GALLERY_MAX_EDGE, quality: GALLERY_JPEG_QUALITY };
 
@@ -138,8 +138,10 @@ export default function PlantPhotoUploadDialog({
       const specific = errorMessage?.(err) ?? null;
       if (specific) {
         setError(specific);
-      } else if (isApiError(err) && (err.errorCode === 'PHOTO_QUOTA_EXCEEDED' || err.statusCode === 409)) {
+      } else if (isApiError(err) && err.errorCode === 'PHOTO_QUOTA_EXCEEDED') {
         setError(t('pages.plantPhotos.quotaExceeded'));
+      } else if (isStateConflict(err) || isStoredRecordInvalid(err)) {
+        setError(parseApiError(err, t, 'pages.plantPhotos.uploadError'));
       } else if (isApiError(err) && err.statusCode === 413) {
         setError(t('pages.plantPhotos.fileTooLarge'));
       } else if (isApiError(err) && err.statusCode === 403) {

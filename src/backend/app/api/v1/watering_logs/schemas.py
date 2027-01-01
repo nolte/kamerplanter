@@ -7,8 +7,9 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 from pydantic_core import InitErrorDetails, PydanticCustomError
 
+from app.api.mapping import as_strict_as
 from app.common.enums import ApplicationMethod, WaterSource
-from app.domain.models.watering_log import WateringLogRuleViolation, find_watering_log_violations
+from app.domain.models.watering_log import WateringLog, WateringLogRuleViolation, find_watering_log_violations
 
 
 def _raise_as_field_errors(model: BaseModel, violations: list[WateringLogRuleViolation]) -> NoReturn:
@@ -109,6 +110,8 @@ class WateringLogCreate(BaseModel):
         if violations:
             _raise_as_field_errors(self, violations)
         return self
+
+    _model_rules = as_strict_as(WateringLog)
 
 
 class WateringLogUpdate(BaseModel):

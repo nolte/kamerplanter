@@ -17,7 +17,7 @@ from typing import Any
 
 from app.common.enums import AquaponicSystemType, CyclingStatus
 from app.common.exceptions import ResourceInUseError, ValidationError
-from app.common.tenant_guard import verify_tenant_ownership
+from app.common.tenant_guard import require_owned_document
 from app.data_access.arango.aquaponik_repository import ArangoAquaponikRepository
 from app.domain.engines.aquaponics_engine import (
     BiofilterManager,
@@ -93,9 +93,7 @@ class AquaponikService:
         return self._repo.list_systems(tenant_key)
 
     def get_system(self, key: str, *, tenant_key: str) -> AquaponicSystem:
-        system = self._repo.get_or_raise(key)
-        verify_tenant_ownership(system, tenant_key, "AquaponicSystem")
-        return system
+        return require_owned_document(self._repo.get_or_raise, self._repo, key, tenant_key, "AquaponicSystem")
 
     def create_system(self, system: AquaponicSystem) -> AquaponicSystem:
         self._validate_system_config(system)
@@ -140,8 +138,9 @@ class AquaponikService:
 
     def get_stock(self, system_key: str, stock_key: str, *, tenant_key: str) -> FishStock:
         self.get_system(system_key, tenant_key=tenant_key)
-        stock = self._repo.get_stock_or_raise(stock_key)
-        verify_tenant_ownership(stock, tenant_key, "FishStock")
+        stock = require_owned_document(
+            self._repo.get_stock_or_raise, self._repo.stored_stock_owner, stock_key, tenant_key, "FishStock"
+        )
         if stock.system_key != system_key:
             raise ValidationError("FishStock gehört nicht zu diesem System.")
         return stock

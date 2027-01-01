@@ -19,6 +19,7 @@ import time
 
 import structlog
 
+from app.common.stored_documents import owned_or_conflict
 from app.data_access.external.knowledge_service_adapter import KnowledgeServiceUnavailableError
 from app.domain.engines.diagnosis_analysis_engine import (
     DiagnosisAnalysisEngine,
@@ -27,6 +28,7 @@ from app.domain.engines.diagnosis_analysis_engine import (
 from app.domain.guards.consent_guard import AI_CLOUD_PROCESSING, AI_TENANT_DATA_ACCESS, ConsentGuard
 from app.domain.interfaces.ipm_repository import IIpmRepository
 from app.domain.interfaces.knowledge_service import ConfidenceLevel, QuestionContext
+from app.domain.interfaces.plant_instance_repository import IPlantInstanceRepository
 from app.domain.models.ai_assistant import SourceReference
 from app.domain.models.diagnosis import (
     DiagnosisCandidate,
@@ -70,7 +72,7 @@ class DiagnoseService:
         ipm_repo: IIpmRepository,
         context_builder: AiContextBuilder | None = None,
         symptom_catalog: SymptomCatalog | None = None,
-        plant_repo=None,
+        plant_repo: IPlantInstanceRepository | None = None,
         species_repo=None,
         provider_repo=None,
     ) -> None:
@@ -275,7 +277,13 @@ class DiagnoseService:
         if not plant_instance_key or self._plants is None:
             return (None, ConfidenceLevel.MEDIUM)
 
-        plant = self._plants.get_by_key(plant_instance_key)
+        plants = self._plants
+        plant = owned_or_conflict(
+            lambda: plants.get_by_key(plant_instance_key),
+            lambda: plants.stored_owner(plant_instance_key) == ctx.tenant_key,
+            entity="PlantInstance",
+            key=plant_instance_key,
+        )
         if plant is None or plant.tenant_key != ctx.tenant_key:
             # SEC: never leak a foreign-tenant plant into the KS context.
             return (None, ConfidenceLevel.MEDIUM)

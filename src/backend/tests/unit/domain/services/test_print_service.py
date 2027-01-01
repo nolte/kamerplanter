@@ -764,6 +764,7 @@ class TestGenerateLocationLabelPdf:
         result = label_service.generate_location_label_pdf("bed1", tenant_key="t1", locale="de")
 
         assert result == b"%PDF-1.7 mock content"
+        mock_site_repo.get_site_by_key.assert_called_once_with("s1")
         url = "https://app.example.com/standorte/sites/s1/plan?mode=field&bed=bed1"
         mock_qr.assert_called_once_with(url, LOCATION_LABEL_QR_DEFAULT_MM)
         template, context, locale = mock_print_engine.render_pdf.call_args[0]

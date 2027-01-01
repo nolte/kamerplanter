@@ -17,7 +17,7 @@ import { useApiError } from '@/hooks/useApiError';
 import { useDebounce } from '@/hooks/useDebounce';
 import { useRequestLanguage } from '@/hooks/useRequestLanguage';
 import { useNotification } from '@/hooks/useNotification';
-import { isApiError, errorKey } from '@/api/errors';
+import { isApiError, isStateConflict, errorKey } from '@/api/errors';
 import { attachmentUri } from '@/api/endpoints/attachments';
 import {
   listDiaryOverview,
@@ -237,7 +237,7 @@ export default function DiaryOverviewPage() {
         notification.error(t('pages.plantDiary.analysis.forbidden'));
         return;
       }
-      if (isApiError(err) && err.statusCode === 409) {
+      if (isStateConflict(err)) {
         notification.error(t('pages.plantDiary.analysis.conflict'));
         return;
       }

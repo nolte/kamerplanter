@@ -8,21 +8,18 @@ The ``list_enabled_keys`` helper is the export-facing read a Home Assistant
 coordinator polls to learn which entities it should surface.
 """
 
-from typing import Any, Protocol
-
 import structlog
 
 from app.common.exceptions import NotFoundError
 from app.common.log_privacy import log_tenant
+from app.common.tenant_guard import require_owned_document
 from app.domain.interfaces.ha_publish_repository import IHaPublishRepository
+from app.domain.interfaces.plant_instance_repository import IPlantInstanceRepository
+from app.domain.interfaces.tank_repository import ITankRepository
 from app.domain.models.ha_publish_setting import HaPublishEntityType, HaPublishSetting
 from app.domain.services.location_ownership import SiteAnchorSource, resolve_owned_location
 
 logger = structlog.get_logger(__name__)
-
-
-class _ByKey(Protocol):
-    def get_by_key(self, key: str) -> Any: ...
 
 
 _ENTITY_NAMES = {
@@ -37,8 +34,8 @@ class HaPublishService:
         self,
         repo: IHaPublishRepository,
         *,
-        plant_repo: _ByKey | None = None,
-        tank_repo: _ByKey | None = None,
+        plant_repo: IPlantInstanceRepository | None = None,
+        tank_repo: ITankRepository | None = None,
         site_anchors: SiteAnchorSource | None = None,
     ) -> None:
         self._repo = repo
@@ -62,9 +59,9 @@ class HaPublishService:
             resolve_owned_location(self._site_anchors, entity_key, tenant_key)
             return
         source = self._plant_repo if entity_type == HaPublishEntityType.PLANT else self._tank_repo
-        entity = source.get_by_key(entity_key) if source is not None else None
-        if entity is None or getattr(entity, "tenant_key", None) != tenant_key:
+        if source is None:
             raise NotFoundError(name, entity_key)
+        require_owned_document(source.get_by_key, source, entity_key, tenant_key, name)
 
     def list_settings(
         self,

@@ -48,6 +48,7 @@ from app.common.exceptions import (
     ValidationError,
 )
 from app.common.log_privacy import log_subject, log_tenant, loggable_error
+from app.common.stored_documents import owned_or_conflict
 from app.config.settings import settings
 from app.domain.interfaces.attachment_repository import IAttachmentRepository
 from app.domain.interfaces.plant_diary_repository import DiaryOverviewFilter, IPlantDiaryRepository
@@ -1053,7 +1054,12 @@ class PlantDiaryService:
         """Load an entry inside one tenant, together with its revision."""
         if not tenant_key:
             raise ValueError("Diary analysis operations are tenant-scoped and require a non-empty tenant_key.")
-        loaded = self._repo.get_with_revision(key)
+        loaded = owned_or_conflict(
+            lambda: self._repo.get_with_revision(key),
+            lambda: self._repo.stored_owner(key) == tenant_key,
+            entity="PlantDiaryEntry",
+            key=key,
+        )
         if loaded is None:
             raise NotFoundError("PlantDiaryEntry", key)
         entry, rev = loaded

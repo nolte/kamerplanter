@@ -18,6 +18,7 @@ from arango.database import StandardDatabase
 
 from app.data_access.arango import collections as col
 from app.data_access.arango.base_repository import BaseArangoRepository
+from app.domain.interfaces.stored_owner import IStoredOwner
 from app.domain.models.aquaponik import (
     AquaponicSystem,
     FishFeedingEvent,
@@ -28,7 +29,7 @@ from app.domain.models.aquaponik import (
 )
 
 
-class ArangoAquaponikRepository(BaseArangoRepository[AquaponicSystem]):
+class ArangoAquaponikRepository(BaseArangoRepository[AquaponicSystem], IStoredOwner):
     """Repository for the aquaponics domain (systems + child collections)."""
 
     is_tenant_scoped = True
@@ -155,6 +156,10 @@ class ArangoAquaponikRepository(BaseArangoRepository[AquaponicSystem]):
 
     def get_stock(self, key: str) -> FishStock | None:
         return self._stocks.get_by_key(key)
+
+    def stored_stock_owner(self, key: str) -> str | None:
+        """:meth:`stored_owner` of a fish stock."""
+        return self._stocks.stored_owner(key)
 
     def get_stock_or_raise(self, key: str) -> FishStock:
         return self._stocks.get_or_raise(key)

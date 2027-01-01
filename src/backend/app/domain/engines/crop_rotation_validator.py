@@ -555,7 +555,7 @@ class CropRotationValidator:
 
         results: list[RotationValidationResult] = []
 
-        species = self._species_repo.get_by_key(species_key)
+        species = readable_species(self._species_repo, species_key, tenant_key)
         if species is None:
             return [RotationValidationResult(severity="CRITICAL", message="Species not found")]
 
@@ -681,7 +681,7 @@ class CropRotationValidator:
         results = self.validate_planting(slot_key, species_key, rotation_window_years, tenant_key=tenant_key)
         for r in results:
             if r.severity == "CRITICAL":
-                species = self._species_repo.get_by_key(species_key)
+                species = readable_species(self._species_repo, species_key, tenant_key)
                 family = species.family_key if species else "unknown"
                 raise RotationViolationError(family, slot_key, rotation_window_years)
 

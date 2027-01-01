@@ -7,7 +7,7 @@ from pydantic import ValidationError as PydanticValidationError
 from app.common.datetimes import today_utc
 from app.common.enums import PlantingRunStatus, SuccessionPlanStatus
 from app.common.exceptions import NotFoundError, ValidationError
-from app.common.tenant_guard import verify_tenant_ownership
+from app.common.tenant_guard import require_owned_document
 from app.domain.engines.succession_plan_engine import SuccessionPlanEngine
 from app.domain.interfaces.site_repository import ISiteRepository
 from app.domain.interfaces.succession_plan_repository import ISuccessionPlanRepository, SuccessionPlanKey
@@ -91,10 +91,7 @@ class SuccessionPlanService:
         return self._repo.list_plans_window(offset, limit, tenant_key=tenant_key)
 
     def get_plan(self, key: SuccessionPlanKey, tenant_key: str = "") -> SuccessionPlan:
-        plan = self._repo.get_or_raise(key)
-        if tenant_key:
-            verify_tenant_ownership(plan, tenant_key, "SuccessionPlan")
-        return plan
+        return self._owned_plan(key, tenant_key=tenant_key) if tenant_key else self._repo.get_or_raise(key)
 
     def _owned_plan(self, key: SuccessionPlanKey, *, tenant_key: str) -> SuccessionPlan:
         """The succession plan ``key`` of ``tenant_key``, or 404 — the load every write starts with (#2107).
@@ -103,9 +100,7 @@ class SuccessionPlanService:
         their defaulted ``tenant_key=""`` straight into it, so an omitted tenant
         switched the predicate off. Here it runs unconditionally.
         """
-        plan = self._repo.get_or_raise(key)
-        verify_tenant_ownership(plan, tenant_key, "SuccessionPlan")
-        return plan
+        return require_owned_document(self._repo.get_or_raise, self._repo, key, tenant_key, "SuccessionPlan")
 
     def create_plan(self, plan: SuccessionPlan, *, tenant_key: str) -> SuccessionPlan:
         """Create a succession plan of ``tenant_key``.

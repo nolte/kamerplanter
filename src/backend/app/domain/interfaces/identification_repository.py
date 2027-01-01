@@ -1,11 +1,12 @@
 """REQ-029 §2 — repository interface for identification requests."""
 
-from abc import ABC, abstractmethod
+from abc import abstractmethod
 
+from app.domain.interfaces.stored_owner import IStoredOwner
 from app.domain.models.identification import IdentificationRequest
 
 
-class IIdentificationRepository(ABC):
+class IIdentificationRepository(IStoredOwner):
     @abstractmethod
     def create(self, request: IdentificationRequest) -> IdentificationRequest: ...
 

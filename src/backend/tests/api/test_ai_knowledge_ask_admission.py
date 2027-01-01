@@ -123,6 +123,8 @@ def wired(monkeypatch):
         "get_ai_provider_repo": lambda: providers,
         "get_plant_repo": MagicMock,
         "get_planting_run_repo": MagicMock,
+        "get_task_repo": MagicMock,
+        "get_feeding_repo": MagicMock,
         "_get_redis_client": lambda: valkey,
     }.items():
         monkeypatch.setattr(deps, name, value)

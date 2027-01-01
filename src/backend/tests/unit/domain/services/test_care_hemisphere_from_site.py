@@ -52,6 +52,12 @@ class _Sites:
         }
         self._slots = {"slot-south": SimpleNamespace(key="slot-south", location_key="loc-south")}
 
+    def stored_owner(self, key: str) -> str | None:
+        return self._sites[key].tenant_key if key in self._sites else None
+
+    def stored_location_site(self, key: str) -> str | None:
+        return self._locations[key].site_key if key in self._locations else None
+
     def get_site_by_key(self, key: str) -> Site | None:
         return self._sites.get(key)
 
@@ -177,6 +183,18 @@ def test_an_own_slot_that_fails_validation_answers_north_instead_of_raising() ->
     sites.get_slot_by_key = _broken_slot  # type: ignore[method-assign]
 
     assert hemisphere_of_plant(sites, _plant(slot_key="slot-south")) == "north"
+
+
+def test_a_listing_reads_the_site_once_for_plants_that_name_only_their_location() -> None:
+    sites, memo = _Sites(), HemisphereCache()
+    read, reads = sites.get_site_by_key, []
+    sites.get_site_by_key = lambda key: reads.append(key) or read(key)  # type: ignore[method-assign]
+
+    for number in range(3):
+        plant = _plant(f"plant-{number}", location_key="loc-south")
+        assert hemisphere_of_plant(sites, plant, cache=memo) == "south"
+
+    assert reads == ["site-south"]
 
 
 def test_one_memo_shared_across_tenants_does_not_carry_an_answer_over() -> None:

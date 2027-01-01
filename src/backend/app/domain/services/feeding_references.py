@@ -20,7 +20,7 @@ from __future__ import annotations
 from typing import Protocol
 
 from app.common.exceptions import NotFoundError
-from app.common.stored_documents import read_if_owned
+from app.common.stored_documents import owned_or_conflict
 from app.domain.models.nutrient_plan import NutrientPlan
 from app.domain.models.tank import Tank, TankFillEvent
 
@@ -47,14 +47,21 @@ def require_owned_fill_event(anchors: FillEventAnchors | None, key: str, tenant_
     if anchors is None or not tenant_key:
         raise NotFoundError("TankFillEvent", key)
     source: FillEventAnchors = anchors
-    event = read_if_owned(
+    event = owned_or_conflict(
         lambda: source.get_fill_event(key),
         lambda: source.stored_owner(source.stored_fill_event_tank(key) or "") == tenant_key,
+        entity="TankFillEvent",
+        key=key,
     )
     tank_key = event.tank_key if event is not None else None
     tank = None
     if tank_key:
-        tank = read_if_owned(lambda: source.get_by_key(tank_key), lambda: source.stored_owner(tank_key) == tenant_key)
+        tank = owned_or_conflict(
+            lambda: source.get_by_key(tank_key),
+            lambda: source.stored_owner(tank_key) == tenant_key,
+            entity="Tank",
+            key=tank_key,
+        )
     if event is None or tank is None or tank.tenant_key != tenant_key:
         raise NotFoundError("TankFillEvent", key)
     return event

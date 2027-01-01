@@ -13,7 +13,7 @@ import DiaryEntryCard from '@/components/diary/DiaryEntryCard';
 import { useApiError } from '@/hooks/useApiError';
 import { useNotification } from '@/hooks/useNotification';
 import { useTenantPermissions } from '@/hooks/useTenantPermissions';
-import { isApiError, errorKey } from '@/api/errors';
+import { isApiError, isStateConflict, errorKey } from '@/api/errors';
 import {
   DIARY_PAGE_SIZE,
   cancelDiaryEntryAnalysis,
@@ -162,7 +162,7 @@ export default function PlantDiaryTab({
         notification.error(t('pages.plantDiary.analysis.forbidden'));
         return;
       }
-      if (isApiError(err) && err.statusCode === 409) {
+      if (isStateConflict(err)) {
         notification.error(t('pages.plantDiary.analysis.conflict'));
         return;
       }

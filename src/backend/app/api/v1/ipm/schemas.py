@@ -3,7 +3,9 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
 
+from app.api.mapping import as_strict_as
 from app.common.enums import DataOrigin, PestImageStatus, PestSeverity, PlantPart
+from app.domain.models.ipm import Disease, Inspection, Pest, Treatment, TreatmentApplication
 from app.domain.models.species_names import normalize_names_i18n
 
 
@@ -41,6 +43,8 @@ class PestCreate(BaseModel):
     def _normalize_common_names_i18n(cls, value: dict[str, list[str]]) -> dict[str, list[str]]:
         """An invalid language key or an empty name is a 422 here, not a 500 in the model."""
         return normalize_names_i18n(value)
+
+    _model_rules = as_strict_as(Pest)
 
 
 class PestUpdate(BaseModel):
@@ -136,6 +140,8 @@ class DiseaseCreate(BaseModel):
         """An invalid language key or an empty name is a 422 here, not a 500 in the model."""
         return normalize_names_i18n(value)
 
+    _model_rules = as_strict_as(Disease)
+
 
 class DiseaseUpdate(BaseModel):
     scientific_name: str | None = None
@@ -187,6 +193,8 @@ class TreatmentCreate(BaseModel):
     mode_of_action_de: str | None = None
     precautions: str | None = None
     precautions_de: str | None = None
+
+    _model_rules = as_strict_as(Treatment)
 
 
 class TreatmentUpdate(BaseModel):
@@ -295,6 +303,8 @@ class InspectionCreate(BaseModel):
         }
     }
 
+    _model_rules = as_strict_as(Inspection)
+
 
 class InspectionResponse(BaseModel):
     key: str
@@ -346,6 +356,8 @@ class TreatmentApplicationCreate(BaseModel):
     efficacy_rating: str | None = None
     applied_by: str = ""
     notes: str | None = None
+
+    _model_rules = as_strict_as(TreatmentApplication)
 
 
 class TreatmentApplicationResponse(BaseModel):

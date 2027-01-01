@@ -11,6 +11,7 @@ from arango.exceptions import AQLQueryExecuteError
 
 from app.common.enums import AttachmentCategory
 from app.common.source_changes import SourceAction, SourceChange
+from app.common.stored_documents import owned_or_conflict
 from app.data_access.arango import collections as col
 from app.data_access.arango.base_repository import BaseArangoRepository
 from app.data_access.arango.client_event_tombstones import record_tombstone, record_tombstone_in, tombstoned_ids
@@ -243,7 +244,9 @@ class ArangoAttachmentRepository(BaseArangoRepository[Attachment], IAttachmentRe
         super().__init__(db, col.ATTACHMENTS)
 
     def get(self, key: str, tenant_key: str) -> Attachment | None:
-        attachment = super().get_by_key(key)
+        attachment = owned_or_conflict(
+            lambda: self.get_by_key(key), lambda: self.stored_owner(key) == tenant_key, entity="Attachment", key=key
+        )
         if attachment is None or attachment.tenant_key != tenant_key:
             return None
         return attachment

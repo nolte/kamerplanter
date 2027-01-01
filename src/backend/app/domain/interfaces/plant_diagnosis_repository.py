@@ -1,11 +1,12 @@
 """REQ-038 §5 — contract for CV disease-diagnosis persistence."""
 
-from abc import ABC, abstractmethod
+from abc import abstractmethod
 
+from app.domain.interfaces.stored_owner import IStoredOwner
 from app.domain.models.plant_diagnosis_request import PlantDiagnosisRequest
 
 
-class IPlantDiagnosisRepository(ABC):
+class IPlantDiagnosisRepository(IStoredOwner):
     """Tenant-scoped persistence for ``plant_diagnosis_requests``."""
 
     @abstractmethod

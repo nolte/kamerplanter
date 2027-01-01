@@ -539,6 +539,9 @@ class ArangoSpeciesRepository(BaseArangoRepository[Species], ISpeciesRepository)
     def stored_cultivar_owner(self, key: str) -> str | None:
         return self._cultivars.stored_owner(key)
 
+    def stored_cultivar_species(self, key: str) -> str | None:
+        return self._cultivars.stored_field(key, "species_key")
+
     def get_cultivar_or_raise(self, key: CultivarKey) -> Cultivar:
         return self._cultivars.get_or_raise(key)
 

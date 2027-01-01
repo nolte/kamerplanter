@@ -19,7 +19,23 @@ from app.domain.models.task import (
 
 
 class ITaskRepository(IStoredOwner):
+    def stored_task_template_plan(self, key: str) -> str | None:
+        """The ``workflow_template_key`` stored on a task template."""
+        return None
+
     # ── WorkflowTemplate CRUD ──
+    def stored_workflow_template_owner(self, key: str) -> str | None:
+        """:meth:`stored_owner` of a workflow template."""
+        return None
+
+    def stored_task_template_owner(self, key: str) -> str | None:
+        """:meth:`stored_owner` of a task template."""
+        return None
+
+    def stored_comment_task(self, key: str) -> str | None:
+        """The ``task_key`` stored on a comment; a comment names no tenant, its task does."""
+        return None
+
     @abstractmethod
     def get_all_workflow_templates(
         self,
