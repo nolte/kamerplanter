@@ -407,13 +407,18 @@ Jedes Werkzeug liefert ein kompaktes, LLM-freundliches JSON mit drei Pflichtfeld
   "summary": "3 Pflanzen müssen heute gegossen werden.",
   "data": { "count": 3, "items": [ /* ... */ ] },
   "links": [
-    { "type": "ui", "url": "/t/home/care" },
-    { "type": "api", "url": "/api/v1/t/home/care/dashboard" }
+    { "type": "ui", "url": "/aufgaben/queue", "tenant": "home" },
+    { "type": "api", "url": "/api/v1/t/home/care-reminders/dashboard" }
   ]
 }
 ```
 
-`summary` ist eine Ein-Satz-Zusammenfassung für das LLM, `data` das strukturierte Ergebnis, `links` verweisen den Endnutzer auf die passende Stelle in der Oberfläche bzw. der REST-API.
+`summary` ist eine Ein-Satz-Zusammenfassung für das LLM, `data` das strukturierte Ergebnis, `links` verweisen auf die passende Stelle in der Oberfläche (`ui`) oder der REST-API (`api`). Gibt es keine passende Seite oder Route, fehlt der Link.
+
+Die Adressen sind relativ: Setze die Adresse deiner Installation davor, zum Beispiel `https://kamerplanter.example.org/aufgaben/queue`.
+
+!!! note "Mehrere Gärten"
+    Ein `ui`-Link wählt den Garten nicht selbst. Das Feld `tenant` nennt den Garten, zu dem die Seite gehört. Wähle ihn im Garten-Umschalter, bevor du den Link öffnest. Ist ein anderer Garten gewählt, findet die Seite den Eintrag nicht.
 
 ## Dry-Run und Idempotenz
 
@@ -431,7 +436,7 @@ Eine Wiederholungs-Antwort ist an `"idempotent_replay": true` erkennbar:
   "dry_run": false,
   "idempotency_key": "confirm-2026-07-12-001",
   "idempotent_replay": true,
-  "links": [{ "type": "ui", "url": "/t/home/care" }]
+  "links": [{ "type": "ui", "url": "/pflanzen/plant-instances/p-42#timeline", "tenant": "home" }]
 }
 ```
 
