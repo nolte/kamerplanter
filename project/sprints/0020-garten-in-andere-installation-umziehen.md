@@ -1,11 +1,11 @@
 ---
 number: 20
-status: active
+status: closed
 started: 2026-12-31
-ended: null
+ended: 2027-01-01
 value_statement: Wer seinen Garten exportiert, kann ihn in eine andere Kamerplanter-Installation einspielen, und jede Pflanze trägt dort denselben Namen wie zuvor.
-artifact_ref: null
-last_commit: null
+artifact_ref: "develop@ce7c9cbb (PR #3497)"
+last_commit: ce7c9cbb3f245eff886830445626438bc223ddb7
 roadmap_items: [R-29]
 features: [F-55, F-56]
 ---
