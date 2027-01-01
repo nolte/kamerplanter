@@ -6,7 +6,9 @@ from arango.database import StandardDatabase
 from app.common.source_changes import SourceAction
 from app.data_access.arango import collections as col
 from app.data_access.arango.base_repository import BaseArangoRepository
+from app.data_access.arango.client_event_tombstones import record_tombstone_in
 from app.data_access.arango.fertilizer_repository import visible_fertilizer_labels
+from app.data_access.arango.transactions import StreamTransaction
 from app.domain.interfaces.watering_log_repository import IWateringLogRepository
 from app.domain.models.watering_log import WateringLog
 
@@ -115,6 +117,15 @@ class ArangoWateringLogRepository(BaseArangoRepository[WateringLog], IWateringLo
     # ── Delete ──────────────────────────────────────────────────────────
 
     def delete(self, key: str) -> bool:
+        stored = cast("dict[str, Any] | None", self._db.collection(col.WATERING_LOGS).get(key)) or {}
+        if stored.get("client_event_id"):
+            # First and not best effort: without it, a late repeat of the confirmation would record it again (#3493).
+            record_tombstone_in(
+                cast("StreamTransaction", self._db),
+                tenant_key=str(stored.get("tenant_key") or ""),
+                client_event_id=str(stored["client_event_id"]),
+                kind="run_watering",
+            )
         log_id = f"{col.WATERING_LOGS}/{key}"
         # Delete outbound edges
         self.delete_edges(col.LOG_SLOT, log_id)

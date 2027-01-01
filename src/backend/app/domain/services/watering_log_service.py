@@ -2,7 +2,8 @@ from __future__ import annotations
 
 from contextlib import AbstractContextManager
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
+from uuid import UUID
 
 from app.common.datetimes import as_utc
 from app.common.exceptions import ValidationError
@@ -12,6 +13,7 @@ from app.common.tenant_guard import require_owned_document
 from app.domain.engines.nutrient_engine import RunoffAnalyzer
 from app.domain.engines.watering_engine import WateringEngine
 from app.domain.interfaces.care_reminder_repository import ICareReminderRepository
+from app.domain.interfaces.client_watering_repository import IClientWateringRepository
 from app.domain.interfaces.fertilizer_repository import IFertilizerRepository
 from app.domain.interfaces.nutrient_plan_repository import INutrientPlanRepository
 from app.domain.interfaces.planting_run_repository import IPlantingRunRepository
@@ -23,6 +25,7 @@ from app.domain.interfaces.task_completion_repository import (
 )
 from app.domain.interfaces.task_repository import ITaskRepository
 from app.domain.interfaces.watering_log_repository import IWateringLogRepository
+from app.domain.models.client_event import ClientEventStamp
 from app.domain.models.watering_log import (
     WateringLog,
     WateringLogFertilizer,
@@ -37,6 +40,7 @@ from app.domain.services.feeding_references import (
 from app.domain.services.fertilizer_references import assert_fertilizers_visible
 from app.domain.services.location_ownership import resolve_owned_slot
 from app.domain.services.run_watering_history import answer_tasks_of_the_run
+from app.domain.services.run_watering_once import Answer, claim_client_event, confirm_once, stamped
 from app.domain.services.watering_care_confirmation import (
     confirm_care_of_watered_plants,
     prepare_care_of_watered_plants,
@@ -76,9 +80,11 @@ class WateringLogService:
         fill_event_anchors: FillEventAnchors | None = None,
         planned_method: PlannedMethod | None = None,
         left_out: PlantsLeftOut | None = None,
+        client_waterings: IClientWateringRepository | None = None,
     ) -> None:
         require_transition(care_service, repo, missing="care_service", service="WateringLogService")
         self._repo = repo
+        self._client_waterings = client_waterings
         # The plants of the run no plan waters now (#3450).
         self._left_out = left_out
         # How the run's plan applies what is confirmed (#3450).
@@ -385,6 +391,7 @@ class WateringLogService:
         *,
         tenant_key: str,
         user_key: str,
+        client_event_id: UUID | None = None,
     ) -> dict:
         """Confirm a scheduled watering task: create ONE WateringLog, complete task.
 
@@ -394,10 +401,63 @@ class WateringLogService:
         view (which filters strictly on ``tenant_key``) surfaces instead of
         silently dropping as an empty-tenant orphan. ``user_key`` is the caller, stored as the one who watered; it has
         no default, so no path can forget it.
+
+        With a ``client_event_id`` the same request is stored once, however often it is sent (:func:`confirm_once`).
         """
+        time = AnswerTime("run_watering")  # one bound for all attempts of this request
+        return confirm_once(
+            self._client_waterings,
+            client_event_id,
+            {
+                "run": run_key,
+                "task": task_key,
+                "channel": channel_id,
+                "ec": measured_ec,
+                "ph": measured_ph,
+                "volume": volume_liters,
+                "overrides": overrides,
+            },
+            collection="watering_logs",
+            tenant_key=tenant_key,
+            user_key=user_key,
+            store=lambda stamp: self._store_confirmed_watering(
+                run_key,
+                task_key,
+                measured_ec,
+                measured_ph,
+                volume_liters,
+                overrides,
+                channel_id,
+                tenant_key=tenant_key,
+                user_key=user_key,
+                stamp=stamp,
+                time=time,
+            ),
+            answer=lambda stored: {
+                "watering_log_key": stored.key,
+                "task_completed": stored.closed_task,
+                "warnings": [],
+            },
+        )
+
+    def _store_confirmed_watering(
+        self,
+        run_key: str,
+        task_key: str,
+        measured_ec: float | None,
+        measured_ph: float | None,
+        volume_liters: float | None,
+        overrides: dict[str, Any] | None,
+        channel_id: str | None,
+        *,
+        tenant_key: str,
+        user_key: str,
+        stamp: ClientEventStamp | None,
+        time: AnswerTime,
+    ) -> Answer:
+        """:meth:`confirm_watering` once: read everything, then store it in one transaction."""
         if self._run_repo is None or self._task_repo is None:
             raise ValueError("confirm_watering requires run_repo and task_repo")
-        time = AnswerTime("run_watering")
         # Everything is read before the transaction (F-9): the documents are locked in it.
         with answering_for_the_run(run_key):
             # The run comes from the request body: resolve it under the tenant before
@@ -476,11 +536,12 @@ class WateringLogService:
             answering_for_the_run(run_key),
             self._transition(tenant_key=tenant_key, plants=len(plant_keys), time=time) as context,
         ):
+            claim_client_event(context, stamp, tenant_key=tenant_key)
             require_run_as_read(context, run, plants, tenant_key=tenant_key)
             answered = answer_tasks_of_the_run(
                 context, task_doc, run_key, channel_id, tenant_key=tenant_key, watered_at=now
             )
-            created_log = context.watering_logs.create(watering_log)
+            created_log = context.watering_logs.create(stamped(watering_log, stamp, closed_task=bool(answered)))
             confirm_care_of_watered_plants(
                 context,
                 confirmations,
@@ -517,7 +578,21 @@ class WateringLogService:
         )
 
     def quick_confirm_watering(
-        self, run_key: str, task_key: str, *, channel_id: str | None = None, tenant_key: str, user_key: str
+        self,
+        run_key: str,
+        task_key: str,
+        *,
+        channel_id: str | None = None,
+        tenant_key: str,
+        user_key: str,
+        client_event_id: UUID | None = None,
     ) -> dict:
         """Quick confirm using plan defaults -- no overrides."""
-        return self.confirm_watering(run_key, task_key, channel_id=channel_id, tenant_key=tenant_key, user_key=user_key)
+        return self.confirm_watering(
+            run_key,
+            task_key,
+            channel_id=channel_id,
+            tenant_key=tenant_key,
+            user_key=user_key,
+            client_event_id=client_event_id,
+        )

@@ -39,6 +39,7 @@ from app.data_access.arango.care_event_repository import (
     write_domain_document,
 )
 from app.data_access.arango.care_reminder_repository import ArangoCareReminderRepository
+from app.data_access.arango.client_watering_repository import ArangoClientWateringRepository
 from app.data_access.arango.feeding_repository import ArangoFeedingRepository
 from app.data_access.arango.notification_repository import ArangoNotificationRepository
 from app.data_access.arango.planting_run_repository import ArangoPlantingRunRepository
@@ -99,6 +100,7 @@ _FOLLOW_UP_WRITE: tuple[str, ...] = (
     col.FED_BY,
     col.FEEDING_USED,
     col.NOTIFICATIONS,
+    col.CLIENT_EVENT_TOMBSTONES,  # the claim of a client_event_id, nothing of it is kept (#3493)
 )
 #: A watering and a feeding check that their plants are the tenant's before they are stored, the watering of a whole
 #: run also that run and plants are still as they were read.
@@ -165,6 +167,7 @@ def _context(txn: StreamTransaction) -> TransitionContext:
         feeding_events=ArangoFeedingRepository(db),
         notifications=ArangoNotificationRepository(db),
         runs=ArangoPlantingRunRepository(db),
+        client_waterings=ArangoClientWateringRepository(db),
     )
 
 

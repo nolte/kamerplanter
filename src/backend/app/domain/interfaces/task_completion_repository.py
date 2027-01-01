@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from typing import cast
 
 from app.domain.interfaces.care_reminder_repository import ICareReminderRepository
+from app.domain.interfaces.client_watering_repository import IClientWateringRepository
 from app.domain.interfaces.feeding_repository import IFeedingRepository
 from app.domain.interfaces.notification_repository import INotificationRepository
 from app.domain.interfaces.planting_run_repository import IPlantingRunRepository
@@ -41,6 +42,8 @@ class TransitionContext:
     feeding_events: IFeedingRepository
     #: Read only, to look again at what was read before; ``None`` for a service built without the transition.
     runs: IPlantingRunRepository | None = None
+    #: The ids of confirmed waterings (#3493); ``None`` like ``runs``.
+    client_waterings: IClientWateringRepository | None = None
     atomic: bool = True
 
 
