@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import pytest
 
+from app.common.exceptions import NotFoundError
 from app.data_access.arango import collections as col
 from app.data_access.arango.lifecycle_repository import ArangoLifecycleRepository
 from app.domain.models.lifecycle import GrowthPhase
@@ -141,14 +142,31 @@ def test_what_a_failed_delete_left_goes_with_the_next_one(repo, monkeypatch) -> 
     assert not _exists(repo, col.PHASE_TRANSITION_RULES, rule_key)
 
 
-@pytest.mark.parametrize("sent", ["", "another"])
+@pytest.mark.parametrize("sent", ["none", "its own", "its own, which the row had lost"])
 def test_a_changed_profile_stays_with_its_phase(repo, sent: str) -> None:
     """A phase reads its profile over the edge; the field must not say something else (F-62)."""
     phase_key, req_key, nut_key = _phase_with_profiles(repo, "vegetative")
-    other = _phase_with_profiles(repo, "flowering")[0] if sent else ""
+    if sent == "its own, which the row had lost":
+        for collection, key in ((col.REQUIREMENT_PROFILES, req_key), (col.NUTRIENT_PROFILES, nut_key)):
+            repo._db.collection(collection).update({"_key": key, "phase_key": ""})
+    named = "" if sent == "none" else phase_key
 
-    climate = repo.update_requirement_profile(req_key, RequirementProfile(phase_key=other, light_ppfd_target=321))
-    food = repo.update_nutrient_profile(nut_key, NutrientProfile(phase_key=other, target_ec_ms=0.7))
+    climate = repo.update_requirement_profile(req_key, RequirementProfile(phase_key=named, light_ppfd_target=321))
+    food = repo.update_nutrient_profile(nut_key, NutrientProfile(phase_key=named, target_ec_ms=0.7))
 
     assert (climate.phase_key, climate.light_ppfd_target) == (phase_key, 321)
     assert (food.phase_key, food.target_ec_ms) == (phase_key, 0.7)
+
+
+def test_a_profile_cannot_be_moved_to_another_phase(repo) -> None:
+    """Refused as a life cycle that names another species is: nothing is written (F-62)."""
+    phase_key, req_key, nut_key = _phase_with_profiles(repo, "vegetative")
+    other = _phase_with_profiles(repo, "flowering")[0]
+
+    with pytest.raises(NotFoundError):
+        repo.update_requirement_profile(req_key, RequirementProfile(phase_key=other, light_ppfd_target=321))
+    with pytest.raises(NotFoundError):
+        repo.update_nutrient_profile(nut_key, NutrientProfile(phase_key=other, target_ec_ms=0.7))
+
+    for profile in (repo.get_requirement_profile(phase_key), repo.get_nutrient_profile(phase_key)):
+        assert profile is not None and profile.phase_key == phase_key

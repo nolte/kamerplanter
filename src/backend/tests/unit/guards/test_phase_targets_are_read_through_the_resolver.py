@@ -40,6 +40,7 @@ DECIDED: dict[tuple[str, str], str] = {
     (_REPO, "_RequirementProfileRepository.__init__"): _CATALOGUE,
     (_REPO, "ArangoLifecycleRepository.get_requirement_profile"): "the read itself, handed to the two owners above",
     (_REPO, "ArangoLifecycleRepository.create_requirement_profile"): _CATALOGUE,
+    (_REPO, "ArangoLifecycleRepository.update_requirement_profile"): _CATALOGUE,
     (_REPO, "ArangoLifecycleRepository.delete_phase"): _ROWS,
     (_REPO, "ArangoLifecycleRepository._owned_child_ids"): _ROWS,
     (_REPO, "ArangoLifecycleRepository._remove_unreferenced_children"): _ROWS,

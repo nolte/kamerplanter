@@ -342,8 +342,19 @@ class PhaseService:
         return self._repo.create_phase(phase)
 
     def update_phase(self, key: PhaseKey, phase: GrowthPhase) -> GrowthPhase:
-        """Rewrite a growth phase; the fields the edit body lacks keep their stored values."""
+        """Rewrite a growth phase; the fields the edit body lacks keep their stored values.
+
+        The life cycle is one of them. The edge the app reads the phase by stays where it is, so another life cycle is
+        refused as :meth:`update_lifecycle` refuses another species: only the field would move, and with it whose the
+        phase is for a garden's archive and deletion (F-62). The life cycle the edge comes from is always accepted.
+        """
         existing = self.get_phase(key)
+        if not phase.lifecycle_key:
+            phase.lifecycle_key = existing.lifecycle_key
+        elif phase.lifecycle_key != existing.lifecycle_key and all(
+            shown.key != key for shown in self._repo.get_phases_by_lifecycle(phase.lifecycle_key)
+        ):
+            raise NotFoundError("GrowthPhase", key)
         keep_stored_fields(phase, existing, GROWTH_PHASE_FIELDS_KEPT_ON_EDIT)
         return self._repo.update_phase(key, phase)
 

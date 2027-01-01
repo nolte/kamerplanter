@@ -110,6 +110,10 @@ class _PhaseRepo(_Store):
     def update_phase(self, key: str, phase: GrowthPhase) -> GrowthPhase:
         return self.write(key, phase)
 
+    def get_phases_by_lifecycle(self, lifecycle_key: str) -> list[GrowthPhase]:
+        """By the edge, as the repository reads them: ``ph_fruiting`` stands below ``lc_tomato`` whatever it says."""
+        return list(self.rows.values()) if lifecycle_key == "lc_tomato" else []
+
 
 @pytest.fixture
 def location_types() -> _LocationTypeRepo:
@@ -324,3 +328,28 @@ def test_a_phase_edit_keeps_it_recurring_and_its_kc_source(client: TestClient, p
     assert written.typical_duration_days == 120
     assert written.is_recurring is True
     assert (written.crop_coefficient_kc, written.kc_source) == (1.15, "FAO-56 Table 12")
+
+
+_PHASE_EDIT = {"name": "fruiting", "typical_duration_days": 120, "sequence_order": 4}
+
+
+@pytest.mark.parametrize("sent", [{}, {"lifecycle_key": ""}], ids=["absent", "empty"])
+def test_a_phase_edit_without_a_life_cycle_keeps_the_stored_one(client: TestClient, phases, sent: dict) -> None:
+    """An empty one took the phase out of its garden's archive and deletion (F-62)."""
+    assert client.put("/api/v1/growth-phases/ph_fruiting", json=_PHASE_EDIT | sent).status_code == 200
+    assert phases.written[-1].lifecycle_key == "lc_tomato"
+
+
+def test_a_phase_edit_cannot_move_it_to_another_life_cycle(client: TestClient, phases) -> None:
+    """Only the field would move, not the edge: a shared phase could pass for a garden's own (F-62)."""
+    response = client.put("/api/v1/growth-phases/ph_fruiting", json=_PHASE_EDIT | {"lifecycle_key": "lc_foreign"})
+    assert response.status_code == 404
+    assert phases.written == []
+
+
+def test_a_phase_edit_puts_a_lost_life_cycle_back(client: TestClient, phases) -> None:
+    """The life cycle the app shows the phase under is accepted, whatever an earlier edit left in the field."""
+    phases.rows["ph_fruiting"].lifecycle_key = ""
+    response = client.put("/api/v1/growth-phases/ph_fruiting", json=_PHASE_EDIT | {"lifecycle_key": "lc_tomato"})
+    assert response.status_code == 200
+    assert phases.written[-1].lifecycle_key == "lc_tomato"

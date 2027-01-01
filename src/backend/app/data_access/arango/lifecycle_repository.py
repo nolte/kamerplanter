@@ -425,14 +425,22 @@ class ArangoLifecycleRepository(BaseArangoRepository[LifecycleConfig], IPhaseRep
         profiles = [row["vertex"] for row in self.get_edges(edges, phase_id, direction="outbound") if row["vertex"]]
         return min(profiles, key=lambda profile: str(profile["_key"]), default=None)
 
-    @staticmethod
-    def _with_its_phase[P: (RequirementProfile, NutrientProfile)](sent: P, stored: P) -> P:
+    def _with_its_phase[P: (RequirementProfile, NutrientProfile)](
+        self, sent: P, stored: P, *, edges: str, collection: str
+    ) -> P:
         """A profile stays with the phase it was created for.
 
         The edge beside ``phase_key`` is written once. A change that named another phase, or none, moved only the
-        field: the phase kept reading the profile, while its garden's export and deletion did not find it (F-62).
+        field: the phase kept reading the profile, while its garden's export and deletion did not find it (F-62). None
+        keeps the stored phase, another one is refused; the phase the edge comes from is always accepted.
         """
-        return sent.model_copy(update={"phase_key": stored.phase_key})
+        if not sent.phase_key or sent.phase_key == stored.phase_key:
+            return sent.model_copy(update={"phase_key": stored.phase_key})
+        profile_id = f"{collection}/{stored.key}"
+        owners = {str(row["edge"]["_from"]) for row in self.get_edges(edges, profile_id, direction="inbound")}
+        if f"{col.GROWTH_PHASES}/{sent.phase_key}" not in owners:
+            raise NotFoundError(type(stored).__name__, stored.key or "")
+        return sent
 
     # ── Requirement Profile ───────────────────────────────────────────
 
@@ -451,7 +459,13 @@ class ArangoLifecycleRepository(BaseArangoRepository[LifecycleConfig], IPhaseRep
 
     def update_requirement_profile(self, key: ProfileKey, profile: RequirementProfile) -> RequirementProfile:
         return self._requirement_profiles.update(
-            key, self._with_its_phase(profile, self._requirement_profiles.get_or_raise(key))
+            key,
+            self._with_its_phase(
+                profile,
+                self._requirement_profiles.get_or_raise(key),
+                edges=col.REQUIRES_PROFILE,
+                collection=col.REQUIREMENT_PROFILES,
+            ),
         )
 
     # ── Nutrient Profile ──────────────────────────────────────────────
@@ -471,7 +485,13 @@ class ArangoLifecycleRepository(BaseArangoRepository[LifecycleConfig], IPhaseRep
 
     def update_nutrient_profile(self, key: ProfileKey, profile: NutrientProfile) -> NutrientProfile:
         return self._nutrient_profiles.update(
-            key, self._with_its_phase(profile, self._nutrient_profiles.get_or_raise(key))
+            key,
+            self._with_its_phase(
+                profile,
+                self._nutrient_profiles.get_or_raise(key),
+                edges=col.USES_NUTRIENTS,
+                collection=col.NUTRIENT_PROFILES,
+            ),
         )
 
     # ── Transition Rules ──────────────────────────────────────────────
