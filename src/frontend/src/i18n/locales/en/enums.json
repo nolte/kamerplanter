@@ -1285,6 +1285,7 @@
       "service_accounts": "Service accounts",
       "storage_mb": "Storage",
       "photos_per_instance": "Photos per plant",
+      "plant_identities": "Plant profiles",
       "ai_calls_per_user_day": "AI calls per account and day",
       "ai_calls_per_tenant_day": "AI calls of the garden per day",
       "ai_tokens_per_tenant_day": "AI tokens of the garden per day"

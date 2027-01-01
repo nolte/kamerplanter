@@ -57,6 +57,8 @@ _DOCUMENTS = (
     col.CARE_EVENTS,
     col.TASKS,
     col.SPECIES,
+    col.PLANT_IDENTITIES,
+    col.SOCIAL_AUDIT_EVENTS,
 )
 #: Every edge collection of the graph, so a relation added later is there for the slot cascade of the drop.
 _EDGES = tuple(dict.fromkeys(str(d["edge_collection"]) for d in col.GRAPH_EDGE_DEFINITIONS))

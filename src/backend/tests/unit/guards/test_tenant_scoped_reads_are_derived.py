@@ -952,6 +952,12 @@ EXCLUSIONS: dict[tuple[str, str], Exclusion] = {
         "runs the owned-reference check of an unsaved entry against the entry's own tenant_key and "
         "returns nothing; it reads no planting_run_entries row (#1874 review)",
     ),
+    ("ArangoPlantIdentityRepository", "taken_slugs"): Exclusion(
+        "probe",
+        "which of the addresses the caller names are taken anywhere: they are unique across the installation (REQ-055 "
+        "PS-PI-010, operator decision 2026-12-31), so the answer has to cross gardens. It returns names the caller "
+        "sent, never a row or its garden, and PS-SEC-037 limits how often one person is told",
+    ),
     # ── verified ───────────────────────────────────────────────────────────
     ("ArangoSpeciesRepository", "list_grants"): Exclusion(
         "verified",
@@ -991,7 +997,25 @@ EXCLUSIONS: dict[tuple[str, str], Exclusion] = {
         via="get_task_templates",
         check="get_workflow_template",
     ),
+    ("ArangoPlantIdentityRepository", "tenant_of"): Exclusion(
+        "verified",
+        "the garden of the profile a step-up names: refused with the 404 of an unknown profile unless the "
+        "requester is an active member there",
+        witness="app.domain.services.step_up_targets::StepUpTargetAuthorizer._authorize_identity_deletion",
+        via="_identity_tenant",
+        check="get_by_user_and_tenant",
+    ),
     # ── system ─────────────────────────────────────────────────────────────
+    ("ArangoPlantIdentityRepository", "purge_addresses"): Exclusion(
+        "system", "the installation-wide retention task of the profiles' addresses (NFR-011 R-28, R-35; F-39)"
+    ),
+    ("ArangoPlantIdentityRepository", "settle_leftovers"): Exclusion(
+        "system",
+        "the same nightly task: profiles and log rows of any garden whose plant, garden or account is gone (F-39)",
+    ),
+    ("ArangoPlantIdentityRepository", "purge_audit"): Exclusion(
+        "system", "the installation-wide retention task of social_audit_events (NFR-011 R-31; F-39)"
+    ),
     ("ArangoCareEventGapReader", "candidates"): Exclusion(
         "system",
         "the daily care_events.consistency job (REQ-053 WP 8.2) walks the installation on purpose; it never writes "

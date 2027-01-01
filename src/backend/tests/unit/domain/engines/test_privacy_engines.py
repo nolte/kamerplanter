@@ -39,6 +39,7 @@ from app.domain.models.phase import PhaseHistory
 from app.domain.models.plant_diagnosis_request import PlantDiagnosisRequest
 from app.domain.models.plant_diary_entry import PlantDiaryEntry
 from app.domain.models.plant_event import PlantEvent
+from app.domain.models.plant_identity import PlantIdentity, SocialAuditEvent
 from app.domain.models.plant_instance import PlantInstance
 from app.domain.models.planting_run import PlantingRun
 from app.domain.models.privacy import (
@@ -120,6 +121,8 @@ COLLECTION_MODELS: dict[str, type[BaseModel]] = {
     "onboarding_states": OnboardingState,
     "pest_detections": PestDetection,
     "plant_events": PlantEvent,
+    "plant_identities": PlantIdentity,
+    "social_audit_events": SocialAuditEvent,
     # #2135 (MT-039) — the subject's personal garden, disclosed whole (``personal_tenant_scope``).
     "sites": Site,
     "locations": Location,

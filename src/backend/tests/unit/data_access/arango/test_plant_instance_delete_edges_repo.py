@@ -103,7 +103,10 @@ def test_delete_removes_every_derived_edge_including_lineage_both_ways(monkeypat
     assert [c["bind_vars"] for c in txn.aql.calls if "e.plant_instance_key == @key" in c["query"]] == [
         {"@events": col.PLANT_EVENTS, "key": "pup-1"}
     ]
-    assert set(seen["write"]) == {col.PLANT_INSTANCES, col.PLANT_EVENTS, *(edge for edge, _ in cut)}
+    # F-39: so does its profile, which leaves only its blocked addresses.
+    profile = {col.PLANT_IDENTITIES, col.SOCIAL_AUDIT_EVENTS}
+    assert {"@identities": col.PLANT_IDENTITIES, "plants": ["pup-1"]} in [c["bind_vars"] for c in txn.aql.calls]
+    assert set(seen["write"]) == {col.PLANT_INSTANCES, col.PLANT_EVENTS, *profile, *(edge for edge, _ in cut)}
 
 
 def test_get_by_instance_id_can_be_tenant_scoped() -> None:

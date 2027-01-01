@@ -28,11 +28,13 @@ from arango.cursor import Cursor
 from arango.database import StandardDatabase
 from pydantic import BaseModel
 
+from app.common.datetimes import now_utc
 from app.common.exceptions import DuplicateError, WriteConflictError
 from app.common.source_changes import SourceAction, SourceChange
 from app.data_access.arango import collections as col
 from app.data_access.arango.care_event_repository import CARE_EVENT_WRITE_COLLECTIONS, write_care_event
 from app.data_access.arango.graph_edges import edges_touching, remove_edges
+from app.data_access.arango.plant_identity_lifecycle import PROFILE_WRITE, archive_profiles_of
 from app.data_access.arango.slot_rules_fence import lock_bed, require_fence
 from app.data_access.arango.tenant_ownership import verify_entities_ownership
 from app.data_access.arango.transactions import StreamTransaction, stream_transaction
@@ -89,6 +91,7 @@ _CLEAR_WRITE = (
     col.PLANTING_RUNS,
     col.RUN_PLANNED_AT,
     *CARE_EVENT_WRITE_COLLECTIONS,
+    *PROFILE_WRITE,
 )
 #: ``sites`` anchors the stand slots of the bed on the tenant (a slot carries none, E-01).
 _CLEAR_READ = (col.RUN_CONTAINS, col.RUN_AT_LOCATION, col.SITES)
@@ -805,6 +808,7 @@ class ArangoPlantingReservationRepository(IPlantingReservationRepository):
                 txn.report_change(
                     SourceChange(col.PLANT_INSTANCES, plant_key, SourceAction.EDITED, row["new"], row["old"])
                 )
+            archive_profiles_of(txn, [p["key"] for p in plants], now=now_utc())
             run_ids = [r["id"] for r in runs]
             txn.aql.execute(
                 "FOR r IN @@runs FILTER r._id IN @ids "

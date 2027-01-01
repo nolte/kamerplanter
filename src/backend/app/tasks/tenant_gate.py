@@ -159,6 +159,8 @@ TENANT_AGNOSTIC_BEATS: dict[str, str] = {
     "retention.purge_expired_legal_retention_rows": _RETENTION + " (R-16/R-17/R-18)",
     "retention.purge_expired_tenant_erasure_records": _RETENTION + " (R-06a)",
     "retention.purge_notifications": _RETENTION + " (R-48)",
+    "retention.purge_plant_identity_addresses": _RETENTION + " (R-28/R-35)",
+    "retention.purge_social_audit_events": _RETENTION + " (R-31)",
     "retention.redispatch_stale_pending_exports": (
         "finishes an account's own Art. 15/20 export, which REQ-056 §5.5 keeps possible in a suspension"
     ),

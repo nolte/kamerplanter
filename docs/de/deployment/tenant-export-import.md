@@ -88,6 +88,8 @@ Deine Installation signiert jedes Archiv, das sie schreibt (`manifest.json`, Fel
 
     Auch der Ereignis-Index der Pflanzen (`plant_events`) fehlt: Er ist aus Gießprotokollen, Tagebuch, Phasen und den anderen Einträgen abgeleitet, und die stehen im Archiv. Nach dem Import baut eine Hintergrundaufgabe ihn daraus neu auf, mit der Herkunft „Nachgetragen“. Nicht wieder da sind Umzüge zwischen Stellplätzen und Einträge, die sich keiner Pflanze sicher zuordnen lassen.
 
+    Pflanzenprofile reisen mit, aber nur im eigenen Garten sichtbar: Nach dem Import wählst du die Sichtbarkeit neu, sobald es mehr als eine gibt. Ist die Adresse in der Zielinstallation vergeben, bekommt das Profil sie mit einem zufälligen Ende. Frühere Adressen, der geheime Teil eines Links sowie gelöschte und gesperrte Profile stehen nicht im Archiv, auch nicht die Sperre einer Pflanze. Das Profil einer Pflanze, die du aus dem Garten entfernt hattest, kommt archiviert an.
+
 ---
 
 ## Archiv importieren (Plattform-Admin)
@@ -271,6 +273,7 @@ Zu dieser Prüfung gehört die **Dokumentprüfung**: Der Worker hält jeden Date
 | `422 IMPORT_MEMBER_NOT_FOUND` | eine Zuordnung nennt eine alte Kennung, die kein Mitglied des Archivs ist, eine Adresse ohne bestehendes, aktives Konto, ein Konto doppelt oder eine ungültige Rolle bzw. Zusatzberechtigung; `details` nennt die betroffenen Zeilen (alte Kennung), die Import-Seite markiert sie | Zuordnung korrigieren, erneut starten |
 | `422 VALIDATION_ERROR` | der gewählte Plan existiert nicht, oder der Body enthält ein unbekanntes Feld | `plan_key` korrigieren |
 | `422 MEMBER_LIMIT_REACHED` | der Plan lässt weniger Mitglieder zu, als der neue Garten hätte — gezählt werden alle zugeordneten Konten und der Eigentümer (bekommt kein Mitglied Leitung mit Verwaltung, bist das du) | weniger Mitglieder zuordnen oder einen Plan mit mehr Mitgliedern wählen |
+| `422 PLANT_IDENTITY_LIMIT_REACHED` | der Garten hat mehr Pflanzenprofile, als der Plan zulässt | einen Plan mit mehr Pflanzenprofilen wählen |
 | `429` | mehr als `RATE_LIMIT_TENANT_IMPORT` Import-Anfragen | später erneut |
 | `503 IMPORT_DISPATCH_FAILED` | der Server konnte den Start nicht an den Hintergrundprozess übergeben (zum Beispiel weil die Warteschlange nicht erreichbar war); der Import wartet wieder auf seinen Start ohne Zuordnung, Plan und Startenden, `failure_reason` nennt den Code | in ein paar Minuten erneut starten; bleibt es dabei, Worker und Valkey prüfen |
 
@@ -284,6 +287,7 @@ Zu dieser Prüfung gehört die **Dokumentprüfung**: Der Worker hält jeden Date
 | `MEMBER_LIMIT_REACHED` | der Plan wurde nach dem Start verkleinert und lässt weniger Mitglieder zu | weniger Mitglieder zuordnen oder anderen Plan wählen, erneut starten |
 | `STORAGE_QUOTA_EXCEEDED` | die Dateien des Archivs sind größer als das Speicherkontingent des Plans (gezählt wie im laufenden Garten: jede Datei einmal) | einen Plan mit mehr Speicher wählen, erneut starten |
 | `PHOTO_QUOTA_EXCEEDED` | eine Pflanze im Archiv hat mehr Galeriefotos, als der Plan je Pflanze zulässt; `failure_entries` nennt sie | einen Plan mit mehr Fotos je Pflanze wählen, erneut starten |
+| `PLANT_IDENTITY_LIMIT_REACHED` | der Garten hat mehr Pflanzenprofile, als der Plan zulässt | einen Plan mit mehr Pflanzenprofilen wählen, erneut starten |
 | `IMPORT_FAILED` | der Import ist mitten im Schreiben gescheitert; alles Geschriebene ist entfernt | erneut starten; scheitert es wieder, das Server-Protokoll prüfen |
 | `IMPORT_DISPATCH_FAILED` | siehe „Antwort beim Start“ | erneut starten |
 

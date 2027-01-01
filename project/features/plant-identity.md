@@ -1,7 +1,7 @@
 ---
 id: F-39
 title: Pflanzenprofil anlegen und verwalten
-status: ready
+status: in_progress
 roadmap_item: R-24
 sprint: 14
 created: 2026-12-26
@@ -70,7 +70,7 @@ Adresse. Keine Pflanze bekommt von allein ein Profil. Ein neues Profil ist
 zunächst nur im eigenen Garten sichtbar. Die Adresse ist in der ganzen
 Installation einmalig; wird sie geändert, leitet die alte auf Wunsch ein Jahr
 lang weiter. Beobachter lesen das Profil, Gärtner und Leitung legen es an und
-ändern es, löschen kann es nur die Leitung. Verlässt die Pflanze den Bestand,
+ändern es, löschen kann es nur die Leitung, auch ein vom Betreiber gesperrtes. Verlässt die Pflanze den Bestand,
 wandert das Profil ins Archiv; wird sie gelöscht, verschwindet auch das Profil.
 
 Dieses Feature liefert das Profil selbst und seine Regeln. Die Oberfläche
@@ -78,23 +78,23 @@ dazu kommt mit F-43, die öffentliche Seite mit F-42.
 
 ## Acceptance criteria
 
-- [ ] **acceptance-1** Ein Profil entsteht nur durch eine ausdrückliche Aktion an genau einer Pflanze; es ist danach „Nur ich und mein Haushalt“ sichtbar, aktiv und trägt eine vorgeschlagene, in der ganzen Installation einmalige Adresse. Eine Pflanze hat höchstens ein lebendes Profil, ein Garten höchstens 50 Profile (vom Betreiber einstellbar), und keine Migration legt Profile an. Profil- und Titelbild nimmt das Profil erst mit F-41 an; bis dahin werden beide Angaben abgewiesen (PS-PI-001, PS-PI-002, PS-SEC-034, PS-SOC-020; Betreiberentscheidung 2026-12-26).
-- [ ] **acceptance-2** Eine ungültige, reservierte oder vergebene Adresse wird abgewiesen; bei einer vergebenen Adresse nennt die Antwort drei freie Vorschläge und verrät nicht, ob das fremde Profil intern oder öffentlich ist. Antworten auf eine vergebene Adresse sind auf 30 je Stunde und Person begrenzt, Adressvorschläge auf 60 je Stunde und Person (PS-PI-010, PS-PI-013, PS-SEC-010, PS-SEC-037).
-- [ ] **acceptance-3** Beim Ändern der Adresse leitet die alte Adresse zwölf Monate auf die neue weiter oder wird auf Wunsch sofort ungültig; ein Namenswechsel ändert die Adresse nicht, und der vierte Adresswechsel innerhalb von 30 Tagen wird abgewiesen (PS-PI-011, PS-PI-016).
-- [ ] **acceptance-4** Beobachter lesen ein Profil, Gärtner und Leitung legen es an und ändern es, nur die Leitung löscht es — nach erneuter Anmeldebestätigung und Eingabe der Adresse. Eine Pflanze aus einem anderen Garten antwortet wie eine nicht vorhandene. Ein Prüftest hält die Rollentabelle aus REQ-055 §21 gegen die Berechtigungsmatrix fest (PS-SEC-014, PS-SEC-031, PS-SEC-009).
-- [ ] **acceptance-5** Wird die Pflanze aus dem Bestand entfernt, wechselt ihr Profil ins Archiv; wird die Pflanze gelöscht, wird das Profil gelöscht. Von einem gelöschten Profil bleiben nur die gesperrten Adressen (die letzte und alle früheren) ohne Profilinhalt, mindestens 90 Tage und so lange, wie eine frühere Adresse noch gesperrt ist; die Pflanze kann sofort ein neues Profil mit anderer Adresse bekommen (PS-PI-015, PS-PI-001, §9.5).
-- [ ] **acceptance-6** Bei einer Cannabis-Pflanze ist jede Stufe oberhalb von „Nur ich und mein Haushalt“ gesperrt, mit Erklärung und dem Hinweis, einen Irrtum zu melden; das interne Profil funktioniert unverändert. Der Betreiber kann die Sperre für die ganze Installation aufheben (PS-PRI-040, §17.5).
-- [ ] **acceptance-7** Jede Änderung am Profil steht ohne Freitext im Protokoll. Profile sind in Datenauskunft, Kontolöschung und Löschung des Gartens eingebunden und reisen im Garten-Archiv mit: Sie werden exportiert und beim Import als „Nur ich und mein Haushalt“ mit frisch geprüfter Adresse angelegt. Der geheime Link-Teil, frühere Adressen, gelöschte Profile und vom Betreiber gesperrte Profile reisen nicht mit (PS-SOC-080, PS-PI-020, PS-PRI-051, PS-PRI-052; Betreiberentscheidungen 2026-12-26).
+- [x] **acceptance-1** Ein Profil entsteht nur durch eine ausdrückliche Aktion an genau einer Pflanze; es ist danach „Nur ich und mein Haushalt“ sichtbar, aktiv und trägt eine vorgeschlagene, in der ganzen Installation einmalige Adresse. Eine Pflanze hat höchstens ein lebendes Profil, ein Garten höchstens 50 Profile (vom Betreiber einstellbar), und keine Migration legt Profile an. Profil- und Titelbild nimmt das Profil erst mit F-41 an; bis dahin werden beide Angaben abgewiesen (PS-PI-001, PS-PI-002, PS-SEC-034, PS-SOC-020; Betreiberentscheidung 2026-12-26).
+- [x] **acceptance-2** Eine ungültige, reservierte oder vergebene Adresse wird abgewiesen; bei einer vergebenen Adresse nennt die Antwort drei freie Vorschläge und verrät nicht, ob das fremde Profil intern oder öffentlich ist. Antworten auf eine vergebene Adresse sind auf 30 je Stunde und Person begrenzt, Adressvorschläge auf 60 je Stunde und Person (PS-PI-010, PS-PI-013, PS-SEC-010, PS-SEC-037).
+- [x] **acceptance-3** Beim Ändern der Adresse leitet die alte Adresse zwölf Monate auf die neue weiter oder wird auf Wunsch sofort ungültig; ein Namenswechsel ändert die Adresse nicht, und der vierte Adresswechsel innerhalb von 30 Tagen wird abgewiesen (PS-PI-011, PS-PI-016).
+- [x] **acceptance-4** Beobachter lesen ein Profil, Gärtner und Leitung legen es an und ändern es, nur die Leitung löscht es — nach erneuter Anmeldebestätigung und Eingabe der Adresse; im Light-Modus genügt die Adresse (Betreiberentscheidung 2027-01-01). Eine Pflanze aus einem anderen Garten antwortet wie eine nicht vorhandene. Ein Prüftest hält die Rollentabelle aus REQ-055 §21 gegen die Berechtigungsmatrix fest (PS-SEC-014, PS-SEC-031, PS-SEC-009).
+- [x] **acceptance-5** Wird die Pflanze aus dem Bestand entfernt, wechselt ihr Profil ins Archiv; wird die Pflanze gelöscht, wird das Profil gelöscht. Von einem gelöschten Profil bleiben nur die gesperrten Adressen (die letzte und alle früheren) ohne Profilinhalt, mindestens 90 Tage und so lange, wie eine frühere Adresse noch gesperrt ist; die Pflanze kann sofort ein neues Profil mit anderer Adresse bekommen. War das gelöschte Profil vom Betreiber gesperrt, beginnt das neue gesperrt (Betreiberentscheidung 2027-01-01) (PS-PI-015, PS-PI-001, §9.5).
+- [x] **acceptance-6** Bei einer Cannabis-Pflanze ist jede Stufe oberhalb von „Nur ich und mein Haushalt“ gesperrt, mit Erklärung und dem Hinweis, einen Irrtum zu melden; das interne Profil funktioniert unverändert. Der Betreiber kann die Sperre für die ganze Installation aufheben (PS-PRI-040, §17.5). Bis zur öffentlichen Seite (F-42) ist jede höhere Stufe für alle Pflanzen gesperrt.
+- [x] **acceptance-7** Jede Änderung am Profil steht ohne Freitext im Protokoll. Profile sind in Datenauskunft, Kontolöschung und Löschung des Gartens eingebunden und reisen im Garten-Archiv mit: Sie werden exportiert und beim Import als „Nur ich und mein Haushalt“ mit frisch geprüfter Adresse angelegt. Der geheime Link-Teil, frühere Adressen, gelöschte Profile und vom Betreiber gesperrte Profile reisen nicht mit (PS-SOC-080, PS-PI-020, PS-PRI-051, PS-PRI-052; Betreiberentscheidungen 2026-12-26).
 
 ## Test hooks
 
-- **acceptance-1** — router/service tests on `POST …/plant-instances/{key}/identity` (201, `internal`, `active`, proposed slug; second create 409); migration test: no identity is created; `avatar_attachment_id` / `header_attachment_id` on POST and PATCH → 422 until F-41; `tests/unit/guards/test_tenant_unique_indexes_are_scoped.py` with two `DECLARED` entries (`public_slug`, `plant_instance_key`) and their reasons; the 51st profile of a tenant → 422, the limit `SOCIAL_MAX_IDENTITIES_PER_TENANT` decided through `EntitlementService` (`tests/unit/guards/test_quota_checks_reach_the_entitlement_service.py`) — pending
-- **acceptance-2** — unit tests of the slug rules after PS-ACC-003; integration test after PS-ACC-002 (409 with three suggestions, identical answer for an internal and a public holder); rate-limit tests: 31st collision answer and 61st `slug-suggestions` call of one person within an hour → 429; sync test between the reserved-address list and the frontend module catalogue (`src/frontend/src/config/moduleCatalog.ts`, PS-PI-010) — pending
-- **acceptance-3** — integration tests after PS-ACC-004 (history entry, redirect mode), `old_slug_mode = invalidate`, and PS-ACC-005 (fourth change 429) — pending
-- **acceptance-4** — router tests per role after PS-ACC-008 (viewer POST 403, grower DELETE 403, foreign tenant 404); delete without step-up and with a wrong address rejected; new guard that pins the §21 matrix against `has_permission` (next to `tests/unit/guards/test_one_permission_source.py`); `tests/unit/guards/test_step_up_targets_are_bound.py` with the new action (target = identity key) and the raised call-site count — pending
-- **acceptance-5** — service tests: soft remove → `archived` (PS-ACC-006), hard delete of the plant → identity deleted, tombstone blocks the address for 90 days and frees the plant (PS-ACC-007, identity part); purge test for R-28/R-35 after PS-ACC-037 — pending
-- **acceptance-6** — integration test after PS-ACC-009, identity part: a species whose `scientific_name` starts with `Cannabis ` → 422 `identity.regulated_species` on every level above `internal`; with `SOCIAL_ALLOW_REGULATED_SPECIES=true` allowed — pending
-- **acceptance-7** — audit test (`identity.created/changed/status_changed/deleted`, no free text in `details`); Art. 15 manifest test and field-level account-erasure test (`created_by`); tenant-erasure inventory guard; `tests/unit/guards/test_tenant_export_covers_the_inventory.py` plus an import test: an archived public profile arrives as `internal`, a colliding address gets a fresh one, a `suspended` profile is absent from the import, capability token and `slug_history` are absent from the archive (`REDACTED_FIELDS`), `avatar_attachment_id` / `header_attachment_id` declared as references by hand; the collection `social_audit_events` is created here and classified in the erasure and export inventories — pending
+- **acceptance-1** — router/service tests on `POST …/plant-instances/{key}/identity` (201, `internal`, `active`, proposed slug; second create 409); migration test: no identity is created; `avatar_attachment_id` / `header_attachment_id` on POST and PATCH → 422 until F-41; `tests/unit/guards/test_tenant_unique_indexes_are_scoped.py` with two `DECLARED` entries (`public_slug`, `plant_instance_key`) and their reasons; the 51st profile of a tenant → 422, the limit `SOCIAL_MAX_IDENTITIES_PER_TENANT` decided through `EntitlementService` (`tests/unit/guards/test_quota_checks_reach_the_entitlement_service.py`) — covered: `src/backend/tests/integration/test_plant_identity_api.py` (start values, second profile 409, two at once for one address and one plant, quota against two at once, images refused on POST and PATCH), `test_v0125_plant_identities.py` (no profile created), `tests/unit/guards/test_tenant_unique_indexes_are_scoped.py`, `test_quota_checks_reach_the_entitlement_service.py`
+- **acceptance-2** — unit tests of the slug rules after PS-ACC-003; integration test after PS-ACC-002 (409 with three suggestions, identical answer for an internal and a public holder); rate-limit tests: 31st collision answer and 61st `slug-suggestions` call of one person within an hour → 429; sync test between the reserved-address list and the frontend module catalogue (`src/frontend/src/config/moduleCatalog.ts`, PS-PI-010) — covered: `test_plant_identity_api.py` (address rules, identical answer for an internal, public, deleted, blocked and redirecting holder, suggestions, 31st answer and 61st suggestion 429), `tests/unit/guards/test_plant_identity_rules_match_their_source.py` (module catalogue)
+- **acceptance-3** — integration tests after PS-ACC-004 (history entry, redirect mode), `old_slug_mode = invalidate`, and PS-ACC-005 (fourth change 429) — covered: `test_plant_identity_api.py` (redirect and block, fourth change 429, a new name keeps the address)
+- **acceptance-4** — router tests per role after PS-ACC-008 (viewer POST 403, grower DELETE 403, foreign tenant 404); delete without step-up and with a wrong address rejected; new guard that pins the §21 matrix against `has_permission` (next to `tests/unit/guards/test_one_permission_source.py`); `tests/unit/guards/test_step_up_targets_are_bound.py` with the new action (target = identity key) and the raised call-site count — covered: `test_plant_identity_api.py` (roles, foreign plant like a missing one, deletion with address and step-up), `test_plant_identity_rules_match_their_source.py` (§21 against `has_permission`), `test_step_up_targets_are_bound.py`, `tests/unit/domain/services/test_step_up_target_binding.py`, `tests/integration/test_plant_identity_deletion.py` (mailed code for an account without a password, light mode, full mode refuses without a factor)
+- **acceptance-5** — service tests: soft remove → `archived` (PS-ACC-006), hard delete of the plant → identity deleted, tombstone blocks the address for 90 days and frees the plant (PS-ACC-007, identity part); purge test for R-28/R-35 after PS-ACC-037 — covered: `test_plant_identity_lifecycle.py` (every way a plant leaves, same transaction, tombstone), `tests/unit/guards/test_plant_identities_follow_their_plant.py` (sweep over the writers), `test_plant_identity_api.py` (nightly release after 90 days), `test_plant_identity_deletion.py` (the block outlasts deletion, address and a new profile)
+- **acceptance-6** — integration test after PS-ACC-009, identity part: a species whose `scientific_name` starts with `Cannabis ` → 422 `identity.regulated_species` on every level above `internal`; with `SOCIAL_ALLOW_REGULATED_SPECIES=true` allowed — covered: `test_plant_identity_api.py` (422 `identity.regulated_species`, later change or renaming of the species, internal profile unchanged, operator switch), `tests/unit/domain/engines/test_plant_identity_regulated_species.py` (spellings, seed catalogue). The hint to report a mistake is part of the error message; the page shows it with F-43
+- **acceptance-7** — audit test (`identity.created/changed/status_changed/deleted`, no free text in `details`); Art. 15 manifest test and field-level account-erasure test (`created_by`); tenant-erasure inventory guard; `tests/unit/guards/test_tenant_export_covers_the_inventory.py` plus an import test: an archived public profile arrives as `internal`, a colliding address gets a fresh one, a `suspended` profile is absent from the import, capability token and `slug_history` are absent from the archive (`REDACTED_FIELDS`), `avatar_attachment_id` / `header_attachment_id` declared as references by hand; the collection `social_audit_events` is created here and classified in the erasure and export inventories — covered: `test_plant_identity_api.py` (audit without text, a year), `test_plant_identity_archive.py` (arrives internal, fresh address, nothing secret, deleted and blocked stay behind, crafted archive shown by both routes), account and tenant erasure reach tests, `scripts/check_privacy_inventory.py`, `test_tenant_export_covers_the_inventory.py`
 
 ## Consistency notes
 
@@ -112,6 +112,19 @@ der Prüftest `test_quota_checks_reach_the_entitlement_service.py` für jede
 begrenzte Ressource verlangt. Ein vom Betreiber gesperrtes Profil reist nicht
 ins Garten-Archiv mit (`acceptance-7`): Sonst trüge ein Archiv eine
 Betreibersperre in eine fremde Installation.
+
+**Betreiberentscheidungen 2027-01-01 (Issue #2141).** (1) Die Leitung darf ein
+gesperrtes Profil löschen; die Sperre der Pflanze bleibt, ein neues Profil
+beginnt gesperrt. Der Betreiber hat den Text danach nicht mehr als Beleg.
+(2) Im Light-Modus genügt zum Löschen die eingetippte Adresse, weil es dort
+keine Anmeldung gibt. (3) Der Betreiber sperrt ein Profil nur und löscht es
+nie (REQ-055 v1.12: PS-PI-017, PS-SEC-014, §19.1).
+
+**Festlegungen der Umsetzung, widerruflich (2027-01-01).** Links in ein
+lokales Netz und auf IP-Adressen werden abgelehnt (PS-PI-003). Gelöschte
+Profile halten höchstens so viele Adressen, wie der Garten Profile haben darf
+(PS-SOC-020). Jede Stufe über `internal` bleibt bis F-42 gesperrt, auch bei
+eingeschaltetem Schalter.
 
 **Vorhandenes, das genutzt wird.** Die Rollenzeile aus REQ-055 §21 für das
 Profil entspricht dem vorhandenen Muster der Pflanzen-Ressourcen
@@ -156,7 +169,7 @@ REQ-055 sich selbst oder dem Code widerspricht; sie sind nicht geändert:
 - PS-NFR-045 verlangt zu jeder Betreiberaktion einen Grundtext, PS-SOC-080 verbietet Freitext im Protokoll.
 - PS-ACC-059 sagt, `GET /p/{slug}` funktioniere im einfachen Betriebsmodus, PS-SEC-033 verlangt erst das Einschalten durch den Betreiber.
 - §25.2 nennt `?tab=identity` (die App nutzt das URL-Fragment) und führt „Was soll {Name} erzählen?“ unter dem Modul, PS-UX-001 ohne Modul.
-- §19.1 erlaubt der Plattform das Löschen eines Profils „mit Grund“, §21 nur der Leitung.
+- §19.1 erlaubte der Plattform das Löschen eines Profils „mit Grund“, §21 nur der Leitung. Entschieden am 2027-01-01: Der Betreiber sperrt nur.
 - Zwei veraltete Angaben: die Zeilenangabe `640-668` in PS-PRI-014 und die Migrationsnummer v0082 in §22.9 (belegt durch `v0082_security_audit_log_collection.py`).
 
 **Vom Lauf nicht geprüft.** `erasure_engine.py` (Form des feldgenauen Plans),
@@ -168,9 +181,9 @@ auf: Das Anlegen eines Profils stößt für die Pflanze das Nachtragen aus F-26
 an (PS-EVT-006, PS-ACC-001). Erstes Feature von R-24; Reihenfolge in
 Sprint 14: F-39 → F-40 → F-41 → F-42 → F-43.
 
-**Festlegung der Planung, widerruflich: Cannabis-Sperre über die Gattung.**
-Die Sperre greift, wenn der wissenschaftliche Name der Art mit `Cannabis `
-beginnt (REQ-055 §17.5, Rückfall bis zur Seed-Pflege). Das Feld
+**Festlegung der Planung, widerruflich: Cannabis-Sperre über den Namen.**
+Die Sperre greift über die Namen der Art (REQ-055 §17.5; seit dem Review auch
+in abweichenden Schreibweisen und über Trivialnamen und Synonyme). Das Feld
 `regulatory_class` an der Art (REQ-001 v4.9) zu pflegen und auszuwerten ist
 ein Folgeschritt außerhalb dieses Features.
 
@@ -196,6 +209,10 @@ Installation einmalige Adresse ist ein bewusstes Signal über Gartengrenzen
 hinweg: Wer eine Adresse prüft, erfährt, dass sie irgendwo vergeben ist. Alle
 drei Punkte ändern Auth- und RBAC-Semantik und brauchen das Go des Betreibers
 vor der Umsetzung.
+**Erfüllt:** Der Betreiber hat am 2026-12-31 die Sprints 14 und 15 freigegeben,
+ausdrücklich mit der neuen RBAC-Ressource und ihren Rechten, dem Step-up für
+das Löschen eines Profils und der in der ganzen Installation einmaligen Adresse
+(Kommentar an Issue #2141).
 
 **Erzähl-Einstellungen.** Welche Ereignisse auf dem Profil erscheinen, regelt
 F-44. Profile, die zwischen Sprint 14 und Sprint 15 entstehen, haben noch
@@ -205,7 +222,7 @@ Standard füllen.
 ## Risks
 
 - Die einmalige Adresse lässt sich zum Ausprobieren missbrauchen („gibt es `monstera-mona`?“); die Begrenzung je Person und die gleichlautende Antwort für interne und öffentliche Profile mindern das, heben es nicht auf (REQ-055 AB-13, AB-14).
-- Der Rückfall über die Gattung erkennt nur Arten, deren Name mit `Cannabis ` beginnt; eine falsch benannte Art entgeht der Sperre, bis `regulatory_class` gepflegt ist.
+- Cannabis wird nur am Namen der Art erkannt (wissenschaftlicher Name, Trivialnamen, Synonyme); eine absichtlich falsch benannte Art entgeht der Sperre, auch wenn es `regulatory_class` einmal gibt.
 - Der Import mit frisch geprüfter Adresse ändert Adressen, die im Quellgarten galten; bereits geteilte Links zeigen danach ins Leere. Das ist gewollt (Import = internes Profil), sollte aber in der Importliste sichtbar sein.
 
 ## References

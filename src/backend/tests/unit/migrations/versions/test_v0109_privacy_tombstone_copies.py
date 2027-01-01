@@ -164,6 +164,8 @@ class TestTheFrozenValues:
         added_later.add(("phase_histories", "undone_by_user_key"))
         #: F-25: a collection that did not exist at the freeze.
         added_later.add(("plant_events", "actor.user_key"))
+        #: F-39: two more of them.
+        added_later |= {("plant_identities", "created_by"), ("social_audit_events", "actor.user_key")}
         #: REQ-045 v2.0 (#2502, F-22): a collection of after the freeze; its rows are deleted, never tombstoned.
         added_later.add(("dashboards", "user_key"))
         #: #3471, #3473: fields that did not exist at the freeze either.

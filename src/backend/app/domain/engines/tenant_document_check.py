@@ -94,6 +94,7 @@ from app.domain.models.pest_image import PestImageContribution
 from app.domain.models.phase import PhaseHistory
 from app.domain.models.plant_diagnosis_request import PlantDiagnosisRequest
 from app.domain.models.plant_diary_entry import PlantDiaryEntry
+from app.domain.models.plant_identity import PlantIdentity
 from app.domain.models.plant_instance import PlantInstance
 from app.domain.models.planting_run import PlantingRun, PlantingRunEntry
 from app.domain.models.post_harvest import (
@@ -190,6 +191,7 @@ DOCUMENT_MODELS: Mapping[str, tuple[type[BaseModel], ...]] = {
     "phenotype_notes": (PhenotypeNote,),
     "plant_diagnosis_requests": (PlantDiagnosisRequest,),
     "plant_diary_entries": (PlantDiaryEntry,),
+    "plant_identities": (PlantIdentity,),
     "plant_instances": (PlantInstance,),
     "planting_run_entries": (PlantingRunEntry,),
     "planting_runs": (PlantingRun,),

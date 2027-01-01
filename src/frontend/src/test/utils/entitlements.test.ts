@@ -51,6 +51,7 @@ describe('formatPlanLimit', () => {
 
   it('renders a number with its unit', () => {
     expect(formatPlanLimit('storage_mb', 5120, t)).toBe('5.120 MB');
+    expect(formatPlanLimit('plant_identities', 50, t)).toBe('50 Profile');
     expect(formatPlanLimit('members', 30, t)).toBe('30 Mitglieder');
   });
 });
@@ -60,6 +61,7 @@ describe('minimumLimit', () => {
     expect(minimumLimit('members')).toBe(1);
     expect(minimumLimit('service_accounts')).toBe(1);
     expect(minimumLimit('storage_mb')).toBe(0);
+    expect(minimumLimit('plant_identities')).toBe(1);
     expect(minimumLimit('ai_tokens_per_tenant_day')).toBe(0);
   });
 });

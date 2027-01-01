@@ -1285,6 +1285,7 @@
       "service_accounts": "Dienstkonten",
       "storage_mb": "Speicherplatz",
       "photos_per_instance": "Fotos je Pflanze",
+      "plant_identities": "Pflanzenprofile",
       "ai_calls_per_user_day": "KI-Aufrufe je Konto und Tag",
       "ai_calls_per_tenant_day": "KI-Aufrufe des Gartens je Tag",
       "ai_tokens_per_tenant_day": "KI-Tokens des Gartens je Tag"

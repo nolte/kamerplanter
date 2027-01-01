@@ -45,6 +45,7 @@ from app.common.exceptions import (
     MemberLimitReachedError,
     NotFoundError,
     PhotoQuotaExceededError,
+    PlantIdentityLimitReachedError,
     ServiceAccountLimitReachedError,
     StorageQuotaExceededError,
 )
@@ -67,6 +68,7 @@ INSTANCE_SETTINGS: Mapping[EntitlementDimension, str] = {
     EntitlementDimension.SERVICE_ACCOUNTS: "tenant_max_service_accounts",
     EntitlementDimension.STORAGE_MB: "storage_tenant_quota_mb",
     EntitlementDimension.PHOTOS_PER_INSTANCE: "storage_max_photos_per_instance",
+    EntitlementDimension.PLANT_IDENTITIES: "social_max_identities_per_tenant",
     EntitlementDimension.AI_CALLS_PER_USER_DAY: "ai_budget_user_calls_per_day",
     EntitlementDimension.AI_CALLS_PER_TENANT_DAY: "ai_budget_tenant_calls_per_day",
     EntitlementDimension.AI_TOKENS_PER_TENANT_DAY: "ai_budget_tenant_tokens_per_day",
@@ -120,6 +122,7 @@ class EntitlementUsageSources:
     active_members: Callable[[str], int] | None = None
     active_service_accounts: Callable[[str], int] | None = None
     stored_bytes: Callable[[str], int] | None = None
+    plant_identities: Callable[[str], int] | None = None
     #: A factory, so the KI budget (which itself asks this service for its limits) is built only when read.
     ai_usage: Callable[[], AiUsageReader] | None = None
 
@@ -265,7 +268,8 @@ class EntitlementService:
         in MB). A callable is evaluated only when a limit applies, so an unlimited dimension costs no count.
         The refusal is the dimension's own, unchanged by #2142 (REQ-056 E-06):
         ``422 MEMBER_LIMIT_REACHED``, ``422 SERVICE_ACCOUNT_LIMIT_REACHED``, ``409 STORAGE_QUOTA_EXCEEDED``,
-        ``409 PHOTO_QUOTA_EXCEEDED`` (``subject`` names the plant). The KI budgets are not decided here:
+        ``409 PHOTO_QUOTA_EXCEEDED`` (``subject`` names the plant),
+        ``422 PLANT_IDENTITY_LIMIT_REACHED``. The KI budgets are not decided here:
         ``AiCallBudget`` charges its Valkey counters against :meth:`ai_budget_limits`.
         """
         if dimension in _AI_DIMENSIONS:
@@ -322,6 +326,8 @@ class EntitlementService:
             raise MemberLimitReachedError(limit)
         if dimension == EntitlementDimension.SERVICE_ACCOUNTS:
             raise ServiceAccountLimitReachedError(limit)
+        if dimension == EntitlementDimension.PLANT_IDENTITIES:
+            raise PlantIdentityLimitReachedError(limit)
         raise PhotoQuotaExceededError(subject or "unknown", limit)
 
     def ai_budget_limits(self, tenant_key: str) -> AiBudgetLimits:
@@ -384,6 +390,7 @@ class EntitlementService:
             EntitlementDimension.SERVICE_ACCOUNTS: count(sources.active_service_accounts),
             EntitlementDimension.STORAGE_MB: math.ceil(stored / _BYTES_PER_MB) if stored is not None else None,
             EntitlementDimension.PHOTOS_PER_INSTANCE: None,
+            EntitlementDimension.PLANT_IDENTITIES: count(sources.plant_identities),
             EntitlementDimension.AI_CALLS_PER_USER_DAY: own_calls,
             EntitlementDimension.AI_CALLS_PER_TENANT_DAY: ai_calls[0] if ai_calls is not None else None,
             EntitlementDimension.AI_TOKENS_PER_TENANT_DAY: ai_calls[1] if ai_calls is not None else None,

@@ -1184,6 +1184,52 @@ The `GET` writes nothing. If the plant has no complete history yet, reading the 
 | `429` | – | More than `RATE_LIMIT_TIMELINE_BACKFILL` runs in the garden (default 20 an hour); previews do not count |
 | `503` | `timeline.backfill_unavailable` | The run could not be queued, or counting took too long |
 
+## Plant instances: profile {#plant-profile}
+
+A garden can give one of its plants a profile with its own name, text and address. <!-- REQ-055 §9, F-39 --> Every route needs a sign-in and lies under `/api/v1/t/{tenant_slug}`.
+
+| Method | Path | Effect | From role |
+|--------|------|--------|-----------|
+| `GET` | `/identities` | the garden's profiles by name; filters `status` and `visibility`, plus `offset` and `limit` | viewer |
+| `GET` | `/identities/slug-suggestions?display_name=&species_key=` | three free addresses | grower |
+| `GET` | `/plant-instances/{key}/identity` | the plant's profile | viewer |
+| `POST` | `/plant-instances/{key}/identity` | create a profile (`201`); every field is optional | grower |
+| `PATCH` | `/plant-instances/{key}/identity` | change only the fields sent; `null` empties a field that can be empty | grower |
+| `PUT` | `/plant-instances/{key}/identity/slug` | change the address: `{"public_slug": "…", "old_slug_mode": "redirect"}`. `redirect` forwards the old one for a year, `invalidate` blocks it at once for 90 days | grower |
+| `PUT` | `/plant-instances/{key}/identity/visibility` | choose a level: `{"visibility": "internal", "allow_indexing": false}` | grower |
+| `POST` | `/plant-instances/{key}/identity/status` | `paused`, `active` or `archived` | grower |
+| `DELETE` | `/plant-instances/{key}/identity` | delete for good (`204`): `confirm_slug` and the confirmation `plant_identity_deletion`, see [Authentication](../api/authentication.md) | lead |
+
+A new profile is active and visible in its own garden only. Without `display_name` it is called like the plant, else like its species; without `public_slug` the address is made from both names (this counts like an answer "taken", see `429`). An address has 3 to 40 characters: lower-case letters, digits and single hyphens. It is unique across the installation.
+
+Texts hold no control characters and none that reverse the reading direction; only `bio` may have line breaks. The name of the profile and of a link show at least one visible character. A link must lead to a website with `https://`. Spaces, `\`, `"`, `<`, `>`, a user name, IP addresses and names in a local network (`localhost`, `.local`, `.internal`, `.lan`, `fritz.box` and the like) are refused.
+
+The response names the level that was chosen (`visibility`), the one that applies (`effective_visibility`) and, in `visibility_restriction`, why the two differ: `regulated_species` for cannabis, otherwise `public_profiles_disabled` as long as there is no public page.
+
+!!! warning "Not implemented yet"
+    There is no public page yet. Every level above `internal` is refused with `422`, even with `SOCIAL_PUBLIC_PROFILES_ENABLED` on. A profile photo and a title image cannot be set yet; the fields are refused with `422`.
+
+When you remove the plant from the garden, its profile is archived. When you delete the plant or the profile, only the blocked address remains.
+
+In light mode nobody signs in. There the typed address (`confirm_slug`) is enough to delete, because there is no sign-in you could confirm.
+
+When the operator has blocked a profile (`suspended`), you can change its texts, lower its level and delete it, but not change its address. After the deletion the plant stays blocked: a new profile starts as `suspended` again.
+
+| Status | `error_code` | Meaning |
+|--------|--------------|---------|
+| `404` | `identity.not_found` | The plant has no profile |
+| `404` | `ENTITY_NOT_FOUND` | Plant unknown or in another garden |
+| `409` | `identity.already_exists` | The plant already has a profile |
+| `409` | `identity.slug_taken` | The address is taken or blocked; `details` names three free ones. The response does not say who has it |
+| `422` | `identity.slug_invalid`, `identity.slug_reserved` | The address has the wrong form or is reserved |
+| `422` | `PLANT_IDENTITY_LIMIT_REACHED` | The garden has as many profiles as its plan allows |
+| `422` | `PLANT_IDENTITY_ADDRESS_LIMIT_REACHED` | Deleted profiles of the garden still hold as many addresses as it may have profiles. Some become free 90 days after a deletion |
+| `422` | `identity.plant_removed` | The plant is no longer in the garden |
+| `422` | `identity.invalid_transition` | There is no such change of status, or the operator has blocked the profile |
+| `422` | `identity.regulated_species`, `identity.public_profiles_disabled` | This level is not allowed |
+| `422` | `identity.confirm_slug_mismatch` | The address typed is not the profile's |
+| `429` | `identity.slug_check_limit` | 30 times within an hour an address was taken or a proposed one was used (`RATE_LIMIT_IDENTITY_SLUG_TAKEN`) |
+| `429` | `identity.slug_change_limit` | More than three changes of address in 30 days |
 ## Plant Instances: Removal with Ending Type & Survival Statistics
 
 All endpoints are located under the tenant-scoped path `/api/v1/t/{tenant_slug}/plant-instances/` and require a valid JWT token. <!-- REQ-003 E5/G1 -->
@@ -2439,6 +2485,7 @@ Every tenant points at exactly one plan with `plan_key`. A plan sets a limit per
 | `service_accounts` | `TENANT_MAX_SERVICE_ACCOUNTS` | — (at least `1`) | `422 SERVICE_ACCOUNT_LIMIT_REACHED` |
 | `storage_mb` | `STORAGE_TENANT_QUOTA_MB` | unlimited | `409 STORAGE_QUOTA_EXCEEDED` |
 | `photos_per_instance` | `STORAGE_MAX_PHOTOS_PER_INSTANCE` | unlimited | `409 PHOTO_QUOTA_EXCEEDED` |
+| `plant_identities` | `SOCIAL_MAX_IDENTITIES_PER_TENANT` | — (at least `1`) | `422 PLANT_IDENTITY_LIMIT_REACHED` |
 | `ai_calls_per_user_day` | `AI_BUDGET_USER_CALLS_PER_DAY` | budget off | `429 AI_BUDGET_EXCEEDED` |
 | `ai_calls_per_tenant_day` | `AI_BUDGET_TENANT_CALLS_PER_DAY` | budget off | `429 AI_BUDGET_EXCEEDED` |
 | `ai_tokens_per_tenant_day` | `AI_BUDGET_TENANT_TOKENS_PER_DAY` | budget off | `429 AI_BUDGET_EXCEEDED` |
@@ -2459,6 +2506,7 @@ Every quota has an upper bound (e.g. `storage_mb` at most 10,000,000, `ai_tokens
     {"dimension": "members", "limit": 50, "used": 12},
     {"dimension": "storage_mb", "limit": 2048, "used": 731},
     {"dimension": "photos_per_instance", "limit": 50, "used": null},
+    {"dimension": "plant_identities", "limit": 50, "used": 3},
     {"dimension": "ai_calls_per_user_day", "limit": 50, "used": 3},
     {"dimension": "ai_calls_per_tenant_day", "limit": 500, "used": 41}
   ]

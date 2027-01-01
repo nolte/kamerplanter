@@ -705,6 +705,16 @@ celery_app.conf.update(
             "task": "retention.purge_notifications",
             "schedule": crontab(hour=5, minute=35),  # 05:35 UTC daily
         },
+        # NFR-011 R-28/R-35 (F-39): addresses of plant profiles whose redirect or block is over.
+        "retention-purge-plant-identity-addresses-daily": {
+            "task": "retention.purge_plant_identity_addresses",
+            "schedule": crontab(hour=5, minute=40),  # 05:40 UTC daily
+        },
+        # NFR-011 R-31 (F-39): the log of the plant profiles, a year after each act.
+        "retention-purge-social-audit-events-daily": {
+            "task": "retention.purge_social_audit_events",
+            "schedule": crontab(hour=5, minute=45),  # 05:45 UTC daily
+        },
         # REQ-055 PS-EVT-023 (F-26): the plant events the recorder left out, and the plants that have none yet.
         # Bulk queue, after the retention sweeps, so what they removed is withdrawn the same night.
         "plant-events-reconcile-daily": {

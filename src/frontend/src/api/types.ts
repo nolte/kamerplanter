@@ -6093,6 +6093,7 @@ export type EntitlementDimension =
   | 'service_accounts'
   | 'storage_mb'
   | 'photos_per_instance'
+  | 'plant_identities'
   | 'ai_calls_per_user_day'
   | 'ai_calls_per_tenant_day'
   | 'ai_tokens_per_tenant_day';
@@ -6100,7 +6101,7 @@ export type EntitlementDimension =
 /**
  * The limits of a plan. `null` (or absent) = **the instance setting**; `0` = **unlimited** for
  * `storage_mb` / `photos_per_instance` and **budget off** (no limit) for the three AI budgets —
- * never "nothing allowed". `members` and `service_accounts` are at least 1.
+ * never "nothing allowed". `members`, `service_accounts` and `plant_identities` are at least 1.
  */
 export type PlanLimits = Partial<Record<EntitlementDimension, number | null>>;
 

@@ -13,12 +13,11 @@ Surrounding whitespace is stripped; an empty or blank value is no label (``None`
 
 from __future__ import annotations
 
-import unicodedata
 from typing import Annotated, Final
 
 from pydantic import BeforeValidator
 
-from app.domain.models.garden_object import BIDI_FORMAT_CHARS
+from app.common.text import hidden_character
 
 #: Longest parcel label: a parcel number or short code, never a note (``name`` holds 200, ``label`` of a caption 80).
 PARCEL_LABEL_MAX_CHARS: Final = 40
@@ -28,9 +27,9 @@ def parcel_label_error(text: str) -> str | None:
     """Why ``text`` (already stripped, not empty) is no parcel label, or ``None``: too long, a control character."""
     if len(text) > PARCEL_LABEL_MAX_CHARS:
         return f"A parcel label holds at most {PARCEL_LABEL_MAX_CHARS} characters, got {len(text)}."
-    for char in text:
-        if unicodedata.category(char) in {"Cc", "Zl", "Zp"} or char in BIDI_FORMAT_CHARS:
-            return f"A parcel label is one line of text without control characters (U+{ord(char):04X})."
+    hidden = hidden_character(text)
+    if hidden is not None:
+        return f"A parcel label is one line of text without control characters (U+{ord(hidden):04X})."
     return None
 
 

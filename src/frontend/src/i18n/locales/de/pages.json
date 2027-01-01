@@ -5586,6 +5586,7 @@
         "service_accounts": "Dienstkonten",
         "storage_mb": "MB",
         "photos_per_instance": "Fotos",
+        "plant_identities": "Profile",
         "ai_calls_per_user_day": "Aufrufe",
         "ai_calls_per_tenant_day": "Aufrufe",
         "ai_tokens_per_tenant_day": "Tokens"
@@ -5624,8 +5625,8 @@
             "description": "Wie viele aktive Mitgliedschaften (Dienstkonten eingeschlossen) und Dienstkonten eine Organisation haben darf."
           },
           "storage": {
-            "title": "Speicher und Fotos",
-            "description": "Wie viel Platz Anhänge einer Organisation belegen dürfen und wie viele Fotos eine Pflanze haben darf."
+            "title": "Speicher, Fotos und Profile",
+            "description": "Wie viel Platz Anhänge einer Organisation belegen dürfen, wie viele Fotos eine Pflanze haben darf und wie viele Pflanzen ein Profil haben."
           },
           "ai": {
             "title": "KI-Budgets",
@@ -5637,6 +5638,7 @@
           "service_accounts": "Leer = wie Instanz; mindestens 1.",
           "storage_mb": "In Megabyte. Leer = wie Instanz, 0 = unbegrenzt.",
           "photos_per_instance": "Leer = wie Instanz, 0 = unbegrenzt.",
+          "plant_identities": "Leer = wie Instanz; mindestens 1.",
           "ai_calls_per_user_day": "Je Konto. Leer = wie Instanz, 0 = Budget aus.",
           "ai_calls_per_tenant_day": "Alle Mitglieder zusammen. Leer = wie Instanz, 0 = Budget aus.",
           "ai_tokens_per_tenant_day": "LLM-Tokens aller Mitglieder. Leer = wie Instanz, 0 = Budget aus."

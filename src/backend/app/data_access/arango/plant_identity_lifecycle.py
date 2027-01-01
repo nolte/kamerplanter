@@ -1,0 +1,103 @@
+"""What a plant's profile does when the plant leaves the garden or is deleted (REQ-055 PS-PI-015, §9.5; F-39).
+
+The writes that remove a plant call this inside their own transaction, so there is no moment, and no failure, that
+leaves a visible profile of a plant that is gone. ``tests/unit/guards/test_plant_identities_follow_their_plant.py``
+finds every such write.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from datetime import datetime
+from typing import Any
+
+from app.common.enums import IdentityStatus, IdentityStatusReason
+from app.data_access.arango import collections as col
+from app.data_access.arango.transactions import StreamTransaction
+from app.domain.engines.plant_identity_engine import PlantIdentityEngine
+from app.domain.models.plant_identity import (
+    IdentityChange,
+    PlantIdentity,
+)
+
+#: What a transaction that removes plants declares for writing on top of its own collections.
+PROFILE_WRITE: tuple[str, ...] = (col.PLANT_IDENTITIES, col.SOCIAL_AUDIT_EVENTS)
+
+_OF_PLANTS = "FOR i IN @@identities FILTER i.plant_instance_key IN @plants RETURN i"
+
+_LIFT_BLOCK = """
+FOR i IN @@identities
+  FILTER i.former_plant_instance_key == @plant AND i.status == @deleted AND i.status_reason == @operator
+  UPDATE i WITH {status_reason: null} IN @@identities OPTIONS {keepNull: false}
+  RETURN 1
+"""
+
+
+def store_change(
+    txn: StreamTransaction, stored: dict[str, Any], change: IdentityChange, *, now: datetime, actor_key: str | None
+) -> dict[str, Any]:
+    """Write ``change`` over ``stored`` at the revision it was read at, with its audit row; returns the document."""
+    if change.details is None:
+        return stored
+    identity = change.identity
+    deleted = identity.status == IdentityStatus.DELETED
+    # A tombstone keeps nothing the profile said, not even as a default.
+    document = identity.model_dump(mode="json", exclude={"key", "created_at"}, exclude_defaults=deleted)
+    document |= {"_key": stored["_key"], "_rev": stored["_rev"], "updated_at": now.isoformat()}
+    identities = txn.collection(col.PLANT_IDENTITIES)
+    if deleted:
+        written = identities.replace(document, check_rev=True, return_new=True)
+    else:
+        written = identities.update(document, check_rev=True, keep_none=False, merge=False, return_new=True)
+    write_audit(txn, stored["_key"], change, tenant_key=identity.tenant_key, now=now, actor_key=actor_key)
+    return dict(written["new"])
+
+
+def write_audit(
+    txn: StreamTransaction,
+    identity_key: str,
+    change: IdentityChange,
+    *,
+    tenant_key: str,
+    now: datetime,
+    actor_key: str | None,
+) -> None:
+    event = PlantIdentityEngine.audit_event(change, identity_key, tenant_key=tenant_key, now=now, actor_key=actor_key)
+    txn.collection(col.SOCIAL_AUDIT_EVENTS).insert(event.model_dump(mode="json", exclude={"key"}, exclude_none=True))
+
+
+def archive_profiles_of(txn: StreamTransaction, plant_keys: Sequence[str], *, now: datetime) -> None:
+    """The plants left the garden: their profiles go to the archive."""
+    for stored in _profiles_of(txn, plant_keys):
+        change = PlantIdentityEngine.archive_for_removed_plant(PlantIdentity.model_validate(stored))
+        if change is not None:
+            store_change(txn, stored, change, now=now, actor_key=None)
+
+
+def delete_profile_of(txn: StreamTransaction, plant_key: str, *, now: datetime) -> None:
+    """The plant is deleted: its profile leaves only its blocked addresses, and the platform's block ends."""
+    for stored in _profiles_of(txn, [plant_key]):
+        change = PlantIdentityEngine.tombstone(PlantIdentity.model_validate(stored), now=now, plant_removed=True)
+        store_change(txn, stored, change, now=now, actor_key=None)
+    lift_block_left_by_deletion(txn, plant_key)
+
+
+def lift_block_left_by_deletion(txn: StreamTransaction, plant_key: str) -> bool:
+    """Make the marker of a deleted, blocked profile an ordinary tombstone; whether there was one.
+
+    The block of a plant has one bearer: the profile, or what is left of a deleted one.
+    """
+    bind_vars: dict[str, Any] = {
+        "@identities": col.PLANT_IDENTITIES,
+        "plant": plant_key,
+        "deleted": IdentityStatus.DELETED.value,
+        "operator": IdentityStatusReason.OPERATOR.value,
+    }
+    return bool(list(txn.aql.execute(_LIFT_BLOCK, bind_vars=bind_vars)))
+
+
+def _profiles_of(txn: StreamTransaction, plant_keys: Sequence[str]) -> list[dict[str, Any]]:
+    if not plant_keys:
+        return []
+    bind_vars: dict[str, Any] = {"@identities": col.PLANT_IDENTITIES, "plants": list(plant_keys)}
+    return [dict(row) for row in txn.aql.execute(_OF_PLANTS, bind_vars=bind_vars)]

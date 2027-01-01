@@ -47,6 +47,10 @@ The retention concerns bundled here, all backed by REQ-025 PrivacyService:
 - ``purge_notifications`` — daily beat task that hard-deletes notifications past NFR-011 R-48 (90 days after they
   were read, 180 days after creation when nobody read them; ``RETENTION_NOTIFICATION_READ_DAYS``,
   ``RETENTION_NOTIFICATION_UNREAD_DAYS``, #3426).
+- ``purge_plant_identity_addresses`` — daily beat task that frees the addresses of plant profiles: former ones past
+  their ``valid_until`` (R-35) and those of deleted profiles after 90 days (R-28; REQ-055 F-39).
+- ``purge_social_audit_events`` — daily beat task that hard-deletes the log of the plant profiles past NFR-011 R-31
+  (one year).
 
 The actual data-walk, manifest-build, soft/hard-delete and expiry
 logic lives in ``PrivacyService``; these tasks are thin schedulers
@@ -60,6 +64,8 @@ from datetime import UTC, datetime, timedelta
 import structlog
 
 from app.common.async_bridge import run_async
+from app.common.exceptions import WriteConflictError
+from app.domain.engines.plant_identity_engine import SOCIAL_AUDIT_RETENTION_DAYS
 from app.tasks import celery_app
 from app.tasks.task_bridge import TaskAttempt, run_async_task
 
@@ -381,6 +387,53 @@ def purge_notifications() -> dict[str, int | None]:
     except Exception as exc:
         logger.error("retention.purge_notifications.failed", error_type=type(exc).__name__)
         raise
+
+
+@celery_app.task(  # type: ignore[untyped-decorator]
+    name="retention.purge_plant_identity_addresses",
+    autoretry_for=(ConnectionError, TimeoutError, WriteConflictError),
+    max_retries=3,
+    default_retry_delay=300,
+)
+def purge_plant_identity_addresses() -> dict[str, int]:
+    """Free the addresses of plant profiles whose time is over (NFR-011 R-28, R-35; REQ-055 §24.2). Idempotent.
+
+    Also settles what an older version left of the profiles when it deleted a plant, a garden or an account (F-39).
+    """
+
+    from app.common.dependencies import get_plant_identity_repo
+
+    try:
+        now = datetime.now(UTC)
+        profiles, tombstones = get_plant_identity_repo().purge_addresses(now=now)
+        leftovers = get_plant_identity_repo().settle_leftovers(now=now)
+    except Exception as exc:
+        logger.error("retention.purge_plant_identity_addresses.failed", error_type=type(exc).__name__)
+        raise
+    done = {"profiles": profiles, "tombstones": tombstones, "leftovers": leftovers}
+    logger.info("retention.purge_plant_identity_addresses.done", **done)
+    return done
+
+
+@celery_app.task(  # type: ignore[untyped-decorator]
+    name="retention.purge_social_audit_events",
+    autoretry_for=(ConnectionError, TimeoutError, WriteConflictError),
+    max_retries=3,
+    default_retry_delay=300,
+)
+def purge_social_audit_events() -> int:
+    """Hard-delete the log of the plant profiles a year after each act (NFR-011 R-31). Idempotent."""
+
+    from app.common.dependencies import get_plant_identity_repo
+
+    try:
+        before = datetime.now(UTC) - timedelta(days=SOCIAL_AUDIT_RETENTION_DAYS)
+        removed = get_plant_identity_repo().purge_audit(before=before)
+    except Exception as exc:
+        logger.error("retention.purge_social_audit_events.failed", error_type=type(exc).__name__)
+        raise
+    logger.info("retention.purge_social_audit_events.done", removed=removed)
+    return removed
 
 
 @run_async_task(  # type: ignore[misc]

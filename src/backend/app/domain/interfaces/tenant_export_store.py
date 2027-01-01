@@ -70,6 +70,10 @@ class ITenantDataStore(ABC):
         """*fields* of the row *key* of another garden, only while it is granted to *tenant_key* (#1092)."""
 
     @abstractmethod
+    def taken_profile_addresses(self, slugs: Collection[str]) -> set[str]:
+        """Which of *slugs* are the address of a plant profile here, or blocked (F-39)."""
+
+    @abstractmethod
     def insert_documents(self, collection: str, documents: list[dict[str, Any]]) -> list[str]:
         """Insert one batch in one transaction (all or nothing); returns the written keys."""
 

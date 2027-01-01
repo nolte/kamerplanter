@@ -24,6 +24,8 @@ Basis: GDPR Art. 5(1)(e). <!-- NFR-011 -->
 | R-12 | Expired invitations | 30 days after expiry | Set status to `expired`, hard-delete after 30 days (`app.tasks.tenant_tasks.cleanup_expired_invitations`, daily at 02:00 UTC) | Purpose lapse |
 | R-38 | Security audit (membership, role and scope changes; deactivation and email verification of an account by platform admins; suspension, reactivation and deletion request of a tenant) | 730 days (2 years) after creation, fixed | Hard-delete (`security_audit.purge_expired`, daily at 02:55 UTC); an account erasure turns the row's account keys into tombstone hashes, a tenant deletion leaves it | GDPR Art. 32 (proof of access changes), Art. 5(2) |
 | R-48 | Notifications in the notification center | Read: 90 days after being read. Unread: 180 days after creation | Hard-delete (`retention.purge_notifications`, daily at 05:35 UTC); rows of a running reminder stay, see [Notifications (R-48)](#notifications-r-48) | Art. 5(1)(c), (e) |
+| R-28, R-35 | Addresses of plant profiles | Deleted profile: 90 days after deletion. Former address: a year (forwarded) or 90 days (blocked) after the change. When the operator had blocked the deleted profile, a block marker without content and without an address remains (garden, plant, time) until the block is lifted or the plant or the garden is deleted | The entry is removed and the address is free again (`retention.purge_plant_identity_addresses`, daily at 05:40 UTC) | Art. 6(1)(f) |
+| R-31 | Log of the plant profiles (`social_audit_events`) | 365 days, so that it can be settled later too who changed or deleted a profile | Hard-delete (`retention.purge_social_audit_events`, daily at 05:45 UTC) | Art. 6(1)(f) |
 
 Every period except R-11 (TTL index), R-06a and R-38 (fixed) is read from exactly one setting (see
 [Environment Variables](../reference/environment-variables.md#datenschutz-dsgvo-req-025-nfr-011)
@@ -315,6 +317,8 @@ whether the erased account's records must stay linkable to each other for an aud
 | Task (Task) | `assigned_to_user_key`, `acting_user_key` | Marker `_anonymized` | — |
 | Diary entry (PlantDiaryEntry) | `created_by`, `analysis_requested_by`, `analysis_claimed_by` | Marker `_anonymized` | — |
 | Plant event (`plant_events`) | `actor.user_key` | Marker `_anonymized` | `actor.label`; events from your own AI detections are deleted with the detection |
+| Plant profile (`plant_identities`) | `created_by` | Marker `_anonymized` | —; the profile belongs to the garden |
+| Log of the plant profiles (`social_audit_events`) | `actor.user_key` | Marker `_anonymized` | —; an entry names fields and levels only |
 | Task comment | `created_by` | Marker `_anonymized` | — |
 | Invitation you sent | `invited_by_user_key` | Marker `_anonymized` | — |
 | File in a garden (photo, import file) | `created_by` | Marker `_anonymized` | — |
@@ -730,6 +734,8 @@ keeping the record longer than declared.
 | R-06a | `retention.purge_expired_tenant_erasure_records` | daily, 04:50 | fixed 5 years (cap), or the end of the tenant's retained data |
 | R-38 | `security_audit.purge_expired` | daily, 02:55 | fixed 730 days after the row was written |
 | R-48 | `retention.purge_notifications` | daily, 05:35 | `RETENTION_NOTIFICATION_READ_DAYS`, `RETENTION_NOTIFICATION_UNREAD_DAYS` |
+| R-28, R-35 | `retention.purge_plant_identity_addresses` | daily, 05:40 | fixed: 90 days, or the expiry of the address. Also settles what an older version leaves of deleted plants, gardens and accounts |
+| R-31 | `retention.purge_social_audit_events` | daily, 05:45 | fixed 365 days from the entry |
 
 Each task logs its run in structured form (structlog) under its own event name with
 counters, for example:
