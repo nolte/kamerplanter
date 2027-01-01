@@ -146,7 +146,9 @@ def _client(
         col.CULTIVARS: cultivars,
         col.PLACED_IN: _RecordingCollection(col.PLACED_IN),
     }
-    repo = ArangoPlantInstanceRepository(ReplayingDatabase(ReplayingAql(), collections))
+    # A plant is stored while its species is held (#3505); every species is there.
+    aql = ReplayingAql().route("DOCUMENT(@species, key) == null", lambda _query, _bind_vars: [])
+    repo = ArangoPlantInstanceRepository(ReplayingDatabase(aql, collections))
     service = PlantInstanceService(repo, MagicMock(), MagicMock(), MagicMock())
 
     app = FastAPI()

@@ -116,7 +116,7 @@ class ReplayingAql:
         self._routes.append((marker, handler))
         return self
 
-    def execute(self, query: str, bind_vars: dict[str, Any] | None = None) -> Iterator[Any]:
+    def execute(self, query: str, bind_vars: dict[str, Any] | None = None, **_options: Any) -> Iterator[Any]:
         bind_vars = dict(bind_vars or {})
         self.calls.append((query, bind_vars))
         for marker, handler in self._routes:
@@ -127,7 +127,10 @@ class ReplayingAql:
 
 
 class ReplayingDatabase:
-    """``StandardDatabase`` double exposing only ``aql`` and ``collection``."""
+    """``StandardDatabase`` double exposing ``aql``, ``collection`` and a transaction that is the database itself.
+
+    A transaction rolls nothing back: what a failed write leaves behind is a question for the integration tests.
+    """
 
     def __init__(self, aql: ReplayingAql, collections: dict[str, Any] | None = None) -> None:
         self.aql = aql
@@ -135,6 +138,13 @@ class ReplayingDatabase:
 
     def collection(self, name: str) -> Any:
         return self._collections[name]
+
+    def begin_transaction(self, **_options: Any) -> ReplayingDatabase:
+        return self
+
+    def commit_transaction(self) -> None: ...
+
+    def abort_transaction(self) -> None: ...
 
 
 def rows_and_count(
