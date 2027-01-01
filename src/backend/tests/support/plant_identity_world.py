@@ -13,6 +13,7 @@ from app.data_access.arango.plant_identity_repository import ArangoPlantIdentity
 from app.data_access.arango.plant_instance_repository import ArangoPlantInstanceRepository
 from app.data_access.arango.species_repository import ArangoSpeciesRepository
 from app.data_access.arango.tenant_repository import ArangoTenantRepository
+from app.domain.engines.public_media_address_engine import PublicMediaAddressEngine
 from app.domain.engines.public_text_rules_engine import Phrases
 from app.domain.models.user import User
 from app.domain.services.entitlement_service import EntitlementService
@@ -20,6 +21,7 @@ from app.domain.services.plant_identity_service import PlantIdentityService
 from tests.support.step_up import PassedStepUpVerifier
 
 A, B = "ten_a", "ten_b"
+ADDRESSES = PublicMediaAddressEngine("a-secret-of-the-tests")
 ME = User(_key="me", email="me@example.org", display_name="Lena", locale="de")
 
 _TOUCHED = (
@@ -96,6 +98,7 @@ def service_over(
     regulated: bool = False,
     step_up: Any = None,
     blocked: tuple[str, ...] = (),
+    addresses: PublicMediaAddressEngine | None = ADDRESSES,
 ) -> PlantIdentityService:
     return PlantIdentityService(
         ArangoPlantIdentityRepository(db),
@@ -109,6 +112,7 @@ def service_over(
         public_profiles_enabled=public,
         allow_regulated_species=regulated,
         sign_in_required=True,
+        image_addresses=addresses,
     )
 
 

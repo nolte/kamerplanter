@@ -477,6 +477,8 @@ class DataExportEngine:
                 "bio",
                 "ambience_text",
                 "origin_text",
+                "avatar_attachment_id",
+                "header_attachment_id",
                 "since_date",
                 "location_disclosure",
                 "location_label",

@@ -34,6 +34,7 @@ from app.domain.models.plant_identity import (
     DISPLAY_NAME_MAX_LENGTH,
     LANGUAGE_MAX_LENGTH,
     LANGUAGE_PATTERN,
+    PHOTO_FIELDS,
     SLUG_MAX_LENGTH,
     SLUG_MIN_LENGTH,
     SLUG_PATTERN,
@@ -276,6 +277,13 @@ class PlantIdentityEngine:
         details = SocialAuditDetails(fields=changed) if changed else None
         return IdentityChange(cls._with(identity, values), SocialAuditAction.IDENTITY_CHANGED, details)
 
+    @classmethod
+    def without_photos(cls, identity: PlantIdentity, gone: Collection[str]) -> IdentityChange:
+        """The photos in ``gone`` are photos of the plant no longer: the profile lets go of them (F-41)."""
+        emptied = {name: None for name in PHOTO_FIELDS if getattr(identity, name) in gone}
+        details = SocialAuditDetails(fields=sorted(emptied)) if emptied else None
+        return IdentityChange(cls._with(identity, emptied), SocialAuditAction.IDENTITY_CHANGED, details)
+
     # ── Visibility ────────────────────────────────────────────────────
 
     @staticmethod
@@ -420,13 +428,20 @@ class PlantIdentityEngine:
 
     @classmethod
     def imported(
-        cls, row: Mapping[str, Any], *, taken: Collection[str], removed_plants: Collection[str], now: datetime
+        cls,
+        row: Mapping[str, Any],
+        *,
+        taken: Collection[str],
+        removed_plants: Collection[str],
+        photos: Collection[str] = (),
+        now: datetime,
     ) -> dict[str, Any]:
         """A profile from an archive: seen by its garden only, at an address that is free here.
 
         ``taken`` holds the wished addresses that this installation or an earlier row of the archive has. Anybody can
         edit an archive, so a field is taken over by name or not at all. ``removed_plants`` are the plants of the
-        archive that had left their garden.
+        archive that had left their garden, ``photos`` the keys here of the photos the archive has of this plant: a
+        profile photo or title image that is none of them stays behind.
         """
         slug = str(row.get("public_slug") or "")
         if slug in taken or not cls.is_usable_slug(slug):
@@ -434,6 +449,7 @@ class PlantIdentityEngine:
             slug = f"{cls._transliterated(base)[: SLUG_MAX_LENGTH - 7].strip('-') or 'plant'}-{secrets.token_hex(3)}"
         profile: dict[str, Any] = {
             **{name: row[name] for name in _IMPORTED if row.get(name) is not None},
+            **{name: row[name] for name in PHOTO_FIELDS if row.get(name) in photos},
             "public_slug": slug,
             "held_slugs": [slug],
             "slug_history": [],
@@ -496,8 +512,8 @@ class PlantIdentityEngine:
         return PlantIdentity.model_validate({**fields, **changes})
 
 
-#: What a profile from an archive brings along; the rest starts as in a new one. No image before F-41 checks that it
-#: shows this plant, and no consent to a preview: it was given for a link that does not work here.
+#: What a profile from an archive brings along; the rest starts as in a new one. No consent to a preview: it was given
+#: for a link that does not work here.
 _IMPORTED = (
     "_key",
     "tenant_key",

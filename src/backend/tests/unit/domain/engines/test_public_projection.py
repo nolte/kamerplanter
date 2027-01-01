@@ -33,6 +33,7 @@ from app.common.enums import (
 )
 from app.common.locale import SUPPORTED_LOCALES
 from app.domain.engines import public_projection_engine
+from app.domain.engines.public_media_address_engine import PublicImage, PublicMediaAddressEngine
 from app.domain.engines.public_projection_engine import PublicProjectionEngine
 from app.domain.models.plant_event import PAYLOAD_MODELS, SOURCE_TEXT_CLASSES, FieldClass, PlantEvent
 from app.domain.models.plant_identity import IdentityLink, PlantIdentity
@@ -47,7 +48,8 @@ from app.domain.models.public_projection import (
 )
 
 INTERNAL, UNLISTED, PUBLIC = IdentityVisibility
-ENGINE = PublicProjectionEngine(public_profiles_enabled=True)
+ADDRESSES = PublicMediaAddressEngine("a-secret")
+ENGINE = PublicProjectionEngine(public_profiles_enabled=True, image_addresses=ADDRESSES)
 SHOWN = (UNLISTED, PUBLIC)
 EVERYTHING = frozenset(
     {name for model in PAYLOAD_MODELS.values() for name in model.model_fields} | {*SOURCE_TEXT_CLASSES}
@@ -128,6 +130,7 @@ def marked_source(
         common_name="MARK_common",
         cultivar_name="MARK_cultivar",
         removed_on=date(2199, 7, 8),
+        photos=frozenset({identity.avatar_attachment_id, identity.header_attachment_id}),
     )
     return source, marked.marks
 
@@ -182,7 +185,7 @@ def forbidden_in(value: Any) -> set[str]:
             found |= forbidden_in(inner)
     elif isinstance(value, list):
         found = {name for inner in value for name in forbidden_in(inner)}
-    elif isinstance(value, str) and "://" in unquote(value):
+    elif isinstance(value, str) and ("://" in unquote(value) or value.startswith("/")):
         found = {part for text in readings_of(value) for part in FORBIDDEN_IN_VALUES if part in text}
     return found
 
@@ -200,6 +203,8 @@ GOLDEN = {
     "since": "2024-03",
     "location_label": "Hamburg",
     "links": [{"label": "Blog", "url": "https://blog.example/mona"}],
+    "avatar_url": f"/api/v1/public/media/{ADDRESSES.address_of(PublicImage('id_1', 0, 'att_1', 512))}",
+    "header_url": None,
     "lifespan": None,
 }
 
@@ -232,6 +237,7 @@ def profile_source(*, regulated: bool = False, removed_on: date | None = None, *
         common_name="Fensterblatt",
         cultivar_name="Thai Constellation",
         removed_on=removed_on,
+        photos=frozenset({"att_1"}),
     )
 
 
@@ -298,6 +304,63 @@ def test_a_field_added_to_the_profile_or_its_links_stays_private(level) -> None:
     assert "added_later" not in profile.model_dump_json()
 
 
+# ── The pictures (F-41) ───────────────────────────────────────────────
+
+
+def _pictures(source: ProjectionSource) -> tuple[PublicImage, PublicImage]:
+    identity = source.identity
+    avatar, header = identity.avatar_attachment_id, identity.header_attachment_id
+    return PublicImage("id_1", identity.publication_epoch, avatar, 512), PublicImage("id_1", 0, header, 1280)
+
+
+def _with_both(**fields: Any) -> ProjectionSource:
+    source = profile_source(header_attachment_id="att_2", **fields)
+    return replace(source, photos=frozenset({"att_1", "att_2"}))
+
+
+def test_a_picture_is_shown_in_the_size_of_its_place_and_in_no_other() -> None:
+    source = _with_both()
+    avatar, header = _pictures(source)
+    shown = ENGINE.profile(source)
+    assert shown is not None
+    for url, image in ((shown.avatar_url, avatar), (shown.header_url, header)):
+        assert url is not None
+        assert ENGINE.image_at(url.rsplit("/", 1)[1]) == image
+        assert ENGINE.shows_image(source, image)
+    others = [replace(avatar, size=size) for size in (128, 1280)] + [replace(header, size=512)]
+    others += [replace(avatar, publication_epoch=1), replace(avatar, identity_key="id_2")]
+    others += [replace(avatar, attachment_id="att_3")]
+    assert not any(ENGINE.shows_image(source, image) for image in others)
+
+
+def test_a_photo_that_is_none_of_the_plant_has_no_address() -> None:
+    source = replace(_with_both(), photos=frozenset({"att_2"}))
+    shown = ENGINE.profile(source)
+    assert shown is not None
+    assert (shown.avatar_url, shown.header_url is None) == (None, False)
+    assert [ENGINE.shows_image(source, image) for image in _pictures(source)] == [False, True]
+
+
+@pytest.mark.parametrize("level", IdentityVisibility)
+@pytest.mark.parametrize("status", IdentityStatus)
+@pytest.mark.parametrize("regulated", [False, True])
+@pytest.mark.parametrize("enabled", [False, True])
+def test_a_picture_is_shown_exactly_when_its_profile_is(level, status, regulated, enabled) -> None:
+    engine = PublicProjectionEngine(public_profiles_enabled=enabled, image_addresses=ADDRESSES)
+    source = at(_with_both(regulated=regulated), level)
+    source = replace(source, identity=source.identity.model_copy(update={"status": status}))
+    is_shown = engine.profile(source) is not None
+    assert [engine.shows_image(source, image) for image in _pictures(source)] == [is_shown, is_shown]
+
+
+def test_the_preview_names_the_pictures_for_the_garden_beside_the_profile() -> None:
+    preview = ENGINE.profile_at_chosen_level(_with_both(visibility="internal"), PUBLIC)
+    assert (preview.avatar_attachment_id, preview.header_attachment_id) == ("att_1", "att_2")
+    assert not {"att_1", "att_2"} & {*texts_in(preview.profile.model_dump(mode="json"))}
+    hidden = ENGINE.profile_at_chosen_level(_with_both(regulated=True), PUBLIC)
+    assert (hidden.avatar_attachment_id, hidden.header_attachment_id) == (None, None)
+
+
 # ── Whether anything is shown ─────────────────────────────────────────
 
 
@@ -315,7 +378,7 @@ def test_who_is_shown_at_all(level, status, regulated) -> None:
 
 
 def test_with_public_profiles_turned_off_only_the_preview_shows_something() -> None:
-    off = PublicProjectionEngine(public_profiles_enabled=False)
+    off = PublicProjectionEngine(public_profiles_enabled=False, image_addresses=ADDRESSES)
     assert off.profile(profile_source()) is None
     assert _event(engine=off) is None
     assert off.profile_at_chosen_level(profile_source(), PUBLIC).profile == ENGINE.profile(profile_source())

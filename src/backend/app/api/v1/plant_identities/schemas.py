@@ -18,6 +18,7 @@ from app.common.enums import (
     TextHint,
     VisibilityRestriction,
 )
+from app.domain.engines.public_projection_engine import AVATAR_SIZE, HEADER_SIZE
 from app.domain.engines.public_text_rules_engine import TextFinding
 from app.domain.models.plant_identity import (
     MAX_LINKS,
@@ -30,7 +31,7 @@ from app.domain.models.plant_identity import (
     LocationLabel,
     OriginText,
 )
-from app.domain.models.public_projection import PublicProfile
+from app.domain.models.public_projection import ProfilePreview, PublicProfile
 
 _ADDRESS = "3 to 40 characters: lower-case letters, digits and single hyphens. Unique across the installation."
 
@@ -70,10 +71,7 @@ class ConfirmedHint(BaseModel):
 
 
 class IdentityFields(BaseModel):
-    """The fields of a profile. Only those sent are written; `null` empties a field that can be empty.
-
-    There is no field for a profile photo or a title image yet: naming one is refused like any unknown field.
-    """
+    """The fields of a profile. Only those sent are written; `null` empties a field that can be empty."""
 
     model_config = ConfigDict(
         extra="forbid",
@@ -95,6 +93,14 @@ class IdentityFields(BaseModel):
         default=None, description="How closely the profile says where the plant lives. Never `null`; `none` at first."
     )
     location_label: LocationLabel | None = Field(default=None, description="The place as the profile names it.")
+    avatar_attachment_id: str | None = Field(
+        default=None,
+        max_length=254,
+        description="The profile photo: a photo from the plant's gallery or its diary. When creating: the cover photo.",
+    )
+    header_attachment_id: str | None = Field(
+        default=None, max_length=254, description="The title image: a photo from the plant's gallery or its diary."
+    )
     links: list[IdentityLink] | None = Field(
         default=None, max_length=MAX_LINKS, description="Never `null`; `[]` empties it."
     )
@@ -211,8 +217,12 @@ class IdentityPreviewResponse(BaseModel):
                         "since": "2023-04",
                         "location_label": None,
                         "links": [],
+                        "avatar_url": "/api/v1/public/media/Zk3sQmJ1bWVkLW5vdC1hLXJlYWwtYWRkcmVzcw",
+                        "header_url": None,
                         "lifespan": None,
                     },
+                    "member_avatar_url": "/api/v1/t/mein-garten/attachments/01J8Z4/thumbnails/512",
+                    "member_header_url": None,
                 }
             ]
         }
@@ -222,6 +232,10 @@ class IdentityPreviewResponse(BaseModel):
     visibility: IdentityVisibility = Field(description="The level asked about, not the one the profile has.")
     hidden_because: PreviewHiddenReason | None = Field(description="Why the public page would show nothing.")
     profile: PublicProfile | None = Field(description="`null` exactly when `hidden_because` is set.")
+    member_avatar_url: str | None = Field(
+        description="The profile photo for the garden, with sign-in; never part of a public answer."
+    )
+    member_header_url: str | None = Field(description="The title image for the garden; like `member_avatar_url`.")
 
 
 class SlugHistoryResponse(BaseModel):
@@ -256,6 +270,8 @@ class IdentityResponse(BaseModel):
                     "show_lifespan": True,
                     "location_disclosure": "none",
                     "location_label": None,
+                    "avatar_attachment_id": "01J8Z4",
+                    "header_attachment_id": None,
                     "links": [],
                     "language": "de",
                     "og_preview_enabled": False,
@@ -290,6 +306,8 @@ class IdentityResponse(BaseModel):
     show_lifespan: bool
     location_disclosure: LocationDisclosure
     location_label: str | None
+    avatar_attachment_id: str | None = Field(description="The attachment that is the profile photo.")
+    header_attachment_id: str | None = Field(description="The attachment that is the title image.")
     links: list[IdentityLink]
     language: str
     og_preview_enabled: bool
@@ -323,4 +341,17 @@ def identity_to_response(view: IdentityView) -> IdentityResponse:
             "effective_visibility": view.effective_visibility,
             "visibility_restriction": view.restriction,
         }
+    )
+
+
+def preview_to_response(preview: ProfilePreview, tenant_slug: str) -> IdentityPreviewResponse:
+    def for_members(attachment_id: str | None, size: int) -> str | None:
+        return attachment_id and f"/api/v1/t/{tenant_slug}/attachments/{attachment_id}/thumbnails/{size}"
+
+    return IdentityPreviewResponse(
+        visibility=preview.visibility,
+        hidden_because=preview.hidden_because,
+        profile=preview.profile,
+        member_avatar_url=for_members(preview.avatar_attachment_id, AVATAR_SIZE),
+        member_header_url=for_members(preview.header_attachment_id, HEADER_SIZE),
     )

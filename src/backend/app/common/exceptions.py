@@ -349,6 +349,16 @@ class IdentityMissingError(PlanError):
         super().__init__("identity.not_found", "This plant has no profile.", status_code=404)
 
 
+class PublicMediaNotFoundError(PlanError):
+    """404 ``public_media.not_found``: the one answer for every public picture that is not shown (REQ-055 PS-PRI-014).
+
+    It says no reason: which of them applies would tell a stranger what exists.
+    """
+
+    def __init__(self) -> None:
+        super().__init__("public_media.not_found", "There is no such picture.", status_code=404)
+
+
 class IdentityExistsError(PlanError):
     """409 ``identity.already_exists``: a plant has at most one profile (REQ-055 PS-PI-002)."""
 

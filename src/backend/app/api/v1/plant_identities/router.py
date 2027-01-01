@@ -19,6 +19,7 @@ from app.api.v1.plant_identities.schemas import (
     SlugSuggestionsResponse,
     confirmed_findings,
     identity_to_response,
+    preview_to_response,
 )
 from app.api.v1.plant_identities.slug_budget import slug_lookup_budget
 from app.common.auth import (
@@ -127,12 +128,12 @@ def preview_identity(
     like every answer about a garden it is stored by no cache (`Cache-Control: no-store`).
 
     A profile the operator blocked, one of a cannabis plant and the level `internal` have no public view: `profile`
-    is `null` and `hidden_because` says why. Images are not in it yet.
+    is `null` and `hidden_because` says why.
+
+    `profile.avatar_url` and `profile.header_url` are the addresses for the public: they answer 404 until the profile
+    can be seen. The garden shows the same pictures from `member_avatar_url` and `member_header_url`.
     """
-    preview = service.preview(key, visibility, tenant_key=ctx.tenant_key)
-    return IdentityPreviewResponse(
-        visibility=preview.visibility, hidden_because=preview.hidden_because, profile=preview.profile
-    )
+    return preview_to_response(service.preview(key, visibility, tenant_key=ctx.tenant_key), ctx.tenant_slug)
 
 
 @router.post(
@@ -160,7 +161,8 @@ def create_identity(
     409 `identity.slug_taken` with three free addresses when somebody has the one asked for, whoever that is. After
     30 of these answers in an hour 429; a profile created without a wished address counts as one. 409
     `identity.already_exists`, 422 `PLANT_IDENTITY_LIMIT_REACHED`, 422 `PLANT_IDENTITY_ADDRESS_LIMIT_REACHED` while
-    deleted profiles hold as many addresses, 422 `identity.plant_removed` for a plant that left the garden.
+    deleted profiles hold as many addresses, 422 `identity.plant_removed` for a plant that left the garden. 404 also
+    for a picture that is no photo of this plant.
     """
     with slug_lookup_budget(request, proposes=body.public_slug is None):
         view = service.create(key, body.sent(), tenant_key=ctx.tenant_key, actor=user)
@@ -183,6 +185,8 @@ def update_identity(
     service: PlantIdentityService = Depends(get_plant_identity_service),
 ) -> IdentityResponse:
     """Only the fields sent. A new name does not change the address.
+
+    404 for a picture that is no photo of this plant, whether it exists or not.
 
     409 `identity.text_hints` when people outside the garden may see the profile and a changed text may hold an
     address, the name of a person from the garden, a web address that is not one of the links or a term of the

@@ -1,7 +1,6 @@
 """What people outside the garden may see of a plant profile and its events (REQ-055 §23.6, F-40).
 
-Only ``PublicProjectionEngine`` builds these models. A field that is not here cannot leave the garden. Images are
-missing on purpose: their public addresses come with F-41.
+Only ``PublicProjectionEngine`` builds these models. A field that is not here cannot leave the garden.
 """
 
 from __future__ import annotations
@@ -35,6 +34,9 @@ class ProjectionSource:
     common_name: str | None = None
     cultivar_name: str | None = None
     removed_on: date | None = None
+    #: Which of the pictures the profile names are photos of its plant that can be shown (PS-SEC-008). One that is not
+    #: in here is not shown, whatever the profile says.
+    photos: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True)
@@ -72,6 +74,10 @@ class PublicProfile(_Public):
     since: str | None = Field(description="`2024`, `2024-03` or `2024-03-14`, as exact as the garden chose.")
     location_label: str | None = Field(description="The place in the garden's own words; `null` unless it shows one.")
     links: list[PublicLink]
+    avatar_url: str | None = Field(
+        description="Path of the profile photo, at most 512 pixels. It works as long as the profile shows this photo."
+    )
+    header_url: str | None = Field(description="Path of the title image, at most 1280 pixels; like `avatar_url`.")
     lifespan: PublicLifespan | None = Field(description="Only of an archived profile whose plant left the garden.")
 
 
@@ -114,8 +120,14 @@ class PublicEvent(_Public):
 
 @dataclass(frozen=True)
 class ProfilePreview:
-    """What the public page would show at ``visibility``; without a profile, why it would show nothing."""
+    """What the public page would show at ``visibility``; without a profile, why it would show nothing.
+
+    The public addresses in ``profile`` do not work before the profile can be seen. ``avatar_attachment_id`` and
+    ``header_attachment_id`` name the same pictures for the garden, and stand beside ``profile`` for that reason.
+    """
 
     visibility: IdentityVisibility
     profile: PublicProfile | None
     hidden_because: PreviewHiddenReason | None
+    avatar_attachment_id: str | None = None
+    header_attachment_id: str | None = None

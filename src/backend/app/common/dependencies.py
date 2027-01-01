@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Any, Protocol, cast
 
 from arango.database import StandardDatabase
 
+from app.config.constants import DEFAULT_JWT_SECRET_KEY
 from app.config.settings import Settings, settings
 from app.data_access.arango.auth_provider_repository import ArangoAuthProviderRepository
 from app.data_access.arango.bed_history_repository import ArangoBedHistoryRepository
@@ -232,6 +233,7 @@ if TYPE_CHECKING:
     from app.domain.engines.encryption_engine import EncryptionEngine
     from app.domain.engines.erasure_engine import ErasureEngine
     from app.domain.engines.oauth_engine import OAuthEngine
+    from app.domain.engines.public_media_address_engine import PublicMediaAddressEngine
     from app.domain.guards.consent_guard import ConsentGuard
     from app.domain.interfaces.auth_provider import IAuthProvider
     from app.domain.interfaces.observation_repository import IObservationRepository
@@ -293,6 +295,7 @@ if TYPE_CHECKING:
     from app.domain.services.plant_timeline_service import PlantTimelineService
     from app.domain.services.print_service import PrintService
     from app.domain.services.privacy_service import PrivacyService
+    from app.domain.services.public_media_service import PublicMediaService
     from app.domain.services.quarter_climate_service import QuarterClimateService
     from app.domain.services.reference_image_service import ReferenceImageService
     from app.domain.services.retention_service import RetentionService
@@ -1050,7 +1053,27 @@ def get_plant_identity_service() -> PlantIdentityService:
         public_profiles_enabled=False,
         allow_regulated_species=settings.social_allow_regulated_species,
         sign_in_required=settings.kamerplanter_mode != "light",
+        image_addresses=get_public_media_addresses(),
     )
+
+
+def get_public_media_addresses() -> PublicMediaAddressEngine | None:
+    """REQ-055 PS-PRI-014 (F-41) — ``None`` without a secret of this installation, and then no picture is public.
+
+    With the published default, which only ``ALLOW_INSECURE_DEFAULTS`` admits, everybody could make addresses.
+    """
+    from app.domain.engines.public_media_address_engine import PublicMediaAddressEngine
+
+    if settings.jwt_secret_key in ("", DEFAULT_JWT_SECRET_KEY):
+        return None
+    return PublicMediaAddressEngine(settings.jwt_secret_key)
+
+
+def get_public_media_service() -> PublicMediaService:
+    """REQ-055 §17.2 (F-41) — pictures of public profiles for visitors without an account."""
+    from app.domain.services.public_media_service import PublicMediaService
+
+    return PublicMediaService(get_plant_identity_service(), get_attachment_service())
 
 
 def get_plant_event_backfill_service() -> PlantEventBackfillService:

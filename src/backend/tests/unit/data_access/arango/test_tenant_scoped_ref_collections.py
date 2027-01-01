@@ -49,6 +49,7 @@ _MODEL_FOR_COLLECTION: dict[str, str] = {
     "care_events": "CareEvent",
     "pest_image_contributions": "PestImageContribution",
     "pests": "Pest",
+    "plant_identities": "PlantIdentity",  # the photo and the title image (REQ-055, F-41)
     "sites": "Site",  # the plan underlay (REQ-053 GP-FR-033)
     "locations": "Location",  # the bed photos (REQ-053 GP-FR-051); no tenant_key, so scanned unfiltered
 }

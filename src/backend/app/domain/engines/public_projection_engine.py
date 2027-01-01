@@ -27,6 +27,7 @@ from app.common.enums import (
 )
 from app.common.locale import DEFAULT_LOCALE, normalize_locale
 from app.domain.engines.plant_identity_engine import PlantIdentityEngine
+from app.domain.engines.public_media_address_engine import PublicImage, PublicMediaAddressEngine
 from app.domain.models.plant_event import PAYLOAD_MODELS, SOURCE_TEXT_CLASSES, FieldClass, PlantEvent
 from app.domain.models.plant_identity import PlantIdentity
 from app.domain.models.public_projection import (
@@ -45,6 +46,9 @@ _SHOWN_LEVELS = frozenset({IdentityVisibility.UNLISTED, IdentityVisibility.PUBLI
 _SHOWN_STATUSES = frozenset({IdentityStatus.ACTIVE, IdentityStatus.PAUSED, IdentityStatus.ARCHIVED})
 #: PS-PRI-031.
 _AUTOMATIC = frozenset({EventOrigin.SENSOR, EventOrigin.HOME_ASSISTANT, EventOrigin.AUTOMATION, EventOrigin.AI})
+#: PS-PRI-014. The only two sizes that go out, each for its place on the page.
+AVATAR_SIZE, HEADER_SIZE = 512, 1280
+_MEDIA_PATH = "/api/v1/public/media"
 _PRECISION_LENGTH: Mapping[DatePrecision, int] = {
     DatePrecision.YEAR: len("2024"),
     DatePrecision.MONTH: len("2024-03"),
@@ -84,14 +88,26 @@ _TEXTS: Mapping[PlantEventType | PhaseEventLabel, Mapping[str, str]] = {
 class PublicProjectionEngine:
     """What decides for the whole installation is set once; what an answer shows comes with each call."""
 
-    def __init__(self, *, public_profiles_enabled: bool) -> None:
+    def __init__(
+        self, *, public_profiles_enabled: bool, image_addresses: PublicMediaAddressEngine | None = None
+    ) -> None:
+        """Without ``image_addresses`` no profile has pictures."""
         self._public_profiles_enabled = public_profiles_enabled
+        self._image_addresses = image_addresses
 
     # ── For everybody ─────────────────────────────────────────────────
 
     def profile(self, source: ProjectionSource) -> PublicProfile | None:
         """The public view of the profile, or ``None``. The level that applies is decided here, not by the caller."""
         return self._profile(source) if self._is_open(source) else None
+
+    def image_at(self, address: str) -> PublicImage | None:
+        """What a public address was made for. Whether it is shown, and whether it exists, is not known yet."""
+        return self._image_addresses.image_at(address) if self._image_addresses else None
+
+    def shows_image(self, source: ProjectionSource, image: PublicImage) -> bool:
+        """Whether ``profile`` would show exactly this picture now: same profile, epoch, photo, place and size."""
+        return self._is_open(source) and image in (self._avatar(source), self._header(source))
 
     def event(
         self,
@@ -146,10 +162,15 @@ class PublicProjectionEngine:
         being shown does.
         """
         hidden_because = self._hidden_because(source, level)
+        if hidden_because is not None:
+            return ProfilePreview(visibility=level, profile=None, hidden_because=hidden_because)
+        avatar, header = self._avatar(source), self._header(source)
         return ProfilePreview(
             visibility=level,
-            profile=self._profile(source) if hidden_because is None else None,
-            hidden_because=hidden_because,
+            profile=self._profile(source),
+            hidden_because=None,
+            avatar_attachment_id=avatar.attachment_id if avatar else None,
+            header_attachment_id=header.attachment_id if header else None,
         )
 
     @staticmethod
@@ -162,10 +183,9 @@ class PublicProjectionEngine:
 
     # ── What is shown ─────────────────────────────────────────────────
 
-    @classmethod
-    def _profile(cls, source: ProjectionSource) -> PublicProfile:
+    def _profile(self, source: ProjectionSource) -> PublicProfile:
         identity = source.identity
-        since = cls._since(identity)
+        since = self._since(identity)
         shows_place = identity.location_disclosure != LocationDisclosure.NONE
         return PublicProfile(
             display_name=identity.display_name or "",
@@ -178,8 +198,30 @@ class PublicProjectionEngine:
             since=since,
             location_label=identity.location_label if shows_place else None,
             links=[PublicLink(label=link.label, url=link.url) for link in identity.links],
-            lifespan=cls._lifespan(source, since),
+            avatar_url=self._address(self._avatar(source)),
+            header_url=self._address(self._header(source)),
+            lifespan=self._lifespan(source, since),
         )
+
+    @classmethod
+    def _avatar(cls, source: ProjectionSource) -> PublicImage | None:
+        return cls._image(source, source.identity.avatar_attachment_id, AVATAR_SIZE)
+
+    @classmethod
+    def _header(cls, source: ProjectionSource) -> PublicImage | None:
+        return cls._image(source, source.identity.header_attachment_id, HEADER_SIZE)
+
+    @staticmethod
+    def _image(source: ProjectionSource, attachment_id: str | None, size: int) -> PublicImage | None:
+        identity = source.identity
+        if attachment_id is None or attachment_id not in source.photos or identity.key is None:
+            return None
+        return PublicImage(identity.key, identity.publication_epoch, attachment_id, size)
+
+    def _address(self, image: PublicImage | None) -> str | None:
+        if image is None or self._image_addresses is None:
+            return None
+        return f"{_MEDIA_PATH}/{self._image_addresses.address_of(image)}"
 
     @staticmethod
     def _may_show(name: str, classes: Mapping[str, FieldClass], released: Collection[str]) -> bool:
