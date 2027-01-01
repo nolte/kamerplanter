@@ -89,19 +89,20 @@ def users_of(db: _Database, ids: Iterable[str]) -> dict[str, set[str]]:
         grouped.setdefault(row.partition("/")[0], []).append(row)
     found: dict[str, set[str]] = {}
 
-    def note(query: str, **bind_vars: Any) -> None:
-        for row in cast("Cursor", db.aql.execute(query, bind_vars=bind_vars)):
+    def note(rows: Any) -> None:
+        for row in cast("Cursor", rows):
             found.setdefault(row["id"], set()).add(row["by"])
 
     for collection, rows in grouped.items():
         for edge, starts in edges_onto(collection).items():
-            note(_LINKED_FROM, **{"@edge": edge, "ids": rows, "starts": starts, "tree": tree})
+            linked: dict[str, Any] = {"@edge": edge, "ids": rows, "starts": starts, "tree": tree}
+            note(db.aql.execute(_LINKED_FROM, bind_vars=linked))
         keys = [row.partition("/")[2] for row in rows]
         for source, field, target in NAMED_BY_FIELD:
             if target == collection:
                 inside = source in BELOW_A_SPECIES
-                binds = {"field": field, "keys": keys, "target": target, "source": source, "inside": inside}
-                note(_NAMED_FROM, **{"@collection": source, **binds})
+                named: dict[str, Any] = {"@collection": source, "field": field, "keys": keys, "target": target}
+                note(db.aql.execute(_NAMED_FROM, bind_vars={**named, "source": source, "inside": inside}))
     return found
 
 

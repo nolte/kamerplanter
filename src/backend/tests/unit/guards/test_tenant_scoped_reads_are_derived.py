@@ -1102,6 +1102,11 @@ EXCLUSIONS: dict[tuple[str, str], Exclusion] = {
     ("ArangoTenantExportRequestRepository", "list_stale_active"): Exclusion(
         "system", "the hourly beat ends export runs of every tenant whose heartbeat is stale (#2138)"
     ),
+    ("ArangoTenantErasureExecutor", "run_tenant_erasure"): Exclusion(
+        "system",
+        "deletes the one tenant its plan names; the species it reads beyond that are the rows above and the users of "
+        "what hangs on the tenant's own ones, and they decide only what stays (F-62, #3393)",
+    ),
     ("ArangoTenantErasureRepository", "list_due"): Exclusion(
         "system", "the daily tenant-erasure retry beat walks every open deletion record (#1769)"
     ),

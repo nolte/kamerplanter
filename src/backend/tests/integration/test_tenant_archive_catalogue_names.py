@@ -221,7 +221,8 @@ def test_an_edge_to_a_shared_species_nothing_else_refers_to_stays_behind(source,
     assert notes == []
     assert f"Capsicum {B}" not in repr(_parts(archive))
     newest = max(source.collection("tenant_export_requests"), key=lambda row: row["requested_at"])
-    assert newest["counts"]["omitted_edges"] == 1
+    # Companions are stored in both directions, so the other garden may have written it: not counted (F-62).
+    assert "omitted_edges" not in newest["counts"]
     _imported(target, archive, tmp_path)
 
 

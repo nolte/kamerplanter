@@ -79,6 +79,11 @@ EDGE_ALLOWLIST: dict[str, str] = {
     ),
     "post_harvest_repository:ArangoPostHarvestRepository.delete_batch": _RESIDUAL,
     "sensor_repository:ArangoSensorRepository.delete": _RESIDUAL,
+    "species_repository:ArangoSpeciesRepository.delete": (
+        "a garden's own species goes through own_species_deletion.delete_own_species, which cuts edges_touching() of "
+        "everything it removes (test_own_species_deletion.py); only a shared one is deleted bare: "
+        + _CATALOGUE_RESIDUAL
+    ),
     "species_repository:ArangoSpeciesRepository.delete_cultivar": _CATALOGUE_RESIDUAL,
     "substrate_repository:ArangoSubstrateRepository.delete_batch": _RESIDUAL,
     "tank_repository:ArangoTankRepository.delete": _RESIDUAL,
@@ -108,9 +113,17 @@ REFERENCE_DECISIONS: dict[tuple[str, str], str] = {
     ),
     ("recurring_task_templates", "task_templates"): _REIMPORT_REFUSED,
     ("template_key", "task_templates"): _REIMPORT_REFUSED,
-    ("to_phase_key", "growth_phases"): (
-        "the export leaves out a rule whose second phase it does not carry and counts it as "
-        "skipped:phase_transition_rules, so no archive holds the key (F-62, #3393)"
+    **dict.fromkeys(
+        (
+            ("matched_species_key", "species"),
+            ("recommended_species_keys", "species"),
+            ("results.matched_species_key", "species"),
+            ("rotation_entry.species_key", "species"),
+            ("species_key", "species"),
+            ("species_keys", "species"),
+        ),
+        "pre-existing: deleting a species refuses nothing while a plant, a run or a plan names it, seen since the "
+        "delete has its own method (F-62, #3393); whether it has to refuse is not decided",
     ),
 }
 

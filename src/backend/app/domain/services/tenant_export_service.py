@@ -1066,7 +1066,8 @@ class TenantExportService:
         """How many of the edges left out are this garden's, or the catalogue's: never another garden's (F-62).
 
         Another garden that was granted a species hangs its runs and cultivars on it. Their number would tell this
-        garden how much the other one uses the species.
+        garden how much the other one uses the species. Two species that go together are joined in both directions,
+        whoever said so, so such a pair counts for nobody.
         """
         shareable = TenantExportEngine.HYBRID_CATALOGUES | TenantExportEngine.global_catalogues()
         shareable |= TenantExportEngine.owned_by_species()

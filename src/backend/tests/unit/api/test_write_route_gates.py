@@ -2533,7 +2533,7 @@ def control_dict_loop(repos: dict[str, InventedRepository]):
 
 
 #: The genuine-gap ceiling of `test_the_unresolved_receiver_count_does_not_grow` (#2039, #3144, #3148); baseline 2217.
-_GENUINE_UNRESOLVED_CEILING = 2366
+_GENUINE_UNRESOLVED_CEILING = 2385
 
 
 class TestTheDetectorTypesWhatIsWrittenDown:
@@ -3924,6 +3924,9 @@ class TestPersistingReadsAreSweptLikeWrites:
         None of the 8 is a write that hides: ``get`` on an archive row, ``isoformat``, ``rstrip`` and
         ``dict.fromkeys``, the limiter's window reading, the injected question which garden a profile belongs to, a
         refusal called from a nested function, and v0125's call of the index helper the start uses too.
+
+        Raised by 19 on 2027-01-01 (F-62), without headroom: 2365 before, 2384 after. All 19 are str, dict and set
+        methods on row ids (``row.partition``, ``known.get``); none of them is a call to a repository.
         """
         assert genuine_unresolved_call_count() < _GENUINE_UNRESOLVED_CEILING, (
             f"{genuine_unresolved_call_count()} attribute calls resolve to no receiver type and no external "
