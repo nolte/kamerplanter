@@ -50,7 +50,7 @@ def _site_response(site: Site, service: SiteService) -> SiteResponse:
 def _hardiness_response(site: Site, zone_doc: HardinessZone | None) -> SiteHardinessResponse:
     return SiteHardinessResponse(
         site_key=site.key or "",
-        hardiness_zone=site.hardiness_zone,
+        hardiness_zone=site.effective_hardiness_zone,
         hardiness_zone_source=site.hardiness_zone_source,
         hardiness_zone_resolved_at=site.hardiness_zone_resolved_at,
         mean_annual_minimum_c=site.mean_annual_minimum_c,
@@ -129,6 +129,7 @@ def create_site(
     """Create a site for the tenant.
 
     `soil_water_capacity_default_mm_per_dm` set on create needs the lead role (403 otherwise; REQ-037 v1.6).
+    A hardiness zone in `hardiness_zone` or `climate_zone` is stored in both with the source `manual` (REQ-039 §2).
     """
     site = Site(**body.model_dump(), tenant_key=ctx.tenant_key)
     created = service.create_site(site, role=ctx.role)
@@ -142,7 +143,12 @@ def update_site(
     ctx: TenantContext = Depends(require_permission(ResourceType.SITE, Action.UPDATE)),
     service: SiteService = Depends(get_site_service),
 ):
-    """Update a site, preserving its resolved hardiness zone unless overridden.
+    """Update a site, preserving its derived hardiness zone unless another one is chosen.
+
+    Hardiness zone (REQ-039 §2): `hardiness_zone`, or a changed zone label (`1a` to `13b`) in `climate_zone`, becomes
+    the site's zone with the source `manual`. An empty `climate_zone` where one was stored clears the zone, as does an
+    empty `climate_zone` sent with `hardiness_zone: null`. A body without the two fields, or with the stored
+    `climate_zone`, keeps zone and source. Other text in `climate_zone` is stored as text and never becomes a zone.
 
     `soil_water_capacity_default_mm_per_dm` (REQ-037 v1.6, F-29) is lead only: setting, changing or clearing it
     (`null`) without the lead role is 403; the stored value sent back unchanged is not refused, and a body without
@@ -152,19 +158,7 @@ def update_site(
     and day only. A body without the key keeps the stored date; `null` clears it, and the last and first frost then
     return to the reference value of the site's hardiness zone if it has one.
     """
-    existing = service.get_site(key, tenant_key=ctx.tenant_key)
     site = Site(**body.model_dump(), tenant_key=ctx.tenant_key)
-    # REQ-039: ``SiteCreate`` carries no hardiness provenance fields. When the
-    # caller does not set a manual zone, preserve the existing resolution so a
-    # routine site edit never clobbers a derived zone / flips its source to
-    # ``manual``; when a manual zone IS supplied, mark it as such.
-    if body.hardiness_zone is None:
-        site.hardiness_zone = existing.hardiness_zone
-        site.hardiness_zone_source = existing.hardiness_zone_source
-        site.hardiness_zone_resolved_at = existing.hardiness_zone_resolved_at
-        site.mean_annual_minimum_c = existing.mean_annual_minimum_c
-    else:
-        site.hardiness_zone_source = "manual"
     updated = service.update_site(
         key,
         site,
@@ -172,6 +166,7 @@ def update_site(
         role=ctx.role,
         keep_soil_water_capacity_default="soil_water_capacity_default_mm_per_dm" not in body.model_fields_set,
         frost_dates_sent=body.model_fields_set,
+        zone_fields_sent=body.model_fields_set,
     )
     return _site_response(updated, service)
 
@@ -219,7 +214,7 @@ def resolve_site_hardiness_zone(
     ``grower`` role — a ``viewer`` cannot trigger a zone derivation (SEC-001).
     """
     site = service.resolve_for_site(key, tenant_key=ctx.tenant_key, force=force, fetch_if_missing=True)
-    return _hardiness_response(site, service.catalog_entry(site.hardiness_zone))
+    return _hardiness_response(site, service.catalog_entry(site.effective_hardiness_zone))
 
 
 @router.get("/{key}/location-tree", response_model=list[LocationTreeNode])

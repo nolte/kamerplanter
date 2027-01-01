@@ -61,6 +61,8 @@ FrostDateSource = Literal["manual", "zone"]
 
 #: ``<number><a|b>`` USDA half-zone label.
 _HARDINESS_ZONE_PATTERN = re.compile(r"^\d{1,2}[ab]$")
+#: The zones there are, ``1a`` to ``13b``: what text in the free-text ``climate_zone`` must be to count as a zone.
+_KNOWN_ZONE_PATTERN = re.compile(r"(?:[1-9]|1[0-3])[ab]")
 
 # ── Garden-plan defaults (REQ-053) ──────────────────────────────────────────
 
@@ -824,8 +826,8 @@ class Location(BaseModel):
 
 
 def is_hardiness_zone_label(value: str) -> bool:
-    """Whether *value* is a USDA half-zone label like ``7a`` (``Site.climate_zone`` is free text)."""
-    return _HARDINESS_ZONE_PATTERN.match(value) is not None
+    """Whether *value* is a USDA half-zone label, ``1a`` to ``13b`` (``Site.climate_zone`` is free text)."""
+    return _KNOWN_ZONE_PATTERN.fullmatch(value) is not None
 
 
 class Site(BaseModel):
@@ -835,9 +837,9 @@ class Site(BaseModel):
     type: SiteType = SiteType.INDOOR
     gps_coordinates: tuple[float, float] | None = None
     #: Legacy free-text climate zone (REQ-002). REQ-039 introduces the structured
-    #: ``hardiness_zone`` below; both are kept in sync so legacy consumers keep
-    #: reading ``climate_zone`` while the winter-hardiness ampel prefers the
-    #: derived zone.
+    #: ``hardiness_zone`` below. ``SiteService`` and ``HardinessZoneService`` keep both in
+    #: sync on every write (``app.domain.engines.site_hardiness_zone``, #3517); free text
+    #: stays beside the zone. Read the zone through :attr:`effective_hardiness_zone`.
     climate_zone: str = ""
     #: Manually maintained unless ``plan.boundary`` is set — then derived from it (REQ-053 §20.2).
     total_area_m2: float = Field(default=0.0, ge=0)
@@ -878,6 +880,16 @@ class Site(BaseModel):
     updated_at: datetime | None = None
 
     model_config = {"populate_by_name": True}
+
+    @property
+    def effective_hardiness_zone(self) -> str | None:
+        """The structured zone, else a zone label in ``climate_zone`` (a site stored before #3517, an import).
+
+        ``climate_zone`` is free text; anything that is not a zone label counts as no zone.
+        """
+        if self.hardiness_zone:
+            return self.hardiness_zone
+        return self.climate_zone if is_hardiness_zone_label(self.climate_zone) else None
 
     @property
     def effective_sun_class_thresholds(self) -> SunClassThresholds:

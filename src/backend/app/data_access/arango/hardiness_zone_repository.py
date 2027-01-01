@@ -75,3 +75,7 @@ class ArangoHardinessZoneRepository(BaseArangoRepository[HardinessZone]):
             to_id,
             data={"source": source, "resolved_at": resolved_at.isoformat()},
         )
+
+    def unassign_site(self, site_key: str) -> None:
+        """Remove the site's ``located_in_zone`` edge: the site has no zone (any more)."""
+        self.delete_edges(col.LOCATED_IN_ZONE, from_id=f"{col.SITES}/{site_key}")
