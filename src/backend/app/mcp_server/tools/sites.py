@@ -76,8 +76,9 @@ class CreateSite(WriteToolBase):
 _MAX_LIST_LIMIT = 100
 #: The timezone a site is stored with when nobody chose one (model, request schema and site form alike).
 _DEFAULT_TIMEZONE = Site.model_fields["timezone"].default
-#: Water values the model and the form store as 0 when nobody entered them.
+#: Tap water values the model or the form stores as 0 when nobody entered them (the form for an emptied EC).
 _ZERO_IS_UNSET: tuple[str, ...] = (
+    "ec_ms",
     "alkalinity_ppm",
     "gh_ppm",
     "calcium_ppm",
@@ -96,14 +97,18 @@ def _iso(value: date | None) -> str | None:
     return value.isoformat() if value is not None else None
 
 
+def _is_form_preset(profile: TapWaterProfile | RoWaterProfile, preset: TapWaterProfile | RoWaterProfile) -> bool:
+    """Whether EC and pH are still the form's starting values, whatever else was entered beside them."""
+    return (profile.ec_ms, profile.ph) == (preset.ec_ms, preset.ph)
+
+
 def _tap_water(profile: TapWaterProfile) -> dict[str, Any]:
     """The tap water values. ``source_note`` stays out: free text that usually names the local water supplier."""
     return {
-        "ec_ms": profile.ec_ms,
         "ph": profile.ph,
         **{field: getattr(profile, field) or None for field in _ZERO_IS_UNSET},
         "measurement_date": _iso(profile.measurement_date),
-        "is_form_preset": profile == TAP_WATER_FORM_PRESET,
+        "is_form_preset": _is_form_preset(profile, TAP_WATER_FORM_PRESET),
     }
 
 
@@ -111,7 +116,7 @@ def _ro_water(profile: RoWaterProfile) -> dict[str, Any]:
     return {
         "ec_ms": _stored(profile, "ec_ms"),
         "ph": _stored(profile, "ph"),
-        "is_form_preset": profile == RO_WATER_FORM_PRESET,
+        "is_form_preset": _is_form_preset(profile, RO_WATER_FORM_PRESET),
     }
 
 
@@ -129,7 +134,8 @@ def _site_detail(site: Site) -> dict[str, Any]:
     Left out because they say where somebody lives (#3514): ``gps_coordinates`` (only whether they are set),
     ``climate_zone`` (free text; a zone label in it is reported as ``hardiness_zone``), ``mean_annual_minimum_c``
     (computed for the exact coordinates), ``weather_source_priority``, the garden plan with its underlay picture
-    and parcel label, and the ``source_note`` of the tap water.
+    and parcel label, and the ``source_note`` of the tap water. Left out because no agent needs them yet: the soil
+    water capacity default and the sun, reach and window thresholds.
     """
     zone = site.effective_hardiness_zone
     timezone = _stored(site, "timezone")
@@ -188,7 +194,7 @@ class GetSite(ToolBase):
     """Return one site: type, area, hardiness zone, frost dates, water profile; null = not stored, do not assume it.
 
     Only the first line reaches the client. Frost dates count by month and day only; a water profile with
-    ``is_form_preset`` holds the values the form starts with, most likely not a measurement.
+    ``is_form_preset`` holds the EC and pH the form starts with, most likely not a measurement.
     """
 
     class Input(TenantToolInput):

@@ -256,9 +256,10 @@ Because the role applies per garden, the same key can write in your own garden a
 
 `get_site` tells what you entered apart from what nobody entered:
 
-- **`null` means: not stored.** An agent should then ask instead of assuming a value. This also covers an area of `0` and ion values of `0` in the tap water (alkalinity, general hardness, calcium, magnesium, chlorine, chloramine): Kamerplanter stores `0` when the field was left empty.
-- **`is_form_preset: true`** on a water profile means it holds exactly the values the form starts with. Most likely nobody measured them.
+- **`null` means: not stored.** An agent should then ask instead of assuming a value. This also covers an area of `0` and tap water values of `0` (EC, alkalinity, general hardness, calcium, magnesium, chlorine, chloramine): Kamerplanter stores `0` when the field was left empty.
+- **`is_form_preset: true`** on a water profile means EC and pH are still the values the form starts with. Most likely nobody measured them, even if you entered other values beside them.
 - **`timezone_is_default: true`** means the timezone is `UTC`, as on every new site.
+- **Not marked** are the type `indoor` and "no RO system" (`has_ro_system: false`). These are presets of the form as well, which perhaps nobody chose on purpose.
 - **Frost dates** count by month and day. Their origin is `manual` (entered), `zone` (reference value of the hardiness zone) or `null` (unknown).
 
 !!! info "Where you live stays in Kamerplanter"

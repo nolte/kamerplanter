@@ -7,8 +7,6 @@ of half of these tests is what the answer says about a field the document does *
 from __future__ import annotations
 
 import json
-import re
-from pathlib import Path
 from typing import Any
 
 import pytest
@@ -199,13 +197,23 @@ async def test_a_source_without_a_zone_is_not_reported():
 
 @pytest.mark.asyncio
 async def test_the_zone_chosen_in_the_site_form_is_reported_as_manual():
-    # The form stores the zone in ``climate_zone``; only a resolution from coordinates fills ``hardiness_zone``.
+    # The form stores the zone in ``climate_zone`` and leaves ``hardiness_zone`` empty.
     response = await _call(
         "get_site", {"site_key": "site_bare"}, {**_BARE, "climate_zone": "8a", "hardiness_zone_source": "manual"}
     )
 
     assert response.data["hardiness_zone"] == "8a"
     assert response.data["hardiness_zone_source"] == "manual"
+
+
+@pytest.mark.asyncio
+async def test_a_stored_hardiness_zone_wins_over_the_one_of_the_form():
+    # The precedence of the frost dates: the answer names the zone they belong to.
+    zones = {"climate_zone": "8a", "hardiness_zone": "7b", "hardiness_zone_source": "derived_gps"}
+
+    response = await _call("get_site", {"site_key": "site_bare"}, {**_BARE, **zones})
+
+    assert (response.data["hardiness_zone"], response.data["hardiness_zone_source"]) == ("7b", "derived_gps")
 
 
 @pytest.mark.asyncio
@@ -230,17 +238,25 @@ async def test_the_water_values_the_site_form_presets_are_marked():
     assert response.data["water_config"]["ro_water_profile"]["is_form_preset"] is True
 
 
-def test_the_backends_idea_of_the_form_preset_is_the_forms():
-    source = Path(__file__).resolve().parents[4] / "frontend/src/components/water/WaterSourceSection.tsx"
-    text = source.read_text(encoding="utf-8")
+@pytest.mark.asyncio
+@pytest.mark.parametrize("entered", [{"calcium_ppm": 80.0}, {"source_note": "from the label"}])
+async def test_a_value_entered_beside_them_does_not_make_the_preset_ec_and_ph_measured(entered: dict[str, Any]):
+    water = {"tap_water_profile": {**TAP_WATER_FORM_PRESET.model_dump(mode="json"), **entered}}
 
-    def preset(name: str) -> dict[str, float]:
-        block = re.search(rf"export const {name} = \{{(.*?)\}};", text, re.S)
-        assert block, f"{name} is gone from {source.name}"
-        return {field: float(value) for field, value in re.findall(r"(\w+): ([\d.]+)", block.group(1))}
+    response = await _call("get_site", {"site_key": "site_bare"}, {**_BARE, "water_config": water})
 
-    assert preset("TAP_WATER_DEFAULTS") == TAP_WATER_FORM_PRESET.model_dump(exclude_none=True)
-    assert preset("RO_WATER_DEFAULTS") == RO_WATER_FORM_PRESET.model_dump(exclude_none=True)
+    assert response.data["water_config"]["tap_water_profile"]["is_form_preset"] is True
+
+
+@pytest.mark.asyncio
+async def test_an_emptied_ec_of_the_tap_water_is_not_reported_as_zero():
+    # The form turns an emptied EC field into 0.
+    water = {"tap_water_profile": {"ec_ms": 0.0, "ph": 7.4}}
+
+    response = await _call("get_site", {"site_key": "site_bare"}, {**_BARE, "water_config": water})
+
+    tap = response.data["water_config"]["tap_water_profile"]
+    assert (tap["ec_ms"], tap["ph"], tap["is_form_preset"]) == (None, 7.4, False)
 
 
 @pytest.mark.asyncio

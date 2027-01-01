@@ -256,9 +256,10 @@ Weil die Rolle je Garten gilt, kann derselbe Key in deinem eigenen Garten schrei
 
 `get_site` unterscheidet, was du eingetragen hast, von dem, was niemand eingetragen hat:
 
-- **`null` heißt: nicht gespeichert.** Ein Agent soll dann nachfragen und keinen Wert annehmen. Das gilt auch für eine Fläche von `0` und für Ionenwerte des Leitungswassers von `0` (Alkalinität, Gesamthärte, Calcium, Magnesium, Chlor, Chloramin): Kamerplanter speichert `0`, wenn das Feld leer blieb.
-- **`is_form_preset: true`** an einem Wasserprofil heißt: Dort stehen genau die Werte, mit denen das Formular beginnt. Meist hat sie niemand gemessen.
+- **`null` heißt: nicht gespeichert.** Ein Agent soll dann nachfragen und keinen Wert annehmen. Das gilt auch für eine Fläche von `0` und für Leitungswasserwerte von `0` (EC, Alkalinität, Gesamthärte, Calcium, Magnesium, Chlor, Chloramin): Kamerplanter speichert `0`, wenn das Feld leer blieb.
+- **`is_form_preset: true`** an einem Wasserprofil heißt: EC und pH sind noch die Werte, mit denen das Formular beginnt. Meist hat sie niemand gemessen, auch wenn du andere Werte daneben eingetragen hast.
 - **`timezone_is_default: true`** heißt: Die Zeitzone ist `UTC`, wie bei jedem neuen Standort.
+- **Ohne Kennzeichen** bleiben der Typ `indoor` und „keine Osmoseanlage“ (`has_ro_system: false`). Auch das sind Vorgaben des Formulars, die vielleicht niemand bewusst gewählt hat.
 - **Frostdaten** zählen nach Monat und Tag. Ihre Herkunft ist `manual` (eingetragen), `zone` (Richtwert der Winterhärtezone) oder `null` (unbekannt).
 
 !!! info "Dein Wohnort bleibt in Kamerplanter"
