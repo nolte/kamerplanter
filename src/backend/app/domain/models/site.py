@@ -134,6 +134,12 @@ class SiteWaterConfig(BaseModel):
     ro_water_profile: RoWaterProfile | None = None
 
 
+#: What the site form puts into the water fields before anybody types (``WaterSourceSection.tsx``). It is saved with
+#: every site, so a stored profile equal to it is most likely nobody's measurement.
+TAP_WATER_FORM_PRESET = TapWaterProfile(ec_ms=0.3, ph=7.0)
+RO_WATER_FORM_PRESET = RoWaterProfile(ec_ms=0.02, ph=6.5)
+
+
 #: Largest pixel coordinate or pixel distance an underlay calibration may name (REQ-053 GP-FR-033). A photograph
 #: the pipeline admits is far smaller (decode ceiling, NFR-013); the bound keeps a hostile number out of the maths.
 MAX_UNDERLAY_PX = 100_000.0
@@ -878,6 +884,16 @@ class Site(BaseModel):
     updated_at: datetime | None = None
 
     model_config = {"populate_by_name": True}
+
+    @property
+    def effective_hardiness_zone(self) -> str | None:
+        """The structured zone, else the one chosen in the site form, which stores it in ``climate_zone``.
+
+        ``climate_zone`` is free text; anything that is not a zone label counts as no zone.
+        """
+        if self.hardiness_zone:
+            return self.hardiness_zone
+        return self.climate_zone if is_hardiness_zone_label(self.climate_zone) else None
 
     @property
     def effective_sun_class_thresholds(self) -> SunClassThresholds:

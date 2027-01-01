@@ -29,7 +29,6 @@ from app.domain.models.site import (
     SiteConditions,
     SiteWaterConfig,
     Slot,
-    is_hardiness_zone_label,
 )
 from app.domain.services.fields_kept_on_edit import keep_stored_fields
 from app.domain.services.lead_only_settings import (
@@ -316,8 +315,8 @@ class SiteService:
 
     def _zone_of(self, site: Site) -> HardinessZone | None:
         """The catalog entry of the site's zone: the structured one, else the zone chosen in the site form."""
-        label = site.hardiness_zone or site.climate_zone
-        if self._zone_catalog is None or not is_hardiness_zone_label(label):
+        label = site.effective_hardiness_zone
+        if self._zone_catalog is None or label is None:
             return None
         return self._zone_catalog(label)
 
