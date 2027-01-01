@@ -24,6 +24,7 @@ from app.common.exceptions import (
     IdentityPublicProfilesDisabledError,
     IdentityRegulatedSpeciesError,
     IdentitySlugTakenError,
+    IdentityTextHintsError,
     PlantIdentityAddressLimitError,
     WriteConflictError,
 )
@@ -31,15 +32,19 @@ from app.common.log_privacy import log_tenant
 from app.common.tenant_guard import verify_tenant_ownership
 from app.common.types import PlantInstanceKey, SpeciesKey, TenantKey
 from app.domain.engines.plant_identity_engine import SUGGESTIONS, PlantIdentityEngine
+from app.domain.engines.public_projection_engine import PublicProjectionEngine
+from app.domain.engines.public_text_rules_engine import Phrases, PublicTextRulesEngine
+from app.domain.interfaces.membership_repository import IMembershipRepository
 from app.domain.interfaces.plant_identity_repository import IPlantIdentityRepository
 from app.domain.interfaces.plant_instance_repository import IPlantInstanceRepository
 from app.domain.interfaces.species_repository import ISpeciesRepository
 from app.domain.models.plant_identity import IdentityChange, IdentityRow, IdentityView, PlantIdentity
 from app.domain.models.plant_instance import PlantInstance
+from app.domain.models.public_projection import ProfilePreview, ProjectionSource
 from app.domain.models.species_names import localized_vernacular_name
 from app.domain.models.user import User
 from app.domain.services.entitlement_service import EntitlementService
-from app.domain.services.species_visibility import readable_species
+from app.domain.services.species_visibility import readable_cultivar, readable_species
 from app.domain.services.step_up_service import StepUpVerifier, echo_matches
 
 logger = structlog.get_logger(__name__)
@@ -56,9 +61,12 @@ class PlantIdentityService:
         repo: IPlantIdentityRepository,
         plant_repo: IPlantInstanceRepository,
         species_repo: ISpeciesRepository,
+        membership_repo: IMembershipRepository,
         entitlements: EntitlementService,
         step_up_verifier: StepUpVerifier,
         *,
+        blocked_terms: Phrases,
+        app_base_url: str,
         public_profiles_enabled: bool,
         allow_regulated_species: bool,
         sign_in_required: bool,
@@ -66,8 +74,11 @@ class PlantIdentityService:
         self._repo = repo
         self._plants = plant_repo
         self._species = species_repo
+        self._memberships = membership_repo
         self._entitlements = entitlements
         self._step_up_verifier = step_up_verifier
+        self._blocked_terms = blocked_terms
+        self._app_base_url = app_base_url
         self._public_profiles_enabled = public_profiles_enabled
         self._allow_regulated = allow_regulated_species
         self._sign_in_required = sign_in_required
@@ -80,6 +91,33 @@ class PlantIdentityService:
         if row is None:
             raise IdentityMissingError
         return self._view(row)
+
+    def preview(
+        self, plant_key: PlantInstanceKey, visibility: IdentityVisibility, *, tenant_key: TenantKey
+    ) -> ProfilePreview:
+        """What the public page would show at ``visibility``, whatever level the profile has now (§23.1).
+
+        That no page exists yet, or that the operator has turned them off, does not empty a preview. What keeps the
+        profile itself from being shown does.
+        """
+        plant = self._own_plant(plant_key, tenant_key)
+        row = self._repo.get_for_plant(plant_key, tenant_key=tenant_key)
+        if row is None:
+            raise IdentityMissingError
+        cultivar = readable_cultivar(self._species, plant.cultivar_key, tenant_key) if plant.cultivar_key else None
+        source = ProjectionSource(
+            identity=row.identity,
+            is_regulated=self._restriction(row) == VisibilityRestriction.REGULATED_SPECIES,
+            scientific_name=row.scientific_name,
+            common_name=self._common_name(plant.species_key, tenant_key, row.identity.language),
+            cultivar_name=cultivar.name if cultivar else None,
+            removed_on=plant.removed_on,
+        )
+        return ProfilePreview(
+            visibility=visibility,
+            profile=PublicProjectionEngine.profile(source, visibility),
+            hidden_because=PublicProjectionEngine.hidden_because(source, visibility),
+        )
 
     def list_window(
         self,
@@ -150,12 +188,24 @@ class PlantIdentityService:
         raise AssertionError("unreachable")  # pragma: no cover
 
     def update(
-        self, plant_key: PlantInstanceKey, values: Mapping[str, Any], *, tenant_key: TenantKey, actor: User
+        self,
+        plant_key: PlantInstanceKey,
+        values: Mapping[str, Any],
+        *,
+        confirm_hints: bool = False,
+        tenant_key: TenantKey,
+        actor: User,
     ) -> IdentityView:
-        """Set exactly the fields sent; ``None`` empties one. The address stays (PS-PI-011)."""
+        """Set exactly the fields sent; ``None`` empties one. The address stays (PS-PI-011).
+
+        Raises:
+            IdentityTextHintsError: people outside the garden may see the profile, a changed text has a hint and
+                ``confirm_hints`` is not set.
+        """
         return self._change(
             plant_key,
             lambda row: PlantIdentityEngine.change_fields(row.identity, values),
+            confirm_hints=confirm_hints,
             tenant_key=tenant_key,
             actor=actor,
         )
@@ -190,10 +240,16 @@ class PlantIdentityService:
         visibility: IdentityVisibility,
         *,
         allow_indexing: bool,
+        confirm_hints: bool = False,
         tenant_key: TenantKey,
         actor: User,
     ) -> IdentityView:
-        """Choose who may see the profile. Refused above ``internal`` for cannabis and while no page exists."""
+        """Choose who may see the profile. Refused above ``internal`` for cannabis and while no page exists.
+
+        Raises:
+            IdentityTextHintsError: more people would see the profile, one of its texts has a hint and
+                ``confirm_hints`` is not set.
+        """
 
         def changed(row: IdentityRow) -> IdentityChange:
             if visibility != IdentityVisibility.INTERNAL:
@@ -202,7 +258,7 @@ class PlantIdentityService:
                 row.identity, visibility, allow_indexing=allow_indexing, now=now_utc()
             )
 
-        return self._change(plant_key, changed, tenant_key=tenant_key, actor=actor)
+        return self._change(plant_key, changed, confirm_hints=confirm_hints, tenant_key=tenant_key, actor=actor)
 
     def set_status(
         self, plant_key: PlantInstanceKey, status: IdentityStatus, *, tenant_key: TenantKey, actor: User
@@ -265,11 +321,18 @@ class PlantIdentityService:
         plant_key: PlantInstanceKey,
         change: Callable[[IdentityRow], IdentityChange],
         *,
+        confirm_hints: bool = False,
         tenant_key: TenantKey,
         actor: User,
     ) -> IdentityView:
         self._own_plant(plant_key, tenant_key)
-        return self._view(self._repo.change(plant_key, change, tenant_key=tenant_key, actor_key=actor.key or ""))
+        asked = change if confirm_hints else partial(self._without_hints, change)
+        return self._view(self._repo.change(plant_key, asked, tenant_key=tenant_key, actor_key=actor.key or ""))
+
+    def _without_hints(self, change: Callable[[IdentityRow], IdentityChange], row: IdentityRow) -> IdentityChange:
+        changed = change(row)
+        self._refuse_hints(row.identity, changed)
+        return changed
 
     def _own_plant(self, plant_key: PlantInstanceKey, tenant_key: TenantKey) -> PlantInstance:
         """A plant of another garden answers like one that does not exist."""
@@ -297,6 +360,28 @@ class PlantIdentityService:
                 raise IdentityRegulatedSpeciesError
             case VisibilityRestriction.PUBLIC_PROFILES_DISABLED:
                 raise IdentityPublicProfilesDisabledError
+
+    def _refuse_hints(self, before: PlantIdentity, change: IdentityChange) -> None:
+        """PS-SOC-072, for every change: of all texts when more people would see them, else of those that changed.
+
+        Everybody in the garden is told of a hint, and nobody which word it is about.
+        """
+        identity, details = change.identity, change.details
+        if details is None or identity.visibility == IdentityVisibility.INTERNAL:
+            return
+        is_raised = PlantIdentityEngine.is_raise(before.visibility, identity.visibility)
+        texts = PublicTextRulesEngine.texts_of(identity, None if is_raised else details.fields or ())
+        if not texts:
+            return
+        findings = PublicTextRulesEngine.findings(
+            texts,
+            links=identity.links,
+            own_address=f"{self._app_base_url.rstrip('/')}/p/{identity.address}",
+            people=Phrases.of_people(self._memberships.active_people_names(tenant_key=identity.tenant_key)),
+            blocked=self._blocked_terms,
+        )
+        if findings:
+            raise IdentityTextHintsError((finding.field, finding.hint) for finding in findings)
 
     def _view(self, row: IdentityRow) -> IdentityView:
         restriction = self._restriction(row)

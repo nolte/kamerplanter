@@ -10,6 +10,7 @@ from app.api.v1.auth.router import limiter, user_rate_limit_key
 from app.api.v1.plant_identities.schemas import (
     IdentityCreate,
     IdentityDelete,
+    IdentityPreviewResponse,
     IdentityResponse,
     IdentitySlugChange,
     IdentityStatusChange,
@@ -108,6 +109,29 @@ def get_identity(
     return identity_to_response(service.get(key, tenant_key=ctx.tenant_key))
 
 
+@router.get(
+    f"{_ONE}/preview", response_model=IdentityPreviewResponse, summary="Preview the public page of a plant profile"
+)
+def preview_identity(
+    key: PlantKey,
+    visibility: Annotated[
+        IdentityVisibility, Query(description="The level to preview; the profile need not have it.")
+    ] = IdentityVisibility.UNLISTED,
+    ctx: TenantContext = Depends(get_current_tenant),
+    service: PlantIdentityService = Depends(get_plant_identity_service),
+) -> IdentityPreviewResponse:
+    """What people outside the garden would see, made by the same code as the public page. It changes nothing, and
+    like every answer about a garden it is stored by no cache (`Cache-Control: no-store`).
+
+    A profile the operator blocked, one of a cannabis plant and the level `internal` have no public view: `profile`
+    is `null` and `hidden_because` says why. Images are not in it yet.
+    """
+    preview = service.preview(key, visibility, tenant_key=ctx.tenant_key)
+    return IdentityPreviewResponse(
+        visibility=preview.visibility, hidden_because=preview.hidden_because, profile=preview.profile
+    )
+
+
 @router.post(
     _ONE,
     response_model=IdentityResponse,
@@ -150,8 +174,14 @@ def update_identity(
     user: User = Depends(get_current_user),
     service: PlantIdentityService = Depends(get_plant_identity_service),
 ) -> IdentityResponse:
-    """Only the fields sent. A new name does not change the address."""
-    return identity_to_response(service.update(key, body.sent(), tenant_key=ctx.tenant_key, actor=user))
+    """Only the fields sent. A new name does not change the address.
+
+    409 `identity.text_hints` when people outside the garden may see the profile and a changed text may hold an
+    address, the name of a person from the garden, a web address that is not one of the links or a term of the
+    operator's list. `details` names field and hint; `confirm_hints` keeps the texts as they are.
+    """
+    view = service.update(key, body.sent(), confirm_hints=body.confirm_hints, tenant_key=ctx.tenant_key, actor=user)
+    return identity_to_response(view)
 
 
 @router.put(
@@ -195,10 +225,16 @@ def change_identity_visibility(
     """`internal` is always possible.
 
     Above it: 422 `identity.regulated_species` for a cannabis plant, 422 `identity.public_profiles_disabled` for
-    every other one, in every installation: there is no page yet that shows a profile.
+    every other one, in every installation: there is no page yet that shows a profile. Once there is one, 409
+    `identity.text_hints` as when changing a text, before more people see the profile.
     """
     view = service.set_visibility(
-        key, body.visibility, allow_indexing=body.allow_indexing, tenant_key=ctx.tenant_key, actor=user
+        key,
+        body.visibility,
+        allow_indexing=body.allow_indexing,
+        confirm_hints=body.confirm_hints,
+        tenant_key=ctx.tenant_key,
+        actor=user,
     )
     return identity_to_response(view)
 

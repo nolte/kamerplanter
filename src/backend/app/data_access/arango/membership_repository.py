@@ -14,6 +14,7 @@ from app.data_access.arango.base_repository import BaseArangoRepository
 from app.domain.engines.tenant_erasure_engine import TenantErasureEngine
 from app.domain.interfaces.membership_repository import IMembershipRepository
 from app.domain.models.membership import MemberInfo, Membership, UserMembershipInfo
+from app.domain.models.mode_switch import SYSTEM_USER_KEY
 
 #: The rollback of a join, against a record **no run ever claimed** (the only state the
 #: erasure can still withdraw — ``ArangoTenantErasureRepository.delete_unclaimed``'s own
@@ -450,6 +451,27 @@ class ArangoMembershipRepository(BaseArangoRepository[Membership], IMembershipRe
             bind_vars={"@collection": col.MEMBERSHIPS, "@users": col.USERS, "tenant_key": tenant_key},
         )
         return [self.wrap_document(dict(doc)) for doc in cursor]
+
+    def active_people_names(self, *, tenant_key: str) -> list[str]:
+        """The display names of the people in the tenant, without service accounts and the light-mode account."""
+        cursor = self._db.aql.execute(
+            """
+            FOR m IN @@collection
+              FILTER m.tenant_key == @tenant_key AND m.is_active != false
+              FILTER m.user_key != null AND m.user_key != ""
+              LET account = DOCUMENT(@@users, m.user_key)
+              FILTER account != null AND account.is_active != false AND account.account_type != "service"
+              FILTER account._key != @system_user AND account.display_name != null
+              RETURN DISTINCT account.display_name
+            """,
+            bind_vars={
+                "@collection": col.MEMBERSHIPS,
+                "@users": col.USERS,
+                "tenant_key": tenant_key,
+                "system_user": SYSTEM_USER_KEY,
+            },
+        )
+        return list(cast(Cursor, cursor))
 
     def active_service_account_memberships(self, *, tenant_key: str) -> list[Membership]:
         """Active memberships of active service accounts (#2137) — the quota's population."""

@@ -490,6 +490,10 @@ class Settings(BaseSettings):
     social_public_profiles_enabled: bool = False
     #: REQ-055 PS-PRI-040 — lifts the block on profiles of cannabis plants. The operator checks the law first.
     social_allow_regulated_species: bool = False
+    #: REQ-055 PS-SOC-070 — a UTF-8 text file with one term per line ("#" starts a comment). A profile text that holds
+    #: one of them is kept only after a confirmation. Empty = no list. Read once: an unreadable file refuses the
+    #: start of the API, a changed one needs a restart.
+    social_blocklist_file: str = ""
 
     #: REQ-056 §6.2 (#2142) — how many organisations one account may own (``owner_user_key``), counted in
     #: every state but ``deleted``. ``0`` = no account founds an organisation through ``POST /tenants``;

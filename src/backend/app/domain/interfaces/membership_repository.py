@@ -104,6 +104,16 @@ class IMembershipRepository(ABC):
         """
 
     @abstractmethod
+    def active_people_names(self, *, tenant_key: str) -> list[str]:
+        """The display names of the people in the tenant (REQ-055 PS-PRI-030).
+
+        Service accounts are none, nor is the account of the light mode: it is called "Gaertner", a word of many
+        texts about plants.
+
+        Same population as :meth:`active_member_user_keys` otherwise.
+        """
+
+    @abstractmethod
     def active_service_account_memberships(self, *, tenant_key: str) -> list[Membership]:
         """The active memberships of active service accounts in the tenant (#2137, REQ-023 §5b).
 

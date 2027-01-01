@@ -313,12 +313,17 @@ class PlantIdentityEngine:
         hidden = restriction is not None or identity.status in (IdentityStatus.SUSPENDED, IdentityStatus.DELETED)
         return IdentityVisibility.INTERNAL if hidden else identity.visibility
 
+    @staticmethod
+    def is_raise(old: IdentityVisibility, new: IdentityVisibility) -> bool:
+        """Whether more people would see the profile at ``new``."""
+        return _LEVELS.index(new) > _LEVELS.index(old)
+
     @classmethod
     def change_visibility(
         cls, identity: PlantIdentity, visibility: IdentityVisibility, *, allow_indexing: bool, now: datetime
     ) -> IdentityChange:
         cls._require_kept(identity)
-        if _LEVELS.index(visibility) > _LEVELS.index(identity.visibility):
+        if cls.is_raise(identity.visibility, visibility):
             cls._require_not_blocked(identity)
         changes: dict[str, Any] = {}
         details = SocialAuditDetails()
