@@ -1212,7 +1212,15 @@ The response names the level that was chosen (`visibility`), the one that applie
 
 **Preview.** `GET …/identity/preview` changes nothing and carries `is_preview: true`. `profile` holds only what is meant for people outside the garden: names, texts, "since" and the lifespan as exact as you chose with `since_precision`, the place only in your own words and only if `location_disclosure` is not `none`, and the links. Keys, garden, location, readings and people are never in it. The preview also works as long as there is no public page. If the page would show nothing, `profile` is `null` and `hidden_because` gives the reason: `internal`, `suspended` or `regulated_species`. Images are still missing.
 
-**Hints about texts.** Before more people see a profile, and when you change a text of a profile that is already visible outside the garden, the application checks the name, description, surroundings, origin, place and the names of the links. If it finds something, it answers `409 identity.text_hints`. `details` names the field and, in `hint`, the kind: `address` (looks like an address), `person_name` (name of a person from the garden), `outside_link` (web or e-mail address that is not one of the profile's links) or `blocked_term` (a term from the operator's list). The response does not say which word is meant. To keep the text, send the same request with `"confirm_hints": true`. The check can be wrong and misses some things; read your texts once more yourself.
+**Hints about texts.** Before more people see a profile, and when you change a text of a profile that is already visible outside the garden, the application checks the name, description, surroundings, origin, the names of the links, the place as soon as the profile shows it, and the names your garden itself gave the species or cultivar (`scientific_name`, `common_name`, `cultivar`). It does not check names from the shared catalogue. If it finds something, it answers `409 identity.text_hints`. For each finding, `details` names the field, a checksum of the whole text in `digest` and the kind in `hint`: `address` (looks like an address), `person_name` (name of a person from the garden), `outside_link` (web or e-mail address that is not one of the profile's links) or `blocked_term` (a term from the operator's list). The response does not say which word is meant. To keep the text, send the same request with `confirm_hints` and the `field`, `hint` and `digest` of every finding, for example `"confirm_hints": [{"field": "bio", "hint": "person_name", "digest": "9f86d081884c7d65"}]`. This confirms exactly that text: if somebody changed it meanwhile, or there is another finding, the application asks again with the whole list.
+
+The check can be wrong and misses some things; read your texts once more yourself. It does not recognise, for example:
+
+- `8001 Zürich` without a country prefix, `Straße des 17. Juni 135`, `Alter Markt 5`, house numbers in words, and coordinates,
+- names with fewer than three letters, nicknames and short forms, and names of people who have no account in the garden,
+- names that are also an everyday word ("Klein", "Green", "Rose") when they stand alone in lower case; at the start of a sentence, on the other hand, the application also asks about the everyday word,
+- account names without a server (`@mona`) and web addresses with a rare ending without `https://`,
+- a species name that somebody changes in the master data after the profile has become visible.
 
 When you remove the plant from the garden, its profile is archived. When you delete the plant or the profile, only the blocked address remains.
 
@@ -1235,6 +1243,7 @@ When the operator has blocked a profile (`suspended`), you can change its texts,
 | `422` | `identity.regulated_species`, `identity.public_profiles_disabled` | This level is not allowed |
 | `422` | `identity.confirm_slug_mismatch` | The address typed is not the profile's |
 | `429` | `identity.slug_check_limit` | 30 times within an hour an address was taken or a proposed one was used (`RATE_LIMIT_IDENTITY_SLUG_TAKEN`) |
+| `429` | | Created or changed profiles more than 120 times in an hour (`RATE_LIMIT_IDENTITY_CHANGES`) |
 | `429` | `identity.slug_change_limit` | More than three changes of address in 30 days |
 ## Plant Instances: Removal with Ending Type & Survival Statistics
 

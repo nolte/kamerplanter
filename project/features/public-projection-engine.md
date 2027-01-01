@@ -124,11 +124,27 @@ in `acceptance-6` nimmt Bildadressen deshalb aus.
   Nichts zeigen intern, gesperrt, gelöscht und reguliert.
 - **Ereignis ohne freigegebenes Feld:** zeigt Typ, Tag und einen festen Satz
   (PS-ACC-017), keine Angaben (REQ-055 PS-PRI-003).
-- **Für F-42:** ruft `PublicProjectionEngine.profile` mit der geltenden Stufe
-  (`PlantIdentityEngine.effective_visibility`) auf, nicht mit der gewählten.
-- **Für F-44:** ruft `PublicProjectionEngine.event` mit den freigegebenen
-  Feldern, den Texten der Quelle und `Site.timezone` auf und wendet die
-  Prüfschritte auf freigegebene Titel und Bildunterschriften an.
+- **Anfang und Ende der Pflanze:** `planted`, `removed` und `propagated` mit
+  `role = child` zeigen ihren Tag nur so genau wie „Seit“ und Lebenszeit und
+  fehlen, wenn das Profil dazu schweigt (REQ-055 PS-PRI-003).
+- **Phasennamen:** nur die der Anwendung (`SYSTEM_PHASE_NAMES`); der Name
+  einer eigenen Phase bleibt im Garten.
+- **Für F-42:** baut `PublicProjectionEngine` mit
+  `SOCIAL_PUBLIC_PROFILES_ENABLED`, setzt `is_regulated` wie die Vorschau aus
+  `PlantIdentityEngine.restriction` und ruft `profile(source)` auf. Die
+  geltende Stufe bestimmt die Engine selbst. `profile_at_chosen_level` gehört der Vorschau; ein Guard-Test lässt
+  keinen anderen Aufrufer zu.
+- **Für F-43:** schickt beim Bestätigen `field`, `hint` und `digest` aller
+  Treffer der Antwort in `confirm_hints` zurück.
+- **Für F-44:** ruft `event` mit den freigegebenen Feldern, den Texten der
+  Quelle und `Site.timezone` auf und wendet die Prüfschritte auf freigegebene
+  Titel und Bildunterschriften an. **Reihenfolge, Cursor und Anzahl richten
+  sich nach dem gezeigten `occurred_on`, nie nach `occurred_at`:** Sonst
+  verrät ein `planted` mit „2024“ zwischen zwei Ereignissen vom 13. und
+  15. März seinen Tag wieder. Ein gröberes Datum steht am Anfang oder Ende
+  seines Zeitraums, für `planted` wie für `removed` immer an derselben Stelle.
+  Ein Ereignis, das `event` weglässt, darf auch keine Zahl und keine
+  Seitengröße verändern.
 - **Für F-50:** nutzt `looks_like_address`, `has_outside_link` und `Phrases`
   aus `public_text_rules_engine.py`.
 

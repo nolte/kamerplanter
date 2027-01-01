@@ -1212,7 +1212,15 @@ Die Antwort nennt die gewählte Stufe (`visibility`), die geltende (`effective_v
 
 **Vorschau.** `GET …/identity/preview` ändert nichts und trägt `is_preview: true`. `profile` enthält nur, was für Leute außerhalb des Gartens bestimmt ist: Namen, Texte, „Seit“ und Lebenszeit so genau, wie du es mit `since_precision` gewählt hast, den Ort nur mit deiner eigenen Bezeichnung und nur, wenn `location_disclosure` nicht `none` ist, und die Links. Schlüssel, Garten, Standort, Messwerte und Personen stehen nie darin. Die Vorschau funktioniert auch, solange es keine öffentliche Seite gibt. Würde die Seite nichts zeigen, ist `profile` `null` und `hidden_because` nennt den Grund: `internal`, `suspended` oder `regulated_species`. Bilder fehlen noch.
 
-**Hinweise auf Texte.** Bevor mehr Leute ein Profil sehen und wenn du einen Text eines Profils änderst, das schon außerhalb des Gartens sichtbar ist, prüft die Anwendung Name, Beschreibung, Umgebung, Herkunft, Ort und die Namen der Links. Findet sie etwas, antwortet sie mit `409 identity.text_hints`. `details` nennt das Feld und in `hint` die Art: `address` (sieht wie eine Adresse aus), `person_name` (Name einer Person aus dem Garten), `outside_link` (Web- oder E-Mail-Adresse, die kein Link des Profils ist) oder `blocked_term` (Begriff aus der Liste des Betreibers). Welches Wort gemeint ist, steht nicht in der Antwort. Willst du den Text behalten, sende dieselbe Anfrage mit `"confirm_hints": true`. Die Prüfung kann sich irren und übersieht manches; lies deine Texte selbst noch einmal.
+**Hinweise auf Texte.** Bevor mehr Leute ein Profil sehen und wenn du einen Text eines Profils änderst, das schon außerhalb des Gartens sichtbar ist, prüft die Anwendung Name, Beschreibung, Umgebung, Herkunft, die Namen der Links, den Ort, sobald das Profil ihn zeigt, und die Namen, die dein Garten der Art oder Sorte selbst gegeben hat (`scientific_name`, `common_name`, `cultivar`). Namen aus dem gemeinsamen Katalog prüft sie nicht. Findet sie etwas, antwortet sie mit `409 identity.text_hints`. `details` nennt je Treffer das Feld, in `digest` eine Prüfsumme des ganzen Textes und in `hint` die Art: `address` (sieht wie eine Adresse aus), `person_name` (Name einer Person aus dem Garten), `outside_link` (Web- oder E-Mail-Adresse, die kein Link des Profils ist) oder `blocked_term` (Begriff aus der Liste des Betreibers). Welches Wort gemeint ist, steht nicht in der Antwort. Willst du den Text behalten, sende dieselbe Anfrage mit `confirm_hints` und `field`, `hint` und `digest` aller Treffer, zum Beispiel `"confirm_hints": [{"field": "bio", "hint": "person_name", "digest": "9f86d081884c7d65"}]`. Bestätigt ist damit genau dieser Text: Hat ihn jemand inzwischen geändert oder kommt ein Treffer dazu, fragt die Anwendung mit der ganzen Liste erneut.
+
+Die Prüfung kann sich irren und übersieht manches; lies deine Texte selbst noch einmal. Nicht erkannt werden zum Beispiel:
+
+- `8001 Zürich` ohne Länderkürzel, `Straße des 17. Juni 135`, `Alter Markt 5`, Hausnummern in Worten und Koordinaten,
+- Namen mit weniger als drei Buchstaben, Spitznamen und Kurzformen, und Namen von Leuten, die kein Konto im Garten haben,
+- Namen, die auch ein Alltagswort sind („Klein“, „Grün“, „Rosa“), wenn sie allein und kleingeschrieben stehen; am Satzanfang fragt die Anwendung dagegen auch nach dem Alltagswort,
+- Kontonamen ohne Server (`@mona`) und Web-Adressen mit seltener Endung ohne `https://`,
+- ein Artname, den jemand in den Stammdaten ändert, nachdem das Profil schon sichtbar ist.
 
 Entfernst du die Pflanze aus dem Garten, wird ihr Profil archiviert. Löschst du die Pflanze oder das Profil, bleibt nur die gesperrte Adresse.
 
@@ -1235,6 +1243,7 @@ Hat der Betreiber ein Profil gesperrt (`suspended`), kannst du seine Texte ände
 | `422` | `identity.regulated_species`, `identity.public_profiles_disabled` | Diese Stufe ist nicht erlaubt |
 | `422` | `identity.confirm_slug_mismatch` | Die eingetippte Adresse ist nicht die des Profils |
 | `429` | `identity.slug_check_limit` | 30-mal in einer Stunde war eine Adresse vergeben oder wurde eine vorgeschlagene übernommen (`RATE_LIMIT_IDENTITY_SLUG_TAKEN`) |
+| `429` | | Mehr als 120 Mal in einer Stunde ein Profil angelegt oder geändert (`RATE_LIMIT_IDENTITY_CHANGES`) |
 | `429` | `identity.slug_change_limit` | Mehr als drei Adresswechsel in 30 Tagen |
 ## Pflanzinstanzen: Entfernen mit Abschlussart & Überlebens-Statistik
 
