@@ -280,7 +280,7 @@ When the import fails on catalogue entries, the import page names each of them, 
 
 | Message | Reason in `catalogue_refusals` | What you do |
 |---|---|---|
-| missing here | `missing` | Create the entry with exactly this name in the shared catalogue and upload the archive again. Location types, overwintering templates and fish species are shipped: if one of them is missing, update the installation |
+| missing here | `missing` | Depends on the catalogue, see [What helps against a missing entry](#missing-entry) |
 | missing here, with the offer to generate care plans | `missing` with `care_plan` | Click **Generate the missing care plan** and upload the archive again |
 | name taken more than once here | `ambiguous` | Rename or remove one of the entries under **Platform administration > Duplicate catalogue entries**, then upload the archive again |
 | name taken more than once in the source | `ambiguous_in_source` | Settle the entries in the source and export the garden again |
@@ -289,11 +289,30 @@ When the import fails on catalogue entries, the import page names each of them, 
 | has no name in the source | `unnamed` | Name the entry in the source and export the garden again |
 | already exists here | `already_exists` | Import into an installation without this species. If it is another species, rename it in the source and export again |
 
-The page shows entries without a name only as a number per catalogue.
+The page shows entries without a name only as a number per catalogue and reason, with the sum of the records that refer to them.
+
+##### What helps against a missing entry { #missing-entry }
+
+The import looks at the shared catalogue only. Species, cultivars, substrates, fertilizers, nutrient plans and templates you create always belong to your garden, even if you are a platform admin. That is why they do not help the import.
+
+| What is missing | What helps |
+|---|---|
+| Plant family, pest, disease, treatment, activity, phase, phase sequence, life cycle, growth phase | Create the entry with exactly this name as a platform admin and upload the archive again |
+| Location type, harvest indicator | Update this installation. If somebody created the entry in the source, create it as a platform admin through the API (`POST /api/v1/location-types`, `POST /api/v1/admin/harvest-indicators`); there is no form |
+| Species, cultivar, substrate, fertilizer | Update this installation. If the shared entry merely has another name here, rename it as a platform admin. Otherwise there is currently no way |
+| Beneficial, fish species, hardiness zone, overwintering template, starter kit, data source, bed template | Update this installation. Otherwise there is currently no way |
+| Workflow template, workflow phase, task template | Update this installation if the source is newer. Otherwise delete the open tasks made from the template in the source and export the garden again. If you still need the tasks, duplicate the template first and assign your copy: it belongs to the garden and travels |
+| Nutrient plan | Update this installation if the source is newer. Otherwise clone the plan in the source, assign the clone to every plant and run that uses the old one, and export the garden again |
+| Entry without a name | It no longer exists in the source either. Change the records there that refer to it and export the garden again |
+
+!!! warning "Where there is currently no way"
+    Tasks that are done and workflows that were assigned keep their template, watering and tank entries their nutrient plan. Neither can be changed afterwards. If such a template or plan is still missing after the update, the garden cannot be imported into this installation. **Do not delete the garden in the source then.**
 
 **Generating missing care plans.** Kamerplanter generates the shared care plan of a species only when somebody opens it. It can therefore be missing in the target although the species exists. A platform admin then generates it right from the message, even if their own garden already has its own copy. Existing plans stay as they are, and a second click does no harm. One click generates at most 20 plans. The import does not start by itself afterwards.
 
-The offer is missing when the species does not exist here yet, when it has no phases, or when two shared species have the same name (as shipped, this is the case for the German name “Dahlie”). Create the species first in that case, or open its plan in a garden without an own copy. The generated plan is built from the activities of this installation. If they differ from the source, single steps can still be missing; the next pre-check names them. Create them yourself then.
+The offer is missing when the species does not exist here yet, when it has no phases, or when two shared species have the same name (as shipped, this is the case for the German name “Dahlie”). If the species is missing, only an [update](#missing-entry) helps. If it exists, open its plan in a garden without an own copy. The generated plan is built from the activities of this installation. If an activity of the source is missing here, create it **before** you generate the plan: nobody adds steps to a shared plan that exists.
+
+If the result says “already there”, somebody else may be generating the plan right now. Wait a moment before you upload the archive. If the message does not name every entry, more may appear at the next attempt.
 
 **At the start** the backend checks your confirmation, the mapping, the plan and the number of members before it triggers the run. A refusal creates nothing and does not change the import: it keeps waiting for its start, and you start it again after the correction, without uploading the archive again.
 

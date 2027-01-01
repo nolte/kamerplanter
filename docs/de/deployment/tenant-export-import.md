@@ -280,7 +280,7 @@ Scheitert der Import an Katalogeinträgen, nennt die Import-Seite jeden beim Nam
 
 | Meldung | Grund in `catalogue_refusals` | Was du tust |
 |---|---|---|
-| fehlt hier | `missing` | Lege den Eintrag mit genau diesem Namen im gemeinsamen Katalog an und lade das Archiv erneut hoch. Bereichstypen, Überwinterungsvorlagen und Fischarten werden mitgeliefert: Fehlt einer davon, aktualisiere die Installation |
+| fehlt hier | `missing` | Hängt vom Katalog ab, siehe [Was bei einem fehlenden Eintrag hilft](#fehlender-eintrag) |
 | fehlt hier, mit dem Angebot, Pflegepläne zu erzeugen | `missing` mit `care_plan` | Klicke auf **Fehlenden Pflegeplan erzeugen** und lade das Archiv erneut hoch |
 | Name hier mehrfach vergeben | `ambiguous` | Benenne unter **Plattform-Verwaltung > Doppelte Katalogeinträge** einen der Einträge um oder entferne ihn, dann lade das Archiv erneut hoch |
 | Name in der Quelle mehrfach vergeben | `ambiguous_in_source` | Kläre die Einträge in der Quelle und exportiere den Garten neu |
@@ -289,11 +289,30 @@ Scheitert der Import an Katalogeinträgen, nennt die Import-Seite jeden beim Nam
 | hat in der Quelle keinen Namen | `unnamed` | Benenne den Eintrag in der Quelle und exportiere den Garten neu |
 | gibt es hier schon | `already_exists` | Importiere in eine Installation ohne diese Art. Ist es eine andere Art, benenne sie in der Quelle um und exportiere neu |
 
-Einträge ohne Namen zeigt die Seite nur als Zahl je Katalog.
+Einträge ohne Namen zeigt die Seite nur als Zahl je Katalog und Grund, mit der Summe der Datensätze, die darauf verweisen.
+
+##### Was bei einem fehlenden Eintrag hilft { #fehlender-eintrag }
+
+Der Import sucht nur im gemeinsamen Katalog. Arten, Sorten, Substrate, Dünger, Nährstoffpläne und Vorlagen, die du anlegst, gehören aber immer deinem Garten, auch wenn du Plattform-Admin bist. Sie helfen dem Import deshalb nicht.
+
+| Was fehlt | Was hilft |
+|---|---|
+| Pflanzenfamilie, Schädling, Krankheit, Behandlung, Tätigkeit, Phase, Phasenablauf, Lebenszyklus, Wachstumsphase | Lege den Eintrag als Plattform-Admin mit genau diesem Namen an und lade das Archiv erneut hoch |
+| Bereichstyp, Erntemerkmal | Aktualisiere diese Installation. Hat jemand den Eintrag in der Quelle selbst angelegt, lege ihn als Plattform-Admin über die API an (`POST /api/v1/location-types`, `POST /api/v1/admin/harvest-indicators`); ein Formular gibt es nicht |
+| Art, Sorte, Substrat, Dünger | Aktualisiere diese Installation. Heißt der gemeinsame Eintrag hier nur anders, benenne ihn als Plattform-Admin um. Sonst gibt es derzeit keinen Weg |
+| Nützling, Fischart, Winterhärtezone, Überwinterungsvorlage, Starter-Kit, Datenquelle, Beetvorlage | Aktualisiere diese Installation. Sonst gibt es derzeit keinen Weg |
+| Workflow-Vorlage, Workflow-Phase, Aufgabenvorlage | Aktualisiere diese Installation, wenn die Quelle neuer ist. Sonst lösche in der Quelle die offenen Aufgaben aus der Vorlage und exportiere den Garten neu. Brauchst du die Aufgaben weiter, dupliziere vorher die Vorlage und weise deine Kopie zu: Sie gehört dem Garten und reist mit |
+| Nährstoffplan | Aktualisiere diese Installation, wenn die Quelle neuer ist. Sonst klone den Plan in der Quelle, weise den Klon allen Pflanzen und Durchläufen zu, die den alten nutzen, und exportiere den Garten neu |
+| Eintrag ohne Namen | Es gibt ihn auch in der Quelle nicht mehr. Ändere dort die Datensätze, die darauf verweisen, und exportiere den Garten neu |
+
+!!! warning "Wo es derzeit keinen Weg gibt"
+    Erledigte Aufgaben und zugewiesene Workflows behalten ihre Vorlage, Gieß- und Tankeinträge ihren Nährstoffplan. Beides lässt sich nachträglich nicht ändern. Fehlt eine solche Vorlage oder ein solcher Plan auch nach dem Update, lässt sich der Garten in dieser Installation nicht einspielen. **Lösche den Garten in der Quelle dann nicht.**
 
 **Fehlende Pflegepläne erzeugen.** Kamerplanter erzeugt den gemeinsamen Pflegeplan einer Art erst, wenn ihn jemand öffnet. Im Ziel kann er deshalb fehlen, obwohl es die Art gibt. Ein Plattform-Admin erzeugt ihn dann direkt aus der Meldung, auch wenn sein eigener Garten schon eine eigene Kopie hat. Vorhandene Pläne bleiben unverändert, ein zweiter Klick schadet nicht. Je Klick entstehen höchstens 20 Pläne. Der Import startet danach nicht von selbst.
 
-Das Angebot fehlt, wenn es die Art hier noch nicht gibt, wenn sie keine Phasen hat oder wenn zwei gemeinsame Arten denselben Namen tragen (ausgeliefert ist das bei „Dahlie“ so). Lege die Art dann zuerst an, oder öffne ihren Plan in einem Garten ohne eigene Kopie. Der erzeugte Plan entsteht aus den Tätigkeiten dieser Installation. Weichen sie von der Quelle ab, können einzelne Schritte weiter fehlen; die nächste Vorprüfung nennt sie. Lege sie dann selbst an.
+Das Angebot fehlt, wenn es die Art hier noch nicht gibt, wenn sie keine Phasen hat oder wenn zwei gemeinsame Arten denselben Namen tragen (ausgeliefert ist das bei „Dahlie“ so). Fehlt die Art, hilft nur ein [Update](#fehlender-eintrag). Gibt es sie, öffne ihren Plan in einem Garten ohne eigene Kopie. Der erzeugte Plan entsteht aus den Tätigkeiten dieser Installation. Fehlt hier eine Tätigkeit der Quelle, lege sie an, **bevor** du den Plan erzeugst: Einem vorhandenen gemeinsamen Plan fügt niemand mehr Schritte hinzu.
+
+Steht im Ergebnis „war schon da“, erzeugt den Plan vielleicht gerade jemand anderes. Warte dann einen Moment, bevor du das Archiv hochlädst. Nennt die Meldung nicht alle Einträge, können beim nächsten Versuch weitere erscheinen.
 
 **Beim Start** prüft das Backend deine Bestätigung, die Zuordnung, den Plan und die Mitgliederzahl, bevor es den Lauf anstößt. Eine Ablehnung legt nichts an und ändert den Import nicht: Er wartet weiter auf seinen Start, und du startest ihn nach der Korrektur erneut, ohne das Archiv neu hochzuladen.
 

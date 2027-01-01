@@ -1625,8 +1625,8 @@ Diese Datei enthält alle E2E-Testfälle für die Benutzerverwaltung und Authent
 
 **Erwartete Ergebnisse**:
 - Die Meldung „Import gescheitert“ sagt, dass nichts übernommen wurde
-- Sie nennt die Art beim Namen, den Grund „fehlt hier“ und drei betroffene Datensätze
-- Sie nennt den nächsten Schritt
+- Sie nennt die Art beim Namen, den Grund „fehlt hier“ und „3 Datensätze betroffen“
+- Sie nennt den nächsten Schritt: diese Installation aktualisieren; sie rät nicht, die Art anzulegen
 - Die interne Nummer der Art erscheint nicht
 - Die Meldung ist ohne horizontales Scrollen lesbar
 
