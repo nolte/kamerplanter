@@ -213,8 +213,8 @@ _PARITY_MUTATIONS = [
     ("nosniff-dropped", 'add_header X-Content-Type-Options "nosniff" always;', ""),
     (
         "always-dropped",
-        'add_header Referrer-Policy "strict-origin-when-cross-origin" always;',
-        'add_header Referrer-Policy "strict-origin-when-cross-origin";',
+        'add_header Referrer-Policy "$kp_referrer_policy" always;',
+        'add_header Referrer-Policy "$kp_referrer_policy";',
     ),
     (
         "extra-header",

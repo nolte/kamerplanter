@@ -47,6 +47,7 @@ def repository(monkeypatch: pytest.MonkeyPatch) -> Iterator[_Repository]:
         monkeypatch.setattr(main, name, MagicMock())
     monkeypatch.setattr(main, "enforce_default_secret_gate", MagicMock(return_value=[]))
     monkeypatch.setattr(main, "get_ha_client", MagicMock(return_value=None))
+    monkeypatch.setattr(main, "get_public_profile_switch", MagicMock())
     monkeypatch.setattr(main, "start_configured_metrics_server", MagicMock(return_value=None))
     monkeypatch.setattr("app.migrations.framework.runner.run_pending_migrations", MagicMock())
     monkeypatch.setattr("app.migrations.seeds.registry.run_seeds", MagicMock())

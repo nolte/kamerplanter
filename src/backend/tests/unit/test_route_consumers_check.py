@@ -438,9 +438,14 @@ class TestTheRouteOperand:
         +1 (2027-01-01): the shared care plans a refused garden import names (F-57, #3393): ``POST /admin/platform/
         tenant-imports/{import_key}/care-plans``. Consumed in the same change by ``generateImportCarePlans``
         (``api/endpoints/adminTenantImports.ts``) from the message on the import page.
+
+        +7 (2027-01-01): the public page of a plant profile (REQ-055 §23.6, F-42). ``GET /public/plants/{address}`` and
+        its ``…/report`` are called by ``PublicPlantPage`` and ``ProfileReportDialog``; the three routes of
+        ``/admin/plant-profiles`` by ``PlantProfileModerationCard``. ``…/identity/share-link`` and ``…/identity/link/
+        rotate`` are consumed from F-43 on.
         """
         app = checker.load_app(REPO_ROOT / "src" / "backend")
-        assert len(checker.collect_operations(app)) == 958
+        assert len(checker.collect_operations(app)) == 965
 
     def test_it_reads_the_gate_from_the_factory_not_the_closure(self) -> None:
         """Every guard in ``app/common/auth.py`` returns a closure named ``_check``.

@@ -421,7 +421,7 @@ def test_the_fourth_change_in_thirty_days_is_refused(db) -> None:
 
 
 @pytest.mark.parametrize("level", ["unlisted", "public"])
-def test_no_level_above_internal_while_no_page_exists(db, level) -> None:
+def test_no_level_above_internal_while_the_switch_is_off(db, level) -> None:
     garden = Garden(db)
     garden.call("POST", "p1")
     refused = garden.call("PUT", "p1", "/visibility", visibility=level, allow_indexing=False)
@@ -656,7 +656,7 @@ def test_the_nightly_tasks_keep_the_periods(db, monkeypatch) -> None:
             {"former_plant_instance_key": plant}, {"deleted_at": (now - timedelta(days=days)).isoformat()}
         )
     # The two log rows name an account that this database does not have.
-    assert purge_plant_identity_addresses() == {"profiles": 0, "tombstones": 1, "leftovers": 2}
+    assert purge_plant_identity_addresses() == {"profiles": 0, "tombstones": 1, "leftovers": 2, "locks": 0}
     first, second, *_ = audit(db)
     for row, days in ((first, 366), (second, 364)):
         db.collection(col.SOCIAL_AUDIT_EVENTS).update(
@@ -673,8 +673,15 @@ WRITES = [
     ("PUT", "/slug", {"public_slug": "other"}),
     ("PUT", "/visibility", {"visibility": "internal"}),
     ("POST", "/status", {"status": "paused"}),
+    ("POST", "/link/rotate", {}),
     ("DELETE", "", {"confirm_slug": "mona"}),
 ]
+
+
+def test_the_link_with_its_secret_is_for_those_who_may_change_the_profile(db) -> None:
+    Garden(db).call("POST", "p1", public_slug="mona")
+    asked = {role: Garden(db, role=role).call("GET", "p1", "/share-link").status_code for role in (VIEWER, GROWER)}
+    assert asked == {VIEWER: 403, GROWER: 200}
 
 
 @pytest.mark.parametrize(("method", "part", "body"), WRITES, ids=lambda v: str(v))
@@ -688,7 +695,9 @@ def test_a_viewer_reads_only_and_a_grower_does_not_delete(db, method, part, body
 
 
 @pytest.mark.parametrize(
-    ("method", "part", "body"), [("GET", "", {}), ("GET", "/preview", {}), *WRITES], ids=lambda v: str(v)
+    ("method", "part", "body"),
+    [("GET", "", {}), ("GET", "/preview", {}), ("GET", "/share-link", {}), *WRITES],
+    ids=lambda v: str(v),
 )
 def test_a_foreign_plant_answers_like_a_missing_one(db, method, part, body) -> None:
     Garden(db, B).call("POST", "b1", public_slug="mona")

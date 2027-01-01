@@ -57,7 +57,7 @@ EVERYTHING = frozenset(
 
 
 def at(source: ProjectionSource, level: IdentityVisibility) -> ProjectionSource:
-    return replace(source, identity=source.identity.model_copy(update={"visibility": level}))
+    return replace(source, visibility=level)
 
 
 def _profile(source: ProjectionSource, level: IdentityVisibility = PUBLIC) -> PublicProfile | None:
@@ -125,6 +125,7 @@ def marked_source(
     identity = marked.build(PlantIdentity, status=status, language="de", location_disclosure=LocationDisclosure.CITY)
     source = ProjectionSource(
         identity=identity,
+        visibility=PUBLIC,
         scientific_name="MARK_scientific",
         is_regulated=False,
         common_name="MARK_common",
@@ -232,6 +233,7 @@ def profile_source(*, regulated: bool = False, removed_on: date | None = None, *
     )
     return ProjectionSource(
         identity=identity,
+        visibility=PUBLIC,
         is_regulated=regulated,
         scientific_name="Monstera deliciosa",
         common_name="Fensterblatt",
@@ -386,8 +388,7 @@ def test_with_public_profiles_turned_off_only_the_preview_shows_something() -> N
 
 @pytest.mark.parametrize("level", ["followers", "everybody", "", None])
 def test_a_level_nobody_knows_shows_nothing(level) -> None:
-    source = profile_source()
-    source = replace(source, identity=source.identity.model_copy(update={"visibility": level}))
+    source = replace(profile_source(), visibility=level)
     assert ENGINE.profile(source) is None
     assert _event(source=source, level=level) is None
     preview = ENGINE.profile_at_chosen_level(profile_source(), level)

@@ -2243,6 +2243,10 @@ class SecurityAuditAction(StrEnum):
     # REQ-027 §7a.2 (#1855) — after the switch from light to full mode an account took the light-mode
     # system tenant over: the row names the tenant and the account that now owns it.
     TENANT_TAKEN_OVER = "tenant_taken_over"
+    # REQ-055 §9.5 (F-42) — a platform admin blocked a plant profile or lifted the block. The row names the garden and
+    # the profile, with a reason from a fixed list.
+    PLANT_PROFILE_BLOCKED = "plant_profile_blocked"
+    PLANT_PROFILE_RELEASED = "plant_profile_released"
     # #1855 SEC-005 — the decision itself: who accepted or declined the take-over of which tenant and whether
     # it made them the first platform admin (``platform_admin_granted``); a decision undone after a failure.
     TAKEOVER_ACCEPTED = "takeover_accepted"
@@ -2782,6 +2786,8 @@ class VisibilityRestriction(StrEnum):
 
     REGULATED_SPECIES = "regulated_species"
     PUBLIC_PROFILES_DISABLED = "public_profiles_disabled"
+    #: The level was chosen before the operator last turned public profiles on; choosing it again ends this.
+    NOT_CONFIRMED = "not_confirmed"
 
 
 class TextHint(StrEnum):
@@ -2799,6 +2805,36 @@ class PreviewHiddenReason(StrEnum):
     INTERNAL = "internal"
     SUSPENDED = "suspended"
     REGULATED_SPECIES = "regulated_species"
+
+
+class ProfileReportReason(StrEnum):
+    """REQ-055 PS-SOC-064 — what is wrong with a public plant profile, in the words of the report form."""
+
+    ILLEGAL_CONTENT = "illegal_content"
+    PERSONAL_DATA = "personal_data"
+    HARASSMENT = "harassment"
+    SPAM = "spam"
+    COPYRIGHT = "copyright"
+    OTHER = "other"
+
+
+class ProfileBlockReason(StrEnum):
+    """REQ-055 PS-NFR-045 — why the operator blocks a plant profile."""
+
+    ILLEGAL_CONTENT = "illegal_content"
+    PERSONAL_DATA = "personal_data"
+    HARASSMENT = "harassment"
+    SPAM = "spam"
+    COPYRIGHT = "copyright"
+    OTHER = "other"
+
+
+class ProfileReleaseReason(StrEnum):
+    """REQ-055 PS-NFR-045 — why the operator lifts the block of a plant profile."""
+
+    RESOLVED = "resolved"
+    MISTAKE = "mistake"
+    OTHER = "other"
 
 
 class SlugEntryMode(StrEnum):
@@ -2839,10 +2875,15 @@ class SocialAuditAction(StrEnum):
     IDENTITY_CHANGED = "identity.changed"
     IDENTITY_STATUS_CHANGED = "identity.status_changed"
     IDENTITY_DELETED = "identity.deleted"
+    IDENTITY_LINK_ROTATED = "identity.link_rotated"
+    #: The platform admin blocked a profile or lifted the block; ``details.operator_reason`` says why.
+    OPERATOR_SUSPEND = "operator.suspend"
 
 
 class SocialActorKind(StrEnum):
-    """REQ-055 §22.8 — who acted: a person, or the application itself (the plant left, the import)."""
+    """REQ-055 §22.8 — who acted: a person of the garden, the platform admin, or the application itself (the plant
+    left, the import)."""
 
     USER = "user"
+    OPERATOR = "operator"
     SYSTEM = "system"

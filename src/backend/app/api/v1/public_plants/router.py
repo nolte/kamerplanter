@@ -1,0 +1,169 @@
+"""REQ-055 §23.6 (F-42) — public plant profiles. No sign-in, no cookie, and no garden in the path.
+
+Every "no" is one answer (PS-SEC-010): same status, same bytes, same headers, whatever the reason.
+"""
+
+from __future__ import annotations
+
+import hashlib
+from typing import Annotated
+
+from fastapi import APIRouter, BackgroundTasks, Depends, Path, Query, Request, Response, status
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+
+from app.api.v1.attachments.response_headers import if_none_match_hits
+from app.api.v1.public_plants.limits import may_read, spend_public_read, spend_report
+from app.api.v1.public_plants.schemas import ProfileReportAccepted, ProfileReportCreate, PublicPlantResponse
+from app.api.v1.public_plants.shell import APP_MARKER, SHELL_CSP, shell_page
+from app.common.dependencies import get_public_profile_service
+from app.common.enums import ProfileReportReason
+from app.common.exceptions import ReportsUnavailableError
+from app.config.settings import settings
+from app.domain.models.public_projection import PublicPage
+from app.domain.services.public_profile_service import ProfileReport, PublicProfileService
+
+router = APIRouter(prefix="/public/plants", tags=["public-plants"])
+#: Beside the API, at the address people share.
+page_router = APIRouter(prefix="/p", include_in_schema=False)
+
+Address = Annotated[
+    str, Path(description="The address of the profile; `{slug}~{secret}` for one that only people with the link see.")
+]
+Secret = Annotated[
+    str | None, Query(alias="t", description="The secret part of the link, when it is not in the address.")
+]
+
+_NOINDEX = {"X-Robots-Tag": "noindex"}
+_NO_REFERRER = {"Referrer-Policy": "no-referrer"}
+#: Of every "no". Not stored, so that a profile somebody has just shared is there at once.
+_NOT_FOUND_HEADERS = {**_NO_REFERRER, **_NOINDEX, "Cache-Control": "no-store"}
+_NOT_FOUND = {"error_code": "public_profile.not_found", "message": "There is no such profile, or it is not public."}
+_SHELL_HEADERS = {"Content-Security-Policy": SHELL_CSP, "Vary": "Accept, Accept-Language"}
+
+_RESPONSES: dict[int | str, dict[str, object]] = {
+    404: {
+        "description": "`public_profile.not_found`, the same bytes for every reason.",
+        "content": {"application/json": {"example": _NOT_FOUND}},
+    },
+    429: {"description": "`public.rate_limited`, whether the profile exists or not."},
+}
+
+
+@router.head("/{address}", include_in_schema=False, dependencies=[Depends(spend_public_read)])
+@router.get(
+    "/{address}",
+    response_model=PublicPlantResponse,
+    summary="Show a public plant profile",
+    responses={
+        **_RESPONSES,
+        301: {"description": "An earlier address of a profile that can be seen: `Location` is the current one."},
+        304: {"description": "Unchanged since the `ETag` in `If-None-Match`."},
+    },
+    dependencies=[Depends(spend_public_read)],
+)
+def get_public_plant(
+    request: Request,
+    address: Address,
+    t: Secret = None,
+    service: PublicProfileService = Depends(get_public_profile_service),
+) -> Response:
+    """The profile as its garden released it, field by field from an allowlist.
+
+    404 `public_profile.not_found` in every other case: an unknown address, a profile only its garden sees, one the
+    operator blocks, a deleted one, one of a cannabis plant, a wrong secret part, and every profile of an installation
+    that shows none.
+    """
+    page = service.page(*_parts(address, t))
+    if page is None:
+        return JSONResponse(_NOT_FOUND, status_code=status.HTTP_404_NOT_FOUND, headers=_NOT_FOUND_HEADERS)
+    if page.has_moved:
+        return _moved(f"/api/v1/public/plants/{page.address}", page)
+    answer = PublicPlantResponse(
+        slug=page.slug,
+        language=page.language,
+        allow_indexing=page.is_indexable,
+        can_report=settings.profile_reports_enabled(),
+        shows_footer=settings.social_public_footer,
+        profile=page.profile,
+    )
+    body = answer.model_dump_json().encode()
+    etag = f'"{hashlib.sha256(b"%d:" % page.publication_epoch + body).hexdigest()[:32]}"'
+    headers = {**_page_headers(page), "ETag": etag}
+    if if_none_match_hits(request.headers.get("if-none-match"), etag):
+        return Response(status_code=status.HTTP_304_NOT_MODIFIED, headers=headers)
+    return Response(body, media_type="application/json", headers=headers)
+
+
+@router.post(
+    "/{address}/report",
+    response_model=ProfileReportAccepted,
+    status_code=status.HTTP_202_ACCEPTED,
+    summary="Report a public plant profile to the operator",
+    responses={
+        429: {"description": "`public.report_limited`: 5 a day for each sender, 20 for each address, 200 in all."},
+        503: {"description": "`public.reports_unavailable`: the operator takes no reports."},
+    },
+)
+def report_public_plant(
+    request: Request,
+    response: Response,
+    address: Address,
+    body: ProfileReportCreate,
+    background_tasks: BackgroundTasks,
+    service: PublicProfileService = Depends(get_public_profile_service),
+) -> ProfileReportAccepted:
+    """A plain text mail to the operator. 202 for every address, whether there is a profile or not.
+
+    A mail is sent only when the sender can see the profile: it is public, or the address holds its secret part.
+    Nothing about the sender is stored.
+    """
+    response.headers.update({**_NO_REFERRER, "Cache-Control": "no-store"})
+    if not settings.profile_reports_enabled():
+        raise ReportsUnavailableError
+    slug, token = _parts(address, None)
+    spend_report(request, slug)
+    report = ProfileReport(reason=ProfileReportReason(body.reason), message=body.message, post_url=body.post_url)
+    background_tasks.add_task(service.deliver_report, slug, token, report)
+    return ProfileReportAccepted()
+
+
+@page_router.head("/{address}")
+@page_router.get("/{address}")
+def get_public_page(
+    request: Request, address: Address, service: PublicProfileService = Depends(get_public_profile_service)
+) -> Response:
+    """What a messenger reads for its link preview; a browser goes on into the app (``shell.py``)."""
+    leads_on = APP_MARKER not in request.query_params
+    if not may_read(request):
+        return _shell(None, status.HTTP_429_TOO_MANY_REQUESTS, _NOT_FOUND_HEADERS, leads_on=leads_on)
+    page = service.page(*_parts(address, None))
+    if page is None:
+        return _shell(None, status.HTTP_404_NOT_FOUND, _NOT_FOUND_HEADERS, leads_on=leads_on)
+    if page.has_moved:
+        return _moved(f"/p/{page.address}", page)
+    return _shell(page, status.HTTP_200_OK, _page_headers(page), leads_on=leads_on)
+
+
+def _shell(page: PublicPage | None, status_code: int, headers: dict[str, str], *, leads_on: bool) -> Response:
+    return HTMLResponse(
+        shell_page(page, app_base_url=settings.app_base_url, leads_on=leads_on),
+        status_code=status_code,
+        headers={**headers, **_SHELL_HEADERS},
+    )
+
+
+def _parts(address: str, token: str | None) -> tuple[str, str | None]:
+    slug, _, secret = address.partition("~")
+    return slug, secret or token
+
+
+def _moved(location: str, page: PublicPage) -> Response:
+    return RedirectResponse(location, status_code=status.HTTP_301_MOVED_PERMANENTLY, headers=_page_headers(page))
+
+
+def _page_headers(page: PublicPage) -> dict[str, str]:
+    """No shared cache keeps a page (``s-maxage=0``), and nothing keeps one behind a link that can be renewed."""
+    cache = {"Cache-Control": "public, max-age=60, s-maxage=0"}
+    if page.token is not None:
+        cache = {"Cache-Control": "private, no-cache"}
+    return {**_NO_REFERRER, **({} if page.is_indexable else _NOINDEX), **cache}

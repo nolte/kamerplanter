@@ -292,10 +292,13 @@ if TYPE_CHECKING:
     from app.domain.services.plant_event_backfill_service import PlantEventBackfillService
     from app.domain.services.plant_identity_service import PlantIdentityService
     from app.domain.services.plant_photo_service import PlantPhotoService
+    from app.domain.services.plant_profile_moderation_service import PlantProfileModerationService
     from app.domain.services.plant_timeline_service import PlantTimelineService
     from app.domain.services.print_service import PrintService
     from app.domain.services.privacy_service import PrivacyService
     from app.domain.services.public_media_service import PublicMediaService
+    from app.domain.services.public_profile_service import PublicProfileService
+    from app.domain.services.public_profile_switch import PublicProfileSwitch
     from app.domain.services.quarter_climate_service import QuarterClimateService
     from app.domain.services.reference_image_service import ReferenceImageService
     from app.domain.services.retention_service import RetentionService
@@ -1048,12 +1051,44 @@ def get_plant_identity_service() -> PlantIdentityService:
         step_up_verifier=get_step_up_verifier(),
         blocked_terms=get_social_blocklist(),
         app_base_url=settings.app_base_url,
-        # Whatever SOCIAL_PUBLIC_PROFILES_ENABLED says: a level stored before there is a page would show the profile
-        # with the update that brings the page, and nobody would have asked for it. F-42 reads the setting here.
-        public_profiles_enabled=False,
+        public_period=get_public_profile_switch().period,
         allow_regulated_species=settings.social_allow_regulated_species,
         sign_in_required=settings.kamerplanter_mode != "light",
         image_addresses=get_public_media_addresses(),
+    )
+
+
+def get_public_profile_switch() -> PublicProfileSwitch:
+    """REQ-055 §9.5 (F-42) — whether profiles are shown outside their gardens, and since when."""
+    from app.data_access.arango.public_profile_switch_repository import ArangoPublicProfileSwitchRepository
+    from app.domain.services.public_profile_switch import PublicProfileSwitch
+
+    return PublicProfileSwitch(
+        ArangoPublicProfileSwitchRepository(get_db()), enabled=settings.public_profiles_enabled()
+    )
+
+
+def get_public_profile_service() -> PublicProfileService:
+    """REQ-055 §23.6 (F-42) — public profiles for visitors without an account."""
+    from app.domain.services.public_profile_service import PublicProfileService
+
+    return PublicProfileService(
+        get_plant_identity_service(),
+        get_email_service(),
+        operator_email=settings.operator_contact_email,
+        app_base_url=settings.app_base_url,
+    )
+
+
+def get_plant_profile_moderation_service() -> PlantProfileModerationService:
+    """REQ-055 PS-SEC-012 (F-42) — the operator blocks a single profile."""
+    from app.domain.services.plant_profile_moderation_service import PlantProfileModerationService
+
+    return PlantProfileModerationService(
+        get_plant_identity_repo(),
+        get_step_up_verifier(),
+        get_security_audit_service(),
+        sign_in_required=settings.kamerplanter_mode != "light",
     )
 
 
@@ -1770,6 +1805,7 @@ def get_step_up_verifier() -> StepUpVerifier:
             # #1855 R2 review — a ``light_mode_takeover`` factor only for an account that may decide it.
             takeover_eligibility=_may_decide_light_mode_takeover,
             identity_tenant=lambda identity_key: get_plant_identity_repo().tenant_of(identity_key),
+            identity_exists=lambda identity_key: get_plant_identity_repo().exists(identity_key),
         ),
     )
 
@@ -1917,6 +1953,9 @@ def get_tenant_service() -> TenantService:
         observation_repo=get_observation_repo(),
         tenant_erasure_executor=get_tenant_erasure_executor(),
         tenant_erasure_repo=get_tenant_erasure_repo(),
+        lock_profile_addresses=lambda tenant_key, now: get_plant_identity_repo().lock_addresses_of(
+            tenant_key=tenant_key, now=now
+        ),
         tombstone_salt=settings.erasure_tombstone_salt,
         light_mode=settings.kamerplanter_mode == "light",
         step_up_verifier=get_step_up_verifier(),

@@ -2173,6 +2173,14 @@ configMaps:
             default                                                                    "/<spa-route>";
         }
 
+        # REQ-055 PS-PRI-016 (F-42) — the address of a plant profile can hold a secret
+        # part (`/p/<slug>~<secret>`), and so can the address of its data. It is named to
+        # no other server. The value is used by nginx-security-headers.inc.
+        map $request_uri $kp_referrer_policy {
+            "~^/(p|api/v1/public)/"                                                    "no-referrer";
+            default                                                                    "strict-origin-when-cross-origin";
+        }
+
         # #777, #3025 W-21 — the error tracker's ingest origin for the CSP's
         # connect-src (nginx-security-headers.inc below). Empty unless the init
         # container wrote exactly one validated origin into the emptyDir mounted
@@ -2236,6 +2244,23 @@ configMaps:
             }
 
             location /api/ {
+                proxy_pass http://kamerplanter-backend:8000;
+                proxy_set_header Host $host;
+                proxy_set_header X-Real-IP $remote_addr;
+                proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+                proxy_set_header X-Forwarded-Proto $scheme;
+                include /etc/nginx/conf.d/nginx-security-headers.inc;
+            }
+
+            # REQ-055 PS-UX-019 (F-42) — the address of a plant profile people share.
+            # The backend answers with a small page: a messenger reads its link preview
+            # there, and a browser is led on to the same address with `?app=1`, which is
+            # answered with that page's own bundle. Without this block the app would answer at once and a
+            # link preview would stay empty.
+            location ^~ /p/ {
+                if ($arg_app) {
+                    rewrite ^ /public.html last;
+                }
                 proxy_pass http://kamerplanter-backend:8000;
                 proxy_set_header Host $host;
                 proxy_set_header X-Real-IP $remote_addr;
@@ -2329,7 +2354,7 @@ configMaps:
         add_header Content-Security-Policy "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; script-src 'self'; worker-src 'self'; connect-src 'self'${kp_csp_connect_extra}; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'" always;
         add_header X-Frame-Options "DENY" always;
         add_header X-Content-Type-Options "nosniff" always;
-        add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+        add_header Referrer-Policy "$kp_referrer_policy" always;
         add_header Permissions-Policy "camera=(self), geolocation=(self), microphone=(), payment=(), usb=(), serial=(), bluetooth=(), hid=(), midi=()" always;
         add_header Cross-Origin-Opener-Policy "same-origin" always;
         add_header Cross-Origin-Resource-Policy "same-origin" always;

@@ -162,6 +162,7 @@ class TenantService:
         observation_repo: IObservationRepository | None = None,
         tenant_erasure_executor: ITenantErasureExecutor | None = None,
         tenant_erasure_repo: ITenantErasureRepository | None = None,
+        lock_profile_addresses: Callable[[str, datetime], None] | None = None,
         tombstone_salt: str = "",
         light_mode: bool = False,
         password_engine: PasswordEngine | None = None,
@@ -277,6 +278,8 @@ class TenantService:
         self._tenant_erasure_engine = TenantErasureEngine()
         self._tenant_erasure_executor = tenant_erasure_executor
         self._tenant_erasure_repo = tenant_erasure_repo
+        #: REQ-055 PS-PI-018 — keeps the addresses of the tenant's plant profiles taken when the profiles go.
+        self._lock_profile_addresses = lock_profile_addresses
         self._tombstone_salt = tombstone_salt
         self._light_mode = light_mode
         # #1791 — the password step-up of a tenant deletion. Stateless (bcrypt).
@@ -2483,6 +2486,9 @@ class TenantService:
         try:
             external = self._purge_tenant_storage(record.tenant_key, on_step=heartbeat)
             heartbeat()
+            # A garden that was never finished being imported showed nobody an address: they stay free for the retry.
+            if self._lock_profile_addresses is not None and record.origin != "abandoned_import":
+                self._lock_profile_addresses(record.tenant_key, now)
             report = executor.run_tenant_erasure(
                 self._tenant_erasure_engine.build_plan(record.tenant_key, known_parent_keys=record.parent_keys),
                 pseudonymize=lambda user_key: ErasureEngine.compute_tombstone_hash(user_key, salt),

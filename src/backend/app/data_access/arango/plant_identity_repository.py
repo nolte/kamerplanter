@@ -16,6 +16,7 @@ from arango.exceptions import AQLQueryExecuteError
 from app.common.datetimes import now_utc
 from app.common.enums import IdentityStatus, IdentityStatusReason, IdentityVisibility, TenantStatus
 from app.common.exceptions import (
+    DuplicateError,
     IdentityExistsError,
     IdentityMissingError,
     IdentityPlantRemovedError,
@@ -27,6 +28,7 @@ from app.common.types import PlantIdentityKey, PlantInstanceKey, TenantKey, User
 from app.data_access.arango import collections as col
 from app.data_access.arango.conflicts import conflict_error_for
 from app.data_access.arango.document_reads import get_document
+from app.data_access.arango.plant_address_locks import drop_expired_locks, lock_addresses_of, locked_addresses
 from app.data_access.arango.plant_identity_lifecycle import (
     PROFILE_WRITE,
     delete_profile_of,
@@ -113,6 +115,24 @@ FOR i IN @@identities
 """
 
 _HAS_ONE = "FOR i IN @@identities FILTER i.plant_instance_key == @plant_key LIMIT 1 RETURN 1"
+
+#: Every address is held by one profile or tombstone at most: the index over ``held_slugs`` is unique.
+_HOLDER = "FOR i IN @@identities FILTER @slug IN i.held_slugs[*] LIMIT 1 RETURN i._key"
+
+#: The profiles the operator blocks, in both forms: the living profile, and what is left of a deleted one (PS-PI-017).
+_BLOCKED = """
+FOR i IN @@identities
+  FILTER i.status == @suspended OR (i.status == @deleted AND i.status_reason == @operator)
+  SORT DATE_TIMESTAMP(i.updated_at) DESC, i._key
+  LIMIT @offset, @limit
+  RETURN i
+"""
+
+_GONE_GARDENS = """
+FOR garden IN UNIQUE(FOR row IN @@rows RETURN row.tenant_key)
+  FILTER DOCUMENT(@@tenants, garden) == null
+  RETURN garden
+"""
 
 _LIST = f"""
 FOR i IN @@identities
@@ -239,6 +259,33 @@ class ArangoPlantIdentityRepository(IPlantIdentityRepository):
     def get_for_plant(self, plant_key: PlantInstanceKey, *, tenant_key: TenantKey) -> IdentityRow | None:
         return self._read(self._db, plant_key, tenant_key)[0]
 
+    def get_by_address(self, slug: str) -> IdentityRow | None:
+        holder = self._holder_of(slug)
+        return self.get_in_open_garden(holder) if holder is not None else None
+
+    def find_by_address(self, slug: str) -> PlantIdentity | None:
+        holder = self._holder_of(slug)
+        stored = get_document(self._db.collection(col.PLANT_IDENTITIES), holder) if holder is not None else None
+        return PlantIdentity.model_validate(stored) if stored is not None else None
+
+    def _holder_of(self, slug: str) -> str | None:
+        bind_vars: dict[str, Any] = {"@identities": col.PLANT_IDENTITIES, "slug": slug}
+        return next(iter(cast(Cursor, self._db.aql.execute(_HOLDER, bind_vars=bind_vars))), None)
+
+    def list_blocked(self, *, offset: int, limit: int) -> list[PlantIdentity]:
+        bind_vars: dict[str, Any] = {
+            "@identities": col.PLANT_IDENTITIES,
+            "suspended": IdentityStatus.SUSPENDED.value,
+            "deleted": IdentityStatus.DELETED.value,
+            "operator": IdentityStatusReason.OPERATOR.value,
+            "offset": offset,
+            "limit": limit,
+        }
+        return [
+            PlantIdentity.model_validate(stored)
+            for stored in cast(Cursor, self._db.aql.execute(_BLOCKED, bind_vars=bind_vars))
+        ]
+
     def get_in_open_garden(self, identity_key: PlantIdentityKey) -> IdentityRow | None:
         stored = get_document(self._db.collection(col.PLANT_IDENTITIES), identity_key)
         if stored is None or stored.get("plant_instance_key") is None:
@@ -278,6 +325,9 @@ class ArangoPlantIdentityRepository(IPlantIdentityRepository):
             return None
         return str(stored["tenant_key"])
 
+    def exists(self, identity_key: PlantIdentityKey) -> bool:
+        return get_document(self._db.collection(col.PLANT_IDENTITIES), identity_key) is not None
+
     def list_window(
         self,
         *,
@@ -302,7 +352,17 @@ class ArangoPlantIdentityRepository(IPlantIdentityRepository):
 
     def taken_slugs(self, slugs: Collection[str]) -> set[str]:
         bind_vars: dict[str, Any] = {"@identities": col.PLANT_IDENTITIES, "slugs": list(slugs)}
-        return set(cast(Cursor, self._db.aql.execute(_TAKEN, bind_vars=bind_vars)))
+        held = set(cast(Cursor, self._db.aql.execute(_TAKEN, bind_vars=bind_vars)))
+        return held | locked_addresses(self._db, slugs)
+
+    def _require_unlocked(self, slug: str | None) -> None:
+        """Refuse an address an erased garden still keeps, like one that somebody has.
+
+        Asked after the write and outside its transaction. The write holds the address in the unique index: had the
+        garden gone just before it, its lock is stored by now; were it about to go, the write would have failed.
+        """
+        if slug is not None and locked_addresses(self._db, [slug]):
+            raise DuplicateError(_ENTITY, "public_slug", slug)
 
     def create(self, identity: PlantIdentity, *, admit: Callable[[int, int], object]) -> IdentityRow:
         now = now_utc()
@@ -331,6 +391,7 @@ class ArangoPlantIdentityRepository(IPlantIdentityRepository):
             document = created.identity.model_dump(mode="json", exclude={"key"}, exclude_none=True)
             document |= {"created_at": now.isoformat(), "updated_at": now.isoformat()}
             stored = txn.collection(col.PLANT_IDENTITIES).insert(document, return_new=True)["new"]
+            self._require_unlocked(identity.public_slug)
             write_audit(txn, stored["_key"], created, tenant_key=tenant_key, now=now, actor_key=identity.created_by)
         row = self.get_for_plant(plant_key, tenant_key=tenant_key)
         if row is None:  # deleted between the commit and this read
@@ -358,7 +419,36 @@ class ArangoPlantIdentityRepository(IPlantIdentityRepository):
             if row is None:
                 raise IdentityMissingError
             written = store_change(txn, stored, change(row), now=now_utc(), actor_key=actor_key)
+            if written.get("public_slug") != stored["public_slug"]:
+                self._require_unlocked(written.get("public_slug"))
         return replace(row, identity=PlantIdentity.model_validate(written))
+
+    def change_as_operator(
+        self,
+        identity_key: PlantIdentityKey,
+        change: Callable[[PlantIdentity, bool], IdentityChange],
+        *,
+        actor_key: UserKey,
+    ) -> PlantIdentity:
+        with (
+            lock_timeout_as_conflict(_ENTITY),
+            stream_transaction(self._db, write=PROFILE_WRITE, read=(col.PLANT_INSTANCES,), entity=_ENTITY) as txn,
+        ):
+            stored = get_document(cast(StandardCollection, txn.collection(col.PLANT_IDENTITIES)), identity_key)
+            if stored is None:
+                raise NotFoundError("PlantIdentity", identity_key)
+            identity = PlantIdentity.model_validate(stored)
+            plants = cast(StandardCollection, txn.collection(col.PLANT_INSTANCES))
+            plant = get_document(plants, identity.plant_instance_key) if identity.plant_instance_key else None
+            has_left = plant is None or plant.get("removed_on") is not None
+            written = store_change(txn, stored, change(identity, has_left), now=now_utc(), actor_key=actor_key)
+        return PlantIdentity.model_validate(written)
+
+    def lock_addresses_of(self, *, tenant_key: TenantKey, now: datetime) -> None:
+        lock_addresses_of(self._db, tenant_key, now=now)
+
+    def purge_address_locks(self, *, now: datetime) -> int:
+        return self._in_batches(lambda: drop_expired_locks(self._db, now=now))
 
     def purge_addresses(self, *, now: datetime) -> tuple[int, int]:
         identities: dict[str, Any] = {"@identities": col.PLANT_IDENTITIES, "batch": _PURGE_BATCH}
@@ -380,6 +470,9 @@ class ArangoPlantIdentityRepository(IPlantIdentityRepository):
     def settle_leftovers(self, *, now: datetime) -> int:
         batch = {"batch": _PURGE_BATCH}
         profiles: dict[str, Any] = {"@rows": col.PLANT_IDENTITIES, "@tenants": col.TENANTS, **batch}
+        gardens: dict[str, Any] = {"@rows": col.PLANT_IDENTITIES, "@tenants": col.TENANTS}
+        for garden in list(cast(Cursor, self._db.aql.execute(_GONE_GARDENS, bind_vars=gardens))):
+            self.lock_addresses_of(tenant_key=garden, now=now)
         settled = self._in_batches(lambda: self._db.aql.execute(_DROP_ROWS_OF_GONE_GARDENS, bind_vars=profiles))
         log: dict[str, Any] = {"@rows": col.SOCIAL_AUDIT_EVENTS, "@tenants": col.TENANTS, **batch}
         settled += self._in_batches(lambda: self._db.aql.execute(_DROP_ROWS_OF_GONE_GARDENS, bind_vars=log))

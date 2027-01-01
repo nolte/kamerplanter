@@ -958,6 +958,9 @@ _PUBLIC_ALLOWLIST: dict[str, str] = {
     # defect anybody can repair, and that removal is what makes the exemption
     # visible here where the third question can see it.
     "auth.router.oauth_callback": "the OAuth2 redirect carries no session; it issues one (REQ-023)",
+    # REQ-055 §9.5 (#2141): whoever sees a public plant profile can report it. Not unguarded: 5 a day for each sender,
+    # 20 for each address, 200 in all; one answer for every address; a mail, and nothing stored.
+    "public_plants.router.report_public_plant": "a visitor without an account reports a public profile",
 }
 
 
@@ -1086,6 +1089,7 @@ _NOT_INSTALLATION_WIDE: dict[str, str] = {
         "require_platform_admin) and imports that found a NEW tenant (require_platform_admin); no shared row"
     ),
     "mcp": "REQ-033 protocol surface, gated on get_mcp_principal",
+    "public_plants": "REQ-055 §9.5: the report about a public profile goes to the operator by mail; no row is written",
     "ki_assistent": (
         "REQ-031 §5.3 light-mode knowledge question: answers the system user from the knowledge base, "
         "writes no installation-wide row"
@@ -1620,7 +1624,7 @@ class TestEveryWriteOperationResolvesSomeAuthorisation:
     def test_the_allowlist_is_small(self):
         """A ceiling, because the cheapest way to make this test green is to grow the list.
 
-        Fourteen entries today, all of them pre-session endpoints, a published
+        Fifteen entries today, all but the last pre-session endpoints, a published
         probe, or a route that authenticates from its own request body. A
         thirteenth is not automatically wrong, but it should cost a conversation.
 
@@ -1633,8 +1637,11 @@ class TestEveryWriteOperationResolvesSomeAuthorisation:
         Grew by one in #2037: `resend_verification` is a pre-session endpoint of
         the same kind as `request_password_reset` — the caller is an account that
         cannot sign in until it receives the link this route mails.
+
+        Grew by one in #2141: `report_public_plant`, the first that is no step towards a session. The operator released
+        pages without sign-in (REQ-055 §23.6), and abuse is reported by people who have no account.
         """
-        assert len(_PUBLIC_ALLOWLIST) <= 14, (
+        assert len(_PUBLIC_ALLOWLIST) <= 15, (
             f"_PUBLIC_ALLOWLIST has grown to {len(_PUBLIC_ALLOWLIST)} entries. "
             "Adding a route here makes it anonymously reachable; say why in the issue, not only in the dict."
         )
@@ -2539,7 +2546,7 @@ def control_dict_loop(repos: dict[str, InventedRepository]):
 #: 2387 -> 2392 (F-57), one above the measured 2391: five more calls on plain values, none on a repository or service -
 #: the resolver's injected ``_own_name`` in ``_missing_plan``, ``startswith`` on a word in ``spoken``, ``append`` on the
 #: list of results in ``generate_shared_plans``, ``dict.fromkeys`` over the plan names, ``model_copy`` in ``_counted``.
-_GENUINE_UNRESOLVED_CEILING = 2392
+_GENUINE_UNRESOLVED_CEILING = 2404
 
 
 class TestTheDetectorTypesWhatIsWrittenDown:
@@ -3933,6 +3940,11 @@ class TestPersistingReadsAreSweptLikeWrites:
 
         Raised by 19 on 2027-01-01 (F-62), without headroom: 2365 before, 2384 after. All 19 are str, dict and set
         methods on row ids (``row.partition``, ``known.get``); none of them is a call to a repository.
+
+        Raised by 12 on 2027-01-01 (F-42), without headroom: 2386 before, 2398 after its receivers were annotated. Seven
+        ask something: three times the settings, ``encode``, ``isprintable``, and two injected questions (the switch's
+        period, whether a profile exists). Two pass an ASGI request on, two are ``get`` on a stored address entry. One
+        writes, behind an injected ``Callable``: the erasure of a garden locks its addresses; that route is gated.
         """
         assert genuine_unresolved_call_count() < _GENUINE_UNRESOLVED_CEILING, (
             f"{genuine_unresolved_call_count()} attribute calls resolve to no receiver type and no external "

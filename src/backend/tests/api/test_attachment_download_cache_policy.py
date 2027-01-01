@@ -187,6 +187,13 @@ class TestIfNoneMatch:
         assert if_none_match_hits(header, '"abc"') is hit
 
 
+#: The answers for people without an account (REQ-055 §17.1, PS-PRI-014): file -> the exact directive. The time is how
+#: long a withdrawn profile may still be seen; nobody's session or permission is behind them.
+_REUSED_ON_PURPOSE = {
+    "api/v1/plant_identities/public_media_router.py": "public, max-age=300",
+    "api/v1/public_plants/router.py": "public, max-age=60, s-maxage=0",
+}
+
 _APP_ROOT = Path(__file__).resolve().parents[2] / "app"
 _API_ROOT = _APP_ROOT / "api"
 

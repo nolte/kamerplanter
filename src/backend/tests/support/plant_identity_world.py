@@ -22,6 +22,8 @@ from tests.support.step_up import PassedStepUpVerifier
 
 A, B = "ten_a", "ten_b"
 ADDRESSES = PublicMediaAddressEngine("a-secret-of-the-tests")
+#: The period of the operator's switch in every test that shows profiles.
+PERIOD = "the-period-of-the-tests"
 ME = User(_key="me", email="me@example.org", display_name="Lena", locale="de")
 
 _TOUCHED = (
@@ -109,7 +111,7 @@ def service_over(
         step_up or PassedStepUpVerifier(),
         blocked_terms=Phrases.of(blocked),
         app_base_url="https://kamerplanter.example",
-        public_profiles_enabled=public,
+        public_period=lambda: PERIOD if public else None,
         allow_regulated_species=regulated,
         sign_in_required=True,
         image_addresses=addresses,

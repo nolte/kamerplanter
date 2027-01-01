@@ -1,4 +1,5 @@
 import smtplib
+from email.mime.base import MIMEBase
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 
@@ -31,11 +32,16 @@ class SmtpEmailAdapter(TemplatedEmailAdapter):
 
     def _send(self, to_email: str, subject: str, html_body: str) -> None:
         msg = MIMEMultipart("alternative")
+        msg.attach(MIMEText(html_body, "html"))
+        self._deliver(msg, to_email, subject)
+
+    def send_plain_text_email(self, to_email: str, subject: str, text_body: str) -> None:
+        self._deliver(MIMEText(text_body, "plain", "utf-8"), to_email, subject)
+
+    def _deliver(self, msg: MIMEBase, to_email: str, subject: str) -> None:
         msg["Subject"] = subject
         msg["From"] = self._from_email
         msg["To"] = to_email
-        msg.attach(MIMEText(html_body, "html"))
-
         try:
             with smtplib.SMTP(self._host, self._port, timeout=10) as server:
                 if self._use_tls:

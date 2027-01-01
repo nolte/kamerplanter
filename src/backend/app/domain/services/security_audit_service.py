@@ -210,6 +210,29 @@ class SecurityAuditService:
             )
         )
 
+    def record_profile_moderation(
+        self,
+        *,
+        action: SecurityAuditAction,
+        actor_user_key: str,
+        tenant_key: str,
+        identity_key: str,
+        reason: str,
+    ) -> SecurityAuditEntry:
+        """Append the row of a platform admin blocking a plant profile or lifting the block (REQ-055 §9.5, F-42)."""
+        return self._write(
+            SecurityAuditEntry(
+                action=action,
+                via=SecurityAuditVia.PLATFORM_ADMIN,
+                actor_user_key=actor_user_key,
+                tenant_key=tenant_key,
+                plant_identity_key=identity_key,
+                reason=reason,
+                request_id=current_request_id(),
+                created_at=datetime.now(UTC),
+            )
+        )
+
     def record_takeover_decision(
         self,
         *,

@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, Path
 from fastapi.responses import StreamingResponse
 
 from app.api.v1.attachments.response_headers import harden_download_headers
+from app.api.v1.public_plants.limits import spend_public_read
 from app.common.dependencies import get_public_media_service
 from app.common.openapi_responses import NOT_FOUND_RESPONSE
 from app.domain.engines.storage.thumbnail_generator import THUMBNAIL_MIME_TYPE
@@ -19,9 +20,12 @@ router = APIRouter(prefix="/public/media", tags=["public-media"], responses=NOT_
 _CACHE_CONTROL = "public, max-age=300"
 
 
-@router.head("/{opaque}", include_in_schema=False)  # the server leaves out the body
+@router.head(
+    "/{opaque}", include_in_schema=False, dependencies=[Depends(spend_public_read)]
+)  # the server leaves out the body
 @router.get(
     "/{opaque}",
+    dependencies=[Depends(spend_public_read)],
     response_class=StreamingResponse,
     summary="Show a picture of a public plant profile",
     responses={200: {"description": "The picture, without capture data.", "content": {THUMBNAIL_MIME_TYPE: {}}}},
@@ -32,8 +36,8 @@ async def get_public_picture(
 ) -> StreamingResponse:
     """The address works as long as the profile shows this picture, and says nothing about garden or plant.
 
-    404 `public_media.not_found` in every other case, without the reason. No profile can be public yet, so today that
-    is the answer to every request.
+    404 `public_media.not_found` in every other case, without the reason. 429
+    `public.rate_limited`, in one budget with the pages: 60 requests a minute for each sender, whatever they ask for.
     """
     stream = await service.open_picture(opaque)
     headers = harden_download_headers(

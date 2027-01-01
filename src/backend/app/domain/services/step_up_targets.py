@@ -45,6 +45,8 @@ on a kind of target learns nothing about which targets of that kind exist (403 b
   which exists; never the system account itself. Whether the requester may decide is the act's check;
 * ``plant_identity_deletion`` (REQ-055 PS-SEC-009) — the requester may delete plant profiles in the garden the
   profile belongs to; an unknown profile and one of another garden are one answer (404), as on the route;
+* ``plant_identity_moderation`` (REQ-055 PS-SEC-014) — a platform admin; the profile exists, or what is left of a
+  deleted one;
 * ``tenant_member_removal`` / ``tenant_member_role_change`` (#2032) — the requester holds
   the ``management`` scope in the tenant the membership belongs to
   (``MembershipEngine.can_manage_members``, the predicate the routes' scope gate
@@ -104,6 +106,7 @@ class StepUpTargetAuthorizer:
         oidc_config_repo: IOidcConfigRepository,
         takeover_eligibility: Callable[[User], bool] | None = None,
         identity_tenant: Callable[[str], str | None] | None = None,
+        identity_exists: Callable[[str], bool] | None = None,
     ) -> None:
         self._users = user_repo
         self._memberships = membership_repo
@@ -116,6 +119,8 @@ class StepUpTargetAuthorizer:
         self._takeover_eligibility = takeover_eligibility
         #: The garden of a live plant profile, by the profile's key; without it no profile can be named.
         self._identity_tenant = identity_tenant
+        #: Whether a profile or tombstone has the key; without it no profile can be named.
+        self._identity_exists = identity_exists
 
     def authorize(self, requester: User, *, action: str, target: str) -> None:
         """Refuse (403/404/409/422) a factor for *action* on *target* the requester could not use."""
@@ -171,6 +176,10 @@ class StepUpTargetAuthorizer:
                 )
         elif action == "plant_identity_deletion":
             self._authorize_identity_deletion(user_key, target)
+        elif action == "plant_identity_moderation":
+            self._require_platform_admin(user_key)
+            if self._identity_exists is None or not self._identity_exists(target):
+                raise NotFoundError("PlantIdentity", target)
         elif action == "light_mode_takeover":
             self._authorize_light_mode_takeover(requester, target)
         else:  # pragma: no cover - a new targeted act must be given its rule here

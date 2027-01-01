@@ -42,6 +42,8 @@ _PREFIXES: frozenset[tuple[str, str]] = frozenset(
     {
         ("api/v1/auth/router.py", "/api/v1/auth"),  # refresh-cookie path
         ("main.py", "/api/v1/"),  # Cache-Control: no-store prefix
+        ("common/public_paths.py", "/api/v1/public/plants/"),  # where no cookie counts (REQ-055 PS-SEC-010)
+        ("common/public_paths.py", "/api/v1/public/media/"),
     }
 )
 

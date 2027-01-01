@@ -55,7 +55,7 @@ _CARE = "app/domain/services/care_reminder_service.py:CareReminderService"
 
 #: ``"path:qualified name"`` -> ``(verdict, reason)``.
 _READERS: dict[str, tuple[str, str]] = {
-    "app/domain/services/plant_identity_service.py:PlantIdentityService._own_names": (_RESOLVES, ""),
+    "app/domain/services/plant_identity_service.py:PlantIdentityService._names": (_RESOLVES, ""),
     "app/domain/services/planting_run_service.py:PlantingRunService.add_entry": (_RESOLVES, ""),
     "app/domain/services/planting_run_service.py:PlantingRunService._start_with_new_plants": (_RESOLVES, ""),
     "app/domain/services/planting_run_service.py:PlantingRunService._checked_new_run": (_RESOLVES, ""),

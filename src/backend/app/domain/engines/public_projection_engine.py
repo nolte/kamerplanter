@@ -26,7 +26,6 @@ from app.common.enums import (
     VisibilityRestriction,
 )
 from app.common.locale import DEFAULT_LOCALE, normalize_locale
-from app.domain.engines.plant_identity_engine import PlantIdentityEngine
 from app.domain.engines.public_media_address_engine import PublicImage, PublicMediaAddressEngine
 from app.domain.models.plant_event import PAYLOAD_MODELS, SOURCE_TEXT_CLASSES, FieldClass, PlantEvent
 from app.domain.models.plant_identity import PlantIdentity
@@ -97,7 +96,11 @@ class PublicProjectionEngine:
     # ── For everybody ─────────────────────────────────────────────────
 
     def profile(self, source: ProjectionSource) -> PublicProfile | None:
-        """The public view of the profile, or ``None``. The level that applies is decided here, not by the caller."""
+        """The public view of the profile, or ``None``.
+
+        The caller says which level applies; a profile of a regulated species, a blocked one and one of an installation
+        without public profiles are not shown at any level.
+        """
         return self._profile(source) if self._is_open(source) else None
 
     def image_at(self, address: str) -> PublicImage | None:
@@ -149,8 +152,7 @@ class PublicProjectionEngine:
         restriction = None if self._public_profiles_enabled else VisibilityRestriction.PUBLIC_PROFILES_DISABLED
         if source.is_regulated:
             restriction = VisibilityRestriction.REGULATED_SPECIES
-        level = PlantIdentityEngine.effective_visibility(source.identity, restriction)
-        return level in _SHOWN_LEVELS and source.identity.status in _SHOWN_STATUSES
+        return restriction is None and source.visibility in _SHOWN_LEVELS and source.identity.status in _SHOWN_STATUSES
 
     # ── For the garden itself ─────────────────────────────────────────
 

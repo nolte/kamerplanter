@@ -436,6 +436,41 @@ class IdentityInvalidTransitionError(PlanError):
         )
 
 
+class IdentityNotUnlistedError(PlanError):
+    """422 ``identity.not_unlisted``: only the link to an unlisted profile has a secret part (REQ-055 PS-PRI-016)."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            "identity.not_unlisted",
+            "Only the link to a profile that everybody with the link may see can be renewed.",
+            status_code=422,
+            field="visibility",
+        )
+
+
+class PublicReadLimitError(PlanError):
+    """429 ``public.rate_limited``: too many public reads, whether what was asked for exists or not (PS-SEC-010)."""
+
+    def __init__(self) -> None:
+        super().__init__("public.rate_limited", "Too many requests. Please try again in a minute.", status_code=429)
+
+
+class ReportLimitError(PlanError):
+    """429 ``public.report_limited``: too many reports, whether the profile exists or not (REQ-055 PS-SEC-037)."""
+
+    def __init__(self) -> None:
+        super().__init__("public.report_limited", "Too many reports. Please try again tomorrow.", status_code=429)
+
+
+class ReportsUnavailableError(PlanError):
+    """503 ``public.reports_unavailable``: the operator named no address for reports (REQ-055 PS-SOC-064)."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            "public.reports_unavailable", "This installation takes no reports about profiles.", status_code=503
+        )
+
+
 class IdentityPlantRemovedError(PlanError):
     """422 ``identity.plant_removed``: a plant that left the garden gets no new profile (REQ-055 §9.5)."""
 

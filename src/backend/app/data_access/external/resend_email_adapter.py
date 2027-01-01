@@ -58,7 +58,13 @@ class ResendEmailAdapter(TemplatedEmailAdapter):
         self._transport = transport
 
     def _send(self, to_email: str, subject: str, html_body: str) -> None:
-        payload = {"from": self._from_email, "to": [to_email], "subject": subject, "html": html_body}
+        self._deliver(to_email, subject, {"html": html_body})
+
+    def send_plain_text_email(self, to_email: str, subject: str, text_body: str) -> None:
+        self._deliver(to_email, subject, {"text": text_body})
+
+    def _deliver(self, to_email: str, subject: str, body: dict[str, str]) -> None:
+        payload = {"from": self._from_email, "to": [to_email], "subject": subject, **body}
         try:
             status_code = self._post(payload)
             if status_code is None or not 200 <= status_code < 300:  # noqa: PLR2004

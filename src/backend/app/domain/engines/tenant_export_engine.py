@@ -554,7 +554,15 @@ class TenantExportEngine:
         "phase_transition_rules": ("tenant_key",),
         "harvest_indicators": ("tenant_key",),
         # A credential, and the addresses this profile had here: they bind this installation, not the next (F-39).
-        "plant_identities": ("unlisted_access_token", "slug_history", "held_slugs", "slug_changed_at"),
+        # So do the answers that were given for a page that can be seen here (F-42).
+        "plant_identities": (
+            "unlisted_access_token",
+            "slug_history",
+            "held_slugs",
+            "slug_changed_at",
+            "level_chosen_in",
+            "checked_names",
+        ),
     }
 
     #: Field names that look like a secret (``*_ref``, ``*token*``, ``*secret*``, ``*encrypted*``,
