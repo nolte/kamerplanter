@@ -17,6 +17,7 @@ import VerifiedIcon from '@mui/icons-material/Verified';
 import GppMaybeIcon from '@mui/icons-material/GppMaybe';
 import HourglassEmptyIcon from '@mui/icons-material/HourglassEmpty';
 import RemoveModeratorOutlinedIcon from '@mui/icons-material/RemoveModeratorOutlined';
+import TenantImportEmptiedLinks from '@/components/admin/TenantImportEmptiedLinks';
 import TenantImportRefusal from '@/components/admin/TenantImportRefusal';
 import { getTenantImport } from '@/api/endpoints/adminTenantImports';
 import { isApiError } from '@/api/errors';
@@ -408,6 +409,10 @@ export default function TenantImportStatusCard({
                 </Typography>
                 <TenantImportRefusal record={state.record} />
               </Alert>
+            )}
+
+            {(state.record.status === 'awaiting_start' || state.record.status === 'completed') && (
+              <TenantImportEmptiedLinks record={state.record} />
             )}
 
             {reportRows.length > 0 && (

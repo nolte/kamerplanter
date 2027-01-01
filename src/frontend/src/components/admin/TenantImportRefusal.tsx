@@ -5,6 +5,7 @@ import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Typography from '@mui/material/Typography';
+import EntryList from '@/components/admin/EntryList';
 import { generateImportCarePlans } from '@/api/endpoints/adminTenantImports';
 import type { ImportCarePlanResult, TenantImport } from '@/api/types';
 import { useApiError } from '@/hooks/useApiError';
@@ -94,31 +95,6 @@ export default function TenantImportRefusal({ record }: TenantImportRefusalProps
         {groups.length === 0 && <EntryList lines={raw} monospace />}
       </Box>
     </>
-  );
-}
-
-function EntryList({
-  lines,
-  monospace = false,
-}: {
-  lines: readonly string[];
-  monospace?: boolean;
-}) {
-  return (
-    <Box
-      component="ul"
-      sx={{
-        m: 0,
-        mt: 0.5,
-        pl: 2.5,
-        overflowWrap: 'anywhere',
-        ...(monospace && { fontFamily: 'monospace' }),
-      }}
-    >
-      {lines.map((line, index) => (
-        <li key={`${index}-${line}`}>{line}</li>
-      ))}
-    </Box>
   );
 }
 

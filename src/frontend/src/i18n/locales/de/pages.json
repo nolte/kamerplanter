@@ -5861,11 +5861,21 @@
           "unnamed": "Einträge ohne Namen lassen sich nicht wiederfinden. Benenne sie in der Quelle und exportiere den Garten dann neu.",
           "already_exists": "Jeder wissenschaftliche Name ist hier nur einmal vergeben. Eine Kopie neben dem Garten, aus dem das Archiv stammt, ist deshalb nicht möglich. Ist es eine andere Art, benenne sie in der Quelle um und exportiere den Garten dann neu."
         },
+        "emptied": {
+          "beforeTitle": "Ein Teil der Vergangenheit verliert eine Verknüpfung",
+          "before_one": "{{formatted}} Datensatz aus der Vergangenheit dieses Gartens behält alles außer der Verknüpfung zu einer Vorlage oder einem Nährstoffplan, den es hier nicht gibt:",
+          "before_other": "{{formatted}} Datensätze aus der Vergangenheit dieses Gartens behalten alles außer der Verknüpfung zu Vorlagen oder Nährstoffplänen, die es hier nicht gibt:",
+          "doneTitle": "Leere Verknüpfungen",
+          "done_one": "{{formatted}} Datensatz aus der Vergangenheit wurde vollständig übernommen, nur ohne die Verknüpfung zu einer Vorlage oder einem Nährstoffplan, den es hier nicht gibt:",
+          "done_other": "{{formatted}} Datensätze aus der Vergangenheit wurden vollständig übernommen, nur ohne die Verknüpfung zu Vorlagen oder Nährstoffplänen, die es hier nicht gibt:",
+          "listed": "Die Liste nennt {{listed}} von {{total}} Einträgen.",
+          "keep": "Willst du die Verknüpfungen behalten, starte noch nicht: Aktualisiere zuerst diese Installation, wenn die Quelle neuer ist, und lade das Archiv dann erneut hoch. Nach dem Import lassen sie sich nicht wiederherstellen."
+        },
         "missingAdvice": {
           "shipped": "Solche Einträge werden mitgeliefert. Was du hier anlegst, gehört deinem Garten und hilft dem Import nicht. Aktualisiere diese Installation. Heißt eine Art, eine Sorte, ein Substrat oder ein Dünger hier nur anders, benenne den gemeinsamen Eintrag um. Sonst gibt es derzeit keinen Weg, diesen Garten hier einzuspielen.",
           "byApi": "Bereichstypen und Erntemerkmale werden mitgeliefert: Aktualisiere diese Installation. Hat jemand den Eintrag in der Quelle selbst angelegt, lege ihn hier über die API an; ein Formular gibt es dafür nicht.",
-          "template": "Eine neue Vorlage gehört immer dem Garten, in dem sie entsteht. Eine hier angelegte hilft deshalb nicht. Ist die Quelle neuer als diese Installation, aktualisiere diese. Prüfe sonst zuerst die Quelle: Wurde dort schon eine Aufgabe daraus erledigt oder die Vorlage als Workflow zugewiesen, gibt es derzeit keinen Weg; lösche dann nichts. Andernfalls lösche dort alle Aufgaben aus dieser Vorlage, auch übersprungene, und exportiere den Garten neu. Gelöschte Aufgaben sind endgültig weg: Brauchst du sie weiter, dupliziere zuerst die Vorlage und weise deine Kopie zu.",
-          "nutrientPlan": "Ein neuer Nährstoffplan gehört immer dem Garten, in dem er entsteht. Ein hier angelegter hilft deshalb nicht. Ist die Quelle neuer als diese Installation, aktualisiere diese. Sonst klone dort den Plan, weise den Klon den Pflanzen und Durchläufen zu und exportiere den Garten neu. Nennt dort schon ein Gieß- oder Tankeintrag den Plan, gibt es derzeit keinen Weg.",
+          "template": "Eine neue Vorlage gehört immer dem Garten, in dem sie entsteht. Eine hier angelegte hilft deshalb nicht. Ist die Quelle neuer als diese Installation, aktualisiere diese. Sonst geht es nur in der Quelle weiter: Den Import halten dort alle Aufgaben aus dieser Vorlage auf, die nicht erledigt sind, auch übersprungene, und Workflows, in denen noch etwas offen ist. Erledige diese Aufgaben oder lösche sie und exportiere den Garten neu. Gelöschte Aufgaben sind endgültig weg: Brauchst du sie weiter, dupliziere zuerst die Vorlage und weise deine Kopie zu. Lösche nichts, was erledigt ist: Das hält den Import nicht auf.",
+          "nutrientPlan": "Ein neuer Nährstoffplan gehört immer dem Garten, in dem er entsteht. Ein hier angelegter hilft deshalb nicht. Ist die Quelle neuer als diese Installation, aktualisiere diese. Sonst klone dort den Plan, weise den Klon den Pflanzen und Durchläufen zu, auch beendeten und als Vorgabe eigener Arten, und exportiere den Garten neu. Gieß- und Tankeinträge, die den alten Plan nennen, halten den Import nicht auf.",
           "unnamed": "Einträge ohne Namen gibt es auch in der Quelle nicht mehr. Hier etwas anzulegen hilft nicht: Ändere dort die Datensätze, die darauf verweisen, und exportiere den Garten neu."
         },
         "failureEntriesTitle_one": "Betroffener Eintrag:",
