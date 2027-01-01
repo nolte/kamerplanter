@@ -2,7 +2,8 @@ from typing import Any
 
 from app.common.datetimes import today_utc
 from app.common.exceptions import NotFoundError, ValidationError
-from app.common.tenant_guard import verify_tenant_ownership, verify_tenant_read_access
+from app.common.stored_documents import owned_or_conflict
+from app.common.tenant_guard import require_owned_document
 from app.common.types import FertilizerKey, NutrientPlanKey, NutrientPlanPhaseEntryKey
 from app.data_access.arango.base_repository import get_all_pages
 from app.domain.engines.delivery_channel_engine import DeliveryChannelValidator
@@ -97,12 +98,9 @@ class NutrientPlanService:
         is_system flag; empty tenant_key IS the global marker). ``tenant_key`` is
         keyword-only without a default: an empty one used to skip both checks.
         """
-        plan = self._repo.get_or_raise(key)
-        if for_write:
-            verify_tenant_ownership(plan, tenant_key, "NutrientPlan")
-        else:
-            verify_tenant_read_access(plan, tenant_key, "NutrientPlan")
-        return plan
+        return require_owned_document(
+            self._repo.get_or_raise, self._repo, key, tenant_key, "NutrientPlan", or_shared=not for_write
+        )
 
     def create_plan(self, plan: NutrientPlan) -> NutrientPlan:
         self._assert_species_visible(plan.species_keys, tenant_key=plan.tenant_key)
@@ -291,8 +289,22 @@ class NutrientPlanService:
         mutate. Ownership rather than read access for exactly that reason: this
         is a write, and ``for_write=True`` refuses the global catalog too.
         """
-        entry = self._repo.get_phase_entry_or_raise(entry_key)
-        self.get_plan(entry.plan_key, tenant_key=tenant_key, for_write=True)
+        entry = owned_or_conflict(
+            lambda: self._repo.get_phase_entry_or_raise(entry_key),
+            lambda: (
+                bool(tenant_key)
+                and self._repo.stored_owner(self._repo.stored_phase_entry_plan(entry_key) or "") == tenant_key
+            ),
+            entity="NutrientPlanPhaseEntry",
+            key=entry_key,
+        )
+        if entry is None:
+            raise NotFoundError("NutrientPlanPhaseEntry", entry_key)
+        try:
+            self.get_plan(entry.plan_key, tenant_key=tenant_key, for_write=True)
+        except NotFoundError:
+            # Named as the entry that was asked for: "no such plan" would say that the entry exists (#3496).
+            raise NotFoundError("NutrientPlanPhaseEntry", entry_key) from None
         return entry
 
     def add_fertilizer_to_channel(
@@ -618,9 +630,7 @@ class NutrientPlanService:
             raise NotFoundError("NutrientPlanPhaseEntry", f"sequence_order={sequence_order}")
 
         # Load site with tenant isolation
-        site = self._site_repo.get_site_or_raise(site_key)
-        if tenant_key and hasattr(site, "tenant_key") and site.tenant_key != tenant_key:
-            raise NotFoundError("Site", site_key)
+        site = require_owned_document(self._site_repo.get_site_or_raise, self._site_repo, site_key, tenant_key, "Site")
 
         # Extract water profiles; use RO defaults if system is enabled but no profile stored
         tap_water = None
@@ -764,9 +774,7 @@ class NutrientPlanService:
             raise NotFoundError("NutrientPlanPhaseEntry", f"sequence_order={sequence_order}")
 
         # Load site with tenant isolation
-        site = self._site_repo.get_site_or_raise(site_key)
-        if tenant_key and hasattr(site, "tenant_key") and site.tenant_key != tenant_key:
-            raise NotFoundError("Site", site_key)
+        site = require_owned_document(self._site_repo.get_site_or_raise, self._site_repo, site_key, tenant_key, "Site")
 
         # Validate RO system
         if site.water_config is None or not site.water_config.has_ro_system:
@@ -847,9 +855,7 @@ class NutrientPlanService:
         plan = self.get_plan(plan_key, tenant_key=tenant_key)
 
         # Load site with tenant isolation
-        site = self._site_repo.get_site_or_raise(site_key)
-        if tenant_key and hasattr(site, "tenant_key") and site.tenant_key != tenant_key:
-            raise NotFoundError("Site", site_key)
+        site = require_owned_document(self._site_repo.get_site_or_raise, self._site_repo, site_key, tenant_key, "Site")
 
         # If no RO system or no tap water profile, return empty recommendations
         if (

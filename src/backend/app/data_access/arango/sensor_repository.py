@@ -31,6 +31,9 @@ class ArangoSensorRepository(BaseArangoRepository[Sensor], ISensorRepository):
     def get(self, key: str) -> Sensor | None:
         return self.get_by_key(key)
 
+    def stored_parent(self, key: str, parent_field: str) -> str | None:
+        return self.stored_field(key, parent_field)
+
     def find_by_tank(self, tank_key: str) -> list[Sensor]:
         query = """
         FOR s IN @@collection

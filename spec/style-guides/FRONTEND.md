@@ -574,6 +574,12 @@ for (const v of getFieldViolations(err)) {
 }
 ```
 
+**Ein Status ist kein Code.** Ein 409 heisst „inzwischen geaendert“, „voll“ oder
+„der gespeicherte Eintrag ist nicht lesbar“ (`STORED_DOCUMENT_INVALID`). Wer auf
+einen 409 mit Neuladen oder einem eigenen Text antwortet, fragt `isStateConflict(error)`
+oder den `errorCode`, nie nur `statusCode === 409`
+(`src/test/guards/conflictsAreToldByTheirCode.test.ts`).
+
 Der **Fallback ist ein uebersetzter generischer Text**, kein englischer
 Rohstring: Ein Code ohne Uebersetzung faellt auf `errors.generic` zurueck und
 bleibt im generischen Validierungs-Toast sichtbar (der Dialog bleibt offen) —

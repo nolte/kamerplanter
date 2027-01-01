@@ -1,10 +1,11 @@
-from abc import ABC, abstractmethod
+from abc import abstractmethod
 
 from app.common.types import OverwinteringProfileKey
+from app.domain.interfaces.stored_owner import IStoredOwner
 from app.domain.models.overwintering_profile import OverwinteringProfile
 
 
-class IOverwinteringProfileRepository(ABC):
+class IOverwinteringProfileRepository(IStoredOwner):
     """REQ-022 §OverwinteringProfile — persistence contract (G-002)."""
 
     @abstractmethod

@@ -4,11 +4,13 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app.api.mapping import as_strict_as
 from app.domain.models.notification import (
     BatchingPreference,
     ChannelPreference,
     DailySummaryPreference,
     EscalationPreference,
+    NotificationPreferences,
     NotificationStatus,
     NotificationUrgency,
     QuietHoursPreference,
@@ -86,6 +88,8 @@ class NotificationPreferencesRequest(BaseModel):
     escalation: EscalationPreference = Field(default_factory=EscalationPreference)
     type_overrides: dict[str, TypeOverride] = Field(default_factory=dict)
     daily_summary: DailySummaryPreference = Field(default_factory=DailySummaryPreference)
+
+    _model_rules = as_strict_as(NotificationPreferences)
 
 
 class NotificationPreferencesResponse(BaseModel):

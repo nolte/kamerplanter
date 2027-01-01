@@ -1,9 +1,14 @@
-from abc import ABC, abstractmethod
+from abc import abstractmethod
 
+from app.domain.interfaces.stored_owner import IStoredOwner
 from app.domain.models.sensor import Sensor
 
 
-class ISensorRepository(ABC):
+class ISensorRepository(IStoredOwner):
+    def stored_parent(self, key: str, parent_field: str) -> str | None:
+        """The ``parent_field`` stored on a sensor, which names no tenant itself."""
+        return None
+
     @abstractmethod
     def create(self, sensor: Sensor) -> Sensor: ...
 

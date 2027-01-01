@@ -83,10 +83,6 @@ DERIVED_ENTITY_SITES: dict[str, str] = {
         "``_ENTITY_NAMES[entity_type]`` — a closed map of the three publishable types to published "
         "entity names (PlantInstance, Tank, Location); #1872 C8."
     ),
-    "app/domain/services/ai_assistant_service.py::name": (
-        "Unpacked from ``self._context_owners``, a closed map of the two entity context types to "
-        "published entity names (PlantInstance, PlantingRun); #1872 C9."
-    ),
     "app/data_access/arango/base_repository.py::self._require_entity_name()": (
         "Derived from the bound model class, or from the collection table for a "
         "model-less repository — both vocabulary by construction."

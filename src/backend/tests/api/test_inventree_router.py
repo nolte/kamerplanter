@@ -115,6 +115,12 @@ class FakeRepo:
         self.connections[key] = stored
         return stored
 
+    def stored_equipment_owner(self, key):
+        return self.equipment[key].tenant_key if key in self.equipment else None
+
+    def stored_reference_owner(self, key):
+        return self.references[key].tenant_key if key in self.references else None
+
     def get_connection(self, key):
         return self.connections.get(key)
 

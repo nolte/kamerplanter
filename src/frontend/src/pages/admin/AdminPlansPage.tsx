@@ -21,7 +21,7 @@ import MobileCard from '@/components/common/MobileCard';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import PlanFormDialog from '@/components/admin/PlanFormDialog';
 import { deletePlan } from '@/api/endpoints/adminPlans';
-import { isApiError } from '@/api/errors';
+import { isStateConflict } from '@/api/errors';
 import type { EntitlementDimension, Plan } from '@/api/types';
 import { useApiError } from '@/hooks/useApiError';
 import { usePlanCatalogue } from '@/hooks/usePlanCatalogue';
@@ -84,7 +84,7 @@ export default function AdminPlansPage() {
       reload();
     } catch (err) {
       // 409: a tenant was assigned (or the default moved here) since the list was read.
-      if (isApiError(err) && err.statusCode === 409) {
+      if (isStateConflict(err)) {
         notification.error(t('pages.plans.delete.conflict'));
         setToDelete(null);
         reload();

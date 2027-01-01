@@ -12,11 +12,11 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from app.common.enums import TenantRole
-from app.common.exceptions import AiDisabledError, ConsentRequiredError
+from app.common.exceptions import AiDisabledError, ConsentRequiredError, StoredDocumentInvalidError
 from app.data_access.external.knowledge_service_adapter import KnowledgeServiceUnavailableError
 from app.domain.guards.consent_guard import AI_CLOUD_PROCESSING
 from app.domain.interfaces.knowledge_service import AskResult
-from app.domain.models.ai_assistant import AiProviderConfig
+from app.domain.models.ai_assistant import AiConversation, AiProviderConfig
 from app.domain.models.tenant_context import TenantContext
 from app.domain.services.ai_assistant_service import AiAssistantService
 
@@ -417,3 +417,20 @@ def test_stream_chat_consent_refusal_is_eager_too() -> None:
 
     with pytest.raises(ConsentRequiredError):
         service.stream_chat(_ctx(), conversation_key="conv-1", message="hi")
+
+
+@pytest.mark.parametrize("owner", ["u-peer", "u-1"])
+def test_an_unreadable_conversation_is_named_to_its_owner_only(owner: str) -> None:
+    """#3496: for a peer of the same tenant it is as absent as one that does not exist."""
+    service, ctx = _service(MagicMock()), _ctx()
+    store = service._conversations
+    store.get_by_key.side_effect = lambda _key: AiConversation(tenant_key=ctx.tenant_key)
+    store.stored_owner.return_value = ctx.tenant_key
+    store.stored_field.return_value = ctx.user_key if owner == "u-1" else owner
+    if owner == "u-peer":
+        assert service.get_conversation(ctx, "conv-a") is None
+        assert service.delete_conversation(ctx, "conv-a") is False
+    else:
+        with pytest.raises(StoredDocumentInvalidError):
+            service.get_conversation(ctx, "conv-a")
+    store.delete.assert_not_called()

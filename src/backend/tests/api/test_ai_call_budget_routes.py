@@ -145,6 +145,8 @@ def client(monkeypatch, adapter: MagicMock, valkey: FakeValkey) -> TestClient:
         "get_ai_provider_repo": lambda: providers,
         "get_plant_repo": lambda: MagicMock(),
         "get_planting_run_repo": lambda: MagicMock(),
+        "get_task_repo": lambda: MagicMock(),
+        "get_feeding_repo": lambda: MagicMock(),
         "get_glossary_term_repo": lambda: term_repo,
         "get_glossary_cache_repo": lambda: glossary_cache,
         "_get_redis_client": lambda: valkey,

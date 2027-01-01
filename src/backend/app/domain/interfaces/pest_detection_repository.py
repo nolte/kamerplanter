@@ -1,12 +1,13 @@
 """REQ-044 §5 — repository contract for pest detections + beneficials."""
 
-from abc import ABC, abstractmethod
+from abc import abstractmethod
 
+from app.domain.interfaces.stored_owner import IStoredOwner
 from app.domain.models.beneficial import Beneficial
 from app.domain.models.pest_detection import PestDetection, PestFeedback
 
 
-class IPestDetectionRepository(ABC):
+class IPestDetectionRepository(IStoredOwner):
     @abstractmethod
     def create(self, detection: PestDetection) -> PestDetection: ...
 

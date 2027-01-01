@@ -345,6 +345,9 @@ class ArangoPlantingRunRepository(BaseArangoRepository[PlantingRun], IPlantingRu
     def get_entry_by_key(self, entry_key: PlantingRunEntryKey) -> PlantingRunEntry | None:
         return self._entries.get_by_key(entry_key)
 
+    def stored_entry_run(self, key: str) -> str | None:
+        return self._entries.stored_field(key, "run_key")
+
     def get_entry_or_raise(self, entry_key: PlantingRunEntryKey) -> PlantingRunEntry:
         return self._entries.get_or_raise(entry_key)
 

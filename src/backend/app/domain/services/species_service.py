@@ -2,7 +2,8 @@ from collections.abc import Callable
 from typing import Any
 
 from app.common.enums import DataOrigin, TenantRole
-from app.common.exceptions import ForbiddenError, NotFoundError, ValidationError
+from app.common.exceptions import ForbiddenError, NotFoundError, StoredDocumentInvalidError, ValidationError
+from app.common.stored_documents import owned_or_conflict
 from app.common.types import CultivarKey, FamilyKey, SpeciesKey
 from app.domain.calculators.scientific_name import normalize_scientific_name
 from app.domain.engines.companion_planting_engine import CompanionPlantingEngine
@@ -10,6 +11,7 @@ from app.domain.engines.membership_engine import MembershipEngine
 from app.domain.engines.phase_role_map import core_phase
 from app.domain.interfaces.garden_phase_target_repository import IGardenPhaseTargetRepository
 from app.domain.interfaces.graph_repository import IGraphRepository
+from app.domain.interfaces.nutrient_plan_repository import INutrientPlanRepository
 from app.domain.interfaces.species_repository import ISpeciesRepository
 from app.domain.models.species import Cultivar, Species, prune_common_names_i18n
 from app.domain.services.catalogue_authorization import (
@@ -20,6 +22,7 @@ from app.domain.services.catalogue_authorization import (
 )
 from app.domain.services.fields_kept_on_edit import keep_stored_fields
 from app.domain.services.phase_sequence_binder import PhaseSequenceBinder
+from app.domain.services.species_visibility import readable_cultivar, readable_species
 
 #: Identity / provenance fields the synonym-inheritance (#975) must NEVER copy or
 #: overwrite. ``scientific_name``/``scientific_name_normalized`` are the record's
@@ -191,7 +194,7 @@ class SpeciesService:
         graph_repo: IGraphRepository,
         phase_sequence_binder: PhaseSequenceBinder | None = None,
         *,
-        nutrient_plan_repo: Any | None = None,
+        nutrient_plan_repo: INutrientPlanRepository | None = None,
         garden_targets: IGardenPhaseTargetRepository | None = None,
     ) -> None:
         self._repo = species_repo
@@ -243,12 +246,10 @@ class SpeciesService:
         is a grant shipped half-done, and the half that is missing is the one the
         recipient actually uses.
         """
-        species = self._repo.get_or_raise(key)
-        if (
-            tenant_key is not None
-            and species.tenant_key not in (tenant_key, "")
-            and not (tenant_key and self._repo.is_granted_to(key, tenant_key))
-        ):
+        if tenant_key is None:
+            return self._repo.get_or_raise(key)
+        species = readable_species(self._repo, key, tenant_key, read=self._repo.get_or_raise)
+        if species is None:
             raise NotFoundError("Species", key)
         return species
 
@@ -370,8 +371,16 @@ class SpeciesService:
         """
         if not plan_key:
             return
-        plan = self._nutrient_plan_repo.get_by_key(plan_key) if self._nutrient_plan_repo is not None else None
-        if plan is None or (getattr(plan, "tenant_key", "") or "") not in ("", species_owner or ""):
+        plans, usable_from = self._nutrient_plan_repo, ("", species_owner)
+        if plans is None:
+            raise NotFoundError("NutrientPlan", plan_key)
+        plan = owned_or_conflict(
+            lambda: plans.get_by_key(plan_key),
+            lambda: plans.stored_owner(plan_key) in usable_from,
+            entity="NutrientPlan",
+            key=plan_key,
+        )
+        if plan is None or (plan.tenant_key or "") not in usable_from:
             raise NotFoundError("NutrientPlan", plan_key)
 
     # ── REQ-048 / #975 — synonym-shadow field inheritance ────────────────────
@@ -587,7 +596,7 @@ class SpeciesService:
         """
         # Unscoped load so a foreign key resolves and is answered with the
         # ownership-hiding 404 below, not a leaky "exists but forbidden".
-        existing = self.get_species(key)
+        existing = self.get_species(key, tenant_key=tenant_key)
         self._authorize_species_write(
             existing,
             key,
@@ -651,7 +660,7 @@ class SpeciesService:
         used to widen the caller's own reach — the direction that would need
         guarding is the reverse one, and it does not exist here.
         """
-        existing = self.get_species(key)
+        existing = self.get_species(key, tenant_key=tenant_key)
         self._authorize_species_write(
             existing,
             key,
@@ -680,7 +689,7 @@ class SpeciesService:
         A grant that cannot be taken back is a permanent share wearing a revocable
         label, so this is not an optional companion to the method above.
         """
-        existing = self.get_species(key)
+        existing = self.get_species(key, tenant_key=tenant_key)
         self._authorize_species_write(
             existing,
             key,
@@ -704,7 +713,7 @@ class SpeciesService:
         A grantee must not be able to enumerate the other grantees: that would turn
         a share into a directory of which tenants exist.
         """
-        existing = self.get_species(key)
+        existing = self.get_species(key, tenant_key=tenant_key)
         self._authorize_species_write(
             existing,
             key,
@@ -731,7 +740,7 @@ class SpeciesService:
         is_platform_admin: bool = False,
     ) -> None:
         """Share one of this tenant's own cultivars with another tenant."""
-        existing = self.get_cultivar(key)
+        existing = self.get_cultivar(key, tenant_key=tenant_key)
         self._authorize_cultivar_write(
             existing,
             key,
@@ -754,7 +763,7 @@ class SpeciesService:
         is_platform_admin: bool = False,
     ) -> bool:
         """Withdraw a cultivar grant. Same authority as making one."""
-        existing = self.get_cultivar(key)
+        existing = self.get_cultivar(key, tenant_key=tenant_key)
         self._authorize_cultivar_write(
             existing,
             key,
@@ -774,7 +783,7 @@ class SpeciesService:
         is_platform_admin: bool = False,
     ) -> list[str]:
         """Who this cultivar has been shared with. Owner-only, like the species list."""
-        existing = self.get_cultivar(key)
+        existing = self.get_cultivar(key, tenant_key=tenant_key)
         self._authorize_cultivar_write(
             existing,
             key,
@@ -793,7 +802,7 @@ class SpeciesService:
         caller_role: TenantRole,
         is_platform_admin: bool,
     ) -> bool:
-        existing = self.get_species(key)
+        existing = self.get_species(key, tenant_key=tenant_key)
         self._authorize_species_write(
             existing,
             key,
@@ -934,18 +943,20 @@ class SpeciesService:
         which is both the honest answer and strictly less information. It is also
         role-independent, so it cannot be probed by varying privileges.
         """
-        cultivar = self._repo.get_cultivar_or_raise(key)
-        if species_key is not None and cultivar.species_key != species_key:
-            raise NotFoundError("Cultivar", key)
-        if (
-            tenant_key is not None
-            and cultivar.tenant_key not in (tenant_key, "")
-            # An explicit grant (#1092) is the third way in, checked only after
-            # ownership and global both fail so the common read costs no extra
-            # query — and checked *here* as well as in the list query, because a
-            # cultivar that lists but 404s when opened is a share shipped half-done.
-            and not (tenant_key and self._repo.is_cultivar_granted_to(key, tenant_key))
-        ):
+        try:
+            cultivar = (
+                self._repo.get_cultivar_or_raise(key)
+                if tenant_key is None
+                # Own, global or explicitly granted (#1092) - the rule of the list query, because a
+                # cultivar that lists but 404s when opened is a share shipped half-done.
+                else readable_cultivar(self._repo, key, tenant_key, read=self._repo.get_cultivar_or_raise)
+            )
+        except StoredDocumentInvalidError:
+            # The order above holds for a damaged row too: under a species that is not its own it is absent.
+            if species_key is not None and self._repo.stored_cultivar_species(key) != species_key:
+                raise NotFoundError("Cultivar", key) from None
+            raise
+        if cultivar is None or (species_key is not None and cultivar.species_key != species_key):
             raise NotFoundError("Cultivar", key)
         return cultivar
 
@@ -968,7 +979,7 @@ class SpeciesService:
         # under a species that is not its own must 404 before any role decision, so
         # the refusal never depends on — or reveals — the caller's privileges. See
         # get_cultivar for the full order rationale.
-        existing = self.get_cultivar(key, species_key=species_key)
+        existing = self.get_cultivar(key, species_key=species_key, tenant_key=tenant_key)
         self._authorize_cultivar_write(
             existing,
             key,
@@ -1011,7 +1022,7 @@ class SpeciesService:
         # the gate needs the real stored owner to separate foreign→404 from
         # global→403, while a cultivar addressed under the wrong species is simply
         # not there (SEC-007, C-10).
-        existing = self.get_cultivar(key, species_key=species_key)
+        existing = self.get_cultivar(key, species_key=species_key, tenant_key=tenant_key)
         self._authorize_cultivar_write(
             existing,
             key,

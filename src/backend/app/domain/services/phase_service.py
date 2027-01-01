@@ -9,7 +9,7 @@ import structlog
 from app.common.datetimes import ensure_aware_utc, today_utc
 from app.common.enums import CycleType, PhotoperiodSource, PlantingRunStatus, TransitionTrigger
 from app.common.exceptions import NotFoundError, RunOwnedPlantError, ValidationError
-from app.common.tenant_guard import verify_tenant_ownership
+from app.common.tenant_guard import require_owned_document
 from app.common.types import PhaseKey, PlantID
 from app.domain.engines.cycle_resolver import resolve_effective_cycle
 from app.domain.engines.cyclic_lifecycle_engine import CyclicLifecycleEngine
@@ -378,8 +378,9 @@ class PhaseService:
         The plant's phase key is no growth-phase key when its species follows a phase sequence, so it must not be
         handed to :meth:`get_requirement_profile`; the repository resolves it, by the rule the garden planner uses.
         """
-        plant = self._plant_repo.get_or_raise(plant_key)
-        verify_tenant_ownership(plant, tenant_key, "PlantInstance")
+        plant = require_owned_document(
+            self._plant_repo.get_or_raise, self._plant_repo, plant_key, tenant_key, "PlantInstance"
+        )
         active = next((h for h in self._repo.get_phase_history(plant_key) if h.exited_at is None), None)
         phase_key, _days, _cycle = self._phase_position(plant, active)
         if not phase_key:
@@ -856,9 +857,9 @@ class PhaseService:
         it: a foreign plant, an absent one and an empty caller tenant all answer the
         same 404 here.
         """
-        plant = self._plant_repo.get_or_raise(plant_key)
-        verify_tenant_ownership(plant, tenant_key, "PlantInstance")
-        return plant
+        return require_owned_document(
+            self._plant_repo.get_or_raise, self._plant_repo, plant_key, tenant_key, "PlantInstance"
+        )
 
     def delete_phase_history(self, plant_key: PlantID, history_key: str, *, tenant_key: str) -> None:
         self._owned_plant(plant_key, tenant_key=tenant_key)

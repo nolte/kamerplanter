@@ -30,7 +30,7 @@ from app.common.exceptions import (
 from app.common.log_privacy import log_tenant, loggable_error
 from app.common.source_changes import source_change_batch
 from app.common.stored_documents import naming_what_it_was_needed_for, owned_or_conflict
-from app.common.tenant_guard import verify_tenant_ownership, verify_tenant_read_access
+from app.common.tenant_guard import require_owned_document, verify_tenant_ownership, verify_tenant_read_access
 from app.domain.engines.dependency_resolver import DependencyResolver
 from app.domain.engines.hst_validator import HSTValidator
 from app.domain.engines.recurrence_engine import RecurrenceEngine
@@ -436,14 +436,20 @@ class TaskService:
         return self._repo.get_workflow_usage_stats(wf_keys, tenant_key=tenant_key, language=language)
 
     def get_workflow_template(self, key: str, tenant_key: str = "") -> WorkflowTemplate:
-        wt = self._repo.get_workflow_template_or_raise(key)
-        if tenant_key:
-            # Read access spans the hybrid catalog: the caller's own templates
-            # PLUS globally seeded system templates (empty tenant_key), so the
-            # detail/instantiate/duplicate routes work for the system templates
-            # the list restores. Write ownership is guarded separately below.
-            verify_tenant_read_access(wt, tenant_key, "WorkflowTemplate")
-        return wt
+        if not tenant_key:
+            return self._repo.get_workflow_template_or_raise(key)
+        # Read access spans the hybrid catalog: the caller's own templates
+        # PLUS globally seeded system templates (empty tenant_key), so the
+        # detail/instantiate/duplicate routes work for the system templates
+        # the list restores. Write ownership is guarded separately below.
+        return require_owned_document(
+            self._repo.get_workflow_template_or_raise,
+            self._repo.stored_workflow_template_owner,
+            key,
+            tenant_key,
+            "WorkflowTemplate",
+            or_shared=True,
+        )
 
     def create_workflow_template(self, template: WorkflowTemplate) -> WorkflowTemplate:
         return self._repo.create_workflow_template(template)
@@ -719,10 +725,27 @@ class TaskService:
         whose it was, so it is refused (fail closed). The owner is filled in on the returned model, so an owner's
         write also stores it.
         """
-        tt = self.get_task_template(key)
+        tt = self._task_template_in_reach(key, tenant_key)
         tt.tenant_key = tt.tenant_key or self._owner_of_the_plan(tt, key)
         verify_tenant_read_access(tt, tenant_key, "TaskTemplate")
         return tt
+
+    def _task_template_in_reach(self, key: str, tenant_key: str) -> TaskTemplate:
+        """The template; another garden's that cannot be read is absent. A readable one is judged by the caller."""
+        template = owned_or_conflict(
+            lambda: self.get_task_template(key),
+            lambda: self._stored_owner_of_template(key) in ("", tenant_key),
+            entity="TaskTemplate",
+            key=key,
+        )
+        if template is None:
+            raise NotFoundError("TaskTemplate", key)
+        return template
+
+    def _stored_owner_of_template(self, key: str) -> str | None:
+        """Whose the template is, as stored: its own garden, else that of its plan; empty for a shared one."""
+        owner = self._repo.stored_task_template_owner(key)
+        return owner or self._repo.stored_workflow_template_owner(self._repo.stored_task_template_plan(key) or "")
 
     def _owner_of_the_plan(self, template: TaskTemplate, key: str) -> str:
         """The garden that owns the template's plan, empty for a shared plan.
@@ -730,10 +753,10 @@ class TaskService:
         This admits a read and decides nothing about writing: every write below asks for the owner itself.
         """
         plan_key = template.workflow_template_key
-        plan = self._repo.get_workflow_template_by_key(plan_key) if plan_key else None
-        if plan is None:
+        owner = self._repo.stored_workflow_template_owner(plan_key) if plan_key else None
+        if owner is None:
             raise NotFoundError("TaskTemplate", key)
-        return plan.tenant_key or ""
+        return owner
 
     def get_task_template_for_read(self, key: str, *, tenant_key: str) -> TaskTemplate:
         """Load a task template the caller is allowed to read (SEC-001, #965).
@@ -948,7 +971,7 @@ class TaskService:
 
         The caller's *own* templates pass through untouched.
         """
-        template = self.get_task_template(key)
+        template = self._task_template_in_reach(key, tenant_key)
         parent_key = template.workflow_template_key
         if not parent_key:
             logger.warning(
@@ -957,7 +980,11 @@ class TaskService:
                 tenant=log_tenant(tenant_key),
             )
             raise NotFoundError("TaskTemplate", key)
-        parent = self.get_workflow_template(parent_key, tenant_key=tenant_key)
+        try:
+            parent = self.get_workflow_template(parent_key, tenant_key=tenant_key)
+        except NotFoundError:
+            # Named as the template that was asked for: "no such workflow" would say that it exists (#3496).
+            raise NotFoundError("TaskTemplate", key) from None
         if parent.is_system:
             raise ValidationError(SYSTEM_WORKFLOW_CHILD_REFUSAL)
         if tenant_key and not parent.tenant_key:
@@ -3072,7 +3099,14 @@ class TaskService:
             try:
                 self.reopen_task(tk, tenant_key=tenant_key, undo=undo, actor=actor)
                 succeeded.append(tk)
-            except (NotFoundError, ValidationError, ForbiddenError, PlanError, WriteConflictError) as e:
+            except (
+                NotFoundError,
+                ValidationError,
+                ForbiddenError,
+                PlanError,
+                WriteConflictError,
+                StoredDocumentInvalidError,
+            ) as e:
                 failed.append({"key": tk, "error": e.message, "code": e.error_code})
         return succeeded, failed
 
@@ -3083,7 +3117,7 @@ class TaskService:
             try:
                 self.delete_task(tk, tenant_key=tenant_key)
                 succeeded.append(tk)
-            except (NotFoundError, ValidationError) as e:
+            except (NotFoundError, ValidationError, StoredDocumentInvalidError) as e:
                 failed.append({"key": tk, "error": str(e)})
         return succeeded, failed
 
@@ -3109,7 +3143,7 @@ class TaskService:
                     )
                     self.announce_task(updated)
                 succeeded.append(tk)
-            except (NotFoundError, ValidationError) as e:
+            except (NotFoundError, ValidationError, StoredDocumentInvalidError) as e:
                 failed.append({"key": tk, "error": str(e)})
         return succeeded, failed
 
@@ -3154,8 +3188,13 @@ class TaskService:
         alone. Answering another task's comment with a 422 ("does not belong") told it
         apart from a missing key — an existence oracle over every tenant's comments.
         """
-        comment = self._repo.get_comment_or_raise(comment_key)
-        if comment.task_key != task_key:
+        comment = owned_or_conflict(
+            lambda: self._repo.get_comment_or_raise(comment_key),
+            lambda: self._repo.stored_comment_task(comment_key) == task_key,
+            entity="TaskComment",
+            key=comment_key,
+        )
+        if comment is None or comment.task_key != task_key:
             raise NotFoundError("TaskComment", comment_key)
         return comment
 

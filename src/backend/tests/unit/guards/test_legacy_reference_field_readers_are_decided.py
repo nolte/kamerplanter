@@ -231,13 +231,14 @@ class _ReaderVisitor(ast.NodeVisitor):
     def _function(self, node: ast.FunctionDef | ast.AsyncFunctionDef) -> None:
         self.stack.append(node.name)
         for sub in ast.walk(node):
-            if isinstance(sub, ast.Call) and isinstance(sub.func, ast.Attribute):
-                attr = sub.func.attr
+            # A read that is handed on (``require_owned_document(repo.get_equipment_or_raise, ...)``) reads as well.
+            if isinstance(sub, ast.Attribute):
+                attr = sub.attr
                 if attr in _ENTRY_READS or (attr in _ENTRY_READS_IN_RUN_MODULES and _is_run_module(self.rel)):
                     self._note(_ENTRY, node)
                 if attr in _EQUIPMENT_READS:
                     self._note(_EQUIPMENT, node)
-                if attr in _ASSIGNMENT_READS or (attr == "list_by_tenant" and "assign" in ast.unparse(sub.func.value)):
+                if attr in _ASSIGNMENT_READS or (attr == "list_by_tenant" and "assign" in ast.unparse(sub.value)):
                     self._note(_ASSIGNMENT, node)
             if isinstance(sub, ast.Attribute) and sub.attr == "slot_keys":
                 self._note(_SLOTS, node)

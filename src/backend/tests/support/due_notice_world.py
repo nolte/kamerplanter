@@ -134,6 +134,9 @@ class Tasks:
     def get_workflow_template_by_key(self, key: str) -> WorkflowTemplate:
         return self.get_workflow_template_or_raise(key)
 
+    def stored_workflow_template_owner(self, _key: str) -> str:
+        return TENANT
+
     def get_task_templates_for_workflow(self, _key: str) -> list[TaskTemplate]:
         return self.templates
 

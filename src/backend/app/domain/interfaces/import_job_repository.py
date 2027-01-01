@@ -1,10 +1,11 @@
-from abc import ABC, abstractmethod
+from abc import abstractmethod
 
 from app.common.types import ImportJobKey
+from app.domain.interfaces.stored_owner import IStoredOwner
 from app.domain.models.import_job import ImportJob
 
 
-class IImportJobRepository(ABC):
+class IImportJobRepository(IStoredOwner):
     @abstractmethod
     def save(self, job: ImportJob) -> ImportJob: ...
 

@@ -5,6 +5,7 @@ from pydantic import ValidationError as PydanticValidationError
 
 from app.common.enums import NutrientDemandLevel, TenantRole
 from app.common.exceptions import ForbiddenError, NotFoundError, ResourceInUseError, ValidationError
+from app.common.stored_documents import owned_or_conflict
 from app.common.types import FertilizerKey, FertilizerStockKey
 from app.domain.engines.area_dosing_engine import AreaDosingCalculator, AreaDosingResult
 from app.domain.engines.membership_engine import MembershipEngine
@@ -52,8 +53,18 @@ class FertilizerService:
         return self._repo.get_all_window(offset, limit, filters, tenant_key=tenant_key)
 
     def get_fertilizer(self, key: FertilizerKey, tenant_key: str = "") -> Fertilizer:
-        fert = self._repo.get_or_raise(key)
-        if tenant_key and fert.tenant_key not in ("", tenant_key):
+        if not tenant_key:
+            return self._repo.get_or_raise(key)
+        return self._own_or_shared(key, tenant_key)
+
+    def _own_or_shared(self, key: FertilizerKey, tenant_key: str) -> Fertilizer:
+        fert = owned_or_conflict(
+            lambda: self._repo.get_or_raise(key),
+            lambda: self._repo.stored_owner(key) in ("", tenant_key),
+            entity="Fertilizer",
+            key=key,
+        )
+        if fert is None or fert.tenant_key not in ("", tenant_key):
             raise NotFoundError("Fertilizer", key)
         return fert
 
@@ -91,7 +102,7 @@ class FertilizerService:
         caller_role: TenantRole,
         is_platform_admin: bool,
     ) -> Fertilizer:
-        existing = self._repo.get_or_raise(key)
+        existing = self._own_or_shared(key, tenant_key)
         self._authorize_write(
             existing,
             key,
@@ -147,7 +158,7 @@ class FertilizerService:
         caller_role: TenantRole,
         is_platform_admin: bool,
     ) -> bool:
-        existing = self._repo.get_or_raise(key)
+        existing = self._own_or_shared(key, tenant_key)
         self._authorize_write(
             existing,
             key,
@@ -258,8 +269,13 @@ class FertilizerService:
         batches; in ``light`` mode the sole operator resolves to ``""`` and
         still reaches them.
         """
-        stock = self._repo.get_stock_or_raise(key)
-        if (stock.tenant_key or "") != tenant_key:
+        stock = owned_or_conflict(
+            lambda: self._repo.get_stock_or_raise(key),
+            lambda: self._repo.stored_stock_owner(key) == tenant_key,
+            entity="FertilizerStock",
+            key=key,
+        )
+        if stock is None or (stock.tenant_key or "") != tenant_key:
             # Anchored on the STOCK's own tenant since #1268. It used to hang on
             # the product's visibility, which for a global fertilizer is "every
             # tenant" — so this method's own docstring had to say it was not

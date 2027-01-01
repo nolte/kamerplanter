@@ -26,6 +26,7 @@ describe('zone texts', () => {
     [apiError(403, 'x')],
     [apiError(404, 'x')],
     [apiError(409, 'x')],
+    [apiError(409, 'STORED_DOCUMENT_INVALID')],
     [apiError(429, 'x')],
     [apiError(422, 'reference.not_found')],
     [apiError(422, 'irrigation_zone.no_beds')],
@@ -37,6 +38,10 @@ describe('zone texts', () => {
     const key = errorKey(failure);
     expect(typeof at(de, [...ZONES, 'errors', key])).toBe('string');
     expect(typeof at(en, [...ZONES, 'errors', key])).toBe('string');
+  });
+
+  it('does not call a damaged record a change made by somebody else (#3496)', () => {
+    expect(errorKey(apiError(409, 'STORED_DOCUMENT_INVALID'))).toBe('unreadable');
   });
 
   it('carries the same keys in DE and EN', () => {

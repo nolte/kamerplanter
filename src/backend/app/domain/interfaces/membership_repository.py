@@ -1,10 +1,11 @@
-from abc import ABC, abstractmethod
+from abc import abstractmethod
 from datetime import datetime
 
+from app.domain.interfaces.stored_owner import IStoredOwner
 from app.domain.models.membership import MemberInfo, Membership, UserMembershipInfo
 
 
-class IMembershipRepository(ABC):
+class IMembershipRepository(IStoredOwner):
     @abstractmethod
     def get_by_key(self, key: str) -> Membership | None: ...
 

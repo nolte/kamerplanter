@@ -35,7 +35,7 @@ import structlog
 from app.common.datetimes import today_utc
 from app.common.enums import SlotRole, TenantRole
 from app.common.exceptions import ForbiddenError, NotFoundError, PlanError, PlanValidationError, WriteConflictError
-from app.common.tenant_guard import verify_tenant_ownership
+from app.common.tenant_guard import require_owned_document
 from app.domain.calculators.range_parser import parse_range_lower
 from app.domain.calculators.thinning_calculator import SOWABLE_ROLES, sown_measure, thinning_count, thinning_formula
 from app.domain.engines.membership_engine import MembershipEngine
@@ -339,10 +339,7 @@ class SlotThinningService:
     def _run_and_entry(
         self, reservation: Reservation, tenant_key: str
     ) -> tuple[PlantingRun, PlantingRunEntry, Species]:
-        run = self._runs.get_by_key(reservation.run_key)
-        if run is None:
-            raise NotFoundError("PlantingRun", reservation.run_key)
-        verify_tenant_ownership(run, tenant_key, "PlantingRun")
+        run = require_owned_document(self._runs.get_by_key, self._runs, reservation.run_key, tenant_key, "PlantingRun")
         entries = self._runs.get_entries(reservation.run_key)
         entry = next((e for e in entries if e.key == reservation.entry_key), None)
         if entry is None and len(entries) == 1:

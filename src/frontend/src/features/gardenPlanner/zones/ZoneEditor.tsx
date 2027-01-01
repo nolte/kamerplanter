@@ -10,7 +10,7 @@ import FormHelperText from '@mui/material/FormHelperText';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
-import { isApiError } from '@/api/errors';
+import { isApiError, isStateConflict, isStoredRecordInvalid } from '@/api/errors';
 import { useNotification } from '@/hooks/useNotification';
 import { isTempKey, type PlanModel } from '../model/planModel';
 import { createZone, deleteZone, replaceZoneLocations, updateZone } from './zonesApi';
@@ -68,7 +68,8 @@ export function errorKey(failure: unknown): string {
   if (failure.statusCode === 403) return 'forbidden';
   if (failure.statusCode === 404) return 'notFound';
   if (failure.statusCode === 429) return 'rateLimited';
-  if (failure.statusCode === 409) return 'conflict';
+  if (isStateConflict(failure)) return 'conflict';
+  if (isStoredRecordInvalid(failure)) return 'unreadable';
   if (failure.errorCode === 'reference.not_found') return 'referenceNotFound';
   if (failure.errorCode === 'irrigation_zone.quota_exceeded') return 'quota';
   if (failure.statusCode === 422) return 'invalid';

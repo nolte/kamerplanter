@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 from dataclasses import asdict
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from typing import Any
 
-from pydantic import BaseModel, Field
+from pydantic import AwareDatetime, BaseModel, Field
 from pydantic.json_schema import SkipJsonSchema
 
+from app.api.mapping import as_strict_as
 from app.common.enums import (
     ActuatorCapability,
     ActuatorProtocol,
@@ -21,7 +22,10 @@ from app.common.enums import (
 from app.domain.engines.control_profile_targets import AppliedControlProfile, ControlProfileProblemCode
 from app.domain.engines.emergency_stop_engine import StopDemand
 from app.domain.models.actuator import (
+    Actuator,
+    ControlSchedule,
     HysteresisConfig,
+    ManualOverride,
     RuleAction,
     RuleCondition,
     ScheduleEntry,
@@ -48,6 +52,8 @@ class ActuatorCreate(BaseModel):
     conflict_group: str | None = Field(default=None, max_length=50)
     installed_on: date | None = None
     notes: str | None = Field(default=None, max_length=2000)
+
+    _model_rules = as_strict_as(Actuator)
 
 
 class ActuatorUpdate(BaseModel):
@@ -109,11 +115,14 @@ class CommandRequest(BaseModel):
 
 
 class OverrideCreate(BaseModel):
-    expires_at: datetime
+    # Compared with the time of the request, which a time without a zone cannot be.
+    expires_at: AwareDatetime
     # SEC-002: reject non-finite override values (NaN/Infinity) at the boundary.
     override_value: float | None = Field(default=None, allow_inf_nan=False)
     override_state: str | None = Field(default=None, pattern=r"^(on|off)$")
     reason: str | None = Field(default=None, max_length=500)
+
+    _model_rules = as_strict_as(ManualOverride, lambda _: {"started_at": datetime.now(UTC), "created_by": "caller"})
 
 
 class ControlEventResponse(BaseModel):
@@ -148,6 +157,8 @@ class ScheduleCreate(BaseModel):
     valid_from: date | None = None
     valid_until: date | None = None
     notes: str | None = Field(default=None, max_length=2000)
+
+    _model_rules = as_strict_as(ControlSchedule)
 
 
 class ScheduleUpdate(BaseModel):

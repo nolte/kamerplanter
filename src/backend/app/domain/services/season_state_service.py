@@ -17,9 +17,9 @@ from typing import TYPE_CHECKING, NamedTuple
 import structlog
 
 from app.common.enums import ReminderType, SeasonPhase
-from app.common.exceptions import NotFoundError, SeasonStateUnavailableError
+from app.common.exceptions import SeasonStateUnavailableError
 from app.common.log_privacy import loggable_error
-from app.common.tenant_guard import verify_tenant_ownership
+from app.common.tenant_guard import require_owned_document
 from app.data_access.arango.base_repository import read_all_pages
 from app.domain.engines.frost_exposure_resolver import resolve_frost_exposure
 from app.domain.engines.season_state_engine import SeasonStateEngine, SeasonStateTransition
@@ -365,10 +365,7 @@ class SeasonStateService:
 
         Raises 404 for an unknown site, 409 for a pure indoor site (no season).
         """
-        site = self._site_repo.get_site_by_key(site_key)
-        if site is None:
-            raise NotFoundError("Site", site_key)
-        verify_tenant_ownership(site, tenant_key, "Site")
+        site = require_owned_document(self._site_repo.get_site_by_key, self._site_repo, site_key, tenant_key, "Site")
         # Site-level gate (see :meth:`evaluate_site_detailed`): available when the site
         # type is frost-exposed OR the site owns ≥1 frost-exposed location (Issue #713).
         if not self._site_has_frost_exposure(site):

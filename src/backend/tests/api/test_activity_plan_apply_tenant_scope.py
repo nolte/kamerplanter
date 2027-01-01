@@ -76,6 +76,9 @@ class _FakeTaskRepo:
         self._templates = templates
         self.created_tasks: list[Task] = []
 
+    def stored_workflow_template_owner(self, key: str) -> str | None:
+        return self._workflows[key].tenant_key if key in self._workflows else None
+
     def get_workflow_template_or_raise(self, key: str) -> WorkflowTemplate:
         wf = self._workflows.get(key)
         if wf is None:

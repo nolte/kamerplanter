@@ -3,6 +3,7 @@ from typing import Any
 from arango.database import StandardDatabase
 
 from app.common.exceptions import NotFoundError
+from app.common.stored_documents import owned_or_conflict
 from app.common.types import ActivityKey
 from app.data_access.arango import collections as col
 from app.data_access.arango.base_repository import BaseArangoRepository
@@ -110,8 +111,13 @@ class ArangoActivityRepository(BaseArangoRepository[Activity], IActivityReposito
         ``ArangoNutrientPlanRepository.get_readable_or_raise`` (#950), except that
         an empty ``tenant_key`` is allowed and reads the global rows only.
         """
-        activity = self.get_or_raise(key)
-        if activity.tenant_key not in ("", tenant_key):
+        activity = owned_or_conflict(
+            lambda: self.get_or_raise(key),
+            lambda: self.stored_owner(key) in ("", tenant_key),
+            entity="Activity",
+            key=key,
+        )
+        if activity is None or activity.tenant_key not in ("", tenant_key):
             raise NotFoundError("Activity", key)
         return activity
 

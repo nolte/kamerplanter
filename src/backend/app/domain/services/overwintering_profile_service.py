@@ -17,7 +17,8 @@ from app.common.enums import (
     WinterHardinessLight,
 )
 from app.common.exceptions import DuplicateError, NotFoundError, ValidationError
-from app.common.tenant_guard import verify_tenant_ownership
+from app.common.stored_documents import owned_or_conflict
+from app.common.tenant_guard import require_owned_document
 from app.common.types import OverwinteringProfileKey
 from app.data_access.arango.base_repository import read_all_pages
 from app.domain.engines.frost_exposure_resolver import resolve_frost_exposure
@@ -42,7 +43,7 @@ from app.domain.models.overwintering_profile import (
 )
 from app.domain.models.overwintering_profile_template import OverwinteringProfileTemplate
 from app.domain.models.plant_instance import PlantInstance
-from app.domain.models.site import Location
+from app.domain.models.site import Location, Site
 from app.domain.models.species_names import CANONICAL_NAME_LANGUAGE, localized_vernacular_name
 from app.domain.services.location_ownership import find_owned_location, resolve_owned_location
 from app.domain.services.species_visibility import readable_species
@@ -118,12 +119,44 @@ class OverwinteringProfileService:
         """One ``_key``-ordered page of the tenant's profiles without the count query (MT-035, #2131)."""
         return self._repo.list_by_tenant_window(offset, limit, tenant_key=tenant_key)
 
+    def _owned_plant_or_none(self, plant_key: str, tenant_key: str) -> PlantInstance | None:
+        """The plant of ``tenant_key``, else ``None`` - another garden's reads as absent, readable or not (#3496)."""
+        plants = self._plant_repo
+        if plants is None:
+            return None
+        plant = owned_or_conflict(
+            lambda: plants.get_by_key(plant_key),
+            lambda: plants.stored_owner(plant_key) == tenant_key,
+            entity="PlantInstance",
+            key=plant_key,
+        )
+        return plant if plant is not None and plant.tenant_key == tenant_key else None
+
+    def _owned_site_or_none(self, site_key: str, tenant_key: str) -> Site | None:
+        sites = self._site_repo
+        if sites is None:
+            return None
+        site = owned_or_conflict(
+            lambda: sites.get_site_by_key(site_key),
+            lambda: sites.stored_owner(site_key) == tenant_key,
+            entity="Site",
+            key=site_key,
+        )
+        return site if site is not None and site.tenant_key == tenant_key else None
+
+    def _owned_profile_of_plant(self, plant_key: str, tenant_key: str) -> OverwinteringProfile | None:
+        """The plant's profile when it is ``tenant_key``'s; whose an unreadable one is, its plant says."""
+        plants = self._plant_repo
+        profile = owned_or_conflict(
+            lambda: self._repo.get_profile_by_plant_key(plant_key),
+            lambda: plants is not None and bool(tenant_key) and plants.stored_owner(plant_key) == tenant_key,
+            entity=_ENTITY,
+            key=plant_key,
+        )
+        return profile if profile is not None and profile.tenant_key == tenant_key else None
+
     def get_profile(self, key: OverwinteringProfileKey, *, tenant_key: str) -> OverwinteringProfile:
-        profile = self._repo.get_profile_by_key(key)
-        if profile is None:
-            raise NotFoundError(_ENTITY, key)
-        verify_tenant_ownership(profile, tenant_key, _ENTITY)
-        return profile
+        return require_owned_document(self._repo.get_profile_by_key, self._repo, key, tenant_key, _ENTITY)
 
     def create_profile(self, profile: OverwinteringProfile, *, tenant_key: str) -> OverwinteringProfile:
         self._require_single_subject(profile)
@@ -185,11 +218,9 @@ class OverwinteringProfileService:
         or user-touched profile is always kept, and an absent one is a silent no-op.
         Returns ``True`` iff a profile was actually removed.
         """
-        profile = self._repo.get_profile_by_plant_key(plant_key)
-        if profile is None:
-            return False
         # Fail-safe tenant guard: never touch another tenant's profile.
-        if profile.tenant_key != tenant_key:
+        profile = self._owned_profile_of_plant(plant_key, tenant_key)
+        if profile is None:
             return False
         if not profile.auto_generated or profile.user_overridden:
             return False
@@ -202,10 +233,9 @@ class OverwinteringProfileService:
 
         Raises :class:`NotFoundError` (404) when the plant has no profile yet.
         """
-        profile = self._repo.get_profile_by_plant_key(plant_key)
+        profile = self._owned_profile_of_plant(plant_key, tenant_key)
         if profile is None:
             raise NotFoundError(_ENTITY, plant_key)
-        verify_tenant_ownership(profile, tenant_key, _ENTITY)
         return profile
 
     def get_plant_hardiness_status(self, plant_key: str, *, tenant_key: str) -> PlantOverwinteringStatus:
@@ -227,8 +257,8 @@ class OverwinteringProfileService:
         # raising a 404. Otherwise the always-200 contract would break for exactly
         # one case — foreign plant *with* profile → 404 vs. 200 everywhere else —
         # turning the endpoint into a cross-tenant existence oracle (SEC-001).
-        profile = self._repo.get_profile_by_plant_key(plant_key)
-        if profile is not None and profile.tenant_key == tenant_key:
+        profile = self._owned_profile_of_plant(plant_key, tenant_key)
+        if profile is not None:
             # A materialised profile only ever exists for a plant on a frost-relevant
             # site (the materializer / eager trigger guard on OVERWINTERING_SITE_TYPES),
             # so the site is overwinterable by construction.
@@ -267,14 +297,14 @@ class OverwinteringProfileService:
         """
         if self._plant_repo is None or self._species_repo is None or self._site_repo is None:
             return None, False
-        plant = self._plant_repo.get_by_key(plant_key)
-        if plant is None or plant.tenant_key != tenant_key:
+        plant = self._owned_plant_or_none(plant_key, tenant_key)
+        if plant is None:
             return None, False
         if not plant.site_key:
             return None, False
-        site = self._site_repo.get_site_by_key(plant.site_key)
         # Fail-safe tenant guard: a foreign/unknown site is never treated as eligible.
-        if site is None or site.tenant_key != tenant_key:
+        site = self._owned_site_or_none(plant.site_key, tenant_key)
+        if site is None:
             return None, False
         # Issue #706: location-first frost exposure — a per-location override wins,
         # ``None`` inherits from the site type (unchanged behaviour).
@@ -432,10 +462,9 @@ class OverwinteringProfileService:
     def _require_owned_plant(self, plant_key: str, *, tenant_key: str):  # noqa: ANN202 — PlantInstance (avoid import cycle)
         if self._plant_repo is None:
             raise NotFoundError("PlantInstance", plant_key)
-        plant = self._plant_repo.get_by_key(plant_key)
-        if plant is None or plant.tenant_key != tenant_key:
-            raise NotFoundError("PlantInstance", plant_key)
-        return plant
+        return require_owned_document(
+            self._plant_repo.get_by_key, self._plant_repo, plant_key, tenant_key, "PlantInstance"
+        )
 
     def _resolve_species_context(self, species_key: str | None) -> tuple[FrostTolerance | None, str | None, bool]:
         """Resolve (frost_sensitivity, species_zone, is_geophyte) for a species."""
@@ -452,8 +481,8 @@ class OverwinteringProfileService:
         """Resolve the owning site's climate zone (tenant-guarded)."""
         if not plant.site_key or self._site_repo is None:
             return None
-        site = self._site_repo.get_site_by_key(plant.site_key)
-        if site is not None and site.tenant_key == tenant_key:
+        site = self._owned_site_or_none(plant.site_key, tenant_key)
+        if site is not None:
             # REQ-039: structured hardiness zone wins over legacy free-text.
             return getattr(site, "hardiness_zone", None) or site.climate_zone or None
         return None
@@ -785,14 +814,20 @@ class OverwinteringProfileService:
         location_key: str | None = None
 
         if plant_key and self._plant_repo is not None:
-            plant = self._plant_repo.get_by_key(plant_key)
-            if plant is not None and plant.tenant_key == tenant_key:
+            plant = self._owned_plant_or_none(plant_key, tenant_key)
+            if plant is not None:
                 labels["plant_name"] = plant.plant_name
                 labels["instance_id"] = plant.instance_id
                 species_key = plant.species_key
                 location_key = plant.location_key
         elif planting_run_key and self._planting_run_repo is not None:
-            run = self._planting_run_repo.get_by_key(planting_run_key)
+            runs = self._planting_run_repo
+            run = owned_or_conflict(
+                lambda: runs.get_by_key(planting_run_key),
+                lambda: runs.stored_owner(planting_run_key) == tenant_key,
+                entity="PlantingRun",
+                key=planting_run_key,
+            )
             if run is not None and run.tenant_key == tenant_key:
                 labels["plant_name"] = run.name
                 location_key = run.location_key
@@ -874,13 +909,13 @@ class OverwinteringProfileService:
     ) -> None:
         """Reject a subject (plant / planting run) owned by another tenant (B5)."""
         if plant_key and self._plant_repo is not None:
-            plant = self._plant_repo.get_by_key(plant_key)
-            if plant is None or plant.tenant_key != tenant_key:
-                raise NotFoundError("PlantInstance", plant_key)
+            require_owned_document(
+                self._plant_repo.get_by_key, self._plant_repo, plant_key, tenant_key, "PlantInstance"
+            )
         if planting_run_key and self._planting_run_repo is not None:
-            run = self._planting_run_repo.get_by_key(planting_run_key)
-            if run is None or run.tenant_key != tenant_key:
-                raise NotFoundError("PlantingRun", planting_run_key)
+            require_owned_document(
+                self._planting_run_repo.get_by_key, self._planting_run_repo, planting_run_key, tenant_key, "PlantingRun"
+            )
 
     def _require_frost_exposed_site(self, profile: OverwinteringProfile, tenant_key: str) -> None:
         """Reject a plant subject that is not on a frost-exposed site (REQ-047 §3.4).
@@ -897,13 +932,13 @@ class OverwinteringProfileService:
         """
         if not profile.plant_key or self._plant_repo is None or self._site_repo is None:
             return
-        plant = self._plant_repo.get_by_key(profile.plant_key)
+        plant = self._owned_plant_or_none(profile.plant_key, tenant_key)
         # Ownership of the plant itself is already enforced by _verify_subject_ownership;
         # a fail-safe re-check here keeps this guard self-contained.
-        if plant is None or plant.tenant_key != tenant_key or not plant.site_key:
+        if plant is None or not plant.site_key:
             raise self._not_frost_exposed_error()
-        site = self._site_repo.get_site_by_key(plant.site_key)
-        if site is None or site.tenant_key != tenant_key:
+        site = self._owned_site_or_none(plant.site_key, tenant_key)
+        if site is None:
             raise self._not_frost_exposed_error()
         # Issue #706: a per-location ``frost_exposed`` override wins over the site type
         # (negated single resolver — no duplicated frost logic).

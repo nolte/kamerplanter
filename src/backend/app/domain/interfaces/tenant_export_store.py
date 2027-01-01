@@ -7,6 +7,7 @@ from collections.abc import Collection, Iterator
 from datetime import datetime
 from typing import Any
 
+from app.domain.interfaces.stored_owner import IStoredOwner
 from app.domain.models.tenant_erasure import TenantErasureEntry
 from app.domain.models.tenant_export import TenantExportRequest, TenantImportRequest
 
@@ -94,7 +95,7 @@ class ITenantDataStore(ABC):
         """Remove a tenant an import founded, its memberships and every edge onto either (rollback)."""
 
 
-class ITenantExportRequestRepository(ABC):
+class ITenantExportRequestRepository(IStoredOwner):
     """``tenant_export_requests`` (tenant-scoped; part of the tenant-erasure inventory)."""
 
     @abstractmethod

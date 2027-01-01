@@ -2,8 +2,9 @@ from datetime import datetime
 
 from pydantic import BaseModel, Field
 
+from app.api.mapping import as_strict_as
 from app.common.enums import CycleType, PhotoperiodType, StressTolerance
-from app.domain.models.phase_sequence import PhaseEntryOverride
+from app.domain.models.phase_sequence import PhaseEntryOverride, PhaseSequence
 
 # ── PhaseDefinition schemas ──
 
@@ -100,6 +101,8 @@ class PhaseSequenceCreate(BaseModel):
     critical_day_length_hours: float | None = None
     is_system: bool = False
     tags: list[str] = Field(default_factory=list)
+
+    _model_rules = as_strict_as(PhaseSequence)
 
 
 class PhaseSequenceUpdate(BaseModel):

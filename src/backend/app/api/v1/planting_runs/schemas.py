@@ -3,6 +3,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, FiniteFloat, field_validator, model_validator
 
+from app.api.mapping import as_strict_as
 from app.api.v1.plant_instances.schemas import CultivarSummary, SpeciesSummary
 from app.common.enums import DepthKind, LayoutStrategy, PlacementHint, PlanRole, PlantingRunType, RowDirection
 from app.domain.models.planting_run import (
@@ -12,6 +13,8 @@ from app.domain.models.planting_run import (
     MAX_SPACING_CM,
     MIN_ROW_SPACING_CM,
     RUN_SOURCES,
+    PlantingRun,
+    PlantingRunEntry,
     check_row_assignment,
 )
 from app.domain.models.run_phase_undo import RunPhaseUndoRefusal
@@ -83,6 +86,8 @@ class EntryCreate(BaseModel):
     @classmethod
     def validate_row_assignment(cls, value: list[int] | None) -> list[int] | None:
         return check_row_assignment(value)
+
+    _model_rules = as_strict_as(PlantingRunEntry)
 
 
 class EntryUpdate(BaseModel):
@@ -183,6 +188,8 @@ class PlantingRunCreate(BaseModel):
             raise ValueError("Clone runs require a source_plant_key.")
         return self
 
+    _model_rules = as_strict_as(PlantingRun)
+
 
 class MixedCultureRunCreate(BaseModel):
     """One species of a mixed culture: its run's name, its single entry and, for a `free` entry, its points."""
@@ -229,6 +236,8 @@ class MixedCultureRunCreate(BaseModel):
         ):
             raise ValueError("free_points and container_volume_l belong to an entry with layout_strategy `free`.")
         return self
+
+    _model_rules = as_strict_as(PlantingRun, lambda _: {"run_type": PlantingRunType.MONOCULTURE})
 
 
 class MixedCultureCreate(BaseModel):
@@ -307,6 +316,8 @@ class MixedCultureCreate(BaseModel):
         if start and self.planned_until and self.planned_until < start:
             raise ValueError("planned_until must not lie before the start of the window.")
         return self
+
+    _model_rules = as_strict_as(PlantingRun, lambda _: {"name": "each run", "run_type": PlantingRunType.MONOCULTURE})
 
 
 class ContainerVolumeWarningResponse(BaseModel):

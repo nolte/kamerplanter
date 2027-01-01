@@ -187,6 +187,10 @@ class ArangoFertilizerRepository(BaseArangoRepository[Fertilizer], IFertilizerRe
         self.create_edge(col.HAS_STOCK, from_id, to_id)
         return created
 
+    def stored_stock_owner(self, key: str) -> str | None:
+        """:meth:`stored_owner` of a stock row."""
+        return self._stocks.stored_owner(key)
+
     def get_stock_or_raise(self, key: FertilizerStockKey) -> FertilizerStock:
         """Read one stock row, 404 when absent.
 

@@ -50,7 +50,8 @@ from app.common.exceptions import (
     PlanValidationError,
     WriteConflictError,
 )
-from app.common.tenant_guard import verify_tenant_ownership
+from app.common.stored_documents import owned_or_conflict
+from app.common.tenant_guard import require_owned_document, verify_tenant_ownership
 from app.domain.calculators.planting_layout_calculator import (
     EntryLayout,
     LayoutResult,
@@ -242,9 +243,7 @@ class PlantingReservationService:
     # ── Anchors ───────────────────────────────────────────────────────
 
     def _owned_run(self, run_key: str, *, tenant_key: str) -> PlantingRun:
-        run = self._runs.get_or_raise(run_key)
-        verify_tenant_ownership(run, tenant_key, "PlantingRun")
-        return run
+        return require_owned_document(self._runs.get_or_raise, self._runs, run_key, tenant_key, "PlantingRun")
 
     def _run_bed(self, run: PlantingRun, *, tenant_key: str) -> Location:
         """The bed a run reserves in; a run without one reserves nothing (422 ``run.without_location``)."""
@@ -668,10 +667,15 @@ class PlantingReservationService:
     def _entry_of_run(self, run_key: str, entry_key: str) -> PlantingRunEntry:
         """The entry ``entry_key`` of the run; another run's entry and an absent one are 422 ``reference.not_found``."""
         try:
-            entry = self._runs.get_entry_or_raise(entry_key)
+            entry = owned_or_conflict(
+                lambda: self._runs.get_entry_or_raise(entry_key),
+                lambda: self._runs.stored_entry_run(entry_key) == run_key,
+                entity="PlantingRunEntry",
+                key=entry_key,
+            )
         except NotFoundError:
             raise _not_found("entry_key") from None
-        if entry.run_key != run_key:
+        if entry is None or entry.run_key != run_key:
             raise _not_found("entry_key")
         return entry
 

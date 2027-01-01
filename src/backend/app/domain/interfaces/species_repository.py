@@ -12,6 +12,10 @@ class ISpeciesRepository(IStoredOwner):
         """:meth:`stored_owner` of a cultivar."""
         return None
 
+    def stored_cultivar_species(self, key: str) -> str | None:
+        """The ``species_key`` stored on a cultivar, also on one that cannot be read; ``None`` when it is absent."""
+        return None
+
     @abstractmethod
     def get_all(
         self, offset: int = 0, limit: int = 50, *, tenant_key: str | None = None

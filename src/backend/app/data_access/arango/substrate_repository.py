@@ -232,6 +232,10 @@ class ArangoSubstrateRepository(BaseArangoRepository[Substrate], ISubstrateRepos
     def get_batch_by_key(self, key: BatchKey) -> SubstrateBatch | None:
         return self._batches.get_by_key(key)
 
+    def stored_batch_owner(self, key: str) -> str | None:
+        """:meth:`stored_owner` of a substrate batch."""
+        return self._batches.stored_owner(key)
+
     def get_batch_or_raise(self, key: BatchKey) -> SubstrateBatch:
         return self._batches.get_or_raise(key)
 

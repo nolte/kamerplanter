@@ -40,6 +40,7 @@ from app.common.exceptions import (
     WriteConflictError,
 )
 from app.common.log_privacy import log_subject, log_tenant, log_tenant_record_key
+from app.common.tenant_guard import require_owned_document
 from app.domain.engines.erasure_engine import ANONYMIZED_MARKER, UNAVAILABLE_LOG_SUBJECT, ErasureEngine
 from app.domain.engines.invitation_engine import InvitationEngine
 from app.domain.engines.membership_engine import MembershipEngine
@@ -3541,11 +3542,15 @@ class TenantService:
         perspective). Returning the same 404 for "unknown" and "belongs to a
         different parent" avoids a cross-parent existence oracle.
         """
-        membership = self._membership_repo.get_by_key(membership_key)
-        if not membership:
-            raise NotFoundError("Membership", membership_key)
-        if tenant_key is not None and membership.tenant_key != tenant_key:
-            raise NotFoundError("Membership", membership_key)
+        if tenant_key is not None:
+            membership = require_owned_document(
+                self._membership_repo.get_by_key, self._membership_repo, membership_key, tenant_key, "Membership"
+            )
+        else:
+            found = self._membership_repo.get_by_key(membership_key)
+            if found is None:
+                raise NotFoundError("Membership", membership_key)
+            membership = found
         if user_key is not None and membership.user_key != user_key:
             raise NotFoundError("Membership", membership_key)
         return membership
@@ -3590,9 +3595,9 @@ class TenantService:
         if not self._membership_engine.can_assign_role(actor_scopes, new_role):
             raise ForbiddenError("Requires the management administrative scope")
 
-        membership = self._membership_repo.get_by_key(membership_key)
-        if not membership or membership.tenant_key != tenant_key:
-            raise NotFoundError("Membership", membership_key)
+        membership = require_owned_document(
+            self._membership_repo.get_by_key, self._membership_repo, membership_key, tenant_key, "Membership"
+        )
 
         if membership.role == new_role:
             return membership
@@ -3713,9 +3718,9 @@ class TenantService:
         if not self._membership_engine.can_manage_members(actor_scopes):
             raise ForbiddenError("Requires the management administrative scope")
 
-        membership = self._membership_repo.get_by_key(membership_key)
-        if not membership or membership.tenant_key != tenant_key:
-            raise NotFoundError("Membership", membership_key)
+        membership = require_owned_document(
+            self._membership_repo.get_by_key, self._membership_repo, membership_key, tenant_key, "Membership"
+        )
 
         if set(membership.admin_scopes) == set(new_scopes):
             return membership
@@ -3778,9 +3783,9 @@ class TenantService:
         if not self._membership_engine.can_manage_members(actor_scopes):
             raise ForbiddenError("Requires the management administrative scope")
 
-        membership = self._membership_repo.get_by_key(membership_key)
-        if not membership or membership.tenant_key != tenant_key:
-            raise NotFoundError("Membership", membership_key)
+        membership = require_owned_document(
+            self._membership_repo.get_by_key, self._membership_repo, membership_key, tenant_key, "Membership"
+        )
 
         if membership.has_management:
             self._guard_last_manager(membership, "Cannot remove the last member with the management scope")
@@ -4182,9 +4187,9 @@ class TenantService:
         return self._invitation_repo.list_by_tenant(tenant_key, offset=offset, limit=limit)
 
     def revoke_invitation(self, tenant_key: str, invitation_key: str) -> Invitation:
-        invitation = self._invitation_repo.get_by_key(invitation_key)
-        if not invitation or invitation.tenant_key != tenant_key:
-            raise NotFoundError("Invitation", invitation_key)
+        require_owned_document(
+            self._invitation_repo.get_by_key, self._invitation_repo, invitation_key, tenant_key, "Invitation"
+        )
 
         result = self._invitation_repo.update_fields(invitation_key, {"status": InvitationStatus.REVOKED})
         if not result:
@@ -4362,9 +4367,9 @@ class TenantService:
         notes: str | None = None,
     ) -> LocationAssignment:
         # Verify membership belongs to tenant
-        membership = self._membership_repo.get_by_key(membership_key)
-        if not membership or membership.tenant_key != tenant_key:
-            raise NotFoundError("Membership", membership_key)
+        require_owned_document(
+            self._membership_repo.get_by_key, self._membership_repo, membership_key, tenant_key, "Membership"
+        )
 
         # The location is resolved through its site under the tenant (#1871 B3):
         # it used to be taken as given, even an unknown one, and an
@@ -4398,9 +4403,9 @@ class TenantService:
         former, and that closed schema is what keeps ``tenant_key`` /
         ``membership_key`` / ``location_key`` out of the payload.
         """
-        assignment = self._assignment_repo.get_by_key(assignment_key)
-        if not assignment or assignment.tenant_key != tenant_key:
-            raise NotFoundError("LocationAssignment", assignment_key)
+        require_owned_document(
+            self._assignment_repo.get_by_key, self._assignment_repo, assignment_key, tenant_key, "LocationAssignment"
+        )
 
         result = self._assignment_repo.update_fields(assignment_key, data)
         if not result:
@@ -4408,9 +4413,9 @@ class TenantService:
         return result
 
     def delete_assignment(self, tenant_key: str, assignment_key: str) -> bool:
-        assignment = self._assignment_repo.get_by_key(assignment_key)
-        if not assignment or assignment.tenant_key != tenant_key:
-            raise NotFoundError("LocationAssignment", assignment_key)
+        require_owned_document(
+            self._assignment_repo.get_by_key, self._assignment_repo, assignment_key, tenant_key, "LocationAssignment"
+        )
         return self._assignment_repo.delete(assignment_key)
 
     # --- Light-to-full take-over (REQ-027 §7a.2, #1855) ---

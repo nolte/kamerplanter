@@ -22,8 +22,10 @@ from app.common.enums import (
     PropagationEventStatus,
 )
 from app.common.exceptions import ForbiddenError, NotFoundError, ValidationError
+from app.common.stored_documents import owned_or_conflict
 from app.data_access.repositories.propagation_repository import PropagationRepository
 from app.domain.engines.lineage_engine import GraftCompatibilityResult, LineageEngine, LineagePath
+from app.domain.interfaces.planting_run_repository import IPlantingRunRepository
 from app.domain.models.care_event import display_performer
 from app.domain.models.plant_instance import PlantInstance
 from app.domain.models.privacy import ANONYMIZED_MARKER
@@ -67,7 +69,7 @@ class PropagationService:
         *,
         propagation_repo: PropagationRepository | None = None,
         lineage_engine: LineageEngine | None = None,
-        planting_run_repo: Any | None = None,
+        planting_run_repo: IPlantingRunRepository | None = None,
         species_resolver: Callable[..., Any] | None = None,
     ) -> None:
         # ``SpeciesService.get_species``-shaped: ``resolver(key, tenant_key=...)``
@@ -165,10 +167,16 @@ class PropagationService:
 
     def _require_owned_run(self, run_key: str, tenant_key: str) -> None:
         """404 unless *run_key* is a planting run of *tenant_key* — fail closed (SEC-B4)."""
-        run = (
-            self._planting_run_repo.get_by_key(run_key) if self._planting_run_repo is not None and tenant_key else None
+        if self._planting_run_repo is None:
+            raise NotFoundError("PlantingRun", run_key)
+        runs = self._planting_run_repo
+        run = owned_or_conflict(
+            lambda: runs.get_by_key(run_key),
+            lambda: bool(tenant_key) and runs.stored_owner(run_key) == tenant_key,
+            entity="PlantingRun",
+            key=run_key,
         )
-        if run is None or getattr(run, "tenant_key", None) != tenant_key:
+        if run is None or not tenant_key or getattr(run, "tenant_key", None) != tenant_key:
             raise NotFoundError("PlantingRun", run_key)
 
     def _require_event_references(self, event: PropagationEvent) -> None:

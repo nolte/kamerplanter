@@ -32,6 +32,10 @@ class TemplateTaskRepo(FakeTaskRepo):
     def get_workflow_template_by_key(self, key: str) -> WorkflowTemplate | None:
         return WorkflowTemplate(_key=key, tenant_key="", name="Shared plan") if key == SHARED_PLAN else None
 
+    def stored_workflow_template_owner(self, key: str) -> str | None:
+        plan = self.get_workflow_template_by_key(key)
+        return plan.tenant_key if plan is not None else None
+
     def create_tasks_atomic(self, tasks, *, tenant_key):
         if self.fail_atomic:
             raise ConnectionError("the transaction was aborted")

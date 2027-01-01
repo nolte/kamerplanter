@@ -10,7 +10,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from app.common.enums import ApplicationMethod, PhaseName, TaskCategory, TaskStatus
-from app.common.exceptions import NotFoundError
+from app.common.exceptions import NotFoundError, StoredDocumentInvalidError
 from app.domain.models.irrigation_demand import IrrigationDemand
 from app.domain.models.notification import Notification, NotificationStatus
 from app.domain.models.nutrient_plan import DeliveryChannel, FertilizerDosage, NutrientPlanPhaseEntry
@@ -151,6 +151,31 @@ def test_what_cannot_be_judged_stays_due(why: str) -> None:
 
     assert world.defer() == 0
     assert world["tap"] == task
+
+
+@pytest.mark.parametrize("record", ["plan", "run"])
+def test_a_damaged_record_of_one_run_does_not_stop_the_deferral_of_the_next(record: str) -> None:
+    """#3496: the read answers it with the conflict, no longer with the model's error."""
+    damaged, healthy = _plan_task("damaged"), _plan_task("healthy")
+    healthy = healthy.model_copy(update={"planting_run_key": "run2", "name": healthy.name.replace("run1", "run2")})
+    world = _World(damaged, healthy)
+    world.demands.upsert(_demand(first=TARGET, tenant_key=TENANT).model_copy(update={"run_key": "run2", "key": None}))
+    plan, run = world.plans.get_readable_or_raise.return_value, world.runs.get_by_key.side_effect
+
+    def read(answer: Any, is_damaged: bool) -> Any:
+        if is_damaged:
+            raise StoredDocumentInvalidError("NutrientPlan", "k", ["watering_schedule"])
+        return answer
+
+    world.runs.stored_owner.return_value = TENANT
+    world.runs.get_run_nutrient_plan_key.side_effect = lambda key: f"plan-{key}"
+    world.plans.get_readable_or_raise.side_effect = lambda key, **_: read(plan, record == "plan" and key == "plan-run1")
+    world.runs.get_by_key.side_effect = lambda key: read(run(key), record == "run" and key == "run1")
+
+    assert world.defer() == 1
+
+    assert world["damaged"] == damaged
+    assert _day(world["healthy"]) == TARGET
 
 
 def test_missed_tasks_of_the_same_channel_do_not_stand_beside_the_deferred_one() -> None:

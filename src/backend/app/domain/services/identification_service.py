@@ -14,7 +14,7 @@ from app.common.exceptions import (
     NotFoundError,
 )
 from app.common.log_privacy import log_subject, log_tenant
-from app.common.tenant_guard import verify_tenant_ownership
+from app.common.tenant_guard import require_owned_document
 from app.config.settings import settings
 from app.domain.engines.consent_engine import ConsentEngine
 from app.domain.engines.identification_engine import IdentificationEngine
@@ -349,10 +349,13 @@ class IdentificationService:
             raise NotFoundError("IdentificationRequest", request_key)
 
         # Verify the target plant instance exists and belongs to the same tenant.
-        plant = self._plant_instance_repo.get_by_key(plant_instance_key)
-        if plant is None:
-            raise NotFoundError("PlantInstance", plant_instance_key)
-        verify_tenant_ownership(plant, tenant_key, "PlantInstance")
+        require_owned_document(
+            self._plant_instance_repo.get_by_key,
+            self._plant_instance_repo,
+            plant_instance_key,
+            tenant_key,
+            "PlantInstance",
+        )
 
         updated = self._identification_repo.set_plant_instance_key(request_key, tenant_key, plant_instance_key)
         if updated is None:  # pragma: no cover - race: request vanished between checks

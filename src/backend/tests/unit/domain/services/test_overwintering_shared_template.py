@@ -88,6 +88,7 @@ class FakePlantRepo:
         if not tenant:
             return None
         return SimpleNamespace(
+            key=key,
             tenant_key=tenant,
             species_key="sp1",
             plant_name=None,

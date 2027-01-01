@@ -19,7 +19,6 @@ from uuid import UUID
 import pytest
 from arango import ArangoClient
 from celery.app.task import Task as CeleryTask
-from pydantic import ValidationError as PydanticValidationError
 
 from app.api.v1.notifications.tenant_router import mark_acted
 from app.common import dependencies as deps
@@ -710,7 +709,7 @@ def test_a_cultivar_nobody_can_read_is_an_error_for_its_tenant_alone(db) -> None
     _insert(db, col.CULTIVARS, _key="cv1", tenant_key=T, species_key="sp1", name=5)
     species = deps.get_species_repo()
 
-    with pytest.raises(PydanticValidationError):
+    with pytest.raises(StoredDocumentInvalidError):
         readable_cultivar(species, "cv1", T)
     assert readable_cultivar(species, "cv1", OTHER) is None
 

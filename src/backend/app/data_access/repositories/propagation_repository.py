@@ -19,6 +19,7 @@ from arango.cursor import Cursor
 from arango.database import StandardDatabase
 
 from app.common.exceptions import LineageCycleError, NotFoundError
+from app.common.stored_documents import owned_or_conflict
 from app.data_access.arango import collections as col
 from app.data_access.arango.base_repository import BaseArangoRepository
 from app.data_access.arango.document_reads import get_document
@@ -183,7 +184,12 @@ class PropagationRepository:
 
     def get_event(self, key: str, tenant_key: str) -> PropagationEvent | None:
         """Fetch one event, scoped to ``tenant_key`` (foreign -> ``None``)."""
-        event = self._events.get_by_key(key)
+        event = owned_or_conflict(
+            lambda: self._events.get_by_key(key),
+            lambda: self._events.stored_owner(key) == tenant_key,
+            entity="PropagationEvent",
+            key=key,
+        )
         if event is None or event.tenant_key != tenant_key:
             return None
         return event
@@ -270,7 +276,12 @@ class PropagationRepository:
         return self._batches.create(batch)
 
     def get_batch(self, key: str, tenant_key: str) -> PropagationBatch | None:
-        batch = self._batches.get_by_key(key)
+        batch = owned_or_conflict(
+            lambda: self._batches.get_by_key(key),
+            lambda: self._batches.stored_owner(key) == tenant_key,
+            entity="PropagationBatch",
+            key=key,
+        )
         if batch is None or batch.tenant_key != tenant_key:
             return None
         return batch
@@ -334,7 +345,12 @@ class PropagationRepository:
 
     def get_protocol(self, key: str, tenant_key: str) -> RootingProtocol | None:
         """Fetch a protocol visible to ``tenant_key`` (own or global template)."""
-        protocol = self._protocols.get_by_key(key)
+        protocol = owned_or_conflict(
+            lambda: self._protocols.get_by_key(key),
+            lambda: self._protocols.stored_owner(key) in ("", tenant_key),
+            entity="RootingProtocol",
+            key=key,
+        )
         if protocol is None:
             return None
         if protocol.tenant_key not in ("", tenant_key):
@@ -469,7 +485,12 @@ class PropagationRepository:
         )
 
     def get_phenotype(self, key: str, tenant_key: str) -> PhenotypeNote | None:
-        note = self._phenotypes.get_by_key(key)
+        note = owned_or_conflict(
+            lambda: self._phenotypes.get_by_key(key),
+            lambda: self._phenotypes.stored_owner(key) == tenant_key,
+            entity="PhenotypeNote",
+            key=key,
+        )
         if note is None or note.tenant_key != tenant_key:
             return None
         return note
@@ -484,7 +505,7 @@ class PropagationRepository:
         doc = self.get_plant_raw(key, tenant_key)
         if doc is None:
             return None
-        return PlantInstance(**doc)
+        return owned_or_conflict(lambda: PlantInstance(**doc), lambda: True, entity="PlantInstance", key=key)
 
     def get_plant_raw(self, key: str, tenant_key: str) -> dict[str, Any] | None:
         """Raw plant document scoped to ``tenant_key`` (keeps denormalized mother flags)."""

@@ -21,6 +21,7 @@ from arango.cursor import Cursor
 from arango.database import StandardDatabase
 
 from app.common.exceptions import NotFoundError
+from app.common.stored_documents import owned_or_conflict
 from app.common.types import BedTemplateKey
 from app.data_access.arango import collections as col
 from app.data_access.arango.base_repository import BaseArangoRepository
@@ -87,7 +88,10 @@ class ArangoBedTemplateRepository(BaseArangoRepository[BedTemplate], IBedTemplat
             ),
         )
         doc = next(cursor, None)
-        return self._wrapped(doc) if doc is not None else None
+        if doc is None:
+            return None
+        # The query admitted the tenant: what the model refuses here is its own document.
+        return owned_or_conflict(lambda: self._wrapped(doc), lambda: True, entity="BedTemplate", key=key)
 
     def visible_keys(self, keys: list[BedTemplateKey], *, tenant_key: str) -> set[BedTemplateKey]:
         self._require_tenant_key(tenant_key, "visible_keys")

@@ -15,7 +15,7 @@ import structlog
 from app.common.enums import EventOrigin, PlantEventType
 from app.common.exceptions import TimelineBackfillRunningError, TimelineBackfillUnavailableError
 from app.common.log_privacy import loggable_error
-from app.common.tenant_guard import verify_tenant_ownership
+from app.common.tenant_guard import require_owned_document
 from app.domain.engines.plant_event_recall_engine import PlantEventRecallEngine
 from app.domain.interfaces.plant_event_repository import IPlantEventRepository
 from app.domain.interfaces.plant_event_run_lock import IPlantEventRunLock, RunLockUnavailableError
@@ -138,7 +138,7 @@ class PlantEventBackfillService:
             logger.warning("plant_event_backfill_not_queued", error=loggable_error(exc))
 
     def _require_own(self, plant_key: str, tenant_key: str) -> None:
-        verify_tenant_ownership(self._plants.get_or_raise(plant_key), tenant_key, "PlantInstance")
+        require_owned_document(self._plants.get_or_raise, self._plants, plant_key, tenant_key, "PlantInstance")
 
     # ── In the background ─────────────────────────────────────────────────
 

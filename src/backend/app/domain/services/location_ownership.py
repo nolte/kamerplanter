@@ -34,8 +34,10 @@ second time to use it — which is what a plain predicate would have cost them.
 
 from typing import Protocol
 
+from pydantic import ValidationError as PydanticValidationError
+
 from app.common.exceptions import NotFoundError, StoredDocumentInvalidError
-from app.common.stored_documents import read_if_owned
+from app.common.stored_documents import owned_or_conflict
 from app.domain.models.site import Location, Site, Slot
 
 
@@ -59,11 +61,13 @@ class SiteAnchorSource(Protocol):
     def stored_location_site(self, key: str) -> str | None: ...
 
 
-def _read_location(source: SiteAnchorSource, location_key: str, tenant_key: str) -> Location | None:
+def read_location(source: SiteAnchorSource, location_key: str, tenant_key: str) -> Location | None:
     """``get_location_by_key``, except that an unreadable location of another tenant reads as absent (#1061)."""
-    return read_if_owned(
+    return owned_or_conflict(
         lambda: source.get_location_by_key(location_key),
         lambda: bool(tenant_key) and source.stored_owner(source.stored_location_site(location_key) or "") == tenant_key,
+        entity="Location",
+        key=location_key,
     )
 
 
@@ -82,8 +86,11 @@ def require_owned_site(
     """
     site = None
     if site_key and tenant_key:
-        site = read_if_owned(
-            lambda: source.get_site_by_key(site_key), lambda: source.stored_owner(site_key) == tenant_key
+        site = owned_or_conflict(
+            lambda: source.get_site_by_key(site_key),
+            lambda: source.stored_owner(site_key) == tenant_key,
+            entity="Site",
+            key=site_key,
         )
     # An empty ``tenant_key`` is no tenant (#2107): it used to match a legacy site
     # whose own ``tenant_key`` was ``""`` and hand out its tree.
@@ -102,7 +109,7 @@ def resolve_owned_location(
     Refuses when the location does not exist, when it names no site, and when
     that site belongs to another tenant — all three with the same answer.
     """
-    location = _read_location(source, location_key, tenant_key) if location_key else None
+    location = read_location(source, location_key, tenant_key) if location_key else None
     if location is None:
         raise NotFoundError("Location", location_key)
     require_owned_site(source, location.site_key, tenant_key, "Location", location_key)
@@ -123,7 +130,7 @@ def resolve_owned_slot(
     slot = read_slot(source, slot_key, tenant_key) if slot_key else None
     if slot is None:
         raise NotFoundError("Slot", slot_key)
-    location = _read_location(source, slot.location_key, tenant_key) if slot.location_key else None
+    location = read_location(source, slot.location_key, tenant_key) if slot.location_key else None
     if location is None:
         raise NotFoundError("Slot", slot_key)
     require_owned_site(source, location.site_key, tenant_key, "Slot", slot_key)
@@ -188,7 +195,12 @@ def find_owned_locations(
         return {}
     owned_site: dict[str, bool] = {}
     found: dict[str, Location] = {}
-    for location in source.get_locations_by_keys(wanted):
+    try:
+        locations = source.get_locations_by_keys(wanted)
+    except PydanticValidationError:
+        # One that cannot be read must not fail the set unless it is the tenant's own: ask for each.
+        locations = [loc for key in wanted if (loc := find_owned_location(source, key, tenant_key)) is not None]
+    for location in locations:
         site_key = location.site_key
         if site_key not in owned_site:
             try:

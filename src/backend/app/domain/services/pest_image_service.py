@@ -21,6 +21,7 @@ import structlog
 from app.common.enums import AttachmentCategory, PestImageStatus
 from app.common.exceptions import FeatureNotConfiguredError
 from app.common.log_privacy import log_subject, log_tenant, loggable_error
+from app.common.stored_documents import owned_or_conflict
 from app.domain.engines.storage.thumbnail_generator import can_render
 from app.domain.interfaces.pest_image_repository import IPestImageRepository
 from app.domain.interfaces.pest_prototype_store import IPestPrototypeStore
@@ -504,7 +505,12 @@ class PestImageService:
         """
         from app.common.exceptions import AttachmentNotFoundError
 
-        contribution = self._repo.get_by_key(contribution_key)
+        contribution = owned_or_conflict(
+            lambda: self._repo.get_by_key(contribution_key),
+            lambda: self._repo.stored_status(contribution_key) == PestImageStatus.PROMOTED,
+            entity="PestImageContribution",
+            key=contribution_key,
+        )
         if contribution is None or contribution.status != PestImageStatus.PROMOTED:
             return None
         try:

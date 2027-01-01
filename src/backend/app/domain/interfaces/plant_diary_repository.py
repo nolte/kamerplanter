@@ -1,11 +1,12 @@
 from __future__ import annotations
 
-from abc import ABC, abstractmethod
+from abc import abstractmethod
 from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any, Literal
 
 from app.common.enums import DiaryAnalysisState, DiaryEntryType
+from app.domain.interfaces.stored_owner import IStoredOwner
 from app.domain.models.plant_diary_entry import PlantDiaryEntry
 
 #: Sort fields of the tenant-wide overview (REQ-050 §2.5.2). Always descending —
@@ -49,7 +50,7 @@ class DiaryOverviewFilter:
     sort: DiaryOverviewSort = "created_at"
 
 
-class IPlantDiaryRepository(ABC):
+class IPlantDiaryRepository(IStoredOwner):
     """Interface for plant diary entry persistence."""
 
     @abstractmethod

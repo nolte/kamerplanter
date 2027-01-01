@@ -7070,6 +7070,7 @@
             "generic": "Das hat nicht geklappt. Versuche es noch einmal.",
             "rateLimited": "Zu viele Anfragen in kurzer Zeit. Warte einen Moment und versuche es erneut.",
             "conflict": "Jemand hat das gleichzeitig geändert. Lade die Zone neu und versuche es noch einmal.",
+            "unreadable": "Ein gespeicherter Datensatz ist ungültig. Bitte melde das dem Betreiber.",
             "referenceNotFound": "Ein gewähltes Beet oder eine Wasserquelle ist auf dem Server noch nicht bekannt. Speichere zuerst den Plan."
           },
           "status": {
