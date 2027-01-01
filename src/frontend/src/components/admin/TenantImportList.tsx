@@ -15,7 +15,7 @@ import {
   listTenantImports,
 } from '@/api/endpoints/adminTenantImports';
 import type { TenantImportListEntry, TenantImportStatus } from '@/api/types';
-import { catalogueRefusalsOf, refusalLines } from '@/utils/catalogueRefusal';
+import { catalogueRefusalsOf, refusalLines, unlistedEntries } from '@/utils/catalogueRefusal';
 import { formatDateTime } from '@/utils/formatting';
 import { isActiveImport } from '@/utils/tenantImport';
 
@@ -369,8 +369,7 @@ function FailureCell({ row }: { row: TenantImportListEntry }) {
         )
       : row.failure_entries;
   /** What the record could not keep counts as well. */
-  const unkept = Math.max((row.failure_entries_total ?? 0) - row.failure_entries.length, 0);
-  const rest = Math.max(lines.length - SHOWN_ENTRIES, 0) + unkept;
+  const rest = Math.max(lines.length - SHOWN_ENTRIES, 0) + unlistedEntries(row);
   return (
     <Box data-testid={`tenant-import-list-failure-${row.key}`} sx={{ minWidth: 0 }}>
       <Typography variant="body2" sx={{ fontFamily: 'monospace', wordBreak: 'break-all' }}>

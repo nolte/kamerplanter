@@ -50,46 +50,85 @@ export function refusalLines(
     const named = entries
       .filter(isNamed)
       .map((entry) =>
-        withRecords(line(catalogueEntryText(catalogue, entry.name, t), entry.reason), entry, t),
+        withRecords(
+          line(catalogueEntryText(catalogue, entry.name, t), entry.reason),
+          entry.affected_records,
+          t,
+        ),
       );
     const unnamed = entries.filter((entry) => !isNamed(entry));
     const reasons = [...new Set(unnamed.map(({ reason }) => reason))];
     return [
       ...named,
       ...reasons.map((reason) => {
-        const count = unnamed.filter((entry) => entry.reason === reason).length;
+        const alike = unnamed.filter((entry) => entry.reason === reason);
         const entry = t('pages.tenantImports.status.catalogueUnnamed', {
           kind: kindText(catalogue, t),
-          count,
+          count: alike.length,
         });
+        const records = alike.reduce((sum, { affected_records: n }) => sum + (n ?? 0), 0);
         // "without a name" already says it.
-        return reason === 'unnamed' ? entry : line(entry, reason);
+        return withRecords(reason === 'unnamed' ? entry : line(entry, reason), records, t);
       }),
     ];
   });
 }
 
-function withRecords(
-  text: string,
-  { affected_records: count }: CatalogueRefusal,
-  t: TFunction,
-): string {
+function withRecords(text: string, count: number | null | undefined, t: TFunction): string {
   return count
     ? `${text} · ${t('pages.tenantImports.status.affectedRecords', { count, formatted: formatNumber(count) })}`
     : text;
 }
 
-/** Entries that share a next step: one reason, or the care plans this installation can generate. */
+/**
+ * What helps against a missing entry, where that is not "create it in the shared catalogue" (#3393). Every route a
+ * garden's entry is created by stamps the garden, and an import looks at shared entries only.
+ */
+type MissingStep = 'shipped' | 'byApi' | 'template' | 'nutrientPlan' | 'unnamed';
+
+/** The catalogues a platform admin adds shared entries to, each with its form. */
+const CREATABLE: ReadonlySet<string> = new Set([
+  'botanical_families',
+  'pests',
+  'diseases',
+  'treatments',
+  'activities',
+  'phase_definitions',
+  'phase_sequences',
+  'phase_sequence_entries',
+  'lifecycle_configs',
+  'growth_phases',
+]);
+
+const MISSING_STEPS: Readonly<Record<string, MissingStep>> = {
+  // Created by a platform admin as well, but there is no form.
+  location_types: 'byApi',
+  harvest_indicators: 'byApi',
+  workflow_templates: 'template',
+  workflow_phases: 'template',
+  task_templates: 'template',
+  nutrient_plans: 'nutrientPlan',
+};
+
+/** Entries that share a next step: one reason, or what helps against a missing entry of their kind. */
 export interface RefusalGroup {
-  step: CatalogueRefusalReason | 'carePlan';
+  step: CatalogueRefusalReason | 'carePlan' | `missing.${MissingStep}`;
   refusals: CatalogueRefusal[];
+}
+
+function stepOf(refusal: CatalogueRefusal): RefusalGroup['step'] {
+  if (refusal.care_plan) return 'carePlan';
+  if (refusal.reason !== 'missing') return refusal.reason;
+  if (!isNamed(refusal)) return 'missing.unnamed';
+  if (CREATABLE.has(refusal.catalogue)) return 'missing';
+  return `missing.${MISSING_STEPS[refusal.catalogue] ?? 'shipped'}`;
 }
 
 /** The refusals by next step, in the order the steps first occur. */
 export function refusalGroups(refusals: readonly CatalogueRefusal[]): RefusalGroup[] {
   const groups = new Map<RefusalGroup['step'], CatalogueRefusal[]>();
   for (const refusal of refusals) {
-    const step = refusal.care_plan ? 'carePlan' : refusal.reason;
+    const step = stepOf(refusal);
     groups.set(step, [...(groups.get(step) ?? []), refusal]);
   }
   return [...groups].map(([step, entries]) => ({ step, refusals: entries }));
@@ -125,9 +164,22 @@ export function rawEntriesOf(record: RefusedRecord): string[] {
     : (record.missing_catalog_entries ?? []);
 }
 
+/**
+ * How many entries a reader of the record gets to see. The server cuts `failure_entries` and `catalogue_refusals` each
+ * to its own size, so the two differ in length.
+ */
+function shownEntries(record: RefusedRecord): number {
+  return catalogueRefusalsOf(record).refusals.length || rawEntriesOf(record).length;
+}
+
+/** How many entries were found but are not in the record; 0 when nobody counted. */
+export function unlistedEntries(record: RefusedRecord): number {
+  return Math.max((record.failure_entries_total ?? 0) - shownEntries(record), 0);
+}
+
 /** The heading over the entries: how many there are, and how many of them are listed (F-57 acceptance-5). */
 export function entriesTitle(record: RefusedRecord, t: TFunction): string {
-  const listed = rawEntriesOf(record).length || (record.catalogue_refusals ?? []).length;
+  const listed = shownEntries(record);
   const total = record.failure_entries_total;
   if (total != null && total > listed) {
     return t('pages.tenantImports.status.failureEntriesOf', {

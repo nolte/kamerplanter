@@ -5843,21 +5843,30 @@
           "generate_other": "{{count}} fehlende Pflegepläne erzeugen",
           "result": "„{{name}}“: {{outcome}}",
           "next": {
-            "upload": "Lade das Archiv jetzt erneut hoch.",
+            "upload": "Lade das Archiv danach erneut hoch.",
             "start": "Das Archiv ist noch da. Starte den Import erneut, sobald er wieder auf den Start wartet.",
             "again": "Es waren zu viele Pläne für einen Durchgang. Klicke noch einmal, um die übrigen zu erzeugen.",
             "unavailable": "Nicht jeder Plan ließ sich erzeugen. Prüfe im gemeinsamen Katalog, ob es die Art genau einmal gibt und ob sie Phasen hat."
           },
-          "others": "Kläre vorher auch die übrigen Einträge dieser Meldung."
+          "others": "Kläre vorher auch die übrigen Einträge dieser Meldung.",
+          "wait": "Einen Plan, der schon da war, erzeugt vielleicht gerade jemand anderes. Warte einen Moment, damit er vollständig ist.",
+          "more": "Die Meldung nennt nicht alle Einträge: Beim nächsten Versuch können weitere erscheinen."
         },
         "catalogueAdvice": {
-          "missing": "Lege fehlende Einträge mit genau diesem Namen im gemeinsamen Katalog an und versuche den Import danach erneut. Bereichstypen, Überwinterungsvorlagen und Fischarten werden mitgeliefert: Fehlt einer dieser Einträge, aktualisiere diese Installation.",
+          "missing": "Lege fehlende Einträge mit genau diesem Namen im gemeinsamen Katalog an und versuche den Import danach erneut. Bei Lebenszyklen und Phasen nennt der Name die Art oder den Ablauf, zu denen sie gehören.",
           "ambiguous": "Benenne Einträge, die hier denselben Namen tragen, im gemeinsamen Katalog um oder entferne die doppelten. Versuche den Import danach erneut.",
           "ambiguous_in_source": "Sind Namen in der Quelle mehrfach vergeben, kläre die Einträge dort und exportiere den Garten dann neu.",
           "name_reused": "Ein Eintrag wurde umbenannt und ein anderer trägt jetzt seinen alten Namen. Benenne den anderen um oder entferne ihn, dann findet der Import wieder den richtigen.",
           "own_species": "Ein solcher Eintrag reist nicht mit, und hier etwas anzulegen hilft nicht. Meist stammt das Archiv aus einer älteren Version: Exportiere den Garten dann neu.",
           "unnamed": "Einträge ohne Namen lassen sich nicht wiederfinden. Benenne sie in der Quelle und exportiere den Garten dann neu.",
           "already_exists": "Jeder wissenschaftliche Name ist hier nur einmal vergeben. Eine Kopie neben dem Garten, aus dem das Archiv stammt, ist deshalb nicht möglich. Ist es eine andere Art, benenne sie in der Quelle um und exportiere den Garten dann neu."
+        },
+        "missingAdvice": {
+          "shipped": "Solche Einträge werden mitgeliefert. Was du hier anlegst, gehört deinem Garten und hilft dem Import nicht. Aktualisiere diese Installation. Heißt eine Art, eine Sorte, ein Substrat oder ein Dünger hier nur anders, benenne den gemeinsamen Eintrag um. Sonst gibt es derzeit keinen Weg, diesen Garten hier einzuspielen.",
+          "byApi": "Bereichstypen und Erntemerkmale werden mitgeliefert: Aktualisiere diese Installation. Hat jemand den Eintrag in der Quelle selbst angelegt, lege ihn hier über die API an; ein Formular gibt es dafür nicht.",
+          "template": "Eine neue Vorlage gehört immer dem Garten, in dem sie entsteht. Eine hier angelegte hilft deshalb nicht. Ist die Quelle neuer als diese Installation, aktualisiere diese. Sonst lösche dort die offenen Aufgaben aus dieser Vorlage und exportiere den Garten neu. Ist dort schon eine Aufgabe daraus erledigt oder die Vorlage als Workflow zugewiesen, gibt es derzeit keinen Weg.",
+          "nutrientPlan": "Ein neuer Nährstoffplan gehört immer dem Garten, in dem er entsteht. Ein hier angelegter hilft deshalb nicht. Ist die Quelle neuer als diese Installation, aktualisiere diese. Sonst klone dort den Plan, weise den Klon den Pflanzen und Durchläufen zu und exportiere den Garten neu. Nennt dort schon ein Gieß- oder Tankeintrag den Plan, gibt es derzeit keinen Weg.",
+          "unnamed": "Einträge ohne Namen gibt es auch in der Quelle nicht mehr. Hier etwas anzulegen hilft nicht: Ändere dort die Datensätze, die darauf verweisen, und exportiere den Garten neu."
         },
         "failureEntriesTitle_one": "Betroffener Eintrag:",
         "failureEntriesTitle_other": "Betroffene Einträge ({{count}}):",

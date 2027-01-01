@@ -1090,6 +1090,26 @@ describe('AdminTenantImportsPage — the import list (F-33)', () => {
     expect(failure).toHaveTextContent('Es wurde nichts übernommen.');
   });
 
+  it('counts what the list leaves out from the entries it shows (F-57)', async () => {
+    listImports.mockResolvedValue([
+      listEntry({
+        status: 'failed',
+        failure_reason: 'IMPORT_MISSING_CATALOG_ENTRIES',
+        failure_entries: ['pests/A', 'pests/B', 'pests/C'],
+        failure_entries_total: 5,
+        catalogue_refusals: ['A', 'B'].map((name) => ({
+          catalogue: 'pests',
+          name,
+          reason: 'missing' as const,
+        })),
+      }),
+    ]);
+    await renderPage();
+
+    const failure = await screen.findByTestId('tenant-import-list-failure-imp-1');
+    expect(failure).toHaveTextContent('+3 weitere Einträge');
+  });
+
   it('shows the phase of a running import and reads the list again until it ends (acceptance-3)', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     listImports

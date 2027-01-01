@@ -14,11 +14,20 @@ import {
   rawEntriesOf,
   refusalGroups,
   refusalLines,
+  unlistedEntries,
+  type RefusalGroup,
 } from '@/utils/catalogueRefusal';
 
 interface TenantImportRefusalProps {
   /** A record with a `failure_reason`. */
   record: TenantImport;
+}
+
+function adviceKey(step: RefusalGroup['step']): string {
+  if (step === 'carePlan') return 'carePlans.advice';
+  return step.startsWith('missing.')
+    ? `missingAdvice.${step.slice('missing.'.length)}`
+    : `catalogueAdvice.${step}`;
 }
 
 /**
@@ -56,9 +65,7 @@ export default function TenantImportRefusal({ record }: TenantImportRefusalProps
           <Box key={step} sx={{ mt: 1 }}>
             {!legacy && (
               <Typography variant="body2" data-testid="tenant-import-advice">
-                {step === 'carePlan'
-                  ? t('pages.tenantImports.status.carePlans.advice')
-                  : t(`pages.tenantImports.status.catalogueAdvice.${step}`)}
+                {t(`pages.tenantImports.status.${adviceKey(step)}`)}
               </Typography>
             )}
             <EntryList lines={refusalLines(entries, t, reasonLine)} />
@@ -147,6 +154,17 @@ function CarePlans({ record, plans, others }: CarePlansProps) {
     return record.status === 'failed' ? 'upload' : 'start';
   };
 
+  const step = results && next(results);
+  // A plan that is there may be one somebody else is generating right now, with half of its steps.
+  const wait =
+    (step === 'upload' || step === 'start') && results?.some(({ outcome }) => outcome === 'exists');
+  const sentences = [
+    ...(wait ? ['wait'] : []),
+    `next.${step}`,
+    ...(others ? ['others'] : []),
+    ...(unlistedEntries(record) > 0 ? ['more'] : []),
+  ];
+
   return (
     <Box sx={{ mt: 1 }} data-testid="tenant-import-care-plans">
       <Button
@@ -171,8 +189,7 @@ function CarePlans({ record, plans, others }: CarePlansProps) {
             )}
           />
           <Typography variant="body2" sx={{ mt: 1 }}>
-            {t(`pages.tenantImports.status.carePlans.next.${next(results)}`)}
-            {others && ` ${t('pages.tenantImports.status.carePlans.others')}`}
+            {sentences.map((key) => t(`pages.tenantImports.status.carePlans.${key}`)).join(' ')}
           </Typography>
         </Alert>
       )}

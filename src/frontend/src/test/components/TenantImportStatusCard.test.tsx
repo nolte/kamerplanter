@@ -302,7 +302,7 @@ describe('TenantImportStatusCard (REQ-056 §8.4, #2138)', () => {
   });
 
   it.each<[CatalogueRefusalReason, string, string, string]>([
-    ['missing', 'IMPORT_MISSING_CATALOG_ENTRIES', 'fehlt hier', 'Lege fehlende Einträge'],
+    ['missing', 'IMPORT_MISSING_CATALOG_ENTRIES', 'fehlt hier', 'Aktualisiere diese Installation'],
     [
       'ambiguous',
       'IMPORT_AMBIGUOUS_CATALOG_ENTRIES',
@@ -388,7 +388,7 @@ describe('TenantImportStatusCard (REQ-056 §8.4, #2138)', () => {
       'Art „B“ – fehlt hier',
       'Schädling „C“ – Name hier mehrfach vergeben',
     ]);
-    expect(screen.getAllByTestId('tenant-import-advice')).toHaveLength(2);
+    expect(screen.getAllByTestId('tenant-import-advice')).toHaveLength(3);
     expect(screen.getByTestId('tenant-import-open-duplicates')).toHaveAttribute(
       'href',
       '/admin/platform',
@@ -413,9 +413,63 @@ describe('TenantImportStatusCard (REQ-056 §8.4, #2138)', () => {
 
     await screen.findByTestId('tenant-import-failed');
     expect(entryLines()).toEqual([
-      'Sorte: 2 Einträge ohne Namen – fehlt hier',
+      'Sorte: 2 Einträge ohne Namen – fehlt hier · 2 Datensätze betroffen',
       'Dünger „4711“ – fehlt hier',
     ]);
+  });
+
+  it('adds up the records of entries without a name and gives them advice of their own (F-57)', async () => {
+    const unnamed = (key: string, affected_records: number, reason: CatalogueRefusalReason) => ({
+      catalogue: 'pests',
+      name: key,
+      reason,
+      named: false,
+      affected_records,
+    });
+    getImport.mockResolvedValue(
+      refused([
+        unnamed('1', 2, 'missing'),
+        unnamed('2', 3, 'missing'),
+        unnamed('3', 1, 'unnamed'),
+        { catalogue: 'pests', name: 'Thrips', reason: 'missing', named: true },
+      ]),
+    );
+    renderCard();
+
+    await screen.findByTestId('tenant-import-failed');
+    expect(entryLines()).toEqual([
+      'Schädling: 2 Einträge ohne Namen – fehlt hier · 5 Datensätze betroffen',
+      'Schädling: 1 Eintrag ohne Namen · 1 Datensatz betroffen',
+      'Schädling „Thrips“ – fehlt hier',
+    ]);
+    const advice = screen.getAllByTestId('tenant-import-advice').map((node) => node.textContent);
+    expect(advice).toHaveLength(3);
+    expect(advice[0]).toContain('auch in der Quelle nicht');
+    expect(advice[0]).not.toContain('mit genau diesem Namen');
+    expect(advice[2]).toContain('mit genau diesem Namen');
+  });
+
+  it.each([
+    ['pests', 'Lege fehlende Einträge mit genau diesem Namen'],
+    ['activities', 'Lege fehlende Einträge mit genau diesem Namen'],
+    ['phase_sequence_entries', 'Lege fehlende Einträge mit genau diesem Namen'],
+    ['location_types', 'über die API'],
+    ['harvest_indicators', 'über die API'],
+    ['species', 'Aktualisiere diese Installation'],
+    ['fertilizers', 'Aktualisiere diese Installation'],
+    ['starter_kits', 'Aktualisiere diese Installation'],
+    ['task_templates', 'lösche dort die offenen Aufgaben'],
+    ['workflow_templates', 'lösche dort die offenen Aufgaben'],
+    ['nutrient_plans', 'klone dort den Plan'],
+  ])('asks to create a missing entry only where that helps: %s (F-57)', async (catalogue, text) => {
+    getImport.mockResolvedValue(
+      refused([{ catalogue, name: 'Eintrag', reason: 'missing', named: true }]),
+    );
+    renderCard();
+
+    const advice = await screen.findByTestId('tenant-import-advice');
+    expect(advice).toHaveTextContent(text);
+    if (!text.startsWith('Lege')) expect(advice).not.toHaveTextContent('Lege fehlende Einträge');
   });
 
   it('shows a record from before the names sensibly (F-57)', async () => {
@@ -452,6 +506,21 @@ describe('TenantImportStatusCard (REQ-056 §8.4, #2138)', () => {
 
     expect(await screen.findByTestId('tenant-import-failed')).toHaveTextContent(title);
     expect(entryLines()).toHaveLength(200);
+  });
+
+  it('counts the entries it lists, not those of the other list (F-57)', async () => {
+    getImport.mockResolvedValue(
+      refused(
+        ['A', 'B'].map((name) => ({ catalogue: 'pests', name, reason: 'missing' as const })),
+        { failure_entries: ['pests/A', 'pests/B', 'pests/C'], failure_entries_total: 5 },
+      ),
+    );
+    renderCard();
+
+    expect(await screen.findByTestId('tenant-import-failed')).toHaveTextContent(
+      'Betroffene Einträge (2 von 5):',
+    );
+    expect(entryLines()).toHaveLength(2);
   });
 
   it('renders a name from the archive as text and lets a long one wrap (F-57)', async () => {
@@ -504,7 +573,10 @@ describe('TenantImportStatusCard (REQ-056 §8.4, #2138)', () => {
       expect(generate).toHaveBeenCalledExactlyOnceWith('imp-1');
       expect(results).toHaveTextContent('„Tomate“: erzeugt');
       expect(results).toHaveTextContent('„Basilikum“: war schon da');
-      expect(results).toHaveTextContent('Lade das Archiv jetzt erneut hoch.');
+      expect(results).toHaveTextContent('Lade das Archiv danach erneut hoch.');
+      // Somebody else may be generating it at this moment.
+      expect(results).toHaveTextContent('Warte einen Moment');
+      expect(results).not.toHaveTextContent('nicht alle Einträge');
       expect(results).not.toHaveTextContent('übrigen Einträge');
     });
 
@@ -537,6 +609,19 @@ describe('TenantImportStatusCard (REQ-056 §8.4, #2138)', () => {
       await screen.findByTestId('tenant-import-failed');
       await userEvent.click(button());
       expect(await screen.findByTestId('tenant-import-care-plan-results')).toHaveTextContent(text);
+    });
+
+    it('says that more entries may appear when the message does not name them all', async () => {
+      getImport.mockResolvedValue(
+        refused([step('Ausgeizen', 'Tomate')], { failure_entries_total: 250 }),
+      );
+      generate.mockResolvedValue([{ name: 'Tomate', outcome: 'created' }]);
+      renderCard();
+      await screen.findByTestId('tenant-import-failed');
+      await userEvent.click(button());
+      const results = await screen.findByTestId('tenant-import-care-plan-results');
+      expect(results).toHaveTextContent('nicht alle Einträge');
+      expect(results).not.toHaveTextContent('Warte einen Moment');
     });
 
     it('can be tried again after an error', async () => {

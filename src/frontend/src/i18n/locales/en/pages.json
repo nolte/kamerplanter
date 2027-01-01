@@ -5843,21 +5843,30 @@
           "generate_other": "Generate {{count}} missing care plans",
           "result": "“{{name}}”: {{outcome}}",
           "next": {
-            "upload": "Upload the archive again now.",
+            "upload": "Upload the archive again afterwards.",
             "start": "The archive is still there. Start the import again once it is waiting for its start.",
             "again": "There were too many plans for one pass. Click again to generate the others.",
             "unavailable": "Not every plan could be generated. Check in the shared catalogue that the species exists exactly once and has phases."
           },
-          "others": "Settle the other entries of this message first."
+          "others": "Settle the other entries of this message first.",
+          "wait": "Somebody else may be generating a plan that was already there. Wait a moment so that it is complete.",
+          "more": "The message does not name every entry: more may appear at the next attempt."
         },
         "catalogueAdvice": {
-          "missing": "Create missing entries with exactly this name in the shared catalogue, then try the import again. Location types, overwintering templates and fish species are shipped: if one of them is missing, update this installation.",
+          "missing": "Create missing entries with exactly this name in the shared catalogue, then try the import again. For life cycles and phases the name states the species or the sequence they belong to.",
           "ambiguous": "Rename entries that share a name in the shared catalogue here, or remove the duplicates. Then try the import again.",
           "ambiguous_in_source": "If names are taken more than once in the source, settle the entries there and export the garden again.",
           "name_reused": "An entry was renamed and another one has its old name now. Rename or remove the other one, and the import finds the right one again.",
           "own_species": "Such an entry does not travel, and creating something here does not help. Most likely the archive comes from an older version: export the garden again in that case.",
           "unnamed": "Entries without a name cannot be found again. Name them in the source and export the garden again.",
           "already_exists": "Every scientific name can be used only once here. That is why a copy beside the garden the archive comes from is not possible. If it is another species, rename it in the source and export the garden again."
+        },
+        "missingAdvice": {
+          "shipped": "Such entries are shipped. What you create here belongs to your garden and does not help the import. Update this installation. If a species, cultivar, substrate or fertilizer merely has another name here, rename the shared entry. Otherwise there is currently no way to import this garden here.",
+          "byApi": "Location types and harvest indicators are shipped: update this installation. If somebody created the entry in the source, create it here through the API; there is no form for it.",
+          "template": "A new template always belongs to the garden it is created in, so creating it here does not help. If the source is newer than this installation, update this one. Otherwise delete the open tasks made from this template there and export the garden again. If a task made from it is already done there, or the template was assigned as a workflow, there is currently no way.",
+          "nutrientPlan": "A new nutrient plan always belongs to the garden it is created in, so creating it here does not help. If the source is newer than this installation, update this one. Otherwise clone the plan there, assign the clone to the plants and runs, and export the garden again. If a watering or tank entry there already names the plan, there is currently no way.",
+          "unnamed": "Entries without a name no longer exist in the source either. Creating something here does not help: change the records there that refer to them and export the garden again."
         },
         "failureEntriesTitle_one": "Affected entry:",
         "failureEntriesTitle_other": "Affected entries ({{count}}):",

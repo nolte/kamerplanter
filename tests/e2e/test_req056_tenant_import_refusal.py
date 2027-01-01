@@ -107,7 +107,9 @@ class TestRefusedGardenImport:
 
         entries = imports.refused_entries()
         assert len(entries) == 1, f"TC-023-087 FAIL: expected one entry, got {entries}"
-        assert species_name in entries[0] and "3" in entries[0], (
+        # The name ends in random characters, so a bare "3" would prove nothing.
+        counted = any(text in entries[0] for text in ("3 Datensätze", "3 records"))
+        assert species_name in entries[0] and counted, (
             f"TC-023-087 FAIL: the entry must name the species and its three records, got {entries[0]!r}"
         )
         assert imports.advice(), "TC-023-087 FAIL: the message gives no next step"
