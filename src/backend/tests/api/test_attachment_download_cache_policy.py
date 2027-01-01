@@ -262,16 +262,25 @@ def test_the_directive_parser(directive, stored):
     assert _stores_without_asking(directive) is stored
 
 
+#: ``file -> directive`` of an answer that is public by itself: no sign-in, no session, no token that expires.
+_REUSED_ON_PURPOSE = {
+    # REQ-055 PS-PRI-014, §17.1: a picture of a public profile; five minutes are the time a withdrawal may take.
+    "api/v1/plant_identities/public_media_router.py": "public, max-age=300",
+}
+
+
 def test_no_route_answer_is_reused_without_asking():
     """Class guard (#2254): no ``Cache-Control`` the app sets lets a cache reuse an answer unasked.
 
     Every API answer needs a signed-in caller, a revocable session, or a token
     that expires in minutes; a ``max-age`` outlives all of them. Use
     ``private, no-cache`` with an ETag, or ``no-store``. A value the guard cannot
-    resolve to a literal (or a module constant) is an offender too.
+    resolve to a literal (or a module constant) is an offender too. The exceptions
+    are :data:`_REUSED_ON_PURPOSE`, each with its exact directive.
     """
     constants = _module_string_constants()
     offenders = []
+    on_purpose = {}
     for path in sorted(_APP_ROOT.rglob("*.py")):
         for value in _cache_control_values(ast.parse(path.read_text())):
             if isinstance(value, ast.Constant) and isinstance(value.value, str):
@@ -281,9 +290,14 @@ def test_no_route_answer_is_reused_without_asking():
             else:
                 offenders.append(f"{path.relative_to(_APP_ROOT)}:{value.lineno} unresolvable {ast.unparse(value)}")
                 continue
+            name = path.relative_to(_APP_ROOT).as_posix()
             if _stores_without_asking(directive):
-                offenders.append(f"{path.relative_to(_APP_ROOT)}:{value.lineno} {directive}")
+                if _REUSED_ON_PURPOSE.get(name) == directive:
+                    on_purpose[name] = directive
+                else:
+                    offenders.append(f"{name}:{value.lineno} {directive}")
     assert offenders == []
+    assert on_purpose == _REUSED_ON_PURPOSE, "an exception no route uses any more"
 
 
 def test_the_cache_control_guard_sees_every_site_it_claims():
