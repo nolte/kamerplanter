@@ -685,8 +685,8 @@ def test_both_kinds_of_control_profile_travel(source, target, tmp_path) -> None:
 def test_a_control_profile_travels_exactly_with_the_own_targets_of_its_species(source, tmp_path, grown) -> None:
     """F-60: both hang on the species alone, so one rule and one moment decide about them.
 
-    Written before F-56, which writes the own targets last, once it is known which species the other rows refer to.
-    Whatever carries the targets of a species has to carry its profiles, or they get lost without a word.
+    A species of another garden goes with them when something else of the garden refers to it (F-56), which is only
+    known once every other row is written. A profile left behind alone would be lost without a word.
     """
     _seed_tenant(source, A)
     _seed_tenant(source, B)
@@ -713,8 +713,7 @@ def test_a_control_profile_travels_exactly_with_the_own_targets_of_its_species(s
         for name in ("garden_phase_targets", "phase_control_profiles")
     )
     assert profiles == targets
-    assert {f"{A}-sp-own", "sp-global"} <= profiles
-    assert "gone" not in profiles
+    assert profiles == {f"{A}-sp-own", "sp-global"} | ({borrowed} if grown else set())
     assert counts["skipped:phase_control_profiles"] == len(set(names) - profiles)
 
 

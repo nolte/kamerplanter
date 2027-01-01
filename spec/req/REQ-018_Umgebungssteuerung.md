@@ -311,7 +311,7 @@ Die Oberfläche nennt jedes Gerät aus `failed` namentlich in einer Meldung, die
 
 **Anwenden** merkt das Profil am Standort (Kante `location_profile`). Kein Gerät wird dadurch geschaltet, und kein Dienst regelt danach.
 
-**Export.** Ein Profil, dessen Art weder im Archiv noch im gemeinsamen Katalog steht, bleibt weg und wird am Export-Auftrag gezählt (`counts["skipped:phase_control_profiles"]`); es verhindert den Export nicht (REQ-056 §8.4).
+**Export.** Ein Profil reist mit seiner Art wie die eigenen Phasenziele, auch zur freigegebenen Art eines anderen Gartens, wenn sonst etwas im Garten auf sie verweist. Ohne seine Art bleibt es weg und wird am Export-Auftrag gezählt (`counts["skipped:phase_control_profiles"]`); es verhindert den Export nicht (REQ-056 §8.4).
 
 **Offenes Risiko CO₂:** Der Katalog nennt für viele Phasen 400 ppm, also Außenluft; das Profil zeigt das als Ziel. „Keine Dosierung“ kann ein Garten nicht ausdrücken, denn „kein Ziel“ gibt es nur beim VPD. Vor einer Regelung nach Steuerprofilen muss das geklärt sein. `target_dli_mol` und `dif_target_c` können den Zielen widersprechen und werden nicht dagegen geprüft.
 
