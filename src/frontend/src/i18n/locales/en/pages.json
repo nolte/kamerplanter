@@ -5779,7 +5779,7 @@
       },
       "failure": {
         "IMPORT_FORMAT_UNSUPPORTED": "While reading it, the archive turned out to be invalid (format, migration level or foreign records). Nothing was taken over.",
-        "IMPORT_FORMAT_OUTDATED": "The archive comes from an older Kamerplanter version and lacks details an import needs today. No installation accepts such archives any more, not even the one that wrote them. Export the garden again and upload the new archive.",
+        "IMPORT_FORMAT_OUTDATED": "The archive comes from an older Kamerplanter version and lacks details an import needs today. No installation accepts such archives any more, not even the one that wrote them. Nothing was taken over. Export the garden again and upload the new archive.",
         "IMPORT_CHECKSUM_MISMATCH": "The checksums of the stored archive did not match. Nothing was taken over; upload the archive again.",
         "IMPORT_UNDECLARED_REFERENCE": "The archive contained references this installation does not know. Nothing was taken over.",
         "IMPORT_MISSING_CATALOG_ENTRIES": "The archive points at catalogue entries that cannot be matched here (listed below). Nothing was taken over.",
@@ -5829,6 +5829,27 @@
         "lastRunFailedInfo": "The uploaded archive is still there. Adjust the mapping or the plan below and start the import again, without uploading the archive again.",
         "catalogueRefusal": "{{entry}} – {{reason}}",
         "catalogueEntry": "{{kind}} “{{name}}”",
+        "catalogueUnnamed_one": "{{kind}}: {{count}} entry without a name",
+        "catalogueUnnamed_other": "{{kind}}: {{count}} entries without a name",
+        "affectedRecords_one": "{{formatted}} record affected",
+        "affectedRecords_other": "{{formatted}} records affected",
+        "failureEntriesOf": "Affected entries ({{listed}} of {{total}}):",
+        "failureEntriesAtLeast": "Affected entries (at least {{listed}}):",
+        "legacyEntries": "This message comes from an older Kamerplanter version and gives no reasons. Upload the archive again to see what you can do.",
+        "openDuplicates": "Show duplicate catalogue entries",
+        "carePlans": {
+          "advice": "These entries belong to shared care plans that do not exist here yet. You do not have to create them yourself: Kamerplanter can generate the plans here. Existing plans stay as they are.",
+          "generate_one": "Generate the missing care plan",
+          "generate_other": "Generate {{count}} missing care plans",
+          "result": "“{{name}}”: {{outcome}}",
+          "next": {
+            "upload": "Upload the archive again now.",
+            "start": "The archive is still there. Start the import again once it is waiting for its start.",
+            "again": "There were too many plans for one pass. Click again to generate the others.",
+            "unavailable": "Not every plan could be generated. Check in the shared catalogue that the species exists exactly once and has phases."
+          },
+          "others": "Settle the other entries of this message first."
+        },
         "catalogueAdvice": {
           "missing": "Create missing entries with exactly this name in the shared catalogue, then try the import again. Location types, overwintering templates and fish species are shipped: if one of them is missing, update this installation.",
           "ambiguous": "Rename entries that share a name in the shared catalogue here, or remove the duplicates. Then try the import again.",
@@ -5888,6 +5909,7 @@
           "readings": "Phase: readings"
         },
         "lastRun": "Failure of the last start",
+        "nothingTakenOver": "Nothing was taken over. Open the entry to see the next steps.",
         "moreEntries_one": "+{{count}} more entry",
         "moreEntries_other": "+{{count}} more entries",
         "open": "Open",

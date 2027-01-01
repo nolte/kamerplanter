@@ -1018,6 +1018,12 @@
       "unnamed": "has no name in the source",
       "already_exists": "already exists here"
     },
+    "sharedPlanOutcome": {
+      "created": "generated",
+      "exists": "already there",
+      "unavailable": "cannot be generated here",
+      "postponed": "still open"
+    },
     "tenantImportStatus": {
       "pending": "Requested",
       "validating": "Checking",

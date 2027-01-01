@@ -3,11 +3,17 @@ import { act, cleanup, screen, within, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import i18n from 'i18next';
 import { ApiError } from '@/api/errors';
-import type { ApiErrorResponse, TenantImport } from '@/api/types';
+import type {
+  ApiErrorResponse,
+  CatalogueRefusal,
+  CatalogueRefusalReason,
+  TenantImport,
+} from '@/api/types';
 import TenantImportStatusCard, {
   TENANT_IMPORT_POLL_MS,
 } from '@/components/admin/TenantImportStatusCard';
 import { authState, createTestStore, renderWithProviders } from '@/test/helpers';
+import { resizeViewport, restoreViewport, stubViewport } from '@/test/viewport';
 
 /**
  * REQ-056 §8.4 / §15 "Fortschritt, Bericht" (#2138) — the card that follows one tenant import:
@@ -18,10 +24,33 @@ import { authState, createTestStore, renderWithProviders } from '@/test/helpers'
 vi.mock('@/api/endpoints/adminTenantImports', () => ({
   getTenantImport: vi.fn(),
   requestTenantImport: vi.fn(),
+  generateImportCarePlans: vi.fn(),
 }));
 
 const api = await import('@/api/endpoints/adminTenantImports');
 const getImport = api.getTenantImport as ReturnType<typeof vi.fn>;
+const generate = api.generateImportCarePlans as ReturnType<typeof vi.fn>;
+
+/** A refused pre-check naming these entries. */
+function refused(
+  refusals: CatalogueRefusal[],
+  overrides: Partial<TenantImport> = {},
+): TenantImport {
+  return record({
+    status: 'failed',
+    failure_reason: 'IMPORT_MISSING_CATALOG_ENTRIES',
+    failure_entries: refusals.map(({ catalogue, name }) => `${catalogue}/${name}`),
+    failure_entries_total: refusals.length,
+    catalogue_refusals: refusals,
+    ...overrides,
+  });
+}
+
+function entryLines(): (string | null)[] {
+  return within(screen.getByTestId('tenant-import-missing-entries'))
+    .getAllByRole('listitem')
+    .map((entry) => entry.textContent);
+}
 
 function record(overrides: Partial<TenantImport> = {}): TenantImport {
   return {
@@ -188,8 +217,12 @@ describe('TenantImportStatusCard (REQ-056 §8.4, #2138)', () => {
     expect(failed).toHaveTextContent('Import gescheitert');
     expect(failed).toHaveTextContent('Katalogeinträge');
     expect(screen.getByTestId('tenant-import-missing-entries')).toHaveTextContent(
-      'species/ocimum-basilicum',
+      'Art „ocimum-basilicum“ – fehlt hier',
     );
+    expect(screen.getByTestId('tenant-import-legacy-hint')).toHaveTextContent(
+      'Lade das Archiv erneut hoch',
+    );
+    expect(screen.queryByTestId('tenant-import-advice')).toBeNull();
     expect(screen.getByTestId('tenant-import-verified')).toHaveTextContent('Signiert');
 
     await userEvent.click(screen.getByTestId('tenant-import-dismiss'));
@@ -268,6 +301,264 @@ describe('TenantImportStatusCard (REQ-056 §8.4, #2138)', () => {
     expect(screen.getByTestId('tenant-import-advice')).toHaveTextContent('nur einmal vergeben');
   });
 
+  it.each<[CatalogueRefusalReason, string, string, string]>([
+    ['missing', 'IMPORT_MISSING_CATALOG_ENTRIES', 'fehlt hier', 'Lege fehlende Einträge'],
+    [
+      'ambiguous',
+      'IMPORT_AMBIGUOUS_CATALOG_ENTRIES',
+      'Name hier mehrfach vergeben',
+      'Benenne Einträge',
+    ],
+    [
+      'ambiguous_in_source',
+      'IMPORT_AMBIGUOUS_CATALOG_ENTRIES',
+      'Name in der Quelle mehrfach vergeben',
+      'kläre die Einträge dort',
+    ],
+    [
+      'name_reused',
+      'IMPORT_AMBIGUOUS_CATALOG_ENTRIES',
+      'inzwischen an einen anderen Eintrag vergeben',
+      'Benenne den anderen um',
+    ],
+    [
+      'own_species',
+      'IMPORT_MISSING_CATALOG_ENTRIES',
+      'gehört zu einer eigenen Art',
+      'Exportiere den Garten dann neu',
+    ],
+    [
+      'unnamed',
+      'IMPORT_MISSING_CATALOG_ENTRIES',
+      'in der Quelle keinen Namen',
+      'Benenne sie in der Quelle',
+    ],
+    [
+      'already_exists',
+      'IMPORT_SPECIES_ALREADY_EXISTS',
+      'gibt es hier schon',
+      'nur einmal vergeben',
+    ],
+  ])(
+    'says for "%s" what is wrong, for how many records and what helps (F-57)',
+    async (reason, code, why, step) => {
+      getImport.mockResolvedValue(
+        refused(
+          [{ catalogue: 'cultivars', name: 'Harzfeuer', reason, named: true, affected_records: 3 }],
+          { failure_reason: code },
+        ),
+      );
+      renderCard();
+
+      expect(await screen.findByTestId('tenant-import-failed')).toHaveTextContent(
+        'Es wurde nichts übernommen',
+      );
+      const [line] = entryLines();
+      expect(line).toContain('Sorte „Harzfeuer“');
+      expect(line).toContain(why);
+      expect(line).toContain('3 Datensätze betroffen');
+      expect(screen.getByTestId('tenant-import-advice')).toHaveTextContent(step);
+    },
+  );
+
+  it('keeps the entries of one catalogue together under their next step (F-57)', async () => {
+    const entry = (
+      catalogue: string,
+      name: string,
+      reason: CatalogueRefusalReason = 'missing',
+    ) => ({
+      catalogue,
+      name,
+      reason,
+    });
+    getImport.mockResolvedValue(
+      refused([
+        entry('pests', 'A'),
+        entry('species', 'B'),
+        entry('pests', 'C', 'ambiguous'),
+        entry('pests', 'D'),
+      ]),
+    );
+    renderCard();
+
+    await screen.findByTestId('tenant-import-failed');
+    expect(entryLines()).toEqual([
+      'Schädling „A“ – fehlt hier',
+      'Schädling „D“ – fehlt hier',
+      'Art „B“ – fehlt hier',
+      'Schädling „C“ – Name hier mehrfach vergeben',
+    ]);
+    expect(screen.getAllByTestId('tenant-import-advice')).toHaveLength(2);
+    expect(screen.getByTestId('tenant-import-open-duplicates')).toHaveAttribute(
+      'href',
+      '/admin/platform',
+    );
+  });
+
+  it('shows no internal number, whatever the age of the record (F-57)', async () => {
+    getImport.mockResolvedValue(
+      refused([
+        { catalogue: 'cultivars', name: '48213', reason: 'missing' },
+        {
+          catalogue: 'cultivars',
+          name: 'f3a9-b2',
+          reason: 'missing',
+          named: false,
+          affected_records: 2,
+        },
+        { catalogue: 'fertilizers', name: '4711', reason: 'missing', named: true },
+      ]),
+    );
+    renderCard();
+
+    await screen.findByTestId('tenant-import-failed');
+    expect(entryLines()).toEqual([
+      'Sorte: 2 Einträge ohne Namen – fehlt hier',
+      'Dünger „4711“ – fehlt hier',
+    ]);
+  });
+
+  it('shows a record from before the names sensibly (F-57)', async () => {
+    getImport.mockResolvedValue(
+      record({
+        status: 'failed',
+        failure_reason: 'IMPORT_MISSING_CATALOG_ENTRIES',
+        failure_entries: ['cultivars/48213', 'cultivars/48214', 'species/77'],
+      }),
+    );
+    renderCard();
+
+    const failed = await screen.findByTestId('tenant-import-failed');
+    expect(entryLines()).toEqual([
+      'Sorte: 2 Einträge ohne Namen – fehlt hier',
+      'Art: 1 Eintrag ohne Namen – fehlt hier',
+    ]);
+    expect(failed).toHaveTextContent('aus einer älteren Kamerplanter-Version');
+    expect(failed).not.toHaveTextContent('48213');
+  });
+
+  it.each<[number | null, string]>([
+    [250, 'Betroffene Einträge (200 von 250):'],
+    [null, 'Betroffene Einträge (mindestens 200):'],
+    [200, 'Betroffene Einträge (200):'],
+  ])('states how many entries there are beside the 200 kept: %s (F-57)', async (total, title) => {
+    const kept = Array.from({ length: 200 }, (_, i) => ({
+      catalogue: 'species',
+      name: `Art Nr. ${i}`,
+      reason: 'missing' as const,
+    }));
+    getImport.mockResolvedValue(refused(kept, { failure_entries_total: total }));
+    renderCard();
+
+    expect(await screen.findByTestId('tenant-import-failed')).toHaveTextContent(title);
+    expect(entryLines()).toHaveLength(200);
+  });
+
+  it('renders a name from the archive as text and lets a long one wrap (F-57)', async () => {
+    stubViewport({ width: 599 });
+    const name = `<img src=x onerror=alert(1)>${'x'.repeat(200)}`;
+    getImport.mockResolvedValue(refused([{ catalogue: 'species', name, reason: 'missing' }]));
+    renderCard();
+
+    await screen.findByTestId('tenant-import-failed');
+    const list = within(screen.getByTestId('tenant-import-missing-entries')).getByRole('list');
+    expect(list).toHaveTextContent(name);
+    expect(list.querySelector('img')).toBeNull();
+    expect(list).toHaveStyle({ overflowWrap: 'anywhere' });
+    act(() => resizeViewport(320));
+    expect(list).toHaveTextContent(name);
+    restoreViewport();
+  });
+
+  describe('the shared care plans the server offers (F-57)', () => {
+    const step = (name: string, plan: string): CatalogueRefusal => ({
+      catalogue: 'task_templates',
+      name: `${plan} / ${name}`,
+      reason: 'missing',
+      care_plan: plan,
+    });
+    const button = () => screen.getByTestId('tenant-import-generate-care-plans');
+
+    beforeEach(() => {
+      generate.mockReset();
+    });
+
+    it('generates them, says what became of each and what comes next', async () => {
+      getImport.mockResolvedValue(
+        refused([step('Ausgeizen', 'Tomate'), step('Ernten', 'Basilikum')]),
+      );
+      generate.mockResolvedValue([
+        { name: 'Tomate', outcome: 'created' },
+        { name: 'Basilikum', outcome: 'exists' },
+      ]);
+      renderCard();
+
+      await screen.findByTestId('tenant-import-failed');
+      expect(screen.getByTestId('tenant-import-advice')).toHaveTextContent(
+        'Du musst sie nicht selbst anlegen',
+      );
+      expect(button()).toHaveTextContent('2 fehlende Pflegepläne erzeugen');
+      await userEvent.click(button());
+
+      const results = await screen.findByTestId('tenant-import-care-plan-results');
+      expect(generate).toHaveBeenCalledExactlyOnceWith('imp-1');
+      expect(results).toHaveTextContent('„Tomate“: erzeugt');
+      expect(results).toHaveTextContent('„Basilikum“: war schon da');
+      expect(results).toHaveTextContent('Lade das Archiv jetzt erneut hoch.');
+      expect(results).not.toHaveTextContent('übrigen Einträge');
+    });
+
+    it('points at the other entries, and at the start when the archive is still there', async () => {
+      getImport.mockResolvedValue(
+        refused(
+          [step('Ausgeizen', 'Tomate'), { catalogue: 'species', name: 'Rosa', reason: 'missing' }],
+          {
+            status: 'awaiting_start',
+          },
+        ),
+      );
+      generate.mockResolvedValue([{ name: 'Tomate', outcome: 'created' }]);
+      renderCard();
+
+      await screen.findByTestId('tenant-import-last-run-failed');
+      await userEvent.click(button());
+      const results = await screen.findByTestId('tenant-import-care-plan-results');
+      expect(results).toHaveTextContent('Starte den Import erneut');
+      expect(results).toHaveTextContent('Kläre vorher auch die übrigen Einträge');
+    });
+
+    it.each([
+      ['postponed', 'Klicke noch einmal'],
+      ['unavailable', 'ob es die Art genau einmal gibt'],
+    ])('explains a plan that is %s', async (outcome, text) => {
+      getImport.mockResolvedValue(refused([step('Ausgeizen', 'Tomate')]));
+      generate.mockResolvedValue([{ name: 'Tomate', outcome }]);
+      renderCard();
+      await screen.findByTestId('tenant-import-failed');
+      await userEvent.click(button());
+      expect(await screen.findByTestId('tenant-import-care-plan-results')).toHaveTextContent(text);
+    });
+
+    it('can be tried again after an error', async () => {
+      getImport.mockResolvedValue(refused([step('Ausgeizen', 'Tomate')]));
+      generate.mockRejectedValue(apiError(500));
+      renderCard();
+      await screen.findByTestId('tenant-import-failed');
+      await userEvent.click(button());
+      await waitFor(() => expect(button()).toBeEnabled());
+      expect(screen.queryByTestId('tenant-import-care-plan-results')).toBeNull();
+    });
+
+    it('is not offered when no entry belongs to one', async () => {
+      getImport.mockResolvedValue(
+        refused([{ catalogue: 'species', name: 'Rosa', reason: 'missing' }]),
+      );
+      renderCard();
+      await screen.findByTestId('tenant-import-failed');
+      expect(screen.queryByTestId('tenant-import-care-plans')).toBeNull();
+    });
+  });
+
   it('asks to export again when the archive is of an older format (F-56)', async () => {
     getImport.mockResolvedValue(
       record({ status: 'failed', failure_reason: 'IMPORT_FORMAT_OUTDATED' }),
@@ -275,7 +566,7 @@ describe('TenantImportStatusCard (REQ-056 §8.4, #2138)', () => {
     renderCard();
 
     expect(await screen.findByTestId('tenant-import-failed')).toHaveTextContent(
-      'Exportiere den Garten neu',
+      'Es wurde nichts übernommen. Exportiere den Garten neu',
     );
   });
 

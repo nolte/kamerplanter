@@ -1055,6 +1055,41 @@ describe('AdminTenantImportsPage — the import list (F-33)', () => {
     expect(failure).toHaveTextContent('+2 weitere Einträge');
   });
 
+  it('shows the entries of a refusal in the list as on the card, and how many more there are (F-57)', async () => {
+    const kept = ['Rosa mea', 'Rosa alba', 'Rosa canina', 'Rosa gallica'];
+    listImports.mockResolvedValue([
+      listEntry({
+        status: 'failed',
+        failure_reason: 'IMPORT_MISSING_CATALOG_ENTRIES',
+        failure_entries: ['cultivars/48213', ...kept.map((name) => `species/${name}`)],
+        failure_entries_total: 250,
+        catalogue_refusals: [
+          { catalogue: 'cultivars', name: '48213', reason: 'missing', named: false },
+          ...kept.map((name) => ({
+            catalogue: 'species',
+            name,
+            reason: 'missing' as const,
+            affected_records: 2,
+          })),
+        ],
+      }),
+    ]);
+    await renderPage();
+
+    const failure = await screen.findByTestId('tenant-import-list-failure-imp-1');
+    expect(
+      within(failure)
+        .getAllByRole('listitem')
+        .map((item) => item.textContent),
+    ).toEqual([
+      'Sorte: 1 Eintrag ohne Namen – fehlt hier',
+      'Art „Rosa mea“ – fehlt hier · 2 Datensätze betroffen',
+      'Art „Rosa alba“ – fehlt hier · 2 Datensätze betroffen',
+      '+247 weitere Einträge',
+    ]);
+    expect(failure).toHaveTextContent('Es wurde nichts übernommen.');
+  });
+
   it('shows the phase of a running import and reads the list again until it ends (acceptance-3)', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     listImports

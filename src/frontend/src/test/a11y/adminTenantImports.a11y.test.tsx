@@ -24,6 +24,7 @@ vi.mock('@/api/endpoints/adminTenantImports', () => ({
   getTenantImport: vi.fn(),
   confirmTenantImport: vi.fn(),
   startTenantImport: vi.fn(),
+  generateImportCarePlans: vi.fn(),
   listTenantImports: vi.fn().mockResolvedValue([]),
   TENANT_IMPORT_LIST_PAGE_SIZE: 50,
 }));
@@ -157,6 +158,35 @@ describe('tenant import page a11y', () => {
     await screen.findByTestId('tenant-import-refusal');
     await waitFor(() => expect(screen.queryByTestId('tenant-import-dialog')).toBeNull());
     await expectNoA11yViolations(document.body, { minElements: 40 });
+  });
+
+  it('a refused import with its reasons and generated care plans has no critical axe violations (F-57)', async () => {
+    (api.getTenantImport as ReturnType<typeof vi.fn>).mockResolvedValue({
+      ...COMPLETED,
+      status: 'failed',
+      target_tenant_key: null,
+      report: {},
+      failure_reason: 'IMPORT_MISSING_CATALOG_ENTRIES',
+      failure_entries: ['pests/Aphis fabae', 'task_templates/Tomate / Ausgeizen'],
+      failure_entries_total: 250,
+      catalogue_refusals: [
+        { catalogue: 'pests', name: 'Aphis fabae', reason: 'ambiguous', affected_records: 2 },
+        {
+          catalogue: 'task_templates',
+          name: 'Tomate / Ausgeizen',
+          reason: 'missing',
+          affected_records: 3,
+          care_plan: 'Tomate',
+        },
+      ],
+    });
+    (api.generateImportCarePlans as ReturnType<typeof vi.fn>).mockResolvedValue([
+      { name: 'Tomate', outcome: 'created' },
+    ]);
+    await renderPage('/admin/tenant-imports?import=imp-1');
+    await userEvent.click(await screen.findByTestId('tenant-import-generate-care-plans'));
+    await screen.findByTestId('tenant-import-care-plan-results');
+    await expectNoA11yViolations(document.body, { minElements: 60 });
   });
 
   it('the preview without an own confirmation has no critical axe violations', async () => {

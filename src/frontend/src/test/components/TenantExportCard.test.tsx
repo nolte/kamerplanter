@@ -360,6 +360,27 @@ describe('TenantExportCard (REQ-056 §8, #2138)', () => {
     expect(entries[entries.length - 1]).toBe('und 5 weitere Einträge');
   });
 
+  it('counts the entries the record could not keep and shows no key (F-57)', async () => {
+    listExports.mockResolvedValue([
+      exportRecord({
+        key: 'exp-many',
+        status: 'completed',
+        catalogue_notes: [
+          { catalogue: 'nutrient_plans', name: 'Tomate Kokos', reason: 'ambiguous_in_source' },
+          { catalogue: 'pests', name: '4711', reason: 'unnamed', named: false },
+        ],
+        catalogue_notes_total: 250,
+      }),
+    ]);
+    await renderCard();
+
+    const notes = await screen.findByTestId('tenant-export-catalogue-notes-exp-many');
+    expect(notes).toHaveTextContent('Nährstoffplan „Tomate Kokos“: der Name ist mehrfach vergeben');
+    expect(notes).toHaveTextContent('Schädling: 1 Eintrag ohne Namen');
+    expect(notes).not.toHaveTextContent('4711');
+    expect(notes).toHaveTextContent('und 248 weitere Einträge');
+  });
+
   it('says where an archive with entries of another garden can still be imported (F-56)', async () => {
     listExports.mockResolvedValue([
       {
