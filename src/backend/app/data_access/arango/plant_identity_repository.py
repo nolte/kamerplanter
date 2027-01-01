@@ -35,7 +35,7 @@ from app.data_access.arango.plant_identity_lifecycle import (
     store_change,
     write_audit,
 )
-from app.data_access.arango.query_builder import instant_prefilter_bound
+from app.data_access.arango.query_builder import aql_field, instant_prefilter_bound
 from app.data_access.arango.tenant_scope import readable_or_null
 from app.data_access.arango.transactions import StreamTransaction, lock_timeout_as_conflict, stream_transaction
 from app.domain.engines.plant_identity_engine import TOMBSTONE_DAYS, PlantIdentityEngine
@@ -102,7 +102,7 @@ FOR plant IN @@plants
 #: A plant that is gone ends the whole profile, and a garden being imported is not looked at.
 _PHOTOS_THAT_ARE_GONE = f"""
 FOR i IN @@identities
-  LET shown = REMOVE_VALUE([{", ".join(f"i.{name}" for name in PHOTO_FIELDS)}], null)
+  LET shown = REMOVE_VALUE([{", ".join(f"i.{aql_field(name)}" for name in PHOTO_FIELDS)}], null)
   FILTER LENGTH(shown) > 0 AND i.plant_instance_key != null
   LET plant = DOCUMENT(@@plants, i.plant_instance_key)
   LET garden = DOCUMENT(@@tenants, i.tenant_key)

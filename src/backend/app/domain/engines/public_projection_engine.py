@@ -48,7 +48,6 @@ _SHOWN_STATUSES = frozenset({IdentityStatus.ACTIVE, IdentityStatus.PAUSED, Ident
 _AUTOMATIC = frozenset({EventOrigin.SENSOR, EventOrigin.HOME_ASSISTANT, EventOrigin.AUTOMATION, EventOrigin.AI})
 #: PS-PRI-014. The only two sizes that go out, each for its place on the page.
 AVATAR_SIZE, HEADER_SIZE = 512, 1280
-_MEDIA_PATH = "/api/v1/public/media"
 _PRECISION_LENGTH: Mapping[DatePrecision, int] = {
     DatePrecision.YEAR: len("2024"),
     DatePrecision.MONTH: len("2024-03"),
@@ -221,7 +220,7 @@ class PublicProjectionEngine:
     def _address(self, image: PublicImage | None) -> str | None:
         if image is None or self._image_addresses is None:
             return None
-        return f"{_MEDIA_PATH}/{self._image_addresses.address_of(image)}"
+        return f"/api/v1/public/media/{self._image_addresses.address_of(image)}"
 
     @staticmethod
     def _may_show(name: str, classes: Mapping[str, FieldClass], released: Collection[str]) -> bool:

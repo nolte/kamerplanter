@@ -16,6 +16,7 @@ from arango.database import StandardDatabase
 
 from app.common.enums import IdentityStatus, IdentityStatusReason
 from app.data_access.arango import collections as col
+from app.data_access.arango.query_builder import aql_field
 from app.data_access.arango.transactions import StreamTransaction, lock_timeout_as_conflict, stream_transaction
 from app.domain.engines.plant_identity_engine import PlantIdentityEngine
 from app.domain.models.plant_identity import PHOTO_FIELDS, IdentityChange, PlantIdentity
@@ -28,7 +29,7 @@ _OF_PLANTS = "FOR i IN @@identities FILTER i.plant_instance_key IN @plants RETUR
 _SHOWING = f"""
 FOR i IN @@identities
   FILTER i.tenant_key == @tenant_key AND i.plant_instance_key != null
-  FILTER {" OR ".join(f"i.{name} == @photo" for name in PHOTO_FIELDS)}
+  FILTER {" OR ".join(f"i.{aql_field(name)} == @photo" for name in PHOTO_FIELDS)}
   RETURN i.plant_instance_key
 """
 
