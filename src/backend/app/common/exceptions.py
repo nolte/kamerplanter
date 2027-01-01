@@ -1,8 +1,9 @@
 import re
-from collections.abc import Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from datetime import timedelta
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
+from app.common.enums import TextHint
 from app.common.error_ids import new_error_id
 
 if TYPE_CHECKING:
@@ -456,6 +457,35 @@ class IdentityPublicProfilesDisabledError(PlanError):
             "This installation does not show profiles outside their garden.",
             status_code=422,
             field="visibility",
+        )
+
+
+class IdentityTextHintsError(KamerplanterError):
+    """409 ``identity.text_hints``: a text other people would read may say too much (REQ-055 PS-SOC-072).
+
+    One entry per field and hint, never the words that were found: a name in a text may be one the caller is not
+    shown elsewhere. The digest stands for the whole text of the field, which the caller knows.
+    """
+
+    CODE = "identity.text_hints"
+    _REASONS: ClassVar[Mapping[TextHint, str]] = {
+        TextHint.ADDRESS: "This text may contain an address.",
+        TextHint.PERSON_NAME: "This text may contain the name of a person from this garden.",
+        TextHint.OUTSIDE_LINK: "This text may contain a web or e-mail address that is not one of the links.",
+        TextHint.BLOCKED_TERM: "This text contains a term that the operator of this installation asks about.",
+    }
+
+    def __init__(self, findings: Iterable[tuple[str, TextHint, str]]) -> None:
+        super().__init__(
+            "People outside the garden could read this. Check the texts, or repeat the request with the field, hint "
+            "and digest of every entry in confirm_hints to keep them.",
+            self.CODE,
+            409,
+            [
+                {"field": field, "reason": self._REASONS[hint], "code": self.CODE, "hint": hint.value}
+                | {"digest": digest}
+                for field, hint, digest in findings
+            ],
         )
 
 

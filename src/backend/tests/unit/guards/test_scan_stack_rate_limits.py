@@ -159,6 +159,11 @@ _LEFT_AT_PRODUCTION: dict[str, str] = {
         "Authenticated address suggestions for a plant profile (GET /t/{slug}/identities/slug-suggestions), per "
         "account. Not measured on the scan stack; the same gate order as rate_limit_plan_import."
     ),
+    "rate_limit_identity_changes": (
+        "Authenticated creating and changing of a plant profile (POST and PATCH /t/{slug}/plant-instances/{key}/"
+        "identity, PUT …/identity/visibility), per account. Not measured on the scan stack; the same gate order as "
+        "rate_limit_plan_import."
+    ),
     "rate_limit_timeline_backfill_requests": "The per-account bucket of the same authenticated route.",
     "rate_limit_plan_csv_import": (
         "Authenticated CSV bed list import (POST /t/{slug}/sites/{key}/beds/import-csv), per account: "

@@ -555,7 +555,7 @@ Feld `regulatory_class` an der Art — Folgeschritt; die Cannabis-Sperre greift
 
 **MVP-Flip (Operator-Entscheid 2026-12-26):** `mvp: false → true`. Erlaubt, weil `mvp_status` (mission.md) noch `in_progress` ist; gleiches Vorgehen wie bei R-14, R-17 und R-18. Löst die Festlegung „bleibt grob, kein MVP“ vom 2026-12-25 ab (Sprint 0010, „Out of scope“).
 
-- [ ] F-39 — Pflanzenprofil anlegen und verwalten (`plant-identity`) — Sprint 14
+- [x] F-39 — Pflanzenprofil anlegen und verwalten (`plant-identity`) — Sprint 14, PR #3499
 - [ ] F-40 — Öffentliche Projektion aus Positivliste (`public-projection-engine`) — Sprint 14
 - [ ] F-41 — Öffentliche Bilder ohne Aufnahmedaten (`public-media-delivery`) — Sprint 14
 - [ ] F-42 — Öffentliches Profil unter /p/{slug} (`public-plant-profile`) — Sprint 14

@@ -41,6 +41,10 @@ class ErrorDetail(BaseModel):
     reference_value: float | None = None
     #: Set by ``catalogue_entry_in_use`` (409, F-55): how many entries refer to the shared catalogue entry.
     references: int | None = None
+    #: Set by ``identity.text_hints`` (409, F-40): what the text of ``field`` may contain, and what stands for exactly
+    #: this text. Sent back in ``confirm_hints`` they keep it.
+    hint: str | None = None
+    digest: str | None = None
     #: Set by ``DUPLICATE_ENTRY`` (409) in a shared catalogue (F-55): the names of the entry that holds the name.
     existing: str | None = None
     #: The same names one by one, each with the display names the catalogue holds for it.

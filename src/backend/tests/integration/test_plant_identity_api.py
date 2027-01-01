@@ -9,18 +9,10 @@ from time import sleep
 from typing import Any
 
 import pytest
-from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
-from fastapi.testclient import TestClient
-from slowapi.errors import RateLimitExceeded
 
 from app.api.v1.auth.router import limiter
-from app.api.v1.plant_identities.router import router
 from app.common import dependencies
-from app.common.auth import get_authenticated_with_api_key, get_current_tenant, get_current_user
-from app.common.dependencies import get_plant_event_backfill_service, get_plant_identity_service
 from app.common.enums import IdentityStatus, IdentityVisibility, OldSlugMode, TenantRole
-from app.common.error_handlers import app_error_handler
 from app.common.exceptions import (
     IdentityExistsError,
     IdentitySlugTakenError,
@@ -34,18 +26,16 @@ from app.data_access.arango import plant_identity_repository
 from app.data_access.arango.plant_identity_repository import ArangoPlantIdentityRepository
 from app.data_access.arango.plant_instance_repository import ArangoPlantInstanceRepository
 from app.domain.engines.password_engine import PasswordEngine
-from app.domain.models.tenant_context import TenantContext
 from app.domain.services.step_up_service import StepUpVerifier
 from app.tasks.retention_tasks import purge_plant_identity_addresses, purge_social_audit_events
 from tests.support.arango_integration import run_database_name
+from tests.support.plant_identity_http import PASSWORD, PERSON, Garden
 from tests.support.plant_identity_world import ME, A, B, audit, lay_out, plant_row, profile_of, put, service_over
 from tests.support.seed_boot import create_database
 
 pytestmark = pytest.mark.usefixtures("arango_db")
 
 LEAD, GROWER, VIEWER = TenantRole.LEAD, TenantRole.GROWER, TenantRole.VIEWER
-PASSWORD = " ".join(["correct", "horse", "battery", "staple"])
-PERSON = ME.model_copy(update={"password_hash": PasswordEngine().hash_password(PASSWORD)})
 
 
 @pytest.fixture(scope="module")
@@ -62,46 +52,6 @@ def db(database):
     lay_out(database)
     yield database
     limiter.reset()
-
-
-class Garden:
-    """One member's client. ``opened`` collects the plants whose past was asked for."""
-
-    def __init__(
-        self, db, tenant: str = A, role: TenantRole = LEAD, user=PERSON, *, api_key=False, built=None, **service: Any
-    ) -> None:
-        self.opened: list[tuple[str, str]] = []
-        app = FastAPI()
-        app.include_router(router, prefix="/api/v1/t/{tenant_slug}")
-        app.add_exception_handler(KamerplanterError, app_error_handler)
-        app.add_exception_handler(RateLimitExceeded, lambda request, exc: JSONResponse({}, status_code=429))
-        app.state.limiter = limiter
-
-        def me(request: Request):
-            request.state.kp_principal = (None, user)
-            return user
-
-        app.dependency_overrides[get_current_tenant] = lambda: TenantContext(
-            tenant_key=tenant, tenant_slug=tenant, user_key=user.key, role=role
-        )
-        app.dependency_overrides[get_current_user] = me
-        app.dependency_overrides[get_authenticated_with_api_key] = lambda: api_key
-        app.dependency_overrides[get_plant_identity_service] = lambda: built or service_over(db, **service)
-        app.dependency_overrides[get_plant_event_backfill_service] = lambda: self
-        self._http = TestClient(app)
-
-    def on_timeline_opened(self, plant_key: str, *, tenant_key: str) -> None:
-        self.opened.append((plant_key, tenant_key))
-
-    def call(self, method: str, plant: str, part: str = "", headers: dict[str, str] | None = None, **body: Any):
-        path = f"/api/v1/t/a/plant-instances/{plant}/identity{part}"
-        return self._http.request(method, path, headers=headers, **({} if method == "GET" else {"json": body}))
-
-    def list(self, **params: Any):
-        return self._http.get("/api/v1/t/a/identities", params=params)
-
-    def suggest(self, **params: Any):
-        return self._http.get("/api/v1/t/a/identities/slug-suggestions", params=params)
 
 
 def _error(response) -> tuple[int, str]:
@@ -740,7 +690,9 @@ def test_a_viewer_reads_only_and_a_grower_does_not_delete(db, method, part, body
     assert (Garden(db, role=GROWER).call(method, "p1", part, **body).status_code == 403) is (method == "DELETE")
 
 
-@pytest.mark.parametrize(("method", "part", "body"), [("GET", "", {}), *WRITES], ids=lambda v: str(v))
+@pytest.mark.parametrize(
+    ("method", "part", "body"), [("GET", "", {}), ("GET", "/preview", {}), *WRITES], ids=lambda v: str(v)
+)
 def test_a_foreign_plant_answers_like_a_missing_one(db, method, part, body) -> None:
     Garden(db, B).call("POST", "b1", public_slug="mona")
     before = profile_of(db, "b1")

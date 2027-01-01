@@ -190,6 +190,12 @@ Erzähl-Einstellungen; dieses Feature füllt sie mit dem Standard.
 freigegebener Bildunterschrift in die öffentliche Sicht kommt, laufen die
 Prüfschritte aus F-40 (PS-SOC-072).
 
+**Aus der Prüfung von F-40 (2027-01-01).** `care_category`, `pest_name`,
+`label` (Krankheit) und `unit` können aus einem Archiv freien Text enthalten.
+Bevor ihre Freigabe angeboten wird, sind sie auf bekannte Werte zu beschränken
+oder durch die Texthinweise zu führen. Dass Reihenfolge, Cursor und Anzahl dem
+gezeigten Datum folgen, braucht einen Test.
+
 ## Risks
 
 - Der Verlauf bestehender Pflanzen besteht größtenteils aus nachgetragenen Ereignissen, und die sind zunächst intern. Ein frisch geteiltes Profil einer alten Pflanze zeigt deshalb kaum Ereignisse, bis der Gärtner einzelne von Hand freigibt; eine Sammelfreigabe gibt es nicht.

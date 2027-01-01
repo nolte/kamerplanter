@@ -13,9 +13,12 @@ from app.common.enums import (
     IdentityVisibility,
     LocationDisclosure,
     OldSlugMode,
+    PreviewHiddenReason,
     SlugEntryMode,
+    TextHint,
     VisibilityRestriction,
 )
+from app.domain.engines.public_text_rules_engine import TextFinding
 from app.domain.models.plant_identity import (
     MAX_LINKS,
     AmbienceText,
@@ -27,6 +30,7 @@ from app.domain.models.plant_identity import (
     LocationLabel,
     OriginText,
 )
+from app.domain.models.public_projection import PublicProfile
 
 _ADDRESS = "3 to 40 characters: lower-case letters, digits and single hyphens. Unique across the installation."
 
@@ -45,8 +49,27 @@ _NEVER_NULL = (
     "show_before_after",
 )
 
+_CONFIRM_HINTS = (
+    "Keep these texts although they may say too much: field, hint and digest of every entry in `details` "
+    "of the 409 `identity.text_hints`. A hint that is not among them, or about a text that changed meanwhile, is "
+    "asked about again. Only of effect while people outside the garden may see the profile, or are about to."
+)
 
-class IdentityUpdate(BaseModel):
+
+class ConfirmedHint(BaseModel):
+    """One entry of a 409 `identity.text_hints`, as it was answered."""
+
+    model_config = ConfigDict(
+        extra="forbid",
+        json_schema_extra={"examples": [{"field": "bio", "hint": "person_name", "digest": "9f86d081884c7d65"}]},
+    )
+
+    field: str = Field(max_length=50)
+    hint: TextHint
+    digest: str = Field(max_length=64, description="Stands for exactly the text that was asked about.")
+
+
+class IdentityFields(BaseModel):
     """The fields of a profile. Only those sent are written; `null` empties a field that can be empty.
 
     There is no field for a profile photo or a title image yet: naming one is refused like any unknown field.
@@ -95,7 +118,15 @@ class IdentityUpdate(BaseModel):
         return {name: getattr(self, name) for name in self.model_fields_set}
 
 
-class IdentityCreate(IdentityUpdate):
+class IdentityUpdate(IdentityFields):
+    confirm_hints: list[ConfirmedHint] = Field(default_factory=list, max_length=100, description=_CONFIRM_HINTS)
+
+    def sent(self) -> dict[str, Any]:
+        """Without the confirmation: it is no field of the profile."""
+        return {name: value for name, value in super().sent().items() if name != "confirm_hints"}
+
+
+class IdentityCreate(IdentityFields):
     """Everything is optional. The profile starts active and is seen by its garden only."""
 
     public_slug: str | None = Field(
@@ -126,6 +157,7 @@ class IdentityVisibilityChange(BaseModel):
 
     visibility: IdentityVisibility
     allow_indexing: bool = Field(default=False, description="Whether search engines may list it; only with `public`.")
+    confirm_hints: list[ConfirmedHint] = Field(default_factory=list, max_length=100, description=_CONFIRM_HINTS)
 
 
 class IdentityStatusChange(BaseModel):
@@ -156,6 +188,40 @@ class SlugSuggestionsResponse(BaseModel):
     )
 
     suggestions: list[str] = Field(description="Three addresses that are free now, best first.")
+
+
+class IdentityPreviewResponse(BaseModel):
+    """What the public page would show. For the garden only; no public answer has this form."""
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "examples": [
+                {
+                    "is_preview": True,
+                    "visibility": "unlisted",
+                    "hidden_because": None,
+                    "profile": {
+                        "display_name": "Mona",
+                        "scientific_name": "Monstera deliciosa",
+                        "common_name": "Fensterblatt",
+                        "cultivar": None,
+                        "bio": "Fensterblatt mit Charakter.",
+                        "ambience_text": "Ostfenster, hell",
+                        "origin_text": None,
+                        "since": "2023-04",
+                        "location_label": None,
+                        "links": [],
+                        "lifespan": None,
+                    },
+                }
+            ]
+        }
+    )
+
+    is_preview: Literal[True] = True
+    visibility: IdentityVisibility = Field(description="The level asked about, not the one the profile has.")
+    hidden_because: PreviewHiddenReason | None = Field(description="Why the public page would show nothing.")
+    profile: PublicProfile | None = Field(description="`null` exactly when `hidden_because` is set.")
 
 
 class SlugHistoryResponse(BaseModel):
@@ -243,6 +309,10 @@ class IdentityResponse(BaseModel):
     created_at: datetime
     updated_at: datetime
     published_at: datetime | None
+
+
+def confirmed_findings(confirmed: list[ConfirmedHint]) -> list[TextFinding]:
+    return [TextFinding(entry.field, entry.hint, entry.digest) for entry in confirmed]
 
 
 def identity_to_response(view: IdentityView) -> IdentityResponse:
