@@ -87,6 +87,7 @@ from app.domain.services.phase_change_follower import PhaseChangeFollowerFactory
 from app.domain.services.phase_service import notify_phase_change
 from app.domain.services.plant_hemisphere import hemisphere_of_placement
 from app.domain.services.planting_reservation_service import FreePlacement, PlantingReservationService, PreparedLayout
+from app.domain.services.run_plants import own_plant
 from app.domain.services.run_watering_history import (
     last_recorded_watering,
     last_settled_task_date,
@@ -1620,14 +1621,13 @@ class PlantingRunService:
 
         ``get_run_plants`` follows ``run_contains`` edges, which are stored data,
         not proof of ownership: a legacy edge can point at another tenant's plant.
-        Every row is re-resolved through the plant repository and kept only when
-        that plant is the caller's; an empty tenant keeps nothing.
+        A row is kept only when the plant it holds is the caller's (:func:`own_plant`).
         """
         rows = self._repo.get_run_plants(run_key, include_detached=False)
-        return [row for row in rows if self._owned_plant_of_row(row, tenant_key) is not None]
+        return [row for row in rows if own_plant(row, tenant_key) is not None]
 
     def _owned_plant_of_row(self, row: dict[str, Any], tenant_key: str) -> PlantInstance | None:
-        """The plant a ``get_run_plants`` row stands for, or ``None`` when it is not ``tenant_key``'s."""
+        """The plant of a row as it is stored now, or ``None`` when it is not ``tenant_key``'s."""
         plant_key = row.get("_key") or row.get("key", "")
         plant = self._plant_repo.get_by_key(plant_key) if plant_key else None
         return plant if plant is not None and tenant_key and plant.tenant_key == tenant_key else None
@@ -2059,16 +2059,22 @@ class PlantingRunService:
         """The plants the plan does not serve now, by the rule of their care reminders (REQ-004 §4.7, #3450)."""
         dry: dict[str, str] = {}
         unfed: dict[str, str] = {}
+        # Asked only where the winter care decides: spares the profiles of every growing plant.
+        maybe_dry = [
+            name for name in by_phase if ReminderType.WATERING in silenced_reminder_types(name, _NO_WATER_IN_WINTER)
+        ]
+        profiles = (
+            self._care_repo.get_profiles_by_plant_keys([row["_key"] for name in maybe_dry for row in by_phase[name]])
+            if maybe_dry and self._care_repo
+            else {}
+        )
         for phase_name, rows in by_phase.items():
-            may_be_dry = ReminderType.WATERING in silenced_reminder_types(phase_name, _NO_WATER_IN_WINTER)
+            may_be_dry = phase_name in maybe_dry
             no_fertilizer = ReminderType.FERTILIZING in silenced_reminder_types(phase_name, CareProfile())
             for row in rows if may_be_dry or no_fertilizer else ():
                 name = row.get("plant_name") or row.get("instance_id") or row["_key"]
-                # Asked only where the winter care decides: spares the profile reads of every growing plant.
-                profile = (
-                    self._care_repo.get_profile_by_plant_key(row["_key"]) if may_be_dry and self._care_repo else None
-                )
-                if ReminderType.WATERING in silenced_reminder_types(phase_name, profile or CareProfile()):
+                profile = profiles.get(row["_key"]) or CareProfile()
+                if may_be_dry and ReminderType.WATERING in silenced_reminder_types(phase_name, profile):
                     dry[row["_key"]] = name
                 elif no_fertilizer:
                     unfed[row["_key"]] = name

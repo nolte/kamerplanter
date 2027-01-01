@@ -195,3 +195,11 @@ class PlantingRun(BaseModel):
         if v not in PlantingRunStatus:
             raise ValueError(f"Invalid status: {v}")
         return v
+
+
+@dataclass(frozen=True)
+class RunMembership:
+    """What a run is and holds right now: its status and, by plant key, when an attached plant was removed."""
+
+    status: str
+    plants: dict[str, str | None]

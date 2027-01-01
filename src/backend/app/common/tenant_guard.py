@@ -18,9 +18,12 @@ empty tenant here; it reads through a repository method that says so
 (``all_tenants=True``) and calls neither check.
 """
 
+from collections.abc import Callable
 from typing import Any
 
 from app.common.exceptions import NotFoundError
+from app.common.stored_documents import owned_or_conflict
+from app.domain.interfaces.stored_owner import IStoredOwner
 
 
 def _owner_of(resource: Any, resource_name: str) -> str:
@@ -39,6 +42,24 @@ def verify_tenant_ownership(resource: Any, tenant_key: str, resource_name: str) 
     owner = _owner_of(resource, resource_name)
     if not tenant_key or owner != tenant_key:
         raise NotFoundError(resource_name, resource.key or "unknown")
+
+
+def require_owned_document[T](
+    read: Callable[[str], T | None], owner: IStoredOwner, key: str, tenant_key: str, entity: str
+) -> T:
+    """The document ``key`` of ``tenant_key``; missing and foreign answer alike, also one that cannot be read (#3493).
+
+    The model refuses a broken document before :func:`verify_tenant_ownership` sees it. Its own tenant gets the 409
+    that names the field; any other gets the 404 of an unknown key, not a 500 that says the key exists. ``owner`` is
+    the repository ``read`` belongs to.
+    """
+    document = owned_or_conflict(
+        lambda: read(key), lambda: bool(tenant_key) and owner.stored_owner(key) == tenant_key, entity=entity, key=key
+    )
+    if document is None:
+        raise NotFoundError(entity, key)
+    verify_tenant_ownership(document, tenant_key, entity)
+    return document
 
 
 def verify_tenant_read_access(resource: Any, tenant_key: str, resource_name: str) -> None:

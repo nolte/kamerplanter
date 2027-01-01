@@ -21,9 +21,11 @@ from app.common import dependencies
 from app.data_access.arango.care_reminder_repository import ArangoCareReminderRepository
 from app.data_access.arango.task_repository import ArangoTaskRepository
 from app.data_access.arango.watering_log_repository import ArangoWateringLogRepository
+from app.data_access.arango.watering_repository import ArangoWateringRepository
 from app.domain.services.care_reminder_service import CareReminderService
 from app.domain.services.task_service import TaskService
 from app.domain.services.watering_log_service import WateringLogService
+from app.domain.services.watering_service import WateringService
 from tests.support.execution_guards import find_project_root
 
 _APP = find_project_root(Path(__file__)) / "app"
@@ -31,8 +33,10 @@ _APP = find_project_root(Path(__file__)) / "app"
 #: Writes that exist only to close a task or to record a confirmation.
 _CLOSING_WRITES = {
     "complete_task_unless_settled",
+    "complete_tasks_unless_settled",
     "skip_pending_task",
     "create_confirmation",
+    "create_confirmations",
     "create_confirmation_logged",
 }
 _CLOSED = {"COMPLETED", "SKIPPED"}
@@ -41,15 +45,10 @@ _CLOSED = {"COMPLETED", "SKIPPED"}
 _OUTSIDE = {
     "services/care_reminder_service.py:snooze_reminder": "a postponement answers nothing: the task stays open",
     "services/care_reminder_service.py:_close_care_task_without_care": "the system: nobody did it, nothing is learned",
-    "services/care_reminder_service.py:complete_generated_watering_task": "the plan watering of a run, see below",
     "services/plan_tasks_at_rest.py:adapt_open_plan_tasks": "the system: the run rests, nobody watered",
     "services/watering_deferral_service.py:_skip_superseded": "the system: rain made this plan watering superfluous",
     "services/task_service.py:dismiss_suggestion": "a declined suggestion was never a task to do",
-    # The plan watering of a whole run is confirmed per run, not per task or reminder; F-9 does not name it.
-    "services/run_watering_history.py:close_answered_plan_tasks": "the plan watering of a run",
-    "services/watering_care_confirmation.py:confirm_care_of_watered_plants": "the plan watering of a run",
-    "services/watering_log_service.py:confirm_watering": "the plan watering of a run",
-    "services/watering_service.py:confirm_watering": "the plan watering of a run",
+    "services/run_watering_history.py:close_answered_plan_tasks": "the daily run: the watering is stored already",
 }
 
 
@@ -168,6 +167,10 @@ _WITHOUT_THE_TRANSITION: dict[str, tuple[Callable[[Any], object], str]] = {
     ),
     "WateringLogService": (
         lambda db: WateringLogService(ArangoWateringLogRepository(db), MagicMock(), MagicMock()),
+        "care_service",
+    ),
+    "WateringService": (
+        lambda db: WateringService(ArangoWateringRepository(db), MagicMock(), MagicMock()),
         "care_service",
     ),
 }

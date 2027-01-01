@@ -34,7 +34,7 @@ describe('PlantingRunNutrientWateringTab — entries over the calendar year (#34
     renderWithProviders(
       <PlantingRunNutrientWateringTab
         runStatus="active" wateringLoading={false} assignedPlan={{ key: 'p', name: 'Monstera' }}
-        nutrientData={nutrientData} fertilizers={[]} wateringCalendar={null} quickConfirming={null}
+        nutrientData={nutrientData} fertilizers={[]} wateringCalendar={null} quickConfirming={new Set()}
         phaseTimelines={[]} planKey={null} siteKey={null} onAssignPlan={vi.fn()} onOpenRemovePlan={vi.fn()}
         onQuickConfirm={vi.fn()} onOpenConfirmDialog={vi.fn()}
       />,

@@ -24,18 +24,52 @@ One predicate for both services, so the two confirmation paths cannot drift
 * The run's **plants** come from ``run_contains`` edges: a plant that is missing
   or another tenant's (a legacy edge) is left out of everything written (#2107
   review SEC-001 sweep).
+
+Read before the transaction, run and plants are looked at once more in it
+(:func:`require_run_as_read`, #3493).
 """
 
 from __future__ import annotations
 
-from collections.abc import Collection
-from typing import Any, Protocol
+from collections.abc import Collection, Iterator, Sequence
+from contextlib import contextmanager
+from typing import TYPE_CHECKING, Any, Protocol
 
-from app.common.enums import ApplicationMethod
-from app.common.exceptions import NotFoundError, ValidationError
+from app.common.enums import ApplicationMethod, TaskStatus
+from app.common.exceptions import (
+    NotFoundError,
+    TaskAlreadyClosedError,
+    TransactionTimeBudgetExceededError,
+    ValidationError,
+    WriteConflictError,
+)
+from app.common.stored_documents import naming_what_it_was_needed_for, read_if_owned
 from app.domain.engines.watering_task_purity import plan_task_channel
 from app.domain.models.nutrient_plan import NutrientPlanPhaseEntry, WateringSchedule
 from app.domain.services.feeding_references import require_readable_nutrient_plan
+from app.domain.services.run_plants import own_plant
+
+if TYPE_CHECKING:
+    from app.domain.interfaces.task_completion_repository import TransitionContext
+    from app.domain.models.planting_run import PlantingRun
+
+#: What to do about a run that takes too long: it is confirmed as a whole and cannot be split.
+_TOO_LONG_FOR_A_RUN = "try again later, or record the watering in parts in the watering log"
+
+
+@contextmanager
+def answering_for_the_run(run_key: str) -> Iterator[None]:
+    """What the confirmation of a whole run says about a document it cannot read and about its time limit."""
+    try:
+        with naming_what_it_was_needed_for(f"the watering of run '{run_key}'"):
+            yield
+    except TransactionTimeBudgetExceededError as exc:
+        raise TransactionTimeBudgetExceededError(
+            "run_watering",
+            budget_seconds=exc.budget_seconds,
+            elapsed_seconds=exc.elapsed_seconds,
+            advice=_TOO_LONG_FOR_A_RUN,
+        ) from exc
 
 
 class PlannedMethod(Protocol):
@@ -92,23 +126,69 @@ def confirmed_method(
     return plan_schedule.application_method if plan_schedule is not None else ApplicationMethod.DRENCH
 
 
-def require_confirmable_run(run_repo: Any, run_key: str, *, tenant_key: str) -> None:
-    """Refuse a run that is not the tenant's.
+def require_confirmable_run(run_repo: Any, run_key: str, *, tenant_key: str) -> PlantingRun:
+    """The run; one that is not the tenant's is refused.
 
     Raises:
         NotFoundError: the run does not exist or is another tenant's.
     """
-    run = run_repo.get_by_key(run_key) if run_key else None
+    run = _readable_own(run_repo, run_key, tenant_key=tenant_key)
     if run is None or getattr(run, "tenant_key", None) != tenant_key:
         raise NotFoundError("PlantingRun", run_key)
+    return run  # type: ignore[no-any-return]
+
+
+def require_run_as_read(
+    context: TransitionContext, run: PlantingRun, plants: Sequence[dict[str, Any]], *, tenant_key: str
+) -> None:
+    """Refuse when the run, or a plant about to be watered, changed since it was read; one read in the transaction.
+
+    A plant put into the run meanwhile is not watered with it, that is no reason to refuse. The repeated request
+    reads the run as it is now. A care profile deleted meanwhile is not looked for: its confirmation harms nobody.
+
+    Raises:
+        NotFoundError: 404 - the run is gone.
+        WriteConflictError: 409 - the run's status changed, or a plant left the run or was removed.
+    """
+    if context.runs is None:
+        return
+    now = context.runs.get_membership(run.key or "", tenant_key=tenant_key)
+    if now is None:
+        raise NotFoundError("PlantingRun", run.key or "")
+    was_removed = {row["_key"] for row in plants if row.get("removed_on") is not None}
+    unchanged = all(
+        row["_key"] in now.plants and (now.plants[row["_key"]] is None or row["_key"] in was_removed) for row in plants
+    )
+    if now.status != run.status or not unchanged:
+        raise WriteConflictError("planting_run")
 
 
 def own_task_or_none(task_repo: Any, task_key: str, *, tenant_key: str) -> Any:
     """The task ``task_key`` if it is the tenant's, else ``None`` — foreign and missing alike."""
-    task = task_repo.get_by_key(task_key) if task_key else None
+    task = _readable_own(task_repo, task_key, tenant_key=tenant_key)
     if task is None or getattr(task, "tenant_key", None) != tenant_key:
         return None
     return task
+
+
+def require_open_task(task: Any) -> None:
+    """Refuse to confirm the watering of a task that is answered already: it would be stored twice (#3493).
+
+    A day names no task, and two waterings on one day are allowed; there nothing tells a repeat from a second one.
+
+    Raises:
+        TaskAlreadyClosedError: 409 - the task is completed or skipped.
+    """
+    status = getattr(task, "status", None)
+    if status in (TaskStatus.COMPLETED, TaskStatus.SKIPPED):
+        raise TaskAlreadyClosedError(TaskStatus(status).value)
+
+
+def _readable_own(repo: Any, key: str, *, tenant_key: str) -> Any:
+    """The document ``key``; one that cannot be read concerns its own tenant only and is absent for any other."""
+    if not key:
+        return None
+    return read_if_owned(lambda: repo.get_by_key(key), lambda: repo.stored_owner(key) == tenant_key)
 
 
 def readable_run_plan(run_repo: Any, plan_repo: Any, run_key: str, *, tenant_key: str) -> tuple[str | None, Any]:
@@ -122,15 +202,10 @@ def readable_run_plan(run_repo: Any, plan_repo: Any, run_key: str, *, tenant_key
         return None, None
 
 
-def own_run_plants(run_repo: Any, plant_repo: Any, run_key: str, *, tenant_key: str) -> list[dict[str, Any]]:
-    """The run's attached plant rows whose plant is the tenant's; nothing without a plant repository."""
-    rows: list[dict[str, Any]] = []
-    for row in run_repo.get_run_plants(run_key, include_detached=False):
-        plant_key = row.get("_key") or ""
-        plant = plant_repo.get_by_key(plant_key) if plant_repo is not None and plant_key else None
-        if plant is not None and tenant_key and getattr(plant, "tenant_key", None) == tenant_key:
-            rows.append(row)
-    return rows
+def own_run_plants(run_repo: Any, run_key: str, *, tenant_key: str) -> list[dict[str, Any]]:
+    """The run's attached plant rows whose plant is the tenant's, from one read."""
+    rows = run_repo.get_run_plants(run_key, include_detached=False)
+    return [row for row in rows if own_plant(row, tenant_key) is not None]
 
 
 def watered_run_plants(

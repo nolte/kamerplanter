@@ -513,7 +513,7 @@ class TestTheTwoFailurePolicies:
     @pytest.mark.parametrize("failing", _HOOKS, indirect=True)
     def test_within_a_transition_the_failure_is_raised(self, failing):
         repo, hook = failing
-        context = TransitionContext(None, None, None, repo)  # type: ignore[arg-type]
+        context = TransitionContext(None, None, None, repo, None, None)  # type: ignore[arg-type]
 
         with pytest.raises(RuntimeError, match="failed"):
             hook(NotificationPropagationService(FakeNotificationRepo()).within(context))
@@ -530,7 +530,7 @@ class TestTheTwoFailurePolicies:
         own, inside = FakeNotificationRepo(), FakeNotificationRepo()
         service = NotificationPropagationService(own)
 
-        service.within(TransitionContext(None, None, None, inside)).sync_task_due_notification(_task())  # type: ignore[arg-type]
+        service.within(TransitionContext(None, None, None, inside, None, None)).sync_task_due_notification(_task())  # type: ignore[arg-type]
         assert (len(own.all_rows()), len(inside.all_rows())) == (0, 1)
 
         service.sync_task_due_notification(_task())

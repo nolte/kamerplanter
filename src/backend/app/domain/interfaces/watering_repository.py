@@ -1,13 +1,14 @@
-from abc import ABC, abstractmethod
+from abc import abstractmethod
 from collections.abc import Collection, Sequence
 from datetime import date
 
 from app.common.enums import ApplicationMethod
 from app.common.types import LocationKey, PlantInstanceKey, WateringEventKey
+from app.domain.interfaces.stored_owner import IStoredOwner
 from app.domain.models.watering_event import WateringEvent
 
 
-class IWateringRepository(ABC):
+class IWateringRepository(IStoredOwner):
     """Watering-event data access.
 
     Every query below that is entered through a *caller-supplied* key — a plant,

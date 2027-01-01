@@ -874,7 +874,7 @@ detail: fine
 outcomes: [O-2]
 target_sprint: 22
 mvp: false
-status: proposed
+status: done
 ```
 
 Ein Garten setzt für eine Phase einer Art eigene Ziele: Lichtstärke,
@@ -897,7 +897,7 @@ Assistant.
 
 - [x] F-58 — Eigene Phasenziele speichern und überall anwenden (`garden-phase-targets`) — Sprint 22, zuerst
 - [x] F-59 — Eigene Phasenziele auf der Pflanzenseite (`garden-phase-targets-ui`) — Sprint 22
-- [ ] F-60 — Steuerprofile nehmen ihre Ziele aus dem Garten (`phase-control-profile-targets`) — Sprint 23
+- [x] F-60 — Steuerprofile nehmen ihre Ziele aus dem Garten (`phase-control-profile-targets`) — Sprint 23, PR #3498
 
 <!-- Planung 2026-12-31, Herkunft Issue #3460. Anforderungs-Artefakt:
 project/requirements/garden-phase-targets.md — kein Interview; sieben Entscheidungen des Betreibers.

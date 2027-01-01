@@ -39,6 +39,7 @@ from app.domain.models.tenant_context import TenantContext
 from app.domain.services.planting_run_service import PlantingRunService
 from app.domain.services.tank_service import TankService
 from tests.conftest import wire_get_or_raise
+from tests.support.run_rows import run_row
 
 SLUG = "anna"
 OWN = "tenant_anna"
@@ -435,7 +436,7 @@ def test_repointing_a_legacy_run_frees_only_the_tenants_own_slots() -> None:
         PlantingRunStatus.ACTIVE,
         location_key="loc_b",
         sites=sites,
-        attached=({"_key": "p1", "slot_key": "slot_b"},),
+        attached=(run_row("p1", OWN, slot_key="slot_b"),),
     )
     resp = world.client.put(f"{_BASE}/planting-runs/{KEY}", json={"location_key": "loc_own"})
     assert resp.status_code == 200, resp.text

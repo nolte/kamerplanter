@@ -151,6 +151,9 @@ def _takes_platform_admin_strictly(fn: ast.FunctionDef | ast.AsyncFunctionDef) -
 
 def _loads_by_key(fn: ast.AST, methods: dict[str, ast.AST], seen: frozenset[str]) -> bool:
     for node in ast.walk(fn):
+        # The load with its ownership check in one: the repository's method is passed, not called (#3493).
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "require_owned_document":
+            return True
         if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)):
             continue
         receiver = node.func.value
@@ -786,10 +789,13 @@ class TestTheRuleSeesTheShapes:
             "    def get_x(self, key):\n        return self._repo.get_x_or_raise(key)\n"
             "    def update_x(self, key):\n        self.get_x(key)\n        self._repo.update(key)\n"
             "    def touch(self, key):\n        self.get_by_key(key)\n"
+            "    def own(self, key):\n        return require_owned_document(self._repo.get_or_raise, key)\n"
+            "    def drop_x(self, key):\n        self.own(key)\n        self._repo.delete(key)\n"
         ).body[0]
         assert isinstance(klass, ast.ClassDef)
         methods = {n.name: n for n in klass.body if isinstance(n, ast.FunctionDef)}
         assert _loads_by_key(methods["update_x"], methods, frozenset({"update_x"}))
+        assert _loads_by_key(methods["drop_x"], methods, frozenset({"drop_x"}))
         assert not _loads_by_key(methods["touch"], methods, frozenset({"touch"}))
 
     def test_the_selector_finds_a_planted_check_then_act_write(self, tmp_path: Path) -> None:

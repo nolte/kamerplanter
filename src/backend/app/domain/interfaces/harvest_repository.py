@@ -1,6 +1,7 @@
-from abc import ABC, abstractmethod
+from abc import abstractmethod
 
 from app.common.types import HarvestBatchKey
+from app.domain.interfaces.stored_owner import IStoredOwner
 from app.domain.models.harvest import (
     HarvestBatch,
     HarvestIndicator,
@@ -10,7 +11,7 @@ from app.domain.models.harvest import (
 )
 
 
-class IHarvestRepository(ABC):
+class IHarvestRepository(IStoredOwner):
     @abstractmethod
     def get_all_indicators(self, offset: int = 0, limit: int = 50) -> tuple[list[HarvestIndicator], int]: ...
 

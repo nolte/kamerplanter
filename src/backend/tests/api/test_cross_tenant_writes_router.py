@@ -127,6 +127,9 @@ class _RecordingCollection:
         self.inserted.append(doc)
         return {"new": doc}
 
+    def insert_many(self, rows: list[dict[str, Any]], **_kwargs: Any) -> list[dict[str, Any]]:
+        return [self.insert(row) for row in rows]
+
     def update(self, data: dict[str, Any], **kwargs: Any) -> dict[str, Any]:
         key = data["_key"]
         stored = {**self._docs.get(key, {}), **data}
@@ -297,6 +300,11 @@ def _watering_log_client() -> tuple[TestClient, _RecordingCollection]:
     }
     aql = ReplayingAql()
     aql.route("FOR pk IN @plant_keys", lambda q, b: [])
+    # The owners of several plants are read at once (#3493).
+    aql.route(
+        "RETURN [doc._key, doc.tenant_key]",
+        lambda q, b: [[key, PLANTS[key]["tenant_key"]] for key in b["keys"] if key in PLANTS],
+    )
     aql.route("FOR fk IN @fert_keys", lambda q, b: [])
     repo = ArangoWateringLogRepository(ReplayingDatabase(aql, collections))
     service = WateringLogService(
@@ -353,7 +361,7 @@ def _watering_event_client() -> tuple[TestClient, _RecordingCollection]:
     site_repo = MagicMock()
     site_repo.get_slot_for_plant.return_value = None
     repo = ArangoWateringRepository(ReplayingDatabase(ReplayingAql(), collections))
-    service = WateringService(repo, WateringEngine(), site_repo)
+    service = WateringService(repo, WateringEngine(), site_repo, care_service=MagicMock())
     return _client(watering_events_router, get_watering_service, service), events
 
 

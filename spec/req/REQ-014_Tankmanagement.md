@@ -7,13 +7,14 @@ Kategorie: Bewässerung & Düngung
 Fokus: Beides
 Technologie: Python, FastAPI, ArangoDB, Celery
 Status: Entwurf
-Version: 1.10 (Noch nie ausgeführte Wartung, Tank-Übersicht, F-54); 1.9 (Aktive Nährstoffpläne eines Tanks nach der Eintragsregel aus REQ-004, #3450); 1.8 (Enum-Werte `water_source`/`application_method` an das Modell angeglichen, #2183)
+Version: 1.11 (Ein bestätigtes Gießen eines Durchlaufs wird ganz gespeichert oder gar nicht; Wiederholung derselben Aufgabe ergibt 409, #3493); 1.10 (Noch nie ausgeführte Wartung, Tank-Übersicht, F-54); 1.9 (Aktive Nährstoffpläne eines Tanks nach der Eintragsregel aus REQ-004, #3450); 1.8 (Enum-Werte `water_source`/`application_method` an das Modell angeglichen, #2183)
 ```
 
 ### Changelog
 
 | Version | Datum | Änderungen |
 |---------|-------|-----------|
+| 1.11 | 2026-12-31 | **Bestätigen ist eine Transaktion (#3493):** Neuer Absatz „Alles oder nichts“ im Gießplan-Bestätigungsflow. Gießvorgang, FeedingEvents, Aufgaben, Pflegebestätigungen und Benachrichtigungen aller Pflanzen stehen in einer Transaktion. Bisher blieb nach einem Fehler ein Teil zurück, und die Wiederholung erfasste das Gießen ein zweites Mal. Der Duplikat-Schutz (409) galt bisher nur in der Spezifikation; er greift jetzt auch bei übersprungenen Aufgaben und bei gleichzeitigen Bestätigungen. Durchlauf und Pflanzen werden in der Transaktion noch einmal geprüft; eigene Meldungen für Konflikt, Zeitgrenze und ausbleibende Antwort. Optionale Kennung `client_event_id`: dieselbe Bestätigung wird nur einmal gespeichert. Fehlertabelle, Szenario 21 und DoD angepasst. |
 | 1.10 | 2026-12-31 | **Noch nie ausgeführte Wartung (F-54, #3141, Betreiberentscheidung 2026-12-26):** Ein Schritt ohne Eintrag hat den Status `never_performed` und **keinen** Termin (`next_due` und `days_until` sind `null`); bisher galt er als „bald fällig“ mit einem Termin, der bei jedem Abruf mitwanderte. Die automatische Aufgabe entsteht weiterhin einmal, fällig am Tag ihrer Anlage. Neuer Lesezugriff `GET …/tanks/overview`. |
 | 1.9 | 2026-12-30 | **Aktive Nährstoffpläne eines Tanks (#3450):** neuer Abschnitt vor dem Gießplan-Bestätigungsflow. Der Eintrag wird nach der Regel aus REQ-004 bestimmt (Phase, Woche, Zeitbasis), nicht nach dem Phasennamen allein. `is_supplemental`: ergänzende Gießvorgänge zählen nicht als Gießen nach Plan. |
 | 1.8 | 2026-10-10 | **Enum-Werte an das Modell angeglichen (#2183):** `TankFillEvent.water_source` und `WateringEvent.water_source` (§Datenmodell und Pydantic-Modelle) nennen beide alle Werte des gemeinsamen Enums `WaterSource` — am TankFillEvent kommt `tank` hinzu, am WateringEvent `mixed`. `WateringEvent.application_method` nennt alle Werte von `ApplicationMethod` inkl. `any`. Der Guard `test_spec_literal_discriminators_match_models.py` vergleicht die Felder jetzt mit dem Code. |
@@ -1961,8 +1962,23 @@ Für Einsteiger, Kiosk-Modus und Mobile. Nutzt alle Defaults aus dem NutrientPla
 |-------------|-----------|
 | `400` | task_key fehlt oder ungültiges Format |
 | `404` | Task nicht gefunden oder kein PlantingRun zugeordnet |
-| `409` | Task bereits completed (Duplikat-Schutz) |
-| `422` | PlantingRun hat keinen NutrientPlan; Run ist nicht aktiv |
+| `409` | `task.already_closed`: Task bereits completed oder skipped (Duplikat-Schutz). `WRITE_CONFLICT`: gleichzeitige Änderung, auch am Durchlauf oder an seinen Pflanzen; nichts ist gespeichert, die Anfrage kann wiederholt werden. `STORED_DOCUMENT_INVALID`: ein benötigtes Dokument ist nicht lesbar |
+| `422` | PlantingRun hat keinen NutrientPlan; Run ist nicht aktiv. `TRANSACTION_TIME_BUDGET_EXCEEDED`: Obergrenze der Dauer überschritten, nichts ist gespeichert |
+
+**Alles oder nichts (#3493):** Beide Endpunkte und ihre Gegenstücke im Gießprotokoll (`/watering-logs/confirm`, `/watering-logs/quick-confirm`) speichern in einer Transaktion über den Abschluss-Übergang aus REQ-022 §3 („Eine Antwort, ein Übergang“).
+
+- **Umfang:** der Gießvorgang mit seinen Kanten, die FeedingEvents, die genannte und jede weitere damit beantwortete Gießaufgabe, die Pflegebestätigung jeder Pflanze, deren eigene Gieß-Erinnerung und die In-App-Benachrichtigungen. Scheitert ein Schreibzugriff, ist nichts davon gespeichert, und die Aufgabe bleibt offen.
+- **Dieselbe Aufgabe noch einmal:** Ist sie erledigt oder übersprungen, antwortet die API mit 409 `task.already_closed` und speichert nichts. Geprüft wird in der Transaktion: Von zwei gleichzeitigen Bestätigungen wird eine gespeichert, die andere erhält 409. Eine wieder geöffnete Aufgabe lässt sich erneut bestätigen.
+- **Ein Tag statt einer Aufgabe:** Der Tab am Durchlauf bestätigt immer ein Datum. Das nennt keine Aufgabe, und zweimal Gießen am Tag ist erlaubt. Ob eine Anfrage eine Wiederholung oder ein zweites Gießen ist, sagt dort nur die Kennung des Clients.
+- **Kennung des Clients (Betreiberentscheidung 2027-01-01):** Alle vier Endpunkte nehmen optional `client_event_id` (UUID) an, nach der Regel aus REQ-053 (gepufferte Schreibvorgänge). Ohne das Feld ändert sich nichts.
+  - *Einmal:* Dieselbe Kennung mit derselben Anfrage wird je Mandant einmal gespeichert. Die Wiederholung erhält Status und Inhalt der ersten Antwort, aus dem gespeicherten Gießen gebildet.
+  - *Andere Anfrage:* Weichen Durchlauf, `task_key` (Datum oder Aufgabe), Kanal, Volumen, EC, pH, Overrides, Mitglied oder Weg (Gießvorgang oder Gießprotokoll) ab, ist die Antwort 409 `client_event.payload_mismatch`, nichts ist gespeichert. `confirm` ohne weitere Angaben und `quick-confirm` sind dieselbe Anfrage.
+  - *Gleichzeitig:* Die Transaktion belegt die Kennung über Gießvorgänge und Gießprotokolle zusammen. Von zwei Anfragen speichert eine; die andere erhält deren Antwort oder 409 `WRITE_CONFLICT`.
+  - *Dauer:* Die Kennung steht auf dem Gießen und gilt, solange es besteht. Nach dem Löschen eines Gießprotokolls gilt sie noch 395 Tage: Die Wiederholung ergibt 404 `client_event.deleted` und stellt nichts wieder her. Eine Korrektur des Eintrags bleibt bestehen.
+  - *Oberfläche:* Dialog und Schnellbestätigung haben je Eintrag des Gießplans eine gemeinsame Kennung, bis das Gießen gespeichert ist. Solange gesendet wird, lässt sich der Dialog nicht schließen. Nach einer verlorenen Antwort bleiben Kennung und Werte auch über das Schließen hinaus erhalten, solange die Seite des Durchlaufs offen ist; der Dialog weist darauf hin, und nur „Neues Gießen“ beginnt ein weiteres. Nach einer Ablehnung und geänderten Mengen gibt es eine neue, nach einer verlorenen Antwort nicht: Das erste Gießen kann gespeichert sein.
+- **Änderung während der Bestätigung:** Durchlauf und Pflanzen werden vor der Transaktion gelesen und in ihr noch einmal geprüft. Ist eine Pflanze inzwischen entfernt, gelöst oder gelöscht, oder hat sich der Status des Durchlaufs geändert, antwortet die API mit und ohne Kennung mit 409 `WRITE_CONFLICT` und speichert nichts; die Wiederholung liest den neuen Stand. Gibt es den Durchlauf nicht mehr, ist die Antwort 404. Eine inzwischen dazugekommene Pflanze oder ein gelöschtes Pflegeprofil hält das Gießen nicht auf.
+- **Große Durchläufe:** Die Zahl der Datenbankanfragen hängt nicht von der Zahl der Pflanzen ab. Greift die Obergrenze der Dauer (REQ-022 §3) trotzdem, bittet die Meldung nicht um Aufteilung, denn ein Durchlauf wird als Ganzes bestätigt. Sie rät, es später noch einmal zu versuchen oder das Gießen in Teilen im Gießprotokoll einzutragen.
+- **Meldung in der Oberfläche:** Bleibt die Antwort aus (Verbindung, Zeitgrenze des Proxys), rät die Oberfläche, an derselben Stelle noch einmal zu bestätigen; die Kennung verhindert ein zweites Gießen. Sind die Mengen danach geändert und das erste Gießen gespeichert, sagt sie, dass die ersten Werte gelten. Ein Konflikt nach einer verlorenen Antwort heißt dort nicht „nichts gespeichert“, denn die erste Anfrage kann noch laufen.
 
 ## 4. Authentifizierung & Autorisierung
 
@@ -2077,7 +2093,7 @@ adressierten Mandanten, sofern nicht anders angegeben.
 - [ ] **Phasen-Dosierung:** Bei `use_plan_dosages=true` werden Dosierungen automatisch pro Phase aus NutrientPlan aufgelöst
 - [ ] **Fertilizer-Override:** Bei Angabe von `fertilizers_override` werden Override-Dosierungen statt Plan-Dosierungen verwendet
 - [ ] **Task-Rückreferenz:** WateringEvent.task_key verlinkt zurück auf den bestätigten Gießplan-Task
-- [ ] **Duplikat-Schutz:** Bereits bestätigte Tasks (status='completed') werden mit 409 Conflict abgelehnt
+- [ ] **Duplikat-Schutz:** Bereits beantwortete Tasks (status='completed' oder 'skipped') werden mit 409 Conflict abgelehnt, auch bei gleichzeitigen Anfragen
 - [ ] **CareConfirmation-Interop:** Bei Gießplan-Bestätigung wird automatisch CareConfirmation (REQ-022) erzeugt
 - [ ] **TankFillEvent water_mix_ratio_ro_percent:** Optionales Feld (0–100) auf TankFillEvent speicher-/lesbar
 - [ ] **TankFillEvent water_source 'mixed':** Neuer Enum-Wert `'mixed'` für Osmose/Leitungswasser-Mischungen
@@ -2365,7 +2381,9 @@ GIVEN: Gießplan-Task mit status='completed' (bereits bestätigt)
 WHEN: POST /api/v1/watering-events/confirm mit gleichem task_key
 THEN:
   - HTTP 409 Conflict
-  - Message: "Task bereits abgeschlossen — WateringEvent existiert bereits"
+  - `error_code`: `task.already_closed`
+  - Es entsteht kein zweites WateringEvent
+- [ ] **Wiederholung mit Kennung:** Dieselbe `client_event_id` speichert einmal und erhält die erste Antwort; mit anderem Inhalt 409 `client_event.payload_mismatch`; nach dem Löschen 404 `client_event.deleted`
 ```
 
 **Szenario 22: Live-Abfrage mit gemischten Sensoren (HA + MQTT)**

@@ -2739,7 +2739,7 @@ POST   /api/v1/nutrient-plans/{key}/migrate-to-channels
 | `PUT /api/v1/nutrient-plans/{plan_key}/entries/{ek}` | Request akzeptiert optionales `delivery_channels[]` |
 | `GET /api/v1/nutrient-plans/{key}/validate` | Response enthält zusätzliches `channel_validations: list[ChannelValidation]` mit per-Channel und Cross-Channel Validierungsergebnissen |
 | `POST /api/v1/watering-events/confirm` | Request akzeptiert optionales `channel_id: str` zur Zuordnung des Events zu einem Channel |
-| `POST /api/v1/watering-events/quick-confirm` | Request akzeptiert optionales `channel_id: str`. Bei beiden, wie bei den Gegenstücken unter `watering-logs`: 422 für einen Kanal, den der Plan des Runs nicht hat (§4.7) |
+| `POST /api/v1/watering-events/quick-confirm` | Request akzeptiert optionales `channel_id: str` (und wie `confirm` eine `client_event_id`, REQ-014 „Alles oder nichts“). Bei beiden, wie bei den Gegenstücken unter `watering-logs`: 422 für einen Kanal, den der Plan des Runs nicht hat (§4.7) |
 
 **API-Schemas:**
 

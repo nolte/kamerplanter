@@ -356,6 +356,17 @@ class ITaskRepository(IStoredOwner):
         ...
 
     @abstractmethod
+    def complete_tasks_unless_settled(
+        self, tasks: Sequence[Task], *, tenant_key: str, completed_at: datetime
+    ) -> list[Task]:
+        """:meth:`complete_task_unless_settled` for many tasks in one statement; answers those it completed.
+
+        For the completion transition: a task another request is writing at this moment is a
+        :class:`WriteConflictError` and takes everything back, it is not passed over (#3493).
+        """
+        ...
+
+    @abstractmethod
     def create_plan_task(self, task: Task) -> Task | None:
         """Create a task of a run's watering plan once per tenant and name; ``None`` when it exists (#3450).
 
@@ -438,6 +449,13 @@ class ITaskRepository(IStoredOwner):
         reminder for ``(tenant_key, entity_key, reminder_type)``, or ``None``.
         The only care-task dedup predicate — see the ArangoDB implementation.
         """
+        ...
+
+    @abstractmethod
+    def find_open_care_tasks(
+        self, entity_keys: Sequence[str], reminder_type: ReminderType, *, tenant_key: str
+    ) -> dict[str, Task]:
+        """:meth:`find_open_care_task` without the ones completed today, for many plants in one read: plant -> task."""
         ...
 
     @abstractmethod

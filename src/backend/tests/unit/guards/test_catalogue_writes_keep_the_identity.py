@@ -12,10 +12,15 @@ import ast
 import re
 from collections.abc import Callable
 from pathlib import Path
+from unittest.mock import MagicMock
+
+import pytest
+from pydantic import BaseModel
 
 import app
 from app.common.enums import SharedCatalogue
 from app.data_access.arango import collections as col
+from app.data_access.arango.base_repository import BaseArangoRepository
 from app.domain.engines.catalogue_identity import IDENTITY_FIELD, NATURAL_KEYS, SHIPPED_FIELD
 from app.domain.engines.tenant_export_engine import TenantExportEngine
 
@@ -41,6 +46,7 @@ OUTSIDE = {
 
 #: Writers that get their collection from the caller -> why no shared row changes its name or its owner by them.
 ANY_COLLECTION = {
+    "data_access/arango/base_repository.py::_insert_rows": "refuses a catalogue, see the test below",
     "data_access/arango/base_repository.py::create_edge": "edges only",
     "data_access/arango/care_event_repository.py::write_domain_document": "the document of a care event and its edges",
     "data_access/arango/catalogue_duplicate_repository.py::_remove": "removes rows; updates a workflow template",
@@ -187,6 +193,14 @@ def test_the_generic_repository_writes_run_through_the_check() -> None:
     functions = {function.name: ast.unparse(function) for function in _functions(ast.parse(source))}
     for name in ("_insert_doc", "_update_doc", "_update_doc_fields"):
         assert "self._write_row(" in functions[name], name
+
+
+@pytest.mark.parametrize("catalogue", sorted(NATURAL_KEYS))
+def test_many_rows_at_once_are_never_a_catalogues(catalogue: str) -> None:
+    db = MagicMock()
+    with pytest.raises(ValueError, match="use create"):
+        BaseArangoRepository(db, catalogue, BaseModel)._insert_rows(catalogue, [{"name": "Rose"}])
+    db.collection.return_value.insert_many.assert_not_called()
 
 
 def test_the_enum_of_the_admin_route_names_the_declared_catalogues() -> None:

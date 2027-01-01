@@ -86,6 +86,7 @@ class _World:
         care.get_last_confirmation.side_effect = self.last
         care.last_confirmation_key.side_effect = lambda *args: getattr(self.last(*args), "key", None)
         care.create_confirmation.side_effect = self._insert
+        care.create_confirmations.side_effect = lambda items: [self._insert(item) for item in items]
         care.create_confirmation_logged.side_effect = lambda confirmation, **_k: self._insert(confirmation)
         self.care = care
         plant_repo = MagicMock()
