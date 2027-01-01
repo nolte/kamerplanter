@@ -14,8 +14,6 @@ import structlog
 
 from app.common.exceptions import ClientEventMismatchError, TaskAlreadyClosedError
 from app.domain.models.client_event import ClientEventStamp, client_event_digest, same_digest
-from app.domain.models.watering_event import WateringEvent
-from app.domain.models.watering_log import WateringLog
 from app.domain.services.client_event_writes import insert_or_read_winner
 
 if TYPE_CHECKING:
@@ -58,7 +56,8 @@ def confirm_once(
     )
 
     def first_answer() -> Answer | None:
-        found = stored_waterings.find(stamp.client_event_id, tenant_key=tenant_key)
+        waterings: IClientWateringRepository = stored_waterings  # typed here for the write-route sweep (#2039)
+        found = waterings.find(stamp.client_event_id, tenant_key=tenant_key)
         if found is None:
             return None
         if found.collection != collection or not same_digest(found.digest, stamp.digest):
@@ -89,14 +88,12 @@ def claim_client_event(context: TransitionContext, stamp: ClientEventStamp | Non
         context.client_waterings.claim(stamp.client_event_id, tenant_key=tenant_key)
 
 
-def stamped[W: (WateringEvent, WateringLog)](watering: W, stamp: ClientEventStamp | None, *, closed_task: bool) -> W:
-    """``watering`` with the id, the digest and what its answer says; unchanged without an id."""
+def stamp_fields(stamp: ClientEventStamp | None, *, closed_task: bool) -> dict[str, Any]:
+    """What the watering keeps of its id, its request and its answer; nothing without an id."""
     if stamp is None:
-        return watering
-    return watering.model_copy(
-        update={
-            "client_event_id": stamp.client_event_id,
-            "client_event_digest": stamp.digest,
-            "client_event_closed_task": closed_task,
-        }
-    )
+        return {}
+    return {
+        "client_event_id": stamp.client_event_id,
+        "client_event_digest": stamp.digest,
+        "client_event_closed_task": closed_task,
+    }

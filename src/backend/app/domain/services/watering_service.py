@@ -39,7 +39,7 @@ from app.domain.services.feeding_references import (
 from app.domain.services.fertilizer_references import assert_fertilizers_visible
 from app.domain.services.phase_target_service import PhaseTargetService
 from app.domain.services.run_watering_history import answer_tasks_of_the_run
-from app.domain.services.run_watering_once import Answer, claim_client_event, confirm_once, stamped
+from app.domain.services.run_watering_once import Answer, claim_client_event, confirm_once, stamp_fields
 from app.domain.services.species_visibility import readable_cultivar, readable_species
 from app.domain.services.watering_care_confirmation import (
     confirm_care_of_watered_plants,
@@ -411,7 +411,9 @@ class WateringService:
             answered = answer_tasks_of_the_run(
                 context, task_doc, run_key, channel_id, tenant_key=tenant_key, watered_at=now
             )
-            created_event = context.watering_events.create(stamped(event, stamp, closed_task=bool(answered)))
+            created_event = context.watering_events.create(
+                event.model_copy(update=stamp_fields(stamp, closed_task=bool(answered)))
+            )
             if feedings:
                 context.feeding_events.create_many(
                     [feeding.model_copy(update={"watering_event_key": created_event.key}) for feeding in feedings]

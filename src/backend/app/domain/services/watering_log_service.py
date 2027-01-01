@@ -40,7 +40,7 @@ from app.domain.services.feeding_references import (
 from app.domain.services.fertilizer_references import assert_fertilizers_visible
 from app.domain.services.location_ownership import resolve_owned_slot
 from app.domain.services.run_watering_history import answer_tasks_of_the_run
-from app.domain.services.run_watering_once import Answer, claim_client_event, confirm_once, stamped
+from app.domain.services.run_watering_once import Answer, claim_client_event, confirm_once, stamp_fields
 from app.domain.services.watering_care_confirmation import (
     confirm_care_of_watered_plants,
     prepare_care_of_watered_plants,
@@ -541,7 +541,9 @@ class WateringLogService:
             answered = answer_tasks_of_the_run(
                 context, task_doc, run_key, channel_id, tenant_key=tenant_key, watered_at=now
             )
-            created_log = context.watering_logs.create(stamped(watering_log, stamp, closed_task=bool(answered)))
+            created_log = context.watering_logs.create(
+                watering_log.model_copy(update=stamp_fields(stamp, closed_task=bool(answered)))
+            )
             confirm_care_of_watered_plants(
                 context,
                 confirmations,
