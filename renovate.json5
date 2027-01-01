@@ -241,6 +241,9 @@
       ],
       enabled: false,
     },
+    // nolte/gh-plumbing stays out of both github-actions groups: these rules run
+    // after the shared preset and would override its "no group" rule, which split
+    // every gh-plumbing release into two pull requests (preset and workflow pins).
     {
       groupName: 'github-actions',
       matchManagers: [
@@ -251,6 +254,9 @@
         'patch',
         'digest',
       ],
+      matchPackageNames: [
+        '!nolte/gh-plumbing',
+      ],
     },
     {
       groupName: 'github-actions major',
@@ -259,6 +265,9 @@
       ],
       matchUpdateTypes: [
         'major',
+      ],
+      matchPackageNames: [
+        '!nolte/gh-plumbing',
       ],
     },
     // ── Python dependency management (NFR-009 §6.1) ──────────────────────────
