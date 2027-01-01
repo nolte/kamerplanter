@@ -790,7 +790,13 @@ export interface SiteCreate {
   name: string;
   type?: SiteType;
   gps_coordinates?: [number, number] | null;
+  /**
+   * On an edit an omitted key keeps the stored text. `''` clears the zone when it is a change or comes with
+   * `hardiness_zone: null`; free text never becomes a zone (#3517).
+   */
   climate_zone?: string;
+  /** A chosen zone: stored with the source `manual`. Omitted keeps the stored one (#3517). */
+  hardiness_zone?: string | null;
   total_area_m2?: number;
   timezone?: string;
   water_config?: SiteWaterConfig | null;

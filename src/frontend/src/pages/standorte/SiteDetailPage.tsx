@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import { useParams, useNavigate, Link as RouterLink } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import Box from '@mui/material/Box';
+import FormHelperText from '@mui/material/FormHelperText';
 import Card from '@mui/material/Card';
 import CardContent from '@mui/material/CardContent';
 import Button from '@mui/material/Button';
@@ -62,6 +63,9 @@ import {
   frostDatesToFields,
   frostDatesToPayload,
   isWeatherRelevantSiteType,
+  shownClimateZone,
+  climateZoneToPayload,
+  climateZoneWithoutEffect,
   siteTypeOptions,
   thresholdsToFields,
   soilWaterDefaultToPayload,
@@ -179,7 +183,7 @@ export default function SiteDetailPage() {
         name: current.name,
         type: current.type,
         ...gpsToFields(current.gps_coordinates),
-        climate_zone: current.climate_zone,
+        climate_zone: shownClimateZone(current),
         total_area_m2: current.total_area_m2,
         timezone: current.timezone ?? 'UTC',
         ...thresholdsToFields(current),
@@ -216,7 +220,8 @@ export default function SiteDetailPage() {
         name: data.name,
         type: data.type,
         gps_coordinates: gpsToPayload(data),
-        climate_zone: data.climate_zone,
+        // #3517: only a changed zone goes out, so a derived one stays derived.
+        ...climateZoneToPayload(data.climate_zone, current),
         total_area_m2: data.total_area_m2,
         timezone: data.timezone,
         water_config: waterConfig,
@@ -273,6 +278,7 @@ export default function SiteDetailPage() {
   if (error) return <ErrorDisplay error={error} onRetry={retryLoad} />;
 
   const PANEL_GAP = 4;
+  const zoneWithoutEffect = climateZoneWithoutEffect(current);
 
   return (
     <Box data-testid="site-detail-page">
@@ -364,6 +370,11 @@ export default function SiteDetailPage() {
             <FormRow>
               <Box>
                 <FormClimateZoneField name="climate_zone" control={control} label={t('pages.sites.climateZone')} helperText={t('pages.sites.climateZoneHelper')} />
+                {zoneWithoutEffect && (
+                  <FormHelperText sx={{ mt: 0, mb: 1 }} data-testid="climate-zone-without-effect">
+                    {t('pages.sites.climateZoneWithoutEffect', { value: zoneWithoutEffect })}
+                  </FormHelperText>
+                )}
                 {/* Grouped directly under the field it fills in — placing it
                     below the whole FormRow would visually associate it with
                     the unrelated area field instead (UI-NFR-008 field grouping). */}

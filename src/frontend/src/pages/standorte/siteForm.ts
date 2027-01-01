@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
 import type { TFunction } from 'i18next';
-import type { ReachThresholds, Site, SiteType, SunClassThresholds, WindowThresholds } from '@/api/types';
+import type { ReachThresholds, Site, SiteCreate, SiteType, SunClassThresholds, WindowThresholds } from '@/api/types';
 import {
   DEFAULT_REACH_THRESHOLDS,
   DEFAULT_SUN_CLASS_THRESHOLDS,
@@ -332,6 +332,38 @@ export function frostDatesToPayload(
         : `${FROST_DATE_YEAR}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
   }
   return payload;
+}
+
+/**
+ * The zone that applies to a site: the structured one, which the server prefers, else what the older `climate_zone`
+ * field holds (a zone, or free text).
+ */
+export function shownClimateZone(site: Pick<Site, 'climate_zone' | 'hardiness_zone'>): string {
+  return site.hardiness_zone || site.climate_zone;
+}
+
+/**
+ * What `climate_zone` holds beside another zone that applies, or `null`: free text, or a zone chosen before #3517,
+ * when a choice in the form had no effect. Shown next to the field, so that nobody loses it unseen.
+ */
+export function climateZoneWithoutEffect(
+  site: Pick<Site, 'climate_zone' | 'hardiness_zone'> | null | undefined,
+): string | null {
+  if (!site?.hardiness_zone || !site.climate_zone || site.climate_zone === site.hardiness_zone) return null;
+  return site.climate_zone;
+}
+
+/**
+ * The zone as the edit sends it: nothing unless the user changed it, so a zone derived from the coordinates stays
+ * derived. A chosen zone replaces text in `climate_zone` only when that text was what the field showed.
+ */
+export function climateZoneToPayload(
+  value: string,
+  site: Pick<Site, 'climate_zone' | 'hardiness_zone'> | null | undefined,
+): Pick<SiteCreate, 'climate_zone' | 'hardiness_zone'> {
+  if (site && value === shownClimateZone(site)) return {};
+  if (!value) return { climate_zone: '', hardiness_zone: null };
+  return site?.hardiness_zone ? { hardiness_zone: value } : { climate_zone: value, hardiness_zone: value };
 }
 
 /** Maps the two coordinate fields to the API `gps_coordinates` tuple (or null). */

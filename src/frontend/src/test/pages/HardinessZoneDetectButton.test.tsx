@@ -75,6 +75,24 @@ describe('HardinessZoneDetectButton', () => {
     expect(onResolved).toHaveBeenCalledOnce();
   });
 
+  it('says that a manually chosen zone is kept instead of reporting a derivation', async () => {
+    mockResolve.mockResolvedValue({
+      site_key: 'site-1',
+      hardiness_zone: '8a',
+      hardiness_zone_source: 'manual',
+      hardiness_zone_resolved_at: null,
+      mean_annual_minimum_c: null,
+      last_frost_date_avg: null,
+      first_frost_date_avg: null,
+      zone: null,
+    });
+    renderButton();
+
+    await userEvent.click(await screen.findByTestId('hardiness-detect-button'));
+
+    expect(await screen.findByText(/8a wurde von Hand gewählt/)).toBeTruthy();
+  });
+
   it('shows an info message and does not reload when no climate data (422)', async () => {
     mockResolve.mockRejectedValue(
       new ApiError({ error_code: 'VALIDATION_ERROR', message: 'no normals' } as never, 422),
