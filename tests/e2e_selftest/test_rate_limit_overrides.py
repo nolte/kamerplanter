@@ -51,6 +51,16 @@ _LEFT_AT_PRODUCTION: dict[str, str] = {
         "(test_req055_public_profile.py, F-42) arrange theirs through the API: two or three calls for each of four "
         "profiles in a run, against 120 an hour and account."
     ),
+    "rate_limit_identity_slug_taken": (
+        "REQ-055 F-39: counts only the answer 'address taken' and profiles without a wished address, per account. The "
+        "cases of test_req055_public_profile.py name a fresh address each."
+    ),
+    "rate_limit_profile_report_slug": (
+        "REQ-055 F-42: 20 reports a day about one address. TC-055-046 reports a profile of its own once per run."
+    ),
+    "rate_limit_profile_report_global": (
+        "REQ-055 F-42: 200 reports a day in the installation. TC-055-046 sends one per run."
+    ),
     "rate_limit_calendar_feed": (
         "No E2E test fetches a feed.ics URL (#2226): test_req015_calendar.py only reads the "
         "issued URL text, the browser never requests it. Calendar clients poll a subscription "
@@ -150,7 +160,10 @@ _LEFT_AT_PRODUCTION: dict[str, str] = {
 
 
 def _limits_gating_a_route() -> set[str]:
-    """Every ``settings.rate_limit_*`` a route decorator applies.
+    """Every ``settings.rate_limit_*`` a route decorator applies, or a router counts by hand.
+
+    By hand (``limits.parse``, ``_count`` of ``public_plants/limits.py``) counts what a decorator cannot: only one kind
+    of answer, or one address for all senders together.
 
     Read from the routers rather than from ``settings``: a setting nothing
     decorates cannot refuse a request, and listing those would pad the inventory
@@ -160,7 +173,8 @@ def _limits_gating_a_route() -> set[str]:
     for path in _API_ROOT.rglob("*.py"):
         text = path.read_text(encoding="utf-8")
         for match in re.finditer(
-            r"@limiter\.(?:shared_)?limit\(\s*settings\.(rate_limit_[a-z_]+)", text
+            r"(?:@limiter\.(?:shared_)?limit|\b_count|\bparse(?:_rate_limit)?)\(\s*settings\.(rate_limit_[a-z_]+)",
+            text,
         ):
             found.add(match.group(1))
     return found

@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 
+import pytest
 from arango.database import StandardDatabase
 from fastapi.testclient import TestClient
 from httpx import Response
@@ -58,3 +60,20 @@ def whole(response: Response) -> tuple[int, dict[str, str], bytes]:
     """Everything a stranger can compare."""
     headers = {name: value for name, value in response.headers.items() if name not in _OF_THE_REQUEST}
     return response.status_code, headers, response.content
+
+
+def accesses(db: StandardDatabase, monkeypatch: pytest.MonkeyPatch, ask: Callable[[], object]) -> list[tuple[str, ...]]:
+    """What ``ask`` sends to the database: each query by its text, each document read by its collection."""
+    sent: list[tuple[str, ...]] = []
+    connection = type(db._conn)
+    send = connection.send_request
+
+    def noted(self: Any, request: Any) -> Any:
+        query = request.data.get("query", "") if isinstance(request.data, dict) else ""
+        sent.append((request.method, *request.endpoint.split("/")[1:4], query))
+        return send(self, request)
+
+    with monkeypatch.context() as listening:
+        listening.setattr(connection, "send_request", noted)
+        ask()
+    return sent

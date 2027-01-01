@@ -443,9 +443,12 @@ class TestTheRouteOperand:
         its ``…/report`` are called by ``PublicPlantPage`` and ``ProfileReportDialog``; the three routes of
         ``/admin/plant-profiles`` by ``PlantProfileModerationCard``. ``…/identity/share-link`` and ``…/identity/link/
         rotate`` are consumed from F-43 on.
+
+        +2 (2027-01-01, F-42): ``GET /public/plants/{address}/{more}`` and ``/public/media/{opaque}/{more}`` refuse an
+        address with more behind it, which the framework would redirect. Nobody is meant to call them.
         """
         app = checker.load_app(REPO_ROOT / "src" / "backend")
-        assert len(checker.collect_operations(app)) == 965
+        assert len(checker.collect_operations(app)) == 967
 
     def test_it_reads_the_gate_from_the_factory_not_the_closure(self) -> None:
         """Every guard in ``app/common/auth.py`` returns a closure named ``_check``.

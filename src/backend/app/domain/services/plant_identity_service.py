@@ -171,22 +171,25 @@ class PlantIdentityService:
     def public_page(self, slug: str, token: str | None) -> PublicPage | None:
         """What somebody who is not signed in sees at ``slug``, or ``None`` for everybody's reason (PS-SEC-010).
 
-        An address that cannot be one, or has no profile, takes the same way through the projection.
+        Whether there is anything to see is decided first, with the same reads for every address. Names, photos and
+        members are loaded only for a page that is shown: their time would tell that there is a profile.
         """
+        projection = self._projection  # reads the period of the switch: before a record that cannot be read ends this
         row = self._repo.get_by_address(slug)
-        source = _NOBODY
-        if row is not None:
-            plant = self._own_plant(row.identity.plant_instance_key or "", row.identity.tenant_key)
-            names = self._names(row.identity, plant)
-            source = self._source(row, plant, names, self._withheld_names(row.identity, names.own))
+        source = self._decisive(row) if row is not None else _NOBODY
         identity = source.identity
-        profile = self._projection.profile(source)
+        is_open = projection.is_open(source)
         secret = identity.unlisted_access_token or ""
         has_secret = hmac.compare_digest(secret.encode(), (token or "").encode()) and bool(secret)
         is_unlisted = source.visibility != IdentityVisibility.PUBLIC
         has_moved = slug != identity.public_slug
         leads_on = PlantIdentityEngine.leads_on(identity, slug, now=now_utc())
-        if profile is None or (is_unlisted and not has_secret) or (has_moved and not leads_on):
+        if row is None or not is_open or (is_unlisted and not has_secret) or (has_moved and not leads_on):
+            return None
+        plant = self._own_plant(identity.plant_instance_key or "", identity.tenant_key)
+        names = self._names(identity, plant)
+        profile = projection.profile(self._source(row, plant, names, self._withheld_names(identity, names.own)))
+        if profile is None:
             return None
         return PublicPage(
             profile=profile,
@@ -203,22 +206,18 @@ class PlantIdentityService:
         """The photo behind a public address and the size it is shown in, or ``None`` for everybody else's reason.
 
         Everything is decided now and by the projection: whether the profile can be seen, at which level, and whether
-        it shows this photo in this place. An address that was not made here is refused without a look at the database.
+        it shows this photo in this place. The photo itself is looked up only then. An address that was not made here
+        is refused without a look at the database: that tells only that nobody has ever been given it.
         """
         image = self._projection.image_at(address)
         row = self._repo.get_in_open_garden(image.identity_key) if image else None
         if image is None or row is None:
             return None
-        photos = self._photos(row.identity)
-        source = ProjectionSource(
-            row.identity,
-            visibility=self._view(row).effective_visibility,
-            is_regulated=self._is_regulated(row),
-            photos=self._keys_of(photos),
-        )
+        source = replace(self._decisive(row), photos=frozenset({image.attachment_id}))
         if not self._projection.shows_image(source, image):
             return None
-        return next(photo for photo in photos if photo.key == image.attachment_id), image.size
+        photo = next((photo for photo in self._photos(row.identity) if photo.key == image.attachment_id), None)
+        return (photo, image.size) if photo is not None else None
 
     def list_window(
         self,
@@ -589,13 +588,20 @@ class PlantIdentityService:
         unanswered = {field: name for field, name in own.items() if text_digest(name) not in identity.checked_names}
         return frozenset(finding.field for finding in self._findings(identity, unanswered))
 
+    def _decisive(self, row: IdentityRow) -> ProjectionSource:
+        """What decides whether the profile is shown, without anything that is shown."""
+        return ProjectionSource(
+            row.identity, visibility=self._view(row).effective_visibility, is_regulated=self._is_regulated(row)
+        )
+
     def _source(
         self, row: IdentityRow, plant: PlantInstance, names: _Names, withheld: Collection[str]
     ) -> ProjectionSource:
+        decisive = self._decisive(row)
         return ProjectionSource(
-            identity=row.identity,
-            visibility=self._view(row).effective_visibility,
-            is_regulated=self._is_regulated(row),
+            row.identity,
+            visibility=decisive.visibility,
+            is_regulated=decisive.is_regulated,
             scientific_name=None if "scientific_name" in withheld else row.scientific_name,
             common_name=None if "common_name" in withheld else names.common_name,
             cultivar_name=None if "cultivar" in withheld else names.cultivar,

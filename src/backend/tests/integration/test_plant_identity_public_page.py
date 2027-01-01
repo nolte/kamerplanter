@@ -16,12 +16,17 @@ from app.data_access.arango import collections as col
 from app.data_access.arango.membership_repository import ArangoMembershipRepository
 from app.data_access.arango.plant_identity_repository import ArangoPlantIdentityRepository
 from app.data_access.arango.plant_instance_repository import ArangoPlantInstanceRepository
+from app.data_access.arango.public_profile_switch_repository import (
+    SWITCH_KEY,
+    ArangoPublicProfileSwitchRepository,
+)
 from app.data_access.arango.species_repository import ArangoSpeciesRepository
+from app.domain.services.public_profile_switch import PublicProfileSwitch
 from app.main import app
 from tests.support.arango_integration import run_database_name
 from tests.support.plant_identity_http import Garden
-from tests.support.plant_identity_public import DATA, PAGE, SentMail, visitor, whole
-from tests.support.plant_identity_world import PERIOD, A, audit, lay_out, profile_of, put
+from tests.support.plant_identity_public import DATA, PAGE, SentMail, accesses, visitor, whole
+from tests.support.plant_identity_world import PERIOD, A, B, audit, lay_out, profile_of, put
 from tests.support.seed_boot import create_database
 
 pytestmark = pytest.mark.usefixtures("arango_db")
@@ -228,6 +233,74 @@ def test_every_no_is_the_same_answer(db, garden, monkeypatch) -> None:
         assert head[:2] == get[:2], "HEAD says what GET says"
     for place, address in product(PLACES, ("mona", f"liselotte~{secret}")):  # nothing else kept them away
         assert visitor(db).get(f"{place}{address}").status_code == 200
+
+
+REPORT = {"reason": "spam", "message": "Wirbt"}
+
+
+def test_every_no_costs_the_same_reads(db, garden, monkeypatch) -> None:
+    """PS-SEC-010: as many reads of the same kind, so that not even the time tells whether there is a profile."""
+    _share(garden, avatar_attachment_id=None)
+    _share(garden, "p2", "unlisted", "lisa")
+    garden.call("PUT", "p2", "/slug", public_slug="liselotte")
+    _share(garden, "p3", "public", "moved")
+    garden.call("PUT", "p3", "/slug", public_slug="current")
+    db.collection(col.SYSTEM_META).insert({"_key": SWITCH_KEY, "period": PERIOD}, overwrite=True)
+    secret = _token(db, "p2")
+    costs: dict[str, list[tuple[str, ...]]] = {}
+
+    def ask(why: str, *addresses: str, enabled: bool = True) -> None:
+        switch = PublicProfileSwitch(ArangoPublicProfileSwitchRepository(db), enabled=enabled)
+        client = visitor(db, period=switch.period)
+        for place, address in product(PLACES, addresses):
+            answers = []
+            costs[f"{why}: {place}{address}"] = accesses(
+                db, monkeypatch, lambda p=place, a=address, to=answers: to.append(client.get(f"{p}{a}").status_code)
+            )
+            assert answers == [404], (why, place, address)
+        for address in addresses:
+            answers = []
+            costs[f"{why}: report of {address}"] = accesses(
+                db,
+                monkeypatch,
+                lambda a=address, to=answers: to.append(client.post(f"{DATA}{a}/report", json=REPORT).status_code),
+            )
+            assert answers == [202], (why, address)
+
+    monkeypatch.setattr(settings, "operator_contact_email", "operator@example.org")
+    monkeypatch.setattr(settings, "email_adapter", "smtp")
+    ask("nothing there", "nobody", f"nobody~{secret}", "UPPER")
+    ask("no or wrong secret", "liselotte", "liselotte~wrong", "lisa", "lisa~wrong")
+    ask("switched off", "mona", f"liselotte~{secret}", "moved", "nobody", enabled=False)
+    for why, fields in {
+        "internal": {"visibility": "internal"},
+        "blocked": {"status": "suspended", "status_reason": "operator"},
+        "another period": {"level_chosen_in": "an-earlier-one"},
+        "deleted": {"status": "deleted", "deleted_at": datetime.now(UTC).isoformat(), "plant_instance_key": None},
+        "without its plant": {"plant_instance_key": "gone_"},
+        "unreadable": {"visibility": "nonsense"},
+    }.items():
+        before = {plant: profile_of(db, plant) for plant in ("p1", "p2", "p3")}
+        for plant, stored in before.items():
+            changed = {name: f"{value}{plant}" if value == "gone_" else value for name, value in fields.items()}
+            db.collection(col.PLANT_IDENTITIES).update({"_key": stored["_key"], **changed}, keep_none=False)
+        ask(why, "mona", f"liselotte~{secret}", f"lisa~{secret}", "moved", "current")
+        for stored in before.values():
+            db.collection(col.PLANT_IDENTITIES).replace(stored, check_rev=False)
+    for why, collection, fields in (
+        ("garden suspended", col.TENANTS, {"_key": A, "status": "suspended"}),
+        ("cannabis", col.PLANT_INSTANCES, {"_key": "p1", "species_key": "hemp"}),
+        ("plant of another garden", col.PLANT_INSTANCES, {"_key": "p1", "tenant_key": B}),
+    ):
+        before = db.collection(collection).get(fields["_key"])
+        db.collection(collection).update(fields)
+        ask(why, "mona")
+        db.collection(collection).replace(before, check_rev=False)
+    assert visitor(db).get(f"{DATA}mona").status_code == 200, "nothing else kept it away"
+
+    expected = costs[f"nothing there: {DATA}nobody"]
+    assert [row[:3] for row in expected if row[-1]] == [("post", "_api", "cursor")], "one query"
+    assert {why: cost for why, cost in costs.items() if cost != expected} == {}
 
 
 STATUSES = ("active", "paused", "archived", "suspended")
@@ -585,6 +658,8 @@ def test_a_report_is_bounded(db, garden, reports, body) -> None:
     _share(garden)
     answers = [visitor(db, mail=reports).post(f"{DATA}{slug}/report", json=body) for slug in ("mona", "nobody")]
     assert {answer.status_code for answer in answers} == {422}
+    there, nowhere = ({key: answer.json()[key] for key in ("error_code", "message", "details")} for answer in answers)
+    assert there == nowhere
     assert reports.sent == []
 
 
@@ -599,6 +674,69 @@ def test_reports_are_limited_alike_for_every_address(db, garden, reports, limits
         limiter.reset()
         got = [client.post(f"{DATA}{slug}/report", json={"reason": "spam"}).status_code for _ in range(3)]
         assert got == [202, 202, 429]
+
+
+def test_the_answer_to_a_report_ends_the_connection(db, garden, reports) -> None:
+    """The mail goes out after it: on a kept connection the next request would wait, and tell that there is one."""
+    _share(garden)
+    for slug in ("mona", "nobody"):
+        answer = visitor(db, mail=reports).post(f"{DATA}{slug}/report", json=REPORT)
+        assert (answer.status_code, answer.headers["connection"]) == (202, "close"), slug
+
+
+def test_nothing_the_sender_typed_stands_above_the_warning(db, garden, reports) -> None:
+    _share(garden)
+    body = {"reason": "spam", "message": "Schau", "post_url": "https://example.org/sign-in"}
+    assert visitor(db, mail=reports).post(f"{DATA}mona/report", json=body).status_code == 202
+    ((_, _, text),) = reports.sent
+    above, warning, below = text.partition("It is not checked")
+    assert warning
+    assert not any(typed in above for typed in ("example.org/sign-in", "Schau"))
+    assert "> Schau" in below.splitlines()
+    assert [line for line in below.splitlines() if "example.org/sign-in" in line] == [
+        "> Concerns: https://example.org/sign-in"
+    ]
+
+
+def test_the_operator_hears_once_that_no_more_reports_are_taken(db, garden, reports, limits) -> None:
+    limits(rate_limit_profile_report_global="2/day")
+    client = visitor(db, mail=reports)
+    with capture_logs() as logs:
+        got = [client.post(f"{DATA}nobody/report", json={"reason": "spam"}).status_code for _ in range(4)]
+    assert got == [202, 202, 429, 429]
+    told = [line for line in logs if line["event"] == "profile_reports_used_up"]
+    assert [line["log_level"] for line in told] == ["warning"]
+    assert not any(word in str(told) for word in ("nobody", "testclient"))
+
+
+# ── Longer addresses ──────────────────────────────────────────────────
+
+LONGER = ("/", "//", "/more", "/more/")
+
+
+def test_a_longer_address_is_a_no_and_never_a_redirect(db, garden) -> None:
+    """The framework would redirect to ``http://``, with the secret part and the ``Host`` the client sent."""
+    _share(garden)
+    _share(garden, "p2", "unlisted", "lisa")
+    client, token = visitor(db), _token(db, "p2")
+    for method, place in product(METHODS, PLACES):
+        no = whole(client.request(method, f"{place}nobody"))
+        for address, more in product(("mona", "nobody", f"lisa~{token}"), LONGER):
+            asked = client.request(method, f"{place}{address}{more}", headers={"Host": "evil.example"})
+            assert whole(asked) == no, (method, place, address, more)
+    for more in ("/", "//"):
+        for asked in (
+            client.post(f"{DATA}mona/report{more}", json=REPORT),
+            client.get(f"/api/v1/public/media/abc{more}"),
+        ):
+            assert (asked.status_code, "location" in asked.headers) in ((404, False), (405, False)), more
+
+
+@pytest.mark.parametrize("url", [f"{DATA}mona/", f"{PAGE}mona/", "/api/v1/public/media/abc/"])
+def test_a_longer_address_counts_like_any_other(db, garden, limits, url) -> None:
+    limits(social_public_rate_limit="2/minute")
+    client = visitor(db)
+    assert [client.get(url).status_code for _ in range(3)] == [404, 404, 429]
 
 
 # ── Other web sites ───────────────────────────────────────────────────

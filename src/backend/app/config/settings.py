@@ -4,6 +4,7 @@ from collections.abc import Mapping
 from typing import Annotated, Literal
 from urllib.parse import urlsplit
 
+from limits import parse_many
 from pydantic import AliasChoices, BaseModel, Field, SecretStr, ValidationError, ValidationInfo, field_validator
 from pydantic_settings import BaseSettings
 
@@ -649,6 +650,32 @@ class Settings(BaseSettings):
     #: loosen it. Loopback, link-local, reserved and metadata addresses stay
     #: refused regardless.
     apprise_allow_private_targets: bool | None = None
+
+    @field_validator("social_public_profiles_enabled", mode="before")
+    @classmethod
+    def _an_empty_switch_is_not_set(cls, value: object) -> object:
+        """Compose hands on a variable nobody set as an empty text: the deployment mode decides then."""
+        return None if isinstance(value, str) and not value.strip() else value
+
+    @field_validator(
+        "social_public_rate_limit",
+        "social_public_rate_limit_global",
+        "rate_limit_profile_report",
+        "rate_limit_profile_report_slug",
+        "rate_limit_profile_report_global",
+        "rate_limit_identity_slug_taken",
+    )
+    @classmethod
+    def _a_limit_counted_by_hand_can_be_counted(cls, value: str) -> str:
+        """Refuse at load what ``limits`` cannot parse: no route decorator reads these limits at the start.
+
+        Without this every request would fail. A second limit after ``;`` would be dropped in silence.
+        """
+        parsed = parse_many(value)
+        if len(parsed) != 1 or parsed[0].amount < 1:
+            msg = 'must be one limit of at least 1, like "60/minute"'
+            raise ValueError(msg)
+        return value
 
     @field_validator("operator_contact_email")
     @classmethod

@@ -101,7 +101,14 @@ class PublicProjectionEngine:
         The caller says which level applies; a profile of a regulated species, a blocked one and one of an installation
         without public profiles are not shown at any level.
         """
-        return self._profile(source) if self._is_open(source) else None
+        return self._profile(source) if self.is_open(source) else None
+
+    def is_open(self, source: ProjectionSource) -> bool:
+        """Whether the profile is shown to anybody outside its garden. It needs no name and no photo."""
+        restriction = None if self._public_profiles_enabled else VisibilityRestriction.PUBLIC_PROFILES_DISABLED
+        if source.is_regulated:
+            restriction = VisibilityRestriction.REGULATED_SPECIES
+        return restriction is None and source.visibility in _SHOWN_LEVELS and source.identity.status in _SHOWN_STATUSES
 
     def image_at(self, address: str) -> PublicImage | None:
         """What a public address was made for. Whether it is shown, and whether it exists, is not known yet."""
@@ -109,7 +116,7 @@ class PublicProjectionEngine:
 
     def shows_image(self, source: ProjectionSource, image: PublicImage) -> bool:
         """Whether ``profile`` would show exactly this picture now: same profile, epoch, photo, place and size."""
-        return self._is_open(source) and image in (self._avatar(source), self._header(source))
+        return self.is_open(source) and image in (self._avatar(source), self._header(source))
 
     def event(
         self,
@@ -128,7 +135,7 @@ class PublicProjectionEngine:
         garden's: it decides the day. Whoever sorts, pages or counts events must do so by ``occurred_on``: the exact
         day behind it must not come back through an order or a cursor.
         """
-        if not self._is_open(source) or event.visibility != EventVisibility.PUBLIC:
+        if not self.is_open(source) or event.visibility != EventVisibility.PUBLIC:
             return None
         if event.source_deleted_at is not None or event.aggregated_into is not None:
             return None
@@ -147,12 +154,6 @@ class PublicProjectionEngine:
             caption=texts.caption if self._may_show("caption", SOURCE_TEXT_CLASSES, released) else None,
             details=details,
         )
-
-    def _is_open(self, source: ProjectionSource) -> bool:
-        restriction = None if self._public_profiles_enabled else VisibilityRestriction.PUBLIC_PROFILES_DISABLED
-        if source.is_regulated:
-            restriction = VisibilityRestriction.REGULATED_SPECIES
-        return restriction is None and source.visibility in _SHOWN_LEVELS and source.identity.status in _SHOWN_STATUSES
 
     # ── For the garden itself ─────────────────────────────────────────
 

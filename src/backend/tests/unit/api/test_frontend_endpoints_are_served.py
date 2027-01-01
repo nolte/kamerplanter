@@ -85,7 +85,11 @@ def test_the_mount_prefixes_survived_the_walk() -> None:
 
     tenant_scoped = [path for _method, path in mounted if path.startswith("/api/v1/t/{}")]
     assert len(tenant_scoped) > 400, "the mount prefixes were lost — the walk is reading route.path again"
-    assert all(path.startswith("/api") for _method, path in mounted if "health" not in path and "docs" not in path)
+    outside = {path for _method, path in mounted if not path.startswith("/api")}
+    # The page of a public plant profile is read by people and messengers, not by the frontend's API client
+    # (REQ-055 §23.6). Named one by one: a route that lost its prefix still shows up here.
+    outside -= {"/p/{}", "/p/{}/{}"}
+    assert {path for path in outside if "health" not in path and "docs" not in path} == set()
 
 
 def test_no_call_site_is_silently_skipped() -> None:

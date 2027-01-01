@@ -410,14 +410,16 @@ class PlantIdentityEngine:
         """The operator blocks the profile (§9.5). Its chosen level stays; its picture addresses end."""
         if identity.status not in (IdentityStatus.ACTIVE, IdentityStatus.PAUSED, IdentityStatus.ARCHIVED):
             raise IdentityInvalidTransitionError(identity.status, IdentityStatus.SUSPENDED)
-        change = cls._to_status(identity, IdentityStatus.SUSPENDED, IdentityStatusReason.OPERATOR)
+        remembering = cls._with(identity, {"status_before_block": identity.status})
+        change = cls._to_status(remembering, IdentityStatus.SUSPENDED, IdentityStatusReason.OPERATOR)
         return cls._by_operator(change, reason)
 
     @classmethod
     def release(cls, identity: PlantIdentity, reason: ProfileReleaseReason, *, plant_removed: bool) -> IdentityChange:
         """The operator lifts the block: at the profile, or at what is left of a deleted one (PS-PI-017).
 
-        A profile whose plant left the garden meanwhile goes to the archive. Who sees it is what the garden chose.
+        It is what it was before the block: one the garden had paused stays paused. A profile whose plant left the
+        garden meanwhile goes to the archive. Who sees it is what the garden chose.
         """
         if cls.is_block_marker(identity):
             lifted = cls._with(identity, {"status_reason": None})
@@ -428,8 +430,14 @@ class PlantIdentityEngine:
         if plant_removed:
             change = cls._to_status(identity, IdentityStatus.ARCHIVED, IdentityStatusReason.PLANT_REMOVED)
         else:
-            change = cls._to_status(identity, IdentityStatus.ACTIVE, None)
-        return cls._by_operator(change, reason)
+            before = identity.status_before_block or IdentityStatus.ACTIVE
+            change = cls._to_status(
+                identity, before, None if before == IdentityStatus.ACTIVE else IdentityStatusReason.USER
+            )
+        return cls._by_operator(
+            IdentityChange(cls._with(change.identity, {"status_before_block": None}), change.action, change.details),
+            reason,
+        )
 
     @staticmethod
     def is_block_marker(identity: PlantIdentity) -> bool:

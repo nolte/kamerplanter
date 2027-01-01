@@ -8,6 +8,7 @@ from app.common.enums import IdentityStatus, IdentityVisibility
 from app.common.types import PlantIdentityKey, PlantInstanceKey, TenantKey, UserKey
 from app.domain.models.attachment import Attachment
 from app.domain.models.plant_identity import IdentityChange, IdentityRow, PlantIdentity
+from app.domain.models.security_audit import SecurityAuditEntry
 
 
 class IPlantIdentityRepository(ABC):
@@ -91,8 +92,11 @@ class IPlantIdentityRepository(ABC):
         change: Callable[[PlantIdentity, bool], IdentityChange],
         *,
         actor_key: UserKey,
-    ) -> PlantIdentity:
+        audit: Callable[[PlantIdentity, IdentityChange], SecurityAuditEntry],
+    ) -> tuple[PlantIdentity, SecurityAuditEntry]:
         """Apply ``change`` to a profile or tombstone of any garden. It gets whether the plant has left the garden.
+
+        ``audit`` builds the row of the security log, which is written in the same transaction: both, or neither.
 
         For the platform admin only, who blocks and releases and changes nothing else (PS-SEC-012).
 

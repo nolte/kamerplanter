@@ -159,6 +159,8 @@ class PlantIdentity(BaseModel):
 
     status: IdentityStatus = IdentityStatus.ACTIVE
     status_reason: IdentityStatusReason | None = None
+    #: While the platform blocks the profile: where lifting the block returns to.
+    status_before_block: IdentityStatus | None = None
 
     created_by: UserKey | None = None
     created_at: datetime | None = None

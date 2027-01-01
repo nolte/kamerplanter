@@ -16,7 +16,6 @@ from app.api.v1.public_plants.limits import may_read, spend_public_read, spend_r
 from app.api.v1.public_plants.schemas import ProfileReportAccepted, ProfileReportCreate, PublicPlantResponse
 from app.api.v1.public_plants.shell import APP_MARKER, SHELL_CSP, shell_page
 from app.common.dependencies import get_public_profile_service
-from app.common.enums import ProfileReportReason
 from app.common.exceptions import ReportsUnavailableError
 from app.config.settings import settings
 from app.domain.models.public_projection import PublicPage
@@ -75,7 +74,7 @@ def get_public_plant(
     """
     page = service.page(*_parts(address, t))
     if page is None:
-        return JSONResponse(_NOT_FOUND, status_code=status.HTTP_404_NOT_FOUND, headers=_NOT_FOUND_HEADERS)
+        return _not_found()
     if page.has_moved:
         return _moved(f"/api/v1/public/plants/{page.address}", page)
     answer = PublicPlantResponse(
@@ -92,6 +91,14 @@ def get_public_plant(
     if if_none_match_hits(request.headers.get("if-none-match"), etag):
         return Response(status_code=status.HTTP_304_NOT_MODIFIED, headers=headers)
     return Response(body, media_type="application/json", headers=headers)
+
+
+@router.head("/{address}/{more:path}", include_in_schema=False, dependencies=[Depends(spend_public_read)])
+@router.get("/{address}/{more:path}", include_in_schema=False, dependencies=[Depends(spend_public_read)])
+def refuse_longer_address() -> Response:
+    """Also an address with a slash at its end, which the framework would redirect: to ``http://``, with the secret
+    part, and to the ``Host`` the client named."""
+    return _not_found()
 
 
 @router.post(
@@ -118,11 +125,14 @@ def report_public_plant(
     Nothing about the sender is stored.
     """
     response.headers.update({**_NO_REFERRER, "Cache-Control": "no-store"})
+    # The mail goes out after the answer. On a kept connection the next request would wait for it, and tell by that
+    # whether there is a profile.
+    response.headers["Connection"] = "close"
     if not settings.profile_reports_enabled():
         raise ReportsUnavailableError
     slug, token = _parts(address, None)
     spend_report(request, slug)
-    report = ProfileReport(reason=ProfileReportReason(body.reason), message=body.message, post_url=body.post_url)
+    report = ProfileReport(reason=body.reason, message=body.message, post_url=body.post_url)
     background_tasks.add_task(service.deliver_report, slug, token, report)
     return ProfileReportAccepted()
 
@@ -133,15 +143,29 @@ def get_public_page(
     request: Request, address: Address, service: PublicProfileService = Depends(get_public_profile_service)
 ) -> Response:
     """What a messenger reads for its link preview; a browser goes on into the app (``shell.py``)."""
-    leads_on = APP_MARKER not in request.query_params
     if not may_read(request):
-        return _shell(None, status.HTTP_429_TOO_MANY_REQUESTS, _NOT_FOUND_HEADERS, leads_on=leads_on)
+        return _no_page(request, status.HTTP_429_TOO_MANY_REQUESTS)
     page = service.page(*_parts(address, None))
     if page is None:
-        return _shell(None, status.HTTP_404_NOT_FOUND, _NOT_FOUND_HEADERS, leads_on=leads_on)
+        return _no_page(request, status.HTTP_404_NOT_FOUND)
     if page.has_moved:
         return _moved(f"/p/{page.address}", page)
-    return _shell(page, status.HTTP_200_OK, _page_headers(page), leads_on=leads_on)
+    return _shell(page, status.HTTP_200_OK, _page_headers(page), leads_on=APP_MARKER not in request.query_params)
+
+
+@page_router.head("/{address}/{more:path}")
+@page_router.get("/{address}/{more:path}")
+def refuse_longer_page(request: Request) -> Response:
+    """Like :func:`refuse_longer_address`."""
+    return _no_page(request, status.HTTP_404_NOT_FOUND if may_read(request) else status.HTTP_429_TOO_MANY_REQUESTS)
+
+
+def _not_found() -> Response:
+    return JSONResponse(_NOT_FOUND, status_code=status.HTTP_404_NOT_FOUND, headers=_NOT_FOUND_HEADERS)
+
+
+def _no_page(request: Request, status_code: int) -> Response:
+    return _shell(None, status_code, _NOT_FOUND_HEADERS, leads_on=APP_MARKER not in request.query_params)
 
 
 def _shell(page: PublicPage | None, status_code: int, headers: dict[str, str], *, leads_on: bool) -> Response:

@@ -29,3 +29,28 @@ def test_a_report_link_only_where_a_report_arrives(monkeypatch, address, adapter
 def test_the_address_of_the_operator_is_one_address(address) -> None:
     with pytest.raises(ValidationError):
         type(settings).model_validate({**settings.model_dump(), "operator_contact_email": address})
+
+
+LIMITS = (
+    "social_public_rate_limit",
+    "social_public_rate_limit_global",
+    "rate_limit_profile_report",
+    "rate_limit_profile_report_slug",
+    "rate_limit_profile_report_global",
+    "rate_limit_identity_slug_taken",
+)
+
+
+@pytest.mark.parametrize("name", LIMITS)
+@pytest.mark.parametrize("value", ["", "60", "sixty/minute", "60/fortnight", "0/minute", "60/minute;5/second"])
+def test_a_limit_nobody_can_count_refuses_the_start(name, value) -> None:
+    """These are counted by hand, so no route reads them at the start: every request would fail instead."""
+    with pytest.raises(ValidationError, match=name):
+        type(settings).model_validate({**settings.model_dump(), name: value})
+
+
+@pytest.mark.parametrize("value", ["", "  "])
+def test_an_empty_switch_is_one_nobody_set(value) -> None:
+    """Compose hands on a variable that is not set as an empty text."""
+    loaded = type(settings).model_validate({**settings.model_dump(), "social_public_profiles_enabled": value})
+    assert loaded.social_public_profiles_enabled is None

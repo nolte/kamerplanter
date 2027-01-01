@@ -35,7 +35,11 @@ ProfileKey = Annotated[str, Path(description="Key of the profile, from the list.
 @router.get("", response_model=list[ModeratedProfileResponse], summary="List blocked plant profiles, or find one")
 def list_moderated_profiles(
     address: Annotated[
-        str | None, Query(max_length=100, description="Only the profile at this address, blocked or not.")
+        str | None,
+        Query(
+            max_length=100,
+            description="Only the profile at this address, blocked or not. Capital letters count as small ones.",
+        ),
     ] = None,
     pagination: PaginationParams = Depends(get_pagination),
     _user: User = Depends(require_platform_admin),
@@ -84,9 +88,9 @@ def release_profile(
     client_ip: str | None = Depends(resolve_client_ip),
     service: PlantProfileModerationService = Depends(get_plant_profile_moderation_service),
 ) -> ModeratedProfileResponse:
-    """The profile is active again, or in the archive when its plant left the garden, at the level the garden chose.
-    When the garden deleted it, the next profile of the same plant starts unblocked. Platform admin only, with a
-    step-up (not in light mode).
+    """The profile is what it was before the block (active, paused or archived), at the level the garden chose. When
+    its plant left the garden meanwhile, it is archived. When the garden deleted it, the next profile of the same
+    plant starts unblocked. Platform admin only, with a step-up (not in light mode).
     """
     return profile_to_moderate(service.release(key, body.reason, _request(user, body, via_api_key, client_ip)))
 

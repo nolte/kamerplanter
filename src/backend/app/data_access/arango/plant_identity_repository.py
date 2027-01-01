@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import time
-from collections.abc import Callable, Collection
+from collections.abc import Callable, Collection, Iterable
 from dataclasses import replace
 from datetime import datetime, timedelta
 from typing import Any, cast
@@ -38,6 +38,7 @@ from app.data_access.arango.plant_identity_lifecycle import (
     write_audit,
 )
 from app.data_access.arango.query_builder import aql_field, instant_prefilter_bound
+from app.data_access.arango.security_audit_repository import ArangoSecurityAuditRepository
 from app.data_access.arango.tenant_scope import readable_or_null
 from app.data_access.arango.transactions import StreamTransaction, lock_timeout_as_conflict, stream_transaction
 from app.domain.engines.plant_identity_engine import TOMBSTONE_DAYS, PlantIdentityEngine
@@ -51,6 +52,7 @@ from app.domain.models.plant_identity import (
     PlantIdentity,
 )
 from app.domain.models.privacy import ANONYMIZED_MARKER
+from app.domain.models.security_audit import SecurityAuditEntry
 from app.domain.models.tenant import Tenant
 
 _ENTITY = "plant_identity"
@@ -60,17 +62,29 @@ _PURGE_BATCH = 500
 _PURGE_ATTEMPTS = 5
 _PURGE_PAUSE_SECONDS = 0.2
 
-#: Read with a profile: what decides whether its plant is of a regulated species, as this garden may read it.
-_WITH_PLANT = f"""
+#: Read with a profile ``i``: what decides whether its plant is of a regulated species, as this garden may read it.
+_PLANT_OF_PROFILE = f"""
   LET plant = DOCUMENT(@@plants, i.plant_instance_key)
   LET stored_species = plant == null ? null : DOCUMENT(@@species, plant.species_key)
   LET species = {readable_or_null(doc_var="stored_species")}
-  RETURN {{
+"""
+_ROW = """{
     identity: i,
     scientific_name: species.scientific_name,
     other_names: APPEND(species.common_names || [], species.synonyms || []),
     plant_removed: plant == null OR plant.removed_on != null
-  }}
+  }"""
+_WITH_PLANT = f"""
+  {_PLANT_OF_PROFILE}
+  RETURN {_ROW}
+"""
+
+#: All that decides whether a stranger may see the profile ``i``, in one read that is the same whether there is one or
+#: not (PS-SEC-010). The garden is the one of the profile: a stranger has none.
+_TO_A_STRANGER = f"""
+  LET garden = DOCUMENT(@@tenants, i.tenant_key)
+  {_PLANT_OF_PROFILE.replace("@tenant_key", "i.tenant_key")}
+  RETURN {{garden, is_own_plant: plant.tenant_key == i.tenant_key, row: {_ROW}}}
 """
 
 _FOR_PLANT = f"""
@@ -117,7 +131,9 @@ FOR i IN @@identities
 _HAS_ONE = "FOR i IN @@identities FILTER i.plant_instance_key == @plant_key LIMIT 1 RETURN 1"
 
 #: Every address is held by one profile or tombstone at most: the index over ``held_slugs`` is unique.
-_HOLDER = "FOR i IN @@identities FILTER @slug IN i.held_slugs[*] LIMIT 1 RETURN i._key"
+_BY_ADDRESS = "FOR i IN @@identities FILTER @slug IN i.held_slugs[*] LIMIT 1 RETURN i"
+_AT_ADDRESS = f"LET i = FIRST({_BY_ADDRESS}) {_TO_A_STRANGER}"
+_BY_KEY = f"LET i = FIRST(FOR p IN @@identities FILTER p._key == @identity_key RETURN p) {_TO_A_STRANGER}"
 
 #: The profiles the operator blocks, in both forms: the living profile, and what is left of a deleted one (PS-PI-017).
 _BLOCKED = """
@@ -260,17 +276,19 @@ class ArangoPlantIdentityRepository(IPlantIdentityRepository):
         return self._read(self._db, plant_key, tenant_key)[0]
 
     def get_by_address(self, slug: str) -> IdentityRow | None:
-        holder = self._holder_of(slug)
-        return self.get_in_open_garden(holder) if holder is not None else None
+        bind_vars: dict[str, Any] = {
+            "@identities": col.PLANT_IDENTITIES,
+            "@plants": col.PLANT_INSTANCES,
+            "@species": col.SPECIES,
+            "@tenants": col.TENANTS,
+            "slug": slug,
+        }
+        return _for_a_stranger(cast(Cursor, self._db.aql.execute(_AT_ADDRESS, bind_vars=bind_vars)))
 
     def find_by_address(self, slug: str) -> PlantIdentity | None:
-        holder = self._holder_of(slug)
-        stored = get_document(self._db.collection(col.PLANT_IDENTITIES), holder) if holder is not None else None
-        return PlantIdentity.model_validate(stored) if stored is not None else None
-
-    def _holder_of(self, slug: str) -> str | None:
         bind_vars: dict[str, Any] = {"@identities": col.PLANT_IDENTITIES, "slug": slug}
-        return next(iter(cast(Cursor, self._db.aql.execute(_HOLDER, bind_vars=bind_vars))), None)
+        stored = next(iter(cast(Cursor, self._db.aql.execute(_BY_ADDRESS, bind_vars=bind_vars))), None)
+        return PlantIdentity.model_validate(stored) if stored is not None else None
 
     def list_blocked(self, *, offset: int, limit: int) -> list[PlantIdentity]:
         bind_vars: dict[str, Any] = {
@@ -287,14 +305,14 @@ class ArangoPlantIdentityRepository(IPlantIdentityRepository):
         ]
 
     def get_in_open_garden(self, identity_key: PlantIdentityKey) -> IdentityRow | None:
-        stored = get_document(self._db.collection(col.PLANT_IDENTITIES), identity_key)
-        if stored is None or stored.get("plant_instance_key") is None:
-            return None
-        garden = get_document(self._db.collection(col.TENANTS), stored["tenant_key"])
-        if garden is None or not Tenant.model_validate(garden).is_active:
-            return None
-        row = self._read(self._db, stored["plant_instance_key"], stored["tenant_key"])[0]
-        return row if row is not None and row.identity.key == identity_key else None
+        bind_vars: dict[str, Any] = {
+            "@identities": col.PLANT_IDENTITIES,
+            "@plants": col.PLANT_INSTANCES,
+            "@species": col.SPECIES,
+            "@tenants": col.TENANTS,
+            "identity_key": identity_key,
+        }
+        return _for_a_stranger(cast(Cursor, self._db.aql.execute(_BY_KEY, bind_vars=bind_vars)))
 
     def photos_of_plant(
         self, plant_key: PlantInstanceKey, attachment_ids: Collection[str], *, tenant_key: TenantKey
@@ -429,10 +447,12 @@ class ArangoPlantIdentityRepository(IPlantIdentityRepository):
         change: Callable[[PlantIdentity, bool], IdentityChange],
         *,
         actor_key: UserKey,
-    ) -> PlantIdentity:
+        audit: Callable[[PlantIdentity, IdentityChange], SecurityAuditEntry],
+    ) -> tuple[PlantIdentity, SecurityAuditEntry]:
+        write = (*PROFILE_WRITE, col.SECURITY_AUDIT_LOG)
         with (
             lock_timeout_as_conflict(_ENTITY),
-            stream_transaction(self._db, write=PROFILE_WRITE, read=(col.PLANT_INSTANCES,), entity=_ENTITY) as txn,
+            stream_transaction(self._db, write=write, read=(col.PLANT_INSTANCES,), entity=_ENTITY) as txn,
         ):
             stored = get_document(cast(StandardCollection, txn.collection(col.PLANT_IDENTITIES)), identity_key)
             if stored is None:
@@ -441,8 +461,11 @@ class ArangoPlantIdentityRepository(IPlantIdentityRepository):
             plants = cast(StandardCollection, txn.collection(col.PLANT_INSTANCES))
             plant = get_document(plants, identity.plant_instance_key) if identity.plant_instance_key else None
             has_left = plant is None or plant.get("removed_on") is not None
-            written = store_change(txn, stored, change(identity, has_left), now=now_utc(), actor_key=actor_key)
-        return PlantIdentity.model_validate(written)
+            done = change(identity, has_left)
+            written = store_change(txn, stored, done, now=now_utc(), actor_key=actor_key)
+            entry = audit(identity, done)
+            entry.key = ArangoSecurityAuditRepository(cast(StandardDatabase, txn)).record(entry)
+        return PlantIdentity.model_validate(written), entry
 
     def lock_addresses_of(self, *, tenant_key: TenantKey, now: datetime) -> None:
         lock_addresses_of(self._db, tenant_key, now=now)
@@ -592,6 +615,14 @@ class ArangoPlantIdentityRepository(IPlantIdentityRepository):
             "deleted": IdentityStatus.DELETED.value,
         }
         return int(next(iter(txn.aql.execute(_COUNT_GIVEN_UP_ADDRESSES, bind_vars=bind_vars))))
+
+
+def _for_a_stranger(found: Iterable[dict[str, Any]]) -> IdentityRow | None:
+    """The one row of a read with ``_TO_A_STRANGER``, unless the garden is closed or the plant is not its own."""
+    only = next(iter(found))
+    if only["row"]["identity"] is None or only["garden"] is None or not only["is_own_plant"]:
+        return None
+    return _row(only["row"]) if Tenant.model_validate(only["garden"]).is_active else None
 
 
 def _row(found: dict[str, Any]) -> IdentityRow:

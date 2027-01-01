@@ -23,6 +23,7 @@ from app.common.types import PlantIdentityKey
 from app.domain.engines.plant_identity_engine import PlantIdentityEngine
 from app.domain.interfaces.plant_identity_repository import IPlantIdentityRepository
 from app.domain.models.plant_identity import IdentityChange, PlantIdentity
+from app.domain.models.security_audit import SecurityAuditEntry
 from app.domain.models.user import User
 from app.domain.services.security_audit_service import SecurityAuditService
 from app.domain.services.step_up_service import StepUpVerifier
@@ -62,7 +63,7 @@ class PlantProfileModerationService:
         Raises:
             IdentityMissingError: there is nothing at this address that could be blocked or released.
         """
-        identity = self._repo.find_by_address(address)
+        identity = self._repo.find_by_address(address.strip().lower())
         if identity is None or (
             identity.status == IdentityStatus.DELETED and not PlantIdentityEngine.is_block_marker(identity)
         ):
@@ -115,21 +116,18 @@ class PlantProfileModerationService:
                 authenticated_with_api_key=request.authenticated_with_api_key,
                 client_ip=request.client_ip,
             )
-        changed: IdentityChange | None = None
+        actor_key = requester.key or ""
 
-        def noted(identity: PlantIdentity, has_left: bool) -> IdentityChange:
-            nonlocal changed
-            changed = change(identity, has_left)
-            return changed
+        def entry(identity: PlantIdentity, done: IdentityChange) -> SecurityAuditEntry:
+            return SecurityAuditService.profile_moderation_entry(
+                action=action,
+                actor_user_key=actor_key,
+                tenant_key=identity.tenant_key,
+                identity_key=identity_key,
+                reason=str(done.details.operator_reason) if done.details else "",
+            )
 
-        identity = self._repo.change_as_operator(identity_key, noted, actor_key=requester.key or "")
-        reason = changed.details.operator_reason if changed and changed.details else None
-        self._security_audit.record_profile_moderation(
-            action=action,
-            actor_user_key=requester.key or "",
-            tenant_key=identity.tenant_key,
-            identity_key=identity_key,
-            reason=str(reason),
-        )
+        identity, written = self._repo.change_as_operator(identity_key, change, actor_key=actor_key, audit=entry)
+        self._security_audit.announce(written)
         logger.info("plant_profile_moderated", tenant=log_tenant(identity.tenant_key), action=action.value)
         return identity

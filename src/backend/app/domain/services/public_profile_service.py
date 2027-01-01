@@ -62,17 +62,18 @@ class PublicProfileService:
             logger.error("profile_report_not_sent", error_type=type(exc).__name__)
 
     def _text(self, page: PublicPage, report: ProfileReport) -> str:
-        typed = [f"> {line}" for line in _printable(report.message).split("\n")] if report.message else ["(no text)"]
+        written = _printable(report.message).split("\n") if report.message else ["(no text)"]
+        if report.post_url:
+            written = [f"Concerns: {_printable(report.post_url)}", *written]
         return "\n".join(
             [
                 "Somebody reports this plant profile:",
                 f"{self._app_base_url}/p/{page.slug}",
                 "",
                 f"Reason: {report.reason.value}",
-                *([f"Concerns: {_printable(report.post_url)}"] if report.post_url else []),
                 "",
                 "What they wrote. It is not checked; be careful with links in it:",
-                *typed,
+                *(f"> {line}" for line in written),
                 "",
                 f"You can block the profile under {self._app_base_url}/admin/platform. Its address there: {page.slug}",
                 "",

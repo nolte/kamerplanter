@@ -2,17 +2,22 @@
 
 from __future__ import annotations
 
+import time
 from threading import Barrier, Thread
 
 import pytest
+from structlog.testing import capture_logs
 
 from app.common import dependencies
+from app.common.exceptions import WriteConflictError
 from app.config.settings import settings
 from app.data_access.arango import collections as col
 from app.data_access.arango.public_profile_switch_repository import (
     SWITCH_KEY,
     ArangoPublicProfileSwitchRepository,
 )
+from app.domain.interfaces.public_profile_switch_repository import IPublicProfileSwitchRepository
+from app.domain.services import public_profile_switch
 from app.domain.services.public_profile_switch import PublicProfileSwitch
 from tests.integration.test_plant_identity_api import database, db  # noqa: F401 - both are fixtures
 from tests.support.plant_identity_http import Garden
@@ -69,6 +74,53 @@ def test_processes_that_start_at_once_agree_on_one_period(db) -> None:  # noqa: 
     assert failed == []
     period = db.collection(col.SYSTEM_META).get(SWITCH_KEY)["period"]
     assert _start(db, enabled=True) == period
+
+
+def test_an_instance_that_another_one_switched_off_says_so_once(db) -> None:  # noqa: F811
+    public_profile_switch.tell_that_nothing_is_shown.cache_clear()
+    _start(db, enabled=True)
+    running = _switch(db, enabled=True)
+
+    def warnings() -> list[str]:
+        return [line["event"] for line in logs if line["log_level"] == "warning"]
+
+    with capture_logs() as logs:
+        running.period()
+        _start(db, enabled=False)
+        assert not warnings(), "neither a running period nor a switch that is off is worth a warning"
+        assert [running.period(), _switch(db, enabled=True).period()] == [None, None]
+    assert warnings() == ["public_profiles_on_without_a_period"]
+
+
+class _Busy(IPublicProfileSwitchRepository):
+    """Another instance holds the lock the first ``times`` times."""
+
+    def __init__(self, times: int) -> None:
+        self.left, self.recorded = times, []
+
+    def current_period(self) -> str | None:
+        return None
+
+    def record(self, *, enabled: bool, new_period: str) -> None:
+        if self.left:
+            self.left -= 1
+            raise WriteConflictError("public_plant_profiles")
+        self.recorded.append(enabled)
+
+
+@pytest.mark.parametrize(("times", "starts"), [(1, True), (2, True), (99, False)])
+def test_a_start_waits_for_another_one_but_not_for_ever(monkeypatch, times, starts) -> None:
+    waited: list[float] = []
+    monkeypatch.setattr(time, "sleep", waited.append)
+    repo = _Busy(times)
+    switch = PublicProfileSwitch(repo, enabled=True)
+    if starts:
+        switch.record_start()
+        assert (repo.recorded, len(waited)) == ([True], times)
+    else:
+        with pytest.raises(WriteConflictError):
+            switch.record_start()
+        assert sum(waited) < 5
 
 
 @pytest.mark.parametrize(

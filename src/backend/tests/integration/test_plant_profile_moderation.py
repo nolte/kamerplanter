@@ -168,6 +168,42 @@ def test_steps_that_do_not_exist(db, operator, garden) -> None:  # noqa: F811
     assert operator.act("nobody", "block", "spam").status_code == 404
 
 
+@pytest.mark.parametrize("before", ["active", "paused", "archived"])
+def test_a_release_returns_to_the_state_before_the_block(db, operator, garden, before) -> None:  # noqa: F811
+    """A block says nothing about what the garden wanted: a paused profile does not start again by it."""
+    key = profile_of(db, "p1")["_key"]
+    if before != "active":
+        assert garden.call("POST", "p1", "/status", status=before).status_code == 200
+    operator.act(key, "block", "spam")
+    assert operator.act(key, "release", "mistake").json()["status"] == before
+    stored = profile_of(db, "p1")
+    assert stored.get("status_reason") == (None if before == "active" else "user")
+    assert "status_before_block" not in stored
+    assert [row["details"]["to_status"] for row in audit(db) if row["action"] == "operator.suspend"] == [
+        "suspended",
+        before,
+    ]
+
+
+@pytest.mark.parametrize("what", ["block", "release"])
+def test_an_act_that_cannot_be_written_down_does_not_happen(db, operator, garden, what) -> None:  # noqa: F811
+    key = profile_of(db, "p1")["_key"]
+    if what == "release":
+        operator.act(key, "block", "spam")
+    before = (profile_of(db, "p1"), audit(db))
+    db.delete_collection(col.SECURITY_AUDIT_LOG)
+    try:
+        refused = operator.act(key, what, {"block": "spam", "release": "mistake"}[what])
+    finally:
+        db.create_collection(col.SECURITY_AUDIT_LOG)
+    assert refused.status_code == 500
+    assert (profile_of(db, "p1"), audit(db)) == before
+
+
+def test_the_operator_finds_an_address_whatever_its_case(db, operator, garden) -> None:  # noqa: F811
+    assert [row["public_slug"] for row in operator.list(address=" MoNa ").json()] == ["mona"]
+
+
 def test_a_released_profile_whose_plant_left_goes_to_the_archive(db, operator, garden) -> None:  # noqa: F811
     key = profile_of(db, "p1")["_key"]
     operator.act(key, "block", "spam")

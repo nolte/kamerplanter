@@ -10,6 +10,7 @@ from fastapi.responses import StreamingResponse
 from app.api.v1.attachments.response_headers import harden_download_headers
 from app.api.v1.public_plants.limits import spend_public_read
 from app.common.dependencies import get_public_media_service
+from app.common.exceptions import PublicMediaNotFoundError
 from app.common.openapi_responses import NOT_FOUND_RESPONSE
 from app.domain.engines.storage.thumbnail_generator import THUMBNAIL_MIME_TYPE
 from app.domain.services.public_media_service import PublicMediaService
@@ -41,6 +42,15 @@ async def get_public_picture(
     """
     stream = await service.open_picture(opaque)
     headers = harden_download_headers(
-        {"Cache-Control": _CACHE_CONTROL}, mime_type=THUMBNAIL_MIME_TYPE, requested_disposition="inline"
+        {"Cache-Control": _CACHE_CONTROL, "X-Robots-Tag": "noindex"},
+        mime_type=THUMBNAIL_MIME_TYPE,
+        requested_disposition="inline",
     )
     return StreamingResponse(stream, media_type=THUMBNAIL_MIME_TYPE, headers=headers)
+
+
+@router.head("/{opaque}/{more:path}", include_in_schema=False, dependencies=[Depends(spend_public_read)])
+@router.get("/{opaque}/{more:path}", include_in_schema=False, dependencies=[Depends(spend_public_read)])
+def refuse_longer_address() -> None:
+    """Also an address with a slash at its end, which the framework would redirect to the ``Host`` the client named."""
+    raise PublicMediaNotFoundError
