@@ -23,6 +23,7 @@ Als Plattform-Admin siehst du in der Seitennavigation unter **Einstellungen** de
 - die Einstiege zu den Admin-Seiten: **OIDC-Provider verwalten**, **Pläne verwalten** und **Import öffnen** (Karte „Garten importieren“)
 - die Tabellen **Organisationen** (alle Mandanten) und **Benutzer**, aus denen du per Stift-Symbol einen Mandanten oder ein Nutzerkonto bearbeitest
 - die Karte **Doppelte Katalogeinträge**, in der du gemeinsame Einträge mit gleichem Namen klärst (siehe [Doppelte Katalogeinträge klären](#doppelte-katalogeintraege))
+- die Karte **Öffentliche Pflanzenprofile**, in der du ein einzelnes Profil sperrst (siehe [Öffentliche Pflanzenprofile](#oeffentliche-pflanzenprofile))
 - die Karte **Beigesteuerte Bilder moderieren**, in der du Schädlingsfotos von Nutzern für alle freigibst
 
 Jede Admin-Seite führt über ihren Zurück-Pfeil und die Brotkrumen-Navigation wieder hierher. Wer kein Plattform-Admin ist, sieht den Eintrag nicht; ruft er die Adresse direkt auf, zeigt Kamerplanter einen Hinweis, dass ihm die Berechtigung fehlt.
@@ -30,7 +31,7 @@ Jede Admin-Seite führt über ihren Zurück-Pfeil und die Brotkrumen-Navigation 
 !!! info "Früher unter Einstellungen"
     Die Plattform-Verwaltung war früher der Tab **Plattform-Modus** in deinen persönlichen **Einstellungen**, die Karte **Beigesteuerte Bilder moderieren** lag im Tab **Integrationen**. Die Einstellungen enthalten diese Inhalte nicht mehr. Hast du dir die alte Adresse gemerkt, landest du jetzt auf der ersten Gruppe der Einstellungen — öffne die Plattform-Verwaltung über die Seitennavigation. <!-- Issue #2935 -->
 
-Im Light-Modus bist du als einziger Betreiber automatisch Plattform-Admin. Dort zeigt die Seite die Karten zum Betriebsmodus und die Karten **Doppelte Katalogeinträge** und **Beigesteuerte Bilder moderieren**; Kennzahlen, Mandanten, Nutzer und die übrigen Admin-Seiten gibt es nur im Full-Modus.
+Im Light-Modus bist du als einziger Betreiber automatisch Plattform-Admin. Dort zeigt die Seite die Karten zum Betriebsmodus und die Karten **Doppelte Katalogeinträge**, **Öffentliche Pflanzenprofile** und **Beigesteuerte Bilder moderieren**; Kennzahlen, Mandanten, Nutzer und die übrigen Admin-Seiten gibt es nur im Full-Modus.
 
 ---
 
@@ -135,6 +136,31 @@ Benennst du einen mitgelieferten Eintrag um, gehört er ab dann dir: Neustarts u
     Hast du einen gemeinsamen Eintrag angelegt, der wie ein mitgelieferter heißt und nur anders geschrieben ist (etwa „San marzano“ statt „San Marzano“), bleibt er dein Eintrag: Start und Update ändern nichts daran. Der mitgelieferte Eintrag kommt nicht dazu, weil der Name vergeben ist; mitgelieferte Daten, die ihn brauchen, nutzen deinen. Willst du den mitgelieferten haben, gib deinem einen anderen Namen und starte das Backend neu. Im Protokoll findest du solche Einträge unter `seed_name_held_by_own_entry`.
 
     Heißt dein Eintrag genau wie ein mitgelieferter, gilt er als der mitgelieferte, auch wenn du ihn erst nach dem Update anlegst: Der nächste Start kann ihn mit den mitgelieferten Daten abgleichen.
+
+---
+
+## Öffentliche Pflanzenprofile {#oeffentliche-pflanzenprofile}
+
+Ein Garten kann das Profil einer Pflanze ohne Anmeldung zeigen: allen, die den Link haben, oder allen. Du entscheidest für die Installation, ob das möglich ist, und kannst ein einzelnes Profil sperren. <!-- REQ-055 §9.5, F-42 -->
+
+### Vorbereiten
+
+- **Erlauben oder abschalten:** Mit `SOCIAL_PUBLIC_PROFILES_ENABLED`. Ohne Angabe ist es im Full-Modus an und im Light-Modus aus. Schaltest du es ab, ist kein Profil mehr zu sehen; nach dem Wiedereinschalten wählt jeder Garten seine Stufe neu.
+- **Meldungen annehmen:** Trage in `OPERATOR_CONTACT_EMAIL` deine Adresse ein und richte den Mailversand ein. Erst dann zeigen die Profile den Link **Problem melden**. Ohne ihn erfährst du von Missbrauch nur auf anderem Weg.
+- **Geheime Links schützen:** Der Link eines Profils „für alle mit dem Link“ enthält seinen geheimen Teil. Kamerplanter und der Webserver der Oberfläche schreiben ihn in kein Protokoll. Dein Ingress oder Reverse Proxy tut es vielleicht: Schalte dort das Zugriffsprotokoll für `/p/` und `/api/v1/public/plants/` ab oder kürze die Adressen.
+- **Eigener Reverse Proxy:** Leite `/p/` an das Frontend weiter, wie jede andere Seite.
+
+Alle Einstellungen stehen in den [Umgebungsvariablen](../reference/environment-variables.md).
+
+### Ein Profil sperren
+
+1. Öffne die [Plattform-Verwaltung](#plattform-verwaltung-oeffnen) und dort die Karte **Öffentliche Pflanzenprofile**.
+2. Füge den Link des Profils ein und klicke auf **Suchen**.
+3. Wähle einen Grund und klicke auf **Sperren**. Im Full-Modus bestätigst du deine Anmeldung.
+
+Außerhalb des Gartens sieht das Profil und seine Bilder danach niemand mehr; ein Browser kann ein schon geladenes Bild noch fünf Minuten zeigen. Der Garten behält das Profil und kann es bearbeiten oder löschen. Grund und Zeitpunkt stehen im Protokoll, ohne freien Text.
+
+Mit **Sperre aufheben** gilt wieder, was der Garten eingestellt hat; das Profil kann sofort öffentlich sein. Hat der Garten das gesperrte Profil gelöscht, bleibt es in der Liste: Solange die Sperre besteht, ist auch ein neues Profil dieser Pflanze gesperrt.
 
 ---
 
