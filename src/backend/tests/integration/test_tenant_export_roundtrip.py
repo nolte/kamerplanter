@@ -1002,6 +1002,11 @@ _RENDITION_PATHS = [thumbnail_key(_PHOTO_PATH, size) for size in THUMBNAIL_SIZES
         (_RENDITION_PATHS[1].upper(), False),
         (f"{_RENDITION_PATHS[1]}\\", False),
         (f"{_RENDITION_PATHS[1]}\\.", False),
+        # Steps the local storage leaves out when it opens the file.
+        (f"{_RENDITION_PATHS[1]}/.", False),
+        (f"{_RENDITION_PATHS[1]}/./.", False),
+        (_RENDITION_PATHS[1].replace("/", "//", 1), False),
+        ("diary/2026/./10/other.jpg", False),
     ],
 )
 def test_an_archive_cannot_put_an_original_where_a_rendition_belongs(target, tmp_path, path, is_taken) -> None:
