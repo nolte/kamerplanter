@@ -46,8 +46,8 @@ dem Ereignisindex aus F-25 auf — und wenn kein anderer Sprint `active` ist.
 
 ## Features
 
-- [F-39](../features/plant-identity.md) — status: ready
-- [F-40](../features/public-projection-engine.md) — status: ready
+- [F-39](../features/plant-identity.md) — status: done (PR #3499, develop@f86747d9)
+- [F-40](../features/public-projection-engine.md) — status: in_progress
 - [F-41](../features/public-media-delivery.md) — status: ready
 - [F-42](../features/public-plant-profile.md) — status: ready
 - [F-43](../features/plant-profile-tab.md) — status: ready

@@ -1,11 +1,11 @@
 ---
 id: F-39
 title: Pflanzenprofil anlegen und verwalten
-status: in_progress
+status: done
 roadmap_item: R-24
 sprint: 14
 created: 2026-12-26
-ended: null
+ended: 2027-01-01
 verifies_sprint_value: null
 consistency_check:
   performed_at: 2026-12-26
