@@ -149,3 +149,37 @@ def test_a_plant_of_another_garden_counts_for_neither(db, service: PlantingRunSe
 
     assert _dosage_phase(service, "foreign") == "vegetative"
     assert (summary["dominant_phase"], summary["total_plant_count"]) == ("vegetative", 1)
+
+
+@pytest.mark.parametrize("gone", [{"removed_on": "2026-04-01"}, {"detached_at": "2026-04-01T00:00:00Z"}])
+def test_a_plant_that_left_the_run_counts_for_neither(db, service: PlantingRunService, gone: dict[str, str]) -> None:
+    field = next(iter(gone))
+    run_key = f"left_{field}"
+    _insert_run(db, run_key, None, [("gp_vegetative", TENANT), ("gp_flowering", TENANT), ("gp_flowering", TENANT)])
+    for number in (1, 2):
+        plant_id = f"{col.PLANT_INSTANCES}/{run_key}_{number}"
+        if field == "removed_on":
+            db.collection(col.PLANT_INSTANCES).update({"_id": plant_id, **gone})
+        else:
+            db.collection(col.RUN_CONTAINS).update_match({"_to": plant_id}, gone)
+
+    summary = service.get_phase_summary(run_key)
+
+    assert _dosage_phase(service, run_key) == "vegetative"
+    assert (summary["dominant_phase"], summary["total_plant_count"]) == ("vegetative", 1)
+
+
+def test_a_phase_key_that_leads_nowhere_counts_for_neither(db, service: PlantingRunService) -> None:
+    _insert_run(db, "unknown", None, [("gp_vegetative", TENANT), ("gp_gone", TENANT), ("gp_gone", TENANT)])
+
+    assert _dosage_phase(service, "unknown") == "vegetative"
+    assert service.get_phase_summary("unknown")["dominant_phase"] == "vegetative"
+
+
+def test_a_run_without_plants_names_the_same_phase_in_both(db, service: PlantingRunService) -> None:
+    _insert_run(db, "empty", "gp_flowering", [])
+
+    summary = service.get_phase_summary("empty")
+
+    assert summary["total_plant_count"] == 0
+    assert summary["dominant_phase"] == _dosage_phase(service, "empty")

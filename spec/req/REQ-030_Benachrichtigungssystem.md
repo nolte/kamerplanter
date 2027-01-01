@@ -428,9 +428,8 @@ class HomeAssistantNotificationChannel(INotificationChannel):
                     "message": notification.body,
                     "data": {
                         "group": notification.group_key or notification.notification_type,
-                        "tag": notification.notification_key,
                         "importance": self._map_urgency_to_importance(notification.urgency),
-                        "channel": "kamerplanter_care",
+                        "channel": "kamerplanter",
                         "clickAction": notification.data.get("action_url", "/pflege"),
                     },
                 }
@@ -447,6 +446,7 @@ class HomeAssistantNotificationChannel(INotificationChannel):
                     ]
                     # Wer angetippt wurde (#3503): iOS gibt action_data zurueck, Android tag.
                     push_data["data"]["notification_key"] = notification.notification_key
+                    push_data["data"]["tag"] = notification.notification_key
                     push_data["data"]["action_data"] = {
                         "notification_key": notification.notification_key,
                         "task_key": notification.data.get("task_key"),

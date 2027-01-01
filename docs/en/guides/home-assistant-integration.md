@@ -528,7 +528,7 @@ With the `notification_key` of an entry you can still confirm the single reminde
 
 ### Confirm Care From the Push {#confirm-care-from-the-push}
 
-If only one plant is due in the morning, or **Batching** is off in your notification settings, each reminder push from Kamerplanter has the button **Done**. When you tap it, the Companion App fires the event `mobile_app_notification_action` with the action `confirm` in Home Assistant. This automation uses it to confirm exactly that reminder:
+If only one plant is due in the morning, or **Batching** is off in your notification settings, the push for care that is due has the button **Done**. The later reminder about overdue care has none. When you tap it, the Companion App fires the event `mobile_app_notification_action` with the action `confirm` in Home Assistant. This automation uses it to confirm exactly that reminder:
 
 ```yaml
 alias: "KP: Confirm care from the push"
@@ -562,9 +562,13 @@ What the event contains depends on the device:
 | `channel` (always `kamerplanter`) | no | yes |
 | `notification_key`, `task_key` | no | with local delivery only |
 
-The key of the notification is enough, because each one belongs to exactly one task. Other apps use the action `confirm` too. That is why the condition in the example only lets messages from Kamerplanter through.
+The key of the notification is enough, because each one belongs to exactly one task. Other apps use the action `confirm` too. That is why the condition in the example only lets messages through that are marked like those from Kamerplanter.
 
-Confirming only works with the API key of the account the reminder was sent to. That account needs the grower or lead role. Otherwise, from two due plants on, you get the [summary](#care-summary), which has no button.
+Confirming only works with the API key of the account the reminder was sent to. That account needs the grower or lead role. If somebody taps a push that went to another account, the care stays open. On Android the push disappears all the same; you only see the error in the trace of the automation.
+
+If you have set up Kamerplanter more than once in Home Assistant, add `entry_id` under `data`. Otherwise the action does not know which entry is meant.
+
+From two due plants on you get the [summary](#care-summary), unless you switched it off. It has no button.
 
 ### Harvest Readiness: Push Notification
 
