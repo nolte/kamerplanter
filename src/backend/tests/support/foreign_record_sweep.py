@@ -1,4 +1,4 @@
-"""#3496 - a record of another garden answers like one that does not exist, readable or not.
+"""The sweep of #3496: a record of another garden answers like one that does not exist, readable or not.
 
 Measured over **every** route that takes a key, in its path or its body: the routes come from the application's own
 OpenAPI document, the collections from the inventory of the tenant-scope guard. Nothing here is a list of routes.
@@ -13,13 +13,20 @@ For each key of each route the other keys name the caller's own records, and the
 The first three must answer with the same status and the same body, once the key is taken out of it. The fourth must not
 be a 500: it is a 409, or the answer of a route that does not build the record.
 
+It takes four minutes, and CI distributes files: ``tests/integration/test_foreign_record_answers_part_<n>.py`` each run
+one part.
+:func:`part_of` gives every route exactly one, ``tests/unit/guards/test_foreign_record_sweep_covers_every_route.py``
+holds that the files run all of them.
+
 ``tests/unit/guards/test_keyed_reads_compare_the_tenant_first.py`` proves the same for the code no request reaches.
 """
 
 from __future__ import annotations
 
+import json
 import re
-from concurrent.futures import ThreadPoolExecutor
+from bisect import bisect_right
+from collections.abc import Iterable
 from copy import deepcopy
 from pathlib import Path
 from typing import Any
@@ -31,8 +38,6 @@ import app as app_package
 from tests.support import record_variants as rv
 from tests.support.arango_integration import ARANGO_PASSWORD, ARANGO_URL, ARANGO_USERNAME, run_database_name
 from tests.support.tenant_collections import PARENT_CHAINS, application_placement
-
-pytestmark = pytest.mark.usefixtures("arango_db")
 
 _DB_NAME = run_database_name("foreign_answers")
 SLUG = "own"
@@ -67,8 +72,8 @@ class _Route:
         self.places += [("query", p["name"]) for p in self._in("query") if _key_like(p["name"])]
         self.places += [("body", name) for name in self.body.get("properties", {}) if name.endswith(("_key", "_keys"))]
 
-    def __str__(self) -> str:
-        return f"{self.method} {self.path}"
+        #: The name of its tests.
+        self.name = f"{self.method} {path}"
 
     def _in(self, where: str) -> list[dict[str, Any]]:
         return [p for p in self.parameters if p["in"] == where]
@@ -115,9 +120,21 @@ def _routes() -> list[_Route]:
     return routes
 
 
-_ALL = _routes()
-ROUTES = [route for route in _ALL if route.places]
-LISTS = [route for route in _ALL if route.method == "GET" and not any(where == "path" for where, _ in route.places)]
+ALL_ROUTES = _routes()
+ROUTES = [route for route in ALL_ROUTES if route.places]
+LISTS = [
+    route for route in ALL_ROUTES if route.method == "GET" and not any(where == "path" for where, _ in route.places)
+]
+
+#: The first area of each part after the first, by name. Any bounds cover every route; these make the parts even.
+_BOUNDS = ("g", "o", "q")
+PARTS = range(1, len(_BOUNDS) + 2)
+
+
+def part_of(route: _Route) -> int:
+    """The part a route is measured in, by its area: ``tanks`` of ``/api/v1/t/{tenant_slug}/tanks/{key}``."""
+    area = route.path.removeprefix("/api/v1/").removeprefix("t/{tenant_slug}/")
+    return bisect_right(_BOUNDS, area) + 1
 
 
 def _documents() -> dict[str, list[dict[str, Any]]]:
@@ -154,11 +171,10 @@ class _World:
         self.served = self.conflicts = 0
         self.own_broken = True
         self.last_body = ""
-        self.revisions: dict[str, str] = {}
         self.names = [entry["name"] for entry in db.collections() if not entry["system"]]
-        self.pool = ThreadPoolExecutor(8)
+        self.name_by_id = {self.db.collection(name).properties()["global_id"]: name for name in self.names}
         self._allow_equal_records()
-        self.restore()
+        self._put_back(self.names)
 
     def _allow_equal_records(self) -> None:
         """The variants of a collection differ in their key only, which a unique index on a name would refuse."""
@@ -172,25 +188,46 @@ class _World:
         """With the caller's own unreadable records, or without: in a list beside it one fails every request."""
         if self.own_broken != own_broken:
             self.own_broken = own_broken
-            self.revisions = {}
-            self.restore()
+            self._put_back(self.names)
 
-    def _revision(self, name: str) -> str:
-        return self.db.collection(name).revision()
+    def _written(self) -> set[str]:
+        """The collections written to since the last time, from the log of the database.
+
+        A third of the requests write, each could have written anywhere, and asking 130 collections for their revision
+        after every one of them took longer than the requests.
+        """
+        written: set[str] = set()
+        more = True
+        while more:
+            page = self.db.wal.tail(lower=self.tick)
+            entries = [json.loads(line) for line in page["content"].splitlines()]
+            written |= {self.name_by_id[e["cuid"]] for e in entries if e.get("cuid") in self.name_by_id}
+            self.tick, more = page["last_included"] if entries else self.tick, page["check_more"]
+        return written
 
     def restore(self) -> None:
         """Put back what a request changed."""
-        # 900 requests write, each could have written anywhere; asking one collection after the other took minutes.
-        now = dict(zip(self.names, self.pool.map(self._revision, self.names), strict=True))
+        self._put_back(self._written())
+
+    def changed(self) -> list[str]:
+        """The collections that do not hold the records they started with."""
+        found = []
         for name in self.names:
-            if self.revisions.get(name) == now[name]:
-                continue
+            expected = {
+                d["_key"] for d in self.documents.get(name, ()) if self.own_broken or d["_key"] != rv.OWN_BROKEN
+            }
+            if {d["_key"] for d in self.db.collection(name).all()} != expected:
+                found.append(name)
+        return found
+
+    def _put_back(self, names: Iterable[str]) -> None:
+        for name in names:
             collection = self.db.collection(name)
             collection.truncate()
             documents = [d for d in self.documents.get(name, ()) if self.own_broken or d["_key"] != rv.OWN_BROKEN]
             if documents:
                 collection.import_bulk(deepcopy(documents), halt_on_error=True)
-            self.revisions[name] = collection.revision()
+        self.tick = self.db.wal.last_tick()["tick"]
 
     def ask(self, route: _Route, place: tuple[str, str] | None, key: str) -> tuple[int, Any]:
         response = self.client.request(**route.request(place, key))
@@ -263,55 +300,64 @@ def world():
         patch.setitem(app.dependency_overrides, get_current_user, lambda: user)
         sweep = _World(TestClient(app, raise_server_exceptions=False), db, documents)
         yield sweep
-        sweep.pool.shutdown()
 
     system = ArangoClient(hosts=ARANGO_URL).db("_system", username=ARANGO_USERNAME, password=ARANGO_PASSWORD)
     system.delete_database(_DB_NAME, ignore_missing=True)
     connection.close()
 
 
-@pytest.mark.parametrize("route", ROUTES, ids=str)
-def test_another_gardens_record_answers_like_a_missing_one(world: _World, route: _Route) -> None:
-    world.hold(own_broken=False)
-    wrong = []
-    for place in route.places:
-        missing = world.ask(route, place, rv.MISSING)
-        answers = {key: world.ask(route, place, key) for key in (rv.OWN, rv.FOREIGN, rv.FOREIGN_BROKEN)}
-        world.served += answers[rv.OWN][0] < 400 <= missing[0]
-        wrong += [
-            (place, key, answers[key], "missing:", missing)
-            for key in (rv.FOREIGN, rv.FOREIGN_BROKEN)
-            if answers[key] != missing
-        ]
-    assert not wrong, "\n".join(map(str, wrong))
+class ForeignRecordAnswers:
+    """The measurements of one part. A file subclasses it once, with its ``part``."""
 
+    part: int
+    #: Floors of :meth:`test_the_sweep_reached_the_records`, below what the part measured when it was written.
+    served_at_least: int
+    conflicts_at_least: int
 
-@pytest.mark.parametrize("route", LISTS, ids=str)
-def test_another_gardens_unreadable_record_is_in_no_list(world: _World, route: _Route) -> None:
-    """It neither appears in a list of the caller nor makes it fail."""
-    world.hold(own_broken=False)
-    status, body = world.ask(route, None, rv.OWN)
-    assert status != 500, body
-    assert rv.FOREIGN not in world.last_body
+    @classmethod
+    def pytest_generate_tests(cls, metafunc: pytest.Metafunc) -> None:
+        if "route" in metafunc.fixturenames:
+            routes = LISTS if metafunc.function.__name__ == "test_an_unreadable_record_is_in_no_list" else ROUTES
+            mine = [route for route in routes if part_of(route) == cls.part]
+            metafunc.parametrize("route", mine, ids=[route.name for route in mine])
 
+    def test_another_gardens_record_answers_like_a_missing_one(self, world: _World, route: _Route) -> None:
+        world.hold(own_broken=False)
+        wrong = []
+        for place in route.places:
+            missing = world.ask(route, place, rv.MISSING)
+            answers = {key: world.ask(route, place, key) for key in (rv.OWN, rv.FOREIGN, rv.FOREIGN_BROKEN)}
+            world.served += answers[rv.OWN][0] < 400 <= missing[0]
+            wrong += [
+                (place, key, answers[key], "missing:", missing)
+                for key in (rv.FOREIGN, rv.FOREIGN_BROKEN)
+                if answers[key] != missing
+            ]
+        assert not wrong, "\n".join(map(str, wrong))
 
-@pytest.mark.parametrize("route", ROUTES, ids=str)
-def test_the_own_unreadable_record_is_named_to_its_owner(world: _World, route: _Route) -> None:
-    """Never the 500 of a model's error: a conflict that names the field, or the answer of a route that builds nothing.
+    def test_an_unreadable_record_is_in_no_list(self, world: _World, route: _Route) -> None:
+        """It neither appears in a list of the caller nor makes it fail."""
+        world.hold(own_broken=False)
+        status, body = world.ask(route, None, rv.OWN)
+        assert status != 500, body
+        assert rv.FOREIGN not in world.last_body
 
-    A route that lists the children of the record next to it is measured against its answer for the readable one.
-    """
-    world.hold(own_broken=True)
-    wrong = []
-    for place in route.places:
-        status, body = world.ask(route, place, rv.OWN_BROKEN)
-        if status == 500 and world.ask(route, place, rv.OWN)[0] != 500:
-            wrong.append((place, body))
-        world.conflicts += status == 409 and "STORED_DOCUMENT_INVALID" in body
-    assert not wrong, "\n".join(map(str, wrong))
+    def test_the_own_unreadable_record_is_named_to_its_owner(self, world: _World, route: _Route) -> None:
+        """Never the 500 of a model's error: a conflict that names the field, or the answer of a route without a model.
 
+        A route that lists the children of the record next to it is measured against its answer for the readable one.
+        """
+        world.hold(own_broken=True)
+        wrong = []
+        for place in route.places:
+            status, body = world.ask(route, place, rv.OWN_BROKEN)
+            if status == 500 and world.ask(route, place, rv.OWN)[0] != 500:
+                wrong.append((place, body))
+            world.conflicts += status == 409 and "STORED_DOCUMENT_INVALID" in body
+        assert not wrong, "\n".join(map(str, wrong))
 
-def test_the_sweep_reached_the_records(world: _World) -> None:
-    """A refusal before the read answers the same for every key, and would prove nothing."""
-    assert world.served >= 500
-    assert world.conflicts >= 450
+    def test_the_sweep_reached_the_records(self, world: _World) -> None:
+        """A refusal before the read answers the same for every key, and would prove nothing."""
+        reached = (world.served, world.conflicts)
+        assert world.served >= self.served_at_least and world.conflicts >= self.conflicts_at_least, reached
+        assert world.changed() == [], "a request's writes were not put back, later answers were about another world"
