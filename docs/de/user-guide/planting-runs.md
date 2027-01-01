@@ -292,7 +292,9 @@ Hat der Plan einen Gießplan, legt Kamerplanter einmal täglich die fälligen Gi
 - **Bei einem Intervall** kommt keine zweite Aufgabe dazu, solange die letzte offen ist. Gezählt wird ab dem letzten Tag, an dem mindestens die Hälfte der Pflanzen Wasser bekam. Überspringst du eine Aufgabe, ist die nächste erst nach dem Intervall fällig.
 - **Als ergänzend markierte Gießvorgänge** im [Gießprotokoll](watering-log.md) zählen nicht: Sie schließen keine Aufgabe und verschieben das Intervall nicht.
 - **Bestätigst du das Gießen**, hier im Durchlauf oder über die Aufgabe, schließt Kamerplanter die offenen Gießaufgaben dieses Kanals und die automatisch erstellten Gieß-Erinnerungen der gegossenen Pflanzen.
-- **Gespeichert wird alles zusammen oder nichts.** Erscheint ein Fehler, ist nichts erfasst, und du kannst die Bestätigung wiederholen. Eine Aufgabe, die schon erledigt oder übersprungen ist, lässt sich nicht noch einmal bestätigen. Bestätigst du dagegen einen Tag, zählt jede Bestätigung als eigenes Gießen.
+- **Gespeichert wird alles zusammen oder nichts.** Lehnt der Server die Bestätigung mit einer Fehlermeldung ab, ist nichts erfasst, und du kannst sie wiederholen. Kommt dagegen **keine Antwort**, etwa weil die Verbindung abbricht, kann das Gießen trotzdem gespeichert sein. Sieh dann erst im Tab **Verlauf** einer Pflanze nach.
+- **Jede Bestätigung hier im Durchlauf zählt als eigenes Gießen**, denn du bestätigst einen Tag und nicht eine bestimmte Aufgabe. Zweimal nacheinander bestätigt, ist zweimal gegossen. Eine einzelne Aufgabe, die schon erledigt oder übersprungen ist, lässt sich dagegen nicht noch einmal bestätigen.
+- **Dauert es bei einem sehr großen Durchlauf zu lange**, wird nichts gespeichert. Versuch es später noch einmal, oder trag das Gießen in Teilen im [Gießprotokoll](watering-log.md) ein.
 
 Nach einem anderen Phasenwechsel bleiben offene Aufgaben der vorherigen Phase stehen. Überspringe sie, wenn du sie nicht mehr brauchst. Die Gießtermine im Tab **Düngung & Bewässerung** folgen dem heutigen Eintrag und sagen keinen Phasenwechsel voraus.
 

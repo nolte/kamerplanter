@@ -30,6 +30,7 @@ from app.domain.services.feeding_service import FeedingService
 from app.domain.services.ha_publish_service import HaPublishService
 from app.domain.services.watering_log_service import WateringLogService
 from app.domain.services.watering_service import WateringService
+from tests.support.run_rows import run_row
 from tests.unit.domain.services.test_site_service_location_tenant import OWN, FakeSiteRepo
 
 
@@ -274,7 +275,7 @@ def test_a_confirmation_does_not_record_a_foreign_task_key() -> None:
     # the foreign task was recognised as foreign.
     run_repo = MagicMock()
     run_repo.get_run_nutrient_plan_key.return_value = None
-    run_repo.get_run_plants.return_value = [{"_key": "p1", "slot_key": "slot_own"}]
+    run_repo.get_run_plants.return_value = [run_row("p1", OWN, slot_key="slot_own")]
     task_repo = MagicMock()
     task_repo.get_task_by_key.return_value = SimpleNamespace(key="task_b", tenant_key="t_b")
     repo = MagicMock()

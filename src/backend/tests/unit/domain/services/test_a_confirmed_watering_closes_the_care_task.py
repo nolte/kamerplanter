@@ -21,6 +21,7 @@ from app.domain.models.task import Task
 from app.domain.services.care_reminder_service import CareReminderService, build_care_reminder_task
 from app.domain.services.watering_log_service import WateringLogService
 from app.domain.services.watering_service import WateringService
+from tests.support.run_rows import run_row
 from tests.unit.domain.services.care_task_fakes import FakeTaskRepo
 
 TENANT = "tenant"
@@ -52,6 +53,10 @@ def _care_task(plant: str = "grows", kind: ReminderType = ReminderType.WATERING,
     return task.model_copy(update={"key": f"{plant}-{kind.value}", **fields})
 
 
+def _profile(key: str) -> CareProfile:
+    return CareProfile(_key=f"cp-{key}", plant_key=key, watering_interval_days=7, winter_watering_multiplier=1.0)
+
+
 class _World:
     def __init__(
         self, path: str, *tasks: Task, left_out: frozenset[str] = frozenset(), plant_tenant: str = TENANT
@@ -64,9 +69,8 @@ class _World:
         care_repo.get_last_confirmation.side_effect = lambda plant, _type: next(
             (item for item in reversed(self.confirmations) if item.plant_key == plant), None
         )
-        care_repo.get_profile_by_plant_key.side_effect = lambda key: CareProfile(
-            _key=f"cp-{key}", plant_key=key, watering_interval_days=7, winter_watering_multiplier=1.0
-        )
+        care_repo.get_profile_by_plant_key.side_effect = _profile
+        care_repo.get_profiles_by_plant_keys.side_effect = lambda keys: {key: _profile(key) for key in keys}
         plants.get_by_key.side_effect = lambda key: SimpleNamespace(
             species_key=None,
             cultivar_key=None,
@@ -83,7 +87,8 @@ class _World:
         runs.get_by_key.return_value = SimpleNamespace(key="run", tenant_key=TENANT)
         runs.get_run_nutrient_plan_key.return_value = None
         runs.get_run_plants.return_value = [
-            {"_key": key, "slot_key": "slot", "current_phase": "vegetative"} for key in ("grows", "rests")
+            run_row(key, owner, slot_key="slot", current_phase="vegetative")
+            for key, owner in (("grows", TENANT), ("rests", plant_tenant))
         ]
         self.method = ApplicationMethod.DRENCH
         self.care = CareReminderService(
@@ -96,7 +101,6 @@ class _World:
         shared: dict[str, Any] = {
             "run_repo": runs,
             "task_repo": self.tasks,
-            "plant_repo": plants,
             "care_repo": care_repo,
             "care_service": self.care,
             "left_out": lambda _run, _channel, *, tenant_key: left_out,

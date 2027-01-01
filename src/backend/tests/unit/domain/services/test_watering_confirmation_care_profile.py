@@ -15,7 +15,6 @@ production.
 
 from __future__ import annotations
 
-from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
@@ -27,6 +26,7 @@ from app.domain.models.planting_run import PlantingRun
 from app.domain.models.task import Task
 from app.domain.services.watering_log_service import WateringLogService
 from app.domain.services.watering_service import WateringService
+from tests.support.run_rows import run_row
 from tests.support.transition_fakes import ManyTasks
 
 TENANT = "t_a"
@@ -44,20 +44,10 @@ class _Runs:
 
     def get_run_plants(self, run_key: str, include_detached: bool = False):
         return [
-            {"_key": "plant_with_profile", "slot_key": "s1"},
-            {"_key": "plant_without_profile", "slot_key": "s2"},
-            {"_key": "plant_foreign", "slot_key": "s3"},
+            run_row("plant_with_profile", TENANT, slot_key="s1"),
+            run_row("plant_without_profile", TENANT, slot_key="s2"),
+            run_row("plant_foreign", "t_b", slot_key="s3"),
         ]
-
-
-class _Plants:
-    """Plant repository double; ``plant_foreign`` belongs to another tenant."""
-
-    def get_by_key(self, key: str):
-        owners = {"plant_with_profile": TENANT, "plant_without_profile": TENANT, "plant_foreign": "t_b"}
-        if key not in owners:
-            return None
-        return SimpleNamespace(key=key, tenant_key=owners[key])
 
 
 class _Tasks(ManyTasks):
@@ -90,10 +80,12 @@ class _CareRepo:
     def __init__(self) -> None:
         self.confirmations: list[CareConfirmation] = []
 
-    def get_profile_by_plant_key(self, plant_key: str) -> CareProfile | None:
-        if plant_key in {"plant_with_profile", "plant_foreign"}:
-            return CareProfile(_key="profile_1", plant_key=plant_key, tenant_key=TENANT)
-        return None
+    def get_profiles_by_plant_keys(self, plant_keys: list[str]) -> dict[str, CareProfile]:
+        return {
+            key: CareProfile(_key="profile_1", plant_key=key, tenant_key=TENANT)
+            for key in plant_keys
+            if key in {"plant_with_profile", "plant_foreign"}
+        }
 
     def create_confirmations(self, confirmations: list[CareConfirmation]) -> None:
         assert all(isinstance(confirmation, CareConfirmation) for confirmation in confirmations)
@@ -109,7 +101,6 @@ def _event_service(tasks: _Tasks, care: _CareRepo) -> WateringService:
         task_repo=tasks,
         feeding_repo=_Store(),
         care_repo=care,
-        plant_repo=_Plants(),
     )  # type: ignore[arg-type]
 
 
@@ -121,7 +112,6 @@ def _log_service(tasks: _Tasks, care: _CareRepo) -> WateringLogService:
         run_repo=_Runs(),
         task_repo=tasks,
         care_repo=care,
-        plant_repo=_Plants(),
     )  # type: ignore[arg-type]
 
 

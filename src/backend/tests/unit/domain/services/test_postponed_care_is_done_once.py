@@ -26,6 +26,7 @@ from app.domain.services.watering_care_confirmation import (
     prepare_care_of_watered_plants,
 )
 from app.domain.services.watering_log_service import WateringLogService
+from tests.support.run_rows import run_row
 from tests.unit.domain.services.notification_fakes import EscalationNotificationRepo
 from tests.unit.domain.services.test_care_dashboard_for_widgets import TENANT, _World
 
@@ -98,7 +99,6 @@ def _watering_log(world: _World, _kind: ReminderType) -> None:
         task_repo=world.tasks,  # type: ignore[arg-type]
         care_repo=world.care,
         care_service=world.service,
-        plant_repo=world.service._plant_repo,
     )
     log = WateringLog(
         logged_at=datetime.now(UTC),
@@ -112,8 +112,14 @@ def _watering_log(world: _World, _kind: ReminderType) -> None:
 def _run_watering(world: _World, _kind: ReminderType) -> None:
     """A confirmed watering of the plant's run; the follow-up is the daily run's (#3450)."""
     now = datetime.now(UTC)
+    world.care.get_profiles_by_plant_keys.return_value = {"aloe": world.care.get_profile_by_plant_key("aloe")}
     confirmations = prepare_care_of_watered_plants(
-        ["aloe"], care_repo=world.care, care_service=world.service, confirmed_at=now, task_key=None
+        [run_row("aloe", TENANT)],
+        tenant_key=TENANT,
+        care_repo=world.care,
+        care_service=world.service,
+        confirmed_at=now,
+        task_key=None,
     )
     with world.service.transition(tenant_key=TENANT) as context:
         confirm_care_of_watered_plants(

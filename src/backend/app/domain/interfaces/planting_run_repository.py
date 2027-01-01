@@ -5,7 +5,7 @@ from typing import Any
 from app.common.types import PlantID, PlantingRunEntryKey, PlantingRunKey
 from app.domain.interfaces.stored_owner import IStoredOwner
 from app.domain.models.phase import PhaseHistory
-from app.domain.models.planting_run import PlantDraft, PlantingRun, PlantingRunEntry
+from app.domain.models.planting_run import PlantDraft, PlantingRun, PlantingRunEntry, RunMembership
 
 
 class IPlantingRunRepository(IStoredOwner):
@@ -146,6 +146,10 @@ class IPlantingRunRepository(IStoredOwner):
     def link_entry_to_species(self, entry_key: PlantingRunEntryKey, species_key: str) -> None: ...
 
     # ── Queries ───────────────────────────────────────────────────────
+
+    @abstractmethod
+    def get_membership(self, run_key: PlantingRunKey, *, tenant_key: str) -> RunMembership | None:
+        """Status and attached plants of the tenant's run in one read; ``None`` when it is not the tenant's."""
 
     @abstractmethod
     def get_run_plants(self, run_key: PlantingRunKey, include_detached: bool = False) -> list[dict]: ...

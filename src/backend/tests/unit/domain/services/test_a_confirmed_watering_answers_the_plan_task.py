@@ -22,6 +22,7 @@ from app.domain.models.nutrient_plan import NutrientPlan, NutrientPlanPhaseEntry
 from app.domain.models.task import Task, WateringDeferral
 from app.domain.services.watering_log_service import WateringLogService
 from app.domain.services.watering_service import WateringService
+from tests.support.run_rows import run_row
 from tests.support.transition_fakes import ManyTasks
 
 TENANT = "tenant"
@@ -83,11 +84,9 @@ class _World:
         runs.get_by_key.return_value = SimpleNamespace(key="run", tenant_key=TENANT)
         runs.get_run_nutrient_plan_key.return_value = "plan"
         runs.get_run_plants.return_value = [
-            {"_key": "plant", "slot_key": "slot", "current_phase": "vegetative"},
-            {"_key": "bulb", "current_phase": "dormancy"},
+            run_row("plant", TENANT, slot_key="slot", current_phase="vegetative"),
+            run_row("bulb", TENANT, current_phase="dormancy"),
         ]
-        plants = MagicMock()
-        plants.get_by_key.side_effect = lambda key: SimpleNamespace(key=key, tenant_key=TENANT)
         plans = MagicMock()
         plans.get_readable_or_raise.return_value = plans.get_by_key.return_value = NutrientPlan(
             name="Plan", tenant_key=TENANT, watering_schedule={"schedule_mode": "interval", "interval_days": 3}
@@ -105,7 +104,7 @@ class _World:
                 ],
             )
         ]
-        shared: dict[str, Any] = {"run_repo": runs, "task_repo": self.tasks, "plant_repo": plants}
+        shared: dict[str, Any] = {"run_repo": runs, "task_repo": self.tasks}
         shared["nutrient_plan_repo"] = plans
         if dry is not None:
             shared["left_out"] = lambda run, channel, *, tenant_key: dry | (unfed if channel == "tank" else set())

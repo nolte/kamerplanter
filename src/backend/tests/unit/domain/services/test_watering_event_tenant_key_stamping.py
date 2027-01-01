@@ -34,6 +34,7 @@ from app.domain.models.watering_event import WateringEvent
 from app.domain.services.planting_run_service import PlantingRunService
 from app.domain.services.watering_service import WateringService
 from tests.conftest import wire_get_or_raise
+from tests.support.run_rows import run_row
 
 TENANT = "tenant-A"
 PLANT_KEY = "plant-1"
@@ -77,7 +78,7 @@ def _service() -> tuple[WateringService, FakeWateringRepo, FakeFeedingRepo]:
 
     run_repo = MagicMock()
     run_repo.get_run_nutrient_plan_key.return_value = "plan-1"
-    run_repo.get_run_plants.return_value = [{"_key": PLANT_KEY, "slot_key": "slot-1"}]
+    run_repo.get_run_plants.return_value = [run_row(PLANT_KEY, TENANT, slot_key="slot-1")]
 
     plan_repo = MagicMock()
     plan_repo.get_readable_or_raise.return_value = NutrientPlan(_key="plan-1", tenant_key=TENANT, name="Plan")

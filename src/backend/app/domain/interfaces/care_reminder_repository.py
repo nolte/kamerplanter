@@ -16,6 +16,10 @@ class ICareReminderRepository(ABC):
     def get_profile_by_plant_key(self, plant_key: str) -> CareProfile | None: ...
 
     @abstractmethod
+    def get_profiles_by_plant_keys(self, plant_keys: Sequence[str]) -> dict[str, CareProfile]:
+        """:meth:`get_profile_by_plant_key` for many plants in one read, by plant key; a plant without one is absent."""
+
+    @abstractmethod
     def create_linked_profile(self, profile: CareProfile, plant_key: str) -> CareProfile:
         """Store the profile and its ``has_care_profile`` edge in ONE transaction (#1292).
 

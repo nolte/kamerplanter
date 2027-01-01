@@ -1350,7 +1350,6 @@ def get_watering_log_service() -> WateringLogService:
         nutrient_plan_repo=get_nutrient_plan_repo(),
         care_repo=get_care_reminder_repo(),
         care_service=get_care_reminder_service(),
-        plant_repo=get_plant_repo(),
         fertilizer_repo=get_fertilizer_repo(),
         fill_event_anchors=get_tank_repo(),
         planned_method=_planned_application_method,

@@ -729,7 +729,7 @@ self.learn_from(answered)                                          # what may fa
 ```
 
 - **In der Transaktion wird nichts von aussen gelesen und nichts zugestellt.** Zeitbudget und Sperren laufen; Kanaele verschickt der taegliche Lauf aus gespeicherten Zeilen.
-- **Viele Pflanzen, wenige Anfragen:** Eine Antwort fuer einen ganzen Durchlauf schreibt gesammelt (`create_many`, `insert_edges`, `complete_tasks_unless_settled`, `mark_done`). Die Zahl der Anfragen in der Transaktion waechst nicht mit den Pflanzen.
+- **Viele Pflanzen, wenige Anfragen:** Eine Antwort fuer einen ganzen Durchlauf schreibt gesammelt (`create_many`, `insert_edges`, `complete_tasks_unless_settled`, `mark_done`). Auch gelesen wird gesammelt, vor der Transaktion und in ihr: Die Zahl der Anfragen waechst nicht mit den Pflanzen. Schreibt `create` eines Repositorys mehr als das Dokument (etwa eine Kante), braucht es ein eigenes `create_many`; das geerbte lehnt den Aufruf ab.
 - **Ein Repository mit eigener Transaktion** tritt der offenen bei, wenn es auf ihrem Handle gebaut ist. Seine Collections muessen dort deklariert sein, sonst `ValueError`.
 - **Ein Konflikt** (`WriteConflictError`, 409) hat nichts geschrieben. Darin wird nicht wiederholt, die Transaktion liest ihren eigenen Stand. Wer von aussen wiederholt, prueft „schon beantwortet“ in der Transaktion, nicht davor.
 - **Ein nicht lesbares Dokument** haelt keine Antwort auf, die ohne es auskommt: ueberspringen und loggen. Braucht sie es, wird `naming_what_it_was_needed_for(...)` um das Lesen gelegt; daraus wird `StoredDocumentInvalidError` mit dem Namen der Aufgabe, nie ein roher 500er.

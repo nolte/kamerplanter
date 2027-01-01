@@ -14,7 +14,6 @@ task and run documents the stores hold.
 
 from __future__ import annotations
 
-from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
@@ -26,6 +25,7 @@ from app.domain.models.planting_run import PlantingRun
 from app.domain.models.task import Task
 from app.domain.services.watering_log_service import WateringLogService
 from app.domain.services.watering_service import WateringService
+from tests.support.run_rows import run_row
 from tests.support.transition_fakes import ManyTasks
 
 TENANT = "t_a"
@@ -45,14 +45,7 @@ class _Runs:
         return None
 
     def get_run_plants(self, run_key: str, include_detached: bool = False):
-        return [{"_key": f"plant_{run_key}", "slot_key": f"slot_{run_key}"}]
-
-
-class _Plants:
-    """Each run's plant belongs to the run's tenant (``plant_run_a`` → t_a)."""
-
-    def get_by_key(self, key: str):
-        return SimpleNamespace(key=key, tenant_key="t_a" if key.endswith("run_a") else "t_b")
+        return [run_row(f"plant_{run_key}", self.runs[run_key].tenant_key, slot_key=f"slot_{run_key}")]
 
 
 class _Tasks(ManyTasks):
@@ -91,14 +84,11 @@ def _event_service(tasks: _Tasks, store: _Store) -> WateringService:
         run_repo=_Runs(),
         task_repo=tasks,
         feeding_repo=_Store(),
-        plant_repo=_Plants(),
     )  # type: ignore[arg-type]
 
 
 def _log_service(tasks: _Tasks, store: _Store) -> WateringLogService:
-    return WateringLogService(
-        store, WateringEngine(), site_repo=MagicMock(), run_repo=_Runs(), task_repo=tasks, plant_repo=_Plants()
-    )  # type: ignore[arg-type]
+    return WateringLogService(store, WateringEngine(), site_repo=MagicMock(), run_repo=_Runs(), task_repo=tasks)  # type: ignore[arg-type]
 
 
 _FACTORIES = {"events": _event_service, "logs": _log_service}

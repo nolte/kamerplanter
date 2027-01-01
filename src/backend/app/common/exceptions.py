@@ -200,12 +200,21 @@ class TransactionTimeBudgetExceededError(KamerplanterError):
     distinguishable from a validation error in logs and in the error catalogue.
     """
 
-    def __init__(self, entity: str, *, budget_seconds: float, elapsed_seconds: float) -> None:
+    def __init__(
+        self,
+        entity: str,
+        *,
+        budget_seconds: float,
+        elapsed_seconds: float,
+        advice: str = "split the request into smaller ones",
+    ) -> None:
+        self.budget_seconds = budget_seconds
+        self.elapsed_seconds = elapsed_seconds
         reason = f"took {elapsed_seconds:.2f} s against a budget of {budget_seconds:g} s"
         super().__init__(
             message=(
                 f"Transaction on '{entity}' exceeded its time budget ({reason}) and was aborted. "
-                "Nothing was stored; split the request into smaller ones."
+                f"Nothing was stored; {advice}."
             ),
             error_code="TRANSACTION_TIME_BUDGET_EXCEEDED",
             status_code=422,

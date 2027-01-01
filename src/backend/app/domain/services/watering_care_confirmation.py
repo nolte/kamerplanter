@@ -6,13 +6,14 @@ What they need is read before the transaction (:func:`prepare_care_of_watered_pl
 
 from __future__ import annotations
 
-from collections.abc import Collection, Sequence
+from collections.abc import Sequence
 from datetime import datetime
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from app.common.enums import ApplicationMethod, ConfirmAction, ReminderType
 from app.domain.engines.watering_task_purity import applications_of_the_same_kind
 from app.domain.models.care_reminder import CareConfirmation
+from app.domain.services.run_plants import own_plant
 
 if TYPE_CHECKING:
     from app.domain.interfaces.care_reminder_repository import ICareReminderRepository
@@ -22,8 +23,9 @@ if TYPE_CHECKING:
 
 
 def prepare_care_of_watered_plants(
-    plant_keys: Collection[str],
+    plants: Sequence[dict[str, Any]],
     *,
+    tenant_key: str,
     care_repo: ICareReminderRepository | None,
     care_service: CareReminderService | None,
     confirmed_at: datetime,
@@ -31,12 +33,13 @@ def prepare_care_of_watered_plants(
 ) -> list[CareConfirmation]:
     """The care confirmation of every plant a confirmed watering reached; nothing is written.
 
-    ``plant_keys`` are the tenant's own (``own_run_plants``, SEC-001). A plant without a care profile has no reminder
-    to confirm (#1898).
+    ``plants`` are the run's rows of the tenant's own (``own_run_plants``, SEC-001). A plant without a care profile has
+    no reminder to confirm (#1898). The number of reads grows with the distinct phases, species and cultivars, never
+    with the plants.
     """
     if care_repo is None:
         return []
-    profiles = [care_repo.get_profile_by_plant_key(plant_key) for plant_key in plant_keys]
+    profiles = care_repo.get_profiles_by_plant_keys([row["_key"] for row in plants])
     return [
         CareConfirmation(
             plant_key=profile.plant_key,
@@ -45,10 +48,14 @@ def prepare_care_of_watered_plants(
             action=ConfirmAction.CONFIRMED,
             confirmed_at=confirmed_at,
             task_key=task_key,
-            interval_base_days=care_service.watering_base_days(profile) if care_service is not None else None,
+            interval_base_days=(
+                care_service.watering_base_days(profile, own_plant(row, tenant_key))
+                if care_service is not None
+                else None
+            ),
         )
-        for profile in profiles
-        if profile is not None and profile.key
+        for row in plants
+        if (profile := profiles.get(row["_key"])) is not None and profile.key
     ]
 
 

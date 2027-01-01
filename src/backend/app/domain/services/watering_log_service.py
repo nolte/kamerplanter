@@ -14,7 +14,6 @@ from app.domain.engines.watering_engine import WateringEngine
 from app.domain.interfaces.care_reminder_repository import ICareReminderRepository
 from app.domain.interfaces.fertilizer_repository import IFertilizerRepository
 from app.domain.interfaces.nutrient_plan_repository import INutrientPlanRepository
-from app.domain.interfaces.plant_instance_repository import IPlantInstanceRepository
 from app.domain.interfaces.planting_run_repository import IPlantingRunRepository
 from app.domain.interfaces.site_repository import ISiteRepository
 from app.domain.interfaces.task_completion_repository import (
@@ -45,6 +44,7 @@ from app.domain.services.watering_care_confirmation import (
 from app.domain.services.watering_confirmation_scope import (
     PlannedMethod,
     PlantsLeftOut,
+    answering_for_the_run,
     confirmed_channel,
     confirmed_method,
     own_run_plants,
@@ -53,6 +53,7 @@ from app.domain.services.watering_confirmation_scope import (
     require_channel_of_the_plan,
     require_confirmable_run,
     require_open_task,
+    require_run_as_read,
     watered_run_plants,
 )
 
@@ -71,7 +72,6 @@ class WateringLogService:
         nutrient_plan_repo: INutrientPlanRepository | None = None,
         care_repo: ICareReminderRepository | None = None,
         care_service: CareReminderService | None = None,
-        plant_repo: IPlantInstanceRepository | None = None,
         fertilizer_repo: IFertilizerRepository | None = None,
         fill_event_anchors: FillEventAnchors | None = None,
         planned_method: PlannedMethod | None = None,
@@ -93,7 +93,6 @@ class WateringLogService:
         self._nutrient_plan_repo = nutrient_plan_repo
         self._care_repo = care_repo
         self._care_service = care_service
-        self._plant_repo = plant_repo
         self._runoff_analyzer = RunoffAnalyzer()
 
     # ── CRUD ─────────────────────────────────────────────────────────────
@@ -400,10 +399,10 @@ class WateringLogService:
             raise ValueError("confirm_watering requires run_repo and task_repo")
         time = AnswerTime("run_watering")
         # Everything is read before the transaction (F-9): the documents are locked in it.
-        with naming_what_it_was_needed_for(f"the watering of run '{run_key}'"):
+        with answering_for_the_run(run_key):
             # The run comes from the request body: resolve it under the tenant before
             # anything is read through it or written (#1864 sweep, L8).
-            require_confirmable_run(self._run_repo, run_key, tenant_key=tenant_key)
+            run = require_confirmable_run(self._run_repo, run_key, tenant_key=tenant_key)
 
             # The task is resolved before anything stores its key (security review of
             # #1872, S1): only the tenant's own task is completed *and recorded*; any
@@ -426,7 +425,7 @@ class WateringLogService:
 
             # The run's own plants only: a legacy edge to another tenant's plant is
             # left out of the event/log and of every derived write (SEC-001 sweep).
-            plants = own_run_plants(self._run_repo, self._plant_repo, run_key, tenant_key=tenant_key)
+            plants = own_run_plants(self._run_repo, run_key, tenant_key=tenant_key)
             plants = watered_run_plants(plants, self._left_out, run_key, channel_id, tenant_key=tenant_key)
             plant_keys = [p["_key"] for p in plants if p.get("_key")]
             slot_keys = list({p.get("slot_key", "") for p in plants if p.get("slot_key")})
@@ -437,7 +436,8 @@ class WateringLogService:
             )
             now = datetime.now(UTC)
             confirmations = prepare_care_of_watered_plants(
-                plant_keys,
+                plants,
+                tenant_key=tenant_key,
                 care_repo=self._care_repo,
                 care_service=self._care_service,
                 confirmed_at=now,
@@ -473,9 +473,10 @@ class WateringLogService:
         # log is written, like the direct create path.
         self._assert_fertilizers_visible(watering_log)
         with (
-            naming_what_it_was_needed_for(f"the watering of run '{run_key}'"),
+            answering_for_the_run(run_key),
             self._transition(tenant_key=tenant_key, plants=len(plant_keys), time=time) as context,
         ):
+            require_run_as_read(context, run, plants, tenant_key=tenant_key)
             answered = answer_tasks_of_the_run(
                 context, task_doc, run_key, channel_id, tenant_key=tenant_key, watered_at=now
             )

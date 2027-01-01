@@ -2475,9 +2475,13 @@ class CareReminderService:
             self._own_phases[species_key] = [(phase.name, phase.watering_interval_days) for phase in phases]
         return self._own_phases[species_key]
 
-    def watering_base_days(self, profile: CareProfile) -> int:
-        """The unlearned interval that applies to the plant now; a watering confirmation records it (#3465)."""
-        return unlearned_interval(profile, self._phase_watering_of(profile.plant_key))
+    def watering_base_days(self, profile: CareProfile, plant: PlantInstance | None = None) -> int:
+        """The unlearned interval that applies to the plant now; a watering confirmation records it (#3465).
+
+        ``plant`` is the profile's plant when the caller has read it already, for a whole run at once (#3493).
+        """
+        phase = self._phase_watering(plant) if plant is not None else self._phase_watering_of(profile.plant_key)
+        return unlearned_interval(profile, phase)
 
     def _base_to_record(self, profile: CareProfile, reminder_type: ReminderType) -> int | None:
         return self.watering_base_days(profile) if reminder_type == ReminderType.WATERING else None

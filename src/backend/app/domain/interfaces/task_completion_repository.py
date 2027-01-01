@@ -17,6 +17,7 @@ from typing import cast
 from app.domain.interfaces.care_reminder_repository import ICareReminderRepository
 from app.domain.interfaces.feeding_repository import IFeedingRepository
 from app.domain.interfaces.notification_repository import INotificationRepository
+from app.domain.interfaces.planting_run_repository import IPlantingRunRepository
 from app.domain.interfaces.task_repository import ITaskRepository
 from app.domain.interfaces.watering_log_repository import IWateringLogRepository
 from app.domain.interfaces.watering_repository import IWateringRepository
@@ -38,6 +39,8 @@ class TransitionContext:
     notifications: INotificationRepository
     watering_events: IWateringRepository
     feeding_events: IFeedingRepository
+    #: Read only, to look again at what was read before; ``None`` for a service built without the transition.
+    runs: IPlantingRunRepository | None = None
     atomic: bool = True
 
 

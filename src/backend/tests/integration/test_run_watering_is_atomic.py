@@ -17,6 +17,9 @@ from unittest.mock import patch
 
 import pytest
 from arango import ArangoClient
+from arango.collection import StandardCollection
+from arango.exceptions import DocumentInsertError
+from arango.http import DefaultHTTPClient
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
@@ -30,11 +33,20 @@ from app.common import dependencies as deps
 from app.common.auth import get_current_tenant
 from app.common.enums import ReminderType, TenantRole
 from app.common.error_handlers import app_error_handler
-from app.common.exceptions import KamerplanterError, StoredDocumentInvalidError, TaskAlreadyClosedError
+from app.common.exceptions import (
+    KamerplanterError,
+    StoredDocumentInvalidError,
+    TaskAlreadyClosedError,
+    TransactionTimeBudgetExceededError,
+    WriteConflictError,
+)
 from app.common.source_changes import SourceChange, _listeners, bind_source_listener
 from app.data_access.arango import collections as col
+from app.data_access.arango import task_completion_repository
 from app.domain.engines.notification_engine import NotificationEngine
+from app.domain.models.task_completion import MAX_ANSWER_SECONDS
 from app.domain.models.tenant_context import TenantContext
+from app.domain.services import answer_time
 from tests.support.arango_integration import ARANGO_PASSWORD, ARANGO_URL, ARANGO_USERNAME, run_database_name
 from tests.support.run_watering_world import A_DAY, OTHER, RUN, USER, RunWorld, T, day, everything, insert
 from tests.support.write_arms import ForcedWriteError, recorded_writes
@@ -436,3 +448,175 @@ def test_the_api_answers_a_repeated_confirmation_like_a_repeated_completion(db, 
     assert (first.status_code, first.json()["task_completed"]) == (201, True)
     assert (repeat.status_code, repeat.json()["error_code"]) == (409, "task.already_closed")
     assert db.collection(RECORDS[path]).count() == 1
+
+
+# ── Large runs, the time limit, refused rows and what changes meanwhile (review of #3493) ──
+
+
+@pytest.mark.parametrize("phase", ["", "dormancy"], ids=["growing", "at winter rest"])
+@pytest.mark.parametrize("path", RECORDS)
+def test_the_number_of_requests_does_not_grow_with_the_plants(db, path: str, phase: str) -> None:
+    """Read one by one, a run of 1500 plants ran into the time limit and could not be confirmed at all."""
+
+    def requests_for(plants: int) -> int:
+        world = RunWorld(plants, "")
+        world.fill(db)
+        if phase:
+            insert(
+                db,
+                col.GROWTH_PHASES,
+                _key="phase",
+                name=phase,
+                lifecycle_key="lc",
+                sequence_order=1,
+                typical_duration_days=90,
+            )
+            db.collection(col.PLANT_INSTANCES).update_match({"tenant_key": T}, {"current_phase_key": "phase"})
+        send = DefaultHTTPClient.send_request
+        with patch.object(DefaultHTTPClient, "send_request", autospec=True, side_effect=send) as sent:
+            _confirm(path, world, world.named_task)
+        assert db.collection(col.CARE_CONFIRMATIONS).count() == plants
+        return sent.call_count
+
+    assert requests_for(60) == requests_for(3)
+
+
+@pytest.mark.parametrize("where", ["while reading", "while storing"])
+@pytest.mark.parametrize("path", RECORDS)
+def test_a_confirmation_that_takes_too_long_stores_nothing_and_does_not_ask_to_split_the_run(
+    db, path: str, where: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    world = RunWorld(3, "")
+    world.fill(db)
+    before = everything(db)
+    if where == "while reading":
+        started = iter([0.0])
+        monkeypatch.setattr(answer_time, "clock", lambda: next(started, MAX_ANSWER_SECONDS / 2 + 1))
+    else:
+        monkeypatch.setattr(task_completion_repository, "_time_budget", lambda *_: 0.001)
+
+    with pytest.raises(TransactionTimeBudgetExceededError, match="Nothing was stored; try again later") as refused:
+        _confirm(path, world, world.named_task)
+
+    assert (refused.value.status_code, refused.value.error_code) == (422, "TRANSACTION_TIME_BUDGET_EXCEEDED")
+    assert "split" not in refused.value.message
+    assert everything(db) == before
+
+
+@pytest.mark.parametrize("path", RECORDS)
+def test_one_refused_row_of_a_batch_refuses_the_whole_confirmation(db, path: str) -> None:
+    """The server answers a batch row by row and reports a refused one in the answer, not as a failed request."""
+    world = RunWorld(3, "")
+
+    def confirm(damaged: int | None) -> list[str]:
+        batches: list[str] = []
+
+        def spoiled(method: str) -> Any:
+            original = getattr(StandardCollection, method)
+
+            def write(self: StandardCollection, documents: Any, *args: Any, **kwargs: Any) -> Any:
+                batches.append(f"{self.name}.{method}")
+                if len(batches) - 1 == damaged:
+                    # A key the collection does not have (update) and one it cannot store (insert).
+                    documents = [*documents[:-1], {**documents[-1], "_key": "gone" if method == "update_many" else "/"}]
+                return original(self, documents, *args, **kwargs)
+
+            return patch.object(StandardCollection, method, write)
+
+        with spoiled("insert_many"), spoiled("update_many"):
+            _confirm(path, world, world.named_task)
+        return batches
+
+    world.fill(db)
+    batches = confirm(None)
+    assert {f"{col.CARE_CONFIRMATIONS}.insert_many", f"{col.NOTIFICATIONS}.update_many"} <= set(batches)
+    for index, batch in enumerate(batches):
+        world.fill(db)
+        before = everything(db)
+        # A notification deleted since it was listed is a conflict: the repeated request does not list it any more.
+        expected = WriteConflictError if batch == f"{col.NOTIFICATIONS}.update_many" else DocumentInsertError
+        with pytest.raises(expected):
+            confirm(index)
+        assert everything(db) == before, batch
+
+
+def _changed_before_storing(service: Any, change: Callable[[], Any]) -> None:
+    """Let *change* happen between the last read of the confirmation and its transaction."""
+    transition = service._care_service.transition
+
+    def after_the_change(**kwargs: Any) -> Any:
+        change()
+        return transition(**kwargs)
+
+    service._care_service.transition = after_the_change
+
+
+@pytest.mark.parametrize(
+    ("change", "answer"),
+    [
+        ("a plant is removed", (409, "WRITE_CONFLICT")),
+        ("a plant is detached", (409, "WRITE_CONFLICT")),
+        ("a plant is deleted", (409, "WRITE_CONFLICT")),
+        ("the run is ended", (409, "WRITE_CONFLICT")),
+        ("the run is deleted", (404, "ENTITY_NOT_FOUND")),
+    ],
+)
+@pytest.mark.parametrize("path", RECORDS)
+def test_a_run_that_changed_since_it_was_read_is_not_watered(
+    db, path: str, change: str, answer: tuple[int, str]
+) -> None:
+    world = RunWorld(3, "")
+    world.fill(db)
+    (edge,) = db.collection(col.RUN_CONTAINS).find({"_to": f"{col.PLANT_INSTANCES}/p1"})
+    changes: dict[str, Callable[[], Any]] = {
+        "a plant is removed": lambda: db.collection(col.PLANT_INSTANCES).update(
+            {"_key": "p1", "removed_on": "2026-12-31"}
+        ),
+        "a plant is detached": lambda: db.collection(col.RUN_CONTAINS).update(
+            {"_key": edge["_key"], "detached_at": day(0)}
+        ),
+        "a plant is deleted": lambda: deps.get_plant_repo().delete("p1"),
+        "the run is ended": lambda: db.collection(col.PLANTING_RUNS).update({"_key": RUN, "status": "completed"}),
+        "the run is deleted": lambda: db.collection(col.PLANTING_RUNS).delete(RUN),
+    }
+    stored: list[dict[str, Any]] = []
+    service = _service(path)
+    _changed_before_storing(service, lambda: (changes[change](), stored.append(everything(db))))
+
+    with pytest.raises(KamerplanterError) as refused:
+        service.confirm_watering(RUN, world.named_task, tenant_key=T, user_key=USER)
+
+    assert (refused.value.status_code, refused.value.error_code) == answer
+    assert [everything(db)] == stored
+
+
+@pytest.mark.parametrize("path", RECORDS)
+def test_a_plant_added_or_a_care_profile_deleted_meanwhile_does_not_refuse_the_watering(db, path: str) -> None:
+    world = RunWorld(2, "")
+    world.fill(db)
+    db.collection(col.RUN_CONTAINS).delete_match({"_to": f"{col.PLANT_INSTANCES}/p1"})
+    # Removed before it was read and still in the run: watered with it as before.
+    db.collection(col.PLANT_INSTANCES).update({"_key": "p0", "removed_on": "2026-12-01"})
+    service = _service(path)
+
+    def change() -> None:
+        insert(db, col.RUN_CONTAINS, _from=f"{col.PLANTING_RUNS}/{RUN}", _to=f"{col.PLANT_INSTANCES}/p1")
+        db.collection(col.CARE_PROFILES).delete("cp_p0")
+
+    _changed_before_storing(service, change)
+    service.confirm_watering(RUN, world.named_task, tenant_key=T, user_key=USER)
+
+    (record,) = db.collection(RECORDS[path]).all()
+    assert record["plant_keys"] == ["p0"]
+
+
+def test_the_care_profiles_of_many_plants_are_the_ones_read_for_each(db) -> None:
+    RunWorld(3, None).fill(db)
+    db.collection(col.CARE_PROFILES).delete("cp_p1")
+    repo = deps.get_care_reminder_repo()
+
+    many = repo.get_profiles_by_plant_keys(["p0", "p1", "p2"])
+
+    assert sorted(many) == ["p0", "p2"]
+    assert all(many.get(plant) == repo.get_profile_by_plant_key(plant) for plant in ("p0", "p1", "p2"))
+    assert repo.get_profiles_by_plant_keys([]) == {}

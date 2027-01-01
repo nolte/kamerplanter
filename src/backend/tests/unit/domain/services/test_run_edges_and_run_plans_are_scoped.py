@@ -39,6 +39,7 @@ from app.domain.services.watering_log_service import WateringLogService
 from app.domain.services.watering_service import WateringService
 from tests.api.test_run_and_tank_writes_check_the_tenant import _Sites
 from tests.conftest import wire_or_raise
+from tests.support.run_rows import run_row
 
 OWN = "tenant_anna"
 FOREIGN = "tenant_bob"
@@ -57,7 +58,7 @@ def _plant(key: str, owner: str, slot_key: str | None = None) -> PlantInstance:
 
 
 #: The run's edges: its own plant and, through a legacy edge, another tenant's.
-_ROWS = [{"_key": "p_own", "slot_key": "slot_own"}, {"_key": "p_b", "slot_key": "slot_b"}]
+_ROWS = [run_row("p_own", OWN, slot_key="slot_own"), run_row("p_b", FOREIGN, slot_key="slot_b")]
 
 
 def _plants() -> MagicMock:
@@ -144,7 +145,7 @@ def _confirm_world(*, plan_readable: bool) -> SimpleNamespace:
     store.create.side_effect = lambda doc: created.append(doc) or doc.model_copy(update={"key": "w1"})
     feeding = MagicMock()
     task_repo = MagicMock(get_by_key=MagicMock(return_value=None))
-    common = dict(run_repo=run_repo, task_repo=task_repo, nutrient_plan_repo=plans, plant_repo=_plants())
+    common = dict(run_repo=run_repo, task_repo=task_repo, nutrient_plan_repo=plans)
     return SimpleNamespace(
         events=WateringService(store, MagicMock(), MagicMock(), feeding_repo=feeding, **common),
         logs=WateringLogService(store, MagicMock(), MagicMock(), **common),

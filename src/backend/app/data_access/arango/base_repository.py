@@ -1274,7 +1274,16 @@ class BaseArangoRepository[TModel: BaseModel]:
         """:meth:`create` for many documents of one tenant in ONE request, in the order given (#3493).
 
         For a repository built on the handle of a transaction: there one refused document takes back all of them.
+
+        Raises:
+            TypeError: the repository's own ``create`` writes more than the document (an edge, a check) and this method
+                would leave that out; such a repository needs a ``create_many`` of its own beside it.
         """
+        creating, batching = (
+            next(cls for cls in type(self).__mro__ if name in vars(cls)) for name in ("create", "create_many")
+        )
+        if not issubclass(batching, creating):
+            raise TypeError(f"{creating.__name__}.create writes more than the document: give it a create_many")
         if not models:
             return []
         self._verify_owned_references_of(models)

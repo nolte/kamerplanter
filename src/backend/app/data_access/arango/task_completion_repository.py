@@ -41,6 +41,7 @@ from app.data_access.arango.care_event_repository import (
 from app.data_access.arango.care_reminder_repository import ArangoCareReminderRepository
 from app.data_access.arango.feeding_repository import ArangoFeedingRepository
 from app.data_access.arango.notification_repository import ArangoNotificationRepository
+from app.data_access.arango.planting_run_repository import ArangoPlantingRunRepository
 from app.data_access.arango.task_repository import ArangoTaskRepository
 from app.data_access.arango.transactions import DEFAULT_TIME_BUDGET_SECONDS, StreamTransaction, stream_transaction
 from app.data_access.arango.watering_log_repository import ArangoWateringLogRepository
@@ -99,8 +100,9 @@ _FOLLOW_UP_WRITE: tuple[str, ...] = (
     col.FEEDING_USED,
     col.NOTIFICATIONS,
 )
-#: A watering and a feeding check that their plants are the tenant's before they are stored.
-_FOLLOW_UP_READ: tuple[str, ...] = (col.PLANT_INSTANCES,)
+#: A watering and a feeding check that their plants are the tenant's before they are stored, the watering of a whole
+#: run also that run and plants are still as they were read.
+_FOLLOW_UP_READ: tuple[str, ...] = (col.PLANT_INSTANCES, col.PLANTING_RUNS, col.RUN_CONTAINS)
 
 #: One answered reminder is about 30 round trips (50 to 90 ms measured on a busy local server), so the default budget
 #: ends below a full batch (``MAX_BATCH_COMPLETION``) and a watering log for a whole greenhouse. Twice that per answer.
@@ -162,6 +164,7 @@ def _context(txn: StreamTransaction) -> TransitionContext:
         watering_events=ArangoWateringRepository(db),
         feeding_events=ArangoFeedingRepository(db),
         notifications=ArangoNotificationRepository(db),
+        runs=ArangoPlantingRunRepository(db),
     )
 
 

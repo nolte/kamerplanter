@@ -11,10 +11,10 @@ from arango.exceptions import AQLQueryExecuteError, ArangoServerError
 from pydantic import BaseModel
 
 from app.common.enums import TaskStatus
-from app.common.exceptions import NotFoundError
+from app.common.exceptions import NotFoundError, WriteConflictError
 from app.data_access.arango import collections as col
 from app.data_access.arango.base_repository import BaseArangoRepository
-from app.data_access.arango.conflicts import conflict_error_for
+from app.data_access.arango.conflicts import DOCUMENT_NOT_FOUND, conflict_error_for
 from app.domain.interfaces.notification_repository import INotificationRepository
 from app.domain.models.notification import (
     CARE_CONFIRM_ACTIONS,
@@ -238,6 +238,8 @@ class ArangoNotificationRepository(BaseArangoRepository[Notification], INotifica
         try:
             self.collection.update_many([{"_key": key, **stamps} for key in keys], raise_on_document_error=True)
         except ArangoServerError as exc:
+            if exc.error_code == DOCUMENT_NOT_FOUND:  # deleted since the caller listed it
+                raise WriteConflictError(NOTIFICATIONS) from exc
             mapped = conflict_error_for(exc, entity=NOTIFICATIONS)
             if mapped is None:
                 raise
