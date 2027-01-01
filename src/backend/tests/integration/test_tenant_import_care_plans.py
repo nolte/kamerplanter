@@ -163,16 +163,16 @@ def _refusals(record: Any) -> list[tuple[str, str]]:
 
 
 @pytest.mark.parametrize("used", ["applied", "one-task-done", "started-as-workflow"])
-def test_a_missing_template_is_settled_by_the_gardens_own_copy_while_only_open_tasks_name_it(
+def test_a_missing_template_is_settled_by_the_gardens_own_copy(
     source,  # noqa: F811
     target,  # noqa: F811
     tmp_path,
     used: str,
 ) -> None:
-    """What the page advises for a template nobody can add to the shared catalogue here, and where it ends.
+    """What the page advises for a template nobody can add to the shared catalogue here.
 
-    The copy is the garden's and travels. A done task and the record of a started workflow keep the template they came
-    from, and neither can be deleted.
+    The copy is the garden's and travels. A done task and the record of a started workflow cannot be deleted; they are
+    the past and travel without their template (#3510).
     """
     plant = _seed_tenant(source, A)["plant"]
     source.collection("workflow_templates").insert({"_key": "wf", "name": "Pinch out", "tenant_key": ""})
@@ -203,23 +203,21 @@ def test_a_missing_template_is_settled_by_the_gardens_own_copy_while_only_open_t
         tasks.delete_task(key, tenant_key=A)
     finished = _request_and_run(importer, _export(exporter, source, A), {})
 
-    still = {"one-task-done": "task_templates", "started-as-workflow": "workflow_templates"}.get(used)
-    if still:
-        assert _refusals(finished) == [(still, "missing")]
-        return
     assert finished.status == "completed", finished
+    emptied = {"one-task-done": ["task_templates"], "started-as-workflow": ["workflow_templates"]}.get(used, [])
+    assert [entry.catalogue for entry in finished.emptied_catalogue_entries] == emptied
     (travelled,) = target.collection("workflow_templates").find({"tenant_key": finished.target_tenant_key})
     assert travelled["name"] == "My pinch out"
 
 
 @pytest.mark.parametrize("watered", [False, True], ids=["only-assigned", "a-watering-names-it"])
-def test_a_missing_nutrient_plan_is_settled_by_the_gardens_own_copy_while_no_record_names_it(
+def test_a_missing_nutrient_plan_is_settled_by_the_gardens_own_copy(
     source,  # noqa: F811
     target,  # noqa: F811
     tmp_path,
     watered: bool,
 ) -> None:
-    """As above for a nutrient plan: an assignment can be changed, the log of a watering cannot."""
+    """As above for a nutrient plan: an assignment is changed, the log of a watering travels without the plan."""
     plant = _seed_tenant(source, A)["plant"]
     source.collection("nutrient_plans").insert({"_key": "np", "name": "Coco", "tenant_key": ""})
     source.collection("planting_runs").insert(
@@ -253,10 +251,10 @@ def test_a_missing_nutrient_plan_is_settled_by_the_gardens_own_copy_while_no_rec
     plans.assign_to_plant(plant, copy.key or "", tenant_key=A)
     finished = _request_and_run(importer, _export(exporter, source, A), {})
 
-    if watered:
-        assert _refusals(finished) == [("nutrient_plans", "missing")]
-        return
     assert finished.status == "completed", finished
+    assert [(e.name, e.affected_records) for e in finished.emptied_catalogue_entries] == (
+        [("Coco", 1)] if watered else []
+    )
     (travelled,) = target.collection("nutrient_plans").find({"tenant_key": finished.target_tenant_key})
     assert travelled["name"] == "My coco"
 

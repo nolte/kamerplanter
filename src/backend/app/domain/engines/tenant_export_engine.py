@@ -679,6 +679,9 @@ class TenantExportEngine:
         "substrate_key": _internal("substrates"),
         "nutrient_plan_key": _internal("nutrient_plans"),
         "default_nutrient_plan_key": _internal("nutrient_plans"),
+        # Named like a calculation, but a tank fill stores the plan it was mixed by (``TankService.record_fill_event``),
+        # with a ``mixed_into`` edge from that plan (#3510).
+        "mixing_result_key": _internal("nutrient_plans"),
         "activity_key": _internal("activities"),
         "workflow_template_key": _internal("workflow_templates"),
         "source_workflow_key": _provenance("workflow_templates"),
@@ -726,7 +729,6 @@ class TenantExportEngine:
         # Not references
         "adapter_key": _opaque("the id of a recognition adapter, not a document"),
         "trigger_reason_i18n_key": _opaque("an i18n message key"),
-        "mixing_result_key": _opaque("an id of a transient mixing calculation; no collection holds it"),
     }
 
     #: Per-collection overrides and additions (paths are dot-separated; lists are walked transparently).
@@ -1022,7 +1024,14 @@ class TenantExportEngine:
     ) -> list[tuple[TenantReference, str, dict[str, Any]]]:
         """Every non-empty string value at a declared reference path of *document*, with the object that carries its
         discriminator: the object itself for one that names its own target, else the document."""
-        found: list[tuple[TenantReference, str, dict[str, Any]]] = []
+        return [located[1:] for located in cls.located_references_in(collection, document)]
+
+    @classmethod
+    def located_references_in(
+        cls, collection: str, document: dict[str, Any]
+    ) -> list[tuple[str, TenantReference, str, dict[str, Any]]]:
+        """:meth:`references_in` with the declared path each value stands at."""
+        found: list[tuple[str, TenantReference, str, dict[str, Any]]] = []
         for path, reference in cls.references_of(collection).items():
             dotted: str = path
             segments: list[str] = dotted.split(".")
@@ -1032,7 +1041,7 @@ class TenantExportEngine:
                     continue
                 for value in _values_at(holder, segments[-1:] if reference.whole_object else segments):
                     if isinstance(value, str) and value:
-                        found += [(reference, value, holder)]
+                        found += [(dotted, reference, value, holder)]
         return found
 
     @classmethod

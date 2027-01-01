@@ -450,6 +450,33 @@ def test_record_and_list_say_the_same_about_a_refusal(import_client) -> None:
     assert entry["failure_entries_total"] == record["failure_entries_total"] == 1
 
 
+def test_the_preview_names_what_only_the_past_refers_to(import_client) -> None:
+    """#3510 (REQ-056 AK-81) - before the start, to every platform admin."""
+    from tests.unit.domain.services.test_tenant_export_service import _archive_bytes
+    from tests.unit.domain.services.test_tenant_import_refusal_guidance import _everything_but, _task
+
+    client = import_client
+    client.service = client.world.build(store=_everything_but("task_templates/tt"))
+    client.app.dependency_overrides[get_tenant_export_service] = lambda: client.service
+    data = _archive_bytes(collections={"tasks": [_task("t1", template_key="tt", status="completed")]})
+    key = _uploaded_and_checked(client, data)["key"]
+
+    record = client.http.get(f"{TENANT_IMPORT_PATH}/{key}").json()
+
+    assert (record["status"], record["catalogue_refusals"]) == ("awaiting_start", [])
+    assert record["emptied_catalogue_entries"] == [
+        {
+            "catalogue": "task_templates",
+            "name": "Tomato care / Spring / Prune",
+            "reason": "missing",
+            "named": True,
+            "affected_records": 1,
+            "care_plan": None,
+        }
+    ]
+    assert (record["emptied_catalogue_entries_total"], record["emptied_records"]) == (1, 1)
+
+
 def test_the_offered_plans_are_generated_whatever_the_body_says(import_client) -> None:
     key, plans = _refused_for_a_plan(import_client)
     response = import_client.http.post(f"{TENANT_IMPORT_PATH}/{key}/care-plans", json={"names": ["Something else"]})

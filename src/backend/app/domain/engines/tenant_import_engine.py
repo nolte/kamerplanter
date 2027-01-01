@@ -46,6 +46,11 @@ Rules per reference kind (``TenantReference.kind``):
   counted. A product the target lacks refuses like any catalogue entry (#3393): the
   export empties what its own installation no longer had (``TenantReference.history``).
   Only an archive older than v0123, whose export never looked at the pair, loses it.
+* a record of the garden's **past** - a completed task, a finished workflow, a watering, a tank fill - does without
+  a shared template or nutrient plan that is missing here (#3510): the link is emptied and counted, the record kept.
+  Which references these are, and when a record is past, is declared in
+  :mod:`app.domain.engines.tenant_past_references`. They are catalogue needs like the others, because an entry that is
+  here but not to be told apart still refuses; :meth:`TenantImportEngine.emptied_in_the_past` picks the missing ones.
 
 Edges (SEC-002): only an edge collection of :attr:`TenantExportEngine.IMPORTABLE_EDGES`
 is written, and only an edge with at least one end in the archive (or on the tenant
@@ -70,7 +75,7 @@ from __future__ import annotations
 
 import copy
 import uuid
-from collections.abc import Callable, Collection, Mapping
+from collections.abc import Callable, Collection, Iterator, Mapping
 from typing import Any
 
 from app.common.enums import TaskCategory
@@ -85,6 +90,7 @@ from app.domain.engines.tenant_export_engine import (
     archive_document,
     is_tombstone_or_pseudonym,
 )
+from app.domain.engines.tenant_past_references import PAST_CATALOGUES, GardenPast, emptied_value
 from app.domain.engines.watering_task_purity import plan_task_name_for_run
 from app.domain.models.task import reminder_type_spelled_by_name
 from app.domain.models.tenant_erasure import TenantErasureEntry
@@ -382,22 +388,50 @@ class TenantImportEngine:
         origin = end == "_to" and edge_collection in TenantExportEngine.PROVENANCE_EDGES
         return origin or edge_collection in TenantExportEngine.SEEDED_ONTO_OWN_ROWS
 
-    def dependants(self, rows: Collection[tuple[str, str]]) -> dict[tuple[str, str], set[str]]:
-        """``(collection, archive key) -> ids`` of the garden's records that refer to each of *rows* (F-57).
+    def dependants(
+        self, rows: Collection[tuple[str, str]], *, missing: Collection[tuple[str, str]] = ()
+    ) -> dict[tuple[str, str], set[str]]:
+        """``(collection, archive key) -> ids`` of the garden's records that keep the import from doing without (F-57).
 
         Another pass over the archive, so only for a refusal. A record counts once however often it names the row, and
         an edge counts as the record at its other end when the archive carries that one: two catalogue rows tied to
-        each other are none of the garden's. References that never refuse do not count.
+        each other are none of the garden's. References that never refuse do not count, and those of a past record
+        not for a row that is *missing* (#3510).
         """
-        wanted = set(rows)
-        found: dict[tuple[str, str], set[str]] = {row: set() for row in wanted}
+        found: dict[tuple[str, str], set[str]] = {row: set() for row in rows}
+        for row, record, past in self._dependencies(set(rows)):
+            if record is not None and not (past and row in missing):
+                found[row].add(record)
+        return found
+
+    def emptied_in_the_past(self, missing: Collection[tuple[str, str]]) -> dict[tuple[str, str], set[str]]:
+        """Of the rows *missing* here those only past records refer to, each with the ids of these records (#3510)."""
+        rows = {row for row in missing if row[0] in PAST_CATALOGUES}
+        found: dict[tuple[str, str], set[str]] = {row: set() for row in rows}
+        needed: set[tuple[str, str]] = set()
+        for row, record, past in self._dependencies(rows) if rows else ():
+            if record is None or not past:
+                needed.add(row)
+            else:
+                found[row].add(record)
+        return {row: records for row, records in found.items() if records and row not in needed}
+
+    def _dependencies(self, wanted: set[tuple[str, str]]) -> Iterator[tuple[tuple[str, str], str | None, bool]]:
+        """``(row, record, past)`` of every reference to one of *wanted* that may refuse the archive.
+
+        *record* is ``None`` for an edge whose other end is none of the garden's records.
+        """
+        past = GardenPast(self._archive)
         for collection, documents in self._archive.collections.items():
             for row in documents:
                 document: dict[str, Any] = row
-                for reference, value, holder in TenantExportEngine.references_in(collection, document):
+                for path, reference, value, holder in TenantExportEngine.located_references_in(collection, document):
+                    if self._is_cleared(reference):
+                        continue
                     for target in TenantExportEngine.targets_of(reference, holder):
-                        if (target, value) in wanted and not self._is_cleared(reference):
-                            found[target, value].add(f"{collection}/{document['_key']}")
+                        if (target, value) in wanted:
+                            is_past = past.may_lose_field(collection, path, document)
+                            yield (target, value), f"{collection}/{document['_key']}", is_past
         for name, edges in self._archive.edges.items():
             for row in edges:
                 edge: dict[str, Any] = row
@@ -408,9 +442,12 @@ class TenantImportEngine:
                         continue
                     other_id: str = str(edge[other])
                     other_collection, _, other_key = other_id.partition("/")
-                    if self._new_key(other_collection, other_key) is not None:
-                        found[collection, key].add(other_id)
-        return found
+                    carried = self._new_key(other_collection, other_key) is not None
+                    yield (
+                        (collection, key),
+                        other_id if carried else None,
+                        carried and past.may_lose_edge(name, end, other_id),
+                    )
 
     def _table(self, collection: str) -> dict[str, str]:
         return self.mapping.get(collection, {})
@@ -446,6 +483,8 @@ class TenantImportEngine:
             dotted: str = path
             segments: list[str] = dotted.split(".")
             self._rewrite_path(rewritten, segments, reference, rewritten, catalogue)
+            if dotted in rewritten and rewritten[dotted] is None:
+                rewritten[dotted] = emptied_value(collection, dotted)
         if collection == "sites":
             _drop_unresolved_underlay(rewritten)
         if collection == "tasks":
