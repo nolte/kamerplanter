@@ -1562,6 +1562,11 @@
       "nutrient_plans": "Nährstoffpläne",
       "workflow_phases": "Workflow-Phasen",
       "task_templates": "Aufgabenvorlagen"
+    },
+    "profileReleaseReason": {
+      "resolved": "Der Garten hat es behoben",
+      "mistake": "Die Sperre war ein Irrtum",
+      "other": "Etwas anderes"
     }
   }
 }

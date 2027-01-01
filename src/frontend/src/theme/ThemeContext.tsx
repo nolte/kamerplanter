@@ -4,7 +4,7 @@ import CssBaseline from '@mui/material/CssBaseline';
 import { useTranslation } from 'react-i18next';
 import { selectAppTheme } from './theme';
 import { muiLocaleFor } from './muiLocale';
-import { KioskContext } from '@/kiosk/KioskProvider';
+import { KioskContext } from '@/kiosk/kioskContext';
 
 type ThemeMode = 'light' | 'dark';
 

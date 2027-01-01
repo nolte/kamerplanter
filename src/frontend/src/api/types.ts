@@ -5996,7 +5996,9 @@ export type StepUpAction =
   // (bound to `archive:<first 32 hex of the upload's SHA-256>`).
   | 'tenant_import'
   // #1855 — deciding the take-over of the former light-mode garden (bound to its key).
-  | 'light_mode_takeover';
+  | 'light_mode_takeover'
+  // REQ-055 PS-SEC-014 (F-42) — a platform admin blocking or releasing a plant profile (bound to its key).
+  | 'plant_identity_moderation';
 
 /**
  * The step-up a credential change carries in its body (#1847, #1857, REQ-023
@@ -8368,4 +8370,78 @@ export interface CatalogueDuplicateGroup {
   label_parts: CatalogueNamePart[];
   resolved_by: 'rename' | 'remove';
   rows: CatalogueDuplicateRow[];
+}
+
+// ── REQ-055: public plant profiles (F-42) ──────────────────────────
+
+export interface PublicPlantLink {
+  label: string;
+  url: string;
+}
+
+/** What everybody sees of a plant. `null` where the garden shows nothing. */
+export interface PublicPlantProfile {
+  display_name: string;
+  scientific_name: string | null;
+  common_name: string | null;
+  cultivar: string | null;
+  bio: string | null;
+  ambience_text: string | null;
+  origin_text: string | null;
+  /** `2024`, `2024-03` or `2024-03-14`. */
+  since: string | null;
+  location_label: string | null;
+  links: PublicPlantLink[];
+  avatar_url: string | null;
+  header_url: string | null;
+  /** Of a plant that left its garden. */
+  lifespan: { since: string | null; until: string } | null;
+}
+
+export interface PublicPlant {
+  /** The current address, without a secret part. */
+  slug: string;
+  /** The language the garden wrote in. */
+  language: string;
+  allow_indexing: boolean;
+  can_report: boolean;
+  shows_footer: boolean;
+  profile: PublicPlantProfile;
+}
+
+export const PROFILE_REPORT_REASONS = [
+  'illegal_content',
+  'personal_data',
+  'harassment',
+  'spam',
+  'copyright',
+  'other',
+] as const;
+/** Why somebody reports a profile, and why the operator blocks one. */
+export type ProfileReportReason = (typeof PROFILE_REPORT_REASONS)[number];
+
+export const PROFILE_RELEASE_REASONS = ['resolved', 'mistake', 'other'] as const;
+export type ProfileReleaseReason = (typeof PROFILE_RELEASE_REASONS)[number];
+
+export interface ProfileReportCreate {
+  reason: ProfileReportReason;
+  message: string;
+}
+
+/** A profile as the platform admin sees it: no text of it, and not whose it is. */
+export interface ModeratedProfile {
+  key: string;
+  /** `null` when a deleted profile no longer holds its address. */
+  public_slug: string | null;
+  status: 'active' | 'paused' | 'archived' | 'suspended' | 'deleted';
+  is_blocked: boolean;
+  is_deleted: boolean;
+  updated_at: string | null;
+}
+
+export interface ProfileModeration {
+  reason: ProfileReportReason | ProfileReleaseReason;
+  current_password?: string;
+  step_up_code?: string;
+  step_up_token?: string;
 }

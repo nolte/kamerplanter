@@ -57,6 +57,7 @@ const STEP_UP_ACTION_SET: Readonly<Record<StepUpAction, true>> = {
   tenant_export: true,
   tenant_import: true,
   light_mode_takeover: true,
+  plant_identity_moderation: true,
 };
 
 /**
@@ -87,6 +88,7 @@ const TARGETED_STEP_UP_ACTIONS: Readonly<Record<StepUpAction, boolean>> = {
   tenant_export: true,
   tenant_import: true,
   light_mode_takeover: true,
+  plant_identity_moderation: true,
 };
 
 export function isTargetedStepUpAction(action: StepUpAction): boolean {

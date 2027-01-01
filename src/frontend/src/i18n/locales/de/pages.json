@@ -9564,6 +9564,39 @@
           "zeolith": "Zeolith"
         }
       }
+    },
+    "plantProfileModeration": {
+      "title": "Öffentliche Pflanzenprofile",
+      "intro": "Sperre ein einzelnes Profil, zum Beispiel nach einer Meldung. Außerhalb seines Gartens sieht es dann niemand mehr. Der Garten behält das Profil und kann es bearbeiten oder löschen.",
+      "address": "Adresse des Profils",
+      "addressHelper": "Der Link oder nur der Teil nach /p/",
+      "find": "Suchen",
+      "notFound": "Unter dieser Adresse gibt es kein Profil.",
+      "blocked": "Gesperrte Profile",
+      "empty": "Zurzeit ist kein Profil gesperrt.",
+      "noAddress": "Profil ohne Adresse",
+      "isBlocked": "Gesperrt",
+      "isOpen": "Nicht gesperrt",
+      "isDeleted": "Vom Garten gelöscht",
+      "deletedHint": "Solange die Sperre besteht, ist auch ein neues Profil dieser Pflanze gesperrt.",
+      "since": "Zuletzt geändert am {{date}}",
+      "block": {
+        "button": "Sperren",
+        "action": "Profil {{slug}} sperren",
+        "title": "Profil sperren",
+        "text": "Das Profil „{{slug}}“ und seine Bilder sind danach außerhalb des Gartens nicht mehr zu sehen.",
+        "done": "Das Profil ist gesperrt."
+      },
+      "release": {
+        "button": "Sperre aufheben",
+        "action": "Sperre von {{slug}} aufheben",
+        "title": "Sperre aufheben",
+        "text": "Für das Profil „{{slug}}“ gilt danach wieder, was sein Garten eingestellt hat. Es kann sofort öffentlich sein.",
+        "textDeleted": "Der Garten hat dieses Profil gelöscht. Ein neues Profil der Pflanze ist danach nicht mehr gesperrt.",
+        "done": "Die Sperre ist aufgehoben."
+      },
+      "reason": "Grund",
+      "reasonHelper": "Der Grund steht im Protokoll. Der Garten sieht nur, dass das Profil gesperrt ist."
     }
   },
   "errors": {

@@ -46,6 +46,7 @@ build:
         infer:
           - "src/**/*"
           - "index.html"
+          - "public.html"
           - "public/**/*"
 
 deploy:

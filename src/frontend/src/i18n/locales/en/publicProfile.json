@@ -1,0 +1,58 @@
+{
+  "pages": {
+    "publicProfile": {
+      "loading": "Loading the profile",
+      "title": "Plant profile",
+      "avatarAlt": "Profile photo of {{name}}",
+      "about": "About this plant",
+      "species": "Species",
+      "cultivar": "Cultivar",
+      "since": "Here since",
+      "lifespan": "Lived here",
+      "lifespanRange": "{{since}} to {{until}}",
+      "lifespanUntil": "until {{until}}",
+      "ambience": "Spot and light",
+      "origin": "Where it came from",
+      "location": "Place",
+      "links": "Links",
+      "linkHint": "opens another website in a new tab",
+      "madeWith": "Made with Kamerplanter",
+      "notFound": {
+        "title": "No profile to see",
+        "message": "This profile does not exist, or it is not public.",
+        "hint": "Check that the link is complete. It may have been renewed: ask the person who sent it to you."
+      },
+      "busy": {
+        "title": "Too many requests right now",
+        "message": "Wait a minute, then try again."
+      },
+      "failed": {
+        "title": "The profile could not be loaded",
+        "message": "Check your internet connection and try again."
+      },
+      "report": {
+        "action": "Report a problem",
+        "title": "Report a problem",
+        "intro": "Your report goes by email to the person who runs this Kamerplanter installation. It says nothing about you, so you will not get an answer.",
+        "reason": "Reason",
+        "message": "What did you notice?",
+        "messageHelper": "Optional, at most {{max}} characters. Leave out anything about yourself you do not want to pass on.",
+        "submit": "Report",
+        "sent": "Thank you, your report is on its way.",
+        "tooMany": "No more reports are possible today. Try again tomorrow.",
+        "unavailable": "Reports are not accepted here at the moment.",
+        "failed": "Your report could not be sent. Try again."
+      }
+    }
+  },
+  "enums": {
+    "profileReportReason": {
+      "illegal_content": "Illegal content",
+      "personal_data": "Personal data",
+      "harassment": "Insult or harassment",
+      "spam": "Advertising or spam",
+      "copyright": "Somebody else's picture or text",
+      "other": "Something else"
+    }
+  }
+}

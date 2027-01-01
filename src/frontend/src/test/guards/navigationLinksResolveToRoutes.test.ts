@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import ts from 'typescript';
 import type { RouteObject } from 'react-router-dom';
+import { publicRouter } from '@/pages/public/publicRouter';
 import { router } from '@/routes/AppRoutes';
 
 /**
@@ -158,6 +159,12 @@ function collectPatterns(routes: RouteObject[], parent = ''): string[] {
 }
 
 const ROUTE_PATTERNS = [...new Set(collectPatterns(router.routes))].filter((p) => p !== '*');
+/** `public.html` is an app of its own (F-42): its paths lead nowhere in the signed-in one, and the other way round. */
+const PUBLIC_ROUTE_PATTERNS = collectPatterns(publicRouter.routes).filter((p) => p !== '*');
+
+function patternsFor(file: string): readonly string[] {
+  return file.startsWith('/src/pages/public/') ? PUBLIC_ROUTE_PATTERNS : ROUTE_PATTERNS;
+}
 
 function segmentsOf(path: string): string[] {
   return path.split('/').filter(Boolean);
@@ -351,7 +358,7 @@ export function deadLinks(file: string, source: string, patterns: readonly strin
 }
 
 const VERDICTS = Object.entries(SOURCES).flatMap(([file, source]) =>
-  pathLiterals(file, source).map((site) => judge(site, ROUTE_PATTERNS)),
+  pathLiterals(file, source).map((site) => judge(site, patternsFor(file))),
 );
 
 describe('in-app paths resolve to a route (#3250)', () => {

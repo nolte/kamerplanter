@@ -4,7 +4,7 @@ import TextField from '@mui/material/TextField';
 import InputAdornment from '@mui/material/InputAdornment';
 import { Controller, type Control, type FieldValues, type Path } from 'react-hook-form';
 import FieldHelp from './FieldHelp';
-import { KioskContext } from '@/kiosk/KioskProvider';
+import { KioskContext } from '@/kiosk/kioskContext';
 import { loadKioskQuickSelect } from '@/kiosk/kioskChunks';
 import type { QuickSelectPreset } from '@/kiosk/quickSelectPresets';
 // Type only: the tiles themselves stay in their lazy chunk.
