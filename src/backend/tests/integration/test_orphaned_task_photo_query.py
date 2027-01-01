@@ -105,6 +105,9 @@ REFERENCED_BY_OTHER_FIELD: list[tuple[str, str, dict]] = [
     (col.SITES, "ref-underlay", {"tenant_key": TENANT, "plan": {"underlay": {"attachment_key": "ref-underlay"}}}),
     # REQ-053 WP 8.18: the cover photo of a bed, checked on its own (no photo_refs on this row).
     (col.LOCATIONS, "ref-bed-cover", {"name": "Beet", "site_key": "site-1", "cover_photo_ref": "ref-bed-cover"}),
+    # REQ-055 F-41: the photo and the title image of a plant's profile.
+    (col.PLANT_IDENTITIES, "ref-avatar", {"tenant_key": TENANT, "avatar_attachment_id": "ref-avatar"}),
+    (col.PLANT_IDENTITIES, "ref-header", {"tenant_key": TENANT, "header_attachment_id": "ref-header"}),
 ]
 
 

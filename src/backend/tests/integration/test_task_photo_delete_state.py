@@ -61,6 +61,7 @@ _COLLECTIONS = [
     col.PESTS,
     col.SITES,  # the plan underlay (REQ-053 GP-FR-033)
     col.LOCATIONS,  # the bed photos (REQ-053 WP 8.18)
+    col.PLANT_IDENTITIES,  # the photo and the title image of a profile (REQ-055 F-41)
 ]
 
 
