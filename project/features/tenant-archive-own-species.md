@@ -1,7 +1,7 @@
 ---
 id: F-62
 title: Eigene Arten vollständig umziehen
-status: ready
+status: in_progress
 roadmap_item: R-29
 sprint: 21
 created: 2026-12-31
@@ -30,17 +30,17 @@ vor dem Schreiben ab und nennt sie.
 
 ## Acceptance criteria
 
-- [ ] **acceptance-1** Ein Garten mit einer eigenen Art samt eigenem Lebenszyklus lässt sich in eine andere Installation einspielen; Wachstumsphasen, Klima- und Nährstoffziele sowie Übergangsregeln sind dort gleich, und Pflanzen und Verläufe zeigen auf die mitgereisten Phasen.
-- [ ] **acceptance-2** Ein Archiv kann nie einen Lebenszyklus, eine Phase oder ein Ziel für eine Art anlegen, die nicht selbst als eigene Art im Archiv steht; ein solches Archiv wird abgelehnt, und der gemeinsame Katalog bleibt unverändert.
-- [ ] **acceptance-3** Gibt es den wissenschaftlichen Namen einer eigenen Art im Ziel schon, im Katalog oder in einem anderen Garten, lehnt die Vorprüfung ab und nennt die Art, aber nicht den anderen Garten; es entsteht kein Garten.
-- [ ] **acceptance-4** Wird ein Garten endgültig gelöscht, verschwinden die Lebenszyklen, Phasen und Ziele seiner eigenen Arten mit; ist eine Art für einen anderen Garten freigegeben, bleiben sie mit der Art erhalten.
+- [x] **acceptance-1** Ein Garten mit einer eigenen Art samt eigenem Lebenszyklus lässt sich in eine andere Installation einspielen; Wachstumsphasen, Klima- und Nährstoffziele sowie Übergangsregeln sind dort gleich, und Pflanzen und Verläufe zeigen auf die mitgereisten Phasen.
+- [x] **acceptance-2** Ein Archiv kann nie einen Lebenszyklus, eine Phase oder ein Ziel für eine Art anlegen, die nicht selbst als eigene Art im Archiv steht; ein solches Archiv wird abgelehnt, und der gemeinsame Katalog bleibt unverändert.
+- [x] **acceptance-3** Gibt es den wissenschaftlichen Namen einer eigenen Art im Ziel schon, im Katalog oder in einem anderen Garten, lehnt die Vorprüfung ab und nennt die Art, aber nicht den anderen Garten; es entsteht kein Garten.
+- [x] **acceptance-4** Wird ein Garten endgültig gelöscht, verschwinden die Lebenszyklen, Phasen und Ziele seiner eigenen Arten mit; ist eine Art für einen anderen Garten freigegeben, bleiben sie mit der Art erhalten.
 
 ## Test hooks
 
-- **acceptance-1** — integration test with two separately seeded installations: own species, lifecycle, two phases, both profiles, one transition rule, a plant and a phase history — pending
-- **acceptance-2** — integration test with a tampered archive: a lifecycle for a shared species, an edge from a shared phase to an archived profile — pending
-- **acceptance-3** — integration test: namesake in the catalogue, in another garden, and import beside the still existing source garden — pending
-- **acceptance-4** — `test_tenant_erasure_inventory_is_complete.py` + integration test with and without a grant — pending
+- **acceptance-1** — `src/backend/tests/integration/test_tenant_archive_own_species.py`: `test_an_own_species_arrives_with_everything_it_grows_by` (zwei getrennt eingerichtete Installationen), `test_what_cannot_travel_is_counted`, `test_a_legacy_stamp_decides_nothing`; `test_tenant_archive_catalogue_names.py::test_a_species_with_its_own_life_cycle_travels_with_it` — grün
+- **acceptance-2** — dieselbe Datei: `test_a_row_that_hangs_on_something_else_is_refused` (jedes Feld × gemeinsame, fremde, unbekannte, leere, fehlende Zeile × mit und ohne Gartenschlüssel), `test_an_edge_that_leads_out_of_the_archive_is_refused` (jede Kantenart × jedes Ende × gemeinsam, fremd, unbekannt), `test_an_edge_to_an_own_row_of_another_kind_is_refused`, `test_every_field_and_edge_is_in_the_matrix` — grün
+- **acceptance-3** — dieselbe Datei: `test_a_name_the_target_has_refuses_the_same_way_whoever_has_it`, `test_a_copy_beside_the_garden_it_came_from_is_refused`, `test_a_name_taken_during_the_import_leaves_no_garden` — grün
+- **acceptance-4** — dieselbe Datei: `test_a_deletion_takes_what_the_own_species_grows_by_and_nothing_shared`, `test_a_species_another_garden_was_granted_keeps_what_it_grows_by`, `test_a_second_attempt_takes_what_the_first_did_not_reach`, `test_a_target_another_species_phase_uses_too_stays`; `tests/unit/guards/test_tenant_erasure_inventory_is_complete.py` — grün
 
 ## Consistency notes
 
