@@ -74,6 +74,8 @@ FOR grant IN tenant_has_access
     RETURN KEEP(doc, @fields)
 """
 
+_SCIENTIFIC_NAMES = "FOR doc IN @@collection FILTER doc.scientific_name != null RETURN doc.scientific_name"
+
 _INSERT = "FOR doc IN @docs INSERT doc INTO @@collection RETURN NEW._key"
 
 _REMOVE_KEYS = """
@@ -157,6 +159,20 @@ class ArangoTenantDataStore(ITenantDataStore):
             yield [dict(doc) for doc in page]
             after = str(page[-1]["_key"])
 
+    def stored_owners(self, ids: list[str]) -> dict[str, str]:
+        owners: dict[str, str] = {}
+        for start in range(0, len(ids), self.ID_CHUNK):
+            query = """
+            FOR id IN @ids
+              LET row = DOCUMENT(id)
+              FILTER row != null
+              RETURN { id, owner: row.tenant_key }
+            """
+            bind_vars: dict[str, Any] = {"ids": ids[start : start + self.ID_CHUNK]}
+            for row in cast(Cursor, self._db.aql.execute(query, bind_vars=bind_vars)):
+                owners[str(row["id"])] = str(row["owner"] or "")
+        return owners
+
     def edges_touching(self, edge_collection: str, ids: list[str]) -> list[dict[str, Any]]:
         found: dict[str, dict[str, Any]] = {}
         for start in range(0, len(ids), self.ID_CHUNK):
@@ -202,6 +218,12 @@ class ArangoTenantDataStore(ITenantDataStore):
         }
         row = next(iter(cast(Cursor, self._db.aql.execute(_GRANTED_ROW, bind_vars=bind_vars))), None)
         return dict(row) if row is not None else None
+
+    def scientific_names(self) -> set[str]:
+        if not self._db.has_collection(col.SPECIES):
+            return set()
+        bind_vars: dict[str, Any] = {"@collection": col.SPECIES}
+        return {str(name) for name in cast(Cursor, self._db.aql.execute(_SCIENTIFIC_NAMES, bind_vars=bind_vars))}
 
     def taken_profile_addresses(self, slugs: Collection[str]) -> set[str]:
         return ArangoPlantIdentityRepository(self._db).taken_slugs(slugs)

@@ -50,7 +50,12 @@ Rules per reference kind (``TenantReference.kind``):
 Edges (SEC-002): only an edge collection of :attr:`TenantExportEngine.IMPORTABLE_EDGES`
 is written, and only an edge with at least one end in the archive (or on the tenant
 itself) — an edge between two global catalogue rows would change what every tenant
-reads. A ``tenant_key`` on an edge becomes the new tenant's.
+reads. For the same reason an edge that starts at a shared row needs to be one of
+:attr:`TenantExportEngine.FROM_A_SHARED_ROW` (F-62), and both ends lie in the collections the named graph
+declares for the edge (:meth:`TenantImportEngine.validate_edge_ends`). A ``tenant_key`` on an edge becomes the
+new tenant's. What a species grows by (life cycle, phases, their targets and
+transition rules, F-62) is stricter: every row has to hang on a species of the archive and both ends
+of every edge between them have to be in it.
 
 A reference path no declaration covers refuses the archive
 (``IMPORT_UNDECLARED_REFERENCE``): writing it unchanged is the one thing the
@@ -208,11 +213,22 @@ class TenantImportEngine:
                 document: dict[str, Any] = row
                 self._check_ownership(collection, document)
                 self.remap_document(collection, document, catalogue={})
-        for edges in self._archive.edges.values():
+        for name, edges in self._archive.edges.items():
             for row in edges:
                 edge: dict[str, Any] = row
-                self.remap_edge(edge, catalogue={}, dry_run=True)
+                self.remap_edge(name, edge, catalogue={}, dry_run=True)
         self.nulled_references = 0
+
+    def validate_edge_ends(self, declared: Mapping[str, tuple[frozenset[str], frozenset[str]]]) -> None:
+        """Refuse an edge with an end in a collection the named graph does not declare for it (F-62).
+
+        *declared* is ``edge collection -> (collections it starts in, collections it ends in)``.
+        """
+        for name, edges in self._archive.edges.items():
+            for row in edges:
+                edge: dict[str, Any] = row
+                if not ends_are_declared(name, edge, declared):
+                    raise _refused_edge(name, edge, "an edge between collections it does not connect")
 
     def validate_models(
         self,
@@ -252,8 +268,12 @@ class TenantImportEngine:
         if entry is None:
             raise TenantArchiveError("IMPORT_FORMAT_UNSUPPORTED", f"{collection}: not a collection of a tenant")
         self._check_plan_travels(entry, document)
+        if collection == "phase_transition_rules":
+            self._check_second_phase_travels(document)
         claimed = document.get(entry.tenant_field)
-        if claimed == self._source:
+        # The life cycle, a phase or a target of a species has no owner of its own: the species has to be in the
+        # archive, whatever the row claims (F-62).
+        if claimed == self._source and not entry.only_through_parents:
             return
         if claimed not in (None, ""):
             raise TenantArchiveError("IMPORT_FORMAT_UNSUPPORTED", "the archive carries a row of another tenant")
@@ -273,19 +293,34 @@ class TenantImportEngine:
         )
 
     def _check_plan_travels(self, entry: TenantErasureEntry, document: dict[str, Any]) -> None:
-        """A part of a plan needs its plan in the archive (F-61).
+        """A part of a plan needs its plan in the archive (F-61), and what a species grows by needs the species (F-62).
 
         The readers select the parts by the plan alone, so a part under a shared plan of the target would show up in
-        every garden there. An export cannot write one: a plan is deleted together with its parts.
+        every garden there; a phase under a shared species likewise. An export cannot write one: a plan is deleted
+        together with its parts.
         """
         for parent in entry.parents:
             plan_key = document.get(parent.field)
-            if parent.collection in self._hybrid and plan_key and plan_key not in self._table(parent.collection):
+            if parent.collection in self._hybrid and plan_key and not self._carries(parent.collection, plan_key):
                 raise TenantArchiveError(
                     "IMPORT_FORMAT_UNSUPPORTED",
                     f"{entry.collection}: a row whose parent in {parent.collection} is not in the archive",
                     entries=[f"{entry.collection}/{document.get('_key')}"],
                 )
+
+    def _check_second_phase_travels(self, rule: dict[str, Any]) -> None:
+        """A transition rule ends at a phase of the archive too (F-62); the export leaves out one that does not."""
+        target = rule.get("to_phase_key")
+        if target and not self._carries("growth_phases", target):
+            raise TenantArchiveError(
+                "IMPORT_FORMAT_UNSUPPORTED",
+                "phase_transition_rules: a rule to a phase that is not in the archive",
+                entries=[f"phase_transition_rules/{rule.get('_key')}"],
+            )
+
+    def _carries(self, collection: str, key: object) -> bool:
+        """Whether *key* - a value of an untrusted archive, of any type - is a row of *collection* in it."""
+        return isinstance(key, str) and key in self._table(collection)
 
     def catalogue_requirements(self) -> dict[str, set[str]]:
         """Every global catalogue row the archive points at and cannot do without: ``collection -> keys``.
@@ -334,7 +369,8 @@ class TenantImportEngine:
                         collection in self._hybrid and key not in self._table(collection)
                     ):
                         origin = end == "_to" and name in TenantExportEngine.PROVENANCE_EDGES
-                        (optional if origin else needed).setdefault(collection, set()).add(key)
+                        left_out = name in TenantExportEngine.SEEDED_ONTO_OWN_ROWS
+                        (optional if origin or left_out else needed).setdefault(collection, set()).add(key)
         return needed, optional
 
     def _table(self, collection: str) -> dict[str, str]:
@@ -387,19 +423,23 @@ class TenantImportEngine:
         return rewritten
 
     def remap_edge(
-        self, edge: dict[str, Any], *, catalogue: Mapping[str, str], dry_run: bool = False
+        self, name: str, edge: dict[str, Any], *, catalogue: Mapping[str, str], dry_run: bool = False
     ) -> dict[str, Any] | None:
-        """The edge with both ends rewritten, or ``None`` when an end has no place in the target.
+        """The edge of collection *name* with both ends rewritten, or ``None`` when an end has no place in the target.
 
         Refuses (SEC-002) an edge none of whose ends is a row of the archive or the tenant itself:
-        such an edge relates rows the tenant does not own.
+        such an edge relates rows the tenant does not own. Between a species and what it grows by, both ends have to
+        be rows of the archive (:attr:`TenantExportEngine.OWN_SPECIES_EDGES`, F-62).
         """
+        self._check_own_species_edge(name, edge)
         if not any(self._owned_end(str(edge.get(end, ""))) for end in ("_from", "_to")):
-            raise TenantArchiveError(
-                "IMPORT_FORMAT_UNSUPPORTED",
-                "the archive carries an edge between rows that are not the tenant's",
-                entries=[f"{edge.get('_from')} -> {edge.get('_to')}"],
-            )
+            raise _refused_edge(name, edge, "an edge between rows that are not the tenant's")
+        if not self._owned_end(str(edge["_from"])) and name not in TenantExportEngine.FROM_A_SHARED_ROW:
+            if name not in TenantExportEngine.SEEDED_ONTO_OWN_ROWS:
+                raise _refused_edge(name, edge, "an edge that starts at a row the archive does not bring")
+            if not dry_run:
+                self.nulled_references += 1
+            return None
         if dry_run:
             if "tenant_key" in edge:
                 self._rewrite_tenant(edge["tenant_key"])
@@ -411,6 +451,7 @@ class TenantImportEngine:
         for end in ("_from", "_to"):
             resolved = self._resolve_id(str(edge[end]), catalogue)
             if resolved is None:
+                self.nulled_references += 1
                 return None
             ends[end] = resolved
         rewritten = {name: value for name, value in edge.items() if name not in ("_id", "_rev", "_key", "_from", "_to")}
@@ -418,12 +459,35 @@ class TenantImportEngine:
         if "tenant_key" in rewritten:
             self._rewrite_tenant(rewritten["tenant_key"])
             rewritten["tenant_key"] = self._target
-        for name, collection in TenantExportEngine.EDGE_KEY_ATTRIBUTES.items():
-            if name in rewritten:
+        for attribute, collection in TenantExportEngine.EDGE_KEY_ATTRIBUTES.items():
+            if attribute in rewritten:
                 # Empty rather than gone when the row is not in the archive: an edge without the attribute is the
                 # clonal-pup spawn's (``has_clonal_pup``).
-                rewritten[name] = self._new_key(collection, str(rewritten[name])) or ""
+                rewritten[attribute] = self._new_key(collection, str(rewritten[attribute])) or ""
         return rewritten
+
+    def _check_own_species_edge(self, name: str, edge: dict[str, Any]) -> None:
+        """Both ends of an edge between a species and what it grows by are rows of the archive (F-62)."""
+        expected = TenantExportEngine.OWN_SPECIES_EDGES.get(name)
+        if expected is None:
+            return
+        source: str = str(edge.get("_from", ""))
+        target: str = str(edge.get("_to", ""))
+        from_carried, to_carried = self._carried_end(source, expected[0]), self._carried_end(target, expected[1])
+        if from_carried and to_carried:
+            return
+        if expected[0] == "species" and from_carried and target.startswith(f"{expected[1]}/"):
+            # An archive from before F-62 carries this edge of an own species but not the row behind it.
+            raise TenantArchiveError(
+                "IMPORT_FORMAT_OUTDATED",
+                "The archive leaves out what a species of its garden grows by. Export the garden again.",
+            )
+        raise _refused_edge(name, edge, "an edge to a row that is not in the archive")
+
+    def _carried_end(self, document_id: str, wanted: str) -> bool:
+        """Whether *document_id* is a row of the collection *wanted* that the archive brings along."""
+        collection, _, key = document_id.partition("/")
+        return collection == wanted and key in self._table(wanted)
 
     def _names_a_foreign_step(self, edge: dict[str, Any]) -> bool:
         """A plan of the archive whose step is not in it (F-61).
@@ -563,6 +627,22 @@ class TenantImportEngine:
             return f"{collection}/{mapped}"
         here = catalogue.get(document_id)
         return f"{collection}/{here}" if here is not None else None
+
+
+def ends_are_declared(
+    name: str, edge: Mapping[str, Any], declared: Mapping[str, tuple[frozenset[str], frozenset[str]]]
+) -> bool:
+    """Whether both ends of *edge* lie in the collections *declared* for the edge collection *name*."""
+    starts, ends = declared.get(name, (frozenset(), frozenset()))
+    source: str = str(edge["_from"])
+    target: str = str(edge["_to"])
+    return source.partition("/")[0] in starts and target.partition("/")[0] in ends
+
+
+def _refused_edge(name: str, edge: Mapping[str, Any], why: str) -> TenantArchiveError:
+    return TenantArchiveError(
+        "IMPORT_FORMAT_UNSUPPORTED", f"{name}: {why}", entries=[f"{edge.get('_from')} -> {edge.get('_to')}"]
+    )
 
 
 def _fill_reminder_type(task: dict[str, Any]) -> None:

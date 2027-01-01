@@ -23,7 +23,7 @@ class _CapturingAql:
     def __init__(self) -> None:
         self.calls: list[dict[str, Any]] = []
 
-    def execute(self, query: str, bind_vars: dict[str, Any] | None = None):
+    def execute(self, query: str, bind_vars: dict[str, Any] | None = None, **_options: Any):
         self.calls.append({"query": query, "bind_vars": bind_vars or {}})
         return iter([])
 
@@ -32,7 +32,7 @@ class _FakeCollection:
     def __init__(self) -> None:
         self.deleted: list[str] = []
 
-    def delete(self, key: str) -> None:
+    def delete(self, key: str, **_options: Any) -> None:
         self.deleted.append(key)
 
 
@@ -43,6 +43,11 @@ class _CapturingDb:
 
     def collection(self, _name: str) -> _FakeCollection:
         return self._collection
+
+    def begin_transaction(self, **_options: Any) -> _CapturingDb:
+        return self
+
+    def commit_transaction(self) -> None: ...
 
 
 def _edge_call(db: _CapturingDb, edge_collection: str) -> dict[str, Any]:

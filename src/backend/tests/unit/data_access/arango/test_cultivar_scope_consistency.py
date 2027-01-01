@@ -293,6 +293,10 @@ _MODULES_TOUCHING_CULTIVARS: dict[str, str] = {
         "``cultivar_key`` with ``verify_entities_ownership`` before the raw transactional insert (#3274). The check "
         "raises or passes; it hands no cultivar document out."
     ),
+    "data_access/arango/species_use.py": (
+        "Deliberately over all gardens (#3505): a garden's own species is not deleted while any cultivar names it. It "
+        "reads the owners of the matching rows; the answer names the caller's own garden's kind of row at most."
+    ),
 }
 
 #: ``app/migrations/`` is excluded from the module scan: migrations are one-off

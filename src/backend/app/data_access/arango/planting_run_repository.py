@@ -15,8 +15,9 @@ from app.data_access.arango.document_reads import get_document
 from app.data_access.arango.nutrient_plan_repository import readable_plan_or_null
 from app.data_access.arango.query_builder import aql_field
 from app.data_access.arango.species_phases import phase_name_of
+from app.data_access.arango.species_use import holding_species, write_holding_species
 from app.data_access.arango.tenant_ownership import verify_entities_ownership
-from app.data_access.arango.transactions import StreamTransaction, stream_transaction
+from app.data_access.arango.transactions import StreamTransaction, lock_timeout_as_conflict, stream_transaction
 from app.domain.interfaces.planting_run_repository import IPlantingRunRepository
 from app.domain.models.phase import PhaseHistory
 from app.domain.models.planting_run import PlantDraft, PlantingRun, PlantingRunEntry, RunMembership
@@ -254,8 +255,13 @@ class ArangoPlantingRunRepository(BaseArangoRepository[PlantingRun], IPlantingRu
             col.SLOTS,
             col.PHASE_HISTORIES,
             col.PHASE_HISTORY_EDGE,
+            col.SPECIES,
         ]
-        with stream_transaction(self._db, write=written, entity=col.PLANTING_RUNS) as txn:
+        with (
+            lock_timeout_as_conflict(col.PLANTING_RUNS),
+            stream_transaction(self._db, write=written, entity=col.PLANTING_RUNS) as txn,
+            holding_species(txn, [draft.plant.species_key for draft in plants]),
+        ):
             # The claim: of two requests that start the run only one gets past it.
             self._write_run_at_revision(txn, key, run, fields, revision=revision)
             rows = [self._insert_payload(draft.plant) for draft in plants]
@@ -365,9 +371,14 @@ class ArangoPlantingRunRepository(BaseArangoRepository[PlantingRun], IPlantingRu
 
         old = get_document(self._db.collection(col.PLANTING_RUN_ENTRIES), entry_key)
         try:
-            result = self._db.collection(col.PLANTING_RUN_ENTRIES).update(
-                {"_key": entry_key, **data},
-                return_new=True,
+            result = write_holding_species(
+                self._db,
+                col.PLANTING_RUN_ENTRIES,
+                data,
+                lambda: self._db.collection(col.PLANTING_RUN_ENTRIES).update(
+                    {"_key": entry_key, **data}, return_new=True
+                ),
+                key=entry_key,
             )
         except DocumentUpdateError as error:
             if is_document_not_found(error):

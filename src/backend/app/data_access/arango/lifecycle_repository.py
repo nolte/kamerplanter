@@ -1,19 +1,25 @@
 from collections.abc import Collection
-from typing import Any, ClassVar, cast
+from typing import Any, ClassVar, Final, cast
 
 from arango.aql import AQL
 from arango.cursor import Cursor
 from arango.database import StandardDatabase
 from arango.exceptions import AQLQueryExecuteError, DocumentUpdateError
 
-from app.common.exceptions import NotFoundError, WriteConflictError
+from app.common.exceptions import CatalogueEntryInUseError, NotFoundError, WriteConflictError
 from app.common.source_changes import SourceAction, SourceChange
 from app.common.types import PhaseKey, PlantID, ProfileKey
 from app.data_access.arango import collections as col
 from app.data_access.arango.base_repository import BaseArangoRepository
 from app.data_access.arango.conflicts import conflict_error_for, is_document_not_found
 from app.data_access.arango.species_phases import growth_phase_named, growth_phase_of, phase_names_of_species
-from app.data_access.arango.transactions import StreamTransaction, TransactionAql, stream_transaction
+from app.data_access.arango.species_tree import BELOW_A_SPECIES, NAMED_BY_FIELD, count_users_outside
+from app.data_access.arango.transactions import (
+    StreamTransaction,
+    TransactionAql,
+    lock_timeout_as_conflict,
+    stream_transaction,
+)
 from app.domain.interfaces.phase_repository import IPhaseRepository
 from app.domain.models.lifecycle import GrowthPhase, LifecycleConfig
 from app.domain.models.phase import (
@@ -21,6 +27,19 @@ from app.domain.models.phase import (
     PhaseHistory,
     PhaseTransitionRule,
     RequirementProfile,
+)
+
+#: What the deletion of a phase writes.
+_PHASE_WRITE: Final = (
+    col.GROWTH_PHASES,
+    col.REQUIREMENT_PROFILES,
+    col.NUTRIENT_PROFILES,
+    col.PHASE_TRANSITION_RULES,
+    col.CONSISTS_OF,
+    col.NEXT_PHASE,
+    col.REQUIRES_PROFILE,
+    col.USES_NUTRIENTS,
+    col.GOVERNED_BY,
 )
 
 
@@ -248,19 +267,48 @@ class ArangoLifecycleRepository(BaseArangoRepository[LifecycleConfig], IPhaseRep
     def update_phase(self, key: PhaseKey, phase: GrowthPhase) -> GrowthPhase:
         return self._phases.update(key, phase)
 
-    def delete_phase(self, key: PhaseKey) -> bool:
+    def delete_phase(self, key: PhaseKey, *, refuse_used: bool = False) -> bool:
+        """Delete the phase with what it alone owns, in one transaction.
+
+        Args:
+            refuse_used: Refuse while a plant, a run or a history names it. Counted in the same transaction, which
+                waits for every writer of such a row first and keeps the next one out. A seed that replaces the phases
+                of a shared species leaves it ``False``.
+
+        Raises:
+            CatalogueEntryInUseError: ``refuse_used`` and somebody uses it.
+        """
+        phase_id = f"{col.GROWTH_PHASES}/{key}"
+        naming = sorted({source for source, _field, target in NAMED_BY_FIELD if target == col.GROWTH_PHASES})
+        with (
+            lock_timeout_as_conflict("GrowthPhase"),
+            stream_transaction(
+                self._db,
+                write=_PHASE_WRITE,
+                exclusive=[name for name in naming if name not in BELOW_A_SPECIES] if refuse_used else [],
+                entity="GrowthPhase",
+                allow_implicit=True,
+            ) as txn,
+        ):
+            if refuse_used and (users := count_users_outside(txn, phase_id)):
+                raise CatalogueEntryInUseError("GrowthPhase", users)
+            return ArangoLifecycleRepository._remove_phase(type(self)(cast(StandardDatabase, txn)), key)
+
+    def _remove_phase(self, key: PhaseKey) -> bool:
+        """The steps of :meth:`delete_phase`, on the repository bound to its transaction."""
         phase_id = f"{col.GROWTH_PHASES}/{key}"
         # The phase's requirement and nutrient profiles are its children (the erasure
         # inventory says so: "children of a growth phase") and go with it. Detaching
         # only the edges left them behind unreachable — 155 orphans of each on a fresh
         # install, and 5 more on every boot while two seeds traded one species' phases
-        # (#2002). Which profiles are owned is read FIRST (the edges say so), but they
-        # are removed LAST: the steps are not one transaction, and a failure part-way
-        # must never leave a ``requires_profile`` edge pointing at a removed profile —
-        # ``get_requirement_profile`` then dereferences ``None`` (measured: 500). The
-        # partial states left are the ones this method always had: edges detached,
-        # phase or profiles still present.
-        owned = self._owned_profile_ids(key, phase_id)
+        # (#2002). Which profiles are owned is read FIRST: the edges say so.
+        #
+        # A transition rule is its first phase's (``from_phase_key``, edge ``governed_by``)
+        # and goes the same way: left behind, no garden owned it and no deletion found it
+        # (F-62, #3393). A rule that ends at the phase leads nowhere without it and goes too,
+        # whichever phase it starts from (REQ-001 §3, as when a duplicated phase is removed).
+        owned = self._owned_child_ids(key, phase_id)
+        ending = self._rules_ending_at(key)
         self.delete_edges(col.CONSISTS_OF, phase_id, direction="inbound")
         # `next_phase` is a chain (`create_transition_rule` writes
         # from_phase → to_phase), so a phase in the middle carries one edge on each
@@ -272,16 +320,26 @@ class ArangoLifecycleRepository(BaseArangoRepository[LifecycleConfig], IPhaseRep
         self.delete_edges(col.REQUIRES_PROFILE, from_id=phase_id)
         self.delete_edges(col.USES_NUTRIENTS, from_id=phase_id)
         self.delete_edges(col.GOVERNED_BY, from_id=phase_id)
-        deleted = self._phases.delete(key)
-        self._remove_unreferenced_profiles(owned)
-        return deleted
+        for rule in ending:
+            self.delete_edges(col.GOVERNED_BY, vertex_id=f"{col.PHASE_TRANSITION_RULES}/{rule}", direction="inbound")
+        owned["rules"] = sorted({*owned["rules"], *ending})
+        self._remove_unreferenced_children(owned)
+        # Not ``self._phases.delete``: that answers a refused removal with ``False``, and the rest would be committed.
+        return self._db.collection(col.GROWTH_PHASES).delete(key, ignore_missing=True) is not False
 
-    def _owned_profile_ids(self, key: PhaseKey, phase_id: str) -> dict[str, list[str]]:
-        """``{"req": ids, "nut": ids}`` — the profiles phase ``key`` alone owns (read-only).
+    def _rules_ending_at(self, key: PhaseKey) -> list[str]:
+        cursor = self._db.aql.execute(
+            "FOR r IN @@rules FILTER r.to_phase_key == @key RETURN r._key",
+            bind_vars={"@rules": col.PHASE_TRANSITION_RULES, "key": key},
+        )
+        return [str(rule) for rule in cast(Cursor, cursor)]
+
+    def _owned_child_ids(self, key: PhaseKey, phase_id: str) -> dict[str, list[str]]:
+        """``{"req": ids, "nut": ids, "rules": ids}`` — what phase ``key`` alone owns (read-only).
 
         Owned means reached by this phase's own edge or naming it in ``phase_key``
-        (the attribute ``create_*_profile`` writes beside the edge), and reached by no
-        other phase's edge, so a profile some other phase still points at is kept.
+        (a rule: ``from_phase_key``), the attribute written beside the edge, and reached by no
+        other phase's edge, so a row some other phase still points at is kept.
         """
         cursor = self._db.aql.execute(
             """
@@ -303,7 +361,16 @@ class ArangoLifecycleRepository(BaseArangoRepository[LifecycleConfig], IPhaseRep
                 FILTER LENGTH(FOR e IN @@nut_edges FILTER e._to == id AND e._from != @phase_id LIMIT 1 RETURN 1) == 0
                 RETURN PARSE_IDENTIFIER(id).key
             )
-            RETURN {req: req, nut: nut}
+            LET rules = (
+                FOR id IN UNION_DISTINCT(
+                    (FOR e IN @@rule_edges FILTER e._from == @phase_id RETURN e._to),
+                    (FOR r IN @@rules FILTER r.from_phase_key == @key RETURN r._id)
+                )
+                FILTER PARSE_IDENTIFIER(id).collection == @rules_name
+                FILTER LENGTH(FOR e IN @@rule_edges FILTER e._to == id AND e._from != @phase_id LIMIT 1 RETURN 1) == 0
+                RETURN PARSE_IDENTIFIER(id).key
+            )
+            RETURN {req: req, nut: nut, rules: rules}
             """,
             bind_vars={
                 "@req": col.REQUIREMENT_PROFILES,
@@ -312,16 +379,19 @@ class ArangoLifecycleRepository(BaseArangoRepository[LifecycleConfig], IPhaseRep
                 "@nut": col.NUTRIENT_PROFILES,
                 "@nut_edges": col.USES_NUTRIENTS,
                 "nut_name": col.NUTRIENT_PROFILES,
+                "@rules": col.PHASE_TRANSITION_RULES,
+                "@rule_edges": col.GOVERNED_BY,
+                "rules_name": col.PHASE_TRANSITION_RULES,
                 "phase_id": phase_id,
                 "key": key,
             },
         )
-        owned: dict[str, list[str]] = next(iter(cursor), None) or {"req": [], "nut": []}
+        owned: dict[str, list[str]] = next(iter(cursor), None) or {"req": [], "nut": [], "rules": []}
         return owned
 
-    def _remove_unreferenced_profiles(self, owned: dict[str, list[str]]) -> None:
-        """Remove the owned profiles no edge reaches any more — one query, both collections."""
-        if not (owned["req"] or owned["nut"]):
+    def _remove_unreferenced_children(self, owned: dict[str, list[str]]) -> None:
+        """Remove the owned profiles and rules no edge reaches any more — one query, all three collections."""
+        if not any(owned.values()):
             return
         self._db.aql.execute(
             """
@@ -335,17 +405,28 @@ class ArangoLifecycleRepository(BaseArangoRepository[LifecycleConfig], IPhaseRep
                     FILTER LENGTH(FOR e IN @@nut_edges FILTER e._to == CONCAT(@nut_name, "/", k) LIMIT 1 RETURN 1) == 0
                     REMOVE k IN @@nut OPTIONS { ignoreErrors: true }
             )
+            LET rules = (
+                FOR k IN @rule_keys
+                    FILTER LENGTH(
+                        FOR e IN @@rule_edges FILTER e._to == CONCAT(@rules_name, "/", k) LIMIT 1 RETURN 1
+                    ) == 0
+                    REMOVE k IN @@rules OPTIONS { ignoreErrors: true }
+            )
             RETURN 1
             """,
             bind_vars={
                 "req_keys": owned["req"],
                 "nut_keys": owned["nut"],
+                "rule_keys": owned["rules"],
                 "@req": col.REQUIREMENT_PROFILES,
                 "@req_edges": col.REQUIRES_PROFILE,
                 "req_name": col.REQUIREMENT_PROFILES,
                 "@nut": col.NUTRIENT_PROFILES,
                 "@nut_edges": col.USES_NUTRIENTS,
                 "nut_name": col.NUTRIENT_PROFILES,
+                "@rules": col.PHASE_TRANSITION_RULES,
+                "@rule_edges": col.GOVERNED_BY,
+                "rules_name": col.PHASE_TRANSITION_RULES,
             },
         )
 
@@ -399,6 +480,23 @@ class ArangoLifecycleRepository(BaseArangoRepository[LifecycleConfig], IPhaseRep
         profiles = [row["vertex"] for row in self.get_edges(edges, phase_id, direction="outbound") if row["vertex"]]
         return min(profiles, key=lambda profile: str(profile["_key"]), default=None)
 
+    def _with_its_phase[P: (RequirementProfile, NutrientProfile)](
+        self, sent: P, stored: P, *, edges: str, collection: str
+    ) -> P:
+        """A profile stays with the phase it was created for.
+
+        The edge beside ``phase_key`` is written once. A change that named another phase, or none, moved only the
+        field: the phase kept reading the profile, while its garden's export and deletion did not find it (F-62). None
+        keeps the stored phase, another one is refused; the phase the edge comes from is always accepted.
+        """
+        if not sent.phase_key or sent.phase_key == stored.phase_key:
+            return sent.model_copy(update={"phase_key": stored.phase_key})
+        profile_id = f"{collection}/{stored.key}"
+        owners = {str(row["edge"]["_from"]) for row in self.get_edges(edges, profile_id, direction="inbound")}
+        if f"{col.GROWTH_PHASES}/{sent.phase_key}" not in owners:
+            raise NotFoundError(type(stored).__name__, stored.key or "")
+        return sent
+
     # ── Requirement Profile ───────────────────────────────────────────
 
     def get_requirement_profile(self, phase_key: PhaseKey) -> RequirementProfile | None:
@@ -415,7 +513,15 @@ class ArangoLifecycleRepository(BaseArangoRepository[LifecycleConfig], IPhaseRep
         return created
 
     def update_requirement_profile(self, key: ProfileKey, profile: RequirementProfile) -> RequirementProfile:
-        return self._requirement_profiles.update(key, profile)
+        return self._requirement_profiles.update(
+            key,
+            self._with_its_phase(
+                profile,
+                self._requirement_profiles.get_or_raise(key),
+                edges=col.REQUIRES_PROFILE,
+                collection=col.REQUIREMENT_PROFILES,
+            ),
+        )
 
     # ── Nutrient Profile ──────────────────────────────────────────────
 
@@ -433,7 +539,15 @@ class ArangoLifecycleRepository(BaseArangoRepository[LifecycleConfig], IPhaseRep
         return created
 
     def update_nutrient_profile(self, key: ProfileKey, profile: NutrientProfile) -> NutrientProfile:
-        return self._nutrient_profiles.update(key, profile)
+        return self._nutrient_profiles.update(
+            key,
+            self._with_its_phase(
+                profile,
+                self._nutrient_profiles.get_or_raise(key),
+                edges=col.USES_NUTRIENTS,
+                collection=col.NUTRIENT_PROFILES,
+            ),
+        )
 
     # ── Transition Rules ──────────────────────────────────────────────
 

@@ -81,17 +81,18 @@ from app.domain.models.fertilizer import Fertilizer, FertilizerStock
 from app.domain.models.garden_object import GardenObject
 from app.domain.models.garden_phase_targets import GardenPhaseTargets
 from app.domain.models.ha_publish_setting import HaPublishSetting
-from app.domain.models.harvest import HarvestBatch, HarvestObservation, QualityAssessment, YieldMetric
+from app.domain.models.harvest import HarvestBatch, HarvestIndicator, HarvestObservation, QualityAssessment, YieldMetric
 from app.domain.models.identification import IdentificationRequest
 from app.domain.models.inventree import Equipment
 from app.domain.models.ipm import Inspection, TreatmentApplication
 from app.domain.models.irrigation_demand import IrrigationDemand
 from app.domain.models.irrigation_zone import IrrigationZone
+from app.domain.models.lifecycle import GrowthPhase, LifecycleConfig
 from app.domain.models.nutrient_plan import NutrientPlan, NutrientPlanPhaseEntry
 from app.domain.models.overwintering_profile import OverwinteringProfile
 from app.domain.models.pest_detection import PestDetection
 from app.domain.models.pest_image import PestImageContribution
-from app.domain.models.phase import PhaseHistory
+from app.domain.models.phase import NutrientProfile, PhaseHistory, PhaseTransitionRule, RequirementProfile
 from app.domain.models.plant_diagnosis_request import PlantDiagnosisRequest
 from app.domain.models.plant_diary_entry import PlantDiaryEntry
 from app.domain.models.plant_identity import PlantIdentity
@@ -168,14 +169,17 @@ DOCUMENT_MODELS: Mapping[str, tuple[type[BaseModel], ...]] = {
     "fish_feeding_events": (FishFeedingEvent,),
     "fish_stocks": (FishStock,),
     "garden_objects": (GardenObject,),
+    "growth_phases": (GrowthPhase,),
     "ha_publish_settings": (HaPublishSetting,),
     "garden_phase_targets": (GardenPhaseTargets,),
     "harvest_batches": (HarvestBatch,),
+    "harvest_indicators": (HarvestIndicator,),
     "harvest_observations": (HarvestObservation,),
     "identification_requests": (IdentificationRequest,),
     "inspections": (Inspection,),
     "irrigation_demands": (IrrigationDemand,),
     "irrigation_zones": (IrrigationZone,),
+    "lifecycle_configs": (LifecycleConfig,),
     "locations": (Location,),
     "maintenance_logs": (MaintenanceLog,),
     "maintenance_schedules": (MaintenanceSchedule,),
@@ -183,11 +187,13 @@ DOCUMENT_MODELS: Mapping[str, tuple[type[BaseModel], ...]] = {
     "mold_alerts": (MoldAlert,),
     "nutrient_plan_phase_entries": (NutrientPlanPhaseEntry,),
     "nutrient_plans": (NutrientPlan,),
+    "nutrient_profiles": (NutrientProfile,),
     "overwintering_profiles": (OverwinteringProfile,),
     "pest_detections": (PestDetection,),
     "pest_image_contributions": (PestImageContribution,),
     "phase_control_profiles": (PhaseControlProfile,),
     "phase_histories": (PhaseHistory,),
+    "phase_transition_rules": (PhaseTransitionRule,),
     "phenotype_notes": (PhenotypeNote,),
     "plant_diagnosis_requests": (PlantDiagnosisRequest,),
     "plant_diary_entries": (PlantDiaryEntry,),
@@ -199,6 +205,7 @@ DOCUMENT_MODELS: Mapping[str, tuple[type[BaseModel], ...]] = {
     "propagation_batches": (PropagationBatch,),
     "propagation_events": (PropagationEvent,),
     "quality_assessments": (QualityAssessment,),
+    "requirement_profiles": (RequirementProfile,),
     "rooting_protocols": (RootingProtocol,),
     "season_states": (SeasonState,),
     "sensors": (Sensor,),

@@ -76,6 +76,11 @@ def _delete(collection: str, *parents: TenantErasureParent) -> TenantErasureEntr
     return TenantErasureEntry(collection=collection, action="delete", parents=parents)
 
 
+def _of_own_species(collection: str, parent: TenantErasureParent) -> TenantErasureEntry:
+    """Rows without a tenant key that are the garden's because the species above them is (F-62)."""
+    return TenantErasureEntry(collection=collection, action="delete", parents=(parent,), only_through_parents=True)
+
+
 #: A tenant's erasure record is keyed ``ter_<tenant_key>``: the record key *is* the tenant key.
 RECORD_KEY_PREFIX = "ter_"
 
@@ -154,6 +159,14 @@ class TenantErasureEngine:
         # (``tenant_has_access``, #1638) stays: that tenant's plants point at it.
         TenantErasureEntry(collection="species", action="delete", keep_if_granted_via="tenant_has_access"),
         TenantErasureEntry(collection="cultivars", action="delete", keep_if_granted_via="tenant_has_access"),
+        # What the garden's own species grow by (F-62, REQ-056 §8.3). The catalogue's rows stand beside them and
+        # no row names a garden: the species above it says whose it is. A rule is its first phase's.
+        _of_own_species("lifecycle_configs", _parent("species_key", "species")),
+        _of_own_species("growth_phases", _parent("lifecycle_key", "lifecycle_configs")),
+        _of_own_species("requirement_profiles", _parent("phase_key", "growth_phases")),
+        _of_own_species("nutrient_profiles", _parent("phase_key", "growth_phases")),
+        _of_own_species("phase_transition_rules", _parent("from_phase_key", "growth_phases")),
+        _of_own_species("harvest_indicators", _parent("species_key", "species")),
         # REQ-003 §3a (F-58) — the garden's own climate and light targets, of its own and of catalogue species.
         _delete("garden_phase_targets"),
         # After the species: the export leaves out a profile whose species it does not carry (F-60).
@@ -324,15 +337,9 @@ class TenantErasureEngine:
         "pests": _CATALOGUE + "." + _LEGACY_STAMP + _IPM_STAMP_REMOVED,
         "diseases": _CATALOGUE + "." + _LEGACY_STAMP + _IPM_STAMP_REMOVED,
         "treatments": _CATALOGUE + "." + _LEGACY_STAMP + _IPM_STAMP_REMOVED,
-        "harvest_indicators": _CATALOGUE + "." + _LEGACY_STAMP,
         "beneficials": _CATALOGUE,
         "botanical_families": _CATALOGUE,
         "fish_species": _CATALOGUE,
-        "growth_phases": _CATALOGUE + " (children of a species lifecycle)",
-        "lifecycle_configs": _CATALOGUE + " (children of a species)",
-        "nutrient_profiles": _CATALOGUE + " (children of a growth phase)",
-        "requirement_profiles": _CATALOGUE + " (children of a growth phase)",
-        "phase_transition_rules": _CATALOGUE,
         "phase_definitions": _CATALOGUE,
         "phase_sequences": _CATALOGUE,
         "phase_sequence_entries": _CATALOGUE,

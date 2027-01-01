@@ -43,6 +43,10 @@ class ITenantDataStore(ABC):
         """
 
     @abstractmethod
+    def stored_owners(self, ids: list[str]) -> dict[str, str]:
+        """``document id -> tenant_key`` (``""`` for a row that names no garden) of those of *ids* that exist."""
+
+    @abstractmethod
     def edges_touching(self, edge_collection: str, ids: list[str]) -> list[dict[str, Any]]:
         """Every edge of *edge_collection* whose ``_from`` or ``_to`` is one of *ids*."""
 
@@ -50,7 +54,7 @@ class ITenantDataStore(ABC):
     def existing_global_keys(self, collection: str, keys: list[str], *, any_row: bool = False) -> set[str]:
         """Which of *keys* name a **global** row of *collection* (no tenant's key on it).
 
-        *any_row* for a pure catalogue, whose rows are all global: a ``tenant_key`` there is a legacy
+        *any_row* for a catalogue whose rows name no garden: a ``tenant_key`` there is a legacy
         stamp, not ownership, and does not hide the row.
         """
 
@@ -69,6 +73,10 @@ class ITenantDataStore(ABC):
         self, collection: str, key: str, fields: list[str], *, tenant_key: str
     ) -> dict[str, Any] | None:
         """*fields* of the row *key* of another garden, only while it is granted to *tenant_key* (#1092)."""
+
+    @abstractmethod
+    def scientific_names(self) -> set[str]:
+        """The scientific name of every species here, of the catalogue and of every garden, without saying whose."""
 
     @abstractmethod
     def taken_profile_addresses(self, slugs: Collection[str]) -> set[str]:

@@ -1014,8 +1014,9 @@
       "ambiguous": "name taken more than once here",
       "ambiguous_in_source": "name taken more than once in the source",
       "name_reused": "name now belongs to another entry here",
-      "own_species": "belongs to a species of the garden's own and does not travel yet",
-      "unnamed": "has no name in the source"
+      "own_species": "belongs to a species of the garden's own and does not travel",
+      "unnamed": "has no name in the source",
+      "already_exists": "already exists here"
     },
     "tenantImportStatus": {
       "pending": "Requested",

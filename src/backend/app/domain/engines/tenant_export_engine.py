@@ -144,7 +144,7 @@ RUN_HISTORY_OWNER = "plant_instances"
 
 type ReferenceKind = Literal[
     "internal",  # a row of the archive (mapped), else a global catalogue row when a target is a catalogue
-    "global",  # a row of a global catalogue; must exist in the target database
+    "global",  # a row of a catalogue, or of the archive where the catalogue is hybrid (a phase, F-62)
     "account",  # an account key: mapped by the admin, else the pseudonym
     "tenant",  # the tenant itself
     "storage",  # an object key under t/<tenant>/
@@ -327,21 +327,16 @@ class TenantExportEngine:
         "ai_conversation_about": "AI conversations are not exported",
         "ai_tip_references_plant": "the AI tip cache is not exported",
         "ai_tip_references_run": "the AI tip cache is not exported",
-        "consists_of": _CATALOGUE_EDGE,
         "contraindicated_with": _CATALOGUE_EDGE,
         "entry_uses_definition": _CATALOGUE_EDGE,
         "family_compatible_with": _CATALOGUE_EDGE,
         "family_incompatible_with": _CATALOGUE_EDGE,
-        "governed_by": _CATALOGUE_EDGE,
-        "next_phase": _CATALOGUE_EDGE,
-        "requires_profile": _CATALOGUE_EDGE,
         "rotation_after": _CATALOGUE_EDGE,
         "seq_has_entry": _CATALOGUE_EDGE,
         "shares_pest_risk": _CATALOGUE_EDGE,
         "targets_disease": _CATALOGUE_EDGE,
         "targets_pest": _CATALOGUE_EDGE,
-        "uses_nutrients": _CATALOGUE_EDGE,
-        "vulnerable_in_phase": _CATALOGUE_EDGE,
+        "vulnerable_in_phase": "declared in the graph, written by nothing; a pest is a catalogue row",
     }
 
     #: The edge collections an archive may carry and an import writes — an allowlist, not "whatever the
@@ -365,6 +360,7 @@ class TenantExportEngine:
             "compatible_fish_plant",
             "compatible_with",
             "confirms_care",
+            "consists_of",
             "contains",
             "created_by_wizard",
             "current_phase",
@@ -388,6 +384,7 @@ class TenantExportEngine:
             "follows_plan",
             "follows_workflow",
             "generated_task",
+            "governed_by",
             "grown_in",
             "harvested_as",
             "has_actuator",
@@ -438,6 +435,7 @@ class TenantExportEngine:
             "log_slot",
             "mixed_into",
             "monitors_tank",
+            "next_phase",
             "observed_for_harvest",
             "overwinters_at",
             "pest_detection_flagged",
@@ -449,6 +447,7 @@ class TenantExportEngine:
             "plan_uses_fertilizer",
             "post_harvest_of",
             "requires_phase",
+            "requires_profile",
             "rule_monitors",
             "run_at_location",
             "run_contains",
@@ -472,6 +471,7 @@ class TenantExportEngine:
             "treatment_uses",
             "triggered_mold_alert",
             "uses_indicator",
+            "uses_nutrients",
             "uses_overwintering_template",
             "uses_type",
             "water_test_for",
@@ -489,7 +489,44 @@ class TenantExportEngine:
 
     #: Edge attributes that hold the key of an exported row: ``attribute -> collection``. The import gives the row a
     #: new key, so it rewrites the attribute with it (#3468).
-    EDGE_KEY_ATTRIBUTES: dict[str, str] = {"propagation_event_key": "propagation_events"}
+    EDGE_KEY_ATTRIBUTES: dict[str, str] = {
+        "propagation_event_key": "propagation_events",
+        "transition_rule_key": "phase_transition_rules",
+    }
+
+    #: The edges between a species and what it grows by, with the collections of their ends (F-62). Every other edge
+    #: needs one end of the garden; here **both** have to be rows of the archive, whatever collection an end claims:
+    #: a phase hung on a shared species would show up in every garden of the target.
+    OWN_SPECIES_EDGES: dict[str, tuple[str, str]] = {
+        "has_lifecycle": ("species", "lifecycle_configs"),
+        "consists_of": ("lifecycle_configs", "growth_phases"),
+        "next_phase": ("growth_phases", "growth_phases"),
+        "governed_by": ("growth_phases", "phase_transition_rules"),
+        "requires_profile": ("growth_phases", "requirement_profiles"),
+        "uses_nutrients": ("growth_phases", "nutrient_profiles"),
+        "has_harvest_indicator": ("species", "harvest_indicators"),
+    }
+
+    #: Edges that may run from a **shared** row to one of the garden, each with the reason no other garden sees it
+    #: (F-62). Any other edge that starts outside the archive is refused: what starts at a shared row is read as part
+    #: of it, in every garden of the target.
+    FROM_A_SHARED_ROW: dict[str, str] = {
+        "has_cultivar": "a garden's own cultivar of a shared species; cultivars are read by species_key and garden",
+        "compatible_with": "a shared species beside an own one; the neighbours are filtered by the reader's garden",
+        "incompatible_with": "a shared species beside an own one; the neighbours are filtered by the reader's garden",
+        "fert_incompatible": "a shared product beside an own one; the partner is filtered by the reader's garden, and "
+        "without it the garden would mix what precipitates",
+        "has_stock": "the garden's stock of a shared product; stocks are read by fertilizer_key and garden",
+        "mixed_into": "the garden's tank fill mixed by a shared plan; nothing reads the edge from the plan",
+    }
+
+    #: Edges the seed wrote from every shared fish onto every species, gardens' own ones included (F-62). They tell
+    #: nothing about the garden and an older archive carries them, so the import leaves them out and counts them.
+    SEEDED_ONTO_OWN_ROWS: frozenset[str] = frozenset({"compatible_fish_plant", "incompatible_fish_plant"})
+
+    #: Edges that belong to the garden of the row they **end** at, wherever they start; every other edge is written for
+    #: the row it starts at. An export counts only its own garden's among the edges it leaves out.
+    OF_THE_GARDEN_THEY_END_IN: frozenset[str] = frozenset({"has_cultivar", "has_stock", "mixed_into"})
 
     #: Edge collections whose ``_to`` only says what a row was copied from: a missing one leaves the edge out instead of
     #: refusing the archive, like the *provenance* field beside it (``nutrient_plans.cloned_from_key``, F-61).
@@ -509,6 +546,13 @@ class TenantExportEngine:
         "nutrient_plans": _SHARED_ROW_FIELDS,
         "substrates": _SHARED_ROW_FIELDS,
         "workflow_phases": _SHARED_ROW_FIELDS,
+        # Nor has a row below an own species a tenant key: one found there is a legacy stamp (#1397, F-62).
+        "lifecycle_configs": ("tenant_key", *_SHARED_ROW_FIELDS),
+        "growth_phases": ("tenant_key", *_SHARED_ROW_FIELDS),
+        "requirement_profiles": ("tenant_key",),
+        "nutrient_profiles": ("tenant_key",),
+        "phase_transition_rules": ("tenant_key",),
+        "harvest_indicators": ("tenant_key",),
         # A credential, and the addresses this profile had here: they bind this installation, not the next (F-39).
         "plant_identities": ("unlisted_access_token", "slug_history", "held_slugs", "slug_changed_at"),
     }
@@ -535,14 +579,18 @@ class TenantExportEngine:
         "cultivars": {"phase_watering_overrides": "days by phase *name*"},
         "harvest_observations": {"measurements": "values a person typed in"},
         "inspections": {"environmental_conditions": "values a person typed in"},
+        "nutrient_profiles": {"micro_nutrients": "amounts by element name"},
         "pest_detections": {"findings.common_names_i18n": "names by language code"},
+        "phase_transition_rules": {"required_conditions": "thresholds by condition name"},
         "plant_diary_entries": {"measurements": "values a person typed in"},
+        "requirement_profiles": {"light_spectrum": "shares by colour band"},
         "species": {"common_names_i18n": "names by language code"},
         "substrates": {"composition": "shares by component name"},
     }
 
-    #: Inventory collections whose global rows carry an empty ``tenant_key`` beside tenant-owned rows:
-    #: a reference into one is either a row of the archive or a global catalogue row of the target.
+    #: Inventory collections that hold global rows beside tenant-owned ones: a reference into one is either a row of
+    #: the archive or a global catalogue row of the target. A global row has an empty ``tenant_key``; of the
+    #: collections in :meth:`owned_by_species` the species above a row says whose it is.
     HYBRID_CATALOGUES: frozenset[str] = frozenset(
         {
             "species",
@@ -556,6 +604,12 @@ class TenantExportEngine:
             "workflow_phases",
             "task_templates",
             "bed_templates",  # REQ-053 §20.12: system templates (no tenant_key) beside the tenant's own
+            "lifecycle_configs",
+            "growth_phases",
+            "requirement_profiles",
+            "nutrient_profiles",
+            "phase_transition_rules",
+            "harvest_indicators",
         }
     )
 
@@ -563,6 +617,9 @@ class TenantExportEngine:
     #: (:meth:`validate`), and an edge onto a shared row of one stays out of the archive.
     UNNAMED_CATALOGUES: dict[str, str] = {
         "nutrient_plan_phase_entries": "the entry of a shared plan; a garden refers to the plan itself",
+        "requirement_profiles": "the climate targets of a shared phase; a garden refers to the phase itself",
+        "nutrient_profiles": "the nutrient targets of a shared phase; a garden refers to the phase itself",
+        "phase_transition_rules": "the rule of a shared phase; a garden refers to the phase itself",
     }
 
     #: Reference fields by name, valid in every exported collection unless overridden below.
@@ -639,8 +696,9 @@ class TenantExportEngine:
         # Global catalogues
         "family_key": _global("botanical_families"),
         "location_type_key": _global("location_types"),
-        "lifecycle_config_key": _global("lifecycle_configs"),
-        "lifecycle_key": _global("lifecycle_configs"),
+        # The life cycle and the phases of an own species travel (F-62); of any other they are catalogue rows.
+        "lifecycle_config_key": _internal("lifecycle_configs"),
+        "lifecycle_key": _internal("lifecycle_configs"),
         "phase_sequence_key": _global("phase_sequences"),
         "phase_definition_key": _global("phase_definitions"),
         # A plant's phase is an entry of its species' phase sequence wherever the species has one
@@ -648,7 +706,7 @@ class TenantExportEngine:
         # config is the fallback, a bare phase definition the legacy shape. Without the first target no
         # garden with a plant of a sequenced species could be exported (v0.6.0, found by the F-15 manual run).
         "current_phase_key": _global("phase_sequence_entries", "growth_phases", "phase_definitions"),
-        "indicator_key": _global("harvest_indicators"),
+        "indicator_key": _internal("harvest_indicators"),
         "treatment_key": _global("treatments"),
         "pest_key": _global("pests"),
         "matched_pest_key": _global("pests"),
@@ -716,6 +774,14 @@ class TenantExportEngine:
         "bed_templates": {"recurring_task_templates": _internal("task_templates")},
         "overwintering_profiles": {"source_template_key": _global("overwintering_profile_templates")},
         "fish_stocks": {"species_key": _global("fish_species")},
+        # What a phase of an own species aims at (F-62). The phase is a row of the archive, never a shared one: the
+        # ownership check of the import holds every row to its parent, and a rule to its second phase.
+        "requirement_profiles": {"phase_key": _internal("growth_phases")},
+        "nutrient_profiles": {"phase_key": _internal("growth_phases")},
+        "phase_transition_rules": {
+            "from_phase_key": _internal("growth_phases"),
+            "to_phase_key": _internal("growth_phases"),
+        },
         "phase_histories": {
             "phase_key": _global("phase_sequence_entries", "growth_phases", "phase_definitions"),
             # The history of a run carries the run's key in this field.
@@ -821,6 +887,17 @@ class TenantExportEngine:
         prefix = "planting_runs/"
         return {f"{RUN_HISTORY_OWNER}/{i.removeprefix(prefix)}" for i in exported_ids if i.startswith(prefix)}
 
+    @staticmethod
+    def edge_to_parent(collection: str) -> tuple[str, str] | None:
+        """``(edge collection, parent collection)`` the app reads a row below a species by, if it is one (F-62)."""
+        for entry in TenantErasureEngine.INVENTORY:
+            if entry.collection == collection and entry.only_through_parents:
+                (parent,) = entry.parents
+                ends = (parent.collection, collection)
+                (edge,) = [name for name, pair in TenantExportEngine.OWN_SPECIES_EDGES.items() if pair == ends]
+                return edge, parent.collection
+        return None
+
     @classmethod
     def global_catalogues(cls) -> frozenset[str]:
         """Collections whose every row is global (declared so by the tenant-erasure inventory)."""
@@ -829,6 +906,11 @@ class TenantExportEngine:
             for name, reason in TenantErasureEngine.NOT_TENANT_SCOPED.items()
             if reason.startswith("global catalogue")
         )
+
+    @staticmethod
+    def owned_by_species() -> frozenset[str]:
+        """The collections whose rows carry no tenant key: the species above a row says whose it is (F-62)."""
+        return frozenset(entry.collection for entry in TenantErasureEngine.INVENTORY if entry.only_through_parents)
 
     @classmethod
     def validate(cls) -> None:
@@ -853,7 +935,7 @@ class TenantExportEngine:
                 cls._require_provenance_contract(f"{collection}.{path}", reference)
                 cls._require_shape_contract(f"{collection}.{path}", reference)
                 for target in reference.targets:
-                    if reference.kind == "global" and target not in catalogues:
+                    if reference.kind == "global" and target not in catalogues | cls.HYBRID_CATALOGUES:
                         raise ValueError(f"{collection}.{path}: '{target}' is not a global catalogue")
                     if reference.kind == "internal" and target not in exported:
                         raise ValueError(f"{collection}.{path}: '{target}' is not carried by the archive")
@@ -863,6 +945,12 @@ class TenantExportEngine:
                 for target in (*reference.targets, *by_value.values()):
                     if (target in catalogues or target in cls.HYBRID_CATALOGUES) and target not in CATALOGUE_KEYS:
                         raise ValueError(f"{collection}.{path}: nothing names a shared row of '{target}'")
+        for edge, ends in cls.OWN_SPECIES_EDGES.items():
+            if edge not in cls.IMPORTABLE_EDGES or not set(ends) <= exported:
+                raise ValueError(f"edge {edge}: its ends {ends} are not carried by the archive")
+        for edge in cls.FROM_A_SHARED_ROW:
+            if edge not in cls.IMPORTABLE_EDGES or edge in cls.OWN_SPECIES_EDGES:
+                raise ValueError(f"edge {edge}: no edge a garden's row may be reached by from a shared one")
         for attribute, target in cls.EDGE_KEY_ATTRIBUTES.items():
             if target not in exported:
                 raise ValueError(f"edge attribute {attribute}: '{target}' is not carried by the archive")

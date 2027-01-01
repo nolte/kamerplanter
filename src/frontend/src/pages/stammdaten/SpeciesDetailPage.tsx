@@ -51,6 +51,7 @@ import { useApiError } from '@/hooks/useApiError';
 import { useSowingFavorites } from '@/hooks/useSowingFavorites';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import { fetchSpecies, clearCurrent } from '@/store/slices/speciesSlice';
+import { getSpeciesUses } from '@/api/errors';
 import * as api from '@/api/endpoints/species';
 import * as phaseSequenceApi from '@/api/endpoints/phaseSequences';
 import { captureHandledError } from '@/observability/errorTracking';
@@ -182,7 +183,13 @@ export default function SpeciesDetailPage() {
       notification.success(t('common.delete'));
       navigate('/stammdaten/species');
     } catch (err) {
-      handleError(err);
+      const uses = getSpeciesUses(err);
+      if (uses === null) handleError(err);
+      else if (uses.length === 0) notification.error(t('pages.species.deleteRefused.inUse'));
+      else {
+        const kinds = uses.map((use) => t(`pages.species.deleteRefused.uses.${use}`)).join(', ');
+        notification.error(t('pages.species.deleteRefused.inUseBy', { kinds }));
+      }
     } finally {
       setDeleting(false);
       setDeleteOpen(false);

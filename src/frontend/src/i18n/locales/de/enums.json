@@ -1014,8 +1014,9 @@
       "ambiguous": "Name hier mehrfach vergeben",
       "ambiguous_in_source": "Name in der Quelle mehrfach vergeben",
       "name_reused": "Name hier inzwischen an einen anderen Eintrag vergeben",
-      "own_species": "gehört zu einer eigenen Art des Gartens und reist noch nicht mit",
-      "unnamed": "hat in der Quelle keinen Namen"
+      "own_species": "gehört zu einer eigenen Art des Gartens und reist nicht mit",
+      "unnamed": "hat in der Quelle keinen Namen",
+      "already_exists": "gibt es hier schon"
     },
     "tenantImportStatus": {
       "pending": "Angefordert",

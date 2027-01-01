@@ -293,6 +293,9 @@ class _Store:
     ) -> dict[str, Any] | None:
         return None
 
+    def scientific_names(self) -> set[str]:
+        return {"Solanum lycopersicum"}
+
     def remove_documents(self, collection: str, keys: list[str]) -> int:
         """A rollback's removal: nothing was written by the double, so nothing is removed (SCR-008)."""
         return 0

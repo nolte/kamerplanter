@@ -1261,8 +1261,8 @@
         "completedNoExpiryInfo": "Fertig. Du kannst das Archiv jetzt herunterladen.",
         "nulledReferences_one": "Das Archiv enthält {{formatted}} Verweis auf einen gelöschten Eintrag nicht mehr. Der Datensatz selbst und seine Mengen sind enthalten.",
         "nulledReferences_other": "Das Archiv enthält {{formatted}} Verweise auf gelöschte Einträge nicht mehr. Die Datensätze selbst und ihre Mengen sind enthalten.",
-        "omittedEdges_one": "Das Archiv enthält {{formatted}} Verknüpfung zu einer Art oder Sorte eines anderen Gartens nicht, weil in deinem Garten sonst nichts auf sie verweist.",
-        "omittedEdges_other": "Das Archiv enthält {{formatted}} Verknüpfungen zu Arten oder Sorten anderer Gärten nicht, weil in deinem Garten sonst nichts auf sie verweist.",
+        "omittedEdges_one": "Im Archiv fehlt {{formatted}} Verknüpfung, weil ihr anderes Ende nicht mitreist, etwa die Art eines anderen Gartens.",
+        "omittedEdges_other": "Im Archiv fehlen {{formatted}} Verknüpfungen, weil ihr anderes Ende nicht mitreist, etwa die Art eines anderen Gartens.",
         "outdated": {
           "title": "Lösche den Garten nicht: Dieses Archiv lässt sich nicht mehr einspielen",
           "info": "Es stammt aus einer älteren Version, und kein Import nimmt es mehr an. Exportiere den Garten neu."
@@ -1279,8 +1279,9 @@
             "ambiguous": "der Name ist mehrfach vergeben",
             "ambiguous_in_source": "der Name ist mehrfach vergeben",
             "name_reused": "der Name gehört inzwischen einem anderen Eintrag",
-            "own_species": "gehört zu einer eigenen Art des Gartens und kann noch nicht mitreisen",
-            "unnamed": "hat keinen Namen"
+            "own_species": "gehört zu einer eigenen Art des Gartens und reist nicht mit",
+            "unnamed": "hat keinen Namen",
+            "already_exists": "die Art gibt es dort schon"
           }
         },
         "expiredInfo": "Abgelaufen: Das Archiv wurde nach 72 Stunden gelöscht. Fordere bei Bedarf einen neuen Export an.",
@@ -1561,6 +1562,22 @@
       "editDenied": "Die botanischen Familien sind global und gelten für alle Mandanten. Anlegen, Ändern und Löschen sind deshalb der Plattform-Administration vorbehalten — melde dich dort, wenn hier etwas fehlt oder falsch ist."
     },
     "species": {
+      "deleteRefused": {
+        "inUse": "Nicht gelöscht: Die Art wird noch verwendet.",
+        "inUseBy": "Nicht gelöscht: Dein Garten verwendet die Art noch. Betroffen: {{kinds}}.",
+        "uses": {
+          "plants": "Pflanzen (auch entfernte)",
+          "planting_runs": "Pflanzdurchläufe",
+          "succession_plans": "Staffelanbau",
+          "cultivars": "Sorten",
+          "nutrient_plans": "Nährstoffpläne",
+          "workflow_templates": "Workflow-Vorlagen",
+          "phase_control_profiles": "Steuerprofile",
+          "propagation_events": "Vermehrungen",
+          "rooting_protocols": "Bewurzelungsprotokolle",
+          "crop_rotation": "Fruchtfolge"
+        }
+      },
       "title": "Arten",
       "listIntro": "Pflanzenarten bilden die Grundlage der Stammdaten. Jede Art gehört zu einer Botanischen Familie und kann mehrere Sorten (Cultivare) besitzen.",
       "createIntro": "Lege eine neue Pflanzenart an. Der wissenschaftliche Name muss der binomialen Nomenklatur folgen (z. B. 'Solanum lycopersicum').",
@@ -5762,11 +5779,12 @@
       },
       "failure": {
         "IMPORT_FORMAT_UNSUPPORTED": "Beim Einlesen stellte sich das Archiv als ungültig heraus (Format, Migrationsstand oder fremde Datensätze). Es wurde nichts übernommen.",
-        "IMPORT_FORMAT_OUTDATED": "Das Archiv stammt aus einer älteren Kamerplanter-Version und nennt Katalogeinträge noch nicht beim Namen. Solche Archive nimmt keine Installation mehr an, auch nicht die eigene. Exportiere den Garten neu und lade das neue Archiv hoch.",
+        "IMPORT_FORMAT_OUTDATED": "Das Archiv stammt aus einer älteren Kamerplanter-Version, und ihm fehlen Angaben, die ein Import heute braucht. Solche Archive nimmt keine Installation mehr an, auch nicht die eigene. Exportiere den Garten neu und lade das neue Archiv hoch.",
         "IMPORT_CHECKSUM_MISMATCH": "Die Prüfsummen des gespeicherten Archivs stimmten nicht. Es wurde nichts übernommen; lade das Archiv erneut hoch.",
         "IMPORT_UNDECLARED_REFERENCE": "Das Archiv enthielt Verweise, die diese Installation nicht kennt. Es wurde nichts übernommen.",
         "IMPORT_MISSING_CATALOG_ENTRIES": "Das Archiv verweist auf Katalogeinträge, die sich hier nicht zuordnen lassen (Liste unten). Es wurde nichts übernommen.",
         "IMPORT_AMBIGUOUS_CATALOG_ENTRIES": "Das Archiv verweist auf Katalogeinträge, deren Name nicht eindeutig ist (Liste unten). Es wurde nichts übernommen.",
+        "IMPORT_SPECIES_ALREADY_EXISTS": "Das Archiv bringt eigene Arten mit, die es hier schon gibt (Liste unten). Es wurde nichts übernommen.",
         "IMPORT_MEMBER_NOT_FOUND": "Ein zugeordnetes Konto war beim Import nicht mehr aktiv, oder eine Zuordnung nennt einen Schlüssel, der kein Mitglied des Archivs ist (Liste unten). Es wurde nichts übernommen; korrigiere die Zuordnung.",
         "IMPORT_DOCUMENT_INVALID": "Datensätze des Archivs passen nicht zum Datenmodell dieser Installation, oder die Angaben zum Garten selbst (Name, Kurzname, Beschreibung, Einstellungen) fehlen oder haben den falschen Typ. Unten steht für jeden betroffenen Datensatz Bereich (Collection), Schlüssel und Feld; der abgelehnte Wert wird nicht angezeigt. Es wurde nichts übernommen. Meist wurde das Archiv von Hand verändert oder ist beschädigt; es kann auch aus einer älteren Version stammen oder Daten enthalten, die schon in der Quelle ungültig waren — exportiere den Garten erneut und importiere die unveränderte ZIP-Datei.",
         "MEMBER_LIMIT_REACHED": "Der Plan ließ beim Import weniger Mitglieder zu als zugeordnet. Es wurde nichts übernommen.",
@@ -5816,8 +5834,9 @@
           "ambiguous": "Benenne Einträge, die hier denselben Namen tragen, im gemeinsamen Katalog um oder entferne die doppelten. Versuche den Import danach erneut.",
           "ambiguous_in_source": "Sind Namen in der Quelle mehrfach vergeben, kläre die Einträge dort und exportiere den Garten dann neu.",
           "name_reused": "Ein Eintrag wurde umbenannt und ein anderer trägt jetzt seinen alten Namen. Benenne den anderen um oder entferne ihn, dann findet der Import wieder den richtigen.",
-          "own_species": "Einträge zu eigenen Arten des Gartens reisen noch nicht mit. Dieser Garten lässt sich deshalb noch nicht einspielen; hier etwas anzulegen hilft nicht.",
-          "unnamed": "Einträge ohne Namen lassen sich nicht wiederfinden. Benenne sie in der Quelle und exportiere den Garten dann neu."
+          "own_species": "Ein solcher Eintrag reist nicht mit, und hier etwas anzulegen hilft nicht. Meist stammt das Archiv aus einer älteren Version: Exportiere den Garten dann neu.",
+          "unnamed": "Einträge ohne Namen lassen sich nicht wiederfinden. Benenne sie in der Quelle und exportiere den Garten dann neu.",
+          "already_exists": "Jeder wissenschaftliche Name ist hier nur einmal vergeben. Eine Kopie neben dem Garten, aus dem das Archiv stammt, ist deshalb nicht möglich. Ist es eine andere Art, benenne sie in der Quelle um und exportiere den Garten dann neu."
         },
         "failureEntriesTitle_one": "Betroffener Eintrag:",
         "failureEntriesTitle_other": "Betroffene Einträge ({{count}}):",

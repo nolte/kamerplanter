@@ -1416,9 +1416,9 @@ class TenantImportRefusedError(KamerplanterError):
 
     ``error_code`` is the import code (``IMPORT_FORMAT_UNSUPPORTED``, ``IMPORT_FORMAT_OUTDATED``,
     ``IMPORT_CHECKSUM_MISMATCH``, ``IMPORT_UNDECLARED_REFERENCE``, ``IMPORT_MISSING_CATALOG_ENTRIES``,
-    ``IMPORT_AMBIGUOUS_CATALOG_ENTRIES``, ``IMPORT_MEMBER_NOT_FOUND``, ``IMPORT_DOCUMENT_INVALID``); the details list
-    the offending entries (collection/key, part name, archive user key, ``<collection>/<key>: <field path>``), never a
-    stack trace and never a refused value.
+    ``IMPORT_AMBIGUOUS_CATALOG_ENTRIES``, ``IMPORT_SPECIES_ALREADY_EXISTS``, ``IMPORT_MEMBER_NOT_FOUND``,
+    ``IMPORT_DOCUMENT_INVALID``); the details list the offending entries (collection/key, part name, archive user key,
+    ``<collection>/<key>: <field path>``), never a stack trace and never a refused value.
     """
 
     def __init__(
@@ -1868,6 +1868,26 @@ class CatalogueEntryInUseError(ResourceInUseError):
                 "reason": f"{references} entries refer to it",
                 "code": "catalogue_entry_in_use",
                 "references": references,
+            }
+        ]
+
+
+class SpeciesInUseError(ResourceInUseError):
+    """A garden's own species is named by a plant, a run or a plan (#3505).
+
+    ``kinds`` are the caller's own: that another garden uses a species it was granted is not told, only that it cannot
+    be deleted.
+    """
+
+    def __init__(self, kinds: list[str]) -> None:
+        reason = f"still used by: {', '.join(kinds)}" if kinds else "it is still in use"
+        super().__init__("Species", reason)
+        self.details = [
+            {
+                "field": "key",
+                "reason": reason,
+                "code": "catalogue_entry_in_use",
+                **({"used_by": kinds} if kinds else {}),
             }
         ]
 

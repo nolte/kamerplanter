@@ -8,7 +8,7 @@ import structlog
 
 from app.common.datetimes import ensure_aware_utc, today_utc
 from app.common.enums import CycleType, PhotoperiodSource, PlantingRunStatus, TransitionTrigger
-from app.common.exceptions import NotFoundError, RunOwnedPlantError
+from app.common.exceptions import NotFoundError, RunOwnedPlantError, ValidationError
 from app.common.tenant_guard import require_owned_document
 from app.common.types import PhaseKey, PlantID
 from app.domain.engines.cycle_resolver import resolve_effective_cycle
@@ -338,18 +338,37 @@ class PhaseService:
     def get_phase(self, key: PhaseKey) -> GrowthPhase:
         return self._repo.get_phase_or_raise(key)
 
+    @staticmethod
+    def _require_parent(field: str, key: str) -> None:
+        """A row without a parent has no edge: nothing shows it, and no garden owns it (F-62)."""
+        if not key.strip():
+            raise ValidationError(f"{field} is required.", details=[{"field": field, "reason": "Must name a parent."}])
+
     def create_phase(self, phase: GrowthPhase) -> GrowthPhase:
+        self._require_parent("lifecycle_key", phase.lifecycle_key)
         return self._repo.create_phase(phase)
 
     def update_phase(self, key: PhaseKey, phase: GrowthPhase) -> GrowthPhase:
-        """Rewrite a growth phase; the fields the edit body lacks keep their stored values."""
+        """Rewrite a growth phase; the fields the edit body lacks keep their stored values.
+
+        The life cycle is one of them. The edge the app reads the phase by stays where it is, so another life cycle is
+        refused as :meth:`update_lifecycle` refuses another species: only the field would move, and with it whose the
+        phase is for a garden's archive and deletion (F-62). The life cycle the edge comes from is always accepted.
+        """
         existing = self.get_phase(key)
+        if not phase.lifecycle_key:
+            phase.lifecycle_key = existing.lifecycle_key
+        elif phase.lifecycle_key != existing.lifecycle_key and all(
+            shown.key != key for shown in self._repo.get_phases_by_lifecycle(phase.lifecycle_key)
+        ):
+            raise NotFoundError("GrowthPhase", key)
         keep_stored_fields(phase, existing, GROWTH_PHASE_FIELDS_KEPT_ON_EDIT)
         return self._repo.update_phase(key, phase)
 
     def delete_phase(self, key: PhaseKey) -> bool:
+        """Delete a phase nobody uses; 409 while a plant, a run or a history of any garden names it (F-62)."""
         self.get_phase(key)
-        return self._repo.delete_phase(key)
+        return self._repo.delete_phase(key, refuse_used=True)
 
     # --- Profiles ---
 
@@ -393,6 +412,7 @@ class PhaseService:
 
     def create_requirement_profile(self, profile: RequirementProfile) -> RequirementProfile:
         """Store a profile a person wrote in the profile editor: its photoperiod is ``sourced`` (#2857)."""
+        self._require_parent("phase_key", profile.phase_key)
         return self._repo.create_requirement_profile(_entered_by_a_person(profile))
 
     def update_requirement_profile(self, key: str, profile: RequirementProfile) -> RequirementProfile:
@@ -410,6 +430,7 @@ class PhaseService:
         return profile
 
     def create_nutrient_profile(self, profile: NutrientProfile) -> NutrientProfile:
+        self._require_parent("phase_key", profile.phase_key)
         return self._repo.create_nutrient_profile(profile)
 
     def update_nutrient_profile(self, key: str, profile: NutrientProfile) -> NutrientProfile:

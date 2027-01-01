@@ -1020,6 +1020,11 @@ EXCLUSIONS: dict[tuple[str, str], Exclusion] = {
     ("ArangoTenantExportRequestRepository", "list_stale_active"): Exclusion(
         "system", "the hourly beat ends export runs of every tenant whose heartbeat is stale (#2138)"
     ),
+    ("ArangoTenantErasureExecutor", "run_tenant_erasure"): Exclusion(
+        "system",
+        "deletes the one tenant its plan names; the species it reads beyond that are the rows above and the users of "
+        "what hangs on the tenant's own ones, and they decide only what stays (F-62, #3393)",
+    ),
     ("ArangoTenantErasureRepository", "list_due"): Exclusion(
         "system", "the daily tenant-erasure retry beat walks every open deletion record (#1769)"
     ),
@@ -1055,6 +1060,12 @@ EXCLUSIONS: dict[tuple[str, str], Exclusion] = {
         "platform",
         "the removal of a duplicated shared phase (F-60, #3460) asks whether any garden's or shared cultivar would "
         "lose its watering days; the 409 states the number of rows, never a cultivar or a garden",
+    ),
+    ("ArangoTenantDataStore", "scientific_names"): Exclusion(
+        "system",
+        "the garden import's Celery task refuses a species whose scientific name is taken here, whoever has it "
+        "(F-62, #3393): the index on the name is installation-wide. The names stay in the process; the refusal repeats "
+        "the archive's own name and never says whose the other one is",
     ),
     ("ArangoExternalMappingRepository", "find_unmapped_species"): Exclusion(
         "platform",

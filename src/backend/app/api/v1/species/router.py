@@ -325,6 +325,11 @@ def delete_species(
     boundary: a *foreign* species answers 404, a *global* seed row is deletable
     only by a platform admin, and deleting an *own* species requires a lead
     (the irreversibility boundary, REQ-049 §2.3).
+
+    An *own* species goes with its life cycle, phases, targets, rules and ripeness
+    signs. While a plant, a planting run, a plan or a cultivar of any garden names
+    it, it answers 409 (``catalogue_entry_in_use``); ``details[0].used_by`` lists the
+    kinds of this garden's rows, and is missing when only another garden uses it (#3505).
     """
     service.delete_species(
         key,

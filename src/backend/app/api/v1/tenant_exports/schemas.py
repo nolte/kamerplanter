@@ -27,11 +27,13 @@ from app.domain.services.tenant_export_service import (
 
 
 class CatalogueRefusalResponse(BaseModel):
-    """A shared catalogue entry of an archive an import has no place for (REQ-056 §8.4, F-56).
+    """A catalogue entry of an archive an import has no place for (REQ-056 §8.4, F-56).
 
     ``missing``: the installation has no such entry; ``ambiguous``: several have the name; ``ambiguous_in_source``:
-    several had it where the garden was exported; ``own_species``: it belongs to a species of the garden itself, which
-    does not travel yet; ``unnamed``: the entry has no name to look it up by.
+    several had it where the garden was exported; ``own_species``: it belongs to a species of the garden itself and
+    does not travel with it; ``unnamed``: the entry has no name to look it up by; ``name_reused``: it was renamed since
+    the export and another entry has its name now; ``already_exists``: a species the garden brings, whose scientific
+    name is taken in this installation (F-62).
     """
 
     model_config = ConfigDict(

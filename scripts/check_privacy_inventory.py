@@ -300,13 +300,14 @@ def _class_list_calls(tree: ast.AST, class_name: str, attr: str) -> list[ast.Cal
 def _tenant_inventory_deletes(tree: ast.AST) -> set[str]:
     """Collections ``TenantErasureEngine.INVENTORY`` deletes: ``_delete("<c>", …)`` or an entry with ``action="delete"``.
 
+    ``_of_own_species("<c>", …)`` is a ``_delete`` of what one of the tenant's species grows by (F-62).
     Only literal names count (the reader cannot resolve a constant), and only ``delete``:
     a personal garden disclosed whole is erased whole with its owner's account (#1788).
     """
     names: set[str] = set()
     for call in _class_list_calls(tree, "TenantErasureEngine", "INVENTORY"):
         func = call.func.id if isinstance(call.func, ast.Name) else None
-        if func == "_delete" and call.args and isinstance(call.args[0], ast.Constant):
+        if func in ("_delete", "_of_own_species") and call.args and isinstance(call.args[0], ast.Constant):
             if isinstance(call.args[0].value, str):
                 names.add(call.args[0].value)
         elif func == "TenantErasureEntry" and _kwarg(call, "action") == "delete":

@@ -41,6 +41,9 @@ class ErrorDetail(BaseModel):
     reference_value: float | None = None
     #: Set by ``catalogue_entry_in_use`` (409, F-55): how many entries refer to the shared catalogue entry.
     references: int | None = None
+    #: Set by ``catalogue_entry_in_use`` (409, #3505) for a garden's own species: the kinds of the garden's own rows
+    #: that name it, e.g. ``plants``. Missing when only another garden uses it.
+    used_by: list[str] | None = None
     #: Set by ``identity.text_hints`` (409, F-40): what the text of ``field`` may contain, and what stands for exactly
     #: this text. Sent back in ``confirm_hints`` they keep it.
     hint: str | None = None

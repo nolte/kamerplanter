@@ -83,6 +83,21 @@ class _Db:
     def collection(self, name: str) -> _Collection:
         return self._collections.setdefault(name, _Collection())
 
+    # A plan is stored while its species is held (#3505); every species is there.
+    @property
+    def aql(self) -> _Db:
+        return self
+
+    def execute(self, _query: str, **_options: Any) -> list[str]:
+        return []
+
+    def begin_transaction(self, **_options: Any) -> _Db:
+        return self
+
+    def commit_transaction(self) -> None: ...
+
+    def abort_transaction(self) -> None: ...
+
 
 @pytest.fixture
 def cultivars() -> _Collection:

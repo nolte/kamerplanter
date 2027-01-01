@@ -324,7 +324,7 @@ def _seed_tenant(db, tenant: str, *, marker: str = "") -> dict[str, str]:
         }
     )
     db.collection("contains").insert({"_from": f"sites/{k['site']}", "_to": f"locations/{k['loc']}"})
-    db.collection("instance_of").insert({"_from": f"plant_instances/{k['plant']}", "_to": "species/sp-global"})
+    db.collection("incompatible_with").insert({"_from": f"species/{k['sp-own']}", "_to": "species/sp-global"})
     db.collection("belongs_to_family").insert({"_from": f"species/{k['sp-own']}", "_to": "botanical_families/fam-1"})
     # Secrets that must never reach an archive (AK-30).
     db.collection("api_keys").insert(

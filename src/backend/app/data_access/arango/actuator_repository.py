@@ -417,8 +417,13 @@ class ArangoActuatorRepository(BaseArangoRepository[Actuator], IStoredOwner):
         data.pop("created_at", None)
         row = {**data, "updated_at": self._now(), "_key": key, "_rev": expected_revision}
         try:
-            result = self._db.collection(col.PHASE_CONTROL_PROFILES).update(
-                row, return_new=True, keep_none=False, check_rev=True
+            result = self._write_row(
+                col.PHASE_CONTROL_PROFILES,
+                row,
+                lambda changed: self._db.collection(col.PHASE_CONTROL_PROFILES).update(
+                    changed, return_new=True, keep_none=False, check_rev=True
+                ),
+                key=key,
             )
         except DocumentRevisionError as exc:
             raise WriteConflictError(col.PHASE_CONTROL_PROFILES) from exc

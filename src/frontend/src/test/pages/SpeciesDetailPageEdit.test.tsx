@@ -2,6 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import i18n from 'i18next';
+import { ApiError, SPECIES_USES } from '@/api/errors';
 import type { Species } from '@/api/types';
 import { http, HttpResponse } from 'msw';
 import { server } from '../mocks/server';
@@ -366,6 +367,46 @@ describe('SpeciesDetailPage — edit form & actions', () => {
 
     await waitFor(() => expect(deleteSpecies).toHaveBeenCalledWith('sp-1'));
     expect(navigate).toHaveBeenCalledWith('/stammdaten/species');
+  });
+
+  it.each([
+    ['de', ['plants', 'planting_runs'], 'Nicht gelöscht: Dein Garten verwendet die Art noch. Betroffen: Pflanzen (auch entfernte), Pflanzdurchläufe.'],
+    ['en', ['plants', 'planting_runs'], 'Not deleted: your garden still uses the species. Affected: plants (removed ones too), planting runs.'],
+    ['de', ['of_a_newer_server'], 'Nicht gelöscht: Die Art wird noch verwendet.'],
+    ['de', undefined, 'Nicht gelöscht: Die Art wird noch verwendet.'],
+    ['en', undefined, 'Not deleted: the species is still in use.'],
+  ])('says why an own species in use is not deleted (%s, %j)', async (language, used_by, text) => {
+    await i18n.changeLanguage(language);
+    deleteSpecies.mockRejectedValue(
+      new ApiError(
+        {
+          error_id: 'e-1',
+          error_code: 'RESOURCE_IN_USE',
+          message: 'Cannot delete Species',
+          details: [{ field: 'key', reason: 'still in use', code: 'catalogue_entry_in_use', used_by }],
+          timestamp: '2027-01-01T00:00:00Z',
+          path: '/api/v1/species/sp-1',
+          method: 'DELETE',
+        },
+        409,
+      ),
+    );
+    const user = userEvent.setup();
+    renderWithProviders(<SpeciesDetailPage />, { store: makeStore('intermediate', makeFullSpecies()) });
+
+    await user.click(await screen.findByRole('button', { name: i18n.t('common.delete') }));
+    await user.click(await screen.findByTestId('confirm-dialog-confirm'));
+
+    expect(await screen.findByText(text)).toBeInTheDocument();
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it('names every kind of use in both languages', () => {
+    for (const language of ['de', 'en']) {
+      for (const use of SPECIES_USES) {
+        expect(i18n.exists(`pages.species.deleteRefused.uses.${use}`, { lng: language, fallbackLng: [] })).toBe(true);
+      }
+    }
   });
 
   it('renders the companion-planting tab with compatible and incompatible panels (expert)', async () => {

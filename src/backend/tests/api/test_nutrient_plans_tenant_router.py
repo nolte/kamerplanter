@@ -302,6 +302,19 @@ class TestPlanSpeciesRelation:
         assert resp.json()["error_code"] == "VALIDATION_ERROR"
         repo.update.assert_not_called()
 
+    def test_a_plan_whose_species_is_gone_stays_editable(self):
+        """The form sends the stored list back; only a key that is new to the plan is looked up (#3505)."""
+        stored = NutrientPlan(_key="plan_1", name="Bestandsplan", tenant_key=TENANT_KEY, species_keys=["gone"])
+        client, repo, _species_repo = _build_with_real_service(stored)
+
+        kept = client.put(f"{_URL}/plan_1", json={"name": "Neu", "species_keys": ["gone", "ocimum-basilicum"]})
+        assert kept.status_code == 200, kept.text
+        assert repo.update.call_args.args[1].species_keys == ["gone", "ocimum-basilicum"]
+
+        refused = client.put(f"{_URL}/plan_1", json={"species_keys": ["gone", "gone-too"]})
+        assert refused.status_code == 422, refused.text
+        assert repo.update.call_count == 1
+
 
 def test_the_production_factory_wires_the_species_repository(monkeypatch):
     """Without it every create/update that names a species would raise (#1618)."""

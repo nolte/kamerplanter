@@ -83,6 +83,8 @@ ANY_COLLECTION: dict[str, str] = {
     "data_access/arango/morning_claim_repository.py::claim": "the claim of the morning run",
     "data_access/arango/morning_claim_repository.py::release": "the claim of the morning run",
     "data_access/arango/morning_claim_repository.py::finish": "the claim of the morning run",
+    "data_access/arango/own_species_deletion.py::delete_own_species": "a species and what hangs on it; no source",
+    "data_access/arango/species_tree.py::clear_stamps": "rows below a species; no source",
     "data_access/arango/site_repository.py::_remove_rows": "locations, slots and what hangs on them; no source",
     "data_access/arango/system_settings_repository.py::upsert": "the settings of the installation",
     "data_access/arango/system_settings_repository.py::delete_settings": "the settings of the installation",

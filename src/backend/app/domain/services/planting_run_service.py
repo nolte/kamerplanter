@@ -976,7 +976,8 @@ class PlantingRunService:
         # merged entry that kept the empty tenant would skip the guard on the one
         # path that needs it most.
         merged.tenant_key = run.tenant_key
-        if "species_key" in patch:
+        # Only a species the entry did not name yet: one whose species is gone has to stay editable (#3505).
+        if merged.species_key != existing.species_key:
             self._require_readable_species(merged.species_key, run.tenant_key)
         updated = self._repo.update_entry(entry_key, merged)
         # Update planned_quantity

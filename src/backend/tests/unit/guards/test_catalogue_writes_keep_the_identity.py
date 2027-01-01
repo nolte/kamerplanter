@@ -54,6 +54,7 @@ ANY_COLLECTION = {
     "data_access/arango/erasure_executor.py::_pseudonymize": "audit collections only",
     "data_access/arango/guarded_update.py::update_if_unchanged": "called for the slots of the garden plan only",
     "data_access/arango/planting_run_repository.py::_insert_all": "a run, its plants and their edges",
+    "data_access/arango/species_tree.py::clear_stamps": "rows below a species, no catalogue entries of their own",
     "data_access/arango/tenant_erasure_executor.py::_pseudonymize_batch": "replaces the reference to an account",
     "data_access/arango/tenant_export_store.py::insert_documents": (
         "tenant import: every document gets the garden's tenant_key or a parent of the garden, so it has no identity; "

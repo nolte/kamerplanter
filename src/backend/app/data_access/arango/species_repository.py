@@ -1,12 +1,15 @@
 from collections.abc import Collection
 from typing import Any, cast
 
+import structlog
 from arango.cursor import Cursor
 from arango.database import StandardDatabase
 
+from app.common.source_changes import SourceAction
 from app.common.types import CultivarKey, FamilyKey, SpeciesKey
 from app.data_access.arango import collections as col
 from app.data_access.arango.base_repository import BaseArangoRepository
+from app.data_access.arango.own_species_deletion import delete_own_species
 from app.data_access.arango.query_builder import AQLBuilder, escape_aql_like
 from app.data_access.arango.tenant_scope import (
     tenant_union_predicate,
@@ -16,6 +19,8 @@ from app.data_access.arango.transactions import StreamTransaction
 from app.domain.calculators.scientific_name import normalize_scientific_name
 from app.domain.interfaces.species_repository import ISpeciesRepository
 from app.domain.models.species import Cultivar, Species
+
+logger = structlog.get_logger()
 
 
 class ArangoSpeciesRepository(BaseArangoRepository[Species], ISpeciesRepository):
@@ -69,6 +74,23 @@ class ArangoSpeciesRepository(BaseArangoRepository[Species], ISpeciesRepository)
         count_cursor = self._db.aql.execute(count_query, bind_vars=dict(bind_vars))
         total = next(count_cursor, 0)
         return items, total
+
+    def delete(self, key: SpeciesKey) -> bool:
+        """Delete a species; a garden's own one goes with its life cycle, phases, targets, rules and ripeness signs.
+
+        An own one is refused while a plant, a run or a plan of any garden names it (#3505).
+
+        A shared species goes alone, as before: other gardens' plants and histories may name its phases, and which of
+        them a platform admin may take away is not decided (REQ-001 §3).
+        """
+        owner = self.stored_owner(key)
+        if not owner:
+            return super().delete(key)
+        kept = delete_own_species(self._db, key, owner=owner)
+        self._report_change(SourceAction.DELETED, key)
+        if kept:
+            logger.warning("species.deleted_rows_kept", species_key=key, kept=kept)
+        return True
 
     def get_by_scientific_name(self, name: str) -> Species | None:
         return self.find_one_by_field("scientific_name", name)

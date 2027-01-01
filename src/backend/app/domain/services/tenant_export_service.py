@@ -99,6 +99,7 @@ import re
 import secrets
 import tempfile
 import unicodedata
+from collections import Counter
 from collections.abc import AsyncIterator, Callable, Generator, Iterator
 from contextlib import closing
 from dataclasses import dataclass
@@ -139,6 +140,8 @@ from app.common.exceptions import (
 )
 from app.common.log_privacy import log_subject, log_tenant
 from app.common.stored_documents import owned_or_conflict
+from app.data_access.arango.collections import GRAPH_EDGE_DEFINITIONS
+from app.domain.calculators.scientific_name import normalize_scientific_name
 from app.domain.engines.catalogue_identity import CATALOGUE_KEYS
 from app.domain.engines.membership_engine import MembershipEngine
 from app.domain.engines.plant_identity_engine import PlantIdentityEngine
@@ -155,6 +158,7 @@ from app.domain.engines.tenant_document_check import (
     SETTINGS_NOT_IMPORTED,
     tenant_findings,
 )
+from app.domain.engines.tenant_erasure_engine import TenantErasureEngine
 from app.domain.engines.tenant_export_engine import (
     ARCHIVE_FORMAT,
     ARCHIVE_STORAGE_CATEGORY,
@@ -175,7 +179,7 @@ from app.domain.engines.tenant_export_engine import (
     readings_csv_rows,
     settle_history,
 )
-from app.domain.engines.tenant_import_engine import TenantImportEngine, new_document_key
+from app.domain.engines.tenant_import_engine import TenantImportEngine, ends_are_declared, new_document_key
 from app.domain.engines.tenant_readings_engine import (
     REPORT_SKIPPED_NO_DATABASE,
     ArchivedBucketsImport,
@@ -243,6 +247,12 @@ _GRANTABLE = frozenset({"species", "cultivars"})
 #: What a garden says about a species, its own targets and its control profiles: written last and only for a species
 #: that travels anyway (F-56, F-60).
 _HANG_ON_A_SPECIES = frozenset({"garden_phase_targets", "phase_control_profiles"})
+
+#: ``edge collection -> (collections it starts in, collections it ends in)``, as the named graph declares them.
+_DECLARED_ENDS = {
+    str(edge["edge_collection"]): (frozenset(edge["from_vertex_collections"]), frozenset(edge["to_vertex_collections"]))
+    for edge in GRAPH_EDGE_DEFINITIONS
+}
 
 #: Rows read per query and written per transaction.
 PAGE_SIZE = 500
@@ -867,8 +877,7 @@ class TenantExportService:
                 counts["nulled_references"] = history.emptied
             if omitted_edges:
                 counts["omitted_edges"] = omitted_edges
-            if history.omitted_profiles:
-                counts["skipped:phase_control_profiles"] = history.omitted_profiles
+            counts.update({f"skipped:{name}": rows for name, rows in history.left_out.items() if rows})
             return counts
         except BaseException:
             writer.abort()
@@ -894,7 +903,17 @@ class TenantExportService:
             if entry.collection in _HANG_ON_A_SPECIES:
                 carried = self._rows_of_carried_species(page, exported_ids | used.ids("species"))
                 if entry.collection == "phase_control_profiles":
-                    history.omitted_profiles += len(page) - len(carried)
+                    history.left_out[entry.collection] += len(page) - len(carried)
+                page = carried
+            elif entry.collection == "phase_transition_rules":
+                # A rule whose second phase is not the garden's would hang on a phase of the target's catalogue (F-62).
+                own = self._rows_read_below_the_garden(entry.collection, page, parent_keys)
+                carried = [row for row in own if self._second_phase_travels(row, exported_ids)]
+                history.left_out[entry.collection] += len(page) - len(carried)
+                page = carried
+            elif entry.only_through_parents:
+                carried = self._rows_read_below_the_garden(entry.collection, page, parent_keys)
+                history.left_out[entry.collection] += len(page) - len(carried)
                 page = carried
             elif entry.collection == _PLANT_PROFILES:
                 page = [row for row in page if PlantIdentityEngine.travels(row)]
@@ -906,6 +925,29 @@ class TenantExportService:
             settled = history.settled(entry.collection, rows)
             used.collect(entry.collection, settled)
             yield settled
+
+    def _rows_read_below_the_garden(
+        self, collection: str, page: list[dict[str, Any]], parent_keys: dict[str, list[str]]
+    ) -> list[dict[str, Any]]:
+        """Without the rows the app shows only below a parent that is not the garden's (F-62).
+
+        The app reads what a species grows by over the edge from above. Where that edge comes from elsewhere alone - a
+        shared species' phase that merely names a life cycle of the garden - the archive would bring the own species a
+        phase it never had. A row no parent has an edge to goes along as it is.
+        """
+        link = TenantExportEngine.edge_to_parent(collection)
+        if link is None:
+            return page
+        edge_collection, above = link
+        shown: dict[str, set[str]] = {}
+        for edge in self._store.edges_touching(edge_collection, [f"{collection}/{row['_key']}" for row in page]):
+            shown.setdefault(str(edge["_to"]), set()).add(str(edge["_from"]))
+        own = {f"{above}/{key}" for key in parent_keys.get(above, [])}
+        return [row for row in page if not (ends := shown.get(f"{collection}/{row['_key']}")) or ends & own]
+
+    @staticmethod
+    def _second_phase_travels(rule: dict[str, Any], exported_ids: set[str]) -> bool:
+        return not rule.get("to_phase_key") or f"growth_phases/{rule['to_phase_key']}" in exported_ids
 
     def _rows_of_carried_species(self, page: list[dict[str, Any]], exported_ids: set[str]) -> list[dict[str, Any]]:
         """REQ-003 §3a, F-60 - only rows whose species travels with the garden or is in the shared catalogue.
@@ -923,7 +965,7 @@ class TenantExportService:
 
     def _shared_rows(self) -> SharedRows:
         """This installation's shared catalogue rows, each catalogue read once when first asked for."""
-        catalogues = TenantExportEngine.global_catalogues()
+        catalogues = TenantExportEngine.global_catalogues() | TenantExportEngine.owned_by_species()
         return SharedRows(
             lambda collection: self._store.shared_catalogue_rows(
                 collection, fields_read(collection), any_row=collection in catalogues
@@ -960,14 +1002,17 @@ class TenantExportService:
     ) -> int:
         """Every edge with both ends in the archive, or one end in it and the other a catalogue row it can name.
 
-        Returns how many were left out because they lead to another garden's species or cultivar that no record of the
-        garden refers to: like its targets (:meth:`_targets_of_carried_species`), such an edge alone could make the
-        archive unimportable.
+        Returns how many of the garden's own were left out (:meth:`_count_own`), whatever the reason: an end that is
+        gone, a row of another garden, a shared row nothing names, an own species' edge to a row that does not travel,
+        or one the import refuses (F-62). An edge to another garden's species or cultivar stays behind even where the
+        garden may read it, unless a record of the garden refers to it as well: like its targets
+        (:meth:`_rows_of_carried_species`), such an edge alone could make the archive unimportable.
         """
-        omitted = 0
+        left_out: list[tuple[str, dict[str, Any]]] = []
         referred_to = used.ids("species") | used.ids("cultivars")
-        catalogues = TenantExportEngine.global_catalogues()
-        hybrid = TenantExportEngine.HYBRID_CATALOGUES
+        by_species = TenantExportEngine.owned_by_species()
+        catalogues = TenantExportEngine.global_catalogues() | by_species
+        hybrid = TenantExportEngine.HYBRID_CATALOGUES - by_species
         exported_ids = exported_ids | TenantExportEngine.run_history_owners(exported_ids)
         ids = sorted(exported_ids)
         for edge_collection in self._store.edge_collection_names():
@@ -975,7 +1020,13 @@ class TenantExportService:
                 continue  # SEC-002 — only what an import may write is carried
             kept: list[dict[str, Any]] = []
             foreign_hybrid: dict[str, set[str]] = {}
-            candidates = self._store.edges_touching(edge_collection, ids)
+            touching = self._store.edges_touching(edge_collection, ids)
+            candidates = [edge for edge in touching if self._edge_is_importable(edge_collection, edge, exported_ids)]
+            left_out += _without(edge_collection, touching, candidates)
+            if edge_collection in TenantExportEngine.OWN_SPECIES_EDGES:
+                carried = [edge for edge in candidates if {str(edge["_from"]), str(edge["_to"])} <= exported_ids]
+                left_out += _without(edge_collection, candidates, carried)
+                candidates = carried
             for edge in candidates:
                 for end in ("_from", "_to"):
                     other: str = str(edge[end])
@@ -1011,11 +1062,41 @@ class TenantExportService:
                     for end in ("_from", "_to"):
                         if str(edge[end]) not in exported_ids:
                             used.add_end(str(edge[end]))
-                elif (granted - referred_to) & {str(edge["_from"]), str(edge["_to"])}:
-                    omitted += 1
+                else:
+                    left_out.append((edge_collection, edge))
             beat()
             writer.write_lines(f"{EDGES_DIR}{edge_collection}.jsonl", [kept])
-        return omitted
+        return self._count_own(left_out, exported_ids, tenant_key=tenant_key)
+
+    def _count_own(self, left_out: list[tuple[str, dict[str, Any]]], exported_ids: set[str], *, tenant_key: str) -> int:
+        """How many of the edges left out are this garden's, or the catalogue's: never another garden's (F-62).
+
+        Another garden that was granted a species hangs its runs and cultivars on it. Their number would tell this
+        garden how much the other one uses the species. Two species that go together are joined in both directions,
+        whoever said so, so such a pair counts for nobody.
+        """
+        shareable = TenantExportEngine.HYBRID_CATALOGUES | TenantExportEngine.global_catalogues()
+        shareable |= TenantExportEngine.owned_by_species()
+        ends = {str(edge[end]) for _, edge in left_out for end in ("_from", "_to")} - exported_ids
+        owners = self._store.stored_owners(sorted(ends)) if ends else {}
+
+        def is_own(name: str, edge: dict[str, Any]) -> bool:
+            start, target = str(edge["_from"]), str(edge["_to"])
+            if start in exported_ids:
+                # Only what can be shared with another garden carries edges of that garden.
+                return _split_id(start)[0] not in _GRANTABLE or owners.get(target, "") in ("", tenant_key)
+            if name in TenantExportEngine.OF_THE_GARDEN_THEY_END_IN:
+                return True
+            owner = owners.get(start)
+            return owner == tenant_key or (owner == "" and _split_id(start)[0] in shareable)
+
+        return sum(is_own(name, edge) for name, edge in left_out)
+
+    @staticmethod
+    def _edge_is_importable(name: str, edge: dict[str, Any], exported_ids: set[str]) -> bool:
+        """The import's own rule for the ends of an edge (:meth:`TenantImportEngine.remap_edge`)."""
+        starts_here = str(edge["_from"]) in exported_ids or name in TenantExportEngine.FROM_A_SHARED_ROW
+        return starts_here and ends_are_declared(name, edge, _DECLARED_ENDS)
 
     def _write_readings(self, writer: TenantArchiveWriter, tenant_key: str, beat: Callable[[], None]) -> int:
         """``timeseries/readings.csv``: the tenant's readings, streamed (REQ-056 §8.3); the rows written.
@@ -1522,6 +1603,8 @@ class TenantExportService:
         TenantImportEngine.validate_structure(archive)
         engine = TenantImportEngine(archive, target_tenant_key=new_document_key(), member_accounts={})
         engine.validate_documents()
+        engine.validate_edge_ends(_DECLARED_ENDS)
+        _require_distinct_species(archive)
         return engine
 
     def _require_readable_records(
@@ -1541,18 +1624,20 @@ class TenantExportService:
         pass, D7). An attachment row is checked with the facts of its object (:func:`_object_facts`); *archive* is
         the one whose objects the import stores, or the read-back's, which kept only their sizes. *reading_back*
         returns the rows the archive names and an import would refuse instead of raising
-        (:meth:`_require_importable`); for the document check they stand for themselves.
+        (:meth:`_require_importable`); for the document check they stand for themselves. An import also refuses a
+        species of the garden whose name is taken here (:meth:`_taken_species`); the export's own garden has it.
         """
         needs = engine.catalogue_needs()
         catalogue, refusals = self._catalogue_rows(archive, needs)
+        taken = [] if reading_back else self._taken_species(archive.collections.get("species", []))
         noted: list[CatalogueRefusal] = []
         if reading_back:
             named = {(entry.collection, entry.key) for entry in archive.catalogue}
             noted = [refusal for refusal, ids in refusals if ids & named]
             refusals = [(refusal, ids) for refusal, ids in refusals if not ids & named]
             catalogue = {f"{collection}/{key}": key for collection, key in named} | catalogue
-        if refusals:
-            raise _catalogue_refused([refusal for refusal, _ in refusals])
+        if refusals or taken:
+            raise _catalogue_refused([*taken, *(refusal for refusal, _ in refusals)])
 
         def finish(collection: str, row: dict[str, Any]) -> dict[str, Any]:
             if collection != "attachments":
@@ -1592,6 +1677,17 @@ class TenantExportService:
                 "the archive carries objects this installation does not accept",
                 entries=refused,
             )
+
+    def _taken_species(self, brought: list[dict[str, Any]]) -> list[CatalogueRefusal]:
+        """The species the garden brings whose scientific name this installation already has (F-62).
+
+        Compared as the unique index over the catalogue and every garden compares them: the same spelling. Another
+        spelling is no obstacle here, as it was none where the garden comes from. The answer is the same whoever has
+        the name, so it never tells that another garden does.
+        """
+        names = {str(species["scientific_name"]) for species in brought if "scientific_name" in species}
+        taken = names & self._store.scientific_names() if names else set()
+        return [CatalogueRefusal(catalogue="species", name=name, reason="already_exists") for name in sorted(taken)]
 
     def _catalogue_rows(
         self, archive: TenantArchive, needs: tuple[dict[str, set[str]], dict[str, set[str]]]
@@ -2157,8 +2253,9 @@ class TenantExportService:
             )
             # Once more: the catalogue may have changed since the verification.
             catalogue, refusals = self._catalogue_rows(archive, engine.catalogue_needs())
-            if refusals:
-                raise _refused(_catalogue_refused([refusal for refusal, _ in refusals]))
+            taken = self._taken_species(archive.collections.get("species", []))
+            if refusals or taken:
+                raise _refused(_catalogue_refused([*taken, *(refusal for refusal, _ in refusals)]))
             beat()
             report: dict[str, int] = {}
             addresses: set[str] = set()
@@ -2180,11 +2277,16 @@ class TenantExportService:
                         batch = [_object_facts(row, archive.objects, tenant_key) for row in batch]
                     elif collection == _PLANT_PROFILES:
                         batch = self._profiles_of_here(batch, addresses, removed_plants=removed_plants)
-                    written.setdefault(collection, []).extend(self._store.insert_documents(collection, batch))
+                    # Before the write: one that commits although the client sees an error is taken back as well.
+                    written.setdefault(collection, []).extend(str(row["_key"]) for row in batch)
+                    self._insert_rows(collection, batch)
                     if collection == _PLANT_PROFILES:
-                        log = [PlantIdentityEngine.import_audit(profile, now=now_utc()) for profile in batch]
-                        keys = self._store.insert_documents("social_audit_events", log)
-                        written.setdefault("social_audit_events", []).extend(keys)
+                        log = [
+                            {**PlantIdentityEngine.import_audit(profile, now=now_utc()), "_key": new_document_key()}
+                            for profile in batch
+                        ]
+                        written.setdefault("social_audit_events", []).extend(str(row["_key"]) for row in log)
+                        self._store.insert_documents("social_audit_events", log)
                     beat()
                 if documents:
                     report[collection] = len(documents)
@@ -2194,13 +2296,14 @@ class TenantExportService:
                         "IMPORT_FORMAT_UNSUPPORTED", f"edge collection {name} is not imported"
                     )
                 remapped = [
-                    rewritten
+                    {**rewritten, "_key": new_document_key()}
                     for edge in edges
-                    if (rewritten := engine.remap_edge(edge, catalogue=catalogue)) is not None
+                    if (rewritten := engine.remap_edge(name, edge, catalogue=catalogue)) is not None
                 ]
                 for start in range(0, len(remapped), PAGE_SIZE):
-                    keys = self._store.insert_documents(name, remapped[start : start + PAGE_SIZE])
-                    written.setdefault(name, []).extend(keys)
+                    links = remapped[start : start + PAGE_SIZE]
+                    written.setdefault(name, []).extend(str(link["_key"]) for link in links)
+                    self._store.insert_documents(name, links)
                     beat()
                 if remapped:
                     report[f"edges:{name}"] = len(remapped)
@@ -2242,6 +2345,19 @@ class TenantExportService:
             key_mapping=engine.mapping,
             nulled_references=engine.nulled_references,
         )
+
+    def _insert_rows(self, collection: str, rows: list[dict[str, Any]]) -> None:
+        """Insert one batch; a species name taken since the last check refuses like one found by it (F-62).
+
+        The batch is one transaction, so none of its rows is among the species read afterwards.
+        """
+        try:
+            self._store.insert_documents(collection, rows)
+        except Exception as exc:
+            taken = self._taken_species(rows) if collection == "species" else []
+            if taken:
+                raise _refused(_catalogue_refused(taken)) from exc
+            raise
 
     def _import_readings(
         self,
@@ -2442,23 +2558,33 @@ class TenantExportService:
                 types[key[len(prefix) :]] = str(document.get("mime_type") or "")
         return types
 
+    def _take_back(self, written: dict[str, list[str]], *, stop_at_a_failure: bool) -> None:
+        """Remove what a failed run wrote, last written first."""
+        for collection, keys in reversed(written.items()):
+            try:
+                self._store.remove_documents(collection, keys)
+            except Exception as exc:  # noqa: BLE001 - the inventory erasure and the second pass take the rest
+                logger.error("tenant_import.rollback_failed", collection=collection, error_type=type(exc).__name__)
+                if stop_at_a_failure:
+                    return
+
     async def _rollback(self, tenant_key: str, written: dict[str, list[str]], objects: list[str]) -> bool:
         """Remove everything the failed run wrote, then the tenant; ``True`` when no ``importing`` tenant is left.
 
-        The lists of what the run wrote are removed first (exact and cheap), but they cannot know about a write
-        whose outcome was unclear — a transaction that committed although the client saw an error. So the
-        rollback does not stop there (I1 of review round 3): the whole object prefix ``t/<tenant>/`` is
-        deleted, and the tenant goes through the tenant-erasure inventory like an abandoned import
+        The lists of what the run set out to write are removed first (exact and cheap): they name a batch before it is
+        written, so one that committed although the client saw an error is in them. Last written goes first and the
+        first failure ends it: what a species grows by names no garden, so while any of it is there, the species the
+        inventory reaches it through has to be there too (F-62). What the inventory does not delete (harvest,
+        treatment and inspection records) is removed by its key afterwards.
+
+        The rollback does not stop there (I1 of review round 3): the whole object prefix ``t/<tenant>/`` is deleted,
+        and the tenant goes through the tenant-erasure inventory like an abandoned import
         (:meth:`TenantService.erase_abandoned_import`: every row, edge, object and reading of the tenant,
         then the tenant). When that cannot take the tenant (the erasure is not configured, the database is
         unreachable), the tenant stays ``importing`` — unreachable — and the caller hands it to the hourly
         sweep (SEC-R2-03); rows of no tenant are never left behind.
         """
-        for collection, keys in written.items():
-            try:
-                self._store.remove_documents(collection, keys)
-            except Exception as exc:  # noqa: BLE001 - continue; the inventory erasure below takes the rest
-                logger.error("tenant_import.rollback_failed", collection=collection, error_type=type(exc).__name__)
+        self._take_back(written, stop_at_a_failure=True)
         if self._storage is not None:
             for key in objects:
                 try:
@@ -2478,6 +2604,11 @@ class TenantExportService:
                 "tenant_import.rollback_erase_failed", tenant=log_tenant(tenant_key), error_type=type(exc).__name__
             )
         left = self._tenants.get_by_key(tenant_key)
+        # Once more: the inventory keeps what a garden has to keep by law, but this one never existed. While its tenant
+        # is still there, the rest waits for the sweep, which reaches it through its species.
+        deleted_with_it = {entry.collection for entry in TenantErasureEngine.INVENTORY if entry.action == "delete"}
+        by_hand = {name: keys for name, keys in written.items() if left is None or name not in deleted_with_it}
+        self._take_back(by_hand, stop_at_a_failure=False)
         if left is not None and left.status == TenantStatus.IMPORTING:
             logger.error("tenant_import.rollback_incomplete", tenant=log_tenant(tenant_key))
             return False
@@ -2707,8 +2838,9 @@ class _History:
         self._present = present
         self._own: dict[str, set[str]] = {}
         self.emptied = 0
-        #: Control profiles left out because the archive does not carry their species (F-60).
-        self.omitted_profiles = 0
+        #: Rows left out because what they hang on is not in the archive, per collection: control profiles without
+        #: their species (F-60), transition rules without their second phase (F-62).
+        self.left_out: Counter[str] = Counter()
 
     def settled(self, collection: str, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
         named: dict[str, set[str]] = {}
@@ -2861,8 +2993,18 @@ def _refused(exc: TenantArchiveError) -> TenantImportRefusedError:
 
 
 def _catalogue_refused(refusals: list[CatalogueRefusal]) -> TenantArchiveError:
-    """The refusal of an archive that names catalogue rows without a place here."""
+    """The refusal of an archive that names catalogue rows without a place here.
+
+    A species that is already here comes first: no change to the catalogue makes room for a second one.
+    """
     entries = sorted(f"{refusal.catalogue}/{refusal.name}" for refusal in refusals)
+    if any(refusal.reason == "already_exists" for refusal in refusals):
+        return TenantArchiveError(
+            "IMPORT_SPECIES_ALREADY_EXISTS",
+            "The garden brings a species of its own whose scientific name this installation already has.",
+            entries=entries,
+            catalogue=refusals,
+        )
     if all(refusal.reason in ("ambiguous", "ambiguous_in_source", "name_reused") for refusal in refusals):
         return TenantArchiveError(
             "IMPORT_AMBIGUOUS_CATALOG_ENTRIES",
@@ -2876,6 +3018,24 @@ def _catalogue_refused(refusals: list[CatalogueRefusal]) -> TenantArchiveError:
         entries=entries,
         catalogue=refusals,
     )
+
+
+def _require_distinct_species(archive: TenantArchive) -> None:
+    """Refuse an archive with two own species of one name; only the insert would find out otherwise (F-62).
+
+    Compared as the unique index within a garden compares them, so no garden can have written such an archive.
+    """
+    names: Counter[str] = Counter()
+    for row in archive.collections.get("species", []):
+        species: dict[str, Any] = row
+        name = species.get("scientific_name")
+        if isinstance(name, str):
+            names[normalize_scientific_name(name)] += 1
+    twice = sorted(name for name, rows in names.items() if rows > 1)
+    if twice:
+        raise _catalogue_refused(
+            [CatalogueRefusal(catalogue="species", name=name, reason="ambiguous_in_source") for name in twice]
+        )
 
 
 def _own_names(archive: TenantArchive) -> Callable[[str, str], str | None]:
@@ -2993,6 +3153,12 @@ def _longest_gallery(archive: TenantArchive) -> tuple[str | None, int]:
         if count > longest[1]:
             longest = (str(document.get("_key") or ""), count)
     return longest
+
+
+def _without(name: str, edges: list[dict[str, Any]], taken: list[dict[str, Any]]) -> list[tuple[str, dict[str, Any]]]:
+    """The edges of collection *name* that are not among the *taken* ones, each with that name."""
+    keys = {edge["_key"] for edge in taken}
+    return [(name, edge) for edge in edges if edge["_key"] not in keys]
 
 
 def _split_id(document_id: str) -> tuple[str, str, str]:

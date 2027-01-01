@@ -96,16 +96,19 @@ type TenantExportFailureReason = Literal[
 
 #: Why a shared catalogue row an archive names has no place in an installation (F-56, #3393): ``missing`` - no shared
 #: row has the name; ``ambiguous`` - several have; ``ambiguous_in_source`` - several had where the archive was written;
-#: ``own_species`` - the row belongs to a species the garden owns, and such rows do not travel yet (F-62); ``unnamed`` -
-#: the row stands in the source, but nothing names it.
-#: ``name_reused``: the entry was renamed since the export and another one has its name now.
+#: ``own_species`` - the row belongs to a species the garden owns and does not travel with it: in an archive from
+#: before F-62 a phase, a life cycle or a harvest indicator, today only a shared cultivar below such a species;
+#: ``unnamed`` - the row stands in the source, but nothing names it;
+#: ``name_reused`` - the entry was renamed since the export and another one has its name now.
+#: ``already_exists`` is the opposite case: the garden brings a species of its own whose scientific name is taken
+#: here. It never says by whom (F-62).
 type CatalogueRefusalReason = Literal[
-    "missing", "ambiguous", "ambiguous_in_source", "name_reused", "own_species", "unnamed"
+    "missing", "ambiguous", "ambiguous_in_source", "name_reused", "own_species", "unnamed", "already_exists"
 ]
 
 
 class CatalogueRefusal(BaseModel):
-    """One shared catalogue row of an archive that an import does not place, by the name the archive gives it."""
+    """One catalogue row an archive refers to or brings that an import does not place, by its name in the archive."""
 
     catalogue: str
     #: The names its natural key consists of; for a row nothing names its key in the archive.

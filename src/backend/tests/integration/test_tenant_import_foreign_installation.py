@@ -368,8 +368,33 @@ def _a_row(db: Any, collection: str) -> str:
     return str(rows[0])
 
 
+#: A garden's row an edge can start at: ``collection -> what its model requires``.
+_STARTS: dict[str, dict[str, Any]] = {
+    "sites": {},
+    "species": {},
+    "plant_instances": {"species_key": "src-species", "planted_on": "2026-03-01"},
+    "substrate_batches": {"batch_id": "start", "volume_liters": 10.0, "mixed_on": "2026-03-01"},
+    "tasks": {"name": "Start"},
+    "inspections": {},
+    "treatment_applications": {},
+    "watering_logs": {"volume_liters": 1.0, "plant_keys": ["start-growth_phases"]},
+    "harvest_observations": {},
+    "fish_stocks": {
+        "name": "Start",
+        "count": 1,
+        "initial_count": 1,
+        "avg_weight_g": 50.0,
+        "stocking_date": "2026-03-01",
+    },
+}
+
+
 def _carriers(collection: str) -> tuple[str | None, str | None]:
-    """A declared field of a site and an importable edge that lead into the catalogue."""
+    """A declared field of a site and an importable edge that lead into the catalogue, as the named graph has it.
+
+    Not an edge between an own species and what it grows by: it never leads into the catalogue (F-62).
+    """
+    not_carriers = TenantExportEngine.PROVENANCE_EDGES | set(TenantExportEngine.OWN_SPECIES_EDGES)
     fields = [
         path
         for path, reference in TenantExportEngine.references_of("sites").items()
@@ -378,11 +403,17 @@ def _carriers(collection: str) -> tuple[str | None, str | None]:
     edges = sorted(
         str(edge["edge_collection"])
         for edge in GRAPH_EDGE_DEFINITIONS
-        if edge["edge_collection"] in TenantExportEngine.IMPORTABLE_EDGES - TenantExportEngine.PROVENANCE_EDGES
-        and collection in edge["to_vertex_collections"] + edge["from_vertex_collections"]
-        and edge["edge_collection"] != "belongs_to_tenant"
+        if edge["edge_collection"] in TenantExportEngine.IMPORTABLE_EDGES - not_carriers
+        and collection in edge["to_vertex_collections"]
+        and _start_of(edge["edge_collection"]) is not None
     )
     return (fields[0] if fields else None), (edges[0] if edges else None)
+
+
+def _start_of(edge_collection: str) -> str | None:
+    """The garden's row the edge starts at; ``None`` where none of its starts is in :data:`_STARTS`."""
+    (definition,) = [edge for edge in GRAPH_EDGE_DEFINITIONS if edge["edge_collection"] == edge_collection]
+    return next((name for name in definition["from_vertex_collections"] if name in _STARTS), None)
 
 
 @pytest.fixture(scope="module")
@@ -416,8 +447,21 @@ def everything(installations: _Installations, tmp_path_factory: pytest.TempPathF
         site = {"_key": f"site-{collection}", "tenant_key": _GARDEN, "name": collection}
         source.collection("sites").insert(site | ({field: keys[collection]} if field else {}))
         if edge:
+            start = _start_of(edge) or ""
+            row = {"_key": f"start-{collection}", "tenant_key": _GARDEN, **_STARTS[start]}
+            if start == "species":
+                name = f"Plantago start {collection}"
+                row |= {"scientific_name": name, "scientific_name_normalized": name.lower()}
+            if start == "plant_instances":
+                row |= {"instance_id": f"START-{collection}"}
+            if start == "fish_stocks":
+                row |= {"species_key": keys[collection]}
+            if start == "sites":
+                row = site
+            else:
+                source.collection(start).insert(row)
             source.collection(edge).insert(
-                {"_from": f"sites/{site['_key']}", "_to": f"{collection}/{keys[collection]}"}
+                {"_from": f"{start}/{row['_key']}", "_to": f"{collection}/{keys[collection]}"}
             )
     source.collection("locations").insert(
         {
@@ -431,6 +475,14 @@ def everything(installations: _Installations, tmp_path_factory: pytest.TempPathF
     )
     archive = _export(_service(source, tmp_path_factory.mktemp("every")), source, _GARDEN)
     return _Everything(archive, keys, carriers)
+
+
+@pytest.fixture
+def own_species_gone(installations: _Installations) -> Iterator[None]:
+    """The names of the garden's own species are free again for the next import of the same archive."""
+    yield
+    other = installations.other
+    other.aql.execute("FOR s IN species FILTER s.tenant_key != null AND s.tenant_key != '' REMOVE s IN species")
 
 
 @pytest.fixture
@@ -456,7 +508,8 @@ def _assert_every_reference(installations: _Installations, everything: _Everythi
         if field:
             assert _every_identity(other, collection, sites[collection][field]) == wanted[collection], collection
         if edge:
-            ends = [e["_to"].split("/") for e in other.collection(edge).find({"_from": sites[collection]["_id"]})]
+            query = f"FOR e IN {edge} FILTER DOCUMENT(e._from).tenant_key == @tenant RETURN SPLIT(e._to, '/')"
+            ends = list(other.aql.execute(query, bind_vars={"tenant": tenant_key}))
             assert [name for name, _ in ends] == [collection], f"{collection}: {edge}"
             assert _every_identity(other, collection, ends[0][1]) == wanted[collection], f"{collection}: {edge}"
     (bed,) = other.collection("locations").find({"site_key": sites["species"]["_key"]})
@@ -465,13 +518,15 @@ def _assert_every_reference(installations: _Installations, everything: _Everythi
     assert _every_identity(other, "substrates", substrate) == wanted["substrates"]
 
 
+@pytest.mark.usefixtures("own_species_gone")
 def test_every_catalogue_is_reached_and_keeps_its_meaning(
     installations: _Installations, everything: _Everything, tmp_path: Any
 ) -> None:
     """Acceptance-1 over the whole identity table: a new catalogue without a carrier here turns this red."""
     assert everything.keys.keys() == CATALOGUE_KEYS.keys() == _EVERY_IDENTITY.keys()
     unreached = {name for name, carrier in everything.carriers.items() if carrier == (None, None)}
-    assert unreached <= {"bed_templates"}  # through the bed's provenance reference
+    # The template through the bed's provenance reference; no row of a garden refers to a starter kit.
+    assert unreached <= {"bed_templates", "starter_kits"}
     before = _shared_catalogue(installations.other)
 
     finished = _import(installations.other, everything.archive, tmp_path)
@@ -482,7 +537,7 @@ def test_every_catalogue_is_reached_and_keeps_its_meaning(
     assert _shared_catalogue(installations.other) == before
 
 
-@pytest.mark.usefixtures("every_key_taken")
+@pytest.mark.usefixtures("every_key_taken", "own_species_gone")
 def test_no_reference_follows_its_old_key_to_another_row(
     installations: _Installations, everything: _Everything, tmp_path: Any
 ) -> None:

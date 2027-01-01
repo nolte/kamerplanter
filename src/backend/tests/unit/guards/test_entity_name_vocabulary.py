@@ -76,6 +76,9 @@ DERIVED_ENTITY_SITES: dict[str, str] = {
     "app/data_access/arango/catalogue_duplicate_repository.py::entity_name_for_collection(catalogue)": (
         "The table's name for one of the nine ``SharedCatalogue`` members (F-55), each of them mapped to its model."
     ),
+    "app/data_access/arango/lifecycle_repository.py::type(stored).__name__": (
+        "The type variable is constrained to the two stored profiles (RequirementProfile, NutrientProfile); F-62."
+    ),
     "app/domain/services/ha_publish_service.py::name": (
         "``_ENTITY_NAMES[entity_type]`` — a closed map of the three publishable types to published "
         "entity names (PlantInstance, Tank, Location); #1872 C8."
