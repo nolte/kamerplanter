@@ -7,13 +7,14 @@ Kategorie: Monitoring
 Fokus: Beides
 Technologie: Python, Home Assistant API, MQTT, TimescaleDB
 Status: Entwurf
-Version: 2.15 (#3460: Alarmschwellen je Phase sind nicht gebaut, Quelle wäre REQ-003 §3a); 2.14 (F-30: die Prognoseregel für Gieß-Erinnerungen ist gestrichen, gemessener Regen wirkt über REQ-037 §3.4); 2.13 (#3243: Neuberechnen nach dem Löschen dauerhaft vorgemerkt und im Hintergrund nachgeholt); 2.12 (#3140 / F-16: Löschen von Messwerten berechnet seinen Zeitraum in den Stunden- und Tageswerten neu); 2.11 (#2934: Wetterabruf im Abrufintervall, Frost und Bewässerung nach jedem erfolgreichen Abruf und täglich); 2.10 (#2112 / MT-015: Single-Household-Instanz, HA-Entity-Freigaben je Mandant); 2.9 (Rechte-Tabelle auf REQ-049 §3.3/§3.4 umgestellt)
+Version: 2.16 (#3460, F-60: Quelle der Alarmschwellen je Phase in §3 richtiggestellt); 2.15 (#3460: Alarmschwellen je Phase sind nicht gebaut, Quelle wäre REQ-003 §3a); 2.14 (F-30: die Prognoseregel für Gieß-Erinnerungen ist gestrichen, gemessener Regen wirkt über REQ-037 §3.4); 2.13 (#3243: Neuberechnen nach dem Löschen dauerhaft vorgemerkt und im Hintergrund nachgeholt); 2.12 (#3140 / F-16: Löschen von Messwerten berechnet seinen Zeitraum in den Stunden- und Tageswerten neu); 2.11 (#2934: Wetterabruf im Abrufintervall, Frost und Bewässerung nach jedem erfolgreichen Abruf und täglich); 2.10 (#2112 / MT-015: Single-Household-Instanz, HA-Entity-Freigaben je Mandant); 2.9 (Rechte-Tabelle auf REQ-049 §3.3/§3.4 umgestellt)
 ```
 
 ### Changelog
 
 | Version | Datum | Änderungen |
 |---------|-------|-----------|
+| 2.16 | 2026-12-31 | **#3460 (F-60):** Auch das Modell `PhaseAlertProfile` (§3) nennt jetzt die geltenden Phasenziele nach REQ-003 §3a als Quelle; ein `PhaseControlProfile` hat keine eigenen mehr (REQ-018 v1.8). Es ist weiterhin nicht gebaut. |
 | 2.15 | 2026-12-31 | **#3460 (F-58):** Phasenabhängige Alarmschwellen sind nicht gebaut. Als ihre Quelle war `PhaseControlProfile` genannt; es sind die geltenden Phasenziele nach REQ-003 §3a, eigene Werte des Gartens eingeschlossen. |
 | 2.14 | 2026-12-26 | **F-30 (#3266, Betreiberentscheidung 2026-12-10: nur gemessener Regen verschiebt):** Die Regel „mehr als 5 mm Regen vorhergesagt → Gieß-Erinnerung unterdrücken oder verschieben“ ist gestrichen, mit dem Task `adjust_watering_reminders`, dem Hinweis „Es regnet — Gießen wahrscheinlich nicht nötig“ und Szenario 9. Sie war nie gebaut. An ihre Stelle tritt das Verschieben nach der Bodenwasser-Bilanz (REQ-037 §3.4). |
 | 2.13 | 2026-12-09 | **#3243 (Betreiberentscheidung: Outbox in TimescaleDB):** Das Löschen von Messwerten schreibt die Neuberechnungs-Fenster in derselben Transaktion in die Tabelle `aggregate_refresh_outbox` (Migration 004); der Beat `catch_up_aggregate_refreshes` (alle 5 Minuten) holt sie nach und wiederholt ein gescheitertes Neuberechnen. Ersetzt die Grenze aus v2.12 „Zeitraum geht bei gescheitertem Neuberechnen verloren“; Sensor-Löschen und Mandantenlöschung warten nicht mehr auf das Neuberechnen. Rollback und Aufräumlauf eines Imports berechnen weiterhin vor der Rückkehr neu. Eine Rohwert- oder Stundenwert-Policy ohne lesbares `drop_after` blockiert das Löschen nicht mehr (außer beim Import-Rollback), sondern das Nachholen. Nach dem Review: Reihenfolge „nie versucht, dann am längsten nicht versucht“ (scheiternde Zeilen halten neuere nicht auf), Warnung `aggregate_refresh_pending_stuck` ab dem fünften Fehlversuch, keine Dead-Letter-Ablage, Zeitlimit zählt keinen Fehlversuch; Advisory-Lock zwischen der Messwert-Phase eines Imports und jedem Nachholen (gemessen: ein Nachholen zwischen zwei Seiten des Imports hinterließ einen falschen Stundenwert in der Überlappung); Migration 004 nur beim Start der API. Nach dem zweiten Review: Sperre exklusiv (Importe schreiben ihre Messwerte nacheinander), Warten mit Heartbeat und Obergrenze, Prüfung der Sperrverbindung je Seite, das weiche Zeitlimit bricht das laufende Statement ab und zählt eine Unterbrechung (`interrupted_count`), Neuberechnen der Policy-Fenster am Ende des Imports. Nach dem dritten Review: Das weiche Zeitlimit einer Mandantenlöschung (`resume_tenant_erasures`, `run_tenant_erasure`) unterbricht das sofortige Neuberechnen eines gescheiterten Imports wie das Nachholen (Unterbrechung statt Fehlversuch, der Task endet); Zeitpunkt, Fristen, Stichtage und Policy-Reichweite liest der Import erst, wenn er die Sperre hält. |
@@ -1455,8 +1456,9 @@ class PhaseAlertProfile(BaseModel):
     """
     Phasenabhängiges Alert-Profil: Verknüpft Sensorparameter mit Wachstumsphasen
     für dynamisches Alerting. Statische Schwellenwerte auf dem Sensor-Node sind
-    Sicherheits-Maxima; die hier definierten Schwellenwerte kommen aus dem
-    PhaseControlProfile (REQ-003) und werden bei jedem Phasenwechsel aktualisiert.
+    Sicherheits-Maxima; die hier definierten Schwellenwerte kämen aus den geltenden
+    Phasenzielen des Gartens (REQ-003 §3a) und würden bei jedem Phasenwechsel
+    aktualisiert. Nicht gebaut (v2.15).
 
     Beispiel: VPD-Warnung bei 0.6 kPa in der vegetativen Phase (Ziel 0.8-1.5),
     aber VPD-Warnung erst bei 0.3 kPa in der Blüte (Ziel 0.4-0.8).
@@ -1472,8 +1474,8 @@ class PhaseAlertProfile(BaseModel):
     target_min: float  # Optimaler Bereich — untere Grenze
     target_max: float  # Optimaler Bereich — obere Grenze
 
-    # Referenz auf REQ-003 PhaseControlProfile
-    # Bei Phasenwechsel: Engine liest PhaseControlProfile und aktualisiert
+    # Quelle: die geltenden Phasenziele (REQ-003 §3a), nicht PhaseControlProfile
+    # Bei Phasenwechsel läse die Engine sie und aktualisierte
     # aktive Alert-Schwellenwerte für alle Sensoren am Standort.
 
     PHASE_DEFAULTS: dict[str, dict[str, tuple]] = {

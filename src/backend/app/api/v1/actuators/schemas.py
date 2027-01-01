@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+from dataclasses import asdict
 from datetime import date, datetime
+from typing import Any
 
 from pydantic import BaseModel, Field
+from pydantic.json_schema import SkipJsonSchema
 
 from app.common.enums import (
     ActuatorCapability,
@@ -15,6 +18,7 @@ from app.common.enums import (
     RuleType,
     ScheduleType,
 )
+from app.domain.engines.control_profile_targets import AppliedControlProfile, ControlProfileProblemCode
 from app.domain.engines.emergency_stop_engine import StopDemand
 from app.domain.models.actuator import (
     HysteresisConfig,
@@ -22,6 +26,7 @@ from app.domain.models.actuator import (
     RuleCondition,
     ScheduleEntry,
 )
+from app.domain.models.garden_phase_targets import PHASE_NAME_MAX_LENGTH
 
 # ── Actuator ─────────────────────────────────────────────────────────────
 
@@ -224,17 +229,45 @@ class RuleTestRequest(BaseModel):
 # ── Phase control profiles ───────────────────────────────────────────────
 
 
-class PhaseControlProfileCreate(BaseModel):
+_SPECIES_KEY = "Species the targets come from. Named together with `phase_name`."
+_PHASE_NAME = "Phase of the species, by name, e.g. `vegetative`."
+_REFUSED = "Refused with 422: a profile takes its targets from the garden's phase targets of its species and phase."
+_OWN_TARGET = "Only for a profile without species and phase; otherwise refused with 422, also as `null`."
+
+
+class _GardenTargetNames(BaseModel):
+    """The names of the garden's phase targets, taken over by mistake: refused with an explanation, never dropped."""
+
+    photoperiod_hours: SkipJsonSchema[Any] = None
+    light_ppfd_target: SkipJsonSchema[Any] = None
+    temperature_day_c: SkipJsonSchema[Any] = None
+    temperature_night_c: SkipJsonSchema[Any] = None
+    humidity_day_percent: SkipJsonSchema[Any] = None
+    humidity_night_percent: SkipJsonSchema[Any] = None
+    vpd_target_kpa: SkipJsonSchema[Any] = None
+    co2_ppm: SkipJsonSchema[Any] = None
+    no_vpd_target: SkipJsonSchema[Any] = None
+
+
+class PhaseControlProfileCreate(_GardenTargetNames):
+    """A new profile names a species and a phase and takes its targets from the garden's phase targets."""
+
     name: str = Field(min_length=1, max_length=200)
-    target_photoperiod_hours: float = Field(ge=0, le=24)
-    target_light_ppfd: int = Field(ge=0, le=2000)
+    #: Optional in the type only, so that the answer to a missing one can say where the targets went.
+    species_key: str | None = Field(default=None, min_length=1, description=_SPECIES_KEY)
+    phase_name: str | None = Field(
+        default=None, min_length=1, max_length=PHASE_NAME_MAX_LENGTH, description=_PHASE_NAME, examples=["vegetative"]
+    )
+    # Declared to be refused with an explanation: an undeclared field would be dropped without a word.
+    target_photoperiod_hours: Any = Field(default=None, deprecated=True, description=_REFUSED)
+    target_light_ppfd: Any = Field(default=None, deprecated=True, description=_REFUSED)
+    target_temperature_day_c: Any = Field(default=None, deprecated=True, description=_REFUSED)
+    target_temperature_night_c: Any = Field(default=None, deprecated=True, description=_REFUSED)
+    target_humidity_day_percent: Any = Field(default=None, deprecated=True, description=_REFUSED)
+    target_humidity_night_percent: Any = Field(default=None, deprecated=True, description=_REFUSED)
+    target_vpd_kpa: Any = Field(default=None, deprecated=True, description=_REFUSED)
+    co2_enrichment_ppm: Any = Field(default=None, deprecated=True, description=_REFUSED)
     target_light_dimmer_percent: float | None = Field(default=None, ge=0, le=100)
-    target_temperature_day_c: float = Field(ge=5, le=45)
-    target_temperature_night_c: float = Field(ge=5, le=45)
-    target_humidity_day_percent: int = Field(ge=0, le=100)
-    target_humidity_night_percent: int = Field(ge=0, le=100)
-    target_vpd_kpa: float | None = Field(default=None, ge=0, le=5)
-    co2_enrichment_ppm: int | None = Field(default=None, ge=0, le=2000)
     co2_only_during_lights_on: bool = True
     co2_min_ppfd_threshold: int | None = Field(default=None, ge=0, le=2000)
     target_dli_mol: float | None = Field(default=None, ge=0, le=65)
@@ -242,37 +275,80 @@ class PhaseControlProfileCreate(BaseModel):
     dif_target_c: float | None = Field(default=None, ge=-4, le=12)
     irrigation_frequency_per_day: int | None = Field(default=None, ge=0, le=48)
     irrigation_duration_seconds: int | None = Field(default=None, ge=0, le=3600)
-    transition_days: int = Field(default=0, ge=0, le=30)
+    transition_days: int = Field(default=0, ge=0, le=30, description="Stored only; nothing changes gradually yet.")
     is_template: bool = False
     notes: str | None = Field(default=None, max_length=2000)
 
+    model_config = {"json_schema_extra": {"required": ["name", "species_key", "phase_name"]}}
 
-class PhaseControlProfileUpdate(BaseModel):
+
+class PhaseControlProfileUpdate(_GardenTargetNames):
+    """The fields to change. `null` leaves a device setting as it is."""
+
     name: str | None = Field(default=None, min_length=1, max_length=200)
-    target_photoperiod_hours: float | None = Field(default=None, ge=0, le=24)
-    target_light_ppfd: int | None = Field(default=None, ge=0, le=2000)
+    species_key: str | None = Field(
+        default=None, min_length=1, description=_SPECIES_KEY + " Can be changed, not removed."
+    )
+    phase_name: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=PHASE_NAME_MAX_LENGTH,
+        description=_PHASE_NAME + " Can be changed, not removed.",
+        examples=["vegetative"],
+    )
+    target_photoperiod_hours: float | None = Field(default=None, ge=0, le=24, description=_OWN_TARGET)
+    target_light_ppfd: int | None = Field(default=None, ge=0, le=2000, description=_OWN_TARGET)
+    target_temperature_day_c: float | None = Field(default=None, ge=5, le=45, description=_OWN_TARGET)
+    target_temperature_night_c: float | None = Field(default=None, ge=5, le=45, description=_OWN_TARGET)
+    target_humidity_day_percent: int | None = Field(default=None, ge=0, le=100, description=_OWN_TARGET)
+    target_humidity_night_percent: int | None = Field(default=None, ge=0, le=100, description=_OWN_TARGET)
+    target_vpd_kpa: float | None = Field(default=None, ge=0, le=5, description=_OWN_TARGET)
+    co2_enrichment_ppm: int | None = Field(default=None, ge=0, le=2000, description=_OWN_TARGET)
     target_light_dimmer_percent: float | None = Field(default=None, ge=0, le=100)
-    target_temperature_day_c: float | None = Field(default=None, ge=5, le=45)
-    target_temperature_night_c: float | None = Field(default=None, ge=5, le=45)
-    target_humidity_day_percent: int | None = Field(default=None, ge=0, le=100)
-    target_humidity_night_percent: int | None = Field(default=None, ge=0, le=100)
-    target_vpd_kpa: float | None = Field(default=None, ge=0, le=5)
-    co2_enrichment_ppm: int | None = Field(default=None, ge=0, le=2000)
-    transition_days: int | None = Field(default=None, ge=0, le=30)
+    co2_only_during_lights_on: bool | None = None
+    co2_min_ppfd_threshold: int | None = Field(default=None, ge=0, le=2000)
+    target_dli_mol: float | None = Field(default=None, ge=0, le=65)
+    photoperiod_is_critical: bool | None = None
+    dif_target_c: float | None = Field(default=None, ge=-4, le=12)
+    irrigation_frequency_per_day: int | None = Field(default=None, ge=0, le=48)
+    irrigation_duration_seconds: int | None = Field(default=None, ge=0, le=3600)
+    transition_days: int | None = Field(
+        default=None, ge=0, le=30, description="Stored only; nothing changes gradually yet."
+    )
+    is_template: bool | None = None
     notes: str | None = Field(default=None, max_length=2000)
 
 
+class ControlProfileProblemResponse(BaseModel):
+    """Why the profile cannot be applied at the moment."""
+
+    code: ControlProfileProblemCode
+    field: str = Field(description="The field of the profile it concerns.")
+    reason: str = Field(description="English explanation with the value.")
+    value: float | None = Field(default=None, description="The value the profile does not accept.")
+
+
 class PhaseControlProfileResponse(BaseModel):
+    """A profile with the targets that apply: the garden's current ones when it names species and phase."""
+
     key: str | None = Field(default=None, alias="_key")
     tenant_key: str
     name: str
-    target_photoperiod_hours: float
-    target_light_ppfd: int
+    species_key: str | None = None
+    phase_name: str | None = None
+    is_linked: bool = Field(
+        description="`false` = not linked: a profile from before species and phase were required, with its own targets."
+    )
+    problems: list[ControlProfileProblemResponse] = Field(
+        default_factory=list, description="Empty = the profile can be applied."
+    )
+    target_photoperiod_hours: float | None = None
+    target_light_ppfd: int | None = None
     target_light_dimmer_percent: float | None = None
-    target_temperature_day_c: float
-    target_temperature_night_c: float
-    target_humidity_day_percent: int
-    target_humidity_night_percent: int
+    target_temperature_day_c: float | None = None
+    target_temperature_night_c: float | None = None
+    target_humidity_day_percent: int | None = None
+    target_humidity_night_percent: int | None = None
     target_vpd_kpa: float | None = None
     co2_enrichment_ppm: int | None = None
     co2_only_during_lights_on: bool
@@ -287,6 +363,18 @@ class PhaseControlProfileResponse(BaseModel):
     notes: str | None = None
 
     model_config = {"populate_by_name": True}
+
+
+def control_profile_response(applied: AppliedControlProfile) -> PhaseControlProfileResponse:
+    stored = applied.profile.model_dump(exclude={"created_at", "updated_at", *applied.targets})
+    return PhaseControlProfileResponse.model_validate(
+        {
+            **stored,
+            **applied.targets,
+            "is_linked": applied.is_linked,
+            "problems": [asdict(problem) for problem in applied.problems],
+        }
+    )
 
 
 class ApplyProfileRequest(BaseModel):

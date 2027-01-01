@@ -373,6 +373,16 @@ class ArangoLifecycleRepository(BaseArangoRepository[LifecycleConfig], IPhaseRep
         row = next(iter(cast(Cursor, cursor)), None)
         return GrowthPhase(**self._from_doc(row)) if row else None
 
+    def has_two_growth_phases_named(self, phase_name: str, *, species_key: str, tenant_key: str) -> bool:
+        cursor = self._db.aql.execute(
+            f"""
+                    {growth_phase_named("@phase_name", "@species_key")}
+                    RETURN LENGTH(candidates) > 1
+            """,
+            bind_vars={"phase_name": phase_name, "species_key": species_key, "tenant_key": tenant_key},
+        )
+        return bool(next(iter(cast(Cursor, cursor)), False))
+
     def get_phase_names_of_species(self, species_key: str, *, tenant_key: str) -> frozenset[str]:
         cursor = self._db.aql.execute(
             f"""

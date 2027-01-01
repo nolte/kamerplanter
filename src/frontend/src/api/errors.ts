@@ -271,7 +271,7 @@ export function getReminderDueDate(error: unknown): string | null {
 }
 
 /**
- * How many entries of gardens refer to the shared catalogue entry, or `null` when the error is not that refusal
+ * How many entries refer to the shared catalogue entry, or `null` when the error is not that refusal
  * (409 `catalogue_entry_in_use`, F-55).
  */
 export function getGardenReferences(error: unknown): number | null {

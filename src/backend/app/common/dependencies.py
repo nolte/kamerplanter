@@ -409,6 +409,8 @@ def get_actuator_service() -> ActuatorService:
         ha_entity_grants=get_ha_entity_grant_service(),
         # Closes the manual tasks a later command made obsolete, with their notifications (#3463).
         task_service=get_task_service,
+        # F-60 (#3460): a control profile takes its targets from the garden's phase targets.
+        phase_targets=get_phase_target_service(),
     )
 
 

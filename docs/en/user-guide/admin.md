@@ -124,7 +124,7 @@ If there were entries with the same name before the update, Kamerplanter leaves 
 Once everything is resolved, the card reports "No two shared catalogue entries have the same name."
 
 !!! warning "Removing is final"
-    You get a removed entry back only from a backup. As long as entries of gardens refer to it, Kamerplanter refuses to remove it and states their number, but no gardens. Remove the other entry then, if nobody refers to that one. For a growth phase, a garden's own climate and light targets that would lose their phase count as well.
+    You get a removed entry back only from a backup. As long as other entries refer to it, nearly always those of gardens, Kamerplanter refuses to remove it and states their number, but no gardens. Remove the other entry then, if nobody refers to that one. For a growth phase, a garden's own climate and light targets and control profiles, watering intervals of cultivars (also of shared ones, which you can change yourself) and tasks waiting for the phase to begin count as well: they would all lose their phase.
 
 !!! tip "Restart after cleaning up"
     Kamerplanter sets up the protection against two simultaneous creations at startup, and only for catalogues without duplicates. Restart the backend once after resolving them.

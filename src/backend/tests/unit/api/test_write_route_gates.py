@@ -2528,7 +2528,7 @@ def control_dict_loop(repos: dict[str, InventedRepository]):
 
 
 #: The genuine-gap ceiling of `test_the_unresolved_receiver_count_does_not_grow` (#2039, #3144, #3148); baseline 2217.
-_GENUINE_UNRESOLVED_CEILING = 2352
+_GENUINE_UNRESOLVED_CEILING = 2358
 
 
 class TestTheDetectorTypesWhatIsWrittenDown:
@@ -3908,6 +3908,12 @@ class TestPersistingReadsAreSweptLikeWrites:
         each a read or a comparison: how a part of a name is compared
         (``part.compared``), ``SharedRows._read``, and what the namer and the
         resolver ask about a row (``_own``, ``_granted``, ``_own_name`` twice).
+
+        Raised by 6 on 2026-12-31 (F-60), without headroom: 2351 before, 2357
+        after three loops were rewritten. None is a write that hides: ``items`` and
+        two ``dict.fromkeys`` on the constant ``CONTROL_TARGET_FIELDS``, ``errors``
+        of a caught validation error, and two ``get`` on stored rows inside
+        comprehensions of the export.
         """
         assert genuine_unresolved_call_count() < _GENUINE_UNRESOLVED_CEILING, (
             f"{genuine_unresolved_call_count()} attribute calls resolve to no receiver type and no external "

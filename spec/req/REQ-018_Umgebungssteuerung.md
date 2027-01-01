@@ -7,13 +7,14 @@ Kategorie: Automatisierung
 Fokus: Beides
 Technologie: Python, FastAPI, ArangoDB, Celery, Home Assistant, MQTT
 Status: Entwurf
-Version: 1.7 (#3473: Aufgabe zum Schalten von Hand ist sofort fällig und wird angekündigt); 1.6 (#3471: Notabschaltung sperrt die Automatik bis zur Freigabe, Regel gegen Zeitplan nach Szenario 3); 1.5 (#3463: Erfolg nur bei Übergabe an das Gerätesystem, MQTT noch nicht verfügbar, Notabschaltung nennt nicht erreichte Geräte); 1.4 (#2112 / MT-015: Single-Household-Instanz, Aktor-Entitäten nur mit Freigabe); 1.3 (Rechte-Tabelle auf REQ-049 §3.3/§3.4 umgestellt)
+Version: 1.8 (#3460, F-60: Steuerprofile nehmen ihre Ziele aus dem Garten, §2); 1.7 (#3473: Aufgabe zum Schalten von Hand ist sofort fällig und wird angekündigt); 1.6 (#3471: Notabschaltung sperrt die Automatik bis zur Freigabe, Regel gegen Zeitplan nach Szenario 3); 1.5 (#3463: Erfolg nur bei Übergabe an das Gerätesystem, MQTT noch nicht verfügbar, Notabschaltung nennt nicht erreichte Geräte); 1.4 (#2112 / MT-015: Single-Household-Instanz, Aktor-Entitäten nur mit Freigabe); 1.3 (Rechte-Tabelle auf REQ-049 §3.3/§3.4 umgestellt)
 ```
 
 ### Changelog
 
 | Version | Datum | Änderungen |
 |---------|-------|-----------|
+| 1.8 | 2026-12-31 | **#3460, F-60 (Betreiberentscheidungen 2026-12-30/31).** §2 „Steuerprofil und Ziele des Gartens“ neu: Ein `PhaseControlProfile` nennt Art und Phase und nimmt seine Ziele aus den Phasenzielen des Gartens (REQ-003 §3a). Neue Profile müssen beides nennen; direkte Zielwerte lehnt die Schnittstelle ab. Profile von vorher bleiben, bis Art und Phase ergänzt sind. Richtiggestellt: `apply` merkt nur die Zuordnung zum Standort, `transition_days` wird nur gespeichert; Phasen-Trigger, gradueller Übergang und abgeleitete VPD-Schwellen sind nicht umgesetzt. |
 | 1.7 | 2026-12-31 | **#3473, Betreiberentscheidung 2026-12-30.** §1 „Manuell (Fallback)“: Die Aufgabe zum Schalten von Hand ist sofort fällig und erscheint als `task.due`; je Aktor ist höchstens eine offen, der Gegenbefehl ersetzt sie. |
 | 1.6 | 2026-12-31 | **#3471: Eine Notabschaltung sperrt die Automatik, bis jemand sie aufhebt (Betreiberentscheidungen 2026-12-30/31).** §1 „Sperre nach einer Notabschaltung“ neu: Zustand, Dauer, Freigabe, Vorrang, manueller Befehl nur mit Bestätigung, zweites Szenario, später angelegte und nicht erreichte Geräte (Szenarien 13–15). Collection `emergency_stops`, Endpunkte `GET /emergency-stop` und `POST /emergency-stop/lift`. Wasseraustritt schaltet auch den Chiller ab; Brand-Alarm sperrt Dachlüftung, Schattierung und Energieschirm, ohne sie zu bewegen. **Regel gegen Zeitplan:** Eine Regel hält ihr Gerät von der Ein- bis zu ihrer Ausschaltschwelle, danach gilt wieder der Zeitplan — auch bei erreichbaren und manuellen Geräten (Szenario 3). Das ersetzt die Regelung aus 1.5, nach der jenseits der Ausschaltschwelle die Regel gegen den Zeitplan galt. **Fehlt der Messwert**, hält eine Regel ihr Gerät weiter aus; eine Regel, die es ein hält, gibt es an den Fail-Safe-State ab. Eine Notabschaltung gilt je Gerät erst nach einer Bestätigung als erfüllt und wird bis dahin erneut gesendet. Regeln mit der Aktion „ausschalten“ schalten aus, solange ihre Bedingung gilt; bisher taten sie es, wenn sie nicht galt. |
 | 1.5 | 2026-12-30 | **#3463: Ein Befehl gilt nur als erfolgreich, wenn er an das System des Geräts übergeben wurde.** §1 „Wahrheit der Rückmeldung“ neu; Notabschaltung führt jedes nicht erreichte Gerät in `failed` und jedes davon mit angelegter Aufgabe zusätzlich in `task_created` (Szenario 11). Es gibt noch keinen MQTT-Broker-Client: MQTT-Befehle schlagen fehl, der Zustand bleibt, es entsteht eine manuelle Aufgabe (Szenario 12); die Regelschleife entscheidet bei nicht erreichten Geräten gegen den zuletzt **angeforderten** Zustand, sodass jeder Wechsel genau eine Aufgabe ergibt (Szenario 12). Eine offene Aufgabe wird nicht verdoppelt, eine überholte geschlossen. HA-Service-Calls richten sich nach der Domäne der Entität. Eine feuernde Regel behält ihr Gerät gegenüber dem Zeitplan. Eine Notabschaltung zählt nicht als Anforderung der Regelschleife. Brand-Alarm schaltet auch `generic_switch` ab, die Sperrung eines Mandanten nur mit `fail_safe_state="off"`. DoD-Punkt „MQTT-Steuerung“ bleibt offen. |
@@ -273,25 +274,46 @@ Die Oberfläche nennt jedes Gerät aus `failed` namentlich in einer Meldung, die
     - `actuator_keys: list[str]` (betroffene Geräte bei der Auslösung), `failed_actuator_keys: list[str]`
     - `lifted_by: Optional[str]`, `lifted_at: Optional[datetime]` (leer = aktiv)
 
-- **`:PhaseControlProfile`** — Aktoren-Konfiguration pro Phase
+- **`:PhaseControlProfile`** — Geräteeinstellungen für eine Phase einer Art (Ziele: siehe „Steuerprofil und Ziele des Gartens“)
   - Collection: `phase_control_profiles`
   - Properties:
     - `name: str` (z.B. "Indoor Cannabis Veg", "Indoor Cannabis Bloom")
-    - `target_photoperiod_hours: float` (z.B. 18.0)
-    - `target_light_ppfd: int` (z.B. 600)
+    - `species_key: Optional[str]`, `phase_name: Optional[str]` (beide oder keines; bei neuen Profilen Pflicht)
+    - Zielfelder, gespeichert **nur** an Profilen ohne Art und Phase: `target_photoperiod_hours`, `target_light_ppfd`, `target_temperature_day_c`, `target_temperature_night_c`, `target_humidity_day_percent`, `target_humidity_night_percent`, `target_vpd_kpa`, `co2_enrichment_ppm`
     - `target_light_dimmer_percent: Optional[float]`
-    - `target_temperature_day_c: float`
-    - `target_temperature_night_c: float`
-    - `target_humidity_day_percent: int`
-    - `target_humidity_night_percent: int`
-    - `target_vpd_kpa: Optional[float]`
-    - `co2_enrichment_ppm: Optional[int]` (null = keine CO₂-Dosierung)
     - `co2_only_during_lights_on: bool` (CO₂ nur bei Licht)
     - `irrigation_frequency_per_day: Optional[int]`
     - `irrigation_duration_seconds: Optional[int]`
-    - `transition_days: int` (Tage für graduellen Übergang, z.B. 7 für Lichtumstellung)
+    - `transition_days: int` (Tage für graduellen Übergang, z.B. 7 für Lichtumstellung; wird nur gespeichert, der Übergang ist nicht umgesetzt)
     - `is_template: bool`
     - `notes: Optional[str]`
+
+#### Steuerprofil und Ziele des Gartens (#3460, F-60)
+
+**Eine Quelle.** Ein zugeordnetes Steuerprofil (mit `species_key` und `phase_name`) speichert keine Ziele. Jeder Abruf nennt die Ziele, die für diese Art und Phase im Garten gelten (REQ-003 §3a):
+
+| Zielfeld des Profils | Phasenziel | Vom Profil zugelassen | Pflicht |
+|---|---|---|---|
+| `target_photoperiod_hours` | `photoperiod_hours` | 0–24 h | ja |
+| `target_light_ppfd` | `light_ppfd_target` | 0–2000 µmol/m²/s | ja |
+| `target_temperature_day_c`, `target_temperature_night_c` | `temperature_day_c`, `temperature_night_c` | 5–45 °C; Tag höchstens 12 °C wärmer als die Nacht, Nacht höchstens 4 °C wärmer als der Tag | ja |
+| `target_humidity_day_percent`, `target_humidity_night_percent` | `humidity_day_percent`, `humidity_night_percent` | 0–100 % | ja |
+| `target_vpd_kpa` | `vpd_target_kpa` | 0–5 kPa | nein, leer = kein VPD-Ziel |
+| `co2_enrichment_ppm` | `co2_ppm` | 0–2000 ppm | nein, leer = keine Dosierung |
+
+**Anlegen und Zuordnen.** Beim Anlegen sind Art und Phase Pflicht (422, die Meldung nennt jedes fehlende Feld und wo die Ziele gesetzt werden). Zielwerte werden mit 422 abgelehnt, sobald der Aufruf Art oder Phase nennt oder das Profil zugeordnet ist, auch als `null`. Dasselbe gilt immer für die Namen der Phasenziele des Gartens (`photoperiod_hours` usw.): Sie sind keine Felder eines Profils. An einem nicht zugeordneten Profil bleibt ein Zielwert `null` ohne Wirkung. Eine Zuordnung lässt sich ändern, nicht entfernen. Eine Art, die der Garten nicht sehen darf, und eine Phase, die die Art nicht hat, sind 404. Lässt das Profil ein geltendes Ziel nicht zu oder fehlt ein Pflichtziel, wird mit 422 und dem Wert abgelehnt.
+
+**Profile von vor v1.8** (`is_linked: false`) bleiben mit eigenen Zielen lesbar, änderbar, anwendbar und löschbar. Werden Art und Phase ergänzt, beides zusammen, entfallen die gespeicherten Ziele endgültig. Auch Archive dürfen solche Profile noch enthalten.
+
+**Später unbrauchbar.** Wird ein Ziel unzulässig, gibt es die Phase nicht mehr oder darf der Garten die Art nicht mehr sehen, bleibt das Profil in Liste und Einzelabruf lesbar und nennt das unter `problems`; ohne Phase oder Art sind die Ziele leer. Anwenden wird mit 422 abgelehnt, neu Zuordnen und Löschen bleiben möglich. Ein fehlerhafter Datensatz hinter den Zielen und eine im Katalog doppelt vorhandene Phase stehen dort ebenso (`targets_unreadable`, `phase_doubled`); die übrigen Profile der Liste sind nicht betroffen.
+
+**Gleichzeitige Änderungen.** Das Ergebnis zweier Änderungen ist immer das einer Reihenfolge: Wer später schreibt, wird gegen den dann gespeicherten Stand geprüft. Eine Geräteeinstellung hebt keine Zuordnung auf, ein Zielwert wird nach einer Zuordnung mit 422 abgelehnt. Kommen immer neue Änderungen dazwischen, antwortet die Schnittstelle mit 409.
+
+**Anwenden** merkt das Profil am Standort (Kante `location_profile`). Kein Gerät wird dadurch geschaltet, und kein Dienst regelt danach.
+
+**Export.** Ein Profil reist mit seiner Art wie die eigenen Phasenziele, auch zur freigegebenen Art eines anderen Gartens, wenn sonst etwas im Garten auf sie verweist. Ohne seine Art bleibt es weg und wird am Export-Auftrag gezählt (`counts["skipped:phase_control_profiles"]`); es verhindert den Export nicht (REQ-056 §8.4).
+
+**Offenes Risiko CO₂:** Der Katalog nennt für viele Phasen 400 ppm, also Außenluft; das Profil zeigt das als Ziel. „Keine Dosierung“ kann ein Garten nicht ausdrücken, denn „kein Ziel“ gibt es nur beim VPD. Vor einer Regelung nach Steuerprofilen muss das geklärt sein. `target_dli_mol` und `dif_target_c` können den Zielen widersprechen und werden nicht dagegen geprüft.
 
 ### Embedded-Modelle (Pydantic, nicht als separate Collections):
 
@@ -907,17 +929,20 @@ class ManualOverride(BaseModel):
 
 
 class PhaseControlProfile(BaseModel):
-    """Aktoren-Konfiguration pro Phase."""
+    """Geräteeinstellungen für eine Phase; mit Art und Phase ohne gespeicherte Ziele (v1.8)."""
 
     key: Optional[str] = Field(None, alias='_key')
     name: str = Field(min_length=1, max_length=200)
-    target_photoperiod_hours: float = Field(ge=0, le=24)
-    target_light_ppfd: int = Field(ge=0, le=2000)
+    species_key: Optional[str] = None
+    phase_name: Optional[str] = Field(None, max_length=200)
+    # Zielfelder: Pflicht ohne Art und Phase (VPD und CO₂ optional), sonst leer.
+    target_photoperiod_hours: Optional[float] = Field(None, ge=0, le=24)
+    target_light_ppfd: Optional[int] = Field(None, ge=0, le=2000)
     target_light_dimmer_percent: Optional[float] = Field(None, ge=0, le=100)
-    target_temperature_day_c: float = Field(ge=5, le=45)
-    target_temperature_night_c: float = Field(ge=5, le=45)
-    target_humidity_day_percent: int = Field(ge=0, le=100)
-    target_humidity_night_percent: int = Field(ge=0, le=100)
+    target_temperature_day_c: Optional[float] = Field(None, ge=5, le=45)
+    target_temperature_night_c: Optional[float] = Field(None, ge=5, le=45)
+    target_humidity_day_percent: Optional[int] = Field(None, ge=0, le=100)
+    target_humidity_night_percent: Optional[int] = Field(None, ge=0, le=100)
     target_vpd_kpa: Optional[float] = Field(None, ge=0, le=5)
     co2_enrichment_ppm: Optional[int] = Field(None, ge=0, le=2000)
     co2_only_during_lights_on: bool = True
@@ -989,6 +1014,8 @@ class PhaseControlProfile(BaseModel):
         Extremer DIF schädigt Pflanzen durch Dunkelatmungs-Überschuss
         oder Temperaturschock.
         """
+        if self.target_temperature_day_c is None or self.target_temperature_night_c is None:
+            return self  # zugeordnet: geprüft werden die geltenden Ziele des Gartens
         dif = self.target_temperature_day_c - self.target_temperature_night_c
         if dif > 12:
             raise ValueError(
@@ -1292,7 +1319,7 @@ class HomeAssistantClient:
         return type_map.get(command, ('switch', command, {}))
 ```
 
-**3. PhaseTransitionHandler — Phasengebundene Steuerung:**
+**3. PhaseTransitionHandler — Phasengebundene Steuerung (nicht umgesetzt; `new_profile` wäre das Profil mit den geltenden Zielen des Gartens, §2):**
 ```python
 class PhaseTransitionHandler:
     """Reagiert auf Phasenübergänge (REQ-003) und passt Aktoren an."""
@@ -1463,12 +1490,12 @@ GET    /api/v1/actuators/{actuator_key}/events/stats            — Statistik (O
 GET    /api/v1/locations/{location_key}/control-events           — Alle Events einer Location
 
 # Phasen-Profile
-POST   /api/v1/phase-control-profiles                           — Profil erstellen
+POST   /api/v1/phase-control-profiles                           — Profil erstellen (Art und Phase Pflicht, keine Zielwerte; v1.8)
 GET    /api/v1/phase-control-profiles                           — Alle Profile (Filter: is_template)
-GET    /api/v1/phase-control-profiles/{profile_key}             — Profil-Details
-PUT    /api/v1/phase-control-profiles/{profile_key}             — Profil aktualisieren
+GET    /api/v1/phase-control-profiles/{profile_key}             — Profil-Details mit den geltenden Zielen
+PUT    /api/v1/phase-control-profiles/{profile_key}             — Profil aktualisieren (Zielwerte nur ohne Zuordnung)
 DELETE /api/v1/phase-control-profiles/{profile_key}             — Profil löschen
-POST   /api/v1/phase-control-profiles/{profile_key}/apply       — Profil auf Location anwenden
+POST   /api/v1/phase-control-profiles/{profile_key}/apply       — Profil am Standort merken (schaltet nichts)
 
 # Home Assistant Integration
 GET    /api/v1/integrations/home-assistant/status                — HA-Verbindungsstatus
@@ -1518,7 +1545,7 @@ GET    /api/v1/locations/{location_key}/energy                   — Energieverb
 { "_from": "actuators/irrigation_zelt1", "_to": "control_schedules/sched_irrigation_3x" }
 
 // control_rules collection
-{ "_key": "rule_vpd_humid", "name": "VPD-Korrektur Befeuchter", "is_active": true, "priority": 60, "rule_type": "threshold", "sensor_parameter": "vpd", "sensor_location_key": "growzelt1", "condition": {"operator": "gt", "threshold": 1.2}, "action": {"command": "turn_on"}, "hysteresis": {"on_threshold": 1.2, "off_threshold": 0.9, "min_on_duration_seconds": 120, "min_off_duration_seconds": 300, "cooldown_seconds": 60}, "is_safety_rule": false, "notes": "Schwellwerte phasenabhängig: werden bei Phasenwechsel aus PhaseControlProfile.target_vpd_kpa abgeleitet (on = target + 0.2, off = target - 0.1). Veg: on=1.2/off=0.9, Bloom: on=1.5/off=1.2" }
+{ "_key": "rule_vpd_humid", "name": "VPD-Korrektur Befeuchter", "is_active": true, "priority": 60, "rule_type": "threshold", "sensor_parameter": "vpd", "sensor_location_key": "growzelt1", "condition": {"operator": "gt", "threshold": 1.2}, "action": {"command": "turn_on"}, "hysteresis": {"on_threshold": 1.2, "off_threshold": 0.9, "min_on_duration_seconds": 120, "min_off_duration_seconds": 300, "cooldown_seconds": 60}, "is_safety_rule": false, "notes": "Schwellwerte phasenabhängig (nicht umgesetzt): Ableitung aus dem geltenden VPD-Ziel der Phase, REQ-003 §3a (on = target + 0.2, off = target - 0.1). Veg: on=1.2/off=0.9, Bloom: on=1.5/off=1.2" }
 { "_key": "rule_temp_exhaust", "name": "Übertemperatur Abluft", "is_active": true, "priority": 90, "rule_type": "threshold", "sensor_parameter": "temperature", "sensor_location_key": "growzelt1", "condition": {"operator": "gt", "threshold": 30}, "action": {"command": "set_value", "value": 100}, "hysteresis": {"on_threshold": 30, "off_threshold": 27, "min_on_duration_seconds": 300, "min_off_duration_seconds": 60, "cooldown_seconds": 30}, "is_safety_rule": true, "notes": "Sicherheitsregel: Abluft auf 100% bei >30°C (Cannabis: Stress ab 30°C, Tomate: Pollensterilität ab 32°C)" }
 { "_key": "rule_night_temp", "name": "Nachtabsenkung Heizung", "is_active": true, "priority": 50, "rule_type": "threshold", "sensor_parameter": "temperature", "sensor_location_key": "growzelt1", "condition": {"operator": "lt", "threshold": 18}, "action": {"command": "turn_on"}, "hysteresis": {"on_threshold": 18, "off_threshold": 21, "min_on_duration_seconds": 600, "min_off_duration_seconds": 600, "cooldown_seconds": 120}, "is_safety_rule": false }
 
@@ -1527,9 +1554,9 @@ GET    /api/v1/locations/{location_key}/energy                   — Energieverb
 { "_from": "actuators/exhaust_zelt1", "_to": "control_rules/rule_temp_exhaust" }
 { "_from": "actuators/heater_zelt1", "_to": "control_rules/rule_night_temp" }
 
-// phase_control_profiles collection
-{ "_key": "profile_cannabis_veg", "name": "Indoor Cannabis Vegetativ", "target_photoperiod_hours": 18.0, "target_light_ppfd": 600, "target_light_dimmer_percent": 75, "target_light_spectrum": {"blue": 0.30, "red": 0.50, "far_red": 0.05, "green": 0.15}, "target_temperature_day_c": 26, "target_temperature_night_c": 20, "target_humidity_day_percent": 65, "target_humidity_night_percent": 70, "target_vpd_kpa": 1.0, "co2_enrichment_ppm": 800, "co2_only_during_lights_on": true, "co2_min_ppfd_threshold": 200, "target_dli_mol": 38, "photoperiod_is_critical": false, "dif_target_c": 6, "irrigation_frequency_per_day": 3, "irrigation_duration_seconds": 180, "target_drain_percent": 20, "transition_days": 0, "is_template": true }
-{ "_key": "profile_cannabis_bloom", "name": "Indoor Cannabis Blüte", "target_photoperiod_hours": 12.0, "target_light_ppfd": 800, "target_light_dimmer_percent": 100, "target_light_spectrum": {"blue": 0.15, "red": 0.60, "far_red": 0.10, "green": 0.15}, "target_temperature_day_c": 24, "target_temperature_night_c": 18, "target_humidity_day_percent": 50, "target_humidity_night_percent": 55, "target_vpd_kpa": 1.3, "co2_enrichment_ppm": 1000, "co2_only_during_lights_on": true, "co2_min_ppfd_threshold": 300, "target_dli_mol": 40, "photoperiod_is_critical": true, "dif_target_c": 6, "pre_dawn_drop_c": 5, "pre_dawn_drop_hours": 2, "irrigation_frequency_per_day": 4, "irrigation_duration_seconds": 120, "target_drain_percent": 20, "transition_days": 7, "is_template": true, "notes": "Photoperiode gradual über 7 Tage umstellen. Dunkelphase kritisch — keine Lichtunterbrechung!" }
+// phase_control_profiles collection (zugeordnet; Ziele kommen aus garden_phase_targets und Katalog)
+{ "_key": "profile_cannabis_veg", "name": "Indoor Cannabis Vegetativ", "species_key": "cannabis_sativa", "phase_name": "vegetative", "target_light_dimmer_percent": 75, "target_light_spectrum": {"blue": 0.30, "red": 0.50, "far_red": 0.05, "green": 0.15}, "co2_only_during_lights_on": true, "co2_min_ppfd_threshold": 200, "target_dli_mol": 38, "photoperiod_is_critical": false, "dif_target_c": 6, "irrigation_frequency_per_day": 3, "irrigation_duration_seconds": 180, "target_drain_percent": 20, "transition_days": 0, "is_template": true }
+{ "_key": "profile_cannabis_bloom", "name": "Indoor Cannabis Blüte", "species_key": "cannabis_sativa", "phase_name": "flowering", "target_light_dimmer_percent": 100, "target_light_spectrum": {"blue": 0.15, "red": 0.60, "far_red": 0.10, "green": 0.15}, "co2_only_during_lights_on": true, "co2_min_ppfd_threshold": 300, "target_dli_mol": 40, "photoperiod_is_critical": true, "dif_target_c": 6, "pre_dawn_drop_c": 5, "pre_dawn_drop_hours": 2, "irrigation_frequency_per_day": 4, "irrigation_duration_seconds": 120, "target_drain_percent": 20, "transition_days": 7, "is_template": true, "notes": "Photoperiode gradual über 7 Tage umstellen. Dunkelphase kritisch — keine Lichtunterbrechung!" }
 
 // phase_profile edges (Phase → Profil)
 { "_from": "growth_phases/vegetative", "_to": "phase_control_profiles/profile_cannabis_veg" }
@@ -1609,13 +1636,13 @@ adressierten Mandanten, sofern nicht anders angegeben.
 - [ ] **HA Graceful Degradation:** Bei HA-Ausfall → Fallback-Task (REQ-006) statt Steuerungsbefehl
 - [ ] **MQTT-Steuerung:** Publish an command_topic, State von state_topic (**nicht umgesetzt**; bis dahin schlägt der Befehl fehl und erzeugt eine Aufgabe)
 - [ ] **Manuelle Aktoren:** System erzeugt Tasks statt Befehle
-- [ ] **Phasen-Profile:** PhaseControlProfile mit Zielwerten pro Phase
-- [ ] **Phasen-Trigger:** Automatische Profil-Anwendung bei Phasenwechsel (REQ-003)
-- [ ] **Gradueller Übergang:** Photoperiode/Dimmer schrittweise über N Tage
+- [ ] **Phasen-Profile:** PhaseControlProfile nennt Art und Phase und nimmt seine Ziele aus dem Garten (§2, v1.8)
+- [ ] **Phasen-Trigger:** Automatische Profil-Anwendung bei Phasenwechsel (REQ-003) (**nicht umgesetzt**)
+- [ ] **Gradueller Übergang:** Photoperiode/Dimmer schrittweise über N Tage (**nicht umgesetzt**)
 - [ ] **Dry-Run:** Regel gegen aktuelle Sensorwerte testen ohne Ausführung
 - [ ] **Energieverbrauch:** Geschätzte kWh pro Aktor/Location
 - [ ] **Celery-Beat:** evaluate_control_rules (30s), sync_actuator_states (5min), check_actuator_health (15min)
-- [ ] **VPD-Controller:** Gekoppelter Regelkreis, Schwellwerte aus PhaseControlProfile abgeleitet
+- [ ] **VPD-Controller:** Gekoppelter Regelkreis, Schwellwerte aus dem geltenden VPD-Ziel der Phase (REQ-003 §3a) abgeleitet (**nicht umgesetzt**)
 - [ ] **DLI-Akkumulation:** PPFD-Tagesintegral berechnen, Lichtintensität anpassen
 - [ ] **CO₂-PPFD-Kopplung:** CO₂-Dosierung nur bei ausreichendem PPFD
 - [ ] **DIF/DROP:** Tag-/Nacht-Temperatur-Umschaltung basierend auf Lichtplan
@@ -1686,7 +1713,7 @@ THEN:
   - Nach 14:00 Uhr: Override abgelaufen → Zeitplan-Wert (50%) greift wieder
 ```
 
-**Szenario 5: Phasenübergang ändert Lichtprogramm**
+**Szenario 5: Phasenübergang ändert Lichtprogramm** (nicht umgesetzt)
 ```
 GIVEN: Pflanze wechselt von "vegetative" → "flowering",
        PhaseControlProfile "Cannabis Bloom": 12h, transition_days=7,

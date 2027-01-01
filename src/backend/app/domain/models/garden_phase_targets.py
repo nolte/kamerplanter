@@ -10,7 +10,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, ValidationError, model_validator
 
 #: The targets a garden can set, in display order. Each name is also a field of ``RequirementProfile``.
 TARGET_FIELDS: tuple[str, ...] = (
@@ -23,6 +23,9 @@ TARGET_FIELDS: tuple[str, ...] = (
     "vpd_target_kpa",
     "co2_ppm",
 )
+
+#: The two statements about the VPD; a record makes at most one of them.
+_VPD_STATEMENTS = frozenset({"vpd_target_kpa", "no_vpd_target"})
 
 #: Longest phase name either phase model allows (``PhaseSequence`` 200, ``PhaseDefinition`` 100).
 PHASE_NAME_MAX_LENGTH = 200
@@ -78,6 +81,26 @@ class GardenPhaseTargets(PhaseTargetValues):
         """
         merged = {**self.model_dump(by_alias=True), **vpd_statement_replaced(changes)}
         return GardenPhaseTargets.model_validate(merged)
+
+
+def unreadable_targets(row: dict[str, Any]) -> frozenset[str]:
+    """The targets of a stored row that no longer satisfy their limits, or contradict each other.
+
+    Without them the row is readable again, so a garden can repair it by setting new values.
+    """
+    stored = {name: row[name] for name in (*TARGET_FIELDS, "no_vpd_target") if row.get(name) is not None}
+    broken = {name for name, value in stored.items() if not _is_valid({name: value})}
+    if not _is_valid({name: value for name, value in stored.items() if name not in broken}):
+        broken |= _VPD_STATEMENTS
+    return frozenset(broken)
+
+
+def _is_valid(values: dict[str, Any]) -> bool:
+    try:
+        PhaseTargetValues.model_validate(values)
+    except ValidationError:
+        return False
+    return True
 
 
 def vpd_statement_replaced(changes: dict[str, Any]) -> dict[str, Any]:

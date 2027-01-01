@@ -2126,8 +2126,54 @@ Alle Endpunkte liegen unter dem mandantenspezifischen Pfad `/api/v1/t/{tenant_sl
 | Zeitpläne | `GET`/`POST /actuators/{key}/schedules`, `PUT`/`DELETE /actuators/{key}/schedules/{schedule_key}`, `POST .../toggle` |
 | Regeln | `GET`/`POST /actuators/{key}/rules`, `GET /rules`, `PUT`/`DELETE /actuators/{key}/rules/{rule_key}`, `POST .../toggle`, `POST /rules/{rule_key}/test` |
 | Steuerungs-Chronik | `GET /actuators/{key}/events`, `GET /actuators/{key}/events/stats`, `GET /locations/{location_key}/control-events`, `GET /locations/{location_key}/control-status`, `GET /locations/{location_key}/energy` |
-| Phasengebundene Profile | `GET`/`POST /phase-control-profiles`, `GET`/`PUT`/`DELETE /phase-control-profiles/{key}`, `POST .../apply` |
+| Phasengebundene Profile | `GET`/`POST /phase-control-profiles`, `GET`/`PUT`/`DELETE /phase-control-profiles/{key}`, `POST .../apply`, siehe [Phasengebundene Profile](#phasengebundene-profile) |
 | Notabschaltung | `GET`/`POST /emergency-stop`, `POST /emergency-stop/lift` |
+
+### Phasengebundene Profile {#phasengebundene-profile}
+
+Ein Steuerprofil nennt eine Art und eine Phase und nimmt seine Ziele aus den [Phasenzielen des Gartens](#eigene-phasenziele). <!-- REQ-018 §2, #3460 -->
+
+!!! warning "Änderung für Skripte"
+    `POST` verlangt `species_key` und `phase_name` und lehnt Zielwerte mit `422` ab. `PUT` lehnt Zielwerte ab, sobald ein Profil zugeordnet ist, auch als `null`. Setze Ziele mit `PATCH /species/{species_key}/phase-targets/phase`.
+
+```json
+POST /api/v1/t/mein-garten/phase-control-profiles
+{"name": "Zelt vegetativ", "species_key": "4711", "phase_name": "vegetative", "target_light_dimmer_percent": 75}
+```
+
+| Zielfeld des Profils | Phasenziel des Gartens | Vom Profil zugelassen |
+|----------------------|------------------------|-----------------------|
+| `target_photoperiod_hours` | `photoperiod_hours` | 0–24 h |
+| `target_light_ppfd` | `light_ppfd_target` | 0–2000 µmol/m²/s |
+| `target_temperature_day_c`, `target_temperature_night_c` | `temperature_day_c`, `temperature_night_c` | 5–45 °C; der Tag höchstens 12 °C wärmer, die Nacht höchstens 4 °C wärmer |
+| `target_humidity_day_percent`, `target_humidity_night_percent` | `humidity_day_percent`, `humidity_night_percent` | 0–100 % |
+| `target_vpd_kpa` | `vpd_target_kpa` | 0–5 kPa oder `null` (kein VPD-Ziel) |
+| `co2_enrichment_ppm` | `co2_ppm` | 0–2000 ppm oder `null` (keine Dosierung) |
+
+Alle übrigen Felder sind Einstellungen des Geräts und bleiben am Profil: `target_light_dimmer_percent`, `co2_only_during_lights_on`, `co2_min_ppfd_threshold`, `target_dli_mol`, `photoperiod_is_critical`, `dif_target_c`, `irrigation_frequency_per_day`, `irrigation_duration_seconds`, `transition_days`, `is_template`, `notes`. `PUT` ändert nur gesendete Felder; `null` lässt eine Geräteeinstellung, wie sie ist.
+
+Die Antwort enthält die geltenden Ziele und zusätzlich:
+
+| Feld | Bedeutung |
+|------|-----------|
+| `is_linked` | `false`: nicht zugeordnet, ein Profil von vor der Umstellung mit eigenen Zielen |
+| `problems` | Warum das Profil gerade nicht anwendbar ist, je Eintrag `code`, `field`, `reason` und `value`. Leer heißt anwendbar |
+
+| `problems[].code` | Bedeutung |
+|-------------------|-----------|
+| `target_missing` | Weder Garten noch Katalog nennen dieses Ziel |
+| `phase_doubled` | Der Katalog hat mehrere Wachstumsphasen dieses Namens. Darum gilt keiner seiner Werte, und dein Garten nennt für dieses Ziel keinen eigenen |
+| `target_out_of_range` | Das Profil lässt den Wert nicht zu |
+| `day_too_warm`, `night_too_warm` | Der Abstand zwischen Tag und Nacht ist zu groß |
+| `phase_not_found` | Die Art hat keine Phase dieses Namens mehr; alle Ziele sind `null` |
+| `species_not_available` | Die Art ist gelöscht, oder dein Garten darf sie nicht mehr sehen; alle Ziele sind `null` |
+| `targets_unreadable` | Ein gespeicherter Datensatz hinter den Zielen ist fehlerhaft; `reason` nennt ihn und die Felder. Alle Ziele sind `null`. Ist es dein eigener Datensatz, behebt ihn jede Änderung an den [Zielen der Phase](#eigene-phasenziele): Der ungültige Wert wird zurückgesetzt. Wäre die Nacht dadurch nicht kühler als der Tag, antwortet die Änderung mit `422`; setze dann eine der beiden Temperaturen mit |
+
+Ein nicht zugeordnetes Profil nimmt mit `PUT` weiter Zielwerte an; ein Zielwert `null` wird dort ignoriert, der gespeicherte Wert bleibt. Schickst du `species_key` und `phase_name`, ist es zugeordnet: Die gespeicherten Zielwerte fallen endgültig weg. Notiere sie vorher. Eine Zuordnung kannst du ändern, aber nicht entfernen.
+
+`POST .../apply` merkt sich das Profil am Standort und ersetzt das bisherige. Es schaltet kein Gerät. Seine Felder `target_dli_mol` und `dif_target_c` können den Zielen des Gartens widersprechen; geprüft wird das nicht.
+
+Fehler: `404` für eine Art, die dein Garten nicht sehen darf, für eine Phase, die die Art nicht hat, und für das Profil eines anderen Gartens. `422`, wenn Art oder Phase fehlt, wenn Zielwerte nicht angenommen werden, wenn das Profil ein geltendes Ziel nicht zulässt und beim Anwenden eines Profils mit `problems`; `details[]` nennt jedes Feld. Die Namen der Phasenziele deines Gartens, etwa `photoperiod_hours`, sind hier keine Felder und werden immer mit `422` abgelehnt. `409`, wenn andere das Profil ständig zugleich ändern; versuche es dann noch einmal.
 
 ### Sicherheitsgarantien
 

@@ -1,7 +1,7 @@
 ---
 number: 23
-status: planned
-started: null
+status: active
+started: 2027-01-01
 ended: null
 value_statement: Wer Steuerprofile nutzt, pflegt Klima- und Lichtziele nur noch an einer Stelle, und das Profil liefert immer die Ziele, die im Garten gelten.
 artifact_ref: null

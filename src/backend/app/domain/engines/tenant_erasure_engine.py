@@ -145,7 +145,6 @@ class TenantErasureEngine:
         _delete("control_events"),
         _delete("manual_overrides"),
         _delete("emergency_stops"),
-        _delete("phase_control_profiles"),
         _delete("aquaponic_systems"),
         _delete("fish_stocks"),
         _delete("fish_feeding_events"),
@@ -157,6 +156,8 @@ class TenantErasureEngine:
         TenantErasureEntry(collection="cultivars", action="delete", keep_if_granted_via="tenant_has_access"),
         # REQ-003 §3a (F-58) — the garden's own climate and light targets, of its own and of catalogue species.
         _delete("garden_phase_targets"),
+        # After the species: the export leaves out a profile whose species it does not carry (F-60).
+        _delete("phase_control_profiles"),
         _delete("fertilizers"),
         _delete("fertilizer_stocks"),
         _delete("stock_transactions"),

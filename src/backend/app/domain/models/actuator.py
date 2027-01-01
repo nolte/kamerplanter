@@ -28,6 +28,7 @@ from app.common.enums import (
     RuleType,
     ScheduleType,
 )
+from app.domain.models.garden_phase_targets import PHASE_NAME_MAX_LENGTH
 
 # ── Embedded models ─────────────────────────────────────────────────────
 
@@ -287,26 +288,68 @@ class EmergencyStop(BaseModel):
     model_config = {"populate_by_name": True}
 
 
-class PhaseControlProfile(BaseModel):
-    """Actuator target configuration for a growth phase (REQ-018 §2)."""
+#: The targets of a control profile, each with the field of the garden's phase targets it comes from (REQ-003 §3a).
+CONTROL_TARGET_FIELDS: dict[str, str] = {
+    "target_photoperiod_hours": "photoperiod_hours",
+    "target_light_ppfd": "light_ppfd_target",
+    "target_temperature_day_c": "temperature_day_c",
+    "target_temperature_night_c": "temperature_night_c",
+    "target_humidity_day_percent": "humidity_day_percent",
+    "target_humidity_night_percent": "humidity_night_percent",
+    "target_vpd_kpa": "vpd_target_kpa",
+    "co2_enrichment_ppm": "co2_ppm",
+}
+#: The names the garden's phase targets have, its "no VPD target" included; none of them is a field of a profile.
+GARDEN_TARGET_NAMES: tuple[str, ...] = (*CONTROL_TARGET_FIELDS.values(), "no_vpd_target")
+#: ``None`` states something here: no VPD target, no CO2 dosing.
+OPTIONAL_CONTROL_TARGETS = frozenset({"target_vpd_kpa", "co2_enrichment_ppm"})
+
+#: Day minus night in °C (DIF).
+MAX_DIF_C = 12.0
+MIN_DIF_C = -4.0
+
+
+def day_night_difference(day_c: float, night_c: float) -> float:
+    """Day minus night; rounded, so that binary noise does not push a pair over a limit."""
+    return round(day_c - night_c, 6)
+
+
+class ControlTargets(BaseModel):
+    """The targets of a control profile and what it accepts for each (REQ-018 §2).
+
+    The one owner of the limits: a profile with stored targets inherits them, and the targets a linked profile gets
+    from the garden are checked against them.
+    """
+
+    target_photoperiod_hours: float | None = Field(default=None, ge=0, le=24)
+    target_light_ppfd: int | None = Field(default=None, ge=0, le=2000)
+    target_temperature_day_c: float | None = Field(default=None, ge=5, le=45)
+    target_temperature_night_c: float | None = Field(default=None, ge=5, le=45)
+    target_humidity_day_percent: int | None = Field(default=None, ge=0, le=100)
+    target_humidity_night_percent: int | None = Field(default=None, ge=0, le=100)
+    target_vpd_kpa: float | None = Field(default=None, ge=0, le=5)
+    co2_enrichment_ppm: int | None = Field(default=None, ge=0, le=2000)
+
+
+class PhaseControlProfile(ControlTargets):
+    """Device configuration for a growth phase (REQ-018 §2).
+
+    A profile is either **linked** - it names a species and a phase and stores no targets, they are the garden's
+    (REQ-003 §3a, #3460) - or **not linked**: a row from before that rule, with targets of its own. Only stored rows
+    and archives may still be of the second kind; the service creates linked profiles only.
+    """
 
     key: str | None = Field(default=None, alias="_key")
     tenant_key: str = ""
     name: str = Field(min_length=1, max_length=200)
-    target_photoperiod_hours: float = Field(ge=0, le=24)
-    target_light_ppfd: int = Field(ge=0, le=2000)
+    species_key: str | None = Field(default=None, min_length=1)
+    phase_name: str | None = Field(default=None, min_length=1, max_length=PHASE_NAME_MAX_LENGTH)
     target_light_dimmer_percent: float | None = Field(default=None, ge=0, le=100)
-    target_temperature_day_c: float = Field(ge=5, le=45)
-    target_temperature_night_c: float = Field(ge=5, le=45)
-    target_humidity_day_percent: int = Field(ge=0, le=100)
-    target_humidity_night_percent: int = Field(ge=0, le=100)
-    target_vpd_kpa: float | None = Field(default=None, ge=0, le=5)
-    co2_enrichment_ppm: int | None = Field(default=None, ge=0, le=2000)
     co2_only_during_lights_on: bool = True
     co2_min_ppfd_threshold: int | None = Field(default=None, ge=0, le=2000)
     target_dli_mol: float | None = Field(default=None, ge=0, le=65)
     photoperiod_is_critical: bool = False
-    dif_target_c: float | None = Field(default=None, ge=-4, le=12)
+    dif_target_c: float | None = Field(default=None, ge=MIN_DIF_C, le=MAX_DIF_C)
     irrigation_frequency_per_day: int | None = Field(default=None, ge=0, le=48)
     irrigation_duration_seconds: int | None = Field(default=None, ge=0, le=3600)
     transition_days: int = Field(default=0, ge=0, le=30)
@@ -317,11 +360,32 @@ class PhaseControlProfile(BaseModel):
 
     model_config = {"populate_by_name": True}
 
+    @property
+    def phase(self) -> tuple[str, str] | None:
+        """The species and phase the targets come from; ``None`` = not linked."""
+        return (self.species_key, self.phase_name) if self.species_key and self.phase_name else None
+
+    @model_validator(mode="after")
+    def linked_or_with_own_targets(self) -> PhaseControlProfile:
+        if (self.species_key is None) != (self.phase_name is None):
+            raise ValueError("A control profile names both a species and a phase, or neither")
+        stored = [name for name in CONTROL_TARGET_FIELDS if getattr(self, name) is not None]
+        if self.phase is not None:
+            if stored:
+                raise ValueError(f"A profile with species and phase stores no targets: {', '.join(stored)}")
+            return self
+        missing = set(CONTROL_TARGET_FIELDS) - OPTIONAL_CONTROL_TARGETS - set(stored)
+        if missing:
+            raise ValueError(f"A profile without species and phase needs its targets: {', '.join(sorted(missing))}")
+        return self
+
     @model_validator(mode="after")
     def validate_temperature_differential(self) -> PhaseControlProfile:
-        dif = self.target_temperature_day_c - self.target_temperature_night_c
-        if dif > 12:
+        if self.target_temperature_day_c is None or self.target_temperature_night_c is None:
+            return self
+        dif = day_night_difference(self.target_temperature_day_c, self.target_temperature_night_c)
+        if dif > MAX_DIF_C:
             raise ValueError(f"Day/night temperature difference too large ({dif:.1f} C, max DIF 12 C)")
-        if dif < -4:
+        if dif < MIN_DIF_C:
             raise ValueError(f"Negative DIF of {dif:.1f} C is physiologically extreme (max -4 C)")
         return self

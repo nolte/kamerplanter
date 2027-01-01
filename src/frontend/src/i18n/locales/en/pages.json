@@ -9331,8 +9331,8 @@
         "stays_one": "The other entry stays.",
         "stays_other": "The other {{count}} entries stay.",
         "done": "Entry removed",
-        "inUse_one": "Not removed: {{count}} entry in a garden still uses it.",
-        "inUse_other": "Not removed: {{count}} entries in gardens still use it."
+        "inUse_one": "Not removed: {{count}} entry still uses it.",
+        "inUse_other": "Not removed: {{count}} entries still use it."
       },
       "fields": {
         "name": "Name",

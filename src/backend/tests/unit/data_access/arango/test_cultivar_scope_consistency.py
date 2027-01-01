@@ -143,6 +143,15 @@ _DECLARED_CULTIVAR_SURFACE: dict[str, _Surface] = {
             "unscoped system-context read the seed loaders depend on (P5)."
         ),
     ),
+    "cultivars_watered_by_phase": _Surface(
+        narrows=False,
+        why=(
+            "Platform-wide count (F-60, #3460). It decides whether removing a duplicated shared phase would take the "
+            "watering days of any cultivar away, in whichever garden, and follows no stored ``cultivar_key``. Only "
+            "the platform admin's removal calls it, and its answer states the number of rows alone: no cultivar, no "
+            "garden. Narrowing it would delete a garden's watering days without a word."
+        ),
+    ),
     "create_cultivar": _Surface(
         narrows=False,
         why=(
