@@ -72,7 +72,7 @@ class ListFertilizers(ToolBase):
         return self._response(
             summary=f"{len(page)} fertilisers available (of {total}).",
             data={"count": len(page), "total": total, "items": items},
-            links=[ctx.api_link("/fertilizers"), ctx.ui_link("/fertilizers")],
+            links=[ctx.api_link("/fertilizers"), ctx.ui_link("/duengung/fertilizers")],
         )
 
 

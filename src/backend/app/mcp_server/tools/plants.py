@@ -98,7 +98,10 @@ class CreatePlant(WriteToolBase):
         return self._response(
             summary=f"Created plant '{created.instance_id}'.",
             data=self._plant_data(created),
-            links=[ctx.api_link(f"/plant-instances/{created.key}"), ctx.ui_link(f"/plants/{created.key}")],
+            links=[
+                ctx.api_link(f"/plant-instances/{created.key}"),
+                ctx.ui_link(f"/pflanzen/plant-instances/{created.key}"),
+            ],
         )
 
 
@@ -130,7 +133,7 @@ class ArchivePlant(WriteToolBase):
                 "removed_on": getattr(plant, "removed_on", None),
                 "termination_type": args.termination_type,
             },
-            links=[ctx.ui_link("/plants")],
+            links=[ctx.ui_link(f"/pflanzen/plant-instances/{plant.key}")],
         )
 
 
@@ -198,5 +201,5 @@ class SetPlantLocation(WriteToolBase):
                 "location_key": updated.location_key,
                 "slot_key": updated.slot_key,
             },
-            links=[ctx.ui_link("/plants")],
+            links=[ctx.ui_link(f"/pflanzen/plant-instances/{updated.key}")],
         )

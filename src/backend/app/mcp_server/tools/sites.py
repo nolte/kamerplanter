@@ -68,7 +68,7 @@ class CreateSite(WriteToolBase):
         return self._response(
             summary=f"Created site '{created.name}'.",
             data={"site_key": created.key, "name": created.name, "type": created.type},
-            links=[ctx.ui_link("/sites"), ctx.api_link("/sites")],
+            links=[ctx.ui_link(f"/standorte/sites/{created.key}"), ctx.api_link(f"/sites/{created.key}")],
         )
 
 
@@ -251,7 +251,7 @@ class GetLocation(ToolBase):
                 "irrigation_system": location.irrigation_system,
                 "frost_exposed": location.frost_exposed,
             },
-            links=[ctx.ui_link("/sites"), ctx.api_link(f"/locations/{location.key}")],
+            links=[ctx.ui_link(f"/standorte/locations/{location.key}"), ctx.api_link(f"/locations/{location.key}")],
         )
 
 
@@ -476,11 +476,11 @@ class CreateLocation(WriteToolBase):
             return self._response(
                 summary=f"Placed location '{own.name}' on the garden plan.",
                 data=self._planned_data(own, key, result),
-                links=[ctx.ui_link("/sites"), ctx.api_link(f"/locations/{key}")],
+                links=[ctx.ui_link(f"/standorte/locations/{key}"), ctx.api_link(f"/locations/{key}")],
             )
         created = ctx.site_service.create_location(self._draft(own), tenant_key=ctx.tenant_key)
         return self._response(
             summary=f"Created location '{created.name}'.",
             data=self._location_data(created),
-            links=[ctx.ui_link("/sites"), ctx.api_link(f"/locations/{created.key}")],
+            links=[ctx.ui_link(f"/standorte/locations/{created.key}"), ctx.api_link(f"/locations/{created.key}")],
         )

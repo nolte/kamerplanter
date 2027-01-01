@@ -312,5 +312,5 @@ class GenerateSuccessionRuns(WriteToolBase):
                 "status": plan.status,
                 "runs": [self._run_item(run) for run in runs],
             },
-            links=[ctx.api_link("/planting-runs"), ctx.ui_link("/planting-runs")],
+            links=[ctx.api_link("/planting-runs"), ctx.ui_link("/durchlaeufe/planting-runs")],
         )

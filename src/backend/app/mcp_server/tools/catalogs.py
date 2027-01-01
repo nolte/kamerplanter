@@ -155,7 +155,7 @@ class ListStarterKits(ToolBase):
             + (f" at difficulty '{args.difficulty}'" if args.difficulty else "")
             + ". toxicity_warning false is not an all-clear: read the toxicity of each species.",
             data={"count": len(kits), "items": [_dump(k) for k in kits]},
-            links=[ctx.api_link("/onboarding/starter-kits")],
+            links=[ctx.api_link("/starter-kits")],
         )
 
 

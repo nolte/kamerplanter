@@ -119,6 +119,8 @@ class McpToolLink(BaseModel):
 
     type: str  # "ui" | "api"
     url: str
+    #: Slug of the garden a ``ui`` link belongs to. An ``api`` link carries it in its path.
+    tenant: str | None = None
 
 
 class McpTextContent(BaseModel):

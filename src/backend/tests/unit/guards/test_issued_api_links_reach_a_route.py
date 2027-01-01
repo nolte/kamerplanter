@@ -19,9 +19,14 @@ f-string ending in a placeholder may be a prefix of a longer route.
 **Not a URL, therefore listed:** a literal used as a *prefix*, not as a link —
 the refresh cookie's ``path`` and the ``Cache-Control`` prefix in ``app.main``.
 
+**Links relative to a mount (#3516)** — the MCP tools write ``ctx.api_link("/x")``
+and ``ctx.global_link("/x")``, whose argument has no ``/api/v1/``. They are read
+from the calls and completed the way the helper does it. Measured when this was
+added: eleven of them named a route that does not exist. A call is judged as a
+whole path; the prefix rule above is not applied to it.
+
 **What it cannot see**: a URL assembled from separate variables (no literal
-carries ``/api/v1/``), and a link relative to a mount (``ctx.api_link("/x")``,
-whose argument has no ``/api/v1/``).
+carries ``/api/v1/``).
 """
 
 from __future__ import annotations
@@ -88,6 +93,21 @@ def issued_api_paths(sources: Iterable[tuple[str, str]]) -> Iterator[tuple[str, 
                 yield module, getattr(node, "lineno", 0), match.group(0)
 
 
+#: The link helpers of ``ToolContext`` and what each puts in front of its argument.
+_LINK_HELPERS: dict[str, str] = {"api_link": "/api/v1/t/{}", "global_link": "/api/v1"}
+
+
+def relative_api_links(sources: Iterable[tuple[str, str]]) -> Iterator[tuple[str, int, str]]:
+    """``(module, line, path)`` for every call of a link helper, completed to the full path."""
+    for module, source in sources:
+        for node in ast.walk(ast.parse(source)):
+            if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.args):
+                continue
+            prefix = _LINK_HELPERS.get(node.func.attr)
+            if prefix is not None:
+                yield module, node.lineno, prefix + (_literal_text(node.args[0]) or "/<not written at the call>")
+
+
 def _route_paths(routes: Iterable[Any], prefix: str = "", depth: int = 0) -> Iterator[str]:
     assert depth < _MAX_DEPTH, "router graph deeper than expected — a cycle?"
     for route in routes:
@@ -102,7 +122,9 @@ def _template_pattern(template: str) -> re.Pattern[str]:
     return re.compile(re.escape(template).replace(r"\{\}", "[^/]+"))
 
 
-def unserved(paths: Iterable[tuple[str, int, str]], templates: set[str]) -> list[tuple[str, int, str]]:
+def unserved(
+    paths: Iterable[tuple[str, int, str]], templates: set[str], *, prefixes_count: bool = True
+) -> list[tuple[str, int, str]]:
     patterns = [_template_pattern(t) for t in templates]
     missing = []
     for module, line, raw in paths:
@@ -111,7 +133,7 @@ def unserved(paths: Iterable[tuple[str, int, str]], templates: set[str]) -> list
         path = _normalise(raw)
         if path in templates or any(p.fullmatch(path) for p in patterns):
             continue
-        if path.endswith("{}") and any(t.startswith(path[:-2]) for t in templates):
+        if prefixes_count and path.endswith("{}") and any(t.startswith(path[:-2]) for t in templates):
             continue
         missing.append((module, line, raw))
     return missing
@@ -158,6 +180,34 @@ def test_every_issued_api_link_reaches_a_route(issued: list[tuple[str, int, str]
         "These /api/v1 URLs are written into responses but no mounted route answers them:\n"
         + "\n".join(f"  app/{module}:{line}  {path}" for module, line, path in missing)
     )
+
+
+def test_every_api_link_of_an_mcp_tool_reaches_a_route(templates: set[str]) -> None:
+    tools = APP / "mcp_server"
+    links = list(
+        relative_api_links(
+            (str(p.relative_to(APP)), p.read_text(encoding="utf-8")) for p in sorted(tools.rglob("*.py"))
+        )
+    )
+
+    assert len(links) >= 40
+    missing = unserved(links, templates, prefixes_count=False)
+    assert missing == [], "These links of the MCP tools name no mounted route:\n" + "\n".join(
+        f"  app/{module}:{line}  {path}" for module, line, path in missing
+    )
+
+
+def test_the_detector_reports_a_helper_link_to_a_missing_route(templates: set[str]) -> None:
+    source = (
+        "ctx.api_link('/plants')\n"
+        "ctx.api_link(f'/plant-instances/{key}')\n"
+        "ctx.global_link('/glossary/terms')\n"
+        "ctx.api_link(path)\n"
+        "ctx.api_link(f'/plants/{key}')\n"  # only the beginning of a longer route
+    )
+    found = list(relative_api_links([("fixture.py", source)]))
+
+    assert [line for _m, line, _p in unserved(found, templates, prefixes_count=False)] == [1, 3, 4, 5]
 
 
 def test_the_detector_reports_a_link_to_a_missing_route(templates: set[str]) -> None:

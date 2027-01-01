@@ -294,7 +294,17 @@ class ToolContext:
         return {"type": "api", "url": f"/api/v1{path}"}
 
     def ui_link(self, path: str) -> dict[str, str]:
-        return {"type": "ui", "url": f"/t/{self.tenant_slug}{path}"}
+        """A link to a page of the web interface, and the garden it belongs to.
+
+        ``path`` is a route of ``AppRoutes.tsx`` (``#tab`` allowed), written at the
+        call: ``test_mcp_ui_links_reach_a_page`` compares every call with the route
+        table. The address cannot name the garden, because the interface takes it
+        from the garden switcher and has no route below ``/t/`` (#3516). So
+        ``tenant`` says which garden has to be selected there; with another one
+        selected, the page does not find the record.
+        """
+
+        return {"type": "ui", "url": path, "tenant": self.tenant_slug}
 
     def api_link(self, path: str) -> dict[str, str]:
         return {"type": "api", "url": f"/api/v1/t/{self.tenant_slug}{path}"}

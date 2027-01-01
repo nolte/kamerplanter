@@ -332,5 +332,5 @@ class SetPlantSubstrate(WriteToolBase):
                 "current_phase_key": updated.current_phase_key,
                 "location_key": updated.location_key,
             },
-            links=[ctx.ui_link("/plants")],
+            links=[ctx.ui_link(f"/pflanzen/plant-instances/{updated.key}")],
         )

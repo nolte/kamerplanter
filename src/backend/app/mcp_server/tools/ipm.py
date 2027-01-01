@@ -337,7 +337,7 @@ class GetPlantInspections(ToolBase):
             if items
             else f"No inspections recorded for '{name}' yet.",
             data={"plant_key": plant.key, "count": len(items), "total": total, "items": items},
-            links=[ctx.ui_link(f"/plants/{plant.key}#ipm")],
+            links=[ctx.ui_link(f"/pflanzen/plant-instances/{plant.key}#timeline")],
         )
 
 
@@ -500,7 +500,7 @@ class CreateInspection(WriteToolBase):
             },
             links=[
                 ctx.api_link(f"/ipm/plants/{created.plant_key}/inspections"),
-                ctx.ui_link(f"/plants/{created.plant_key}#ipm"),
+                ctx.ui_link(f"/pflanzen/plant-instances/{created.plant_key}#timeline"),
             ],
         )
 
