@@ -62,7 +62,7 @@ type DataCollection = NonNullable<
 >;
 
 /**
- * Every category the SDK can collect, minus the three that are deliberately
+ * Every category the SDK can collect, minus the four that are deliberately
  * not decided here. `Required` is the point: the resolver takes the SDK's
  * *permissive* default for any category the block does not name, so a minor
  * SDK bump that adds a category must fail the typecheck rather than start
@@ -74,9 +74,12 @@ type DataCollection = NonNullable<
  * - `queryParams`: the deprecated 10.x alias of `urlQueryParams`; gone in 11.
  * - `queues`: 11-only, server-side messaging instrumentation with no browser
  *   reader, and absent from the 10.x typings this must still compile against.
+ * - `hostName`: new in 11.30, the machine's name as `server_name`. Read by the
+ *   server SDKs only (nothing in `@sentry/browser` 11.30.0 reads it), and
+ *   absent from the older typings.
  */
 type DecidedDataCollection = Required<
-  Omit<DataCollection, 'frameContextLines' | 'queryParams' | 'queues'>
+  Omit<DataCollection, 'frameContextLines' | 'queryParams' | 'queues' | 'hostName'>
 >;
 
 /**
