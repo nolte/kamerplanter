@@ -46,6 +46,7 @@ from app.domain.engines.tenant_document_check import DOCUMENT_MODELS, UNCHECKED_
 from app.domain.engines.tenant_erasure_engine import TenantErasureEngine
 from app.domain.engines.tenant_export_engine import TenantExportEngine, TenantReference
 from app.domain.models.ha_publish_setting import HaPublishSetting
+from app.domain.models.plant_identity import PlantIdentity
 from tests.support.execution_guards import find_project_root
 from tests.unit.guards.test_tenant_scoped_reads_are_derived import build_inventory
 
@@ -59,6 +60,7 @@ _APP = find_project_root(Path(__file__)) / "app"
 #: ``bed_templates`` to ``BedTemplate`` since WP 7.8 (#2474).
 _MODELS_BY_HAND: dict[str, type[BaseModel]] = {
     "ha_publish_settings": HaPublishSetting,  # written by a raw repository, the model is the shape
+    "plant_identities": PlantIdentity,  # as above: every write is one transaction with its audit (REQ-055 F-39)
 }
 
 

@@ -130,6 +130,7 @@ from app.common.exceptions import (
     NotFoundError,
     PayloadTooLargeError,
     PhotoQuotaExceededError,
+    PlantIdentityLimitReachedError,
     RateLimitError,
     StorageQuotaExceededError,
     TenantImportRefusedError,
@@ -138,6 +139,7 @@ from app.common.exceptions import (
 from app.common.log_privacy import log_subject, log_tenant
 from app.domain.engines.catalogue_identity import CATALOGUE_KEYS
 from app.domain.engines.membership_engine import MembershipEngine
+from app.domain.engines.plant_identity_engine import PlantIdentityEngine
 from app.domain.engines.storage.exif_stripper import UnreadableImageError
 from app.domain.engines.tenant_catalogue_names import (
     CatalogueNamer,
@@ -290,8 +292,16 @@ _UNPRINTABLE_CATEGORIES = frozenset({"Cc", "Cf", "Cs", "Co", "Zl", "Zp"})
 #: The shape of a MIME type a failure entry prints as stated; any other stated type is ``invalid type``.
 _MIME_TYPE_SHAPE = re.compile(r"^[a-z0-9.+-]+/[a-z0-9.+-]+$")
 
+#: The plant profiles: only some of them travel, and none keeps an address somebody has here (REQ-055 F-39).
+_PLANT_PROFILES = "plant_identities"
+
 #: The refusals of the target plan's quotas (REQ-056 §8.4 step 6): an import ends with the dimension's code.
-_QUOTA_REFUSALS = (MemberLimitReachedError, StorageQuotaExceededError, PhotoQuotaExceededError)
+_QUOTA_REFUSALS = (
+    MemberLimitReachedError,
+    StorageQuotaExceededError,
+    PhotoQuotaExceededError,
+    PlantIdentityLimitReachedError,
+)
 
 
 @dataclass
@@ -870,6 +880,8 @@ class TenantExportService:
         ):
             if entry.collection == "garden_phase_targets":
                 page = self._targets_of_carried_species(page, exported_ids | used.ids("species"))
+            elif entry.collection == _PLANT_PROFILES:
+                page = [row for row in page if PlantIdentityEngine.travels(row)]
             keys.extend(str(doc["_key"]) for doc in page)
             if entry.collection == "attachments":
                 attachments.extend(page)
@@ -2130,8 +2142,11 @@ class TenantExportService:
                 raise _refused(_catalogue_refused([refusal for refusal, _ in refusals]))
             beat()
             report: dict[str, int] = {}
+            addresses: set[str] = set()
             for collection in TenantExportEngine.exported_collections():
                 documents = archive.collections.get(collection, [])
+                if collection == _PLANT_PROFILES:
+                    documents = [row for row in documents if PlantIdentityEngine.travels(row)]
                 for start in range(0, len(documents), PAGE_SIZE):
                     batch = [
                         engine.remap_document(collection, document, catalogue=catalogue)
@@ -2139,6 +2154,8 @@ class TenantExportService:
                     ]
                     if collection == "attachments":
                         batch = [_object_facts(row, archive.objects, tenant_key) for row in batch]
+                    elif collection == _PLANT_PROFILES:
+                        batch = self._with_addresses_of_here(batch, addresses)
                     written.setdefault(collection, []).extend(self._store.insert_documents(collection, batch))
                     beat()
                 if documents:
@@ -2329,7 +2346,7 @@ class TenantExportService:
         (the acting admin when no mapped member is lead + management), as :meth:`import_archive` founds it.
         Bytes are what the storage quota will count once the rows are written; photos the longest
         gallery of one plant. Each refusal is the dimension's own (``MEMBER_LIMIT_REACHED``,
-        ``STORAGE_QUOTA_EXCEEDED``, ``PHOTO_QUOTA_EXCEEDED``).
+        ``STORAGE_QUOTA_EXCEEDED``, ``PHOTO_QUOTA_EXCEEDED``, ``PLANT_IDENTITY_LIMIT_REACHED``).
         """
         self._require_member_limit(member_grants, plan_key=plan_key, actor_user_key=actor_user_key)
         self._entitlements.require_for_new_tenant(
@@ -2339,6 +2356,19 @@ class TenantExportService:
         self._entitlements.require_for_new_tenant(
             plan_key, EntitlementDimension.PHOTOS_PER_INSTANCE, projected=photos, subject=plant
         )
+        profiles = sum(map(PlantIdentityEngine.travels, archive.collections.get(_PLANT_PROFILES, [])))
+        self._entitlements.require_for_new_tenant(plan_key, EntitlementDimension.PLANT_IDENTITIES, projected=profiles)
+
+    def _with_addresses_of_here(self, rows: list[dict[str, Any]], given: set[str]) -> list[dict[str, Any]]:
+        """Plant profiles as this installation keeps them (REQ-056 §8.3, F-39); *given* collects their addresses."""
+        taken: set[str] = given | self._store.taken_profile_addresses({str(row.get("public_slug")) for row in rows})
+        settled = []
+        for row in rows:
+            profile = PlantIdentityEngine.imported(row, taken=taken)
+            taken.add(profile["public_slug"])
+            settled.append(profile)
+        given |= taken
+        return settled
 
     def _with_stored_bodies(self, archive: TenantArchive) -> TenantArchive:
         """The archive with every object replaced by the bytes this installation stores for it (#2715 item 3).
