@@ -29,7 +29,8 @@ from app.common.exceptions import (
     WriteConflictError,
 )
 from app.common.source_changes import source_change_batch
-from app.common.tenant_guard import verify_tenant_ownership
+from app.common.stored_documents import owned_or_conflict
+from app.common.tenant_guard import require_owned_document
 from app.common.types import PlantID, PlantingRunKey
 from app.domain.calculators.container_volume_calculator import check_container_volume
 from app.domain.calculators.planting_layout_calculator import check_disjoint_row_assignments
@@ -331,10 +332,7 @@ class PlantingRunService:
         return self._repo.get_runs_window(offset, limit, filters, tenant_key=tenant_key)
 
     def get_run(self, key: PlantingRunKey, tenant_key: str = "") -> PlantingRun:
-        run = self._repo.get_or_raise(key)
-        if tenant_key:
-            verify_tenant_ownership(run, tenant_key, "PlantingRun")
-        return run
+        return self._owned_run(key, tenant_key=tenant_key) if tenant_key else self._repo.get_or_raise(key)
 
     def _owned_run(self, key: PlantingRunKey, *, tenant_key: str) -> PlantingRun:
         """The run ``key`` of ``tenant_key``, or 404 — the load every write starts with (#2107).
@@ -345,9 +343,7 @@ class PlantingRunService:
         lives here, unconditionally: :func:`verify_tenant_ownership` answers a
         foreign run and an empty caller tenant alike with ``NotFoundError``.
         """
-        run = self._repo.get_or_raise(key)
-        verify_tenant_ownership(run, tenant_key, "PlantingRun")
-        return run
+        return require_owned_document(self._repo.get_or_raise, self._repo, key, tenant_key, "PlantingRun")
 
     def create_run(
         self,
@@ -661,8 +657,9 @@ class PlantingRunService:
         but never its PlantInstances. Only fields the caller left unset are
         filled, so an explicit override on the new run always wins.
         """
-        template = self._repo.get_or_raise(run.clone_from_run_key)
-        verify_tenant_ownership(template, run.tenant_key, "PlantingRun")
+        template = require_owned_document(
+            self._repo.get_or_raise, self._repo, run.clone_from_run_key, run.tenant_key, "PlantingRun"
+        )
 
         if run.location_key is None:
             run.location_key = template.location_key
@@ -753,9 +750,9 @@ class PlantingRunService:
         """
         if not run.source_plant_key or not run.tenant_key:
             return
-        plant = self._plant_repo.get_by_key(run.source_plant_key)
-        if plant is None or plant.tenant_key != run.tenant_key:
-            raise NotFoundError("PlantInstance", run.source_plant_key)
+        require_owned_document(
+            self._plant_repo.get_by_key, self._plant_repo, run.source_plant_key, run.tenant_key, "PlantInstance"
+        )
 
     def _require_readable_nutrient_plan(self, run: PlantingRun) -> None:
         """Refuse a ``nutrient_plan_key`` the run's tenant may not read (#2107 review, S3).
@@ -1008,8 +1005,13 @@ class PlantingRunService:
         member of one tenant edit or delete any tenant's entry through a run of
         their own. A foreign and an unknown entry answer the same.
         """
-        entry = self._repo.get_entry_or_raise(entry_key)
-        if entry.run_key != run_key:
+        entry = owned_or_conflict(
+            lambda: self._repo.get_entry_or_raise(entry_key),
+            lambda: self._repo.stored_entry_run(entry_key) == run_key,
+            entity="PlantingRunEntry",
+            key=entry_key,
+        )
+        if entry is None or entry.run_key != run_key:
             raise NotFoundError("PlantingRunEntry", entry_key)
         return entry
 
@@ -1425,7 +1427,7 @@ class PlantingRunService:
 
         # Deduplicated: a repeated key would be linked and counted twice.
         for pk in dict.fromkeys(plant_keys):
-            plant = self._plant_repo.get_by_key(pk)
+            plant = self._owned_plant_or_none(pk, tenant_key)
             if plant is None or plant.tenant_key != tenant_key:
                 skipped.append({"plant_key": pk, "reason": "Plant not found"})
                 continue
@@ -1467,7 +1469,7 @@ class PlantingRunService:
                 # never stands in premature bolting (REQ-003 E6).
                 if not current.current_phase_key:
                     for pk in adopted:
-                        plant = self._plant_repo.get_by_key(pk)
+                        plant = self._owned_plant_or_none(pk, tenant_key)
                         phase = self._resolve_phase(plant.current_phase_key) if plant else None
                         if plant and plant.current_phase_key and not (phase is not None and phase.is_off_path):
                             current.current_phase_key = plant.current_phase_key
@@ -1629,7 +1631,15 @@ class PlantingRunService:
     def _owned_plant_of_row(self, row: dict[str, Any], tenant_key: str) -> PlantInstance | None:
         """The plant of a row as it is stored now, or ``None`` when it is not ``tenant_key``'s."""
         plant_key = row.get("_key") or row.get("key", "")
-        plant = self._plant_repo.get_by_key(plant_key) if plant_key else None
+        return self._owned_plant_or_none(plant_key, tenant_key) if plant_key else None
+
+    def _owned_plant_or_none(self, plant_key: str, tenant_key: str) -> PlantInstance | None:
+        plant = owned_or_conflict(
+            lambda: self._plant_repo.get_by_key(plant_key),
+            lambda: self._plant_repo.stored_owner(plant_key) == tenant_key,
+            entity="PlantInstance",
+            key=plant_key,
+        )
         return plant if plant is not None and tenant_key and plant.tenant_key == tenant_key else None
 
     def _reassign_plant_slots(
@@ -2413,7 +2423,7 @@ class PlantingRunService:
         # foreign and own-but-not-attached-to-this-run answer the same 404, so the
         # status code is no existence oracle and nothing is written for any of them.
         attached = {p.get("_key") for p in self._repo.get_run_plants(run_key, include_detached=False)}
-        plant = self._plant_repo.get_by_key(plant_key) if plant_key in attached else None
+        plant = self._owned_plant_or_none(plant_key, tenant_key) if plant_key in attached else None
         if plant is None or not tenant_key or plant.tenant_key != tenant_key:
             raise NotFoundError("PlantInstance", plant_key)
 

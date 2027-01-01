@@ -99,6 +99,9 @@ class FakeSubstrateRepo:
             raise NotFoundError("Substrate", key)
         return substrate
 
+    def stored_batch_owner(self, key: str) -> str | None:
+        return self.batches[key].tenant_key if key in self.batches else None
+
     def get_batch_or_raise(self, key: str) -> SubstrateBatch:
         batch = self.batches.get(key)
         if batch is None:

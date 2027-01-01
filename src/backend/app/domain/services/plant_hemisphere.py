@@ -16,8 +16,9 @@ import structlog
 from pydantic import ValidationError as PydanticValidationError
 
 from app.common.exceptions import StoredDocumentInvalidError
+from app.common.stored_documents import owned_or_conflict
 from app.domain.models.plant_instance import PlantInstance
-from app.domain.services.location_ownership import SiteAnchorSource, read_slot
+from app.domain.services.location_ownership import SiteAnchorSource, find_owned_location, read_slot
 from app.domain.services.season_signal_resolver import hemisphere_from_site
 
 logger = structlog.get_logger(__name__)
@@ -64,7 +65,12 @@ def hemisphere_of_placement(
         cache_key = (tenant_key, resolved_site_key)
         if cache is not None and cache_key in cache:
             return cache[cache_key]
-        site = source.get_site_by_key(resolved_site_key)
+        site = owned_or_conflict(
+            lambda: source.get_site_by_key(resolved_site_key),
+            lambda: source.stored_owner(resolved_site_key) == tenant_key,
+            entity="Site",
+            key=resolved_site_key,
+        )
     except (StoredDocumentInvalidError, PydanticValidationError) as exc:
         # The slot read answers the first, the site and location reads the second (raw model construction).
         logger.warning("plant_hemisphere_unreadable_placement", site_key=site_key, error_type=type(exc).__name__)
@@ -104,5 +110,5 @@ def _site_key_of_location(
         location_key = slot.location_key if slot is not None else None
     if not location_key:
         return None
-    location = source.get_location_by_key(location_key)
+    location = find_owned_location(source, location_key, tenant_key)
     return location.site_key if location is not None else None

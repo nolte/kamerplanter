@@ -37,6 +37,9 @@ class _SubstrateRepo:
             ),
         }
 
+    def stored_batch_owner(self, key: str) -> str | None:
+        return self._batches[key].tenant_key if key in self._batches else None
+
     def get_batch_or_raise(self, key: str) -> SubstrateBatch:
         if key not in self._batches:
             raise NotFoundError("SubstrateBatch", key)

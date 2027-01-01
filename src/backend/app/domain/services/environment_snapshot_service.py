@@ -71,6 +71,7 @@ from app.common.datetimes import ensure_aware_utc, now_utc
 from app.common.enums import DiaryEnvironmentOrigin, DiaryEnvironmentStatus
 from app.common.exceptions import NotFoundError
 from app.common.log_privacy import log_tenant, loggable_error
+from app.common.stored_documents import owned_or_conflict
 from app.config.settings import settings
 from app.domain.engines.live_state import reading_measured_at, sort_readings
 from app.domain.engines.sensor_metrics import is_air_temperature, is_humidity
@@ -208,7 +209,12 @@ class EnvironmentSnapshotService:
         deadline: float,
     ) -> tuple[list[DiaryEnvironmentReading], bool]:
         """Walk the REQ-005 chain. Returns ``(readings, degraded)``."""
-        plant = self._plant_repo.get_by_key(plant_key)
+        plant = owned_or_conflict(
+            lambda: self._plant_repo.get_by_key(plant_key),
+            lambda: self._plant_repo.stored_owner(plant_key) == tenant_key,
+            entity="PlantInstance",
+            key=plant_key,
+        )
         if plant is None or plant.tenant_key != tenant_key:
             # Not an error state of the capture: from here there is simply no
             # plant to resolve an environment for. The caller (create/preview)
@@ -478,7 +484,13 @@ class EnvironmentSnapshotService:
             return [], True
 
         if self._site_repo is not None:
-            site = self._site_repo.get_site_by_key(plant.site_key)
+            site_key, sites = plant.site_key, self._site_repo
+            site = owned_or_conflict(
+                lambda: sites.get_site_by_key(site_key),
+                lambda: sites.stored_owner(site_key) == tenant_key,
+                entity="Site",
+                key=site_key,
+            )
             # Fail closed, unconditionally: an empty ``tenant_key`` (light mode)
             # only ever matches a site whose ``tenant_key`` is likewise empty.
             if site is None or site.tenant_key != tenant_key:

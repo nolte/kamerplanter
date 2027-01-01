@@ -51,6 +51,9 @@ class _Repo:
         self.species = Species(key="sp1", scientific_name="Solanum lycopersicum", tenant_key=owner)
         self.grants: set[str] = set()
 
+    def is_granted_to(self, species_key: str, tenant_key: str) -> bool:
+        return tenant_key in self.grants
+
     def get_or_raise(self, key: str) -> Species:
         return self.species
 

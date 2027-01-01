@@ -27,7 +27,7 @@ from typing import Any
 import structlog
 
 from app.common.exceptions import FeatureDisabledError, NotFoundError, ValidationError
-from app.common.tenant_guard import verify_tenant_ownership
+from app.common.tenant_guard import require_owned_document
 from app.common.url_safety import validate_inventree_url
 from app.config.settings import settings
 from app.data_access.arango.inventree_repository import ArangoInvenTreeRepository
@@ -108,9 +108,9 @@ class InvenTreeService:
         )
 
     def _load_owned_connection(self, key: str, *, tenant_key: str) -> InvenTreeConnection:
-        connection = self._repo.get_connection_or_raise(key)
-        verify_tenant_ownership(connection, tenant_key, "InvenTreeConnection")
-        return connection
+        return require_owned_document(
+            self._repo.get_connection_or_raise, self._repo, key, tenant_key, "InvenTreeConnection"
+        )
 
     def _sync_engine_for(self, connection: InvenTreeConnection, *, tenant_key: str) -> InvenTreeSyncEngine:
         adapter = self._adapter_factory(connection)
@@ -224,9 +224,9 @@ class InvenTreeService:
         )
 
     def _load_owned_reference(self, key: str, *, tenant_key: str) -> InvenTreeReference:
-        reference = self._repo.get_reference_or_raise(key)
-        verify_tenant_ownership(reference, tenant_key, "InvenTreeReference")
-        return reference
+        return require_owned_document(
+            self._repo.get_reference_or_raise, self._repo.stored_reference_owner, key, tenant_key, "InvenTreeReference"
+        )
 
     def unlink_entity(self, key: str, *, tenant_key: str) -> None:
         self._load_owned_reference(key, tenant_key=tenant_key)
@@ -299,9 +299,9 @@ class InvenTreeService:
         return self._repo.create_equipment(equipment)
 
     def get_equipment(self, key: str, *, tenant_key: str) -> Equipment:
-        equipment = self._repo.get_equipment_or_raise(key)
-        verify_tenant_ownership(equipment, tenant_key, "Equipment")
-        return equipment
+        return require_owned_document(
+            self._repo.get_equipment_or_raise, self._repo.stored_equipment_owner, key, tenant_key, "Equipment"
+        )
 
     def update_equipment(self, key: str, data: dict[str, Any], *, tenant_key: str) -> Equipment:
         equipment = self.get_equipment(key, tenant_key=tenant_key)

@@ -84,6 +84,19 @@ class FakeActuatorRepo:
     def get_location(self, key):
         return self.location if key == "loc1" else None
 
+    # whose a child of the actuator is, as stored
+    def stored_emergency_stop_owner(self, key):
+        return self.stops[key].tenant_key if key in self.stops else None
+
+    def stored_schedule_owner(self, key):
+        return self.schedules[key].tenant_key if key in self.schedules else None
+
+    def stored_rule_owner(self, key):
+        return self.rules[key].tenant_key if key in self.rules else None
+
+    def stored_profile_owner(self, key):
+        return self.profiles[key].tenant_key if key in self.profiles else None
+
     # actuator
     def get_or_raise(self, key):
         act = self.actuators.get(key)
@@ -331,12 +344,16 @@ class FakeSiteRepo:
     exists to catch.
     """
 
+    def __init__(self, actuators: FakeActuatorRepo | None = None) -> None:
+        #: whose ``location`` is the one that exists; its own ``loc1`` without it
+        self._actuators = actuators or FakeActuatorRepo()
+
     def get_site_by_key(self, key):
         tenant = "t1" if key == "site1" else "other-tenant"
         return Site(_key=key, tenant_key=tenant, name=key, type="indoor")
 
-    def get_location_by_key(self, key):  # pragma: no cover - unused by this service
-        return None
+    def get_location_by_key(self, key):
+        return self._actuators.get_location(key)
 
     def get_slot_by_key(self, key):  # pragma: no cover - unused by this service
         return None
@@ -348,7 +365,7 @@ def _service(repo, ha=None, task_repo=None, phase_targets=None):
         phase_targets=phase_targets,
         ha_client_factory=(lambda: ha) if ha is not None else None,
         task_repo=task_repo,
-        site_repo=FakeSiteRepo(),
+        site_repo=FakeSiteRepo(repo),
         # The real service, so that closing a task takes the path a user's skip takes.
         task_service=(lambda: TaskService(task_repo, MagicMock(), MagicMock())) if task_repo is not None else None,
         # MT-015 (#2112): every actuator under test is t1's and its entity granted

@@ -1,7 +1,8 @@
 from typing import Any
 
 from app.common.exceptions import NotFoundError, ValidationError
-from app.common.tenant_guard import verify_tenant_ownership, verify_tenant_read_access
+from app.common.stored_documents import owned_or_conflict
+from app.common.tenant_guard import require_owned_document
 from app.data_access.arango.base_repository import get_all_pages
 from app.domain.engines.activity_plan_engine import ActivityPlanEngine
 from app.domain.engines.phase_entry_overrides import entries_of_species
@@ -16,6 +17,7 @@ from app.domain.models.plant_instance import PlantInstance
 from app.domain.models.planting_run import PlantingRun
 from app.domain.models.species_names import CANONICAL_NAME_LANGUAGE, localized_common_name
 from app.domain.models.task import Task, WorkflowTemplate
+from app.domain.services.species_visibility import readable_species
 
 
 class ActivityPlanService:
@@ -250,15 +252,12 @@ class ActivityPlanService:
             if tenant_key:
                 raise NotFoundError("Species", species_key)
             return ""
-        species = self._species_repo.get_or_raise(species_key)
-        owner = getattr(species, "tenant_key", "") or ""
-        if (
-            tenant_key
-            and owner not in ("", tenant_key)
-            and not self._species_repo.is_granted_to(species_key, tenant_key)
-        ):
+        if not tenant_key:
+            return self._species_repo.get_or_raise(species_key).tenant_key or ""
+        species = readable_species(self._species_repo, species_key, tenant_key)
+        if species is None:
             raise NotFoundError("Species", species_key)
-        return owner
+        return species.tenant_key or ""
 
     def regenerate_for_species(
         self,
@@ -331,8 +330,14 @@ class ActivityPlanService:
         )
 
     def _readable_workflow(self, workflow_template_key: str, tenant_key: str) -> str:
-        workflow = self._task_repo.get_workflow_template_or_raise(workflow_template_key)
-        verify_tenant_read_access(workflow, tenant_key, "WorkflowTemplate")
+        require_owned_document(
+            self._task_repo.get_workflow_template_or_raise,
+            self._task_repo.stored_workflow_template_owner,
+            workflow_template_key,
+            tenant_key,
+            "WorkflowTemplate",
+            or_shared=True,
+        )
         return workflow_template_key
 
     def _owned_plant(self, plant_key: str, *, tenant_key: str) -> PlantInstance:
@@ -344,15 +349,13 @@ class ActivityPlanService:
         """
         if self._plant_repo is None:
             raise NotFoundError("PlantInstance", plant_key)
-        plant = self._plant_repo.get_or_raise(plant_key)
-        verify_tenant_ownership(plant, tenant_key, "PlantInstance")
-        return plant
+        return require_owned_document(
+            self._plant_repo.get_or_raise, self._plant_repo, plant_key, tenant_key, "PlantInstance"
+        )
 
     def _owned_run(self, run_key: str, *, tenant_key: str) -> PlantingRun:
         """The run ``run_key`` of ``tenant_key``, or 404 (#2107 review SEC-001)."""
-        run = self._run_repo.get_or_raise(run_key)
-        verify_tenant_ownership(run, tenant_key, "PlantingRun")
-        return run
+        return require_owned_document(self._run_repo.get_or_raise, self._run_repo, run_key, tenant_key, "PlantingRun")
 
     def _create_plan_tasks(self, workflow_template_key: str, plant_key: str, tenant_key: str) -> dict[str, Any]:
         templates = self._task_repo.get_task_templates_for_workflow(workflow_template_key)
@@ -433,5 +436,11 @@ class ActivityPlanService:
     def _is_owned_plant(self, plant_key: str, tenant_key: str) -> bool:
         if self._plant_repo is None:
             return False
-        plant = self._plant_repo.get_by_key(plant_key)
+        plants = self._plant_repo
+        plant = owned_or_conflict(
+            lambda: plants.get_by_key(plant_key),
+            lambda: plants.stored_owner(plant_key) == tenant_key,
+            entity="PlantInstance",
+            key=plant_key,
+        )
         return plant is not None and bool(tenant_key) and plant.tenant_key == tenant_key

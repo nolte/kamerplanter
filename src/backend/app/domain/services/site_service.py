@@ -8,7 +8,7 @@ from app.common.datetimes import today_utc
 from app.common.enums import FrostRisk, TenantRole
 from app.common.exceptions import NotFoundError, PlanError, ValidationError
 from app.common.log_privacy import log_tenant
-from app.common.tenant_guard import verify_tenant_ownership
+from app.common.tenant_guard import require_owned_document
 from app.common.types import LocationKey, SiteKey, SlotKey
 from app.domain.calculators.orientation_calculator import bed_axis
 from app.domain.engines.frost_exposure_resolver import frost_risk_from_exposed
@@ -21,6 +21,7 @@ from app.domain.engines.site_frost_dates import (
 )
 from app.domain.engines.water_mix_engine import WaterSourceValidator, WaterSourceWarning
 from app.domain.interfaces.site_repository import ISiteRepository
+from app.domain.interfaces.tank_repository import ITankRepository
 from app.domain.models.hardiness_zone import HardinessZone
 from app.domain.models.site import (
     Location,
@@ -30,14 +31,13 @@ from app.domain.models.site import (
     Slot,
     is_hardiness_zone_label,
 )
-from app.domain.models.tank import Tank
 from app.domain.services.fields_kept_on_edit import keep_stored_fields
 from app.domain.services.lead_only_settings import (
     LOCATION_RAIN_EXPOSED,
     SITE_SOIL_WATER_CAPACITY_DEFAULT,
     require_lead_to_change,
 )
-from app.domain.services.location_ownership import require_owned_site, resolve_owned_slot
+from app.domain.services.location_ownership import resolve_owned_location, resolve_owned_slot
 from app.domain.services.location_photo_service import LocationPhotoDiscard, release_location_photos
 
 logger = structlog.get_logger(__name__)
@@ -145,10 +145,6 @@ def place_in_tree(location: Location, parent: Location | None) -> None:
     location.path = f"{parent_path}/{segment}"
 
 
-class _TankSource(Protocol):
-    def get_by_key(self, key: str) -> Tank | None: ...
-
-
 class _UnderlayDiscard(Protocol):
     """``GardenPlanUnderlayService.discard``: delete a picture of the tenant unless a carrier still names it."""
 
@@ -160,7 +156,7 @@ class SiteService:
         self,
         site_repo: ISiteRepository,
         *,
-        tank_repo: _TankSource | None = None,
+        tank_repo: ITankRepository | None = None,
         underlay: Callable[[], _UnderlayDiscard] | None = None,
         photos: Callable[[], LocationPhotoDiscard] | None = None,
         zone_catalog: Callable[[str], HardinessZone | None] | None = None,
@@ -180,9 +176,9 @@ class SiteService:
 
     def _require_owned_tank(self, tank_key: str, tenant_key: str) -> None:
         """404 unless *tank_key* is a tank of *tenant_key* — fail closed without a repository (#1872 C4)."""
-        tank = self._tank_repo.get_by_key(tank_key) if self._tank_repo is not None and tenant_key else None
-        if tank is None or tank.tenant_key != tenant_key:
+        if self._tank_repo is None:
             raise NotFoundError("Tank", tank_key)
+        require_owned_document(self._tank_repo.get_by_key, self._tank_repo, tank_key, tenant_key, "Tank")
 
     # --- Sites ---
 
@@ -200,9 +196,7 @@ class SiteService:
     # as every handler and MCP tool remembered the first call.
 
     def get_site(self, key: SiteKey, *, tenant_key: str) -> Site:
-        site = self._repo.get_site_or_raise(key)
-        verify_tenant_ownership(site, tenant_key, "Site")
-        return site
+        return require_owned_document(self._repo.get_site_or_raise, self._repo, key, tenant_key, "Site")
 
     def create_site(self, site: Site, *, role: TenantRole | None = None) -> Site:
         """Create a site; a soil-water capacity default on it needs the lead role (REQ-037 v1.6, F-29).
@@ -394,9 +388,7 @@ class SiteService:
         location including the caller's own, and MCP ``set_plant_location``
         answered 404 to every legitimate move.
         """
-        location = self._repo.get_location_or_raise(key)
-        require_owned_site(self._repo, location.site_key, tenant_key, "Location", key)
-        return location
+        return resolve_owned_location(self._repo, key, tenant_key)
 
     def create_location(self, location: Location, *, tenant_key: str, role: TenantRole | None = None) -> Location:
         """Create a location, nested under a parent of the same tenant (#1864 bundle, L1).

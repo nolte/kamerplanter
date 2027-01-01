@@ -27,7 +27,8 @@ from pydantic import ValidationError as PydanticValidationError
 from app.common.datetimes import today_utc
 from app.common.enums import ReminderType
 from app.common.exceptions import TaskNotDeferredError
-from app.common.tenant_guard import verify_tenant_ownership
+from app.common.stored_documents import owned_or_conflict
+from app.common.tenant_guard import require_owned_document
 from app.domain.engines.watering_deferral_engine import DeferralDecision, decide_deferral, is_covered_today
 from app.domain.engines.watering_task_purity import is_plain_watering, plan_task_channel
 from app.domain.interfaces.irrigation_demand_repository import IIrrigationDemandRepository
@@ -36,6 +37,8 @@ from app.domain.interfaces.plant_instance_repository import IPlantInstanceReposi
 from app.domain.interfaces.planting_run_repository import IPlantingRunRepository
 from app.domain.interfaces.task_repository import ITaskRepository
 from app.domain.models.irrigation_demand import IrrigationDemand
+from app.domain.models.plant_instance import PlantInstance
+from app.domain.models.planting_run import PlantingRun
 from app.domain.models.task import Task
 from app.domain.services.notification_propagation_service import NotificationPropagationService
 from app.domain.services.watering_confirmation_scope import readable_run_plan
@@ -86,6 +89,22 @@ class WateringDeferralService:
         self._plans = plan_repo
 
     # ── System path: after every demand computation ───────────────────
+
+    def _owned_plant(self, plant_key: str, tenant_key: str) -> PlantInstance | None:
+        return owned_or_conflict(
+            lambda: self._plants.get_by_key(plant_key),
+            lambda: self._plants.stored_owner(plant_key) == tenant_key,
+            entity="PlantInstance",
+            key=plant_key,
+        )
+
+    def _owned_run(self, run_key: str, tenant_key: str) -> PlantingRun | None:
+        return owned_or_conflict(
+            lambda: self._runs.get_by_key(run_key),
+            lambda: self._runs.stored_owner(run_key) == tenant_key,
+            entity="PlantingRun",
+            key=run_key,
+        )
 
     def defer_for_tenant(self, *, tenant_key: str, today: date) -> DeferralRun:
         """Defer, re-target or pull forward one tenant's open watering reminders and plan tasks for *today*."""
@@ -150,7 +169,7 @@ class WateringDeferralService:
                 outcome.examined += 1
                 by_run[task.planting_run_key][channel_id].append(task)
         for run_key, by_channel in by_run.items():
-            run = self._runs.get_by_key(run_key)
+            run = self._owned_run(run_key, tenant_key)
             if run is None or run.tenant_key != tenant_key:
                 continue
             demand = self._demand(run_key, demand_of_run, tenant_key=tenant_key, today=today)
@@ -242,7 +261,7 @@ class WateringDeferralService:
 
     def _move(self, task: Task, decision: DeferralDecision, *, tenant_key: str) -> bool:
         # ``task`` came from this tenant's own selection; the plant is checked like on every other care path (#2107).
-        plant = self._plants.get_by_key(task.entity_key or "")
+        plant = self._owned_plant(task.entity_key or "", tenant_key)
         if plant is None or plant.tenant_key != tenant_key or plant.removed_on is not None:
             return False
         moved = self._tasks.write_watering_deferral(
@@ -268,8 +287,7 @@ class WateringDeferralService:
             NotFoundError: the task does not exist or belongs to another tenant (404 alike).
             TaskNotDeferredError: the task carries no deferral, is not pending any more, or changed at the same time.
         """
-        task = self._tasks.get_task_or_raise(task_key)
-        verify_tenant_ownership(task, tenant_key, "Task")
+        task = require_owned_document(self._tasks.get_task_or_raise, self._tasks, task_key, tenant_key, "Task")
         if task.watering_deferral is None:
             raise TaskNotDeferredError
         restored = self._tasks.write_watering_deferral(
@@ -300,7 +318,7 @@ class WateringDeferralService:
                 logger.warning("watering_deferral_notification_failed", task_key=task.key)
             return
         plant_key = task.entity_key or ""
-        plant = self._plants.get_by_key(plant_key)
+        plant = self._owned_plant(plant_key, tenant_key)
         # The same predicate as in ``_move``: a task that points at another tenant's plant must not reveal its name.
         label = None
         if plant is not None and plant.tenant_key == tenant_key:

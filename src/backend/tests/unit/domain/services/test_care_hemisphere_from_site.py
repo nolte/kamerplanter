@@ -52,6 +52,12 @@ class _Sites:
         }
         self._slots = {"slot-south": SimpleNamespace(key="slot-south", location_key="loc-south")}
 
+    def stored_owner(self, key: str) -> str | None:
+        return self._sites[key].tenant_key if key in self._sites else None
+
+    def stored_location_site(self, key: str) -> str | None:
+        return self._locations[key].site_key if key in self._locations else None
+
     def get_site_by_key(self, key: str) -> Site | None:
         return self._sites.get(key)
 

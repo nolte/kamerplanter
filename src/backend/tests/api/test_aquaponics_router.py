@@ -133,6 +133,9 @@ class FakeAquaponikRepo:
         self.stocks[key] = stored
         return stored
 
+    def stored_stock_owner(self, key):
+        return self.stocks[key].tenant_key if key in self.stocks else None
+
     def get_stock_or_raise(self, key):
         s = self.stocks.get(key)
         if s is None:

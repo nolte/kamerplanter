@@ -153,6 +153,9 @@ class _Memberships:
         self.deleted: list[str] = []
         self.writes: list[tuple[str, dict[str, Any]]] = []
 
+    def stored_owner(self, key: str) -> str | None:
+        return self.rows[key].tenant_key if key in self.rows else None
+
     def get_by_key(self, key: str) -> Membership | None:
         return self.rows.get(key)
 

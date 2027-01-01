@@ -6,6 +6,7 @@ import structlog
 from app.common.datetimes import local_date
 from app.common.exceptions import NotFoundError
 from app.common.log_privacy import loggable_error
+from app.common.stored_documents import owned_or_conflict
 from app.config.settings import settings
 from app.data_access.external.ha_client import HomeAssistantClient
 from app.domain.engines.frost_warning_engine import (
@@ -125,7 +126,12 @@ class SensorService:
         if parent_field not in SENSOR_PARENT_FIELDS:
             msg = f"parent_field must be one of {SENSOR_PARENT_FIELDS}, got {parent_field!r}"
             raise ValueError(msg)
-        sensor = self._repo.get(key)
+        sensor = owned_or_conflict(
+            lambda: self._repo.get(key),
+            lambda: self._repo.stored_parent(key, parent_field) == parent_key,
+            entity="Sensor",
+            key=key,
+        )
         if sensor is None or getattr(sensor, parent_field) != parent_key:
             raise NotFoundError("Sensor", key)
         return sensor
@@ -540,7 +546,13 @@ class SensorService:
             return None
         timezone = "UTC"
         if self._site_repo is not None:
-            site = self._site_repo.get_site_by_key(site_key)
+            sites = self._site_repo
+            site = owned_or_conflict(
+                lambda: sites.get_site_by_key(site_key),
+                lambda: sites.stored_owner(site_key) == tenant_key,
+                entity="Site",
+                key=site_key,
+            )
             if site is None or site.gps_coordinates is None:
                 return None
             if site.tenant_key != tenant_key:

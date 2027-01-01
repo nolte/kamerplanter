@@ -5,8 +5,8 @@ import structlog
 
 from app.common.datetimes import replace_year, today_utc
 from app.common.enums import FROST_RULE_SITE_TYPES, TenantRole
-from app.common.exceptions import FeedExpiredError, ForbiddenError, NotFoundError
-from app.common.tenant_guard import verify_tenant_ownership
+from app.common.exceptions import FeedExpiredError, ForbiddenError, NotFoundError, StoredDocumentInvalidError
+from app.common.tenant_guard import require_owned_document
 from app.data_access.arango.base_repository import get_all_pages
 from app.domain.engines.calendar_aggregation_engine import CalendarAggregationEngine, CalendarSourceRows
 from app.domain.engines.season_overview_engine import (
@@ -192,9 +192,7 @@ class CalendarService:
 
     def _tenant_feed(self, key: str, *, tenant_key: str) -> CalendarFeed:
         """The feed ``key`` of ``tenant_key``, or 404 - the tenant half of every feed rule."""
-        feed = self._feed_repo.get_or_raise(key)
-        verify_tenant_ownership(feed, tenant_key, "CalendarFeed")
-        return feed
+        return require_owned_document(self._feed_repo.get_or_raise, self._feed_repo, key, tenant_key, "CalendarFeed")
 
     def list_feeds(self, user_key: str, tenant_key: str) -> list[CalendarFeed]:
         return self._feed_repo.list_by_user(user_key, tenant_key=tenant_key)
@@ -222,7 +220,12 @@ class CalendarService:
         tell a grower whether a colleague's feed exists. An empty ``user_key`` never
         matches, not even a legacy feed whose owner was never stamped.
         """
-        feed = self._tenant_feed(key, tenant_key=tenant_key)
+        try:
+            feed = self._tenant_feed(key, tenant_key=tenant_key)
+        except StoredDocumentInvalidError:
+            if role != TenantRole.LEAD and (not user_key or self._feed_repo.stored_subscriber(key) != user_key):
+                raise NotFoundError("CalendarFeed", key) from None
+            raise
         if role != TenantRole.LEAD and (not user_key or feed.user_key != user_key):
             raise NotFoundError("CalendarFeed", key)
         return feed
@@ -282,10 +285,9 @@ class CalendarService:
         """
         if not site_key:
             return None
-        site = self._site_repo.get_site_by_key(site_key) if self._site_repo else None
-        if site is None or site.tenant_key != tenant_key:
+        if self._site_repo is None:
             raise NotFoundError("Site", site_key)
-        return site
+        return require_owned_document(self._site_repo.get_site_by_key, self._site_repo, site_key, tenant_key, "Site")
 
     def get_sowing_calendar(
         self,

@@ -23,7 +23,7 @@ import structlog
 from app.common.enums import PathogenConfirmationSource, SoilHazard
 from app.common.exceptions import KamerplanterError, NotFoundError, PlanError
 from app.common.log_privacy import log_tenant
-from app.common.tenant_guard import verify_tenant_ownership
+from app.common.tenant_guard import require_owned_document
 from app.domain.engines.bed_soil_hazard_engine import (
     LossNotPromotableError,
     entry_from_loss,
@@ -162,10 +162,7 @@ class BedSoilHazardService:
         to the bed rule: a loss never names ``juglone``, the one hazard an area that is no bed takes.
         """
         location = self._writable_bed(location_key, tenant_key=tenant_key, hazard=None)
-        plant = self._plants.get_by_key(plant_key)
-        if plant is None:
-            raise NotFoundError("PlantInstance", plant_key)
-        verify_tenant_ownership(plant, tenant_key, "PlantInstance")
+        plant = require_owned_document(self._plants.get_by_key, self._plants, plant_key, tenant_key, "PlantInstance")
         if plant.location_key != location.key:
             raise PlanError(
                 ERROR_PLANT_NOT_IN_BED,

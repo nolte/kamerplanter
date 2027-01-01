@@ -7,7 +7,7 @@ import structlog
 
 from app.common.exceptions import NotFoundError
 from app.common.log_privacy import log_tenant
-from app.common.tenant_guard import verify_tenant_ownership
+from app.common.tenant_guard import require_owned_document
 from app.data_access.arango.base_repository import get_all_pages
 from app.domain.engines.print_engine import PrintEngine, format_decimal
 from app.domain.interfaces.fertilizer_repository import IFertilizerRepository
@@ -20,7 +20,7 @@ from app.domain.models.location_type import LocationType
 from app.domain.models.site import Location, Site
 from app.domain.models.species_names import localized_common_name
 from app.domain.services.care_reminder_service import CareReminderService
-from app.domain.services.location_ownership import find_owned_location, require_owned_site
+from app.domain.services.location_ownership import find_owned_location, require_owned_site, resolve_owned_location
 from app.domain.services.nutrient_plan_service import NutrientPlanService
 from app.domain.services.species_visibility import readable_cultivar, readable_species
 
@@ -299,9 +299,10 @@ class PrintService:
         cards: list[dict] = []
 
         for plant_key in plant_keys:
-            plant = self._plant_repo.get_or_raise(plant_key)
             # A foreign plant answers like an absent one: its name, species and location must not reach the PDF.
-            verify_tenant_ownership(plant, tenant_key, "PlantInstance")
+            plant = require_owned_document(
+                self._plant_repo.get_or_raise, self._plant_repo, plant_key, tenant_key, "PlantInstance"
+            )
 
             # Resolve species data
             species_data: dict = {}
@@ -456,9 +457,7 @@ class PrintService:
         """
         if self._site_repo is None or not location_key:
             raise NotFoundError("Location", location_key)
-        location = self._site_repo.get_location_by_key(location_key)
-        if location is None:
-            raise NotFoundError("Location", location_key)
+        location = resolve_owned_location(self._site_repo, location_key, tenant_key)
         site = require_owned_site(self._site_repo, location.site_key, tenant_key, "Location", location_key)
         return location, site
 

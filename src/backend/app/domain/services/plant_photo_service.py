@@ -37,7 +37,7 @@ from app.common.exceptions import (
     ValidationError,
 )
 from app.common.log_privacy import log_tenant
-from app.common.tenant_guard import verify_tenant_ownership
+from app.common.tenant_guard import require_owned_document
 from app.config.settings import Settings
 from app.domain.engines.photo_quality_assessor import PhotoQualityAssessor
 from app.domain.interfaces.attachment_repository import UNSET, IAttachmentRepository, _Unset
@@ -90,9 +90,7 @@ class PlantPhotoService:
     # ── Internal helpers ──────────────────────────────────────────────
 
     def _get_instance(self, key: str, *, tenant_key: str) -> PlantInstance:
-        plant = self._plants.get_or_raise(key)
-        verify_tenant_ownership(plant, tenant_key, "PlantInstance")
-        return plant
+        return require_owned_document(self._plants.get_or_raise, self._plants, key, tenant_key, "PlantInstance")
 
     def _resolve_plant_attachment(self, attachment_id: str, *, tenant_key: str) -> Attachment:
         """Return a tenant-owned ``category == plant`` attachment or raise.

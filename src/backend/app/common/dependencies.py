@@ -3214,8 +3214,8 @@ def get_ai_assistant_service() -> AiAssistantService:
         provider_repo=get_ai_provider_repo(),
         plant_repo=get_plant_repo(),
         planting_run_repo=get_planting_run_repo(),
-        task_lookup=lambda key: get_task_repo().get_task_by_key(key),
-        feeding_event_lookup=lambda key: get_feeding_repo().get_by_key(key),
+        task_repo=get_task_repo(),
+        feeding_event_repo=get_feeding_repo(),
     )
 
 

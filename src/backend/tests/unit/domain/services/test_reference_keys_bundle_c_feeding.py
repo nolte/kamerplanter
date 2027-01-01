@@ -322,7 +322,7 @@ def test_an_explain_subject_task_is_the_tenants() -> None:
         tip_cache_repo=MagicMock(),
         conversation_repo=MagicMock(),
         provider_repo=MagicMock(),
-        task_lookup=tasks.get,
+        task_repo=MagicMock(get_task_by_key=tasks.get),
     )
 
     with pytest.raises(NotFoundError):

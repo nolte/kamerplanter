@@ -1,11 +1,12 @@
 from datetime import datetime
-from typing import Any
 
 import structlog
 
 from app.common.exceptions import NotFoundError
+from app.common.stored_documents import owned_or_conflict
 from app.domain.interfaces.observation_repository import IObservationRepository
 from app.domain.interfaces.sensor_repository import ISensorRepository
+from app.domain.interfaces.tank_repository import ITankRepository
 from app.domain.models.observation import AggregatedReading, SensorReading
 from app.domain.services.location_ownership import SiteAnchorSource
 
@@ -18,7 +19,7 @@ class ObservationService:
         observation_repo: IObservationRepository,
         sensor_repo: ISensorRepository,
         *,
-        tank_repo: Any | None = None,
+        tank_repo: ITankRepository | None = None,
         site_anchors: SiteAnchorSource | None = None,
     ) -> None:
         self._obs_repo = observation_repo
@@ -51,6 +52,18 @@ class ObservationService:
             return site.tenant_key if site is not None else None
         return None
 
+    def _stored_owner_of(self, sensor_key: str) -> str | None:
+        """:meth:`_owner_of` from the stored fields alone, for a sensor or parent that cannot be read (#3496)."""
+        anchors = self._site_anchors
+        if anchors is None:
+            return None
+        if self._tank_repo is not None and (tank_key := self._sensor_repo.stored_parent(sensor_key, "tank_key")):
+            return self._tank_repo.stored_owner(tank_key)
+        site_key = self._sensor_repo.stored_parent(sensor_key, "site_key")
+        if not site_key and (location_key := self._sensor_repo.stored_parent(sensor_key, "location_key")):
+            site_key = anchors.stored_location_site(location_key)
+        return anchors.stored_owner(site_key) if site_key else None
+
     def owning_tenant_key(self, sensor_key: str) -> str | None:
         """The tenant a sensor's readings are stored under, or ``None`` when the sensor takes none (#1944).
 
@@ -69,7 +82,12 @@ class ObservationService:
         without a parent, a foreign one, an unknown one and one whose delete began
         all answer the same 404.
         """
-        owner = self._owner_of(sensor_key)
+        owner = owned_or_conflict(
+            lambda: self._owner_of(sensor_key),
+            lambda: bool(tenant_key) and self._stored_owner_of(sensor_key) == tenant_key,
+            entity="Sensor",
+            key=sensor_key,
+        )
         if not tenant_key or owner != tenant_key:
             raise NotFoundError("Sensor", sensor_key)
 

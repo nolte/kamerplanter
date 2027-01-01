@@ -95,6 +95,9 @@ class _Repo:
             raise NotFoundError("Substrate", key)
         return found.model_copy(deep=True)
 
+    def stored_batch_owner(self, key):
+        return next((b.tenant_key for b in _ALL_BATCHES if b.key == key), None)
+
     def get_batch_or_raise(self, key):
         found = next((b for b in _ALL_BATCHES if b.key == key), None)
         if found is None:

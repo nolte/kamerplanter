@@ -38,6 +38,7 @@ def repo() -> MagicMock:
     fake.get_site_or_raise.return_value = _stored_site()
     fake.get_site_by_key.return_value = _stored_site()
     fake.get_location_or_raise.return_value = _stored_location()
+    fake.get_location_by_key.return_value = _stored_location()
     fake.update_site.side_effect = lambda key, site, **_: site
     fake.update_location.side_effect = lambda key, location, **_: location
     return fake
