@@ -112,6 +112,14 @@ def test_an_edge_between_collections_the_graph_does_not_connect_is_refused(name:
             _engine(name, edge).validate_edge_ends(DECLARED)
 
 
+def test_an_edge_the_seed_wrote_is_left_out_in_the_check_as_well_and_asks_for_no_fish() -> None:
+    edge = {"_from": "fish_species/shared", "_to": "species/own"}
+    engine = _engine("compatible_fish_plant", edge)
+    assert engine.remap_edge("compatible_fish_plant", edge, catalogue={}, dry_run=True) is None
+    assert engine.nulled_references == 0
+    assert engine.catalogue_requirements() == {}
+
+
 def test_every_edge_a_shared_row_may_start_says_why() -> None:
     assert set(TenantExportEngine.FROM_A_SHARED_ROW) == _FROM_SHARED
     assert all(reason.strip() for reason in TenantExportEngine.FROM_A_SHARED_ROW.values())

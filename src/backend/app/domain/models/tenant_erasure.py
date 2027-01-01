@@ -144,8 +144,8 @@ class TenantErasureEntry(BaseModel):
     #: The collection has no tenant key of its own: a key stamped on a row is no ownership (#1397), and the
     #: erasure removes a row only once its parent is gone. What hangs on a species that stays for another
     #: garden therefore stays with it, also when the grant came after the rows were selected (F-62). Nor does it
-    #: remove a row any edge of the named graph still leads to from a row that is not the garden's: the app reads
-    #: these rows over edges, and a shared species must not lose what it grows by.
+    #: remove a row that something left behind still uses, by an edge of the named graph or by a stored field (a plant's
+    #: ``current_phase_key``), or one that hangs on such a row or follows it in the chain of phases.
     only_through_parents: bool = False
     #: An edge collection; a row something other than this tenant points at through it stays: a species or
     #: cultivar another tenant was granted (``tenant_has_access``, #1638).
@@ -200,7 +200,8 @@ class TenantErasureOutcome(BaseModel):
     matched: int = Field(default=0, ge=0)
     affected: int = Field(default=0, ge=0)
     #: The tenant's rows that stay because something outside the tenant uses them: a species another garden was
-    #: granted with everything it grows by, a phase a shared species reads (F-62). Not residue.
+    #: granted with everything it grows by, a phase a shared species reads or another garden's plant stands in (F-62).
+    #: Not residue.
     kept: int = Field(default=0, ge=0)
 
 

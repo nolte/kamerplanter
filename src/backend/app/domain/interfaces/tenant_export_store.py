@@ -42,6 +42,10 @@ class ITenantDataStore(ABC):
         """
 
     @abstractmethod
+    def stored_owners(self, ids: list[str]) -> dict[str, str]:
+        """``document id -> tenant_key`` (``""`` for a row that names no garden) of those of *ids* that exist."""
+
+    @abstractmethod
     def edges_touching(self, edge_collection: str, ids: list[str]) -> list[dict[str, Any]]:
         """Every edge of *edge_collection* whose ``_from`` or ``_to`` is one of *ids*."""
 

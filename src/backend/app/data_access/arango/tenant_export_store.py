@@ -159,6 +159,20 @@ class ArangoTenantDataStore(ITenantDataStore):
             yield [dict(doc) for doc in page]
             after = str(page[-1]["_key"])
 
+    def stored_owners(self, ids: list[str]) -> dict[str, str]:
+        owners: dict[str, str] = {}
+        for start in range(0, len(ids), self.ID_CHUNK):
+            query = """
+            FOR id IN @ids
+              LET row = DOCUMENT(id)
+              FILTER row != null
+              RETURN { id, owner: row.tenant_key }
+            """
+            bind_vars: dict[str, Any] = {"ids": ids[start : start + self.ID_CHUNK]}
+            for row in cast(Cursor, self._db.aql.execute(query, bind_vars=bind_vars)):
+                owners[str(row["id"])] = str(row["owner"] or "")
+        return owners
+
     def edges_touching(self, edge_collection: str, ids: list[str]) -> list[dict[str, Any]]:
         found: dict[str, dict[str, Any]] = {}
         for start in range(0, len(ids), self.ID_CHUNK):

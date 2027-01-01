@@ -520,6 +520,14 @@ class TenantExportEngine:
         "mixed_into": "the garden's tank fill mixed by a shared plan; nothing reads the edge from the plan",
     }
 
+    #: Edges the seed wrote from every shared fish onto every species, gardens' own ones included (F-62). They tell
+    #: nothing about the garden and an older archive carries them, so the import leaves them out and counts them.
+    SEEDED_ONTO_OWN_ROWS: frozenset[str] = frozenset({"compatible_fish_plant", "incompatible_fish_plant"})
+
+    #: Edges that belong to the garden of the row they **end** at, wherever they start; every other edge is written for
+    #: the row it starts at. An export counts only its own garden's among the edges it leaves out.
+    OF_THE_GARDEN_THEY_END_IN: frozenset[str] = frozenset({"has_cultivar", "has_stock", "mixed_into"})
+
     #: Edge collections whose ``_to`` only says what a row was copied from: a missing one leaves the edge out instead of
     #: refusing the archive, like the *provenance* field beside it (``nutrient_plans.cloned_from_key``, F-61).
     PROVENANCE_EDGES: frozenset[str] = frozenset({"cloned_from"})

@@ -369,7 +369,8 @@ class TenantImportEngine:
                         collection in self._hybrid and key not in self._table(collection)
                     ):
                         origin = end == "_to" and name in TenantExportEngine.PROVENANCE_EDGES
-                        (optional if origin else needed).setdefault(collection, set()).add(key)
+                        left_out = name in TenantExportEngine.SEEDED_ONTO_OWN_ROWS
+                        (optional if origin or left_out else needed).setdefault(collection, set()).add(key)
         return needed, optional
 
     def _table(self, collection: str) -> dict[str, str]:
@@ -434,7 +435,11 @@ class TenantImportEngine:
         if not any(self._owned_end(str(edge.get(end, ""))) for end in ("_from", "_to")):
             raise _refused_edge(name, edge, "an edge between rows that are not the tenant's")
         if not self._owned_end(str(edge["_from"])) and name not in TenantExportEngine.FROM_A_SHARED_ROW:
-            raise _refused_edge(name, edge, "an edge that starts at a row the archive does not bring")
+            if name not in TenantExportEngine.SEEDED_ONTO_OWN_ROWS:
+                raise _refused_edge(name, edge, "an edge that starts at a row the archive does not bring")
+            if not dry_run:
+                self.nulled_references += 1
+            return None
         if dry_run:
             if "tenant_key" in edge:
                 self._rewrite_tenant(edge["tenant_key"])

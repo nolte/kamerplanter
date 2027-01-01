@@ -13,7 +13,12 @@ import pytest
 
 from app.common.async_bridge import run_async
 from app.data_access.arango import collections as col
+from app.data_access.arango.lifecycle_repository import ArangoLifecycleRepository
+from app.data_access.arango.species_tree import NAMED_BY_FIELD
 from app.data_access.arango.tenant_export_store import ArangoTenantDataStore
+from app.domain.engines.tenant_export_engine import TenantExportEngine
+from app.domain.models.lifecycle import GrowthPhase
+from app.domain.models.phase import PhaseTransitionRule
 from tests.integration.test_tenant_archive_catalogue_names import _exported
 from tests.integration.test_tenant_archive_own_species import (
     _BELOW,
@@ -77,6 +82,58 @@ def test_what_something_outside_points_at_stays_and_is_reported(source, edge, st
     assert source.collection(kind).has(garden[kind])
     assert _kept(report)[kind] >= 1
     assert report.unreached == []
+
+
+@pytest.mark.parametrize("stamp", ["", B], ids=["shared", "another-garden"])
+@pytest.mark.parametrize(("holder", "field", "kind"), NAMED_BY_FIELD)
+def test_what_another_gardens_row_names_by_a_field_stays_and_is_reported(source, holder, field, kind, stamp) -> None:  # noqa: F811
+    """The species was shared and the share withdrawn: the other garden's plant still stands in the phase (SF3)."""
+    garden = _garden_with_own_species(source)
+    source.collection(holder).insert({"_key": "outside", "tenant_key": stamp, field: garden[kind]})
+    source.collection(kind).update({"_key": garden[kind], "tenant_key": A})
+
+    report = run_async(_erase(source, A))
+
+    kept = source.collection(kind).get(garden[kind])
+    assert kept is not None
+    assert "tenant_key" not in kept, "the stamp names a garden that is gone"
+    assert _kept(report)[kind] >= 1
+    assert report.unreached == []
+    assert not source.collection("species").has(garden["sp-own"])
+
+
+def test_the_phases_a_kept_phase_leads_to_stay_as_well(source) -> None:  # noqa: F811
+    garden = _garden_with_own_species(source)
+    lifecycles = ArangoLifecycleRepository(source)
+    third, before = (
+        lifecycles.create_phase(
+            GrowthPhase(lifecycle_key=garden["lifecycle_configs"], name=name, typical_duration_days=9, sequence_order=n)
+        ).key
+        for n, name in ((3, "ripening"), (0, "germination"))
+    )
+    for first, second in ((garden["second_phase"], third), (before, garden["growth_phases"])):
+        lifecycles.create_transition_rule(PhaseTransitionRule(from_phase_key=first or "", to_phase_key=second or ""))
+    source.collection("plant_instances").insert(
+        {"_key": "outside", "tenant_key": B, "current_phase_key": garden["growth_phases"]}
+    )
+
+    report = run_async(_erase(source, A))
+
+    phases = source.collection("growth_phases")
+    assert [phases.has(key) for key in (garden["growth_phases"], garden["second_phase"], third)] == [True] * 3
+    assert not phases.has(before), "nothing that stays leads back to it"
+    assert _kept(report)["growth_phases"] == 3
+    names = [link for link in source.collection("next_phase") if link["_from"].endswith(f"/{garden['growth_phases']}")]
+    assert len(names) == 1
+
+
+def test_every_field_that_is_asked_for_has_an_index(source) -> None:  # noqa: F811
+    missing = [
+        (holder, field)
+        for holder, field, _kind in NAMED_BY_FIELD
+        if not any(index["fields"][0] == field for index in source.collection(holder).indexes())
+    ]
+    assert missing == []
 
 
 def test_every_kind_of_row_has_an_edge_that_can_keep_it() -> None:
@@ -209,6 +266,82 @@ def test_a_failure_after_any_write_leaves_the_database_as_it_was(source, target,
     )
 
 
+def _fails_after(step: int, calls: list[str]) -> Any:
+    """``insert_documents`` that commits and then reports a failure, at the write number *step*."""
+    insert = ArangoTenantDataStore.insert_documents
+
+    def write(self: ArangoTenantDataStore, collection: str, documents: list[dict[str, Any]]) -> list[str]:
+        keys = insert(self, collection, documents)
+        if documents:
+            calls.append(collection)
+            if len(calls) == step + 1:
+                raise TimeoutError("read timed out")
+        return keys
+
+    return write
+
+
+def _refuses_once(tried: list[str], failing: str | None) -> Any:
+    """``remove_documents`` that fails once: for *failing*, or for the first collection it is asked for."""
+    remove = ArangoTenantDataStore.remove_documents
+
+    def take(self: ArangoTenantDataStore, collection: str, keys: list[str]) -> int:
+        if not tried and failing in (None, collection):
+            tried.append(collection)
+            raise TimeoutError("read timed out")
+        return remove(self, collection, keys)
+
+    return take
+
+
+def test_a_removal_that_fails_as_well_leaves_nothing_either(source, target, tmp_path, monkeypatch) -> None:  # noqa: F811
+    """The undo stops at the removal that fails, and the inventory keeps what a garden has to keep by law: one that
+    never existed has nothing to keep (SF1).
+
+    What is left where the undo stops is everything written up to there, whichever later write had failed. So every
+    removal fails once right after its own write, and those of the edges below a species after the last write as well.
+    """
+    garden = _garden_with_own_species(source)
+    source.collection("inspections").insert(
+        {"tenant_key": A, "plant_key": garden["plant"], "inspected_at": "2026-04-01T00:00:00+00:00"}
+    )
+    archive, _ = _exported(source, tmp_path)
+    service = _service(target, tmp_path / "dst")
+    checked = _prechecked(service, archive)
+    before = {name: rows.keys() for name, rows in _everything(target).items()}
+    records = {"tenant_import_requests", "security_audit_log", "tenant_erasure_records"}
+    left: dict[tuple[str, str], dict[str, int]] = {}
+
+    def run(step: int, failing: str | None) -> tuple[str, list[str]]:
+        calls: list[str] = []
+        tried: list[str] = []
+        with monkeypatch.context() as patch:
+            patch.setattr(ArangoTenantDataStore, "insert_documents", _fails_after(step, calls))
+            patch.setattr(ArangoTenantDataStore, "remove_documents", _refuses_once(tried, failing))
+            finished = run_async(service.run_import(_start(service, checked.key or "", {}).key or ""))
+        assert finished is not None
+        if finished.status == "completed":
+            return finished.status, calls
+        assert len(tried) == 1
+        after = {name: rows.keys() for name, rows in _everything(target).items() if name not in records}
+        stayed = {name: len(rows ^ before[name]) for name, rows in after.items() if rows != before[name]}
+        if stayed:
+            left[calls[-1], tried[0]] = stayed
+        return finished.status, calls
+
+    written: list[str] = []
+    while (attempt := run(len(written), None))[0] != "completed":
+        written = attempt[1]
+    for name, rows in _everything(target).items():
+        for key in rows.keys() - before[name]:
+            target.collection(name).delete(key)
+    checked = _prechecked(service, archive)
+    for failing in sorted({*TenantExportEngine.OWN_SPECIES_EDGES, "inspections"}):
+        run(len(written) - 1, failing)
+    assert left == {}
+    assert {"inspections", *TenantExportEngine.OWN_SPECIES_EDGES} <= set(written)
+
+
 # ── a forged archive ───────────────────────────────────────────────────
 
 
@@ -245,7 +378,6 @@ def test_two_species_of_one_name_are_refused_before_anything_is_founded(target, 
         ("has_phase_sequence", "species/sp-global", "growth_phases/own-p1"),
         ("requires_phase", "task_templates/tt-shared", "growth_phases/own-p1"),
         ("has_harvest_indicator", "species/sp-global", "harvest_indicators/own-sign"),
-        ("compatible_fish_plant", "fish_species/fish-shared", "species/own-sp"),
         ("belongs_to_family", "species/sp-global", "species/own-sp"),
         ("has_cultivar", "species/sp-global", "growth_phases/own-p1"),
     ],
@@ -259,3 +391,59 @@ def test_an_edge_that_would_change_a_shared_row_is_refused(target, tmp_path, edg
     assert (finished.status, finished.failure_reason) == ("failed", "IMPORT_FORMAT_UNSUPPORTED"), finished
     after = _everything(target)
     assert {name for name in after if after[name] != before[name]} <= {"tenant_import_requests", "security_audit_log"}
+
+
+@pytest.mark.parametrize("edge", sorted(TenantExportEngine.SEEDED_ONTO_OWN_ROWS))
+@pytest.mark.parametrize("fish", ["fish-shared", "fish-unknown-here"])
+def test_what_the_seed_hung_on_an_own_species_is_left_out_and_counted(target, tmp_path, edge, fish) -> None:  # noqa: F811
+    """Archives of develop carry them: the seed wrote an edge from every fish onto every species (L1)."""
+    target.collection("fish_species").insert({"_key": "fish-shared", "scientific_name": "Piscis communis"})
+    edges = _own_edges() | {edge: [{"_from": f"fish_species/{fish}", "_to": "species/own-sp"}]}
+    finished = _request_and_run(_service(target, tmp_path), _crafted(_own_rows(), edges), {})
+    assert finished.status == "completed", finished
+    assert finished.report["nulled_references"] == 1
+    assert target.collection(edge).count() == 0
+
+
+# ── the number of links left out ───────────────────────────────────────
+
+
+def test_the_export_does_not_tell_how_much_another_garden_uses_a_shared_species(source, tmp_path) -> None:  # noqa: F811
+    garden, theirs = _garden_with_own_species(source), _garden_with_own_species(source, B)
+    own, other = f"species/{garden['sp-own']}", f"species/{theirs['sp-own']}"
+    source.collection("tenant_has_access").insert({"_from": f"tenants/{B}", "_to": own})
+    _exported(source, tmp_path / "alone")
+    (request,) = source.collection("tenant_export_requests")
+    alone = request["counts"].get("omitted_edges", 0)
+    source.collection("tenant_export_requests").truncate()
+    for number in range(7):
+        source.collection("planting_run_entries").insert({"_key": f"theirs-{number}", "species_key": garden["sp-own"]})
+        source.collection("entry_for_species").insert({"_from": f"planting_run_entries/theirs-{number}", "_to": own})
+    source.collection("cultivars").insert(
+        {"_key": "theirs", "tenant_key": B, "name": "Theirs", "species_key": garden["sp-own"]}
+    )
+    source.collection("has_cultivar").insert({"_from": own, "_to": "cultivars/theirs"})
+    source.collection("compatible_with").insert({"_from": other, "_to": own})
+    source.collection("incompatible_with").insert({"_from": own, "_to": other})
+    source.collection("task_templates").insert({"_key": "theirs", "tenant_key": B, "name": "Theirs"})
+    source.collection("requires_phase").insert(
+        {"_from": "task_templates/theirs", "_to": f"growth_phases/{garden['growth_phases']}"}
+    )
+
+    _exported(source, tmp_path / "shared")
+
+    (request,) = source.collection("tenant_export_requests")
+    assert request["counts"].get("omitted_edges", 0) == alone
+
+
+def test_a_link_of_the_garden_that_does_not_travel_is_still_counted(source, tmp_path) -> None:  # noqa: F811
+    """Its own cultivar of a species another garden no longer shares, and an edge that leads nowhere."""
+    garden, theirs = _garden_with_own_species(source), _garden_with_own_species(source, B)
+    source.collection("compatible_with").insert({"_from": f"species/{garden['sp-own']}", "_to": "species/gone"})
+    source.collection("cultivars").insert(
+        {"_key": "ours", "tenant_key": A, "name": "Ours", "species_key": garden["sp-own"]}
+    )
+    source.collection("has_cultivar").insert({"_from": f"species/{theirs['sp-own']}", "_to": "cultivars/ours"})
+    _exported(source, tmp_path)
+    (request,) = source.collection("tenant_export_requests")
+    assert request["counts"]["omitted_edges"] == 2

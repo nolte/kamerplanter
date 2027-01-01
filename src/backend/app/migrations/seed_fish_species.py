@@ -56,10 +56,13 @@ def _seed_compatibility_edges(db: Any) -> int:
 
     fish_species = list(species_col.all())
     # Plants with usable germination-temperature data act as the root-zone proxy.
+    # Shared species only: an edge from a shared row onto a garden's own one is no garden's, and nobody asked for it.
     plants = [
         p
         for p in plants_col.all()
-        if p.get("germination_temp_min_c") is not None and p.get("germination_temp_max_c") is not None
+        if not p.get("tenant_key")
+        and p.get("germination_temp_min_c") is not None
+        and p.get("germination_temp_max_c") is not None
     ]
     if not plants:
         return 0

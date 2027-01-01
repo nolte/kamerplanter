@@ -272,7 +272,7 @@ def test_what_cannot_travel_is_counted(source, tmp_path) -> None:  # noqa: F811
 
 
 def test_an_edge_that_leads_nowhere_is_counted(source, tmp_path) -> None:  # noqa: F811
-    """No edge goes silently, whether its other end is gone or is a species another garden never shared."""
+    """One whose other end is gone is counted; one to another garden's species would tell about that garden."""
     seeded, theirs = _garden_with_own_species(source), _garden_with_own_species(source, B)
     own = f"species/{seeded['sp-own']}"
     for other in ("species/gone", f"species/{theirs['sp-own']}"):
@@ -281,7 +281,7 @@ def test_an_edge_that_leads_nowhere_is_counted(source, tmp_path) -> None:  # noq
     parts = _parts(_export(_service(source, tmp_path), source, A))
 
     (request,) = source.collection("tenant_export_requests")
-    assert request["counts"]["omitted_edges"] == 2
+    assert request["counts"]["omitted_edges"] == 1
     assert not parts.get("edges/compatible_with.jsonl")
 
 

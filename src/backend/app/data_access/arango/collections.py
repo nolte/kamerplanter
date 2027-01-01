@@ -2538,6 +2538,10 @@ def ensure_collections(db: StandardDatabase) -> dict[str, bool]:
     slots_col.add_persistent_index(fields=SLOT_ID_INDEX_FIELDS, unique=True)
 
     plants_col = db.collection(PLANT_INSTANCES)
+    # A deletion asks who uses a row below a species (species_tree.NAMED_BY_FIELD, F-62).
+    plants_col.add_persistent_index(fields=["current_phase_key"], unique=False)
+    db.collection(PHASE_HISTORIES).add_persistent_index(fields=["phase_key"], unique=False)
+    db.collection(PHASE_TRANSITION_RULES).add_persistent_index(fields=["to_phase_key"], unique=False)
     # Per tenant since #2065; v0079 drops the legacy collection-wide index.
     plants_col.add_persistent_index(fields=PLANT_INSTANCE_ID_INDEX_FIELDS, unique=True)
     # The plants standing in a slot are selected by their own ``slot_key`` (#2774); non-unique, so creating it on a
@@ -2564,6 +2568,8 @@ def ensure_collections(db: StandardDatabase) -> dict[str, bool]:
     sync_runs_col.add_persistent_index(fields=["source_key"], unique=False)
 
     runs_col = db.collection(PLANTING_RUNS)
+    runs_col.add_persistent_index(fields=["current_phase_key"], unique=False)
+    runs_col.add_persistent_index(fields=["lifecycle_config_key"], unique=False)
     runs_col.add_persistent_index(fields=["name"], unique=False)
     # REQ-053 GP-FR-135: the rotation matrix reads the runs still planned at each bed of a page.
     runs_col.add_persistent_index(fields=["location_key", "status"], unique=False)
@@ -2620,6 +2626,7 @@ def ensure_collections(db: StandardDatabase) -> dict[str, bool]:
 
     # REQ-007 Harvest indexes
     harvest_obs_col = db.collection(HARVEST_OBSERVATIONS)
+    harvest_obs_col.add_persistent_index(fields=["indicator_key"], unique=False)
     harvest_obs_col.add_persistent_index(fields=["plant_key"], unique=False)
 
     harvest_batches_col = db.collection(HARVEST_BATCHES)
@@ -2656,6 +2663,7 @@ def ensure_collections(db: StandardDatabase) -> dict[str, bool]:
     ensure_care_task_dedup_index(tasks_col)
 
     wf_templates_col = db.collection(WORKFLOW_TEMPLATES)
+    wf_templates_col.add_persistent_index(fields=["lifecycle_key"], unique=False)
     wf_templates_col.add_persistent_index(fields=WORKFLOW_TEMPLATE_NAME_INDEX_FIELDS, unique=True)
 
     wf_phases_col = db.collection(WORKFLOW_PHASES)

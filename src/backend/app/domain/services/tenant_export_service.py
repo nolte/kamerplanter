@@ -157,6 +157,7 @@ from app.domain.engines.tenant_document_check import (
     SETTINGS_NOT_IMPORTED,
     tenant_findings,
 )
+from app.domain.engines.tenant_erasure_engine import TenantErasureEngine
 from app.domain.engines.tenant_export_engine import (
     ARCHIVE_FORMAT,
     ARCHIVE_STORAGE_CATEGORY,
@@ -995,14 +996,13 @@ class TenantExportService:
     ) -> int:
         """Every edge with both ends in the archive, or one end in it and the other a catalogue row it can name.
 
-        Returns how many were left out, whatever the reason: an end that is gone, a row of another garden, a shared row
-        nothing names, an own species' edge to a row that does not travel, or one the import refuses (F-62). An edge to
-        another garden's
-        species or cultivar stays behind even where the garden may read it, unless a record of the garden refers to it
-        as well: like its targets (:meth:`_rows_of_carried_species`), such an edge alone could make the archive
-        unimportable.
+        Returns how many of the garden's own were left out (:meth:`_count_own`), whatever the reason: an end that is
+        gone, a row of another garden, a shared row nothing names, an own species' edge to a row that does not travel,
+        or one the import refuses (F-62). An edge to another garden's species or cultivar stays behind even where the
+        garden may read it, unless a record of the garden refers to it as well: like its targets
+        (:meth:`_rows_of_carried_species`), such an edge alone could make the archive unimportable.
         """
-        omitted = 0
+        left_out: list[tuple[str, dict[str, Any]]] = []
         referred_to = used.ids("species") | used.ids("cultivars")
         by_species = TenantExportEngine.owned_by_species()
         catalogues = TenantExportEngine.global_catalogues() | by_species
@@ -1016,10 +1016,10 @@ class TenantExportService:
             foreign_hybrid: dict[str, set[str]] = {}
             touching = self._store.edges_touching(edge_collection, ids)
             candidates = [edge for edge in touching if self._edge_is_importable(edge_collection, edge, exported_ids)]
-            omitted += len(touching) - len(candidates)
+            left_out += _without(edge_collection, touching, candidates)
             if edge_collection in TenantExportEngine.OWN_SPECIES_EDGES:
                 carried = [edge for edge in candidates if {str(edge["_from"]), str(edge["_to"])} <= exported_ids]
-                omitted += len(candidates) - len(carried)
+                left_out += _without(edge_collection, candidates, carried)
                 candidates = carried
             for edge in candidates:
                 for end in ("_from", "_to"):
@@ -1057,10 +1057,33 @@ class TenantExportService:
                         if str(edge[end]) not in exported_ids:
                             used.add_end(str(edge[end]))
                 else:
-                    omitted += 1
+                    left_out.append((edge_collection, edge))
             beat()
             writer.write_lines(f"{EDGES_DIR}{edge_collection}.jsonl", [kept])
-        return omitted
+        return self._count_own(left_out, exported_ids, tenant_key=tenant_key)
+
+    def _count_own(self, left_out: list[tuple[str, dict[str, Any]]], exported_ids: set[str], *, tenant_key: str) -> int:
+        """How many of the edges left out are this garden's, or the catalogue's: never another garden's (F-62).
+
+        Another garden that was granted a species hangs its runs and cultivars on it. Their number would tell this
+        garden how much the other one uses the species.
+        """
+        shareable = TenantExportEngine.HYBRID_CATALOGUES | TenantExportEngine.global_catalogues()
+        shareable |= TenantExportEngine.owned_by_species()
+        ends = {str(edge[end]) for _, edge in left_out for end in ("_from", "_to")} - exported_ids
+        owners = self._store.stored_owners(sorted(ends)) if ends else {}
+
+        def is_own(name: str, edge: dict[str, Any]) -> bool:
+            start, target = str(edge["_from"]), str(edge["_to"])
+            if start in exported_ids:
+                # Only what can be shared with another garden carries edges of that garden.
+                return _split_id(start)[0] not in _GRANTABLE or owners.get(target, "") in ("", tenant_key)
+            if name in TenantExportEngine.OF_THE_GARDEN_THEY_END_IN:
+                return True
+            owner = owners.get(start)
+            return owner == tenant_key or (owner == "" and _split_id(start)[0] in shareable)
+
+        return sum(is_own(name, edge) for name, edge in left_out)
 
     @staticmethod
     def _edge_is_importable(name: str, edge: dict[str, Any], exported_ids: set[str]) -> bool:
@@ -2528,26 +2551,33 @@ class TenantExportService:
                 types[key[len(prefix) :]] = str(document.get("mime_type") or "")
         return types
 
+    def _take_back(self, written: dict[str, list[str]], *, stop_at_a_failure: bool) -> None:
+        """Remove what a failed run wrote, last written first."""
+        for collection, keys in reversed(written.items()):
+            try:
+                self._store.remove_documents(collection, keys)
+            except Exception as exc:  # noqa: BLE001 - the inventory erasure and the second pass take the rest
+                logger.error("tenant_import.rollback_failed", collection=collection, error_type=type(exc).__name__)
+                if stop_at_a_failure:
+                    return
+
     async def _rollback(self, tenant_key: str, written: dict[str, list[str]], objects: list[str]) -> bool:
         """Remove everything the failed run wrote, then the tenant; ``True`` when no ``importing`` tenant is left.
 
         The lists of what the run set out to write are removed first (exact and cheap): they name a batch before it is
         written, so one that committed although the client saw an error is in them. Last written goes first and the
         first failure ends it: what a species grows by names no garden, so while any of it is there, the species the
-        inventory reaches it through has to be there too (F-62). The
-        rollback does not stop there (I1 of review round 3): the whole object prefix ``t/<tenant>/`` is
-        deleted, and the tenant goes through the tenant-erasure inventory like an abandoned import
+        inventory reaches it through has to be there too (F-62). What the inventory does not delete (harvest,
+        treatment and inspection records) is removed by its key afterwards.
+
+        The rollback does not stop there (I1 of review round 3): the whole object prefix ``t/<tenant>/`` is deleted,
+        and the tenant goes through the tenant-erasure inventory like an abandoned import
         (:meth:`TenantService.erase_abandoned_import`: every row, edge, object and reading of the tenant,
         then the tenant). When that cannot take the tenant (the erasure is not configured, the database is
         unreachable), the tenant stays ``importing`` — unreachable — and the caller hands it to the hourly
         sweep (SEC-R2-03); rows of no tenant are never left behind.
         """
-        for collection, keys in reversed(written.items()):
-            try:
-                self._store.remove_documents(collection, keys)
-            except Exception as exc:  # noqa: BLE001 - the inventory erasure below takes the rest
-                logger.error("tenant_import.rollback_failed", collection=collection, error_type=type(exc).__name__)
-                break
+        self._take_back(written, stop_at_a_failure=True)
         if self._storage is not None:
             for key in objects:
                 try:
@@ -2567,6 +2597,11 @@ class TenantExportService:
                 "tenant_import.rollback_erase_failed", tenant=log_tenant(tenant_key), error_type=type(exc).__name__
             )
         left = self._tenants.get_by_key(tenant_key)
+        # Once more: the inventory keeps what a garden has to keep by law, but this one never existed. While its tenant
+        # is still there, the rest waits for the sweep, which reaches it through its species.
+        deleted_with_it = {entry.collection for entry in TenantErasureEngine.INVENTORY if entry.action == "delete"}
+        by_hand = {name: keys for name, keys in written.items() if left is None or name not in deleted_with_it}
+        self._take_back(by_hand, stop_at_a_failure=False)
         if left is not None and left.status == TenantStatus.IMPORTING:
             logger.error("tenant_import.rollback_incomplete", tenant=log_tenant(tenant_key))
             return False
@@ -3111,6 +3146,12 @@ def _longest_gallery(archive: TenantArchive) -> tuple[str | None, int]:
         if count > longest[1]:
             longest = (str(document.get("_key") or ""), count)
     return longest
+
+
+def _without(name: str, edges: list[dict[str, Any]], taken: list[dict[str, Any]]) -> list[tuple[str, dict[str, Any]]]:
+    """The edges of collection *name* that are not among the *taken* ones, each with that name."""
+    keys = {edge["_key"] for edge in taken}
+    return [(name, edge) for edge in edges if edge["_key"] not in keys]
 
 
 def _split_id(document_id: str) -> tuple[str, str, str]:
