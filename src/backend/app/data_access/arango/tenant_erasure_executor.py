@@ -16,6 +16,7 @@ import structlog
 from arango.database import StandardDatabase, TransactionDatabase
 
 from app.common.log_privacy import log_tenant
+from app.data_access.arango import collections as col
 from app.domain.engines.erasure_engine import ANONYMIZED_MARKER, ErasureEngine
 from app.domain.interfaces.tenant_erasure_executor import ITenantErasureExecutor
 from app.domain.models.privacy import TOMBSTONE_REGEX
@@ -105,6 +106,16 @@ FOR doc IN @@collection
 """
 
 
+def _edges_onto(collection: str) -> list[tuple[str, str]]:
+    """``(edge collection, collection it starts in)`` of every named-graph edge that can end at *collection*."""
+    return [
+        (str(definition["edge_collection"]), str(start))
+        for definition in col.GRAPH_EDGE_DEFINITIONS
+        if collection in definition["to_vertex_collections"]
+        for start in definition["from_vertex_collections"]
+    ]
+
+
 class TenantErasurePlanError(ValueError):
     """The plan cannot be executed as declared — raised before any write."""
 
@@ -123,7 +134,9 @@ def _match(
     was granted access to (#1769 code review). No field value spares a row that
     carries the tenant's key: a global seed has an empty one and is never selected. A row that is the tenant's
     only through its parent (``only_through_parents``) is never selected by its own stamp, and the erasure takes
-    it only once that parent is gone. Field names, keys and predicates are bound; the only thing formatted into
+    it only once that parent is gone and only while nothing else points at it (:func:`_spare_what_is_used`): the app
+    reads these rows over edges, so a shared species could lose one that merely names a life cycle of the garden.
+    Field names, keys and predicates are bound; the only thing formatted into
     the string is the clause index.
     """
     clauses = [] if entry.only_through_parents else ["doc[@tenant_field] == @tenant_key"]
@@ -152,6 +165,10 @@ def _match(
     match = "(" + (" OR ".join(clauses) or "false") + ")"
     if entry.only_through_parents:
         match += " AND @tenant_key != null"  # the callers always bind it, and AQL refuses a bind nothing reads
+        if clauses and honour_grants:
+            unused, unused_binds = _spare_what_is_used(entry)
+            match += unused
+            binds |= unused_binds
     if honour_grants and entry.keep_if_granted_via is not None:
         # A grant from any tenant but this one: that tenant's rows point here.
         match += (
@@ -163,10 +180,42 @@ def _match(
     return match, binds
 
 
+def _spare_what_is_used(entry: TenantErasureEntry) -> tuple[str, dict[str, Any]]:
+    """No edge of any kind comes from a row that is still there (F-62).
+
+    Everything of the garden that can point at a row below a species goes before it (:func:`_children_last`), together
+    with its edges; a starting row that is left is a shared one, another garden's, or one kept for another garden. Only
+    the rows of the same collection go at the same time: one whose own parent went is no reason to stay.
+    """
+    filters = ""
+    binds: dict[str, Any] = {}
+    for index, (edge, start) in enumerate(_edges_onto(entry.collection)):
+        goes_too = ""
+        if start == entry.collection:
+            goes_too = (
+                " FILTER NOT (user[@field0] IN @keys0 AND LENGTH(FOR above IN @@parent0"
+                " FILTER above._key == user[@field0] LIMIT 1 RETURN 1) == 0)"
+            )
+        filters += (
+            f" AND LENGTH(FOR link IN @@edge{index} FILTER link._to == doc._id"
+            f" FOR user IN @@start{index} FILTER user._id == link._from{goes_too} LIMIT 1 RETURN 1) == 0"
+        )
+        binds |= {f"@edge{index}": edge, f"@start{index}": start}
+    return filters, binds
+
+
+def _children_last(entries: list[TenantErasureEntry]) -> list[TenantErasureEntry]:
+    """What a species grows by goes after everything else of the garden that may point at it."""
+    return sorted(entries, key=lambda entry: entry.only_through_parents)
+
+
 def _also_read(entry: TenantErasureEntry) -> list[str]:
     """The collections :func:`_match` reads beside the entry's own; a transaction has to declare them."""
-    parents = [parent.collection for parent in entry.parents] if entry.only_through_parents else []
-    return [*([entry.keep_if_granted_via] if entry.keep_if_granted_via else []), *parents]
+    read = [entry.keep_if_granted_via] if entry.keep_if_granted_via else []
+    if entry.only_through_parents:
+        read += [parent.collection for parent in entry.parents]
+        read += [name for pair in _edges_onto(entry.collection) for name in pair]
+    return sorted(set(read))
 
 
 def tenant_row_filter(
@@ -174,9 +223,9 @@ def tenant_row_filter(
 ) -> tuple[str, dict[str, Any]]:
     """The predicate that selects the tenant's rows of *entry* — the one the erasure deletes by.
 
-    The tenant export (REQ-056 §8.3, #2138) reads with the same predicate, so what an archive
-    holds is exactly what the deletion would reach. ``keep_if_granted_via`` is dropped: a row
-    another tenant was granted access to is still this tenant's row to export.
+    The tenant export (REQ-056 §8.3, #2138) reads with the same predicate, so an archive holds nothing the
+    deletion would not reach. What only keeps a row from being deleted is dropped: one another tenant was
+    granted access to, or a shared species uses as well, is still this tenant's row to export.
     """
     return _match(entry, parent_keys, tenant_collection, honour_grants=False)
 
@@ -245,7 +294,7 @@ class ArangoTenantErasureExecutor(ITenantErasureExecutor):
 
         existing = {c["name"]: c for c in self._db.collections() if not c["system"]}
         edge_collections = sorted(name for name, info in existing.items() if info["type"] == "edge")
-        entries = [entry for entry in plan.entries if entry.collection in existing]
+        entries = _children_last([entry for entry in plan.entries if entry.collection in existing])
         report.absent_collections = [entry.collection for entry in plan.entries if entry.collection not in existing]
         tenant_id = f"{plan.tenant_collection}/{plan.tenant_key}"
 
@@ -282,12 +331,14 @@ class ArangoTenantErasureExecutor(ITenantErasureExecutor):
         resolved = self._with_known(plan, parent_keys)
         report.parent_keys = {name: keys for name, keys in resolved.items() if name in parent_collections and keys}
         report.unreached = self._residue(plan, entries, resolved, existing)
+        self._count_kept(plan, entries, resolved, report)
         logger.info(
             "tenant_erasure.arango_executed",
             tenant=log_tenant(plan.tenant_key),
             outcomes={o.collection: o.affected for o in report.outcomes if o.affected},
             edges_removed=report.edges_removed,
             tenant_document_removed=report.tenant_document_removed,
+            kept={o.collection: o.kept for o in report.outcomes if o.kept},
             unreached=report.unreached,
         )
         return report
@@ -316,10 +367,18 @@ class ArangoTenantErasureExecutor(ITenantErasureExecutor):
     # ── steps ──────────────────────────────────────────────────────────
 
     def _select_keys(
-        self, entry: TenantErasureEntry, plan: TenantErasurePlan, known: dict[str, list[str]]
+        self,
+        entry: TenantErasureEntry,
+        plan: TenantErasurePlan,
+        known: dict[str, list[str]],
+        *,
+        honour_grants: bool = True,
     ) -> list[str]:
-        """Every key of the tenant's rows of *entry*, read outside any transaction (parent collections only)."""
-        match, binds = _match(entry, known, plan.tenant_collection)
+        """Every key of the tenant's rows of *entry* that go, or of all it has, read outside any transaction.
+
+        For parent collections, and to count what was kept.
+        """
+        match, binds = _match(entry, known, plan.tenant_collection, honour_grants=honour_grants)
         cursor = self._db.aql.execute(
             _SELECT_KEYS.format(match=match),
             bind_vars={"@collection": entry.collection, "tenant_key": plan.tenant_key, **binds},
@@ -605,6 +664,27 @@ class ArangoTenantErasureExecutor(ITenantErasureExecutor):
             if stamped:
                 unreached.append(f"undeclared:{name}")
         return unreached
+
+    def _count_kept(
+        self,
+        plan: TenantErasurePlan,
+        entries: Iterable[TenantErasureEntry],
+        parent_keys: dict[str, list[str]],
+        report: TenantErasureReport,
+    ) -> None:
+        """State on each outcome how many of the tenant's rows stayed because something outside uses them (F-62).
+
+        Below a kept row everything is kept, so its key leads on to its children.
+        """
+        outcomes = {outcome.collection: outcome for outcome in report.outcomes}
+        above = {name: list(keys) for name, keys in parent_keys.items()}
+        for entry in entries:
+            if not (entry.only_through_parents or entry.keep_if_granted_via):
+                continue
+            there = self._select_keys(entry, plan, above, honour_grants=False)
+            missed = self._select_keys(entry, plan, parent_keys)
+            outcomes[entry.collection].kept = len({*there} - {*missed})
+            above[entry.collection] = sorted({*above.get(entry.collection, []), *there})
 
     # ── helpers ────────────────────────────────────────────────────────
 

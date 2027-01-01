@@ -76,17 +76,9 @@ def _delete(collection: str, *parents: TenantErasureParent) -> TenantErasureEntr
     return TenantErasureEntry(collection=collection, action="delete", parents=parents)
 
 
-def _of_own_species(
-    collection: str, parent: TenantErasureParent, *, shared_via: str | None = None
-) -> TenantErasureEntry:
+def _of_own_species(collection: str, parent: TenantErasureParent) -> TenantErasureEntry:
     """Rows without a tenant key that are the garden's because the species above them is (F-62)."""
-    return TenantErasureEntry(
-        collection=collection,
-        action="delete",
-        parents=(parent,),
-        only_through_parents=True,
-        keep_if_granted_via=shared_via,
-    )
+    return TenantErasureEntry(collection=collection, action="delete", parents=(parent,), only_through_parents=True)
 
 
 #: A tenant's erasure record is keyed ``ter_<tenant_key>``: the record key *is* the tenant key.
@@ -171,10 +163,10 @@ class TenantErasureEngine:
         # no row names a garden: the species above it says whose it is. A rule is its first phase's.
         _of_own_species("lifecycle_configs", _parent("species_key", "species")),
         _of_own_species("growth_phases", _parent("lifecycle_key", "lifecycle_configs")),
-        _of_own_species("requirement_profiles", _parent("phase_key", "growth_phases"), shared_via="requires_profile"),
-        _of_own_species("nutrient_profiles", _parent("phase_key", "growth_phases"), shared_via="uses_nutrients"),
-        _of_own_species("phase_transition_rules", _parent("from_phase_key", "growth_phases"), shared_via="governed_by"),
-        _of_own_species("harvest_indicators", _parent("species_key", "species"), shared_via="has_harvest_indicator"),
+        _of_own_species("requirement_profiles", _parent("phase_key", "growth_phases")),
+        _of_own_species("nutrient_profiles", _parent("phase_key", "growth_phases")),
+        _of_own_species("phase_transition_rules", _parent("from_phase_key", "growth_phases")),
+        _of_own_species("harvest_indicators", _parent("species_key", "species")),
         # REQ-003 §3a (F-58) — the garden's own climate and light targets, of its own and of catalogue species.
         _delete("garden_phase_targets"),
         # After the species: the export leaves out a profile whose species it does not carry (F-60).

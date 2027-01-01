@@ -87,3 +87,23 @@ def test_a_calendar_feed_is_seeded_with_its_token_hash(
     tenant_seed._seed_one(seeder, "reach-tenant-test", "reach-member-test", "tenant")
     (feed,) = seeder.db.store["calendar_feeds"]
     assert "token" not in feed and len(feed["token_hash"]) == 64
+
+
+def test_what_an_own_species_grows_by_is_seeded_below_the_gardens_species(
+    models: dict[str, list[Any]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """These rows carry no owner (#3393): one that hung on no seeded row would be reached by no deletion."""
+    monkeypatch.setattr(subject_seed, "collection_models", lambda: models)
+    seeder = tenant_seed.Seeder(_Database(), "reach-member-test")
+    tenant_seed._seed_one(seeder, "reach-tenant-test", "reach-member-test", "tenant")
+    store = seeder.db.store
+    (species,) = store["species"]
+    below = [entry for entry in TenantErasureEngine.INVENTORY if entry.only_through_parents]
+
+    assert species["tenant_key"] == "reach-tenant-test"
+    assert below
+    for entry in below:
+        (row,) = store[entry.collection]
+        parent = entry.parents[0]
+        assert row[parent.field] in {above["_key"] for above in store[parent.collection]}, entry.collection
+        assert not row.get("tenant_key"), entry.collection

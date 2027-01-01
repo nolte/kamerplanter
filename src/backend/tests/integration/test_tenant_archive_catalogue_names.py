@@ -121,7 +121,7 @@ def _borrow(db: Any) -> tuple[str, str]:
         db.collection("tenant_has_access").insert({"_from": f"tenants/{A}", "_to": row_id})
     plant = {"_key": seeded["plant"], "species_key": species, "cultivar_key": "cv-b"}
     db.collection("plant_instances").update(plant)
-    db.collection("instance_of").insert({"_from": f"plant_instances/{seeded['plant']}", "_to": f"species/{species}"})
+    db.collection("compatible_with").insert({"_from": f"species/{seeded['sp-own']}", "_to": f"species/{species}"})
     db.collection("garden_phase_targets").insert(
         {"tenant_key": A, "species_key": species, "phase_name": "flowering", "photoperiod_hours": 12.0}
     )
@@ -143,7 +143,9 @@ def test_a_shared_species_and_cultivar_are_found_in_the_shared_catalogue(source,
     plant = _imported(target, archive, tmp_path)
 
     assert (plant["species_key"], plant["cultivar_key"]) == ("dst-sp", "dst-cv")
-    assert "species/dst-sp" in {edge["_to"] for edge in target.collection("instance_of").find({"_from": plant["_id"]})}
+    (beside,) = target.collection("compatible_with").find({"_to": "species/dst-sp"})
+    own = target.collection("species").get(beside["_from"])
+    assert (own["scientific_name"], own["tenant_key"]) == (f"Capsicum {A}", plant["tenant_key"])
     targets = target.collection("garden_phase_targets").find(
         {"tenant_key": plant["tenant_key"], "species_key": "dst-sp"}
     )

@@ -143,10 +143,12 @@ class TenantErasureEntry(BaseModel):
     parents: tuple[TenantErasureParent, ...] = ()
     #: The collection has no tenant key of its own: a key stamped on a row is no ownership (#1397), and the
     #: erasure removes a row only once its parent is gone. What hangs on a species that stays for another
-    #: garden therefore stays with it, also when the grant came after the rows were selected (F-62).
+    #: garden therefore stays with it, also when the grant came after the rows were selected (F-62). Nor does it
+    #: remove a row any edge of the named graph still leads to from a row that is not the garden's: the app reads
+    #: these rows over edges, and a shared species must not lose what it grows by.
     only_through_parents: bool = False
     #: An edge collection; a row something other than this tenant points at through it stays: a species or
-    #: cultivar another tenant was granted (``tenant_has_access``, #1638), a profile another phase uses (F-62).
+    #: cultivar another tenant was granted (``tenant_has_access``, #1638).
     keep_if_granted_via: str | None = None
     #: Why the rows are not deleted. Required for ``pseudonymize`` and ``retain``.
     reason: str | None = None
@@ -197,6 +199,9 @@ class TenantErasureOutcome(BaseModel):
     action: TenantErasureAction
     matched: int = Field(default=0, ge=0)
     affected: int = Field(default=0, ge=0)
+    #: The tenant's rows that stay because something outside the tenant uses them: a species another garden was
+    #: granted with everything it grows by, a phase a shared species reads (F-62). Not residue.
+    kept: int = Field(default=0, ge=0)
 
 
 class TenantErasureReport(BaseModel):

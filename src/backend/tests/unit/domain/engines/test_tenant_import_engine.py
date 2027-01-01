@@ -195,14 +195,16 @@ def test_edges_keep_only_ends_with_a_place_in_the_target() -> None:
     inside = engine.remap_edge("contains", {"_key": "e1", "_from": "sites/s1", "_to": "locations/l1"}, catalogue={})
     to_tenant = {"_from": f"tenants/{SOURCE}", "_to": "sites/s1"}
     onto_tenant = engine.remap_edge("belongs_to_tenant", to_tenant, catalogue={})
-    onto_account = engine.remap_edge("has_membership", {"_from": "users/u1", "_to": "sites/s1"}, catalogue={})
+    with pytest.raises(TenantArchiveError, match="starts at a row the archive does not bring"):
+        engine.remap_edge("has_membership", {"_from": "users/u1", "_to": "sites/s1"}, catalogue={})
+    onto_nothing = engine.remap_edge("located_in_zone", {"_from": "sites/s1", "_to": "hardiness_zones/z"}, catalogue={})
 
     assert inside == {
         "_from": f"sites/{engine.mapping['sites']['s1']}",
         "_to": f"locations/{engine.mapping['locations']['l1']}",
     }
     assert onto_tenant is not None and onto_tenant["_from"] == f"tenants/{TARGET}"
-    assert onto_account is None
+    assert onto_nothing is None
 
 
 class TestTheArchiveFormat:

@@ -506,6 +506,19 @@ class TenantExportEngine:
         "has_harvest_indicator": ("species", "harvest_indicators"),
     }
 
+    #: Edges that may run from a **shared** row to one of the garden, each with the reason no other garden sees it
+    #: (F-62). Any other edge that starts outside the archive is refused: what starts at a shared row is read as part
+    #: of it, in every garden of the target.
+    FROM_A_SHARED_ROW: dict[str, str] = {
+        "has_cultivar": "a garden's own cultivar of a shared species; cultivars are read by species_key and garden",
+        "compatible_with": "a shared species beside an own one; the neighbours are filtered by the reader's garden",
+        "incompatible_with": "a shared species beside an own one; the neighbours are filtered by the reader's garden",
+        "fert_incompatible": "a shared product beside an own one; the partner is filtered by the reader's garden, and "
+        "without it the garden would mix what precipitates",
+        "has_stock": "the garden's stock of a shared product; stocks are read by fertilizer_key and garden",
+        "mixed_into": "the garden's tank fill mixed by a shared plan; nothing reads the edge from the plan",
+    }
+
     #: Edge collections whose ``_to`` only says what a row was copied from: a missing one leaves the edge out instead of
     #: refusing the archive, like the *provenance* field beside it (``nutrient_plans.cloned_from_key``, F-61).
     PROVENANCE_EDGES: frozenset[str] = frozenset({"cloned_from"})
@@ -861,6 +874,17 @@ class TenantExportEngine:
         prefix = "planting_runs/"
         return {f"{RUN_HISTORY_OWNER}/{i.removeprefix(prefix)}" for i in exported_ids if i.startswith(prefix)}
 
+    @staticmethod
+    def edge_to_parent(collection: str) -> tuple[str, str] | None:
+        """``(edge collection, parent collection)`` the app reads a row below a species by, if it is one (F-62)."""
+        for entry in TenantErasureEngine.INVENTORY:
+            if entry.collection == collection and entry.only_through_parents:
+                (parent,) = entry.parents
+                ends = (parent.collection, collection)
+                (edge,) = [name for name, pair in TenantExportEngine.OWN_SPECIES_EDGES.items() if pair == ends]
+                return edge, parent.collection
+        return None
+
     @classmethod
     def global_catalogues(cls) -> frozenset[str]:
         """Collections whose every row is global (declared so by the tenant-erasure inventory)."""
@@ -911,6 +935,9 @@ class TenantExportEngine:
         for edge, ends in cls.OWN_SPECIES_EDGES.items():
             if edge not in cls.IMPORTABLE_EDGES or not set(ends) <= exported:
                 raise ValueError(f"edge {edge}: its ends {ends} are not carried by the archive")
+        for edge in cls.FROM_A_SHARED_ROW:
+            if edge not in cls.IMPORTABLE_EDGES or edge in cls.OWN_SPECIES_EDGES:
+                raise ValueError(f"edge {edge}: no edge a garden's row may be reached by from a shared one")
         for attribute, target in cls.EDGE_KEY_ATTRIBUTES.items():
             if target not in exported:
                 raise ValueError(f"edge attribute {attribute}: '{target}' is not carried by the archive")
