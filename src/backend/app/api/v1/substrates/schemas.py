@@ -2,7 +2,9 @@ from datetime import date, datetime
 
 from pydantic import BaseModel, Field
 
+from app.api.mapping import as_strict_as
 from app.common.enums import BufferCapacity, IrrigationStrategy, SubstrateType, WaterRetention
+from app.domain.models.substrate import Substrate
 
 
 class MixComponentRequest(BaseModel):
@@ -46,6 +48,8 @@ class SubstrateCreate(BaseModel):
     particle_size_mm: float | None = Field(default=None, ge=0)
     bulk_density_g_per_l: float | None = Field(default=None, ge=0)
     irrigation_strategy: IrrigationStrategy | None = None
+
+    _model_rules = as_strict_as(Substrate)
 
 
 class SubstrateResponse(BaseModel):

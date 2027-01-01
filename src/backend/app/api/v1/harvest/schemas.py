@@ -2,6 +2,9 @@ from datetime import date, datetime
 
 from pydantic import BaseModel, Field
 
+from app.api.mapping import as_strict_as
+from app.domain.models.harvest import HarvestBatch, HarvestIndicator, HarvestObservation, QualityAssessment, YieldMetric
+
 
 class HarvestIndicatorCreate(BaseModel):
     indicator_type: str
@@ -11,6 +14,8 @@ class HarvestIndicatorCreate(BaseModel):
     reliability_score: float = 0.5
     species_key: str | None = None
     description: str | None = None
+
+    _model_rules = as_strict_as(HarvestIndicator)
 
 
 class HarvestIndicatorResponse(BaseModel):
@@ -35,6 +40,8 @@ class ObservationCreate(BaseModel):
     photo_refs: list[str] = Field(default_factory=list)
     notes: str | None = None
 
+    _model_rules = as_strict_as(HarvestObservation)
+
 
 class ObservationResponse(BaseModel):
     key: str
@@ -58,6 +65,8 @@ class HarvestBatchCreate(BaseModel):
     estimated_dry_weight_g: float | None = None
     harvester: str = ""
     notes: str | None = None
+
+    _model_rules = as_strict_as(HarvestBatch)
 
 
 class HarvestBatchUpdate(BaseModel):
@@ -115,6 +124,8 @@ class QualityAssessmentCreate(BaseModel):
     defects: list[str] = Field(default_factory=list)
     notes: str | None = None
 
+    _model_rules = as_strict_as(QualityAssessment)
+
 
 class QualityAssessmentResponse(BaseModel):
     key: str
@@ -138,6 +149,8 @@ class YieldMetricCreate(BaseModel):
     total_yield_g: float = 0
     trim_waste_percent: float = 0
     usable_yield_g: float = 0
+
+    _model_rules = as_strict_as(YieldMetric)
 
 
 class YieldMetricResponse(BaseModel):

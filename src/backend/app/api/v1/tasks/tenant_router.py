@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, Path, Query, Request, Response
 from app.api.mapping import to_response
 from app.api.v1.auth.router import limiter, user_rate_limit_key
 from app.api.v1.tasks.schemas import (
+    ACTIVITY_TO_TASK_CATEGORY,
     BatchAssignRequest,
     BatchDeleteRequest,
     BatchReopenRequest,
@@ -88,19 +89,6 @@ def _task_response(t: Task) -> TaskResponse:
 
 def _we_response(we) -> WorkflowExecutionResponse:
     return to_response(we, WorkflowExecutionResponse)
-
-
-_ACTIVITY_TO_TASK_CATEGORY: dict[str, str] = {
-    "training_hst": "training",
-    "training_lst": "training",
-    "pruning": "pruning",
-    "ausgeizen": "ausgeizen",
-    "transplant": "transplant",
-    "harvest_prep": "harvest",
-    "propagation": "maintenance",
-    "inspection": "observation",
-    "general": "maintenance",
-}
 
 
 # ── Workflow Templates ──
@@ -341,8 +329,8 @@ def create_task_template(
     """Create a task template."""
     data = body.model_dump()
     cat = data.get("category", "")
-    if cat in _ACTIVITY_TO_TASK_CATEGORY:
-        data["category"] = _ACTIVITY_TO_TASK_CATEGORY[cat]
+    if cat in ACTIVITY_TO_TASK_CATEGORY:
+        data["category"] = ACTIVITY_TO_TASK_CATEGORY[cat]
     tt = TaskTemplate(**data)
     created = service.create_task_template(tt, tenant_key=ctx.tenant_key)
     return _tt_response(created)

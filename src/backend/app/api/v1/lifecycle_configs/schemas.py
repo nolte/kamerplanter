@@ -2,7 +2,9 @@ from datetime import datetime
 
 from pydantic import BaseModel, Field, computed_field
 
+from app.api.mapping import as_strict_as
 from app.common.enums import CycleType, FloweringStrategy, GrowthDeterminacy, PhotoperiodType
+from app.domain.models.lifecycle import LifecycleConfig
 
 
 class LifecycleCreate(BaseModel):
@@ -35,6 +37,8 @@ class LifecycleCreate(BaseModel):
         "binding untouched; it is never cleared by omission. Discover keys with "
         "GET /api/v1/phase-sequences.",
     )
+
+    _model_rules = as_strict_as(LifecycleConfig)
 
 
 class LifecycleResponse(BaseModel):

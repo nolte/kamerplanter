@@ -7,6 +7,7 @@ from typing import Any, Literal, Self
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from pydantic.config import JsonDict
 
+from app.api.mapping import as_strict_as
 from app.api.v1.attachments.schemas import ThumbnailUris
 from app.api.v1.care_events.schemas import CareEventResponse, care_event_to_response
 from app.common.enums import (
@@ -49,7 +50,13 @@ from app.domain.models.geometry import BedFrameGeometry, Geometry
 from app.domain.models.nutrient_hint import NUTRIENT_HINT_REASONS, NutrientHint, NutrientHintReason
 from app.domain.models.planting_reservation import PlantingRow, QuickPlantingInput
 from app.domain.models.planting_run import MAX_EDGE_MARGIN_CM, MAX_SPACING_CM, MIN_SPACING_CM, check_row_assignment
-from app.domain.models.site import MAX_PHOTO_REF_LENGTH, MAX_PHOTOS_PER_LOCATION, LocationLighting, SiteConditions
+from app.domain.models.site import (
+    MAX_PHOTO_REF_LENGTH,
+    MAX_PHOTOS_PER_LOCATION,
+    Location,
+    LocationLighting,
+    SiteConditions,
+)
 from app.domain.models.tent_hint import MAX_NAMED_UNKNOWN_PLANTS, TentHint, TentHintCode, TentHintSeverity
 from app.domain.services.bed_history_service import BedHistoryItem
 from app.domain.services.plant_state_service import PlantStateEntry, SownSlotSource
@@ -83,6 +90,8 @@ class LocationCreate(BaseModel):
             "refused. On `PUT`, leave the key out to keep the stored value."
         ),
     )
+
+    _model_rules = as_strict_as(Location)
 
 
 class SoilProfileSchema(BaseModel):

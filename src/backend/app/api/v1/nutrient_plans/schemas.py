@@ -5,7 +5,9 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.api.mapping import as_strict_as
 from app.common.enums import DataOrigin, PlanTimeBase, SubstrateType
+from app.domain.models.nutrient_plan import NutrientPlan, NutrientPlanPhaseEntry
 
 # ── WateringSchedule schema ─────────────────────────────────────────
 
@@ -119,6 +121,8 @@ class NutrientPlanCreate(BaseModel):
         }
     )
 
+    _model_rules = as_strict_as(NutrientPlan)
+
 
 class NutrientPlanUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=200)
@@ -208,6 +212,8 @@ class PhaseEntryCreate(BaseModel):
     delivery_channels: list[DeliveryChannelSchema] = Field(default_factory=list)
     watering_schedule_override: WateringScheduleSchema | None = None
     water_mix_ratio_ro_percent: int | None = Field(default=None, ge=0, le=100)
+
+    _model_rules = as_strict_as(NutrientPlanPhaseEntry, lambda _: {"plan_key": "path"})
 
 
 class PhaseEntryUpdate(BaseModel):

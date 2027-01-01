@@ -2,7 +2,9 @@ from datetime import datetime
 
 from pydantic import BaseModel, Field
 
+from app.api.mapping import as_strict_as
 from app.common.enums import PhotoperiodSource
+from app.domain.models.phase import NutrientProfile, RequirementProfile
 
 
 class RequirementProfileCreate(BaseModel):
@@ -27,6 +29,8 @@ class RequirementProfileCreate(BaseModel):
     )
     irrigation_volume_ml_per_plant: int = Field(default=250, ge=0)
 
+    _model_rules = as_strict_as(RequirementProfile)
+
 
 class RequirementProfileResponse(RequirementProfileCreate):
     key: str
@@ -50,6 +54,8 @@ class NutrientProfileCreate(BaseModel):
     calcium_ppm: int | None = Field(default=None, ge=0)
     magnesium_ppm: int | None = Field(default=None, ge=0)
     micro_nutrients: dict[str, int] = Field(default_factory=dict)
+
+    _model_rules = as_strict_as(NutrientProfile)
 
 
 class NutrientProfileResponse(NutrientProfileCreate):

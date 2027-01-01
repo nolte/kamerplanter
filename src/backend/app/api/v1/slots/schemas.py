@@ -3,10 +3,12 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.api.mapping import as_strict_as
 from app.common.enums import GeometrySource, SlotRole
 from app.domain.models.garden_plan import SlotBatchRequest, SlotPatch
 from app.domain.models.geometry import BedFrameGeometry
 from app.domain.models.planting_reservation import SlotThinningInput
+from app.domain.models.site import Slot
 
 __all__ = [
     "ManualAdjacencyRequest",
@@ -26,6 +28,8 @@ class SlotCreate(BaseModel):
     slot_id: str
     location_key: str
     capacity_plants: int = Field(default=1, ge=1, le=20)
+
+    _model_rules = as_strict_as(Slot)
 
 
 class SlotResponse(BaseModel):

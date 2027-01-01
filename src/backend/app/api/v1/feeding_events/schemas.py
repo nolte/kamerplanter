@@ -2,6 +2,9 @@ from datetime import datetime
 
 from pydantic import BaseModel, Field, field_validator
 
+from app.api.mapping import as_strict_as
+from app.domain.models.feeding_event import FeedingEvent
+
 # ── FeedingEvent schemas ────────────────────────────────────────────
 
 
@@ -25,6 +28,8 @@ class FeedingEventCreate(BaseModel):
     runoff_ph: float | None = Field(default=None, ge=0, le=14)
     runoff_volume_liters: float | None = Field(default=None, ge=0)
     notes: str | None = None
+
+    _model_rules = as_strict_as(FeedingEvent)
 
 
 class FeedingEventUpdate(BaseModel):

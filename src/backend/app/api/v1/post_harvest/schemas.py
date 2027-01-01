@@ -4,6 +4,9 @@ from datetime import datetime
 
 from pydantic import BaseModel, Field
 
+from app.api.mapping import as_strict_as
+from app.domain.models.post_harvest import StorageObservation
+
 
 class StartDryingRequest(BaseModel):
     harvest_batch_key: str
@@ -37,6 +40,9 @@ class ObservationCreate(BaseModel):
     defects_observed: list[str] = Field(default_factory=list)
     observer: str = ""
     notes: str | None = None
+
+    # The router refuses an unknown condition itself and names the field.
+    _model_rules = as_strict_as(StorageObservation, lambda _: {"visual_condition": None, "aroma_quality": None})
 
 
 class PostHarvestBatchResponse(BaseModel):

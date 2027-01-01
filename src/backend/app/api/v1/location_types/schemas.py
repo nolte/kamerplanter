@@ -2,6 +2,9 @@ from datetime import datetime
 
 from pydantic import BaseModel, Field
 
+from app.api.mapping import as_strict_as
+from app.domain.models.location_type import LocationType
+
 
 class LocationTypeCreate(BaseModel):
     name: str
@@ -12,6 +15,8 @@ class LocationTypeCreate(BaseModel):
     supports_layout: bool = False
     sort_order: int = 0
     description: str | None = None
+
+    _model_rules = as_strict_as(LocationType)
 
 
 class LocationTypeUpdate(BaseModel):
@@ -33,6 +38,8 @@ class LocationTypeUpdate(BaseModel):
     )
     sort_order: int = 0
     description: str | None = None
+
+    _model_rules = as_strict_as(LocationType)
 
 
 class LocationTypeResponse(BaseModel):

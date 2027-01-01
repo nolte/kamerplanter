@@ -4,6 +4,7 @@ from datetime import datetime
 
 from pydantic import BaseModel, Field, model_validator
 
+from app.api.mapping import as_strict_as
 from app.common.enums import (
     FrostTolerance,
     HardinessRating,
@@ -13,6 +14,7 @@ from app.common.enums import (
     WinterQuarterLight,
     WinterWatering,
 )
+from app.domain.models.overwintering_profile import OverwinteringProfile
 
 
 class OverwinteringProfileCreate(BaseModel):
@@ -43,6 +45,8 @@ class OverwinteringProfileCreate(BaseModel):
         if self.tuber_status is not None and self.hardiness_rating != HardinessRating.DIG_AND_STORE:
             raise ValueError("tuber_status is only valid when hardiness_rating is 'dig_and_store'.")
         return self
+
+    _model_rules = as_strict_as(OverwinteringProfile)
 
 
 class OverwinteringProfileUpdate(BaseModel):

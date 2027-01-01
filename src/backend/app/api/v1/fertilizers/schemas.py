@@ -2,7 +2,9 @@ from datetime import date, datetime
 
 from pydantic import BaseModel, Field
 
+from app.api.mapping import as_strict_as
 from app.common.enums import DataOrigin, PlanTimeBase
+from app.domain.models.fertilizer import Fertilizer, FertilizerStock
 
 # ── Fertilizer schemas ──────────────────────────────────────────────
 
@@ -29,6 +31,8 @@ class FertilizerCreate(BaseModel):
     dilution_ratio: str | None = Field(default=None, pattern=r"^\d+:\d+$")
     nutrient_release_speed: str | None = None
     notes: str | None = None
+
+    _model_rules = as_strict_as(Fertilizer)
 
 
 class FertilizerUpdate(BaseModel):
@@ -94,6 +98,8 @@ class StockCreate(BaseModel):
     expiry_date: date | None = None
     batch_number: str = ""
     cost_per_liter: float | None = Field(default=None, ge=0)
+
+    _model_rules = as_strict_as(FertilizerStock, lambda _: {"fertilizer_key": "path"})
 
 
 class StockUpdate(BaseModel):

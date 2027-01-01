@@ -13,12 +13,14 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from app.api.mapping import as_strict_as
 from app.common.enums import GardenObjectType
 from app.domain.models.garden_object import (
     GardenObject,
     GardenObjectProps,
     fill_props_discriminator,
 )
+from app.domain.models.garden_plan import CreateGardenObjectData
 from app.domain.models.geometry import Geometry
 
 
@@ -52,6 +54,8 @@ class GardenObjectCreate(BaseModel):
     @classmethod
     def fill_props_discriminator(cls, data: Any) -> Any:
         return fill_props_discriminator(data)
+
+    _model_rules = as_strict_as(CreateGardenObjectData)
 
 
 class GardenObjectResponse(BaseModel):

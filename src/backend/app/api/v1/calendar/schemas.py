@@ -13,7 +13,9 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, BeforeValidator, Field
 
+from app.api.mapping import as_strict_as
 from app.common.enums import CalendarEventCategory
+from app.domain.models.calendar import CalendarFeed
 
 
 def _split_category_filter(value: object) -> object:
@@ -79,6 +81,8 @@ class CalendarFeedCreateRequest(BaseModel):
         default_factory=CalendarFeedFiltersSchema,
     )
 
+    _model_rules = as_strict_as(CalendarFeed)
+
 
 class CalendarFeedUpdateRequest(BaseModel):
     name: str = Field(min_length=1, max_length=200)
@@ -86,6 +90,8 @@ class CalendarFeedUpdateRequest(BaseModel):
         default_factory=CalendarFeedFiltersSchema,
     )
     is_active: bool = True
+
+    _model_rules = as_strict_as(CalendarFeed)
 
 
 class CalendarFeedResponse(BaseModel):

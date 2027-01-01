@@ -2,7 +2,9 @@ from datetime import datetime
 
 from pydantic import BaseModel, Field
 
+from app.api.mapping import as_strict_as
 from app.common.enums import DataOrigin, DtmReference, PlantTrait, SeedType
+from app.domain.models.species import Cultivar
 
 
 class CultivarCreate(BaseModel):
@@ -30,6 +32,8 @@ class CultivarCreate(BaseModel):
     bearing_start_year_max: int | None = Field(default=None, ge=1, le=20)
     disease_resistances: list[str] = Field(default_factory=list)
     phase_watering_overrides: dict[str, int] | None = None
+
+    _model_rules = as_strict_as(Cultivar, lambda _: {"species_key": "path"})
 
 
 class CultivarResponse(BaseModel):
