@@ -115,13 +115,13 @@ class PlantIdentityService:
             PlantIdentityLimitReachedError: the garden's quota is used up.
         """
         plant = self._own_plant(plant_key, tenant_key)
-        language = values.get("language") or actor.locale
+        language = values.get("language") or PlantIdentityEngine.language_of(actor.locale)
         common_name = self._common_name(plant.species_key, tenant_key, language)
         base: dict[str, Any] = {
             "tenant_key": tenant_key,
             "plant_instance_key": plant_key,
             "created_by": actor.key,
-            "display_name": ((plant.plant_name or "").strip() or common_name or plant.instance_id)[:60],
+            "display_name": PlantIdentityEngine.first_name(plant.plant_name, common_name, plant.instance_id),
             "since_date": plant.planted_on,
             "language": language,
             **{name: value for name, value in values.items() if name != "public_slug"},
@@ -276,6 +276,7 @@ class PlantIdentityService:
     def _restriction(self, row: IdentityRow) -> VisibilityRestriction | None:
         return PlantIdentityEngine.restriction(
             row.scientific_name,
+            row.other_names,
             allow_regulated=self._allow_regulated,
             public_profiles_enabled=self._public_profiles_enabled,
         )

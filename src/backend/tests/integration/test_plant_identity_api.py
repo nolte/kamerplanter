@@ -138,6 +138,37 @@ def test_the_name_of_the_plant_comes_before_the_one_of_its_species(db) -> None:
     assert (body["display_name"], body["public_slug"]) == ("Mona", "mona-fensterblatt")
 
 
+@pytest.mark.parametrize(
+    ("locale", "language"),
+    [
+        ("de_DE", "de-DE"),
+        ("DE", "de"),
+        ("en-GB", "en-GB"),
+        (" en ", "en"),
+        ("german", "de"),
+        ("", "de"),
+        ("e", "de"),
+        ("zh_Hant_TW", "zh-Hant-TW"),
+        ("en-" + "x" * 50, "de"),
+    ],
+)
+def test_the_language_of_an_account_is_free_text_and_never_an_error(db, locale, language) -> None:
+    garden = Garden(db, user=PERSON.model_copy(update={"locale": locale}))
+    created = garden.call("POST", "p1")
+    assert (created.status_code, created.json()["language"]) == (201, language)
+    assert garden.suggest(display_name="Mona").status_code == 200
+
+
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [("Mona\u202eanoM", "Mona anoM"), ("Mona\nLisa", "Mona Lisa"), ("\u200e", "Fensterblatt"), ("x" * 90, "x" * 60)],
+)
+def test_the_name_of_a_plant_is_free_text_and_never_an_error(db, name, expected) -> None:
+    db.collection(col.PLANT_INSTANCES).update({"_key": "p1", "plant_name": name})
+    created = Garden(db).call("POST", "p1")
+    assert (created.status_code, created.json()["display_name"]) == (201, expected)
+
+
 def test_a_second_profile_for_the_same_plant_is_refused(db) -> None:
     garden = Garden(db)
     garden.call("POST", "p1")
@@ -467,7 +498,16 @@ def test_cannabis_stays_in_its_garden_by_genus(db) -> None:
     assert Garden(db, public=True, regulated=True).call("PUT", "c1", "/visibility", visibility="public").is_success
 
 
-@pytest.mark.parametrize("later", ["the plant gets another species", "the species is renamed", "the species is gone"])
+@pytest.mark.parametrize(
+    "later",
+    [
+        "the plant gets another species",
+        "the species is renamed",
+        "a common name says it",
+        "a synonym says it",
+        "the species is gone",
+    ],
+)
 def test_a_shown_profile_is_hidden_when_its_plant_turns_out_to_be_cannabis(db, later) -> None:
     garden = Garden(db, public=True)
     garden.call("POST", "p1")
@@ -476,6 +516,10 @@ def test_a_shown_profile_is_hidden_when_its_plant_turns_out_to_be_cannabis(db, l
         db.collection(col.PLANT_INSTANCES).update({"_key": "p1", "species_key": "hemp"})
     elif later == "the species is renamed":
         db.collection(col.SPECIES).update({"_key": "monstera", "scientific_name": "× Cannabis ruderalis"})
+    elif later == "a common name says it":
+        db.collection(col.SPECIES).update({"_key": "monstera", "common_names": ["Hanf"]})
+    elif later == "a synonym says it":
+        db.collection(col.SPECIES).update({"_key": "monstera", "synonyms": ["Cannabis sativa"]})
     else:
         db.collection(col.SPECIES).delete("monstera")
     body = garden.call("GET", "p1").json()

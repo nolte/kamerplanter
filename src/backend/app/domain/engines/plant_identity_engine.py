@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import re
 import secrets
-from collections.abc import Collection, Iterator, Mapping
+import unicodedata
+from collections.abc import Collection, Iterable, Iterator, Mapping
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -24,9 +25,13 @@ from app.common.exceptions import (
     IdentitySlugReservedError,
     IdentitySlugTakenError,
 )
-from app.domain.calculators.scientific_name import normalize_scientific_name
+from app.common.locale import DEFAULT_LOCALE
+from app.common.text import without_hidden_characters
 from app.domain.engines.tenant_engine import TenantEngine
 from app.domain.models.plant_identity import (
+    DISPLAY_NAME_MAX_LENGTH,
+    LANGUAGE_MAX_LENGTH,
+    LANGUAGE_PATTERN,
     SLUG_MAX_LENGTH,
     SLUG_MIN_LENGTH,
     SLUG_PATTERN,
@@ -114,6 +119,17 @@ _USER_TRANSITIONS: Mapping[IdentityStatus, frozenset[IdentityStatus]] = {
     IdentityStatus.PAUSED: frozenset({IdentityStatus.ACTIVE, IdentityStatus.ARCHIVED}),
     IdentityStatus.ARCHIVED: frozenset({IdentityStatus.ACTIVE}),
 }
+
+#: §17.5 — what cannabis is called, and the species that "C." may stand for.
+_HEMP = frozenset({"hanf", "hemp"})
+_CANNABIS = _HEMP | {"cannabis", "marihuana", "marijuana"}
+_CANNABIS_SPECIES = frozenset({"sativa", "indica", "ruderalis"})
+
+
+def _words(name: str) -> list[str]:
+    """The runs of letters in ``name``, without accents and without characters nobody sees."""
+    plain = "".join(c for c in unicodedata.normalize("NFKD", name) if unicodedata.category(c) not in ("Cf", "Mn"))
+    return re.findall(r"[^\W\d_]+", plain.casefold())
 
 
 class PlantIdentityEngine:
@@ -204,6 +220,20 @@ class PlantIdentityEngine:
 
     # ── Fields ────────────────────────────────────────────────────────
 
+    @staticmethod
+    def language_of(locale: str) -> str:
+        """The language of an account as a language tag. An account holds free text: ``de_DE``, ``DE``, ``german``."""
+        primary, hyphen, rest = locale.strip().replace("_", "-").partition("-")
+        tag = primary.lower() + hyphen + rest
+        fits = re.fullmatch(LANGUAGE_PATTERN, tag) and len(tag) <= LANGUAGE_MAX_LENGTH
+        return tag if fits else DEFAULT_LOCALE
+
+    @staticmethod
+    def first_name(*names: str | None) -> str:
+        """The first of ``names`` that can name a profile. They come from other records, which hold any text."""
+        usable = (without_hidden_characters(name or "").strip()[:DISPLAY_NAME_MAX_LENGTH] for name in names)
+        return next(filter(None, usable), "")
+
     @classmethod
     def change_fields(cls, identity: PlantIdentity, values: Mapping[str, Any]) -> IdentityChange:
         """Set exactly ``values``; the audit names the fields that differ, not what they say."""
@@ -215,16 +245,27 @@ class PlantIdentityEngine:
     # ── Visibility ────────────────────────────────────────────────────
 
     @staticmethod
-    def is_regulated(scientific_name: str | None) -> bool:
-        """Cannabis by genus (§17.5). A species that cannot be read is not shown to anybody either."""
-        words = [word for word in normalize_scientific_name(scientific_name or "").split() if word != "x"]
-        return not words or words[0] == "cannabis"
+    def is_regulated(scientific_name: str | None, other_names: Iterable[str] = ()) -> bool:
+        """Cannabis by its names (§17.5). In doubt yes: a species without a readable name is not shown either."""
+        words = [word for word in _words(scientific_name or "") if word != "x"]
+        if not words or _CANNABIS & set(words) or (words[0] == "c" and words[1:2] and words[1] in _CANNABIS_SPECIES):
+            return True
+        # "Sunn hemp" and "Hanf-Palme" are other plants: as a common name these two count only on their own.
+        return any(
+            (_CANNABIS - _HEMP) & set(known) or (len(known) == 1 and known[0] in _HEMP)
+            for known in map(_words, other_names)
+        )
 
     @classmethod
     def restriction(
-        cls, scientific_name: str | None, *, allow_regulated: bool, public_profiles_enabled: bool
+        cls,
+        scientific_name: str | None,
+        other_names: Iterable[str],
+        *,
+        allow_regulated: bool,
+        public_profiles_enabled: bool,
     ) -> VisibilityRestriction | None:
-        if not allow_regulated and cls.is_regulated(scientific_name):
+        if not allow_regulated and cls.is_regulated(scientific_name, other_names):
             return VisibilityRestriction.REGULATED_SPECIES
         return None if public_profiles_enabled else VisibilityRestriction.PUBLIC_PROFILES_DISABLED
 

@@ -2,9 +2,33 @@
 
 import html
 import re
+import unicodedata
+from typing import Final
 
 _TAG_RE = re.compile(r"<[^>]+>")
 _WS_RE = re.compile(r"\s+")
+
+#: Format characters that turn the reading order of a text (bidi embeddings, overrides and isolates). A text with
+#: one of them could show other text than it stores (a reversed name), so it is refused like a control character.
+BIDI_FORMAT_CHARS: Final = frozenset("\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069\u200e\u200f\u061c")
+
+
+def hidden_character(line: str) -> str | None:
+    """The first character that has no place in one line of text, or ``None``.
+
+    ``Cc`` holds LF/CR/TAB, ``Zl``/``Zp`` the Unicode separators; the other controls and the bidi format characters
+    are in here for what they could hide.
+    """
+    return next(filter(_is_hidden, line), None)
+
+
+def without_hidden_characters(line: str) -> str:
+    """``line`` with a space for each of them: for a text that is taken over, not typed into the field."""
+    return "".join(" " if _is_hidden(char) else char for char in line)
+
+
+def _is_hidden(char: str) -> bool:
+    return unicodedata.category(char) in {"Cc", "Zl", "Zp"} or char in BIDI_FORMAT_CHARS
 
 
 def strip_html(value: str | None) -> str | None:

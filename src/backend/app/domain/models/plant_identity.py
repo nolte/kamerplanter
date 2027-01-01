@@ -5,7 +5,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Annotated, Self
-from urllib.parse import urlsplit
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
@@ -20,6 +19,8 @@ from app.common.enums import (
     SocialAuditAction,
     VisibilityRestriction,
 )
+from app.common.link_url import link_url_error
+from app.common.text import hidden_character
 from app.common.types import PlantIdentityKey, PlantInstanceKey, SocialAuditEventKey, TenantKey, UserKey
 
 SLUG_MIN_LENGTH = 3
@@ -29,34 +30,49 @@ SLUG_PATTERN = r"^[a-z0-9]+(?:-[a-z0-9]+)*$"
 
 #: BCP-47: a language, optionally followed by script, region or variant.
 LANGUAGE_PATTERN = r"^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$"
+LANGUAGE_MAX_LENGTH = 35
+DISPLAY_NAME_MAX_LENGTH = 60
 
 MAX_LINKS = 4
 
 
-def _https_only(url: str) -> str:
-    parts = urlsplit(url)
-    if parts.scheme != "https" or not parts.hostname or parts.username is not None or parts.password is not None:
-        raise ValueError("A link must be an https address without a user name.")
+def _link(url: str) -> str:
+    if (error := link_url_error(url)) is not None:
+        raise ValueError(error)
     return url
 
 
-def _line(max_length: int) -> StringConstraints:
+def _nothing_hidden(line: str) -> str:
+    if (hidden := hidden_character(line)) is not None:
+        raise ValueError(f"This is text without control characters (U+{ord(hidden):04X}).")
+    return line
+
+
+def _lines(text: str) -> str:
+    lines = text.replace("\r\n", "\n")
+    for line in lines.split("\n"):
+        _nothing_hidden(line)
+    return lines
+
+
+def _text(max_length: int) -> StringConstraints:
     return StringConstraints(strip_whitespace=True, min_length=1, max_length=max_length)
 
 
-DisplayName = Annotated[str, _line(60)]
-Bio = Annotated[str, _line(500)]
-AmbienceText = Annotated[str, _line(80)]
-OriginText = Annotated[str, _line(120)]
-LocationLabel = Annotated[str, _line(100)]
-LanguageTag = Annotated[str, StringConstraints(pattern=LANGUAGE_PATTERN, max_length=35)]
-HttpsUrl = Annotated[str, StringConstraints(strip_whitespace=True, max_length=500), AfterValidator(_https_only)]
+_ONE_LINE = AfterValidator(_nothing_hidden)
+DisplayName = Annotated[str, _text(DISPLAY_NAME_MAX_LENGTH), _ONE_LINE]
+Bio = Annotated[str, _text(500), AfterValidator(_lines)]
+AmbienceText = Annotated[str, _text(80), _ONE_LINE]
+OriginText = Annotated[str, _text(120), _ONE_LINE]
+LocationLabel = Annotated[str, _text(100), _ONE_LINE]
+LanguageTag = Annotated[str, StringConstraints(pattern=LANGUAGE_PATTERN, max_length=LANGUAGE_MAX_LENGTH)]
+HttpsUrl = Annotated[str, StringConstraints(strip_whitespace=True, max_length=500), AfterValidator(_link)]
 
 
 class IdentityLink(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    label: Annotated[str, _line(60)] = Field(description="What the link is called on the profile.")
+    label: Annotated[str, _text(60), _ONE_LINE] = Field(description="What the link is called on the profile.")
     url: HttpsUrl = Field(description="An `https` address.")
 
 
@@ -186,6 +202,8 @@ class IdentityRow:
 
     identity: PlantIdentity
     scientific_name: str | None
+    #: Its common names and synonyms.
+    other_names: tuple[str, ...] = ()
     plant_removed: bool = False
 
 

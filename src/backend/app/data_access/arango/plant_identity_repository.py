@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Collection
+from dataclasses import replace
 from datetime import datetime, timedelta
 from typing import Any, cast
 
@@ -34,6 +35,7 @@ _WITH_PLANT = f"""
   RETURN {{
     identity: i,
     scientific_name: species.scientific_name,
+    other_names: APPEND(species.common_names || [], species.synonyms || []),
     plant_removed: plant == null OR plant.removed_on != null
   }}
 """
@@ -192,7 +194,7 @@ class ArangoPlantIdentityRepository(IPlantIdentityRepository):
             if row is None:
                 raise IdentityMissingError
             written = store_change(txn, stored, change(row), now=now_utc(), actor_key=actor_key)
-        return IdentityRow(PlantIdentity.model_validate(written), row.scientific_name, row.plant_removed)
+        return replace(row, identity=PlantIdentity.model_validate(written))
 
     def purge_addresses(self, *, now: datetime) -> tuple[int, int]:
         identities: dict[str, Any] = {"@identities": col.PLANT_IDENTITIES}
@@ -247,5 +249,6 @@ def _row(found: dict[str, Any]) -> IdentityRow:
     return IdentityRow(
         identity=PlantIdentity.model_validate(found["identity"]),
         scientific_name=found["scientific_name"],
+        other_names=tuple(found["other_names"]),
         plant_removed=found["plant_removed"],
     )
