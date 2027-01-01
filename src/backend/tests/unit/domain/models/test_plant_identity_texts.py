@@ -23,7 +23,9 @@ HIDDEN = ["\x00", "\x1b", "\x7f", "\x85", "\u2028", "\u2029", "\u202e", "\u2066"
 
 
 @pytest.mark.parametrize("hidden", [*HIDDEN, "\n", "\t"], ids=ascii)
-@pytest.mark.parametrize("line", [DisplayName, AmbienceText, OriginText, LocationLabel], ids=str)
+@pytest.mark.parametrize(
+    "line", [DisplayName, AmbienceText, OriginText, LocationLabel], ids=["name", "ambience", "origin", "location"]
+)
 def test_a_line_holds_no_character_that_hides_or_turns_the_text(line, hidden) -> None:
     with pytest.raises(ValidationError):
         TypeAdapter(line).validate_python(f"Mona{hidden}anoM")
