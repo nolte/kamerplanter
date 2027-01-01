@@ -458,8 +458,8 @@ describe('TenantImportStatusCard (REQ-056 §8.4, #2138)', () => {
     ['species', 'Aktualisiere diese Installation'],
     ['fertilizers', 'Aktualisiere diese Installation'],
     ['starter_kits', 'Aktualisiere diese Installation'],
-    ['task_templates', 'lösche dort die offenen Aufgaben'],
-    ['workflow_templates', 'lösche dort die offenen Aufgaben'],
+    ['task_templates', 'lösche dann nichts'],
+    ['workflow_templates', 'lösche dann nichts'],
     ['nutrient_plans', 'klone dort den Plan'],
   ])('asks to create a missing entry only where that helps: %s (F-57)', async (catalogue, text) => {
     getImport.mockResolvedValue(
