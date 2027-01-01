@@ -9,6 +9,10 @@ from app.domain.models.planting_run import PlantDraft, PlantingRun, PlantingRunE
 
 
 class IPlantingRunRepository(IStoredOwner):
+    def stored_entry_run(self, key: str) -> str | None:
+        """The ``run_key`` stored on a run entry, also of one that no longer satisfies its model."""
+        return None
+
     # ── Run CRUD ──────────────────────────────────────────────────────
 
     @abstractmethod

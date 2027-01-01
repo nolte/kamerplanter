@@ -7,6 +7,10 @@ from app.domain.models.nutrient_plan import NutrientPlan, NutrientPlanPhaseEntry
 
 
 class INutrientPlanRepository(IStoredOwner):
+    def stored_phase_entry_plan(self, key: str) -> str | None:
+        """The ``plan_key`` stored on a phase entry; an entry names no tenant, its plan does."""
+        return None
+
     # ── Plan CRUD ────────────────────────────────────────────────────
 
     @abstractmethod

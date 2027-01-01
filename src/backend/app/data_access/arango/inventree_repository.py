@@ -20,6 +20,7 @@ from app.common.exceptions import NotFoundError
 from app.data_access.arango import collections as col
 from app.data_access.arango.base_repository import BaseArangoRepository
 from app.data_access.arango.collection_entity_names import entity_name_for_collection
+from app.domain.interfaces.stored_owner import IStoredOwner
 from app.domain.models.inventree import (
     Equipment,
     InvenTreeConnection,
@@ -33,7 +34,7 @@ from app.domain.models.inventree import (
 _LINKABLE_COLLECTIONS = frozenset(c.value for c in LinkableEntityCollection)
 
 
-class ArangoInvenTreeRepository(BaseArangoRepository[InvenTreeConnection]):
+class ArangoInvenTreeRepository(BaseArangoRepository[InvenTreeConnection], IStoredOwner):
     """Repository for the InvenTree integration domain (all tenant-scoped)."""
 
     is_tenant_scoped = True
@@ -113,6 +114,10 @@ class ArangoInvenTreeRepository(BaseArangoRepository[InvenTreeConnection]):
 
     def get_reference(self, key: str) -> InvenTreeReference | None:
         return self._references.get_by_key(key)
+
+    def stored_reference_owner(self, key: str) -> str | None:
+        """:meth:`stored_owner` of a reference."""
+        return self._references.stored_owner(key)
 
     def get_reference_or_raise(self, key: str) -> InvenTreeReference:
         return self._references.get_or_raise(key)
@@ -273,6 +278,10 @@ class ArangoInvenTreeRepository(BaseArangoRepository[InvenTreeConnection]):
 
     def get_equipment(self, key: str) -> Equipment | None:
         return self._equipment.get_by_key(key)
+
+    def stored_equipment_owner(self, key: str) -> str | None:
+        """:meth:`stored_owner` of a piece of equipment."""
+        return self._equipment.stored_owner(key)
 
     def get_equipment_or_raise(self, key: str) -> Equipment:
         return self._equipment.get_or_raise(key)

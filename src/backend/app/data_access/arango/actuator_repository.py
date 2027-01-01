@@ -22,6 +22,7 @@ from arango.exceptions import DocumentRevisionError, DocumentUpdateError
 from app.common.exceptions import NotFoundError, WriteConflictError
 from app.data_access.arango import collections as col
 from app.data_access.arango.base_repository import BaseArangoRepository
+from app.domain.interfaces.stored_owner import IStoredOwner
 from app.domain.models.actuator import (
     Actuator,
     ControlEvent,
@@ -37,7 +38,7 @@ _WRITE_CONFLICT = 1200
 _NOT_FOUND = 1202
 
 
-class ArangoActuatorRepository(BaseArangoRepository[Actuator]):
+class ArangoActuatorRepository(BaseArangoRepository[Actuator], IStoredOwner):
     """Repository for the REQ-018 environment-control domain."""
 
     is_tenant_scoped = True
@@ -147,6 +148,10 @@ class ArangoActuatorRepository(BaseArangoRepository[Actuator]):
     def get_schedule(self, key: str) -> ControlSchedule | None:
         return self._schedules.get_by_key(key)
 
+    def stored_schedule_owner(self, key: str) -> str | None:
+        """:meth:`stored_owner` of a control schedule."""
+        return self._schedules.stored_owner(key)
+
     def get_schedule_or_raise(self, key: str) -> ControlSchedule:
         return self._schedules.get_or_raise(key)
 
@@ -206,6 +211,10 @@ class ArangoActuatorRepository(BaseArangoRepository[Actuator]):
 
     def get_rule(self, key: str) -> ControlRule | None:
         return self._rules.get_by_key(key)
+
+    def stored_rule_owner(self, key: str) -> str | None:
+        """:meth:`stored_owner` of a control rule."""
+        return self._rules.stored_owner(key)
 
     def get_rule_or_raise(self, key: str) -> ControlRule:
         return self._rules.get_or_raise(key)
@@ -282,6 +291,10 @@ class ArangoActuatorRepository(BaseArangoRepository[Actuator]):
     def complete_emergency_stop(self, key: str, fields: dict[str, Any]) -> EmergencyStop:
         """Record the outcome field by field, so it never touches a release."""
         return self._stops.update_fields(key, fields)
+
+    def stored_emergency_stop_owner(self, key: str) -> str | None:
+        """:meth:`stored_owner` of an emergency stop."""
+        return self._stops.stored_owner(key)
 
     def get_emergency_stop_or_raise(self, key: str) -> EmergencyStop:
         return self._stops.get_or_raise(key)
@@ -379,6 +392,10 @@ class ArangoActuatorRepository(BaseArangoRepository[Actuator]):
 
     def get_profile(self, key: str) -> PhaseControlProfile | None:
         return self._profiles.get_by_key(key)
+
+    def stored_profile_owner(self, key: str) -> str | None:
+        """:meth:`stored_owner` of a control profile."""
+        return self._profiles.stored_owner(key)
 
     def get_profile_or_raise(self, key: str) -> PhaseControlProfile:
         return self._profiles.get_or_raise(key)

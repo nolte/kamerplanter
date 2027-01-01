@@ -1,12 +1,13 @@
 """REQ-010 — repository interface for ``pest_image_contributions``."""
 
-from abc import ABC, abstractmethod
+from abc import abstractmethod
 
 from app.common.enums import PestImageStatus
+from app.domain.interfaces.stored_owner import IStoredOwner
 from app.domain.models.pest_image import PestImageContribution
 
 
-class IPestImageRepository(ABC):
+class IPestImageRepository(IStoredOwner):
     """Persistence boundary for user-contributed pest reference images.
 
     Tenant-scoped reads/deletes (``get`` / ``list_for_pest`` / ``delete``)
@@ -16,6 +17,10 @@ class IPestImageRepository(ABC):
     admin moderation and the global promoted-image content endpoint and must
     never be exposed behind a tenant gate.
     """
+
+    def stored_status(self, key: str) -> str | None:
+        """The ``status`` stored on the contribution ``key``, also on one that cannot be read; ``None`` if absent."""
+        return None
 
     @abstractmethod
     def create(self, contribution: PestImageContribution) -> PestImageContribution:

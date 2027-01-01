@@ -744,8 +744,7 @@ class ArangoSiteRepository(BaseArangoRepository[Site], ISiteRepository):
         return self._locations.get_by_key(key)
 
     def stored_location_site(self, key: str) -> str | None:
-        doc = self._locations._get_doc(key)  # noqa: SLF001 - its own view of the locations
-        return None if doc is None else str(doc.get("site_key") or "")
+        return self._locations.stored_field(key, "site_key")
 
     def get_locations_by_keys(self, keys: list[LocationKey]) -> list[Location]:
         if not keys:

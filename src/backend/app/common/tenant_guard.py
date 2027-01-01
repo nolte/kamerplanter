@@ -45,20 +45,31 @@ def verify_tenant_ownership(resource: Any, tenant_key: str, resource_name: str) 
 
 
 def require_owned_document[T](
-    read: Callable[[str], T | None], owner: IStoredOwner, key: str, tenant_key: str, entity: str
+    read: Callable[[str], T | None],
+    owner: IStoredOwner | Callable[[str], str | None],
+    key: str,
+    tenant_key: str,
+    entity: str,
+    *,
+    or_shared: bool = False,
 ) -> T:
     """The document ``key`` of ``tenant_key``; missing and foreign answer alike, also one that cannot be read (#3493).
 
     The model refuses a broken document before :func:`verify_tenant_ownership` sees it. Its own tenant gets the 409
     that names the field; any other gets the 404 of an unknown key, not a 500 that says the key exists. ``owner`` is
-    the repository ``read`` belongs to.
+    the repository ``read`` belongs to, or its ``stored_<entity>_owner`` when ``read`` reads another collection of it.
+    ``or_shared`` also admits a shared catalogue entry, for a read (:func:`verify_tenant_read_access`).
     """
-    document = owned_or_conflict(
-        lambda: read(key), lambda: bool(tenant_key) and owner.stored_owner(key) == tenant_key, entity=entity, key=key
-    )
+    admitted = ("", tenant_key) if or_shared else (tenant_key,)
+
+    def is_owned() -> bool:
+        ask = owner if not hasattr(owner, "stored_owner") else owner.stored_owner
+        return bool(tenant_key) and ask(key) in admitted
+
+    document = owned_or_conflict(lambda: read(key), is_owned, entity=entity, key=key)
     if document is None:
         raise NotFoundError(entity, key)
-    verify_tenant_ownership(document, tenant_key, entity)
+    (verify_tenant_read_access if or_shared else verify_tenant_ownership)(document, tenant_key, entity)
     return document
 
 

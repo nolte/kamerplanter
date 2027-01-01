@@ -2,6 +2,7 @@
 
 from arango.database import StandardDatabase
 
+from app.common.stored_documents import owned_or_conflict
 from app.data_access.arango import collections as col
 from app.data_access.arango.base_repository import BaseArangoRepository
 from app.domain.interfaces.pest_detection_repository import IPestDetectionRepository
@@ -57,7 +58,9 @@ class ArangoPestDetectionRepository(BaseArangoRepository[PestDetection], IPestDe
         return created
 
     def get(self, key: str, *, tenant_key: str) -> PestDetection | None:
-        detection = super().get_by_key(key)
+        detection = owned_or_conflict(
+            lambda: self.get_by_key(key), lambda: self.stored_owner(key) == tenant_key, entity="PestDetection", key=key
+        )
         if detection is None or detection.tenant_key != tenant_key:
             return None
         return detection

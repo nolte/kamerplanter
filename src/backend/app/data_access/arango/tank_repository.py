@@ -302,8 +302,10 @@ class ArangoTankRepository(BaseArangoRepository[Tank], ITankRepository):
         return self._fill_events.get_by_key(key)
 
     def stored_fill_event_tank(self, key: str) -> str | None:
-        doc = self._fill_events._get_doc(key)  # noqa: SLF001 - its own view of the fill events
-        return None if doc is None else str(doc.get("tank_key") or "")
+        return self._fill_events.stored_field(key, "tank_key")
+
+    def stored_schedule_tank(self, key: str) -> str | None:
+        return self._schedules.stored_field(key, "tank_key")
 
     def get_fill_events(
         self,

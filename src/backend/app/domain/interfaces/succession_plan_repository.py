@@ -1,12 +1,13 @@
-from abc import ABC, abstractmethod
+from abc import abstractmethod
 
 from app.common.types import LocationKey, PlantingRunKey
+from app.domain.interfaces.stored_owner import IStoredOwner
 from app.domain.models.succession_plan import SuccessionPlan
 
 type SuccessionPlanKey = str
 
 
-class ISuccessionPlanRepository(ABC):
+class ISuccessionPlanRepository(IStoredOwner):
     @abstractmethod
     def get_all(
         self,

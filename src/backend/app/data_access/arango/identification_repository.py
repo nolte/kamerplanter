@@ -2,6 +2,7 @@
 
 from arango.database import StandardDatabase
 
+from app.common.stored_documents import owned_or_conflict
 from app.data_access.arango import collections as col
 from app.data_access.arango.base_repository import BaseArangoRepository
 from app.domain.interfaces.identification_repository import IIdentificationRepository
@@ -20,7 +21,12 @@ class ArangoIdentificationRepository(BaseArangoRepository[IdentificationRequest]
         super().__init__(db, col.IDENTIFICATION_REQUESTS)
 
     def get(self, key: str, *, tenant_key: str) -> IdentificationRequest | None:
-        request = super().get_by_key(key)
+        request = owned_or_conflict(
+            lambda: self.get_by_key(key),
+            lambda: self.stored_owner(key) == tenant_key,
+            entity="IdentificationRequest",
+            key=key,
+        )
         if request is None or request.tenant_key != tenant_key:
             return None
         return request

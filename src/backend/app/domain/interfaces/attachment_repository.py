@@ -1,11 +1,12 @@
 """NFR-013 §2.2 — repository interface for the ``attachments`` collection."""
 
-from abc import ABC, abstractmethod
+from abc import abstractmethod
 from collections.abc import Sequence
 from datetime import date, datetime
 from typing import Final
 
 from app.common.enums import AttachmentCategory
+from app.domain.interfaces.stored_owner import IStoredOwner
 from app.domain.models.attachment import Attachment, QualityAssessment
 
 
@@ -27,7 +28,7 @@ class _Unset:
 UNSET: Final[_Unset] = _Unset()
 
 
-class IAttachmentRepository(ABC):
+class IAttachmentRepository(IStoredOwner):
     @abstractmethod
     def create(self, attachment: Attachment) -> Attachment: ...
 

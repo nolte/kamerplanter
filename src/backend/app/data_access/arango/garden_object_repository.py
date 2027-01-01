@@ -5,6 +5,7 @@ from arango.database import StandardDatabase
 
 from app.common.enums import GardenObjectType
 from app.common.exceptions import NotFoundError
+from app.common.stored_documents import owned_or_conflict
 from app.common.types import GardenObjectKey, SiteKey
 from app.data_access.arango import collections as col
 from app.data_access.arango.base_repository import BaseArangoRepository
@@ -107,7 +108,12 @@ class ArangoGardenObjectRepository(BaseArangoRepository[GardenObject], IGardenOb
             ),
         )
         doc = next(cursor, None)
-        return GardenObject(**self._from_doc(doc)) if doc is not None else None
+        if doc is None:
+            return None
+        # The query admitted the tenant: what the model refuses here is its own document.
+        return owned_or_conflict(
+            lambda: GardenObject(**self._from_doc(doc)), lambda: True, entity="GardenObject", key=key
+        )
 
     def get_garden_object_or_raise(self, key: GardenObjectKey, *, tenant_key: str) -> GardenObject:
         garden_object = self.get_garden_object_by_key(key, tenant_key=tenant_key)

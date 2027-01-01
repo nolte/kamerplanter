@@ -313,6 +313,10 @@ class ArangoTaskRepository(BaseArangoRepository[Task], ITaskRepository):
         doc = get_document(self._db.collection(col.WORKFLOW_TEMPLATES), key)
         return WorkflowTemplate(**self._from_doc(doc)) if doc else None
 
+    def stored_workflow_template_owner(self, key: str) -> str | None:
+        doc = get_document(self._db.collection(col.WORKFLOW_TEMPLATES), key)
+        return None if doc is None else str(doc.get("tenant_key") or "")
+
     def get_workflow_template_or_raise(self, key: WorkflowTemplateKey) -> WorkflowTemplate:
         return self.get_or_raise_by(self.get_workflow_template_by_key, "WorkflowTemplate", key)
 
@@ -500,6 +504,14 @@ class ArangoTaskRepository(BaseArangoRepository[Task], ITaskRepository):
     def get_task_template_by_key(self, key: str) -> TaskTemplate | None:
         doc = get_document(self._db.collection(col.TASK_TEMPLATES), key)
         return TaskTemplate(**self._from_doc(doc)) if doc else None
+
+    def stored_task_template_owner(self, key: str) -> str | None:
+        doc = get_document(self._db.collection(col.TASK_TEMPLATES), key)
+        return None if doc is None else str(doc.get("tenant_key") or "")
+
+    def stored_task_template_plan(self, key: str) -> str | None:
+        doc = get_document(self._db.collection(col.TASK_TEMPLATES), key)
+        return None if doc is None else str(doc.get("workflow_template_key") or "")
 
     def get_task_template_or_raise(self, key: str) -> TaskTemplate:
         return self.get_or_raise_by(self.get_task_template_by_key, "TaskTemplate", key)
@@ -1763,6 +1775,10 @@ class ArangoTaskRepository(BaseArangoRepository[Task], ITaskRepository):
     def get_comment_by_key(self, key: str) -> TaskComment | None:
         doc = get_document(self._db.collection(col.TASK_COMMENTS), key)
         return TaskComment(**self._from_doc(doc)) if doc else None
+
+    def stored_comment_task(self, key: str) -> str | None:
+        doc = get_document(self._db.collection(col.TASK_COMMENTS), key)
+        return None if doc is None else str(doc.get("task_key") or "")
 
     def get_comment_or_raise(self, key: str) -> TaskComment:
         return self.get_or_raise_by(self.get_comment_by_key, "TaskComment", key)

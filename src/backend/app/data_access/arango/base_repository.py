@@ -698,8 +698,12 @@ class BaseArangoRepository[TModel: BaseModel]:
 
     def stored_owner(self, key: str) -> str | None:
         """See :class:`~app.domain.interfaces.stored_owner.IStoredOwner`."""
+        return self.stored_field(key, "tenant_key")
+
+    def stored_field(self, key: str, field: str) -> str | None:
+        """``field`` as it is stored on ``key``, ``""`` when unset, ``None`` for an absent document."""
         doc = self._get_doc(key)
-        return None if doc is None else str(doc.get("tenant_key") or "")
+        return None if doc is None else str(doc.get(field) or "")
 
     def _list_builder(
         self,

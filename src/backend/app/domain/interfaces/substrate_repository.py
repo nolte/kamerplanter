@@ -1,10 +1,15 @@
-from abc import ABC, abstractmethod
+from abc import abstractmethod
 
 from app.common.types import BatchKey, SlotKey, SubstrateKey
+from app.domain.interfaces.stored_owner import IStoredOwner
 from app.domain.models.substrate import Substrate, SubstrateBatch
 
 
-class ISubstrateRepository(ABC):
+class ISubstrateRepository(IStoredOwner):
+    def stored_batch_owner(self, key: str) -> str | None:
+        """:meth:`stored_owner` of a substrate batch."""
+        return None
+
     @abstractmethod
     def get_all_substrates(
         self, offset: int = 0, limit: int = 50, query: str | None = None, *, tenant_key: str | None = None

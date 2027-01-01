@@ -1,12 +1,17 @@
-from abc import ABC, abstractmethod
+from abc import abstractmethod
 from typing import Any
 
 from app.common.types import FertilizerKey, FertilizerStockKey
+from app.domain.interfaces.stored_owner import IStoredOwner
 from app.domain.models.fertilizer import Fertilizer, FertilizerStock
 
 
-class IFertilizerRepository(ABC):
+class IFertilizerRepository(IStoredOwner):
     # ── Fertilizer CRUD ──────────────────────────────────────────────
+
+    def stored_stock_owner(self, key: str) -> str | None:
+        """:meth:`stored_owner` of a stock row."""
+        return None
 
     @abstractmethod
     def get_all(

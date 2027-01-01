@@ -10,6 +10,7 @@ from datetime import UTC, datetime
 from arango.database import StandardDatabase
 
 from app.common.enums import PestImageStatus
+from app.common.stored_documents import owned_or_conflict
 from app.data_access.arango import collections as col
 from app.data_access.arango.base_repository import BaseArangoRepository
 from app.domain.interfaces.pest_image_repository import IPestImageRepository
@@ -28,7 +29,12 @@ class ArangoPestImageRepository(BaseArangoRepository[PestImageContribution], IPe
         super().__init__(db, col.PEST_IMAGE_CONTRIBUTIONS)
 
     def get(self, key: str, *, tenant_key: str) -> PestImageContribution | None:
-        contribution = super().get_by_key(key)
+        contribution = owned_or_conflict(
+            lambda: self.get_by_key(key),
+            lambda: self.stored_owner(key) == tenant_key,
+            entity="PestImageContribution",
+            key=key,
+        )
         if contribution is None or contribution.tenant_key != tenant_key:
             return None
         return contribution
@@ -123,6 +129,9 @@ class ArangoPestImageRepository(BaseArangoRepository[PestImageContribution], IPe
         }
         cursor = self._db.aql.execute(query, bind_vars=bind_vars)
         return [PestImageContribution(**self._from_doc(doc)) for doc in cursor]
+
+    def stored_status(self, key: str) -> str | None:
+        return self.stored_field(key, "status")
 
     def set_status(self, key: str, status: PestImageStatus, promoted_by: str | None) -> PestImageContribution | None:
         existing = self.get_by_key(key)

@@ -1,9 +1,10 @@
-from abc import ABC, abstractmethod
+from abc import abstractmethod
 
+from app.domain.interfaces.stored_owner import IStoredOwner
 from app.domain.models.location_assignment import LocationAssignment
 
 
-class ILocationAssignmentRepository(ABC):
+class ILocationAssignmentRepository(IStoredOwner):
     @abstractmethod
     def get_by_key(self, key: str) -> LocationAssignment | None: ...
 
