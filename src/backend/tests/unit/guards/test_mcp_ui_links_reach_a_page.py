@@ -14,9 +14,10 @@ route that only redirects counts. A fragment must be a tab of the page behind th
 route, read from its ``useTabUrl`` call.
 
 **Fails closed** on: a path handed over in any other form (a variable, a
-concatenation), a ``"ui"`` link built without the helper, a fragment on a route
-whose tabs :data:`_TAB_SOURCES` does not name, and a scan that finds no call, no
-route or no tab.
+concatenation, a keyword), a link helper taken without being called, a ``"ui"``
+link built without the helper, a fragment on a route whose tabs
+:data:`_TAB_SOURCES` does not name, and a scan that finds no call, no route or no
+tab.
 
 **What it cannot see**: whether the key belongs to the record the page shows
 (``test_ui_links.py`` holds the cases), that a route exists in one mode only, and a
@@ -105,6 +106,23 @@ def ui_links(sources: Iterable[tuple[str, str]]) -> Iterator[Link]:
                 yield module, node.lineno, _written_path(node.args[0]) if node.args else None
 
 
+_HELPERS = frozenset({"ui_link", "api_link", "global_link"})
+
+
+def indirect_uses(sources: Iterable[tuple[str, str]]) -> list[str]:
+    """Every place that takes a link helper without calling it there (an alias, ``getattr``), unseen by both scans."""
+    found = []
+    for module, source in sources:
+        tree = ast.parse(source)
+        called = {id(node.func) for node in ast.walk(tree) if isinstance(node, ast.Call)}
+        for node in ast.walk(tree):
+            taken = isinstance(node, ast.Attribute) and node.attr in _HELPERS and id(node) not in called
+            named = isinstance(node, ast.Constant) and isinstance(node.value, str) and node.value in _HELPERS
+            if taken or named:
+                found.append(f"{module}:{node.lineno}")
+    return found
+
+
 def complaint(path: str | None, routes: set[str], tabs: dict[str, tuple[str, ...]]) -> str | None:
     """Why *path* leads to no page, or ``None``."""
     if path is None:
@@ -173,6 +191,20 @@ def test_no_tool_builds_a_ui_link_without_the_helper(sources: list[tuple[str, st
     assert by_hand == [], f"Build the link with ctx.ui_link: {by_hand}"
 
 
+def test_every_link_helper_is_called_where_it_is_named(sources: list[tuple[str, str]]) -> None:
+    """Holds for the ``api`` links as well, which ``test_issued_api_links_reach_a_route.py`` compares."""
+    assert indirect_uses(sources) == [], "Call the helper directly; an alias hides its path from the guards."
+
+
+@pytest.mark.parametrize(
+    "use",
+    ["link = ctx.ui_link", "getattr(ctx, 'api_link')('/x')", "list(map(ctx.global_link, paths))"],
+)
+def test_an_aliased_helper_is_reported(use: str) -> None:
+    assert indirect_uses([("fixture.py", use)]) == ["fixture.py:1"]
+    assert indirect_uses([("fixture.py", "ctx.ui_link('/x')")]) == []
+
+
 _ROUTER_FIXTURE = """
   <Route path="aufgaben/queue" element={<TaskQueuePage />} />
   <Route path="pflanzen/plants/:key" element={<PlantPage />} />
@@ -212,6 +244,7 @@ def test_a_link_to_a_page_passes(call: str) -> None:
         "ctx.ui_link('aufgaben/queue')",  # relative to whatever page is open
         "ctx.ui_link(path)",  # nothing to compare
         "ctx.ui_link('/aufgaben/' + name)",
+        "ctx.ui_link(path='/aufgaben/queue')",
         "ctx.ui_link()",
     ],
 )

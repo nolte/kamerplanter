@@ -420,6 +420,10 @@ Die Adressen sind relativ: Setze die Adresse deiner Installation davor, zum Beis
 !!! note "Mehrere Gärten"
     Ein `ui`-Link wählt den Garten nicht selbst. Das Feld `tenant` nennt den Garten, zu dem die Seite gehört. Wähle ihn im Garten-Umschalter, bevor du den Link öffnest. Ist ein anderer Garten gewählt, findet die Seite den Eintrag nicht.
 
+    Trägt ein `api`-Link das Feld `tenant`, steht der Garten nicht in der Adresse. Sende ihn dann im Header mit: `X-Active-Tenant: <tenant>`.
+
+Gehört die Seite zu einem ausgeblendeten Modul, zum Beispiel Durchläufe oder Düngung, siehst du den Hinweis auf das ausgeblendete Modul statt des Eintrags.
+
 ## Dry-Run und Idempotenz
 
 Jedes Schreibwerkzeug akzeptiert zwei zusätzliche, optionale Argumente:

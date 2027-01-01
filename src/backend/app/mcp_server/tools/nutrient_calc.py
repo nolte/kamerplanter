@@ -256,5 +256,6 @@ class CalculateMixingProtocol(ToolBase):
         return self._response(
             summary=summary,
             data=data,
-            links=[ctx.api_link("/nutrient-calculations/mixing-protocol")],
+            # The route only takes POST; the page offers the same calculation.
+            links=[ctx.ui_link("/duengung/calculations")],
         )

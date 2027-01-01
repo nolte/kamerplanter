@@ -420,6 +420,10 @@ The addresses are relative: put the address of your installation in front, for e
 !!! note "Several gardens"
     A `ui` link does not select the garden by itself. The `tenant` field names the garden the page belongs to. Select it in the garden switcher before you open the link. If another garden is selected, the page does not find the record.
 
+    If an `api` link has the field `tenant`, the garden is not part of the address. Send it in the header then: `X-Active-Tenant: <tenant>`.
+
+If the page belongs to a hidden module, for example planting runs or fertilization, you see the hint about the hidden module instead of the record.
+
 ## Dry Run and Idempotency
 
 Every write tool accepts two additional, optional arguments:

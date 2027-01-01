@@ -318,7 +318,7 @@ class ListSpeciesByPhaseSequence(ToolBase):
                 "total": len(species),
                 "items": [_bound_species_item(row) for row in page],
             },
-            links=[ctx.global_link(f"/phase-sequences/{sequence.key}/species")],
+            links=[ctx.global_link(f"/phase-sequences/{sequence.key}/species", tenant=args.tenant)],
         )
 
 

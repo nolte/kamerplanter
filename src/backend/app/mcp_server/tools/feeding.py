@@ -178,7 +178,7 @@ class RecordFeedingEvent(WriteToolBase):
             },
             links=[
                 ctx.api_link(f"/feeding-events/plant/{created.plant_key}"),
-                ctx.ui_link(f"/duengung/feeding-events/{created.key}"),
+                ctx.ui_link(f"/pflanzen/plant-instances/{created.plant_key}#timeline"),
             ],
         )
 

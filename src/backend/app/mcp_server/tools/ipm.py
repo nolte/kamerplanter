@@ -23,6 +23,7 @@ history; ``get_plant_inspections`` is the read tool that finds the result again
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import datetime
 from typing import Any
 
@@ -298,6 +299,21 @@ class GetTreatment(ToolBase):
         )
 
 
+def _inspections_ui_link(ctx: ToolContext, plant_key: str, inspections: Sequence[Inspection]) -> dict[str, str]:
+    """The plant's history if one of *inspections* appears there, else the plant itself.
+
+    The history shows an inspection that found something, never a clean check
+    (``PlantEventEngine``), and no page lists the inspections of a plant.
+    """
+
+    if any(
+        i.detected_pest_keys or i.detected_disease_keys or i.pressure_level != PestPressureLevel.NONE
+        for i in inspections
+    ):
+        return ctx.ui_link(f"/pflanzen/plant-instances/{plant_key}#timeline")
+    return ctx.ui_link(f"/pflanzen/plant-instances/{plant_key}")
+
+
 @mcp_tool(name="get_plant_inspections", permission=McpPermission.READ)
 class GetPlantInspections(ToolBase):
     """Return a plant's IPM inspection history: pressure level, findings, symptoms."""
@@ -337,7 +353,7 @@ class GetPlantInspections(ToolBase):
             if items
             else f"No inspections recorded for '{name}' yet.",
             data={"plant_key": plant.key, "count": len(items), "total": total, "items": items},
-            links=[ctx.ui_link(f"/pflanzen/plant-instances/{plant.key}#timeline")],
+            links=[_inspections_ui_link(ctx, args.plant_key, inspections)],
         )
 
 
@@ -500,7 +516,7 @@ class CreateInspection(WriteToolBase):
             },
             links=[
                 ctx.api_link(f"/ipm/plants/{created.plant_key}/inspections"),
-                ctx.ui_link(f"/pflanzen/plant-instances/{created.plant_key}#timeline"),
+                _inspections_ui_link(ctx, created.plant_key, [created]),
             ],
         )
 

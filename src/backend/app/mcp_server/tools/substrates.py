@@ -109,7 +109,7 @@ class GetSubstrate(ToolBase):
         return self._response(
             summary=f"Substrate '{substrate.name_de or substrate.name_en}' ({substrate.type}).",
             data=_substrate_summary(substrate),
-            links=[{"type": "api", "url": f"/api/v1/substrates/{substrate.key}"}],
+            links=[ctx.global_link(f"/substrates/{substrate.key}", tenant=args.tenant)],
         )
 
 
@@ -136,7 +136,7 @@ class PreviewSubstrateMix(ToolBase):
         return self._response(
             summary=f"Preview of a {len(components)}-component mix (nothing was created).",
             data={"components": [c.model_dump() for c in components], **props},
-            links=[{"type": "api", "url": "/api/v1/substrates/preview-mix"}],
+            # No link: the preview is not stored, and its route only takes POST.
         )
 
 
@@ -180,7 +180,7 @@ class CreateSubstrateMix(WriteToolBase):
         return self._response(
             summary=f"Created mix '{created.name_de}' in this tenant's catalogue.",
             data=_substrate_summary(created),
-            links=[{"type": "api", "url": f"/api/v1/substrates/{created.key}"}],
+            links=[ctx.global_link(f"/substrates/{created.key}")],
         )
 
 
@@ -203,7 +203,7 @@ class ListSubstrateBatches(ToolBase):
                 "count": len(batches),
                 "items": [_batch_summary(b) for b in batches],
             },
-            links=[{"type": "api", "url": f"/api/v1/substrates/{args.substrate_key}/batches"}],
+            links=[ctx.global_link(f"/substrates/{args.substrate_key}/batches")],
         )
 
 
@@ -222,7 +222,7 @@ class GetSubstrateBatch(ToolBase):
         return self._response(
             summary=f"Batch '{batch.batch_id}' of substrate '{batch.substrate_key}', {batch.cycles_used} cycles used.",
             data=_batch_summary(batch),
-            links=[{"type": "api", "url": f"/api/v1/substrates/batches/{batch.key}"}],
+            links=[ctx.global_link(f"/substrates/batches/{batch.key}")],
         )
 
 
@@ -250,7 +250,7 @@ class CheckBatchReusability(ToolBase):
                 "preparation_hours": prep_hours,
                 "ready_on": ready_on,
             },
-            links=[{"type": "api", "url": f"/api/v1/substrates/batches/{args.batch_key}/check-reusability"}],
+            links=[ctx.global_link(f"/substrates/batches/{args.batch_key}")],
         )
 
 

@@ -1,4 +1,4 @@
-"""#3516 — the ``ui`` links of the MCP tools: the page, the record on it, and the garden.
+"""#3516 — the links of the MCP tools: the page, the record on it, and the garden.
 
 ``tests/unit/guards/test_mcp_ui_links_reach_a_page.py`` holds that every path exists in the frontend.
 It cannot see whether the key in the path belongs to the record the page shows, nor what the link says
@@ -12,7 +12,9 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from app.common.enums import TenantRole
+from app.common.enums import PestPressureLevel, TenantRole
+from app.domain.engines.plant_event_engine import PlantEventEngine
+from app.domain.models.ipm import Inspection
 from app.domain.models.mcp import McpToolLink, McpToolResponse
 from app.domain.models.plant_diary_entry import PlantDiaryEntry
 from app.mcp_server.base import ToolBase
@@ -130,6 +132,55 @@ async def test_an_entry_without_a_plant_opens_the_diary_of_the_garden(anchor: di
     response = await tool.run(_ctx(**services), tool.Input(entry_key="de-1"))
 
     assert [link.url for link in response.links] == [expected]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("finding", "fragment"),
+    [
+        ({}, ""),  # a clean check is no event of the plant's history
+        ({"symptoms_observed": ["spots"]}, ""),
+        ({"detected_pest_keys": ["pest-1"]}, "#timeline"),
+        ({"detected_disease_keys": ["dis-1"]}, "#timeline"),
+        ({"pressure_level": PestPressureLevel.LOW}, "#timeline"),
+    ],
+    ids=["clean", "symptom", "pest", "disease", "pressure"],
+)
+async def test_an_inspection_opens_the_history_only_if_it_appears_there(finding: dict[str, Any], fragment: str) -> None:
+    created = Inspection(**{"_key": "i-1", "tenant_key": "t-1", "plant_key": "p-1", "inspector": "x", **finding})
+    services = {
+        "plant_instance_service": _returning(get_plant=_record("p-1")),
+        "ipm_service": _returning(create_inspection=created, get_inspections=([created], 1)),
+    }
+    tool = load_tools().get("create_inspection")
+
+    response = await tool.execute(_ctx(**services), tool.Input(plant_key="p-1"))
+
+    assert [link.url for link in response.links if link.type == "ui"] == [f"{_PLANT}{fragment}"]
+    # The rule is the one of the history itself, not a second opinion on it.
+    shown = PlantEventEngine._read_inspection(created.model_dump()) is not None
+    assert shown is bool(fragment)
+
+
+@pytest.mark.parametrize("membership", [_HOME, _CLUB], ids=["home", "club"])
+def test_a_link_to_a_header_scoped_route_names_the_garden(membership: McpTenantMembership) -> None:
+    """``/api/v1/plant-instances/…`` takes the garden from ``X-Active-Tenant``; the path cannot carry it."""
+    link = _ctx(membership).global_link("/plant-instances/p-1/phases/current")
+
+    assert link == {
+        "type": "api",
+        "url": "/api/v1/plant-instances/p-1/phases/current",
+        "tenant": membership.tenant_slug,
+    }
+
+
+@pytest.mark.parametrize("named", ["club", "t-2"])
+def test_a_catalogue_link_names_the_garden_the_call_named(named: str) -> None:
+    """Without the header a garden's own species answers 404; slug and key both resolve to the slug."""
+    ctx = ToolContext(McpPrincipal(account_key="a", display_name="b", memberships=(_HOME, _CLUB)))
+
+    assert ctx.global_link("/species/sp-1", tenant=named)["tenant"] == "club"
+    assert ctx.global_link("/species/sp-1") == {"type": "api", "url": "/api/v1/species/sp-1"}
 
 
 @pytest.mark.parametrize("membership", [_HOME, _CLUB], ids=["home", "club"])
