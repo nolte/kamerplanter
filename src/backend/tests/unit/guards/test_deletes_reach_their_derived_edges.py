@@ -101,10 +101,6 @@ REFERENCE_DECISIONS: dict[tuple[str, str], str] = {
     ("delivery_channels.fertilizer_dosages.fertilizer_key", "fertilizers"): (
         "FertilizerService.delete_fertilizer refuses with 409 while a nutrient plan doses the product (F-61)"
     ),
-    ("from_phase_key", "growth_phases"): (
-        "a rule belongs to the phase it starts from: without that phase no garden owns it, so the export never "
-        "selects it and no archive holds it (F-62, #3393)"
-    ),
     ("nutrient_plan_key", "nutrient_plans"): _REIMPORT_REFUSED,
     ("mix_components.substrate_key", "substrates"): (
         "a mix keeps the components it was mixed from; delete_substrate refuses only while a plant or a run uses "
