@@ -386,7 +386,8 @@ class TenantImportEngine:
         """``(collection, archive key) -> ids`` of the garden's records that refer to each of *rows* (F-57).
 
         Another pass over the archive, so only for a refusal. A record counts once however often it names the row, and
-        an edge counts as the record at its other end. References that never refuse do not count.
+        an edge counts as the record at its other end when the archive carries that one: two catalogue rows tied to
+        each other are none of the garden's. References that never refuse do not count.
         """
         wanted = set(rows)
         found: dict[tuple[str, str], set[str]] = {row: set() for row in wanted}
@@ -403,8 +404,12 @@ class TenantImportEngine:
                 for end, other in (("_from", "_to"), ("_to", "_from")):
                     document_id: str = str(edge[end])
                     collection, _, key = document_id.partition("/")
-                    if (collection, key) in wanted and not self._is_left_out(name, end):
-                        found[collection, key].add(str(edge[other]))
+                    if (collection, key) not in wanted or self._is_left_out(name, end):
+                        continue
+                    other_id: str = str(edge[other])
+                    other_collection, _, other_key = other_id.partition("/")
+                    if self._new_key(other_collection, other_key) is not None:
+                        found[collection, key].add(other_id)
         return found
 
     def _table(self, collection: str) -> dict[str, str]:

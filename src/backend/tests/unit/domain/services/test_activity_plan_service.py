@@ -3,6 +3,7 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
+from structlog.testing import capture_logs
 
 from app.common.enums import ActivityCategory, SkillLevel, StressLevel, StressTolerance
 from app.common.exceptions import DuplicateError, WriteConflictError
@@ -438,6 +439,12 @@ class TestMissingSharedPlans:
         plans.service._phase_repo.get_lifecycle_by_species.side_effect = lambda key: None
         assert plans.service.generatable_shared_plans({"Tomato", "Basil"}) == set()
 
+    def test_a_life_cycle_without_phases_is_not_offered(self, plans):
+        """Generating it would only answer that it cannot be generated."""
+        plans.service._phase_repo.get_phases_by_lifecycle.return_value = []
+        assert plans.service.generatable_shared_plans({"Tomato"}) == set()
+        assert [r.outcome for r in plans.service.generate_shared_plans(["Tomato"])] == ["unavailable"]
+
     def test_a_plan_somebody_else_generated_meanwhile_is_there(self, plans):
         plans.tasks.create_workflow_template.side_effect = DuplicateError("WorkflowTemplate", "name", "Tomato")
         assert [r.outcome for r in plans.service.generate_shared_plans(["Tomato"])] == ["exists"]
@@ -473,3 +480,12 @@ class TestMissingSharedPlans:
             plans.service.generate_shared_plans(["Tomato"])
         plans.tasks.delete_task_templates_for_workflow.assert_called_once_with("wt-sp1")
         plans.tasks.delete_workflow_template.assert_called_once_with("wt-sp1")
+
+    def test_a_failing_clean_up_does_not_hide_why_the_plan_failed(self, plans):
+        plans.tasks.create_task_template.side_effect = RuntimeError("step refused")
+        plans.tasks.delete_task_templates_for_workflow.side_effect = ConnectionError("database gone")
+        with capture_logs() as logs, pytest.raises(RuntimeError, match="step refused"):
+            plans.service.generate_shared_plans(["Tomato"])
+        assert [(log["event"], log["workflow_template_key"]) for log in logs] == [
+            ("activity_plan_cleanup_failed", "wt-sp1")
+        ]

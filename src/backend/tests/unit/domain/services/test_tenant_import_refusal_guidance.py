@@ -9,7 +9,8 @@ import pytest
 
 from app.common.async_bridge import run_async
 from app.common.exceptions import ForbiddenError, NotFoundError
-from app.domain.models.tenant_export import CatalogueRefusal, TenantImportRequest
+from app.domain.engines.tenant_import_engine import TenantImportEngine
+from app.domain.models.tenant_export import CatalogueRefusal, TenantArchive, TenantImportRequest
 from app.domain.services.activity_plan_service import SharedPlanResult
 from tests.support.catalogue_names import lines, shared_rows
 from tests.unit.domain.services.test_tenant_export_service import (
@@ -91,6 +92,35 @@ class TestHowManyRecordsDependOnAnEntry:
 
         assert _listed(finished) == [("nutrient_plans", "Tomato on coco", "ambiguous_in_source", 2)]
         assert finished.failure_entries == ["nutrient_plans/Tomato on coco"]
+
+    def test_an_edge_counts_the_record_at_its_other_end_only_when_the_garden_has_it(self) -> None:
+        """Two catalogue entries tied to each other are none of the garden's records, whichever way the edge goes."""
+        shared = {
+            "has_lifecycle": [{"_from": "species/sp", "_to": "lifecycle_configs/lc"}],
+            "includes_species": [{"_from": "starter_kits/kit", "_to": "species/sp"}],
+        }
+        own = {
+            "instance_of": [{"_from": "plant_instances/p1", "_to": "species/sp"}],
+            "has_harvest_indicator": [{"_from": "species/sp", "_to": "harvest_indicators/own"}],
+        }
+        archive = TenantArchive(
+            format="kamerplanter-tenant-export/2",
+            source_tenant_key="t-src",
+            tenant={},
+            collections={
+                "plant_instances": [_plant_row("p1", species_key="sp")],
+                "harvest_indicators": [{"_key": "own"}],
+            },
+            edges={**shared, **own},
+        )
+        engine = TenantImportEngine(archive, target_tenant_key="t-new", member_accounts={})
+
+        found = engine.dependants({("species", "sp"), ("lifecycle_configs", "lc")})
+
+        assert found == {
+            ("species", "sp"): {"plant_instances/p1", "harvest_indicators/own"},
+            ("lifecycle_configs", "lc"): set(),
+        }
 
 
 class TestTheNames:

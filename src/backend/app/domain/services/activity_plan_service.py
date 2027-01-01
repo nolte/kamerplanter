@@ -2,6 +2,8 @@ from collections.abc import Collection, Iterable
 from dataclasses import dataclass
 from typing import Any, Literal
 
+import structlog
+
 from app.common.exceptions import DuplicateError, NotFoundError, ValidationError, WriteConflictError
 from app.common.stored_documents import owned_or_conflict
 from app.common.tenant_guard import require_owned_document
@@ -15,12 +17,15 @@ from app.domain.interfaces.phase_sequence_repository import IPhaseSequenceReposi
 from app.domain.interfaces.plant_instance_repository import IPlantInstanceRepository
 from app.domain.interfaces.planting_run_repository import IPlantingRunRepository
 from app.domain.interfaces.task_repository import ITaskRepository
+from app.domain.models.lifecycle import GrowthPhase
 from app.domain.models.phase_sequence import linear_path
 from app.domain.models.plant_instance import PlantInstance
 from app.domain.models.planting_run import PlantingRun
 from app.domain.models.species_names import CANONICAL_NAME_LANGUAGE, localized_common_name
 from app.domain.models.task import Task, WorkflowTemplate
 from app.domain.services.species_visibility import readable_species
+
+logger = structlog.get_logger()
 
 #: ``created``: generated now; ``exists``: the species has a shared plan or the name is taken, nothing was changed;
 #: ``unavailable``: no single shared species with phases has the name; ``postponed``: more plans were asked for than one
@@ -120,6 +125,40 @@ class ActivityPlanService:
             keys.append(lc.key)
         return keys
 
+    def _plan_phases(self, species_key: str, lc_key: str) -> list[GrowthPhase]:
+        """The phases a plan over the species' lifecycle *lc_key* is made of; empty: no plan can be generated."""
+        # Try PhaseSequence first for phase resolution
+        phases: list[GrowthPhase] = []
+        if self._phase_seq_repo:
+            # ``lc_key`` is one of the species' own keys: a sequence key only when it is the bound one.
+            seq = self._phase_seq_repo.get_sequence_by_species(species_key)
+            if seq and seq.key == lc_key:
+                # No activities for a phase no plan leads to (premature bolting, REQ-003 E6).
+                entries = linear_path(entries_of_species(self._phase_seq_repo, seq))
+                for entry in entries:
+                    defn = self._phase_seq_repo.get_definition_by_key(entry.phase_definition_key)
+                    if defn:
+                        phases.append(
+                            GrowthPhase(
+                                _key=entry.key,
+                                name=defn.name,
+                                display_name=defn.display_name,
+                                lifecycle_key=lc_key,
+                                typical_duration_days=entry.override_duration_days or defn.typical_duration_days,
+                                sequence_order=entry.sequence_order,
+                                is_terminal=entry.is_terminal,
+                                allows_harvest=entry.allows_harvest,
+                                is_recurring=entry.is_recurring,
+                                stress_tolerance=defn.stress_tolerance,
+                                watering_interval_days=defn.watering_interval_days,
+                            )
+                        )
+
+        # Fallback to LifecycleConfig phases
+        if not phases:
+            phases = self._phase_repo.get_phases_by_lifecycle(lc_key)
+        return phases
+
     def generate_plan(
         self,
         species_key: str,
@@ -148,39 +187,7 @@ class ActivityPlanService:
 
         lc_key = self._resolve_lifecycle_key(species_key, lifecycle_key)
 
-        # Try PhaseSequence first for phase resolution
-        phases = []
-        if self._phase_seq_repo:
-            # ``lc_key`` is one of the species' own keys: a sequence key only when it is the bound one.
-            seq = self._phase_seq_repo.get_sequence_by_species(species_key)
-            if seq and seq.key == lc_key:
-                from app.domain.models.lifecycle import GrowthPhase
-
-                # No activities for a phase no plan leads to (premature bolting, REQ-003 E6).
-                entries = linear_path(entries_of_species(self._phase_seq_repo, seq))
-                for entry in entries:
-                    defn = self._phase_seq_repo.get_definition_by_key(entry.phase_definition_key)
-                    if defn:
-                        phases.append(
-                            GrowthPhase(
-                                _key=entry.key,
-                                name=defn.name,
-                                display_name=defn.display_name,
-                                lifecycle_key=lc_key,
-                                typical_duration_days=entry.override_duration_days or defn.typical_duration_days,
-                                sequence_order=entry.sequence_order,
-                                is_terminal=entry.is_terminal,
-                                allows_harvest=entry.allows_harvest,
-                                is_recurring=entry.is_recurring,
-                                stress_tolerance=defn.stress_tolerance,
-                                watering_interval_days=defn.watering_interval_days,
-                            )
-                        )
-
-        # Fallback to LifecycleConfig phases
-        if not phases:
-            phases = self._phase_repo.get_phases_by_lifecycle(lc_key)
-
+        phases = self._plan_phases(species_key, lc_key)
         if not phases:
             raise ValidationError(
                 f"No growth phases found for lifecycle '{lc_key}'.",
@@ -217,8 +224,12 @@ class ActivityPlanService:
                 self._task_repo.create_task_template(tt)
         except Exception:
             # Half a plan reads as a complete one, and nothing would ever add the other steps.
-            self._task_repo.delete_task_templates_for_workflow(wt.key or "")
-            self._task_repo.delete_workflow_template(wt.key or "")
+            try:
+                self._task_repo.delete_task_templates_for_workflow(wt.key or "")
+                self._task_repo.delete_workflow_template(wt.key or "")
+            except Exception:
+                # Why the plan failed is the answer; that half of it stays is for whoever reads the log.
+                logger.exception("activity_plan_cleanup_failed", workflow_template_key=wt.key)
             raise
 
         return wt
@@ -237,6 +248,10 @@ class ActivityPlanService:
                 keys.setdefault(comparison_key(name), set()).add(species.key)
         return {name: next(iter(found)) for name, found in keys.items() if len(found) == 1}
 
+    def _has_phases(self, species_key: str) -> bool:
+        own = self._species_lifecycle_keys(species_key)
+        return bool(own and self._plan_phases(species_key, own[0]))
+
     def generatable_shared_plans(self, names: Collection[str]) -> set[str]:
         """Which of *names* :meth:`generate_shared_plans` would generate as things stand (F-57)."""
         species = self._shared_species_by_plan_name()
@@ -244,7 +259,7 @@ class ActivityPlanService:
             name
             for name in names
             if (key := species.get(comparison_key(name))) is not None
-            and self._species_lifecycle_keys(key)
+            and self._has_phases(key)
             and self._task_repo.get_auto_generated_workflow_for_species(key, tenant_key="") is None
         }
 
