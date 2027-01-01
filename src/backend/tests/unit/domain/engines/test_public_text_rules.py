@@ -111,6 +111,26 @@ def test_it_names_an_outside_address(text) -> None:
 @pytest.mark.parametrize(
     "text",
     [
+        "https://bl\u043eg.example/mona",  # Cyrillic "o"
+        "bl\u043eg.example/mona",
+        "https://bl\u00f6g.example/mona",
+        "https://blo\u0301g.example/mona",
+    ],
+)
+def test_an_address_that_only_looks_like_an_allowed_one_is_outside(text: str) -> None:
+    assert PublicTextRulesEngine.has_outside_link(text, [OWN, "https://blog.example/mona"])
+
+
+@pytest.mark.parametrize(
+    "text", ["https://bl\u00f6g.example", "https://blo\u0308g.example", "https://bl\u00f6g.\u200bexample"]
+)
+def test_an_allowed_address_is_known_however_its_accents_are_stored(text: str) -> None:
+    assert not PublicTextRulesEngine.has_outside_link(text, ["https://bl\u00f6g.example"])
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
         "",
         "Im Topf.Es wächst. z.B. so, u.a. hier.",
         "3.5 cm, 12.5.2024",

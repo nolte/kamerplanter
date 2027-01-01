@@ -81,6 +81,11 @@ def _seen(text: str) -> str:
     return plain.translate(_LATIN)
 
 
+def _as_written(text: str) -> str:
+    """``text`` in one form of Unicode and without characters nobody sees. Letters that only look alike stay apart."""
+    return "".join(c for c in unicodedata.normalize("NFKC", text) if unicodedata.category(c) != "Cf")
+
+
 def _typed_words(text: str) -> list[str]:
     return _WORD.findall(_seen(text))
 
@@ -204,11 +209,15 @@ class PublicTextRulesEngine:
 
     @classmethod
     def has_outside_link(cls, text: str, allowed: Collection[str]) -> bool:
-        """A web or mail address that is none of ``allowed`` (PS-SOC-070 step 2)."""
+        """A web or mail address that is none of ``allowed`` (PS-SOC-070 step 2).
+
+        What looks like an address is one. But it is an allowed one only letter for letter: an address with a
+        Cyrillic "o" leads somewhere else.
+        """
         known = {cls._bare(address) for address in allowed}
         # "。" separates the parts of a host name too, and NFKD leaves it alone.
-        tokens: list[str] = _BETWEEN_ADDRESSES.split(_seen(text).replace("。", "."))
-        return any(cls._is_address(token) and cls._bare(token) not in known for token in tokens)
+        tokens: list[str] = _BETWEEN_ADDRESSES.split(_as_written(text).replace("。", "."))
+        return any(cls._is_address(_seen(token)) and cls._bare(token) not in known for token in tokens)
 
     @staticmethod
     def _is_address(token: str) -> bool:
@@ -225,7 +234,7 @@ class PublicTextRulesEngine:
 
     @staticmethod
     def _bare(address: str) -> str:
-        return _SCHEME.sub("", _seen(address)).strip("/.:!?*_")
+        return _SCHEME.sub("", _as_written(address)).strip("/.:!?*_")
 
     # ── A profile ─────────────────────────────────────────────────────
 
