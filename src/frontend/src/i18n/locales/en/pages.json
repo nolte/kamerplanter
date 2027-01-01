@@ -1279,8 +1279,9 @@
             "ambiguous": "the name is taken more than once",
             "ambiguous_in_source": "the name is taken more than once",
             "name_reused": "the name belongs to another entry by now",
-            "own_species": "belongs to a species of the garden's own and cannot travel yet",
-            "unnamed": "has no name"
+            "own_species": "belongs to a species of the garden's own and does not travel",
+            "unnamed": "has no name",
+            "already_exists": "the species already exists there"
           }
         },
         "expiredInfo": "Expired: the archive was deleted after 72 hours. Request a new export if you need one.",
@@ -5753,11 +5754,12 @@
       },
       "failure": {
         "IMPORT_FORMAT_UNSUPPORTED": "While reading it, the archive turned out to be invalid (format, migration level or foreign records). Nothing was taken over.",
-        "IMPORT_FORMAT_OUTDATED": "The archive comes from an older Kamerplanter version and does not name its catalogue entries yet. No installation accepts such archives any more, not even the one that wrote them. Export the garden again and upload the new archive.",
+        "IMPORT_FORMAT_OUTDATED": "The archive comes from an older Kamerplanter version and lacks details an import needs today. No installation accepts such archives any more, not even the one that wrote them. Export the garden again and upload the new archive.",
         "IMPORT_CHECKSUM_MISMATCH": "The checksums of the stored archive did not match. Nothing was taken over; upload the archive again.",
         "IMPORT_UNDECLARED_REFERENCE": "The archive contained references this installation does not know. Nothing was taken over.",
         "IMPORT_MISSING_CATALOG_ENTRIES": "The archive points at catalogue entries that cannot be matched here (listed below). Nothing was taken over.",
         "IMPORT_AMBIGUOUS_CATALOG_ENTRIES": "The archive points at catalogue entries whose name is not unique (listed below). Nothing was taken over.",
+        "IMPORT_SPECIES_ALREADY_EXISTS": "The archive brings species of its own that already exist here (listed below). Nothing was taken over.",
         "IMPORT_MEMBER_NOT_FOUND": "A mapped account was no longer active during the import, or a mapping names a key that is no member of the archive (listed below). Nothing was taken over; correct the mapping.",
         "IMPORT_DOCUMENT_INVALID": "Records of the archive do not match this installation's data model, or the details of the garden itself (name, short name, description, settings) are missing or have the wrong type. Listed below for each affected record: area (collection), key and field; the refused value is not shown. Nothing was taken over. Usually the archive was edited by hand or is damaged; it may also come from an older version or carry data that was already invalid at the source — export the garden again and import the unchanged ZIP file.",
         "MEMBER_LIMIT_REACHED": "During the import the plan admitted fewer members than were mapped. Nothing was taken over.",
@@ -5807,8 +5809,9 @@
           "ambiguous": "Rename entries that share a name in the shared catalogue here, or remove the duplicates. Then try the import again.",
           "ambiguous_in_source": "If names are taken more than once in the source, settle the entries there and export the garden again.",
           "name_reused": "An entry was renamed and another one has its old name now. Rename or remove the other one, and the import finds the right one again.",
-          "own_species": "Entries of the garden's own species do not travel yet. That is why this garden cannot be imported yet; creating something here does not help.",
-          "unnamed": "Entries without a name cannot be found again. Name them in the source and export the garden again."
+          "own_species": "Such an entry does not travel, and creating something here does not help. If it is no harvest indicator, the archive comes from an older version: export the garden again in that case.",
+          "unnamed": "Entries without a name cannot be found again. Name them in the source and export the garden again.",
+          "already_exists": "Every scientific name can be used only once here. That is why a copy beside the garden the archive comes from is not possible. If it is another species, rename it in the source and export the garden again."
         },
         "failureEntriesTitle_one": "Affected entry:",
         "failureEntriesTitle_other": "Affected entries ({{count}}):",

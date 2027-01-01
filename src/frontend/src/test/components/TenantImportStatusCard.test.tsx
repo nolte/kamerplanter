@@ -233,19 +233,38 @@ describe('TenantImportStatusCard (REQ-056 §8.4, #2138)', () => {
       record({
         status: 'failed',
         failure_reason: 'IMPORT_MISSING_CATALOG_ENTRIES',
-        failure_entries: ['growth_phases/Rosa mea / Blüte'],
+        failure_entries: ['harvest_indicators/Rosa mea / color'],
         catalogue_refusals: [
-          { catalogue: 'growth_phases', name: 'Rosa mea / Blüte', reason: 'own_species' },
+          { catalogue: 'harvest_indicators', name: 'Rosa mea / color', reason: 'own_species' },
         ],
       }),
     );
     renderCard();
 
     const failed = await screen.findByTestId('tenant-import-failed');
-    expect(failed).toHaveTextContent('Wachstumsphase „Rosa mea / Blüte“');
-    expect(failed).toHaveTextContent('reisen noch nicht mit');
+    expect(failed).toHaveTextContent('„Rosa mea / color“');
+    expect(failed).toHaveTextContent('hier etwas anzulegen hilft nicht');
     expect(failed).not.toHaveTextContent('Lege');
-    expect(failed).not.toHaveTextContent('growth_phases');
+    expect(failed).not.toHaveTextContent('harvest_indicators');
+  });
+
+  it('names a species of the garden that already exists here (F-62)', async () => {
+    getImport.mockResolvedValue(
+      record({
+        status: 'failed',
+        failure_reason: 'IMPORT_SPECIES_ALREADY_EXISTS',
+        failure_entries: ['species/Rosa mea'],
+        catalogue_refusals: [{ catalogue: 'species', name: 'Rosa mea', reason: 'already_exists' }],
+      }),
+    );
+    renderCard();
+
+    const failed = await screen.findByTestId('tenant-import-failed');
+    expect(failed).toHaveTextContent('eigene Arten mit, die es hier schon gibt');
+    expect(
+      within(screen.getByTestId('tenant-import-missing-entries')).getByRole('listitem'),
+    ).toHaveTextContent('„Rosa mea“ – gibt es hier schon');
+    expect(screen.getByTestId('tenant-import-advice')).toHaveTextContent('nur einmal vergeben');
   });
 
   it('asks to export again when the archive is of an older format (F-56)', async () => {
