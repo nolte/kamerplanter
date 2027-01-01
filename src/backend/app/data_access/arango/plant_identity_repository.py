@@ -424,12 +424,14 @@ class ArangoPlantIdentityRepository(IPlantIdentityRepository):
         tenant_key: TenantKey,
         actor_key: UserKey,
     ) -> IdentityRow:
+        # Exclusive: a plant that leaves the garden archives its profile, so neither misses what the other decides.
         with (
             lock_timeout_as_conflict(_ENTITY),
             stream_transaction(
                 self._db,
                 write=PROFILE_WRITE,
                 read=(col.PLANT_INSTANCES, col.SPECIES, col.TENANT_HAS_ACCESS),
+                exclusive=(col.PLANT_IDENTITIES,),
                 entity=_ENTITY,
             ) as txn,
         ):
@@ -452,7 +454,13 @@ class ArangoPlantIdentityRepository(IPlantIdentityRepository):
         write = (*PROFILE_WRITE, col.SECURITY_AUDIT_LOG)
         with (
             lock_timeout_as_conflict(_ENTITY),
-            stream_transaction(self._db, write=write, read=(col.PLANT_INSTANCES,), entity=_ENTITY) as txn,
+            stream_transaction(
+                self._db,
+                write=write,
+                read=(col.PLANT_INSTANCES,),
+                exclusive=(col.PLANT_IDENTITIES,),  # as in ``change``
+                entity=_ENTITY,
+            ) as txn,
         ):
             stored = get_document(cast(StandardCollection, txn.collection(col.PLANT_IDENTITIES)), identity_key)
             if stored is None:

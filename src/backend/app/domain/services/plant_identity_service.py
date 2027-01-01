@@ -207,7 +207,7 @@ class PlantIdentityService:
 
         Everything is decided now and by the projection: whether the profile can be seen, at which level, and whether
         it shows this photo in this place. The photo itself is looked up only then. An address that was not made here
-        is refused without a look at the database: that tells only that nobody has ever been given it.
+        is refused before any profile is looked up: that tells only that nobody has ever been given it.
         """
         image = self._projection.image_at(address)
         row = self._repo.get_in_open_garden(image.identity_key) if image else None

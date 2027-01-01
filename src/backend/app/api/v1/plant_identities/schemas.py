@@ -333,8 +333,8 @@ class IdentityResponse(BaseModel):
         description="The level that applies. `internal` whenever `visibility_restriction` is set."
     )
     visibility_restriction: VisibilityRestriction | None = Field(
-        description="Why the profile cannot be seen outside its garden: a cannabis plant, or no page that "
-        "shows profiles. `null`: nothing stands in the way."
+        description="Why the profile cannot be seen outside its garden: a cannabis plant, no page that "
+        "shows profiles, or a level chosen before such pages were last turned on. `null`: nothing stands in the way."
     )
     allow_indexing: bool
     status: IdentityStatus
