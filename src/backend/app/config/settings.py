@@ -1056,6 +1056,9 @@ class Settings(BaseSettings):
     rate_limit_identity_slug_taken: str = "30/hour"
     #: ``GET /t/{slug}/identities/slug-suggestions`` (REQ-055 PS-SEC-037, F-39), per **account**.
     rate_limit_identity_slug_suggestions: str = "60/hour"
+    #: Creating a plant profile, changing its fields and its visibility (REQ-055 PS-SEC-037, F-40), per **account** and
+    #: together: the hint ``person_name`` answers whether somebody in the garden has a name.
+    rate_limit_identity_changes: str = "120/hour"
     #: ``POST /t/{slug}/bed-templates/import`` (REQ-053 GP-API-071, WP 9.9), per **tenant**: one document of at most
     #: 256 KB, cheap to check - but the dialog needs several requests (the dry run, a 409 with a proposed name, the
     #: check again, the confirmation). The plan import's 3 a minute would answer 429 inside that normal flow.

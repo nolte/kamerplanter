@@ -46,6 +46,10 @@ _LEFT_AT_PRODUCTION: dict[str, str] = {
         "REQ-055 F-39: no page asks for proposed addresses until F-43, so no E2E test reaches the route; the "
         "budget is counted per account, not per address."
     ),
+    "rate_limit_identity_changes": (
+        "REQ-055 F-40: no page creates or changes a plant profile until F-43, so no E2E test reaches the routes; the "
+        "budget is counted per account, not per address."
+    ),
     "rate_limit_calendar_feed": (
         "No E2E test fetches a feed.ics URL (#2226): test_req015_calendar.py only reads the "
         "issued URL text, the browser never requests it. Calendar clients poll a subscription "
@@ -153,7 +157,9 @@ def _limits_gating_a_route() -> set[str]:
     found: set[str] = set()
     for path in _API_ROOT.rglob("*.py"):
         text = path.read_text(encoding="utf-8")
-        for match in re.finditer(r"@limiter\.limit\(\s*settings\.(rate_limit_[a-z_]+)", text):
+        for match in re.finditer(
+            r"@limiter\.(?:shared_)?limit\(\s*settings\.(rate_limit_[a-z_]+)", text
+        ):
             found.add(match.group(1))
     return found
 

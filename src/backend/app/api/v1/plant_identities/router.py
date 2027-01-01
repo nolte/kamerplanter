@@ -17,6 +17,7 @@ from app.api.v1.plant_identities.schemas import (
     IdentityUpdate,
     IdentityVisibilityChange,
     SlugSuggestionsResponse,
+    confirmed_findings,
     identity_to_response,
 )
 from app.api.v1.plant_identities.slug_budget import slug_lookup_budget
@@ -50,6 +51,8 @@ PlantKey = Annotated[str, Path(description="Document key of the plant instance."
 
 _ONE = "/plant-instances/{key}/identity"
 _WRITE_RESPONSES = {**FORBIDDEN_RESPONSE, **CONFLICT_RESPONSE}
+#: One budget for every route that can answer with a hint, or sets the text it is about.
+_CHANGES = "identity-changes"
 
 
 @router.get("/identities", response_model=list[IdentityResponse], summary="List the plant profiles of the garden")
@@ -139,8 +142,10 @@ def preview_identity(
     summary="Give a plant a profile",
     responses=_WRITE_RESPONSES,
 )
+@limiter.shared_limit(settings.rate_limit_identity_changes, scope=_CHANGES, key_func=user_rate_limit_key)
 def create_identity(
     request: Request,
+    response: Response,
     key: PlantKey,
     body: IdentityCreate,
     background_tasks: BackgroundTasks,
@@ -167,7 +172,10 @@ def create_identity(
 @router.patch(
     _ONE, response_model=IdentityResponse, summary="Change the fields of a plant profile", responses=_WRITE_RESPONSES
 )
+@limiter.shared_limit(settings.rate_limit_identity_changes, scope=_CHANGES, key_func=user_rate_limit_key)
 def update_identity(
+    request: Request,
+    response: Response,
     key: PlantKey,
     body: IdentityUpdate,
     ctx: TenantContext = Depends(require_permission(ResourceType.SOCIAL, Action.UPDATE)),
@@ -178,9 +186,16 @@ def update_identity(
 
     409 `identity.text_hints` when people outside the garden may see the profile and a changed text may hold an
     address, the name of a person from the garden, a web address that is not one of the links or a term of the
-    operator's list. `details` names field and hint; `confirm_hints` keeps the texts as they are.
+    operator's list. `details` names field, hint and digest; sent back in `confirm_hints`, they keep the texts as they
+    are. Creating and changing profiles has one budget for each person, 120 requests an hour.
     """
-    view = service.update(key, body.sent(), confirm_hints=body.confirm_hints, tenant_key=ctx.tenant_key, actor=user)
+    view = service.update(
+        key,
+        body.sent(),
+        confirm_hints=confirmed_findings(body.confirm_hints),
+        tenant_key=ctx.tenant_key,
+        actor=user,
+    )
     return identity_to_response(view)
 
 
@@ -215,7 +230,10 @@ def change_identity_slug(
     summary="Choose who may see a plant profile",
     responses=_WRITE_RESPONSES,
 )
+@limiter.shared_limit(settings.rate_limit_identity_changes, scope=_CHANGES, key_func=user_rate_limit_key)
 def change_identity_visibility(
+    request: Request,
+    response: Response,
     key: PlantKey,
     body: IdentityVisibilityChange,
     ctx: TenantContext = Depends(require_permission(ResourceType.SOCIAL, Action.UPDATE)),
@@ -226,13 +244,14 @@ def change_identity_visibility(
 
     Above it: 422 `identity.regulated_species` for a cannabis plant, 422 `identity.public_profiles_disabled` for
     every other one, in every installation: there is no page yet that shows a profile. Once there is one, 409
-    `identity.text_hints` as when changing a text, before more people see the profile.
+    `identity.text_hints` as when changing a text, before more people see the profile. Then also the names count that
+    the garden itself gave the species or cultivar: `scientific_name`, `common_name`, `cultivar`.
     """
     view = service.set_visibility(
         key,
         body.visibility,
         allow_indexing=body.allow_indexing,
-        confirm_hints=body.confirm_hints,
+        confirm_hints=confirmed_findings(body.confirm_hints),
         tenant_key=ctx.tenant_key,
         actor=user,
     )

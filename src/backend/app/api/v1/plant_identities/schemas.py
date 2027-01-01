@@ -15,8 +15,10 @@ from app.common.enums import (
     OldSlugMode,
     PreviewHiddenReason,
     SlugEntryMode,
+    TextHint,
     VisibilityRestriction,
 )
+from app.domain.engines.public_text_rules_engine import TextFinding
 from app.domain.models.plant_identity import (
     MAX_LINKS,
     AmbienceText,
@@ -47,11 +49,24 @@ _NEVER_NULL = (
     "show_before_after",
 )
 
-_CONFIRM_HINTS = Field(
-    default=False,
-    description="Keep the texts although they may say too much (409 `identity.text_hints`). Only of effect while "
-    "people outside the garden may see the profile, or are about to.",
+_CONFIRM_HINTS = (
+    "Keep these texts although they may say too much: field, hint and digest of every entry in `details` "
+    "of the 409 `identity.text_hints`. A hint that is not among them, or about a text that changed meanwhile, is "
+    "asked about again. Only of effect while people outside the garden may see the profile, or are about to."
 )
+
+
+class ConfirmedHint(BaseModel):
+    """One entry of a 409 `identity.text_hints`, as it was answered."""
+
+    model_config = ConfigDict(
+        extra="forbid",
+        json_schema_extra={"examples": [{"field": "bio", "hint": "person_name", "digest": "9f86d081884c7d65"}]},
+    )
+
+    field: str = Field(max_length=50)
+    hint: TextHint
+    digest: str = Field(max_length=64, description="Stands for exactly the text that was asked about.")
 
 
 class IdentityFields(BaseModel):
@@ -104,7 +119,7 @@ class IdentityFields(BaseModel):
 
 
 class IdentityUpdate(IdentityFields):
-    confirm_hints: bool = _CONFIRM_HINTS
+    confirm_hints: list[ConfirmedHint] = Field(default_factory=list, max_length=100, description=_CONFIRM_HINTS)
 
     def sent(self) -> dict[str, Any]:
         """Without the confirmation: it is no field of the profile."""
@@ -142,7 +157,7 @@ class IdentityVisibilityChange(BaseModel):
 
     visibility: IdentityVisibility
     allow_indexing: bool = Field(default=False, description="Whether search engines may list it; only with `public`.")
-    confirm_hints: bool = _CONFIRM_HINTS
+    confirm_hints: list[ConfirmedHint] = Field(default_factory=list, max_length=100, description=_CONFIRM_HINTS)
 
 
 class IdentityStatusChange(BaseModel):
@@ -294,6 +309,10 @@ class IdentityResponse(BaseModel):
     created_at: datetime
     updated_at: datetime
     published_at: datetime | None
+
+
+def confirmed_findings(confirmed: list[ConfirmedHint]) -> list[TextFinding]:
+    return [TextFinding(entry.field, entry.hint, entry.digest) for entry in confirmed]
 
 
 def identity_to_response(view: IdentityView) -> IdentityResponse:

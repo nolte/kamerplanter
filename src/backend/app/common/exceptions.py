@@ -464,7 +464,7 @@ class IdentityTextHintsError(KamerplanterError):
     """409 ``identity.text_hints``: a text other people would read may say too much (REQ-055 PS-SOC-072).
 
     One entry per field and hint, never the words that were found: a name in a text may be one the caller is not
-    shown elsewhere.
+    shown elsewhere. The digest stands for the whole text of the field, which the caller knows.
     """
 
     CODE = "identity.text_hints"
@@ -475,15 +475,16 @@ class IdentityTextHintsError(KamerplanterError):
         TextHint.BLOCKED_TERM: "This text contains a term that the operator of this installation asks about.",
     }
 
-    def __init__(self, findings: Iterable[tuple[str, TextHint]]) -> None:
+    def __init__(self, findings: Iterable[tuple[str, TextHint, str]]) -> None:
         super().__init__(
-            "People outside the garden could read this. Check the texts, or repeat the request with "
-            "confirm_hints=true to keep them.",
+            "People outside the garden could read this. Check the texts, or repeat the request with the field, hint "
+            "and digest of every entry in confirm_hints to keep them.",
             self.CODE,
             409,
             [
                 {"field": field, "reason": self._REASONS[hint], "code": self.CODE, "hint": hint.value}
-                for field, hint in findings
+                | {"digest": digest}
+                for field, hint, digest in findings
             ],
         )
 

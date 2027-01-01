@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Collection, Mapping
 from functools import partial
 from itertools import islice
 from typing import Any
@@ -33,7 +33,7 @@ from app.common.tenant_guard import verify_tenant_ownership
 from app.common.types import PlantInstanceKey, SpeciesKey, TenantKey
 from app.domain.engines.plant_identity_engine import SUGGESTIONS, PlantIdentityEngine
 from app.domain.engines.public_projection_engine import PublicProjectionEngine
-from app.domain.engines.public_text_rules_engine import Phrases, PublicTextRulesEngine
+from app.domain.engines.public_text_rules_engine import Phrases, PublicTextRulesEngine, TextFinding
 from app.domain.interfaces.membership_repository import IMembershipRepository
 from app.domain.interfaces.plant_identity_repository import IPlantIdentityRepository
 from app.domain.interfaces.plant_instance_repository import IPlantInstanceRepository
@@ -41,6 +41,7 @@ from app.domain.interfaces.species_repository import ISpeciesRepository
 from app.domain.models.plant_identity import IdentityChange, IdentityRow, IdentityView, PlantIdentity
 from app.domain.models.plant_instance import PlantInstance
 from app.domain.models.public_projection import ProfilePreview, ProjectionSource
+from app.domain.models.species import Cultivar
 from app.domain.models.species_names import localized_vernacular_name
 from app.domain.models.user import User
 from app.domain.services.entitlement_service import EntitlementService
@@ -105,11 +106,11 @@ class PlantIdentityService:
         row = self._repo.get_for_plant(plant_key, tenant_key=tenant_key)
         if row is None:
             raise IdentityMissingError
-        cultivar = readable_cultivar(self._species, plant.cultivar_key, tenant_key) if plant.cultivar_key else None
+        cultivar = self._cultivar(plant, tenant_key)
         source = ProjectionSource(
             identity=row.identity,
-            is_regulated=self._restriction(row) == VisibilityRestriction.REGULATED_SPECIES,
             scientific_name=row.scientific_name,
+            is_regulated=self._restriction(row) == VisibilityRestriction.REGULATED_SPECIES,
             common_name=self._common_name(plant.species_key, tenant_key, row.identity.language),
             cultivar_name=cultivar.name if cultivar else None,
             removed_on=plant.removed_on,
@@ -189,15 +190,15 @@ class PlantIdentityService:
         plant_key: PlantInstanceKey,
         values: Mapping[str, Any],
         *,
-        confirm_hints: bool = False,
+        confirm_hints: Collection[TextFinding] = (),
         tenant_key: TenantKey,
         actor: User,
     ) -> IdentityView:
         """Set exactly the fields sent; ``None`` empties one. The address stays (PS-PI-011).
 
         Raises:
-            IdentityTextHintsError: people outside the garden may see the profile, a changed text has a hint and
-                ``confirm_hints`` is not set.
+            IdentityTextHintsError: people outside the garden may see the profile, and a changed text has a hint that
+                is not in ``confirm_hints``.
         """
         return self._change(
             plant_key,
@@ -237,15 +238,15 @@ class PlantIdentityService:
         visibility: IdentityVisibility,
         *,
         allow_indexing: bool,
-        confirm_hints: bool = False,
+        confirm_hints: Collection[TextFinding] = (),
         tenant_key: TenantKey,
         actor: User,
     ) -> IdentityView:
         """Choose who may see the profile. Refused above ``internal`` for cannabis and while no page exists.
 
         Raises:
-            IdentityTextHintsError: more people would see the profile, one of its texts has a hint and
-                ``confirm_hints`` is not set.
+            IdentityTextHintsError: more people would see the profile, and one of its texts has a hint that is not in
+                ``confirm_hints``.
         """
 
         def changed(row: IdentityRow) -> IdentityChange:
@@ -318,17 +319,23 @@ class PlantIdentityService:
         plant_key: PlantInstanceKey,
         change: Callable[[IdentityRow], IdentityChange],
         *,
-        confirm_hints: bool = False,
+        confirm_hints: Collection[TextFinding] = (),
         tenant_key: TenantKey,
         actor: User,
     ) -> IdentityView:
-        self._own_plant(plant_key, tenant_key)
-        asked = change if confirm_hints else partial(self._without_hints, change)
+        plant = self._own_plant(plant_key, tenant_key)
+        asked = partial(self._without_hints, change, frozenset(confirm_hints), plant)
         return self._view(self._repo.change(plant_key, asked, tenant_key=tenant_key, actor_key=actor.key or ""))
 
-    def _without_hints(self, change: Callable[[IdentityRow], IdentityChange], row: IdentityRow) -> IdentityChange:
+    def _without_hints(
+        self,
+        change: Callable[[IdentityRow], IdentityChange],
+        confirmed: frozenset[TextFinding],
+        plant: PlantInstance,
+        row: IdentityRow,
+    ) -> IdentityChange:
         changed = change(row)
-        self._refuse_hints(row.identity, changed)
+        self._refuse_hints(row.identity, changed, confirmed, plant)
         return changed
 
     def _own_plant(self, plant_key: PlantInstanceKey, tenant_key: TenantKey) -> PlantInstance:
@@ -358,16 +365,20 @@ class PlantIdentityService:
             case VisibilityRestriction.PUBLIC_PROFILES_DISABLED:
                 raise IdentityPublicProfilesDisabledError
 
-    def _refuse_hints(self, before: PlantIdentity, change: IdentityChange) -> None:
+    def _refuse_hints(
+        self, before: PlantIdentity, change: IdentityChange, confirmed: frozenset[TextFinding], plant: PlantInstance
+    ) -> None:
         """PS-SOC-072, for every change: of all texts when more people would see them, else of those that changed.
 
-        Everybody in the garden is told of a hint, and nobody which word it is about.
+        Everybody in the garden is told of a hint, and nobody which word it is about. One hint that was not confirmed
+        brings all of them again, so that the answer is always the whole list to confirm.
         """
         identity, details = change.identity, change.details
         if details is None or identity.visibility == IdentityVisibility.INTERNAL:
             return
         is_raised = PlantIdentityEngine.is_raise(before.visibility, identity.visibility)
-        texts = PublicTextRulesEngine.texts_of(identity, None if is_raised else details.fields or ())
+        own_names = self._own_names(identity, plant)
+        texts = PublicTextRulesEngine.texts_of(identity, own_names, None if is_raised else details.fields or ())
         if not texts:
             return
         findings = PublicTextRulesEngine.findings(
@@ -377,8 +388,25 @@ class PlantIdentityService:
             people=Phrases.of_people(self._memberships.active_people_names(tenant_key=identity.tenant_key)),
             blocked=self._blocked_terms,
         )
-        if findings:
-            raise IdentityTextHintsError((finding.field, finding.hint) for finding in findings)
+        if set(findings) - confirmed:
+            raise IdentityTextHintsError((finding.field, finding.hint, finding.digest) for finding in findings)
+
+    def _own_names(self, identity: PlantIdentity, plant: PlantInstance) -> dict[str, str]:
+        """The names the profile shows that a garden typed and not the shared catalogue, by their public field."""
+        names: dict[str, str | None] = {}
+        species = readable_species(self._species, plant.species_key, identity.tenant_key)
+        if species is not None and species.tenant_key:
+            names["scientific_name"] = species.scientific_name
+            names["common_name"] = localized_vernacular_name(
+                species.common_names, species.common_names_i18n, identity.language
+            )
+        cultivar = self._cultivar(plant, identity.tenant_key) if identity.show_cultivar else None
+        if cultivar is not None and cultivar.tenant_key:
+            names["cultivar"] = cultivar.name
+        return {field: name for field, name in names.items() if name}
+
+    def _cultivar(self, plant: PlantInstance, tenant_key: TenantKey) -> Cultivar | None:
+        return readable_cultivar(self._species, plant.cultivar_key, tenant_key) if plant.cultivar_key else None
 
     def _view(self, row: IdentityRow) -> IdentityView:
         restriction = self._restriction(row)

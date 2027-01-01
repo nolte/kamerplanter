@@ -17,6 +17,16 @@ BIDI_FORMAT_CHARS: Final = frozenset("\u202a\u202b\u202c\u202d\u202e\u2066\u2067
 _BLANK_LETTERS: Final = frozenset("\u115f\u1160\u3164\u2800")
 
 
+#: Cyrillic and Greek letters that look like a Latin one, in the form they have in the name (a capital may differ).
+LOOKALIKES = str.maketrans(
+    "\u0410\u0412\u0421\u0415\u041d\u0406\u0408\u041a\u041c\u041e\u0420\u0405\u0422\u0425"
+    "\u0430\u0441\u0501\u0435\u04bb\u0456\u0458\u043a\u043c\u043e\u0440\u0455\u0442\u0443\u0445"
+    "\u0391\u0392\u0395\u0397\u0399\u039a\u039c\u039d\u039f\u03a1\u03a4\u03a7\u03f9"
+    "\u03b1\u03b9\u03ba\u03bd\u03bf\u03c1\u03c5\u03f2",
+    "abcehijkmopstxacdehijkmopstyxabehikmnoptxcaikvopuc",
+)
+
+
 def hidden_character(line: str) -> str | None:
     """The first character that has no place in one line of text, or ``None``.
 
