@@ -7,7 +7,7 @@ Kategorie: Pflege & Kommunikation
 Fokus: Beides
 Technologie: Python, FastAPI, Celery, Redis, ArangoDB, React, TypeScript, MUI, Home Assistant
 Status: Entwurf
-Version: 1.21 (F-9: „Erledigt“ steht in der Transaktion der Bestätigung, begrenzte Wartezeit, §3.8a); 1.20 (F-9: im Abschluss-Übergang steht der Nachzug in der Transaktion, §3.8a); 1.19 (ADR-008 Phase 2 abgeschlossen: Schreibgrenze als Pflicht-Prüfung, §3.8a); 1.18 (#3473: `task.due` erscheint am Fälligkeitstag, für jeden Weg, auf dem eine Aufgabe entsteht, §3.8b); 1.17 (#3466: Pflege-Zusammenfassung in Home Assistant ab zwei Pflanzen, §3.2); 1.16 (#3426: Aufbewahrung der Benachrichtigungen, §7); 1.15 (#3397: bestätigte Pflege-Benachrichtigung bleibt gelesen, bis die nächste Fälligkeit eintritt, §7); 1.14 (#3397: Aktion eines Rückrufs wird geprüft und gespeichert, §7); 1.13 (ADR-008 Accepted: §3.8a Zuständigkeitsgrenzen — ein Propagationspfad über `NotificationPropagationService`, kein direkter Notification-Write aus Task-/Care-Services; Task-Abschluss als ein Übergang mit `care_event`, REQ-053 §12/§13); 1.12 (#2249: Web-Push folgt keiner Weiterleitung, 10-s-Zeitlimit, Rebinding bleibt Restrisiko); 1.11 (#2117: ein Push-Endpunkt je Konto, Abmelden entfernt die Registrierung); 1.10 (#2112 / MT-015: HA-Benachrichtigungsziele nur mit Freigabe des Mandanten); 1.9 (#2113 umgesetzt: Apprise-URLs Fernet-verschlüsselt gespeichert, API maskiert); 1.8 (REQ-055: Typen `social.*`); 1.7 (#1948 umgesetzt: E-Mail-Kanal liest den Bestätigungsnachweis `email_confirmed_at`); 1.6 (#1996 umgesetzt: private Apprise-Ziele nur mit Betreiber-Schalter)
+Version: 1.22 (#3503: der mobile Push nennt beim Antippen eines Knopfs seine Benachrichtigung und Aufgabe, §3.2); 1.21 (F-9: „Erledigt“ steht in der Transaktion der Bestätigung, begrenzte Wartezeit, §3.8a); 1.20 (F-9: im Abschluss-Übergang steht der Nachzug in der Transaktion, §3.8a); 1.19 (ADR-008 Phase 2 abgeschlossen: Schreibgrenze als Pflicht-Prüfung, §3.8a); 1.18 (#3473: `task.due` erscheint am Fälligkeitstag, für jeden Weg, auf dem eine Aufgabe entsteht, §3.8b); 1.17 (#3466: Pflege-Zusammenfassung in Home Assistant ab zwei Pflanzen, §3.2); 1.16 (#3426: Aufbewahrung der Benachrichtigungen, §7); 1.15 (#3397: bestätigte Pflege-Benachrichtigung bleibt gelesen, bis die nächste Fälligkeit eintritt, §7); 1.14 (#3397: Aktion eines Rückrufs wird geprüft und gespeichert, §7); 1.13 (ADR-008 Accepted: §3.8a Zuständigkeitsgrenzen — ein Propagationspfad über `NotificationPropagationService`, kein direkter Notification-Write aus Task-/Care-Services; Task-Abschluss als ein Übergang mit `care_event`, REQ-053 §12/§13); 1.12 (#2249: Web-Push folgt keiner Weiterleitung, 10-s-Zeitlimit, Rebinding bleibt Restrisiko); 1.11 (#2117: ein Push-Endpunkt je Konto, Abmelden entfernt die Registrierung); 1.10 (#2112 / MT-015: HA-Benachrichtigungsziele nur mit Freigabe des Mandanten); 1.9 (#2113 umgesetzt: Apprise-URLs Fernet-verschlüsselt gespeichert, API maskiert); 1.8 (REQ-055: Typen `social.*`); 1.7 (#1948 umgesetzt: E-Mail-Kanal liest den Bestätigungsnachweis `email_confirmed_at`); 1.6 (#1996 umgesetzt: private Apprise-Ziele nur mit Betreiber-Schalter)
 Abhaengigkeit: REQ-022 v2.4 (Pflegeerinnerungen), REQ-006 v2.7 (Aufgabenplanung), REQ-018 v1.0 (Umgebungssteuerung), REQ-024 v1.3 (Mandantenverwaltung), REQ-023 v1.7 (Service Accounts)
 ```
 
@@ -15,6 +15,7 @@ Abhaengigkeit: REQ-022 v2.4 (Pflegeerinnerungen), REQ-006 v2.7 (Aufgabenplanung)
 
 | Version | Datum | Änderungen |
 |---------|-------|-----------|
+| 1.22 | 2027-01-01 | **#3503.** §3.2: Ein mobiler Push mit Knöpfen trägt zusätzlich `notification_key`, `tag` und `action_data`, damit ein Tipp genau diese Benachrichtigung und ihre Aufgabe bestätigen kann. Zwei Wege, weil die Companion App auf iOS und Android verschiedene Felder zurückgibt. Aktionsname und Zusammenfassung bleiben unverändert. |
 | 1.21 | 2026-12-31 | **Nachschärfung zu F-9 (#1061).** §3.8a: „Erledigt“ an der Benachrichtigung und die Bestätigung stehen in einer Transaktion. Lesen, Schließen und Bestätigen warten höchstens rund zwei Sekunden auf eine gleichzeitige Änderung und antworten dann 409. Eine nicht lesbare Benachrichtigung ist für ihren Empfänger ein 409, für alle anderen „nicht gefunden“. |
 | 1.20 | 2026-12-31 | **ADR-008 Grenze 4 (F-9, #1061).** §3.8a: Wird etwas erledigt, übersprungen oder bestätigt, steht der Nachzug der Benachrichtigung in der Transaktion des Übergangs und nimmt ihn bei einem Fehler zurück. Überall sonst bleibt er best-effort. |
 | 1.19 | 2026-12-31 | **ADR-008 Phase 2/4 (F-8, F-10, F-37, #1061).** §3.8a: Kein Schreibzugriff auf Benachrichtigungen geht mehr am Propagationsdienst vorbei; ein Prüfer im Pflicht-Job hält das. Verschieben, Phasenwechsel und gelerntes Intervall ziehen die Pflege-Benachrichtigung nach (REQ-022 v3.6). Fehlerpolitik der Propagation beschrieben. |
@@ -444,6 +445,12 @@ class HomeAssistantNotificationChannel(INotificationChannel):
                         }
                         for action in notification.actions
                     ]
+                    # Wer angetippt wurde (#3503): iOS gibt action_data zurueck, Android tag.
+                    push_data["data"]["notification_key"] = notification.notification_key
+                    push_data["data"]["action_data"] = {
+                        "notification_key": notification.notification_key,
+                        "task_key": notification.data.get("task_key"),
+                    }
 
                 if notification.image_url:
                     push_data["data"]["image"] = notification.image_url
@@ -501,6 +508,25 @@ class HomeAssistantNotificationChannel(INotificationChannel):
             NotificationUrgency.CRITICAL: "high",
         }[urgency]
 ```
+
+**Ein Tipp im mobilen Push nennt seine Benachrichtigung (#3503).** Traegt ein Push Knoepfe, stehen in seinen `data`
+zusaetzlich drei Felder. Home Assistant bekommt beim Antippen das Event `mobile_app_notification_action`; was es
+enthaelt, entscheidet die Companion App:
+
+| Feld im Push | Inhalt | Kommt zurueck auf |
+|--------------|--------|-------------------|
+| `action_data` | `notification_key`, dazu `task_key`, wenn es eine Aufgabe gibt | iOS, und zwar als einziges der drei |
+| `tag` | Schluessel der Benachrichtigung | Android, auf jedem Zustellweg |
+| `notification_key` | derselbe Schluessel | Android nur bei lokaler Zustellung; der Push-Dienst von Home Assistant laesst nur bekannte Felder durch, `notification_key` und `task_key` gehoeren nicht dazu |
+
+- **Der Schluessel genuegt**, um genau eine Aufgabe zu bestaetigen: Die zugestellte Zeile gehoert zu einer Aufgabe und
+  wird nicht fuer die naechste wiederverwendet. `task_key` wird mitgesendet, wo er ankommt (§7 „Bindung an die Aufgabe“).
+- **`tag` ersetzt** auf dem Geraet einen Push mit demselben `tag`. Er ist je Benachrichtigung verschieden, deshalb
+  verdraengt keine die andere.
+- **Der Aktionsname bleibt `confirm`.** Automationen hoeren darauf. Von Meldungen anderer Herkunft unterscheidet ihn
+  `action_data.notification_key` (iOS) oder `channel: kamerplanter` (Android).
+- **Kein Geheimnis:** Die Schluessel berechtigen zu nichts; `POST /{key}/act` verlangt den Empfaenger und seinen Rang.
+- Ein Push ohne Knoepfe, also auch die Zusammenfassung, bleibt unveraendert.
 
 **Pflege-Zusammenfassung (#3466, Betreiberentscheidung 2026-12-30).** Gilt nur fuer den Home-Assistant-Kanal und nur
 fuer den Tagesversand (§3.9). Typen `care.*` sind an `CARE_TYPE_PREFIX` zu erkennen, nie an einer eigenen Schreibweise.

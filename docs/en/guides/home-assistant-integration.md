@@ -526,6 +526,46 @@ Under `trigger.event.data.data` you find:
 
 With the `notification_key` of an entry you can still confirm the single reminder through the `kamerplanter.confirm_care` action. This only works with the API key of the account the reminder was sent to; with any other key it is not found.
 
+### Confirm Care From the Push {#confirm-care-from-the-push}
+
+If only one plant is due in the morning, or **Batching** is off in your notification settings, each reminder push from Kamerplanter has the button **Done**. When you tap it, the Companion App fires the event `mobile_app_notification_action` with the action `confirm` in Home Assistant. This automation uses it to confirm exactly that reminder:
+
+```yaml
+alias: "KP: Confirm care from the push"
+trigger:
+  - platform: event
+    event_type: mobile_app_notification_action
+    event_data:
+      action: confirm
+variables:
+  # iOS
+  ios_key: "{{ (trigger.event.data.action_data | default({})).notification_key | default('') }}"
+  # Android
+  android_key: >-
+    {{ trigger.event.data.tag | default('')
+       if trigger.event.data.channel | default('') == 'kamerplanter' else '' }}
+condition:
+  - condition: template
+    value_template: "{{ (ios_key or android_key) | string | length > 0 }}"
+action:
+  - service: kamerplanter.confirm_care
+    data:
+      notification_key: "{{ ios_key or android_key }}"
+```
+
+What the event contains depends on the device:
+
+| Field in the event | iOS | Android |
+|--------------------|-----|---------|
+| `action_data.notification_key`, `action_data.task_key` | yes | do not use |
+| `tag` (key of the notification) | no | yes |
+| `channel` (always `kamerplanter`) | no | yes |
+| `notification_key`, `task_key` | no | with local delivery only |
+
+The key of the notification is enough, because each one belongs to exactly one task. Other apps use the action `confirm` too. That is why the condition in the example only lets messages from Kamerplanter through.
+
+Confirming only works with the API key of the account the reminder was sent to. That account needs the grower or lead role. Otherwise, from two due plants on, you get the [summary](#care-summary), which has no button.
+
 ### Harvest Readiness: Push Notification
 
 ```yaml
