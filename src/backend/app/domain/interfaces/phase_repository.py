@@ -66,6 +66,10 @@ class IPhaseRepository(ABC):
         """The growth phase of that name in the species' lifecycles, if exactly one has it (the rule above, by name)."""
 
     @abstractmethod
+    def has_two_growth_phases_named(self, phase_name: str, *, species_key: str, tenant_key: str) -> bool:
+        """Whether more than one growth phase of the species has that name, so that the rule above finds none."""
+
+    @abstractmethod
     def get_phase_names_of_species(self, species_key: str, *, tenant_key: str) -> frozenset[str]:
         """The names of every phase the species has: its growth phases and the entries of its phase sequence.
 

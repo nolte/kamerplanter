@@ -1,4 +1,4 @@
-from app.common.tenant_guard import verify_tenant_ownership
+from app.common.tenant_guard import require_owned_document
 from app.common.types import FeedingEventKey
 from app.domain.engines.nutrient_engine import RunoffAnalyzer
 from app.domain.interfaces.feeding_repository import IFeedingRepository
@@ -48,10 +48,9 @@ class FeedingService:
         return self._repo.list_window(offset=offset, limit=limit, tenant_key=tenant_key, after=after)
 
     def get_event(self, key: FeedingEventKey, tenant_key: str = "") -> FeedingEvent:
-        event = self._repo.get_or_raise(key)
-        if tenant_key:
-            verify_tenant_ownership(event, tenant_key, "FeedingEvent")
-        return event
+        if not tenant_key:
+            return self._repo.get_or_raise(key)
+        return self._owned_event(key, tenant_key=tenant_key)
 
     def _owned_event(self, key: FeedingEventKey, *, tenant_key: str) -> FeedingEvent:
         """The feeding event ``key`` of ``tenant_key``, or 404 — the load every write starts with (#2107).
@@ -61,9 +60,7 @@ class FeedingService:
         :func:`verify_tenant_ownership` here answers a foreign event and an empty
         caller tenant alike with ``NotFoundError``.
         """
-        event = self._repo.get_or_raise(key)
-        verify_tenant_ownership(event, tenant_key, "FeedingEvent")
-        return event
+        return require_owned_document(self._repo.get_or_raise, self._repo, key, tenant_key, "FeedingEvent")
 
     def create_event(self, event: FeedingEvent, *, tenant_key: str) -> FeedingEvent:
         """Persist a feeding event of ``tenant_key`` whose fertilizer lines it can see (#1713).

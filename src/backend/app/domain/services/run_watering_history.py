@@ -15,10 +15,13 @@ from typing import TYPE_CHECKING
 
 from app.common.datetimes import today_utc
 from app.common.enums import ApplicationMethod, TaskCategory, TaskStatus
+from app.common.exceptions import TaskMissingError
 from app.domain.engines.watering_task_purity import applications_of_the_same_kind, plan_task_channel, plan_task_day
 from app.domain.models.nutrient_plan import MAX_WATERING_INTERVAL_DAYS
+from app.domain.services.watering_confirmation_scope import require_open_task
 
 if TYPE_CHECKING:
+    from app.domain.interfaces.task_completion_repository import TransitionContext
     from app.domain.interfaces.task_repository import ITaskRepository
     from app.domain.interfaces.watering_repository import IWateringRepository
     from app.domain.models.task import Task
@@ -116,6 +119,9 @@ def close_answered_plan_tasks(
 ) -> int:
     """Complete the open plan tasks of the channel (``None``: of the whole run) that ``watered_at`` answers.
 
+    The catch-up of the daily run for a watering that is stored already; a confirmation closes its tasks in its own
+    transaction (:func:`answer_tasks_of_the_run`).
+
     Those are the tasks made for that day or an earlier one, a deferred one included. A task the user opened again
     after the watering stays open, and so does everything the generator did not name. A task somebody else skipped
     or completed since it was read here keeps that answer and is not counted. ``on_closed`` ends the notifications of
@@ -124,21 +130,55 @@ def close_answered_plan_tasks(
     if not tenant_key:
         return 0
     closed = 0
-    for task in task_repo.find_by_field("planting_run_key", run_key):
-        day = plan_task_day(task)
-        if (
-            task.key is None
-            or task.tenant_key != tenant_key
-            or task.status not in _OPEN
-            or plan_task_channel(task) != (True, channel_id)
-            or day is None
-            or day > watered_at.date()
-            or (task.reopened_at is not None and task.reopened_at > watered_at)
-        ):
-            continue
+    for task in _answered_plan_tasks(task_repo, run_key, channel_id, tenant_key=tenant_key, watered_at=watered_at):
         completed = task_repo.complete_task_unless_settled(task, tenant_key=tenant_key, completed_at=watered_at)
         if completed is not None:
             closed += 1
             if on_closed is not None:
                 on_closed(completed)
     return closed
+
+
+def _answered_plan_tasks(
+    task_repo: ITaskRepository, run_key: str, channel_id: str | None, *, tenant_key: str, watered_at: datetime
+) -> list[Task]:
+    return [
+        task
+        for task in task_repo.find_by_field("planting_run_key", run_key)
+        if task.key is not None
+        and task.tenant_key == tenant_key
+        and task.status in _OPEN
+        and plan_task_channel(task) == (True, channel_id)
+        and (day := plan_task_day(task)) is not None
+        and day <= watered_at.date()
+        and (task.reopened_at is None or task.reopened_at <= watered_at)
+    ]
+
+
+def answer_tasks_of_the_run(
+    context: TransitionContext,
+    named: Task | None,
+    run_key: str,
+    channel_id: str | None,
+    *,
+    tenant_key: str,
+    watered_at: datetime,
+) -> list[Task]:
+    """Complete the task a confirmation names and every open plan task it answers, in its transaction (#3493).
+
+    The first write of the confirmation: of two that name the same task, only one gets past it.
+
+    Raises:
+        TaskAlreadyClosedError: the named task was completed or skipped since it was read.
+        TaskMissingError: the named task was deleted since.
+    """
+    plan_tasks = _answered_plan_tasks(context.tasks, run_key, channel_id, tenant_key=tenant_key, watered_at=watered_at)
+    tasks = {task.key: task for task in (*([named] if named is not None else []), *plan_tasks)}
+    completed = context.tasks.complete_tasks_unless_settled(
+        list(tasks.values()), tenant_key=tenant_key, completed_at=watered_at
+    )
+    if named is not None and named.key not in {task.key for task in completed}:
+        now = context.tasks.get_task_by_key(named.key or "")
+        require_open_task(now)
+        raise TaskMissingError(named.key or "")
+    return completed

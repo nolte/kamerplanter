@@ -4666,6 +4666,13 @@
       "noDates": "Keine kommenden Termine im Zeitraum.",
       "confirm": "Gießen bestätigen",
       "confirmDescription": "Optional kannst du Messwerte zum Gießvorgang erfassen.",
+      "confirmConflict": "Der Durchlauf oder eine seiner Aufgaben hat sich gerade geändert. Es wurde nichts gespeichert, du kannst das Gießen noch einmal bestätigen.",
+      "confirmTooLong": "Das hat zu lange gedauert, und es wurde nichts gespeichert. Versuch es später noch einmal. Klappt es wieder nicht, trag das Gießen in Teilen im Gießprotokoll ein.",
+      "confirmUnanswered": "Es kam keine Antwort. Bestätige das Gießen noch einmal, bevor du die Seite verlässt: Auch wenn es schon gespeichert ist, zählt es nur einmal.",
+      "confirmStillOpen": "Deine erste Bestätigung wird vielleicht noch gespeichert. Warte kurz und bestätige noch einmal: Es zählt nur einmal.",
+      "confirmUnresolved": "Auf die letzte Bestätigung kam keine Antwort. Bestätigst du noch einmal, zählt das Gießen nur einmal. Hast du seitdem ein weiteres Mal gegossen, sieh erst im Verlauf einer Pflanze nach, ob das erste gespeichert ist.",
+      "confirmNew": "Neues Gießen",
+      "confirmStoredBefore": "Dieses Gießen ist schon gespeichert, mit den Werten einer früheren Bestätigung. Die geänderten Werte wurden nicht übernommen. Was gespeichert ist, steht im Verlauf einer Pflanze.",
       "quickConfirm": "Schnell bestätigen",
       "upcomingDates": "Kommende Termine",
       "channelCalendar": "Termine pro Kanal",
@@ -9333,8 +9340,8 @@
         "stays_one": "Der andere Eintrag bleibt.",
         "stays_other": "Die anderen {{count}} Einträge bleiben.",
         "done": "Eintrag entfernt",
-        "inUse_one": "Nicht entfernt: {{count}} Eintrag in Gärten verweist noch darauf.",
-        "inUse_other": "Nicht entfernt: {{count}} Einträge in Gärten verweisen noch darauf."
+        "inUse_one": "Nicht entfernt: {{count}} Eintrag verweist noch darauf.",
+        "inUse_other": "Nicht entfernt: {{count}} Einträge verweisen noch darauf."
       },
       "fields": {
         "name": "Name",

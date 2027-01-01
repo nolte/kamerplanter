@@ -15,12 +15,15 @@ from unittest.mock import MagicMock
 import pytest
 
 from app.common.enums import ApplicationMethod, TaskCategory, TaskStatus
-from app.common.exceptions import ValidationError
+from app.common.exceptions import TaskAlreadyClosedError, ValidationError
 from app.domain.engines.watering_engine import WateringEngine
+from app.domain.interfaces.task_completion_repository import without_transaction
 from app.domain.models.nutrient_plan import NutrientPlan, NutrientPlanPhaseEntry
 from app.domain.models.task import Task, WateringDeferral
 from app.domain.services.watering_log_service import WateringLogService
 from app.domain.services.watering_service import WateringService
+from tests.support.run_rows import run_row
+from tests.support.transition_fakes import ManyTasks
 
 TENANT = "tenant"
 NOW = datetime.now(UTC)
@@ -39,7 +42,7 @@ def _plan_task(key: str, days_ago: int = 0, channel: str = "", **fields: Any) ->
     return Task(**(values | fields))
 
 
-class _Tasks:
+class _Tasks(ManyTasks):
     def __init__(self, *tasks: Task) -> None:
         self.tasks = {task.key: task for task in tasks}
         #: Skipped by another request after they were read here.
@@ -47,6 +50,8 @@ class _Tasks:
 
     def get_by_key(self, key: str) -> Task | None:
         return self.tasks.get(key)
+
+    get_task_by_key = get_by_key
 
     def find_by_field(self, field: str, value: Any) -> list[Task]:
         return [task for task in self.tasks.values() if getattr(task, field) == value]
@@ -79,11 +84,9 @@ class _World:
         runs.get_by_key.return_value = SimpleNamespace(key="run", tenant_key=TENANT)
         runs.get_run_nutrient_plan_key.return_value = "plan"
         runs.get_run_plants.return_value = [
-            {"_key": "plant", "slot_key": "slot", "current_phase": "vegetative"},
-            {"_key": "bulb", "current_phase": "dormancy"},
+            run_row("plant", TENANT, slot_key="slot", current_phase="vegetative"),
+            run_row("bulb", TENANT, current_phase="dormancy"),
         ]
-        plants = MagicMock()
-        plants.get_by_key.side_effect = lambda key: SimpleNamespace(key=key, tenant_key=TENANT)
         plans = MagicMock()
         plans.get_readable_or_raise.return_value = plans.get_by_key.return_value = NutrientPlan(
             name="Plan", tenant_key=TENANT, watering_schedule={"schedule_mode": "interval", "interval_days": 3}
@@ -101,7 +104,7 @@ class _World:
                 ],
             )
         ]
-        shared: dict[str, Any] = {"run_repo": runs, "task_repo": self.tasks, "plant_repo": plants}
+        shared: dict[str, Any] = {"run_repo": runs, "task_repo": self.tasks}
         shared["nutrient_plan_repo"] = plans
         if dry is not None:
             shared["left_out"] = lambda run, channel, *, tenant_key: dry | (unfed if channel == "tank" else set())
@@ -111,7 +114,7 @@ class _World:
         if path == "logs":
             self.service: Any = WateringLogService(store, WateringEngine(), site_repo=MagicMock(), **shared)
         else:
-            feeding = SimpleNamespace(create=self._keep(self.fed))
+            feeding = SimpleNamespace(create_many=self.fed.extend)
             self.service = WateringService(
                 repo=store, engine=MagicMock(), site_repo=MagicMock(), feeding_repo=feeding, **shared
             )
@@ -216,15 +219,26 @@ def test_a_task_of_a_channel_that_left_the_plan_can_still_be_confirmed(path: str
     assert world.tasks.closed() == {"old"}
 
 
-@pytest.mark.parametrize("named", ["open", "2026-12-30"])
-def test_a_task_skipped_meanwhile_stays_skipped(path: str, named: str) -> None:
+def test_a_task_skipped_meanwhile_stays_skipped(path: str) -> None:
     world = _World(path, _plan_task("open"))
     world.tasks.skipped_meanwhile = {"open"}
 
-    result = world.service.confirm_watering("run", named, tenant_key=TENANT, user_key="u1")
+    result = world.service.confirm_watering("run", "2026-12-30", tenant_key=TENANT, user_key="u1")
 
     assert world.tasks.tasks["open"].status == TaskStatus.SKIPPED
     assert result["task_completed"] is False
+
+
+def test_a_named_task_skipped_meanwhile_refuses_the_watering(path: str) -> None:
+    """Its question is answered: recorded all the same, the watering would be stored beside that answer (#3493)."""
+    world = _World(path, _plan_task("open"))
+    world.tasks.skipped_meanwhile = {"open"}
+
+    with pytest.raises(TaskAlreadyClosedError):
+        world.service.confirm_watering("run", "open", tenant_key=TENANT, user_key="u1")
+
+    assert world.tasks.tasks["open"].status == TaskStatus.SKIPPED
+    assert (world.written, world.fed) == ([], [])
 
 
 @pytest.mark.parametrize(
@@ -262,7 +276,12 @@ def test_the_due_reminder_of_the_answered_task_is_closed(path: str, confirm: str
     """#3473: the plan task has a ``task.due`` now, which must not stay open for a watering that is confirmed."""
     world = _World(path, _plan_task("open"))
     world.service._care_service = care = MagicMock()
+    care.transition.side_effect = lambda **scope: without_transaction(
+        tasks=world.tasks,  # type: ignore[arg-type]
+        **{name: scope[name] for name in scope if name in ("watering_logs", "watering_events", "feeding_events")},
+    )
 
     getattr(world.service, confirm)("run", "open" if named else "2026-12-30", tenant_key=TENANT, user_key="u1")
 
-    assert [call.args[0].key for call in care.end_task_notifications.call_args_list] == ["open"]
+    (ended,) = care.end_answered_by_run_watering.call_args_list
+    assert [task.key for task in ended.kwargs["answered"]] == ["open"]

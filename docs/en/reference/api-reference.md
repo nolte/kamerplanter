@@ -249,11 +249,13 @@ The check and the write are one statement: if two people decide at the same time
 
 A client that queues writes while offline sends each one with its own `client_event_id` (a UUID) so a retry never creates a second object. Five routes take it: `POST /care-events` and `POST /tasks/{key}/complete` in the body, `POST /tasks/batch/status` once for the whole batch (each task gets its own id derived from it), and the photo uploads `POST /attachments` and `POST /plant-instances/{key}/photos` as a form field. The id is unique per tenant.
 
+Confirming the watering of a whole run takes it in the body as well: `POST /watering-events/confirm`, `POST /watering-events/quick-confirm` and their counterparts under `/watering-logs`. There a repeat answers `201` with the same content as the first request. Run, date or task, channel, amounts, measurements, fertilizers and route belong to the request: if one of them differs, the answer is `409 client_event.payload_mismatch` and nothing is stored. `confirm` without further values and `quick-confirm` are the same request. The id holds as long as the watering is stored; after a watering log was deleted, for another 395 days (`404 client_event.deleted`).
+
 The first request answers as before (`201` for a new care entry). Sending the same id again answers `200` with the object the first request created and writes nothing; a completed task stays completed even if it was reopened in between. Two requests with the same id at the same moment create exactly one object. A care entry shows its `client_event_id` only to the member who wrote it. If you deleted what a request created (a photo, a task), a later retry with the same id creates nothing and answers `404 client_event.deleted`; drop the queued entry.
 
 | HTTP status | Code | Meaning |
 |-------------|------|---------|
-| `409` | `client_event.payload_mismatch` | The id was already used for a different request (another task, plant, file, category or member) |
+| `409` | `client_event.payload_mismatch` | The id was already used for a different request (another task, plant, file, category, watering or member) |
 | `409` | `task.already_closed` | The task is already completed or skipped (before: `422 VALIDATION_ERROR`) |
 | `404` | `task.missing` | The task was deleted or is not in this tenant (before: `404 ENTITY_NOT_FOUND`) |
 | `404` | `client_event.deleted` | What this id created was deleted since; nothing was written |
@@ -2172,8 +2174,54 @@ All endpoints live under the tenant-scoped path `/api/v1/t/{tenant_slug}/` and r
 | Schedules | `GET`/`POST /actuators/{key}/schedules`, `PUT`/`DELETE /actuators/{key}/schedules/{schedule_key}`, `POST .../toggle` |
 | Rules | `GET`/`POST /actuators/{key}/rules`, `GET /rules`, `PUT`/`DELETE /actuators/{key}/rules/{rule_key}`, `POST .../toggle`, `POST /rules/{rule_key}/test` |
 | Control log | `GET /actuators/{key}/events`, `GET /actuators/{key}/events/stats`, `GET /locations/{location_key}/control-events`, `GET /locations/{location_key}/control-status`, `GET /locations/{location_key}/energy` |
-| Phase-linked profiles | `GET`/`POST /phase-control-profiles`, `GET`/`PUT`/`DELETE /phase-control-profiles/{key}`, `POST .../apply` |
+| Phase-linked profiles | `GET`/`POST /phase-control-profiles`, `GET`/`PUT`/`DELETE /phase-control-profiles/{key}`, `POST .../apply`, see [Phase-Linked Profiles](#phasengebundene-profile) |
 | Emergency stop | `GET`/`POST /emergency-stop`, `POST /emergency-stop/lift` |
+
+### Phase-Linked Profiles {#phasengebundene-profile}
+
+A control profile names a species and a phase and takes its targets from the [garden's phase targets](#eigene-phasenziele). <!-- REQ-018 §2, #3460 -->
+
+!!! warning "Change for scripts"
+    `POST` requires `species_key` and `phase_name` and refuses target values with `422`. `PUT` refuses target values as soon as a profile is linked, also as `null`. Set targets with `PATCH /species/{species_key}/phase-targets/phase`.
+
+```json
+POST /api/v1/t/my-garden/phase-control-profiles
+{"name": "Tent vegetative", "species_key": "4711", "phase_name": "vegetative", "target_light_dimmer_percent": 75}
+```
+
+| Target field of the profile | Phase target of the garden | Accepted by the profile |
+|-----------------------------|----------------------------|-------------------------|
+| `target_photoperiod_hours` | `photoperiod_hours` | 0–24 h |
+| `target_light_ppfd` | `light_ppfd_target` | 0–2000 µmol/m²/s |
+| `target_temperature_day_c`, `target_temperature_night_c` | `temperature_day_c`, `temperature_night_c` | 5–45 °C; the day at most 12 °C warmer, the night at most 4 °C warmer |
+| `target_humidity_day_percent`, `target_humidity_night_percent` | `humidity_day_percent`, `humidity_night_percent` | 0–100 % |
+| `target_vpd_kpa` | `vpd_target_kpa` | 0–5 kPa or `null` (no VPD target) |
+| `co2_enrichment_ppm` | `co2_ppm` | 0–2000 ppm or `null` (no dosing) |
+
+All other fields are settings of the device and stay on the profile: `target_light_dimmer_percent`, `co2_only_during_lights_on`, `co2_min_ppfd_threshold`, `target_dli_mol`, `photoperiod_is_critical`, `dif_target_c`, `irrigation_frequency_per_day`, `irrigation_duration_seconds`, `transition_days`, `is_template`, `notes`. `PUT` changes only the fields you send; `null` leaves a device setting as it is.
+
+The response contains the targets that apply and in addition:
+
+| Field | Meaning |
+|-------|---------|
+| `is_linked` | `false`: not linked, a profile from before the change with targets of its own |
+| `problems` | Why the profile cannot be applied at the moment, each with `code`, `field`, `reason` and `value`. Empty means it can |
+
+| `problems[].code` | Meaning |
+|-------------------|---------|
+| `target_missing` | Neither the garden nor the catalogue states this target |
+| `phase_doubled` | The catalogue has more than one growth phase of this name. None of its values applies therefore, and your garden states none of its own for this target |
+| `target_out_of_range` | The profile does not accept the value |
+| `day_too_warm`, `night_too_warm` | Day and night are too far apart |
+| `phase_not_found` | The species no longer has a phase of this name; all targets are `null` |
+| `species_not_available` | The species is deleted, or your garden may no longer see it; all targets are `null` |
+| `targets_unreadable` | A stored record behind the targets is not valid; `reason` names it and the fields. All targets are `null`. If it is your own record, any change to the [targets of the phase](#eigene-phasenziele) repairs it: the value that is not valid is reset. If the night would then not be cooler than the day, the change answers `422`; set one of the two temperatures along with it |
+
+A profile that is not linked still accepts target values with `PUT`; a target value of `null` is ignored there and the stored value stays. When you send `species_key` and `phase_name`, it is linked: the stored targets are dropped for good. Note them first. A link can be changed, but not removed.
+
+`POST .../apply` notes the profile at the location and replaces the previous one. It switches no device. Its fields `target_dli_mol` and `dif_target_c` can contradict the garden's targets; this is not checked.
+
+Errors: `404` for a species your garden may not see, for a phase the species does not have, and for a profile of another garden. `422` when species or phase is missing, when target values are not accepted, when the profile does not accept a target that applies, and when applying a profile with `problems`; `details[]` names each field. The names of your garden's phase targets, such as `photoperiod_hours`, are no fields here and are always refused with `422`. `409` when others keep changing the profile at the same time; try again then.
 
 ### Safety guarantees
 

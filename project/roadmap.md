@@ -851,7 +851,7 @@ bestehenden Garten.
 
 - [x] F-61 — Archiv kennt jeden Verweis im Garten (`tenant-archive-declared-references`) — außerhalb der Sprints, PR #3488
 - [x] F-55 — Katalogeinträge mit eindeutigem Namen (`catalogue-natural-keys`) — Sprint 20, PR #3494
-- [ ] F-56 — Archiv nennt Katalogeinträge beim Namen (`tenant-archive-natural-keys`) — Sprint 20, nach F-55 und F-61
+- [x] F-56 — Archiv nennt Katalogeinträge beim Namen (`tenant-archive-natural-keys`) — Sprint 20, PR #3497
 - [ ] F-62 — Eigene Arten vollständig umziehen (`tenant-archive-own-species`) — Sprint 21, zuerst
 - [ ] F-57 — Verständliche Ablehnung beim Garten-Import (`tenant-import-refusal-guidance`) — Sprint 21
 
@@ -874,7 +874,7 @@ detail: fine
 outcomes: [O-2]
 target_sprint: 22
 mvp: false
-status: proposed
+status: done
 ```
 
 Ein Garten setzt für eine Phase einer Art eigene Ziele: Lichtstärke,
@@ -897,7 +897,7 @@ Assistant.
 
 - [x] F-58 — Eigene Phasenziele speichern und überall anwenden (`garden-phase-targets`) — Sprint 22, zuerst
 - [x] F-59 — Eigene Phasenziele auf der Pflanzenseite (`garden-phase-targets-ui`) — Sprint 22
-- [ ] F-60 — Steuerprofile nehmen ihre Ziele aus dem Garten (`phase-control-profile-targets`) — Sprint 23
+- [x] F-60 — Steuerprofile nehmen ihre Ziele aus dem Garten (`phase-control-profile-targets`) — Sprint 23, PR #3498
 
 <!-- Planung 2026-12-31, Herkunft Issue #3460. Anforderungs-Artefakt:
 project/requirements/garden-phase-targets.md — kein Interview; sieben Entscheidungen des Betreibers.

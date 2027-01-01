@@ -1212,7 +1212,7 @@ REQ-005 beschreibt einen Hybrid-Ansatz mit vier Datenquellen: automatisch (HA/MQ
 
 ### TC-REQ-005-045: VPD-Alert-Schwellenwert aendert sich bei Phasenwechsel
 
-**Requirement**: REQ-005 §3 PhaseAlertProfile — dynamische Schwellenwerte aus REQ-003 PhaseControlProfile
+**Requirement**: REQ-005 §3 PhaseAlertProfile — dynamische Schwellenwerte aus den geltenden Phasenzielen (REQ-003 §3a), nicht gebaut
 **Priority**: High
 **Category**: Zustandswechsel
 **Preconditions**:

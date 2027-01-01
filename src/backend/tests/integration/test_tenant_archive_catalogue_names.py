@@ -151,6 +151,30 @@ def test_a_shared_species_and_cultivar_are_found_in_the_shared_catalogue(source,
     assert target.collection("tenant_has_access").count() == 0
 
 
+def test_control_profiles_point_at_the_species_of_the_target(source, target, tmp_path) -> None:  # noqa: F811
+    """F-60: another garden's species and a shared one have other keys in the target; the profile follows the name."""
+    species, _ = _borrow(source)
+    names = {"scientific_name": f"Capsicum {B}", "scientific_name_normalized": f"capsicum {B}"}
+    target.collection("species").insert({"_key": "dst-sp", **names, "tenant_key": ""})
+    target.collection("cultivars").insert({"_key": "dst-cv", "species_key": "dst-sp", "name": "Rara"})
+    shared = target.collection("species").get("sp-global")
+    target.collection("species").delete("sp-global")
+    target.collection("species").insert(
+        {"_key": "dst-global", **{name: value for name, value in shared.items() if name[:1] != "_"}}
+    )
+    target.collection("lifecycle_configs").update({"_key": "lc-global", "species_key": "dst-global"})
+    for key in (species, "sp-global"):
+        source.collection("phase_control_profiles").insert(
+            {"tenant_key": A, "name": key, "species_key": key, "phase_name": "flowering", "transition_days": 7}
+        )
+    archive, _ = _exported(source, tmp_path)
+
+    garden = _imported(target, archive, tmp_path)["tenant_key"]
+
+    arrived = target.collection("phase_control_profiles").find({"tenant_key": garden})
+    assert {row["name"]: row["species_key"] for row in arrived} == {species: "dst-sp", "sp-global": "dst-global"}
+
+
 @pytest.mark.parametrize("owner", [None, "ten-somebody"], ids=["absent", "another-garden-has-it"])
 def test_a_shared_species_without_a_shared_namesake_refuses(source, target, tmp_path, owner) -> None:  # noqa: F811
     """A row of another garden of the target is none to take, and the refusal does not tell that it is there."""

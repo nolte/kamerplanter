@@ -17,7 +17,9 @@ from typing import Any, cast
 
 from arango.cursor import Cursor
 from arango.database import StandardDatabase
+from arango.exceptions import DocumentRevisionError, DocumentUpdateError
 
+from app.common.exceptions import NotFoundError, WriteConflictError
 from app.data_access.arango import collections as col
 from app.data_access.arango.base_repository import BaseArangoRepository
 from app.domain.models.actuator import (
@@ -30,6 +32,9 @@ from app.domain.models.actuator import (
     PhaseControlProfile,
 )
 from app.domain.models.site import Location
+
+_WRITE_CONFLICT = 1200
+_NOT_FOUND = 1202
 
 
 class ArangoActuatorRepository(BaseArangoRepository[Actuator]):
@@ -378,8 +383,35 @@ class ArangoActuatorRepository(BaseArangoRepository[Actuator]):
     def get_profile_or_raise(self, key: str) -> PhaseControlProfile:
         return self._profiles.get_or_raise(key)
 
-    def update_profile(self, key: str, profile: PhaseControlProfile) -> PhaseControlProfile:
-        return self._profiles.update(key, profile)
+    def get_profile_with_revision(self, key: str) -> tuple[PhaseControlProfile, str]:
+        """The stored profile and the revision :meth:`replace_profile` compares."""
+        row = self._profiles._get_doc(key)
+        if row is None:
+            raise NotFoundError("PhaseControlProfile", key)
+        return PhaseControlProfile(**row), str(row["_rev"])
+
+    def replace_profile(self, key: str, profile: PhaseControlProfile, *, expected_revision: str) -> PhaseControlProfile:
+        """Write the whole profile if nobody wrote it since it was read, else ``WriteConflictError`` (F-60, #3460).
+
+        Whether a target is allowed depends on the link and the other way round, so a change is only right for the
+        row it was computed from. Every field is written, ``None`` included: linking takes the targets away.
+        """
+        data = self._profiles._to_doc(profile, exclude_none=False)
+        data.pop("created_at", None)
+        row = {**data, "updated_at": self._now(), "_key": key, "_rev": expected_revision}
+        try:
+            result = self._db.collection(col.PHASE_CONTROL_PROFILES).update(
+                row, return_new=True, keep_none=False, check_rev=True
+            )
+        except DocumentRevisionError as exc:
+            raise WriteConflictError(col.PHASE_CONTROL_PROFILES) from exc
+        except DocumentUpdateError as exc:
+            if exc.error_code == _WRITE_CONFLICT:
+                raise WriteConflictError(col.PHASE_CONTROL_PROFILES) from exc
+            if exc.error_code == _NOT_FOUND:
+                raise NotFoundError("PhaseControlProfile", key) from exc
+            raise
+        return PhaseControlProfile(**self._from_doc(cast("dict[str, Any]", result)["new"]))
 
     def delete_profile(self, key: str) -> bool:
         profile_id = f"{col.PHASE_CONTROL_PROFILES}/{key}"

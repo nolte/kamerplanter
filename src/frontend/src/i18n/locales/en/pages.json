@@ -4666,6 +4666,13 @@
       "noDates": "No upcoming dates in the selected period.",
       "confirm": "Confirm Watering",
       "confirmDescription": "Optionally record measurements for this watering event.",
+      "confirmConflict": "The run or one of its tasks has just changed. Nothing was stored, you can confirm the watering again.",
+      "confirmTooLong": "This took too long, and nothing was stored. Try again later. If it fails again, record the watering in parts in the watering log.",
+      "confirmUnanswered": "There was no answer. Confirm the watering again before you leave the page: even if it is stored already, it counts only once.",
+      "confirmStillOpen": "Your first confirmation may still be being stored. Wait a moment and confirm again: it counts only once.",
+      "confirmUnresolved": "There was no answer to the last confirmation. If you confirm again, the watering counts only once. If you have watered another time since, check the history of a plant first to see whether the first one is stored.",
+      "confirmNew": "New watering",
+      "confirmStoredBefore": "This watering is already stored, with the values of an earlier confirmation. The changed values were not taken over. The history of a plant shows what is stored.",
       "quickConfirm": "Quick Confirm",
       "upcomingDates": "Upcoming Dates",
       "channelCalendar": "Dates per channel",
@@ -9333,8 +9340,8 @@
         "stays_one": "The other entry stays.",
         "stays_other": "The other {{count}} entries stay.",
         "done": "Entry removed",
-        "inUse_one": "Not removed: {{count}} entry in a garden still uses it.",
-        "inUse_other": "Not removed: {{count}} entries in gardens still use it."
+        "inUse_one": "Not removed: {{count}} entry still uses it.",
+        "inUse_other": "Not removed: {{count}} entries still use it."
       },
       "fields": {
         "name": "Name",

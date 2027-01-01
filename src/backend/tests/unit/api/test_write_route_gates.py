@@ -2533,7 +2533,7 @@ def control_dict_loop(repos: dict[str, InventedRepository]):
 
 
 #: The genuine-gap ceiling of `test_the_unresolved_receiver_count_does_not_grow` (#2039, #3144, #3148); baseline 2217.
-_GENUINE_UNRESOLVED_CEILING = 2360
+_GENUINE_UNRESOLVED_CEILING = 2366
 
 
 class TestTheDetectorTypesWhatIsWrittenDown:
@@ -3914,7 +3914,13 @@ class TestPersistingReadsAreSweptLikeWrites:
         (``part.compared``), ``SharedRows._read``, and what the namer and the
         resolver ask about a row (``_own``, ``_granted``, ``_own_name`` twice).
 
-        Raised by 8 on 2026-12-31 (F-39), without headroom: 2351 before, 2359 after its receivers were annotated.
+        Raised by 6 on 2026-12-31 (F-60), without headroom: 2351 before, 2357
+        after three loops were rewritten. None is a write that hides: ``items`` and
+        two ``dict.fromkeys`` on the constant ``CONTROL_TARGET_FIELDS``, ``errors``
+        of a caught validation error, and two ``get`` on stored rows inside
+        comprehensions of the export.
+
+        Raised by 8 on 2026-12-31 (F-39), without headroom: 2357 before, 2365 after its receivers were annotated.
         None of the 8 is a write that hides: ``get`` on an archive row, ``isoformat``, ``rstrip`` and
         ``dict.fromkeys``, the limiter's window reading, the injected question which garden a profile belongs to, a
         refusal called from a nested function, and v0125's call of the index helper the start uses too.

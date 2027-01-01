@@ -1,4 +1,5 @@
 from datetime import datetime
+from uuid import UUID
 
 from pydantic import BaseModel, Field
 
@@ -81,6 +82,13 @@ class WateringConfirmRequest(BaseModel):
     channel_id: str | None = Field(
         default=None, max_length=50, description="Channel of the nutrient plan; omit it for the whole run."
     )
+    client_event_id: UUID | None = Field(
+        default=None,
+        description=(
+            "A UUID the client makes once per watering and sends with every attempt: a repeated request answers the "
+            "stored watering and records nothing again. The same id with another request is refused with 409."
+        ),
+    )
     measured_ec: float | None = Field(default=None, ge=0)
     measured_ph: float | None = Field(default=None, ge=0, le=14)
     volume_liters: float | None = Field(default=None, gt=0)
@@ -92,6 +100,13 @@ class WateringQuickConfirmRequest(BaseModel):
     task_key: str
     channel_id: str | None = Field(
         default=None, max_length=50, description="Channel of the nutrient plan; omit it for the whole run."
+    )
+    client_event_id: UUID | None = Field(
+        default=None,
+        description=(
+            "A UUID the client makes once per watering and sends with every attempt: a repeated request answers the "
+            "stored watering and records nothing again. The same id with another request is refused with 409."
+        ),
     )
 
 

@@ -28,7 +28,7 @@ def _service(*plants: Plant, phase_entry: str = "dormancy", **entry: Any) -> Pla
     keys = [f"p{number}" for number in range(1, len(plants) + 1)]
     care, plans, runs = MagicMock(), MagicMock(), MagicMock()
     profiles = {key: profile for key, (_phase, profile) in zip(keys, plants, strict=True)}
-    care.get_profile_by_plant_key.side_effect = profiles.__getitem__
+    care.get_profiles_by_plant_keys.side_effect = lambda asked: {key: profiles[key] for key in asked if profiles[key]}
     daily = {"schedule_mode": "interval", "interval_days": 1}
     plans.get_readable_or_raise.return_value = NutrientPlan(name="Plan", tenant_key="t", watering_schedule=daily)
     plans.get_phase_entries.return_value = [

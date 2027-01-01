@@ -1133,6 +1133,11 @@ EXCLUSIONS: dict[tuple[str, str], Exclusion] = {
     ("ArangoMembershipRepository", "count"): Exclusion(
         "platform", "installation-wide membership count for the platform statistics"
     ),
+    ("ArangoSpeciesRepository", "cultivars_watered_by_phase"): Exclusion(
+        "platform",
+        "the removal of a duplicated shared phase (F-60, #3460) asks whether any garden's or shared cultivar would "
+        "lose its watering days; the 409 states the number of rows, never a cultivar or a garden",
+    ),
     ("ArangoExternalMappingRepository", "find_unmapped_species"): Exclusion(
         "platform",
         "REQ-011 enrichment sweep, run by the Celery schedule or a platform admin's sync trigger; its "

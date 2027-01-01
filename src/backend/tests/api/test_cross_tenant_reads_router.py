@@ -202,7 +202,7 @@ def _watering_client() -> TestClient:
     aql.route("@@edge_col", by_plant)
 
     repo = ArangoWateringRepository(ReplayingDatabase(aql))
-    service = WateringService(repo, WateringEngine(), MagicMock())
+    service = WateringService(repo, WateringEngine(), MagicMock(), care_service=MagicMock())
     return _client(watering_events_router, get_watering_service, service)
 
 

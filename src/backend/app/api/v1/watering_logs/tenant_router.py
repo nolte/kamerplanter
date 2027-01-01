@@ -232,6 +232,7 @@ def confirm_watering(
         overrides=body.overrides.model_dump() if body.overrides else None,
         tenant_key=ctx.tenant_key,
         user_key=ctx.user_key,
+        client_event_id=body.client_event_id,
     )
     return WateringConfirmResponse(**result)
 
@@ -244,6 +245,11 @@ def quick_confirm_watering(
 ):
     """Quick-confirm a scheduled watering task with default values."""
     result = service.quick_confirm_watering(
-        body.run_key, body.task_key, channel_id=body.channel_id, tenant_key=ctx.tenant_key, user_key=ctx.user_key
+        body.run_key,
+        body.task_key,
+        channel_id=body.channel_id,
+        tenant_key=ctx.tenant_key,
+        user_key=ctx.user_key,
+        client_event_id=body.client_event_id,
     )
     return WateringConfirmResponse(**result)

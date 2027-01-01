@@ -239,6 +239,10 @@ _MANAGEMENT_STATES = frozenset({TenantStatus.ACTIVE, TenantStatus.PENDING_DELETI
 #: Catalogues whose rows a garden may share with another one (``tenant_has_access``, #1092).
 _GRANTABLE = frozenset({"species", "cultivars"})
 
+#: What a garden says about a species, its own targets and its control profiles: written last and only for a species
+#: that travels anyway (F-56, F-60).
+_HANG_ON_A_SPECIES = frozenset({"garden_phase_targets", "phase_control_profiles"})
+
 #: Rows read per query and written per transaction.
 PAGE_SIZE = 500
 
@@ -815,7 +819,7 @@ class TenantExportService:
             used = _CatalogueUse()
             # Last, because which of them travel depends on the species the other rows refer to.
             for entry in sorted(
-                TenantExportEngine.exported_entries(), key=lambda e: e.collection == "garden_phase_targets"
+                TenantExportEngine.exported_entries(), key=lambda e: e.collection in _HANG_ON_A_SPECIES
             ):
                 if entry.collection not in present:
                     continue
@@ -857,6 +861,8 @@ class TenantExportService:
                 counts["nulled_references"] = history.emptied
             if omitted_edges:
                 counts["omitted_edges"] = omitted_edges
+            if history.omitted_profiles:
+                counts["skipped:phase_control_profiles"] = history.omitted_profiles
             return counts
         except BaseException:
             writer.abort()
@@ -879,8 +885,11 @@ class TenantExportService:
         for page in self._store.iter_tenant_rows(
             entry, tenant_key=tenant_key, parent_keys=parent_keys, page_size=PAGE_SIZE
         ):
-            if entry.collection == "garden_phase_targets":
-                page = self._targets_of_carried_species(page, exported_ids | used.ids("species"))
+            if entry.collection in _HANG_ON_A_SPECIES:
+                carried = self._rows_of_carried_species(page, exported_ids | used.ids("species"))
+                if entry.collection == "phase_control_profiles":
+                    history.omitted_profiles += len(page) - len(carried)
+                page = carried
             elif entry.collection == _PLANT_PROFILES:
                 page = [row for row in page if PlantIdentityEngine.travels(row)]
             keys.extend(str(doc["_key"]) for doc in page)
@@ -892,16 +901,19 @@ class TenantExportService:
             used.collect(entry.collection, settled)
             yield settled
 
-    def _targets_of_carried_species(self, page: list[dict[str, Any]], exported_ids: set[str]) -> list[dict[str, Any]]:
-        """REQ-003 §3a - only own targets whose species travels with the garden or is in the shared catalogue.
+    def _rows_of_carried_species(self, page: list[dict[str, Any]], exported_ids: set[str]) -> list[dict[str, Any]]:
+        """REQ-003 §3a, F-60 - only rows whose species travels with the garden or is in the shared catalogue.
+
+        A control profile that names no species always travels.
 
         *exported_ids* holds the species the archive carries and those its other rows refer to: these are looked up by
         name in the target (F-56), and their targets go with them. A species of another garden that nothing here
         refers to stays behind with its targets: carried, they alone could make the archive unimportable.
         """
-        borrowed = {str(row["species_key"]) for row in page if f"species/{row['species_key']}" not in exported_ids}
+        named = {str(row["species_key"]) for row in page if row.get("species_key")}
+        borrowed = {key for key in named if f"species/{key}" not in exported_ids}
         catalogue = self._store.existing_global_keys("species", sorted(borrowed))
-        return [row for row in page if row["species_key"] not in borrowed - catalogue]
+        return [row for row in page if row.get("species_key") not in borrowed - catalogue]
 
     def _shared_rows(self) -> SharedRows:
         """This installation's shared catalogue rows, each catalogue read once when first asked for."""
@@ -2689,6 +2701,8 @@ class _History:
         self._present = present
         self._own: dict[str, set[str]] = {}
         self.emptied = 0
+        #: Control profiles left out because the archive does not carry their species (F-60).
+        self.omitted_profiles = 0
 
     def settled(self, collection: str, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
         named: dict[str, set[str]] = {}

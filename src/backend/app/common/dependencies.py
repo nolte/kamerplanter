@@ -15,6 +15,7 @@ from app.data_access.arango.botanical_family_repository import ArangoBotanicalFa
 from app.data_access.arango.care_event_gap_repository import ArangoCareEventGapReader
 from app.data_access.arango.care_event_repository import ArangoCareEventRepository
 from app.data_access.arango.care_reminder_repository import ArangoCareReminderRepository
+from app.data_access.arango.client_watering_repository import ArangoClientWateringRepository
 from app.data_access.arango.connection import ArangoConnection
 from app.data_access.arango.enrichment_repository import (
     ArangoExternalMappingRepository,
@@ -411,6 +412,8 @@ def get_actuator_service() -> ActuatorService:
         ha_entity_grants=get_ha_entity_grant_service(),
         # Closes the manual tasks a later command made obsolete, with their notifications (#3463).
         task_service=get_task_service,
+        # F-60 (#3460): a control profile takes its targets from the garden's phase targets.
+        phase_targets=get_phase_target_service(),
     )
 
 
@@ -1334,6 +1337,10 @@ def get_watering_repo() -> ArangoWateringRepository:
     return ArangoWateringRepository(get_db())
 
 
+def get_client_watering_repo() -> ArangoClientWateringRepository:
+    return ArangoClientWateringRepository(get_db())
+
+
 def get_watering_service() -> WateringService:
     return WateringService(
         get_watering_repo(),
@@ -1356,6 +1363,7 @@ def get_watering_service() -> WateringService:
         fill_event_anchors=get_tank_repo(),
         planned_method=_planned_application_method,
         left_out=_plants_left_out,
+        client_waterings=get_client_watering_repo(),
         phase_targets=get_phase_target_service(),
     )
 
@@ -1374,11 +1382,11 @@ def get_watering_log_service() -> WateringLogService:
         nutrient_plan_repo=get_nutrient_plan_repo(),
         care_repo=get_care_reminder_repo(),
         care_service=get_care_reminder_service(),
-        plant_repo=get_plant_repo(),
         fertilizer_repo=get_fertilizer_repo(),
         fill_event_anchors=get_tank_repo(),
         planned_method=_planned_application_method,
         left_out=_plants_left_out,
+        client_waterings=get_client_watering_repo(),
     )
 
 

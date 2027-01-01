@@ -49,6 +49,7 @@ from app.domain.engines.watering_interval_resolver import (
 )
 from app.domain.engines.watering_task_purity import applications_of_the_same_kind
 from app.domain.interfaces.care_reminder_repository import ICareReminderRepository
+from app.domain.interfaces.feeding_repository import IFeedingRepository
 from app.domain.interfaces.fertilizer_repository import IFertilizerRepository
 from app.domain.interfaces.nutrient_plan_repository import INutrientPlanRepository
 from app.domain.interfaces.overwintering_profile_repository import IOverwinteringProfileRepository
@@ -67,6 +68,7 @@ from app.domain.interfaces.task_completion_repository import (
 )
 from app.domain.interfaces.task_repository import ITaskRepository
 from app.domain.interfaces.watering_log_repository import IWateringLogRepository
+from app.domain.interfaces.watering_repository import IWateringRepository
 from app.domain.models.care_event import CareEvent
 from app.domain.models.care_reminder import (
     SEASON_STATE_FIELDS,
@@ -875,15 +877,21 @@ class CareReminderService:
         answers: int = 1,
         spent_seconds: float = 0.0,
         watering_logs: IWateringLogRepository | None = None,
+        watering_events: IWateringRepository | None = None,
+        feeding_events: IFeedingRepository | None = None,
     ) -> AbstractContextManager[TransitionContext]:
         """The transaction an answer is stored in (:meth:`ITaskCompletionRepository.transition`).
 
-        ``watering_logs`` is used only by a service built without it.
+        The repositories are used only by a service built without it.
         """
         if self._completion is not None:
             return self._completion.transition(tenant_key=tenant_key, answers=answers, spent_seconds=spent_seconds)
         return without_transaction(
-            tasks=self._task_repo, care=self._repo, watering_logs=watering_logs or self._watering_log_repo
+            tasks=self._task_repo,
+            care=self._repo,
+            watering_logs=watering_logs or self._watering_log_repo,
+            watering_events=watering_events,
+            feeding_events=feeding_events,
         )
 
     def _tell(self, context: TransitionContext, action: Callable[[NotificationPropagationService], object]) -> None:
@@ -1460,10 +1468,6 @@ class CareReminderService:
         self._propagate(lambda p: p.on_task_completed(closed))
         logger.info("care_task_closed_no_cadence", plant_key=task.entity_key, task_key=task.key)
         return closed
-
-    def end_task_notifications(self, task: Task) -> None:
-        """Close the notifications of a task that a confirmed watering answered (#3473)."""
-        self._propagate(lambda p: p.on_task_completed(task))
 
     def _propagate_care_reschedule(
         self,
@@ -2471,9 +2475,13 @@ class CareReminderService:
             self._own_phases[species_key] = [(phase.name, phase.watering_interval_days) for phase in phases]
         return self._own_phases[species_key]
 
-    def watering_base_days(self, profile: CareProfile) -> int:
-        """The unlearned interval that applies to the plant now; a watering confirmation records it (#3465)."""
-        return unlearned_interval(profile, self._phase_watering_of(profile.plant_key))
+    def watering_base_days(self, profile: CareProfile, plant: PlantInstance | None = None) -> int:
+        """The unlearned interval that applies to the plant now; a watering confirmation records it (#3465).
+
+        ``plant`` is the profile's plant when the caller has read it already, for a whole run at once (#3493).
+        """
+        phase = self._phase_watering(plant) if plant is not None else self._phase_watering_of(profile.plant_key)
+        return unlearned_interval(profile, phase)
 
     def _base_to_record(self, profile: CareProfile, reminder_type: ReminderType) -> int | None:
         return self.watering_base_days(profile) if reminder_type == ReminderType.WATERING else None
@@ -2531,31 +2539,37 @@ class CareReminderService:
         tasks.update_task(task.key or "", task)
         return task
 
-    def complete_generated_watering_task(self, plant_key: str, *, tenant_key: str, watered_at: datetime) -> Task | None:
-        """Complete the plant's open watering task after a confirmed watering of its run reached the plant (#3450).
+    def end_answered_by_run_watering(
+        self,
+        context: TransitionContext,
+        *,
+        answered: Sequence[Task],
+        reminders: Sequence[Task],
+        tenant_key: str,
+        watered_at: datetime,
+    ) -> None:
+        """Complete the plants' open watering ``reminders`` a watering of their run reached (#3450), and end the
+        notifications of those and of the run's tasks it has ``answered`` (#3473), in its transaction (#3493).
 
         Unlike :meth:`write_care_answer` this schedules nothing: whether the plan or the reminder waters
         the plant next is decided by the daily run, from the confirmation just written. So a task due on a later day is
         completed too, its date was counted from the watering before. Only a task the care automation generated is
-        touched: never one in progress, one the user opened again or a series. A task closed meanwhile stays as it is.
+        touched: never one in progress, one the user opened again or a series.
         """
-        if self._task_repo is None or self._owned_plant(plant_key, tenant_key) is None:
-            return None
-        task = self._task_repo.find_open_care_task(
-            plant_key, ReminderType.WATERING, tenant_key, include_completed_today=False
+        closed = context.tasks.complete_tasks_unless_settled(
+            [
+                task
+                for task in reminders
+                if task.is_from_care_automation
+                and not task.recurrence_rule
+                and task.status == TaskStatus.PENDING
+                and task.reopened_at is None
+            ],
+            tenant_key=tenant_key,
+            completed_at=watered_at,
         )
-        if task is None or not task.is_from_care_automation or task.recurrence_rule:
-            return None
-        if task.status != TaskStatus.PENDING or task.reopened_at is not None:
-            return None
-        closed = self._task_repo.complete_task_unless_settled(task, tenant_key=tenant_key, completed_at=watered_at)
-        if closed is not None:
-            self._propagate(
-                lambda p: p.on_care_confirmed(
-                    tenant_key=tenant_key, plant_key=plant_key, reminder_type=ReminderType.WATERING
-                )
-            )
-        return closed
+        plant_keys = [task.entity_key for task in closed if task.entity_key]
+        self._tell(context, lambda p: p.on_run_watered(tenant_key=tenant_key, answered=answered, plant_keys=plant_keys))
 
     def snooze_reminder(
         self,

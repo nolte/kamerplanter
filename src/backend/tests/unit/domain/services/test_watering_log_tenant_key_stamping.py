@@ -35,6 +35,7 @@ from app.domain.models.task import Task
 from app.domain.models.watering_log import WateringLog
 from app.domain.services.care_reminder_service import CareReminderService
 from app.domain.services.watering_log_service import WateringLogService
+from tests.support.run_rows import run_row
 
 PLANT_KEY = "plant-1"
 TENANT = "tenant-A"
@@ -234,12 +235,13 @@ def test_confirm_watering_stamps_tenant_key_and_is_visible_in_both_views() -> No
     log_repo = FakeWateringLogRepo()
     run_repo = MagicMock()
     run_repo.get_run_nutrient_plan_key.return_value = None
-    run_repo.get_run_plants.return_value = [{"_key": PLANT_KEY, "slot_key": "slot-1"}]
+    run_repo.get_run_plants.return_value = [run_row(PLANT_KEY, TENANT, slot_key="slot-1")]
     # The confirmed run and task are the confirming tenant's: #1864 (L8)
     # resolves both before anything is written.
     run_repo.get_by_key.return_value = SimpleNamespace(tenant_key=TENANT)
     task_repo = MagicMock()
-    task_repo.get_by_key.return_value = SimpleNamespace(tenant_key=TENANT)
+    task_repo.get_by_key.return_value = Task(_key="task-1", tenant_key=TENANT, name="Water")
+    task_repo.complete_tasks_unless_settled.side_effect = lambda tasks, **_scope: tasks
 
     service = WateringLogService(
         log_repo,
@@ -247,7 +249,6 @@ def test_confirm_watering_stamps_tenant_key_and_is_visible_in_both_views() -> No
         site_repo=MagicMock(),
         run_repo=run_repo,
         task_repo=task_repo,
-        plant_repo=MagicMock(get_by_key=MagicMock(return_value=SimpleNamespace(tenant_key=TENANT))),
     )
 
     service.confirm_watering(run_key="run-1", task_key="task-1", tenant_key=TENANT, user_key="u1")

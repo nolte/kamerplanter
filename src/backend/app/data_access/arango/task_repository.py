@@ -13,7 +13,7 @@ from app.common.types import TaskKey, WorkflowExecutionKey, WorkflowTemplateKey
 from app.data_access.arango import collections as col
 from app.data_access.arango.base_repository import BaseArangoRepository
 from app.data_access.arango.client_event_tombstones import record_tombstone, tombstoned_ids
-from app.data_access.arango.conflicts import UNIQUE_CONSTRAINT_VIOLATED, WRITE_WRITE_CONFLICT
+from app.data_access.arango.conflicts import UNIQUE_CONSTRAINT_VIOLATED, WRITE_WRITE_CONFLICT, conflict_error_for
 from app.data_access.arango.document_reads import get_document, readable_rows
 from app.data_access.arango.query_builder import aql_field
 from app.data_access.arango.tenant_scope import readable_or_null, tenant_union_predicate
@@ -1328,6 +1328,36 @@ class ArangoTaskRepository(BaseArangoRepository[Task], ITaskRepository):
         }
         return self._first_written(lambda: self._db.aql.execute(query, bind_vars=bind_vars))
 
+    def complete_tasks_unless_settled(
+        self, tasks: Sequence[Task], *, tenant_key: str, completed_at: datetime
+    ) -> list[Task]:
+        self._require_tenant_key(tenant_key, "complete_tasks_unless_settled")
+        if not tasks:
+            return []
+        query = """
+        FOR doc IN @@col
+            FILTER doc._key IN @keys AND doc.tenant_key == @tenant_key AND doc.status NOT IN @settled
+            UPDATE doc WITH { status: @completed, completed_at: @completed_at, updated_at: @now } IN @@col
+            RETURN NEW
+        """
+        bind_vars: dict[str, Any] = {
+            "@col": self._collection_name,
+            "keys": [task.key for task in tasks],
+            "tenant_key": tenant_key,
+            "settled": [TaskStatus.COMPLETED.value, TaskStatus.SKIPPED.value],
+            "completed": TaskStatus.COMPLETED.value,
+            "completed_at": completed_at.isoformat(),
+            "now": self._now(),
+        }
+        try:
+            cursor = cast(Cursor, self._db.aql.execute(query, bind_vars=bind_vars))
+        except AQLQueryExecuteError as exc:
+            mapped = conflict_error_for(exc, entity=self._collection_name)
+            if mapped is None:
+                raise
+            raise mapped from exc
+        return [Task(**self._from_doc(doc)) for doc in cursor]
+
     def create_plan_task(self, task: Task) -> Task | None:
         # The name is free text (it holds a channel id), a document key is not.
         name_key = hashlib.sha256(f"{task.tenant_key}\n{task.name}".encode()).hexdigest()
@@ -1489,6 +1519,38 @@ class ArangoTaskRepository(BaseArangoRepository[Task], ITaskRepository):
         cursor = self._db.aql.execute(query, bind_vars=bind_vars)
         doc = next(cursor, None)
         return Task(**self._from_doc(doc)) if doc is not None else None
+
+    def find_open_care_tasks(
+        self, entity_keys: Sequence[str], reminder_type: ReminderType, *, tenant_key: str
+    ) -> dict[str, Task]:
+        self._require_tenant_key(tenant_key, "find_open_care_tasks")
+        if not entity_keys:
+            return {}
+        query = f"""
+        FOR doc IN @@col
+            FILTER doc.tenant_key == @tenant_key
+            FILTER doc.entity_key IN @entity_keys
+            FILTER doc.category == @care_category
+            FILTER {col.care_task_type_aql("doc")} == @reminder_type
+            FILTER doc.status IN @open_statuses
+            SORT DATE_TIMESTAMP(doc.due_date) DESC, DATE_TIMESTAMP(doc.created_at) DESC
+            RETURN doc
+        """
+        cursor = self._db.aql.execute(
+            query,
+            bind_vars={
+                "@col": self._collection_name,
+                "tenant_key": tenant_key,
+                "entity_keys": list(entity_keys),
+                "care_category": TaskCategory.CARE_REMINDER.value,
+                "reminder_type": reminder_type.value,
+                "open_statuses": self._CARE_OPEN_STATUSES,
+            },
+        )
+        newest: dict[str, dict[str, Any]] = {}
+        for doc in cast(Cursor, cursor):
+            newest.setdefault(doc["entity_key"], doc)
+        return {key: Task(**self._from_doc(doc)) for key, doc in newest.items()}
 
     def find_open_task_by_name(self, name: str, *, tenant_key: str) -> Task | None:
         """The single tenant-scoped "is this task already there?" lookup (#1533).

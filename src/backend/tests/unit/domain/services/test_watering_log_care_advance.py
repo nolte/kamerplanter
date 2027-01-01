@@ -143,7 +143,6 @@ def _build(
         site_repo,
         care_repo=care_repo,
         care_service=care_service,
-        plant_repo=plant_repo,
     )
     return service, task_repo, care_repo, care_tasks
 
@@ -267,7 +266,7 @@ def test_create_log_missing_plant_writes_no_confirmation() -> None:
     """
     service, task_repo, care_repo, _ = _build(tasks=[_open_watering_task()])
     _forbid_lookup(task_repo, "find_open_care_task must not run for a missing plant")
-    service._plant_repo.get_by_key.return_value = None  # type: ignore[union-attr]
+    service._care_service._plant_repo.get_by_key.return_value = None  # type: ignore[union-attr]
 
     result = service.create_log(_log(), tenant_key=TENANT)
 

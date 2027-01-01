@@ -1670,13 +1670,41 @@ URL-Muster:
 1. Nutzer versucht denselben Task erneut zu bestaetigen (falls Bestaetigen-Schaltflaeche noch sichtbar)
 
 **Erwartete Ergebnisse**:
-- Eine Fehlermeldung erscheint: Task bereits abgeschlossen — Giessvorgang existiert bereits
+- Eine Fehlermeldung erscheint: Die Aufgabe ist bereits erledigt oder uebersprungen (409 `task.already_closed`)
 - Kein zweites WateringEvent wird erstellt
 
 **Nachbedingungen**:
 - Daten unveraendert
 
 **Tags**: [req-014, duplikat-schutz, task-completed, 409, fehlermeldung]
+
+---
+
+### TC-014-073: Bestaetigung nach verlorener Antwort wiederholen
+
+**Requirement**: REQ-014 § 3 "Kennung des Clients"; § 6 DoD "Wiederholung mit Kennung"
+**Priority**: High
+**Category**: Fehlerbehandlung
+**Preconditions**:
+- Ein Durchlauf hat einen Gießplan mit einem faelligen Termin
+- Der Server speichert die erste Bestaetigung, ihre Antwort geht verloren
+
+**Testschritte**:
+1. Nutzer bestaetigt das Giessen im Dialog oder mit "Schnell bestaetigen"
+2. Die Meldung raet, an derselben Stelle noch einmal zu bestaetigen
+3. Nutzer schliesst den Dialog und oeffnet ihn fuer denselben Eintrag wieder
+4. Nutzer bestaetigt noch einmal
+
+**Erwartete Ergebnisse**:
+- Der wieder geoeffnete Dialog zeigt die gesendeten Werte, einen Hinweis und "Neues Giessen"
+- Die zweite Bestaetigung meldet Erfolg
+- Der Verlauf einer Pflanze zeigt genau ein Giessen
+- Eine weitere Bestaetigung nach dem Erfolg zaehlt als zweites Giessen
+
+**Nachbedingungen**:
+- Ein WateringEvent gespeichert (zwei nach der weiteren Bestaetigung)
+
+**Tags**: [req-014, giesplan, wiederholung, client-event-id, verbindungsabbruch]
 
 ---
 
@@ -1947,7 +1975,7 @@ URL-Muster:
 | § 3 Tank-Service — Befuellungs-Warnungen | Volumen-Plausibilitaet, EC/pH-Abweichung, Chlor/Safety | TC-014-032, TC-014-035, TC-014-055, TC-014-071 |
 | § 3 REST-API — Tank CRUD | Erstellen, Lesen, Aktualisieren, Loeschen | TC-014-001 bis TC-014-009, TC-014-037 bis TC-014-042 |
 | § 3 REST-API — Zustandsmessungen | States, Alerts, Latest | TC-014-019 bis TC-014-022 |
-| § 3 REST-API — Giesplan-Confirm | confirm, quick-confirm, Duplikat-Schutz | TC-014-060 bis TC-014-062 |
+| § 3 REST-API — Giesplan-Confirm | confirm, quick-confirm, Duplikat-Schutz | TC-014-060 bis TC-014-062, TC-014-073 |
 | § 3 Sensor-Binding — monitors_tank | Sensor anlegen, bearbeiten, loeschen | TC-014-043 bis TC-014-045 |
 | § 3 Live-Query — HA-Direktanbindung | Live-Werte, Freshness, Messung uebernehmen | TC-014-016 bis TC-014-018 |
 | § 3 Datenherkunft-Kennzeichnung | Source-Badge (Manual/HA/MQTT), Freshness-Indikator | TC-014-012, TC-014-016, TC-014-018 |

@@ -201,12 +201,21 @@ class TransactionTimeBudgetExceededError(KamerplanterError):
     distinguishable from a validation error in logs and in the error catalogue.
     """
 
-    def __init__(self, entity: str, *, budget_seconds: float, elapsed_seconds: float) -> None:
+    def __init__(
+        self,
+        entity: str,
+        *,
+        budget_seconds: float,
+        elapsed_seconds: float,
+        advice: str = "split the request into smaller ones",
+    ) -> None:
+        self.budget_seconds = budget_seconds
+        self.elapsed_seconds = elapsed_seconds
         reason = f"took {elapsed_seconds:.2f} s against a budget of {budget_seconds:g} s"
         super().__init__(
             message=(
                 f"Transaction on '{entity}' exceeded its time budget ({reason}) and was aborted. "
-                "Nothing was stored; split the request into smaller ones."
+                f"Nothing was stored; {advice}."
             ),
             error_code="TRANSACTION_TIME_BUDGET_EXCEEDED",
             status_code=422,
@@ -1816,14 +1825,17 @@ class CatalogueEntryNotDuplicatedError(ResourceInUseError):
 
 
 class CatalogueEntryInUseError(ResourceInUseError):
-    """Gardens refer to the shared catalogue row (F-55, #3393); the answer holds their number, never a garden's name."""
+    """Other entries refer to the shared catalogue row (F-55, #3393), nearly always those of gardens.
+
+    The answer holds their number, never a garden's name.
+    """
 
     def __init__(self, entity: str, references: int) -> None:
-        super().__init__(entity, f"{references} entries of gardens refer to it")
+        super().__init__(entity, f"{references} entries refer to it")
         self.details = [
             {
                 "field": "key",
-                "reason": f"{references} entries of gardens refer to it",
+                "reason": f"{references} entries refer to it",
                 "code": "catalogue_entry_in_use",
                 "references": references,
             }

@@ -54,6 +54,8 @@ import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import RequiresConnectivity from '@/components/common/RequiresConnectivity';
 import { useTenantPermissions } from '@/hooks/useTenantPermissions';
 import { useApiError } from '@/hooks/useApiError';
+import { useClientEventIds } from '@/hooks/useClientEventIds';
+import { useRunWateringError } from '@/hooks/useRunWateringError';
 import { useAbortableLoad } from '@/hooks/useAbortableLoad';
 import { useWateringVolumeSuggestion } from '@/hooks/useWateringVolumeSuggestion';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
@@ -103,6 +105,9 @@ const statusColor: Record<PlantingRunStatus, ChipProps['color']> = {
 // Tab slugs — "edit" removed (now a dialog), "nutrient-plan" + "watering" merged
 const TAB_SLUGS = ['details', 'plants', 'phases', 'nutrient-watering', 'activity-plan'] as const;
 
+/** The dialog without values and the one-click confirmation are the same request to the server. */
+const NO_VALUES = '{}';
+
 export default function PlantingRunDetailPage() {
   const theme = useTheme();
   const fullScreen = useMediaQuery(theme.breakpoints.down('sm'));
@@ -112,6 +117,7 @@ export default function PlantingRunDetailPage() {
   const dispatch = useAppDispatch();
   const notification = useNotification();
   const { handleError } = useApiError();
+  const { handleError: handleWateringError } = useRunWateringError();
   // Only `DELETE /planting-runs/{key}` is lead-only
   // (`require_permission(PLANTING_RUN, DELETE)`); batch-remove, detach and the
   // nutrient-plan unlink are UPDATE routes and stay grower-writable (#1467).
@@ -159,7 +165,10 @@ export default function PlantingRunDetailPage() {
   const [confirmDialogOpen, setConfirmDialogOpen] = useState(false);
   const [confirmDate, setConfirmDate] = useState('');
   const [confirmChannelId, setConfirmChannelId] = useState<string | undefined>(undefined);
-  const [quickConfirming, setQuickConfirming] = useState<string | null>(null);
+  const [confirmEntry, setConfirmEntry] = useState('');
+  // All that are under way: an entry must stay locked until its own answer is there (#3493)
+  const [quickConfirming, setQuickConfirming] = useState<ReadonlySet<string>>(new Set());
+  const wateringEventIds = useClientEventIds();
   const [removePlanOpen, setRemovePlanOpen] = useState(false);
   const [removingPlan, setRemovingPlan] = useState(false);
 
@@ -535,16 +544,36 @@ export default function PlantingRunDetailPage() {
     setRemovePlanOpen(false);
   };
 
+  /** One entry of the schedule, whichever way it is confirmed. */
+  const wateringEntry = (date: string, channelId?: string, stateKey?: string) =>
+    [key, date, channelId, stateKey].join('|');
+
+  const onOpenConfirmDialog = (date: string, channelId?: string, stateKey?: string) => {
+    setConfirmDate(date);
+    setConfirmChannelId(channelId);
+    setConfirmEntry(wateringEntry(date, channelId, stateKey));
+    setConfirmDialogOpen(true);
+  };
+
   const onQuickConfirm = async (date: string, channelId?: string, stateKey?: string) => {
     if (!key) return;
     const confirmKey = stateKey ?? date;
+    const entry = wateringEntry(date, channelId, stateKey);
+    const lost = wateringEventIds.unresolved(entry);
+    if (lost !== null && lost !== NO_VALUES) {
+      // Confirmed with values in the dialog, the answer was lost: that watering is settled there first.
+      onOpenConfirmDialog(date, channelId, stateKey);
+      return;
+    }
     try {
-      setQuickConfirming(confirmKey);
+      setQuickConfirming((running) => new Set(running).add(confirmKey));
       const result = await quickConfirmWatering({
         run_key: key,
         task_key: date,
         channel_id: channelId,
+        client_event_id: wateringEventIds.idFor(entry, NO_VALUES),
       });
+      wateringEventIds.done(entry);
       notification.success(
         t('pages.wateringSchedule.feedingEventsCreated', {
           count: result.feeding_events_created,
@@ -552,9 +581,10 @@ export default function PlantingRunDetailPage() {
       );
       loadWateringData();
     } catch (err) {
-      handleError(err);
+      wateringEventIds.failed(entry, err);
+      handleWateringError(err, lost !== null);
     } finally {
-      setQuickConfirming(null);
+      setQuickConfirming((running) => new Set([...running].filter((other) => other !== confirmKey)));
     }
   };
 
@@ -891,11 +921,7 @@ export default function PlantingRunDetailPage() {
           onAssignPlan={onAssignPlan}
           onOpenRemovePlan={() => setRemovePlanOpen(true)}
           onQuickConfirm={onQuickConfirm}
-          onOpenConfirmDialog={(dateStr, channelId) => {
-            setConfirmDate(dateStr);
-            setConfirmChannelId(channelId);
-            setConfirmDialogOpen(true);
-          }}
+          onOpenConfirmDialog={onOpenConfirmDialog}
         />
       )}
 
@@ -1059,6 +1085,8 @@ export default function PlantingRunDetailPage() {
           runKey={key}
           taskKey={confirmDate}
           channelId={confirmChannelId}
+          eventIds={wateringEventIds}
+          entry={confirmEntry}
           suggestedVolumeLiters={volumeSuggestion?.liters}
           volumeHint={volumeSuggestion?.hint}
           onConfirmed={() => {

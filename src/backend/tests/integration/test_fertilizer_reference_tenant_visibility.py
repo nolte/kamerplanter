@@ -69,7 +69,6 @@ def env():
     from app.domain.models.planting_run import PlantingRun
     from app.domain.models.site import Site
     from app.domain.models.tank import Tank
-    from app.domain.models.task import Task
 
     settings = Settings(arangodb_database=_DB_NAME)
     conn = ArangoConnection(settings)
@@ -125,9 +124,6 @@ def env():
             PlantingRun(_key=f"run-{suffix}", tenant_key=tenant, name=f"Run {suffix}", run_type="monoculture"),
         )
         put(col.NUTRIENT_PLANS, NutrientPlan(_key=f"plan-{suffix}", tenant_key=tenant, name=f"Plan {suffix}"))
-        # The confirmation's task must be the tenant's own since #1864 (L8): the
-        # confirm resolves run and task under the tenant before anything else.
-        put(col.TASKS, Task(_key=f"task-{suffix}", tenant_key=tenant, name=f"Gießen {suffix}"))
         put(
             col.NUTRIENT_PLAN_PHASE_ENTRIES,
             NutrientPlanPhaseEntry(
@@ -180,6 +176,18 @@ def env():
     if sysdb.has_database(_DB_NAME):
         sysdb.delete_database(_DB_NAME)
     conn.close()
+
+
+@pytest.fixture(autouse=True)
+def open_task(env):
+    """The task a confirmation names, open for every case: confirmed once, it answers the next one 409 (#3493)."""
+    from app.data_access.arango import collections as col
+    from app.domain.models.task import Task
+
+    _client, db = env
+    # The tenant's own since #1864 (L8): the confirm resolves run and task under the tenant before anything else.
+    task = Task(_key="task-a", tenant_key=TENANT_A, name="Gießen a")
+    db.collection(col.TASKS).insert(task.model_dump(by_alias=True, mode="json", exclude_none=True), overwrite=True)
 
 
 def _mentions(db, key: str) -> list[str]:

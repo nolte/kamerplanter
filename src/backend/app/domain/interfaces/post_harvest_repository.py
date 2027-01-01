@@ -1,7 +1,8 @@
 """REQ-008 — persistence contract for post-harvest batches and their children."""
 
-from abc import ABC, abstractmethod
+from abc import abstractmethod
 
+from app.domain.interfaces.stored_owner import IStoredOwner
 from app.domain.models.post_harvest import (
     BurpingEvent,
     DryingProgress,
@@ -11,7 +12,7 @@ from app.domain.models.post_harvest import (
 )
 
 
-class IPostHarvestRepository(ABC):
+class IPostHarvestRepository(IStoredOwner):
     # ── Batches ──
 
     @abstractmethod

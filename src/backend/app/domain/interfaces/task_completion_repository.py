@@ -15,16 +15,20 @@ from dataclasses import dataclass
 from typing import cast
 
 from app.domain.interfaces.care_reminder_repository import ICareReminderRepository
+from app.domain.interfaces.client_watering_repository import IClientWateringRepository
+from app.domain.interfaces.feeding_repository import IFeedingRepository
 from app.domain.interfaces.notification_repository import INotificationRepository
+from app.domain.interfaces.planting_run_repository import IPlantingRunRepository
 from app.domain.interfaces.task_repository import ITaskRepository
 from app.domain.interfaces.watering_log_repository import IWateringLogRepository
+from app.domain.interfaces.watering_repository import IWateringRepository
 from app.domain.models.care_event import CareEvent
 from app.domain.models.task_completion import CompletedTask, CompletionWrite, UndoWrite
 
 
 @dataclass(frozen=True)
 class TransitionContext:
-    """What a completion, a skip or a confirmation writes through: the four repositories of ONE transaction (F-9).
+    """What a completion, a skip or a confirmation writes through: the repositories of ONE transaction (F-9).
 
     A read through them sees what the transition wrote before. ``atomic`` is ``False`` only for
     :func:`without_transaction`.
@@ -34,6 +38,12 @@ class TransitionContext:
     care: ICareReminderRepository
     watering_logs: IWateringLogRepository
     notifications: INotificationRepository
+    watering_events: IWateringRepository
+    feeding_events: IFeedingRepository
+    #: Read only, to look again at what was read before; ``None`` for a service built without the transition.
+    runs: IPlantingRunRepository | None = None
+    #: The ids of confirmed waterings (#3493); ``None`` like ``runs``.
+    client_waterings: IClientWateringRepository | None = None
     atomic: bool = True
 
 
@@ -44,6 +54,8 @@ def without_transaction(
     care: ICareReminderRepository | None = None,
     watering_logs: IWateringLogRepository | None = None,
     notifications: INotificationRepository | None = None,
+    watering_events: IWateringRepository | None = None,
+    feeding_events: IFeedingRepository | None = None,
 ) -> Iterator[TransitionContext]:
     """The context of a service built without the transition: its own repositories, each write on its own.
 
@@ -55,6 +67,8 @@ def without_transaction(
         care=cast("ICareReminderRepository", care),
         watering_logs=cast("IWateringLogRepository", watering_logs),
         notifications=cast("INotificationRepository", notifications),
+        watering_events=cast("IWateringRepository", watering_events),
+        feeding_events=cast("IFeedingRepository", feeding_events),
         atomic=False,
     )
 

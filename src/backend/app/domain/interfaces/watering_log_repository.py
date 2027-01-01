@@ -1,9 +1,10 @@
-from abc import ABC, abstractmethod
+from abc import abstractmethod
 
+from app.domain.interfaces.stored_owner import IStoredOwner
 from app.domain.models.watering_log import WateringLog
 
 
-class IWateringLogRepository(ABC):
+class IWateringLogRepository(IStoredOwner):
     @abstractmethod
     def list_window(
         self,

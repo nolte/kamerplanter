@@ -896,6 +896,8 @@ REQ-018 schliesst den Regelkreis zwischen Sensorik (REQ-005, Input) und Aktorik 
 
 ## 6. Phasen-Kontroll-Profile (PhaseControlProfile)
 
+> **Seit REQ-018 v1.8 (#3460, F-60):** Steuerprofile gibt es nur über die Schnittstelle, eine Oberfläche fehlt. Ein neues Profil nennt Art und Phase; Photoperiode, PPFD, Temperatur, Feuchte, VPD und CO2 stammen aus den Zielen des Gartens (REQ-003 §3a) und werden nicht am Profil eingegeben. Die Schritte unten und in Abschnitt 18, die solche Werte im Profil eintragen, gelten nicht mehr; geprüft wird das in `src/backend/tests/integration/test_control_profiles_follow_targets.py`. „Anwenden“ schaltet kein Gerät.
+
 ### TC-018-032: Phasen-Kontroll-Profil erstellen (Cannabis Vegetativ)
 
 **Requirement**: REQ-018 § 3 — POST /api/v1/phase-control-profiles; DoD "Phasen-Profile"

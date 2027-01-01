@@ -231,7 +231,14 @@ The following functions are already fully implemented in the backend, but still 
     `POST /actuators/{key}/rules` creates a sensor-based rule: `sensor_parameter` (e.g. `vpd_kpa`), `condition` (operator `gt`/`lt`/`gte`/`lte`/`between`/`outside` with a threshold or range), `action` (command plus optional value), and `hysteresis` (`on_threshold`, `off_threshold`, `min_on_duration_seconds`, `min_off_duration_seconds`, `cooldown_seconds`), plus `is_safety_rule` for a higher-priority safety rule. `POST /rules/{key}/test` checks a rule against submitted test values without triggering it (dry run).
 
 !!! info "API only: Phase-linked profiles"
-    `POST /phase-control-profiles` creates a climate-target profile (photoperiod, light PPFD, day/night temperature, humidity, VPD target, CO₂ enrichment, DLI target, and more). `POST /phase-control-profiles/{key}/apply` applies a profile to a location; `transition_days` drives a gradual transition instead of an abrupt switch.
+    A control profile belongs to a phase of a species. `POST /phase-control-profiles` therefore needs `name`, `species_key` and `phase_name`. The profile takes photoperiod, light PPFD, temperature, humidity, VPD and CO₂ from your garden's targets for that phase ([Set Your Own Targets](growth-phases.md#eigene-ziele)). When you change them there, the profile states the new values the next time you read it. On the profile itself you only set what concerns the device, such as dimmer, DLI target or irrigation cycle. <!-- REQ-018 §2, #3460 -->
+
+    `POST /phase-control-profiles/{key}/apply` notes the profile at a location. **It does not switch anything yet**, and `transition_days` is only stored as well: there is no gradual transition yet.
+
+!!! warning "Control profiles from before the change"
+    Profiles without species and phase (`is_linked: false`) keep working as before. When you link one with `PUT`, `species_key` and `phase_name`, **its stored targets are dropped, and that cannot be undone.** Note them first and enter them as your garden's own targets.
+
+    If the night in a profile is as warm as the day or warmer, you cannot carry it over like that: in your garden's targets the night has to be cooler. Leave such a profile unlinked if you need these values.
 
 !!! info "API only: Control log"
     `GET /actuators/{key}/events` returns the complete, immutable history of every executed command (timestamp, trigger, protocol, success/error message) for an actuator. `GET /locations/{location_key}/control-events` returns the same history location-wide; `GET /actuators/{key}/events/stats` returns an aggregated analysis.

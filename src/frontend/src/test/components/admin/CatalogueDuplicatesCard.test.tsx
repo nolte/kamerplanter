@@ -175,7 +175,7 @@ describe('CatalogueDuplicatesCard — F-55', () => {
     );
   });
 
-  it('says how many entries of gardens hold a duplicate', async () => {
+  it('says how many entries hold a duplicate', async () => {
     server.use(
       http.delete(`${URL}/lifecycle_configs/l2`, () =>
         refusal('RESOURCE_IN_USE', { field: 'key', code: 'catalogue_entry_in_use', references: 3 }),
@@ -187,7 +187,7 @@ describe('CatalogueDuplicatesCard — F-55', () => {
     await userEvent.click(await screen.findByTestId('confirm-dialog-confirm'));
 
     expect(
-      await screen.findByText('Nicht entfernt: 3 Einträge in Gärten verweisen noch darauf.'),
+      await screen.findByText('Nicht entfernt: 3 Einträge verweisen noch darauf.'),
     ).toBeInTheDocument();
     expect(screen.getByTestId('catalogue-duplicate-lifecycle_configs')).toBeInTheDocument();
   });

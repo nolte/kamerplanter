@@ -42,6 +42,7 @@ from app.api.v1.actuators.schemas import (
     ScheduleCreate,
     ScheduleResponse,
     ScheduleUpdate,
+    control_profile_response,
 )
 from app.common.auth import get_current_tenant, require_admin_scope, require_tenant_role
 from app.common.dependencies import get_actuator_service
@@ -53,7 +54,6 @@ from app.domain.models.actuator import (
     ControlRule,
     ControlSchedule,
     ManualOverride,
-    PhaseControlProfile,
 )
 from app.domain.models.tenant_context import TenantContext
 from app.domain.services.actuator_service import ActuatorService
@@ -423,10 +423,13 @@ def create_profile(
     ctx: TenantContext = Depends(require_tenant_role(TenantRole.GROWER)),
     service: ActuatorService = Depends(get_actuator_service),
 ):
-    """Create a phase-control profile of environmental targets."""
-    profile = PhaseControlProfile(**body.model_dump())
-    created = service.create_profile(profile, tenant_key=ctx.tenant_key)
-    return to_response(created, PhaseControlProfileResponse)
+    """Create a profile for a phase of a species; its targets are the garden's phase targets.
+
+    422 without `species_key` or `phase_name`, with target values, or when the profile does not accept a target that
+    applies. 404 for a species the garden may not see and for a phase the species does not have.
+    """
+    created = service.create_profile(body.model_dump(exclude_unset=True), tenant_key=ctx.tenant_key)
+    return control_profile_response(created)
 
 
 @router.get("/phase-control-profiles", response_model=list[PhaseControlProfileResponse])
@@ -435,9 +438,9 @@ def list_profiles(
     ctx: TenantContext = Depends(get_current_tenant),
     service: ActuatorService = Depends(get_actuator_service),
 ):
-    """List the tenant's phase-control profiles."""
+    """List the tenant's phase-control profiles; `problems` names what keeps one from being applied."""
     profiles = service.list_profiles(is_template, tenant_key=ctx.tenant_key)
-    return [to_response(p, PhaseControlProfileResponse) for p in profiles]
+    return [control_profile_response(p) for p in profiles]
 
 
 @router.get("/phase-control-profiles/{profile_key}", response_model=PhaseControlProfileResponse)
@@ -446,8 +449,8 @@ def get_profile(
     ctx: TenantContext = Depends(get_current_tenant),
     service: ActuatorService = Depends(get_actuator_service),
 ):
-    """Return a single phase-control profile by key."""
-    return to_response(service.get_profile(profile_key, tenant_key=ctx.tenant_key), PhaseControlProfileResponse)
+    """Return a single phase-control profile with the targets that apply now."""
+    return control_profile_response(service.get_profile(profile_key, tenant_key=ctx.tenant_key))
 
 
 @router.put("/phase-control-profiles/{profile_key}", response_model=PhaseControlProfileResponse)
@@ -457,9 +460,13 @@ def update_profile(
     ctx: TenantContext = Depends(require_tenant_role(TenantRole.GROWER)),
     service: ActuatorService = Depends(get_actuator_service),
 ):
-    """Update a phase-control profile."""
-    updated = service.update_profile(profile_key, body.model_dump(exclude_none=True), tenant_key=ctx.tenant_key)
-    return to_response(updated, PhaseControlProfileResponse)
+    """Change the fields that are sent; `null` leaves a device setting as it is.
+
+    Adding `species_key` and `phase_name` drops the targets stored on the profile, for good. From then on target values
+    are refused with 422, also as `null`.
+    """
+    updated = service.update_profile(profile_key, body.model_dump(exclude_unset=True), tenant_key=ctx.tenant_key)
+    return control_profile_response(updated)
 
 
 @router.delete("/phase-control-profiles/{profile_key}", status_code=204)
@@ -479,7 +486,10 @@ def apply_profile(
     ctx: TenantContext = Depends(require_tenant_role(TenantRole.GROWER)),
     service: ActuatorService = Depends(get_actuator_service),
 ):
-    """Apply a phase-control profile's targets to a location's actuators."""
+    """Note the profile at a location, in place of the one noted there. It switches nothing.
+
+    422 when the profile has `problems`.
+    """
     return service.apply_profile(profile_key, body.location_key, tenant_key=ctx.tenant_key)
 
 

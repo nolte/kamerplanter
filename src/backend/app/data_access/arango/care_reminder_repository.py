@@ -1,4 +1,4 @@
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import date, datetime
 from typing import Any, cast
 
@@ -163,6 +163,15 @@ class ArangoCareReminderRepository(BaseArangoRepository[CareProfile], ICareRemin
     def get_profile_by_plant_key(self, plant_key: str) -> CareProfile | None:
         return self.find_one_by_field("plant_key", plant_key)
 
+    def get_profiles_by_plant_keys(self, plant_keys: Sequence[str]) -> dict[str, CareProfile]:
+        if not plant_keys:
+            return {}
+        query = "FOR doc IN @@col FILTER doc.plant_key IN @keys SORT doc._key DESC RETURN doc"
+        bind_vars: dict[str, Any] = {"@col": self._collection_name, "keys": list(plant_keys)}
+        cursor = cast(Cursor, self._db.aql.execute(query, bind_vars=bind_vars))
+        # Of two profiles of one plant the lowest key wins.
+        return {doc["plant_key"]: self._wrap(self._from_doc(doc)) for doc in cursor}
+
     def update_profile(self, key: CareProfileKey, profile: CareProfile) -> CareProfile:
         return super().update(key, profile)
 
@@ -178,6 +187,9 @@ class ArangoCareReminderRepository(BaseArangoRepository[CareProfile], ICareRemin
 
     def create_confirmation(self, confirmation: CareConfirmation) -> CareConfirmation:
         return self._confirmations.create(confirmation)
+
+    def create_confirmations(self, confirmations: Sequence[CareConfirmation]) -> None:
+        self._confirmations.create_many(confirmations)
 
     def create_confirmation_logged(
         self,

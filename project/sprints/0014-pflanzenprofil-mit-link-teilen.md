@@ -1,7 +1,7 @@
 ---
 number: 14
-status: planned
-started: null
+status: active
+started: 2027-01-01
 ended: null
 value_statement: Wer einer Pflanze ein Profil gibt, bekommt einen Link, unter dem andere Name, Art, „Seit …“, Beschreibung und Profilbild sehen – nie Standort, Sensorwerte oder den eigenen Namen.
 artifact_ref: null
@@ -27,7 +27,7 @@ Seite, Sperren, „Problem melden“) und
 [F-43](../features/plant-profile-tab.md) (Tab „Profil“).
 Alle Features sind nach den Konsistenzläufen vom 2026-12-26 `ready`.
 
-**Der Wertsatz ist ein Vorschlag der Planung vom 2026-12-26** und vom Betreiber noch nicht im Wortlaut bestätigt. Bis zum Start des Sprints ist er änderbar, danach nicht mehr.
+**Der Wertsatz ist vom Betreiber am 2027-01-01 freigegeben**, im Wortlaut des Vorschlags der Planung vom 2026-12-26.
 
 Der value-verifizierende Nachweis ist **F-43 `acceptance-1`**: Der Ablauf vom
 leeren Zustand über drei Schritte bis zum kopierten Link, mit Vorschau der

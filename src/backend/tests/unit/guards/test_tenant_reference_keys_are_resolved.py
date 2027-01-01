@@ -295,6 +295,7 @@ _REFERENCE_FIELDS: dict[str, str] = {
     "aquaponik.SupplementationEvent.system_key": _V,
     "aquaponik.WaterTest.system_key": _V,
     "attachment.Attachment.storage_key": _I,
+    "actuator.PhaseControlProfile.species_key": _V,  # ActuatorService._linkable, PhaseTargetService.find_targets (F-60)
     "garden_phase_targets.GardenPhaseTargets.species_key": _V,  # PhaseTargetService._require_species (#3460)
     # REQ-055 §11 (F-25): derived from stored source documents, no request carries them; the plant is resolved under
     # the tenant the source states (`ArangoPlantEventRepository.apply`).

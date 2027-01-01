@@ -1939,6 +1939,9 @@ CARE_EVENT_CLIENT_EVENT_INDEX_FIELDS = ["tenant_key", "client_event_id"]
 CARE_EVENT_CLIENT_ROUND_INDEX_FIELDS = ["tenant_key", "client_round_id"]
 TASK_COMPLETION_CLIENT_EVENT_INDEX_FIELDS = ["tenant_key", "completion_client_event_id"]
 ATTACHMENT_CLIENT_EVENT_INDEX_FIELDS = ["tenant_key", "client_event_id"]
+#: The confirmed watering of a run (#3493), for ``watering_events`` and ``watering_logs``. The field came with the
+#: index, so no stored row can block it and no migration is needed: the bootstrap creates it on the next start.
+RUN_WATERING_CLIENT_EVENT_INDEX_FIELDS = ["tenant_key", "client_event_id"]
 #: One tombstone per deleted object of a buffered write, per tenant; the TTL index ages it out.
 CLIENT_EVENT_TOMBSTONE_INDEX_FIELDS = ["tenant_key", "client_event_id"]
 CLIENT_EVENT_TOMBSTONE_TTL_FIELDS = ["deleted_at"]
@@ -3113,6 +3116,8 @@ def ensure_collections(db: StandardDatabase) -> dict[str, bool]:
         (TASKS, TASK_COMPLETION_CLIENT_EVENT_INDEX_FIELDS),
         (ATTACHMENTS, ATTACHMENT_CLIENT_EVENT_INDEX_FIELDS),
         (CARE_CONFIRMATIONS, CARE_CONFIRMATION_COMPLETION_INDEX_FIELDS),
+        (WATERING_EVENTS, RUN_WATERING_CLIENT_EVENT_INDEX_FIELDS),
+        (WATERING_LOGS, RUN_WATERING_CLIENT_EVENT_INDEX_FIELDS),
     ):
         client_event_indexes[name] = ensure_unique_index_when_clean(db.collection(name), fields, sparse=True)
     ensure_client_event_tombstone_indexes(db)

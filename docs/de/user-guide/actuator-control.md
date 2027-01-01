@@ -231,7 +231,14 @@ Die folgenden Funktionen sind im Backend bereits vollständig implementiert, abe
     `POST /actuators/{key}/rules` legt eine sensorbasierte Regel an: `sensor_parameter` (z. B. `vpd_kpa`), `condition` (Operator `gt`/`lt`/`gte`/`lte`/`between`/`outside` mit Schwellwert oder Bereich), `action` (Befehl plus optionalem Wert) und `hysteresis` (`on_threshold`, `off_threshold`, `min_on_duration_seconds`, `min_off_duration_seconds`, `cooldown_seconds`) sowie `is_safety_rule` für eine höher priorisierte Sicherheitsregel. `POST /rules/{key}/test` prüft eine Regel gegen übergebene Testwerte, ohne sie auszulösen (Trockenlauf).
 
 !!! info "Nur über API: Phasengebundene Profile"
-    `POST /phase-control-profiles` legt ein Klimaziel-Profil an (Photoperiode, Licht-PPFD, Tag-/Nacht-Temperatur, Luftfeuchtigkeit, VPD-Ziel, CO₂-Anreicherung, DLI-Ziel u. a.). `POST /phase-control-profiles/{key}/apply` wendet ein Profil auf einen Standort an; `transition_days` steuert einen graduellen Übergang statt eines abrupten Wechsels.
+    Ein Steuerprofil gehört zu einer Phase einer Art. `POST /phase-control-profiles` braucht dafür `name`, `species_key` und `phase_name`. Photoperiode, Licht-PPFD, Temperatur, Luftfeuchtigkeit, VPD und CO₂ nimmt das Profil aus den Zielen deines Gartens für diese Phase ([Eigene Ziele setzen](growth-phases.md#eigene-ziele)). Änderst du sie dort, nennt das Profil beim nächsten Abruf die neuen Werte. Am Profil selbst stellst du nur ein, was das Gerät betrifft, etwa Dimmer, DLI-Ziel oder Bewässerungstakt. <!-- REQ-018 §2, #3460 -->
+
+    `POST /phase-control-profiles/{key}/apply` merkt sich das Profil an einem Standort. **Geschaltet wird dadurch noch nichts**, und auch `transition_days` wird nur gespeichert: Einen schrittweisen Übergang gibt es noch nicht.
+
+!!! warning "Steuerprofile aus der Zeit vor der Umstellung"
+    Profile ohne Art und Phase (`is_linked: false`) funktionieren weiter wie bisher. Ordnest du eines mit `PUT` und `species_key` und `phase_name` zu, **fallen seine gespeicherten Zielwerte weg, und das lässt sich nicht rückgängig machen.** Notiere sie dir vorher und trage sie als eigene Ziele deines Gartens ein.
+
+    Ist die Nacht in einem Profil genauso warm wie der Tag oder wärmer, kannst du es nicht so übernehmen: Bei den Zielen deines Gartens muss die Nacht kühler sein. Lass ein solches Profil ohne Zuordnung, wenn du diese Werte brauchst.
 
 !!! info "Nur über API: Steuerungs-Chronik"
     `GET /actuators/{key}/events` liefert die vollständige, unveränderliche Historie aller ausgeführten Befehle (Zeitstempel, Auslöser, Protokoll, Erfolg/Fehlermeldung) je Aktor. `GET /locations/{location_key}/control-events` liefert dieselbe Historie standortweit; `GET /actuators/{key}/events/stats` liefert eine aggregierte Auswertung.

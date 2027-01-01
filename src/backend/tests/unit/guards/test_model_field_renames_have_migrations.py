@@ -56,6 +56,7 @@ import pytest
 import yaml
 
 import app
+from app.domain.models.actuator import CONTROL_TARGET_FIELDS, PhaseControlProfile
 
 _BACKEND_ROOT = Path(app.__file__).resolve().parents[1]
 _REPO_ROOT = _BACKEND_ROOT.parents[1]
@@ -222,6 +223,15 @@ _CLASSIFIED: dict[tuple[str, str, str], _MigratedBy | _NoStoredDocuments] = {
             "merge 59cc4751c brought it onto develop already on the base, so it never lost a field there."
         )
         for field_name in ("performed_at", "summary")
+    },
+    # #3460 (F-60): PhaseControlProfile inherits its targets from ControlTargets in the same module.
+    **{
+        ("actuator.py", "PhaseControlProfile", field_name): _NoStoredDocuments(
+            "In the model itself up to aee6dedbf; #3460 (F-60) moved it onto the base ControlTargets. Profiles "
+            "are stored, but nothing happens to them: the model still has the field under the same name, which "
+            "TestAMovedControlTargetIsStillAField checks. This AST sweep reads class bodies only."
+        )
+        for field_name in CONTROL_TARGET_FIELDS
     },
 }
 
@@ -536,6 +546,13 @@ class TestEveryVanishedFieldIsAccountedFor:
         assert len(verdict.reason) > len("".join(references)) + 40, (
             f"{key}: a reference on its own is not a reason — say what it shows: {verdict.reason!r}"
         )
+
+
+class TestAMovedControlTargetIsStillAField:
+    """The evidence behind the #3460 entries: a stored profile keeps reading its targets."""
+
+    def test_the_profile_still_has_every_target(self):
+        assert set(CONTROL_TARGET_FIELDS) <= set(PhaseControlProfile.model_fields)
 
 
 class TestTheDeletedOidcRequestDtosWereNeverPersisted:

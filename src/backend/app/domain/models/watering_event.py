@@ -61,6 +61,12 @@ class WateringEvent(BaseModel):
     task_key: str | None = None
     channel_id: str | None = None
     notes: str | None = None
+    #: The id a client gave this confirmation of a run (#3493); unique per tenant, over both collections of waterings.
+    client_event_id: str | None = None
+    #: The digest of the request that stored it (:func:`~app.domain.models.client_event.client_event_digest`).
+    client_event_digest: str | None = None
+    #: Whether it closed a task: the first answer said so, and a repeated request gets the same answer.
+    client_event_closed_task: bool | None = None
     created_at: datetime | None = None
 
     model_config = {"populate_by_name": True}

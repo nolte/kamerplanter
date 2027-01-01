@@ -303,7 +303,7 @@ export interface ApiErrorDetail {
   purpose?: string | null;
   /** The day a care reminder is due (`YYYY-MM-DD`); set on the `reminder_not_due` detail of a 422 (REQ-030 §7). */
   due_date?: string | null;
-  /** How many entries of gardens refer to a shared catalogue entry; set on the `catalogue_entry_in_use` detail (F-55). */
+  /** How many entries refer to a shared catalogue entry; set on the `catalogue_entry_in_use` detail (F-55). */
   references?: number | null;
   /** Set by `DUPLICATE_ENTRY` in a shared catalogue (F-55): the entry that holds the name. */
   existing?: string | null;
@@ -5635,6 +5635,8 @@ export interface WateringConfirmRequest {
   run_key: string;
   task_key: string;
   channel_id?: string;
+  /** One id per watering, kept over repeats: the server stores it once (#3493). */
+  client_event_id?: string;
   measured_ec?: number;
   measured_ph?: number;
   volume_liters?: number;
@@ -5645,6 +5647,8 @@ export interface WateringQuickConfirmRequest {
   run_key: string;
   task_key: string;
   channel_id?: string;
+  /** One id per watering, kept over repeats: the server stores it once (#3493). */
+  client_event_id?: string;
 }
 
 export interface WateringConfirmResponse {

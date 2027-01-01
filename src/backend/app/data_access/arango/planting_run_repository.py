@@ -19,7 +19,7 @@ from app.data_access.arango.tenant_ownership import verify_entities_ownership
 from app.data_access.arango.transactions import StreamTransaction, stream_transaction
 from app.domain.interfaces.planting_run_repository import IPlantingRunRepository
 from app.domain.models.phase import PhaseHistory
-from app.domain.models.planting_run import PlantDraft, PlantingRun, PlantingRunEntry
+from app.domain.models.planting_run import PlantDraft, PlantingRun, PlantingRunEntry, RunMembership
 
 #: A run's stored plan, read under the run's own tenant (own or global) - the system-context schedule reads carry no
 #: caller tenant, and a run written before #950/#2107 may name another tenant's private plan (#3293).
@@ -427,6 +427,32 @@ class ArangoPlantingRunRepository(BaseArangoRepository[PlantingRun], IPlantingRu
         self.create_edge(col.ENTRY_FOR_SPECIES, from_id, to_id)
 
     # ── Queries ───────────────────────────────────────────────────────
+
+    def get_membership(self, run_key: PlantingRunKey, *, tenant_key: str) -> RunMembership | None:
+        self._require_tenant_key(tenant_key, "get_membership")
+        query = """
+        LET run = DOCUMENT(@run_id)
+        FILTER run != null AND run.tenant_key == @tenant_key
+        RETURN {
+          status: run.status,
+          plants: (
+            FOR e IN @@contains
+              FILTER e._from == @run_id AND e.detached_at == null
+              LET plant = DOCUMENT(e._to)
+              FILTER plant != null AND plant.tenant_key == @tenant_key
+              RETURN [plant._key, plant.removed_on]
+          )
+        }
+        """
+        bind_vars: dict[str, Any] = {
+            "run_id": f"{col.PLANTING_RUNS}/{run_key}",
+            "tenant_key": tenant_key,
+            "@contains": col.RUN_CONTAINS,
+        }
+        row = next(cast("Cursor", self._db.aql.execute(query, bind_vars=bind_vars)), None)
+        if row is None:
+            return None
+        return RunMembership(status=row["status"], plants=dict(row["plants"]))
 
     def get_run_plants(self, run_key: PlantingRunKey, include_detached: bool = False) -> list[dict]:
         query = f"""

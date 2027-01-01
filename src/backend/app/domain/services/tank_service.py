@@ -9,7 +9,7 @@ from pydantic import ValidationError as ModelValidationError
 from app.common.datetimes import today_utc
 from app.common.enums import IrrigationSystem, MaintenanceStatus
 from app.common.exceptions import NotFoundError, ValidationError
-from app.common.tenant_guard import verify_tenant_ownership
+from app.common.tenant_guard import require_owned_document
 from app.common.types import MaintenanceScheduleKey, PlantingRunKey, TankKey
 from app.data_access.arango.base_repository import get_all_pages
 from app.domain.engines.nutrient_plan_engine import PlanPosition, resolve_plan_entry
@@ -124,10 +124,9 @@ class TankService:
         return self._repo.get_all_window(offset, limit, filters, tenant_key=tenant_key)
 
     def get_tank(self, key: TankKey, tenant_key: str = "") -> Tank:
-        tank = self._repo.get_or_raise(key)
-        if tenant_key:
-            verify_tenant_ownership(tank, tenant_key, "Tank")
-        return tank
+        if not tenant_key:
+            return self._repo.get_or_raise(key)
+        return self._owned_tank(key, tenant_key=tenant_key)
 
     def _owned_tank(self, key: TankKey, *, tenant_key: str) -> Tank:
         """The tank ``key`` of ``tenant_key``, or 404 — the load every write starts with (#2107).
@@ -138,9 +137,7 @@ class TankService:
         lives here, unconditionally: :func:`verify_tenant_ownership` answers a
         foreign tank and an empty caller tenant alike with ``NotFoundError``.
         """
-        tank = self._repo.get_or_raise(key)
-        verify_tenant_ownership(tank, tenant_key, "Tank")
-        return tank
+        return require_owned_document(self._repo.get_or_raise, self._repo, key, tenant_key, "Tank")
 
     def create_tank(
         self,
