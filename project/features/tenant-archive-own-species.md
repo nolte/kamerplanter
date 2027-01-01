@@ -37,10 +37,10 @@ vor dem Schreiben ab und nennt sie.
 
 ## Test hooks
 
-- **acceptance-1** — `src/backend/tests/integration/test_tenant_archive_own_species.py`: `test_an_own_species_arrives_with_everything_it_grows_by` (zwei getrennt eingerichtete Installationen), `test_what_cannot_travel_is_counted`, `test_a_legacy_stamp_decides_nothing`; `test_tenant_archive_catalogue_names.py::test_a_species_with_its_own_life_cycle_travels_with_it` — grün
+- **acceptance-1** — `src/backend/tests/integration/test_tenant_archive_own_species.py`: `test_an_own_species_arrives_with_everything_it_grows_by` (zwei getrennt eingerichtete Installationen), `test_what_cannot_travel_is_counted`, `test_an_edge_that_leads_nowhere_is_counted`, `test_a_legacy_stamp_decides_nothing`; `test_tenant_archive_catalogue_names.py::test_a_species_with_its_own_life_cycle_travels_with_it`, `::test_a_harvest_indicator_of_an_own_species_travels_with_it`; `tests/unit/guards/test_what_hangs_on_a_species_is_decided.py` (leitet jede Sammlung her, die an einer Art oder Phase hängt) — grün
 - **acceptance-2** — dieselbe Datei: `test_a_row_that_hangs_on_something_else_is_refused` (jedes Feld × gemeinsame, fremde, unbekannte, leere, fehlende Zeile × mit und ohne Gartenschlüssel), `test_an_edge_that_leads_out_of_the_archive_is_refused` (jede Kantenart × jedes Ende × gemeinsam, fremd, unbekannt), `test_an_edge_to_an_own_row_of_another_kind_is_refused`, `test_every_field_and_edge_is_in_the_matrix` — grün
 - **acceptance-3** — dieselbe Datei: `test_a_name_the_target_has_refuses_the_same_way_whoever_has_it`, `test_a_copy_beside_the_garden_it_came_from_is_refused`, `test_a_name_taken_during_the_import_leaves_no_garden` — grün
-- **acceptance-4** — dieselbe Datei: `test_a_deletion_takes_what_the_own_species_grows_by_and_nothing_shared`, `test_a_species_another_garden_was_granted_keeps_what_it_grows_by`, `test_a_second_attempt_takes_what_the_first_did_not_reach`, `test_a_target_another_species_phase_uses_too_stays`; `tests/unit/guards/test_tenant_erasure_inventory_is_complete.py` — grün
+- **acceptance-4** — dieselbe Datei: `test_a_deletion_takes_what_the_own_species_grows_by_and_nothing_shared`, `test_a_species_another_garden_was_granted_keeps_what_it_grows_by`, `test_a_second_attempt_takes_what_the_first_did_not_reach`, `test_what_another_species_uses_too_stays`; `test_lifecycle_delete_phase_profiles.py` (eine einzeln gelöschte Phase nimmt ihre Regeln mit); `tests/unit/guards/test_tenant_erasure_inventory_is_complete.py` — grün
 
 ## Consistency notes
 
@@ -66,6 +66,7 @@ Eigene Lesung der Planung (develop `8a790b8a4`), ohne Testlauf:
 ## Implementation notes
 
 - **Zu ändern:** Inventar in `TenantErasureEngine` (`lifecycle_configs` über die Art, `growth_phases` über den Lebenszyklus, `requirement_profiles`, `nutrient_profiles` und `phase_transition_rules` über die Phase; `keep_if_granted_via` muss sich auf die Kinder vererben), `TenantExportEngine` (Verweise auf diese Collections: Zeile des Archivs oder gemeinsamer Eintrag; Kanten `consists_of`, `next_phase`, `governed_by`, `requires_profile`, `uses_nutrients` nur, wenn **beide** Enden aus dem Archiv stammen), `TenantImportEngine.remap_edge`, `tenant_document_check.py`, Vorprüfung auf vergebene Artnamen in `tenant_export_store.py`, REQ-056 §8.3/§8.4.
+- **Erntezeichen (nachgezogen 2027-01-01):** `harvest_indicators` hängen wie der Lebenszyklus an der Art und reisen, gehören und verschwinden genauso. Phasenfolgen bleiben gemeinsame Katalogeinträge und werden am Namen gefunden.
 - **Migration:** keine. **Rücknahme:** Die vorige Version läuft weiter; Archive mit eigenen Lebenszyklen kann sie nicht lesen.
 - **Für Nutzer:** Gärten mit eigenen Arten lassen sich umziehen.
 
