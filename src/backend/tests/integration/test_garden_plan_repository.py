@@ -58,6 +58,7 @@ _DOCUMENTS = (
     col.IRRIGATION_ZONES,
     col.LOCATION_TYPES,
     col.USERS,
+    col.SPECIES,
     col.PLANT_INSTANCES,
     col.TASKS,
     # the plan read model asks when a bed was last watered (REQ-053 WP 7.3)
@@ -960,6 +961,7 @@ class TestThePlanAsOfADay:
 
     @pytest.fixture
     def bed(self, db, service) -> str:
+        db.collection(col.SPECIES).insert({"_key": "sp", "scientific_name": "Solanum lycopersicum"})
         first_save(service)
         bed = batch(service, [create("bed", rect(1, 1, 2, 1))], revision=1).key_map["bed"]
         self._plant(db, "tomato", tenant=A, location=bed, planted_on=date(2025, 5, 1), removed_on=date(2025, 6, 1))

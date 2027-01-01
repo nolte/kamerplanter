@@ -170,7 +170,10 @@ class ArangoPlantInstanceRepository(BaseArangoRepository[PlantInstance], IPlantI
         """Run ``write`` and archive the plant's profile, both or neither (REQ-055 PS-PI-015)."""
         with (
             lock_timeout_as_conflict("plant_instance"),
-            stream_transaction(self._db, write=(col.PLANT_INSTANCES, *PROFILE_WRITE), entity="plant_instance") as txn,
+            # ``species``: the same write may name another one (species_use.holding_species).
+            stream_transaction(
+                self._db, write=(col.PLANT_INSTANCES, col.SPECIES, *PROFILE_WRITE), entity="plant_instance"
+            ) as txn,
         ):
             written = write(ArangoPlantInstanceRepository(cast(StandardDatabase, txn)))
             archive_profiles_of(txn, [key], now=now_utc())

@@ -101,6 +101,18 @@ def test_readable_species_are_accepted_on_every_path() -> None:
     assert repo.entry_writes == ["sp_global", "sp_granted", "sp_own"]
 
 
+def test_an_entry_whose_species_is_gone_stays_editable() -> None:
+    """A client that sends the whole entry back names the species it already has (#3505)."""
+    repo = _Repo()
+    service = _service(repo)
+    run = service.create_run(_run(), [_entry("sp_own")], tenant_key=OWN)
+    repo.entries[0].species_key = "no-such-species"
+
+    service.update_entry(run.key, "e1", {"species_key": "no-such-species", "quantity": 2}, tenant_key=OWN)
+
+    assert repo.entry_writes == ["sp_own", "no-such-species"]
+
+
 def test_without_a_species_resolver_an_entry_is_refused() -> None:
     repo = _Repo()
     engine = MagicMock()

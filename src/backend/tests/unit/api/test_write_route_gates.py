@@ -2533,7 +2533,10 @@ def control_dict_loop(repos: dict[str, InventedRepository]):
 
 
 #: The genuine-gap ceiling of `test_the_unresolved_receiver_count_does_not_grow` (#2039, #3144, #3148); baseline 2217.
-_GENUINE_UNRESOLVED_CEILING = 2388
+#: 2385 -> 2387 (#3505), one above the measured 2386: four more calls on plain values, none on a repository or
+#: service (``using.items()`` in ``own_species_deletion``, ``path.endswith()`` in ``species_use``, ``above.get()``
+#: twice in ``tenant_erasure_executor``); #3506 took two others away.
+_GENUINE_UNRESOLVED_CEILING = 2387
 
 
 class TestTheDetectorTypesWhatIsWrittenDown:

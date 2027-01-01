@@ -63,6 +63,7 @@ def db(database):
     for entry in database.collections():
         if not entry["system"]:
             database.collection(entry["name"]).truncate()
+    database.collection(col.SPECIES).insert({"_key": "sp_lettuce", "scientific_name": "Lactuca sativa"})
     database.collection(col.SITES).insert(
         {"_key": "site_a", "tenant_key": A, "name": "A", "type": "outdoor", "total_area_m2": 0.0, "timezone": "UTC"}
     )

@@ -35,6 +35,8 @@ class SpeciesField(NamedTuple):
     reason: str
     #: What the refusal calls such a row (``details[].used_by``).
     kind: str = ""
+    #: A condition on ``row`` in AQL without which it does not count.
+    only_if: str = ""
 
 
 SPECIES_FIELDS: Final[dict[tuple[str, str], SpeciesField]] = {
@@ -62,7 +64,11 @@ SPECIES_FIELDS: Final[dict[tuple[str, str], SpeciesField]] = {
         "blocks", "a protocol states what it is for", "rooting_protocols"
     ),
     (col.CARE_EVENTS, "rotation_entry.species_key"): SpeciesField(
-        "blocks", "an entry of the crop rotation: the pause of the bed is counted from it", "crop_rotation"
+        "blocks",
+        "an entry of the crop rotation: the pause of the bed is counted from it, unless it was voided or replaced",
+        "crop_rotation",
+        # As rotation_history_repository reads them.
+        only_if="row.voided_at == null AND row.superseded_by_key == null",
     ),
     (col.LIFECYCLE_CONFIGS, "species_key"): SpeciesField("goes", "what the species grows by (species_tree)"),
     (col.HARVEST_INDICATORS, "species_key"): SpeciesField("goes", "what the species grows by (species_tree)"),
@@ -112,6 +118,8 @@ def kinds_using(txn: StreamTransaction, key: str) -> dict[str, set[str]]:
             continue
         value = f"row.{aql_field(path)}"
         named = f"@key IN {value}" if path.endswith("_keys") else f"{value} == @key"
+        if field.only_if:
+            named = f"{named} AND {field.only_if}"
         owners = txn.aql.execute(
             f"FOR row IN @@collection FILTER {named} RETURN DISTINCT row.tenant_key",
             bind_vars={"@collection": collection, "key": key},

@@ -125,7 +125,9 @@ class NutrientPlanService:
         if "species_keys" in data:
             # Assignment below bypasses the model validator, so normalise here.
             data = {**data, "species_keys": normalize_species_keys(data["species_keys"])}
-            self._assert_species_visible(data["species_keys"], tenant_key=existing.tenant_key)
+            # The form sends the whole list: a plan that names a species that is gone has to stay editable (#3505).
+            added = [species for species in data["species_keys"] if species not in existing.species_keys]
+            self._assert_species_visible(added, tenant_key=existing.tenant_key)
         for field, value in data.items():
             if field in allowed_fields:
                 setattr(existing, field, value)

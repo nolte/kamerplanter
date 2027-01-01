@@ -363,12 +363,70 @@ def test_a_lock_that_is_not_granted_in_time_is_a_conflict(source, monkeypatch) -
         pool.submit(ArangoPlantInstanceRepository(source).create, _plant()).result(20)
 
 
-def test_an_edit_of_a_plant_whose_species_is_gone_stays_possible(source) -> None:  # noqa: F811
-    """Rows like this exist from before #3505."""
-    _seed_tenant(source, A)
+def _stored(db: Any, collection: str, row: Any) -> str:
+    """Past the repositories: rows that name a species that is gone exist from before #3505."""
+    return str(db.collection(collection).insert(row.model_dump(mode="json", exclude_none=True))["_key"])
+
+
+def test_a_plant_whose_species_is_gone_can_be_edited_moved_and_removed(source) -> None:  # noqa: F811
+    seeded = _seed_tenant(source, A)
     plants = ArangoPlantInstanceRepository(source)
-    key = str(source.collection("plant_instances").insert(_plant().model_dump(mode="json", exclude_none=True))["_key"])
+    key = _stored(source, "plant_instances", _plant())
     plant = plants.get_by_key(key)
     assert plant is not None
     plant.plant_name = "renamed"
     assert plants.update(key, plant).plant_name == "renamed"
+    plant.location_key, plant.slot_key = _bed(source), str(source.collection("slots").insert({"tenant_key": A})["_key"])
+    assert plants.write_fields(key, plant, {"location_key", "slot_key"}).slot_key == plant.slot_key
+    plant.removed_on = date(2026, 6, 1)
+    assert plants.update(key, plant).removed_on == date(2026, 6, 1)
+    assert plants.update_fields(key, {"removed_on": "2026-06-02"}) is not None
+    with pytest.raises(NotFoundError):
+        plants.update(key, plant.model_copy(update={"species_key": "gone-too"}))
+    assert plants.delete(key) is True
+    assert source.collection("plant_instances").has(seeded["plant"])
+
+
+def test_a_run_and_a_plan_whose_species_is_gone_can_be_edited_and_deleted(source) -> None:  # noqa: F811
+    _seed_tenant(source, A)
+    runs, plans = ArangoPlantingRunRepository(source), ArangoNutrientPlanRepository(source)
+    run = runs.create(PlantingRun(tenant_key=A, name="old", run_type=PlantingRunType.MONOCULTURE, planned_quantity=1))
+    entry = PlantingRunEntry(tenant_key=A, run_key=run.key or "", species_key="unused", quantity=1, id_prefix="TOM")
+    entry_key = _stored(source, "planting_run_entries", entry)
+    assert runs.update_entry(entry_key, entry.model_copy(update={"quantity": 2})).quantity == 2
+    assert runs.update(run.key or "", run.model_copy(update={"name": "renamed"})).name == "renamed"
+    with pytest.raises(NotFoundError):
+        runs.update_entry(entry_key, entry.model_copy(update={"species_key": "gone-too"}))
+    assert runs.delete_entry(entry_key) is True
+    assert runs.delete(run.key or "") is True
+
+    plan = NutrientPlan(tenant_key=A, name="old", species_keys=["unused"])
+    plan_key = _stored(source, "nutrient_plans", plan)
+    more = plan.model_copy(update={"name": "renamed", "species_keys": ["unused", "sp-global"]})
+    assert plans.update(plan_key, more).name == "renamed"
+    with pytest.raises(NotFoundError):
+        plans.update(plan_key, plan.model_copy(update={"species_keys": ["unused", "gone-too"]}))
+    assert plans.delete(plan_key) is True
+
+
+def test_a_plant_can_leave_and_get_another_species_in_one_write(source) -> None:  # noqa: F811
+    """The removal archives the profile in a transaction; the species is asked for inside it."""
+    _own(source)
+    plants = ArangoPlantInstanceRepository(source)
+    plant = plants.create(_plant())
+    changed = plant.model_copy(update={"species_key": "sp-global", "removed_on": date(2026, 6, 1)})
+    assert plants.update(plant.key or "", changed).species_key == "sp-global"
+    with pytest.raises(NotFoundError):
+        plants.update(plant.key or "", changed.model_copy(update={"species_key": "gone-too"}))
+    assert _delete(source, "unused") is True
+
+
+@pytest.mark.parametrize(
+    "ended", [{"voided_at": "2026-05-02T00:00:00+00:00"}, {"superseded_by_key": "newer"}], ids=["voided", "replaced"]
+)
+def test_a_rotation_entry_that_no_longer_counts_does_not_block(source, ended) -> None:  # noqa: F811
+    _own(source)
+    key = _names_it(source, "care_events", "rotation_entry.species_key", A)
+    assert _refusal(source)["used_by"] == ["crop_rotation"]
+    source.collection("care_events").update({"_key": key, **ended})
+    assert _delete(source, "unused") is True
