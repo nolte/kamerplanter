@@ -407,7 +407,7 @@ Every tool returns a compact, LLM-friendly JSON payload with three mandatory fie
   "summary": "3 plants need watering today.",
   "data": { "count": 3, "items": [ /* ... */ ] },
   "links": [
-    { "type": "ui", "url": "/aufgaben/queue", "tenant": "home" },
+    { "type": "ui", "url": "/t/home/aufgaben/queue", "tenant": "home" },
     { "type": "api", "url": "/api/v1/t/home/care-reminders/dashboard" }
   ]
 }
@@ -415,10 +415,10 @@ Every tool returns a compact, LLM-friendly JSON payload with three mandatory fie
 
 `summary` is a one-sentence recap for the LLM, `data` is the structured result, `links` point at the relevant place in the web interface (`ui`) or the REST API (`api`). If there is no matching page or route, the link is missing.
 
-The addresses are relative: put the address of your installation in front, for example `https://kamerplanter.example.org/aufgaben/queue`.
+The addresses are relative: put the address of your installation in front, for example `https://kamerplanter.example.org/t/home/aufgaben/queue`.
 
 !!! note "Several gardens"
-    A `ui` link does not select the garden by itself. The `tenant` field names the garden the page belongs to. Select it in the garden switcher before you open the link. If another garden is selected, the page does not find the record.
+    A `ui` link names the garden in its address (`/t/<garden>/…`). If another one of your gardens is selected, Kamerplanter asks whether you want to switch and then opens the page. The `tenant` field names the same garden once more for programs.
 
     If an `api` link has the field `tenant`, the garden is not part of the address. Send it in the header then: `X-Active-Tenant: <tenant>`.
 
@@ -440,7 +440,7 @@ A replayed response is recognizable by `"idempotent_replay": true`:
   "dry_run": false,
   "idempotency_key": "confirm-2026-07-12-001",
   "idempotent_replay": true,
-  "links": [{ "type": "ui", "url": "/pflanzen/plant-instances/p-42#timeline", "tenant": "home" }]
+  "links": [{ "type": "ui", "url": "/t/home/pflanzen/plant-instances/p-42#timeline", "tenant": "home" }]
 }
 ```
 

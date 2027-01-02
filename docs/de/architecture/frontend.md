@@ -134,7 +134,8 @@ react-router-dom v7 mit verschachtelten Routes. Alle Routen sind in `AppRoutes.t
 /onboarding                → Onboarding-Wizard
 /settings/account          → Kontoeinstellungen (5 Tabs)
 /admin/                    → Platform-Admin (nur Platform-Admins)
-/t/:slug/settings          → Tenant-Einstellungen
+/tenants/settings          → Garten-Einstellungen
+/t/:slug/*                 → Link mit Garten (Etikett, MCP): wählt den Garten, öffnet dann den Pfad
 ```
 
 ## Erfahrungsstufen (REQ-021)

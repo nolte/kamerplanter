@@ -92,7 +92,9 @@ Pflanzen-Infokarten sind kompakte Kärtchen mit einem QR-Code, der direkt zur je
 Jede gedruckte Karte enthält einen QR-Code. Wenn du diesen Code mit einer Smartphone-Kamera scannst, öffnet sich direkt die Detailseite der Pflanze in Kamerplanter. So kannst du im Gewächshaus oder Garten sofort nachschlagen, in welcher Phase die Pflanze ist, wann zuletzt gegossen wurde und welche Aufgaben anstehen.
 
 !!! note "Hinweis: App-Zugang erforderlich"
-    Der QR-Code führt zu einer URL in deiner Kamerplanter-Instanz. Zum Öffnen muss auf dem Smartphone eine aktive Anmeldung in der App vorhanden sein.
+    Der QR-Code führt zu einer Adresse in deiner Kamerplanter-Installation. Bist du auf dem Smartphone nicht angemeldet, meldest du dich an und landest danach direkt bei der Pflanze. Im Light-Modus brauchst du keine Anmeldung.
+
+Der Code nennt auch den Garten der Pflanze. Ist gerade ein anderer deiner Gärten gewählt, fragt Kamerplanter, ob du wechseln willst. Bist du in dem Garten nicht Mitglied, siehst du „Garten nicht gefunden“.
 
 ### Einzelne Pflanze: Infokarte drucken
 
@@ -174,6 +176,12 @@ Im unteren Bereich des Dialogs siehst du eine schematische Vorschau einer Karte 
 ??? question "Der QR-Code funktioniert nicht. Was kann ich tun?"
     Prüfe zunächst, ob du auf deinem Smartphone in Kamerplanter angemeldet bist. Die URL im QR-Code zeigt auf deine eigene Kamerplanter-Instanz — wenn die App nicht erreichbar ist (z.B. weil du nur im lokalen Netzwerk arbeitest), kann der QR-Code außerhalb dieses Netzwerks nicht geöffnet werden.
     Wenn du im Homeoffice oder unterwegs scannen möchtest, muss deine Kamerplanter-Instanz öffentlich erreichbar sein oder über ein VPN verbunden sein.
+
+??? question "Ich habe meinen Garten umbenannt. Gelten die alten Etiketten noch?"
+    Ja, mit einem Zwischenschritt. Mit dem Namen ändert sich die Adresse des Gartens, deshalb meldet Kamerplanter beim Scannen „Garten nicht gefunden“. Tippe auf **In „…“ öffnen**, um die Pflanze im gewählten Garten zu öffnen. Ist dort ein anderer Garten gewählt, wähle zuerst den richtigen im Garten-Umschalter. Neu gedruckte Etiketten öffnen die Pflanze wieder direkt.
+
+??? question "Kamerplanter findet die Pflanze nach dem Scannen nicht"
+    Die Pflanze wurde gelöscht oder gehört zu einem anderen Garten. Eine Pflanze, die du nur als entfernt markiert hast, öffnet sich weiterhin.
 
 ??? question "Kann ich eigene Felder zu den Infokarten hinzufügen?"
     Derzeit kannst du aus den acht vordefinierten Feldern wählen und ein freies Kurzhinweis-Textfeld nutzen. Vollständig benutzerdefinierte Felder sind für eine zukünftige Version geplant.

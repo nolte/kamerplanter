@@ -51,7 +51,7 @@ Sobald der Kiosk-Modus aktiv ist, führt dich der permanente **Start**-Button je
 | **Problem melden** | Öffnet die Schädlings-/Problemerkennung per Foto |
 
 !!! note "Kein QR-Scanner"
-    Die Kachel **Pflanze bestimmen** erkennt eine Pflanze per Foto — sie liest keine QR-Codes. QR-Etiketten öffnest du mit der Kamera-App deines Geräts.
+    Die Kachel **Pflanze bestimmen** erkennt eine Pflanze per Foto — sie liest keine QR-Codes. QR-Etiketten öffnest du mit der Kamera-App deines Geräts. Gehört das Etikett zu einem anderen Garten, wechselt der Kiosk-Modus nicht dorthin; verlasse ihn dafür zuerst.
 
 ### Aktueller Status
 
