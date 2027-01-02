@@ -657,15 +657,19 @@ def resolved_addresses(host: str) -> list[ipaddress._BaseAddress]:
     return _resolved_addresses(host)
 
 
+_LOOPBACK_NETWORKS = (ipaddress.ip_network("127.0.0.0/8"), ipaddress.ip_network("::1/128"))
+
+
 def _judge_social_addresses(host: str, addresses: Sequence[ipaddress._BaseAddress], *, allow_private: bool) -> None:
     """The address rule of the servers of linked accounts (REQ-055 PS-MAS-010), for one resolver answer.
 
-    The same classes as for InvenTree. Neither name nor address is logged: a server somebody runs for themselves names
+    The same classes as for InvenTree, and the machine itself never: no server of a service is there, but the
+    unprotected ports of this one are. Neither name nor address is logged: a server somebody runs for themselves names
     that person.
     """
     for address in map(_unwrap_embedded_ipv4, addresses):
         never = _is_metadata_or_link_local(address) or any(
-            address in network for network in _APPRISE_EXTRA_BLOCKED_NETWORKS
+            address in network for network in (*_LOOPBACK_NETWORKS, *_APPRISE_EXTRA_BLOCKED_NETWORKS)
         )
         if never or (_is_internal_address(address) and not allow_private):
             logger.warning("social_instance_address_refused", reason="reserved" if never else "private")

@@ -423,6 +423,52 @@ def test_without_the_key_or_the_provider_the_permission_is_destroyed_all_the_sam
     assert world.provider.withdrawn == []
 
 
+def test_one_that_cannot_be_read_is_left_out_of_the_list_and_the_pages_stay_full(world) -> None:
+    oldest, broken, newest = world.link("p1"), world.link("p2"), world.link(None, by="lead")
+    for day, connection in enumerate((oldest, broken, newest), start=1):
+        world.db.collection(col.SOCIAL_CONNECTIONS).update(
+            {"_key": connection.key, "created_at": f"2027-01-0{day}T10:00:00+00:00"}
+        )
+    world.damage(broken.key)
+    answer = world.client("viewer")("GET", "/connections")
+    assert (answer.status_code, [row["key"] for row in answer.json()]) == (200, [newest.key, oldest.key])
+    (second,) = world.service.list_window(tenant_key=A, offset=1, limit=1)
+    assert second.key == oldest.key
+
+
+def test_one_that_cannot_be_read_is_disconnected_by_the_same_people(world) -> None:
+    mine, of_garden = world.link("p1"), world.link(None, by="lead")
+    for connection in (mine, of_garden):
+        world.damage(connection.key)
+    for who, connection, status in (
+        ("other-grower", mine, 403),
+        ("stranger", mine, 404),
+        ("grower", of_garden, 403),
+        ("grower", mine, 204),
+        ("lead", of_garden, 204),
+        ("lead", of_garden, 204),
+    ):
+        answer = world.client(who)("POST", "/fake/disconnect", connection_key=connection.key)
+        assert answer.status_code == status, (who, answer.text)
+    for connection in (mine, of_garden):
+        assert "access_token_encrypted" not in world.stored(connection.key)
+        assert world.stored(connection.key)["status"] == "revoked"
+    revoked = [row for row in audit(world.db) if row["action"] == "connection.revoked"]
+    assert [(row["actor"]["user_key"], row["subject"]["key"]) for row in revoked] == [
+        ("grower", mine.key),
+        ("lead", of_garden.key),
+    ]
+
+
+def test_one_that_does_not_say_whose_it_is_counts_as_the_gardens(world) -> None:
+    connection = world.link("p1")
+    world.db.collection(col.SOCIAL_CONNECTIONS).update({"_key": connection.key, "scope": "something"})
+    assert world.client("grower")("POST", "/fake/disconnect", connection_key=connection.key).status_code == 403
+    world.step_up = _real_step_up()
+    assert world.client("lead")("POST", "/fake/disconnect", connection_key=connection.key).status_code == 401
+    assert world.stored(connection.key)["access_token_encrypted"]
+
+
 def test_two_who_disconnect_at_once_withdraw_it_once(world) -> None:
     connection = world.link()
     together = Barrier(2)
@@ -511,9 +557,9 @@ def test_an_earlier_registration_stays_as_long_as_an_account_needs_it(world) -> 
     world.client("grower")("POST", "/fake/disconnect", connection_key=connection.key)
     assert world.provider.withdrawn[0].client_secret == CLIENT_SECRET
     assert world.service.purge(now=now)["apps"] == 0
-    assert world.service.purge(now=now + timedelta(days=31))["apps"] == 1
-    assert world.repo.get_app(old.key) is None
     assert world.repo.latest_app("fake", DOMAIN).key == world.app.key
+    assert world.service.purge(now=now + timedelta(days=31))["apps"] == 2
+    assert world.repo.get_app(old.key) is None
 
 
 def test_of_two_registrations_at_once_one_is_kept(world) -> None:

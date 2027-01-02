@@ -6,6 +6,7 @@ from datetime import datetime
 
 from app.common.types import PlantInstanceKey, SocialConnectionKey, SocialProviderAppKey, TenantKey, UserKey
 from app.domain.models.social_connection import (
+    ConnectionHolder,
     SocialConnection,
     SocialConnectionChange,
     SocialProviderApp,
@@ -35,7 +36,7 @@ class ISocialConnectionRepository(ABC):
 
     @abstractmethod
     def list_window(self, *, tenant_key: TenantKey, offset: int, limit: int) -> list[SocialConnection]:
-        """The newest first; also those that ended, until they are removed."""
+        """The newest first; also those that ended, until they are removed. One that cannot be read is left out."""
 
     @abstractmethod
     def create(self, connection: SocialConnection) -> SocialConnection:
@@ -51,6 +52,16 @@ class ISocialConnectionRepository(ABC):
         actor_key: UserKey,
     ) -> tuple[SocialConnection, SocialConnection]:
         """Decide and write in one step, one caller after the other; the connection before and after."""
+
+    @abstractmethod
+    def holder_of(self, connection_key: SocialConnectionKey, *, tenant_key: TenantKey) -> ConnectionHolder | None:
+        """For :meth:`end_one`, which needs no more of a connection than this."""
+
+    @abstractmethod
+    def end_one(
+        self, connection_key: SocialConnectionKey, *, tenant_key: TenantKey, actor_key: UserKey, now: datetime
+    ) -> SocialConnection | None:
+        """End it; as it was, for telling the service. ``None`` when it had ended, or cannot be read."""
 
     @abstractmethod
     def note_remote_revoke(self, connection_key: SocialConnectionKey, *, tenant_key: TenantKey) -> None:
@@ -84,8 +95,8 @@ class ISocialConnectionRepository(ABC):
     def purge_ended(self, *, before: datetime) -> int: ...
 
     @abstractmethod
-    def drop_unused_apps(self) -> int:
-        """Earlier registrations no stored connection needs; the latest one of a server stays."""
+    def drop_unused_apps(self, *, before: datetime) -> int:
+        """Registrations made before then that no stored connection needs; the next link there makes a new one."""
 
     @abstractmethod
     def secrets(self) -> list[StoredSecret]: ...

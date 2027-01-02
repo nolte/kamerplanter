@@ -7,7 +7,8 @@ permission here first; only then, without a lock, the service is told, and whate
 from __future__ import annotations
 
 import threading
-from collections.abc import Mapping, Sequence
+import time
+from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime, timedelta
 
 import structlog
@@ -18,7 +19,13 @@ from app.common.enums import (
     SocialConnectionStatus,
     TenantRole,
 )
-from app.common.exceptions import ConnectionMissingError, ForbiddenError, NotFoundError, WriteConflictError
+from app.common.exceptions import (
+    ConnectionMissingError,
+    ForbiddenError,
+    NotFoundError,
+    StoredDocumentInvalidError,
+    WriteConflictError,
+)
 from app.common.log_privacy import log_tenant
 from app.common.social_instance import SocialInstanceRules
 from app.common.types import PlantIdentityKey, PlantInstanceKey, SocialConnectionKey, TenantKey, UserKey
@@ -44,6 +51,8 @@ logger = structlog.get_logger(__name__)
 REVOKE_SECONDS = 15.0
 #: The same for everything an erasure ends, together.
 REVOKE_MANY_SECONDS = 60.0
+#: How many servers are asked at the same time. Only as many that hang could keep a further one from being asked.
+REVOKE_SERVERS_AT_ONCE = 16
 
 
 class SocialConnectionService:
@@ -203,21 +212,24 @@ class SocialConnectionService:
         step_up_token: str | None,
         authenticated_with_api_key: bool,
         client_ip: str | None,
-    ) -> SocialConnection:
-        """Destroy the permission, then tell the service. Who disconnects again gets the same answer."""
-        connection = self.get(connection_key, tenant_key=tenant_key)
-        if connection.provider_key != provider_key:
+    ) -> SocialConnection | None:
+        """Destroy the permission, then tell the service. Who disconnects again gets the same answer.
+
+        ``None``: it has ended and cannot be shown, because its document cannot be read.
+        """
+        holder = self._repo.holder_of(connection_key, tenant_key=tenant_key)
+        if holder is None or holder.provider_key not in (provider_key, None):
             raise ConnectionMissingError
         role = self._role(actor, tenant_key)
         is_lead = role is not None and MembershipEngine.can_delete_resource(role)
         is_own = (
-            connection.scope == SocialConnectionScope.IDENTITY
-            and connection.created_by == actor.key
-            and self._may_manage(connection.scope, role)
+            holder.is_of_plant
+            and holder.created_by == actor.key
+            and self._may_manage(SocialConnectionScope.IDENTITY, role)
         )
         if not (is_lead or is_own):
             raise ForbiddenError("Only the person who linked this account, or a lead, can disconnect it.")
-        if connection.scope == SocialConnectionScope.TENANT:
+        if not holder.is_of_plant:
             self._step_up_verifier.verify(
                 actor,
                 action="social_connection_disconnect",
@@ -229,17 +241,14 @@ class SocialConnectionService:
                 authenticated_with_api_key=authenticated_with_api_key,
                 client_ip=client_ip,
             )
-        before, after = self._repo.change(
-            connection_key,
-            lambda stored: SocialConnectionEngine.revoked(stored, now=now_utc()),
-            tenant_key=tenant_key,
-            actor_key=actor.key or "",
-        )
-        if before.is_ended:
-            return after
-        logger.info("social_connection_revoked", tenant=log_tenant(tenant_key), cause="disconnect")
-        self._tell_services([before], seconds=self._revoke_seconds)
-        return self._repo.get(connection_key, tenant_key=tenant_key) or after
+        ended = self._repo.end_one(connection_key, tenant_key=tenant_key, actor_key=actor.key or "", now=now_utc())
+        if ended is not None:
+            logger.info("social_connection_revoked", tenant=log_tenant(tenant_key), cause="disconnect")
+            self._tell_services([ended], seconds=self._revoke_seconds)
+        try:
+            return self._repo.get(connection_key, tenant_key=tenant_key)
+        except StoredDocumentInvalidError:
+            return None
 
     # ── Erasure ───────────────────────────────────────────────────────
 
@@ -259,11 +268,28 @@ class SocialConnectionService:
     # ── Nightly ───────────────────────────────────────────────────────
 
     def purge(self, *, now: datetime) -> dict[str, int]:
-        """Without a call to any service (NFR-011 R-30): also while linked accounts are off."""
-        settled = self._repo.settle_leftovers(now=now)
-        removed = self._repo.purge_ended(before=now - timedelta(days=ENDED_CONNECTION_RETENTION_DAYS))
-        apps = self._repo.drop_unused_apps()
-        return {"settled": settled, "removed": removed, "apps": apps, **self._renew_secrets()}
+        """Without a call to any service (NFR-011 R-30): also while linked accounts are off.
+
+        A step that fails does not keep the later ones from being done; the first error is raised after them.
+        """
+        before = now - timedelta(days=ENDED_CONNECTION_RETENTION_DAYS)
+        steps: tuple[Callable[[], dict[str, int]], ...] = (
+            lambda: {"settled": self._repo.settle_leftovers(now=now)},
+            lambda: {"removed": self._repo.purge_ended(before=before)},
+            lambda: {"apps": self._repo.drop_unused_apps(before=before)},
+            self._renew_secrets,
+        )
+        done: dict[str, int] = {}
+        failed: Exception | None = None
+        for step in steps:
+            try:
+                done |= step()
+            except Exception as exc:
+                failed = failed or exc
+        if failed is not None:
+            logger.error("social_connections_purge_incomplete", error_type=type(failed).__name__, **done)
+            raise failed
+        return done
 
     def _renew_secrets(self) -> dict[str, int]:
         """Everything under the newest key, so that an earlier one can be taken out of the configuration (PS-SEC-039).
@@ -303,22 +329,35 @@ class SocialConnectionService:
     def _tell_services(self, ended: Sequence[SocialConnection], *, seconds: float) -> None:
         """Ask each service to withdraw a permission that is already destroyed here, for ``seconds`` in all.
 
-        In a thread of its own: no provider can hold the caller longer, whatever it does. What is not confirmed in
-        time stays marked, and the person is told to withdraw it at the service.
+        In threads of their own: no provider can hold the caller longer, whatever it does. One thread asks one server
+        at a time, so that a server that hangs takes no time from the others. What is not confirmed in time stays
+        marked, and the person is told to withdraw it at the service.
         """
+        servers: dict[str, list[SocialConnection]] = {}
+        for connection in ended:
+            servers.setdefault(connection.instance_domain, []).append(connection)
+        waiting = iter(list(servers.values()))  # shared: the threads take turns with it
         confirmed: list[SocialConnection] = []
         is_over = threading.Event()
 
         def ask() -> None:
-            for connection in ended:
-                if is_over.is_set():
-                    return
-                if self._is_withdrawn(connection):
-                    confirmed.append(connection)
+            for of_one_server in waiting:
+                for connection in of_one_server:
+                    if is_over.is_set():
+                        return
+                    if self._is_withdrawn(connection):
+                        confirmed.append(connection)
 
-        asking = threading.Thread(target=ask, name="social-revoke", daemon=True)
-        asking.start()
-        asking.join(seconds)
+        asking: list[threading.Thread] = [
+            threading.Thread(target=ask, name="social-revoke", daemon=True)
+            for _ in range(min(len(servers), REVOKE_SERVERS_AT_ONCE))
+        ]
+        until = time.monotonic() + seconds
+        thread: threading.Thread
+        for thread in asking:
+            thread.start()
+        for thread in asking:
+            thread.join(max(0.0, until - time.monotonic()))
         is_over.set()
         for connection in list(confirmed):
             try:

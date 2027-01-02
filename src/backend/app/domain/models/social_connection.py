@@ -125,6 +125,18 @@ class SocialConnectionChange:
 
 
 @dataclass(frozen=True)
+class ConnectionHolder:
+    """Who may end a connection, as far as its document says: also of one that cannot be read as a whole.
+
+    What does not say that it is a plant's counts as the garden's, which takes more to end.
+    """
+
+    provider_key: str | None
+    is_of_plant: bool
+    created_by: str | None
+
+
+@dataclass(frozen=True)
 class StoredSecret:
     """Where a secret is stored, and as what: for the change of the key, which knows nothing else about it."""
 

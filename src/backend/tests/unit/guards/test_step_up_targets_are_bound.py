@@ -161,7 +161,7 @@ CONDITIONAL_STEP_UPS = {
     "domain/services/plant_profile_moderation_service.py::_act": "self._sign_in_required",
     # PS-SEC-014: the account of a single plant needs no step-up, that of the whole garden does.
     "domain/services/social_connection_service.py::authorize_link": "scope == SocialConnectionScope.TENANT",
-    "domain/services/social_connection_service.py::disconnect": "connection.scope == SocialConnectionScope.TENANT",
+    "domain/services/social_connection_service.py::disconnect": "not holder.is_of_plant",
 }
 #: The ones that do so because of the mode.
 ASK_FOR_THE_MODE = {

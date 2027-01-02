@@ -223,6 +223,7 @@ NOT_PERSISTED_MODELS: dict[str, str] = {
     "CatalogueDuplicateGroup": "read projection of shared catalogue rows (F-55); resolved_by is 'rename' or 'remove'",
     "TenantContext": "request-scoped auth context, built per request (common/auth.py)",
     "ErasurePlan": "the plan itself, built in memory by ErasureEngine.build_erasure_plan",
+    "ConnectionHolder": "read projection of a linked account for its disconnect (F-46); stored: SocialConnection",
     "MemberInfo": "read projection of memberships joined with users (tenant_service.list_members)",
     # #2138 (REQ-056 §8) — a line of a tenant archive (members.jsonl), written into the ZIP the export
     # stores for 72 h (NFR-011 R-05, retention.expire_data_exports) and parsed in memory on import.

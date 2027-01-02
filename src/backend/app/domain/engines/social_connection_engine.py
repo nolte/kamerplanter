@@ -9,6 +9,7 @@ from app.common.enums import (
     SocialActorKind,
     SocialAuditAction,
     SocialConnectionReason,
+    SocialConnectionScope,
     SocialConnectionStatus,
 )
 from app.common.exceptions import ConnectionEndedError, ConnectionInvalidTransitionError
@@ -59,16 +60,22 @@ class SocialConnectionEngine:
 
     @staticmethod
     def audit_event(
-        connection: SocialConnection, action: SocialAuditAction, *, now: datetime, actor_key: str | None
+        action: SocialAuditAction,
+        *,
+        connection_key: str,
+        tenant_key: str,
+        scope: SocialConnectionScope | None,
+        now: datetime,
+        actor_key: str | None,
     ) -> SocialAuditEvent:
         """Without an account the application itself acted."""
         return SocialAuditEvent(
-            tenant_key=connection.tenant_key,
+            tenant_key=tenant_key,
             occurred_at=now,
             actor=SocialActor(kind=SocialActorKind.USER if actor_key else SocialActorKind.SYSTEM, user_key=actor_key),
             action=action,
-            subject=SocialAuditSubject(type="social_connection", key=connection.key or ""),
-            details=SocialAuditDetails(connection_scope=connection.scope),
+            subject=SocialAuditSubject(type="social_connection", key=connection_key),
+            details=SocialAuditDetails(connection_scope=scope),
             request_id=current_request_id(),
         )
 

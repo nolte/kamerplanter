@@ -9,7 +9,8 @@ as ``ensure_collections`` does at every start; the standalone ``python -m app.mi
 **Dry run (M-5).** Names what is missing, creates nothing.
 **Reversible (M-6).** ``down`` removes both collections as long as neither holds a document. With linked accounts in
 them it refuses: the permissions exist nowhere else, and only with them can the services be told that they end. Who
-wants them gone disconnects every account first; 30 days later the nightly run has removed the records.
+wants them gone disconnects every account first; 30 days later the nightly run has removed the connections, and with
+them every registration that is that old. A younger one goes when it is 30 days old.
 
 **What an older version leaves behind.** It runs with both collections present and knows neither. An account or a
 garden it erases keeps its linked accounts, and so does a plant profile it deletes; after the next update

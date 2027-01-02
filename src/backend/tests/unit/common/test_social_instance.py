@@ -5,9 +5,13 @@ The tests replace the resolver and the opening of a socket, and leave everything
 
 from __future__ import annotations
 
+import asyncio
+import gzip
 import ipaddress
 import socket
-from collections.abc import Callable
+import threading
+import time
+from collections.abc import AsyncIterator, Callable
 
 import httpcore
 import httpx
@@ -34,7 +38,7 @@ class _Net:
         self.looked_up: list[str] = []
         self.dialled: list[str] = []
         monkeypatch.setattr(socket, "getaddrinfo", self._look_up)
-        monkeypatch.setattr(httpcore.SyncBackend, "connect_tcp", lambda _self, host, port, **_: self._dial(host, port))
+        monkeypatch.setattr(httpcore.AnyIOBackend, "connect_tcp", self._dial)
 
     def _look_up(self, host: str, *_args: object, **_kwargs: object) -> list:
         self.looked_up.append(host)
@@ -44,7 +48,7 @@ class _Net:
         family = {4: socket.AF_INET, 6: socket.AF_INET6}
         return [(family[ipaddress.ip_address(a).version], socket.SOCK_STREAM, 6, "", (a, 0)) for a in answer]
 
-    def _dial(self, host: str, port: int) -> httpcore.NetworkStream:
+    async def _dial(self, host: str, port: int, **_: object) -> httpcore.AsyncNetworkStream:
         self.dialled.append(f"{host}:{port}")
         raise httpcore.ConnectError("nobody is there")
 
@@ -135,7 +139,7 @@ def test_a_list_with_something_that_is_no_server_is_an_error(entry: str) -> None
 # ── Its addresses ─────────────────────────────────────────────────────
 
 
-@pytest.mark.parametrize("address", [PRIVATE, "127.0.0.1", "192.168.1.5", "100.64.0.1", "fd00::5"])
+@pytest.mark.parametrize("address", [PRIVATE, "192.168.1.5", "100.64.0.1", "fd00::5"])
 def test_an_address_of_a_private_network_needs_the_operator(net: _Net, address: str) -> None:
     net.answers = [[PUBLIC, address]]
     with pytest.raises(ConnectionInstanceInvalidError):
@@ -146,11 +150,38 @@ def test_an_address_of_a_private_network_needs_the_operator(net: _Net, address: 
     assert _rules(private=True).require_reachable("plants.example") == "plants.example"
 
 
-@pytest.mark.parametrize("address", ["169.254.169.254", "::1", "fe80::1", "0.0.0.0", "224.0.0.1", "fd00:ec2::254"])
-def test_no_setting_opens_the_addresses_of_the_infrastructure(net: _Net, address: str) -> None:
+@pytest.mark.parametrize(
+    "address",
+    [
+        "169.254.169.254",
+        "fe80::1",
+        "0.0.0.0",
+        "224.0.0.1",
+        "fd00:ec2::254",
+        "::1",
+        "127.0.0.1",
+        "127.0.0.53",
+        "::ffff:127.0.0.1",
+        "2002:7f00:1::",
+        "64:ff9b::7f00:1",
+    ],
+)
+def test_no_setting_opens_the_addresses_of_the_infrastructure_or_of_the_own_machine(net: _Net, address: str) -> None:
     net.answers = [[address]]
+    for act in (
+        lambda: _rules(private=True).require_reachable("plants.example"),
+        _call(_rules(private=True), "plants.example"),
+    ):
+        with pytest.raises(ConnectionInstanceInvalidError):
+            act()
+    assert not net.dialled
+
+
+@pytest.mark.parametrize("name", ["localhost", "LOCALHOST.", "mastodon.localhost", "127.0.0.1", "127.8.9.1"])
+def test_the_own_machine_is_no_server_whatever_the_operator_allows(net: _Net, name: str) -> None:
     with pytest.raises(ConnectionInstanceInvalidError):
-        _rules(private=True).require_reachable("plants.example")
+        _rules(private=True).domain(name)
+    assert not net.looked_up
 
 
 @pytest.mark.parametrize("name", ["mastodon", PRIVATE])
@@ -194,7 +225,7 @@ def _answering(monkeypatch: pytest.MonkeyPatch, answer: Callable[[httpx.Request]
         asked.append(f"{request.method} {request.url}")
         return answer(request)
 
-    monkeypatch.setattr(instance_http, "pinned_transport", lambda _policy: httpx.MockTransport(record))
+    monkeypatch.setattr(instance_http, "pinned_async_transport", lambda _policy: httpx.MockTransport(record))
     return asked
 
 
@@ -205,18 +236,89 @@ def test_a_redirect_is_not_followed(monkeypatch: pytest.MonkeyPatch) -> None:
     assert asked == ["GET https://plants.example/api/v2/instance"]
 
 
+class _Dribble(httpx.AsyncByteStream):
+    async def __aiter__(self) -> AsyncIterator[bytes]:
+        for _ in range(100):
+            await asyncio.sleep(0.02)
+            yield b"x"
+
+
 def test_an_answer_that_is_too_long_or_too_slow_is_given_up(monkeypatch: pytest.MonkeyPatch) -> None:
-    _answering(monkeypatch, lambda _: httpx.Response(200, content=b"x" * (2 * 1024 * 1024 + 1)))
+    _answering(monkeypatch, lambda _: httpx.Response(200, stream=httpx.ByteStream(b"x" * (2 * 1024 * 1024 + 1))))
     with pytest.raises(ConnectionInstanceUnreachableError):
         _call(_rules(), "plants.example")()
-    _answering(monkeypatch, lambda _: httpx.Response(200, content=b"x"))
-    monkeypatch.setattr(instance_http, "_MAX_SECONDS", -1.0)
+    _answering(monkeypatch, lambda _: httpx.Response(200, stream=_Dribble()))
+    monkeypatch.setattr(instance_http, "_MAX_SECONDS", 0.2)
     with pytest.raises(ConnectionInstanceUnreachableError):
         _call(_rules(), "plants.example")()
+
+
+@pytest.mark.parametrize("coding", ["gzip", "GZIP", "br", "identity, gzip"])
+def test_a_compressed_answer_is_refused_and_never_unpacked(monkeypatch: pytest.MonkeyPatch, coding: str) -> None:
+    asked_for: list[str] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        asked_for.append(request.headers["accept-encoding"])
+        return httpx.Response(200, headers={"content-encoding": coding}, stream=httpx.ByteStream(packed))
+
+    plain = b"\0" * (64 * 1024 * 1024)
+    packed = gzip.compress(plain)
+    assert len(packed) < 100_000
+    _answering(monkeypatch, answer)
+    with pytest.raises(ConnectionInstanceUnreachableError):
+        SocialInstanceHttp(_rules()).request("GET", "plants.example", "/x", headers={"Accept-Encoding": "gzip"})
+    assert asked_for == ["identity"]
+
+
+def test_what_is_counted_is_what_came_over_the_wire(monkeypatch: pytest.MonkeyPatch) -> None:
+    _answering(monkeypatch, lambda _: httpx.Response(200, stream=httpx.ByteStream(b"x" * (2 * 1024 * 1024))))
+    answer = SocialInstanceHttp(_rules()).request("GET", "plants.example", "/x")
+    assert len(answer.content) == 2 * 1024 * 1024
+
+
+@pytest.mark.parametrize("before", [b"", b"HTTP/1.1 200 OK\r\nX-Slow: "], ids=["nothing", "headers"])
+def test_a_server_that_dribbles_its_headers_is_given_up_in_time(monkeypatch: pytest.MonkeyPatch, before: bytes) -> None:
+    """Over a real socket: each byte comes well within the limit for one read, and the headers never end."""
+    given_up = threading.Event()
+
+    def serve() -> None:
+        caller, _ = server.accept()
+        with caller:
+            caller.recv(4096)
+            caller.sendall(before)
+            for _ in range(200):
+                if before:
+                    try:
+                        caller.sendall(b"a")
+                    except OSError:
+                        return
+                if given_up.wait(0.05):
+                    return
+
+    class _ToTheServer(httpx.AsyncHTTPTransport):
+        async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+            request.url = request.url.copy_with(scheme="http", host="127.0.0.1", port=server.getsockname()[1])
+            return await super().handle_async_request(request)
+
+    monkeypatch.setattr(instance_http, "pinned_async_transport", lambda _policy: _ToTheServer())
+    monkeypatch.setattr(instance_http, "_MAX_SECONDS", 0.5)
+    running = set(threading.enumerate())
+    with socket.create_server(("127.0.0.1", 0)) as server:
+        serving = threading.Thread(target=serve, daemon=True)
+        serving.start()
+        began = time.monotonic()
+        with pytest.raises(ConnectionInstanceUnreachableError):
+            _call(_rules(), "plants.example")()
+        took = time.monotonic() - began
+        given_up.set()
+        serving.join(5)
+    assert took < 3
+    assert set(threading.enumerate()) <= running
 
 
 def test_what_the_server_says_is_handed_on_also_when_it_is_an_error(monkeypatch: pytest.MonkeyPatch) -> None:
-    _answering(monkeypatch, lambda _: httpx.Response(401, headers={"x-ratelimit-remaining": "3"}, content=b"no"))
+    body = httpx.ByteStream(b"no")
+    _answering(monkeypatch, lambda _: httpx.Response(401, headers={"x-ratelimit-remaining": "3"}, stream=body))
     answer = SocialInstanceHttp(_rules()).request("POST", "plants.example", "/oauth/revoke", data={"token": "x"})
     assert (answer.status_code, answer.headers["x-ratelimit-remaining"], answer.content) == (401, "3", b"no")
 

@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Path, status
+from fastapi import APIRouter, Depends, HTTPException, Path, Response, status
 
 from app.api.v1.social.schemas import (
     SocialConnectionResponse,
@@ -136,7 +136,11 @@ def resume_social_connection(
     response_model=SocialConnectionResponse,
     summary="Disconnect a linked account",
     dependencies=[Depends(refuse_in_light_mode)],
-    responses={**CONFLICT_RESPONSE, **STEP_UP_RESPONSES},
+    responses={
+        **CONFLICT_RESPONSE,
+        **STEP_UP_RESPONSES,
+        status.HTTP_204_NO_CONTENT: {"description": "Disconnected; the stored entry is damaged and cannot be shown."},
+    },
 )
 def disconnect_social_connection(
     provider: Annotated[str, Path(description="Key of the service the account is at.")],
@@ -146,24 +150,25 @@ def disconnect_social_connection(
     via_api_key: bool = Depends(get_authenticated_with_api_key),
     client_ip: str | None = Depends(resolve_client_ip),
     service: SocialConnectionService = Depends(get_social_connection_service),
-) -> SocialConnectionResponse:
+) -> SocialConnectionResponse | Response:
     """Whoever linked it, and every lead; the account of the whole garden only leads, with a step-up.
 
     The stored permission is destroyed at once, whatever the service answers. `status_reason` is
     `remote_revoke_failed` when the service did not confirm that it withdrew the permission too.
     """
-    return connection_to_response(
-        service.disconnect(
-            provider,
-            body.connection_key,
-            tenant_key=ctx.tenant_key,
-            actor=user,
-            current_password=body.current_password,
-            step_up_code=body.step_up_code,
-            step_up_token=body.step_up_token,
-            authenticated_with_api_key=via_api_key,
-            client_ip=client_ip,
-        )
+    connection = service.disconnect(
+        provider,
+        body.connection_key,
+        tenant_key=ctx.tenant_key,
+        actor=user,
+        current_password=body.current_password,
+        step_up_code=body.step_up_code,
+        step_up_token=body.step_up_token,
+        authenticated_with_api_key=via_api_key,
+        client_ip=client_ip,
+    )
+    return (
+        Response(status_code=status.HTTP_204_NO_CONTENT) if connection is None else connection_to_response(connection)
     )
 
 

@@ -133,6 +133,13 @@ _BEARER_TOKEN = re.compile(r"\b(bearer[ \t]{1,8})[A-Za-z0-9._~+/=-]{1,4096}", re
 _NAMED_SECRET = re.compile(
     r"((?:access_token|refresh_token|client_secret)(?:\\?[\"'])?\s{0,8}[=:]\s{0,8}(?:\\?[\"'])?)[^\s\"'\\&,;{}()]{1,4096}"
 )
+#: The same for the short names of OAuth, only where a form body or a JSON field spells them. ``code`` is also what
+#: every error of this application is called: a number, or words of one case without digits, stays readable.
+_ERROR_CODE = r"(?:\d{1,5}|[A-Z_]{1,60}|[a-z_.]{1,60})(?![^\s\"'\\&,;{}()])"
+_OAUTH_FIELD = re.compile(
+    r"((?<![\w.-])(?:(?:token|code_verifier)|(code))(?:=|\\?[\"']\s{0,8}:\s{0,8}\\?[\"']))"
+    rf"(?(2)(?!{_ERROR_CODE}))[^\s\"'\\&,;{{}}()]{{1,4096}}"
+)
 _HEX_RUN = re.compile(r"[0-9A-Fa-f]+")
 #: A tenant key inside free text (#2020), in the two spellings the app writes it:
 #: an erasure record key ``ter_<tenant_key>`` (the tenant-erasure task returns
@@ -320,7 +327,7 @@ def _mask_text(text: str) -> str:
     text = _mask_url_tails(text)
     for pattern in _BARE_TARGET_QUERIES:
         text = pattern.sub(r"\1?<redacted>", text)
-    for pattern in (_BEARER_TOKEN, _NAMED_SECRET):
+    for pattern in (_BEARER_TOKEN, _NAMED_SECRET, _OAUTH_FIELD):
         text = pattern.sub(r"\1[REDACTED]", text)
     return _mask_emails(text)
 

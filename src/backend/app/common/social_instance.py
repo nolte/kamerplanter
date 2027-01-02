@@ -44,7 +44,7 @@ class SocialInstanceRules:
             ConnectionInstanceBlockedError: The operator does not allow this server.
         """
         domain = _host_name(instance, allow_private=self.allow_private)
-        if domain is None:
+        if domain is None or _is_this_machine(domain):
             raise ConnectionInstanceInvalidError
         if _is_named(domain, self.denied) or (self.allowed and not _is_named(domain, self.allowed)):
             raise ConnectionInstanceBlockedError
@@ -66,6 +66,13 @@ class SocialInstanceRules:
 
     def address_policy(self) -> AddressPolicy:
         return social_address_policy(allow_private=self.allow_private)
+
+
+def _is_this_machine(domain: str) -> bool:
+    """By its name or as an address: refused before anything is looked up, whatever the operator allows."""
+    return _is_named(domain, frozenset({"localhost"})) or (
+        domain.startswith("127.") and domain.replace(".", "").isdigit()
+    )
 
 
 def _names(setting: str) -> frozenset[str]:

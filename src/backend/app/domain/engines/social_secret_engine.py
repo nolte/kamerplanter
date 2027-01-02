@@ -46,6 +46,12 @@ def social_key_is_usable(fernet_key: str, social_fernet_key: str) -> bool:
     return bool(_keys(fernet_key, social_fernet_key))
 
 
+def social_key_is_apart(fernet_key: str, social_fernet_key: str) -> bool:
+    """Whether ``SOCIAL_FERNET_KEY`` leaves ``FERNET_KEY`` out: with it, one key would open both kinds of secrets."""
+    keys = _keys(fernet_key, social_fernet_key)
+    return base64.urlsafe_b64decode(fernet_key) not in map(base64.urlsafe_b64decode, keys)
+
+
 class SocialSecretEngine:
     """Encrypts and opens them. Built without a usable key it refuses both, so that whatever needs no secret works."""
 

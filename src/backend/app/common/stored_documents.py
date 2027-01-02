@@ -13,7 +13,8 @@ from app.common.exceptions import StoredDocumentInvalidError
 logger = structlog.get_logger(__name__)
 
 
-def _broken_fields(exc: PydanticValidationError) -> list[str]:
+def broken_fields(exc: PydanticValidationError) -> list[str]:
+    """Names only: the values of a broken document stay out of every log and answer."""
     return sorted({".".join(str(part) for part in error["loc"]) for error in exc.errors()})
 
 
@@ -39,7 +40,7 @@ def owned_or_conflict[T](
     try:
         return read_if_owned(read, is_owned)
     except PydanticValidationError as exc:
-        fields = _broken_fields(exc)
+        fields = broken_fields(exc)
         logger.warning("stored_document.unreadable", entity=entity, key=key, fields=fields)
         raise StoredDocumentInvalidError(entity, key, fields) from None
 
@@ -54,6 +55,6 @@ def naming_what_it_was_needed_for(needed_for: str) -> Iterator[None]:
     try:
         yield
     except PydanticValidationError as exc:
-        fields = _broken_fields(exc)
+        fields = broken_fields(exc)
         logger.warning("stored_document.unreadable", entity=exc.title, needed_for=needed_for, fields=fields)
         raise StoredDocumentInvalidError(exc.title, "", fields, needed_for=needed_for) from None

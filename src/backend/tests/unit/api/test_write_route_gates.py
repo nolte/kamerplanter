@@ -417,6 +417,9 @@ _INTENTIONAL_PERSISTING_READS: dict[str, tuple[str, frozenset[str]]] = {
                 "app.data_access.arango.social_connection_lifecycle::store_connection_change",
                 "txn.collection(col.SOCIAL_AUDIT_EVENTS).insert() in "
                 "app.data_access.arango.social_connection_lifecycle::write_connection_audit",
+                # The same end for a linked account whose document cannot be read any more.
+                "txn.collection(col.SOCIAL_CONNECTIONS).update() in "
+                "app.data_access.arango.social_connection_lifecycle::_end_unreadable",
             }
         ),
     ),

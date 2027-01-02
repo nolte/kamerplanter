@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from datetime import datetime
+from itertools import islice
 from typing import Any, cast
 
 from arango.collection import StandardCollection
@@ -33,7 +34,9 @@ from app.data_access.arango.document_reads import get_document
 from app.data_access.arango.social_connection_lifecycle import (
     CONNECTION_WRITE,
     connection_document,
+    end_connection,
     end_connections,
+    readable_connection,
     store_connection_change,
     write_connection_audit,
 )
@@ -41,6 +44,7 @@ from app.data_access.arango.transactions import StreamTransaction, lock_timeout_
 from app.domain.interfaces.social_connection_repository import ISocialConnectionRepository
 from app.domain.models.social_connection import (
     ENDED,
+    ConnectionHolder,
     SocialConnection,
     SocialConnectionChange,
     SocialProviderApp,
@@ -53,7 +57,6 @@ _LIST = """
 FOR c IN @@connections
   FILTER c.tenant_key == @tenant_key
   SORT DATE_TIMESTAMP(c.created_at) DESC, c._key
-  LIMIT @offset, @limit
   RETURN c
 """
 
@@ -96,14 +99,7 @@ FOR c IN @@connections
 _DROP_APPS = """
 LET needed = (FOR c IN @@connections RETURN DISTINCT c.provider_app_key)
 FOR a IN @@apps
-  FILTER a._key NOT IN needed
-  FILTER LENGTH(
-    FOR later IN @@apps
-      FILTER later.provider_key == a.provider_key AND later.instance_domain == a.instance_domain
-         AND later.app_version > a.app_version
-      LIMIT 1
-      RETURN 1
-  ) > 0
+  FILTER a._key NOT IN needed AND DATE_TIMESTAMP(a.created_at) < DATE_TIMESTAMP(@before)
   REMOVE a IN @@apps
   RETURN 1
 """
@@ -134,7 +130,7 @@ class ArangoSocialConnectionRepository(ISocialConnectionRepository):
 
     def get(self, connection_key: SocialConnectionKey, *, tenant_key: TenantKey) -> SocialConnection | None:
         found = self._stored(self._db, connection_key)
-        return _own(found) if found and found["tenant_key"] == tenant_key else None
+        return _own(found) if found and found.get("tenant_key") == tenant_key else None
 
     def get_of_plant(
         self, connection_key: SocialConnectionKey, *, plant_key: PlantInstanceKey, tenant_key: TenantKey
@@ -147,19 +143,19 @@ class ArangoSocialConnectionRepository(ISocialConnectionRepository):
 
     def garden_of(self, connection_key: SocialConnectionKey) -> TenantKey | None:
         found = self._stored(self._db, connection_key)
-        if found is None or found["scope"] != SocialConnectionScope.TENANT:
+        if found is None or _is_of_plant(found):
             return None
-        return str(found["tenant_key"])
+        return cast("TenantKey | None", found.get("tenant_key"))
 
     def list_window(self, *, tenant_key: TenantKey, offset: int, limit: int) -> list[SocialConnection]:
         bind_vars: dict[str, Any] = {
             "@connections": col.SOCIAL_CONNECTIONS,
             "tenant_key": tenant_key,
-            "offset": offset,
-            "limit": limit,
         }
-        found = cast(Cursor, self._db.aql.execute(_LIST, bind_vars=bind_vars))
-        return [SocialConnection.model_validate(row) for row in found]
+        rows = cast(Cursor, self._db.aql.execute(_LIST, bind_vars=bind_vars))
+        # Counted here and not by the query: a page that is short for one that cannot be read would look like the last.
+        found = (connection for row in rows if (connection := readable_connection(row)) is not None)
+        return list(islice(found, offset, offset + limit))
 
     def create(self, connection: SocialConnection) -> SocialConnection:
         now = now_utc()
@@ -181,7 +177,13 @@ class ArangoSocialConnectionRepository(ISocialConnectionRepository):
                 raise ConnectionExistsError from None
             created = SocialConnection.model_validate(stored["new"])
             write_connection_audit(
-                txn, created, SocialAuditAction.CONNECTION_CREATED, now=now, actor_key=created.created_by
+                txn,
+                SocialAuditAction.CONNECTION_CREATED,
+                connection_key=created.key or "",
+                tenant_key=created.tenant_key,
+                scope=created.scope,
+                now=now,
+                actor_key=created.created_by,
             )
         return created
 
@@ -195,12 +197,32 @@ class ArangoSocialConnectionRepository(ISocialConnectionRepository):
     ) -> tuple[SocialConnection, SocialConnection]:
         with self._alone() as txn:
             found = self._stored(txn, connection_key)
-            if found is None or found["tenant_key"] != tenant_key:
+            if found is None or found.get("tenant_key") != tenant_key:
                 raise ConnectionMissingError
             before = _own(found)
             done = change(before)
             store_connection_change(txn, done, now=now_utc(), actor_key=actor_key)
         return before, done.connection
+
+    def holder_of(self, connection_key: SocialConnectionKey, *, tenant_key: TenantKey) -> ConnectionHolder | None:
+        found = self._stored(self._db, connection_key)
+        if found is None or found.get("tenant_key") != tenant_key:
+            return None
+        provider_key = found.get("provider_key")
+        return ConnectionHolder(
+            provider_key=provider_key if isinstance(provider_key, str) else None,
+            is_of_plant=_is_of_plant(found),
+            created_by=found.get("created_by"),
+        )
+
+    def end_one(
+        self, connection_key: SocialConnectionKey, *, tenant_key: TenantKey, actor_key: UserKey, now: datetime
+    ) -> SocialConnection | None:
+        with self._alone() as txn:
+            found = self._stored(txn, connection_key)
+            if found is None or found.get("tenant_key") != tenant_key:
+                raise ConnectionMissingError
+            return end_connection(txn, found, now=now, actor_key=actor_key)
 
     def note_remote_revoke(self, connection_key: SocialConnectionKey, *, tenant_key: TenantKey) -> None:
         bind_vars: dict[str, Any] = {
@@ -215,11 +237,11 @@ class ArangoSocialConnectionRepository(ISocialConnectionRepository):
 
     def end_all_of_user(self, user_key: UserKey, *, now: datetime) -> list[SocialConnection]:
         with self._alone() as txn:
-            return end_connections(txn, "created_by", user_key, now=now)
+            return end_connections(txn, "created_by", user_key, now=now)[0]
 
     def end_all_of_tenant(self, *, tenant_key: TenantKey, now: datetime) -> list[SocialConnection]:
         with self._alone() as txn:
-            return end_connections(txn, "tenant_key", tenant_key, now=now)
+            return end_connections(txn, "tenant_key", tenant_key, now=now)[0]
 
     def get_app(self, app_key: SocialProviderAppKey) -> SocialProviderApp | None:
         found = self._document(self._db, col.SOCIAL_PROVIDER_APPS, app_key)
@@ -249,7 +271,7 @@ class ArangoSocialConnectionRepository(ISocialConnectionRepository):
         profiles = {**rows, "@identities": col.PLANT_IDENTITIES, "deleted": IdentityStatus.DELETED.value}
         for key in list(cast(Cursor, self._db.aql.execute(_PROFILES_THAT_ARE_GONE, bind_vars=profiles))):
             with self._alone() as txn:
-                settled += len(end_connections(txn, "identity_key", key, now=now))
+                settled += end_connections(txn, "identity_key", key, now=now)[1]
         return settled
 
     def purge_ended(self, *, before: datetime) -> int:
@@ -261,15 +283,19 @@ class ArangoSocialConnectionRepository(ISocialConnectionRepository):
         with self._alone() as txn:
             return len(list(txn.aql.execute(_PURGE, bind_vars=bind_vars)))
 
-    def drop_unused_apps(self) -> int:
-        bind_vars: dict[str, Any] = {"@apps": col.SOCIAL_PROVIDER_APPS, "@connections": col.SOCIAL_CONNECTIONS}
+    def drop_unused_apps(self, *, before: datetime) -> int:
+        bind_vars: dict[str, Any] = {
+            "@apps": col.SOCIAL_PROVIDER_APPS,
+            "@connections": col.SOCIAL_CONNECTIONS,
+            "before": before.isoformat(),
+        }
         # Alone: no connection is made with a registration while it is being dropped.
         with self._alone() as txn:
             return len(list(txn.aql.execute(_DROP_APPS, bind_vars=bind_vars)))
 
     def secrets(self) -> list[StoredSecret]:
         return [
-            StoredSecret(collection, row["key"], row["ciphertext"])
+            StoredSecret(collection, row["key"], str(row["ciphertext"]))
             for collection, field in _SECRET_FIELDS.items()
             for row in cast(Cursor, self._db.aql.execute(_SECRETS, bind_vars={"@rows": collection, "field": field}))
         ]
@@ -309,6 +335,10 @@ class ArangoSocialConnectionRepository(ISocialConnectionRepository):
     @staticmethod
     def _document(db: StandardDatabase | StreamTransaction, collection: str, key: str) -> dict[str, Any] | None:
         return get_document(cast(StandardCollection, db.collection(collection)), key)
+
+
+def _is_of_plant(stored: dict[str, Any]) -> bool:
+    return stored.get("scope") == SocialConnectionScope.IDENTITY
 
 
 def _own(stored: dict[str, Any]) -> SocialConnection:

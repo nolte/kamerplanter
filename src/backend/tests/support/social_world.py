@@ -33,6 +33,7 @@ from tests.support.step_up import PassedStepUpVerifier
 TOKEN = "the-permission-of-the-account"
 CLIENT_SECRET = "the-secret-of-the-registration"
 DOMAIN = "plants.example"
+SPOILED = "http://spoiled.example"
 KEY = Fernet.generate_key().decode()
 IDENTITY, TENANT = SocialConnectionScope.IDENTITY, SocialConnectionScope.TENANT
 
@@ -111,27 +112,35 @@ class SocialWorld:
             revoke_many_seconds=self.revoke_seconds,
         )
 
-    def register(self, secret: str = CLIENT_SECRET) -> SocialProviderApp:
+    def register(self, secret: str = CLIENT_SECRET, *, domain: str = DOMAIN) -> SocialProviderApp:
         apps = SocialProviderAppService(self.repo, self.secrets, self.rules)
         return apps.register(
             "fake",
-            DOMAIN,
+            domain,
             lambda key: RegisteredApp(f"id-of-{key}", secret, f"https://kp.example/callback/{key}", ["read:accounts"]),
         )
 
     def link(
-        self, plant: str | None = "p1", *, by: str = "grower", tenant: str = A, token: str = TOKEN, active: bool = True
+        self,
+        plant: str | None = "p1",
+        *,
+        by: str = "grower",
+        tenant: str = A,
+        token: str = TOKEN,
+        active: bool = True,
+        app: SocialProviderApp | None = None,
     ) -> SocialConnection:
         """An account of ``plant``, or of the whole garden; ``active`` as after its confirmation (F-47)."""
+        app = app or self.app
         account = SocialAccount(
             external_id="1",
             username="mona",
-            acct=f"mona@{DOMAIN}",
+            acct=f"mona@{app.instance_domain}",
             display_name="Mona",
             verified_at="2027-01-02T10:00Z",
         )
         connection = self.service.link(
-            self.app,
+            app,
             account,
             scope=TENANT if plant is None else IDENTITY,
             identity_key=None if plant is None else self.identities[plant],
@@ -148,6 +157,10 @@ class SocialWorld:
         self.db.collection(col.SOCIAL_CONNECTIONS).update(
             {"_key": key, "status": status, "status_reason": reason}, keep_none=False
         )
+
+    def damage(self, key: str | None) -> None:
+        """As a later version, or a hand in the database, may leave it: the document is not a connection any more."""
+        self.db.collection(col.SOCIAL_CONNECTIONS).update({"_key": key, "account": {"url": SPOILED}}, merge=False)
 
     def stored(self, key: str | None) -> dict[str, Any] | None:
         return self.db.collection(col.SOCIAL_CONNECTIONS).get(key)

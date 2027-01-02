@@ -17,6 +17,8 @@ from app.config.settings import settings
 from app.main import enforce_default_secret_gate
 
 _KEY = base64.urlsafe_b64encode(bytes(range(32))).decode()
+_OTHER = base64.urlsafe_b64encode(bytes(range(1, 33))).decode()
+_THIRD = base64.urlsafe_b64encode(bytes(range(2, 34))).decode()
 
 
 def _start_worker() -> None:
@@ -61,6 +63,26 @@ def test_the_start_is_refused_and_names_both_settings(
 @pytest.mark.parametrize("name", ["fernet_key", "social_fernet_key"])
 def test_either_key_is_enough(monkeypatch: pytest.MonkeyPatch, start: Callable[[], object], name: str) -> None:
     monkeypatch.setattr(settings, name, _KEY)
+    start()
+
+
+@_STARTS
+@pytest.mark.parametrize("own", [_KEY, f"{_OTHER}, {_KEY}", f"{_KEY},{_OTHER}"], ids=["alone", "behind", "before"])
+def test_the_key_of_everything_else_cannot_be_the_key_of_linked_accounts(
+    monkeypatch: pytest.MonkeyPatch, start: Callable[[], object], own: str
+) -> None:
+    """PS-SEC-039. A change of keys never needs it: what is derived from ``FERNET_KEY`` is found by itself."""
+    monkeypatch.setattr(settings, "fernet_key", _KEY)
+    monkeypatch.setattr(settings, "social_fernet_key", own)
+    with pytest.raises(SystemExit, match="SOCIAL_FERNET_KEY contains FERNET_KEY") as refused:
+        start()
+    assert _KEY not in str(refused.value)
+
+
+@_STARTS
+def test_two_different_keys_are_what_it_asks_for(monkeypatch: pytest.MonkeyPatch, start: Callable[[], object]) -> None:
+    monkeypatch.setattr(settings, "fernet_key", _KEY)
+    monkeypatch.setattr(settings, "social_fernet_key", f"{_OTHER},{_THIRD}")
     start()
 
 
