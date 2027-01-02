@@ -137,6 +137,46 @@ class TestResolveForSite:
         assert result.hardiness_zone_source == "derived_gps"
         site_repo.update_site.assert_called_once()
 
+    def test_a_zone_chosen_in_the_form_before_it_took_effect_is_manual(self) -> None:
+        """#3517: older sites hold the choice only in ``climate_zone``; it is taken over, not derived away."""
+        service, site_repo, climate_repo, zone_repo = _service(_site(climate_zone="8a"), [_normal()], _zone("8a"))
+
+        result = service.resolve_for_site("site1", tenant_key="t1")
+
+        assert (result.hardiness_zone, result.climate_zone, result.hardiness_zone_source) == ("8a", "8a", "manual")
+        assert result.last_frost_date_source == "zone"
+        climate_repo.get_by_site.assert_not_called()
+        site_repo.update_site.assert_called_once()
+        assert zone_repo.assign_site_to_zone.call_args.args == ("site1", "8a")
+        assert zone_repo.assign_site_to_zone.call_args.kwargs["source"] == "manual"
+
+    def test_force_derives_over_a_zone_chosen_in_the_form(self) -> None:
+        service, *_ = _service(_site(climate_zone="8a"), [_normal()])
+
+        result = service.resolve_for_site("site1", tenant_key="t1", force=True)
+
+        assert (result.hardiness_zone, result.climate_zone, result.hardiness_zone_source) == (
+            "7a",
+            "7a",
+            "derived_gps",
+        )
+
+    def test_a_derivation_keeps_free_text(self) -> None:
+        service, *_ = _service(_site(climate_zone="gemäßigt"), [_normal()])
+
+        result = service.resolve_for_site("site1", tenant_key="t1")
+
+        assert (result.hardiness_zone, result.climate_zone) == ("7a", "gemäßigt")
+
+    @pytest.mark.parametrize(("force", "climate_zone"), [(False, "8a"), (True, "7a")])
+    def test_a_choice_that_had_no_effect_is_not_removed_unseen(self, force: bool, climate_zone: str) -> None:
+        site = _site(climate_zone="8a", hardiness_zone="7b", hardiness_zone_source="derived_gps")
+        service, *_ = _service(site, [_normal()])
+
+        result = service.resolve_for_site("site1", tenant_key="t1", force=force)
+
+        assert (result.hardiness_zone, result.climate_zone) == ("7a", climate_zone)
+
     def test_missing_normals_raise_422(self) -> None:
         service, site_repo, _climate, zone_repo = _service(_site(), [])
 
@@ -211,6 +251,14 @@ class TestGetSiteHardiness:
         assert got_site is site
         assert zone_doc is not None
         assert zone_doc.zone == "7a"
+
+    def test_a_zone_held_only_by_the_form_field_has_its_doc(self) -> None:
+        service, _repo, _climate, zone_repo = _service(_site(climate_zone="8a"), [], _zone("8a"))
+
+        _got, zone_doc = service.get_site_hardiness("site1", "t1")
+
+        assert zone_doc is not None
+        zone_repo.get_by_zone.assert_called_once_with("8a")
 
     def test_no_zone_yields_none_doc(self) -> None:
         service, _repo, _climate, zone_repo = _service(_site(hardiness_zone=None), [])

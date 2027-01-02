@@ -349,6 +349,7 @@ class ArangoSiteRepository(BaseArangoRepository[Site], ISiteRepository):
         *,
         write_soil_water_capacity_default: bool = False,
         cleared: Collection[str] = (),
+        untouched: Collection[str] = (),
     ) -> Site:
         """Merge *site* into the stored one; the soil-water capacity default only when asked, then as given.
 
@@ -359,6 +360,9 @@ class ArangoSiteRepository(BaseArangoRepository[Site], ISiteRepository):
 
         ``cleared`` names the fields to store as ``null`` (a frost date a member emptied, #3467): the merge above
         cannot express that.
+
+        ``untouched`` names the fields left out of the write (the zone of an edit that does not change it, #3517): the
+        value stored at write time stays, whatever *site* carries.
         """
         unknown = set(cleared) - set(Site.model_fields)
         if unknown:
@@ -367,10 +371,10 @@ class ArangoSiteRepository(BaseArangoRepository[Site], ISiteRepository):
         if self._verify_references_on_update:
             self._verify_changed_owned_references(key, site)
         if not write_soil_water_capacity_default:
-            doc = self._update_doc(key, site, untouched=(SOIL_WATER_CAPACITY_DEFAULT_FIELD,), merged=written)
+            doc = self._update_doc(key, site, untouched=(SOIL_WATER_CAPACITY_DEFAULT_FIELD, *untouched), merged=written)
             return cast("Site", self._wrap(doc))
         written[SOIL_WATER_CAPACITY_DEFAULT_FIELD] = site.soil_water_capacity_default_mm_per_dm
-        return cast("Site", self._wrap(self._update_doc(key, site, merged=written)))
+        return cast("Site", self._wrap(self._update_doc(key, site, untouched=untouched, merged=written)))
 
     def delete_site(self, key: SiteKey, *, tenant_key: str, user_key: str) -> SiteDeletion:
         """Remove the site and everything that exists only for it, in one stream transaction (#2513).

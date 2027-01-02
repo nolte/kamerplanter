@@ -148,7 +148,7 @@ def _site_detail(site: Site) -> dict[str, Any]:
         "total_area_m2": site.total_area_m2 or None,
         "has_coordinates": site.gps_coordinates is not None,
         "hardiness_zone": zone,
-        # A site without a zone is stored with the source "manual"; a zone from the form is a manual one.
+        # A site without a zone is stored with the source "manual"; one held only in ``climate_zone`` was picked.
         "hardiness_zone_source": (
             None if zone is None else _stored(site, "hardiness_zone_source") if site.hardiness_zone else "manual"
         ),

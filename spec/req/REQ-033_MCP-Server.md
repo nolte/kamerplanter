@@ -180,7 +180,7 @@ Der uebrige globale Referenzkatalog (Substrate, Winterhaertezonen, Phasendefinit
 
 - Ein Feld, das im gespeicherten Dokument fehlt, ist `null`, nicht der Vorgabewert des Modells.
 - `total_area_m2`, der EC-Wert (`ec_ms`) und die Ionenwerte des Leitungswassers (`alkalinity_ppm`, `gh_ppm`, `calcium_ppm`, `magnesium_ppm`, `chlorine_ppm`, `chloramine_ppm`) werden ohne Eingabe als `0` gespeichert. Eine gespeicherte `0` ist deshalb `null`; eine tatsächlich gemessene `0` lässt sich davon nicht unterscheiden.
-- `hardiness_zone_source` ist `null`, solange keine Zone bekannt ist. Ein gespeichertes `hardiness_zone` gewinnt; die Antwort nennt damit dieselbe Zone, aus der die Frostdaten stammen. Die im Standortformular gewählte Zone liegt in `climate_zone`. Sie wird nur ausgegeben, wenn `hardiness_zone` leer und der Inhalt ein Zonen-Label ist, dann mit der Herkunft `manual`.
+- `hardiness_zone_source` ist `null`, solange keine Zone bekannt ist. Ein gespeichertes `hardiness_zone` gewinnt; die Antwort nennt damit dieselbe Zone, aus der die Frostdaten stammen. Ist es leer, steht aber ein Zonen-Label in `climate_zone` (ein vor #3517 angelegter oder ein importierter Standort), wird dieses ausgegeben, mit der Herkunft `manual`.
 - Ein Frostdatum mit `null` als Herkunft ist gespeichert, seine Herkunft aber unbekannt (REQ-015-A §4).
 - Werte, die das Standortformular vorbelegt und ungefragt mitspeichert, bleiben sichtbar und sind gekennzeichnet: `is_form_preset` am Leitungs- und am Osmosewasserprofil, wenn EC und pH noch die Startwerte des Formulars sind (auch wenn andere Werte daneben eingetragen wurden), und `timezone_is_default` an der Zeitzone (`UTC`). Nicht gekennzeichnet sind der Typ `indoor` und `has_ro_system: false`; auch sie können Vorgaben sein.
 

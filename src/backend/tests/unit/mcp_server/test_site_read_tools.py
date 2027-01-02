@@ -196,8 +196,8 @@ async def test_a_source_without_a_zone_is_not_reported():
 
 
 @pytest.mark.asyncio
-async def test_the_zone_chosen_in_the_site_form_is_reported_as_manual():
-    # The form stores the zone in ``climate_zone`` and leaves ``hardiness_zone`` empty.
+async def test_a_zone_held_only_in_climate_zone_is_reported_as_manual():
+    # A site stored before #3517, or an imported one.
     response = await _call(
         "get_site", {"site_key": "site_bare"}, {**_BARE, "climate_zone": "8a", "hardiness_zone_source": "manual"}
     )
@@ -207,7 +207,7 @@ async def test_the_zone_chosen_in_the_site_form_is_reported_as_manual():
 
 
 @pytest.mark.asyncio
-async def test_a_stored_hardiness_zone_wins_over_the_one_of_the_form():
+async def test_a_stored_hardiness_zone_wins_over_climate_zone():
     # The precedence of the frost dates: the answer names the zone they belong to.
     zones = {"climate_zone": "8a", "hardiness_zone": "7b", "hardiness_zone_source": "derived_gps"}
 

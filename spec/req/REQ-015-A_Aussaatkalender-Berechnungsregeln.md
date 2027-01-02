@@ -1,12 +1,13 @@
 # REQ-015-A Aussaatkalender -- Berechnungsregeln
 
 > **Bezug:** REQ-015 Kalenderansicht, §3.8 Aussaatkalender-Modus
-> **Version:** 1.3
+> **Version:** 1.4
 > **Erstellt:** 2026-03-06
 > **Status:** Entwurf
 
 | Version | Datum | Aenderung |
 |---------|-------|-----------|
+| 1.4 | 2027-01-02 | §4: Eine am Standort gewaehlte Zone befuellt auch leere Termine mit ihrem Richtwert, beim Anlegen wie beim Aendern (#3517, REQ-039 v1.5 §2). |
 | 1.3 | 2026-12-30 | **Frostregel auch bei festen Aussaatmonaten (#3467, Betreiberentscheidung 2026-12-30):** §3.2 gilt fuer `direct_sow_months` und Fallback; Hinweis bei Perioden, die vor dem frostsicheren Tag enden; Ausnahmen benannt. §4: angenommener letzter Frost 15. Mai (im Code bisher 1. Mai), Eingabe am Standort, Herkunft der Termine, Loeschen, Kennzeichnung angenommener Termine; kein angenommener erster Frost. |
 
 ---
@@ -176,7 +177,7 @@ Die Frosttermine werden auf Site-Level konfiguriert (REQ-002) und vom Aussaatkal
 
 Die Eisheiligen haben keinen Richtwert der Zone und deshalb keine Herkunft.
 
-**Geaenderte Zone:** Aendert eine Bearbeitung des Standorts die Klimazone, folgt ein unveraenderter Richtwert der neuen Zone; hat sie keinen Richtwert, wird der Termin geleert.
+**Geaenderte Zone:** Aendert eine Bearbeitung des Standorts die Klimazone, folgt ein unveraenderter Richtwert der neuen Zone; hat sie keinen Richtwert, wird der Termin geleert. Ein leerer Termin erhaelt den Richtwert der neuen Zone, ebenso beim Anlegen mit einer Zone: Eine manuelle Zone wird nicht abgeleitet, die Ableitung wuerde ihn also nie befuellen.
 
 **Loeschen:** Ein geloeschter Termin faellt auf den Richtwert der Winterhaertezone des Standorts zurueck, ohne Richtwert auf die Annahme der Tabelle oben.
 

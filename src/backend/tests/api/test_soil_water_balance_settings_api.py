@@ -43,7 +43,7 @@ class _Repo(_SiteRepo):
         self.site_writes = 0
         self.location_writes = 0
 
-    def update_site(self, key, site, *, write_soil_water_capacity_default=False):  # noqa: ANN001, ANN201
+    def update_site(self, key, site, *, write_soil_water_capacity_default=False, **_options):  # noqa: ANN001, ANN201
         """Like ``ArangoSiteRepository.update_site``: without the flag the capacity default is not written."""
         self.site_writes += 1
         before = self._sites.get(key)

@@ -41,6 +41,7 @@ import { useApiError } from '@/hooks/useApiError';
 import * as api from '@/api/endpoints/sites';
 import type { Site, LocationTreeNode, LocationType } from '@/api/types';
 import SiteCreateDialog from './SiteCreateDialog';
+import { shownClimateZone } from './siteForm';
 import LocationCreateDialog from './LocationCreateDialog';
 import { kamiLocations } from '@/assets/brand/illustrations';
 import { captureHandledError } from '@/observability/errorTracking';
@@ -264,8 +265,8 @@ function SiteCard({ site, locationTypes }: SiteCardProps) {
             >
               {site.name}
             </Link>
-            {site.climate_zone && (
-              <Chip label={site.climate_zone} size="small" variant="outlined" />
+            {shownClimateZone(site) && (
+              <Chip label={shownClimateZone(site)} size="small" variant="outlined" />
             )}
             {site.total_area_m2 ? (
               <Chip label={`${site.total_area_m2}\u00A0m²`} size="small" variant="outlined" />

@@ -70,8 +70,11 @@ class ISiteRepository(IStoredOwner):
         *,
         write_soil_water_capacity_default: bool = False,
         cleared: Collection[str] = (),
+        untouched: Collection[str] = (),
     ) -> Site:
         """Merge *site* into the stored one; a ``None`` keeps the stored value, except for the fields in *cleared*.
+
+        The fields in *untouched* are not written at all.
 
         ``soil_water_capacity_default_mm_per_dm`` (REQ-037 v1.6, F-29) is written only with
         ``write_soil_water_capacity_default`` — then as given, ``None`` included (a lead clears it). Without it the

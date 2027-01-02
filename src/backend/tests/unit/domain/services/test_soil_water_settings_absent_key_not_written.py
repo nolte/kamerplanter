@@ -22,6 +22,17 @@ from app.domain.services.site_service import LOCATION_FIELDS_KEPT_ON_EDIT, SiteS
 
 OWN = "t1"
 _FIELD = "soil_water_capacity_default_mm_per_dm"
+#: The rest of the write of an edit that does not change the hardiness zone (#3517).
+_ZONE_LEFT_ALONE = {
+    "cleared": (),
+    "untouched": (
+        "hardiness_zone",
+        "hardiness_zone_source",
+        "hardiness_zone_resolved_at",
+        "mean_annual_minimum_c",
+        "climate_zone",
+    ),
+}
 
 
 def _stored_site() -> Site:
@@ -52,7 +63,7 @@ class TestSite:
             "s1", body, tenant_key=OWN, role=TenantRole.GROWER, keep_soil_water_capacity_default=True
         )
 
-        assert repo.update_site.call_args.kwargs == {"write_soil_water_capacity_default": False}
+        assert repo.update_site.call_args.kwargs == {"write_soil_water_capacity_default": False, **_ZONE_LEFT_ALONE}
 
     @pytest.mark.parametrize("value", [12.5, None], ids=["set", "clear"])
     def test_a_body_with_the_key_writes_it(self, repo: MagicMock, value: float | None) -> None:
@@ -60,7 +71,7 @@ class TestSite:
 
         SiteService(repo).update_site("s1", body, tenant_key=OWN, role=TenantRole.LEAD)
 
-        assert repo.update_site.call_args.kwargs == {"write_soil_water_capacity_default": True}
+        assert repo.update_site.call_args.kwargs == {"write_soil_water_capacity_default": True, **_ZONE_LEFT_ALONE}
         assert repo.update_site.call_args.args[1].soil_water_capacity_default_mm_per_dm == value
 
     @pytest.mark.parametrize("role", [TenantRole.GROWER, TenantRole.VIEWER, None], ids=["grower", "viewer", "none"])
@@ -72,7 +83,7 @@ class TestSite:
 
         SiteService(repo).update_site("s1", body, tenant_key=OWN, role=role)
 
-        assert repo.update_site.call_args.kwargs == {"write_soil_water_capacity_default": False}
+        assert repo.update_site.call_args.kwargs == {"write_soil_water_capacity_default": False, **_ZONE_LEFT_ALONE}
 
 
 class TestLocation:
