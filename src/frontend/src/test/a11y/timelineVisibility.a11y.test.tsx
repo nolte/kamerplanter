@@ -20,8 +20,8 @@ const EVENT = {
   actor: { kind: 'user', is_me: true, name: null },
   visibility: 'public',
   visibility_set_by_hand: true,
-  effective_visibility: 'internal',
-  hidden_because: 'profile',
+  effective_visibility: 'public',
+  hidden_because: null,
   source_ref: null,
   title: null,
   payload: {},
@@ -35,7 +35,9 @@ afterEach(cleanup);
 describe('Accessibility — who may see an event', () => {
   it('has no violations in the row and in the dialog', async () => {
     server.use(
-      http.get(`${PLANT}/identity`, () => HttpResponse.json(identity())),
+      http.get(`${PLANT}/identity`, () =>
+        HttpResponse.json(identity({ visibility: 'unlisted', effective_visibility: 'unlisted' })),
+      ),
       http.get(`${PLANT}/timeline`, () => HttpResponse.json({ items: [EVENT], next_cursor: null })),
       http.get(`${PLANT}/timeline/events/e1`, () =>
         HttpResponse.json({ ...EVENT, withheld_texts: ['title'] }),
@@ -45,12 +47,12 @@ describe('Accessibility — who may see an event', () => {
     const { container } = renderWithProviders(<PlantTimelineTab plantInstanceKey="plant-1" />, {
       store: storeAs('grower'),
     });
-    await user.click(await screen.findByRole('button', { name: /^Nicht gezeigt, ändern/ }));
+    await user.click(await screen.findByRole('button', { name: /^Auf dem Profil, ändern/ }));
     const dialog = await screen.findByTestId('event-visibility-dialog');
     await screen.findByTestId('event-visibility-withheld');
     await expectNoA11yViolations(dialog, { minElements: 8 });
     await user.keyboard('{Escape}');
-    await screen.findByRole('button', { name: /^Nicht gezeigt, ändern/ });
+    await screen.findByRole('button', { name: /^Auf dem Profil, ändern/ });
     await expectNoA11yViolations(container, { minElements: 20 });
   });
 });
