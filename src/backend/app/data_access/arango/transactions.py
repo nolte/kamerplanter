@@ -280,7 +280,9 @@ class StreamTransaction:
         started: float,
         clock: Callable[[], float],
         reports: Callable[[str], bool] = lambda _name: False,
+        logs: bool = True,
     ) -> None:
+        self._logs = logs
         self._raw = raw
         self._reports = reports
         #: Writes to sources of the plant event index, handed on after the commit.
@@ -332,13 +334,14 @@ class StreamTransaction:
     def budget_error(self) -> TransactionTimeBudgetExceededError:
         """The budget error for *now*, logged once here so both raisers report the same facts."""
         elapsed = self.elapsed_seconds()
-        logger.warning(
-            "arango_transaction_over_budget",
-            entity=self._entity,
-            elapsed_seconds=round(elapsed, 3),
-            budget_seconds=self._budget,
-            write=self._write,
-        )
+        if self._logs:
+            logger.warning(
+                "arango_transaction_over_budget",
+                entity=self._entity,
+                elapsed_seconds=round(elapsed, 3),
+                budget_seconds=self._budget,
+                write=self._write,
+            )
         return TransactionTimeBudgetExceededError(self._entity, budget_seconds=self._budget, elapsed_seconds=elapsed)
 
     def check_budget(self) -> None:
@@ -362,7 +365,7 @@ class StreamTransaction:
         return getattr(self._raw, attribute)
 
 
-def _abort_quietly(transaction: TransactionDatabase, *, entity: str) -> None:
+def _abort_quietly(transaction: TransactionDatabase, *, entity: str, logs: bool) -> None:
     """Roll back, never masking the failure that got us here.
 
     Broad on purpose: narrowing to :class:`ArangoError` would let a transport
@@ -373,7 +376,8 @@ def _abort_quietly(transaction: TransactionDatabase, *, entity: str) -> None:
     try:
         transaction.abort_transaction()
     except Exception:  # noqa: BLE001 — see the docstring; masking the primary error is worse
-        logger.warning("arango_transaction_abort_failed", entity=entity, exc_info=True)
+        if logs:
+            logger.warning("arango_transaction_abort_failed", entity=entity, exc_info=True)
 
 
 def _typed(error: BaseException, *, entity: str) -> BaseException:
@@ -394,7 +398,7 @@ def stream_transaction(
     time_budget_seconds: float = DEFAULT_TIME_BUDGET_SECONDS,
     allow_implicit: bool = False,
     clock: Callable[[], float] = time.monotonic,
-    logs_commit: bool = True,
+    logs: bool = True,
 ) -> Iterator[StreamTransaction]:
     """Run the body atomically: commit once on success, abort on any failure, typed conflicts, a time budget.
 
@@ -416,8 +420,8 @@ def stream_transaction(
             reading; ``False`` so a missing declaration fails loudly.
         clock: A monotonic clock, a parameter so the budget can be tested
             without waiting.
-        logs_commit: ``False`` for a write whose moment is nobody's business, e.g. that a stranger looked at a
-            profile (REQ-055 PS-UX-016).
+        logs: ``False`` (no line here, however it ends) for a write whose moment is nobody's business, e.g. that a
+            stranger looked at a profile (REQ-055 PS-UX-016).
 
     Yields:
         The :class:`StreamTransaction` handle the body writes through.
@@ -470,18 +474,19 @@ def stream_transaction(
         started=started,
         clock=clock,
         reports=lambda name: is_reported(db, name),
+        logs=logs,
     )
     try:
         yield handle
     except BaseException as exc:
-        _abort_quietly(raw, entity=about)
+        _abort_quietly(raw, entity=about, logs=logs)
         typed = _typed(exc, entity=about)
         if typed is exc:
             raise
         raise typed from exc
 
     if handle.over_budget():
-        _abort_quietly(raw, entity=about)
+        _abort_quietly(raw, entity=about, logs=logs)
         raise handle.budget_error()
 
     try:
@@ -489,12 +494,12 @@ def stream_transaction(
     except TransactionCommitError as exc:
         # A commit the server refused has already discarded the transaction on
         # most paths; the abort is best effort and its failure is logged, not raised.
-        _abort_quietly(raw, entity=about)
+        _abort_quietly(raw, entity=about, logs=logs)
         typed = _typed(exc, entity=about)
         if typed is exc:
             raise
         raise typed from exc
-    if logs_commit:
+    if logs:
         logger.debug(
             "arango_transaction_committed",
             entity=about,

@@ -352,10 +352,10 @@ class PlantProfileEventService:
 
         places, timezone = self._places(source.identity, project)
         events = [event for _, event in places if event.attachment_ids]
-        oldest = self._first_photo(source.identity, events[::-1])
+        oldest = self._outermost_photo(source.identity, events[::-1])
         if oldest is None:
             return None
-        newest = self._first_photo(source.identity, events, other_than=oldest[1])
+        newest = self._outermost_photo(source.identity, events, is_last=True, other_than=oldest[1])
         if newest is None:
             return None
         before, after = (
@@ -365,15 +365,23 @@ class PlantProfileEventService:
         pair = projection.before_after(before, after) if before and after else None
         return PhotoComparison(pair, oldest[1], newest[1]) if pair else None
 
-    def _first_photo(
-        self, identity: PlantIdentity, events: Sequence[PlantEvent], *, other_than: str | None = None
+    def _outermost_photo(
+        self,
+        identity: PlantIdentity,
+        events: Sequence[PlantEvent],
+        *,
+        is_last: bool = False,
+        other_than: str | None = None,
     ) -> tuple[PlantEvent, str] | None:
-        """The first photo of ``events`` that can be shown; a few events at a time, the first mostly has it."""
+        """The first photo that can be shown, or the last, of the first of ``events`` that has one.
+
+        A few events are looked up at a time: mostly the first has it.
+        """
         for start in range(0, len(events), _EVENTS_PER_PHOTO_READ):
             batch = events[start : start + _EVENTS_PER_PHOTO_READ]
             showable = self._showable(identity, batch)
             for event in batch:
-                for photo in event.attachment_ids:
+                for photo in reversed(event.attachment_ids) if is_last else event.attachment_ids:
                     if photo in showable and photo != other_than:
                         return event, photo
         return None

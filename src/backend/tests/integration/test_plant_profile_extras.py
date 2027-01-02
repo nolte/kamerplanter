@@ -4,11 +4,14 @@ from __future__ import annotations
 
 import io
 import json
+import threading
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+import anyio
+import httpx
 import pytest
 from PIL import Image
 from structlog.testing import capture_logs
@@ -239,6 +242,44 @@ def test_a_count_that_fails_costs_the_visitor_nothing(db, garden, monkeypatch) -
     assert _views(garden)["total"] == 0
 
 
+def test_looks_that_wait_for_their_turn_hold_up_no_other_request(db, garden, monkeypatch) -> None:
+    """Counting waits for a lock; the threads that answer requests are not what it waits on."""
+    _share(garden)
+    client, turn = visitor(db), threading.Event()
+    monkeypatch.setattr(ArangoPlantIdentityRepository, "count_view", lambda *_, **__: turn.wait(60))
+
+    answered = 0
+
+    async def counting(scope: Any, receive: Any, send: Any) -> None:
+        async def sent(message: Any) -> None:
+            nonlocal answered
+            await send(message)
+            answered += message["type"] == "http.response.start"
+
+        await client.app(scope, receive, sent)
+
+    async def ask() -> int:
+        transport = httpx.ASGITransport(app=counting)
+        async with (
+            httpx.AsyncClient(transport=transport, base_url="http://testserver") as visitors,
+            anyio.create_task_group() as looks,
+        ):
+            try:
+                threads = int(anyio.to_thread.current_default_thread_limiter().total_tokens)
+                for _ in range(threads):
+                    looks.start_soon(visitors.get, f"{DATA}mona")
+                with anyio.fail_after(30):
+                    while answered < threads:
+                        await anyio.sleep(0.05)
+                await anyio.sleep(0.5)  # every look is answered and waits to be counted
+                with anyio.fail_after(10):
+                    return (await visitors.get(f"{DATA}mona/events")).status_code
+            finally:
+                turn.set()
+
+    assert anyio.run(ask) == 200
+
+
 def test_nothing_about_the_sender_is_stored_or_logged(db, garden) -> None:
     _share(garden)
     sender = {"User-Agent": "Secret-Browser/1", "X-Forwarded-For": "203.0.113.9", "Cookie": "who=me"}
@@ -342,6 +383,15 @@ def test_a_year_is_told_in_three_numbers(db, garden) -> None:
     assert answer.json() == {"year": LAST_YEAR, "is_running": False, "public_year": LAST_YEAR, "review": COUNTED}
 
 
+def test_a_watering_a_weekly_review_has_retold_still_counts(db, garden) -> None:
+    """REQ-055 §12.5: the single events keep their kind, and the review is a ``digest``, which no year is told by."""
+    _share(garden)
+    _event(db, "single", aggregated_into="week")
+    _event(db, "week", "digest", payload={"counts": {"watered": 1}})
+    review = garden.call("GET", "p1", f"/year-review?year={LAST_YEAR}").json()["review"]
+    assert review == {"year": LAST_YEAR, "watering_count": 1, "new_leaf_count": 0, "photo_count": 0}
+
+
 def test_a_year_without_events_has_no_card(db, garden) -> None:
     _a_year(db)
     _share(garden, show_year_review=True)
@@ -417,6 +467,29 @@ def test_then_and_now_are_the_outermost_photos_the_profile_shows(db, garden, pic
     assert pictures.visitor().get(pair["before"]["url"]).status_code == 200
     for photo in (first, last):
         assert photo not in json.dumps(pair)
+
+
+def test_an_event_with_several_photos_gives_its_outermost(db, garden, pictures) -> None:
+    """PS-UX-018: the first photo of the oldest event, the last of the newest."""
+    with source_changes_suspended():
+        old, new = ([pictures.of_plant() for _ in range(3)] for _ in range(2))
+    for key, day, photos in (("old", "2025-02-01", old), ("new", "2026-03-01", new)):
+        _event(
+            db,
+            key,
+            "new_leaf",
+            f"{day}T10:00:00Z",
+            attachment_ids=photos,
+            visibility="public",
+            visibility_set_by_hand=True,
+        )
+    _share(garden, show_before_after=True)
+    pair = garden.call("GET", "p1", "/before-after").json()["pair"]
+    assert [pair[side]["member_photo_url"].split("/")[-3] for side in ("before", "after")] == [old[0], new[-1]]
+    shown = visitor(db).get(f"{DATA}mona").json()["before_after"]
+    listed = {item["occurred_on"]: item["photos"] for item in visitor(db).get(f"{DATA}mona/events").json()["items"]}
+    assert shown["before"]["url"] == listed["2025-02-01"][0]["url"]
+    assert shown["after"]["url"] == listed["2026-03-01"][-1]["url"]
 
 
 @pytest.mark.parametrize("days", [[], ["2025-02-01"], ["2025-02-01", "2025-02-01"]])
@@ -518,12 +591,15 @@ def test_an_uploaded_photo_says_why_it_is_not_on_the_profile(db, garden, picture
     without = _upload(garden, db, pictures).json()["profile_event"]
     assert (without["effective_visibility"], without["hidden_because"]) == ("internal", None)
     _share(garden)
-    garden.call("PUT", "p1", "/policy", rules={}, show_own_actions_immediately=False, base_revision=0)
+    revision = garden.call("GET", "p1", "/policy").json()["revision"]
+    changed = garden.call("PUT", "p1", "/policy", rules={}, show_own_actions_immediately=False, base_revision=revision)
+    assert changed.status_code == 200, changed.text
     by_rule = _upload(garden, db, pictures, 1).json()["profile_event"]
     assert (by_rule["visibility"], by_rule["effective_visibility"]) == ("internal", "internal")
     released = garden.event("PATCH", "p1", by_rule["event_key"], visibility="public")
     assert released.json()["effective_visibility"] == "public"
-    garden.call("POST", "p1", "/policy/reset", base_revision=1)
+    reset = garden.call("POST", "p1", "/policy/reset", base_revision=changed.json()["revision"])
+    assert reset.status_code == 200, reset.text
     garden.call("POST", "p1", "/status", status="paused")
     assert _upload(garden, db, pictures, 2).json()["profile_event"]["effective_visibility"] == "internal"
 

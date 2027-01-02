@@ -155,6 +155,10 @@ _NOT_AN_ATTACHMENT_REFERENCE: dict[str, str] = {
     # index must not keep a file alive that its source has let go.
     "PlantEvent.attachment_ids": "copied from the event's source document, which is already scanned (F-25)",
     "EventDraft.attachment_ids": "the same copy before it is written, never stored (F-25)",
+    "PhotoComparison.before_attachment_id": "named for an answer from the events of a plant, never stored (F-45)",
+    "PhotoComparison.after_attachment_id": "named for an answer from the events of a plant, never stored (F-45)",
+    "TimelineRow.attachment_ids": "PlantEvent.attachment_ids as the timeline query reads it, never stored (F-44)",
+    "EventPreview.attachment_ids": "PlantEvent.attachment_ids for the garden's preview, never stored (F-44)",
     "ProfilePreview.avatar_attachment_id": "made from PlantIdentity.avatar_attachment_id, never stored (F-41)",
     "ProfilePreview.header_attachment_id": "made from PlantIdentity.header_attachment_id, never stored (F-41)",
     "Task.source_run_ref": "points at a PlantingRun, not an attachment",

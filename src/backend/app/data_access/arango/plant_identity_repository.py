@@ -655,7 +655,7 @@ class ArangoPlantIdentityRepository(IPlantIdentityRepository):
             exclusive=(col.PLANT_IDENTITIES,),
             entity=_ENTITY,
             time_budget_seconds=_COUNT_SECONDS,
-            logs_commit=False,
+            logs=False,
         ) as txn:
             txn.aql.execute(_COUNT_VIEW, bind_vars=bind_vars)
 

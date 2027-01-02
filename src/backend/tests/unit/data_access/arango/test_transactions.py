@@ -23,6 +23,7 @@ from arango.exceptions import (
     TransactionCommitError,
     TransactionInitError,
 )
+from structlog.testing import capture_logs
 
 from app.common.exceptions import (
     DuplicateError,
@@ -543,6 +544,42 @@ class TestAFailingAbortNeverMasksTheRealError:
             clock.advance(2)
 
         assert _tx(db).aborts == 1 and _tx(db).commits == 0
+
+
+class TestAWriteWhoseMomentIsNobodysBusiness:
+    """REQ-055 PS-UX-016: a look at a public profile leaves no line in the log, however its count ends."""
+
+    @pytest.mark.parametrize("logs", [True, False])
+    def test_a_commit(self, logs):
+        with capture_logs() as lines, stream_transaction(_db(), write=[DOCS], logs=logs):  # type: ignore[arg-type]
+            pass
+        assert [line["event"] for line in lines] == ["arango_transaction_committed"] * logs
+
+    @pytest.mark.parametrize("logs", [True, False])
+    @pytest.mark.parametrize("stops_itself", [True, False])
+    def test_over_budget_and_not_aborted(self, logs, stops_itself):
+        db, clock = _db(abort_error=ConnectionError("connection reset")), _Clock()
+        with (
+            capture_logs() as lines,
+            pytest.raises(TransactionTimeBudgetExceededError),
+            stream_transaction(db, write=[DOCS], time_budget_seconds=1, clock=clock, logs=logs) as txn,  # type: ignore[arg-type]
+        ):
+            clock.advance(2)
+            if stops_itself:
+                txn.check_budget()
+        expected = {"arango_transaction_over_budget", "arango_transaction_abort_failed"} if logs else set()
+        assert {line["event"] for line in lines} == expected
+
+    @pytest.mark.parametrize("logs", [True, False])
+    def test_a_refused_commit_that_cannot_be_aborted(self, logs):
+        db = _db(commit_error=_commit_error(1200), abort_error=ConnectionError("connection reset"))
+        with (
+            capture_logs() as lines,
+            pytest.raises(WriteConflictError),
+            stream_transaction(db, write=[DOCS], logs=logs),  # type: ignore[arg-type]
+        ):
+            pass
+        assert [line["event"] for line in lines] == ["arango_transaction_abort_failed"] * logs
 
 
 class TestTheHandleIsNotTheDriver:

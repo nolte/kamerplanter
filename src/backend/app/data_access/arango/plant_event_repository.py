@@ -387,7 +387,8 @@ FOR e IN {col.PLANT_EVENTS}
   {_ROW}
 """
 
-#: Kind and moment only: nothing else of an event is needed to count it (PS-UX-017).
+#: Kind and moment only: nothing else of an event is needed to count it (PS-UX-017). Unlike ``_OF_PROFILE`` with those a
+#: weekly review has retold (``aggregated_into``): the plant was watered, and the review is an event of another kind.
 _MOMENTS = f"""
 {_TIMEZONE}
 RETURN {{
