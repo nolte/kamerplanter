@@ -78,7 +78,8 @@ class StepUpCodeRequest(BaseModel):
             "one being created, admin_tenant_update the tenant's key, admin_membership_removal, "
             "admin_membership_role_change, tenant_member_removal and tenant_member_role_change the "
             "membership's key, admin_membership_add the pair <tenant_key>|<user_key> (#2106), "
-            "plant_identity_deletion and plant_identity_moderation the profile's key. It must "
+            "plant_identity_deletion and plant_identity_moderation the profile's key, "
+            "social_connection_create the tenant's key, social_connection_disconnect the connection's key. It must "
             "exist and be the requester's to act on (403/404). The "
             "confirmation is bound to it and is refused for any other target."
         ),
@@ -110,7 +111,8 @@ class StepUpReauthRequest(BaseModel):
             "one being created, admin_tenant_update the tenant's key, admin_membership_removal, "
             "admin_membership_role_change, tenant_member_removal and tenant_member_role_change the "
             "membership's key, admin_membership_add the pair <tenant_key>|<user_key> (#2106), "
-            "plant_identity_deletion and plant_identity_moderation the profile's key. It must "
+            "plant_identity_deletion and plant_identity_moderation the profile's key, "
+            "social_connection_create the tenant's key, social_connection_disconnect the connection's key. It must "
             "exist and be the requester's to act on (403/404). The "
             "confirmation is bound to it and is refused for any other target."
         ),

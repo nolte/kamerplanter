@@ -18,7 +18,7 @@ Für Docker Compose gilt [Docker Compose Dauerbetrieb](docker-dauerbetrieb.md).
 | Valkey | nicht nötig | Cache und Task-Warteschlange, keine Fachdaten |
 
 !!! danger "Ohne die alten Secrets ist eine Wiederherstellung unvollständig"
-    Einige Felder in der Datenbank sind mit `FERNET_KEY` verschlüsselt (zum Beispiel hinterlegte Zugangsdaten für Home Assistant oder Wetterdienste), und Löschnachweise hängen an `ERASURE_TOMBSTONE_SALT`. Spielst du einen Dump mit neu erzeugten Werten zurück, sind diese Felder nicht mehr lesbar. Sichere `kamerplanter-secrets` deshalb zusammen mit den Dumps und stelle beim Wiederherstellen dieselben Werte bereit.
+    Einige Felder in der Datenbank sind mit `FERNET_KEY` verschlüsselt (zum Beispiel hinterlegte Zugangsdaten für Home Assistant oder Wetterdienste), und Löschnachweise hängen an `ERASURE_TOMBSTONE_SALT`. Spielst du einen Dump mit neu erzeugten Werten zurück, sind diese Felder nicht mehr lesbar. Sichere `kamerplanter-secrets` deshalb zusammen mit den Dumps und stelle beim Wiederherstellen dieselben Werte bereit. Dazu gehört auch `SOCIAL_FERNET_KEY`, falls du ihn gesetzt hast.
 
 ---
 

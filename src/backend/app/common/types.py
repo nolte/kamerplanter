@@ -87,3 +87,5 @@ type ActivityKey = str
 # REQ-055 Plant identity
 type PlantIdentityKey = str
 type SocialAuditEventKey = str
+type SocialConnectionKey = str
+type SocialProviderAppKey = str

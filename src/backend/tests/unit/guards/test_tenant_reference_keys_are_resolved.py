@@ -304,6 +304,12 @@ _REFERENCE_FIELDS: dict[str, str] = {
     # and once more inside the creating transaction; the former key is copied from it.
     "plant_identity.PlantIdentity.plant_instance_key": _V,
     "plant_identity.PlantIdentity.former_plant_instance_key": _I,
+    # REQ-055 F-46: the profile is loaded and its tenant compared inside the creating transaction
+    # (ArangoSocialConnectionRepository.create); registrations and providers belong to the installation.
+    "social_connection.SocialConnection.identity_key": _V,
+    "social_connection.SocialConnection.former_identity_key": _I,
+    "social_connection.SocialConnection.provider_app_key": _G,
+    "social_connection.SocialConnection.provider_key": _G,
     "plant_event.EventDraft.target_keys": _N,
     "plant_event.EventDraft.slot_keys": _N,
     "plant_event.EventDraft.location_keys": _N,

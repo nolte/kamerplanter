@@ -51,6 +51,8 @@ The retention concerns bundled here, all backed by REQ-025 PrivacyService:
   their ``valid_until`` (R-35) and those of deleted profiles after 90 days (R-28; REQ-055 F-39).
 - ``purge_social_audit_events`` — daily beat task that hard-deletes the log of the plant profiles past NFR-011 R-31
   (one year).
+- ``purge_social_connections`` — daily beat task that hard-deletes linked accounts 30 days after their end (NFR-011
+  R-30), and brings their secrets under the newest key (REQ-055 PS-SEC-039).
 
 The actual data-walk, manifest-build, soft/hard-delete and expiry
 logic lives in ``PrivacyService``; these tasks are thin schedulers
@@ -438,6 +440,29 @@ def purge_social_audit_events() -> int:
         raise
     logger.info("retention.purge_social_audit_events.done", removed=removed)
     return removed
+
+
+@celery_app.task(  # type: ignore[untyped-decorator]
+    name="retention.purge_social_connections",
+    autoretry_for=(ConnectionError, TimeoutError, WriteConflictError),
+    max_retries=3,
+    default_retry_delay=300,
+)
+def purge_social_connections() -> dict[str, int]:
+    """Delete what is left of a linked account 30 days after its end (NFR-011 R-30). Idempotent; calls no service.
+
+    ``unreadable`` counts the secrets no configured key opens: an operator who changes a key waits until it is zero.
+    """
+
+    from app.common.dependencies import get_social_connection_service
+
+    try:
+        done = get_social_connection_service().purge(now=datetime.now(UTC))
+    except Exception as exc:
+        logger.error("retention.purge_social_connections.failed", error_type=type(exc).__name__)
+        raise
+    logger.info("retention.purge_social_connections.done", **done)
+    return done
 
 
 @celery_app.task(  # type: ignore[untyped-decorator]

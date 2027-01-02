@@ -1359,6 +1359,25 @@ Nur für Plattform-Admins, im Full- und im Light-Modus. <!-- REQ-055 §9.5, F-42
 
 Sperren und Aufheben brauchen die Bestätigung `plant_identity_moderation`, siehe [Authentifizierung](../api/authentication.md); im Light-Modus entfällt sie. Die Antwort nennt Schlüssel, Adresse und Zustand, aber weder Texte noch Garten.
 
+## Verknüpfte Konten {#verknuepfte-konten}
+
+Konten bei anderen Diensten, die ein Garten für eine Pflanze (`scope: identity`) oder für sich selbst (`scope: tenant`) verknüpft hat. Pfad: `/api/v1/t/{tenant_slug}/social/`. <!-- REQ-055 §23.5, F-46 -->
+
+!!! warning "Noch nicht implementiert"
+    Ein Konto zu verknüpfen geht noch nicht; der Weg über die Anmeldung beim Dienst folgt. Bis dahin sind die Listen leer.
+
+| Methode | Pfad | Wirkung | Rolle |
+|---------|------|---------|-------|
+| `GET` | `/providers` | `{"enabled": false, "providers": []}`: ob sich Konten verknüpfen lassen und bei welchen Diensten. Antwortet immer, auch ausgeschaltet | Betrachter |
+| `GET` | `/connections` | alle Verknüpfungen des Gartens mit Kontoname, Server und Zustand, auch die der letzten 30 Tage getrennten | Betrachter |
+| `GET` | `/connections/{key}` | eine davon | Betrachter |
+| `POST` | `/connections/{key}/pause` und `/resume` | pausieren und fortsetzen; ein zweites Mal ändert nichts | Gärtner; `tenant`: Leitung |
+| `POST` | `/{provider}/disconnect` | trennen: `{"connection_key": "…"}` | wer das Konto verknüpft hat (solange Gärtner) und die Leitung; `tenant`: nur die Leitung, mit der Bestätigung `social_connection_disconnect`, siehe [Authentifizierung](../api/authentication.md) |
+
+Die Erlaubnis, die der Dienst erteilt hat, steht in keiner Antwort. Beim Trennen vernichtet Kamerplanter sie sofort und bittet dann den Dienst, sie zurückzunehmen. Bestätigt er das nicht, steht in der Antwort `"status_reason": "remote_revoke_failed"`: Nimm sie dann in den Einstellungen deines Kontos dort selbst zurück. Ist der gespeicherte Eintrag beschädigt, fehlt er in der Liste; trennen kannst du ihn trotzdem, die Antwort ist dann `204` ohne Inhalt.
+
+Mit `SOCIAL_ENABLED=false` antworten alle Pfade außer `/providers` mit `404`, im Light-Modus die schreibenden mit `403`. Fehlercodes: `connection.not_found` (`404`, auch für ein Konto eines anderen Gartens), `connection.revoked` (`409`, schon getrennt), `connection.invalid_transition` (`422`, zum Beispiel Fortsetzen einer Pause, die niemand von Hand begonnen hat).
+
 ## Pflanzinstanzen: Entfernen mit Abschlussart & Überlebens-Statistik
 
 Alle Endpunkte liegen unter dem mandantenspezifischen Pfad `/api/v1/t/{tenant_slug}/plant-instances/` und erfordern ein gültiges JWT-Token. <!-- REQ-003 E5/G1 -->

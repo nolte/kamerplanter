@@ -27,6 +27,7 @@ Grundlage: DSGVO Art. 5 Abs. 1 lit. e. <!-- NFR-011 -->
 | R-48 | Benachrichtigungen im Benachrichtigungs-Center | Gelesen: 90 Tage nach dem Lesen. Ungelesen: 180 Tage nach dem Anlegen | Hard-Delete (`retention.purge_notifications`, täglich 05:35 UTC); Zeilen einer laufenden Erinnerung bleiben, siehe [Benachrichtigungen (R-48)](#benachrichtigungen-r-48) | Art. 5(1)(c), (e) |
 | R-28, R-35 | Adressen von Pflanzenprofilen | Gelöschtes Profil: 90 Tage nach dem Löschen. Frühere Adresse: ein Jahr (weitergeleitet) oder 90 Tage (gesperrt) nach dem Wechsel. Hatte der Betreiber das gelöschte Profil gesperrt, bleibt ein Sperrvermerk ohne Inhalt und ohne Adresse (Garten, Pflanze, Zeitpunkt), bis die Sperre aufgehoben oder die Pflanze oder der Garten gelöscht wird. Ist ein ganzer Garten endgültig gelöscht, bleiben seine Adressen noch 90 Tage gesperrt; gespeichert sind dafür nur ein Prüfwert der Adresse und das Ablaufdatum, ohne Bezug zum Garten (`plant_address_locks`) | Eintrag wird entfernt, die Adresse ist wieder frei (`retention.purge_plant_identity_addresses`, täglich 05:40 UTC) | Art. 6(1)(f) |
 | R-31 | Protokoll der Pflanzenprofile (`social_audit_events`) | 365 Tage, damit sich auch spät klären lässt, wer ein Profil geändert oder gelöscht hat | Hard-Delete (`retention.purge_social_audit_events`, täglich 05:45 UTC) | Art. 6(1)(f) |
+| R-30 | Verknüpfte Konten (`social_connections`) nach dem Trennen | Die Erlaubnis wird beim Trennen sofort vernichtet. Der Eintrag ohne sie bleibt 30 Tage, als Nachweis | Hard-Delete (`retention.purge_social_connections`, täglich 05:55 UTC). Löschst du dein Konto oder den Garten, geht der Eintrag sofort; Kamerplanter bittet vorher den Dienst, die Erlaubnis zurückzunehmen | Art. 32 |
 | R-66 | Aufrufe eines Pflanzenprofils je Tag (`plant_identities.view_counter`): nur Tag und Anzahl, nichts über die Besucher | 30 Tage, danach nur noch eine Summe; sie endet mit dem Profil | Tageszahlen werden summiert und entfernt (`retention.fold_profile_views`, täglich 05:50 UTC) | Art. 5(1)(c) |
 
 Jede Frist außer R-11 (TTL-Index), R-06a und R-38 (fest) wird über genau eine Einstellung gelesen (siehe
@@ -782,6 +783,7 @@ bis zu einen Tag überziehen, also länger speichern als deklariert.
 | R-48 | `retention.purge_notifications` | täglich, 05:35 | `RETENTION_NOTIFICATION_READ_DAYS`, `RETENTION_NOTIFICATION_UNREAD_DAYS` |
 | R-28, R-35 | `retention.purge_plant_identity_addresses` | täglich, 05:40 | fest: 90 Tage bzw. Ablaufzeitpunkt der Adresse. Räumt auch auf, was eine ältere Version von gelöschten Pflanzen, Gärten und Konten zurücklässt |
 | R-31 | `retention.purge_social_audit_events` | täglich, 05:45 | fest 365 Tage ab dem Eintrag |
+| R-30 | `retention.purge_social_connections` | täglich, 05:55 | fest 30 Tage ab dem Trennen. Räumt auch auf, was eine ältere Version von gelöschten Profilen, Gärten und Konten zurücklässt, und bringt die Zugangsdaten unter den neuesten Schlüssel |
 | R-66 | `retention.fold_profile_views` | täglich, 05:50 | `RETENTION_PROFILE_VIEW_DAYS` |
 
 Jeder Task protokolliert seinen Lauf strukturiert (structlog) unter seinem eigenen

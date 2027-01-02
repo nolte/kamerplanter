@@ -22,6 +22,7 @@ from app.common.enums import (
     SlugEntryMode,
     SocialActorKind,
     SocialAuditAction,
+    SocialConnectionScope,
     VisibilityRestriction,
 )
 from app.common.link_url import link_url_error
@@ -229,6 +230,7 @@ class SocialAuditDetails(BaseModel):
     to_visibility: IdentityVisibility | None = None
     old_slug_mode: SlugEntryMode | None = None
     operator_reason: ProfileBlockReason | ProfileReleaseReason | None = None
+    connection_scope: SocialConnectionScope | None = None
 
 
 class SocialAuditEvent(BaseModel):

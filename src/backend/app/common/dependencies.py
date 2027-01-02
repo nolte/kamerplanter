@@ -162,6 +162,7 @@ from app.domain.services.watering_service import WateringService
 
 if TYPE_CHECKING:
     from app.common.enums import ApplicationMethod
+    from app.common.social_instance import SocialInstanceRules
     from app.data_access.arango.activity_repository import ArangoActivityRepository
     from app.data_access.arango.actuator_repository import ArangoActuatorRepository
     from app.data_access.arango.ai_repository import (
@@ -235,6 +236,7 @@ if TYPE_CHECKING:
     from app.domain.engines.oauth_engine import OAuthEngine
     from app.domain.engines.public_media_address_engine import PublicMediaAddressEngine
     from app.domain.engines.public_text_rules_engine import NameMarks
+    from app.domain.engines.social_secret_engine import SocialSecretEngine
     from app.domain.guards.consent_guard import ConsentGuard
     from app.domain.interfaces.auth_provider import IAuthProvider
     from app.domain.interfaces.observation_repository import IObservationRepository
@@ -244,6 +246,7 @@ if TYPE_CHECKING:
     from app.domain.interfaces.plan_repository import IPlanRepository
     from app.domain.interfaces.plant_identity_repository import IPlantIdentityRepository
     from app.domain.interfaces.rendition_dispatch_claims import IRenditionDispatchClaims
+    from app.domain.interfaces.social_connection_repository import ISocialConnectionRepository
     from app.domain.models.plant_identity import IdentityRow
     from app.domain.models.species import Species
     from app.domain.models.substrate import SubstrateBatch
@@ -311,6 +314,7 @@ if TYPE_CHECKING:
     from app.domain.services.season_state_service import SeasonStateService
     from app.domain.services.security_audit_service import SecurityAuditService
     from app.domain.services.sensor_service import SensorService
+    from app.domain.services.social_connection_service import SocialConnectionService
     from app.domain.services.starter_kit_service import StarterKitService
     from app.domain.services.step_up_service import StepUpVerifier
     from app.domain.services.system_settings_service import SystemSettingsService
@@ -1057,6 +1061,52 @@ def get_plant_identity_repo() -> IPlantIdentityRepository:
     from app.data_access.arango.plant_identity_repository import ArangoPlantIdentityRepository
 
     return ArangoPlantIdentityRepository(get_db())
+
+
+def get_social_connection_repo() -> ISocialConnectionRepository:
+    from app.data_access.arango.social_connection_repository import ArangoSocialConnectionRepository
+
+    return ArangoSocialConnectionRepository(get_db())
+
+
+def _social_secrets() -> SocialSecretEngine:
+    from app.domain.engines.social_secret_engine import SocialSecretEngine
+
+    return SocialSecretEngine(settings.fernet_key, settings.social_fernet_key)
+
+
+def _social_rules() -> SocialInstanceRules:
+    """While linked accounts are off, nothing calls a server and a typo in a list must not stop an erasure."""
+    from app.common.social_instance import SocialInstanceRules
+
+    if not settings.social_enabled:
+        return SocialInstanceRules()
+    return SocialInstanceRules.of(
+        allowlist=settings.social_instance_allowlist,
+        denylist=settings.social_instance_denylist,
+        allow_private=settings.social_allow_private_instances,
+    )
+
+
+def get_social_connection_service() -> SocialConnectionService:
+    """REQ-055 §12 (F-46) — the linked accounts of a garden. Without a provider nothing is called."""
+    from app.data_access.external.social.instance_http import SocialInstanceHttp
+    from app.domain.services.social_connection_service import SocialConnectionService
+    from app.domain.services.social_provider_registry import SocialProviderRegistry
+
+    rules = _social_rules()
+    return SocialConnectionService(
+        get_social_connection_repo(),
+        get_membership_repo(),
+        get_step_up_verifier(),
+        _social_secrets(),
+        rules,
+        SocialProviderRegistry.available(
+            lambda provider: provider(SocialInstanceHttp(rules)),
+            enabled=settings.social_enabled,
+            names=settings.social_providers,
+        ),
+    )
 
 
 @functools.lru_cache(maxsize=1)
@@ -1869,6 +1919,7 @@ def get_step_up_verifier() -> StepUpVerifier:
             takeover_eligibility=_may_decide_light_mode_takeover,
             identity_tenant=lambda identity_key: get_plant_identity_repo().tenant_of(identity_key),
             identity_exists=lambda identity_key: get_plant_identity_repo().exists(identity_key),
+            garden_account_tenant=lambda connection_key: get_social_connection_repo().garden_of(connection_key),
         ),
     )
 
@@ -2021,6 +2072,7 @@ def get_tenant_service() -> TenantService:
         lock_profile_addresses=lambda tenant_key, now: get_plant_identity_repo().lock_addresses_of(
             tenant_key=tenant_key, now=now
         ),
+        end_social_connections=lambda tenant_key: get_social_connection_service().end_all_of_tenant(tenant_key),
         tombstone_salt=settings.erasure_tombstone_salt,
         light_mode=settings.kamerplanter_mode == "light",
         step_up_verifier=get_step_up_verifier(),
@@ -3193,6 +3245,7 @@ def get_privacy_service() -> PrivacyService:
 
     return PrivacyService(
         departing_names=get_departing_name_service(),
+        end_social_connections=lambda user_key: get_social_connection_service().end_all_of_user(user_key),
         export_repo=get_data_export_repo(),
         consent_repo=get_consent_repo(),
         restriction_repo=get_processing_restriction_repo(),

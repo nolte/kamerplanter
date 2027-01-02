@@ -513,6 +513,28 @@ class DataExportEngine:
             label="What you did to plant profiles",
             fields=["action", "subject", "details", "occurred_at"],
         ),
+        # F-46: the label says what is left out. Not ``disclosure_gap``, which withholds the whole source.
+        DataSourceDefinition(
+            collection="social_connections",
+            tenant_scoped=True,
+            filter_field="created_by",
+            label="Accounts you linked (the permission itself is a credential and is left out)",
+            fields=[
+                "_key",
+                "scope",
+                "identity_key",
+                "former_identity_key",
+                "provider_key",
+                "instance_domain",
+                "granted_scopes",
+                "account",
+                "status",
+                "status_reason",
+                "created_at",
+                "updated_at",
+                "revoked_at",
+            ],
+        ),
         # #2976 (REQ-017): the rooting protocols the subject last saved, in any tenant they belong to. The
         # erasure removes the reference (ErasureEngine), so the protocol is disclosed by it (R2 of
         # scripts/check_privacy_inventory.py); the account key itself is not a field of the disclosure.

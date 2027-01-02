@@ -47,6 +47,9 @@ on a kind of target learns nothing about which targets of that kind exist (403 b
   profile belongs to; an unknown profile and one of another garden are one answer (404), as on the route;
 * ``plant_identity_moderation`` (REQ-055 PS-SEC-014) — a platform admin; the profile exists, or what is left of a
   deleted one;
+* ``social_connection_create`` (REQ-055 PS-SEC-014) — a lead of the garden the target names;
+* ``social_connection_disconnect`` (REQ-055 PS-SEC-014) — a lead of the garden the linked account belongs to; an
+  unknown one and one of another garden are one answer (404). The account of a single plant needs no step-up;
 * ``tenant_member_removal`` / ``tenant_member_role_change`` (#2032) — the requester holds
   the ``management`` scope in the tenant the membership belongs to
   (``MembershipEngine.can_manage_members``, the predicate the routes' scope gate
@@ -60,7 +63,14 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from app.common.enums import TenantRole
-from app.common.exceptions import DuplicateError, ForbiddenError, NotFoundError, ValidationError
+from app.common.exceptions import (
+    ConnectionMissingError,
+    DuplicateError,
+    ForbiddenError,
+    KamerplanterError,
+    NotFoundError,
+    ValidationError,
+)
 from app.common.stored_documents import owned_or_conflict
 from app.domain.engines.membership_engine import MembershipEngine
 from app.domain.engines.tenant_erasure_engine import TenantErasureEngine
@@ -107,6 +117,7 @@ class StepUpTargetAuthorizer:
         takeover_eligibility: Callable[[User], bool] | None = None,
         identity_tenant: Callable[[str], str | None] | None = None,
         identity_exists: Callable[[str], bool] | None = None,
+        garden_account_tenant: Callable[[str], str | None] | None = None,
     ) -> None:
         self._users = user_repo
         self._memberships = membership_repo
@@ -121,6 +132,8 @@ class StepUpTargetAuthorizer:
         self._identity_tenant = identity_tenant
         #: Whether a profile or tombstone has the key; without it no profile can be named.
         self._identity_exists = identity_exists
+        #: The garden of an account linked to a whole garden, by the connection's key; without it none can be named.
+        self._garden_account_tenant = garden_account_tenant
 
     def authorize(self, requester: User, *, action: str, target: str) -> None:
         """Refuse (403/404/409/422) a factor for *action* on *target* the requester could not use."""
@@ -180,6 +193,11 @@ class StepUpTargetAuthorizer:
             self._require_platform_admin(user_key)
             if self._identity_exists is None or not self._identity_exists(target):
                 raise NotFoundError("PlantIdentity", target)
+        elif action == "social_connection_create":
+            self._require_lead(user_key, target, missing=NotFoundError("Tenant", target))
+        elif action == "social_connection_disconnect":
+            garden = self._garden_account_tenant(target) if self._garden_account_tenant is not None else None
+            self._require_lead(user_key, garden, missing=ConnectionMissingError())
         elif action == "light_mode_takeover":
             self._authorize_light_mode_takeover(requester, target)
         else:  # pragma: no cover - a new targeted act must be given its rule here
@@ -192,6 +210,14 @@ class StepUpTargetAuthorizer:
             raise NotFoundError("PlantIdentity", identity_key)
         if not MembershipEngine.can_delete_resource(actor.role):
             raise ForbiddenError("Deleting a plant profile requires the lead role.")
+
+    def _require_lead(self, user_key: str, tenant_key: str | None, *, missing: KamerplanterError) -> None:
+        """``missing`` for a garden the requester is not in, too: it does not say that the target exists."""
+        actor = self._memberships.get_by_user_and_tenant(user_key, tenant_key) if tenant_key else None
+        if actor is None or not actor.is_active:
+            raise missing
+        if not MembershipEngine.can_delete_resource(actor.role):
+            raise ForbiddenError("This requires the lead role in the garden.")
 
     def _authorize_light_mode_takeover(self, requester: User, target: str) -> None:
         """The garden of the former light-mode installation, never for the system account itself (#1855).

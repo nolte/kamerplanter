@@ -59,6 +59,7 @@ from app.api.v1.season.tenant_router import router as tenant_season_router
 from app.api.v1.service_accounts.tenant_router import router as tenant_service_accounts_router
 from app.api.v1.sites.tenant_router import router as tenant_sites_router
 from app.api.v1.slots.tenant_router import router as tenant_slots_router
+from app.api.v1.social.router import router as tenant_social_router
 from app.api.v1.starter_kits.tenant_router import router as tenant_starter_kits_router
 from app.api.v1.succession_plans.tenant_router import router as tenant_succession_plans_router
 from app.api.v1.tanks.tenant_router import router as tenant_tanks_router
@@ -107,6 +108,8 @@ tenant_scoped_router.include_router(tenant_plant_diary_router)
 tenant_scoped_router.include_router(tenant_plant_timeline_router)
 # REQ-055 §23.1 (F-39) — the profile of a plant (/plant-instances/{key}/identity, /identities).
 tenant_scoped_router.include_router(tenant_plant_identity_router)
+# REQ-055 §23.5 (F-46) — the garden's accounts at other services (/social).
+tenant_scoped_router.include_router(tenant_social_router)
 # REQ-013 §2.3a — read-only preview of what a diary entry's environment snapshot
 # would contain (/plant-instances/{key}/environment). Called before an entry
 # exists, so it hangs off the plant rather than off the diary prefix.

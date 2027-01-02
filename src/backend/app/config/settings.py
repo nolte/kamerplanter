@@ -491,6 +491,21 @@ class Settings(BaseSettings):
     #: the deployment mode decides (:meth:`public_profiles_enabled`). Turned off and on again, no profile comes back by
     #: itself: each garden chooses the level anew (``PublicProfileSwitch``).
     social_public_profiles_enabled: bool | None = None
+    #: REQ-055 PS-NFR-010 (F-46) — accounts at other services that are linked to a plant or a garden. Needs a key
+    #: (``SOCIAL_FERNET_KEY`` or ``FERNET_KEY``): without one the backend and the worker refuse to start, whatever
+    #: ``ALLOW_INSECURE_DEFAULTS`` says (PS-NFR-011).
+    social_enabled: bool = False
+    #: Which services are offered, comma-separated. One this version does not know is not offered.
+    social_providers: str = "mastodon"
+    #: REQ-055 PS-SEC-039 — a key of its own for the secrets of linked accounts. Empty: one derived from
+    #: ``FERNET_KEY``. Several, comma-separated, during a change of key: the first encrypts, all of them open.
+    social_fernet_key: str = ""
+    #: REQ-055 PS-MAS-010 — servers of other services, by name, comma-separated; each name stands for its subdomains
+    #: too. Only these may be linked (empty: all), and never those of the second list.
+    social_instance_allowlist: str = ""
+    social_instance_denylist: str = ""
+    #: Whether such a server may have an address of a private network.
+    social_allow_private_instances: bool = False
     #: REQ-055 PS-SEC-010 — reads of public pages and their data together: for each sender (an IPv6 network of 64 bits
     #: is one sender), and for the whole installation.
     social_public_rate_limit: str = "60/minute"

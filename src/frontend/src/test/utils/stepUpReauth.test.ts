@@ -83,6 +83,8 @@ describe('stepUpReauth storage (#1815)', () => {
       'plant_identity_moderation',
       'provider_unlink',
       'service_account_change',
+      'social_connection_create',
+      'social_connection_disconnect',
       'tenant_deletion',
       'tenant_erasure_cancel',
       'tenant_export',

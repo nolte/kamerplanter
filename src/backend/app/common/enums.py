@@ -2910,6 +2910,42 @@ class SocialAuditAction(StrEnum):
     POLICY_CHANGED = "policy.changed"
     #: The platform admin blocked a profile or lifted the block; ``details.operator_reason`` says why.
     OPERATOR_SUSPEND = "operator.suspend"
+    CONNECTION_CREATED = "connection.created"
+    CONNECTION_PAUSED = "connection.paused"
+    CONNECTION_RESUMED = "connection.resumed"
+    CONNECTION_REVOKED = "connection.revoked"
+
+
+class SocialConnectionScope(StrEnum):
+    """REQ-055 §12.1 — whose account it is: one plant's, or the whole garden's."""
+
+    IDENTITY = "identity"
+    TENANT = "tenant"
+
+
+class SocialConnectionStatus(StrEnum):
+    """REQ-055 PS-MAS-025."""
+
+    PENDING_CONFIRMATION = "pending_confirmation"
+    PENDING = "pending"
+    ACTIVE = "active"
+    PAUSED = "paused"
+    ERROR = "error"
+    SUSPENDED_REMOTE = "suspended_remote"
+    REVOKED_REMOTE = "revoked_remote"
+    REVOKED = "revoked"
+
+
+class SocialConnectionReason(StrEnum):
+    """REQ-055 PS-MAS-024, PS-MAS-025 — why a connection has its status."""
+
+    USER = "user"
+    OWNER_LEFT = "owner_left"
+    OWNER_WITHDREW_CONSENT = "owner_withdrew_consent"
+    OPERATOR = "operator"
+    BOT_FLAG_REQUIRED = "bot_flag_required"
+    #: Disconnected here, but the service was not told: the person withdraws the permission there.
+    REMOTE_REVOKE_FAILED = "remote_revoke_failed"
 
 
 class SocialActorKind(StrEnum):

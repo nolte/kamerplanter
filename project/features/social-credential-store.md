@@ -1,7 +1,7 @@
 ---
 id: F-46
 title: Zugangsdaten für verknüpfte Konten
-status: ready
+status: in_progress
 roadmap_item: R-25
 sprint: 16
 created: 2026-12-26
@@ -171,16 +171,14 @@ Vermerk `disclosure_gap`. Im Code hält dieser Vermerk die ganze Quelle zurück
 (`privacy.py:429-433`); Kontoname und Server fielen damit aus der Auskunft.
 Der Test-Hook nutzt deshalb die Auswahl einzelner Felder und einen Hinweis.
 
-**Spec-Nachzug offen (R-25).** Stellen, an denen REQ-055 oder der MT-Audit
-sich selbst oder dem Code widersprechen; sie sind nicht geändert:
+**Spec-Nachzug (R-25).** Mit REQ-055 v1.25 erledigt: `disclosure_gap` in
+PS-PRI-051 (siehe oben); die überholte Berechtigung „Technik“ steht bei MT-047
+im Audit vermerkt. Offen, weil sie anderen Features gehören:
 
-- MT-047 nennt den Verwaltungsbereich „Technik“ als Berechtigung; überholt durch die Betreiberentscheidung vom 2026-11-27.
-- PS-PRI-051 verlangt `disclosure_gap`, das im Code die ganze Quelle zurückhält (siehe oben).
 - PS-MAS-025 kennt acht Zustände einer Verknüpfung, PS-UX-007 nur sieben Anzeigetexte; für `error` und `revoked_remote` fehlt ein Text (F-48).
 - Die Rückkehr-Route (§23.5, `…/social/connections/{key}?result=…`) und die Seite der App (§25.2, `/social/konten`) sind verschieden benannt (F-47, F-48).
 - PS-SOC-004a sagt nicht, was „erst fragen“ ohne verknüpftes Konto bedeutet (F-44).
 - §27 und PS-ACC-079 beschreiben den Wochenrückblick schon ohne Mastodon auf dem Profil, §37 legt ihn in Welle 3.
-- Die Aufbewahrungstabelle R-28 bis R-37 hat keine Zeile für die Tageszahlen der Aufrufe (F-45).
 
 **Vom Lauf nicht geprüft.** Der Rumpf von `ErasureEngine` und
 `TenantErasureEngine`, `scripts/check_privacy_inventory.py`,

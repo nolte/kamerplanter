@@ -53,7 +53,7 @@ def link_url_error(url: str) -> str | None:
         return "A link must not contain a user name."
     if port == 0:
         return "This is not a valid address."
-    host = _ascii_host(parts.hostname)
+    host = ascii_host(parts.hostname)
     labels = host.split(".") if host else []
     if len(labels) < 2 or not all(map(_LABEL.fullmatch, labels)) or not _TOP_LEVEL.fullmatch(labels[-1]):
         return "A link needs the full name of a website, not an IP address or the name of a device."
@@ -62,7 +62,7 @@ def link_url_error(url: str) -> str | None:
     return None
 
 
-def _ascii_host(host: str) -> str | None:
+def ascii_host(host: str) -> str | None:
     """The name as a browser looks it up; a name with letters beyond ASCII is allowed (IDN).
 
     Browsers fold a host by UTS 46, which turns many characters into ASCII: a segmented digit one, letters in boxes.

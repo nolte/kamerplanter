@@ -110,6 +110,7 @@ OPENAPI_TAGS: list[dict[str, str]] = [
         "description": "Diary entries of a single plant instance, run-independent (REQ-013 §4.7, REQ-050).",
     },
     {"name": "plant-identity", "description": "The profile a garden gives one of its plants (REQ-055 §9)."},
+    {"name": "social", "description": "The accounts a garden has linked at other services (REQ-055 §12)."},
     {"name": "plant-instances", "description": "Individual plant instances and their lifecycle."},
     {"name": "plant-photos", "description": "Plant photo gallery (NFR-013)."},
     {"name": "plant-timeline", "description": "What happened to a plant, newest first, read-only (REQ-055 §10)."},

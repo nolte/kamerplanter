@@ -42,6 +42,7 @@ from app.common.log_privacy import loggable_path, redact_text_in_flight, registe
 from app.common.middleware import request_id_middleware
 from app.common.public_paths import PublicPathCredentialsMiddleware, is_public_path
 from app.common.rate_limit import rate_limit_exceeded_with_retry_after
+from app.common.social_key_gate import refuse_linked_accounts_without_a_key
 from app.config.constants import (
     DEFAULT_ARANGODB_PASSWORD,
     DEFAULT_JWT_SECRET_KEY,
@@ -144,9 +145,12 @@ def enforce_default_secret_gate() -> list[str]:
         The names of the secrets that are still defaults (empty when none are).
 
     Raises:
-        SystemExit: A secret is a default and the flag is off. ``SystemExit``, not
-            an ``Exception``, so the server process ends instead of serving.
+        SystemExit: A secret is a default and the flag is off, or linked accounts
+            are on without a key, which the flag does not relax (REQ-055
+            PS-NFR-011). ``SystemExit``, not an ``Exception``, so the server
+            process ends instead of serving.
     """
+    refuse_linked_accounts_without_a_key()
     insecure = insecure_default_secrets()
     if not insecure:
         return insecure

@@ -257,6 +257,10 @@ class TenantExportEngine:
         ),
         "ai_provider_configs": _SECRET,
         "inventree_connections": _SECRET,
+        "social_connections": (
+            "linked accounts: each row is the permission of a person at another service, given to this installation; "
+            "the accounts are linked anew (REQ-055 PS-PRI-053)"
+        ),
         "inventree_references": "links to parts of the InvenTree instance the (not exported) connection points at",
         "stock_transactions": "the push queue of the (not exported) InvenTree connection",
         "api_keys": "API keys and their hashes are credentials (§8.3)",

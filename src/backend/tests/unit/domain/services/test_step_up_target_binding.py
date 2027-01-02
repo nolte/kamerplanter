@@ -15,7 +15,14 @@ from unittest.mock import MagicMock
 import pytest
 
 from app.common.enums import AdminScope, TenantRole
-from app.common.exceptions import DuplicateError, ForbiddenError, NotFoundError, UnauthorizedError, ValidationError
+from app.common.exceptions import (
+    DuplicateError,
+    ForbiddenError,
+    KamerplanterError,
+    NotFoundError,
+    UnauthorizedError,
+    ValidationError,
+)
 from app.data_access.external.step_up_code_store import MemoryStepUpCodeStore
 from app.data_access.external.step_up_throttle import MemoryStepUpThrottleStore
 from app.domain.models.auth import AuthProvider
@@ -528,3 +535,44 @@ def test_a_grower_and_a_former_lead_obtain_no_factor_for_a_profile() -> None:
     _member(world, TenantRole.LEAD, is_active=False)
     with pytest.raises(NotFoundError):
         world.authorize("plant_identity_deletion", "pi-1")
+
+
+# ── F-46: a linked account ───────────────────────────────────────────────────
+
+
+def _garden_account(world: _World, tenant_key: str | None = "t-1") -> None:
+    world.policy._garden_account_tenant = lambda key: tenant_key if key == "c-1" else None
+
+
+@pytest.mark.parametrize(
+    ("action", "target"), [("social_connection_create", "t-1"), ("social_connection_disconnect", "c-1")]
+)
+def test_only_a_lead_obtains_a_factor_for_an_account_of_the_garden(action: str, target: str) -> None:
+    world = _World()
+    _garden_account(world)
+    _member(world, TenantRole.LEAD)
+    world.authorize(action, target)
+    _member(world, TenantRole.GROWER)
+    with pytest.raises(ForbiddenError):
+        world.authorize(action, target)
+    _member(world, TenantRole.LEAD, is_active=False)
+    with pytest.raises(KamerplanterError) as refused:
+        world.authorize(action, target)
+    assert refused.value.status_code == 404
+
+
+@pytest.mark.parametrize(
+    ("action", "target"),
+    [
+        ("social_connection_create", "t-2"),
+        ("social_connection_disconnect", "c-1"),
+        ("social_connection_disconnect", "c-9"),
+    ],
+)
+def test_another_garden_or_its_account_obtains_no_factor_and_says_so_of_nothing(action: str, target: str) -> None:
+    world = _World()
+    _garden_account(world, "t-2")
+    _member(world, TenantRole.LEAD)
+    with pytest.raises(KamerplanterError) as refused:
+        world.authorize(action, target)
+    assert refused.value.status_code == 404

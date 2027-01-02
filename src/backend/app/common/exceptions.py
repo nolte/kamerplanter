@@ -349,6 +349,78 @@ class IdentityMissingError(PlanError):
         super().__init__("identity.not_found", "This plant has no profile.", status_code=404)
 
 
+class ConnectionMissingError(PlanError):
+    """404 ``connection.not_found``: also for one of another garden or another plant (REQ-055 PS-SEC-034)."""
+
+    def __init__(self) -> None:
+        super().__init__("connection.not_found", "This linked account does not exist.", status_code=404)
+
+
+class ConnectionExistsError(PlanError):
+    """409 ``connection.already_exists``: the plant has an account at this service (REQ-055 §22.5)."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            "connection.already_exists", "This plant already has an account at this service.", status_code=409
+        )
+
+
+class ConnectionEndedError(PlanError):
+    """409 ``connection.revoked``: the account was disconnected; its permission is gone (REQ-055 PS-MAS-024)."""
+
+    def __init__(self) -> None:
+        super().__init__("connection.revoked", "This account was disconnected. Link it again.", status_code=409)
+
+
+class ConnectionInvalidTransitionError(PlanError):
+    """422 ``connection.invalid_transition``: a step that does not exist from here (REQ-055 PS-MAS-025)."""
+
+    def __init__(self, status: str) -> None:
+        super().__init__(
+            "connection.invalid_transition",
+            "This account cannot be paused or continued in the state it is in.",
+            status_code=422,
+            field="status",
+            status=status,
+        )
+
+
+class ConnectionInstanceInvalidError(PlanError):
+    """422 ``connection.instance_invalid_url``: no server an account may be linked at (REQ-055 PS-MAS-010)."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            "connection.instance_invalid_url",
+            "This is not the address of a server that can be reached from the internet over an encrypted connection.",
+            status_code=422,
+            field="instance_domain",
+        )
+
+
+class ConnectionInstanceBlockedError(PlanError):
+    """422 ``connection.instance_blocked``: the operator does not allow this server (REQ-055 PS-MAS-010)."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            "connection.instance_blocked",
+            "The operator of this installation does not allow accounts at this server.",
+            status_code=422,
+            field="instance_domain",
+        )
+
+
+class ConnectionInstanceUnreachableError(PlanError):
+    """502 ``connection.instance_unreachable``: the server did not answer as one of its kind (REQ-055 §23.7)."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            "connection.instance_unreachable",
+            "The server of this account did not answer. Please try again later.",
+            status_code=502,
+            field="instance_domain",
+        )
+
+
 class PlantEventMissingError(PlanError):
     """404 ``event.not_found``: this plant of this garden has no such event, whoever else may have it (PS-SEC-034)."""
 

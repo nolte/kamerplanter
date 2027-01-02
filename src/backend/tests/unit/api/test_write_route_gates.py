@@ -411,6 +411,15 @@ _INTENTIONAL_PERSISTING_READS: dict[str, tuple[str, frozenset[str]]] = {
                 # takes back what was released of its plant's events.
                 "module-level query write _TAKE_BACK_RELEASES in "
                 "app.data_access.arango.plant_identity_lifecycle::_take_back_releases",
+                # REQ-055 PS-MAS-024 (F-46) — the same path once more: a profile that ends takes the account linked to
+                # it along, whose permission is overwritten, and that is audited.
+                "txn.collection(col.SOCIAL_CONNECTIONS).replace() in "
+                "app.data_access.arango.social_connection_lifecycle::store_connection_change",
+                "txn.collection(col.SOCIAL_AUDIT_EVENTS).insert() in "
+                "app.data_access.arango.social_connection_lifecycle::write_connection_audit",
+                # The same end for a linked account whose document cannot be read any more.
+                "txn.collection(col.SOCIAL_CONNECTIONS).update() in "
+                "app.data_access.arango.social_connection_lifecycle::_end_unreadable",
             }
         ),
     ),
@@ -891,6 +900,10 @@ _NOT_AUTHORISATION: dict[str, str] = {
     # which is what made the inconsistency visible.
     "get_mcp_authenticator": "constructs the authenticator; the handler's authenticate() call is the refusal",
     "get_mcp_session_store": "infrastructure",
+    "_require_linked_accounts": (
+        "operator feature flag (REQ-055 §27, F-46): 404 while linked accounts are off, authorises nobody when on; the "
+        "gate is the route's `require_permission`"
+    ),
 }
 
 #: Substrings that make a dependency name "auth-shaped" for the classification
@@ -2559,7 +2572,8 @@ def control_dict_loop(repos: dict[str, InventedRepository]):
 #: the resolver's injected ``_own_name`` in ``_missing_plan``, ``startswith`` on a word in ``spoken``, ``append`` on the
 #: list of results in ``generate_shared_plans``, ``dict.fromkeys`` over the plan names, ``model_copy`` in ``_counted``.
 #: 2392 -> 2404 (F-42): twelve more, listed in `test_the_unresolved_receiver_count_does_not_grow`.
-_GENUINE_UNRESOLVED_CEILING = 2404
+#: 2404 -> 2415 (F-46): eleven more, listed there too.
+_GENUINE_UNRESOLVED_CEILING = 2415
 
 
 class TestTheDetectorTypesWhatIsWrittenDown:
@@ -3958,6 +3972,13 @@ class TestPersistingReadsAreSweptLikeWrites:
         ask something: three times the settings, ``encode``, ``isprintable``, and two injected questions (the switch's
         period, whether a profile exists). Two pass an ASGI request on, two are ``get`` on a stored address entry. One
         writes, behind an injected ``Callable``: the erasure of a garden locks its addresses; that route is gated.
+
+        Raised by 11 on 2027-01-02 (F-46), without headroom: 2403 before, 2414 after. Seven are methods of values from
+        outside the tree: ``strip`` on a name or a key from the settings (3), ``pattern.sub``, ``decrypt`` of a
+        ``Fernet``, ``append`` and ``is_set`` in the closure that runs beside the request. That closure also calls
+        ``self._is_withdrawn``, which asks the service and writes nothing. One asks an injected question (which garden
+        an account belongs to), one is v0127's call of the index helper the start uses too. One writes, behind an
+        injected ``Callable``: the erasure of a garden ends its linked accounts; that route is gated.
         """
         assert genuine_unresolved_call_count() < _GENUINE_UNRESOLVED_CEILING, (
             f"{genuine_unresolved_call_count()} attribute calls resolve to no receiver type and no external "
