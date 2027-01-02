@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
@@ -41,8 +41,8 @@ interface EventVisibilityDialogProps {
   onClose: () => void;
   /** What is stored now. */
   onRead: (event: PlantTimelineEvent) => void;
-  /** The event or the profile is gone, or the profile is not what it was. */
-  onGone: () => void;
+  /** What the page shows may not be what is stored: read it again. */
+  onOutdated: () => void;
 }
 
 /** Who may see one event of a plant (PS-EVT-005, F-44). Mounted while open. */
@@ -52,7 +52,7 @@ export default function EventVisibilityDialog({
   identity,
   onClose,
   onRead,
-  onGone,
+  onOutdated,
 }: EventVisibilityDialogProps) {
   const { t } = useTranslation();
   const notification = useNotification();
@@ -65,21 +65,34 @@ export default function EventVisibilityDialog({
   /** i18n key of what has to be said about the last attempt. */
   const [problemKey, setProblemKey] = useState<string | null>(null);
   const { leaving, question } = useDiscardQuestion(choice !== stored);
-  const cancel = () => leaving(onClose);
+  /** A change nobody answered may be stored, or still arrive. */
+  const isUncertain = useRef(false);
+  const cancel = () =>
+    leaving(() => {
+      onClose();
+      if (isUncertain.current) onOutdated();
+    });
 
-  // Only the single event says which of its texts are missing on the profile.
+  // The list may be older than this dialog, and only the single event says which texts are missing on the profile.
+  const isTouched = useRef(false);
+  const openedRead = useRef<AbortController | null>(null);
   const eventKey = event.key;
   useEffect(() => {
     const request = new AbortController();
+    openedRead.current = request;
     getPlantTimelineEvent(plantInstanceKey, eventKey, request.signal).then(
       (found) => {
-        if (!request.signal.aborted) setWithheld(found.withheld_texts);
+        if (request.signal.aborted) return;
+        onRead(found);
+        setWithheld(found.withheld_texts);
+        setStored(choiceOf(found));
+        if (!isTouched.current) setChoice(choiceOf(found));
       },
       // Saving says what is wrong, if anything is.
       () => undefined,
     );
     return () => request.abort();
-  }, [plantInstanceKey, eventKey]);
+  }, [plantInstanceKey, eventKey, onRead]);
 
   const missing = (fields: string[]) =>
     t(`${TEXTS}.withheld`, { fields: fields.map((field) => t(textFieldKey(field))).join(', ') });
@@ -98,6 +111,7 @@ export default function EventVisibilityDialog({
   };
   /** Nobody knows whether it was saved: what is stored decides. */
   const lookUp = async () => {
+    isUncertain.current = true;
     try {
       const found = await getPlantTimelineEvent(plantInstanceKey, eventKey);
       if (choiceOf(found) === choice) {
@@ -116,6 +130,7 @@ export default function EventVisibilityDialog({
   };
 
   const save = async () => {
+    openedRead.current?.abort();
     setSaving(true);
     setProblemKey(null);
     try {
@@ -143,7 +158,7 @@ export default function EventVisibilityDialog({
       if (isConflict || isProfileMissing(error) || code === 'event.not_found') {
         notification.error(t(isConflict ? `${TEXTS}.conflict` : `${TEXTS}.gone`));
         onClose();
-        onGone();
+        onOutdated();
         return;
       }
       setProblemKey(profileErrorKey(error));
@@ -177,7 +192,10 @@ export default function EventVisibilityDialog({
           <RadioGroup
             aria-labelledby={titleId}
             value={choice}
-            onChange={(_, next) => setChoice(next as Choice)}
+            onChange={(_, next) => {
+              isTouched.current = true;
+              setChoice(next as Choice);
+            }}
           >
             {CHOICES.map((option) => (
               <Box key={option} sx={{ py: 0.5 }}>

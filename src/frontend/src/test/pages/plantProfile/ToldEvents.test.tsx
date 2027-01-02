@@ -367,6 +367,48 @@ describe('the events of the preview', () => {
     await screen.findByTestId('public-event-a');
   });
 
+  it('do not stay with a withdrawn one when somebody asks for older ones meanwhile', async () => {
+    const world = serveProfile({ stored: SHARED, eventPages: [[item('a')], [item('b')]] });
+    const user = await open();
+    await screen.findByTestId('public-event-a');
+    let answer: () => void = () => undefined;
+    const waiting = new Promise<void>((resolve) => (answer = resolve));
+    let isRefreshing = false;
+    server.use(
+      http.get(`${BASE}/preview/events`, async ({ request }) => {
+        if (new URL(request.url).searchParams.has('cursor')) return undefined;
+        isRefreshing = true;
+        await waiting;
+        return undefined;
+      }),
+    );
+    world.eventPages = [[item('c')], [item('d')]];
+    await user.click(within(screen.getByTestId('policy-own-actions')).getByRole('switch'));
+    await waitFor(() => expect(isRefreshing).toBe(true));
+    await user.click(screen.getByTestId('public-events-more'));
+    answer();
+    await screen.findByTestId('public-event-c');
+    expect(screen.queryByTestId('public-event-a')).toBeNull();
+    await user.click(screen.getByTestId('public-events-more'));
+    await screen.findByTestId('public-event-d');
+  });
+
+  it('are read again after looking again at the rules', async () => {
+    const world = serveProfile({ stored: SHARED });
+    let isDown = true;
+    server.use(http.get(`${BASE}/policy`, () => (isDown ? NO_ANSWER() : undefined)));
+    const user = userEvent.setup();
+    renderWithProviders(<PlantIdentityTab plantInstanceKey="plant-1" />, {
+      store: storeAs('grower'),
+    });
+    await screen.findByTestId('public-events-empty');
+    await user.click(await screen.findByTestId('policy-look-again'));
+    isDown = false;
+    world.eventPages = [[item('a')]];
+    await user.click(await screen.findByTestId('policy-look-again'));
+    await screen.findByTestId('public-event-a');
+  });
+
   it('are not shown where the profile itself has no public view', async () => {
     serveProfile({
       stored: identity({ status: 'suspended' }),

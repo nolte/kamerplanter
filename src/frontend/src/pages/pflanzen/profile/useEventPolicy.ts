@@ -61,6 +61,8 @@ export function useEventPolicy(
 
   const save = useCallback(
     async (send: () => Promise<EventPolicy>): Promise<boolean> => {
+      // What is being read now was stored before this change.
+      beginLoad();
       try {
         setSaved(await send());
         setIsLookedUp(false);
@@ -80,7 +82,7 @@ export function useEventPolicy(
         setVersion((count) => count + 1);
       }
     },
-    [load, reportFailure],
+    [beginLoad, load, reportFailure],
   );
 
   const run = useCallback(async (action: () => Promise<boolean>) => {
@@ -117,6 +119,10 @@ export function useEventPolicy(
     [plantInstanceKey, run, save],
   );
 
+  const reload = useCallback(() => {
+    void load().then(() => setVersion((count) => count + 1));
+  }, [load]);
+
   return useMemo(
     () => ({
       policy: saved && wanted ? { ...saved, ...wanted } : saved,
@@ -127,8 +133,8 @@ export function useEventPolicy(
       version,
       change,
       reset,
-      reload: () => void load(),
+      reload,
     }),
-    [saved, wanted, failed, isSaving, isSaved, isLookedUp, version, change, reset, load],
+    [saved, wanted, failed, isSaving, isSaved, isLookedUp, version, change, reset, reload],
   );
 }

@@ -121,6 +121,18 @@ export default function PlantTimelineTab({ plantInstanceKey, readOnly = false }:
     }
   };
 
+  const replaceEvent = useCallback(
+    (read: PlantTimelineEvent) =>
+      setEvents((shown) => shown.map((event) => (event.key === read.key ? read : event))),
+    [],
+  );
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  /** Counts the times the list was read again after a choice: the row the focus came from may be gone. */
+  const [rereads, setRereads] = useState(0);
+  useEffect(() => {
+    if (rereads > 0) headingRef.current?.focus();
+  }, [rereads]);
+
   // The button that loaded the last page is gone; keep the keyboard where the list goes on.
   const pagedRef = useRef(false);
   useEffect(() => {
@@ -152,7 +164,13 @@ export default function PlantTimelineTab({ plantInstanceKey, readOnly = false }:
         sx={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: 2, mb: 2 }}
       >
         <Box sx={{ flex: '1 1 260px' }}>
-          <Typography component="h2" variant="subtitle1" sx={{ fontWeight: 600 }}>
+          <Typography
+            ref={headingRef}
+            tabIndex={-1}
+            component="h2"
+            variant="subtitle1"
+            sx={{ fontWeight: 600, outline: 'none' }}
+          >
             {t('pages.plantTimeline.sectionTitle')}
           </Typography>
           <Typography variant="body2" color="text.secondary">
@@ -259,10 +277,9 @@ export default function PlantTimelineTab({ plantInstanceKey, readOnly = false }:
           event={choosing}
           identity={identity}
           onClose={() => setChoosing(null)}
-          onRead={(read) =>
-            setEvents((shown) => shown.map((event) => (event.key === read.key ? read : event)))
-          }
-          onGone={() => {
+          onRead={replaceEvent}
+          onOutdated={() => {
+            setRereads((count) => count + 1);
             void loadProfile();
             void load();
           }}

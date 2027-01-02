@@ -97,6 +97,21 @@ async function choose(user: User, choice: 'rule' | 'public' | 'internal') {
   await user.click(screen.getByTestId('event-visibility-save'));
 }
 
+const SHOWN = event({
+  visibility: 'public',
+  visibility_set_by_hand: true,
+  effective_visibility: 'public',
+});
+const heading = () => screen.getByRole('heading', { name: 'Was mit dieser Pflanze passiert ist' });
+/** Closes the choice, and says yes when it asks whether to leave something unsaved. */
+async function close(user: User) {
+  const dialog = screen.getByTestId('event-visibility-dialog');
+  await user.click(within(dialog).getByRole('button', { name: 'Abbrechen' }));
+  const leave = screen.queryByTestId('confirm-dialog-confirm');
+  if (leave) await user.click(leave);
+  await waitFor(() => expect(screen.queryByTestId('event-visibility-dialog')).toBeNull());
+}
+
 beforeEach(async () => {
   await i18n.changeLanguage('de');
 });
@@ -187,6 +202,41 @@ describe('choosing for one event', () => {
     expect(world.sent).toEqual([{ visibility: 'public', confirm_hints: [] }]);
     expect(status()).toHaveTextContent('Auf dem Profil');
     await waitFor(() => expect(status()).toHaveFocus());
+  });
+
+  it('starts from what is stored now, not from what the list said a while ago', async () => {
+    const world = serve(event());
+    const user = await open();
+    await button();
+    world.stored = SHOWN;
+    await user.click(status());
+    const isChosen = (choice: string) =>
+      within(screen.getByTestId(`event-visibility-${choice}`)).getByRole('radio');
+    await screen.findByTestId('event-visibility-dialog');
+    await waitFor(() => expect(isChosen('public')).toBeChecked());
+    await close(user);
+    expect(status()).toHaveTextContent('Auf dem Profil');
+  });
+
+  it('keeps what somebody chose before the stored level was there', async () => {
+    const world = serve(event());
+    let answer: () => void = () => undefined;
+    const waiting = new Promise<void>((resolve) => (answer = resolve));
+    server.use(
+      http.get(ONE, async () => {
+        await waiting;
+        return HttpResponse.json({ ...SHOWN, withheld_texts: ['title'] });
+      }),
+    );
+    const user = await open();
+    await user.click(await button());
+    const internal = within(await screen.findByTestId('event-visibility-internal'));
+    await user.click(internal.getByRole('radio'));
+    answer();
+    await waitFor(() => expect(status()).toHaveTextContent('Auf dem Profil'));
+    expect(internal.getByRole('radio')).toBeChecked();
+    await user.click(screen.getByTestId('event-visibility-save'));
+    await waitFor(() => expect(world.sent.map((sent) => sent.visibility)).toEqual(['internal']));
   });
 
   it('goes back to the rule', async () => {
@@ -323,13 +373,29 @@ describe('a choice that fails', () => {
   });
 
   it('claims nothing when it cannot look either', async () => {
-    serve(event());
+    const world = serve(event());
     server.use(http.patch(ONE, NO_ANSWER), http.get(ONE, NO_ANSWER));
     const user = await open();
     await choose(user, 'public');
     expect(await screen.findByTestId('event-visibility-problem')).toHaveTextContent(
       'Wir wissen nicht, ob das gespeichert wurde.',
     );
+    // It was stored after all: closing must not leave "Nicht gezeigt" on a row others can see.
+    world.stored = SHOWN;
+    await close(user);
+    await waitFor(() => expect(status()).toHaveTextContent('Auf dem Profil'));
+    await waitFor(() => expect(heading()).toHaveFocus());
+  });
+
+  it('reads the list again after closing when the change may still arrive', async () => {
+    const world = serve(event());
+    server.use(http.patch(ONE, NO_ANSWER));
+    const user = await open();
+    await choose(user, 'public');
+    await screen.findByText(/Gespeichert ist, was hier gewählt ist/);
+    world.stored = SHOWN;
+    await close(user);
+    await waitFor(() => expect(status()).toHaveTextContent('Auf dem Profil'));
   });
 
   it('asks nothing about texts when the profile changed meanwhile, reads again, and can be tried again', async () => {
@@ -349,6 +415,7 @@ describe('a choice that fails', () => {
     await waitFor(() => expect(screen.queryByTestId('event-visibility-dialog')).toBeNull());
     await waitFor(() => expect(reads).toBe(1));
     server.events.removeAllListeners();
+    await waitFor(() => expect(heading()).toHaveFocus());
     await choose(user, 'public');
     await waitFor(() => expect(status()).toHaveTextContent('Auf dem Profil'));
     expect(world.sent).toHaveLength(2);
@@ -373,5 +440,6 @@ describe('a choice that fails', () => {
       await screen.findByText('Den Eintrag oder das Profil gibt es nicht mehr.'),
     ).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByTestId('timeline-item-e1')).toBeNull());
+    await waitFor(() => expect(heading()).toHaveFocus());
   });
 });

@@ -38,7 +38,7 @@ export default function PlantEventList<T>({
   const titleId = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const endRef = useRef<HTMLParagraphElement>(null);
-  const { items, hasMore, isLoadingMore, failed } = pages;
+  const { items, hasMore, isLoadingMore, isLoadingFirst, failed } = pages;
 
   // The button somebody pressed is gone with its answer: the keyboard goes on where the events are.
   const pressed = useRef<'retry' | 'more' | null>(null);
@@ -102,12 +102,13 @@ export default function PlantEventList<T>({
       {(failed === 'first' || hasMore) && (
         <Button
           onClick={() => {
+            if (isLoadingFirst) return;
             pressed.current = failed === 'first' ? 'retry' : 'more';
             if (failed === 'first') pages.retry();
             else pages.loadMore();
           }}
           // Not `disabled`: that would take the focus away from the button.
-          aria-disabled={isLoadingMore}
+          aria-disabled={isLoadingMore || isLoadingFirst}
           aria-busy={isLoadingMore}
           startIcon={
             isLoadingMore ? <CircularProgress size={16} color="inherit" aria-hidden /> : undefined

@@ -11,6 +11,8 @@ export interface EventPages<T> {
   items: T[] | null;
   hasMore: boolean;
   isLoadingMore: boolean;
+  /** The first page is being read, also again while an older answer is still shown: nothing continues from that one. */
+  isLoadingFirst: boolean;
   /** Which request failed last. What is on the page stays there when it was about older ones. */
   failed: 'first' | 'more' | null;
   /** From the start again. */
@@ -28,12 +30,14 @@ export function useEventPages<T>(
   const [cursor, setCursor] = useState<string | null>(null);
   const [failed, setFailed] = useState<EventPages<T>['failed']>(null);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
+  const [isLoadingFirst, setIsLoadingFirst] = useState(true);
 
   const load = useCallback(
     async (from: string | null) => {
       const ticket = beginLoad();
       setFailed(null);
       setIsLoadingMore(from !== null);
+      setIsLoadingFirst(from === null);
       try {
         const page = await loadPage(from ?? undefined, ticket.signal);
         if (!ticket.isCurrent()) return;
@@ -46,6 +50,7 @@ export function useEventPages<T>(
         setFailed(from === null ? 'first' : 'more');
       }
       setIsLoadingMore(false);
+      setIsLoadingFirst(false);
     },
     [beginLoad, loadPage],
   );
@@ -59,12 +64,13 @@ export function useEventPages<T>(
       items,
       hasMore: cursor !== null,
       isLoadingMore,
+      isLoadingFirst,
       failed,
       retry: () => void load(null),
       loadMore: () => {
-        if (cursor !== null && !isLoadingMore) void load(cursor);
+        if (cursor !== null && !isLoadingMore && !isLoadingFirst) void load(cursor);
       },
     }),
-    [items, cursor, isLoadingMore, failed, load],
+    [items, cursor, isLoadingMore, isLoadingFirst, failed, load],
   );
 }
