@@ -36,6 +36,8 @@ interface ImageCapturePanelProps {
    * shows something else (a whole bed) turns them off. Default on.
    */
   photoTips?: boolean;
+  /** A photo taken before the panel was there: it is prepared like one chosen here. */
+  initialFile?: File;
 }
 
 /**
@@ -60,6 +62,7 @@ export default function ImageCapturePanel({
   level,
   normalizeOptions,
   photoTips = true,
+  initialFile,
 }: ImageCapturePanelProps) {
   const { t } = useTranslation();
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -86,6 +89,13 @@ export default function ImageCapturePanel({
     },
     [onImageReady, t, normalizeOptions],
   );
+
+  const takenBefore = useRef<File | undefined>(undefined);
+  useEffect(() => {
+    if (!initialFile || takenBefore.current === initialFile) return;
+    takenBefore.current = initialFile;
+    void handleFile(initialFile);
+  }, [initialFile, handleFile]);
 
   const handleWebcamShot = useCallback(async () => {
     setProcessing(true);

@@ -54,6 +54,8 @@ Klicke im Tab „Fotos" auf **Foto hinzufügen**. Es öffnet sich ein Dialog mit
 
 Nach dem Upload erscheint das Foto sofort in der Galerie. Das System erstellt automatisch kleinere Vorschauversionen des Bildes — dieser Vorgang läuft im Hintergrund und dauert nur wenige Sekunden.
 
+Hat die Pflanze ein [Profil](plant-profiles.md#foto-zum-profil), steht über der Galerie, ob das neue Foto dort zu sehen ist, und du kannst das gleich ändern.
+
 !!! note "Datenschutz: EXIF-Daten"
     Beim Hochladen werden **alle EXIF-Metadaten entfernt** — dazu gehören GPS-Koordinaten, Kameramodell und Aufnahmezeitpunkt. Dein Standort und dein Gerät sind nicht mit dem gespeicherten Foto verknüpft. Mehr zum Umgang mit Fotos bei der Kontolöschung: [Datenschutz (DSGVO) — Fotos und Anhänge](privacy.md#fotos-und-anhange-object-storage).
 

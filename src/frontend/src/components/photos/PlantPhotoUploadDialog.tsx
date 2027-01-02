@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import Dialog from '@mui/material/Dialog';
 import DialogTitle from '@mui/material/DialogTitle';
@@ -18,7 +18,7 @@ import CloudUploadIcon from '@mui/icons-material/CloudUpload';
 import ImageCapturePanel from '@/components/identification/ImageCapturePanel';
 import { useExpertiseLevel } from '@/hooks/useExpertiseLevel';
 import { GALLERY_MAX_EDGE, GALLERY_JPEG_QUALITY } from '@/utils/imageNormalization';
-import { uploadPlantPhoto } from '@/api/endpoints/plantPhotos';
+import { uploadPlantPhoto, type UploadedPlantPhoto } from '@/api/endpoints/plantPhotos';
 import { isApiError, isStateConflict, isStoredRecordInvalid, parseApiError } from '@/api/errors';
 
 const GALLERY_NORMALIZE_OPTIONS = { maxEdge: GALLERY_MAX_EDGE, quality: GALLERY_JPEG_QUALITY };
@@ -39,8 +39,14 @@ type PlantPhotoUploadDialogProps = UploadTarget & {
   title?: string;
   /** Maps a failed upload to a message before the generic ones (quota, size, forbidden); `null` falls through. */
   errorMessage?: (error: unknown) => string | null;
-  /** Called after a successful upload so the gallery can refresh. */
-  onUploaded: () => void;
+  /** Called after a successful upload so the gallery can refresh. Without a photo for a caller's own `upload`. */
+  onUploaded: (photo?: UploadedPlantPhoto) => void;
+  /** Taken already: the dialog starts with its preview. */
+  initialFile?: File;
+  /** What the button that sends the photo is called; defaults to "upload". */
+  confirmLabel?: string;
+  /** Shown below the preview. */
+  children?: ReactNode;
   /**
    * Minimum edge in px of the dialog's buttons (close, retake, cancel, upload); the garden plan's field
    * mode passes the kiosk target (64 px, REQ-053 GP-UX-020). Unset keeps the regular sizes.
@@ -73,6 +79,9 @@ export default function PlantPhotoUploadDialog({
   title,
   errorMessage,
   photoTips = true,
+  initialFile,
+  confirmLabel,
+  children,
 }: PlantPhotoUploadDialogProps) {
   const { t } = useTranslation();
   const theme = useTheme();
@@ -84,6 +93,8 @@ export default function PlantPhotoUploadDialog({
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** Somebody wants another photo than the one they came with. */
+  const [retaken, setRetaken] = useState(false);
 
   // Ref to the confirm button so we can focus it once a preview is ready
   // (UI-NFR-008 R-010: autofocus on the primary action when file is ready).
@@ -102,6 +113,7 @@ export default function PlantPhotoUploadDialog({
       });
       setUploading(false);
       setError(null);
+      setRetaken(false);
     };
   }, [open]);
 
@@ -119,6 +131,7 @@ export default function PlantPhotoUploadDialog({
   const handleRetake = useCallback(() => {
     setError(null);
     setFile(null);
+    setRetaken(true);
     setPreviewUrl((prev) => {
       if (prev) URL.revokeObjectURL(prev);
       return null;
@@ -130,9 +143,10 @@ export default function PlantPhotoUploadDialog({
     setUploading(true);
     setError(null);
     try {
+      let stored: UploadedPlantPhoto | undefined;
       if (upload) await upload(file);
-      else if (plantInstanceKey) await uploadPlantPhoto(plantInstanceKey, file);
-      onUploaded();
+      else if (plantInstanceKey) stored = await uploadPlantPhoto(plantInstanceKey, file);
+      onUploaded(stored);
       onClose();
     } catch (err) {
       const specific = errorMessage?.(err) ?? null;
@@ -202,6 +216,7 @@ export default function PlantPhotoUploadDialog({
             disabled={uploading}
             normalizeOptions={GALLERY_NORMALIZE_OPTIONS}
             photoTips={photoTips}
+            initialFile={retaken ? undefined : initialFile}
           />
         ) : (
           <Box sx={{ textAlign: 'center' }}>
@@ -220,10 +235,12 @@ export default function PlantPhotoUploadDialog({
               }}
               data-testid="plant-photo-upload-preview"
             />
-            {/* Contextual guidance when preview is shown (UI-NFR-008 R-038) */}
-            <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>
-              {t('pages.plantPhotos.previewHint')}
-            </Typography>
+            {/* Contextual guidance when preview is shown (UI-NFR-008 R-038); it names the usual button. */}
+            {confirmLabel === undefined && (
+              <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>
+                {t('pages.plantPhotos.previewHint')}
+              </Typography>
+            )}
             <Box sx={{ mt: 1.5 }}>
               <Button
                 startIcon={<ReplayIcon />}
@@ -235,6 +252,7 @@ export default function PlantPhotoUploadDialog({
                 {t('pages.plantPhotos.retake')}
               </Button>
             </Box>
+            {children && <Box sx={{ mt: 1, textAlign: 'start' }}>{children}</Box>}
           </Box>
         )}
 
@@ -272,7 +290,7 @@ export default function PlantPhotoUploadDialog({
           sx={{ minHeight: 44, ...targetSx }}
           data-testid="plant-photo-upload-confirm"
         >
-          {uploading ? t('pages.plantPhotos.uploading') : t('pages.plantPhotos.upload')}
+          {uploading ? t('pages.plantPhotos.uploading') : (confirmLabel ?? t('pages.plantPhotos.upload'))}
         </Button>
       </DialogActions>
     </Dialog>

@@ -9985,6 +9985,58 @@
         "changedMeanwhile": "Das Profil wurde inzwischen geändert oder gelöscht. Hier steht jetzt der neue Stand.",
         "limit": "In diesem Garten sind keine weiteren Profile möglich.",
         "tooMany": "Das waren viele Änderungen auf einmal. Warte kurz und versuche es noch einmal."
+      },
+      "extras": {
+        "views": {
+          "title": "Aufrufe",
+          "count_one": "Dein Profil wurde {{count}}-mal angesehen.",
+          "count_other": "Dein Profil wurde {{count}}-mal angesehen.",
+          "none": "Dein Profil wurde noch nicht angesehen.",
+          "help": "Auch Besuche aus deinem Garten zählen mit, also auch deine eigenen. Die Vorschau eines Links in WhatsApp und anderen Messengern zählt nicht. Über die Besucher wird nichts gespeichert.",
+          "resting": "Solange das Profil ruht, kommt nichts dazu."
+        },
+        "yearReview": {
+          "last": "Letztes ganzes Jahr",
+          "running": "Dieses Jahr bisher",
+          "none": "Noch gibt es nichts zu erzählen. Sobald du gießt, ein neues Blatt festhältst oder ein Foto machst, zählt es hier mit.",
+          "on": "Andere sehen auf dem Profil den Satz zum letzten ganzen Jahr, {{year}}. Das laufende Jahr bleibt in deinem Garten.",
+          "onUnseen": "Sobald andere das Profil sehen dürfen, steht dort der Satz zum letzten ganzen Jahr, {{year}}. Das laufende Jahr bleibt in deinem Garten.",
+          "onEmpty": "Das Profil zeigt nur das letzte ganze Jahr, und für {{year}} ist nichts festgehalten. Andere sehen deshalb noch keinen Rückblick. Das laufende Jahr bleibt in deinem Garten.",
+          "off": "Andere sehen davon nichts. Eingeschaltet zeigt das Profil nur das letzte ganze Jahr, {{year}}. Das laufende Jahr bleibt in deinem Garten."
+        },
+        "comparison": {
+          "intro": "Das älteste und das neueste Foto, das auf dem Profil zu sehen ist.",
+          "none": "Für den Vergleich braucht es zwei Fotos von verschiedenen Tagen, die auf dem Profil zu sehen sind.",
+          "noneUnseen": "Verglichen werden Fotos, die andere auf dem Profil sehen. Solange das Profil in deinem Garten bleibt, gibt es noch keinen Vergleich.",
+          "on": "Andere sehen die beiden Fotos mit ihrem Tag nebeneinander auf dem Profil.",
+          "onEmpty": "Sobald es zwei solche Fotos gibt, sehen andere sie nebeneinander auf dem Profil.",
+          "off": "Andere sehen den Vergleich nicht. Die Fotos selbst bleiben im Verlauf auf dem Profil."
+        },
+        "show": "Auf dem Profil zeigen",
+        "resting": "Das Profil ist pausiert, gesperrt oder ein Archiv. Solange gibt es keinen Jahresrückblick und keinen Vergleich von Fotos.",
+        "failed": "Das konnte gerade nicht geladen werden.",
+        "notChanged": "Auf dem Profil hat sich nichts geändert. Ändere hier die Texte und schalte danach noch einmal um."
+      },
+      "photo": {
+        "action": "Foto zum Profil",
+        "actionHelp": "{{name}} hat ein Profil, eine eigene Seite zum Zeigen. Mach ein Foto dafür.",
+        "show": "Zeigen",
+        "takeOff": "Nicht auf dem Profil zeigen",
+        "before": "Wer das Profil sehen darf, sieht dann auch dieses Foto. Schau vorher nach: Sind Fenster, Schilder oder Personen darauf?",
+        "altText": "Beschreibung für alle, die das Bild nicht sehen können: „{{text}}“. Kamerplanter bildet diesen Satz aus dem Namen auf dem Profil und der Pflanzenart.",
+        "queued": "Foto auf dem Gerät gespeichert. Es wird übertragen, sobald du online bist. Ob es dann auf dem Profil steht, siehst du im Verlauf.",
+        "shown": "Das Foto steht jetzt auch auf dem Profil dieser Pflanze. Das ist ihre eigene Seite: Wer sie sehen darf, sieht auch das Foto.",
+        "hidden": "Das Foto ist nur in deinem Garten zu sehen, nicht auf dem Profil dieser Pflanze. Willst du es dort zeigen?",
+        "unseen": "Das Foto ist in der Galerie. Das Profil dieser Pflanze sieht zurzeit nur dein Garten.",
+        "resting": "Das Foto ist in der Galerie. Auf dem Profil ist es gerade nicht zu sehen, weil das Profil pausiert, gesperrt oder ein Archiv ist.",
+        "date": "Das Foto ist in der Galerie. Auf dem Profil fehlt es, weil sein Tag verraten würde, was das Profil nicht zeigt: seit wann die Pflanze da ist oder wie lange sie gelebt hat.",
+        "unknown": "Das Foto ist in der Galerie. Ob es auch auf dem Profil steht, siehst du gleich im Verlauf.",
+        "toProfile": "Zum Profil",
+        "toTimeline": "Zum Verlauf",
+        "notSaved": "Es kam keine eindeutige Antwort, deshalb haben wir nachgesehen: So ist es jetzt gespeichert.",
+        "noAnswer": "Wir wissen nicht, ob das gespeichert wurde. Versuch es noch einmal, sobald die Verbindung steht.",
+        "conflict": "Es ist nichts gespeichert, weil sich gerade etwas geändert hat. Versuch es noch einmal.",
+        "textsFirst": "Es ist nichts gespeichert. Den Bildtext änderst du im Tab „Fotos“."
       }
     }
   },

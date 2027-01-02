@@ -23,6 +23,7 @@ import DiaryEntryDialog from '../diary/DiaryEntryDialog';
 import { isProfileMissing } from '../profile/profileErrors';
 import EventVisibilityDialog from './EventVisibilityDialog';
 import TimelineBackfill from './TimelineBackfill';
+import TimelineComparison from './TimelineComparison';
 import TimelineFilters from './TimelineFilters';
 import TimelineItem from './TimelineItem';
 import { groupEvents } from './timelineEvents';
@@ -121,11 +122,12 @@ export default function PlantTimelineTab({ plantInstanceKey, readOnly = false }:
     }
   };
 
-  const replaceEvent = useCallback(
-    (read: PlantTimelineEvent) =>
-      setEvents((shown) => shown.map((event) => (event.key === read.key ? read : event))),
-    [],
-  );
+  /** Counts what may have changed which photos the profile shows. */
+  const [changes, setChanges] = useState(0);
+  const replaceEvent = useCallback((read: PlantTimelineEvent) => {
+    setEvents((shown) => shown.map((event) => (event.key === read.key ? read : event)));
+    setChanges((count) => count + 1);
+  }, []);
   const headingRef = useRef<HTMLHeadingElement>(null);
   /** Counts the times the list was read again after a choice: the row the focus came from may be gone. */
   const [rereads, setRereads] = useState(0);
@@ -144,6 +146,7 @@ export default function PlantTimelineTab({ plantInstanceKey, readOnly = false }:
   }, [nextCursor, loading]);
 
   const reload = () => {
+    setChanges((count) => count + 1);
     // A filter could hide the entry just written.
     if (hasFilters(filters)) setFilters(NO_TIMELINE_FILTERS);
     else void load();
@@ -215,6 +218,14 @@ export default function PlantTimelineTab({ plantInstanceKey, readOnly = false }:
         </Alert>
       )}
 
+      {/* Those who read only are not asked about the profile above: this asks for itself. */}
+      {(identity !== null || !canEdit) && (
+        <TimelineComparison
+          plantInstanceKey={plantInstanceKey}
+          version={String(changes)}
+        />
+      )}
+
       <TimelineFilters value={filters} onChange={setFilters} />
 
       <Box role="status" sx={visuallyHidden} data-testid="timeline-live-region">
@@ -280,6 +291,7 @@ export default function PlantTimelineTab({ plantInstanceKey, readOnly = false }:
           onRead={replaceEvent}
           onOutdated={() => {
             setRereads((count) => count + 1);
+            setChanges((count) => count + 1);
             void loadProfile();
             void load();
           }}

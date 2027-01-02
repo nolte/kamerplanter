@@ -20,6 +20,8 @@ const ProfileReportDialog = lazy(() => import('./ProfileReportDialog'));
 const PublicEvents = lazy(() =>
   import('./PublicEvents').catch(() => ({ default: EventsNotLoaded })),
 );
+/** Most profiles have neither; then nothing is loaded for them. */
+const PublicExtras = lazy(() => import('./PublicExtras').catch(() => ({ default: () => <></> })));
 
 function EventsNotLoaded() {
   const { t } = useTranslation();
@@ -167,6 +169,11 @@ function Profile({ plant, address }: { plant: PublicPlant; address: string }) {
         }
         photo={profile.avatar_url}
       >
+        {(plant.year_review || plant.before_after) && (
+          <Suspense fallback={null}>
+            <PublicExtras plant={plant} />
+          </Suspense>
+        )}
         <Suspense fallback={null}>
           <PublicEvents address={address} language={language} />
         </Suspense>

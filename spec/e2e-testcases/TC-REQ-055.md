@@ -299,7 +299,7 @@ sind je Fall frisch zu erzeugen.
 **Erwartete Ergebnisse**:
 - Zwischen Auslösen und Ergebnis liegen höchstens drei Tippen
 - Es erscheint weder ein Alt-Text-Pflicht-Dialog noch eine Freigabe-Karte
-- Das Foto ist ohne weiteren Dialog auf dem Profil sichtbar; der Beschreibungstext des Bildes ist vorbelegt und nachträglich änderbar
+- Das Foto ist ohne weiteren Dialog auf dem Profil sichtbar; die Vorschau nennt die Beschreibung des Bildes, die aus Name und Art entsteht
 - In Lenas Verlauf steht ein Eintrag „Foto" mit dem Symbol „Mensch"
 
 **Nachbedingungen**:

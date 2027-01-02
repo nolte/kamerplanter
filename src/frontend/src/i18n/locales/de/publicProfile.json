@@ -65,6 +65,29 @@
         "tooMany": "Für heute sind keine weiteren Meldungen möglich. Versuche es morgen noch einmal.",
         "unavailable": "Hier werden zurzeit keine Meldungen angenommen.",
         "failed": "Deine Meldung konnte nicht gesendet werden. Versuche es noch einmal."
+      },
+      "extras": {
+        "yearReview": {
+          "title": "Jahresrückblick",
+          "leaves_one": "{{count}} neues Blatt",
+          "leaves_other": "{{count}} neue Blätter",
+          "photos_one": "{{count}} Foto",
+          "photos_other": "{{count}} Fotos",
+          "sentence": {
+            "watered_leaves_photos": "{{name}} wurde {{year}} {{waterings}}× gegossen, hat {{leaves}} bekommen und {{photos}} gesammelt.",
+            "watered_leaves": "{{name}} wurde {{year}} {{waterings}}× gegossen und hat {{leaves}} bekommen.",
+            "watered_photos": "{{name}} wurde {{year}} {{waterings}}× gegossen und hat {{photos}} gesammelt.",
+            "leaves_photos": "{{name}} hat {{year}} {{leaves}} bekommen und {{photos}} gesammelt.",
+            "watered": "{{name}} wurde {{year}} {{waterings}}× gegossen.",
+            "leaves": "{{name}} hat {{year}} {{leaves}} bekommen.",
+            "photos": "{{name}} hat {{year}} {{photos}} gesammelt."
+          }
+        },
+        "comparison": {
+          "title": "Vorher und nachher",
+          "before": "Vorher",
+          "after": "Nachher"
+        }
       }
     }
   },
