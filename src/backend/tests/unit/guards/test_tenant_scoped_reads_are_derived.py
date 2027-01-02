@@ -931,6 +931,31 @@ EXCLUSIONS: dict[tuple[str, str], Exclusion] = {
         via="get_in_open_garden",
         check="shows_image",
     ),
+    ("ArangoPlantIdentityRepository", "get_by_address"): Exclusion(
+        "verified",
+        "the profile at a public address (REQ-055 §23.6, F-42): a visitor has no garden. The service answers with the "
+        "projection of it, and only when that shows it to everybody, or to the holder of the secret part",
+        witness="app.domain.services.plant_identity_service::PlantIdentityService.public_page",
+        via="get_by_address",
+        check="compare_digest",
+    ),
+    ("ArangoPlantIdentityRepository", "find_by_address"): Exclusion(
+        "platform", "the operator looks for a reported profile by its address (REQ-055 §9.5, F-42)"
+    ),
+    ("ArangoPlantIdentityRepository", "list_blocked"): Exclusion(
+        "platform", "the profiles the operator of the installation blocks (REQ-055 §9.5, F-42)"
+    ),
+    ("ArangoPlantIdentityRepository", "change_as_operator"): Exclusion(
+        "platform", "the operator blocks a profile of any garden or lifts the block (REQ-055 §9.5, F-42)"
+    ),
+    ("ArangoPlantIdentityRepository", "exists"): Exclusion(
+        "verified",
+        "whether the profile a step-up for moderation names exists; asked only after the requester is known to be a "
+        "platform admin",
+        witness="app.domain.services.step_up_targets::StepUpTargetAuthorizer.authorize",
+        via="_identity_exists",
+        check="_require_platform_admin",
+    ),
     # ── system ─────────────────────────────────────────────────────────────
     ("ArangoPlantIdentityRepository", "purge_addresses"): Exclusion(
         "system", "the installation-wide retention task of the profiles' addresses (NFR-011 R-28, R-35; F-39)"

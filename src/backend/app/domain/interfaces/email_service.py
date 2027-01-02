@@ -31,6 +31,15 @@ class IEmailService(ABC):
         msg = f"{self.__class__.__name__} does not support notification emails"
         raise NotImplementedError(msg)
 
+    def send_plain_text_email(self, to_email: str, subject: str, text_body: str) -> None:
+        """Send a mail without any markup. Default raises NotImplementedError.
+
+        For text somebody typed who is not signed in (REQ-055 PS-SOC-064): what would be markup stays visible text.
+        *subject* is fixed text of the application, never theirs.
+        """
+        msg = f"{self.__class__.__name__} does not support plain text emails"
+        raise NotImplementedError(msg)
+
     def send_email_change_email(self, to_email: str, token: str, frontend_url: str) -> None:
         """Mail the link that confirms an e-mail change to the new address (#1848). Default raises NotImplementedError.
 

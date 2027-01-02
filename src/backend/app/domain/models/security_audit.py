@@ -65,8 +65,11 @@ class SecurityAuditEntry(BaseModel):
     #: #1855 — of a ``takeover_accepted`` / ``takeover_declined`` row: how the step-up confirmed the
     #: decision (``password``, ``email_code``, ``oidc_reauth``).
     step_up_method: str | None = None
+    #: F-42 — of a ``plant_profile_blocked`` / ``plant_profile_released`` row: which profile.
+    plant_identity_key: str | None = None
     #: #1855 — of a ``takeover_refused`` / ``takeover_undo_failed`` row: a fixed reason code
-    #: (``api_key``, ``not_eligible``, ``undo_failed`` ...), never free text.
+    #: (``api_key``, ``not_eligible``, ``undo_failed`` ...), never free text. Of a row about a plant profile: a value of
+    #: ``ProfileBlockReason`` / ``ProfileReleaseReason``.
     reason: str | None = None
     #: The ``X-Request-ID`` of the request (structlog context), when there is one.
     request_id: str | None = None

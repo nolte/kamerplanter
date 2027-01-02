@@ -16,7 +16,7 @@ Spec-TC Mapping (test TC -> spec/e2e-testcases/TC-REQ-023.md):
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Callable
+from typing import Callable, Generator
 
 import pytest
 from selenium.webdriver.remote.webdriver import WebDriver
@@ -24,7 +24,7 @@ from selenium.webdriver.remote.webdriver import WebDriver
 from selenium.webdriver.common.by import By
 
 from .pages import AccountSettingsPage, LoginPage
-from ._auth_helpers import clear_auth_session
+from ._auth_helpers import clear_auth_session, own_account
 
 pytestmark = pytest.mark.requires_auth
 
@@ -60,6 +60,17 @@ def _ensure_logged_in(login_page: LoginPage) -> None:
     login_page.open()
     login_page.login(DEMO_EMAIL, DEMO_PASSWORD)
     login_page.wait_for_url_contains("/dashboard")
+
+
+@pytest.fixture
+def as_own_account(browser: WebDriver, base_url: str) -> Generator[dict]:
+    """The browser signed in as an account of its own; the demo session is back afterwards."""
+    from .conftest import _switch_account
+
+    try:
+        yield own_account(browser, base_url, "rename")
+    finally:
+        _switch_account(browser, base_url, "demo")
 
 
 # -- TC-023-026: Profile tab display -------------------------------------------
@@ -107,18 +118,18 @@ class TestAccountSettingsProfile:
     @pytest.mark.requires_auth
     def test_update_display_name(
         self,
-        login_page: LoginPage,
+        as_own_account: dict,
         account_page: AccountSettingsPage,
         screenshot: Callable[..., Path],
     ) -> None:
         """TC-023-027: Update display name and save.
 
         Spec: TC-023-027 -- Anzeigename aendern und speichern.
+
+        As an account of its own: parallel workers read the name of the shared demo account (TC-053-067).
         """
-        _ensure_logged_in(login_page)
         account_page.open(section="profile")
 
-        original_name = account_page.get_display_name()
         screenshot(
             "TC-REQ-023-025_before-edit",
             "Profile before name change",
@@ -137,10 +148,6 @@ class TestAccountSettingsProfile:
         assert current_name == new_name, (
             f"TC-REQ-023-025 FAIL: Expected display name '{new_name}', got: '{current_name}'"
         )
-
-        # Restore original name
-        account_page.set_display_name(original_name)
-        account_page.click_profile_save()
 
 
 # -- TC-023-029 to TC-023-030: Security tab ------------------------------------

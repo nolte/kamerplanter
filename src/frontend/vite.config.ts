@@ -141,6 +141,8 @@ export default defineConfig({
     // route-specific (/dashboard) chunk for its dedicated budget (R-028).
     manifest: true,
     rollupOptions: {
+      // The page for people without an account is a bundle of its own (F-42).
+      input: ['index.html', 'public.html'],
       output: {
         manualChunks,
       },
@@ -152,6 +154,12 @@ export default defineConfig({
       '/api': {
         target: process.env.VITE_BACKEND_URL ?? 'http://127.0.0.1:8000',
         changeOrigin: true,
+      },
+      // F-42, as in nginx.conf: a shared address answers from the backend, and with `?app=1` with the page.
+      '/p/': {
+        target: process.env.VITE_BACKEND_URL ?? 'http://127.0.0.1:8000',
+        changeOrigin: true,
+        bypass: (req) => (new URL(req.url ?? '/', 'http://localhost').searchParams.has('app') ? '/public.html' : undefined),
       },
     },
   },

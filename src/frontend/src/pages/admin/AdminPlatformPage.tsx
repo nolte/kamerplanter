@@ -38,6 +38,7 @@ import { usePlatformAdmin } from '@/hooks/usePlatformAdmin';
 import { captureHandledError } from '@/observability/errorTracking';
 
 const CatalogueDuplicatesCard = lazy(() => import('@/components/admin/CatalogueDuplicatesCard'));
+const PlantProfileModerationCard = lazy(() => import('@/components/admin/PlantProfileModerationCard'));
 
 /** Responsive grid that fills the available width: stacked on phones, two columns from `md`. */
 const GRID_2COL = {
@@ -71,7 +72,7 @@ const GRID_3COL = {
  * and the three `/admin/platform` reads additionally run only for a platform
  * admin in full mode — the mode in which those endpoints are mounted. In light
  * mode (REQ-027) the sole operator counts as platform admin and sees the mode
- * cards, the duplicated catalogue entries (F-55) and the moderation card; there are no tenants or users to administer.
+ * cards, the duplicated catalogue entries (F-55), the public plant profiles (F-42) and the moderation card; there are no tenants or users to administer.
  * The reads happen once per visit, exactly as the tab did (MT-045.9, #2144):
  * who is an admin is the `/users/me` flag, never inferred from a 403.
  */
@@ -484,6 +485,13 @@ export default function AdminPlatformPage() {
         {isPlatformAdminUser && (
           <Suspense fallback={<LoadingSkeleton variant="card" />}>
             <CatalogueDuplicatesCard />
+          </Suspense>
+        )}
+
+        {/* F-42 — block a single public plant profile; both modes, its own chunk */}
+        {isPlatformAdminUser && (
+          <Suspense fallback={<LoadingSkeleton variant="card" />}>
+            <PlantProfileModerationCard />
           </Suspense>
         )}
 

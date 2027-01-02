@@ -37,6 +37,11 @@ class PlatformAdminPage(BasePage):
     # F-55 — both modes; the card is its own chunk and settles into one of these.
     DUPLICATES_CARD = (By.CSS_SELECTOR, "[data-testid='catalogue-duplicates-card']")
     DUPLICATES_EMPTY = (By.CSS_SELECTOR, "[data-testid='catalogue-duplicates-empty']")
+    PROFILE_CARD = (By.CSS_SELECTOR, "[data-testid='plant-profile-moderation-card']")
+    PROFILE_ADDRESS = (By.CSS_SELECTOR, "[data-testid='form-field-address'] input")
+    PROFILE_FIND = (By.CSS_SELECTOR, "[data-testid='profile-find']")
+    PROFILE_FOUND = (By.CSS_SELECTOR, "[data-testid='profile-found']")
+    CONFIRM = (By.CSS_SELECTOR, "[data-testid='confirm-dialog-confirm']")
     PLANS_BACK = (By.CSS_SELECTOR, "[data-testid='plans-back']")
 
     def __init__(self, driver: WebDriver, base_url: str) -> None:
@@ -86,6 +91,27 @@ class PlatformAdminPage(BasePage):
         """Whether the duplicates card finished loading and says there is nothing to resolve."""
         self.scroll_into_view(self.wait_for_element_visible(self.DUPLICATES_CARD, timeout=timeout))
         return self.is_visible_within(self.DUPLICATES_EMPTY, timeout=timeout)
+
+    def find_profile(self, pasted: str) -> None:
+        """Look for a public plant profile by what an operator pastes: its whole link."""
+        self.scroll_into_view(self.wait_for_element_visible(self.PROFILE_CARD))
+        self.wait_for_element_visible(self.PROFILE_ADDRESS).send_keys(pasted)
+        self.scroll_and_click(self.wait_for_element_clickable(self.PROFILE_FIND))
+        self.wait_for_element_visible(self.PROFILE_FOUND)
+
+    def moderate_profile(self, key: str, act: str, reason: str) -> None:
+        """``block`` or ``release`` the profile for a reason, and wait until its row changed (light mode)."""
+        self.wait_for_element_visible((By.CSS_SELECTOR, f"[data-testid='profile-row-{key}']"))
+        self.open_select_by_testid(f"profile-reason-{key}")
+        self.click_menu_option(
+            self.wait_for_element_visible(
+                (By.CSS_SELECTOR, f"li[role='option'][data-value='{reason}']")
+            )
+        )
+        button = (By.CSS_SELECTOR, f"[data-testid='profile-{act}-{key}']")
+        self.scroll_and_click(self.wait_for_element_clickable(button))
+        self.scroll_and_click(self.wait_for_element_clickable(self.CONFIRM))
+        self.wait_for_element_hidden(button)
 
     def open_plans_and_return(self, timeout: int = DEFAULT_TIMEOUT) -> None:
         """Open the plans page from the hub, then follow its back link to the hub."""

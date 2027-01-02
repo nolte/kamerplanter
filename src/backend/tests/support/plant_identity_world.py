@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 
 from arango.database import StandardDatabase
@@ -22,6 +23,8 @@ from tests.support.step_up import PassedStepUpVerifier
 
 A, B = "ten_a", "ten_b"
 ADDRESSES = PublicMediaAddressEngine("a-secret-of-the-tests")
+#: The period of the operator's switch in every test that shows profiles.
+PERIOD = "the-period-of-the-tests"
 ME = User(_key="me", email="me@example.org", display_name="Lena", locale="de")
 
 _TOUCHED = (
@@ -99,6 +102,7 @@ def service_over(
     step_up: Any = None,
     blocked: tuple[str, ...] = (),
     addresses: PublicMediaAddressEngine | None = ADDRESSES,
+    period: Callable[[], str | None] | None = None,
 ) -> PlantIdentityService:
     return PlantIdentityService(
         ArangoPlantIdentityRepository(db),
@@ -109,7 +113,7 @@ def service_over(
         step_up or PassedStepUpVerifier(),
         blocked_terms=Phrases.of(blocked),
         app_base_url="https://kamerplanter.example",
-        public_profiles_enabled=public,
+        public_period=period or (lambda: PERIOD if public else None),
         allow_regulated_species=regulated,
         sign_in_required=True,
         image_addresses=addresses,

@@ -7,12 +7,14 @@ import base64
 import io
 import json
 import re
+from dataclasses import replace
 from datetime import UTC, datetime
 from types import SimpleNamespace
 from typing import Any
 
 import pytest
 from arango.exceptions import ServerConnectionError
+from httpx import Response
 from PIL import Image
 from structlog.testing import capture_logs
 
@@ -29,6 +31,7 @@ from app.main import app
 from tests.support.arango_integration import run_database_name
 from tests.support.plant_identity_http import Garden
 from tests.support.plant_identity_pictures import Pictures
+from tests.support.plant_identity_public import accesses
 from tests.support.plant_identity_world import ADDRESSES, A, B, audit, lay_out, profile_of, put
 from tests.support.seed_boot import create_database
 
@@ -104,6 +107,7 @@ def test_a_public_profile_shows_its_two_pictures_to_everybody(pictures, garden) 
         assert answer.status_code == 200, answer.text
         assert answer.headers["content-type"] == "image/webp"
         assert answer.headers["cache-control"] == "public, max-age=300"
+        assert answer.headers["x-robots-tag"] == "noindex"
         assert answer.headers["x-content-type-options"] == "nosniff"
         assert answer.headers["content-disposition"] == "inline"
         assert "set-cookie" not in answer.headers
@@ -598,3 +602,40 @@ def test_the_night_leaves_a_garden_that_is_being_imported_alone(db, pictures, ga
     db.collection(col.TENANTS).update({"_key": A, "status": "importing"})
     assert _night(db) == 0
     assert profile_of(db, "p1")["avatar_attachment_id"] == diary
+
+
+def test_every_no_to_an_address_that_was_made_costs_the_same_reads(db, pictures, garden, monkeypatch) -> None:
+    """PS-SEC-010. Somebody kept the address of a picture: the time does not tell what became of its profile."""
+    avatar = pictures.of_plant()
+    shown = _shared(garden, avatar_attachment_id=avatar)["avatar_url"]
+    stored = profile_of(db, "p1")
+    image = PublicImage(stored["_key"], stored["publication_epoch"], avatar, 512)
+    costs: dict[str, list[tuple[str, ...]]] = {}
+
+    def ask(why: str, url: str = shown, **service: Any) -> None:
+        client = pictures.visitor(**service)
+        costs[why] = accesses(db, monkeypatch, lambda: _is_a_no(client.get(url)))
+
+    ask("no such profile", f"{MEDIA}{ADDRESSES.address_of(replace(image, identity_key='nobody'))}")
+    ask("old epoch", f"{MEDIA}{ADDRESSES.address_of(replace(image, publication_epoch=image.publication_epoch - 1))}")
+    ask("never shown", f"{MEDIA}{ADDRESSES.address_of(replace(image, attachment_id=pictures.of_plant()))}")
+    ask("turned off here", public=False)
+    for why, collection, fields in (
+        ("internal", col.PLANT_IDENTITIES, {"_key": stored["_key"], "visibility": "internal"}),
+        ("suspended", col.PLANT_IDENTITIES, {"_key": stored["_key"], "status": "suspended"}),
+        ("without its plant", col.PLANT_IDENTITIES, {"_key": stored["_key"], "plant_instance_key": "gone"}),
+        ("cannabis", col.PLANT_INSTANCES, {"_key": "p1", "species_key": "hemp"}),
+        ("garden suspended", col.TENANTS, {"_key": A, "status": "suspended"}),
+    ):
+        before = db.collection(collection).get(fields["_key"])
+        db.collection(collection).update(fields)
+        ask(why)
+        db.collection(collection).replace(before, check_rev=False)
+    assert pictures.visitor().get(shown).status_code == 200
+    expected = costs["no such profile"]
+    assert len(expected) == 1 and expected[0][-1]
+    assert {why: cost for why, cost in costs.items() if cost != expected} == {}
+
+
+def _is_a_no(answer: Response) -> None:
+    assert answer.status_code == 404

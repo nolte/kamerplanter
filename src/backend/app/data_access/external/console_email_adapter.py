@@ -89,3 +89,6 @@ class ConsoleEmailAdapter(IEmailService):
             to_sha256=email_digest(to_email),
             subject=subject,
         )
+
+    def send_plain_text_email(self, to_email: str, subject: str, text_body: str) -> None:
+        logger.info("email_plain_text", to_sha256=email_digest(to_email), subject=subject, delivered=False)

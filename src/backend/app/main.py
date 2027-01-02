@@ -11,6 +11,7 @@ from slowapi.errors import RateLimitExceeded
 
 from app.api.v1.auth.router import limiter, process_memory_limiter
 from app.api.v1.openapi_tags import OPENAPI_TAGS
+from app.api.v1.public_plants.router import page_router
 from app.api.v1.router import api_router
 from app.common.body_limit import (
     RequestBodyLimitMiddleware,
@@ -25,6 +26,7 @@ from app.common.dependencies import (
     get_ha_client,
     get_ha_entity_grant_service,
     get_instance_identity_service,
+    get_public_profile_switch,
     get_social_blocklist,
     get_soil_hazard_knowledge_source,
 )
@@ -38,6 +40,7 @@ from app.common.exceptions import KamerplanterError
 from app.common.gc_policy import freeze_startup_heap
 from app.common.log_privacy import loggable_path, redact_text_in_flight, register_route_source
 from app.common.middleware import request_id_middleware
+from app.common.public_paths import PublicPathCredentialsMiddleware, is_public_path
 from app.common.rate_limit import rate_limit_exceeded_with_retry_after
 from app.config.constants import (
     DEFAULT_ARANGODB_PASSWORD,
@@ -283,6 +286,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     get_soil_hazard_knowledge_source().get_table()
     # REQ-055 PS-SOC-070: a list the operator names and nobody can read must not pass for an empty one.
     get_social_blocklist()
+    # REQ-055 §9.5: that the switch was off is known only if a start while it was off says so.
+    get_public_profile_switch().record_start()
 
     if settings.kamerplanter_mode == "light":
         logger.info("light_mode_active")
@@ -535,7 +540,9 @@ async def security_headers_middleware(request: Request, call_next) -> Response: 
     response: Response = await call_next(request)
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
-    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    response.headers["Referrer-Policy"] = (
+        "no-referrer" if is_public_path(request.url.path) else "strict-origin-when-cross-origin"
+    )
     response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
     # API responses are JSON. A `default-src 'none'` CSP is the strictest
     # safe option: nothing should be loaded from a JSON document. The
@@ -576,12 +583,15 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+app.add_middleware(PublicPathCredentialsMiddleware)
 
 # Outermost: records every request, including one CORS or the security
 # middleware answered, with the route pattern the router matched (#2129).
 app.add_middleware(MetricsMiddleware)
 
 app.include_router(api_router)
+# REQ-055 PS-UX-019: the address people share, outside the API.
+app.include_router(page_router)
 
 
 _API_MAJOR_PATH = re.compile(r"^/api/v(\d+)(?:/|$)")

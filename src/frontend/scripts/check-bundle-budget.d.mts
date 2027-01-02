@@ -9,6 +9,7 @@ export interface BudgetRouteChunk {
 export interface BundleBudgetConfig {
   initialJsGzipKb: number;
   initialCssGzipKb: number;
+  publicInitialJsGzipKb?: number;
   cssSeverity?: 'error' | 'warn';
   routeChunks: {
     dashboard: BudgetRouteChunk;
@@ -33,6 +34,7 @@ export interface EvaluateBudgetInput {
   dashboardBytes: number | null | undefined;
   gardenPlannerBytes?: number | null;
   konvaRendererBytes?: number | null;
+  publicJsBytes?: number | null;
   budget: BundleBudgetConfig;
 }
 

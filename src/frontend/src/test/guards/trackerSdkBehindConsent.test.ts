@@ -44,7 +44,7 @@ const APP_SOURCES = import.meta.glob(
   { query: '?raw', import: 'default', eager: true },
 ) as Record<string, string>;
 
-const SHELL_SOURCES = import.meta.glob(['/index.html', '/public/**/*.js', '/public/**/*.html'], {
+const SHELL_SOURCES = import.meta.glob(['/index.html', '/public.html', '/public/**/*.js', '/public/**/*.html'], {
   query: '?raw',
   import: 'default',
   eager: true,

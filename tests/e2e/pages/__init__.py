@@ -35,6 +35,7 @@ from .plant_instance_list_page import PlantInstanceListPage
 from .plant_photo_gallery_page import PlantPhotoGalleryPage
 from .garden_targets_page import GardenTargetsPage
 from .plant_timeline_page import PlantTimelinePage
+from .public_plant_page import PublicPlantPage
 from .planting_run_detail_page import PlantingRunDetailPage
 from .planting_run_list_page import PlantingRunListPage
 from .privacy_settings_page import PrivacySettingsPage
@@ -98,6 +99,7 @@ __all__ = [
     "PlantPhotoGalleryPage",
     "GardenTargetsPage",
     "PlantTimelinePage",
+    "PublicPlantPage",
     "PlantingRunDetailPage",
     "PlantingRunListPage",
     "PrintButtonPage",

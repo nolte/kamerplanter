@@ -10,7 +10,7 @@ import Button from '@mui/material/Button';
 import Box from '@mui/material/Box';
 import { visuallyHidden } from '@mui/utils';
 import { useTranslation } from 'react-i18next';
-import { KioskContext } from '@/kiosk/KioskProvider';
+import { KioskContext } from '@/kiosk/kioskContext';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import RequiresConnectivity from '@/components/common/RequiresConnectivity';
 import { loadLongPressButton } from '@/kiosk/kioskChunks';

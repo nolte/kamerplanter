@@ -1562,6 +1562,11 @@
       "nutrient_plans": "Nutrient plans",
       "workflow_phases": "Workflow phases",
       "task_templates": "Task templates"
+    },
+    "profileReleaseReason": {
+      "resolved": "The garden resolved it",
+      "mistake": "The block was a mistake",
+      "other": "Something else"
     }
   }
 }

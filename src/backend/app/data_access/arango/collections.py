@@ -342,6 +342,9 @@ PLANT_IDENTITY_INDEXES: tuple[tuple[tuple[str, ...], bool, bool], ...] = (
     (("status", "deleted_at"), False, False),
 )
 
+#: REQ-055 PS-PI-018 (F-42) - addresses of erased gardens that nobody gets for 90 days: a keyed digest and an end.
+PLANT_ADDRESS_LOCKS = "plant_address_locks"
+
 #: REQ-055 §22.8 (F-39) - who changed what on a profile; keys, field names and levels, never a text.
 SOCIAL_AUDIT_EVENTS = "social_audit_events"
 SOCIAL_AUDIT_INDEXES: tuple[tuple[tuple[str, ...], bool, bool], ...] = (
@@ -521,6 +524,7 @@ DOCUMENT_COLLECTIONS = [
     # REQ-055 plant event index (F-25): additive, so bootstrap-only (no migration)
     PLANT_EVENTS,
     PLANT_IDENTITIES,
+    PLANT_ADDRESS_LOCKS,
     SOCIAL_AUDIT_EVENTS,
 ]
 

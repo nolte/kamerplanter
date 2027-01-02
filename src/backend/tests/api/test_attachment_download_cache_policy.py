@@ -266,6 +266,8 @@ def test_the_directive_parser(directive, stored):
 _REUSED_ON_PURPOSE = {
     # REQ-055 PS-PRI-014, §17.1: a picture of a public profile; five minutes are the time a withdrawal may take.
     "api/v1/plant_identities/public_media_router.py": "public, max-age=300",
+    # REQ-055 §17.1: the page of a public profile; a minute, and only in the visitor's browser.
+    "api/v1/public_plants/router.py": "public, max-age=60, s-maxage=0",
 }
 
 

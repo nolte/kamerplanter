@@ -15,7 +15,7 @@ import StorageIcon from '@mui/icons-material/Storage';
 import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
 import type { ExperienceLevel, IdentificationSuggestion } from '@/api/types';
 import { getLocalizedCommonName } from '@/utils/plantDisplay';
-import { KioskContext } from '@/kiosk/KioskProvider';
+import { KioskContext } from '@/kiosk/kioskContext';
 
 interface SuggestionListProps {
   suggestions: IdentificationSuggestion[];

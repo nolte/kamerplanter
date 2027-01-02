@@ -8,7 +8,7 @@ from typing import Any
 import pytest
 
 from app.api.v1.auth.router import limiter
-from app.common.enums import TenantRole
+from app.common.enums import IdentityVisibility, TenantRole
 from app.config.settings import settings
 from app.data_access.arango import collections as col
 from app.data_access.arango.membership_repository import ArangoMembershipRepository
@@ -102,6 +102,7 @@ def test_the_preview_of_an_internal_profile_is_what_the_public_page_would_show(d
         },
         "member_avatar_url": None,
         "member_header_url": None,
+        "withheld_names": [],
     }
     assert profile_of(db, "p1") == before
 
@@ -113,6 +114,7 @@ def test_the_preview_of_a_shared_profile_is_the_projection_at_its_level(db) -> N
     level = garden.call("PUT", "p1", "/visibility", visibility="public").json()["effective_visibility"]
     source = ProjectionSource(
         identity=PlantIdentity.model_validate(profile_of(db, "p1")),
+        visibility=IdentityVisibility(level),
         is_regulated=False,
         scientific_name="Monstera deliciosa",
         common_name="Fensterblatt",
@@ -174,6 +176,7 @@ def test_nothing_where_the_public_page_would_show_nothing(db, plant, stored, lev
         "profile": None,
         "member_avatar_url": None,
         "member_header_url": None,
+        "withheld_names": [],
     }
 
 

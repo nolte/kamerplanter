@@ -2,11 +2,12 @@
 req_id: REQ-055
 title: Plant Identity / Plant Social (Profil, Verlauf, Link teilen, Mastodon verknüpfen, Freigabe, Garten-Konto, Betrieb)
 category: Pflanzen-Profil & Social
-test_count: 45
+test_count: 47
 coverage_areas:
   - Profil anlegen im Link-Pfad (Leerer Zustand, 3 Schritte, Vorschau, Link kopieren, Haushalts-Default, Anstoß)
   - Verlauf mit Herkunftssymbolen, Foto zum Profil, Wochenrückblick
   - Link teilen und aufrufen (Jeder mit dem Link, Link neu erzeugen, Profil verbergen, Messenger-Vorschau, Für alle im Netz auffindbar)
+  - Problem melden auf dem öffentlichen Profil, Sperre durch den Betreiber
   - Aufrufzähler, Jahresrückblick, Vorher/Nachher
   - Adresse ändern, Archiv bei entfernter Pflanze, Profil löschen, Cannabis-Sperre
   - Mit Mastodon verknüpfen (Vorschaltseite, Zustimmung, Mock-Login, Bestätigen, Kennzeichnung als automatisch, ungültiger Server, Trennen)
@@ -16,7 +17,7 @@ coverage_areas:
   - Garten-Konto im Organisations-Mandanten (Governance Leitung, Austritt)
   - Betrieb (ohne Social-Feature, Kill-Switch, Light-Modus)
 generated: "2026-10-04"
-version: "1.3"
+version: "1.5"
 ---
 
 # Testfälle REQ-055: Plant Identity / Plant Social
@@ -353,11 +354,13 @@ sind je Fall frisch zu erzeugen.
 2. Der Test öffnet dieselbe Adresse ohne den Zusatz (`…/p/mona-monstera`)
 3. Der Test öffnet eine nie vergebene Adresse (`…/p/gibt-es-nicht`)
 4. Der Test vergleicht die Seiten aus Schritt 2 und 3
+5. Der Test öffnet den Link und die nie vergebene Adresse in einem Browser ohne JavaScript
 
 **Erwartete Ergebnisse**:
 - Mit Link zeigt das Profil ohne Navigation der App Header, Avatar, Name, botanischen Namen kursiv, „Seit …", Verlauf mit Fotos und die Fußzeile „Problem melden" (`public-profile`, `public-report`)
 - Ohne den Zusatz erscheint die Seite „nicht gefunden"
 - Die Seiten aus Schritt 2 und 3 sind sichtbar identisch; man kann nicht erkennen, dass die Adresse existiert
+- Ohne JavaScript steht auf beiden Seiten derselbe Text auf Deutsch und Englisch, der sagt, was zu tun ist; er nennt weder Pflanze noch Profil
 - Das Profil zeigt keinen Wohnort, keinen Namen von Lena und keine Notizen
 
 **Nachbedingungen**:
@@ -1441,6 +1444,60 @@ sind je Fall frisch zu erzeugen.
 - Keine Änderung
 
 **Tags**: [req055, ps-acc-059, light-modus, lena, desktop]
+
+---
+
+### TC-055-046: „Problem melden" auf dem öffentlichen Profil
+
+**Requirement**: REQ-055 §9.5
+**PS-ACC**: abgeleitet aus §9.5
+**Gerät**: Desktop, Smartphone
+**Priority**: P2
+**Category**: Missbrauchsschutz
+**Preconditions**:
+- Mona mit Profil „Für alle im Netz auffindbar"
+- Der Betreiber hat eine Kontaktadresse und einen Mailversand eingerichtet
+- Browser ohne Anmeldung
+
+**Testschritte**:
+1. Der Besucher öffnet den Profil-Link und wählt „Problem melden" (`public-report`)
+2. Der Besucher wählt einen Grund, schreibt einen kurzen Text und sendet ab
+
+**Erwartete Ergebnisse**:
+- Der Besucher liest, dass die Meldung unterwegs ist (`public-report-sent`)
+- Das Profil bleibt sichtbar wie zuvor
+
+**Nachbedingungen**:
+- Keine Änderung am Profil
+
+**Tags**: [req055, problem-melden, besucher, desktop, smartphone]
+
+---
+
+### TC-055-047: Betreiber sperrt ein Profil und hebt die Sperre auf
+
+**Requirement**: REQ-055 §9.5
+**PS-ACC**: abgeleitet aus §9.5
+**Gerät**: Desktop, Smartphone
+**Priority**: P2
+**Category**: Missbrauchsschutz / Berechtigung
+**Preconditions**:
+- Mona mit Profil „Für alle im Netz auffindbar"; der Betreiber kennt den Link
+
+**Testschritte**:
+1. Der Betreiber fügt in der Plattform-Verwaltung den Link ein und sucht das Profil
+2. Der Betreiber wählt einen Grund, sperrt das Profil und bestätigt
+3. Ein Besucher öffnet den Link
+4. Der Betreiber hebt die Sperre mit einem Grund auf; der Besucher öffnet den Link noch einmal
+
+**Erwartete Ergebnisse**:
+- Nach dem Sperren sieht der Besucher dieselbe Seite wie bei einer Adresse, die es nicht gibt
+- Nach dem Aufheben sieht der Besucher das Profil wieder; ein Profil, das vor der Sperre pausiert oder archiviert war, ist es auch danach
+
+**Nachbedingungen**:
+- Das Profil ist nicht gesperrt
+
+**Tags**: [req055, sperre, betreiber, desktop, smartphone]
 
 ---
 

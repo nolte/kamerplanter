@@ -47,6 +47,9 @@ _NO_TENANT_WITH_REASON: dict[tuple[str, str], str] = {
     ("DELETE", "/api/v1/botanical-families/{key}"): (
         "global catalogue row (no tenant_key); the handler refuses anyone but a platform admin"
     ),
+    ("POST", "/api/v1/public/plants/{address}/report"): (
+        "a visitor reports the public profile at this address (REQ-055 §9.5); it mails the operator and stores nothing"
+    ),
     ("POST", "/api/v1/mcp/tools/{tool_name}"): (
         "a tool name, not an object key; the MCP dispatcher resolves the tenant per call from the principal"
     ),

@@ -264,7 +264,7 @@ if (!import.meta.env.DEV) {
   router.registerRoute(new PrecacheRoute(precache));
   router.registerRoute(
     new NavigationRoute(precache.createHandlerBoundToURL('/index.html'), {
-      denylist: [/^\/api\//, /^\/sw\.js$/, /^\/runtime-config\.js$/, /^\/manifest\.json$/],
+      denylist: [/^\/api\//, /^\/p\//, /^\/sw\.js$/, /^\/runtime-config\.js$/, /^\/manifest\.json$/],
     }),
   );
 }

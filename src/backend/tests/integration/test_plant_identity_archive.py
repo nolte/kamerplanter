@@ -268,7 +268,7 @@ def test_a_phase_name_from_an_archive_goes_out_only_if_the_application_has_it(ta
         shown = engine.event(
             PlantEvent.model_validate({**event, "visibility": "public"}),
             ProjectionSource(
-                identity=PlantIdentity.model_validate({**row, "visibility": "public"}), is_regulated=False
+                identity=PlantIdentity.model_validate(row), visibility=IdentityVisibility.PUBLIC, is_regulated=False
             ),
             texts=EventTexts(),
             released=(),

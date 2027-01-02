@@ -187,6 +187,8 @@ type StepUpAction = Literal[
     "light_mode_takeover",
     # REQ-055 PS-SEC-009 (F-39) — a lead deleting the profile of a plant (bound to the profile's key).
     "plant_identity_deletion",
+    # REQ-055 PS-SEC-014 (F-42) — a platform admin blocking a plant profile or lifting the block (the profile's key).
+    "plant_identity_moderation",
 ]
 
 #: The acts that act on something other than the requester's own account (#1884).
@@ -209,7 +211,8 @@ type StepUpAction = Literal[
 #: for a creation (the account does not exist yet) and ``<tenant_key>|<service_account_key>`` for a
 #: rotation or a removal — and, since #2138, the tenant's key of ``tenant_export`` and
 #: ``archive:<first 32 hex of the upload's SHA-256>`` of ``tenant_import`` (the tenant does not exist
-#: yet; the archive is named by its content) — and the profile's key of ``plant_identity_deletion``.
+#: yet; the archive is named by its content) — and the profile's key of ``plant_identity_deletion`` and
+#: ``plant_identity_moderation``.
 #: Every other act acts on the requester's own account, which the digest already binds; it carries no target.
 TARGETED_ACTIONS: frozenset[str] = frozenset(
     {
@@ -230,6 +233,7 @@ TARGETED_ACTIONS: frozenset[str] = frozenset(
         "tenant_import",
         "light_mode_takeover",
         "plant_identity_deletion",
+        "plant_identity_moderation",
     }
 )
 
@@ -293,6 +297,7 @@ CODE_PURPOSES: dict[str, str] = {
     "tenant_import": "import a garden (tenant) archive as a platform administrator",
     "light_mode_takeover": "take over or decline the garden of the former light-mode installation",
     "plant_identity_deletion": "delete the profile of a plant in your garden (tenant)",
+    "plant_identity_moderation": "block or release the profile of a plant as a platform administrator",
 }
 
 #: Attempts per account across all addresses before the account-wide lock starts.

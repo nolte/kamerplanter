@@ -8,6 +8,7 @@ from app.api.v1.admin.catalogue_duplicates.router import router as catalogue_dup
 from app.api.v1.admin.ha_entity_grants.router import router as ha_entity_grants_admin_router
 from app.api.v1.admin.harvest_indicators.router import router as harvest_indicators_admin_router
 from app.api.v1.admin.pests.router import router as pests_admin_router
+from app.api.v1.admin.plant_profiles.router import router as plant_profiles_admin_router
 from app.api.v1.admin.recognition.router import router as recognition_admin_router
 from app.api.v1.admin.reference_images.router import router as reference_images_router
 from app.api.v1.admin.settings.router import router as admin_settings_router
@@ -119,6 +120,8 @@ api_router.include_router(weather_providers_admin_router)
 api_router.include_router(ha_entity_grants_admin_router)
 # F-55 (#3393) — shared catalogue entries that carry one name; platform-admin-gated, both modes.
 api_router.include_router(catalogue_duplicates_admin_router)
+# REQ-055 §9.5 (F-42) — the operator blocks a single plant profile; platform-admin-gated, both modes.
+api_router.include_router(plant_profiles_admin_router)
 # Recognition admin, available in both light and full mode (the inference feature
 # itself is optional). Platform-admin-gated on both its operations since #1401,
 # matching the pests router mounted below.
@@ -263,8 +266,11 @@ if settings.kamerplanter_mode == "full":
 # ── REQ-055 pictures of public plant profiles (F-41) ─────────────────
 # Without sign-in, in both modes: whether a picture is shown is decided by the profile's own visibility.
 from app.api.v1.plant_identities.public_media_router import router as public_media_router  # noqa: E402
+from app.api.v1.public_plants.router import router as public_plants_router  # noqa: E402
 
 api_router.include_router(public_media_router)
+# REQ-055 §23.6 (F-42) — public plant profiles, without sign-in, both modes.
+api_router.include_router(public_plants_router)
 
 # ── REQ-035 KI terminology glossary ──────────────────────────────────
 # Knowledge feature (no PII, §6): the public/light endpoints are always mounted;

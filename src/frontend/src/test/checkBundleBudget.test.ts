@@ -23,6 +23,23 @@ const budget = {
 
 const KB = 1024;
 
+describe('the page for people without an account', () => {
+  const measured = { initialJsBytes: 0, initialCssBytes: 0, dashboardBytes: null };
+
+  it.each([
+    [225, false],
+    [226, true],
+  ])('has a budget of its own: %i KB', (kb, failed) => {
+    const result = evaluateBudget({
+      ...measured,
+      publicJsBytes: kb * KB,
+      budget: { ...budget, publicInitialJsGzipKb: 225 },
+    });
+    expect(result.failed).toBe(failed);
+    expect(result.checks.map((check) => check.label)).toContain('public.html initial JS (gzip)');
+  });
+});
+
 describe('evaluateBudget', () => {
   it('passes when every measured payload is within budget', () => {
     const { checks, failed } = evaluateBudget({

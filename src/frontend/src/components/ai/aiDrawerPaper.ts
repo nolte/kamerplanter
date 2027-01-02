@@ -1,7 +1,7 @@
 import { useContext } from 'react';
 import type { SxProps, Theme } from '@mui/material/styles';
 import { belowAppBar } from '@/components/layout/appBarOffset';
-import { KioskContext } from '@/kiosk/KioskProvider';
+import { KioskContext } from '@/kiosk/kioskContext';
 
 /**
  * Paper styles of a right-anchored KI drawer (#3162): full width on a phone, `width` from `sm`.

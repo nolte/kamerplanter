@@ -26,6 +26,7 @@ OPENAPI_TAGS: list[dict[str, str]] = [
         "description": "Platform administration of the global harvest-indicator catalog (REQ-007 §4).",
     },
     {"name": "admin-pests", "description": "Platform administration of the global pest catalog (REQ-010)."},
+    {"name": "admin-plant-profiles", "description": "Blocking single public plant profiles (REQ-055 §9.5)."},
     {"name": "admin-platform", "description": "Platform-level administration: users, tenants, status (REQ-024)."},
     {"name": "admin-recognition", "description": "Platform administration of the plant-recognition service."},
     {"name": "admin-reference-images", "description": "Curation of species reference images for recognition."},
@@ -119,6 +120,7 @@ OPENAPI_TAGS: list[dict[str, str]] = [
     {"name": "profiles", "description": "Nutrient and requirement profiles per growth phase (REQ-003, REQ-004)."},
     {"name": "propagation", "description": "Propagation and genetic lineage: clones, crosses, grafts (REQ-017)."},
     {"name": "public-media", "description": "Pictures of public plant profiles, without sign-in (REQ-055 §17.2)."},
+    {"name": "public-plants", "description": "Public plant profiles, without sign-in (REQ-055 §23.6)."},
     {"name": "recognition", "description": "Plant recognition service endpoints."},
     {"name": "season", "description": "Season and phenology information."},
     {

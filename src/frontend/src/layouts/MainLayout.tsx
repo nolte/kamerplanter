@@ -40,7 +40,7 @@ import { toggleSidebar } from '@/store/slices/uiSlice';
 import { logoutUser } from '@/store/slices/authSlice';
 import { fetchAiStatus } from '@/store/slices/aiStatusSlice';
 import { isLightMode } from '@/config/mode';
-import { KioskContext } from '@/kiosk/KioskProvider';
+import { KioskContext } from '@/kiosk/kioskContext';
 import { useUnsyncedWritesGuard } from '@/hooks/useUnsyncedWritesGuard';
 
 // REQ-053 WP 9.4 — the offline write buffer's sync, progress and conflict dialog; its own chunk.

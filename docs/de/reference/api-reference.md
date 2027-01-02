@@ -1199,22 +1199,24 @@ Ein Garten kann einer Pflanze ein Profil mit eigenem Namen, Text und eigener Adr
 | `PUT` | `/plant-instances/{key}/identity/slug` | Adresse ändern: `{"public_slug": "…", "old_slug_mode": "redirect"}`. `redirect` leitet die alte ein Jahr lang weiter, `invalidate` sperrt sie sofort für 90 Tage | Gärtner |
 | `PUT` | `/plant-instances/{key}/identity/visibility` | Stufe wählen: `{"visibility": "internal", "allow_indexing": false}` | Gärtner |
 | `POST` | `/plant-instances/{key}/identity/status` | `paused`, `active` oder `archived` | Gärtner |
+| `GET` | `/plant-instances/{key}/identity/share-link` | den Link zum Weitergeben zeigen und ob das Profil gerade zu sehen ist | Gärtner |
+| `POST` | `/plant-instances/{key}/identity/link/rotate` | den geheimen Teil des Links erneuern (nur bei `unlisted`); der alte Link und die alten Bildadressen enden sofort | Gärtner |
 | `DELETE` | `/plant-instances/{key}/identity` | endgültig löschen (`204`): `confirm_slug` und die Bestätigung `plant_identity_deletion`, siehe [Authentifizierung](../api/authentication.md) | Leitung |
 
 Ein neues Profil ist aktiv und nur im eigenen Garten sichtbar. Ohne `display_name` heißt es wie die Pflanze, sonst wie ihre Art; ohne `public_slug` entsteht die Adresse aus beiden Namen (das zählt wie eine Antwort „vergeben“, siehe `429`). Eine Adresse hat 3 bis 40 Zeichen: Kleinbuchstaben, Ziffern und einzelne Bindestriche. Sie ist in der ganzen Installation einmalig.
 
 Texte enthalten keine Steuerzeichen und keine Zeichen, die die Leserichtung umkehren; nur `bio` darf Zeilenumbrüche haben. Der Name des Profils und der eines Links zeigen mindestens ein sichtbares Zeichen. Ein Link muss mit `https://` auf eine Website zeigen. Leerzeichen, `\`, `"`, `<`, `>`, ein Benutzername, IP-Adressen und Namen in einem lokalen Netz (`localhost`, `.local`, `.internal`, `.lan`, `fritz.box` und ähnliche) werden abgelehnt.
 
-Die Antwort nennt die gewählte Stufe (`visibility`), die geltende (`effective_visibility`) und mit `visibility_restriction`, warum beide sich unterscheiden: `regulated_species` bei Cannabis, sonst `public_profiles_disabled`, solange es keine öffentliche Seite gibt.
+Die Antwort nennt die gewählte Stufe (`visibility`), die geltende (`effective_visibility`) und mit `visibility_restriction`, warum beide sich unterscheiden: `regulated_species` bei Cannabis, `public_profiles_disabled`, wenn die Installation keine Profile zeigt, und `not_confirmed`, wenn die Stufe gewählt wurde, bevor der Betreiber öffentliche Profile zuletzt eingeschaltet hat. Im letzten Fall wähle dieselbe Stufe noch einmal.
 
 !!! warning "Noch nicht implementiert"
-    Es gibt noch keine öffentliche Seite. Jede Stufe über `internal` wird mit `422` abgelehnt, auch wenn `SOCIAL_PUBLIC_PROFILES_ENABLED` an ist. Deshalb antwortet auch die Route für öffentliche Bilder noch auf jede Adresse mit `404`.
+    In der App gibt es noch keine Seite, auf der du ein Profil anlegst und teilst. Bis dahin geht das nur über die API. Die öffentliche Seite und das Sperren durch den Betreiber gibt es schon.
 
 **Profil- und Titelbild.** `avatar_attachment_id` und `header_attachment_id` nehmen den Schlüssel eines Fotos dieser Pflanze: eines aus ihrer Galerie oder aus ihrem Tagebuch. Jedes andere Bild, auch das einer anderen Pflanze oder eines anderen Gartens, bekommt `404 attachment.not_found`. Legst du ein Profil ohne `avatar_attachment_id` an, nimmt es das Titelfoto der Pflanze; `null` lässt das Profilbild leer. Löschst du das Foto, wird das Feld geleert. Schickst du beim Ändern das Bild mit, das schon gesetzt ist, prüft die API es nicht erneut.
 
 **Öffentliche Bilder.** `GET /api/v1/public/media/{opaque}` liefert ohne Anmeldung ein Bild eines Profils, sobald dessen Seite öffentlich ist. Die Adresse steht als `avatar_url` oder `header_url` in `profile`. Sie ist verschlüsselt und verrät weder Garten noch Foto oder Person. Ausgeliefert wird nur die verkleinerte Fassung (Profilbild 512, Titelbild 1280 Pixel, WebP) ohne Aufnahmedaten wie GPS, nie das Original. Gibt es noch keine verkleinerte Fassung, antwortet die Route mit `404`; bei HEIC-Fotos entsteht keine, sie haben deshalb keine öffentliche Adresse. Machst du das Profil wieder intern, pausierst oder löschst du es, wechselst du seine Adresse oder sperrt es der Betreiber, gilt die alte Bildadresse sofort nicht mehr. Ein Browser darf ein schon geladenes Bild noch fünf Minuten zeigen (`Cache-Control: public, max-age=300`). Jede Adresse, hinter der nichts zu sehen ist, bekommt dieselbe Antwort `404 public_media.not_found`, auch bei einer Störung im Server. `HEAD` antwortet wie `GET`, ohne das Bild.
 
-**Vorschau.** `GET …/identity/preview` ändert nichts und trägt `is_preview: true`. `profile` enthält nur, was für Leute außerhalb des Gartens bestimmt ist: Namen, Texte, „Seit“ und Lebenszeit so genau, wie du es mit `since_precision` gewählt hast, den Ort nur mit deiner eigenen Bezeichnung und nur, wenn `location_disclosure` nicht `none` ist, und die Links. Schlüssel, Garten, Standort, Messwerte und Personen stehen nie darin. Die Vorschau funktioniert auch, solange es keine öffentliche Seite gibt. Würde die Seite nichts zeigen, ist `profile` `null` und `hidden_because` nennt den Grund: `internal`, `suspended` oder `regulated_species`. Ist ein Bild gesetzt, steht neben `profile` zusätzlich `member_avatar_url` oder `member_header_url`: Diese Adressen brauchen deine Anmeldung, weil die öffentlichen erst mit der öffentlichen Seite gelten.
+**Vorschau.** `GET …/identity/preview` ändert nichts und trägt `is_preview: true`. `profile` enthält nur, was für Leute außerhalb des Gartens bestimmt ist: Namen, Texte, „Seit“ und Lebenszeit so genau, wie du es mit `since_precision` gewählt hast, den Ort nur mit deiner eigenen Bezeichnung und nur, wenn `location_disclosure` nicht `none` ist, und die Links. Schlüssel, Garten, Standort, Messwerte und Personen stehen nie darin. Die Vorschau funktioniert auch, wenn die Installation keine öffentlichen Profile zeigt. Würde die Seite nichts zeigen, ist `profile` `null` und `hidden_because` nennt den Grund: `internal`, `suspended` oder `regulated_species`. Ob die Stufe schon gilt, sagt dagegen `visibility_restriction` am Profil. `withheld_names` nennt Namen deiner eigenen Art oder Sorte, die auf der Seite fehlen, weil sie einen Hinweis auslösen, den niemand bestätigt hat; wähle die Stufe noch einmal, dann fragt die Anwendung danach. Ist ein Bild gesetzt, steht neben `profile` zusätzlich `member_avatar_url` oder `member_header_url`: Diese Adressen brauchen deine Anmeldung, weil die öffentlichen erst gelten, wenn das Profil zu sehen ist.
 
 **Hinweise auf Texte.** Bevor mehr Leute ein Profil sehen und wenn du einen Text eines Profils änderst, das schon außerhalb des Gartens sichtbar ist, prüft die Anwendung Name, Beschreibung, Umgebung, Herkunft, die Namen der Links, den Ort, sobald das Profil ihn zeigt, und die Namen, die dein Garten der Art oder Sorte selbst gegeben hat (`scientific_name`, `common_name`, `cultivar`). Namen aus dem gemeinsamen Katalog prüft sie nicht. Findet sie etwas, antwortet sie mit `409 identity.text_hints`. `details` nennt je Treffer das Feld, in `digest` eine Prüfsumme des ganzen Textes und in `hint` die Art: `address` (sieht wie eine Adresse aus), `person_name` (Name einer Person aus dem Garten), `outside_link` (Web- oder E-Mail-Adresse, die kein Link des Profils ist) oder `blocked_term` (Begriff aus der Liste des Betreibers). Welches Wort gemeint ist, steht nicht in der Antwort. Willst du den Text behalten, sende dieselbe Anfrage mit `confirm_hints` und `field`, `hint` und `digest` aller Treffer, zum Beispiel `"confirm_hints": [{"field": "bio", "hint": "person_name", "digest": "9f86d081884c7d65"}]`. Bestätigt ist damit genau dieser Text: Hat ihn jemand inzwischen geändert oder kommt ein Treffer dazu, fragt die Anwendung mit der ganzen Liste erneut.
 
@@ -1223,8 +1225,9 @@ Die Prüfung kann sich irren und übersieht manches; lies deine Texte selbst noc
 - `8001 Zürich` ohne Länderkürzel, `Straße des 17. Juni 135`, `Alter Markt 5`, Hausnummern in Worten und Koordinaten,
 - Namen mit weniger als drei Buchstaben, Spitznamen und Kurzformen, und Namen von Leuten, die kein Konto im Garten haben,
 - Namen, die auch ein Alltagswort sind („Klein“, „Grün“, „Rosa“), wenn sie allein und kleingeschrieben stehen; am Satzanfang fragt die Anwendung dagegen auch nach dem Alltagswort,
-- Kontonamen ohne Server (`@mona`) und Web-Adressen mit seltener Endung ohne `https://`,
-- ein Artname, den jemand in den Stammdaten ändert, nachdem das Profil schon sichtbar ist.
+- Kontonamen ohne Server (`@mona`) und Web-Adressen mit seltener Endung ohne `https://`.
+
+Ändert jemand den Namen deiner eigenen Art oder Sorte, während das Profil sichtbar ist, und löst der neue Name einen Hinweis aus, fehlt er auf der Seite, bis du ihn bestätigst.
 
 Entfernst du die Pflanze aus dem Garten, wird ihr Profil archiviert. Löschst du die Pflanze oder das Profil, bleibt nur die gesperrte Adresse.
 
@@ -1245,10 +1248,46 @@ Hat der Betreiber ein Profil gesperrt (`suspended`), kannst du seine Texte ände
 | `422` | `identity.plant_removed` | Die Pflanze ist nicht mehr im Garten |
 | `422` | `identity.invalid_transition` | Diesen Wechsel des Status gibt es nicht, oder der Betreiber hat das Profil gesperrt |
 | `422` | `identity.regulated_species`, `identity.public_profiles_disabled` | Diese Stufe ist nicht erlaubt |
+| `422` | `identity.not_unlisted` | Nur der Link eines Profils mit der Stufe `unlisted` hat einen geheimen Teil |
 | `422` | `identity.confirm_slug_mismatch` | Die eingetippte Adresse ist nicht die des Profils |
 | `429` | `identity.slug_check_limit` | 30-mal in einer Stunde war eine Adresse vergeben oder wurde eine vorgeschlagene übernommen (`RATE_LIMIT_IDENTITY_SLUG_TAKEN`) |
 | `429` | | Mehr als 120 Mal in einer Stunde ein Profil angelegt oder geändert (`RATE_LIMIT_IDENTITY_CHANGES`) |
 | `429` | `identity.slug_change_limit` | Mehr als drei Adresswechsel in 30 Tagen |
+
+### Öffentliche Seite {#oeffentliches-pflanzenprofil}
+
+Diese Routen brauchen keine Anmeldung, lesen keine Cookies und setzen keine. <!-- REQ-055 §23.6, F-42 -->
+
+| Methode | Pfad | Wirkung |
+|---------|------|---------|
+| `GET` | `/api/v1/public/plants/{address}` | das Profil, so wie es die Vorschau zeigt |
+| `POST` | `/api/v1/public/plants/{address}/report` | dem Betreiber ein Problem melden: `{"reason": "spam", "message": "…"}` (`202`) |
+| `GET` | `/p/{address}` | die Seite, die du weitergibst; ein Messenger liest daraus Name und Bild |
+
+`{address}` ist die Adresse des Profils, bei der Stufe `unlisted` mit dem geheimen Teil: `mona-monstera~3f0c…`. Eine frühere Adresse leitet mit `301` weiter, solange das Ziel zu sehen ist. Ist das Profil `unlisted`, braucht auch sie den gültigen geheimen Teil.
+
+In jedem anderen Fall kommt dieselbe Antwort `404 public_profile.not_found` mit denselben Kopfzeilen: unbekannte Adresse, nur im Garten sichtbar, gesperrt, gelöscht, Cannabis, falscher geheimer Teil oder öffentliche Profile ausgeschaltet. Auch eine Störung im Server sieht so aus, ebenso eine längere Adresse wie `/p/mona/`.
+
+Eine Meldung bekommt für jede Adresse dieselbe Antwort. Eine Mail geht nur hinaus, wenn die meldende Person das Profil sehen kann. Gründe sind `illegal_content`, `personal_data`, `harassment`, `spam`, `copyright` und `other`; der Text hat höchstens 1 000 Zeichen. Die Mail nennt Adresse, Grund und Text. Über die meldende Person speichert Kamerplanter nichts.
+
+| Status | `error_code` | Bedeutung |
+|--------|--------------|-----------|
+| `429` | `public.rate_limited` | Zu viele Abrufe von dir oder von allen zusammen. Das sagt nichts darüber, ob es das Profil gibt |
+| `429` | `public.report_limited` | Zu viele Meldungen an einem Tag |
+| `503` | `public.reports_unavailable` | Die Installation nimmt keine Meldungen an |
+
+### Profil sperren (Betreiber)
+
+Nur für Plattform-Admins, im Full- und im Light-Modus. <!-- REQ-055 §9.5, F-42 -->
+
+| Methode | Pfad | Wirkung |
+|---------|------|---------|
+| `GET` | `/api/v1/admin/plant-profiles` | gesperrte Profile; mit `?address=` das Profil an einer Adresse, Großbuchstaben zählen wie kleine |
+| `POST` | `/api/v1/admin/plant-profiles/{key}/block` | sperren; `reason` wie bei einer Meldung |
+| `POST` | `/api/v1/admin/plant-profiles/{key}/release` | Sperre aufheben, das Profil ist wieder im Zustand davor; `reason`: `resolved`, `mistake` oder `other` |
+
+Sperren und Aufheben brauchen die Bestätigung `plant_identity_moderation`, siehe [Authentifizierung](../api/authentication.md); im Light-Modus entfällt sie. Die Antwort nennt Schlüssel, Adresse und Zustand, aber weder Texte noch Garten.
+
 ## Pflanzinstanzen: Entfernen mit Abschlussart & Überlebens-Statistik
 
 Alle Endpunkte liegen unter dem mandantenspezifischen Pfad `/api/v1/t/{tenant_slug}/plant-instances/` und erfordern ein gültiges JWT-Token. <!-- REQ-003 E5/G1 -->

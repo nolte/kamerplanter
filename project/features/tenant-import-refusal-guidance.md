@@ -1,11 +1,11 @@
 ---
 id: F-57
 title: Verständliche Ablehnung beim Garten-Import
-status: in_progress
+status: done
 roadmap_item: R-29
 sprint: 21
 created: 2026-12-31
-ended: null
+ended: 2027-01-01
 verifies_sprint_value: null
 consistency_check:
   performed_at: 2026-12-31
