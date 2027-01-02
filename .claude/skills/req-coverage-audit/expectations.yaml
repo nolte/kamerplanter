@@ -1177,15 +1177,6 @@ requirements:
       tests:
         - { kind: glob, path: "src/frontend/src/test/**/Form*.test.tsx", role: form_tests }
 
-  UI-NFR-009:
-    title: Visual Identity & Brand Design
-    type: ui-nfr
-    spec_path: spec/ui-nfr/UI-NFR-009_Visual-Identity-Brand-Design.md
-    expected_artefacts:
-      frontend:
-        - { kind: glob, path: "src/frontend/src/**/theme.ts", role: theme }
-        - { kind: glob, path: "src/frontend/public/**/logo*", role: logo, optional: true }
-
   UI-NFR-010:
     title: Tabellen & Datenansichten
     type: ui-nfr

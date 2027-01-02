@@ -113,7 +113,7 @@ werden. R-007 (Hash-Fallback für unbekannte Namen) deckt den Rest ab. -->
 | # | Regel | Stufe |
 |---|-------|-------|
 | R-007 | Unbekannte Phasennamen MÜSSEN über einen deterministischen Hash-Algorithmus eine Farbe aus einer Fallback-Palette erhalten, sodass dieselbe Phase immer dieselbe Farbe bekommt. | MUSS |
-| R-008 | Die Farbpalette MUSS mit UI-NFR-009 §4.2 (Phasenfarben) konsistent sein. Bei Abweichungen hat diese UI-NFR Vorrang, da sie die vollständige Palette definiert. | MUSS |
+| R-008 | Die Farbpalette MUSS mit [UI-NFR-009](https://github.com/nolte/kamerplanter-artwork/blob/develop/brand/UI-NFR-009_Visual-Identity-Brand-Design.md) §4.2 (Phasenfarben) konsistent sein. Bei Abweichungen hat diese UI-NFR Vorrang, da sie die vollständige Palette definiert. | MUSS |
 | R-009 | Phasenfarben MÜSSEN sowohl im Light- als auch im Dark-Mode ausreichend Kontrast bieten (mind. 3:1 gegen den Hintergrund gemäß WCAG AA für nicht-textuelle Elemente). | MUSS |
 
 ### 3.3 Maskottchen-Integration (R-010 bis R-012)

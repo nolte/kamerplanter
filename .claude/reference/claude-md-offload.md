@@ -65,8 +65,8 @@ The plugins are consumed from a **local checkout of `nolte/claude-shared`** via
 `.claude/settings.json` / `enabledPlugins`). The target resolves the checkout at
 `~/repos/github/claude-shared`; override with the `NOLTE_CLAUDE_SHARED`
 environment variable if yours lives elsewhere. `nolte-media` is intentionally
-**not** loaded (kamerplanter's image-domain `gemini-graphic-prompt-generator`
-stays local for now).
+**not** loaded: artwork and its prompts live in
+[`kamerplanter-artwork`](https://github.com/nolte/kamerplanter-artwork), not here.
 
 **Rules for this adoption:**
 

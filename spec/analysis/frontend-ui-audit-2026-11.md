@@ -69,7 +69,7 @@ Das Audit lief nach **Dimensionen statt nach Seiten**, damit Querschnittsbefunde
 | UI-NFR-006 Design-System | gelb | 217 Farbliterale außerhalb `theme/`, Roboto nicht geladen |
 | UI-NFR-007 i18n | gelb | 13 undefinierte Keys (roh sichtbar), kein Paritäts-Guard |
 | UI-NFR-008 Formulare | **rot** | kein `onBlur`, 43 Dialoge ohne Dirty-Guard, 422 nicht am Feld, kein Hilfe-Slot |
-| UI-NFR-009 Visual Identity | **rot** | kein Logo, kein Favicon, kein Icon-Set |
+| [UI-NFR-009](https://github.com/nolte/kamerplanter-artwork/blob/develop/brand/UI-NFR-009_Visual-Identity-Brand-Design.md) Visual Identity | **rot** | kein Logo, kein Favicon, kein Icon-Set |
 | UI-NFR-010 Tabellen | gelb | 23 DataTables ohne Spaltenpriorität, 20 eigene `<Table>` |
 | UI-NFR-011 Fachbegriffe | **rot** | ~19/38 Pflicht-Glossarbegriffe fehlen, 26 Fachbegriff-Felder ohne Tooltip |
 | UI-NFR-012 PWA/Offline | gelb | in Umsetzung (Welle 9), Offline-Sperren fehlen außerhalb Gartenplan |
