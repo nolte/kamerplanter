@@ -10,6 +10,7 @@ from typing import Any
 from unittest.mock import MagicMock
 
 import pytest
+from structlog.testing import capture_logs
 
 from app.common import dependencies
 from app.config.settings import settings
@@ -211,10 +212,15 @@ def test_a_step_of_the_night_that_fails_leaves_the_others_done_and_is_reported(w
         raise RuntimeError("no")
 
     monkeypatch.setattr(world.repo, "settle_leftovers", fail)
-    with pytest.raises(RuntimeError, match="no"):
+    monkeypatch.setattr(world.repo, "secrets", fail)
+    with capture_logs() as logs, pytest.raises(RuntimeError, match="no"):
         world.service.purge(now=datetime.now(UTC) + timedelta(days=31))
     assert world.stored(ended.key) is None
     assert world.repo.get_app(world.app.key) is None
+    assert [log["step"] for log in logs if log["event"] == "social_connections_purge_step_failed"] == [
+        "settle",
+        "renew",
+    ]
 
 
 # ── Several servers ───────────────────────────────────────────────────

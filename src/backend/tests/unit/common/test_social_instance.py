@@ -12,6 +12,7 @@ import socket
 import threading
 import time
 from collections.abc import AsyncIterator, Callable
+from types import SimpleNamespace
 
 import httpcore
 import httpx
@@ -23,8 +24,10 @@ from app.common.exceptions import (
     ConnectionInstanceUnreachableError,
 )
 from app.common.social_instance import SocialInstanceRules
+from app.common.url_safety import APPRISE_RESOLVER_WORKERS
 from app.data_access.external.social import instance_http
 from app.data_access.external.social.instance_http import SocialInstanceHttp
+from app.domain.services.social_connection_service import SocialConnectionService
 
 PUBLIC = "93.184.216.34"
 PRIVATE = "10.0.0.5"
@@ -337,3 +340,28 @@ def test_an_error_of_the_connection_does_not_carry_the_request(monkeypatch: pyte
 def test_a_path_cannot_change_the_server() -> None:
     with pytest.raises(ValueError, match="path"):
         SocialInstanceHttp(_rules()).request("GET", "plants.example", ".evil.example/x")
+
+
+def test_more_servers_than_look_ups_at_once_are_all_asked(net: _Net, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Ending many accounts must not fill the look-ups itself: the one too many is refused, and never asked again."""
+    answer = net._look_up
+
+    def slowly(host: str, *args: object, **kwargs: object) -> list:
+        time.sleep(0.03)
+        return answer(host, *args, **kwargs)
+
+    monkeypatch.setattr(socket, "getaddrinfo", slowly)
+    service = object.__new__(SocialConnectionService)
+    reached: list[str] = []
+
+    def withdraw(connection: SimpleNamespace) -> bool:
+        with pytest.raises(ConnectionInstanceUnreachableError):
+            _call(_rules(), connection.instance_domain)()
+        reached.append(connection.instance_domain)
+        return False
+
+    monkeypatch.setattr(service, "_is_withdrawn", withdraw)
+    servers = [SimpleNamespace(instance_domain=f"s{n}.example") for n in range(APPRISE_RESOLVER_WORKERS * 3)]
+    service._tell_services(servers, seconds=20)
+    assert len(reached) == len(servers)
+    assert len(net.dialled) == len(servers)

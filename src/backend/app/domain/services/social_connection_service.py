@@ -29,6 +29,7 @@ from app.common.exceptions import (
 from app.common.log_privacy import log_tenant
 from app.common.social_instance import SocialInstanceRules
 from app.common.types import PlantIdentityKey, PlantInstanceKey, SocialConnectionKey, TenantKey, UserKey
+from app.common.url_safety import APPRISE_RESOLVER_WORKERS
 from app.domain.engines.encryption_engine import SecretKeyMismatchError
 from app.domain.engines.membership_engine import MembershipEngine
 from app.domain.engines.social_connection_engine import SocialConnectionEngine
@@ -52,7 +53,9 @@ REVOKE_SECONDS = 15.0
 #: The same for everything an erasure ends, together.
 REVOKE_MANY_SECONDS = 60.0
 #: How many servers are asked at the same time. Only as many that hang could keep a further one from being asked.
-REVOKE_SERVERS_AT_ONCE = 16
+#: Well below the look-ups ``url_safety`` allows at once: one more than those is refused, not queued, and its server
+#: would never hear of it.
+REVOKE_SERVERS_AT_ONCE = APPRISE_RESOLVER_WORKERS // 2
 
 
 class SocialConnectionService:
@@ -273,21 +276,21 @@ class SocialConnectionService:
         A step that fails does not keep the later ones from being done; the first error is raised after them.
         """
         before = now - timedelta(days=ENDED_CONNECTION_RETENTION_DAYS)
-        steps: tuple[Callable[[], dict[str, int]], ...] = (
-            lambda: {"settled": self._repo.settle_leftovers(now=now)},
-            lambda: {"removed": self._repo.purge_ended(before=before)},
-            lambda: {"apps": self._repo.drop_unused_apps(before=before)},
-            self._renew_secrets,
+        steps: tuple[tuple[str, Callable[[], dict[str, int]]], ...] = (
+            ("settle", lambda: {"settled": self._repo.settle_leftovers(now=now)}),
+            ("remove", lambda: {"removed": self._repo.purge_ended(before=before)}),
+            ("apps", lambda: {"apps": self._repo.drop_unused_apps(before=before)}),
+            ("renew", self._renew_secrets),
         )
         done: dict[str, int] = {}
         failed: Exception | None = None
-        for step in steps:
+        for name, step in steps:
             try:
                 done |= step()
             except Exception as exc:
+                logger.error("social_connections_purge_step_failed", step=name, error_type=type(exc).__name__)
                 failed = failed or exc
         if failed is not None:
-            logger.error("social_connections_purge_incomplete", error_type=type(failed).__name__, **done)
             raise failed
         return done
 

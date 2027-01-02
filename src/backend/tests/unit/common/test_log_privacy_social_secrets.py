@@ -26,6 +26,10 @@ _RENDERERS = [loggable_error, loggable_text]
         ("{'token': 'abc', 'code': 'Ab9', 'n': 1}", "{'token': '[REDACTED]', 'code': '[REDACTED]', 'n': 1}"),
         ('{"token":"abc","code_verifier": "abc"}', '{"token":"[REDACTED]","code_verifier": "[REDACTED]"}'),
         ('{\\"token\\": \\"abc\\"}', '{\\"token\\": \\"[REDACTED]\\"}'),
+        (
+            "Grant(token='abc', code='Ab9', code_verifier='v1')",
+            "Grant(token='[REDACTED]', code='[REDACTED]', code_verifier='[REDACTED]')",
+        ),
         ("body code=abcdefabcdef0123&x=1", "body code=[REDACTED]&x=1"),
     ],
 )
@@ -40,6 +44,7 @@ def test_a_secret_of_an_answer_is_masked(render, text: str, kept: str) -> None:
         "{'code': 'URL_PRIVATE_ADDRESS', 'reason': 'x'}",
         '{"error_code": "connection.not_found", "code": "value_error.missing"}',
         "exited with code=137",
+        "ApiError(code='URL_PRIVATE_ADDRESS')",
         "code: 1, status_code=404",
         "the token: it has expired",
         "next_page_token=7",

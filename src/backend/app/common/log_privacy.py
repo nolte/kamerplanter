@@ -133,11 +133,11 @@ _BEARER_TOKEN = re.compile(r"\b(bearer[ \t]{1,8})[A-Za-z0-9._~+/=-]{1,4096}", re
 _NAMED_SECRET = re.compile(
     r"((?:access_token|refresh_token|client_secret)(?:\\?[\"'])?\s{0,8}[=:]\s{0,8}(?:\\?[\"'])?)[^\s\"'\\&,;{}()]{1,4096}"
 )
-#: The same for the short names of OAuth, only where a form body or a JSON field spells them. ``code`` is also what
-#: every error of this application is called: a number, or words of one case without digits, stays readable.
+#: The same for the short names of OAuth, only where a form body, a JSON field or a ``repr`` spells them. ``code`` is
+#: also what every error of this application is called: a number, or words of one case without digits, stays readable.
 _ERROR_CODE = r"(?:\d{1,5}|[A-Z_]{1,60}|[a-z_.]{1,60})(?![^\s\"'\\&,;{}()])"
 _OAUTH_FIELD = re.compile(
-    r"((?<![\w.-])(?:(?:token|code_verifier)|(code))(?:=|\\?[\"']\s{0,8}:\s{0,8}\\?[\"']))"
+    r"((?<![\w.-])(?:(?:token|code_verifier)|(code))(?:=(?:\\?[\"'])?|\\?[\"']\s{0,8}:\s{0,8}\\?[\"']))"
     rf"(?(2)(?!{_ERROR_CODE}))[^\s\"'\\&,;{{}}()]{{1,4096}}"
 )
 _HEX_RUN = re.compile(r"[0-9A-Fa-f]+")
