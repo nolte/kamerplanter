@@ -1,7 +1,7 @@
 ---
 id: F-43
 title: Tab „Profil“ und Profil in drei Schritten
-status: ready
+status: in_progress
 roadmap_item: R-24
 sprint: 14
 created: 2026-12-26
@@ -136,6 +136,14 @@ Prüftest erschlossen); ob ein Prüftest die Step-up-Unions von Backend und
 Frontend gleich hält; die Zeilennummern der festen Tab-Indizes nach der
 Umsetzung von F-27; Web-Share im Zielbrowser der E2E-Läufe;
 `spec/style-guides/FRONTEND.md` und `DOCS.md`.
+
+**Nach der Umsetzung (2027-01-02).** Die unterste Stufe heißt in der Oberfläche
+„Nur in diesem Garten“ (REQ-055 §25.1); die Kriterien oben nennen sie noch
+„Nur ich und mein Haushalt“. Ob der Hinweis fällig ist, entscheidet der
+Zustand, nicht das Ereignis: Er erscheint auch an Pflanzen, die schon vor dem
+Update ein Foto hatten oder gegossen wurden, bis er abgewiesen ist oder die
+Pflanze ein Profil hat (REQ-055 PS-UX-014). Die erlaubte Aufnahme in
+Suchmaschinen wirkt seit diesem Feature auch ohne JavaScript (§23.6).
 
 ## Risks
 
