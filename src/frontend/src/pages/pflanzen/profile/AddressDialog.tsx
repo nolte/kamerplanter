@@ -21,7 +21,10 @@ import { isApiError } from '@/api/errors';
 import { setPlantIdentityAddress } from '@/api/endpoints/plantIdentity';
 import type { PlantIdentity } from '@/api/types';
 import { formatDateTime } from '@/utils/formatting';
-import { profileErrorKey } from './profileErrors';
+import { isProfileOutdated, profileErrorKey } from './profileErrors';
+import { isOutcomeUnknown } from './profileNotice';
+import ServerButton from './ServerButton';
+import { useDiscardQuestion } from './useDiscardQuestion';
 
 const ADDRESS = 'pages.plantIdentity.address';
 
@@ -41,10 +44,17 @@ interface AddressDialogProps {
   identity: PlantIdentity;
   onClose: () => void;
   onSaved: (identity: PlantIdentity) => void;
+  /** What is stored is not, or may not be, what this dialog was opened with. */
+  onFailed: (error: unknown) => void;
 }
 
 /** Another address for the profile, and what becomes of the old one (PS-PI-011, PS-PI-016). Mounted while open. */
-export default function AddressDialog({ identity, onClose, onSaved }: AddressDialogProps) {
+export default function AddressDialog({
+  identity,
+  onClose,
+  onSaved,
+  onFailed,
+}: AddressDialogProps) {
   const { t } = useTranslation();
   const theme = useTheme();
   const fullScreen = useMediaQuery(theme.breakpoints.down('sm'));
@@ -54,6 +64,10 @@ export default function AddressDialog({ identity, onClose, onSaved }: AddressDia
   const [oldAddress, setOldAddress] = useState<'redirect' | 'invalidate'>('redirect');
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState<Refusal | null>(null);
+  const { leaving, question } = useDiscardQuestion(
+    address !== identity.public_slug || oldAddress !== 'redirect',
+  );
+  const cancel = () => leaving(onClose);
 
   const refusalOf = (error: unknown): Refusal => {
     const say = (key: string, suggestions: string[] = []) => ({ text: t(key), suggestions });
@@ -92,6 +106,10 @@ export default function AddressDialog({ identity, onClose, onSaved }: AddressDia
     try {
       onSaved(await setPlantIdentityAddress(identity.plant_instance_key, wanted, oldAddress));
     } catch (error) {
+      if (isProfileOutdated(error) || isOutcomeUnknown(error)) {
+        onFailed(error);
+        return;
+      }
       setFailure(refusalOf(error));
       setSaving(false);
     }
@@ -100,7 +118,7 @@ export default function AddressDialog({ identity, onClose, onSaved }: AddressDia
   return (
     <Dialog
       open
-      onClose={saving ? undefined : onClose}
+      onClose={saving ? undefined : cancel}
       fullScreen={fullScreen}
       maxWidth="sm"
       fullWidth
@@ -177,10 +195,10 @@ export default function AddressDialog({ identity, onClose, onSaved }: AddressDia
         </FormControl>
       </DialogContent>
       <DialogActions>
-        <Button onClick={onClose} disabled={saving} sx={{ minHeight: 44 }}>
+        <Button onClick={cancel} disabled={saving} sx={{ minHeight: 44 }}>
           {t('common.cancel')}
         </Button>
-        <Button
+        <ServerButton
           type="submit"
           variant="contained"
           loading={saving}
@@ -188,8 +206,9 @@ export default function AddressDialog({ identity, onClose, onSaved }: AddressDia
           data-testid="identity-address-save"
         >
           {t('common.save')}
-        </Button>
+        </ServerButton>
       </DialogActions>
+      {question}
     </Dialog>
   );
 }

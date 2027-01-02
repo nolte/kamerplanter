@@ -86,6 +86,9 @@ export const refusal = (
     { status, headers },
   );
 
+/** The gateway gave up; whether the change was made is not known. */
+export const NO_ANSWER = () => new HttpResponse('<html>504</html>', { status: 504 });
+
 export const MISSING = () => refusal(404, 'identity.not_found');
 
 /** Serves the profile and returns what happened to it. */
@@ -185,7 +188,7 @@ export function serveProfile(initial: Partial<World> = {}): World {
     }),
     http.post(`${BASE}/link/rotate`, async ({ request }) => {
       await body(request, 'rotate');
-      return HttpResponse.json({});
+      return HttpResponse.json({ url: `${LINK}-new`, og_preview_enabled: false });
     }),
     http.delete(BASE, async ({ request }) => {
       await body(request, 'delete');

@@ -99,8 +99,9 @@ export async function setPlantIdentityAddress(
 }
 
 /** POST — a new secret part; the link passed on so far stops working. */
-export async function renewPlantIdentityLink(plantInstanceKey: string): Promise<void> {
-  await tenantClient.post(`${base(plantInstanceKey)}/link/rotate`);
+export async function renewPlantIdentityLink(plantInstanceKey: string): Promise<PlantShareLink> {
+  const { data } = await tenantClient.post<PlantShareLink>(`${base(plantInstanceKey)}/link/rotate`);
+  return data;
 }
 
 /** GET — the link to pass on; for those who may edit. */

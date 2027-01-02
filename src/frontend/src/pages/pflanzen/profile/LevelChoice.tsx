@@ -31,6 +31,7 @@ interface LevelChoiceProps {
 export function restrictionTextKey(restriction: VisibilityRestriction | null): string | null {
   if (restriction === 'regulated_species') return 'pages.plantIdentity.level.regulated';
   if (restriction === 'public_profiles_disabled') return 'pages.plantIdentity.level.disabled';
+  if (restriction === 'operator_blocked') return 'pages.plantIdentity.level.blocked';
   return null;
 }
 

@@ -8463,7 +8463,9 @@ export type IdentityVisibility = (typeof IDENTITY_VISIBILITIES)[number];
 export type VisibilityRestriction =
   | 'regulated_species'
   | 'public_profiles_disabled'
-  | 'not_confirmed';
+  | 'not_confirmed'
+  /** Before there is a profile only: a deleted one of this plant was blocked. */
+  | 'operator_blocked';
 
 export const PERSONALITY_PRESETS = ['friendly', 'minimalist'] as const;
 export type PersonalityPreset = (typeof PERSONALITY_PRESETS)[number];

@@ -37,7 +37,7 @@ import { captureHandledError } from '@/observability/errorTracking';
 import { SUPPORTED_LOCALES } from '@/i18n/i18n';
 import { formatLanguageName } from '@/utils/formatting';
 import PhotoChoice from './PhotoChoice';
-import { profileErrorKey } from './profileErrors';
+import { isProfileOutdated, profileErrorKey } from './profileErrors';
 import { ToneChoice } from './ProfileWizard';
 import { useTextHints } from './useTextHints';
 
@@ -118,12 +118,22 @@ export function changedFields(
 
 interface ProfileEditDialogProps {
   identity: PlantIdentity;
+  /** i18n key of what was not done because of the texts. */
+  becauseKey: string | null;
   onClose: () => void;
   onSaved: (identity: PlantIdentity) => void;
+  /** Somebody else deleted it. */
+  onOutdated: () => void;
 }
 
 /** What stands on the profile: pictures, texts, facts, links. Mounted while open. */
-export default function ProfileEditDialog({ identity, onClose, onSaved }: ProfileEditDialogProps) {
+export default function ProfileEditDialog({
+  identity,
+  becauseKey,
+  onClose,
+  onSaved,
+  onOutdated,
+}: ProfileEditDialogProps) {
   const { t } = useTranslation();
   const theme = useTheme();
   const fullScreen = useMediaQuery(theme.breakpoints.down('sm'));
@@ -176,6 +186,10 @@ export default function ProfileEditDialog({ identity, onClose, onSaved }: Profil
       if (saved !== null) onSaved(saved);
       else setSaving(false);
     } catch (err) {
+      if (isProfileOutdated(err)) {
+        onOutdated();
+        return;
+      }
       setError(profileErrorKey(err));
       setSaving(false);
     }
@@ -210,8 +224,13 @@ export default function ProfileEditDialog({ identity, onClose, onSaved }: Profil
       >
         <DialogTitle id={titleId}>{t('pages.plantIdentity.edit.title')}</DialogTitle>
         <DialogContent>
-          <UnsavedChangesGuard dirty={isDirty && !saving} />
+          <UnsavedChangesGuard dirty={isDirty} />
           <form onSubmit={handleSubmit(save)} noValidate>
+            {becauseKey && (
+              <Alert severity="info" data-testid="identity-edit-because">
+                {t(becauseKey)}
+              </Alert>
+            )}
             {section('pictures')}
             {photosFailed && (
               <Alert severity="warning" sx={{ mb: 2 }}>
@@ -385,7 +404,7 @@ export default function ProfileEditDialog({ identity, onClose, onSaved }: Profil
                 {t(error)}
               </Alert>
             )}
-            <FormActions onCancel={onClose} loading={saving} />
+            <FormActions onCancel={onClose} loading={saving} requiresConnectivity />
           </form>
         </DialogContent>
       </FormDialog>

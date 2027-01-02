@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
@@ -12,14 +12,11 @@ import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import VisibilityOffIcon from '@mui/icons-material/VisibilityOff';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import {
-  getPlantShareLink,
-  renewPlantIdentityLink,
   setPlantIdentityStatus,
   setPlantIdentityVisibility,
   updatePlantIdentity,
 } from '@/api/endpoints/plantIdentity';
-import type { PlantIdentity, PlantShareLink } from '@/api/types';
-import { useAbortableLoad } from '@/hooks/useAbortableLoad';
+import type { PlantIdentity } from '@/api/types';
 import { useNotification } from '@/hooks/useNotification';
 import { useStepUpResume } from '@/hooks/useStepUpReauth';
 import { useTenantPermissions } from '@/hooks/useTenantPermissions';
@@ -32,7 +29,10 @@ import ProfileEditDialog from './ProfileEditDialog';
 import ProfileLink, { type LinkWish } from './ProfileLink';
 import ProfilePreviewCard from './ProfilePreviewCard';
 import { textFieldKey } from './TextHintsDialog';
+import { isOutcomeUnknown } from './profileNotice';
+import ServerButton from './ServerButton';
 import { useProfilePreview } from './useProfilePreview';
+import { useShareLink } from './useShareLink';
 import { useTextHints } from './useTextHints';
 
 const CARD = 'pages.plantIdentity';
@@ -43,26 +43,33 @@ interface ProfileCardProps {
   identity: PlantIdentity;
   /** The plant left the garden: its profile stays as an archive and can still be hidden or deleted. */
   plantRemoved: boolean;
-  /** From the wizard: what to do with the link, and why the level was not set. */
+  /** The heading takes the focus: this replaced what the person was on. */
+  movesFocus: boolean;
+  /** From the wizard: what to do with the link. */
   wish: LinkWish | null;
-  problem: string | null;
+  /** The last change was not answered, and the profile could not be read since. */
+  isLevelUnknown: boolean;
   onWishDone: () => void;
   onChanged: (identity: PlantIdentity) => void;
   onDeleted: () => void;
   /** What is stored differs from what is shown. */
   onOutdated: () => void;
+  /** A change was not answered: reads and says what is stored. */
+  onUncertain: () => Promise<void>;
 }
 
 /** A plant's profile for its garden: who sees it, the link, what is on it, and the three ways to end it. */
 export default function ProfileCard({
   identity,
   plantRemoved,
+  movesFocus,
   wish,
-  problem,
+  isLevelUnknown,
   onWishDone,
   onChanged,
   onDeleted,
   onOutdated,
+  onUncertain,
 }: ProfileCardProps) {
   const { t } = useTranslation();
   const notification = useNotification();
@@ -73,9 +80,14 @@ export default function ProfileCard({
   const [open, setOpen] = useState<OpenDialog | null>(resumesDeletion ? 'delete' : null);
   const [moreOpen, setMoreOpen] = useState(resumesDeletion);
   const [busy, setBusy] = useState(false);
-  const [noticeKey, setNoticeKey] = useState<string | null>(problem);
+  /** Why the texts are open: i18n key of what was not done because of them. */
+  const [textsFor, setTextsFor] = useState<string | null>(null);
   const { askingAboutTexts, dialog: hintsDialog } = useTextHints();
-  const { link, reloadLink } = useShareLink(identity, canEdit);
+  const { link, reload: reloadLink, renew: renewLink } = useShareLink(identity, canEdit);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (movesFocus) headingRef.current?.focus();
+  }, [movesFocus]);
 
   const { visibility, effective_visibility: effective, status } = identity;
   const key = identity.plant_instance_key;
@@ -84,26 +96,36 @@ export default function ProfileCard({
   const preview = useProfilePreview(key, isShared ? visibility : 'unlisted', {
     version: identity.updated_at,
   });
-  const levelName = t(`enums.identityVisibility.${visibility}`);
+  const levelName = isLevelUnknown
+    ? t(`${CARD}.notice.unknownLevel`)
+    : t(`enums.identityVisibility.${visibility}`);
 
-  const close = () => setOpen(null);
+  const close = () => {
+    setOpen(null);
+    setTextsFor(null);
+  };
+  /** Somebody would rather change the texts: nothing was saved, and the texts are the next thing to see. */
+  const changeTexts = (why: string) => {
+    setTextsFor(why);
+    setOpen('edit');
+  };
   const changed = (next: PlantIdentity, message: string) => {
-    setNoticeKey(null);
     close();
     notification.success(message);
     onChanged(next);
   };
-  const reportFailure = (error: unknown) => {
+  const reportFailure = async (error: unknown) => {
     close();
-    notification.error(t(profileErrorKey(error)));
     if (isProfileOutdated(error)) onOutdated();
+    else if (isOutcomeUnknown(error)) await onUncertain();
+    else notification.error(t(profileErrorKey(error)));
   };
   const run = async (action: () => Promise<void>) => {
     setBusy(true);
     try {
       await action();
     } catch (error) {
-      reportFailure(error);
+      await reportFailure(error);
     } finally {
       setBusy(false);
     }
@@ -117,36 +139,38 @@ export default function ProfileCard({
     run(async () => changed(await setPlantIdentityStatus(key, next), t(messageKey)));
   const renew = () =>
     run(async () => {
-      await renewPlantIdentityLink(key);
       close();
+      await renewLink();
       notification.success(t(`${CARD}.renew.done`));
-      reloadLink();
     });
   const chooseAgain = () =>
     run(async () => {
       const next = await askingAboutTexts((confirmed) =>
         setPlantIdentityVisibility(key, visibility, identity.allow_indexing, confirmed),
       );
-      if (next === null) setOpen('edit');
+      if (next === null) changeTexts(`${CARD}.level.notChanged`);
       else changed(next, t(`${CARD}.level.saved`, { level: levelName }));
     });
-  const allowMessengers = async () => {
+  const setMessengers = async (allowed: boolean) => {
     try {
       const next = await askingAboutTexts((confirmed) =>
-        updatePlantIdentity(key, { og_preview_enabled: true }, confirmed),
+        updatePlantIdentity(key, { og_preview_enabled: allowed }, confirmed),
       );
-      if (next === null) return false;
+      if (next === null) {
+        changeTexts(`${CARD}.messenger.notChanged`);
+        return false;
+      }
       onChanged(next);
       return true;
     } catch (error) {
-      reportFailure(error);
+      await reportFailure(error);
       return false;
     }
   };
 
   const again = (label: string, testId: string) =>
     canEdit ? (
-      <Button
+      <ServerButton
         color="inherit"
         onClick={() => void chooseAgain()}
         disabled={busy}
@@ -154,7 +178,7 @@ export default function ProfileCard({
         data-testid={testId}
       >
         {t(label)}
-      </Button>
+      </ServerButton>
     ) : undefined;
 
   const restriction = identity.visibility_restriction;
@@ -165,7 +189,13 @@ export default function ProfileCard({
   return (
     <Box sx={{ maxWidth: 640, display: 'grid', gap: 3 }} data-testid="identity-card">
       <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1 }}>
-        <Typography component="h2" variant="h5" sx={{ overflowWrap: 'anywhere', mr: 1 }}>
+        <Typography
+          ref={headingRef}
+          tabIndex={-1}
+          component="h2"
+          variant="h5"
+          sx={{ overflowWrap: 'anywhere', mr: 1, outline: 'none' }}
+        >
           {identity.display_name}
         </Typography>
         <Chip label={levelName} data-testid="identity-level-chip" />
@@ -179,15 +209,6 @@ export default function ProfileCard({
       </Box>
 
       <Notices>
-        {noticeKey && (
-          <Alert
-            severity="warning"
-            onClose={() => setNoticeKey(null)}
-            data-testid="identity-not-published"
-          >
-            {t(noticeKey)}
-          </Alert>
-        )}
         {status === 'suspended' && (
           <Alert severity="error" data-testid="identity-suspended-banner">
             {t(`${CARD}.notice.suspended`)}
@@ -196,7 +217,9 @@ export default function ProfileCard({
         {status === 'archived' && (
           <Alert severity="info" data-testid="identity-archive-banner">
             {identity.status_reason === 'plant_removed' || plantRemoved
-              ? t(`${CARD}.notice.plantRemoved`, { name: identity.display_name })
+              ? `${t(`${CARD}.notice.plantRemoved`, { name: identity.display_name })}${
+                  isSeen ? ` ${t(`${CARD}.notice.linkStays`)}` : ''
+                }`
               : t(`${CARD}.notice.${isSeen ? 'archived' : 'archivedInternal'}`)}
           </Alert>
         )}
@@ -205,14 +228,14 @@ export default function ProfileCard({
             severity="warning"
             action={
               canEdit && (
-                <Button
+                <ServerButton
                   color="inherit"
                   onClick={() => void setStatus('active', `${CARD}.paused.undone`)}
                   disabled={busy}
                   sx={{ minHeight: 44 }}
                 >
                   {t(`${CARD}.notice.resume`)}
-                </Button>
+                </ServerButton>
               )
             }
             data-testid="identity-paused-banner"
@@ -282,9 +305,11 @@ export default function ProfileCard({
           {t(`${CARD}.level.title`)}
         </Typography>
         <Typography sx={{ mt: 0.5 }}>{levelName}</Typography>
-        <Typography variant="body2" color="text.secondary">
-          {t(`${CARD}.level.${visibility}`)}
-        </Typography>
+        {!isLevelUnknown && (
+          <Typography variant="body2" color="text.secondary">
+            {t(`${CARD}.level.${visibility}`)}
+          </Typography>
+        )}
         {canEdit && (
           <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mt: 1 }}>
             <Button
@@ -315,17 +340,19 @@ export default function ProfileCard({
         )}
       </Box>
 
-      {canEdit && isShared && link !== null && (
+      {/* Nobody knows whether the link still opens anything: none to pass on until that is clear. */}
+      {canEdit && isShared && !isLevelUnknown && (
         <Box component="section">
-          {isSeen && link.url !== null ? (
+          {isSeen && !(link.state === 'ready' && link.url === null) ? (
             <ProfileLink
-              link={{ ...link, url: link.url }}
-              asksAboutMessengers={visibility === 'unlisted'}
+              link={link}
+              onRetry={reloadLink}
+              messengers={visibility === 'unlisted' ? identity.og_preview_enabled : null}
               preview={preview.data}
               name={identity.display_name}
               wish={wish}
               onWishDone={onWishDone}
-              onAllowMessengers={allowMessengers}
+              onMessengers={setMessengers}
             />
           ) : (
             <Typography variant="body2" data-testid="identity-no-link">
@@ -399,6 +426,8 @@ export default function ProfileCard({
         <LevelDialog
           identity={identity}
           onClose={close}
+          onChangeTexts={() => changeTexts(`${CARD}.level.notChanged`)}
+          onFailed={(error) => void reportFailure(error)}
           onSaved={(next) =>
             changed(
               next,
@@ -410,7 +439,9 @@ export default function ProfileCard({
       {open === 'edit' && (
         <ProfileEditDialog
           identity={identity}
+          becauseKey={textsFor}
           onClose={close}
+          onOutdated={onOutdated}
           onSaved={(next) => changed(next, t(`${CARD}.edit.saved`))}
         />
       )}
@@ -418,6 +449,7 @@ export default function ProfileCard({
         <AddressDialog
           identity={identity}
           onClose={close}
+          onFailed={(error) => void reportFailure(error)}
           onSaved={(next) => changed(next, t(`${CARD}.address.saved`))}
         />
       )}
@@ -429,6 +461,7 @@ export default function ProfileCard({
         onConfirm={() => void hide()}
         onCancel={close}
         loading={busy}
+        requiresConnectivity
       />
       <ConfirmDialog
         open={open === 'renew'}
@@ -438,6 +471,7 @@ export default function ProfileCard({
         onConfirm={() => void renew()}
         onCancel={close}
         loading={busy}
+        requiresConnectivity
       />
       <ConfirmDialog
         open={open === 'archive'}
@@ -447,6 +481,7 @@ export default function ProfileCard({
         onConfirm={() => void setStatus('archived', `${CARD}.archive.done`)}
         onCancel={close}
         loading={busy}
+        requiresConnectivity
       />
       {canDelete && (
         <DeleteProfileDialog
@@ -457,6 +492,10 @@ export default function ProfileCard({
             close();
             notification.success(t(`${CARD}.delete.done`));
             onDeleted();
+          }}
+          onOutdated={() => {
+            close();
+            onOutdated();
           }}
           onHideInstead={isShared ? () => setOpen('hide') : null}
         />
@@ -522,34 +561,4 @@ function Action({
       )}
     </Box>
   );
-}
-
-/** The link for those who may pass it on; read again whenever the profile changed. */
-function useShareLink(identity: PlantIdentity, allowed: boolean) {
-  const { t } = useTranslation();
-  const notification = useNotification();
-  const beginLoad = useAbortableLoad();
-  const [link, setLink] = useState<PlantShareLink | null>(null);
-  const {
-    plant_instance_key: key,
-    updated_at: version,
-    effective_visibility: effective,
-  } = identity;
-
-  const reloadLink = useCallback(async () => {
-    if (!allowed) return;
-    const ticket = beginLoad();
-    try {
-      const found = await getPlantShareLink(key, ticket.signal);
-      if (ticket.isCurrent()) setLink(found);
-    } catch (error) {
-      if (ticket.isCurrent()) notification.error(t(profileErrorKey(error)));
-    }
-  }, [allowed, beginLoad, key, notification, t]);
-
-  useEffect(() => {
-    void reloadLink();
-  }, [reloadLink, version, effective]);
-
-  return { link, reloadLink: () => void reloadLink() };
 }

@@ -1,4 +1,4 @@
-import { cleanup, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { http, HttpResponse } from 'msw';
@@ -6,7 +6,16 @@ import i18n from 'i18next';
 import type { TenantRole } from '@/api/types';
 import { renderWithProviders } from '@/test/helpers';
 import { server } from '@/test/mocks/server';
-import { identity, LINK, MISSING, refusal, serveProfile, START, storeAs } from './profileServer';
+import {
+  identity,
+  LINK,
+  MISSING,
+  NO_ANSWER,
+  refusal,
+  serveProfile,
+  START,
+  storeAs,
+} from './profileServer';
 
 const mode = vi.hoisted(() => ({ light: false }));
 vi.mock('@/config/mode', () => ({
@@ -35,6 +44,8 @@ beforeEach(async () => {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  act(() => void window.dispatchEvent(new Event('online')));
   Reflect.deleteProperty(navigator, 'share');
 });
 
@@ -60,8 +71,14 @@ async function toPreview(user: User, chosen: 'internal' | 'unlisted' | 'public' 
   if (chosen === 'public') await click(user, 'identity-more-options');
   if (chosen !== 'internal') await user.click(level(chosen));
   await click(user, 'identity-next');
-  return screen.findByTestId('identity-step-3');
+  const last = await screen.findByTestId('identity-step-3');
+  await within(last).findByTestId('identity-preview');
+  return last;
 }
+
+const BASE = '/api/v1/t/test-tenant/plant-instances/plant-1/identity';
+const chip = () => screen.getByTestId('identity-level-chip');
+const linkField = () => within(screen.getByTestId('identity-link-url')).getByRole('textbox');
 
 describe('without a profile (acceptance-1)', () => {
   it('says what a profile is, shows an example and what is already there', async () => {
@@ -82,10 +99,10 @@ describe('without a profile (acceptance-1)', () => {
     await click(user, 'identity-what-others-see');
     const explained = screen.getByTestId('identity-who-sees-what');
     expect(explained).toHaveTextContent(
-      'Das sehen andere: Name, Art, Sorte, ‚Seit 2024‘, deine Beschreibung, Fotos und Meilensteine, die du zeigst.',
+      'Das sehen andere: Name, Art, Sorte, ‚Seit 2024‘, deine Texte und die Bilder und Links, die du auswählst.',
     );
     expect(explained).toHaveTextContent(
-      'Das sehen sie nie: Wohnort, Sensorwerte, Dünger, Notizen, dein Name.',
+      'Das sehen sie nie: Sensorwerte, Dünger, Notizen. Dein Name und dein Wohnort stehen nur drin, wenn du sie selbst einträgst.',
     );
   });
 
@@ -210,10 +227,10 @@ describe('the three steps (acceptance-1, acceptance-3)', () => {
     await user.click(level('unlisted'));
     for (const sentence of [
       'Alle, die in diesem Garten mitmachen, sehen das Profil. Sonst niemand.',
-      'Wer den Link hat, kann das Profil sehen — auch wenn er ihn weitergibt. Dein Name und dein Wohnort stehen nicht drin.',
+      'Wer den Link hat, kann das Profil sehen — auch wenn er ihn weitergibt. Dein Name und dein Wohnort stehen nur drin, wenn du sie selbst einträgst.',
       'Den Link finden Suchmaschinen nicht. Wer ihn hat, kann ihn aber weitergeben.',
-      'Das sehen andere: Name, Art, Sorte, ‚Seit 2024‘',
-      'Das sehen sie nie: Wohnort, Sensorwerte, Dünger, Notizen, dein Name.',
+      'Das sehen andere: Name, Art, Sorte, ‚Seit 2024‘, deine Texte und die Bilder und Links, die du auswählst.',
+      'Das sehen sie nie: Sensorwerte, Dünger, Notizen. Dein Name und dein Wohnort stehen nur drin, wenn du sie selbst einträgst.',
     ])
       expect(step).toHaveTextContent(sentence);
     expect(screen.queryByTestId('identity-indexing')).toBeNull();
@@ -257,9 +274,107 @@ describe('the three steps (acceptance-1, acceptance-3)', () => {
     const user = await open();
     await toPreview(user, 'unlisted');
     await click(user, 'identity-copy-link');
-    expect(await screen.findByTestId('identity-not-published')).toHaveTextContent('Warte kurz');
-    expect(screen.getByTestId('identity-level-chip')).toHaveTextContent('Nur in diesem Garten');
+    const notice = await screen.findByTestId('identity-notice');
+    expect(notice).toHaveTextContent('Warte kurz');
+    expect(notice).toHaveTextContent('Gespeichert ist: Nur in diesem Garten.');
+    expect(chip()).toHaveTextContent('Nur in diesem Garten');
     expect(writeText).not.toHaveBeenCalled();
+  });
+
+  it('say before the last step from when on who can see the profile, and name the level after it', async () => {
+    serveProfile();
+    const user = await open();
+    const last = await toPreview(user, 'unlisted');
+    const told = () => within(last).getByTestId('identity-what-happens');
+    expect(told()).toHaveTextContent(
+      'Noch ist nichts gespeichert. Sobald du den Link kopierst oder teilst, kann jeder das Profil sehen, der den Link hat.',
+    );
+    await click(user, 'identity-back');
+    await click(user, 'identity-more-options');
+    await user.click(level('public'));
+    await click(user, 'identity-next');
+    expect(await screen.findByTestId('identity-what-happens')).toHaveTextContent(
+      'kann jeder im Netz das Profil sehen.',
+    );
+    await screen.findByTestId('identity-preview');
+    await click(user, 'identity-copy-link');
+    expect(
+      await screen.findByText(
+        'Mona hat jetzt ein Profil. Wer es sehen darf: Für alle im Netz auffindbar.',
+      ),
+    ).toBeVisible();
+  });
+
+  it.each([
+    ['internal', ['identity-publish']],
+    ['unlisted', ['identity-copy-link', 'identity-share']],
+  ] as const)('save nothing before the preview was seen (%s)', async (chosen, buttons) => {
+    serveProfile();
+    let answer = () => {};
+    const waiting = new Promise<void>((resolve) => (answer = resolve));
+    let isBroken = true;
+    server.use(
+      http.get(`${BASE}/preview`, async () => {
+        await waiting;
+        return isBroken ? NO_ANSWER() : undefined;
+      }),
+    );
+    const user = await open();
+    await click(user, 'identity-create');
+    await click(user, 'identity-next');
+    await user.click(level(chosen));
+    await click(user, 'identity-next');
+    await screen.findByTestId('identity-step-3');
+    for (const button of buttons) expect(screen.getByTestId(button)).toBeDisabled();
+    answer();
+    await screen.findByTestId('identity-preview-failed');
+    for (const button of buttons) expect(screen.getByTestId(button)).toBeDisabled();
+    isBroken = false;
+    await user.click(screen.getByRole('button', { name: 'Erneut versuchen' }));
+    await screen.findByTestId('identity-preview');
+    for (const button of buttons) expect(screen.getByTestId(button)).toBeEnabled();
+  });
+
+  it('take the focus along: first step, back to the start, finished profile', async () => {
+    serveProfile();
+    const user = await open();
+    expect(screen.getByRole('heading', { name: 'Gib Mona ein Profil' })).not.toHaveFocus();
+    await click(user, 'identity-create');
+    expect(screen.getByRole('heading', { name: 'Wie heißt deine Pflanze?' })).toHaveFocus();
+    await click(user, 'identity-back');
+    expect(screen.getByRole('heading', { name: 'Gib Mona ein Profil' })).toHaveFocus();
+    await toPreview(user);
+    await click(user, 'identity-publish');
+    await screen.findByTestId('identity-card');
+    expect(screen.getAllByRole('heading', { name: 'Mona' })[0]).toHaveFocus();
+  });
+
+  it('ask before typed input is thrown away', async () => {
+    serveProfile();
+    const user = await open();
+    await click(user, 'identity-create');
+    await user.type(screen.getByRole('textbox'), 'lisa');
+    await click(user, 'identity-back');
+    await user.click(await screen.findByTestId('confirm-dialog-cancel'));
+    await waitFor(() => expect(screen.queryByTestId('confirm-dialog')).toBeNull());
+    expect(screen.getByRole('textbox')).toHaveValue('Monalisa');
+    await click(user, 'identity-back');
+    await user.click(await screen.findByTestId('confirm-dialog-confirm'));
+    expect(await screen.findByTestId('identity-empty-state')).toBeVisible();
+  });
+
+  it('lead to the profile somebody else made meanwhile', async () => {
+    const world = serveProfile();
+    server.use(http.post(BASE, () => refusal(409, 'identity.already_exists')));
+    const user = await open();
+    await toPreview(user, 'unlisted');
+    world.stored = identity({ display_name: 'Greta' });
+    await click(user, 'identity-copy-link');
+    const card = await screen.findByTestId('identity-card');
+    expect(within(card).getAllByRole('heading', { name: 'Greta' })[0]).toBeVisible();
+    expect(screen.getByTestId('identity-notice')).toHaveTextContent(
+      'Hier steht jetzt der neue Stand',
+    );
   });
 });
 
@@ -295,7 +410,7 @@ describe('texts that may say too much (PS-SOC-072)', () => {
     await click(user, 'identity-copy-link');
     await screen.findByTestId('identity-hints-dialog');
     await click(user, 'identity-hints-change');
-    expect(await screen.findByTestId('identity-not-published')).toHaveTextContent(
+    expect(await screen.findByTestId('identity-notice')).toHaveTextContent(
       'noch nur in diesem Garten',
     );
     expect(world.calls.map((call) => call.part)).toEqual(['create', 'visibility']);
@@ -307,6 +422,7 @@ describe('cannabis and the switch of the operator (acceptance-5)', () => {
     ['regulated_species', 'Werbung für Cannabis ist in Deutschland verboten (KCanG § 6)'],
     ['regulated_species', 'Wenn das ein Irrtum ist, melde es'],
     ['public_profiles_disabled', 'nur im eigenen Garten zu sehen'],
+    ['operator_blocked', 'hat ein früheres Profil dieser Pflanze gesperrt'],
   ] as const)('%s: levels above the garden are off, with the reason (%s)', async (why, text) => {
     serveProfile({ start: { ...START, visibility_restriction: why } });
     const user = await open();
@@ -441,11 +557,14 @@ describe('a profile that exists', () => {
     serveProfile({ stored: shared({ status, status_reason }) });
     await open();
     expect(screen.getByTestId(banner)).toHaveTextContent(text);
-    await waitFor(() =>
-      expect(
-        screen.queryByTestId(status === 'archived' ? 'identity-no-link' : 'identity-copy-link'),
-      ).toBeNull(),
-    );
+    const [there, notThere] =
+      status === 'archived'
+        ? ['identity-copy-link', 'identity-no-link']
+        : ['identity-no-link', 'identity-copy-link'];
+    await waitFor(() => expect(screen.getByTestId(there)).toBeEnabled());
+    expect(screen.queryByTestId(notThere)).toBeNull();
+    if (status_reason === 'plant_removed')
+      expect(screen.getByTestId(banner)).toHaveTextContent('Der Link funktioniert weiter.');
   });
 });
 
@@ -466,7 +585,7 @@ describe('sharing (PS-UX-019)', () => {
     bio: 'Groß.',
   });
 
-  it('asks once how the link may look in a messenger, and copies where nothing can be shared', async () => {
+  it('asks how the link may look in a messenger until that is allowed, and copies where nothing can be shared', async () => {
     const world = serveProfile({ stored });
     const user = await open();
     await user.click(await screen.findByTestId('identity-share'));
@@ -481,6 +600,44 @@ describe('sharing (PS-UX-019)', () => {
     await user.click(screen.getByTestId('identity-share'));
     await waitFor(() => expect(writeText).toHaveBeenCalledTimes(2));
     expect(screen.queryByTestId('identity-messenger-dialog')).toBeNull();
+  });
+
+  it('takes the permission for messengers back where it was given', async () => {
+    const world = serveProfile({ stored: { ...stored, og_preview_enabled: true } });
+    const user = await open();
+    const toggle = () =>
+      within(screen.getByTestId('identity-messenger-switch')).getByRole('switch');
+    await screen.findByTestId('identity-messenger-switch');
+    expect(toggle()).toBeChecked();
+    await user.click(toggle());
+    await waitFor(() => expect(toggle()).not.toBeChecked());
+    expect(world.calls[0].body).toEqual({ og_preview_enabled: false, confirm_hints: [] });
+    await waitFor(() => expect(screen.getByTestId('identity-share')).toBeEnabled());
+    await click(user, 'identity-share');
+    expect(await screen.findByTestId('identity-messenger-dialog')).toHaveTextContent(
+      'Ändern kannst du das später unter „Dein Link“.',
+    );
+  });
+
+  it('leads from the question about messengers to the texts', async () => {
+    serveProfile({ stored });
+    server.use(
+      http.patch(BASE, () =>
+        refusal(409, 'identity.text_hints', [
+          { field: 'bio', hint: 'address', digest: 'd', reason: '', code: '' },
+        ]),
+      ),
+    );
+    const user = await open();
+    await waitFor(() => expect(screen.getByTestId('identity-share')).toBeEnabled());
+    await click(user, 'identity-share');
+    await user.click(await screen.findByTestId('identity-messenger-yes'));
+    await user.click(await screen.findByTestId('identity-hints-change'));
+    expect(await screen.findByTestId('identity-edit-because')).toHaveTextContent(
+      'In Messengern erscheint weiter nur der Link.',
+    );
+    await waitFor(() => expect(screen.queryByTestId('identity-messenger-dialog')).toBeNull());
+    expect(writeText).not.toHaveBeenCalled();
   });
 
   it('shares the plain link without the permission', async () => {
@@ -721,7 +878,7 @@ describe('address and link', () => {
     );
   });
 
-  it('warns before the link is renewed, and then reads the new one', async () => {
+  it('warns before the link is renewed, and then shows the new one', async () => {
     const world = serveProfile({ stored });
     const user = await open();
     await screen.findByTestId('identity-copy-link');
@@ -730,11 +887,8 @@ describe('address and link', () => {
     expect(screen.getByTestId('confirm-dialog')).toHaveTextContent(
       'Der bisherige Link funktioniert dann nicht mehr',
     );
-    server.use(
-      http.get('/api/v1/t/test-tenant/plant-instances/plant-1/identity/share-link', () =>
-        HttpResponse.json({ url: `${LINK}-new`, og_preview_enabled: false }),
-      ),
-    );
+    // The answer has the new one: that it cannot be read again must not matter.
+    server.use(http.get(`${BASE}/share-link`, NO_ANSWER));
     await user.click(screen.getByTestId('confirm-dialog-confirm'));
     await waitFor(() =>
       expect(within(screen.getByTestId('identity-link-url')).getByRole('textbox')).toHaveValue(
@@ -742,6 +896,265 @@ describe('address and link', () => {
       ),
     );
     expect(world.calls.map((call) => call.part)).toEqual(['rotate']);
+  });
+});
+
+describe('a change nobody answered', () => {
+  const stored = identity({ visibility: 'unlisted', effective_visibility: 'unlisted' });
+  /** Saves the level, if at all, and does not say so. */
+  const level504 = (world: ReturnType<typeof serveProfile>, saved: boolean) =>
+    server.use(
+      http.put(`${BASE}/visibility`, async ({ request }) => {
+        const { visibility } = (await request.json()) as { visibility: 'internal' | 'unlisted' };
+        if (saved && world.stored)
+          world.stored = { ...world.stored, visibility, effective_visibility: visibility };
+        return NO_ANSWER();
+      }),
+    );
+
+  it('goes on in the wizard when the level was saved all the same', async () => {
+    const world = serveProfile();
+    level504(world, true);
+    const user = await open();
+    await toPreview(user, 'unlisted');
+    await click(user, 'identity-copy-link');
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(LINK));
+    expect(chip()).toHaveTextContent('Jeder mit dem Link');
+    expect(screen.queryByTestId('identity-notice')).toBeNull();
+  });
+
+  it('names the saved level when it was not', async () => {
+    const world = serveProfile();
+    level504(world, false);
+    const user = await open();
+    await toPreview(user, 'unlisted');
+    await click(user, 'identity-copy-link');
+    expect(await screen.findByTestId('identity-notice')).toHaveTextContent(
+      'Es kam keine eindeutige Antwort, deshalb haben wir nachgesehen. Gespeichert ist: Nur in diesem Garten.',
+    );
+    expect(writeText).not.toHaveBeenCalled();
+  });
+
+  it('says that it does not know when nobody can look, and looks again', async () => {
+    const world = serveProfile();
+    const user = await open();
+    await toPreview(user, 'unlisted');
+    level504(world, true);
+    let isDown = true;
+    server.use(http.get(BASE, () => (isDown ? NO_ANSWER() : undefined)));
+    await click(user, 'identity-copy-link');
+    expect(await screen.findByTestId('identity-notice')).toHaveTextContent(
+      'Vielleicht können andere das Profil schon sehen.',
+    );
+    expect(chip()).toHaveTextContent('Nicht sicher');
+    expect(screen.getByTestId('identity-card')).not.toHaveTextContent('Nur in diesem Garten');
+    isDown = false;
+    await click(user, 'identity-look-again');
+    await waitFor(() => expect(chip()).toHaveTextContent('Jeder mit dem Link'));
+    expect(screen.getByTestId('identity-notice')).toHaveTextContent(
+      'Gespeichert ist: Jeder mit dem Link.',
+    );
+  });
+
+  it.each(['hide', 'level'] as const)('is looked up after it on the card too (%s)', async (way) => {
+    const world = serveProfile({ stored });
+    level504(world, true);
+    const user = await open();
+    if (way === 'hide') {
+      await click(user, 'identity-hide');
+      await click(user, 'confirm-dialog-confirm');
+    } else {
+      await click(user, 'identity-change-level');
+      await user.click(level('internal'));
+      await click(user, 'identity-level-save');
+    }
+    expect(await screen.findByTestId('identity-notice')).toHaveTextContent(
+      'Gespeichert ist: Nur in diesem Garten.',
+    );
+    expect(chip()).toHaveTextContent('Nur in diesem Garten');
+    await waitFor(() => expect(screen.queryByTestId('identity-level-dialog')).toBeNull());
+  });
+
+  it('offers no link to pass on while it does not know', async () => {
+    serveProfile({ stored });
+    const user = await open();
+    await waitFor(() => expect(linkField()).toHaveValue(LINK));
+    server.use(http.put(`${BASE}/visibility`, NO_ANSWER), http.get(BASE, NO_ANSWER));
+    await click(user, 'identity-hide');
+    await click(user, 'confirm-dialog-confirm');
+    await waitFor(() => expect(chip()).toHaveTextContent('Nicht sicher'));
+    expect(screen.queryByTestId('identity-link')).toBeNull();
+  });
+});
+
+describe('a profile somebody else deleted meanwhile', () => {
+  const stored = identity({ visibility: 'unlisted', effective_visibility: 'unlisted' });
+  const more = async (user: User, action: string) => {
+    await click(user, 'identity-more');
+    await click(user, action);
+  };
+
+  it.each<[string, (user: User) => Promise<void>]>([
+    [
+      'level',
+      async (user) => {
+        await click(user, 'identity-change-level');
+        await user.click(level('internal'));
+        await click(user, 'identity-level-save');
+      },
+    ],
+    [
+      'address',
+      async (user) => {
+        await more(user, 'identity-change-address');
+        await user.type(await screen.findByTestId('identity-slug-input'), '-neu');
+        await click(user, 'identity-address-save');
+      },
+    ],
+    [
+      'texts',
+      async (user) => {
+        await click(user, 'identity-edit');
+        const dialog = await screen.findByTestId('identity-edit-dialog');
+        await user.type(within(dialog).getByLabelText('Herkunft'), 'Oma');
+        await click(user, 'form-submit-button');
+      },
+    ],
+    [
+      'deletion',
+      async (user) => {
+        await more(user, 'identity-delete');
+        const echo = await screen.findByTestId('identity-delete-confirm-input');
+        await user.type(within(echo).getByRole('textbox'), 'mona-monstera');
+        await click(user, 'identity-delete-confirm');
+      },
+    ],
+  ])('is not shown any longer once the server said so (%s)', async (_, change) => {
+    mode.light = true;
+    const world = serveProfile({ stored });
+    const user = await open('lead');
+    world.stored = null;
+    server.use(
+      http.put(`${BASE}/visibility`, MISSING),
+      http.put(`${BASE}/slug`, MISSING),
+      http.patch(BASE, MISSING),
+      http.delete(BASE, MISSING),
+    );
+    await change(user);
+    expect(await screen.findByTestId('identity-empty-state')).toBeVisible();
+    expect(screen.getByTestId('identity-notice')).toHaveTextContent(
+      'Das Profil wurde inzwischen geändert oder gelöscht. Hier steht jetzt der neue Stand.',
+    );
+  });
+});
+
+describe('a link that leads nowhere any more', () => {
+  const stored = identity({ visibility: 'unlisted', effective_visibility: 'unlisted' });
+
+  async function renew(answer: () => Promise<Response>) {
+    serveProfile({ stored });
+    server.use(http.post(`${BASE}/link/rotate`, answer));
+    const user = await open();
+    await waitFor(() => expect(linkField()).toHaveValue(LINK));
+    await click(user, 'identity-more');
+    await click(user, 'identity-link-rotate');
+    await click(user, 'confirm-dialog-confirm');
+    return user;
+  }
+
+  it('is gone while it is renewed', async () => {
+    let finish = () => {};
+    const waiting = new Promise<void>((resolve) => (finish = resolve));
+    await renew(async () => {
+      await waiting;
+      return HttpResponse.json({ url: `${LINK}-new`, og_preview_enabled: false });
+    });
+    await waitFor(() => expect(linkField()).toHaveValue(''));
+    expect(screen.getByTestId('identity-copy-link')).toBeDisabled();
+    expect(screen.queryByTestId('identity-open-profile')).toBeNull();
+    expect(screen.queryByTestId('identity-no-link')).toBeNull();
+    finish();
+    await waitFor(() => expect(linkField()).toHaveValue(`${LINK}-new`));
+  });
+
+  it('is not shown again when renewing was not answered', async () => {
+    await renew(async () => {
+      server.use(
+        http.get(`${BASE}/share-link`, () =>
+          HttpResponse.json({ url: `${LINK}-renewed`, og_preview_enabled: false }),
+        ),
+      );
+      return NO_ANSWER();
+    });
+    await waitFor(() => expect(linkField()).toHaveValue(`${LINK}-renewed`));
+    expect(await screen.findByTestId('identity-notice')).toBeVisible();
+  });
+
+  it('offers to try again when it could not be read', async () => {
+    serveProfile({ stored });
+    let isDown = true;
+    server.use(http.get(`${BASE}/share-link`, () => (isDown ? NO_ANSWER() : undefined)));
+    const user = await open();
+    const failed = await screen.findByTestId('identity-link-failed');
+    expect(screen.queryByTestId('identity-no-link')).toBeNull();
+    expect(screen.getByTestId('identity-copy-link')).toBeDisabled();
+    isDown = false;
+    await user.click(within(failed).getByRole('button', { name: 'Erneut versuchen' }));
+    await waitFor(() => expect(linkField()).toHaveValue(LINK));
+  });
+});
+
+describe('the level dialog', () => {
+  const stored = identity();
+
+  it('leads to the texts, and says that the level is the old one', async () => {
+    serveProfile({
+      stored,
+      refusals: [
+        refusal(409, 'identity.text_hints', [
+          { field: 'display_name', hint: 'person_name', digest: 'd', reason: '', code: '' },
+        ]),
+      ],
+    });
+    const user = await open();
+    await click(user, 'identity-change-level');
+    await user.click(level('unlisted'));
+    await click(user, 'identity-level-save');
+    await user.click(await screen.findByTestId('identity-hints-change'));
+    expect(await screen.findByTestId('identity-edit-because')).toHaveTextContent(
+      'Die Stufe ist noch die alte.',
+    );
+    await waitFor(() => expect(screen.queryByTestId('identity-level-dialog')).toBeNull());
+    expect(chip()).toHaveTextContent('Nur in diesem Garten');
+  });
+
+  it('asks before a choice is thrown away, and not without one', async () => {
+    serveProfile({ stored });
+    const user = await open();
+    await click(user, 'identity-change-level');
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByTestId('identity-level-dialog')).toBeNull());
+    await click(user, 'identity-change-level');
+    await user.click(level('unlisted'));
+    await user.keyboard('{Escape}');
+    await user.click(await screen.findByTestId('confirm-dialog-confirm'));
+    await waitFor(() => expect(screen.queryByTestId('identity-level-dialog')).toBeNull());
+    expect(chip()).toHaveTextContent('Nur in diesem Garten');
+  });
+
+  it('saves nothing without a connection, and says why', async () => {
+    const world = serveProfile({ stored });
+    const user = await open();
+    await click(user, 'identity-change-level');
+    await user.click(level('unlisted'));
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    act(() => void window.dispatchEvent(new Event('offline')));
+    expect(screen.getByTestId('identity-level-save')).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByTestId('identity-level-dialog')).toHaveTextContent(
+      'Netzwerkverbindung erforderlich',
+    );
+    await click(user, 'identity-level-save');
+    expect(world.calls).toEqual([]);
   });
 });
 

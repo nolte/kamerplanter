@@ -9623,14 +9623,14 @@
         "whatOthersSee": "What do others see?"
       },
       "whoSees": {
-        "seen": "Others see: name, species, cultivar, ‘Since {{year}}’, your description, and the photos and milestones you show.",
-        "never": "They never see: where you live, sensor readings, fertilizer, notes, your name."
+        "seen": "Others see: name, species, cultivar, ‘Since {{year}}’, your texts, and the pictures and links you choose.",
+        "never": "They never see: sensor readings, fertilizer, notes. Your name and where you live appear only if you enter them yourself."
       },
       "level": {
         "title": "Who may see this?",
         "more": "More options",
         "internal": "Everybody who takes part in this garden sees the profile. Nobody else does.",
-        "unlisted": "Anyone who has the link can see the profile — even if it is passed on. Your name and where you live are not on it.",
+        "unlisted": "Anyone who has the link can see the profile — even if it is passed on. Your name and where you live appear only if you enter them yourself.",
         "unlistedNote": "Search engines do not find the link. But anyone who has it can pass it on.",
         "public": "Everybody on the internet can see the profile.",
         "publicNote": "Search engines find the profile only when you allow it below.",
@@ -9642,7 +9642,9 @@
         "change": "Change",
         "save": "Save",
         "saved": "Saved: {{level}}",
-        "notPublished": "The profile is saved, but still only visible in this garden. Change the texts or choose again under “Who may see this?”."
+        "notPublished": "The profile is saved, but still only visible in this garden. Change the texts or choose again under “Who may see this?”.",
+        "blocked": "The person who runs this Kamerplanter installation blocked an earlier profile of this plant. A new one therefore stays in the garden too. Contact them if you think this is a mistake.",
+        "notChanged": "The level is still the old one. Change the texts here and then choose it again."
       },
       "wizard": {
         "step": "Step {{step}} of 3",
@@ -9656,12 +9658,15 @@
           "minimalist": "“{{name}} has a new leaf.”"
         },
         "previewTitle": "This is what the profile looks like",
-        "previewInternal": "Only your garden sees this. There is no link until you let somebody from outside in.",
-        "previewShared": "It is saved as soon as you copy or share the link.",
         "next": "Next",
         "back": "Back",
         "save": "Save",
-        "saved": "{{name}} now has a profile."
+        "saved": "{{name}} has a profile now. Who may see it: {{level}}.",
+        "preview": {
+          "internal": "Only your garden sees this. There is no link until you let somebody from outside in.",
+          "unlisted": "Nothing is saved yet. As soon as you copy or share the link, everybody who has it can see the profile.",
+          "public": "Nothing is saved yet. As soon as you copy or share the link, everybody on the internet can see the profile."
+        }
       },
       "preview": {
         "title": "Preview",
@@ -9680,13 +9685,19 @@
         "share": "Share",
         "shareText": "This is {{name}}",
         "open": "View profile",
-        "none": "There is currently no link that others can open."
+        "none": "There is currently no link that others can open.",
+        "loading": "Loading the link …",
+        "failed": "The link could not be loaded."
       },
       "messenger": {
         "title": "This is how the link looks in WhatsApp — ok?",
         "intro": "The name, description and photo are then already in the chat, even before anybody taps the link. Other messengers show it in a similar way.",
         "yes": "Yes, ok",
-        "no": "Just the link"
+        "no": "Just the link",
+        "where": "You can change this later under “Your link”.",
+        "switch": "Show name and photo in chats",
+        "switchHelp": "This is how the link looks in WhatsApp and other messengers. What was sent already does not change.",
+        "notChanged": "Messengers still show only the link. Change the texts here and then share again."
       },
       "card": {
         "edit": "Edit profile",
@@ -9715,7 +9726,13 @@
         "confirm": "Confirm again",
         "disabled": "You chose “{{level}}”, but at the moment only your garden sees the profile.",
         "withheld": "Missing on the profile: {{names}}. This is new or changed and might reveal more than you want.",
-        "checkNames": "Check names"
+        "checkNames": "Check names",
+        "lookedUp": "There was no clear answer, so we had a look.",
+        "savedLevel": "Saved is: {{level}}.",
+        "unknown": "We do not know whether this was saved. Others may be able to see the profile already.",
+        "lookAgain": "Look again",
+        "unknownLevel": "Not sure",
+        "linkStays": "The link still works."
       },
       "hints": {
         "title": "Should this be on the profile as it is?",

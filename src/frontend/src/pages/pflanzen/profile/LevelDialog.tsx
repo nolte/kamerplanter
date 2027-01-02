@@ -11,17 +11,30 @@ import { useTheme } from '@mui/material/styles';
 import { setPlantIdentityVisibility } from '@/api/endpoints/plantIdentity';
 import type { PlantIdentity } from '@/api/types';
 import LevelChoice from './LevelChoice';
-import { profileErrorKey } from './profileErrors';
+import { isProfileOutdated, profileErrorKey } from './profileErrors';
+import { isOutcomeUnknown } from './profileNotice';
+import ServerButton from './ServerButton';
+import { useDiscardQuestion } from './useDiscardQuestion';
 import { useTextHints } from './useTextHints';
 
 interface LevelDialogProps {
   identity: PlantIdentity;
   onClose: () => void;
   onSaved: (identity: PlantIdentity) => void;
+  /** Nothing was saved, and the person wants to change the texts that were asked about. */
+  onChangeTexts: () => void;
+  /** What is stored is not, or may not be, what this dialog was opened with. */
+  onFailed: (error: unknown) => void;
 }
 
 /** „Wer darf das sehen?“ for a profile that exists. Mounted while open. */
-export default function LevelDialog({ identity, onClose, onSaved }: LevelDialogProps) {
+export default function LevelDialog({
+  identity,
+  onClose,
+  onSaved,
+  onChangeTexts,
+  onFailed,
+}: LevelDialogProps) {
   const { t } = useTranslation();
   const theme = useTheme();
   const fullScreen = useMediaQuery(theme.breakpoints.down('sm'));
@@ -31,6 +44,10 @@ export default function LevelDialog({ identity, onClose, onSaved }: LevelDialogP
   const [indexing, setIndexing] = useState(identity.allow_indexing);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const { leaving, question } = useDiscardQuestion(
+    level !== identity.visibility || indexing !== identity.allow_indexing,
+  );
+  const cancel = () => leaving(onClose);
 
   const save = async () => {
     setSaving(true);
@@ -40,8 +57,12 @@ export default function LevelDialog({ identity, onClose, onSaved }: LevelDialogP
         setPlantIdentityVisibility(identity.plant_instance_key, level, indexing, confirmed),
       );
       if (saved !== null) onSaved(saved);
-      else onClose();
+      else onChangeTexts();
     } catch (err) {
+      if (isProfileOutdated(err) || isOutcomeUnknown(err)) {
+        onFailed(err);
+        return;
+      }
       setError(profileErrorKey(err));
       setSaving(false);
     }
@@ -51,7 +72,7 @@ export default function LevelDialog({ identity, onClose, onSaved }: LevelDialogP
     <>
       <Dialog
         open
-        onClose={saving ? undefined : onClose}
+        onClose={saving ? undefined : cancel}
         fullScreen={fullScreen}
         maxWidth="sm"
         fullWidth
@@ -77,10 +98,10 @@ export default function LevelDialog({ identity, onClose, onSaved }: LevelDialogP
           )}
         </DialogContent>
         <DialogActions>
-          <Button onClick={onClose} disabled={saving} sx={{ minHeight: 44 }}>
+          <Button onClick={cancel} disabled={saving} sx={{ minHeight: 44 }}>
             {t('common.cancel')}
           </Button>
-          <Button
+          <ServerButton
             variant="contained"
             onClick={() => void save()}
             loading={saving}
@@ -88,10 +109,11 @@ export default function LevelDialog({ identity, onClose, onSaved }: LevelDialogP
             data-testid="identity-level-save"
           >
             {t('pages.plantIdentity.level.save')}
-          </Button>
+          </ServerButton>
         </DialogActions>
       </Dialog>
       {dialog}
+      {question}
     </>
   );
 }

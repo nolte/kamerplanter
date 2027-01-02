@@ -1,4 +1,4 @@
-import { cleanup, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { http, HttpResponse } from 'msw';
@@ -38,12 +38,20 @@ const PLANT = {
   created_at: '2024-03-14T00:00:00Z',
 };
 
+const WATERINGS = '/api/v1/t/test-tenant/watering-logs/plant/plant-1';
+const waterings = { answered: 0 };
+
 async function open(role: TenantRole = 'grower', plant = PLANT) {
   const asked = { nudge: 0 };
+  waterings.answered = 0;
   serveProfile();
   server.use(
     http.get('/api/v1/t/test-tenant/plant-instances/plant-1', () => HttpResponse.json(plant)),
     http.get('/api/v1/t/test-tenant/tasks', () => HttpResponse.json([])),
+    http.get(WATERINGS, () => {
+      waterings.answered += 1;
+      return HttpResponse.json([{ key: 'w1', watered_at: '2026-04-01T10:00:00Z' }]);
+    }),
     http.get('/api/v1/t/test-tenant/plant-instances/plant-1/identity/nudge', () => {
       asked.nudge += 1;
       return HttpResponse.json({ is_due: true });
@@ -89,14 +97,29 @@ describe('the profile on the page of a plant', () => {
     expect(screen.queryByTestId('identity-nudge')).toBeNull();
   });
 
-  it('is not pointed to when the operator switched that off, or for a plant that left', async () => {
+  /** The list of waterings is what the hint waits for: after its answer a hint would have been asked for. */
+  const untilTheHintWouldAsk = () =>
+    waitFor(() => expect(waterings.answered).toBeGreaterThan(0)).then(() =>
+      act(() => new Promise((resolve) => setTimeout(resolve, 50))),
+    );
+
+  it('asks once for each visit', async () => {
+    const asked = await open();
+    await screen.findByTestId('identity-nudge');
+    await untilTheHintWouldAsk();
+    expect(asked.nudge).toBe(1);
+  });
+
+  it('is not pointed to when the operator switched that off', async () => {
     window.__RUNTIME_CONFIG__ = { SOCIAL_NUDGE_ENABLED: 'false' };
-    const off = await open();
-    await waitFor(() => expect(screen.getByTestId('identity-tab')).toBeVisible());
-    expect(off.nudge).toBe(0);
-    cleanup();
-    delete window.__RUNTIME_CONFIG__;
-    const left = await open('grower', { ...PLANT, removed_on: '2026-11-01' });
-    expect(left.nudge).toBe(0);
+    const asked = await open();
+    await untilTheHintWouldAsk();
+    expect(asked.nudge).toBe(0);
+  });
+
+  it('is not pointed to for a plant that left', async () => {
+    const asked = await open('grower', { ...PLANT, removed_on: '2026-11-01' });
+    await untilTheHintWouldAsk();
+    expect(asked.nudge).toBe(0);
   });
 });

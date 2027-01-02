@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Avatar from '@mui/material/Avatar';
 import Box from '@mui/material/Box';
@@ -17,6 +17,8 @@ interface ProfileEmptyStateProps {
   canCreate: boolean;
   /** The plant left the garden. */
   removed: boolean;
+  /** The heading takes the focus: this replaced what the person was on. */
+  movesFocus: boolean;
   onCreate: () => void;
 }
 
@@ -25,12 +27,17 @@ export default function ProfileEmptyState({
   start,
   canCreate,
   removed,
+  movesFocus,
   onCreate,
 }: ProfileEmptyStateProps) {
   const { t } = useTranslation();
   const explanationId = useId();
   const [explained, setExplained] = useState(false);
   const name = start.display_name;
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (movesFocus) headingRef.current?.focus();
+  }, [movesFocus]);
 
   const facts = [
     start.photo_count ? t('pages.plantIdentity.empty.photos', { count: start.photo_count }) : null,
@@ -44,7 +51,13 @@ export default function ProfileEmptyState({
 
   return (
     <Box data-testid="identity-empty-state" sx={{ maxWidth: 640 }}>
-      <Typography component="h2" variant="h5" sx={{ overflowWrap: 'anywhere' }}>
+      <Typography
+        ref={headingRef}
+        tabIndex={-1}
+        component="h2"
+        variant="h5"
+        sx={{ overflowWrap: 'anywhere', outline: 'none' }}
+      >
         {t('pages.plantIdentity.empty.title', { name })}
       </Typography>
       <Typography sx={{ mt: 1, overflowWrap: 'anywhere' }}>

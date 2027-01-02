@@ -9623,14 +9623,14 @@
         "whatOthersSee": "Was sehen andere?"
       },
       "whoSees": {
-        "seen": "Das sehen andere: Name, Art, Sorte, ‚Seit {{year}}‘, deine Beschreibung, Fotos und Meilensteine, die du zeigst.",
-        "never": "Das sehen sie nie: Wohnort, Sensorwerte, Dünger, Notizen, dein Name."
+        "seen": "Das sehen andere: Name, Art, Sorte, ‚Seit {{year}}‘, deine Texte und die Bilder und Links, die du auswählst.",
+        "never": "Das sehen sie nie: Sensorwerte, Dünger, Notizen. Dein Name und dein Wohnort stehen nur drin, wenn du sie selbst einträgst."
       },
       "level": {
         "title": "Wer darf das sehen?",
         "more": "Mehr Optionen",
         "internal": "Alle, die in diesem Garten mitmachen, sehen das Profil. Sonst niemand.",
-        "unlisted": "Wer den Link hat, kann das Profil sehen — auch wenn er ihn weitergibt. Dein Name und dein Wohnort stehen nicht drin.",
+        "unlisted": "Wer den Link hat, kann das Profil sehen — auch wenn er ihn weitergibt. Dein Name und dein Wohnort stehen nur drin, wenn du sie selbst einträgst.",
         "unlistedNote": "Den Link finden Suchmaschinen nicht. Wer ihn hat, kann ihn aber weitergeben.",
         "public": "Jeder im Netz kann das Profil sehen.",
         "publicNote": "Suchmaschinen finden das Profil erst, wenn du es unten erlaubst.",
@@ -9642,7 +9642,9 @@
         "change": "Ändern",
         "save": "Speichern",
         "saved": "Gespeichert: {{level}}",
-        "notPublished": "Das Profil ist gespeichert, aber noch nur in diesem Garten zu sehen. Ändere die Texte oder wähle unter „Wer darf das sehen?“ noch einmal."
+        "notPublished": "Das Profil ist gespeichert, aber noch nur in diesem Garten zu sehen. Ändere die Texte oder wähle unter „Wer darf das sehen?“ noch einmal.",
+        "blocked": "Die Person, die diese Kamerplanter-Installation betreibt, hat ein früheres Profil dieser Pflanze gesperrt. Auch ein neues bleibt deshalb im Garten. Wende dich an sie, wenn du das für einen Irrtum hältst.",
+        "notChanged": "Die Stufe ist noch die alte. Ändere hier die Texte und wähle sie danach noch einmal."
       },
       "wizard": {
         "step": "Schritt {{step}} von 3",
@@ -9656,12 +9658,15 @@
           "minimalist": "„{{name}} hat ein neues Blatt.“"
         },
         "previewTitle": "So sieht das Profil aus",
-        "previewInternal": "Diese Vorschau sieht nur dein Garten. Einen Link gibt es erst, wenn du jemanden von außen einlädst.",
-        "previewShared": "Gespeichert wird, sobald du den Link kopierst oder teilst.",
         "next": "Weiter",
         "back": "Zurück",
         "save": "Speichern",
-        "saved": "{{name}} hat jetzt ein Profil."
+        "saved": "{{name}} hat jetzt ein Profil. Wer es sehen darf: {{level}}.",
+        "preview": {
+          "internal": "Diese Vorschau sieht nur dein Garten. Einen Link gibt es erst, wenn du jemanden von außen einlädst.",
+          "unlisted": "Noch ist nichts gespeichert. Sobald du den Link kopierst oder teilst, kann jeder das Profil sehen, der den Link hat.",
+          "public": "Noch ist nichts gespeichert. Sobald du den Link kopierst oder teilst, kann jeder im Netz das Profil sehen."
+        }
       },
       "preview": {
         "title": "Vorschau",
@@ -9680,13 +9685,19 @@
         "share": "Teilen",
         "shareText": "Das ist {{name}}",
         "open": "Profil ansehen",
-        "none": "Zurzeit gibt es keinen Link, den andere öffnen können."
+        "none": "Zurzeit gibt es keinen Link, den andere öffnen können.",
+        "loading": "Link wird geladen …",
+        "failed": "Der Link konnte nicht geladen werden."
       },
       "messenger": {
         "title": "So sieht der Link in WhatsApp aus — ok?",
         "intro": "Name, Beschreibung und Foto stehen dann schon im Chat, auch bevor jemand den Link antippt. Andere Messenger zeigen es ähnlich.",
         "yes": "Ja, ok",
-        "no": "Nur den Link"
+        "no": "Nur den Link",
+        "where": "Ändern kannst du das später unter „Dein Link“.",
+        "switch": "Name und Foto im Chat zeigen",
+        "switchHelp": "So sieht der Link in WhatsApp und anderen Messengern aus. Was schon verschickt ist, ändert sich nicht.",
+        "notChanged": "In Messengern erscheint weiter nur der Link. Ändere hier die Texte und teile danach noch einmal."
       },
       "card": {
         "edit": "Profil bearbeiten",
@@ -9715,7 +9726,13 @@
         "confirm": "Noch einmal bestätigen",
         "disabled": "Du hast „{{level}}“ gewählt, aber zurzeit sieht nur dein Garten das Profil.",
         "withheld": "Auf dem Profil fehlt: {{names}}. Das ist neu oder geändert und könnte mehr verraten, als du willst.",
-        "checkNames": "Namen prüfen"
+        "checkNames": "Namen prüfen",
+        "lookedUp": "Es kam keine eindeutige Antwort, deshalb haben wir nachgesehen.",
+        "savedLevel": "Gespeichert ist: {{level}}.",
+        "unknown": "Wir wissen nicht, ob das gespeichert wurde. Vielleicht können andere das Profil schon sehen.",
+        "lookAgain": "Noch einmal nachsehen",
+        "unknownLevel": "Nicht sicher",
+        "linkStays": "Der Link funktioniert weiter."
       },
       "hints": {
         "title": "Soll das so auf dem Profil stehen?",

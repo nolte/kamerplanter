@@ -15,7 +15,8 @@ import StepUpConfirmDialog from '@/components/common/StepUpConfirmDialog';
 import { deletePlantIdentity } from '@/api/endpoints/plantIdentity';
 import type { PlantIdentity } from '@/api/types';
 import { isLightMode } from '@/config/mode';
-import { profileErrorKey } from './profileErrors';
+import { isProfileOutdated, profileErrorKey } from './profileErrors';
+import ServerButton from './ServerButton';
 
 /** Also the surface the identity provider leads back to. */
 export const DELETE_SURFACE = 'identity-delete-step-up';
@@ -31,6 +32,8 @@ interface DeleteProfileDialogProps {
   open: boolean;
   onClose: () => void;
   onDeleted: () => void;
+  /** Somebody else changed or deleted it. */
+  onOutdated: () => void;
   /** The way back that fits most cases; `null` when the profile is hidden already. */
   onHideInstead: (() => void) | null;
 }
@@ -41,6 +44,7 @@ export default function DeleteProfileDialog({
   open,
   onClose,
   onDeleted,
+  onOutdated,
   onHideInstead,
 }: DeleteProfileDialogProps) {
   const { t } = useTranslation();
@@ -80,6 +84,7 @@ export default function DeleteProfileDialog({
         open={open}
         onClose={onClose}
         onDeleted={onDeleted}
+        onOutdated={onOutdated}
       />
     );
   }
@@ -95,12 +100,18 @@ export default function DeleteProfileDialog({
       testIds={TEST_IDS}
       onCancel={onClose}
       onConfirm={async ({ echo: typed, password, code, token }) => {
-        await deletePlantIdentity(identity.plant_instance_key, {
-          confirm_slug: typed,
-          current_password: password,
-          step_up_code: code,
-          step_up_token: token,
-        });
+        try {
+          await deletePlantIdentity(identity.plant_instance_key, {
+            confirm_slug: typed,
+            current_password: password,
+            step_up_code: code,
+            step_up_token: token,
+          });
+        } catch (error) {
+          if (!isProfileOutdated(error)) throw error;
+          onOutdated();
+          return;
+        }
         onDeleted();
       }}
     />
@@ -118,7 +129,8 @@ function AddressOnly({
   confirmLabel,
   onClose,
   onDeleted,
-}: Pick<DeleteProfileDialogProps, 'identity' | 'open' | 'onClose' | 'onDeleted'> & {
+  onOutdated,
+}: Pick<DeleteProfileDialogProps, 'identity' | 'open' | 'onClose' | 'onDeleted' | 'onOutdated'> & {
   title: string;
   description: ReactNode;
   echoLabel: string;
@@ -146,6 +158,10 @@ function AddressOnly({
       await deletePlantIdentity(identity.plant_instance_key, { confirm_slug: typed.trim() });
       onDeleted();
     } catch (err) {
+      if (isProfileOutdated(err)) {
+        onOutdated();
+        return;
+      }
       setError(profileErrorKey(err));
       setDeleting(false);
     }
@@ -192,7 +208,7 @@ function AddressOnly({
         <Button onClick={close} disabled={deleting} sx={{ minHeight: 44 }}>
           {t('common.cancel')}
         </Button>
-        <Button
+        <ServerButton
           color="error"
           variant="contained"
           onClick={() => void confirm()}
@@ -202,7 +218,7 @@ function AddressOnly({
           data-testid={TEST_IDS.confirm}
         >
           {confirmLabel}
-        </Button>
+        </ServerButton>
       </DialogActions>
     </Dialog>
   );

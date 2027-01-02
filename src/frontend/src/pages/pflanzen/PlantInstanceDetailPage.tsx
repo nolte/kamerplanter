@@ -1287,7 +1287,7 @@ export default function PlantInstanceDetailPage() {
         <Tab label={t('pages.plantIdentity.tabTitle')} data-testid="identity-tab" />
       </Tabs>
 
-      {/* REQ-055 PS-UX-014: once per person and plant. Not on the tab it leads to. */}
+      {/* REQ-055 PS-UX-014: per person and plant, until dismissed. Not on the tab it leads to. */}
       {key && plant && canEdit && !plant.removed_on && tab !== IDENTITY_TAB && isProfileNudgeEnabled() && (
         <Suspense fallback={null}>
           <ProfileNudge

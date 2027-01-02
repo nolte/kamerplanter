@@ -17,15 +17,26 @@ export interface ProfilePreview {
 export function useProfilePreview(
   plantInstanceKey: string,
   visibility: IdentityVisibility,
-  { displayName, version }: { displayName?: string; version?: string } = {},
+  {
+    displayName,
+    version,
+    enabled = true,
+  }: {
+    displayName?: string;
+    version?: string;
+    /** Not yet needed: nothing is read. */ enabled?: boolean;
+  } = {},
 ): ProfilePreview {
   const beginLoad = useAbortableLoad();
   const [data, setData] = useState<PlantIdentityPreview | null>(null);
   const [failed, setFailed] = useState(false);
 
   const load = useCallback(async () => {
+    if (!enabled) return;
     const ticket = beginLoad();
     setFailed(false);
+    // Another name is another preview: what was seen before is not what would be saved.
+    if (displayName !== undefined) setData(null);
     try {
       const found = await previewPlantIdentity(
         plantInstanceKey,
@@ -39,7 +50,7 @@ export function useProfilePreview(
       captureHandledError(error, { source: 'useProfilePreview' });
       setFailed(true);
     }
-  }, [beginLoad, plantInstanceKey, visibility, displayName]);
+  }, [beginLoad, plantInstanceKey, visibility, displayName, enabled]);
 
   useEffect(() => {
     void load();

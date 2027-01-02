@@ -13,6 +13,7 @@ import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import ShareIcon from '@mui/icons-material/Share';
 import FormTextField from '@/components/form/FormTextField';
 import UnsavedChangesGuard from '@/components/form/UnsavedChangesGuard';
+import { useNotification } from '@/hooks/useNotification';
 import { createPlantIdentity, setPlantIdentityVisibility } from '@/api/endpoints/plantIdentity';
 import {
   IDENTITY_VISIBILITIES,
@@ -21,10 +22,13 @@ import {
   type PlantIdentityStart,
 } from '@/api/types';
 import LevelChoice from './LevelChoice';
-import { profileErrorKey } from './profileErrors';
+import { isProfileOutdated, profileErrorKey } from './profileErrors';
 import type { LinkWish } from './ProfileLink';
+import { isOutcomeUnknown, readAgain, type ProfileNotice } from './profileNotice';
 import ProfilePreviewCard from './ProfilePreviewCard';
-import { useProfilePreview } from './useProfilePreview';
+import ServerButton from './ServerButton';
+import { useDiscardQuestion } from './useDiscardQuestion';
+import { useProfilePreview, type ProfilePreview } from './useProfilePreview';
 import { useTextHints } from './useTextHints';
 
 const schema = z.object({
@@ -35,13 +39,12 @@ const schema = z.object({
 });
 type WizardData = z.infer<typeof schema>;
 
-/** How far the wizard came: the profile exists, and why it may not be seen outside yet. */
+/** How far the wizard came: the profile exists, and what has to be said about who can see it. */
 export interface WizardResult {
   identity: PlantIdentity;
   /** What to do with the link once it is there. */
   wish: LinkWish | null;
-  /** i18n key of why the chosen level was not set; the profile itself is saved. */
-  problem: string | null;
+  notice: ProfileNotice | null;
 }
 
 interface ProfileWizardProps {
@@ -49,6 +52,8 @@ interface ProfileWizardProps {
   start: PlantIdentityStart;
   onCancel: () => void;
   onDone: (result: WizardResult) => void;
+  /** The plant got a profile elsewhere meanwhile, or lost it. */
+  onOutdated: () => void;
 }
 
 /** PS-UX-002 — a profile in three steps: name, who may see it, preview. Nothing is saved before the last one. */
@@ -57,8 +62,10 @@ export default function ProfileWizard({
   start,
   onCancel,
   onDone,
+  onOutdated,
 }: ProfileWizardProps) {
   const { t } = useTranslation();
+  const notification = useNotification();
   const levelTitleId = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const { askingAboutTexts, dialog } = useTextHints();
@@ -84,13 +91,10 @@ export default function ProfileWizard({
   const { name, tone, level, indexing } = useWatch({ control }) as WizardData;
   const shownName = name.trim() || start.display_name;
 
+  const { leaving, question } = useDiscardQuestion(isDirty);
+
   // The new step replaces the button that led here.
-  const firstRender = useRef(true);
   useEffect(() => {
-    if (firstRender.current) {
-      firstRender.current = false;
-      return;
-    }
     headingRef.current?.focus();
   }, [step]);
 
@@ -109,12 +113,27 @@ export default function ProfileWizard({
         personality_preset: values.tone,
       });
     } catch (err) {
+      if (isProfileOutdated(err)) {
+        onOutdated();
+        return;
+      }
       setError(profileErrorKey(err));
       setSaving(null);
       return;
     }
+    const succeed = (saved: PlantIdentity) => {
+      const savedLevel = t(`enums.identityVisibility.${saved.visibility}`);
+      notification.success(
+        t('pages.plantIdentity.wizard.saved', { name: saved.display_name, level: savedLevel }),
+      );
+      onDone({
+        identity: saved,
+        wish: saved.visibility === 'internal' ? null : wish,
+        notice: null,
+      });
+    };
     if (values.level === 'internal') {
-      onDone({ identity, wish: null, problem: null });
+      succeed(identity);
       return;
     }
     // From here on the profile exists, whatever happens: the card shows it, and the level can be chosen there.
@@ -122,15 +141,35 @@ export default function ProfileWizard({
       const shared = await askingAboutTexts((confirmed) =>
         setPlantIdentityVisibility(plantInstanceKey, values.level, values.indexing, confirmed),
       );
-      onDone(
-        shared === null
-          ? { identity, wish: null, problem: 'pages.plantIdentity.level.notPublished' }
-          : { identity: shared, wish, problem: null },
-      );
+      if (shared !== null) succeed(shared);
+      else
+        onDone({
+          identity,
+          wish: null,
+          notice: { textKey: 'pages.plantIdentity.level.notPublished' },
+        });
     } catch (err) {
-      onDone({ identity, wish: null, problem: profileErrorKey(err) });
+      if (isProfileOutdated(err)) {
+        onOutdated();
+        return;
+      }
+      if (!isOutcomeUnknown(err)) {
+        const notice = { textKey: profileErrorKey(err), savedLevel: identity.visibility };
+        onDone({ identity, wish: null, notice });
+        return;
+      }
+      const found = await readAgain(plantInstanceKey);
+      if (found.identity?.visibility === values.level) succeed(found.identity);
+      else onDone({ identity: found.identity ?? identity, wish: null, notice: found.notice });
     }
   };
+
+  // At the level of the garden the server has nothing public to show; what it would be says more than an empty card.
+  const preview = useProfilePreview(plantInstanceKey, level === 'internal' ? 'unlisted' : level, {
+    displayName: name.trim(),
+    enabled: step === 3,
+  });
+  const isSeen = preview.data !== null && !preview.failed;
 
   const titleKey = {
     1: 'pages.plantIdentity.wizard.nameTitle',
@@ -149,7 +188,7 @@ export default function ProfileWizard({
       sx={{ maxWidth: 640 }}
       data-testid={`identity-step-${step}`}
     >
-      <UnsavedChangesGuard dirty={isDirty && saving === null} />
+      <UnsavedChangesGuard dirty={isDirty} />
       <Typography variant="body2" color="text.secondary">
         {t('pages.plantIdentity.wizard.step', { step })}
       </Typography>
@@ -192,9 +231,7 @@ export default function ProfileWizard({
           labelledBy={levelTitleId}
         />
       )}
-      {step === 3 && (
-        <PreviewStep plantInstanceKey={plantInstanceKey} name={name.trim()} level={level} />
-      )}
+      {step === 3 && <PreviewStep preview={preview} name={name.trim()} level={level} />}
 
       {error && (
         <Alert severity="error" sx={{ mt: 2 }} data-testid="identity-wizard-error">
@@ -204,7 +241,7 @@ export default function ProfileWizard({
 
       <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mt: 3 }}>
         <Button
-          onClick={step === 1 ? onCancel : () => setStep(step === 3 ? 2 : 1)}
+          onClick={step === 1 ? () => leaving(onCancel) : () => setStep(step === 3 ? 2 : 1)}
           disabled={saving !== null}
           sx={{ minHeight: 48 }}
           data-testid="identity-back"
@@ -222,44 +259,46 @@ export default function ProfileWizard({
           </Button>
         )}
         {step === 3 && level === 'internal' && (
-          <Button
+          <ServerButton
             variant="contained"
             onClick={() => void save(null)}
+            disabled={!isSeen}
             loading={saving === 'save'}
             sx={{ minHeight: 48 }}
             data-testid="identity-publish"
           >
             {t('pages.plantIdentity.wizard.save')}
-          </Button>
+          </ServerButton>
         )}
         {step === 3 && level !== 'internal' && (
           <>
-            <Button
+            <ServerButton
               variant="contained"
               startIcon={<ContentCopyIcon />}
               onClick={() => void save('copy')}
               loading={saving === 'copy'}
-              disabled={saving !== null}
+              disabled={saving !== null || !isSeen}
               sx={{ minHeight: 48 }}
               data-testid="identity-copy-link"
             >
               {t('pages.plantIdentity.link.copy')}
-            </Button>
-            <Button
+            </ServerButton>
+            <ServerButton
               variant="outlined"
               startIcon={<ShareIcon />}
               onClick={() => void save('share')}
               loading={saving === 'share'}
-              disabled={saving !== null}
+              disabled={saving !== null || !isSeen}
               sx={{ minHeight: 48 }}
               data-testid="identity-share"
             >
               {t('pages.plantIdentity.link.share')}
-            </Button>
+            </ServerButton>
           </>
         )}
       </Box>
       {dialog}
+      {question}
     </Box>
   );
 }
@@ -313,27 +352,19 @@ export function ToneChoice({
 }
 
 function PreviewStep({
-  plantInstanceKey,
+  preview,
   name,
   level,
 }: {
-  plantInstanceKey: string;
+  preview: ProfilePreview;
   name: string;
   level: WizardData['level'];
 }) {
   const { t, i18n } = useTranslation();
-  // At the level of the garden the server has nothing public to show; what it would be says more than an empty card.
-  const preview = useProfilePreview(plantInstanceKey, level === 'internal' ? 'unlisted' : level, {
-    displayName: name,
-  });
   return (
     <>
-      <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-        {t(
-          level === 'internal'
-            ? 'pages.plantIdentity.wizard.previewInternal'
-            : 'pages.plantIdentity.wizard.previewShared',
-        )}
+      <Typography sx={{ mb: 2 }} data-testid="identity-what-happens">
+        {t(`pages.plantIdentity.wizard.preview.${level}`)}
       </Typography>
       <ProfilePreviewCard
         preview={preview}
