@@ -118,10 +118,11 @@ export async function getPlantYearReview(
 export async function getPlantBeforeAfter(
   plantInstanceKey: string,
   signal?: AbortSignal,
+  { timeout }: { timeout?: number } = {},
 ): Promise<PhotoPair | null> {
   const { data } = await tenantClient.get<{ pair: PhotoPair | null }>(
     `${base(plantInstanceKey)}/before-after`,
-    { signal },
+    { signal, timeout },
   );
   return data.pair;
 }

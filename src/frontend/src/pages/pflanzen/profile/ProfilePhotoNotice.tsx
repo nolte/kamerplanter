@@ -11,7 +11,7 @@ const TEXTS = 'pages.plantIdentity.photo';
 /** Whether the photo just added is on the profile of the plant, and what can be done about it. */
 export default function ProfilePhotoNotice({ state }: { state: PhotoOnProfile }) {
   const { t } = useTranslation();
-  const { place, problemKey, isSaving, choose, dismiss, dialog } = state;
+  const { place, problemKey, isSaving, choose, retry, dismiss, dialog } = state;
   const change = place === 'shown' ? 'internal' : place === 'hidden' ? 'public' : null;
   return (
     <>
@@ -44,17 +44,33 @@ export default function ProfilePhotoNotice({ state }: { state: PhotoOnProfile })
                   {t(`${TEXTS}.${change === 'public' ? 'show' : 'takeOff'}`)}
                 </ServerButton>
               )}
-              <Button
-                component={RouterLink}
-                to={{ hash: place === 'resting' || place === 'unknown' ? 'timeline' : 'identity' }}
-                color="inherit"
-                sx={{ minHeight: 48 }}
-                data-testid="photo-on-profile-more"
-              >
-                {t(
-                  `${TEXTS}.${place === 'resting' || place === 'unknown' ? 'toTimeline' : 'toProfile'}`,
-                )}
-              </Button>
+              {place === 'unchecked' && (
+                <ServerButton
+                  color="inherit"
+                  variant="outlined"
+                  onClick={() => void retry()}
+                  loading={isSaving}
+                  sx={{ minHeight: 48 }}
+                  data-testid="photo-on-profile-retry"
+                >
+                  {t('common.retry')}
+                </ServerButton>
+              )}
+              {place !== 'gone' && (
+                <Button
+                  component={RouterLink}
+                  to={{
+                    hash: place === 'resting' || place === 'unknown' ? 'timeline' : 'identity',
+                  }}
+                  color="inherit"
+                  sx={{ minHeight: 48 }}
+                  data-testid="photo-on-profile-more"
+                >
+                  {t(
+                    `${TEXTS}.${place === 'resting' || place === 'unknown' ? 'toTimeline' : 'toProfile'}`,
+                  )}
+                </Button>
+              )}
             </Box>
           </Alert>
         )}

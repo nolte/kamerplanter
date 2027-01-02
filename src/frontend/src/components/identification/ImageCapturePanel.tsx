@@ -73,21 +73,44 @@ export default function ImageCapturePanel({
   const [dragActive, setDragActive] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
 
-  const handleFile = useCallback(
-    async (file: File | null | undefined) => {
-      if (!file) return;
+  /** The latest picture to be prepared: one that is replaced meanwhile, or ready after the panel is gone, counts no more. */
+  const latest = useRef(0);
+  useEffect(
+    () => () => {
+      latest.current += 1;
+    },
+    [],
+  );
+  const prepare = useCallback(
+    async (take: () => Promise<File | null>, onPrepared?: () => void) => {
+      latest.current += 1;
+      const run = latest.current;
       setLocalError(null);
       setProcessing(true);
       try {
-        const { file: normalized, previewUrl } = await normalizeImage(file, normalizeOptions);
-        onImageReady(normalized, previewUrl);
+        const taken = await take();
+        if (taken) {
+          const { file, previewUrl } = await normalizeImage(taken, normalizeOptions);
+          if (run !== latest.current) {
+            URL.revokeObjectURL(previewUrl);
+            return;
+          }
+          onPrepared?.();
+          onImageReady(file, previewUrl);
+        }
       } catch {
-        setLocalError(t('pages.plantIdentification.unsupportedFormat'));
+        if (run === latest.current) setLocalError(t('pages.plantIdentification.unsupportedFormat'));
       } finally {
-        setProcessing(false);
+        if (run === latest.current) setProcessing(false);
       }
     },
     [onImageReady, t, normalizeOptions],
+  );
+  const handleFile = useCallback(
+    async (file: File | null | undefined) => {
+      if (file) await prepare(() => Promise.resolve(file));
+    },
+    [prepare],
   );
 
   const takenBefore = useRef<File | undefined>(undefined);
@@ -97,21 +120,10 @@ export default function ImageCapturePanel({
     void handleFile(initialFile);
   }, [initialFile, handleFile]);
 
-  const handleWebcamShot = useCallback(async () => {
-    setProcessing(true);
-    try {
-      const shot = await webcam.capture();
-      if (shot) {
-        const { file, previewUrl } = await normalizeImage(shot, normalizeOptions);
-        webcam.stop();
-        onImageReady(file, previewUrl);
-      }
-    } catch {
-      setLocalError(t('pages.plantIdentification.unsupportedFormat'));
-    } finally {
-      setProcessing(false);
-    }
-  }, [webcam, onImageReady, t, normalizeOptions]);
+  const handleWebcamShot = useCallback(
+    () => prepare(webcam.capture, webcam.stop),
+    [prepare, webcam],
+  );
 
   const handleDrop = useCallback(
     (e: React.DragEvent) => {

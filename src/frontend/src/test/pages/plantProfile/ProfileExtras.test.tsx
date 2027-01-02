@@ -1,7 +1,7 @@
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { http } from 'msw';
+import { http, HttpResponse } from 'msw';
 import i18n from 'i18next';
 import type { PhotoPair, PlantIdentity, PlantYearReview, TenantRole } from '@/api/types';
 import PlantIdentityTab from '@/pages/pflanzen/profile/PlantIdentityTab';
@@ -224,3 +224,39 @@ it.each(['paused', 'archived', 'suspended'] as const)(
     expect(screen.queryByTestId('identity-before-after')).toBeNull();
   },
 );
+
+describe('the two switches', () => {
+  it('save one after the other, and keep the keyboard where it is', async () => {
+    const world = serveProfile({ stored: SHARED, pair: PAIR, reviews: { 2026: review(2026) } });
+    const sent: Partial<PlantIdentity>[] = [];
+    let answer = () => undefined as void;
+    server.use(
+      http.patch('*/plant-instances/plant-1/identity', async ({ request }) => {
+        sent.push((await request.json()) as Partial<PlantIdentity>);
+        await new Promise<void>((done) => (answer = done));
+        world.stored = { ...SHARED, show_before_after: true, updated_at: '2026-12-02T10:00:09Z' };
+        return HttpResponse.json(world.stored);
+      }),
+    );
+    const user = await open();
+    const compared = await switchIn(await comparison());
+    const yearly = await switchIn(await year());
+    await user.click(compared);
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(compared).toHaveAttribute('aria-disabled', 'true');
+    expect(yearly).toHaveAttribute('aria-disabled', 'true');
+    expect(compared).toHaveFocus();
+    await user.click(compared);
+    await user.click(yearly);
+    await act(async () => void (await new Promise((done) => setTimeout(done, 30))));
+    expect(sent).toHaveLength(1);
+
+    await act(async () => answer());
+    await waitFor(() => expect(compared).toBeChecked());
+    expect(compared).toHaveAttribute('aria-disabled', 'false');
+    await user.click(yearly);
+    await waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent[1]).toMatchObject({ show_year_review: true });
+    await act(async () => answer());
+  });
+});

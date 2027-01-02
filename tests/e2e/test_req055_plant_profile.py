@@ -964,16 +964,15 @@ def test_tc_055_016_then_and_now_shows_only_photos_of_the_profile(
         [_another_photo(tmp_path, number) for number in (1, 2, 3)],
         [date(year - 3, 6, 1), date(year - 2, 6, 1), date(year - 1, 6, 1)],
     )
+    described = f"Foto von {name}, Basilikum"
+    newest = (f"Nachher\n01.06.{year - 1}", described)
     timeline.open(key)
+    assert timeline.compared_photos() == [(f"Vorher\n01.06.{year - 3}", described), newest]
     timeline.choose_who_sees(kept, "internal")
     timeline.wait_for_status(kept, "Nicht gezeigt")
 
     timeline.open(key)
-    described = f"Foto von {name}, Basilikum"
-    pair = [
-        (f"Vorher\n01.06.{year - 2}", described),
-        (f"Nachher\n01.06.{year - 1}", described),
-    ]
+    pair = [(f"Vorher\n01.06.{year - 2}", described), newest]
     assert timeline.compared_photos() == pair
     screenshot("055_016_01_history", "Vorher und nachher über dem Verlauf")
     visitor.open(slug)
@@ -986,6 +985,7 @@ def test_tc_055_016_then_and_now_shows_only_photos_of_the_profile(
     screenshot("055_016_02_public", "Vorher und nachher auf dem Profil")
 
     timeline.open(key)
+    assert timeline.compared_photos() == pair
     timeline.choose_who_sees(older, "internal")
     timeline.wait_for_no_comparison()
     visitor.open(slug)

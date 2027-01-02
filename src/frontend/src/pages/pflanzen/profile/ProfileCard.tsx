@@ -84,6 +84,9 @@ export default function ProfileCard({
   const [open, setOpen] = useState<OpenDialog | null>(resumesDeletion ? 'delete' : null);
   const [moreOpen, setMoreOpen] = useState(resumesDeletion);
   const [busy, setBusy] = useState(false);
+  /** One switch at a time: each answer is the whole profile, and a late one would bring back what was before. */
+  const [isSwitching, setIsSwitching] = useState(false);
+  const switching = useRef(false);
   /** Why the texts are open: i18n key of what was not done because of them. */
   const [textsFor, setTextsFor] = useState<string | null>(null);
   const { askingAboutTexts, dialog: hintsDialog } = useTextHints();
@@ -174,6 +177,9 @@ export default function ProfileCard({
       else replacedBy(next, t(`${CARD}.level.saved`, { level: levelName }));
     });
   const saveSwitch = async (fields: Partial<PlantIdentityFields>, notChangedKey: string) => {
+    if (switching.current) return false;
+    switching.current = true;
+    setIsSwitching(true);
     try {
       const next = await askingAboutTexts((confirmed) =>
         updatePlantIdentity(key, fields, confirmed),
@@ -187,6 +193,9 @@ export default function ProfileCard({
     } catch (error) {
       await reportFailure(error);
       return false;
+    } finally {
+      switching.current = false;
+      setIsSwitching(false);
     }
   };
 
@@ -393,6 +402,7 @@ export default function ProfileCard({
               name={identity.display_name}
               wish={wish}
               onWishDone={onWishDone}
+              isSwitching={isSwitching}
               onMessengers={(allowed) =>
                 saveSwitch({ og_preview_enabled: allowed }, `${CARD}.messenger.notChanged`)
               }
@@ -416,6 +426,7 @@ export default function ProfileCard({
         identity={identity}
         isSeen={isSeen}
         version={`${identity.updated_at} ${policy.version}`}
+        isSwitching={isSwitching}
         onSwitch={
           canEdit
             ? (which, isOn) => void saveSwitch({ [which]: isOn }, `${CARD}.extras.notChanged`)

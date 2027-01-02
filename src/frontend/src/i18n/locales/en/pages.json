@@ -10022,7 +10022,13 @@
         "actionHelp": "{{name}} has a profile, a page of its own to show around. Take a photo for it.",
         "show": "Show",
         "takeOff": "Do not show on the profile",
-        "before": "Whoever may see the profile then sees this photo too. Check first: does it show windows, signs or people?",
+        "before": {
+          "public": "The profile is public: everybody on the internet can then see this photo.",
+          "unlisted": "Whoever may see the profile then sees this photo too.",
+          "internal": "At the moment only your garden sees the profile, and so this photo. If you share the profile later, others may see it.",
+          "resting": "The photo goes to the gallery. It does not appear on the profile now, because the profile is paused, blocked or an archive.",
+          "check": "Check first: does it show windows, signs or people?"
+        },
         "altText": "Description for everybody who cannot see the picture: “{{text}}”. It is made from the name on the profile and the kind of plant.",
         "queued": "The photo is saved on the device. It is sent as soon as you are online. The history then shows whether it is on the profile.",
         "shown": "The photo is now on the profile of this plant too. That is a page of its own: whoever may see it also sees the photo.",
@@ -10031,6 +10037,8 @@
         "resting": "The photo is in the gallery. It cannot be seen on the profile right now, because the profile is paused, blocked or an archive.",
         "date": "The photo is in the gallery. It is missing on the profile, because its day would reveal what the profile does not show: since when the plant has been here or how long it lived.",
         "unknown": "The photo is in the gallery. The history will show in a moment whether it is on the profile too.",
+        "unchecked": "The photo is in the gallery. We could not check just now whether it is also on a profile of this plant.",
+        "gone": "The photo is in the gallery. It is not shown, because this plant no longer has a profile.",
         "toProfile": "Go to the profile",
         "toTimeline": "Go to the history",
         "notSaved": "There was no clear answer, so we had a look: this is what is saved now.",

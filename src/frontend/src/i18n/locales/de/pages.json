@@ -10022,7 +10022,13 @@
         "actionHelp": "{{name}} hat ein Profil, eine eigene Seite zum Zeigen. Mach ein Foto dafür.",
         "show": "Zeigen",
         "takeOff": "Nicht auf dem Profil zeigen",
-        "before": "Wer das Profil sehen darf, sieht dann auch dieses Foto. Schau vorher nach: Sind Fenster, Schilder oder Personen darauf?",
+        "before": {
+          "public": "Das Profil ist öffentlich: Dieses Foto kann dann jeder im Internet sehen.",
+          "unlisted": "Wer das Profil sehen darf, sieht dann auch dieses Foto.",
+          "internal": "Das Profil sieht zurzeit nur dein Garten, also auch dieses Foto. Teilst du das Profil später, können andere es sehen.",
+          "resting": "Das Foto kommt in die Galerie. Auf dem Profil erscheint es jetzt nicht, weil das Profil pausiert, gesperrt oder ein Archiv ist.",
+          "check": "Schau vorher nach: Sind Fenster, Schilder oder Personen darauf?"
+        },
         "altText": "Beschreibung für alle, die das Bild nicht sehen können: „{{text}}“. Kamerplanter bildet diesen Satz aus dem Namen auf dem Profil und der Pflanzenart.",
         "queued": "Foto auf dem Gerät gespeichert. Es wird übertragen, sobald du online bist. Ob es dann auf dem Profil steht, siehst du im Verlauf.",
         "shown": "Das Foto steht jetzt auch auf dem Profil dieser Pflanze. Das ist ihre eigene Seite: Wer sie sehen darf, sieht auch das Foto.",
@@ -10031,6 +10037,8 @@
         "resting": "Das Foto ist in der Galerie. Auf dem Profil ist es gerade nicht zu sehen, weil das Profil pausiert, gesperrt oder ein Archiv ist.",
         "date": "Das Foto ist in der Galerie. Auf dem Profil fehlt es, weil sein Tag verraten würde, was das Profil nicht zeigt: seit wann die Pflanze da ist oder wie lange sie gelebt hat.",
         "unknown": "Das Foto ist in der Galerie. Ob es auch auf dem Profil steht, siehst du gleich im Verlauf.",
+        "unchecked": "Das Foto ist in der Galerie. Wir konnten gerade nicht nachsehen, ob es auch auf einem Profil dieser Pflanze steht.",
+        "gone": "Das Foto ist in der Galerie. Gezeigt wird es nicht, denn diese Pflanze hat kein Profil mehr.",
         "toProfile": "Zum Profil",
         "toTimeline": "Zum Verlauf",
         "notSaved": "Es kam keine eindeutige Antwort, deshalb haben wir nachgesehen: So ist es jetzt gespeichert.",

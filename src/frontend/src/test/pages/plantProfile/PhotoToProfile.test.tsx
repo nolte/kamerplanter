@@ -10,9 +10,11 @@ import { server } from '@/test/mocks/server';
 import { identity, NO_ANSWER, refusal, serveProfile, storeAs } from './profileServer';
 
 // jsdom has no canvas: what the camera gives is taken as it is.
+const camera = vi.hoisted(() => ({ prepare: vi.fn() }));
+const prepared = (file: File) => ({ file, previewUrl: `blob:${file.name}` });
 vi.mock('@/utils/imageNormalization', async (original) => ({
   ...(await original<object>()),
-  normalizeImage: (file: File) => Promise.resolve({ file, previewUrl: 'blob:preview' }),
+  normalizeImage: camera.prepare,
 }));
 const buffered = vi.hoisted(() => ({ enqueue: vi.fn() }));
 vi.mock('@/features/gardenPlanner/offline/queue', async (original) => ({
@@ -78,6 +80,7 @@ function serve(
 }
 
 beforeEach(async () => {
+  camera.prepare.mockReset().mockImplementation((file: File) => Promise.resolve(prepared(file)));
   buffered.enqueue.mockReset().mockResolvedValue({ id: 'q1' });
   await act(() => i18n.changeLanguage('de'));
 });
@@ -122,11 +125,11 @@ describe('the button on the page of the plant', () => {
   it('opens the camera, and the photo is shown before anything is sent', async () => {
     const { names } = serve(SHARED, SHOWN);
     const user = render();
-    const camera = vi
+    const opened = vi
       .spyOn(HTMLInputElement.prototype, 'click')
       .mockImplementation(() => undefined);
     await user.click(await screen.findByRole('button', { name: 'Foto zum Profil' }));
-    expect(camera).toHaveBeenCalledTimes(1);
+    expect(opened).toHaveBeenCalledTimes(1);
     expect(screen.getByTestId('photo-to-profile-camera')).toHaveAttribute('capture', 'environment');
     take();
     const dialog = await screen.findByTestId('plant-photo-upload-dialog');
@@ -136,6 +139,67 @@ describe('the button on the page of the plant', () => {
       '„Foto von Mona“',
     );
     expect(names).toEqual([]);
+  });
+
+  it.each([
+    [{ ...SHARED, effective_visibility: 'public' as const }, 'jeder im Internet sehen', true],
+    [SHARED, 'Wer das Profil sehen darf, sieht dann auch dieses Foto.', true],
+    [identity(), 'Das Profil sieht zurzeit nur dein Garten, also auch dieses Foto.', true],
+    [
+      { ...SHARED, status: 'paused' as const, effective_visibility: 'public' as const },
+      'Auf dem Profil erscheint es jetzt nicht',
+      false,
+    ],
+  ])('says who will see the photo, before it is sent', async (stored, text, isToBeChecked) => {
+    serve(stored, SHOWN);
+    render();
+    await screen.findByTestId('photo-to-profile');
+    take();
+    const said = await screen.findByTestId('photo-seen-by');
+    expect(said).toHaveTextContent(text);
+    if (isToBeChecked) expect(said).toHaveTextContent('Schau vorher nach');
+    else expect(said).not.toHaveTextContent('Schau vorher nach');
+  });
+
+  it('forgets a photo that is ready only after "Abbrechen", and shows the next one', async () => {
+    const { names } = serve(SHARED, SHOWN);
+    const first = new File(['a'], 'a.jpg', { type: 'image/jpeg' });
+    const second = new File(['b'], 'b.jpg', { type: 'image/jpeg' });
+    let finishFirst = () => undefined as void;
+    camera.prepare.mockImplementationOnce(
+      (file: File) => new Promise((done) => (finishFirst = () => done(prepared(file)))),
+    );
+    const revoked = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+    const user = render();
+    await screen.findByTestId('photo-to-profile');
+    take(first);
+    await user.click(await screen.findByTestId('plant-photo-upload-cancel'));
+    await act(async () => finishFirst());
+    expect(revoked).toHaveBeenCalledWith('blob:a.jpg');
+    take(second);
+    expect(await screen.findByTestId('plant-photo-upload-preview')).toHaveAttribute(
+      'src',
+      'blob:b.jpg',
+    );
+    expect(camera.prepare).toHaveBeenLastCalledWith(second, expect.anything());
+    expect(names).toEqual([]);
+  });
+
+  it('shows the second photo although the first is ready only after it was taken', async () => {
+    serve(SHARED, SHOWN);
+    const second = new File(['b'], 'b.jpg', { type: 'image/jpeg' });
+    let finishFirst = () => undefined as void;
+    camera.prepare.mockImplementationOnce(
+      (file: File) => new Promise((done) => (finishFirst = () => done(prepared(file)))),
+    );
+    const user = render();
+    await screen.findByTestId('photo-to-profile');
+    take();
+    await user.click(await screen.findByTestId('plant-photo-upload-cancel'));
+    take(second);
+    await screen.findByTestId('plant-photo-upload-preview');
+    await act(async () => finishFirst());
+    expect(screen.getByTestId('plant-photo-upload-preview')).toHaveAttribute('src', 'blob:b.jpg');
   });
 
   it('lets somebody choose another photo instead of the first', async () => {
@@ -191,6 +255,40 @@ describe('„Zeigen“', () => {
     await takeAndShow();
     expect(await notice()).toHaveTextContent(text);
     expect(screen.queryByTestId('photo-on-profile-change')).toBeNull();
+    expect(sent).toEqual([]);
+  });
+
+  it.each([
+    ['with the event', KEPT, ['public'], 'shown'],
+    ['before there is one', null, [], 'unknown'],
+  ])(
+    'says so when the profile cannot be read, and goes on from there (%s)',
+    async (_, event, asked, place) => {
+      const { sent } = serve(SHARED, event);
+      const user = render();
+      await screen.findByTestId('photo-to-profile');
+      server.use(http.get(`${PLANT}/identity`, NO_ANSWER, { once: true }));
+      take();
+      await screen.findByTestId('plant-photo-upload-preview');
+      await user.click(screen.getByRole('button', { name: 'Zeigen' }));
+      expect(await notice()).toHaveTextContent('Wir konnten gerade nicht nachsehen');
+      expect(sent).toEqual([]);
+      await user.click(screen.getByTestId('photo-on-profile-retry'));
+      await waitFor(async () => expect(await notice()).toHaveAttribute('data-place', place));
+      expect(sent).toEqual(asked);
+    },
+  );
+
+  it('says that the plant has no profile any more', async () => {
+    const { sent } = serve(SHARED, KEPT);
+    const user = render();
+    await screen.findByTestId('photo-to-profile');
+    server.use(http.get(`${PLANT}/identity`, () => refusal(404, 'identity.not_found')));
+    take();
+    await screen.findByTestId('plant-photo-upload-preview');
+    await user.click(screen.getByRole('button', { name: 'Zeigen' }));
+    expect(await notice()).toHaveTextContent('diese Pflanze hat kein Profil mehr');
+    expect(screen.queryByTestId('photo-on-profile-more')).toBeNull();
     expect(sent).toEqual([]);
   });
 
@@ -277,6 +375,16 @@ describe('an upload in the gallery', () => {
     await user.click(screen.getByRole('button', { name: 'Zeigen' }));
     await waitFor(async () => expect(await notice()).toHaveAttribute('data-place', 'shown'));
     expect(sent).toEqual(['public']);
+  });
+
+  it('says so when the profile cannot be read, and releases nothing on its own', async () => {
+    const { sent } = serve(SHARED, KEPT);
+    server.use(http.get(`${PLANT}/identity`, NO_ANSWER, { once: true }));
+    const user = await upload();
+    expect(await notice()).toHaveAttribute('data-place', 'unchecked');
+    await user.click(screen.getByTestId('photo-on-profile-retry'));
+    await waitFor(async () => expect(await notice()).toHaveAttribute('data-place', 'hidden'));
+    expect(sent).toEqual([]);
   });
 
   it('says nothing new for a plant without a profile', async () => {

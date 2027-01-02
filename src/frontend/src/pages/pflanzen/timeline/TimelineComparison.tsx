@@ -1,29 +1,12 @@
-import { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
-import { getPlantBeforeAfter } from '@/api/endpoints/plantIdentity';
+import type { PhotoPair } from '@/api/types';
 import MemberComparison from '../profile/MemberComparison';
-import { useProfilePart } from '../profile/useProfilePart';
 
-interface TimelineComparisonProps {
-  plantInstanceKey: string;
-  /** Reads it again after somebody chose who sees an entry. */
-  version: string;
-}
-
-/**
- * PS-UX-018 (F-45) — the oldest and the newest photo of the profile above the history. Nothing without two of them,
- * and nothing when they cannot be read: nobody came here for it.
- */
-export default function TimelineComparison({ plantInstanceKey, version }: TimelineComparisonProps) {
+/** PS-UX-018 (F-45) — the oldest and the newest photo of the profile above the history. */
+export default function TimelineComparison({ pair }: { pair: PhotoPair }) {
   const { t } = useTranslation();
-  const read = useCallback(
-    (signal: AbortSignal) => getPlantBeforeAfter(plantInstanceKey, signal),
-    [plantInstanceKey],
-  );
-  const { data: pair } = useProfilePart(read, { version });
-  if (!pair) return null;
   return (
     <Box
       component="section"

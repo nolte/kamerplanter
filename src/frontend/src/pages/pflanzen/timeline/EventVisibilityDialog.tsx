@@ -36,11 +36,11 @@ interface EventVisibilityDialogProps {
   onOutdated: () => void;
 }
 
-/** Who may see one event of a plant (PS-EVT-005, F-44). Mounted while open. */
 /** Texts missing from what others see; nothing is missing from an entry they do not see at all. */
 const missingFrom = (found: PlantTimelineEventDetail) =>
   found.effective_visibility === 'public' ? found.withheld_texts : [];
 
+/** Who may see one event of a plant (PS-EVT-005, F-44). Mounted while open. */
 export default function EventVisibilityDialog({
   plantInstanceKey,
   event,

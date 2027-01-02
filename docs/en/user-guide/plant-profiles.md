@@ -85,10 +85,10 @@ You show or hide a single entry in the [history](plant-timeline.md#who-sees-an-e
 When a plant has a profile, its page has the button **Photo for the profile** in the first tab. It brings a new photo to the profile within seconds: <!-- REQ-055 PS-UX-031, F-45 -->
 
 1. Tap **Photo for the profile**. On a smartphone the camera opens, on a computer you choose a file.
-2. Look at the photo: does it show windows, signs or people? Below it is the description for everybody who cannot see the picture. Kamerplanter makes it from the name on the profile and the kind of plant.
+2. Look at the photo: does it show windows, signs or people? Below it you read who can then see it: everybody on the internet, whoever may see the profile, or only your garden. There you also find the description for everybody who cannot see the picture. Kamerplanter makes it from the name on the profile and the kind of plant.
 3. Tap **Show**.
 
-The page then tells you whether the photo is on the profile. **Show** releases just this one photo, even if **Show new photos and milestones of your own at once** is off. If only your garden sees the profile at the moment, or if it is paused, blocked or an archive, the photo goes to the gallery and the page gives the reason.
+The page then tells you whether the photo is on the profile. **Show** releases just this one photo, even if **Show new photos and milestones of your own at once** is off. If only your garden sees the profile at the moment, or if it is paused, blocked or an archive, the photo goes to the gallery and the page gives the reason. If Kamerplanter cannot read the profile just now, the page says so too; **Retry** goes on from there.
 
 When you add a photo in the [plant photo gallery](plant-photos.md), it also says whether the photo is on the profile. With **Do not show on the profile** you take it off again, with **Show** you release it. Plants without a profile see none of this.
 

@@ -81,6 +81,59 @@ describe('above the history', () => {
     await waitFor(() => expect(screen.queryByTestId('identity-before-after')).toBeNull());
   });
 
+  it('is there before the list, which then does not move under a finger', async () => {
+    serveProfile({ stored: SHARED, pair: PAIR });
+    let answer = () => undefined as void;
+    let listed = 0;
+    server.use(
+      http.get('*/plant-instances/plant-1/timeline', () => {
+        listed += 1;
+        return HttpResponse.json({ items: [PHOTO], next_cursor: null });
+      }),
+      http.get('*/identity/before-after', async () => {
+        await new Promise<void>((done) => (answer = done));
+        return HttpResponse.json({ pair: PAIR });
+      }),
+    );
+    renderWithProviders(<PlantTimelineTab plantInstanceKey="plant-1" />, {
+      store: storeAs('grower'),
+    });
+    await waitFor(() => expect(listed).toBe(1));
+    await act(async () => void (await new Promise((done) => setTimeout(done, 50))));
+    expect(screen.queryByTestId('timeline-item-e1')).toBeNull();
+    await act(async () => answer());
+    await screen.findByTestId('timeline-item-e1');
+    expect(screen.getByTestId('identity-before-after')).toBeInTheDocument();
+  });
+
+  it('changes while the dialog still covers the page', async () => {
+    await open({ stored: SHARED, pair: PAIR });
+    let answer = () => undefined as void;
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: /ändern/ }));
+    await user.click(
+      within(await screen.findByTestId('event-visibility-internal')).getByRole('radio'),
+    );
+    await act(async () => void (await new Promise((done) => setTimeout(done, 50))));
+    let asked = 0;
+    server.use(
+      http.get('*/identity/before-after', async () => {
+        asked += 1;
+        await new Promise<void>((done) => (answer = done));
+        return HttpResponse.json({ pair: null });
+      }),
+    );
+    await user.click(screen.getByTestId('event-visibility-save'));
+    await waitFor(() => expect(asked).toBe(1));
+    await act(async () => void (await new Promise((done) => setTimeout(done, 400))));
+    expect(screen.getByTestId('event-visibility-dialog')).toBeInTheDocument();
+    expect(screen.getByTestId('timeline-item-e1')).toBeInTheDocument();
+    await act(async () => answer());
+    await waitFor(() => expect(screen.queryByTestId('event-visibility-dialog')).toBeNull());
+    expect(screen.queryByTestId('identity-before-after')).toBeNull();
+    expect(screen.getByRole('button', { name: /ändern/ })).toHaveFocus();
+  });
+
   it.each(['grower', 'viewer'] as const)(
     'stands nothing for a plant without a profile (%s)',
     async (role) => {

@@ -28,12 +28,20 @@ interface ProfileExtrasProps {
   isSeen: boolean;
   /** Changes with everything that may concern what is on the profile. */
   version: string;
+  /** A switch of the profile is being saved: the next one has to wait. */
+  isSwitching: boolean;
   /** `null`: only to be read. */
   onSwitch: ((which: ExtraSwitch, isOn: boolean) => void) | null;
 }
 
 /** PS-UX-016..018 (F-45) — how often the profile was looked at, the year in numbers, and then and now. */
-export default function ProfileExtras({ identity, isSeen, version, onSwitch }: ProfileExtrasProps) {
+export default function ProfileExtras({
+  identity,
+  isSeen,
+  version,
+  isSwitching,
+  onSwitch,
+}: ProfileExtrasProps) {
   const { t } = useTranslation();
   const isResting = identity.status !== 'active';
   return (
@@ -51,8 +59,20 @@ export default function ProfileExtras({ identity, isSeen, version, onSwitch }: P
         </Typography>
       ) : (
         <>
-          <YearReview identity={identity} isSeen={isSeen} version={version} onSwitch={onSwitch} />
-          <BeforeAfter identity={identity} isSeen={isSeen} version={version} onSwitch={onSwitch} />
+          <YearReview
+            identity={identity}
+            isSeen={isSeen}
+            version={version}
+            isSwitching={isSwitching}
+            onSwitch={onSwitch}
+          />
+          <BeforeAfter
+            identity={identity}
+            isSeen={isSeen}
+            version={version}
+            isSwitching={isSwitching}
+            onSwitch={onSwitch}
+          />
         </>
       )}
     </>
@@ -97,10 +117,11 @@ interface ExtraProps {
   identity: PlantIdentity;
   isSeen: boolean;
   version: string;
+  isSwitching: boolean;
   onSwitch: ProfileExtrasProps['onSwitch'];
 }
 
-function YearReview({ identity, isSeen, version, onSwitch }: ExtraProps) {
+function YearReview({ identity, isSeen, version, isSwitching, onSwitch }: ExtraProps) {
   const { t } = useTranslation();
   const key = identity.plant_instance_key;
   const read = useCallback(
@@ -139,6 +160,7 @@ function YearReview({ identity, isSeen, version, onSwitch }: ExtraProps) {
           {!data.last && !data.running && <Typography>{t(`${EXTRAS}.yearReview.none`)}</Typography>}
           <OnProfile
             isOn={isOn}
+            isSaving={isSwitching}
             help={t(`${EXTRAS}.yearReview.${help}`, { year: String(data.publicYear) })}
             onChange={onSwitch && ((next) => onSwitch('show_year_review', next))}
           />
@@ -148,7 +170,7 @@ function YearReview({ identity, isSeen, version, onSwitch }: ExtraProps) {
   );
 }
 
-function BeforeAfter({ identity, isSeen, version, onSwitch }: ExtraProps) {
+function BeforeAfter({ identity, isSeen, version, isSwitching, onSwitch }: ExtraProps) {
   const { t } = useTranslation();
   const key = identity.plant_instance_key;
   const read = useCallback((signal: AbortSignal) => getPlantBeforeAfter(key, signal), [key]);
@@ -170,6 +192,7 @@ function BeforeAfter({ identity, isSeen, version, onSwitch }: ExtraProps) {
           {pair && <MemberComparison pair={pair} />}
           <OnProfile
             isOn={isOn}
+            isSaving={isSwitching}
             help={t(`${EXTRAS}.comparison.${help}`)}
             onChange={onSwitch && ((next) => onSwitch('show_before_after', next))}
           />
@@ -225,10 +248,12 @@ function Section({
 /** „Auf dem Profil zeigen“, and what others then see. */
 function OnProfile({
   isOn,
+  isSaving,
   help,
   onChange,
 }: {
   isOn: boolean;
+  isSaving: boolean;
   help: string;
   onChange: ((isOn: boolean) => void) | null;
 }) {
@@ -242,13 +267,16 @@ function OnProfile({
           control={
             <Switch
               checked={isOn}
-              onChange={(_, next) => onChange(next)}
-              slotProps={{ input: { 'aria-describedby': helpId } }}
+              onChange={(_, next) => {
+                if (!isSaving) onChange(next);
+              }}
+              // Not `disabled`: that would take the keyboard away from the switch just pressed.
+              slotProps={{ input: { 'aria-describedby': helpId, 'aria-disabled': isSaving } }}
             />
           }
           disabled={!online}
           label={t(`${EXTRAS}.show`)}
-          sx={{ minHeight: 48 }}
+          sx={{ minHeight: 48, opacity: isSaving ? 0.6 : 1 }}
           data-testid="extra-on-profile"
         />
       ) : (

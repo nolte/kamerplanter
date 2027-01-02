@@ -59,6 +59,7 @@ function Capture({ identity, onUploaded }: { identity: PlantIdentity; onUploaded
   const hintId = useId();
   const plantInstanceKey = identity.plant_instance_key;
   const name = identity.display_name;
+  const seenBy = identity.status === 'active' ? identity.effective_visibility : 'resting';
   const cameraRef = useRef<HTMLInputElement>(null);
   const [photo, setPhoto] = useState<File | null>(null);
   const sent = useRef<UploadedPlantPhoto | null>(null);
@@ -155,7 +156,10 @@ function Capture({ identity, onUploaded }: { identity: PlantIdentity; onUploaded
         onClose={() => setPhoto(null)}
         onUploaded={finish}
       >
-        <Typography variant="body2">{t(`${TEXTS}.before`)}</Typography>
+        <Typography variant="body2" data-testid="photo-seen-by">
+          {t(`${TEXTS}.before.${seenBy}`)}
+          {seenBy !== 'resting' && ` ${t(`${TEXTS}.before.check`)}`}
+        </Typography>
         {altText && (
           <Typography
             variant="body2"

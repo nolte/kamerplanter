@@ -20,7 +20,11 @@ export type PhotoPlace =
   /** Its day says more than the profile does. */
   | 'date'
   /** Not in the history yet. */
-  | 'unknown';
+  | 'unknown'
+  /** The profile could not be read. */
+  | 'unchecked'
+  /** It was to be shown, and the plant has no profile any more. */
+  | 'gone';
 
 type ProfileEvent = NonNullable<UploadedPlantPhoto['profile_event']>;
 
@@ -33,6 +37,8 @@ export interface PhotoOnProfile {
   /** Says where the photo can be seen. `release`: the person has already said that it is to be shown. */
   report: (photo: UploadedPlantPhoto, options?: { release: boolean }) => Promise<void>;
   choose: (choice: 'public' | 'internal') => Promise<void>;
+  /** Looks at the profile again, and then does what was asked for with the photo. */
+  retry: () => Promise<void>;
   dismiss: () => void;
   /** To be rendered by whoever uses this. */
   dialog: ReactNode;
@@ -59,6 +65,7 @@ export function usePhotoOnProfile(plantInstanceKey: string): PhotoOnProfile {
   const [problemKey, setProblemKey] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const event = useRef<ProfileEvent | null>(null);
+  const reported = useRef<{ found: ProfileEvent | null; release: boolean } | null>(null);
   /** The latest photo reported: an answer about an earlier one says nothing any more. */
   const latest = useRef(0);
   useEffect(
@@ -99,19 +106,9 @@ export function usePhotoOnProfile(plantInstanceKey: string): PhotoOnProfile {
     [notification, save, t],
   );
 
-  const report = useCallback(
-    async (photo: UploadedPlantPhoto, { release } = { release: false }) => {
-      latest.current += 1;
+  const locate = useCallback(
+    async (found: ProfileEvent | null, release: boolean) => {
       const asked = latest.current;
-      const found = photo.profile_event;
-      event.current = found;
-      setPlace(null);
-      setProblemKey(null);
-      setIsSaving(false);
-      if (found?.effective_visibility === 'public') {
-        setPlace('shown');
-        return;
-      }
       // Also a plant without a profile has a history, and then there is nothing to say.
       let isProfileSeen: boolean;
       let isResting: boolean;
@@ -120,7 +117,11 @@ export function usePhotoOnProfile(plantInstanceKey: string): PhotoOnProfile {
         isProfileSeen = identity.effective_visibility !== 'internal';
         isResting = identity.status !== 'active';
       } catch (error) {
-        if (!isProfileMissing(error)) captureHandledError(error, { source: 'usePhotoOnProfile' });
+        const isGone = isProfileMissing(error);
+        if (!isGone) captureHandledError(error, { source: 'usePhotoOnProfile' });
+        if (asked !== latest.current) return;
+        if (!isGone) setPlace('unchecked');
+        else setPlace(release ? 'gone' : null);
         return;
       }
       if (asked !== latest.current) return;
@@ -132,6 +133,31 @@ export function usePhotoOnProfile(plantInstanceKey: string): PhotoOnProfile {
     [change, plantInstanceKey],
   );
 
+  const report = useCallback(
+    async (photo: UploadedPlantPhoto, { release } = { release: false }) => {
+      latest.current += 1;
+      const found = photo.profile_event;
+      event.current = found;
+      reported.current = { found, release };
+      setProblemKey(null);
+      setIsSaving(false);
+      if (found?.effective_visibility === 'public') {
+        setPlace('shown');
+        return;
+      }
+      setPlace(null);
+      await locate(found, release);
+    },
+    [locate],
+  );
+  const retry = useCallback(async () => {
+    if (reported.current === null) return;
+    const asked = latest.current;
+    setIsSaving(true);
+    await locate(reported.current.found, reported.current.release);
+    if (asked === latest.current) setIsSaving(false);
+  }, [locate]);
+
   const choose = useCallback(
     async (choice: 'public' | 'internal') => {
       if (event.current) await change(event.current.event_key, choice);
@@ -141,7 +167,7 @@ export function usePhotoOnProfile(plantInstanceKey: string): PhotoOnProfile {
   const dismiss = useCallback(() => setPlace(null), []);
 
   return useMemo(
-    () => ({ place, problemKey, isSaving, report, choose, dismiss, dialog }),
-    [place, problemKey, isSaving, report, choose, dismiss, dialog],
+    () => ({ place, problemKey, isSaving, report, choose, retry, dismiss, dialog }),
+    [place, problemKey, isSaving, report, choose, retry, dismiss, dialog],
   );
 }

@@ -95,6 +95,8 @@ export default function PlantPhotoUploadDialog({
   const [error, setError] = useState<string | null>(null);
   /** Somebody wants another photo than the one they came with. */
   const [retaken, setRetaken] = useState(false);
+  /** Each opening has a capture panel of its own: a picture still being prepared goes with the one it was taken in. */
+  const [opening, setOpening] = useState(0);
 
   // Ref to the confirm button so we can focus it once a preview is ready
   // (UI-NFR-008 R-010: autofocus on the primary action when file is ready).
@@ -114,6 +116,7 @@ export default function PlantPhotoUploadDialog({
       setUploading(false);
       setError(null);
       setRetaken(false);
+      setOpening((count) => count + 1);
     };
   }, [open]);
 
@@ -211,12 +214,13 @@ export default function PlantPhotoUploadDialog({
 
         {!file ? (
           <ImageCapturePanel
+            key={opening}
             onImageReady={handleImageReady}
             level={level}
-            disabled={uploading}
+            disabled={uploading || !open}
             normalizeOptions={GALLERY_NORMALIZE_OPTIONS}
             photoTips={photoTips}
-            initialFile={retaken ? undefined : initialFile}
+            initialFile={open && !retaken ? initialFile : undefined}
           />
         ) : (
           <Box sx={{ textAlign: 'center' }}>
