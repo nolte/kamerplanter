@@ -342,6 +342,8 @@ services:
       context: ./src/frontend
     environment:
       KAMERPLANTER_MODE: light
+      # REQ-055 PS-UX-014 - the hint that a plant can have a profile.
+      SOCIAL_NUDGE_ENABLED: ${SOCIAL_NUDGE_ENABLED:-true}
       # #777 — optional error tracking. Unset by default: no DSN, no SDK
       # initialisation, no behavioural change. Set SENTRY_DSN in .env to enable.
       SENTRY_DSN: ${SENTRY_DSN:-}

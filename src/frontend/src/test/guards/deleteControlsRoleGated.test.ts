@@ -144,6 +144,8 @@ const LEAD_ONLY: Record<string, string> = {
   // actuators/tenant_router.py — require_tenant_role(LEAD) on schedules/rules;
   // the bare actuator delete is TECHNICAL scope, listed under NOT_LEAD_ONLY.
   deleteActuatorSchedule: 'require_tenant_role(TenantRole.LEAD)',
+  // plant_identities/router.py DELETE — lead and step-up (REQ-055 F-39)
+  deletePlantIdentity: 'require_permission(ResourceType.SOCIAL, Action.DELETE)',
   deleteControlRule: 'require_tenant_role(TenantRole.LEAD)',
   deletePhaseControlProfile: 'require_tenant_role(TenantRole.LEAD)',
   deleteSystem: 'aquaponik system: require_tenant_role(TenantRole.LEAD)',
@@ -245,6 +247,8 @@ const PLATFORM_ADMIN_ALLOWLIST: Record<string, string> = {
 
 /** Files that reach a lead-only endpoint but must not carry `canDelete`, with the reason. */
 const ALLOWLIST: Record<string, string> = {
+  'pages/pflanzen/profile/DeleteProfileDialog.tsx':
+    'the dialog itself; its only caller ProfileCard renders it, and enables the entry that opens it, with canDelete (PlantIdentityTab.test.tsx: "is not for a grower to delete").',
   'store/slices/calendarSlice.ts':
     'data layer, renders nothing; the control lives in CalendarPage, which is gated. Thunk indirection is covered by the leadOnlyThunks rule below.',
   'store/slices/tasksSlice.ts':

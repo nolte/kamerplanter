@@ -79,6 +79,7 @@ describe('stepUpReauth storage (#1815)', () => {
       'admin_tenant_update',
       'light_mode_takeover',
       'oidc_provider_change',
+      'plant_identity_deletion',
       'plant_identity_moderation',
       'provider_unlink',
       'service_account_change',

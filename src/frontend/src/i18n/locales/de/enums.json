@@ -1567,6 +1567,26 @@
       "resolved": "Der Garten hat es behoben",
       "mistake": "Die Sperre war ein Irrtum",
       "other": "Etwas anderes"
+    },
+    "identityVisibility": {
+      "internal": "Nur in diesem Garten",
+      "unlisted": "Jeder mit dem Link",
+      "public": "Für alle im Netz auffindbar"
+    },
+    "personalityPreset": {
+      "friendly": "Ich-Ton",
+      "minimalist": "sachlich"
+    },
+    "sincePrecision": {
+      "day": "Tag",
+      "month": "Monat",
+      "year": "nur das Jahr"
+    },
+    "locationDisclosure": {
+      "none": "Nicht zeigen",
+      "country": "Nur das Land",
+      "region": "Region",
+      "city": "Stadt"
     }
   }
 }

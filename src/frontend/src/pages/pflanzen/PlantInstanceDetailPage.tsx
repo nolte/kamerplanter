@@ -125,10 +125,16 @@ import PlantCoverPreview from './photos/PlantCoverPreview';
 import PlantDiaryTab from './diary/PlantDiaryTab';
 import TaskCreateDialog from '@/pages/aufgaben/TaskCreateDialog';
 import { captureHandledError } from '@/observability/errorTracking';
+import { isProfileNudgeEnabled } from '@/config/runtimeConfig';
 import { formatDate, formatDateTime, formatDateWith } from '@/utils/formatting';
 
 // REQ-055 §10: read only when the tab is opened.
 const PlantTimelineTab = lazy(() => import('./timeline/PlantTimelineTab'));
+// REQ-055 §25 (F-43): the profile tab, and the hint that leads to it.
+const PlantIdentityTab = lazy(() => import('./profile/PlantIdentityTab'));
+const ProfileNudge = lazy(() => import('./profile/ProfileNudge'));
+/** Its place in `useTabUrl`. */
+const IDENTITY_TAB = 11;
 // #2888 F-20: the offer after a soil-borne loss loads only when a loss proposes one.
 const SoilHazardFollowUpDialog = lazy(() => import('@/features/gardenPlanner/bed/SoilHazardFollowUpDialog'));
 
@@ -212,9 +218,9 @@ export default function PlantInstanceDetailPage() {
   const [labelDialogOpen, setLabelDialogOpen] = useState(false);
   // `useTabUrl` maps position to hash, so every index here is positional — the
   // `setTab(8)` calls in the info tab point at "photos" by number, not by name.
-  // The diary (index 9) and the timeline (index 10) are appended at the end for
+  // The diary (index 9), the timeline (10) and the profile (11) are appended at the end for
   // exactly that reason: inserting them earlier would silently repoint those calls.
-  const [tab, setTab] = useTabUrl(['info', 'phases', 'nutrient-plan', 'watering-log', 'care', 'activity-plan', 'tasks', 'edit', 'photos', 'diary', 'timeline']);
+  const [tab, setTab] = useTabUrl(['info', 'phases', 'nutrient-plan', 'watering-log', 'care', 'activity-plan', 'tasks', 'edit', 'photos', 'diary', 'timeline', 'identity']);
   // Bumped whenever a gallery change may have altered the cover photo, so the
   // info-tab cover preview re-resolves (REQ-034 §2.3 / AC-06).
   const [coverVersion, setCoverVersion] = useState(0);
@@ -1278,7 +1284,21 @@ export default function PlantInstanceDetailPage() {
         <Tab label={t('pages.plantPhotos.tabTitle')} data-testid="photos-tab" />
         <Tab label={t('pages.plantDiary.tabTitle')} data-testid="diary-tab" />
         <Tab label={t('pages.plantTimeline.tabTitle')} data-testid="timeline-tab" />
+        <Tab label={t('pages.plantIdentity.tabTitle')} data-testid="identity-tab" />
       </Tabs>
+
+      {/* REQ-055 PS-UX-014: once per person and plant. Not on the tab it leads to. */}
+      {key && plant && canEdit && !plant.removed_on && tab !== IDENTITY_TAB && isProfileNudgeEnabled() && (
+        <Suspense fallback={null}>
+          <ProfileNudge
+            key={key}
+            plantInstanceKey={key}
+            name={getPlantDisplayName(plant, i18n.language, species, assignedCultivar)}
+            occasion={`${coverVersion} ${wateringLogs.length}`}
+            onOpen={() => setTab(IDENTITY_TAB)}
+          />
+        </Suspense>
+      )}
 
       {sectionLoadError && (
         <OptionsLoadError
@@ -2954,6 +2974,13 @@ export default function PlantInstanceDetailPage() {
       {tab === 10 && key && (
         <Suspense fallback={<LoadingSkeleton variant="card" />}>
           <PlantTimelineTab key={key} plantInstanceKey={key} readOnly={!!plant?.removed_on} />
+        </Suspense>
+      )}
+
+      {/* Tab 11: the plant's profile and the link to it (REQ-055 §25). For every plant, in every mode. */}
+      {tab === IDENTITY_TAB && key && (
+        <Suspense fallback={<LoadingSkeleton variant="card" />}>
+          <PlantIdentityTab key={key} plantInstanceKey={key} removed={!!plant?.removed_on} />
         </Suspense>
       )}
 

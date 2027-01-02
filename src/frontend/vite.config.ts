@@ -1,9 +1,10 @@
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { visualizer } from 'rollup-plugin-visualizer';
 import { VitePWA } from 'vite-plugin-pwa';
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath, URL } from 'node:url';
+import { LISTED_DOCUMENT, listedDocument } from './src/pages/public/listedDocument';
 import { appShellFiles, firstPaintFiles, isAppShellEntry, type ViteManifestChunk } from './src/pwa/appShell';
 
 /**
@@ -68,9 +69,26 @@ function manualChunks(id: string): string | undefined {
   return undefined;
 }
 
+/** Writes `public.html` a second time, for the profiles search engines may list (F-43). */
+const listedDocumentPlugin: Plugin = {
+  name: 'public-listed-document',
+  apply: 'build',
+  enforce: 'post',
+  generateBundle(_, bundle) {
+    const page = bundle['public.html'];
+    if (page?.type !== 'asset') this.error('public.html is not part of the build');
+    this.emitFile({
+      type: 'asset',
+      fileName: LISTED_DOCUMENT,
+      source: listedDocument(page.source.toString()),
+    });
+  },
+};
+
 export default defineConfig({
   plugins: [
     react(),
+    listedDocumentPlugin,
     // UI-NFR-012 basis (REQ-053 WP 9.1, #2741, R-011): one Workbox service worker, built from
     // src/sw.ts and emitted as dist/sw.js — the URL of the former push-only worker, so existing
     // registrations update in place. `injectManifest` because the worker also owns Web Push, the
@@ -155,7 +173,7 @@ export default defineConfig({
         target: process.env.VITE_BACKEND_URL ?? 'http://127.0.0.1:8000',
         changeOrigin: true,
       },
-      // F-42, as in nginx.conf: a shared address answers from the backend, and with `?app=1` with the page.
+      // F-42, as in nginx.conf: a shared address answers from the backend, and with `?app=…` with the page.
       '/p/': {
         target: process.env.VITE_BACKEND_URL ?? 'http://127.0.0.1:8000',
         changeOrigin: true,

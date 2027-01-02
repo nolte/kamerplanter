@@ -309,6 +309,11 @@ export interface ApiErrorDetail {
   existing_parts?: CatalogueNamePart[] | null;
   /** The planting run that owns the plant's phase; set on the `phase.run_owned` detail of a 409 (REQ-003 §3 1a). */
   run_key?: string;
+  /** What a text of a plant profile may give away, and the text it is about; set by `identity.text_hints` (409). */
+  hint?: string;
+  digest?: string;
+  /** Free addresses; set by `identity.slug_taken` (409). */
+  suggestions?: string[];
   /** The refused value and the one it was compared with; set on the `NIGHT_NOT_COOLER` detail of a 422 (REQ-003 §3a). */
   value?: number | null;
   reference_value?: number | null;
@@ -5998,7 +6003,9 @@ export type StepUpAction =
   // #1855 — deciding the take-over of the former light-mode garden (bound to its key).
   | 'light_mode_takeover'
   // REQ-055 PS-SEC-014 (F-42) — a platform admin blocking or releasing a plant profile (bound to its key).
-  | 'plant_identity_moderation';
+  | 'plant_identity_moderation'
+  // REQ-055 F-43 — deleting a plant's profile (bound to the profile's key).
+  | 'plant_identity_deletion';
 
 /**
  * The step-up a credential change carries in its body (#1847, #1857, REQ-023
@@ -8444,4 +8451,100 @@ export interface ProfileModeration {
   current_password?: string;
   step_up_code?: string;
   step_up_token?: string;
+}
+
+// ── REQ-055 F-43: the profile of a plant, as its garden manages it ──────────
+
+export const IDENTITY_VISIBILITIES = ['internal', 'unlisted', 'public'] as const;
+/** Who may see a plant's profile. */
+export type IdentityVisibility = (typeof IDENTITY_VISIBILITIES)[number];
+
+/** Why a profile is not seen outside its garden although another level was chosen. */
+export type VisibilityRestriction =
+  | 'regulated_species'
+  | 'public_profiles_disabled'
+  | 'not_confirmed';
+
+export const PERSONALITY_PRESETS = ['friendly', 'minimalist'] as const;
+export type PersonalityPreset = (typeof PERSONALITY_PRESETS)[number];
+
+export const SINCE_PRECISIONS = ['day', 'month', 'year'] as const;
+export type SincePrecision = (typeof SINCE_PRECISIONS)[number];
+
+export const LOCATION_DISCLOSURES = ['none', 'country', 'region', 'city'] as const;
+export type LocationDisclosure = (typeof LOCATION_DISCLOSURES)[number];
+
+/** The fields somebody writes; only those sent are changed. */
+export interface PlantIdentityFields {
+  display_name: string;
+  bio: string | null;
+  ambience_text: string | null;
+  origin_text: string | null;
+  since_date: string | null;
+  since_precision: SincePrecision;
+  show_cultivar: boolean;
+  age_display: boolean;
+  show_lifespan: boolean;
+  location_disclosure: LocationDisclosure;
+  location_label: string | null;
+  avatar_attachment_id: string | null;
+  header_attachment_id: string | null;
+  links: PublicPlantLink[];
+  language: string;
+  personality_preset: PersonalityPreset;
+  og_preview_enabled: boolean;
+}
+
+export interface PlantIdentity extends PlantIdentityFields {
+  key: string;
+  plant_instance_key: string;
+  public_slug: string;
+  /** The level that was chosen. */
+  visibility: IdentityVisibility;
+  /** The level that holds now. */
+  effective_visibility: IdentityVisibility;
+  visibility_restriction: VisibilityRestriction | null;
+  allow_indexing: boolean;
+  status: 'active' | 'paused' | 'suspended' | 'archived';
+  status_reason: 'user' | 'plant_removed' | 'operator' | null;
+  created_at: string;
+  updated_at: string;
+  /** When somebody outside the garden could see it for the first time. */
+  published_at: string | null;
+}
+
+/** What a plant without a profile starts with. */
+export interface PlantIdentityStart {
+  display_name: string;
+  since: string;
+  /** `null`: could not be counted now. */
+  photo_count: number | null;
+  watering_count: number | null;
+  visibility_restriction: VisibilityRestriction | null;
+}
+
+export interface PlantIdentityPreview {
+  visibility: IdentityVisibility;
+  hidden_because: 'internal' | 'suspended' | 'regulated_species' | null;
+  profile: PublicPlantProfile | null;
+  /** The pictures for the garden; those in `profile` work for the public page only. */
+  member_avatar_url: string | null;
+  member_header_url: string | null;
+  /** Names the garden gave its species or cultivar, left out until somebody answers for them. */
+  withheld_names: string[];
+}
+
+export interface PlantShareLink {
+  url: string | null;
+  og_preview_enabled: boolean;
+}
+
+/** What a text may contain without its author meaning it. */
+export type TextHint = 'address' | 'person_name' | 'outside_link' | 'blocked_term';
+
+/** One finding of a 409 `identity.text_hints`; sent back, it keeps exactly this text. */
+export interface ConfirmedTextHint {
+  field: string;
+  hint: TextHint;
+  digest: string;
 }

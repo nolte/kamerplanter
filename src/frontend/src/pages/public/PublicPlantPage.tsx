@@ -1,21 +1,18 @@
-import { lazy, Suspense, useCallback, useEffect, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { isAxiosError } from 'axios';
 import Alert from '@mui/material/Alert';
-import Avatar from '@mui/material/Avatar';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import CircularProgress from '@mui/material/CircularProgress';
 import Container from '@mui/material/Container';
-import Link from '@mui/material/Link';
 import Typography from '@mui/material/Typography';
 import FlagOutlinedIcon from '@mui/icons-material/FlagOutlined';
-import OpenInNewIcon from '@mui/icons-material/OpenInNew';
 import { visuallyHidden } from '@mui/utils';
 import { getPublicPlant } from '@/api/endpoints/publicPlants';
-import type { PublicPlant, PublicPlantProfile } from '@/api/types';
-import { formatDate, formatDateWith } from '@/utils/formatting';
+import type { PublicPlant } from '@/api/types';
+import PlantProfileView from '@/components/plantProfile/PlantProfileView';
 import { usePublicPageHead } from './usePublicPageHead';
 
 const ProfileReportDialog = lazy(() => import('./ProfileReportDialog'));
@@ -30,14 +27,6 @@ function reasonOf(error: unknown): 'notFound' | 'busy' | 'failed' {
   const status = isAxiosError(error) ? error.response?.status : undefined;
   if (status === 404) return 'notFound';
   return status === 429 ? 'busy' : 'failed';
-}
-
-/** `2024`, `2024-03` or `2024-03-14`, as exact as the garden chose. */
-function partialDate(value: string): string {
-  if (value.length === 4) return value;
-  return value.length === 7
-    ? formatDateWith(`${value}-01`, { month: 'long', year: 'numeric' })
-    : formatDate(value);
 }
 
 /**
@@ -79,7 +68,7 @@ export default function PublicPlantPage() {
 
   usePublicPageHead(
     plant?.profile.display_name ?? t('pages.publicProfile.title'),
-    plant?.allow_indexing ?? false,
+    shown.state === 'loading' ? null : (plant?.allow_indexing ?? false),
   );
 
   return (
@@ -149,91 +138,22 @@ function Profile({ plant, address }: { plant: PublicPlant; address: string }) {
 
   return (
     <Container maxWidth="sm" disableGutters sx={{ pb: 6 }} data-testid="public-profile">
-      {profile.header_url && (
-        <Box
-          component="img"
-          src={profile.header_url}
-          alt=""
-          sx={{ display: 'block', width: '100%', aspectRatio: '16 / 9', objectFit: 'cover' }}
-          data-testid="public-profile-header"
-        />
-      )}
-      <Box sx={{ px: { xs: 2, sm: 3 } }}>
-        {profile.avatar_url && (
-          <Avatar
-            src={profile.avatar_url}
-            alt={t('pages.publicProfile.avatarAlt', { name: profile.display_name })}
-            sx={{
-              width: 112,
-              height: 112,
-              mt: profile.header_url ? -7 : 3,
-              border: 4,
-              borderColor: 'background.default',
-            }}
-            data-testid="public-avatar"
-          >
-            {/* Shown when the picture does not load; the name itself is the heading below. */}
-            {[...profile.display_name.trim()][0]?.toUpperCase()}
-          </Avatar>
-        )}
-        <Typography
-          variant="h4"
-          component="h1"
-          lang={language}
-          sx={{ mt: 2, overflowWrap: 'anywhere' }}
-        >
-          {profile.display_name}
-        </Typography>
-        {profile.common_name && (
-          <Typography
-            variant="subtitle1"
-            lang={language}
-            color="text.secondary"
-            sx={{ overflowWrap: 'anywhere' }}
-          >
-            {profile.common_name}
-          </Typography>
-        )}
-        {profile.bio && (
-          <Typography
-            lang={language}
-            sx={{ mt: 2, whiteSpace: 'pre-line', overflowWrap: 'anywhere' }}
-          >
-            {profile.bio}
-          </Typography>
-        )}
-        <Facts profile={profile} language={language} />
-        {profile.links.length > 0 && (
-          <Box component="section" aria-labelledby="public-links" sx={{ mt: 3 }}>
-            <Typography id="public-links" variant="h6" component="h2">
-              {t('pages.publicProfile.links')}
-            </Typography>
-            <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0 }}>
-              {profile.links.map((link) => (
-                <li key={`${link.url} ${link.label}`}>
-                  <Link
-                    href={link.url}
-                    target="_blank"
-                    rel="noopener noreferrer nofollow ugc"
-                    sx={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: 0.5,
-                      minHeight: 48,
-                      overflowWrap: 'anywhere',
-                    }}
-                  >
-                    <span lang={language}>{link.label}</span>
-                    <OpenInNewIcon fontSize="inherit" aria-hidden />
-                    <Box component="span" sx={visuallyHidden}>
-                      {t('pages.publicProfile.linkHint')}
-                    </Box>
-                  </Link>
-                </li>
-              ))}
-            </Box>
-          </Box>
-        )}
+      <PlantProfileView
+        profile={profile}
+        language={language}
+        titleImage={
+          profile.header_url && (
+            <Box
+              component="img"
+              src={profile.header_url}
+              alt=""
+              sx={{ display: 'block', width: '100%', aspectRatio: '16 / 9', objectFit: 'cover' }}
+              data-testid="public-profile-header"
+            />
+          )
+        }
+        photo={profile.avatar_url}
+      >
         {(plant.can_report || plant.shows_footer) && (
           <Box component="footer" sx={{ mt: 5, pt: 2, borderTop: 1, borderColor: 'divider' }}>
             {reported && (
@@ -267,7 +187,7 @@ function Profile({ plant, address }: { plant: PublicPlant; address: string }) {
             )}
           </Box>
         )}
-      </Box>
+      </PlantProfileView>
       {reporting && (
         <Suspense fallback={null}>
           <ProfileReportDialog
@@ -281,48 +201,5 @@ function Profile({ plant, address }: { plant: PublicPlant; address: string }) {
         </Suspense>
       )}
     </Container>
-  );
-}
-
-function Facts({ profile, language }: { profile: PublicPlantProfile; language: string }) {
-  const { t } = useTranslation();
-  const { lifespan } = profile;
-  let lived: string | null = null;
-  if (lifespan) {
-    const until = partialDate(lifespan.until);
-    lived = lifespan.since
-      ? t('pages.publicProfile.lifespanRange', { since: partialDate(lifespan.since), until })
-      : t('pages.publicProfile.lifespanUntil', { until });
-  }
-  const own = (text: string | null): ReactNode => text && <span lang={language}>{text}</span>;
-  const facts: [string, ReactNode][] = [
-    ['species', profile.scientific_name && <i lang="la">{profile.scientific_name}</i>],
-    ['cultivar', own(profile.cultivar)],
-    ['since', !lived && profile.since && partialDate(profile.since)],
-    ['lifespan', lived],
-    ['ambience', own(profile.ambience_text)],
-    ['origin', own(profile.origin_text)],
-    ['location', own(profile.location_label)],
-  ];
-  const known = facts.filter(([, value]) => Boolean(value));
-  if (known.length === 0) return null;
-  return (
-    <Box component="section" aria-labelledby="public-facts" sx={{ mt: 3 }}>
-      <Typography id="public-facts" variant="h6" component="h2">
-        {t('pages.publicProfile.about')}
-      </Typography>
-      <Box component="dl" sx={{ m: 0 }}>
-        {known.map(([name, value]) => (
-          <Box key={name} sx={{ py: 1 }}>
-            <Typography component="dt" variant="body2" color="text.secondary">
-              {t(`pages.publicProfile.${name}`)}
-            </Typography>
-            <Typography component="dd" sx={{ m: 0, overflowWrap: 'anywhere' }}>
-              {value}
-            </Typography>
-          </Box>
-        ))}
-      </Box>
-    </Box>
   );
 }

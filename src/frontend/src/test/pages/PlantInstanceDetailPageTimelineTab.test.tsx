@@ -65,13 +65,13 @@ describe('PlantInstanceDetailPage — the "Verlauf" tab', () => {
     await i18n.changeLanguage('en');
   });
 
-  it.each([false, true])('is the last tab and opens (light mode: %s)', async (light) => {
+  it.each([false, true])('keeps its place behind all older tabs and opens (light mode: %s)', async (light) => {
     mode.isLightMode = light;
     renderWithProviders(<PlantInstanceDetailPage />, { route: '/pflanzen/plant-instances/pi-1#timeline' });
     expect(await screen.findByTestId('plant-timeline-tab', {}, { timeout: 5000 })).toBeInTheDocument();
     const tabs = screen.getAllByRole('tab');
-    expect(tabs[tabs.length - 1]).toHaveAccessibleName('Verlauf');
-    expect(tabs[tabs.length - 1]).toHaveAttribute('aria-selected', 'true');
+    expect(tabs[10]).toHaveAccessibleName('Verlauf');
+    expect(tabs[10]).toHaveAttribute('aria-selected', 'true');
   });
 
   it.each([

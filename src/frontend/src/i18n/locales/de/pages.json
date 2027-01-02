@@ -9598,6 +9598,243 @@
       },
       "reason": "Grund",
       "reasonHelper": "Der Grund steht im Protokoll. Der Garten sieht nur, dass das Profil gesperrt ist."
+    },
+    "plantIdentity": {
+      "tabTitle": "Profil",
+      "loading": "Profil wird geladen",
+      "empty": {
+        "title": "Gib {{name}} ein Profil",
+        "benefit": "Zeig Freunden, wie {{name}} wächst — mit einer Seite, die du per Link teilen kannst. Du entscheidest, was drauf steht.",
+        "viewer": "Ein Profil anlegen können Gärtner und die Leitung dieses Gartens.",
+        "removed": "{{name}} ist nicht mehr in diesem Garten. Deshalb lässt sich kein neues Profil anlegen.",
+        "create": "Profil anlegen",
+        "example": "Beispiel",
+        "exampleName": "Frieda",
+        "exampleSpecies": "Efeutute",
+        "exampleSince": "Seit März 2024",
+        "exampleEvent1": "Ein neues Blatt ist da",
+        "exampleEvent2": "Umgetopft in einen größeren Topf",
+        "exampleImage": "Beispielbild einer Pflanze",
+        "stock": "Dein Verlauf ist schon da: {{facts}}",
+        "photos_one": "{{count}} Foto",
+        "photos_other": "{{count}} Fotos",
+        "waterings": "{{count}}× gegossen",
+        "since": "seit {{date}}",
+        "whatOthersSee": "Was sehen andere?"
+      },
+      "whoSees": {
+        "seen": "Das sehen andere: Name, Art, Sorte, ‚Seit {{year}}‘, deine Beschreibung, Fotos und Meilensteine, die du zeigst.",
+        "never": "Das sehen sie nie: Wohnort, Sensorwerte, Dünger, Notizen, dein Name."
+      },
+      "level": {
+        "title": "Wer darf das sehen?",
+        "more": "Mehr Optionen",
+        "internal": "Alle, die in diesem Garten mitmachen, sehen das Profil. Sonst niemand.",
+        "unlisted": "Wer den Link hat, kann das Profil sehen — auch wenn er ihn weitergibt. Dein Name und dein Wohnort stehen nicht drin.",
+        "unlistedNote": "Den Link finden Suchmaschinen nicht. Wer ihn hat, kann ihn aber weitergeben.",
+        "public": "Jeder im Netz kann das Profil sehen.",
+        "publicNote": "Suchmaschinen finden das Profil erst, wenn du es unten erlaubst.",
+        "indexing": "Suchmaschinen dürfen das Profil zeigen",
+        "indexingHelp": "Schaltest du das später aus, kann es einige Wochen dauern, bis Suchmaschinen das Profil nicht mehr zeigen.",
+        "photoHint": "Auf deinen Fotos können Fenster, Straßenschilder oder Personen zu sehen sein. Schau kurz drüber.",
+        "regulated": "Profile von Cannabis-Pflanzen bleiben im Garten: Werbung für Cannabis ist in Deutschland verboten (KCanG § 6). Wenn das ein Irrtum ist, melde es der Person, die diese Kamerplanter-Installation betreibt.",
+        "disabled": "Auf dieser Kamerplanter-Installation sind Profile nur im eigenen Garten zu sehen. Ändern kann das die Person, die sie betreibt.",
+        "change": "Ändern",
+        "save": "Speichern",
+        "saved": "Gespeichert: {{level}}",
+        "notPublished": "Das Profil ist gespeichert, aber noch nur in diesem Garten zu sehen. Ändere die Texte oder wähle unter „Wer darf das sehen?“ noch einmal."
+      },
+      "wizard": {
+        "step": "Schritt {{step}} von 3",
+        "nameTitle": "Wie heißt deine Pflanze?",
+        "name": "Name",
+        "nameHelp": "So heißt sie auf dem Profil. In deinem Garten ändert sich nichts.",
+        "toneTitle": "So klingt {{name}}",
+        "toneHelp": "Das gilt, sobald {{name}} auf dem Profil etwas erzählt. Du kannst es jederzeit ändern.",
+        "sample": {
+          "friendly": "„Hallo, ich bin {{name}}! Heute ist mein neues Blatt aufgegangen. 🌱“",
+          "minimalist": "„{{name}} hat ein neues Blatt.“"
+        },
+        "previewTitle": "So sieht das Profil aus",
+        "previewInternal": "Diese Vorschau sieht nur dein Garten. Einen Link gibt es erst, wenn du jemanden von außen einlädst.",
+        "previewShared": "Gespeichert wird, sobald du den Link kopierst oder teilst.",
+        "next": "Weiter",
+        "back": "Zurück",
+        "save": "Speichern",
+        "saved": "{{name}} hat jetzt ein Profil."
+      },
+      "preview": {
+        "title": "Vorschau",
+        "current": "So sehen es andere.",
+        "would": "So würde es aussehen, wenn du den Link teilst.",
+        "garden": "So sieht es dein Garten.",
+        "failed": "Die Vorschau konnte nicht geladen werden.",
+        "photoAlt": "Profilfoto von {{name}}"
+      },
+      "link": {
+        "title": "Dein Link",
+        "label": "Link zum Profil",
+        "copy": "Link kopieren",
+        "copied": "Link kopiert",
+        "copyFailed": "Der Browser lässt das Kopieren nicht zu. Markiere den Link und kopiere ihn selbst.",
+        "share": "Teilen",
+        "shareText": "Das ist {{name}}",
+        "open": "Profil ansehen",
+        "none": "Zurzeit gibt es keinen Link, den andere öffnen können."
+      },
+      "messenger": {
+        "title": "So sieht der Link in WhatsApp aus — ok?",
+        "intro": "Name, Beschreibung und Foto stehen dann schon im Chat, auch bevor jemand den Link antippt. Andere Messenger zeigen es ähnlich.",
+        "yes": "Ja, ok",
+        "no": "Nur den Link"
+      },
+      "card": {
+        "edit": "Profil bearbeiten",
+        "hide": "Profil verbergen",
+        "hideHelp": "Dann sieht es nur noch dein Garten. Du kannst das jederzeit rückgängig machen.",
+        "more": "Mehr",
+        "archive": "Profil archivieren",
+        "archiveHelp": "Das Profil bleibt lesbar und ist als Archiv gekennzeichnet. Auch das lässt sich rückgängig machen.",
+        "unarchive": "Aus dem Archiv holen",
+        "delete": "Profil löschen",
+        "deleteHelp": "Endgültig. Meist reicht es, das Profil zu verbergen.",
+        "deleteLead": "Löschen kann nur die Leitung dieses Gartens."
+      },
+      "status": {
+        "paused": "Pausiert",
+        "archived": "Archiv"
+      },
+      "notice": {
+        "paused": "Das Profil ist pausiert. Andere sehen es zurzeit nicht.",
+        "resume": "Wieder zeigen",
+        "suspended": "Die Person, die diese Kamerplanter-Installation betreibt, hat das Profil gesperrt. Andere sehen es nicht. Wende dich an sie, wenn du das für einen Irrtum hältst.",
+        "archived": "Dieses Profil ist ein Archiv. Der Link funktioniert weiter.",
+        "archivedInternal": "Dieses Profil ist ein Archiv.",
+        "plantRemoved": "{{name}} ist nicht mehr in diesem Garten. Das Profil bleibt als Archiv erhalten.",
+        "notConfirmed": "Du hast „{{level}}“ gewählt, aber zurzeit sieht nur dein Garten das Profil. Die Profile waren zwischendurch für alle abgeschaltet, oder der Garten kam aus einem Archiv. Damit nichts ungefragt sichtbar wird, bestätige deine Wahl noch einmal.",
+        "confirm": "Noch einmal bestätigen",
+        "disabled": "Du hast „{{level}}“ gewählt, aber zurzeit sieht nur dein Garten das Profil.",
+        "withheld": "Auf dem Profil fehlt: {{names}}. Das ist neu oder geändert und könnte mehr verraten, als du willst.",
+        "checkNames": "Namen prüfen"
+      },
+      "hints": {
+        "title": "Soll das so auf dem Profil stehen?",
+        "intro": "Andere Menschen können das lesen. Uns ist aufgefallen:",
+        "entry": "{{field}}: {{hint}}",
+        "address": "Das könnte eine Adresse sein.",
+        "person_name": "Darin könnte der Name einer Person aus diesem Garten stehen.",
+        "outside_link": "Darin steht eine Internet- oder E-Mail-Adresse.",
+        "blocked_term": "Darin steht ein Wort, bei dem wir lieber nachfragen.",
+        "keep": "So lassen",
+        "change": "Texte ändern"
+      },
+      "fields": {
+        "display_name": "Name",
+        "bio": "Beschreibung",
+        "ambience_text": "Standort und Licht",
+        "origin_text": "Herkunft",
+        "location_label": "Ort",
+        "scientific_name": "Botanischer Name",
+        "common_name": "Name der Art",
+        "cultivar": "Sorte",
+        "links": "Links",
+        "text": "Text"
+      },
+      "edit": {
+        "title": "Profil bearbeiten",
+        "pictures": "Bilder",
+        "avatar": "Profilfoto",
+        "header": "Titelbild",
+        "headerHelp": "Groß oben auf dem Profil. Jeder, der das Profil sieht, sieht auch dieses Bild ganz. Schau nach Fenstern, Straßenschildern und Personen.",
+        "avatarHelp": "Jeder, der das Profil sieht, sieht auch dieses Foto.",
+        "noPicture": "Kein Bild",
+        "pictureOption": "Foto {{number}}",
+        "noPhotos": "Diese Pflanze hat noch keine Fotos. Lade welche im Tab „Fotos“ hoch.",
+        "photosFailed": "Die Fotos konnten nicht geladen werden. Deine Auswahl bleibt, wie sie ist.",
+        "texts": "Texte",
+        "bioHelp": "Was macht diese Pflanze besonders?",
+        "ambienceHelp": "Zum Beispiel: Ostfenster, hell",
+        "originHelp": "Zum Beispiel: Ableger von Omas Pflanze",
+        "language": "Sprache deiner Texte",
+        "languageHelp": "Auch der Name der Art erscheint in dieser Sprache.",
+        "facts": "Angaben",
+        "since": "Dabei seit",
+        "precision": "So genau zeigen",
+        "ageDisplay": "„Seit …“ zeigen",
+        "showCultivar": "Sorte zeigen",
+        "showLifespan": "Zeigen, wie lange die Pflanze lebte, wenn sie den Garten verlässt",
+        "place": "Ort auf dem Profil",
+        "placeHelp": "Kamerplanter trägt hier nie etwas von selbst ein.",
+        "placeLabel": "Ort in deinen Worten",
+        "placeLabelHelp": "Keine Straße und keine Hausnummer.",
+        "links": "Links",
+        "linksHelp": "Höchstens vier, zum Beispiel zu deinem Blog. Die Adressen beginnen mit https://.",
+        "linkLabel": "Beschriftung",
+        "linkUrl": "Internetadresse",
+        "linkInvalid": "Trage eine vollständige Adresse ein, die mit https:// beginnt.",
+        "linkAdd": "Link hinzufügen",
+        "linkRemove": "Link {{number}} entfernen",
+        "saved": "Profil gespeichert"
+      },
+      "address": {
+        "action": "Adresse ändern",
+        "help": "Der Teil des Links, den du selbst wählen kannst.",
+        "title": "Adresse ändern",
+        "label": "Adresse",
+        "hint": "3 bis 40 Zeichen: Kleinbuchstaben, Ziffern und einzelne Bindestriche.",
+        "oldTitle": "Was passiert mit dem alten Link?",
+        "redirect": "Er führt noch etwa zwölf Monate zum Profil.",
+        "invalidate": "Er funktioniert sofort nicht mehr.",
+        "tooShort": "Zu kurz: Eine Adresse hat mindestens 3 Zeichen.",
+        "tooLong": "Zu lang: Eine Adresse hat höchstens 40 Zeichen.",
+        "invalid": "Nur Kleinbuchstaben ohne Umlaute, Ziffern und einzelne Bindestriche dazwischen.",
+        "reserved": "Diese Adresse ist für Kamerplanter reserviert.",
+        "taken": "Diese Adresse ist schon vergeben",
+        "suggestions": "Noch frei:",
+        "tooOften": "Du hast die Adresse schon dreimal in 30 Tagen geändert. Ab {{date}} geht es wieder.",
+        "tooManyTries": "Du hast zu viele Adressen ausprobiert. Versuche es ab {{date}} wieder.",
+        "saved": "Die neue Adresse gilt ab sofort."
+      },
+      "renew": {
+        "action": "Link neu erzeugen",
+        "help": "Wenn der Link bei jemandem gelandet ist, der ihn nicht haben soll.",
+        "title": "Link neu erzeugen?",
+        "message": "Der bisherige Link funktioniert dann nicht mehr, auch bei denen nicht, die du eingeladen hast. Schick ihnen den neuen.",
+        "done": "Es gibt einen neuen Link. Der alte funktioniert nicht mehr."
+      },
+      "hide": {
+        "title": "Profil verbergen?",
+        "message": "Der Link zeigt dann nichts mehr, und nur dein Garten sieht das Profil. Alles bleibt gespeichert, und du kannst es jederzeit wieder zeigen.",
+        "done": "Das Profil ist jetzt nur noch in diesem Garten zu sehen."
+      },
+      "archive": {
+        "title": "Profil archivieren?",
+        "message": "Das Profil bleibt für alle lesbar, die es jetzt sehen, und ist als Archiv gekennzeichnet. Willst du, dass es niemand mehr sieht, verbirg es stattdessen.",
+        "done": "Das Profil ist jetzt ein Archiv.",
+        "undone": "Das Profil ist nicht mehr im Archiv."
+      },
+      "paused": {
+        "undone": "Das Profil ist nicht mehr pausiert."
+      },
+      "delete": {
+        "title": "Profil löschen?",
+        "message": "Gelöscht werden Name, Beschreibung, Links und Einstellungen des Profils. Die Pflanze, ihre Fotos und ihr Verlauf bleiben. Der Link funktioniert sofort nicht mehr, und die Adresse ist 90 Tage gesperrt. Das lässt sich nicht rückgängig machen.",
+        "alternative": "Lieber nur verbergen? Das kannst du rückgängig machen:",
+        "echo": "Adresse des Profils",
+        "echoHelp": "Tippe zur Bestätigung „{{address}}“ ein.",
+        "confirm": "Endgültig löschen",
+        "done": "Das Profil ist gelöscht."
+      },
+      "nudge": {
+        "text": "Gib {{name}} ein Profil und teil es mit Freunden.",
+        "open": "Ansehen",
+        "dismiss": "Nicht jetzt"
+      },
+      "errors": {
+        "changedMeanwhile": "Das Profil wurde inzwischen geändert oder gelöscht. Hier steht jetzt der neue Stand.",
+        "limit": "In diesem Garten sind keine weiteren Profile möglich.",
+        "tooMany": "Das waren viele Änderungen auf einmal. Warte kurz und versuche es noch einmal."
+      }
     }
   },
   "errors": {

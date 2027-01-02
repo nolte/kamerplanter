@@ -1567,6 +1567,26 @@
       "resolved": "The garden resolved it",
       "mistake": "The block was a mistake",
       "other": "Something else"
+    },
+    "identityVisibility": {
+      "internal": "Only in this garden",
+      "unlisted": "Anyone with the link",
+      "public": "Everybody on the internet"
+    },
+    "personalityPreset": {
+      "friendly": "First person",
+      "minimalist": "matter-of-fact"
+    },
+    "sincePrecision": {
+      "day": "Day",
+      "month": "Month",
+      "year": "Year only"
+    },
+    "locationDisclosure": {
+      "none": "Do not show",
+      "country": "Country only",
+      "region": "Region",
+      "city": "City"
     }
   }
 }

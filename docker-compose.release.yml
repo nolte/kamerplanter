@@ -274,6 +274,8 @@ services:
     image: ghcr.io/nolte/kamerplanter-frontend:__VERSION__
     environment:
       KAMERPLANTER_MODE: light
+      # REQ-055 PS-UX-014 - the hint that a plant can have a profile.
+      SOCIAL_NUDGE_ENABLED: ${SOCIAL_NUDGE_ENABLED:-true}
     # LOOPBACK BY DEFAULT (#1750). The web UI is the one front door, for
     # browsers and for API clients (nginx proxies /api): set
     # KAMERPLANTER_BIND_ADDRESS=0.0.0.0 in .env to reach it from other devices.

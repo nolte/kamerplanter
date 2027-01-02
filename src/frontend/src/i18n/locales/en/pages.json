@@ -9598,6 +9598,243 @@
       },
       "reason": "Reason",
       "reasonHelper": "The reason is kept in the log. The garden only sees that the profile is blocked."
+    },
+    "plantIdentity": {
+      "tabTitle": "Profile",
+      "loading": "Loading the profile",
+      "empty": {
+        "title": "Give {{name}} a profile",
+        "benefit": "Show friends how {{name}} is growing — with a page you can share by link. You decide what is on it.",
+        "viewer": "Growers and leads of this garden can create a profile.",
+        "removed": "{{name}} is no longer in this garden. That is why no new profile can be created.",
+        "create": "Create profile",
+        "example": "Example",
+        "exampleName": "Frieda",
+        "exampleSpecies": "Golden pothos",
+        "exampleSince": "Since March 2024",
+        "exampleEvent1": "A new leaf has opened",
+        "exampleEvent2": "Moved to a bigger pot",
+        "exampleImage": "Example picture of a plant",
+        "stock": "Your history is already here: {{facts}}",
+        "photos_one": "{{count}} photo",
+        "photos_other": "{{count}} photos",
+        "waterings": "watered {{count}}×",
+        "since": "since {{date}}",
+        "whatOthersSee": "What do others see?"
+      },
+      "whoSees": {
+        "seen": "Others see: name, species, cultivar, ‘Since {{year}}’, your description, and the photos and milestones you show.",
+        "never": "They never see: where you live, sensor readings, fertilizer, notes, your name."
+      },
+      "level": {
+        "title": "Who may see this?",
+        "more": "More options",
+        "internal": "Everybody who takes part in this garden sees the profile. Nobody else does.",
+        "unlisted": "Anyone who has the link can see the profile — even if it is passed on. Your name and where you live are not on it.",
+        "unlistedNote": "Search engines do not find the link. But anyone who has it can pass it on.",
+        "public": "Everybody on the internet can see the profile.",
+        "publicNote": "Search engines find the profile only when you allow it below.",
+        "indexing": "Search engines may show the profile",
+        "indexingHelp": "If you turn this off later, it can take a few weeks until search engines stop showing the profile.",
+        "photoHint": "Your photos may show windows, street signs or people. Have a quick look.",
+        "regulated": "Profiles of cannabis plants stay in the garden: advertising cannabis is forbidden in Germany (KCanG section 6). If this is a mistake, report it to the person who runs this Kamerplanter installation.",
+        "disabled": "On this Kamerplanter installation, profiles can only be seen in their own garden. The person who runs it can change that.",
+        "change": "Change",
+        "save": "Save",
+        "saved": "Saved: {{level}}",
+        "notPublished": "The profile is saved, but still only visible in this garden. Change the texts or choose again under “Who may see this?”."
+      },
+      "wizard": {
+        "step": "Step {{step}} of 3",
+        "nameTitle": "What is your plant called?",
+        "name": "Name",
+        "nameHelp": "This is the name on the profile. Nothing changes in your garden.",
+        "toneTitle": "This is how {{name}} sounds",
+        "toneHelp": "This applies as soon as {{name}} tells something on the profile. You can change it at any time.",
+        "sample": {
+          "friendly": "“Hi, I am {{name}}! My new leaf opened today. 🌱”",
+          "minimalist": "“{{name}} has a new leaf.”"
+        },
+        "previewTitle": "This is what the profile looks like",
+        "previewInternal": "Only your garden sees this. There is no link until you let somebody from outside in.",
+        "previewShared": "It is saved as soon as you copy or share the link.",
+        "next": "Next",
+        "back": "Back",
+        "save": "Save",
+        "saved": "{{name}} now has a profile."
+      },
+      "preview": {
+        "title": "Preview",
+        "current": "This is how others see it.",
+        "would": "This is how it would look if you shared the link.",
+        "garden": "This is how your garden sees it.",
+        "failed": "The preview could not be loaded.",
+        "photoAlt": "Profile photo of {{name}}"
+      },
+      "link": {
+        "title": "Your link",
+        "label": "Link to the profile",
+        "copy": "Copy link",
+        "copied": "Link copied",
+        "copyFailed": "The browser does not allow copying. Select the link and copy it yourself.",
+        "share": "Share",
+        "shareText": "This is {{name}}",
+        "open": "View profile",
+        "none": "There is currently no link that others can open."
+      },
+      "messenger": {
+        "title": "This is how the link looks in WhatsApp — ok?",
+        "intro": "The name, description and photo are then already in the chat, even before anybody taps the link. Other messengers show it in a similar way.",
+        "yes": "Yes, ok",
+        "no": "Just the link"
+      },
+      "card": {
+        "edit": "Edit profile",
+        "hide": "Hide profile",
+        "hideHelp": "Then only your garden sees it. You can undo this at any time.",
+        "more": "More",
+        "archive": "Archive profile",
+        "archiveHelp": "The profile stays readable and is marked as an archive. This can be undone too.",
+        "unarchive": "Take out of the archive",
+        "delete": "Delete profile",
+        "deleteHelp": "Final. Hiding the profile is usually enough.",
+        "deleteLead": "Only a lead of this garden can delete it."
+      },
+      "status": {
+        "paused": "Paused",
+        "archived": "Archive"
+      },
+      "notice": {
+        "paused": "The profile is paused. Others cannot see it at the moment.",
+        "resume": "Show again",
+        "suspended": "The person who runs this Kamerplanter installation has blocked the profile. Others cannot see it. Contact them if you think this is a mistake.",
+        "archived": "This profile is an archive. The link keeps working.",
+        "archivedInternal": "This profile is an archive.",
+        "plantRemoved": "{{name}} is no longer in this garden. The profile is kept as an archive.",
+        "notConfirmed": "You chose “{{level}}”, but at the moment only your garden sees the profile. Profiles were turned off for everybody in the meantime, or the garden came from an archive. So that nothing becomes visible without asking, please confirm your choice again.",
+        "confirm": "Confirm again",
+        "disabled": "You chose “{{level}}”, but at the moment only your garden sees the profile.",
+        "withheld": "Missing on the profile: {{names}}. This is new or changed and might reveal more than you want.",
+        "checkNames": "Check names"
+      },
+      "hints": {
+        "title": "Should this be on the profile as it is?",
+        "intro": "Other people can read this. We noticed:",
+        "entry": "{{field}}: {{hint}}",
+        "address": "This could be an address.",
+        "person_name": "This could contain the name of a person from this garden.",
+        "outside_link": "This contains a web or e-mail address.",
+        "blocked_term": "This contains a word we would rather ask about.",
+        "keep": "Keep as it is",
+        "change": "Change texts"
+      },
+      "fields": {
+        "display_name": "Name",
+        "bio": "Description",
+        "ambience_text": "Place and light",
+        "origin_text": "Origin",
+        "location_label": "Place",
+        "scientific_name": "Botanical name",
+        "common_name": "Common name",
+        "cultivar": "Cultivar",
+        "links": "Links",
+        "text": "Text"
+      },
+      "edit": {
+        "title": "Edit profile",
+        "pictures": "Pictures",
+        "avatar": "Profile photo",
+        "header": "Title picture",
+        "headerHelp": "Large at the top of the profile. Everybody who sees the profile also sees this whole picture. Look for windows, street signs and people.",
+        "avatarHelp": "Everybody who sees the profile also sees this photo.",
+        "noPicture": "No picture",
+        "pictureOption": "Photo {{number}}",
+        "noPhotos": "This plant has no photos yet. Upload some on the “Photos” tab.",
+        "photosFailed": "The photos could not be loaded. Your choice stays as it is.",
+        "texts": "Texts",
+        "bioHelp": "What makes this plant special?",
+        "ambienceHelp": "For example: east window, bright",
+        "originHelp": "For example: a cutting from grandma's plant",
+        "language": "Language of your texts",
+        "languageHelp": "The name of the species appears in this language too.",
+        "facts": "Facts",
+        "since": "Here since",
+        "precision": "How exactly to show it",
+        "ageDisplay": "Show “Since …”",
+        "showCultivar": "Show the cultivar",
+        "showLifespan": "Show how long the plant lived once it leaves the garden",
+        "place": "Place on the profile",
+        "placeHelp": "Kamerplanter never fills this in by itself.",
+        "placeLabel": "Place in your words",
+        "placeLabelHelp": "No street and no house number.",
+        "links": "Links",
+        "linksHelp": "Four at most, for example to your blog. Addresses start with https://.",
+        "linkLabel": "Label",
+        "linkUrl": "Web address",
+        "linkInvalid": "Enter a complete address that starts with https://.",
+        "linkAdd": "Add link",
+        "linkRemove": "Remove link {{number}}",
+        "saved": "Profile saved"
+      },
+      "address": {
+        "action": "Change address",
+        "help": "The part of the link you can choose.",
+        "title": "Change address",
+        "label": "Address",
+        "hint": "3 to 40 characters: lower-case letters, digits and single hyphens.",
+        "oldTitle": "What happens to the old link?",
+        "redirect": "It keeps leading to the profile for about twelve months.",
+        "invalidate": "It stops working at once.",
+        "tooShort": "Too short: an address has at least 3 characters.",
+        "tooLong": "Too long: an address has at most 40 characters.",
+        "invalid": "Only lower-case letters without accents, digits, and single hyphens between them.",
+        "reserved": "This address is reserved for Kamerplanter.",
+        "taken": "This address is already taken",
+        "suggestions": "Still free:",
+        "tooOften": "You have already changed the address three times in 30 days. You can change it again from {{date}}.",
+        "tooManyTries": "You have tried too many addresses. Try again from {{date}}.",
+        "saved": "The new address is valid now."
+      },
+      "renew": {
+        "action": "Create a new link",
+        "help": "If the link has reached somebody who should not have it.",
+        "title": "Create a new link?",
+        "message": "The link used so far will stop working, also for those you invited. Send them the new one.",
+        "done": "There is a new link. The old one no longer works."
+      },
+      "hide": {
+        "title": "Hide the profile?",
+        "message": "The link will then show nothing, and only your garden sees the profile. Everything is kept, and you can show it again at any time.",
+        "done": "The profile can now only be seen in this garden."
+      },
+      "archive": {
+        "title": "Archive the profile?",
+        "message": "The profile stays readable for everybody who sees it now, and is marked as an archive. If nobody should see it any more, hide it instead.",
+        "done": "The profile is now an archive.",
+        "undone": "The profile is no longer in the archive."
+      },
+      "paused": {
+        "undone": "The profile is no longer paused."
+      },
+      "delete": {
+        "title": "Delete the profile?",
+        "message": "The name, description, links and settings of the profile are deleted. The plant, its photos and its history stay. The link stops working at once, and the address is blocked for 90 days. This cannot be undone.",
+        "alternative": "Would you rather just hide it? You can undo that:",
+        "echo": "Address of the profile",
+        "echoHelp": "Type “{{address}}” to confirm.",
+        "confirm": "Delete for good",
+        "done": "The profile has been deleted."
+      },
+      "nudge": {
+        "text": "Give {{name}} a profile and share it with friends.",
+        "open": "Have a look",
+        "dismiss": "Not now"
+      },
+      "errors": {
+        "changedMeanwhile": "The profile has been changed or deleted in the meantime. This is the current state.",
+        "limit": "No more profiles are possible in this garden.",
+        "tooMany": "Those were many changes at once. Wait a moment and try again."
+      }
     }
   },
   "errors": {
