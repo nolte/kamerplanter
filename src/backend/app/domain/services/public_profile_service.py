@@ -10,8 +10,9 @@ from pydantic import ValidationError
 from app.common.enums import ProfileReportReason
 from app.common.log_privacy import loggable_error
 from app.domain.interfaces.email_service import IEmailService
-from app.domain.models.public_projection import PublicPage
+from app.domain.models.public_projection import PublicEventList, PublicPage
 from app.domain.services.plant_identity_service import PlantIdentityService
+from app.domain.services.plant_profile_event_service import PlantProfileEventService
 
 logger = structlog.get_logger(__name__)
 
@@ -28,9 +29,16 @@ class ProfileReport:
 
 class PublicProfileService:
     def __init__(
-        self, identities: PlantIdentityService, email: IEmailService, *, operator_email: str, app_base_url: str
+        self,
+        identities: PlantIdentityService,
+        profile_events: PlantProfileEventService,
+        email: IEmailService,
+        *,
+        operator_email: str,
+        app_base_url: str,
     ) -> None:
         self._identities = identities
+        self._profile_events = profile_events
         self._email = email
         self._operator_email = operator_email
         self._app_base_url = app_base_url.rstrip("/")
@@ -43,10 +51,25 @@ class PublicProfileService:
         try:
             return self._identities.public_page(slug, token)
         except Exception as exc:  # noqa: BLE001 - see above
-            # A record that cannot be read is quoted in the text of its error.
-            error = type(exc).__name__ if isinstance(exc, ValidationError) else loggable_error(exc)
-            logger.warning("public_profile_unreadable", error=error)
+            self._unreadable(exc)
             return None
+
+    def events(
+        self, slug: str, token: str | None, *, limit: int, cursor: str | None, language: str | None
+    ) -> tuple[PublicPage, PublicEventList] | None:
+        """One page of what happened to the plant, or ``None`` as :meth:`page` answers it."""
+        try:
+            found = self._profile_events.public_events(slug, token, limit=limit, cursor=cursor, language=language)
+            return (found[0].page, found[1]) if found is not None else None
+        except Exception as exc:  # noqa: BLE001 - see ``page``
+            self._unreadable(exc)
+            return None
+
+    @staticmethod
+    def _unreadable(exc: Exception) -> None:
+        # A record that cannot be read is quoted in the text of its error.
+        error = type(exc).__name__ if isinstance(exc, ValidationError) else loggable_error(exc)
+        logger.warning("public_profile_unreadable", error=error)
 
     def deliver_report(self, slug: str, token: str | None, report: ProfileReport) -> None:
         """Mail a report to the operator, if its sender can see the profile. After the answer, which is always the same.

@@ -489,10 +489,13 @@ class Settings(BaseSettings):
     #: the deployment mode decides (:meth:`public_profiles_enabled`). Turned off and on again, no profile comes back by
     #: itself: each garden chooses the level anew (``PublicProfileSwitch``).
     social_public_profiles_enabled: bool | None = None
-    #: REQ-055 PS-SEC-010 — reads of public pages, their data and their pictures together: for each sender (an IPv6
-    #: network of 64 bits is one sender), and for the whole installation.
+    #: REQ-055 PS-SEC-010 — reads of public pages and their data together: for each sender (an IPv6 network of 64 bits
+    #: is one sender), and for the whole installation.
     social_public_rate_limit: str = "60/minute"
     social_public_rate_limit_global: str = "1200/minute"
+    #: The same for their pictures, apart: one list of 50 events can name 250 of them.
+    social_public_media_rate_limit: str = "600/minute"
+    social_public_media_rate_limit_global: str = "6000/minute"
     #: REQ-055 PS-UX-011 — whether a public page says "made with Kamerplanter" at its end.
     social_public_footer: bool = False
     #: REQ-055 PS-SOC-064 — where reports about public profiles go. Empty: the pages carry no report link.
@@ -660,10 +663,13 @@ class Settings(BaseSettings):
     @field_validator(
         "social_public_rate_limit",
         "social_public_rate_limit_global",
+        "social_public_media_rate_limit",
+        "social_public_media_rate_limit_global",
         "rate_limit_profile_report",
         "rate_limit_profile_report_slug",
         "rate_limit_profile_report_global",
         "rate_limit_identity_slug_taken",
+        "rate_limit_display_name_changes",
     )
     @classmethod
     def _a_limit_counted_by_hand_can_be_counted(cls, value: str) -> str:
@@ -1120,6 +1126,9 @@ class Settings(BaseSettings):
     #: Creating a plant profile, changing its fields and its visibility (REQ-055 PS-SEC-037, F-40), per **account** and
     #: together: the hint ``person_name`` answers whether somebody in the garden has a name.
     rate_limit_identity_changes: str = "120/hour"
+    #: New display names (``PATCH /users/me``), per **account** (REQ-055 PS-SOC-072, F-44): each keeps the texts with
+    #: the old name off the public profiles until somebody confirms them.
+    rate_limit_display_name_changes: str = "10/day"
     #: ``POST /t/{slug}/bed-templates/import`` (REQ-053 GP-API-071, WP 9.9), per **tenant**: one document of at most
     #: 256 KB, cheap to check - but the dialog needs several requests (the dry run, a 409 with a proposed name, the
     #: check again, the confirmation). The plan import's 3 a minute would answer 429 inside that normal flow.

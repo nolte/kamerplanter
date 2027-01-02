@@ -85,6 +85,7 @@ from app.domain.models.privacy import (
     RightInfo,
 )
 from app.domain.models.user import User, is_tombstone_email
+from app.domain.services.departing_name_service import DepartingNameService
 from app.domain.services.notification_retention_service import BATCH_SIZE, MAX_BATCHES
 from app.domain.services.retention_service import RetentionService
 from app.domain.services.step_up_service import (
@@ -206,6 +207,7 @@ class PrivacyService:
         storage_adapter: IObjectStorageAdapter | None = None,
         attachment_repo: IAttachmentRepository | None = None,
         membership_repo: IMembershipRepository | None = None,
+        departing_names: DepartingNameService | None = None,
         reference_index_store: IReferenceIndexStore | None = None,
         pest_image_repo: IPestImageRepository | None = None,
         pest_prototype_store: IPestPrototypeStore | None = None,
@@ -246,6 +248,7 @@ class PrivacyService:
         self._storage_adapter = storage_adapter
         self._attachment_repo = attachment_repo
         self._membership_repo = membership_repo
+        self._departing_names = departing_names
         self._reference_index_store = reference_index_store
         # REQ-010 — pest-image link documents are an ArangoDB collection outside
         # the object-storage sweep; their bytes are hard-deleted by the
@@ -3180,6 +3183,10 @@ class PrivacyService:
         # run before the executor's pseudonymisation phase, on every attempt
         # (idempotent: a record already revoked is not matched again).
         await asyncio.to_thread(self._consent_repo.revoke_all_unrevoked, user_key, datetime.now(UTC).isoformat())
+        # REQ-055 PS-SOC-072: the plan removes the name and the memberships. A text that names the subject stays off the
+        # public profiles; the mark says nothing about whom. A failure is raised, so the erasure is tried again.
+        if self._departing_names is not None:
+            await asyncio.to_thread(self._departing_names.withhold_everywhere, user_key)
         report.arango = await asyncio.to_thread(self._erasure_executor.run_erasure_plan, plan, tombstone=tombstone)
         report.storage_objects_released = await self._release_unheld_objects(user_key, hard_deleted_objects)
 

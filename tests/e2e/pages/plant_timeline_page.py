@@ -19,10 +19,13 @@ class PlantTimelinePage(BasePage):
     LIST = (By.CSS_SELECTOR, "[data-testid='timeline-list']")
     ITEMS = (By.CSS_SELECTOR, "[data-testid^='timeline-item-']")
     END = (By.CSS_SELECTOR, "[data-testid='timeline-end']")
+    VISIBILITY_DIALOG = (By.CSS_SELECTOR, "[data-testid='event-visibility-dialog']")
     TOOLTIP = (By.CSS_SELECTOR, "[role='tooltip']")
 
     def open(self, plant_key: str) -> PlantTimelinePage:
         """Deep-link to the tab (``#timeline``) and wait for its first page of events."""
+        # The same document with another fragment only would not be loaded again.
+        self.driver.get("about:blank")
         self.navigate(f"{self.PATH_PREFIX}/{plant_key}#timeline")
         self.wait_for_content(self.LIST, "plant timeline")
         return self
@@ -67,6 +70,25 @@ class PlantTimelinePage(BasePage):
 
     def status(self, event_key: str) -> WebElement:
         return self._part("status", event_key)
+
+    def wait_for_status(self, event_key: str, text: str) -> None:
+        self.poll().until(
+            lambda _d: self.status(event_key).text.strip() == text,
+            f"the row of {event_key} does not say {text!r}",
+        )
+
+    def choose_who_sees(self, event_key: str, choice: str, *, confirms_texts: bool = False) -> None:
+        """Choose for one event: ``rule``, ``public`` or ``internal``. Needs a plant with a profile.
+
+        With ``confirms_texts`` the question about its texts has to come, and is answered with "keep".
+        """
+        opens = (By.CSS_SELECTOR, f"button[data-testid='timeline-status-{event_key}']")
+        option = (By.CSS_SELECTOR, f"[data-testid='event-visibility-{choice}']")
+        save = (By.CSS_SELECTOR, "[data-testid='event-visibility-save']")
+        keep = (By.CSS_SELECTOR, "[data-testid='identity-hints-keep']")
+        for locator in (opens, option, save, *([keep] if confirms_texts else [])):
+            self.scroll_and_click(self.wait_for_element_clickable(locator), locator=locator)
+        self.wait_for_element_hidden(self.VISIBILITY_DIALOG)
 
     def _part(self, part: str, event_key: str) -> WebElement:
         return self.wait_for_element(

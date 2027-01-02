@@ -5317,7 +5317,38 @@
       "newPhase": "Neue Phase: {{phase}}",
       "careDone": "Erledigt: {{care}}",
       "notShown": "Nicht gezeigt",
-      "whoSees": "Wer darf das sehen? {{who}}",
+      "shown": "Auf dem Profil",
+      "hiddenBecause": {
+        "profile": "Freigegeben, aber zurzeit sieht nur dein Garten das Profil.",
+        "date": "Freigegeben, aber der Tag würde verraten, was das Profil nicht zeigt: seit wann die Pflanze da ist oder wie lange sie gelebt hat.",
+        "waiting": "Wartet auf eine Freigabe: Der Eintrag oder etwas darin kam dazu, während das Profil pausiert, gesperrt oder ein Archiv war."
+      },
+      "visibility": {
+        "title": "Wer darf das sehen?",
+        "change": "ändern",
+        "byRule": "Nach den Regeln.",
+        "byHand": "Einzeln gewählt.",
+        "rule": "Nach den Regeln",
+        "ruleHelp": "Was {{name}} von selbst erzählt, stellst du im Tab „Profil“ ein.",
+        "ruleWaiting": "Der Eintrag oder etwas darin kam dazu, während das Profil pausiert, gesperrt oder ein Archiv war. Nach den Regeln wartet er weiter und erscheint nicht von selbst.",
+        "ruleRetold": "Dieser Eintrag wurde nachgetragen. Die Regeln im Tab „Profil“ zeigen ihn nie von selbst.",
+        "public": "Auf dem Profil zeigen",
+        "publicHelp": "Mit Tag und Fotos, für alle, die das Profil sehen dürfen. Schau vorher, was auf den Fotos zu sehen ist.",
+        "publicHelpUnseen": "Zurzeit sieht nur dein Garten das Profil. Der Eintrag erscheint mit Tag und Fotos, sobald andere es sehen dürfen.",
+        "internal": "Nur in diesem Garten",
+        "internalHelp": "Auch wenn die Regeln später etwas anderes sagen.",
+        "nowShown": "Der Eintrag steht auf dem Profil.",
+        "nowHidden": "Der Eintrag ist nur in deinem Garten zu sehen.",
+        "withheld": "Auf dem Profil fehlt: {{fields}}. Darin könnte mehr stehen, als du willst. Wähle „Auf dem Profil zeigen“ und speichere, dann fragen wir nach.",
+        "textsFirst": "Es ist nichts gespeichert. Den Titel änderst du im Tagebuch, den Bildtext bei den Fotos. Was sonst gezeigt wird, stellst du im Tab „Profil“ ein.",
+        "lookedUp": "Es kam keine eindeutige Antwort, deshalb haben wir nachgesehen: Gespeichert ist, was hier gewählt ist. Kommt deine Änderung noch verspätet an, kann sich das gleich ändern.",
+        "unknown": "Wir wissen nicht, ob das gespeichert wurde. Vielleicht gilt deine Wahl schon. Speichere noch einmal, sobald die Verbindung steht.",
+        "conflict": "Es ist nichts gespeichert, weil sich am Profil oder am Eintrag gerade etwas geändert hat. Hier steht jetzt der neue Stand. Wenn es noch passt, versuch es noch einmal.",
+        "gone": "Den Eintrag oder das Profil gibt es nicht mehr.",
+        "noProfile": "Willst du anderen davon etwas zeigen? Dafür braucht die Pflanze ein Profil.",
+        "toProfile": "Zum Profil",
+        "profileFailed": "Ob die Pflanze ein Profil hat, konnte nicht geladen werden. Solange lässt sich hier nicht ändern, wer etwas sieht."
+      },
       "origin": "Herkunft: {{origin}}",
       "actor": {
         "me": "Du",
@@ -9648,8 +9679,10 @@
         "whatOthersSee": "Was sehen andere?"
       },
       "whoSees": {
-        "seen": "Das sehen andere: Name, Art, Sorte, seit wann die Pflanze da ist und bis wann sie gelebt hat — auf den Monat genau, wenn du nichts anderes einstellst —, deine Texte und die Bilder und Links, die du auswählst.",
-        "never": "Das sehen sie nie: Sensorwerte, Dünger, Notizen. Dein Name und dein Wohnort stehen nur drin, wenn du sie selbst einträgst."
+        "seen": "Das sehen andere: Name, Art, Sorte, seit wann die Pflanze da ist und bis wann sie gelebt hat — auf den Monat genau, wenn du nichts anderes einstellst —, deine Texte und die Bilder und Links, die du auswählst. Dazu die Einträge aus dem Verlauf, die freigegeben sind, mit Tag und Fotos.",
+        "own": "Neue Fotos und Meilensteine stehen meist sofort auf einem geteilten Profil, sobald du oder jemand anderes aus dem Garten sie selbst festhält. Ausschalten kannst du das im Profil unter „Was soll {{name}} erzählen?“.",
+        "ownMaybe": "Neue Fotos und Meilensteine können sofort auf einem geteilten Profil stehen, sobald du oder jemand anderes aus dem Garten sie selbst festhält. Ob das eingeschaltet ist, steht im Profil unter „Was soll {{name}} erzählen?“.",
+        "never": "Das sehen sie nie: Sensorwerte, wie viel du gießt oder düngst, welche Mittel du nimmst und den Text deiner Tagebucheinträge. Dein Name und dein Wohnort stehen nur drin, wenn du sie selbst einträgst."
       },
       "level": {
         "title": "Wer darf das sehen?",
@@ -9678,7 +9711,7 @@
         "name": "Name",
         "nameHelp": "So heißt sie auf dem Profil. In deinem Garten ändert sich nichts.",
         "toneTitle": "So klingt {{name}}",
-        "toneHelp": "Das gilt, sobald {{name}} auf dem Profil etwas erzählt. Du kannst es jederzeit ändern.",
+        "toneHelp": "Kamerplanter merkt sich deine Wahl, und du kannst sie jederzeit ändern. Die Sätze zum Verlauf klingen auf dem Profil zurzeit noch bei allen Pflanzen gleich.",
         "sample": {
           "friendly": "„Hallo, ich bin {{name}}! Heute ist mein neues Blatt aufgegangen. 🌱“",
           "minimalist": "„{{name}} hat ein neues Blatt.“"
@@ -9700,7 +9733,72 @@
         "would": "So würde es aussehen, wenn du den Link teilst.",
         "garden": "So sieht es dein Garten.",
         "failed": "Die Vorschau konnte nicht geladen werden.",
-        "photoAlt": "Profilfoto von {{name}}"
+        "photoAlt": "Profilfoto von {{name}}",
+        "noEvents": "Noch ist kein Eintrag aus dem Verlauf zu sehen. Gib im Tab „Verlauf“ einen frei, oder stelle unten ein, was von selbst erscheint."
+      },
+      "tells": {
+        "title": "Was soll {{name}} erzählen?",
+        "own": "Neue eigene Fotos und Meilensteine sofort zeigen",
+        "ownOn": "Hältst du ein neues Foto, ein neues Blatt, eine Blüte oder einen anderen Meilenstein fest, steht es meist sofort auf dem geteilten Profil, auch wenn unten „Nicht erzählen“ gewählt ist. Das gilt für alle, die in diesem Garten mitmachen. Nicht von selbst erscheint, was entstand, während andere das Profil nicht sehen konnten oder es pausiert oder ein Archiv war, und was ein Foto enthält, das jemand anderes hochgeladen hat. Ob ein Eintrag zu sehen ist, steht im Verlauf.",
+        "ownOff": "Ausgeschaltet: Auch für neue Fotos und Meilensteine gilt, was unten gewählt ist. Was nur deshalb auf dem Profil stand, ist dort nicht mehr zu sehen.",
+        "ownNote": "Neue eigene erscheinen meist trotzdem sofort. Das schaltest du oben aus.",
+        "ownNotePhotoEntry": "Neue eigene Einträge der Art „Foto“ erscheinen meist trotzdem sofort. Das schaltest du oben aus.",
+        "mode": {
+          "none": "Es erscheint nicht von selbst.",
+          "review": "Es erscheint erst, wenn du den Eintrag im Verlauf freigibst. Erinnert wirst du daran noch nicht.",
+          "auto": "Es erscheint sofort, auch was Kamerplanter schon festgehalten hat. Nicht dabei: Nachgetragenes und was entstand, während das Profil pausiert, gesperrt oder ein Archiv war."
+        },
+        "oneByOne": "Jeden Eintrag kannst du auch einzeln zeigen oder verbergen. Das geht dieser Auswahl vor.",
+        "toTimeline": "Zum Verlauf",
+        "question": {
+          "highlights": "Neues Blatt, Blüte, Umtopfen und andere besondere Ereignisse",
+          "watering": "Gießen",
+          "other": "Alles andere"
+        },
+        "mixed": "Hier ist Verschiedenes eingestellt. Wählst du etwas, gilt es für alle.",
+        "mixedReadOnly": "Hier ist Verschiedenes eingestellt.",
+        "more": "Mehr einstellen",
+        "whatIsShown": "Was wird gezeigt?",
+        "always": {
+          "other": "Immer: ein fester Satz, der Tag und die Fotos.",
+          "phase_changed": "Immer: ein fester Satz, der Name der Phase, der Tag und die Fotos.",
+          "propagated": "Immer: ein fester Satz, die Art der Vermehrung, der Tag und die Fotos."
+        },
+        "also": "Dazu: {{fields}}.",
+        "nothingElse": "Sonst nichts.",
+        "checked": "Namen und Texte prüft Kamerplanter vor dem Zeigen. Was nach einer Adresse oder einem Namen aussieht, bleibt weg, bis du es am Eintrag bestätigst.",
+        "never": "Nie: Gieß- und Düngermengen, Mittel, Sensorwerte und der Text aus dem Tagebuch.",
+        "field": {
+          "title": "Titel aus dem Tagebuch",
+          "caption": "Bildtext",
+          "height_cm": "Höhe",
+          "leaf_count": "Zahl der Blätter",
+          "leaf_length_cm": "Blattlänge",
+          "stem_diameter_mm": "Dicke des Stängels",
+          "count": "Anzahl",
+          "milestone_kind": "Art des Meilensteins",
+          "care_category": "Art der Pflege",
+          "pest_name": "Name des Schädlings",
+          "label": "Name der Krankheit",
+          "harvest_type": "Art der Ernte",
+          "quantity": "Menge",
+          "unit": "Einheit der Menge",
+          "role": "Mutterpflanze oder Nachkomme",
+          "termination_type": "Was aus der Pflanze wurde"
+        },
+        "rare": "Seltene Arten wie Ernte oder Krankheit stehen hier, sobald die Pflanze so einen Eintrag hat.",
+        "saving": "Wird gespeichert …",
+        "saved": "Gespeichert.",
+        "failed": "Was {{name}} erzählt, konnte nicht geladen werden.",
+        "unknown": "Wir wissen nicht, ob das gespeichert wurde. Vielleicht gilt deine Änderung schon.",
+        "lookedUp": "Es kam keine eindeutige Antwort, deshalb haben wir nachgesehen. Hier steht, was gespeichert ist. Kommt deine Änderung noch verspätet an, kann sich das gleich ändern.",
+        "changedMeanwhile": "Jemand hat die Einstellungen inzwischen geändert. Deine Änderung ist nicht gespeichert. Sieh nach, was jetzt gilt, und versuch es noch einmal.",
+        "reset": {
+          "action": "Standard wiederherstellen",
+          "title": "Standard wiederherstellen?",
+          "message": "Die Auswahl für alle Arten geht verloren. Der Schalter für neue eigene Fotos und Meilensteine ist danach wieder an. Was du an einzelnen Einträgen gewählt hast, bleibt.",
+          "done": "Der Standard gilt wieder."
+        }
       },
       "link": {
         "title": "Dein Link",
@@ -9743,7 +9841,8 @@
         "archived": "Archiv"
       },
       "notice": {
-        "paused": "Das Profil ist pausiert: Es erzählt nichts Neues. Wer es sehen durfte, sieht es weiter.",
+        "paused": "Das Profil ist pausiert. Wer es sehen durfte, sieht es weiter.",
+        "nothingNew": "Was jetzt dazukommt, erscheint nicht von selbst, auch später nicht. Im Verlauf lässt sich jeder Eintrag einzeln freigeben.",
         "resume": "Fortsetzen",
         "suspended": "Die Person, die diese Kamerplanter-Installation betreibt, hat das Profil gesperrt. Andere sehen es nicht. Wende dich an sie, wenn du das für einen Irrtum hältst.",
         "archived": "Dieses Profil ist ein Archiv. Der Link funktioniert weiter.",
@@ -9752,7 +9851,7 @@
         "notConfirmed": "Du hast „{{level}}“ gewählt, aber zurzeit sieht nur dein Garten das Profil. Die Profile waren zwischendurch für alle abgeschaltet, oder der Garten kam aus einem Archiv. Damit nichts ungefragt sichtbar wird, bestätige deine Wahl noch einmal.",
         "confirm": "Noch einmal bestätigen",
         "disabled": "Du hast „{{level}}“ gewählt, aber zurzeit sieht nur dein Garten das Profil.",
-        "withheld": "Auf dem Profil fehlt: {{names}}. Das ist neu oder geändert und könnte mehr verraten, als du willst.",
+        "withheld": "Auf dem Profil fehlt: {{names}}. Das könnte mehr verraten, als du willst.",
         "checkNames": "Namen prüfen",
         "lookedUp": "Es kam keine eindeutige Antwort, deshalb haben wir nachgesehen. Kommt deine Änderung noch verspätet an, kann sich das hier gleich ändern.",
         "savedLevel": "Gewählt ist im Moment: {{level}}.",
@@ -9760,7 +9859,7 @@
         "lookAgain": "Noch einmal nachsehen",
         "unknownLevel": "Nicht sicher",
         "linkStays": "Der Link funktioniert weiter.",
-        "pausedInternal": "Das Profil ist pausiert: Es erzählt nichts Neues.",
+        "pausedInternal": "Das Profil ist pausiert.",
         "oldLink": "Der bisherige Link funktioniert vielleicht noch."
       },
       "hints": {
@@ -9768,7 +9867,7 @@
         "intro": "Andere Menschen können das lesen. Uns ist aufgefallen:",
         "entry": "{{field}}: {{hint}}",
         "address": "Das könnte eine Adresse sein.",
-        "person_name": "Darin könnte der Name einer Person aus diesem Garten stehen.",
+        "person_name": "Darin könnte der Name einer Person stehen, die in diesem Garten mitmacht oder mitgemacht hat.",
         "outside_link": "Darin steht eine Internet- oder E-Mail-Adresse.",
         "blocked_term": "Darin steht ein Wort, bei dem wir lieber nachfragen.",
         "keep": "So lassen",
@@ -9784,6 +9883,10 @@
         "common_name": "Name der Art",
         "cultivar": "Sorte",
         "links": "Links",
+        "title": "Titel",
+        "caption": "Bildtext",
+        "pest_name": "Name des Schädlings",
+        "label": "Name der Krankheit",
         "text": "Text"
       },
       "edit": {
@@ -9857,7 +9960,7 @@
       },
       "archive": {
         "title": "Profil archivieren?",
-        "message": "Wer das Profil jetzt sieht, sieht es weiter. In deinem Garten ist es dann als Archiv gekennzeichnet. Willst du, dass es niemand mehr sieht, verbirg es stattdessen.",
+        "message": "Wer das Profil jetzt sieht, sieht es weiter. Was danach dazukommt, erscheint nicht von selbst. In deinem Garten ist es dann als Archiv gekennzeichnet. Willst du, dass es niemand mehr sieht, verbirg es stattdessen.",
         "done": "Das Profil ist jetzt ein Archiv.",
         "undone": "Das Profil ist nicht mehr im Archiv."
       },
@@ -9866,7 +9969,7 @@
       },
       "delete": {
         "title": "Profil löschen?",
-        "message": "Gelöscht werden Name, Beschreibung, Links und Einstellungen des Profils. Die Pflanze, ihre Fotos und ihr Verlauf bleiben. Der Link funktioniert sofort nicht mehr, und die Adresse ist 90 Tage gesperrt. Das lässt sich nicht rückgängig machen.",
+        "message": "Gelöscht werden Name, Beschreibung, Links und Einstellungen des Profils. Die Pflanze, ihre Fotos und ihr Verlauf bleiben. Was im Verlauf freigegeben ist, ist es danach nicht mehr. Der Link funktioniert sofort nicht mehr, und die Adresse ist 90 Tage gesperrt. Das lässt sich nicht rückgängig machen.",
         "alternative": "Lieber nur verbergen? Das kannst du rückgängig machen:",
         "echo": "Adresse des Profils",
         "echoHelp": "Tippe zur Bestätigung „{{address}}“ ein.",
@@ -10324,7 +10427,7 @@
     "backendS3": "S3-kompatibel (AWS S3, MinIO, Backblaze B2 …)",
     "backendS3Desc": "Dateien werden in einem Objektspeicher abgelegt. Skalierbar und für verteilte Installationen empfohlen.",
     "localFsRoot": "Speicherpfad",
-    "localFsRootHelper": "Absoluter Pfad zum Verzeichnis im Container, in das Dateien geschrieben werden (z. B. /data/attachments). Das Verzeichnis muss vorhanden und vom Backend-Prozess beschreibbar sein.",
+    "localFsRootHelper": "Absoluter Pfad zum Verzeichnis im Container, in das Dateien geschrieben werden (z. B. /data/attachments). Das Verzeichnis muss vorhanden und vom Backend-Prozess beschreibbar sein. In Docker muss dort ein Volume eingebunden sein, sonst lehnt Kamerplanter Uploads ab, weil sie beim nächsten Update verloren gingen.",
     "localFsPublicBaseUrl": "Öffentliche Basis-URL",
     "localFsPublicBaseUrlHelper": "Optionale URL, unter der die gespeicherten Dateien öffentlich erreichbar sind (z. B. https://media.meine-domain.de). Leer lassen, wenn Dateien ausschließlich über das Backend ausgeliefert werden sollen.",
     "s3SectionBasic": "Verbindung",

@@ -13,6 +13,7 @@ import type { PublicPlant } from '@/api/types';
 import PublicPlantPage from '@/pages/public/PublicPlantPage';
 import { server } from '@/test/mocks/server';
 import { ThemeContextProvider } from '@/theme';
+import { publicEvent } from '../pages/plantProfile/profileServer';
 import { expectNoA11yViolations } from './expectNoA11yViolations';
 
 const PLANT: PublicPlant = {
@@ -39,7 +40,23 @@ const PLANT: PublicPlant = {
 };
 
 async function open(answer: () => Response, shown: string) {
-  server.use(http.get('*/api/v1/public/plants/:address', answer));
+  server.use(
+    http.get('*/api/v1/public/plants/:address', answer),
+    http.get('*/api/v1/public/plants/:address/events', () =>
+      HttpResponse.json({
+        slug: 'mona',
+        language: 'en',
+        items: [
+          publicEvent('a', {
+            title: 'Fifth leaf',
+            details: { leaf_length_cm: 24 },
+            photos: [{ url: '/l', thumbnail_url: '/s', alt_text: 'Photo of Mona' }],
+          }),
+        ],
+        next_cursor: '1',
+      }),
+    ),
+  );
   const router = createMemoryRouter([{ path: '/p/:address', element: <PublicPlantPage /> }], {
     initialEntries: ['/p/mona'],
   });
@@ -55,6 +72,7 @@ describe.each(['de', 'en'])('PublicPlantPage a11y (%s)', (language) => {
   it('profile and report form have no violations', async () => {
     await act(() => i18n.changeLanguage(language));
     await open(() => HttpResponse.json(PLANT), 'public-profile');
+    await screen.findByTestId('public-event-a');
     await expectNoA11yViolations(document.body);
     await userEvent.click(screen.getByTestId('public-report'));
     await screen.findByTestId('public-report-dialog');

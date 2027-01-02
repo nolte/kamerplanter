@@ -1,5 +1,13 @@
 import { tenantClient } from '../client';
-import type { EventOrigin, PlantEventType, PlantTimelinePage, TimelineBackfillPreview } from '../types';
+import type {
+  ConfirmedTextHint,
+  EventOrigin,
+  EventVisibility,
+  PlantEventType,
+  PlantTimelineEventDetail,
+  PlantTimelinePage,
+  TimelineBackfillPreview,
+} from '../types';
 
 /**
  * REQ-055 §23.3 — the timeline of a plant: what happened to it, newest first. An event comes from its source
@@ -28,6 +36,35 @@ export async function listPlantTimeline(
     // FastAPI expects a repeated parameter without brackets.
     { params, paramsSerializer: { indexes: null }, signal },
   );
+  return data;
+}
+
+const eventPath = (plantInstanceKey: string, eventKey: string) =>
+  `/plant-instances/${plantInstanceKey}/timeline/events/${eventKey}`;
+
+/** GET — one event. */
+export async function getPlantTimelineEvent(
+  plantInstanceKey: string,
+  eventKey: string,
+  signal?: AbortSignal,
+): Promise<PlantTimelineEventDetail> {
+  const { data } = await tenantClient.get<PlantTimelineEventDetail>(eventPath(plantInstanceKey, eventKey), {
+    signal,
+  });
+  return data;
+}
+
+/** PATCH — who may see one event. `null`: what the rules of the profile say. */
+export async function setPlantEventVisibility(
+  plantInstanceKey: string,
+  eventKey: string,
+  visibility: EventVisibility | null,
+  confirmHints: ConfirmedTextHint[] = [],
+): Promise<PlantTimelineEventDetail> {
+  const { data } = await tenantClient.patch<PlantTimelineEventDetail>(eventPath(plantInstanceKey, eventKey), {
+    visibility,
+    confirm_hints: confirmHints,
+  });
   return data;
 }
 

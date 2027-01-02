@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import Alert from '@mui/material/Alert';
 import Button from '@mui/material/Button';
@@ -14,6 +15,8 @@ interface ProfilePreviewCardProps {
   language: string;
   /** Shown when nobody outside the garden would see anything. */
   instead: Pick<PublicPlantProfile, 'display_name'> & Partial<PublicPlantProfile>;
+  /** What others see of the plant's history; only below what they see of the profile. */
+  events?: ReactNode;
 }
 
 const NOTHING: Omit<PublicPlantProfile, 'display_name'> = {
@@ -36,6 +39,7 @@ export default function ProfilePreviewCard({
   preview,
   language,
   instead,
+  events,
 }: ProfilePreviewCardProps) {
   const { t } = useTranslation();
   const { data, failed, retry } = preview;
@@ -85,7 +89,7 @@ export default function ProfilePreviewCard({
           )
         }
       >
-        <Box sx={{ pb: 2 }} />
+        <Box sx={{ pb: 2 }}>{data.profile !== null && events}</Box>
       </PlantProfileView>
     </Card>
   );

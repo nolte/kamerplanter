@@ -196,6 +196,21 @@ Bevor ihre Freigabe angeboten wird, sind sie auf bekannte Werte zu beschränken
 oder durch die Texthinweise zu führen. Dass Reihenfolge, Cursor und Anzahl dem
 gezeigten Datum folgen, braucht einen Test.
 
+**Oberfläche, Stand 2027-01-02.** Gebaut sind „Wer darf das sehen?“ in der
+Zeile des Verlaufs (`acceptance-1`), der Verlauf auf der öffentlichen Seite
+und in der Vorschau (`acceptance-2`), „Was soll {Name} erzählen?“ mit drei
+Fragen und je Art (`acceptance-3`) und der Schalter für eigene Fotos und
+Meilensteine (`acceptance-4`). Die erweiterte Ansicht ist auf jeder Breite
+eine Liste aus Karten, keine Tabelle: Auf 360 px wäre eine Tabelle seitlich zu
+schieben. Nachweise: vitest `ToldEvents`, `TimelineVisibility`,
+`PublicEvents` und die axe-Tests; E2E TC-055-048 und TC-055-049 laufen im
+Nightly und sind bis dahin nur eingesammelt.
+
+**Pausierte und archivierte Profile.** Was entsteht, während ein Profil
+pausiert oder ein Archiv ist, erscheint weder durch eine Regel noch als eigene
+Handlung, auch nicht nach dem Fortsetzen (REQ-055 §9.5). Beide Hinweise im Tab
+sagen das; einzeln freigeben lässt es sich im Verlauf.
+
 ## Risks
 
 - Der Verlauf bestehender Pflanzen besteht größtenteils aus nachgetragenen Ereignissen, und die sind zunächst intern. Ein frisch geteiltes Profil einer alten Pflanze zeigt deshalb kaum Ereignisse, bis der Gärtner einzelne von Hand freigibt; eine Sammelfreigabe gibt es nicht.
@@ -204,10 +219,37 @@ gezeigten Datum folgen, braucht einen Test.
 
 ## Open questions
 
-- Die einfache Ansicht bietet für das Gießen „Einmal pro Woche“ an (PS-UX-005). Bis R-25 den Wochenrückblick liefert, hätte die Wahl keine sichtbare Wirkung. Soll die Option in R-24 fehlen, oder erscheint sie mit dem Hinweis, dass der Wochenrückblick später kommt?
-- Die Erzähl-Einstellungen tragen je Regel, wer sie gesetzt hat (`set_by`, ein Verweis auf ein Konto, den die Kontolöschung leeren muss, PS-PRI-052). Speichert F-44 das Feld schon — dann gehören Kontolöschung und Datenauskunft dazu in dieses Feature — oder bleibt es bis F-51 leer, das es für die Freigabe-Regel braucht?
-- Zwei Mechanismen entscheiden, ob ein Ereignis erscheint: die Wahl je Art von Ereignis und die Stufe am einzelnen Ereignis. Kein Kriterium legt fest, welche bei Widerspruch gilt. Annahme der Planung, widerruflich: Die Stufe am einzelnen Ereignis gewinnt, sobald sie von Hand gesetzt wurde.
+Keine. Die drei Fragen der Planung sind für die Umsetzung am 2027-01-02
+festgelegt, widerruflich (REQ-055 v1.21):
+
+- **„Einmal pro Woche“** wird bis F-51 weder angeboten noch von der API
+  angenommen. Der Standard für das Gießen ist „nicht erzählen“.
+- **`set_by`** wird bis F-51 nicht gespeichert. An einer Regel steht kein
+  Verweis auf ein Konto.
+- **Stufe oder Regel:** Eine von Hand gesetzte Stufe am einzelnen Ereignis
+  gewinnt in beide Richtungen und ist von einer Stufe aus der Regel
+  unterscheidbar gespeichert. Sie bleibt auf die Stufe des Profils begrenzt.
+
+Ebenfalls am 2027-01-02 festgelegt, widerruflich:
+
+- „Meilenstein“ umfasst neues Blatt, Blüte, Frucht, erholt und sonstige
+  Meilensteine, „Foto“ die Galerie und Tagebucheinträge der Art „Foto“.
+- „Eigene Handlung“ zählt nur für eine angemeldete Person und nur, solange das
+  Profil wirklich zu sehen ist, also nicht gesperrt, nicht abgeschaltet und
+  nicht von einer eingeschränkten Art. Was vorher entstand, kommt beim Teilen
+  nicht nach. Alle Fotos müssen von ihr selbst stammen.
+- Eine Freigabe von Hand gilt für die Fotos, die das Ereignis dabei hatte. Ein
+  Foto, das später dazukommt, nimmt sie zurück. Ohne Profil lässt sich nichts
+  freigeben.
+- Was entsteht, während das Profil pausiert, gesperrt oder archiviert ist,
+  wartet auf eine Freigabe von Hand, auch nach dem Fortsetzen.
+- Ein Text, der eine Person nennt, bleibt zurückgehalten, bis jemand ihn
+  bestätigt, auch wenn die Person den Garten verlässt oder ihr Konto löscht.
+- Wer ein Profil löscht, nimmt alle Freigaben der Ereignisse dieser Pflanze
+  zurück (PS-PI-019). Von Hand auf „intern“ gestellte Ereignisse bleiben es.
+- Wird das Konto der handelnden Person gelöscht, folgt ihr Foto wieder der
+  Regel seiner Art.
 
 ## References
 
-- REQ-055 v1.6 §10.1, §11.4, §12.2, §12.3, §17.1, §23.2, §23.3, §23.6, §25.4; Roadmap-Einträge R-23, R-24
+- REQ-055 v1.22 §10.1, §11.4, §12.2, §12.3, §17.1, §23.2, §23.3, §23.6, §25.4; Roadmap-Einträge R-23, R-24

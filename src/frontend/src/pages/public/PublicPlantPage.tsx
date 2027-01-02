@@ -16,6 +16,19 @@ import PlantProfileView from '@/components/plantProfile/PlantProfileView';
 import { usePublicPageHead } from './usePublicPageHead';
 
 const ProfileReportDialog = lazy(() => import('./ProfileReportDialog'));
+// A part that does not load must not take the profile with it.
+const PublicEvents = lazy(() =>
+  import('./PublicEvents').catch(() => ({ default: EventsNotLoaded })),
+);
+
+function EventsNotLoaded() {
+  const { t } = useTranslation();
+  return (
+    <Alert severity="warning" sx={{ mt: 3 }} data-testid="public-events-failed">
+      {t('pages.publicProfile.events.failedReload')}
+    </Alert>
+  );
+}
 
 type Shown =
   | { state: 'loading' }
@@ -154,6 +167,9 @@ function Profile({ plant, address }: { plant: PublicPlant; address: string }) {
         }
         photo={profile.avatar_url}
       >
+        <Suspense fallback={null}>
+          <PublicEvents address={address} language={language} />
+        </Suspense>
         {(plant.can_report || plant.shows_footer) && (
           <Box component="footer" sx={{ mt: 5, pt: 2, borderTop: 1, borderColor: 'divider' }}>
             {reported && (

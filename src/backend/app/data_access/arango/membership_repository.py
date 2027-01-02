@@ -453,14 +453,17 @@ class ArangoMembershipRepository(BaseArangoRepository[Membership], IMembershipRe
         return [self.wrap_document(dict(doc)) for doc in cursor]
 
     def active_people_names(self, *, tenant_key: str) -> list[str]:
-        """The display names of the people in the tenant, without service accounts and the light-mode account."""
+        """The display names of the people in the tenant, without service accounts and the light-mode account.
+
+        A deactivated account is still a member, and so is one that asked for its erasure: both count until they leave.
+        """
         cursor = self._db.aql.execute(
             """
             FOR m IN @@collection
               FILTER m.tenant_key == @tenant_key AND m.is_active != false
               FILTER m.user_key != null AND m.user_key != ""
               LET account = DOCUMENT(@@users, m.user_key)
-              FILTER account != null AND account.is_active != false AND account.account_type != "service"
+              FILTER account != null AND account.account_type != "service"
               FILTER account._key != @system_user AND account.display_name != null
               RETURN DISTINCT account.display_name
             """,

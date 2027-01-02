@@ -935,7 +935,7 @@ EXCLUSIONS: dict[tuple[str, str], Exclusion] = {
         "verified",
         "the profile at a public address (REQ-055 §23.6, F-42): a visitor has no garden. The service answers with the "
         "projection of it, and only when that shows it to everybody, or to the holder of the secret part",
-        witness="app.domain.services.plant_identity_service::PlantIdentityService.public_page",
+        witness="app.domain.services.plant_identity_service::PlantIdentityService.open_profile",
         via="get_by_address",
         check="compare_digest",
     ),

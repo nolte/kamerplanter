@@ -190,6 +190,7 @@ Kamerplanter's data lives in these Docker volumes:
 - `attachments_data` — Your photos and other attachments
 - `valkey_data` — Cache and task queue (not critical, rebuilt automatically)
 - `timescaledb_data` — Sensor history, only if you switched TimescaleDB on. Back it up with `pg_dump`
+- `vectordb_data` and `ollama_models` — Knowledge index and language models, only with AI functions switched on (not critical, can be rebuilt and downloaded again)
 
 ### Create a backup
 

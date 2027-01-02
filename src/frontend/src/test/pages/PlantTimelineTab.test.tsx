@@ -34,6 +34,9 @@ function event(key: string, overrides: Partial<PlantTimelineEvent> = {}): PlantT
     origin: 'user',
     actor: { kind: 'user', is_me: true, name: null },
     visibility: 'internal',
+    visibility_set_by_hand: false,
+    effective_visibility: 'internal',
+    hidden_because: null,
     source_ref: { collection: 'watering_logs', key: 'w1' },
     title: null,
     payload: {},
@@ -101,7 +104,7 @@ describe('a row (acceptance-1)', () => {
     expect(row).toHaveTextContent('vor 3 Tagen');
     expect(within(row).getByTestId('timeline-origin-e1')).toHaveTextContent('Du');
     expect(within(row).getByTestId('timeline-status-e1')).toHaveTextContent(
-      'Nicht gezeigt (Wer darf das sehen? Nur in diesem Garten)',
+      /^Nicht gezeigt$/,
     );
     expect(within(row).getByRole('link', { name: /Zum Gießprotokoll/ })).toHaveAttribute(
       'href',

@@ -204,6 +204,22 @@ def test_test_endpoint_calls_health_check_local_fs():
     assert "s3_secret_access_key" not in config
 
 
+def test_test_endpoint_names_a_missing_volume_for_a_path_that_is_not_ready():
+    """#3522: the image refuses a directory without a mount, which is writable all the same."""
+    service, _repo = _service()
+    fake_adapter = MagicMock()
+    fake_adapter.health_check = AsyncMock(return_value={"backend": "local-fs", "ready": False})
+    with (
+        patch("app.domain.services.system_settings_service.env_settings") as env,
+        patch("app.api.v1.admin.settings.router.build_storage_test_adapter", return_value=fake_adapter),
+    ):
+        _set_storage_env_defaults(env)
+        client = TestClient(_build_app(service))
+        body = client.post("/api/v1/admin/settings/storage/test", json={"backend": "local-fs"}).json()
+    assert body["success"] is False
+    assert "volume" in body["message"]
+
+
 @pytest.mark.parametrize(
     "endpoint",
     [

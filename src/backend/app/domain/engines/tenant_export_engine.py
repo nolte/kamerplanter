@@ -268,7 +268,8 @@ class TenantExportEngine:
         "calendar_feeds": "iCal subscription tokens of this installation's accounts are credentials",
         "ai_conversations": "an account's chat transcripts with a provider configuration that is not exported",
         "ai_tip_cache": "a cache, regenerated on demand",
-        # REQ-055 §37 (F-25, operator decision 2026-11-17)
+        # REQ-055 §37 (F-25, operator decision 2026-11-17). Levels chosen for single events (F-44) stay behind: what the
+        # import rebuilds is internal until somebody releases it again. The rules of a profile travel with the profile.
         "plant_events": "an index derived from the exported documents; rebuilt from them after the import (F-26)",
         "import_jobs": "short-lived CSV upload jobs of this installation",
         "mcp_idempotency_record": "short-lived MCP replay protection of this installation",
@@ -591,6 +592,9 @@ class TenantExportEngine:
         "pest_detections": {"findings.common_names_i18n": "names by language code"},
         "phase_transition_rules": {"required_conditions": "thresholds by condition name"},
         "plant_diary_entries": {"measurements": "values a person typed in"},
+        "plant_identities": {
+            "policy.rules": "modes and field names from closed lists by kind of event (``EventPolicy``)"
+        },
         "requirement_profiles": {"light_spectrum": "shares by colour band"},
         "species": {"common_names_i18n": "names by language code"},
         "substrates": {"composition": "shares by component name"},

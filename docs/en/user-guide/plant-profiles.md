@@ -19,12 +19,12 @@ In the **Profile** tab you give a plant a page of its own and share it by link, 
 
 1. Open your **plants** in the side menu, choose a plant and then the last tab, **Profile**.
 2. Choose **Create profile**.
-3. Check the name. This is what the plant is called on the profile; nothing changes in your garden. Below it you choose how the plant sounds: **First person** or **matter-of-fact**. This applies as soon as the plant tells something on its profile; until then Kamerplanter remembers your choice.
+3. Check the name. This is what the plant is called on the profile; nothing changes in your garden. Below it you choose how the plant sounds: **First person** or **matter-of-fact**. Kamerplanter remembers your choice; for now the sentences of the history sound the same for all plants.
 4. Choose a level under **Who may see this?**.
 5. Look at the preview. Nothing is saved up to here.
 6. Choose **Copy link** or **Share**. This saves the profile, and from now on the people you chose can see it. If it stays in your garden, the button is called **Save** and there is no link.
 
-The profile starts with the cover photo of the plant. Your photos, the waterings and everything else from the [history](plant-timeline.md) stay in your garden.
+The profile starts with the cover photo of the plant. Of the [history](plant-timeline.md) it shows only what is released, and your new photos and milestones: see [What should the plant tell?](#what-to-tell)
 
 ---
 
@@ -38,7 +38,7 @@ The profile starts with the cover photo of the plant. Your photos, the waterings
 
 The third level is under **More options**. With **Change** next to the level you choose another one at any time.
 
-**Others see:** name, species, cultivar, since when the plant has been here and until when it lived (to the month unless you choose otherwise), your texts, and the pictures and links you choose. **They never see:** sensor readings, fertilizer and notes. Your name and where you live appear only if you enter them yourself.
+**Others see:** name, species, cultivar, since when the plant has been here and until when it lived (to the month unless you choose otherwise), your texts, and the pictures and links you choose. Also the entries of the history that are released, with their day and photos. **They never see:** sensor readings, how much you water or fertilize, which products you use, and the text of your diary entries. Your name and where you live appear only if you enter them yourself.
 
 !!! tip "Look through your photos"
     Photos may show windows, street signs or people. Kamerplanter removes capture data such as the place where a photo was taken, but not what is in the picture.
@@ -52,6 +52,31 @@ If you later give your own species or cultivar a new name that raises such a que
 ### Cannabis
 
 Profiles of cannabis plants stay in the garden, because advertising cannabis is forbidden in Germany (KCanG section 6). If you change the species of a plant with a visible profile to a cannabis species, only your garden sees the profile from then on. If Kamerplanter wrongly takes your plant for cannabis, report it to the person who runs your installation.
+
+---
+
+## What should the plant tell? {#what-to-tell}
+
+Under **What should … tell?** in the **Profile** tab you decide what appears on the profile from the history. Every change is saved at once. If somebody else has changed something in the meantime, Kamerplanter says so and shows you how it is now instead of overwriting it. Growers and leads can change it, viewers can read it. Somebody who has just opened the profile sees a change up to a minute later; a photo you take back is gone there after five minutes at most. <!-- REQ-055 §12.2, PS-UX-005, F-44 -->
+
+!!! warning "New photos and milestones of your own usually appear at once"
+    When somebody from your garden records a new photo, a new leaf, a flower or another milestone themselves, it is usually on the shared profile at once. This is so even if **Do not tell** is chosen for that kind. If you do not want this, turn off **Show new photos and milestones of your own at once** at the very top. What was on the profile only because of it can then no longer be seen there. What was recorded while others could not see the profile, or while it was paused or an archive, does not appear by itself, nor does anything with a photo somebody else uploaded. The [history](plant-timeline.md#who-sees-an-entry) says whether an entry can be seen.
+
+For everything else you choose an answer:
+
+| Choice | What happens |
+|--------|--------------|
+| **Do not tell** | It does not appear by itself |
+| **Ask first** | It appears only when you release the entry in the history. There is no reminder yet |
+| **Tell at once** | It appears at once, including what Kamerplanter has recorded already. Entries added later never appear by themselves, nor does what was recorded while the profile was paused, blocked or an archive |
+
+First you see three questions: special events such as a new leaf, a flower and repotting, watering, and everything else. Under **More settings** you choose for each kind. Rare kinds such as harvest or disease are listed there once the plant has such an entry; from the experience level **Intermediate** on you see all of them.
+
+**What is shown?** opens the details of a kind. A fixed sentence such as “Watered.”, the day and the photos are always included. In addition you can release, for example, the leaf length or the title from the diary. Amounts of water and fertilizer, products and the text of the diary cannot be released.
+
+**Restore defaults** resets everything, including the switch at the top. What you chose for single entries stays.
+
+You show or hide a single entry in the [history](plant-timeline.md#who-sees-an-entry). That comes before the choice here. The preview in the **Profile** tab shows you the entries as others see them.
 
 ---
 
@@ -81,8 +106,8 @@ Under **More** you find:
 ## Hiding, archiving or deleting
 
 - **Hide profile** is the easy way back: the link shows nothing any more, only your garden still sees the profile. You can show it again at any time.
-- **Archive profile** (under **More**) does not change who sees the profile; in your garden it is marked as an archive. When you take a plant out of the garden, this happens by itself. With **Take out of the archive** you undo it, as long as the plant is in the garden.
-- **Delete profile** (under **More**, leads only) is final. You type the address of the profile and confirm that it is you. The plant, its photos and its history stay. The address is then blocked for 90 days.
+- **Archive profile** (under **More**) does not change who sees the profile; in your garden it is marked as an archive. What is added afterwards does not appear on it by itself, not even when you take it back out. When you take a plant out of the garden, this happens by itself. With **Take out of the archive** you undo it, as long as the plant is in the garden.
+- **Delete profile** (under **More**, leads only) is final. You type the address of the profile and confirm that it is you. The plant, its photos and its history stay; what you released in the history is then no longer released. The address is then blocked for 90 days.
 
 ---
 
@@ -94,7 +119,7 @@ The tab gives the reason:
 - **The profile is blocked.** The person who runs your installation did that. Contact them. The block also holds for a new profile of the same plant.
 - **"We do not know whether this was saved."** The connection broke while saving. Choose **Look again**, and the tab shows the level that is saved. If in doubt, choose **Hide profile**.
 
-A **paused** profile is not hidden: it tells nothing new, but whoever could see it still sees it. **Continue** ends the pause. So far a profile can be paused only [through the API](../reference/api-reference.md#plant-profile).
+A **paused** profile is not hidden: whoever could see it still sees it. What is added during the pause does not appear by itself, and not later either; you can release it one by one in the [history](plant-timeline.md#who-sees-an-entry). **Continue** ends the pause. So far a profile can be paused only [through the API](../reference/api-reference.md#plant-profile).
 
 ---
 

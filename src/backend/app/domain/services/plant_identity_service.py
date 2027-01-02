@@ -36,18 +36,33 @@ from app.common.log_privacy import log_tenant
 from app.common.tenant_guard import require_owned_document
 from app.common.types import PlantInstanceKey, SpeciesKey, TenantKey
 from app.domain.engines.plant_identity_engine import SUGGESTIONS, PlantIdentityEngine
-from app.domain.engines.public_media_address_engine import PublicMediaAddressEngine
+from app.domain.engines.public_media_address_engine import PublicImage, PublicMediaAddressEngine
 from app.domain.engines.public_projection_engine import PublicProjectionEngine
-from app.domain.engines.public_text_rules_engine import Phrases, PublicTextRulesEngine, TextFinding, text_digest
+from app.domain.engines.public_text_rules_engine import (
+    NameMarks,
+    Phrases,
+    PublicTextRulesEngine,
+    TextFinding,
+    answered_digest,
+    text_digest,
+)
 from app.domain.engines.storage.thumbnail_generator import can_render
 from app.domain.interfaces.membership_repository import IMembershipRepository
 from app.domain.interfaces.plant_identity_repository import IPlantIdentityRepository
 from app.domain.interfaces.plant_instance_repository import IPlantInstanceRepository
 from app.domain.interfaces.species_repository import ISpeciesRepository
 from app.domain.models.attachment import Attachment
+from app.domain.models.event_policy import EventPolicy
 from app.domain.models.plant_identity import PHOTO_FIELDS, IdentityChange, IdentityRow, IdentityView, PlantIdentity
 from app.domain.models.plant_instance import PlantInstance
-from app.domain.models.public_projection import ProfilePreview, ProfileStart, ProjectionSource, PublicPage, ShareLink
+from app.domain.models.public_projection import (
+    OpenProfile,
+    ProfilePreview,
+    ProfileStart,
+    ProjectionSource,
+    PublicPage,
+    ShareLink,
+)
 from app.domain.models.species import Cultivar
 from app.domain.models.species_names import localized_vernacular_name
 from app.domain.models.user import User
@@ -97,6 +112,7 @@ class PlantIdentityService:
         step_up_verifier: StepUpVerifier,
         *,
         blocked_terms: Phrases,
+        name_marks: NameMarks,
         app_base_url: str,
         public_period: Callable[[], str | None],
         allow_regulated_species: bool,
@@ -114,6 +130,7 @@ class PlantIdentityService:
         self._entitlements = entitlements
         self._step_up_verifier = step_up_verifier
         self._blocked_terms = blocked_terms
+        self._name_marks = name_marks
         self._app_base_url = app_base_url
         self._image_addresses = image_addresses
         self._public_period = public_period
@@ -126,7 +143,7 @@ class PlantIdentityService:
         return self._public_period()
 
     @cached_property
-    def _projection(self) -> PublicProjectionEngine:
+    def projection(self) -> PublicProjectionEngine:
         return PublicProjectionEngine(
             public_profiles_enabled=self._period is not None, image_addresses=self._image_addresses
         )
@@ -174,7 +191,7 @@ class PlantIdentityService:
         plant = self._own_plant(plant_key, tenant_key)
         row = self._unsaved(plant, {"display_name": display_name}, tenant_key=tenant_key, actor=actor)
         source = self._source(row, plant, self._names(row.identity, plant), frozenset())
-        return self._projection.profile_at_chosen_level(source, visibility)
+        return self.projection.profile_at_chosen_level(source, visibility)
 
     def preview(
         self, plant_key: PlantInstanceKey, visibility: IdentityVisibility, *, tenant_key: TenantKey
@@ -184,6 +201,14 @@ class PlantIdentityService:
         That no page exists yet, or that the operator has turned them off, does not empty a preview. What keeps the
         profile itself from being shown does.
         """
+        source, withheld = self.preview_source(plant_key, visibility, tenant_key=tenant_key)
+        preview = self.projection.profile_at_chosen_level(source, visibility)
+        return replace(preview, withheld_names=tuple(sorted(withheld)))
+
+    def preview_source(
+        self, plant_key: PlantInstanceKey, visibility: IdentityVisibility, *, tenant_key: TenantKey
+    ) -> tuple[ProjectionSource, frozenset[str]]:
+        """What a preview at ``visibility`` is made from, and the own names it leaves out."""
         plant = self._own_plant(plant_key, tenant_key)
         row = self._repo.get_for_plant(plant_key, tenant_key=tenant_key)
         if row is None:
@@ -193,8 +218,12 @@ class PlantIdentityService:
         # Before more people see the profile, somebody answers for every name; only what is seen already can lack one.
         is_asked_first = PlantIdentityEngine.is_raise(seen_at, visibility)
         withheld = frozenset[str]() if is_asked_first else self._withheld_names(row.identity, names.own)
-        preview = self._projection.profile_at_chosen_level(self._source(row, plant, names, withheld), visibility)
-        return replace(preview, withheld_names=tuple(sorted(withheld)))
+        return self._source(row, plant, names, withheld), withheld
+
+    def standing_source(self, plant_key: PlantInstanceKey, *, tenant_key: TenantKey) -> ProjectionSource | None:
+        """The profile with what decides whether it is shown, and nothing that is; ``None`` without a profile."""
+        row = self._repo.get_for_plant(plant_key, tenant_key=tenant_key)
+        return self._decisive(row) if row is not None else None
 
     def share_link(self, plant_key: PlantInstanceKey, *, tenant_key: TenantKey) -> ShareLink:
         """Where the garden can send people. It holds the secret part: only for those who may change the profile."""
@@ -208,12 +237,17 @@ class PlantIdentityService:
         return ShareLink(url=url, og_preview_enabled=identity.og_preview_enabled)
 
     def public_page(self, slug: str, token: str | None) -> PublicPage | None:
+        """The profile at ``slug`` for somebody who is not signed in (:meth:`open_profile`)."""
+        found = self.open_profile(slug, token)
+        return found.page if found is not None else None
+
+    def open_profile(self, slug: str, token: str | None) -> OpenProfile | None:
         """What somebody who is not signed in sees at ``slug``, or ``None`` for everybody's reason (PS-SEC-010).
 
         Whether there is anything to see is decided first, with the same reads for every address. Names, photos and
         members are loaded only for a page that is shown: their time would tell that there is a profile.
         """
-        projection = self._projection  # reads the period of the switch: before a record that cannot be read ends this
+        projection = self.projection  # reads the period of the switch: before a record that cannot be read ends this
         row = self._repo.get_by_address(slug)
         source = self._decisive(row) if row is not None else _NOBODY
         identity = source.identity
@@ -227,10 +261,11 @@ class PlantIdentityService:
             return None
         plant = self._own_plant(identity.plant_instance_key or "", identity.tenant_key)
         names = self._names(identity, plant)
-        profile = projection.profile(self._source(row, plant, names, self._withheld_names(identity, names.own)))
+        shown = self._source(row, plant, names, self._withheld_names(identity, names.own))
+        profile = projection.profile(shown)
         if profile is None:
             return None
-        return PublicPage(
+        page = PublicPage(
             profile=profile,
             slug=identity.address,
             token=secret if is_unlisted else None,
@@ -240,22 +275,28 @@ class PlantIdentityService:
             shows_link_preview=identity.og_preview_enabled or not is_unlisted,
             publication_epoch=identity.publication_epoch,
         )
+        return OpenProfile(source=shown, page=page)
 
-    def public_picture(self, address: str) -> tuple[Attachment, int] | None:
+    def public_picture(
+        self, address: str, *, in_an_event: Callable[[ProjectionSource, PublicImage], bool]
+    ) -> tuple[Attachment, int] | None:
         """The photo behind a public address and the size it is shown in, or ``None`` for everybody else's reason.
 
         Everything is decided now and by the projection: whether the profile can be seen, at which level, and whether
-        it shows this photo in this place. The photo itself is looked up only then. An address that was not made here
-        is refused before any profile is looked up: that tells only that nobody has ever been given it.
+        it shows this photo in this place, or one of its events does (``in_an_event``, asked for every address that was
+        made here: otherwise its time would tell which of the two said no). The photo itself is looked up only then. An
+        address that was not made here is refused before any profile is looked up: that tells only that nobody has ever
+        been given it.
         """
-        image = self._projection.image_at(address)
+        image = self.projection.image_at(address)
         row = self._repo.get_in_open_garden(image.identity_key) if image else None
-        if image is None or row is None:
+        if image is None:
             return None
-        source = replace(self._decisive(row), photos=frozenset({image.attachment_id}))
-        if not self._projection.shows_image(source, image):
+        source = replace(self._decisive(row) if row else _NOBODY, photos=frozenset({image.attachment_id}))
+        is_shown_in_event = in_an_event(source, image)
+        if not (is_shown_in_event or self.projection.shows_image(source, image)):
             return None
-        photo = next((photo for photo in self._photos(row.identity) if photo.key == image.attachment_id), None)
+        photo = next(iter(self.showable_photos(source.identity, [image.attachment_id])), None)
         return (photo, image.size) if photo is not None else None
 
     def list_window(
@@ -439,6 +480,28 @@ class PlantIdentityService:
             plant_key, changed, confirm_hints=confirm_hints, asks_names=True, tenant_key=tenant_key, actor=actor
         )
 
+    def set_policy(
+        self,
+        plant_key: PlantInstanceKey,
+        policy: EventPolicy,
+        *,
+        base_revision: int,
+        tenant_key: TenantKey,
+        actor: User,
+    ) -> IdentityView:
+        """Say what the profile tells by itself, for each kind of event (PS-SOC-004). It holds at once, also for events
+        recorded before. A released text with a hint nobody has answered for is left out (PS-SOC-072).
+
+        Raises:
+            WriteConflictError: somebody changed the rules since ``base_revision``.
+        """
+        return self._change(
+            plant_key,
+            lambda row: PlantIdentityEngine.change_policy(row.identity, policy, base_revision=base_revision),
+            tenant_key=tenant_key,
+            actor=actor,
+        )
+
     def rotate_link(self, plant_key: PlantInstanceKey, *, tenant_key: TenantKey, actor: User) -> ShareLink:
         """Make a new secret part for the link; whoever has the old one sees nothing any more (PS-PRI-016).
 
@@ -543,13 +606,17 @@ class PlantIdentityService:
         is_raised = PlantIdentityEngine.is_raise(PlantIdentityEngine.confirmed_level(row.identity, self._period), level)
         fields = changed.details.fields or () if changed.details else ()
         texts = PublicTextRulesEngine.texts_of(identity, own, None if is_raised else fields)
-        known = set(row.identity.checked_names)
-        if asks_names:
-            texts |= {field: name for field, name in own.items() if text_digest(name) not in known}
-        findings = self._findings(identity, texts)
+        known = row.identity.checked_names
+        findings = [
+            finding
+            for finding in self.findings(identity, {**own, **texts} if asks_names else texts, held=identity.held_texts)
+            if finding.field in texts or not finding.answers.issubset(known)
+        ]
         if set(findings) - confirmed:
             raise IdentityTextHintsError((finding.field, finding.hint, finding.digest) for finding in findings)
-        answered = {text_digest(name) for field, name in own.items() if field in texts or text_digest(name) in known}
+        digests = {text_digest(name) for name in own.values()}
+        answered = {answer for answer in known if answered_digest(answer) in digests}
+        answered |= {answer for finding in findings if finding.field in own for answer in finding.answers}
         return PlantIdentityEngine.with_checked_names(changed, answered)
 
     def _own_plant(self, plant_key: PlantInstanceKey, tenant_key: TenantKey) -> PlantInstance:
@@ -574,16 +641,20 @@ class PlantIdentityService:
 
     def _photos(self, identity: PlantIdentity) -> list[Attachment]:
         """The pictures the profile names, as far as they are photos of its plant that can have a rendition."""
-        named = [photo for field in PHOTO_FIELDS if (photo := getattr(identity, field)) is not None]
-        photos = self._repo.photos_of_plant(identity.plant_instance_key or "", named, tenant_key=identity.tenant_key)
+        return self.showable_photos(
+            identity, [photo for field in PHOTO_FIELDS if (photo := getattr(identity, field)) is not None]
+        )
+
+    def showable_photos(self, identity: PlantIdentity, attachment_ids: Collection[str]) -> list[Attachment]:
+        """Those of ``attachment_ids`` that are photos of the profile's plant and can have a rendition."""
+        photos = self._repo.photos_of_plant(
+            identity.plant_instance_key or "", attachment_ids, tenant_key=identity.tenant_key
+        )
         return [photo for photo in photos if can_render(photo.mime_type) and not photo.renditions_failed]
 
     @staticmethod
     def _keys_of(photos: Collection[Attachment]) -> frozenset[str]:
         return frozenset(photo.key for photo in photos if photo.key)
-
-    def _is_regulated(self, row: IdentityRow) -> bool:
-        return self._restriction(row) == VisibilityRestriction.REGULATED_SPECIES
 
     def _admit(self, tenant_key: TenantKey, projected: int, given_up_addresses: int) -> None:
         """Deleted profiles cost no quota but keep their addresses from everybody: these have the same limit."""
@@ -592,16 +663,7 @@ class PlantIdentityService:
             raise PlantIdentityAddressLimitError(limit)
 
     def _restriction(self, row: IdentityRow) -> VisibilityRestriction | None:
-        restriction = PlantIdentityEngine.restriction(
-            row.scientific_name,
-            row.other_names,
-            allow_regulated=self._allow_regulated,
-            public_profiles_enabled=self._period is not None,
-        )
-        if restriction is not None:
-            return restriction
-        is_confirmed = PlantIdentityEngine.confirmed_level(row.identity, self._period) == row.identity.visibility
-        return None if is_confirmed else VisibilityRestriction.NOT_CONFIRMED
+        return PlantIdentityEngine.standing(row, period=self._period, allow_regulated=self._allow_regulated)
 
     def _restriction_before(self, row: IdentityRow) -> VisibilityRestriction | None:
         """:meth:`_restriction` of a profile that does not exist yet: nobody can read its status."""
@@ -616,7 +678,11 @@ class PlantIdentityService:
             case VisibilityRestriction.PUBLIC_PROFILES_DISABLED:
                 raise IdentityPublicProfilesDisabledError
 
-    def _findings(self, identity: PlantIdentity, texts: Mapping[str, str]) -> list[TextFinding]:
+    def findings(
+        self, identity: PlantIdentity, texts: Mapping[str, str], *, held: Collection[str]
+    ) -> list[TextFinding]:
+        """The hints for ``texts`` of this profile or its events, by the names of ``texts``; ``held`` are those that
+        named somebody who has left."""
         if not texts:
             return []
         return PublicTextRulesEngine.findings(
@@ -625,6 +691,8 @@ class PlantIdentityService:
             own_address=self._page_url(identity),
             people=Phrases.of_people(self._memberships.active_people_names(tenant_key=identity.tenant_key)),
             blocked=self._blocked_terms,
+            marks=self._name_marks,
+            held=held,
         )
 
     def _page_url(self, identity: PlantIdentity) -> str:
@@ -656,14 +724,14 @@ class PlantIdentityService:
         A species or cultivar can be renamed, exchanged, imported over or lent by another garden while the profile is
         seen. Whichever way a name came, it is judged here, when it would be shown.
         """
-        unanswered = {field: name for field, name in own.items() if text_digest(name) not in identity.checked_names}
-        return frozenset(finding.field for finding in self._findings(identity, unanswered))
+        return frozenset(
+            finding.field
+            for finding in self.findings(identity, own, held=identity.held_texts)
+            if not finding.answers.issubset(identity.checked_names)
+        )
 
     def _decisive(self, row: IdentityRow) -> ProjectionSource:
-        """What decides whether the profile is shown, without anything that is shown."""
-        return ProjectionSource(
-            row.identity, visibility=self._view(row).effective_visibility, is_regulated=self._is_regulated(row)
-        )
+        return PlantIdentityEngine.decisive(row, period=self._period, allow_regulated=self._allow_regulated)
 
     def _source(
         self, row: IdentityRow, plant: PlantInstance, names: _Names, withheld: Collection[str]

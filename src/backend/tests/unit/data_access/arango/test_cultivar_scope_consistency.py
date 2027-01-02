@@ -258,6 +258,10 @@ _MODULES_TOUCHING_CULTIVARS: dict[str, str] = {
         "on the same field: that guard verifies new writes (#948), the gate on the join covers the rows stored "
         "before it."
     ),
+    "data_access/arango/person_text_repository.py": (
+        "scoped join — the cultivar name of a garden's profiled plants, to find the name of somebody who leaves in it "
+        "(REQ-055 PS-SOC-072, F-44), through ``readable_or_null`` on the stored key of a tenant-filtered row."
+    ),
     "data_access/arango/plant_state_repository.py": (
         "scoped join — the cultivar name of a bed's plants and of its sown slots (REQ-053 WP 3.7), each through "
         "``readable_or_null`` on the stored key of a tenant-filtered row (#3254). Nothing is listed or searched."
@@ -990,6 +994,7 @@ class TestEveryCultivarJoinIsReadUnderTheRowsTenant:
         """T3: the count is pinned so a scan that stopped matching cannot pass as "nothing to gate"."""
         assert {path: len(targets) for path, targets in joining.items()} == {
             "data_access/arango/calendar_source_repository.py": 1,
+            "data_access/arango/person_text_repository.py": 1,
             "data_access/arango/plant_instance_repository.py": 1,
             "data_access/arango/plant_state_repository.py": 2,
         }

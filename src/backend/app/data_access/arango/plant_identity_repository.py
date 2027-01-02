@@ -87,6 +87,15 @@ _TO_A_STRANGER = f"""
   RETURN {{garden, is_own_plant: plant.tenant_key == i.tenant_key, row: {_ROW}}}
 """
 
+#: The profiles of some plants, whatever their garden, that have a level above ``internal``.
+_SHARED_OF_PLANTS = f"""
+FOR i IN @@identities
+  FILTER i.plant_instance_key IN @plant_keys AND i.visibility IN @shared
+  {_PLANT_OF_PROFILE.replace("@tenant_key", "i.tenant_key")}
+  FILTER plant.tenant_key == i.tenant_key
+  RETURN {_ROW}
+"""
+
 _FOR_PLANT = f"""
 FOR i IN @@identities
   FILTER i.plant_instance_key == @plant_key AND i.tenant_key == @tenant_key
@@ -136,6 +145,14 @@ _AT_ADDRESS = f"LET i = FIRST({_BY_ADDRESS}) {_TO_A_STRANGER}"
 _BY_KEY = f"LET i = FIRST(FOR p IN @@identities FILTER p._key == @identity_key RETURN p) {_TO_A_STRANGER}"
 
 #: What ``lift_block_left_by_deletion`` lifts when the plant gets its next profile.
+#: Names that stay off the page also on the next profile of the plant (PS-SOC-072).
+_HELD_BEFORE = """
+FOR i IN @@identities
+  FILTER i.former_plant_instance_key == @plant_key AND i.tenant_key == @tenant_key
+  FOR field IN i.held_texts || []
+    RETURN DISTINCT field
+"""
+
 _LEFT_BLOCK = """
 FOR i IN @@identities
   FILTER i.former_plant_instance_key == @plant AND i.tenant_key == @tenant_key
@@ -424,7 +441,10 @@ class ArangoPlantIdentityRepository(IPlantIdentityRepository):
             if list(txn.aql.execute(_HAS_ONE, bind_vars=of_plant)):
                 raise IdentityExistsError
             admit(self._count(txn, tenant_key) + 1, self._given_up_addresses(txn, tenant_key))
-            created = PlantIdentityEngine.created(identity, plant_blocked=lift_block_left_by_deletion(txn, plant_key))
+            held = list(txn.aql.execute(_HELD_BEFORE, bind_vars={**of_plant, "tenant_key": tenant_key}))
+            created = PlantIdentityEngine.created(
+                identity, plant_blocked=lift_block_left_by_deletion(txn, plant_key), held_texts=held
+            )
             document = created.identity.model_dump(mode="json", exclude={"key"}, exclude_none=True)
             document |= {"created_at": now.isoformat(), "updated_at": now.isoformat()}
             stored = txn.collection(col.PLANT_IDENTITIES).insert(document, return_new=True)["new"]
@@ -650,6 +670,22 @@ def _for_a_stranger(found: Iterable[dict[str, Any]]) -> IdentityRow | None:
     if only["row"]["identity"] is None or only["garden"] is None or not only["is_own_plant"]:
         return None
     return _row(only["row"]) if Tenant.model_validate(only["garden"]).is_active else None
+
+
+def shared_profiles_of(db: StandardDatabase, plant_keys: Collection[str], *, max_runtime: Any) -> list[IdentityRow]:
+    """For the recorder of plant events, which writes for plants of any garden and has its own time limit.
+
+    ``max_runtime`` is in seconds; the stub of the driver takes no fractions.
+    """
+    bind_vars: dict[str, Any] = {
+        "@identities": col.PLANT_IDENTITIES,
+        "@plants": col.PLANT_INSTANCES,
+        "@species": col.SPECIES,
+        "plant_keys": list(plant_keys),
+        "shared": [IdentityVisibility.UNLISTED, IdentityVisibility.PUBLIC],
+    }
+    found = cast(Cursor, db.aql.execute(_SHARED_OF_PLANTS, bind_vars=bind_vars, max_runtime=max_runtime))
+    return [_row(row) for row in found]
 
 
 def _row(found: dict[str, Any]) -> IdentityRow:

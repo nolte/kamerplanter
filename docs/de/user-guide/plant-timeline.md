@@ -7,7 +7,7 @@ Der Tab **Verlauf** zeigt dir an einer Stelle, was mit einer Pflanze passiert is
 ## Voraussetzungen
 
 - Du hast mindestens eine Pflanze angelegt.
-- Alle Mitglieder deines Gartens können den Verlauf lesen, auch **Beobachter**. Einen Meilenstein festhalten und Früheres nachtragen können **Gärtner** und **Leitung**.
+- Alle Mitglieder deines Gartens können den Verlauf lesen, auch **Beobachter**. Einen Meilenstein festhalten, Früheres nachtragen und wählen, wer einen Eintrag sieht, können **Gärtner** und **Leitung**.
 - Den Tab gibt es an jeder Pflanze, auch im [Light-Modus](light-mode.md). Du musst nichts einschalten.
 
 ---
@@ -49,7 +49,7 @@ Nachgetragene Einträge tragen das Datum, an dem es passiert ist, und die Herkun
 | Symbol und Text | Was passiert ist, bei Bedarf mit Einzelheiten wie Blattlänge oder Erntemenge |
 | Datum | Wie lange es her ist, zum Beispiel „vor 3 Tagen“. Den genauen Zeitpunkt siehst du, wenn du mit der Maus darauf zeigst, es länger antippst oder mit der Tabulatortaste ansteuerst. Ist nur der Tag bekannt, steht dort nur das Datum. Der Zeitraum-Filter richtet sich dann nach diesem Tag, egal in welcher Zeitzone du bist. |
 | Herkunft | Wer oder was den Eintrag ausgelöst hat (siehe unten) |
-| Schloss und „Nicht gezeigt“ | Der Eintrag ist nur in deinem Garten zu sehen |
+| „Auf dem Profil“ oder „Nicht gezeigt“ | Ob andere den Eintrag auf dem [Profil](plant-profiles.md) der Pflanze sehen (siehe [Wer sieht einen Eintrag?](#wer-sieht-einen-eintrag)) |
 | Link | Führt zur Quelle, zum Beispiel zum Tagebuch oder zum Eintrag im Gießprotokoll. Er fehlt, wenn es die Quelle nicht mehr gibt oder sie keine eigene Seite hat. |
 
 Löschst du die Quelle, verschwindet auch der Eintrag aus dem Verlauf.
@@ -67,6 +67,27 @@ Passiert dasselbe innerhalb von 24 Stunden mehrmals, stehen die Einträge zusamm
 
 ---
 
+## Wer sieht einen Eintrag? {#wer-sieht-einen-eintrag}
+
+Hat die Pflanze ein [Profil](plant-profiles.md), kannst du jeden Eintrag einzeln zeigen oder verbergen: <!-- REQ-055 PS-EVT-005, F-44 -->
+
+1. Tippe in der Zeile auf **Nicht gezeigt** oder **Auf dem Profil**.
+2. Wähle:
+    - **Nach den Regeln** — es gilt, was du im Tab **Profil** unter [Was soll die Pflanze erzählen?](plant-profiles.md#was-erzaehlen) eingestellt hast.
+    - **Auf dem Profil zeigen** — der Eintrag erscheint mit Tag und Fotos für alle, die das Profil sehen dürfen.
+    - **Nur in diesem Garten** — der Eintrag bleibt im Garten, auch wenn die Regeln etwas anderes sagen.
+3. Wähle **Speichern**.
+
+Unter der Zeile steht, ob der Eintrag den Regeln folgt oder einzeln gewählt ist. Ist er nicht zu sehen, obwohl er freigegeben ist oder die Regel ihn zeigen würde, steht dort der Grund:
+
+- **Zurzeit sieht nur dein Garten das Profil.** Der Eintrag erscheint, sobald andere das Profil sehen dürfen.
+- **Wartet auf eine Freigabe.** Der Eintrag oder etwas darin kam dazu, während das Profil pausiert, gesperrt oder ein Archiv war. Er erscheint auch nach den Regeln nicht von selbst; wähle **Auf dem Profil zeigen**.
+- **Der Tag würde verraten, was das Profil nicht zeigt.** Das betrifft das Einpflanzen, das Entfernen und die Vermehrung, wenn dein Profil nicht zeigt, seit wann die Pflanze da ist oder wie lange sie gelebt hat.
+
+Nachgetragene Einträge erscheinen nie von selbst, du kannst sie aber einzeln freigeben. Eine Freigabe gilt für die Fotos, die der Eintrag dabei hatte: Kommt ein Foto dazu, gibst du ihn noch einmal frei. Gibst du einen Titel oder Bildtext mit frei, der nach einer Adresse oder einem Namen aussieht, fragt Kamerplanter nach.
+
+---
+
 ## Filtern
 
 Tippe auf eine Art wie **Gegossen** oder **Foto**, um nur diese Einträge zu sehen. Du kannst mehrere wählen. Unter **Mehr Filter** findest du weitere Arten, die Herkunft und einen Zeitraum. **Filter zurücksetzen** zeigt wieder alles.
@@ -75,7 +96,7 @@ Tippe auf eine Art wie **Gegossen** oder **Foto**, um nur diese Einträge zu seh
 
 ## Einen Meilenstein festhalten
 
-Mit **Meilenstein festhalten** schreibst du ein besonderes Ereignis auf, etwa das erste neue Blatt. Kamerplanter legt dafür einen Tagebucheintrag vom Typ Meilenstein an; du findest ihn danach im Verlauf und im [Tagebuch](plant-diary.md) und kannst ihn dort ändern oder löschen. Bei einer entfernten Pflanze gibt es die Schaltfläche nicht.
+Mit **Meilenstein festhalten** schreibst du ein besonderes Ereignis auf, etwa das erste neue Blatt. Kamerplanter legt dafür einen Tagebucheintrag vom Typ Meilenstein an; du findest ihn danach im Verlauf und im [Tagebuch](plant-diary.md) und kannst ihn dort ändern oder löschen. Ist das Profil der Pflanze geteilt, steht der Meilenstein meist sofort darauf, solange du das nicht [ausgeschaltet](plant-profiles.md#was-erzaehlen) hast. Bei einer entfernten Pflanze gibt es die Schaltfläche nicht.
 
 ---
 

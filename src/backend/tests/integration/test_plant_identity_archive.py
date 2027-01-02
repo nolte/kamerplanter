@@ -10,10 +10,11 @@ import pytest
 
 from app.api.v1.auth.router import limiter
 from app.common.async_bridge import run_async
-from app.common.enums import IdentityVisibility, OldSlugMode
+from app.common.enums import EventMode, IdentityVisibility, OldSlugMode, PlantEventType
 from app.config.settings import settings
 from app.data_access.arango import collections as col
 from app.domain.engines.public_projection_engine import PublicProjectionEngine
+from app.domain.models.event_policy import EventPolicy, EventRule
 from app.domain.models.plant_event import PlantEvent
 from app.domain.models.plant_identity import PlantIdentity
 from app.domain.models.public_projection import EventTexts, ProjectionSource
@@ -35,7 +36,7 @@ from tests.integration.test_tenant_export_roundtrip import (  # noqa: F401 - the
     source,
     target,
 )
-from tests.support.plant_identity_world import ME, service_over
+from tests.support.plant_identity_world import ME, events_over, service_over
 
 pytestmark = [
     pytest.mark.usefixtures("arango_db"),
@@ -413,3 +414,65 @@ def test_only_a_photo_the_archive_gives_the_same_plant_is_taken_over(target, tmp
         "p3": (None, None),
         "p4": (None, None),
     }
+
+
+def test_the_rules_of_a_profile_arrive_and_what_was_released_by_hand_does_not(source, target, tmp_path) -> None:  # noqa: F811
+    """F-44: the rules are the garden's; a level of one event belongs to the index, which is rebuilt here."""
+    plant = _garden(source)
+    policy = EventPolicy(rules={PlantEventType.FLOWER: EventRule(mode=EventMode.AUTO, disclose=["title"])})
+    service_over(source).set_policy(
+        plant, policy, base_revision=_profiles(source, A)[0]["policy_revision"], tenant_key=A, actor=AUTHOR
+    )
+    archive = _export(_service(source, tmp_path / "src"), source, A)
+    assert "collections/plant_events.jsonl" not in _parts(archive)
+    target.collection(col.PLANT_IDENTITIES).truncate()
+    finished = _request_and_run(_service(target, tmp_path / "dst"), archive, {})
+    assert finished.status == "completed", finished
+    (profile,) = _profiles(target, finished.target_tenant_key)
+    assert PlantIdentity.model_validate(profile).event_policy == policy
+
+
+def test_nothing_from_an_archive_comes_out_by_itself(target, tmp_path) -> None:  # noqa: F811
+    """Every rule says ``auto`` and the profile is shared here: what the events were told from is still the past."""
+    target.collection(col.PLANT_IDENTITIES).truncate()
+    phase = {
+        "_key": "h-p1",
+        "tenant_key": "ten-src",
+        "plant_instance_key": "p1",
+        "phase_key": "",
+        "phase_name": "flowering",
+        "entered_at": "2026-04-01T09:00:00+00:00",
+        "transition_reason": "manual",
+    }
+    policy = {"rules": {kind.value: {"mode": "auto"} for kind in PlantEventType}}
+    archive = _crafted_rows({"plant_instance_key": "p1", "public_slug": "one", "policy": policy}, phases=(phase,))
+    finished = _request_and_run(_service(target, tmp_path / "dst"), archive, {})
+    assert finished.status == "completed", finished
+    tenant = finished.target_tenant_key
+    (row,) = _profiles(target, tenant)
+    plant = row["plant_instance_key"]
+    profiles = service_over(target, public=True)
+    profiles.set_visibility(plant, IdentityVisibility.PUBLIC, allow_indexing=False, tenant_key=tenant, actor=AUTHOR)
+    Backfill(target).service.run_plant(plant, tenant_key=tenant, token="t")
+    Backfill(target).service.reconcile_tenant(tenant)
+    assert list(target.collection(col.PLANT_EVENTS).find({"plant_instance_key": plant}))
+    slug = _profiles(target, tenant)[0]["public_slug"]
+    found = events_over(target, service_over(target, public=True)).public_events(slug, None, limit=50)
+    assert found is not None and found[1].items == []
+
+
+@pytest.mark.parametrize(
+    "policy",
+    [
+        {"rules": {"fertilized": {"mode": "auto", "disclose": ["product_key"]}}},
+        {"rules": {"gossip": {"mode": "auto"}}},
+        {"rules": {"watered": {"mode": "digest"}}},
+    ],
+    ids=["a field that is never shown", "an unknown kind", "a mode there is not yet"],
+)
+def test_forged_rules_release_nothing(target, tmp_path, policy) -> None:  # noqa: F811
+    target.collection(col.PLANT_IDENTITIES).truncate()
+    archive = _crafted_rows({"plant_instance_key": "p1", "public_slug": "one", "policy": policy})
+    finished = _request_and_run(_service(target, tmp_path / "dst"), archive, {})
+    assert finished.status == "failed", "such a profile is not one of ours: the archive is refused as a whole"
+    assert target.collection(col.PLANT_IDENTITIES).count() == 0

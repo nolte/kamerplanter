@@ -1,9 +1,12 @@
 import { tenantClient } from '../client';
 import type {
   ConfirmedTextHint,
+  EventPolicy,
+  EventPolicyUpdate,
   IdentityVisibility,
   PersonalityPreset,
   PlantIdentity,
+  PlantIdentityEventPreview,
   PlantIdentityFields,
   PlantIdentityPreview,
   PlantIdentityStart,
@@ -67,6 +70,56 @@ export async function previewPlantIdentity(
     `${base(plantInstanceKey)}/preview`,
     { params: { visibility, display_name: displayName }, signal },
   );
+  return data;
+}
+
+/** GET — one page of the events the public page shows at `visibility`. */
+export async function previewPlantIdentityEvents(
+  plantInstanceKey: string,
+  visibility: IdentityVisibility,
+  cursor?: string,
+  signal?: AbortSignal,
+): Promise<PlantIdentityEventPreview> {
+  const { data } = await tenantClient.get<PlantIdentityEventPreview>(
+    `${base(plantInstanceKey)}/preview/events`,
+    { params: { visibility, cursor, limit: 10 }, signal },
+  );
+  return data;
+}
+
+/** GET — what the profile tells by itself, for every kind of event. */
+export async function getPlantEventPolicy(
+  plantInstanceKey: string,
+  signal?: AbortSignal,
+): Promise<EventPolicy> {
+  const { data } = await tenantClient.get<EventPolicy>(`${base(plantInstanceKey)}/policy`, {
+    signal,
+  });
+  return data;
+}
+
+/** PUT — all rules at once: a kind that is left out is told nothing of. 409 when `revision` is not the stored one. */
+export async function setPlantEventPolicy(
+  plantInstanceKey: string,
+  { rules, show_own_actions_immediately }: EventPolicyUpdate,
+  revision: number,
+): Promise<EventPolicy> {
+  const { data } = await tenantClient.put<EventPolicy>(`${base(plantInstanceKey)}/policy`, {
+    rules,
+    show_own_actions_immediately,
+    base_revision: revision,
+  });
+  return data;
+}
+
+/** POST — back to the rules of a new profile. Levels chosen for single events stay. */
+export async function resetPlantEventPolicy(
+  plantInstanceKey: string,
+  revision: number,
+): Promise<EventPolicy> {
+  const { data } = await tenantClient.post<EventPolicy>(`${base(plantInstanceKey)}/policy/reset`, {
+    base_revision: revision,
+  });
   return data;
 }
 

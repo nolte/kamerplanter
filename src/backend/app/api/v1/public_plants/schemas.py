@@ -6,7 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from app.common.enums import ProfileReportReason
 from app.domain.models.plant_identity import HttpsUrl
-from app.domain.models.public_projection import PublicProfile
+from app.domain.models.public_projection import PublicEvent, PublicProfile
 
 REPORT_MESSAGE_MAX_LENGTH = 1000
 
@@ -49,6 +49,49 @@ class PublicPlantResponse(BaseModel):
     can_report: bool = Field(description="Whether this installation takes reports about profiles.")
     shows_footer: bool = Field(description="Whether the page says that it was made with Kamerplanter.")
     profile: PublicProfile
+
+
+class PublicPlantEventsResponse(BaseModel):
+    """What happened to a plant, as far as its garden released it."""
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "examples": [
+                {
+                    "slug": "mona-monstera",
+                    "language": "de",
+                    "items": [
+                        {
+                            "id": "5f0c2e8a1d4b4c559a392b8e",
+                            "event_type": "new_leaf",
+                            "occurred_on": "2026-05-04",
+                            "is_automatic": False,
+                            "text": "🍃 Ein neues Blatt.",
+                            "title": None,
+                            "caption": None,
+                            "details": {"leaf_length_cm": 24.0},
+                            "photos": [
+                                {
+                                    "url": "/api/v1/public/media/Zk3sQmJ1bWVkLW5vdC1hLXJlYWwtYWRkcmVzcw",
+                                    "thumbnail_url": "/api/v1/public/media/Qm9ndXMtbm90LWEtcmVhbC1hZGRyZXNz",
+                                    "alt_text": "Foto von Mona, Fensterblatt: Ein neues Blatt",
+                                }
+                            ],
+                        }
+                    ],
+                    "next_cursor": None,
+                }
+            ]
+        }
+    )
+
+    slug: str = Field(description="The current address of the profile.")
+    language: str = Field(description="The language of `text` and `alt_text`.")
+    items: list[PublicEvent] = Field(
+        description="Latest shown day first. The order within one day says nothing about the time; a day "
+        "shown only as a month or year comes after the exact days in it."
+    )
+    next_cursor: str | None = Field(description="Pass it as `cursor` for the next page; `null` on the last one.")
 
 
 class ProfileReportCreate(BaseModel):

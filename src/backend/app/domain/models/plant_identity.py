@@ -26,6 +26,7 @@ from app.common.enums import (
 from app.common.link_url import link_url_error
 from app.common.text import hidden_character, shows_something
 from app.common.types import PlantIdentityKey, PlantInstanceKey, SocialAuditEventKey, TenantKey, UserKey
+from app.domain.models.event_policy import DEFAULT_POLICY, EventPolicy
 
 SLUG_MIN_LENGTH = 3
 SLUG_MAX_LENGTH = 40
@@ -88,6 +89,8 @@ class IdentityLink(BaseModel):
     url: HttpsUrl = Field(description="An `https` address.")
 
 
+#: The names a garden gave its species and cultivar, by their field in the public profile.
+OWN_NAME_FIELDS = ("scientific_name", "common_name", "cultivar")
 #: The fields that name a photo of the plant.
 PHOTO_FIELDS = ("avatar_attachment_id", "header_attachment_id")
 #: Where such a photo comes from: the plant's gallery or its diary (§9.2).
@@ -153,6 +156,9 @@ class PlantIdentity(BaseModel):
     #: Digests of the names the garden itself gave its species and cultivar that somebody has answered for
     #: (PS-SOC-072). A name that is not among them and has a hint is left out of the public page.
     checked_names: list[str] = Field(default_factory=list)
+    #: The fields whose text named somebody who has left (``DepartingNameService``): each needs a confirmation.
+    #: Names of species and cultivar too, and ``links`` for the label of any link.
+    held_texts: list[str] = Field(default_factory=list)
     allow_indexing: bool = False
     unlisted_access_token: str | None = None
     publication_epoch: int = Field(default=0, ge=0)
@@ -164,6 +170,11 @@ class PlantIdentity(BaseModel):
     status_reason: IdentityStatusReason | None = None
     #: While the platform blocks the profile: where lifting the block returns to.
     status_before_block: IdentityStatus | None = None
+
+    #: What the profile tells by itself. ``None`` until somebody changes it: then the default applies (F-44).
+    policy: EventPolicy | None = None
+    #: Counts the changes of ``policy``, so that nobody writes over rules they have not seen.
+    policy_revision: int = Field(default=0, ge=0)
 
     created_by: UserKey | None = None
     created_at: datetime | None = None
@@ -181,6 +192,10 @@ class PlantIdentity(BaseModel):
         elif self.plant_instance_key is None or self.display_name is None or self.public_slug is None:
             raise ValueError("A profile belongs to a plant and has a name and an address.")
         return self
+
+    @property
+    def event_policy(self) -> EventPolicy:
+        return self.policy or DEFAULT_POLICY
 
     @property
     def address(self) -> str:

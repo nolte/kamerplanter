@@ -7,10 +7,12 @@ post can reuse it. Every step reads a text once from start to end, whatever the 
 from __future__ import annotations
 
 import hashlib
+import hmac
 import re
 import unicodedata
 from collections.abc import Collection, Iterable, Iterator, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from dataclasses import field as dataclass_field
 from typing import Self
 
 from app.common.enums import LocationDisclosure, TextHint
@@ -71,6 +73,28 @@ _EVERYDAY_NAMES = (
     "hazel heather holly hope iris ivy jasmine june lily long mark may olive poppy rich rose rosemary sage short small "
     "summer sunny violet white will winter wood woods young"
 )
+#: Words that are never part of a name on their own, only within the full name: articles, pronouns, prepositions, and
+#: what the sentences of the events are made of. Otherwise a member called "Das Blatt Neue" would keep ordinary texts
+#: off the page. ``test_no_word_of_an_event_is_part_of_a_name`` holds the list to those sentences.
+_ORDINARY_WORDS = (
+    "der die das den dem des ein eine einen einem einer eines kein keine ich du er sie es wir ihr mich mir dich dir "
+    "ihn ihm uns "
+    "euch sich mein meine meinen meiner dein deine sein seine unser unsere euer eure dieser diese dieses alle "
+    "alles man wer was wie wo wann hier dort heute gestern morgen jetzt schon noch nur auch sehr nicht nichts mehr "
+    "wieder ist sind war waren wird werden hat haben und oder aber denn weil wenn als für mit ohne bei beim von vom zu "
+    "zum zur nach vor aus auf an am in im ins über unter neben zwischen durch gegen seit bis um "
+    "the an this that these those he she it we they you me him her us them my your his its our their who what how "
+    "where when here there today yesterday tomorrow now already still only also very not nothing more longer again is "
+    "are was were will has have had and or but because if as for with without at by from of to after before out on "
+    "into over under between through against since until about no "
+    "neu neue neuen neuer neues new blatt blätter leaf leaves blüte blüten flower flowers frucht früchte fruit fruits "
+    "foto fotos photo photos bild picture pflanze pflanzen plant plants garten garden meilenstein milestone phase "
+    "wachstum wachstumsphase growth tagebuch tagebucheintrag eintrag diary entry problem krankheit disease schädling "
+    "schädlinge pest pests ernte harvest "
+    "beginnt behandelt entdeckt erholt gedüngt geerntet gegossen gekeimt gemessen gepflanzt gepflegt geschnitten "
+    "umgetopft umgezogen vermehrt cared fertilized flowering found germinated harvested measured moved planted "
+    "propagated pruned recovered repotted started treated watered"
+)
 #: "Al", "Jo": as a word of its own it says too little. The full name counts all the same.
 _SHORTEST_NAME = 3
 
@@ -98,7 +122,9 @@ def _words(text: str) -> list[str]:
     return [_folded(word) for word in _typed_words(text)]
 
 
-_CAPITAL_ONLY = frozenset(_words(_EVERYDAY_NAMES))
+#: "Will Neu": what people are called too still counts alone, with a capital.
+_NEVER_ALONE = frozenset(_words(_ORDINARY_WORDS)) - frozenset(_words(_EVERYDAY_NAMES))
+_CAPITAL_ONLY = frozenset(_words(_EVERYDAY_NAMES)) | _NEVER_ALONE
 
 
 @dataclass(frozen=True)
@@ -108,6 +134,8 @@ class Phrases:
     by_first_word: Mapping[str, frozenset[tuple[str, ...]]]
     #: Single words that count only when they are written with a capital.
     capital_only: frozenset[tuple[str, ...]] = frozenset()
+    #: Whose name a phrase is: one part of a name can belong to several people.
+    people: Mapping[tuple[str, ...], frozenset[str]] = dataclass_field(default_factory=dict)
 
     @classmethod
     def of(cls, phrases: Iterable[str]) -> Self:
@@ -116,16 +144,21 @@ class Phrases:
     @classmethod
     def of_people(cls, names: Iterable[str]) -> Self:
         """A full name, and each part of it that is long enough; also in the genitive ("Maltes Küche")."""
-        forms = (
-            form for name in names for phrase in cls._name_forms(_words(name)) for form in (phrase, _genitive(phrase))
-        )
+        people: dict[tuple[str, ...], set[str]] = {}
+        for name in names:
+            words = _words(name)
+            for phrase in cls._name_forms(words):
+                for form in (phrase, _genitive(phrase)):
+                    people.setdefault(form, set()).add(" ".join(words))
         everyday = ((word,) for word in _CAPITAL_ONLY)
-        return cls._index(forms, frozenset(form for word in everyday for form in (word, _genitive(word))))
+        index = cls._index(people, frozenset(form for word in everyday for form in (word, _genitive(word))))
+        return replace(index, people={form: frozenset(whose) for form, whose in people.items()})
 
     @staticmethod
     def _name_forms(words: list[str]) -> Iterator[tuple[str, ...]]:
         if len(words) > 1:
             yield tuple(words)
+            words = [word for word in words if word not in _NEVER_ALONE]
         yield from ((word,) for word in words if _names_alone(word))
 
     @classmethod
@@ -136,14 +169,20 @@ class Phrases:
         return cls({first: frozenset(rest) for first, rest in found.items()}, capital_only)
 
     def occur_in(self, text: str) -> bool:
+        return any(True for _ in self._found_in(text))
+
+    def people_in(self, text: str) -> frozenset[str]:
+        """Everybody whose name, or a part of it, is in ``text``: their names, folded."""
+        return frozenset(name for phrase in self._found_in(text) for name in self.people.get(phrase, ()))
+
+    def _found_in(self, text: str) -> Iterator[tuple[str, ...]]:
         typed = _typed_words(text)
         words = [_folded(word) for word in typed]
-        return any(
-            tuple(words[at : at + len(phrase)]) == phrase
-            and (phrase not in self.capital_only or typed[at][0].isupper())
-            for at, word in enumerate(words)
-            for phrase in self.by_first_word.get(word, ())
-        )
+        for at, word in enumerate(words):
+            for phrase in self.by_first_word.get(word, ()):
+                is_meant = phrase not in self.capital_only or typed[at][0].isupper()
+                if is_meant and tuple(words[at : at + len(phrase)]) == phrase:
+                    yield phrase
 
 
 def _names_alone(word: str) -> bool:
@@ -176,6 +215,31 @@ class TextFinding:
     field: str
     hint: TextHint
     digest: str
+    #: How it is stored that somebody answered for this hint of this text, and for no other one (PS-SOC-072): one entry,
+    #: and of ``person_name`` one for each person. It is never sent, so a finding that comes back has none.
+    answers: frozenset[str] = dataclass_field(default=frozenset(), compare=False, repr=False)
+
+
+class NameMarks:
+    """Stands for a person's name in a stored answer. Without the secret of the installation nobody can try names on
+    it, and the same name has another mark in every text."""
+
+    _LABEL = b"kamerplanter-confirmed-name/1"
+
+    def __init__(self, secret: str) -> None:
+        self._key = hmac.new(secret.encode(), self._LABEL, hashlib.sha256).digest()
+
+    def mark(self, name: str, digest: str) -> str:
+        return hmac.new(self._key, f"{digest}/{name}".encode(), hashlib.sha256).hexdigest()[:16]
+
+
+#: In the place of a mark, which has another length.
+_SOMEBODY_WHO_LEFT = "left"
+
+
+def answered_digest(answer: str) -> str:
+    """The digest of the text in one of the stored ``TextFinding.answers``."""
+    return answer.rpartition(":")[2]
 
 
 #: The setting whose change brings another text, or one at all, before the public.
@@ -274,16 +338,41 @@ class PublicTextRulesEngine:
         own_address: str,
         people: Phrases,
         blocked: Phrases,
+        marks: NameMarks,
+        held: Collection[str] = (),
     ) -> list[TextFinding]:
+        """``held``: the fields that named somebody who is no longer here. Whom is not known any more, so whatever such
+        a field says needs its own answer (``DepartingNameService``)."""
         allowed = [own_address, *(link.url for link in links)]
         found: list[TextFinding] = []
-        for field, text in texts.items():
-            hints = {
-                TextHint.ADDRESS: cls.looks_like_address(text),
-                TextHint.PERSON_NAME: people.occur_in(text),
-                TextHint.OUTSIDE_LINK: cls.has_outside_link(text, allowed),
-                TextHint.BLOCKED_TERM: blocked.occur_in(text),
-            }
+        for name, text in texts.items():
             digest = text_digest(text)
-            found += [TextFinding(field, hint, digest) for hint, is_found in hints.items() if is_found]
+            named = cls.person_answers(text, people, marks)
+            if name in held or name.partition(".")[0] in held:  # "links" stands for the label of every link
+                named |= {cls.left_answer(text)}
+            hints: dict[TextHint, Collection[str]] = {
+                TextHint.ADDRESS: [digest] if cls.looks_like_address(text) else [],
+                TextHint.OUTSIDE_LINK: [digest] if cls.has_outside_link(text, allowed) else [],
+                TextHint.BLOCKED_TERM: [digest] if blocked.occur_in(text) else [],
+            }
+            found += [
+                TextFinding(name, hint, digest, frozenset(f"{hint.value}:{answer}" for answer in answers))
+                for hint, answers in hints.items()
+                if answers
+            ]
+            if named:
+                found += [TextFinding(name, TextHint.PERSON_NAME, digest, named)]
         return found
+
+    @staticmethod
+    def left_answer(text: str) -> str:
+        """What is stored when somebody answered for everybody in ``text`` who has left."""
+        return f"{TextHint.PERSON_NAME.value}:{_SOMEBODY_WHO_LEFT}:{text_digest(text)}"
+
+    @staticmethod
+    def person_answers(text: str, people: Phrases, marks: NameMarks) -> frozenset[str]:
+        """What is stored when somebody answers for the people ``text`` names: one entry for each."""
+        digest = text_digest(text)
+        return frozenset(
+            f"{TextHint.PERSON_NAME.value}:{marks.mark(person, digest)}:{digest}" for person in people.people_in(text)
+        )

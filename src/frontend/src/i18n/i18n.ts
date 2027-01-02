@@ -96,6 +96,14 @@ const publicLoaders: Record<SupportedLocale, Array<() => Promise<FeatureBundle>>
   en: [() => import('./locales/en/core.json'), () => import('./locales/en/publicProfile.json')],
 };
 
+/** The names of kinds and phases for the page for people without an account, once an event there has one (F-44). */
+export async function loadEnumTexts(language: string): Promise<void> {
+  const locale = toSupportedLocale(language);
+  const { default: texts }: FeatureBundle =
+    locale === 'de' ? await import('./locales/de/enums.json') : await import('./locales/en/enums.json');
+  i18n.addResourceBundle(locale, 'translation', texts, true, true);
+}
+
 const loadedFeatureLocales = new Set<SupportedLocale>();
 
 /** Narrow an arbitrary i18next language tag (e.g. `de-DE`) to a supported locale. */

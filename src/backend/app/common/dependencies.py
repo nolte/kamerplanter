@@ -234,6 +234,7 @@ if TYPE_CHECKING:
     from app.domain.engines.erasure_engine import ErasureEngine
     from app.domain.engines.oauth_engine import OAuthEngine
     from app.domain.engines.public_media_address_engine import PublicMediaAddressEngine
+    from app.domain.engines.public_text_rules_engine import NameMarks
     from app.domain.guards.consent_guard import ConsentGuard
     from app.domain.interfaces.auth_provider import IAuthProvider
     from app.domain.interfaces.observation_repository import IObservationRepository
@@ -243,6 +244,7 @@ if TYPE_CHECKING:
     from app.domain.interfaces.plan_repository import IPlanRepository
     from app.domain.interfaces.plant_identity_repository import IPlantIdentityRepository
     from app.domain.interfaces.rendition_dispatch_claims import IRenditionDispatchClaims
+    from app.domain.models.plant_identity import IdentityRow
     from app.domain.models.species import Species
     from app.domain.models.substrate import SubstrateBatch
     from app.domain.models.user import User
@@ -262,6 +264,7 @@ if TYPE_CHECKING:
     from app.domain.services.dashboard_service import DashboardService
     from app.domain.services.dashboard_widget_service import DashboardWidgetService
     from app.domain.services.data_subject_service import DataSubjectService
+    from app.domain.services.departing_name_service import DepartingNameService
     from app.domain.services.diagnose_service import DiagnoseService
     from app.domain.services.entitlement_service import EntitlementService
     from app.domain.services.environment_snapshot_service import EnvironmentSnapshotService
@@ -292,6 +295,7 @@ if TYPE_CHECKING:
     from app.domain.services.plant_event_backfill_service import PlantEventBackfillService
     from app.domain.services.plant_identity_service import PlantIdentityService
     from app.domain.services.plant_photo_service import PlantPhotoService
+    from app.domain.services.plant_profile_event_service import PlantProfileEventService
     from app.domain.services.plant_profile_moderation_service import PlantProfileModerationService
     from app.domain.services.plant_profile_nudge_service import PlantProfileNudgeService
     from app.domain.services.plant_timeline_service import PlantTimelineService
@@ -336,11 +340,21 @@ def bind_plant_event_recorder(db: StandardDatabase) -> None:
     from app.common.source_changes import bind_source_listener
     from app.data_access.arango.plant_event_repository import ArangoPlantEventRepository
     from app.domain.engines.plant_event_engine import PlantEventEngine
+    from app.domain.engines.plant_identity_engine import PlantIdentityEngine
+    from app.domain.engines.public_projection_engine import PublicProjectionEngine
     from app.domain.services.plant_event_recorder import PlantEventRecorder
     from app.observability.plant_event_metrics import record_recorder_failure
 
+    def is_shown(row: IdentityRow) -> bool:
+        period = public_profile_switch_over(db).period()
+        source = PlantIdentityEngine.decisive(
+            row, period=period, allow_regulated=settings.social_allow_regulated_species
+        )
+        projection: PublicProjectionEngine = PublicProjectionEngine(public_profiles_enabled=period is not None)
+        return projection.is_open(source)
+
     recorder = PlantEventRecorder(
-        ArangoPlantEventRepository(db), PlantEventEngine(), on_failure=record_recorder_failure
+        ArangoPlantEventRepository(db), PlantEventEngine(), on_failure=record_recorder_failure, is_shown=is_shown
     )
     bind_source_listener(db, recorder.record)
 
@@ -993,7 +1007,7 @@ def get_plant_diary_repo() -> ArangoPlantDiaryRepository:
 
 
 def get_plant_timeline_service() -> PlantTimelineService:
-    """REQ-055 §10 (F-27) — reads the plant event index; the recorder is its only writer."""
+    """REQ-055 §10 (F-27) — reads the plant event index; the recorder alone writes what happened."""
     from app.data_access.arango.plant_event_repository import ArangoPlantEventRepository
     from app.domain.services.plant_timeline_service import PlantTimelineService
 
@@ -1001,6 +1015,17 @@ def get_plant_timeline_service() -> PlantTimelineService:
         event_repo=ArangoPlantEventRepository(get_db()),
         plant_repo=get_plant_repo(),
         tenant_repo=get_tenant_repo(),
+        profile_events=get_plant_profile_event_service(),
+    )
+
+
+def get_plant_profile_event_service() -> PlantProfileEventService:
+    """REQ-055 §17.1 (F-44) — what of the events of a plant appears on its profile."""
+    from app.data_access.arango.plant_event_repository import ArangoPlantEventRepository
+    from app.domain.services.plant_profile_event_service import PlantProfileEventService
+
+    return PlantProfileEventService(
+        get_plant_identity_service(), ArangoPlantEventRepository(get_db()), get_plant_repo()
     )
 
 
@@ -1042,6 +1067,22 @@ def get_social_blocklist() -> Phrases:
     return read_social_blocklist(settings.social_blocklist_file)
 
 
+def get_name_marks() -> NameMarks:
+    from app.domain.engines.public_text_rules_engine import NameMarks
+
+    return NameMarks(settings.jwt_secret_key)
+
+
+def get_departing_name_service() -> DepartingNameService:
+    """REQ-055 PS-SOC-072 (F-44) — what names a person stays off the profiles when the person leaves."""
+    from app.data_access.arango.person_text_repository import ArangoPersonTextRepository
+    from app.domain.services.departing_name_service import DepartingNameService
+
+    return DepartingNameService(
+        ArangoPersonTextRepository(get_db()), get_user_repo(), get_membership_repo(), get_name_marks()
+    )
+
+
 def get_plant_identity_service() -> PlantIdentityService:
     """REQ-055 §9 (F-39) — the profiles of plants."""
     from app.domain.services.plant_identity_service import PlantIdentityService
@@ -1054,6 +1095,7 @@ def get_plant_identity_service() -> PlantIdentityService:
         entitlements=get_entitlement_service(),
         step_up_verifier=get_step_up_verifier(),
         blocked_terms=get_social_blocklist(),
+        name_marks=get_name_marks(),
         app_base_url=settings.app_base_url,
         public_period=get_public_profile_switch().period,
         allow_regulated_species=settings.social_allow_regulated_species,
@@ -1078,12 +1120,14 @@ def get_plant_profile_nudge_service() -> PlantProfileNudgeService:
 
 def get_public_profile_switch() -> PublicProfileSwitch:
     """REQ-055 §9.5 (F-42) — whether profiles are shown outside their gardens, and since when."""
+    return public_profile_switch_over(get_db())
+
+
+def public_profile_switch_over(db: StandardDatabase) -> PublicProfileSwitch:
     from app.data_access.arango.public_profile_switch_repository import ArangoPublicProfileSwitchRepository
     from app.domain.services.public_profile_switch import PublicProfileSwitch
 
-    return PublicProfileSwitch(
-        ArangoPublicProfileSwitchRepository(get_db()), enabled=settings.public_profiles_enabled()
-    )
+    return PublicProfileSwitch(ArangoPublicProfileSwitchRepository(db), enabled=settings.public_profiles_enabled())
 
 
 def get_public_profile_service() -> PublicProfileService:
@@ -1092,6 +1136,7 @@ def get_public_profile_service() -> PublicProfileService:
 
     return PublicProfileService(
         get_plant_identity_service(),
+        get_plant_profile_event_service(),
         get_email_service(),
         operator_email=settings.operator_contact_email,
         app_base_url=settings.app_base_url,
@@ -1126,7 +1171,7 @@ def get_public_media_service() -> PublicMediaService:
     """REQ-055 §17.2 (F-41) — pictures of public profiles for visitors without an account."""
     from app.domain.services.public_media_service import PublicMediaService
 
-    return PublicMediaService(get_plant_identity_service(), get_attachment_service())
+    return PublicMediaService(get_plant_profile_event_service(), get_attachment_service())
 
 
 def get_plant_event_backfill_service() -> PlantEventBackfillService:
@@ -1924,6 +1969,7 @@ def get_user_service() -> UserService:
         membership_repo=get_membership_repo(),
         # MT-014 (#2111) — a platform admin's change of an account's trust flags is audited.
         security_audit=get_security_audit_service(),
+        departing_names=get_departing_name_service(),
     )
 
 
@@ -1964,6 +2010,7 @@ def get_tenant_service() -> TenantService:
         tenant_engine=TenantEngine(),
         membership_engine=MembershipEngine(),
         invitation_engine=InvitationEngine(),
+        departing_names=get_departing_name_service(),
         storage_adapter=get_object_storage(),
         reference_index_store=get_reference_index_store(),
         pest_image_repo=get_pest_image_repo(),
@@ -3145,6 +3192,7 @@ def get_privacy_service() -> PrivacyService:
     from app.domain.services.privacy_service import PrivacyService
 
     return PrivacyService(
+        departing_names=get_departing_name_service(),
         export_repo=get_data_export_repo(),
         consent_repo=get_consent_repo(),
         restriction_repo=get_processing_restriction_repo(),

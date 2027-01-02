@@ -7,7 +7,7 @@ import Typography from '@mui/material/Typography';
 import OpenInNewIcon from '@mui/icons-material/OpenInNew';
 import { visuallyHidden } from '@mui/utils';
 import type { PublicPlantProfile } from '@/api/types';
-import { formatDate, formatDateWith } from '@/utils/formatting';
+import { partialDate } from './partialDate';
 
 interface PlantProfileViewProps {
   profile: PublicPlantProfile;
@@ -20,14 +20,6 @@ interface PlantProfileViewProps {
   embedded?: boolean;
   /** Below the links. */
   children?: ReactNode;
-}
-
-/** `2024`, `2024-03` or `2024-03-14`, as exact as the garden chose. */
-function partialDate(value: string): string {
-  if (value.length === 4) return value;
-  return value.length === 7
-    ? formatDateWith(`${value}-01`, { month: 'long', year: 'numeric' })
-    : formatDate(value);
 }
 
 /** A plant profile as everybody sees it: the public page (F-42) and its preview in the garden (F-43). */

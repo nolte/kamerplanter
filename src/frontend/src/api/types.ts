@@ -189,13 +189,29 @@ export interface PlantTimelineEvent {
     /** `null` when nobody is named or the reader may not see who it was. */
     name: string | null;
   };
+  /** The level of the event itself: chosen by hand, or what the rules of the profile say. */
   visibility: EventVisibility;
+  /** Somebody chose the level for this one event; no rule changes it. */
+  visibility_set_by_hand: boolean;
+  /** `public` exactly when the profile shows the event, also to people with the link only. */
+  effective_visibility: 'internal' | 'public';
+  /**
+   * Why an event with the level `public` is not shown: nobody outside sees the profile, or not this date. `waiting`,
+   * with the level `internal`: its rule would show it, but it was recorded while the profile rested.
+   */
+  hidden_because: 'profile' | 'date' | 'waiting' | null;
   /** `null` when the record is gone. */
   source_ref: { collection: string; key: string } | null;
   /** Title of the diary entry. */
   title: string | null;
   /** Details by event type; a field without a value is absent. */
   payload: Record<string, unknown>;
+}
+
+/** One event read or changed alone. */
+export interface PlantTimelineEventDetail extends PlantTimelineEvent {
+  /** Released texts the profile leaves out, because nobody answered for a hint in them. */
+  withheld_texts: string[];
 }
 
 export interface PlantTimelinePage {
@@ -8431,6 +8447,50 @@ export interface PublicPlant {
   profile: PublicPlantProfile;
 }
 
+/** What a public event says besides its sentence. `null`: nothing, or not released. */
+export interface PublicEventDetails {
+  to_phase_label: string | null;
+  /** Of a phase change a `PhaseEventLabel`, of a disease its name. */
+  label: string | null;
+  care_category: string | null;
+  height_cm: number | null;
+  leaf_count: number | null;
+  leaf_length_cm: number | null;
+  stem_diameter_mm: number | null;
+  count: number | null;
+  milestone_kind: string | null;
+  pest_name: string | null;
+  harvest_type: string | null;
+  quantity: number | null;
+  unit: string | null;
+  method: string | null;
+  role: string | null;
+  termination_type: string | null;
+}
+
+export interface PublicPlantEvent {
+  /** Opaque; not the key of the event in its garden. */
+  id: string;
+  event_type: PlantEventType;
+  /** `2024`, `2024-03` or `2024-03-14`. */
+  occurred_on: string;
+  is_automatic: boolean;
+  /** A fixed sentence in the language of the profile. */
+  text: string;
+  title: string | null;
+  caption: string | null;
+  details: Partial<PublicEventDetails> | null;
+  photos: { url: string; thumbnail_url: string; alt_text: string }[];
+}
+
+export interface PublicPlantEventPage {
+  slug: string;
+  language: string;
+  items: PublicPlantEvent[];
+  /** `null` on the last page. */
+  next_cursor: string | null;
+}
+
 export const PROFILE_REPORT_REASONS = [
   'illegal_content',
   'personal_data',
@@ -8549,6 +8609,41 @@ export interface PlantIdentityPreview {
   member_header_url: string | null;
   /** Names the garden gave its species or cultivar, left out until somebody answers for them. */
   withheld_names: string[];
+}
+
+export interface PlantIdentityEventPreview {
+  items: {
+    event: PublicPlantEvent;
+    event_key: string;
+    /** The photos for the garden, in the order of `event.photos`; those work for the public page only. */
+    member_photo_urls: string[];
+  }[];
+  next_cursor: string | null;
+}
+
+export const EVENT_MODES = ['none', 'review', 'auto'] as const;
+/** What a profile does with a kind of event by itself. */
+export type EventMode = (typeof EVENT_MODES)[number];
+
+export interface EventRule {
+  mode: EventMode;
+  /** The details shown in addition; of each kind only those in `disclosable`. */
+  disclose: string[];
+}
+
+/** The whole set of rules, as it is sent. */
+export interface EventPolicyUpdate {
+  rules: Record<PlantEventType, EventRule>;
+  /** A new photo or milestone of one's own appears at once, whatever its rule says. */
+  show_own_actions_immediately: boolean;
+}
+
+export interface EventPolicy extends EventPolicyUpdate {
+  /** Counts the changes; a change names the one it was made on, or nothing is stored. */
+  revision: number;
+  is_default: boolean;
+  defaults: Record<PlantEventType, EventMode>;
+  disclosable: Record<PlantEventType, string[]>;
 }
 
 export interface PlantShareLink {

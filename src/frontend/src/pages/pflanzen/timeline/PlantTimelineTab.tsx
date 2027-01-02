@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Link as RouterLink } from 'react-router-dom';
+import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import CircularProgress from '@mui/material/CircularProgress';
+import Link from '@mui/material/Link';
 import Typography from '@mui/material/Typography';
 import { visuallyHidden } from '@mui/utils';
 import EmojiEventsIcon from '@mui/icons-material/EmojiEvents';
@@ -10,12 +13,15 @@ import EmptyState from '@/components/common/EmptyState';
 import ErrorDisplay from '@/components/common/ErrorDisplay';
 import LoadingSkeleton from '@/components/common/LoadingSkeleton';
 import { errorKey } from '@/api/errors';
+import { getPlantIdentity } from '@/api/endpoints/plantIdentity';
 import { listPlantTimeline } from '@/api/endpoints/plantTimeline';
-import type { PlantTimelineEvent } from '@/api/types';
+import type { PlantIdentity, PlantTimelineEvent } from '@/api/types';
 import { useAbortableLoad } from '@/hooks/useAbortableLoad';
 import { useApiError } from '@/hooks/useApiError';
 import { useTenantPermissions } from '@/hooks/useTenantPermissions';
 import DiaryEntryDialog from '../diary/DiaryEntryDialog';
+import { isProfileMissing } from '../profile/profileErrors';
+import EventVisibilityDialog from './EventVisibilityDialog';
 import TimelineBackfill from './TimelineBackfill';
 import TimelineFilters from './TimelineFilters';
 import TimelineItem from './TimelineItem';
@@ -31,8 +37,8 @@ interface PlantTimelineTabProps {
 /**
  * REQ-055 §10 (F-27) — the "Verlauf" tab: everything that happened to a plant, newest first.
  *
- * Read-only but for one action: "Meilenstein festhalten" writes a diary entry, and the recorder makes the event of it
- * (PS-EVT-003). A plant older than the event index has gaps here, and the tab says so instead of looking complete
+ * What happened cannot be changed here. "Meilenstein festhalten" writes a diary entry, and the recorder makes the
+ * event of it (PS-EVT-003); with a profile, each event has a choice of who may see it (PS-EVT-005, F-44). A plant older than the event index has gaps here, and the tab says so instead of looking complete
  * (PS-EVT-008).
  */
 export default function PlantTimelineTab({ plantInstanceKey, readOnly = false }: PlantTimelineTabProps) {
@@ -50,6 +56,26 @@ export default function PlantTimelineTab({ plantInstanceKey, readOnly = false }:
   const [error, setError] = useState<string | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
   const endRef = useRef<HTMLParagraphElement>(null);
+
+  // Who may see an event matters only once the plant has a profile; to those who read, the event says enough.
+  const beginProfile = useAbortableLoad();
+  const [profile, setProfile] = useState<PlantIdentity | 'none' | 'failed' | null>(null);
+  const [choosing, setChoosing] = useState<PlantTimelineEvent | null>(null);
+  const loadProfile = useCallback(async () => {
+    if (!canEdit) return;
+    const ticket = beginProfile();
+    setProfile(null);
+    try {
+      const found = await getPlantIdentity(plantInstanceKey, ticket.signal);
+      if (ticket.isCurrent()) setProfile(found);
+    } catch (err) {
+      if (ticket.isCurrent()) setProfile(isProfileMissing(err) ? 'none' : 'failed');
+    }
+  }, [beginProfile, canEdit, plantInstanceKey]);
+  useEffect(() => {
+    void loadProfile();
+  }, [loadProfile]);
+  const identity = profile !== null && typeof profile === 'object' ? profile : null;
 
   const load = useCallback(async () => {
     if (isRangeInvalid(filters)) return;
@@ -95,6 +121,18 @@ export default function PlantTimelineTab({ plantInstanceKey, readOnly = false }:
     }
   };
 
+  const replaceEvent = useCallback(
+    (read: PlantTimelineEvent) =>
+      setEvents((shown) => shown.map((event) => (event.key === read.key ? read : event))),
+    [],
+  );
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  /** Counts the times the list was read again after a choice: the row the focus came from may be gone. */
+  const [rereads, setRereads] = useState(0);
+  useEffect(() => {
+    if (rereads > 0) headingRef.current?.focus();
+  }, [rereads]);
+
   // The button that loaded the last page is gone; keep the keyboard where the list goes on.
   const pagedRef = useRef(false);
   useEffect(() => {
@@ -126,7 +164,13 @@ export default function PlantTimelineTab({ plantInstanceKey, readOnly = false }:
         sx={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: 2, mb: 2 }}
       >
         <Box sx={{ flex: '1 1 260px' }}>
-          <Typography component="h2" variant="subtitle1" sx={{ fontWeight: 600 }}>
+          <Typography
+            ref={headingRef}
+            tabIndex={-1}
+            component="h2"
+            variant="subtitle1"
+            sx={{ fontWeight: 600, outline: 'none' }}
+          >
             {t('pages.plantTimeline.sectionTitle')}
           </Typography>
           <Typography variant="body2" color="text.secondary">
@@ -147,6 +191,29 @@ export default function PlantTimelineTab({ plantInstanceKey, readOnly = false }:
       </Box>
 
       {canEdit && <TimelineBackfill plantInstanceKey={plantInstanceKey} onRefresh={reload} />}
+
+      {canRecord && profile === 'none' && (
+        <Typography variant="body2" sx={{ mb: 2 }} data-testid="timeline-profile-pointer">
+          {t('pages.plantTimeline.visibility.noProfile')}{' '}
+          <Link component={RouterLink} to={{ hash: 'identity' }}>
+            {t('pages.plantTimeline.visibility.toProfile')}
+          </Link>
+        </Typography>
+      )}
+      {canEdit && profile === 'failed' && (
+        <Alert
+          severity="warning"
+          action={
+            <Button color="inherit" onClick={() => void loadProfile()} sx={{ minHeight: 48 }}>
+              {t('common.retry')}
+            </Button>
+          }
+          sx={{ mb: 2 }}
+          data-testid="timeline-profile-failed"
+        >
+          {t('pages.plantTimeline.visibility.profileFailed')}
+        </Alert>
+      )}
 
       <TimelineFilters value={filters} onChange={setFilters} />
 
@@ -171,7 +238,11 @@ export default function PlantTimelineTab({ plantInstanceKey, readOnly = false }:
         <>
           <Box component="ul" sx={{ m: 0, p: 0 }} data-testid="timeline-list">
             {groups.map((group) => (
-              <TimelineItem key={group.events[0].key} group={group} />
+              <TimelineItem
+                key={group.events[0].key}
+                group={group}
+                onChoose={identity ? setChoosing : undefined}
+              />
             ))}
           </Box>
           {nextCursor !== null ? (
@@ -198,6 +269,21 @@ export default function PlantTimelineTab({ plantInstanceKey, readOnly = false }:
             </Typography>
           )}
         </>
+      )}
+
+      {choosing && identity && (
+        <EventVisibilityDialog
+          plantInstanceKey={plantInstanceKey}
+          event={choosing}
+          identity={identity}
+          onClose={() => setChoosing(null)}
+          onRead={replaceEvent}
+          onOutdated={() => {
+            setRereads((count) => count + 1);
+            void loadProfile();
+            void load();
+          }}
+        />
       )}
 
       <DiaryEntryDialog

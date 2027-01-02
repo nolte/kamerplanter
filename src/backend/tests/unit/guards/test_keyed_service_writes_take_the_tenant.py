@@ -238,6 +238,10 @@ _PHASE_CALLBACK = (
 #: Keyed writes no request addresses with a key of its own choosing: internal callbacks, beat entry
 #: points that take a loaded document, and cross-tenant platform-admin moderation.
 _NOT_TENANT_ADDRESSED: dict[str, str] = {
+    "DepartingNameService.withhold_everywhere": (
+        "addresses an account that is erased or renamed, not a record of a tenant: the gardens come from its stored "
+        "memberships, and each write is scoped to one of them"
+    ),
     "TaskService.activate_dormant_tasks_for_phase": _PHASE_CALLBACK.format(line=535),
     "PlantInstanceService.handle_monocarpic_terminal_transition": _PHASE_CALLBACK.format(line=541),
     "SeasonStateService.evaluate_site": ("takes a loaded Site, not a key; delegates to evaluate_site_detailed"),

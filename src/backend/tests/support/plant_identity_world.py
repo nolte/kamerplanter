@@ -10,20 +10,24 @@ from arango.database import StandardDatabase
 from app.data_access.arango import collections as col
 from app.data_access.arango.membership_repository import ArangoMembershipRepository
 from app.data_access.arango.plan_repository import ArangoPlanRepository
+from app.data_access.arango.plant_event_repository import ArangoPlantEventRepository
 from app.data_access.arango.plant_identity_repository import ArangoPlantIdentityRepository
 from app.data_access.arango.plant_instance_repository import ArangoPlantInstanceRepository
 from app.data_access.arango.species_repository import ArangoSpeciesRepository
 from app.data_access.arango.tenant_repository import ArangoTenantRepository
 from app.domain.engines.public_media_address_engine import PublicMediaAddressEngine
-from app.domain.engines.public_text_rules_engine import Phrases
+from app.domain.engines.public_text_rules_engine import NameMarks, Phrases
 from app.domain.models.user import User
 from app.domain.services.entitlement_service import EntitlementService
 from app.domain.services.plant_identity_service import PlantIdentityService
+from app.domain.services.plant_profile_event_service import PlantProfileEventService
 from tests.support.step_up import PassedStepUpVerifier
 
 A, B = "ten_a", "ten_b"
 ADDRESSES = PublicMediaAddressEngine("a-secret-of-the-tests")
 #: The period of the operator's switch in every test that shows profiles.
+#: What the marks of names in stored answers are made with.
+MARKS_SECRET = "a-secret-of-the-tests"
 PERIOD = "the-period-of-the-tests"
 ME = User(_key="me", email="me@example.org", display_name="Lena", locale="de")
 
@@ -112,12 +116,17 @@ def service_over(
         EntitlementService(plan_repo=ArangoPlanRepository(db), tenant_repo=ArangoTenantRepository(db)),
         step_up or PassedStepUpVerifier(),
         blocked_terms=Phrases.of(blocked),
+        name_marks=NameMarks(MARKS_SECRET),
         app_base_url="https://kamerplanter.example",
         public_period=period or (lambda: PERIOD if public else None),
         allow_regulated_species=regulated,
         sign_in_required=True,
         image_addresses=addresses,
     )
+
+
+def events_over(db: StandardDatabase, profiles: PlantIdentityService) -> PlantProfileEventService:
+    return PlantProfileEventService(profiles, ArangoPlantEventRepository(db), ArangoPlantInstanceRepository(db))
 
 
 def profile_of(db: StandardDatabase, plant_key: str) -> dict[str, Any] | None:

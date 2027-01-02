@@ -78,6 +78,7 @@ class ResourceType(StrEnum):
     IRRIGATION_ZONE = "irrigation_zone"
     BED_TEMPLATE = "bed_template"
     #: REQ-055 §21 (F-39) — the profile of a plant: read by all, kept by growers and leads, deleted by leads.
+    #: Updating it covers its rules and who may see a single event of the plant (F-44).
     SOCIAL = "social"
 
 

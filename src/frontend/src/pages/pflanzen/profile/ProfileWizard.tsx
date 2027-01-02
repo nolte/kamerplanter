@@ -227,6 +227,8 @@ export default function ProfileWizard({
           onIndexingChange={(next) => setValue('indexing', next, { shouldDirty: true })}
           restriction={start.visibility_restriction}
           firstTime
+          name={shownName}
+          showsOwnActions
           labelledBy={levelTitleId}
         />
       )}

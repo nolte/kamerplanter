@@ -310,6 +310,8 @@ def test_the_recorder_is_the_only_writer_of_the_index(writers) -> None:
     assert {name.split("::")[0] for name in index} == {
         "data_access/arango/plant_event_repository.py",
         "data_access/arango/plant_instance_repository.py",  # a deleted plant takes its events with it
+        "data_access/arango/person_text_repository.py",  # marks the texts that name somebody who leaves
+        "data_access/arango/plant_identity_lifecycle.py",  # a deleted profile takes back what was released for it
     }
 
 

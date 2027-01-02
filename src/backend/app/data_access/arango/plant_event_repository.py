@@ -2,26 +2,52 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 from time import monotonic
 from typing import Any, cast
 
+import structlog
+from arango.collection import StandardCollection
 from arango.cursor import Cursor
 from arango.database import StandardDatabase
 from arango.exceptions import AQLQueryExecuteError
+from pydantic import ValidationError
 
-from app.common.enums import EventActorKind, EventOrigin, PlantEventType
+from app.common.enums import EventActorKind, EventOrigin, EventVisibility, IdentityStatus, PlantEventType
+from app.common.exceptions import WriteConflictError
 from app.common.source_changes import SOURCE_COLLECTIONS
 from app.data_access.arango import collections as col
+from app.data_access.arango.document_reads import get_document
+from app.data_access.arango.plant_identity_repository import shared_profiles_of
+from app.data_access.arango.transactions import lock_timeout_as_conflict, stream_transaction
 from app.domain.engines.storage.storage_key_builder import generate_ulid
 from app.domain.interfaces.plant_event_repository import IPlantEventRepository
-from app.domain.models.plant_event import RETOLD_ORIGINS, EventDraft, EventPlan, PlantEvent, PlantEventSource
+from app.domain.models.plant_event import (
+    RETOLD_ORIGINS,
+    EventDraft,
+    EventPlan,
+    PlantEvent,
+    PlantEventSource,
+    is_photo_or_milestone,
+)
 from app.domain.models.plant_event_backfill import BackfillResult, PlantHistory, Recall, StoredEvent
-from app.domain.models.plant_timeline import TimelineCursor, TimelineFilter, TimelineRow, clock_reading, instant_text
+from app.domain.models.plant_identity import IdentityRow
+from app.domain.models.plant_timeline import (
+    KEPT_INSIDE,
+    EventRelease,
+    ProfileEvents,
+    TimelineCursor,
+    TimelineFilter,
+    TimelineRow,
+    clock_reading,
+    instant_text,
+)
 from app.domain.models.privacy import ANONYMIZED_MARKER
+
+logger = structlog.get_logger(__name__)
 
 #: The action is stored and its caller waits: a statement that hangs is given up, the reconciliation catches up.
 MAX_STATEMENT_SECONDS: Any = 2.0  # the driver's stub says int
@@ -95,13 +121,27 @@ FOR r IN @repoints
     UPDATE e WITH {{source_ref: r.new, updated_at: @now}} IN {col.PLANT_EVENTS}
 """
 
+#: §9.5 — the profile of the plant rests: paused, blocked or in the archive. What is recorded then waits for a release.
+#: ``!= null`` lets the query use the sparse index. It stands right in the ``UPDATE`` where a ``LET`` before it would
+#: let the optimizer read a small collection of events as a whole.
+_RESTS = f"""LENGTH(
+    FOR profile IN {col.PLANT_IDENTITIES}
+      FILTER profile.plant_instance_key == {{plant}} AND profile.plant_instance_key != null
+      FILTER profile.status != "{IdentityStatus.ACTIVE}"
+      LIMIT 1
+      RETURN 1
+  ) > 0"""
+
 #: An edit may change what kind of event a source is (a note becomes a milestone): the same event goes on.
 _RETYPE = f"""
 FOR d IN @edits
   FOR e IN {col.PLANT_EVENTS}
     FILTER e.source_ref.collection == d.source.collection AND e.source_ref.key == d.source.key
     FILTER e.event_type != d.event_type
-    UPDATE e WITH {{event_type: d.event_type}} IN {col.PLANT_EVENTS}
+    UPDATE e WITH {{
+      event_type: d.event_type,
+      waits_for_release: e.waits_for_release == true OR {_RESTS.format(plant="e.plant_instance_key")}
+    }} IN {col.PLANT_EVENTS}
 """
 
 #: The source names plants, and no longer these.
@@ -141,16 +181,35 @@ FOR d IN @edits
     FILTER plant != null AND plant.tenant_key == e.tenant_key
     FILTER plant.planted_on == null OR plant.planted_on <= d.day
     FILTER plant.removed_on == null OR plant.removed_on >= d.day
-    UPDATE e WITH {{source_deleted_at: null, updated_at: @now}} IN {col.PLANT_EVENTS}
+    UPDATE e WITH {{
+      source_deleted_at: null,
+      waits_for_release: e.waits_for_release == true OR {_RESTS.format(plant="e.plant_instance_key")},
+      updated_at: @now
+    }} IN {col.PLANT_EVENTS}
 """
 
 #: Of ``OLD``/``e``: an edit never takes the mark of an event that was told after the fact (PS-SOC-023).
 _RETOLD = str([origin.value for origin in sorted(RETOLD_ORIGINS)])
 
+#: PS-SOC-004a — what becomes of a release when its source changes. A level chosen by hand covers the photos it was
+#: chosen for: one that is added takes it back. A photo or milestone that appears by itself keeps doing so, unless
+#: somebody else adds the photo. While the profile rests (``rests``), what comes new to it waits: a photo, or an event
+#: whose source is back.
+_GETS_PHOTO = "LENGTH(MINUS(NOT_NULL(r.changes.attachment_ids, []), NOT_NULL({event}.attachment_ids, []))) > 0"
+_LOSES_LEVEL = f"""({{event}}.visibility_set_by_hand == true AND {{event}}.visibility != "{EventVisibility.INTERNAL}"
+      AND {_GETS_PHOTO})"""
+_AFTER_EDIT = f"""released_by_own_action: {{event}}.released_by_own_action == true
+      AND (r.is_own OR NOT ({_GETS_PHOTO})),
+      visibility: {_LOSES_LEVEL} ? "{EventVisibility.INTERNAL}" : {{event}}.visibility,
+      visibility_set_by_hand: {{event}}.visibility_set_by_hand == true AND NOT {_LOSES_LEVEL},
+      waits_for_release: {{event}}.waits_for_release == true
+        OR (rests AND ({{event}}.source_deleted_at != null OR {_GETS_PHOTO}))"""
+
 #: The insert is repeatable: the same source, type and plant is the same event. Only an edit raises the version, and
 #: an edit that does not say who acted leaves what the event says.
 _WRITE = f"""
 FOR r IN @rows
+  LET rests = {_RESTS.format(plant="r.event.plant_instance_key")}
   UPSERT {{
     source_ref: {{
       collection: r.event.source_ref.collection,
@@ -160,16 +219,19 @@ FOR r IN @rows
     event_type: r.event.event_type,
     plant_instance_key: r.event.plant_instance_key
   }}
-  INSERT r.event
+  INSERT MERGE(r.event, {{waits_for_release: rests}})
   UPDATE r.is_edit ? MERGE(
     r.changes,
     r.keeps_actor ? {{}} : {{
       origin: OLD.origin IN {_RETOLD} ? OLD.origin : r.event.origin,
       actor: r.event.actor
     }},
+    {{{_AFTER_EDIT.format(event="OLD")}}},
     {{payload_version: OLD.payload_version + 1, source_deleted_at: null, updated_at: @now}}
   ) : (OLD.source_deleted_at == null ? {{}} : MERGE(
-    r.changes, {{payload_version: OLD.payload_version + 1, source_deleted_at: null, updated_at: @now}}
+    r.changes,
+    {{{_AFTER_EDIT.format(event="OLD")}}},
+    {{payload_version: OLD.payload_version + 1, source_deleted_at: null, updated_at: @now}}
   ))
   INTO {col.PLANT_EVENTS}
   OPTIONS {{mergeObjects: false}}
@@ -182,8 +244,10 @@ FOR r IN @rows
   FOR e IN {col.PLANT_EVENTS}
     FILTER e.source_ref.collection == r.source.collection AND e.source_ref.key == r.source.key
     FILTER e.source_deleted_at == null
+    LET rests = {_RESTS.format(plant="e.plant_instance_key")}
     LET origin = r.changes.origin == null OR e.origin IN {_RETOLD} ? e.origin : r.changes.origin
-    UPDATE e WITH MERGE(r.changes, {{origin, payload_version: e.payload_version + 1, updated_at: @now}})
+    UPDATE e WITH MERGE(r.changes, {{{_AFTER_EDIT.format(event="e")}}},
+      {{origin, payload_version: e.payload_version + 1, updated_at: @now}})
     INTO {col.PLANT_EVENTS}
     OPTIONS {{mergeObjects: false}}
 """
@@ -207,21 +271,9 @@ FOR a IN @attributions
     OPTIONS {{mergeObjects: false}}
 """
 
-#: One page of a plant's timeline (F-27). Ordered by instant, not by spelling; the joins run for the page only. A name
-#: is read for an account that is an active member of this garden, and for nobody else.
-_TIMELINE = f"""
-FOR e IN {col.PLANT_EVENTS}
-  FILTER e.plant_instance_key == @plant_key AND e.tenant_key == @tenant_key
-  FILTER e.source_deleted_at == null
-  FILTER LENGTH(@event_types) == 0 OR e.event_type IN @event_types
-  FILTER LENGTH(@origins) == 0 OR e.origin IN @origins
-  LET at = DATE_TIMESTAMP(e.occurred_at)
-  LET day_only = at % 86400000 == 0
-  FILTER @from == null OR at >= DATE_TIMESTAMP(day_only ? @from_reading : @from)
-  FILTER @to == null OR at <= DATE_TIMESTAMP(day_only ? @to_reading : @to)
-  FILTER @after_ms == null OR at < @after_ms OR (at == @after_ms AND e._key < @after_key)
-  SORT at DESC, e._key DESC
-  LIMIT @limit
+#: An event ``e`` with what the timeline says about it. A name is read for an account that is an active member of this
+#: garden, and for nobody else.
+_ROW = f"""
   LET source = DOCUMENT(CONCAT(e.source_ref.collection, "/", e.source_ref.key))
   LET member = FIRST(
     FOR m IN {col.MEMBERSHIPS}
@@ -236,15 +288,92 @@ FOR e IN {col.PLANT_EVENTS}
     key: e._key,
     event_type: e.event_type,
     occurred_at: e.occurred_at,
+    recorded_at: e.recorded_at,
     origin: e.origin,
     actor: e.actor,
     source_ref: e.source_ref,
     visibility: e.visibility,
+    visibility_set_by_hand: e.visibility_set_by_hand == true,
+    released_by_own_action: e.released_by_own_action == true,
+    recovered_by_reconcile: e.recovered_by_reconcile == true,
+    waits_for_release: e.waits_for_release == true,
+    checked_texts: e.checked_texts || [],
+    held_texts: e.held_texts || [],
+    attachment_ids: e.attachment_ids || [],
     payload: e.payload,
     member_name: member.display_name,
     source_exists: source != null,
     source_title: e.source_ref.collection == "{col.PLANT_DIARY_ENTRIES}" ? source.title : null
   }}
+"""
+
+#: One page of a plant's timeline (F-27). Ordered by instant, not by spelling; the joins run for the page only.
+_TIMELINE = f"""
+FOR e IN {col.PLANT_EVENTS}
+  FILTER e.plant_instance_key == @plant_key AND e.tenant_key == @tenant_key
+  FILTER e.source_deleted_at == null
+  FILTER LENGTH(@event_types) == 0 OR e.event_type IN @event_types
+  FILTER LENGTH(@origins) == 0 OR e.origin IN @origins
+  LET at = DATE_TIMESTAMP(e.occurred_at)
+  LET day_only = at % 86400000 == 0
+  FILTER @from == null OR at >= DATE_TIMESTAMP(day_only ? @from_reading : @from)
+  FILTER @to == null OR at <= DATE_TIMESTAMP(day_only ? @to_reading : @to)
+  FILTER @after_ms == null OR at < @after_ms OR (at == @after_ms AND e._key < @after_key)
+  SORT at DESC, e._key DESC
+  LIMIT @limit
+  {_ROW}
+"""
+
+#: One event, found by every segment of its path: the plant, and the garden of the plant (PS-SEC-034).
+_ONE_EVENT = f"""
+FOR e IN {col.PLANT_EVENTS}
+  FILTER e._key == @event_key AND e.plant_instance_key == @plant_key AND e.tenant_key == @tenant_key
+  FILTER e.source_deleted_at == null
+  {_ROW}
+"""
+
+_SET_LEVEL = f"""
+FOR e IN {col.PLANT_EVENTS}
+  FILTER e._key == @event_key AND e.plant_instance_key == @plant_key AND e.tenant_key == @tenant_key
+  FILTER e.source_deleted_at == null
+  UPDATE e WITH @changes IN {col.PLANT_EVENTS}
+  RETURN 1
+"""
+
+#: What a profile may show of its plant (F-44), with the time zone of the garden it stands in. Newest first only to
+#: keep the latest ones: what is shown is ordered by the day that is shown.
+_OF_PROFILE = f"""
+LET plant = DOCUMENT(CONCAT("{col.PLANT_INSTANCES}/", @plant_key))
+LET slot = plant.slot_key == null ? null : DOCUMENT(CONCAT("{col.SLOTS}/", plant.slot_key))
+LET bed_key = NOT_NULL(plant.location_key, slot.location_key)
+LET bed = bed_key == null ? null : DOCUMENT(CONCAT("{col.LOCATIONS}/", bed_key))
+LET site = bed.site_key == null ? null : DOCUMENT(CONCAT("{col.SITES}/", bed.site_key))
+RETURN {{
+  timezone: site.tenant_key == @tenant_key ? site.timezone : null,
+  events: (
+    FOR shown IN (
+    FOR e IN {col.PLANT_EVENTS}
+      FILTER e.plant_instance_key == @plant_key AND e.tenant_key == @tenant_key
+      FILTER e.source_deleted_at == null AND e.aggregated_into == null
+      LET is_retold = e.recovered_by_reconcile == true OR e.origin IN {_RETOLD}
+      LET is_told = e.event_type IN @told_types OR (@tells_own_actions AND e.released_by_own_action == true)
+      FILTER e.visibility_set_by_hand == true ? e.visibility == "{EventVisibility.PUBLIC}"
+        : is_told AND NOT is_retold AND e.waits_for_release != true
+      SORT DATE_TIMESTAMP(e.occurred_at) DESC, e._key DESC
+      LIMIT @limit
+      RETURN e
+    )
+      // After the limit: a picture is reachable exactly while the list can name its event.
+      FILTER @attachment_id == null OR @attachment_id IN shown.attachment_ids
+      RETURN shown
+  )
+}}
+"""
+
+_TITLES = f"""
+FOR entry IN {col.PLANT_DIARY_ENTRIES}
+  FILTER entry._key IN @keys AND entry.tenant_key == @tenant_key AND entry.plant_key == @plant_key
+  RETURN [entry._key, entry.title]
 """
 
 # ── Backfill and reconciliation (F-26) ───────────────────────────────────────
@@ -383,7 +512,9 @@ FOR r IN @rows
   FILTER source != null AND source._rev == r.revision
   LET actor_gone = FIRST(FOR who IN [r.changes.actor.user_key] RETURN {_IS_GONE})
   LET actor = actor_gone ? {{actor: MERGE(r.changes.actor, {_NOBODY})}} : {{}}
-  UPDATE e WITH MERGE(r.changes, actor, {{payload_version: e.payload_version + 1, updated_at: @now}})
+  LET rests = {_RESTS.format(plant="e.plant_instance_key")}
+  UPDATE e WITH MERGE(r.changes, actor, {{{_AFTER_EDIT.format(event="e")}}},
+    {{payload_version: e.payload_version + 1, updated_at: @now}})
   IN {col.PLANT_EVENTS} OPTIONS {{mergeObjects: false}}
   RETURN 1
 """
@@ -425,6 +556,15 @@ def _background(until: float) -> Any:
 
 def _rows(cursor: Any) -> list[Any]:
     return list(cast("Cursor", cursor))
+
+
+def _readable(stored: Mapping[str, Any]) -> PlantEvent | None:
+    """An event of an older payload model is left out: a stranger gets neither it nor an error."""
+    try:
+        return PlantEvent.model_validate(stored)
+    except ValidationError:
+        logger.warning("plant_event_unreadable", event_type=str(stored.get("event_type"))[:50])
+        return None
 
 
 def _limit(until: float, longest: float = MAX_STATEMENT_SECONDS) -> Any:  # the driver's stub says int
@@ -470,7 +610,9 @@ class ArangoPlantEventRepository(IPlantEventRepository):
         }
 
     @_unanswered_is_a_timeout()
-    def apply(self, plan: EventPlan, *, now: datetime, until: float) -> list[tuple[str, Exception]]:
+    def apply(
+        self, plan: EventPlan, *, now: datetime, until: float, is_shown: Callable[[IdentityRow], bool]
+    ) -> list[tuple[str, Exception]]:
         stamp = now.isoformat()
         if plan.repoints:
             repoints: list[Any] = [{"old": _ref(r.old), "new": _ref(r.new)} for r in plan.repoints]
@@ -483,7 +625,7 @@ class ArangoPlantEventRepository(IPlantEventRepository):
             self._db.aql.execute(
                 _REMOVE_SOURCE, bind_vars={"removals": removals, "now": stamp}, max_runtime=_limit(until)
             )
-        refused = self._write_drafts(plan.drafts, now, stamp, until)
+        refused = self._write_drafts(plan.drafts, now, stamp, until, is_shown)
         if plan.attributions:
             attributions: list[Any] = [
                 {"source": _ref(a.source), "origin": a.origin, "actor": a.actor.model_dump(mode="json")}
@@ -495,7 +637,12 @@ class ArangoPlantEventRepository(IPlantEventRepository):
         return refused
 
     def _write_drafts(
-        self, drafts: Sequence[EventDraft], now: datetime, stamp: str, until: float
+        self,
+        drafts: Sequence[EventDraft],
+        now: datetime,
+        stamp: str,
+        until: float,
+        is_shown: Callable[[IdentityRow], bool],
     ) -> list[tuple[str, Exception]]:
         if not drafts:
             return []
@@ -525,6 +672,7 @@ class ArangoPlantEventRepository(IPlantEventRepository):
                 writes.add(self._writes_of(draft, found, now))
             except Exception as exc:  # noqa: BLE001 - a payload its type refuses costs this source its event only
                 refused.append((draft.source.collection, exc))
+        self._release_own_actions(writes.rows, until, is_shown)
         if writes.edits:
             self._db.aql.execute(_RETYPE, bind_vars={"edits": writes.edits}, max_runtime=_limit(until))
         if writes.named:
@@ -543,6 +691,38 @@ class ArangoPlantEventRepository(IPlantEventRepository):
         if writes.rows:
             self._db.aql.execute(_WRITE, bind_vars={"rows": writes.rows, "now": stamp}, max_runtime=_limit(until))
         return refused
+
+    def _release_own_actions(
+        self, rows: Sequence[dict[str, Any]], until: float, is_shown: Callable[[IdentityRow], bool]
+    ) -> None:
+        """PS-SOC-004a: whoever records a photo or milestone while the profile is seen means it for the profile.
+
+        Decided now and for good: a profile that is seen later does not bring out what was recorded before, and a
+        photo added to an entry while nobody sees the profile takes the entry back.
+        """
+        own = [
+            row
+            for row in rows
+            if row["is_own"]
+            and (
+                row["event"]["attachment_ids"]
+                or is_photo_or_milestone(row["event"]["event_type"], row["event"]["payload"])
+            )
+        ]
+        if not own:
+            return
+        plants = {row["event"]["plant_instance_key"] for row in own}
+        shown = {
+            profile.identity.plant_instance_key
+            for profile in shared_profiles_of(self._db, plants, max_runtime=_limit(until))
+            if is_shown(profile)
+        }
+        for row in own:
+            event = row["event"]
+            row["is_own"] = event["plant_instance_key"] in shown
+            event["released_by_own_action"] = row["is_own"] and is_photo_or_milestone(
+                event["event_type"], event["payload"]
+            )
 
     @staticmethod
     def _new_places(draft: EventDraft, places: list[str]) -> list[str]:
@@ -574,7 +754,9 @@ class ArangoPlantEventRepository(IPlantEventRepository):
         if stays:
             event = self._event(draft, {"key": "-", "tenant_key": "-", "place": None}, now)
             fields = _EDITABLE if keeps_actor else (*_EDITABLE, "origin", "actor")
-            writes.in_place = [{"source": source, "changes": {name: event[name] for name in fields}}]
+            changes = {name: event[name] for name in fields}
+            # Its plants are not known here, so neither is who sees them: a photo added to it waits for its release.
+            writes.in_place = [{"source": source, "changes": changes, "is_own": False}]
         for plant in plants:
             event = self._event(draft, plant, now)
             changes = {name: event[name] for name in (*_EDITABLE, "place_key")}
@@ -584,6 +766,7 @@ class ArangoPlantEventRepository(IPlantEventRepository):
                     "changes": changes,
                     "is_edit": draft.is_edit and not stays,
                     "keeps_actor": keeps_actor,
+                    "is_own": draft.is_own_action,
                 }
             ]
         return writes
@@ -634,6 +817,87 @@ class ArangoPlantEventRepository(IPlantEventRepository):
         }
         cursor = self._db.aql.execute(_TIMELINE, bind_vars=bind_vars, max_runtime=MAX_STATEMENT_SECONDS)
         return [TimelineRow(**row) for row in cast("Cursor", cursor)]
+
+    # ── What the profile shows (F-44) ─────────────────────────────────────
+
+    def get_event(self, event_key: str, *, plant_key: str, tenant_key: str) -> TimelineRow | None:
+        bind_vars: dict[str, Any] = {"event_key": event_key, "plant_key": plant_key, "tenant_key": tenant_key}
+        cursor = self._db.aql.execute(_ONE_EVENT, bind_vars=bind_vars)
+        return next((TimelineRow(**row) for row in cast("Cursor", cursor)), None)
+
+    def set_level(
+        self,
+        event_key: str,
+        visibility: EventVisibility | None,
+        *,
+        release: EventRelease | None,
+        plant_key: str,
+        tenant_key: str,
+        now: datetime,
+    ) -> bool:
+        changes: dict[str, Any] = {
+            "visibility": visibility or EventVisibility.INTERNAL,
+            "visibility_set_by_hand": visibility is not None,
+            "updated_at": now.isoformat(),
+        }
+        bind_vars: dict[str, Any] = {
+            "event_key": event_key,
+            "plant_key": plant_key,
+            "tenant_key": tenant_key,
+            "changes": changes,
+        }
+        if release is None:
+            if visibility not in KEPT_INSIDE:
+                raise ValueError("a level above internal needs a release")
+            return bool(_rows(self._db.aql.execute(_SET_LEVEL, bind_vars=bind_vars)))
+        if release.checked_texts is not None:
+            changes["checked_texts"] = list(release.checked_texts)
+        # Exclusive, like every change of a profile: a deletion takes the releases back before this one or after it.
+        with (
+            lock_timeout_as_conflict("plant_event"),
+            stream_transaction(
+                self._db, write=(col.PLANT_EVENTS,), exclusive=(col.PLANT_IDENTITIES,), entity="plant_event"
+            ) as txn,
+        ):
+            identities = cast("StandardCollection", txn.collection(col.PLANT_IDENTITIES))
+            profile: dict[str, Any] | None = get_document(identities, release.profile_key)
+            events = cast("StandardCollection", txn.collection(col.PLANT_EVENTS))
+            event: dict[str, Any] = get_document(events, event_key) or {}
+            photos: list[str] = event.get("attachment_ids") or []
+            is_of_plant = profile is not None and profile.get("plant_instance_key") == plant_key
+            if not is_of_plant or not set(photos) <= set(release.photos):
+                raise WriteConflictError("plant_event", event_key)
+            return bool(_rows(txn.aql.execute(_SET_LEVEL, bind_vars=bind_vars)))
+
+    def list_for_profile(
+        self,
+        plant_key: str,
+        *,
+        tenant_key: str,
+        told_types: Collection[PlantEventType],
+        tells_own_actions: bool,
+        limit: int,
+        attachment_id: str | None = None,
+    ) -> ProfileEvents:
+        bind_vars: dict[str, Any] = {
+            "plant_key": plant_key,
+            "tenant_key": tenant_key,
+            "told_types": sorted(told_types),
+            "tells_own_actions": tells_own_actions,
+            "attachment_id": attachment_id,
+            "limit": limit,
+        }
+        (found,) = _rows(self._db.aql.execute(_OF_PROFILE, bind_vars=bind_vars, max_runtime=MAX_STATEMENT_SECONDS))
+        return ProfileEvents(
+            timezone=found["timezone"] or "UTC",
+            events=[event for stored in found["events"] if (event := _readable(stored)) is not None],
+        )
+
+    def titles_of_entries(self, keys: Collection[str], *, plant_key: str, tenant_key: str) -> dict[str, str]:
+        if not keys:
+            return {}
+        bind_vars: dict[str, Any] = {"keys": list(keys), "plant_key": plant_key, "tenant_key": tenant_key}
+        return {key: title for key, title in _rows(self._db.aql.execute(_TITLES, bind_vars=bind_vars)) if title}
 
     # ── Backfill and reconciliation (F-26) ────────────────────────────────
 

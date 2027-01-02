@@ -7,7 +7,7 @@ The **History** tab shows you in one place what happened to a plant: watered, fe
 ## Prerequisites
 
 - You have created at least one plant.
-- Every member of your garden can read the history, **viewers** included. **Growers** and **leads** can record a milestone and add earlier entries.
+- Every member of your garden can read the history, **viewers** included. **Growers** and **leads** can record a milestone, add earlier entries and choose who sees an entry.
 - Every plant has the tab, in [light mode](light-mode.md) too. There is nothing to switch on.
 
 ---
@@ -49,7 +49,7 @@ Entries added this way carry the date on which it happened and the origin **Adde
 | Symbol and text | What happened, with details such as leaf length or harvest amount where there are any |
 | Date | How long ago it was, for example “3 days ago”. Point at it with the mouse, press and hold it, or reach it with the Tab key to see the exact time. If only the day is known, you see only the date. The period filter then goes by that day, whatever time zone you are in. |
 | Origin | Who or what caused the entry (see below) |
-| Lock and “Not shown” | The entry can only be seen inside your garden |
+| “On the profile” or “Not shown” | Whether others see the entry on the plant's [profile](plant-profiles.md) (see [Who sees an entry?](#who-sees-an-entry)) |
 | Link | Leads to the source, for example the diary or the watering log entry. It is missing when the source is gone or has no page of its own. |
 
 If you delete the source, its entry disappears from the history as well.
@@ -67,6 +67,27 @@ When the same thing happens several times within 24 hours, the entries share one
 
 ---
 
+## Who sees an entry? {#who-sees-an-entry}
+
+If the plant has a [profile](plant-profiles.md), you can show or hide each entry on its own: <!-- REQ-055 PS-EVT-005, F-44 -->
+
+1. Tap **Not shown** or **On the profile** in the row.
+2. Choose:
+    - **Follow the rules** — what you set in the **Profile** tab under [What should the plant tell?](plant-profiles.md#what-to-tell) applies.
+    - **Show on the profile** — the entry appears with its day and photos for everybody who may see the profile.
+    - **Only in this garden** — the entry stays in the garden, even if the rules say something else.
+3. Choose **Save**.
+
+Below the row it says whether the entry follows the rules or was chosen on its own. If it cannot be seen although it is released or its rule would show it, the reason is given there:
+
+- **At the moment only your garden sees the profile.** The entry appears as soon as others may see the profile.
+- **Waiting for its release.** The entry or something in it was added while the profile was paused, blocked or an archive. It does not appear by itself under the rules either; choose **Show on the profile**.
+- **The day would reveal what the profile does not show.** This concerns planting, removal and propagation, if your profile does not show since when the plant has been here or how long it lived.
+
+Entries added later never appear by themselves, but you can release them one by one. A release covers the photos the entry had: when a photo is added, you release it again. If you also release a title or picture text that looks like an address or a name, Kamerplanter asks you.
+
+---
+
 ## Filtering
 
 Tap a kind such as **Watered** or **Photo** to see only those entries. You can choose several. **More filters** holds the other kinds, the origin and a period. **Reset filters** shows everything again.
@@ -75,7 +96,7 @@ Tap a kind such as **Watered** or **Photo** to see only those entries. You can c
 
 ## Recording a milestone
 
-**Record a milestone** is for a special event, such as the first new leaf. Kamerplanter creates a diary entry of the type milestone for it; you then find it in the history and in the [diary](plant-diary.md), where you can change or delete it. A removed plant does not have the button.
+**Record a milestone** is for a special event, such as the first new leaf. Kamerplanter creates a diary entry of the type milestone for it; you then find it in the history and in the [diary](plant-diary.md), where you can change or delete it. If the plant's profile is shared, the milestone is usually on it at once, unless you have [turned that off](plant-profiles.md#what-to-tell). A removed plant does not have the button.
 
 ---
 

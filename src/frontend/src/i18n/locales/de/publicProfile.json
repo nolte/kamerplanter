@@ -17,6 +17,29 @@
       "links": "Links",
       "linkHint": "öffnet eine fremde Seite in einem neuen Tab",
       "madeWith": "Erstellt mit Kamerplanter",
+      "events": {
+        "title": "Verlauf",
+        "loading": "Einträge werden geladen",
+        "empty": "Hier ist noch kein Eintrag zu sehen.",
+        "failed": "Die Einträge konnten gerade nicht geladen werden.",
+        "failedMore": "Ältere Einträge konnten gerade nicht geladen werden.",
+        "failedReload": "Die Einträge konnten gerade nicht geladen werden. Lade die Seite neu.",
+        "more": "Ältere laden",
+        "end": "Mehr Einträge gibt es hier nicht.",
+        "automatic": "automatisch",
+        "enlarge": "größer, in einem neuen Tab",
+        "measured": {
+          "height_cm": "Höhe {{value}}",
+          "leaf_length_cm": "Blattlänge {{value}}",
+          "stem_diameter_mm": "Stängel {{value}}",
+          "leaf_count": "Blätter: {{value}}",
+          "count": "Anzahl: {{value}}"
+        },
+        "role": {
+          "parent": "als Mutterpflanze",
+          "child": "als Nachkomme"
+        }
+      },
       "notFound": {
         "title": "Kein Profil zu sehen",
         "message": "Dieses Profil gibt es nicht oder es ist nicht öffentlich.",

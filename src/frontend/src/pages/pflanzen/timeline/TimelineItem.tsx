@@ -8,17 +8,25 @@ import CardContent from '@mui/material/CardContent';
 import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 import { visuallyHidden } from '@mui/utils';
-import LockIcon from '@mui/icons-material/Lock';
 import type { PlantTimelineEvent } from '@/api/types';
 import { formatEventTime, formatRelativeTime } from '@/utils/relativeTime';
 import { eventDetails, eventOriginText, eventSourceLink, eventText, type TimelineGroup } from './timelineEvents';
 import { EVENT_ICONS, ORIGIN_ICONS } from './timelineIcons';
+import TimelineStatus from './TimelineStatus';
 
 /** A card longer than this shows the newest ones and a button for the rest. */
 const SHOWN_IN_GROUP = 3;
 
 /** One event: what, when, from whom, who may see it, and the way to its record (PS-UX-010). */
-function TimelineRow({ event, withIcon }: { event: PlantTimelineEvent; withIcon: boolean }) {
+function TimelineRow({
+  event,
+  withIcon,
+  onChoose,
+}: {
+  event: PlantTimelineEvent;
+  withIcon: boolean;
+  onChoose?: (event: PlantTimelineEvent) => void;
+}) {
   const { t } = useTranslation();
   const EventIcon = EVENT_ICONS[event.event_type];
   const OriginIcon = ORIGIN_ICONS[event.origin];
@@ -30,7 +38,6 @@ function TimelineRow({ event, withIcon }: { event: PlantTimelineEvent; withIcon:
     event.origin === 'unknown'
       ? t('pages.plantTimeline.originUnknownHint')
       : t('pages.plantTimeline.origin', { origin: t(`enums.eventOrigin.${event.origin}`) });
-  const whoSees = t('pages.plantTimeline.whoSees', { who: t(`enums.eventVisibility.${event.visibility}`) });
 
   return (
     <Box
@@ -86,20 +93,7 @@ function TimelineRow({ event, withIcon }: { event: PlantTimelineEvent; withIcon:
               </Typography>
             </Box>
           </Tooltip>
-          {/* Nothing is ever shown outside the garden before the plant profile (R-24) exists. */}
-          <Tooltip title={whoSees} describeChild>
-            <Box
-              component="span"
-              sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5 }}
-              data-testid={`timeline-status-${event.key}`}
-            >
-              <LockIcon fontSize="small" aria-hidden />
-              <Typography component="span" variant="caption">
-                {t('pages.plantTimeline.notShown')}
-                <Box component="span" sx={visuallyHidden}>{` (${whoSees})`}</Box>
-              </Typography>
-            </Box>
-          </Tooltip>
+          <TimelineStatus event={event} what={`${text}, ${absolute}`} onChoose={onChoose} />
           {link && (
             <Button
               component={RouterLink}
@@ -119,7 +113,14 @@ function TimelineRow({ event, withIcon }: { event: PlantTimelineEvent; withIcon:
 }
 
 /** The card of one event, or of several of a kind within 24 hours (PS-EVT-004). */
-export default function TimelineItem({ group }: { group: TimelineGroup }) {
+export default function TimelineItem({
+  group,
+  onChoose,
+}: {
+  group: TimelineGroup;
+  /** Opens the choice who may see an event; absent where there is none. */
+  onChoose?: (event: PlantTimelineEvent) => void;
+}) {
   const { t } = useTranslation();
   const [expanded, setExpanded] = useState(false);
   const listId = useId();
@@ -150,7 +151,7 @@ export default function TimelineItem({ group }: { group: TimelineGroup }) {
         )}
         <Box component="ul" id={listId} sx={{ m: 0, p: 0, listStyle: 'none', pl: isGroup ? { sm: 4.5 } : 0 }}>
           {shown.map((event) => (
-            <TimelineRow key={event.key} event={event} withIcon={!isGroup} />
+            <TimelineRow key={event.key} event={event} withIcon={!isGroup} onChoose={onChoose} />
           ))}
         </Box>
         {hidden > 0 && (

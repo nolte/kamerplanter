@@ -633,7 +633,8 @@ def test_every_no_to_an_address_that_was_made_costs_the_same_reads(db, pictures,
         db.collection(collection).replace(before, check_rev=False)
     assert pictures.visitor().get(shown).status_code == 200
     expected = costs["no such profile"]
-    assert len(expected) == 1 and expected[0][-1]
+    # The profile, and the events that might show the photo (F-44): asked whatever the first one says.
+    assert len(expected) == 2 and all(cost[-1] for cost in expected)
     assert {why: cost for why, cost in costs.items() if cost != expected} == {}
 
 

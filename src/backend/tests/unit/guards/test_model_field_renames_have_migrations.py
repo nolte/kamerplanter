@@ -172,6 +172,10 @@ _CLASSIFIED: dict[tuple[str, str, str], _MigratedBy | _NoStoredDocuments] = {
     ("calendar.py", "CalendarFeed", "token"): _MigratedBy("0090"),
     # #2976 — the raw account key moved to ``author_user_key`` (R6 shape); v0114 moves it and unsets ``author``.
     ("propagation.py", "RootingProtocol", "author"): _MigratedBy("0114"),
+    ("plant_timeline.py", "TimelineEntry", "visibility"): _NoStoredDocuments(
+        "One line of an answer, built per request by PlantTimelineService since b7647db2d and never written; F-44 "
+        "(#2141) says it in `standing`. The stored PlantEvent keeps its field `visibility`."
+    ),
     ("calendar.py", "CalendarEventsQuery", "site_key"): _NoStoredDocuments(
         "A query object built per request and handed to the aggregation engine; never written to "
         "any collection. Removed in the #2226 review (SEC-003) that followed 31329837d, together with the "

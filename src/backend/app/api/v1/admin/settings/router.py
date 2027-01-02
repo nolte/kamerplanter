@@ -397,7 +397,9 @@ async def test_storage_connection(
 
     ready = bool(status.get("ready"))
     if backend == "local-fs":
-        message = "Storage path is writable." if ready else "Storage path is not writable."
+        message = (
+            "Storage path is writable." if ready else "Storage path is not writable, or no volume is mounted there."
+        )
         return StorageTestResponse(success=ready, backend=backend, message=message, writable=ready)
     message = "Bucket is reachable." if ready else "Bucket is not reachable."
     return StorageTestResponse(success=ready, backend=backend, message=message, bucket_reachable=ready)

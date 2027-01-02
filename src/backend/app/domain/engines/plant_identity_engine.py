@@ -5,20 +5,23 @@ from __future__ import annotations
 import re
 import secrets
 import unicodedata
-from collections.abc import Collection, Iterable, Iterator, Mapping
+from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 from datetime import datetime, timedelta
 from typing import Any
 
 from app.common.enums import (
+    EventMode,
     IdentityStatus,
     IdentityStatusReason,
     IdentityVisibility,
     OldSlugMode,
+    PlantEventType,
     ProfileBlockReason,
     ProfileReleaseReason,
     SlugEntryMode,
     SocialActorKind,
     SocialAuditAction,
+    TextHint,
     VisibilityRestriction,
 )
 from app.common.exceptions import (
@@ -28,20 +31,27 @@ from app.common.exceptions import (
     IdentitySlugInvalidError,
     IdentitySlugReservedError,
     IdentitySlugTakenError,
+    PolicyFieldNotDisclosableError,
+    PolicyUnknownEventTypeError,
+    WriteConflictError,
 )
 from app.common.locale import DEFAULT_LOCALE
 from app.common.request_context import current_request_id
 from app.common.text import LOOKALIKES, shows_something, without_hidden_characters
 from app.domain.engines.tenant_engine import TenantEngine
+from app.domain.models.event_policy import DEFAULT_POLICY, EventPolicy, EventRule
+from app.domain.models.plant_event import disclosable_fields
 from app.domain.models.plant_identity import (
     DISPLAY_NAME_MAX_LENGTH,
     LANGUAGE_MAX_LENGTH,
     LANGUAGE_PATTERN,
+    OWN_NAME_FIELDS,
     PHOTO_FIELDS,
     SLUG_MAX_LENGTH,
     SLUG_MIN_LENGTH,
     SLUG_PATTERN,
     IdentityChange,
+    IdentityRow,
     PlantIdentity,
     SlugHistoryEntry,
     SocialActor,
@@ -49,6 +59,7 @@ from app.domain.models.plant_identity import (
     SocialAuditEvent,
     SocialAuditSubject,
 )
+from app.domain.models.public_projection import ProjectionSource
 
 #: PS-PI-011, PS-PI-016, §9.5.
 REDIRECT_DAYS = 365
@@ -306,6 +317,44 @@ class PlantIdentityEngine:
         return IdentityChange(cls._with(identity, values), SocialAuditAction.IDENTITY_CHANGED, details)
 
     @classmethod
+    def change_policy(cls, identity: PlantIdentity, policy: EventPolicy, *, base_revision: int) -> IdentityChange:
+        """Another set of rules. The audit names the kinds of event whose rule differs.
+
+        Raises:
+            WriteConflictError: the rules are no longer those of ``base_revision``.
+        """
+        cls._require_kept(identity)
+        if identity.policy_revision != base_revision:
+            raise WriteConflictError("PlantIdentity", "the rules were changed since they were read")
+        before = identity.event_policy
+        changed = [kind.value for kind, rule in policy.rules.items() if before.rules[kind] != rule]
+        if before.show_own_actions_immediately != policy.show_own_actions_immediately:
+            changed.append("show_own_actions_immediately")
+        stored = None if policy == DEFAULT_POLICY else policy
+        details = SocialAuditDetails(fields=changed) if changed else None
+        revision = base_revision + 1 if changed else base_revision
+        fields = {"policy": stored, "policy_revision": revision}
+        return IdentityChange(cls._with(identity, fields), SocialAuditAction.POLICY_CHANGED, details)
+
+    @staticmethod
+    def policy_of(
+        rules: Mapping[str, tuple[EventMode, Sequence[str]]], *, show_own_actions_immediately: bool
+    ) -> EventPolicy:
+        """The policy somebody sent; the errors name what the model only refuses."""
+        for name, (_, disclose) in rules.items():
+            if name not in PlantEventType:
+                raise PolicyUnknownEventTypeError(name)
+            for field in sorted(set(disclose) - disclosable_fields(PlantEventType(name))):
+                raise PolicyFieldNotDisclosableError(name, field)
+        return EventPolicy(
+            rules={
+                PlantEventType(name): EventRule(mode=mode, disclose=list(disclose))
+                for name, (mode, disclose) in rules.items()
+            },
+            show_own_actions_immediately=show_own_actions_immediately,
+        )
+
+    @classmethod
     def without_photos(cls, identity: PlantIdentity, gone: Collection[str]) -> IdentityChange:
         """The photos in ``gone`` are photos of the plant no longer: the profile lets go of them (F-41)."""
         emptied = {name: None for name in PHOTO_FIELDS if getattr(identity, name) in gone}
@@ -343,6 +392,30 @@ class PlantIdentityEngine:
         if not allow_regulated and cls.is_regulated(scientific_name, other_names):
             return VisibilityRestriction.REGULATED_SPECIES
         return None if public_profiles_enabled else VisibilityRestriction.PUBLIC_PROFILES_DISABLED
+
+    @classmethod
+    def standing(cls, row: IdentityRow, *, period: str | None, allow_regulated: bool) -> VisibilityRestriction | None:
+        """What keeps the profile from being shown at its level in the ``period`` of the operator's switch."""
+        restriction = cls.restriction(
+            row.scientific_name,
+            row.other_names,
+            allow_regulated=allow_regulated,
+            public_profiles_enabled=period is not None,
+        )
+        if restriction is not None:
+            return restriction
+        is_confirmed = cls.confirmed_level(row.identity, period) == row.identity.visibility
+        return None if is_confirmed else VisibilityRestriction.NOT_CONFIRMED
+
+    @classmethod
+    def decisive(cls, row: IdentityRow, *, period: str | None, allow_regulated: bool) -> ProjectionSource:
+        """What decides whether the profile is shown, without anything that is shown."""
+        restriction = cls.standing(row, period=period, allow_regulated=allow_regulated)
+        return ProjectionSource(
+            row.identity,
+            visibility=cls.effective_visibility(row.identity, restriction),
+            is_regulated=restriction == VisibilityRestriction.REGULATED_SPECIES,
+        )
 
     @staticmethod
     def effective_visibility(identity: PlantIdentity, restriction: VisibilityRestriction | None) -> IdentityVisibility:
@@ -451,8 +524,15 @@ class PlantIdentityEngine:
     # ── Life ──────────────────────────────────────────────────────────
 
     @classmethod
-    def created(cls, identity: PlantIdentity, *, plant_blocked: bool) -> IdentityChange:
-        """A new profile. That of a plant whose deleted profile the platform had blocked starts blocked."""
+    def created(
+        cls, identity: PlantIdentity, *, plant_blocked: bool, held_texts: Collection[str] = ()
+    ) -> IdentityChange:
+        """A new profile. That of a plant whose deleted profile the platform had blocked starts blocked.
+
+        ``held_texts``: what the deleted ones of the plant held. The rules start at a random revision, so that a page
+        opened for a deleted profile cannot write over them.
+        """
+        identity = cls._with(identity, {"policy_revision": secrets.randbelow(2**31), "held_texts": sorted(held_texts)})
         details = SocialAuditDetails()
         if plant_blocked:
             details.to_status, details.reason = IdentityStatus.SUSPENDED, IdentityStatusReason.OPERATOR
@@ -511,11 +591,21 @@ class PlantIdentityEngine:
             status=IdentityStatus.DELETED,
             status_reason=IdentityStatusReason.OPERATOR if blocked else None,
             deleted_at=now,
+            held_texts=cls._names_to_ask_about(identity),
         )
         reason = IdentityStatusReason.PLANT_REMOVED if plant_removed else IdentityStatusReason.USER
         return IdentityChange(
             left, SocialAuditAction.IDENTITY_DELETED, SocialAuditDetails(from_status=identity.status, reason=reason)
         )
+
+    @staticmethod
+    def _names_to_ask_about(identity: PlantIdentity) -> list[str]:
+        """Of the own names, which the next profile of the plant shows again; its other texts are new.
+
+        The confirmations end here. Which name one was about is not stored, so the next profile asks about each.
+        """
+        is_answered = f"{TextHint.PERSON_NAME}:" in " ".join(identity.checked_names)
+        return [name for name in OWN_NAME_FIELDS if is_answered or name in identity.held_texts]
 
     # ── Archive of a garden ───────────────────────────────────────────
 
@@ -639,6 +729,7 @@ _IMPORTED = (
     "personality_preset",
     "show_year_review",
     "show_before_after",
+    "policy",
     "status",
     "created_by",
 )

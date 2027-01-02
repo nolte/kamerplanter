@@ -1,4 +1,5 @@
-"""E2E tests for REQ-055 §25.2-§25.4 — the "Profil" tab of a plant, from "no profile yet" to the shared link (F-43).
+"""E2E tests for REQ-055 §25.2-§25.4 — the "Profil" tab of a plant: from "no profile yet" to the shared link (F-43), and
+what the profile tells (F-44).
 
 Spec-TC Mapping (test TC -> spec/e2e-testcases/TC-REQ-055.md):
   TC-055-001  ->  TC-055-001  Leerer Zustand „Gib Mona ein Profil" mit Beispielkarte und Bestand
@@ -18,6 +19,11 @@ Spec-TC Mapping (test TC -> spec/e2e-testcases/TC-REQ-055.md):
                   partial: no Mastodon part before Sprint 18; the grower's case is a vitest
   TC-055-021  ->  TC-055-021  Cannabis — Stufen „Link" und „auffindbar" gesperrt
                   partial: no Mastodon part before Sprint 18
+  TC-055-048  ->  TC-055-048  Ein einzelnes Ereignis freigeben und zurücknehmen
+                  partial: the entry added later is covered by the integration suite and a vitest
+  TC-055-049  ->  TC-055-049  Regeln je Art von Ereignis: eigenes Foto sofort, Schalter, Regel, Standard
+                  partial: one grower; an address in a title is asked about like a name, and the name of another
+                  person is covered by the integration suite
 
 Every case has a plant of its own. The public page reads no session (test_req055_public_profile.py opens it without
 one), so these cases open it in the browser that created it.
@@ -34,7 +40,12 @@ from selenium.webdriver.remote.webdriver import WebDriver
 
 from ._auth_helpers import own_account
 from ._garden_plan_helpers import species, tenant_request, unique_tag, utc_today
-from .pages import PlantPhotoGalleryPage, PlantProfilePage, PublicPlantPage
+from .pages import (
+    PlantPhotoGalleryPage,
+    PlantProfilePage,
+    PlantTimelinePage,
+    PublicPlantPage,
+)
 
 _FIXTURES = Path(__file__).parent / "fixtures"
 # Two files: the same bytes again are the same photo to the server, and the gallery would not grow.
@@ -47,6 +58,11 @@ PHOTO_HINT = (
     "Auf deinen Fotos können Fenster, Straßenschilder oder Personen zu sehen sein. "
     "Schau kurz drüber."
 )
+NEVER_SEEN = (
+    "Das sehen sie nie: Sensorwerte, wie viel du gießt oder düngst, welche Mittel du nimmst "
+    "und den Text deiner Tagebucheinträge."
+)
+OWN_ACTIONS = "Neue Fotos und Meilensteine stehen meist sofort auf einem geteilten Profil"
 OWN_WORDS = "Dein Name und dein Wohnort stehen nur drin, wenn du sie selbst einträgst."
 #: PS-ACC-078. The texts themselves are guarded in profileVocabulary.test.ts; here it is the page as a whole.
 FORBIDDEN = ("Mastodon", "Provider", "Policy", "Slug", "Allowlist", "unlisted", "Identität")
@@ -60,6 +76,11 @@ def profile(browser: WebDriver, base_url: str) -> PlantProfilePage:
 @pytest.fixture
 def visitor(browser: WebDriver, base_url: str) -> PublicPlantPage:
     return PublicPlantPage(browser, base_url)
+
+
+@pytest.fixture
+def timeline(browser: WebDriver, base_url: str) -> PlantTimelinePage:
+    return PlantTimelinePage(browser, base_url)
 
 
 @pytest.fixture
@@ -184,7 +205,7 @@ def test_tc_055_001_a_plant_without_a_profile_says_what_one_is(
     profile.press("what-others-see")
     explained = profile.part("who-sees-what").text
     screenshot("055_001_01_empty", "Tab Profil ohne Profil")
-    assert "Das sehen sie nie: Sensorwerte, Dünger, Notizen." in explained
+    assert NEVER_SEEN in explained
     assert OWN_WORDS in explained
     _assert_everyday_words(profile, "the empty tab")
 
@@ -223,7 +244,8 @@ def test_tc_055_002_three_steps_lead_to_the_copied_link(
     screenshot("055_002_02_level", "Schritt 2: Wer darf das sehen?")
     assert PHOTO_HINT in step
     assert "Den Link finden Suchmaschinen nicht." in step
-    assert "Das sehen sie nie: Sensorwerte, Dünger, Notizen." in step
+    assert NEVER_SEEN in step
+    assert OWN_ACTIONS in step, "F-44: what appears at once is said where the level is chosen"
     assert OWN_WORDS in step
     _assert_everyday_words(profile, "step 2")
 
@@ -503,6 +525,7 @@ def test_tc_055_020_deleting_a_profile_needs_its_address(
     profile.more("delete")
     dialog = profile.part("delete-dialog").text
     assert "Die Pflanze, ihre Fotos und ihr Verlauf bleiben." in dialog
+    assert "Was im Verlauf freigegeben ist, ist es danach nicht mehr." in dialog
     assert profile.part("delete-hide-instead").is_displayed()
     if app_mode == "full":
         profile.type_password(seed["password"])
@@ -541,3 +564,174 @@ def test_tc_055_021_a_cannabis_plant_stays_in_the_garden(
     profile.to_preview()
     profile.press("publish")
     profile.wait_for_level(INTERNAL)
+
+
+def _water(base_url: str, seed: dict, plant_key: str) -> str:
+    """Water the plant; the key of the event the timeline has for it."""
+    _call(
+        base_url,
+        seed,
+        "POST",
+        "/watering-logs",
+        {"plant_keys": [plant_key], "volume_liters": 0.5},
+        expect=201,
+    )
+    page = _call(
+        base_url, seed, "GET", f"/plant-instances/{plant_key}/timeline?event_types=watered"
+    )
+    assert len(page["items"]) == 1, f"one watering must be recorded, the API lists {page['items']}"
+    return page["items"][0]["key"]
+
+
+def test_tc_055_048_one_event_is_released_and_taken_back(
+    visitor: PublicPlantPage,
+    timeline: PlantTimelinePage,
+    shared_plant: Callable[[str], tuple[str, str, str]],
+    base_url: str,
+    e2e_seed_data: dict,
+    screenshot,
+) -> None:
+    """TC-055-048 — the watering is on the page behind the link once it is released, and gone when taken back."""
+    key, _name, slug = shared_plant("public")
+    event = _water(base_url, e2e_seed_data, key)
+    visitor.require_branch(visitor.open(slug), "content", "shared profile")
+    assert visitor.events() == [], "TC-055-048: a watering does not appear by itself"
+
+    timeline.open(key)
+    timeline.wait_for_status(event, "Nicht gezeigt")
+    timeline.choose_who_sees(event, "public")
+    timeline.wait_for_status(event, "Auf dem Profil")
+    screenshot("055_048_01_released", "Verlauf: Gießen ist auf dem Profil")
+    visitor.open(slug)
+    shown = visitor.events()
+    screenshot("055_048_02_public", "Öffentliche Seite mit dem Ereignis")
+    assert len(shown) == 1 and "Gegossen." in shown[0], f"TC-055-048: the page shows {shown}"
+    assert "0,5" not in shown[0], "TC-055-048: the amount is never shown"
+
+    timeline.open(key)
+    timeline.choose_who_sees(event, "internal")
+    timeline.wait_for_status(event, "Nicht gezeigt")
+    visitor.open(slug)
+    assert visitor.events() == [], "TC-055-048: the event was taken back"
+
+    timeline.open(key)
+    timeline.choose_who_sees(event, "public")
+    timeline.wait_for_status(event, "Auf dem Profil")
+    _call(
+        base_url,
+        e2e_seed_data,
+        "PUT",
+        f"/plant-instances/{key}/identity/visibility",
+        {"visibility": "internal"},
+    )
+    timeline.open(key)
+    timeline.wait_for_status(event, "Nicht gezeigt")
+    assert "zurzeit sieht nur dein Garten das Profil" in timeline.item(event).text, (
+        "TC-055-048: the choice stays, and the row says why nobody sees the event"
+    )
+
+
+def test_tc_055_049_own_photos_appear_at_once_until_that_is_switched_off(
+    profile: PlantProfilePage,
+    visitor: PublicPlantPage,
+    gallery: PlantPhotoGalleryPage,
+    shared_plant: Callable[[str], tuple[str, str, str]],
+    screenshot,
+) -> None:
+    """TC-055-049 — an own photo is on the shared profile at once, and not once the switch is off."""
+    key, name, slug = shared_plant("public")
+    _upload(gallery, key, 1)
+    visitor.open(slug)
+    shown = visitor.events()
+    screenshot("055_049_01_own_photo", "Eigenes Foto steht sofort auf dem Profil")
+    assert len(shown) == 1 and "Ein neues Foto." in shown[0], f"TC-055-049: the page shows {shown}"
+    assert visitor.event_photo_texts() == [f"Foto von {name}, Basilikum"]
+
+    profile.require_branch(profile.open(key), "content", "plant with a profile")
+    profile.set_own_actions(False)
+    _upload(gallery, key, 2)
+    visitor.open(slug)
+    assert visitor.events() == [], "TC-055-049: with the switch off a photo follows its rule"
+
+
+def test_tc_055_049_a_rule_shows_a_kind_of_event_and_the_default_takes_it_back(
+    profile: PlantProfilePage,
+    visitor: PublicPlantPage,
+    shared_plant: Callable[[str], tuple[str, str, str]],
+    base_url: str,
+    e2e_seed_data: dict,
+    screenshot,
+) -> None:
+    """TC-055-049 — "Gleich erzählen" for watering shows it, in the preview too; the default hides it again."""
+    key, name, slug = shared_plant("public")
+    _water(base_url, e2e_seed_data, key)
+    profile.require_branch(profile.open(key), "content", "plant with a profile")
+    assert f"Was soll {name} erzählen?" in profile.text()
+    assert "Einmal pro Woche" not in profile.text(), "TC-055-049: not offered before F-51"
+    profile.answer("watering", "auto")
+    profile.wait_for_preview_events(1)
+    screenshot("055_049_02_rule", "Regel für das Gießen und die Vorschau")
+    assert profile.fits_the_screen(), "TC-055-049: the questions must not scroll sideways"
+    _assert_everyday_words(profile, "what the plant tells")
+    visitor.open(slug)
+    shown = visitor.events()
+    assert len(shown) == 1 and "Gegossen." in shown[0], f"TC-055-049: the page shows {shown}"
+
+    profile.open(key)
+    profile.restore_default_rules()
+    profile.wait_for_preview_events(0)
+    visitor.open(slug)
+    assert visitor.events() == []
+
+
+def test_tc_055_049_a_title_with_an_address_is_asked_about_before_others_read_it(
+    visitor: PublicPlantPage,
+    timeline: PlantTimelinePage,
+    shared_plant: Callable[[str], tuple[str, str, str]],
+    base_url: str,
+    e2e_seed_data: dict,
+    screenshot,
+) -> None:
+    """TC-055-049 — the title "Ostweg 3" is missing on the page until somebody confirms it for this event."""
+    key, _name, slug = shared_plant("public")
+    path = f"/plant-instances/{key}"
+    rules = _call(base_url, e2e_seed_data, "GET", f"{path}/identity/policy")
+    rules["rules"]["new_leaf"]["disclose"] = ["title"]
+    _call(
+        base_url,
+        e2e_seed_data,
+        "PUT",
+        f"{path}/identity/policy",
+        {
+            "rules": rules["rules"],
+            "show_own_actions_immediately": True,
+            "base_revision": rules["revision"],
+        },
+    )
+    _call(
+        base_url,
+        e2e_seed_data,
+        "POST",
+        f"{path}/diary",
+        {
+            "entry_type": "milestone",
+            "milestone_kind": "new_leaf",
+            "title": "Ostweg 3",
+            "text": "Am Fenster.",
+        },
+        expect=201,
+    )
+    events = _call(base_url, e2e_seed_data, "GET", f"{path}/timeline?event_types=new_leaf")["items"]
+    assert len(events) == 1, f"one new leaf must be recorded, the API lists {events}"
+    visitor.open(slug)
+    shown = visitor.events()
+    assert len(shown) == 1 and "Ein neues Blatt." in shown[0], f"TC-055-049: the page shows {shown}"
+    assert "Ostweg" not in shown[0], "TC-055-049: nobody confirmed the title yet"
+
+    timeline.open(key)
+    timeline.choose_who_sees(events[0]["key"], "public", confirms_texts=True)
+    screenshot("055_049_03_title", "Titel mit Adresse bestätigt")
+    visitor.open(slug)
+    shown = visitor.events()
+    assert len(shown) == 1 and "Ostweg 3" in shown[0], f"TC-055-049: the page shows {shown}"
+    assert "Am Fenster" not in shown[0], "TC-055-049: the text of the diary is never shown"

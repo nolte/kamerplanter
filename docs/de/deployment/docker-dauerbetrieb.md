@@ -190,6 +190,7 @@ Die Daten von Kamerplanter liegen in diesen Docker Volumes:
 - `attachments_data` — Deine Fotos und andere Anhänge
 - `valkey_data` — Cache und Aufgaben-Warteschlange (nicht kritisch, wird automatisch neu aufgebaut)
 - `timescaledb_data` — Sensorverlauf, nur wenn du TimescaleDB eingeschaltet hast. Sichere ihn mit `pg_dump`
+- `vectordb_data` und `ollama_models` — Wissensindex und Sprachmodelle, nur mit eingeschalteten KI-Funktionen (nicht kritisch, lassen sich neu aufbauen und herunterladen)
 
 ### Sicherung erstellen
 

@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, it } from 'vitest';
 import i18n from 'i18next';
 import PlantIdentityTab from '@/pages/pflanzen/profile/PlantIdentityTab';
 import { renderWithProviders } from '@/test/helpers';
-import { identity, serveProfile, START, storeAs } from '../pages/plantProfile/profileServer';
+import { identity, policy, publicEvent, serveProfile, START, storeAs } from '../pages/plantProfile/profileServer';
 import { expectNoA11yViolations } from './expectNoA11yViolations';
 
 /** F-43 — axe over the tab "Profil": empty, each step, the card with everything open, and its dialogs. */
@@ -44,6 +44,27 @@ describe('Accessibility — the profile of a plant', () => {
     await screen.findByTestId('identity-level-restricted');
     await expectNoA11yViolations(container, { minElements: 15 });
   });
+
+  it('has none with every rule and its details open, for those who change them and those who read', async () => {
+    for (const role of ['grower', 'viewer'] as const) {
+      const world = serveProfile({
+        stored: identity({ visibility: 'unlisted', effective_visibility: 'unlisted' }),
+        policy: policy({ flower: 'auto' }),
+      });
+      world.eventPages = [[{ event: publicEvent('a'), event_key: 'k', member_photo_urls: [] }], []];
+      const user = userEvent.setup();
+      const { container } = renderWithProviders(<PlantIdentityTab plantInstanceKey="plant-1" />, {
+        store: storeAs(role),
+      });
+      await screen.findByTestId('public-event-a');
+      await user.click(await screen.findByTestId('policy-more'));
+      await user.click(
+        within(await screen.findByTestId('policy-row-new_leaf')).getByTestId('policy-details'),
+      );
+      await expectNoA11yViolations(container, { minElements: 80 });
+      cleanup();
+    }
+  }, 60_000);
 
   it('has none on the card and in its dialogs', async () => {
     serveProfile({

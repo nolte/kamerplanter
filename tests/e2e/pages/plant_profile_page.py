@@ -1,4 +1,4 @@
-"""Page object for the "Profil" tab of a plant (REQ-055 §25.2-§25.4, F-43)."""
+"""Page object for the "Profil" tab of a plant (REQ-055 §25.2-§25.4, F-43, F-44)."""
 
 from __future__ import annotations
 
@@ -36,6 +36,18 @@ class PlantProfilePage(BasePage):
     LINK_FIELD = (By.CSS_SELECTOR, "[data-testid='identity-link-url'] input")
     CONFIRM_DIALOG = (By.CSS_SELECTOR, "[data-testid='confirm-dialog']")
     CONFIRM = (By.CSS_SELECTOR, "[data-testid='confirm-dialog-confirm']")
+    OWN_ACTIONS = (By.CSS_SELECTOR, "[data-testid='policy-own-actions'] input")
+    RULES_SAVED = (By.CSS_SELECTOR, "[data-testid='policy-saving']")
+    MORE_RULES = (By.CSS_SELECTOR, "[data-testid='policy-more']")
+    DEFAULT_RULES = (By.CSS_SELECTOR, "[data-testid='policy-reset']")
+    PREVIEW_EVENTS = (
+        By.CSS_SELECTOR,
+        "[data-testid='identity-preview'] [data-testid^='public-event-']",
+    )
+    PREVIEW_EVENTS_EMPTY = (
+        By.CSS_SELECTOR,
+        "[data-testid='identity-preview'] [data-testid='public-events-empty']",
+    )
     DETAIL_PAGE = (By.CSS_SELECTOR, "[data-testid='plant-instance-detail-page']")
     COVER_IN_NUDGE = (
         By.CSS_SELECTOR,
@@ -198,3 +210,43 @@ class PlantProfilePage(BasePage):
         pasted = field.get_attribute("value") or ""
         self.driver.execute_script("arguments[0].remove()", field)
         return pasted
+
+    # -- What the profile tells ------------------------------------------------
+
+    def _wait_until_rules_are_saved(self) -> None:
+        self.poll().until(
+            lambda _d: self.wait_for_element(self.RULES_SAVED).text.strip() == "Gespeichert.",
+            "the rules were not saved",
+        )
+
+    def set_own_actions(self, is_on: bool) -> None:
+        """Whether own photos and milestones appear at once. Every change is saved by itself."""
+        switch = self.wait_for_element(self.OWN_ACTIONS)
+        if switch.is_selected() == is_on:
+            return
+        self.scroll_and_click(switch, locator=self.OWN_ACTIONS)
+        self._wait_until_rules_are_saved()
+
+    def answer(self, question: str, mode: str) -> None:
+        """Answer one of the three questions with ``none``, ``review`` or ``auto``."""
+        locator = (
+            By.CSS_SELECTOR,
+            f"[data-testid='policy-simple-{question}'] [data-testid='policy-mode-{mode}']",
+        )
+        self.scroll_and_click(self.wait_for_element_clickable(locator), locator=locator)
+        self._wait_until_rules_are_saved()
+
+    def restore_default_rules(self) -> None:
+        for locator in (self.MORE_RULES, self.DEFAULT_RULES):
+            self.scroll_and_click(self.wait_for_element_clickable(locator), locator=locator)
+        self.confirm()
+        self._wait_until_rules_are_saved()
+
+    def wait_for_preview_events(self, count: int) -> None:
+        if count == 0:
+            self.wait_for_element_visible(self.PREVIEW_EVENTS_EMPTY)
+            return
+        self.poll().until(
+            lambda d: len(d.find_elements(*self.PREVIEW_EVENTS)) == count,
+            f"the preview does not show {count} events",
+        )

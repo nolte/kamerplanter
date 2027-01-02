@@ -69,6 +69,15 @@ _MCP_CAP = "MCP tool scan cap: the tool reports `truncated` to the agent when th
 #: window (bounded by construction), why only the newest rows are wanted, or why only
 #: the ``total`` is read.
 ALLOWED: dict[tuple[str, str], str] = {
+    # REQ-055 §23.6 (F-44): a public page goes through the latest MAX_PROFILE_EVENTS (1000) events that can appear, and
+    # the spec says so. It is ordered by the day that is shown, so it cannot be cut in the database.
+    ("domain/services/plant_profile_event_service.py", "_page"): (
+        "the latest 1000 events a profile can show, a bound on an unauthenticated route stated in REQ-055 §23.6"
+    ),
+    # The same read for one photo: the events that carry it, of which there is one or a handful.
+    ("domain/services/plant_profile_event_service.py", "_shows_in_an_event"): (
+        "only the events of one plant that carry one given photo; the bound of the page is never reached"
+    ),
     # REQ-037 v1.6 (F-29): the soil-water balance reads the confirmed waterings of ONE location over two UTC days
     # (yesterday and today) with ``_MAX_WATERINGS_READ`` (500) as the bound; a bed gets a handful a day. Reaching it
     # is logged (``irrigation_demand_waterings_bound_reached``).

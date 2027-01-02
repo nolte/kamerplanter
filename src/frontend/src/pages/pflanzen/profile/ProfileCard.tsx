@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
@@ -24,13 +24,16 @@ import AddressDialog from './AddressDialog';
 import DeleteProfileDialog, { DELETE_SURFACE } from './DeleteProfileDialog';
 import LevelDialog from './LevelDialog';
 import { restrictionTextKey } from './LevelChoice';
-import { isProfileOutdated, profileErrorKey } from './profileErrors';
+import { isProfileOutdated, isWriteConflict, profileErrorKey } from './profileErrors';
 import ProfileEditDialog from './ProfileEditDialog';
 import ProfileLink, { type LinkWish } from './ProfileLink';
 import ProfilePreviewCard from './ProfilePreviewCard';
 import { textFieldKey } from './TextHintsDialog';
 import { isOutcomeUnknown } from './profileNotice';
+import PreviewEvents from './PreviewEvents';
 import ServerButton from './ServerButton';
+import ToldEvents from './ToldEvents';
+import { useEventPolicy } from './useEventPolicy';
 import { useProfilePreview } from './useProfilePreview';
 import { useShareLink } from './useShareLink';
 import { useTextHints } from './useTextHints';
@@ -99,6 +102,15 @@ export default function ProfileCard({
   const preview = useProfilePreview(key, isShared ? visibility : 'unlisted', {
     version: identity.updated_at,
   });
+  const policyRefused = useCallback(
+    (error: unknown) => {
+      if (isProfileOutdated(error)) onOutdated();
+      else if (isWriteConflict(error)) notification.error(t(`${CARD}.tells.changedMeanwhile`));
+      else notification.error(t(profileErrorKey(error)));
+    },
+    [notification, onOutdated, t],
+  );
+  const policy = useEventPolicy(key, policyRefused);
   const nameOf = (level: PlantIdentity['visibility']) =>
     isLevelUnknown ? t(`${CARD}.notice.unknownLevel`) : t(`enums.identityVisibility.${level}`);
   const levelName = nameOf(visibility);
@@ -222,7 +234,7 @@ export default function ProfileCard({
       <Notices>
         {isBlocked && (
           <Alert severity="error" data-testid="identity-suspended-banner">
-            {t(`${CARD}.notice.suspended`)}
+            {t(`${CARD}.notice.suspended`)} {t(`${CARD}.notice.nothingNew`)}
           </Alert>
         )}
         {status === 'archived' && (
@@ -231,7 +243,8 @@ export default function ProfileCard({
               ? `${t(`${CARD}.notice.plantRemoved`, { name: identity.display_name })}${
                   isSeen ? ` ${t(`${CARD}.notice.linkStays`)}` : ''
                 }`
-              : t(`${CARD}.notice.${isSeen ? 'archived' : 'archivedInternal'}`)}
+              : t(`${CARD}.notice.${isSeen ? 'archived' : 'archivedInternal'}`)}{' '}
+            {t(`${CARD}.notice.nothingNew`)}
           </Alert>
         )}
         {status === 'paused' && (
@@ -253,7 +266,8 @@ export default function ProfileCard({
             }
             data-testid="identity-paused-banner"
           >
-            {t(`${CARD}.notice.${isSeen ? 'paused' : 'pausedInternal'}`)}
+            {t(`${CARD}.notice.${isSeen ? 'paused' : 'pausedInternal'}`)}{' '}
+            {t(`${CARD}.notice.nothingNew`)}
           </Alert>
         )}
         {isShared && !isLevelUnknown && blockedKey && (
@@ -303,6 +317,14 @@ export default function ProfileCard({
             origin_text: identity.origin_text,
             links: identity.links,
           }}
+          events={
+            <PreviewEvents
+              plantInstanceKey={key}
+              visibility={isShared ? visibility : 'unlisted'}
+              language={identity.language}
+              version={`${identity.updated_at} ${policy.version}`}
+            />
+          }
         />
         {canEdit && (
           <Button
@@ -380,6 +402,13 @@ export default function ProfileCard({
         </Box>
       )}
 
+      <ToldEvents
+        plantInstanceKey={key}
+        name={identity.display_name}
+        state={policy}
+        canEdit={canEdit}
+      />
+
       {canEdit && (
         <Box>
           <Divider />
@@ -444,6 +473,7 @@ export default function ProfileCard({
       {open === 'level' && (
         <LevelDialog
           identity={identity}
+          showsOwnActions={policy.policy?.show_own_actions_immediately ?? null}
           onClose={close}
           onChangeTexts={() => changeTexts(`${CARD}.level.notChanged`)}
           onFailed={(error) => void reportFailure(error)}

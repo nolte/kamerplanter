@@ -1191,6 +1191,8 @@ These requests handle one plant after another. With a `409`, part of the work ma
 ```
 GET  /api/v1/t/{tenant_slug}/plant-instances/{key}/timeline            # events of a plant, newest first (every member)
 POST /api/v1/t/{tenant_slug}/plant-instances/{key}/timeline/backfill   # add earlier entries (role grower and up)
+GET   /api/v1/t/{tenant_slug}/plant-instances/{key}/timeline/events/{event_key}   # one event (every member)
+PATCH /api/v1/t/{tenant_slug}/plant-instances/{key}/timeline/events/{event_key}   # who may see it (role grower and up)
 ```
 
 The `GET` writes nothing. If the plant has no complete history yet, reading the first page queues a background run at most once a day; the added events (`origin = backfill`) appear after it.
@@ -1215,6 +1217,10 @@ A garden can give one of its plants a profile with its own name, text and addres
 | `GET` | `/identities/slug-suggestions?display_name=&species_key=` | three free addresses | grower |
 | `GET` | `/plant-instances/{key}/identity` | the plant's profile | viewer |
 | `GET` | `/plant-instances/{key}/identity/preview` | show what the public page would show; `visibility` chooses the level (`unlisted` when left out). With `display_name` also before the plant has a profile | viewer |
+| `GET` | `/plant-instances/{key}/identity/preview/events` | show which events the public page would show at the level `visibility` | viewer |
+| `GET` | `/plant-instances/{key}/identity/policy` | the rules: what the profile shows by itself for each kind of event | viewer |
+| `PUT` | `/plant-instances/{key}/identity/policy` | set all rules; `show_own_actions_immediately` is required; a kind you leave out gets `none`; send the `revision` you read as `base_revision`, `409 WRITE_CONFLICT` when somebody changed the rules meanwhile | grower |
+| `POST` | `/plant-instances/{key}/identity/policy/reset` | back to the default rules; levels chosen for single events stay; needs `base_revision` too | grower |
 | `GET` | `/plant-instances/{key}/identity/start` | what a new profile starts with: name, "since", number of photos and waterings (`null` when counting takes too long) and, in `visibility_restriction`, why no level above the garden is possible: as below, plus `operator_blocked` when an earlier profile of the plant was blocked. At most 30 requests a minute | viewer |
 | `GET` | `/plant-instances/{key}/identity/nudge` | whether the app should point the person to the profile (`is_due`); only where the profile could be shared | viewer |
 | `POST` | `/plant-instances/{key}/identity/nudge/dismiss` | do not point to it again (`204`); holds for the account and this plant. An API key restricted to one garden gets `403` | grower |
@@ -1241,6 +1247,34 @@ In the app all of this is in the ["Profile" tab](../user-guide/plant-profiles.md
 
 **Preview.** `GET …/identity/preview` changes nothing and carries `is_preview: true`. `profile` holds only what is meant for people outside the garden: names, texts, "since" and the lifespan as exact as you chose with `since_precision`, the place only in your own words and only if `location_disclosure` is not `none`, and the links. Keys, garden, location, readings and people are never in it. The preview also works when the installation shows no public profiles. If the page would show nothing, `profile` is `null` and `hidden_because` gives the reason: `internal`, `suspended` or `regulated_species`. Whether the level applies already is what `visibility_restriction` of the profile says. `withheld_names` lists names of your own species or cultivar that are missing on the page because they raise a hint nobody confirmed; choose the level again and the application asks about them. When an image is set, `member_avatar_url` or `member_header_url` stands beside `profile`: these addresses need your sign-in, because the public ones work only once the profile can be seen.
 
+**What appears on the profile.** Every event in the timeline carries `visibility`, `visibility_set_by_hand`, `effective_visibility` and `hidden_because`. It appears when one of these holds:
+
+1. You released it: `PATCH …/timeline/events/{event_key}` with `{"visibility": "public"}`. Your choice wins over every rule, also with `internal`; `null` leaves the event to the rule again. Events that were added later or imported appear only this way. The release covers the photos the event has now: when one is added later, release it again.
+2. It is a photo or a milestone somebody signed in recorded themselves with only their own photos and while the profile could really be seen, so for example not while it was blocked. `"show_own_actions_immediately": false` in the rules turns this off. A photo sent with an API key does not count.
+3. The rule for its kind is `auto`. With `review` and `none` it does not appear.
+
+What is recorded while the profile is paused, blocked or archived waits: no rule shows it, not even after you resume, until you release it by itself. `hidden_because` then says `waiting`. What was visible before stays visible. When you remove the plant from the garden, its profile goes to the archive, and that last event waits too.
+
+An event is never more visible than the profile. If the profile has a lower level, that is no error: your choice is stored and applies once you share the profile. If there is no profile yet, or something about it is just changing, the release answers `409` and stores nothing. `followers` acts like `internal` until an account can be linked.
+
+```json
+{
+  "rules": {"new_leaf": {"mode": "auto", "disclose": ["leaf_length_cm", "title"]}},
+  "show_own_actions_immediately": true,
+  "base_revision": 3
+}
+```
+
+`disclose` releases details of a kind; `disclosable` lists the possible ones. When a released text looks like an address or names a member, the profile leaves it out and `withheld_texts` names it. `PATCH` to `public` then answers `409 identity.text_hints`, and you can confirm the text with `confirm_hints`. This stays so when the member leaves the garden, deletes the account or changes their name: the text is missing until somebody confirms it. What was confirmed before stays visible. If you delete the profile, the next one asks about all these texts again. The texts of the profile itself, such as `bio`, ask before you share it too. An account can change its display name at most ten times a day (`RATE_LIMIT_DISPLAY_NAME_CHANGES`); after that `PATCH /api/v1/users/me` answers `429 RATE_LIMIT_EXCEEDED`.
+
+| Status | `error_code` | Meaning |
+|--------|--------------|---------|
+| `404` | `event.not_found` | This plant in this garden has no such event |
+| `409` | `identity.text_hints` | A released text may say too much |
+| `409` | `WRITE_CONFLICT` | The plant has no profile, or the profile or the photos of the event have just changed; nothing was stored |
+| `422` | `policy.unknown_event_type` | There is no such kind of event |
+| `422` | `policy.field_not_disclosable` | This detail cannot be released |
+
 **Hints about texts.** Before more people see a profile, and when you change a text of a profile that is already visible outside the garden, the application checks the name, description, surroundings, origin, the names of the links, the place as soon as the profile shows it, and the names your garden itself gave the species or cultivar (`scientific_name`, `common_name`, `cultivar`). It does not check names from the shared catalogue. If it finds something, it answers `409 identity.text_hints`. For each finding, `details` names the field, a checksum of the whole text in `digest` and the kind in `hint`: `address` (looks like an address), `person_name` (name of a person from the garden), `outside_link` (web or e-mail address that is not one of the profile's links) or `blocked_term` (a term from the operator's list). The response does not say which word is meant. To keep the text, send the same request with `confirm_hints` and the `field`, `hint` and `digest` of every finding, for example `"confirm_hints": [{"field": "bio", "hint": "person_name", "digest": "9f86d081884c7d65"}]`. This confirms exactly that text: if somebody changed it meanwhile, or there is another finding, the application asks again with the whole list.
 
 The check can be wrong and misses some things; read your texts once more yourself. It does not recognise, for example:
@@ -1252,7 +1286,7 @@ The check can be wrong and misses some things; read your texts once more yoursel
 
 If somebody changes the name of your own species or cultivar while the profile is visible, and the new name raises a hint, it is missing on the page until you confirm it.
 
-When you remove the plant from the garden, its profile is archived. When you delete the plant or the profile, only the blocked address remains.
+When you remove the plant from the garden, its profile is archived. When you delete the plant or the profile, only the blocked address remains. All releases of single events end with the profile: a new profile of the same plant shows none of them until you release them again.
 
 In light mode nobody signs in. There the typed address (`confirm_slug`) is enough to delete, because there is no sign-in you could confirm.
 
@@ -1284,6 +1318,7 @@ These routes need no sign-in, read no cookies and set none. <!-- REQ-055 §23.6,
 | Method | Path | Effect |
 |--------|------|--------|
 | `GET` | `/api/v1/public/plants/{address}` | the profile as the preview shows it |
+| `GET` | `/api/v1/public/plants/{address}/events` | the released events, latest day first: sentence, day, photos and whether it happened automatically. Never a time of day or a name. `limit` (1-50, default 20), `cursor`, `lang` (`de`, `en`); at most the latest 1000 |
 | `POST` | `/api/v1/public/plants/{address}/report` | report a profile to the operator: `{"reason": "spam", "message": "…"}` (`202`) |
 | `GET` | `/p/{address}` | the page you pass on; a messenger reads name and picture from it. Search engines are turned away unless the garden let them in with `allow_indexing` for a profile of the level `public` |
 

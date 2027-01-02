@@ -1,10 +1,15 @@
 import { http, HttpResponse } from 'msw';
 import { setActiveTenantSlug } from '@/api/client';
 import type {
+  EventMode,
+  EventPolicy,
+  PlantEventType,
   PlantIdentity,
+  PlantIdentityEventPreview,
   PlantIdentityPreview,
   PlantIdentityStart,
   PlantShareLink,
+  PublicPlantEvent,
   TenantRole,
 } from '@/api/types';
 import { createTestStore } from '@/test/helpers';
@@ -59,6 +64,78 @@ export function identity(overrides: Partial<PlantIdentity> = {}): PlantIdentity 
   };
 }
 
+const ASKED_ABOUT: PlantEventType[] = [
+  'planted',
+  'phase_changed',
+  'repotted',
+  'pruned',
+  'new_leaf',
+  'flower',
+  'fruit',
+  'recovered',
+  'milestone',
+  'photo_added',
+  'harvested',
+  'propagated',
+  'removed',
+];
+const UNTOLD: PlantEventType[] = [
+  'watered',
+  'fertilized',
+  'care_done',
+  'moved',
+  'measurement',
+  'journal_entry',
+  'problem_noted',
+  'pest_detected',
+  'disease_detected',
+  'treatment_applied',
+];
+
+/** The rules of a new profile, as the server has them. */
+export function policy(
+  modes: Partial<Record<PlantEventType, EventMode>> = {},
+  overrides: Partial<EventPolicy> = {},
+): EventPolicy {
+  const types = [...ASKED_ABOUT, ...UNTOLD];
+  const defaults = Object.fromEntries(
+    types.map((type) => [type, ASKED_ABOUT.includes(type) ? 'review' : 'none']),
+  ) as EventPolicy['defaults'];
+  return {
+    rules: Object.fromEntries(
+      types.map((type) => [type, { mode: modes[type] ?? defaults[type], disclose: [] }]),
+    ) as unknown as EventPolicy['rules'],
+    show_own_actions_immediately: true,
+    revision: 3,
+    is_default: Object.keys(modes).length === 0,
+    defaults,
+    disclosable: {
+      ...Object.fromEntries(types.map((type) => [type, []])),
+      new_leaf: ['caption', 'leaf_length_cm', 'title'],
+      pest_detected: ['pest_name'],
+    } as unknown as EventPolicy['disclosable'],
+    ...overrides,
+  };
+}
+
+export function publicEvent(
+  id: string,
+  overrides: Partial<PublicPlantEvent> = {},
+): PublicPlantEvent {
+  return {
+    id,
+    event_type: 'new_leaf',
+    occurred_on: '2026-12-24',
+    is_automatic: false,
+    text: '🍃 Ein neues Blatt.',
+    title: null,
+    caption: null,
+    details: null,
+    photos: [],
+    ...overrides,
+  };
+}
+
 export interface Call {
   method: string;
   part: string;
@@ -69,7 +146,12 @@ interface World {
   stored: PlantIdentity | null;
   start: PlantIdentityStart;
   preview: Partial<PlantIdentityPreview>;
-  /** Answers the next calls of `PUT /visibility` instead of saving. */
+  policy: EventPolicy;
+  /** Pages of `preview/events`. */
+  eventPages: PlantIdentityEventPreview['items'][];
+  /** Kinds the timeline of the plant has, of those a beginner is not shown at first. */
+  rareTypes: PlantEventType[];
+  /** Answers the next calls of `PUT /visibility` and of the rules instead of saving. */
   refusals: Response[];
   calls: Call[];
   previewed: URLSearchParams[];
@@ -97,6 +179,9 @@ export function serveProfile(initial: Partial<World> = {}): World {
     stored: null,
     start: START,
     preview: {},
+    policy: policy(),
+    eventPages: [[]],
+    rareTypes: [],
     refusals: [],
     calls: [],
     previewed: [],
@@ -155,6 +240,45 @@ export function serveProfile(initial: Partial<World> = {}): World {
         member_header_url: null,
         withheld_names: [],
         ...world.preview,
+      });
+    }),
+    http.get(`${BASE}/preview/events`, ({ request }) => {
+      if (!world.stored) return MISSING();
+      const index = Number(new URL(request.url).searchParams.get('cursor') ?? 0);
+      return HttpResponse.json({
+        is_preview: true,
+        visibility: new URL(request.url).searchParams.get('visibility'),
+        items: world.eventPages[index] ?? [],
+        next_cursor: index + 1 < world.eventPages.length ? String(index + 1) : null,
+      });
+    }),
+    http.get(`${BASE}/policy`, () => (world.stored ? HttpResponse.json(world.policy) : MISSING())),
+    http.put(`${BASE}/policy`, async ({ request }) => {
+      const { base_revision, ...rules } = await body(request, 'policy');
+      const refused = world.refusals.shift();
+      if (refused) return refused;
+      const { revision } = world.policy;
+      if (base_revision !== revision) return refusal(409, 'WRITE_CONFLICT');
+      world.policy = { ...world.policy, ...rules, is_default: false, revision: revision + 1 };
+      return HttpResponse.json(world.policy);
+    }),
+    http.post(`${BASE}/policy/reset`, async ({ request }) => {
+      const { base_revision } = await body(request, 'policy/reset');
+      const { revision } = world.policy;
+      if (base_revision !== revision) return refusal(409, 'WRITE_CONFLICT');
+      world.policy = policy({}, { revision: revision + 1 });
+      return HttpResponse.json(world.policy);
+    }),
+    http.get('/api/v1/t/test-tenant/plant-instances/plant-1/timeline', ({ request }) => {
+      const wanted = [...new URL(request.url).searchParams.values()].flatMap((value) =>
+        value.split(','),
+      );
+      return HttpResponse.json({
+        items: world.rareTypes
+          .filter((event_type) => wanted.includes(event_type))
+          .slice(0, 50)
+          .map((event_type, number) => ({ key: `rare-${number}`, event_type })),
+        next_cursor: null,
       });
     }),
     http.post(BASE, async ({ request }) => {

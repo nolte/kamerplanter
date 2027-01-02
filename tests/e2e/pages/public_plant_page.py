@@ -5,6 +5,7 @@ from __future__ import annotations
 from selenium.webdriver.common.by import By
 from selenium.webdriver.support import expected_conditions as EC
 
+from .._offline_helpers import cdp
 from .base_page import BasePage, SettledState
 
 
@@ -21,12 +22,22 @@ class PublicPlantPage(BasePage):
     )
     REPORT_SUBMIT = (By.CSS_SELECTOR, "[data-testid='public-report-dialog'] button[type='submit']")
     REPORT_SENT = (By.CSS_SELECTOR, "[data-testid='public-report-sent']")
+    EVENTS = (By.CSS_SELECTOR, "[data-testid='public-profile'] li[data-testid^='public-event-']")
+    #: The list is complete, or the server said that there is nothing. A failure is neither.
+    EVENTS_SETTLED = (
+        By.CSS_SELECTOR,
+        "[data-testid='public-events-empty'], [data-testid='public-events-end']",
+    )
     HEADING = (By.TAG_NAME, "h1")
     LINKS = (By.CSS_SELECTOR, "[data-testid='public-profile'] a[target='_blank']")
     APP_NAVIGATION = (By.CSS_SELECTOR, "nav, [data-testid^='nav-'], [data-testid='app-bar']")
 
     def open(self, address: str) -> SettledState:
-        """Open a shared address as a messenger contact would; either the profile or "nothing to see" settles."""
+        """Open a shared address as a messenger contact would; either the profile or "nothing to see" settles.
+
+        Each time as somebody who was not here before: a browser may keep the page for a minute (PS-SEC-010).
+        """
+        cdp(self.driver, "Network.clearBrowserCache")
         return self.navigate_direct(
             f"/p/{address}",
             self.PROFILE,
@@ -39,6 +50,19 @@ class PublicPlantPage(BasePage):
 
     def text(self) -> str:
         return self.get_body_text()
+
+    def events(self) -> list[str]:
+        """What each event of the history says, newest first."""
+        self.wait_for_element_visible(self.EVENTS_SETTLED)
+        return [event.text for event in self.driver.find_elements(*self.EVENTS)]
+
+    def event_photo_texts(self) -> list[str]:
+        """The descriptions of the photos in the history."""
+        return [
+            image.get_attribute("alt") or ""
+            for event in self.driver.find_elements(*self.EVENTS)
+            for image in event.find_elements(By.TAG_NAME, "img")
+        ]
 
     def has_app_navigation(self) -> bool:
         return bool(self.driver.find_elements(*self.APP_NAVIGATION))
