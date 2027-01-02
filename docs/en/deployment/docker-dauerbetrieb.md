@@ -184,9 +184,10 @@ docker image prune -f
 
 ## Backups
 
-Kamerplanter's data lives in two Docker volumes:
+Kamerplanter's data lives in three Docker volumes:
 
 - `arangodb_data` — All plants, locations, tasks, and configurations
+- `attachments_data` — Your photos and other attachments
 - `valkey_data` — Cache and task queue (not critical, rebuilt automatically)
 
 ### Create a backup
@@ -200,6 +201,10 @@ docker compose -f docker-compose.release.yml exec arangodb \
 # Copy backup from the container
 docker compose -f docker-compose.release.yml cp \
   arangodb:/tmp/backup ./backup-$(date +%Y%m%d)
+
+# Back up photos
+docker compose -f docker-compose.release.yml exec -T backend \
+  tar -C /data/attachments -cf - . > photos-$(date +%Y%m%d).tar
 ```
 
 ### Restore a backup
@@ -213,6 +218,10 @@ docker compose -f docker-compose.release.yml cp \
 docker compose -f docker-compose.release.yml exec arangodb \
   arangorestore --server.password "$ARANGO_ROOT_PASSWORD" \
   --input-directory /tmp/backup --overwrite true
+
+# Restore photos
+docker compose -f docker-compose.release.yml exec -T backend \
+  tar -C /data/attachments --no-same-permissions --no-overwrite-dir -xf - < photos-20260317.tar
 ```
 
 !!! tip "Regular backups"

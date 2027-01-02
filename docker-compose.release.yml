@@ -171,6 +171,9 @@ services:
       VECTORDB_PASSWORD: ${VECTORDB_PASSWORD:-changeme}
     volumes:
       - ./spec/knowledge/rag:/app/knowledge:ro
+      # Photos and other attachments, and the data exports the worker writes for
+      # the API to serve: one volume for both. Without it no photo can be saved.
+      - attachments_data:/data/attachments
     # LOOPBACK BY DEFAULT, WITH A VARIABLE OF ITS OWN (#3425). Other devices
     # reach the API through the web UI's port 8080, where nginx records the
     # caller's address. Whoever reaches this port directly writes that address
@@ -229,6 +232,8 @@ services:
       VECTORDB_PASSWORD: ${VECTORDB_PASSWORD:-changeme}
     volumes:
       - ./spec/knowledge/rag:/app/knowledge:ro
+      # The same volume as the backend's.
+      - attachments_data:/data/attachments
     depends_on:
       - arangodb
       - valkey
@@ -295,6 +300,7 @@ services:
 
 volumes:
   arangodb_data:
+  attachments_data:
   valkey_data:
   timescaledb_data:
   vectordb_data:

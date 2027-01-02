@@ -73,6 +73,10 @@ services:
   backend:
     build:
       context: ./src/backend
+    # A plain named volume, as in docker-compose.release.yml: the light run proves
+    # that a shipped installation can save a photo.
+    volumes:
+      - attachments-light:/data/attachments
     environment:
       ARANGODB_HOST: arangodb
       ARANGODB_PORT: "8529"
@@ -169,6 +173,8 @@ services:
     #    starts this worker, so `up --build` rebuilds the tag in the same call.
     image: ${COMPOSE_PROJECT_NAME}-backend
     pull_policy: never
+    volumes:
+      - attachments-light:/data/attachments
     environment:
       ARANGODB_HOST: arangodb
       ARANGODB_PORT: "8529"
@@ -713,6 +719,8 @@ services:
       - --device=tablet
 
 volumes:
+  # Photos of `backend` and `celery-worker`.
+  attachments-light:
   # Object storage shared by backend-full and celery-worker-full (#1717). A
   # tmpfs, so contents stay per run and never touch the host disk, with mode
   # 1777 because the hardened image runs as UID 1000 and a fresh volume root
