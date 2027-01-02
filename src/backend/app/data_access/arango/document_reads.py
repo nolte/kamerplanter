@@ -8,7 +8,8 @@ a client can put into a path segment. Measured against ArangoDB 3.12 (2026-11-07
 * ``""``, ``"."`` and ``".."``: ``DocumentGetError`` [HTTP 404][ERR 1203] - the empty or dot segment is
   normalised out of ``/_api/document/<collection>/<key>``, so the server sees a malformed URL. ``"."`` and
   ``".."`` reach a route as ``%2E`` / ``%2E%2E`` (Starlette decodes them into the path parameter), and every
-  keyed route of the garden plan answered them with a 500.
+  keyed route of the garden plan answered them with a 500. From python-arango 8.4 on the driver refuses these
+  keys itself with ``DocumentParseError``, before any request (measured 2027-01-01 with 8.3.8 and 8.4.0).
 * a key with a ``/`` naming another collection (``"other/x"``): ``DocumentParseError`` raised by the driver
   before any request is sent.
 
