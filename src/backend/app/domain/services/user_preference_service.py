@@ -1,7 +1,9 @@
 import structlog
 
+from app.common.datetimes import now_utc
 from app.common.exceptions import DuplicateError, WriteConflictError
 from app.common.log_privacy import log_subject
+from app.common.types import PlantInstanceKey, UserKey
 from app.data_access.arango.base_repository import BaseArangoRepository
 from app.domain.models.user_preference import DashboardLayout, UserPreference
 from app.domain.services.dashboard_widget_catalog import WIDGET_BY_KEY
@@ -133,6 +135,15 @@ class UserPreferenceService:
                 raise
             return winner
         return UserPreference(**doc)
+
+    def dismiss_profile_nudge(self, user_key: UserKey, plant_key: PlantInstanceKey) -> None:
+        """Remember that this person was pointed to the profile of this plant (REQ-055 PS-UX-014).
+
+        Only this plant is sent: the update merges it into the stored object, so a second device that dismisses the
+        one of another plant at the same time loses nothing.
+        """
+        stored = self._materialise(user_key)
+        self._repo.update_fields(stored.key or "", {"profile_nudges_dismissed": {plant_key: now_utc().isoformat()}})
 
     def update_preferences(self, user_key: str, updates: dict) -> UserPreference:
         mv = updates.get("module_visibility")

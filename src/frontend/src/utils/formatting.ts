@@ -264,3 +264,8 @@ export function formatNumberWithUnit(
   if (value == null) return '—';
   return `${formatNumber(value, options)} ${unit}`;
 }
+
+/** The name of a language in the language of the interface: `en` reads "Englisch" in German. */
+export function formatLanguageName(language: string): string {
+  return new Intl.DisplayNames(activeLocale(), { type: 'language' }).of(language) ?? language;
+}

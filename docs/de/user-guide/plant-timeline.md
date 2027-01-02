@@ -15,7 +15,7 @@ Der Tab **Verlauf** zeigt dir an einer Stelle, was mit einer Pflanze passiert is
 ## Den Verlauf öffnen
 
 1. Öffne im Seitenmenü deine **Pflanzen** und wähle eine Pflanze.
-2. Wähle ganz rechts den Tab **Verlauf**.
+2. Wähle den Tab **Verlauf**, den vorletzten in der Reihe.
 
 Die Einträge entstehen von selbst, zum Beispiel wenn du gießt, ein Foto hinzufügst oder ins [Tagebuch](plant-diary.md) schreibst. Über **Ältere laden** holst du weitere Einträge.
 

@@ -49,6 +49,8 @@ class Garden:
         app.dependency_overrides[get_authenticated_with_api_key] = lambda: api_key
         app.dependency_overrides[get_plant_identity_service] = lambda: built or service_over(db, **service)
         app.dependency_overrides[get_plant_event_backfill_service] = lambda: self
+        #: For a test that needs another service behind one of the routes.
+        self.overrides = app.dependency_overrides
         self._http = TestClient(app)
 
     def on_timeline_opened(self, plant_key: str, *, tenant_key: str) -> None:

@@ -26,6 +26,8 @@ export interface RuntimeConfig {
    * deletes its caches and IndexedDB; absent or anything else keeps offline caching on.
    */
   PWA_CACHING_ENABLED?: string;
+  /** REQ-055 PS-UX-014 (F-43). `"false"` never points anybody to the profile of a plant. */
+  SOCIAL_NUDGE_ENABLED?: string;
 }
 
 declare global {
@@ -37,4 +39,8 @@ declare global {
 /** The injected runtime config, or an empty object when none was served. */
 export function runtimeConfig(): RuntimeConfig {
   return window.__RUNTIME_CONFIG__ ?? {};
+}
+
+export function isProfileNudgeEnabled(): boolean {
+  return runtimeConfig().SOCIAL_NUDGE_ENABLED?.trim().toLowerCase() !== 'false';
 }

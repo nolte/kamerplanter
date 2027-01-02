@@ -24,9 +24,7 @@ Deviations from the written steps, on purpose:
               is TC-053-027 in ``test_req053_planting.py``.
               "Fruchtfolge-Hinweise beim Bepflanzen nutzen sie" is not asserted: the rotation hint reads the
               calendar years before the planting year, and the season the test can produce is the current one.
-  TC-053-044  Runs in the full profile only (``UNDERLAY_NEEDS_STORAGE``: the light E2E backend has no writable
-              attachment storage, so the picture upload fails there); in light profiles it skips with that reason.
-              Only the calibration step on an **outdoor** site (the issue's scope). Not automated here: the
+  TC-053-044  Only the calibration step on an **outdoor** site (the issue's scope). Not automated here: the
               indoor floor plan from the empty state (the empty plan offers no underlay - the editor, and with
               it the underlay button, mounts only on a plan with a boundary), the room polygon, the window with
               its derived direction, furniture and a pot on it (no window/furniture tool in the editor).
@@ -97,14 +95,6 @@ TOMATO = "Solanum lycopersicum"
 PICTURE = Path(__file__).parent / "fixtures" / "sample_plant_photo.png"
 #: The kiosk touch target of field mode (GP-UX-023, ``KIOSK_TOUCH_TARGET``).
 TOUCH_PX = 64
-#: Why TC-053-044 runs in the full profile only: the underlay picture is an attachment (NFR-013 object storage),
-#: and in ``docker-compose.e2e.yml`` only ``backend-full`` mounts a writable object store (``object-storage-full``);
-#: the light ``backend`` answers the upload with a ``PermissionError`` on ``/data``. A harness gap, not a product
-#: decision - mounting a store on the light backend would let the case run in every profile.
-UNDERLAY_NEEDS_STORAGE = (
-    "TC-053-044 needs the full E2E profile: only backend-full has writable attachment storage "
-    "(docker-compose.e2e.yml, object-storage-full)"
-)
 #: How long a server-side effect of one tap may take to be readable (a request, not an animation).
 STORED_WITHIN_S = 15
 
@@ -274,7 +264,7 @@ def test_tc_053_042_new_season_turns_last_seasons_places_into_free_slots(
 
 @pytest.mark.requires_desktop
 def test_tc_053_044_underlay_calibrated_by_two_points_is_drawn_true_to_scale(
-    plan: GardenPlanPage, base_url: str, e2e_seed_data: dict, screenshot, app_mode: str
+    plan: GardenPlanPage, base_url: str, e2e_seed_data: dict, screenshot
 ) -> None:
     """TC-053-044 (step 2, outdoor site) - two clicked points 4,0 m apart calibrate the underlay (GP-FR-033).
 
@@ -286,8 +276,6 @@ def test_tc_053_044_underlay_calibrated_by_two_points_is_drawn_true_to_scale(
     other pixels, the scale is computed or stored wrongly, the picture is drawn at another scale, the layer
     switch has no effect, or the backup leaks the picture.
     """
-    if app_mode != "full":
-        pytest.skip(UNDERLAY_NEEDS_STORAGE)
     garden = provision_garden(
         base_url,
         e2e_seed_data,

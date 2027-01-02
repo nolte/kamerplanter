@@ -135,6 +135,15 @@ _BY_ADDRESS = "FOR i IN @@identities FILTER @slug IN i.held_slugs[*] LIMIT 1 RET
 _AT_ADDRESS = f"LET i = FIRST({_BY_ADDRESS}) {_TO_A_STRANGER}"
 _BY_KEY = f"LET i = FIRST(FOR p IN @@identities FILTER p._key == @identity_key RETURN p) {_TO_A_STRANGER}"
 
+#: What ``lift_block_left_by_deletion`` lifts when the plant gets its next profile.
+_LEFT_BLOCK = """
+FOR i IN @@identities
+  FILTER i.former_plant_instance_key == @plant AND i.tenant_key == @tenant_key
+  FILTER i.status == @deleted AND i.status_reason == @operator
+  LIMIT 1
+  RETURN 1
+"""
+
 #: The profiles the operator blocks, in both forms: the living profile, and what is left of a deleted one (PS-PI-017).
 _BLOCKED = """
 FOR i IN @@identities
@@ -289,6 +298,16 @@ class ArangoPlantIdentityRepository(IPlantIdentityRepository):
         bind_vars: dict[str, Any] = {"@identities": col.PLANT_IDENTITIES, "slug": slug}
         stored = next(iter(cast(Cursor, self._db.aql.execute(_BY_ADDRESS, bind_vars=bind_vars))), None)
         return PlantIdentity.model_validate(stored) if stored is not None else None
+
+    def is_plant_blocked(self, plant_key: PlantInstanceKey, *, tenant_key: TenantKey) -> bool:
+        bind_vars: dict[str, Any] = {
+            "@identities": col.PLANT_IDENTITIES,
+            "plant": plant_key,
+            "tenant_key": tenant_key,
+            "deleted": IdentityStatus.DELETED.value,
+            "operator": IdentityStatusReason.OPERATOR.value,
+        }
+        return bool(list(cast(Cursor, self._db.aql.execute(_LEFT_BLOCK, bind_vars=bind_vars))))
 
     def list_blocked(self, *, offset: int, limit: int) -> list[PlantIdentity]:
         bind_vars: dict[str, Any] = {

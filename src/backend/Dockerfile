@@ -110,8 +110,15 @@ RUN uv sync --locked --no-install-project
 COPY . .
 # Run as a non-root numeric user. UID 1000 matches the deployment's
 # fsGroup:1000 so the mounted attachments PVC stays writable.
+# The attachments root is made here because Docker gives a new named volume the
+# owner its mount point has in the image; a missing one would belong to root, and
+# no photo could be saved.
 RUN groupadd -g 1000 app && useradd -u 1000 -g 1000 -d /app -s /usr/sbin/nologin app \
-    && chown -R 1000:1000 /app
+    && mkdir -p /data/attachments \
+    && chown -R 1000:1000 /app /data/attachments
+# An older Compose file mounts nothing there. Then an upload is refused, as
+# before, instead of being saved into the container and lost with it.
+ENV STORAGE_LOCAL_FS_REQUIRE_MOUNT=true
 USER 1000
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \

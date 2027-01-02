@@ -592,6 +592,19 @@ class DashboardPage(BasePage):
             message=f"the tabs never read {names}",
         )
 
+    def wait_for_focused_view(self, name: str, timeout: int = DEFAULT_TIMEOUT) -> None:
+        """Wait until the tab of *name* has the focus, which a new view takes once it is shown (UI-NFR-002).
+
+        A key sent before would go to the tab instead of where it was meant to.
+        """
+        self.poll(timeout).until(
+            lambda d: (
+                d.switch_to.active_element.get_attribute("role") == "tab"
+                and d.switch_to.active_element.text == name
+            ),
+            message=f"the tab of the new view {name!r} did not take the focus",
+        )
+
     def choose_by_keyboard(self, scope: str, action: str, timeout: int = DEFAULT_TIMEOUT) -> None:
         """Choose *action* in the menu of the ``dashboard`` or the ``view``, with keys only.
 

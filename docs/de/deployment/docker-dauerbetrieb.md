@@ -184,10 +184,12 @@ docker image prune -f
 
 ## Datensicherung
 
-Die Daten von Kamerplanter liegen in zwei Docker Volumes:
+Die Daten von Kamerplanter liegen in diesen Docker Volumes:
 
 - `arangodb_data` — Alle Pflanzen, Standorte, Aufgaben und Konfigurationen
+- `attachments_data` — Deine Fotos und andere Anhänge
 - `valkey_data` — Cache und Aufgaben-Warteschlange (nicht kritisch, wird automatisch neu aufgebaut)
+- `timescaledb_data` — Sensorverlauf, nur wenn du TimescaleDB eingeschaltet hast. Sichere ihn mit `pg_dump`
 
 ### Sicherung erstellen
 
@@ -200,6 +202,10 @@ docker compose -f docker-compose.release.yml exec arangodb \
 # Backup aus dem Container kopieren
 docker compose -f docker-compose.release.yml cp \
   arangodb:/tmp/backup ./backup-$(date +%Y%m%d)
+
+# Fotos sichern
+docker compose -f docker-compose.release.yml exec -T backend \
+  tar -C /data/attachments -cf - . > fotos-$(date +%Y%m%d).tar
 ```
 
 ### Sicherung wiederherstellen
@@ -213,6 +219,10 @@ docker compose -f docker-compose.release.yml cp \
 docker compose -f docker-compose.release.yml exec arangodb \
   arangorestore --server.password "$ARANGO_ROOT_PASSWORD" \
   --input-directory /tmp/backup --overwrite true
+
+# Fotos wiederherstellen
+docker compose -f docker-compose.release.yml exec -T backend \
+  tar -C /data/attachments --no-same-permissions --no-overwrite-dir -xf - < fotos-20260317.tar
 ```
 
 !!! tip "Regelmäßige Backups"

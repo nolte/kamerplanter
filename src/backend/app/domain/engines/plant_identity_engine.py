@@ -636,6 +636,7 @@ _IMPORTED = (
     "location_label",
     "links",
     "language",
+    "personality_preset",
     "show_year_review",
     "show_before_after",
     "status",

@@ -30,6 +30,7 @@ Das Benutzerhandbuch erklärt alle Funktionen von Kamerplanter für Pflanzenzüc
 | [Referenzbilder kuratieren](reference-image-curation.md) | Referenz-Index der Bilderkennung pflegen (Admin) |
 | [Pflanzenfoto-Galerie](plant-photos.md) | Wachstumsverlauf einer Pflanze in Fotos festhalten |
 | [Verlauf](plant-timeline.md) | An einer Stelle sehen, was mit einer Pflanze passiert ist, das Neueste zuerst |
+| [Profil](plant-profiles.md) | Einer Pflanze eine eigene Seite geben und sie per Link teilen |
 | [Tagebuch](plant-diary.md) | Beobachtungen je Pflanze festhalten und optional von deinem eigenen KI-Agenten einschätzen lassen |
 | [Pflanzdurchläufe](planting-runs.md) | Gruppenmanagement für Pflanzen |
 | [Tankmanagement](tanks.md) | Wassertanks und Befüllungen |

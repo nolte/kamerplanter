@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import html from '../../../../public.html?raw';
+import { listedDocument } from '@/pages/public/listedDocument';
 
 /** F-42 — `public.html` itself: what is there when no script runs or arrives, and what it leaves in the browser. */
 
@@ -27,6 +28,23 @@ describe('without the scripts of the page', () => {
       /\.without-scripts \{[^}]*visibility: hidden;[^}]*animation: [^;]*\b\d+s\b[^;]*forwards;/,
     );
     expect(atOnce).toMatch(/\.without-scripts \{[^}]*visibility: visible;[^}]*animation: none;/);
+  });
+});
+
+describe('search engines that run no script', () => {
+  const robots = (text: string) =>
+    [...new DOMParser().parseFromString(text, 'text/html').querySelectorAll('meta[name="robots"]')].map(
+      (meta) => meta.getAttribute('content'),
+    );
+
+  it('are kept away by the page itself, and let in by the copy for opened profiles', () => {
+    expect(robots(html)).toEqual(['noindex']);
+    expect(robots(listedDocument(html))).toEqual(['all']);
+  });
+
+  it('finds the line as the build writes it, and stops the build without it', () => {
+    expect(robots(listedDocument('<meta name="robots" content="noindex">'))).toEqual(['all']);
+    expect(() => listedDocument('<head></head>')).toThrow(/expected one/);
   });
 });
 

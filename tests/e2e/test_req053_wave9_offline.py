@@ -112,11 +112,6 @@ PHONE = (390, 844)
 #: How long a server-side effect of the sync may take to be readable (requests, not animations).
 STORED_WITHIN_S = 30
 
-PHOTOS_NEED_STORAGE = (
-    "needs the full E2E profile: only backend-full has writable attachment storage "
-    "(docker-compose.e2e.yml, object-storage-full); the light backend refuses the upload"
-)
-
 
 # ── fixtures and local helpers ──────────────────────────────────────────────
 
@@ -471,7 +466,6 @@ def test_tc_053_087_done_and_note_are_buffered_offline_and_synced_online(
 def test_tc_053_088_bed_photo_is_buffered_offline_and_reaches_the_gallery(
     phone: tuple[int, int],
     browser: WebDriver,
-    app_mode: str,
     base_url: str,
     e2e_seed_data: dict,
     screenshot,
@@ -479,15 +473,13 @@ def test_tc_053_088_bed_photo_is_buffered_offline_and_reaches_the_gallery(
 ) -> None:
     """TC-053-088 — "Foto vom Beet" offline waits on the device and lands in the bed's gallery back online (R-058).
 
-    Source: UI-NFR-012 R-058, R-060 (c), REQ-053 GP-FR-051; WP 9.4. Full profile only (attachment storage).
+    Source: UI-NFR-012 R-058, R-060 (c), REQ-053 GP-FR-051; WP 9.4.
     Precondition (API): "Beet 1" without a photo. The sheet is cached online, then opened offline; a generated PNG
     goes through the upload dialog, the snackbar says it was stored on the device, the chip reads
     "1 nicht übertragen" and the server's gallery is still empty. Back online the sync says "1 Eintrag übertragen.",
     the gallery holds exactly one photo and it is the cover. Breaks if a photo cannot be captured offline, is lost or
     sent twice, or lands somewhere else.
     """
-    if app_mode != "full":
-        pytest.skip(f"TC-053-088 (photo upload) {PHOTOS_NEED_STORAGE}")
     field = OfflineFieldMode(browser, base_url)
     photos = BedPhotosTab(browser, base_url)
     host = OfflineSyncHost(browser, base_url)

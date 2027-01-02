@@ -12,6 +12,9 @@
 # delete every cache and IndexedDB database on the next page load; any other
 # value (default "true") keeps offline caching on. nginx serves this file
 # no-store and the worker never precaches it, so a flip takes effect at once.
+#
+# REQ-055 PS-UX-014 (F-43) — SOCIAL_NUDGE_ENABLED=false never points anybody to
+# the profile of a plant. The profile tab itself stays.
 cat <<EOF > /usr/share/nginx/html/runtime-config.js
 window.__RUNTIME_CONFIG__ = {
   KAMERPLANTER_MODE: "${KAMERPLANTER_MODE:-full}",
@@ -19,6 +22,7 @@ window.__RUNTIME_CONFIG__ = {
   SENTRY_ENVIRONMENT: "${SENTRY_ENVIRONMENT:-}",
   SENTRY_RELEASE: "${SENTRY_RELEASE:-}",
   SENTRY_SAMPLE_RATE: "${SENTRY_SAMPLE_RATE:-}",
+  SOCIAL_NUDGE_ENABLED: "${SOCIAL_NUDGE_ENABLED:-true}",
   PWA_CACHING_ENABLED: "${PWA_CACHING_ENABLED:-true}"
 };
 EOF

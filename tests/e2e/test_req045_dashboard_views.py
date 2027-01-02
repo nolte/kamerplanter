@@ -65,6 +65,7 @@ class TestDashboardsAndViews:
             dashboard.choose_by_keyboard("view", "create")
             dashboard.name_by_keyboard("Zweite")
             dashboard.wait_for_view_names(["Erste", "Zweite"])
+            dashboard.wait_for_focused_view("Zweite")
             second = dashboard.current_path()
             assert second.startswith(f"{created}/"), (
                 f"TC-REQ-045-007 FAIL: the new view is not shown at its own address: {second!r}"
