@@ -108,7 +108,7 @@ class ListSpecies(ToolBase):
         return self._response(
             summary=f"{total} species in the catalog ({len(species)} returned).",
             data=data,
-            links=[{"type": "api", "url": "/api/v1/species"}],
+            links=[ctx.global_link("/species", tenant=args.tenant)],
         )
 
 
@@ -233,7 +233,7 @@ class GetSpeciesInfo(ToolBase):
             summary=f"Species {label}: {populated} populated fields, "
             f"{len(data.get('cultivars', []))} cultivars, {len(companions)} companions.",
             data=data,
-            links=[{"type": "api", "url": f"/api/v1/species/{species.key}"}],
+            links=[ctx.global_link(f"/species/{species.key}", tenant=args.tenant)],
         )
 
 
@@ -264,7 +264,7 @@ class ListCultivars(ToolBase):
                 "count": len(cultivars),
                 "items": [_cultivar_summary(c) for c in cultivars],
             },
-            links=[{"type": "api", "url": f"/api/v1/species/{args.species_key}/cultivars"}],
+            links=[ctx.global_link(f"/species/{args.species_key}/cultivars", tenant=args.tenant)],
         )
 
 
@@ -291,5 +291,5 @@ class GetCultivar(ToolBase):
             # Cultivars are addressed *under their species* — ``/api/v1/cultivars/{key}``
             # never existed as a route, so this link used to hand an agent a 404
             # (K3, #1090). See ``api/v1/cultivars/router.py``'s prefix.
-            links=[{"type": "api", "url": f"/api/v1/species/{cultivar.species_key}/cultivars/{cultivar.key}"}],
+            links=[ctx.global_link(f"/species/{cultivar.species_key}/cultivars/{cultivar.key}", tenant=args.tenant)],
         )

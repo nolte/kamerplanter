@@ -130,7 +130,7 @@ class ListNutrientPlans(ToolBase):
                 "truncated": truncated,
                 "items": [_plan_summary(p) for p in page],
             },
-            links=[ctx.api_link("/nutrient-plans"), ctx.ui_link("/nutrient-plans")],
+            links=[ctx.api_link("/nutrient-plans"), ctx.ui_link("/duengung/plans")],
         )
 
 
@@ -152,7 +152,7 @@ class GetNutrientPlan(ToolBase):
         return self._response(
             summary=f"Nutrient plan '{plan.name}' with {len(ordered)} phase entries.",
             data=data,
-            links=[ctx.api_link(f"/nutrient-plans/{plan.key}"), ctx.ui_link(f"/nutrient-plans/{plan.key}")],
+            links=[ctx.api_link(f"/nutrient-plans/{plan.key}"), ctx.ui_link(f"/duengung/plans/{plan.key}")],
         )
 
 
@@ -176,7 +176,7 @@ class GetPlantNutrientPlan(ToolBase):
             return self._response(
                 summary=f"No nutrient plan is assigned to '{name}'.",
                 data={"plant_key": plant.key, "plan": None},
-                links=[ctx.ui_link(f"/plants/{plant.key}")],
+                links=[ctx.ui_link(f"/pflanzen/plant-instances/{plant.key}#nutrient-plan")],
             )
 
         entries = ctx.nutrient_plan_service.get_phase_entries(plan.key, tenant_key=ctx.tenant_key)
@@ -187,7 +187,10 @@ class GetPlantNutrientPlan(ToolBase):
         return self._response(
             summary=f"'{name}' follows nutrient plan '{plan.name}' ({len(ordered)} phases).",
             data=data,
-            links=[ctx.api_link(f"/nutrient-plans/{plan.key}"), ctx.ui_link(f"/plants/{plant.key}")],
+            links=[
+                ctx.api_link(f"/nutrient-plans/{plan.key}"),
+                ctx.ui_link(f"/pflanzen/plant-instances/{plant.key}#nutrient-plan"),
+            ],
         )
 
 
@@ -246,7 +249,7 @@ class AssignNutrientPlan(WriteToolBase):
                 # write again (REQ-033 §4.1 addressability rule); the deep links
                 # point at the same data over REST and in the UI.
                 ctx.api_link(f"/plant-instances/{plant.key}/nutrient-plan"),
-                ctx.ui_link(f"/plants/{plant.key}"),
+                ctx.ui_link(f"/pflanzen/plant-instances/{plant.key}#nutrient-plan"),
             ],
         )
 
@@ -326,7 +329,7 @@ class CloneNutrientPlan(WriteToolBase):
                 "source_plan_key": source.key,
                 "cloned_from_key": getattr(clone, "cloned_from_key", None),
             },
-            links=[ctx.api_link(f"/nutrient-plans/{clone.key}"), ctx.ui_link(f"/duengung/plaene/{clone.key}")],
+            links=[ctx.api_link(f"/nutrient-plans/{clone.key}"), ctx.ui_link(f"/duengung/plans/{clone.key}")],
         )
 
     @staticmethod
@@ -405,7 +408,7 @@ class SetNutrientPlanPhaseTargets(WriteToolBase):
                 "target_ec_ms": updated.target_ec_ms,
                 "reference_ec_ms": updated.reference_ec_ms,
             },
-            links=[ctx.api_link(f"/nutrient-plans/{args.plan_key}"), ctx.ui_link(f"/duengung/plaene/{args.plan_key}")],
+            links=[ctx.api_link(f"/nutrient-plans/{args.plan_key}"), ctx.ui_link(f"/duengung/plans/{args.plan_key}")],
         )
 
     @staticmethod
@@ -483,7 +486,7 @@ class ValidateNutrientPlanCoverage(ToolBase):
             return self._response(
                 summary=f"No nutrient plan is assigned to '{name}', so there is nothing to check.",
                 data={"plant_key": plant.key, "plan": None},
-                links=[ctx.ui_link(f"/plants/{plant.key}")],
+                links=[ctx.ui_link(f"/pflanzen/plant-instances/{plant.key}#nutrient-plan")],
             )
 
         entries = ctx.nutrient_plan_service.get_phase_entries(plan.key, tenant_key=ctx.tenant_key)
@@ -509,7 +512,7 @@ class ValidateNutrientPlanCoverage(ToolBase):
                 "phases_not_covered_by_name": uncovered,
                 "phases_without_target_ec": no_target,
             },
-            links=[ctx.api_link(f"/nutrient-plans/{plan.key}"), ctx.ui_link(f"/duengung/plaene/{plan.key}")],
+            links=[ctx.api_link(f"/nutrient-plans/{plan.key}"), ctx.ui_link(f"/duengung/plans/{plan.key}")],
         )
 
     @staticmethod

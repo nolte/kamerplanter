@@ -1,4 +1,4 @@
-"""REQ-033 setup tools (§2.3, permission ``mcp.setup``).
+"""REQ-033 site and location tools: the reads (§2.1, ``mcp.read``) and the setup writes (§2.3, ``mcp.setup``).
 
 Delegates to ``SiteService``. ``mcp.setup`` is the most privileged class (site /
 location lifecycle) and is admin-only (§4.4), so a read/write bot can never
@@ -8,9 +8,10 @@ create or destroy standort hierarchies (AC-S6).
 from __future__ import annotations
 
 import json
+from datetime import date
 from typing import Any
 
-from pydantic import Field, model_validator
+from pydantic import BaseModel, Field, model_validator
 from pydantic import ValidationError as PydanticValidationError
 
 from app.common.enums import IrrigationSystem, LightType, McpPermission, Orientation, SiteType, SunExposure
@@ -18,11 +19,20 @@ from app.common.exceptions import PlanError, PlanRevisionConflictError, PlanVali
 from app.domain.models.garden_plan import PlanBatchResult
 from app.domain.models.geometry import MAX_DIMENSION_M, MIN_DIMENSION_M, Geometry
 from app.domain.models.mcp import McpToolResponse
-from app.domain.models.site import Location, Site
+from app.domain.models.site import (
+    RO_WATER_FORM_PRESET,
+    TAP_WATER_FORM_PRESET,
+    Location,
+    RoWaterProfile,
+    Site,
+    SiteWaterConfig,
+    TapWaterProfile,
+)
 from app.mcp_server.base import (
     McpToolError,
     TenantToolInput,
     ToolBase,
+    ToolInput,
     WriteToolBase,
     WriteToolInput,
     domain_validation_error,
@@ -58,7 +68,152 @@ class CreateSite(WriteToolBase):
         return self._response(
             summary=f"Created site '{created.name}'.",
             data={"site_key": created.key, "name": created.name, "type": created.type},
-            links=[ctx.ui_link("/sites"), ctx.api_link("/sites")],
+            links=[ctx.ui_link(f"/standorte/sites/{created.key}"), ctx.api_link(f"/sites/{created.key}")],
+        )
+
+
+#: Upper bound on one page of ``list_sites`` — the bound the other tenant lists use.
+_MAX_LIST_LIMIT = 100
+#: The timezone a site is stored with when nobody chose one (model, request schema and site form alike).
+_DEFAULT_TIMEZONE = Site.model_fields["timezone"].default
+#: Tap water values the model or the form stores as 0 when nobody entered them (the form for an emptied EC).
+_ZERO_IS_UNSET: tuple[str, ...] = (
+    "ec_ms",
+    "alkalinity_ppm",
+    "gh_ppm",
+    "calcium_ppm",
+    "magnesium_ppm",
+    "chlorine_ppm",
+    "chloramine_ppm",
+)
+
+
+def _stored(model: BaseModel, field: str) -> Any:
+    """The value the stored document carries for ``field``, ``None`` where only the model's default would answer."""
+    return getattr(model, field) if field in model.model_fields_set else None
+
+
+def _iso(value: date | None) -> str | None:
+    return value.isoformat() if value is not None else None
+
+
+def _is_form_preset(profile: TapWaterProfile | RoWaterProfile, preset: TapWaterProfile | RoWaterProfile) -> bool:
+    """Whether EC and pH are still the form's starting values, whatever else was entered beside them."""
+    return (profile.ec_ms, profile.ph) == (preset.ec_ms, preset.ph)
+
+
+def _tap_water(profile: TapWaterProfile) -> dict[str, Any]:
+    """The tap water values. ``source_note`` stays out: free text that usually names the local water supplier."""
+    return {
+        "ph": profile.ph,
+        **{field: getattr(profile, field) or None for field in _ZERO_IS_UNSET},
+        "measurement_date": _iso(profile.measurement_date),
+        "is_form_preset": _is_form_preset(profile, TAP_WATER_FORM_PRESET),
+    }
+
+
+def _ro_water(profile: RoWaterProfile) -> dict[str, Any]:
+    return {
+        "ec_ms": _stored(profile, "ec_ms"),
+        "ph": _stored(profile, "ph"),
+        "is_form_preset": _is_form_preset(profile, RO_WATER_FORM_PRESET),
+    }
+
+
+def _water(config: SiteWaterConfig) -> dict[str, Any]:
+    return {
+        "has_ro_system": _stored(config, "has_ro_system"),
+        "tap_water_profile": _tap_water(config.tap_water_profile) if config.tap_water_profile else None,
+        "ro_water_profile": _ro_water(config.ro_water_profile) if config.ro_water_profile else None,
+    }
+
+
+def _site_detail(site: Site) -> dict[str, Any]:
+    """A site's own properties, field by field: what is added to the model stays out until somebody decides on it.
+
+    Left out because they say where somebody lives (#3514): ``gps_coordinates`` (only whether they are set),
+    ``climate_zone`` (free text; a zone label in it is reported as ``hardiness_zone``), ``mean_annual_minimum_c``
+    (computed for the exact coordinates), ``weather_source_priority``, the garden plan with its underlay picture
+    and parcel label, and the ``source_note`` of the tap water. Left out because no agent needs them yet: the soil
+    water capacity default and the sun, reach and window thresholds.
+    """
+    zone = site.effective_hardiness_zone
+    timezone = _stored(site, "timezone")
+    return {
+        "site_key": site.key,
+        "name": site.name,
+        "type": _stored(site, "type"),
+        "timezone": timezone,
+        "timezone_is_default": None if timezone is None else timezone == _DEFAULT_TIMEZONE,
+        "total_area_m2": site.total_area_m2 or None,
+        "has_coordinates": site.gps_coordinates is not None,
+        "hardiness_zone": zone,
+        # A site without a zone is stored with the source "manual"; a zone from the form is a manual one.
+        "hardiness_zone_source": (
+            None if zone is None else _stored(site, "hardiness_zone_source") if site.hardiness_zone else "manual"
+        ),
+        "last_frost_date_avg": _iso(site.last_frost_date_avg),
+        "last_frost_date_source": site.last_frost_date_source,
+        "first_frost_date_avg": _iso(site.first_frost_date_avg),
+        "first_frost_date_source": site.first_frost_date_source,
+        "eisheilige_date": _iso(site.eisheilige_date),
+        "water_config": _water(site.water_config) if site.water_config else None,
+    }
+
+
+@mcp_tool(name="list_sites", permission=McpPermission.READ)
+class ListSites(ToolBase):
+    """List the tenant's sites (apartment, garden, greenhouse) with key, name and type, also those without plants."""
+
+    class Input(TenantToolInput):
+        offset: int = Field(default=0, ge=0)
+        limit: int = Field(default=25, ge=1, le=_MAX_LIST_LIMIT)
+
+    @staticmethod
+    def _own_input(args: ToolInput) -> ListSites.Input:
+        """Narrow the base-typed argument; the dispatcher always builds it from :attr:`Input`."""
+        if not isinstance(args, ListSites.Input):
+            raise TypeError(f"list_sites takes ListSites.Input, not {type(args).__name__}")
+        return args
+
+    async def run(self, ctx: ToolContext, args: ToolInput) -> McpToolResponse:
+        own = self._own_input(args)
+        sites, total = ctx.site_service.list_sites(offset=own.offset, limit=own.limit, tenant_key=ctx.tenant_key)
+        return self._response(
+            summary=f"{total} sites ({len(sites)} returned).",
+            data={
+                "total": total,
+                "items": [{"site_key": s.key, "name": s.name, "type": _stored(s, "type")} for s in sites],
+            },
+            links=[ctx.ui_link("/standorte/sites"), ctx.api_link("/sites")],
+        )
+
+
+@mcp_tool(name="get_site", permission=McpPermission.READ)
+class GetSite(ToolBase):
+    """Return one site: type, area, hardiness zone, frost dates, water profile; null = not stored, do not assume it.
+
+    Only the first line reaches the client. Frost dates count by month and day only; a water profile with
+    ``is_form_preset`` holds the EC and pH the form starts with, most likely not a measurement.
+    """
+
+    class Input(TenantToolInput):
+        site_key: str = Field(min_length=1, description="list_sites resolves it.")
+
+    @staticmethod
+    def _own_input(args: ToolInput) -> GetSite.Input:
+        """Narrow the base-typed argument; the dispatcher always builds it from :attr:`Input`."""
+        if not isinstance(args, GetSite.Input):
+            raise TypeError(f"get_site takes GetSite.Input, not {type(args).__name__}")
+        return args
+
+    async def run(self, ctx: ToolContext, args: ToolInput) -> McpToolResponse:
+        # Tenant-scoped read: a foreign key raises not_found like an unknown one, so it probes nothing.
+        site = ctx.site_service.get_site(self._own_input(args).site_key, tenant_key=ctx.tenant_key)
+        return self._response(
+            summary=f"Site '{site.name}'.",
+            data=_site_detail(site),
+            links=[ctx.ui_link(f"/standorte/sites/{site.key}"), ctx.api_link(f"/sites/{site.key}")],
         )
 
 
@@ -96,7 +251,7 @@ class GetLocation(ToolBase):
                 "irrigation_system": location.irrigation_system,
                 "frost_exposed": location.frost_exposed,
             },
-            links=[ctx.ui_link("/sites"), ctx.api_link(f"/locations/{location.key}")],
+            links=[ctx.ui_link(f"/standorte/locations/{location.key}"), ctx.api_link(f"/locations/{location.key}")],
         )
 
 
@@ -160,7 +315,7 @@ class CreateLocation(WriteToolBase):
 
     class Input(WriteToolInput):
         name: str = Field(min_length=1, max_length=200)
-        site_key: str = Field(min_length=1, description="Site the location belongs to; create_site returns it.")
+        site_key: str = Field(min_length=1, description="Site the location belongs to; list_sites resolves it.")
         parent_location_key: str | None = Field(
             default=None,
             min_length=1,
@@ -321,11 +476,11 @@ class CreateLocation(WriteToolBase):
             return self._response(
                 summary=f"Placed location '{own.name}' on the garden plan.",
                 data=self._planned_data(own, key, result),
-                links=[ctx.ui_link("/sites"), ctx.api_link(f"/locations/{key}")],
+                links=[ctx.ui_link(f"/standorte/locations/{key}"), ctx.api_link(f"/locations/{key}")],
             )
         created = ctx.site_service.create_location(self._draft(own), tenant_key=ctx.tenant_key)
         return self._response(
             summary=f"Created location '{created.name}'.",
             data=self._location_data(created),
-            links=[ctx.ui_link("/sites"), ctx.api_link(f"/locations/{created.key}")],
+            links=[ctx.ui_link(f"/standorte/locations/{created.key}"), ctx.api_link(f"/locations/{created.key}")],
         )

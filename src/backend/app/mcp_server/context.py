@@ -282,19 +282,39 @@ class ToolContext:
         return cast("ArangoMcpAuditRepository", self._service("mcp_audit_repo"))
 
     # ── deep-link helpers (§2.6) ─────────────────────────────────────────
-    def global_link(self, path: str) -> dict[str, str]:
-        """A link to tenant-independent data (the species, IPM and glossary catalogues).
+    def global_link(self, path: str, *, tenant: str | None = None) -> dict[str, str]:
+        """A link to a route outside ``/t/{slug}/`` (catalogues, a plant's phases).
 
         Tenant-agnostic tools have no membership bound, so they cannot use
         :meth:`api_link` — it would raise. Reaching for the wrong helper is easy
         to do and the failure only appears on the real dispatch path, so
         ``test_no_global_tool_uses_a_tenant_bound_link`` guards the choice.
+
+        Such a path cannot name the garden, yet several of these routes answer per
+        garden: they read it from the ``X-Active-Tenant`` header, and without it a
+        record of the garden is 404 (#3516). The link therefore carries the bound
+        garden in ``tenant``; a :class:`CatalogueToolInput` tool, which has none
+        bound, hands over the ``tenant`` of its call.
         """
 
-        return {"type": "api", "url": f"/api/v1{path}"}
+        link = {"type": "api", "url": f"/api/v1{path}"}
+        membership = self.membership or (self.principal.membership_for(tenant) if tenant else None)
+        if membership is not None:
+            link["tenant"] = membership.tenant_slug
+        return link
 
     def ui_link(self, path: str) -> dict[str, str]:
-        return {"type": "ui", "url": f"/t/{self.tenant_slug}{path}"}
+        """A link to a page of the web interface, and the garden it belongs to.
+
+        ``path`` is a route of ``AppRoutes.tsx`` (``#tab`` allowed), written at the
+        call: ``test_mcp_ui_links_reach_a_page`` compares every call with the route
+        table. The address cannot name the garden, because the interface takes it
+        from the garden switcher and has no route below ``/t/`` (#3516). So
+        ``tenant`` says which garden has to be selected there; with another one
+        selected, the page does not find the record.
+        """
+
+        return {"type": "ui", "url": path, "tenant": self.tenant_slug}
 
     def api_link(self, path: str) -> dict[str, str]:
         return {"type": "api", "url": f"/api/v1/t/{self.tenant_slug}{path}"}

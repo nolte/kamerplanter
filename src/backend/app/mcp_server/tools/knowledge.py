@@ -22,10 +22,7 @@ calling one.
 carries no ``tenant``. Nothing tenant-derived is attached to the outbound call:
 no ``QuestionContext``, no plant, no species resolved from the caller's records.
 The query is the agent's own free text and is the only thing that leaves
-(REQ-033 §AC, NFR-007 §LLM-Sicherheit). Because the tool is tenant-agnostic it
-must reach for :meth:`ToolContext.global_link` — ``api_link``/``ui_link`` resolve
-through a membership the dispatcher never binds here and would raise on the real
-dispatch path.
+(REQ-033 §AC, NFR-007 §LLM-Sicherheit).
 
 **Degradation is reported, never faked.** The Knowledge Service is optional
 (REQ-033 §Abhaengigkeiten: "ohne RAG nutzbar (Tool faellt weg)"). When it is down
@@ -148,9 +145,7 @@ class SearchPlantKnowledge(ToolBase):
                 "doc_language": args.doc_language,
                 "results": items,
             },
-            # Tenant-agnostic tool: no membership is bound, so api_link/ui_link
-            # would raise on the real dispatch path.
-            links=[ctx.global_link("/knowledge/search")],
+            # No link: neither a REST route nor a page answers this search.
         )
 
     @staticmethod

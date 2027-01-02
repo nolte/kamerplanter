@@ -72,7 +72,7 @@ class ListFertilizers(ToolBase):
         return self._response(
             summary=f"{len(page)} fertilisers available (of {total}).",
             data={"count": len(page), "total": total, "items": items},
-            links=[ctx.api_link("/fertilizers"), ctx.ui_link("/fertilizers")],
+            links=[ctx.api_link("/fertilizers"), ctx.ui_link("/duengung/fertilizers")],
         )
 
 
@@ -256,5 +256,6 @@ class CalculateMixingProtocol(ToolBase):
         return self._response(
             summary=summary,
             data=data,
-            links=[ctx.api_link("/nutrient-calculations/mixing-protocol")],
+            # The route only takes POST; the page offers the same calculation.
+            links=[ctx.ui_link("/duengung/calculations")],
         )

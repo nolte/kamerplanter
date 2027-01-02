@@ -181,7 +181,7 @@ Weil die Rolle je Garten gilt, kann derselbe Key in deinem eigenen Garten schrei
 ## Werkzeug-Katalog (aktueller Stand)
 
 !!! note "Teilweise verfügbar: Werkzeug-Umfang"
-    Umgesetzt sind derzeit 74 Werkzeuge — sie decken das Lesen weitgehend ab, dazu die fünf Tagebuch-Analyse-Werkzeuge (siehe [Tagebuch-Analyse: externe Agenten](#tagebuch-analyse-externe-agenten)) und die acht Werkzeuge der Wachstumsphasen-Ebene (siehe [Wachstumsphasen und Lebenszyklus](#wachstumsphasen-und-lebenszyklus)). Beim übrigen **Schreiben** fehlt weiterhin, was die Spezifikation vorsieht: Setup-Makros für Wohnung/Growbox/Freiland-Garten, Massen-Anlage von Pflanzen, das Ändern und Löschen von Standorten und Bereichen sowie das Zurückschreiben einer Ernte (`record_harvest`) und einer angewandten Behandlung (`apply_treatment`). Erweiterung ist ein dokumentierter Folgeschritt.
+    Umgesetzt sind derzeit 76 Werkzeuge — sie decken das Lesen weitgehend ab, dazu die fünf Tagebuch-Analyse-Werkzeuge (siehe [Tagebuch-Analyse: externe Agenten](#tagebuch-analyse-externe-agenten)) und die acht Werkzeuge der Wachstumsphasen-Ebene (siehe [Wachstumsphasen und Lebenszyklus](#wachstumsphasen-und-lebenszyklus)). Beim übrigen **Schreiben** fehlt weiterhin, was die Spezifikation vorsieht: Setup-Makros für Wohnung/Growbox/Freiland-Garten, Massen-Anlage von Pflanzen, das Ändern und Löschen von Standorten und Bereichen sowie das Zurückschreiben einer Ernte (`record_harvest`) und einer angewandten Behandlung (`apply_treatment`). Erweiterung ist ein dokumentierter Folgeschritt.
 
 !!! info "Neu: was ein Analyse-Agent zurückschreiben kann"
     Fünf Werkzeuge sind hinzugekommen, die extern betriebene Analyse-Agenten brauchten. Jedes ist mit dem Lese-Werkzeug gepaart, das sein Ergebnis wiederfindet — ein Schreibvorgang, den anschließend kein Lese-Werkzeug mehr sichtbar macht, gilt hier als Fehler:
@@ -224,7 +224,7 @@ Weil die Rolle je Garten gilt, kann derselbe Key in deinem eigenen Garten schrei
 | `list_substrate_batches` / `get_substrate_batch` | Die angemischten Chargen eines Substrats mit pH/EC-Verlauf und Zyklenzahl. Damit ist `substrate_batch_key` einer Pflanze erstmals auflösbar |
 | `check_batch_reusability` | Ob *diese* Charge wiederverwendet werden darf — eine Entscheidung aus ihrer Historie, nicht aus dem Katalog — und welche Behandlungen sie vorher braucht |
 | `set_plant_substrate` | Substrat und/oder Charge einer Pflanze setzen, **ohne** ein anderes Feld anzufassen. Der einzige vorherige Weg war der Voll-Ersatz-`PUT`, der dabei Standort, Sorte, Name und ausgerechnet die Chargen-Referenz gelöscht hat |
-| `get_location` | Die Eigenschaften eines Standorts selbst — Typ, Klimazone, Frostexposition. `list_plants_at_location` liefert die Pflanzen und nie den Standort, und ob ein Beet frostexponiert ist, entscheidet über die Substratwahl |
+| `get_location` | Die Eigenschaften eines Standorts selbst — Typ, Fläche, Licht, Frostexposition; Winterhärtezone und Frostdaten stehen am übergeordneten Standort (`get_site`). `list_plants_at_location` liefert die Pflanzen und nie den Standort, und ob ein Beet frostexponiert ist, entscheidet über die Substratwahl |
 | `list_overwintering_profiles` | Überwinterungsprofile: Schutzmethode, Lagerbedingungen, Zeitpunkte |
 | `list_starter_kits` | Starter-Kits für den Einstieg; ein Kit ohne Giftwarnung ist keine Entwarnung |
 | `list_phase_definitions` | Wachstumsphasen-Definitionen der Lebenszyklus-Logik — die einzelnen Bausteine, nicht die Abfolgen |
@@ -234,6 +234,8 @@ Weil die Rolle je Garten gilt, kann derselbe Key in deinem eigenen Garten schrei
 | `get_species_lifecycle` | Der Lebenszyklus einer Art: ein- oder mehrjährig, ob sie nach der Blüte stirbt (monokarp) oder wieder blüht (polykarp), Lebenserwartung, Ruhebedarf |
 | `get_plant_phase_status` | Der Phasenstand einer Pflanze: Tage in der Phase, nächste Phase, Zyklusnummer, ob eine Ernte vorgesehen ist — und ein `phase_state`, das „nie gestartet", „steckt in einer nicht auflösbaren Phase", „zwischen zwei Zyklen" und „läuft" auseinanderhält |
 | `get_plant_phase_history` | Der Phasenverlauf einer Pflanze mit Grund, Datum und tatsächlicher Dauer je Übergang |
+| `list_sites` | Deine Standorte (Wohnung, Garten, Gewächshaus …) mit Schlüssel, Name und Typ auflisten — auch solche ohne Pflanzen. Seitenweise mit `offset`/`limit` (höchstens 100), die Antwort nennt die Gesamtzahl (`total`) |
+| `get_site` | Einen Standort lesen: Typ, Zeitzone, Fläche, Winterhärtezone und Frostdaten mit ihrer Herkunft, Eisheilige und Wasserprofil. Was nicht gespeichert ist, ist `null` (siehe [Standort lesen](#standort-lesen)). Ein Standort aus einem anderen Garten gilt als nicht gefunden |
 | `list_hardiness_zones` | Winterhärtezonen mit Temperaturbereichen |
 | `search_glossary` | Fachbegriffe aus dem Glossar nachschlagen (VPD, EC, Karenz …) |
 | `search_plant_knowledge` | Wissensbasis durchsuchen (RAG) — liefert **zitierfähige** Quellenverweise mit Score, damit eine Begründung ihre Quelle benennen kann. Mandantenunabhängig; nur die Suchanfrage verlässt die Instanz |
@@ -249,6 +251,19 @@ Weil die Rolle je Garten gilt, kann derselbe Key in deinem eigenen Garten schrei
 | `list_pending_diary_analyses` | Arbeitsvorrat der zur KI-Analyse markierten Tagebuch-Einträge — ohne Freitext und ohne Bilder (siehe [Tagebuch-Analyse: externe Agenten](#tagebuch-analyse-externe-agenten)) |
 | `get_diary_entry` | Ein Tagebuch-Eintrag samt Pflanzenkontext, ohne Bilddaten |
 | `get_diary_entry_photos` | Die Fotos eines Tagebuch-Eintrags als Bild-Content-Blöcke — das einzige Werkzeug der Palette, das etwas anderes als Text liefert |
+
+### Standort lesen {#standort-lesen}
+
+`get_site` unterscheidet, was du eingetragen hast, von dem, was niemand eingetragen hat:
+
+- **`null` heißt: nicht gespeichert.** Ein Agent soll dann nachfragen und keinen Wert annehmen. Das gilt auch für eine Fläche von `0` und für Leitungswasserwerte von `0` (EC, Alkalinität, Gesamthärte, Calcium, Magnesium, Chlor, Chloramin): Kamerplanter speichert `0`, wenn das Feld leer blieb.
+- **`is_form_preset: true`** an einem Wasserprofil heißt: EC und pH sind noch die Werte, mit denen das Formular beginnt. Meist hat sie niemand gemessen, auch wenn du andere Werte daneben eingetragen hast.
+- **`timezone_is_default: true`** heißt: Die Zeitzone ist `UTC`, wie bei jedem neuen Standort.
+- **Ohne Kennzeichen** bleiben der Typ `indoor` und „keine Osmoseanlage“ (`has_ro_system: false`). Auch das sind Vorgaben des Formulars, die vielleicht niemand bewusst gewählt hat.
+- **Frostdaten** zählen nach Monat und Tag. Ihre Herkunft ist `manual` (eingetragen), `zone` (Richtwert der Winterhärtezone) oder `null` (unbekannt).
+
+!!! info "Dein Wohnort bleibt in Kamerplanter"
+    `get_site` gibt deine Koordinaten nicht aus, sondern nur, ob welche gesetzt sind (`has_coordinates`). Auch der Freitext der Klimazone, die Quellenangabe zum Leitungswasser, die Wetterquellen und der Gartenplan fehlen in der Antwort. Den **Namen** des Standorts sieht der Agent: Schreib deine Adresse nicht hinein.
 
 ### Schreib-Werkzeuge (`mcp.write`)
 
@@ -392,13 +407,22 @@ Jedes Werkzeug liefert ein kompaktes, LLM-freundliches JSON mit drei Pflichtfeld
   "summary": "3 Pflanzen müssen heute gegossen werden.",
   "data": { "count": 3, "items": [ /* ... */ ] },
   "links": [
-    { "type": "ui", "url": "/t/home/care" },
-    { "type": "api", "url": "/api/v1/t/home/care/dashboard" }
+    { "type": "ui", "url": "/aufgaben/queue", "tenant": "home" },
+    { "type": "api", "url": "/api/v1/t/home/care-reminders/dashboard" }
   ]
 }
 ```
 
-`summary` ist eine Ein-Satz-Zusammenfassung für das LLM, `data` das strukturierte Ergebnis, `links` verweisen den Endnutzer auf die passende Stelle in der Oberfläche bzw. der REST-API.
+`summary` ist eine Ein-Satz-Zusammenfassung für das LLM, `data` das strukturierte Ergebnis, `links` verweisen auf die passende Stelle in der Oberfläche (`ui`) oder der REST-API (`api`). Gibt es keine passende Seite oder Route, fehlt der Link.
+
+Die Adressen sind relativ: Setze die Adresse deiner Installation davor, zum Beispiel `https://kamerplanter.example.org/aufgaben/queue`.
+
+!!! note "Mehrere Gärten"
+    Ein `ui`-Link wählt den Garten nicht selbst. Das Feld `tenant` nennt den Garten, zu dem die Seite gehört. Wähle ihn im Garten-Umschalter, bevor du den Link öffnest. Ist ein anderer Garten gewählt, findet die Seite den Eintrag nicht.
+
+    Trägt ein `api`-Link das Feld `tenant`, steht der Garten nicht in der Adresse. Sende ihn dann im Header mit: `X-Active-Tenant: <tenant>`.
+
+Gehört die Seite zu einem ausgeblendeten Modul, zum Beispiel Durchläufe oder Düngung, siehst du den Hinweis auf das ausgeblendete Modul statt des Eintrags.
 
 ## Dry-Run und Idempotenz
 
@@ -416,7 +440,7 @@ Eine Wiederholungs-Antwort ist an `"idempotent_replay": true` erkennbar:
   "dry_run": false,
   "idempotency_key": "confirm-2026-07-12-001",
   "idempotent_replay": true,
-  "links": [{ "type": "ui", "url": "/t/home/care" }]
+  "links": [{ "type": "ui", "url": "/pflanzen/plant-instances/p-42#timeline", "tenant": "home" }]
 }
 ```
 
