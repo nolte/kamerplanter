@@ -5,6 +5,7 @@ from __future__ import annotations
 from selenium.webdriver.common.by import By
 from selenium.webdriver.support import expected_conditions as EC
 
+from .._offline_helpers import cdp
 from .base_page import BasePage, SettledState
 
 
@@ -32,7 +33,11 @@ class PublicPlantPage(BasePage):
     APP_NAVIGATION = (By.CSS_SELECTOR, "nav, [data-testid^='nav-'], [data-testid='app-bar']")
 
     def open(self, address: str) -> SettledState:
-        """Open a shared address as a messenger contact would; either the profile or "nothing to see" settles."""
+        """Open a shared address as a messenger contact would; either the profile or "nothing to see" settles.
+
+        Each time as somebody who was not here before: a browser may keep the page for a minute (PS-SEC-010).
+        """
+        cdp(self.driver, "Network.clearBrowserCache")
         return self.navigate_direct(
             f"/p/{address}",
             self.PROFILE,

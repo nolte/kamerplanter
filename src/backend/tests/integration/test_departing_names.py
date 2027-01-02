@@ -276,12 +276,12 @@ def test_an_everyday_name_withholds_no_everyday_text(db, garden) -> None:  # noq
     """Whoever takes the name "Das Blatt Neue" and gives it back holds only texts with the whole name."""
     _share(garden)
     _told(garden, new_leaf={"mode": "auto", "disclose": ["title"]})
-    for title in ("Das neue Blatt", "Neue Blüte", "Das Blatt Neue war da"):
+    for title in ("Das neue Blatt", "Frische Blüte", "Das Blatt Neue war da"):
         _milestone(db, title=title)
     users = UserService(ArangoUserRepository(db), departing_names=_names(db))
     for name in ("Das Blatt Neue", "Malte"):
         users.update_profile("other", UserProfileUpdate(display_name=name))
-    assert {item["title"] for item in _listed(db)} == {"Das neue Blatt", "Neue Blüte", None}
+    assert {item["title"] for item in _listed(db)} == {"Das neue Blatt", "Frische Blüte", None}
 
 
 def test_a_marking_that_stopped_goes_on_where_it_was(db, garden, monkeypatch) -> None:  # noqa: F811

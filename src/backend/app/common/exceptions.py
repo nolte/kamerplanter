@@ -546,7 +546,7 @@ class IdentityTextHintsError(KamerplanterError):
     CODE = "identity.text_hints"
     _REASONS: ClassVar[Mapping[TextHint, str]] = {
         TextHint.ADDRESS: "This text may contain an address.",
-        TextHint.PERSON_NAME: "This text may contain the name of a current or former member of this garden.",
+        TextHint.PERSON_NAME: "This text may contain the name of somebody who is, or was, part of this garden.",
         TextHint.OUTSIDE_LINK: "This text may contain a web or e-mail address that is not one of the links.",
         TextHint.BLOCKED_TERM: "This text contains a term that the operator of this installation asks about.",
     }

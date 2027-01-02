@@ -395,7 +395,8 @@ def test_no_word_of_an_event_is_part_of_a_name() -> None:
     spoken = [text for by_language in (*_TEXTS.values(), _ALT_TEXTS) for text in by_language.values()]
     words = {word for text in spoken for word in re.findall(r"[^\W\d_]+", text.replace("{plant}", ""))}
     assert len(words) > 50
-    assert {word for word in words if Phrases.of_people([f"Xaver {word}"]).occur_in(word.title())} == set()
+    found = {word.lower() for word in words if Phrases.of_people([f"Xaver {word}"]).occur_in(word.title())}
+    assert found == {"neue"}, "people are called Neu: a name that stays unseen is worse than a question too many"
 
 
 def test_an_everyday_name_counts_as_a_whole() -> None:
@@ -405,3 +406,10 @@ def test_an_everyday_name_counts_as_a_whole() -> None:
     assert people.occur_in("Bei Blatt")
     assert not Phrases.of_people(["Maria Blatt"]).occur_in("Ein Blatt")
     assert Phrases.of_people(["Maria Blatt"]).occur_in("Maria gießt")
+
+
+@pytest.mark.parametrize("text", ["Besuch bei Will", "Frau Neu war da"])
+def test_a_name_that_is_an_ordinary_word_too_counts_with_a_capital(text) -> None:
+    people = Phrases.of_people(["Will Neu"])
+    assert people.occur_in(text)
+    assert not people.occur_in("it will rise, neu getopft")

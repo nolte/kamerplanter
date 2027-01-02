@@ -122,7 +122,8 @@ def _words(text: str) -> list[str]:
     return [_folded(word) for word in _typed_words(text)]
 
 
-_NEVER_ALONE = frozenset(_words(_ORDINARY_WORDS))
+#: "Will Neu": what people are called too still counts alone, with a capital.
+_NEVER_ALONE = frozenset(_words(_ORDINARY_WORDS)) - frozenset(_words(_EVERYDAY_NAMES))
 _CAPITAL_ONLY = frozenset(_words(_EVERYDAY_NAMES)) | _NEVER_ALONE
 
 
