@@ -58,6 +58,7 @@ _DOCUMENTS = (
     col.TASKS,
     col.SPECIES,
     col.PLANT_IDENTITIES,
+    col.PLANT_EVENTS,
     col.SOCIAL_AUDIT_EVENTS,
 )
 #: Every edge collection of the graph, so a relation added later is there for the slot cascade of the drop.
