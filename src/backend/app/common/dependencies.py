@@ -292,6 +292,7 @@ if TYPE_CHECKING:
     from app.domain.services.plant_event_backfill_service import PlantEventBackfillService
     from app.domain.services.plant_identity_service import PlantIdentityService
     from app.domain.services.plant_photo_service import PlantPhotoService
+    from app.domain.services.plant_profile_event_service import PlantProfileEventService
     from app.domain.services.plant_profile_moderation_service import PlantProfileModerationService
     from app.domain.services.plant_profile_nudge_service import PlantProfileNudgeService
     from app.domain.services.plant_timeline_service import PlantTimelineService
@@ -993,7 +994,7 @@ def get_plant_diary_repo() -> ArangoPlantDiaryRepository:
 
 
 def get_plant_timeline_service() -> PlantTimelineService:
-    """REQ-055 §10 (F-27) — reads the plant event index; the recorder is its only writer."""
+    """REQ-055 §10 (F-27) — reads the plant event index; the recorder alone writes what happened."""
     from app.data_access.arango.plant_event_repository import ArangoPlantEventRepository
     from app.domain.services.plant_timeline_service import PlantTimelineService
 
@@ -1001,6 +1002,17 @@ def get_plant_timeline_service() -> PlantTimelineService:
         event_repo=ArangoPlantEventRepository(get_db()),
         plant_repo=get_plant_repo(),
         tenant_repo=get_tenant_repo(),
+        profile_events=get_plant_profile_event_service(),
+    )
+
+
+def get_plant_profile_event_service() -> PlantProfileEventService:
+    """REQ-055 §17.1 (F-44) — what of the events of a plant appears on its profile."""
+    from app.data_access.arango.plant_event_repository import ArangoPlantEventRepository
+    from app.domain.services.plant_profile_event_service import PlantProfileEventService
+
+    return PlantProfileEventService(
+        get_plant_identity_service(), ArangoPlantEventRepository(get_db()), get_plant_repo()
     )
 
 
@@ -1092,6 +1104,7 @@ def get_public_profile_service() -> PublicProfileService:
 
     return PublicProfileService(
         get_plant_identity_service(),
+        get_plant_profile_event_service(),
         get_email_service(),
         operator_email=settings.operator_contact_email,
         app_base_url=settings.app_base_url,
@@ -1126,7 +1139,7 @@ def get_public_media_service() -> PublicMediaService:
     """REQ-055 §17.2 (F-41) — pictures of public profiles for visitors without an account."""
     from app.domain.services.public_media_service import PublicMediaService
 
-    return PublicMediaService(get_plant_identity_service(), get_attachment_service())
+    return PublicMediaService(get_plant_profile_event_service(), get_attachment_service())
 
 
 def get_plant_event_backfill_service() -> PlantEventBackfillService:

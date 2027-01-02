@@ -8,6 +8,10 @@ from fastapi import APIRouter, BackgroundTasks, Depends, Path, Query, Request, R
 
 from app.api.v1.auth.router import limiter, user_rate_limit_key
 from app.api.v1.plant_identities.schemas import (
+    IDENTITY_CHANGES,
+    EventPolicyResponse,
+    EventPolicyUpdate,
+    EventPreviewResponse,
     IdentityCreate,
     IdentityDelete,
     IdentityNudgeResponse,
@@ -21,7 +25,9 @@ from app.api.v1.plant_identities.schemas import (
     ShareLinkResponse,
     SlugSuggestionsResponse,
     confirmed_findings,
+    event_preview_to_response,
     identity_to_response,
+    policy_to_response,
     preview_to_response,
     start_to_response,
 )
@@ -36,6 +42,7 @@ from app.common.auth import (
 from app.common.dependencies import (
     get_plant_event_backfill_service,
     get_plant_identity_service,
+    get_plant_profile_event_service,
     get_plant_profile_nudge_service,
 )
 from app.common.enums import IdentityStatus, IdentityVisibility
@@ -51,11 +58,15 @@ from app.common.pagination import PaginationParams, get_pagination
 from app.common.request_ip import resolve_client_ip
 from app.config.settings import settings
 from app.core.permissions import Action, ResourceType
+from app.domain.engines.plant_identity_engine import PlantIdentityEngine
+from app.domain.models.event_policy import DEFAULT_POLICY
 from app.domain.models.plant_identity import DisplayName
+from app.domain.models.public_projection import PUBLIC_EVENT_CURSOR_PATTERN
 from app.domain.models.tenant_context import TenantContext
 from app.domain.models.user import User
 from app.domain.services.plant_event_backfill_service import PlantEventBackfillService
 from app.domain.services.plant_identity_service import PlantIdentityService
+from app.domain.services.plant_profile_event_service import PlantProfileEventService
 from app.domain.services.plant_profile_nudge_service import PlantProfileNudgeService
 
 router = APIRouter(tags=["plant-identity"], responses={**NOT_FOUND_RESPONSE, **VALIDATION_RESPONSE})
@@ -64,8 +75,7 @@ PlantKey = Annotated[str, Path(description="Document key of the plant instance."
 
 _ONE = "/plant-instances/{key}/identity"
 _WRITE_RESPONSES = {**FORBIDDEN_RESPONSE, **CONFLICT_RESPONSE}
-#: One budget for every route that can answer with a hint, or sets the text it is about.
-_CHANGES = "identity-changes"
+_CHANGES = IDENTITY_CHANGES
 
 
 @router.get("/identities", response_model=list[IdentityResponse], summary="List the plant profiles of the garden")
@@ -160,6 +170,91 @@ def preview_identity(
             key, visibility, display_name=display_name, tenant_key=ctx.tenant_key, actor=user
         )
     return preview_to_response(preview, ctx.tenant_slug)
+
+
+@router.get(
+    f"{_ONE}/preview/events", response_model=EventPreviewResponse, summary="Preview the events of a public profile"
+)
+def preview_identity_events(
+    key: PlantKey,
+    visibility: Annotated[
+        IdentityVisibility, Query(description="The level to preview; the profile need not have it.")
+    ] = IdentityVisibility.UNLISTED,
+    cursor: Annotated[
+        str | None,
+        Query(pattern=PUBLIC_EVENT_CURSOR_PATTERN, description="`next_cursor` of the previous page; opaque."),
+    ] = None,
+    limit: Annotated[int, Query(ge=1, le=50, description="Maximum number of events to return (1-50).")] = 20,
+    ctx: TenantContext = Depends(get_current_tenant),
+    service: PlantProfileEventService = Depends(get_plant_profile_event_service),
+) -> EventPreviewResponse:
+    """`items[].event` is field by field what `GET /api/v1/public/plants/{address}/events` shows at this level, in the
+    language of the profile. Empty where the preview of the profile names a reason to hide it.
+
+    404 `identity.not_found` when the plant has no profile.
+    """
+    preview = service.preview(key, visibility, limit=limit, cursor=cursor, tenant_key=ctx.tenant_key)
+    return event_preview_to_response(preview, visibility, ctx.tenant_slug)
+
+
+@router.get(f"{_ONE}/policy", response_model=EventPolicyResponse, summary="Read what a plant profile tells by itself")
+def get_identity_policy(
+    key: PlantKey,
+    ctx: TenantContext = Depends(get_current_tenant),
+    service: PlantIdentityService = Depends(get_plant_identity_service),
+) -> EventPolicyResponse:
+    """A profile nobody set rules for has the default ones. 404 `identity.not_found` when the plant has no profile."""
+    return policy_to_response(service.get(key, tenant_key=ctx.tenant_key).identity.event_policy)
+
+
+@router.put(
+    f"{_ONE}/policy",
+    response_model=EventPolicyResponse,
+    summary="Choose what a plant profile tells by itself",
+    responses=_WRITE_RESPONSES,
+)
+@limiter.shared_limit(settings.rate_limit_identity_changes, scope=_CHANGES, key_func=user_rate_limit_key)
+def change_identity_policy(
+    request: Request,
+    response: Response,
+    key: PlantKey,
+    body: EventPolicyUpdate,
+    ctx: TenantContext = Depends(require_permission(ResourceType.SOCIAL, Action.UPDATE)),
+    user: User = Depends(get_current_user),
+    service: PlantIdentityService = Depends(get_plant_identity_service),
+) -> EventPolicyResponse:
+    """Growers and leads. It holds at once, also for events recorded before, but never for those added after the fact
+    and never against a level somebody chose for one event.
+
+    422 `policy.unknown_event_type`; 422 `policy.field_not_disclosable` for a detail that is always or never shown. A
+    released text with a hint nobody confirmed stays off the profile: `withheld_texts` of the event names it.
+    """
+    policy = PlantIdentityEngine.policy_of(
+        {name: (rule.mode, rule.disclose) for name, rule in body.rules.items()},
+        show_own_actions_immediately=body.show_own_actions_immediately,
+    )
+    view = service.set_policy(key, policy, tenant_key=ctx.tenant_key, actor=user)
+    return policy_to_response(view.identity.event_policy)
+
+
+@router.post(
+    f"{_ONE}/policy/reset",
+    response_model=EventPolicyResponse,
+    summary="Return to the default rules of a plant profile",
+    responses=_WRITE_RESPONSES,
+)
+@limiter.shared_limit(settings.rate_limit_identity_changes, scope=_CHANGES, key_func=user_rate_limit_key)
+def reset_identity_policy(
+    request: Request,
+    response: Response,
+    key: PlantKey,
+    ctx: TenantContext = Depends(require_permission(ResourceType.SOCIAL, Action.UPDATE)),
+    user: User = Depends(get_current_user),
+    service: PlantIdentityService = Depends(get_plant_identity_service),
+) -> EventPolicyResponse:
+    """Growers and leads. Levels chosen for single events stay."""
+    view = service.set_policy(key, DEFAULT_POLICY, tenant_key=ctx.tenant_key, actor=user)
+    return policy_to_response(view.identity.event_policy)
 
 
 @router.get(

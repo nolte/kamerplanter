@@ -20,7 +20,7 @@ from app.domain.models.auth import api_key_scope_admits
 from app.domain.models.membership import Membership
 from app.domain.models.tenant import Tenant
 from app.domain.models.tenant_context import TenantContext
-from app.domain.models.user import User
+from app.domain.models.user import User, allows_interactive_auth
 from app.domain.services.tenant_service import TenantService
 
 # Declared as a FastAPI security scheme (not a raw Header parameter) so the
@@ -160,7 +160,9 @@ def _resolve_principal(
     setattr(request.state, _PRINCIPAL_STATE, (authorization, user))
     # The request's log lines, the tasks it dispatches and its error events name
     # the principal by pseudonym from here on (#2130).
-    bind_actor(user.key if user is not None else None)
+    if user is not None:
+        is_signed_in = not is_api_key_authorization(authorization) and allows_interactive_auth(user)
+        bind_actor(user.key, is_signed_in=is_signed_in)
     return user
 
 

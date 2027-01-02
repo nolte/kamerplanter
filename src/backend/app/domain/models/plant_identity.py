@@ -26,6 +26,7 @@ from app.common.enums import (
 from app.common.link_url import link_url_error
 from app.common.text import hidden_character, shows_something
 from app.common.types import PlantIdentityKey, PlantInstanceKey, SocialAuditEventKey, TenantKey, UserKey
+from app.domain.models.event_policy import DEFAULT_POLICY, EventPolicy
 
 SLUG_MIN_LENGTH = 3
 SLUG_MAX_LENGTH = 40
@@ -165,6 +166,9 @@ class PlantIdentity(BaseModel):
     #: While the platform blocks the profile: where lifting the block returns to.
     status_before_block: IdentityStatus | None = None
 
+    #: What the profile tells by itself. ``None`` until somebody changes it: then the default applies (F-44).
+    policy: EventPolicy | None = None
+
     created_by: UserKey | None = None
     created_at: datetime | None = None
     updated_at: datetime | None = None
@@ -181,6 +185,10 @@ class PlantIdentity(BaseModel):
         elif self.plant_instance_key is None or self.display_name is None or self.public_slug is None:
             raise ValueError("A profile belongs to a plant and has a name and an address.")
         return self
+
+    @property
+    def event_policy(self) -> EventPolicy:
+        return self.policy or DEFAULT_POLICY
 
     @property
     def address(self) -> str:

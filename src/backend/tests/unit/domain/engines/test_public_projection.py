@@ -496,6 +496,7 @@ def test_a_watering_says_type_day_and_text_and_nothing_else(level) -> None:
     """PS-ACC-017."""
     event = _event(level=level, payload={"total_volume_liters": 0.5}, released=EVERYTHING)
     assert event.model_dump(mode="json") == {
+        "id": event.id,
         "event_type": "watered",
         "occurred_on": "2026-05-04",
         "is_automatic": False,
@@ -503,6 +504,7 @@ def test_a_watering_says_type_day_and_text_and_nothing_else(level) -> None:
         "title": None,
         "caption": None,
         "details": None,
+        "photos": [],
     }
 
 

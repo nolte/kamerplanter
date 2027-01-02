@@ -6,19 +6,27 @@ Every "no" is one answer (PS-SEC-010): same status, same bytes, same headers, wh
 from __future__ import annotations
 
 import hashlib
-from typing import Annotated
+from typing import Annotated, Literal
+from urllib.parse import urlencode
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Path, Query, Request, Response, status
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from pydantic import BaseModel
 
 from app.api.v1.attachments.response_headers import if_none_match_hits
 from app.api.v1.public_plants.limits import may_read, spend_public_read, spend_report
-from app.api.v1.public_plants.schemas import ProfileReportAccepted, ProfileReportCreate, PublicPlantResponse
+from app.api.v1.public_plants.schemas import (
+    ProfileReportAccepted,
+    ProfileReportCreate,
+    PublicPlantEventsResponse,
+    PublicPlantResponse,
+)
 from app.api.v1.public_plants.shell import APP_MARKER, SHELL_CSP, shell_page
 from app.common.dependencies import get_public_profile_service
 from app.common.exceptions import ReportsUnavailableError
+from app.common.locale import DEFAULT_LOCALE, normalize_locale
 from app.config.settings import settings
-from app.domain.models.public_projection import PublicPage
+from app.domain.models.public_projection import PUBLIC_EVENT_CURSOR_PATTERN, PublicPage
 from app.domain.services.public_profile_service import ProfileReport, PublicProfileService
 
 router = APIRouter(prefix="/public/plants", tags=["public-plants"])
@@ -85,12 +93,57 @@ def get_public_plant(
         shows_footer=settings.social_public_footer,
         profile=page.profile,
     )
-    body = answer.model_dump_json().encode()
-    etag = f'"{hashlib.sha256(b"%d:" % page.publication_epoch + body).hexdigest()[:32]}"'
-    headers = {**_page_headers(page), "ETag": etag}
-    if if_none_match_hits(request.headers.get("if-none-match"), etag):
-        return Response(status_code=status.HTTP_304_NOT_MODIFIED, headers=headers)
-    return Response(body, media_type="application/json", headers=headers)
+    return _answer(request, page, answer)
+
+
+@router.head("/{address}/events", include_in_schema=False, dependencies=[Depends(spend_public_read)])
+@router.get(
+    "/{address}/events",
+    response_model=PublicPlantEventsResponse,
+    summary="List what happened to a plant, as its public profile shows it",
+    responses={
+        **_RESPONSES,
+        301: {"description": "An earlier address of a profile that can be seen: `Location` is the current one."},
+        304: {"description": "Unchanged since the `ETag` in `If-None-Match`."},
+    },
+    dependencies=[Depends(spend_public_read)],
+)
+def list_public_plant_events(
+    request: Request,
+    address: Address,
+    t: Secret = None,
+    cursor: Annotated[
+        str | None,
+        Query(pattern=PUBLIC_EVENT_CURSOR_PATTERN, description="`next_cursor` of the previous page; opaque."),
+    ] = None,
+    limit: Annotated[int, Query(ge=1, le=50, description="Maximum number of events to return (1-50).")] = 20,
+    lang: Annotated[
+        Literal["de", "en"] | None,
+        Query(description="The language of the texts from templates; without it that of the profile."),
+    ] = None,
+    service: PublicProfileService = Depends(get_public_profile_service),
+) -> Response:
+    """Each event with a text from a template, its day and its photos. A time of day is never told, neither by a field
+    nor by the order or the cursor. Of a plant with very many events the latest 1000 are listed.
+
+    404 `public_profile.not_found` exactly when the profile itself answers it, with the same bytes. A profile without
+    an event to show answers 200 with an empty list.
+    """
+    found = service.events(*_parts(address, t), limit=limit, cursor=cursor, language=lang)
+    if found is None:
+        return _not_found()
+    page, events = found
+    if page.has_moved:
+        asked = {name: value for name, value in request.query_params.items() if name != "t"}
+        query = f"?{urlencode(asked)}" if asked else ""
+        return _moved(f"/api/v1/public/plants/{page.address}/events{query}", page)
+    answer = PublicPlantEventsResponse(
+        slug=page.slug,
+        language=normalize_locale(lang or page.language) or DEFAULT_LOCALE,
+        items=events.items,
+        next_cursor=events.next_cursor,
+    )
+    return _answer(request, page, answer)
 
 
 @router.head("/{address}/{more:path}", include_in_schema=False, dependencies=[Depends(spend_public_read)])
@@ -158,6 +211,15 @@ def get_public_page(
 def refuse_longer_page(request: Request) -> Response:
     """Like :func:`refuse_longer_address`."""
     return _no_page(request, status.HTTP_404_NOT_FOUND if may_read(request) else status.HTTP_429_TOO_MANY_REQUESTS)
+
+
+def _answer(request: Request, page: PublicPage, answer: BaseModel) -> Response:
+    body = answer.model_dump_json().encode()
+    etag = f'"{hashlib.sha256(b"%d:" % page.publication_epoch + body).hexdigest()[:32]}"'
+    headers = {**_page_headers(page), "ETag": etag}
+    if if_none_match_hits(request.headers.get("if-none-match"), etag):
+        return Response(status_code=status.HTTP_304_NOT_MODIFIED, headers=headers)
+    return Response(body, media_type="application/json", headers=headers)
 
 
 def _not_found() -> Response:

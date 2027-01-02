@@ -349,6 +349,37 @@ class IdentityMissingError(PlanError):
         super().__init__("identity.not_found", "This plant has no profile.", status_code=404)
 
 
+class PlantEventMissingError(PlanError):
+    """404 ``event.not_found``: this plant of this garden has no such event, whoever else may have it (PS-SEC-034)."""
+
+    def __init__(self) -> None:
+        super().__init__("event.not_found", "This plant has no such event.", status_code=404)
+
+
+class PolicyUnknownEventTypeError(PlanError):
+    """422 ``policy.unknown_event_type`` (REQ-055 §23.7)."""
+
+    def __init__(self, event_type: str) -> None:
+        super().__init__(
+            "policy.unknown_event_type",
+            "There is no such kind of event.",
+            status_code=422,
+            field=f"rules.{event_type[:50]}",
+        )
+
+
+class PolicyFieldNotDisclosableError(PlanError):
+    """422 ``policy.field_not_disclosable``: only a field classed ``optional`` can be released (REQ-055 PS-SOC-005)."""
+
+    def __init__(self, event_type: str, field: str) -> None:
+        super().__init__(
+            "policy.field_not_disclosable",
+            f"'{field[:50]}' cannot be released for this kind of event.",
+            status_code=422,
+            field=f"rules.{event_type}.disclose",
+        )
+
+
 class PublicMediaNotFoundError(PlanError):
     """404 ``public_media.not_found``: the one answer for every public picture that is not shown (REQ-055 PS-PRI-014).
 

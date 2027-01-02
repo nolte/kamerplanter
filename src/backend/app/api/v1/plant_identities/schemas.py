@@ -2,13 +2,15 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from datetime import date, datetime
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
+from pydantic.config import JsonDict
 
 from app.api.v1.auth.schemas import CredentialStepUp
 from app.common.enums import (
     DatePrecision,
+    EventMode,
     IdentityStatus,
     IdentityStatusReason,
     IdentityVisibility,
@@ -21,8 +23,10 @@ from app.common.enums import (
     TextHint,
     VisibilityRestriction,
 )
-from app.domain.engines.public_projection_engine import AVATAR_SIZE, HEADER_SIZE
+from app.domain.engines.public_projection_engine import AVATAR_SIZE, EVENT_THUMBNAIL_SIZE, HEADER_SIZE
 from app.domain.engines.public_text_rules_engine import TextFinding
+from app.domain.models.event_policy import DEFAULT_MODES, DEFAULT_POLICY, EventPolicy
+from app.domain.models.plant_event import disclosable_fields
 from app.domain.models.plant_identity import (
     MAX_LINKS,
     AmbienceText,
@@ -34,7 +38,13 @@ from app.domain.models.plant_identity import (
     LocationLabel,
     OriginText,
 )
-from app.domain.models.public_projection import ProfilePreview, ProfileStart, PublicProfile
+from app.domain.models.public_projection import (
+    EventPreviewList,
+    ProfilePreview,
+    ProfileStart,
+    PublicEvent,
+    PublicProfile,
+)
 
 _ADDRESS = "3 to 40 characters: lower-case letters, digits and single hyphens. Unique across the installation."
 
@@ -59,6 +69,10 @@ _CONFIRM_HINTS = (
     "of the 409 `identity.text_hints`. A hint that is not among them, or about a text that changed meanwhile, is "
     "asked about again. Only of effect while people outside the garden may see the profile, or are about to."
 )
+
+
+#: One budget for every route that can answer with a hint, or sets the text it is about.
+IDENTITY_CHANGES = "identity-changes"
 
 
 class ConfirmedHint(BaseModel):
@@ -173,6 +187,111 @@ class IdentityVisibilityChange(BaseModel):
     visibility: IdentityVisibility
     allow_indexing: bool = Field(default=False, description="Whether search engines may list it; only with `public`.")
     confirm_hints: list[ConfirmedHint] = Field(default_factory=list, max_length=100, description=_CONFIRM_HINTS)
+
+
+class EventRuleBody(BaseModel):
+    """What the profile tells by itself of one kind of event."""
+
+    model_config = ConfigDict(
+        extra="forbid", json_schema_extra={"examples": [{"mode": "auto", "disclose": ["leaf_length_cm"]}]}
+    )
+
+    mode: EventMode = Field(
+        description="`auto`: it appears on the profile. `review` and `none`: not until somebody releases that event; "
+        "the two differ once an account is linked. Once a week is not offered yet."
+    )
+    disclose: list[Annotated[str, StringConstraints(max_length=50)]] = Field(
+        default_factory=list,
+        max_length=20,
+        description="Details shown with every event of this kind that appears; see `disclosable`.",
+    )
+
+
+class EventPolicyUpdate(BaseModel):
+    """The whole policy: a kind of event that is left out gets `none`."""
+
+    model_config = ConfigDict(
+        extra="forbid",
+        json_schema_extra={
+            "examples": [
+                {
+                    "rules": {"new_leaf": {"mode": "auto", "disclose": ["leaf_length_cm"]}},
+                    "show_own_actions_immediately": True,
+                }
+            ]
+        },
+    )
+
+    rules: dict[str, EventRuleBody] = Field(max_length=100, description="By `event_type`.")
+    show_own_actions_immediately: bool = Field(
+        default=True,
+        description="Whether a photo or milestone appears at once on a shared profile when a signed-in person records "
+        "their own, whatever the mode of its kind says.",
+    )
+
+
+class EventPolicyResponse(BaseModel):
+    model_config = ConfigDict(
+        json_schema_extra={
+            "examples": [
+                {
+                    "rules": {"new_leaf": {"mode": "auto", "disclose": ["leaf_length_cm"]}},
+                    "show_own_actions_immediately": True,
+                    "is_default": False,
+                    "defaults": {"new_leaf": "review"},
+                    "disclosable": {"new_leaf": ["caption", "leaf_count", "leaf_length_cm", "title"]},
+                }
+            ]
+        }
+    )
+
+    rules: dict[PlantEventType, EventRuleBody] = Field(description="One for every kind of event.")
+    show_own_actions_immediately: bool
+    is_default: bool = Field(description="Whether these are the default rules.")
+    defaults: dict[PlantEventType, EventMode] = Field(description="What a reset sets; it releases no detail.")
+    disclosable: dict[PlantEventType, list[str]] = Field(description="The details each kind of event can release.")
+
+
+_PREVIEW_ITEM: JsonDict = {
+    "event": {
+        "id": "5f0c2e8a1d4b4c559a392b8e",
+        "event_type": "new_leaf",
+        "occurred_on": "2026-05-04",
+        "is_automatic": False,
+        "text": "🍃 Ein neues Blatt.",
+        "title": None,
+        "caption": None,
+        "details": {"leaf_length_cm": 24.0},
+        "photos": [],
+    },
+    "event_key": "01JTD3M8Q4V7X2B9K6N5R0HZWE",
+    "member_photo_urls": [],
+}
+
+
+class EventPreviewItem(BaseModel):
+    """An event as the public sees it, and beside it what only the garden gets."""
+
+    model_config = ConfigDict(json_schema_extra={"examples": [_PREVIEW_ITEM]})
+
+    event: PublicEvent
+    event_key: str = Field(description="`key` of the event in the timeline.")
+    member_photo_urls: list[str] = Field(
+        description="The photos for the garden, at most 512 pixels, in the order of `event.photos`; with sign-in."
+    )
+
+
+class EventPreviewResponse(BaseModel):
+    model_config = ConfigDict(
+        json_schema_extra={
+            "examples": [{"is_preview": True, "visibility": "unlisted", "items": [_PREVIEW_ITEM], "next_cursor": None}]
+        }
+    )
+
+    is_preview: Literal[True] = True
+    visibility: IdentityVisibility = Field(description="The level asked about, not the one the profile has.")
+    items: list[EventPreviewItem]
+    next_cursor: str | None = Field(description="Pass it as `cursor` for the next page; `null` on the last one.")
 
 
 class IdentityStatusChange(BaseModel):
@@ -393,6 +512,36 @@ class IdentityResponse(BaseModel):
 
 def confirmed_findings(confirmed: list[ConfirmedHint]) -> list[TextFinding]:
     return [TextFinding(entry.field, entry.hint, entry.digest) for entry in confirmed]
+
+
+def policy_to_response(policy: EventPolicy) -> EventPolicyResponse:
+    return EventPolicyResponse(
+        rules={kind: EventRuleBody(mode=rule.mode, disclose=rule.disclose) for kind, rule in policy.rules.items()},
+        show_own_actions_immediately=policy.show_own_actions_immediately,
+        is_default=policy == DEFAULT_POLICY,
+        defaults=dict(DEFAULT_MODES),
+        disclosable={kind: sorted(disclosable_fields(kind)) for kind in PlantEventType},
+    )
+
+
+def event_preview_to_response(
+    preview: EventPreviewList, visibility: IdentityVisibility, tenant_slug: str
+) -> EventPreviewResponse:
+    return EventPreviewResponse(
+        visibility=visibility,
+        items=[
+            EventPreviewItem(
+                event=item.event,
+                event_key=item.event_key,
+                member_photo_urls=[
+                    f"/api/v1/t/{tenant_slug}/attachments/{key}/thumbnails/{EVENT_THUMBNAIL_SIZE}"
+                    for key in item.attachment_ids
+                ],
+            )
+            for item in preview.items
+        ],
+        next_cursor=preview.next_cursor,
+    )
 
 
 def identity_to_response(view: IdentityView) -> IdentityResponse:

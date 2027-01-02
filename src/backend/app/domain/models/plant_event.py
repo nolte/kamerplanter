@@ -242,6 +242,51 @@ class PlantEventSource(BaseModel):
     changed_at: str | None = None
 
 
+#: The events a diary entry can be: the only ones whose source has a title, and with ``photo_added`` the only ones
+#: with photos of the plant.
+DIARY_EVENT_TYPES: frozenset[PlantEventType] = frozenset(
+    {
+        PlantEventType.NEW_LEAF,
+        PlantEventType.FLOWER,
+        PlantEventType.FRUIT,
+        PlantEventType.RECOVERED,
+        PlantEventType.MILESTONE,
+        PlantEventType.MEASUREMENT,
+        PlantEventType.JOURNAL_ENTRY,
+        PlantEventType.PROBLEM_NOTED,
+    }
+)
+
+
+def disclosable_fields(event_type: PlantEventType) -> frozenset[str]:
+    """What a garden can release for a kind of event (PS-SOC-005): its ``optional`` fields, and those of its source."""
+    texts = {"title", "caption"} if event_type in DIARY_EVENT_TYPES else set()
+    if event_type is PlantEventType.PHOTO_ADDED:
+        texts = {"caption"}
+    classes = {**PAYLOAD_MODELS[event_type].FIELD_CLASSES, **{name: SOURCE_TEXT_CLASSES[name] for name in texts}}
+    return frozenset(name for name, field_class in classes.items() if field_class == FieldClass.OPTIONAL)
+
+
+#: Milestones and photos: what appears at once when somebody records it themselves (PS-SOC-004a).
+_OWN_ACTION_TYPES: frozenset[PlantEventType] = frozenset(
+    {
+        PlantEventType.PHOTO_ADDED,
+        PlantEventType.NEW_LEAF,
+        PlantEventType.FLOWER,
+        PlantEventType.FRUIT,
+        PlantEventType.RECOVERED,
+        PlantEventType.MILESTONE,
+    }
+)
+
+
+def is_photo_or_milestone(event_type: PlantEventType, payload: Mapping[str, Any]) -> bool:
+    """PS-SOC-004a: also a diary entry of the kind "photo". A photo beside a note or a problem belongs to that entry."""
+    # By value: a stored event names its type as a plain string.
+    is_photo_entry = event_type == PlantEventType.JOURNAL_ENTRY and payload.get("entry_type") == DiaryEntryType.PHOTO
+    return event_type in _OWN_ACTION_TYPES or is_photo_entry
+
+
 #: Events told after the fact. Permanent, like ``recovered_by_reconcile``: an edit of the source leaves both.
 RETOLD_ORIGINS: frozenset[EventOrigin] = frozenset({EventOrigin.BACKFILL, EventOrigin.IMPORT})
 
@@ -260,7 +305,15 @@ class PlantEvent(BaseModel):
     source_ref: PlantEventSource
     #: The slot or bed that brought the plant in; ``None`` where the source names the plant. Internal, never shown.
     place_key: str | None = None
+    #: The level somebody chose for this one event, and only with ``visibility_set_by_hand``; otherwise the rules of the
+    #: profile decide (``EventVisibilityEngine``).
     visibility: EventVisibility = EventVisibility.INTERNAL
+    visibility_set_by_hand: bool = False
+    #: Somebody signed in recorded their own photo or milestone while the profile was shared (PS-SOC-004a). It names
+    #: nobody; an edit by somebody else that adds a photo takes it back.
+    released_by_own_action: bool = False
+    #: Digests of the released texts somebody has answered for (PS-SOC-072), like ``PlantIdentity.checked_names``.
+    checked_texts: list[str] = Field(default_factory=list)
     payload: dict[str, Any] = Field(default_factory=dict)
     attachment_ids: list[str] = Field(default_factory=list, max_length=MAX_EVENT_ATTACHMENTS)
     aggregated_into: str | None = None
@@ -334,6 +387,8 @@ class EventDraft(BaseModel):
     states_actor: bool = False
     #: Found by the reconciliation, not recorded when it happened (PS-EVT-023).
     recovered_by_reconcile: bool = False
+    #: The person who acted is the one signed in to this request.
+    is_own_action: bool = False
 
     @field_validator("attachment_ids")
     @classmethod

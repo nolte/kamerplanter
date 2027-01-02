@@ -5,15 +5,17 @@ from __future__ import annotations
 import re
 import secrets
 import unicodedata
-from collections.abc import Collection, Iterable, Iterator, Mapping
+from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 from datetime import datetime, timedelta
 from typing import Any
 
 from app.common.enums import (
+    EventMode,
     IdentityStatus,
     IdentityStatusReason,
     IdentityVisibility,
     OldSlugMode,
+    PlantEventType,
     ProfileBlockReason,
     ProfileReleaseReason,
     SlugEntryMode,
@@ -28,11 +30,15 @@ from app.common.exceptions import (
     IdentitySlugInvalidError,
     IdentitySlugReservedError,
     IdentitySlugTakenError,
+    PolicyFieldNotDisclosableError,
+    PolicyUnknownEventTypeError,
 )
 from app.common.locale import DEFAULT_LOCALE
 from app.common.request_context import current_request_id
 from app.common.text import LOOKALIKES, shows_something, without_hidden_characters
 from app.domain.engines.tenant_engine import TenantEngine
+from app.domain.models.event_policy import DEFAULT_POLICY, EventPolicy, EventRule
+from app.domain.models.plant_event import disclosable_fields
 from app.domain.models.plant_identity import (
     DISPLAY_NAME_MAX_LENGTH,
     LANGUAGE_MAX_LENGTH,
@@ -304,6 +310,36 @@ class PlantIdentityEngine:
         changed = sorted(name for name, value in values.items() if getattr(identity, name) != value)
         details = SocialAuditDetails(fields=changed) if changed else None
         return IdentityChange(cls._with(identity, values), SocialAuditAction.IDENTITY_CHANGED, details)
+
+    @classmethod
+    def change_policy(cls, identity: PlantIdentity, policy: EventPolicy) -> IdentityChange:
+        """Another set of rules. The audit names the kinds of event whose rule differs."""
+        cls._require_kept(identity)
+        before = identity.event_policy
+        changed = [kind.value for kind, rule in policy.rules.items() if before.rules[kind] != rule]
+        if before.show_own_actions_immediately != policy.show_own_actions_immediately:
+            changed.append("show_own_actions_immediately")
+        stored = None if policy == DEFAULT_POLICY else policy
+        details = SocialAuditDetails(fields=changed) if changed else None
+        return IdentityChange(cls._with(identity, {"policy": stored}), SocialAuditAction.POLICY_CHANGED, details)
+
+    @staticmethod
+    def policy_of(
+        rules: Mapping[str, tuple[EventMode, Sequence[str]]], *, show_own_actions_immediately: bool
+    ) -> EventPolicy:
+        """The policy somebody sent; the errors name what the model only refuses."""
+        for name, (_, disclose) in rules.items():
+            if name not in PlantEventType:
+                raise PolicyUnknownEventTypeError(name)
+            for field in sorted(set(disclose) - disclosable_fields(PlantEventType(name))):
+                raise PolicyFieldNotDisclosableError(name, field)
+        return EventPolicy(
+            rules={
+                PlantEventType(name): EventRule(mode=mode, disclose=list(disclose))
+                for name, (mode, disclose) in rules.items()
+            },
+            show_own_actions_immediately=show_own_actions_immediately,
+        )
 
     @classmethod
     def without_photos(cls, identity: PlantIdentity, gone: Collection[str]) -> IdentityChange:
@@ -639,6 +675,7 @@ _IMPORTED = (
     "personality_preset",
     "show_year_review",
     "show_before_after",
+    "policy",
     "status",
     "created_by",
 )

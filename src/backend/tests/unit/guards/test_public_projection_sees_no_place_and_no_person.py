@@ -31,11 +31,16 @@ OUT_OF_REACH = {
 CLOSED_PACKAGES = ("app.data_access", "app.domain.services", "app.api", "app.common.dependencies")
 AT_RUN_TIME = "app.<named at run time>"
 _LOADERS = re.compile(r"(^|\.)(__import__|import_module|exec|eval)$|(^|\.)sys\.modules$|(^|\.)importlib(\.|$)")
-#: The one way to a public view at a level somebody chose, and who may go it.
-CHOOSES_A_LEVEL = "profile_at_chosen_level"
+#: The ways to a public view at a level somebody chose, and who may go them.
+CHOOSE_A_LEVEL = frozenset({"profile_at_chosen_level", "event_at_chosen_level"})
 _SERVICE = "app/domain/services/plant_identity_service.py"
-#: The preview of a stored profile, and the one in the wizard before there is a profile (F-43).
-PREVIEWS = {(_SERVICE, "PlantIdentityService.preview"), (_SERVICE, "PlantIdentityService.preview_unsaved")}
+_EVENTS = "app/domain/services/plant_profile_event_service.py"
+#: The preview of a stored profile, the one in the wizard before there is a profile (F-43), and that of events (F-44).
+PREVIEWS = {
+    (_SERVICE, "PlantIdentityService.preview"),
+    (_SERVICE, "PlantIdentityService.preview_unsaved"),
+    (_EVENTS, "PlantProfileEventService.preview.project"),
+}
 
 
 def _source(module: str) -> str | None:
@@ -157,7 +162,7 @@ def _choosers(tree: ast.Module) -> set[str]:
             is_scope = isinstance(child, ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef)
             inner = (*path, child.name) if is_scope else path
             named = (getattr(child, "attr", None), getattr(child, "value", None), getattr(child, "id", None))
-            if CHOOSES_A_LEVEL in named:
+            if not CHOOSE_A_LEVEL.isdisjoint(name for name in named if isinstance(name, str)):
                 found.add(".".join(inner) or "<module>")
             walk(child, inner)
 
@@ -172,13 +177,12 @@ def test_only_the_preview_chooses_the_level() -> None:
         for function in _choosers(ast.parse(file.read_text(encoding="utf-8")))
     }
     assert callers == PREVIEWS
-    entry = getattr(PublicProjectionEngine, CHOOSES_A_LEVEL)
     takes_a_level = {
         name
         for name, function in inspect.getmembers(PublicProjectionEngine, inspect.isfunction)
         if not name.startswith("_") and "level" in inspect.signature(function).parameters
     }
-    assert takes_a_level == {entry.__name__}
+    assert takes_a_level == CHOOSE_A_LEVEL
 
 
 def test_it_finds_a_chooser_however_it_is_written() -> None:
@@ -187,6 +191,7 @@ def test_it_finds_a_chooser_however_it_is_written() -> None:
         "engine.profile_at_chosen_level(s, l)",
         "f = e.profile_at_chosen_level",
         "getattr(e, 'profile_at_chosen_level')",
+        "engine.event_at_chosen_level(e, s, l)",
     ):
         assert _choosers(ast.parse(f"class Public:\n    def page(self):\n        {body}")) == {"Public.page"}
     assert _choosers(ast.parse("engine.profile(source)")) == set()

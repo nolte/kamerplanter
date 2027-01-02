@@ -459,7 +459,19 @@ class DataExportEngine:
             tenant_scoped=True,
             filter_field="actor.user_key",
             label="Plant events you caused",
-            fields=["_key", "plant_instance_key", "event_type", "occurred_at", "origin", "payload", "created_at"],
+            fields=[
+                "_key",
+                "plant_instance_key",
+                "event_type",
+                "occurred_at",
+                "origin",
+                "payload",
+                # F-44: whether it was shown outside the garden, and whether that came from the subject's own action.
+                "visibility",
+                "visibility_set_by_hand",
+                "released_by_own_action",
+                "created_at",
+            ],
         ),
         # REQ-055 PS-PRI-051 (F-39): the plant profiles the subject created, in any tenant, and what the subject did to
         # profiles. The secret part of the link to an unlisted profile is a credential of the garden: left out.
@@ -485,6 +497,7 @@ class DataExportEngine:
                 "links",
                 "language",
                 "personality_preset",
+                "policy",
                 "visibility",
                 "status",
                 "created_at",

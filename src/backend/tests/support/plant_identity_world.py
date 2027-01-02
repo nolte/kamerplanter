@@ -10,6 +10,7 @@ from arango.database import StandardDatabase
 from app.data_access.arango import collections as col
 from app.data_access.arango.membership_repository import ArangoMembershipRepository
 from app.data_access.arango.plan_repository import ArangoPlanRepository
+from app.data_access.arango.plant_event_repository import ArangoPlantEventRepository
 from app.data_access.arango.plant_identity_repository import ArangoPlantIdentityRepository
 from app.data_access.arango.plant_instance_repository import ArangoPlantInstanceRepository
 from app.data_access.arango.species_repository import ArangoSpeciesRepository
@@ -19,6 +20,7 @@ from app.domain.engines.public_text_rules_engine import Phrases
 from app.domain.models.user import User
 from app.domain.services.entitlement_service import EntitlementService
 from app.domain.services.plant_identity_service import PlantIdentityService
+from app.domain.services.plant_profile_event_service import PlantProfileEventService
 from tests.support.step_up import PassedStepUpVerifier
 
 A, B = "ten_a", "ten_b"
@@ -118,6 +120,10 @@ def service_over(
         sign_in_required=True,
         image_addresses=addresses,
     )
+
+
+def events_over(db: StandardDatabase, profiles: PlantIdentityService) -> PlantProfileEventService:
+    return PlantProfileEventService(profiles, ArangoPlantEventRepository(db), ArangoPlantInstanceRepository(db))
 
 
 def profile_of(db: StandardDatabase, plant_key: str) -> dict[str, Any] | None:

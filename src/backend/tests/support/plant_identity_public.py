@@ -14,7 +14,7 @@ from app.common.dependencies import get_public_profile_service
 from app.domain.interfaces.email_service import IEmailService
 from app.domain.services.public_profile_service import PublicProfileService
 from app.main import app
-from tests.support.plant_identity_world import service_over
+from tests.support.plant_identity_world import events_over, service_over
 
 DATA = "/api/v1/public/plants/"
 PAGE = "/p/"
@@ -46,7 +46,8 @@ def visitor(db: StandardDatabase, *, mail: IEmailService | None = None, **servic
 
     def built() -> PublicProfileService:
         return PublicProfileService(
-            service_over(db, **{"public": True, **service}),
+            profiles := service_over(db, **{"public": True, **service}),
+            events_over(db, profiles),
             mail or SentMail(),
             operator_email=OPERATOR,
             app_base_url="https://kamerplanter.example",

@@ -5,6 +5,8 @@ The query itself is measured in ``tests/integration/test_plant_timeline.py``.
 
 from __future__ import annotations
 
+import ast
+import inspect
 from datetime import UTC, date, datetime
 from typing import Any
 
@@ -16,6 +18,7 @@ from fastapi.testclient import TestClient
 from slowapi.errors import RateLimitExceeded
 
 from app.api.v1.plant_instances.timeline_router import router
+from app.api.v1.plant_instances.timeline_schemas import EventVisibilityChange
 from app.common.auth import get_current_tenant, get_current_user
 from app.common.dependencies import get_plant_event_backfill_service, get_plant_timeline_service
 from app.common.enums import (
@@ -180,6 +183,9 @@ def test_every_member_reads(role: TenantRole) -> None:
                 "origin": "user",
                 "actor": {"kind": "user", "is_me": False, "name": "Kai"},
                 "visibility": "internal",
+                "visibility_set_by_hand": False,
+                "effective_visibility": "internal",
+                "hidden_because": None,
                 "source_ref": {"collection": "watering_logs", "key": "w1"},
                 "title": None,
                 "payload": {},
@@ -251,10 +257,31 @@ def test_filters_reach_the_query() -> None:
 
 
 def test_the_timeline_takes_no_event_from_a_client() -> None:
-    """acceptance-2: an event comes from its source. The one write starts a run that reads those (F-26)."""
+    """acceptance-2: an event comes from its source. One write starts a run that reads those (F-26), the other chooses
+    who may see an event and takes nothing else (F-44)."""
     routes = [(route.methods, route.path) for route in router.routes if isinstance(route, APIRoute)]
     base = "/plant-instances/{key}/timeline"
-    assert routes == [({"GET"}, base), ({"POST"}, f"{base}/backfill")]
+    one = f"{base}/events/{{event_key}}"
+    assert routes == [({"GET"}, base), ({"GET"}, one), ({"PATCH"}, one), ({"POST"}, f"{base}/backfill")]
+    assert set(EventVisibilityChange.model_fields) == {"visibility", "confirm_hints"}
+
+
+def test_a_route_for_one_event_looks_it_up_by_its_plant_too() -> None:
+    """acceptance-5: every service call of such a route gets both parts of the path, and its garden."""
+    one = [route.endpoint for route in router.routes if isinstance(route, APIRoute) and "{event_key}" in route.path]
+    assert len(one) == 2
+    for endpoint in one:
+        calls = [
+            node
+            for node in ast.walk(ast.parse(inspect.getsource(endpoint)))
+            if isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and ast.unparse(node.func.value) in ("service", "profile_events")
+        ]
+        assert calls
+        for call in calls:
+            named = {name.id for name in ast.walk(call) if isinstance(name, ast.Name)}
+            assert {"key", "event_key", "ctx"} <= named, ast.unparse(call)
 
 
 BACKFILL = URL + "/backfill"

@@ -10,6 +10,7 @@ from time import monotonic
 import structlog
 
 from app.common.log_privacy import loggable_error
+from app.common.request_context import current_request
 from app.common.source_changes import SourceChange
 from app.domain.engines.plant_event_engine import PlantEventEngine, fold_changes
 from app.domain.interfaces.plant_event_repository import IPlantEventRepository
@@ -83,6 +84,11 @@ class PlantEventRecorder:
             "plant_event_recording_failed", collections=collections, changes=changes, error=loggable_error(exc)
         )
 
+    @staticmethod
+    def _signed_in() -> str | None:
+        request = current_request()
+        return request.signed_in_user_key if request is not None else None
+
     def _record(self, changes: Sequence[SourceChange]) -> None:
         until = monotonic() + MAX_RECORDING_SECONDS
         folded = fold_changes(changes)
@@ -90,6 +96,9 @@ class PlantEventRecorder:
         documents = self._repository.load_sources(needed, until=until) if needed else {}
         now = datetime.now(UTC)
         plan = self._engine.plan(folded, documents, now=now)
+        acting = self._signed_in()
+        for draft in plan.drafts:
+            draft.is_own_action = acting is not None and draft.actor.user_key == acting
         refused = [] if plan.is_empty() else self._repository.apply(plan, now=now, until=until)
         for collection, exc in (*plan.unreadable, *refused):
             self._failed([collection], 1, exc)

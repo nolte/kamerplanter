@@ -1,17 +1,19 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from datetime import datetime
 from typing import Any
 
+from app.common.enums import EventVisibility, PlantEventType
 from app.domain.models.plant_event import EventPlan
 from app.domain.models.plant_event_backfill import BackfillResult, PlantHistory, Recall
-from app.domain.models.plant_timeline import TimelineCursor, TimelineFilter, TimelineRow
+from app.domain.models.plant_timeline import ProfileEvents, TimelineCursor, TimelineFilter, TimelineRow
 
 
 class IPlantEventRepository(ABC):
-    """The plant event index (REQ-055 §11). Written by ``PlantEventRecorder`` (PS-EVT-015) and by the backfill (F-26).
+    """The plant event index (REQ-055 §11). Written by ``PlantEventRecorder`` (PS-EVT-015) and by the backfill (F-26);
+    a person only chooses who may see an event (:meth:`set_level`).
 
     An index that does not answer in time or at all raises an :class:`OSError` (``TimeoutError``, ``ConnectionError``).
     """
@@ -44,6 +46,48 @@ class IPlantEventRepository(ABC):
 
         Events whose source was deleted are left out.
         """
+
+    # ── What the profile shows (F-44) ─────────────────────────────────────
+
+    @abstractmethod
+    def get_event(self, event_key: str, *, plant_key: str, tenant_key: str) -> TimelineRow | None:
+        """The event of this plant of this garden; ``None`` also when another plant or garden has it, or its source
+        was deleted."""
+
+    @abstractmethod
+    def set_level(
+        self,
+        event_key: str,
+        visibility: EventVisibility | None,
+        *,
+        checked_texts: Sequence[str],
+        plant_key: str,
+        tenant_key: str,
+        now: datetime,
+    ) -> bool:
+        """Store the level somebody chose, or with ``None`` leave the event to the rules again; no other field of the
+        event can be written here (PS-EVT-010). ``False`` as :meth:`get_event` answers ``None``."""
+
+    @abstractmethod
+    def list_for_profile(
+        self,
+        plant_key: str,
+        *,
+        tenant_key: str,
+        told_types: Collection[PlantEventType],
+        tells_own_actions: bool,
+        limit: int,
+        attachment_id: str | None = None,
+    ) -> ProfileEvents:
+        """The latest events a profile might show: released by hand, or recorded as they happened and either of one of
+        ``told_types`` or, with ``tells_own_actions``, released by whoever recorded them.
+
+        Whether one is shown is decided by the engines. ``attachment_id``: only events with this photo.
+        """
+
+    @abstractmethod
+    def titles_of_entries(self, keys: Collection[str], *, plant_key: str, tenant_key: str) -> dict[str, str]:
+        """The titles of these diary entries of the plant, read there so that a redaction holds here (PS-EVT-014)."""
 
     # ── Backfill and reconciliation (PS-EVT-006, PS-EVT-023) ──────────────
 

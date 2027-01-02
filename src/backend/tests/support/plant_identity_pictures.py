@@ -25,7 +25,7 @@ from app.domain.services.public_media_service import PublicMediaService
 from app.main import app
 from app.tasks import storage_tasks
 from tests.support.images_with_capture_data import gps_exif
-from tests.support.plant_identity_world import A, service_over
+from tests.support.plant_identity_world import A, events_over, service_over
 
 
 class SpiedStorage(LocalFsStorageAdapter):
@@ -110,6 +110,7 @@ class Pictures:
 
     def visitor(self, **service: Any) -> TestClient:
         """Somebody without an account, over the whole application."""
-        media = PublicMediaService(service_over(self._db, **{"public": True, **service}), self.attachments)
+        profiles = service_over(self._db, **{"public": True, **service})
+        media = PublicMediaService(events_over(self._db, profiles), self.attachments)
         app.dependency_overrides[get_public_media_service] = lambda: media
         return TestClient(app, raise_server_exceptions=False)

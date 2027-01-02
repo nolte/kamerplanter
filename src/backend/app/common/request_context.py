@@ -47,11 +47,18 @@ class RequestTelemetry:
     tenant: str | None = None
     #: The principal's account key, for consent lookups only — never logged.
     _user_key: str | None = field(default=None, repr=False)
+    #: A person signed in to the app, not an API key or a service account.
+    _is_signed_in: bool = field(default=False, repr=False)
     _consents: dict[str, bool] = field(default_factory=dict, repr=False)
 
     @property
     def user_key(self) -> str | None:
         return self._user_key
+
+    @property
+    def signed_in_user_key(self) -> str | None:
+        """Whoever is present: what a person does counts as their consent, what a key does for them does not."""
+        return self._user_key if self._is_signed_in else None
 
     def consent(self, purpose: str, lookup: Callable[[str, str], bool]) -> bool:
         """Whether the principal granted *purpose*, asked at most once per request; fails closed."""
@@ -90,12 +97,16 @@ def current_request() -> RequestTelemetry | None:
     return _CURRENT.get()
 
 
-def bind_actor(user_key: str | None) -> None:
-    """Record the authenticated principal on the current request (no-op outside one)."""
+def bind_actor(user_key: str | None, *, is_signed_in: bool = False) -> None:
+    """Record the authenticated principal on the current request (no-op outside one).
+
+    ``is_signed_in``: a person in the app, not an API key or a service account.
+    """
     telemetry = _CURRENT.get()
     if telemetry is None or not user_key:
         return
     telemetry._user_key = user_key
+    telemetry._is_signed_in = is_signed_in
     telemetry._consents.clear()
     telemetry.actor = log_subject(user_key)
 

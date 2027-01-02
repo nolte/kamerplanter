@@ -12,14 +12,14 @@ from app.common.exceptions import NotFoundError, PublicMediaNotFoundError
 from app.common.log_privacy import log_tenant, loggable_error
 from app.domain.models.attachment import Attachment
 from app.domain.services.attachment_service import AttachmentService
-from app.domain.services.plant_identity_service import PlantIdentityService
+from app.domain.services.plant_profile_event_service import PlantProfileEventService
 
 logger = structlog.get_logger(__name__)
 
 
 class PublicMediaService:
-    def __init__(self, identities: PlantIdentityService, attachments: AttachmentService) -> None:
-        self._identities = identities
+    def __init__(self, profile_events: PlantProfileEventService, attachments: AttachmentService) -> None:
+        self._profile_events = profile_events
         self._attachments = attachments
 
     async def open_picture(self, address: str) -> AsyncIterator[bytes]:
@@ -31,7 +31,7 @@ class PublicMediaService:
         """
         photo: Attachment | None = None
         try:
-            found = await asyncio.to_thread(self._identities.public_picture, address)
+            found = await asyncio.to_thread(self._profile_events.public_picture, address)
             if found is not None:
                 photo, size = found
                 return await self._attachments.open_thumbnail_stream(photo, size)

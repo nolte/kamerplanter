@@ -2730,8 +2730,26 @@ class EventVisibility(StrEnum):
     """REQ-055 §11.1 — who may see an event; everything starts ``INTERNAL``."""
 
     INTERNAL = "internal"
+    #: Stored, and of effect with a linked account (R-25); until then like ``INTERNAL``.
     FOLLOWERS = "followers"
     PUBLIC = "public"
+
+
+class EventMode(StrEnum):
+    """REQ-055 §12.2 — what a profile tells by itself of one kind of event. "Once a week" follows with F-51."""
+
+    NONE = "none"
+    REVIEW = "review"
+    AUTO = "auto"
+
+
+class EventHiddenReason(StrEnum):
+    """REQ-055 §10.1 — why an event that may be seen by everybody is not on the profile."""
+
+    #: There is no profile, or nobody outside the garden sees it.
+    PROFILE = "profile"
+    #: The profile does not say since when, or until when, the plant was there, and this event would (PS-PRI-003).
+    DATE = "date"
 
 
 class PropagationRole(StrEnum):
@@ -2886,6 +2904,8 @@ class SocialAuditAction(StrEnum):
     IDENTITY_STATUS_CHANGED = "identity.status_changed"
     IDENTITY_DELETED = "identity.deleted"
     IDENTITY_LINK_ROTATED = "identity.link_rotated"
+    #: ``details.fields`` names the kinds of event whose rule changed.
+    POLICY_CHANGED = "policy.changed"
     #: The platform admin blocked a profile or lifted the block; ``details.operator_reason`` says why.
     OPERATOR_SUSPEND = "operator.suspend"
 

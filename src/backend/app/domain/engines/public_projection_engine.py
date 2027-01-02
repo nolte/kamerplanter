@@ -7,6 +7,7 @@ readings and people, not even through another module (PS-ACC-034): what it canno
 
 from __future__ import annotations
 
+import hashlib
 from collections.abc import Collection, Mapping
 from datetime import UTC, date, datetime, time
 
@@ -35,6 +36,7 @@ from app.domain.models.public_projection import (
     ProjectionSource,
     PublicEvent,
     PublicEventDetails,
+    PublicEventPhoto,
     PublicLifespan,
     PublicLink,
     PublicProfile,
@@ -47,6 +49,8 @@ _SHOWN_STATUSES = frozenset({IdentityStatus.ACTIVE, IdentityStatus.PAUSED, Ident
 _AUTOMATIC = frozenset({EventOrigin.SENSOR, EventOrigin.HOME_ASSISTANT, EventOrigin.AUTOMATION, EventOrigin.AI})
 #: PS-PRI-014. The only two sizes that go out, each for its place on the page.
 AVATAR_SIZE, HEADER_SIZE = 512, 1280
+#: Of a photo of an event: in the list, and enlarged.
+EVENT_THUMBNAIL_SIZE, EVENT_PHOTO_SIZE = 512, 1280
 _PRECISION_LENGTH: Mapping[DatePrecision, int] = {
     DatePrecision.YEAR: len("2024"),
     DatePrecision.MONTH: len("2024-03"),
@@ -81,6 +85,10 @@ _TEXTS: Mapping[PlantEventType | PhaseEventLabel, Mapping[str, str]] = {
     PlantEventType.PROPAGATED: {"de": "🌱 Vermehrt.", "en": "🌱 Propagated."},
     PlantEventType.REMOVED: {"de": "🍂 Nicht mehr im Garten.", "en": "🍂 No longer in the garden."},
 }
+
+
+#: PS-SOC-031: what every picture of an event is described with. A caption may name people and is never used.
+_ALT_TEXTS: Mapping[str, str] = {"de": "Foto von {plant}", "en": "Photo of {plant}"}
 
 
 class PublicProjectionEngine:
@@ -126,16 +134,44 @@ class PublicProjectionEngine:
         texts: EventTexts,
         released: Collection[str],
         timezone: str,
+        photos: Collection[str] = (),
         language: str | None = None,
     ) -> PublicEvent | None:
         """The public view of an event of the profile, or ``None``.
 
-        Never more visible than the profile (PS-PRI-001); ``followers`` is a level of a provider, not of the page.
+        ``event.visibility`` is the level that applies to the event itself (``EventVisibilityEngine``). Never more
+        visible than the profile (PS-PRI-001); ``followers`` is a level of a provider, not of the page.
         ``released`` names the ``optional`` fields the garden opened for this kind of event. ``timezone`` is the
         garden's: it decides the day. Whoever sorts, pages or counts events must do so by ``occurred_on``: the exact
-        day behind it must not come back through an order or a cursor.
+        day behind it must not come back through an order or a cursor. ``photos`` are those of the event's pictures that
+        are photos of this plant and can be shown.
         """
-        if not self.is_open(source) or event.visibility != EventVisibility.PUBLIC:
+        if not self.is_open(source):
+            return None
+        return self._event(
+            event, source, texts=texts, released=released, timezone=timezone, photos=photos, language=language
+        )
+
+    def shows_event_image(self, event: PlantEvent, source: ProjectionSource, image: PublicImage) -> bool:
+        """Whether ``event`` would show exactly this picture now: same profile and epoch, a photo of the event."""
+        is_of_event = image.attachment_id in event.attachment_ids
+        is_current = image == self._photo(source.identity, image.attachment_id, image.size)
+        if not (is_of_event and is_current and image.size in (EVENT_THUMBNAIL_SIZE, EVENT_PHOTO_SIZE)):
+            return False
+        return self.event(event, source, texts=EventTexts(), released=(), timezone="UTC") is not None
+
+    def _event(
+        self,
+        event: PlantEvent,
+        source: ProjectionSource,
+        *,
+        texts: EventTexts,
+        released: Collection[str],
+        timezone: str,
+        photos: Collection[str] = (),
+        language: str | None = None,
+    ) -> PublicEvent | None:
+        if event.visibility != EventVisibility.PUBLIC:
             return None
         if event.source_deleted_at is not None or event.aggregated_into is not None:
             return None
@@ -145,15 +181,38 @@ class PublicProjectionEngine:
         details = self._details(event, released)
         spoken = normalize_locale(language or source.identity.language) or DEFAULT_LOCALE
         label = details.label if details and event.event_type == PlantEventType.PHASE_CHANGED else None
+        text = _TEXTS[PhaseEventLabel(label) if label else event.event_type][spoken]
         return PublicEvent(
+            id=self._id(event, source.identity),
             event_type=event.event_type,
             occurred_on=occurred_on,
             is_automatic=event.origin in _AUTOMATIC,
-            text=_TEXTS[PhaseEventLabel(label) if label else event.event_type][spoken],
+            text=text,
             title=texts.title if self._may_show("title", SOURCE_TEXT_CLASSES, released) else None,
             caption=texts.caption if self._may_show("caption", SOURCE_TEXT_CLASSES, released) else None,
             details=details,
+            photos=self._event_photos(event, source, photos, text, spoken),
         )
+
+    @staticmethod
+    def _id(event: PlantEvent, identity: PlantIdentity) -> str:
+        """Tells events apart and breaks ties. The key of an event begins with the moment it was recorded."""
+        return hashlib.sha256(f"{identity.key}/{event.key}".encode()).hexdigest()[:24]
+
+    def _event_photos(
+        self, event: PlantEvent, source: ProjectionSource, photos: Collection[str], text: str, spoken: str
+    ) -> list[PublicEventPhoto]:
+        plant = ", ".join(filter(None, (source.identity.display_name, source.common_name)))
+        alt_text = _ALT_TEXTS[spoken].format(plant=plant)
+        if event.event_type != PlantEventType.PHOTO_ADDED:
+            alt_text = f"{alt_text}: {text.partition(' ')[2].rstrip('.')}"
+        shown = []
+        for attachment_id in event.attachment_ids:
+            url = self._address(self._photo(source.identity, attachment_id, EVENT_PHOTO_SIZE))
+            small = self._address(self._photo(source.identity, attachment_id, EVENT_THUMBNAIL_SIZE))
+            if attachment_id in photos and url is not None and small is not None:
+                shown.append(PublicEventPhoto(url=url, thumbnail_url=small, alt_text=alt_text))
+        return shown
 
     # ── For the garden itself ─────────────────────────────────────────
 
@@ -173,6 +232,25 @@ class PublicProjectionEngine:
             hidden_because=None,
             avatar_attachment_id=avatar.attachment_id if avatar else None,
             header_attachment_id=header.attachment_id if header else None,
+        )
+
+    def event_at_chosen_level(
+        self,
+        event: PlantEvent,
+        source: ProjectionSource,
+        level: IdentityVisibility,
+        *,
+        texts: EventTexts,
+        released: Collection[str],
+        timezone: str,
+        photos: Collection[str] = (),
+        language: str | None = None,
+    ) -> PublicEvent | None:
+        """What ``event`` would show at ``level``. Only for a preview, like :meth:`profile_at_chosen_level`."""
+        if self._hidden_because(source, level) is not None:
+            return None
+        return self._event(
+            event, source, texts=texts, released=released, timezone=timezone, photos=photos, language=language
         )
 
     @staticmethod
@@ -213,10 +291,14 @@ class PublicProjectionEngine:
     def _header(cls, source: ProjectionSource) -> PublicImage | None:
         return cls._image(source, source.identity.header_attachment_id, HEADER_SIZE)
 
+    @classmethod
+    def _image(cls, source: ProjectionSource, attachment_id: str | None, size: int) -> PublicImage | None:
+        is_shown = attachment_id is not None and attachment_id in source.photos
+        return cls._photo(source.identity, attachment_id, size) if is_shown and attachment_id else None
+
     @staticmethod
-    def _image(source: ProjectionSource, attachment_id: str | None, size: int) -> PublicImage | None:
-        identity = source.identity
-        if attachment_id is None or attachment_id not in source.photos or identity.key is None:
+    def _photo(identity: PlantIdentity, attachment_id: str, size: int) -> PublicImage | None:
+        if identity.key is None:
             return None
         return PublicImage(identity.key, identity.publication_epoch, attachment_id, size)
 

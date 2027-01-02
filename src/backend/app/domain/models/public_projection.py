@@ -108,7 +108,16 @@ class PublicEventDetails(_Public):
     termination_type: TerminationType | None = None
 
 
+class PublicEventPhoto(_Public):
+    url: str = Field(
+        description="Path of the photo, at most 1280 pixels. It works as long as the profile shows the event."
+    )
+    thumbnail_url: str = Field(description="The same photo, at most 512 pixels.")
+    alt_text: str = Field(description="From a template, never from the caption.")
+
+
 class PublicEvent(_Public):
+    id: str = Field(description="Tells the events of a profile apart; stands for nothing inside the garden.")
     event_type: PlantEventType
     occurred_on: str = Field(
         description="The day in the garden's time zone. Of `planted`, `removed` and the beginning of a propagated "
@@ -119,6 +128,42 @@ class PublicEvent(_Public):
     title: str | None
     caption: str | None
     details: PublicEventDetails | None
+    photos: list[PublicEventPhoto]
+
+
+#: ``<shown day>.<id>``: the last event of a page. It holds what the page shows anyway, never the time of the event.
+PUBLIC_EVENT_CURSOR_PATTERN = r"^\d{4}(-\d{2}){0,2}\.[0-9a-f]{24}$"
+
+
+@dataclass(frozen=True)
+class PublicEventList:
+    """One page of events, newest shown day first. Days that are shown rounded come after the exact ones in them."""
+
+    items: list[PublicEvent]
+    next_cursor: str | None
+
+
+@dataclass(frozen=True)
+class EventPreview:
+    """An event as the public page would show it, beside what only the garden may know of it."""
+
+    event: PublicEvent
+    event_key: str
+    attachment_ids: list[str]
+
+
+@dataclass(frozen=True)
+class EventPreviewList:
+    items: list[EventPreview]
+    next_cursor: str | None
+
+
+@dataclass(frozen=True)
+class OpenProfile:
+    """A profile somebody who is not signed in may see, with everything its events are made from."""
+
+    source: ProjectionSource
+    page: PublicPage
 
 
 @dataclass(frozen=True)
