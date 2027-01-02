@@ -6333,6 +6333,15 @@ export interface TenantImport {
   catalogue_refusals?: CatalogueRefusal[];
   /** How many entries there are, listed or not; `null` when that is not known. */
   failure_entries_total?: number | null;
+  /**
+   * Shared templates and nutrient plans this installation lacks and only records of the garden's past refer to: those
+   * records stay, without the link (#3510). Before the start what will happen, after the run what happened; at most 200.
+   */
+  emptied_catalogue_entries?: CatalogueRefusal[];
+  /** How many such entries there are, listed or not; `null` before the pre-check and on older records. */
+  emptied_catalogue_entries_total?: number | null;
+  /** How many records lose a link, each counted once. */
+  emptied_records?: number | null;
   requested_at: string;
   completed_at: string | null;
 }

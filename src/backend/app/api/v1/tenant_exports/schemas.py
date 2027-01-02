@@ -231,6 +231,13 @@ class TenantImportResponse(BaseModel):
     #: The catalogue entries the failure names, each with its reason (``IMPORT_MISSING_CATALOG_ENTRIES``,
     #: ``IMPORT_AMBIGUOUS_CATALOG_ENTRIES``).
     catalogue_refusals: list[CatalogueRefusalResponse] = []
+    #: Shared templates and nutrient plans this installation lacks that only past records refer to: the import keeps
+    #: these records and leaves the link empty (#3510). Known from the pre-check on; once ``completed``, what was done.
+    emptied_catalogue_entries: list[CatalogueRefusalResponse] = []
+    #: How many such entries there are, listed or not; ``null`` on an import from before.
+    emptied_catalogue_entries_total: int | None = None
+    #: How many records lose a link, each counted once.
+    emptied_records: int | None = None
     requested_at: datetime
     completed_at: datetime | None = None
 
@@ -274,6 +281,9 @@ class TenantImportResponse(BaseModel):
             failure_entries_total=request.failure_entries_total,
             missing_catalog_entries=request.missing_catalog_entries,
             catalogue_refusals=CatalogueRefusalResponse.from_refusals(request.catalogue_refusals),
+            emptied_catalogue_entries=CatalogueRefusalResponse.from_refusals(request.emptied_catalogue_entries),
+            emptied_catalogue_entries_total=request.emptied_catalogue_entries_total,
+            emptied_records=request.emptied_records,
             requested_at=request.requested_at,
             completed_at=request.completed_at,
         )

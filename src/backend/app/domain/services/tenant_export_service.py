@@ -105,7 +105,7 @@ from contextlib import closing
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from functools import partial
-from typing import IO, Any, cast
+from typing import IO, Any, NamedTuple, cast
 
 import structlog
 
@@ -212,6 +212,7 @@ from app.domain.models.tenant_export import (
     MAX_FAILURE_ENTRIES,
     PRECHECK_VALIDITY,
     CatalogueRefusal,
+    EmptiedLinks,
     TenantArchive,
     TenantArchiveReadings,
     TenantExportOrigin,
@@ -813,7 +814,8 @@ class TenantExportService:
         **One exception** (F-56 acceptance-4, #3393): a shared catalogue row the archive names and an import would
         refuse - a name several rows have, a row of an own species, a granted species without a namesake in the
         shared catalogue - ends no export, because only an admin can settle it. It is returned, and the finished
-        export states it. A reference to a row that is not there at all still ends the run.
+        export states it. A reference to a row that is not there at all still ends the run, unless it is the template
+        or nutrient plan of a past record: every import leaves that one empty (#3510).
 
         Objects are streamed (``keep_objects=False``, #3140): each is decompressed in chunks, its checksum and
         length checked, its bytes dropped — the same verdict as the import's, without holding the archive's
@@ -824,7 +826,7 @@ class TenantExportService:
         archive = self._read_archive(archive_file, keep_objects=False)
         engine = self._checked_records(archive)
         self._check_objects(archive)
-        return self._require_readable_records(archive, engine, heartbeat=heartbeat, reading_back=True)
+        return self._require_readable_records(archive, engine, heartbeat=heartbeat, reading_back=True).noted
 
     async def write_archive(
         self,
@@ -1597,9 +1599,16 @@ class TenantExportService:
         )
 
     def _verified_archive(self, upload: IO[bytes], *, heartbeat: Callable[[], object] | None = None) -> TenantArchive:
+        """The archive of *upload*, once :meth:`_verified` has admitted it."""
+        return self._verified(upload, heartbeat=heartbeat)[0]
+
+    def _verified(
+        self, upload: IO[bytes], *, heartbeat: Callable[[], object] | None = None
+    ) -> tuple[TenantArchive, EmptiedLinks]:
         """Directory bounds, format, checksums, signature, ownership, references, data model, objects, catalogue.
 
-        REQ-056 §8.4 step 1. The data-model check (F-32) runs last: it rewrites every row as the import will
+        REQ-056 §8.4 step 1; returned with the archive is what its past records lose here (#3510).
+        The data-model check (F-32) runs last: it rewrites every row as the import will
         (against the target's catalogue rows) and holds that against the models; *heartbeat* keeps the run alive
         while it does (the stale sweep ends a run whose heartbeat stopped, :data:`STALE_AFTER`).
         """
@@ -1621,10 +1630,10 @@ class TenantExportService:
                 "The archive comes from a newer installation than this one; update this installation first.",
             )
         try:
-            self._require_readable_records(archive, engine, heartbeat=heartbeat)
+            checked = self._require_readable_records(archive, engine, heartbeat=heartbeat)
         except TenantArchiveError as exc:
             raise _refused(exc) from None
-        return archive
+        return archive, checked.emptied
 
     @staticmethod
     def _checked_records(archive: TenantArchive) -> TenantImportEngine:
@@ -1648,7 +1657,7 @@ class TenantExportService:
         *,
         heartbeat: Callable[[], object] | None = None,
         reading_back: bool = False,
-    ) -> list[CatalogueRefusal]:
+    ) -> _CheckedCatalogue:
         """Find the catalogue rows the archive names, and hold every row as the import writes it against the model.
 
         One call, shared by the import's verification and the export's read-back (#3204), so both refuse the same
@@ -1660,9 +1669,12 @@ class TenantExportService:
         returns the rows the archive names and an import would refuse instead of raising
         (:meth:`_require_importable`); for the document check they stand for themselves. An import also refuses a
         species of the garden whose name is taken here (:meth:`_taken_species`); the export's own garden has it.
+        A template or nutrient plan missing here that only the garden's past names refuses in neither direction
+        (:func:`_split_off_the_past`): the rewrite empties it.
         """
         needs = engine.catalogue_needs()
         catalogue, refusals = self._catalogue_rows(archive, needs)
+        refusals, emptied = _split_off_the_past(engine, refusals)
         noted: list[CatalogueRefusal] = []
         if reading_back:
             named = {(entry.collection, entry.key) for entry in archive.catalogue}
@@ -1684,7 +1696,7 @@ class TenantExportService:
             return _object_facts(row, archive.objects, engine.target_tenant_key, streamed=archive.object_sizes)
 
         engine.validate_models(catalogue=catalogue, heartbeat=heartbeat, finish=finish)
-        return noted
+        return _CheckedCatalogue(noted, emptied)
 
     def _check_objects(self, archive: TenantArchive) -> None:
         """Every object belongs to an attachment row of the archive and has a type the target accepts (SEC-010).
@@ -1870,7 +1882,8 @@ class TenantExportService:
         Directory bounds, format, checksums, signature, ownership, references, the data model (F-32), objects and
         catalogue (:meth:`_verified_archive`), and member keys the preview can show as they are (a key the
         preview would have to alter could not be mapped at the start and found again in the run). Admitted: the
-        record holds the origin (``tenant.json`` name and slug), ``verified`` and the member preview, and waits
+        record holds the origin (``tenant.json`` name and slug), ``verified``, the member preview and the links past
+        records lose here (#3510), and waits
         ``awaiting_start`` with the upload kept — no tenant exists. Refused (D1): the record ends ``failed`` with
         the code and at most 200 entries, the upload is deleted. Every write is conditional on ``validating``: a
         record the stale sweep took meanwhile is left to it (SEC-001).
@@ -1883,7 +1896,7 @@ class TenantExportService:
             with tempfile.SpooledTemporaryFile(max_size=_SPOOL_BYTES) as buffer:
                 await self._read_upload(claimed, buffer)
                 self._touch_import(claimed)
-                archive = self._verified_archive(buffer, heartbeat=lambda: self._touch_import(claimed))
+                archive, emptied = self._verified(buffer, heartbeat=lambda: self._touch_import(claimed))
             _require_showable_member_keys(archive)
         except _ImportTakenOverError:
             return self._taken_over(import_key)
@@ -1913,6 +1926,7 @@ class TenantExportService:
                 "source_format": archive.format,
                 **_origin(archive),
                 "member_preview": [member.model_dump(mode="json") for member in _member_preview(archive)],
+                **_emptied_fields(emptied),
                 "updated_at": self._now(),
             },
         )
@@ -2002,6 +2016,7 @@ class TenantExportService:
                 "status": "completed",
                 "target_tenant_key": outcome.tenant_key,
                 "report": outcome.report,
+                **_emptied_fields(outcome.emptied),
                 "completed_at": done,
                 "updated_at": done,
                 **_ended_fields(),
@@ -2326,6 +2341,7 @@ class TenantExportService:
             )
             # Once more: the catalogue may have changed since the verification.
             catalogue, refusals = self._catalogue_rows(archive, engine.catalogue_needs())
+            refusals, emptied = _split_off_the_past(engine, refusals)
             refusals = [*self._taken_species(archive.collections.get("species", [])), *refusals]
             if refusals:
                 raise _refused(_catalogue_refused(self._with_offered_plans(_counted(engine, refusals))))
@@ -2418,6 +2434,7 @@ class TenantExportService:
             report=report,
             key_mapping=engine.mapping,
             nulled_references=engine.nulled_references,
+            emptied=emptied,
         )
 
     def _insert_rows(self, collection: str, rows: list[dict[str, Any]]) -> None:
@@ -3074,18 +3091,60 @@ def _kept_refusals(refusals: list[CatalogueRefusal] | None) -> list[dict[str, An
     return kept
 
 
+def _emptied_fields(emptied: EmptiedLinks) -> dict[str, Any]:
+    """What an import record says about the links it leaves empty."""
+    return {
+        # No plan is offered: it would be generated from a refusal, and this is none.
+        "emptied_catalogue_entries": [{**entry, "care_plan": None} for entry in _kept_refusals(emptied.entries)],
+        "emptied_catalogue_entries_total": len(emptied.entries),
+        "emptied_records": emptied.records,
+    }
+
+
+class _CheckedCatalogue(NamedTuple):
+    """What :meth:`TenantExportService._require_readable_records` found and did not refuse."""
+
+    #: Read back by an export: what an import refuses until an admin has settled it.
+    noted: list[CatalogueRefusal]
+    #: What the records of the past lose here.
+    emptied: EmptiedLinks
+
+
 #: A catalogue row without a place here and the ``(collection, archive key)`` the reference may mean.
 type _Unplaced = tuple[CatalogueRefusal, set[tuple[str, str]]]
 
 
 def _counted(engine: TenantImportEngine, unplaced: list[_Unplaced]) -> list[CatalogueRefusal]:
-    """One refusal per name and reason, each with the number of the garden's records that refer to it (F-57)."""
+    """One refusal per name and reason, each with the number of the garden's records that cause it (F-57)."""
+    missing = {row for refusal, ids in unplaced if refusal.reason == "missing" for row in ids}
+    return _with_records(unplaced, lambda rows: engine.dependants(rows, missing=missing))
+
+
+def _split_off_the_past(engine: TenantImportEngine, unplaced: list[_Unplaced]) -> tuple[list[_Unplaced], EmptiedLinks]:
+    """*unplaced* without the missing entries only the garden's past names, and what becomes of these (#3510)."""
+    missing = {row for refusal, ids in unplaced if refusal.reason == "missing" for row in ids}
+    past = engine.emptied_in_the_past(missing)
+    if not past:
+        return unplaced, EmptiedLinks()
+    kept: list[_Unplaced] = []
+    emptied: list[_Unplaced] = []
+    for refusal, ids in unplaced:
+        (emptied if refusal.reason == "missing" and ids and ids <= past.keys() else kept).append((refusal, ids))
+    return kept, EmptiedLinks(
+        entries=_with_records(emptied, lambda _rows: past), records=len(set().union(*past.values()))
+    )
+
+
+def _with_records(
+    unplaced: list[_Unplaced], records_of: Callable[[set[tuple[str, str]]], dict[tuple[str, str], set[str]]]
+) -> list[CatalogueRefusal]:
+    """One entry per name and reason, each with the number of its records."""
     merged: dict[tuple[str, str, str], _Unplaced] = {}
     for refusal, ids in unplaced:
         same = (refusal.catalogue, refusal.name, refusal.reason)
         first, known = merged.get(same, (refusal, set()))
         merged[same] = (first, known | ids)
-    records = engine.dependants({row for _, ids in merged.values() for row in ids}) if merged else {}
+    records = records_of({row for _, ids in merged.values() for row in ids}) if merged else {}
     return [
         refusal.model_copy(update={"affected_records": len(set().union(*(records[row] for row in ids)))})
         for refusal, ids in merged.values()
