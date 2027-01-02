@@ -115,6 +115,16 @@ Schalter dafür gibt es erst mit F-49 in Sprint 17; der Halbsatz stand hier
 und ist gestrichen. Ebenso gestrichen ist „wartende Beiträge bleiben liegen“
 in `acceptance-6`: Beiträge gibt es erst mit F-50.
 
+**Aus dem Review von F-46 (2027-01-02).** Der Zustand des Verknüpfens muss
+Geltung (`scope`), Profil, Garten, Person und Server tragen, und die Rückkehr
+darf nur diese Werte verwenden. `SocialConnectionService.link()` prüft Rechte
+und Besitz selbst, kann aber nicht wissen, was `authorize_link()` gefragt
+wurde: Ein Step-up für den ganzen Garten ist dort schon vorbei. Außerdem kann
+die Registrierung bei einem Server fehlen: Der nächtliche Lauf entfernt sie
+nach 30 Tagen ohne Verbindung, im Grenzfall auch während jemand gerade
+zustimmt. Dann registriert sich Kamerplanter neu, und der Versuch beginnt von
+vorn.
+
 **Rückkehr-Route.** Die Rückkehr vom Mastodon-Server leitet in die App auf
 `…/social/connections/{key}?result=…` (REQ-055 §23.5). F-48 liefert genau
 diese Route der App; die Liste der Konten unter `/social/konten` (§25.2) ist
