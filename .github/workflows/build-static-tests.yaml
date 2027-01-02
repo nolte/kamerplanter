@@ -57,7 +57,7 @@ jobs:
   static:
     permissions:
       contents: read
-    uses: nolte/gh-plumbing/.github/workflows/reusable-pre-commit.yaml@e8f19ca0dcab1b259c645cc18895efe5c2f51495 # v3.0.0
+    uses: nolte/gh-plumbing/.github/workflows/reusable-pre-commit.yaml@94c5df1f51f86827506525832da86a8ff89a2877 # v4.0.0
     with:
       # Empty when the variable is unset — the reusable workflow then skips the
       # login (`if: inputs.dockerhub-username != ''`) and pulls anonymously.
@@ -66,13 +66,13 @@ jobs:
       dockerhub-token: ${{ secrets.DOCKERHUB_TOKEN }}
 
   security:
-    uses: nolte/gh-plumbing/.github/workflows/reusable-trivy.yaml@e8f19ca0dcab1b259c645cc18895efe5c2f51495 # v3.0.0
+    uses: nolte/gh-plumbing/.github/workflows/reusable-trivy.yaml@94c5df1f51f86827506525832da86a8ff89a2877 # v4.0.0
     permissions:
       contents: read
       security-events: write
       actions: read
 
   chain-bench:
-    uses: nolte/gh-plumbing/.github/workflows/reusable-chain-bench.yaml@e8f19ca0dcab1b259c645cc18895efe5c2f51495 # v3.0.0
+    uses: nolte/gh-plumbing/.github/workflows/reusable-chain-bench.yaml@94c5df1f51f86827506525832da86a8ff89a2877 # v4.0.0
     secrets:
       token: ${{ secrets.GITHUB_TOKEN }}
