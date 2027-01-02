@@ -1181,12 +1181,14 @@ expect_archive_sizes archive-sizes-dedicated celery-worker-bulk
 # server the backend refuses.
 # ---------------------------------------------------------------------------
 render social-on --set social.enabled=true --set social.allowPrivateInstances=true \
-  --set social.instanceAllowlist='garden.example\,social.example' --set social.instanceDenylist=bad.example
+  --set social.instanceAllowlist='garden.example\,social.example' --set social.instanceDenylist=bad.example \
+  --set social.providers='mastodon\,other'
 for controller in backend celery-worker; do
   expect storage-default "${controller} ships with linked accounts off" "$(env_of "${controller}" SOCIAL_ENABLED)" '["false"]'
+  expect storage-default "${controller} offers Mastodon" "$(env_of "${controller}" SOCIAL_PROVIDERS)" '["mastodon"]'
   expect social-on "${controller} gets the switch and the server rules" \
-    "(($(env_of "${controller}" SOCIAL_ENABLED)), ($(env_of "${controller}" SOCIAL_INSTANCE_ALLOWLIST)), ($(env_of "${controller}" SOCIAL_INSTANCE_DENYLIST)), ($(env_of "${controller}" SOCIAL_ALLOW_PRIVATE_INSTANCES)))" \
-    '["true","garden.example,social.example","bad.example","true"]'
+    "(($(env_of "${controller}" SOCIAL_ENABLED)), ($(env_of "${controller}" SOCIAL_PROVIDERS)), ($(env_of "${controller}" SOCIAL_INSTANCE_ALLOWLIST)), ($(env_of "${controller}" SOCIAL_INSTANCE_DENYLIST)), ($(env_of "${controller}" SOCIAL_ALLOW_PRIVATE_INSTANCES)))" \
+    '["true","mastodon,other","garden.example,social.example","bad.example","true"]'
 done
 
 if [[ "${failures}" -gt 0 ]]; then

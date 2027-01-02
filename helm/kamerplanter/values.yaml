@@ -113,6 +113,8 @@ storage:
 # SOCIAL_FERNET_KEY of its own. Keep it off until a release note says that accounts can be linked.
 social:
   enabled: false
+  # The services on offer, separated by commas.
+  providers: mastodon
   # Names of servers, separated by commas; each covers its subdomains. An empty allowlist admits every server.
   instanceAllowlist: ""
   instanceDenylist: ""
@@ -985,6 +987,7 @@ controllers:
                 optional: true
           # Backend and worker alike, from the top-level ``social`` block (REQ-055, F-46).
           SOCIAL_ENABLED: '{{ .Values.social.enabled }}'
+          SOCIAL_PROVIDERS: '{{ .Values.social.providers }}'
           SOCIAL_INSTANCE_ALLOWLIST: '{{ .Values.social.instanceAllowlist }}'
           SOCIAL_INSTANCE_DENYLIST: '{{ .Values.social.instanceDenylist }}'
           SOCIAL_ALLOW_PRIVATE_INSTANCES: '{{ .Values.social.allowPrivateInstances }}'
@@ -1633,6 +1636,7 @@ controllers:
           WORKER_READY_FILE: &worker-ready-file /tmp/worker-ready
           # Backend and worker alike, from the top-level ``social`` block (REQ-055, F-46).
           SOCIAL_ENABLED: '{{ .Values.social.enabled }}'
+          SOCIAL_PROVIDERS: '{{ .Values.social.providers }}'
           SOCIAL_INSTANCE_ALLOWLIST: '{{ .Values.social.instanceAllowlist }}'
           SOCIAL_INSTANCE_DENYLIST: '{{ .Values.social.instanceDenylist }}'
           SOCIAL_ALLOW_PRIVATE_INSTANCES: '{{ .Values.social.allowPrivateInstances }}'
