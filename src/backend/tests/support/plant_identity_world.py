@@ -26,6 +26,8 @@ from tests.support.step_up import PassedStepUpVerifier
 A, B = "ten_a", "ten_b"
 ADDRESSES = PublicMediaAddressEngine("a-secret-of-the-tests")
 #: The period of the operator's switch in every test that shows profiles.
+#: What the marks of names in stored answers are made with.
+MARKS_SECRET = "a-secret-of-the-tests"
 PERIOD = "the-period-of-the-tests"
 ME = User(_key="me", email="me@example.org", display_name="Lena", locale="de")
 
@@ -114,7 +116,7 @@ def service_over(
         EntitlementService(plan_repo=ArangoPlanRepository(db), tenant_repo=ArangoTenantRepository(db)),
         step_up or PassedStepUpVerifier(),
         blocked_terms=Phrases.of(blocked),
-        name_marks=NameMarks("a-secret-of-the-tests"),
+        name_marks=NameMarks(MARKS_SECRET),
         app_base_url="https://kamerplanter.example",
         public_period=period or (lambda: PERIOD if public else None),
         allow_regulated_species=regulated,

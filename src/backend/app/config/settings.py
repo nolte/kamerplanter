@@ -671,6 +671,7 @@ class Settings(BaseSettings):
         "rate_limit_profile_report_slug",
         "rate_limit_profile_report_global",
         "rate_limit_identity_slug_taken",
+        "rate_limit_display_name_changes",
     )
     @classmethod
     def _a_limit_counted_by_hand_can_be_counted(cls, value: str) -> str:
@@ -1127,6 +1128,9 @@ class Settings(BaseSettings):
     #: Creating a plant profile, changing its fields and its visibility (REQ-055 PS-SEC-037, F-40), per **account** and
     #: together: the hint ``person_name`` answers whether somebody in the garden has a name.
     rate_limit_identity_changes: str = "120/hour"
+    #: New display names (``PATCH /users/me``), per **account** (REQ-055 PS-SOC-072, F-44): each keeps the texts with
+    #: the old name off the public profiles until somebody confirms them.
+    rate_limit_display_name_changes: str = "10/day"
     #: ``POST /t/{slug}/bed-templates/import`` (REQ-053 GP-API-071, WP 9.9), per **tenant**: one document of at most
     #: 256 KB, cheap to check - but the dialog needs several requests (the dry run, a 409 with a proposed name, the
     #: check again, the confirmation). The plan import's 3 a minute would answer 429 inside that normal flow.

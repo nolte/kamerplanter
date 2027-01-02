@@ -308,7 +308,9 @@ class PlantProfileEventService:
         if visibility != EventVisibility.PUBLIC or event is None:
             return release
         texts = self._released_texts(source.identity, [event])[0]
-        findings = self._profiles.findings(source.identity, EventVisibilityEngine.texts(event, *texts))
+        findings = self._profiles.findings(
+            source.identity, EventVisibilityEngine.texts(event, *texts), held=row.held_texts
+        )
         asked = [found for found in findings if not found.answers.issubset(row.checked_texts)]
         if set(asked) - set(confirmed):
             raise IdentityTextHintsError((found.field, found.hint, found.digest) for found in asked)
@@ -462,11 +464,13 @@ class PlantProfileEventService:
         """PS-SOC-072, judged when it would be shown: a title can be edited, and a person can join, at any time."""
         asked: dict[str, str] = {}
         answers: dict[str, list[str]] = {}
+        left: set[str] = set()
         for number, (event, texts) in enumerate(events):
+            left |= {f"{number}.{name}" for name in event.held_texts}
             for name, text in EventVisibilityEngine.texts(event, *texts).items():
                 asked[f"{number}.{name}"] = text
                 answers[f"{number}.{name}"] = event.checked_texts
-        findings = self._profiles.findings(identity, asked)
+        findings = self._profiles.findings(identity, asked, held=left)
         held = {finding.field for finding in findings if not finding.answers.issubset(answers[finding.field])}
         return [
             frozenset(name for name in fields if f"{number}.{name}" in held)
@@ -498,6 +502,7 @@ def _event_of(row: TimelineRow, plant_key: str, tenant_key: str) -> PlantEvent |
             recovered_by_reconcile=row.recovered_by_reconcile,
             waits_for_release=row.waits_for_release,
             checked_texts=row.checked_texts,
+            held_texts=row.held_texts,
             payload=row.payload,
             attachment_ids=row.attachment_ids,
         )

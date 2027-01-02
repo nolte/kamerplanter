@@ -299,6 +299,7 @@ _ROW = f"""
     recovered_by_reconcile: e.recovered_by_reconcile == true,
     waits_for_release: e.waits_for_release == true,
     checked_texts: e.checked_texts || [],
+    held_texts: e.held_texts || [],
     attachment_ids: e.attachment_ids || [],
     payload: e.payload,
     member_name: member.display_name,

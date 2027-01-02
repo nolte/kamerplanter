@@ -150,13 +150,14 @@ def export_location_label_pdf(
     """A printable bed label as PDF (REQ-053 GP-FR-052, GP-UX-028): name, site, type, area and a QR code.
 
     For a bed the QR code opens the bed in field mode of its site's plan
-    (``/standorte/sites/{site_key}/plan?mode=field&bed={location_key}``); for any other location it opens the
-    location page. The link carries no token: a scan without a session goes through the sign-in and back. Every
-    member may print it. 404 when the location does not exist or its site belongs to another tenant.
+    (``/t/{slug}/standorte/sites/{site_key}/plan?mode=field&bed={location_key}``); for any other location it opens the
+    location page. The link names the garden and carries no token: a scan without a session goes through the sign-in
+    and back. Every member may print it. 404 when the location does not exist or its site belongs to another tenant.
     """
     pdf_bytes = service.generate_location_label_pdf(
         location_key,
         tenant_key=ctx.tenant_key,
+        tenant_slug=ctx.tenant_slug,
         qr_size_mm=qr_size_mm,
         locale=locale,
     )

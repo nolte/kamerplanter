@@ -628,7 +628,7 @@ class PlantIdentityService:
         known = row.identity.checked_names
         findings = [
             finding
-            for finding in self.findings(identity, {**own, **texts} if asks_names else texts)
+            for finding in self.findings(identity, {**own, **texts} if asks_names else texts, held=identity.held_texts)
             if finding.field in texts or not finding.answers.issubset(known)
         ]
         if set(findings) - confirmed:
@@ -697,8 +697,11 @@ class PlantIdentityService:
             case VisibilityRestriction.PUBLIC_PROFILES_DISABLED:
                 raise IdentityPublicProfilesDisabledError
 
-    def findings(self, identity: PlantIdentity, texts: Mapping[str, str]) -> list[TextFinding]:
-        """The hints for ``texts`` of this profile or its events, by the names of ``texts``."""
+    def findings(
+        self, identity: PlantIdentity, texts: Mapping[str, str], *, held: Collection[str]
+    ) -> list[TextFinding]:
+        """The hints for ``texts`` of this profile or its events, by the names of ``texts``; ``held`` are those that
+        named somebody who has left."""
         if not texts:
             return []
         return PublicTextRulesEngine.findings(
@@ -708,6 +711,7 @@ class PlantIdentityService:
             people=Phrases.of_people(self._memberships.active_people_names(tenant_key=identity.tenant_key)),
             blocked=self._blocked_terms,
             marks=self._name_marks,
+            held=held,
         )
 
     def _page_url(self, identity: PlantIdentity) -> str:
@@ -741,7 +745,7 @@ class PlantIdentityService:
         """
         return frozenset(
             finding.field
-            for finding in self.findings(identity, own)
+            for finding in self.findings(identity, own, held=identity.held_texts)
             if not finding.answers.issubset(identity.checked_names)
         )
 

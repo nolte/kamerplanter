@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from time import perf_counter
 
 import pytest
@@ -9,6 +10,7 @@ import pytest
 from app.common.enums import TextHint
 from app.common.exceptions import IdentityTextHintsError
 from app.data_access.external.social_blocklist import read_social_blocklist
+from app.domain.engines.public_projection_engine import _ALT_TEXTS, _TEXTS
 from app.domain.engines.public_text_rules_engine import (
     NameMarks,
     Phrases,
@@ -386,3 +388,28 @@ def test_an_answer_is_for_each_person_and_names_none() -> None:
     assert not _answers(["Malte"], "Hier ist Malte") & _answers(["Malte"]), "in another text it is another mark"
     assert not _answers(["Malte"], secret="another") & _answers(["Malte"]), "nobody can try names without the secret"
     assert "malte" not in str(both).lower()
+
+
+def test_no_word_of_an_event_is_part_of_a_name() -> None:
+    """Else a member with an everyday name could keep the ordinary texts of a garden off its page."""
+    spoken = [text for by_language in (*_TEXTS.values(), _ALT_TEXTS) for text in by_language.values()]
+    words = {word for text in spoken for word in re.findall(r"[^\W\d_]+", text.replace("{plant}", ""))}
+    assert len(words) > 50
+    found = {word.lower() for word in words if Phrases.of_people([f"Xaver {word}"]).occur_in(word.title())}
+    assert found == {"neue"}, "people are called Neu: a name that stays unseen is worse than a question too many"
+
+
+def test_an_everyday_name_counts_as_a_whole() -> None:
+    people = Phrases.of_people(["Das Blatt Neue", "Blatt"])
+    assert len(people.people_in("Hier war Das Blatt Neue")) == 2
+    assert len(people.people_in("Das neue Blatt")) == 1, "only the one who is called just that"
+    assert people.occur_in("Bei Blatt")
+    assert not Phrases.of_people(["Maria Blatt"]).occur_in("Ein Blatt")
+    assert Phrases.of_people(["Maria Blatt"]).occur_in("Maria gießt")
+
+
+@pytest.mark.parametrize("text", ["Besuch bei Will", "Frau Neu war da"])
+def test_a_name_that_is_an_ordinary_word_too_counts_with_a_capital(text) -> None:
+    people = Phrases.of_people(["Will Neu"])
+    assert people.occur_in(text)
+    assert not people.occur_in("it will rise, neu getopft")

@@ -9867,7 +9867,7 @@
         "intro": "Other people can read this. We noticed:",
         "entry": "{{field}}: {{hint}}",
         "address": "This could be an address.",
-        "person_name": "This could contain the name of a person from this garden.",
+        "person_name": "This could contain the name of somebody who takes part, or took part, in this garden.",
         "outside_link": "This contains a web or e-mail address.",
         "blocked_term": "This contains a word we would rather ask about.",
         "keep": "Keep as it is",

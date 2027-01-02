@@ -90,6 +90,8 @@ class IdentityLink(BaseModel):
     url: HttpsUrl = Field(description="An `https` address.")
 
 
+#: The names a garden gave its species and cultivar, by their field in the public profile.
+OWN_NAME_FIELDS = ("scientific_name", "common_name", "cultivar")
 #: The fields that name a photo of the plant.
 PHOTO_FIELDS = ("avatar_attachment_id", "header_attachment_id")
 #: Where such a photo comes from: the plant's gallery or its diary (§9.2).
@@ -155,6 +157,9 @@ class PlantIdentity(BaseModel):
     #: Digests of the names the garden itself gave its species and cultivar that somebody has answered for
     #: (PS-SOC-072). A name that is not among them and has a hint is left out of the public page.
     checked_names: list[str] = Field(default_factory=list)
+    #: The fields whose text named somebody who has left (``DepartingNameService``): each needs a confirmation.
+    #: Names of species and cultivar too, and ``links`` for the label of any link.
+    held_texts: list[str] = Field(default_factory=list)
     allow_indexing: bool = False
     unlisted_access_token: str | None = None
     publication_epoch: int = Field(default=0, ge=0)

@@ -57,7 +57,7 @@ Profiles of cannabis plants stay in the garden, because advertising cannabis is 
 
 ## What should the plant tell? {#what-to-tell}
 
-Under **What should … tell?** in the **Profile** tab you decide what appears on the profile from the history. Every change is saved at once. If somebody else has changed something in the meantime, Kamerplanter says so and shows you how it is now instead of overwriting it. Growers and leads can change it, viewers can read it. <!-- REQ-055 §12.2, PS-UX-005, F-44 -->
+Under **What should … tell?** in the **Profile** tab you decide what appears on the profile from the history. Every change is saved at once. If somebody else has changed something in the meantime, Kamerplanter says so and shows you how it is now instead of overwriting it. Growers and leads can change it, viewers can read it. Somebody who has just opened the profile sees a change up to a minute later; a photo you take back is gone there after five minutes at most. <!-- REQ-055 §12.2, PS-UX-005, F-44 -->
 
 !!! warning "New photos and milestones of your own usually appear at once"
     When somebody from your garden records a new photo, a new leaf, a flower or another milestone themselves, it is usually on the shared profile at once. This is so even if **Do not tell** is chosen for that kind. If you do not want this, turn off **Show new photos and milestones of your own at once** at the very top. What was on the profile only because of it can then no longer be seen there. What was recorded while others could not see the profile, or while it was paused or an archive, does not appear by itself, nor does anything with a photo somebody else uploaded. The [history](plant-timeline.md#who-sees-an-entry) says whether an entry can be seen.

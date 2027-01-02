@@ -105,6 +105,7 @@ from app.domain.models.tenant_erasure import (
     TenantErasureRecord,
 )
 from app.domain.models.user import User, allows_interactive_auth
+from app.domain.services.departing_name_service import DepartingNameService
 from app.domain.services.entitlement_service import EntitlementService
 from app.domain.services.location_ownership import SiteAnchorSource, resolve_owned_location
 from app.domain.services.security_audit_service import SecurityAuditService
@@ -184,10 +185,13 @@ class TenantService:
         entitlements: EntitlementService | None = None,
         max_organizations_per_user: int = 10,
         takeover_repo: IModeSwitchRepository | None = None,
+        departing_names: DepartingNameService | None = None,
     ) -> None:
         # #1855 R3 W-4 — an open light-to-full take-over whose undo failed keeps the light-mode tenant out of
         # an account erasure's personal tenants; ``get_tenant_service`` wires it.
         self._takeover_repo = takeover_repo
+        # REQ-055 PS-SOC-072 - ``None`` only in doubles; ``get_tenant_service`` wires it.
+        self._departing_names = departing_names
         # #2226 review SEC-001 — the iCal feeds a membership that ends takes with it. ``None`` only where no
         # membership is ever ended (doubles); ``get_tenant_service`` wires it. The public feed route checks the
         # owner's membership itself, so a leftover feed answers 404 - this delete is the tidy-up.
@@ -3521,6 +3525,7 @@ class TenantService:
             authenticated_with_api_key=authenticated_with_api_key,
             client_ip=client_ip,
         )
+        self._withhold_name(membership.tenant_key, membership.user_key)
         removed = self._membership_repo.delete(membership_key)
         if removed:
             self._audit_membership(
@@ -3808,6 +3813,7 @@ class TenantService:
             authenticated_with_api_key=authenticated_with_api_key,
             client_ip=client_ip,
         )
+        self._withhold_name(tenant_key, membership.user_key)
         removed = self._membership_repo.delete(membership_key)
         if removed:
             self._audit_membership(
@@ -3832,6 +3838,7 @@ class TenantService:
                 "Cannot leave as the last member with the management scope. Hand it over first.",
             )
 
+        self._withhold_name(tenant_key, user_key)
         left = self._membership_repo.delete(membership.key)
         if left:
             self._audit_membership(
@@ -3844,6 +3851,15 @@ class TenantService:
             )
             self._end_membership(tenant_key, user_key)
         return left
+
+    def _withhold_name(self, tenant_key: str, user_key: str) -> None:
+        """Before the membership ends: texts that name the member stay off the public profiles (PS-SOC-072).
+
+        Afterwards nobody knows the name any more. A failure is raised, and the membership stands: the request can be
+        sent again.
+        """
+        if self._departing_names is not None:
+            self._departing_names.withhold_in(user_key, tenant_key=tenant_key)
 
     def _end_membership(self, tenant_key: str, user_key: str) -> None:
         """What ending *user_key*'s membership in *tenant_key* takes with it, after the delete succeeded.

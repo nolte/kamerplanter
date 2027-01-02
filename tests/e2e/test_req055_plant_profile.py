@@ -645,7 +645,7 @@ def test_tc_055_049_own_photos_appear_at_once_until_that_is_switched_off(
     shown = visitor.events()
     screenshot("055_049_01_own_photo", "Eigenes Foto steht sofort auf dem Profil")
     assert len(shown) == 1 and "Ein neues Foto." in shown[0], f"TC-055-049: the page shows {shown}"
-    assert visitor.event_photo_texts() == [f"Foto von {name}"]
+    assert visitor.event_photo_texts() == [f"Foto von {name}, Basilikum"]
 
     profile.require_branch(profile.open(key), "content", "plant with a profile")
     profile.set_own_actions(False)

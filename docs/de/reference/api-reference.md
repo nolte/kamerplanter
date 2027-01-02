@@ -1222,7 +1222,7 @@ Ein Garten kann einer Pflanze ein Profil mit eigenem Namen, Text und eigener Adr
 | `GET` | `/plant-instances/{key}/identity/year-review?year=` | ein Jahr der Pflanze in Zahlen; ohne `year` das laufende | Betrachter |
 | `GET` | `/plant-instances/{key}/identity/before-after` | das älteste und das neueste Foto, das das Profil zeigt | Betrachter |
 | `GET` | `/plant-instances/{key}/identity/policy` | die Regeln: was das Profil je Art von Ereignis von allein zeigt | Betrachter |
-| `PUT` | `/plant-instances/{key}/identity/policy` | alle Regeln setzen; eine Art, die du weglässt, bekommt `none`; schicke als `base_revision` die gelesene `revision` mit, `409 WRITE_CONFLICT`, wenn inzwischen jemand die Regeln geändert hat | Gärtner |
+| `PUT` | `/plant-instances/{key}/identity/policy` | alle Regeln setzen; `show_own_actions_immediately` ist Pflicht; eine Art, die du weglässt, bekommt `none`; schicke als `base_revision` die gelesene `revision` mit, `409 WRITE_CONFLICT`, wenn inzwischen jemand die Regeln geändert hat | Gärtner |
 | `POST` | `/plant-instances/{key}/identity/policy/reset` | zurück zu den Standard-Regeln; einzeln gewählte Stufen bleiben; verlangt ebenfalls `base_revision` | Gärtner |
 | `GET` | `/plant-instances/{key}/identity/start` | womit ein neues Profil beginnt: Name, „Seit“, Zahl der Fotos und Gießvorgänge (`null`, wenn das Zählen zu lange dauert) und mit `visibility_restriction`, warum keine Stufe über dem Garten möglich ist: wie unten, dazu `operator_blocked`, wenn ein früheres Profil der Pflanze gesperrt wurde. Höchstens 30 Abrufe je Minute | Betrachter |
 | `GET` | `/plant-instances/{key}/identity/nudge` | ob die App die Person auf das Profil hinweisen soll (`is_due`); nur, wo sich das Profil teilen lässt | Betrachter |
@@ -1278,7 +1278,7 @@ Ein Ereignis ist nie sichtbarer als das Profil. Hat das Profil eine niedrigere S
 }
 ```
 
-`disclose` gibt Angaben einer Art frei; welche möglich sind, steht in `disclosable`. Klingt ein freigegebener Text nach einer Adresse oder nennt er ein Mitglied, lässt das Profil ihn weg und `withheld_texts` nennt ihn. Mit `PATCH` auf `public` bekommst du dann `409 identity.text_hints` und kannst ihn mit `confirm_hints` bestätigen.
+`disclose` gibt Angaben einer Art frei; welche möglich sind, steht in `disclosable`. Klingt ein freigegebener Text nach einer Adresse oder nennt er ein Mitglied, lässt das Profil ihn weg und `withheld_texts` nennt ihn. Mit `PATCH` auf `public` bekommst du dann `409 identity.text_hints` und kannst ihn mit `confirm_hints` bestätigen. Das bleibt so, wenn das Mitglied den Garten verlässt, sein Konto löscht oder sich umbenennt: Der Text fehlt, bis ihn jemand bestätigt. Was schon bestätigt ist, bleibt zu sehen. Löschst du das Profil, fragt das nächste nach allen diesen Texten neu. Auch die Texte des Profils selbst, etwa `bio`, fragen vor dem Teilen nach. Ein Konto kann seinen Anzeigenamen höchstens zehnmal am Tag ändern (`RATE_LIMIT_DISPLAY_NAME_CHANGES`), danach antwortet `PATCH /api/v1/users/me` mit `429 RATE_LIMIT_EXCEEDED`.
 
 | Status | `error_code` | Bedeutung |
 |--------|--------------|-----------|

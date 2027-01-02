@@ -1222,7 +1222,7 @@ A garden can give one of its plants a profile with its own name, text and addres
 | `GET` | `/plant-instances/{key}/identity/year-review?year=` | a year of the plant in numbers; without `year` the running one | viewer |
 | `GET` | `/plant-instances/{key}/identity/before-after` | the oldest and the newest photo the profile shows | viewer |
 | `GET` | `/plant-instances/{key}/identity/policy` | the rules: what the profile shows by itself for each kind of event | viewer |
-| `PUT` | `/plant-instances/{key}/identity/policy` | set all rules; a kind you leave out gets `none`; send the `revision` you read as `base_revision`, `409 WRITE_CONFLICT` when somebody changed the rules meanwhile | grower |
+| `PUT` | `/plant-instances/{key}/identity/policy` | set all rules; `show_own_actions_immediately` is required; a kind you leave out gets `none`; send the `revision` you read as `base_revision`, `409 WRITE_CONFLICT` when somebody changed the rules meanwhile | grower |
 | `POST` | `/plant-instances/{key}/identity/policy/reset` | back to the default rules; levels chosen for single events stay; needs `base_revision` too | grower |
 | `GET` | `/plant-instances/{key}/identity/start` | what a new profile starts with: name, "since", number of photos and waterings (`null` when counting takes too long) and, in `visibility_restriction`, why no level above the garden is possible: as below, plus `operator_blocked` when an earlier profile of the plant was blocked. At most 30 requests a minute | viewer |
 | `GET` | `/plant-instances/{key}/identity/nudge` | whether the app should point the person to the profile (`is_due`); only where the profile could be shared | viewer |
@@ -1278,7 +1278,7 @@ An event is never more visible than the profile. If the profile has a lower leve
 }
 ```
 
-`disclose` releases details of a kind; `disclosable` lists the possible ones. When a released text looks like an address or names a member, the profile leaves it out and `withheld_texts` names it. `PATCH` to `public` then answers `409 identity.text_hints`, and you can confirm the text with `confirm_hints`.
+`disclose` releases details of a kind; `disclosable` lists the possible ones. When a released text looks like an address or names a member, the profile leaves it out and `withheld_texts` names it. `PATCH` to `public` then answers `409 identity.text_hints`, and you can confirm the text with `confirm_hints`. This stays so when the member leaves the garden, deletes the account or changes their name: the text is missing until somebody confirms it. What was confirmed before stays visible. If you delete the profile, the next one asks about all these texts again. The texts of the profile itself, such as `bio`, ask before you share it too. An account can change its display name at most ten times a day (`RATE_LIMIT_DISPLAY_NAME_CHANGES`); after that `PATCH /api/v1/users/me` answers `429 RATE_LIMIT_EXCEEDED`.
 
 | Status | `error_code` | Meaning |
 |--------|--------------|---------|

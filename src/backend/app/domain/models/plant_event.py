@@ -317,6 +317,8 @@ class PlantEvent(BaseModel):
     waits_for_release: bool = False
     #: The hints somebody has answered for (PS-SOC-072), each as kind and digest of the text: ``TextFinding.answer``.
     checked_texts: list[str] = Field(default_factory=list)
+    #: The fields whose text named somebody who has left (``DepartingNameService``): each needs a confirmation.
+    held_texts: list[str] = Field(default_factory=list)
     payload: dict[str, Any] = Field(default_factory=dict)
     attachment_ids: list[str] = Field(default_factory=list, max_length=MAX_EVENT_ATTACHMENTS)
     aggregated_into: str | None = None
