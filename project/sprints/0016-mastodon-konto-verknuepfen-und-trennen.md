@@ -43,7 +43,7 @@ abgeschlossen ist; ein Konto für eine Pflanze hängt an ihrem Profil (F-39).
 
 ## Features
 
-- [F-46](../features/social-credential-store.md) — status: ready
+- [F-46](../features/social-credential-store.md) — status: in_progress
 - [F-47](../features/mastodon-connect.md) — status: ready
 - [F-48](../features/mastodon-connect-ui.md) — status: ready
 

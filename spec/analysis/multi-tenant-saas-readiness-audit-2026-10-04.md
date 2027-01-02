@@ -1163,6 +1163,7 @@ Teilmaßnahmen, je mit Unit-/API-Test und Rot-zuerst:
 **Soll-Zustand:** `social_connections` je Plant/Tenant, Token Fernet (`EncryptionEngine`), TECHNICAL-Scope, SSRF-Guard auf Instanz-URL, Engine pro Connection-Tenant, Revocation bei Erasure; **nicht** `system_settings`.
 **Tests:** Unit: Klartext nie gespeichert; fremder Tenant → 404; Erasure vernichtet Token.
 **Definition of Done:** gemergt.
+**Status (2027-01-02):** umgesetzt mit F-46 (REQ-055 v1.25). Abweichend vom Soll-Zustand gilt die Berechtigung aus REQ-055 §21, nicht der TECHNICAL-Scope (Betreiberentscheidung 2026-11-27, #2140).
 
 #### MT-048 — Publikations-Projektion und Outbound-Limits
 **Kategorie:** Security, Privacy · **Priorität:** P1 (vor Feature) · **Aufwand:** M
