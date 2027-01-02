@@ -6,7 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from app.common.enums import ProfileReportReason
 from app.domain.models.plant_identity import HttpsUrl
-from app.domain.models.public_projection import PublicEvent, PublicProfile
+from app.domain.models.public_projection import PublicBeforeAfter, PublicEvent, PublicProfile, PublicYearReview
 
 REPORT_MESSAGE_MAX_LENGTH = 1000
 
@@ -38,6 +38,7 @@ class PublicPlantResponse(BaseModel):
                         "header_url": None,
                         "lifespan": None,
                     },
+                    "year_review": {"year": 2026, "watering_count": 42, "new_leaf_count": 5, "photo_count": 12},
                 }
             ]
         }
@@ -49,6 +50,16 @@ class PublicPlantResponse(BaseModel):
     can_report: bool = Field(description="Whether this installation takes reports about profiles.")
     shows_footer: bool = Field(description="Whether the page says that it was made with Kamerplanter.")
     profile: PublicProfile
+    year_review: PublicYearReview | None = Field(
+        default=None,
+        description="The last whole year of the plant in numbers. Missing unless the garden shows it and something "
+        "happened in that year.",
+    )
+    before_after: PublicBeforeAfter | None = Field(
+        default=None,
+        description="The oldest and the newest photo the events of the profile show, of two different days. Missing "
+        "unless the garden shows them and there are two.",
+    )
 
 
 class PublicPlantEventsResponse(BaseModel):

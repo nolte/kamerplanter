@@ -273,12 +273,17 @@ class PlantPhotoGalleryPage(BasePage):
     # ── Upload flow ─────────────────────────────────────────────────────
 
     def open_upload_dialog(self) -> None:
-        """Click 'Add photo' (header button or empty-state CTA) and wait."""
+        """Click 'Add photo' (header button or empty-state CTA) and wait.
+
+        Coordinate-free: the hint about a profile for the plant loads on its own
+        and pushes the gallery down when it arrives. A click aimed at the old
+        place of the button then opens nothing.
+        """
         add_buttons = self.driver.find_elements(*self.ADD_BUTTON)
         if add_buttons and add_buttons[0].is_displayed():
-            add_buttons[0].click()
+            self.click_coordinate_free(add_buttons[0], locator=self.ADD_BUTTON)
         else:
-            self.wait_and_click(self.EMPTY_STATE_ACTION)
+            self.wait_and_click_coordinate_free(self.EMPTY_STATE_ACTION)
         self.wait_for_element_visible(self.UPLOAD_DIALOG)
         self.wait_for_element_visible(self.CAPTURE_PANEL)
 

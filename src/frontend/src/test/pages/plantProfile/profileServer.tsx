@@ -3,12 +3,14 @@ import { setActiveTenantSlug } from '@/api/client';
 import type {
   EventMode,
   EventPolicy,
+  PhotoPair,
   PlantEventType,
   PlantIdentity,
   PlantIdentityEventPreview,
   PlantIdentityPreview,
   PlantIdentityStart,
   PlantShareLink,
+  PlantYearReview,
   PublicPlantEvent,
   TenantRole,
 } from '@/api/types';
@@ -20,6 +22,9 @@ import { server } from '@/test/mocks/server';
 const BASE = '/api/v1/t/test-tenant/plant-instances/plant-1/identity';
 export const LINK = 'https://garden.example/p/mona-monstera~s3cr3t';
 export const OWN_PHOTO = '/api/v1/t/test-tenant/attachments/own-photo/thumbnails/512';
+
+/** The year the fake server is in. */
+export const RUNNING_YEAR = 2027;
 
 export const START: PlantIdentityStart = {
   display_name: 'Mona',
@@ -51,6 +56,8 @@ export function identity(overrides: Partial<PlantIdentity> = {}): PlantIdentity 
     language: 'de',
     personality_preset: 'friendly',
     og_preview_enabled: false,
+    show_year_review: false,
+    show_before_after: false,
     visibility: 'internal',
     effective_visibility: 'internal',
     visibility_restriction: null,
@@ -149,6 +156,10 @@ interface World {
   policy: EventPolicy;
   /** Pages of `preview/events`. */
   eventPages: PlantIdentityEventPreview['items'][];
+  /** `null`: nothing happened that year. */
+  reviews: Record<number, PlantYearReview | null>;
+  pair: PhotoPair | null;
+  views: number;
   /** Kinds the timeline of the plant has, of those a beginner is not shown at first. */
   rareTypes: PlantEventType[];
   /** Answers the next calls of `PUT /visibility` and of the rules instead of saving. */
@@ -181,6 +192,9 @@ export function serveProfile(initial: Partial<World> = {}): World {
     preview: {},
     policy: policy(),
     eventPages: [[]],
+    reviews: {},
+    pair: null,
+    views: 0,
     rareTypes: [],
     refusals: [],
     calls: [],
@@ -239,6 +253,7 @@ export function serveProfile(initial: Partial<World> = {}): World {
         member_avatar_url: OWN_PHOTO,
         member_header_url: null,
         withheld_names: [],
+        photo_alt_text: 'Foto von Mona',
         ...world.preview,
       });
     }),
@@ -252,6 +267,19 @@ export function serveProfile(initial: Partial<World> = {}): World {
         next_cursor: index + 1 < world.eventPages.length ? String(index + 1) : null,
       });
     }),
+    http.get(`${BASE}/views`, () => HttpResponse.json({ total: world.views, days: [] })),
+    http.get(`${BASE}/year-review`, ({ request }) => {
+      const year = Number(new URL(request.url).searchParams.get('year') ?? RUNNING_YEAR);
+      return HttpResponse.json({
+        year,
+        is_running: year === RUNNING_YEAR,
+        public_year: RUNNING_YEAR - 1,
+        review: world.reviews[year] ?? null,
+      });
+    }),
+    http.get(`${BASE}/before-after`, () =>
+      world.stored ? HttpResponse.json({ pair: world.pair }) : MISSING(),
+    ),
     http.get(`${BASE}/policy`, () => (world.stored ? HttpResponse.json(world.policy) : MISSING())),
     http.put(`${BASE}/policy`, async ({ request }) => {
       const { base_revision, ...rules } = await body(request, 'policy');

@@ -15,6 +15,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 from app.api.v1.attachments.schemas import ThumbnailUris
+from app.common.enums import EventHiddenReason, EventVisibility
 from app.domain.models.attachment import CAPTION_MAX_LENGTH, QualityRating
 
 
@@ -82,6 +83,32 @@ class PlantPhotoResponse(BaseModel):
     # REQ-034 §4a.2 — last image-quality verdict, or null until one is requested.
     quality_assessment: QualityAssessmentResponse | None = None
     created_at: str | None = None
+
+
+class PhotoProfileEventResponse(BaseModel):
+    """The line of the timeline an uploaded photo made, and whether people outside the garden see it (PS-UX-031)."""
+
+    event_key: str = Field(
+        description="For `PATCH …/timeline/events/{event_key}`, which shows a photo that is not on the profile.",
+        examples=["48213"],
+    )
+    visibility: EventVisibility
+    effective_visibility: EventVisibility = Field(
+        description="`public` exactly when the photo is on the shared profile now, else `internal`."
+    )
+    hidden_because: EventHiddenReason | None = Field(
+        description="As in the timeline: `profile`, `waiting`, `date` or `null`."
+    )
+
+
+class UploadedPlantPhotoResponse(PlantPhotoResponse):
+    profile_event: PhotoProfileEventResponse | None = Field(
+        default=None,
+        description="`null` while the photo is not in the timeline yet: then it is on no profile.",
+        examples=[
+            {"event_key": "48213", "visibility": "internal", "effective_visibility": "public", "hidden_because": None}
+        ],
+    )
 
 
 class PlantPhotoAssessRequest(BaseModel):

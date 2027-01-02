@@ -54,6 +54,8 @@ Click **Add photo** in the Photos tab. A dialog opens with three capture options
 
 After uploading, the photo appears in the gallery immediately. The system automatically creates smaller preview versions in the background — this takes only a few seconds.
 
+If the plant has a [profile](plant-profiles.md#photo-for-the-profile), a note above the gallery says whether the new photo can be seen there, and you can change that right away.
+
 !!! note "Privacy: EXIF data"
     When a photo is uploaded, **all EXIF metadata is removed** — including GPS coordinates, camera model, and timestamp. Your location and device are not linked to the stored photo. For details on how photos are handled when an account is deleted, see: [Privacy (GDPR) — Photos and Attachments](privacy.md#photos-and-attachments-object-storage).
 

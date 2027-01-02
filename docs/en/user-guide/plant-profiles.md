@@ -80,6 +80,39 @@ You show or hide a single entry in the [history](plant-timeline.md#who-sees-an-e
 
 ---
 
+## Photo for the profile {#photo-for-the-profile}
+
+When a plant has a profile, its page has the button **Photo for the profile** in the first tab. It brings a new photo to the profile within seconds: <!-- REQ-055 PS-UX-031, F-45 -->
+
+1. Tap **Photo for the profile**. On a smartphone the camera opens, on a computer you choose a file.
+2. Look at the photo: does it show windows, signs or people? Below it you read who can then see it: everybody on the internet, whoever may see the profile, or only your garden. There you also find the description for everybody who cannot see the picture. Kamerplanter makes it from the name on the profile and the kind of plant.
+3. Tap **Show**.
+
+The page then tells you whether the photo is on the profile. **Show** releases just this one photo, even if **Show new photos and milestones of your own at once** is off. If only your garden sees the profile at the moment, or if it is paused, blocked or an archive, the photo goes to the gallery and the page gives the reason. If Kamerplanter cannot read the profile just now, the page says so too; **Retry** goes on from there.
+
+When you add a photo in the [plant photo gallery](plant-photos.md), it also says whether the photo is on the profile. With **Do not show on the profile** you take it off again, with **Show** you release it. Plants without a profile see none of this.
+
+!!! note "Without internet"
+    If your browser allows it, the photo stays on the device and is sent as soon as you are online again. Whether it is then on the profile depends on your settings; the [history](plant-timeline.md#who-sees-an-entry) shows it.
+
+---
+
+## Views, year in review, before and after {#extras}
+
+The **Profile** tab has three more cards. <!-- REQ-055 PS-UX-016, PS-UX-017, PS-UX-018, F-45 -->
+
+**Views** tells you how often the profile was looked at. Growers and leads see the number, viewers and visitors do not. Visits from your garden count too, including your own. The preview of a link in WhatsApp and other messengers does not count. Kamerplanter stores only how often the profile was viewed on a day, and nothing about the visitors.
+
+**Year in review** sums up a year in one sentence, for example: “In 2026, Mona was watered 14×, grew 2 new leaves and collected 5 photos.” In your garden you see the last whole year and the running one.
+
+**Before and after** puts the oldest and the newest photo that can be seen on the profile side by side. You also see the comparison above the [history](plant-timeline.md). It needs two photos of different days; a photo only your garden sees is never used. If the capture date of a photo is wrong, change it in the [plant photo gallery](plant-photos.md).
+
+Others see the year in review and the comparison only when you switch on **Show on the profile** in the card. The review there names only the last whole year. The running one stays in your garden, because a growing number would otherwise reveal when you water.
+
+While a profile is paused, blocked or an archive, it counts no views and has neither a review nor a comparison.
+
+---
+
 ## Sharing
 
 - **Copy link** puts the link on the clipboard. If your browser does not allow that, select the link and copy it yourself.

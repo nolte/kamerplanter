@@ -6,7 +6,7 @@ Only ``PublicProjectionEngine`` builds these models. A field that is not here ca
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -131,6 +131,28 @@ class PublicEvent(_Public):
     photos: list[PublicEventPhoto]
 
 
+class PublicYearReview(_Public):
+    """A year of the plant in numbers, and nothing finer: no day, no place, nobody (PS-UX-017)."""
+
+    year: int
+    watering_count: int = Field(description="How often it was watered.")
+    new_leaf_count: int = Field(description="How many new leaves were recorded.")
+    photo_count: int = Field(description="How many photos came into its gallery.")
+
+
+class PublicComparedPhoto(PublicEventPhoto):
+    """A photo of an event the profile shows, with the day it shows for it."""
+
+    occurred_on: str
+
+
+class PublicBeforeAfter(_Public):
+    """The oldest and the newest photo the events of the profile show (PS-UX-018)."""
+
+    before: PublicComparedPhoto
+    after: PublicComparedPhoto
+
+
 #: ``<shown day>.<id>``: the last event of a page. It holds what the page shows anyway, never the time of the event.
 PUBLIC_EVENT_CURSOR_PATTERN = r"^\d{4}(-\d{2}){0,2}\.[0-9a-f]{24}$"
 
@@ -189,6 +211,52 @@ class PublicPage:
 
 
 @dataclass(frozen=True)
+class YearMoments:
+    """What happened to a plant around a year, by kind, and the time zone that decides the day."""
+
+    timezone: str
+    moments: list[tuple[PlantEventType, datetime]]
+
+
+@dataclass(frozen=True)
+class YearReview:
+    """A year as the garden reads it. ``review`` is ``None`` when there is no card for it."""
+
+    year: int
+    is_running: bool
+    #: The year the public page tells of, when it tells of one.
+    public_year: int
+    review: PublicYearReview | None
+
+
+@dataclass(frozen=True)
+class PhotoComparison:
+    """The pair as the public page shows it, and beside it which photos these are, for the garden."""
+
+    pair: PublicBeforeAfter
+    before_attachment_id: str
+    after_attachment_id: str
+
+
+@dataclass(frozen=True)
+class ProfileExtras:
+    """What the garden has switched on for its public page (PS-UX-017, PS-UX-018)."""
+
+    year_review: PublicYearReview | None = None
+    before_after: PublicBeforeAfter | None = None
+
+
+@dataclass(frozen=True)
+class ShownProfile:
+    """The whole answer at a public address."""
+
+    page: PublicPage
+    extras: ProfileExtras
+    #: The profile and its garden when a look at it is counted (PS-UX-016).
+    counted: tuple[str, str] | None
+
+
+@dataclass(frozen=True)
 class ShareLink:
     """Where the garden sends people, or ``None`` while nobody outside it can see the profile."""
 
@@ -220,5 +288,7 @@ class ProfilePreview:
     hidden_because: PreviewHiddenReason | None
     avatar_attachment_id: str | None = None
     header_attachment_id: str | None = None
+    #: What a photo in the gallery is described with on the public page (PS-SOC-031).
+    photo_alt_text: str | None = None
     #: Own names of the garden that the page leaves out until somebody answers for them (PS-SOC-072).
     withheld_names: tuple[str, ...] = ()

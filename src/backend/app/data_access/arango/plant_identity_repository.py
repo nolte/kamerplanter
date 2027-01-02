@@ -5,7 +5,7 @@ from __future__ import annotations
 import time
 from collections.abc import Callable, Collection, Iterable
 from dataclasses import replace
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any, cast
 
 from arango.collection import StandardCollection
@@ -50,6 +50,7 @@ from app.domain.models.plant_identity import (
     IdentityChange,
     IdentityRow,
     PlantIdentity,
+    ProfileViews,
 )
 from app.domain.models.privacy import ANONYMIZED_MARKER
 from app.domain.models.security_audit import SecurityAuditEntry
@@ -240,6 +241,41 @@ FOR i IN @@identities
   FILTER LENGTH(i.slug_history || []) == 0
   LIMIT @batch
   UPDATE i WITH {public_slug: null, held_slugs: []} IN @@identities OPTIONS {keepNull: false}
+  RETURN 1
+"""
+
+#: How long one look waits for its turn at most; then it is not counted.
+_COUNT_SECONDS = 2.0
+
+#: Run while nobody else writes profiles, so the sum is read and written in one step.
+_COUNT_VIEW = """
+FOR i IN @@identities
+  FILTER i._key == @identity_key AND i.tenant_key == @tenant_key AND i.status == @active
+  LET days = i.view_counter.days || {}
+  UPDATE i WITH {
+    view_counter: {before: i.view_counter.before || 0, days: MERGE(days, {[@day]: (days[@day] || 0) + 1})}
+  } IN @@identities OPTIONS {mergeObjects: false}
+"""
+
+_VIEWS = """
+FOR i IN @@identities
+  FILTER i.plant_instance_key == @plant_key AND i.tenant_key == @tenant_key
+  LIMIT 1
+  RETURN {before: i.view_counter.before || 0, days: i.view_counter.days || {}}
+"""
+
+#: The days are ISO dates: their order as text is their order.
+_FOLD_VIEWS = """
+FOR i IN @@identities
+  FILTER i.view_counter != null
+  LET days = i.view_counter.days || {}
+  LET over = (FOR day IN ATTRIBUTES(days) FILTER day < @first_kept RETURN day)
+  FILTER LENGTH(over) > 0
+  LIMIT @batch
+  LET sum = SUM(FOR day IN over RETURN days[day])
+  UPDATE i WITH {
+    view_counter: {before: (i.view_counter.before || 0) + sum, days: UNSET(days, over)}
+  } IN @@identities OPTIONS {mergeObjects: false}
   RETURN 1
 """
 
@@ -601,6 +637,47 @@ class ArangoPlantIdentityRepository(IPlantIdentityRepository):
             "cutoff_slack": instant_prefilter_bound(cutoff),
         }
         return self._in_batches(lambda: self._db.aql.execute(_DROP_AUDIT, bind_vars=bind_vars))
+
+    # ── How often a profile was looked at (F-45) ──────────────────────
+
+    def count_view(self, identity_key: PlantIdentityKey, *, tenant_key: TenantKey, day: date) -> None:
+        bind_vars: dict[str, Any] = {
+            "@identities": col.PLANT_IDENTITIES,
+            "identity_key": identity_key,
+            "tenant_key": tenant_key,
+            "active": IdentityStatus.ACTIVE.value,
+            "day": day.isoformat(),
+        }
+        # Exclusive: the writes of a profile take turns with it, so none of them meets another revision than it read.
+        with stream_transaction(
+            self._db,
+            write=(col.PLANT_IDENTITIES,),
+            exclusive=(col.PLANT_IDENTITIES,),
+            entity=_ENTITY,
+            time_budget_seconds=_COUNT_SECONDS,
+            logs=False,
+        ) as txn:
+            txn.aql.execute(_COUNT_VIEW, bind_vars=bind_vars)
+
+    def get_views(self, plant_key: PlantInstanceKey, *, tenant_key: TenantKey) -> ProfileViews | None:
+        bind_vars: dict[str, Any] = {
+            "@identities": col.PLANT_IDENTITIES,
+            "plant_key": plant_key,
+            "tenant_key": tenant_key,
+        }
+        found: dict[str, Any] | None = next(iter(cast(Cursor, self._db.aql.execute(_VIEWS, bind_vars=bind_vars))), None)
+        if found is None:
+            return None
+        days = {date.fromisoformat(day): int(count) for day, count in sorted(found["days"].items())}
+        return ProfileViews(before=int(found["before"]), days=days)
+
+    def fold_views(self, *, first_kept: date) -> int:
+        bind_vars: dict[str, Any] = {
+            "@identities": col.PLANT_IDENTITIES,
+            "first_kept": first_kept.isoformat(),
+            "batch": _PURGE_BATCH,
+        }
+        return self._in_batches(lambda: self._db.aql.execute(_FOLD_VIEWS, bind_vars=bind_vars))
 
     @staticmethod
     def _in_batches(drop_batch: Callable[[], object]) -> int:

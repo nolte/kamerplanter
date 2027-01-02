@@ -71,7 +71,7 @@ _MCP_CAP = "MCP tool scan cap: the tool reports `truncated` to the agent when th
 ALLOWED: dict[tuple[str, str], str] = {
     # REQ-055 §23.6 (F-44): a public page goes through the latest MAX_PROFILE_EVENTS (1000) events that can appear, and
     # the spec says so. It is ordered by the day that is shown, so it cannot be cut in the database.
-    ("domain/services/plant_profile_event_service.py", "_page"): (
+    ("domain/services/plant_profile_event_service.py", "_places"): (
         "the latest 1000 events a profile can show, a bound on an unauthenticated route stated in REQ-055 §23.6"
     ),
     # The same read for one photo: the events that carry it, of which there is one or a handful.

@@ -42,9 +42,11 @@ from app.domain.models.public_projection import (
     ProjectionSource,
     PublicEvent,
     PublicEventDetails,
+    PublicEventPhoto,
     PublicLifespan,
     PublicLink,
     PublicProfile,
+    YearMoments,
 )
 
 INTERNAL, UNLISTED, PUBLIC = IdentityVisibility
@@ -749,3 +751,91 @@ def test_every_event_has_a_text_in_every_language() -> None:
 def test_the_label_of_a_disease_is_not_read_as_a_phase() -> None:
     shown = _event(PlantEventType.DISEASE_DETECTED, payload={"label": "germinated"}, released=frozenset({"label"}))
     assert (shown.text, shown.details.label) == ("🔍 Eine Krankheit entdeckt.", "germinated")
+
+
+# ── A year, and then and now (F-45) ───────────────────────────────────
+
+
+def _moments(*moments: tuple[PlantEventType, str], timezone: str = "UTC") -> YearMoments:
+    return YearMoments(timezone=timezone, moments=[(kind, datetime.fromisoformat(at)) for kind, at in moments])
+
+
+def test_a_year_is_told_in_three_numbers_and_nothing_else() -> None:
+    """PS-UX-017: an exact comparison, so a further field has to be decided here."""
+    found = _moments(
+        (PlantEventType.WATERED, "2026-02-01T10:00:00+00:00"),
+        (PlantEventType.WATERED, "2026-02-01T18:00:00+00:00"),
+        (PlantEventType.NEW_LEAF, "2026-05-01T10:00:00+00:00"),
+        (PlantEventType.PHOTO_ADDED, "2026-06-01T10:00:00+00:00"),
+        (PlantEventType.PHOTO_ADDED, "2025-12-30T10:00:00+00:00"),
+    )
+    review = ENGINE.year_review(2026, found)
+    assert review is not None
+    assert review.model_dump() == {"year": 2026, "watering_count": 2, "new_leaf_count": 1, "photo_count": 1}
+
+
+@pytest.mark.parametrize(
+    "moments",
+    [
+        (),
+        ((PlantEventType.WATERED, "2025-06-01T10:00:00+00:00"),),
+        # Not among what a year is told by, whoever asked the database for it.
+        ((PlantEventType.FERTILIZED, "2026-06-01T10:00:00+00:00"),),
+    ],
+)
+def test_a_year_in_which_nothing_of_it_happened_has_no_card(moments) -> None:
+    assert ENGINE.year_review(2026, _moments(*moments)) is None
+
+
+@pytest.mark.parametrize(
+    ("occurred_at", "timezone", "year"),
+    [
+        ("2025-12-31T23:30:00+00:00", "Europe/Berlin", 2026),
+        ("2025-12-31T23:30:00+00:00", "UTC", 2025),
+        ("2026-01-01T04:00:00+00:00", "America/New_York", 2025),
+        # A day without a time stands at midnight in UTC and stays this day everywhere.
+        ("2026-01-01T00:00:00+00:00", "America/New_York", 2026),
+    ],
+)
+def test_the_year_turns_when_it_turns_in_the_garden(occurred_at, timezone, year) -> None:
+    found = _moments((PlantEventType.WATERED, occurred_at), timezone=timezone)
+    assert [told for told in (2025, 2026) if ENGINE.year_review(told, found)] == [year]
+
+
+@pytest.mark.parametrize("today", [date(2027, 1, 1), date(2027, 12, 31)])
+def test_strangers_are_told_of_no_running_year(today) -> None:
+    assert ENGINE.public_year(today) == 2026
+
+
+def _with_photos(day: str, *photos: str) -> PublicEvent:
+    shown = _event(PlantEventType.PHOTO_ADDED, occurred_at=f"{day}T10:00:00+00:00")
+    addresses = [PublicEventPhoto(url=f"/{name}", thumbnail_url=f"/{name}-s", alt_text=name) for name in photos]
+    return shown.model_copy(update={"photos": addresses})
+
+
+def test_two_photos_of_two_days_stand_side_by_side() -> None:
+    """PS-UX-018."""
+    pair = ENGINE.before_after(_with_photos("2025-02-01", "old"), _with_photos("2026-03-01", "new"))
+    assert pair is not None
+    assert pair.model_dump() == {
+        "before": {"occurred_on": "2025-02-01", "url": "/old", "thumbnail_url": "/old-s", "alt_text": "old"},
+        "after": {"occurred_on": "2026-03-01", "url": "/new", "thumbnail_url": "/new-s", "alt_text": "new"},
+    }
+
+
+@pytest.mark.parametrize(
+    ("first", "last"),
+    [
+        (("2026-03-01", "a"), ("2026-03-01", "b")),
+        (("2025-02-01",), ("2026-03-01", "b")),
+        (("2025-02-01", "a"), ("2026-03-01",)),
+    ],
+)
+def test_one_day_or_one_photo_is_no_comparison(first, last) -> None:
+    assert ENGINE.before_after(_with_photos(*first), _with_photos(*last)) is None
+
+
+@pytest.mark.parametrize("status", list(IdentityStatus))
+def test_only_an_active_profile_has_extras(status) -> None:
+    identity = profile_source().identity.model_copy(update={"status": status})
+    assert ENGINE.has_extras(identity) is (status is IdentityStatus.ACTIVE)

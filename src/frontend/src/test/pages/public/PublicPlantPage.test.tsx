@@ -92,6 +92,55 @@ beforeEach(async () => {
   await act(() => i18n.changeLanguage('de'));
 });
 
+describe('the extras of a profile (F-45)', () => {
+  const photo = (day: string, name: string) => ({
+    occurred_on: day,
+    url: `/api/v1/public/media/${name}-large`,
+    thumbnail_url: `/api/v1/public/media/${name}`,
+    alt_text: `Mona, ${name}`,
+  });
+
+  it('shows the last whole year in one sentence', async () => {
+    const year_review = { year: 2026, watering_count: 14, new_leaf_count: 2, photo_count: 5 };
+    serve(() => HttpResponse.json({ ...PLANT, year_review }));
+    await open();
+    const shown = await screen.findByTestId('public-year-review');
+    expect(within(shown).getByRole('heading', { level: 2, name: 'Jahresrückblick' })).toBeVisible();
+    expect(shown).toHaveTextContent(
+      'Mona wurde 2026 14× gegossen, hat 2 neue Blätter bekommen und 5 Fotos gesammelt.',
+    );
+    expect(screen.queryByTestId('public-before-after')).toBeNull();
+  });
+
+  it('shows two photos side by side, each with its day, its description and a link', async () => {
+    const before_after = {
+      before: photo('2025-12-20', 'small'),
+      after: photo('2026-12', 'tall'),
+    };
+    serve(() => HttpResponse.json({ ...PLANT, before_after }));
+    await open();
+    const shown = await screen.findByTestId('public-before-after');
+    expect(within(shown).getByTestId('photo-before')).toHaveTextContent('Vorher20.12.2025');
+    expect(within(shown).getByTestId('photo-after')).toHaveTextContent('NachherDezember 2026');
+    expect(within(shown).getByRole('img', { name: 'Mona, small' })).toHaveAttribute(
+      'src',
+      '/api/v1/public/media/small',
+    );
+    expect(
+      within(shown).getByRole('link', { name: 'Mona, tall größer, in einem neuen Tab' }),
+    ).toHaveAttribute('href', '/api/v1/public/media/tall-large');
+    expect(screen.queryByTestId('public-year-review')).toBeNull();
+  });
+
+  it('has nothing of both where the answer has none', async () => {
+    serve(() => HttpResponse.json(PLANT));
+    await open();
+    await screen.findByTestId('public-events-empty');
+    expect(screen.queryByTestId('public-year-review')).toBeNull();
+    expect(screen.queryByTestId('public-before-after')).toBeNull();
+  });
+});
+
 describe('a profile that can be seen', () => {
   it('shows everything the garden released, as text', async () => {
     serve(() => HttpResponse.json(PLANT));

@@ -1,4 +1,5 @@
 import { tenantClient } from '../client';
+import type { PlantTimelineEvent } from '../types';
 
 /**
  * REQ-034 §7 — plant-instance photo gallery API layer.
@@ -70,6 +71,19 @@ export interface PlantPhoto {
   created_at: string | null;
 }
 
+/** What the upload of a photo says about the plant's profile. */
+export interface UploadedPlantPhoto extends PlantPhoto {
+  /**
+   * The entry of the history the photo got, also for a plant without a profile. `null`: none yet, so nobody can say
+   * who sees it.
+   */
+  profile_event:
+    | (Pick<PlantTimelineEvent, 'visibility' | 'effective_visibility' | 'hidden_because'> & {
+        event_key: string;
+      })
+    | null;
+}
+
 /** A selectable recognition adapter for the quality-check picker (REQ-034 §4a.1). */
 export interface AssessmentAdapter {
   key: string;
@@ -122,11 +136,11 @@ export async function uploadPlantPhoto(
   file: File,
   clientEventId?: string,
   config: { timeout?: number } = {},
-): Promise<PlantPhoto> {
+): Promise<UploadedPlantPhoto> {
   const formData = new FormData();
   formData.append('file', file);
   if (clientEventId) formData.append('client_event_id', clientEventId);
-  const { data } = await tenantClient.post<PlantPhoto>(
+  const { data } = await tenantClient.post<UploadedPlantPhoto>(
     base(plantInstanceKey),
     formData,
     { headers: { 'Content-Type': 'multipart/form-data' }, ...config },

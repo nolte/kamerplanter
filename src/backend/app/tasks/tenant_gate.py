@@ -153,6 +153,7 @@ TENANT_AGNOSTIC_BEATS: dict[str, str] = {
     "retention.execute_scheduled_erasures": _RETENTION,
     "retention.expire_data_exports": _RETENTION + " (export expiry)",
     "retention.expire_email_change_requests": _RETENTION,
+    "retention.fold_profile_views": _RETENTION + " (R-66, looks at plant profiles by day)",
     "retention.purge_expired_consent_records": _RETENTION + " (R-04)",
     "retention.purge_expired_erasure_records": _RETENTION + " (R-06)",
     "retention.purge_expired_garden_plan_audit": _RETENTION + " (R-26, REQ-053 plan audit)",

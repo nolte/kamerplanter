@@ -6,9 +6,12 @@ Every "no" is one answer (PS-SEC-010): same status, same bytes, same headers, wh
 from __future__ import annotations
 
 import hashlib
+from collections.abc import Collection
 from typing import Annotated, Literal
 from urllib.parse import urlencode
 
+from anyio import CapacityLimiter, to_thread
+from anyio.lowlevel import RunVar
 from fastapi import APIRouter, BackgroundTasks, Depends, Path, Query, Request, Response, status
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from pydantic import BaseModel
@@ -25,9 +28,11 @@ from app.api.v1.public_plants.shell import APP_MARKER, SHELL_CSP, shell_page
 from app.common.dependencies import get_public_profile_service
 from app.common.exceptions import ReportsUnavailableError
 from app.common.locale import DEFAULT_LOCALE, normalize_locale
+from app.common.types import PlantIdentityKey, TenantKey
 from app.config.settings import settings
 from app.domain.models.public_projection import PUBLIC_EVENT_CURSOR_PATTERN, PublicPage
 from app.domain.services.public_profile_service import ProfileReport, PublicProfileService
+from app.observability.plant_event_metrics import record_uncounted_view
 
 router = APIRouter(prefix="/public/plants", tags=["public-plants"])
 #: Beside the API, at the address people share.
@@ -40,6 +45,14 @@ Secret = Annotated[
     str | None, Query(alias="t", description="The secret part of the link, when it is not in the address.")
 ]
 
+#: How many looks at profiles are counted at once in this process, and how many may wait for that; one more is dropped.
+_VIEWS_AT_ONCE = 2
+_MAX_WAITING_VIEWS = 200
+#: A limiter belongs to one event loop.
+_view_queue_of_loop: RunVar[_ViewQueue] = RunVar("_view_queue_of_loop")
+
+#: Left out of the answer unless there is one.
+_EXTRAS = ("year_review", "before_after")
 _NOINDEX = {"X-Robots-Tag": "noindex"}
 _NO_REFERRER = {"Referrer-Policy": "no-referrer"}
 #: Of every "no". Not stored, so that a profile somebody has just shared is there at once.
@@ -71,20 +84,30 @@ _RESPONSES: dict[int | str, dict[str, object]] = {
 def get_public_plant(
     request: Request,
     address: Address,
+    background_tasks: BackgroundTasks,
     t: Secret = None,
     service: PublicProfileService = Depends(get_public_profile_service),
 ) -> Response:
     """The profile as its garden released it, field by field from an allowlist.
 
+    `year_review` (the last whole year) and `before_after` are there only when the garden switched them on, the
+    profile is active and there is something to tell; otherwise the answer does not have the field.
+
+    Each answer with the profile, also a 304, adds one to a number per profile and day that only its garden reads.
+    Nothing about the request is stored for it, and no cookie is set.
+
     404 `public_profile.not_found` in every other case: an unknown address, a profile only its garden sees, one the
     operator blocks, a deleted one, one of a cannabis plant, a wrong secret part, and every profile of an installation
     that shows none.
     """
-    page = service.page(*_parts(address, t))
-    if page is None:
+    shown = service.profile(*_parts(address, t))
+    if shown is None:
         return _not_found()
+    page = shown.page
     if page.has_moved:
         return _moved(f"/api/v1/public/plants/{page.address}", page)
+    if shown.counted is not None and request.method == "GET":
+        background_tasks.add_task(_count_view, service, *shown.counted)
     answer = PublicPlantResponse(
         slug=page.slug,
         language=page.language,
@@ -92,8 +115,10 @@ def get_public_plant(
         can_report=settings.profile_reports_enabled(),
         shows_footer=settings.social_public_footer,
         profile=page.profile,
+        year_review=shown.extras.year_review,
+        before_after=shown.extras.before_after,
     )
-    return _answer(request, page, answer)
+    return _answer(request, page, answer, left_out={name for name in _EXTRAS if getattr(answer, name) is None})
 
 
 @router.head("/{address}/events", include_in_schema=False, dependencies=[Depends(spend_public_read)])
@@ -213,8 +238,43 @@ def refuse_longer_page(request: Request) -> Response:
     return _no_page(request, status.HTTP_404_NOT_FOUND if may_read(request) else status.HTTP_429_TOO_MANY_REQUESTS)
 
 
-def _answer(request: Request, page: PublicPage, answer: BaseModel) -> Response:
-    body = answer.model_dump_json().encode()
+class _ViewQueue:
+    """The looks one event loop still has to count."""
+
+    def __init__(self) -> None:
+        self.limiter = CapacityLimiter(_VIEWS_AT_ONCE)
+        self.length = 0
+
+
+def _view_queue() -> _ViewQueue:
+    try:
+        return _view_queue_of_loop.get()
+    except LookupError:
+        queue = _ViewQueue()
+        _view_queue_of_loop.set(queue)
+        return queue
+
+
+def _count_now(service: PublicProfileService, identity_key: PlantIdentityKey, tenant_key: TenantKey) -> None:
+    if not service.count_view(identity_key, tenant_key):
+        record_uncounted_view()
+
+
+async def _count_view(service: PublicProfileService, identity_key: PlantIdentityKey, tenant_key: TenantKey) -> None:
+    """Counting may wait for a lock, so it has threads of its own and takes none that answer requests."""
+    queue = _view_queue()
+    if queue.length >= _VIEWS_AT_ONCE + _MAX_WAITING_VIEWS:
+        record_uncounted_view()
+        return
+    queue.length += 1
+    try:
+        await to_thread.run_sync(_count_now, service, identity_key, tenant_key, limiter=queue.limiter)
+    finally:
+        queue.length -= 1
+
+
+def _answer(request: Request, page: PublicPage, answer: BaseModel, left_out: Collection[str] = ()) -> Response:
+    body = answer.model_dump_json(exclude=set(left_out)).encode()
     etag = f'"{hashlib.sha256(b"%d:" % page.publication_epoch + body).hexdigest()[:32]}"'
     headers = {**_page_headers(page), "ETag": etag}
     if if_none_match_hits(request.headers.get("if-none-match"), etag):

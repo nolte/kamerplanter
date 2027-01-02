@@ -133,6 +133,8 @@ RETENTION_CEILINGS: dict[str, int] = {
     # #3426 — operator decision 2026-12-30: read notifications 90 days, unread ones 180 days.
     "retention_notification_read_days": 90,  # R-48
     "retention_notification_unread_days": 180,  # R-48
+    # REQ-055 PS-UX-016 (F-45) — the number of looks at a plant profile on each single day.
+    "retention_profile_view_days": 30,  # R-66
 }
 
 
@@ -1468,6 +1470,10 @@ class Settings(BaseSettings):
     retention_notification_unread_days: int = Field(
         default=180, ge=NOTIFICATION_MIN_RETENTION_DAYS, le=RETENTION_CEILINGS["retention_notification_unread_days"]
     )
+
+    #: NFR-011 R-66 / REQ-055 PS-UX-016 — how many days, today included, the looks at a plant profile are kept by day;
+    #: ``retention.fold_profile_views`` adds older days to one sum.
+    retention_profile_view_days: int = Field(default=30, ge=1, le=RETENTION_CEILINGS["retention_profile_view_days"])
 
     #: REQ-053 GP-FR-105 / WP 8.2 — the daily ``care_events.consistency`` job closes the gaps of the last this many
     #: days (a technical window, not an agronomic value). A gap older than the window is not repaired by the job.

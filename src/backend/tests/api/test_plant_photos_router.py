@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import io
 from datetime import UTC, date, datetime, timedelta
+from unittest.mock import MagicMock
 
 import pytest
 from fastapi import FastAPI, Request
@@ -23,6 +24,7 @@ from app.common.dependencies import (
     get_attachment_service,
     get_identification_service,
     get_plant_photo_service,
+    get_plant_profile_event_service,
 )
 from app.common.enums import TenantRole
 from app.common.exceptions import AdapterNotAvailableError, KamerplanterError, NotFoundError
@@ -247,6 +249,10 @@ def _build(
     app.dependency_overrides[get_attachment_service] = lambda: att_service
     app.dependency_overrides[get_plant_photo_service] = lambda: photo_service
     app.dependency_overrides[get_identification_service] = lambda: ident
+    # The plant of these tests has no profile, so an upload says nothing about one (REQ-055 PS-UX-031).
+    app.dependency_overrides[get_plant_profile_event_service] = lambda: MagicMock(
+        standing_of_photo=MagicMock(return_value=None)
+    )
 
     # Silence the off-path Celery dispatches. Both are best-effort hooks whose
     # failures production swallows, so an unstubbed one does not fail a test — it

@@ -34,7 +34,7 @@ from app.common.exceptions import (
 )
 from app.common.log_privacy import log_tenant
 from app.common.tenant_guard import require_owned_document
-from app.common.types import PlantInstanceKey, SpeciesKey, TenantKey
+from app.common.types import PlantIdentityKey, PlantInstanceKey, SpeciesKey, TenantKey
 from app.domain.engines.plant_identity_engine import SUGGESTIONS, PlantIdentityEngine
 from app.domain.engines.public_media_address_engine import PublicImage, PublicMediaAddressEngine
 from app.domain.engines.public_projection_engine import PublicProjectionEngine
@@ -53,7 +53,14 @@ from app.domain.interfaces.plant_instance_repository import IPlantInstanceReposi
 from app.domain.interfaces.species_repository import ISpeciesRepository
 from app.domain.models.attachment import Attachment
 from app.domain.models.event_policy import EventPolicy
-from app.domain.models.plant_identity import PHOTO_FIELDS, IdentityChange, IdentityRow, IdentityView, PlantIdentity
+from app.domain.models.plant_identity import (
+    PHOTO_FIELDS,
+    IdentityChange,
+    IdentityRow,
+    IdentityView,
+    PlantIdentity,
+    ProfileViews,
+)
 from app.domain.models.plant_instance import PlantInstance
 from app.domain.models.public_projection import (
     OpenProfile,
@@ -156,6 +163,18 @@ class PlantIdentityService:
         if row is None:
             raise IdentityMissingError
         return self._view(row)
+
+    def views(self, plant_key: PlantInstanceKey, *, tenant_key: TenantKey) -> ProfileViews:
+        """How often the public page was looked at (PS-UX-016). Only for those who may change the profile."""
+        self._own_plant(plant_key, tenant_key)
+        views = self._repo.get_views(plant_key, tenant_key=tenant_key)
+        if views is None:
+            raise IdentityMissingError
+        return views
+
+    def count_view(self, identity_key: PlantIdentityKey, *, tenant_key: TenantKey) -> None:
+        """One more look at the public page today. Nothing about who looked comes here."""
+        self._repo.count_view(identity_key, tenant_key=tenant_key, day=now_utc().date())
 
     def start(self, plant_key: PlantInstanceKey, *, tenant_key: TenantKey, actor: User) -> ProfileStart:
         """What somebody has to know before they give the plant a profile (PS-UX-002)."""
