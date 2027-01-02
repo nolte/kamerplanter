@@ -481,14 +481,23 @@ class PlantIdentityService:
         )
 
     def set_policy(
-        self, plant_key: PlantInstanceKey, policy: EventPolicy, *, tenant_key: TenantKey, actor: User
+        self,
+        plant_key: PlantInstanceKey,
+        policy: EventPolicy,
+        *,
+        base_revision: int,
+        tenant_key: TenantKey,
+        actor: User,
     ) -> IdentityView:
         """Say what the profile tells by itself, for each kind of event (PS-SOC-004). It holds at once, also for events
         recorded before. A released text with a hint nobody has answered for is left out (PS-SOC-072).
+
+        Raises:
+            WriteConflictError: somebody changed the rules since ``base_revision``.
         """
         return self._change(
             plant_key,
-            lambda row: PlantIdentityEngine.change_policy(row.identity, policy),
+            lambda row: PlantIdentityEngine.change_policy(row.identity, policy, base_revision=base_revision),
             tenant_key=tenant_key,
             actor=actor,
         )

@@ -9,6 +9,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, Path, Query, Request, R
 from app.api.v1.auth.router import limiter, user_rate_limit_key
 from app.api.v1.plant_identities.schemas import (
     IDENTITY_CHANGES,
+    EventPolicyReset,
     EventPolicyResponse,
     EventPolicyUpdate,
     EventPreviewResponse,
@@ -204,7 +205,7 @@ def get_identity_policy(
     service: PlantIdentityService = Depends(get_plant_identity_service),
 ) -> EventPolicyResponse:
     """A profile nobody set rules for has the default ones. 404 `identity.not_found` when the plant has no profile."""
-    return policy_to_response(service.get(key, tenant_key=ctx.tenant_key).identity.event_policy)
+    return policy_to_response(service.get(key, tenant_key=ctx.tenant_key).identity)
 
 
 @router.put(
@@ -226,6 +227,7 @@ def change_identity_policy(
     """Growers and leads. It holds at once, also for events recorded before, but never for those added after the fact
     and never against a level somebody chose for one event.
 
+    409 `WRITE_CONFLICT` when somebody changed the rules since `base_revision`: nothing is stored; read them again.
     422 `policy.unknown_event_type`; 422 `policy.field_not_disclosable` for a detail that is always or never shown. A
     released text with a hint nobody confirmed stays off the profile: `withheld_texts` of the event names it.
     """
@@ -233,8 +235,8 @@ def change_identity_policy(
         {name: (rule.mode, rule.disclose) for name, rule in body.rules.items()},
         show_own_actions_immediately=body.show_own_actions_immediately,
     )
-    view = service.set_policy(key, policy, tenant_key=ctx.tenant_key, actor=user)
-    return policy_to_response(view.identity.event_policy)
+    view = service.set_policy(key, policy, base_revision=body.base_revision, tenant_key=ctx.tenant_key, actor=user)
+    return policy_to_response(view.identity)
 
 
 @router.post(
@@ -248,13 +250,17 @@ def reset_identity_policy(
     request: Request,
     response: Response,
     key: PlantKey,
+    body: EventPolicyReset,
     ctx: TenantContext = Depends(require_permission(ResourceType.SOCIAL, Action.UPDATE)),
     user: User = Depends(get_current_user),
     service: PlantIdentityService = Depends(get_plant_identity_service),
 ) -> EventPolicyResponse:
-    """Growers and leads. Levels chosen for single events stay."""
-    view = service.set_policy(key, DEFAULT_POLICY, tenant_key=ctx.tenant_key, actor=user)
-    return policy_to_response(view.identity.event_policy)
+    """Growers and leads. Levels chosen for single events stay. 409 `WRITE_CONFLICT` as when the rules are saved: the
+    default rules show own photos at once, which somebody may have switched off meanwhile."""
+    view = service.set_policy(
+        key, DEFAULT_POLICY, base_revision=body.base_revision, tenant_key=ctx.tenant_key, actor=user
+    )
+    return policy_to_response(view.identity)
 
 
 @router.get(

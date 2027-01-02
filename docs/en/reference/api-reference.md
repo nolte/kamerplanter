@@ -1219,8 +1219,8 @@ A garden can give one of its plants a profile with its own name, text and addres
 | `GET` | `/plant-instances/{key}/identity/preview` | show what the public page would show; `visibility` chooses the level (`unlisted` when left out). With `display_name` also before the plant has a profile | viewer |
 | `GET` | `/plant-instances/{key}/identity/preview/events` | show which events the public page would show at the level `visibility` | viewer |
 | `GET` | `/plant-instances/{key}/identity/policy` | the rules: what the profile shows by itself for each kind of event | viewer |
-| `PUT` | `/plant-instances/{key}/identity/policy` | set all rules; a kind you leave out gets `none` | grower |
-| `POST` | `/plant-instances/{key}/identity/policy/reset` | back to the default rules; levels chosen for single events stay | grower |
+| `PUT` | `/plant-instances/{key}/identity/policy` | set all rules; a kind you leave out gets `none`; send the `revision` you read as `base_revision`, `409 WRITE_CONFLICT` when somebody changed the rules meanwhile | grower |
+| `POST` | `/plant-instances/{key}/identity/policy/reset` | back to the default rules; levels chosen for single events stay; needs `base_revision` too | grower |
 | `GET` | `/plant-instances/{key}/identity/start` | what a new profile starts with: name, "since", number of photos and waterings (`null` when counting takes too long) and, in `visibility_restriction`, why no level above the garden is possible: as below, plus `operator_blocked` when an earlier profile of the plant was blocked. At most 30 requests a minute | viewer |
 | `GET` | `/plant-instances/{key}/identity/nudge` | whether the app should point the person to the profile (`is_due`); only where the profile could be shared | viewer |
 | `POST` | `/plant-instances/{key}/identity/nudge/dismiss` | do not point to it again (`204`); holds for the account and this plant. An API key restricted to one garden gets `403` | grower |
@@ -1258,7 +1258,8 @@ An event is never more visible than the profile. If the profile has a lower leve
 ```json
 {
   "rules": {"new_leaf": {"mode": "auto", "disclose": ["leaf_length_cm", "title"]}},
-  "show_own_actions_immediately": true
+  "show_own_actions_immediately": true,
+  "base_revision": 3
 }
 ```
 

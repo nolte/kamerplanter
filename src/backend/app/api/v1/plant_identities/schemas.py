@@ -25,7 +25,7 @@ from app.common.enums import (
 )
 from app.domain.engines.public_projection_engine import AVATAR_SIZE, EVENT_THUMBNAIL_SIZE, HEADER_SIZE
 from app.domain.engines.public_text_rules_engine import TextFinding
-from app.domain.models.event_policy import DEFAULT_MODES, DEFAULT_POLICY, EventPolicy
+from app.domain.models.event_policy import DEFAULT_MODES, DEFAULT_POLICY
 from app.domain.models.plant_event import disclosable_fields
 from app.domain.models.plant_identity import (
     MAX_LINKS,
@@ -37,6 +37,7 @@ from app.domain.models.plant_identity import (
     LanguageTag,
     LocationLabel,
     OriginText,
+    PlantIdentity,
 )
 from app.domain.models.public_projection import (
     EventPreviewList,
@@ -217,17 +218,25 @@ class EventPolicyUpdate(BaseModel):
                 {
                     "rules": {"new_leaf": {"mode": "auto", "disclose": ["leaf_length_cm"]}},
                     "show_own_actions_immediately": True,
+                    "base_revision": 3,
                 }
             ]
         },
     )
 
+    base_revision: int = Field(ge=0, description="The `revision` of the rules this change was made on.")
     rules: dict[str, EventRuleBody] = Field(max_length=100, description="By `event_type`.")
     show_own_actions_immediately: bool = Field(
         default=True,
         description="Whether a photo or milestone appears at once on a shared profile when a signed-in person records "
         "their own, whatever the mode of its kind says.",
     )
+
+
+class EventPolicyReset(BaseModel):
+    model_config = ConfigDict(extra="forbid", json_schema_extra={"examples": [{"base_revision": 3}]})
+
+    base_revision: int = Field(ge=0, description="The `revision` of the rules that were shown.")
 
 
 class EventPolicyResponse(BaseModel):
@@ -237,6 +246,7 @@ class EventPolicyResponse(BaseModel):
                 {
                     "rules": {"new_leaf": {"mode": "auto", "disclose": ["leaf_length_cm"]}},
                     "show_own_actions_immediately": True,
+                    "revision": 3,
                     "is_default": False,
                     "defaults": {"new_leaf": "review"},
                     "disclosable": {"new_leaf": ["caption", "leaf_count", "leaf_length_cm", "title"]},
@@ -247,6 +257,7 @@ class EventPolicyResponse(BaseModel):
 
     rules: dict[PlantEventType, EventRuleBody] = Field(description="One for every kind of event.")
     show_own_actions_immediately: bool
+    revision: int = Field(description="Counts the changes; send it back as `base_revision`.")
     is_default: bool = Field(description="Whether these are the default rules.")
     defaults: dict[PlantEventType, EventMode] = Field(description="What a reset sets; it releases no detail.")
     disclosable: dict[PlantEventType, list[str]] = Field(description="The details each kind of event can release.")
@@ -514,10 +525,12 @@ def confirmed_findings(confirmed: list[ConfirmedHint]) -> list[TextFinding]:
     return [TextFinding(entry.field, entry.hint, entry.digest) for entry in confirmed]
 
 
-def policy_to_response(policy: EventPolicy) -> EventPolicyResponse:
+def policy_to_response(identity: PlantIdentity) -> EventPolicyResponse:
+    policy = identity.event_policy
     return EventPolicyResponse(
         rules={kind: EventRuleBody(mode=rule.mode, disclose=rule.disclose) for kind, rule in policy.rules.items()},
         show_own_actions_immediately=policy.show_own_actions_immediately,
+        revision=identity.policy_revision,
         is_default=policy == DEFAULT_POLICY,
         defaults=dict(DEFAULT_MODES),
         disclosable={kind: sorted(disclosable_fields(kind)) for kind in PlantEventType},
