@@ -917,6 +917,7 @@ For background information, see [Configure Storage (Object Storage)](../user-gui
 | Variable | Default | Required | Description |
 |----------|---------|---------|-------------|
 | `STORAGE_LOCAL_FS_ROOT` | `/data/attachments` | No | Mount path inside the container |
+| `STORAGE_LOCAL_FS_REQUIRE_MOUNT` | `false` (`true` in the published image) | No | Refuses to save while no volume is mounted at `STORAGE_LOCAL_FS_ROOT`. Without one the files would be lost with the container. |
 | `STORAGE_LOCAL_FS_PUBLIC_BASE_URL` | *(empty)* | Yes* | Full URL of the token download endpoint, e.g. `https://api.kamerplanter.example.com/api/v1/attachments/token`. Must point to `https://<host>/api/v1/attachments/token`. |
 | `STORAGE_LOCALFS_SIGNING_SECRET` | *(ephemeral)* | Yes** | Secret key for token signatures. **Required when running more than one replica**, otherwise tokens cannot be validated by other pods. |
 

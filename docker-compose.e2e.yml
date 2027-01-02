@@ -353,9 +353,8 @@ services:
     build:
       context: ./src/backend
     # NFR-013 local-fs object storage (STORAGE_LOCAL_FS_ROOT defaults to
-    # /data/attachments): the hardened image runs non-root and ships no /data,
-    # so photo uploads (REQ-034) fail with PermissionError. The tmpfs-backed
-    # volume `object-storage-full` (mode 1777, see `volumes:` at the end of the
+    # /data/attachments): the image saves nothing there without a mounted volume.
+    # The tmpfs-backed volume `object-storage-full` (mode 1777, see `volumes:` at the end of the
     # file) makes the root writable; contents are deliberately ephemeral. It is
     # shared with celery-worker-full (#1717): the Art. 15 export runs in the
     # worker and writes its bundle into this storage, and the API serves the

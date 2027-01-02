@@ -184,11 +184,12 @@ docker image prune -f
 
 ## Datensicherung
 
-Die Daten von Kamerplanter liegen in drei Docker Volumes:
+Die Daten von Kamerplanter liegen in diesen Docker Volumes:
 
 - `arangodb_data` — Alle Pflanzen, Standorte, Aufgaben und Konfigurationen
 - `attachments_data` — Deine Fotos und andere Anhänge
 - `valkey_data` — Cache und Aufgaben-Warteschlange (nicht kritisch, wird automatisch neu aufgebaut)
+- `timescaledb_data` — Sensorverlauf, nur wenn du TimescaleDB eingeschaltet hast. Sichere ihn mit `pg_dump`
 
 ### Sicherung erstellen
 

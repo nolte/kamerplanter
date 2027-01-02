@@ -65,8 +65,7 @@ test follows the product and says so in its docstring. Corrections, in short:
 Device: TC-053-075 and TC-053-078 run on a phone. On the desktop profile the browser is put at exactly 390 x 844
 (``set_phone_viewport``); on the ``mobile`` profile the CDP emulation fixes the viewport at 393 x 852, which the
 ``phone`` fixture reads back and records (``record_property("phone_viewport", ...)``); the tablet profile is no phone
-and skips them. Every other case is a desktop case (``requires_desktop``). The photo uploads need the full profile:
-only ``backend-full`` mounts writable attachment storage (as TC-053-044).
+and skips them. Every other case is a desktop case (``requires_desktop``).
 
 Preconditions are self-provisioned through the application's own API, one fresh site per test with a UUID-derived
 name (`_garden_plan_helpers.py`), species from the seed catalogue. ONE named exception: TC-053-082's weather forecast
@@ -141,11 +140,6 @@ TOUCH_PX = 64
 PHONE = (390, 844)
 #: How long a server-side effect of one tap or save may take to be readable (a request, not an animation).
 STORED_WITHIN_S = 15
-
-PHOTOS_NEED_STORAGE = (
-    "needs the full E2E profile: only backend-full has writable attachment storage "
-    "(docker-compose.e2e.yml, object-storage-full); the light backend refuses the upload"
-)
 
 #: GP-FR-145's pre-selected columns, in file order (``bed_list_csv_engine.DEFAULT_COLUMNS``).
 DEFAULT_COLUMNS = [
@@ -974,13 +968,12 @@ def test_tc_053_077_empty_photo_tab_offers_the_upload_and_refuses_a_text_file(
 def test_tc_053_077_two_photos_a_chosen_cover_and_a_removal(
     bed_view: BedViewPage,
     browser: WebDriver,
-    app_mode: str,
     base_url: str,
     e2e_seed_data: dict,
     screenshot,
     tmp_path: Path,
 ) -> None:
-    """TC-053-077 — gallery, cover and remove on the desktop (GP-FR-051); steps 2 and 4-7. Full profile only.
+    """TC-053-077 — gallery, cover and remove on the desktop (GP-FR-051); steps 2 and 4-7.
 
     Precondition (API): "Beet 1" without photos; two generated PNGs (distinct bytes). Both are uploaded through the
     dialog: the gallery shows two cards, the first upload is the cover (the server's ``cover_photo_ref``). The star of
@@ -989,8 +982,6 @@ def test_tc_053_077_two_photos_a_chosen_cover_and_a_removal(
     backup (the export dialog's request) names neither photo. Breaks if an upload is lost or doubled, if the cover
     does not follow the choice, if the removal takes the wrong photo, or if the backup carries a photo.
     """
-    if app_mode != "full":
-        pytest.skip(f"TC-053-077 (uploads) {PHOTOS_NEED_STORAGE}")
     garden = provision_garden(
         base_url,
         e2e_seed_data,
@@ -1113,7 +1104,6 @@ def test_tc_053_078_bed_photo_action_in_the_field_sheet_measures_64_px(
 def test_tc_053_078_bed_photo_from_field_mode_lands_in_the_bed_gallery(
     phone: tuple[int, int],
     browser: WebDriver,
-    app_mode: str,
     base_url: str,
     e2e_seed_data: dict,
     screenshot,
@@ -1121,7 +1111,7 @@ def test_tc_053_078_bed_photo_from_field_mode_lands_in_the_bed_gallery(
 ) -> None:
     """TC-053-078 — a photo taken with "Foto vom Beet" goes to the bed, not the plant, and is its cover (GP-FR-051).
 
-    Full profile only (attachment storage). Precondition (API): "Beet 1" with one tomato, no photo. Tapping the action
+    Precondition (API): "Beet 1" with one tomato, no photo. Tapping the action
     opens the upload dialog; a generated PNG is chosen and "Hochladen" is pressed twice in one gesture; the dialog
     closes, the snackbar says "Foto bei Beet 1 gespeichert.", the server's bed gallery holds exactly one photo and it
     is the cover; the plant's gallery stays empty; a fresh field mode shows the cover beside the bed name and the
@@ -1131,8 +1121,6 @@ def test_tc_053_078_bed_photo_from_field_mode_lands_in_the_bed_gallery(
     Not falsifiable here: "the action is locked until the confirmation" as a timing property - the double tap is
     asserted only through its outcome (one photo).
     """
-    if app_mode != "full":
-        pytest.skip(f"TC-053-078 (upload) {PHOTOS_NEED_STORAGE}")
     field = FieldModePage(browser, base_url)
     photos = BedPhotosTab(browser, base_url)
     bed_view = BedViewPage(browser, base_url)

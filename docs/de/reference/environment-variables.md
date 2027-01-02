@@ -920,6 +920,7 @@ Weitere Hintergrundinformationen: [Speicher konfigurieren (Object Storage)](../u
 | Variable | Standard | Pflicht | Beschreibung |
 |----------|---------|---------|-------------|
 | `STORAGE_LOCAL_FS_ROOT` | `/data/attachments` | Nein | Mount-Pfad innerhalb des Containers |
+| `STORAGE_LOCAL_FS_REQUIRE_MOUNT` | `false` (im ausgelieferten Image `true`) | Nein | Lehnt das Speichern ab, solange unter `STORAGE_LOCAL_FS_ROOT` kein Volume eingehängt ist. Ohne Volume wären die Dateien mit dem Container verloren. |
 | `STORAGE_LOCAL_FS_PUBLIC_BASE_URL` | *(leer)* | Ja* | Vollständige URL des Token-Download-Endpunkts, z. B. `https://api.kamerplanter.example.com/api/v1/attachments/token`. Muss auf `https://<host>/api/v1/attachments/token` zeigen. |
 | `STORAGE_LOCALFS_SIGNING_SECRET` | *(ephemer)* | Ja** | Geheimer Schlüssel für Token-Signaturen. **Pflicht bei mehr als einer Replica**, sonst können Tokens von anderen Pods nicht validiert werden. |
 

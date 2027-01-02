@@ -117,6 +117,20 @@ def _sanitize_key(key: str) -> PurePosixPath:
     return pure
 
 
+def _lies_on_a_mount(path: Path, mountinfo: Path = Path("/proc/self/mountinfo")) -> bool:
+    """Whether *path* is on something mounted into the container, not in the container's own layer.
+
+    Read from the kernel's list: ``os.path.ismount`` misses a volume on the same filesystem as the container. Where
+    there is no such list the answer is yes, so that nothing is refused on a guess.
+    """
+    try:
+        lines = mountinfo.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return True
+    mounted = {line.split()[4].replace("\\040", " ") for line in lines if line.strip()}
+    return any(str(place) in mounted for place in (path, *path.parents) if place != place.parent)
+
+
 class LocalFsStorageAdapter(IObjectStorageAdapter):
     """Filesystem-backed object storage (NFR-013 §4.2)."""
 
@@ -128,8 +142,10 @@ class LocalFsStorageAdapter(IObjectStorageAdapter):
         *,
         max_object_size_bytes: int,
         attachment_repo: Any = None,
+        require_mount: bool = False,
     ) -> None:
         self._root = Path(root).resolve()
+        self._require_mount = require_mount
         self._public_base_url = public_base_url.rstrip("/")
         if not signing_secret:
             raise ValueError(
@@ -157,9 +173,18 @@ class LocalFsStorageAdapter(IObjectStorageAdapter):
     def _meta_path_for(self, path: Path) -> Path:
         return path.with_name(path.name + ".meta.json")
 
+    def _refuse_a_place_that_is_lost(self) -> None:
+        """Without a volume a photo would be saved, and be gone with the next container (#3522)."""
+        if self._require_mount and not _lies_on_a_mount(self._root):
+            raise PermissionError(
+                f"No volume is mounted at {self._root}: what is saved there is lost with the container. "
+                "Use the Compose file of this release, or mount a volume."
+            )
+
     # --- Sync filesystem primitives (run via to_thread) --------------
 
     def _write_sync(self, path: Path, data: bytes, mime_type: str, metadata: dict[str, str]) -> ObjectRef:
+        self._refuse_a_place_that_is_lost()
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(data)
         etag = hashlib.md5(data, usedforsecurity=False).hexdigest()  # noqa: S324 — etag, not security
@@ -258,6 +283,7 @@ class LocalFsStorageAdapter(IObjectStorageAdapter):
     def _copy_sync(self, src: Path, dst: Path) -> None:
         if not src.exists():
             raise NotFoundError("storage object", str(src))
+        self._refuse_a_place_that_is_lost()
         dst.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(src, dst)
         src_meta = self._meta_path_for(src)
@@ -398,6 +424,7 @@ class LocalFsStorageAdapter(IObjectStorageAdapter):
     async def health_check(self) -> dict[str, Any]:
         def _probe() -> tuple[bool, str | None]:
             try:
+                self._refuse_a_place_that_is_lost()
                 self._root.mkdir(parents=True, exist_ok=True)
                 probe = self._root / ".health_check"
                 probe.write_text("ok", encoding="utf-8")

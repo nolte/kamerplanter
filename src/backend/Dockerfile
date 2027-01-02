@@ -116,6 +116,9 @@ COPY . .
 RUN groupadd -g 1000 app && useradd -u 1000 -g 1000 -d /app -s /usr/sbin/nologin app \
     && mkdir -p /data/attachments \
     && chown -R 1000:1000 /app /data/attachments
+# An older Compose file mounts nothing there. Then an upload is refused, as
+# before, instead of being saved into the container and lost with it.
+ENV STORAGE_LOCAL_FS_REQUIRE_MOUNT=true
 USER 1000
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \

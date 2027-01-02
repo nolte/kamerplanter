@@ -184,11 +184,12 @@ docker image prune -f
 
 ## Backups
 
-Kamerplanter's data lives in three Docker volumes:
+Kamerplanter's data lives in these Docker volumes:
 
 - `arangodb_data` — All plants, locations, tasks, and configurations
 - `attachments_data` — Your photos and other attachments
 - `valkey_data` — Cache and task queue (not critical, rebuilt automatically)
+- `timescaledb_data` — Sensor history, only if you switched TimescaleDB on. Back it up with `pg_dump`
 
 ### Create a backup
 
