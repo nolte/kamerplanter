@@ -31,6 +31,17 @@ logger = structlog.get_logger(__name__)
 LOCATION_LABEL_QR_DEFAULT_MM = 40
 
 
+def plant_label_url(app_base_url: str, *, tenant_slug: str, plant_key: str) -> str:
+    """The URL a plant label's QR code carries (REQ-032 §2.7): ``{base}/t/{slug}/plants/{key}``.
+
+    Printed labels hang in gardens for years, so this address does not change. The web interface maps it to the page
+    of the plant and selects the garden (``GardenLinkPage``, #3518);
+    ``test_printed_addresses_reach_a_page.py`` compares the two. Slug and key are percent-encoded, so neither can
+    add a path segment.
+    """
+    return f"{app_base_url}/t/{quote(tenant_slug, safe='')}/plants/{quote(plant_key, safe='')}"
+
+
 def location_label_url(app_base_url: str, *, site_key: str, location_key: str, is_bed: bool) -> str:
     """The URL a bed label's QR code carries (REQ-053 GP-UX-028, GP-NFR-053).
 
@@ -346,7 +357,7 @@ class PrintService:
             display_name = plant.plant_name or plant.instance_id or ""
 
             # Generate QR code
-            qr_url = f"{self._app_base_url}/t/{quote(tenant_slug, safe='')}/plants/{quote(plant_key, safe='')}"
+            qr_url = plant_label_url(self._app_base_url, tenant_slug=tenant_slug, plant_key=plant_key)
             qr_data_uri = PrintEngine.generate_qr_code_base64(qr_url, qr_size_mm)
 
             cards.append(

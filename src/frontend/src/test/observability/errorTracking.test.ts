@@ -646,6 +646,12 @@ describe('errorTracking', () => {
         '/stammdaten/species/:speciesKey/cultivars/:cultivarKey',
       ],
       ['/password-reset/k7Qm2vXz9bLwR4tYp1sD8fGh', '/password-reset/:token'],
+      // #3518 — an address that names a garden: the slug and everything behind it, by the rules of the app's routes.
+      ['/t/max-mustermann/plants/hochbeet', '/t/:slug/plants/:key'],
+      ['/t/max-mustermann/pflanzen/plant-instances/hochbeet', '/t/:slug/pflanzen/plant-instances/:key'],
+      ['/t/max-mustermann/password-reset/geheim', '/t/:slug/password-reset/:token'],
+      ['/t/max-mustermann/aufgaben/queue', '/t/:slug/aufgaben/queue'],
+      ['/t/max-mustermann', '/t/:tenant'],
       ['/dashboard', '/dashboard'],
       ['/', '/'],
     ])('%s -> %s', (path, masked) => {

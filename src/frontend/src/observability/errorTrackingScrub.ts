@@ -55,9 +55,12 @@ const REDACTED = '[redacted]';
 /**
  * The parameterised frontend routes (`routes/AppRoutes.tsx`), most specific
  * first. The guard `test/guards/trackerMasksRouteParams.test.ts` fails when a
- * route with a parameter is missing here.
+ * route with a parameter is missing here. A trailing `*` stands for a path that
+ * is masked by the same rules (`/t/<garden>/<path of the app>`).
  */
 export const FRONTEND_PARAM_ROUTES: readonly string[] = [
+  't/:slug/plants/:key',
+  't/:slug/*',
   'email-change/revert/:token',
   'email-change/:token',
   'verify-email/:token',
@@ -116,6 +119,11 @@ function looksLikeKey(segment: string): boolean {
 
 function maskFrontendRoute(segments: string[]): string[] | null {
   for (const route of ROUTE_SEGMENTS) {
+    if (route[route.length - 1] === '*') {
+      const head = route.slice(0, -1);
+      if (segments.length <= head.length || head[0] !== segments[0]) continue;
+      return [...head, ...maskSegments(segments.slice(head.length))];
+    }
     if (segments.length !== route.length) continue;
     if (route.every((part, i) => part.startsWith(':') || part === segments[i])) {
       return route.map((part, i) => (part.startsWith(':') ? part : segments[i]!));
@@ -136,7 +144,11 @@ export function maskPath(path: string): string {
   const inner = path.slice(leading.length, path.length - trailing.length);
   if (!inner) return path;
   const parts = inner.split('/');
-  const masked =
+  return leading + maskSegments(parts).join('/') + trailing;
+}
+
+function maskSegments(parts: string[]): string[] {
+  return (
     (parts[0] === 'api' ? null : maskFrontendRoute(parts)) ??
     parts.map((segment, i) => {
       const previous = i > 0 ? parts[i - 1]! : undefined;
@@ -148,8 +160,8 @@ export function maskPath(path: string): string {
         return NEXT_SEGMENT_PARAM[previous]!;
       }
       return segment !== '' && looksLikeKey(segment) ? ':id' : segment;
-    });
-  return leading + masked.join('/') + trailing;
+    })
+  );
 }
 
 export function isSensitiveName(name: string): boolean {

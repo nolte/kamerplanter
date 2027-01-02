@@ -1171,6 +1171,17 @@
       "stepUpRejected": "Die Bestätigung ist fehlgeschlagen. Prüfe dein Passwort oder den Code und versuche es erneut."
     },
     "tenants": {
+      "gardenLink": {
+        "otherGardenTitle": "Link in einen anderen Garten",
+        "switchTitle": "Zum Garten „{{name}}“ wechseln?",
+        "switchMessage": "Dieser Link gehört zum Garten „{{name}}“. Gerade ist ein anderer Garten gewählt. Beim Wechsel lädt die App neu und öffnet den Link.",
+        "switchConfirm": "Garten wechseln",
+        "kioskMessage": "Dieser Link gehört zum Garten „{{name}}“. Im Kiosk-Modus bleibt der Garten fest gewählt. Verlasse den Kiosk-Modus und öffne den Link dann noch einmal.",
+        "unknownTitle": "Garten nicht gefunden",
+        "unknownMessage": "Unter dieser Adresse gibt es keinen Garten, in dem du Mitglied bist. Vielleicht wurde er umbenannt oder gelöscht, oder du bist dort nicht Mitglied.",
+        "renamedHint": "Wurde dein Garten umbenannt? Wähle ihn oben im Garten-Umschalter und öffne den Link dann dort.",
+        "openInGarden": "In „{{name}}“ öffnen"
+      },
       "selectTenant": "Garten wählen",
       "createOrganization": "Organisation erstellen",
       "createIntro": "Erstelle eine neue Organisation, um deinen Garten mit anderen zu teilen.",
