@@ -21,6 +21,12 @@ class PublicPlantPage(BasePage):
     )
     REPORT_SUBMIT = (By.CSS_SELECTOR, "[data-testid='public-report-dialog'] button[type='submit']")
     REPORT_SENT = (By.CSS_SELECTOR, "[data-testid='public-report-sent']")
+    EVENTS = (By.CSS_SELECTOR, "[data-testid='public-profile'] li[data-testid^='public-event-']")
+    #: The list is complete, or the server said that there is nothing. A failure is neither.
+    EVENTS_SETTLED = (
+        By.CSS_SELECTOR,
+        "[data-testid='public-events-empty'], [data-testid='public-events-end']",
+    )
     HEADING = (By.TAG_NAME, "h1")
     LINKS = (By.CSS_SELECTOR, "[data-testid='public-profile'] a[target='_blank']")
     APP_NAVIGATION = (By.CSS_SELECTOR, "nav, [data-testid^='nav-'], [data-testid='app-bar']")
@@ -39,6 +45,19 @@ class PublicPlantPage(BasePage):
 
     def text(self) -> str:
         return self.get_body_text()
+
+    def events(self) -> list[str]:
+        """What each event of the history says, newest first."""
+        self.wait_for_element_visible(self.EVENTS_SETTLED)
+        return [event.text for event in self.driver.find_elements(*self.EVENTS)]
+
+    def event_photo_texts(self) -> list[str]:
+        """The descriptions of the photos in the history."""
+        return [
+            image.get_attribute("alt") or ""
+            for event in self.driver.find_elements(*self.EVENTS)
+            for image in event.find_elements(By.TAG_NAME, "img")
+        ]
 
     def has_app_navigation(self) -> bool:
         return bool(self.driver.find_elements(*self.APP_NAVIGATION))
