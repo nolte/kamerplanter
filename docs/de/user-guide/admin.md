@@ -175,8 +175,8 @@ Ein Garten soll später ein Konto bei einem anderen Dienst wie Mastodon verknüp
 !!! warning "Noch nicht implementiert"
     Der Weg, ein Konto zu verknüpfen, fehlt noch. Lass `SOCIAL_ENABLED` bis dahin auf `false`.
 
-- **Schlüssel:** Die Zugangsdaten sind mit einem eigenen Schlüssel verschlüsselt, den Kamerplanter aus `FERNET_KEY` ableitet. Mit `SOCIAL_FERNET_KEY` gibst du stattdessen einen vor. Ohne gültigen Schlüssel starten Backend und Worker nicht, solange `SOCIAL_ENABLED=true` ist.
-- **Server begrenzen:** `SOCIAL_INSTANCE_DENYLIST` sperrt einzelne Server, `SOCIAL_INSTANCE_ALLOWLIST` lässt nur die genannten zu. Server im eigenen Netz brauchen `SOCIAL_ALLOW_PRIVATE_INSTANCES=true`; im Helm-Chart muss dann auch die NetworkPolicy den Weg dorthin erlauben.
+- **Schlüssel:** Die Zugangsdaten sind mit einem eigenen Schlüssel verschlüsselt, den Kamerplanter aus `FERNET_KEY` ableitet. Mit `SOCIAL_FERNET_KEY` gibst du stattdessen einen vor; es muss ein anderer als `FERNET_KEY` sein. Ohne gültigen Schlüssel starten Backend und Worker nicht, solange `SOCIAL_ENABLED=true` ist.
+- **Server begrenzen:** `SOCIAL_INSTANCE_DENYLIST` sperrt einzelne Server, `SOCIAL_INSTANCE_ALLOWLIST` lässt nur die genannten zu. Server im eigenen Netz brauchen `SOCIAL_ALLOW_PRIVATE_INSTANCES=true`; im Helm-Chart muss dann auch die NetworkPolicy den Weg dorthin erlauben. Der Rechner, auf dem Kamerplanter läuft, bleibt immer gesperrt.
 - **Backend und Worker** brauchen für alle diese Einstellungen dieselben Werte. Das Helm-Chart setzt sie unter `social` für beide; `SOCIAL_FERNET_KEY` gehört in das Secret `kamerplanter-secrets`. Die mitgelieferten Compose-Dateien reichen sie nicht weiter: Sie laufen im Light-Modus, und dort lassen sich keine Konten verknüpfen.
 
 ### Schlüssel wechseln {#social-schluessel-wechseln}
@@ -184,9 +184,14 @@ Ein Garten soll später ein Konto bei einem anderen Dienst wie Mastodon verknüp
 Öffnet kein Schlüssel mehr die Zugangsdaten, müssen alle Konten neu verknüpft werden. So bleiben sie erhalten:
 
 1. Erzeuge einen neuen Schlüssel, am besten wie in [Umgebungsvariablen](../reference/environment-variables.md) bei `FERNET_KEY` beschrieben.
-2. Trage ihn in `SOCIAL_FERNET_KEY` ein. Steht dort schon einer, setze den neuen davor: `neu,alt`. Lass `FERNET_KEY` unverändert und starte Backend und Worker neu.
+2. Trage ihn in `SOCIAL_FERNET_KEY` ein. Steht dort schon einer, setze den neuen davor: `neu,alt`. Laufen mehrere Instanzen, beachte den Hinweis unten. Lass `FERNET_KEY` unverändert und starte Backend und Worker neu.
 3. Warte die nächste Nacht ab. Um 05:55 UTC verschlüsselt `retention.purge_social_connections` alles mit dem neuen Schlüssel neu.
-4. Suche im Protokoll des Workers `retention.purge_social_connections.done`. Erst wenn dort `unreadable=0` steht, entferne den alten Schlüssel oder wechsle `FERNET_KEY`. Starte danach wieder beide neu.
+4. Suche im Protokoll des Workers `retention.purge_social_connections.done`. Erst wenn dort `unreadable=0` steht, entferne den alten Schlüssel oder wechsle `FERNET_KEY`. Nimm für `FERNET_KEY` einen weiteren neuen Schlüssel, nicht den aus `SOCIAL_FERNET_KEY`: Mit demselben starten Backend und Worker nicht. Starte danach wieder beide neu.
+
+!!! warning "Mehrere Instanzen"
+    Startest du Instanzen nacheinander neu, kann eine alte nicht öffnen, was eine neue schon mit dem neuen Schlüssel verschlüsselt hat. Deshalb in zwei Schritten: Setze zuerst `alt,neu` und warte, bis alle Instanzen von Backend und Worker damit laufen. Setze dann `neu,alt` und starte wieder alle neu.
+
+    Beim ersten eigenen Schlüssel geht das nicht, weil der abgeleitete immer an letzter Stelle steht. Halte dafür alle Instanzen an und starte sie danach gemeinsam.
 
 !!! danger "`FERNET_KEY` nicht ohne diese Schritte wechseln"
     Ohne eigenen `SOCIAL_FERNET_KEY` hängen die verknüpften Konten am `FERNET_KEY`. Wechselst du ihn direkt, sind ihre Zugangsdaten verloren. Andere Geheimnisse, die `FERNET_KEY` schützt, gibst du nach einem Wechsel ohnehin neu ein.

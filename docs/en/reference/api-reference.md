@@ -1374,7 +1374,7 @@ Accounts at other services that a garden linked for a plant (`scope: identity`) 
 | `POST` | `/connections/{key}/pause` and `/resume` | pause and continue; a second time changes nothing | grower; `tenant`: lead |
 | `POST` | `/{provider}/disconnect` | disconnect: `{"connection_key": "…"}` | whoever linked the account (while a grower) and the lead; `tenant`: the lead only, with the confirmation `social_connection_disconnect`, see [Authentication](../api/authentication.md) |
 
-The permission the service granted is in no response. On disconnecting, Kamerplanter destroys it at once and then asks the service to withdraw it. If the service does not confirm that, the response says `"status_reason": "remote_revoke_failed"`: withdraw it yourself then, in the settings of your account there.
+The permission the service granted is in no response. On disconnecting, Kamerplanter destroys it at once and then asks the service to withdraw it. If the service does not confirm that, the response says `"status_reason": "remote_revoke_failed"`: withdraw it yourself then, in the settings of your account there. If the stored entry is damaged, it is missing from the list; you can disconnect it all the same, and the answer is `204` without content then.
 
 With `SOCIAL_ENABLED=false` every path except `/providers` answers `404`; in light mode the writing ones answer `403`. Error codes: `connection.not_found` (`404`, also for an account of another garden), `connection.revoked` (`409`, already disconnected), `connection.invalid_transition` (`422`, for example continuing a pause nobody began by hand).
 

@@ -1374,7 +1374,7 @@ Konten bei anderen Diensten, die ein Garten für eine Pflanze (`scope: identity`
 | `POST` | `/connections/{key}/pause` und `/resume` | pausieren und fortsetzen; ein zweites Mal ändert nichts | Gärtner; `tenant`: Leitung |
 | `POST` | `/{provider}/disconnect` | trennen: `{"connection_key": "…"}` | wer das Konto verknüpft hat (solange Gärtner) und die Leitung; `tenant`: nur die Leitung, mit der Bestätigung `social_connection_disconnect`, siehe [Authentifizierung](../api/authentication.md) |
 
-Die Erlaubnis, die der Dienst erteilt hat, steht in keiner Antwort. Beim Trennen vernichtet Kamerplanter sie sofort und bittet dann den Dienst, sie zurückzunehmen. Bestätigt er das nicht, steht in der Antwort `"status_reason": "remote_revoke_failed"`: Nimm sie dann in den Einstellungen deines Kontos dort selbst zurück.
+Die Erlaubnis, die der Dienst erteilt hat, steht in keiner Antwort. Beim Trennen vernichtet Kamerplanter sie sofort und bittet dann den Dienst, sie zurückzunehmen. Bestätigt er das nicht, steht in der Antwort `"status_reason": "remote_revoke_failed"`: Nimm sie dann in den Einstellungen deines Kontos dort selbst zurück. Ist der gespeicherte Eintrag beschädigt, fehlt er in der Liste; trennen kannst du ihn trotzdem, die Antwort ist dann `204` ohne Inhalt.
 
 Mit `SOCIAL_ENABLED=false` antworten alle Pfade außer `/providers` mit `404`, im Light-Modus die schreibenden mit `403`. Fehlercodes: `connection.not_found` (`404`, auch für ein Konto eines anderen Gartens), `connection.revoked` (`409`, schon getrennt), `connection.invalid_transition` (`422`, zum Beispiel Fortsetzen einer Pause, die niemand von Hand begonnen hat).
 
