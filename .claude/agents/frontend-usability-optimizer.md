@@ -405,7 +405,7 @@ import InputAdornment from '@mui/material/InputAdornment';
    - `UI-NFR-006` — Theme-Tokens, Spacing, Typografie
    - `UI-NFR-007` — i18n-Keys, Pluralisierung, RTL
    - `UI-NFR-008` — Validierung, Feldtypen, UnsavedChangesGuard
-   - `UI-NFR-009` ([kamerplanter-artwork](https://github.com/nolte/kamerplanter-artwork/blob/develop/brand/UI-NFR-009_Visual-Identity-Brand-Design.md)) — Farben, Logo, Typografie, KAMI-Maskottchen
+   - `UI-NFR-009` (liegt im Repository kamerplanter-artwork: `~/repos/github/kamerplanter-artwork/brand/UI-NFR-009_Visual-Identity-Brand-Design.md`, sonst `gh api repos/nolte/kamerplanter-artwork/contents/brand/UI-NFR-009_Visual-Identity-Brand-Design.md -H "Accept: application/vnd.github.raw"`) — Farben, Logo, Typografie, KAMI-Maskottchen
    - `UI-NFR-010` — DataTable, Sortierung, Filter, Pagination
    - `UI-NFR-011` — Fachbegriff-Erklaerungen, Tooltip-Erklaerungen, Glossar-Links
    - `UI-NFR-011 (Kiosk)` — Touch-Targets, Schriftgroesse, Kontrast

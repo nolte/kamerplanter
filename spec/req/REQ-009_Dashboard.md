@@ -1429,7 +1429,7 @@ Beide Karten sind im Dashboard-Layout fix positioniert (nicht über React-Grid-L
 - [ ] **Performance:** Initial Load Aggregations-Call P95 < 800ms (NFR-007); Widget-Refresh < 300ms
 - [ ] **REST-Polling:** Per-Widget-Intervalle gemäß §1.5; Polling pausiert bei Tab-Wechsel (Page Visibility API) und im Offline-Modus (UI-NFR-012)
 - [ ] **Mobile-Responsive:** Touch-optimiert; auf Smartphones (< 600px) Widgets vertikal gestapelt; Touch-Targets ≥ 44px (UI-NFR-001)
-- [ ] **Dark-Mode:** Automatisch basierend auf System-Preference ([UI-NFR-009](https://github.com/nolte/kamerplanter-artwork/blob/develop/brand/UI-NFR-009_Visual-Identity-Brand-Design.md))
+- [ ] **Dark-Mode:** Automatisch basierend auf System-Preference (UI-NFR-006 R-001, R-002)
 - [ ] **Festes Layout pro Erfahrungsstufe (REQ-021):** Beginner sieht 6–7 Widgets, Intermediate 9–10, Expert alle 13 (kontextuell gefiltert) — Show/Hide einzelner Widgets pro User möglich
 - [ ] **13 Widget-Typen:** tasks_today, care_reminders, daily_tip, weather_forecast, active_plants_summary, ipm_alerts, harvest_forecast, next_calendar_events, community_activity, sensor_live, tank_status, phase_timeline, onboarding_progress (siehe §1.5)
 - [ ] **VPD Calculator:** Live-Berechnung mit Zielbereich-Anzeige
