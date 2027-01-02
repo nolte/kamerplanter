@@ -69,7 +69,7 @@ jobs:
       # GHCR manifest list, not guessed — so this commit changes which manager
       # reads the pin and nothing about which image runs.
       # renovate: datasource=docker depName=ghcr.io/zaproxy/zaproxy
-      ZAP_IMAGE: ghcr.io/zaproxy/zaproxy:20261129-stable@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c
+      ZAP_IMAGE: ghcr.io/zaproxy/zaproxy:20261230-stable@sha256:fe2488fefce791fb4cb8588a19b0a3b055f50c66fb6fb729e0f91e3a2c9d88d8
     steps:
       - name: Log in to Docker Hub
         if: github.event.pull_request.head.repo.fork != true
