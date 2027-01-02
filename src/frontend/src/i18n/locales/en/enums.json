@@ -1573,6 +1573,11 @@
       "unlisted": "Anyone with the link",
       "public": "Everybody on the internet"
     },
+    "eventMode": {
+      "none": "Do not tell",
+      "review": "Ask first",
+      "auto": "Tell at once"
+    },
     "personalityPreset": {
       "friendly": "First person",
       "minimalist": "matter-of-fact"

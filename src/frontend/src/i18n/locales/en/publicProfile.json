@@ -17,6 +17,29 @@
       "links": "Links",
       "linkHint": "opens another website in a new tab",
       "madeWith": "Made with Kamerplanter",
+      "events": {
+        "title": "History",
+        "loading": "Loading the entries",
+        "empty": "There is no entry to see here yet.",
+        "failed": "The entries could not be loaded right now.",
+        "failedMore": "Older entries could not be loaded right now.",
+        "failedReload": "The entries could not be loaded right now. Reload the page.",
+        "more": "Load older entries",
+        "end": "There are no more entries here.",
+        "automatic": "automatic",
+        "enlarge": "larger, in a new tab",
+        "measured": {
+          "height_cm": "Height {{value}}",
+          "leaf_length_cm": "Leaf length {{value}}",
+          "stem_diameter_mm": "Stem {{value}}",
+          "leaf_count": "Leaves: {{value}}",
+          "count": "Count: {{value}}"
+        },
+        "role": {
+          "parent": "as the mother plant",
+          "child": "as an offspring"
+        }
+      },
       "notFound": {
         "title": "No profile to see",
         "message": "This profile does not exist, or it is not public.",

@@ -24,6 +24,11 @@ const KNOWN_FIELDS = new Set([
   'scientific_name',
   'common_name',
   'cultivar',
+  // Of an event in the timeline.
+  'title',
+  'caption',
+  'pest_name',
+  'label',
 ]);
 
 /** i18n key of a field the server names; links are numbered (`links.0.label`). */

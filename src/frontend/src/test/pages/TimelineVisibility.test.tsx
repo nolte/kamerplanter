@@ -1,0 +1,347 @@
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { http, HttpResponse } from 'msw';
+import i18n from 'i18next';
+import type { PlantIdentity, PlantTimelineEvent, TenantRole } from '@/api/types';
+import PlantTimelineTab from '@/pages/pflanzen/timeline/PlantTimelineTab';
+import { renderWithProviders } from '@/test/helpers';
+import { server } from '@/test/mocks/server';
+import { identity, MISSING, NO_ANSWER, refusal, storeAs } from './plantProfile/profileServer';
+
+/** REQ-055 PS-EVT-005, PS-PRI-001, PS-SOC-004a (F-44) — who may see one event, chosen in the timeline. */
+
+const PLANT = '/api/v1/t/test-tenant/plant-instances/plant-1';
+const ONE = `${PLANT}/timeline/events/:key`;
+const SHARED = identity({ visibility: 'unlisted', effective_visibility: 'unlisted' });
+
+function event(overrides: Partial<PlantTimelineEvent> = {}): PlantTimelineEvent {
+  return {
+    key: 'e1',
+    event_type: 'watered',
+    occurred_at: '2026-12-24T08:00:00Z',
+    origin: 'user',
+    actor: { kind: 'user', is_me: true, name: null },
+    visibility: 'internal',
+    visibility_set_by_hand: false,
+    effective_visibility: 'internal',
+    hidden_because: null,
+    source_ref: null,
+    title: null,
+    payload: {},
+    ...overrides,
+  };
+}
+
+interface World {
+  stored: PlantTimelineEvent;
+  withheld: string[];
+  refusals: Response[];
+  sent: { visibility: string | null; confirm_hints: unknown[] }[];
+}
+
+function serve(
+  stored: PlantTimelineEvent,
+  profile: PlantIdentity | null = SHARED,
+  initial: Partial<World> = {},
+): World {
+  const world: World = { stored, withheld: [], refusals: [], sent: [], ...initial };
+  const isSeen = profile?.effective_visibility !== 'internal';
+  const answer = () => HttpResponse.json({ ...world.stored, withheld_texts: world.withheld });
+  server.use(
+    http.get(`${PLANT}/identity`, () => (profile ? HttpResponse.json(profile) : MISSING())),
+    http.get(`${PLANT}/timeline`, () =>
+      HttpResponse.json({ items: [world.stored], next_cursor: null }),
+    ),
+    http.get(ONE, answer),
+    http.patch(ONE, async ({ request }) => {
+      const body = (await request.json()) as World['sent'][number];
+      world.sent.push(body);
+      const refused = world.refusals.shift();
+      if (refused) return refused;
+      const isPublic = body.visibility === 'public';
+      world.stored = {
+        ...world.stored,
+        visibility: isPublic ? 'public' : 'internal',
+        visibility_set_by_hand: body.visibility !== null,
+        effective_visibility: isPublic && isSeen ? 'public' : 'internal',
+        hidden_because: isPublic && !isSeen ? 'profile' : null,
+      };
+      return answer();
+    }),
+  );
+  return world;
+}
+
+async function open(role: TenantRole = 'grower', props: { readOnly?: boolean } = {}) {
+  const user = userEvent.setup();
+  renderWithProviders(<PlantTimelineTab plantInstanceKey="plant-1" {...props} />, {
+    store: storeAs(role),
+  });
+  await screen.findByTestId('timeline-item-e1');
+  return user;
+}
+type User = Awaited<ReturnType<typeof open>>;
+
+const status = () => screen.getByTestId('timeline-status-e1');
+const button = () =>
+  waitFor(() => {
+    expect(status().tagName).toBe('BUTTON');
+    return status();
+  });
+async function choose(user: User, choice: 'rule' | 'public' | 'internal') {
+  await user.click(await button());
+  await user.click(
+    within(await screen.findByTestId(`event-visibility-${choice}`)).getByRole('radio'),
+  );
+  await user.click(screen.getByTestId('event-visibility-save'));
+}
+
+beforeEach(async () => {
+  await i18n.changeLanguage('de');
+});
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  act(() => void window.dispatchEvent(new Event('online')));
+});
+
+describe('what a row says', () => {
+  it.each<[string, Partial<PlantTimelineEvent>, string, string]>([
+    ['the rule keeps it', {}, 'Nicht gezeigt', 'Nach den Regeln.'],
+    [
+      'the rule shows it',
+      { visibility: 'public', effective_visibility: 'public' },
+      'Auf dem Profil',
+      'Nach den Regeln.',
+    ],
+    ['somebody keeps it', { visibility_set_by_hand: true }, 'Nicht gezeigt', 'Einzeln gewählt.'],
+    [
+      'only the garden sees the profile',
+      { visibility: 'public', visibility_set_by_hand: true, hidden_because: 'profile' },
+      'Nicht gezeigt',
+      'Freigegeben, aber zurzeit sieht nur dein Garten das Profil. Einzeln gewählt.',
+    ],
+    [
+      'the day says too much',
+      {
+        event_type: 'planted',
+        visibility: 'public',
+        visibility_set_by_hand: true,
+        hidden_because: 'date',
+      },
+      'Nicht gezeigt',
+      'Freigegeben, aber der Tag würde verraten, was das Profil nicht zeigt: seit wann die Pflanze da ist oder wie lange sie gelebt hat. Einzeln gewählt.',
+    ],
+  ])('goes by what applies: %s', async (_case, overrides, shown, why) => {
+    serve(event(overrides));
+    await open();
+    expect(await button()).toHaveTextContent(new RegExp(`^${shown}$`));
+    expect(screen.getByTestId('timeline-why-e1').textContent).toBe(why);
+  });
+
+  it('leaves a viewer the words without a control', async () => {
+    serve(event({ visibility: 'public', visibility_set_by_hand: true, hidden_because: 'profile' }));
+    await open('viewer');
+    expect(status().tagName).toBe('SPAN');
+    expect(screen.getByTestId('timeline-why-e1')).toHaveTextContent('Freigegeben');
+    expect(screen.queryByTestId('timeline-profile-pointer')).toBeNull();
+  });
+
+  it('points to the profile while there is none, and offers no choice', async () => {
+    serve(event(), null);
+    await open();
+    const pointer = await screen.findByTestId('timeline-profile-pointer');
+    expect(within(pointer).getByRole('link', { name: 'Zum Profil' })).toHaveAttribute(
+      'href',
+      expect.stringContaining('#identity'),
+    );
+    expect(status().tagName).toBe('SPAN');
+  });
+
+  it('does not call a profile that could not be read missing', async () => {
+    serve(event());
+    let isDown = true;
+    server.use(http.get(`${PLANT}/identity`, () => (isDown ? NO_ANSWER() : undefined)));
+    const user = await open();
+    const alert = await screen.findByTestId('timeline-profile-failed');
+    expect(screen.queryByTestId('timeline-profile-pointer')).toBeNull();
+    isDown = false;
+    await user.click(within(alert).getByRole('button'));
+    await button();
+  });
+});
+
+describe('choosing for one event', () => {
+  it('shows it on the profile, says so, and gives the focus back', async () => {
+    const world = serve(event());
+    const user = await open();
+    await user.click(await button());
+    const dialog = await screen.findByRole('dialog', { name: 'Wer darf das sehen?' });
+    expect(within(dialog).getAllByRole('radio')).toHaveLength(3);
+    expect(dialog).not.toHaveTextContent('Mastodon');
+    expect(within(screen.getByTestId('event-visibility-rule')).getByRole('radio')).toBeChecked();
+    await user.click(within(screen.getByTestId('event-visibility-public')).getByRole('radio'));
+    await user.click(screen.getByTestId('event-visibility-save'));
+    expect(await screen.findByText('Der Eintrag steht auf dem Profil.')).toBeInTheDocument();
+    expect(world.sent).toEqual([{ visibility: 'public', confirm_hints: [] }]);
+    expect(status()).toHaveTextContent('Auf dem Profil');
+    await waitFor(() => expect(status()).toHaveFocus());
+  });
+
+  it('goes back to the rule', async () => {
+    const world = serve(
+      event({
+        visibility: 'public',
+        visibility_set_by_hand: true,
+        effective_visibility: 'public',
+      }),
+    );
+    const user = await open();
+    await choose(user, 'rule');
+    await waitFor(() => expect(world.sent.map((body) => body.visibility)).toEqual([null]));
+    await waitFor(() =>
+      expect(screen.getByTestId('timeline-why-e1')).toHaveTextContent('Nach den Regeln.'),
+    );
+  });
+
+  it('says that nobody outside sees it yet when the profile is not shared', async () => {
+    serve(event(), identity());
+    const user = await open();
+    await user.click(await button());
+    expect(await screen.findByTestId('event-visibility-dialog')).toHaveTextContent(
+      'Der Eintrag erscheint mit Tag und Fotos, sobald andere es sehen dürfen.',
+    );
+    await user.click(within(screen.getByTestId('event-visibility-public')).getByRole('radio'));
+    await user.click(screen.getByTestId('event-visibility-save'));
+    await waitFor(() =>
+      expect(screen.getByTestId('timeline-why-e1')).toHaveTextContent(
+        'Freigegeben, aber zurzeit sieht nur dein Garten das Profil.',
+      ),
+    );
+    expect(screen.queryByText('Der Eintrag steht auf dem Profil.')).toBeNull();
+  });
+
+  it('says that no rule shows an entry that was added later', async () => {
+    serve(event({ origin: 'backfill' }));
+    const user = await open();
+    await user.click(await button());
+    expect(await screen.findByTestId('event-visibility-dialog')).toHaveTextContent(
+      'Die Regeln im Tab „Profil“ zeigen ihn nie von selbst.',
+    );
+  });
+
+  it('works for a plant that left the garden', async () => {
+    serve(event());
+    await open('grower', { readOnly: true });
+    await button();
+  });
+
+  it('asks about texts as the profile does, and sends the answer', async () => {
+    const hint = { field: 'title', hint: 'person_name', digest: 'd1' };
+    const world = serve(event(), SHARED, {
+      refusals: [refusal(409, 'identity.text_hints', [hint])],
+    });
+    const user = await open();
+    await choose(user, 'public');
+    const question = await screen.findByTestId('identity-hints-dialog');
+    expect(question).toHaveTextContent('Titel: Darin könnte der Name einer Person');
+    await user.click(screen.getByTestId('identity-hints-keep'));
+    await waitFor(() => expect(world.sent[1]?.confirm_hints).toEqual([hint]));
+  });
+
+  it('saves nothing when somebody would rather change the text', async () => {
+    const world = serve(event(), SHARED, {
+      refusals: [
+        refusal(409, 'identity.text_hints', [{ field: 'caption', hint: 'address', digest: 'd' }]),
+      ],
+    });
+    const user = await open();
+    await choose(user, 'public');
+    await user.click(await screen.findByTestId('identity-hints-change'));
+    expect(await screen.findByTestId('event-visibility-problem')).toHaveTextContent(
+      'Es ist nichts gespeichert.',
+    );
+    expect(world.sent).toHaveLength(1);
+  });
+
+  it('names the texts that are missing on the profile', async () => {
+    serve(
+      event({ visibility: 'public', effective_visibility: 'public', visibility_set_by_hand: true }),
+      SHARED,
+      { withheld: ['title', 'pest_name'] },
+    );
+    const user = await open();
+    await user.click(await button());
+    expect(await screen.findByTestId('event-visibility-withheld')).toHaveTextContent(
+      'Auf dem Profil fehlt: Titel, Name des Schädlings.',
+    );
+  });
+
+  it('is locked without a connection', async () => {
+    const world = serve(event());
+    const user = await open();
+    await user.click(await button());
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    act(() => void window.dispatchEvent(new Event('offline')));
+    const save = screen.getByTestId('event-visibility-save');
+    await waitFor(() => expect(save).toHaveAttribute('aria-disabled', 'true'));
+    await user.click(save);
+    expect(world.sent).toEqual([]);
+  });
+});
+
+describe('a choice that fails', () => {
+  it('is looked up when nobody answered: it was saved', async () => {
+    const world = serve(event());
+    server.use(
+      http.patch(ONE, () => {
+        world.stored = {
+          ...world.stored,
+          visibility: 'public',
+          visibility_set_by_hand: true,
+          effective_visibility: 'public',
+        };
+        return NO_ANSWER();
+      }),
+    );
+    const user = await open();
+    await choose(user, 'public');
+    expect(await screen.findByText('Der Eintrag steht auf dem Profil.')).toBeInTheDocument();
+    expect(status()).toHaveTextContent('Auf dem Profil');
+  });
+
+  it('shows what is stored when it was not saved', async () => {
+    serve(event());
+    server.use(http.patch(ONE, NO_ANSWER));
+    const user = await open();
+    await choose(user, 'public');
+    expect(await screen.findByTestId('event-visibility-problem')).toHaveTextContent(
+      'Gespeichert ist, was hier gewählt ist.',
+    );
+    expect(within(screen.getByTestId('event-visibility-rule')).getByRole('radio')).toBeChecked();
+  });
+
+  it('claims nothing when it cannot look either', async () => {
+    serve(event());
+    server.use(http.patch(ONE, NO_ANSWER), http.get(ONE, NO_ANSWER));
+    const user = await open();
+    await choose(user, 'public');
+    expect(await screen.findByTestId('event-visibility-problem')).toHaveTextContent(
+      'Wir wissen nicht, ob das gespeichert wurde.',
+    );
+  });
+
+  it('reads the list again when the event is gone', async () => {
+    serve(event(), SHARED, { refusals: [refusal(404, 'event.not_found')] });
+    const user = await open();
+    server.use(
+      http.get(`${PLANT}/timeline`, () => HttpResponse.json({ items: [], next_cursor: null })),
+    );
+    await choose(user, 'public');
+    expect(
+      await screen.findByText('Den Eintrag oder das Profil gibt es nicht mehr.'),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByTestId('timeline-item-e1')).toBeNull());
+  });
+});

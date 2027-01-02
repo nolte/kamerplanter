@@ -1573,6 +1573,11 @@
       "unlisted": "Jeder mit dem Link",
       "public": "Für alle im Netz auffindbar"
     },
+    "eventMode": {
+      "none": "Nicht erzählen",
+      "review": "Erst fragen",
+      "auto": "Gleich erzählen"
+    },
     "personalityPreset": {
       "friendly": "Ich-Ton",
       "minimalist": "sachlich"

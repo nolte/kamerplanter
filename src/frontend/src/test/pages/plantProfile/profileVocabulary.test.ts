@@ -18,6 +18,15 @@ const PATH = {
   'pages.plantIdentity': [dePages.pages.plantIdentity, enPages.pages.plantIdentity],
   'pages.publicProfile': [dePublic.pages.publicProfile, enPublic.pages.publicProfile],
   'enums.identityVisibility': [deEnums.enums.identityVisibility, enEnums.enums.identityVisibility],
+  'enums.eventMode': [deEnums.enums.eventMode, enEnums.enums.eventMode],
+  'pages.plantTimeline.visibility': [
+    dePages.pages.plantTimeline.visibility,
+    enPages.pages.plantTimeline.visibility,
+  ],
+  'pages.plantTimeline.hiddenBecause': [
+    dePages.pages.plantTimeline.hiddenBecause,
+    enPages.pages.plantTimeline.hiddenBecause,
+  ],
   'enums.personalityPreset': [deEnums.enums.personalityPreset, enEnums.enums.personalityPreset],
   'enums.sincePrecision': [deEnums.enums.sincePrecision, enEnums.enums.sincePrecision],
   'enums.locationDisclosure': [deEnums.enums.locationDisclosure, enEnums.enums.locationDisclosure],
@@ -82,6 +91,14 @@ describe('the words on the way to the link', () => {
     });
   });
 
+  it('names what a profile does with a kind of event as the spec does', () => {
+    expect(deEnums.enums.eventMode).toEqual({
+      none: 'Nicht erzählen',
+      review: 'Erst fragen',
+      auto: 'Gleich erzählen',
+    });
+  });
+
   it.each(['de', 'en'])('are explained in the user guide (%s)', (language) => {
     const page = readFileSync(
       join(process.cwd(), `../../docs/${language}/user-guide/plant-profiles.md`),
@@ -89,5 +106,8 @@ describe('the words on the way to the link', () => {
     );
     const [de, en] = PATH['enums.identityVisibility'];
     for (const level of Object.values(language === 'de' ? de : en)) expect(page).toContain(level);
+    const [deModes, enModes] = PATH['enums.eventMode'];
+    for (const mode of Object.values(language === 'de' ? deModes : enModes))
+      expect(page).toContain(mode);
   });
 });

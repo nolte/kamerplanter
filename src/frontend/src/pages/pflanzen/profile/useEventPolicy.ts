@@ -1,0 +1,134 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  getPlantEventPolicy,
+  resetPlantEventPolicy,
+  setPlantEventPolicy,
+} from '@/api/endpoints/plantIdentity';
+import type { EventPolicy, EventPolicyUpdate } from '@/api/types';
+import { useAbortableLoad } from '@/hooks/useAbortableLoad';
+import { captureHandledError } from '@/observability/errorTracking';
+import { isOutcomeUnknown } from './profileNotice';
+
+export interface EventPolicyState {
+  /** With a change that is still being saved; `null` while nobody knows what is stored. */
+  policy: EventPolicy | null;
+  failed: boolean;
+  isSaving: boolean;
+  /** The last change is stored. */
+  isSaved: boolean;
+  /** The last change was not answered: what is shown was read afterwards, or nothing is. */
+  isLookedUp: boolean;
+  /** Counts what may have changed what others see. */
+  version: number;
+  change: (next: EventPolicyUpdate) => void;
+  reset: () => Promise<boolean>;
+  reload: () => void;
+}
+
+/** What a profile tells by itself. Every change is saved at once, one after the other. */
+export function useEventPolicy(
+  plantInstanceKey: string,
+  reportFailure: (error: unknown) => void,
+): EventPolicyState {
+  const beginLoad = useAbortableLoad();
+  const [saved, setSaved] = useState<EventPolicy | null>(null);
+  const [wanted, setWanted] = useState<EventPolicyUpdate | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [isSaved, setIsSaved] = useState(false);
+  const [isLookedUp, setIsLookedUp] = useState(false);
+  const [version, setVersion] = useState(0);
+  const next = useRef<EventPolicyUpdate | null>(null);
+  const isBusy = useRef(false);
+
+  const load = useCallback(async () => {
+    const ticket = beginLoad();
+    setFailed(false);
+    try {
+      const found = await getPlantEventPolicy(plantInstanceKey, ticket.signal);
+      if (ticket.isCurrent()) setSaved(found);
+    } catch (error) {
+      if (!ticket.isCurrent()) return;
+      captureHandledError(error, { source: 'useEventPolicy' });
+      setSaved(null);
+      setFailed(true);
+    }
+  }, [beginLoad, plantInstanceKey]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const save = useCallback(
+    async (send: () => Promise<EventPolicy>): Promise<boolean> => {
+      try {
+        setSaved(await send());
+        setIsLookedUp(false);
+        setIsSaved(true);
+        return true;
+      } catch (error) {
+        next.current = null;
+        setIsSaved(false);
+        if (isOutcomeUnknown(error)) {
+          setIsLookedUp(true);
+          await load();
+        } else {
+          reportFailure(error);
+        }
+        return false;
+      } finally {
+        setVersion((count) => count + 1);
+      }
+    },
+    [load, reportFailure],
+  );
+
+  const run = useCallback(async (action: () => Promise<boolean>) => {
+    isBusy.current = true;
+    setIsSaving(true);
+    const isDone = await action();
+    isBusy.current = false;
+    setIsSaving(false);
+    setWanted(null);
+    return isDone;
+  }, []);
+
+  const change = useCallback(
+    (update: EventPolicyUpdate) => {
+      setWanted(update);
+      next.current = update;
+      if (isBusy.current) return;
+      void run(async () => {
+        let isDone = true;
+        while (next.current !== null) {
+          const sending: EventPolicyUpdate = next.current;
+          next.current = null;
+          isDone = await save(() => setPlantEventPolicy(plantInstanceKey, sending));
+        }
+        return isDone;
+      });
+    },
+    [plantInstanceKey, run, save],
+  );
+
+  const reset = useCallback(
+    async () =>
+      !isBusy.current && (await run(() => save(() => resetPlantEventPolicy(plantInstanceKey)))),
+    [plantInstanceKey, run, save],
+  );
+
+  return useMemo(
+    () => ({
+      policy: saved && wanted ? { ...saved, ...wanted } : saved,
+      failed,
+      isSaving,
+      isSaved,
+      isLookedUp,
+      version,
+      change,
+      reset,
+      reload: () => void load(),
+    }),
+    [saved, wanted, failed, isSaving, isSaved, isLookedUp, version, change, reset, load],
+  );
+}

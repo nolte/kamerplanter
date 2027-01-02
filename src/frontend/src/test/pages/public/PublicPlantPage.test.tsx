@@ -59,8 +59,12 @@ const BARE: PublicPlant = {
 
 const seen: Request[] = [];
 
+/** What is in the history is the matter of PublicEvents.test.tsx. */
 function serve(answer: () => Response, address = ':address') {
   server.use(
+    http.get('*/api/v1/public/plants/:address/events', () =>
+      HttpResponse.json({ slug: 'mona', language: 'en', items: [], next_cursor: null }),
+    ),
     http.get(`*/api/v1/public/plants/${address}`, ({ request }) => {
       seen.push(request.clone());
       return answer();
@@ -130,7 +134,10 @@ describe('a profile that can be seen', () => {
     serve(() => HttpResponse.json(BARE));
     await open();
     expect(screen.getByRole('heading', { level: 1, name: 'Mona' })).toBeInTheDocument();
-    expect(screen.queryAllByRole('heading', { level: 2 })).toEqual([]);
+    expect(await screen.findByTestId('public-events-empty')).toBeInTheDocument();
+    expect(
+      screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent),
+    ).toEqual(['Verlauf']);
     expect(screen.queryByRole('img')).not.toBeInTheDocument();
     expect(screen.queryByTestId('public-report')).not.toBeInTheDocument();
     expect(screen.queryByTestId('public-footer')).not.toBeInTheDocument();

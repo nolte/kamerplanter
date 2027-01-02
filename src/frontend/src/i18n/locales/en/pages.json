@@ -5317,7 +5317,35 @@
       "newPhase": "New phase: {{phase}}",
       "careDone": "Done: {{care}}",
       "notShown": "Not shown",
-      "whoSees": "Who can see this? {{who}}",
+      "shown": "On the profile",
+      "hiddenBecause": {
+        "profile": "Released, but at the moment only your garden sees the profile.",
+        "date": "Released, but the day would reveal what the profile does not show: since when the plant has been here or how long it lived."
+      },
+      "visibility": {
+        "title": "Who may see this?",
+        "change": "change",
+        "byRule": "Follows the rules.",
+        "byHand": "Chosen for this entry.",
+        "rule": "Follow the rules",
+        "ruleHelp": "You choose in the “Profile” tab what {{name}} tells by itself.",
+        "ruleRetold": "This entry was added later. The rules in the “Profile” tab never show it by themselves.",
+        "public": "Show on the profile",
+        "publicHelp": "With the day and photos, to everybody who may see the profile. Check first what the photos show.",
+        "publicHelpUnseen": "At the moment only your garden sees the profile. The entry appears with the day and photos as soon as others may see it.",
+        "internal": "Only in this garden",
+        "internalHelp": "Even if the rules say something else later.",
+        "nowShown": "The entry is on the profile.",
+        "nowHidden": "The entry can only be seen in your garden.",
+        "withheld": "Missing on the profile: {{fields}}. It might say more than you want. Choose “Show on the profile” and save, and we will ask you.",
+        "textsFirst": "Nothing was saved. You change the title in the diary and the picture text in the photos. What else is shown is set in the “Profile” tab.",
+        "lookedUp": "There was no clear answer, so we had a look: what is chosen here is what is saved. If your change arrives late, this can still change in a moment.",
+        "unknown": "We do not know whether this was saved. Your choice may already apply. Save again once the connection is back.",
+        "gone": "The entry or the profile no longer exists.",
+        "noProfile": "Would you like to show others some of this? The plant needs a profile for that.",
+        "toProfile": "Go to the profile",
+        "profileFailed": "Whether the plant has a profile could not be loaded. Until then, who sees what cannot be changed here."
+      },
       "origin": "Origin: {{origin}}",
       "actor": {
         "me": "You",
@@ -9648,8 +9676,10 @@
         "whatOthersSee": "What do others see?"
       },
       "whoSees": {
-        "seen": "Others see: name, species, cultivar, since when the plant has been here and until when it lived — to the month unless you choose otherwise —, your texts, and the pictures and links you choose.",
-        "never": "They never see: sensor readings, fertilizer, notes. Your name and where you live appear only if you enter them yourself."
+        "seen": "Others see: name, species, cultivar, since when the plant has been here and until when it lived — to the month unless you choose otherwise —, your texts, and the pictures and links you choose. Also the entries of the history that are released, with their day and photos.",
+        "own": "New photos and milestones are on a shared profile at once when you or somebody else from the garden records them. You can turn this off in the profile under “What should {{name}} tell?”.",
+        "ownMaybe": "New photos and milestones may be on a shared profile at once when you or somebody else from the garden records them. Whether this is turned on is shown in the profile under “What should {{name}} tell?”.",
+        "never": "They never see: sensor readings, how much you water or fertilize, which products you use, and the text of your diary entries. Your name and where you live appear only if you enter them yourself."
       },
       "level": {
         "title": "Who may see this?",
@@ -9678,7 +9708,7 @@
         "name": "Name",
         "nameHelp": "This is the name on the profile. Nothing changes in your garden.",
         "toneTitle": "This is how {{name}} sounds",
-        "toneHelp": "This applies as soon as {{name}} tells something on the profile. You can change it at any time.",
+        "toneHelp": "Kamerplanter remembers your choice, and you can change it at any time. For now the sentences of the history sound the same for all plants.",
         "sample": {
           "friendly": "“Hi, I am {{name}}! My new leaf opened today. 🌱”",
           "minimalist": "“{{name}} has a new leaf.”"
@@ -9700,7 +9730,71 @@
         "would": "This is how it would look if you shared the link.",
         "garden": "This is how your garden sees it.",
         "failed": "The preview could not be loaded.",
-        "photoAlt": "Profile photo of {{name}}"
+        "photoAlt": "Profile photo of {{name}}",
+        "noEvents": "No entry of the history can be seen yet. Release one in the “History” tab, or choose below what appears by itself."
+      },
+      "tells": {
+        "title": "What should {{name}} tell?",
+        "own": "Show new photos and milestones of your own at once",
+        "ownOn": "When you record a new photo, a new leaf, a flower or another milestone, it is on the shared profile at once, even if “Do not tell” is chosen below. This applies to everybody who takes part in this garden. What was there before sharing is not added.",
+        "ownOff": "Turned off: the choice below also applies to new photos and milestones. What was on the profile only because of this can no longer be seen there.",
+        "ownNote": "New ones of your own still appear at once. You turn that off above.",
+        "ownNotePhotoEntry": "New entries of your own of the type “Photo” still appear at once. You turn that off above.",
+        "mode": {
+          "none": "It does not appear by itself.",
+          "review": "It appears only when you release the entry in the history. There is no reminder yet.",
+          "auto": "It appears at once, including what Kamerplanter has recorded already. Only entries added later do not."
+        },
+        "oneByOne": "You can also show or hide each entry on its own. That comes before this choice.",
+        "toTimeline": "Go to the history",
+        "question": {
+          "highlights": "New leaf, flower, repotting and other special events",
+          "watering": "Watering",
+          "other": "Everything else"
+        },
+        "mixed": "These have different settings. If you choose something, it applies to all of them.",
+        "mixedReadOnly": "These have different settings.",
+        "more": "More settings",
+        "whatIsShown": "What is shown?",
+        "always": {
+          "other": "Always: a fixed sentence, the day and the photos.",
+          "phase_changed": "Always: a fixed sentence, the name of the phase, the day and the photos.",
+          "propagated": "Always: a fixed sentence, the kind of propagation, the day and the photos."
+        },
+        "also": "Also: {{fields}}.",
+        "nothingElse": "Nothing else.",
+        "checked": "Kamerplanter checks names and texts before showing them. What looks like an address or a name is left out until you confirm it at the entry.",
+        "never": "Never: amounts of water and fertilizer, products, sensor readings and the text of the diary.",
+        "field": {
+          "title": "Title from the diary",
+          "caption": "Picture text",
+          "height_cm": "Height",
+          "leaf_count": "Number of leaves",
+          "leaf_length_cm": "Leaf length",
+          "stem_diameter_mm": "Stem thickness",
+          "count": "Count",
+          "milestone_kind": "Kind of milestone",
+          "care_category": "Kind of care",
+          "pest_name": "Name of the pest",
+          "label": "Name of the disease",
+          "harvest_type": "Kind of harvest",
+          "quantity": "Amount",
+          "unit": "Unit of the amount",
+          "role": "Mother plant or offspring",
+          "termination_type": "What became of the plant"
+        },
+        "rare": "Rare kinds such as harvest or disease are listed here once the plant has such an entry.",
+        "saving": "Saving …",
+        "saved": "Saved.",
+        "failed": "What {{name}} tells could not be loaded.",
+        "unknown": "We do not know whether this was saved. Your change may already apply.",
+        "lookedUp": "There was no clear answer, so we had a look. This is what is saved. If your change arrives late, this can still change in a moment.",
+        "reset": {
+          "action": "Restore defaults",
+          "title": "Restore defaults?",
+          "message": "The choices for all kinds are lost. New photos and milestones of your own then appear at once again. What you chose for single entries stays.",
+          "done": "The defaults apply again."
+        }
       },
       "link": {
         "title": "Your link",
@@ -9743,7 +9837,7 @@
         "archived": "Archive"
       },
       "notice": {
-        "paused": "The profile is paused: it tells nothing new. Whoever could see it still sees it.",
+        "paused": "The profile is paused. Whoever could see it still sees it, including new entries of the history that are released.",
         "resume": "Continue",
         "suspended": "The person who runs this Kamerplanter installation has blocked the profile. Others cannot see it. Contact them if you think this is a mistake.",
         "archived": "This profile is an archive. The link keeps working.",
@@ -9760,7 +9854,7 @@
         "lookAgain": "Look again",
         "unknownLevel": "Not sure",
         "linkStays": "The link still works.",
-        "pausedInternal": "The profile is paused: it tells nothing new.",
+        "pausedInternal": "The profile is paused.",
         "oldLink": "The link from before may still work."
       },
       "hints": {
@@ -9784,6 +9878,10 @@
         "common_name": "Common name",
         "cultivar": "Cultivar",
         "links": "Links",
+        "title": "Title",
+        "caption": "Picture text",
+        "pest_name": "Name of the pest",
+        "label": "Name of the disease",
         "text": "Text"
       },
       "edit": {

@@ -19,6 +19,8 @@ import { useTextHints } from './useTextHints';
 
 interface LevelDialogProps {
   identity: PlantIdentity;
+  /** `null`: could not be read. */
+  showsOwnActions: boolean | null;
   onClose: () => void;
   onSaved: (identity: PlantIdentity) => void;
   /** Nothing was saved, and the person wants to change the texts that were asked about. */
@@ -30,6 +32,7 @@ interface LevelDialogProps {
 /** „Wer darf das sehen?“ for a profile that exists. Mounted while open. */
 export default function LevelDialog({
   identity,
+  showsOwnActions,
   onClose,
   onSaved,
   onChangeTexts,
@@ -89,6 +92,8 @@ export default function LevelDialog({
             restriction={identity.visibility_restriction}
             isSuspended={identity.status === 'suspended'}
             firstTime={identity.published_at === null}
+            name={identity.display_name}
+            showsOwnActions={showsOwnActions}
             labelledBy={titleId}
           />
           {error && (
