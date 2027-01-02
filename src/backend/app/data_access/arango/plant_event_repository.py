@@ -250,6 +250,7 @@ _ROW = f"""
     key: e._key,
     event_type: e.event_type,
     occurred_at: e.occurred_at,
+    recorded_at: e.recorded_at,
     origin: e.origin,
     actor: e.actor,
     source_ref: e.source_ref,

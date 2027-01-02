@@ -22,7 +22,6 @@ from app.domain.engines.public_text_rules_engine import TextFinding, text_digest
 from app.domain.interfaces.plant_event_repository import IPlantEventRepository
 from app.domain.interfaces.plant_instance_repository import IPlantInstanceRepository
 from app.domain.models.attachment import Attachment
-from app.domain.models.event_policy import DEFAULT_POLICY
 from app.domain.models.plant_event import PlantEvent
 from app.domain.models.plant_identity import PlantIdentity
 from app.domain.models.plant_timeline import EventStanding, TimelineRow
@@ -106,7 +105,7 @@ class PlantProfileEventService:
         )
         return any(
             self._profiles.projection.shows_event_image(
-                EventVisibilityEngine.at_its_level(event, policy), source, image
+                EventVisibilityEngine.at_its_level(event, identity), source, image
             )
             for event in found.events
         )
@@ -171,8 +170,7 @@ class PlantProfileEventService:
         event = _event_of(row, plant_key, tenant_key)
         if event is None:
             return EventStanding(visibility=row.visibility, set_by_hand=row.visibility_set_by_hand)
-        policy = source.identity.event_policy if source is not None else DEFAULT_POLICY
-        event = EventVisibilityEngine.at_its_level(event, policy)
+        event = EventVisibilityEngine.at_its_level(event, source.identity if source is not None else None)
         standing = EventStanding(visibility=event.visibility, set_by_hand=event.visibility_set_by_hand)
         if event.visibility != EventVisibility.PUBLIC:
             return standing
@@ -264,7 +262,7 @@ class PlantProfileEventService:
             tells_own_actions=policy.show_own_actions_immediately,
             limit=MAX_PROFILE_EVENTS,
         )
-        leveled = [EventVisibilityEngine.at_its_level(event, policy) for event in found.events]
+        leveled = [EventVisibilityEngine.at_its_level(event, identity) for event in found.events]
         places = [
             (f"{shown.occurred_on}.{shown.id}", event)
             for event in leveled
@@ -353,7 +351,7 @@ def _event_of(row: TimelineRow, plant_key: str, tenant_key: str) -> PlantEvent |
             plant_instance_key=plant_key,
             event_type=row.event_type,
             occurred_at=row.occurred_at,
-            recorded_at=row.occurred_at,
+            recorded_at=row.recorded_at,
             origin=row.origin,
             actor=row.actor,
             source_ref=row.source_ref,

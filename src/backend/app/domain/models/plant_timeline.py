@@ -83,6 +83,7 @@ class TimelineRow(BaseModel):
     key: str
     event_type: PlantEventType
     occurred_at: datetime
+    recorded_at: datetime
     origin: EventOrigin
     actor: PlantEventActor
     source_ref: PlantEventSource

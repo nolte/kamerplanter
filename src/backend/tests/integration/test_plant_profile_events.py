@@ -15,9 +15,13 @@ from app.common.enums import PlantEventType, TenantRole
 from app.common.request_context import bind_actor, clear_request, start_request
 from app.common.source_changes import source_changes_suspended
 from app.data_access.arango import collections as col
+from app.data_access.arango import plant_identity_lifecycle
 from app.data_access.arango.plant_diary_repository import ArangoPlantDiaryRepository
 from app.data_access.arango.plant_event_repository import ArangoPlantEventRepository
+from app.data_access.arango.plant_instance_repository import ArangoPlantInstanceRepository
+from app.data_access.arango.transactions import TransactionCollection
 from app.data_access.arango.watering_log_repository import ArangoWateringLogRepository
+from app.domain.engines.plant_identity_engine import PlantIdentityEngine
 from app.domain.models.plant_diary_entry import PlantDiaryEntry
 from app.domain.models.watering_log import WateringLog
 from app.domain.services import plant_profile_event_service
@@ -26,7 +30,7 @@ from tests.support.arango_integration import run_database_name
 from tests.support.plant_identity_http import Garden
 from tests.support.plant_identity_pictures import Pictures
 from tests.support.plant_identity_public import DATA, accesses, visitor, whole
-from tests.support.plant_identity_world import A, audit, lay_out, profile_of, put
+from tests.support.plant_identity_world import A, audit, lay_out, profile_of, put, service_over
 from tests.support.seed_boot import create_database
 
 pytestmark = pytest.mark.usefixtures("arango_db")
@@ -815,3 +819,162 @@ def test_the_preview_needs_no_shared_profile_and_an_internal_one_shows_nothing(d
     assert garden.call("GET", "p1", "/preview/events?visibility=internal").json()["items"] == []
     _event(db, "w2", plant_instance_key="p2")
     assert garden.call("GET", "p2", "/preview/events").json()["error_code"] == "identity.not_found"
+
+
+# ── A deleted profile takes its releases along (PS-PI-019) ────────────
+
+
+def _delete(garden: Garden, slug: str = "mona") -> None:
+    deleted = garden.call("DELETE", "p1", confirm_slug=slug)
+    assert deleted.status_code == 204, deleted.text
+
+
+def _released_in_every_way(db, garden: Garden, pictures: Pictures) -> str:
+    """Three events a shared profile shows, one a person keeps inside; the address of a photo."""
+    with signed_in():
+        _photo(pictures)
+        titled = _of_source(db, _milestone(db, title="Besuch bei Malte"))["_key"]
+    _event(db, "by_hand")
+    _event(db, "old", origin="backfill")
+    _event(db, "kept", visibility="internal", visibility_set_by_hand=True)
+    _told(garden, new_leaf={"mode": "review", "disclose": ["title"]})
+    hints = garden.event("PATCH", "p1", titled, visibility="public").json()["details"]
+    confirmed = [{name: row[name] for name in ("field", "hint", "digest")} for row in hints]
+    assert garden.event("PATCH", "p1", titled, visibility="public", confirm_hints=confirmed).status_code == 200
+    for event in ("by_hand", "old"):
+        garden.event("PATCH", "p1", event, visibility="public")
+    shown = _listed(db)
+    assert len(shown) == 4
+    assert "Besuch bei Malte" in str(shown)
+    return next(item["photos"][0]["url"] for item in shown if item["photos"])
+
+
+@pytest.mark.parametrize("before", ["shared", "paused", "internal", "blocked"])
+def test_a_new_profile_of_the_plant_starts_with_nothing_of_the_deleted_one(db, garden, pictures, before) -> None:
+    _share(garden, avatar_attachment_id=None)
+    url = _released_in_every_way(db, garden, pictures)
+    if before == "paused":
+        garden.call("POST", "p1", "/status", status="paused")
+    elif before == "internal":
+        _level(garden, "p1", "internal")
+    elif before == "blocked":
+        _stored(db, "p1", status="suspended", status_reason="operator")
+    _delete(garden)
+    _share_again(db, garden, was_blocked=before == "blocked")
+    assert _listed(db, "lisa") == []
+    assert pictures.visitor().get(url).status_code == 404
+    rows = {row["key"]: row for row in garden.timeline("p1").json()["items"]}
+    assert {row["visibility"] for row in rows.values()} == {"internal"}
+    assert [key for key, row in rows.items() if row["visibility_set_by_hand"]] == ["kept"]
+    stored = list(db.collection(col.PLANT_EVENTS).all())
+    assert not any(row.get("released_by_own_action") or row.get("checked_texts") for row in stored)
+    with signed_in():
+        _milestone(db)
+    assert len(_listed(db, "lisa")) == 1, "what is new appears"
+    garden.event("PATCH", "p1", "old", visibility="public")
+    assert len(_listed(db, "lisa")) == 2, "and what is released again"
+
+
+def _share_again(db, garden: Garden, *, was_blocked: bool) -> None:
+    created = garden.call("POST", "p1", public_slug="lisa", display_name="Mona", avatar_attachment_id=None)
+    assert created.status_code == 201, created.text
+    if was_blocked:  # the block outlives the profile (PS-PI-017); here the operator lifts it
+        assert created.json()["status"] == "suspended"
+        _stored(db, "p1", status="active", status_reason=None)
+    _level(garden, "p1", "public")
+
+
+def _stored(db, plant: str, **fields: Any) -> None:
+    db.collection(col.PLANT_IDENTITIES).update({"_key": profile_of(db, plant)["_key"], **fields}, keep_none=False)
+
+
+def test_a_level_kept_inside_by_hand_stays_inside_on_the_new_profile(db, garden) -> None:
+    _share(garden)
+    with signed_in():
+        mine = _of_source(db, _milestone(db))["_key"]  # also released by my own action: that ends, the level stays
+    _event(db, "kept")
+    _event(db, "other", "new_leaf")
+    for event in (mine, "kept"):
+        garden.event("PATCH", "p1", event, visibility="internal")
+    _delete(garden)
+    _share_again(db, garden, was_blocked=False)
+    _told(garden, watered="auto", new_leaf="auto")
+    assert len(_listed(db, "lisa")) == 1
+    for event in (mine, "kept"):
+        row = garden.event("GET", "p1", event).json()
+        assert (row["visibility"], row["visibility_set_by_hand"]) == ("internal", True)
+
+
+def test_the_events_of_other_plants_keep_their_releases(db, garden) -> None:
+    _share(garden)
+    _share(garden, "p2", slug="lisa")
+    _event(db, "mine")
+    _event(db, "theirs", plant_instance_key="p2")
+    for plant, event in (("p1", "mine"), ("p2", "theirs")):
+        garden.event("PATCH", plant, event, visibility="public")
+    _delete(garden)
+    assert len(_listed(db, "lisa")) == 1
+
+
+@pytest.mark.parametrize("way", ["hidden", "paused", "archived"])
+def test_a_profile_that_is_only_put_away_keeps_its_releases(db, garden, pictures, way) -> None:
+    _share(garden, avatar_attachment_id=None)
+    _released_in_every_way(db, garden, pictures)
+    if way == "hidden":
+        _level(garden, "p1", "internal")
+    else:
+        garden.call("POST", "p1", "/status", status=way)
+        garden.call("POST", "p1", "/status", status="active")
+    _level(garden, "p1", "public")
+    assert len(_listed(db)) == 4
+
+
+@pytest.mark.parametrize("fails", ["the events", "the profile", "the log"])
+def test_a_deletion_that_fails_changes_neither_the_profile_nor_the_releases(
+    db, garden, pictures, monkeypatch, fails
+) -> None:
+    _share(garden, avatar_attachment_id=None)
+    _released_in_every_way(db, garden, pictures)
+    before = {name: sorted(map(str, db.collection(name).all())) for name in (col.PLANT_IDENTITIES, col.PLANT_EVENTS)}
+    with monkeypatch.context() as broken:
+        if fails == "the events":
+            broken.setattr(plant_identity_lifecycle, "_TAKE_BACK_RELEASES", "FOR e IN @@events UPDATE nonsense")
+        elif fails == "the profile":
+            broken.setattr(TransactionCollection, "replace", _away)
+        else:
+            broken.setattr(plant_identity_lifecycle, "write_audit", _away)
+        with pytest.raises(Exception):  # noqa: B017, PT011 - whatever it was: nothing may have changed
+            service_over(db, public=True)._repo.change(
+                "p1",
+                lambda row: PlantIdentityEngine.tombstone(row.identity, now=datetime.now(UTC)),
+                tenant_key=A,
+                actor_key="me",
+            )
+    assert {name: sorted(map(str, db.collection(name).all())) for name in before} == before
+    assert len(_listed(db)) == 4
+
+
+def test_a_photo_recorded_while_the_profile_is_deleted_is_not_for_the_next_one(db, garden, monkeypatch) -> None:
+    """The recorder asked whether the profile is shared, the profile went, then the recorder wrote."""
+    _share(garden)
+    asks = ArangoPlantEventRepository._release_own_actions
+
+    def asks_and_then_it_is_gone(self, rows, until) -> None:
+        asks(self, rows, until)
+        _delete(garden)
+
+    with monkeypatch.context() as late, signed_in():
+        late.setattr(ArangoPlantEventRepository, "_release_own_actions", asks_and_then_it_is_gone)
+        entry = _milestone(db)
+    assert _of_source(db, entry)["released_by_own_action"], "the case the time of the record is for"
+    _share_again(db, garden, was_blocked=False)
+    assert _listed(db, "lisa") == []
+
+
+def test_with_the_plant_its_events_go_too(db, garden) -> None:
+    """Nothing is left that a profile could show."""
+    _share(garden)
+    _event(db, "e1")
+    garden.event("PATCH", "p1", "e1", visibility="public")
+    assert ArangoPlantInstanceRepository(db).delete("p1")
+    assert db.collection(col.PLANT_EVENTS).count() == 0

@@ -1282,7 +1282,7 @@ The check can be wrong and misses some things; read your texts once more yoursel
 
 If somebody changes the name of your own species or cultivar while the profile is visible, and the new name raises a hint, it is missing on the page until you confirm it.
 
-When you remove the plant from the garden, its profile is archived. When you delete the plant or the profile, only the blocked address remains.
+When you remove the plant from the garden, its profile is archived. When you delete the plant or the profile, only the blocked address remains. All releases of single events end with the profile: a new profile of the same plant shows none of them until you release them again.
 
 In light mode nobody signs in. There the typed address (`confirm_slug`) is enough to delete, because there is no sign-in you could confirm.
 

@@ -407,6 +407,10 @@ _INTENTIONAL_PERSISTING_READS: dict[str, tuple[str, frozenset[str]]] = {
                 # ``self._update_doc`` of the base class.
                 "txn.collection(col.SOCIAL_AUDIT_EVENTS).insert() in "
                 "app.data_access.arango.plant_identity_lifecycle::write_audit",
+                # REQ-055 PS-PI-019 (F-44) — the same path, and not on this route's way either: a profile that ends
+                # takes back what was released of its plant's events.
+                "module-level query write _TAKE_BACK_RELEASES in "
+                "app.data_access.arango.plant_identity_lifecycle::_take_back_releases",
             }
         ),
     ),

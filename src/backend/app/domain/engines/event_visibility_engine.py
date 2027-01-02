@@ -9,8 +9,9 @@ from __future__ import annotations
 from collections.abc import Collection
 
 from app.common.enums import EventMode, EventVisibility, ReminderType, TaskCategory
-from app.domain.models.event_policy import EventPolicy
+from app.domain.models.event_policy import DEFAULT_POLICY, EventPolicy
 from app.domain.models.plant_event import PlantEvent, is_photo_or_milestone
+from app.domain.models.plant_identity import PlantIdentity
 from app.domain.models.privacy import ANONYMIZED_MARKER
 from app.domain.models.public_projection import EventTexts
 
@@ -25,28 +26,38 @@ _NAMES = ("pest_name", "label")
 
 class EventVisibilityEngine:
     @classmethod
-    def level(cls, event: PlantEvent, policy: EventPolicy) -> EventVisibility:
-        """The level of the event itself. What applies is never above the level of the profile (PS-PRI-001)."""
+    def level(cls, event: PlantEvent, identity: PlantIdentity | None) -> EventVisibility:
+        """The level of the event itself, by the rules of its plant's profile; without one the default ones.
+
+        What applies is never above the level of the profile (PS-PRI-001).
+        """
         if event.visibility_set_by_hand:
             return event.visibility
         if event.never_posts:
             return EventVisibility.INTERNAL
-        is_told = cls._appears_at_once(event, policy) or policy.rules[event.event_type].mode is EventMode.AUTO
+        policy = identity.event_policy if identity is not None else DEFAULT_POLICY
+        is_told = cls._appears_at_once(event, identity) or policy.rules[event.event_type].mode is EventMode.AUTO
         return EventVisibility.PUBLIC if is_told else EventVisibility.INTERNAL
 
     @staticmethod
-    def _appears_at_once(event: PlantEvent, policy: EventPolicy) -> bool:
-        """An account that is erased consents to nothing any more: its photo follows the rule of its kind."""
+    def _appears_at_once(event: PlantEvent, identity: PlantIdentity | None) -> bool:
+        """An account that is erased consents to nothing any more: its photo follows the rule of its kind.
+
+        And whoever recorded it meant the profile there was then, not one that came later (PS-PI-019). Deleting a
+        profile takes these releases back; the comparison also holds for an event recorded at that very moment.
+        """
+        if identity is None or identity.created_at is None or event.recorded_at < identity.created_at:
+            return False
         return (
-            policy.show_own_actions_immediately
+            identity.event_policy.show_own_actions_immediately
             and event.released_by_own_action
             and event.actor.user_key != ANONYMIZED_MARKER
             and is_photo_or_milestone(event.event_type, event.payload)
         )
 
     @classmethod
-    def at_its_level(cls, event: PlantEvent, policy: EventPolicy) -> PlantEvent:
-        return event.model_copy(update={"visibility": cls.level(event, policy)})
+    def at_its_level(cls, event: PlantEvent, identity: PlantIdentity | None) -> PlantEvent:
+        return event.model_copy(update={"visibility": cls.level(event, identity)})
 
     @staticmethod
     def released(event: PlantEvent, policy: EventPolicy) -> frozenset[str]:

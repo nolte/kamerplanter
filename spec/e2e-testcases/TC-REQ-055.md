@@ -1561,6 +1561,33 @@ sind je Fall frisch zu erzeugen.
 
 ---
 
+### TC-055-050: Ein gelöschtes Profil nimmt seine Freigaben mit
+
+**Requirement**: REQ-055 §9.5 — PS-PI-019 (F-44)
+**PS-ACC**: PS-ACC-016
+**Gerät**: Desktop
+**Priority**: High
+**Category**: Zustandswechsel / Datenschutz
+
+**Preconditions**:
+- Leitung ist angemeldet; das geteilte Profil der Pflanze zeigt ein eigenes Foto und ein einzeln freigegebenes Ereignis
+
+**Testschritte**:
+1. Das Profil löschen
+2. Für dieselbe Pflanze ein neues Profil anlegen und teilen
+3. Den neuen Link in einem Fenster ohne Anmeldung öffnen
+4. Einen Meilenstein eintragen und neu laden
+
+**Erwartete Ergebnisse**:
+- Schritt 3: Kein früheres Ereignis und kein Foto daraus ist zu sehen
+- Schritt 4: Der neue Meilenstein erscheint, die früheren Ereignisse weiterhin nicht
+
+**Nachbedingungen**: Das neue Profil ist geteilt und zeigt nur den Meilenstein
+
+**Tags**: [req055, ps-pi-019, ps-acc-016, loeschen, desktop]
+
+---
+
 ## Abdeckungs-Matrix
 
 | PS-ACC / PS-UX | Kriterium (Kurzform) | Testfälle |
@@ -1575,7 +1602,7 @@ sind je Fall frisch zu erzeugen.
 | PS-ACC-008 | Rollen (sichtbarer Teil: Gärtnerin ohne Löschen) | TC-055-020 |
 | PS-ACC-009 | Cannabis-Sperre | TC-055-021 |
 | PS-ACC-010 | Verlauf (sichtbarer Teil) | TC-055-006 |
-| PS-ACC-016 | Link-Reichweite, intern = nicht gefunden; Stufe je Ereignis | TC-055-009, TC-055-011, TC-055-048 |
+| PS-ACC-016 | Link-Reichweite, intern = nicht gefunden; Stufe je Ereignis | TC-055-009, TC-055-011, TC-055-048, TC-055-050 |
 | PS-ACC-020 | Gleich erzählen | TC-055-029, TC-055-031 |
 | PS-ACC-021 | Erst fragen / Freigabe | TC-055-030 |
 | PS-ACC-022 | Wochenrückblick | TC-055-008, TC-055-032 |

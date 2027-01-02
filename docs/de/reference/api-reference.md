@@ -1282,7 +1282,7 @@ Die Prüfung kann sich irren und übersieht manches; lies deine Texte selbst noc
 
 Ändert jemand den Namen deiner eigenen Art oder Sorte, während das Profil sichtbar ist, und löst der neue Name einen Hinweis aus, fehlt er auf der Seite, bis du ihn bestätigst.
 
-Entfernst du die Pflanze aus dem Garten, wird ihr Profil archiviert. Löschst du die Pflanze oder das Profil, bleibt nur die gesperrte Adresse.
+Entfernst du die Pflanze aus dem Garten, wird ihr Profil archiviert. Löschst du die Pflanze oder das Profil, bleibt nur die gesperrte Adresse. Alle Freigaben einzelner Ereignisse enden mit dem Profil: Ein neues Profil derselben Pflanze zeigt nichts davon, bis du es erneut freigibst.
 
 Im Light-Modus meldet sich niemand an. Dort genügt zum Löschen die eingetippte Adresse (`confirm_slug`), weil es keine Anmeldung gibt, die du bestätigen könntest.
 

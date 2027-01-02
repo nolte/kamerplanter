@@ -52,6 +52,7 @@ def _row(key: str) -> TimelineRow:
         key=key,
         event_type=PlantEventType.WATERED,
         occurred_at=AT,
+        recorded_at=AT,
         origin=EventOrigin.USER,
         actor=PlantEventActor(kind=EventActorKind.USER, user_key="secret-account"),
         source_ref=PlantEventSource(collection="watering_logs", key="w1"),
