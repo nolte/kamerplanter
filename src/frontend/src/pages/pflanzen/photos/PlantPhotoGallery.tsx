@@ -33,8 +33,11 @@ import {
   setCoverPhoto,
   deletePlantPhoto,
   type PlantPhoto,
+  type UploadedPlantPhoto,
 } from '@/api/endpoints/plantPhotos';
 import PlantPhotoUploadDialog from '@/components/photos/PlantPhotoUploadDialog';
+import ProfilePhotoNotice from '../profile/ProfilePhotoNotice';
+import { usePhotoOnProfile } from '../profile/usePhotoOnProfile';
 import PlantPhotoLightbox from './PlantPhotoLightbox';
 import PlantPhotoEditDialog from './PlantPhotoEditDialog';
 import PlantPhotoAssessDialog from './PlantPhotoAssessDialog';
@@ -120,10 +123,16 @@ export default function PlantPhotoGallery({
     load();
   }, [load]);
 
-  const handleUploaded = useCallback(() => {
-    load();
-    onCoverChange?.();
-  }, [load, onCoverChange]);
+  const onProfile = usePhotoOnProfile(plantInstanceKey);
+  const { report } = onProfile;
+  const handleUploaded = useCallback(
+    (photo?: UploadedPlantPhoto) => {
+      load();
+      onCoverChange?.();
+      if (photo) void report(photo);
+    },
+    [load, onCoverChange, report],
+  );
 
   const handleSetCover = useCallback(
     async (photo: PlantPhoto) => {
@@ -212,10 +221,19 @@ export default function PlantPhotoGallery({
     [canWrite, t],
   );
 
-  if (loading) return <LoadingSkeleton variant="card" />;
-  if (error) return <ErrorDisplay error={error} onRetry={load} />;
+  // There before the gallery is read again after an upload: only then is it read out.
+  const profileNotice = <ProfilePhotoNotice state={onProfile} />;
+  if (loading || error)
+    return (
+      <>
+        {profileNotice}
+        {error ? <ErrorDisplay error={error} onRetry={load} /> : <LoadingSkeleton variant="card" />}
+      </>
+    );
 
   return (
+    <>
+    {profileNotice}
     <Box data-testid="plant-photo-gallery">
       {/* Section heading + intro (UI-NFR-008 R-038) */}
       <Box
@@ -541,5 +559,6 @@ export default function PlantPhotoGallery({
         onCancel={() => setDeleteTarget(null)}
       />
     </Box>
+    </>
   );
 }

@@ -103,6 +103,9 @@ services:
       SOCIAL_PUBLIC_MEDIA_RATE_LIMIT: "6000/minute"
       # Reports: 5 a day for each sender, and every browser of the suite, every rerun and every worker is one.
       RATE_LIMIT_PROFILE_REPORT: "50/day"
+      # REQ-055: creating and changing a profile, and its photo on it, per account. The suite is one account with about
+      # 75 changes a run, so a rerun within the hour spends the rest; ten times the production 120/hour.
+      RATE_LIMIT_IDENTITY_CHANGES: "1200/hour"
       # Off in light mode unless the operator switches it on. The report link needs an address and a mail adapter that
       # delivers; the port is closed, so the mail itself goes nowhere. Light mode sends no account mails.
       SOCIAL_PUBLIC_PROFILES_ENABLED: "true"
@@ -387,6 +390,8 @@ services:
       # page is its shell and its data, its pictures count apart; ten times the production limits.
       SOCIAL_PUBLIC_RATE_LIMIT: "600/minute"
       SOCIAL_PUBLIC_MEDIA_RATE_LIMIT: "6000/minute"
+      # Changes of a profile, per account; see the light backend for the reason. Ten times the production 120/hour.
+      RATE_LIMIT_IDENTITY_CHANGES: "1200/hour"
       COOKIE_SECURE: "false"
       # Both limits are per **client IP** and sized for production, where one
       # address is roughly one human. This harness violates that assumption by

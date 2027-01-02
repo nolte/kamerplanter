@@ -1,4 +1,4 @@
-"""Page object for the "Verlauf" tab of a plant (REQ-055 §10, F-27)."""
+"""Page object for the "Verlauf" tab of a plant (REQ-055 §10, F-27, F-45)."""
 
 from __future__ import annotations
 
@@ -20,6 +20,7 @@ class PlantTimelinePage(BasePage):
     ITEMS = (By.CSS_SELECTOR, "[data-testid^='timeline-item-']")
     END = (By.CSS_SELECTOR, "[data-testid='timeline-end']")
     VISIBILITY_DIALOG = (By.CSS_SELECTOR, "[data-testid='event-visibility-dialog']")
+    COMPARISON = (By.CSS_SELECTOR, "[data-testid='identity-before-after']")
     TOOLTIP = (By.CSS_SELECTOR, "[role='tooltip']")
 
     def open(self, plant_key: str) -> PlantTimelinePage:
@@ -101,6 +102,25 @@ class PlantTimelinePage(BasePage):
         self.poll().until(EC.invisibility_of_element_located(self.TOOLTIP))
         ActionChains(self.driver).move_to_element(element).perform()
         return self.wait_for_element_visible(self.TOOLTIP).text
+
+    def compared_photos(self) -> list[tuple[str, str]]:
+        """Caption and description of the two photos above the history, the older one first (F-45)."""
+        photos = (By.CSS_SELECTOR, f"{self.COMPARISON[1]} figure img")
+        self.poll(20).until(
+            lambda d: len(d.find_elements(*photos)) == 2, "the two photos do not appear"
+        )
+        return [
+            (
+                figure.find_element(By.TAG_NAME, "figcaption").text,
+                figure.find_element(By.TAG_NAME, "img").get_attribute("alt") or "",
+            )
+            for figure in self.wait_for_element_visible(self.COMPARISON).find_elements(
+                By.TAG_NAME, "figure"
+            )
+        ]
+
+    def wait_for_no_comparison(self) -> None:
+        self.wait_for_element_hidden(self.COMPARISON)
 
     def filter_by(self, event_type: str, expected_keys: list[str]) -> None:
         """Press the filter of *event_type* and wait until exactly *expected_keys* are listed."""

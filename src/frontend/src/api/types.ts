@@ -8445,6 +8445,26 @@ export interface PublicPlant {
   can_report: boolean;
   shows_footer: boolean;
   profile: PublicPlantProfile;
+  /** Of the last whole year. Missing: not switched on, or nothing to tell. */
+  year_review?: PlantYearReview;
+  /** Missing: not switched on, or no two photos of different days. */
+  before_after?: { before: PublicComparedPhoto; after: PublicComparedPhoto };
+}
+
+/** What happened to a plant in one year, as numbers and nothing else. */
+export interface PlantYearReview {
+  year: number;
+  watering_count: number;
+  new_leaf_count: number;
+  photo_count: number;
+}
+
+export interface PublicComparedPhoto {
+  /** `2024`, `2024-03` or `2024-03-14`. */
+  occurred_on: string;
+  url: string;
+  thumbnail_url: string;
+  alt_text: string;
 }
 
 /** What a public event says besides its sentence. `null`: nothing, or not released. */
@@ -8570,6 +8590,8 @@ export interface PlantIdentityFields {
   language: string;
   personality_preset: PersonalityPreset;
   og_preview_enabled: boolean;
+  show_year_review: boolean;
+  show_before_after: boolean;
 }
 
 export interface PlantIdentity extends PlantIdentityFields {
@@ -8609,6 +8631,36 @@ export interface PlantIdentityPreview {
   member_header_url: string | null;
   /** Names the garden gave its species or cultivar, left out until somebody answers for them. */
   withheld_names: string[];
+  /** The description a new photo of the plant gets. */
+  photo_alt_text: string | null;
+}
+
+/** How often a profile was looked at; nothing about who did. */
+export interface PlantProfileViews {
+  total: number;
+  days: { day: string; count: number }[];
+}
+
+export interface PlantYearReviewAnswer {
+  year: number;
+  is_running: boolean;
+  /** The only year other people can see: the last whole one. */
+  public_year: number;
+  /** `null`: nothing happened, or the profile rests. */
+  review: PlantYearReview | null;
+}
+
+export interface ComparedPhoto {
+  /** `2024`, `2024-03` or `2024-03-14`. */
+  occurred_on: string;
+  alt_text: string;
+  member_photo_url: string;
+}
+
+/** The oldest and the newest photo on the profile. */
+export interface PhotoPair {
+  before: ComparedPhoto;
+  after: ComparedPhoto;
 }
 
 export interface PlantIdentityEventPreview {

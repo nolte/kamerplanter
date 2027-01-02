@@ -10,6 +10,7 @@ from app.domain.models.plant_event import EventPlan
 from app.domain.models.plant_event_backfill import BackfillResult, PlantHistory, Recall
 from app.domain.models.plant_identity import IdentityRow
 from app.domain.models.plant_timeline import EventRelease, ProfileEvents, TimelineCursor, TimelineFilter, TimelineRow
+from app.domain.models.public_projection import YearMoments
 
 
 class IPlantEventRepository(ABC):
@@ -95,6 +96,21 @@ class IPlantEventRepository(ABC):
 
         Whether one is shown is decided by the engines. ``attachment_id``: only events with this photo.
         """
+
+    @abstractmethod
+    def get_event_of_photo(self, attachment_id: str, *, plant_key: str, tenant_key: str) -> TimelineRow | None:
+        """The event of a photo in the gallery of the plant; ``None`` as :meth:`get_event`, and while it has none."""
+
+    @abstractmethod
+    def timezone_of_plant(self, plant_key: str, *, tenant_key: str) -> str:
+        """The time zone of the garden the plant stands in, else UTC."""
+
+    @abstractmethod
+    def moments_around(
+        self, year: int, plant_key: str, *, tenant_key: str, event_types: Collection[PlantEventType]
+    ) -> YearMoments:
+        """When something of ``event_types`` happened to the plant in ``year`` and a day on either side, hidden events
+        left out. Whether a moment is in the year is decided in the time zone of the garden, by the caller."""
 
     @abstractmethod
     def titles_of_entries(self, keys: Collection[str], *, plant_key: str, tenant_key: str) -> dict[str, str]:

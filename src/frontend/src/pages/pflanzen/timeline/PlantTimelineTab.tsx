@@ -13,7 +13,7 @@ import EmptyState from '@/components/common/EmptyState';
 import ErrorDisplay from '@/components/common/ErrorDisplay';
 import LoadingSkeleton from '@/components/common/LoadingSkeleton';
 import { errorKey } from '@/api/errors';
-import { getPlantIdentity } from '@/api/endpoints/plantIdentity';
+import { getPlantBeforeAfter, getPlantIdentity } from '@/api/endpoints/plantIdentity';
 import { listPlantTimeline } from '@/api/endpoints/plantTimeline';
 import type { PlantIdentity, PlantTimelineEvent } from '@/api/types';
 import { useAbortableLoad } from '@/hooks/useAbortableLoad';
@@ -21,12 +21,17 @@ import { useApiError } from '@/hooks/useApiError';
 import { useTenantPermissions } from '@/hooks/useTenantPermissions';
 import DiaryEntryDialog from '../diary/DiaryEntryDialog';
 import { isProfileMissing } from '../profile/profileErrors';
+import { useProfilePart } from '../profile/useProfilePart';
 import EventVisibilityDialog from './EventVisibilityDialog';
 import TimelineBackfill from './TimelineBackfill';
+import TimelineComparison from './TimelineComparison';
 import TimelineFilters from './TimelineFilters';
 import TimelineItem from './TimelineItem';
 import { groupEvents } from './timelineEvents';
 import { hasFilters, isRangeInvalid, NO_TIMELINE_FILTERS, timelineParams } from './timelineFilterState';
+
+/** How long the history waits for the two photos above it; after that it goes without them. */
+const COMPARISON_TIMEOUT_MS = 4000;
 
 interface PlantTimelineTabProps {
   plantInstanceKey: string;
@@ -60,7 +65,9 @@ export default function PlantTimelineTab({ plantInstanceKey, readOnly = false }:
   // Who may see an event matters only once the plant has a profile; to those who read, the event says enough.
   const beginProfile = useAbortableLoad();
   const [profile, setProfile] = useState<PlantIdentity | 'none' | 'failed' | null>(null);
-  const [choosing, setChoosing] = useState<PlantTimelineEvent | null>(null);
+  const [choosing, setChoosing] = useState<{ event: PlantTimelineEvent; isDone: boolean } | null>(
+    null,
+  );
   const loadProfile = useCallback(async () => {
     if (!canEdit) return;
     const ticket = beginProfile();
@@ -121,11 +128,28 @@ export default function PlantTimelineTab({ plantInstanceKey, readOnly = false }:
     }
   };
 
-  const replaceEvent = useCallback(
-    (read: PlantTimelineEvent) =>
-      setEvents((shown) => shown.map((event) => (event.key === read.key ? read : event))),
-    [],
+  /** Counts what may have changed which photos the profile shows. */
+  const [changes, setChanges] = useState(0);
+  const replaceEvent = useCallback((read: PlantTimelineEvent, isSeenDifferently: boolean) => {
+    setEvents((shown) => shown.map((event) => (event.key === read.key ? read : event)));
+    if (isSeenDifferently) setChanges((count) => count + 1);
+  }, []);
+  /**
+   * PS-UX-018 — then and now stands above the list, so the list must not be there before it: it would move away under
+   * somebody's finger. After a choice the dialog covers the page until the photos are right. Nothing is said when they
+   * cannot be read: nobody came here for them.
+   */
+  const readPair = useCallback(
+    (signal: AbortSignal) =>
+      getPlantBeforeAfter(plantInstanceKey, signal, { timeout: COMPARISON_TIMEOUT_MS }),
+    [plantInstanceKey],
   );
+  const { data: pair, isPending: isPairPending } = useProfilePart(readPair, {
+    version: String(changes),
+  });
+  const asksWho = choosing !== null && (!choosing.isDone || isPairPending);
+  const isListPending = loading || (isPairPending && !asksWho && error === null);
+
   const headingRef = useRef<HTMLHeadingElement>(null);
   /** Counts the times the list was read again after a choice: the row the focus came from may be gone. */
   const [rereads, setRereads] = useState(0);
@@ -144,6 +168,8 @@ export default function PlantTimelineTab({ plantInstanceKey, readOnly = false }:
   }, [nextCursor, loading]);
 
   const reload = () => {
+    setChoosing(null);
+    setChanges((count) => count + 1);
     // A filter could hide the entry just written.
     if (hasFilters(filters)) setFilters(NO_TIMELINE_FILTERS);
     else void load();
@@ -217,13 +243,15 @@ export default function PlantTimelineTab({ plantInstanceKey, readOnly = false }:
 
       <TimelineFilters value={filters} onChange={setFilters} />
 
+      {pair && <TimelineComparison pair={pair} />}
+
       <Box role="status" sx={visuallyHidden} data-testid="timeline-live-region">
-        {!loading && !error && events.length > 0
+        {!isListPending && !error && events.length > 0
           ? t('pages.plantTimeline.loaded', { count: events.length })
           : ''}
       </Box>
 
-      {loading ? (
+      {isListPending ? (
         <LoadingSkeleton variant="card" />
       ) : error ? (
         <ErrorDisplay error={error} onRetry={load} />
@@ -241,7 +269,9 @@ export default function PlantTimelineTab({ plantInstanceKey, readOnly = false }:
               <TimelineItem
                 key={group.events[0].key}
                 group={group}
-                onChoose={identity ? setChoosing : undefined}
+                onChoose={
+                  identity ? (event) => setChoosing({ event, isDone: false }) : undefined
+                }
               />
             ))}
           </Box>
@@ -271,15 +301,19 @@ export default function PlantTimelineTab({ plantInstanceKey, readOnly = false }:
         </>
       )}
 
-      {choosing && identity && (
+      {asksWho && identity && (
         <EventVisibilityDialog
           plantInstanceKey={plantInstanceKey}
-          event={choosing}
+          event={choosing.event}
           identity={identity}
-          onClose={() => setChoosing(null)}
+          onClose={(isSaved) =>
+            setChoosing((open) => (open && isSaved ? { ...open, isDone: true } : null))
+          }
           onRead={replaceEvent}
           onOutdated={() => {
+            setChoosing(null);
             setRereads((count) => count + 1);
+            setChanges((count) => count + 1);
             void loadProfile();
             void load();
           }}

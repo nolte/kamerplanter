@@ -9985,6 +9985,66 @@
         "changedMeanwhile": "The profile has been changed or deleted in the meantime. This is the current state.",
         "limit": "No more profiles are possible in this garden.",
         "tooMany": "Those were many changes at once. Wait a moment and try again."
+      },
+      "extras": {
+        "views": {
+          "title": "Views",
+          "count_one": "Your profile was viewed {{count}} time.",
+          "count_other": "Your profile was viewed {{count}} times.",
+          "none": "Your profile has not been viewed yet.",
+          "help": "Visits from your garden count too, including your own. The preview of a link in WhatsApp and other messengers does not count. Nothing is stored about the visitors.",
+          "resting": "While the profile rests, nothing is added."
+        },
+        "yearReview": {
+          "last": "Last whole year",
+          "running": "This year so far",
+          "none": "There is nothing to tell yet. As soon as you water, record a new leaf or take a photo, it counts here.",
+          "on": "On the profile others see the sentence about the last whole year, {{year}}. The running year stays in your garden.",
+          "onUnseen": "As soon as others may see the profile, it shows the sentence about the last whole year, {{year}}. The running year stays in your garden.",
+          "onEmpty": "The profile shows only the last whole year, and nothing was recorded for {{year}}. So others do not see a review yet. The running year stays in your garden.",
+          "off": "Others see none of this. Switched on, the profile shows only the last whole year, {{year}}. The running year stays in your garden."
+        },
+        "comparison": {
+          "intro": "The oldest and the newest photo that can be seen on the profile.",
+          "none": "The comparison needs two photos of different days that can be seen on the profile.",
+          "noneUnseen": "Photos that others see on the profile are compared. As long as the profile stays in your garden, there is no comparison yet.",
+          "on": "On the profile others see the two photos side by side, each with its day.",
+          "onEmpty": "As soon as there are two such photos, others see them side by side on the profile.",
+          "off": "Others do not see the comparison. The photos themselves stay in the history on the profile."
+        },
+        "show": "Show on the profile",
+        "resting": "The profile is paused, blocked or an archive. Until that ends there is no year in review and no comparison of photos.",
+        "failed": "This could not be loaded right now.",
+        "notChanged": "Nothing has changed on the profile. Change the texts here and then switch it again."
+      },
+      "photo": {
+        "action": "Photo for the profile",
+        "actionHelp": "{{name}} has a profile, a page of its own to show around. Take a photo for it.",
+        "show": "Show",
+        "takeOff": "Do not show on the profile",
+        "before": {
+          "public": "The profile is public: everybody on the internet can then see this photo.",
+          "unlisted": "Whoever may see the profile then sees this photo too.",
+          "internal": "At the moment only your garden sees the profile, and so this photo. If you share the profile later, others may see it.",
+          "resting": "The photo goes to the gallery. It does not appear on the profile now, because the profile is paused, blocked or an archive.",
+          "check": "Check first: does it show windows, signs or people?"
+        },
+        "altText": "Description for everybody who cannot see the picture: “{{text}}”. It is made from the name on the profile and the kind of plant.",
+        "queued": "The photo is saved on the device. It is sent as soon as you are online. The history then shows whether it is on the profile.",
+        "shown": "The photo is now on the profile of this plant too. That is a page of its own: whoever may see it also sees the photo.",
+        "hidden": "The photo can only be seen in your garden, not on the profile of this plant. Would you like to show it there?",
+        "unseen": "The photo is in the gallery. At the moment only your garden sees the profile of this plant.",
+        "resting": "The photo is in the gallery. It cannot be seen on the profile right now, because the profile is paused, blocked or an archive.",
+        "date": "The photo is in the gallery. It is missing on the profile, because its day would reveal what the profile does not show: since when the plant has been here or how long it lived.",
+        "unknown": "The photo is in the gallery. The history will show in a moment whether it is on the profile too.",
+        "unchecked": "The photo is in the gallery. We could not check just now whether it is also on a profile of this plant.",
+        "gone": "The photo is in the gallery. It is not shown, because this plant no longer has a profile.",
+        "toProfile": "Go to the profile",
+        "toTimeline": "Go to the history",
+        "notSaved": "There was no clear answer, so we had a look: this is what is saved now.",
+        "noAnswer": "We do not know whether this was saved. Try again once the connection is back.",
+        "conflict": "Nothing was saved, because something changed just now. Please try again.",
+        "textsFirst": "Nothing was saved. You change the picture text in the “Photos” tab."
       }
     }
   },

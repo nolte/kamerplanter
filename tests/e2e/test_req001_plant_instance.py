@@ -205,10 +205,9 @@ class TestPlantInstanceCreateDialog:
         duplicated (many-to-one is expected, see the module's docstring
         traceability check).
         Selects the first available species via the autocomplete, enters a
-        unique plant name, and verifies the new entry appears in the list.
+        unique plant name, and verifies the new entry is found in the list by its instance id.
         """
         plant_list.open()
-        initial_count = plant_list.get_row_count()
         screenshot(
             "TC-REQ-001-PI-005_before-create",
             "Plant list before creating",
@@ -252,16 +251,21 @@ class TestPlantInstanceCreateDialog:
         # mutation, where it may never appear at all.
         plant_list.wait_for_create_dialog_closed()
         plant_list.open()
+
+        # The row is looked for by its own id: the table shows 25 rows a page, so a
+        # count stands still once the shared tenant holds that many, and it also
+        # rises for a plant another worker created meanwhile.
+        plant_list.search(instance_id)
+        plant_list.wait_for_search_applied(instance_id, what="plant instance list")
+        plant_list.wait_for_row_identity(
+            0,
+            PlantInstanceListPage.INSTANCE_ID_COLUMN_ID,
+            instance_id,
+            rows_locator=PlantInstanceListPage.TABLE_ROWS,
+        )
         screenshot(
             "TC-REQ-001-PI-005_after-create",
             "Plant list after creation",
-        )
-
-        final_count = plant_list.get_row_count()
-        names = plant_list.get_first_column_texts()
-        assert final_count > initial_count or unique_name in names, (
-            f"TC-REQ-001-PI-005 FAIL: Expected new plant '{unique_name}' to appear. "
-            f"Initial: {initial_count}, final: {final_count}, names: {names}"
         )
 
     @pytest.mark.core_crud

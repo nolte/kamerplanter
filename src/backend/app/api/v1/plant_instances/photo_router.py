@@ -33,17 +33,20 @@ from app.api.v1.auth.router import limiter, user_rate_limit_key
 from app.api.v1.plant_instances.photo_schemas import (
     AssessmentAdapterResponse,
     AssessmentAdaptersResponse,
+    PhotoProfileEventResponse,
     PlantPhotoAssessRequest,
     PlantPhotoListResponse,
     PlantPhotoMetadataUpdate,
     PlantPhotoResponse,
     QualityAssessmentResponse,
     QualitySuggestionResponse,
+    UploadedPlantPhotoResponse,
 )
 from app.common.dependencies import (
     get_attachment_service,
     get_identification_service,
     get_plant_photo_service,
+    get_plant_profile_event_service,
 )
 from app.common.enums import AttachmentCategory
 from app.common.exceptions import FileTooLargeError, InvalidFileTypeError
@@ -56,10 +59,12 @@ from app.domain.engines.storage.thumbnail_generator import THUMBNAIL_SIZES, can_
 from app.domain.interfaces.attachment_repository import UNSET
 from app.domain.models.attachment import Attachment, QualityAssessment
 from app.domain.models.plant_instance import PlantInstance
+from app.domain.models.plant_timeline import EventStanding
 from app.domain.models.tenant_context import TenantContext
 from app.domain.services.attachment_service import AttachmentService
 from app.domain.services.identification_service import IdentificationService
 from app.domain.services.plant_photo_service import PlantPhotoService
+from app.domain.services.plant_profile_event_service import PlantProfileEventService
 
 logger = structlog.get_logger()
 
@@ -123,10 +128,10 @@ def _resolved_cover(cover_photo_ref: str | None, photo_ids: list[str]) -> str | 
 
 @router.post(
     "",
-    response_model=PlantPhotoResponse,
+    response_model=UploadedPlantPhotoResponse,
     status_code=201,
     responses={
-        200: {"model": PlantPhotoResponse, "description": "A replay: `client_event_id` names a stored photo."},
+        200: {"model": UploadedPlantPhotoResponse, "description": "A replay: `client_event_id` names a stored photo."},
         404: {"description": "`client_event.deleted`: the record this `client_event_id` created was deleted since."},
         409: {"description": "`client_event.payload_mismatch`: the `client_event_id` names another upload."},
     },
@@ -147,13 +152,16 @@ async def upload_plant_photo(
     ctx: TenantContext = Depends(require_attachment_permission(Action.CREATE)),
     photo_service: PlantPhotoService = Depends(get_plant_photo_service),
     attachment_service: AttachmentService = Depends(get_attachment_service),
-) -> PlantPhotoResponse:
+    profile_events: PlantProfileEventService = Depends(get_plant_profile_event_service),
+) -> UploadedPlantPhotoResponse:
     """Upload a gallery photo and link it to the plant instance (REQ-034 §7).
 
     The per-instance quota (``STORAGE_MAX_PHOTOS_PER_INSTANCE``) is enforced
     *before* any bytes are written (AC-15), so a rejected upload never leaves
     orphan storage objects. A replay (``client_event_id``) is answered before the
     quota: it writes nothing new, it only completes the link of its photo.
+
+    ``profile_event`` says whether the photo is on the shared profile of the plant now (REQ-055 PS-UX-031).
     """
     mime_type = (file.content_type or "").lower().strip()
     if not mime_type:
@@ -191,7 +199,18 @@ async def upload_plant_photo(
     if outcome.created and isinstance(plant, PlantInstance):
         _maybe_feed_reference(attachment.key or "", key, plant.species_key, ctx)
 
-    return _photo_response(attachment, ctx.tenant_slug, is_cover=linked.cover_photo_ref == attachment.key)
+    photo = _photo_response(attachment, ctx.tenant_slug, is_cover=linked.cover_photo_ref == attachment.key)
+    told = profile_events.standing_of_photo(key, photo.attachment_id, tenant_key=ctx.tenant_key)
+    return UploadedPlantPhotoResponse(**dict(photo), profile_event=_profile_event(*told) if told else None)
+
+
+def _profile_event(event_key: str, standing: EventStanding) -> PhotoProfileEventResponse:
+    return PhotoProfileEventResponse(
+        event_key=event_key,
+        visibility=standing.visibility,
+        effective_visibility=standing.effective,
+        hidden_because=standing.hidden_because,
+    )
 
 
 def _maybe_feed_reference(

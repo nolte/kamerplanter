@@ -80,6 +80,39 @@ Einen einzelnen Eintrag zeigst oder verbirgst du im [Verlauf](plant-timeline.md#
 
 ---
 
+## Foto zum Profil {#foto-zum-profil}
+
+Hat eine Pflanze ein Profil, steht auf ihrer Seite im ersten Tab der Knopf **Foto zum Profil**. Damit bringst du ein neues Foto in wenigen Sekunden auf das Profil: <!-- REQ-055 PS-UX-031, F-45 -->
+
+1. Tippe auf **Foto zum Profil**. Auf dem Smartphone öffnet sich die Kamera, am Computer wählst du eine Datei.
+2. Sieh dir das Foto an: Sind Fenster, Schilder oder Personen darauf? Darunter steht, wer es dann sehen kann: jeder im Internet, wer das Profil sehen darf, oder nur dein Garten. Dort steht auch die Beschreibung für alle, die das Bild nicht sehen können. Kamerplanter bildet sie aus dem Namen auf dem Profil und der Pflanzenart.
+3. Tippe auf **Zeigen**.
+
+Danach sagt dir die Seite, ob das Foto auf dem Profil steht. **Zeigen** gibt nur dieses eine Foto frei, auch wenn **Neue eigene Fotos und Meilensteine sofort zeigen** ausgeschaltet ist. Sieht zurzeit nur dein Garten das Profil oder ist es pausiert, gesperrt oder ein Archiv, landet das Foto in der Galerie, und die Seite nennt den Grund. Kann Kamerplanter das Profil gerade nicht abrufen, steht auch das dort; mit **Erneut versuchen** geht es weiter.
+
+Auch wenn du ein Foto in der [Pflanzenfoto-Galerie](plant-photos.md) hinzufügst, steht dort, ob es auf dem Profil ist. Mit **Nicht auf dem Profil zeigen** nimmst du es wieder herunter, mit **Zeigen** gibst du es frei. Pflanzen ohne Profil sehen davon nichts.
+
+!!! note "Ohne Internet"
+    Lässt dein Browser es zu, bleibt das Foto auf dem Gerät und wird übertragen, sobald du wieder online bist. Ob es dann auf dem Profil steht, richtet sich nach deinen Einstellungen; du siehst es im [Verlauf](plant-timeline.md#wer-sieht-einen-eintrag).
+
+---
+
+## Aufrufe, Jahresrückblick, Vorher und nachher {#extras}
+
+Im Tab **Profil** findest du drei weitere Karten. <!-- REQ-055 PS-UX-016, PS-UX-017, PS-UX-018, F-45 -->
+
+**Aufrufe** sagt dir, wie oft das Profil angesehen wurde. Gärtner und Leitung sehen die Zahl, Beobachter und Besucher nicht. Auch Besuche aus deinem Garten zählen mit, also auch deine eigenen. Die Vorschau eines Links in WhatsApp und anderen Messengern zählt nicht. Kamerplanter speichert nur, wie oft das Profil an einem Tag angesehen wurde, und nichts über die Besucher.
+
+**Jahresrückblick** fasst ein Jahr in einem Satz zusammen, zum Beispiel: „Mona wurde 2026 14× gegossen, hat 2 neue Blätter bekommen und 5 Fotos gesammelt.“ In deinem Garten siehst du das letzte ganze und das laufende Jahr.
+
+**Vorher und nachher** stellt das älteste und das neueste Foto nebeneinander, das auf dem Profil zu sehen ist. Den Vergleich siehst du auch über dem [Verlauf](plant-timeline.md). Er braucht zwei Fotos von verschiedenen Tagen; ein Foto, das nur dein Garten sieht, kommt nie vor. Ist das Aufnahmedatum eines Fotos falsch, änderst du es in der [Pflanzenfoto-Galerie](plant-photos.md).
+
+Andere sehen Jahresrückblick und Vergleich erst, wenn du in der Karte **Auf dem Profil zeigen** einschaltest. Der Rückblick nennt dort nur das letzte ganze Jahr. Das laufende bleibt in deinem Garten, weil sich sonst an der wachsenden Zahl ablesen ließe, wann du gießt.
+
+Solange ein Profil pausiert, gesperrt oder ein Archiv ist, zählt es keine Aufrufe und hat weder Rückblick noch Vergleich.
+
+---
+
 ## Teilen
 
 - **Link kopieren** legt den Link in die Zwischenablage. Lässt dein Browser das nicht zu, markierst du den Link und kopierst ihn selbst.

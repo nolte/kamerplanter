@@ -563,6 +563,9 @@ class TenantExportEngine:
             "slug_changed_at",
             "level_chosen_in",
             "checked_names",
+            # How often the page was looked at here: only for those who manage the profile, not for every reader of the
+            # archive (F-45).
+            "view_counter",
         ),
     }
 

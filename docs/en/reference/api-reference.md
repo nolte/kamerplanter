@@ -1218,6 +1218,9 @@ A garden can give one of its plants a profile with its own name, text and addres
 | `GET` | `/plant-instances/{key}/identity` | the plant's profile | viewer |
 | `GET` | `/plant-instances/{key}/identity/preview` | show what the public page would show; `visibility` chooses the level (`unlisted` when left out). With `display_name` also before the plant has a profile | viewer |
 | `GET` | `/plant-instances/{key}/identity/preview/events` | show which events the public page would show at the level `visibility` | viewer |
+| `GET` | `/plant-instances/{key}/identity/views` | how often the profile was looked at: `{"total": 128, "days": [{"day": "2026-10-04", "count": 4}]}` | grower |
+| `GET` | `/plant-instances/{key}/identity/year-review?year=` | a year of the plant in numbers; without `year` the running one | viewer |
+| `GET` | `/plant-instances/{key}/identity/before-after` | the oldest and the newest photo the profile shows | viewer |
 | `GET` | `/plant-instances/{key}/identity/policy` | the rules: what the profile shows by itself for each kind of event | viewer |
 | `PUT` | `/plant-instances/{key}/identity/policy` | set all rules; `show_own_actions_immediately` is required; a kind you leave out gets `none`; send the `revision` you read as `base_revision`, `409 WRITE_CONFLICT` when somebody changed the rules meanwhile | grower |
 | `POST` | `/plant-instances/{key}/identity/policy/reset` | back to the default rules; levels chosen for single events stay; needs `base_revision` too | grower |
@@ -1246,6 +1249,16 @@ In the app all of this is in the ["Profile" tab](../user-guide/plant-profiles.md
 **Public images.** `GET /api/v1/public/media/{opaque}` delivers an image of a profile without sign-in, once the profile's page is public. The address is in `profile` as `avatar_url` or `header_url`. It is encrypted and tells neither garden nor photo nor person. Only the reduced version is delivered (profile photo 512, title image 1280 pixels, WebP), without capture data such as GPS, never the original. While there is no reduced version, the route answers `404`; HEIC photos never get one, so they have no public address. When you make the profile internal again, pause or delete it, change its address, or the operator blocks it, the old image address stops working at once. A browser may still show an image it has loaded for five minutes (`Cache-Control: public, max-age=300`). Every address with nothing to see behind it gets the same answer, `404 public_media.not_found`, also when something fails in the server. `HEAD` answers like `GET`, without the image.
 
 **Preview.** `GET …/identity/preview` changes nothing and carries `is_preview: true`. `profile` holds only what is meant for people outside the garden: names, texts, "since" and the lifespan as exact as you chose with `since_precision`, the place only in your own words and only if `location_disclosure` is not `none`, and the links. Keys, garden, location, readings and people are never in it. The preview also works when the installation shows no public profiles. If the page would show nothing, `profile` is `null` and `hidden_because` gives the reason: `internal`, `suspended` or `regulated_species`. Whether the level applies already is what `visibility_restriction` of the profile says. `withheld_names` lists names of your own species or cultivar that are missing on the page because they raise a hint nobody confirmed; choose the level again and the application asks about them. When an image is set, `member_avatar_url` or `member_header_url` stands beside `profile`: these addresses need your sign-in, because the public ones work only once the profile can be seen.
+
+**Views, year in review, before and after.** <!-- REQ-055 PS-UX-016 to -018, F-45 --> `views` counts views, not people: opening your own link counts too. The link preview in a messenger does not. Only the day (UTC) and the number are stored, never anything about who opened the profile. The last 30 days are listed in `days` (fewer if the operator sets it so), older ones are only part of `total`.
+
+`year-review` counts how often you watered (`watering_count`), how many new leaves (`new_leaf_count`) and how many gallery photos (`photo_count`) were added. Watering with fertilizer does not count. `review` is `null` when none of it happened in that year. The public page shows the last whole year only (`public_year`): from the numbers of a running year, strangers could tell on which days you water.
+
+`before-after` only takes photos of events the profile shows. `pair` is `null` when there are no two such photos of different days, or when only your garden sees the profile.
+
+The public page shows the review and the comparison only once you switch them on with `PATCH …/identity`: `show_year_review` and `show_before_after`, both `false` otherwise. While a profile is paused, blocked or archived, it counts no views and has neither review nor comparison.
+
+**Photo to profile.** `POST …/plant-instances/{key}/photos` also answers with `profile_event`. When its `effective_visibility` is `public`, the photo is on the shared profile already. Otherwise you release it with `PATCH …/timeline/events/{event_key}`. `profile_event` is `null` as long as the photo is not in the timeline. The image description the profile uses for it is `photo_alt_text` in the preview.
 
 **What appears on the profile.** Every event in the timeline carries `visibility`, `visibility_set_by_hand`, `effective_visibility` and `hidden_because`. It appears when one of these holds:
 
@@ -1317,7 +1330,7 @@ These routes need no sign-in, read no cookies and set none. <!-- REQ-055 §23.6,
 
 | Method | Path | Effect |
 |--------|------|--------|
-| `GET` | `/api/v1/public/plants/{address}` | the profile as the preview shows it |
+| `GET` | `/api/v1/public/plants/{address}` | the profile as the preview shows it; also `year_review` and `before_after` when the garden switched them on and there is something to show, otherwise the fields are missing |
 | `GET` | `/api/v1/public/plants/{address}/events` | the released events, latest day first: sentence, day, photos and whether it happened automatically. Never a time of day or a name. `limit` (1-50, default 20), `cursor`, `lang` (`de`, `en`); at most the latest 1000 |
 | `POST` | `/api/v1/public/plants/{address}/report` | report a profile to the operator: `{"reason": "spam", "message": "…"}` (`202`) |
 | `GET` | `/p/{address}` | the page you pass on; a messenger reads name and picture from it. Search engines are turned away unless the garden let them in with `allow_indexing` for a profile of the level `public` |

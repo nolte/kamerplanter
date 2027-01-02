@@ -28,6 +28,8 @@ class PublicPlantPage(BasePage):
         By.CSS_SELECTOR,
         "[data-testid='public-events-empty'], [data-testid='public-events-end']",
     )
+    YEAR_REVIEW = (By.CSS_SELECTOR, "[data-testid='public-year-review']")
+    COMPARISON = (By.CSS_SELECTOR, "[data-testid='public-before-after']")
     HEADING = (By.TAG_NAME, "h1")
     LINKS = (By.CSS_SELECTOR, "[data-testid='public-profile'] a[target='_blank']")
     APP_NAVIGATION = (By.CSS_SELECTOR, "nav, [data-testid^='nav-'], [data-testid='app-bar']")
@@ -62,6 +64,28 @@ class PublicPlantPage(BasePage):
             image.get_attribute("alt") or ""
             for event in self.driver.find_elements(*self.EVENTS)
             for image in event.find_elements(By.TAG_NAME, "img")
+        ]
+
+    def has_extras(self) -> bool:
+        """Whether the page has a year in review or a comparison. Asked once the history below them has settled, which
+        needs one answer of the server more than they do."""
+        self.wait_for_element_visible(self.EVENTS_SETTLED)
+        return any(self.driver.find_elements(*part) for part in (self.YEAR_REVIEW, self.COMPARISON))
+
+    def year_review(self) -> str:
+        """The year in one sentence, under its heading."""
+        return self.wait_for_element_visible(self.YEAR_REVIEW).text
+
+    def compared_photos(self) -> list[tuple[str, str]]:
+        """Caption and description of the two photos next to each other, the older one first."""
+        return [
+            (
+                figure.find_element(By.TAG_NAME, "figcaption").text,
+                figure.find_element(By.TAG_NAME, "img").get_attribute("alt") or "",
+            )
+            for figure in self.wait_for_element_visible(self.COMPARISON).find_elements(
+                By.TAG_NAME, "figure"
+            )
         ]
 
     def has_app_navigation(self) -> bool:

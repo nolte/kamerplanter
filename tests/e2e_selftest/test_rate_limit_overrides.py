@@ -46,11 +46,6 @@ _LEFT_AT_PRODUCTION: dict[str, str] = {
         "REQ-055 F-39: no page asks for proposed addresses; the address dialog of F-43 shows the three that come with "
         "the answer 'taken'. The budget is counted per account, not per address."
     ),
-    "rate_limit_identity_changes": (
-        "REQ-055 F-40: 120 an hour and account. One run creates or changes a profile about 40 times: two to five calls "
-        "for each of twelve profiles in test_req055_plant_profile.py (F-43) and two or three for each of four in "
-        "test_req055_public_profile.py (F-42). That leaves room for every case to run again."
-    ),
     "rate_limit_display_name_changes": (
         "REQ-055 F-44: ten new display names a day and account; a save with the same name does not count. In one run only "
         "test_update_display_name (test_req023_account_settings.py) saves a new one, once."

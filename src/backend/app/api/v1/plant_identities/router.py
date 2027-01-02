@@ -9,6 +9,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, Path, Query, Request, R
 from app.api.v1.auth.router import limiter, user_rate_limit_key
 from app.api.v1.plant_identities.schemas import (
     IDENTITY_CHANGES,
+    BeforeAfterResponse,
     EventPolicyReset,
     EventPolicyResponse,
     EventPolicyUpdate,
@@ -22,15 +23,20 @@ from app.api.v1.plant_identities.schemas import (
     IdentityStartResponse,
     IdentityStatusChange,
     IdentityUpdate,
+    IdentityViewsResponse,
     IdentityVisibilityChange,
     ShareLinkResponse,
     SlugSuggestionsResponse,
+    YearReviewResponse,
+    before_after_to_response,
     confirmed_findings,
     event_preview_to_response,
     identity_to_response,
     policy_to_response,
     preview_to_response,
     start_to_response,
+    views_to_response,
+    year_review_to_response,
 )
 from app.api.v1.plant_identities.slug_budget import slug_lookup_budget
 from app.common.auth import (
@@ -196,6 +202,60 @@ def preview_identity_events(
     """
     preview = service.preview(key, visibility, limit=limit, cursor=cursor, tenant_key=ctx.tenant_key)
     return event_preview_to_response(preview, visibility, ctx.tenant_slug)
+
+
+@router.get(
+    f"{_ONE}/views",
+    response_model=IdentityViewsResponse,
+    summary="Read how often a plant profile was looked at",
+    responses=FORBIDDEN_RESPONSE,
+)
+def get_identity_views(
+    key: PlantKey,
+    ctx: TenantContext = Depends(require_permission(ResourceType.SOCIAL, Action.UPDATE)),
+    service: PlantIdentityService = Depends(get_plant_identity_service),
+) -> IdentityViewsResponse:
+    """For members who may change the profile. It counts looks, not people: the garden's own are among them, previews
+    of a link in a messenger are not. Nothing is counted while the profile is paused, blocked or archived.
+
+    404 `identity.not_found` when the plant has no profile.
+    """
+    return views_to_response(service.views(key, tenant_key=ctx.tenant_key))
+
+
+@router.get(f"{_ONE}/year-review", response_model=YearReviewResponse, summary="Read a year of a plant in numbers")
+def get_identity_year_review(
+    key: PlantKey,
+    year: Annotated[
+        int | None, Query(ge=1900, le=2200, description="Without it the running year, in the garden's time zone.")
+    ] = None,
+    ctx: TenantContext = Depends(get_current_tenant),
+    service: PlantProfileEventService = Depends(get_plant_profile_event_service),
+) -> YearReviewResponse:
+    """How often it was watered, how many new leaves and photos came; no day, no place, nobody. `review` is `null` for
+    a year without any of it, and while the profile is paused, blocked or archived.
+
+    The public page tells of `public_year` only, and only with `show_year_review`. 404 `identity.not_found` when the
+    plant has no profile.
+    """
+    return year_review_to_response(service.year_review(key, year, tenant_key=ctx.tenant_key))
+
+
+@router.get(
+    f"{_ONE}/before-after", response_model=BeforeAfterResponse, summary="Read the oldest and newest photo on a profile"
+)
+def get_identity_before_after(
+    key: PlantKey,
+    ctx: TenantContext = Depends(get_current_tenant),
+    service: PlantProfileEventService = Depends(get_plant_profile_event_service),
+) -> BeforeAfterResponse:
+    """Of the photos people outside the garden see in the events of the profile, whether or not `show_before_after`
+    puts the pair on the public page. `pair` is `null` without two such photos of two days, and while the profile is
+    seen by its garden only, paused, blocked or archived.
+
+    404 `identity.not_found` when the plant has no profile.
+    """
+    return before_after_to_response(service.before_after(key, tenant_key=ctx.tenant_key), ctx.tenant_slug)
 
 
 @router.get(f"{_ONE}/policy", response_model=EventPolicyResponse, summary="Read what a plant profile tells by itself")

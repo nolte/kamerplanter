@@ -102,6 +102,7 @@ def test_the_preview_of_an_internal_profile_is_what_the_public_page_would_show(d
         },
         "member_avatar_url": None,
         "member_header_url": None,
+        "photo_alt_text": "Photo of Mona, Swiss cheese plant",
         "withheld_names": [],
     }
     assert profile_of(db, "p1") == before
@@ -176,6 +177,7 @@ def test_nothing_where_the_public_page_would_show_nothing(db, plant, stored, lev
         "profile": None,
         "member_avatar_url": None,
         "member_header_url": None,
+        "photo_alt_text": None,
         "withheld_names": [],
     }
 

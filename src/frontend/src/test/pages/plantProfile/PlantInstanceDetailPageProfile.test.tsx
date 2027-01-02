@@ -20,10 +20,10 @@ vi.mock('@/components/pests/PestScanButton', () => ({ default: () => null }));
 vi.mock('@/pages/aufgaben/TaskCreateDialog', () => ({ default: () => null }));
 
 import PlantInstanceDetailPage from '@/pages/pflanzen/PlantInstanceDetailPage';
-import type { TenantRole } from '@/api/types';
+import type { PlantIdentity, TenantRole } from '@/api/types';
 import { renderWithProviders } from '@/test/helpers';
 import { server } from '@/test/mocks/server';
-import { serveProfile, storeAs } from './profileServer';
+import { identity, serveProfile, storeAs } from './profileServer';
 
 /** F-43 acceptance-6 — where the profile and the hint are on the page of a plant. */
 
@@ -41,10 +41,14 @@ const PLANT = {
 const WATERINGS = '/api/v1/t/test-tenant/watering-logs/plant/plant-1';
 const waterings = { answered: 0 };
 
-async function open(role: TenantRole = 'grower', plant = PLANT) {
+async function open(
+  role: TenantRole = 'grower',
+  plant = PLANT,
+  stored: PlantIdentity | null = null,
+) {
   const asked = { nudge: 0 };
   waterings.answered = 0;
-  serveProfile();
+  serveProfile({ stored });
   server.use(
     http.get('/api/v1/t/test-tenant/plant-instances/plant-1', () => HttpResponse.json(plant)),
     http.get('/api/v1/t/test-tenant/tasks', () => HttpResponse.json([])),
@@ -70,6 +74,23 @@ beforeEach(async () => {
 afterEach(() => {
   cleanup();
   delete window.__RUNTIME_CONFIG__;
+});
+
+describe('a photo for the profile (F-45)', () => {
+  it('can be taken on the first tab once the plant has a profile', async () => {
+    await open('grower', PLANT, identity());
+    expect(await screen.findByRole('button', { name: 'Foto zum Profil' })).toBeVisible();
+  });
+
+  it.each([
+    ['viewer', PLANT],
+    ['grower', { ...PLANT, removed_on: '2026-10-01' }],
+  ] as const)('is not offered to a %s, or for a plant that is gone', async (role, plant) => {
+    await open(role, plant, identity());
+    await screen.findByTestId('info-open-gallery');
+    await act(async () => void (await new Promise((done) => setTimeout(done, 100))));
+    expect(screen.queryByTestId('photo-to-profile')).toBeNull();
+  });
 });
 
 describe('the profile on the page of a plant', () => {

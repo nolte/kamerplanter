@@ -453,9 +453,12 @@ class TestTheRouteOperand:
         +7 (2027-01-02, F-44): ``GET`` and ``PATCH …/timeline/events/{event_key}``, ``GET`` and ``PUT …/identity/
         policy``, ``POST …/identity/policy/reset``, ``GET …/identity/preview/events`` and ``GET /public/plants/
         {address}/events``. The interface calls them from the second half of F-44 on.
+
+        +3 (2027-01-02, F-45): ``GET …/identity/views``, ``…/year-review`` and ``…/before-after``. The interface calls
+        them from the second half of F-45 on.
         """
         app = checker.load_app(REPO_ROOT / "src" / "backend")
-        assert len(checker.collect_operations(app)) == 977
+        assert len(checker.collect_operations(app)) == 980
 
     def test_it_reads_the_gate_from_the_factory_not_the_closure(self) -> None:
         """Every guard in ``app/common/auth.py`` returns a closure named ``_check``.

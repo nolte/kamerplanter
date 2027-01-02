@@ -133,6 +133,8 @@ const PlantTimelineTab = lazy(() => import('./timeline/PlantTimelineTab'));
 // REQ-055 §25 (F-43): the profile tab, and the hint that leads to it.
 const PlantIdentityTab = lazy(() => import('./profile/PlantIdentityTab'));
 const ProfileNudge = lazy(() => import('./profile/ProfileNudge'));
+// REQ-055 PS-UX-031 (F-45): only for a plant that has a profile, which it finds out itself.
+const PhotoToProfile = lazy(() => import('./profile/PhotoToProfile'));
 /** Its place in `useTabUrl`. */
 const IDENTITY_TAB = 11;
 // #2888 F-20: the offer after a soil-borne loss loads only when a loss proposes one.
@@ -1346,6 +1348,15 @@ export default function PlantInstanceDetailPage() {
                 </Link>
               </Box>
             </Box>
+          )}
+          {plant && key && canEdit && !plant.removed_on && (
+            <Suspense fallback={null}>
+              <PhotoToProfile
+                key={key}
+                plantInstanceKey={key}
+                onUploaded={() => setCoverVersion((v) => v + 1)}
+              />
+            </Suspense>
           )}
           {plant && (
             <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>

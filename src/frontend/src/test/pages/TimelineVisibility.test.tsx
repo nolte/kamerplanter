@@ -314,7 +314,7 @@ describe('choosing for one event', () => {
     await waitFor(() =>
       expect(screen.getByTestId('timeline-why-e1')).toHaveTextContent('Wartet auf eine Freigabe'),
     );
-    expect(screen.queryByTestId('event-visibility-dialog')).toBeNull();
+    await waitFor(() => expect(screen.queryByTestId('event-visibility-dialog')).toBeNull());
   });
 
   it('works for a plant that left the garden', async () => {

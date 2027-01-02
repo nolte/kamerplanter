@@ -5,12 +5,15 @@ import type {
   EventPolicyUpdate,
   IdentityVisibility,
   PersonalityPreset,
+  PhotoPair,
   PlantIdentity,
   PlantIdentityEventPreview,
   PlantIdentityFields,
   PlantIdentityPreview,
   PlantIdentityStart,
+  PlantProfileViews,
   PlantShareLink,
+  PlantYearReviewAnswer,
 } from '../types';
 
 /** REQ-055 §23.1 — the profile of a plant, for the people of its garden. */
@@ -85,6 +88,43 @@ export async function previewPlantIdentityEvents(
     { params: { visibility, cursor, limit: 10 }, signal },
   );
   return data;
+}
+
+/** GET — how often it was looked at; for those who may edit. */
+export async function getPlantProfileViews(
+  plantInstanceKey: string,
+  signal?: AbortSignal,
+): Promise<PlantProfileViews> {
+  const { data } = await tenantClient.get<PlantProfileViews>(`${base(plantInstanceKey)}/views`, {
+    signal,
+  });
+  return data;
+}
+
+/** GET — one year of the plant in numbers; without `year` the running one. */
+export async function getPlantYearReview(
+  plantInstanceKey: string,
+  year?: number,
+  signal?: AbortSignal,
+): Promise<PlantYearReviewAnswer> {
+  const { data } = await tenantClient.get<PlantYearReviewAnswer>(
+    `${base(plantInstanceKey)}/year-review`,
+    { params: { year }, signal },
+  );
+  return data;
+}
+
+/** GET — the two photos to compare; `null` while there are no two of different days on the profile. */
+export async function getPlantBeforeAfter(
+  plantInstanceKey: string,
+  signal?: AbortSignal,
+  { timeout }: { timeout?: number } = {},
+): Promise<PhotoPair | null> {
+  const { data } = await tenantClient.get<{ pair: PhotoPair | null }>(
+    `${base(plantInstanceKey)}/before-after`,
+    { signal, timeout },
+  );
+  return data.pair;
 }
 
 /** GET — what the profile tells by itself, for every kind of event. */
