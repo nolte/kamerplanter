@@ -2,7 +2,7 @@
 req_id: REQ-055
 title: Plant Identity / Plant Social (Profil, Verlauf, Link teilen, Mastodon verknüpfen, Freigabe, Garten-Konto, Betrieb)
 category: Pflanzen-Profil & Social
-test_count: 47
+test_count: 49
 coverage_areas:
   - Profil anlegen im Link-Pfad (Leerer Zustand, 3 Schritte, Vorschau, Link kopieren, Haushalts-Default, Anstoß)
   - Verlauf mit Herkunftssymbolen, Foto zum Profil, Wochenrückblick
@@ -17,7 +17,7 @@ coverage_areas:
   - Garten-Konto im Organisations-Mandanten (Governance Leitung, Austritt)
   - Betrieb (ohne Social-Feature, Kill-Switch, Light-Modus)
 generated: "2026-10-04"
-version: "1.5"
+version: "1.6"
 ---
 
 # Testfälle REQ-055: Plant Identity / Plant Social
@@ -116,7 +116,7 @@ sind je Fall frisch zu erzeugen.
 - Eine als Beispiel gekennzeichnete Karte zeigt Foto, Name, „Seit März 2024" und zwei Verlaufseinträge
 - Der Hinweis lautet „Dein Verlauf ist schon da: 3 Fotos, 12× gegossen, seit März 2024"
 - Der Button „Profil anlegen" (`identity-create`) ist sichtbar
-- „Was sehen andere?" zeigt den Satz zu Name, Art, Sorte und dem, was nie gezeigt wird (Wohnort, Sensorwerte, Dünger, Notizen, Lenas Name)
+- „Was sehen andere?" zeigt den Satz zu Name, Art, Sorte und dem, was nie gezeigt wird (Sensorwerte, Gieß- und Düngermengen, Mittel, Text der Tagebucheinträge); Wohnort und Lenas Name stehen nur drin, wenn sie beides selbst einträgt
 - Auf der Seite steht keines der Wörter Mastodon, Provider, Policy, Timeline, Handle, Slug
 
 **Nachbedingungen**:
@@ -147,7 +147,7 @@ sind je Fall frisch zu erzeugen.
 **Erwartete Ergebnisse**:
 - Der Beispielsatz wechselt mit dem Umschalter zwischen Ich-Ton und sachlicher Fassung
 - Vorne stehen „Nur in diesem Garten" (vorgewählt) und „Jeder mit dem Link"; „Für alle im Netz auffindbar" ist nicht sichtbar, sondern erst unter „Mehr Optionen"
-- Bei „Jeder mit dem Link" steht: „Wer den Link hat, kann das Profil sehen — auch wenn er ihn weitergibt. Dein Name und dein Wohnort stehen nur drin, wenn du sie selbst einträgst." und „Das sehen andere: Name, Art, Sorte, seit wann die Pflanze da ist und bis wann sie gelebt hat — auf den Monat genau, wenn du nichts anderes einstellst —, deine Texte und die Bilder und Links, die du auswählst. Das sehen sie nie: Sensorwerte, Dünger, Notizen." sowie „Den Link finden Suchmaschinen nicht. Wer ihn hat, kann ihn aber weitergeben."
+- Bei „Jeder mit dem Link" steht: „Wer den Link hat, kann das Profil sehen — auch wenn er ihn weitergibt. Dein Name und dein Wohnort stehen nur drin, wenn du sie selbst einträgst." und „Das sehen andere: Name, Art, Sorte, seit wann die Pflanze da ist und bis wann sie gelebt hat — auf den Monat genau, wenn du nichts anderes einstellst —, deine Texte und die Bilder und Links, die du auswählst. Dazu die Einträge aus dem Verlauf, die freigegeben sind, mit Tag und Fotos. Das sehen sie nie: Sensorwerte, wie viel du gießt oder düngst, welche Mittel du nimmst und den Text deiner Tagebucheinträge." sowie „Den Link finden Suchmaschinen nicht. Wer ihn hat, kann ihn aber weitergeben." Hervorgehoben steht dabei, dass neue Fotos und Meilensteine sofort auf einem geteilten Profil stehen und wo man das ausschaltet
 - Beim ersten Mal erscheint einmalig: „Auf deinen Fotos können Fenster, Straßenschilder oder Personen zu sehen sein. Schau kurz drüber." ohne Pflicht-Kästchen
 - Die Vorschau zeigt Lenas eigenes Foto von Mona, vor dem Speichern
 - Die Adresse ist nicht sichtbar (nur unter „Mehr")
@@ -318,7 +318,7 @@ sind je Fall frisch zu erzeugen.
 **Priority**: P2
 **Category**: Standardverhalten
 **Preconditions**:
-- Lena, Mona mit Profil „Jeder mit dem Link", Profil im zweiten Kontext offen; Standard-Regel für Gießen ist „Einmal pro Woche"
+- Lena, Mona mit Profil „Jeder mit dem Link", Profil im zweiten Kontext offen; Standard-Regel für Gießen ist „Nicht erzählen" (bis F-51); für den Wochenrückblick (ab F-51) steht sie auf „Einmal pro Woche"
 
 **Testschritte**:
 1. Lena trägt in der Pflege ein Gießen für Mona ein
@@ -328,7 +328,7 @@ sind je Fall frisch zu erzeugen.
 **Erwartete Ergebnisse**:
 - Das Gießen erscheint nicht sofort auf dem Profil
 - Im Verlauf steht es als „nicht gezeigt"
-- Nach Wochenende erscheint auf dem Profil ein einziger Wochenrückblick „Diese Woche wurde ich dreimal gegossen." (mit der tatsächlichen Anzahl); in einer Woche ohne Gießen erscheint kein Wochenrückblick
+- Ab F-51: Nach Wochenende erscheint auf dem Profil ein einziger Wochenrückblick „Diese Woche wurde ich dreimal gegossen." (mit der tatsächlichen Anzahl); in einer Woche ohne Gießen erscheint kein Wochenrückblick
 
 **Nachbedingungen**:
 - Ein Wochenrückblick auf dem Profil
@@ -941,6 +941,8 @@ sind je Fall frisch zu erzeugen.
 **Preconditions**:
 - Julia, Mona mit aktivem verknüpftem Konto; Erfahrungsstufe Fortgeschritten; Betreiber-Obergrenze „höchstens 10 Beiträge pro Tag"
 
+Bis F-51 gibt es „Einmal pro Woche", Tageslimit und Obergrenze nicht; die Schritte 2 und 6 entfallen so weit. Den Umfang davor prüft TC-055-049.
+
 **Testschritte**:
 1. Julia öffnet im Tab „Profil" „Was soll Mona erzählen?" (`policy-simple-<question>`)
 2. Julia liest die drei Fragen und stellt sie auf „Erst fragen", „Einmal pro Woche" und „Nicht erzählen"
@@ -1514,7 +1516,7 @@ sind je Fall frisch zu erzeugen.
 - Im Verlauf steht ein Gießvorgang und ein nachgetragenes Ereignis
 
 **Testschritte**:
-1. Verlauf öffnen, den Gießvorgang für alle sichtbar stellen
+1. Verlauf öffnen, am Gießvorgang „Nicht gezeigt" antippen (`timeline-status-<event_key>`), „Auf dem Profil zeigen" wählen und speichern
 2. Den Profil-Link in einem Fenster ohne Anmeldung öffnen
 3. Das nachgetragene Ereignis ebenso freigeben und den Link neu laden
 4. Den Gießvorgang wieder auf „Nur in diesem Garten“ stellen und neu laden
@@ -1524,7 +1526,7 @@ sind je Fall frisch zu erzeugen.
 - Schritt 2: Der Gießvorgang steht mit Satz und Tag auf dem Profil, ohne Uhrzeit und ohne Namen
 - Schritt 3: Auch das nachgetragene Ereignis erscheint
 - Schritt 4: Der Gießvorgang fehlt, das andere Ereignis bleibt
-- Schritt 5: Im Verlauf bleibt die gewählte Stufe stehen, mit dem Hinweis, dass das Profil sie gerade nicht zeigt
+- Schritt 5: Im Verlauf bleibt die gewählte Stufe stehen, mit „Nicht gezeigt" und dem Hinweis „Freigegeben, aber zurzeit sieht nur dein Garten das Profil."
 
 **Nachbedingungen**: Das nachgetragene Ereignis ist freigegeben, das Profil intern
 
@@ -1547,13 +1549,15 @@ sind je Fall frisch zu erzeugen.
 1. Gärtner A legt ein Foto und einen Meilenstein „Neues Blatt“ an und gießt
 2. Gärtner B stellt für „Neues Blatt“ „Gleich erzählen“ ein und gibt den Titel frei
 3. Gärtner B legt ein „Neues Blatt“ mit einem Titel an, der den Namen von A enthält
-4. „Standard wiederherstellen“
+4. „Standard wiederherstellen"
+5. „Neue eigene Fotos und Meilensteine sofort zeigen" ausschalten (`policy-own-actions`) und ein weiteres Foto anlegen
 
 **Erwartete Ergebnisse**:
 - Schritt 1: Foto und Meilenstein stehen sofort auf dem Profil, das Gießen nicht
 - Schritt 2: „Einmal pro Woche“ wird nicht angeboten; freigeben lassen sich nur optionale Angaben
 - Schritt 3: Das Ereignis erscheint mit seinem Satz, der Titel fehlt
 - Schritt 4: Alle Regeln stehen auf dem Standard; einzeln gewählte Stufen bleiben
+- Schritt 5: Weder das neue Foto noch das aus Schritt 1 steht auf dem Profil
 
 **Nachbedingungen**: Standard-Regeln
 

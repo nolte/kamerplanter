@@ -196,6 +196,21 @@ Bevor ihre Freigabe angeboten wird, sind sie auf bekannte Werte zu beschränken
 oder durch die Texthinweise zu führen. Dass Reihenfolge, Cursor und Anzahl dem
 gezeigten Datum folgen, braucht einen Test.
 
+**Oberfläche, Stand 2027-01-02.** Gebaut sind „Wer darf das sehen?“ in der
+Zeile des Verlaufs (`acceptance-1`), der Verlauf auf der öffentlichen Seite
+und in der Vorschau (`acceptance-2`), „Was soll {Name} erzählen?“ mit drei
+Fragen und je Art (`acceptance-3`) und der Schalter für eigene Fotos und
+Meilensteine (`acceptance-4`). Die erweiterte Ansicht ist auf jeder Breite
+eine Liste aus Karten, keine Tabelle: Auf 360 px wäre eine Tabelle seitlich zu
+schieben. Nachweise: vitest `ToldEvents`, `TimelineVisibility`,
+`PublicEvents` und die axe-Tests; E2E TC-055-048 und TC-055-049 laufen im
+Nightly und sind bis dahin nur eingesammelt.
+
+**Offen: pausierte und archivierte Profile.** REQ-055 §9.5 verlangt, dass ein
+pausiertes Profil nichts von selbst Neues zeigt und ein archiviertes gar
+nichts Neues. Der Server beachtet den Status dabei nicht. Die Texte sagen, was
+er tut; die Entscheidung steht aus.
+
 ## Risks
 
 - Der Verlauf bestehender Pflanzen besteht größtenteils aus nachgetragenen Ereignissen, und die sind zunächst intern. Ein frisch geteiltes Profil einer alten Pflanze zeigt deshalb kaum Ereignisse, bis der Gärtner einzelne von Hand freigibt; eine Sammelfreigabe gibt es nicht.
@@ -226,4 +241,4 @@ Ebenfalls am 2027-01-02 festgelegt, widerruflich:
 
 ## References
 
-- REQ-055 v1.6 §10.1, §11.4, §12.2, §12.3, §17.1, §23.2, §23.3, §23.6, §25.4; Roadmap-Einträge R-23, R-24
+- REQ-055 v1.22 §10.1, §11.4, §12.2, §12.3, §17.1, §23.2, §23.3, §23.6, §25.4; Roadmap-Einträge R-23, R-24
