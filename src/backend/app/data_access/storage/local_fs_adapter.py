@@ -29,6 +29,7 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import shutil
 import time
 from collections.abc import AsyncIterator, Iterator
@@ -124,11 +125,21 @@ def _lies_on_a_mount(path: Path, mountinfo: Path = Path("/proc/self/mountinfo"))
     there is no such list the answer is yes, so that nothing is refused on a guess.
     """
     try:
-        lines = mountinfo.read_text(encoding="utf-8").splitlines()
+        listing: str = mountinfo.read_text(encoding="utf-8")
     except OSError:
         return True
-    mounted = {line.split()[4].replace("\\040", " ") for line in lines if line.strip()}
+    # The fifth field is the place; the kernel writes a space in it as \040.
+    mounted = [re.sub(r"\\040", " ", place) for place in re.findall(r"^(?:\S+ ){4}(\S+)", listing, re.MULTILINE)]
     return any(str(place) in mounted for place in (path, *path.parents) if place != place.parent)
+
+
+def _refuse_a_place_that_is_lost(root: Path, require_mount: bool) -> None:
+    """Without a volume a photo would be saved, and be gone with the next container (#3522)."""
+    if require_mount and not _lies_on_a_mount(root):
+        raise PermissionError(
+            f"No volume is mounted at {root}: what is saved there is lost with the container. "
+            "Use the Compose file of this release, or mount a volume."
+        )
 
 
 class LocalFsStorageAdapter(IObjectStorageAdapter):
@@ -173,18 +184,10 @@ class LocalFsStorageAdapter(IObjectStorageAdapter):
     def _meta_path_for(self, path: Path) -> Path:
         return path.with_name(path.name + ".meta.json")
 
-    def _refuse_a_place_that_is_lost(self) -> None:
-        """Without a volume a photo would be saved, and be gone with the next container (#3522)."""
-        if self._require_mount and not _lies_on_a_mount(self._root):
-            raise PermissionError(
-                f"No volume is mounted at {self._root}: what is saved there is lost with the container. "
-                "Use the Compose file of this release, or mount a volume."
-            )
-
     # --- Sync filesystem primitives (run via to_thread) --------------
 
     def _write_sync(self, path: Path, data: bytes, mime_type: str, metadata: dict[str, str]) -> ObjectRef:
-        self._refuse_a_place_that_is_lost()
+        _refuse_a_place_that_is_lost(self._root, self._require_mount)
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(data)
         etag = hashlib.md5(data, usedforsecurity=False).hexdigest()  # noqa: S324 — etag, not security
@@ -283,7 +286,7 @@ class LocalFsStorageAdapter(IObjectStorageAdapter):
     def _copy_sync(self, src: Path, dst: Path) -> None:
         if not src.exists():
             raise NotFoundError("storage object", str(src))
-        self._refuse_a_place_that_is_lost()
+        _refuse_a_place_that_is_lost(self._root, self._require_mount)
         dst.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(src, dst)
         src_meta = self._meta_path_for(src)
@@ -424,7 +427,7 @@ class LocalFsStorageAdapter(IObjectStorageAdapter):
     async def health_check(self) -> dict[str, Any]:
         def _probe() -> tuple[bool, str | None]:
             try:
-                self._refuse_a_place_that_is_lost()
+                _refuse_a_place_that_is_lost(self._root, self._require_mount)
                 self._root.mkdir(parents=True, exist_ok=True)
                 probe = self._root / ".health_check"
                 probe.write_text("ok", encoding="utf-8")

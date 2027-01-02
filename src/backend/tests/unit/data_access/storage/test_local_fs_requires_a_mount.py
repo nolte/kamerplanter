@@ -44,6 +44,12 @@ def test_what_counts_as_a_mount(tmp_path: Path, mounted: list[str], expected: bo
     assert _lies_on_a_mount(Path("/data/attachments"), listing) is expected
 
 
+def test_a_space_in_the_place(tmp_path: Path) -> None:
+    listing = tmp_path / "mountinfo"
+    listing.write_text(LINE.format("/my\\040photos"), encoding="utf-8")
+    assert _lies_on_a_mount(Path("/my photos/store"), listing) is True
+
+
 def test_without_a_list_nothing_is_refused(tmp_path: Path) -> None:
     assert _lies_on_a_mount(Path("/data/attachments"), tmp_path / "missing") is True
 
