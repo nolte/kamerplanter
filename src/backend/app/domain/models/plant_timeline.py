@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any, Self
@@ -100,6 +100,22 @@ class TimelineRow(BaseModel):
     source_exists: bool = False
     #: Title of the diary entry the event comes from, read there so a redaction holds here (PS-EVT-014).
     source_title: str | None = None
+
+
+#: What a person chooses to show nothing by hand; ``None`` leaves it to the rule.
+KEPT_INSIDE = (None, EventVisibility.INTERNAL)
+
+
+@dataclass(frozen=True)
+class EventRelease:
+    """What a level above ``internal`` was given for. When any of it is no longer so, the level is not stored."""
+
+    #: The profile it was chosen for, not one that comes later (PS-PI-019).
+    profile_key: str
+    #: The photos the event had (PS-SOC-004a).
+    photos: Collection[str]
+    #: The hints answered for; ``None`` leaves what is stored.
+    checked_texts: Sequence[str] | None = None
 
 
 @dataclass(frozen=True)

@@ -532,6 +532,31 @@ def test_a_name_nobody_was_asked_about_gets_its_hint_when_a_person_of_that_name_
     assert garden.call("PUT", "p1", "/visibility", visibility="public").is_success, "answered once"
 
 
+def test_a_confirmed_name_is_asked_about_again_when_it_is_another_persons_too(db, garden) -> None:
+    _own_species(db, common_names=["Malte Ostrid"])
+    for key, name in (("m1", "Malte"), ("m2", "Ostrid")):
+        put(db, col.USERS, _key=key, display_name=name, email=f"{key}@example.org", is_active=True)
+    put(db, col.MEMBERSHIPS, _key="ms1", tenant_key=A, user_key="m1", role="viewer", is_active=True)
+    _share(garden, level="internal")
+
+    def confirm() -> None:
+        asked = garden.call("PUT", "p1", "/visibility", visibility="public")
+        assert asked.status_code == 409, asked.text
+        hints = [{key: d[key] for key in ("field", "hint", "digest")} for d in asked.json()["details"]]
+        assert garden.call("PUT", "p1", "/visibility", visibility="public", confirm_hints=hints).is_success
+
+    def shown() -> str | None:
+        return visitor(db).get(f"{DATA}mona").json()["profile"]["common_name"]
+
+    confirm()
+    assert shown() == "Malte Ostrid"
+    put(db, col.MEMBERSHIPS, _key="ms2", tenant_key=A, user_key="m2", role="viewer", is_active=True)
+    assert shown() is None
+    confirm()
+    assert shown() == "Malte Ostrid"
+    assert "ostrid" not in str(profile_of(db, "p1")["checked_names"]).lower()
+
+
 def test_when_people_cannot_be_looked_up_nothing_is_shown(db, garden, monkeypatch) -> None:
     """Without the names of the garden's people a new name cannot be judged."""
     _own_species(db)

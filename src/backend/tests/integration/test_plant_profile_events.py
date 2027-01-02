@@ -168,6 +168,7 @@ def _photo(pictures: Pictures, by: str = "me", plant: str = "p1", caption: str |
 @pytest.mark.parametrize("method", ["GET", "PATCH"])
 def test_an_event_is_found_only_through_its_own_plant_and_garden(db, garden, method) -> None:
     """PS-ACC-066. The answer does not say whether somebody else has it."""
+    _share(garden)
     _event(db, "mine")
     _event(db, "of_p2", plant_instance_key="p2")
     _event(db, "of_b", plant_instance_key="b1", tenant_key="ten_b")
@@ -239,12 +240,17 @@ def test_every_level_is_stored_and_the_profile_limits_what_applies(db, garden, p
     assert bool(_listed(db)) is (chosen == "public")
 
 
-def test_without_a_profile_a_level_is_stored_too(db, garden) -> None:
+@pytest.mark.parametrize("chosen", ["followers", "public"])
+def test_without_a_profile_nothing_can_be_released(db, garden, chosen) -> None:
+    """PS-PI-019: it would wait for a profile nobody has thought of yet."""
     _event(db, "e1")
-    answer = garden.event("PATCH", "p1", "e1", visibility="public").json()
-    assert (answer["effective_visibility"], answer["hidden_because"]) == ("internal", "profile")
+    refused = garden.event("PATCH", "p1", "e1", visibility=chosen)
+    assert refused.status_code == 409, refused.text
+    assert refused.json()["error_code"] != "identity.text_hints"
+    for kept in ("internal", None):
+        assert garden.event("PATCH", "p1", "e1", visibility=kept).status_code == 200
     _share(garden)
-    assert len(_listed(db)) == 1
+    assert _listed(db) == []
 
 
 @pytest.mark.parametrize(("rule", "chosen"), [("auto", "internal"), ("auto", "followers"), ("none", "public")])
@@ -1223,8 +1229,9 @@ def test_a_deletion_that_starts_during_a_release_waits_and_takes_it_back(db, gar
 
     def read_and_then_it_begins(*args: Any) -> Any:
         found = reads(*args)
-        deletion.start()
-        deletion.join(timeout=2.0)
+        if deletion.ident is None:
+            deletion.start()
+            deletion.join(timeout=2.0)
         return found
 
     with monkeypatch.context() as during:
@@ -1236,14 +1243,150 @@ def test_a_deletion_that_starts_during_a_release_waits_and_takes_it_back(db, gar
     assert (event["visibility"], event["visibility_set_by_hand"]) == ("internal", False)
 
 
-def test_keeping_an_event_inside_needs_no_profile(db, garden, monkeypatch) -> None:
+@pytest.mark.parametrize("chosen", ["internal", None])
+def test_keeping_an_event_inside_needs_no_profile(db, garden, monkeypatch, chosen) -> None:
+    """And it brings back nothing the deletion took: neither the level nor what was answered for."""
     _share(garden)
-    _event(db, "e1")
+    _told(garden, new_leaf={"mode": "review", "disclose": ["title"]})
+    event = _of_source(db, _milestone(db, by="other", title="Besuch bei Malte"))["_key"]
+    hints = garden.event("PATCH", "p1", event, visibility="public").json()["details"]
+    confirmed = [{name: row[name] for name in ("field", "hint", "digest")} for row in hints]
+    assert garden.event("PATCH", "p1", event, visibility="public", confirm_hints=confirmed).status_code == 200
+    assert db.collection(col.PLANT_EVENTS).get(event)["checked_texts"]
     stores = ArangoPlantEventRepository.set_level
 
     def deleted_first(self, *args: Any, **kwargs: Any) -> bool:
         _delete(garden)
         return stores(self, *args, **kwargs)
 
-    monkeypatch.setattr(ArangoPlantEventRepository, "set_level", deleted_first)
-    assert garden.event("PATCH", "p1", "e1", visibility="internal").status_code == 200
+    with monkeypatch.context() as late:
+        late.setattr(ArangoPlantEventRepository, "set_level", deleted_first)
+        assert garden.event("PATCH", "p1", event, visibility=chosen).status_code == 200
+    stored = db.collection(col.PLANT_EVENTS).get(event)
+    assert {name: stored[name] for name in ("visibility", "visibility_set_by_hand", "checked_texts")} == {
+        "visibility": "internal",
+        "visibility_set_by_hand": chosen is not None,
+        "checked_texts": [],
+    }
+
+
+# ── A level chosen by hand covers the photos it was chosen for (PS-SOC-004a) ──
+
+
+def _edited(db, entry: str, **fields: Any) -> None:
+    diary = ArangoPlantDiaryRepository(db)
+    diary.update(entry, diary.get_by_key(entry).model_copy(update=fields))
+
+
+@pytest.mark.parametrize("level", ["public", "followers"])
+@pytest.mark.parametrize("edit", ["adds", "swaps"])
+def test_a_photo_that_comes_later_takes_the_chosen_level_back(db, garden, pictures, edit, level) -> None:
+    _share(garden, avatar_attachment_id=None)
+    first, later = pictures.upload(), pictures.upload()
+    entry = _milestone(db, by="other", photo_refs=[first])
+    event = _of_source(db, entry)["_key"]
+    garden.event("PATCH", "p1", event, visibility=level)
+    _edited(db, entry, photo_refs=[first, later] if edit == "adds" else [later])
+    stored = _of_source(db, entry)
+    assert later in stored["attachment_ids"]
+    assert (stored["visibility"], stored["visibility_set_by_hand"]) == ("internal", False)
+    assert _listed(db) == []
+    garden.event("PATCH", "p1", event, visibility="public")
+    assert len(_listed(db)) == 1
+
+
+def test_an_edit_without_a_new_photo_keeps_the_chosen_level(db, garden, pictures) -> None:
+    _share(garden, avatar_attachment_id=None)
+    first, second = pictures.upload(), pictures.upload()
+    entry = _milestone(db, by="other", photo_refs=[first, second])
+    event = _of_source(db, entry)["_key"]
+    garden.event("PATCH", "p1", event, visibility="public")
+    for fields in ({"text": "Anders"}, {"photo_refs": [second, first]}, {"photo_refs": [second]}, {"photo_refs": []}):
+        _edited(db, entry, **fields)
+        stored = _of_source(db, entry)
+        assert (stored["visibility"], stored["visibility_set_by_hand"]) == ("public", True), fields
+
+
+def test_a_later_photo_leaves_an_event_kept_inside_where_it_is(db, garden, pictures) -> None:
+    _share(garden, avatar_attachment_id=None)
+    _told(garden, new_leaf="auto")
+    entry = _milestone(db, by="other")
+    garden.event("PATCH", "p1", _of_source(db, entry)["_key"], visibility="internal")
+    _edited(db, entry, photo_refs=[pictures.upload()])
+    assert _of_source(db, entry)["visibility_set_by_hand"] is True
+    assert _listed(db) == []
+
+
+def test_a_photo_that_comes_while_somebody_releases_is_not_released_with_it(db, garden, pictures, monkeypatch) -> None:
+    _share(garden, avatar_attachment_id=None)
+    entry = _milestone(db, by="other")
+    event = _of_source(db, entry)["_key"]
+    stores = ArangoPlantEventRepository.set_level
+
+    def edited_first(self, *args: Any, **kwargs: Any) -> bool:
+        _edited(db, entry, photo_refs=[pictures.upload()])
+        return stores(self, *args, **kwargs)
+
+    with monkeypatch.context() as late:
+        late.setattr(ArangoPlantEventRepository, "set_level", edited_first)
+        assert garden.event("PATCH", "p1", event, visibility="public").status_code == 409
+    assert _listed(db) == []
+
+
+# ── An answer is for the people it was given for (PS-SOC-005a) ────────
+
+
+def test_a_second_person_in_a_confirmed_text_asks_again_and_one_who_leaves_does_not(db, garden) -> None:
+    _share(garden)
+    _joins(db, "Ostrid Berg")
+    db.collection(col.MEMBERSHIPS).update({"_key": "m_new", "is_active": False})
+    event = _of_source(db, _milestone(db, by="other", title="Malte mit Ostrid"))["_key"]
+    _told(garden, new_leaf={"mode": "review", "disclose": ["title"]})
+
+    def confirm() -> None:
+        asked = garden.event("PATCH", "p1", event, visibility="public")
+        assert asked.status_code == 409, asked.text
+        hints = [{name: row[name] for name in ("field", "hint", "digest")} for row in asked.json()["details"]]
+        assert garden.event("PATCH", "p1", event, visibility="public", confirm_hints=hints).status_code == 200
+
+    def shown() -> str | None:
+        return _listed(db)[0]["title"]
+
+    confirm()
+    assert shown() == "Malte mit Ostrid"
+    db.collection(col.MEMBERSHIPS).update({"_key": "m_new", "is_active": True})
+    assert shown() is None, "nobody was asked about Ostrid"
+    confirm()
+    assert shown() == "Malte mit Ostrid"
+    stored = str(db.collection(col.PLANT_EVENTS).get(event)["checked_texts"]).lower()
+    assert stored.count("person_name") == 2
+    for plain in ("malte", "ostrid", "berg", "other", "'new'"):
+        assert plain not in stored
+    db.collection(col.MEMBERSHIPS).update({"_key": "m_new", "is_active": False})
+    assert shown() == "Malte mit Ostrid", "one who leaves asks nothing"
+
+
+# ── Other ways an event could come out ────────────────────────────────
+
+
+def test_a_plant_that_is_in_another_garden_shows_nothing_there_or_here(db, garden) -> None:
+    """The application moves no plant between gardens; were one moved, its events and its profile stay behind."""
+    _share(garden)
+    _event(db, "e1")
+    garden.event("PATCH", "p1", "e1", visibility="public")
+    with source_changes_suspended():
+        db.collection(col.PLANT_INSTANCES).update({"_key": "p1", "tenant_key": "ten_b"})
+    assert visitor(db).get(f"{DATA}mona/events").status_code == 404
+    there = Garden(db, tenant="ten_b", public=True)
+    created = there.call("POST", "p1", public_slug="lisa", display_name="Mona")
+    if created.status_code == 201:
+        _level(there, "p1", "public")
+        assert _listed(db, "lisa") == []
+
+
+def test_a_member_who_leaves_brings_out_no_event(db, garden) -> None:
+    _share(garden)
+    _milestone(db, by="other")
+    _event(db, "e1", actor={"kind": "user", "user_key": "other"})
+    db.collection(col.MEMBERSHIPS).delete("m_other")
+    assert _listed(db) == []

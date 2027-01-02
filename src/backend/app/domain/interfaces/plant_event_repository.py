@@ -9,7 +9,7 @@ from app.common.enums import EventVisibility, PlantEventType
 from app.domain.models.plant_event import EventPlan
 from app.domain.models.plant_event_backfill import BackfillResult, PlantHistory, Recall
 from app.domain.models.plant_identity import IdentityRow
-from app.domain.models.plant_timeline import ProfileEvents, TimelineCursor, TimelineFilter, TimelineRow
+from app.domain.models.plant_timeline import EventRelease, ProfileEvents, TimelineCursor, TimelineFilter, TimelineRow
 
 
 class IPlantEventRepository(ABC):
@@ -65,14 +65,19 @@ class IPlantEventRepository(ABC):
         event_key: str,
         visibility: EventVisibility | None,
         *,
-        checked_texts: Sequence[str],
-        released_for: str | None,
+        release: EventRelease | None,
         plant_key: str,
         tenant_key: str,
         now: datetime,
     ) -> bool:
         """Store the level somebody chose, or with ``None`` leave the event to the rules again; no other field of the
-        event can be written here (PS-EVT-010). ``False`` as :meth:`get_event` answers ``None``."""
+        event can be written here (PS-EVT-010). ``False`` as :meth:`get_event` answers ``None``.
+
+        A level above ``internal`` needs a ``release``.
+
+        Raises:
+            WriteConflictError: what ``release`` names is no longer so.
+        """
 
     @abstractmethod
     def list_for_profile(

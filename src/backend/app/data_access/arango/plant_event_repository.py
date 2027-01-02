@@ -36,6 +36,8 @@ from app.domain.models.plant_event import (
 from app.domain.models.plant_event_backfill import BackfillResult, PlantHistory, Recall, StoredEvent
 from app.domain.models.plant_identity import IdentityRow
 from app.domain.models.plant_timeline import (
+    KEPT_INSIDE,
+    EventRelease,
     ProfileEvents,
     TimelineCursor,
     TimelineFilter,
@@ -171,9 +173,16 @@ FOR d IN @edits
 #: Of ``OLD``/``e``: an edit never takes the mark of an event that was told after the fact (PS-SOC-023).
 _RETOLD = str([origin.value for origin in sorted(RETOLD_ORIGINS)])
 
-#: PS-SOC-004a — a photo or milestone that appears by itself keeps doing so, unless somebody else adds a photo to it.
-_STILL_OWN = """released_by_own_action: {event}.released_by_own_action == true AND (r.is_own
-      OR LENGTH(MINUS(NOT_NULL(r.changes.attachment_ids, []), NOT_NULL({event}.attachment_ids, []))) == 0)"""
+#: PS-SOC-004a — what becomes of a release when its source changes. A level chosen by hand covers the photos it was
+#: chosen for: one that is added takes it back. A photo or milestone that appears by itself keeps doing so, unless
+#: somebody else adds the photo.
+_GETS_PHOTO = "LENGTH(MINUS(NOT_NULL(r.changes.attachment_ids, []), NOT_NULL({event}.attachment_ids, []))) > 0"
+_LOSES_LEVEL = f"""({{event}}.visibility_set_by_hand == true AND {{event}}.visibility != "{EventVisibility.INTERNAL}"
+      AND {_GETS_PHOTO})"""
+_AFTER_EDIT = f"""released_by_own_action: {{event}}.released_by_own_action == true
+      AND (r.is_own OR NOT ({_GETS_PHOTO})),
+      visibility: {_LOSES_LEVEL} ? "{EventVisibility.INTERNAL}" : {{event}}.visibility,
+      visibility_set_by_hand: {{event}}.visibility_set_by_hand == true AND NOT {_LOSES_LEVEL}"""
 
 #: The insert is repeatable: the same source, type and plant is the same event. Only an edit raises the version, and
 #: an edit that does not say who acted leaves what the event says.
@@ -195,11 +204,11 @@ FOR r IN @rows
       origin: OLD.origin IN {_RETOLD} ? OLD.origin : r.event.origin,
       actor: r.event.actor
     }},
-    {{{_STILL_OWN.format(event="OLD")}}},
+    {{{_AFTER_EDIT.format(event="OLD")}}},
     {{payload_version: OLD.payload_version + 1, source_deleted_at: null, updated_at: @now}}
   ) : (OLD.source_deleted_at == null ? {{}} : MERGE(
     r.changes,
-    {{{_STILL_OWN.format(event="OLD")}}},
+    {{{_AFTER_EDIT.format(event="OLD")}}},
     {{payload_version: OLD.payload_version + 1, source_deleted_at: null, updated_at: @now}}
   ))
   INTO {col.PLANT_EVENTS}
@@ -214,7 +223,7 @@ FOR r IN @rows
     FILTER e.source_ref.collection == r.source.collection AND e.source_ref.key == r.source.key
     FILTER e.source_deleted_at == null
     LET origin = r.changes.origin == null OR e.origin IN {_RETOLD} ? e.origin : r.changes.origin
-    UPDATE e WITH MERGE(r.changes, {{{_STILL_OWN.format(event="e")}}},
+    UPDATE e WITH MERGE(r.changes, {{{_AFTER_EDIT.format(event="e")}}},
       {{origin, payload_version: e.payload_version + 1, updated_at: @now}})
     INTO {col.PLANT_EVENTS}
     OPTIONS {{mergeObjects: false}}
@@ -477,7 +486,7 @@ FOR r IN @rows
   FILTER source != null AND source._rev == r.revision
   LET actor_gone = FIRST(FOR who IN [r.changes.actor.user_key] RETURN {_IS_GONE})
   LET actor = actor_gone ? {{actor: MERGE(r.changes.actor, {_NOBODY})}} : {{}}
-  UPDATE e WITH MERGE(r.changes, actor, {{{_STILL_OWN.format(event="e")}}},
+  UPDATE e WITH MERGE(r.changes, actor, {{{_AFTER_EDIT.format(event="e")}}},
     {{payload_version: e.payload_version + 1, updated_at: @now}})
   IN {col.PLANT_EVENTS} OPTIONS {{mergeObjects: false}}
   RETURN 1
@@ -794,25 +803,28 @@ class ArangoPlantEventRepository(IPlantEventRepository):
         event_key: str,
         visibility: EventVisibility | None,
         *,
-        checked_texts: Sequence[str],
-        released_for: str | None,
+        release: EventRelease | None,
         plant_key: str,
         tenant_key: str,
         now: datetime,
     ) -> bool:
+        changes: dict[str, Any] = {
+            "visibility": visibility or EventVisibility.INTERNAL,
+            "visibility_set_by_hand": visibility is not None,
+            "updated_at": now.isoformat(),
+        }
         bind_vars: dict[str, Any] = {
             "event_key": event_key,
             "plant_key": plant_key,
             "tenant_key": tenant_key,
-            "changes": {
-                "visibility": visibility or EventVisibility.INTERNAL,
-                "visibility_set_by_hand": visibility is not None,
-                "checked_texts": list(checked_texts),
-                "updated_at": now.isoformat(),
-            },
+            "changes": changes,
         }
-        if released_for is None:
+        if release is None:
+            if visibility not in KEPT_INSIDE:
+                raise ValueError("a level above internal needs a release")
             return bool(_rows(self._db.aql.execute(_SET_LEVEL, bind_vars=bind_vars)))
+        if release.checked_texts is not None:
+            changes["checked_texts"] = list(release.checked_texts)
         # Exclusive, like every change of a profile: a deletion takes the releases back before this one or after it.
         with (
             lock_timeout_as_conflict("plant_event"),
@@ -820,10 +832,13 @@ class ArangoPlantEventRepository(IPlantEventRepository):
                 self._db, write=(col.PLANT_EVENTS,), exclusive=(col.PLANT_IDENTITIES,), entity="plant_event"
             ) as txn,
         ):
-            profile: dict[str, Any] | None = get_document(
-                cast("StandardCollection", txn.collection(col.PLANT_IDENTITIES)), released_for
-            )
-            if profile is None or profile.get("plant_instance_key") != plant_key:
+            identities = cast("StandardCollection", txn.collection(col.PLANT_IDENTITIES))
+            profile: dict[str, Any] | None = get_document(identities, release.profile_key)
+            events = cast("StandardCollection", txn.collection(col.PLANT_EVENTS))
+            event: dict[str, Any] = get_document(events, event_key) or {}
+            photos: list[str] = event.get("attachment_ids") or []
+            is_of_plant = profile is not None and profile.get("plant_instance_key") == plant_key
+            if not is_of_plant or not set(photos) <= set(release.photos):
                 raise WriteConflictError("plant_event", event_key)
             return bool(_rows(txn.aql.execute(_SET_LEVEL, bind_vars=bind_vars)))
 

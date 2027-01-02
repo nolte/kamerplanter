@@ -1067,6 +1067,7 @@ def get_social_blocklist() -> Phrases:
 
 def get_plant_identity_service() -> PlantIdentityService:
     """REQ-055 §9 (F-39) — the profiles of plants."""
+    from app.domain.engines.public_text_rules_engine import NameMarks
     from app.domain.services.plant_identity_service import PlantIdentityService
 
     return PlantIdentityService(
@@ -1077,6 +1078,7 @@ def get_plant_identity_service() -> PlantIdentityService:
         entitlements=get_entitlement_service(),
         step_up_verifier=get_step_up_verifier(),
         blocked_terms=get_social_blocklist(),
+        name_marks=NameMarks(settings.jwt_secret_key),
         app_base_url=settings.app_base_url,
         public_period=get_public_profile_switch().period,
         allow_regulated_species=settings.social_allow_regulated_species,

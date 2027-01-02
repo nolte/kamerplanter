@@ -16,7 +16,7 @@ from app.data_access.arango.plant_instance_repository import ArangoPlantInstance
 from app.data_access.arango.species_repository import ArangoSpeciesRepository
 from app.data_access.arango.tenant_repository import ArangoTenantRepository
 from app.domain.engines.public_media_address_engine import PublicMediaAddressEngine
-from app.domain.engines.public_text_rules_engine import Phrases
+from app.domain.engines.public_text_rules_engine import NameMarks, Phrases
 from app.domain.models.user import User
 from app.domain.services.entitlement_service import EntitlementService
 from app.domain.services.plant_identity_service import PlantIdentityService
@@ -114,6 +114,7 @@ def service_over(
         EntitlementService(plan_repo=ArangoPlanRepository(db), tenant_repo=ArangoTenantRepository(db)),
         step_up or PassedStepUpVerifier(),
         blocked_terms=Phrases.of(blocked),
+        name_marks=NameMarks("a-secret-of-the-tests"),
         app_base_url="https://kamerplanter.example",
         public_period=period or (lambda: PERIOD if public else None),
         allow_regulated_species=regulated,

@@ -1249,11 +1249,11 @@ In the app all of this is in the ["Profile" tab](../user-guide/plant-profiles.md
 
 **What appears on the profile.** Every event in the timeline carries `visibility`, `visibility_set_by_hand`, `effective_visibility` and `hidden_because`. It appears when one of these holds:
 
-1. You released it: `PATCH …/timeline/events/{event_key}` with `{"visibility": "public"}`. Your choice wins over every rule, also with `internal`; `null` leaves the event to the rule again. Events that were added later or imported appear only this way.
+1. You released it: `PATCH …/timeline/events/{event_key}` with `{"visibility": "public"}`. Your choice wins over every rule, also with `internal`; `null` leaves the event to the rule again. Events that were added later or imported appear only this way. The release covers the photos the event has now: when one is added later, release it again.
 2. It is a photo or a milestone somebody signed in recorded themselves with only their own photos and while the profile could really be seen, so for example not while it was blocked. `"show_own_actions_immediately": false` in the rules turns this off. A photo sent with an API key does not count.
 3. The rule for its kind is `auto`. With `review` and `none` it does not appear.
 
-An event is never more visible than the profile. A higher level is no error: it is stored and applies once you share the profile. `followers` acts like `internal` until an account can be linked.
+An event is never more visible than the profile. If the profile has a lower level, that is no error: your choice is stored and applies once you share the profile. If there is no profile yet, or something about it is just changing, the release answers `409` and stores nothing. `followers` acts like `internal` until an account can be linked.
 
 ```json
 {
@@ -1268,6 +1268,7 @@ An event is never more visible than the profile. A higher level is no error: it 
 |--------|--------------|---------|
 | `404` | `event.not_found` | This plant in this garden has no such event |
 | `409` | `identity.text_hints` | A released text may say too much |
+| `409` | `WRITE_CONFLICT` | The plant has no profile, or the profile or the photos of the event have just changed; nothing was stored |
 | `422` | `policy.unknown_event_type` | There is no such kind of event |
 | `422` | `policy.field_not_disclosable` | This detail cannot be released |
 
