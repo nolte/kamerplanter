@@ -1174,6 +1174,21 @@ expect archive-sizes-dedicated "the bulk worker's /tmp is on disk, not memory" \
   "$(tmp_of celery-worker-bulk celery-worker-tmp) | has(\"medium\")" '[false]'
 expect_archive_sizes archive-sizes-dedicated celery-worker-bulk
 
+# ---------------------------------------------------------------------------
+# REQ-055 §12 (feature F-46) — linked accounts stay off unless an operator turns
+# them on, and backend and worker get the same switch and the same server rules
+# from one block: a worker that differs would refuse to start, or talk to a
+# server the backend refuses.
+# ---------------------------------------------------------------------------
+render social-on --set social.enabled=true --set social.allowPrivateInstances=true \
+  --set social.instanceAllowlist='garden.example\,social.example' --set social.instanceDenylist=bad.example
+for controller in backend celery-worker; do
+  expect storage-default "${controller} ships with linked accounts off" "$(env_of "${controller}" SOCIAL_ENABLED)" '["false"]'
+  expect social-on "${controller} gets the switch and the server rules" \
+    "(($(env_of "${controller}" SOCIAL_ENABLED)), ($(env_of "${controller}" SOCIAL_INSTANCE_ALLOWLIST)), ($(env_of "${controller}" SOCIAL_INSTANCE_DENYLIST)), ($(env_of "${controller}" SOCIAL_ALLOW_PRIVATE_INSTANCES)))" \
+    '["true","garden.example,social.example","bad.example","true"]'
+done
+
 if [[ "${failures}" -gt 0 ]]; then
   echo "${failures} chart contract(s) violated." >&2
   exit 1

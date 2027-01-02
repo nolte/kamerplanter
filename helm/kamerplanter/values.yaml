@@ -106,6 +106,19 @@ storage:
       accessKeyIdKey: STORAGE_S3_ACCESS_KEY_ID
       secretAccessKeyKey: STORAGE_S3_SECRET_ACCESS_KEY
 
+# -- REQ-055 §12 (F-46) accounts that gardens link at other services, such as Mastodon.
+#
+# One place for the backend AND the worker: both refuse to start with ``enabled: true`` and no usable key, and both
+# must reach the same decision about a server. The key comes from ``kamerplanter-secrets``: FERNET_KEY, or a
+# SOCIAL_FERNET_KEY of its own. Keep it off until a release note says that accounts can be linked.
+social:
+  enabled: false
+  # Names of servers, separated by commas; each covers its subdomains. An empty allowlist admits every server.
+  instanceAllowlist: ""
+  instanceDenylist: ""
+  # Servers in your own network. The NetworkPolicies exclude private ranges: add an egress rule as well.
+  allowPrivateInstances: false
+
 # -- REQ-056 §8 tenant export and import (#2138).
 #
 # ``importMaxUploadMb`` is the largest archive the platform admin's import
@@ -970,6 +983,11 @@ controllers:
                 name: '{{ .Values.tenantExport.signingSecret.secretName }}'
                 key: '{{ .Values.tenantExport.signingSecret.key }}'
                 optional: true
+          # Backend and worker alike, from the top-level ``social`` block (REQ-055, F-46).
+          SOCIAL_ENABLED: '{{ .Values.social.enabled }}'
+          SOCIAL_INSTANCE_ALLOWLIST: '{{ .Values.social.instanceAllowlist }}'
+          SOCIAL_INSTANCE_DENYLIST: '{{ .Values.social.instanceDenylist }}'
+          SOCIAL_ALLOW_PRIVATE_INSTANCES: '{{ .Values.social.allowPrivateInstances }}'
           # NFR-013 Object storage (§4.1) — rendered from the top-level
           # ``storage`` block (#2124); set the backend THERE, not here. The
           # celery-worker carries the same lines and must stay identical.
@@ -1613,6 +1631,11 @@ controllers:
           # it cannot), writes the file once its consumer runs and removes it
           # on shutdown. Lives on the writable /tmp emptyDir.
           WORKER_READY_FILE: &worker-ready-file /tmp/worker-ready
+          # Backend and worker alike, from the top-level ``social`` block (REQ-055, F-46).
+          SOCIAL_ENABLED: '{{ .Values.social.enabled }}'
+          SOCIAL_INSTANCE_ALLOWLIST: '{{ .Values.social.instanceAllowlist }}'
+          SOCIAL_INSTANCE_DENYLIST: '{{ .Values.social.instanceDenylist }}'
+          SOCIAL_ALLOW_PRIVATE_INSTANCES: '{{ .Values.social.allowPrivateInstances }}'
           # NFR-013 — the worker generates thumbnails (§8.2) and runs the DSGVO
           # storage erasure (§6.2), so it MUST see the same backend + volume as
           # the backend pod: these lines are the backend's, verbatim (#2124).
