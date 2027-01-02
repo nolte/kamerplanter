@@ -1193,7 +1193,10 @@ Ein Garten kann einer Pflanze ein Profil mit eigenem Namen, Text und eigener Adr
 | `GET` | `/identities` | Profile des Gartens nach Name; Filter `status` und `visibility`, dazu `offset` und `limit` | Betrachter |
 | `GET` | `/identities/slug-suggestions?display_name=&species_key=` | drei freie Adressen | Gärtner |
 | `GET` | `/plant-instances/{key}/identity` | Profil der Pflanze | Betrachter |
-| `GET` | `/plant-instances/{key}/identity/preview` | zeigen, was die öffentliche Seite zeigen würde; `visibility` wählt die Stufe (ohne Angabe `unlisted`) | Betrachter |
+| `GET` | `/plant-instances/{key}/identity/preview` | zeigen, was die öffentliche Seite zeigen würde; `visibility` wählt die Stufe (ohne Angabe `unlisted`). Mit `display_name` auch, bevor die Pflanze ein Profil hat | Betrachter |
+| `GET` | `/plant-instances/{key}/identity/start` | womit ein neues Profil beginnt: Name, „Seit“, Zahl der Fotos und Gießvorgänge (`null`, wenn das Zählen zu lange dauert) und ob eine Stufe über dem Garten möglich ist. Höchstens 30 Abrufe je Minute | Betrachter |
+| `GET` | `/plant-instances/{key}/identity/nudge` | ob die App die Person auf das Profil hinweisen soll (`is_due`) | Betrachter |
+| `POST` | `/plant-instances/{key}/identity/nudge/dismiss` | nicht mehr hinweisen (`204`); gilt für das Konto und diese Pflanze. Ein API-Schlüssel, der auf einen Garten beschränkt ist, bekommt `403` | Gärtner |
 | `POST` | `/plant-instances/{key}/identity` | Profil anlegen (`201`); jedes Feld ist freiwillig | Gärtner |
 | `PATCH` | `/plant-instances/{key}/identity` | nur die gesendeten Felder ändern; `null` leert ein Feld, das leer sein darf | Gärtner |
 | `PUT` | `/plant-instances/{key}/identity/slug` | Adresse ändern: `{"public_slug": "…", "old_slug_mode": "redirect"}`. `redirect` leitet die alte ein Jahr lang weiter, `invalidate` sperrt sie sofort für 90 Tage | Gärtner |
@@ -1209,8 +1212,7 @@ Texte enthalten keine Steuerzeichen und keine Zeichen, die die Leserichtung umke
 
 Die Antwort nennt die gewählte Stufe (`visibility`), die geltende (`effective_visibility`) und mit `visibility_restriction`, warum beide sich unterscheiden: `regulated_species` bei Cannabis, `public_profiles_disabled`, wenn die Installation keine Profile zeigt, und `not_confirmed`, wenn die Stufe gewählt wurde, bevor der Betreiber öffentliche Profile zuletzt eingeschaltet hat. Im letzten Fall wähle dieselbe Stufe noch einmal.
 
-!!! warning "Noch nicht implementiert"
-    In der App gibt es noch keine Seite, auf der du ein Profil anlegst und teilst. Bis dahin geht das nur über die API. Die öffentliche Seite und das Sperren durch den Betreiber gibt es schon.
+In der App findest du das alles im [Tab „Profil“](../user-guide/plant-profiles.md).
 
 **Profil- und Titelbild.** `avatar_attachment_id` und `header_attachment_id` nehmen den Schlüssel eines Fotos dieser Pflanze: eines aus ihrer Galerie oder aus ihrem Tagebuch. Jedes andere Bild, auch das einer anderen Pflanze oder eines anderen Gartens, bekommt `404 attachment.not_found`. Legst du ein Profil ohne `avatar_attachment_id` an, nimmt es das Titelfoto der Pflanze; `null` lässt das Profilbild leer. Löschst du das Foto, wird das Feld geleert. Schickst du beim Ändern das Bild mit, das schon gesetzt ist, prüft die API es nicht erneut.
 
@@ -1262,7 +1264,7 @@ Diese Routen brauchen keine Anmeldung, lesen keine Cookies und setzen keine. <!-
 |---------|------|---------|
 | `GET` | `/api/v1/public/plants/{address}` | das Profil, so wie es die Vorschau zeigt |
 | `POST` | `/api/v1/public/plants/{address}/report` | dem Betreiber ein Problem melden: `{"reason": "spam", "message": "…"}` (`202`) |
-| `GET` | `/p/{address}` | die Seite, die du weitergibst; ein Messenger liest daraus Name und Bild |
+| `GET` | `/p/{address}` | die Seite, die du weitergibst; ein Messenger liest daraus Name und Bild. Suchmaschinen werden abgewiesen, außer der Garten hat sie für ein Profil der Stufe `public` mit `allow_indexing` zugelassen |
 
 `{address}` ist die Adresse des Profils, bei der Stufe `unlisted` mit dem geheimen Teil: `mona-monstera~3f0c…`. Eine frühere Adresse leitet mit `301` weiter, solange das Ziel zu sehen ist. Ist das Profil `unlisted`, braucht auch sie den gültigen geheimen Teil.
 

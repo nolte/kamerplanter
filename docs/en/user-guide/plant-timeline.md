@@ -15,7 +15,7 @@ The **History** tab shows you in one place what happened to a plant: watered, fe
 ## Opening the history
 
 1. Open your **plants** in the side menu and choose a plant.
-2. Choose the **History** tab on the far right.
+2. Choose the **History** tab, the second to last in the row.
 
 The entries appear by themselves, for example when you water, add a photo or write in the [diary](plant-diary.md). **Load older entries** fetches more of them.
 

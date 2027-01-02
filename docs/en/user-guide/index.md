@@ -30,6 +30,7 @@ The user guide explains all Kamerplanter features for plant growers and gardener
 | [Curate Reference Images](reference-image-curation.md) | Maintain the identification reference index (admin) |
 | [Plant Photo Gallery](plant-photos.md) | Capture a plant's growth over time in photos |
 | [History](plant-timeline.md) | See in one place what happened to a plant, newest first |
+| [Profile](plant-profiles.md) | Give a plant a page of its own and share it by link |
 | [Diary](plant-diary.md) | Record observations per plant and optionally have your own AI agent assess them |
 | [Planting Runs](planting-runs.md) | Group management for plants |
 | [Tank Management](tanks.md) | Water tanks and fill events |

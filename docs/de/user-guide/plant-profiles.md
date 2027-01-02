@@ -1,0 +1,112 @@
+# Pflanzenprofil
+
+Im Tab **Profil** gibst du einer Pflanze eine eigene Seite und teilst sie per Link, zum Beispiel mit Freunden. Du bestimmst, wer sie sehen darf und was darauf steht.
+
+---
+
+## Voraussetzungen
+
+- Du hast mindestens eine Pflanze angelegt.
+- **Gärtner** und **Leitung** können ein Profil anlegen, ändern und teilen. Löschen kann nur die **Leitung**. **Beobachter** sehen ein vorhandenes Profil.
+- Den Tab gibt es an jeder Pflanze, auch im [Light-Modus](light-mode.md). Du musst nichts einschalten.
+
+!!! info "Zeigen kannst du ein Profil nur, wenn deine Installation es erlaubt"
+    Ob Leute außerhalb des Gartens ein Profil sehen können, legt die Person fest, die deine Installation betreibt ([Öffentliche Pflanzenprofile](admin.md#oeffentliche-pflanzenprofile)). Im Light-Modus ist es ohne Zutun ausgeschaltet. Dann kannst du nur **Nur in diesem Garten** wählen, und der Tab nennt den Grund.
+
+---
+
+## In drei Schritten zum Link
+
+1. Öffne im Seitenmenü deine **Pflanzen**, wähle eine Pflanze und dann den letzten Tab **Profil**.
+2. Wähle **Profil anlegen**.
+3. Prüfe den Namen. So heißt die Pflanze auf dem Profil, in deinem Garten ändert sich nichts. Darunter wählst du, wie sie klingt: **Ich-Ton** oder **sachlich**. Das gilt, sobald die Pflanze auf ihrem Profil etwas erzählt; bis dahin merkt sich Kamerplanter deine Wahl.
+4. Wähle unter **Wer darf das sehen?** eine Stufe.
+5. Sieh dir die Vorschau an. Bis hierher ist nichts gespeichert.
+6. Wähle **Link kopieren** oder **Teilen**. Damit speicherst du das Profil. Bleibt es in deinem Garten, heißt der Knopf **Speichern**, und es gibt keinen Link.
+
+Das Profil beginnt mit dem Titelfoto der Pflanze. Deine Fotos, das Gießen und alles andere aus dem [Verlauf](plant-timeline.md) bleiben in deinem Garten.
+
+---
+
+## Wer darf das sehen?
+
+| Stufe | Wer das Profil sieht |
+|-------|----------------------|
+| **Nur in diesem Garten** | Alle, die in diesem Garten mitmachen |
+| **Jeder mit dem Link** | Wer den Link hat, auch wenn jemand ihn weitergibt. Suchmaschinen finden ihn nicht |
+| **Für alle im Netz auffindbar** | Jeder. Suchmaschinen zeigen das Profil erst, wenn du **Suchmaschinen dürfen das Profil zeigen** einschaltest |
+
+Die dritte Stufe findest du unter **Mehr Optionen**. Mit **Ändern** neben der Stufe wählst du jederzeit eine andere.
+
+**Das sehen andere:** Name, Art, Sorte, „Seit 2024“, deine Beschreibung und die Bilder und Links, die du auswählst. **Das sehen sie nie:** Wohnort, Sensorwerte, Dünger, Notizen und deinen Namen. Einen Ort zeigt das Profil nur, wenn du selbst einen einträgst.
+
+!!! tip "Sieh deine Fotos durch"
+    Auf Fotos können Fenster, Straßenschilder oder Personen zu sehen sein. Kamerplanter entfernt die Aufnahmedaten wie den Ort der Aufnahme, aber nicht, was im Bild ist.
+
+### Wenn Kamerplanter nachfragt
+
+Bevor andere ein Profil sehen, prüft Kamerplanter deine Texte: Steht darin vielleicht eine Adresse, der Name einer Person aus deinem Garten, eine Internetadresse oder ein auffälliges Wort? Dann zeigt es dir alle Stellen. Mit **So lassen** bleibt der Text, mit **Texte ändern** passt du ihn an.
+
+Gibst du deiner eigenen Art oder Sorte später einen neuen Namen, der so eine Frage auslöst, fehlt er auf dem Profil. Der Tab sagt dir das; wähle dort **Namen prüfen**.
+
+### Cannabis
+
+Profile von Cannabis-Pflanzen bleiben im Garten, weil Werbung für Cannabis in Deutschland verboten ist (KCanG § 6). Änderst du die Art einer Pflanze mit sichtbarem Profil in eine Cannabis-Art, ist das Profil sofort nur noch in deinem Garten zu sehen. Hält Kamerplanter deine Pflanze zu Unrecht für Cannabis, melde es der Person, die deine Installation betreibt.
+
+---
+
+## Teilen
+
+- **Link kopieren** legt den Link in die Zwischenablage. Lässt dein Browser das nicht zu, markierst du den Link und kopierst ihn selbst.
+- **Teilen** öffnet das Teilen-Menü deines Geräts. Gibt es keines, wird der Link kopiert.
+- **Profil ansehen** öffnet die Seite so, wie andere sie sehen.
+
+Teilst du zum ersten Mal einen Link der Stufe **Jeder mit dem Link**, fragt Kamerplanter: **So sieht der Link in WhatsApp aus — ok?** Mit **Ja, ok** stehen Name, Beschreibung und Foto schon im Chat. Mit **Nur den Link** steht dort nur die Adresse.
+
+---
+
+## Das Profil ändern
+
+Mit **Profil bearbeiten** änderst du Bilder, Texte, Links und Angaben. Das Titelbild steht groß oben auf dem Profil: Jeder, der das Profil sieht, sieht es ganz.
+
+Unter **Mehr** findest du:
+
+| Aktion | Was passiert |
+|--------|--------------|
+| **Adresse ändern** | Du wählst den Teil des Links, den man lesen kann, zum Beispiel `mona-monstera`. Der alte Link führt noch etwa zwölf Monate zum Profil, oder du lässt ihn sofort enden. Das geht dreimal in 30 Tagen |
+| **Link neu erzeugen** | Der bisherige Link funktioniert nicht mehr. Nützlich, wenn er bei jemandem gelandet ist, der ihn nicht haben soll. Nur bei **Jeder mit dem Link** |
+
+---
+
+## Verbergen, archivieren oder löschen
+
+- **Profil verbergen** ist der einfache Weg zurück: Der Link zeigt nichts mehr, nur dein Garten sieht das Profil noch. Du kannst es jederzeit wieder zeigen.
+- **Profil archivieren** (unter **Mehr**) lässt das Profil lesbar und kennzeichnet es als Archiv. Nimmst du eine Pflanze aus dem Garten, geschieht das von selbst. Mit **Aus dem Archiv holen** machst du es rückgängig, solange die Pflanze im Garten ist.
+- **Profil löschen** (unter **Mehr**, nur Leitung) ist endgültig. Du tippst die Adresse des Profils ein und bestätigst, dass du es bist. Die Pflanze, ihre Fotos und ihr Verlauf bleiben. Die Adresse ist danach 90 Tage gesperrt.
+
+---
+
+## Wenn andere das Profil nicht sehen
+
+Der Tab nennt den Grund:
+
+- **„Du hast … gewählt, aber zurzeit sieht nur dein Garten das Profil.“** Die Profile waren in deiner Installation zwischendurch abgeschaltet, oder dein Garten kam aus einem Archiv. Wähle **Noch einmal bestätigen**.
+- **Das Profil ist gesperrt.** Das war die Person, die deine Installation betreibt. Wende dich an sie.
+- **Das Profil ist pausiert.** Wähle **Wieder zeigen**.
+
+---
+
+## Der Hinweis auf das Profil
+
+Hat eine Pflanze schon ein Foto oder wurde sie gegossen, weist dich ihre Seite einmal darauf hin, dass sie ein Profil haben kann. Mit **Nicht jetzt** verschwindet der Hinweis für diese Pflanze, auf allen deinen Geräten. Hat sie ein Profil, erscheint er nicht.
+
+Betreibst du die Installation, schaltest du den Hinweis mit `SOCIAL_NUDGE_ENABLED=false` ganz ab ([Umgebungsvariablen](../reference/environment-variables.md)).
+
+---
+
+## Siehe auch
+
+- [Verlauf](plant-timeline.md)
+- [Pflanzenfoto-Galerie](plant-photos.md)
+- [Öffentliche Pflanzenprofile verwalten](admin.md#oeffentliche-pflanzenprofile)
+- [Profil über die API](../reference/api-reference.md#pflanzen-profil)
