@@ -1,11 +1,11 @@
 ---
 id: F-43
 title: Tab „Profil“ und Profil in drei Schritten
-status: in_progress
+status: done
 roadmap_item: R-24
 sprint: 14
 created: 2026-12-26
-ended: null
+ended: 2027-01-02
 verifies_sprint_value: acceptance-1
 consistency_check:
   performed_at: 2026-12-26

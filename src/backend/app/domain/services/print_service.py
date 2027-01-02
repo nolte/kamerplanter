@@ -42,17 +42,18 @@ def plant_label_url(app_base_url: str, *, tenant_slug: str, plant_key: str) -> s
     return f"{app_base_url}/t/{quote(tenant_slug, safe='')}/plants/{quote(plant_key, safe='')}"
 
 
-def location_label_url(app_base_url: str, *, site_key: str, location_key: str, is_bed: bool) -> str:
+def location_label_url(app_base_url: str, *, tenant_slug: str, site_key: str, location_key: str, is_bed: bool) -> str:
     """The URL a bed label's QR code carries (REQ-053 GP-UX-028, GP-NFR-053).
 
     A bed opens in field mode of its site's plan with the bed's sheet open:
-    ``{base}/standorte/sites/{site}/plan?mode=field&bed={key}``. Any other location opens its own page,
-    ``{base}/standorte/locations/{key}`` - field mode lists beds only. The path is the app's own route, with no token
-    and no tenant: who scans it without a session signs in first and is brought back to it (UI-NFR-014 R-009), and
-    a non-member gets the 404 of the site (SR-023). Keys are percent-encoded, so a key can never add a path segment or
-    a parameter.
+    ``{base}/t/{slug}/standorte/sites/{site}/plan?mode=field&bed={key}``. Any other location opens its own page,
+    ``{base}/t/{slug}/standorte/locations/{key}`` - field mode lists beds only. Behind the garden the path is the app's
+    own route. The garden is named so that the bed is found while another garden is selected (#3523); labels printed
+    before carry no garden and keep working. No token: who scans it without a session signs in first and is brought
+    back to it (UI-NFR-014 R-009), and who is no member is not switched (SR-023). Slug and keys are percent-encoded,
+    so none can add a path segment or a parameter.
     """
-    base = app_base_url.rstrip("/")
+    base = f"{app_base_url.rstrip('/')}/t/{quote(tenant_slug, safe='')}"
     if is_bed:
         query = urlencode({"mode": "field", "bed": location_key})
         return f"{base}/standorte/sites/{quote(site_key, safe='')}/plan?{query}"
@@ -401,6 +402,7 @@ class PrintService:
         location_key: str,
         *,
         tenant_key: str,
+        tenant_slug: str,
         qr_size_mm: int = LOCATION_LABEL_QR_DEFAULT_MM,
         locale: str = "de",
     ) -> bytes:
@@ -416,6 +418,7 @@ class PrintService:
         Args:
             location_key: Key of the bed (or other location).
             tenant_key: The caller's tenant; the location's site must belong to it.
+            tenant_slug: Its slug, for the address in the QR code.
             qr_size_mm: QR code edge length in millimetres.
             locale: Locale of the printed labels ('de' or 'en').
 
@@ -429,7 +432,11 @@ class PrintService:
         location_type = self._location_type(location.location_type_key)
         is_bed = location_type is not None and location_type.is_bed
         qr_url = location_label_url(
-            self._app_base_url, site_key=site.key or location.site_key, location_key=location_key, is_bed=is_bed
+            self._app_base_url,
+            tenant_slug=tenant_slug,
+            site_key=site.key or location.site_key,
+            location_key=location_key,
+            is_bed=is_bed,
         )
         label = {
             "name": location.name,

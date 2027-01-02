@@ -1,11 +1,11 @@
 ---
 number: 14
-status: active
+status: closed
 started: 2027-01-01
-ended: null
+ended: 2027-01-02
 value_statement: Wer einer Pflanze ein Profil gibt, bekommt einen Link, unter dem andere Name, Art, „Seit …“, Beschreibung und Profilbild sehen – nie Standort, Sensorwerte oder den eigenen Namen.
-artifact_ref: null
-last_commit: null
+artifact_ref: "develop@d24b05a4b (PR #3521)"
+last_commit: d24b05a4bdd3809577e988cd85efdb70a3254a0d
 roadmap_items: [R-24]
 features: [F-39, F-40, F-41, F-42, F-43]
 ---
@@ -50,7 +50,7 @@ dem Ereignisindex aus F-25 auf — und wenn kein anderer Sprint `active` ist.
 - [F-40](../features/public-projection-engine.md) — status: done (PR #3500, develop@455df7fc)
 - [F-41](../features/public-media-delivery.md) — status: done (PR #3508, develop@5a049fc5)
 - [F-42](../features/public-plant-profile.md) — status: done (PR #3512, develop@821781679)
-- [F-43](../features/plant-profile-tab.md) — status: in_progress
+- [F-43](../features/plant-profile-tab.md) — status: done (PR #3521, develop@d24b05a4b)
 
 ## Out of scope
 
@@ -72,4 +72,7 @@ dem Ereignisindex aus F-25 auf — und wenn kein anderer Sprint `active` ist.
 
 ## Review notes
 
-_Populated by `sprint-review` at closure._
+- **Wertsatz erfüllt.** F-43 `acceptance-1` ist als TC-055-002 in beiden Browser-Läufen grün (ohne Anmeldung 53266624102, mit Anmeldung 53266665174; je 888 Tests, kein Fehler).
+- **Nebenbefund des Browser-Laufs:** In Installationen mit Docker Compose ließ sich kein Foto speichern (#3522), im selben PR behoben.
+- **Im Browser nur ohne Anmeldung geprüft:** Melden und Sperren eines Profils (TC-055-046, -047). Mit Anmeldung belegen es die Integrationstests.
+- **Nicht geprüft:** auf einem echten Telefon.

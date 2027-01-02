@@ -13,8 +13,8 @@ garden cannot be changed.
 **What it cannot see**: what the page does with the garden. ``GardenLinkPage.test.tsx``
 holds that, with the same address.
 
-The bed label (``location_label_url``) prints routes of the app without a garden; both are
-compared with the route table as well.
+The bed label (``location_label_url``) names the garden in front of a route of the app (#3523). Labels printed
+before that carry the route alone; both forms are compared with the route table.
 """
 
 from __future__ import annotations
@@ -97,7 +97,12 @@ def test_the_address_on_a_bed_label_leads_to_the_bed() -> None:
     routes = _routes(ROUTER.read_text(encoding="utf-8"))
 
     def page(*, is_bed: bool) -> str | None:
-        url = location_label_url("https://kp.example.org", site_key="12", location_key="34", is_bed=is_bed)
+        url = location_label_url(
+            "https://kp.example.org", tenant_slug="mein-garten", site_key="12", location_key="34", is_bed=is_bed
+        )
+        assert url.startswith("https://kp.example.org/t/mein-garten/standorte/")
+        # A label printed before #3523 is the same address without the garden.
+        assert _page_of(url.replace("/t/mein-garten", ""), routes, {}) == _page_of(url, routes, {})
         return _page_of(url, routes, {})
 
     assert page(is_bed=True) == "standorte/sites/:key/plan"
