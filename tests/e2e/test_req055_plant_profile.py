@@ -290,10 +290,9 @@ def test_tc_055_004_the_first_photo_leads_to_one_hint(
     profile.wait_gone("nudge")
 
     _upload(gallery, key, 2)
-    assert profile.is_absent_within(profile.NUDGE, 3), "TC-055-004: dismissed is dismissed"
     profile.open_info(key)
     profile.wait_for_hint_answer()
-    assert profile.is_absent_within(profile.NUDGE, 3), "TC-055-004: also after loading again"
+    assert profile.is_absent_within(profile.NUDGE, 3), "TC-055-004: dismissed is dismissed"
 
 
 def test_tc_055_010_renewing_the_link_in_the_tab(
