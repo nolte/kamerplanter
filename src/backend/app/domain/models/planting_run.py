@@ -203,3 +203,11 @@ class RunMembership:
 
     status: str
     plants: dict[str, str | None]
+
+
+@dataclass(frozen=True)
+class RunPhaseCounts:
+    """How many standing plants of a run are in each phase, and the phase the run itself is in (names)."""
+
+    own_phase: str | None
+    plants_per_phase: dict[str, int]

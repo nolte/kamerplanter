@@ -47,6 +47,19 @@ describe('SiteListPage', () => {
     });
   });
 
+  it.each([
+    { climate_zone: '8a', hardiness_zone: '7b', shown: '7b', hidden: '8a' },
+    { climate_zone: '8a', hardiness_zone: null, shown: '8a', hidden: '7b' },
+  ])('shows $shown as the zone of a site with $climate_zone and $hardiness_zone', async ({ shown, hidden, ...zones }) => {
+    const site = { key: 'site-1', name: 'Garden', type: 'outdoor', total_area_m2: 50, timezone: 'UTC', ...zones };
+    server.use(http.get('/api/v1/t/:tenant/sites', () => HttpResponse.json([site])));
+    renderWithProviders(<SiteListPage />);
+
+    const card = await screen.findByTestId('site-card-site-1');
+    expect(within(card).getByText(shown)).toBeTruthy();
+    expect(within(card).queryByText(hidden)).toBeNull();
+  });
+
   it('expands a site card and loads its location tree on click', async () => {
     const user = userEvent.setup();
     renderWithProviders(<SiteListPage />);

@@ -44,5 +44,6 @@ class GetHarvestReadiness(ToolBase):
         return self._response(
             summary=f"{ready_count} of {len(items)} active plants signal harvest readiness.",
             data={"ready_count": ready_count, "assessed": len(items), "items": items},
-            links=[ctx.api_link("/harvest/readiness"), ctx.ui_link("/harvest")],
+            # No page and no route lists the readiness of every plant; each plant's own page shows its own.
+            links=[ctx.ui_link("/pflanzen/plant-instances")],
         )

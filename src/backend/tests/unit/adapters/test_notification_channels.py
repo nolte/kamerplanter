@@ -216,6 +216,23 @@ class TestHomeAssistantNotificationChannel:
         assert len(service_data["data"]["actions"]) == 1
 
     @pytest.mark.asyncio
+    async def test_a_push_without_a_button_carries_no_tap_identity(self, channel, mock_ha):
+        """#3503: nothing to tap, nothing to hand back; the push stays as it was."""
+        await channel.send(_make_notification(), {"mobile_push": True})
+
+        data = mock_ha.call_service.call_args[0][2]["data"]
+        assert data.keys().isdisjoint({"tag", "notification_key", "action_data"})
+
+    @pytest.mark.asyncio
+    async def test_a_button_without_a_task_names_the_notification_only(self, channel, mock_ha):
+        notification = _make_notification(actions=[NotificationAction(action_id="open", title="Open")])
+
+        await channel.send(notification, {"mobile_push": True})
+
+        data = mock_ha.call_service.call_args[0][2]["data"]
+        assert data["action_data"] == {"notification_key": "notif_123"}
+
+    @pytest.mark.asyncio
     async def test_send_tts(self, channel, mock_ha):
         notification = _make_notification()
         config = {

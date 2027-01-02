@@ -421,9 +421,8 @@ def test_search_plant_knowledge_needs_no_tenant_and_returns_citable_hits():
     hit = resp.json()["data"]["results"][0]
     assert hit["source_key"] == "rag/ipm/spinnmilben#1"
     assert hit["score"] == 0.78
-    # Tenant-agnostic: the deep link must not be tenant-bound, which would have
-    # raised on this path had the tool reached for ctx.api_link.
-    assert resp.json()["links"][0]["url"] == "/api/v1/knowledge/search"
+    # No link: ``/api/v1/knowledge/search``, which stood here, was never a route (#3516).
+    assert resp.json()["links"] == []
 
 
 def test_search_plant_knowledge_rejects_an_empty_query():

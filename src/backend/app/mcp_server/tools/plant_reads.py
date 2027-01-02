@@ -139,7 +139,11 @@ class ListPlants(ToolBase):
             summary = f"{len(page)} plants returned (of {total} in this tenant)."
         if truncated:
             summary += f" Only the first {_SCAN_LIMIT} records were searched — narrow the query."
-        return self._response(summary=summary, data=data, links=[ctx.api_link("/plants"), ctx.ui_link("/plants")])
+        return self._response(
+            summary=summary,
+            data=data,
+            links=[ctx.api_link("/plant-instances"), ctx.ui_link("/pflanzen/plant-instances")],
+        )
 
 
 @mcp_tool(name="get_plant", permission=McpPermission.READ)
@@ -221,7 +225,10 @@ class GetPlant(ToolBase):
         return self._response(
             summary=f"Plant '{name}' ({data.get('species_name') or plant.species_key}).",
             data=data,
-            links=[ctx.api_link(f"/plants/{plant.key}"), ctx.ui_link(f"/plants/{plant.key}")],
+            links=[
+                ctx.api_link(f"/plant-instances/{plant.key}"),
+                ctx.ui_link(f"/pflanzen/plant-instances/{plant.key}"),
+            ],
         )
 
 
@@ -272,7 +279,7 @@ class ListPlantsAtLocation(ToolBase):
                 "filter": given,
                 "items": [_summarise(p) for p in page],
             },
-            links=[ctx.api_link("/plants"), ctx.ui_link("/plants")],
+            links=[ctx.api_link("/plant-instances"), ctx.ui_link("/pflanzen/plant-instances")],
         )
 
 
@@ -315,5 +322,8 @@ class GetPlantCareLog(ToolBase):
             summary=f"{len(items)} care entries{kind} for '{name}'."
             + (f" Most recent: {latest}." if latest else " No care recorded yet."),
             data={"plant_key": plant.key, "count": len(items), "items": items},
-            links=[ctx.api_link(f"/plants/{plant.key}"), ctx.ui_link(f"/plants/{plant.key}#care")],
+            links=[
+                ctx.api_link(f"/plant-instances/{plant.key}"),
+                ctx.ui_link(f"/pflanzen/plant-instances/{plant.key}#timeline"),
+            ],
         )

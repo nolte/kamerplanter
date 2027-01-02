@@ -119,6 +119,10 @@ class McpToolLink(BaseModel):
 
     type: str  # "ui" | "api"
     url: str
+    #: Slug of the garden the link belongs to: on every ``ui`` link (whose address names it as well,
+    #: ``/t/{slug}/…``) and on an ``api`` link outside ``/t/{slug}/`` that was made for a garden, where the
+    #: path cannot name it (send it as ``X-Active-Tenant``).
+    tenant: str | None = None
 
 
 class McpTextContent(BaseModel):

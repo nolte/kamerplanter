@@ -200,7 +200,7 @@ class GetPlantDiagnostics(ToolBase):
             data=data,
             links=[
                 ctx.api_link(f"/feeding-events/plant/{plant.key}"),
-                ctx.ui_link(f"/plants/{plant.key}"),
+                ctx.ui_link(f"/pflanzen/plant-instances/{plant.key}"),
             ],
         )
 

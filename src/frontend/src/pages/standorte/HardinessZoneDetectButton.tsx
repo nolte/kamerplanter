@@ -6,6 +6,7 @@ import FormHelperText from '@mui/material/FormHelperText';
 import Tooltip from '@mui/material/Tooltip';
 import TravelExploreIcon from '@mui/icons-material/TravelExplore';
 import { resolveSiteHardinessZone } from '@/api/endpoints/sites';
+import type { SiteHardinessResponse } from '@/api/types';
 import { isApiError } from '@/api/errors';
 import { useNotification } from '@/hooks/useNotification';
 import { useApiError } from '@/hooks/useApiError';
@@ -16,8 +17,11 @@ interface Props {
   siteKey: string;
   /** Whether the *saved* site carries GPS coordinates (the resolver reads those). */
   gpsPresent: boolean;
-  /** Called after a successful resolution so the parent can reload the site. */
-  onResolved: () => void;
+  /**
+   * Called with the answer of a successful resolution so the parent can refresh the zone. `manual` as its source
+   * means the chosen zone was kept.
+   */
+  onResolved: (result: SiteHardinessResponse) => void;
 }
 
 /**
@@ -25,6 +29,9 @@ interface Props {
  * Calls `POST /sites/{key}/resolve-hardiness-zone`, which fetches the site's
  * climate normals on demand and writes the derived USDA zone into both
  * `hardiness_zone` and the legacy `climate_zone` shown in the dropdown.
+ *
+ * A manually chosen zone is kept by the server; the button then says so instead of
+ * reporting a derivation (#3517).
  *
  * Rendered only for members who may edit (admin/grower — the endpoint rejects
  * `viewer`). It reads the *saved* GPS coordinates, so it stays disabled — with a
@@ -43,12 +50,15 @@ export default function HardinessZoneDetectButton({ siteKey, gpsPresent, onResol
     try {
       setResolving(true);
       const res = await resolveSiteHardinessZone(siteKey);
-      if (res.hardiness_zone) {
+      if (res.hardiness_zone && res.hardiness_zone_source === 'manual') {
+        // The server does not derive over a zone somebody chose (REQ-039); say how to get there.
+        notification.info(t('pages.sites.hardinessManualKept', { zone: res.hardiness_zone }));
+      } else if (res.hardiness_zone) {
         notification.success(t('pages.sites.hardinessResolved', { zone: res.hardiness_zone }));
       } else {
         notification.info(t('pages.sites.hardinessNotAvailable'));
       }
-      onResolved();
+      onResolved(res);
     } catch (err) {
       // The resolver returns 422 when no usable climate normals could be
       // obtained for the coordinates (e.g. weather integration disabled).

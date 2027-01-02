@@ -317,6 +317,42 @@ def test_a_channel_that_sends_one_by_one_names_the_failed_member() -> None:
     assert (result.success, result.failed_notification_keys) == (False, ["b"])
 
 
+def test_a_tap_on_the_push_names_its_notification_and_task_on_both_platforms() -> None:
+    """#3503: iOS hands back ``action_data`` only, Android what its push relay lets through, ``tag`` among it."""
+    world = _World()
+
+    world.send(_due("p1"))
+
+    (row,) = world.rows
+    data = world.ha.pushes[0]["data"]
+    assert row.key
+    assert data["action_data"] == {"notification_key": row.key, "task_key": "task-p1-watering"}
+    assert data["tag"] == data["notification_key"] == row.key
+    assert data["task_key"] == "task-p1-watering"
+    # What a listener on the current action name and the Android channel relies on.
+    assert [action["action"] for action in data["actions"]] == ["confirm"]
+    assert data["channel"] == "kamerplanter"
+
+
+def test_two_reminders_of_one_plant_stand_beside_each_other_on_the_phone() -> None:
+    """A tag replaces the push with the same tag, so it has to differ per notification."""
+    world = _World()
+
+    world.send(_due("p1"), _due("p1", "fertilizing"))
+
+    assert [push["data"]["tag"] for push in world.ha.pushes] == [row.key for row in world.rows]
+    assert len({row.key for row in world.rows}) == 2
+
+
+def test_the_summary_push_carries_no_identity_of_a_single_notification() -> None:
+    world = _World()
+
+    world.send(_due("p1"), _due("p2"))
+
+    (push,) = world.ha.pushes
+    assert push["data"].keys() == {"importance", "channel", "group", "count", "plant_count", "action_url"}
+
+
 def test_batching_switched_off_keeps_every_reminder_with_its_action() -> None:
     world = _World(batching=False)
 

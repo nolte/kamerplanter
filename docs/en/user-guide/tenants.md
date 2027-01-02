@@ -36,7 +36,7 @@ If you are a member of multiple tenants, you will see a **tenant selector** in t
 2. A dropdown opens showing all your tenants
 3. Click the desired tenant — the view switches immediately
 
-The currently active tenant is highlighted in the navigation bar. The URL contains the tenant slug: `/t/green-oasis/locations/...`
+The currently active tenant is highlighted in the navigation bar. The address in the browser does not name the tenant. To give somebody a link into a certain garden, put `/t/` and the short name of the garden in front, for example `/t/green-oasis/standorte/sites`. If another garden is selected when the link is opened, Kamerplanter asks before it switches. The QR codes on [plant labels](print-export.md) work the same way.
 
 ---
 

@@ -310,6 +310,55 @@ class TestNamesReachAnExistingInstallation:
         assert repo.diseases[0].common_names_i18n == {}
 
 
+class TestTheDetectionSlugReachesAnExistingInstallation:
+    """#3501 — a pest seeded without a ``detection_slug`` gets the file's one; a stored one stays."""
+
+    _FILE = {
+        "new_pests": [
+            {
+                "scientific_name": "Bemisia tabaci",
+                "common_name": "Silverleaf Whitefly",
+                "detection_slug": "silverleaf_whitefly",
+            }
+        ]
+    }
+
+    @staticmethod
+    def _with_stored(slug: str | None) -> _FakeIpmRepo:
+        repo = _FakeIpmRepo()
+        repo.create_pest(
+            Pest(
+                scientific_name="Bemisia tabaci",
+                common_name="Our whitefly",
+                lifecycle_days=33,
+                detection_slug=slug,
+            )
+        )
+        return repo
+
+    def test_a_row_without_a_slug_gets_it_and_keeps_the_rest(self) -> None:
+        repo = self._with_stored(None)
+
+        counts = seed_ipm_rows(repo, self._FILE, source="t")  # type: ignore[arg-type]
+
+        assert (counts.slugs_filled, counts.names_synced, counts.pests_created) == (1, 0, 0)
+        assert repo.pests[0].detection_slug == "silverleaf_whitefly"
+        assert (repo.pests[0].common_name, repo.pests[0].lifecycle_days) == ("Our whitefly", 33)
+
+    def test_a_second_run_fills_nothing(self) -> None:
+        repo = self._with_stored(None)
+        seed_ipm_rows(repo, self._FILE, source="t")  # type: ignore[arg-type]
+
+        assert seed_ipm_rows(repo, self._FILE, source="t").slugs_filled == 0  # type: ignore[arg-type]
+
+    def test_a_slug_an_admin_set_is_not_overwritten(self) -> None:
+        repo = self._with_stored("whitefly")
+
+        counts = seed_ipm_rows(repo, self._FILE, source="t")  # type: ignore[arg-type]
+
+        assert (counts.slugs_filled, repo.pests[0].detection_slug) == (0, "whitefly")
+
+
 def _sources_handed_to_seed_ipm_rows() -> set[str]:
     """``source="<file>"`` of every ``seed_ipm_rows(...)`` call in ``app/migrations/*.py``."""
     found: set[str] = set()

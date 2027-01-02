@@ -66,7 +66,7 @@ class ListPlantingRuns(ToolBase):
         return self._response(
             summary=f"{total} planting runs ({len(runs)} returned).",
             data=data,
-            links=[ctx.api_link("/planting-runs"), ctx.ui_link("/planting-runs")],
+            links=[ctx.api_link("/planting-runs"), ctx.ui_link("/durchlaeufe/planting-runs")],
         )
 
 
@@ -231,5 +231,8 @@ class CreatePlantingRun(WriteToolBase):
         return self._response(
             summary=f"Created planting run '{created.name}' ({created.planned_quantity} planned plants).",
             data=self._run_data(created, entries or []),
-            links=[ctx.api_link(f"/planting-runs/{created.key}"), ctx.ui_link("/planting-runs")],
+            links=[
+                ctx.api_link(f"/planting-runs/{created.key}"),
+                ctx.ui_link(f"/durchlaeufe/planting-runs/{created.key}"),
+            ],
         )

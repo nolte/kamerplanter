@@ -512,6 +512,7 @@ def get_companion_edge_service() -> CompanionEdgeService:
 
 
 def get_site_service() -> SiteService:
+    zones = get_hardiness_zone_repo()
     # #2545: a site delete discards its plan's underlay picture through the underlay service's rule.
     return SiteService(
         get_site_repo(),
@@ -519,7 +520,9 @@ def get_site_service() -> SiteService:
         underlay=get_garden_plan_underlay_service,
         # REQ-053 WP 8.18: the bed photos of a deleted site go with it (unless another carrier names them).
         photos=get_location_photo_service,
-        zone_catalog=get_hardiness_zone_repo().get_by_zone,
+        zone_catalog=zones.get_by_zone,
+        # #3517: a zone chosen on the site moves its ``located_in_zone`` edge.
+        zone_assignments=zones,
     )
 
 

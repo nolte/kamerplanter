@@ -176,10 +176,10 @@ def test_every_write_tool_takes_a_key_a_read_tool_produces():
 #: `set_nutrient_plan_phase_targets` and `validate_nutrient_plan_coverage`, plus `create_planting_run`
 #: (#2775), plus `create_plant` and `create_location` (#2719), plus `create_succession_plan` and
 #: `generate_succession_runs` (#2776), plus `list_succession_plans` and `get_succession_plan` (operator
-#: decision 2026-11-14). This is the number
+#: decision 2026-11-14), plus `list_sites` and `get_site` (#3514). This is the number
 #: ``docs/*/api/mcp-server.md`` and REQ-033 §Umsetzungsstand both quote, which is
 #: the whole reason it is asserted rather than described.
-PALETTE_SIZE = 74
+PALETTE_SIZE = 76
 
 
 def test_the_palette_holds_exactly_the_registered_tools():

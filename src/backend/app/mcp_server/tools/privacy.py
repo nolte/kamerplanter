@@ -43,5 +43,5 @@ class GetMcpActivity(ToolBase):
         return self._response(
             summary=f"{len(entries)} recent MCP tool calls for this service account.",
             data=data,
-            links=[{"type": "api", "url": "/api/v1/privacy/mcp-activity"}],
+            links=[ctx.global_link("/privacy/mcp-activity")],
         )

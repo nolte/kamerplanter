@@ -21,7 +21,7 @@ the inventory in §2):
   get_species_phase_sequence, list_phase_sequences,
   list_species_by_phase_sequence, get_species_lifecycle,
   get_plant_phase_status, get_plant_phase_history, list_succession_plans,
-  get_succession_plan
+  get_succession_plan, list_sites, get_site
 * write (mcp.write): confirm_care_task, archive_plant, set_plant_location,
   add_plant_diary_entry, claim_diary_analysis, submit_diary_analysis,
   record_feeding_event, create_inspection, assign_nutrient_plan,

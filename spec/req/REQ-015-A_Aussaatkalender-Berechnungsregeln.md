@@ -1,12 +1,13 @@
 # REQ-015-A Aussaatkalender -- Berechnungsregeln
 
 > **Bezug:** REQ-015 Kalenderansicht, §3.8 Aussaatkalender-Modus
-> **Version:** 1.3
+> **Version:** 1.4
 > **Erstellt:** 2026-03-06
 > **Status:** Entwurf
 
 | Version | Datum | Aenderung |
 |---------|-------|-----------|
+| 1.4 | 2027-01-02 | §4: Eine am Standort gewaehlte Zone befuellt auch leere Termine mit ihrem Richtwert, beim Anlegen wie beim Aendern (#3517, REQ-039 v1.5 §2). |
 | 1.3 | 2026-12-30 | **Frostregel auch bei festen Aussaatmonaten (#3467, Betreiberentscheidung 2026-12-30):** §3.2 gilt fuer `direct_sow_months` und Fallback; Hinweis bei Perioden, die vor dem frostsicheren Tag enden; Ausnahmen benannt. §4: angenommener letzter Frost 15. Mai (im Code bisher 1. Mai), Eingabe am Standort, Herkunft der Termine, Loeschen, Kennzeichnung angenommener Termine; kein angenommener erster Frost. |
 
 ---
@@ -172,13 +173,15 @@ Die Frosttermine werden auf Site-Level konfiguriert (REQ-002) und vom Aussaatkal
 | `manual` | Am Standort eingetragen | nie |
 | `zone` | Richtwert der Winterhaertezone | folgt der Zone, solange das Datum dem Richtwert der bisherigen Zone entspricht; sonst gilt es als eingetragen |
 | `null` bei gesetztem Datum | Aeltere Angabe unbekannter Herkunft | nie |
-| `null` ohne Datum | Kein Termin hinterlegt | wird mit dem Richtwert befuellt |
+| `null` ohne Datum | Kein Termin hinterlegt | wird mit dem Richtwert befuellt (nur `outdoor`, `greenhouse`, `balcony` auf der Nordhalbkugel) |
 
 Die Eisheiligen haben keinen Richtwert der Zone und deshalb keine Herkunft.
 
-**Geaenderte Zone:** Aendert eine Bearbeitung des Standorts die Klimazone, folgt ein unveraenderter Richtwert der neuen Zone; hat sie keinen Richtwert, wird der Termin geleert.
+**Geaenderte Zone:** Aendert eine Bearbeitung des Standorts die Klimazone, folgt ein unveraenderter Richtwert der neuen Zone; hat sie keinen Richtwert, wird der Termin geleert. Ein leerer Termin erhaelt den Richtwert der neuen Zone, ebenso beim Anlegen mit einer Zone: Eine manuelle Zone wird nicht abgeleitet, die Ableitung wuerde ihn also nie befuellen.
 
-**Loeschen:** Ein geloeschter Termin faellt auf den Richtwert der Winterhaertezone des Standorts zurueck, ohne Richtwert auf die Annahme der Tabelle oben.
+**Nur wo der Richtwert passt (#3517):** Leere Termine befuellt die Zone nur an Standorten vom Typ `outdoor`, `greenhouse` oder `balcony` auf der Nordhalbkugel (Breitengrad nicht negativ), auch wenn eine Bearbeitung den Standort erst dazu macht; wird er danach zu einem anderen Typ oder auf die Suedhalbkugel verlegt, entfallen unveraenderte Richtwerte, eingetragene Termine und solche unbekannter Herkunft bleiben. Das Gewaechshaus gehoert dazu: Es zeigt seine Frosttermine im Formular, und die Ableitung befuellt sie seit jeher; die Annahme 1. Mai gilt dort nur ohne Termin.
+
+**Loeschen:** Ein geloeschter Termin faellt auf den Richtwert der Winterhaertezone des Standorts zurueck, ohne Richtwert und an Standorten, deren Termine die Zone nicht befuellt, auf die Annahme der Tabelle oben.
 
 **Angenommene Termine sind gekennzeichnet:** Die Antwort traegt `last_frost_source` (`manual`, `zone`, `unknown`, `default`), `eisheilige_assumed` und `protected_site`. Der Kalender markiert angenommene Termine und verweist auf die Eingabe am Standort. Ohne gewaehlten Standort gelten die Annahmen.
 

@@ -7,7 +7,7 @@ Kategorie: Standorte & Pflege
 Fokus: Beides
 Technologie: Python 3.14+, FastAPI, ArangoDB (Geo-Index), Celery, React, TypeScript, MUI
 Status: Entwurf
-Version: 1.4
+Version: 1.5
 Abhängigkeit: REQ-001 (Stammdaten), REQ-002 (Standort), REQ-003 (Phasensteuerung/Dormanz), REQ-022 (Überwinterung/Winterhärte-Ampel), REQ-005 (Frostwarnung), REQ-015-A (Aussaatkalender), REQ-047 (Saison-/Überwinterungs-Automatik — Konsument von Ampel + Frostterminen)
 ```
 
@@ -20,6 +20,7 @@ Abhängigkeit: REQ-001 (Stammdaten), REQ-002 (Standort), REQ-003 (Phasensteuerun
 | 1.2 | 2026-07-02 | Spec-Audit D5: REQ-003 (Phasensteuerung/Dormanz) als Abhängigkeit aufgenommen; Notiz, dass die Winterhärte-/Klimazonen-Daten den Dormanz-Eintritt (REQ-003 `dormancy`) bzw. die Überwinterungs-Entscheidung (REQ-022 `OverwinteringProfile`, Invariante D5) speisen |
 | 1.3 | 2026-07-11 | Konsistenz-Angleichung (Überwinterungs-Cluster, REQ-047 v1.1): Ampel-Grenzfall bei Zonengleichheit vereindeutigt — `green` erfordert `delta > 0` (Standortzone strikt wärmer), Gleichheit (`delta == 0`) ergibt `yellow`, konsistent mit dem implementierten Code (`delta <= 0 → yellow`). Docstring, Akzeptanzkriterium und REQ-022-Illustration angeglichen. |
 | 1.4 | 2026-12-30 | Frosttermin-Richtwerte: Die Ableitung befüllt nur leere Termine und aktualisiert nur solche mit Herkunft `zone`; eingetragene Termine und Termine unbekannter Herkunft bleiben (#3467, REQ-015-A v1.3 §4) |
+| 1.5 | 2027-01-02 | Im Standort-Formular gewählte Zone gilt (#3517): `SiteService` hält `climate_zone` und `hardiness_zone` beim Anlegen und Ändern synchron; Regeln für Ändern, Leeren, Freitext und abweichende Altdaten in §2 |
 
 ## 1. Business Case
 
@@ -112,11 +113,36 @@ Kanonische, global gepflegte Referenz der USDA-Zonen 1–13 (inkl. Halbzonen). N
 Additive, non-breaking Felder. Das bestehende `Site.climate_zone: str` bleibt als **abgeleiteter/überschreibbarer** Wert erhalten.
 
 - `hardiness_zone: Optional[str]` — kanonischer Zonen-Wert, der `climate_zone` ablöst/spiegelt (Format `^\d{1,2}[a-b]$`). Referenziert `hardiness_zones._key`.
-  > **Migration:** Bestehendes `Site.climate_zone` wird als Initialwert in `hardiness_zone` übernommen. `climate_zone` bleibt als Alias lesbar, neue Logik liest `hardiness_zone`. Ein Field-Validator hält beide synchron.
+  > **Migration:** Bestehendes `Site.climate_zone` wird als Initialwert in `hardiness_zone` übernommen. `climate_zone` bleibt als Alias lesbar, neue Logik liest `hardiness_zone`. `SiteService` hält beide beim Schreiben synchron, siehe „Synchronisierung" unten.
 - `hardiness_zone_source: Literal['manual', 'derived_gps', 'derived_postal', 'frostline_us']` (Default: `'manual'`) — Provenienz der Zone (DSGVO-/Transparenz-Anforderung: nachvollziehbar, woher der Wert stammt).
 - `hardiness_zone_resolved_at: Optional[datetime]` — Zeitpunkt der letzten automatischen Ableitung.
 - `mean_annual_minimum_c: Optional[float]` — der berechnete Klimanormal-Wert, aus dem die Zone klassifiziert wurde (Audit/Erklärbarkeit; treibt die Ampel-Differenzberechnung präziser als nur die Zonen-Stufe).
 - `postal_code: Optional[str]` — optionale PLZ als alternative Ableitungs-Eingabe, wenn keine GPS-Koordinaten vorliegen.
+
+#### Synchronisierung von `climate_zone` und `hardiness_zone` (#3517)
+
+**Geltende Zone:** `hardiness_zone`; fehlt sie, der Inhalt von `climate_zone`, sofern er ein Zonen-Label `1a`–`13b` ist (Groß-/Kleinschreibung und Leerzeichen am Rand zählen nicht, gespeichert wird `8a`). Anderer Inhalt von `climate_zone` ist Freitext und wird nie zu `hardiness_zone`.
+
+**Ausnahme Winterhärte-Ampel:** Ohne `hardiness_zone` liest die Ampel `climate_zone` unmittelbar und erkennt darin auch eine Zonenzahl in freier Schreibweise (`7`, `USDA 7b`). Frosttermine, Kante und Anzeige verwenden solchen Text nicht.
+
+| Schreibvorgang | Wirkung |
+|---|---|
+| Anlegen mit `hardiness_zone` oder mit einem Label in `climate_zone` (Formular, API, MCP `create_site`) | beide Felder tragen die Zone, Quelle `manual` |
+| Ändern: `hardiness_zone` gesetzt und anders als gespeichert | diese Zone, Quelle `manual` |
+| Ändern: `hardiness_zone` wie gespeichert | zählt als nicht geändert; eine Änderung in `climate_zone` auf ein anderes Label oder auf Freitext wirkt wie unten, ein leeres `climate_zone` wird nicht beachtet |
+| Ändern: `climate_zone` auf ein anderes Label geändert | diese Zone, Quelle `manual` (Clients, die nur `climate_zone` kennen) |
+| Ändern: `climate_zone` geleert, oder `climate_zone: ""` zusammen mit `hardiness_zone: null` | keine Zone; eine neue Ableitung ist wieder möglich |
+| Ändern: `climate_zone` auf Freitext geändert | der Text wird gespeichert, `hardiness_zone` bleibt |
+| Ändern: keines der Felder gesendet, oder wie gespeichert | Zone, Quelle und Ableitungsdaten bleiben und werden nicht geschrieben. Steht die Zone bisher nur in `climate_zone`, wird sie als `hardiness_zone` mit Quelle `manual` übernommen, und leere Frosttermine erhalten ihren Richtwert (REQ-015-A §4) |
+| Ableitung (`resolve-hardiness-zone`, Task) ohne `force` bei geltender manueller Zone | keine Ableitung. Steht die Zone bisher nur in `climate_zone`, wird sie als `hardiness_zone` mit Quelle `manual` übernommen |
+| Ableitung sonst | beide Felder tragen die abgeleitete Zone |
+
+- Freitext in `climate_zone` überlebt das Setzen und das Ableiten einer `hardiness_zone`. Ihn ersetzt nur ein Wert, der für `climate_zone` selbst gesendet wird.
+- `hardiness_zone_resolved_at` und `mean_annual_minimum_c` gehören zu einer abgeleiteten Zone und werden mit einer manuellen Zone oder beim Leeren entfernt.
+- Die API nimmt als `hardiness_zone` nur `1a`–`13b` an (sonst 422); früher gespeicherte andere Werte bleiben lesbar.
+- Die `located_in_zone`-Kante folgt jeder Änderung der Zone. Jedes Speichern des Standorts holt eine fehlende oder falsche Kante nach; eine richtige wird nicht neu geschrieben. Ohne Zone oder ohne Katalogeintrag gibt es keine Kante.
+- Frosttermine folgen der Zone nach REQ-015-A §4.
+- **Abweichende Altdaten** (vor #3517 im Formular gewählt, ohne Wirkung): Es gilt weiterhin `hardiness_zone`, und Formular und Liste zeigen sie. Der Inhalt von `climate_zone` bleibt gespeichert, bis jemand die Zone ändert oder mit `force` neu ableitet (der periodische Task entfernt ihn nicht); das Formular nennt ihn im Hilfetext des Felds. Eine Migration gibt es nicht, weil nicht entscheidbar ist, welcher Wert gemeint war.
 
 ### Neue Edge Collection: `located_in_zone`
 
@@ -253,7 +279,7 @@ Global (Referenzdaten) und tenant-gescoped (Site-bezogen, gemäß REQ-024-Routin
 
 React 19 + TypeScript 5.9 + MUI 7, i18n DE/EN. Custom Hooks geben Objekte/Arrays `useMemo`-stabilisiert zurück (Projekt-Konvention).
 
-- **Site-Formular (REQ-002):** Neben dem bestehenden `climate_zone`-Feld ein Button „Zone automatisch ermitteln" (aktiv, sobald GPS-Koordinaten oder PLZ gesetzt sind). Ergebnis zeigt Zone + abgeleiteten Tiefstwert + Quelle. Manueller Override bleibt jederzeit möglich (setzt `source='manual'`).
+- **Site-Formular (REQ-002):** Neben dem bestehenden `climate_zone`-Feld ein Button „Zone automatisch ermitteln" (aktiv, sobald GPS-Koordinaten oder PLZ gesetzt sind). Ergebnis zeigt Zone + abgeleiteten Tiefstwert + Quelle. Manueller Override bleibt jederzeit möglich (setzt `source='manual'`). Das Feld zeigt die geltende Zone (§2); gesendet wird sie nur, wenn sie geändert wurde. Bei einer manuellen Zone leitet der Button nicht ab, sondern nennt den Weg: Feld leeren, speichern, erneut ermitteln.
 - **`HardinessZoneBadge`-Komponente:** Chip mit Zone + Tooltip (Temperaturklasse aus `description_de`). Wiederverwendbar in Site-Detail und Pflanzen-Karten.
 - **Winterhärte-Ampel (REQ-022):** Die bestehende Ampel-Darstellung konsumiert nun den `hardiness-check`-Endpunkt statt lokaler String-Logik. Roter/gelber Status zeigt die konkrete Zonendifferenz als Begründung („Standort 7a, Art braucht mind. 8a → 1 Zone zu kalt").
 - **Pflanzen-Anlage-Dialog:** Inline-Warnung beim Auswählen einer Art, deren `species_min_zone` über der Standort-Zone liegt — verlinkt auf das OverwinteringProfile (REQ-022).
@@ -336,6 +362,9 @@ Daraus leitet Kamerplanter die Zonen selbst ab; eine fertige freie DACH-Winterh�
 - [ ] Die Frosttermin-Defaults (REQ-015-A) werden aus den Zonen-Richtwerten vorbefüllt, solange weder manuelle Werte noch Wetter-API-Daten vorliegen.
 - [ ] Ein eingetragener Frosttermin und einer unbekannter Herkunft (`*_source` = `null`) werden weder von `resolve-hardiness-zone` noch vom periodischen Task überschrieben (#3467).
 - [ ] `Site.climate_zone` (Alt) und `Site.hardiness_zone` (Neu) bleiben nach Migration synchron; bestehende Sites ohne GPS funktionieren unverändert (manuelle Zone).
+- [ ] Eine im Standort-Formular gewählte Zone wird `hardiness_zone` mit Quelle `manual`, beim Anlegen wie beim Ändern; Richtwert-Frosttermine folgen ihr, eingetragene bleiben (#3517).
+- [ ] Speichern ohne Änderung der Zone lässt eine abgeleitete Zone, ihre Quelle und ihre Ableitungsdaten unverändert; Leeren entfernt die Zone, und sie lässt sich neu ableiten (#3517).
+- [ ] Freitext in `climate_zone` wird nie zu einer Zone und geht weder durch eine Ableitung noch durch eine gewählte `hardiness_zone` verloren (#3517).
 - [ ] Frontend: „Zone automatisch ermitteln" im Site-Formular, `HardinessZoneBadge` mit Tooltip, Inline-Warnung bei nicht-winterharter Art; alle Texte DE + EN.
 - [ ] MIT-Lizenzhinweis für frostline-**Code** ist in `THIRD_PARTY_LICENSES`/NOTICE geführt, falls Parser-Muster übernommen werden; die proprietären frostline-/PHZM-Zonendaten (PRISM/OSU, US-only) werden **nicht** ins Repo eingecheckt/vendored. DWD- (GeoNutzV) und Open-Meteo- (CC-BY-4.0) Attributionen sind geführt, wenn deren Daten zur Zonenableitung genutzt werden.
 - [ ] Backend-Tests (pytest) für Resolver-Klassifikation, Ampel-Logik und Adapter-Fallback; Frontend-Tests (vitest) für Badge + Ampel-Status; ruff/ESLint/TypeScript clean.

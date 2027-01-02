@@ -1171,6 +1171,19 @@
       "stepUpRejected": "Die Bestätigung ist fehlgeschlagen. Prüfe dein Passwort oder den Code und versuche es erneut."
     },
     "tenants": {
+      "gardenLink": {
+        "otherGardenTitle": "Link in einen anderen Garten",
+        "switchTitle": "Zum Garten „{{name}}“ wechseln?",
+        "switchMessage": "Dieser Link gehört zum Garten „{{name}}“. Gerade ist ein anderer Garten gewählt. Beim Wechsel lädt die App neu und öffnet den Link.",
+        "switchConfirm": "Garten wechseln",
+        "kioskMessage": "Dieser Link gehört zum Garten „{{name}}“. Im Kiosk-Modus bleibt der Garten fest gewählt. Verlasse den Kiosk-Modus und öffne den Link dann noch einmal.",
+        "unknownTitle": "Garten nicht gefunden",
+        "unknownMessage": "Unter dieser Adresse gibt es keinen Garten, in dem du Mitglied bist. Vielleicht wurde er umbenannt oder gelöscht, oder du bist dort nicht Mitglied.",
+        "failedTitle": "Garten nicht gewechselt",
+        "failedMessage": "Der Wechsel zum Garten „{{name}}“ hat nicht geklappt. Vielleicht speichert dein Browser für diese Seite keine Daten, zum Beispiel im privaten Modus. Erlaube das Speichern und öffne den Link dann noch einmal.",
+        "renamedHint": "Wurde dein Garten umbenannt? Wähle ihn oben in der Gartenauswahl und öffne den Link dann dort.",
+        "openInGarden": "In „{{name}}“ öffnen"
+      },
       "selectTenant": "Garten wählen",
       "createOrganization": "Organisation erstellen",
       "createIntro": "Erstelle eine neue Organisation, um deinen Garten mit anderen zu teilen.",
@@ -2020,10 +2033,12 @@
       "climateZone": "Klimazone",
       "climateZoneHelper": "USDA-Winterhärtezone (z. B. '8b') — hilft bei Pflanzenempfehlungen",
       "climateZoneNone": "— keine Angabe —",
+      "climateZoneWithoutEffect": "Außerdem gespeichert, aber ohne Wirkung: „{{value}}“",
       "hardinessDetect": "Klimazone aus GPS ermitteln",
       "hardinessNeedsGps": "Zuerst GPS-Koordinaten hinterlegen und den Standort speichern, dann lässt sich die Klimazone automatisch bestimmen.",
       "hardinessResolved": "Klimazone anhand der Koordinaten bestimmt: {{zone}}",
       "hardinessNotAvailable": "Für diese Koordinaten konnten keine Klimadaten abgerufen werden. Bitte später erneut versuchen oder die Klimazone manuell wählen.",
+      "hardinessManualKept": "Die Klimazone {{zone}} wurde von Hand gewählt und bleibt. Um sie aus den Koordinaten zu ermitteln, das Feld leeren, speichern und erneut ermitteln.",
       "totalArea": "Gesamtfläche (m²)",
       "totalAreaHelper": "Gesamte Anbaufläche in Quadratmetern",
       "gpsCoordinates": "GPS-Koordinaten",

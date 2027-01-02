@@ -116,7 +116,7 @@ class ListSubstrates(ToolBase):
         return self._response(
             summary=f"{len(page)} substrates (of {total} in the catalogue).",
             data={"count": len(page), "total": total, "items": [_dump(s) for s in page]},
-            links=[{"type": "api", "url": "/api/v1/substrates"}],
+            links=[ctx.global_link("/substrates", tenant=args.tenant)],
         )
 
 
@@ -155,7 +155,7 @@ class ListStarterKits(ToolBase):
             + (f" at difficulty '{args.difficulty}'" if args.difficulty else "")
             + ". toxicity_warning false is not an all-clear: read the toxicity of each species.",
             data={"count": len(kits), "items": [_dump(k) for k in kits]},
-            links=[ctx.api_link("/onboarding/starter-kits")],
+            links=[ctx.api_link("/starter-kits")],
         )
 
 
@@ -177,7 +177,7 @@ class ListPhaseDefinitions(ToolBase):
         return self._response(
             summary=f"{len(definitions)} phase definitions (of {total}).",
             data={"count": len(definitions), "total": total, "items": [_dump(d) for d in definitions]},
-            links=[{"type": "api", "url": "/api/v1/phase-sequences/definitions"}],
+            links=[ctx.global_link("/phase-definitions")],
         )
 
 
@@ -193,7 +193,7 @@ class ListHardinessZones(ToolBase):
         return self._response(
             summary=f"{len(zones)} hardiness zones.",
             data={"count": len(zones), "items": [_dump(z) for z in zones]},
-            links=[{"type": "api", "url": "/api/v1/hardiness-zones"}],
+            links=[ctx.global_link("/hardiness-zones")],
         )
 
 

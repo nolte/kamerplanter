@@ -1,6 +1,6 @@
 from datetime import date, datetime
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.api.mapping import as_strict_as
 from app.common.enums import SiteType
@@ -14,6 +14,7 @@ from app.domain.models.site import (
     Site,
     SunClassThresholds,
     WindowThresholds,
+    hardiness_zone_label,
 )
 
 # ── Water config schemas ──────────────────────────────────────────────
@@ -102,9 +103,14 @@ class SiteCreate(BaseModel):
     total_area_m2: float = Field(default=0.0, ge=0)
     timezone: str = "UTC"
     water_config: SiteWaterConfigSchema | None = None
-    # REQ-039 — optional manual hardiness zone (kept as source="manual", never
-    # overwritten by the automatic refresh). Omit it to let the resolver derive it.
-    hardiness_zone: str | None = None
+    hardiness_zone: str | None = Field(
+        default=None,
+        description=(
+            "REQ-039: USDA hardiness zone, `1a` to `13b`. A zone other than the stored one is stored with the source "
+            "`manual` and is not overwritten by the automatic refresh. Leave it out to keep the stored zone, or to "
+            "have it derived."
+        ),
+    )
     last_frost_date_avg: date | None = None
     first_frost_date_avg: date | None = None
     eisheilige_date: date | None = None
@@ -130,6 +136,17 @@ class SiteCreate(BaseModel):
     )
 
     _model_rules = as_strict_as(Site)
+
+    @field_validator("hardiness_zone")
+    @classmethod
+    def _known_zone(cls, value: str | None) -> str | None:
+        """Stricter than the model, which still has to read what was stored before this rule (#3517)."""
+        if value is None:
+            return None
+        label = hardiness_zone_label(value)
+        if label is None:
+            raise ValueError("Hardiness zone must be one of '1a' to '13b' (e.g. '7a')")
+        return label
 
 
 class SiteResponse(BaseModel):

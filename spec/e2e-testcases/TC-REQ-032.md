@@ -2,7 +2,7 @@
 req_id: REQ-032
 title: Druckansichten & Export
 category: Ausgabe & Dokumentation
-test_count: 49
+test_count: 52
 coverage_areas:
   - PrintButton-Komponente (Browser-Druck und PDF-Download)
   - Browser-Druckansicht (CSS @media print)
@@ -24,7 +24,7 @@ coverage_areas:
   - i18n (DE / EN Locale-Auswahl)
   - Barrierefreiheit (aria-label am PrintButton)
 generated: "2026-04-02"
-version: "1.2"
+version: "1.3"
 ---
 
 # TC-REQ-032: Druckansichten & Export
@@ -1488,6 +1488,78 @@ URL-Muster (Print-Endpunkte werden vom Browser automatisch als Download ausgelö
 
 ---
 
+## 12. Scannen eines Etiketts (#3518)
+
+### TC-032-050: Etikett aus dem gewählten Garten öffnet die Pflanze
+
+**Requirement**: REQ-032 §2.7 — QR-Code-Inhalt
+**Priority**: High
+**Category**: Navigation
+**Preconditions**:
+- Nutzer ist eingeloggt, Garten A ist gewählt
+- In Garten A gibt es eine Pflanze
+
+**Testschritte**:
+1. Nutzer öffnet die Adresse aus dem QR-Code: `/t/{slug von A}/plants/{key}`
+
+**Erwartete Ergebnisse**:
+- Die Detailseite der Pflanze öffnet sich ohne Rückfrage
+- Die Browser-Adresse ist `/pflanzen/plant-instances/{key}`
+
+**Nachbedingungen**:
+- Keine Datenänderung
+
+**Tags**: [req-032, plant-label, qr-code, deep-link]
+
+---
+
+### TC-032-051: Etikett aus einem anderen eigenen Garten fragt vor dem Wechsel
+
+**Requirement**: REQ-032 §2.7 — QR-Code-Inhalt
+**Priority**: High
+**Category**: Navigation
+**Preconditions**:
+- Nutzer ist Mitglied in Garten A und Garten B, Garten A ist gewählt
+- In Garten B gibt es eine Pflanze
+
+**Testschritte**:
+1. Nutzer öffnet die Adresse aus dem QR-Code der Pflanze in Garten B
+2. Nutzer bestätigt „Garten wechseln“
+
+**Erwartete Ergebnisse**:
+- Ein Dialog nennt Garten B; bis zur Bestätigung bleibt Garten A gewählt
+- Danach ist Garten B gewählt und die Detailseite der Pflanze offen
+
+**Nachbedingungen**:
+- Keine Datenänderung
+
+**Tags**: [req-032, plant-label, qr-code, deep-link, tenant-switch]
+
+---
+
+### TC-032-052: Fremder und unbekannter Garten geben dieselbe Antwort
+
+**Requirement**: REQ-032 §2.7 — QR-Code-Inhalt
+**Priority**: High
+**Category**: Navigation
+**Preconditions**:
+- Nutzer ist eingeloggt und kein Mitglied in Garten C
+
+**Testschritte**:
+1. Nutzer öffnet `/t/{slug von C}/plants/{key}`
+2. Nutzer öffnet `/t/{erfundener Slug}/plants/{key}`
+
+**Erwartete Ergebnisse**:
+- Beide Male erscheint „Garten nicht gefunden“ mit demselben Text
+- Der gewählte Garten ändert sich nicht
+
+**Nachbedingungen**:
+- Keine Datenänderung
+
+**Tags**: [req-032, plant-label, qr-code, deep-link, tenant-isolation]
+
+---
+
 ## Coverage-Matrix
 
 | Spec-Abschnitt | Beschreibung | Testfälle |
@@ -1499,6 +1571,7 @@ URL-Muster (Print-Endpunkte werden vom Browser automatisch als Download ausgelö
 | §2.5 | Standort-Übersicht / Beetplan | TC-032-008, TC-032-041, TC-032-046 |
 | §2.6 | Pflanzen-Steckbrief | TC-032-010, TC-032-026, TC-032-036 |
 | §2.7 Pflanzen-Infokarte | QR-Code, Felder, Layouts | TC-032-011 bis TC-032-016, TC-032-019, TC-032-020, TC-032-037 |
+| §2.7 QR-Code-Inhalt | Adresse des Etiketts in der Oberfläche | TC-032-050, TC-032-051, TC-032-052 |
 | §2.7 Sammelausdruck | Mehrfachauswahl, Grid | TC-032-017, TC-032-018, TC-032-019, TC-032-020, TC-032-021 |
 | §2.8 | Kalender-Übersicht | TC-032-027 |
 | §3.1 | Browser-Druckansicht (@media print) | TC-032-003, TC-032-004, TC-032-005, TC-032-041 |

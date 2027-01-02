@@ -213,6 +213,8 @@ export const UNGATED_ROUTES: readonly string[] = [
   'tenants/create',
   'invitations/accept',
   'pflege',
+  // #3518 — selects the garden an address names and passes on; the page behind it carries its own decision.
+  't/:slug/*',
   'onboarding',
   'stammdaten/botanical-families',
   'stammdaten/botanical-families/:key',

@@ -806,6 +806,10 @@ $defs:
       detection_difficulty:
         type: string
         enum: [easy, medium, hard]
+      detection_slug:
+        type: string
+        maxLength: 80
+        description: "PestTaxon.slug of the same species (REQ-044); links the beneficials (REQ-010 v1.11, #3501)."
       description: { type: string }
     required: [scientific_name, pest_type]
     additionalProperties: true
