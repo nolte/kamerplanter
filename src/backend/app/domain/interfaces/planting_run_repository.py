@@ -5,7 +5,7 @@ from typing import Any
 from app.common.types import PlantID, PlantingRunEntryKey, PlantingRunKey
 from app.domain.interfaces.stored_owner import IStoredOwner
 from app.domain.models.phase import PhaseHistory
-from app.domain.models.planting_run import PlantDraft, PlantingRun, PlantingRunEntry, RunMembership
+from app.domain.models.planting_run import PlantDraft, PlantingRun, PlantingRunEntry, RunMembership, RunPhaseCounts
 
 
 class IPlantingRunRepository(IStoredOwner):
@@ -181,7 +181,8 @@ class IPlantingRunRepository(IStoredOwner):
     def remove_nutrient_plan(self, run_key: PlantingRunKey) -> bool: ...
 
     @abstractmethod
-    def get_batch_phase_summaries(self, run_keys: list[str]) -> dict[str, list[dict]]: ...
+    def get_batch_phase_summaries(self, run_keys: list[str]) -> dict[str, RunPhaseCounts]:
+        """By run key, the phases of the run's attached, standing plants of its own tenant, in one query."""
 
     @abstractmethod
     def get_runs_for_plant(self, plant_key: PlantID, *, include_detached: bool) -> list[PlantingRun]:

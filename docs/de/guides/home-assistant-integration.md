@@ -526,6 +526,50 @@ Unter `trigger.event.data.data` findest du:
 
 Mit dem `notification_key` eines Eintrags kannst du die einzelne Erinnerung weiterhin über die Aktion `kamerplanter.confirm_care` bestätigen. Das geht nur mit dem API-Schlüssel des Kontos, an das die Erinnerung ging; mit jedem anderen wird sie nicht gefunden.
 
+### Pflege per Push bestätigen {#pflege-per-push-bestaetigen}
+
+Ist morgens nur eine Pflanze fällig oder ist **Zusammenfassung** in deinen Benachrichtigungs-Einstellungen aus, hat der Push zu einer fälligen Pflege den Knopf **Done**. Die spätere Mahnung zu einer überfälligen Pflege hat keinen. Tippst du ihn an, feuert die Companion App in Home Assistant das Event `mobile_app_notification_action` mit der Aktion `confirm`. Diese Automation bestätigt damit genau diese Erinnerung:
+
+```yaml
+alias: "KP: Pflege per Push bestätigen"
+trigger:
+  - platform: event
+    event_type: mobile_app_notification_action
+    event_data:
+      action: confirm
+variables:
+  # iOS
+  ios_key: "{{ (trigger.event.data.action_data | default({})).notification_key | default('') }}"
+  # Android
+  android_key: >-
+    {{ trigger.event.data.tag | default('')
+       if trigger.event.data.channel | default('') == 'kamerplanter' else '' }}
+condition:
+  - condition: template
+    value_template: "{{ (ios_key or android_key) | string | length > 0 }}"
+action:
+  - service: kamerplanter.confirm_care
+    data:
+      notification_key: "{{ ios_key or android_key }}"
+```
+
+Was im Event steht, hängt vom Gerät ab:
+
+| Feld im Event | iOS | Android |
+|---------------|-----|---------|
+| `action_data.notification_key`, `action_data.task_key` | ja | nicht verwenden |
+| `tag` (Schlüssel der Benachrichtigung) | nein | ja |
+| `channel` (immer `kamerplanter`) | nein | ja |
+| `notification_key`, `task_key` | nein | nur bei lokaler Zustellung |
+
+Der Schlüssel der Benachrichtigung genügt, denn jede gehört zu genau einer Aufgabe. Die Aktion `confirm` nutzen auch andere Apps. Die Bedingung im Beispiel lässt deshalb nur Meldungen durch, die wie die von Kamerplanter gekennzeichnet sind.
+
+Bestätigen geht nur mit dem API-Schlüssel des Kontos, an das die Erinnerung ging. Dieses Konto braucht die Rolle Gärtner oder Leitung. Tippt jemand auf einen Push, der an ein anderes Konto ging, bleibt die Pflege offen. Auf Android verschwindet der Push trotzdem; den Fehler siehst du nur im Ablaufprotokoll der Automation.
+
+Hast du Kamerplanter in Home Assistant mehrfach eingerichtet, gib unter `data` zusätzlich `entry_id` an. Sonst weiß die Aktion nicht, welcher Eintrag gemeint ist.
+
+Ab zwei fälligen Pflanzen kommt die [Zusammenfassung](#pflege-zusammenfassung), sofern du sie nicht abgeschaltet hast. Sie hat keinen Knopf.
+
 ### Erntebereitschaft: Push-Benachrichtigung
 
 ```yaml

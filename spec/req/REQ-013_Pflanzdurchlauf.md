@@ -7,13 +7,14 @@ Kategorie: Gruppenmanagement
 Fokus: Beides
 Technologie: Python, FastAPI, ArangoDB
 Status: Entwurf
-Version: 2.17 (Schreibzugriffe auf Pflanzen, Start des Runs in einem Schritt, #3444); 2.16 (Gleichzeitige Schreibzugriffe auf einen Run, #3440); 2.15 (Letzter Phasenwechsel laesst sich 24 Stunden rueckgaengig machen, #3420); 2.14 (Folgen je Pflanze sofort, Saison-Neustart im Dialog, #3404); 2.13 (Detach setzt keine Pflanze zurueck, #3404); 2.12 (Phasenwechsel des Runs bewegt Pflanzen nur vorwaerts, #3404); 2.11 (Phasenwechsel des Runs nimmt seine Pflanzen mit, #3404); 2.10 (Detach einer geschossenen Pflanze behaelt deren Phase, siehe Changelog; 2.9: §SuccessionPlan: Betriebs-Kontingente — höchstens 104 Staffeln je Plan, `interval_days` ≤ 365, Aussaatfenster `end_date - start_date` ≤ 1096 Tage, `plants_per_batch` ≤ 10 000; Überschreitung 422 `succession.quota_exceeded {quota, limit, current}`, für REST, MCP und Änderung gleich, #2776 SEC-001); 2.8 (REQ-053 v1.4 Welle 0: Layout-Felder am Entry, Planrolle/Reservierung am Run, Edge `run_planned_at`, `create-plants` über geplante Slots)
+Version: 2.18 (Ein Run hat eine Phase: Uebersicht und Dosierung nennen dieselbe, #3507); 2.17 (Schreibzugriffe auf Pflanzen, Start des Runs in einem Schritt, #3444); 2.16 (Gleichzeitige Schreibzugriffe auf einen Run, #3440); 2.15 (Letzter Phasenwechsel laesst sich 24 Stunden rueckgaengig machen, #3420); 2.14 (Folgen je Pflanze sofort, Saison-Neustart im Dialog, #3404); 2.13 (Detach setzt keine Pflanze zurueck, #3404); 2.12 (Phasenwechsel des Runs bewegt Pflanzen nur vorwaerts, #3404); 2.11 (Phasenwechsel des Runs nimmt seine Pflanzen mit, #3404); 2.10 (Detach einer geschossenen Pflanze behaelt deren Phase, siehe Changelog; 2.9: §SuccessionPlan: Betriebs-Kontingente — höchstens 104 Staffeln je Plan, `interval_days` ≤ 365, Aussaatfenster `end_date - start_date` ≤ 1096 Tage, `plants_per_batch` ≤ 10 000; Überschreitung 422 `succession.quota_exceeded {quota, limit, current}`, für REST, MCP und Änderung gleich, #2776 SEC-001); 2.8 (REQ-053 v1.4 Welle 0: Layout-Felder am Entry, Planrolle/Reservierung am Run, Edge `run_planned_at`, `create-plants` über geplante Slots)
 ```
 
 ### Changelog
 
 | Version | Datum | Änderungen |
 |---------|-------|-----------|
+| 2.18 | 2027-01-01 | **#3507:** §4.1: `phase_summary.dominant_phase` folgt derselben Regel wie die Auswahl der Dosierung (REQ-004 §1): die Phase der meisten Pflanzen, bei Gleichstand die des Runs, sonst die alphabetisch erste. Gezaehlt werden nur Pflanzen des eigenen Mandanten. Keine Migration. |
 | 2.17 | 2026-12-30 | **#3444 (Review zu #3440):** §4.3c gilt jetzt auch fuer Pflanzen: Ein Schreibzugriff speichert nur, was er selbst aendert; Phasenfelder schreiben nur Phasenwechsel, Aenderungen am Verlauf und das Rueckgaengigmachen. `create-plants` legt Pflanzen und Start des Runs in einer Transaktion an und beruecksichtigt alle im Mandanten vergebenen Pflanzen-IDs. Eine abgetrennte Pflanze kann ein anderer Run uebernehmen, auch wenn ihr frueherer Run noch laeuft; kehrt sie in ihn zurueck, zaehlt sie nicht erneut zu `actual_quantity`. Kalender und Pflanzungen eines Beets nennen nur den Run, in dem die Pflanze jetzt ist. Keine Migration. |
 | 2.16 | 2026-12-30 | **#3440 (Review zu #3420):** Neuer §4.3c: Ein Schreibzugriff auf einen Run speichert nur, was er selbst aendert, und nimmt weder eine Phase noch einen Status zurueck, den eine andere Anfrage inzwischen geschrieben hat. Ein Verlaufseintrag wird nur geaendert, wenn er noch so offen oder geschlossen ist wie gelesen. Der Start eines Runs und sein erster Verlaufseintrag entstehen gemeinsam. Keine Migration. |
 | 2.15 | 2026-12-29 | **#3420 (Betreiberentscheidung 2026-12-29):** Die Leitung kann den letzten Phasenwechsel eines Runs innerhalb von 24 Stunden rueckgaengig machen, mit Eintrag im Verlauf (neuer §4.3b). Ein allgemeiner Rueckwaertswechsel entsteht dadurch nicht. Dafuer haelt der Run beim Wechsel fest, was er veraendert hat; Wechsel aus der Zeit davor lassen sich nicht rueckgaengig machen. Additiv, keine Migration. |
@@ -1703,6 +1704,12 @@ class PlantDiaryEntryDocument(BaseModel):
 | `GET` | `/api/v1/planting-runs/{key}` | Einzelnen Durchlauf mit Entry, Pflanzen, Phase, Standort laden | Alle Rollen |
 | `PUT` | `/api/v1/planting-runs/{key}` | Durchlauf-Metadaten aktualisieren (Name, Notizen, Startdatum) | Ab Gärtner |
 | `DELETE` | `/api/v1/planting-runs/{key}` | Durchlauf loeschen (nur Status `planned`, sonst 409 Conflict) | Nur Leitung |
+
+**Phase eines Runs (#3507).** Liste und Einzelabruf nennen in `phase_summary.dominant_phase` die Phase, fuer die auch
+`/current-dosages` und `/active-channels` den Planeintrag waehlen (REQ-004 §1): die Phase, in der die meisten Pflanzen
+stehen, bei Gleichstand die Phase des Runs, sonst die alphabetisch erste. Die Reihenfolge, in der die Datenbank
+antwortet, spielt keine Rolle. Gezaehlt werden angehaengte, nicht entfernte Pflanzen des eigenen Mandanten, die in
+einer Phase stehen. Die Regel steht an einer Stelle (`leading_phase`); die Liste liest dafuer nicht je Run nach.
 
 ### 4.2 Entries — Artenzusammensetzung (4 Endpunkte)
 

@@ -51,6 +51,25 @@ _URGENCY_TO_IMPORTANCE: dict[NotificationUrgency, str] = {
 }
 
 
+def _tap_identity(notification: Notification) -> dict[str, Any]:
+    """What lets a tap on a button of the mobile push name *notification* and its task (REQ-030 §3.2, #3503).
+
+    The Companion App hands back different fields per platform in ``mobile_app_notification_action``: iOS only
+    ``action_data``; Android the push data, but Home Assistant's push relay passes a fixed list of fields that has
+    ``tag`` and neither ``notification_key`` nor ``task_key``. Those two arrive with local delivery only. A push
+    replaces the one with the same ``tag``, so the tag is the key, which differs per notification.
+    """
+    if not notification.key:
+        return {}
+    identity = {"notification_key": notification.key}
+    task_key = notification.data.get("task_key")
+    return {
+        **identity,
+        "tag": notification.key,
+        "action_data": {**identity, **({"task_key": task_key} if task_key else {})},
+    }
+
+
 class HomeAssistantNotificationChannel(INotificationChannel):
     """Delivers notifications through Home Assistant services."""
 
@@ -254,6 +273,7 @@ class HomeAssistantNotificationChannel(INotificationChannel):
                 {"action": a.action_id, "title": a.title, **({"uri": a.uri} if a.uri else {})}
                 for a in notification.actions
             ]
+            service_data["data"].update(_tap_identity(notification))
 
         try:
             await self._ha.call_service("notify", notify_service, service_data)
