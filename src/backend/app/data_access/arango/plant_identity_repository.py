@@ -145,6 +145,14 @@ _AT_ADDRESS = f"LET i = FIRST({_BY_ADDRESS}) {_TO_A_STRANGER}"
 _BY_KEY = f"LET i = FIRST(FOR p IN @@identities FILTER p._key == @identity_key RETURN p) {_TO_A_STRANGER}"
 
 #: What ``lift_block_left_by_deletion`` lifts when the plant gets its next profile.
+#: Names that stay off the page also on the next profile of the plant (PS-SOC-072).
+_HELD_BEFORE = """
+FOR i IN @@identities
+  FILTER i.former_plant_instance_key == @plant_key AND i.tenant_key == @tenant_key
+  FOR field IN i.held_texts || []
+    RETURN DISTINCT field
+"""
+
 _LEFT_BLOCK = """
 FOR i IN @@identities
   FILTER i.former_plant_instance_key == @plant AND i.tenant_key == @tenant_key
@@ -433,7 +441,10 @@ class ArangoPlantIdentityRepository(IPlantIdentityRepository):
             if list(txn.aql.execute(_HAS_ONE, bind_vars=of_plant)):
                 raise IdentityExistsError
             admit(self._count(txn, tenant_key) + 1, self._given_up_addresses(txn, tenant_key))
-            created = PlantIdentityEngine.created(identity, plant_blocked=lift_block_left_by_deletion(txn, plant_key))
+            held = list(txn.aql.execute(_HELD_BEFORE, bind_vars={**of_plant, "tenant_key": tenant_key}))
+            created = PlantIdentityEngine.created(
+                identity, plant_blocked=lift_block_left_by_deletion(txn, plant_key), held_texts=held
+            )
             document = created.identity.model_dump(mode="json", exclude={"key"}, exclude_none=True)
             document |= {"created_at": now.isoformat(), "updated_at": now.isoformat()}
             stored = txn.collection(col.PLANT_IDENTITIES).insert(document, return_new=True)["new"]

@@ -1,3 +1,4 @@
+from collections.abc import Mapping
 from datetime import UTC, datetime
 from typing import Any
 
@@ -10,6 +11,7 @@ from app.domain.interfaces.membership_repository import IMembershipRepository
 from app.domain.interfaces.refresh_token_repository import IRefreshTokenRepository
 from app.domain.interfaces.user_repository import IUserRepository
 from app.domain.models.user import User, UserProfile, UserProfileUpdate
+from app.domain.services.departing_name_service import DepartingNameService
 from app.domain.services.security_audit_service import SecurityAuditService
 from app.domain.services.step_up_service import StepUpVerifier, default_step_up_verifier
 
@@ -40,8 +42,11 @@ class UserService:
         refresh_token_repo: IRefreshTokenRepository | None = None,
         membership_repo: IMembershipRepository | None = None,
         security_audit: SecurityAuditService | None = None,
+        departing_names: DepartingNameService | None = None,
     ) -> None:
         self._user_repo = user_repo
+        # REQ-055 PS-SOC-072 - ``None`` only in doubles; ``get_user_service`` wires it.
+        self._departing_names = departing_names
         # MT-014 (#2111) — the persistent audit of a platform admin's change of a trust flag.
         # ``None`` only in doubles; ``get_user_service`` wires it, and the class guard
         # ``test_account_and_tenant_mutations_write_the_security_audit`` holds that it does.
@@ -70,7 +75,7 @@ class UserService:
         starting to write it here would be a behaviour change smuggled into a
         null-semantics fix.
         """
-        self._user_repo.get_or_raise(user_key)
+        current = self._user_repo.get_or_raise(user_key)
 
         fields = {
             name: value
@@ -84,6 +89,7 @@ class UserService:
         if not fields:
             return self._to_profile(self._user_repo.get_or_raise(user_key))
 
+        self._before_new_name(current, fields)
         updated = self._user_repo.update_fields(user_key, fields)
         if updated is None:  # pragma: no cover - get_or_raise above already proved it exists
             raise NotFoundError("User", user_key)
@@ -178,6 +184,7 @@ class UserService:
         }
         if data.get("email_verified") is False and current.email_verified:
             data = {**data, "email_verified_lowered_at": datetime.now(UTC)}
+        self._before_new_name(current, data)
         user = self._user_repo.update_fields(user_key, data)
         if not user:
             raise NotFoundError("User", user_key)
@@ -187,6 +194,14 @@ class UserService:
             self._refresh_token_repo.revoke_all_for_user(user_key)
         self._audit_account(user_key, data, requester=requester)
         return user
+
+    def _before_new_name(self, current: User, fields: Mapping[str, Any]) -> None:
+        """Texts with the old name stay off the public profiles: afterwards nobody knows it any more."""
+        if (
+            self._departing_names is not None
+            and fields.get("display_name", current.display_name) != current.display_name
+        ):
+            self._departing_names.withhold_everywhere(current.key or "")
 
     def _audit_account(self, user_key: UserKey, written: dict[str, Any], *, requester: User) -> None:
         """Write one security-audit row per trust field *written* changed (MT-014, #2111).

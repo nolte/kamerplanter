@@ -35,6 +35,8 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
+import pytest
+
 APP = Path(__file__).resolve().parents[3] / "app"
 SERVICES = APP / "domain" / "services"
 
@@ -602,3 +604,33 @@ def test_the_running_application_wires_the_service_account_stores() -> None:
     assert "max_service_accounts" not in keywords
     assert isinstance(keywords["api_key_repo"], ast.Call)
     assert _dotted(keywords["api_key_repo"].func) == "get_api_key_repo"
+
+
+# ── REQ-055 PS-SOC-072: what names a member stays off the profiles when the membership ends ──
+
+_ENDS_WITHOUT_A_NAME = {
+    "TenantService.remove_service_account": "the name of a service account gives no hint",
+    "TenantService.undo_light_mode_takeover": "the membership was created by the take-over that is undone",
+}
+
+
+def test_every_membership_ending_first_withholds_what_names_the_member() -> None:
+    """Afterwards nobody knows the name: marking has to come before the delete."""
+    for path in sorted(SERVICES.rglob("*.py")):
+        for qualname, function in _functions(ast.parse(path.read_text(encoding="utf-8"))):
+            if not (_ends_a_membership(function) and _calls_self(function, _CLEAR)) or qualname in _ENDS_WITHOUT_A_NAME:
+                continue
+            lines = {
+                node.func.attr: node.lineno
+                for node in ast.walk(function)
+                if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+            }
+            assert "_withhold_name" in lines, qualname
+            assert lines["_withhold_name"] < lines["delete"], qualname
+
+
+@pytest.mark.parametrize("factory", ["get_tenant_service", "get_user_service", "get_privacy_service"])
+def test_the_running_application_withholds_names(factory: str) -> None:
+    tree = ast.parse((APP / "common" / "dependencies.py").read_text(encoding="utf-8"))
+    (function,) = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == factory]
+    assert "departing_names" in {kw.arg for n in ast.walk(function) if isinstance(n, ast.Call) for kw in n.keywords}

@@ -154,6 +154,8 @@ class PlantIdentity(BaseModel):
     #: Digests of the names the garden itself gave its species and cultivar that somebody has answered for
     #: (PS-SOC-072). A name that is not among them and has a hint is left out of the public page.
     checked_names: list[str] = Field(default_factory=list)
+    #: Which of those names named somebody who has left (``DepartingNameService``): it needs a confirmation.
+    held_texts: list[str] = Field(default_factory=list)
     allow_indexing: bool = False
     unlisted_access_token: str | None = None
     publication_epoch: int = Field(default=0, ge=0)

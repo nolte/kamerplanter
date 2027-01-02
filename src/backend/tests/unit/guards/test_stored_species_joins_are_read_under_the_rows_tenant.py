@@ -456,6 +456,7 @@ class TestGuardA:
     def test_the_scan_finds_the_known_sites(self, modules) -> None:
         """Pinned so a scan that stopped matching cannot pass as "nothing to gate"."""
         assert _species_population(modules) == {
+            "data_access/arango/person_text_repository.py": 1,
             "data_access/arango/calendar_source_repository.py": 2,
             "data_access/arango/garden_plan_repository.py": 1,
             "data_access/arango/plant_identity_repository.py": 1,

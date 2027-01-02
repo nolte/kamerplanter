@@ -522,8 +522,15 @@ class PlantIdentityEngine:
     # ── Life ──────────────────────────────────────────────────────────
 
     @classmethod
-    def created(cls, identity: PlantIdentity, *, plant_blocked: bool) -> IdentityChange:
-        """A new profile. That of a plant whose deleted profile the platform had blocked starts blocked."""
+    def created(
+        cls, identity: PlantIdentity, *, plant_blocked: bool, held_texts: Collection[str] = ()
+    ) -> IdentityChange:
+        """A new profile. That of a plant whose deleted profile the platform had blocked starts blocked.
+
+        ``held_texts``: what the deleted ones of the plant held. The rules start at a random revision, so that a page
+        opened for a deleted profile cannot write over them.
+        """
+        identity = cls._with(identity, {"policy_revision": secrets.randbelow(2**31), "held_texts": sorted(held_texts)})
         details = SocialAuditDetails()
         if plant_blocked:
             details.to_status, details.reason = IdentityStatus.SUSPENDED, IdentityStatusReason.OPERATOR
@@ -582,6 +589,7 @@ class PlantIdentityEngine:
             status=IdentityStatus.DELETED,
             status_reason=IdentityStatusReason.OPERATOR if blocked else None,
             deleted_at=now,
+            held_texts=identity.held_texts,
         )
         reason = IdentityStatusReason.PLANT_REMOVED if plant_removed else IdentityStatusReason.USER
         return IdentityChange(

@@ -208,6 +208,10 @@ class NameMarks:
         return hmac.new(self._key, f"{digest}/{name}".encode(), hashlib.sha256).hexdigest()[:16]
 
 
+#: In the place of a mark, which has another length.
+_SOMEBODY_WHO_LEFT = "left"
+
+
 def answered_digest(answer: str) -> str:
     """The digest of the text in one of the stored ``TextFinding.answers``."""
     return answer.rpartition(":")[2]
@@ -310,15 +314,19 @@ class PublicTextRulesEngine:
         people: Phrases,
         blocked: Phrases,
         marks: NameMarks,
+        held: Collection[str] = (),
     ) -> list[TextFinding]:
+        """``held``: the fields that named somebody who is no longer here. Whom is not known any more, so whatever such
+        a field says needs its own answer (``DepartingNameService``)."""
         allowed = [own_address, *(link.url for link in links)]
         found: list[TextFinding] = []
         for name, text in texts.items():
             digest = text_digest(text)
-            named = people.people_in(text)
+            named = cls.person_answers(text, people, marks)
+            if name in held:
+                named |= {f"{TextHint.PERSON_NAME.value}:{_SOMEBODY_WHO_LEFT}:{digest}"}
             hints: dict[TextHint, Collection[str]] = {
                 TextHint.ADDRESS: [digest] if cls.looks_like_address(text) else [],
-                TextHint.PERSON_NAME: [f"{marks.mark(person, digest)}:{digest}" for person in named],
                 TextHint.OUTSIDE_LINK: [digest] if cls.has_outside_link(text, allowed) else [],
                 TextHint.BLOCKED_TERM: [digest] if blocked.occur_in(text) else [],
             }
@@ -327,4 +335,14 @@ class PublicTextRulesEngine:
                 for hint, answers in hints.items()
                 if answers
             ]
+            if named:
+                found += [TextFinding(name, TextHint.PERSON_NAME, digest, named)]
         return found
+
+    @staticmethod
+    def person_answers(text: str, people: Phrases, marks: NameMarks) -> frozenset[str]:
+        """What is stored when somebody answers for the people ``text`` names: one entry for each."""
+        digest = text_digest(text)
+        return frozenset(
+            f"{TextHint.PERSON_NAME.value}:{marks.mark(person, digest)}:{digest}" for person in people.people_in(text)
+        )
