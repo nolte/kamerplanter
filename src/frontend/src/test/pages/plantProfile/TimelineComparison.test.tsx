@@ -101,9 +101,37 @@ describe('above the history', () => {
     await waitFor(() => expect(listed).toBe(1));
     await act(async () => void (await new Promise((done) => setTimeout(done, 50))));
     expect(screen.queryByTestId('timeline-item-e1')).toBeNull();
+    expect(screen.getByTestId('timeline-live-region')).toBeEmptyDOMElement();
+    const filter = screen.getByTestId('timeline-filters');
     await act(async () => answer());
     await screen.findByTestId('timeline-item-e1');
-    expect(screen.getByTestId('identity-before-after')).toBeInTheDocument();
+    expect(screen.getByTestId('timeline-live-region')).not.toBeEmptyDOMElement();
+    const shown = screen.getByTestId('identity-before-after');
+    expect(filter.compareDocumentPosition(shown)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
+  it('is not read again for somebody who only looks, so the dialog closes at once', async () => {
+    await open({ stored: SHARED, pair: PAIR });
+    let asked = 0;
+    let looked = 0;
+    server.use(
+      http.get('*/identity/before-after', async () => {
+        asked += 1;
+        await new Promise(() => undefined);
+      }),
+      http.get('*/plant-instances/plant-1/timeline/events/e1', () => {
+        looked += 1;
+        return HttpResponse.json({ ...PHOTO, withheld_texts: [] });
+      }),
+    );
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: /ändern/ }));
+    await waitFor(() => expect(looked).toBe(1));
+    await act(async () => void (await new Promise((done) => setTimeout(done, 50))));
+    await user.click(screen.getByRole('button', { name: 'Abbrechen' }));
+    await waitFor(() => expect(screen.queryByTestId('event-visibility-dialog')).toBeNull());
+    expect(asked).toBe(0);
+    expect(screen.getByTestId('timeline-item-e1')).toBeInTheDocument();
   });
 
   it('changes while the dialog still covers the page', async () => {

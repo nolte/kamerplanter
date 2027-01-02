@@ -29,9 +29,9 @@ interface EventVisibilityDialogProps {
   plantInstanceKey: string;
   event: PlantTimelineEvent;
   identity: PlantIdentity;
-  onClose: () => void;
-  /** What is stored now. */
-  onRead: (event: PlantTimelineEvent) => void;
+  onClose: (isSaved: boolean) => void;
+  /** What is stored now, and whether others may see something else since the list was read. */
+  onRead: (event: PlantTimelineEvent, isSeenDifferently: boolean) => void;
   /** What the page shows may not be what is stored: read it again. */
   onOutdated: () => void;
 }
@@ -65,21 +65,21 @@ export default function EventVisibilityDialog({
   const isUncertain = useRef(false);
   const cancel = () =>
     leaving(() => {
-      onClose();
+      onClose(false);
       if (isUncertain.current) onOutdated();
     });
 
   // The list may be older than this dialog, and only the single event says which texts are missing on the profile.
   const isTouched = useRef(false);
   const openedRead = useRef<AbortController | null>(null);
-  const eventKey = event.key;
+  const { key: eventKey, effective_visibility: listedVisibility } = event;
   useEffect(() => {
     const request = new AbortController();
     openedRead.current = request;
     getPlantTimelineEvent(plantInstanceKey, eventKey, request.signal).then(
       (found) => {
         if (request.signal.aborted) return;
-        onRead(found);
+        onRead(found, found.effective_visibility !== listedVisibility);
         setWithheld(missingFrom(found));
         setStored(choiceOf(found));
         setIsWaiting(found.hidden_because === 'waiting');
@@ -89,7 +89,7 @@ export default function EventVisibilityDialog({
       () => undefined,
     );
     return () => request.abort();
-  }, [plantInstanceKey, eventKey, onRead]);
+  }, [plantInstanceKey, eventKey, listedVisibility, onRead]);
 
   const missing = (fields: string[]) =>
     t(`${TEXTS}.withheld`, { fields: fields.map((field) => t(textFieldKey(field))).join(', ') });
@@ -100,11 +100,11 @@ export default function EventVisibilityDialog({
       : t(`${TEXTS}.nowHidden`);
   };
   const finish = (saved: PlantTimelineEventDetail) => {
-    onRead(saved);
+    onRead(saved, true);
     if (saved.visibility === 'public' && saved.withheld_texts.length > 0)
       notification.warning(`${outcome(saved)} ${missing(saved.withheld_texts)}`);
     else notification.success(outcome(saved));
-    onClose();
+    onClose(true);
   };
   const save = async () => {
     openedRead.current?.abort();
@@ -118,12 +118,12 @@ export default function EventVisibilityDialog({
       case 'conflict':
       case 'gone':
         notification.error(t(`${TEXTS}.${result.state}`));
-        onClose();
+        onClose(false);
         onOutdated();
         return;
       case 'notSaved':
         isUncertain.current = true;
-        onRead(result.event);
+        onRead(result.event, true);
         setStored(choiceOf(result.event));
         setChoice(choiceOf(result.event));
         setWithheld(missingFrom(result.event));

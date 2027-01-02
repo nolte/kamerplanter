@@ -130,9 +130,9 @@ export default function PlantTimelineTab({ plantInstanceKey, readOnly = false }:
 
   /** Counts what may have changed which photos the profile shows. */
   const [changes, setChanges] = useState(0);
-  const replaceEvent = useCallback((read: PlantTimelineEvent) => {
+  const replaceEvent = useCallback((read: PlantTimelineEvent, isSeenDifferently: boolean) => {
     setEvents((shown) => shown.map((event) => (event.key === read.key ? read : event)));
-    setChanges((count) => count + 1);
+    if (isSeenDifferently) setChanges((count) => count + 1);
   }, []);
   /**
    * PS-UX-018 — then and now stands above the list, so the list must not be there before it: it would move away under
@@ -148,6 +148,7 @@ export default function PlantTimelineTab({ plantInstanceKey, readOnly = false }:
     version: String(changes),
   });
   const asksWho = choosing !== null && (!choosing.isDone || isPairPending);
+  const isListPending = loading || (isPairPending && !asksWho && error === null);
 
   const headingRef = useRef<HTMLHeadingElement>(null);
   /** Counts the times the list was read again after a choice: the row the focus came from may be gone. */
@@ -240,17 +241,17 @@ export default function PlantTimelineTab({ plantInstanceKey, readOnly = false }:
         </Alert>
       )}
 
-      {pair && <TimelineComparison pair={pair} />}
-
       <TimelineFilters value={filters} onChange={setFilters} />
 
+      {pair && <TimelineComparison pair={pair} />}
+
       <Box role="status" sx={visuallyHidden} data-testid="timeline-live-region">
-        {!loading && !error && events.length > 0
+        {!isListPending && !error && events.length > 0
           ? t('pages.plantTimeline.loaded', { count: events.length })
           : ''}
       </Box>
 
-      {loading || (isPairPending && !asksWho && error === null) ? (
+      {isListPending ? (
         <LoadingSkeleton variant="card" />
       ) : error ? (
         <ErrorDisplay error={error} onRetry={load} />
@@ -305,7 +306,9 @@ export default function PlantTimelineTab({ plantInstanceKey, readOnly = false }:
           plantInstanceKey={plantInstanceKey}
           event={choosing.event}
           identity={identity}
-          onClose={() => setChoosing((open) => open && { ...open, isDone: true })}
+          onClose={(isSaved) =>
+            setChoosing((open) => (open && isSaved ? { ...open, isDone: true } : null))
+          }
           onRead={replaceEvent}
           onOutdated={() => {
             setChoosing(null);

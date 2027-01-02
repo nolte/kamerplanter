@@ -75,9 +75,12 @@ export default function ImageCapturePanel({
 
   /** The latest picture to be prepared: one that is replaced meanwhile, or ready after the panel is gone, counts no more. */
   const latest = useRef(0);
+  const takenBefore = useRef<File | undefined>(undefined);
   useEffect(
     () => () => {
       latest.current += 1;
+      // Mounted again (React.StrictMode), the panel has to prepare the picture it was given once more.
+      takenBefore.current = undefined;
     },
     [],
   );
@@ -113,7 +116,6 @@ export default function ImageCapturePanel({
     [prepare],
   );
 
-  const takenBefore = useRef<File | undefined>(undefined);
   useEffect(() => {
     if (!initialFile || takenBefore.current === initialFile) return;
     takenBefore.current = initialFile;

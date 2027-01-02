@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { screen, waitFor } from '@testing-library/react';
+import { configure, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithProviders } from '@/test/helpers';
 import ImageCapturePanel from '@/components/identification/ImageCapturePanel';
@@ -276,5 +276,18 @@ describe('ImageCapturePanel', () => {
     await userEvent.click(screen.getByTestId('webcam-cancel'));
     // Back to the dropzone view.
     expect(await screen.findByTestId('capture-dropzone')).toBeInTheDocument();
+  });
+
+  it('prepares a given picture although React mounts the panel twice while developing', async () => {
+    const onImageReady = vi.fn();
+    configure({ reactStrictMode: true });
+    try {
+      renderWithProviders(
+        <ImageCapturePanel onImageReady={onImageReady} level="beginner" initialFile={makeFile()} />,
+      );
+      await waitFor(() => expect(onImageReady).toHaveBeenCalledTimes(1));
+    } finally {
+      configure({ reactStrictMode: false });
+    }
   });
 });
