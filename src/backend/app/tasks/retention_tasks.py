@@ -65,6 +65,7 @@ import structlog
 
 from app.common.async_bridge import run_async
 from app.common.exceptions import WriteConflictError
+from app.config.settings import settings
 from app.domain.engines.plant_identity_engine import SOCIAL_AUDIT_RETENTION_DAYS
 from app.tasks import celery_app
 from app.tasks.task_bridge import TaskAttempt, run_async_task
@@ -437,6 +438,30 @@ def purge_social_audit_events() -> int:
         raise
     logger.info("retention.purge_social_audit_events.done", removed=removed)
     return removed
+
+
+@celery_app.task(  # type: ignore[untyped-decorator]
+    name="retention.fold_profile_views",
+    autoretry_for=(ConnectionError, TimeoutError, WriteConflictError),
+    max_retries=3,
+    default_retry_delay=300,
+)
+def fold_profile_views() -> int:
+    """Keep the looks at plant profiles by day for ``RETENTION_PROFILE_VIEW_DAYS`` only (NFR-011 R-66, PS-UX-016).
+
+    Older days go into one sum for each profile. Idempotent; logs how many profiles, never how many looks.
+    """
+
+    from app.common.dependencies import get_plant_identity_repo
+
+    try:
+        first_kept = datetime.now(UTC).date() - timedelta(days=settings.retention_profile_view_days - 1)
+        folded = get_plant_identity_repo().fold_views(first_kept=first_kept)
+    except Exception as exc:
+        logger.error("retention.fold_profile_views.failed", error_type=type(exc).__name__)
+        raise
+    logger.info("retention.fold_profile_views.done", profiles=folded)
+    return folded
 
 
 @run_async_task(  # type: ignore[misc]

@@ -46,6 +46,7 @@ from app.domain.models.plant_timeline import (
     instant_text,
 )
 from app.domain.models.privacy import ANONYMIZED_MARKER
+from app.domain.models.public_projection import YearMoments
 
 logger = structlog.get_logger(__name__)
 
@@ -339,16 +340,22 @@ FOR e IN {col.PLANT_EVENTS}
   RETURN 1
 """
 
-#: What a profile may show of its plant (F-44), with the time zone of the garden it stands in. Newest first only to
-#: keep the latest ones: what is shown is ordered by the day that is shown.
-_OF_PROFILE = f"""
+#: The ``timezone`` of the garden the plant ``@plant_key`` stands in, or null.
+_TIMEZONE = f"""
 LET plant = DOCUMENT(CONCAT("{col.PLANT_INSTANCES}/", @plant_key))
 LET slot = plant.slot_key == null ? null : DOCUMENT(CONCAT("{col.SLOTS}/", plant.slot_key))
 LET bed_key = NOT_NULL(plant.location_key, slot.location_key)
 LET bed = bed_key == null ? null : DOCUMENT(CONCAT("{col.LOCATIONS}/", bed_key))
 LET site = bed.site_key == null ? null : DOCUMENT(CONCAT("{col.SITES}/", bed.site_key))
+LET timezone = site.tenant_key == @tenant_key ? site.timezone : null
+"""
+
+#: What a profile may show of its plant (F-44), with the time zone of the garden it stands in. Newest first only to
+#: keep the latest ones: what is shown is ordered by the day that is shown.
+_OF_PROFILE = f"""
+{_TIMEZONE}
 RETURN {{
-  timezone: site.tenant_key == @tenant_key ? site.timezone : null,
+  timezone,
   events: (
     FOR shown IN (
     FOR e IN {col.PLANT_EVENTS}
@@ -365,6 +372,32 @@ RETURN {{
       // After the limit: a picture is reachable exactly while the list can name its event.
       FILTER @attachment_id == null OR @attachment_id IN shown.attachment_ids
       RETURN shown
+  )
+}}
+"""
+
+#: The event of a photo in the gallery (F-45); one source has one event for each plant.
+_EVENT_OF_PHOTO = f"""
+FOR e IN {col.PLANT_EVENTS}
+  FILTER e.source_ref.collection == "{col.ATTACHMENTS}" AND e.source_ref.key == @attachment_id
+  FILTER e.plant_instance_key == @plant_key AND e.tenant_key == @tenant_key
+  FILTER e.source_deleted_at == null
+  LIMIT 1
+  {_ROW}
+"""
+
+#: Kind and moment only: nothing else of an event is needed to count it (PS-UX-017).
+_MOMENTS = f"""
+{_TIMEZONE}
+RETURN {{
+  timezone,
+  moments: (
+    FOR e IN {col.PLANT_EVENTS}
+      FILTER e.plant_instance_key == @plant_key AND e.tenant_key == @tenant_key
+      FILTER e.event_type IN @event_types AND e.source_deleted_at == null
+      LET at = DATE_TIMESTAMP(e.occurred_at)
+      FILTER at >= DATE_TIMESTAMP(@from) AND at < DATE_TIMESTAMP(@to)
+      RETURN [e.event_type, e.occurred_at]
   )
 }}
 """
@@ -890,6 +923,32 @@ class ArangoPlantEventRepository(IPlantEventRepository):
         return ProfileEvents(
             timezone=found["timezone"] or "UTC",
             events=[event for stored in found["events"] if (event := _readable(stored)) is not None],
+        )
+
+    def get_event_of_photo(self, attachment_id: str, *, plant_key: str, tenant_key: str) -> TimelineRow | None:
+        bind_vars: dict[str, Any] = {"attachment_id": attachment_id, "plant_key": plant_key, "tenant_key": tenant_key}
+        cursor = self._db.aql.execute(_EVENT_OF_PHOTO, bind_vars=bind_vars, max_runtime=MAX_STATEMENT_SECONDS)
+        return next((TimelineRow(**row) for row in cast("Cursor", cursor)), None)
+
+    def timezone_of_plant(self, plant_key: str, *, tenant_key: str) -> str:
+        bind_vars: dict[str, Any] = {"plant_key": plant_key, "tenant_key": tenant_key}
+        (timezone,) = _rows(self._db.aql.execute(f"{_TIMEZONE} RETURN timezone", bind_vars=bind_vars))
+        return timezone or "UTC"
+
+    def moments_around(
+        self, year: int, plant_key: str, *, tenant_key: str, event_types: Collection[PlantEventType]
+    ) -> YearMoments:
+        bind_vars: dict[str, Any] = {
+            "plant_key": plant_key,
+            "tenant_key": tenant_key,
+            "event_types": list(event_types),
+            "from": f"{year - 1}-12-31T00:00:00Z",
+            "to": f"{year + 1}-01-02T00:00:00Z",
+        }
+        (found,) = _rows(self._db.aql.execute(_MOMENTS, bind_vars=bind_vars, max_runtime=MAX_STATEMENT_SECONDS))
+        return YearMoments(
+            timezone=found["timezone"] or "UTC",
+            moments=[(PlantEventType(kind), datetime.fromisoformat(at)) for kind, at in found["moments"]],
         )
 
     def titles_of_entries(self, keys: Collection[str], *, plant_key: str, tenant_key: str) -> dict[str, str]:

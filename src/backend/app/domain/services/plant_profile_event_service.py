@@ -7,17 +7,19 @@ from __future__ import annotations
 
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
+from datetime import date
 
+import structlog
 from pydantic import ValidationError
 
-from app.common.datetimes import now_utc
+from app.common.datetimes import local_date, now_utc
 from app.common.enums import EventHiddenReason, EventVisibility, IdentityVisibility
 from app.common.exceptions import IdentityTextHintsError, NotFoundError, PlantEventMissingError, WriteConflictError
 from app.common.tenant_guard import require_owned_document
 from app.common.types import PlantInstanceKey, TenantKey
 from app.domain.engines.event_visibility_engine import EventVisibilityEngine
 from app.domain.engines.public_media_address_engine import PublicImage
-from app.domain.engines.public_projection_engine import PublicProjectionEngine
+from app.domain.engines.public_projection_engine import YEAR_REVIEW_TYPES, PublicProjectionEngine
 from app.domain.engines.public_text_rules_engine import TextFinding
 from app.domain.interfaces.plant_event_repository import IPlantEventRepository
 from app.domain.interfaces.plant_instance_repository import IPlantInstanceRepository
@@ -30,14 +32,22 @@ from app.domain.models.public_projection import (
     EventPreviewList,
     EventTexts,
     OpenProfile,
+    PhotoComparison,
+    ProfileExtras,
     ProjectionSource,
     PublicEvent,
     PublicEventList,
+    PublicYearReview,
+    YearReview,
 )
 from app.domain.services.plant_identity_service import PlantIdentityService
 
 #: A page of a profile goes through the latest events of its plant, and never further back.
 MAX_PROFILE_EVENTS = 1000
+#: How many events are searched at once for the oldest or the newest photo.
+_EVENTS_PER_PHOTO_READ = 25
+
+logger = structlog.get_logger(__name__)
 
 
 @dataclass(frozen=True)
@@ -88,6 +98,19 @@ class PlantProfileEventService:
 
         listed, next_cursor = self._page(source.identity, project, limit=limit, cursor=cursor)
         return found, PublicEventList(items=[event for _, event in listed], next_cursor=next_cursor)
+
+    def extras(self, found: OpenProfile) -> ProfileExtras:
+        """What the garden has switched on beside the profile (PS-UX-017, PS-UX-018); nothing while it rests."""
+        source = found.source
+        identity = source.identity
+        projection: PublicProjectionEngine = self._profiles.projection
+        if not projection.has_extras(identity):
+            return ProfileExtras()
+        review: PublicYearReview | None = None
+        if identity.show_year_review:
+            review = self._review(identity, projection.public_year(self._today(identity)))
+        compared = self._compared(source) if identity.show_before_after else None
+        return ProfileExtras(year_review=review, before_after=compared.pair if compared else None)
 
     def public_picture(self, address: str) -> tuple[Attachment, int] | None:
         """:meth:`PlantIdentityService.public_picture`, also for the photos of the events the profile shows."""
@@ -156,6 +179,46 @@ class PlantProfileEventService:
             ],
             next_cursor=next_cursor,
         )
+
+    def year_review(self, plant_key: PlantInstanceKey, year: int | None = None, *, tenant_key: TenantKey) -> YearReview:
+        """A year in numbers for the garden, the running one unless another is asked for; also a running one counts
+        here, unlike on the public page.
+
+        Raises:
+            NotFoundError: the plant does not exist or belongs to another garden.
+            IdentityMissingError: the plant has no profile.
+        """
+        identity = self._profiles.get(plant_key, tenant_key=tenant_key).identity
+        projection: PublicProjectionEngine = self._profiles.projection
+        today = self._today(identity)
+        asked = year or today.year
+        review = self._review(identity, asked) if projection.has_extras(identity) else None
+        return YearReview(
+            year=asked, is_running=asked == today.year, public_year=projection.public_year(today), review=review
+        )
+
+    def before_after(self, plant_key: PlantInstanceKey, *, tenant_key: TenantKey) -> PhotoComparison | None:
+        """The pair the public page shows, or would show were it switched on. Raises like :meth:`preview`."""
+        source, _ = self._profiles.preview_source(plant_key, IdentityVisibility.PUBLIC, tenant_key=tenant_key)
+        projection: PublicProjectionEngine = self._profiles.projection
+        return self._compared(source) if projection.has_extras(source.identity) else None
+
+    def standing_of_photo(
+        self, plant_key: PlantInstanceKey, attachment_id: str, *, tenant_key: TenantKey
+    ) -> tuple[str, EventStanding] | None:
+        """The event of a photo that was just put into the gallery, and who sees it (PS-UX-031).
+
+        The photo is stored: whatever goes wrong here is ``None``, like a photo that has no event yet.
+        """
+        try:
+            row = self._events.get_event_of_photo(attachment_id, plant_key=plant_key, tenant_key=tenant_key)
+            if row is None:
+                return None
+            (standing,) = self.standings(plant_key, [row], tenant_key=tenant_key)
+        except Exception as exc:  # noqa: BLE001 - see above
+            logger.warning("photo_standing_unreadable", error_type=type(exc).__name__)
+            return None
+        return row.key, standing
 
     def standings(
         self, plant_key: PlantInstanceKey, rows: Sequence[TimelineRow], *, tenant_key: TenantKey
@@ -262,6 +325,57 @@ class PlantProfileEventService:
             raise PlantEventMissingError
         return row
 
+    # ── A year, and then and now (F-45) ───────────────────────────────
+
+    def _today(self, identity: PlantIdentity) -> date:
+        """The day it is in the garden of the plant."""
+        zone = self._events.timezone_of_plant(identity.plant_instance_key or "", tenant_key=identity.tenant_key)
+        return local_date(zone)
+
+    def _review(self, identity: PlantIdentity, year: int) -> PublicYearReview | None:
+        found = self._events.moments_around(
+            year, identity.plant_instance_key or "", tenant_key=identity.tenant_key, event_types=YEAR_REVIEW_TYPES
+        )
+        projection: PublicProjectionEngine = self._profiles.projection
+        return projection.year_review(year, found)
+
+    def _compared(self, source: ProjectionSource) -> PhotoComparison | None:
+        """The oldest and the newest photo of the events :meth:`public_events` lists, by the same projection."""
+
+        def project(event: PlantEvent, shown: _Shown, timezone: str) -> PublicEvent | None:
+            projection: PublicProjectionEngine = self._profiles.projection
+            return projection.event(
+                event, source, texts=shown.texts, released=shown.released, photos=shown.photos, timezone=timezone
+            )
+
+        places, timezone = self._places(source.identity, project)
+        events = [event for _, event in places if event.attachment_ids]
+        oldest = self._first_photo(source.identity, events[::-1])
+        if oldest is None:
+            return None
+        newest = self._first_photo(source.identity, events, other_than=oldest[1])
+        if newest is None:
+            return None
+        before, after = (
+            project(event, _Shown(photos=frozenset({photo})), timezone) for event, photo in (oldest, newest)
+        )
+        projection: PublicProjectionEngine = self._profiles.projection
+        pair = projection.before_after(before, after) if before and after else None
+        return PhotoComparison(pair, oldest[1], newest[1]) if pair else None
+
+    def _first_photo(
+        self, identity: PlantIdentity, events: Sequence[PlantEvent], *, other_than: str | None = None
+    ) -> tuple[PlantEvent, str] | None:
+        """The first photo of ``events`` that can be shown; a few events at a time, the first mostly has it."""
+        for start in range(0, len(events), _EVENTS_PER_PHOTO_READ):
+            batch = events[start : start + _EVENTS_PER_PHOTO_READ]
+            showable = self._showable(identity, batch)
+            for event in batch:
+                for photo in event.attachment_ids:
+                    if photo in showable and photo != other_than:
+                        return event, photo
+        return None
+
     # ── One page ──────────────────────────────────────────────────────
 
     def _page(
@@ -271,6 +385,20 @@ class PlantProfileEventService:
 
         So neither the place of an event in the list nor a cursor tells more than its day (PS-PRI-003).
         """
+        places, timezone = self._places(identity, project)
+        if cursor is not None:
+            places = [place for place in places if _place(place[0]) < _place(cursor)]
+        page = [event for _, event in places[:limit]]
+        next_cursor = places[limit - 1][0] if len(places) > limit else None
+        listed = [
+            (event, shown)
+            for event, what in zip(page, self._what_they_show(identity, page), strict=True)
+            if (shown := project(event, what, timezone)) is not None
+        ]
+        return listed, next_cursor
+
+    def _places(self, identity: PlantIdentity, project: _Project) -> tuple[list[tuple[str, PlantEvent]], str]:
+        """Every event ``project`` shows, newest shown day first, and the time zone that decides the day."""
         policy = identity.event_policy
         found = self._events.list_for_profile(
             identity.plant_instance_key or "",
@@ -286,16 +414,7 @@ class PlantProfileEventService:
             if (shown := project(event, _Shown(), found.timezone)) is not None
         ]
         places.sort(key=lambda place: _place(place[0]), reverse=True)
-        if cursor is not None:
-            places = [place for place in places if _place(place[0]) < _place(cursor)]
-        page = [event for _, event in places[:limit]]
-        next_cursor = places[limit - 1][0] if len(places) > limit else None
-        listed = [
-            (event, shown)
-            for event, what in zip(page, self._what_they_show(identity, page), strict=True)
-            if (shown := project(event, what, found.timezone)) is not None
-        ]
-        return listed, next_cursor
+        return places, found.timezone
 
     def _what_they_show(self, identity: PlantIdentity, events: Sequence[PlantEvent]) -> list[_Shown]:
         photos = frozenset(self._showable(identity, events))

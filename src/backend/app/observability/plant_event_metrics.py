@@ -16,6 +16,16 @@ RECORDER_FAILURES = Counter(
     registry=REGISTRY,
 )
 
+UNCOUNTED_VIEWS = Counter(
+    "kp_social_views_uncounted_total",
+    "Looks at a public plant profile that could not be counted (REQ-055 PS-UX-016).",
+    registry=REGISTRY,
+)
+
 
 def record_recorder_failure() -> None:
     RECORDER_FAILURES.inc()
+
+
+def record_uncounted_view() -> None:
+    UNCOUNTED_VIEWS.inc()

@@ -2,12 +2,12 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Collection
-from datetime import datetime
+from datetime import date, datetime
 
 from app.common.enums import IdentityStatus, IdentityVisibility
 from app.common.types import PlantIdentityKey, PlantInstanceKey, TenantKey, UserKey
 from app.domain.models.attachment import Attachment
-from app.domain.models.plant_identity import IdentityChange, IdentityRow, PlantIdentity
+from app.domain.models.plant_identity import IdentityChange, IdentityRow, PlantIdentity, ProfileViews
 from app.domain.models.security_audit import SecurityAuditEntry
 
 
@@ -151,6 +151,22 @@ class IPlantIdentityRepository(ABC):
             IdentityMissingError: the plant has no live profile.
             DuplicateError: the new address is held.
         """
+
+    @abstractmethod
+    def count_view(self, identity_key: PlantIdentityKey, *, tenant_key: TenantKey, day: date) -> None:
+        """Add one look at the profile to ``day`` (PS-UX-016). Nothing when the profile rests or is deleted by now.
+
+        Looks at the same moment are all counted, and no other write of a profile fails for one. It changes neither
+        ``updated_at`` nor anything else of the profile.
+        """
+
+    @abstractmethod
+    def get_views(self, plant_key: PlantInstanceKey, *, tenant_key: TenantKey) -> ProfileViews | None:
+        """``None`` when the plant has no live profile."""
+
+    @abstractmethod
+    def fold_views(self, *, first_kept: date) -> int:
+        """Add the days before ``first_kept`` to one sum and drop them (R-66); how many profiles had such days."""
 
     @abstractmethod
     def purge_addresses(self, *, now: datetime) -> tuple[int, int]:

@@ -38,13 +38,18 @@ from app.domain.models.plant_identity import (
     LocationLabel,
     OriginText,
     PlantIdentity,
+    ProfileViews,
 )
 from app.domain.models.public_projection import (
     EventPreviewList,
+    PhotoComparison,
     ProfilePreview,
     ProfileStart,
+    PublicComparedPhoto,
     PublicEvent,
     PublicProfile,
+    PublicYearReview,
+    YearReview,
 )
 
 _ADDRESS = "3 to 40 characters: lower-case letters, digits and single hyphens. Unique across the installation."
@@ -305,6 +310,79 @@ class EventPreviewResponse(BaseModel):
     next_cursor: str | None = Field(description="Pass it as `cursor` for the next page; `null` on the last one.")
 
 
+class ViewsOfDay(BaseModel):
+    day: date = Field(description="In UTC.", examples=["2026-10-04"])
+    count: int = Field(examples=[4])
+
+
+class IdentityViewsResponse(BaseModel):
+    model_config = ConfigDict(
+        json_schema_extra={"examples": [{"total": 128, "days": [{"day": "2026-10-04", "count": 4}]}]}
+    )
+
+    total: int = Field(description="Since the profile exists.")
+    days: list[ViewsOfDay] = Field(
+        description="The days with a look, oldest first; older ones are only in `total` (30 days, or fewer when the "
+        "operator keeps them shorter)."
+    )
+
+
+class YearReviewResponse(BaseModel):
+    model_config = ConfigDict(
+        json_schema_extra={
+            "examples": [
+                {
+                    "year": 2026,
+                    "is_running": False,
+                    "public_year": 2026,
+                    "review": {"year": 2026, "watering_count": 42, "new_leaf_count": 5, "photo_count": 12},
+                }
+            ]
+        }
+    )
+
+    year: int
+    is_running: bool = Field(description="Whether the numbers can still grow.")
+    public_year: int = Field(description="The year the public page tells of: the last whole one.")
+    review: PublicYearReview | None = Field(description="`null`: there is no card for this year.")
+
+
+class MemberComparedPhoto(BaseModel):
+    occurred_on: str = Field(examples=["2025-02-01"])
+    alt_text: str = Field(examples=["Foto von Mona, Fensterblatt"])
+    member_photo_url: str = Field(
+        description="The photo for the garden, at most 512 pixels; with sign-in.",
+        examples=["/api/v1/t/mein-garten/attachments/01J8Z4/thumbnails/512"],
+    )
+
+
+_PHOTO_PAIR_EXAMPLE: JsonDict = {
+    "before": {
+        "occurred_on": "2025-02-01",
+        "alt_text": "Foto von Mona, Fensterblatt",
+        "member_photo_url": "/api/v1/t/mein-garten/attachments/01J8Z4/thumbnails/512",
+    },
+    "after": {
+        "occurred_on": "2026-03-01",
+        "alt_text": "Foto von Mona, Fensterblatt",
+        "member_photo_url": "/api/v1/t/mein-garten/attachments/01K2A7/thumbnails/512",
+    },
+}
+
+
+class MemberPhotoPair(BaseModel):
+    model_config = ConfigDict(json_schema_extra={"examples": [_PHOTO_PAIR_EXAMPLE]})
+
+    before: MemberComparedPhoto
+    after: MemberComparedPhoto
+
+
+class BeforeAfterResponse(BaseModel):
+    model_config = ConfigDict(json_schema_extra={"examples": [{"pair": _PHOTO_PAIR_EXAMPLE}]})
+
+    pair: MemberPhotoPair | None
+
+
 class IdentityStatusChange(BaseModel):
     model_config = ConfigDict(extra="forbid", json_schema_extra={"examples": [{"status": "archived"}]})
 
@@ -398,6 +476,7 @@ class IdentityPreviewResponse(BaseModel):
                     },
                     "member_avatar_url": "/api/v1/t/mein-garten/attachments/01J8Z4/thumbnails/512",
                     "member_header_url": None,
+                    "photo_alt_text": "Foto von Mona, Fensterblatt",
                     "withheld_names": [],
                 }
             ]
@@ -412,6 +491,9 @@ class IdentityPreviewResponse(BaseModel):
         description="The profile photo for the garden, with sign-in; never part of a public answer."
     )
     member_header_url: str | None = Field(description="The title image for the garden; like `member_avatar_url`.")
+    photo_alt_text: str | None = Field(
+        description="What a photo from the gallery is described with on the public page; `null` like `profile`."
+    )
     withheld_names: list[str] = Field(
         description="Public fields that stay empty, because a name the garden gave holds a hint nobody confirmed."
     )
@@ -589,5 +671,36 @@ def preview_to_response(preview: ProfilePreview, tenant_slug: str) -> IdentityPr
         profile=preview.profile,
         member_avatar_url=for_members(preview.avatar_attachment_id, AVATAR_SIZE),
         member_header_url=for_members(preview.header_attachment_id, HEADER_SIZE),
+        photo_alt_text=preview.photo_alt_text,
         withheld_names=list(preview.withheld_names),
+    )
+
+
+def views_to_response(views: ProfileViews) -> IdentityViewsResponse:
+    return IdentityViewsResponse(
+        total=views.total, days=[ViewsOfDay(day=day, count=count) for day, count in sorted(views.days.items())]
+    )
+
+
+def year_review_to_response(found: YearReview) -> YearReviewResponse:
+    return YearReviewResponse(
+        year=found.year, is_running=found.is_running, public_year=found.public_year, review=found.review
+    )
+
+
+def before_after_to_response(compared: PhotoComparison | None, tenant_slug: str) -> BeforeAfterResponse:
+    def for_members(photo: PublicComparedPhoto, attachment_id: str) -> MemberComparedPhoto:
+        return MemberComparedPhoto(
+            occurred_on=photo.occurred_on,
+            alt_text=photo.alt_text,
+            member_photo_url=f"/api/v1/t/{tenant_slug}/attachments/{attachment_id}/thumbnails/{EVENT_THUMBNAIL_SIZE}",
+        )
+
+    if compared is None:
+        return BeforeAfterResponse(pair=None)
+    return BeforeAfterResponse(
+        pair=MemberPhotoPair(
+            before=for_members(compared.pair.before, compared.before_attachment_id),
+            after=for_members(compared.pair.after, compared.after_attachment_id),
+        )
     )

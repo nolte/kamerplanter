@@ -1218,6 +1218,9 @@ Ein Garten kann einer Pflanze ein Profil mit eigenem Namen, Text und eigener Adr
 | `GET` | `/plant-instances/{key}/identity` | Profil der Pflanze | Betrachter |
 | `GET` | `/plant-instances/{key}/identity/preview` | zeigen, was die öffentliche Seite zeigen würde; `visibility` wählt die Stufe (ohne Angabe `unlisted`). Mit `display_name` auch, bevor die Pflanze ein Profil hat | Betrachter |
 | `GET` | `/plant-instances/{key}/identity/preview/events` | zeigen, welche Ereignisse die öffentliche Seite auf der Stufe `visibility` zeigen würde | Betrachter |
+| `GET` | `/plant-instances/{key}/identity/views` | wie oft das Profil angesehen wurde: `{"total": 128, "days": [{"day": "2026-10-04", "count": 4}]}` | Gärtner |
+| `GET` | `/plant-instances/{key}/identity/year-review?year=` | ein Jahr der Pflanze in Zahlen; ohne `year` das laufende | Betrachter |
+| `GET` | `/plant-instances/{key}/identity/before-after` | das älteste und das neueste Foto, das das Profil zeigt | Betrachter |
 | `GET` | `/plant-instances/{key}/identity/policy` | die Regeln: was das Profil je Art von Ereignis von allein zeigt | Betrachter |
 | `PUT` | `/plant-instances/{key}/identity/policy` | alle Regeln setzen; eine Art, die du weglässt, bekommt `none`; schicke als `base_revision` die gelesene `revision` mit, `409 WRITE_CONFLICT`, wenn inzwischen jemand die Regeln geändert hat | Gärtner |
 | `POST` | `/plant-instances/{key}/identity/policy/reset` | zurück zu den Standard-Regeln; einzeln gewählte Stufen bleiben; verlangt ebenfalls `base_revision` | Gärtner |
@@ -1246,6 +1249,16 @@ In der App findest du das alles im [Tab „Profil“](../user-guide/plant-profil
 **Öffentliche Bilder.** `GET /api/v1/public/media/{opaque}` liefert ohne Anmeldung ein Bild eines Profils, sobald dessen Seite öffentlich ist. Die Adresse steht als `avatar_url` oder `header_url` in `profile`. Sie ist verschlüsselt und verrät weder Garten noch Foto oder Person. Ausgeliefert wird nur die verkleinerte Fassung (Profilbild 512, Titelbild 1280 Pixel, WebP) ohne Aufnahmedaten wie GPS, nie das Original. Gibt es noch keine verkleinerte Fassung, antwortet die Route mit `404`; bei HEIC-Fotos entsteht keine, sie haben deshalb keine öffentliche Adresse. Machst du das Profil wieder intern, pausierst oder löschst du es, wechselst du seine Adresse oder sperrt es der Betreiber, gilt die alte Bildadresse sofort nicht mehr. Ein Browser darf ein schon geladenes Bild noch fünf Minuten zeigen (`Cache-Control: public, max-age=300`). Jede Adresse, hinter der nichts zu sehen ist, bekommt dieselbe Antwort `404 public_media.not_found`, auch bei einer Störung im Server. `HEAD` antwortet wie `GET`, ohne das Bild.
 
 **Vorschau.** `GET …/identity/preview` ändert nichts und trägt `is_preview: true`. `profile` enthält nur, was für Leute außerhalb des Gartens bestimmt ist: Namen, Texte, „Seit“ und Lebenszeit so genau, wie du es mit `since_precision` gewählt hast, den Ort nur mit deiner eigenen Bezeichnung und nur, wenn `location_disclosure` nicht `none` ist, und die Links. Schlüssel, Garten, Standort, Messwerte und Personen stehen nie darin. Die Vorschau funktioniert auch, wenn die Installation keine öffentlichen Profile zeigt. Würde die Seite nichts zeigen, ist `profile` `null` und `hidden_because` nennt den Grund: `internal`, `suspended` oder `regulated_species`. Ob die Stufe schon gilt, sagt dagegen `visibility_restriction` am Profil. `withheld_names` nennt Namen deiner eigenen Art oder Sorte, die auf der Seite fehlen, weil sie einen Hinweis auslösen, den niemand bestätigt hat; wähle die Stufe noch einmal, dann fragt die Anwendung danach. Ist ein Bild gesetzt, steht neben `profile` zusätzlich `member_avatar_url` oder `member_header_url`: Diese Adressen brauchen deine Anmeldung, weil die öffentlichen erst gelten, wenn das Profil zu sehen ist.
+
+**Aufrufe, Jahresrückblick, Vorher/Nachher.** <!-- REQ-055 PS-UX-016 bis -018, F-45 --> `views` zählt Aufrufe, nicht Menschen: Auch wenn du selbst deinen Link öffnest, zählt das. Die Link-Vorschau im Messenger zählt nicht. Gespeichert sind nur Tag (UTC) und Anzahl, nie etwas darüber, wer das Profil geöffnet hat. Die letzten 30 Tage stehen einzeln in `days` (kürzer, wenn es der Betreiber so einstellt), ältere nur noch in `total`.
+
+`year-review` zählt, wie oft du gegossen hast (`watering_count`), wie viele neue Blätter (`new_leaf_count`) und wie viele Fotos der Galerie (`photo_count`) dazukamen. Ein Gießen mit Dünger zählt nicht mit. `review` ist `null`, wenn in dem Jahr nichts davon geschah. Die öffentliche Seite zeigt nur das letzte ganze Jahr (`public_year`): An den Zahlen eines laufenden Jahres könnten Fremde ablesen, an welchen Tagen du gießt.
+
+`before-after` nimmt nur Fotos von Ereignissen, die das Profil zeigt. `pair` ist `null`, wenn es keine zwei solchen Fotos von verschiedenen Tagen gibt oder nur dein Garten das Profil sieht.
+
+Die öffentliche Seite zeigt Rückblick und Vergleich erst, wenn du sie mit `PATCH …/identity` einschaltest: `show_year_review` und `show_before_after`, beide sonst `false`. Solange ein Profil pausiert, gesperrt oder archiviert ist, zählt es keine Aufrufe und hat weder Rückblick noch Vergleich.
+
+**Foto zum Profil.** `POST …/plant-instances/{key}/photos` antwortet auch mit `profile_event`. Ist `effective_visibility` darin `public`, steht das Foto schon auf dem geteilten Profil. Sonst gibst du es mit `PATCH …/timeline/events/{event_key}` frei. `profile_event` ist `null`, solange das Foto nicht im Verlauf steht. Die Bildbeschreibung, die das Profil dafür verwendet, nennt `photo_alt_text` in der Vorschau.
 
 **Was auf dem Profil erscheint.** Jedes Ereignis im Verlauf trägt `visibility`, `visibility_set_by_hand`, `effective_visibility` und `hidden_because`. Es erscheint, wenn eines davon zutrifft:
 
@@ -1317,7 +1330,7 @@ Diese Routen brauchen keine Anmeldung, lesen keine Cookies und setzen keine. <!-
 
 | Methode | Pfad | Wirkung |
 |---------|------|---------|
-| `GET` | `/api/v1/public/plants/{address}` | das Profil, so wie es die Vorschau zeigt |
+| `GET` | `/api/v1/public/plants/{address}` | das Profil, so wie es die Vorschau zeigt; dazu `year_review` und `before_after`, wenn der Garten sie eingeschaltet hat und es etwas zu zeigen gibt, sonst fehlen die Felder |
 | `GET` | `/api/v1/public/plants/{address}/events` | die freigegebenen Ereignisse, neuester Tag zuerst: Satz, Tag, Fotos und ob es automatisch geschah. Nie eine Uhrzeit oder ein Name. `limit` (1-50, sonst 20), `cursor`, `lang` (`de`, `en`); höchstens die jüngsten 1000 |
 | `POST` | `/api/v1/public/plants/{address}/report` | dem Betreiber ein Problem melden: `{"reason": "spam", "message": "…"}` (`202`) |
 | `GET` | `/p/{address}` | die Seite, die du weitergibst; ein Messenger liest daraus Name und Bild. Suchmaschinen werden abgewiesen, außer der Garten hat sie für ein Profil der Stufe `public` mit `allow_indexing` zugelassen |

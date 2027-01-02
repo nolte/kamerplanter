@@ -394,6 +394,7 @@ def stream_transaction(
     time_budget_seconds: float = DEFAULT_TIME_BUDGET_SECONDS,
     allow_implicit: bool = False,
     clock: Callable[[], float] = time.monotonic,
+    logs_commit: bool = True,
 ) -> Iterator[StreamTransaction]:
     """Run the body atomically: commit once on success, abort on any failure, typed conflicts, a time budget.
 
@@ -415,6 +416,8 @@ def stream_transaction(
             reading; ``False`` so a missing declaration fails loudly.
         clock: A monotonic clock, a parameter so the budget can be tested
             without waiting.
+        logs_commit: ``False`` for a write whose moment is nobody's business, e.g. that a stranger looked at a
+            profile (REQ-055 PS-UX-016).
 
     Yields:
         The :class:`StreamTransaction` handle the body writes through.
@@ -491,12 +494,13 @@ def stream_transaction(
         if typed is exc:
             raise
         raise typed from exc
-    logger.debug(
-        "arango_transaction_committed",
-        entity=about,
-        elapsed_seconds=round(handle.elapsed_seconds(), 3),
-        write=list(write),
-    )
+    if logs_commit:
+        logger.debug(
+            "arango_transaction_committed",
+            entity=about,
+            elapsed_seconds=round(handle.elapsed_seconds(), 3),
+            write=list(write),
+        )
     publish(db, handle.source_changes)
 
 

@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import Annotated, Self
 
@@ -238,6 +239,23 @@ class SocialAuditEvent(BaseModel):
     subject: SocialAuditSubject
     details: SocialAuditDetails = Field(default_factory=SocialAuditDetails)
     request_id: str | None = Field(default=None, max_length=64)
+
+
+@dataclass(frozen=True)
+class ProfileViews:
+    """How often the public page was looked at (PS-UX-016): looks, not people. Only for those who manage the profile.
+
+    Not a field of :class:`PlantIdentity`: what is made from that model cannot tell the number.
+    """
+
+    #: Days older than the operator's limit, as one sum (NFR-011 R-66).
+    before: int = 0
+    #: By day in UTC.
+    days: Mapping[date, int] = field(default_factory=dict)
+
+    @property
+    def total(self) -> int:
+        return self.before + sum(self.days.values())
 
 
 @dataclass(frozen=True)

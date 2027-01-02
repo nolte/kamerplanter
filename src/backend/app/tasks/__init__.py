@@ -715,6 +715,11 @@ celery_app.conf.update(
             "task": "retention.purge_social_audit_events",
             "schedule": crontab(hour=5, minute=45),  # 05:45 UTC daily
         },
+        # NFR-011 R-66 (F-45): looks at plant profiles by day become one sum.
+        "retention-fold-profile-views-daily": {
+            "task": "retention.fold_profile_views",
+            "schedule": crontab(hour=5, minute=50),  # 05:50 UTC daily
+        },
         # REQ-055 PS-EVT-023 (F-26): the plant events the recorder left out, and the plants that have none yet.
         # Bulk queue, after the retention sweeps, so what they removed is withdrawn the same night.
         "plant-events-reconcile-daily": {

@@ -964,6 +964,9 @@ _PUBLIC_ALLOWLIST: dict[str, str] = {
     "auth.router.oauth_callback": "the OAuth2 redirect carries no session; it issues one (REQ-023)",
     # REQ-055 §9.5 (#2141): whoever sees a public plant profile can report it. Not unguarded: 5 a day for each sender,
     # 20 for each address, 200 in all; one answer for every address; a mail, and nothing stored.
+    # REQ-055 PS-UX-016 (F-45): a look at a public profile is counted. Bounded by the request limits of the public page;
+    # one number per profile and day, nothing about the visitor.
+    "public_plants.router.get_public_plant": "a visitor without an account looks at a public profile",
     "public_plants.router.report_public_plant": "a visitor without an account reports a public profile",
 }
 
@@ -1093,7 +1096,10 @@ _NOT_INSTALLATION_WIDE: dict[str, str] = {
         "require_platform_admin) and imports that found a NEW tenant (require_platform_admin); no shared row"
     ),
     "mcp": "REQ-033 protocol surface, gated on get_mcp_principal",
-    "public_plants": "REQ-055 §9.5: the report about a public profile goes to the operator by mail; no row is written",
+    "public_plants": (
+        "REQ-055 §9.5, PS-UX-016: a report goes to the operator by mail and writes no row; a look at a profile adds "
+        "one to the number of that profile, found by its key and garden"
+    ),
     "ki_assistent": (
         "REQ-031 §5.3 light-mode knowledge question: answers the system user from the knowledge base, "
         "writes no installation-wide row"
@@ -1644,6 +1650,8 @@ class TestEveryWriteOperationResolvesSomeAuthorisation:
 
         Grew by one in #2141: `report_public_plant`, the first that is no step towards a session. The operator released
         pages without sign-in (REQ-055 §23.6), and abuse is reported by people who have no account.
+
+        Grew by one in F-45: `get_public_plant` counts the look at the profile it answers with (PS-UX-016).
         """
         assert len(_PUBLIC_ALLOWLIST) <= 15, (
             f"_PUBLIC_ALLOWLIST has grown to {len(_PUBLIC_ALLOWLIST)} entries. "
