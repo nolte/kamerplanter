@@ -10427,7 +10427,7 @@
     "backendS3": "S3-compatible (AWS S3, MinIO, Backblaze B2 …)",
     "backendS3Desc": "Files are stored in an object storage service. Scalable and recommended for distributed installations.",
     "localFsRoot": "Storage path",
-    "localFsRootHelper": "Absolute path to the directory inside the container where files are written (e.g. /data/attachments). The directory must exist and be writable by the backend process.",
+    "localFsRootHelper": "Absolute path to the directory inside the container where files are written (e.g. /data/attachments). The directory must exist and be writable by the backend process. In Docker a volume must be mounted there; otherwise Kamerplanter refuses uploads, because they would be lost with the next update.",
     "localFsPublicBaseUrl": "Public base URL",
     "localFsPublicBaseUrlHelper": "Optional URL under which the stored files are publicly accessible (e.g. https://media.my-domain.com). Leave empty if files are served exclusively through the backend.",
     "s3SectionBasic": "Connection",

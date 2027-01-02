@@ -73,6 +73,10 @@ services:
   backend:
     build:
       context: ./src/backend
+    # A plain named volume, as in docker-compose.release.yml: the light run proves
+    # that a shipped installation can save a photo.
+    volumes:
+      - attachments-light:/data/attachments
     environment:
       ARANGODB_HOST: arangodb
       ARANGODB_PORT: "8529"
@@ -170,6 +174,8 @@ services:
     #    starts this worker, so `up --build` rebuilds the tag in the same call.
     image: ${COMPOSE_PROJECT_NAME}-backend
     pull_policy: never
+    volumes:
+      - attachments-light:/data/attachments
     environment:
       ARANGODB_HOST: arangodb
       ARANGODB_PORT: "8529"
@@ -348,9 +354,8 @@ services:
     build:
       context: ./src/backend
     # NFR-013 local-fs object storage (STORAGE_LOCAL_FS_ROOT defaults to
-    # /data/attachments): the hardened image runs non-root and ships no /data,
-    # so photo uploads (REQ-034) fail with PermissionError. The tmpfs-backed
-    # volume `object-storage-full` (mode 1777, see `volumes:` at the end of the
+    # /data/attachments): the image saves nothing there without a mounted volume.
+    # The tmpfs-backed volume `object-storage-full` (mode 1777, see `volumes:` at the end of the
     # file) makes the root writable; contents are deliberately ephemeral. It is
     # shared with celery-worker-full (#1717): the Art. 15 export runs in the
     # worker and writes its bundle into this storage, and the API serves the
@@ -715,6 +720,8 @@ services:
       - --device=tablet
 
 volumes:
+  # Photos of `backend` and `celery-worker`.
+  attachments-light:
   # Object storage shared by backend-full and celery-worker-full (#1717). A
   # tmpfs, so contents stay per run and never touch the host disk, with mode
   # 1777 because the hardened image runs as UID 1000 and a fresh volume root

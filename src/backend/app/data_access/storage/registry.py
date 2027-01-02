@@ -114,6 +114,7 @@ def _build_local_fs(attachment_repo: Any = None) -> IObjectStorageAdapter:
         signing_secret=_resolve_localfs_signing_secret(),
         max_object_size_bytes=settings.storage_max_file_size_mb * 1024 * 1024,
         attachment_repo=attachment_repo,
+        require_mount=settings.storage_local_fs_require_mount,
     )
 
 
@@ -157,6 +158,7 @@ def build_storage_test_adapter(config: dict[str, Any]) -> IObjectStorageAdapter:
             signing_secret=_resolve_localfs_signing_secret(),
             max_object_size_bytes=settings.storage_max_file_size_mb * 1024 * 1024,
             attachment_repo=None,
+            require_mount=settings.storage_local_fs_require_mount,
         )
     if backend == "s3":
         from app.data_access.storage.s3_adapter import S3StorageAdapter

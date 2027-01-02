@@ -10427,7 +10427,7 @@
     "backendS3": "S3-kompatibel (AWS S3, MinIO, Backblaze B2 …)",
     "backendS3Desc": "Dateien werden in einem Objektspeicher abgelegt. Skalierbar und für verteilte Installationen empfohlen.",
     "localFsRoot": "Speicherpfad",
-    "localFsRootHelper": "Absoluter Pfad zum Verzeichnis im Container, in das Dateien geschrieben werden (z. B. /data/attachments). Das Verzeichnis muss vorhanden und vom Backend-Prozess beschreibbar sein.",
+    "localFsRootHelper": "Absoluter Pfad zum Verzeichnis im Container, in das Dateien geschrieben werden (z. B. /data/attachments). Das Verzeichnis muss vorhanden und vom Backend-Prozess beschreibbar sein. In Docker muss dort ein Volume eingebunden sein, sonst lehnt Kamerplanter Uploads ab, weil sie beim nächsten Update verloren gingen.",
     "localFsPublicBaseUrl": "Öffentliche Basis-URL",
     "localFsPublicBaseUrlHelper": "Optionale URL, unter der die gespeicherten Dateien öffentlich erreichbar sind (z. B. https://media.meine-domain.de). Leer lassen, wenn Dateien ausschließlich über das Backend ausgeliefert werden sollen.",
     "s3SectionBasic": "Verbindung",
