@@ -1,6 +1,6 @@
 """#3516 — every ``ui`` link an MCP tool returns names a page of the web interface.
 
-The defect: ``ToolContext.ui_link`` built ``/t/{slug}{path}``, and the frontend has
+The defect: ``ToolContext.ui_link`` built ``/t/{slug}{path}``, and the frontend had
 no route below ``/t/``; most of the paths behind it (``/plants/{key}``, ``/tasks``,
 ``/duengung/plaene/{key}``) did not exist without the prefix either. Every link an
 agent passed on ended on the catch-all page, and nothing compared the two sides.
@@ -12,6 +12,10 @@ becomes one placeholder); ``#fragment`` is cut off. The path must match a route 
 else, and a written word for the same word. Neither the catch-all (``*``) nor a
 route that only redirects counts. A fragment must be a tab of the page behind the
 route, read from its ``useTabUrl`` call.
+
+The helper puts ``/t/{slug}`` in front of the path. The route ``t/:slug/*`` (#3518)
+selects the garden and passes on to the path itself, so the path is what is compared;
+that the route exists is asserted here, its behaviour by ``GardenLinkPage.test.tsx``.
 
 **Fails closed** on: a path handed over in any other form (a variable, a
 concatenation, a keyword), a link helper taken without being called, a ``"ui"``
@@ -32,6 +36,10 @@ from collections.abc import Iterable, Iterator
 from pathlib import Path
 
 import pytest
+
+from app.common.enums import TenantRole
+from app.mcp_server.context import ToolContext
+from app.mcp_server.principal import McpPrincipal, McpTenantMembership
 
 _REPO = Path(__file__).resolve().parents[5]
 MCP_SERVER = _REPO / "src" / "backend" / "app" / "mcp_server"
@@ -176,6 +184,14 @@ def test_every_ui_link_leads_to_a_page(
     ]
 
     assert dead == [], "These links of the MCP tools lead to no page of the web interface:\n" + "\n".join(dead)
+
+
+def test_the_address_of_a_ui_link_has_a_route_that_reads_the_garden(routes: set[str]) -> None:
+    membership = McpTenantMembership(tenant_key="t-1", tenant_slug="home", tenant_name="Home", role=TenantRole.LEAD)
+    context = ToolContext(McpPrincipal(account_key="a", display_name="b", memberships=(membership,)), membership)
+
+    assert context.ui_link("/kalender")["url"] == "/t/home/kalender"
+    assert "t/:slug/*" in routes, "no route takes the garden out of the address; every ui link ends on the catch-all"
 
 
 def test_no_tool_builds_a_ui_link_without_the_helper(sources: list[tuple[str, str]]) -> None:
