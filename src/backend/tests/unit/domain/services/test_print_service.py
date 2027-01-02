@@ -738,19 +738,28 @@ def _place(mock_site_repo, *, location_type_key: str = "raised_bed", area: float
 
 class TestLocationLabelUrl:
     def test_a_bed_opens_in_field_mode_with_its_sheet(self):
-        url = location_label_url("https://app.example.com/", site_key="s1", location_key="bed1", is_bed=True)
+        url = location_label_url(
+            "https://app.example.com/", tenant_slug="g1", site_key="s1", location_key="bed1", is_bed=True
+        )
 
-        assert url == "https://app.example.com/standorte/sites/s1/plan?mode=field&bed=bed1"
+        assert url == "https://app.example.com/t/g1/standorte/sites/s1/plan?mode=field&bed=bed1"
 
     def test_another_location_opens_its_page(self):
-        url = location_label_url("https://app.example.com", site_key="s1", location_key="room1", is_bed=False)
+        url = location_label_url(
+            "https://app.example.com", tenant_slug="g1", site_key="s1", location_key="room1", is_bed=False
+        )
 
-        assert url == "https://app.example.com/standorte/locations/room1"
+        assert url == "https://app.example.com/t/g1/standorte/locations/room1"
 
-    def test_keys_cannot_add_a_segment_or_a_parameter(self):
-        url = location_label_url("https://a.example", site_key="s/../x", location_key="b&mode=plan", is_bed=True)
+    def test_slug_and_keys_cannot_add_a_segment_or_a_parameter(self):
+        url = location_label_url(
+            "https://a.example", tenant_slug="g/../h?x#y", site_key="s/../x", location_key="b&mode=plan", is_bed=True
+        )
 
-        assert url == "https://a.example/standorte/sites/s%2F..%2Fx/plan?mode=field&bed=b%26mode%3Dplan"
+        assert (
+            url
+            == "https://a.example/t/g%2F..%2Fh%3Fx%23y/standorte/sites/s%2F..%2Fx/plan?mode=field&bed=b%26mode%3Dplan"
+        )
 
 
 class TestGenerateLocationLabelPdf:
@@ -761,11 +770,11 @@ class TestGenerateLocationLabelPdf:
         mock_qr.return_value = "data:image/png;base64,AAAA"
         _place(mock_site_repo)
 
-        result = label_service.generate_location_label_pdf("bed1", tenant_key="t1", locale="de")
+        result = label_service.generate_location_label_pdf("bed1", tenant_key="t1", tenant_slug="g1", locale="de")
 
         assert result == b"%PDF-1.7 mock content"
         mock_site_repo.get_site_by_key.assert_called_once_with("s1")
-        url = "https://app.example.com/standorte/sites/s1/plan?mode=field&bed=bed1"
+        url = "https://app.example.com/t/g1/standorte/sites/s1/plan?mode=field&bed=bed1"
         mock_qr.assert_called_once_with(url, LOCATION_LABEL_QR_DEFAULT_MM)
         template, context, locale = mock_print_engine.render_pdf.call_args[0]
         assert (template, locale) == ("location_label.html", "de")
@@ -785,7 +794,7 @@ class TestGenerateLocationLabelPdf:
         mock_qr.return_value = "data:image/png;base64,AAAA"
         _place(mock_site_repo)
 
-        label_service.generate_location_label_pdf("bed1", tenant_key="t1", qr_size_mm=30, locale="en")
+        label_service.generate_location_label_pdf("bed1", tenant_key="t1", tenant_slug="g1", qr_size_mm=30, locale="en")
 
         label = mock_print_engine.render_pdf.call_args[0][1]["label"]
         assert label["type_name"] == "Raised bed" and label["area"] == "2.5"
@@ -798,10 +807,10 @@ class TestGenerateLocationLabelPdf:
         mock_qr.return_value = "data:image/png;base64,AAAA"
         _place(mock_site_repo, location_type_key="room", area=0)
 
-        label_service.generate_location_label_pdf("bed1", tenant_key="t1")
+        label_service.generate_location_label_pdf("bed1", tenant_key="t1", tenant_slug="g1")
 
         label = mock_print_engine.render_pdf.call_args[0][1]["label"]
-        assert label["qr_url"] == "https://app.example.com/standorte/locations/bed1"
+        assert label["qr_url"] == "https://app.example.com/t/g1/standorte/locations/bed1"
         assert label["area"] == "" and label["title_key"] == "location_label_title_location"
 
     @patch("app.domain.services.print_service.PrintEngine.generate_qr_code_base64")
@@ -811,11 +820,11 @@ class TestGenerateLocationLabelPdf:
         mock_qr.return_value = "data:image/png;base64,AAAA"
         _place(mock_site_repo, location_type_key="custom_thing")
 
-        label_service.generate_location_label_pdf("bed1", tenant_key="t1")
+        label_service.generate_location_label_pdf("bed1", tenant_key="t1", tenant_slug="g1")
 
         label = mock_print_engine.render_pdf.call_args[0][1]["label"]
         assert label["type_name"] == "custom_thing"
-        assert label["qr_url"].endswith("/standorte/locations/bed1")
+        assert label["qr_url"].endswith("/t/g1/standorte/locations/bed1")
 
     @pytest.mark.parametrize("case", ["foreign_site", "absent_location", "absent_site", "empty_tenant"])
     @patch("app.domain.services.print_service.PrintEngine.generate_qr_code_base64")
@@ -828,7 +837,7 @@ class TestGenerateLocationLabelPdf:
         tenant = "" if case == "empty_tenant" else "t1"
 
         with pytest.raises(NotFoundError) as raised:
-            label_service.generate_location_label_pdf("bed1", tenant_key=tenant)
+            label_service.generate_location_label_pdf("bed1", tenant_key=tenant, tenant_slug="g1")
 
         assert "Location" in str(raised.value) and "Garten" not in str(raised.value)
         mock_qr.assert_not_called()
@@ -845,7 +854,7 @@ class TestGenerateLocationLabelPdf:
         )
 
         with pytest.raises(NotFoundError):
-            bare.generate_location_label_pdf("bed1", tenant_key="t1")
+            bare.generate_location_label_pdf("bed1", tenant_key="t1", tenant_slug="g1")
 
 
 class TestTheNutrientPlanSaysWhatItsWeeksCount:
