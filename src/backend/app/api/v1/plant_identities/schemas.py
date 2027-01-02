@@ -227,7 +227,6 @@ class EventPolicyUpdate(BaseModel):
     base_revision: int = Field(ge=0, description="The `revision` of the rules this change was made on.")
     rules: dict[str, EventRuleBody] = Field(max_length=100, description="By `event_type`.")
     show_own_actions_immediately: bool = Field(
-        default=True,
         description="Whether a photo or milestone appears at once on a shared profile when a signed-in person records "
         "their own, whatever the mode of its kind says.",
     )

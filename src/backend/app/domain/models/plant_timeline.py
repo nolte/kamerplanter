@@ -93,6 +93,7 @@ class TimelineRow(BaseModel):
     recovered_by_reconcile: bool = False
     waits_for_release: bool = False
     checked_texts: list[str] = Field(default_factory=list)
+    held_texts: list[str] = Field(default_factory=list)
     attachment_ids: list[str] = Field(default_factory=list)
     #: As stored, not validated again: a row of an older payload model must not fail the page.
     payload: dict[str, Any] = Field(default_factory=dict)

@@ -420,7 +420,9 @@ def test_the_rules_of_a_profile_arrive_and_what_was_released_by_hand_does_not(so
     """F-44: the rules are the garden's; a level of one event belongs to the index, which is rebuilt here."""
     plant = _garden(source)
     policy = EventPolicy(rules={PlantEventType.FLOWER: EventRule(mode=EventMode.AUTO, disclose=["title"])})
-    service_over(source).set_policy(plant, policy, base_revision=0, tenant_key=A, actor=AUTHOR)
+    service_over(source).set_policy(
+        plant, policy, base_revision=_profiles(source, A)[0]["policy_revision"], tenant_key=A, actor=AUTHOR
+    )
     archive = _export(_service(source, tmp_path / "src"), source, A)
     assert "collections/plant_events.jsonl" not in _parts(archive)
     target.collection(col.PLANT_IDENTITIES).truncate()

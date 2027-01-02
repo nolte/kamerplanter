@@ -234,6 +234,7 @@ if TYPE_CHECKING:
     from app.domain.engines.erasure_engine import ErasureEngine
     from app.domain.engines.oauth_engine import OAuthEngine
     from app.domain.engines.public_media_address_engine import PublicMediaAddressEngine
+    from app.domain.engines.public_text_rules_engine import NameMarks
     from app.domain.guards.consent_guard import ConsentGuard
     from app.domain.interfaces.auth_provider import IAuthProvider
     from app.domain.interfaces.observation_repository import IObservationRepository
@@ -263,6 +264,7 @@ if TYPE_CHECKING:
     from app.domain.services.dashboard_service import DashboardService
     from app.domain.services.dashboard_widget_service import DashboardWidgetService
     from app.domain.services.data_subject_service import DataSubjectService
+    from app.domain.services.departing_name_service import DepartingNameService
     from app.domain.services.diagnose_service import DiagnoseService
     from app.domain.services.entitlement_service import EntitlementService
     from app.domain.services.environment_snapshot_service import EnvironmentSnapshotService
@@ -1065,9 +1067,24 @@ def get_social_blocklist() -> Phrases:
     return read_social_blocklist(settings.social_blocklist_file)
 
 
+def get_name_marks() -> NameMarks:
+    from app.domain.engines.public_text_rules_engine import NameMarks
+
+    return NameMarks(settings.jwt_secret_key)
+
+
+def get_departing_name_service() -> DepartingNameService:
+    """REQ-055 PS-SOC-072 (F-44) — what names a person stays off the profiles when the person leaves."""
+    from app.data_access.arango.person_text_repository import ArangoPersonTextRepository
+    from app.domain.services.departing_name_service import DepartingNameService
+
+    return DepartingNameService(
+        ArangoPersonTextRepository(get_db()), get_user_repo(), get_membership_repo(), get_name_marks()
+    )
+
+
 def get_plant_identity_service() -> PlantIdentityService:
     """REQ-055 §9 (F-39) — the profiles of plants."""
-    from app.domain.engines.public_text_rules_engine import NameMarks
     from app.domain.services.plant_identity_service import PlantIdentityService
 
     return PlantIdentityService(
@@ -1078,7 +1095,7 @@ def get_plant_identity_service() -> PlantIdentityService:
         entitlements=get_entitlement_service(),
         step_up_verifier=get_step_up_verifier(),
         blocked_terms=get_social_blocklist(),
-        name_marks=NameMarks(settings.jwt_secret_key),
+        name_marks=get_name_marks(),
         app_base_url=settings.app_base_url,
         public_period=get_public_profile_switch().period,
         allow_regulated_species=settings.social_allow_regulated_species,
@@ -1952,6 +1969,7 @@ def get_user_service() -> UserService:
         membership_repo=get_membership_repo(),
         # MT-014 (#2111) — a platform admin's change of an account's trust flags is audited.
         security_audit=get_security_audit_service(),
+        departing_names=get_departing_name_service(),
     )
 
 
@@ -1992,6 +2010,7 @@ def get_tenant_service() -> TenantService:
         tenant_engine=TenantEngine(),
         membership_engine=MembershipEngine(),
         invitation_engine=InvitationEngine(),
+        departing_names=get_departing_name_service(),
         storage_adapter=get_object_storage(),
         reference_index_store=get_reference_index_store(),
         pest_image_repo=get_pest_image_repo(),
@@ -3173,6 +3192,7 @@ def get_privacy_service() -> PrivacyService:
     from app.domain.services.privacy_service import PrivacyService
 
     return PrivacyService(
+        departing_names=get_departing_name_service(),
         export_repo=get_data_export_repo(),
         consent_repo=get_consent_repo(),
         restriction_repo=get_processing_restriction_repo(),

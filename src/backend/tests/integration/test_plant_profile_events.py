@@ -207,7 +207,17 @@ def test_who_may_choose(db, role, status) -> None:
     assert member.call("GET", "p1", "/policy").status_code == 200
     assert member.call("GET", "p1", "/preview/events").status_code == 200
     assert member.event("PATCH", "p1", "e1", visibility="public").status_code == status
-    assert member.call("PUT", "p1", "/policy", rules={}, base_revision=0).status_code == status
+    assert (
+        member.call(
+            "PUT",
+            "p1",
+            "/policy",
+            rules={},
+            show_own_actions_immediately=True,
+            base_revision=member.call("GET", "p1", "/policy").json()["revision"],
+        ).status_code
+        == status
+    )
     revision = member.call("GET", "p1", "/policy").json()["revision"]
     assert member.call("POST", "p1", "/policy/reset", base_revision=revision).status_code == status
 
@@ -358,7 +368,7 @@ def test_rules_are_stored_whole_and_can_be_sent_back_and_reset(db, garden) -> No
 def test_a_rule_that_cannot_be_is_refused(db, garden, rules, code) -> None:
     """PS-ACC-026, first half."""
     _share(garden)
-    answer = garden.call("PUT", "p1", "/policy", rules=rules, base_revision=0)
+    answer = _rules(garden, rules=rules, show_own_actions_immediately=True, base_revision=_revision(garden))
     assert answer.status_code == 422
     if code:
         assert answer.json()["error_code"] == code
@@ -401,7 +411,9 @@ def test_of_two_saves_at_once_one_is_refused(db, garden) -> None:
 
     def save(kind: str) -> int:
         start.wait(timeout=10)
-        return _rules(garden, rules={kind: {"mode": "auto"}}, base_revision=read).status_code
+        return _rules(
+            garden, rules={kind: {"mode": "auto"}}, show_own_actions_immediately=True, base_revision=read
+        ).status_code
 
     with ThreadPoolExecutor(2) as pool:
         assert sorted(pool.map(save, ["new_leaf", "flower"])) == [200, 409]
@@ -413,9 +425,26 @@ def test_of_two_saves_at_once_one_is_refused(db, garden) -> None:
 @pytest.mark.parametrize(("method", "path"), [("PUT", "/policy"), ("POST", "/policy/reset")], ids=["save", "reset"])
 def test_rules_cannot_be_written_without_saying_what_was_read(db, garden, method, path) -> None:
     _share(garden)
-    body = {"rules": {}} if method == "PUT" else {}
+    body = {"rules": {}, "show_own_actions_immediately": False} if method == "PUT" else {}
     answer = garden.call(method, "p1", path, **body)
     assert answer.status_code == 422
+    assert garden.call("GET", "p1", "/policy").json()["is_default"]
+
+
+def test_rules_say_whether_own_photos_appear_at_once(db, garden) -> None:
+    """Left out it would have to mean something, and "yes" would switch it on again."""
+    _share(garden)
+    assert _rules(garden, rules={}, base_revision=_revision(garden)).status_code == 422
+    assert garden.call("GET", "p1", "/policy").json()["is_default"]
+
+
+def test_a_page_opened_for_a_deleted_profile_cannot_change_the_next_one(db, garden) -> None:
+    _share(garden)
+    read = _revision(garden)
+    _delete(garden)
+    _share(garden, slug="lisa")
+    late = _rules(garden, rules={"watered": {"mode": "auto"}}, show_own_actions_immediately=True, base_revision=read)
+    assert (late.status_code, late.json()["error_code"]) == (409, "WRITE_CONFLICT")
     assert garden.call("GET", "p1", "/policy").json()["is_default"]
 
 
