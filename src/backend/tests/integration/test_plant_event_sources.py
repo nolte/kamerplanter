@@ -78,6 +78,7 @@ def database():
     plants = db.collection(col.PLANT_INSTANCES)
     plants.add_persistent_index(fields=col.PLANT_INSTANCE_SLOT_INDEX_FIELDS)
     plants.add_persistent_index(fields=col.PLANT_INSTANCE_LOCATION_INDEX_FIELDS, sparse=True)
+    col.ensure_plant_identity_indexes(db)
     bind_plant_event_recorder(db)
     yield db
     system.delete_database(DATABASE)

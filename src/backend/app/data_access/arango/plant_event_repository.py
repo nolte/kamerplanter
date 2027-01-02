@@ -16,7 +16,7 @@ from arango.database import StandardDatabase
 from arango.exceptions import AQLQueryExecuteError
 from pydantic import ValidationError
 
-from app.common.enums import EventActorKind, EventOrigin, EventVisibility, PlantEventType
+from app.common.enums import EventActorKind, EventOrigin, EventVisibility, IdentityStatus, PlantEventType
 from app.common.exceptions import WriteConflictError
 from app.common.source_changes import SOURCE_COLLECTIONS
 from app.data_access.arango import collections as col
@@ -121,13 +121,27 @@ FOR r IN @repoints
     UPDATE e WITH {{source_ref: r.new, updated_at: @now}} IN {col.PLANT_EVENTS}
 """
 
+#: §9.5 — the profile of the plant rests: paused, blocked or in the archive. What is recorded then waits for a release.
+#: ``!= null`` lets the query use the sparse index. It stands right in the ``UPDATE`` where a ``LET`` before it would
+#: let the optimizer read a small collection of events as a whole.
+_RESTS = f"""LENGTH(
+    FOR profile IN {col.PLANT_IDENTITIES}
+      FILTER profile.plant_instance_key == {{plant}} AND profile.plant_instance_key != null
+      FILTER profile.status != "{IdentityStatus.ACTIVE}"
+      LIMIT 1
+      RETURN 1
+  ) > 0"""
+
 #: An edit may change what kind of event a source is (a note becomes a milestone): the same event goes on.
 _RETYPE = f"""
 FOR d IN @edits
   FOR e IN {col.PLANT_EVENTS}
     FILTER e.source_ref.collection == d.source.collection AND e.source_ref.key == d.source.key
     FILTER e.event_type != d.event_type
-    UPDATE e WITH {{event_type: d.event_type}} IN {col.PLANT_EVENTS}
+    UPDATE e WITH {{
+      event_type: d.event_type,
+      waits_for_release: e.waits_for_release == true OR {_RESTS.format(plant="e.plant_instance_key")}
+    }} IN {col.PLANT_EVENTS}
 """
 
 #: The source names plants, and no longer these.
@@ -167,7 +181,11 @@ FOR d IN @edits
     FILTER plant != null AND plant.tenant_key == e.tenant_key
     FILTER plant.planted_on == null OR plant.planted_on <= d.day
     FILTER plant.removed_on == null OR plant.removed_on >= d.day
-    UPDATE e WITH {{source_deleted_at: null, updated_at: @now}} IN {col.PLANT_EVENTS}
+    UPDATE e WITH {{
+      source_deleted_at: null,
+      waits_for_release: e.waits_for_release == true OR {_RESTS.format(plant="e.plant_instance_key")},
+      updated_at: @now
+    }} IN {col.PLANT_EVENTS}
 """
 
 #: Of ``OLD``/``e``: an edit never takes the mark of an event that was told after the fact (PS-SOC-023).
@@ -175,19 +193,23 @@ _RETOLD = str([origin.value for origin in sorted(RETOLD_ORIGINS)])
 
 #: PS-SOC-004a — what becomes of a release when its source changes. A level chosen by hand covers the photos it was
 #: chosen for: one that is added takes it back. A photo or milestone that appears by itself keeps doing so, unless
-#: somebody else adds the photo.
+#: somebody else adds the photo. While the profile rests (``rests``), what comes new to it waits: a photo, or an event
+#: whose source is back.
 _GETS_PHOTO = "LENGTH(MINUS(NOT_NULL(r.changes.attachment_ids, []), NOT_NULL({event}.attachment_ids, []))) > 0"
 _LOSES_LEVEL = f"""({{event}}.visibility_set_by_hand == true AND {{event}}.visibility != "{EventVisibility.INTERNAL}"
       AND {_GETS_PHOTO})"""
 _AFTER_EDIT = f"""released_by_own_action: {{event}}.released_by_own_action == true
       AND (r.is_own OR NOT ({_GETS_PHOTO})),
       visibility: {_LOSES_LEVEL} ? "{EventVisibility.INTERNAL}" : {{event}}.visibility,
-      visibility_set_by_hand: {{event}}.visibility_set_by_hand == true AND NOT {_LOSES_LEVEL}"""
+      visibility_set_by_hand: {{event}}.visibility_set_by_hand == true AND NOT {_LOSES_LEVEL},
+      waits_for_release: {{event}}.waits_for_release == true
+        OR (rests AND ({{event}}.source_deleted_at != null OR {_GETS_PHOTO}))"""
 
 #: The insert is repeatable: the same source, type and plant is the same event. Only an edit raises the version, and
 #: an edit that does not say who acted leaves what the event says.
 _WRITE = f"""
 FOR r IN @rows
+  LET rests = {_RESTS.format(plant="r.event.plant_instance_key")}
   UPSERT {{
     source_ref: {{
       collection: r.event.source_ref.collection,
@@ -197,7 +219,7 @@ FOR r IN @rows
     event_type: r.event.event_type,
     plant_instance_key: r.event.plant_instance_key
   }}
-  INSERT r.event
+  INSERT MERGE(r.event, {{waits_for_release: rests}})
   UPDATE r.is_edit ? MERGE(
     r.changes,
     r.keeps_actor ? {{}} : {{
@@ -222,6 +244,7 @@ FOR r IN @rows
   FOR e IN {col.PLANT_EVENTS}
     FILTER e.source_ref.collection == r.source.collection AND e.source_ref.key == r.source.key
     FILTER e.source_deleted_at == null
+    LET rests = {_RESTS.format(plant="e.plant_instance_key")}
     LET origin = r.changes.origin == null OR e.origin IN {_RETOLD} ? e.origin : r.changes.origin
     UPDATE e WITH MERGE(r.changes, {{{_AFTER_EDIT.format(event="e")}}},
       {{origin, payload_version: e.payload_version + 1, updated_at: @now}})
@@ -273,6 +296,7 @@ _ROW = f"""
     visibility_set_by_hand: e.visibility_set_by_hand == true,
     released_by_own_action: e.released_by_own_action == true,
     recovered_by_reconcile: e.recovered_by_reconcile == true,
+    waits_for_release: e.waits_for_release == true,
     checked_texts: e.checked_texts || [],
     attachment_ids: e.attachment_ids || [],
     payload: e.payload,
@@ -332,7 +356,8 @@ RETURN {{
       FILTER e.source_deleted_at == null AND e.aggregated_into == null
       LET is_retold = e.recovered_by_reconcile == true OR e.origin IN {_RETOLD}
       LET is_told = e.event_type IN @told_types OR (@tells_own_actions AND e.released_by_own_action == true)
-      FILTER e.visibility_set_by_hand == true ? e.visibility == "{EventVisibility.PUBLIC}" : is_told AND NOT is_retold
+      FILTER e.visibility_set_by_hand == true ? e.visibility == "{EventVisibility.PUBLIC}"
+        : is_told AND NOT is_retold AND e.waits_for_release != true
       SORT DATE_TIMESTAMP(e.occurred_at) DESC, e._key DESC
       LIMIT @limit
       RETURN e
@@ -486,6 +511,7 @@ FOR r IN @rows
   FILTER source != null AND source._rev == r.revision
   LET actor_gone = FIRST(FOR who IN [r.changes.actor.user_key] RETURN {_IS_GONE})
   LET actor = actor_gone ? {{actor: MERGE(r.changes.actor, {_NOBODY})}} : {{}}
+  LET rests = {_RESTS.format(plant="e.plant_instance_key")}
   UPDATE e WITH MERGE(r.changes, actor, {{{_AFTER_EDIT.format(event="e")}}},
     {{payload_version: e.payload_version + 1, updated_at: @now}})
   IN {col.PLANT_EVENTS} OPTIONS {{mergeObjects: false}}

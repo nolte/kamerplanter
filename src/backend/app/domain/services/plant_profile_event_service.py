@@ -170,8 +170,14 @@ class PlantProfileEventService:
         event = _event_of(row, plant_key, tenant_key)
         if event is None:
             return EventStanding(visibility=row.visibility, set_by_hand=row.visibility_set_by_hand)
-        event = EventVisibilityEngine.at_its_level(event, source.identity if source is not None else None)
-        standing = EventStanding(visibility=event.visibility, set_by_hand=event.visibility_set_by_hand)
+        identity = source.identity if source is not None else None
+        is_waiting = EventVisibilityEngine.is_waiting(event, identity)
+        event = EventVisibilityEngine.at_its_level(event, identity)
+        standing = EventStanding(
+            visibility=event.visibility,
+            set_by_hand=event.visibility_set_by_hand,
+            hidden_because=EventHiddenReason.WAITING if is_waiting else None,
+        )
         if event.visibility != EventVisibility.PUBLIC:
             return standing
         projection = self._profiles.projection
@@ -371,6 +377,7 @@ def _event_of(row: TimelineRow, plant_key: str, tenant_key: str) -> PlantEvent |
             visibility_set_by_hand=row.visibility_set_by_hand,
             released_by_own_action=row.released_by_own_action,
             recovered_by_reconcile=row.recovered_by_reconcile,
+            waits_for_release=row.waits_for_release,
             checked_texts=row.checked_texts,
             payload=row.payload,
             attachment_ids=row.attachment_ids,

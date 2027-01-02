@@ -91,6 +91,7 @@ class TimelineRow(BaseModel):
     visibility_set_by_hand: bool = False
     released_by_own_action: bool = False
     recovered_by_reconcile: bool = False
+    waits_for_release: bool = False
     checked_texts: list[str] = Field(default_factory=list)
     attachment_ids: list[str] = Field(default_factory=list)
     #: As stored, not validated again: a row of an older payload model must not fail the page.
@@ -135,7 +136,7 @@ class EventStanding:
     set_by_hand: bool = False
     #: ``PUBLIC`` exactly when the profile shows the event to people outside the garden.
     effective: EventVisibility = EventVisibility.INTERNAL
-    #: Only for an event everybody may see that is not shown.
+    #: For an event everybody may see that is not shown, and for one that waits for its release.
     hidden_because: EventHiddenReason | None = None
 
 

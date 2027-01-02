@@ -1253,6 +1253,8 @@ In der App findest du das alles im [Tab „Profil“](../user-guide/plant-profil
 2. Es ist ein Foto oder ein Meilenstein, den jemand angemeldet selbst angelegt hat, nur mit eigenen Fotos und während das Profil wirklich zu sehen war, also zum Beispiel nicht gesperrt. `"show_own_actions_immediately": false` in den Regeln schaltet das ab. Ein Foto über einen API-Schlüssel zählt nicht dazu.
 3. Die Regel für seine Art steht auf `auto`. Bei `review` und `none` erscheint es nicht.
 
+Was entsteht, während das Profil pausiert, gesperrt oder archiviert ist, wartet: Keine Regel zeigt es, auch nach dem Fortsetzen nicht, bis du es einzeln freigibst. Dann steht bei `hidden_because` der Wert `waiting`. Was vorher zu sehen war, bleibt zu sehen. Entfernst du die Pflanze aus dem Bestand, wandert das Profil ins Archiv, und auch dieses letzte Ereignis wartet.
+
 Ein Ereignis ist nie sichtbarer als das Profil. Hat das Profil eine niedrigere Stufe, ist das kein Fehler: Deine Wahl bleibt gespeichert und gilt, sobald du das Profil teilst. Gibt es noch kein Profil oder ändert sich gerade etwas daran, antwortet die Freigabe mit `409` und speichert nichts. `followers` wirkt bis zur Anbindung eines Kontos wie `internal`.
 
 ```json

@@ -312,6 +312,9 @@ class PlantEvent(BaseModel):
     #: Somebody signed in recorded their own photo or milestone while the profile was shared (PS-SOC-004a). It names
     #: nobody; an edit by somebody else that adds a photo takes it back.
     released_by_own_action: bool = False
+    #: Recorded while the profile was paused, blocked or in the archive (PS-SOC-004a): only a level chosen by hand shows
+    #: it, also once the profile is active again.
+    waits_for_release: bool = False
     #: The hints somebody has answered for (PS-SOC-072), each as kind and digest of the text: ``TextFinding.answer``.
     checked_texts: list[str] = Field(default_factory=list)
     payload: dict[str, Any] = Field(default_factory=dict)

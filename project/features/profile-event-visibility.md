@@ -241,6 +241,8 @@ Ebenfalls am 2027-01-02 festgelegt, widerruflich:
 - Eine Freigabe von Hand gilt für die Fotos, die das Ereignis dabei hatte. Ein
   Foto, das später dazukommt, nimmt sie zurück. Ohne Profil lässt sich nichts
   freigeben.
+- Was entsteht, während das Profil pausiert, gesperrt oder archiviert ist,
+  wartet auf eine Freigabe von Hand, auch nach dem Fortsetzen.
 - Wer ein Profil löscht, nimmt alle Freigaben der Ereignisse dieser Pflanze
   zurück (PS-PI-019). Von Hand auf „intern“ gestellte Ereignisse bleiben es.
 - Wird das Konto der handelnden Person gelöscht, folgt ihr Foto wieder der

@@ -470,6 +470,7 @@ class DataExportEngine:
                 "visibility",
                 "visibility_set_by_hand",
                 "released_by_own_action",
+                "waits_for_release",
                 "created_at",
             ],
         ),

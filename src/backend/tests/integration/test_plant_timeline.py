@@ -30,6 +30,7 @@ DATABASE = run_database_name("plant_timeline")
 A, B = "ten_a", "ten_b"
 USED = (
     col.PLANT_EVENTS,
+    col.PLANT_IDENTITIES,
     col.PLANT_INSTANCES,
     col.TENANTS,
     col.USERS,
