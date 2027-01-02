@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getPlantShareLink, renewPlantIdentityLink } from '@/api/endpoints/plantIdentity';
 import type { PlantIdentity } from '@/api/types';
 import { useAbortableLoad } from '@/hooks/useAbortableLoad';
@@ -28,6 +28,11 @@ export function useShareLink(identity: PlantIdentity, allowed: boolean): ShareLi
   const key = identity.plant_instance_key;
   const version = `${identity.updated_at} ${identity.visibility} ${identity.effective_visibility}`;
   const [known, setKnown] = useState<{ version: string; link: ShareLink } | null>(null);
+  /** What the card shows by now: a renewal can outlast a change of the profile. */
+  const shownVersion = useRef(version);
+  useEffect(() => {
+    shownVersion.current = version;
+  }, [version]);
 
   const load = useCallback(async () => {
     if (!allowed) return;
@@ -43,22 +48,33 @@ export function useShareLink(identity: PlantIdentity, allowed: boolean): ShareLi
     }
   }, [allowed, beginLoad, key, version]);
 
+  /** Each round reads the link of the profile as it is shown then. */
+  const [round, setRound] = useState(0);
   useEffect(() => {
     void load();
-  }, [load]);
+  }, [load, round]);
 
+  /** Until it is over nobody knows which link works: also one that was read meanwhile stays off the page. */
+  const [isRenewing, setIsRenewing] = useState(false);
   const renew = useCallback(async () => {
     beginLoad(); // a read that is still under way would bring the old one back
     setKnown(null);
+    setIsRenewing(true);
     try {
       const { url } = await renewPlantIdentityLink(key);
-      setKnown({ version, link: { state: 'ready', url } });
+      if (shownVersion.current === version) setKnown({ version, link: { state: 'ready', url } });
+      else {
+        setKnown(null);
+        setRound((count) => count + 1);
+      }
     } catch (error) {
-      void load();
+      setRound((count) => count + 1);
       throw error;
+    } finally {
+      setIsRenewing(false);
     }
-  }, [beginLoad, key, load, version]);
+  }, [beginLoad, key, version]);
 
-  const link = known?.version === version ? known.link : LOADING;
+  const link = !isRenewing && known?.version === version ? known.link : LOADING;
   return useMemo(() => ({ link, reload: () => void load(), renew }), [link, load, renew]);
 }

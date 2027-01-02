@@ -54,8 +54,8 @@ interface ProfileCardProps {
   onDeleted: () => void;
   /** What is stored differs from what is shown. */
   onOutdated: () => void;
-  /** A change was not answered: reads and says what is stored. */
-  onUncertain: () => Promise<void>;
+  /** A change was not answered: reads and says what is stored, and if it was about the link, what that means for it. */
+  onUncertain: (wasAboutLink?: boolean) => Promise<void>;
 }
 
 /** A plant's profile for its garden: who sees it, the link, what is on it, and the three ways to end it. */
@@ -85,20 +85,23 @@ export default function ProfileCard({
   const { askingAboutTexts, dialog: hintsDialog } = useTextHints();
   const { link, reload: reloadLink, renew: renewLink } = useShareLink(identity, canEdit);
   const headingRef = useRef<HTMLHeadingElement>(null);
+  /** Counts the changes that took away the button they began with: each leads to the heading. */
+  const [replaced, setReplaced] = useState(0);
   useEffect(() => {
-    if (movesFocus) headingRef.current?.focus();
-  }, [movesFocus]);
+    if (movesFocus || replaced > 0) headingRef.current?.focus();
+  }, [movesFocus, replaced]);
 
   const { visibility, effective_visibility: effective, status } = identity;
   const key = identity.plant_instance_key;
   const isShared = visibility !== 'internal';
-  const isSeen = effective !== 'internal' && (status === 'active' || status === 'archived');
+  // The server decides it from status, level, species and the operator's switch (PS-SEC-010); nothing is added here.
+  const isSeen = effective !== 'internal' && !isLevelUnknown;
   const preview = useProfilePreview(key, isShared ? visibility : 'unlisted', {
     version: identity.updated_at,
   });
-  const levelName = isLevelUnknown
-    ? t(`${CARD}.notice.unknownLevel`)
-    : t(`enums.identityVisibility.${visibility}`);
+  const nameOf = (level: PlantIdentity['visibility']) =>
+    isLevelUnknown ? t(`${CARD}.notice.unknownLevel`) : t(`enums.identityVisibility.${level}`);
+  const levelName = nameOf(visibility);
 
   const close = () => {
     setOpen(null);
@@ -114,18 +117,22 @@ export default function ProfileCard({
     notification.success(message);
     onChanged(next);
   };
-  const reportFailure = async (error: unknown) => {
+  const replacedBy = (next: PlantIdentity, message: string) => {
+    changed(next, message);
+    setReplaced((count) => count + 1);
+  };
+  const reportFailure = async (error: unknown, wasAboutLink = false) => {
     close();
     if (isProfileOutdated(error)) onOutdated();
-    else if (isOutcomeUnknown(error)) await onUncertain();
+    else if (isOutcomeUnknown(error)) await onUncertain(wasAboutLink);
     else notification.error(t(profileErrorKey(error)));
   };
-  const run = async (action: () => Promise<void>) => {
+  const run = async (action: () => Promise<void>, isAboutLink = false) => {
     setBusy(true);
     try {
       await action();
     } catch (error) {
-      await reportFailure(error);
+      await reportFailure(error, isAboutLink);
     } finally {
       setBusy(false);
     }
@@ -133,23 +140,23 @@ export default function ProfileCard({
 
   const hide = () =>
     run(async () =>
-      changed(await setPlantIdentityVisibility(key, 'internal', false), t(`${CARD}.hide.done`)),
+      replacedBy(await setPlantIdentityVisibility(key, 'internal', false), t(`${CARD}.hide.done`)),
     );
   const setStatus = (next: 'active' | 'archived', messageKey: string) =>
-    run(async () => changed(await setPlantIdentityStatus(key, next), t(messageKey)));
+    run(async () => replacedBy(await setPlantIdentityStatus(key, next), t(messageKey)));
   const renew = () =>
     run(async () => {
       close();
       await renewLink();
       notification.success(t(`${CARD}.renew.done`));
-    });
+    }, true);
   const chooseAgain = () =>
     run(async () => {
       const next = await askingAboutTexts((confirmed) =>
         setPlantIdentityVisibility(key, visibility, identity.allow_indexing, confirmed),
       );
       if (next === null) changeTexts(`${CARD}.level.notChanged`);
-      else changed(next, t(`${CARD}.level.saved`, { level: levelName }));
+      else replacedBy(next, t(`${CARD}.level.saved`, { level: levelName }));
     });
   const setMessengers = async (allowed: boolean) => {
     try {
@@ -184,7 +191,9 @@ export default function ProfileCard({
   const restriction = identity.visibility_restriction;
   const blockedKey = restrictionTextKey(restriction);
   const withheld = preview.data?.withheld_names ?? [];
-  const previewText = !isShared ? 'would' : isSeen ? 'current' : 'garden';
+  const isBlocked = status === 'suspended';
+  const wouldBeSeen = !isShared && restriction === null && preview.data?.profile !== null;
+  const previewText = isSeen ? 'current' : wouldBeSeen ? 'would' : 'garden';
 
   return (
     <Box sx={{ maxWidth: 640, display: 'grid', gap: 3 }} data-testid="identity-card">
@@ -198,7 +207,7 @@ export default function ProfileCard({
         >
           {identity.display_name}
         </Typography>
-        <Chip label={levelName} data-testid="identity-level-chip" />
+        <Chip label={nameOf(effective)} data-testid="identity-level-chip" />
         {(status === 'paused' || status === 'archived') && (
           <Chip
             label={t(`${CARD}.status.${status}`)}
@@ -209,7 +218,7 @@ export default function ProfileCard({
       </Box>
 
       <Notices>
-        {status === 'suspended' && (
+        {isBlocked && (
           <Alert severity="error" data-testid="identity-suspended-banner">
             {t(`${CARD}.notice.suspended`)}
           </Alert>
@@ -227,12 +236,14 @@ export default function ProfileCard({
           <Alert
             severity="warning"
             action={
-              canEdit && (
+              canEdit &&
+              !plantRemoved && (
                 <ServerButton
                   color="inherit"
                   onClick={() => void setStatus('active', `${CARD}.paused.undone`)}
                   disabled={busy}
                   sx={{ minHeight: 44 }}
+                  data-testid="identity-resume"
                 >
                   {t(`${CARD}.notice.resume`)}
                 </ServerButton>
@@ -240,15 +251,16 @@ export default function ProfileCard({
             }
             data-testid="identity-paused-banner"
           >
-            {t(`${CARD}.notice.paused`)}
+            {t(`${CARD}.notice.${isSeen ? 'paused' : 'pausedInternal'}`)}
           </Alert>
         )}
-        {isShared && blockedKey && (
+        {isShared && !isLevelUnknown && blockedKey && (
           <Alert severity="warning" data-testid="identity-restricted">
             {t(`${CARD}.notice.disabled`, { level: levelName })} {t(blockedKey)}
           </Alert>
         )}
-        {isShared && restriction === 'not_confirmed' && (
+        {/* A blocked profile cannot be confirmed: the block comes first. */}
+        {isShared && !isLevelUnknown && !isBlocked && restriction === 'not_confirmed' && (
           <Alert
             severity="warning"
             action={again(`${CARD}.notice.confirm`, 'identity-confirm-level')}
@@ -257,7 +269,7 @@ export default function ProfileCard({
             {t(`${CARD}.notice.notConfirmed`, { level: levelName })}
           </Alert>
         )}
-        {isShared && restriction === null && withheld.length > 0 && (
+        {isSeen && withheld.length > 0 && (
           <Alert
             severity="warning"
             action={again(`${CARD}.notice.checkNames`, 'identity-check-names')}
@@ -274,9 +286,11 @@ export default function ProfileCard({
         <Typography component="h3" variant="subtitle1" sx={{ fontWeight: 600 }}>
           {t(`${CARD}.preview.title`)}
         </Typography>
-        <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-          {t(`${CARD}.preview.${preview.data?.profile === null ? 'garden' : previewText}`)}
-        </Typography>
+        {!isLevelUnknown && (
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+            {t(`${CARD}.preview.${previewText}`)}
+          </Typography>
+        )}
         <ProfilePreviewCard
           preview={preview}
           language={identity.language}
@@ -307,7 +321,7 @@ export default function ProfileCard({
         <Typography sx={{ mt: 0.5 }}>{levelName}</Typography>
         {!isLevelUnknown && (
           <Typography variant="body2" color="text.secondary">
-            {t(`${CARD}.level.${visibility}`)}
+            {t(`${CARD}.level.${isShared && !isSeen ? 'notInForce' : visibility}`)}
           </Typography>
         )}
         {canEdit && (
@@ -320,7 +334,7 @@ export default function ProfileCard({
             >
               {t(`${CARD}.level.change`)}
             </Button>
-            {isShared && (
+            {(isShared || isLevelUnknown) && (
               <Button
                 variant="outlined"
                 startIcon={<VisibilityOffIcon />}
@@ -333,9 +347,11 @@ export default function ProfileCard({
             )}
           </Box>
         )}
-        {canEdit && isShared && (
+        {canEdit && (isShared || isLevelUnknown) && (
           <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-            {t(`${CARD}.card.hideHelp`)}
+            {t(
+              `${CARD}.card.${isShared && !isSeen && !isLevelUnknown ? 'hideHelpUnseen' : 'hideHelp'}`,
+            )}
           </Typography>
         )}
       </Box>
@@ -407,6 +423,7 @@ export default function ProfileCard({
                 label={t(`${CARD}.card.unarchive`)}
                 onClick={() => void setStatus('active', `${CARD}.archive.undone`)}
                 disabled={busy}
+                needsServer
                 data-testid="identity-unarchive"
               />
             )}
@@ -442,6 +459,10 @@ export default function ProfileCard({
           becauseKey={textsFor}
           onClose={close}
           onOutdated={onOutdated}
+          onLeftUncertain={() => {
+            close();
+            void onUncertain();
+          }}
           onSaved={(next) => changed(next, t(`${CARD}.edit.saved`))}
         />
       )}
@@ -449,7 +470,7 @@ export default function ProfileCard({
         <AddressDialog
           identity={identity}
           onClose={close}
-          onFailed={(error) => void reportFailure(error)}
+          onFailed={(error) => void reportFailure(error, true)}
           onSaved={(next) => changed(next, t(`${CARD}.address.saved`))}
         />
       )}
@@ -530,6 +551,7 @@ function Action({
   onClick,
   disabled,
   color,
+  needsServer = false,
   children,
   'data-testid': testId,
 }: {
@@ -538,13 +560,16 @@ function Action({
   onClick: () => void;
   disabled?: boolean;
   color?: 'error';
+  /** It acts at once instead of opening a dialog. */
+  needsServer?: boolean;
   children?: ReactNode;
   'data-testid': string;
 }) {
+  const Trigger = needsServer ? ServerButton : Button;
   return (
     <Box sx={{ py: 1.5 }}>
       {children}
-      <Button
+      <Trigger
         variant="outlined"
         color={color}
         onClick={onClick}
@@ -553,7 +578,7 @@ function Action({
         data-testid={testId}
       >
         {label}
-      </Button>
+      </Trigger>
       {help && (
         <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
           {help}

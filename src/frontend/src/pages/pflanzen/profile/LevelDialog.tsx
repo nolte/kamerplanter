@@ -88,7 +88,6 @@ export default function LevelDialog({
             onIndexingChange={setIndexing}
             restriction={identity.visibility_restriction}
             firstTime={identity.published_at === null}
-            since={identity.since_date}
             labelledBy={titleId}
           />
           {error && (

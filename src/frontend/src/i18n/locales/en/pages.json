@@ -9623,7 +9623,7 @@
         "whatOthersSee": "What do others see?"
       },
       "whoSees": {
-        "seen": "Others see: name, species, cultivar, ‘Since {{year}}’, your texts, and the pictures and links you choose.",
+        "seen": "Others see: name, species, cultivar, since when the plant has been here and until when it lived — to the month unless you choose otherwise —, your texts, and the pictures and links you choose.",
         "never": "They never see: sensor readings, fertilizer, notes. Your name and where you live appear only if you enter them yourself."
       },
       "level": {
@@ -9644,7 +9644,8 @@
         "saved": "Saved: {{level}}",
         "notPublished": "The profile is saved, but still only visible in this garden. Change the texts or choose again under “Who may see this?”.",
         "blocked": "The person who runs this Kamerplanter installation blocked an earlier profile of this plant. A new one therefore stays in the garden too. Contact them if you think this is a mistake.",
-        "notChanged": "The level is still the old one. Change the texts here and then choose it again."
+        "notChanged": "The level is still the old one. Change the texts here and then choose it again.",
+        "notInForce": "This is what you chose. At the moment only your garden sees the profile."
       },
       "wizard": {
         "step": "Step {{step}} of 3",
@@ -9695,7 +9696,7 @@
         "yes": "Yes, ok",
         "no": "Just the link",
         "where": "You can change this later under “Your link”.",
-        "switch": "Show name and photo in chats",
+        "switch": "Show name, photo and text in chats",
         "switchHelp": "This is how the link looks in WhatsApp and other messengers. What was sent already does not change.",
         "notChanged": "Messengers still show only the link. Change the texts here and then share again."
       },
@@ -9705,19 +9706,20 @@
         "hideHelp": "Then only your garden sees it. You can undo this at any time.",
         "more": "More",
         "archive": "Archive profile",
-        "archiveHelp": "The profile stays readable and is marked as an archive. This can be undone too.",
+        "archiveHelp": "Whoever may see the profile still sees it. In your garden it is marked as an archive. This can be undone too.",
         "unarchive": "Take out of the archive",
         "delete": "Delete profile",
         "deleteHelp": "Final. Hiding the profile is usually enough.",
-        "deleteLead": "Only a lead of this garden can delete it."
+        "deleteLead": "Only a lead of this garden can delete it.",
+        "hideHelpUnseen": "It then stays in the garden even when the reason for that is gone. You can undo this at any time."
       },
       "status": {
         "paused": "Paused",
         "archived": "Archive"
       },
       "notice": {
-        "paused": "The profile is paused. Others cannot see it at the moment.",
-        "resume": "Show again",
+        "paused": "The profile is paused: it tells nothing new. Whoever could see it still sees it.",
+        "resume": "Continue",
         "suspended": "The person who runs this Kamerplanter installation has blocked the profile. Others cannot see it. Contact them if you think this is a mistake.",
         "archived": "This profile is an archive. The link keeps working.",
         "archivedInternal": "This profile is an archive.",
@@ -9727,12 +9729,14 @@
         "disabled": "You chose “{{level}}”, but at the moment only your garden sees the profile.",
         "withheld": "Missing on the profile: {{names}}. This is new or changed and might reveal more than you want.",
         "checkNames": "Check names",
-        "lookedUp": "There was no clear answer, so we had a look.",
-        "savedLevel": "Saved is: {{level}}.",
-        "unknown": "We do not know whether this was saved. Others may be able to see the profile already.",
+        "lookedUp": "There was no clear answer, so we had a look. If your change arrives late, this can still change in a moment.",
+        "savedLevel": "Chosen at the moment: {{level}}.",
+        "unknown": "We do not know whether this was saved. Others may be able to see the profile.",
         "lookAgain": "Look again",
         "unknownLevel": "Not sure",
-        "linkStays": "The link still works."
+        "linkStays": "The link still works.",
+        "pausedInternal": "The profile is paused: it tells nothing new.",
+        "oldLink": "The link from before may still work."
       },
       "hints": {
         "title": "Should this be on the profile as it is?",
@@ -9791,7 +9795,8 @@
         "linkInvalid": "Enter a complete address that starts with https://.",
         "linkAdd": "Add link",
         "linkRemove": "Remove link {{number}}",
-        "saved": "Profile saved"
+        "saved": "Profile saved",
+        "maybeSaved": "There was no answer. Everything may be saved already. What you entered is still here: save again, or close the window and we will have a look."
       },
       "address": {
         "action": "Change address",
@@ -9826,7 +9831,7 @@
       },
       "archive": {
         "title": "Archive the profile?",
-        "message": "The profile stays readable for everybody who sees it now, and is marked as an archive. If nobody should see it any more, hide it instead.",
+        "message": "Whoever sees the profile now still sees it. In your garden it is then marked as an archive. If nobody should see it any more, hide it instead.",
         "done": "The profile is now an archive.",
         "undone": "The profile is no longer in the archive."
       },

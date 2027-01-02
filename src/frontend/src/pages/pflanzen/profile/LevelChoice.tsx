@@ -22,7 +22,6 @@ interface LevelChoiceProps {
   restriction: VisibilityRestriction | null;
   /** Nobody outside the garden has ever been able to see it: the photos are looked through once (PS-PRI-013). */
   firstTime: boolean;
-  since: string | null;
   /** The element that says what is asked. */
   labelledBy: string;
 }
@@ -43,7 +42,6 @@ export default function LevelChoice({
   onIndexingChange,
   restriction,
   firstTime,
-  since,
   labelledBy,
 }: LevelChoiceProps) {
   const { t } = useTranslation();
@@ -110,7 +108,7 @@ export default function LevelChoice({
       )}
       {value !== 'internal' && blockedKey === null && (
         <Box sx={{ mt: 1, display: 'grid', gap: 2 }}>
-          <WhoSeesWhat since={since} />
+          <WhoSeesWhat />
           {firstTime && (
             <Alert severity="warning" data-testid="identity-photo-hint">
               {t('pages.plantIdentity.level.photoHint')}

@@ -38,6 +38,7 @@ import { SUPPORTED_LOCALES } from '@/i18n/i18n';
 import { formatLanguageName } from '@/utils/formatting';
 import PhotoChoice from './PhotoChoice';
 import { isProfileOutdated, profileErrorKey } from './profileErrors';
+import { isOutcomeUnknown } from './profileNotice';
 import { ToneChoice } from './ProfileWizard';
 import { useTextHints } from './useTextHints';
 
@@ -124,6 +125,8 @@ interface ProfileEditDialogProps {
   onSaved: (identity: PlantIdentity) => void;
   /** Somebody else deleted it. */
   onOutdated: () => void;
+  /** Closed after a change nobody answered: what is stored is not known here. */
+  onLeftUncertain: () => void;
 }
 
 /** What stands on the profile: pictures, texts, facts, links. Mounted while open. */
@@ -133,6 +136,7 @@ export default function ProfileEditDialog({
   onClose,
   onSaved,
   onOutdated,
+  onLeftUncertain,
 }: ProfileEditDialogProps) {
   const { t } = useTranslation();
   const theme = useTheme();
@@ -141,6 +145,9 @@ export default function ProfileEditDialog({
   const { askingAboutTexts, dialog } = useTextHints();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** The last try was not answered. It stays true after a refusal: that says nothing about the try before. */
+  const [maybeSaved, setMaybeSaved] = useState(false);
+  const leave = maybeSaved ? onLeftUncertain : onClose;
   const [photos, setPhotos] = useState<string[] | null>(null);
   const [photosFailed, setPhotosFailed] = useState(false);
 
@@ -174,7 +181,7 @@ export default function ProfileEditDialog({
   const save = async (values: ProfileForm) => {
     const changes = changedFields(identity, values);
     if (Object.keys(changes).length === 0) {
-      onClose();
+      leave();
       return;
     }
     setSaving(true);
@@ -190,7 +197,9 @@ export default function ProfileEditDialog({
         onOutdated();
         return;
       }
-      setError(profileErrorKey(err));
+      const isUnknown = isOutcomeUnknown(err);
+      if (isUnknown) setMaybeSaved(true);
+      setError(isUnknown ? 'pages.plantIdentity.edit.maybeSaved' : profileErrorKey(err));
       setSaving(false);
     }
   };
@@ -215,7 +224,7 @@ export default function ProfileEditDialog({
       <FormDialog
         control={control}
         open
-        onClose={saving ? undefined : onClose}
+        onClose={saving ? undefined : leave}
         fullScreen={fullScreen}
         maxWidth="sm"
         fullWidth
@@ -404,7 +413,7 @@ export default function ProfileEditDialog({
                 {t(error)}
               </Alert>
             )}
-            <FormActions onCancel={onClose} loading={saving} requiresConnectivity />
+            <FormActions onCancel={leave} loading={saving} requiresConnectivity />
           </form>
         </DialogContent>
       </FormDialog>

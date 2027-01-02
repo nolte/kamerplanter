@@ -99,7 +99,7 @@ export default function ProfileEmptyState({
         >
           {t('pages.plantIdentity.empty.whatOthersSee')}
         </Link>
-        <Box id={explanationId}>{explained && <WhoSeesWhat since={start.since} />}</Box>
+        <Box id={explanationId}>{explained && <WhoSeesWhat />}</Box>
       </Box>
     </Box>
   );

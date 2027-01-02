@@ -47,13 +47,16 @@ export default function PlantIdentityTab({
   // Something the person did replaced what they were on: the new heading takes the focus. Opening the tab does not.
   const [movesFocus, setMovesFocus] = useState(false);
 
-  /** `because`: i18n key of why it is read again; shown next to what was found. */
+  /**
+   * `because`: i18n key of why it is read again; shown next to what was found. `hasFocus`: somebody pressed something
+   * that is gone then.
+   */
   const load = useCallback(
-    async (because?: string) => {
+    async (because?: string, hasFocus = because !== undefined) => {
       const ticket = beginLoad();
       setShown({ state: 'loading' });
       setNotice(null);
-      setMovesFocus(because !== undefined);
+      setMovesFocus(hasFocus);
       const say = (savedLevel?: PlantIdentity['visibility']) =>
         setNotice(because ? { textKey: because, savedLevel } : null);
       try {
@@ -88,8 +91,8 @@ export default function PlantIdentityTab({
 
   const outdated = () => void load(CHANGED_MEANWHILE);
   /** The profile stays on the page while it is read again. */
-  const uncertain = async () => {
-    const found = await readAgain(plantInstanceKey);
+  const uncertain = async (wasAboutLink = false) => {
+    const found = await readAgain(plantInstanceKey, wasAboutLink);
     const identity = found.identity;
     if (identity) setShown({ state: 'profile', identity, wish: null });
     setNotice(found.notice);
@@ -103,7 +106,7 @@ export default function PlantIdentityTab({
             severity="warning"
             onClose={notice.isUnknown ? undefined : () => setNotice(null)}
             action={
-              notice.isUnknown && (
+              notice.canLookAgain && (
                 <Button
                   color="inherit"
                   onClick={() => void load(LOOKED_UP)}
@@ -127,6 +130,7 @@ export default function PlantIdentityTab({
               t('pages.plantIdentity.notice.savedLevel', {
                 level: t(`enums.identityVisibility.${notice.savedLevel}`),
               })}
+            {notice.wasAboutLink && ` ${t('pages.plantIdentity.notice.oldLink')}`}
           </Alert>
         )}
       </Box>
@@ -135,7 +139,9 @@ export default function PlantIdentityTab({
           <LoadingSkeleton variant="card" />
         </Box>
       )}
-      {shown.state === 'failed' && <ErrorDisplay error={shown.error} onRetry={() => void load()} />}
+      {shown.state === 'failed' && (
+        <ErrorDisplay error={shown.error} onRetry={() => void load(undefined, true)} />
+      )}
       {shown.state === 'empty' && (
         <ProfileEmptyState
           start={shown.start}
@@ -176,7 +182,7 @@ export default function PlantIdentityTab({
             setNotice(null);
             setShown({ ...shown, identity });
           }}
-          onDeleted={() => void load()}
+          onDeleted={() => void load(undefined, true)}
           onOutdated={outdated}
           onUncertain={uncertain}
         />

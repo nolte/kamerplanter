@@ -9623,7 +9623,7 @@
         "whatOthersSee": "Was sehen andere?"
       },
       "whoSees": {
-        "seen": "Das sehen andere: Name, Art, Sorte, ‚Seit {{year}}‘, deine Texte und die Bilder und Links, die du auswählst.",
+        "seen": "Das sehen andere: Name, Art, Sorte, seit wann die Pflanze da ist und bis wann sie gelebt hat — auf den Monat genau, wenn du nichts anderes einstellst —, deine Texte und die Bilder und Links, die du auswählst.",
         "never": "Das sehen sie nie: Sensorwerte, Dünger, Notizen. Dein Name und dein Wohnort stehen nur drin, wenn du sie selbst einträgst."
       },
       "level": {
@@ -9644,7 +9644,8 @@
         "saved": "Gespeichert: {{level}}",
         "notPublished": "Das Profil ist gespeichert, aber noch nur in diesem Garten zu sehen. Ändere die Texte oder wähle unter „Wer darf das sehen?“ noch einmal.",
         "blocked": "Die Person, die diese Kamerplanter-Installation betreibt, hat ein früheres Profil dieser Pflanze gesperrt. Auch ein neues bleibt deshalb im Garten. Wende dich an sie, wenn du das für einen Irrtum hältst.",
-        "notChanged": "Die Stufe ist noch die alte. Ändere hier die Texte und wähle sie danach noch einmal."
+        "notChanged": "Die Stufe ist noch die alte. Ändere hier die Texte und wähle sie danach noch einmal.",
+        "notInForce": "Das hast du gewählt. Zurzeit sieht nur dein Garten das Profil."
       },
       "wizard": {
         "step": "Schritt {{step}} von 3",
@@ -9695,7 +9696,7 @@
         "yes": "Ja, ok",
         "no": "Nur den Link",
         "where": "Ändern kannst du das später unter „Dein Link“.",
-        "switch": "Name und Foto im Chat zeigen",
+        "switch": "Name, Foto und Text im Chat zeigen",
         "switchHelp": "So sieht der Link in WhatsApp und anderen Messengern aus. Was schon verschickt ist, ändert sich nicht.",
         "notChanged": "In Messengern erscheint weiter nur der Link. Ändere hier die Texte und teile danach noch einmal."
       },
@@ -9705,19 +9706,20 @@
         "hideHelp": "Dann sieht es nur noch dein Garten. Du kannst das jederzeit rückgängig machen.",
         "more": "Mehr",
         "archive": "Profil archivieren",
-        "archiveHelp": "Das Profil bleibt lesbar und ist als Archiv gekennzeichnet. Auch das lässt sich rückgängig machen.",
+        "archiveHelp": "Wer das Profil sehen darf, sieht es weiter. In deinem Garten ist es als Archiv gekennzeichnet. Auch das lässt sich rückgängig machen.",
         "unarchive": "Aus dem Archiv holen",
         "delete": "Profil löschen",
         "deleteHelp": "Endgültig. Meist reicht es, das Profil zu verbergen.",
-        "deleteLead": "Löschen kann nur die Leitung dieses Gartens."
+        "deleteLead": "Löschen kann nur die Leitung dieses Gartens.",
+        "hideHelpUnseen": "Dann bleibt es im Garten, auch wenn der Grund dafür wegfällt. Du kannst das jederzeit rückgängig machen."
       },
       "status": {
         "paused": "Pausiert",
         "archived": "Archiv"
       },
       "notice": {
-        "paused": "Das Profil ist pausiert. Andere sehen es zurzeit nicht.",
-        "resume": "Wieder zeigen",
+        "paused": "Das Profil ist pausiert: Es erzählt nichts Neues. Wer es sehen durfte, sieht es weiter.",
+        "resume": "Fortsetzen",
         "suspended": "Die Person, die diese Kamerplanter-Installation betreibt, hat das Profil gesperrt. Andere sehen es nicht. Wende dich an sie, wenn du das für einen Irrtum hältst.",
         "archived": "Dieses Profil ist ein Archiv. Der Link funktioniert weiter.",
         "archivedInternal": "Dieses Profil ist ein Archiv.",
@@ -9727,12 +9729,14 @@
         "disabled": "Du hast „{{level}}“ gewählt, aber zurzeit sieht nur dein Garten das Profil.",
         "withheld": "Auf dem Profil fehlt: {{names}}. Das ist neu oder geändert und könnte mehr verraten, als du willst.",
         "checkNames": "Namen prüfen",
-        "lookedUp": "Es kam keine eindeutige Antwort, deshalb haben wir nachgesehen.",
-        "savedLevel": "Gespeichert ist: {{level}}.",
-        "unknown": "Wir wissen nicht, ob das gespeichert wurde. Vielleicht können andere das Profil schon sehen.",
+        "lookedUp": "Es kam keine eindeutige Antwort, deshalb haben wir nachgesehen. Kommt deine Änderung noch verspätet an, kann sich das hier gleich ändern.",
+        "savedLevel": "Gewählt ist im Moment: {{level}}.",
+        "unknown": "Wir wissen nicht, ob das gespeichert wurde. Vielleicht können andere das Profil sehen.",
         "lookAgain": "Noch einmal nachsehen",
         "unknownLevel": "Nicht sicher",
-        "linkStays": "Der Link funktioniert weiter."
+        "linkStays": "Der Link funktioniert weiter.",
+        "pausedInternal": "Das Profil ist pausiert: Es erzählt nichts Neues.",
+        "oldLink": "Der bisherige Link funktioniert vielleicht noch."
       },
       "hints": {
         "title": "Soll das so auf dem Profil stehen?",
@@ -9791,7 +9795,8 @@
         "linkInvalid": "Trage eine vollständige Adresse ein, die mit https:// beginnt.",
         "linkAdd": "Link hinzufügen",
         "linkRemove": "Link {{number}} entfernen",
-        "saved": "Profil gespeichert"
+        "saved": "Profil gespeichert",
+        "maybeSaved": "Es kam keine Antwort. Vielleicht ist schon alles gespeichert. Deine Eingaben sind noch da: Speichere noch einmal, oder schließe das Fenster, dann sehen wir nach."
       },
       "address": {
         "action": "Adresse ändern",
@@ -9826,7 +9831,7 @@
       },
       "archive": {
         "title": "Profil archivieren?",
-        "message": "Das Profil bleibt für alle lesbar, die es jetzt sehen, und ist als Archiv gekennzeichnet. Willst du, dass es niemand mehr sieht, verbirg es stattdessen.",
+        "message": "Wer das Profil jetzt sieht, sieht es weiter. In deinem Garten ist es dann als Archiv gekennzeichnet. Willst du, dass es niemand mehr sieht, verbirg es stattdessen.",
         "done": "Das Profil ist jetzt ein Archiv.",
         "undone": "Das Profil ist nicht mehr im Archiv."
       },

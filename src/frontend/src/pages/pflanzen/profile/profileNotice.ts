@@ -9,8 +9,12 @@ export interface ProfileNotice {
   textKey: string;
   /** What is stored now; named whenever somebody could believe something else. */
   savedLevel?: IdentityVisibility;
-  /** Nobody knows what is stored: offers to look again. */
+  /** Nobody knows what is stored. */
   isUnknown?: boolean;
+  /** The change can still arrive: offers to look again. */
+  canLookAgain?: boolean;
+  /** It was about the link: the one from before may still work. */
+  wasAboutLink?: boolean;
 }
 
 export const CHANGED_MEANWHILE = 'pages.plantIdentity.errors.changedMeanwhile';
@@ -26,13 +30,15 @@ export function isOutcomeUnknown(error: unknown): boolean {
 /** After an unknown outcome: what is stored, or that nobody can say. */
 export async function readAgain(
   plantInstanceKey: string,
+  wasAboutLink = false,
 ): Promise<{ identity: PlantIdentity | null; notice: ProfileNotice }> {
   try {
     const identity = await getPlantIdentity(plantInstanceKey);
-    return { identity, notice: { textKey: LOOKED_UP, savedLevel: identity.visibility } };
+    const notice = { textKey: LOOKED_UP, savedLevel: identity.visibility };
+    return { identity, notice: { ...notice, wasAboutLink, canLookAgain: true } };
   } catch {
     // The notice says so, and "look again" shows whatever is wrong.
     const notice = { textKey: 'pages.plantIdentity.notice.unknown', isUnknown: true };
-    return { identity: null, notice };
+    return { identity: null, notice: { ...notice, wasAboutLink, canLookAgain: true } };
   }
 }
