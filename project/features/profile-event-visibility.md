@@ -204,9 +204,25 @@ gezeigten Datum folgen, braucht einen Test.
 
 ## Open questions
 
-- Die einfache Ansicht bietet für das Gießen „Einmal pro Woche“ an (PS-UX-005). Bis R-25 den Wochenrückblick liefert, hätte die Wahl keine sichtbare Wirkung. Soll die Option in R-24 fehlen, oder erscheint sie mit dem Hinweis, dass der Wochenrückblick später kommt?
-- Die Erzähl-Einstellungen tragen je Regel, wer sie gesetzt hat (`set_by`, ein Verweis auf ein Konto, den die Kontolöschung leeren muss, PS-PRI-052). Speichert F-44 das Feld schon — dann gehören Kontolöschung und Datenauskunft dazu in dieses Feature — oder bleibt es bis F-51 leer, das es für die Freigabe-Regel braucht?
-- Zwei Mechanismen entscheiden, ob ein Ereignis erscheint: die Wahl je Art von Ereignis und die Stufe am einzelnen Ereignis. Kein Kriterium legt fest, welche bei Widerspruch gilt. Annahme der Planung, widerruflich: Die Stufe am einzelnen Ereignis gewinnt, sobald sie von Hand gesetzt wurde.
+Keine. Die drei Fragen der Planung sind für die Umsetzung am 2027-01-02
+festgelegt, widerruflich (REQ-055 v1.21):
+
+- **„Einmal pro Woche“** wird bis F-51 weder angeboten noch von der API
+  angenommen. Der Standard für das Gießen ist „nicht erzählen“.
+- **`set_by`** wird bis F-51 nicht gespeichert. An einer Regel steht kein
+  Verweis auf ein Konto.
+- **Stufe oder Regel:** Eine von Hand gesetzte Stufe am einzelnen Ereignis
+  gewinnt in beide Richtungen und ist von einer Stufe aus der Regel
+  unterscheidbar gespeichert. Sie bleibt auf die Stufe des Profils begrenzt.
+
+Ebenfalls am 2027-01-02 festgelegt, widerruflich:
+
+- „Meilenstein“ umfasst neues Blatt, Blüte, Frucht, erholt und sonstige
+  Meilensteine, „Foto“ die Galerie und Tagebucheinträge der Art „Foto“.
+- „Eigene Handlung“ zählt nur für eine angemeldete Person und nur, solange das
+  Profil geteilt ist. Was vorher entstand, kommt beim Teilen nicht nach.
+- Wird das Konto der handelnden Person gelöscht, folgt ihr Foto wieder der
+  Regel seiner Art.
 
 ## References
 

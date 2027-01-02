@@ -1501,6 +1501,66 @@ sind je Fall frisch zu erzeugen.
 
 ---
 
+### TC-055-048: Ein einzelnes Ereignis freigeben und zurücknehmen
+
+**Requirement**: REQ-055 §17.1 — Sichtbarkeit je Ereignis (F-44)
+**PS-ACC**: PS-ACC-016
+**Gerät**: Desktop
+**Priority**: High
+**Category**: Happy Path / Zustandswechsel
+
+**Preconditions**:
+- Gärtner ist angemeldet; die Pflanze hat ein Profil mit der Stufe „Jeder mit dem Link“
+- Im Verlauf steht ein Gießvorgang und ein nachgetragenes Ereignis
+
+**Testschritte**:
+1. Verlauf öffnen, den Gießvorgang für alle sichtbar stellen
+2. Den Profil-Link in einem Fenster ohne Anmeldung öffnen
+3. Das nachgetragene Ereignis ebenso freigeben und den Link neu laden
+4. Den Gießvorgang wieder auf „Nur in diesem Garten“ stellen und neu laden
+5. Die Stufe des Profils auf „Nur in diesem Garten“ stellen
+
+**Erwartete Ergebnisse**:
+- Schritt 2: Der Gießvorgang steht mit Satz und Tag auf dem Profil, ohne Uhrzeit und ohne Namen
+- Schritt 3: Auch das nachgetragene Ereignis erscheint
+- Schritt 4: Der Gießvorgang fehlt, das andere Ereignis bleibt
+- Schritt 5: Im Verlauf bleibt die gewählte Stufe stehen, mit dem Hinweis, dass das Profil sie gerade nicht zeigt
+
+**Nachbedingungen**: Das nachgetragene Ereignis ist freigegeben, das Profil intern
+
+**Tags**: [req055, ps-acc-016, verlauf, sichtbarkeit, desktop]
+
+---
+
+### TC-055-049: Regeln je Art von Ereignis
+
+**Requirement**: REQ-055 §12.2, §23.2 — Was soll {Name} erzählen? (F-44)
+**PS-ACC**: PS-ACC-026, PS-ACC-067, PS-ACC-079
+**Gerät**: Desktop
+**Priority**: High
+**Category**: Happy Path / Datenschutz
+
+**Preconditions**:
+- Zwei Gärtner im selben Garten; ein geteiltes Profil mit den Standard-Regeln
+
+**Testschritte**:
+1. Gärtner A legt ein Foto und einen Meilenstein „Neues Blatt“ an und gießt
+2. Gärtner B stellt für „Neues Blatt“ „Gleich erzählen“ ein und gibt den Titel frei
+3. Gärtner B legt ein „Neues Blatt“ mit einem Titel an, der den Namen von A enthält
+4. „Standard wiederherstellen“
+
+**Erwartete Ergebnisse**:
+- Schritt 1: Foto und Meilenstein stehen sofort auf dem Profil, das Gießen nicht
+- Schritt 2: „Einmal pro Woche“ wird nicht angeboten; freigeben lassen sich nur optionale Angaben
+- Schritt 3: Das Ereignis erscheint mit seinem Satz, der Titel fehlt
+- Schritt 4: Alle Regeln stehen auf dem Standard; einzeln gewählte Stufen bleiben
+
+**Nachbedingungen**: Standard-Regeln
+
+**Tags**: [req055, ps-acc-026, ps-acc-067, ps-acc-079, regeln, desktop]
+
+---
+
 ## Abdeckungs-Matrix
 
 | PS-ACC / PS-UX | Kriterium (Kurzform) | Testfälle |
@@ -1515,13 +1575,13 @@ sind je Fall frisch zu erzeugen.
 | PS-ACC-008 | Rollen (sichtbarer Teil: Gärtnerin ohne Löschen) | TC-055-020 |
 | PS-ACC-009 | Cannabis-Sperre | TC-055-021 |
 | PS-ACC-010 | Verlauf (sichtbarer Teil) | TC-055-006 |
-| PS-ACC-016 | Link-Reichweite, intern = nicht gefunden | TC-055-009, TC-055-011 |
+| PS-ACC-016 | Link-Reichweite, intern = nicht gefunden; Stufe je Ereignis | TC-055-009, TC-055-011, TC-055-048 |
 | PS-ACC-020 | Gleich erzählen | TC-055-029, TC-055-031 |
 | PS-ACC-021 | Erst fragen / Freigabe | TC-055-030 |
 | PS-ACC-022 | Wochenrückblick | TC-055-008, TC-055-032 |
 | PS-ACC-023 | Tageslimit | TC-055-036 |
 | PS-ACC-024 | Burst-Pause | TC-055-037 |
-| PS-ACC-026 | Obergrenze sichtbar (Regler) | TC-055-029 |
+| PS-ACC-026 | Obergrenze sichtbar (Regler); nur optionale Angaben | TC-055-029, TC-055-049 |
 | PS-ACC-029 | Beitrag löschen | TC-055-040 |
 | PS-ACC-035 | OK zur Übertragung | TC-055-023 |
 | PS-ACC-038 | Foto-Adresse nach Verbergen ungültig | TC-055-011 |
@@ -1547,7 +1607,7 @@ sind je Fall frisch zu erzeugen.
 | PS-ACC-076 | Trennen, Historie bleibt | TC-055-028 |
 | PS-ACC-077 | Cannabis (Max) | TC-055-021 |
 | PS-ACC-078 | Begriffs-Guard als Sichtprüfung | TC-055-002, TC-055-005 |
-| PS-ACC-079 | Foto zum Profil, Gießen als Wochenrückblick | TC-055-007, TC-055-008 |
+| PS-ACC-079 | Foto zum Profil, Gießen als Wochenrückblick | TC-055-007, TC-055-008, TC-055-049 |
 | PS-ACC-083 | Veröffentlichungsfenster | TC-055-036 |
 | PS-ACC-085 | Foto zum Profil, 3 Taps | TC-055-007 |
 | PS-UX-005 | Zwei Ebenen | TC-055-029 |
