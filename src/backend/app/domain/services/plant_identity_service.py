@@ -47,7 +47,7 @@ from app.domain.interfaces.species_repository import ISpeciesRepository
 from app.domain.models.attachment import Attachment
 from app.domain.models.plant_identity import PHOTO_FIELDS, IdentityChange, IdentityRow, IdentityView, PlantIdentity
 from app.domain.models.plant_instance import PlantInstance
-from app.domain.models.public_projection import ProfilePreview, ProjectionSource, PublicPage, ShareLink
+from app.domain.models.public_projection import ProfilePreview, ProfileStart, ProjectionSource, PublicPage, ShareLink
 from app.domain.models.species import Cultivar
 from app.domain.models.species_names import localized_vernacular_name
 from app.domain.models.user import User
@@ -61,6 +61,9 @@ logger = structlog.get_logger(__name__)
 _PROPOSAL_ATTEMPTS = 3
 #: How many candidates are looked up at once for three free ones.
 _CANDIDATES_PER_READ = 12
+
+#: Stands for the key and the address of a profile that is only looked at.
+_UNSAVED = "unsaved"
 
 #: What is projected when an address has no profile: the same steps run, and nothing comes of them (PS-SEC-010).
 _NOBODY = ProjectionSource(
@@ -136,6 +139,32 @@ class PlantIdentityService:
         if row is None:
             raise IdentityMissingError
         return self._view(row)
+
+    def start(self, plant_key: PlantInstanceKey, *, tenant_key: TenantKey, actor: User) -> ProfileStart:
+        """What somebody has to know before they give the plant a profile (PS-UX-002)."""
+        plant = self._own_plant(plant_key, tenant_key)
+        row = self._unsaved(plant, {}, tenant_key=tenant_key, actor=actor)
+        return ProfileStart(
+            display_name=row.identity.display_name or "", since=plant.planted_on, restriction=self._restriction(row)
+        )
+
+    def preview_unsaved(
+        self,
+        plant_key: PlantInstanceKey,
+        visibility: IdentityVisibility,
+        *,
+        display_name: str,
+        tenant_key: TenantKey,
+        actor: User,
+    ) -> ProfilePreview:
+        """:meth:`preview` of the profile that :meth:`create` would make with this name. Nothing is stored (PS-UX-004).
+
+        The public addresses of its pictures lead nowhere: there is no profile yet they could belong to.
+        """
+        plant = self._own_plant(plant_key, tenant_key)
+        row = self._unsaved(plant, {"display_name": display_name}, tenant_key=tenant_key, actor=actor)
+        source = self._source(row, plant, self._names(row.identity, plant), frozenset())
+        return self._projection.profile_at_chosen_level(source, visibility)
 
     def preview(
         self, plant_key: PlantInstanceKey, visibility: IdentityVisibility, *, tenant_key: TenantKey
@@ -259,11 +288,23 @@ class PlantIdentityService:
         """
         plant = self._own_plant(plant_key, tenant_key)
         self._require_photos_of_plant(plant_key, values, tenant_key=tenant_key)
+        base, common_name = self._first_values(plant, values, tenant_key=tenant_key, actor=actor)
+        wished = values.get("public_slug")
+        if wished is not None:
+            PlantIdentityEngine.require_valid_slug(wished)
+        row = self._store_new(base, wished, common_name)
+        logger.info("social_identity_created", tenant=log_tenant(tenant_key))
+        return self._view(row)
+
+    def _first_values(
+        self, plant: PlantInstance, values: Mapping[str, Any], *, tenant_key: TenantKey, actor: User
+    ) -> tuple[dict[str, Any], str | None]:
+        """The fields of a new profile except its address, and the common name of its species."""
         language = values.get("language") or PlantIdentityEngine.language_of(actor.locale)
         common_name = self._common_name(plant.species_key, tenant_key, language)
         base: dict[str, Any] = {
             "tenant_key": tenant_key,
-            "plant_instance_key": plant_key,
+            "plant_instance_key": plant.key,
             "created_by": actor.key,
             "display_name": PlantIdentityEngine.first_name(plant.plant_name, common_name, plant.instance_id),
             "since_date": plant.planted_on,
@@ -271,12 +312,20 @@ class PlantIdentityService:
             "avatar_attachment_id": self._cover_photo(plant, tenant_key),
             **{name: value for name, value in values.items() if name != "public_slug"},
         }
-        wished = values.get("public_slug")
-        if wished is not None:
-            PlantIdentityEngine.require_valid_slug(wished)
-        row = self._store_new(base, wished, common_name)
-        logger.info("social_identity_created", tenant=log_tenant(tenant_key))
-        return self._view(row)
+        return base, common_name
+
+    def _unsaved(
+        self, plant: PlantInstance, values: Mapping[str, Any], *, tenant_key: TenantKey, actor: User
+    ) -> IdentityRow:
+        """A profile as :meth:`create` would begin it, without an address or a place in the database."""
+        base, _ = self._first_values(plant, values, tenant_key=tenant_key, actor=actor)
+        species = readable_species(self._species, plant.species_key, tenant_key) if plant.species_key else None
+        return IdentityRow(
+            PlantIdentity.model_validate({**base, "_key": _UNSAVED, "public_slug": _UNSAVED}),
+            scientific_name=species.scientific_name if species else None,
+            other_names=(*species.common_names, *species.synonyms) if species else (),
+            plant_removed=plant.removed_on is not None,
+        )
 
     def _store_new(self, base: dict[str, Any], wished: str | None, common_name: str | None) -> IdentityRow:
         for attempt in range(1, _PROPOSAL_ATTEMPTS + 1):

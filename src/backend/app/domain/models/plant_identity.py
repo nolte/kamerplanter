@@ -15,6 +15,7 @@ from app.common.enums import (
     IdentityStatusReason,
     IdentityVisibility,
     LocationDisclosure,
+    PersonalityPreset,
     ProfileBlockReason,
     ProfileReleaseReason,
     SlugEntryMode,
@@ -141,6 +142,8 @@ class PlantIdentity(BaseModel):
     header_attachment_id: str | None = None
     links: list[IdentityLink] = Field(default_factory=list, max_length=MAX_LINKS)
     language: LanguageTag = "de"
+    #: The tone of what the plant tells. Of effect with the templates of its posts (R-25).
+    personality_preset: PersonalityPreset = PersonalityPreset.FRIENDLY
 
     #: The level a person chose. What applies is ``PlantIdentityEngine.effective_visibility``.
     visibility: IdentityVisibility = IdentityVisibility.INTERNAL

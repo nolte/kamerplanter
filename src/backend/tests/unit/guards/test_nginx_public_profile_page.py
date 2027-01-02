@@ -35,7 +35,11 @@ def test_the_profile_page_comes_from_the_backend_and_the_app_follows(where: str)
     )
     assert found, "no block for /p/"
     body = " ".join(found["body"].split())
-    assert "if ($arg_app) { rewrite ^ /public.html last; }" in body
+    # In this order: the second condition holds for every value.
+    assert (
+        'if ($arg_app = "listed") { rewrite ^ /public-listed.html last; } '
+        "if ($arg_app) { rewrite ^ /public.html last; }"
+    ) in body
     assert re.search(r"proxy_pass http://(kamerplanter-)?backend:8000;", body)
     for header in ("X-Forwarded-For $proxy_add_x_forwarded_for", "X-Real-IP $remote_addr"):
         assert f"proxy_set_header {header};" in body, "the limits count by sender"

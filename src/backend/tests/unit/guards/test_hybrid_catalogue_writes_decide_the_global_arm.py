@@ -90,6 +90,7 @@ _WRITES_NO_HYBRID_ROW: dict[str, str] = {
         "holds the global companion edges, but no catalogue row is written, and both slots are resolved under "
         "the tenant through the ownership anchor (SR-021)"
     ),
+    "UserPreferenceService.dismiss_profile_nudge": "the caller's own preference row, like update_preferences below",
     "UserPreferenceService.update_preferences": (
         "writes the caller's own preference row; the receiver is typed as a union that includes catalogue repositories"
     ),

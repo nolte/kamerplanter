@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Mapping
 from datetime import date, datetime
 from typing import Any, Literal
 
@@ -13,6 +14,8 @@ from app.common.enums import (
     IdentityVisibility,
     LocationDisclosure,
     OldSlugMode,
+    PersonalityPreset,
+    PlantEventType,
     PreviewHiddenReason,
     SlugEntryMode,
     TextHint,
@@ -31,7 +34,7 @@ from app.domain.models.plant_identity import (
     LocationLabel,
     OriginText,
 )
-from app.domain.models.public_projection import ProfilePreview, PublicProfile
+from app.domain.models.public_projection import ProfilePreview, ProfileStart, PublicProfile
 
 _ADDRESS = "3 to 40 characters: lower-case letters, digits and single hyphens. Unique across the installation."
 
@@ -45,6 +48,7 @@ _NEVER_NULL = (
     "location_disclosure",
     "links",
     "language",
+    "personality_preset",
     "og_preview_enabled",
     "show_year_review",
     "show_before_after",
@@ -106,6 +110,11 @@ class IdentityFields(BaseModel):
     )
     language: LanguageTag | None = Field(
         default=None, description="BCP 47. Never `null`. When creating: the language of the account."
+    )
+    personality_preset: PersonalityPreset | None = Field(
+        default=None,
+        description="How the plant talks in what it tells: as itself (`friendly`) or matter-of-fact (`minimalist`). "
+        "Never `null`. `friendly` when creating. Posts use it once there are templates for them.",
     )
     og_preview_enabled: bool | None = Field(default=None, description="Never `null`. `false` when creating.")
     show_year_review: bool | None = Field(default=None, description="Never `null`. `false` when creating.")
@@ -186,6 +195,41 @@ class IdentityDelete(CredentialStepUp):
     )
 
     confirm_slug: str = Field(max_length=100, description="The current address of the profile.")
+
+
+class IdentityStartResponse(BaseModel):
+    """What the empty tab of a plant without a profile says (PS-UX-002)."""
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "examples": [
+                {
+                    "display_name": "Mona",
+                    "since": "2024-03-14",
+                    "photo_count": 3,
+                    "watering_count": 12,
+                    "visibility_restriction": None,
+                }
+            ]
+        }
+    )
+
+    display_name: str = Field(description="The name a new profile gets unless another is sent.")
+    since: date = Field(description="The day the plant was planted.")
+    photo_count: int | None = Field(description="Photos the garden has of the plant. `null`: could not be counted now.")
+    watering_count: int | None = Field(description="How often it was watered. `null`: could not be counted now.")
+    visibility_restriction: VisibilityRestriction | None = Field(
+        description="Why the profile could not be seen outside its garden. `null`: nothing stands in the way."
+    )
+
+
+class IdentityNudgeResponse(BaseModel):
+    model_config = ConfigDict(json_schema_extra={"examples": [{"is_due": True}]})
+
+    is_due: bool = Field(
+        description="The plant is in the garden and has a photo or was watered, it has no profile, and the caller has "
+        "not dismissed the hint for it."
+    )
 
 
 class SlugSuggestionsResponse(BaseModel):
@@ -289,6 +333,7 @@ class IdentityResponse(BaseModel):
                     "header_attachment_id": None,
                     "links": [],
                     "language": "de",
+                    "personality_preset": "friendly",
                     "og_preview_enabled": False,
                     "show_year_review": False,
                     "show_before_after": False,
@@ -325,6 +370,7 @@ class IdentityResponse(BaseModel):
     header_attachment_id: str | None = Field(description="The attachment that is the title image.")
     links: list[IdentityLink]
     language: str
+    personality_preset: PersonalityPreset
     og_preview_enabled: bool
     show_year_review: bool
     show_before_after: bool
@@ -356,6 +402,17 @@ def identity_to_response(view: IdentityView) -> IdentityResponse:
             "effective_visibility": view.effective_visibility,
             "visibility_restriction": view.restriction,
         }
+    )
+
+
+def start_to_response(start: ProfileStart, known: Mapping[PlantEventType, int] | None) -> IdentityStartResponse:
+    """``known`` is ``None`` when counting took too long: the tab works without the numbers."""
+    return IdentityStartResponse(
+        display_name=start.display_name,
+        since=start.since,
+        photo_count=None if known is None else known.get(PlantEventType.PHOTO_ADDED, 0),
+        watering_count=None if known is None else known.get(PlantEventType.WATERED, 0),
+        visibility_restriction=start.restriction,
     )
 
 

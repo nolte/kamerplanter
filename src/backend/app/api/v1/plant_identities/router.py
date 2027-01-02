@@ -10,9 +10,11 @@ from app.api.v1.auth.router import limiter, user_rate_limit_key
 from app.api.v1.plant_identities.schemas import (
     IdentityCreate,
     IdentityDelete,
+    IdentityNudgeResponse,
     IdentityPreviewResponse,
     IdentityResponse,
     IdentitySlugChange,
+    IdentityStartResponse,
     IdentityStatusChange,
     IdentityUpdate,
     IdentityVisibilityChange,
@@ -21,16 +23,23 @@ from app.api.v1.plant_identities.schemas import (
     confirmed_findings,
     identity_to_response,
     preview_to_response,
+    start_to_response,
 )
 from app.api.v1.plant_identities.slug_budget import slug_lookup_budget
 from app.common.auth import (
     get_authenticated_with_api_key,
     get_current_tenant,
     get_current_user,
+    require_account_principal,
     require_permission,
 )
-from app.common.dependencies import get_plant_event_backfill_service, get_plant_identity_service
+from app.common.dependencies import (
+    get_plant_event_backfill_service,
+    get_plant_identity_service,
+    get_plant_profile_nudge_service,
+)
 from app.common.enums import IdentityStatus, IdentityVisibility
+from app.common.exceptions import TimelineBackfillUnavailableError
 from app.common.openapi_responses import (
     CONFLICT_RESPONSE,
     FORBIDDEN_RESPONSE,
@@ -42,10 +51,12 @@ from app.common.pagination import PaginationParams, get_pagination
 from app.common.request_ip import resolve_client_ip
 from app.config.settings import settings
 from app.core.permissions import Action, ResourceType
+from app.domain.models.plant_identity import DisplayName
 from app.domain.models.tenant_context import TenantContext
 from app.domain.models.user import User
 from app.domain.services.plant_event_backfill_service import PlantEventBackfillService
 from app.domain.services.plant_identity_service import PlantIdentityService
+from app.domain.services.plant_profile_nudge_service import PlantProfileNudgeService
 
 router = APIRouter(tags=["plant-identity"], responses={**NOT_FOUND_RESPONSE, **VALIDATION_RESPONSE})
 
@@ -122,7 +133,12 @@ def preview_identity(
     visibility: Annotated[
         IdentityVisibility, Query(description="The level to preview; the profile need not have it.")
     ] = IdentityVisibility.UNLISTED,
+    display_name: Annotated[
+        DisplayName | None,
+        Query(description="Preview a new profile with this name instead, as `POST` would make it. Nothing is stored."),
+    ] = None,
     ctx: TenantContext = Depends(get_current_tenant),
+    user: User = Depends(get_current_user),
     service: PlantIdentityService = Depends(get_plant_identity_service),
 ) -> IdentityPreviewResponse:
     """What people outside the garden would see, made by the same code as the public page. It changes nothing, and
@@ -137,7 +153,69 @@ def preview_identity(
     `profile.avatar_url` and `profile.header_url` are the addresses for the public: they answer 404 until the profile
     can be seen. The garden shows the same pictures from `member_avatar_url` and `member_header_url`.
     """
-    return preview_to_response(service.preview(key, visibility, tenant_key=ctx.tenant_key), ctx.tenant_slug)
+    if display_name is None:
+        preview = service.preview(key, visibility, tenant_key=ctx.tenant_key)
+    else:
+        preview = service.preview_unsaved(
+            key, visibility, display_name=display_name, tenant_key=ctx.tenant_key, actor=user
+        )
+    return preview_to_response(preview, ctx.tenant_slug)
+
+
+@router.get(
+    f"{_ONE}/start", response_model=IdentityStartResponse, summary="Read what a new profile of a plant would start with"
+)
+@limiter.limit(settings.rate_limit_timeline_backfill_requests, key_func=user_rate_limit_key)
+def start_identity(
+    request: Request,
+    response: Response,
+    key: PlantKey,
+    ctx: TenantContext = Depends(get_current_tenant),
+    user: User = Depends(get_current_user),
+    service: PlantIdentityService = Depends(get_plant_identity_service),
+    backfill: PlantEventBackfillService = Depends(get_plant_event_backfill_service),
+) -> IdentityStartResponse:
+    """For the page of a plant without a profile: its name, and what the garden already knows of it.
+
+    Counting reads every record of the plant, hence the limit of 30 requests a minute for each person.
+    """
+    start = service.start(key, tenant_key=ctx.tenant_key, actor=user)
+    try:
+        known = backfill.count_known(key, tenant_key=ctx.tenant_key)
+    except TimelineBackfillUnavailableError:
+        known = None
+    return start_to_response(start, known)
+
+
+@router.get(
+    f"{_ONE}/nudge", response_model=IdentityNudgeResponse, summary="Ask whether to point somebody to the profile"
+)
+def get_identity_nudge(
+    key: PlantKey,
+    ctx: TenantContext = Depends(get_current_tenant),
+    service: PlantProfileNudgeService = Depends(get_plant_profile_nudge_service),
+) -> IdentityNudgeResponse:
+    """Once for each person and plant, until it is dismissed or the plant has a profile."""
+    return IdentityNudgeResponse(is_due=service.is_due(key, tenant_key=ctx.tenant_key, user_key=ctx.user_key))
+
+
+@router.post(
+    f"{_ONE}/nudge/dismiss",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Do not point to the profile of this plant again",
+    responses=FORBIDDEN_RESPONSE,
+    dependencies=[Depends(require_account_principal)],
+)
+def dismiss_identity_nudge(
+    key: PlantKey,
+    ctx: TenantContext = Depends(require_permission(ResourceType.SOCIAL, Action.CREATE)),
+    service: PlantProfileNudgeService = Depends(get_plant_profile_nudge_service),
+) -> None:
+    """Stored at the caller's account, so it holds on every device. Only who may create a profile is asked.
+
+    In light mode, which has one account, it holds for the installation.
+    """
+    service.dismiss(key, tenant_key=ctx.tenant_key, user_key=ctx.user_key)
 
 
 @router.post(

@@ -2851,6 +2851,13 @@ class OldSlugMode(StrEnum):
     INVALIDATE = "invalidate"
 
 
+class PersonalityPreset(StrEnum):
+    """REQ-055 PS-AI-001 — how a plant profile talks: as the plant itself, or about it. More with their templates."""
+
+    FRIENDLY = "friendly"
+    MINIMALIST = "minimalist"
+
+
 class LocationDisclosure(StrEnum):
     """REQ-055 §9.2 — how closely a plant profile says where the plant lives."""
 

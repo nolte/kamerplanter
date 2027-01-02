@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import secrets
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from time import monotonic
@@ -76,6 +76,22 @@ class PlantEventBackfillService:
 
     # ── Asked for by a person ─────────────────────────────────────────────
 
+    def count_known(self, plant_key: str, *, tenant_key: str) -> Mapping[PlantEventType, int]:
+        """What the garden knows of the plant, by kind: the events it has and those a run would add. Writes nothing.
+
+        Raises like :meth:`preview`.
+        """
+        history = self._history(plant_key, tenant_key=tenant_key)
+        if history is None:
+            return {}
+        known = Counter(
+            PlantEventType(stored.event["event_type"])
+            for stored in history.events
+            if stored.source is not None and not stored.is_hidden
+        )
+        known.update(missing.draft.event_type for missing in self._recall(history).missing)
+        return known
+
     def preview(self, plant_key: str, *, tenant_key: str) -> BackfillPreview:
         """What :meth:`start` would add; writes nothing.
 
@@ -83,16 +99,10 @@ class PlantEventBackfillService:
             NotFoundError: the plant does not exist or belongs to another garden.
             TimelineBackfillUnavailableError: counting took too long.
         """
-        self._require_own(plant_key, tenant_key)
-        try:
-            history = self._events.load_history(
-                plant_key, tenant_key=tenant_key, since=None, until=monotonic() + MAX_PREVIEW_SECONDS
-            )
-        except TimeoutError as exc:
-            raise TimelineBackfillUnavailableError from exc
+        history = self._history(plant_key, tenant_key=tenant_key)
         if history is None:  # deleted since
             return BackfillPreview(total=0, by_type={}, left_out=0)
-        recall = self._engine.recall(history, origin=EventOrigin.BACKFILL)
+        recall = self._recall(history)
         types = Counter(missing.draft.event_type for missing in recall.missing)
         return BackfillPreview(total=types.total(), by_type=dict(sorted(types.items())), left_out=recall.left_out)
 
@@ -136,6 +146,19 @@ class PlantEventBackfillService:
             return
         except Exception as exc:  # noqa: BLE001 - the nightly run catches up
             logger.warning("plant_event_backfill_not_queued", error=loggable_error(exc))
+
+    def _history(self, plant_key: str, *, tenant_key: str) -> PlantHistory | None:
+        """Everything about a plant of this garden, as fast as somebody waits for it; ``None``: deleted since."""
+        self._require_own(plant_key, tenant_key)
+        try:
+            return self._events.load_history(
+                plant_key, tenant_key=tenant_key, since=None, until=monotonic() + MAX_PREVIEW_SECONDS
+            )
+        except TimeoutError as exc:
+            raise TimelineBackfillUnavailableError from exc
+
+    def _recall(self, history: PlantHistory) -> Recall:
+        return self._engine.recall(history, origin=EventOrigin.BACKFILL)
 
     def _require_own(self, plant_key: str, tenant_key: str) -> None:
         require_owned_document(self._plants.get_or_raise, self._plants, plant_key, tenant_key, "PlantInstance")

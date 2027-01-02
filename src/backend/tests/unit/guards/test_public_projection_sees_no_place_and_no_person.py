@@ -33,7 +33,9 @@ AT_RUN_TIME = "app.<named at run time>"
 _LOADERS = re.compile(r"(^|\.)(__import__|import_module|exec|eval)$|(^|\.)sys\.modules$|(^|\.)importlib(\.|$)")
 #: The one way to a public view at a level somebody chose, and who may go it.
 CHOOSES_A_LEVEL = "profile_at_chosen_level"
-PREVIEW = ("app/domain/services/plant_identity_service.py", "PlantIdentityService.preview")
+_SERVICE = "app/domain/services/plant_identity_service.py"
+#: The preview of a stored profile, and the one in the wizard before there is a profile (F-43).
+PREVIEWS = {(_SERVICE, "PlantIdentityService.preview"), (_SERVICE, "PlantIdentityService.preview_unsaved")}
 
 
 def _source(module: str) -> str | None:
@@ -169,7 +171,7 @@ def test_only_the_preview_chooses_the_level() -> None:
         for file in (BACKEND / "app").rglob("*.py")
         for function in _choosers(ast.parse(file.read_text(encoding="utf-8")))
     }
-    assert callers == {PREVIEW}
+    assert callers == PREVIEWS
     entry = getattr(PublicProjectionEngine, CHOOSES_A_LEVEL)
     takes_a_level = {
         name

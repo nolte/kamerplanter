@@ -561,6 +561,22 @@ def test_the_page_leads_on_once(db, garden, slug) -> None:
     assert "refresh" not in visitor(db).get(f"{PAGE}{slug}?app=1").text
 
 
+def test_only_an_opened_profile_leads_search_engines_to_a_document_that_lets_them_in(db, garden) -> None:
+    """F-43: what the web server answers after this page cannot know the profile, and its "noindex" counts first."""
+    _share(garden)
+    _share(garden, "p2", "unlisted", "lisa")
+    kept_away = [visitor(db).get(f"{PAGE}{address}").text for address in ("mona", "nobody", f"lisa~{_token(db, 'p2')}")]
+    assert all("url=?app=1" in page and 'href="?app=1"' in page for page in kept_away)
+    assert not any("listed" in page or "canonical" in page for page in kept_away)
+
+    garden.call("PUT", "p1", "/visibility", visibility="public", allow_indexing=True)
+    opened = visitor(db).get(f"{PAGE}mona")
+    assert "x-robots-tag" not in opened.headers
+    assert "url=?app=listed" in opened.text and 'href="?app=listed"' in opened.text
+    assert f'<link rel="canonical" href="{settings.app_base_url}/p/mona">' in opened.text
+    assert '<meta name="description" content="' in opened.text
+
+
 # ── Limits (PS-SEC-010) ───────────────────────────────────────────────
 
 

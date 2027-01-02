@@ -7,6 +7,7 @@ backfill has to write when it finds them.
 from __future__ import annotations
 
 import contextlib
+from collections import Counter
 from collections.abc import Callable
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
@@ -14,6 +15,7 @@ from typing import Any
 import pytest
 from arango.aql import AQL
 
+from app.common.exceptions import NotFoundError
 from app.common.source_changes import SourceAction, SourceChange, publish, source_change_batch, source_changes_suspended
 from app.data_access.arango import collections as col
 from app.data_access.arango import plant_event_repository
@@ -183,6 +185,26 @@ def test_a_backfilled_event_is_the_recorded_one_but_for_origin_and_recording_tim
     before = {e["_key"]: e["_rev"] for e in events(db)}
     backfill.all(*plants)
     assert {e["_key"]: e["_rev"] for e in events(db)} == before, "a second run writes nothing"
+
+
+@pytest.mark.parametrize("source", SOURCES, ids=lambda s: s.collection)
+def test_what_the_garden_knows_is_counted_the_same_before_and_after_it_is_told(
+    db, backfill: Backfill, source: Source
+) -> None:
+    """F-43: "Dein Verlauf ist schon da" must not depend on whether the timeline was opened before."""
+    key = source.create(db)
+    plant = key if source.collection == col.PLANT_INSTANCES else "p1"
+    visible = Counter(e["event_type"] for e in events(db) if e["plant_instance_key"] == plant)
+    known = backfill.service.count_known(plant, tenant_key=A)
+    _forget(db)
+    untold = backfill.service.count_known(plant, tenant_key=A)
+    assert events(db) == [], "counting writes nothing"
+    backfill.plant(plant)
+    told = backfill.service.count_known(plant, tenant_key=A)
+    assert known == untold == told
+    assert visible.items() <= known.items()
+    with pytest.raises(NotFoundError):
+        backfill.service.count_known(plant, tenant_key=B)
 
 
 @pytest.mark.parametrize("source", SOURCES, ids=lambda s: s.collection)

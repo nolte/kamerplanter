@@ -1266,6 +1266,7 @@ class DataExportEngine:
                 "high_contrast",
                 "module_visibility",
                 "dashboard_layout",
+                "profile_nudges_dismissed",
                 "created_at",
                 "updated_at",
             ],
