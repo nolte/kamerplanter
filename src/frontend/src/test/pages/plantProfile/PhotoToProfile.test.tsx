@@ -66,7 +66,8 @@ function serve(
     } as Partial<PlantTimelineEvent>);
   server.use(
     http.post(`${PLANT}/photos`, async ({ request }) => {
-      names.push(((await request.formData()).get('file') as File).name);
+      // Read as text: Node 26 refuses jsdom's `File` in `request.formData()`.
+      names.push(/filename="([^"]*)"/.exec(await request.text())?.[1] ?? '');
       return HttpResponse.json({ attachment_id: 'new', profile_event }, { status: 201 });
     }),
     http.get(`${PLANT}/timeline/events/e9`, () => event('internal')),

@@ -1,11 +1,11 @@
 ---
 number: 15
-status: active
+status: closed
 started: 2027-01-02
-ended: null
+ended: 2027-01-02
 value_statement: Wer ein Profil hat, bestimmt je Ereignis, ob es dort erscheint, und ein eben aufgenommenes Foto steht mit zwei Taps auf dem Profil.
-artifact_ref: null
-last_commit: null
+artifact_ref: "develop@ea1804831 (PR #3526)"
+last_commit: ea180483113a88145c8b60c2ebbf295722cc0eed
 roadmap_items: [R-24]
 features: [F-44, F-45]
 ---
@@ -37,8 +37,8 @@ abgeschlossen ist; F-44 braucht außerdem den Verlauf-Tab aus Sprint 10
 
 ## Features
 
-- [F-44](../features/profile-event-visibility.md) — status: in_progress
-- [F-45](../features/profile-extras.md) — status: in_progress
+- [F-44](../features/profile-event-visibility.md) — status: done (PR #3526, develop@ea1804831)
+- [F-45](../features/profile-extras.md) — status: done (PR #3530)
 
 ## Out of scope
 
@@ -57,4 +57,7 @@ abgeschlossen ist; F-44 braucht außerdem den Verlauf-Tab aus Sprint 10
 
 ## Review notes
 
-_Populated by `sprint-review` at closure._
+- **Wertsatz erfüllt.** Erster Halbsatz: F-44 `acceptance-1` ist als TC-055-048 im Browser grün (ohne Anmeldung 53287504646, mit Anmeldung 53287637352). Zweiter Halbsatz: „mit zwei Taps“ ist als TC-055-007 grün (ohne Anmeldung 53305502967, mit Anmeldung 53314504558).
+- **Wertsatz nicht im Wortlaut bestätigt.** Er gilt so, wie ihn die Planung am 2026-12-26 vorgeschlagen hat.
+- **„Einmal pro Woche“ fehlt noch.** Die Einstellung für das Gießen kommt mit dem Wochenrückblick (F-51); eine Auswahl ohne Wirkung gibt es nicht.
+- **Nicht geprüft:** auf einem echten Telefon.
