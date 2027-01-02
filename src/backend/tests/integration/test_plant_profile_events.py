@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from dataclasses import replace
 from datetime import UTC, datetime
-from threading import Thread
+from threading import Barrier, Thread
 from typing import Any
 
 import pytest
@@ -102,7 +103,8 @@ def _level(garden: Garden, plant: str, level: str) -> None:
 
 def _told(garden: Garden, plant: str = "p1", *, own: bool = True, **rules: Any) -> None:
     body = {kind: {"mode": rule} if isinstance(rule, str) else rule for kind, rule in rules.items()}
-    changed = garden.call("PUT", plant, "/policy", rules=body, show_own_actions_immediately=own)
+    read = garden.call("GET", plant, "/policy").json()["revision"]
+    changed = garden.call("PUT", plant, "/policy", rules=body, show_own_actions_immediately=own, base_revision=read)
     assert changed.status_code == 200, changed.text
 
 
@@ -205,8 +207,9 @@ def test_who_may_choose(db, role, status) -> None:
     assert member.call("GET", "p1", "/policy").status_code == 200
     assert member.call("GET", "p1", "/preview/events").status_code == 200
     assert member.event("PATCH", "p1", "e1", visibility="public").status_code == status
-    assert member.call("PUT", "p1", "/policy", rules={}).status_code == status
-    assert member.call("POST", "p1", "/policy/reset").status_code == status
+    assert member.call("PUT", "p1", "/policy", rules={}, base_revision=0).status_code == status
+    revision = member.call("GET", "p1", "/policy").json()["revision"]
+    assert member.call("POST", "p1", "/policy/reset", base_revision=revision).status_code == status
 
 
 @pytest.mark.parametrize("body", [{}, {"visibility": "everybody"}, {"visibility": "public", "payload": {}}])
@@ -329,7 +332,7 @@ def test_rules_are_stored_whole_and_can_be_sent_back_and_reset(db, garden) -> No
     written = len(audit(db))
     _told(garden, own=False, **policy["rules"])
     assert len(audit(db)) == written, "nothing changed"
-    reset = garden.call("POST", "p1", "/policy/reset").json()
+    reset = garden.call("POST", "p1", "/policy/reset", base_revision=policy["revision"]).json()
     assert reset["is_default"] and reset["rules"]["new_leaf"] == {"mode": "review", "disclose": []}
     rows = [row for row in audit(db) if row["action"] == "policy.changed"]
     assert len(rows) == 2
@@ -355,10 +358,64 @@ def test_rules_are_stored_whole_and_can_be_sent_back_and_reset(db, garden) -> No
 def test_a_rule_that_cannot_be_is_refused(db, garden, rules, code) -> None:
     """PS-ACC-026, first half."""
     _share(garden)
-    answer = garden.call("PUT", "p1", "/policy", rules=rules)
+    answer = garden.call("PUT", "p1", "/policy", rules=rules, base_revision=0)
     assert answer.status_code == 422
     if code:
         assert answer.json()["error_code"] == code
+    assert garden.call("GET", "p1", "/policy").json()["is_default"]
+
+
+def _rules(garden: Garden, **body: Any) -> Any:
+    return garden.call("PUT", "p1", "/policy", **body)
+
+
+def test_rules_read_before_somebody_changed_them_are_refused(db, garden) -> None:
+    """A tab opened before "own photos at once" was switched off must not switch it on again with another change."""
+    _share(garden)
+    one, other = (garden.call("GET", "p1", "/policy").json() for _ in range(2))
+    assert one["show_own_actions_immediately"] and one["revision"] == other["revision"]
+    off = _rules(garden, rules=one["rules"], show_own_actions_immediately=False, base_revision=one["revision"])
+    assert off.status_code == 200
+    stored, written = profile_of(db, "p1"), len(audit(db))
+    stale = {**other["rules"], "watered": {"mode": "auto"}}
+    late = _rules(garden, rules=stale, show_own_actions_immediately=True, base_revision=other["revision"])
+    reset = garden.call("POST", "p1", "/policy/reset", base_revision=other["revision"])
+    for answer in (late, reset):
+        assert (answer.status_code, answer.json()["error_code"]) == (409, "WRITE_CONFLICT")
+    assert profile_of(db, "p1") == stored and len(audit(db)) == written
+    with signed_in():
+        _milestone(db)
+    assert _listed(db) == []
+    again = _rules(garden, rules=stale, show_own_actions_immediately=False, base_revision=_revision(garden))
+    assert again.status_code == 200 and again.json()["revision"] == off.json()["revision"] + 1
+
+
+def _revision(garden: Garden) -> int:
+    return garden.call("GET", "p1", "/policy").json()["revision"]
+
+
+def test_of_two_saves_at_once_one_is_refused(db, garden) -> None:
+    _share(garden)
+    read = _revision(garden)
+    start = Barrier(2)
+
+    def save(kind: str) -> int:
+        start.wait(timeout=10)
+        return _rules(garden, rules={kind: {"mode": "auto"}}, base_revision=read).status_code
+
+    with ThreadPoolExecutor(2) as pool:
+        assert sorted(pool.map(save, ["new_leaf", "flower"])) == [200, 409]
+    assert _revision(garden) == read + 1
+    rules = garden.call("GET", "p1", "/policy").json()["rules"]
+    assert [rules[kind]["mode"] for kind in ("new_leaf", "flower")].count("auto") == 1
+
+
+@pytest.mark.parametrize(("method", "path"), [("PUT", "/policy"), ("POST", "/policy/reset")], ids=["save", "reset"])
+def test_rules_cannot_be_written_without_saying_what_was_read(db, garden, method, path) -> None:
+    _share(garden)
+    body = {"rules": {}} if method == "PUT" else {}
+    answer = garden.call(method, "p1", path, **body)
+    assert answer.status_code == 422
     assert garden.call("GET", "p1", "/policy").json()["is_default"]
 
 

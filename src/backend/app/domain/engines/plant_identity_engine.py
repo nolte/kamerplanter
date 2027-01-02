@@ -32,6 +32,7 @@ from app.common.exceptions import (
     IdentitySlugTakenError,
     PolicyFieldNotDisclosableError,
     PolicyUnknownEventTypeError,
+    WriteConflictError,
 )
 from app.common.locale import DEFAULT_LOCALE
 from app.common.request_context import current_request_id
@@ -314,16 +315,24 @@ class PlantIdentityEngine:
         return IdentityChange(cls._with(identity, values), SocialAuditAction.IDENTITY_CHANGED, details)
 
     @classmethod
-    def change_policy(cls, identity: PlantIdentity, policy: EventPolicy) -> IdentityChange:
-        """Another set of rules. The audit names the kinds of event whose rule differs."""
+    def change_policy(cls, identity: PlantIdentity, policy: EventPolicy, *, base_revision: int) -> IdentityChange:
+        """Another set of rules. The audit names the kinds of event whose rule differs.
+
+        Raises:
+            WriteConflictError: the rules are no longer those of ``base_revision``.
+        """
         cls._require_kept(identity)
+        if identity.policy_revision != base_revision:
+            raise WriteConflictError("PlantIdentity", "the rules were changed since they were read")
         before = identity.event_policy
         changed = [kind.value for kind, rule in policy.rules.items() if before.rules[kind] != rule]
         if before.show_own_actions_immediately != policy.show_own_actions_immediately:
             changed.append("show_own_actions_immediately")
         stored = None if policy == DEFAULT_POLICY else policy
         details = SocialAuditDetails(fields=changed) if changed else None
-        return IdentityChange(cls._with(identity, {"policy": stored}), SocialAuditAction.POLICY_CHANGED, details)
+        revision = base_revision + 1 if changed else base_revision
+        fields = {"policy": stored, "policy_revision": revision}
+        return IdentityChange(cls._with(identity, fields), SocialAuditAction.POLICY_CHANGED, details)
 
     @staticmethod
     def policy_of(

@@ -1219,8 +1219,8 @@ Ein Garten kann einer Pflanze ein Profil mit eigenem Namen, Text und eigener Adr
 | `GET` | `/plant-instances/{key}/identity/preview` | zeigen, was die öffentliche Seite zeigen würde; `visibility` wählt die Stufe (ohne Angabe `unlisted`). Mit `display_name` auch, bevor die Pflanze ein Profil hat | Betrachter |
 | `GET` | `/plant-instances/{key}/identity/preview/events` | zeigen, welche Ereignisse die öffentliche Seite auf der Stufe `visibility` zeigen würde | Betrachter |
 | `GET` | `/plant-instances/{key}/identity/policy` | die Regeln: was das Profil je Art von Ereignis von allein zeigt | Betrachter |
-| `PUT` | `/plant-instances/{key}/identity/policy` | alle Regeln setzen; eine Art, die du weglässt, bekommt `none` | Gärtner |
-| `POST` | `/plant-instances/{key}/identity/policy/reset` | zurück zu den Standard-Regeln; einzeln gewählte Stufen bleiben | Gärtner |
+| `PUT` | `/plant-instances/{key}/identity/policy` | alle Regeln setzen; eine Art, die du weglässt, bekommt `none`; schicke als `base_revision` die gelesene `revision` mit, `409 WRITE_CONFLICT`, wenn inzwischen jemand die Regeln geändert hat | Gärtner |
+| `POST` | `/plant-instances/{key}/identity/policy/reset` | zurück zu den Standard-Regeln; einzeln gewählte Stufen bleiben; verlangt ebenfalls `base_revision` | Gärtner |
 | `GET` | `/plant-instances/{key}/identity/start` | womit ein neues Profil beginnt: Name, „Seit“, Zahl der Fotos und Gießvorgänge (`null`, wenn das Zählen zu lange dauert) und mit `visibility_restriction`, warum keine Stufe über dem Garten möglich ist: wie unten, dazu `operator_blocked`, wenn ein früheres Profil der Pflanze gesperrt wurde. Höchstens 30 Abrufe je Minute | Betrachter |
 | `GET` | `/plant-instances/{key}/identity/nudge` | ob die App die Person auf das Profil hinweisen soll (`is_due`); nur, wo sich das Profil teilen lässt | Betrachter |
 | `POST` | `/plant-instances/{key}/identity/nudge/dismiss` | nicht mehr hinweisen (`204`); gilt für das Konto und diese Pflanze. Ein API-Schlüssel, der auf einen Garten beschränkt ist, bekommt `403` | Gärtner |
@@ -1258,7 +1258,8 @@ Ein Ereignis ist nie sichtbarer als das Profil. Hat das Profil eine niedrigere S
 ```json
 {
   "rules": {"new_leaf": {"mode": "auto", "disclose": ["leaf_length_cm", "title"]}},
-  "show_own_actions_immediately": true
+  "show_own_actions_immediately": true,
+  "base_revision": 3
 }
 ```
 

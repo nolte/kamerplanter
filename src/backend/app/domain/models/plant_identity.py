@@ -168,6 +168,8 @@ class PlantIdentity(BaseModel):
 
     #: What the profile tells by itself. ``None`` until somebody changes it: then the default applies (F-44).
     policy: EventPolicy | None = None
+    #: Counts the changes of ``policy``, so that nobody writes over rules they have not seen.
+    policy_revision: int = Field(default=0, ge=0)
 
     created_by: UserKey | None = None
     created_at: datetime | None = None
