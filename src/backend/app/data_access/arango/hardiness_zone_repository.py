@@ -9,7 +9,9 @@ Reference data (not tenant-scoped, analogous to
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from typing import cast
 
+from arango.cursor import Cursor
 from arango.database import StandardDatabase
 
 from app.data_access.arango import collections as col
@@ -75,6 +77,20 @@ class ArangoHardinessZoneRepository(BaseArangoRepository[HardinessZone]):
             to_id,
             data={"source": source, "resolved_at": resolved_at.isoformat()},
         )
+
+    def ensure_site_zone(self, site_key: str, zone: str | None, *, source: str, resolved_at: datetime) -> None:
+        """Make the site's edge name *zone* and *source*, or remove it without a zone; writes only what differs."""
+        cursor = self._db.aql.execute(
+            "FOR e IN @@edges FILTER e._from == @site RETURN [e._to, e.source]",
+            bind_vars={"@edges": col.LOCATED_IN_ZONE, "site": f"{col.SITES}/{site_key}"},
+        )
+        wanted = [[f"{col.HARDINESS_ZONES}/{zone}", source]] if zone is not None else []
+        if list(cast(Cursor, cursor)) == wanted:
+            return
+        if zone is None:
+            self.unassign_site(site_key)
+        else:
+            self.assign_site_to_zone(site_key, zone, source=source, resolved_at=resolved_at)
 
     def unassign_site(self, site_key: str) -> None:
         """Remove the site's ``located_in_zone`` edge: the site has no zone (any more)."""

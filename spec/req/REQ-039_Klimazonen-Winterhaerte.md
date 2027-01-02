@@ -133,14 +133,14 @@ Additive, non-breaking Felder. Das bestehende `Site.climate_zone: str` bleibt al
 | Ändern: `climate_zone` auf ein anderes Label geändert | diese Zone, Quelle `manual` (Clients, die nur `climate_zone` kennen) |
 | Ändern: `climate_zone` geleert, oder `climate_zone: ""` zusammen mit `hardiness_zone: null` | keine Zone; eine neue Ableitung ist wieder möglich |
 | Ändern: `climate_zone` auf Freitext geändert | der Text wird gespeichert, `hardiness_zone` bleibt |
-| Ändern: keines der Felder gesendet, oder wie gespeichert | Zone, Quelle und Ableitungsdaten bleiben und werden nicht geschrieben. Steht die Zone bisher nur in `climate_zone`, wird sie als `hardiness_zone` mit Quelle `manual` übernommen, und leere Frosttermine erhalten ihren Richtwert |
+| Ändern: keines der Felder gesendet, oder wie gespeichert | Zone, Quelle und Ableitungsdaten bleiben und werden nicht geschrieben. Steht die Zone bisher nur in `climate_zone`, wird sie als `hardiness_zone` mit Quelle `manual` übernommen, und leere Frosttermine erhalten ihren Richtwert (REQ-015-A §4) |
 | Ableitung (`resolve-hardiness-zone`, Task) ohne `force` bei geltender manueller Zone | keine Ableitung. Steht die Zone bisher nur in `climate_zone`, wird sie als `hardiness_zone` mit Quelle `manual` übernommen |
 | Ableitung sonst | beide Felder tragen die abgeleitete Zone |
 
 - Freitext in `climate_zone` überlebt das Setzen und das Ableiten einer `hardiness_zone`. Ihn ersetzt nur ein Wert, der für `climate_zone` selbst gesendet wird.
 - `hardiness_zone_resolved_at` und `mean_annual_minimum_c` gehören zu einer abgeleiteten Zone und werden mit einer manuellen Zone oder beim Leeren entfernt.
 - Die API nimmt als `hardiness_zone` nur `1a`–`13b` an (sonst 422); früher gespeicherte andere Werte bleiben lesbar.
-- Die `located_in_zone`-Kante folgt jeder Änderung der Zone. Sie wird auch gesetzt, wenn der Body die gespeicherte Zone wiederholt, damit ein erneuter Aufruf nach einem Fehler sie nachholt. Ohne Zone oder ohne Katalogeintrag gibt es keine Kante.
+- Die `located_in_zone`-Kante folgt jeder Änderung der Zone. Jedes Speichern des Standorts holt eine fehlende oder falsche Kante nach; eine richtige wird nicht neu geschrieben. Ohne Zone oder ohne Katalogeintrag gibt es keine Kante.
 - Frosttermine folgen der Zone nach REQ-015-A §4.
 - **Abweichende Altdaten** (vor #3517 im Formular gewählt, ohne Wirkung): Es gilt weiterhin `hardiness_zone`, und Formular und Liste zeigen sie. Der Inhalt von `climate_zone` bleibt gespeichert, bis jemand die Zone ändert oder mit `force` neu ableitet (der periodische Task entfernt ihn nicht); das Formular nennt ihn im Hilfetext des Felds. Eine Migration gibt es nicht, weil nicht entscheidbar ist, welcher Wert gemeint war.
 

@@ -449,7 +449,7 @@ Die Regen-Überschreibung eines Beets (`rain_exposed` in `locations[]`) steht eb
 
 - Schlüssel weggelassen: Der gespeicherte Termin bleibt.
 - Datum: Der Termin wird gespeichert, bei geändertem Tag oder Monat mit der Herkunft `manual`.
-- `null`: Der Termin wird gelöscht. Letzter und erster Frost fallen auf den Richtwert der Winterhärtezone zurück (Herkunft `zone`), sofern es einen gibt. Bisher behielt `null` den gespeicherten Termin.
+- `null`: Der Termin wird gelöscht. Letzter und erster Frost fallen auf den Richtwert der Winterhärtezone zurück (Herkunft `zone`), sofern es einen gibt und der Standort vom Typ `outdoor`, `greenhouse` oder `balcony` ist und nicht auf der Südhalbkugel liegt. Bisher behielt `null` den gespeicherten Termin.
 
 Die Antwort nennt die Herkunft in `last_frost_date_source` und `first_frost_date_source`: `manual`, `zone` oder `null` (kein Termin oder unbekannte Herkunft). Im Body wird sie ignoriert.
 
@@ -470,11 +470,11 @@ Die Antwort nennt die Herkunft in `last_frost_date_source` und `first_frost_date
 | Ermittelte Zone mit demselben Wert als `manual` festhalten | Zwei Aufrufe: zuerst `climate_zone: ""` mit `hardiness_zone: null`, dann `hardiness_zone` mit der Zone |
 | `climate_zone` mit anderem Text | Der Text wird gespeichert und nie zu `hardiness_zone`; die gespeicherte Zone bleibt |
 
-`hardiness_zone` nimmt nur `1a` bis `13b` an, sonst antwortet die API mit `422`. Groß- und Kleinschreibung und Leerzeichen am Rand zählen in beiden Feldern nicht.
+`hardiness_zone` nimmt nur `1a` bis `13b` an, sonst antwortet die API mit `422`. Das gilt auch, wenn ein anderer Wert von früher gespeichert ist und du ihn zurückschickst: Lass das Feld dann weg. Groß- und Kleinschreibung und Leerzeichen am Rand zählen in beiden Feldern nicht.
 
 Ausnahme: Hat der Standort keine `hardiness_zone`, liest die Winterhärte-Ampel den Text in `climate_zone` und erkennt darin auch eine Zonenzahl wie `7` oder `USDA 7b`. Frosttermine verwenden solchen Text nicht.
 
-Eine gewählte Zone füllt leere Frosttermine mit ihrem Richtwert und ersetzt frühere Richtwerte; eingetragene Termine bleiben.
+Eine gewählte Zone füllt leere Frosttermine mit ihrem Richtwert (nur `outdoor`, `greenhouse` und `balcony` auf der Nordhalbkugel) und ersetzt frühere Richtwerte; eingetragene Termine bleiben.
 
 ### Bodenwasser-Bilanz: Standardwert und Regen-Überschreibung (REQ-037)
 
