@@ -1171,6 +1171,19 @@
       "stepUpRejected": "Die Bestätigung ist fehlgeschlagen. Prüfe dein Passwort oder den Code und versuche es erneut."
     },
     "tenants": {
+      "gardenLink": {
+        "otherGardenTitle": "Link in einen anderen Garten",
+        "switchTitle": "Zum Garten „{{name}}“ wechseln?",
+        "switchMessage": "Dieser Link gehört zum Garten „{{name}}“. Gerade ist ein anderer Garten gewählt. Beim Wechsel lädt die App neu und öffnet den Link.",
+        "switchConfirm": "Garten wechseln",
+        "kioskMessage": "Dieser Link gehört zum Garten „{{name}}“. Im Kiosk-Modus bleibt der Garten fest gewählt. Verlasse den Kiosk-Modus und öffne den Link dann noch einmal.",
+        "unknownTitle": "Garten nicht gefunden",
+        "unknownMessage": "Unter dieser Adresse gibt es keinen Garten, in dem du Mitglied bist. Vielleicht wurde er umbenannt oder gelöscht, oder du bist dort nicht Mitglied.",
+        "failedTitle": "Garten nicht gewechselt",
+        "failedMessage": "Der Wechsel zum Garten „{{name}}“ hat nicht geklappt. Vielleicht speichert dein Browser für diese Seite keine Daten, zum Beispiel im privaten Modus. Erlaube das Speichern und öffne den Link dann noch einmal.",
+        "renamedHint": "Wurde dein Garten umbenannt? Wähle ihn oben in der Gartenauswahl und öffne den Link dann dort.",
+        "openInGarden": "In „{{name}}“ öffnen"
+      },
       "selectTenant": "Garten wählen",
       "createOrganization": "Organisation erstellen",
       "createIntro": "Erstelle eine neue Organisation, um deinen Garten mit anderen zu teilen.",
@@ -2020,10 +2033,12 @@
       "climateZone": "Klimazone",
       "climateZoneHelper": "USDA-Winterhärtezone (z. B. '8b') — hilft bei Pflanzenempfehlungen",
       "climateZoneNone": "— keine Angabe —",
+      "climateZoneWithoutEffect": "Außerdem gespeichert, aber ohne Wirkung: „{{value}}“",
       "hardinessDetect": "Klimazone aus GPS ermitteln",
       "hardinessNeedsGps": "Zuerst GPS-Koordinaten hinterlegen und den Standort speichern, dann lässt sich die Klimazone automatisch bestimmen.",
       "hardinessResolved": "Klimazone anhand der Koordinaten bestimmt: {{zone}}",
       "hardinessNotAvailable": "Für diese Koordinaten konnten keine Klimadaten abgerufen werden. Bitte später erneut versuchen oder die Klimazone manuell wählen.",
+      "hardinessManualKept": "Die Klimazone {{zone}} wurde von Hand gewählt und bleibt. Um sie aus den Koordinaten zu ermitteln, das Feld leeren, speichern und erneut ermitteln.",
       "totalArea": "Gesamtfläche (m²)",
       "totalAreaHelper": "Gesamte Anbaufläche in Quadratmetern",
       "gpsCoordinates": "GPS-Koordinaten",
@@ -5861,11 +5876,21 @@
           "unnamed": "Einträge ohne Namen lassen sich nicht wiederfinden. Benenne sie in der Quelle und exportiere den Garten dann neu.",
           "already_exists": "Jeder wissenschaftliche Name ist hier nur einmal vergeben. Eine Kopie neben dem Garten, aus dem das Archiv stammt, ist deshalb nicht möglich. Ist es eine andere Art, benenne sie in der Quelle um und exportiere den Garten dann neu."
         },
+        "emptied": {
+          "beforeTitle": "Ein Teil der Vergangenheit verliert eine Verknüpfung",
+          "before_one": "{{formatted}} Datensatz aus der Vergangenheit dieses Gartens behält alles außer der Verknüpfung zu einer Vorlage oder einem Nährstoffplan, den es hier nicht gibt:",
+          "before_other": "{{formatted}} Datensätze aus der Vergangenheit dieses Gartens behalten alles außer der Verknüpfung zu Vorlagen oder Nährstoffplänen, die es hier nicht gibt:",
+          "doneTitle": "Leere Verknüpfungen",
+          "done_one": "{{formatted}} Datensatz aus der Vergangenheit wurde vollständig übernommen, nur ohne die Verknüpfung zu einer Vorlage oder einem Nährstoffplan, den es hier nicht gibt:",
+          "done_other": "{{formatted}} Datensätze aus der Vergangenheit wurden vollständig übernommen, nur ohne die Verknüpfung zu Vorlagen oder Nährstoffplänen, die es hier nicht gibt:",
+          "listed": "Die Liste nennt {{listed}} von {{total}} Einträgen.",
+          "keep": "Willst du die Verknüpfungen behalten, starte noch nicht: Aktualisiere zuerst diese Installation, wenn die Quelle neuer ist. Gehört die Vorlage zum Pflegeplan einer Art, öffne diesen Plan hier einmal, dann wird er angelegt. Lade das Archiv danach erneut hoch. Nach dem Import lassen sie sich nicht wiederherstellen."
+        },
         "missingAdvice": {
           "shipped": "Solche Einträge werden mitgeliefert. Was du hier anlegst, gehört deinem Garten und hilft dem Import nicht. Aktualisiere diese Installation. Heißt eine Art, eine Sorte, ein Substrat oder ein Dünger hier nur anders, benenne den gemeinsamen Eintrag um. Sonst gibt es derzeit keinen Weg, diesen Garten hier einzuspielen.",
           "byApi": "Bereichstypen und Erntemerkmale werden mitgeliefert: Aktualisiere diese Installation. Hat jemand den Eintrag in der Quelle selbst angelegt, lege ihn hier über die API an; ein Formular gibt es dafür nicht.",
-          "template": "Eine neue Vorlage gehört immer dem Garten, in dem sie entsteht. Eine hier angelegte hilft deshalb nicht. Ist die Quelle neuer als diese Installation, aktualisiere diese. Prüfe sonst zuerst die Quelle: Wurde dort schon eine Aufgabe daraus erledigt oder die Vorlage als Workflow zugewiesen, gibt es derzeit keinen Weg; lösche dann nichts. Andernfalls lösche dort alle Aufgaben aus dieser Vorlage, auch übersprungene, und exportiere den Garten neu. Gelöschte Aufgaben sind endgültig weg: Brauchst du sie weiter, dupliziere zuerst die Vorlage und weise deine Kopie zu.",
-          "nutrientPlan": "Ein neuer Nährstoffplan gehört immer dem Garten, in dem er entsteht. Ein hier angelegter hilft deshalb nicht. Ist die Quelle neuer als diese Installation, aktualisiere diese. Sonst klone dort den Plan, weise den Klon den Pflanzen und Durchläufen zu und exportiere den Garten neu. Nennt dort schon ein Gieß- oder Tankeintrag den Plan, gibt es derzeit keinen Weg.",
+          "template": "Eine neue Vorlage gehört immer dem Garten, in dem sie entsteht. Eine hier angelegte hilft deshalb nicht. Ist die Quelle neuer als diese Installation, aktualisiere diese. Sonst geht es nur in der Quelle weiter: Den Import halten dort alle Aufgaben aus dieser Vorlage auf, die nicht erledigt sind, auch übersprungene, und Workflows, in denen noch etwas offen ist. Erledige diese Aufgaben oder lösche sie und exportiere den Garten neu. Eine begonnene Aufgabe lässt sich erst löschen, wenn du sie überspringst. Gelöschte Aufgaben sind endgültig weg: Brauchst du sie weiter, dupliziere zuerst die Vorlage und weise deine Kopie zu. Lösche nichts, was erledigt ist: Das hält den Import nicht auf.",
+          "nutrientPlan": "Ein neuer Nährstoffplan gehört immer dem Garten, in dem er entsteht. Ein hier angelegter hilft deshalb nicht. Ist die Quelle neuer als diese Installation, aktualisiere diese. Sonst klone dort den Plan, weise den Klon den Pflanzen und Durchläufen zu und trage ihn als Vorgabe eigener Arten ein. Bei beendeten Durchläufen und entfernten Pflanzen geht das nicht mehr: Entferne dort den Plan. Exportiere den Garten dann neu. Gieß- und Tankeinträge, die den alten Plan nennen, halten den Import nicht auf.",
           "unnamed": "Einträge ohne Namen gibt es auch in der Quelle nicht mehr. Hier etwas anzulegen hilft nicht: Ändere dort die Datensätze, die darauf verweisen, und exportiere den Garten neu."
         },
         "failureEntriesTitle_one": "Betroffener Eintrag:",

@@ -461,9 +461,9 @@ mkdocs-get-deps==0.2.2 \
     --hash=sha256:8ee8d5f316cdbbb2834bc1df6e69c08fe769a83e040060de26d3c19fad3599a1 \
     --hash=sha256:e7878cbeac04860b8b5e0ca31d3abad3df9411a75a32cde82f8e44b6c16ff650
     # via mkdocs
-mkdocs-git-revision-date-localized-plugin==1.8.0 \
-    --hash=sha256:b923a2d4fea712ab0eac8d0d1ab15facfab0dc05fba4efcff292743edb8da39e \
-    --hash=sha256:d2737b8a268977c9cb9b8ea9ddf4d3bdf1fb161c46f1cbf5641cb7fea9a3ead3
+mkdocs-git-revision-date-localized-plugin==1.8.1 \
+    --hash=sha256:744512e2edeef32f6fa46add4eb597cb2b53635ffc5267a5d2e26fb9fcd4ad04 \
+    --hash=sha256:b0289028e2c1394fd21dae96a14649d95a8a075a7c245fcce9b97a4682983fb4
     # via -r docs/requirements.in
 mkdocs-literate-nav==0.6.3 \
     --hash=sha256:2c421561280fa9184f88cbf399bebbd4cc17ee507e978a31ce11fd6f3aabf233 \
@@ -536,9 +536,9 @@ Pygments==2.21.1 \
     --hash=sha256:25abec17e464ad42ce80606a0f2f9d9097c59868e168ec41f28620c1d74f15e6 \
     --hash=sha256:53c6f74de0141a082ac434e208b3f467b4698804b75b40e5e1570f331b04243d
     # via mkdocs-material
-pymdown-extensions==14.0.1 \
-    --hash=sha256:1b55d280bae14180ff4f1322202419b21c9d3e3884a61685cbba3ccb16983c83 \
-    --hash=sha256:5fd246a805a10c0e79f3ef3b9348c06d6554800d02e782b3434c28b7df892331
+pymdown-extensions==14.1 \
+    --hash=sha256:631014f666999ef18724be596a808ed0e88a3b3d44c7fb160048ba031ce8dcbe \
+    --hash=sha256:b2807d66b11fe7d0f870c0e1a599146c7aeec48799506b871968fcba508ce665
     # via
     #   -r docs/requirements.in
     #   mkdocs-material

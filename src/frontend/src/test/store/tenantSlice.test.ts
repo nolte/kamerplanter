@@ -19,6 +19,7 @@ const baseState = {
   activeTenant: null,
   myTenants: [],
   isLoading: false,
+  loaded: false,
   error: null,
 };
 

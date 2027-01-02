@@ -1171,6 +1171,19 @@
       "stepUpRejected": "The confirmation failed. Check your password or the code and try again."
     },
     "tenants": {
+      "gardenLink": {
+        "otherGardenTitle": "Link to another garden",
+        "switchTitle": "Switch to the garden “{{name}}”?",
+        "switchMessage": "This link belongs to the garden “{{name}}”. Another garden is selected right now. When you switch, the app reloads and opens the link.",
+        "switchConfirm": "Switch garden",
+        "kioskMessage": "This link belongs to the garden “{{name}}”. In kiosk mode the selected garden is fixed. Leave kiosk mode, then open the link again.",
+        "unknownTitle": "Garden not found",
+        "unknownMessage": "There is no garden at this address that you are a member of. It may have been renamed or deleted, or you are not a member there.",
+        "failedTitle": "Garden not switched",
+        "failedMessage": "Switching to the garden “{{name}}” did not work. Your browser may not store data for this site, for example in private mode. Allow storing data, then open the link again.",
+        "renamedHint": "Was your garden renamed? Select it in the garden switcher at the top, then open the link there.",
+        "openInGarden": "Open in “{{name}}”"
+      },
       "selectTenant": "Select Garden",
       "createOrganization": "Create Organization",
       "createIntro": "Create a new organization to share your garden with others.",
@@ -2020,10 +2033,12 @@
       "climateZone": "Climate Zone",
       "climateZoneHelper": "USDA hardiness zone (e.g. '8b') — helps with plant recommendations",
       "climateZoneNone": "— not specified —",
+      "climateZoneWithoutEffect": "Also stored, but without effect: “{{value}}”",
       "hardinessDetect": "Detect climate zone from GPS",
       "hardinessNeedsGps": "Add GPS coordinates and save the site first, then the climate zone can be determined automatically.",
       "hardinessResolved": "Climate zone determined from coordinates: {{zone}}",
       "hardinessNotAvailable": "No climate data could be retrieved for these coordinates. Please try again later or pick the climate zone manually.",
+      "hardinessManualKept": "Climate zone {{zone}} was chosen by hand and stays. To determine it from the coordinates, clear the field, save and detect again.",
       "totalArea": "Total Area (m²)",
       "totalAreaHelper": "Total growing area in square meters",
       "gpsCoordinates": "GPS Coordinates",
@@ -5861,11 +5876,21 @@
           "unnamed": "Entries without a name cannot be found again. Name them in the source and export the garden again.",
           "already_exists": "Every scientific name can be used only once here. That is why a copy beside the garden the archive comes from is not possible. If it is another species, rename it in the source and export the garden again."
         },
+        "emptied": {
+          "beforeTitle": "Some of the past loses a link",
+          "before_one": "{{formatted}} record of this garden's past keeps everything except the link to a template or nutrient plan that does not exist here:",
+          "before_other": "{{formatted}} records of this garden's past keep everything except the link to templates or nutrient plans that do not exist here:",
+          "doneTitle": "Empty links",
+          "done_one": "{{formatted}} record of the past was imported in full, only without the link to a template or nutrient plan that does not exist here:",
+          "done_other": "{{formatted}} records of the past were imported in full, only without the link to templates or nutrient plans that do not exist here:",
+          "listed": "The list names {{listed}} of {{total}} entries.",
+          "keep": "If you want to keep the links, do not start yet: update this installation first if the source is newer. If the template belongs to the care plan of a species, open that plan here once and it is created. Then upload the archive again. The links cannot be restored after the import."
+        },
         "missingAdvice": {
           "shipped": "Such entries are shipped. What you create here belongs to your garden and does not help the import. Update this installation. If a species, cultivar, substrate or fertilizer merely has another name here, rename the shared entry. Otherwise there is currently no way to import this garden here.",
           "byApi": "Location types and harvest indicators are shipped: update this installation. If somebody created the entry in the source, create it here through the API; there is no form for it.",
-          "template": "A new template always belongs to the garden it is created in, so creating it here does not help. If the source is newer than this installation, update this one. Otherwise check the source first: if a task made from it was ever completed there, or the template was assigned as a workflow, there is currently no way; do not delete anything then. If not, delete all tasks made from this template there, skipped ones too, and export the garden again. Deleted tasks are gone for good: if you still need them, duplicate the template first and assign your copy.",
-          "nutrientPlan": "A new nutrient plan always belongs to the garden it is created in, so creating it here does not help. If the source is newer than this installation, update this one. Otherwise clone the plan there, assign the clone to the plants and runs, and export the garden again. If a watering or tank entry there already names the plan, there is currently no way.",
+          "template": "A new template always belongs to the garden it is created in, so creating it here does not help. If the source is newer than this installation, update this one. Otherwise the way on is in the source: the import is held up by every task made from this template that is not completed there, skipped ones too, and by workflows with something left to do. Complete or delete these tasks and export the garden again. A task that was started can only be deleted once you skip it. Deleted tasks are gone for good: if you still need them, duplicate the template first and assign your copy. Do not delete anything that is completed: it does not hold up the import.",
+          "nutrientPlan": "A new nutrient plan always belongs to the garden it is created in, so creating it here does not help. If the source is newer than this installation, update this one. Otherwise clone the plan there, assign the clone to the plants and runs and set it as the default of your own species. Finished runs and removed plants no longer take a plan: remove it there. Then export the garden again. Watering and tank entries that name the old plan do not hold up the import.",
           "unnamed": "Entries without a name no longer exist in the source either. Creating something here does not help: change the records there that refer to them and export the garden again."
         },
         "failureEntriesTitle_one": "Affected entry:",

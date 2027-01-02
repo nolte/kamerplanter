@@ -19,6 +19,7 @@ from app.common.stored_documents import owned_or_conflict
 from app.data_access.arango.hardiness_zone_repository import ArangoHardinessZoneRepository
 from app.domain.engines.hardiness_zone_resolver import derive_from_climate_normals
 from app.domain.engines.site_frost_dates import zone_frost_updates
+from app.domain.engines.site_hardiness_zone import climate_zone_after_derivation, manual_zone_updates
 from app.domain.interfaces.climate_normal_repository import IClimateNormalRepository
 from app.domain.interfaces.site_repository import ISiteRepository
 from app.domain.models.hardiness_zone import HardinessZone
@@ -80,7 +81,7 @@ class HardinessZoneService:
     def get_site_hardiness(self, site_key: str, tenant_key: str) -> tuple[Site, HardinessZone | None]:
         """Return the site plus its resolved zone catalog entry (or ``None``)."""
         site = self._load_site(site_key, tenant_key)
-        return site, self.catalog_entry(site.hardiness_zone)
+        return site, self.catalog_entry(site.effective_hardiness_zone)
 
     def resolve_for_site(
         self,
@@ -92,7 +93,8 @@ class HardinessZoneService:
     ) -> Site:
         """Derive the site's hardiness zone from its climate normals and persist it.
 
-        A ``manual`` assignment is preserved unless ``force`` is set. When
+        A ``manual`` assignment is preserved unless ``force`` is set; one that only
+        ``climate_zone`` holds so far is taken over as such (#3517). When
         ``fetch_if_missing`` is set and a fetcher is configured, the site's
         climate normals are fetched on demand from its GPS coordinates (REQ-041)
         before giving up. Raises :class:`ValidationError` (422) when no climate
@@ -103,8 +105,8 @@ class HardinessZoneService:
         """
         site = self._load_site(site_key, tenant_key)
 
-        if site.hardiness_zone_source == "manual" and site.hardiness_zone and not force:
-            return site
+        if self._has_manual_zone(site) and not force:
+            return self._with_manual_zone_stored(site_key, site)
 
         derivation = self._derive_zone(site_key, tenant_key)
         if derivation is None and fetch_if_missing and self._normals_fetcher is not None:
@@ -123,19 +125,18 @@ class HardinessZoneService:
         # The fetch above can take seconds. The site is read again so that a zone or a frost date a member
         # entered meanwhile is neither filled over nor written back from the stale copy (#3467).
         site = self._load_site(site_key, tenant_key)
-        if site.hardiness_zone_source == "manual" and site.hardiness_zone and not force:
-            return site
+        if self._has_manual_zone(site) and not force:
+            return self._with_manual_zone_stored(site_key, site)
 
         zone_doc = self._zone_repo.get_by_zone(zone_label)
-        previous_label = site.hardiness_zone or site.climate_zone
-        previous_zone_doc = self._zone_repo.get_by_zone(previous_label) if previous_label else None
+        previous_zone_doc = self.catalog_entry(site.effective_hardiness_zone)
         updated = site.model_copy(
             update={
                 "hardiness_zone": zone_label,
                 # Keep the legacy free-text field in sync so consumers that still
                 # read ``climate_zone`` (and the winter-hardiness ampel fallback)
-                # stay consistent with the structured zone.
-                "climate_zone": zone_label,
+                # stay consistent with the structured zone. Free text in it is kept (#3517).
+                "climate_zone": climate_zone_after_derivation(site, zone_label, force=force),
                 "hardiness_zone_source": "derived_gps",
                 "hardiness_zone_resolved_at": now,
                 "mean_annual_minimum_c": mean_minimum,
@@ -144,6 +145,28 @@ class HardinessZoneService:
         )
         saved = self._site_repo.update_site(site_key, updated)
         self._zone_repo.assign_site_to_zone(site_key, zone_label, source="derived_gps", resolved_at=now)
+        return saved
+
+    @staticmethod
+    def _has_manual_zone(site: Site) -> bool:
+        return site.hardiness_zone_source == "manual" and site.effective_hardiness_zone is not None
+
+    def _with_manual_zone_stored(self, site_key: str, site: Site) -> Site:
+        """Store a zone that only ``climate_zone`` holds as the manual zone it is; any other site is left alone.
+
+        Before #3517 the site form wrote nothing else. Derived away, the choice would be lost; merely skipped, its
+        frost dates would stay empty, because nothing fills them for a manual zone.
+        """
+        zone = site.effective_hardiness_zone
+        if site.hardiness_zone or zone is None:
+            return site
+        zone_doc, now = self.catalog_entry(zone), datetime.now(UTC)
+        updates = manual_zone_updates(zone, site.climate_zone) | zone_frost_updates(
+            site, zone_doc, now.year, previous_zone_doc=zone_doc
+        )
+        saved = self._site_repo.update_site(site_key, site.model_copy(update=updates))
+        if zone_doc is not None:
+            self._zone_repo.assign_site_to_zone(site_key, zone, source="manual", resolved_at=now)
         return saved
 
     def _derive_zone(self, site_key: str, tenant_key: str) -> tuple[str, float] | None:

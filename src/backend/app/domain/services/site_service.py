@@ -1,6 +1,7 @@
 import asyncio
 from collections.abc import Callable, Collection
-from typing import Protocol
+from datetime import UTC, datetime
+from typing import Any, Protocol
 
 import structlog
 
@@ -17,8 +18,11 @@ from app.domain.engines.site_frost_dates import (
     SOURCE_FIELDS,
     is_zone_value,
     same_day_of_year,
+    takes_zone_dates,
+    zone_frost_updates,
     zone_reference_date,
 )
+from app.domain.engines.site_hardiness_zone import created_zone_updates, edited_zone
 from app.domain.engines.water_mix_engine import WaterSourceValidator, WaterSourceWarning
 from app.domain.interfaces.site_repository import ISiteRepository
 from app.domain.interfaces.tank_repository import ITankRepository
@@ -29,7 +33,6 @@ from app.domain.models.site import (
     SiteConditions,
     SiteWaterConfig,
     Slot,
-    is_hardiness_zone_label,
 )
 from app.domain.services.fields_kept_on_edit import keep_stored_fields
 from app.domain.services.lead_only_settings import (
@@ -151,6 +154,17 @@ class _UnderlayDiscard(Protocol):
     async def discard(self, attachment_key: str | None, *, keep: str | None, tenant_key: str) -> None: ...
 
 
+def _apply(site: Site, updates: dict[str, Any]) -> None:
+    for name, value in updates.items():
+        setattr(site, name, value)
+
+
+class _ZoneAssignments(Protocol):
+    """The ``located_in_zone`` edge of a site (REQ-039 §2): one per site, or none."""
+
+    def ensure_site_zone(self, site_key: str, zone: str | None, *, source: str, resolved_at: datetime) -> None: ...
+
+
 class SiteService:
     def __init__(
         self,
@@ -160,10 +174,13 @@ class SiteService:
         underlay: Callable[[], _UnderlayDiscard] | None = None,
         photos: Callable[[], LocationPhotoDiscard] | None = None,
         zone_catalog: Callable[[str], HardinessZone | None] | None = None,
+        zone_assignments: _ZoneAssignments | None = None,
     ) -> None:
         self._repo = site_repo
         # #3467: a cleared frost date falls back to the reference value of the site's hardiness zone.
         self._zone_catalog = zone_catalog
+        # #3517: the ``located_in_zone`` edge follows a zone chosen or cleared on the site.
+        self._zone_assignments = zone_assignments
         self._water_validator = WaterSourceValidator()
         # #1872 C4: the tank a location names, resolved under the tenant.
         self._tank_repo = tank_repo
@@ -203,6 +220,9 @@ class SiteService:
 
         ``role`` is the caller's domain role; a caller without one (onboarding, MCP) creates the site without the
         default, as every other caller does.
+
+        A hardiness zone in ``hardiness_zone`` or ``climate_zone`` is stored in both with the source ``manual``, and
+        fills the frost dates the caller left out (#3517): a manual zone is never derived, so nothing else would.
         """
         require_lead_to_change(
             role,
@@ -212,7 +232,12 @@ class SiteService:
         )
         for field, source_field in SOURCE_FIELDS.items():
             setattr(site, source_field, "manual" if getattr(site, field) is not None else None)
-        return self._repo.create_site(site)
+        _apply(site, created_zone_updates(site))
+        _apply(site, zone_frost_updates(site, self._zone_of(site), today_utc().year, previous_zone_doc=None))
+        created = self._repo.create_site(site)
+        if created.key and site.hardiness_zone is not None:
+            self._assign_zone(created.key, site)
+        return created
 
     def update_site(
         self,
@@ -223,6 +248,7 @@ class SiteService:
         role: TenantRole | None = None,
         keep_soil_water_capacity_default: bool = False,
         frost_dates_sent: Collection[str] | None = None,
+        zone_fields_sent: Collection[str] | None = None,
     ) -> Site:
         """Rewrite a site of ``tenant_key``; ownership stays with it whatever the body says.
 
@@ -246,6 +272,10 @@ class SiteService:
 
         ``frost_dates_sent`` names the frost dates the body carried (#3467): one it left out stays as stored, one sent
         as ``null`` is cleared. ``None`` (a caller that cannot tell) counts every date that is set as sent.
+
+        ``zone_fields_sent`` does the same for ``climate_zone`` and ``hardiness_zone`` (REQ-039 §2, #3517): a zone
+        chosen in either becomes the site's zone with the source ``manual``, a save that leaves it alone keeps a
+        derived zone as it is. The rules are in :func:`edited_zone`.
         """
         existing = self.get_site(key, tenant_key=tenant_key)
         if keep_soil_water_capacity_default:
@@ -273,12 +303,35 @@ class SiteService:
         # Below the lead the value passed the gate only because it equals the copy read here; writing it back would
         # overwrite a change the lead made since that read. So it is never written for a non-lead (security review).
         write_capacity_default = not keep_soil_water_capacity_default and role == TenantRole.LEAD
-        cleared = self._apply_frost_dates(site, existing, frost_dates_sent)
-        if cleared:
-            return self._repo.update_site(
-                key, site, write_soil_water_capacity_default=write_capacity_default, cleared=cleared
-            )
-        return self._repo.update_site(key, site, write_soil_water_capacity_default=write_capacity_default)
+        zone_edit = edited_zone(site, existing, zone_fields_sent)
+        zone_updates: dict[str, Any] = zone_edit.updates
+        _apply(site, zone_updates)
+        cleared = (
+            *(name for name, value in zone_updates.items() if value is None and getattr(existing, name) is not None),
+            *self._apply_frost_dates(site, existing, frost_dates_sent),
+        )
+        updated = self._repo.update_site(
+            key,
+            site,
+            write_soil_water_capacity_default=write_capacity_default,
+            cleared=cleared,
+            untouched=zone_edit.untouched,
+        )
+        # On every save: an edge write may have failed after an earlier site write. From the stored site, which a
+        # derivation may have changed since the read.
+        self._assign_zone(key, updated)
+        return updated
+
+    def _assign_zone(self, key: SiteKey, site: Site) -> None:
+        """Point the ``located_in_zone`` edge at the zone of *site*; no edge without a zone the catalogue holds."""
+        if self._zone_assignments is None:
+            return
+        self._zone_assignments.ensure_site_zone(
+            key,
+            site.hardiness_zone if self._zone_of(site) is not None else None,
+            source=site.hardiness_zone_source,
+            resolved_at=site.hardiness_zone_resolved_at or datetime.now(UTC),
+        )
 
     def _apply_frost_dates(self, site: Site, existing: Site, sent: Collection[str] | None) -> tuple[str, ...]:
         """Decide what an edit writes for the frost dates; returns the fields the repository must null.
@@ -288,9 +341,15 @@ class SiteService:
         where the zone has one, else it is nulled and the sowing calendar assumes the default. The same happens to an
         unchanged zone value when the edit changes the zone label: beside another label it would match no zone, and
         the zone resolution would take it for an entered date.
+
+        Only a site that :func:`takes_zone_dates` gets an unset date filled: with a zone that is new in
+        ``hardiness_zone`` (also when ``climate_zone`` named it before: nothing filled it then), or when the edit makes
+        it such a site. An edit that ends this (moved inside) takes the unchanged zone values away.
         """
         cleared: list[str] = []
         old_zone, new_zone, year = self._zone_of(existing), self._zone_of(site), today_utc().year
+        took, takes = takes_zone_dates(existing), takes_zone_dates(site)
+        newly_filled = takes and (not took or site.hardiness_zone != existing.hardiness_zone)
         for field in FROST_DATE_FIELDS:
             value, stored = getattr(site, field), getattr(existing, field)
             source_field = SOURCE_FIELDS.get(field)
@@ -298,15 +357,22 @@ class SiteService:
                 setattr(site, source_field, None)
             was_sent = value is not None if sent is None else field in sent
             unchanged = stored is None if value is None else stored is not None and same_day_of_year(value, stored)
-            follows_label = old_zone != new_zone and is_zone_value(existing, field, old_zone)
-            if (not was_sent or unchanged) and not follows_label:
+            moved_away = took and not takes and is_zone_value(existing, field, old_zone)
+            suggestion = None if moved_away else zone_reference_date(field, new_zone, year)
+            follows_zone = (
+                moved_away
+                or (old_zone != new_zone and is_zone_value(existing, field, old_zone))
+                or (stored is None and newly_filled and suggestion is not None)
+            )
+            if was_sent and value is None and not takes:
+                suggestion = None  # a date cleared where the zone fills none stays empty
+            if (not was_sent or unchanged) and not follows_zone:
                 setattr(site, field, None)
             elif was_sent and not unchanged and value is not None:
                 if source_field is not None:
                     setattr(site, source_field, "manual")
             else:
                 setattr(site, field, None)
-                suggestion = zone_reference_date(field, new_zone, year)
                 if suggestion is not None and source_field is not None:
                     setattr(site, field, suggestion)
                     setattr(site, source_field, "zone")
@@ -315,9 +381,9 @@ class SiteService:
         return tuple(cleared)
 
     def _zone_of(self, site: Site) -> HardinessZone | None:
-        """The catalog entry of the site's zone: the structured one, else the zone chosen in the site form."""
-        label = site.hardiness_zone or site.climate_zone
-        if self._zone_catalog is None or not is_hardiness_zone_label(label):
+        """The catalog entry of the zone that applies to the site."""
+        label = site.effective_hardiness_zone
+        if self._zone_catalog is None or label is None:
             return None
         return self._zone_catalog(label)
 

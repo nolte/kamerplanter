@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import Box from '@mui/material/Box';
 import TextField from '@mui/material/TextField';
@@ -10,7 +11,7 @@ interface FormClimateZoneFieldProps<T extends FieldValues> {
   name: Path<T>;
   control: Control<T>;
   label: string;
-  helperText?: string;
+  helperText?: ReactNode;
   disabled?: boolean;
 }
 

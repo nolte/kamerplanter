@@ -37,12 +37,22 @@ skipped.
 Names per language
 ==================
 
-An existing row is not written again — except its ``common_names_i18n`` (REQ-010 v1.9,
-#2955): a map the file declares reaches an installation seeded before the map existed
-through this sync, not through a migration, like ``ipm.yaml`` does for its rows. Only a
-``system`` disease (a pest has no tenant origin) is touched, and only when the file names a map; a row ``ipm.yaml`` owns
+An existing row is not written again — except an empty ``detection_slug`` (below) and its
+``common_names_i18n`` (REQ-010 v1.9, #2955): a map the file declares reaches an
+installation seeded before the map existed through this sync, not through a migration,
+like ``ipm.yaml`` does for its rows. Only a ``system`` disease (a pest has no tenant
+origin) is touched, and only when the file names a map; a row ``ipm.yaml`` owns
 carries no map in these files (``test_seed_ipm_names_i18n.py`` pins that), so the two
-seeds never overwrite each other's names. Edges are written with ``create_edge_if_absent`` over the unique vertex-pair
+seeds never overwrite each other's names.
+
+Detection slug
+==============
+
+An existing pest without a ``detection_slug`` gets the one the file names (#3501): without
+it the pest finds no beneficial. Only the gap is filled; a stored slug is never replaced,
+because a platform admin may have set it (F-55).
+
+Edges are written with ``create_edge_if_absent`` over the unique vertex-pair
 index (#2001). The seed registry runs under the migration lock (#2028), so two replicas
 never interleave here.
 """
@@ -158,6 +168,8 @@ class IpmSeedCounts:
     edges_unresolved: int
     #: Existing pests and diseases whose ``common_names_i18n`` the file updated (#2955).
     names_synced: int = 0
+    #: Existing pests that had no ``detection_slug`` and got the file's one (#3501).
+    slugs_filled: int = 0
 
 
 def _key_map(stored: Iterable[Any], name_of: Callable[[Any], str]) -> dict[str, str]:
@@ -208,6 +220,14 @@ def _with_names[M: (Pest, Disease)](found: M, seeded: M, *, owned_by_the_seed: b
     return synced
 
 
+def _with_slug(found: Pest, seeded: Pest) -> Pest | None:
+    """``found`` carrying ``seeded``'s detection slug, or ``None`` when it has one or the file names none."""
+    if found.detection_slug or not seeded.detection_slug:
+        return None
+    filled: Pest = found.model_copy(update={"detection_slug": seeded.detection_slug})
+    return filled
+
+
 def seed_ipm_rows(ipm_repo: IIpmRepository, data: dict[str, Any], *, source: str) -> IpmSeedCounts:
     """Create the file's absent pests, diseases and treatments, then their target edges.
 
@@ -228,16 +248,22 @@ def seed_ipm_rows(ipm_repo: IIpmRepository, data: dict[str, Any], *, source: str
     pest_keys = _key_map(stored_pests.values(), lambda p: p.common_name)
     pests_created = 0
     names_synced = 0
+    slugs_filled = 0
     for pest in pests:
         found = stored_pests.get(pest.scientific_name)
         if found is None:
             found = ipm_repo.create_pest(pest)
             stored_pests[pest.scientific_name] = found
             pests_created += 1
-        # A pest has no ``origin``: every pest row is a global catalogue row.
-        elif (renamed_pest := _with_names(found, pest, owned_by_the_seed=True)) is not None:
-            ipm_repo.update_pest(found.key or "", renamed_pest)
-            names_synced += 1
+        else:
+            # A pest has no ``origin``: every pest row is a global catalogue row.
+            renamed_pest = _with_names(found, pest, owned_by_the_seed=True)
+            linked_pest = _with_slug(renamed_pest or found, pest)
+            changed_pest = linked_pest or renamed_pest
+            if changed_pest is not None:
+                ipm_repo.update_pest(found.key or "", changed_pest)
+            names_synced += renamed_pest is not None
+            slugs_filled += linked_pest is not None
         pest_keys[pest.common_name] = found.key or ""
 
     stored_diseases = {d.scientific_name: d for d in read_all_pages(ipm_repo.get_all_diseases)}
@@ -287,6 +313,7 @@ def seed_ipm_rows(ipm_repo: IIpmRepository, data: dict[str, Any], *, source: str
         edges_linked=linked,
         edges_unresolved=unresolved,
         names_synced=names_synced,
+        slugs_filled=slugs_filled,
     )
     logger.info("ipm_seed_rows", source=source, **asdict(counts))
     return counts

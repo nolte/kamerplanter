@@ -37,6 +37,7 @@ from app.domain.calculators.planting_layout_calculator import check_disjoint_row
 from app.domain.engines.care_reminder_engine import silenced_reminder_types
 from app.domain.engines.companion_planting_engine import CompanionPlantingEngine
 from app.domain.engines.crop_rotation_validator import CropRotationValidator
+from app.domain.engines.leading_phase import leading_phase
 from app.domain.engines.membership_engine import MembershipEngine
 from app.domain.engines.nutrient_plan_engine import PlanPosition
 from app.domain.engines.phase_entry_overrides import entries_of_species
@@ -80,7 +81,13 @@ from app.domain.models.planting_reservation import (
     QuickPlantingResult,
     QuickPlantWrite,
 )
-from app.domain.models.planting_run import SOURCE_FIELD_MODE, PlantDraft, PlantingRun, PlantingRunEntry
+from app.domain.models.planting_run import (
+    SOURCE_FIELD_MODE,
+    PlantDraft,
+    PlantingRun,
+    PlantingRunEntry,
+    RunPhaseCounts,
+)
 from app.domain.models.site import Location, Slot
 from app.domain.models.task import Task
 from app.domain.services.location_ownership import resolve_owned_location, resolve_owned_slot
@@ -1988,28 +1995,23 @@ class PlantingRunService:
     # ── Phase summaries ─────────────────────────────────────────────
 
     def get_phase_summary(self, run_key: PlantingRunKey) -> dict:
-        summaries = self._repo.get_batch_phase_summaries([run_key])
-        return self._build_phase_summary(summaries.get(run_key, []))
+        counts = self._repo.get_batch_phase_summaries([run_key]).get(run_key)
+        return self._build_phase_summary(counts or RunPhaseCounts(own_phase=None, plants_per_phase={}))
 
     def get_batch_phase_summaries(self, run_keys: list[str]) -> dict[str, dict]:
         raw = self._repo.get_batch_phase_summaries(run_keys)
         return {k: self._build_phase_summary(v) for k, v in raw.items()}
 
     @staticmethod
-    def _build_phase_summary(phases: list[dict]) -> dict:
-        all_phases = {p["phase"]: p["cnt"] for p in phases if p.get("phase")}
-        total = sum(all_phases.values())
-        dominant_phase = None
-        dominant_count = 0
-        for phase, cnt in all_phases.items():
-            if cnt > dominant_count:
-                dominant_phase = phase
-                dominant_count = cnt
+    def _build_phase_summary(counts: RunPhaseCounts) -> dict:
+        """The summary of a run; its phase is the one :meth:`get_plan_position` selects the dosages for (#3507)."""
+        per_phase = counts.plants_per_phase
+        dominant_phase = leading_phase(per_phase, lambda: counts.own_phase)
         return {
             "dominant_phase": dominant_phase,
-            "dominant_phase_count": dominant_count,
-            "total_plant_count": total,
-            "all_phases": all_phases,
+            "dominant_phase_count": per_phase[dominant_phase] if dominant_phase is not None else 0,
+            "total_plant_count": sum(per_phase.values()),
+            "all_phases": per_phase,
         }
 
     def get_plan_position(self, run: PlantingRun, *, tenant_key: str) -> PlanPosition | None:
@@ -2030,9 +2032,9 @@ class PlantingRunService:
     def _position_of(
         self, run: PlantingRun, by_phase: dict[str, list[dict[str, Any]]], *, tenant_key: str
     ) -> PlanPosition | None:
-        if not by_phase:
-            return None
         phase_name = self._leading_phase(run, by_phase)
+        if phase_name is None:
+            return None
         plants = by_phase[phase_name]
         histories = self._phase_repo.get_active_phase_histories([p["_key"] for p in plants]) if self._phase_repo else {}
         starts: list[date] = []
@@ -2059,12 +2061,14 @@ class PlantingRunService:
                 by_phase.setdefault(row["current_phase"], []).append(row)
         return by_phase
 
-    def _leading_phase(self, run: PlantingRun, by_phase: dict[str, list[dict[str, Any]]]) -> str:
-        """The phase most plants are in; on a tie the run's own phase, else the first by name."""
-        most = max(len(rows) for rows in by_phase.values())
-        leading = sorted(name for name, rows in by_phase.items() if len(rows) == most)
-        run_phase = self._resolve_phase(run.current_phase_key) if len(leading) > 1 else None
-        return run_phase.name if run_phase is not None and run_phase.name in leading else leading[0]
+    def _leading_phase(self, run: PlantingRun, by_phase: dict[str, list[dict[str, Any]]]) -> str | None:
+        """The phase of ``run`` by the rule of :func:`leading_phase`; ``None`` when no plant is in a phase."""
+
+        def own_phase() -> str | None:
+            resolved = self._resolve_phase(run.current_phase_key)
+            return resolved.name if resolved is not None else None
+
+        return leading_phase({name: len(rows) for name, rows in by_phase.items()}, own_phase)
 
     def _rest_of(self, run: PlantingRun, by_phase: dict[str, list[dict[str, Any]]]) -> RunRest:
         """The plants the plan does not serve now, by the rule of their care reminders (REQ-004 §4.7, #3450)."""
@@ -2091,7 +2095,7 @@ class PlantingRunService:
                     unfed[row["_key"]] = name
         if not dry and not unfed:
             return RunRest()
-        leading = by_phase[self._leading_phase(run, by_phase)]
+        leading = by_phase.get(self._leading_phase(run, by_phase) or "", [])
         return RunRest(
             dry=dry,
             stops_the_plan=all(row["_key"] in dry for row in leading),

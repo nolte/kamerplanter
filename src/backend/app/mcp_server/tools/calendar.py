@@ -118,5 +118,5 @@ class GetSowingCalendar(ToolBase):
                 },
                 "items": items,
             },
-            links=[ctx.api_link("/calendar/sowing"), ctx.ui_link("/calendar")],
+            links=[ctx.api_link("/calendar/sowing"), ctx.ui_link("/kalender#sowing")],
         )

@@ -92,7 +92,9 @@ Plant info cards are compact cards containing a QR code that links directly to t
 Every printed card contains a QR code. Scanning it with a smartphone camera opens the plant's detail page in Kamerplanter directly. This allows you to look up the plant's current phase, when it was last watered, and which tasks are pending — right in the greenhouse or garden.
 
 !!! note "Note: App access required"
-    The QR code links to a URL in your Kamerplanter instance. Opening it requires an active login in the app on the scanning device.
+    The QR code leads to an address in your Kamerplanter installation. If you are not signed in on your smartphone, you sign in and then land right on the plant. In light mode you do not need to sign in.
+
+The code also names the garden of the plant. If another one of your gardens is selected, Kamerplanter asks whether you want to switch. If you are not a member of the garden, you see “Garden not found”.
 
 ### Single Plant: Print One Info Card
 
@@ -174,6 +176,12 @@ The lower part of the dialog shows a schematic preview of one card with the chos
 ??? question "The QR code does not work. What can I do?"
     First check that you are logged in to Kamerplanter on your smartphone. The URL in the QR code points to your own Kamerplanter instance — if the app is not reachable (e.g. because you are operating on a local network only), the QR code cannot be opened outside that network.
     If you want to scan on the go or from home, your Kamerplanter instance must be publicly reachable or connected via VPN.
+
+??? question "I renamed my garden. Do the old labels still work?"
+    Yes, with one extra step. The address of the garden changes with its name, so Kamerplanter says “Garden not found” when you scan the label. Tap **Open in “…”** to open the plant in the selected garden. If another garden is selected there, first select the right one in the garden switcher. Newly printed labels open the plant directly again.
+
+??? question "Kamerplanter does not find the plant after scanning"
+    The plant was deleted or belongs to another garden. A plant you only marked as removed still opens.
 
 ??? question "Can I add custom fields to the info cards?"
     Currently you can choose from eight predefined fields and use a free short-note text field. Fully user-defined fields are planned for a future release.

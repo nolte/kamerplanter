@@ -87,7 +87,7 @@ These are adjustments to your cultivation and care practices that require no add
 
 Biological agents rely on natural active substances or living organisms:
 
-- **Beneficial insects** (e.g. predatory mites against spider mites, parasitic wasps against fungus gnats) — they also appear in the [Suitable Beneficials](#suitable-beneficials) section below
+- **Beneficial insects** (e.g. predatory mites against spider mites, parasitic wasps against the greenhouse whitefly) — they also appear in the [Suitable Beneficials](#suitable-beneficials) section below
 - **Neem oil** (active ingredient azadirachtin) — inhibits feeding and reproduction; more effective against larvae than adults
 - **Pyrethrin extracts** (from chrysanthemums) — break down quickly, but are also harmful to beneficial insects; do not apply together with a beneficial release
 
@@ -128,7 +128,7 @@ Beneficial insects (or beneficial organisms) are natural predators or parasites 
 !!! warning "No spraying before releasing beneficials"
     Chemical and many biological sprays also kill beneficial organisms. Wait at least 48–72 hours after spraying before releasing beneficials — or choose one approach and stick with it.
 
-The beneficials listed on the detail page are specifically recommended for this pest. Each entry shows:
+The beneficials listed on the detail page are recorded for exactly this pest species, not just for its group. Each entry shows:
 
 | Information | Description |
 |------------|-------------|
@@ -136,6 +136,11 @@ The beneficials listed on the detail page are specifically recommended for this 
 | **Mode of action** | How does it control the pest? (predation, parasitism, competition) |
 | **Operating temperature** | In which temperature range is the beneficial active and able to reproduce? |
 | **Sourcing note** | Beneficial organisms are living creatures you can order from specialist retailers or specialist suppliers — the operator can optionally add sourcing notes here |
+
+!!! note "No beneficial shown?"
+    Then none is recorded for this species. It does not mean that the pest has no natural enemy. Some pairs are left out on purpose: *Encarsia formosa* helps against the greenhouse whitefly, but does not attack the cabbage whitefly, and for the silverleaf whitefly the sources contradict each other. The same goes for ladybirds against the cabbage whitefly.
+
+    Ladybirds, lacewings, hoverflies and predatory mites stand for whole families. When you buy, ask for the species that fits your pest, for example *Cryptolaemus montrouzieri* against the citrus mealybug.
 
 To document a beneficial release, navigate to **Pest Management → Beneficials** and click **Beneficial Released**.
 

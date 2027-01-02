@@ -48,5 +48,5 @@ class ListTasks(ToolBase):
         return self._response(
             summary=f"{total} tasks{status_note} ({len(tasks)} returned).",
             data=data,
-            links=[ctx.api_link("/tasks"), ctx.ui_link("/tasks")],
+            links=[ctx.api_link("/tasks"), ctx.ui_link("/aufgaben/queue")],
         )

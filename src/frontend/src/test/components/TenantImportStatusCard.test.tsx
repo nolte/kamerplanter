@@ -449,6 +449,104 @@ describe('TenantImportStatusCard (REQ-056 §8.4, #2138)', () => {
     expect(advice[2]).toContain('mit genau diesem Namen');
   });
 
+  describe('links of the past that stay empty (#3510)', () => {
+    const emptied: Partial<TenantImport> = {
+      emptied_catalogue_entries: [
+        {
+          catalogue: 'nutrient_plans',
+          name: 'Coco',
+          reason: 'missing',
+          named: true,
+          affected_records: 1200,
+        },
+        {
+          catalogue: 'task_templates',
+          name: '4821',
+          reason: 'missing',
+          named: false,
+          affected_records: 1,
+        },
+      ],
+      emptied_catalogue_entries_total: 2,
+      emptied_records: 1201,
+    };
+
+    it('says before the start which entries are missing and how many records lose the link', async () => {
+      getImport.mockResolvedValue(record({ status: 'awaiting_start', ...emptied }));
+      renderCard({ children: () => <div data-testid="start-form" /> });
+
+      const note = await screen.findByTestId('tenant-import-emptied-links');
+      expect(note).toHaveTextContent('1.201 Datensätze aus der Vergangenheit');
+      expect(note).toHaveTextContent('behalten alles außer der Verknüpfung');
+      expect(
+        within(note)
+          .getAllByRole('listitem')
+          .map((entry) => entry.textContent),
+      ).toEqual([
+        'Nährstoffplan „Coco“ · 1.200 Datensätze betroffen',
+        'Aufgabenvorlage: 1 Eintrag ohne Namen · 1 Datensatz betroffen',
+      ]);
+      expect(note).toHaveTextContent('starte noch nicht');
+      expect(note).not.toHaveTextContent('4821');
+      // The note stands above everything that leads to the start.
+      expect(
+        note.compareDocumentPosition(screen.getByTestId('start-form')) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    });
+
+    it('says after the import what was left empty, without the advice to wait', async () => {
+      getImport.mockResolvedValue(
+        record({ status: 'completed', ...emptied, emptied_catalogue_entries_total: 250 }),
+      );
+      renderCard();
+
+      const note = await screen.findByTestId('tenant-import-emptied-links');
+      expect(note).toHaveTextContent('1.201 Datensätze aus der Vergangenheit wurden vollständig');
+      expect(note).toHaveTextContent('Die Liste nennt 2 von 250 Einträgen.');
+      expect(note).not.toHaveTextContent('starte noch nicht');
+    });
+
+    it('does not advise to wait for links that are dead in the source as well', async () => {
+      getImport.mockResolvedValue(
+        record({
+          status: 'awaiting_start',
+          emptied_catalogue_entries: emptied.emptied_catalogue_entries?.filter(
+            ({ named }) => !named,
+          ),
+          emptied_catalogue_entries_total: 1,
+          emptied_records: 1,
+        }),
+      );
+      renderCard({ children: () => <div data-testid="start-form" /> });
+
+      const note = await screen.findByTestId('tenant-import-emptied-links');
+      expect(note).toHaveTextContent('1 Eintrag ohne Namen');
+      expect(note).not.toHaveTextContent('starte noch nicht');
+    });
+
+    it.each<[string, Partial<TenantImport>]>([
+      ['a record from before the count', {}],
+      [
+        'the last start refused catalogue entries the pre-check had not',
+        {
+          ...emptied,
+          failure_reason: 'IMPORT_MISSING_CATALOG_ENTRIES',
+          catalogue_refusals: [
+            { catalogue: 'nutrient_plans', name: 'Coco', reason: 'missing', named: true },
+          ],
+        },
+      ],
+      ['nothing was emptied', { emptied_catalogue_entries: [], emptied_records: 0 }],
+    ])('stays silent: %s', async (_case, fields) => {
+      getImport.mockResolvedValue(record({ status: 'awaiting_start', ...fields }));
+      renderCard({ children: () => <div data-testid="start-form" /> });
+
+      await screen.findByTestId('start-form');
+      expect(screen.queryByTestId('tenant-import-emptied-links')).not.toBeInTheDocument();
+    });
+  });
+
   it.each([
     ['pests', 'Lege fehlende Einträge mit genau diesem Namen'],
     ['activities', 'Lege fehlende Einträge mit genau diesem Namen'],
@@ -458,8 +556,8 @@ describe('TenantImportStatusCard (REQ-056 §8.4, #2138)', () => {
     ['species', 'Aktualisiere diese Installation'],
     ['fertilizers', 'Aktualisiere diese Installation'],
     ['starter_kits', 'Aktualisiere diese Installation'],
-    ['task_templates', 'lösche dann nichts'],
-    ['workflow_templates', 'lösche dann nichts'],
+    ['task_templates', 'Lösche nichts, was erledigt ist'],
+    ['workflow_templates', 'Lösche nichts, was erledigt ist'],
     ['nutrient_plans', 'klone dort den Plan'],
   ])('asks to create a missing entry only where that helps: %s (F-57)', async (catalogue, text) => {
     getImport.mockResolvedValue(

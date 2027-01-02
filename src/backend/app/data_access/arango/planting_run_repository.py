@@ -20,7 +20,7 @@ from app.data_access.arango.tenant_ownership import verify_entities_ownership
 from app.data_access.arango.transactions import StreamTransaction, lock_timeout_as_conflict, stream_transaction
 from app.domain.interfaces.planting_run_repository import IPlantingRunRepository
 from app.domain.models.phase import PhaseHistory
-from app.domain.models.planting_run import PlantDraft, PlantingRun, PlantingRunEntry, RunMembership
+from app.domain.models.planting_run import PlantDraft, PlantingRun, PlantingRunEntry, RunMembership, RunPhaseCounts
 
 #: A run's stored plan, read under the run's own tenant (own or global) - the system-context schedule reads carry no
 #: caller tenant, and a run written before #950/#2107 may name another tenant's private plan (#3293).
@@ -657,28 +657,30 @@ class ArangoPlantingRunRepository(BaseArangoRepository[PlantingRun], IPlantingRu
         cursor = self._db.aql.execute(query, bind_vars={"tenant_key": tenant_key})
         return list(cursor)
 
-    def get_batch_phase_summaries(self, run_keys: list[str]) -> dict[str, list[dict]]:
+    def get_batch_phase_summaries(self, run_keys: list[str]) -> dict[str, RunPhaseCounts]:
         if not run_keys:
             return {}
         query = f"""
-        FOR run_key IN @run_keys
-          LET run_id = CONCAT('{col.PLANTING_RUNS}/', run_key)
+        FOR run IN {col.PLANTING_RUNS}
+          FILTER run._key IN @run_keys
           LET phases = (
             FOR e IN {col.RUN_CONTAINS}
-              FILTER e._from == run_id AND e.detached_at == null
+              FILTER e._from == run._id AND e.detached_at == null
               LET plant = DOCUMENT(e._to)
-              FILTER plant != null AND plant.removed_on == null
+              // An edge is no proof of ownership: a legacy one can lead to another tenant's plant.
+              FILTER plant != null AND plant.tenant_key == run.tenant_key AND plant.removed_on == null
               LET phase_name = {phase_name_of("plant")}
+              FILTER phase_name != ''
               COLLECT phase = phase_name WITH COUNT INTO cnt
-              RETURN {{ phase: phase, cnt: cnt }}
+              RETURN [phase, cnt]
           )
-          RETURN {{ run_key: run_key, phases: phases }}
+          RETURN {{ run_key: run._key, own_phase: {phase_name_of("run")}, phases: phases }}
         """
         cursor = self._db.aql.execute(query, bind_vars={"run_keys": run_keys})
-        result: dict[str, list[dict]] = {}
-        for row in cursor:
-            result[row["run_key"]] = row["phases"]
-        return result
+        return {
+            row["run_key"]: RunPhaseCounts(own_phase=row["own_phase"] or None, plants_per_phase=dict(row["phases"]))
+            for row in cursor
+        }
 
     def get_plant_keys_with_active_schedule(self, run_keys: Sequence[str]) -> set[str]:
         """The attached plants of those of ``run_keys`` that are active and follow a plan with a watering schedule."""

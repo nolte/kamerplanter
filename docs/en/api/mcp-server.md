@@ -181,7 +181,7 @@ Because the role applies per garden, the same key can write in your own garden a
 ## Tool Catalog (current state)
 
 !!! note "Partially available: tool scope"
-    74 tools are implemented, which covers reading fairly thoroughly, plus the five diary-analysis tools (see [Diary Analysis: External Agents](#diary-analysis-external-agents)) and the eight tools of the growth-phase layer (see [Growth Phases and Lifecycle](#growth-phases-and-lifecycle)). For the remaining **writing**, gaps remain: setup macros for apartment/growbox/outdoor garden, bulk plant creation, changing and deleting sites and locations, and writing back a harvest (`record_harvest`) or an applied treatment (`apply_treatment`). Expansion is a documented follow-up.
+    76 tools are implemented, which covers reading fairly thoroughly, plus the five diary-analysis tools (see [Diary Analysis: External Agents](#diary-analysis-external-agents)) and the eight tools of the growth-phase layer (see [Growth Phases and Lifecycle](#growth-phases-and-lifecycle)). For the remaining **writing**, gaps remain: setup macros for apartment/growbox/outdoor garden, bulk plant creation, changing and deleting sites and locations, and writing back a harvest (`record_harvest`) or an applied treatment (`apply_treatment`). Expansion is a documented follow-up.
 
 !!! info "New: what an analysis agent can write back"
     Five tools were added that externally operated analysis agents needed. Each one ships paired with the read tool that finds its result again — a write no read tool surfaces afterwards counts as a defect here:
@@ -224,7 +224,7 @@ Because the role applies per garden, the same key can write in your own garden a
 | `list_substrate_batches` / `get_substrate_batch` | A substrate's mixed batches with their pH/EC history and cycle count. This is what makes a plant's `substrate_batch_key` resolvable |
 | `check_batch_reusability` | Whether *this* batch may be reused — a decision from its own history, not a catalogue fact — and which treatments it needs first |
 | `set_plant_substrate` | Set a plant's substrate and/or batch **without touching any other field**. The only previous path was the full-replacement `PUT`, which erased the location, cultivar, name and — with some irony — the batch reference itself |
-| `get_location` | A location's own properties — type, climate zone, frost exposure. `list_plants_at_location` returns the plants and never the location, and whether a bed is frost-exposed decides which medium belongs there |
+| `get_location` | A location's own properties — type, area, light, frost exposure; the hardiness zone and the frost dates belong to the site above it (`get_site`). `list_plants_at_location` returns the plants and never the location, and whether a bed is frost-exposed decides which medium belongs there |
 | `list_overwintering_profiles` | Overwintering profiles: protection method, storage conditions, timing |
 | `list_starter_kits` | Starter kits for getting going; a kit without a toxicity warning is not an all-clear |
 | `list_phase_definitions` | Growth-phase definitions behind the lifecycle logic — the individual building blocks, not the sequences |
@@ -234,6 +234,8 @@ Because the role applies per garden, the same key can write in your own garden a
 | `get_species_lifecycle` | A species' lifecycle: annual or perennial, whether it dies after flowering (monocarpic) or flowers again (polycarpic), life expectancy, dormancy requirement |
 | `get_plant_phase_status` | A plant's phase state: days in phase, next phase, cycle number, whether a harvest is scheduled — plus a `phase_state` that tells "never started", "stuck in an unresolvable phase", "between cycles" and "running" apart |
 | `get_plant_phase_history` | A plant's phase history with the reason, date and actual duration of each transition |
+| `list_sites` | List your sites (apartment, garden, greenhouse …) with key, name and type — including those without plants. Paged with `offset`/`limit` (at most 100); the answer names the total (`total`) |
+| `get_site` | Read one site: type, timezone, area, hardiness zone and frost dates with their origin, Ice Saints date and water profile. What is not stored is `null` (see [Reading a site](#reading-a-site)). A site of another garden counts as not found |
 | `list_hardiness_zones` | Hardiness zones with their temperature ranges |
 | `search_glossary` | Look up domain terms from the glossary (VPD, EC, safety interval …) |
 | `search_plant_knowledge` | Search the knowledge base (RAG) — returns **citable** source references with a score, so a rationale can name where it came from. Tenant-independent; only the query itself leaves the instance |
@@ -249,6 +251,19 @@ Because the role applies per garden, the same key can write in your own garden a
 | `list_pending_diary_analyses` | Work queue of diary entries marked for AI analysis — no free text, no images (see [Diary Analysis: External Agents](#diary-analysis-external-agents)) |
 | `get_diary_entry` | One diary entry with its plant context, without image data |
 | `get_diary_entry_photos` | A diary entry's photos as image content blocks — the only tool in the palette that returns anything other than text |
+
+### Reading a site {#reading-a-site}
+
+`get_site` tells what you entered apart from what nobody entered:
+
+- **`null` means: not stored.** An agent should then ask instead of assuming a value. This also covers an area of `0` and tap water values of `0` (EC, alkalinity, general hardness, calcium, magnesium, chlorine, chloramine): Kamerplanter stores `0` when the field was left empty.
+- **`is_form_preset: true`** on a water profile means EC and pH are still the values the form starts with. Most likely nobody measured them, even if you entered other values beside them.
+- **`timezone_is_default: true`** means the timezone is `UTC`, as on every new site.
+- **Not marked** are the type `indoor` and "no RO system" (`has_ro_system: false`). These are presets of the form as well, which perhaps nobody chose on purpose.
+- **Frost dates** count by month and day. Their origin is `manual` (entered), `zone` (reference value of the hardiness zone) or `null` (unknown).
+
+!!! info "Where you live stays in Kamerplanter"
+    `get_site` does not return your coordinates, only whether they are set (`has_coordinates`). The free text of the climate zone, the source note of the tap water, the weather sources and the garden plan are missing from the answer as well. The agent does see the site's **name**: do not put your address in it.
 
 ### Write tools (`mcp.write`)
 
@@ -392,13 +407,22 @@ Every tool returns a compact, LLM-friendly JSON payload with three mandatory fie
   "summary": "3 plants need watering today.",
   "data": { "count": 3, "items": [ /* ... */ ] },
   "links": [
-    { "type": "ui", "url": "/t/home/care" },
-    { "type": "api", "url": "/api/v1/t/home/care/dashboard" }
+    { "type": "ui", "url": "/t/home/aufgaben/queue", "tenant": "home" },
+    { "type": "api", "url": "/api/v1/t/home/care-reminders/dashboard" }
   ]
 }
 ```
 
-`summary` is a one-sentence recap for the LLM, `data` is the structured result, `links` point the end user at the relevant place in the UI or the REST API.
+`summary` is a one-sentence recap for the LLM, `data` is the structured result, `links` point at the relevant place in the web interface (`ui`) or the REST API (`api`). If there is no matching page or route, the link is missing.
+
+The addresses are relative: put the address of your installation in front, for example `https://kamerplanter.example.org/t/home/aufgaben/queue`.
+
+!!! note "Several gardens"
+    A `ui` link names the garden in its address (`/t/<garden>/…`). If another one of your gardens is selected, Kamerplanter asks whether you want to switch and then opens the page. The `tenant` field names the same garden once more for programs.
+
+    If an `api` link has the field `tenant`, the garden is not part of the address. Send it in the header then: `X-Active-Tenant: <tenant>`.
+
+If the page belongs to a hidden module, for example planting runs or fertilization, you see the hint about the hidden module instead of the record.
 
 ## Dry Run and Idempotency
 
@@ -416,7 +440,7 @@ A replayed response is recognizable by `"idempotent_replay": true`:
   "dry_run": false,
   "idempotency_key": "confirm-2026-07-12-001",
   "idempotent_replay": true,
-  "links": [{ "type": "ui", "url": "/t/home/care" }]
+  "links": [{ "type": "ui", "url": "/t/home/pflanzen/plant-instances/p-42#timeline", "tenant": "home" }]
 }
 ```
 

@@ -47,7 +47,7 @@ class GetDueCareTasks(ToolBase):
         return self._response(
             summary=f"{len(selected)} care reminders match '{args.urgency}'.",
             data=data,
-            links=[ctx.api_link("/care/dashboard"), ctx.ui_link("/care")],
+            links=[ctx.api_link("/care-reminders/dashboard"), ctx.ui_link("/aufgaben/queue")],
         )
 
 
@@ -90,5 +90,5 @@ class ConfirmCareTask(WriteToolBase):
                 "reminder_type": args.reminder_type,
                 "confirmation_key": getattr(confirmation, "key", None),
             },
-            links=[ctx.ui_link("/care")],
+            links=[ctx.ui_link(f"/pflanzen/plant-instances/{plant.key}#timeline")],
         )

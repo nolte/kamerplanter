@@ -51,7 +51,7 @@ Once Kiosk Mode is active, the permanent **Home** button always takes you back t
 | **Report problem** | Opens photo-based pest/problem detection |
 
 !!! note "No QR scanner"
-    The **Identify plant** tile recognises a plant from a photo — it does not read QR codes. Open QR labels with your device's camera app.
+    The **Identify plant** tile recognises a plant from a photo — it does not read QR codes. Open QR labels with your device's camera app. If the label belongs to another garden, kiosk mode does not switch to it; leave kiosk mode first.
 
 ### Current Status
 

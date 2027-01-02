@@ -9,6 +9,8 @@ interface TenantState {
   activeTenant: TenantWithRole | null;
   myTenants: TenantWithRole[];
   isLoading: boolean;
+  /** `myTenants` was answered: an empty list means "no garden", not "not asked yet". */
+  loaded: boolean;
   error: string | null;
 }
 
@@ -27,6 +29,7 @@ const initialState: TenantState = {
   activeTenant: null,
   myTenants: [],
   isLoading: false,
+  loaded: false,
   error: null,
 };
 
@@ -107,6 +110,7 @@ const tenantSlice = createSlice({
     clearTenants(state) {
       state.activeTenant = null;
       state.myTenants = [];
+      state.loaded = false;
       setActiveTenantSlug(null);
       try {
         localStorage.removeItem(ACTIVE_TENANT_KEY);
@@ -123,6 +127,7 @@ const tenantSlice = createSlice({
       })
       .addCase(loadMyTenants.fulfilled, (state, action) => {
         state.isLoading = false;
+        state.loaded = true;
         state.myTenants = action.payload;
         // Restore persisted tenant or default to first
         const persistedSlug = loadPersistedSlug();

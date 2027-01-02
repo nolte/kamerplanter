@@ -318,7 +318,7 @@ class ListSpeciesByPhaseSequence(ToolBase):
                 "total": len(species),
                 "items": [_bound_species_item(row) for row in page],
             },
-            links=[ctx.global_link(f"/phase-sequences/{sequence.key}/species")],
+            links=[ctx.global_link(f"/phase-sequences/{sequence.key}/species", tenant=args.tenant)],
         )
 
 
@@ -426,8 +426,8 @@ class GetPlantPhaseStatus(ToolBase):
             summary=_phase_state_summary(plant, data),
             data=data,
             links=[
-                ctx.api_link(f"/plant-instances/{plant.key}/phases/current"),
-                ctx.ui_link(f"/plants/{plant.key}"),
+                ctx.global_link(f"/plant-instances/{plant.key}/phases/current"),
+                ctx.ui_link(f"/pflanzen/plant-instances/{plant.key}#phases"),
             ],
         )
 
@@ -523,7 +523,10 @@ class GetPlantPhaseHistory(ToolBase):
                 "total": len(ordered),
                 "items": items,
             },
-            links=[ctx.api_link(f"/plant-instances/{plant.key}/phases/history")],
+            links=[
+                ctx.global_link(f"/plant-instances/{plant.key}/phases/history"),
+                ctx.ui_link(f"/pflanzen/plant-instances/{plant.key}#phases"),
+            ],
         )
 
 
@@ -595,8 +598,8 @@ class TransitionPlantPhase(WriteToolBase):
             links=[
                 # get_plant_phase_status is the read tool that surfaces this write
                 # again (§4.1 addressability).
-                ctx.api_link(f"/plant-instances/{plant.key}/phases/current"),
-                ctx.ui_link(f"/plants/{plant.key}"),
+                ctx.global_link(f"/plant-instances/{plant.key}/phases/current"),
+                ctx.ui_link(f"/pflanzen/plant-instances/{plant.key}#phases"),
             ],
         )
 

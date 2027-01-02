@@ -10,6 +10,7 @@ from __future__ import annotations
 from datetime import date
 from typing import Any
 
+from app.common.enums import WEATHER_RELEVANT_SITE_TYPES
 from app.domain.models.hardiness_zone import HardinessZone
 from app.domain.models.site import Site
 
@@ -39,6 +40,17 @@ def zone_reference_date(field: str, zone_doc: HardinessZone | None, year: int) -
     return date(year, month, day)
 
 
+def takes_zone_dates(site: Site) -> bool:
+    """Whether an unset frost date of *site* is filled from its zone (REQ-015-A §4, #3517).
+
+    The reference values are those of the open garden on the northern hemisphere. A site inside (flat, windowsill, grow
+    tent) hides its frost dates in the form, so a filled one would move its sowing calendar unseen. A greenhouse shows
+    them and takes them, as the zone derivation always did.
+    """
+    southern = site.gps_coordinates is not None and site.gps_coordinates[0] < 0
+    return site.type in WEATHER_RELEVANT_SITE_TYPES and not southern
+
+
 def is_zone_value(site: Site, field: str, zone_doc: HardinessZone | None) -> bool:
     """Whether the stored date is the untouched reference value of *zone_doc*, the site's zone so far.
 
@@ -55,14 +67,17 @@ def is_zone_value(site: Site, field: str, zone_doc: HardinessZone | None) -> boo
 def zone_frost_updates(
     site: Site, zone_doc: HardinessZone | None, year: int, *, previous_zone_doc: HardinessZone | None
 ) -> dict[str, Any]:
-    """The frost dates a zone resolution writes: only unset ones and those a zone filled before.
+    """The frost dates a zone resolution writes: those a zone filled before, and unset ones of a site that takes them.
 
     A date a member entered, and one of unknown origin, is never in the result. Neither is a ``zone`` date that is
     not the reference value of the site's zone so far (*previous_zone_doc*), see :func:`is_zone_value`.
     """
     updates: dict[str, Any] = {}
     for field, source_field in SOURCE_FIELDS.items():
-        if getattr(site, field) is not None and not is_zone_value(site, field, previous_zone_doc):
+        if getattr(site, field) is None:
+            if not takes_zone_dates(site):
+                continue
+        elif not is_zone_value(site, field, previous_zone_doc):
             continue
         reference = zone_reference_date(field, zone_doc, year)
         if reference is not None:

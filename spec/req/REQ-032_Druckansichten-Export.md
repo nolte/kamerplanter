@@ -7,13 +7,14 @@ Kategorie: Ausgabe & Dokumentation
 Fokus: Beides
 Technologie: Python, FastAPI, React, TypeScript, MUI, WeasyPrint/ReportLab
 Status: Entwurf
-Version: 1.2 (§2.5 Gartenplan-Grundriss aus REQ-053, SVG/PDF-Härtung)
+Version: 1.3 (§2.7.1 Adresse des Etiketts in der Oberfläche)
 ```
 
 ### Changelog
 
 | Version | Datum | Änderungen |
 |---------|-------|-----------|
+| 1.3 | 2027-01-02 | **#3518:** Die gedruckte Adresse `/t/{slug}/plants/{key}` hatte keine Route in der Oberfläche, jeder QR-Code endete auf „Seite nicht gefunden“. Neu §2.7.1: Die Oberfläche nimmt Adressen unter `/t/{slug}/` an, wählt den Garten und öffnet die Seite. Die gedruckte Adresse bleibt unverändert, damit alte und neue Etiketten gleich funktionieren. |
 | 1.2 (Nachtrag #2542) | 2026-10-30 | **SVG-Download-CSP verschärft (REQ-053 GP-NFR-052 (e), #2542):** `Content-Security-Policy: default-src 'none'` statt `default-src 'none'; style-src 'unsafe-inline'` — das serverseitige SVG trägt weder `style`-Element noch `style`-Attribut. |
 | 1.2 | 2026-10-15 | **REQ-053 v1.4 (Anhang A Issue 41/67):** §2.5 „visueller Grundriss" verweist auf die serverseitige Plan-Darstellung aus REQ-053 — `GET /sites/{key}/plan/render.svg` (GP-API-006) und `GET /print/garden-plan/{site_key}` (GP-API-007, REQ-032-Muster, `paper=a4\|a3`, `scale`, `layers`, `locale`). Neuer `PrintTemplateType.GARDEN_PLAN` (§4.1) und API-Zeile (§5). §8: SVG/PDF-Härtung nach REQ-053 GP-NFR-052 — restriktiver WeasyPrint-`url_fetcher` (nur `data:` und Template-Pfade), Jinja-Autoescape, SVG-Allowlist — gilt für **alle** `/print/*`-Endpunkte; der heutige `PrintEngine` ruft `HTML()` ohne `url_fetcher` auf (SSRF/Local-File-Read, eigenes Issue 6d). |
 | 1.1 | — | Pflanzen-Infokarten mit QR-Code (§2.7, `/print/plant-labels`, `PlantLabelDialog`). |
@@ -154,6 +155,27 @@ Dokumentation: Bedienung in `docs/de/user-guide/garden-plan.md` (Abschnitt „Pl
 - URL zur PlantInstance: `{app_base_url}/t/{tenant_slug}/plants/{plant_key}`
 - Alternativ zur Species (bei Steckbrief ohne konkrete Pflanze): `{app_base_url}/species/{species_key}`
 - Die `app_base_url` wird aus der Backend-Konfiguration gelesen (Umgebungsvariable `APP_BASE_URL`)
+- Die Adresse der PlantInstance ändert sich nicht mehr: Gedruckte Etiketten lassen sich nicht nachziehen. Ein Test vergleicht sie mit den Routen der Oberfläche.
+
+#### 2.7.1 Adressen mit Garten in der Oberfläche (#3518)
+
+Die Seiten der Oberfläche nennen den Garten nicht in der Adresse, er wird in der Gartenauswahl gewählt. Für Links von außen (Etiketten, Werkzeuge des MCP-Servers, REQ-033 §2.6) gibt es die Route `/t/{slug}/{pfad}`:
+
+- `/t/{slug}/plants/{key}` öffnet die Detailseite der Pflanze. Jeder andere Pfad führt auf denselben Pfad ohne `/t/{slug}`. Query und Fragment bleiben erhalten.
+- Gefolgt wird nur Pfaden der App. Ein anderer Host, ein Backslash oder ein zweiter Garten in der Adresse (`/t/a/t/b`) ergibt „Seite nicht gefunden“.
+
+| Lage | Verhalten |
+|------|-----------|
+| Garten ist gewählt | Weiterleitung ohne Rückfrage und ohne eigenen Eintrag im Browser-Verlauf |
+| Anderer Garten der Person | Ein Dialog nennt den Garten und fragt. Nach der Bestätigung läuft derselbe Wechsel wie in der Gartenauswahl. Danach lädt die Adresse neu und wird noch einmal geprüft; erst wenn der Garten wirklich gewählt ist, öffnet sich das Ziel. Behält der Browser die Wahl nicht (gesperrter Speicher), erscheint eine Meldung statt einer neuen Frage. Abbrechen behält den Garten und führt zum Dashboard. |
+| Kein Mitglied, oder Garten unbekannt | In beiden Fällen dieselbe Meldung. Die Oberfläche kennt nur die eigenen Gärten der Person und fragt den Server nicht nach anderen. |
+| Nicht angemeldet | Anmeldung, danach zurück zur Adresse (UI-NFR-014 R-009/R-010) |
+| Light-Modus (REQ-027) | Öffnet direkt, gleich welchen Garten die Adresse nennt |
+| Kiosk-Modus (UI-NFR-019), anderer Garten | Kein Wechsel, sondern ein Hinweis: Die Kiosk-Oberfläche hat keine Gartenauswahl für den Rückweg. |
+
+- **Ungespeicherte Eingaben:** Führt der Link aus der App heraus von einem Formular weg, fragt zuerst der Schutz vor ungespeicherten Änderungen.
+- **Umbenannter Garten:** Der Slug folgt dem Namen (REQ-024). Ältere Etiketten nennen den alten Slug und ergeben die Meldung für einen unbekannten Garten. Sie bietet an, den Eintrag im gerade gewählten Garten zu öffnen; so bleibt das Etikett nutzbar. Vergibt später ein anderer Garten der Person denselben Slug, fragt der Dialog nach diesem Garten, und die Pflanze wird dort nicht gefunden.
+- **Entfernte oder gelöschte Pflanze:** Eine entfernte Pflanze (`removed_on`) bleibt lesbar. Gibt es die Pflanze in dem Garten nicht (gelöscht oder in einem anderen Garten), zeigt die Detailseite die Meldung, dass sie nicht gefunden wurde.
 
 ### 2.8 Kalender-Übersicht (REQ-015)
 

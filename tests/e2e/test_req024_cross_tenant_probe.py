@@ -35,8 +35,9 @@ profiles that run it are ``full`` and ``full-mobile``.
 
 Routes
 ------
-The test cases write the deep link as ``/t/garten-anna/pflanzen/...``. The SPA's
-routes carry no tenant segment: the active tenant comes from the session
+The test cases write the deep link as ``/t/garten-anna/pflanzen/...``, which passes
+on to ``/pflanzen/...`` once that garden is selected (#3518). The pages themselves
+carry no tenant segment: the active tenant comes from the session
 (``kp_active_tenant_slug``), and the API call underneath is
 ``/api/v1/t/<Annas slug>/...``. Opening ``/pflanzen/plant-instances/<key>`` while
 signed in as Anna is therefore exactly the "foreign key in my own tenant" request

@@ -190,6 +190,14 @@ async def _collect(stream: AsyncIterator[bytes]) -> bytes:
     return bytes(out)
 
 
+def _diary_ui_link(ctx: ToolContext, plant_key: str) -> dict[str, str]:
+    """The diary tab of the plant, or the garden's diary for an entry of a bed or a run."""
+
+    if plant_key:
+        return ctx.ui_link(f"/pflanzen/plant-instances/{plant_key}#diary")
+    return ctx.ui_link("/tagebuch")
+
+
 # ── Plant context resolution ──────────────────────────────────────────────────
 def _load_plant(ctx: ToolContext, plant_key: str) -> Any | None:
     """Load the entry's plant inside the acting tenant, or ``None``.
@@ -364,7 +372,7 @@ class ListPendingDiaryAnalyses(ToolBase):
         return self._response(
             summary=f"{total} diary entries are waiting for analysis ({len(items)} returned).",
             data={"entries": items, "total": total},
-            links=[ctx.ui_link("/diary")],
+            links=[ctx.ui_link("/tagebuch")],
         )
 
 
@@ -417,7 +425,7 @@ class ClaimDiaryAnalysis(WriteToolBase):
                 "lease_expires_at": _iso_z(claim.lease_expires_at),
                 "photo_count": claim.photo_count,
             },
-            links=[ctx.ui_link("/diary")],
+            links=[ctx.ui_link("/tagebuch")],
         )
 
 
@@ -523,7 +531,7 @@ class GetDiaryEntry(ToolBase):
         return self._response(
             summary=f"Diary entry '{title}' ({entry.entry_type}, {len(entry.photo_refs)} photos).",
             data=data,
-            links=[ctx.ui_link(f"/plants/{entry.plant_key}#diary")],
+            links=[_diary_ui_link(ctx, entry.plant_key)],
         )
 
 
@@ -608,7 +616,7 @@ class GetDiaryEntryPhotos(ToolBase):
                 "photos": photos,
                 "pending": pending,
             },
-            links=[ctx.ui_link(f"/plants/{entry.plant_key}#diary")],
+            links=[_diary_ui_link(ctx, entry.plant_key)],
         )
 
 
@@ -931,7 +939,7 @@ class SubmitDiaryAnalysis(WriteToolBase):
         return self._response(
             summary=f"Recorded a '{updated.analysis_state}' analysis for diary entry '{updated.key}'.",
             data=data,
-            links=[ctx.ui_link(f"/plants/{updated.plant_key}#diary")],
+            links=[_diary_ui_link(ctx, updated.plant_key)],
         )
 
 
@@ -1085,7 +1093,7 @@ class AddPlantDiaryEntry(WriteToolBase):
             },
             links=[
                 ctx.api_link(f"/plant-instances/{created.plant_key}/diary"),
-                ctx.ui_link("/tagebuch"),
+                _diary_ui_link(ctx, created.plant_key),
             ],
         )
 

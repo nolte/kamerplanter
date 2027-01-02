@@ -270,8 +270,8 @@ _DECIDED: dict[str, dict[str, _Decision]] = {
         **{
             field: _Decision(
                 _Verdict.KEPT,
-                "The route takes them from the stored site unless the body sets a manual hardiness_zone, "
-                "which replaces the derived provenance on purpose (REQ-039).",
+                "SiteService.update_site takes them from the stored site (edited_zone) unless the body chooses "
+                "or clears the zone, which replaces the derived provenance on purpose (REQ-039 §2, #3517).",
             )
             for field in ("hardiness_zone_resolved_at", "hardiness_zone_source", "mean_annual_minimum_c")
         },
