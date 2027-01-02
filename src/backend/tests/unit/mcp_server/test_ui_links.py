@@ -24,7 +24,7 @@ from app.mcp_server.registry import load_tools
 
 _HOME = McpTenantMembership(tenant_key="t-1", tenant_slug="home", tenant_name="Home", role=TenantRole.LEAD)
 _CLUB = McpTenantMembership(tenant_key="t-2", tenant_slug="club", tenant_name="Club", role=TenantRole.LEAD)
-_PLANT = "/pflanzen/plant-instances/p-1"
+_PLANT = "/t/home/pflanzen/plant-instances/p-1"
 
 
 def _ctx(membership: McpTenantMembership = _HOME, **services: Any) -> ToolContext:
@@ -53,13 +53,13 @@ _CASES: dict[str, tuple[str, dict[str, Any], dict[str, Any], str]] = {
         "create_site",
         {"name": "Garten"},
         {"site_service": _returning(create_site=_record("s-1"))},
-        "/standorte/sites/s-1",
+        "/t/home/standorte/sites/s-1",
     ),
     "a location opens its own page, not its site": (
         "get_location",
         {"location_key": "l-1"},
         {"site_service": _returning(get_location=_record("l-1", site_key="s-1"))},
-        "/standorte/locations/l-1",
+        "/t/home/standorte/locations/l-1",
     ),
     "an archived plant opens its page": (
         "archive_plant",
@@ -120,7 +120,7 @@ async def test_the_link_opens_the_record_the_answer_is_about(case: str) -> None:
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
     ("anchor", "expected"),
-    [({"plant_key": "p-1"}, f"{_PLANT}#diary"), ({"location_key": "l-1"}, "/tagebuch")],
+    [({"plant_key": "p-1"}, f"{_PLANT}#diary"), ({"location_key": "l-1"}, "/t/home/tagebuch")],
 )
 async def test_an_entry_without_a_plant_opens_the_diary_of_the_garden(anchor: dict[str, str], expected: str) -> None:
     tool = load_tools().get("get_diary_entry")
@@ -184,11 +184,12 @@ def test_a_catalogue_link_names_the_garden_the_call_named(named: str) -> None:
 
 
 @pytest.mark.parametrize("membership", [_HOME, _CLUB], ids=["home", "club"])
-def test_a_ui_link_names_the_garden_it_acts_in_beside_the_address(membership: McpTenantMembership) -> None:
-    """The interface has no route below ``/t/``; the garden is a field the agent can pass on."""
+def test_a_ui_link_names_the_garden_it_acts_in(membership: McpTenantMembership) -> None:
+    """In the address, where the interface reads it (#3518), and as a field for the agent."""
     ctx = _ctx(membership)
 
-    assert ctx.ui_link("/kalender") == {"type": "ui", "url": "/kalender", "tenant": membership.tenant_slug}
+    slug = membership.tenant_slug
+    assert ctx.ui_link("/kalender") == {"type": "ui", "url": f"/t/{slug}/kalender", "tenant": slug}
 
 
 def test_the_payload_of_an_api_link_keeps_its_shape() -> None:
@@ -196,7 +197,7 @@ def test_the_payload_of_an_api_link_keeps_its_shape() -> None:
     payload = ToolBase._response("s", links=[ctx.ui_link("/kalender"), ctx.api_link("/tasks")]).to_payload()
 
     assert payload["links"] == [
-        {"type": "ui", "url": "/kalender", "tenant": "home"},
+        {"type": "ui", "url": "/t/home/kalender", "tenant": "home"},
         {"type": "api", "url": "/api/v1/t/home/tasks"},
     ]
 

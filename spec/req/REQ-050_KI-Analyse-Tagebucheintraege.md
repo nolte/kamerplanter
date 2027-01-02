@@ -19,7 +19,7 @@ Wird benötigt von: REQ-051 (Analyse-Anzeige im Tagebuch)
 
 | Version | Datum | Änderung |
 |---------|-------|----------|
-| 1.7 | 2027-01-02 | Beispielantwort in §4.0: der `ui`-Link nennt eine Seite der Oberfläche und den Garten im Feld `tenant` (REQ-033 v1.16 §2.6, #3516). |
+| 1.7 | 2027-01-02 | Beispielantwort in §4.0: der `ui`-Link nennt eine Seite der Oberfläche und den Garten in der Adresse und im Feld `tenant` (REQ-033 v1.16 §2.6, #3516, #3518). |
 | 1.6 | 2026-08-22 | **Nachforderung (§2.6).** Der häufigste Grund für einen schwachen Befund ist ein fehlendes Bild, und der Agent ist die einzige Partei im Ablauf, die weiß, welches — bis hierher konnte er es niemandem sagen. Eine Nachforderung ist die **Bitte** um bestimmte Motive, gestellt als Teil des Ergebnisses: sie markiert den Eintrag **nicht** neu, sodass §2.1 („Markieren ist immer eine Nutzerhandlung") und die Einwilligungsprüfung nach §7.1 unangetastet bleiben. Höchstens fünf Motive (die Fotogrenze eines Eintrags, REQ-013), höchstens eine offene je Eintrag (ein neuer Lauf setzt die alte auf `superseded`). §4.5 trägt dafür das Feld `photo_request`; den Auftrag legt der **Server** als FreeStyle-Aufgabe an (REQ-006 § FreeStyle, „Foto-Auftrag"), nicht der Aufrufer — die einzige Variante, die mit der Herkunfts-Vertrauensregel (#1000) und dem MCP-Katalog ohne schreibendes Aufgaben-Werkzeug (REQ-033) verträglich ist. Was der Nutzer beim Erfüllen sieht: REQ-051 §6.6. (#1237) |
 | 1.5 | 2026-08-16 | **Die Tagebuch-Oberfläche wandert nach REQ-051.** §1.4 und §2.5.1–§2.5.4 sind dort aufgegangen, ebenso die Oberflächen-Kriterien AK-14…AK-17, AK-19, AK-20 und AK-28…AK-31 — **unter denselben Nummern**, damit bestehende Verweise (u. a. `spec/e2e-testcases/TC-REQ-050.md`) auflösbar bleiben. §1.4 hatte den Umzug bereits vorgezeichnet: die Oberfläche gehört fachlich nicht hierher, sie wurde nur hier mitspezifiziert, weil REQ-050 der Anlass ihrer Entstehung war. Mit einer eigenen Tagebuch-Anforderung entfällt dieser Grund. Gleichzeitig **O-01 mit „ja" entschieden** (Analyse-Historie, REQ-051 §5): §2.4 sagt nicht mehr, ein neues Ergebnis überschreibe das vorherige ersatzlos — es verdrängt es nur am Eintrag und wird archiviert. §5 trägt zusätzlich `analyzed_content_version` (REQ-051 §4.4). Zustandsmaschine, MCP-Vertrag und Datenschutz bleiben unverändert hier. |
 | 1.4 | 2026-08-07 | **Umgebungs-Schnappschuss im Analyse-Payload (Issue #961).** §4.3 trägt zusätzlich `environment`, `environment_captured_at` und `environment_status`: der Agent bekam bisher die Fotos und den Freitext, aber nicht das Klima, in dem die Pflanze steht — die diagnostisch wertvollste Information, die kostenlos verfügbar ist. Das Feld ist **getrennt** von `measurements` und bleibt es (Begründung in REQ-013 §2.3a.1). `list_diary_entries` trägt es bewusst **nicht** — dieselbe Linie, die dieses Werkzeug schon beim Freitext zieht. `add_plant_diary_entry` meldet im Ergebnis `environment_status`, hat aber kein Eingabefeld dafür: ein Agent, der die Werte schreiben könnte, könnte sie erfinden. |
@@ -397,7 +397,7 @@ Ein Rezept liest **`structuredContent`**, nicht den Text.
   "structuredContent": {
     "summary": "3 Einträge warten auf Analyse",
     "data": { "...": "werkzeugspezifisch, siehe §4.1–§4.5" },
-    "links": [{ "type": "ui", "url": "/tagebuch", "tenant": "mein-garten" }]
+    "links": [{ "type": "ui", "url": "/t/mein-garten/tagebuch", "tenant": "mein-garten" }]
   },
   "isError": false
 }

@@ -134,7 +134,8 @@ react-router-dom v7 with nested routes. All routes are centralized in `AppRoutes
 /onboarding                → Onboarding wizard
 /settings/account          → Account settings (5 tabs)
 /admin/                    → Platform admin (platform admins only)
-/t/:slug/settings          → Tenant settings
+/tenants/settings          → Garden settings
+/t/:slug/*                 → Link with a garden (label, MCP): selects the garden, then opens the path
 ```
 
 ## Expertise Levels (REQ-021)

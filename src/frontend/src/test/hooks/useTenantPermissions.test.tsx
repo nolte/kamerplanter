@@ -36,7 +36,7 @@ function permissionsFor(activeTenant: TenantWithRole | null) {
   const store = configureStore({
     reducer: { tenants: tenantsReducer },
     preloadedState: {
-      tenants: { activeTenant, myTenants: [], isLoading: false, error: null },
+      tenants: { activeTenant, myTenants: [], isLoading: false, loaded: true, error: null },
     },
   });
   const wrapper = ({ children }: { children: ReactNode }) => (

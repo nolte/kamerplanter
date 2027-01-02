@@ -149,6 +149,9 @@ const AdminTenantImportsPage = lazy(() => import('@/pages/admin/AdminTenantImpor
 const KioskLayout = lazy(loadKioskLayout);
 const KioskStartPage = lazy(loadKioskStartPage);
 
+// #3518 — an address that names a garden: printed labels, links of the MCP tools.
+const GardenLinkPage = lazy(() => import('@/pages/tenants/GardenLinkPage'));
+
 const NotFoundPage = lazy(() => import('@/pages/NotFoundPage'));
 
 export const router = createBrowserRouter(
@@ -331,6 +334,17 @@ export const router = createBrowserRouter(
               element={
                 <Suspense fallback={<LoadingSkeleton variant="card" />}>
                   <DashboardPage />
+                </Suspense>
+              }
+            />
+
+            {/* #3518 — `/t/<garden>/<path>`: selects the garden, then passes on to the path. Both modes: a label
+                printed in full mode still opens its plant in light mode, where the one garden is always selected. */}
+            <Route
+              path="t/:slug/*"
+              element={
+                <Suspense fallback={<LoadingSkeleton variant="card" />}>
+                  <GardenLinkPage />
                 </Suspense>
               }
             />
