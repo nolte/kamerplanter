@@ -12,6 +12,7 @@ from __future__ import annotations
 import importlib
 from typing import Any
 
+from cryptography.fernet import Fernet
 from pydantic import BaseModel
 from pydantic import ValidationError as PydanticValidationError
 
@@ -45,6 +46,8 @@ _BY_NAME: dict[str, Any] = {
     "timezone": "Europe/Berlin",
     "url": "https://example.org",
 }
+#: A secret as it is stored; nobody has the key.
+_ENCRYPTED = Fernet(Fernet.generate_key()).encrypt(b"x").decode()
 #: Where a validator asks for more than the schema says, by model.
 _BY_MODEL: dict[str, dict[str, Any]] = {
     "Actuator": {"protocol": "manual"},
@@ -66,6 +69,8 @@ _BY_MODEL: dict[str, dict[str, Any]] = {
     "PhaseControlProfile": {"species_key": OWN, "phase_name": "vegetative"},
     "PlantIdentity": {"plant_instance_key": OWN, "display_name": "Tomato", "public_slug": "tomato"},
     "PlantingRunEntry": {"id_prefix": "TOM"},
+    "SocialConnection": {"scope": "identity", "identity_key": OWN, "access_token_encrypted": _ENCRYPTED},
+    "SocialProviderApp": {"client_secret_encrypted": _ENCRYPTED},
     "WateringLog": {"plant_keys": [OWN]},
 }
 #: What no field may be replaced in: the record would be somebody else's, or nobody's.
