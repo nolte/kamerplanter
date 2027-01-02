@@ -36,7 +36,7 @@ from tests.integration.test_tenant_export_roundtrip import (  # noqa: F401 - the
     source,
     target,
 )
-from tests.support.plant_identity_world import ME, service_over
+from tests.support.plant_identity_world import ME, events_over, service_over
 
 pytestmark = [
     pytest.mark.usefixtures("arango_db"),
@@ -428,6 +428,35 @@ def test_the_rules_of_a_profile_arrive_and_what_was_released_by_hand_does_not(so
     assert finished.status == "completed", finished
     (profile,) = _profiles(target, finished.target_tenant_key)
     assert PlantIdentity.model_validate(profile).event_policy == policy
+
+
+def test_nothing_from_an_archive_comes_out_by_itself(target, tmp_path) -> None:  # noqa: F811
+    """Every rule says ``auto`` and the profile is shared here: what the events were told from is still the past."""
+    target.collection(col.PLANT_IDENTITIES).truncate()
+    phase = {
+        "_key": "h-p1",
+        "tenant_key": "ten-src",
+        "plant_instance_key": "p1",
+        "phase_key": "",
+        "phase_name": "flowering",
+        "entered_at": "2026-04-01T09:00:00+00:00",
+        "transition_reason": "manual",
+    }
+    policy = {"rules": {kind.value: {"mode": "auto"} for kind in PlantEventType}}
+    archive = _crafted_rows({"plant_instance_key": "p1", "public_slug": "one", "policy": policy}, phases=(phase,))
+    finished = _request_and_run(_service(target, tmp_path / "dst"), archive, {})
+    assert finished.status == "completed", finished
+    tenant = finished.target_tenant_key
+    (row,) = _profiles(target, tenant)
+    plant = row["plant_instance_key"]
+    profiles = service_over(target, public=True)
+    profiles.set_visibility(plant, IdentityVisibility.PUBLIC, allow_indexing=False, tenant_key=tenant, actor=AUTHOR)
+    Backfill(target).service.run_plant(plant, tenant_key=tenant, token="t")
+    Backfill(target).service.reconcile_tenant(tenant)
+    assert list(target.collection(col.PLANT_EVENTS).find({"plant_instance_key": plant}))
+    slug = _profiles(target, tenant)[0]["public_slug"]
+    found = events_over(target, service_over(target, public=True)).public_events(slug, None, limit=50)
+    assert found is not None and found[1].items == []
 
 
 @pytest.mark.parametrize(

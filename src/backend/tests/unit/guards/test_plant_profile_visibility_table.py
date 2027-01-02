@@ -18,7 +18,7 @@ from typing import Any
 from unittest.mock import Mock
 
 from app.common.enums import IdentityStatus, IdentityStatusReason, IdentityVisibility
-from app.domain.engines.public_text_rules_engine import Phrases
+from app.domain.engines.public_text_rules_engine import NameMarks, Phrases
 from app.domain.models.plant_identity import IdentityRow, PlantIdentity
 from app.domain.models.plant_instance import PlantInstance
 from app.domain.models.species import Species
@@ -84,6 +84,7 @@ def _service(identity: PlantIdentity, case: str) -> PlantIdentityService:
         Mock(),
         Mock(),
         blocked_terms=Phrases.of(()),
+        name_marks=NameMarks("a-secret-of-the-tests"),
         app_base_url="https://garden.example",
         public_period=lambda: None if case == "switch_off" else _PERIOD,
         allow_regulated_species=False,

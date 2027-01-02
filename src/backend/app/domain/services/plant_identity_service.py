@@ -39,6 +39,7 @@ from app.domain.engines.plant_identity_engine import SUGGESTIONS, PlantIdentityE
 from app.domain.engines.public_media_address_engine import PublicImage, PublicMediaAddressEngine
 from app.domain.engines.public_projection_engine import PublicProjectionEngine
 from app.domain.engines.public_text_rules_engine import (
+    NameMarks,
     Phrases,
     PublicTextRulesEngine,
     TextFinding,
@@ -111,6 +112,7 @@ class PlantIdentityService:
         step_up_verifier: StepUpVerifier,
         *,
         blocked_terms: Phrases,
+        name_marks: NameMarks,
         app_base_url: str,
         public_period: Callable[[], str | None],
         allow_regulated_species: bool,
@@ -128,6 +130,7 @@ class PlantIdentityService:
         self._entitlements = entitlements
         self._step_up_verifier = step_up_verifier
         self._blocked_terms = blocked_terms
+        self._name_marks = name_marks
         self._app_base_url = app_base_url
         self._image_addresses = image_addresses
         self._public_period = public_period
@@ -598,13 +601,13 @@ class PlantIdentityService:
         findings = [
             finding
             for finding in self.findings(identity, {**own, **texts} if asks_names else texts)
-            if finding.field in texts or finding.answer not in known
+            if finding.field in texts or not finding.answers.issubset(known)
         ]
         if set(findings) - confirmed:
             raise IdentityTextHintsError((finding.field, finding.hint, finding.digest) for finding in findings)
         digests = {text_digest(name) for name in own.values()}
         answered = {answer for answer in known if answered_digest(answer) in digests}
-        answered |= {finding.answer for finding in findings if finding.field in own}
+        answered |= {answer for finding in findings if finding.field in own for answer in finding.answers}
         return PlantIdentityEngine.with_checked_names(changed, answered)
 
     def _own_plant(self, plant_key: PlantInstanceKey, tenant_key: TenantKey) -> PlantInstance:
@@ -676,6 +679,7 @@ class PlantIdentityService:
             own_address=self._page_url(identity),
             people=Phrases.of_people(self._memberships.active_people_names(tenant_key=identity.tenant_key)),
             blocked=self._blocked_terms,
+            marks=self._name_marks,
         )
 
     def _page_url(self, identity: PlantIdentity) -> str:
@@ -708,7 +712,9 @@ class PlantIdentityService:
         seen. Whichever way a name came, it is judged here, when it would be shown.
         """
         return frozenset(
-            finding.field for finding in self.findings(identity, own) if finding.answer not in identity.checked_names
+            finding.field
+            for finding in self.findings(identity, own)
+            if not finding.answers.issubset(identity.checked_names)
         )
 
     def _decisive(self, row: IdentityRow) -> ProjectionSource:

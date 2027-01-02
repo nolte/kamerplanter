@@ -12,7 +12,7 @@ from pydantic import ValidationError
 
 from app.common.datetimes import now_utc
 from app.common.enums import EventHiddenReason, EventVisibility, IdentityVisibility
-from app.common.exceptions import IdentityTextHintsError, NotFoundError, PlantEventMissingError
+from app.common.exceptions import IdentityTextHintsError, NotFoundError, PlantEventMissingError, WriteConflictError
 from app.common.tenant_guard import require_owned_document
 from app.common.types import PlantInstanceKey, TenantKey
 from app.domain.engines.event_visibility_engine import EventVisibilityEngine
@@ -24,7 +24,7 @@ from app.domain.interfaces.plant_instance_repository import IPlantInstanceReposi
 from app.domain.models.attachment import Attachment
 from app.domain.models.plant_event import PlantEvent
 from app.domain.models.plant_identity import PlantIdentity
-from app.domain.models.plant_timeline import EventStanding, TimelineRow
+from app.domain.models.plant_timeline import KEPT_INSIDE, EventRelease, EventStanding, TimelineRow
 from app.domain.models.public_projection import (
     EventPreview,
     EventPreviewList,
@@ -38,8 +38,6 @@ from app.domain.services.plant_identity_service import PlantIdentityService
 
 #: A page of a profile goes through the latest events of its plant, and never further back.
 MAX_PROFILE_EVENTS = 1000
-#: What a person chooses to show nothing by hand; ``None`` leaves it to the rule.
-_KEPT_INSIDE = (None, EventVisibility.INTERNAL)
 
 
 @dataclass(frozen=True)
@@ -204,40 +202,48 @@ class PlantProfileEventService:
     ) -> None:
         """Choose who may see one event, whatever the rule of its kind says; ``None`` leaves it to the rule again.
 
-        Every level is stored, also one above that of the profile: what applies is decided when it is shown
+        With a profile every level is stored, also one above the profile's: what applies is decided when it is shown
         (PS-PRI-001). Also an event told after the fact can be released this way, and only this way.
 
         Raises:
             PlantEventMissingError: this plant of this garden has no such event.
-            WriteConflictError: the profile was deleted meanwhile, or is being changed.
+            WriteConflictError: a level above ``internal``, and there is no profile, it is being changed, or the event
+                got another photo meanwhile.
             IdentityTextHintsError: everybody may see it now, and one of its released texts has a hint that is not in
                 ``confirm_hints``.
         """
         row = self.own_event(plant_key, event_key, tenant_key=tenant_key)
-        source = self._profiles.standing_source(plant_key, tenant_key=tenant_key)
-        event = _event_of(row, plant_key, tenant_key)
-        checked = row.checked_texts
-        # A release is meant for the profile that was asked about its hints, not for one that comes later (PS-PI-019).
-        released_for = source.identity.key if source is not None and visibility not in _KEPT_INSIDE else None
-        if visibility == EventVisibility.PUBLIC and source is not None and event is not None:
-            texts = self._released_texts(source.identity, [event])[0]
-            written = EventVisibilityEngine.texts(event, *texts)
-            findings = self._profiles.findings(source.identity, written)
-            asked = [found for found in findings if found.answer not in checked]
-            if set(asked) - set(confirm_hints):
-                raise IdentityTextHintsError((found.field, found.hint, found.digest) for found in asked)
-            checked = sorted({found.answer for found in findings})
+        release = (
+            None if visibility in KEPT_INSIDE else self._release(row, visibility, plant_key, tenant_key, confirm_hints)
+        )
         stored = self._events.set_level(
-            event_key,
-            visibility,
-            checked_texts=checked,
-            released_for=released_for,
-            plant_key=plant_key,
-            tenant_key=tenant_key,
-            now=now_utc(),
+            event_key, visibility, release=release, plant_key=plant_key, tenant_key=tenant_key, now=now_utc()
         )
         if not stored:
             raise PlantEventMissingError
+
+    def _release(
+        self,
+        row: TimelineRow,
+        visibility: EventVisibility | None,
+        plant_key: PlantInstanceKey,
+        tenant_key: TenantKey,
+        confirmed: Collection[TextFinding],
+    ) -> EventRelease:
+        """A release is meant for the profile there is: without one it would wait for a later one (PS-PI-019)."""
+        source = self._profiles.standing_source(plant_key, tenant_key=tenant_key)
+        if source is None or source.identity.key is None:
+            raise WriteConflictError("plant_event", row.key)
+        release = EventRelease(source.identity.key, photos=row.attachment_ids)
+        event = _event_of(row, plant_key, tenant_key)
+        if visibility != EventVisibility.PUBLIC or event is None:
+            return release
+        texts = self._released_texts(source.identity, [event])[0]
+        findings = self._profiles.findings(source.identity, EventVisibilityEngine.texts(event, *texts))
+        asked = [found for found in findings if not found.answers.issubset(row.checked_texts)]
+        if set(asked) - set(confirmed):
+            raise IdentityTextHintsError((found.field, found.hint, found.digest) for found in asked)
+        return replace(release, checked_texts=sorted({answer for found in findings for answer in found.answers}))
 
     def own_event(self, plant_key: PlantInstanceKey, event_key: str, *, tenant_key: TenantKey) -> TimelineRow:
         """The event of this plant of this garden. Everything else answers alike, also a plant of somebody else."""
@@ -336,7 +342,7 @@ class PlantProfileEventService:
                 asked[f"{number}.{name}"] = text
                 answers[f"{number}.{name}"] = event.checked_texts
         findings = self._profiles.findings(identity, asked)
-        held = {finding.field for finding in findings if finding.answer not in answers[finding.field]}
+        held = {finding.field for finding in findings if not finding.answers.issubset(answers[finding.field])}
         return [
             frozenset(name for name in fields if f"{number}.{name}" in held)
             for number, (_, (_, fields)) in enumerate(events)

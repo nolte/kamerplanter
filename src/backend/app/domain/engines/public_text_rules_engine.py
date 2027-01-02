@@ -7,10 +7,12 @@ post can reuse it. Every step reads a text once from start to end, whatever the 
 from __future__ import annotations
 
 import hashlib
+import hmac
 import re
 import unicodedata
 from collections.abc import Collection, Iterable, Iterator, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from dataclasses import field as dataclass_field
 from typing import Self
 
 from app.common.enums import LocationDisclosure, TextHint
@@ -108,6 +110,8 @@ class Phrases:
     by_first_word: Mapping[str, frozenset[tuple[str, ...]]]
     #: Single words that count only when they are written with a capital.
     capital_only: frozenset[tuple[str, ...]] = frozenset()
+    #: Whose name a phrase is: one part of a name can belong to several people.
+    people: Mapping[tuple[str, ...], frozenset[str]] = dataclass_field(default_factory=dict)
 
     @classmethod
     def of(cls, phrases: Iterable[str]) -> Self:
@@ -116,11 +120,15 @@ class Phrases:
     @classmethod
     def of_people(cls, names: Iterable[str]) -> Self:
         """A full name, and each part of it that is long enough; also in the genitive ("Maltes Küche")."""
-        forms = (
-            form for name in names for phrase in cls._name_forms(_words(name)) for form in (phrase, _genitive(phrase))
-        )
+        people: dict[tuple[str, ...], set[str]] = {}
+        for name in names:
+            words = _words(name)
+            for phrase in cls._name_forms(words):
+                for form in (phrase, _genitive(phrase)):
+                    people.setdefault(form, set()).add(" ".join(words))
         everyday = ((word,) for word in _CAPITAL_ONLY)
-        return cls._index(forms, frozenset(form for word in everyday for form in (word, _genitive(word))))
+        index = cls._index(people, frozenset(form for word in everyday for form in (word, _genitive(word))))
+        return replace(index, people={form: frozenset(whose) for form, whose in people.items()})
 
     @staticmethod
     def _name_forms(words: list[str]) -> Iterator[tuple[str, ...]]:
@@ -136,14 +144,20 @@ class Phrases:
         return cls({first: frozenset(rest) for first, rest in found.items()}, capital_only)
 
     def occur_in(self, text: str) -> bool:
+        return any(True for _ in self._found_in(text))
+
+    def people_in(self, text: str) -> frozenset[str]:
+        """Everybody whose name, or a part of it, is in ``text``: their names, folded."""
+        return frozenset(name for phrase in self._found_in(text) for name in self.people.get(phrase, ()))
+
+    def _found_in(self, text: str) -> Iterator[tuple[str, ...]]:
         typed = _typed_words(text)
         words = [_folded(word) for word in typed]
-        return any(
-            tuple(words[at : at + len(phrase)]) == phrase
-            and (phrase not in self.capital_only or typed[at][0].isupper())
-            for at, word in enumerate(words)
-            for phrase in self.by_first_word.get(word, ())
-        )
+        for at, word in enumerate(words):
+            for phrase in self.by_first_word.get(word, ()):
+                is_meant = phrase not in self.capital_only or typed[at][0].isupper()
+                if is_meant and tuple(words[at : at + len(phrase)]) == phrase:
+                    yield phrase
 
 
 def _names_alone(word: str) -> bool:
@@ -176,15 +190,26 @@ class TextFinding:
     field: str
     hint: TextHint
     digest: str
+    #: How it is stored that somebody answered for this hint of this text, and for no other one (PS-SOC-072): one entry,
+    #: and of ``person_name`` one for each person. It is never sent, so a finding that comes back has none.
+    answers: frozenset[str] = dataclass_field(default=frozenset(), compare=False, repr=False)
 
-    @property
-    def answer(self) -> str:
-        """How it is stored that somebody answered for this hint of this text, and for no other one (PS-SOC-072)."""
-        return f"{self.hint.value}:{self.digest}"
+
+class NameMarks:
+    """Stands for a person's name in a stored answer. Without the secret of the installation nobody can try names on
+    it, and the same name has another mark in every text."""
+
+    _LABEL = b"kamerplanter-confirmed-name/1"
+
+    def __init__(self, secret: str) -> None:
+        self._key = hmac.new(secret.encode(), self._LABEL, hashlib.sha256).digest()
+
+    def mark(self, name: str, digest: str) -> str:
+        return hmac.new(self._key, f"{digest}/{name}".encode(), hashlib.sha256).hexdigest()[:16]
 
 
 def answered_digest(answer: str) -> str:
-    """The digest of the text in a stored ``TextFinding.answer``."""
+    """The digest of the text in one of the stored ``TextFinding.answers``."""
     return answer.rpartition(":")[2]
 
 
@@ -284,16 +309,22 @@ class PublicTextRulesEngine:
         own_address: str,
         people: Phrases,
         blocked: Phrases,
+        marks: NameMarks,
     ) -> list[TextFinding]:
         allowed = [own_address, *(link.url for link in links)]
         found: list[TextFinding] = []
-        for field, text in texts.items():
-            hints = {
-                TextHint.ADDRESS: cls.looks_like_address(text),
-                TextHint.PERSON_NAME: people.occur_in(text),
-                TextHint.OUTSIDE_LINK: cls.has_outside_link(text, allowed),
-                TextHint.BLOCKED_TERM: blocked.occur_in(text),
-            }
+        for name, text in texts.items():
             digest = text_digest(text)
-            found += [TextFinding(field, hint, digest) for hint, is_found in hints.items() if is_found]
+            named = people.people_in(text)
+            hints: dict[TextHint, Collection[str]] = {
+                TextHint.ADDRESS: [digest] if cls.looks_like_address(text) else [],
+                TextHint.PERSON_NAME: [f"{marks.mark(person, digest)}:{digest}" for person in named],
+                TextHint.OUTSIDE_LINK: [digest] if cls.has_outside_link(text, allowed) else [],
+                TextHint.BLOCKED_TERM: [digest] if blocked.occur_in(text) else [],
+            }
+            found += [
+                TextFinding(name, hint, digest, frozenset(f"{hint.value}:{answer}" for answer in answers))
+                for hint, answers in hints.items()
+                if answers
+            ]
         return found

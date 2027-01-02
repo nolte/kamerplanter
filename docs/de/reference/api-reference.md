@@ -1249,11 +1249,11 @@ In der App findest du das alles im [Tab „Profil“](../user-guide/plant-profil
 
 **Was auf dem Profil erscheint.** Jedes Ereignis im Verlauf trägt `visibility`, `visibility_set_by_hand`, `effective_visibility` und `hidden_because`. Es erscheint, wenn eines davon zutrifft:
 
-1. Du hast es einzeln freigegeben: `PATCH …/timeline/events/{event_key}` mit `{"visibility": "public"}`. Deine Wahl geht jeder Regel vor, auch mit `internal`; `null` überlässt das Ereignis wieder der Regel. Nachgetragene und importierte Ereignisse erscheinen nur auf diesem Weg.
+1. Du hast es einzeln freigegeben: `PATCH …/timeline/events/{event_key}` mit `{"visibility": "public"}`. Deine Wahl geht jeder Regel vor, auch mit `internal`; `null` überlässt das Ereignis wieder der Regel. Nachgetragene und importierte Ereignisse erscheinen nur auf diesem Weg. Die Freigabe gilt für die Fotos, die das Ereignis gerade hat: Kommt später eines dazu, gib es erneut frei.
 2. Es ist ein Foto oder ein Meilenstein, den jemand angemeldet selbst angelegt hat, nur mit eigenen Fotos und während das Profil wirklich zu sehen war, also zum Beispiel nicht gesperrt. `"show_own_actions_immediately": false` in den Regeln schaltet das ab. Ein Foto über einen API-Schlüssel zählt nicht dazu.
 3. Die Regel für seine Art steht auf `auto`. Bei `review` und `none` erscheint es nicht.
 
-Ein Ereignis ist nie sichtbarer als das Profil. Eine höhere Stufe ist kein Fehler: Sie bleibt gespeichert und gilt, sobald du das Profil teilst. `followers` wirkt bis zur Anbindung eines Kontos wie `internal`.
+Ein Ereignis ist nie sichtbarer als das Profil. Hat das Profil eine niedrigere Stufe, ist das kein Fehler: Deine Wahl bleibt gespeichert und gilt, sobald du das Profil teilst. Gibt es noch kein Profil oder ändert sich gerade etwas daran, antwortet die Freigabe mit `409` und speichert nichts. `followers` wirkt bis zur Anbindung eines Kontos wie `internal`.
 
 ```json
 {
@@ -1268,6 +1268,7 @@ Ein Ereignis ist nie sichtbarer als das Profil. Eine höhere Stufe ist kein Fehl
 |--------|--------------|-----------|
 | `404` | `event.not_found` | Diese Pflanze in diesem Garten hat kein solches Ereignis |
 | `409` | `identity.text_hints` | Ein freigegebener Text verrät vielleicht zu viel |
+| `409` | `WRITE_CONFLICT` | Die Pflanze hat kein Profil, oder Profil oder Fotos des Ereignisses haben sich gerade geändert; nichts wurde gespeichert |
 | `422` | `policy.unknown_event_type` | Diese Art von Ereignis gibt es nicht |
 | `422` | `policy.field_not_disclosable` | Diese Angabe lässt sich nicht freigeben |
 

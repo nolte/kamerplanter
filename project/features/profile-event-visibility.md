@@ -223,6 +223,9 @@ Ebenfalls am 2027-01-02 festgelegt, widerruflich:
   Profil wirklich zu sehen ist, also nicht gesperrt, nicht abgeschaltet und
   nicht von einer eingeschränkten Art. Was vorher entstand, kommt beim Teilen
   nicht nach. Alle Fotos müssen von ihr selbst stammen.
+- Eine Freigabe von Hand gilt für die Fotos, die das Ereignis dabei hatte. Ein
+  Foto, das später dazukommt, nimmt sie zurück. Ohne Profil lässt sich nichts
+  freigeben.
 - Wer ein Profil löscht, nimmt alle Freigaben der Ereignisse dieser Pflanze
   zurück (PS-PI-019). Von Hand auf „intern“ gestellte Ereignisse bleiben es.
 - Wird das Konto der handelnden Person gelöscht, folgt ihr Foto wieder der
