@@ -719,7 +719,7 @@ jobs:
 
 ---
 
-## Custom Styling (UI-NFR-009 — Agrotech-Branding)
+## Custom Styling ([UI-NFR-009](https://github.com/nolte/kamerplanter-artwork/blob/develop/brand/UI-NFR-009_Visual-Identity-Brand-Design.md) — Agrotech-Branding)
 
 ### extra.css
 

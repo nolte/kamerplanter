@@ -171,7 +171,7 @@ Nothing checks automatically whether a newer version exists.
 | Test-case specifications | `spec/e2e-testcases/` |
 | E2E test reports | `test-reports/` |
 | Documentation | `docs/de/`, `docs/en/` |
-| Design prompts | `spec/design/` |
+| Design prompts and KAMI artwork | Repository [`kamerplanter-artwork`](https://github.com/nolte/kamerplanter-artwork) |
 | Seed data | `src/backend/app/migrations/seed_data/` |
 | Knowledge base | `spec/knowledge/rag/` |
 | Code | `src/backend/`, `src/frontend/` |

@@ -162,7 +162,7 @@ All visible texts use i18n keys. German is the default language. Key schema:
 
 MUI 9 with a customized theme:
 
-- **Primary color**: `#4CAF50` (Vibrant Green, UI-NFR-009)
+- **Primary color**: `#4CAF50` (Vibrant Green, [UI-NFR-009](https://github.com/nolte/kamerplanter-artwork/blob/develop/brand/UI-NFR-009_Visual-Identity-Brand-Design.md))
 - **Accent color**: `#8D6E63` (Earth tone/Terracotta)
 - **Light/Dark mode**: Switchable, persisted in `localStorage`
 - **Typography**: Roboto (text), Roboto Mono (code)

@@ -162,7 +162,7 @@ Alle sichtbaren Texte liegen als i18n-Keys vor. Deutsch ist die Standardsprache.
 
 MUI 9 mit einem angepassten Theme:
 
-- **Primärfarbe**: `#4CAF50` (Lebendiges Grün, UI-NFR-009)
+- **Primärfarbe**: `#4CAF50` (Lebendiges Grün, [UI-NFR-009](https://github.com/nolte/kamerplanter-artwork/blob/develop/brand/UI-NFR-009_Visual-Identity-Brand-Design.md))
 - **Akzentfarbe**: `#8D6E63` (Erdton/Terracotta)
 - **Light-/Dark-Mode**: Umschaltbar, gespeichert in `localStorage`
 - **Typografie**: Roboto (Text), Roboto Mono (Code)
