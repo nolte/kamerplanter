@@ -75,6 +75,7 @@ describe('who can see the profile', () => {
     await screen.findByTestId('identity-preview');
 
     const isSeen = row.seen_by === 'link' || row.seen_by === 'everybody';
+    expect(row.link !== null, 'a link exactly where somebody can open it').toBe(isSeen);
     const isShared = visibility !== 'internal';
     const canBeShared = row.preview_hidden_because === null && visibility_restriction === null;
     const text = () => screen.getByTestId('identity-card').textContent;

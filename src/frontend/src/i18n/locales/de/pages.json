@@ -9822,7 +9822,8 @@
         "help": "Wenn der Link bei jemandem gelandet ist, der ihn nicht haben soll.",
         "title": "Link neu erzeugen?",
         "message": "Der bisherige Link funktioniert dann nicht mehr, auch bei denen nicht, die du eingeladen hast. Schick ihnen den neuen.",
-        "done": "Es gibt einen neuen Link. Der alte funktioniert nicht mehr."
+        "done": "Es gibt einen neuen Link. Der alte funktioniert nicht mehr.",
+        "doneUnseen": "Der alte Link funktioniert nicht mehr."
       },
       "hide": {
         "title": "Profil verbergen?",

@@ -20,6 +20,8 @@ interface LevelChoiceProps {
   indexing: boolean;
   onIndexingChange: (allowed: boolean) => void;
   restriction: VisibilityRestriction | null;
+  /** The operator blocked this very profile: the server refuses every wider level. */
+  isSuspended?: boolean;
   /** Nobody outside the garden has ever been able to see it: the photos are looked through once (PS-PRI-013). */
   firstTime: boolean;
   /** The element that says what is asked. */
@@ -41,6 +43,7 @@ export default function LevelChoice({
   indexing,
   onIndexingChange,
   restriction,
+  isSuspended = false,
   firstTime,
   labelledBy,
 }: LevelChoiceProps) {
@@ -49,7 +52,9 @@ export default function LevelChoice({
   const publicId = useId();
   const [moreOpen, setMoreOpen] = useState(false);
   const showsPublic = moreOpen || value === 'public';
-  const blockedKey = restrictionTextKey(restriction);
+  const blockedKey = isSuspended
+    ? 'pages.plantIdentity.notice.suspended'
+    : restrictionTextKey(restriction);
 
   const option = (level: IdentityVisibility, notes: string[]) => {
     const helpId = `${groupName}-${level}`;

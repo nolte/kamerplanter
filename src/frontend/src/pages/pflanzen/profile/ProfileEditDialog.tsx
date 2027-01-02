@@ -101,18 +101,21 @@ function toForm(identity: PlantIdentity): ProfileForm {
 
 /**
  * Only what differs from the stored profile, an emptied text as `null`: somebody else may have changed the rest
- * meanwhile, and the server asks about the texts that are sent.
+ * meanwhile, and the server asks about the texts that are sent. `unanswered` are the fields of a try without an
+ * answer: what is stored there is not known, so they go along even when they look unchanged.
  */
 export function changedFields(
   identity: PlantIdentity,
   values: ProfileForm,
+  unanswered: ReadonlySet<string> = new Set(),
 ): Partial<PlantIdentityFields> {
   const changes: Record<string, unknown> = {};
   for (const [name, value] of Object.entries(values)) {
     const wanted = value === '' ? null : value;
     const stored = identity[name as keyof ProfileForm];
     const before = name === 'links' ? toForm(identity).links : stored;
-    if (JSON.stringify(wanted) !== JSON.stringify(before)) changes[name] = wanted;
+    if (unanswered.has(name) || JSON.stringify(wanted) !== JSON.stringify(before))
+      changes[name] = wanted;
   }
   return changes as Partial<PlantIdentityFields>;
 }
@@ -145,9 +148,9 @@ export default function ProfileEditDialog({
   const { askingAboutTexts, dialog } = useTextHints();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  /** The last try was not answered. It stays true after a refusal: that says nothing about the try before. */
-  const [maybeSaved, setMaybeSaved] = useState(false);
-  const leave = maybeSaved ? onLeftUncertain : onClose;
+  /** Fields of tries nobody answered. They stay after a refusal: that says nothing about the try before. */
+  const [unanswered, setUnanswered] = useState<ReadonlySet<string>>(new Set());
+  const leave = unanswered.size > 0 ? onLeftUncertain : onClose;
   const [photos, setPhotos] = useState<string[] | null>(null);
   const [photosFailed, setPhotosFailed] = useState(false);
 
@@ -179,7 +182,7 @@ export default function ProfileEditDialog({
   }, [identity.plant_instance_key]);
 
   const save = async (values: ProfileForm) => {
-    const changes = changedFields(identity, values);
+    const changes = changedFields(identity, values, unanswered);
     if (Object.keys(changes).length === 0) {
       leave();
       return;
@@ -198,7 +201,7 @@ export default function ProfileEditDialog({
         return;
       }
       const isUnknown = isOutcomeUnknown(err);
-      if (isUnknown) setMaybeSaved(true);
+      if (isUnknown) setUnanswered(new Set([...unanswered, ...Object.keys(changes)]));
       setError(isUnknown ? 'pages.plantIdentity.edit.maybeSaved' : profileErrorKey(err));
       setSaving(false);
     }

@@ -903,6 +903,21 @@ describe('address and link', () => {
     );
     expect(world.calls.map((call) => call.part)).toEqual(['rotate']);
   });
+
+  it('promises no new link while nobody could open it', async () => {
+    serveProfile({
+      stored: {
+        ...stored,
+        effective_visibility: 'internal',
+        visibility_restriction: 'not_confirmed',
+      },
+    });
+    const user = await open();
+    await click(user, 'identity-more');
+    await click(user, 'identity-link-rotate');
+    await click(user, 'confirm-dialog-confirm');
+    expect(await screen.findByText('Der alte Link funktioniert nicht mehr.')).toBeVisible();
+  });
 });
 
 describe('a change nobody answered', () => {
@@ -1049,6 +1064,45 @@ describe('a change nobody answered', () => {
     expect(
       within(screen.getByTestId('identity-card')).getAllByRole('heading', { name: 'Greta' })[0],
     ).toBeVisible();
+  });
+
+  it('sends a text again that was taken back after a try without an answer', async () => {
+    const world = serveProfile({ stored });
+    const user = await open();
+    const sent: Record<string, unknown>[] = [];
+    let isDown = true;
+    server.use(
+      http.patch(BASE, async ({ request }) => {
+        const changes = (await request.json()) as Record<string, unknown>;
+        sent.push(changes);
+        world.stored = { ...world.stored!, ...changes };
+        return isDown ? NO_ANSWER() : HttpResponse.json(world.stored);
+      }),
+    );
+    await click(user, 'identity-edit');
+    const dialog = await screen.findByTestId('identity-edit-dialog');
+    const origin = within(dialog).getByRole('textbox', { name: /Herkunft|Woher/ });
+    const before = (origin as HTMLInputElement).value;
+    await user.type(origin, ' Gartenweg 3');
+    await click(user, 'form-submit-button');
+    await screen.findByTestId('identity-edit-error');
+    isDown = false;
+    await user.clear(origin);
+    if (before) await user.type(origin, before);
+    await click(user, 'form-submit-button');
+    await waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent[1]).toMatchObject({ origin_text: before || null });
+    expect(world.stored?.origin_text).toBe(before || null);
+  });
+
+  it('leads to the heading when hiding worked all the same', async () => {
+    const world = serveProfile({ stored });
+    level504(world, true);
+    const user = await open();
+    await click(user, 'identity-hide');
+    await click(user, 'confirm-dialog-confirm');
+    await waitFor(() => expect(chip()).toHaveTextContent('Nur in diesem Garten'));
+    await waitFor(() => expect(screen.getAllByRole('heading', { name: 'Mona' })[0]).toHaveFocus());
   });
 });
 
@@ -1247,6 +1301,16 @@ describe('the focus goes to the heading when the button pressed is gone', () => 
 
 describe('the level dialog', () => {
   const stored = identity();
+
+  it('offers no wider level for a blocked profile, and says why', async () => {
+    serveProfile({ stored: identity({ status: 'suspended', status_reason: 'operator' }) });
+    const user = await open();
+    await click(user, 'identity-change-level');
+    const choice = await screen.findByTestId('identity-level-dialog');
+    expect(within(choice).getByTestId('identity-level-restricted')).toHaveTextContent('gesperrt');
+    expect(level('unlisted')).toBeDisabled();
+    expect(level('internal')).toBeEnabled();
+  });
 
   it('leads to the texts, and says that the level is the old one', async () => {
     serveProfile({

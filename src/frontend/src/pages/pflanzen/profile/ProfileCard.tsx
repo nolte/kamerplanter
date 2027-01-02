@@ -133,6 +133,8 @@ export default function ProfileCard({
       await action();
     } catch (error) {
       await reportFailure(error, isAboutLink);
+      // Reading again may have shown that it worked, and then its button is gone.
+      if (isOutcomeUnknown(error)) setReplaced((count) => count + 1);
     } finally {
       setBusy(false);
     }
@@ -148,7 +150,7 @@ export default function ProfileCard({
     run(async () => {
       close();
       await renewLink();
-      notification.success(t(`${CARD}.renew.done`));
+      notification.success(t(`${CARD}.renew.${isSeen ? 'done' : 'doneUnseen'}`));
     }, true);
   const chooseAgain = () =>
     run(async () => {

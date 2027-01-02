@@ -87,6 +87,7 @@ export default function LevelDialog({
             indexing={indexing}
             onIndexingChange={setIndexing}
             restriction={identity.visibility_restriction}
+            isSuspended={identity.status === 'suspended'}
             firstTime={identity.published_at === null}
             labelledBy={titleId}
           />

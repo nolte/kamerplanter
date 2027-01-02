@@ -9822,7 +9822,8 @@
         "help": "If the link has reached somebody who should not have it.",
         "title": "Create a new link?",
         "message": "The link used so far will stop working, also for those you invited. Send them the new one.",
-        "done": "There is a new link. The old one no longer works."
+        "done": "There is a new link. The old one no longer works.",
+        "doneUnseen": "The old link no longer works."
       },
       "hide": {
         "title": "Hide the profile?",
